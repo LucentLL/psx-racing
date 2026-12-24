@@ -149,6 +149,17 @@ namespace PSXRacing.EditorTools
 
         public static readonly (string name, int w, int h)[] Sizes = { ("1080", 1920, 1080), ("4k", 3840, 2160), ("phone", 2400, 1080) };
 
+        /// <summary>A day with an open sky at noon and at night.</summary>
+        static bool Fair(int day)
+        {
+            foreach (int h in new[] { TimeOfDay.Noon, TimeOfDay.Night })
+            {
+                var w = Seasons.At(day, h, "Charlotte");
+                if (w.sky != SkyKind.Clear || w.precip != PrecipKind.None || w.snowDepthCm > 0.5f) return false;
+            }
+            return true;
+        }
+
         /// <summary>The pages with a car on the stage, on a scratch career; PSX_ROOMS=0 gives the same pages as they were.</summary>
         public static void Pages()
         {
@@ -170,8 +181,14 @@ namespace PSXRacing.EditorTools
                 var which = Env("PSX_ENV_PAGES", "dealer,viewing,service,site").Split(',');
                 foreach (var hs in Env("PSX_ENV_HOURS", "2,6").Split(','))
                 {
-                    CarViewer.PreviewHour = int.Parse(hs.TrimEnd('c')); CarViewer.PreviewCover = hs.EndsWith("c") ? 1f : 0f;
-                    st.slotIndex = LifeRules.SlotOfHour(CarViewer.PreviewHour);
+                    // the career's own clock and weather, as in the game; PSX_ENV_DAY picks a day with another sky
+                    CarViewer.PreviewHour = -1;
+                    st.slotIndex = LifeRules.SlotOfHour(int.Parse(hs.TrimEnd('c')));
+                    string dayWant = Env("PSX_ENV_DAY", "");
+                    if (dayWant == "clear") { st.day = 1; while (st.day < 90 && !Fair(st.day)) st.day++; }
+                    else if (dayWant != "") st.day = int.Parse(dayWant);
+                    var sky = Seasons.At(st.day, TimeOfDay.ForSlot(st.slotIndex, st.day), "Charlotte");
+                    Debug.Log($"[EnvRooms] pages, day {st.day} hour {TimeOfDay.ForSlot(st.slotIndex, st.day)}: {sky.sky} {sky.precip}");
                     LifeSimManager.Save();
                     foreach (var p in which)
                     {

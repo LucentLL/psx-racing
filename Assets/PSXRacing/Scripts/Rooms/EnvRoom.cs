@@ -47,9 +47,11 @@ namespace PSXRacing
         /// <summary>How much of the lamps burns by day (a windowless room: all of it).</summary>
         public float lampsByDay = 0.75f;
         /// <summary>The light on the car's spot the picture is exposed for.</summary>
-        public float expose = 0.62f;
+        public float expose = 0.68f;
         /// <summary>The spots over the car's place: its own light beside the room's (a dealer lights the car, not the floor).</summary>
         public float carGain = 1.3f;
+        /// <summary>... and what is added to it by day, when the window wins from the lamps and the side toward us stands in the shade.</summary>
+        public float carDay = 0.4f;
 
         /// <summary>The LAB row (LabCatalog): the rooms where a build has them. PSX_ROOMS=0 / 1.</summary>
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_ROOMS") != "0";
@@ -132,7 +134,8 @@ namespace PSXRacing
             carUp = Mul(dayAt.up, day) + Mul(lampAt.up, lamp);
             var d = dayAt.dir * Lum(Mul(dayAt.key, day)) + lampAt.dir * Lum(Mul(lampAt.key, lamp));
             carDir = d.sqrMagnitude > 1e-6f ? d.normalized : Vector3.up;
-            carKey *= carGain; carSide *= carGain; carUp *= carGain;
+            float gain = carGain + (dark ? 0f : carDay);
+            carKey *= gain; carSide *= gain; carUp *= gain;
             panoKey = -1;
             Sky(i, h);
         }

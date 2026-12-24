@@ -95,7 +95,7 @@ namespace PSXRacing.LifeSim
             float halfW = 0.5f * Mathf.Sqrt(carLength * carLength + carWidth * carWidth);
             float halfH = 0.5f * (carHeight * Mathf.Cos(pitch) + 2f * halfW * Mathf.Sin(pitch));
             // a little farther off than the black stage's frame: the room is part of the picture
-            float d = Mathf.Max(halfW / Mathf.Sin(hf), halfH / Mathf.Tan(vf) + halfW * 0.5f) * 1.45f;
+            float d = Mathf.Max(halfW / Mathf.Sin(hf), halfH / Mathf.Tan(vf) + halfW * 0.5f) * 1.33f;
             if (d > room.camBack)
             {
                 // a narrow stage: wider lens from the same place

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -128,6 +129,28 @@ namespace PSXRacing.EditorTools
         //  CRESTLINE MOTORS: the showroom
         // ------------------------------------------------------------------
 
+        /// <summary>
+        /// A cover bar over the cross bar of every window: the pack's own has a lip of a few millimetres, brighter than a pixel is wide,
+        /// which drew as a row of dots from where the camera stands.
+        /// </summary>
+        public static void CoverBars(Plan p)
+        {
+            var mat = Own("Mullion", null, new Color(0.24f, 0.24f, 0.25f), 0.45f);
+            foreach (var r in p.root.GetComponentsInChildren<MeshRenderer>().Where(r => r.name.Contains("Windows_01")).ToArray())
+            {
+                var at = r.transform.localToWorldMatrix; var b = r.bounds;
+                var ms = r.sharedMaterials; var mesh = r.GetComponent<MeshFilter>().sharedMesh; var vs = mesh.vertices;
+                var band = Enumerable.Range(0, mesh.subMeshCount).Where(i => !ms[Mathf.Min(i, ms.Length - 1)].name.StartsWith("Glass"))
+                    .SelectMany(i => mesh.GetIndices(i)).Distinct().Select(i => at.MultiplyPoint3x4(vs[i]))
+                    .Where(v => v.y > Mathf.Lerp(b.min.y, b.max.y, 0.3f) && v.y < Mathf.Lerp(b.min.y, b.max.y, 0.8f)).ToArray();
+                if (band.Length == 0) { Debug.Log($"[EnvRooms] {r.name}: no cross bar"); continue; }
+                float lo = band.Min(v => v.y), hi = band.Max(v => v.y), x0 = band.Min(v => v.x), x1 = band.Max(v => v.x);
+                Debug.Log($"[EnvRooms] {r.name} z {b.min.z:F2}..{b.max.z:F2}: cross bar y {lo:F3}..{hi:F3}, x {x0:F3}..{x1:F3}, {band.Length} corners");
+                if (hi - lo > 0.35f) continue;
+                p.Box("Bar", mat, new Vector3((x0 + x1) * 0.5f, (lo + hi) * 0.5f, b.center.z), new Vector3(x1 - x0 + 0.012f, hi - lo + 0.012f, b.size.z));
+            }
+        }
+
         static void Showroom(Plan p)
         {
             var r = p.room;
@@ -188,6 +211,8 @@ namespace PSXRacing.EditorTools
             p.Box("Crown", trim, new Vector3(8.475f, 3.965f, -1f), new Vector3(0.05f, 0.07f, 15f));
             p.Box("Crown", trim, new Vector3(1f, 3.965f, -8.475f), new Vector3(15f, 0.07f, 0.05f));
             p.Box("Sill", trim, new Vector3(-6.42f, 0.43f, 0.5f), new Vector3(0.16f, 0.035f, 12f));
+            // the last bay's post stops short of the wall: daylight stood in the corner
+            p.Box("Post", Own("Mullion", null, new Color(0.24f, 0.24f, 0.25f), 0.45f), new Vector3(-6.50f, 2.2f, 6.47f), new Vector3(0.16f, 3.6f, 0.10f));
 
             var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
             Poster(p, frame, "poster_drive", -1.46f, 1.8f, 8.7f, 270f, 1.1f);

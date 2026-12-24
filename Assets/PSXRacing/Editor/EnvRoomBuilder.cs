@@ -206,11 +206,14 @@ namespace PSXRacing.EditorTools
         static void Needs()
         {
             if (!AssetDatabase.IsValidFolder(Res)) return;
-            var all = new SortedSet<string>();
             foreach (var g in AssetDatabase.FindAssets("t:Prefab", new[] { Res }))
-                foreach (var d in AssetDatabase.GetDependencies(AssetDatabase.GUIDToAssetPath(g), true))
-                    if (!d.EndsWith(".cs") && !d.EndsWith(".shader") && !d.EndsWith(".cginc") && d.StartsWith("Assets/")) all.Add(d);
-            File.WriteAllLines($"{Built}/needs.txt", all);
+            {
+                // one list a room, and only what is not in the repository: a kit must never bring an older file of ours over a newer one
+                string at = AssetDatabase.GUIDToAssetPath(g);
+                var all = new SortedSet<string>(AssetDatabase.GetDependencies(at, true).Where(d =>
+                    d.StartsWith("Assets/StoreAssets/") || d.StartsWith(Built + "/") || d.StartsWith(Res + "/")).Where(d => !d.EndsWith(".cs") && !d.EndsWith(".shader")));
+                File.WriteAllLines($"{Built}/needs_{Path.GetFileNameWithoutExtension(at)}.txt", all);
+            }
         }
 
         static void Folder(string path)
@@ -240,6 +243,7 @@ namespace PSXRacing.EditorTools
             Fill(plan);
             Imports(plan);
             Dress(plan);
+            if (name == "Showroom") CoverBars(plan);
             OpenWindows(plan);
 
             // ---- the light, twice ----
@@ -306,9 +310,10 @@ namespace PSXRacing.EditorTools
         {
             string path = $"{OwnArt}/{png}.png";
             if (!(AssetImporter.GetAtPath(path) is TextureImporter ti)) return null;
-            if (ti.maxTextureSize != 2048 || ti.wrapMode != TextureWrapMode.Clamp || !ti.alphaIsTransparency)
+            if (ti.maxTextureSize != 4096 || ti.wrapMode != TextureWrapMode.Clamp || !ti.alphaIsTransparency)
             {
-                ti.maxTextureSize = 2048; ti.wrapMode = TextureWrapMode.Clamp; ti.alphaIsTransparency = true; ti.mipmapEnabled = false;
+                ti.maxTextureSize = 4096; ti.wrapMode = TextureWrapMode.Clamp; ti.alphaIsTransparency = true; ti.mipmapEnabled = false;
+                var phone = ti.GetPlatformTextureSettings("Android"); phone.overridden = true; phone.maxTextureSize = 1024; phone.format = TextureImporterFormat.ASTC_6x6; ti.SetPlatformTextureSettings(phone);
                 ti.npotScale = TextureImporterNPOTScale.None; ti.textureCompression = TextureImporterCompression.Compressed;
                 ti.SaveAndReimport();
             }

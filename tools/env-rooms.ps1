@@ -4,14 +4,16 @@
 #
 #   -Kit    the finished rooms (prefabs, welded meshes, light maps and only the pack maps they use), made once by -Pack
 #   -Dest   put the kit into a project: that is all a build needs, no pack and no baking
-#   -Pack   take the finished rooms out of the project that built them (-From) into the kit
+#   -Pack   take the finished rooms out of the project that built them (-From) into the kit (-Rooms: which; the kit then holds only those)
 #   -Stage  the unpacked packs, for the project that builds the rooms: copies them in and draws our own signs (tools\env-rooms-art.py)
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\env-rooms.ps1 -Dest <project>
 # Building a room again (minutes): -Stage <project>, then Unity -executeMethod PSXRacing.EditorTools.EnvRoomBuilder.Build with
-# PSX_ENV_ROOMS=Showroom,Service (on the graphics card), then -Pack -From <project>. Pure ASCII.
+# PSX_ENV_ROOMS=Showroom,Service (on the graphics card, or without it: -force-d3d11 -force-driver-type-warp; never -nographics, it
+# bakes no bounced light), then -Pack -From <project> -Rooms Showroom. The street outside the windows: CityRefSpots.RunRoomView in a
+# project that has the city, then tools\env-rooms-street.py; -Pack keeps the pictures in the kit's street folder, -Stage brings them. Pure ASCII.
 param(
-    [string]$Dest = "", [string]$From = "", [switch]$Pack, [string]$Stage = "",
+    [string]$Dest = "", [string]$From = "", [switch]$Pack, [string]$Stage = "", [string]$Rooms = "Showroom,Service,Garage,Home",
     [string]$Kit = "D:\Claude Code\envrooms_kit",
     [string]$Unpacked = "D:\Claude Code\scratch_1224\envpacks\staged\Assets\StoreAssets\FANNC",
     [string]$Python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
@@ -24,14 +26,24 @@ if ($Stage) {
     if (-not (Test-Path $Unpacked)) { Write-Host "FAILED no unpacked packs at $Unpacked"; exit 1 }
     Copy-Tree $Unpacked "$Stage\Assets\StoreAssets\FANNC"
     & $Python "$repo\tools\env-rooms-art.py" "$Stage\Assets\StoreAssets\FANNC\Own"
+    if (Test-Path "$Kit\street") { Copy-Tree "$Kit\street" "$Stage\Assets\StoreAssets\FANNC\Own" } else { Write-Host "no street pictures in $Kit\street: a tree line stands outside" }
     Write-Host "staged the packs in $Stage"
 }
 if ($Pack) {
     if (-not $From) { Write-Host "FAILED -Pack needs -From <project>"; exit 1 }
-    $list = "$From\Assets\PSXRacing\EnvRoomsBuilt\needs.txt"
-    if (-not (Test-Path $list)) { Write-Host "FAILED no $list (EnvRoomBuilder.Build writes it)"; exit 1 }
+    $want = @()
+    foreach ($room in $Rooms.Split(",")) {
+        $list = "$From\Assets\PSXRacing\EnvRoomsBuilt\needs_$($room.Trim()).txt"
+        if (-not (Test-Path $list)) { Write-Host "FAILED no $list (EnvRoomBuilder.Build writes it)"; exit 1 }
+        $want += Get-Content $list
+    }
+    $want = @($want | Sort-Object -Unique)
+    # the kit is only ever this script's own work: the last one goes, so no file of an older bake stays behind
+    if (Test-Path "$Kit\Assets\PSXRacing\Resources\EnvRooms") { Remove-Item -Recurse -Force "$Kit\Assets" }
+    New-Item -ItemType Directory -Force "$Kit\street" | Out-Null
+    Get-ChildItem "$From\Assets\StoreAssets\FANNC\Own" -Filter "street_*.png" -ErrorAction SilentlyContinue | Copy-Item -Destination "$Kit\street" -Force
     $n = 0; $bytes = 0
-    foreach ($rel in Get-Content $list) {
+    foreach ($rel in $want) {
         if (-not $rel.Trim()) { continue }
         foreach ($f in @($rel, "$rel.meta")) {
             $src = Join-Path $From $f; $to = Join-Path $Kit $f

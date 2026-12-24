@@ -3,20 +3,20 @@
 
     py tools/env-rooms-street.py <Screenshots/roomview> <place> <folder Own> [preview.jpg]
 
-Strip: 180 degrees across, 14 under the horizon to 22 over it, 2048 x 408, a little soft (it stands behind the car and out of doors).
+Strip: 180 degrees across, 14 under the horizon to 22 over it, 3072 x 612, a little soft (it stands behind the car and out of doors).
 """
 import os, sys, math
 import numpy as np
 from PIL import Image, ImageFilter
 src, place, out = sys.argv[1:4]
-W, H, AZ, LO, HI, LENS, SOFT = 2048, 408, 180.0, -14.0, 22.0, 70.0, 1.1
+W, H, AZ, LO, HI, LENS, SOFT = 3072, 612, 180.0, -14.0, 22.0, 70.0, 0.9
 
 def load(h, k, bg): return np.asarray(Image.open(os.path.join(src, f"{place}_{h}_{k}_{bg}.png")).convert("RGB"), np.float32) / 255
 def cut(h, k):
     s, g, m = load(h, k, "sky"), load(h, k, "green"), load(h, k, "magenta")
     full = np.array([-1.0, 1.0, -1.0]) * np.percentile(np.abs(g - m), 99.9, axis=(0, 1))
     a = 1 - np.clip(((g - m) @ full) / (full @ full), 0, 1)
-    a = np.clip((a - 0.04) / 0.92, 0, 1)
+    a = np.clip((a - 0.16) / 0.80, 0, 1)                         # (the lens darkens the corners of the plain sky too)
     c = ((g + m) / 2 - (1 - a[..., None]) * 0.5) / np.maximum(a[..., None], 0.05)
     c = np.where(a[..., None] > 0.97, s, np.clip(c, 0, 1))
     return np.dstack([c * a[..., None], a])                      # premultiplied while it is resampled
@@ -50,6 +50,7 @@ def strip(h):
         n = 4; q = np.exp(-0.5 * (np.arange(-n, n + 1) / SOFT) ** 2); q /= q.sum()
         for ax in (0, 1): a = np.apply_along_axis(lambda m: np.convolve(np.pad(m, n, "edge"), q, "valid"), ax, a)
     rgb = a[..., :3] / np.maximum(a[..., 3:], 0.02)
+    if h == "night": g = rgb @ np.array([.3, .59, .11]); rgb = g[..., None] + (rgb - g[..., None]) * 0.62   # (lamplight takes the colour out of a lawn)
     # nothing of the sky's key colours at the edges: a see-through texel takes the colour of what stands by it
     return (np.dstack([np.clip(rgb, 0, 1), np.clip(a[..., 3], 0, 1)]) * 255 + .5).astype(np.uint8)
 
