@@ -186,7 +186,7 @@ namespace PSXRacing.City
                     if (kit.emit[lod][s])
                     {
                         bldgGlow.Clear(); int gk = b / 3 + BldgFirst;
-                        if (gk >= DeckLight) bldgGlow.SetColor(BldgEmitId, (gk == DeckExit ? new Color(1.0f, 0.10f, 0.06f) : new Color(1.0f, 0.97f, 0.82f)) * (1.3f * Mathf.Max(glow, 0.45f)));   // (a deck's tubes and its red EXIT signs burn all day: it is dim inside)
+                        if (gk >= DeckLight) bldgGlow.SetColor(BldgEmitId, (gk == DeckExit ? new Color(1.0f, 0.10f, 0.06f) : new Color(0.92f, 1.06f, 1.16f)) * (1.3f * Mathf.Max(glow, 0.45f)));   // (a deck's tubes and its red EXIT signs burn all day: it is dim inside)
                         else bldgGlow.SetColor(BldgEmitId, (b / 3 == StripCanopy - BldgFirst ? new Color(0.76f, 0.88f, 1.0f) : new Color(1.0f, 0.82f, 0.55f)) * (1.6f * glow));   // (the covered walk's tubes are fluorescent: PSX/PropEmit warms what it is given)
                         rp.matProps = bldgGlow;
                     }

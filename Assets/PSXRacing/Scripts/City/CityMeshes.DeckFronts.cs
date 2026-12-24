@@ -122,6 +122,8 @@ namespace PSXRacing.City
         static float dfHu, dfHv, dfLh, dfFloor, dfBay, dfMod, dfRoofY, dfAng;
         static int dfNm, dfLevels;
         static uint dfHash;
+        /// <summary>What became of a deck where its tile was built: its storeys, or why its building is drawn as before (the checks read it).</summary>
+        public static readonly Dictionary<int, string> DfDrawn = new Dictionary<int, string>();
         static Bucket DfBk => buckets[(int)Slot.DeckRoom];
 
         /// <summary>How the counts of a tile's decks came out (the build's log, the cost check).</summary>
@@ -197,14 +199,16 @@ namespace PSXRacing.City
         {
             int b = GfBuilding(map, fi);
             var bf = map.footprints[b];
-            if (!DeckKitOn || bf.deck == 0 || poly.Count < 3 || top - floor < 3.4f) return false;
+            if (!DeckKitOn || bf.deck == 0) return false;
+            if (poly.Count < 3 || top - floor < 3.4f) { DfDrawn[b] = $"left as it was: {top - floor:0.0} m high"; return false; }
             // the frame: the footprint's own box, whole storeys to the open top
             dfC = f.centre; dfU = f.u.sqrMagnitude > 0.5f ? f.u : Vector2.right; dfV = new Vector2(-dfU.y, dfU.x);
             dfHu = Mathf.Max(2f, f.hu); dfHv = Mathf.Max(2f, f.hv); dfAng = Mathf.Atan2(dfU.y, dfU.x);
             float rise = top - floor - DeckParapetM;
             dfLevels = f.part || bf.deck * 3.9f < rise || bf.deck * 2.75f > rise ? Mathf.Max(1, Mathf.RoundToInt(rise / DeckLevelM)) : bf.deck;
             dfLh = rise / dfLevels;
-            if (dfLh < 2.55f || dfLh > 3.95f) return false;
+            if (dfLh < 2.55f || dfLh > 3.95f) { DfDrawn[b] = $"left as it was: {dfLevels} storeys of {dfLh:0.00} m"; return false; }
+            if (!skylineBuild) DfDrawn[b] = $"{dfLevels} storeys of {dfLh:0.00} m";
             dfFloor = floor; dfRoofY = floor + rise;
             dfBay = 2f * dfHu / Mathf.Max(1f, Mathf.Floor(2f * dfHu / DrBayM + 0.5f));
             dfNm = Mathf.Max(1, Mathf.FloorToInt(2f * dfHv / DrModuleM + 0.5f)); dfMod = 2f * dfHv / dfNm;

@@ -167,3 +167,7 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 # sounds-1224: clips of the owner's bought sound packs (staged by tools/sound-packs.ps1; the licence allows no redistribution)
 /Assets/PSXRacing/Resources/SfxPack/
 /Assets/PSXRacing/Resources/SfxPack.meta
+
+# decks2-1224: the parking decks' surfaces, made from the owner's bought underground garage (staged by tools/deck-kit.ps1)
+/Assets/PSXRacing/Art/CityDeck/
+/Assets/PSXRacing/Art/CityDeck.meta

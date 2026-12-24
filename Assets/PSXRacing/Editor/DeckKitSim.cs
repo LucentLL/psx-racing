@@ -116,7 +116,7 @@ namespace PSXRacing.EditorTools
                                 for (int s = 0; s < m.subMeshCount; s++)
                                 {
                                     var ix = m.GetTriangles(s); if (ix.Length == 0) continue;
-                                    string slot = f.Name == "buildings" && tm.buildingSlots != null && s < tm.buildingSlots.Length ? tm.buildingSlots[s].ToString() : f.Name;
+                                    string slot = f.Name == "buildings" && tm.buildingSlots != null && s < tm.buildingSlots.Length ? tm.buildingSlots[s].ToString() : f.Name == "roads" && tm.roadSlots != null && s < tm.roadSlots.Length && tm.roadSlots[s] == CityMeshes.Slot.DeckFloor ? "DeckFloor" : f.Name;
                                     draws++; all += ix.Length / 3; if (f.Name == "buildings") bld += ix.Length / 3; if (slot == "DeckRoom") room += ix.Length / 3;
                                     var at = new Dictionary<int, int>(); var list = new List<int>(); foreach (int i in ix) if (!at.ContainsKey(i)) { at[i] = list.Count; list.Add(i); }
                                     w.Write(slot); w.Write(list.Count); w.Write(ix.Length);
@@ -140,6 +140,40 @@ namespace PSXRacing.EditorTools
             }
             foreach (var d in CityDecks.All) if (d.ok) System.Console.WriteLine($"drivable deck at {d.c.x:0},{d.c.y:0}: {d.levels} levels, stair core {(d.stair ? "stands" : "none, " + d.stairWhy)}, {d.trisDeck} triangles");
             System.Console.WriteLine(CityMeshes.DeckFrontReport);
+        }
+
+        /// <summary>Every deck of the city as it is built: its tile's meshes made with the switch as it stands -> deck_all_TAG_part.tsv, a line a
+        /// deck (what was drawn, its entrance, how far its walls stand off the ground outside), and a line a tile with triangles and submeshes.</summary>
+        public static void All()
+        {
+            string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "new"); var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
+            Directory.CreateDirectory(dir); CityPropKit.BldgAssume = true;
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            var rows = CityMeshes.DeckRows(map).Where(r => r.bld >= 0).ToList();
+            var tiles = rows.Select(r => map.footprints[r.bld].centre).Select(c => (x: Mathf.FloorToInt(c.x / CityMeshes.TileSize), z: Mathf.FloorToInt(c.y / CityMeshes.TileSize))).Distinct().OrderBy(t => t.x).ThenBy(t => t.z).ToList();
+            var fields = typeof(CityMeshes.TileMeshes).GetFields().Where(f => f.FieldType == typeof(Mesh)).ToArray();
+            using (var w = new StreamWriter(Path.Combine(dir, $"deck_all_{tag}_{pk}.tsv")))
+            {
+                for (int i = pk; i < tiles.Count; i += pn)
+                {
+                    CityMeshes.DeckKitStats.Reset(); CityMeshes.DfDrawn.Clear();
+                    var tm = CityMeshes.Build(map, trims, proc, tiles[i].x, tiles[i].z); int tris = 0, sub = 0, bt = 0, coll = 0;
+                    foreach (var f in fields)
+                    {
+                        if (!(f.GetValue(tm) is Mesh m) || m == null) continue; int n = 0; for (int s = 0; s < m.subMeshCount; s++) { int k = (int)m.GetIndexCount(s) / 3; n += k; if (k > 0 && f.Name != "buildingCollider") sub++; }
+                        if (f.Name == "buildingCollider") coll = n; else tris += n; if (f.Name == "buildings") bt = n; Object.DestroyImmediate(m);
+                    }
+                    w.WriteLine(string.Format(I, "T\t{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}", tiles[i].x, tiles[i].z, tris, bt, coll, sub, tm.lamps.Count, tm.props.Count(o => o.kind >= CityPropKit.DeckLight && o.kind <= CityPropKit.DeckCabinet), tm.props.Count));
+                    foreach (var r in rows)
+                    {
+                        var f = map.footprints[r.bld]; if (Mathf.FloorToInt(f.centre.x / CityMeshes.TileSize) != tiles[i].x || Mathf.FloorToInt(f.centre.y / CityMeshes.TileSize) != tiles[i].z) continue;
+                        string got = r.drivable ? "drivable" : CityMeshes.DfDrawn.TryGetValue(r.bld, out var g) ? g : f.deck == 0 ? "not marked" : "NOT DRAWN";
+                        w.WriteLine(string.Format(I, "D\t{0}\t{1:0}\t{2:0}\t{3}\t{4}\t{5}\t{6:0.0}\t{7}\t{8}\t{9}\t{10}\t{11}\t{12}\t{13}", r.row, f.centre.x, f.centre.y, r.bld, r.loop ? "loop" : "outside", f.deck, f.h, got, f.landmark, f.replaced, f.hidden, f.style, f.wasStyle, r.why));
+                    }
+                    w.Flush();
+                }
+            }
+            System.Console.WriteLine($"{pk}: {tiles.Count} deck tiles; {CityMeshes.DeckFrontReport}");
         }
     }
 }
