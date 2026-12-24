@@ -133,23 +133,40 @@ namespace PSXRacing.EditorTools
         static SeaLee seaLee;
 
         /// <summary>
-        /// Scenes built before this: their seas given it in place, nothing else touched. -executeMethod
-        /// PSXRacing.EditorTools.PSXRacingBuilder.GiveSeasTheirShore ; PSX_SEA_SCENES=EmeraldIsle,... (default: every stage with a sea).
+        /// SCENES BUILT BEFORE THIS: their seas given it in place, no bake. Batch, no graphics needed:
+        ///   Unity.exe -batchmode -nographics -projectPath [project] -buildTarget StandaloneWindows64 -executeMethod PSXRacing.EditorTools.PSXRacingBuilder.GiveSeasTheirShore -logFile [log]
+        /// (no -quit: it leaves by itself, 0 = good). PSX_SEA_SCENES=EmeraldIsle,... narrows it; left out: every stage with a sea.
+        /// It writes the sea meshes' own asset files (Generated/LAB_[scene]_*.asset) and nothing else, no scene; what already has it
+        /// is left alone, so a second run writes nothing. The line to look for: "[SeaLee] SEAS HAVE THEIR SHORE: OK".
         /// </summary>
         public static void GiveSeasTheirShore()
         {
-            foreach (var id in (System.Environment.GetEnvironmentVariable("PSX_SEA_SCENES") ?? "EmeraldIsle,AtlanticBeachBridge,LangstonBridge").Split(','))
-            {
-                string path = Root + "/Scenes/" + id.Trim() + ".unity";
-                if (!System.IO.File.Exists(path)) { Debug.Log("[SeaLee] no scene " + path); continue; }
-                EditorSceneManager.OpenScene(path);
-                Debug.Log("[SeaLee] " + id + ": " + GiveShoreHere());
-            }
-            AssetDatabase.SaveAssets();
+            bool ok = false;
+            try { ok = TreatSeas(System.Environment.GetEnvironmentVariable("PSX_SEA_SCENES")); }
+            catch (System.Exception e) { Debug.LogException(e); Debug.Log("[SeaLee] SEAS HAVE THEIR SHORE: FAILED, " + e.Message); }
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
         }
 
-        /// <summary>The open scene's sea plate and surf strips; says what it did.</summary>
-        internal static string GiveShoreHere()
+        internal static bool TreatSeas(string scenes)
+        {
+            if (string.IsNullOrEmpty(scenes)) scenes = "EmeraldIsle,AtlanticBeachBridge,LangstonBridge";
+            int meshes = 0, wrote = 0, done = 0; var files = new List<string>(); var bad = new List<string>();
+            foreach (var one in scenes.Split(','))
+            {
+                string id = one.Trim(), path = Root + "/Scenes/" + id + ".unity";
+                if (!System.IO.File.Exists(path)) { bad.Add(id + ": no scene"); continue; }
+                EditorSceneManager.OpenScene(path);
+                string said = GiveShoreHere(ref meshes, ref wrote, files);
+                Debug.Log("[SeaLee] " + id + ": " + said);
+                if (said.StartsWith("NOT")) bad.Add(id + ": " + said); else done++;
+            }
+            foreach (var f in files) Debug.Log("[SeaLee] written: " + f + ", " + new System.IO.FileInfo(f).Length + " bytes");
+            Debug.Log("[SeaLee] SEAS HAVE THEIR SHORE: " + (bad.Count == 0 ? "OK" : "FAILED, " + string.Join("; ", bad)) + $" ({done} scenes, {meshes} meshes, {wrote} written, {meshes - wrote} had it already, {files.Count} files)");
+            return bad.Count == 0;
+        }
+
+        /// <summary>The open scene's sea plate and surf strips; says what it did, "NOT ..." when it could not.</summary>
+        static string GiveShoreHere(ref int meshes, ref int wrote, List<string> files)
         {
             var seas = new List<Mesh>(); Mesh plate = null;
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include))
@@ -157,15 +174,34 @@ namespace PSXRacing.EditorTools
                 var m = r.sharedMaterial;
                 if (m == null || m.shader == null || m.shader.name != WaterLook.ShaderName || m.GetFloat("_OceanWaves") < 0.5f) continue;
                 var mesh = r.GetComponent<MeshFilter>()?.sharedMesh;
-                if (mesh == null || !mesh.isReadable) return r.name + " cannot be read";
+                if (mesh == null || !mesh.isReadable) return "NOT done, the mesh of " + r.name + " cannot be read";
+                if (!AssetDatabase.Contains(mesh)) return "NOT done, the mesh of " + r.name + " is in no file";
                 if (r.name == "Sea") plate = mesh;
                 seas.Add(mesh);
             }
-            if (plate == null) return "no sea";
+            if (plate == null) return "NOT done, no sea in it";
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var lee = new SeaLee(plate.vertices, plate.colors32, plate.triangles);
-            foreach (var mesh in seas) { mesh.SetUVs(1, lee.All(mesh.vertices)); EditorUtility.SetDirty(mesh); }
-            return $"{seas.Count} meshes; {lee.Says()}; {clock.Elapsed.TotalSeconds:0.0} s";
+            var paths = new HashSet<string>(); int here = 0;
+            foreach (var mesh in seas)
+            {
+                meshes++;
+                var want = lee.All(mesh.vertices); var have = new List<Vector4>(); mesh.GetUVs(1, have);
+                if (SameShore(want, have)) continue;
+                mesh.SetUVs(1, want); EditorUtility.SetDirty(mesh); wrote++; here++;
+                paths.Add(AssetDatabase.GetAssetPath(mesh));
+            }
+            foreach (var p in paths) { AssetDatabase.SaveAssetIfDirty(AssetDatabase.GUIDFromAssetPath(p)); if (!files.Contains(p)) files.Add(p); }
+            return $"{seas.Count} meshes, {here} written; {lee.Says()}; {clock.Elapsed.TotalSeconds:0.0} s";
+        }
+
+        /// <summary>The same but for what squeezing the mesh into its file takes off (a share to 0.02, a distance to 1.5 m).</summary>
+        static bool SameShore(Vector4[] a, List<Vector4> b)
+        {
+            if (a.Length != b.Count) return false;
+            for (int k = 0; k < a.Length; k++)
+                if (Mathf.Abs(a[k].x - b[k].x) > 0.02f || Mathf.Abs(a[k].y - b[k].y) > 0.02f || Mathf.Abs(a[k].z - b[k].z) > 0.02f || Mathf.Abs(a[k].w - b[k].w) > 1.5f) return false;
+            return true;
         }
     }
 }

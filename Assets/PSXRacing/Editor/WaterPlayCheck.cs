@@ -73,7 +73,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 catch (System.Exception e) { Check(false, step + " THREW " + e.Message); Debug.LogException(e); }
-                if (part[0] == "shore") { System.Environment.SetEnvironmentVariable("PSX_SEA_SCENES", part[1]); PSXRacingBuilder.GiveSeasTheirShore(); }
+                if (part[0] == "shore") Check(PSXRacingBuilder.TreatSeas(part[1]), "the seas have their shore: " + part[1]);
                 if (part[0] == "pace")
                 {
                     System.Environment.SetEnvironmentVariable("PSX_PACE_SCENES", part[1]);
@@ -84,7 +84,7 @@ namespace PSXRacing.EditorTools
             }
             string parts = Env("PSX_WATERPLAY", "lure,beach");
             if (parts == "none") { Finish(); EditorApplication.Exit(failures == 0 ? 0 : 1); return; }
-            string first = parts.StartsWith("beach") ? "EmeraldIsle" : "LakeLure";
+            string first = parts.StartsWith("beach") ? "EmeraldIsle" : parts.StartsWith("city") ? "Charlotte" : "LakeLure";
             string scenePath = "Assets/PSXRacing/Scenes/" + first + ".unity";
             if (!File.Exists(scenePath)) { Check(false, scenePath + " is built"); Finish(); EditorApplication.Exit(1); return; }
             EditorSceneManager.OpenScene(scenePath);
@@ -117,6 +117,7 @@ namespace PSXRacing.EditorTools
             RaceHandoff.TrackIndex = TrackCatalog.IndexOf(id);
             RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
             RaceHandoff.Solo = false;
+            RaceHandoff.FreeRoam = id == "Charlotte";
             RaceHandoff.TrafficLevel = TrafficLevels.Medium;
         }
 
@@ -146,7 +147,7 @@ namespace PSXRacing.EditorTools
             WaterDrive.Picture = (name, png) => { Directory.CreateDirectory(OutDir); File.WriteAllBytes(Path.Combine(OutDir, name + ".png"), png); };
             foreach (var part in WaterPlayCheck.Env("PSX_WATERPLAY", "lure,beach").Split(','))
             {
-                string id = part.Trim() == "beach" ? "EmeraldIsle" : part.Trim() == "lure" ? "LakeLure" : null;
+                string id = part.Trim() == "beach" ? "EmeraldIsle" : part.Trim() == "lure" ? "LakeLure" : part.Trim() == "city" ? "Charlotte" : null;
                 if (id == null) continue;
                 if (SceneManager.GetActiveScene().name != id)
                 {
@@ -157,16 +158,22 @@ namespace PSXRacing.EditorTools
                     while (op != null && !op.isDone) yield return null;
                     yield return null;
                 }
-                // (seaspeed-1223) PSX_WATERROW="owner,-1700,-111,59,12;..." : frames in a row at these places instead of the drives
+                // (seaspeed-1223) PSX_WATERROW="beach:owner|-1700/-111/59|12|chase,cockpit,high;lure:broad|river|12|chase": frames in a row at
+                // these places instead of the drives; PSX_WATERROW_OLD="PSX/WaterOld,PSX/WaterFirst": again with these shaders
                 string rows = WaterPlayCheck.Env("PSX_WATERROW", "");
                 if (rows != "")
                 {
                     foreach (var one in rows.Split(';'))
                     {
-                        var f = one.Split(','); if (f.Length < 5) continue;
-                        float G(int i) => float.Parse(f[i], System.Globalization.CultureInfo.InvariantCulture);
-                        var row = WaterDrive.Row(f[0], G(1), G(2), G(3), (int)G(4), WaterPlayCheck.Env("PSX_WATERROW_OLD", ""));
-                        while (row.MoveNext()) yield return row.Current;
+                        int c = one.IndexOf(':'); var f = one.Substring(c + 1).Split('|');
+                        if (c < 0 || one.Substring(0, c).Trim() != part.Trim() || f.Length < 4) continue;
+                        var row = WaterDrive.Row(f[0], f[1], int.Parse(f[2]), f[3].Split(','), WaterPlayCheck.Env("PSX_WATERROW_OLD", "").Split(','));
+                        while (true)
+                        {
+                            bool more; try { more = row.MoveNext(); } catch (System.Exception e) { WaterDrive.Check(false, one + " THREW " + e.Message); Debug.LogException(e); break; }
+                            if (!more) break;
+                            yield return row.Current;
+                        }
                     }
                     continue;
                 }

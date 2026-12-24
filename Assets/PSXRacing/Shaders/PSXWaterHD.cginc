@@ -836,13 +836,18 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     // crest, running in with the swell toward the beach. (seaspeed-1223: they
     // lay across one fixed heading and ran 15 mph whatever the shore did. Now
     // the surf strip's own clock, by the metres to the shore: they bend with it,
-    // slow down toward it, and break along its line.)
+    // slow down toward it, and break along its line. A mesh from before that
+    // carries no metres to the shore keeps its lines across the one heading, at
+    // the 10 mph a wave runs in 2 m of water.)
     float surf = 0.0;
     if (!strip && _OceanWaves > 0.5 && i.data.y > 0.05)
     {
         float wob = (laceB - 0.5) * 1.2;                      // a ragged front, not a ruler
-        float front = pow(saturate(cos(6.2831853 * SurfPhase(i.flow.x, i.wpos.x, t) + wob) * 0.5 + 0.5), 5.0);
-        float zone = saturate(1.0 - foamD / HD_SURF_DEPTH_M) * saturate(foamD / 0.3) * (1.0 - smoothstep(SURF_OUT_A, SURF_OUT_B, i.flow.x));
+        bool knows = i.flow.x < 900.0;
+        float2 wdS = normalize(_WaveDir.xz + float2(1e-4, 0.0));
+        float ph = knows ? SurfPhase(i.flow.x, i.wpos.x, t) * 6.2831853 : 0.12982 * (4.43 * t - dot(wdS, i.wpos.xz));   // (a crest every 48.4 m)
+        float front = pow(saturate(cos(ph + wob) * 0.5 + 0.5), 5.0);
+        float zone = saturate(1.0 - foamD / HD_SURF_DEPTH_M) * saturate(foamD / 0.3) * (knows ? 1.0 - smoothstep(SURF_OUT_A, SURF_OUT_B, i.flow.x) : 1.0);
         surf = saturate(front * 1.4) * zone * saturate(i.data.y * 2.0);
     }
     float shoreFoam = shore * shore;
