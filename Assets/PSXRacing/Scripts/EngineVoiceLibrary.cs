@@ -444,6 +444,10 @@ namespace PSXRacing
             if (b == null) { Fail(p.name, url + ": " + (err ?? "not an AssetBundle")); return; }
             p.bundle = b;
             p.state = Avail.Ready;
+            // (12-23) it has waited for its car since NOW, not since the last race: with the old time a set fetched a second
+            // time was the longest idle one, Trim below threw it out at once, and its car asked for it again every frame
+            // (5,048 loads of one set in an evening; that car never got its own voice)
+            p.idleSince = Time.realtimeSinceStartup;
             Debug.Log($"[Engines] {p.name} ready: {bytes / 1024f:F0} KB in {Time.realtimeSinceStartup - t0:F2} s");
             Trim();
         }
