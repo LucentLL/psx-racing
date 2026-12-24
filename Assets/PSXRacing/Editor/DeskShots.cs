@@ -151,10 +151,29 @@ namespace PSXRacing.EditorTools
             return s;
         }
 
+        /// <summary>The two parts of the self test that this round touches (a LAB row, two fields in the save), in the same run.</summary>
+        static void SelfTests()
+        {
+            foreach (var (name, run, file) in new (string, Action, string)[] {
+                ("LAB", LifeSimSelfTest.RunLab, "PSXRacing_selftest_lab.txt"), ("SAVE SAFETY", LifeSimSelfTest.RunSaveSafety, "PSXRacing_selftest_savesafety.txt") })
+            {
+                try
+                {
+                    run();
+                    string path = Path.Combine(Application.dataPath, "../" + file);
+                    var lines = File.ReadAllLines(path);
+                    Say("SELF TEST " + name + ": " + (lines.Length > 0 ? Array.FindLast(lines, l => l.Trim().Length > 0) : "wrote nothing"));
+                    foreach (var l in lines) if (l.Contains("FAIL") && !l.Contains("SELF-TEST")) Fault("self test " + name + ": " + l.Trim());
+                }
+                catch (Exception e) { Fault("self test " + name + " THREW " + e); }
+            }
+        }
+
         public static void Run()
         {
             Directory.CreateDirectory(OutDir);
             foreach (var f in Directory.GetFiles(OutDir, "*.png")) File.Delete(f);
+            if (Env("PSX_DESKSHOTS_SELF", Env("PSX_DESKSHOTS_PLAY", "0")) == "1") SelfTests();
             LifeSimManager.UseScratchSave("DeskShots");
             bool home = HomeMenu.On, online = LifeHomeScreen.PcOnline, night = LifeHomeScreen.PcNight, pics = DealerPics.On, model = PcModel.On, stage = PcModel.EditStage, only = PcModel.LayoutOnly,
                  desk = PcWindows.On;
