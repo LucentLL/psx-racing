@@ -110,6 +110,15 @@ namespace PSXRacing
                 if (lods.Length < 4 || lods[3] == null) v.thin = 0f;
                 return v;
             }
+            /// <summary>This species in the cured levels (<see cref="StageBeechLimbs"/>): one more bark slot, last.</summary>
+            public Variant WithLimbs(Mesh[] cured, Material limb)
+            {
+                var v = (Variant)MemberwiseClone(); int n = mats.Length;
+                v.lods = (Mesh[])lods.Clone(); for (int l = 0; l < 3; l++) if (cured[l] != null) v.lods[l] = cured[l];
+                v.mats = new Material[n + 1]; System.Array.Copy(mats, v.mats, n); v.mats[n] = limb;
+                v.leafSub = new bool[n + 1]; System.Array.Copy(leafSub, v.leafSub, n);
+                return v;
+            }
             public bool HasMatch => matchLod != null && matchDress != null && matchDress.Length == 5;
         }
 
@@ -318,6 +327,7 @@ namespace PSXRacing
             instance = this;
             inited = true;
             if (!pooled) StageGrassArrays(StageGrass.Real);   // (grass 5.6) the forest grass at its real size, before any table is made (LAB "stagegrass")
+            if (!pooled) variants = StageBeechLimbs.Swap(variants);   // (12-23) the stages' scanned beeches: bark above the scan too
             // (a copy: the kit's own list - a scene's, the city kit asset's - stays as it was built)
             sameOrigin = new bool[variants.Length];
             MatchCount = 0;
