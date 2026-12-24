@@ -24,7 +24,7 @@ namespace PSXRacing
             new Row("crown_victoria", -0.0096f, 1.4680f, 0.8353f, 0.9003f),
             new Row("daytona_69", 0.2708f, 1.3664f, 0.8363f, 0.9132f),
             new Row("euro_hatch", 0.2975f, 1.3259f, 0.6762f, 0.8042f),
-            new Row("fastback_96", 0.0993f, 1.1797f, 0.7436f, 0.6788f),
+            new Row("fastback_96", 0.1003f, 1.1754f, 0.7342f, 0.6863f),
             new Row("fixed_roof_99", -0.1045f, 1.1533f, 0.7802f, 0.7080f),
             new Row("flatsix_coupe", 0.1148f, 1.1749f, 0.6768f, 0.6781f),
             new Row("flatsix_coupe_87", 0.1148f, 1.1749f, 0.6768f, 0.6781f),

@@ -409,13 +409,22 @@ const MODELS = [
 // 2026-11-16: TypeX_White_HD_v13 (11-15: both 10,000-tri poses on the v12
 // panel paths, soft recesses at the bumper steps and lamp joins; 2048 HD
 // PBR), converted/fastback_96_v13; the sealed-beam Lens_L/R are covers.
-  // exhaust: ended 8 mm before the bumper line and hung 18 mm lower than on the reference Type X (81 mm, 0.228 up)
-  { key: 'fastback_96', plateSeat: { x: [0.17, 0.198], z: 2.15, y: [[0.235, 0.235], [0.314, 0.294], [0.322, 0.302], [0.438, 0.46], [0.451, 0.473], [0.53, 0.53]] },
-    exhaust: { box: { x: [0.36, 0.67], y: [0.12, 0.26], z: [1.45, 2.31] }, inside: 0.081, y: 0.227 },
-    obj: `${here}/converted/fastback_96_v13/fastback_96_v13.obj`,
-    lampsUp: `${here}/converted/fastback_96_v13/fastback_96_v13_up.obj`,
-    tex: `${here}/converted/fastback_96_v13`, skins: /^fastback_96_white_512x256$/,
-    gt4LengthM: 4.520, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-24 (cars6-1224): TypeX_White_HD_v19 (body 11,686 closed / 11,778 raised) in the place of v13. It comes in many objects,
+  // the same set in both poses: all of them but the wheels. Its sealed-beam lenses wear the body's sheet and stay in the body: no covers.
+  // exhaust: the twin tips hung 31 mm free under the bumper and stood past it; on the reference Type X their middle is 0.225 up, 9 mm
+  // under the edge, and they end 67 mm before the bumper's line
+  { key: 'fastback_96', exhaust: { box: { x: [0.36, 0.67], y: [0.12, 0.26], z: [1.45, 2.31] }, inside: 0.067, y: 0.225 },
+    obj: `${here}/converted/fastback_96_v19/fastback_96_v19.obj`,
+    lampsUp: `${here}/converted/fastback_96_v19/fastback_96_v19_up.obj`,
+    tex: `${here}/converted/fastback_96_v19`, skins: /^fastback_96_white_512x256$/,
+    // the arm's outer end came through the mirror glass (12 mm before it, 16 % of the picture hidden from the seat): bent behind the glass
+    corners: [{ why: 'mirror arm behind its glass', objects: /^MirrorHousing_[LR]$/, list: [
+      [[0.80861, 0.82079, -0.39094], [0.80861, 0.82079, -0.41144]], [[0.79568, 0.85521, -0.39293], [0.79568, 0.85521, -0.41343]],
+      [[0.78882, 0.81476, -0.39389], [0.78882, 0.81476, -0.41639]], [[0.78438, 0.85130, -0.39504], [0.78438, 0.85130, -0.41554]],
+      [[0.75147, 0.84940, -0.40554], [0.75147, 0.84940, -0.41854]], [[0.74870, 0.81268, -0.40579], [0.74870, 0.81268, -0.41979]]] }],
+    gt4LengthM: 4.520, parts: ['Body', 'BumperShoulders', 'ExteriorTint', 'FogBezel_L', 'FogBezel_R', 'Lens_L', 'Lens_R', 'MirrorGlass_L',
+      'MirrorGlass_R', 'MirrorHousing_L', 'MirrorHousing_R', 'Popup_L', 'Popup_R', 'RearOptics', 'Rocker_L', 'Rocker_R', 'SideMarkers_L',
+      'SideMarkers_R', 'TubReturns', 'TwinOutlets', 'Wiper_Driver', 'Wiper_Hatch', 'Wiper_Passenger'] },
 
   // THE OWNER'S 2026-11-16 SET ("Please add these updated car models to the
   // game. Some of them are WIP, but they can be updated again later."), five
