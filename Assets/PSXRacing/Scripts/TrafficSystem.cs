@@ -1592,7 +1592,7 @@ namespace PSXRacing
                 Vector3 pc = rm.playerCar != null ? rm.playerCar.transform.position - target : Vector3.zero;
                 float grade = new Vector2(tan.x, tan.z).magnitude > 1e-3f ? tan.y / new Vector2(tan.x, tan.z).magnitude * Vector3.Dot(new Vector3(tan.x, 0f, tan.z).normalized, h2) : 0f;
                 target.y = c.stance.Stand(target, h2, l2, grade, 0f, 0.12f, path.roadWidth * 0.5f, c.latNow * c.dir, Time.fixedDeltaTime, teleport,
-                                          pc.sqrMagnitude < TrafficStance.BothAxlesM * TrafficStance.BothAxlesM, out laneRot);
+                                          TrafficStance.Every(pc.sqrMagnitude), out laneRot);
                 c.stance.Body(Vector3.SignedAngle(l2, h2, Vector3.up), roll);
             }
             else if (c.shell != null)

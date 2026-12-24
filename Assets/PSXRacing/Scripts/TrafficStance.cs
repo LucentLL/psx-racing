@@ -35,8 +35,10 @@ namespace PSXRacing
         const float HoldS = 0.4f;
         /// <summary>Off the tarmac (the verge) a hit counts only this near the last height (m): a wall is not a road.</summary>
         const float VergeM = 0.5f;
-        /// <summary>Nearer the player than this both axles are read every step; past it one axle a step, in turn.</summary>
-        public const float BothAxlesM = 120f;
+        /// <summary>Nearer the player than <see cref="BothAxlesM"/> both axles are read every step; past it one axle a step, in
+        /// turn; past <see cref="SeldomM"/> one axle every second step. The pose is worked out every step at any distance.</summary>
+        const float BothAxlesM = 120f, SeldomM = 260f;
+        public static int Every(float sqrDistance) => sqrDistance < BothAxlesM * BothAxlesM ? 0 : sqrDistance < SeldomM * SeldomM ? 1 : 2;
         const int RoadMask = 1 << 8, GroundMask = 1;
 
         readonly Transform shell;
@@ -48,7 +50,7 @@ namespace PSXRacing
         readonly float[] foot = new float[4];
         readonly float[] over = new float[4], missed = new float[4];
         readonly Transform[] leans; readonly Vector3[] leanPos; readonly Quaternion[] leanRot;
-        bool have, leaning, posed; int axle;
+        bool have, leaning, posed; int axle, count;
 
         /// <summary>The last step's tyre heights against the car's own plane (m), for the checks.</summary>
         public readonly float[] Spring = new float[4];
@@ -96,16 +98,16 @@ namespace PSXRacing
         /// along the heading and to its right. <paramref name="lift"/>: the surface over the line's height where no ray
         /// finds one. <paramref name="halfRoad"/> and <paramref name="lat"/>: half the road's width and the car's place
         /// across it (m right of the line, seen along <paramref name="head"/>). Gives the height of the car's origin and
-        /// its rotation, and poses the wheels on their springs.
+        /// its rotation, and poses the wheels on their springs. <paramref name="every"/>: <see cref="Every"/>.
         /// </summary>
-        public float Stand(Vector3 at, Vector3 head, Vector3 lane, float grade, float bank, float lift, float halfRoad, float lat, float dt, bool jumped, bool near, out Quaternion rot)
+        public float Stand(Vector3 at, Vector3 head, Vector3 lane, float grade, float bank, float lift, float halfRoad, float lat, float dt, bool jumped, int every, out Quaternion rot)
         {
             if (jumped) have = false;
             var right = new Vector3(head.z, 0f, -head.x);
-            bool both = near || !have;
-            axle ^= 1;
-            float step = have ? ClimbMps * dt : float.PositiveInfinity;
-            for (int i = 0; i < 4; i++)
+            bool both = every == 0 || !have, look = both || ++count >= every;
+            if (look) { count = 0; axle ^= 1; }
+            float since = both ? dt : 2f * every * dt;   // since these tyres were last read
+            for (int i = 0; i < 4 && look; i++)
             {
                 if (!both && (i >> 1) != axle) continue;
                 float x = rest[i].x, z = rest[i].z, plane = at.y + grade * z + bank * x;
@@ -126,10 +128,10 @@ namespace PSXRacing
                 if (hit) missed[i] = 0f;
                 else
                 {
-                    missed[i] += both ? dt : 2f * dt;
+                    missed[i] += since;
                     want = have && missed[i] < HoldS ? over[i] : lift;
                 }
-                over[i] = have ? Mathf.MoveTowards(over[i], want, both ? step : 2f * step) : want;
+                over[i] = have ? Mathf.MoveTowards(over[i], want, ClimbMps * since) : want;
             }
             have = posed = true;
 
