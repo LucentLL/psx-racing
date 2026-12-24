@@ -72,7 +72,7 @@ namespace PSXRacing
         /// <summary>(trunkline-1224, LAB "trunkline") The shade of leaves ends unevenly on the bark of a stage's trees (PSX/Lit
         /// _PSXTrunkLine): the level crown cards that cast for the mesh trees left a ruler-straight line between shade and sun on every
         /// trunk inside one's square. Stages only: the city's trees cast from upright cards. PSX_TRUNKLINE=1 / 0.</summary>
-        public static readonly bool TrunkLineDefault = false;
+        public static readonly bool TrunkLineDefault = true;   // (12-24: seen at Lake Lure 8,694 m, fall noon, afternoon, sunset, winter noon)
         static bool trunkLine = Env("PSX_TRUNKLINE", TrunkLineDefault);
         public static bool TrunkLine { get => trunkLine; set { trunkLine = value; Push(); } }
         static readonly int TrunkLineId = Shader.PropertyToID("_PSXTrunkLine");
