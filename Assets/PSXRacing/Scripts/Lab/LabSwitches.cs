@@ -390,6 +390,14 @@ namespace PSXRacing
                 def = () => StreetLights.LightWallsDefault,
                 apply = () => StreetLights.N4TouchNow(),
             });
+            // carshade-1223 (his PC138B, 12-23): the edge of what a beam sees (CarLights.OccView.cs, PSXHeadlights.cginc)
+            Register(new LabRow
+            {
+                id = "beamedges", group = LabGroup.Lights, name = "HEADLIGHT SHADOWS: NO STEPS", when = LabWhen.Now,
+                look = "Night, with LIGHTS STOP AT WALLS or NIGHT 4 on, beside a wall, a guard rail or rock: your light ends in one straight line that lies still while you drive. OLD: teeth and steps of shadow that slide along with the car.",
+                env = new[] { CarLights.OccEdgesEnv }, members = new[] { "CarLights.OccEdges" },
+                def = () => CarLights.OccEdgesDefault,
+            });
             // LIGHTS (12-21): his signal heads on the baked signals (SignalHeads.cs)
             Register(new LabRow
             {
@@ -1244,6 +1252,14 @@ namespace PSXRacing
                 look = "In shade, at dusk, in rain and at night, from behind: dark road under the car, soft at its edges, as in sun. OLD: lit asphalt under the bumper, the car hangs in the air.",
                 env = new[] { "PSX_CARCONTACT" }, members = new[] { "SunShadows.ContactShade" },
             });
+            // carshade-1223 (his PC138B, 12-23): that shade let down on the ground, under every car (CarContactShade.cs)
+            Register(new LabRow
+            {
+                id = "contactground", group = LabGroup.Cars, name = "CARS: SHADE LIES ON THE GROUND", when = LabWhen.Now,
+                def = () => CarContactShade.GroundDefault,
+                look = "With CARS: STAND ON THE ROAD on, on a slope, over a kerb or with a wheel in the air: the dark under the car lies on the ground and is lighter where the car is higher; traffic has it too. OLD: a flat dark board fixed to the car, cut off by the ground.",
+                env = new[] { CarContactShade.GroundEnv }, members = new[] { "CarContactShade.Ground" },
+            });
             // eyes 12-21 (owner PC132 slide 15, cockpit at noon): the static on the mirrors, the visor, the arms, the door
             Register(new LabRow
             {
@@ -1557,6 +1573,12 @@ namespace PSXRacing
                 id = "trafficlanecorners", group = LabGroup.Traffic, name = "TRAFFIC LANES ON CORNERS", when = LabWhen.Now,
                 look = "Traffic in the outer lane turns a sharp junction corner on its own curve, not sweeping across.",
                 env = new[] { "PSX_TRAFFIC_LANE_CORNERS" }, members = new[] { "TrafficSystem.LaneCornersOn" },
+            });
+            Register(new LabRow
+            {
+                id = "trafficstance", group = LabGroup.Traffic, name = "TRAFFIC: FOUR WHEELS DOWN", when = LabWhen.Now,
+                look = "Traffic stands on the road with all four wheels, banked bends and climbs too. OLD: level, two wheels up.",
+                env = new[] { "PSX_TRAFFIC_STANCE" }, members = new[] { "TrafficStance.On" },
             });
             // stage round 3 (merged 11-25): the planner reads it every tick, so live; every car, the autopilot too
             Register(new LabRow

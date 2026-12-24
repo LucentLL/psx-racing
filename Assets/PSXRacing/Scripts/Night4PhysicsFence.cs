@@ -25,6 +25,7 @@ namespace PSXRacing
         {
             CarLights.OccFence();
             StreetLights.N4Fence();
+            CarContactShade.Fence();
         }
 
         // the read-back, every frame whether or not anything renders

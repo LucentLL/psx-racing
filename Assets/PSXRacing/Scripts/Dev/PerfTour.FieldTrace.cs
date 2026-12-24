@@ -91,9 +91,12 @@ namespace PSXRacing
             return line;
         }
 
+        // (2026-12-23) &trafwheels=1: every traffic car's tyres against the road under them, by distance (TrafficWheelProbe)
+        TrafficWheelProbe twProbe;
         void FieldBegin(string id, TrackPath path)
         {
             Ab6Begin();
+            twProbe = ShotLink.Query(Request() ?? "", "trafwheels") == "1" ? new TrafficWheelProbe() : null;
             AIDriver.RoundsBegun = 0; AIDriver.RoundRefused.Clear(); AIDriver.RoundHeldRecoveries = 0;
             TrafficSystem.KnocksRenamed = 0; TrafficSystem.PushedOn = 0; TrafficSystem.NoseIns = 0; TrafficSystem.NoseCreeps = 0;
             ftb = null;
@@ -336,6 +339,7 @@ namespace PSXRacing
         void FieldSample()
         {
             Ab6Step();
+            twProbe?.Frame();
             if (ftb == null) return;
             IslandStep();
             CorridorStep();
@@ -499,6 +503,11 @@ namespace PSXRacing
 
         void FieldEnd(string id)
         {
+            if (twProbe != null)
+            {
+                Post(id + "_wheels.csv", twProbe.Rows); Post(id + "_wheeljumps.csv", twProbe.JumpRows);
+                Say("TRAFFIC WHEELS " + id + ": " + twProbe.Summary().Replace("\n", " | ")); twProbe = null;
+            }
             if (ftb == null) return;
             IslandEnd(id);
             if (coSb != null) Post(id + "_strip.csv", coSb.ToString()); coDone = null;
