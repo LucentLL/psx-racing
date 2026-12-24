@@ -79,7 +79,8 @@ namespace PSXRacing.EditorTools
                     if (!File.Exists(go)) throw new System.Exception("no word to go within 15 minutes");
                     log.Append($"the word came after {clock.Elapsed.TotalSeconds - from:0} s of waiting\n");
                 }
-                foreach (var item in spec.Split(';'))
+                var items = spec.Split(';');
+                foreach (var item in items)
                 {
                     var p = item.Split('|'); if (p.Length < 6) continue;
                     Vector2 at = new Vector2(float.Parse(p[1], I), float.Parse(p[2], I)), to = new Vector2(float.Parse(p[3], I), float.Parse(p[4], I)); bool behind = p[5] == "1";
@@ -118,39 +119,42 @@ namespace PSXRacing.EditorTools
                     {
                         ("all of it, 8 beams", null, null, () => Shader.GetGlobalFloat(nHead) > 0f),
                         ("no beams (0)", null, () => Shader.SetGlobalFloat(nHead, 0f), () => Shader.GetGlobalFloat(nHead) == 0f),
-                        ("16 beams", () => Push(8), null, () => Shader.GetGlobalFloat(nHead) == most),
+                        ("4 beams", null, () => Shader.SetGlobalFloat(nHead, 4f), () => Shader.GetGlobalFloat(nHead) == 4f),
                         ("beams without shadows", null, () => Shader.SetGlobalVectorArray(occ, noOcc), () => Shader.GetGlobalVectorArray(occ)[0].y == 0f),
                         ("no lamp field", null, () => Shader.SetGlobalVector(field, Vector4.zero), () => Shader.GetGlobalVector(field).w == 0f),
                         ("no lamp table", null, () => Shader.SetGlobalFloat(lamp, 0f), () => Shader.GetGlobalFloat(lamp) == 0f),
                         ("no lamp glints", null, () => Shader.SetGlobalFloat(glint, 0f), () => Shader.GetGlobalFloat(glint) == 0f),
                         ("no car pools", null, () => Shader.SetGlobalVector(pool, Vector4.zero), () => Shader.GetGlobalVector(pool).w == 0f),
+                        ("16 beams", () => Push(8), null, () => Shader.GetGlobalFloat(nHead) == most),   // (last of all, at the last place alone: today's default never holds more than 8)
                     };
                     void Back() { npHold = null; Push(4); Shader.SetGlobalVector(field, fieldNow); Shader.SetGlobalVector(pool, poolNow); Shader.SetGlobalFloat(lamp, lampsNow); Shader.SetGlobalFloat(glint, glintNow); }
                     double Block(int k) { Back(); parts[k].set?.Invoke(); npHold = parts[k].hold; var t = new double[7]; NpFrame(cam, rt); for (int i = 0; i < t.Length; i++) t[i] = NpFrame(cam, rt); System.Array.Sort(t); return t[t.Length / 2]; }
-                    for (int size = 1; size <= 4; size += 3)
+                    // the picture they are timed on
+                    var px = PvShot(cam, W, H); var pic = new Texture2D(W, H, TextureFormat.RGB24, false); pic.SetPixels32(px); pic.Apply();
+                    File.WriteAllBytes(Path.Combine(dir, $"np_{p[0]}.png"), pic.EncodeToPNG()); Object.DestroyImmediate(pic);
+                    bool lastPlace = ReferenceEquals(item, items[items.Length - 1]);
+                    for (int pass = 0; pass < (lastPlace ? 4 : 2); pass++)
                     {
+                        int size = pass % 2 == 0 ? 1 : 4, first = pass < 2 ? 1 : parts.Length - 1, past = pass < 2 ? parts.Length - 1 : parts.Length;
                         rt = size == 1 ? rt1 : rt4; Back(); for (int i = 0; i < 12; i++) NpFrame(cam, rt);
                         var d = new List<double>[parts.Length]; for (int k = 0; k < parts.Length; k++) d[k] = new List<double>();
                         var held = new bool[parts.Length]; for (int k = 0; k < parts.Length; k++) held[k] = true;
                         for (int r = 0; r < rounds; r++)
-                            for (int j = 1; j < parts.Length; j++)
+                            for (int j = first; j < past; j++)
                             {
-                                int k = r % 2 == 0 ? j : parts.Length - j;
+                                int k = r % 2 == 0 ? j : first + past - 1 - j;
                                 double a = Block(0), v = Block(k); held[k] &= parts[k].held(); double b = Block(0);
                                 d[0].Add(a); d[k].Add(v - (a + b) * 0.5);
                             }
                         Back(); d[0].Sort();
                         log.Append(string.Format(I, "   {0} x {1}: a frame with all of it {2:0.00} ms (editor: main thread, driver and card; middle of {3}){4}\n", rt.width, rt.height, d[0][d[0].Count / 2], d[0].Count, size == 1 ? "" : "; below: a quarter of each difference"));
-                        for (int k = 1; k < parts.Length; k++)
+                        for (int k = first; k < past; k++)
                         {
                             d[k].Sort(); double mean = 0; foreach (var x in d[k]) mean += x; mean /= d[k].Count;
                             log.Append(string.Format(I, "      {0,-24} {1,6:+0.00;-0.00} ms in the middle, {2:+0.00;-0.00} on average, from {3:+0.00;-0.00} to {4:+0.00;-0.00}{5}\n", parts[k].name, d[k][d[k].Count / 2] / size, mean / size, d[k][0] / size, d[k][d[k].Count - 1] / size, held[k] ? "" : "   NOT HELD: a push undid the switch, no price"));
                         }
                         File.WriteAllText(file, log.ToString());
                     }
-                    // and the picture they were timed on, at half size
-                    var px = PvShot(cam, W, H); var pic = new Texture2D(W, H, TextureFormat.RGB24, false); pic.SetPixels32(px); pic.Apply();
-                    File.WriteAllBytes(Path.Combine(dir, $"np_{p[0]}.png"), pic.EncodeToPNG()); Object.DestroyImmediate(pic);
                     rt1.Release(); rt4.Release(); Object.DestroyImmediate(rt1); Object.DestroyImmediate(rt4); player.gameObject.SetActive(true);
                     File.WriteAllText(file, log.ToString());
                 }
