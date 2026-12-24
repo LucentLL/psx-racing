@@ -15,7 +15,7 @@ namespace PSXRacing.City
     //  Here a list goes to a camera at that camera's own render (beginCameraRendering, as MeshForest serves the mirrors),
     //  with the instances whose ball touches its frustum and the true box round them; an empty list is no draw. What a view
     //  can show is the same: a ball holds its whole mesh, and the ranges, levels and shadow flags are the old lists'.
-    //  A car within 28 m (its own paint, its glass) is queued as before: it always had its own box.
+    //  A car within 28 m (its own paint, its glass) is queued as before, by DrawParked itself: it always had its own box.
     //
     //  THE FILE STANDS OUTSIDE Scripts/City ON PURPOSE: every file in there is part of the baked city's stamp, and nothing
     //  here shapes a tile. So the tiles' own driver (BldgTileDraw.LateUpdate: "the first live tile draws") is not edited but
@@ -120,8 +120,7 @@ namespace PSXRacing.City
             BldgDraws = BldgTris = ParkedDraws = ParkedTris = OtherViewDraws = OtherViewInstances = OtherViewTris = 0;
             var eye = viewMain.transform.position;
             if (bldgDirty || !((eye - viewEye).sqrMagnitude < 1.5f * 1.5f)) { viewEye = eye; ViewGather(eye); bldgDirty = false; }
-            ParkedCars = parkedFarCars + parkedClose.Count;
-            ViewCloseCars(eye);
+            DrawParked(eye);              // (the cars within 28 m alone, for every camera: ViewGather took the others out of its lists)
         }
 
         static void ViewGather(Vector3 eye)
@@ -157,7 +156,7 @@ namespace PSXRacing.City
                     BldgInstances++;
                 }
             }
-            parkedEye = eye;
+            parkedEye = eye;              // (DrawParked asks the same 1.5 m from the same place: it never gathers again by itself)
             ParkedGather(eye);
             foreach (var kv in parkedBatches)
             {
@@ -169,6 +168,7 @@ namespace PSXRacing.City
                     viewCars[b] = l = (new ViewList { mesh = b.mesh, sub = b.sub, mats = mats, car = true, shadows = true }, new ViewList { mesh = b.mesh, sub = b.sub, mats = mats, car = true });
                 }
                 ViewCars(l.near, b.near); ViewCars(l.far, b.far);
+                b.near.Clear(); b.far.Clear();   // (so that DrawParked, which still draws the close ones, finds none here)
             }
         }
 
@@ -179,27 +179,6 @@ namespace PSXRacing.City
             v.box = v.mesh.bounds;
             for (int i = 0; i < from.Count; i++) v.Add(from[i]);
             viewAll.Add(v);
-        }
-
-        /// <summary>The cars within 28 m, part by part with their own paint, for every camera (DrawParked's own first half).</summary>
-        static void ViewCloseCars(Vector3 eye)
-        {
-            foreach (var i in parkedClose)
-            {
-                bool near = (i.at - eye).sqrMagnitude < ParkedNearM * ParkedNearM;
-                var b = new Bounds(i.at + Vector3.up * 0.8f, new Vector3(6.5f, 3.5f, 6.5f));
-                foreach (var p in ParkedModel(i.car, i.paint))
-                {
-                    if (!near && !p.body) continue;
-                    for (int s = 0; s < p.mesh.subMeshCount && s < p.mats.Length; s++)
-                    {
-                        if (p.mats[s] == null) continue;
-                        var rp = new RenderParams(p.mats[s]) { matProps = p.mpb, shadowCastingMode = near && p.body ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, worldBounds = b };
-                        Graphics.RenderMesh(rp, p.mesh, s, i.m * p.m);
-                        ParkedDraws++; ParkedTris += (int)(p.mesh.GetIndexCount(s) / 3);
-                    }
-                }
-            }
         }
 
         static void ViewEmit(Camera cam, int layer)
