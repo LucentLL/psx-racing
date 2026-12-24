@@ -36,6 +36,28 @@ namespace PSXRacing.EditorTools
             /// <summary>A last word on a material of the room, by its pack name.</summary>
             public System.Action<Material> tune;
             public readonly List<Light> lamps = new List<Light>();
+            /// <summary>Standing there for the bake only: the pieces are thin and end where they meet, and the white sky came in at every seam.</summary>
+            public readonly List<GameObject> blocks = new List<GameObject>();
+
+            /// <summary>A lid, a slab and walls round everything from <paramref name="a"/> to <paramref name="b"/>, open on the sides named
+            /// ("-x" "+x" "-z" "+z"). For the bake only.</summary>
+            public void Shell(Vector3 a, Vector3 b, string open = "")
+            {
+                Vector3 c = (a + b) * 0.5f, s = b - a; const float T = 0.5f;
+                void B(Vector3 at, Vector3 size)
+                {
+                    var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    Object.DestroyImmediate(go.GetComponent<Collider>());
+                    go.name = "block"; go.transform.SetParent(root.transform.parent, false); go.transform.position = at; go.transform.localScale = size;
+                    blocks.Add(go);
+                }
+                B(new Vector3(c.x, b.y + T * 0.5f, c.z), new Vector3(s.x + 2f * T, T, s.z + 2f * T));
+                B(new Vector3(c.x, a.y - T * 0.5f, c.z), new Vector3(s.x + 2f * T, T, s.z + 2f * T));
+                if (!open.Contains("-x")) B(new Vector3(a.x - T * 0.5f, c.y, c.z), new Vector3(T, s.y, s.z + 2f * T));
+                if (!open.Contains("+x")) B(new Vector3(b.x + T * 0.5f, c.y, c.z), new Vector3(T, s.y, s.z + 2f * T));
+                if (!open.Contains("-z")) B(new Vector3(c.x, c.y, a.z - T * 0.5f), new Vector3(s.x + 2f * T, s.y, T));
+                if (!open.Contains("+z")) B(new Vector3(c.x, c.y, b.z + T * 0.5f), new Vector3(s.x + 2f * T, s.y, T));
+            }
             readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>();
 
             public GameObject Put(string piece, float x, float y, float z, float yaw = 0f, float s = 1f, Vector3? scale = null, float pitch = 0f, float roll = 0f)
@@ -144,7 +166,9 @@ namespace PSXRacing.EditorTools
 
         // ------------------------------------------------------------------
 
+        /// <summary>PSX_ENV_DRAFT: 1 a quick bake to look at a plan, 2 between (minutes), else the full one.</summary>
         static bool Draft => System.Environment.GetEnvironmentVariable("PSX_ENV_DRAFT") == "1";
+        static bool Fine => System.Environment.GetEnvironmentVariable("PSX_ENV_DRAFT") != "2";
 
         public static void Build()
         {
@@ -211,9 +235,12 @@ namespace PSXRacing.EditorTools
             plan.room = plan.root.AddComponent<EnvRoom>();
             plan.room.room = name;
             plan.room.panoShader = Shader.Find("Hidden/PSX/RoomPano");
+            plan.room.street = new[] { "street_dawn", "street_noon", "street_sunset", "street_night" }.Select(Street).ToArray();
+            if (plan.room.street.Any(t => t == null)) { Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside"); plan.room.street = null; }
             Fill(plan);
             Imports(plan);
             Dress(plan);
+            OpenWindows(plan);
 
             // ---- the light, twice ----
             var rs = plan.root.GetComponentsInChildren<MeshRenderer>().ToList();
@@ -228,11 +255,19 @@ namespace PSXRacing.EditorTools
                 if (!lit) { r.enabled = false; continue; }
                 r.sharedMaterials = r.sharedMaterials.Select(BakeMaterial).ToArray();
             }
+            var dark = new Material(Shader.Find("Universal Render Pipeline/Lit")); dark.SetColor("_BaseColor", new Color(0.05f, 0.05f, 0.05f));
+            foreach (var g in plan.blocks)
+            {
+                var br = g.GetComponent<MeshRenderer>();
+                br.sharedMaterial = dark; br.shadowCastingMode = ShadowCastingMode.TwoSided;
+                GameObjectUtility.SetStaticEditorFlags(g, StaticEditorFlags.ContributeGI);
+                br.receiveGI = ReceiveGI.LightProbes;
+            }
             var set = new LightingSettings
             {
                 name = "RoomBake", bakedGI = true, realtimeGI = false, lightmapper = LightingSettings.Lightmapper.ProgressiveCPU,
-                lightmapResolution = Draft ? 12f : plan.texelsPerMetre, lightmapPadding = 4, lightmapMaxSize = Draft ? 1024 : 2048,
-                directSampleCount = Draft ? 16 : 64, indirectSampleCount = Draft ? 96 : 512, environmentSampleCount = Draft ? 96 : 768,
+                lightmapResolution = Draft ? 12f : plan.texelsPerMetre * (Fine ? 1f : 0.7f), lightmapPadding = 4, lightmapMaxSize = Draft ? 1024 : 2048,
+                directSampleCount = Draft ? 16 : Fine ? 64 : 32, indirectSampleCount = Draft ? 96 : Fine ? 512 : 256, environmentSampleCount = Draft ? 96 : Fine ? 768 : 256,
                 maxBounces = 5, minBounces = 2, directionalityMode = LightmapsMode.NonDirectional, prioritizeView = false,
                 filteringMode = LightingSettings.FilterMode.Auto, ao = false, lightmapCompression = LightmapCompression.None,
             };
@@ -252,6 +287,7 @@ namespace PSXRacing.EditorTools
             if (moved > 0) throw new System.Exception($"the two bakes laid {moved} pieces out differently");
             Debug.Log($"[EnvRooms] {name} baked, {day.Count} map(s), {(System.DateTime.Now - t0).TotalMinutes:F1} min");
 
+            foreach (var g in plan.blocks) Object.DestroyImmediate(g);
             // ---- weld ----
             foreach (var r in rs) { r.sharedMaterials = shown[r]; r.enabled = true; }
             var made = Weld(plan, rs, dayAt, day, lamp, dir);
@@ -264,6 +300,19 @@ namespace PSXRacing.EditorTools
             Report(name, path);
             if (!card) Debug.Log($"[EnvRooms] {name}: no graphics card in this run; EnvRoomBuilder.Panos takes its panoramas");
             Debug.Log($"[EnvRooms] {name} BUILT in {(System.DateTime.Now - t0).TotalMinutes:F1} min");
+        }
+
+        static Texture2D Street(string png)
+        {
+            string path = $"{OwnArt}/{png}.png";
+            if (!(AssetImporter.GetAtPath(path) is TextureImporter ti)) return null;
+            if (ti.maxTextureSize != 2048 || ti.wrapMode != TextureWrapMode.Clamp || !ti.alphaIsTransparency)
+            {
+                ti.maxTextureSize = 2048; ti.wrapMode = TextureWrapMode.Clamp; ti.alphaIsTransparency = true; ti.mipmapEnabled = false;
+                ti.npotScale = TextureImporterNPOTScale.None; ti.textureCompression = TextureImporterCompression.Compressed;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         static bool IsGlass(Material m) => m != null && (m.name.StartsWith("Glass") || m.shader.name == "PSX/RoomGlass");
@@ -320,6 +369,34 @@ namespace PSXRacing.EditorTools
             foreach (var r in plan.root.GetComponentsInChildren<MeshRenderer>()) r.sharedMaterials = r.sharedMaterials.Select(D).ToArray();
         }
 
+        /// <summary>A frame and its pane are one piece in the packs; the pane would keep the day out of the bake, so it gets a piece of its own.</summary>
+        static void OpenWindows(Plan plan)
+        {
+            foreach (var r in plan.root.GetComponentsInChildren<MeshRenderer>())
+            {
+                var ms = r.sharedMaterials;
+                if (!ms.Any(IsGlass) || ms.All(IsGlass)) continue;
+                var mf = r.GetComponent<MeshFilter>();
+                var src = mf.sharedMesh;
+                Mesh Part(bool glass)
+                {
+                    var m = Object.Instantiate(src);
+                    var keep = Enumerable.Range(0, src.subMeshCount).Where(i => IsGlass(ms[Mathf.Min(i, ms.Length - 1)]) == glass).ToArray();
+                    var tri = keep.Select(i => src.GetIndices(i)).ToArray();
+                    m.subMeshCount = keep.Length;
+                    for (int i = 0; i < keep.Length; i++) m.SetTriangles(tri[i], i);
+                    m.name = src.name + (glass ? " glass" : " frame");
+                    return m;
+                }
+                var pane = new GameObject(r.name + " pane");
+                pane.transform.SetParent(r.transform, false);
+                pane.AddComponent<MeshFilter>().sharedMesh = Part(true);
+                pane.AddComponent<MeshRenderer>().sharedMaterials = ms.Where(IsGlass).ToArray();
+                mf.sharedMesh = Part(false);
+                r.sharedMaterials = ms.Where(m => !IsGlass(m)).ToArray();
+            }
+        }
+
         static readonly Dictionary<Material, Material> bakeMats = new Dictionary<Material, Material>();
         static Material BakeMaterial(Material src)
         {
@@ -332,6 +409,12 @@ namespace PSXRacing.EditorTools
             m.SetColor("_BaseColor", src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white);
             m.SetFloat("_Metallic", 0f); m.SetFloat("_Smoothness", 0f);
             if (IsGlass(src)) m.SetColor("_BaseColor", new Color(0.02f, 0.02f, 0.02f));
+            if (src.HasProperty("_Cutoff") && src.GetFloat("_Cutoff") > 0f)
+            {
+                // cut out for the light too: painted letters cast no board's shadow on their wall
+                m.SetFloat("_AlphaClip", 1f); m.SetFloat("_Cutoff", src.GetFloat("_Cutoff")); m.EnableKeyword("_ALPHATEST_ON");
+                m.SetOverrideTag("RenderType", "TransparentCutout"); m.renderQueue = (int)RenderQueue.AlphaTest;
+            }
             bakeMats[src] = m;
             return m;
         }
@@ -518,25 +601,36 @@ namespace PSXRacing.EditorTools
 
         static void Panoramas(Plan plan, EnvRoom room, string dir)
         {
-            const int W = 1024, H = 512, F = 768;
+            const int W = 2048, H = 1024, F = 1536;
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             Material sky = room.sky != null ? room.sky.sharedMaterial : null;
             if (sky != null) { sky.SetFloat("_SkyOn", 0f); sky.SetColor("_SkyTop", Color.white); sky.SetColor("_SkyHor", Color.white); sky.SetVector("_SkyMul", Vector4.one); sky.SetColor("_Trees", new Color(0.12f, 0.12f, 0.12f)); sky.SetFloat("_Lights", 0f); }
+            bool street = sky != null && room.street != null && room.street.Length == 4 && room.street[1] != null;
+            if (street)
+            {
+                sky.SetTexture("_StreetTex", room.street[1]);
+                sky.SetVector("_StreetAt", new Vector4(Mathf.Atan2(-room.winN.x, -room.winN.z) / (2f * Mathf.PI) + 0.5f, 360f / room.streetSpan.x, room.streetSpan.y / 180f, 180f / (room.streetSpan.z - room.streetSpan.y)));
+            }
             Shader.SetGlobalFloat("_PSXEnvOn", 0f); Shader.SetGlobalFloat("_PSXEmitWrite", 0f); Shader.SetGlobalFloat("_PSXToneOn", 0f);
             room.Push(0f, Vector3.zero);
+            Shader.SetGlobalFloat("_RoomPanoGain", 1f);
             EnvRoom.MirrorOn(null);
             Shader.SetGlobalVector("_RoomSunCol", Vector4.zero);
             Shader.SetGlobalFloat("_RoomRaw", 1f);
             var cgo = new GameObject("panocam"); var cam = cgo.AddComponent<Camera>();
             cam.enabled = false; cam.fieldOfView = 90f; cam.aspect = 1f; cam.nearClipPlane = 0.05f; cam.farClipPlane = 300f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.allowHDR = true;
             cgo.transform.position = room.transform.position + room.eye;
-            var px = new Color[2][];
-            for (int which = 0; which < 2; which++)
+            var px = new Color[3][];
+            Vector3 floorLamp = FloorLight(cam);
+            Shader.SetGlobalFloat("_RoomRaw", 1f);
+            // the day; the light the lamps throw; the lamps' own faces
+            for (int which = 0; which < 3; which++)
             {
                 Shader.SetGlobalVector("_RoomDay", which == 0 ? new Vector4(1, 1, 1, 0) : Vector4.zero);
-                Shader.SetGlobalVector("_RoomLamp", which == 1 ? new Vector4(1, 1, 1, 1) : Vector4.zero);
+                Shader.SetGlobalVector("_RoomLamp", which == 0 ? Vector4.zero : which == 1 ? new Vector4(1, 1, 1, 0) : new Vector4(0, 0, 0, 1));
                 if (sky != null) sky.SetVector("_SkyMul", which == 0 ? Vector4.one : Vector4.zero);
                 if (sky != null) sky.SetColor("_Trees", which == 0 ? new Color(0.12f, 0.12f, 0.12f) : Color.black);
+                if (street) sky.SetVector("_StreetMul", which == 0 ? new Vector4(0.8f, 0.8f, 0.8f, 1f) : new Vector4(0f, 0f, 0f, 1f));
                 var face = new Color[6][]; var basis = new (Vector3 f, Vector3 r, Vector3 u)[6];
                 var q = new[] { Quaternion.identity, Quaternion.Euler(0, 90, 0), Quaternion.Euler(0, 180, 0), Quaternion.Euler(0, 270, 0), Quaternion.Euler(-90, 0, 0), Quaternion.Euler(90, 0, 0) };
                 var rt = new RenderTexture(F, F, 24, RenderTextureFormat.ARGBHalf); rt.Create();
@@ -570,10 +664,14 @@ namespace PSXRacing.EditorTools
                 px[which] = o;
             }
             Object.DestroyImmediate(cgo);
+            if (street) sky.SetVector("_StreetMul", Vector4.zero);
             Shader.SetGlobalFloat("_RoomRaw", 0f);
 
             room.dayAt = Spot(px[0], W, H);
-            var l = Spot(px[1], W, H);
+            // The lamps' faces are drawn as bright as they should look, not as bright as the bake's lights are: for the car's light they
+            // are raised until they and the room together give the floor under it what the bake gave it.
+            float faces = Lum(Up(px[2], W, H)), gain = faces > 1e-5f ? Mathf.Max(0f, Lum(floorLamp) - Lum(Up(px[1], W, H))) / faces : 0f;
+            var l = Spot(px[1].Select((c, i) => c + px[2][i] * gain).ToArray(), W, H);
             // the lamps' scale: this much light on the car's spot, whatever the bake's units gave
             float have = Lum(l.key) * Mathf.Max(0.3f, l.dir.y) + Lum(l.up), k0 = plan.lampAtCar / Mathf.Max(1e-4f, have);
             l.key *= k0; l.up *= k0; l.side *= k0;
@@ -589,14 +687,41 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < px[1].Length; i++)
             {
                 // the light the walls throw scales with the lamps; a lamp's own face is as bright as its material says
-                var c = px[1][i]; float mx = c.maxColorComponent;
-                px[1][i] = mx > 1.2f ? c : c * k0;
+                px[1][i] = px[1][i] * k0 + px[2][i];
             }
             float a = Mathf.Min(Range(new[] { px[0] }), 4f), bR = Mathf.Min(Mathf.Max(Range(new[] { px[1] }), 1f), 4f);
             room.panoDay = Store($"{dir}/{plan.name}_panoday.png", px[0], W, H, a, true);
             room.panoLamp = Store($"{dir}/{plan.name}_panolamp.png", px[1], W, H, bR, true);
             room.panoRange = new Vector2(a, bR);
-            Debug.Log($"[EnvRooms] {plan.name} car's spot by day: key {room.dayAt.key} from {room.dayAt.dir} side {room.dayAt.side} up {room.dayAt.up}; lamps x{k0:F3}: key {l.key} from {l.dir} side {l.side} up {l.up}; ranges {a:F2} {bR:F2}");
+            Debug.Log($"[EnvRooms] {plan.name} car's spot by day: key {room.dayAt.key} from {room.dayAt.dir} side {room.dayAt.side} up {room.dayAt.up}; lamps x{k0:F3}: key {l.key} from {l.dir} side {l.side} up {l.up}, floor under it {floorLamp}, faces x{gain:F1}; ranges {a:F2} {bR:F2}");
+        }
+
+        /// <summary>What the lamps' light map gives the floor round the car's spot.</summary>
+        static Vector3 FloorLight(Camera cam)
+        {
+            const int N = 128;
+            Shader.SetGlobalFloat("_RoomRaw", 2f);
+            Shader.SetGlobalVector("_RoomDay", Vector4.zero); Shader.SetGlobalVector("_RoomLamp", new Vector4(1, 1, 1, 0));
+            cam.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var rt = new RenderTexture(N, N, 24, RenderTextureFormat.ARGBHalf); rt.Create();
+            RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+            var tx = new Texture2D(N, N, TextureFormat.RGBAFloat, false, true);
+            RenderTexture.active = rt; tx.ReadPixels(new Rect(0, 0, N, N), 0, 0); tx.Apply(); RenderTexture.active = null;
+            var s = Vector3.zero; var p = tx.GetPixels();
+            foreach (var c in p) s += new Vector3(c.r, c.g, c.b);
+            rt.Release(); Object.DestroyImmediate(tx);
+            return s / p.Length;
+        }
+
+        static Vector3 Up(Color[] px, int W, int H)
+        {
+            var s = Vector3.zero;
+            for (int y = H / 2; y < H; y += 2)
+            {
+                float lat = ((y + 0.5f) / H - 0.5f) * Mathf.PI, w = Mathf.Cos(lat) * Mathf.Sin(lat) / Mathf.PI * (Mathf.PI / H * 2f) * (2f * Mathf.PI / W * 2f);
+                for (int x = 0; x < W; x += 2) { var c = px[y * W + x]; s += new Vector3(c.r, c.g, c.b) * w; }
+            }
+            return s;
         }
 
         static float Lum(Vector3 c) => 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;

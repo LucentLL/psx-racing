@@ -30,6 +30,8 @@ namespace PSXRacing.EditorTools
                     else if (s == "pages") Pages();
                     else if (s == "pagesold") { bool keep = EnvRoom.On; EnvRoom.On = false; try { Pages(); } finally { EnvRoom.On = keep; } }
                     else if (s == "survey") EnvRoomSurvey.Run();
+                    else if (s == "cost") Cost();
+                    else if (s == "size") SizeInBuild();
                 }
                 catch (System.Exception e) { Debug.LogError("[EnvRooms] FAIL step " + s + ": " + e); }
                 Debug.Log($"[EnvRooms] step {s}: {(System.DateTime.Now - t0).TotalMinutes:F1} min");
@@ -56,8 +58,10 @@ namespace PSXRacing.EditorTools
             try
             {
                 foreach (var room in Env("PSX_ENV_ROOMS", "Showroom").Split(','))
-                    foreach (var id in Env("PSX_ENV_CARS", "subaru_impreza_sedan_wrx_sti__gc___94").Split(','))
+                    foreach (var want in Env("PSX_ENV_CARS", "subaru_impreza_sedan_wrx_sti__gc___94").Split(','))
                     {
+                        // "id@red": the first of the model's colours with that in its name
+                        int cut = want.IndexOf('@'); string id = cut > 0 ? want.Substring(0, cut) : want, colour = cut > 0 ? want.Substring(cut + 1) : null;
                         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                         var cgo = new GameObject("canvas", typeof(Canvas));
                         var panel = new GameObject("panel").AddComponent<RectTransform>();
@@ -67,13 +71,21 @@ namespace PSXRacing.EditorTools
                         var spec = CarCatalog.Get(id);
                         if (spec == null) { Debug.LogError("[EnvRooms] no car " + id); continue; }
                         v.Show(spec);
+                        if (colour != null)
+                        {
+                            var def = CarModelLibrary.LoadFor(spec);
+                            int skin = System.Array.FindIndex(def.skinNames, n => n.ToLowerInvariant().Contains(colour.ToLowerInvariant()));
+                            Debug.Log($"[EnvRooms] {id} colours: {string.Join(", ", def.skinNames)}; '{colour}' is {skin}");
+                            if (skin < 0) continue;
+                            v.Show(def, skin, CarModelLibrary.SpecGeometry.Of(spec));
+                        }
                         foreach (var hs in Env("PSX_ENV_HOURS", "2,4,6").Split(','))
                         {
                             CarViewer.PreviewHour = int.Parse(hs.TrimEnd('c')); CarViewer.PreviewCover = hs.EndsWith("c") ? 1f : 0f;
                             foreach (Transform c in panel) Object.DestroyImmediate(c.gameObject);
                             v.AttachStudio(panel);
                             v.RenderNow();
-                            Save(v.StudioTexture, $"{Out}/look_{room}_{hs}_{id}.png");
+                            Save(v.StudioTexture, $"{Out}/look_{room}_{hs}_{id}{(colour != null ? "_" + colour : "")}.png");
                         }
                         if (v.Room != null) Debug.Log($"[EnvRooms] look {room}: exposure {v.Room.Exposure:F2} key {v.Room.CarKey} side {v.Room.CarSide} up {v.Room.CarUp}");
                         else Debug.Log("[EnvRooms] look " + room + ": NO ROOM (the black stage)");
@@ -81,6 +93,58 @@ namespace PSXRacing.EditorTools
             }
             finally { CarViewer.PreviewHour = -1; LifeSimManager.UseCareerSave(); }
             Debug.Log("[EnvRooms] LOOK DONE");
+        }
+
+        /// <summary>One frame of the stage at PSX_ENV_COSTSIZE (2572x1447), the black stage and each room by turns, the card waited for with a
+        /// read-back; and what the room costs once: loading, its first picture.</summary>
+        public static void Cost()
+        {
+            var size = Env("PSX_ENV_COSTSIZE", "2572x1447").Split('x');
+            int w = int.Parse(size[0]), h = int.Parse(size[1]);
+            var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            void Sync(CarViewer v) { var keep = RenderTexture.active; RenderTexture.active = v.StudioTexture; px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); px.Apply(); RenderTexture.active = keep; }
+            LifeSimManager.UseScratchSave("envrooms");
+            try
+            {
+                CarViewer.PreviewHour = TimeOfDay.Noon; CarViewer.PreviewCover = 0f;
+                var line = new System.Text.StringBuilder($"[EnvRooms] COST at {w}x{h} on {SystemInfo.graphicsDeviceName}:");
+                foreach (var room in ("none," + Env("PSX_ENV_ROOMS", "Showroom") + ",none").Split(','))
+                {
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                    EditorUtility.UnloadUnusedAssetsImmediate();
+                    var cgo = new GameObject("canvas", typeof(Canvas));
+                    var panel = new GameObject("panel").AddComponent<RectTransform>();
+                    panel.SetParent(cgo.transform, false); panel.sizeDelta = new Vector2(w, h);
+                    var v = new GameObject("viewer").AddComponent<CarViewer>();
+                    v.RoomFor = () => room == "none" ? null : room;
+                    v.Show(CarCatalog.Get(Env("PSX_ENV_CARS", "subaru_impreza_sedan_wrx_sti__gc___94").Split(',')[0]));
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    v.AttachStudio(panel);
+                    double load = sw.Elapsed.TotalMilliseconds; sw.Restart();
+                    v.RenderNow(); Sync(v);
+                    double first = sw.Elapsed.TotalMilliseconds;
+                    for (int i = 0; i < 10; i++) { v.RenderNow(); Sync(v); }
+                    var ms = new System.Collections.Generic.List<double>();
+                    for (int i = 0; i < 60; i++) { sw.Restart(); v.TurnBy(1f); v.Tick(i * 0.016f, 0.016f); v.RenderNow(); Sync(v); ms.Add(sw.Elapsed.TotalMilliseconds); }
+                    ms.Sort();
+                    line.Append($" {room} {ms[30]:F2} ms (middle of 60; worst {ms[59]:F2}), brought in {load:F0} ms, first picture {first:F0} ms, picture {v.StudioTexture.width}x{v.StudioTexture.height};");
+                }
+                Debug.Log(line.ToString());
+            }
+            finally { CarViewer.PreviewHour = -1; LifeSimManager.UseCareerSave(); }
+        }
+
+        /// <summary>What the rooms add to a build: a bundle of nothing but them, packed as the player packs its data (LZ4).</summary>
+        public static void SizeInBuild()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "psx_envrooms_size"); Directory.CreateDirectory(dir);
+            foreach (var room in Env("PSX_ENV_ROOMS", "Showroom").Split(','))
+            {
+                var b = new AssetBundleBuild { assetBundleName = "room_" + room.ToLowerInvariant(), assetNames = new[] { $"{EnvRoomBuilder.Res}/{room}.prefab" } };
+                BuildPipeline.BuildAssetBundles(dir, new[] { b }, BuildAssetBundleOptions.ChunkBasedCompression, BuildTarget.StandaloneWindows64);
+                Debug.Log($"[EnvRooms] SIZE {room}: {new FileInfo(Path.Combine(dir, b.assetBundleName)).Length / 1048576f:F1} MB in a build");
+            }
+            Directory.Delete(dir, true);
         }
 
         public static readonly (string name, int w, int h)[] Sizes = { ("1080", 1920, 1080), ("4k", 3840, 2160), ("phone", 2400, 1080) };

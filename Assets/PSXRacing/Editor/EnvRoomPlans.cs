@@ -133,8 +133,9 @@ namespace PSXRacing.EditorTools
             var r = p.room;
             r.boxMin = new Vector3(-6.5f, 0f, -8.5f); r.boxMax = new Vector3(8.5f, 4f, 6.5f);
             r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 4f;
-            r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 8.2f; r.lookUp = 0.22f;
+            r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 9.0f; r.lookUp = 0.22f;
             r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -6.59f;
+            p.Shell(new Vector3(-6.85f, -0.12f, -8.75f), new Vector3(8.75f, 4.56f, 11.75f), "-x");
             r.wins = new[] { new Vector4(3.58f, 0.42f, 6.48f, 3.94f), new Vector4(0.58f, 0.42f, 3.48f, 3.94f), new Vector4(-2.42f, 0.42f, 0.48f, 3.94f), new Vector4(-5.42f, 0.42f, -2.52f, 3.94f) };
             r.lampsByDay = 0.8f;
 
@@ -180,7 +181,14 @@ namespace PSXRacing.EditorTools
             P(p, "Car_Spec_01", -2.9f, 0f, 2.9f, 145f);
 
             var white = Color.white;
-            p.Card("Sign crestline", Own("SignCrestline", "crestline_wall", white, 0.35f, 0.5f), new Vector3(-4.0f, 2.95f, 6.44f), new Vector2(4.3f, 1.075f), 0f);
+            p.Card("Sign crestline", Own("SignCrestline", "crestline_wall", white, 0.35f, 0.5f), new Vector3(-4.0f, 2.95f, 6.482f), new Vector2(4.3f, 1.075f), 0f);
+            // where walls and ceiling meet, and under the glass: the pack leaves a hair's gap there
+            var trim = Own("Trim", null, new Color(0.78f, 0.78f, 0.76f), 0.25f);
+            p.Box("Crown", trim, new Vector3(1f, 3.965f, 6.475f), new Vector3(15f, 0.07f, 0.05f));
+            p.Box("Crown", trim, new Vector3(8.475f, 3.965f, -1f), new Vector3(0.05f, 0.07f, 15f));
+            p.Box("Crown", trim, new Vector3(1f, 3.965f, -8.475f), new Vector3(15f, 0.07f, 0.05f));
+            p.Box("Sill", trim, new Vector3(-6.42f, 0.43f, 0.5f), new Vector3(0.16f, 0.035f, 12f));
+
             var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
             Poster(p, frame, "poster_drive", -1.46f, 1.8f, 8.7f, 270f, 1.1f);
             Poster(p, frame, "poster_trade", 4.6f, 1.9f, 6.46f, 0f, 1f);
@@ -193,25 +201,34 @@ namespace PSXRacing.EditorTools
             Light(Disc(p, "Floor ring", Own("RingSteel", null, new Color(0.62f, 0.62f, 0.60f), 0.75f), 0.005f, 2.95f, 3.03f, 1f), 1f);
 
             // outside: the lot, and a strip of grass before the road
-            var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-26.6f, -0.06f, -1f), new Vector2(40f, 60f), 0f, 90f);
+            var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-11.6f, -0.06f, -1f), new Vector2(10f, 60f), 0f, 90f);
             Light(lot, 0.05f);
             P(p, "LightPole", -13.5f, -0.05f, 4.0f, 180f);
 
-            // halogen in the ceiling: a pair of spots at each place
-            var warm = new Color(1f, 0.91f, 0.78f);
+            // the light of 1999: fluorescent troffers in rows, and a pair of halogen spots at each place in the pack's ceiling
+            var warm = new Color(1f, 0.84f, 0.62f); var cool = new Color(0.97f, 1f, 0.93f);
+            var troffer = Own("Troffer", "troffer", new Color(0.5f, 0.5f, 0.5f), 0.3f, 0f, 2.1f);
+            for (int i = 0; i < 3; i++)
+                for (int k = 0; k < 6; k++)
+                {
+                    float x = -4f + i * 5f, z = -7.25f + k * 2.5f;
+                    p.Card("Sign troffer", troffer, new Vector3(x, 3.982f, z), new Vector2(0.60f, 1.20f), 0f, -90f);
+                    p.Lamp(new Vector3(x, 3.97f, z), new Vector2(0.58f, 1.18f), cool, 9f);
+                }
+            foreach (float z in new[] { 7.9f, 10.1f }) { p.Card("Sign troffer", troffer, new Vector3(1f, 3.982f, z), new Vector2(0.60f, 1.20f), 0f, -90f); p.Lamp(new Vector3(1f, 3.97f, z), new Vector2(0.58f, 1.18f), cool, 9f); }
             for (int i = 0; i < 3; i++)
                 for (int k = 0; k < 3; k++)
                     foreach (float x in new[] { -3.85f, -1.05f })
                         foreach (float z in new[] { -3.8f, -1.2f })
-                            p.Spot(new Vector3(-6.5f + (i + 1) * 5f + x, 3.97f, -8.5f + (k + 1) * 5f + z), Vector3.down, 118f, warm, 9f);
-            foreach (float x in new[] { -3.85f, -1.05f }) foreach (float z in new[] { -3.8f, -1.2f }) p.Spot(new Vector3(3.5f + x, 3.97f, 11.5f + z), Vector3.down, 118f, warm, 7f);
+                            p.Spot(new Vector3(-6.5f + (i + 1) * 5f + x, 3.97f, -8.5f + (k + 1) * 5f + z), Vector3.down, 118f, warm, 1.4f);
+            foreach (float x in new[] { -3.85f, -1.05f }) foreach (float z in new[] { -3.8f, -1.2f }) p.Spot(new Vector3(3.5f + x, 3.97f, 11.5f + z), Vector3.down, 118f, warm, 2f);
 
             p.tune = m =>
             {
-                if (m.name.StartsWith("Floor_01")) { m.SetColor("_Color", new Color(0.93f, 0.91f, 0.87f)); m.SetFloat("_MirrorK", 0.9f); m.SetFloat("_MirrorBlur", 1.6f); m.SetFloat("_Gloss", 0.78f); m.SetFloat("_MetalOn", 0f); m.SetFloat("_BumpScale", 0.35f); }
+                if (m.name.StartsWith("Floor_01")) { m.SetColor("_Color", new Color(0.72f, 0.72f, 0.72f)); m.SetFloat("_MirrorK", 0.9f); m.SetFloat("_MirrorBlur", 1.6f); m.SetFloat("_Gloss", 0.78f); m.SetFloat("_MetalOn", 0f); m.SetFloat("_BumpScale", 0.35f); }
                 if (m.name.StartsWith("Floor_INT_02")) { m.SetFloat("_MirrorK", 0.95f); m.SetFloat("_MirrorBlur", 0.8f); m.SetFloat("_Gloss", 0.88f); m.SetFloat("_MetalOn", 0f); m.SetFloat("_BumpScale", 0.25f); }
                 if (m.name.StartsWith("RingSteel")) { m.SetFloat("_Metallic", 0.8f); m.SetFloat("_MirrorK", 0.6f); m.SetFloat("_MirrorBlur", 2.5f); }
-                if (m.name.StartsWith("RoofLight")) m.SetVector("_EmitColor", new Vector4(1.9f, 1.72f, 1.45f, 1f));
+                if (m.name.StartsWith("RoofLight")) m.SetVector("_EmitColor", new Vector4(2.2f, 1.75f, 1.25f, 1f));
             };
         }
 
@@ -237,6 +254,9 @@ namespace PSXRacing.EditorTools
             r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -7.25f;
             r.wins = new[] { new Vector4(-2.5f, 0f, 2.5f, 3.35f) };
             r.lampsByDay = 1f;
+            p.Shell(new Vector3(-7.62f, -0.55f, -9.15f), new Vector3(11.65f, 4.54f, 9.65f), "-x");
+            // the street side again round its open bay, a hand outside it
+            foreach (float z in new[] { -6.25f, 6.45f }) { var b = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.DestroyImmediate(b.GetComponent<Collider>()); b.name = "block"; b.transform.position = new Vector3(-7.9f, 2f, z); b.transform.localScale = new Vector3(0.4f, 5.4f, 6.4f); p.blocks.Add(b); }
 
             // the floor, a poured slab (the underground garage's), and the sheet roof
             p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(2f, 0f, 0f), new Vector2(18f, 18f), 0f, 90f, new Vector2(3.6f, 3.6f));
@@ -293,13 +313,13 @@ namespace PSXRacing.EditorTools
             p.Card("Line a", yellow, new Vector3(0.5f, 0.004f, 3f), new Vector2(14.6f, 0.11f), 0f, 90f);
             p.Card("Line b", yellow, new Vector3(0.5f, 0.004f, -3f), new Vector2(14.6f, 0.11f), 0f, 90f);
 
-            var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-27.6f, -0.02f, 0f), new Vector2(40f, 60f), 0f, 90f);
+            var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-12.6f, -0.02f, 0f), new Vector2(10f, 60f), 0f, 90f);
             Light(lot, 0.05f);
 
             p.tune = m =>
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.86f, 0.85f, 0.82f)); m.SetFloat("_MirrorK", 0.6f); m.SetFloat("_MirrorBlur", 3.2f); m.SetFloat("_Gloss", 0.5f); m.SetFloat("_MetalOn", 0f); }
-                if (m.name.StartsWith("Lamp_01")) m.SetVector("_EmitColor", new Vector4(1.6f, 1.72f, 1.55f, 1f));
+                if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.15f, 1.94f, 1f)); m.SetFloat("_EmitDown", 1f); }
             };
         }
 
@@ -314,6 +334,7 @@ namespace PSXRacing.EditorTools
             r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 3.4f;
             r.camYaw = -35f; r.camPitch = 5.0f; r.fov = 32f; r.camBack = 8.6f; r.lookUp = 0.16f;
             r.wins = null; r.lampsByDay = 1f; r.expose = 0.46f;
+            p.Shell(new Vector3(-14.02f, -0.05f, -11.02f), new Vector3(16.02f, 3.42f, 19.02f));
 
             p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(1f, 0f, 4f), new Vector2(30f, 30f), 0f, 90f, new Vector2(6f, 6f));
             for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) p.Put("Ceiling", -14f + i * 5f, 3.4f, -11f + k * 5f, 0f);
@@ -353,7 +374,7 @@ namespace PSXRacing.EditorTools
             p.tune = m =>
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.58f, 0.58f, 0.57f)); m.SetFloat("_MirrorK", 0.75f); m.SetFloat("_MirrorBlur", 2.6f); m.SetFloat("_Gloss", 0.62f); m.SetFloat("_MetalOn", 0f); }
-                if (m.name.StartsWith("Lamp_01")) m.SetVector("_EmitColor", new Vector4(1.5f, 1.68f, 1.42f, 1f));
+                if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(1.9f, 2.12f, 1.80f, 1f)); m.SetFloat("_EmitDown", 1f); }
             };
         }
 
@@ -370,6 +391,7 @@ namespace PSXRacing.EditorTools
             r.winN = Vector3.forward; r.winU = Vector3.right; r.winD = -4.45f;
             r.wins = new[] { new Vector4(-3.9f, 0f, 3.9f, 2.3f) };
             r.lampsByDay = 0.6f;
+            p.Shell(new Vector3(-4.36f, -0.06f, -4.62f), new Vector3(4.36f, 2.765f, 4.26f), "-z");
 
             p.repaint["Wall_INT"] = "wall_int";
             p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(0f, 0f, -0.15f), new Vector2(8.4f, 8.5f), 0f, 90f, new Vector2(1.68f, 1.7f));
@@ -409,7 +431,7 @@ namespace PSXRacing.EditorTools
             p.tune = m =>
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.66f, 0.65f, 0.62f)); m.SetFloat("_MirrorK", 0.45f); m.SetFloat("_MirrorBlur", 3.8f); m.SetFloat("_Gloss", 0.38f); m.SetFloat("_MetalOn", 0f); }
-                if (m.name.StartsWith("Lamp_01")) m.SetVector("_EmitColor", new Vector4(1.6f, 1.70f, 1.5f, 1f));
+                if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.12f, 1.88f, 1f)); m.SetFloat("_EmitDown", 1f); }
             };
         }
     }

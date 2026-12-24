@@ -123,6 +123,19 @@ def board(name, title, rows, foot):
     mid(d, (W / 2, H - 62), foot, font("ROCK.TTF", 36), (214, 120, 96))
     im.save(os.path.join(OUT, name + ".png"))
 
+def troffer():
+    """A two by four foot ceiling fitting of the nineties: three tubes behind an eighteen-cell parabolic louvre, in its white frame."""
+    W, H, Q = 256, 512, 2
+    im = Image.new("RGB", (W * Q, H * Q), (150, 152, 148)); d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = 12 * Q, 12 * Q, (W - 12) * Q, (H - 12) * Q
+    d.rectangle([x0, y0, x1, y1], fill=(196, 202, 190))
+    for i in range(3):
+        cx = x0 + (x1 - x0) * (i + .5) / 3
+        for w, c in ((60, (216, 224, 210)), (40, (238, 246, 234)), (22, (255, 255, 250))): d.rectangle([cx - w / 2 * Q, y0, cx + w / 2 * Q, y1], fill=c)
+    for i in range(1, 3): d.rectangle([x0 + (x1 - x0) * i / 3 - 3 * Q, y0, x0 + (x1 - x0) * i / 3 + 3 * Q, y1], fill=(120, 126, 118))
+    for k in range(1, 6): d.rectangle([x0, y0 + (y1 - y0) * k / 6 - 3 * Q, x1, y0 + (y1 - y0) * k / 6 + 3 * Q], fill=(126, 132, 124))
+    im.filter(ImageFilter.GaussianBlur(3)).resize((W, H), Image.LANCZOS).save(os.path.join(OUT, "troffer.png"))
+
 def pegboard():
     """a garage wall board with its tools drawn round, as people did"""
     W, H = 1024, 512; Q = 2
@@ -147,7 +160,7 @@ def pegboard():
     d.rectangle([60 * Q, 420 * Q, 330 * Q, 462 * Q], fill=(196, 198, 200)); d.polygon([(60 * Q, 420 * Q), (330 * Q, 420 * Q), (330 * Q, 452 * Q), (60 * Q, 440 * Q)], fill=(176, 178, 180)); d.rectangle([320 * Q, 408 * Q, 380 * Q, 470 * Q], fill=wood)
     im.resize((W, H), Image.LANCZOS).save(os.path.join(OUT, "pegboard.png"))
 
-pegboard()
+troffer(); pegboard()
 wall_sign()
 poster("poster_trade", ["WE TAKE TRADES"], ["Bring the car and the title.", "Leave in another one the same day."], [(126, 182, 196), (246, 214, 142), (92, 132, 148), (62, 98, 104), (38, 66, 60)], 3)
 poster("poster_drive", ["DRIVE IT FIRST"], ["Test drives every day we are open.", "The salesman rides along."], [(238, 176, 124), (252, 230, 178), (176, 104, 98), (120, 70, 92), (66, 48, 82)], 8)

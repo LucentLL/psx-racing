@@ -37,6 +37,10 @@ namespace PSXRacing
         /// <summary>Drawn by the camera but not by the floor's mirror (the floors themselves).</summary>
         public Renderer[] floors;
         public Renderer sky;
+        /// <summary>The street across the way at dawn, noon, sunset and night (tools/env-rooms-street.py), its sky cut out; none: a tree line.</summary>
+        public Texture2D[] street;
+        /// <summary>Its picture: degrees across, the foot and the top over the horizon.</summary>
+        public Vector3 streetSpan = new Vector3(180f, -14f, 22f);
         /// <summary>Mixes the two panoramas (held here so a build has it: nothing else names it).</summary>
         public Shader panoShader;
         public float ceiling = 4f;
@@ -44,6 +48,8 @@ namespace PSXRacing
         public float lampsByDay = 0.75f;
         /// <summary>The light on the car's spot the picture is exposed for.</summary>
         public float expose = 0.62f;
+        /// <summary>The spots over the car's place: its own light beside the room's (a dealer lights the car, not the floor).</summary>
+        public float carGain = 1.3f;
 
         /// <summary>The LAB row (LabCatalog): the rooms where a build has them. PSX_ROOMS=0 / 1.</summary>
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_ROOMS") != "0";
@@ -126,6 +132,7 @@ namespace PSXRacing
             carUp = Mul(dayAt.up, day) + Mul(lampAt.up, lamp);
             var d = dayAt.dir * Lum(Mul(dayAt.key, day)) + lampAt.dir * Lum(Mul(lampAt.key, lamp));
             carDir = d.sqrMagnitude > 1e-6f ? d.normalized : Vector3.up;
+            carKey *= carGain; carSide *= carGain; carUp *= carGain;
             panoKey = -1;
             Sky(i, h);
         }
@@ -150,7 +157,23 @@ namespace PSXRacing
             skyMat.SetColor("_SkyTop", p.skyTop); skyMat.SetColor("_SkyHor", p.skyHorizon);
             skyMat.SetColor("_Trees", (h.snow ? new Color(0.35f, 0.37f, 0.40f) : new Color(0.055f, 0.075f, 0.04f)) * (day * 0.5f) + new Color(0.002f, 0.002f, 0.003f));
             skyMat.SetFloat("_Lights", i == 0 || i >= 5 ? 1f : 0f);
+
+            // the street at the nearest hour it was taken at: a morning and an afternoon are the noon's, the dusk is the dawn's
+            int[] of = { 0, 1, 1, 1, 2, 0, 3 };
+            var st = street != null && street.Length == 4 ? street[of[i]] : null;
+            if (st == null) { skyMat.SetVector(StreetMulId, Vector4.zero); return; }
+            skyMat.SetTexture(StreetTexId, st);
+            float turn = Mathf.Atan2(-winN.x, -winN.z) / (2f * Mathf.PI) + 0.5f;
+            skyMat.SetVector("_StreetAt", new Vector4(turn, 360f / streetSpan.x, streetSpan.y / 180f, 180f / (streetSpan.z - streetSpan.y)));
+            // (a photograph of its own hour: as bright as it was taken, less what a closed sky takes and what the eye in here gives up)
+            float m = (i == 1 ? 0.92f : i == 3 ? 0.95f : 1f) * (1f - 0.40f * h.cover) * (i >= 5 || i == 0 ? 0.8f : 1.12f);
+            var c = i == 1 ? new Color(1f, 0.97f, 0.92f) : i == 3 ? new Color(1f, 0.95f, 0.86f) : i == 5 ? new Color(0.9f, 0.92f, 1f) : Color.white;
+            skyMat.SetVector(StreetMulId, new Vector4(c.r * m, c.g * m, c.b * m, 1f));
         }
+        static readonly int StreetTexId = Shader.PropertyToID("_StreetTex"), StreetMulId = Shader.PropertyToID("_StreetMul");
+
+        /// <summary>How much of the room the paint mirrors: the share, the brightness it rises to one between, the floor's share of that.</summary>
+        public Vector4 paintHolds = new Vector4(0.55f, 1.1f, 2.0f, 0.5f);
 
         // ------------------------------------------------------------------
         //  The frame
@@ -161,6 +184,7 @@ namespace PSXRacing
             SunDirId = Shader.PropertyToID("_RoomSunDir"), SunColId = Shader.PropertyToID("_RoomSunCol"),
             PlaneId = Shader.PropertyToID("_RoomWinPlane"), WinUId = Shader.PropertyToID("_RoomWinU"),
             CarId = Shader.PropertyToID("_RoomCar"), CarSizeId = Shader.PropertyToID("_RoomCarSize"),
+            PanoGainId = Shader.PropertyToID("_RoomPanoGain"),
             MirrorId = Shader.PropertyToID("_RoomMirror"), MirrorOnId = Shader.PropertyToID("_RoomMirrorOn");
         static readonly int[] WinIds =
         {
@@ -176,6 +200,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(DayId, day); Shader.SetGlobalVector(LampId, lamp);
             Shader.SetGlobalVector(BoxMinId, V(o + boxMin, 1f)); Shader.SetGlobalVector(BoxMaxId, V(o + boxMax, 1f));
             Shader.SetGlobalVector(EyeId, V(o + eye, 0f));
+            Shader.SetGlobalFloat(PanoGainId, 1f / Mathf.Max(0.1f, paintHolds.x));
             bool shines = wins != null && wins.Length > 0 && Lum(sun) > 0.01f;
             Shader.SetGlobalVector(SunDirId, sunDir);
             Shader.SetGlobalVector(SunColId, new Vector4(sun.r, sun.g, sun.b, shines ? 1f : 0f));
@@ -229,7 +254,9 @@ namespace PSXRacing
             if (pano != null && panoKey == key && pano.IsCreated()) return pano;
             if (pano == null)
             {
-                pano = new RenderTexture(panoDay.width, panoDay.height, 0, RenderTextureFormat.ARGBHalf)
+                int to = PlatformProfile.PC || Application.isEditor ? 1 : 2;
+                bool small = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float);
+                pano = new RenderTexture(panoDay.width / to, panoDay.height / to, 0, small ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.ARGBHalf)
                 {
                     name = "RoomPano", useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear,
                     wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp,
@@ -239,6 +266,7 @@ namespace PSXRacing
             if (panoMat == null) panoMat = new Material(panoShader != null ? panoShader : Shader.Find("Hidden/PSX/RoomPano"));
             panoMat.SetTexture("_Day", panoDay); panoMat.SetTexture("_Lamp", panoLamp);
             panoMat.SetVector("_WDay", (Vector4)(day * panoRange.x)); panoMat.SetVector("_WLamp", (Vector4)(new Color(lamp.r, lamp.g, lamp.b) * panoRange.y));
+            panoMat.SetVector("_Hold", paintHolds);
             Graphics.Blit(null, pano, panoMat);
             panoKey = key;
             return pano;

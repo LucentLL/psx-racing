@@ -32,6 +32,7 @@ Shader "PSX/Room"
         _AOTex ("Ambient occlusion", 2D) = "white" {}
         _EmitTex ("Lit part", 2D) = "white" {}
         _EmitColor ("Light it gives off (0 = none), weighed with the lamps", Vector) = (0,0,0,0)
+        _EmitDown ("Only its underside glows (a lamp's housing does not)", Range(0,1)) = 0
         _Cutoff ("Cut out under this alpha (0 = solid)", Range(0,1)) = 0
         _LMDay ("Baked daylight", 2D) = "black" {}
         _LMLamp ("Baked lamps", 2D) = "black" {}
@@ -50,6 +51,7 @@ Shader "PSX/Room"
         float4 _EmitColor;
         float4 _LMRange;
         float _BumpScale;
+        float _EmitDown;
         float _MetalOn;
         float _Metallic;
         float _Gloss;
@@ -92,7 +94,8 @@ Shader "PSX/Room"
             float4 _RoomCar, _RoomCarSize;       // the car on its spot: place, yaw; half its size, .w 1 = there
             sampler2D _RoomMirror;
             float _RoomMirrorOn;
-            float _RoomRaw;                      // 1 while the builder takes the panoramas: light as it is, no shoulder
+            float _RoomPanoGain;                 // the paint's panorama is held back (RoomPano.shader); the room's own polish is not
+            float _RoomRaw;                      // the builder's: 1 the panoramas, light as it is, no shoulder; 2 the light alone
 
             struct appdata
             {
@@ -125,7 +128,7 @@ Shader "PSX/Room"
             {
                 float u = atan2(R.z, R.x) * (0.5 / UNITY_PI) + 0.5;
                 float v = 0.5 + asin(clamp(R.y, -1.0, 1.0)) / UNITY_PI;
-                return tex2Dlod(_PSXEnvPano, float4(u, v, 0, max(lod + _PSXEnvLodBias, 0.0))).rgb;
+                return tex2Dlod(_PSXEnvPano, float4(u, v, 0, max(lod + _PSXEnvLodBias, 0.0))).rgb * max(_RoomPanoGain, 1.0);
             }
 
             // the panorama as seen from this pixel: along R to the room's box, then back to the eye it was taken from
@@ -161,6 +164,24 @@ Shader "PSX/Room"
                 float t = Through(q, d, float3(-h.x * 0.94, h.y * 0.22, -h.z * 0.97), float3(h.x * 0.94, h.y * 1.18, h.z * 0.97))
                         + Through(q, d, float3(-h.x * 0.76, h.y * 1.1, -h.z * 0.62), float3(h.x * 0.76, h.y * 1.96, h.z * 0.28));
                 return 1.0 - smoothstep(0.0, 0.35, t);
+            }
+
+            // WHAT THE CAR KEEPS FROM THE FLOOR (no bake knows the car): under it the body is a lid a hand and a half over the
+            // floor, beside it a wall as high as its flank. Both are the plain view factors of an endless edge, 0.5 (1 - d / |d, h|),
+            // over the distance d from the body's own rounded footprint, so the shade is black under the sills, soft past them and
+            // gone a car's height away.
+            float CarOver(float3 p, float3 N)
+            {
+                if (_RoomCarSize.w < 0.5) return 1.0;
+                float s, c; sincos(_RoomCar.w, s, c);
+                float3 q = p - _RoomCar.xyz;
+                float2 f = abs(float2(q.x * c - q.z * s, q.x * s + q.z * c)) - _RoomCarSize.xz * float2(0.93, 0.955) + 0.34;
+                float d = length(max(f, 0.0)) + min(max(f.x, f.y), 0.0) - 0.34;
+                float lid = 0.5 - 0.5 * d / sqrt(d * d + 0.17 * 0.17);
+                float h = _RoomCarSize.y * 1.5, o = max(d, 0.0);
+                float flank = 0.34 * (1.0 - o / sqrt(o * o + h * h));
+                float dark = 1.0 - (1.0 - lid) * (1.0 - flank);
+                return 1.0 - dark * saturate(N.y * 1.4 - 0.4) * saturate(1.0 - max(q.y, 0.0) * 4.0);
             }
 
             float SunIn(float3 p, float3 N)
@@ -219,7 +240,8 @@ Shader "PSX/Room"
                     light = lerp(_PSXAmbient.rgb, up > 0 ? _PSXSkyAmbient.rgb : _PSXAmbient.rgb * 0.7, abs(up))
                           + _PSXLightColor.rgb * saturate(dot(N, normalize(_PSXLightDir.xyz)));
                 }
-                light *= ao;
+                if (_RoomRaw > 1.5) return float4(light, 1.0);
+                light *= ao * CarOver(i.wpos, Ng);
 
                 float3 albedo = tex.rgb * (1.0 - metal);
                 float3 F0 = lerp(0.04, tex.rgb, metal);
@@ -240,6 +262,7 @@ Shader "PSX/Room"
                     spec = lerp(spec, m.rgb, _MirrorK * m.a);
                 }
                 float3 emit = _EmitColor.rgb * tex2D(_EmitTex, i.uv.xy).rgb * (_LMOn > 0.5 ? _RoomLamp.a : 1.0);
+                emit *= lerp(1.0, 0.03 + 0.97 * smoothstep(0.25, 0.75, -Ng.y), _EmitDown);
                 float3 col = albedo * light + spec * F * (1.0 / (1.0 + rough * rough));
                 if (_RoomRaw < 0.5) col = Shoulder(col);
                 col += emit;

@@ -95,7 +95,7 @@ namespace PSXRacing.LifeSim
             float halfW = 0.5f * Mathf.Sqrt(carLength * carLength + carWidth * carWidth);
             float halfH = 0.5f * (carHeight * Mathf.Cos(pitch) + 2f * halfW * Mathf.Sin(pitch));
             // a little farther off than the black stage's frame: the room is part of the picture
-            float d = Mathf.Max(halfW / Mathf.Sin(hf), halfH / Mathf.Tan(vf) + halfW * 0.5f) * 1.25f;
+            float d = Mathf.Max(halfW / Mathf.Sin(hf), halfH / Mathf.Tan(vf) + halfW * 0.5f) * 1.45f;
             if (d > room.camBack)
             {
                 // a narrow stage: wider lens from the same place
@@ -111,8 +111,6 @@ namespace PSXRacing.LifeSim
             cam.transform.rotation = Quaternion.Euler(room.camPitch - Mathf.Atan(Mathf.Tan(vf) * room.lookUp) * Mathf.Rad2Deg, room.camYaw, 0f);
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 260f;
-            if (softShadow != null && shadow != null)
-                softShadow.transform.localScale = new Vector3(shadow.localScale.x * 1.35f, shadow.localScale.y * 1.22f, 1f);
         }
 
         /// <summary>The whole studio frame with a room round the car. False: no room, the black stage draws it.</summary>
@@ -124,6 +122,10 @@ namespace PSXRacing.LifeSim
             if (key != roomHour || h.cover != roomCover) { room.SetHour(h); roomHour = key; roomCover = h.cover; }
             if (floorPool != null) floorPool.enabled = false;
             if (backGlow != null) backGlow.enabled = false;
+            // the floor shades itself under the car (PSX/Room, CarOver); the stage's round blobs would lie over it
+            var blob = shadow != null ? shadow.GetComponent<Renderer>() : null;
+            if (blob != null) blob.enabled = false;
+            if (softShadow != null) softShadow.enabled = false;
             float turned = yaw + room.camYaw;
             rig.localRotation = Quaternion.Euler(0f, turned, 0f);
             if (plateClose) PlaceTailCamera(aspect); else PlaceRoomCamera(aspect);
@@ -165,6 +167,7 @@ namespace PSXRacing.LifeSim
             Graphics.Blit(studioSs, studioRt);
 
             EnvRoom.MirrorOn(null);
+            if (blob != null) blob.enabled = true;
             Shader.SetGlobalTexture(EnvPanoId, envTex);
             Shader.SetGlobalFloat(EnvOnId, envOn);
             Shader.SetGlobalFloat(EnvLodBiasId, envBias);
@@ -212,16 +215,10 @@ namespace PSXRacing.LifeSim
             var p = cam.transform.position;
             mirrorCam.transform.position = new Vector3(p.x, 2f * fy - p.y, p.z);
             mirrorCam.transform.rotation = Quaternion.LookRotation(M(cam.transform.forward), M(cam.transform.up));
-            var sr = shadow != null ? shadow.GetComponent<Renderer>() : null;
-            bool s0 = sr != null && sr.enabled, s1 = softShadow != null && softShadow.enabled;
-            if (sr != null) sr.enabled = false;
-            if (softShadow != null) softShadow.enabled = false;
             foreach (var f in room.floors) if (f != null) f.enabled = false;
             EnvRoom.MirrorOn(null);
             Send(mirrorCam, mirrorSs);
             foreach (var f in room.floors) if (f != null) f.enabled = true;
-            if (sr != null) sr.enabled = s0;
-            if (softShadow != null) softShadow.enabled = s1;
             Graphics.Blit(mirrorSs, mirrorRt);
             EnvRoom.MirrorOn(mirrorRt);
         }

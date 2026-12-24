@@ -200,7 +200,7 @@ namespace PSXRacing.LifeSim
                 cam.aspect = aspect;
                 if (RenderRoom(aspect)) return;   // envpacks-1224: the car in one of the rooms (CarViewer.Room.cs)
             }
-            foreach (var r in new Renderer[] { floorPool, backGlow }) if (r != null && !r.enabled) r.enabled = true;
+            foreach (var r in new Renderer[] { floorPool, backGlow, softShadow }) if (r != null && !r.enabled) r.enabled = true;
             cam.fieldOfView = StudioFov / Mathf.Max(1f, PreviewZoom);
             cam.aspect = aspect;
             PlaceStudioCamera(aspect);

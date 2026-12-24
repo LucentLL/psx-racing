@@ -1,6 +1,7 @@
-// WHAT STANDS OUTSIDE A ROOM'S WINDOWS (envpacks-1224): the hour's own sky photograph (Resources/Sky, the one the road has), and under
-// it a far tree line with a few street lamps in it after dark. Looked up by direction from the room's middle, so the box it is drawn
-// on is never seen. EnvRoom.cs sets it for the hour.
+// WHAT STANDS OUTSIDE A ROOM'S WINDOWS (envpacks-1224): the hour's own sky photograph (Resources/Sky, the one the road has) and in front
+// of it a street of our own Charlotte, taken from the kerb at that hour (Editor/CityRefSpots.RoomView1224.cs), its sky cut out. Without
+// that picture a far tree line stands there. Looked up by direction from the room's middle, so the box it is drawn on is never seen.
+// The photographs have hills on their horizon, which Charlotte has not: the sky is let down by _SkyDrop behind the street.
 Shader "PSX/RoomSky"
 {
     Properties
@@ -13,6 +14,10 @@ Shader "PSX/RoomSky"
         _SkyHor ("Horizon", Color) = (0.7,0.75,0.8,1)
         _Trees ("Tree line", Color) = (0.05,0.07,0.04,1)
         _Lights ("Street lamps in it", Float) = 0
+        _SkyDrop ("The photograph let down, share of a half circle", Float) = 0.055
+        _StreetTex ("The street, its sky cut out", 2D) = "black" {}
+        _StreetAt ("Street: middle, turns; 1 / width, turns; foot and 1 / height, half circles", Vector) = (0,2.4,-0.0722,6)
+        _StreetMul ("Street: brightness", Vector) = (0,0,0,0)
     }
     CGINCLUDE
     CBUFFER_START(UnityPerMaterial)
@@ -20,6 +25,9 @@ Shader "PSX/RoomSky"
         float4 _SkyTop;
         float4 _SkyHor;
         float4 _Trees;
+        float4 _StreetAt;
+        float4 _StreetMul;
+        float _SkyDrop;
         float _SkyOn;
         float _SkyTurn;
         float _Lights;
@@ -36,7 +44,7 @@ Shader "PSX/RoomSky"
             #pragma fragment frag
             #pragma target 3.0
             #include "UnityCG.cginc"
-            sampler2D _SkyTex;
+            sampler2D _SkyTex, _StreetTex;
             float4 _RoomEye;
             struct v2f { float4 pos : SV_POSITION; float3 w : TEXCOORD0; };
             v2f vert (float4 v : POSITION)
@@ -52,9 +60,16 @@ Shader "PSX/RoomSky"
             {
                 float3 d = normalize(i.w - _RoomEye.xyz);
                 float az = atan2(d.x, d.z) / (2 * UNITY_PI) + 0.5, el = asin(clamp(d.y, -1, 1)) / UNITY_PI;   // el: 0.5 = straight up
-                float2 uv = float2(az + _SkyTurn, 0.5 + max(el, 0.004));
+                float2 uv = float2(az + _SkyTurn, 0.5 + max(el, 0.0) * (0.5 - _SkyDrop) * 2.0 + _SkyDrop);
                 float3 c = _SkyOn > 0.5 ? tex2Dlod(_SkyTex, float4(uv, 0, 0)).rgb : lerp(_SkyHor.rgb, _SkyTop.rgb, saturate(el * 5));
                 c *= _SkyMul.rgb;
+                if (_StreetMul.w > 0.5)
+                {
+                    float2 q = float2(frac(az - _StreetAt.x + 0.5) - 0.5, el);
+                    q = float2(q.x * _StreetAt.y + 0.5, (q.y - _StreetAt.z) * _StreetAt.w);
+                    float4 s = tex2Dlod(_StreetTex, float4(saturate(q), 0, 0));
+                    return float4(lerp(c, s.rgb * _StreetMul.rgb, s.a * step(q.y, 1.0)), 1);
+                }
                 // the tree line, a hundred metres off: two rows, the farther one paler
                 float e = el * 180.0;
                 float far = 2.6 + 2.2 * N1(az * 160, 160) + 0.7 * N1(az * 900, 900);
