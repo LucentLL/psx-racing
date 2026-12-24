@@ -2185,6 +2185,7 @@ namespace PSXRacing.City
         /// draws such a span line by line, never as the texture's one quad.)</summary>
         public static bool Relayed(CityMap.Edge e, float s)
         {
+            if (yaMove != null && YaAt(e, s) > 1e-3f) return true;
             var ez = e.lmEase;
             if (ez == null) return false;
             for (int i = 0; i < ez.Length; i++) if (ez[i].relay && Reduction(e, ez[i], s) > 1e-4f) return true;
@@ -2673,6 +2674,7 @@ namespace PSXRacing.City
         static float TaperSagM => CityMeshes.SmoothCurbOn ? CityMeshes.SmoothCurbSagM : 0.02f;
         public static void TaperSamples(CityMap.Edge e, float sMin, float sMax, List<float> into)
         {
+            if (yaMove != null) YaSamples(e, sMin, sMax, into);
             var ez = e.lmEase;
             if (ez == null) return;
             foreach (var z in ez)
@@ -2999,6 +3001,7 @@ namespace PSXRacing.City
                 if (auxM > 0f && lay.kind[k] == KEdgeM) lat -= auxM;
                 if (ok) into.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
             }
+            if (yaMove != null) YaApply(e, lay, s, into);   // (LANES-23) the left edge line off the other carriageway's
             if (CityMeshes.SurveyLanesOn && e.plan != null && into.Count < n) TurnLineIn(e, lay, into);   // (LANES-6) the line of a turn lane that opens here
             // (road-surface round 2) a measured edge's lanes are FITTED into its clear pavement
             if (JunctionMeasures.Fits.Count > 0) JunctionMeasures.FitLines(e, s, lay, into);

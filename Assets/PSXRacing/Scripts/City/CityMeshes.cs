@@ -1748,7 +1748,7 @@ namespace PSXRacing.City
         static Trims ComputeTrimsCore(CityMap map, bool[] forceFan)
         {
             int ne = map.edges.Length, nn = map.nodes.Length;
-            LineModel.SplitForcedMitre = 0;
+            LineModel.SplitForcedMitre = 0; LineModel.YellowApartClear();
             var t = new Trims
             {
                 atA = new float[ne], atB = new float[ne],
@@ -2085,6 +2085,7 @@ namespace PSXRacing.City
             BulbNecks(map, t);
             // plan A2: which parallel decks are drawn as one structure, where
             BuildDeckUnions(map, t);
+            if (SurveyLanesOn) LineModel.YellowApart(map);   // (LANES-23) the two yellows of a divided road never cross
             // medians round 5: no refuge self-check at load - the medians gate
             // decides each pair offline (LineModel.RefugeList.cs), so the
             // trims above already see every pair as it is drawn

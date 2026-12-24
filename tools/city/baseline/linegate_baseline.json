@@ -1,5 +1,5 @@
 {
-    "note":  "The line gate\u0027s baseline: failing places per class, whole city. A branch may not raise any class. STRAIGHT was added on 2026-12-23 from a run of its own over the whole city (CityAudit.RunStraightOn, the city without a lane plan): 837 places, 5 of them on race routes.",
+    "note":  "The line gate\u0027s baseline: failing places per class, whole city. A branch may not raise any class. STRAIGHT was added on 2026-12-23 from a run of its own over the whole city (CityAudit.RunStraightOn, the city without a lane plan): 837 places, 5 of them on race routes. PINCH was added the same way (CityAudit.RunYellowPinch): 215 places, none on a race route.",
     "commit":  "aa4ca740",
     "drawing":  "aa4ca740",
     "date":  "2026-12-05 14:04",
@@ -86,6 +86,10 @@
                     "STRAIGHT":  {
                                   "places":  837,
                                   "failures":  1093
+                              },
+                    "PINCH":  {
+                                  "places":  215,
+                                  "failures":  215
                               }
                 },
     "kinds":  {

@@ -40,6 +40,8 @@ namespace PSXRacing.EditorTools
     /// plus (LineGate2) JUNCTION, MEDIAN, STEP, BARRIER, BRIDGE, and (StraightOn)
     /// STRAIGHT: where a road goes straight on, lanes over 0.3 m or a pavement
     /// edge over 0.5 m aside; that class reads the whole city in every run.
+    /// So does (YellowPinch) PINCH: the two yellow lines of a road that meet and
+    /// part again within 30 m both ways.
     ///
     /// The gate is strict: no class is "known, ignore". Its counts are compared
     /// with a committed baseline by tools\city-linegate.ps1; a branch may not
@@ -1883,6 +1885,7 @@ namespace PSXRacing.EditorTools
             LgThrough(map, t, scope);
             LgDoubles(map, t, scope);
             LgBridges(map, t, scope);
+            LgPinch(map, lgTrims, root);             // (LANES-23) likewise: two yellow lines that meet and part again
             LgStraightOn(map, lgTrims, root);        // (LANES-15) always the whole city; the rows in scope count with the other classes below
             Line($"  {lgStrands.Count} strands in {chains} chains ({chainKm:0} km of painted line and pavement edge walked); {clock.Elapsed.TotalSeconds - buildS:0} s to judge");
 
@@ -1936,7 +1939,7 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        static readonly string[] LgClasses = { "SHIFT", "SJOG", "KINK", "WIDTH", "CONT", "SURFACE", "JUNCTION", "MEDIAN", "STEP", "BARRIER", "BRIDGE", "STRAIGHT" };
+        static readonly string[] LgClasses = { "SHIFT", "SJOG", "KINK", "WIDTH", "CONT", "SURFACE", "JUNCTION", "MEDIAN", "STEP", "BARRIER", "BRIDGE", "STRAIGHT", "PINCH" };
 
         static void LgFinish(CityMap map, CityMeshes.Trims t, string root, string tag, bool whole, StringBuilder spotDump, Vector2 spot, float spotR)
         {
@@ -1965,6 +1968,7 @@ namespace PSXRacing.EditorTools
                     case "JUNCTION": f.vis = sp * (f.sub.StartsWith("solid") ? 2.5f : f.sub.StartsWith("stop") ? 1.5f + f.measure : 1.2f); break;
                     case "BRIDGE": f.vis = sp * 3f; break;
                     case "STRAIGHT": f.vis = sp * (2f + 4f * f.measure); break;
+                    case "PINCH": f.vis = sp * 2f; break;
                     default: f.vis = sp * 0.5f; break;
                 }
                 if (f.tier == CityTier.T3) f.vis *= 0.5f;
