@@ -63,13 +63,15 @@ namespace PSXRacing.EditorTools
         /// <summary>(far-1219 r2) THE OWNER'S SLIDE-4 TREE was beech_tree_06_r3_av (an avenue form of the Forest pack's beech
         /// 06, 32 m from where Beatties Ford Road meets the Brookshire Freeway): the beeches' upper trunk and limbs carry the
         /// poplars' fault, their UVs folded into a sliver of the scan sheet. Their limbs go to the pack's tiling beech bark
-        /// (T_beech_bark_01), tinted to each scan's mean (measured 12-20). PSX_CT_BEECHLIMBS=0: as before.</summary>
+        /// (T_beech_bark_01), tinted to the scan (PSX_CT_BEECHLIMBS=0: as before). (citybark-1223) To the scan's mean in the last
+        /// 0.35 m UNDER THE SEAM, measured on the trunk's own surface, not to the whole sheet's: the scans grow lighter upward,
+        /// and with the sheet's mean the bark above the seam of 06 and 07 stood a quarter darker than what it joins.</summary>
         static readonly Dictionary<string, Color> CTBeechLimbTint = new Dictionary<string, Color>
         {
-            { "T_beech_trunk_02", new Color(0.403f / 0.425f, 0.394f / 0.426f, 0.377f / 0.403f) },
-            { "T_beech_trunk_03", new Color(0.332f / 0.425f, 0.317f / 0.426f, 0.286f / 0.403f) },
-            { "T_beech_trunk_06", new Color(0.275f / 0.425f, 0.270f / 0.426f, 0.248f / 0.403f) },
-            { "T_beech_trunk_07", new Color(0.262f / 0.425f, 0.260f / 0.426f, 0.236f / 0.403f) },
+            { "T_beech_trunk_02", new Color(0.460f / 0.433f, 0.456f / 0.434f, 0.448f / 0.413f) },
+            { "T_beech_trunk_03", new Color(0.354f / 0.433f, 0.340f / 0.434f, 0.305f / 0.413f) },
+            { "T_beech_trunk_06", new Color(0.355f / 0.433f, 0.355f / 0.434f, 0.344f / 0.413f) },
+            { "T_beech_trunk_07", new Color(0.344f / 0.433f, 0.347f / 0.434f, 0.324f / 0.413f) },
         };
 
         /// <summary>(12-23) THE STAGES' TINTS: the scan's mean in the last 0.35 m UNDER THE SEAM (on the trunk's own surface, all
