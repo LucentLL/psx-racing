@@ -102,5 +102,41 @@ Shader "Hidden/PSX/LawnField"
             float2 frag(v3f i) : SV_Target { return float2(i.h, PSXFringe(i.q.xy, (1.0 - i.q.z) * _LawnFringe.w) > 0.5 ? 1.0 : 0.0); }
             ENDCG
         }
+        // 4: the floor of a city wood (WoodFloor.cs): no lawn where its litter lies (PSX/Lit PSXWoodShare: the same lines), the lawn
+        // under it as it was everywhere else
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vertWood
+            #pragma fragment frag
+            struct v3f { float4 pos : SV_POSITION; float h : TEXCOORD0; float3 q : TEXCOORD1; };
+            v3f vertWood(float4 vertex : POSITION, float4 color : COLOR)
+            {
+                v2f a = vert(vertex);
+                v3f o; o.pos = a.pos; o.h = a.h;
+                o.q = float3(mul(unity_ObjectToWorld, float4(vertex.xyz, 1.0)).xz, color.a);
+                return o;
+            }
+            float PSXCheapNoise(float2 p)
+            {
+                float2 i0 = floor(p), f = p - i0;
+                f = f * f * (3.0 - 2.0 * f);
+                float4 hx = float4(i0.x, i0.x + 1.0, i0.x, i0.x + 1.0), hy = float4(i0.y, i0.y, i0.y + 1.0, i0.y + 1.0);
+                float4 h4 = frac(frac(hx * 0.1031 + hy * 0.11369) * (hx * 0.13787 + hy * 0.09113 + 33.33) * 19.19);
+                return lerp(lerp(h4.x, h4.y, f.x), lerp(h4.z, h4.w, f.x), f.y);
+            }
+            float PSXWoodShare(float2 p, float a)
+            {
+                float d = (a - 0.5) * 12.0 + (PSXCheapNoise(p / 4.3 + 23.0) - 0.5) * 2.4 + (PSXCheapNoise(p / 1.1 + 5.0) - 0.5) * 1.1;
+                return smoothstep(-0.9, 1.0, d);
+            }
+            float2 frag(v3f i) : SV_Target
+            {
+                float leaf = PSXCheapNoise(i.q.xy / 0.16 + 3.0) * 0.5 + 0.25;   // (a tuft here, none there, over the last metre)
+                clip(PSXWoodShare(i.q.xy, i.q.z) - leaf);
+                return float2(i.h, 0.0);
+            }
+            ENDCG
+        }
     }
 }

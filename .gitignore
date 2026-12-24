@@ -157,3 +157,7 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 /Assets/PSXRacing/Resources/CityTreeKit.asset.meta
 # made by BldgKeepGround.Bake from the staged roads at every city bake
 /Assets/PSXRacing/Resources/charlotte_keepground.bytes*
+
+# ground-1224: points at store files, made before every Windows build
+/Assets/PSXRacing/Resources/WoodFloorSet.asset
+/Assets/PSXRacing/Resources/WoodFloorSet.asset.meta
