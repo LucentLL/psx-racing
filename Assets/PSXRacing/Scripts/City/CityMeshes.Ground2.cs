@@ -438,7 +438,7 @@ namespace PSXRacing.City
             var c = new Vector2((ix + 0.5f) * LatticeCell, (iz + 0.5f) * LatticeCell);
             bool near = G2AnyRectAt(c) || G2CellNearYard(c.x - 4f, c.y - 4f, c.x + 4f, c.y + 4f);
             int r = -1;
-            if (near && MedianRunsOn && InTwinMedian(map, c) && !(Ground3On && G3BlockNotMedian(map, c))) r = 0;
+            if (near && MedianRunsOn && InTwinMedian(map, c)) r = 0;
             if (MedianGrassOn && (near || r == 0 || MedBucketConcrete(map, c)))
             {
                 int mk = MedianCellKind(map, c);
@@ -473,7 +473,7 @@ namespace PSXRacing.City
                     var sg = g2PSegs[si];
                     if (SegHitsBox(sg[0], sg[1], cx0, cz0, cx1, cz1) && G2SideParts(sg[0], sg[1], cx0, cz0, cx1, cz1)) g2CellRects.Add(sg);
                 }
-            if (G2CellNearYard(cx0, cz0, cx1, cz1)) { G2CanopyContour(cx0, cz0, cx1, cz1); if (Ground3On && surveyMapFor != null) G3CovContour(surveyMapFor, cx0, cz0, cx1, cz1); }
+            if (G2CellNearYard(cx0, cz0, cx1, cz1)) G2CanopyContour(cx0, cz0, cx1, cz1);
             var l = g2Grid[gz * G2GridN + gx];
             if (l == null) return g2CellRects.Count;
             foreach (int i in l)

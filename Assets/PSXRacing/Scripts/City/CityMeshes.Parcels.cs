@@ -95,7 +95,7 @@ namespace PSXRacing.City
         static int ParcelYardKindAt(CityMap map, Vector2 p)
         {
             EnsureParcels();
-            if (parcels == null || parcels.Length == 0 || (!Ground3On && SurveyGroundAt(map, p))) return 0;
+            if (parcels == null || parcels.Length == 0 || SurveyGroundAt(map, p)) return 0;
             long key = ((long)Mathf.FloorToInt(p.x / TileSize) << 32) ^ (uint)Mathf.FloorToInt(p.y / TileSize);
             if (!parcelTiles.TryGetValue(key, out var l)) return 0;
             int kind = 0;
@@ -105,7 +105,6 @@ namespace PSXRacing.City
                 if (p.x < pc.box.x || p.x > pc.box.z || p.y < pc.box.y || p.y > pc.box.w || !G2InPoly(pc.ring, p)) continue;
                 if (pc.hole) return 0;
                 if (G2YardRule[pc.kind] == 0 || (G2YardNeedsBuilding && !ParcelHasBuilding(map, pi))) continue;
-                if (Ground3On && !G3YardAt(map, pi, p)) continue;   // (GROUND-1224) the patch it lies in, whole
                 kind = pc.kind;
             }
             return kind;
@@ -150,7 +149,7 @@ namespace PSXRacing.City
         }
 
         // ---- the tile's parcels (PrepareGround2): rings clipped to the window, their edges on the grid
-        sealed class TileParcel { public int index; public Vector2[] ring; public byte kind; public bool hole; public bool yard; public Vector4 box; }
+        sealed class TileParcel { public Vector2[] ring; public byte kind; public bool hole; public bool yard; public Vector4 box; }
         static readonly List<TileParcel> g2Parcels = new List<TileParcel>(16);
         static readonly List<Vector2[]> g2PSegs = new List<Vector2[]>(512);
         static readonly List<int>[] g2PGrid = new List<int>[G2GridN * G2GridN];     // parcel indices per grid cell
@@ -181,7 +180,7 @@ namespace PSXRacing.City
                         float a = float.MaxValue, b = float.MaxValue, c = float.MinValue, d = float.MinValue;
                         foreach (var q in ring) { a = Mathf.Min(a, q.x); b = Mathf.Min(b, q.y); c = Mathf.Max(c, q.x); d = Mathf.Max(d, q.y); }
                         int k = g2Parcels.Count;
-                        g2Parcels.Add(new TileParcel { index = pi, ring = ring, kind = pc.kind, hole = pc.hole, yard = yard, box = new Vector4(a, b, c, d) });
+                        g2Parcels.Add(new TileParcel { ring = ring, kind = pc.kind, hole = pc.hole, yard = yard, box = new Vector4(a, b, c, d) });
                         g2AnyYard |= yard;
                         G2Register(g2PGrid, k, a, b, c, d);
                         for (int e = 0; e < ring.Length; e++)
@@ -250,9 +249,9 @@ namespace PSXRacing.City
                 var pc = g2Parcels[k];
                 if (p.x < pc.box.x || p.x > pc.box.z || p.y < pc.box.y || p.y > pc.box.w || !G2InPoly(pc.ring, p)) continue;
                 if (pc.hole) return false;
-                if (pc.yard && !(Ground3On && surveyMapFor != null && !G3YardAt(surveyMapFor, pc.index, p))) kind = pc.kind;
+                if (pc.yard) kind = pc.kind;
             }
-            if (kind == 0 || (!Ground3On && SurveyGroundAt(surveyMapFor, p))) return false;
+            if (kind == 0 || SurveyGroundAt(surveyMapFor, p)) return false;
             return G2YardRule[kind] == 1 || CityCanopy.Fraction(p.x, p.y) < G2CanopyThr;
         }
 
