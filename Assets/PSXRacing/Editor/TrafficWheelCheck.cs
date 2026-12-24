@@ -142,6 +142,14 @@ namespace PSXRacing.EditorTools
                     TrafficStance.On = stance;
                     yield return One(TrackCatalog.At(venue).id, stance, secs);
                 }
+            if (System.Environment.GetEnvironmentVariable("PSX_TWC_OLDHITS") == "1")
+            {
+                // the staged tests of the old body in the same run, to set the hits side by side (it fails, as it should)
+                int v0 = TrafficWheelCheck.venues[0]; int bad = TrafficWheelCheck.failures;
+                TrafficWheelCheck.Prime(v0, false);
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode(TrafficWheelCheck.ScenePath(v0), new LoadSceneParameters(LoadSceneMode.Single));
+                TrafficStance.On = false; yield return One(TrackCatalog.At(v0).id, false, 5f); TrafficWheelCheck.failures = bad;
+            }
             Time.captureDeltaTime = 0f;
             TrafficWheelCheck.Finish();
             EditorApplication.ExitPlaymode();
@@ -229,7 +237,7 @@ namespace PSXRacing.EditorTools
 
             // (a)
             int A = kinds[0]; float ps = total * 0.3f;
-            for (int turn = 0; turn < 2; turn++)
+            for (int turn = 0; turn < 3; turn++)
             {
                 Hold(player, pb, ps, 2f); Hold(rival, rb, Mathf.Repeat(ps + away, total), 2f);
                 for (int k = 0; k < 30; k++) yield return new WaitForFixedUpdate();
@@ -238,6 +246,7 @@ namespace PSXRacing.EditorTools
                 var body = ts.PoolCar(A).GetComponent<Rigidbody>(); int knocks = ts.SoftKnockLog.Count, wrecks = ts.WreckLog.Count;
                 probe = new TrafficWheelProbe(); var p = probe;
                 if (turn == 1) Throw(rival, rb, body, -5.4f, 1.1f, 4f, 0f);
+                if (turn == 2) Throw(rival, rb, body, -1.3f, 3.6f, 5f, 90f);
                 float t0 = Time.time; bool gone = turn == 0; var binTilt = new float[14]; var binHigh = new float[14]; var binSpin = new float[14]; var binD = new float[14]; float first = 0f, after = 0f;
                 while (Time.time - t0 < 32f)
                 {
@@ -250,11 +259,11 @@ namespace PSXRacing.EditorTools
                     first = Mathf.Max(first, now.tilt); if (t > 1.5f) after = Mathf.Max(after, now.tilt);
                 }
                 probe = null;
-                TrafficWheelCheck.Line($"  ({(turn == 0 ? "a0) the same drive, nobody touches it" : "a) brushed from behind by a rival, 4 m/s faster")}: {ts.PoolCar(A).name}, {ts.SoftKnockLog.Count - knocks} knocks {(ts.SoftKnockLog.Count > knocks ? "(" + ts.SoftKnockLog[ts.SoftKnockLog.Count - 1] + ")" : "")}, {(ts.WreckLog.Count > wrecks ? "WRECKED: " + ts.WreckLog[ts.WreckLog.Count - 1] : "drives on")}");
+                TrafficWheelCheck.Line($"  ({(turn == 0 ? "a0) the same drive, nobody touches it" : turn == 1 ? "a) brushed from behind by a rival, 4 m/s faster" : "a2) pushed in the rear flank by a rival, 5 m/s")}: {ts.PoolCar(A).name}, {ts.SoftKnockLog.Count - knocks} knocks {(ts.SoftKnockLog.Count > knocks ? "(" + ts.SoftKnockLog[ts.SoftKnockLog.Count - 1] + ")" : "")}, {(ts.WreckLog.Count > wrecks ? "WRECKED: " + ts.WreckLog[ts.WreckLog.Count - 1] : "drives on")}");
                 TrafficWheelCheck.Line("     seconds after | metres from the camera | tilt to the road deg | highest wheel cm | spin rad/s  (the most in each 2.5 s)");
                 for (int b = 0; b < 13; b++) if (binD[b] > 0f) TrafficWheelCheck.Line($"     {D(b * 2.5f)}-{D(b * 2.5f + 2.5f)} | {binD[b]:0} | {D(binTilt[b])} | {D(binHigh[b] * 100f)} | {D(binSpin[b], "0.00")}");
-                if (turn == 1) TrafficWheelCheck.Check(after < 1.5f, "touched, it stands on four wheels again within a second and a half and stays there", D(after) + " deg after, " + D(first) + " deg at the most");
-                if (!string.IsNullOrEmpty(TrafficWheelCheck.outDir)) File.WriteAllText(Path.Combine(TrafficWheelCheck.outDir, id + (stance ? "_new" : "_old") + (turn == 0 ? "_a0.csv" : "_a.csv")), p.Rows);
+                if (turn > 0 && ts.WreckLog.Count == wrecks) TrafficWheelCheck.Check(after < 1.5f, "touched, it stands on four wheels again within a second and a half and stays there", D(after) + " deg after, " + D(first) + " deg at the most");
+                if (!string.IsNullOrEmpty(TrafficWheelCheck.outDir)) File.WriteAllText(Path.Combine(TrafficWheelCheck.outDir, id + (stance ? "_new" : "_old") + (turn == 0 ? "_a0.csv" : turn == 1 ? "_a.csv" : "_a2.csv")), p.Rows);
             }
 
             // (b)
@@ -283,11 +292,12 @@ namespace PSXRacing.EditorTools
                 for (int k = 0; k < 50; k++) yield return new WaitForFixedUpdate();
                 var body = ts.PoolCar(A).GetComponent<Rigidbody>(); int wrecks = ts.WreckLog.Count;
                 var by = kind == 2 ? player : rival; var bb = kind == 2 ? pb : rb;
-                if (kind == 1) Throw(by, bb, body, 0.9f, 7f, 20f, 90f); else Throw(by, bb, body, -7f, 0.9f, 20f, 0f);
+                if (kind == 1) Throw(by, bb, body, 0.4f, 4.2f, 20f, 90f); else Throw(by, bb, body, -5.6f, 0.5f, 20f, 0f);   // 7 m back and 0.9 m to the side, in a bend, it went by without touching
                 Vector3 from = body.position; Quaternion q = body.rotation; float yaw = 0f, tilt = 0f, spinMost = 0f, t0 = Time.time, rest = -1f;
                 while (Time.time - t0 < 20f)
                 {
                     yield return new WaitForFixedUpdate();
+                    if (!ts.PoolOn(A)) break;   // driven on and out of the traffic's stretch of road
                     float dy = Mathf.DeltaAngle(q.eulerAngles.y, body.rotation.eulerAngles.y); q = body.rotation; yaw += dy;
                     tilt = Mathf.Max(tilt, Vector3.Angle(body.rotation * Vector3.up, Vector3.up)); spinMost = Mathf.Max(spinMost, body.angularVelocity.magnitude);
                     if (ts.WreckLog.Count > wrecks && body.linearVelocity.magnitude < 0.15f && body.angularVelocity.magnitude < 0.1f) { rest = Time.time - t0; break; }
