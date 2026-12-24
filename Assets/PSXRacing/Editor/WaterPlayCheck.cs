@@ -45,6 +45,10 @@ namespace PSXRacing.EditorTools
         {
             log.Clear(); WaterDrive.Failures = 0; WaterDrive.Changed = Save;
             log.AppendLine("WATER PLAY CHECK " + System.DateTime.Now.ToString("MM-dd HH:mm") + ", graphics " + SystemInfo.graphicsDeviceType + ", PSX_WATERPHYS=" + Env("PSX_WATERPHYS", "unset"));
+            ShaderUtil.allowAsyncCompilation = false;   // (no picture with a stand-in shader in it)
+            // PSX_WATERPLAY_GO=file: the editor is open, and draws nothing until that file is there (one card, taken in turns)
+            string go = Env("PSX_WATERPLAY_GO", "");
+            if (go != "") { AssetDatabase.Refresh(); Debug.Log("[WaterPlay] open, waiting for " + go); while (!File.Exists(go)) System.Threading.Thread.Sleep(250); }
             // the steps before play, in order: "build:EmeraldIsle:PSX_BEACH_SHORE=0;shots:w3beach:PSX_W3_TAG=old;build:EmeraldIsle:..."
             foreach (var step in Env("PSX_WATERPLAY_STEPS", "").Split(';'))
             {
