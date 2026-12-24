@@ -84,7 +84,7 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(dir);
             string doing = System.Environment.GetEnvironmentVariable("PSX_PV_PART") ?? "", txt = doing == "time" ? "propview_time.txt" : "propview.txt";
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            Camera openCam = null; GameObject openCar = null; var hidden = new List<Renderer>();
+            bool price = System.Environment.GetEnvironmentVariable("PSX_NP_AFTER") == "1"; Camera openCam = null; GameObject openCar = null; var hidden = new List<Renderer>();
             int bad = 0, code = 0; const int W = 1916, H = 1027, F = 256;
             try
             {
@@ -109,7 +109,8 @@ namespace PSXRacing.EditorTools
                     Vector3 eye = new Vector3(at.x, y + 2.3f, at.y), fw = new Vector3(to.x - at.x, 0f, to.y - at.y).normalized;
                     world.EnsureRing(eye, 2);
                     if (!looked) { looked = true; PCLook.On(log); }
-                    PSXTexDecode.StampAll();
+                    if (price && !cardWaited) foreach (var q in NpPlaces.Split(';')) { var v = q.Split('|'); world.EnsureRing(new Vector3(float.Parse(v[1], I), 0f, float.Parse(v[2], I)), 2); }   // (the price's places too, before the card is asked for)
+                    PSXTexDecode.StampAll(); CardWait(log);
                     cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(fw * 40f - Vector3.up * 1.5f));
                     log.Append($"{p[0]}: {CityPropKit.BldgLoaded} kinds loaded, its tiles stand after {clock.Elapsed.TotalSeconds:0} s\n");
                     // (one hour a place, in turn: an editor without a running game keeps the old draws queued, a second hour would show them in all)
@@ -170,7 +171,7 @@ namespace PSXRacing.EditorTools
                     string timeAt = System.Environment.GetEnvironmentVariable("PSX_PV_TIMEAT");   // (one place's name: the times there alone)
                     if (doing != "pics" && (string.IsNullOrEmpty(timeAt) || timeAt == p[0])) { PvTime(cam, kept, log); PvDrive(cam, fw, kept, log); }
                     File.WriteAllText(Path.Combine(dir, txt), log.ToString());
-                    world.DropAll();
+                    if (!price) world.DropAll();
                 }
                 foreach (var g in kept) Object.DestroyImmediate(g);
                 if (log.ToString().Contains(": WRONG")) bad++;
@@ -179,7 +180,7 @@ namespace PSXRacing.EditorTools
             }
             catch (System.Exception ex) { log.Append("PROP VIEW CHECK FAILED: " + ex + "\n"); code = 2; }
             finally { File.WriteAllText(Path.Combine(dir, txt), log.ToString()); Debug.Log("[PropView]\n" + log); }
-            if (System.Environment.GetEnvironmentVariable("PSX_NP_AFTER") == "1" && openCam != null) { CityPropKit.PerView = false; foreach (var r in hidden) if (r != null) r.enabled = true; NightPrice(openCam, openCar); }   // (the price of the night, in the city that stands open already)
+            if (price && openCam != null) { CityPropKit.PerView = false; foreach (var r in hidden) if (r != null) r.enabled = true; NightPrice(openCam, openCar); }   // (the price of the night, in the city that stands open already)
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 

@@ -39,6 +39,18 @@ namespace PSXRacing.EditorTools
             return w.Elapsed.TotalMilliseconds;
         }
 
+        /// <summary>Everything stands: says so (file PSX_NP_GO + ".ready") and waits for the word (PSX_NP_GO, 15 minutes at most), so that the
+        /// card is needed alone only for the measuring. Once a run; nothing without the variable.</summary>
+        static void CardWait(StringBuilder log)
+        {
+            string go = System.Environment.GetEnvironmentVariable("PSX_NP_GO"); if (string.IsNullOrEmpty(go) || cardWaited) return;
+            cardWaited = true; File.WriteAllText(go + ".ready", "loaded"); var w = System.Diagnostics.Stopwatch.StartNew();
+            while (!File.Exists(go) && w.Elapsed.TotalSeconds < 900) System.Threading.Thread.Sleep(250);
+            if (!File.Exists(go)) throw new System.Exception("no word to go within 15 minutes");
+            log.Append($"the word came after {w.Elapsed.TotalSeconds:0} s of waiting: {File.ReadAllText(go).Trim()}\n");
+        }
+        static bool cardWaited;
+
         public static void RunNightPrice()
         {
             int code = NightPrice(null, null);
@@ -71,14 +83,7 @@ namespace PSXRacing.EditorTools
                 }
                 PCLook.On(log); PSXTexDecode.StampAll();
                 log.Append($"all places stand after {clock.Elapsed.TotalSeconds:0} s\n"); File.WriteAllText(file, log.ToString());
-                string go = System.Environment.GetEnvironmentVariable("PSX_NP_GO");
-                if (!string.IsNullOrEmpty(go))
-                {
-                    File.WriteAllText(go + ".ready", "loaded"); double from = clock.Elapsed.TotalSeconds;
-                    while (!File.Exists(go) && clock.Elapsed.TotalSeconds - from < 900) System.Threading.Thread.Sleep(250);
-                    if (!File.Exists(go)) throw new System.Exception("no word to go within 15 minutes");
-                    log.Append($"the word came after {clock.Elapsed.TotalSeconds - from:0} s of waiting\n");
-                }
+                CardWait(log);
                 var items = spec.Split(';');
                 foreach (var item in items)
                 {
