@@ -1547,6 +1547,8 @@ namespace PSXRacing
             return sum.sqrMagnitude > 1e-6f ? sum.normalized : tan;
         }
 
+        /// <summary>The spin a touch left goes out of a driving car this long after the last touch (TrafficStance).</summary>
+        const float SpinKeptS = 0.25f;
         void Place(Car c, bool teleport)
         {
             Sample(c.s, out Vector3 p, out Vector3 tan);
@@ -1637,7 +1639,8 @@ namespace PSXRacing
             // A driven car's attitude is given to it, never spun to: what a touch (a racer, a kerb, the road under an
             // untilted box) left in the body stayed there for minutes (damping 0.05), and every step ended turned off
             // the pose it was given by a step of that spin, one side up, however far the car had driven since.
-            if (stands) c.rb.angularVelocity = Vector3.zero;
+            // Not while something touches it: a hit arrives spread over several steps, and stays what it was.
+            if (stands && (c.contact == null || Time.time - c.contact.TouchAt > SpinKeptS)) c.rb.angularVelocity = Vector3.zero;
             c.rb.MoveRotation(laneRot);
         }
 
@@ -2215,6 +2218,8 @@ namespace PSXRacing
         /// <summary>(cityai round 6) When a racer (a car with a CarController) last touched this car, and its name as the
         /// wreck log writes it: kept up while the touch lasts (a touch that goes on has no new contact event).</summary>
         [System.NonSerialized] public float RacerTouchAt = -100f;
+        /// <summary>When any other body (a racer, another traffic car, a thrown thing) last touched this car.</summary>
+        [System.NonSerialized] public float TouchAt = -100f;
         [System.NonSerialized] public string RacerName;
         [System.NonSerialized] public Rigidbody RacerRb;
         Rigidbody lastRb; bool lastRacer;
@@ -2222,6 +2227,7 @@ namespace PSXRacing
         {
             var rb = col.rigidbody;
             if (rb == null) return;
+            TouchAt = Time.time;
             if (rb != lastRb)
             {
                 lastRb = rb; lastRacer = rb.GetComponent<CarController>() != null;

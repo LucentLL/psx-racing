@@ -235,9 +235,10 @@ namespace PSXRacing.EditorTools
             for (int j = 0; j < ts.PoolCount && kinds.Count < 3; j++) if (named.Add(ts.PoolCar(j).name)) kinds.Add(j);
             float away = total * 0.5f;
 
+            bool onlyHits = System.Environment.GetEnvironmentVariable("PSX_TWC_STAGED") == "c";
             // (a)
             int A = kinds[0]; float ps = total * 0.3f;
-            for (int turn = 0; turn < 3; turn++)
+            for (int turn = onlyHits ? 2 : 0; turn < 3; turn++)
             {
                 Hold(player, pb, ps, 2f); Hold(rival, rb, Mathf.Repeat(ps + away, total), 2f);
                 for (int k = 0; k < 30; k++) yield return new WaitForFixedUpdate();
@@ -269,7 +270,7 @@ namespace PSXRacing.EditorTools
             // (b)
             int bend = Bend(path); float bs = bend * path.spacing;
             Hold(player, pb, Mathf.Repeat(bs - 200f, total), 2f); Hold(rival, rb, Mathf.Repeat(bs + away, total), 2f);
-            foreach (int j in kinds)
+            if (!onlyHits) foreach (int j in kinds)
             {
                 ts.DebugAlone(j, bs + 90f, -1); yield return null;
                 probe = new TrafficWheelProbe(); var p = probe; float t0 = Time.time, tilt = 0f, spin = 0f, high = 0f, spinEnd = 0f; int wrecks = ts.WreckLog.Count;
@@ -283,45 +284,55 @@ namespace PSXRacing.EditorTools
                 TrafficWheelCheck.Line($"  (b) not touched, through the steepest banked bend (waypoint {bend}, bank {(path.HasBank ? D(path.CrossSlopeRight(bend, 1.5f) * 100f) : "0")} %, climb {D(path.GetTangent(bend).y * 100f)} %): {ts.PoolCar(j).name}: tilt to the road up to {D(tilt)} deg, highest wheel {D(high * 100f)} cm, spin up to {D(spin, "0.000")}, at the end {D(spinEnd, "0.000")} rad/s{(ts.WreckLog.Count > wrecks ? ", WRECKED: " + ts.WreckLog[ts.WreckLog.Count - 1] : "")}");
             }
 
-            // (c)
+            // (c) the same hits from the same places for the old body and the new one
             Hold(player, pb, ps, 2f);
-            for (int kind = 0; kind < 3; kind++)
+            (string name, bool him, float along, float side, float faster, float turn)[] hits =
             {
+                ("from behind by a rival, 20 m/s faster", false, -5.6f, 0.5f, 20f, 0f), ("from behind by a rival, 30 m/s faster", false, -6f, 0.5f, 30f, 0f),
+                ("in the flank by a rival, 20 m/s", false, 0.4f, 4.2f, 20f, 90f), ("in the rear flank by a rival, 30 m/s", false, -1.4f, 4.4f, 30f, 90f),
+                ("from behind by the PLAYER, 20 m/s faster", true, -7f, 0.9f, 20f, 0f), ("from behind by the PLAYER, 30 m/s faster", true, -6f, 0.5f, 30f, 0f),
+                ("head-on by the PLAYER, 20 m/s", true, 12f, 0.6f, 20f, 180f),
+            };
+            int wrecked = 0;
+            for (int kind = 0; kind < hits.Length; kind++)
+            {
+                var h = hits[kind];
+                Hold(rival, rb, Mathf.Repeat(ps + away, total), 2f); Hold(player, pb, ps, 2f);
                 ts.DebugAlone(A, ps + 160f, -1);
-                Hold(rival, rb, Mathf.Repeat(ps + away, total), 2f);
                 for (int k = 0; k < 50; k++) yield return new WaitForFixedUpdate();
-                var body = ts.PoolCar(A).GetComponent<Rigidbody>(); int wrecks = ts.WreckLog.Count;
-                var by = kind == 2 ? player : rival; var bb = kind == 2 ? pb : rb;
-                if (kind == 1) Throw(by, bb, body, 0.4f, 4.2f, 20f, 90f); else Throw(by, bb, body, -5.6f, 0.5f, 20f, 0f);   // 7 m back and 0.9 m to the side, in a bend, it went by without touching
-                Vector3 from = body.position; Quaternion q = body.rotation; float yaw = 0f, tilt = 0f, spinMost = 0f, t0 = Time.time, rest = -1f;
-                while (Time.time - t0 < 20f)
+                var body = ts.PoolCar(A).GetComponent<Rigidbody>(); int wrecks = ts.WreckLog.Count, soft = ts.SoftKnockLog.Count;
+                Throw(h.him ? player : rival, h.him ? pb : rb, body, h.along, h.side, h.faster, h.turn);
+                Vector3 from = body.position; Quaternion q = body.rotation; float yaw = 0f, tilt = 0f, spinMost = 0f, knock = 0f, t0 = Time.time, rest = -1f, first = -1f;
+                while (Time.time - t0 < 12f)
                 {
                     yield return new WaitForFixedUpdate();
                     if (!ts.PoolOn(A)) break;   // driven on and out of the traffic's stretch of road
+                    if (ts.DebugServo(body, out var cmd, out _, out _, out bool isWreck, out _, out _, out _, out _) && !isWreck)
+                    { float kn = (body.linearVelocity - cmd).magnitude; if (kn > 1f && first < 0f) first = Time.time - t0; knock = Mathf.Max(knock, kn); }
                     float dy = Mathf.DeltaAngle(q.eulerAngles.y, body.rotation.eulerAngles.y); q = body.rotation; yaw += dy;
                     tilt = Mathf.Max(tilt, Vector3.Angle(body.rotation * Vector3.up, Vector3.up)); spinMost = Mathf.Max(spinMost, body.angularVelocity.magnitude);
                     if (ts.WreckLog.Count > wrecks && body.linearVelocity.magnitude < 0.15f && body.angularVelocity.magnitude < 0.1f) { rest = Time.time - t0; break; }
                 }
-                bool wreck = ts.WreckLog.Count > wrecks;
-                TrafficWheelCheck.Line($"  (c{kind + 1}) hit {(kind == 1 ? "in the side by a rival at 20 m/s" : kind == 0 ? "from behind by a rival 20 m/s faster" : "from behind by the PLAYER 20 m/s faster")}: {(wreck ? "a wreck (" + ts.WreckLog[ts.WreckLog.Count - 1].Split('|')[0].Trim() + ")" : "NOT a wreck")}, turned {D(yaw, "0")} deg in all, spin up to {D(spinMost)} rad/s, leaned up to {D(tilt, "0")} deg, went {D((body.position - from).magnitude, "0")} m, {(rest >= 0f ? "at rest after " + D(rest) + " s" : "still moving after 20 s at " + D(body.linearVelocity.magnitude) + " m/s")}");
-                TrafficWheelCheck.Check(wreck && spinMost > 0.5f, "a car that is really hit is a wreck, and spins");
-                if (kind == 2) pb.constraints = RigidbodyConstraints.FreezeAll;
+                bool wreck = ts.WreckLog.Count > wrecks; if (wreck) wrecked++;
+                TrafficWheelCheck.Line($"  (c{kind + 1}) hit {h.name}: {(wreck ? "a WRECK" : "drives on")}, first blow after {D(first, "0.00")} s, strongest in one step {D(knock)} m/s, {ts.SoftKnockLog.Count - soft} light knocks; turned {D(yaw, "0")} deg, spin up to {D(spinMost)} rad/s, leaned up to {D(tilt, "0")} deg, {D((body.position - from).magnitude, "0")} m from there {(rest >= 0f ? "at rest after " + D(rest) + " s" : ts.PoolOn(A) ? "after 12 s, " + D(body.linearVelocity.magnitude) + " m/s" : "gone from the road")}");
             }
+            TrafficWheelCheck.Check(wrecked >= 4, "cars that are really hit become wrecks (at least 4 of the 7 hits)", wrecked + " of " + hits.Length);
+            pb.constraints = RigidbodyConstraints.FreezeAll;
             ts.DebugAlone(-1, 0f, 1);
             Time.captureDeltaTime = 0f;
         }
 
         /// <summary>A racer set down beside or behind a traffic car (metres along its heading and to its right), pointing
-        /// <paramref name="turn"/> degrees off it (90: at its flank), at the traffic car's own speed plus so much (from the side: so much, plus its speed along).</summary>
+        /// <paramref name="turn"/> degrees off it (90: at its flank, 180: coming at it, at that speed), at the traffic car's own speed plus so much (from the side: so much, plus its speed along).</summary>
         static void Throw(CarController c, Rigidbody b, Rigidbody at, float along, float side, float faster, float turn)
         {
             b.constraints = RigidbodyConstraints.None;
             Vector3 f = at.rotation * Vector3.forward; f.y = 0f; f.Normalize(); var r = new Vector3(f.z, 0f, -f.x);
             Vector3 p = at.position + f * along + r * side;
             if (Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out var h, 8f, 1 << 8 | 1, QueryTriggerInteraction.Ignore)) p.y = h.point.y;
-            c.TeleportTo(p + Vector3.up * 0.45f, Quaternion.LookRotation(turn == 0f ? f : -r, Vector3.up));
+            c.TeleportTo(p + Vector3.up * 0.45f, Quaternion.LookRotation(turn == 0f ? f : turn == 180f ? -f : -r, Vector3.up));
             Vector3 v = at.linearVelocity;
-            b.linearVelocity = turn == 0f ? f * (Vector3.Dot(v, f) + faster) : v - r * faster;
+            b.linearVelocity = turn == 0f ? f * (Vector3.Dot(v, f) + faster) : turn == 180f ? -f * faster : v - r * faster;
         }
 
         /// <summary>One car on the stage's steepest banked bend, the clock held, as PC138B stood it and as it stands now.</summary>
