@@ -208,6 +208,35 @@ namespace PSXRacing.EditorTools
             foreach (var g in made) UnityEngine.Object.DestroyImmediate(g); UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
 
+        /// <summary>Two of the same class field by field: a list by its elements, a class of ours by its own fields. Meshes are left out.</summary>
+        static void TdWalk(string path, object a, object b, StringBuilder R, ref int bad, int depth)
+        {
+            if (a == null && b == null || bad > 60) return; if (a == null || b == null) { bad++; R.Append($"  {path}: {(a == null ? "none" : "there")} / {(b == null ? "none" : "there")}\n"); return; }
+            var t = a.GetType(); if (a is UnityEngine.Object) return;
+            if (t.Name == "MeshArrays")
+            {
+                // (its arrays are lent from a pool and longer than what they hold: only the first n count)
+                const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; object G(object o, string f) => t.GetField(f, F).GetValue(o);
+                int na = (int)G(a, "n"), nb = (int)G(b, "n"); if (na != nb) { bad++; R.Append($"  {path}: {na} / {nb} vertices\n"); return; } string dif = ""; float far = 0f; int moved = 0;
+                var va = (Vector3[])G(a, "v"); var vb = (Vector3[])G(b, "v"); for (int i = 0; i < na; i++) if (va[i] != vb[i]) { moved++; far = Mathf.Max(far, (va[i] - vb[i]).magnitude); } if (moved > 0) dif += $" {moved} vertices moved, {far:0.000} m at most;";
+                var ua = (Array)G(a, "uv"); var ub = (Array)G(b, "uv"); for (int ch = 0; ch < ua.Length; ch++) { var xa = ua.GetValue(ch) as Array; var xb = ub.GetValue(ch) as Array; if (xa == null || xb == null) { if (xa != xb) dif += $" uv{ch} only in one;"; continue; } int d = 0; for (int i = 0; i < na; i++) if (!xa.GetValue(i).Equals(xb.GetValue(i))) d++; if (d > 0) dif += $" uv{ch}: {d} differ;"; }
+                foreach (var nm in new[] { "nrm", "col" }) { var xa = G(a, nm) as Array; var xb = G(b, nm) as Array; if (xa == null || xb == null) continue; int d = 0; for (int i = 0; i < na; i++) if (!xa.GetValue(i).Equals(xb.GetValue(i))) d++; if (d > 0) dif += $" {nm}: {d} differ;"; }
+                var ia = (Array)G(a, "idx"); var ib = (Array)G(b, "idx"); var ca = (int[])G(a, "idxN"); var cb = (int[])G(b, "idxN"); int sa = (int)G(a, "subs"), sb = (int)G(b, "subs"); if (sa != sb) dif += $" {sa} / {sb} parts;"; else for (int q = 0; q < sa; q++) { if (ca[q] != cb[q]) { dif += $" part {q}: {ca[q]} / {cb[q]} indices;"; continue; } var xa = (int[])ia.GetValue(q); var xb = (int[])ib.GetValue(q); int d = 0; for (int i = 0; i < ca[q]; i++) if (xa[i] != xb[i]) d++; if (d > 0) dif += $" part {q}: {d} indices differ;"; }
+                if (dif.Length > 0) { bad++; R.Append($"  {path} ({na} vertices):{dif}\n"); } return;
+            }
+            if (t.IsPrimitive || t.IsEnum || a is string) { if (!a.Equals(b)) { bad++; R.Append($"  {path}: {a} / {b}\n"); } return; }
+            if (a is System.Collections.IList x && b is System.Collections.IList y)
+            {
+                var et = t.IsArray ? t.GetElementType() : t.IsGenericType ? t.GetGenericArguments()[0] : typeof(object); if (typeof(UnityEngine.Object).IsAssignableFrom(et)) return;
+                if (!et.IsValueType && et != typeof(string)) { if (x.Count != y.Count) { bad++; R.Append($"  {path}: {x.Count} / {y.Count}\n"); } for (int i = 0; i < Mathf.Min(x.Count, y.Count) && bad < 60; i++) TdWalk(path + "[" + i + "]", x[i], y[i], R, ref bad, depth + 1); return; }
+                int d = Mathf.Abs(x.Count - y.Count), first = -1; for (int i = 0; i < Mathf.Min(x.Count, y.Count); i++) if (!Equals(x[i], y[i])) { d++; if (first < 0) first = i; }
+                if (d > 0) { bad++; R.Append($"  {path}: {x.Count} / {y.Count} {et.Name}, {d} differ{(first >= 0 ? $", first [{first}] {x[first]} / {y[first]}" : "")}\n"); } return;
+            }
+            if (t.IsValueType) { if (!a.Equals(b)) { bad++; R.Append($"  {path}: {a} / {b}\n"); } return; }
+            if (depth > 4 || a is System.Collections.IEnumerable) return;
+            foreach (var f in t.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)) TdWalk(path + "." + f.Name, f.GetValue(a), f.GetValue(b), R, ref bad, depth + 1);
+        }
+
         /// <summary>WHAT A PATCHED TILE CHANGES: PSX_TD_A and PSX_TD_B two folders of tiles, PSX_TD_TILES x,z;x,z. Every mesh's triangles (their
         /// corners to the millimetre) that only one of the two holds: how many, where, and how near the tile's border.</summary>
         public static void TileDiff()
@@ -227,10 +256,14 @@ namespace PSXRacing.EditorTools
                         Dictionary<(Vector3Int, Vector3Int, Vector3Int), int> Set(Mesh m) { var d = new Dictionary<(Vector3Int, Vector3Int, Vector3Int), int>(); if (m == null) return d; var v = m.vertices; Vector3Int K(int i) => new Vector3Int(Mathf.RoundToInt(v[i].x * 1000f), Mathf.RoundToInt(v[i].y * 1000f), Mathf.RoundToInt(v[i].z * 1000f)); for (int s = 0; s < m.subMeshCount; s++) { var ix = m.GetTriangles(s); for (int i = 0; i + 2 < ix.Length; i += 3) { var k = (K(ix[i]), K(ix[i + 1]), K(ix[i + 2])); d.TryGetValue(k, out int c); d[k] = c + 1; } } return d; }
                         var A = Set((Mesh)f.GetValue(a)); var B = Set((Mesh)f.GetValue(b)); var lo = Vector3.one * 1e9f; var hi = -lo; int gone = 0, came = 0; float edge = 1e9f;
                         void See(Dictionary<(Vector3Int, Vector3Int, Vector3Int), int> X, Dictionary<(Vector3Int, Vector3Int, Vector3Int), int> Y, ref int n) { foreach (var kv in X) { Y.TryGetValue(kv.Key, out int c); if (c >= kv.Value) continue; n += kv.Value - c; foreach (var p in new[] { kv.Key.Item1, kv.Key.Item2, kv.Key.Item3 }) { var u = new Vector3(p.x, p.y, p.z) / 1000f; lo = Vector3.Min(lo, u); hi = Vector3.Max(hi, u); edge = Mathf.Min(edge, Mathf.Min(Mathf.Min(u.x, T - u.x), Mathf.Min(u.z, T - u.z))); } } }
-                        See(A, B, ref gone); See(B, A, ref came); if (gone + came == 0) continue; any = true; var o = a.origin;
+                        See(A, B, ref gone); See(B, A, ref came); if (FcEnv("PSX_TD_LIST") != null) foreach (var (X, Y, w0) in new[] { (A, B, "A"), (B, A, "B") }) foreach (var kv in X) { Y.TryGetValue(kv.Key, out int c0); if (c0 >= kv.Value) continue; Vector3 W(Vector3Int k) => new Vector3(k.x, k.y, k.z) / 1000f + a.origin; Vector3 p0 = W(kv.Key.Item1), p1 = W(kv.Key.Item2), p2 = W(kv.Key.Item3); R.Append(string.Format(inv, "    {0} {1} mid ({2:0.00}, {3:0.00}, {4:0.00}) area {5:0.0000} m2 {6:0.000} {7:0.000} {8:0.000}\n", w0, name, (p0.x + p1.x + p2.x) / 3f, (p0.y + p1.y + p2.y) / 3f, (p0.z + p1.z + p2.z) / 3f, 0.5f * Vector3.Cross(p1 - p0, p2 - p0).magnitude, p0, p1, p2)); } if (gone + came == 0) continue; any = true; var o = a.origin;
                         R.Append(string.Format(inv, "  {0}: {1} triangles only in A, {2} only in B (of {3} / {4}); x {5:0.0}..{6:0.0}, y {7:0.0}..{8:0.0}, z {9:0.0}..{10:0.0}; nearest the border {11:0.0} m\n", name, gone, came, A.Values.Sum(), B.Values.Sum(), lo.x + o.x, hi.x + o.x, lo.y + o.y, hi.y + o.y, lo.z + o.z, hi.z + o.z, edge));
                     }
-                    if (!any) R.Append("  every mesh has the same triangles (normals, colours, lists, lattice or trees differ)\n"); McDrop(a); McDrop(b);
+                    if (!any) R.Append("  every mesh has the same triangles\n");
+                    // ...and what is not a mesh: the tile's lists and counts, its lattice, its trees, poles, signals and signs
+                    int bad = 0; TdWalk("tile", a, b, R, ref bad, 0); var ra = CityTileCache.Read(FcEnv("PSX_TD_A"), tx, tz); var rb = CityTileCache.Read(FcEnv("PSX_TD_B"), tx, tz);
+                    int la = 0, lb = 0, ld = 0; if (ra.lattice != null && rb.lattice != null) { foreach (var kv in ra.lattice) if (!rb.lattice.TryGetValue(kv.Key, out float v)) la++; else if (v != kv.Value) ld++; foreach (var k in rb.lattice.Keys) if (!ra.lattice.ContainsKey(k)) lb++; }
+                    R.Append($"  lattice {ra.lattice?.Count} / {rb.lattice?.Count} corners: {la} only in A, {lb} only in B, {ld} at another height\n"); TdWalk("trees", ra.trees, rb.trees, R, ref bad, 0); var fm = typeof(CityTileCache.Decoded).GetField("meshes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public); TdWalk("mesh", fm.GetValue(ra), fm.GetValue(rb), R, ref bad, 0); ra.Release(); rb.Release(); McDrop(a); McDrop(b);
                 }
                 Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "td_" + tag + ".txt"), R.ToString()); Console.WriteLine("[TD]\n" + R);
             }

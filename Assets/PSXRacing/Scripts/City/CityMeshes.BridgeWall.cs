@@ -22,11 +22,11 @@ namespace PSXRacing.City
     ///             bridges side by side (ramps that join beyond): no strip, each keeps its parapet.
     ///   else      they merge or part on the bridge: the painted strip stays (seven of the eleven
     ///             are one deck with paint only in the photo).
-    /// Behind PSX_CITY_BRIDGEWALL=1 (OFF: tiles as before).
+    /// On; PSX_CITY_BRIDGEWALL=0: as before. It changes two tiles of the city, -10,38 and -8,77.
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool BridgeWallOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEWALL") == "1";
+        public static bool BridgeWallOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGEWALL") != "0";
         const float BridgeApartM = 2.0f, BridgeOneDeckM = 6.0f, BridgeTouchM = 0.6f;
         static int bridgeWalls, bridgeOwn; static float bridgeWallM, bridgeOwnM;
         /// <summary>What the rule did, for the union report.</summary>
