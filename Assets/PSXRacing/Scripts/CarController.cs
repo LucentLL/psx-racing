@@ -3553,6 +3553,8 @@ namespace PSXRacing
         public bool OnBumpStop(int i) => bumpOnStop[i];
         /// <summary>Per wheel: in the rubber or on the stop this tick.</summary>
         public bool InBumpRubber(int i) => bumpInRubber[i];
+        /// <summary>m/s: how fast the ground came up under a wheel this tick, apart from the body's own fall (a kerb, a joint).</summary>
+        public float GroundRise(int i) => bumpGroundRate[i];
 
         readonly float[] bumpLimit = new float[4], bumpStart = new float[4];
         readonly float[] bumpGroundRate = new float[4];
