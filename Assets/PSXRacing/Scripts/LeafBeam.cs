@@ -23,9 +23,9 @@ namespace PSXRacing
 
         /// <summary>y the ceiling of a green leaf's luminance (linear), z of a dry or turned one, w the share of a clump's light that does
         /// not ask how a leaf faces.</summary>
-        public static Vector4 Tune = EnvVec("PSX_LEAFBEAM_TUNE", new Vector4(1f, 0.13f, 0.20f, 0.35f));
+        public static Vector4 Tune = EnvVec("PSX_LEAFBEAM_TUNE", new Vector4(1f, 0.20f, 0.26f, 0.55f));
         /// <summary>x the gain under the ceiling, y the saturation kept, z the clump's own shade, w the share of the sheets' own difference that stays.</summary>
-        public static Vector4 Tune2 = EnvVec("PSX_LEAFBEAM_TUNE2", new Vector4(2.1f, 0.72f, 1f, 0.35f));
+        public static Vector4 Tune2 = EnvVec("PSX_LEAFBEAM_TUNE2", new Vector4(3.2f, 0.72f, 0.6f, 0.45f));
 
         static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
         static Vector4 EnvVec(string k, Vector4 d)
