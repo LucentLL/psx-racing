@@ -759,6 +759,13 @@ const TEST_MODELS = ['test5a_2door', 'test5a_4door'].map(k => ({
   key: k, test: true, obj: `${here}/test/out/${k}/${k}.obj`, tex: `${here}/test/out/${k}/textures`,
   opening: `${here}/test/out/${k}/${k}_parts.json`,
 }));
+// ...and a stand-in with every panel, cut out of the fastback_96's own two bodies (test/cut_standin.mjs): the proof of a
+// pop-up car that opens, before a real one exists. Its parts are sawn, not drawn: the limits do not apply to it.
+TEST_MODELS.push({
+  key: 'test5a_popup', test: true, obj: `${here}/test/out/test5a_popup/test5a_popup.obj`, lampsUp: `${here}/test/out/test5a_popup/test5a_popup_up.obj`,
+  tex: `${here}/test/out/test5a_popup/textures`, opening: `${here}/test/out/test5a_popup/test5a_popup_parts.json`,
+  gt4LengthM: 4.520, closedCap: 40000, openCap: 40000,
+});
 
 /// SECTION 5A CAPS (carparts decision 3): the closed set inside the rev45 cap,
 /// the open-only set inside its own pilot cap. A car over either is refused.
@@ -1358,7 +1365,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     const closedTris = perObj.filter(o => o.set === 'closed').reduce((a, o) => a + o.tris, 0);
     const openTris = perObj.filter(o => o.set === 'open').reduce((a, o) => a + o.tris, 0);
     const doors = pj.panels.some(p => p.name === 'Door_RL' || p.name === 'Door_RR') ? 4 : 2;
-    const openCap = (doors === 4 ? OPEN_CAP_4DOOR : OPEN_CAP_2DOOR) + (loose.length ? LOOSE_OPEN_EXTRA : 0);
+    const openCap = m.openCap || (doors === 4 ? OPEN_CAP_4DOOR : OPEN_CAP_2DOOR) + (loose.length ? LOOSE_OPEN_EXTRA : 0);
     const closedCap = m.closedCap || CLOSED_CAP;
     report.push(`${m.key.padEnd(14)} 5A ${doors}-door: closed set ${closedTris} tris (cap ${closedCap}), open-only set ${openTris} tris (cap ${openCap})`);
     for (const o of perObj) report.push(`    ${o.name.padEnd(18)} ${o.set.padEnd(6)} ${String(o.tris).padStart(5)} tris  ${o.carrier ? 'on ' + o.carrier : 'on Body'}`);

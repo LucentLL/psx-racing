@@ -189,19 +189,36 @@ namespace PSXRacing.EditorTools
                 Check(CarParts.Find(body.bodyFilter) == null, "choosing lens B on the bench shuts every part first");
                 body.SetLensCovers(false);
 
-                // ---- refused: a pop-up shell and lens B ---------------------
+                // ---- a pop-up shell opens and still changes its lamps; lens B is refused
                 var popKey = CarModelLibrary.Models.Select(m => m.key).FirstOrDefault(k => { var d = CarModelLibrary.Load(k); return d != null && d.HasPopUps; });
                 if (popKey != null)
                 {
                     CarPartsStandIn.KeyOverride = popKey;
                     var pd = CarModelLibrary.Load(popKey);
+                    CarPartsStandIn.TestOpenBody = true;
                     var ps = CarShell.Spawn(anchor.transform, pd, 0, out _, solid: false);
                     var pmf = ps.Find("Body").GetComponent<MeshFilter>();
-                    Check(!CarParts.Allowed(pd) && CarParts.Set(pmf, pd, CarParts.All, true) == null && pmf.GetComponent<CarParts>() == null,
-                          "a pop-up-lamp shell (" + popKey + ") with the stand-in asked for: refused, no component");
+                    var lamps = ps.gameObject.AddComponent<CarLights>();
+                    lamps.shellDef = pd;
+                    lamps.PreviewBuild(false);
+                    var pcp = CarParts.Set(pmf, pd, CarParts.All, true);
+                    var psd = CarParts.PartsDef(pd);
+                    Check(pcp != null && psd.bodyOpenUpMesh != null && pmf.sharedMesh == psd.bodyOpenMesh,
+                          "a pop-up-lamp shell (" + popKey + ") opens like any other: lamps down, its open body");
+                    lamps.PreviewBuild(true);
+                    Check(CarParts.Find(pmf) == pcp && pcp.Target != 0 && pmf.sharedMesh == psd.bodyOpenUpMesh, "lamps on with parts open: the open body with the lamps UP, the parts stay open");
+                    CarParts.Set(pmf, pd, 0, true);
+                    Check(pmf.sharedMesh == pd.lampsUpMesh, "shut with the lamps on: the closed body with the lamps UP");
+                    CarParts.Set(pmf, pd, CarParts.DoorL, true);
+                    Check(pmf.sharedMesh == psd.bodyOpenUpMesh, "opened with the lamps on: up at once");
+                    lamps.PreviewBuild(false);
+                    Check(pmf.sharedMesh == psd.bodyOpenMesh, "lamps off with a door open: down");
+                    CarParts.Set(pmf, pd, 0, true);
+                    Check(pmf.sharedMesh == pd.bodyMesh, "shut with the lamps off: the plain body");
                     Object.DestroyImmediate(ps.gameObject);
+                    CarPartsStandIn.TestOpenBody = false;
                 }
-                else Check(false, "a pop-up shell to test the refusal on");
+                else Check(false, "a pop-up shell to open");
                 var lensKey = CarModelLibrary.Models.Select(m => m.key).FirstOrDefault(k => { var d = CarModelLibrary.Load(k); return d != null && d.HasLensVariant && !d.HasPopUps; });
                 if (lensKey != null)
                 {

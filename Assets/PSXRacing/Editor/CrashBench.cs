@@ -24,7 +24,7 @@ namespace PSXRacing.EditorTools
     /// <see cref="Run"/> (play mode, -nographics): the same by REAL contacts - rams into the player's R33 and into a
     /// traffic car, a pole, and a truck that presses each against a wall. Report PSXRacing_crashbench_play.txt.
     /// </summary>
-    public static class CrashBench
+    public static partial class CrashBench
     {
         const int W = 1916, H = 1027;
         static StringBuilder log;

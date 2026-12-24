@@ -70,7 +70,10 @@ namespace PSXRacing.EditorTools
         public const string CutKey = "test5a_popup";
 
         /// <summary>Bake the synthetic test cars (batch).</summary>
-        public static void BakeTestCars()
+        public static void BakeTestCars() => BakeTestCars(TestKeys);
+
+        /// <summary>...or these.</summary>
+        public static void BakeTestCars(params string[] keys)
         {
             log.Clear();
             var shader = Shader.Find("PSX/CarPaint");
@@ -78,7 +81,7 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(TestDir);
             Directory.CreateDirectory(MatDir);
             Directory.CreateDirectory(GenDir);
-            foreach (var k in TestKeys)
+            foreach (var k in keys)
             {
                 if (!File.Exists(ModelDir + "/" + k + "/" + k + ".obj")) { log.Add($"FAIL {k}: not exported (node export_models.mjs {k})"); continue; }
                 var model = new CarModelLibrary.Model { key = k, name = "TEST CAR " + k, handOnly = true, widthMm = 1700 };

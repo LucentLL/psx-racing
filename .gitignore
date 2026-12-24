@@ -157,3 +157,9 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 /Assets/PSXRacing/Resources/CityTreeKit.asset.meta
 # made by BldgKeepGround.Bake from the staged roads at every city bake
 /Assets/PSXRacing/Resources/charlotte_keepground.bytes*
+
+# The stand-in with every panel, sawn out of the fastback's body when a test wants it (tools/carmodels/test/cut_standin.mjs)
+/tools/carmodels/test/out/test5a_popup/
+/Assets/PSXRacing/Art/Car/Models/test5a_popup/
+/Assets/PSXRacing/Art/Car/Models/test5a_popup.meta
+/Assets/PSXRacing/Generated/**/test5a_popup*
