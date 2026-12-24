@@ -996,6 +996,13 @@ namespace PSXRacing
             plateHolder.enabled = false;
             plateFace = MakeMesh("PlateFace", lampRoot, PlateLamps.PlateMesh, PlateLamps.FaceMat);
             plateFace.enabled = false;
+            // A traffic car was tagged for SPEED BLUR: MOTION's mask when its shell was made (CarShell.Spawn), before this plate was
+            // there, and nobody comes back to it: the plate alone was smeared. (The driven cars are tagged again twice a second.)
+            if (car == null)
+            {
+                plateFace.renderingLayerMask |= SpeedBlur.OtherCarRenderingLayer;
+                plateHolder.renderingLayerMask |= SpeedBlur.OtherCarRenderingLayer;
+            }
             plateLens = MakeQuad("PlateLamp", lampRoot, PlateMat);
             plateLens.enabled = false;
             Fit();
