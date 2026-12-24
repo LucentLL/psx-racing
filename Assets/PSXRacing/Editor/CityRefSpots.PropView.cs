@@ -93,6 +93,7 @@ namespace PSXRacing.EditorTools
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
                 if (Camera.main != cam) { log.Append($"(Camera.main was {(Camera.main != null ? Camera.main.name : "none")})\n"); if (Camera.main != null) Camera.main.tag = "Untagged"; cam.tag = "MainCamera"; }
                 string spec = System.Environment.GetEnvironmentVariable("PSX_PV_PLACES"); if (string.IsNullOrEmpty(spec)) spec = PvPlaces;
+                CityPropKit.PerView = true;
                 typeof(CityPropKit).GetMethod("ViewStart", PvF).Invoke(null, null);   // (the game's own start: the hook and the tiles' driver standing down)
                 PvHook(false);
                 CityPropKit.BldgBoundsM = 300f;                                       // (what one place queued is not drawn at the next)
@@ -151,16 +152,21 @@ namespace PSXRacing.EditorTools
                         var own = PvDiff(none, none2); var self = PvDiff(old, old2); var part = PvDiff(none, old); var d = PvDiff(old, neu); var live = PvDiff(none, after);
                         int fp = 0, fa = 0, fm = 0; for (int f = 0; f < 6; f++) { var q = PvDiff(faceO[f], faceV[f]); fa += q.any; fm = Mathf.Max(fm, q.max); fp += PvDiff(faceN[f], faceO[f]).any; }
                         var bp = PvDiff(backN, backO); var b = PvDiff(backO, backV);
-                        bool ok = d.any <= self.any + own.any && fa == 0 && b.any == 0 && part.any > 0;
+                        // (at night the picture itself moves a little between two equal renders - stars, lamps: what counts is what differs by MORE)
+                        int still = Mathf.Max(own.max, self.max); int Over(Color32[] x, Color32[] y) { int c = 0; for (int k = 0; k < x.Length; k++) if (Mathf.Max(Mathf.Abs(x[k].r - y[k].r), Mathf.Max(Mathf.Abs(x[k].g - y[k].g), Mathf.Abs(x[k].b - y[k].b))) > still) c++; return c; }
+                        int dOver = Over(old, neu), pOver = Over(none, old), fOver = 0, bOver = Over(backO, backV); for (int f = 0; f < 6; f++) fOver += Over(faceO[f], faceV[f]);
+                        bool ok = dOver == 0 && fOver == 0 && bOver == 0 && pOver > 0;
                         if (!ok) bad++;
                         log.Append(string.Format(I, "{0} {1} {2}: {3} pieces, {4} cars\n   main view   old {5} draws {6} tris, new {7} draws {8} tris; the pieces are {9} pixels; old against new {10} differ (widest {11}); old against old {12}, none against none {13}; past a render {14}\n" +
                                                     "   six faces   new {15} draws {16} tris (old: {5} draws {6} tris A FACE); the pieces are {17} pixels; {18} differ (widest {19})\n   mirror      new {20} draws {21} tris; the pieces are {22} pixels; {23} differ (widest {24})\n",
                             ok ? "SAME" : "DIFFERS", p[0], hour, CityPropKit.BldgInstances, CityPropKit.ParkedCars, d0, t0, d1, t1, part.any, d.any, d.max, self.any, own.any, live.any, fd, ft, fp, fa, fm, bd, bt, bp.any, b.any, b.max));
+                        log.Append($"   by more than two equal renders differ ({still}): the pieces {pOver} pixels, old against new {dOver}, faces {fOver}, mirror {bOver}\n");
                         PvSave(Path.Combine(dir, $"pv_{p[0]}_{hour}.png"), W, H, old, neu);
                         if (!ok || p[0] == "southblvd") { PvSave(Path.Combine(dir, $"pv_{p[0]}_{hour}_faces.png"), F, F, faceO[0], faceV[0], faceO[1], faceV[1], faceO[4], faceV[4], faceO[5], faceV[5]); PvSave(Path.Combine(dir, $"pv_{p[0]}_{hour}_mirror.png"), 960, 240, backO, backV); }
                         File.WriteAllText(Path.Combine(dir, txt), log.ToString());
                     }
-                    if (doing != "pics") PvTime(cam, kept, log);
+                    string timeAt = System.Environment.GetEnvironmentVariable("PSX_PV_TIMEAT");   // (one place's name: the times there alone)
+                    if (doing != "pics" && (string.IsNullOrEmpty(timeAt) || timeAt == p[0])) { PvTime(cam, kept, log); PvDrive(cam, fw, kept, log); }
                     File.WriteAllText(Path.Combine(dir, txt), log.ToString());
                     world.DropAll();
                 }
@@ -180,6 +186,47 @@ namespace PSXRacing.EditorTools
             Quaternion.LookRotation(Vector3.right), Quaternion.LookRotation(Vector3.left), Quaternion.LookRotation(Vector3.up, Vector3.back),
             Quaternion.LookRotation(Vector3.down, Vector3.forward), Quaternion.LookRotation(Vector3.forward), Quaternion.LookRotation(Vector3.back),
         };
+
+        /// <summary>100 mph at 60 frames a second along the view, two seconds of it: every frame's queueing on the main thread (gather, main
+        /// view, one paint face), old against new - the average and the WORST frame, which is what a hitch is. This editor's compiler again.</summary>
+        static void PvDrive(Camera cam, Vector3 fw, List<GameObject> kept, StringBuilder log)
+        {
+            const int N = 120; const float Step = 44.7f / 60f;
+            var from = cam.transform.position; var m = PvCamera(cam, "drive main"); m.aspect = 1916f / 1027f; var f = PvCamera(cam, "drive face"); var b = PvCamera(cam, "drive mirror"); kept.Add(m.gameObject); kept.Add(f.gameObject); kept.Add(b.gameObject);
+            f.fieldOfView = 90f; f.aspect = 1f; f.farClipPlane = 220f; f.transform.rotation = PvFace[0];
+            b.fieldOfView = 24f; b.aspect = 4f; b.farClipPlane = 600f; b.transform.rotation = Quaternion.LookRotation(-fw);
+            var w = new System.Diagnostics.Stopwatch(); int bare = 0;
+            string Line(double[] t) { var s = (double[])t.Clone(); System.Array.Sort(s); double sum = 0; foreach (var x in s) sum += x; return string.Format(CultureInfo.InvariantCulture, "{0:0.000} on average, 1 frame in 20 over {1:0.000}, worst {2:0.000}", sum / N, s[N - 1 - N / 20], s[N - 1]); }
+            double[] Run(int views)          // (0: the old way; 1 the main view, 2 with a face, 3 with a mirror too)
+            {
+                var t = new double[N];
+                for (int i = -8; i < N; i++)
+                {
+                    var at = from + fw * (Step * i); if (views == 0) cam.transform.position = at; else m.transform.position = f.transform.position = b.transform.position = at;
+                    PvSet("viewFrame", -1); w.Restart();
+                    if (views == 0) CityPropKit.DrawBldg(cam); else { CityPropKit.EmitView(m, 0); if (views > 1) CityPropKit.EmitView(f, 0); if (views > 2) CityPropKit.EmitView(b, 0); }
+                    if (i >= 0) t[i] = w.Elapsed.TotalMilliseconds;
+                    if (CityPropKit.BldgInstances == 0 || CityPropKit.BldgDraws == 0) bare++;
+                }
+                return t;
+            }
+            var old = Run(0); cam.transform.position = from;
+            PvHook(true); m.tag = "MainCamera"; m.enabled = true; cam.tag = "Untagged";
+            var one = Run(1); var two = Run(2); var three = Run(3);
+            // nothing a view can see may be left out: 288 views from up to 8 m off the gather's eye, all round, up and down, wide and narrow
+            int missed = 0, asked = 0, given = 0, views_ = 0; var eye = m.transform.position;
+            for (int h = 0; h < 24; h++)
+                for (int k = 0; k < 12; k++)
+                {
+                    f.transform.position = eye + Quaternion.Euler(0f, h * 77f, 0f) * new Vector3(0f, (k % 3) * 1.5f, k * 8f / 11f);
+                    f.transform.rotation = Quaternion.Euler(k == 10 ? 90f : k == 11 ? -90f : (k % 5 - 2) * 14f, h * 15f + k * 4f, 0f);
+                    f.fieldOfView = k % 4 == 0 ? 90f : k % 4 == 1 ? 24f : k % 4 == 2 ? 60f : 38f; f.aspect = k % 4 == 0 ? 1f : k % 4 == 1 ? 4f : 1.87f; f.farClipPlane = k % 4 == 0 ? 220f : k % 4 == 1 ? 600f : 4000f;
+                    missed += CityPropKit.ViewMissed(f, out int aa, out int gg); asked += aa; given += gg; views_++;
+                }
+            log.Append($"   {views_} views asked instance by instance: {asked} seen, {given} handed on, {missed} left out: {(missed == 0 && asked > 0 ? "OK" : "WRONG")}\n");
+            PvHook(false); m.enabled = false; m.tag = "Untagged"; cam.tag = "MainCamera";
+            log.Append($"   100 mph at 60 fps, the main thread's ms a frame in this editor:\n      old                        {Line(old)}\n      new, main view             {Line(one)}\n      new, with a face           {Line(two)}\n      new, with a face + mirror  {Line(three)}\n      frames without pieces {bare}\n");
+        }
 
         /// <summary>The main thread's time to queue one frame in THIS EDITOR (its own compiler, not the player's): the old draws once,
         /// the main view and one paint face by the new; and a gather of each. Nothing is rendered from these.</summary>
