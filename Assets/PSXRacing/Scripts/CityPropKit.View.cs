@@ -65,7 +65,7 @@ namespace PSXRacing.City
 
         const int ViewChunk = 480;   // (the old draws' own)
         static readonly ViewList[] viewBldg = new ViewList[BldgKinds * 3];
-        static readonly Dictionary<ParkedBatch, (ViewList near, ViewList far)> viewCars = new Dictionary<ParkedBatch, (ViewList, ViewList)>();
+        static readonly Dictionary<ParkedBatch, ViewList> viewCars = new Dictionary<ParkedBatch, ViewList>();
         static readonly List<ViewList> viewAll = new List<ViewList>(128);   // (the lists that hold anything since the last gather)
         static readonly Matrix4x4[] viewSeen = new Matrix4x4[ViewChunk];
         static readonly Plane[] viewPlanes = new Plane[6];
@@ -172,23 +172,14 @@ namespace PSXRacing.City
             {
                 var b = kv.Value;
                 if (b.near.Count + b.far.Count == 0) continue;
-                if (!viewCars.TryGetValue(b, out var l))
-                {
-                    var mats = new[] { b.mat };
-                    viewCars[b] = l = (new ViewList { mesh = b.mesh, sub = b.sub, mats = mats, car = true, shadows = true }, new ViewList { mesh = b.mesh, sub = b.sub, mats = mats, car = true });
-                }
-                ViewCars(l.near, b.near); ViewCars(l.far, b.far);
+                if (!viewCars.TryGetValue(b, out var v)) viewCars[b] = v = new ViewList { mesh = b.mesh, sub = b.sub, mats = new[] { b.mat }, car = true };
+                // near and far (60 m) in one draw: they differ by the shadow flag alone, and PSX/Lit has no caster pass that would read it
+                v.Clear(); v.Box(b.mesh.bounds); v.shadows = b.near.Count > 0;
+                for (int i = 0; i < b.near.Count; i++) v.Add(b.near[i]);
+                for (int i = 0; i < b.far.Count; i++) v.Add(b.far[i]);
+                viewAll.Add(v);
                 b.near.Clear(); b.far.Clear();   // (so that DrawParked, which still draws the close ones, finds none here)
             }
-        }
-
-        static void ViewCars(ViewList v, List<Matrix4x4> from)
-        {
-            v.Clear();
-            if (from.Count == 0) return;
-            v.Box(v.mesh.bounds);
-            for (int i = 0; i < from.Count; i++) v.Add(from[i]);
-            viewAll.Add(v);
         }
 
         static void ViewEmit(Camera cam, int layer)

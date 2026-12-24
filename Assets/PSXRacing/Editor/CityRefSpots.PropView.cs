@@ -17,7 +17,7 @@ namespace PSXRacing.EditorTools
     /// and by the lists of each view (CityPropKit.View), pixel by pixel - the chase view, a paint reflection's six faces drawn one
     /// after the other by ONE camera, a mirror looking back. Before them the frame with neither, so that the count says how much of
     /// the picture they are; and the old one twice, so that the count says what the renderer does by itself.
-    ///   PSX_PV_PLACES "name|x|z|look x|look z;..."   PSX_PV_HOURS noon,night   PSX_PV_OUT folder
+    ///   PSX_PV_PLACES "name|x|z|look x|look z;..."   PSX_PV_HOURS noon,night (one a place, in turn)   PSX_PV_OUT folder
     ///   PSX_PV_PART=time: only the queueing's time and the switch, no picture (goes without a graphics card); pics: only the pictures.
     ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunPropView
     /// </summary>
@@ -96,7 +96,7 @@ namespace PSXRacing.EditorTools
                 typeof(CityPropKit).GetMethod("ViewStart", PvF).Invoke(null, null);   // (the game's own start: the hook and the tiles' driver standing down)
                 PvHook(false);
                 CityPropKit.BldgBoundsM = 300f;                                       // (what one place queued is not drawn at the next)
-                var kept = new List<GameObject>(); bool looked = false;
+                var kept = new List<GameObject>(); bool looked = false; int place = 0;
                 foreach (var item in spec.Split(';'))
                 {
                     var p = item.Split('|');
@@ -109,7 +109,9 @@ namespace PSXRacing.EditorTools
                     PSXTexDecode.StampAll();
                     cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(fw * 40f - Vector3.up * 1.5f));
                     log.Append($"{p[0]}: {CityPropKit.BldgLoaded} kinds loaded, its tiles stand after {clock.Elapsed.TotalSeconds:0} s\n");
-                    if (doing != "time") foreach (var hour in Pick("PSX_PV_HOURS", "noon,night"))
+                    // (one hour a place, in turn: an editor without a running game keeps the old draws queued, a second hour would show them in all)
+                    var hours = Pick("PSX_PV_HOURS", "noon,night"); string hour = hours[place++ % hours.Length];
+                    if (doing != "time")
                     {
                         RaceHandoff.CalendarDay = 0; TimeOfDay.Apply(HourOf(hour), sun);
                         var globals = Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
