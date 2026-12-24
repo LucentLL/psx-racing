@@ -4292,6 +4292,17 @@ Shader "PSX/Lit"
                 // (leafbeam-1223) a clump of leaves stands square to the light that finds it (V: the eye stands by the lamps; a beam from
                 // beyond a leaf gives it none, as before); how one leaf in it faces is taken where the light meets the leaf, below
                 float lbW = lbOn ? saturate(_PSXLeafBeam.x * _PSXHeadNight) : 0.0;
+                // (leafground-1224) this N carries a relief: the surface's own face says whether a beam reaches it (PSXBeamFacing);
+                // the stages' planted ground (_GroundTri) says so with a relief and without one
+                if (_PSXGroundBeam.x > 0.5 && _Cutoff <= 0.001 && !lbOn)
+                {
+            #if defined(PSX_HD) || defined(PSX_ROCKFACE)
+                    const float relief = 1.0;
+            #else
+                    const float relief = 0.0;
+            #endif
+                    _PSXReliefFace = float4(Ngeo, _GroundTri > 0.0 && _PSXGroundCover.x > 0.0 ? 2.0 : relief);
+                }
                 PSXHeadlightsBoth(i.wpos, lbOn ? V : N, V, WET_HEAD_POW, specOn, headD, headS);
                 PSXLampsBoth(i.wpos, N, V, WET_LAMP_POW, specOn, lampD, lampS);
             #ifdef PSX_PAINTVARY
@@ -4648,6 +4659,16 @@ Shader "PSX/Lit"
                     float lbFace = lerp(_PSXLeafBeam.w, 1.0, saturate(dot(N, V)));
                     leafC = lbC * (headD * lbFace + lampD) * (lerp(1.0, lbSh, _PSXLeafBeam2.z) * lbW * expo);
                     beamGain *= 1.0 - lbW; lampGain *= 1.0 - lbW;
+                }
+                // (leafground-1224, GroundBeam.cs) FALL'S LITTER IN A LAMP'S LIGHT. The fall floor wears a copper tint measured on the
+                // owner's daylight pictures (red over blue x4), and a halogen lamp puts another x3 on it: by night the bank was the most
+                // colourful thing beside the yellow line. A lamp's light finds a calmer red (the leaves' rule, above): only on what the
+                // tint has made redder than any leaf litter is (red over green past 1.7; straw, soil, turf and moss lie under it), only
+                // in the light of beams and street lamps. x > 0.5 = the row is on, w = the share of the colour that stays.
+                else if (_GroundTri > 0.0 && _PSXGroundBeam.x > 0.5)
+                {
+                    float grK = smoothstep(1.7, 3.0, tex.r / max(tex.g, 1e-3)) * saturate(_PSXHeadNight) * (1.0 - _PSXGroundBeam.w);
+                    leafC = (dot(tex.rgb, FOL_LW) - tex.rgb) * (headD * beamGain + lampD * lampGain) * (grK * expo);
                 }
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
                 // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
