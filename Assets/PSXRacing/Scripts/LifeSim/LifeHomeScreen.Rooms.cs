@@ -13,6 +13,8 @@ namespace PSXRacing.LifeSim
             return v;
         }
 
+        OwnedCar roomCar;
+
         string StageRoom()
         {
             if (S == null || wizard) return null;
@@ -26,6 +28,12 @@ namespace PSXRacing.LifeSim
                 case "repairs":
                 case "inspect":
                 case "inspectfocus": return CarAtShop() ? "Service" : null;
+                // MY CARS and a car's own page: at home, or on the mechanic's floor while it is there
+                case "garage":
+                case "carmenu":
+                    if (roomCar == null) return null;
+                    int v = CarWhere.Away(S, roomCar) ? CarWhere.StandVenue(S, roomCar) : 0;
+                    return v == CarWhere.VenueMechanic ? "Service" : CarWhere.Away(S, roomCar) ? null : "Home";
                 // the ladder's rival waits where they all meet at night
                 case "rivals": return "Garage";
             }

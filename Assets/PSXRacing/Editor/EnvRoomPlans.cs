@@ -8,7 +8,7 @@ namespace PSXRacing.EditorTools
     /// <summary>
     /// THE ROOMS' PLANS (envpacks-1224): what stands where, in metres, the car's spot at the origin. The layouts, the signs and the light are
     /// ours; the pieces come from the owner's bought packs (EnvRoomBuilder). 1999: tubes and halogen spots, no screens, our own names on
-    /// the walls. tools\env-rooms-plan.py draws a quick picture of a plan from these lines, so keep the numbers plain numbers.
+    /// the walls.
     /// </summary>
     public static partial class EnvRoomBuilder
     {
@@ -21,6 +21,7 @@ namespace PSXRacing.EditorTools
                 case "Showroom": return new Plan { name = name, pack = "Showroom", texelsPerMetre = 30f, lampAtCar = 0.62f, big = { "Floor_01", "Floor_INT_02" } };
                 case "Service": return new Plan { name = name, pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.60f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
                 case "Garage": return new Plan { name = name, pack = "Underground", texelsPerMetre = 18f, lampAtCar = 0.55f, big = { "Floor", "Wall_02", "Pillar_04" } };
+                case "Home": return new Plan { name = name, pack = "Service", texelsPerMetre = 40f, lampAtCar = 0.42f, big = { "Floor" } };
             }
             return null;
         }
@@ -29,6 +30,7 @@ namespace PSXRacing.EditorTools
         {
             if (p.name == "Showroom") Showroom(p);
             else if (p.name == "Service") Service(p);
+            else if (p.name == "Home") Home(p);
             else { Garage(p); return; }   // (no window: no sky)
             Sky(p);
         }
@@ -352,6 +354,62 @@ namespace PSXRacing.EditorTools
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.58f, 0.58f, 0.57f)); m.SetFloat("_MirrorK", 0.75f); m.SetFloat("_MirrorBlur", 2.6f); m.SetFloat("_Gloss", 0.62f); m.SetFloat("_MetalOn", 0f); }
                 if (m.name.StartsWith("Lamp_01")) m.SetVector("_EmitColor", new Vector4(1.5f, 1.68f, 1.42f, 1f));
+            };
+        }
+
+        // ------------------------------------------------------------------
+        //  HOME: his own two-car garage, seen from the drive with the door up
+        // ------------------------------------------------------------------
+
+        static void Home(Plan p)
+        {
+            var r = p.room;
+            r.boxMin = new Vector3(-4.2f, 0f, -4.4f); r.boxMax = new Vector3(4.2f, 2.75f, 4.1f);
+            r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 2.75f;
+            r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 7.2f; r.lookUp = 0.16f;
+            r.winN = Vector3.forward; r.winU = Vector3.right; r.winD = -4.45f;
+            r.wins = new[] { new Vector4(-3.9f, 0f, 3.9f, 2.3f) };
+            r.lampsByDay = 0.6f;
+
+            p.repaint["Wall_INT"] = "wall_int";
+            p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(0f, 0f, -0.15f), new Vector2(8.4f, 8.5f), 0f, 90f, new Vector2(1.68f, 1.7f));
+            var paint = Own("CeilingPaint", null, new Color(0.80f, 0.79f, 0.76f), 0.1f);
+            p.Card("Ceiling board", paint, new Vector3(0f, 2.75f, -0.15f), new Vector2(8.4f, 8.5f), 0f, -90f);
+            // walls: the back, both sides, and the frame of the big door
+            P(p, "Showroom/Wall_INT_01_03", -0.8f, 0f, 4.1f, 180f, 1f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", -4.2f, 0f, 4.1f, 180f, 0.68f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", -4.2f, 0f, -0.9f, 90f, 1f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", -4.2f, 0f, -4.4f, 90f, 0.7f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", 4.2f, 0f, 4.1f, 270f, 1f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", 4.2f, 0f, -0.9f, 270f, 0.7f, 0.7f, 1f);
+            p.Box("Header", paint, new Vector3(0f, 2.55f, -4.5f), new Vector3(8.8f, 0.5f, 0.2f));
+            p.Box("Jamb a", paint, new Vector3(-4.1f, 1.2f, -4.5f), new Vector3(0.4f, 2.4f, 0.2f));
+            p.Box("Jamb b", paint, new Vector3(4.1f, 1.2f, -4.5f), new Vector3(0.4f, 2.4f, 0.2f));
+            // along the back wall: the bench end, the drawers, tires; shelves on the left
+            P(p, "Drawer_01", -0.7f, 0f, 4.05f, 180f);
+            P(p, "Drawer_02", 0.4f, 0f, 4.05f, 180f);
+            P(p, "TirePile_01", 1.75f, 0f, 3.6f, 30f, 0.78f, 0.78f, 0.78f);
+            P(p, "Tirerack_01", -4.15f, 0f, 3.05f, 180f, 0.8f, 0.8f, 0.8f);
+            P(p, "Tire_01", -3.6f, 0f, -0.5f, 10f, 0.78f, 0.78f, 0.78f);
+            P(p, "Tirerack_02", 4.15f, 0f, 0.6f, 0f, 1f, 0.85f, 1f);
+            P(p, "Machine_03", 2.5f, 0f, 3.1f, 25f);
+            P(p, "Props__03", -1.75f, 0f, 3.75f, 180f, 0.9f, 0.9f, 0.9f);
+            P(p, "Lamp_01", -1.7f, 2.75f, 0.3f, 90f, 0.8f, 0.2f, 1f);
+            P(p, "Lamp_01", 1.7f, 2.75f, 0.3f, 90f, 0.8f, 0.2f, 1f);
+            var tube = new Color(0.97f, 1f, 0.90f);
+            p.Lamp(new Vector3(-1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
+            p.Lamp(new Vector3(1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
+            var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
+            p.Box("Pegboard back", frame, new Vector3(0.1f, 1.75f, 4.08f), new Vector3(2.44f, 1.24f, 0.02f));
+            p.Card("Sign pegboard", Own("Pegboard", "pegboard", Color.white, 0.15f), new Vector3(0.1f, 1.75f, 4.06f), new Vector2(2.4f, 1.2f), 0f);
+
+            var drive = p.Card("Ground drive", Own("DrivePaved", null, new Color(0.36f, 0.355f, 0.34f), 0.12f), new Vector3(0f, -0.03f, -14.4f), new Vector2(16f, 20f), 0f, 90f);
+            Light(drive, 0.1f);
+
+            p.tune = m =>
+            {
+                if (m.name == "Floor") { m.SetColor("_Color", new Color(0.66f, 0.65f, 0.62f)); m.SetFloat("_MirrorK", 0.45f); m.SetFloat("_MirrorBlur", 3.8f); m.SetFloat("_Gloss", 0.38f); m.SetFloat("_MetalOn", 0f); }
+                if (m.name.StartsWith("Lamp_01")) m.SetVector("_EmitColor", new Vector4(1.6f, 1.70f, 1.5f, 1f));
             };
         }
     }

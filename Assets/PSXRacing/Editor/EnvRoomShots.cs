@@ -16,6 +16,26 @@ namespace PSXRacing.EditorTools
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
         static string Out => Env("PSX_ENV_OUT", "Screenshots/envrooms");
 
+        /// <summary>One sitting at the card: PSX_ENV_STEPS = build,look,pages,survey in that order of the list.</summary>
+        public static void Steps()
+        {
+            foreach (var s in Env("PSX_ENV_STEPS", "build,look").Split(','))
+            {
+                var t0 = System.DateTime.Now;
+                try
+                {
+                    if (s == "build") EnvRoomBuilder.Build();
+                    else if (s == "panos") EnvRoomBuilder.Panos();
+                    else if (s == "look") Look();
+                    else if (s == "pages") Pages();
+                    else if (s == "pagesold") { bool keep = EnvRoom.On; EnvRoom.On = false; try { Pages(); } finally { EnvRoom.On = keep; } }
+                    else if (s == "survey") EnvRoomSurvey.Run();
+                }
+                catch (System.Exception e) { Debug.LogError("[EnvRooms] FAIL step " + s + ": " + e); }
+                Debug.Log($"[EnvRooms] step {s}: {(System.DateTime.Now - t0).TotalMinutes:F1} min");
+            }
+        }
+
         static void Save(RenderTexture rt, string file)
         {
             var keep = RenderTexture.active;

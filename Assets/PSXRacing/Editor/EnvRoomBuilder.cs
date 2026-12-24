@@ -159,6 +159,25 @@ namespace PSXRacing.EditorTools
             Debug.Log("[EnvRooms] DONE");
         }
 
+        /// <summary>The panoramas of rooms already baked (minutes less than a bake; needs the graphics card).</summary>
+        public static void Panos()
+        {
+            foreach (var n in (System.Environment.GetEnvironmentVariable("PSX_ENV_ROOMS") ?? "Showroom").Split(','))
+            {
+                string name = n.Trim(), path = $"{Res}/{name}.prefab";
+                var p = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (p == null) { Debug.LogError("[EnvRooms] FAIL no room " + path); continue; }
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var go = (GameObject)Object.Instantiate(p);
+                go.name = name;
+                try { Panoramas(PlanOf(name), go.GetComponent<EnvRoom>(), $"{Built}/{name}"); PrefabUtility.SaveAsPrefabAsset(go, path); }
+                catch (System.Exception e) { Debug.LogError("[EnvRooms] FAIL panos " + name + ": " + e); }
+                Object.DestroyImmediate(go);
+            }
+            AssetDatabase.SaveAssets();
+            Needs();
+        }
+
         /// <summary>What a project needs to have the rooms (tools/env-rooms.ps1 -Pack): the prefabs and every file they hold, no scripts.</summary>
         static void Needs()
         {
@@ -236,12 +255,14 @@ namespace PSXRacing.EditorTools
             // ---- weld ----
             foreach (var r in rs) { r.sharedMaterials = shown[r]; r.enabled = true; }
             var made = Weld(plan, rs, dayAt, day, lamp, dir);
-            // ---- the panoramas ----
-            Panoramas(plan, made, dir);
+            // ---- the panoramas: pictures, so they want the graphics card (the bake does not: run Build with -nographics, then Panos) ----
+            bool card = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
+            if (card) Panoramas(plan, made, dir);
             string path = $"{Res}/{name}.prefab";
             PrefabUtility.SaveAsPrefabAsset(made.gameObject, path);
             AssetDatabase.SaveAssets();
             Report(name, path);
+            if (!card) Debug.Log($"[EnvRooms] {name}: no graphics card in this run; EnvRoomBuilder.Panos takes its panoramas");
             Debug.Log($"[EnvRooms] {name} BUILT in {(System.DateTime.Now - t0).TotalMinutes:F1} min");
         }
 
@@ -564,6 +585,7 @@ namespace PSXRacing.EditorTools
                 var rg = m.GetVector("_LMRange"); rg.y *= k0; m.SetVector("_LMRange", rg);
                 EditorUtility.SetDirty(m);
             }
+            // (taken a second time the lamps are already to scale, and k0 is 1)
             for (int i = 0; i < px[1].Length; i++)
             {
                 // the light the walls throw scales with the lamps; a lamp's own face is as bright as its material says

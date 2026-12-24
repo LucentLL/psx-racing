@@ -123,6 +123,31 @@ def board(name, title, rows, foot):
     mid(d, (W / 2, H - 62), foot, font("ROCK.TTF", 36), (214, 120, 96))
     im.save(os.path.join(OUT, name + ".png"))
 
+def pegboard():
+    """a garage wall board with its tools drawn round, as people did"""
+    W, H = 1024, 512; Q = 2
+    im = Image.new("RGB", (W * Q, H * Q), (150, 116, 78)); d = ImageDraw.Draw(im)
+    for y in range(8, H, 12):
+        for x in range(8, W, 12): d.ellipse([(x - 1.6) * Q, (y - 1.6) * Q, (x + 1.6) * Q, (y + 1.6) * Q], fill=(84, 60, 38))
+    def bar(x0, y0, x1, y1, w, c): d.line([x0 * Q, y0 * Q, x1 * Q, y1 * Q], fill=c, width=int(w * Q)); [d.ellipse([(x - w / 2) * Q, (y - w / 2) * Q, (x + w / 2) * Q, (y + w / 2) * Q], fill=c) for x, y in ((x0, y0), (x1, y1))]
+    steel, dark, red, wood, yel = (176, 178, 180), (52, 52, 56), (170, 40, 32), (186, 140, 84), (214, 168, 40)
+    for i in range(9):                                       # spanners, long to short
+        x, l = 60 + i * 34, 210 - i * 17
+        bar(x, 60, x, 60 + l, 8, steel); d.ellipse([(x - 13) * Q, 46 * Q, (x + 13) * Q, 72 * Q], fill=steel); d.ellipse([(x - 6) * Q, 53 * Q, (x + 6) * Q, 65 * Q], fill=(150, 116, 78))
+        d.ellipse([(x - 13) * Q, (52 + l) * Q, (x + 13) * Q, (78 + l) * Q], fill=steel); d.polygon([((x - 6) * Q, (66 + l) * Q), ((x + 6) * Q, (66 + l) * Q), ((x + 9) * Q, (82 + l) * Q), ((x - 9) * Q, (82 + l) * Q)], fill=(150, 116, 78))
+    for i in range(6):                                       # screwdrivers
+        x = 400 + i * 36; bar(x, 64, x, 110, 17, (red, yel, dark)[i % 3]); bar(x, 118, x, 190 + (i % 2) * 24, 6, steel)
+    for x in (660, 724):                                     # hammers
+        bar(x, 80, x, 250, 12, wood); d.rectangle([(x - 34) * Q, 56 * Q, (x + 30) * Q, 86 * Q], fill=dark)
+    for x in (800, 868):                                     # pliers
+        bar(x - 4, 130, x - 16, 240, 12, red); bar(x + 4, 130, x + 16, 240, 12, red); d.polygon([((x - 12) * Q, 130 * Q), ((x + 12) * Q, 130 * Q), (x * Q + 5 * Q, 70 * Q), (x * Q - 5 * Q, 70 * Q)], fill=steel)
+    d.arc([400 * Q, 270 * Q, 560 * Q, 430 * Q], 0, 360, fill=(200, 92, 26), width=13 * Q); d.arc([416 * Q, 286 * Q, 544 * Q, 414 * Q], 0, 360, fill=(180, 80, 22), width=10 * Q)   # an extension lead
+    bar(610, 300, 880, 300, 12, steel); d.rectangle([600 * Q, 282 * Q, 628 * Q, 336 * Q], fill=steel); d.rectangle([700 * Q, 286 * Q, 730 * Q, 330 * Q], fill=dark)                          # a clamp
+    bar(620, 390, 850, 390, 15, dark); bar(870, 390, 930, 390, 20, red)                                                                                                                       # a torque bar
+    d.rectangle([60 * Q, 420 * Q, 330 * Q, 462 * Q], fill=(196, 198, 200)); d.polygon([(60 * Q, 420 * Q), (330 * Q, 420 * Q), (330 * Q, 452 * Q), (60 * Q, 440 * Q)], fill=(176, 178, 180)); d.rectangle([320 * Q, 408 * Q, 380 * Q, 470 * Q], fill=wood)
+    im.resize((W, H), Image.LANCZOS).save(os.path.join(OUT, "pegboard.png"))
+
+pegboard()
 wall_sign()
 poster("poster_trade", ["WE TAKE TRADES"], ["Bring the car and the title.", "Leave in another one the same day."], [(126, 182, 196), (246, 214, 142), (92, 132, 148), (62, 98, 104), (38, 66, 60)], 3)
 poster("poster_drive", ["DRIVE IT FIRST"], ["Test drives every day we are open.", "The salesman rides along."], [(238, 176, 124), (252, 230, 178), (176, 104, 98), (120, 70, 92), (66, 48, 82)], 8)
