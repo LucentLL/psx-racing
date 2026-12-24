@@ -7,6 +7,15 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static class PSXTextureCaps
     {
+        /// <summary>(PC139, 12-24) Art that keeps the import its own tool or its committed .meta gave it. The scene build's sweep
+        /// (PSXRacingBuilder.ConfigureTextureImporters) put every sheet it did not know at 256, point, unmipped, repeat: the street
+        /// props since 12-21 (benches, lamps, awnings delivered at 1024 to 2048), the building pieces and the houses' siding and
+        /// shingles on 12-23. ArtImportRepair puts them back and fails a player build that would ship one of them small.</summary>
+        public static bool KeepsItsImport(string p) =>
+            p.Contains("/Art/CityProps/") || p.Contains("/Art/Tunnel/tunnel_sign") || p.EndsWith("/Art/LakeLure/lure_signs.png")
+            || p.EndsWith("/Art/City/city_house_detail.png") || p.EndsWith("/Art/City/city_house_shingle.png")
+            || p.EndsWith("/Art/City/Night/city_house_detail_night.png");
+
         public static int MaxFor(string assetPath)
         {
             // The forest atlas is 4x4 species on one 512 sheet: clamping it to

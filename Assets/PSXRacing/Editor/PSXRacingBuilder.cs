@@ -1222,6 +1222,7 @@ namespace PSXRacing.EditorTools
                 // forced to point, unmipped and 256 here it turned the HD water to
                 // static. The pack sheets beside it already carry their import.
                 if (p.StartsWith(Root + "/Art/Water/", System.StringComparison.Ordinal)) continue;
+                if (PSXTextureCaps.KeepsItsImport(p)) continue;   // (12-24) the street props, the building pieces, the houses' sheets
                 var imp = AssetImporter.GetAtPath(p) as TextureImporter;
                 if (imp == null) continue;
                 // 256 everywhere but the exemptions PSXTextureCaps names.

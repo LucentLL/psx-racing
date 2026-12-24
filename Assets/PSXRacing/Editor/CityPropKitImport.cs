@@ -64,6 +64,21 @@ namespace PSXRacing.EditorTools
             Debug.Log("[CityPropKit] " + log);
         }
 
+        /// <summary>A street prop's picture as this kit wants it (ArtImportRepair calls it too). False: no picture there.</summary>
+        internal static bool TextureSettings(string png)
+        {
+            if (!(AssetImporter.GetAtPath(png) is TextureImporter ti)) return false;
+            ti.sRGBTexture = png.EndsWith("_hd.png") || png.EndsWith("_lit.png");
+            ti.textureType = png.EndsWith("_normal.png") ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            ti.wrapMode = TextureWrapMode.Clamp;
+            ti.mipmapEnabled = true;
+            ti.filterMode = FilterMode.Trilinear;
+            ti.maxTextureSize = 2048;
+            ti.textureCompression = png.EndsWith("_lit.png") || png.EndsWith("_hd.png") ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
+            ti.SaveAndReimport();
+            return true;
+        }
+
         static string ImportOne(string src, string name)
         {
             string dir = ArtDir + "/" + name;
@@ -78,15 +93,7 @@ namespace PSXRacing.EditorTools
 
             foreach (var png in Directory.GetFiles(dir, "*.png"))
             {
-                var ti = AssetImporter.GetAtPath(png.Replace('\\', '/')) as TextureImporter;
-                if (ti == null) continue;
-                ti.sRGBTexture = png.EndsWith("_hd.png") || png.EndsWith("_lit.png");
-                ti.textureType = png.EndsWith("_normal.png") ? TextureImporterType.NormalMap : TextureImporterType.Default;
-                ti.wrapMode = TextureWrapMode.Clamp;
-                ti.mipmapEnabled = true;
-                ti.filterMode = FilterMode.Trilinear;
-                ti.maxTextureSize = 2048;
-                ti.SaveAndReimport();
+                TextureSettings(png.Replace('\\', '/'));
             }
             string colPath = dir + "/" + name + "_overhaul1_hd.png", aoPath = dir + "/" + name + "_overhaul1_hd_ao.png";
             string litPath = dir + "/" + name + "_lit.png";

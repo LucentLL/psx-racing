@@ -57,6 +57,38 @@ namespace PSXRacing.EditorTools
             return n == 0 ? null : Version + ";" + n + ";" + sum;
         }
 
+        /// <summary>The kit's pictures as the pieces want them. (12-24) Its own function: the scene build's sweep had put them all at 256,
+        /// point and unmipped after the import, and ArtImportRepair puts them back without touching a mesh or a prefab.</summary>
+        static int TextureSettings(Dictionary<string, (bool clamp, bool mask)> texWrap)
+        {
+            int n = 0;
+            foreach (var kv in texWrap)
+                foreach (var suf in new[] { "", "_n", "_r", "_night" })
+                {
+                    if (!(AssetImporter.GetAtPath(Dir + "/" + kv.Key + suf + ".png") is TextureImporter ti)) continue;
+                    ti.textureType = suf == "_n" ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                    ti.sRGBTexture = suf == "";
+                    ti.alphaIsTransparency = kv.Value.mask && suf == "";
+                    ti.mipMapsPreserveCoverage = kv.Value.mask && suf == ""; ti.alphaTestReferenceValue = 0.4f;
+                    ti.wrapMode = kv.Value.clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+                    ti.mipmapEnabled = suf != "_night"; ti.filterMode = FilterMode.Trilinear; ti.anisoLevel = 6;
+                    ti.npotScale = TextureImporterNPOTScale.ToNearest;
+                    ti.maxTextureSize = suf == "" ? (kv.Key == "bk_shop_views" ? 4096 : kv.Key == "bk_strip_signs" ? 2048 : 1024) : suf == "_night" ? 1024 : 512;
+                    ti.textureCompression = suf == "" ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
+                    ti.SaveAndReimport(); n++;
+                }
+            return n;
+        }
+
+        /// <summary>The settings alone, for the kit that is staged. The number of pictures; -1 without a staged kit.</summary>
+        internal static int RepairTextures()
+        {
+            string src = Src(); if (!Directory.Exists(src)) return -1;
+            var tw = new Dictionary<string, (bool clamp, bool mask)>();
+            foreach (var f in Directory.GetFiles(src, "*.kit.json")) foreach (var m in JsonUtility.FromJson<Kit>(File.ReadAllText(f)).mats) tw[m.tex] = (m.wrap == "clamp", m.mask);
+            return TextureSettings(tw);
+        }
+
         static bool Import(out string report)
         {
             var log = new System.Text.StringBuilder();
@@ -84,21 +116,7 @@ namespace PSXRacing.EditorTools
                 }
                 finally { AssetDatabase.StopAssetEditing(); }
                 AssetDatabase.Refresh();
-                foreach (var kv in texWrap)
-                    foreach (var suf in new[] { "", "_n", "_r", "_night" })
-                    {
-                        if (!(AssetImporter.GetAtPath(Dir + "/" + kv.Key + suf + ".png") is TextureImporter ti)) continue;
-                        ti.textureType = suf == "_n" ? TextureImporterType.NormalMap : TextureImporterType.Default;
-                        ti.sRGBTexture = suf == "";
-                        ti.alphaIsTransparency = kv.Value.mask && suf == "";
-                        ti.mipMapsPreserveCoverage = kv.Value.mask && suf == ""; ti.alphaTestReferenceValue = 0.4f;
-                        ti.wrapMode = kv.Value.clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
-                        ti.mipmapEnabled = suf != "_night"; ti.filterMode = FilterMode.Trilinear; ti.anisoLevel = 6;
-                        ti.npotScale = TextureImporterNPOTScale.ToNearest;
-                        ti.maxTextureSize = suf == "" ? (kv.Key == "bk_shop_views" ? 4096 : kv.Key == "bk_strip_signs" ? 2048 : 1024) : suf == "_night" ? 1024 : 512;
-                        ti.textureCompression = suf == "" ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
-                        ti.SaveAndReimport();
-                    }
+                TextureSettings(texWrap);
                 // ---- the materials: one a picture
                 var mats = new Dictionary<string, Material>();
                 foreach (var (k, _) in kits)
