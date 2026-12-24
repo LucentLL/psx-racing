@@ -10,7 +10,8 @@ namespace PSXRacing
     ///    speed's logarithm as measured road noise does. In the seat it carries more than from behind. Dull in snow.
     ///  - off the road: earth and small stones, by how many wheels are out there; louder and higher when they slide;
     ///    a spinning wheel throws a handful.
-    ///  - a kerb, a joint, a landing: the suspension takes it (the rise of the ground under a wheel, CarController).
+    ///  - a knock where the suspension runs out: a stop struck (a kerb, a hole; CarController.Bottomed) or a hard landing.
+    ///    Never in the air, never twice within a third of a second.
     ///  - the handbrake lever: torn up at speed, tooth by tooth when it is parked, let down again.
     ///  - the wipers, in the seat, with the stroke the glass shows.
     ///
@@ -26,15 +27,12 @@ namespace PSXRacing
         bool built, wasBrake, primed;
         float leverAt = -9f, stonesAt = -9f, spinning;
         int strokes = -1;
-        readonly float[] rise = new float[2];
-        readonly float[] thumpAt = { -9f, -9f };
-        readonly float[] air = new float[2];
-        float fall;
+        float hit, thumpAt = -9f, air, fall;
         float thumps;
 
         /// <summary>For the checks: what has played since the scene loaded, and the levels now (before the player's volume).</summary>
-        public static int Thumps, RoadThumps, Stones, Levers, Wipes;
-        /// <summary>The hardest rise that knocked last (m/s).</summary>
+        public static int Thumps, Stones, Levers, Wipes;
+        /// <summary>How hard the last knock was struck (m/s).</summary>
         public static float LastKnock;
         public float RoadGain => gLow + gHigh;
         public float DirtGain => gDirt;
@@ -101,37 +99,48 @@ namespace PSXRacing
             EngineAudio.ApplyPlayerSpatial(blades, now, e, Near, Far, 0f);
         }
 
-        // ---- each tick: the ground under the wheels -------------------------------------------------------------
-        /// <summary>m/s: how fast the ground must come up under a wheel to be a knock (a 3 cm step), and the hardest.</summary>
-        public const float KnockFrom = 1.5f, KnockFull = 6f;
+        // ---- each tick: hits the suspension could not take ---------------------------------------------------------
+        /// <summary>m/s: a stop struck at this is a knock (the car's own rule for a bottoming hit), and the hardest; and how
+        /// fast the car must fall onto its wheels again after a hop.</summary>
+        public const float KnockFrom = CarController.BottomHitMps, KnockFull = 4.5f, LandFrom = 1.2f, HopS = 0.15f;
+        /// <summary>Between two knocks: a rough field must not rattle.</summary>
+        public const float KnockPause = 0.35f;
 
-        void OnEnable() { if (car == null) car = GetComponent<CarController>(); if (car != null) car.Bottomed += Landed; }
-        void OnDisable() { if (car != null) car.Bottomed -= Landed; }
-        void Landed(float mps, int wheel) { if (mps > 0.8f) rise[wheel < 2 ? 0 : 1] = Mathf.Max(rise[wheel < 2 ? 0 : 1], KnockFrom + mps * 1.5f); }
+        void OnEnable() { if (car == null) car = GetComponent<CarController>(); if (car != null) car.Bottomed += Hit; }
+        void OnDisable() { if (car != null) car.Bottomed -= Hit; }
+        void Hit(float mps, int wheel) { hit = Mathf.Max(hit, mps); }
 
         void FixedUpdate()
         {
-            if (!built || car == null || RaceReplay.Playing) return;   // (a replay moves the car without its springs)
-            for (int i = 0; i < 4; i++) { float r = car.GroundRise(i); if (r > rise[i >> 1]) rise[i >> 1] = r; }
-            // an axle that comes down again after a hop: by how fast it fell (one that hits its stops tells it itself: Landed)
+            if (!built || car == null || Held) return;   // (a replay moves the car without its springs)
             var wc = car.wheelContacts;
-            for (int a = 0; a < 2; a++)
-            {
-                if (!wc[a * 2].grounded && !wc[a * 2 + 1].grounded) { air[a] += Time.fixedDeltaTime; continue; }
-                if (air[a] > 0.15f && fall > 0.8f) rise[a] = Mathf.Max(rise[a], KnockFrom + fall);
-                air[a] = 0f;
-            }
+            if (!wc[0].grounded && !wc[1].grounded && !wc[2].grounded && !wc[3].grounded) air += Time.fixedDeltaTime;
+            else { if (air > HopS && fall > LandFrom) hit = Mathf.Max(hit, fall); air = 0f; }
             fall = car.Body != null ? -Vector3.Dot(car.Body.linearVelocity, transform.up) : 0f;
         }
+
+        /// <summary>A replay or the pause menu (its settings too) stands over the race: none of this is heard, nor
+        /// <see cref="TrafficRoll"/>. (The pause also stops every one of the game's sources itself: AudioListener.pause.)
+        /// Not the results: the flag does not take the wheel, the car is still driven and still heard.</summary>
+        public static bool Held => RaceReplay.Playing || PauseMenu.IsOpen;
 
         void Update()
         {
             float dt = Time.deltaTime;
             if (car == null || dt <= 0f) return;
             bool brake = car.handbrakeInput;
+            if (Held)
+            {
+                wasBrake = brake; strokes = CockpitInterior.WiperStrokes; hit = 0f;
+                if (!built) return;
+                Spatial(dt);
+                gLow = Glide(gLow, 0f, dt); gHigh = Glide(gHigh, 0f, dt); gDirt = Glide(gDirt, 0f, dt);
+                Put(low, gLow, low.pitch); Put(high, gHigh, high.pitch); Put(dirt, gDirt, dirt.pitch);
+                return;
+            }
             if (!PackSounds.Live)
             {
-                wasBrake = brake; strokes = CockpitInterior.WiperStrokes; rise[0] = rise[1] = 0f;
+                wasBrake = brake; strokes = CockpitInterior.WiperStrokes; hit = 0f;
                 if (built) { gLow = gHigh = gDirt = 0f; low.volume = high.volume = dirt.volume = 0f; }
                 return;
             }
@@ -168,7 +177,7 @@ namespace PSXRacing
             pDirt = Glide(pDirt, (0.80f + 0.35f * Mathf.Clamp01(v / 35f) + 0.12f * Mathf.Clamp01(slide / 8f)) * at, dt);
             Put(low, gLow, pRoll * 1.08f); Put(high, gHigh, pRoll * 0.96f); Put(dirt, gDirt, pDirt);
 
-            Knocks(v, off > road, seat, mul, dt);
+            Knocks(seat, mul, dt);
 
             // a wheel spinning off the road: held for a moment, not a single skip
             spinning = spin > 2.5f && car.throttleInput > 0.3f ? spinning + dt : 0f;
@@ -199,20 +208,15 @@ namespace PSXRacing
             }
         }
 
-        /// <summary>One knock an axle, by the hardest rise since the last frame. A rough stretch wears the ear out, so
-        /// each knock of a run is quieter than the one before; off the road, where every metre is a bump, the car knocks
-        /// as a whole and at most three times a second (the first check: 42 knocks in four seconds of a field).</summary>
-        void Knocks(float v, bool field, bool seat, float mul, float dt)
+        /// <summary>One knock for the whole car, by the hardest hit since the last frame. A rough stretch wears the ear out,
+        /// so each knock of a run is quieter than the one before.</summary>
+        void Knocks(bool seat, float mul, float dt)
         {
-            thumps = Mathf.Max(0f, thumps - 1.2f * dt);
-            for (int a = 0; a < 2; a++)
-            {
-                float r = rise[a]; rise[a] = 0f;
-                if (r < KnockFrom || v < 1.5f || Time.time - (field ? Mathf.Max(thumpAt[0], thumpAt[1]) : thumpAt[a]) < (field ? 0.33f : 0.11f)) continue;
-                thumpAt[a] = Time.time; thumps += 1f; Thumps++; LastKnock = r; if (!field) RoadThumps++;
-                float k = Mathf.InverseLerp(KnockFrom, KnockFull, r);
-                Play(PackSounds.Pick("thump"), Mathf.Lerp(0.14f, 0.85f, k) * (seat ? 1f : 0.75f) / (1f + 0.4f * Mathf.Max(0f, thumps - 3f)) * mul);
-            }
+            thumps = Mathf.Max(0f, thumps - 0.8f * dt);
+            float r = hit; hit = 0f;
+            if (r < KnockFrom || air > 0f || Time.time - thumpAt < KnockPause) return;
+            thumpAt = Time.time; thumps += 1f; Thumps++; LastKnock = r;
+            Play(PackSounds.Pick("thump"), Mathf.Lerp(0.2f, 0.85f, Mathf.InverseLerp(KnockFrom, KnockFull, r)) * (seat ? 1f : 0.75f) / (1f + 0.4f * Mathf.Max(0f, thumps - 2f)) * mul);
         }
 
         void Play(AudioClip c, float volume) { if (c != null && volume > 0.001f) AudioLoopStarter.PlayOneShot(shot, c, volume); }
