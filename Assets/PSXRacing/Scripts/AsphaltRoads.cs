@@ -17,8 +17,8 @@ namespace PSXRacing
     /// class of road it is. PSXAsphalt.cginc makes of it the road's age (new, middle, old), its paving jobs and its damage.
     ///
     /// No baked tile knows about it and nothing is baked for it: a tile is read once, on a city worker, after it stood
-    /// up, and gets a second vertex stream of four bytes a vertex (MeshRenderer.additionalVertexStreams). A vertex without
-    /// one (a stage's road, a junction slab, a tile whose stream is still to come) reads white, and the shader takes the
+    /// up, and gets four bytes a vertex (<see cref="OwnMesh"/>: as the colours of its own mesh). A vertex without them
+    /// (a stage's road, a junction slab, a tile whose numbers are still to come) reads white, and the shader takes the
     /// material's own numbers. The Windows build's HD tier with the road surface on; every other build and tier: nothing.
     /// </summary>
     public static class AsphaltRoads
@@ -32,6 +32,20 @@ namespace PSXRacing
         public static long Matched { get; private set; }
         public static long Unmatched { get; private set; }
         public static double WorstMs { get; private set; }
+
+        /// <summary>
+        /// WHERE THE FOUR BYTES GO (GPUCRASH, 12-24). True: into the tile's own road mesh, as its vertex colours, which no road mesh has of its
+        /// own; the renderer draws one mesh as every other. Until PC139 they hung on the renderer as a second mesh (MeshRenderer.
+        /// additionalVertexStreams, the one use of it in the game). PC139 froze the card in Charlotte with his older rows on and did not
+        /// with them off (sep139: K and H froze, R clean over twelve places), Windows' recorder said "page fault" among the first
+        /// opaque draws of the frame's first pass, and this row is the only one that hangs a resource of its own on what every pass draws first.
+        /// NOT PROVEN to be the fault: read, not seen. The same bytes reach the shader either way (COLOR), so the picture is the same.
+        /// PSX_ASPHALT_OWNMESH=0: the second mesh again.
+        /// </summary>
+        public static readonly bool OwnMesh = System.Environment.GetEnvironmentVariable("PSX_ASPHALT_OWNMESH") != "0";
+        /// <summary>The longest the main thread took to put one tile's numbers in (ms), and tiles let go because they changed meanwhile.</summary>
+        public static double WorstPutMs { get; private set; }
+        public static int Changed { get; private set; }
 
         static bool wired;
 
@@ -101,16 +115,30 @@ namespace PSXRacing
             }, () =>
             {
                 data.Dispose();
-                if (col == null || stream == null || mr == null || mf == null || mf.sharedMesh != mesh || mesh.vertexCount != n) return;
-                var m = new Mesh { name = "road ages", hideFlags = HideFlags.DontSave };
-                m.SetVertexBufferParams(n, new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
-                m.SetVertexBufferData(col, 0, 0, n, 0, MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers);
-                m.bounds = mesh.bounds;
-                stream.mesh = m;
-                mr.additionalVertexStreams = m;
+                if (col == null || stream == null || mr == null || mf == null) return;
+                if (mesh == null || mf.sharedMesh != mesh || mesh.vertexCount != n)
+                {
+                    if (Changed++ < 5) Debug.LogWarning($"[AsphaltRoads] {tile.name}: its road mesh is another now ({n} vertices read, {(mesh != null ? mesh.vertexCount : 0)} there): no road ages on it");
+                    return;
+                }
+                long p0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                if (OwnMesh) mesh.SetColors(col, 0, n, MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices);
+                else HangOn(mr, stream, mesh, col, n);
+                WorstPutMs = System.Math.Max(WorstPutMs, (System.Diagnostics.Stopwatch.GetTimestamp() - p0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
                 Tiles++; Matched += hit; Unmatched += miss;
-                if (Tiles == 1 || Tiles == 50) Debug.Log($"[AsphaltRoads] road ages on {Tiles} tiles: {Matched} triangles on their roads, {Unmatched} on none, worst tile {WorstMs:0.0} ms on a worker");
+                if (Tiles == 1 || Tiles == 50 || Tiles == 400) Debug.Log($"[AsphaltRoads] road ages on {Tiles} tiles ({(OwnMesh ? "in the tile's own mesh" : "in a second stream")}): {Matched} triangles on their roads, {Unmatched} on none, worst tile {WorstMs:0.0} ms on a worker, {WorstPutMs:0.0} ms to put in; {Changed} changed meanwhile");
             });
+        }
+
+        /// <summary>The way until PC139 (<see cref="OwnMesh"/> off): a second mesh that holds the colours alone, on the renderer.</summary>
+        static void HangOn(MeshRenderer mr, AsphaltRoadStream stream, Mesh mesh, Color32[] col, int n)
+        {
+            var m = new Mesh { name = "road ages", hideFlags = HideFlags.DontSave };
+            m.SetVertexBufferParams(n, new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
+            m.SetVertexBufferData(col, 0, 0, n, 0, MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers);
+            m.bounds = mesh.bounds;
+            stream.mesh = m;
+            mr.additionalVertexStreams = m;
         }
 
         // ------------------------------------------------------------------
@@ -421,7 +449,7 @@ namespace PSXRacing
         }
     }
 
-    /// <summary>A tile's road stream: goes with the tile.</summary>
+    /// <summary>The mark that a tile's roads have been read; with the second stream (AsphaltRoads.OwnMesh off) its mesh too, which goes with the tile.</summary>
     [DisallowMultipleComponent]
     public sealed class AsphaltRoadStream : MonoBehaviour
     {
