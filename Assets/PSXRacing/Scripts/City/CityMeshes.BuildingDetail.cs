@@ -68,7 +68,7 @@ namespace PSXRacing.City
         /// (linear, x the grey), stone or (metal) aluminium panels.</summary>
         static void PartsTint(Vector3 k, bool metal)
         {
-            Bucket.Tint = new Color32(TintByte(k.x), TintByte(k.y), TintByte(k.z), (byte)(LookParts * 32 + (metal ? FacadeMetalBit : 0)));
+            Bucket.Tint = new Color32(TintByte(k.x), TintByte(k.y), TintByte(k.z), (byte)(LookParts * 32 + (metal ? FacadeMetalBit : 0) + gfPartsBits));
             Bucket.FacOn = false;
         }
 
@@ -214,7 +214,7 @@ namespace PSXRacing.City
         {
             if (BuildingDetailOff || skylineBuild) return;
             float len = Vector2.Distance(a, c);
-            if (len < 4f) return;
+            if (len < (sb4Strip ? 2.5f : 4f)) return;   // (SMALL BUILDINGS 5: no gap in a strip centre's canopy)
             var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide;
             Bucket.NoCollide = true;   // drawn, never collided: no cook time, nothing a car meets
             var bk = buckets[(int)Slot.FacadeGlass];
@@ -223,6 +223,8 @@ namespace PSXRacing.City
             Vector2 p0 = a + dir * 0.4f, p1 = c - dir * 0.4f;
             float cy0 = yFloor + CanopyY, cy1 = cy0 + CanopyThick;
             if (cy1 > split - 0.1f) { cy1 = split - 0.1f; cy0 = cy1 - CanopyThick; }
+            if (!(sb4Strip && Sb4CanopyRow(tm, a, c, yFloor, split, outward)))   // SMALL BUILDINGS 4: a strip centre's covered walk
+            {
             Vector2 q0 = p0 + outward * CanopyDeep, q1 = p1 + outward * CanopyDeep;
             float u1 = len - 0.8f, ud = CanopyDeep;
             PartsTint(AwningCols[h % (uint)AwningCols.Length], true);
@@ -234,9 +236,11 @@ namespace PSXRacing.City
             bk.Wall(L(q0, 0f, tm), L(q1, 0f, tm), cy0, cy1, outward, 0f, u1, v0, v1);
             bk.Wall(L(p0, 0f, tm), L(q0, 0f, tm), cy0, cy1, -dir, 0f, ud, v0, v1);
             bk.Wall(L(p1, 0f, tm), L(q1, 0f, tm), cy0, cy1, dir, 0f, ud, v0, v1);
+            }
             // the sign band: a plain panel SignProud in front of the wall over the shopfront
             float sy0 = split + 0.06f, sy1 = Mathf.Min(split + 0.70f, y1 - 0.15f);
-            if (sy1 > sy0 + 0.3f)
+            if (sb4Strip && Sb4SignRow(tm, a, c, split, y1, outward)) { }   // SMALL BUILDINGS 4: the shops' own signs
+            else if (sy1 > sy0 + 0.3f)
             {
                 Vector2 s0 = a + dir * 0.6f, s1 = c - dir * 0.6f;
                 Vector2 f0 = s0 + outward * SignProud, f1 = s1 + outward * SignProud;
@@ -324,6 +328,7 @@ namespace PSXRacing.City
                 if (Mathf.Abs(Vector2.Dot(at - new Vector2(b.x, b.y), u)) < bu + b.z + 0.4f &&
                     Mathf.Abs(Vector2.Dot(at - new Vector2(b.x, b.y), v)) < bv + b.w + 0.4f) return false;
             gearBoxes.Add(new Vector4(at.x, at.y, bu, bv));
+            if (metal && bu > 0.7f && Sb4RoofUnit(tm, at, u, y)) return true;   // SMALL BUILDINGS 4: the roof unit's model
             var bk = buckets[(int)Slot.FacadeGlass];
             Vector2 c1 = at + u * bu + v * bv, c2 = at - u * bu + v * bv, c3 = at - u * bu - v * bv, c4 = at + u * bu - v * bv;
             float k = metal ? 1f : 0.5f, w0 = PartV(y), w1 = PartV(y + tall);

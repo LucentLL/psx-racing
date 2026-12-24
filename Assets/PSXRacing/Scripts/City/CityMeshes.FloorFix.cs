@@ -411,6 +411,7 @@ namespace PSXRacing.City
             {
                 if (shopFront) { EmitRetailWallOld(tm, a, c, y0, y1, outward, wallSlot, baysSeed, floor); return; }
                 float ya = PlinthBelowFloor(fixMap, tm, a, c, outward, y0, floor);
+                if (sb3One && baysSeed >= 0) { Sb3StripWall(tm, a, c, ya, y1, outward, baysSeed, floor); return; }   // SMALL BUILDINGS 3, round 7: a one-storey strip has no office windows
                 if (split > ya + 0.05f) EmitFacadeQuad(tm, wallSlot, a, c, ya, split, outward);
                 if (y1 > split + 0.2f) EmitFacadeQuad(tm, wallSlot, a, c, split, y1, outward);
                 return;
@@ -495,7 +496,8 @@ namespace PSXRacing.City
                     Bucket.Tint = keep; Bucket.FacOn = keepOn;
                 }
                 // the shop front: the lettered atlas' fronts (a 24 m repeat of four) or a strip centre's bay (each its own look)
-                if (bays)
+                if (bays && Sb3Strips) { }   // SMALL BUILDINGS 3: a storefront in depth, a run at a time (below)
+                else if (bays)
                 {
                     int bi = Mathf.Clamp(Mathf.FloorToInt((sa + sb) * 0.5f * nf), 0, nf - 1);
                     uint h = (uint)(baysSeed * 73856093) ^ (uint)(bi * 19349663);
@@ -508,7 +510,8 @@ namespace PSXRacing.City
                 else WallPiece(shopBk, tm, a, c, sa, sb, run.rf, rTopD, outward, sa * nf * 0.25f, sb * nf * 0.25f, 0f, 1f, xl, xr);
             }
             // the wall over the band line: one piece in the same columns
-            if (y1 > bandTop + 0.01f) UpperColumns(tm, wallSlot, a, c, wallW, bandTop, y1, outward);
+            if (sb3One && bays) Sb3Fascia(tm, a, c, bandTop, y1, outward, baysSeed, floor);   // SMALL BUILDINGS 3, round 7: the sign band of a one-storey strip
+            else if (y1 > bandTop + 0.01f) UpperColumns(tm, wallSlot, a, c, wallW, bandTop, y1, outward);
             // (round B2) the raised walks in front of the runs that stand on one (CityMeshes.FloorDrawn.cs)
             for (int q = 0; q < stepRuns.Count; q++)
             {
@@ -520,10 +523,15 @@ namespace PSXRacing.City
                 padQueue.Add(new PadSpec { ra = Vector2.Lerp(a, c, (float)r.i0 / nf), rc = Vector2.Lerp(a, c, (float)r.i1 / nf), n = outward, top = r.rf, lt = lt, rt = rt, fronts = r.i1 - r.i0 });
             }
             // each run's canopy and sign band, and the audit's fronts
+            sb3Seed = baysSeed; sb3BandY = bandTop;
+            if (bays && Sb3Strips) Sb5CanopyLevels();   // SMALL BUILDINGS 5: one canopy height over the walk's steps
             foreach (var r in stepRuns)
             {
                 Vector2 ra = Vector2.Lerp(a, c, (float)r.i0 / nf), rc = Vector2.Lerp(a, c, (float)r.i1 / nf);
+                sb9Bay0 = r.i0;   // SMALL BUILDINGS 5: the run's first bay, for the shops' names
+                if (bays && Sb3Strips) { Sb3Storefront(tm, ra, rc, r.rf, RunTopDrawn(r, bandTop), outward, baysSeed); sb4Strip = sb3One; sb5RunAt++; }   // (round 7: the covered walk and its signs on a one-storey strip only)
                 EmitStorefront(tm, ra, rc, r.rf, r.rTop, y1, outward);
+                sb4Strip = false;
                 float foot = r.plinth ? yFoot : r.rf;
                 for (int i = r.i0; i < r.i1; i++) AuditFloor(bays ? FloorKindShopsCov : floorAuditShopKind, a, c, outward, (float)i / nf, (float)(i + 1) / nf, r.rf, foot);
             }
@@ -556,7 +564,7 @@ namespace PSXRacing.City
             if (style == Slot.FacadeGlass)
             {
                 var lk = FacadeLooks[facLook];
-                float ur = Mathf.Max(1f, Mathf.Round(wallW / lk.uM));
+                float ur = FacadeReps(wallW, facLook);
                 float rep = facFloorH * lk.floors;
                 Bucket.FacOn = true;
                 Bucket.FacA = new Vector2(a.x - tm.origin.x, a.y - tm.origin.z);

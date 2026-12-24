@@ -384,6 +384,7 @@ namespace PSXRacing.City
             // tilt-up concrete 35 %, ribbed metal 20 % (OSM's material first)
             int wp = (int)((lrHash >> 4) % 100u);
             lrWall = (info.flags & LrFMetal) != 0 ? 0 : (info.flags & LrFBrick) != 0 ? 2 : wp < 20 ? 0 : wp < 55 ? 1 : 2;
+            lrWorks = KdWorks(fi); if (lrWorks) { lrWall = 1; kdMat = KdWallOf(fi); }   // (SMALL BUILDINGS 21, letter k) brick, painted block or tan block
             lrMetal = lrWall == 0;
             lrPanelK = LrPanelCols[(lrHash >> 9) % (uint)LrPanelCols.Length];
             lrBlockK = LrBlockCols[(lrHash >> 13) % (uint)LrBlockCols.Length];
@@ -418,6 +419,7 @@ namespace PSXRacing.City
                 if (len < 14f || len <= bestLen) continue;
                 var nn = new Vector2(c.y - a.y, a.x - c.x) / len;
                 if (!map.FootprintClear((a + c) * 0.5f + nn * 4f, 1.5f)) continue;
+                if (KdWorks(fi) && !KdYardBefore(map, a, c, nn)) continue;   // (SMALL BUILDINGS 17, letter k) no loading door over a lawn
                 bestLen = len; lrDock = i;
             }
             lrOfficeEnd = (int)((lrHash >> 25) & 1u);
@@ -440,7 +442,8 @@ namespace PSXRacing.City
                 float baseTop = Mathf.Min(F + 1.0f, T - 1f);
                 float coping = Mathf.Max(baseTop + 0.5f, T - 0.35f);
                 // the body
-                if (lrWall == 1)
+                if (lrWorks) KdWorksBody(tm, map, a, c, n, len, y0, F, coping, wi);
+                else if (lrWall == 1)
                 {
                     // tilt-up concrete: the panels' stone, a painted accent band under the coping
                     GfStone(lrBlockK);
@@ -465,7 +468,7 @@ namespace PSXRacing.City
                     GfFront(0f, len, 0f, y0, brick0);
                     var lk = FacadeLooks[lrBrickLook];
                     Bucket.Tint = lrBrickTint; Bucket.FacOn = false;
-                    float ur = Mathf.Max(1f, Mathf.Round(len / lk.uM));
+                    float ur = FacadeReps(len, lrBrickLook);
                     float fl = 1f / lk.floors;
                     GfBk.Wall(GP(0f, 0f, 0f), GP(len, 0f, 0f), brick0, coping, gfN, 0f, ur, fl, fl * 2f);
                 }
@@ -476,15 +479,17 @@ namespace PSXRacing.City
                 // (FLICKER-1214) the far proxy: the body and the coping only - the small parts are the tile's
                 if (proxyBuild) { Bucket.NoCollide = keepNc; return y1; }
                 // a few high windows on a metal wall (every ~11 m, dark)
-                if (lrMetal && wi != lrDock && T - F > 5.5f && len >= 12f)
+                if ((lrMetal || lrWorks && lrWall == 1) && wi != lrDock && T - F > (lrWorks ? 4.6f : 5.5f) && len >= 12f)
                 {
-                    int nw = Mathf.FloorToInt(len / 11f);
+                    int nw = lrWorks && kdBays > 0 ? kdBays : Mathf.FloorToInt(len / 11f);
+                    float dr = lrWorks && wi == lrFront && lrDock < 0 && len >= 14f ? len * (lrOfficeEnd == 0 ? 0.72f : 0.28f) : -99f;
                     float wy = Mathf.Min(coping - 1.4f, F + (T - F) * 0.66f);
                     gfDarkUv = true; GfDark(DarkGrey);
                     for (int k = 0; k < nw; k++)
                     {
                         float s = (k + 0.5f) * len / nw;
                         if (wi == lrFront && OfficeSpan(len, out float o0, out float o1) && s > o0 - 1f && s < o1 + 1f) continue;
+                        if (Mathf.Abs(s - dr) < 3.1f) continue;
                         GfBox(s - 0.9f, s + 0.9f, 0f, 0.05f, wy, wy + 0.9f, 1 | 4 | 8 | 16);
                     }
                     gfDarkUv = false;
@@ -492,6 +497,7 @@ namespace PSXRacing.City
                 Bucket.NoCollide = keepNc;
                 // the office corner on the front
                 if (wi == lrFront) LrOffice(len, F);
+                if (SmallBldg3Kinds && wi == lrFront && len < 12f) KdSmallFront(len, F, coping);
                 // the docks
                 if (wi == lrDock) LrDocks(len, F, T, coping);
                 else if (wi == lrFront && lrDock < 0 && len >= 14f) LrDriveIn(len * (lrOfficeEnd == 0 ? 0.72f : 0.28f), F, coping);
@@ -628,7 +634,8 @@ namespace PSXRacing.City
             // one tall storey: the brick column's window stretched to a church's tall window
             LrSetLook(centre, look, floor, wallH, wallH, false);
             var wallTint = Bucket.Tint;
-            bool sb2 = Sb2BrickHere && HmReady();   // SMALL BUILDINGS 2: the nave in the owner's brick, its tall windows in depth
+            bool sb2 = Sb2BrickHere && HmReady() && !SmallBldg3On;   // (round 4: with SMALLBLDG3 the church keeps its atlas walls and ornate windows; sb2Roof below)
+            bool sb2Roof = Sb2BrickHere || Sb3Here;   // (round 6: the shingles with SMALLBLDG3 too)  // SMALL BUILDINGS 2: the nave in the owner's brick, its tall windows in depth
             if (sb2)
             {
                 Bucket.FacOn = false;
@@ -641,6 +648,7 @@ namespace PSXRacing.City
             }
             else
             {
+            sb4ChurchWalls = Sb3Here;   // (round 5) the nave's tall ornate windows are the atlas's: never the small-brick swap
             EmitFacadeQuad(tm, Slot.FacadeGlass, c2, c1, y0, eave, v);
             EmitFacadeQuad(tm, Slot.FacadeGlass, c1, c4, y0, eave, u);
             EmitFacadeQuad(tm, Slot.FacadeGlass, c4, c3, y0, eave, -v);
@@ -655,7 +663,7 @@ namespace PSXRacing.City
             LrTri(bk, tm, c3, rS, c2, eave, ridge, -u);
             // the roof: two planes past the walls (0.4 m at the eaves, 0.3 m at the gables), both faces
             {
-                var roof = sb2 ? buckets[(int)Slot.HouseShingle] : buckets[(int)Slot.RoofTiles];
+                var roof = sb2Roof ? buckets[(int)Slot.HouseShingle] : buckets[(int)Slot.RoofTiles];
                 float ox = 0.4f, oz = 0.3f, drop = ox * rise / hv;
                 Vector2 e1 = centre + u * (hu + oz) + v * (hv + ox), e2 = centre - u * (hu + oz) + v * (hv + ox);
                 Vector2 e3 = centre - u * (hu + oz) - v * (hv + ox), e4 = centre + u * (hu + oz) - v * (hv + ox);
@@ -663,17 +671,27 @@ namespace PSXRacing.City
                 float uRep = Mathf.Max(1f, Mathf.Round((hu + oz) * 2f / RoofTileM));
                 float vRep = Mathf.Max(1f, Mathf.Round(Mathf.Sqrt((hv + ox) * (hv + ox) + (rise + drop) * (rise + drop)) / RoofTileM));
                 float ye = eave - drop;
-                var keepT = Bucket.Tint;
+                var keepT = Bucket.Tint; bool keepF = Bucket.FacOn;
+                if (Sb3Here) { Bucket.Tint = new Color32(118, 118, 122, 0); Bucket.FacOn = false; }
                 roof.Up(L(r2, ridge, tm), L(r1, ridge, tm), L(e1, ye, tm), L(e2, ye, tm), new Vector2(0f, 0f), new Vector2(uRep, 0f), new Vector2(uRep, vRep), new Vector2(0f, vRep));
                 roof.Up(L(e3, ye, tm), L(e4, ye, tm), L(r1, ridge, tm), L(r2, ridge, tm), new Vector2(0f, vRep), new Vector2(uRep, vRep), new Vector2(uRep, 0f), new Vector2(0f, 0f));
                 bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
                 roof.Down(L(r2, ridge - 0.05f, tm), L(r1, ridge - 0.05f, tm), L(e1, ye - 0.05f, tm), L(e2, ye - 0.05f, tm), new Vector2(0f, 0f), new Vector2(uRep, 0f), new Vector2(uRep, vRep), new Vector2(0f, vRep));
                 roof.Down(L(e3, ye - 0.05f, tm), L(e4, ye - 0.05f, tm), L(r1, ridge - 0.05f, tm), L(r2, ridge - 0.05f, tm), new Vector2(0f, vRep), new Vector2(uRep, vRep), new Vector2(uRep, 0f), new Vector2(0f, 0f));
                 Bucket.NoCollide = nc;
-                Bucket.Tint = keepT;
+                Bucket.Tint = keepT; Bucket.FacOn = keepF;
             }
             // the street end: a steeple (most of the smaller ones), else the door in the gable wall
             bool steeple = !proxyBuild && info.area < 1400f && ((h >> 7) % 100u) < 70u && hv >= 4f;
+            // SMALL BUILDINGS 4: the steeple on the ridge over a columned portico, or the model's on the brick tower
+            bool ridgeSt = !proxyBuild && info.area < 1400f && Sb4RidgeSteeple(h, hv);
+            if (ridgeSt)
+            {
+                float w4 = Mathf.Clamp(hv * 0.42f, 1.55f, 2.3f);
+                Sb4Steeple(tm, centre + u * fe * (hu - w4 - 1.2f), u * fe, w4, ridge - w4 * (rise / hv) - 0.10f, info.area);
+                Sb4Portico(tm, map, centre + u * (fe * hu), u * fe, floor, y0, eave, 2f * hv);
+                steeple = false;
+            }
             Vector2 endA = fe > 0 ? c4 : c2, endC = fe > 0 ? c1 : c3;   // the street gable, left to right seen from outside
             Vector2 endN = u * fe;
             if (steeple)
@@ -692,6 +710,15 @@ namespace PSXRacing.City
                 }
                 else
                 LrBoxAtlas(tm, tc, u, w, w, y0, towerTop);
+                if (Sb4Has(CityPropKit.SteepleSmall))
+                {
+                    // SMALL BUILDINGS 4: the model's belfry and spire on the brick tower, over a stone cap
+                    PartsTint(white, false);
+                    LrBoxParts(tm, tc, u, w + 0.15f, w + 0.15f, towerTop - 0.30f, towerTop + 0.05f, true);
+                    Sb4Steeple(tm, tc, u * fe, w * 0.98f, towerTop + 0.04f, info.area);
+                }
+                else
+                {
                 // the belfry: a white box with dark louvres, a cornice, the spire
                 float bw = w * 0.82f, b0 = towerTop, b1 = towerTop + 3.4f;
                 PartsTint(white, false);
@@ -721,12 +748,13 @@ namespace PSXRacing.City
                     else bk.Tri(A, apex, B, new Vector2(0f, PartV(sy0)), new Vector2(bw * 0.5f, PartV(sy1)), new Vector2(bw, PartV(sy0)));
                 }
                 Bucket.NoCollide = nc;
+                }
                 // the door in the tower's front
                 endA = tc + u * fe * w - v * fe * w; endC = tc + u * fe * w + v * fe * w;
                 endN = u * fe;
             }
             // the double door: white surround, dark leaves, a step
-            if (!proxyBuild)
+            if (!proxyBuild && !ridgeSt)
             {
                 gfTm = tm; gfMap = map;
                 float len = Vector2.Distance(endA, endC);
@@ -744,9 +772,12 @@ namespace PSXRacing.City
                 Bucket.NoCollide = nc;
             }
             EndFacade();
+            sb4ChurchWalls = false;
             tm.footprintCount++;
             return true;
         }
+        /// <summary>The walls being drawn are a church's (its nave and tower): Sb2SmallBrick leaves them to the atlas.</summary>
+        static bool sb4ChurchWalls;
 
         static void LrTri(Bucket bk, TileMeshes tm, Vector2 a, Vector2 apex, Vector2 c, float eave, float ridge, Vector2 outward)
         {

@@ -225,7 +225,8 @@ namespace PSXRacing.EditorTools
         {
             System.Environment.SetEnvironmentVariable("PSX_LOTENT_LIVE", "1");
             var map = CityMap.Get();
-            var bytes = map != null ? CityMeshes.LotEntBytes(map) : null;
+            bool kept = CityHouses.KeepCheck(map, null, null, out string why); if (!kept) Debug.LogError("[LotEntranceBake] " + why);   // (SMALL BUILDINGS: a missing or an old file stops the bake)
+            var bytes = map != null && kept ? CityMeshes.LotEntBytes(map) : null;
             string path = "Assets/PSXRacing/Resources/" + CityMeshes.LotEntResName + ".bytes";
             if (bytes == null || !CityMeshes.LotEntOn) Debug.LogError("[LotEntranceBake] no result (the pass is off or the city data is missing)");
             else

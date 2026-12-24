@@ -123,6 +123,8 @@ namespace PSXRacing.City
             cs3RawCache = new sbyte[map.edges.Length];
         }
 
+        /// <summary>The class and its bits, for the kept ground's file (CityHouses.KeepMake).</summary>
+        public static byte StreetClassBits(CityMap map, CityMap.Edge e) => (byte)Cs3ClassBits(map, e);
         /// <summary>The street's curb class (CurbNone / CurbRollOnly / CurbRollWalk / CurbVertical).</summary>
         public static byte CurbClassOf(CityMap map, CityMap.Edge e) => (byte)(Cs3ClassBits(map, e) & 7);
         /// <summary>A house street: its frontage stays lawn.</summary>
@@ -152,6 +154,7 @@ namespace PSXRacing.City
         static int Cs3ClassUncached(CityMap map, CityMap.Edge e, out bool sure)
         {
             sure = true;
+            if (CityHouses.KeptClass(map, e.index, out int kept)) return kept;   // (SMALL BUILDINGS, CityHouses.Keep.cs) a house moved back or a block added never gives a street another kerb
             if (KerbReturnOn && e.link && KrSlip(map, e, out sure)) return CurbRollOnly;   // (MEDIANS-1222) a turning lane round a junction's island
             if (e.link || e.cls > 3 || e.tunnel || e.bridge || e.a == e.b) return CurbNone;
             if (e.width < (e.oneway ? 4f : 6f)) return CurbNone;

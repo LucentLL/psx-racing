@@ -51,8 +51,9 @@ namespace PSXRacing.City
         /// the subdivisions after 1980 beyond.</summary>
         static int HouseEraOf(Vector2 c)
         {
-            if (hwMap == null) return EraModern;
+            if (hwMap == null) return SmallBldg3On && proxyBuild && Sb12Polar(c, out float k0, out float b0) && Sb12Old(k0, b0) ? EraPrewar : EraModern;
             float d = Vector2.Distance(c, hwMap.uptown);
+            if (SmallBldg3On && Sb12Polar(c, out float km, out float brg) && Sb12Old(km, brg)) return EraPrewar;   // SMALL BUILDINGS 12: the old districts by place
             return d < 3800f ? EraPrewar : d < 8000f ? EraRanch : EraModern;
         }
 
@@ -104,8 +105,7 @@ namespace PSXRacing.City
                     float sN = endN == EndBuried ? hu : aN, sP = endP == EndBuried ? hu : aP;
                     Vector2 w0 = c - u * sN + v * (hv * side), w1 = c + u * sP + v * (hv * side);
                     Vector2 f0 = c - u * sN + v * ((hv + over) * side), f1 = c + u * sP + v * ((hv + over) * side);
-                    roof.Down(L(w0, eave, tm), L(w1, eave, tm), L(f1, yE, tm), L(f0, yE, tm),
-                              new Vector2(0f, 0f), new Vector2(0.1f, 0f), new Vector2(0.1f, 0.1f), new Vector2(0f, 0.1f));
+                    HouseUnder(roof, tm, L(w0, eave, tm), L(w1, eave, tm), L(f1, yE, tm), L(f0, yE, tm));
                 }
             }
             if (Sb2Here && !houseNoSoffit && rN + rP > 0.3f) Sb2RidgeCap(tm, c - u * rN, c + u * rP, R, v, slope);   // SMALL BUILDINGS 2
@@ -126,8 +126,7 @@ namespace PSXRacing.City
                     {
                         Vector2 w0 = c + u * (hu * end) + v * hv, w1 = c + u * (hu * end) - v * hv;
                         Vector2 o0 = c + u * ((hu + over) * end) + v * hv, o1 = c + u * ((hu + over) * end) - v * hv;
-                        roof.Down(L(w0, eave, tm), L(w1, eave, tm), L(o1, yE, tm), L(o0, yE, tm),
-                                  new Vector2(0f, 0f), new Vector2(0.1f, 0f), new Vector2(0.1f, 0.1f), new Vector2(0f, 0.1f));
+                        HouseUnder(roof, tm, L(w0, eave, tm), L(w1, eave, tm), L(o1, yE, tm), L(o0, yE, tm));
                     }
                 }
                 else if (kind == EndGable)
@@ -137,8 +136,7 @@ namespace PSXRacing.City
                     {
                         Vector2 r0 = c + u * (hu * end), r1 = c + u * (aE * end);
                         Vector2 o0 = r0 + v * (hv * side), o1 = r1 + v * (hv * side);
-                        roof.Down(L(r0, R, tm), L(r1, R, tm), L(o1, eave, tm), L(o0, eave, tm),
-                                  new Vector2(0f, 0f), new Vector2(0.1f, 0f), new Vector2(0.1f, 0.1f), new Vector2(0f, 0.1f));
+                        HouseUnder(roof, tm, L(r0, R, tm), L(r1, R, tm), L(o1, eave, tm), L(o0, eave, tm));
                     }
                     Vector2 g0 = c + u * (hu * end) + v * hv, g1 = c + u * (hu * end) - v * hv;
                     var rt = Bucket.Tint; Bucket.Tint = sidingTint;
@@ -179,6 +177,24 @@ namespace PSXRacing.City
                             Sb2Rake(tm, c + u * (aE * end) + v * ((hv + over) * side), yE, apex, R, u * end);
                     }
                 }
+            }
+            // (BLDGCLT round 9: a house set further back had a roof as thin as paper over open air: the fascia's face alone)
+            else if (Sb3Here && over > 0.01f && hwMap != null && hwMap.NearestRoadPoint(c, 95f, true, out _, out _, out _))
+            {
+                Bucket.Tint = Sb2White;
+                void Fascia(Vector2 a, Vector2 b, float ya, float yb, Vector2 n) =>
+                    Sb2Trim(tm, L(a, ya - 0.19f, tm), L(b, yb - 0.19f, tm), L(b, yb + 0.01f, tm), L(a, ya + 0.01f, tm), new Vector3(n.x, 0f, n.y));
+                for (int side = -1; side <= 1; side += 2)
+                    Fascia(c - u * aN + v * ((hv + over) * side), c + u * aP + v * ((hv + over) * side), yE, yE, v * side);
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    int kind = end < 0 ? endN : endP;
+                    if (kind == EndBuried) continue;
+                    Vector2 m = c + u * ((end < 0 ? aN : aP) * end), o = v * (hv + over);
+                    if (kind == EndHip) { Fascia(m - o, m + o, yE, yE, u * end); continue; }
+                    Fascia(m - o, m, yE, R, u * end); Fascia(m, m + o, R, yE, u * end);
+                }
+                Bucket.Tint = sidingTint;
             }
         }
 
@@ -227,7 +243,7 @@ namespace PSXRacing.City
             if (!houseUnitRow) HouseRoofToneFor(centre, houseEra);   // (a block's tone was set by HouseBlockBegin, its front gables use it)
             float slope = (ridge - eave) / Mathf.Max(hv, 0.5f);
             float ex = Mathf.Min(EaveOverM, 0.6f / Mathf.Max(slope, 0.3f));   // never more than 0.6 m drop (round 1)
-            bool hip = houseUnitRow ? hv > 8f : HouseHipOf(centre, houseEra);
+            bool hip = houseUnitRow ? hv > 8f : sb12Mill ? sb12MillHip : HouseHipOf(centre, houseEra);
             int k = hip ? EndHip : EndGable;
             if (hip) HouseHipRoofs++;
             houseNoSoffit = HousePartsOn && !houseUnitRow && !HouseNearStreet(centre);   // ROUND 3 distance rule: no soffits on a house 45 m+ from any street
@@ -277,9 +293,11 @@ namespace PSXRacing.City
             // ROUND 3, the distance rule: a house no street comes within 45 m of (the eye is on the
             // streets) keeps its roof and chimney, not the small parts
             if (!hwMap.NearestRoadPoint(centre, 45f, true, out int ei, out float s, out _)) { HouseFarSkips++; return; }
-            Vector2 toRoad = (hwMap.edges[ei].PointAt(s) - centre).normalized;
+            Vector2 toRoad = (Sb9To(centre, hwMap.edges[ei].PointAt(s)) - centre).normalized;
             float dU = Vector2.Dot(toRoad, u), dV = Vector2.Dot(toRoad, v);
             bool longFront = Mathf.Abs(dV) >= Mathf.Abs(dU);
+            Sb4HouseExtras(tm, centre, u, v, hu, hv, eave, slope, hip, longFront, dU, dV);   // SMALL BUILDINGS 4: condenser, vents, dish
+            if (sb12Mill) { if (longFront) Sb12MillGables(tm, centre, v * Mathf.Sign(dV), u, hu, hv, eave, ridge, slope, hip, false); else Sb12MillGables(tm, centre, u * Mathf.Sign(dU), v, hv, hu, eave, ridge, slope, hip, !hip); }   // SMALL BUILDINGS 12
             // ---- dormers: half the old houses tall enough for an attic, on the street-side slope ----
             if (houseEra == EraPrewar && !hip && ((h >> 14) & 1u) == 0u && hv >= 3.6f && hu >= 4f && slope >= 0.4f && eave - floor >= 3.4f)
             {
@@ -289,15 +307,19 @@ namespace PSXRacing.City
                     HouseDormer(tm, centre, u, v, sd, nd == 1 ? 0f : (k == 0 ? -0.4f : 0.4f) * hu, hv, eave, slope);
             }
             // ---- the garage door: ranches (one car) and the new houses (two), at one end of the street wall ----
-            if (houseEra != EraPrewar && longFront && 2f * hu >= 10f && ((h >> 16) & 3u) != 0u)
+            if (Sb3Here) { if (sb5Gar) HouseGarageDoor(tm, centre + sb5GarN * hv, sb5GarN, u, hu, floor - sb10Rise, sb5GarW, 1f, (sb5GarA + sb5GarB) * 0.5f); }   // SMALL BUILDINGS 3, round 9: where Sb5GarageBegin put it
+            else if (houseEra != EraPrewar && longFront && 2f * hu >= 10f && ((h >> 16) & 3u) != 0u)
                 HouseGarageDoor(tm, centre + v * (Mathf.Sign(dV) * hv), v * Mathf.Sign(dV), u, hu, floor,
-                                houseEra == EraModern ? 4.9f : 2.7f, ((h >> 18) & 1u) == 0u ? 1f : -1f);
+                                sb5Gar ? sb5GarW : houseEra == EraModern ? 4.9f : 2.7f, ((h >> 18) & 1u) == 0u ? 1f : -1f);
             // ---- the porch (the streetcar suburbs' houses) ----
-            if (houseEra != EraPrewar || ((h >> 12) & 3u) == 0u) return;   // three in four of the old houses
+            if (houseEra != EraPrewar || (((h >> 12) & 3u) == 0u && !sb12Mill)) return;   // three in four of the old houses
             Vector2 n, along; float W, off;
             if (longFront) { n = v * Mathf.Sign(dV); along = u; W = 2f * hu; off = hv; }
             else { n = u * Mathf.Sign(dU); along = v; W = 2f * hv; off = hu; }
-            HousePorch(tm, centre + n * off, n, along, W, eave, floor, longFront);   // (round 1's door is on the long wall)
+            int porches = HousePorches;
+            HousePorch(tm, centre + n * off, n, along, W, eave, floor, longFront || sb5GableDoor);   // (round 1's door is on the long wall)
+            if (sb12Mill && HousePorches == porches) HousePorch(tm, centre + n * off, n, along, W, eave, floor, longFront || sb5GableDoor, 1.55f);   // (SMALL BUILDINGS 12: a shallower one by a near street)
+            if (sb12Mill && HousePorches > porches) Sb12MillPorches++;
         }
 
         public static int HouseDormers, HouseGarages, HouseFarSkips, HouseShutterPairs;
@@ -367,9 +389,9 @@ namespace PSXRacing.City
         /// <summary>A garage door (the siding's plain rows, white: its laps read as the panels) on
         /// the wall through <paramref name="m"/> facing <paramref name="n"/>, at the
         /// <paramref name="end"/> end, its foot on the drawn ground.</summary>
-        static void HouseGarageDoor(TileMeshes tm, Vector2 m, Vector2 n, Vector2 along, float hu, float floor, float gw, float end)
+        static void HouseGarageDoor(TileMeshes tm, Vector2 m, Vector2 n, Vector2 along, float hu, float floor, float gw, float end, float at = float.NaN)
         {
-            Vector2 mid = m + along * (end * (hu - 0.6f - gw * 0.5f)) + n * 0.04f;
+            Vector2 mid = m + along * (float.IsNaN(at) ? end * (hu - 0.6f - gw * 0.5f) : at) + n * 0.04f;
             Vector2 a = mid - along * (gw * 0.5f), c = mid + along * (gw * 0.5f);
             float foot = float.MaxValue;
             for (int k = 0; k <= 4; k++) { var p = Vector2.Lerp(a, c, k / 4f); foot = Mathf.Min(foot, LatticeY(hwMap, p.x, p.y)); }
@@ -416,6 +438,8 @@ namespace PSXRacing.City
             for (int i = 0; i < bays; i++)
             {
                 Vector2 m = a + dir * (bw * (i + 0.5f)) + o;
+                { float xe = 0f, he = 0f; if (Sb9Bay(a, dir, bays, ws, outward, ref xe, ref he)) continue; }   // (round 9: no room for shutters between a door and a window)
+                if (Sb5InGarage(m - dir * half, m + dir * half, ws, outward)) continue;   // SMALL BUILDINGS 5: no window there, no shutters
                 for (int sgn = -1; sgn <= 1; sgn += 2)
                 {
                     Vector2 p0 = m + dir * (sgn * (half + 0.03f)), p1 = m + dir * (sgn * (half + 0.03f + sw));
@@ -484,10 +508,10 @@ namespace PSXRacing.City
         /// between the ground storey's window heads and the next storey's sills,
         /// a step at its front. None where that band is too tight or the floor
         /// stands more than 1.4 m over the ground.</summary>
-        static void HousePorch(TileMeshes tm, Vector2 m, Vector2 n, Vector2 along, float W, float eave, float floor, bool hasDoor)
+        static void HousePorch(TileMeshes tm, Vector2 m, Vector2 n, Vector2 along, float W, float eave, float floor, bool hasDoor, float depth = 2.2f)
         {
-            const float depth = 2.2f, pSlope = 0.25f, post = 0.09f;
-            float pw = Mathf.Min(W - 0.6f, 9f);
+            const float post = 0.09f; float pSlope = 0.25f;
+            float pw = sb12Mill ? Mathf.Min(W - 0.1f, 14f) : Mathf.Min(W - 0.6f, 9f);
             if (pw < 3f) return;
             if (!HouseStepOffRoad(m, n, along, depth + 1.3f, pw * 0.5f + 0.25f)) return;   // (ROUND 3: deck, roof and step clear of every street)
             // the ground under it
@@ -498,7 +522,7 @@ namespace PSXRacing.City
                     var p = m + along * (pw * (i * 0.5f - 0.5f)) + n * (depth * j + 0.1f);
                     gLo = Mathf.Min(gLo, LatticeY(hwMap, p.x, p.y));
                 }
-            if (floor - gLo > 1.4f || floor < gLo - 0.3f) return;
+            if (floor - gLo > (Sb3Here ? 1.9f : 1.4f) || floor < gLo - 0.3f) return;   // (SMALL BUILDINGS 10: over a crawl space on a sloped lawn)
             // the band its roof meets the wall in (HouseWall's storeys, as laid)
             float avail = eave - floor;
             int storeys = Mathf.Max(1, Mathf.FloorToInt(avail / houseStoreyM + 0.0001f));
@@ -508,20 +532,35 @@ namespace PSXRacing.City
             float bandLo = floor + sill + winH + 0.12f, bandHi = storeys > 1 ? floor + pitch + sill - 0.1f : eave - 0.1f;
             float hW = Mathf.Min(bandHi, floor + 3.1f);
             float hF = hW - pSlope * (depth + 0.25f);
-            if (hW < bandLo || hF < floor + 2.25f) return;
+            if (Sb3Here && hF < floor + 2.25f) { pSlope = 0.13f; hF = hW - pSlope * (depth + 0.25f); if (hW >= bandLo && hF >= floor + 2.2f) Sb5LowPorches++; }   // SMALL BUILDINGS 5: a one-storey house's porch, its roof flatter
+            if (hW < bandLo || hF < floor + (Sb3Here ? 2.2f : 2.25f)) return;
+            if (hasDoor) Sb4PorchTakesDoor(tm);   // SMALL BUILDINGS 4: the door's own steps would stand inside the deck
+            sb10Porch = true; sb10PorchM = m; sb10PorchN = n; sb10PorchW = pw; sb10PorchD = depth;   // SMALL BUILDINGS 10: the shrubs stand before it
+            sb15PorchX = Sb15PorchX(m, along, n, W, pw, hasDoor);   // SMALL BUILDINGS 15: the steps before the door
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 a0 = m - along * (pw * 0.5f), a1 = m + along * (pw * 0.5f);
             Vector2 f0 = a0 + n * depth, f1 = a1 + n * depth;
             float yDeck = floor + 0.01f, yFoot = gLo - 0.15f;   // (over the door's own stoop, which it hides)
             // the deck and its skirt (concrete), on the floor
+            if (Sb3Here) Sb9Boards(tm, a0, a1, n, depth, yDeck);   // SMALL BUILDINGS 3, round 9: grey boards (the roof's concrete read as black gravel)
+            else
             st.Up(L(a0, yDeck, tm), L(a1, yDeck, tm), L(f1, yDeck, tm), L(f0, yDeck, tm),
                   new Vector2(0f, 0f), new Vector2(pw / RoofFlatM, 0f), new Vector2(pw / RoofFlatM, depth / RoofFlatM), new Vector2(0f, depth / RoofFlatM));
             float hS = (yDeck - yFoot) / RoofFlatM;
+            if (Sb5Foundation(tm, f0, f1, yFoot, yDeck, n))   // SMALL BUILDINGS 5: the deck's skirt in the house's brick
+            {
+                Sb5Foundation(tm, a0, f0, yFoot, yDeck, -along); Sb5Foundation(tm, f1, a1, yFoot, yDeck, along);
+            }
+            else
+            {
             st.Wall(L(f0, 0f, tm), L(f1, 0f, tm), yFoot, yDeck, n, 0f, pw / RoofFlatM, 0f, hS);
             st.Wall(L(a0, 0f, tm), L(f0, 0f, tm), yFoot, yDeck, -along, 0f, depth / RoofFlatM, 0f, hS);
             st.Wall(L(f1, 0f, tm), L(a1, 0f, tm), yFoot, yDeck, along, 0f, depth / RoofFlatM, 0f, hS);
+            }
             // the posts: white, the siding's plain rows
             var keep = Bucket.Tint;
+            if (!Sb4PorchFront(tm, m, n, along, pw, depth, yDeck, hW, pSlope))   // SMALL BUILDINGS 4: turned or square posts, piers, rails
+            {
             Bucket.Tint = new Color32(TintByte(1.12f), TintByte(1.12f), TintByte(1.1f), 0);
             var sb = buckets[(int)Slot.FacadeHouse];
             int np = pw > 6f ? 4 : 3;
@@ -541,6 +580,7 @@ namespace PSXRacing.City
                 Vector2 b0 = a0 + n * (depth - 0.2f + post + 0.01f), b1 = a1 + n * (depth - 0.2f + post + 0.01f);
                 sb.Wall(L(b0, 0f, tm), L(b1, 0f, tm), yb - 0.25f, yb, n, 0f, pw / HouseRepU, HousePlainV0, HousePlainV0 + 0.08f);
             }
+            }
             Bucket.Tint = keep;
             // the shed roof (and its underside), 0.25 m past the posts and the deck's ends
             var roof = Sb2Roof;
@@ -550,11 +590,10 @@ namespace PSXRacing.City
             float vr = (depth + 0.25f) * 1.03f / RoofTileM, ur = (pw + 0.5f) / RoofTileM;
             roof.Up(L(r0, hW, tm), L(r1, hW, tm), L(e1, hF, tm), L(e0, hF, tm),
                     new Vector2(0f, 0f), new Vector2(ur, 0f), new Vector2(ur, vr), new Vector2(0f, vr));
-            roof.Down(L(r0, hW - 0.01f, tm), L(r1, hW - 0.01f, tm), L(e1, hF - 0.01f, tm), L(e0, hF - 0.01f, tm),
-                      new Vector2(0f, 0f), new Vector2(0.1f, 0f), new Vector2(0.1f, 0.1f), new Vector2(0f, 0.1f));
+            HouseUnder(roof, tm, L(r0, hW - 0.01f, tm), L(r1, hW - 0.01f, tm), L(e1, hF - 0.01f, tm), L(e0, hF - 0.01f, tm));
             Bucket.Tint = keepT;
             // its step at the middle of the front, and (on a gable end) its door
-            HouseStoop(tm, m + n * depth, n, along, yDeck, yFoot);
+            HouseStoop(tm, m + n * depth + along * sb15PorchX, n, along, yDeck, yFoot);
             if (!hasDoor)
             {
                 int bays = W < HouseMinWinWallM ? 0 : Mathf.Max(1, Mathf.RoundToInt(W / HouseBayM));
@@ -568,6 +607,7 @@ namespace PSXRacing.City
         static void HouseStoop(TileMeshes tm, Vector2 mid, Vector2 n, Vector2 along, float top, float y0)
         {
             if (top <= y0 + 0.05f || !HouseStepOffRoad(mid, n, along, 1.0f, 0.75f)) return;
+            if (Sb4Flight(tm, mid, n, along, top)) return;   // SMALL BUILDINGS 4: a flight of steps
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 s0 = mid - along * 0.75f, s1 = mid + along * 0.75f;
             Vector2 o0 = s0 + n * 1.0f, o1 = s1 + n * 1.0f;
@@ -602,8 +642,9 @@ namespace PSXRacing.City
             if (hpRects.Count == 0) hvMax = Mathf.Max(f.hv, 1f);
             float s = block ? 0.5f : houseEra == EraRanch ? 0.38f : houseEra == EraPrewar ? 0.55f : 0.5f;
             houseMainSlope = Mathf.Min(s, (block ? 4.5f : 3.5f) / hvMax);
+            if (f.flats != 0) houseMainSlope = Mathf.Clamp((1f - FlatsEave) * f.h / hvMax, 0.2f, 0.5f);   // SMALL BUILDINGS 11: a low roof
             hpHalfDepth = hvMax;
-            return floor + Mathf.Max(2.4f, f.h * (block ? 0.76f : 0.68f));
+            return floor + Mathf.Max(2.4f, f.h * (f.flats != 0 ? FlatsEave : block ? 0.76f : 0.68f)) + (block ? 0f : Sb9Lift(f));
         }
 
         /// <summary>The rectangles (s0, s1, t0, t1 on the footprint's axes from its centre) of the plan being emitted.</summary>
@@ -823,6 +864,7 @@ namespace PSXRacing.City
             houseBlockHalfDepth = Mathf.Max(2f, halfDepth > 0f ? halfDepth : f.hv);
             houseMainSlope = slope;
             HouseRoofToneFor(centre, EraModern);
+            if (f.flats != 0) FlatsBegin(f);   // SMALL BUILDINGS 11 (CityMeshes.Flats.cs)
             houseStreetOk = false;
             if (houseUnitRow && hwMap != null && hwMap.NearestRoadPoint(centre, 90f, true, out int ei, out float s, out _))
             {
@@ -865,7 +907,7 @@ namespace PSXRacing.City
                         HousePlain(tm, ck, ck + off, y0, y1, dir, ur, true);
                         HouseCrossGable(tm, ak + off, ck + off, outward, y1);
                     }
-                    if (street) HouseDoorAt(tm, (ak + ck) * 0.5f + off, outward, dir, y0, houseFloorY, y1);
+                    if (street && (step || flatNow == null)) HouseDoorAt(tm, (ak + ck) * 0.5f + off, outward, dir, y0, houseFloorY, y1);
                 }
             }
             finally { houseUnitInner = false; }
@@ -923,11 +965,14 @@ namespace PSXRacing.City
             for (int k = 0; k <= 4; k++) { var p = Vector2.Lerp(a, c, k / 4f); foot = Mathf.Max(foot, LatticeY(hwMap, p.x, p.y) + 0.04f); }
             if (foot + 2.05f > eave - 0.2f) return;
             var dk = Bucket.Tint; if (HousePartsOn) Bucket.Tint = HouseDoorTint(mid);   // ROUND 3: its paint
+            if (Sb3Here) Sb2Door(tm, mid, n, along, foot, Bucket.Tint);   // SMALL BUILDINGS 5: the panelled door here too
+            else
             bk.Wall(L(a, 0f, tm), L(c, 0f, tm), foot, foot + 2.05f, n, HouseWinU0, HouseWinU1, HouseWinV0, HouseWinV1);
             Bucket.Tint = dk;
             if (!HouseStepOffRoad(mid, n, along, 1.0f, 0.75f)) return;   // (ROUND 3: no stoop in a street)
             float top = floor - 0.02f;
             if (top <= y0 + 0.05f) return;
+            if (Sb4Flight(tm, mid, n, along, top)) return;   // SMALL BUILDINGS 4
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 s0 = mid - along * 0.75f, s1 = mid + along * 0.75f;
             Vector2 o0 = s0 + n * 1.0f, o1 = s1 + n * 1.0f;

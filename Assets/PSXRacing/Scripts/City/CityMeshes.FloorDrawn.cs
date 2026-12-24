@@ -103,6 +103,7 @@ namespace PSXRacing.City
             fdGathered = false; fdGathering = false;
             fdMin = tileMin;
             padQueue.Clear();
+            sb9Walks.Clear();
         }
 
         /// <summary>Triangles gathered a step of the time-sliced build (about 2-3 ms in the editor; the city perf
@@ -117,7 +118,7 @@ namespace PSXRacing.City
         static IEnumerable<int> FloorDrawnGatherSteps(CityMap map, Dictionary<long, List<CityBuildings.B>> buildings, int tx, int tz)
         {
             FloorDrawnBegin(new Vector2(tx * TileSize, tz * TileSize));
-            if (!fdTile || !FloorDrawnTileWants(map, buildings, tx, tz)) yield break;
+            if (!(fdTile && FloorDrawnTileWants(map, buildings, tx, tz)) && !Sb12Gather(map, buildings, tx, tz)) yield break;   // (SMALL BUILDINGS 12: the lots' own read)
             FdGatherReset();
             while (!FdGatherChunk(FdChunkTris)) { yield return 0; stepPhase = 6; stepItem = -2; stepPart = 40; }
             stepItem = -1; stepPart = 0;
@@ -365,6 +366,7 @@ namespace PSXRacing.City
         /// concrete (a bay takes one only on a tile already drawing paved ground: no new submesh, so no new draw).</summary>
         static void FloorDrawnFlushPads(CityMap map, TileMeshes tm)
         {
+            Sb9FlushWalks(map, tm);   // SMALL BUILDINGS 5: the strip centres' covered walks (their switch on)
             if (padQueue.Count == 0) return;
             foreach (var p in padQueue) EmitPad(tm, map, p.ra, p.rc, p.n, p.top, p.lt, p.rt, p.fronts);
             padQueue.Clear();

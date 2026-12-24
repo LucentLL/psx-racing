@@ -2522,6 +2522,7 @@ namespace PSXRacing.City
             Phase(7);
             stepPhase = 8; stepItem = -1; stepPart = 0;
             if (!ToolsGroundOnly) BuildHouses(map, tm, tx, tz);
+            if (Sb3Here && !ToolsGroundOnly) { hwMap = map; Sb4Mailboxes(map, tm, min, max); }   // SMALL BUILDINGS 4
             Phase(8);
             yield return 0;
 
@@ -12409,7 +12410,9 @@ namespace PSXRacing.City
 
             foreach (var b in list)
             {
-                if (b.kind != 0) continue;
+                // SMALL BUILDINGS 3 (CityMeshes.SmallBldg3.cs): the pack's house model's lots drawn as generated houses
+                bool sb3House = Sb3PropHouse(b.kind);
+                if (b.kind != 0 && !sb3House) continue;
 
                 float cy = Mathf.Cos(b.yaw), sy = Mathf.Sin(b.yaw);
                 Vector2 fwd = new Vector2(sy, cy);           // faces the road
@@ -12426,13 +12429,13 @@ namespace PSXRacing.City
                 float y1 = y0 + b.h + BuildingSink;
                 // CITY FAULTS B (CityMeshes.FloorFix.cs): a box's floor at its front's frontage, its walls to the lowest ground
                 float floorB = g;
-                if (FloorFixOn && !b.gable)
+                if (FloorFixOn && !b.gable && !sb3House)
                 {
                     float ff = BoxFrontFloor(map, c2, c1, fwd);
                     if (!float.IsNaN(ff)) { floorB = Mathf.Max(ff, g - FrontDropMaxM); y0 = Mathf.Min(y0, floorB - BuildingSink); y1 = floorB + b.h; }
                 }
 
-                if (b.gable)
+                if (b.gable || sb3House)
                 {
                     // leftover item 6: on the DRAWN ground of its graded lot
                     // (its lowest at the walls), so no wall stands over air
@@ -12441,11 +12444,13 @@ namespace PSXRacing.City
                     {
                         // its storeys on its own pad, its walls down to the
                         // lowest ground at them
-                        floorG = CityHouses.Floor(map, b.pos, b.pos, rgt, b.w * 0.5f, b.d * 0.5f, out float lo);
+                        floorG = CityHouses.Floor(map, b.pos, b.pos, rgt, b.w * 0.5f, b.d * 0.5f, out float lo)
+                               + Sb10Rise(map, b.pos, b.w * 0.5f, b.d * 0.5f, sb3House ? 2.9f : b.h * 0.7f);   // SMALL BUILDINGS 10
                         y0 = lo - BuildingSink; y1 = floorG + b.h;
                     }
                     // a suburban house: the long side faces the road
                     hwMap = map;
+                    if (sb3House) { Sb3LotHouse(tm, b.pos, rgt, fwd, b.w, b.d, y0, floorG); continue; }   // SMALL BUILDINGS 3
                     EmitGableHouse(tm, b.pos, rgt, b.w * 0.5f, b.d * 0.5f, y0, floorG - BuildingSink + b.h * 0.7f, y1, Slot.FacadeHouse, floorG);
                     tm.houseSeats.Add(new HouseSeat { kind = 3, c = b.pos, u = rgt, hu = b.w * 0.5f, hv = b.d * 0.5f, y0 = y0, floor = floorG });
                     continue;
@@ -12518,6 +12523,7 @@ namespace PSXRacing.City
         /// below its signboard). Same material as every shopfront: no draw.</summary>
         static void EmitBays(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 outward, int seed)
         {
+            if (Sb3Strips) { Sb3Storefront(tm, a, c, y0, y1, outward, seed); return; }   // SMALL BUILDINGS 3: a storefront in depth
             var bk = buckets[(int)Slot.Shops];
             int n = Mathf.Max(1, Mathf.RoundToInt(Vector2.Distance(a, c) / CovBayM));
             for (int i = 0; i < n; i++)
@@ -12543,7 +12549,7 @@ namespace PSXRacing.City
                 // forty-storey tower shows forty bands (PickFacade)
                 var lk = FacadeLooks[facLook];
                 float wallM = Vector2.Distance(a, c);
-                float ur = Mathf.Max(1f, Mathf.Round(wallM / lk.uM));
+                float ur = FacadeReps(wallM, facLook);   // (whole repeats; letter l: whole WINDOW BAYS on a wall shorter than two and a half of them)
                 float rep = facFloorH * lk.floors;
                 float va = (y0 - facBase) / rep, vb = (y1 - facBase) / rep;
                 // facade structure: the wall this is (UV1), in tile space
@@ -12687,7 +12693,7 @@ namespace PSXRacing.City
                     float s0 = (float)i / nx, s1 = (float)(i + 1) / nx;
                     Vector2 pa = Vector2.Lerp(a, c, s0), pc = Vector2.Lerp(a, c, s1);
                     bk.Wall(L(pa, 0f, tm), L(pc, 0f, tm), ya, yb, outward,
-                            uReps * s0, uReps * s1, vOff + vReps * t0, vOff + vReps * t1);
+                            lgU0 + uReps * s0, lgU0 + uReps * s1, vOff + vReps * t0, vOff + vReps * t1);
                     if (i == 0 && j == 0)
                     {
                         var n = bk.LastNormal();
@@ -12773,6 +12779,7 @@ namespace PSXRacing.City
                 // HOUSE CLASS (CityMeshes.HouseWalls.cs): a "house" with a footprint
                 // or height no house has is drawn as the residential block it is
                 bool block = HouseBlock(f);
+                flatNow = f.flats != 0 ? f : null;   // SMALL BUILDINGS 11 (CityMeshes.Flats.cs)
                 // ...a low block on a plain oblong (N Graham's 3-storey condos): siding over a brick ground storey under a gable roof
                 bool sidingBlock = block && HouseBlockSiding(f);
                 if ((f.gable && !block) || sidingBlock)
@@ -12789,15 +12796,17 @@ namespace PSXRacing.City
                     float floorG = y0 + BuildingSink;
                     if (CityHouses.PadsOn)
                     {
-                        floorG = CityHouses.Floor(map, f.centre, centre, u, hu, hv, out float lo);
+                        floorG = CityHouses.Floor(map, f.centre, centre, u, hu, hv, out float lo) + Sb10Rise(map, f.centre, hu, hv, block ? 0f : f.h * 0.68f);
                         y0 = lo - BuildingSink; top = floorG + f.h;
                     }
-                    float eave = floorG + f.h * (sidingBlock ? 0.76f : 0.68f);
+                    float eave = floorG + f.h * (f.flats != 0 ? FlatsEave : sidingBlock ? 0.76f : 0.68f);
+                    if (!sidingBlock) { float lift = Sb9Lift(f); eave += lift; top += lift; }   // SMALL BUILDINGS 9: a one-storey house stands on its crawl space
+                    if (!sidingBlock) Sb12MillBegin(f, hu, hv, floorG, ref eave, ref top);   // SMALL BUILDINGS 12: a mill village's house
                     if (proxyBuild) y0 -= ProxySkirtM;
                     hwMap = proxyBuild ? null : map;
                     if (sidingBlock && !skylineBuild) HouseBlockBegin(f, centre, (top - eave) / Mathf.Max(hv, 1f));   // its brick base, its units (CityMeshes.HouseParts.cs)
                     EmitGableHouse(tm, centre, u, hu, hv, y0, eave, top, Slot.FacadeHouse, floorG);
-                    HouseBlockEnd();
+                    HouseBlockEnd(); sb12Mill = false;
                     tm.houseSeats.Add(new HouseSeat { kind = 1, c = centre, u = u, hu = hu, hv = hv, y0 = y0, floor = floorG });
                     tm.footprintCount++;
                     return;
@@ -12819,7 +12828,7 @@ namespace PSXRacing.City
                 float floorP = y0 + BuildingSink;
                 if (f.style == 3 && CityHouses.PadsOn)
                 {
-                    floorP = CityHouses.Floor(map, f.centre, f.centre, f.u, f.hu, f.hv, out float lo);
+                    floorP = CityHouses.Floor(map, f.centre, f.centre, f.u, f.hu, f.hv, out float lo) + Sb10Rise(map, f.centre, f.hu, f.hv, block ? 0f : f.h * 0.68f);
                     y0 = lo - BuildingSink; top = floorP + f.h;
                 }
                 // CITY FAULTS B (CityMeshes.FloorFix.cs): the floor at the frontage (a part: its outline's), the walls still to the lowest ground
@@ -12836,7 +12845,7 @@ namespace PSXRacing.City
                 // (shops: the shopfront strip on the street wall, the atlas
                 // above it and round the other walls, brick or stone)
                 // (HOUSE CLASS: a low block of any plan - an L, a U - in siding over a brick ground storey too)
-                bool polySiding = block && !skylineBuild && f.h <= 14f && HouseBlockLowArea(f);
+                bool polySiding = block && (!skylineBuild || f.flats != 0) && f.h <= 14f && HouseBlockLowArea(f);
                 Slot wallSlot = f.style == 3 && (!block || polySiding) ? Slot.FacadeHouse : Slot.FacadeGlass;
                 if (wallSlot == Slot.FacadeGlass)
                 {
@@ -12884,23 +12893,27 @@ namespace PSXRacing.City
                 // over air - its building cut away under it - runs to the ground
                 bool hangs = floating && !onOutline && !proxyBuild && PartFillDown > 0 && PartHangs(map, fi, fitPoly);
                 AuditFoot(fi, 0, fitPoly, floorP, floating ? wallY0 : floorP, top, hangs);
+                if (Sb3Strips && !floating && !onOutline && Sb4Restaurant(map, tm, fi, f, floorP, y0)) { EndFacade(); tm.footprintCount++; return; }   // SMALL BUILDINGS 4
                 bool retail = f.style == 4 && !floating && !skylineBuild;
                 // Coverage (2026-10-06): a shop outside the core is a strip
                 // centre or a big box - plain bays (no lettering) and a flat
                 // roof behind a parapet
                 bool covShop = retail && !map.footprintBounds.Contains(f.centre);
                 if (retail && !covShop && LrIs(fi, LcStrip)) covShop = true;   // LOW-RISE CLASSES: a shop outside the loop is a strip centre
-                bool lrShed = wallSlot == Slot.FacadeGlass && !retail && LowRiseBegin(map, tm, fi, f, fitPoly, floorP, floating, hero);
+                bool sb3Far = Sb3FarHere && f.style == 4 && !floating && !onOutline && Sb3IsLow(fi);   // SMALL BUILDINGS 3, round 8: a one-storey strip's far copy
+                bool lrShed = wallSlot == Slot.FacadeGlass && !retail && !sb3Far && !LgMill(f) && LowRiseBegin(map, tm, fi, f, fitPoly, floorP, floating, hero);
                 float parapet = (covShop || lrShed) && f.roof == 0 ? CovParapetM : 0f;
+                sb3One = covShop && Sb3Strips && FloorFixOn && HmReady() && sb3Low != null && sb3Low.ContainsKey(fi);   // SMALL BUILDINGS 3, round 7
+                if (sb3One || sb3Far) parapet = Sb3ParapetM;
                 // A shopfront goes on the wall that faces the nearest street.
                 // Coverage (2026-10-06): outside the core a shopping centre
                 // faces its parking lot (often 100 m back from the street).
                 int frontWall = -1;
                 Vector2 lotQ = default;
-                bool byLot = covShop && f.h > ShopFloorH + 1.5f &&
+                bool byLot = (covShop || sb3Far) && f.h > ShopFloorH + 1.5f &&
                              NearestLotPoint(map, f.centre, 90f, out lotQ);
                 int rei = -1; float rs = 0f;
-                if (retail && f.h > ShopFloorH + 1.5f &&
+                if ((retail || sb3Far) && f.h > ShopFloorH + 1.5f &&
                     (byLot || map.NearestRoadPoint(f.centre, 70f, skipLinks: true, out rei, out rs, out _)))
                 {
                     var q = byLot ? lotQ : map.edges[rei].PointAt(rs);
@@ -12915,6 +12928,7 @@ namespace PSXRacing.City
                         if (dt > bestDot) { bestDot = dt; frontWall = i; }
                     }
                 }
+                bool sb12F = (sb3One || sb3Far) && frontWall >= 0 && Sb12Fronts(map, fitPoly);   // SMALL BUILDINGS 12: every wall of the front, not one edge
                 // THE UPTOWN GROUND FLOORS (CityMeshes.GroundFloors.cs): what this building's
                 // street walls are at the sidewalk, decided once (EndFacade ends it)
                 if (wallSlot == Slot.FacadeGlass && !retail && !floating && !onOutline && !hangs && !block)
@@ -12952,6 +12966,10 @@ namespace PSXRacing.City
                 }
                 gfActive = gfKeep;
                 if (wallSlot == Slot.FacadeHouse) { houseFloorY = floorP; hwMap = proxyBuild ? null : map; Bucket.Tint = HouseTintOf(f.centre); if (HouseWallsOn && !skylineBuild) { if (polySiding) HouseBlockBegin(f, f.centre, houseMainSlope, hpHalfDepth); else { houseBrickLook = HouseBrickChoose(f.centre, f.h < 6.5f); houseBrickBase = false; houseStoreyM = HouseMinStoreyM; houseBrickAt = f.centre; } } }   // HOUSE WALLS: storeys from the pad, its colour, brick or siding
+                // LONG ROWS (CityMeshes.SmallBldg9.cs, letter l): a front of 45 m and more in parts
+                bool lgOn = wallSlot == Slot.FacadeGlass && !retail && !floating && !onOutline && !hangs && !block && !lrShed && !sb3Far && !gfActive && hero < 0 && LongBegin(map, fi, f, fitPoly);
+                sb9End = sb9Poly = false;
+                if (wallSlot == Slot.FacadeHouse && !block && !floating && !onOutline) Sb9PolyBegin(f, fitPoly, floorP, eaveY);   // SMALL BUILDINGS 3, round 9: its front door's wall
                 int n0 = fitPoly.Count;
                 for (int i = 0; i < n0; i++)
                 {
@@ -12963,7 +12981,8 @@ namespace PSXRacing.City
                     facCornerA = CornerKind(fitPoly[(i + n0 - 1) % n0], a, c);
                     facCornerB = CornerKind(a, c, fitPoly[(i + 2) % n0]);
                     facWallTop = eaveY + parapet;
-                    if (eaveY > wallY0 + 0.05f)
+                    if (lgOn) LongWall(tm, map, i, a, c, wallY0, eaveY, outward, floorP);
+                    else if (eaveY > wallY0 + 0.05f)
                     {
                         float wy0 = hangs ? HangFoot(i, y0, floorP, wallY0) : wallY0;
                         float wyFoot = wy0;
@@ -12973,18 +12992,22 @@ namespace PSXRacing.City
                         // CITY FAULTS B (CityMeshes.FloorFix.cs): where the ground falls below the floor, a stone plinth and the storeys from the floor
                         if (FloorFixOn && !retail && !floating && !onOutline && !hangs && wy0 == wyFoot && f.style != 3 && !skylineBuild)
                             wy0 = PlinthBelowFloor(map, tm, a, c, outward, wy0, floorP);
-                        if (eaveY + parapet > wy0 + 0.05f)
-                            EmitWallStyled(tm, a, c, wy0, eaveY + parapet, outward, retail, i == frontWall, wallSlot,
+                        if (sb3Far) Sb3FarWall(tm, a, c, wy0, eaveY + parapet, outward, fi, floorP, sb12F ? sb12Front[i] != 0 : i == frontWall);
+                        else if (eaveY + parapet > wy0 + 0.05f)
+                            EmitWallStyled(tm, a, c, wy0, eaveY + parapet, outward, retail, sb12F ? sb12Front[i] != 0 : i == frontWall, wallSlot,
                                            covShop ? fi : -1, FloorFixOn ? floorP : float.NaN);
                     }
                     facCornerA = facCornerB = 1; facWallTop = float.NegativeInfinity;
                     // the parapet's inner face (seen from a deck's roof)
-                    if (parapet > 0f) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
+                    if (sb3One) Sb3StripWall(tm, c, a, top, top + parapet, -outward, fi, floorP);
+                    else if (parapet > 0f && !sb3Far) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
                 }
+                if (sb9Poly) Sb9PolyDoor(tm, y0, floorP, eaveY);
+                if (SmallBldg3Kinds && wallSlot == Slot.FacadeGlass && !retail && !floating && !lgOn && !lrShed) KdEntrance(tm, map, fi, fitPoly, floorP, eaveY);
                 houseFloorY = float.NaN; houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM; HouseBlockEnd();
                 // BUILDING PASS (CityMeshes.BuildingDetail.cs): a low or mid-rise's
                 // cornice, and its belt course over the ground floor (tiles only)
-                if (DetailFor(f, wallSlot, floating, top - floorP) && !hangs && !OutlineHasParts(map, fi) && !gfDeck && !lrShed)
+                if (DetailFor(f, wallSlot, floating, top - floorP) && !hangs && !OutlineHasParts(map, fi) && !gfDeck && !lrShed && !sb3One && !lgOn)
                     EmitCornice(tm, map, fi, f, fitPoly, eaveY + parapet, floorP, retail || gfActive);
 
                 roofScratch.Clear();
@@ -13487,11 +13510,15 @@ namespace PSXRacing.City
             var tintKeep = Bucket.Tint;
             if (wallSlot == Slot.FacadeHouse) Bucket.Tint = HouseTintOf(centre);   // its siding colour
             if (wallSlot == Slot.FacadeHouse && HouseWallsOn && !skylineBuild && houseBrickLook < 0) { houseBrickLook = HouseBrickChoose(centre, eave - (float.IsNaN(floor) ? y0 + BuildingSink : floor) < 4.6f); houseBrickAt = centre; }
+            sb10Porch = false;
+            if (wallSlot == Slot.FacadeHouse && !skylineBuild) { Sb9Begin(centre, u, v, hu, hv, floor, eave); Sb5GarageBegin(centre, u, v, hu, hv, floor); } else { sb5Gar = false; sb9End = false; }   // SMALL BUILDINGS 5
+            int sb9Doors = Sb2Doors;
             EmitFacadeQuad(tm, wallSlot, c2, c1, y0, eave, v);
             EmitFacadeQuad(tm, wallSlot, c1, c4, y0, eave, u);
             EmitFacadeQuad(tm, wallSlot, c4, c3, y0, eave, -v);
             EmitFacadeQuad(tm, wallSlot, c3, c2, y0, eave, -u);
             if (wallSlot == Slot.FacadeHouse && HouseWallsOn && !skylineBuild && !proxyBuild) HouseDoor(tm, centre, u, v, hu, hv, y0, floor, eave);
+            if (wallSlot == Slot.FacadeHouse && HouseWallsOn) Sb5Outbuilding(tm, centre, u, v, hu, hv, floor, eave);   // SMALL BUILDINGS 5: a low garage's door
             houseFloorY = float.NaN;
             houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM;
 
@@ -13499,7 +13526,15 @@ namespace PSXRacing.City
             var rS = centre - u * hu;
             if (HouseEavesOn && wallSlot == Slot.FacadeHouse && !skylineBuild)
             {
-                if (HouseRoofsOn) { HouseBoxRoof(tm, centre, u, hu, hv, eave, ridge, floor); Bucket.Tint = tintKeep; return; }   // ROUND 2: gable or hip (CityMeshes.HouseParts.cs)
+                if (HouseRoofsOn)
+                {
+                    HouseBoxRoof(tm, centre, u, hu, hv, eave, ridge, floor);   // ROUND 2: gable or hip (CityMeshes.HouseParts.cs)
+                    if (Sb3Here && wallSlot == Slot.FacadeHouse && Sb2Doors == sb9Doors) Sb9DoorCheck(centre, hu, hv, eave - floor);
+                    sb5LastGar = sb5Gar; sb5Gar = false; sb5GableDoor = false;
+                    if (Sb3Here && hwMap != null && !float.IsNaN(floor)) Sb3Wing(tm, centre, u, hu, hv, y0, eave, floor);   // SMALL BUILDINGS 3
+                    if (Sb3Here && wallSlot == Slot.FacadeHouse && !sb10Later) Sb10BoxShrubs(tm, centre, u, v, hu, hv);   // SMALL BUILDINGS 10
+                    Bucket.Tint = tintKeep; return;
+                }
                 HouseRoofEaves(tm, centre, u, v, hu, hv, eave, ridge);
                 var gw = buckets[(int)wallSlot];
                 EmitGableTri(gw, tm, c1, rN, c4, eave, ridge, u);
@@ -13560,7 +13595,7 @@ namespace PSXRacing.City
                 {
                     // its storeys on its own graded pad, its walls down to
                     // the lowest ground at them
-                    floor = CityHouses.Floor(map, c, c, u, hu, hv, out float lo);
+                    floor = CityHouses.Floor(map, c, c, u, hu, hv, out float lo) + Sb10Rise(map, c, hu, hv, h.eaveH);
                     y0 = lo - BuildingSink;
                 }
                 else

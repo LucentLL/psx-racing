@@ -32,7 +32,7 @@ namespace PSXRacing.City
     //  only (a race route's run-off: flag NoCollide), as the boxes behaved.
     //  PSX_CITY_PROPKIT=0: the kit is ignored (the boxes everywhere).
     // ======================================================================
-    public static class CityPropKit
+    public static partial class CityPropKit
     {
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_CITY_PROPKIT") != "0";
 
@@ -47,6 +47,19 @@ namespace PSXRacing.City
             // (RAIL-1219) a level crossing's hardware (Railroad_Crossing_Parts_Model_Brief_2026-12-19.md). CityRail stands the gate
             // assembly today (one per approach, its front toward the driver); the others have their names and numbers kept for them.
             "SM_RxrGateMast_A", "SM_RxrSignalMast_A", "SM_RxrCrossbuckPost_A", "SM_RxrCantilever_A", "SM_RxrRelayCabinet_A", "SM_RxrGateMastDown_A",
+            // (BLDG KIT 12-21) the building pieces, from BldgFirst on (CityPropKit.Bldg.cs)
+            "house_porch_post_square", "house_porch_post_turned", "house_porch_pier", "house_porch_rail",
+            "house_steps_concrete", "house_steps_concrete_rail", "house_steps_concrete_5", "house_steps_concrete_5_rail",
+            "house_steps_brick", "house_steps_brick_rail", "house_steps_brick_5", "house_steps_brick_5_rail",
+            "house_hvac_condenser", "house_window_ac", "house_mailbox_post", "house_roof_vent", "house_satellite_dish", "garage_detached_1car",
+            "church_entry_portico", "church_steeple_small", "church_steeple_medium", "stripcentre_canopy_bay", "stripcentre_rtu",
+            "clt_elizabeth_shops_3", "clt_elizabeth_shops_4", "fastfood_shell_generic", "fastfood_menu_board",
+            // (tools/city/strip_signs.py) the strip centres' shop signs, StripSign0 on
+            "strip_sign_00", "strip_sign_01", "strip_sign_02", "strip_sign_03", "strip_sign_04", "strip_sign_05", "strip_sign_06", "strip_sign_07",
+            "strip_sign_08", "strip_sign_09", "strip_sign_10", "strip_sign_11", "strip_sign_12", "strip_sign_13", "strip_sign_14", "strip_sign_15",
+            "strip_sign_16", "strip_sign_17", "strip_sign_18", "strip_sign_19", "strip_sign_20", "strip_sign_21", "strip_sign_22", "strip_sign_23",
+            // (tools/city/shop_views.py) the rooms behind their glass, StripShop0 on
+            "shop_view_00", "shop_view_01", "shop_view_02", "shop_view_03", "shop_view_04", "shop_view_05", "shop_view_06", "shop_view_07", "shop_view_08", "shop_view_09", "shop_view_10", "shop_view_11",
         };
         public const byte Bench = 0, Bin = 1, PlanterSquare = 2, PlanterHotel = 3, LampTwin = 4, LampAcorn = 5,
                           StatueA = 6, Awning300 = 10, Awning450 = 11, Awning600 = 12, CanopyMetal = 13, CanopyGlass = 14,
@@ -93,6 +106,7 @@ namespace PSXRacing.City
             int n = 0;
             for (int k = 0; k < Names.Length; k++)
             {
+                if (k >= BldgFirst && !BldgOn) continue;
                 var go = Resources.Load<GameObject>(ResourceDir + Names[k]);
                 if (go == null) continue;
                 var kit = new Kit();
@@ -129,10 +143,12 @@ namespace PSXRacing.City
                 kits[k] = kit; n++;
             }
             Debug.Log($"[CityPropKit] {n} of {Names.Length} street-prop models in the kit (Resources/{ResourceDir}); the rest stay boxes");
+            if (BldgLoaded > 0) BldgMaps();
+            if (CityMeshes.SmallBldg3StripOn && CityMeshes.Sb10ParkOn && BldgLoaded > 0) ParkedPrime();
         }
 
         /// <summary>The kit has a model for this kind: the generator writes no boxes for it. Thread-safe after Prime.</summary>
-        public static bool Has(byte kind) => On && primed && kits != null && kind < kits.Length && kits[kind] != null;
+        public static bool Has(byte kind) => (On && primed && kits != null && kind < kits.Length && kits[kind] != null) || (BldgAssume && kind >= BldgFirst);
 
         /// <summary>VERGE-1217: an ornamental lamp post the kit draws (Attach): the street's own post must not stand there too.</summary>
         public static bool DrawsLamp(in Placement q) => (q.kind == LampTwin || q.kind == LampAcorn) && (q.flags & Boxed) == 0 && kits != null && kits[q.kind] != null;
@@ -170,18 +186,30 @@ namespace PSXRacing.City
         {
             if (list == null || list.Count == 0 || kits == null) return;
             List<Placement> drawn = null;
-            foreach (var q in list) if ((q.flags & Boxed) == 0 && q.kind < kits.Length && kits[q.kind] != null) (drawn ??= new List<Placement>()).Add(q);
+            foreach (var q in list) if ((q.flags & Boxed) == 0 && (IsParked(q.kind) || (q.kind < kits.Length && kits[q.kind] != null))) (drawn ??= new List<Placement>()).Add(q);
             if (drawn == null) return;
             var g = new GameObject("Props");
             g.transform.SetParent(root.transform, false);
-            var d = g.AddComponent<PropTileDraw>();
+            PropTileDraw d = null; BldgTileDraw bd = null;
             var origin = root.transform.position;
             GameObject colRoot = null;
             foreach (var q in drawn)
             {
+                if (IsParked(q.kind))   // (SMALL BUILDINGS 10: a parked car, one box to hit)
+                {
+                    var cm = ParkedMatrix(origin, q);
+                    if (bd == null) bd = g.AddComponent<BldgTileDraw>();
+                    bd.AddCar(new ParkedInst { car = q.kind - ParkedFirst, paint = q.tint.b, m = cm, at = origin + q.pos });
+                    if (colRoot == null) { colRoot = new GameObject("PropColliders"); colRoot.layer = solidLayer; colRoot.transform.SetParent(root.transform, false); }
+                    var pg = new GameObject("car"); pg.layer = solidLayer; pg.transform.SetParent(colRoot.transform, false);
+                    pg.transform.SetPositionAndRotation(cm.MultiplyPoint3x4(new Vector3(0f, 0.78f, 0f)), cm.rotation);
+                    pg.AddComponent<BoxCollider>().size = new Vector3(1.76f, 1.2f, 4.5f);
+                    continue;
+                }
                 var kit = kits[q.kind];
                 var m = Matrix(origin, q, kit);
-                d.Add(q.kind, m, q.tint, origin + q.pos);
+                if (q.kind >= BldgFirst) { if (bd == null) bd = g.AddComponent<BldgTileDraw>(); bd.Add(q.kind, m, origin + q.pos); }   // (BLDG KIT) the shared driver
+                else { if (d == null) d = g.AddComponent<PropTileDraw>(); d.Add(q.kind, m, q.tint, origin + q.pos); }
                 if ((q.flags & NoCollide) != 0 || kit.col.Count == 0) continue;
                 if (colRoot == null) { colRoot = new GameObject("PropColliders"); colRoot.layer = solidLayer; colRoot.transform.SetParent(root.transform, false); }
                 foreach (var (c, size) in kit.col)
@@ -191,13 +219,14 @@ namespace PSXRacing.City
                     cg.transform.position = m.MultiplyPoint3x4(c);
                     cg.transform.rotation = Quaternion.Euler(0f, q.yaw, 0f);
                     var bc = cg.AddComponent<BoxCollider>();
-                    bc.size = Vector3.Scale(size, new Vector3(m.GetColumn(0).magnitude, 1f, 1f));
+                    bc.size = Vector3.Scale(size, new Vector3(m.GetColumn(0).magnitude, m.GetColumn(1).magnitude, m.GetColumn(2).magnitude));
                 }
             }
         }
 
         static Matrix4x4 Matrix(Vector3 origin, in Placement q, Kit kit)
         {
+            if (q.kind >= BldgFirst) return BldgMatrix(origin, q, kit.width);
             float sx = q.length > 0f ? q.length / kit.width : 1f;
             return Matrix4x4.TRS(origin + q.pos, Quaternion.Euler(0f, q.yaw, 0f), new Vector3(sx, 1f, 1f));
         }

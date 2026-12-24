@@ -133,8 +133,8 @@ namespace PSXRacing.City
         /// <summary>The world streaming now, for the FPS overlay's CITY line
         /// (null outside Charlotte).</summary>
         public static CityWorld Active { get; private set; }
-        void OnEnable() => Active = this;
-        void OnDisable() { if (Active == this) Active = null; }
+        void OnEnable() { Active = this; CityMeshes.Sb3PaintLamp(); }
+        void OnDisable() { if (Active == this) Active = null; Shader.SetGlobalFloat("_PSXPaintLamp", 0f); }
 
         // ---- THE COURSE, LOADED BEFORE THE START (owner, 2026-11-02: "Load
         // times are fine if the end result is seamless courses like Dirty
@@ -525,6 +525,7 @@ namespace PSXRacing.City
         // Derived once per process, like the map itself: leaving for the menu
         // and driving back out should not re-place 40,000 buildings.
         static CityMap cachedFor;
+        static bool cachedHouses;
         static Dictionary<long, List<CityBuildings.B>> cachedBuildings;
         static CityMeshes.Trims cachedTrims;
         /// <summary>The trims and building table every tile build reads (set
@@ -609,9 +610,9 @@ namespace PSXRacing.City
             CityPropKit.Prime();   // cars-props-1217: the street-prop kit, before any tile is built
             Map = CityMap.Get();
             if (Map == null) { enabled = false; return; }
-            if (cachedFor != Map)
+            if (cachedFor != Map || cachedHouses != CityMeshes.SmallBldg3On)   // (SMALL BUILDINGS 10: the frontage differs by the houses' letter)
             {
-                cachedFor = Map;
+                cachedFor = Map; cachedHouses = CityMeshes.SmallBldg3On;
                 cachedTrims = TrimsFor(Map);
                 cachedBuildings = CityBuildings.Precompute(Map);
             }
@@ -1543,7 +1544,8 @@ namespace PSXRacing.City
             {
                 foreach (var b in lots)
                 {
-                    if (b.kind == 0) continue;
+                    if (b.kind == 0 || b.gone) continue;
+                    if (CityMeshes.SmallBldg3On && b.kind == CityProps.House) continue;   // SMALL BUILDINGS 3: the tile draws this lot's house
                     var prefab = CityProps.CityPrefab(b.kind);
                     if (prefab == null) continue;
                     var def = CityProps.Defs[b.kind];
@@ -2155,7 +2157,9 @@ namespace PSXRacing.City
         /// cobra-head's: uptown's acorn posts are pedestrian lamps, lower and a
         /// fraction of the wattage, and there are twice as many of them.</summary>
         public const float AcornLightGain = 0.25f;
-        static float LampGain(CityMeshes.Lamp l) => l.kind == CityMeshes.LampAcorn ? AcornLightGain : l.kind == CityMeshes.LampTwin ? AcornLightGain * 1.5f : l.kind == CityMeshes.LampDeck ? DeckLightGain : 1f;
+        static float LampGain(CityMeshes.Lamp l) => l.kind == CityMeshes.LampAcorn ? AcornLightGain : l.kind == CityMeshes.LampTwin ? AcornLightGain * 1.5f : l.kind == CityMeshes.LampDeck ? DeckLightGain : l.kind == CityMeshes.LampWall ? WallLightGain : 1f;
+        /// <summary>A plant's wall pack (BLDGCLT 12-23): a 150 W sodium lamp at 4 m, a third of a cobra-head.</summary>
+        const float WallLightGain = 0.32f;
         /// <summary>A parking deck's ceiling fixture or roof pole (2026-10-05):
         /// a fluorescent strip, dimmer than a cobra-head; 0.6 with the
         /// ceilings concrete burnt the night interior white (the field is flat:

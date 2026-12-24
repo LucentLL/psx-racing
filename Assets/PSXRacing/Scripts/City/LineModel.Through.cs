@@ -424,7 +424,7 @@ namespace PSXRacing.City
                     foreach (int fi in list)
                     {
                         var f = map.footprints[fi];
-                        if (f.replaced || f.style == 3 || f.gable || f.pts == null || f.pts.Length < 3) continue;
+                        if (f.replaced || f.GroundHouse || f.gable || f.pts == null || f.pts.Length < 3) continue;
                         float reach = r + Mathf.Sqrt(f.hu * f.hu + f.hv * f.hv) + 1f;
                         if ((f.centre - p).sqrMagnitude > reach * reach) continue;
                         var pts = f.pts;

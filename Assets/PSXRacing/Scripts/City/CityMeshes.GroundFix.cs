@@ -290,8 +290,8 @@ namespace PSXRacing.City
             for (; gfK < list.Count; gfK++, gfRow = -1)
             {
                 var f = map.footprints[list[gfK]];
-                if (f.pts == null || f.pts.Length < 3 || f.hidden || f.part || f.replaced || f.propKind != 0 || f.landmark != 0 ||
-                    f.minH > 0.01f || f.h < 2.5f || f.style == 3 || f.gable) continue;
+                if (f.pts == null || f.pts.Length < 3 || f.hidden || f.part || f.replaced || f.GroundProp || f.landmark != 0 ||
+                    f.minH > 0.01f || f.h < 2.5f || f.GroundHouse || f.gable) continue;
                 if (CityDecks.ForFootprint(list[gfK]) != null) continue;
                 float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
                 foreach (var p in f.pts) { x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.y); z1 = Mathf.Max(z1, p.y); }
@@ -558,8 +558,8 @@ namespace PSXRacing.City
             foreach (int fi in list)
             {
                 var f = map.footprints[fi];
-                if (f.pts == null || f.pts.Length < 3 || f.hidden || f.part || f.replaced || f.propKind != 0 || f.landmark != 0 ||
-                    f.minH > 0.01f || f.h < 2.5f || f.style == 3 || f.gable) continue;
+                if (f.pts == null || f.pts.Length < 3 || f.hidden || f.part || f.replaced || f.GroundProp || f.landmark != 0 ||
+                    f.minH > 0.01f || f.h < 2.5f || f.GroundHouse || f.gable) continue;
                 if (CityDecks.ForFootprint(fi) != null) continue;   // a parking deck stands open on its columns
                 gfFoot.Add(fi);   // (the exact test's outlines)
                 float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;

@@ -22,6 +22,26 @@ namespace PSXRacing.EditorTools
     public static class PCLook
     {
         static CityMeshTrees trees;
+        static CityWorld treesWorld;
+        static readonly List<MeshForest> drawn = new List<MeshForest>();
+        /// <summary>Other draws a tool queues by hand for each request of a picture (BLDGCLT: the instanced building pieces).</summary>
+        public static System.Action<Camera> Also;
+
+        /// <summary>The next picture has no trees (a staged close-up: the caller has hidden their renderers).</summary>
+        public static void NoTrees() => drawn.Clear();
+
+        /// <summary>Hook the mesh forest to this city. A tile that stood up before the hook has its trees as cards for good, so the
+        /// tiles are built again (BLDGCLT, 12-21: the second scene of a run kept the first one's forest - cards everywhere).
+        /// Call it with the first eye, before the first picture of every opened scene; it is free after that.</summary>
+        public static bool HookTrees(CityWorld world, Vector3 eye, int ring = 2)
+        {
+            if (world == null || treesWorld == world && trees != null) return trees != null;
+            MeshForest.MeshTreesOn = true;
+            trees = CityMeshTrees.EnsureFor(world); treesWorld = world;
+            if (trees == null) return false;
+            world.DropAll(); world.EnsureRing(eye, ring);
+            return true;
+        }
 
         /// <summary>Turn the tier on for this editor process, stamp every material in memory, and say in one line what is
         /// really on. False (and a warning) when this project cannot show the PC picture.</summary>
@@ -50,15 +70,16 @@ namespace PSXRacing.EditorTools
         {
             int n = 0;
             MeshForest.MeshTreesOn = true;
+            drawn.Clear();
             if (world != null)
             {
-                if (trees == null) trees = CityMeshTrees.EnsureFor(world);
+                if (trees == null || treesWorld != world) { trees = CityMeshTrees.EnsureFor(world); treesWorld = world; }
                 if (pos.HasValue) world.EnsureRing(pos.Value, ring);
-                if (trees != null) { trees.Flush(); trees.Forest.DrawNow(cam); n++; }
+                if (trees != null) { trees.Flush(); trees.Forest.DrawNow(cam); drawn.Add(trees.Forest); n++; }
                 PSXTexDecode.StampAll();
             }
             else
-                foreach (var f in Object.FindObjectsByType<MeshForest>(FindObjectsSortMode.None)) { f.DrawNow(cam); n++; }
+                foreach (var f in Object.FindObjectsByType<MeshForest>(FindObjectsSortMode.None)) { f.DrawNow(cam); drawn.Add(f); n++; }
             return n;
         }
 
@@ -74,10 +95,13 @@ namespace PSXRacing.EditorTools
             {
                 cam.aspect = w / (float)h;
                 if (occlusion) CarDotsShots.PlayerAO.Set(true);
+                // (a picture is two requests; the first spends the draws queued by hand)
+                CarDotsShots.BeforeRequest = c => { foreach (var f in drawn) if (f != null) f.DrawNow(c); Also?.Invoke(c); };
                 return CarDotsShots.Render(cam, output, true);
             }
             finally
             {
+                CarDotsShots.BeforeRequest = null;
                 if (occlusion) CarDotsShots.PlayerAO.Restore();
                 CarDotsShots.W = wasW; CarDotsShots.H = wasH;
                 cam.aspect = wasAspect;

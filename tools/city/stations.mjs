@@ -137,6 +137,16 @@ const TRUCK_LAYOUT_COST = 20;  // a truck stop without its truck canopy
 const DISPLACED_M = 25;       // a station standing this far from OSM's own (canopy or shop) is listed as a misfit
 const DISPLACED_TRUCK_M = 45; // (a truck stop's lot is big: its car fuel may be this far from the lot's middle)
 const isMisfit = st => st.placed && st.displaced > (st.cls === 'truck' ? DISPLACED_TRUCK_M : DISPLACED_M);
+// THE CANOPY'S DISTANCE FROM THE ROAD (2026-12-22, agent BLDGCLT). The model's canopy starts 3.43 m behind the lot's front line,
+// so a lot laid straight on the walk puts it 6.1 m from the pavement: a quarter of the city's stations stood under 10 m. Six
+// stations measured on the county's aerial (E Woodlawn, Park Rd, Old Pineville Rd, N Sharon Amity, Central Av): 14.6, 19.1, 7.7,
+// 15.5, 18.0, 30.8 m, median 17; the 127 canopies OSM outlined: 9 / 13 / 19 / 26 / 33 m (10th to 90th), and
+// on deep land no nearer or further than on 50 m of it. A canopy OSM drew keeps its own distance; one it did not is given one
+// of the measured spread (CANOPY_SPREAD, by its place, so no two neighbours match), at most CANOPY_SHARE of the land's depth
+// behind the road. Every metre short of it costs, so a lot too shallow for it stays where it fits.
+const CANOPY_SPREAD = [8, 11, 14, 16, 17.5, 19, 21, 24, 28, 31], CANOPY_SHARE = 0.34, DEPTH_MAX_M = 90;
+const SHORT_COST = 2.0;   // a metre too near the road, against a metre from OSM's shop (or canopy)
+const canopyOld = !args.includes('--canopy');   // --canopy: this rule, into charlotte_fuel2.bytes (the game reads it with the letter g of PSX_CITY_SMALLBLDG3)
 /// How far behind the walk a lot may stand (its driveways then run on to it): OSM puts some
 /// stations well back from the only street the city has near them.
 const BACKS = [0, 2, 4, 6, 9, 12, 16, 22, 30, 40, 50];
@@ -169,7 +179,8 @@ const dem = parseDem(readFileSync(join(RES, 'charlotte_dem.bytes')));
 // PFUL's header carries the graph hash and the footprints' CRC the stations were
 // made for: their edge indices, curb cuts and replaced boxes point into THAT data.
 const hex = v => '0x' + (v >>> 0).toString(16).padStart(8, '0');
-const SHIPPED = join(RES, 'charlotte_fuel.bytes');
+const FILE = args.includes('--canopy') ? 'charlotte_fuel2.bytes' : 'charlotte_fuel.bytes';
+const SHIPPED = join(RES, FILE);
 const stamp = { hash: city.storedHash >>> 0, crc: crc32(bldBytes) >>> 0 };
 const staleWhy = (() => {
   if (!existsSync(SHIPPED)) return ['Resources/charlotte_fuel.bytes is missing'];
@@ -668,6 +679,41 @@ function canopyAxis(canopies) {
   return best;
 }
 
+/// How far the land runs back from road e's pavement at arc s, on that side: to the first other road, building (not the
+/// station's own), or creek, DEPTH_MAX_M at most; the median of three lines 9 m apart.
+function landDepth(e, s, side, own) {
+  const out = [];
+  for (const du of [-9, 0, 9]) {
+    const p = pointAt(e, Math.max(0, Math.min(e.length, s + du)));
+    const vx = side > 0 ? -p.tz : p.tz, vz = side > 0 ? p.tx : -p.tx;
+    let d = halfOf(e) + 4;
+    walk: for (; d < DEPTH_MAX_M + halfOf(e); d += 2) {
+      const x = p.x + vx * d, z = p.z + vz * d;
+      for (const si of segGrid.near(x - 20, z - 20, x + 20, z + 20)) {
+        const g = segs[si], o = city.edges[g[4]];
+        if (o.index === e.index || o.tunnel || (o.name && o.name === e.name)) continue;
+        if (segDist(x, z, g[0], g[1], g[2], g[3]) < halfOf(o) + 1) break walk;
+      }
+      for (const fi of fpGrid.near(x, z, x, z)) if (!own.has(fi) && inRing(fps[fi].pts, x, z)) break walk;
+      for (const wi of waterGrid.near(x - 12, z - 12, x + 12, z + 12)) { const w = waterSegs[wi]; if (segDist(x, z, w[0], w[1], w[2], w[3]) < w[4] + 2) break walk; }
+    }
+    out.push(d - halfOf(e));
+  }
+  return out.sort((a, b) => a - b)[1];
+}
+/// How far from road e's pavement the station's canopy belongs.
+function canopyWant(e, pj, canopies, own, core) {
+  if (canopies.length) {
+    let g = Infinity;
+    for (const r of canopies[0].rings) for (const [x, z] of r) g = Math.min(g, project(e, x, z).d - halfOf(e));
+    if (g > 0 && g < 60) return { want: g, w: SHORT_COST, depth: landDepth(e, pj.s, pj.side, own) };
+  }
+  const D = landDepth(e, pj.s, pj.side, own);
+  let h = (Math.imul(Math.round(core.x), 73856093) ^ Math.imul(Math.round(core.z), 19349663)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0; h = (h ^ (h >>> 15)) >>> 0;
+  return { want: Math.max(CANOPY_SPREAD[0], Math.min(CANOPY_SPREAD[h % CANOPY_SPREAD.length], CANOPY_SHARE * D)), w: SHORT_COST, depth: D };
+}
+
 /// THE FRONTAGE PLACEMENT: the layouts in order, each mirrored or not, slid along the road
 /// and set back from it; the first layout that fits anywhere, at its cheapest place.
 function placeOnFrontage(fs, fr, own, core, canopies, kiosks, truckWant) {
@@ -702,6 +748,7 @@ function placeOnFrontage(fs, fr, own, core, canopies, kiosks, truckWant) {
   // (the canopy alone pays most: it is the model without its shop)
   let best = null, lastWhy = '';
   const frs = fr.slice(0, 2);
+  const wants = canopyOld ? null : frs.map(f => canopyWant(f.e, project(f.e, core.x, core.z), canopies, own, core));
   for (let ti = 0; ti < tries.length; ti++) {
     const [kind, n] = tries[ti];
     const layoutCost = ti * LAYOUT_STEP + (kind === 2 ? CANOPY_ALONE_COST : 0) + (truckWant && kind !== 3 ? TRUCK_LAYOUT_COST : 0);
@@ -720,14 +767,15 @@ function placeOnFrontage(fs, fr, own, core, canopies, kiosks, truckWant) {
             const off = frontLine(e) + back;
             const F = { ox: p.x + vx * off, oz: p.z + vz * off, ux, uz, vx, vz };
             // the cost first (cheap), the checks (dear) only for a candidate that could win
-            const cost = costOf(F, L, canopies, kioskAt, core) + 0.25 * back + (fcand === frs[0] ? 0 : 6) + layoutCost;
+            let cost = costOf(F, L, canopies, kioskAt, core) + 0.25 * back + (fcand === frs[0] ? 0 : 6) + layoutCost;
+            if (wants) { const q = wants[frs.indexOf(fcand)]; cost += q.w * Math.max(0, q.want - (off + CAN_V0 - halfOf(e))); }
             if (best && cost >= best.cost) continue;
             const why = test(F, L, own, e);
             if (why) { lastWhy = why; continue; }
             // a way in: at least one driveway the rules allow
             const D = driveways({ F, L, e, back }, fr, own);
             if (!D.drives.length) { lastWhy = 'no driveway (junctions, buildings, other roads in the way)'; continue; }
-            best = { cost, kind, n, mirror, back, slide, F, L, e, s, side: pj.side, D };
+            best = { cost, kind, n, mirror, back, slide, F, L, e, s, side: pj.side, D, want: wants && wants[frs.indexOf(fcand)] };
           }
         }
       }
@@ -939,7 +987,7 @@ for (const fs of clusterList) {
     stations.push(rec);
     continue;
   }
-  Object.assign(rec, { placed: true, kind: best.kind, n: best.n, mirror: best.mirror, back: best.back, slide: best.slide, F: best.F, L: best.L, e: best.e, s: best.s, side: best.side, cost: best.cost });
+  Object.assign(rec, { placed: true, kind: best.kind, n: best.n, mirror: best.mirror, back: best.back, slide: best.slide, F: best.F, L: best.L, e: best.e, s: best.s, side: best.side, cost: best.cost, want: best.want || null });
   placedLots.push(rectWorld(best.F, best.L.lot));
   // the buildings the model stands in place of: its own, where the lot covers them
   // (a part of the model stands on it, or the station's lot covers half of it; else it stays)
@@ -1052,7 +1100,7 @@ if (jsonOut) {
     note: 'stations.mjs --json: the station table (world metres, x east, z north). OSM data (c) OpenStreetMap contributors, ODbL 1.0.',
     bbox: BIZ.bbox, uptown: UPTOWN,
     stations: stations.map(st => ({
-      x: st.F.ox, z: st.F.oz, yaw: yawOf(st), cls: st.cls, placed: st.placed, whyNot: st.whyNot || null, layout: LAYOUT_NAME[st.kind], modules: st.n, mirror: st.mirror,
+      x: st.F.ox, z: st.F.oz, yaw: yawOf(st), cls: st.cls, placed: st.placed, whyNot: st.whyNot || null, layout: LAYOUT_NAME[st.kind], modules: st.n, want: st.want || null, mirror: st.mirror,
       corner: st.corner, relief: +st.relief.toFixed(2), place: st.place, displaced: +(st.displaced || 0).toFixed(1), frontage: nameOf(st.e), frontRank: st.e.rank, osm: st.features,
       lot: rectWorld(st.F, st.L.lot), parts: st.L.parts.map(p => ({ kind: p[0], ring: rectWorld(st.F, p.slice(1)) })),
       drives: st.drives.map(d => ({ mx: d.mx, mz: d.mz, dx: d.dx, dz: d.dz, half: d.half, len: d.len, edge: d.edge, s: d.s, side: d.side })),
@@ -1073,4 +1121,4 @@ if (check) {
                    : 'STATIONS CHECK: DIFFERS from ' + SHIPPED + ' (same roads and footprints: the rules or the inputs changed)');
   process.exitCode = same ? 0 : 1;
 }
-if (outDir) { mkdirSync(outDir, { recursive: true }); writeFileSync(join(outDir, 'charlotte_fuel.bytes'), bytes); console.log('wrote ' + join(outDir, 'charlotte_fuel.bytes')); }
+if (outDir) { mkdirSync(outDir, { recursive: true }); writeFileSync(join(outDir, FILE), bytes); console.log('wrote ' + join(outDir, FILE)); }

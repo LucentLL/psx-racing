@@ -155,3 +155,5 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 /Assets/PSXRacing/Generated/CTB_*
 /Assets/PSXRacing/Resources/CityTreeKit.asset
 /Assets/PSXRacing/Resources/CityTreeKit.asset.meta
+# made by BldgKeepGround.Bake from the staged roads at every city bake
+/Assets/PSXRacing/Resources/charlotte_keepground.bytes*

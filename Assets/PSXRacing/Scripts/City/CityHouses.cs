@@ -43,7 +43,7 @@ namespace PSXRacing.City
     ///
     /// PSX_CITY_HOUSEPADS=0 / PSX_CITY_DRIVEWAYS=0 turn either off.
     /// </summary>
-    public static class CityHouses
+    public static partial class CityHouses
     {
         public static bool PadsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_HOUSEPADS") != "0";
         public static bool DrivewaysOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVEWAYS") != "0";
@@ -152,6 +152,7 @@ namespace PSXRacing.City
             if (map == mapB && trims == trimsB && buildings == bldB) return;
             mapB = map; trimsB = trims; bldB = buildings;
             tiles.Clear(); order.Clear(); natCache.Clear(); fanReach.Clear();
+            KeepLoad(map);
         }
         public static bool Bound => mapB != null;
         /// <summary>(DRIVES-1221 tools) Forget every decided house, pad and driveway (a generator switch flipped in-process).</summary>
@@ -200,9 +201,12 @@ namespace PSXRacing.City
                 {
                     var f = map.footprints[fi];
                     if (f.replaced) continue;   // a filling station stands there instead (its lot is below)
-                    byte kind = f.propKind != 0 ? (byte)0 : f.gable ? (byte)1 : f.style == 3 ? (byte)2 : (byte)0;
+                    byte kind = f.GroundProp ? (byte)0 : f.gable ? (byte)1 : f.GroundHouse ? (byte)2 : (byte)0;
                     Add(t, new House { kind = kind, c = f.centre, u = f.u, hu = f.hu, hv = f.hv }, ref idx);
                 }
+            // (a made-up shop the lots' rule took away goes on keeping the yards' houses off its place)
+            if (CityBuildings.LeftOut.TryGetValue(TKey(tx, tz), out var gone))
+                foreach (var b in gone) Add(t, new House { kind = 0, c = b.pos, u = new Vector2(Mathf.Cos(b.yaw), -Mathf.Sin(b.yaw)), hu = b.w * 0.5f, hv = b.d * 0.5f }, ref idx);
             if (bldB != null && bldB.TryGetValue(TKey(tx, tz), out var lots))
                 foreach (var b in lots)
                 {
@@ -314,6 +318,7 @@ namespace PSXRacing.City
                     if (fillSegs.Count > 0) continue;
                     if (map.NearRavine(c, CityMeshes.RavineClearM) || map.InLake(c)) continue;
                     if (OnRealSite(map, c, 10f)) continue;
+                    if (CityMeshes.SmallBldg3On && ProcBuildingNear(map, c, 6.5f)) continue;   // (SMALL BUILDINGS 10: the frontage houses stand further back now)
 
                     float hu = 4.6f + Hash01(gx, gz, 4) * 2.2f;   // half length, along the street
                     float hv = 3.8f + Hash01(gx, gz, 5) * 1.6f;   // half depth
@@ -517,10 +522,28 @@ namespace PSXRacing.City
                     if (r.up < upMin) upMin = r.up;
                     if (r.lo > loMax) loMax = r.lo;
                 }
+            bool keep = KeepNear(map, h, out float ktop); if (keep && ktop > loMax) loMax = ktop;   // (the floor stands over the kept ground)
             if (loMax <= upMin) P = Mathf.Clamp(P, loMax, upMin);
             else P = Mathf.Min(P, upMin);
+            if (CityMeshes.SmallBldg3On && h.kind != StationKind && !keep) P += LawnUp(map, h);   // SMALL BUILDINGS 10 (each corner keeps its own road limit: Lattice)
             h.pad = P;
             return h.pad;
+        }
+
+        /// <summary>SMALL BUILDINGS 10 (PSX_CITY_SMALLBLDG3=h): how much higher than its street a house's lawn lies. The 30 m height
+        /// grid under the lots is as flat as the road; in the street references of ordinary Charlotte (2026-12-22) the lawn climbs
+        /// from the back of the sidewalk to the house by half a metre to a metre and a half. By the distance from the pavement to
+        /// the front wall (a slope of about 1 in 6 past the walk), and by the street: neighbours lie at one height.</summary>
+        static float LawnUp(CityMap map, House h)
+        {
+            if (h.street < 0) return 0f;
+            var e = map.edges[h.street];
+            float d = Vector2.Distance(h.c + h.faceN * h.faceDepth, e.PointAt(h.streetS)) - e.HalfMax;
+            float up = Mathf.Min(0.95f, 0.16f * (d - 4.5f));
+            if (up < 0.1f) return 0f;
+            int k = 17;
+            if (string.IsNullOrEmpty(e.name)) k = e.index; else foreach (char ch in e.name) k = unchecked(k * 31 + ch);
+            return up * (0.45f + 0.70f * Hash01(k, 401, 3));
         }
 
         static readonly List<House> near = new List<House>(64);
@@ -536,6 +559,7 @@ namespace PSXRacing.City
         {
             if (map != mapB) return CityElevation.GroundY(map, ix * LatCell, iz * LatCell);
             var r = Rec(map, ix, iz);
+            if (Kept(map, ix, iz, r.nat, out float ky)) return ky;   // SMALL BUILDINGS (CityHouses.Keep.cs): the ground the rail, a noise wall or a bridge stands on
             if (!PadsOn || r.carve) return r.nat;   // a creek's or a lake's banks keep their land
             var p = new Vector2(ix * LatCell, iz * LatCell);
             var best = Owner(p, out float bestD);

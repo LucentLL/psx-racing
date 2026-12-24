@@ -35,6 +35,9 @@ namespace PSXRacing.City
             /// <summary>Non-unit for a prefab fitted onto a real footprint —
             /// a pack tower stretched to the lot it stands on. Zero means one.</summary>
             public Vector3 scale;
+            /// <summary>SMALL BUILDINGS 12: a pack tower its corrected height took away (CityMeshes.Feet.cs): no model stands here, but the lots,
+            /// yards, lamps and signs keep reading its place, so the ground is the same with the correction and without.</summary>
+            public bool gone;
         }
 
         public const float TileSize = 256f;
@@ -49,7 +52,14 @@ namespace PSXRacing.City
             int placed = 0;
             // LOW-RISE CLASSES (CityMeshes.LowRise.cs): the real buildings' classes and heights, before anything reads them
             CityMeshes.LowRiseApply(map);
-            int frontRemoved = 0, frontLowered = 0;
+            CityMeshes.FeetApply(map);   // SMALL BUILDINGS 10 (letter f): the import's feet read as metres
+            CityMeshes.FlatUseApply(map);   // SMALL BUILDINGS 14 (letter a): flats the export took for shops
+            CityMeshes.KindsApply(map);   // SMALL BUILDINGS 17 (letter k): what the other "shops" are
+            CityMeshes.FlatsApply(map);   // SMALL BUILDINGS 11: the complexes of flats
+            CityMeshes.LgKnownApply(map);   // SMALL BUILDINGS 13 (letter l)
+            CityMeshes.Sb3StripHeights(map);   // SMALL BUILDINGS 3 (PSX_CITY_SMALLBLDG3=s): a strip centre is one storey
+            LeftOut.Clear(); CityMeshes.Sb12BoxBegin();
+            int frontRemoved = 0, frontLowered = 0, frontHomes = 0;
 
             // city fuel r1: the filling stations' lots claim their cells
             // before anything else stands (a restaurant, a store, a house)
@@ -87,6 +97,16 @@ namespace PSXRacing.City
                         byte kind = PickProp(e, distUp, e.index,
                             slot * 2 + (side + 1) / 2, ref bw, ref bd, ref bh);
 
+                        // SMALL BUILDINGS 10 (PSX_CITY_SMALLBLDG3=h): a wide road is not a shopping street by its lanes. Of the
+                        // suburbs' 200 km of four lanes and more 76 in 100 metres run past no commercial, retail or industrial land
+                        // (E Woodlawn, Sharon, Sardis, Park Road): brick ranches stand there, well back, not shop boxes.
+                        bool sb10Ranch = CityMeshes.SmallBldg3On && !gable && distUp >= 2600f && e.cls <= 3 && !CityProps.IsHome(kind) && Sb10Homes(map, e, at, side);
+                        if (sb10Ranch)
+                        {
+                            float q1 = Hash01(e.index, slot * 2 + (side + 1) / 2, 21), q2 = Hash01(e.index, slot * 2 + (side + 1) / 2, 22), q3 = Hash01(e.index, slot * 2 + (side + 1) / 2, 23);
+                            kind = 0; gable = true; bh = 4.3f + q3 * 1.0f; bw = 11.5f + q1 * 5.5f; bd = 7.8f + q2 * 2.4f; frontHomes++;
+                        }
+
                         float step = bw + 6f + Hash01(e.index, slot, 3) * 10f;
 
                         if (Hash01(e.index, slot, 4) > keepP) { at += step; continue; }
@@ -96,6 +116,9 @@ namespace PSXRacing.City
                         var nrm = new Vector2(-tan.y, tan.x) * side;
                         float setback = e.HalfMax + 4f + bd * 0.5f
                                       + Hash01(e.index, slot, 5) * 5f;
+                        // (SMALL BUILDINGS 10: a front yard: 13 to 18 m on the wide roads, 7 to 10.5 m on a house street, as measured from the air)
+                        if (CityMeshes.SmallBldg3On && gable && kind == 0)
+                            setback = e.HalfMax + bd * 0.5f + (sb10Ranch ? 13f + Hash01(e.index, slot, 5) * 5f : 7f + Hash01(e.index, slot, 5) * 3.5f);
                         var c = p + nrm * setback;
 
                         // The real buildings own the core.
@@ -152,6 +175,13 @@ namespace PSXRacing.City
                         };
                         int tx = Mathf.FloorToInt(c.x / TileSize), tz = Mathf.FloorToInt(c.y / TileSize);
                         long key = TileKey(tx, tz);
+                        FrontageLog?.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0.0}\t{2:0.0}\t{3:0.0}\t{4:0.000}\t{5:0.0}\t{6}\t{7}\t{8}\t{9}\t{10}", c.x, c.y, bw, bd, b.yaw, bh, style, kind, b.gable ? 1 : 0, e.cls, e.name));
+                        // SMALL BUILDINGS 12 (letter s): a made-up shop on a real store's car park
+                        if (!b.gable && !CityProps.IsHome(kind) && CityMeshes.Sb12BoxOut(map, c, nrm, bw, bd))
+                        {
+                            if (!LeftOut.TryGetValue(key, out var gone)) LeftOut[key] = gone = new List<B>(4);
+                            gone.Add(b); at += step; continue;
+                        }
                         if (!byTile.TryGetValue(key, out var list)) byTile[key] = list = new List<B>(24);
                         list.Add(b);
                         placed++;
@@ -160,14 +190,25 @@ namespace PSXRacing.City
                     }
                 }
             }
-            FrontageReport = $"frontage boxes: {placed} placed; low-rise rule (PSX_CITY_LRFRONTAGE {(FrontageRuleOn ? "on" : "off")}): {frontRemoved} removed within {HouseClearM:0} m of a mapped house, {frontLowered} lowered to two storeys";
+            FrontageReport = $"frontage boxes: {placed} placed;{CityMeshes.Sb12BoxReport} low-rise rule (PSX_CITY_LRFRONTAGE {(FrontageRuleOn ? "on" : "off")}): {frontRemoved} removed within {HouseClearM:0} m of a mapped house, {frontLowered} lowered to two storeys";
             Debug.Log($"[City] buildings placed: {placed} (+{landmarks} restaurants, {towers} pack towers on real lots, {map.footprints.Length} footprints; {map.stations.Length} filling stations claimed {stationCells} cells); {FrontageReport}");
             return byTile;
+        }
+
+        /// <summary>SMALL BUILDINGS 10: is this side of the road homes' land? No commercial, retail or industrial parcel 12 or 30 m behind the pavement.</summary>
+        static bool Sb10Homes(CityMap map, CityMap.Edge e, float at, int side)
+        {
+            var t = e.TangentAt(at); var n = new Vector2(-t.y, t.x) * side; var p = e.PointAt(at);
+            return CityMeshes.ParcelKindForTools(map, p + n * (e.HalfMax + 12f), out _) == 0 && CityMeshes.ParcelKindForTools(map, p + n * (e.HalfMax + 30f), out _) == 0;
         }
 
         /// <summary>PSX_CITY_LRFRONTAGE=0: the frontage boxes as they were (a 3-storey block among ranches).</summary>
         public static bool FrontageRuleOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LRFRONTAGE") != "0";
         public static string FrontageReport = "";
+        /// <summary>Not null: Precompute writes one line per generated building into it (Editor/BldgSimDump.cs).</summary>
+        public static List<string> FrontageLog;
+        /// <summary>SMALL BUILDINGS 12: the generated shop boxes that stood on a real car park (CityMeshes.Sb12BoxOut), by tile: not drawn, their places kept.</summary>
+        public static readonly Dictionary<long, List<B>> LeftOut = new Dictionary<long, List<B>>();
         const float HouseClearM = 60f, TwoStoreyM = 7.6f;
 
         /// <summary>A mapped house (OSM: a style-3 or gabled footprint) within <paramref name="r"/> m of p.</summary>
@@ -183,7 +224,7 @@ namespace PSXRacing.City
                     foreach (int fi in list)
                     {
                         var f = map.footprints[fi];
-                        if (f.style != 3 && !f.gable) continue;
+                        if (!f.GroundHouse && !f.gable) continue;   // (SMALL BUILDINGS 12: a corrected height moves no box, so no ground)
                         float reach = r + Mathf.Max(f.hu, f.hv);
                         if ((f.centre - p).sqrMagnitude < reach * reach) return true;
                     }
@@ -212,11 +253,13 @@ namespace PSXRacing.City
                 // them, or a named landmark (lib/parts.mjs's table)
                 if (f.noSwap || f.hidden || f.part) continue;
                 if (CityDecks.ForFootprint(i) != null) continue;   // a listed parking deck is drawn as one
-                if (f.style > 1 || f.gable) continue;
+                // (a height that was feet: no pack tower any more, but the ground stays as it was laid for one: CityMap.Footprint.propGround)
+                float fh = f.feetH0 > 0f ? f.feetH0 : f.h;
+                if ((f.wasStyle == 255 ? f.style : f.wasStyle) > 1 || f.gable) continue;
                 // skyline tops (2026-10-16; owner: "City should reflect actual
                 // Charlotte buildings"): a tower of 40 m and more stays its
                 // own OSM massing with the rooftop kit, never a pack model
-                if (f.h < 30f || f.h >= CityMeshes.RoofKitMinH) continue;
+                if (fh < 30f || fh >= CityMeshes.RoofKitMinH) continue;
                 float wide = f.hv * 2f, deep = f.hu * 2f;
                 if (wide < 20f || deep > 72f || deep / wide > 1.35f) continue;
                 if (Hash01(i, 0, 31) > 0.55f) continue;
@@ -225,24 +268,25 @@ namespace PSXRacing.City
                 for (int k = 0; k < CityProps.TowerCount; k++)
                 {
                     var def = CityProps.Defs[(byte)(CityProps.Tower0 + k)];
-                    float sx = wide / def.w, sz = deep / def.d, sy = f.h / def.h;
+                    float sx = wide / def.w, sz = deep / def.d, sy = fh / def.h;
                     if (sx < 0.72f || sx > 1.4f || sz < 0.72f || sz > 1.4f || sy < 0.72f || sy > 1.4f) continue;
                     float err = Mathf.Abs(Mathf.Log(sx)) + Mathf.Abs(Mathf.Log(sz)) + Mathf.Abs(Mathf.Log(sy)) * 1.5f;
                     if (err < bestErr) { bestErr = err; best = (byte)(CityProps.Tower0 + k); bestScale = new Vector3(sx, sy, sz); }
                 }
                 if (best == 0) continue;
-                f.propKind = best;
+                bool gone = f.feetH0 > 0f;
+                if (gone) f.propGround = best; else f.propKind = best;
                 var b = new B
                 {
                     pos = f.centre,
                     yaw = Mathf.Atan2(f.u.x, f.u.y),
-                    w = wide, d = deep, h = f.h, style = 0, kind = best, scale = bestScale,
+                    w = wide, d = deep, h = f.h, style = 0, kind = best, scale = bestScale, gone = gone,
                 };
                 int tx = Mathf.FloorToInt(f.centre.x / TileSize), tz = Mathf.FloorToInt(f.centre.y / TileSize);
                 long key = TileKey(tx, tz);
                 if (!byTile.TryGetValue(key, out var list)) byTile[key] = list = new List<B>(24);
                 list.Add(b);
-                n++;
+                if (!gone) n++;
             }
             return n;
         }

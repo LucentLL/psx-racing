@@ -445,6 +445,23 @@ namespace PSXRacing.City
             public float minH, roofH;
             public short roofDir = -1;
             public int outline = -1;
+            /// <summary>A block of flats (CityMeshes.Flats.cs): 0 none, else its complex's walls; the complex's place.</summary>
+            public byte flats;
+            public Vector2 flatsAt;
+            /// <summary>Its class before a corrected height changed it (CityMeshes.Feet.cs; 255: never changed), and whether that
+            /// correction gave it its use. The roads, kerbs, walks, lots and lawns go on reading the building as it was: a height
+            /// never moves a road.</summary>
+            public byte wasStyle = 255;
+            public bool feetUse;
+            /// <summary>The use its row had before that (0 none): what its apron and its yard go on being laid for (CityMeshes.Ground2.cs).</summary>
+            public byte feetUse0;
+            /// <summary>A house to the GROUND (walks, kerbs, yards, pads): <see cref="style"/> 3 before any corrected height.</summary>
+            public bool GroundHouse => (wasStyle == 255 ? style : wasStyle) == 3;
+            /// <summary>Its height before the correction (0: never changed), and the pack tower that height would have stood on its lot
+            /// (CityBuildings.SubstituteTowers): gone with the height, but the ground under it stays laid as for one.</summary>
+            public float feetH0;
+            public byte propGround;
+            public bool GroundProp => propKind != 0 || propGround != 0;
             public Vector2 centre;     // OBB centre
             public Vector2 u;          // OBB long axis, unit
             public float hu, hv;       // OBB half extents along u and across it
@@ -1236,6 +1253,7 @@ namespace PSXRacing.City
             // their trunk and beside each other (CityMeshes.MergeAlign.cs), before any index, the twin decks and the
             // elevation solve read the lines (the graph hash above is the file's own)
             if (bld != null) map.ParseFootprints(bld);
+            if (bld != null) map.footprints = CityMeshes.FlatsAppend(map.footprints);   // SMALL BUILDINGS 11 (letter a): the blocks of flats the export leaves out
             if (MergeFix.On) CityMeshes.MergeAlign(map);
             map.BuildHashes();
             // the twin-deck table (plan B1): from the graph, before the solve
@@ -1368,6 +1386,7 @@ namespace PSXRacing.City
         /// edges — a gable ridge runs along its long axis and the collider
         /// is this box. Edge-aligned is exact for rectangles, which nearly
         /// every house is, and close enough for the rest.</summary>
+        public static void BoxOf(Footprint f) => OrientedBox(f);
         static void OrientedBox(Footprint f)
         {
             float bestArea = float.MaxValue;
@@ -1614,7 +1633,7 @@ namespace PSXRacing.City
                     foreach (var fi in list)
                     {
                         var f = footprints[fi];
-                        if (nonHouseOnly && (f.style == 3 || f.gable)) continue;
+                        if (nonHouseOnly && (f.GroundHouse || f.gable)) continue;
                         if (f.replaced) continue;   // a filling station stands there instead
                         float reach = r + Mathf.Max(f.hu, f.hv);
                         if ((f.centre - p).sqrMagnitude < reach * reach)

@@ -54,6 +54,11 @@ namespace PSXRacing.City
         public static bool On = Environment.GetEnvironmentVariable("PSX_CITY_FUEL") != "0";
 
         public const string ResName = "charlotte_fuel";
+        /// <summary>PSX_CITY_SMALLBLDG3's letter g (agent BLDGCLT, 2026-12-22): the stations with their canopies as far from the road
+        /// as real ones stand (tools/city/stations.mjs --canopy; six measured on the county's aerial, 127 outlined in OSM: median 19 m;
+        /// ours stood 15, a quarter under 10). Read once, with the map: city data, so it needs a city bake.</summary>
+        public static bool CanopyOn = CityMeshes.SmallBldg3Gas;
+        public const string ResName2 = "charlotte_fuel2";
         /// <summary>"PFUL", read as a little-endian u32.</summary>
         public const uint Magic = 0x4C554650u;
         public const int Version = 1;
@@ -229,7 +234,8 @@ namespace PSXRacing.City
             if (!On) { LastReport = "off (PSX_CITY_FUEL=0)"; return; }
             // its own small file in Resources (34 KB), never in the city's
             // bundle: Resources is where it always is
-            var ta = Resources.Load<TextAsset>(ResName);
+            var ta = CanopyOn ? Resources.Load<TextAsset>(ResName2) : null;
+            if (ta == null) ta = Resources.Load<TextAsset>(ResName);
             if (ta == null)
             {
                 LastReport = "no charlotte_fuel.bytes";
