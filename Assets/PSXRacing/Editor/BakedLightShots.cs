@@ -158,11 +158,12 @@ namespace PSXRacing.EditorTools
                 if (spotId.Length == 0) continue;
                 string[] views = sv.Length > 1 ? sv[1].Split('+') : BakedLightShots.views;
                 string stem = BakedLightShots.name + (spots.Length > 1 ? "_" + spotId : "");
-                if (spotId == "limbs" || spotId == "snowedge")   // (12-23) StageLookPasses: "limbs", "snowedge@7868,2579"
+                if (spotId == "limbs" || spotId == "snowedge" || spotId == "citybark")   // (12-23) StageLookPasses: "limbs", "snowedge@7868,2579", "citybark@7868"
                 {
                     PSXScreenshotTool.HeightOverride = 1080;
                     System.Func<string, IEnumerator> grab = f => Grab(cam, f);
                     if (spotId == "limbs") yield return StageLookPasses.Limbs(this, cam, path, player, grab);
+                    else if (spotId == "citybark") yield return StageLookPasses.CityBark(sv[1], cam, path, player, grab);
                     else yield return StageLookPasses.SnowEdge(sv[1], cam, path, player, grab, f => { want = f; wantCam = cam; });
                     PSXScreenshotTool.HeightOverride = 0;
                     continue;

@@ -123,6 +123,51 @@ namespace PSXRacing.EditorTools
             if (rig != null) rig.enabled = true;
         }
 
+        /// <summary>The city kit's own scanned beeches (their nearest level) stood on this road for the picture, 13 m before the
+        /// eye, with the limbs' bark in the sheet's mean (12-20) and in the scan's colour at the seam (12-23).</summary>
+        public static IEnumerator CityBark(string at, Camera cam, TrackPath path, CarController player, System.Func<string, IEnumerator> grab)
+        {
+            var kit = Resources.Load<CityTreeKit>("CityTreeKit"); if (kit == null) { L.AppendLine("  no city tree kit"); yield break; }
+            var old = new Dictionary<string, Color> { { "02", new Color(0.403f / 0.425f, 0.394f / 0.426f, 0.377f / 0.403f) }, { "03", new Color(0.332f / 0.425f, 0.317f / 0.426f, 0.286f / 0.403f) },
+                                                      { "06", new Color(0.275f / 0.425f, 0.270f / 0.426f, 0.248f / 0.403f) }, { "07", new Color(0.262f / 0.425f, 0.260f / 0.426f, 0.236f / 0.403f) } };
+            var now = new Dictionary<string, Color> { { "02", new Color(0.460f / 0.433f, 0.456f / 0.434f, 0.448f / 0.413f) }, { "03", new Color(0.354f / 0.433f, 0.340f / 0.434f, 0.305f / 0.413f) },
+                                                      { "06", new Color(0.355f / 0.433f, 0.355f / 0.434f, 0.344f / 0.413f) }, { "07", new Color(0.344f / 0.433f, 0.347f / 0.434f, 0.324f / 0.413f) } };
+            int w = Mathf.Clamp(Mathf.RoundToInt(float.Parse(at, System.Globalization.CultureInfo.InvariantCulture) / path.spacing), 8, path.Count - 8);
+            Vector3 p0 = path.GetPoint(w), fwd = path.GetPoint(w + 1) - path.GetPoint(w - 1); fwd.y = 0f; fwd.Normalize(); var right = Vector3.Cross(Vector3.up, fwd);
+            player.TeleportTo(path.GetPoint(Mathf.Max(1, w - 6)) + Vector3.up * 0.4f, Quaternion.LookRotation(fwd, Vector3.up));
+            var rig = cam.GetComponent<ChaseCamera>(); if (rig != null) rig.enabled = false;
+            string stem = BakedLightShots.prefix + "_city_bark_";
+            foreach (var season in new[] { Season.Summer, Season.Fall })
+            {
+                LifeSim.DebugWorldOps.SetDay(LifeSim.DebugWorldOps.DayIn(season)); yield return new WaitForSecondsRealtime(1.5f);
+                var made = new List<Object>(); int n = 0;
+                foreach (var name in new[] { "beech_tree_06_r3_av", "beech_tree_07_r3_av", "beech_tree_03_r3_lb", "beech_tree_02_r3_ln" })
+                {
+                    int v = System.Array.IndexOf(kit.names, name); if (v < 0) { L.AppendLine("  no " + name); continue; }
+                    var vr = kit.variants[v]; var go = new GameObject("citybark " + name); made.Add(go);
+                    go.transform.SetPositionAndRotation(p0 + fwd * 13f + right * ((n++ - 1.5f) * 3.4f), Quaternion.Euler(0f, 40f * n, 0f));
+                    var q = new GameObject("mesh"); q.transform.SetParent(go.transform, false);
+                    q.transform.localPosition = vr.pre.GetColumn(3); q.transform.localRotation = vr.pre.rotation; q.transform.localScale = vr.pre.lossyScale;
+                    var ms = (Material[])vr.mats.Clone(); string b = name.Substring(11, 2);
+                    for (int s = 0; s < ms.Length; s++)
+                    {
+                        if (vr.leafSub[s] && vr.leafDress != null && vr.leafDress.Length == 5 && vr.leafDress[(int)season] != null) ms[s] = vr.leafDress[(int)season];
+                        else if (ms[s] != null && ms[s].name.Contains("_limbs_")) { ms[s] = new Material(ms[s]) { name = "bark" + b }; made.Add(ms[s]); L.AppendLine($"  {name}: limbs in {vr.mats[s].name}, colour in the kit {vr.mats[s].GetColor("_Color")}"); }
+                    }
+                    q.AddComponent<MeshFilter>().sharedMesh = vr.lods[0]; q.AddComponent<MeshRenderer>().sharedMaterials = ms;
+                }
+                Vector3 eye = p0 + Vector3.up * 1.6f; cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(p0 + fwd * 13f + Vector3.up * 4.2f - eye));
+                foreach (bool on in new[] { false, true })
+                {
+                    foreach (var o in made) if (o is Material m) m.SetColor("_Color", (on ? now : old)[m.name.Substring(4)]);
+                    yield return grab(stem + season + (on ? "_new" : "_old"));
+                }
+                foreach (var o in made) Object.Destroy(o);
+                yield return null;
+            }
+            if (rig != null) rig.enabled = true;
+        }
+
         static int Ridges(out int meshes)
         {
             meshes = 0; int roots = 0;
