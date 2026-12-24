@@ -396,34 +396,50 @@ namespace PSXRacing.EditorTools
                         sheet.SetPixels(k * CW, (cars.Length - 1 - row) * CH, CW, CH, t.GetPixels(CX, CY, CW, CH));
                         Object.DestroyImmediate(t);
                     }
-                    log.AppendLine(line);
-                    // twelve frames of a turn
+                    log.AppendLine(line); sheet.Apply(); File.WriteAllBytes(Path.Combine(dir, "sun_" + name.Replace('@', '_') + ".png"), sheet.EncodeToPNG()); File.WriteAllText(Path.Combine(dir, "glasssky.txt"), log.ToString());
+                    // twelve frames of a turn, in the middle of the pane and where the small sun leaves it: it must slide out over
+                    // the rubber, not blink, and not jump from one sheet of the glass to the next
                     const int N = 12;
-                    var strip = new Texture2D(CW * 2, CH * N, TextureFormat.RGB24, false);
-                    var series = new Vector2[2, N];
                     string mid = sizes[Mathf.Min(1, sizes.Length - 1)];
-                    for (int n = 0; n < N; n++)
+                    float edge = 0f;
+                    CarDotsShots.W = 640; CarDotsShots.H = 360;
+                    for (int y = 1; y <= 45; y++)
                     {
-                        Pose(shell, best + (n - N / 2) * 0.5f);
-                        bare = Draw("0/0.1/0", true, out var tb); Object.DestroyImmediate(tb);
+                        Pose(shell, best + y);
+                        var no = Draw("0/0.1/0", false, out var ta); Object.DestroyImmediate(ta);
+                        var px = Draw(mid, false, out var tb); Object.DestroyImmediate(tb);
+                        if (Lit(px, no, 640, 360).y > 0f) edge = y;
+                    }
+                    CarDotsShots.W = 1280; CarDotsShots.H = 720;
+                    log.AppendLine($"    the small sun is last seen in the window {edge:0} degrees further round");
+                    foreach (var (tag, from) in new[] { ("middle", best - 3f), ("edge", best + edge - 3f) })
+                    {
+                        var strip = new Texture2D(CW * 2, CH * N, TextureFormat.RGB24, false);
+                        var series = new Vector2[2, N];
+                        for (int n = 0; n < N; n++)
+                        {
+                            Pose(shell, from + n * 0.5f);
+                            bare = Draw("0/0.1/0", true, out var tb); Object.DestroyImmediate(tb);
+                            for (int k = 0; k < 2; k++)
+                            {
+                                var px = Draw(k == 0 ? "" : mid, true, out var t);
+                                series[k, n] = Lit(px, bare, 1280, 720);
+                                strip.SetPixels(k * CW, (N - 1 - n) * CH, CW, CH, t.GetPixels(CX, CY, CW, CH));
+                                Object.DestroyImmediate(t);
+                            }
+                        }
                         for (int k = 0; k < 2; k++)
                         {
-                            var px = Draw(k == 0 ? "" : mid, true, out var t);
-                            series[k, n] = Lit(px, bare, 1280, 720);
-                            strip.SetPixels(k * CW, (N - 1 - n) * CH, CW, CH, t.GetPixels(CX, CY, CW, CH));
-                            Object.DestroyImmediate(t);
+                            float mean = 0f, jump = 0f; string all = "";
+                            for (int n = 0; n < N; n++) { mean += series[k, n].x / N; all += $" {series[k, n].x:0.0}/{series[k, n].y:0}"; }
+                            for (int n = 1; n < N - 1; n++) jump = Mathf.Max(jump, Mathf.Abs(series[k, n].x - 0.5f * (series[k, n - 1].x + series[k, n + 1].x)));
+                            log.AppendLine($"    {tag} {(k == 0 ? "OLD" : mid)}: light/px{all} | mean {mean:0.0}, worst jump off its neighbours {jump:0.0} ({100f * jump / Mathf.Max(mean, 0.01f):0}%)");
                         }
+                        strip.Apply();
+                        File.WriteAllBytes(Path.Combine(dir, "sun_turn_" + tag + "_" + key + ".png"), strip.EncodeToPNG());
+                        Object.DestroyImmediate(strip);
                     }
-                    for (int k = 0; k < 2; k++)
-                    {
-                        float mean = 0f, jump = 0f; string all = "";
-                        for (int n = 0; n < N; n++) { mean += series[k, n].x / N; all += $" {series[k, n].x:0.0}"; }
-                        for (int n = 1; n < N - 1; n++) jump = Mathf.Max(jump, Mathf.Abs(series[k, n].x - 0.5f * (series[k, n - 1].x + series[k, n + 1].x)));
-                        log.AppendLine($"    turn {(k == 0 ? "OLD" : mid)}: light{all} | mean {mean:0.0}, worst jump off its neighbours {jump:0.0} ({100f * jump / Mathf.Max(mean, 0.01f):0}%)");
-                    }
-                    strip.Apply();
-                    File.WriteAllBytes(Path.Combine(dir, "sun_turn_" + key + ".png"), strip.EncodeToPNG());
-                    Object.DestroyImmediate(strip);
+                    Debug.Log("[GlassSky] sun " + key);
                     Object.DestroyImmediate(shell.gameObject);
                     row++;
                 }
