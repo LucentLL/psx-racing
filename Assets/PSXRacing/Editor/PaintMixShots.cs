@@ -69,7 +69,7 @@ namespace PSXRacing.EditorTools
                 foreach (var kw in new[] { new string[0], new[] { "PSX_CAR_HD" } })
                     foreach (var plat in new[] { ShaderCompilerPlatform.D3D, ShaderCompilerPlatform.Vulkan, ShaderCompilerPlatform.GLES3x })
                     {
-                        var info = pass.CompileVariant(ShaderType.Fragment, kw, plat, plat == ShaderCompilerPlatform.D3D ? BuildTarget.StandaloneWindows64 : BuildTarget.Android);
+                        var info = pass.CompileVariant(plat == ShaderCompilerPlatform.D3D ? ShaderType.Fragment : ShaderType.Vertex /* the phone programs hold both stages here */, kw, plat, plat == ShaderCompilerPlatform.D3D ? BuildTarget.StandaloneWindows64 : BuildTarget.Android);
                         Line($"cost {name} [{string.Join(" ", kw)}] {plat}: {(info.Success ? "OK" : "FAILED " + string.Join(" | ", info.Messages.Select(m => m.message + " line " + m.line)))}, " +
                              $"{info.ShaderData?.Length ?? 0} bytes{(plat == ShaderCompilerPlatform.D3D ? ", " + Ops(info.ShaderData) : "")}");
                     }
