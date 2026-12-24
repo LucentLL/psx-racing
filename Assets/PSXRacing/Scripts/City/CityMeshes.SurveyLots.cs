@@ -489,7 +489,7 @@ namespace PSXRacing.City
                     float along = k == 0 ? s : e.length - s;
                     if (along < trims.TrimAt(e, nd) + hw + CityHouses.FlareM + 1f)
                     {
-                        if (Ground3On && G3SlideMouth(map, trims, m, e, ref s, ref hw)) break;   // (GROUND-1224) (clear of both ends)
+                        if (Ground3On && G3SlideMouth(map, trims, i, e, ref s, ref hw)) break;   // (GROUND-1224) (clear of both ends)
                         SurveyLotStats.mouthsJunction++; return null;
                     }
                 }

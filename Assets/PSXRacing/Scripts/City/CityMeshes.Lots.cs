@@ -311,6 +311,7 @@ namespace PSXRacing.City
             if (!LotsOn || map.lots == null || map.lots.Length == 0) return;
             EnsureLots(map);
             int tx = Mathf.FloorToInt((min.x + 1f) / TileSize), tz = Mathf.FloorToInt((min.y + 1f) / TileSize);
+            if (Ground3On) G3LeadIn(map, fanFloorTrims, tx, tz, min, max);   // (GROUND-1224) (it may add to the list below)
             if (!lotsByTile.TryGetValue(LotTileKey(tx, tz), out var l)) return;
             foreach (int i in l)
             {

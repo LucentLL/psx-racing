@@ -11,12 +11,15 @@ namespace PSXRacing.City
     //    1. LOOSE SLABS. A surveyed driveway joins the street by its mouth (SurveyDrive). Where the mouth is refused - the
     //       junction's fan is too near, the road is further off than a mouth reaches, the plan has none - the driveway stayed: a
     //       slab of concrete in the middle of the lawn. Now the mouth is first slid along the driveway's own frontage to where one
-    //       may stand; a driveway that still meets no street, no walk, no lot and no other paving that does is not laid.
+    //       may stand; else its end is led on to the back of the walk. What still meets nothing - no street, no walk, no lot, no wall
+    //       and no other paving that does - is not laid.
     //    2. CHOPPED YARDS. Where the survey says nothing the game guesses an asphalt yard in every commercial parcel, and it
     //       asked the survey per 64 m cell: a parcel the survey covers in part kept squares and single triangles of asphalt in the
     //       cells it left out. Now the line between the two wanders and is cut clean, and a scrap of a yard is lawn.
     //    3. THE CHEQUER. A median's verdict is given by whole 8 m cells (G2MedOverride). In Uptown, where a block of buildings
     //       stands between a street's two carriageways, that cut squares of lawn out of the paved block. There the outlines decide.
+    //    4. UPTOWN'S BANDS. Within 1.1 km of the Square a 7 m band of concrete lay behind every walk, building or none, and stopped square in the
+    //       grass. Now it lies along the walls it leads to.
     //  Real paving stays: lots, walks, pads, every driveway that is joined to anything.
     // ======================================================================
     public static partial class CityMeshes
@@ -25,25 +28,38 @@ namespace PSXRacing.City
 
         public static class G3Stats
         {
-            public static int slid, loose, joined; public static float looseM2;
-            public static void Reset() { slid = loose = joined = 0; looseM2 = 0f; }
-            public static string Line() => $"ground3 {(Ground3On ? "ON" : "off")}: {slid} mouths slid along their frontage, {loose} loose driveways not laid ({looseM2:0} m2), {joined} asked and joined";
+            public static int slid, loose, joined, led, atWall; public static float looseM2;
+            public static void Reset() { slid = loose = joined = led = atWall = 0; looseM2 = 0f; }
+            public static string Line() => $"ground3 {(Ground3On ? "ON" : "off")}: {slid} mouths slid along their frontage, {led} driveways led on to the walk, {atWall} slabs at a wall kept, {loose} loose driveways not laid ({looseM2:0} m2), {joined} asked and joined";
         }
 
         // ---- 1. the loose slabs ----------------------------------------------
         static CityMap g3For; static sbyte[] g3Joined;                                 // per lot: 0 not asked, 1 joined, -1 loose
         static Dictionary<int, List<int>> g3MouthsOf;                                  // per lot: its mouths
+        static Dictionary<int, Vector2[]> g3Was;                                       // per driveway led on: its ring before (what is asked of a lot must not hang on the order of the tiles)
+        static Vector2[] G3Ring(CityMap map, int li) => g3Was.TryGetValue(li, out var r) ? r : map.lots[li].ring;
         /// <summary>Two pieces of paving this near are one (a survey polygon is cut along parcels), and a walk's or a road's edge this near is met.</summary>
         const float G3JoinM = 0.9f;
 
         static void G3Bind(CityMap map)
         {
             if (g3For == map && g3Joined != null && g3Joined.Length == map.lots.Length) return;
-            g3For = map; g3Joined = new sbyte[map.lots.Length]; g3MouthsOf = new Dictionary<int, List<int>>();
+            g3For = map; g3Joined = new sbyte[map.lots.Length]; g3MouthsOf = new Dictionary<int, List<int>>(); g3Was = new Dictionary<int, Vector2[]>();
             for (int i = 0; svMouths != null && i < svMouths.Length; i++)
             {
                 if (!g3MouthsOf.TryGetValue(svMouths[i].poly, out var l)) g3MouthsOf[svMouths[i].poly] = l = new List<int>(2);
                 l.Add(i);
+            }
+        }
+
+        /// <summary>Every driveway in or just beside the tile asked before its lots are gathered: one led on may reach over the tile's edge.</summary>
+        static void G3LeadIn(CityMap map, Trims trims, int tx, int tz, Vector2 min, Vector2 max)
+        {
+            if (map.surveyLotsFrom < 0 || surveyMapFor != map) return;
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+            {
+                var l = LotsInTile(map, tx + dx, tz + dz); if (l == null) continue;
+                foreach (int li in l.ToArray()) { var b = map.lots[li].box; if (b.z > min.x - 14f && b.x < max.x + 14f && b.w > min.y - 14f && b.y < max.y + 14f) G3LooseDrive(map, trims, li); }
             }
         }
 
@@ -60,7 +76,7 @@ namespace PSXRacing.City
                 int a = group[h]; var A = map.lots[a];
                 if (g3Joined[a] > 0) { joined = true; break; }
                 if (g3MouthsOf.TryGetValue(a, out var ms)) foreach (int m in ms) if (SurveyDrive(map, trims, m) != null) { joined = true; break; }
-                if (joined || G3MeetsRoad(map, A)) { joined = true; break; }
+                if (joined || (ms != null ? G3MouthMeets(map, ms) : G3MeetsRoad(map, A))) { joined = true; break; }
                 var b = A.box;
                 for (int tx = Mathf.FloorToInt((b.x - 1f) / TileSize); tx <= Mathf.FloorToInt((b.z + 1f) / TileSize) && !joined; tx++)
                     for (int tz = Mathf.FloorToInt((b.y - 1f) / TileSize); tz <= Mathf.FloorToInt((b.w + 1f) / TileSize) && !joined; tz++)
@@ -71,17 +87,89 @@ namespace PSXRacing.City
                             if (seen.Contains(o)) continue;
                             var B = map.lots[o];
                             if (B.box.z < b.x - G3JoinM || B.box.x > b.z + G3JoinM || B.box.w < b.y - G3JoinM || B.box.y > b.w + G3JoinM) continue;
-                            if (!G3RingsMeet(A.ring, B.ring)) continue;
+                            if (!G3RingsMeet(G3Ring(map, a), G3Ring(map, o))) continue;
                             seen.Add(o);
                             if (B.survey != 2) { joined = true; break; }   // (a lot, a private walk)
                             group.Add(o);
                         }
                     }
             }
+            // (GROUND-1224) a real driveway that lacks its last metres to the walk gets them; the curb stays whole there (the corner's fan has it)
+            group.Sort();
+            if (!joined) foreach (int g in group) if (G3Connect(map, g)) { joined = true; G3Stats.led++; break; }
+            // ...and a slab at a house's wall is its patio or its garage's apron: it stays
+            if (!joined) foreach (int g in group) if (G3AtWall(map, map.lots[g])) { joined = true; G3Stats.atWall++; break; }
             foreach (int g in group) if (joined || g3Joined[g] == 0) g3Joined[g] = (sbyte)(joined ? 1 : -1);
             if (joined) G3Stats.joined++;
             else foreach (int g in group) { G3Stats.loose++; G3Stats.looseM2 += SvRingArea(map.lots[g].ring); }
             return !joined;
+        }
+
+        /// <summary>The nearest mouth of driveway <paramref name="li"/> that could not be built: its end is led on to the back of the walk (or the
+        /// pavement's edge where there is none), as wide as it is. False: no mouth, too far, or its end is no plain end.</summary>
+        static bool G3Connect(CityMap map, int li)
+        {
+            const float MostM = 13f;
+            if (!g3MouthsOf.TryGetValue(li, out var ms)) return false;
+            var L = map.lots[li]; int bm = -1; float gap = MostM, to = 0f;
+            foreach (int k in ms)
+            {
+                var m = svMouths[k]; var e = map.edges[m.edge]; float s = Mathf.Clamp(m.s, 0f, e.length); if (e.tunnel || e.ElevatedAt(s)) continue;
+                LineModel.Extents(e, s, out float eM, out float eP); float v = (m.side > 0 ? eP : eM) + Mathf.Max(0f, PlannedWalkW(map, e, m.side, s)) - 0.3f;
+                if (m.reach - v < gap) { gap = m.reach - v; bm = k; to = v; }
+            }
+            if (bm < 0 || gap < 0.05f) return false;
+            var M = svMouths[bm]; var E = map.edges[M.edge]; float s0 = Mathf.Clamp(M.s, 0f, E.length); var P = E.PointAt(s0); var N = LineModel.SectionLeft(E, s0) * (M.side > 0 ? 1f : -1f); var T = new Vector2(N.y, -N.x) * (M.side > 0 ? 1f : -1f);
+            int n = L.ring.Length; var u = new float[n]; var w = new float[n]; float lo = float.MaxValue;
+            for (int i = 0; i < n; i++) { var d = L.ring[i] - P; u[i] = Vector2.Dot(d, T); w[i] = Vector2.Dot(d, N); if (Mathf.Abs(u[i]) < 25f) lo = Mathf.Min(lo, w[i]); }
+            if (lo > to + MostM || lo <= to) return false;
+            // the end that looks at the street: one run of the ring's points
+            int from = -1, count = 0, runs = 0; bool F(int i) => w[i] < lo + 1.4f && Mathf.Abs(u[i]) < 25f;
+            for (int i = 0; i < n; i++) if (F(i) && !F((i + n - 1) % n)) { runs++; from = i; }
+            if (runs != 1) return false;
+            while (count < n && F((from + count) % n)) count++;
+            int last = (from + count - 1) % n; float ua = u[from], ub = u[last]; float dir = count > 1 ? Mathf.Sign(ub - ua) : M.side > 0 ? 1f : -1f;
+            float mid = 0.5f * (ua + ub), half = Mathf.Clamp(0.5f * Mathf.Abs(ub - ua), 1.35f, 3.2f);
+            Vector2 A = P + T * (mid - dir * half) + N * to, B = P + T * (mid + dir * half) + N * to;
+            // (over nobody's house, lot or water on the way)
+            for (int k = 1; k < 4; k++) { var q = Vector2.Lerp(0.5f * (L.ring[from] + L.ring[last]), 0.5f * (A + B), k / 4f); if (G3Footprint(map, q, 0f)) return false; }
+            var ring = new List<Vector2>(n + 2); for (int i = 0; i < n; i++) { int k = (from + i) % n; if (i == 0) { ring.Add(L.ring[k]); if (count == 1) { ring.Add(A); ring.Add(B); } } else if (i == count - 1) { ring.Add(A); ring.Add(B); ring.Add(L.ring[k]); } else if (i > count - 1) ring.Add(L.ring[k]); }
+            float x0 = Mathf.Min(L.box.x, Mathf.Min(A.x, B.x)), z0 = Mathf.Min(L.box.y, Mathf.Min(A.y, B.y)), x1 = Mathf.Max(L.box.z, Mathf.Max(A.x, B.x)), z1 = Mathf.Max(L.box.w, Mathf.Max(A.y, B.y));
+            g3Was[li] = L.ring; L.ring = ring.ToArray(); L.box = new Vector4(x0, z0, x1, z1);
+            // (a tile the end reaches into knows the lot now too)
+            for (int tx = Mathf.FloorToInt(x0 / TileSize); tx <= Mathf.FloorToInt(x1 / TileSize); tx++) for (int tz = Mathf.FloorToInt(z0 / TileSize); tz <= Mathf.FloorToInt(z1 / TileSize); tz++)
+            {
+                long key = LotTileKey(tx, tz); if (!lotsByTile.TryGetValue(key, out var l)) lotsByTile[key] = l = new List<int>(2); if (!l.Contains(li)) l.Add(li);
+            }
+            return true;
+        }
+
+        static bool G3Footprint(CityMap map, Vector2 p, float near)
+        {
+            int tx = Mathf.FloorToInt(p.x / TileSize), tz = Mathf.FloorToInt(p.y / TileSize);
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+            {
+                var fl = map.FootprintsInTile(tx + dx, tz + dz); if (fl == null) continue;
+                foreach (int fi in fl)
+                {
+                    var f = map.footprints[fi]; if (f.replaced || f.pts == null || f.pts.Length < 3) continue; float R = Mathf.Sqrt(f.hu * f.hu + f.hv * f.hv) + near + 0.5f; if ((f.centre - p).sqrMagnitude > R * R) continue;
+                    if (G2InPoly(f.pts, p)) return true;
+                    if (near > 0f) for (int i = 0, j = f.pts.Length - 1; i < f.pts.Length; j = i++) if (G3SegD2(p, f.pts[j], f.pts[i]) < near * near) return true;
+                }
+            }
+            return false;
+        }
+        static bool G3AtWall(CityMap map, CityMap.Lot L) { foreach (var p in L.ring) if (G3Footprint(map, p, 1.6f)) return true; return false; }
+
+        /// <summary>Does a driveway that has mouths of its own already reach the walk (or the pavement) of the street one of them is on?</summary>
+        static bool G3MouthMeets(CityMap map, List<int> ms)
+        {
+            foreach (int k in ms)
+            {
+                var m = svMouths[k]; var e = map.edges[m.edge]; float s = Mathf.Clamp(m.s, 0f, e.length); if (e.tunnel || e.ElevatedAt(s)) continue;
+                LineModel.Extents(e, s, out float eM, out float eP); if (m.reach <= (m.side > 0 ? eP : eM) + Mathf.Max(0f, PlannedWalkW(map, e, m.side, s)) + 0.1f) return true;
+            }
+            return false;
         }
 
         /// <summary>Does the ring come to a road's pavement or the back of its walk (a car or a foot gets on to it)?</summary>
@@ -121,9 +209,19 @@ namespace PSXRacing.City
 
         /// <summary>A mouth the junction's fan refuses: the nearest place along the driveway's own frontage (the plan's s0 to s1) where one
         /// may stand, no narrower than a car needs. True: <paramref name="s"/> and <paramref name="hw"/> are it.</summary>
-        static bool G3SlideMouth(CityMap map, Trims trims, in SurveyMouth m, CityMap.Edge e, ref float s, ref float hw)
+        static bool G3SlideMouth(CityMap map, Trims trims, int mi, CityMap.Edge e, ref float s, ref float hw)
         {
-            float lo = 0f, hi = e.length;
+            const float MostM = 12f; G3Bind(map); var m = svMouths[mi]; float lo = 0f, hi = e.length;
+            // a car park that another street mouth already serves needs no second one: one entrance less is truer than one through a planted strip
+            if (map.lots[m.poly].survey == 1 && g3MouthsOf.TryGetValue(m.poly, out var ms))
+                foreach (int k in ms)
+                {
+                    if (k == mi) continue; if (k < mi) return false;   // (the first of them may slide)
+                    var o = svMouths[k]; var oe = map.edges[o.edge]; float os = Mathf.Clamp(o.s, 0f, oe.length); if (oe.tunnel || oe.ElevatedAt(os)) continue;
+                    float w = Mathf.Max(1.2f, o.half) + CityHouses.FlareM + 1f; bool clear2 = true;
+                    for (int q = 0; q < 2; q++) { int nd = q == 0 ? oe.a : oe.b; if (trims.patch[nd] && map.nodeEdges[nd].Count >= 3 && (q == 0 ? os : oe.length - os) < trims.TrimAt(oe, nd) + w) clear2 = false; }
+                    if (clear2) return false;
+                }
             for (int k = 0; k < 2; k++)
             {
                 int nd = k == 0 ? e.a : e.b;
@@ -134,14 +232,15 @@ namespace PSXRacing.City
             lo = Mathf.Max(lo, Mathf.Min(m.s0, m.s1)); hi = Mathf.Min(hi, Mathf.Max(m.s0, m.s1));   // (on its own frontage)
             float half = Mathf.Min(hw, 0.5f * (hi - lo));
             if (half < 1.35f) return false;
-            s = Mathf.Clamp(s, lo + half, hi - half); hw = half; G3Stats.slid++;
+            float to = Mathf.Clamp(s, lo + half, hi - half); if (Mathf.Abs(to - s) > MostM) return false;
+            s = to; hw = half; G3Stats.slid++;
             return true;
         }
 
         // ---- 2. the chopped yards ---------------------------------------------
         // Where the survey is silent the guess stands, but not up to a ruler line on the 64 m grid any more: the line between them wanders (a
         // contour of the cells' coverage, warped by some metres) and is cut through the lattice like the wood's edge; and what is left of a yard
-        // between that line, trees, roads, buildings and lots is dropped where it is a scrap. (Measured on the county's overhead photos: a cut yard
+        // between that line, trees, roads, buildings and lots is dropped where it is a scrap or touches no road, wall or lot. (Measured on the county's overhead photos: a cut yard
         // is paved or gravel past the cut in 6 of 8 places, so it is kept; the two that were lawn are scraps of 164 and 227 m2.)
         const float G3Cell = 4f;
         /// <summary>A guessed yard smaller than this is a scrap (m2).</summary>
@@ -217,38 +316,40 @@ namespace PSXRacing.City
             if (!any) { g3Par[pi] = null; return null; }
             g = new G3Par { x0 = Mathf.FloorToInt(pc.box.x / G3Cell), z0 = Mathf.FloorToInt(pc.box.y / G3Cell), yard = new List<bool> { false } };
             g.nx = Mathf.FloorToInt(pc.box.z / G3Cell) - g.x0 + 1; g.nz = Mathf.FloorToInt(pc.box.w / G3Cell) - g.z0 + 1; g.lab = new int[g.nx * g.nz];
-            for (int j = 0; j < g.nz; j++) for (int i = 0; i < g.nx; i++) { var q = new Vector2((g.x0 + i + 0.5f) * G3Cell, (g.z0 + j + 0.5f) * G3Cell); if (G3Cov(map, q) < 0.5f && G3Open(map, pc, q)) g.lab[j * g.nx + i] = -1; }
+            // (-1 open, -2 a road, a building or a lot: what a yard belongs to)
+            for (int j = 0; j < g.nz; j++) for (int i = 0; i < g.nx; i++) { var q = new Vector2((g.x0 + i + 0.5f) * G3Cell, (g.z0 + j + 0.5f) * G3Cell); int o = G3Open(map, pc, q); g.lab[j * g.nx + i] = o == 2 ? -2 : o == 1 && G3Cov(map, q) < 0.5f ? -1 : 0; }
             var st = new List<int>();
             for (int k0 = 0; k0 < g.lab.Length; k0++)
             {
                 if (g.lab[k0] != -1) continue;
-                int id = g.yard.Count; st.Clear(); st.Add(k0); g.lab[k0] = id;
+                int id = g.yard.Count; bool met = false; st.Clear(); st.Add(k0); g.lab[k0] = id;
                 for (int h = 0; h < st.Count; h++)
                 {
                     int k = st[h], i = k % g.nx, j = k / g.nx;
+                    for (int q = 0; q < 9 && !met; q++) { int a = i + q % 3 - 1, b = j + q / 3 - 1; if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.lab[b * g.nx + a] == -2) met = true; }
                     if (i > 0 && g.lab[k - 1] == -1) { g.lab[k - 1] = id; st.Add(k - 1); }
                     if (i + 1 < g.nx && g.lab[k + 1] == -1) { g.lab[k + 1] = id; st.Add(k + 1); }
                     if (j > 0 && g.lab[k - g.nx] == -1) { g.lab[k - g.nx] = id; st.Add(k - g.nx); }
                     if (j + 1 < g.nz && g.lab[k + g.nx] == -1) { g.lab[k + g.nx] = id; st.Add(k + g.nx); }
                 }
-                float m2 = st.Count * G3Cell * G3Cell; g.yard.Add(m2 >= G3YardMinM2);
-                if (list != null) { int m = st[st.Count / 2]; list.Add(new G3Patch { at = new Vector2((g.x0 + m % g.nx + 0.5f) * G3Cell, (g.z0 + m / g.nx + 0.5f) * G3Cell), m2 = m2, parcel = pi, kind = pc.kind, yard = m2 >= G3YardMinM2 }); }
+                float m2 = st.Count * G3Cell * G3Cell; g.yard.Add(met && m2 >= G3YardMinM2);
+                if (list != null) { int m = st[st.Count / 2]; list.Add(new G3Patch { at = new Vector2((g.x0 + m % g.nx + 0.5f) * G3Cell, (g.z0 + m / g.nx + 0.5f) * G3Cell), m2 = m2, parcel = pi, kind = pc.kind, yard = met && m2 >= G3YardMinM2 }); }
             }
             return g3Par[pi] = g;
         }
 
-        /// <summary>Open ground of a yard parcel: in its ring, no hole, no wood, no road, no building, no lot of the map's or the survey's.</summary>
-        static bool G3Open(CityMap map, Parcel pc, Vector2 p)
+        /// <summary>1 open ground of a yard parcel: in its ring, no hole, no wood; 2 a road, a building, a lot of the map's or the survey's; else 0.</summary>
+        static int G3Open(CityMap map, Parcel pc, Vector2 p)
         {
-            if (!G2InPoly(pc.ring, p) || (G2YardRule[pc.kind] != 1 && CityCanopy.Fraction(p.x, p.y) >= G2CanopyThr)) return false;
-            if (map.NearestRoadPoint(p, 24f, false, out int ei, out float s, out float d) && ei >= 0 && d < map.edges[ei].width * 0.5f + 1f) return false;
+            if (!G2InPoly(pc.ring, p) || (G2YardRule[pc.kind] != 1 && CityCanopy.Fraction(p.x, p.y) >= G2CanopyThr)) return 0;
+            if (map.NearestRoadPoint(p, 24f, false, out int ei, out float s, out float d) && ei >= 0 && d < map.edges[ei].width * 0.5f + 1f) return 2;
             int tx = Mathf.FloorToInt(p.x / TileSize), tz = Mathf.FloorToInt(p.y / TileSize);
             long key = ((long)tx << 32) ^ (uint)tz;
-            if (parcelTiles.TryGetValue(key, out var pl)) foreach (int k in pl) if (parcels[k].hole && G2InPoly(parcels[k].ring, p)) return false;
-            var fl = map.FootprintsInTile(tx, tz); if (fl != null) foreach (int fi in fl) { var f = map.footprints[fi]; if (!f.replaced && f.pts != null && (f.centre - p).sqrMagnitude < f.hu * f.hu + f.hv * f.hv + 1f && G2InPoly(f.pts, p)) return false; }
+            if (parcelTiles.TryGetValue(key, out var pl)) foreach (int k in pl) if (parcels[k].hole && G2InPoly(parcels[k].ring, p)) return 0;
+            var fl = map.FootprintsInTile(tx, tz); if (fl != null) foreach (int fi in fl) { var f = map.footprints[fi]; if (!f.replaced && f.pts != null && (f.centre - p).sqrMagnitude < f.hu * f.hu + f.hv * f.hv + 1f && G2InPoly(f.pts, p)) return 2; }
             var ll = LotsInTile(map, tx, tz);
-            if (ll != null) foreach (int li in ll) { var L = map.lots[li]; if (p.x >= L.box.x && p.x <= L.box.z && p.y >= L.box.y && p.y <= L.box.w && InRing(L.ring, p)) return false; }
-            return true;
+            if (ll != null) foreach (int li in ll) { var L = map.lots[li]; if (p.x >= L.box.x && p.x <= L.box.z && p.y >= L.box.y && p.y <= L.box.w && InRing(L.ring, p)) return 2; }
+            return 1;
         }
 
         /// <summary>Every patch of every yard parcel the survey reaches (tools).</summary>
@@ -266,6 +367,66 @@ namespace PSXRacing.City
             bool road = map.NearestRoadPoint(c, 60f, true, out int ei, out float s, out float d) && ei >= 0;
             return $"({c.x:0},{c.y:0}): {(c - map.uptown).magnitude:0} m from the Square, cell {G2MedOverride(map, Mathf.FloorToInt(p.x / LatticeCell), Mathf.FloorToInt(p.y / LatticeCell))}, class {G2ClassAt(c)}, twin median {InTwinMedian(map, c)}, " +
                    $"median kind {MedianCellKind(map, c)} accepted {MedCellAccepted()}, block {G3BlockNotMedian(map, c)}, nearest road {(road ? $"e{ei} '{map.edges[ei].name}' {d:0.0} m one-way {map.edges[ei].oneway}" : "none")}";
+        }
+
+        // ---- 4. Uptown's frontage ----------------------------------------------
+        /// <summary>Concrete that is there for its own sake: a building's apron or a surveyed slab (no frontage band, so no tile's order matters).</summary>
+        static bool G3Paved(CityMap map, Vector2 p)
+        {
+            int gx = Mathf.FloorToInt((p.x - g2GridX0) / G2GridCell), gz = Mathf.FloorToInt((p.y - g2GridZ0) / G2GridCell);
+            if ((uint)gx < G2GridN && (uint)gz < G2GridN && g2Grid[gz * G2GridN + gx] is List<int> l) foreach (int i in l) if (i >= 0 && g2Rects[i].src == 1 && G2In(g2Rects[i], p)) return true;
+            var ls = LotsInTile(map, Mathf.FloorToInt(p.x / TileSize), Mathf.FloorToInt(p.y / TileSize)); if (ls == null) return false;
+            foreach (int li in ls)
+            {
+                var L = map.lots[li]; if (L.survey != 2) continue; var b = L.box; if (p.x < b.x || p.x > b.z || p.y < b.y || p.y > b.w || !InRing(L.ring, p)) continue;
+                bool hole = false; foreach (var h in L.holes) if (InRing(h, p)) { hole = true; break; }
+                if (!hole) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The paved band behind an Uptown walk (G2FrontageUptownM), one side at a time: only along the walls it leads to. A wall within
+        /// reach of the band paves it; a gap of a passage's width between two walls is closed; each stretch ends square to the street.</summary>
+        static void G3Frontage(CityMap map, CityMap.Edge e, int seg)
+        {
+            const float StepM = 3f, PastM = 2.5f; const int Gap = 4;
+            Vector2 a = e.pts[seg], b = e.pts[seg + 1], d = b - a; float len = d.magnitude; if (len < 0.5f) return;
+            var u = d / len; var left = new Vector2(-u.y, u.x); int n = Mathf.Max(1, Mathf.CeilToInt(len / StepM)); float st = len / n; var hit = new bool[n]; var laid = new bool[n];
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float ext = e.plan == null ? e.width * 0.5f : side > 0 ? 0.5f * (e.plan.P(e.s[seg]) + e.plan.P(e.s[seg + 1])) : 0.5f * (e.plan.M(e.s[seg]) + e.plan.M(e.s[seg + 1]));
+                float off = ext + WalkW, reach = G2FrontageUptownM + PastM; var nn = left * side;
+                for (int i = 0; i < n; i++)
+                {
+                    var o = a + u * ((i + 0.5f) * st) + nn * off; int tx = Mathf.FloorToInt(o.x / TileSize), tz = Mathf.FloorToInt(o.y / TileSize);
+                    hit[i] = G2RayToFootprint(map, -1, tx, tz, o, nn, reach) < reach || G3Footprint(map, o, 0f); laid[i] = false;
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    if (!hit[i]) continue;
+                    int j = i; while (j + 1 < n) { int k = j + 1; while (k < n && !hit[k]) k++; if (k >= n || k - j - 1 > Gap) break; j = k; }
+                    if ((j - i + 1) * st >= 4f || i == 0 || j == n - 1)
+                    {
+                        float w = off + G2FrontageUptownM, half = 0.5f * (G2FrontageUptownM + 0.4f); var mid = nn * (off - 0.4f + half);
+                        G2Add(a + u * (i * st) + mid, a + u * ((j + 1) * st) + mid, half, i == 0 ? G2Mitre(e, seg, w) : 0.5f, j == n - 1 ? G2Mitre(e, seg + 1, w) : 0.5f, 2);
+                        for (int k = i; k <= j; k++) laid[k] = true;
+                    }
+                    i = j;
+                }
+                // a plaza (or a building's apron) less than a few metres behind the walk: no ribbon of grass between the two
+                for (int i = 0; i < n; i++)
+                {
+                    float far = 0f; int j = i;
+                    for (; j < n && !laid[j]; j++)
+                    {
+                        var o = a + u * ((j + 0.5f) * st) + nn * off; float at = 0f; for (float t = 0.6f; t < 4f && at <= 0f; t += 0.8f) if (G3Paved(map, o + nn * t)) at = t;
+                        if (at <= 0f) break; far = Mathf.Max(far, at);
+                    }
+                    if (far <= 0f) continue;
+                    float h = 0.5f * (far + 0.8f); var m = nn * (off - 0.4f + h);
+                    G2Add(a + u * (i * st) + m, a + u * (j * st) + m, h, i == 0 ? 0.5f : 0f, j == n ? 0.5f : 0f, 2); i = j - 1;
+                }
+            }
         }
 
         // ---- 3. the chequer ----------------------------------------------------
