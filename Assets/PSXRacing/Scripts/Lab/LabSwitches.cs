@@ -390,6 +390,14 @@ namespace PSXRacing
                 def = () => StreetLights.LightWallsDefault,
                 apply = () => StreetLights.N4TouchNow(),
             });
+            // leafbeam (12-23): "trees and foliage seems too bright when headlights illuminate them ... radioactive" (LeafBeam.cs, PSX/Lit)
+            Register(new LabRow
+            {
+                id = "leafbeam", group = LabGroup.Lights, name = "LEAVES IN THE HEADLIGHTS", when = LabWhen.Now,
+                look = "Night: leaves, plants and grass in headlights or under a street lamp are a dull olive, some lit and some in the shade of others, no brighter than the road. Unlit woods, dusk and day unchanged. OLD: neon.",
+                env = new[] { "PSX_LEAFBEAM" }, members = new[] { "LeafBeam.On" },
+                def = () => LeafBeam.Default,
+            });
             // LIGHTS (12-21): his signal heads on the baked signals (SignalHeads.cs)
             Register(new LabRow
             {

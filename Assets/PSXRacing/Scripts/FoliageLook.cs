@@ -41,6 +41,7 @@ namespace PSXRacing
             var sc = gone ? null : Object.FindAnyObjectByType<StageCulling>(FindObjectsInactive.Include);
             Stage = sc != null && sc.horizonFarClip > 0f;
             City = !gone && !Stage && Object.FindAnyObjectByType<PSXRacing.City.CityWorld>(FindObjectsInactive.Include) != null;
+            if (City) LeafBeam.City();   // (leafbeam-1223) the city's roadside plants say what they are
             Push();
         }
 

@@ -1096,6 +1096,20 @@ Shader "PSX/Lit"
             float4 _PSXFolLight;    // x the shade's light (sky and bounce) on a leaf, y the sun's, z the crown's own shade (its leaf density), as shares of PSXLeafLight's own, w the sun a leaf in a leaf's shadow keeps
             float4 _PSXFolShade;    // x the near shadow map's say over the crown's own shade, y the warmth of a sunlit wood's shade, z a gold leaf's green share, w how far the crowns have turned at the peak
             float _PSXFolWrap;      // how far the sun reaches round a crown (its leaves are no solid ball: flecks of it come through to the side turned away)
+            // ==== LEAVES IN A LIGHT BY NIGHT (leafbeam-1223; LAB "leafbeam", Scripts/LeafBeam.cs). The owner, 12-23: "trees and
+            // foliage seems too bright when headlights illuminate them. They look like they're radioactive." TWO CAUSES:
+            //   * THE COLOUR. By day a leaf has a real leaf's albedo (FOLIAGE LOOK below, a summer green 0.066); at full night that rule
+            //     switches off and the raw sheet comes back under its gains (x1.6, saturation x1.3): a fern 0.39, a dogwood 0.27 with
+            //     next to no blue, beside asphalt the beam reads at 0.09. The unlit night was judged so; the beam was not.
+            //   * THE LIGHT. A two-sided leaf's normal is turned to the eye, the eye stands behind the lamps, and the beam's facing is
+            //     all or nothing: every leaf took the whole beam, and one that looks up the lift meant for dark asphalt besides.
+            // So the light of beams and street lamps, and only that, falls on the leaf's own colour (lbC below: the day's rule where it
+            // holds, else the sheet without its gains, no leaf over a real leaf's ceiling), by the way each leaf faces, in the shade of
+            // its own clump. What the sky and the moon light is not touched: an unlit wood is the same picture, bit for bit. All of it
+            // rides on _PSXHeadNight (0 by day and through sunset and dawn), and its colour is the same rule at every hour: no step.
+            // Foliage = the leaves with the foliage light, and what the forest (or LeafBeam) gives a crown frame and cuts out.
+            float4 _PSXLeafBeam;    // x 1 = on (0 = as it was), y the ceiling of a green leaf's luminance, z of a dry or turned one, w the share of a clump's light that does not ask how a leaf faces
+            float4 _PSXLeafBeam2;   // x the gain under the ceiling, y the saturation kept, z the clump's own shade, w free
             #define FOL_LW          float3(0.2126, 0.7152, 0.0722)
             #define FOL_SHELL_TOP   22.0    // the tallest far crown (m over the land)
             #define FOL_RISE_FROM   1400.0  // the far crowns stand up over this stretch, behind the tree cards
@@ -3648,8 +3662,16 @@ Shader "PSX/Lit"
                 // (foliage-look) THE LEAF'S ALBEDO, one rule for every pack: what is leaf on the sheet (its twigs and bark,
                 // grey, stay) takes its species' hue this dress at the luminance of its kind; the sheet gives only the
                 // texel's own light and dark about its mean.
-                bool folLeaf = _PSXFol.x > 0.5 && _LeafVivid.z > 0.5 && _LeafMean.w > 0.5 && _PSXFol.y > 0.5 && _PSXFol.y < 3.5 && _PSXNight < 0.999;   // (at night the old picture, bit for bit)
-                if (folLeaf)
+                bool folRule = _PSXFol.x > 0.5 && _LeafVivid.z > 0.5 && _LeafMean.w > 0.5 && _PSXFol.y > 0.5 && _PSXFol.y < 3.5;
+                bool folLeaf = folRule && _PSXNight < 0.999;   // (at night the old picture, bit for bit)
+                // (leafbeam-1223) this pixel is a leaf and the hour has beams: lbC, its colour to them (LEAVES IN A LIGHT BY NIGHT, above)
+            #if defined(PSX_FACADE) || defined(PSX_ATLAS)
+                const bool lbOn = false;
+            #else
+                bool lbOn = _PSXLeafBeam.x > 0.0 && _PSXHeadNight > 0.0 && (_LeafVivid.z > 0.5 || (_Cutoff > 0.001 && _PSXCrownFrame.w > 0.0));
+            #endif
+                float3 lbC = tex.rgb;
+                if (folLeaf || (folRule && lbOn))
                 {
                     float flL = dot(tex.rgb, FOL_LW), flMx = max(tex.r, max(tex.g, tex.b));
                     float flSat = (flMx - min(tex.r, min(tex.g, tex.b))) / max(flMx, 1e-3);
@@ -3673,9 +3695,10 @@ Shader "PSX/Lit"
                     else flC = PSXFolLeaf(flHue, _LeafHue.w, flRnd, flUp, flN);
                     // (twigs and bark on the sheet: a fair grey-brown at the sheet's own light and dark)
                     float3 flBark = tex.rgb * clamp(0.055 / max(flL, 1e-3), 0.5, 1.6);
-                    tex.rgb = lerp(flBark, flC * flRel, flLeaf);
+                    lbC = lerp(flBark, flC * flRel, flLeaf);
+                    if (folLeaf) tex.rgb = lbC;
                 }
-                else if (_LeafVivid.x != 1.0 || _LeafVivid.y != 1.0)
+                if (!folLeaf && (_LeafVivid.x != 1.0 || _LeafVivid.y != 1.0))
                 {
                     float lum = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
                     tex.rgb = max(lerp(lum.xxx, tex.rgb, _LeafVivid.x), 0.0) * _LeafVivid.y;
@@ -3727,6 +3750,16 @@ Shader "PSX/Lit"
                             tex.rgb = lerp(tex.rgb, LeafRecolour(float3(1.0, 0.292, 0.074), lumF) * 0.72, saturate(late * 1.25) * 0.85);
                     }
                 }
+                // (leafbeam-1223) the colour a beam finds: without the gains the daylight sheets wear, bright sheets brought under a
+                // real leaf's ceiling (each texel's own light and dark kept), and its green a leaf's, not a lamp's
+                if (lbOn)
+                {
+                    if (!folRule) lbC = tex.rgb / max(min(_LeafVivid.y, 1.6) * (_LeafFall.x > 0.5 ? max(_LeafFall.y, 1.0) : 1.0), 1.0);
+                    float lbL = max(dot(lbC, FOL_LW), 1e-4);
+                    float lbDry = saturate((lbC.r - lbC.g * 0.95) / max(lbC.r, 1e-4) * 4.0);
+                    float lbTop = lerp(_PSXLeafBeam.y, _PSXLeafBeam.z, lbDry);
+                    lbC = max(lerp(lbL.xxx, lbC, _PSXLeafBeam2.y), 0.0) * (lbTop * (1.0 - exp(-lbL * _PSXLeafBeam2.x / lbTop)) / lbL);
+                }
                 // (rainlook round 4, RainLook.TreeCalm; _PSXLookOff2.y 1 = OLD, z the strength, 0 = TREE_CALM_K)
                 // TREE COLOUR: CALMER BY DAY. The owner: trees "glowing like objects in a blacklight" at dusk and
                 // by day, night right. Measured: the light on the city's leaves at dusk is a third of the road's,
@@ -3770,6 +3803,7 @@ Shader "PSX/Lit"
                         snK = smoothstep(LEAF_CARD_SNOW_LO, LEAF_CARD_SNOW_HI, normalize(_WorldSpaceCameraPos - i.wpos).y) * LEAF_CARD_SNOW * snLoad;
                     float3 snCol = LEAF_SNOW_TINT * _LeafSnow.w * lerp(0.78, 1.04, saturate(snLum * 5.0));
                     tex.rgb = lerp(tex.rgb, snCol, saturate(snK));
+                    lbC = lerp(lbC, snCol, saturate(snK));   // (leafbeam-1223: snow on a leaf is snow in a beam)
                 }
                 clip(tex.a - _Cutoff);
             #ifdef PSX_LODFADE
@@ -4235,7 +4269,10 @@ Shader "PSX/Lit"
                 if (_PSXRain2.x > 0.5) PSXRain2At(wetMat, i.wpos, N, eyeDist, uv);
                 float specOn = (wetMat > WET_MIN || _Shore > 0.5) ? 1.0 : 0.0;
                 float3 headD, headS, lampD, lampS;
-                PSXHeadlightsBoth(i.wpos, N, V, WET_HEAD_POW, specOn, headD, headS);
+                // (leafbeam-1223) a clump of leaves stands square to the light that finds it (V: the eye stands by the lamps; a beam from
+                // beyond a leaf gives it none, as before); how one leaf in it faces is taken where the light meets the leaf, below
+                float lbW = lbOn ? saturate(_PSXLeafBeam.x * _PSXHeadNight) : 0.0;
+                PSXHeadlightsBoth(i.wpos, lbOn ? V : N, V, WET_HEAD_POW, specOn, headD, headS);
                 PSXLampsBoth(i.wpos, N, V, WET_LAMP_POW, specOn, lampD, lampS);
             #ifdef PSX_PAINTVARY
                 headD *= i.paint; lampD *= i.paint;
@@ -4556,6 +4593,26 @@ Shader "PSX/Lit"
                     sunAmb *= lerp(float3(1.0, 1.0, 1.0), pow(ROAD_EVEN_REF / reL, ROAD_EVEN_POW) * lerp(float3(1.0, 1.0, 1.0), roadN, ROAD_EVEN_GREY), reK);
                 }
             #endif
+                // (leafbeam-1223) the beams' and the lamps' light on a leaf's own colour, no lift; added to lit below
+                float3 leafC = float3(0.0, 0.0, 0.0);
+                if (lbOn)
+                {
+                    // the clump's own shade: patches of leaves behind leaves, deeper toward the stem and at a plant's foot
+                    float2 lbQ = float2(i.wpos.x + i.wpos.z * 0.73, i.wpos.y * 1.3 + i.wpos.z * 0.31);
+                    float lbSh = lerp(0.45, 1.15, PSXFF2Noise(lbQ / 0.45) * 0.6 + PSXFF2Noise(lbQ / 0.16 + 3.1) * 0.4);
+                #ifdef PSX_LODFADE
+                    if (i.crownF.w > 0.0)
+                    {
+                        float lbR = length(i.wpos.xz - i.crownF.xz) / max((_PSXCrownBox.y > 0.0 ? _PSXCrownBox.y : LEAF_RX) * i.crownF.w, 0.05);
+                        lbSh *= lerp(0.60, 1.0, smoothstep(0.10, 0.75, lbR)) * lerp(0.70, 1.0, smoothstep(0.0, 0.45, (i.wpos.y - i.crownF.y) / i.crownF.w));
+                    }
+                #endif
+                    // how the leaf faces: a share of the light whichever way (a clump's leaves turn every way), the rest by its slant to
+                    // the lamps' line, the eye's own (its normal is turned to the eye, so never less than edge on)
+                    float lbFace = lerp(_PSXLeafBeam.w, 1.0, saturate(dot(N, V)));
+                    leafC = lbC * (headD * lbFace + lampD) * (lerp(1.0, lbSh, _PSXLeafBeam2.z) * lbW * expo);
+                    beamGain *= 1.0 - lbW; lampGain *= 1.0 - lbW;
+                }
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
                 // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
                 // send the own car's low beam back to the eye: the road base's paint mask (the HD road, PC), and a
@@ -4665,6 +4722,7 @@ Shader "PSX/Lit"
                 if (gWet > 0.0) lit += _PSXSkyAmbient.rgb * (gWet * 0.20 * pow(1.0 - saturate(dot(N, V)), 5.0) * skyKeep * expo);
                 // (retroreflect) the beam returned off the paint and the sheeting; water over a line drowns its beads
                 lit += retroC * (1.0 - RETRO_WET_LOSS * saturate(w));
+                lit += leafC;   // (leafbeam-1223)
             #ifdef PSX_HD
                 {
                     // the sun's highlight on the PBR set: GGX, Smith-Schlick,
