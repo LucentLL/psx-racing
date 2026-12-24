@@ -18,6 +18,7 @@ namespace PSXRacing.EditorTools
     ///   PSX_WLSHOTS = "BlowingRock,Charlotte"      PSX_WLSHOTS_AT = "0.5"  (along the stage)   PSX_WLSHOTS_CITY = "dilworth,tryon"
     ///   PSX_WLSHOTS_STATES = "fall,snow,..."       (ids of <see cref="States"/>; "+old" after one = PC138's reading of it too)
     ///                        ("strip" = a drive through one shower, from the driver's seat; "far" = showers seen from a way off)
+    ///   PSX_WLSHOTS_STATES_<venue> = a list of its own for one venue
     ///   PSX_WLSHOTS_HOUR = 2                       PSX_WLSHOTS_VIEWS = "chase,driver"
     ///   -executeMethod PSXRacing.EditorTools.WeatherLayerShots.RunAll
     /// Report PSXRacing_wlshots.txt beside Assets, frames Screenshots\wl_*.png.
@@ -28,6 +29,9 @@ namespace PSXRacing.EditorTools
         {
             // the owner's own two
             ("fall", "FALL, PARTLY CLOUDY, LIGHT RAIN, ROAD DAMP, GROUND WET", new WeatherPicks(3, 1, 2, 1, 1)),
+            // (the same light over a dry road and a wet one: what DAMP is, is between them)
+            ("falldry", "FALL, PARTLY CLOUDY, LIGHT RAIN, ROAD DRY, GROUND DRY", new WeatherPicks(3, 1, 2, 0, 0)),
+            ("fallwet", "FALL, PARTLY CLOUDY, LIGHT RAIN, ROAD WET, GROUND WET", new WeatherPicks(3, 1, 2, 2, 1)),
             ("snow", "WINTER, CLEAR, CLEAR, ROAD DRY, GROUND SNOW", new WeatherPicks(0, 0, 0, 0, 3)),
             // four crossed ones
             ("summer", "SUMMER, PARTLY CLOUDY, HEAVY RAIN, ROAD WET, GROUND WET", new WeatherPicks(2, 1, 4, 2, 1)),
@@ -299,7 +303,8 @@ namespace PSXRacing.EditorTools
 
         IEnumerator States(string place)
         {
-            foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_STATES", "fall,snow,summer,patchy,after,octsnow").Split(','))
+            string every0 = WeatherLayerShots.Env("PSX_WLSHOTS_STATES", "fall,snow,summer,patchy,after,octsnow"), venue = place.Split('_')[0];
+            foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_STATES_" + venue, every0).Split(','))
             {
                 string id = raw.Trim(); bool old = id.EndsWith("+old"); if (old) id = id.Substring(0, id.Length - 4);
                 if (id == "strip") { yield return Strip(place); continue; }
@@ -349,6 +354,28 @@ namespace PSXRacing.EditorTools
             $"; {w0(Seasons.Now.showers)} T {ShowersDriver.T:0}: rain here {ShowersDriver.RainHere:0.00}, sun {ShowersDriver.SunHere:0.00}, road water {ShowersDriver.WaterHere:0.00}, wettest {ShowersDriver.Wettest:0.00}, lens {WeatherFx.LensRain:0.00}, cells {ShowersDriver.Cells}, drawn {ShowersDriver.DrawnCells}";
         static string w0(ShowerKind k) => k.ToString().ToUpperInvariant();
 
+        /// <summary>A seed with which the first half minute of the way is dry and in the sun: the shower that comes is the first.</summary>
+        uint DrySeed(TrackPath path)
+        {
+            var cells = new Showers.Cell[256]; var p = ShowersDriver.Plan; p.first = false; uint seed = 1; float best = 1e9f, t0 = ShowersDriver.T;
+            int i = path.NearestIndex(car.transform.position); float pace = 29f / path.spacing;
+            for (uint s = 2; s < 3000 && best > 0.01f; s++)
+            {
+                p.seed = s; float bad = 0f; var here = car.transform.position; var at = new Vector2(here.x, here.z);
+                int n = Showers.Gather(p, at, 7000f, t0 - p.groundDry, t0 + 60f, cells);
+                for (int k = 0; k <= 3; k++)
+                {
+                    var q = path.GetPoint(i + Mathf.RoundToInt(pace * 10f * k)); var o = new Vector2(q.x, q.z); float t = t0 + 10f * k;
+                    Showers.WetAt(p, cells, n, o, t, out float road, out _); bad += road;
+                    for (int c = 0; c < n && k < 2; c++)
+                        bad += Showers.CloudEnv(cells[c], t) * Mathf.Clamp01(1.3f - (cells[c].at + p.v * (t - cells[c].t0) - o - p.shadow).magnitude / Showers.CloudRadius(cells[c].r)) * 2f;
+                }
+                if (bad < best) { best = bad; seed = s; }
+            }
+            Say($"  strip: seed {seed}, how wet and shaded its start is {best:0.00}");
+            return seed;
+        }
+
         /// <summary>ONE SHOWER FROM THE DRIVER'S SEAT: the player's car on the autopilot, the shower's edge due in 25 s, a picture
         /// every PSX_WLSTRIP_EVERY seconds of the game's own cockpit view for PSX_WLSTRIP_FOR of them.</summary>
         IEnumerator Strip(string place)
@@ -359,7 +386,9 @@ namespace PSXRacing.EditorTools
             Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", WeatherLayerShots.Env("PSX_WLSTRIP_FIRST", "25"));
             WeatherLayers.Separate = true;
             RaceHandoff.Picks = WeatherPicks.Unpack(int.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_PICKS", new WeatherPicks(2, 1, 3, -1, -1).Pack().ToString(I)), I));
-            RaceHandoff.ShowerSeed = 0;
+            RaceHandoff.ShowerSeed = 1;
+            RaceHandoffApplier.RefreshWorld(); yield return null; yield return null;
+            RaceHandoff.ShowerSeed = DrySeed(rm.path);
             RaceHandoffApplier.RefreshWorld();
             var auto = car.gameObject.AddComponent<AIDriver>();
             auto.path = rm.path; auto.skill = float.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_SKILL", "0.55"), I);
