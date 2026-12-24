@@ -59,7 +59,16 @@ if ($Pack) {
 if ($Dest) {
     if (-not (Test-Path "$Dest\Assets\PSXRacing")) { Write-Host "FAILED no Unity project at $Dest"; exit 1 }
     if (-not (Test-Path "$Kit\Assets\PSXRacing\Resources\EnvRooms")) { Write-Host "FAILED no kit at $Kit"; exit 1 }
+    $files = @(Get-ChildItem -LiteralPath "$Kit\Assets" -Recurse -File)
+    $inKit = @($files | Where-Object { $_.Extension -eq ".prefab" -and $_.DirectoryName -like "*\Resources\EnvRooms" } | ForEach-Object { $_.BaseName })
+    if ($inKit.Count -eq 0) { Write-Host "FAILED no room in the kit at $Kit"; exit 1 }
     Copy-Tree "$Kit\Assets" "$Dest\Assets"
-    $have = @(Get-ChildItem "$Dest\Assets\PSXRacing\Resources\EnvRooms" -Filter *.prefab | ForEach-Object { $_.BaseName })
-    Write-Host ("env-rooms: ok, " + ($have -join ", ") + " in $Dest")
+    # every file of the kit stands in the project, whole
+    foreach ($f in $files) {
+        $to = Get-Item -LiteralPath ($Dest + $f.FullName.Substring($Kit.TrimEnd("\").Length)) -ErrorAction SilentlyContinue
+        if (-not $to -or $to.Length -ne $f.Length) { Write-Host "FAILED did not arrive: $($f.FullName)"; exit 1 }
+    }
+    Write-Host ("env-rooms: ok, {0}: {1} files, {2:N1} MB in {3}" -f ($inKit -join ", "), $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB), $Dest)
 }
+if (-not ($Dest -or $Pack -or $Stage)) { Write-Host "FAILED nothing asked: -Dest, -Pack or -Stage"; exit 1 }
+exit 0

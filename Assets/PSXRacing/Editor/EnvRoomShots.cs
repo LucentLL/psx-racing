@@ -26,6 +26,7 @@ namespace PSXRacing.EditorTools
                 {
                     if (s == "build") EnvRoomBuilder.Build();
                     else if (s == "panos") EnvRoomBuilder.Panos();
+                    else if (s == "retouch") EnvRoomBuilder.Retouch();
                     else if (s == "look") Look();
                     else if (s == "pages") Pages();
                     else if (s == "pagesold") { bool keep = EnvRoom.On; EnvRoom.On = false; try { Pages(); } finally { EnvRoom.On = keep; } }

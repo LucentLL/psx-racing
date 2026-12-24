@@ -241,7 +241,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "carrooms", group = LabGroup.Cars, name = "CARS IN ROOMS", when = LabWhen.Now, pcOnly = true,
-                look = "Open CRESTLINE MOTORS, or a mechanic's page with a car in it: the car stands in the showroom or on the shop floor, lit by the hour. OLD: the black stage.",
+                look = "Go to CRESTLINE MOTORS, or to its website on the computer: the car stands in the showroom, lit by the hour and the weather. OLD: the black stage.",
                 env = new[] { "PSX_ROOMS" }, members = new[] { "EnvRoom.On" },
                 builtValue = () => EnvRoom.InBuild ? null : "NOT IN THIS BUILD",
             });

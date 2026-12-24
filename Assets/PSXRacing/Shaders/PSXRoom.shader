@@ -33,6 +33,7 @@ Shader "PSX/Room"
         _EmitTex ("Lit part", 2D) = "white" {}
         _EmitColor ("Light it gives off (0 = none), weighed with the lamps", Vector) = (0,0,0,0)
         _EmitDown ("Only its underside glows (a lamp's housing does not)", Range(0,1)) = 0
+        _Fill ("Least light: what a recess gets back from the room", Range(0,1)) = 0
         _Cutoff ("Cut out under this alpha (0 = solid)", Range(0,1)) = 0
         _LMDay ("Baked daylight", 2D) = "black" {}
         _LMLamp ("Baked lamps", 2D) = "black" {}
@@ -52,6 +53,7 @@ Shader "PSX/Room"
         float4 _LMRange;
         float _BumpScale;
         float _EmitDown;
+        float _Fill;
         float _MetalOn;
         float _Metallic;
         float _Gloss;
@@ -241,6 +243,9 @@ Shader "PSX/Room"
                           + _PSXLightColor.rgb * saturate(dot(N, normalize(_PSXLightDir.xyz)));
                 }
                 if (_RoomRaw > 1.5) return float4(light, 1.0);
+                // (nothing indoors is black while the lamps burn: full in a hole, gone where the baked light is well over it)
+                float3 fill = _Fill * (_RoomLamp.rgb + 0.3 * _RoomDay.rgb);
+                light += _LMOn * fill * fill / max(fill + light, 1e-4);
                 light *= ao * CarOver(i.wpos, Ng);
 
                 float3 albedo = tex.rgb * (1.0 - metal);

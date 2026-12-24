@@ -142,7 +142,7 @@ namespace PSXRacing.EditorTools
                 var ms = r.sharedMaterials; var mesh = r.GetComponent<MeshFilter>().sharedMesh; var vs = mesh.vertices;
                 var band = Enumerable.Range(0, mesh.subMeshCount).Where(i => !ms[Mathf.Min(i, ms.Length - 1)].name.StartsWith("Glass"))
                     .SelectMany(i => mesh.GetIndices(i)).Distinct().Select(i => at.MultiplyPoint3x4(vs[i]))
-                    .Where(v => v.y > Mathf.Lerp(b.min.y, b.max.y, 0.3f) && v.y < Mathf.Lerp(b.min.y, b.max.y, 0.8f)).ToArray();
+                    .Where(v => v.y > Mathf.Lerp(b.min.y, b.max.y, 0.3f) && v.y < Mathf.Lerp(b.min.y, b.max.y, 0.6f)).ToArray();
                 if (band.Length == 0) { Debug.Log($"[EnvRooms] {r.name}: no cross bar"); continue; }
                 float lo = band.Min(v => v.y), hi = band.Max(v => v.y), x0 = band.Min(v => v.x), x1 = band.Max(v => v.x);
                 Debug.Log($"[EnvRooms] {r.name} z {b.min.z:F2}..{b.max.z:F2}: cross bar y {lo:F3}..{hi:F3}, x {x0:F3}..{x1:F3}, {band.Length} corners");
@@ -254,6 +254,7 @@ namespace PSXRacing.EditorTools
                 if (m.name.StartsWith("Floor_INT_02")) { m.SetFloat("_MirrorK", 0.95f); m.SetFloat("_MirrorBlur", 0.8f); m.SetFloat("_Gloss", 0.88f); m.SetFloat("_MetalOn", 0f); m.SetFloat("_BumpScale", 0.25f); }
                 if (m.name.StartsWith("RingSteel")) { m.SetFloat("_Metallic", 0.8f); m.SetFloat("_MirrorK", 0.6f); m.SetFloat("_MirrorBlur", 2.5f); }
                 if (m.name.StartsWith("RoofLight")) m.SetVector("_EmitColor", new Vector4(2.2f, 1.75f, 1.25f, 1f));
+                if (m.name.StartsWith("Roof_Floor")) { m.SetColor("_Color", new Color(1.22f, 1.22f, 1.2f)); m.SetFloat("_Fill", 0.2f); }
             };
         }
 

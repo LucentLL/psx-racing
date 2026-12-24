@@ -202,6 +202,76 @@ namespace PSXRacing.EditorTools
             Needs();
         }
 
+        /// <summary>
+        /// The finished rooms with the plan's material settings of today and the window's cover bars, in seconds instead of a bake: a bar
+        /// takes its light from the frame it stands on. A full Build bakes the same bars properly.
+        /// </summary>
+        public static void Retouch()
+        {
+            foreach (var n in (System.Environment.GetEnvironmentVariable("PSX_ENV_ROOMS") ?? "Showroom").Split(','))
+            {
+                string name = n.Trim(), path = $"{Res}/{name}.prefab", dir = $"{Built}/{name}";
+                var p = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (p == null) { Debug.LogError("[EnvRooms] FAIL no room " + path); continue; }
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                var go = (GameObject)Object.Instantiate(p); go.name = name;
+                var plan = PlanOf(name);
+                plan.root = new GameObject("plan"); plan.room = plan.root.AddComponent<EnvRoom>();
+                Fill(plan);
+                var rs = go.GetComponentsInChildren<MeshRenderer>(true);
+                int tuned = 0;
+                foreach (var m in rs.Select(r => r.sharedMaterial).Where(m => m != null && m.shader.name == "PSX/Room").Distinct())
+                {
+                    string keep = m.name;
+                    if (keep.StartsWith(name + " ")) m.name = keep.Substring(name.Length + 1);
+                    plan.tune?.Invoke(m);
+                    m.name = keep; EditorUtility.SetDirty(m); tuned++;
+                }
+                int bars = 0;
+                if (name == "Showroom" && !rs.Any(r => r.name == "Bars"))
+                {
+                    CoverBars(plan);
+                    var mat = rs.Select(r => r.sharedMaterial).First(m => m.name.Contains("Mullion"));
+                    var from = new List<(Vector3 p, Vector3 n, Vector2 uv)>();
+                    foreach (var r in rs.Where(r => r.sharedMaterial.shader.name == "PSX/Room" && r.sharedMaterial.GetTexture("_LMDay") == mat.GetTexture("_LMDay")))
+                    {
+                        var m = r.GetComponent<MeshFilter>().sharedMesh; var mv = m.vertices; var mn = m.normals; var mu = m.uv2;
+                        for (int i = 0; i < mv.Length; i++) if (Mathf.Abs(mv[i].x - plan.room.winD) < 0.25f && mv[i].y > 1f && mv[i].y < 3.6f) from.Add((mv[i], mn[i], mu[i]));
+                    }
+                    var v = new List<Vector3>(); var nn = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var tri = new List<int>();
+                    foreach (var b in plan.root.GetComponentsInChildren<MeshFilter>().Where(f => f.name == "Bar"))
+                    {
+                        var m = b.sharedMesh; var M = b.transform.localToWorldMatrix; int at = v.Count; var mv = m.vertices; var mn = m.normals;
+                        for (int i = 0; i < mv.Length; i++)
+                        {
+                            var w = M.MultiplyPoint3x4(mv[i]); var wn = b.transform.rotation * mn[i];
+                            var near = Vector2.zero; float best = float.MaxValue;
+                            foreach (var f in from) if (Vector3.Dot(f.n, wn) > 0.7f && (f.p - w).sqrMagnitude < best) { best = (f.p - w).sqrMagnitude; near = f.uv; }
+                            v.Add(w); nn.Add(wn); uv.Add(Vector2.zero); uv2.Add(near);
+                        }
+                        tri.AddRange(m.triangles.Select(i => i + at)); bars++;
+                    }
+                    if (bars > 0)
+                    {
+                        var m = new Mesh { name = "Bars" };
+                        m.SetVertices(v); m.SetNormals(nn); m.SetTangents(v.Select(_ => new Vector4(0, 0, 1, 1)).ToList()); m.SetUVs(0, uv); m.SetUVs(1, uv2); m.SetTriangles(tri, 0); m.RecalculateBounds();
+                        AssetDatabase.AddObjectToAsset(m, $"{dir}/{name}_meshes.asset");
+                        var c = new GameObject("Bars"); c.transform.SetParent(go.transform, false);
+                        c.AddComponent<MeshFilter>().sharedMesh = m;
+                        var mr = c.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
+                        mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false; mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                    }
+                }
+                foreach (var b in plan.blocks) if (b != null) Object.DestroyImmediate(b);
+                foreach (var l in plan.lamps) if (l != null) Object.DestroyImmediate(l.gameObject);
+                Object.DestroyImmediate(plan.root);
+                PrefabUtility.SaveAsPrefabAsset(go, path);
+                Object.DestroyImmediate(go);
+                Debug.Log($"[EnvRooms] {name} retouched: {tuned} materials, {bars} bars");
+            }
+            AssetDatabase.SaveAssets();
+        }
+
         /// <summary>What a project needs to have the rooms (tools/env-rooms.ps1 -Pack): the prefabs and every file they hold, no scripts.</summary>
         static void Needs()
         {
@@ -238,7 +308,8 @@ namespace PSXRacing.EditorTools
             plan.room = plan.root.AddComponent<EnvRoom>();
             plan.room.room = name;
             plan.room.panoShader = Shader.Find("Hidden/PSX/RoomPano");
-            plan.room.street = new[] { "street_dawn", "street_noon", "street_sunset", "street_night" }.Select(Street).ToArray();
+            plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street($"street_{name.ToLowerInvariant()}_{h}")).ToArray();
+            if (plan.room.street.Any(t => t == null)) plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street("street_" + h)).ToArray();
             if (plan.room.street.Any(t => t == null)) { Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside"); plan.room.street = null; }
             Fill(plan);
             Imports(plan);

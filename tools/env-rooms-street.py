@@ -57,8 +57,9 @@ def strip(h):
 if __name__ == "__main__":
     hours = [h for h in ("dawn", "noon", "sunset", "night") if os.path.exists(os.path.join(src, f"{place}_{h}_0_sky.png"))]
     os.makedirs(out, exist_ok=True); show = []
+    room = sys.argv[5].lower() + "_" if len(sys.argv) > 5 else ""      # (a room of its own: street_service_noon.png; none: every other room)
     for h in hours:
-        im = Image.fromarray(strip(h), "RGBA"); im.save(os.path.join(out, f"street_{h}.png"))
+        im = Image.fromarray(strip(h), "RGBA"); im.save(os.path.join(out, f"street_{room}{h}.png"))
         bg = Image.new("RGBA", im.size, (120, 160, 205, 255) if h != "night" else (10, 12, 24, 255)); bg.alpha_composite(im); show.append(bg.convert("RGB"))
     if len(sys.argv) > 4 and show:
         s = Image.new("RGB", (W, H * len(show)))
