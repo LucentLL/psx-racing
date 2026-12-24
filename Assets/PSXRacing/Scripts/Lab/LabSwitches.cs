@@ -1234,6 +1234,14 @@ namespace PSXRacing
                 look = "In shade, at dusk, in rain and at night, from behind: dark road under the car, soft at its edges, as in sun. OLD: lit asphalt under the bumper, the car hangs in the air.",
                 env = new[] { "PSX_CARCONTACT" }, members = new[] { "SunShadows.ContactShade" },
             });
+            // carshade-1223 (his PC138B, 12-23): that shade let down on the ground, under every car (CarContactShade.cs)
+            Register(new LabRow
+            {
+                id = "contactground", group = LabGroup.Cars, name = "CARS: SHADE LIES ON THE GROUND", when = LabWhen.Now,
+                def = () => CarContactShade.GroundDefault,
+                look = "With CARS: STAND ON THE ROAD on, on a slope, over a kerb or with a wheel in the air: the dark under the car lies on the ground and is lighter where the car is higher; traffic has it too. OLD: a flat dark board fixed to the car, cut off by the ground.",
+                env = new[] { CarContactShade.GroundEnv }, members = new[] { "CarContactShade.Ground" },
+            });
             // eyes 12-21 (owner PC132 slide 15, cockpit at noon): the static on the mirrors, the visor, the arms, the door
             Register(new LabRow
             {
