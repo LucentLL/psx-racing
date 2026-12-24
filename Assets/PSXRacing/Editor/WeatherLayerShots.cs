@@ -258,7 +258,7 @@ namespace PSXRacing.EditorTools
             foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_CITY", "dilworth").Split(','))
             {
                 string n = raw.Trim();
-                Vector2 at = n == "dilworth" ? CityRefSpots.LL(35.205589, -80.858297) : n == "uptown" ? CityRefSpots.LL(35.2271, -80.8431) : n == "i77" ? CityRefSpots.LL(35.2790, -80.8482) : CityRefSpots.LL(35.244547, -80.800925);
+                Vector2 at = n == "dilworth" ? CityRefSpots.LL(35.205589, -80.858297) : n == "uptown" ? CityRefSpots.LL(35.2271, -80.8431) : n == "i77" ? CityRefSpots.LL(35.2790, -80.8482) : n == "i77b" ? CityRefSpots.LL(35.2470, -80.8500) : CityRefSpots.LL(35.244547, -80.800925);
                 if (!map.NearestRoadPoint(at, 120f, true, out int ei, out float s, out _)) { Say("  " + n + ": no road"); continue; }
                 var e = map.edges[ei]; Vector2 q = e.PointAt(s), t = e.TangentAt(s).normalized;
                 var fwd = new Vector3(t.x, 0f, t.y); var pos = new Vector3(q.x, e.YAt(s), q.y) + Vector3.Cross(Vector3.up, fwd) * (e.oneway ? 0f : e.width * 0.25f);

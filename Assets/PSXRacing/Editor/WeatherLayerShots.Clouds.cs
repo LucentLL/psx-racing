@@ -7,10 +7,12 @@ namespace PSXRacing.EditorTools
     /// <summary>
     /// (clouds-1224) THE CLOUDS OVER A WHILE, in the game: the same place, day and hour under the old clouds and under CLOUDS
     /// THAT STAND (VolumetricClouds.Calm), the owner's CLOUDS: REAL EDGES on, as he plays.
-    ///   standing: the game's own chase camera at 0, 2, 10 and 60 s, and a pause (two pictures half a second apart, compared)
+    ///   standing: the game's own chase camera every 10 s for a minute, and a pause (two pictures half a second apart, compared)
     ///   the car's paint: a close look at the bonnet, 0 and 6 s
     ///   driving: the camera along the road at PSX_WLCLOUD_SPEED m/s (45), 0, 0.5, 1 and 2 s
     /// PSX_WLSHOTS_STATES=clouds PSX_WLSHOTS_CITY=i77 PSX_WLSHOTS_HOUR=4 PSX_CLOUD_DAY=168 PSX_WLCLOUD_LOOKS=old,new
+    /// (i77: the owner's slide 9 of 12-24; i77b: the same road four kilometres on, as his slide 8: standing and driving only)
+    ///   then other hours and weathers, one picture up the road each, and the night's moon, wet road.
     /// </summary>
     public partial class WeatherLayerShotsRunner
     {
@@ -33,12 +35,14 @@ namespace PSXRacing.EditorTools
                 Say($"  clouds {look}: calm {VolumetricClouds.Calm}, soft {VolumetricClouds.Soft}, edges {VolumetricClouds.FineEdges}, running {VolumetricClouds.Active}; cover {cov.x:0.00}, kind {cov.y:0.00}, base {slab.x:0} m, tallest {slab.y:0} m, wind {wind.magnitude:0.0} m/s; sky {Seasons.Now.sky}");
                 string tag = place + "_clouds_" + look;
                 float t0 = Time.time, cpu0 = (float)VolumetricClouds.TickMsTotal; int n0 = VolumetricClouds.TickCount;
-                foreach (int s in new[] { 0, 2, 10, 60 })
+                foreach (int s in place.EndsWith("i77b") ? new[] { 0, 2 } : look == "drift" ? new[] { 0, 10 } : new[] { 0, 2, 10, 20, 30, 40, 50, 60 })
                 {
                     while (Time.time - t0 < s - 0.01f) yield return null;
                     yield return At(default, default, 0f, false, () => Shot(tag + "_stand_" + s.ToString("00")), 0);
                 }
                 Say($"     the map's processor cost {(VolumetricClouds.TickMsTotal - cpu0) / Mathf.Max(1, VolumetricClouds.TickCount - n0):0.000} ms a frame");
+                if (look == "drift") continue;
+                if (!place.EndsWith("i77b")) {
                 // a pause
                 Time.timeScale = 0f;
                 for (int k = 0; k < 160; k++) yield return null;
@@ -55,6 +59,7 @@ namespace PSXRacing.EditorTools
                     yield return At(eye, Quaternion.LookRotation(bonnet - eye), 45f, true, () => Shot(tag + "_paint_" + s), 10);
                     for (int k = 0; k < 170; k++) yield return null;
                 }
+                }
                 // on the road: the camera alone goes (the sky is what is looked at)
                 float d0 = Time.time; Vector3 from = stood + Vector3.up * 1.6f; Quaternion up = Quaternion.LookRotation(f + Vector3.up * 0.22f);
                 rig.rot = up; rig.fov = 62f; rig.on = true; int shot = 0; float[] when = { 3f, 3.5f, 4f, 5f };
@@ -67,7 +72,35 @@ namespace PSXRacing.EditorTools
                 }
                 rig.on = false;
             }
+            if (!place.EndsWith("i77b")) yield return CloudTour(place, f);
             VolumetricClouds.Calm = calm0; VolumetricClouds.Soft = soft0; VolumetricClouds.FineEdges = fine0;
+        }
+
+        /// <summary>Other hours and weathers, old beside new: up the road, and for the wet road from low over it.</summary>
+        IEnumerator CloudTour(string place, Vector3 f)
+        {
+            int hour0 = RaceHandoff.TimeOfDayIndex;
+            VolumetricClouds.FineEdges = true;
+            foreach (var (id, hour, sky, road) in new[] { ("noon", TimeOfDay.Noon, 1, 0), ("dawn", TimeOfDay.Dawn, 1, 0), ("afternoon", TimeOfDay.Afternoon, 1, 0), ("overcast_noon", TimeOfDay.Noon, 2, 0),
+                         ("overcast_sunset", TimeOfDay.Sunset, 2, 0), ("storm_noon", TimeOfDay.Noon, 3, 0), ("night", TimeOfDay.Night, 1, 0), ("wet_sunset", TimeOfDay.Sunset, 1, 2) })
+            {
+                RaceHandoff.TimeOfDayIndex = hour;
+                RaceHandoff.Picks = new WeatherPicks(2, sky, 0, road, road > 0 ? 1 : 0);
+                foreach (bool on in new[] { false, true })
+                {
+                    VolumetricClouds.Calm = VolumetricClouds.Soft = on;
+                    rig.on = false; RaceHandoffApplier.RefreshWorld();
+                    for (int k = 0; k < 130; k++) yield return null;
+                    PSXTexDecode.StampAll();
+                    Vector3 eye = car.transform.position + f * 6f + Vector3.up * (road > 0 ? 0.9f : 1.6f);
+                    Quaternion q = Quaternion.LookRotation(f + Vector3.up * (road > 0 ? -0.02f : 0.25f));
+
+                    if (id == "night") { Vector3 m = Shader.GetGlobalVector("_PSXMoonDir"); Say($"     the moon {m}"); if (m.y > 0.05f) q = Quaternion.LookRotation(m + Vector3.down * 0.15f); }
+                    yield return At(eye, q, 62f, true, () => Shot(place + "_clouds_tour_" + id + (on ? "_new" : "_old")), 20);
+                }
+                Say($"     tour {id}: {Seasons.FiveLine(Seasons.Now, Seasons.Current)}, sky {Seasons.Now.sky}, clouds running {VolumetricClouds.Active}");
+            }
+            RaceHandoff.TimeOfDayIndex = hour0; rig.on = false;
         }
 
         static Color32[] Pixels()
