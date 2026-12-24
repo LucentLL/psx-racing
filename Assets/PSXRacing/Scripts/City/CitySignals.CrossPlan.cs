@@ -231,7 +231,7 @@ namespace PSXRacing.City
                 CpPut(H, true, depth, O, u, bestK, bestC); return;
             }
             if (photo) { photo = false; best = float.MaxValue; Cp.photoMoved++; goto again; }   // (ROADSALL-64) the photo's line has no room on our roads (a half's node lies behind it, a short piece): the crosswalk is there all the same, at the rule's own place (31 of today's were lost so)
-            if (pair && (today || photoHas || keep)) { Cp.pairsAlone++; foreach (var h in H) CpLine(map, new[] { h }, warrant); return; }   // (ROADSALL-65) no straight line over both halves has room (one half ends at a joint a few metres out): each half keeps its own, as in today's city
+            if (pair && (today || photoHas || keep)) { Cp.pairsAlone++; foreach (var h in H) CpLine(map, new[] { h }, warrant); if (!(H[0].today && H[1].today) && CpOver(H)) CpPut(new[] { (H[0].today == H[1].today ? H[0].el + H[0].er >= H[1].el + H[1].er : H[0].today) ? H[1] : H[0] }, false, 0f, default, default, 0f, 0f); return; }   // (ROADSALL-65) no straight line over both halves has room (one half ends at a joint a few metres out): each half keeps its own, as in today's city
             if (!pair && CpLog.Count < 400) CpLog.Add($"no room: {H[0].e.name} e{H[0].e.index} n{H[0].node} ({H[0].P.x:0},{H[0].P.y:0}) ribbon {H[0].room - H[0].mouth:0.0} m");
             if (pair) { Cp.pairsNoRoom++; if (CpLog.Count < 400) CpLog.Add($"no room: {H[0].e.name} e{H[0].e.index}/e{H[1].e.index} n{H[0].node} ({H[0].P.x:0},{H[0].P.y:0}) ribbons {H[0].room - H[0].mouth:0.0} and {H[1].room - H[1].mouth:0.0} m"); }
             CpPut(H, false, 0f, default, default, 0f, 0f);
@@ -267,6 +267,13 @@ namespace PSXRacing.City
                 else { At(h.P - h.r * h.el, CrossInsetM); At(h.P + h.r * h.er, CrossInsetM); }
             }
             return need;
+        }
+        /// <summary>(ROADSALL-65) Two halves' own crosswalks painted into each other, where the halves lie over each other at the mouth: the one today's city has is enough.</summary>
+        static bool CpOver(CpArm[] H)
+        {
+            if (!cpOv.TryGetValue(H[0].key, out var a) || !cpOv.TryGetValue(H[1].key, out var b) || !a.has || !b.has) return false;
+            var h = H[0]; for (float d = 0.3f; d < b.depth; d += 0.6f) for (float x = -H[1].el; x <= H[1].er; x += 0.5f) { var q = CpAt(H[1], b.d0 + d + b.k * x) + H[1].r * x - CpAt(h, a.d0); float y = Vector2.Dot(q, h.u), l = Vector2.Dot(q, h.r); if (l > -h.el && l < h.er && y - a.k * l > -0.2f && y - a.k * l < a.depth + 0.2f) return true; }
+            return false;
         }
         static Vector2 CpIn(Vector2 d, Vector2 u, Vector2 r) => new Vector2(Vector2.Dot(d, r), Vector2.Dot(d, u));
         /// <summary>Where the line crosses one half: metres out from its node at its own line, and the slant in its own frame.</summary>
