@@ -384,7 +384,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "beamedges", group = LabGroup.Lights, name = "HEADLIGHT SHADOWS: NO STEPS", when = LabWhen.Now,
-                look = "Night, with LIGHTS STOP AT WALLS on, beside a guard rail, a barrier or rock: your light ends in one straight line that lies still while you drive. OLD: a row of teeth on the road that slides along with the car.",
+                look = "Night, with LIGHTS STOP AT WALLS or NIGHT 4 on, beside a wall, a guard rail or rock: your light ends in one straight line that lies still while you drive. OLD: teeth and steps of shadow that slide along with the car.",
                 env = new[] { CarLights.OccEdgesEnv }, members = new[] { "CarLights.OccEdges" },
                 def = () => CarLights.OccEdgesDefault,
             });

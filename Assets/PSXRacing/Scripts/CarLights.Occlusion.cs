@@ -69,7 +69,8 @@ namespace PSXRacing
         // 0.9 m across, as for the street lamps) hides nothing: the bearing behind it takes its neighbours' reach. Where the
         // level fan has come down on the road (45 m out on a level one, nearer where it climbs) the high fan answers for
         // what stands beyond.
-        static bool Occ2 => StreetLights.LightWalls;
+        // (carshade-1223) NIGHT 4 alone read one fan by its nearer bearing: the same teeth, longer; with HEADLIGHT SHADOWS: NO STEPS it looks twice too
+        static bool Occ2 => StreetLights.LightWalls || OccEdges;
         public const float Occ2UnderM = 0.06f, Occ2Dip = 0.013f, Occ2Up = 0.0875f, Occ2OverGroundM = 0.59f;
         [System.NonSerialized] float[] occUp;
         static int occPendFans = 1;
