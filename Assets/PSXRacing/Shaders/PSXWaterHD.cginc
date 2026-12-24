@@ -88,7 +88,16 @@ sampler2D _CameraOpaqueTexture;        // URP's copy of the frame after the sky 
 // works in place; the gust patches cross it at this share of the wind.
 #define HD_STILL_DRIFT     0.22
 #define HD_STILL_TURN      0.45     // radians either side of the wind
-#define HD_GUST_DRIFT      float2(0.18, 0.5)   // x still water, y the sea: m/s per m/s of wind
+#define HD_GUST_DRIFT      float2(0.18, 0.3)   // x still water, y the sea: m/s per m/s of wind
+// THE SEA (seaspeed-1223). Each octave was one sheet sliding downwind: a current, if a slow one. Now its two readings are
+// two wave trains this far either side of the octave's heading, each at the speed waves of its length run: the crests
+// cross, rise and fade, and nothing streams. The swell feels the bottom: over the coasts' 4 m shelf a long wave runs
+// sqrt(g/k tanh(k h)), the 88 m one 14 mph and not 26 (the share of the deep-water speed, by train).
+#define HD_SEA_TURN        1.1      // radians
+#define HD_WAVE_SHARE      0.1      // the sheet's own waves: about this share of its repeat from crest to crest
+#define HD_SHELF           float3(0.527, 0.699, 0.893)
+#define HD_LAP_M           0.025    // sheltered water laps this high at its edge
+#define HD_SHOAL_RIPPLE    0.35     // a hand deep, the ripples keep this share
 // Running water: the stage meshes' flow (uv2, lakelure's per-reach speeds,
 // 0.15-1.95 m/s, median 1.1) is the reach's MEAN velocity from the bake; the
 // surface of a boulder-bed mountain river runs faster than its mean, and the
@@ -149,7 +158,8 @@ struct appdata_hd
 {
     float4 vertex : POSITION;
     float2 uv : TEXCOORD0;
-    float2 flow : TEXCOORD1;     // THE CONTRACT: uv2 = flow velocity, world x,z, m/s
+    float4 flow : TEXCOORD1;     // THE CONTRACT: uv2 = flow velocity, world x,z, m/s (read through HDFlow only). On a sea,
+                                 //   which has none: how far wind waves reach here (HDLee), w metres to the shore
     float4 surf : TEXCOORD2;     // the surf strip (PSXSurf.cginc): metres off the waterline, 1, the way out
     fixed4 color : COLOR;        // r depth, g open ocean, b white water
     float3 normal : NORMAL;      // (up, but over the lip of a river's step)
@@ -165,7 +175,7 @@ struct v2f_hd
     half3 sun : TEXCOORD4;
     float4 swell : TEXCOORD5;    // x ocean share, y crest, z ripple share, w fog
     float4 spos : TEXCOORD6;     // screen position
-    float2 flow : TEXCOORD7;     // m/s
+    float2 flow : TEXCOORD7;     // m/s; the sea: x metres to the shore, y the wind waves' share here
     float4 surf : TEXCOORD8;     // (x under -1000: not the surf strip)
 };
 
@@ -174,6 +184,23 @@ float2 HDWindDir()
     float2 w = _PSXWaterWind.xy;
     return dot(w, w) > 1e-4 ? normalize(w) : float2(0.8, 0.6);
 }
+
+// THE CURRENT A MESH REALLY CARRIES (seaspeed-1223; the owner on PC138B's Emerald Isle: "water is flowing at 1000mph,
+// regardless of land around it"). Unity gives a mesh with no uv2 another of its uv channels in its place, and the sea's
+// uv is the world's x,z over 24 m: 1.7 km from the map's origin the sea ran 107 m/s, straight away from the origin.
+// So: a sea has no current, whatever its mesh says; a uv2 that is the uv itself, bit for bit, is no uv2; and
+// no water runs faster than HD_FLOW_MAX, before the gain below.
+#define HD_FLOW_MAX        1.75     // m/s (x HD_RIVER_FLOW = 5.9 mph)
+float2 HDFlow(float2 uv2, float2 uv)
+{
+    if (_OceanWaves > 0.5 || all(uv2 == uv)) return float2(0.0, 0.0);
+    return uv2 * min(1.0, HD_FLOW_MAX * rsqrt(max(dot(uv2, uv2), 1e-6)));
+}
+
+// THE LEE (PSXRacingBuilder.SeaLee). Wind waves grow with the open water upwind of them: behind a sandbar they start again
+// from nothing. The sea's mesh holds that share as a mean (z) and a lean (xy) over the compass, so any day's wind reads its own.
+// z = 0: a mesh from before, all of it open.
+float HDLee(float4 lee, float2 wdir) { return lee.z > 0.01 ? clamp(lee.z - dot(lee.xy, wdir), 0.15, 1.0) : 1.0; }
 
 v2f_hd vertHD(appdata_hd v)
 {
@@ -192,7 +219,7 @@ v2f_hd vertHD(appdata_hd v)
     float white = has * smoothstep(0.35, 0.9, v.color.b) * saturate(depthM / 0.6);
     // (the running river: the whole share, to the fragment as how steep it runs)
     if (_PSXWaterRiver2 > 0.5) white = has * saturate(v.color.b * 1.15) * saturate(depthM / 0.5);
-    float2 flow = has > 0.5 ? v.flow : float2(0.0, 0.0);
+    float2 flow = has > 0.5 ? HDFlow(v.flow.xy, v.uv) : float2(0.0, 0.0);
 
     float t = _Time.y;
     float3 disp = 0.0;
@@ -203,17 +230,12 @@ v2f_hd vertHD(appdata_hd v)
     {
         float3 A = SWELL_A * ocean;
         float Q = SWELL_Q / (dot(SWELL_A, 6.2831853 / SWELL_L) * 3.0);
-        Gerstner(wpos.xz, Rot(wd, SWELL_SPREAD.x), A.x, SWELL_L.x, Q, t, disp, slope);
-        Gerstner(wpos.xz, Rot(wd, SWELL_SPREAD.y), A.y, SWELL_L.y, Q, t * 1.03, disp, slope);
-        Gerstner(wpos.xz, Rot(wd, SWELL_SPREAD.z), A.z, SWELL_L.z, Q, t * 0.97, disp, slope);
+        Gerstner(wpos.xz, Rot(wd, SWELL_SPREAD.x), A.x, SWELL_L.x, Q, t * HD_SHELF.x, disp, slope);
+        Gerstner(wpos.xz, Rot(wd, SWELL_SPREAD.y), A.y, SWELL_L.y, Q, t * HD_SHELF.y, disp, slope);
+        Gerstner(wpos.xz, Rot(wd, SWELL_SPREAD.z), A.z, SWELL_L.z, Q, t * HD_SHELF.z, disp, slope);
     }
-    // the slow ripple (centimetres), not on running water - and on the SEA
-    // only (part B, the owner on PC49's HD Lake Lure: "the current/tide/waves
-    // were moving very fast for a lake. It looked like an ocean"): a 7.5 m
-    // train running across a mountain reservoir at 3.4 m/s is a swell; a lake
-    // or a city river is flat but for its ripples, which are in the pixel
-    float still = 1.0 - saturate(length(flow) * 2.0);
-    Gerstner(wpos.xz, Rot(wd, 0.9), RIPPLE_A * saturate(depthM) * still * saturate(_OceanWaves), RIPPLE_L, 0.3, t, disp, slope);
+    // (the old water's 7.5 m ripple is not here: the sea's corners stand 15 m apart and cannot carry it, and a lake or a
+    // city river is flat but for its ripples, which are in the pixel)
     float crest = ocean > 0.001 ? saturate(disp.y / max(dot(SWELL_A, float3(1, 1, 1)) * ocean, 1e-3)) : 0.0;
     // SWASH RUN-UP (water-1221, the beach): on the open coast the sheet itself runs up the sand and back on the
     // swash period, so the surf line (the foam keys on the land's edge through it) travels over the beach instead
@@ -225,6 +247,8 @@ v2f_hd vertHD(appdata_hd v)
         float swU = sin(t * (6.2831853 / FOAM_SWASH_S) + wpos.x * 0.05 + wpos.z * 0.03);
         disp.y += HD_SWASH_UP_M * saturate(open * 2.0) * (0.5 + 0.5 * swU) * saturate(1.0 - abs(depthM) / HD_SWASH_BAND_M);
     }
+    else if (_OceanWaves > 0.5)   // (seaspeed-1223) behind the islands: small waves lapping, never twice the same
+        disp.y += HD_LAP_M * (sin(t * 2.03 + wpos.x * 0.047 + wpos.z * 0.031) * 0.6 + sin(t * 1.34 - wpos.x * 0.029 + wpos.z * 0.053) * 0.4) * saturate(1.0 - abs(depthM) / HD_SWASH_BAND_M);
     wpos += disp;
     float4 clipPos = mul(UNITY_MATRIX_VP, float4(wpos, 1.0));
     if (_PSXSnap > 0.5 && clipPos.w > 0.0)
@@ -241,7 +265,7 @@ v2f_hd vertHD(appdata_hd v)
     // (water3-1222) a river's sheet leans where it drops: how much, down its flow, in the whole part's fraction
     float lean = has > 0.5 && dot(flow, flow) > 1e-4 && v.normal.y > 0.3 ? clamp(dot(v.normal.xz, normalize(flow)) / v.normal.y, 0.0, 1.0) : 0.0;
     o.data = float4(depthM, open, white, has * (1.0 + lean));
-    o.flow = flow;
+    o.flow = _OceanWaves > 0.5 ? float2(v.flow.z > 0.01 ? v.flow.w : 1000.0, HDLee(v.flow, HDWindDir())) : flow;
     float ndl = saturate(normalize(_PSXLightDir.xyz).y);
     half3 amb = _PSXSkyAmbient.rgb;
     half3 sunL = _PSXLightColor.rgb * ndl;
@@ -274,8 +298,8 @@ float RiverFoam(float2 q, float2 dx, float2 dy)
 // own white-water share: only standing ripples now), px = metres to a pixel.
 float3 HDRapids(float2 q, float m, float w, float spd, float t, float px)
 {
-    float lace = SurfLace(float2((q.x - t * spd * 1.1) * 0.9, q.y * 1.6));
-    float net = lerp(lace, lace * 0.55 + SurfLace(float2((q.x - t * spd * 1.3) * 2.7, q.y * 4.6)) * 0.45, saturate(1.0 - px * 2.0));
+    float lace = SurfLace(float2((q.x - t * spd) * 0.9, q.y * 1.6));                                             // (it floats: never faster than the water)
+    float net = lerp(lace, lace * 0.55 + SurfLace(float2((q.x - t * spd * 0.85) * 2.7, q.y * 4.6)) * 0.45, saturate(1.0 - px * 2.0));
     net = lerp(0.42, net, saturate(1.0 - px * 0.8));                            // the net, while a pixel can show it
     float white = smoothstep(0.0, 0.42, m * 1.25 - (1.0 - net) * 0.62) * lerp(0.45, 0.88, m);
     white = lerp(white, 0.55 * m, saturate(px * 0.9 - 0.1));                    // (far: what the net covers on the whole, not a white patch)
@@ -294,8 +318,7 @@ void HDOctave(float2 xz, float2 dxz, float2 dyz, float2 d, float scaleM, float d
               bool soft, out float2 nrm, out float lace, out float2 nrmSoft)
 {
     float moving = saturate(length(flowMs) * 3.0);
-    // (the sea keeps its one reading, run downwind as before: stillMix 0)
-    float stillMix = (1.0 - moving) * (1.0 - seaK);
+    float stillMix = 1.0 - moving;
     // STILL WATER WORKS IN PLACE (part B; the owner on PC49's HD Lake Lure:
     // "the current/tide/waves were moving very fast for a lake. It looked
     // like an ocean"). One reading of the sheet slid rigidly downwind at the
@@ -303,7 +326,8 @@ void HDOctave(float2 xz, float2 dxz, float2 dyz, float2 d, float scaleM, float d
     // turned +-HD_STILL_TURN off the wind and each creeping its own way, at
     // equal weight: the ripples rise and fade where they are, as a ruffled
     // lake's do. Running water keeps the flow map's two phases (one heading).
-    float turn = HD_STILL_TURN * stillMix;
+    // THE SEA the same way (seaspeed-1223), further apart and each at its waves' full speed.
+    float turn = lerp(HD_STILL_TURN, HD_SEA_TURN, seaK) * stillMix;
     float2 d0 = Rot(d, turn), d1 = Rot(d, -turn);
     float2 e0 = float2(-d0.y, d0.x), e1 = float2(-d1.y, d1.x);
     float2 uv0 = float2(dot(xz, d0), dot(xz, e0)) / scaleM;
@@ -514,10 +538,10 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float3 L = normalize(_PSXLightDir.xyz);
     float depthV = i.data.x;
     float white = saturate(i.data.z);
-    float2 flowMs = i.flow * HD_RIVER_FLOW;
+    float seaK = _OceanWaves > 0.5 ? 1.0 : 0.0;
+    float2 flowMs = i.flow * (HD_RIVER_FLOW * (1.0 - seaK));
     float flowSpd = length(flowMs);
     float moving = saturate(flowSpd * 3.0);
-    float seaK = saturate(_OceanWaves);
     bool scene = _PSXWaterTier.x > 0.5;
     float rainK = saturate(_PSXWaterRain);
     float clearSky = saturate(_PSXWaterWind.w);
@@ -567,6 +591,11 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float patch = lerp(HD_GUST_MIN, 1.0, smoothstep(lerp(0.33, 0.30, seaK), lerp(0.72, 0.78, seaK), gust));
     // a strong wind ruffles everything; a light or moderate one only its gusts
     float ruffle = lerp(patch, 1.0, saturate((wspd - 5.0) / 7.0)) * windK;
+    // (seaspeed-1223) the sea's ripples die out behind a bar, and where the bottom takes hold of them: the metre-long ones of the
+    // widest sheet with the open water upwind, the hand-long ones much less - a breeze raises them again within a few metres
+    float grown = sqrt(lerp(1.0, i.flow.y * lerp(HD_SHOAL_RIPPLE, 1.0, smoothstep(0.0, 0.8, depthV)), seaK));
+    ruffle *= grown;
+    float3 octG = HD_OCT_GAIN * float3(grown, 1.0, 1.0);
     // running water is rough whatever the wind
     ruffle = max(ruffle, saturate(flowSpd * _WaterLook.w));
     // rain stirs every patch: no glassy calm under a downpour
@@ -581,18 +610,18 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float2 nA = 0.0, nB = 0.0, nC = 0.0, softA = 0.0, unusedSoft = 0.0;
     // each octave's drift: its waves' phase speed on the sea; on still water
     // (and under a river's flow) a slow creep, slower still in a light air
-    float3 drift = sqrt(9.81 * tile * HD_OCT_SCALE * 0.2 / 6.2831853)
+    float3 drift = sqrt(9.81 * tile * HD_OCT_SCALE * lerp(0.2, HD_WAVE_SHARE, seaK) / 6.2831853)
                  * lerp(HD_STILL_DRIFT * lerp(0.5, 1.0, saturate(wspd / HD_WIND_FULL)), 1.0, seaK);
     HDOctave(i.wpos.xz, dxz, dyz, Rot(wdir, HD_OCT_TURN.x), tile * HD_OCT_SCALE.x, drift.x, flowMs, t, seaK, true, nA, laceA, softA);
     HDOctave(i.wpos.xz, dxz, dyz, Rot(wdir, HD_OCT_TURN.y), tile * HD_OCT_SCALE.y, drift.y, flowMs, t, seaK, false, nB, laceB, unusedSoft);
-    rip = nA * HD_OCT_GAIN.x + nB * HD_OCT_GAIN.y;
+    rip = nA * octG.x + nB * octG.y;
     // TOKSVIG (item 6): what each octave's mips have averaged away at this
     // pixel's footprint is not gone - it is roughness. The share lost, from the
     // sheet's own measured spectrum, as a ramp in the mip level.
     float foot = max(length(dxz), length(dyz)) * HD_SHEET_TEXELS;
     float3 lod = log2(max(foot / (tile * HD_OCT_SCALE), 1e-4));
     float3 lost = saturate((lod - 1.2) * 0.23);
-    float3 g2 = HD_OCT_GAIN * HD_OCT_GAIN;
+    float3 g2 = octG * octG;
     float lostVar = lost.x * g2.x + lost.y * g2.y + g2.z;
     [branch] if (_PSXWaterTier.z > 0.5)
     {
@@ -600,7 +629,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         // the finest octave is drawn only to 40 m and gone by 60 m (item 6):
         // beyond, its slopes are roughness
         float fC = saturate((60.0 - eyeDist) / 20.0);
-        rip += nC * HD_OCT_GAIN.z * fC;
+        rip += nC * octG.z * fC;
         lostVar -= g2.z * fC * (1.0 - lost.z);
     }
     float sv = _WaterLook.y * ruffle;
@@ -617,9 +646,9 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         if (oc > 0.001)
         {
             float3 A = SWELL_A * oc;
-            Gerstner(i.wpos.xz, Rot(wd, SWELL_SPREAD.x), A.x, SWELL_L.x, 0.0, t, dummy, ws);
-            Gerstner(i.wpos.xz, Rot(wd, SWELL_SPREAD.y), A.y, SWELL_L.y, 0.0, t * 1.03, dummy, ws);
-            Gerstner(i.wpos.xz, Rot(wd, SWELL_SPREAD.z), A.z, SWELL_L.z, 0.0, t * 0.97, dummy, ws);
+            Gerstner(i.wpos.xz, Rot(wd, SWELL_SPREAD.x), A.x, SWELL_L.x, 0.0, t * HD_SHELF.x, dummy, ws);
+            Gerstner(i.wpos.xz, Rot(wd, SWELL_SPREAD.y), A.y, SWELL_L.y, 0.0, t * HD_SHELF.y, dummy, ws);
+            Gerstner(i.wpos.xz, Rot(wd, SWELL_SPREAD.z), A.z, SWELL_L.z, 0.0, t * HD_SHELF.z, dummy, ws);
             Gerstner(i.wpos.xz, Rot(wd, CHOP_SPREAD.x), CHOP_A.x * oc, CHOP_L.x, 0.0, t, dummy, ws);
             Gerstner(i.wpos.xz, Rot(wd, CHOP_SPREAD.y), CHOP_A.y * oc, CHOP_L.y, 0.0, t, dummy, ws);
         }
@@ -641,7 +670,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float3 N = normalize(float3(tilt.x, 1.0, tilt.y));
     // the march reads less of the ripples as their mips average them away
     // (a steady far mirror, item 6)
-    float2 ripSoft = softA * (HD_OCT_GAIN.x * sv);
+    float2 ripSoft = softA * (octG.x * sv);
     float3 Nm = normalize(float3(-slope.x + ripSoft.x * HD_SSR_SMOOTH, 1.0, -slope.y + ripSoft.y * HD_SSR_SMOOTH));
     // how rough it looks: the ripples it draws; what the mips averaged away
     // (Toksvig); the normal's own spread across the pixel (screen-space
@@ -807,16 +836,21 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float cap = saturate((i.swell.y - WHITECAP) / (1.0 - WHITECAP));
     // THE SURF: where the open ocean's swell runs into water shallower than
     // HD_SURF_DEPTH_M its crests break - lines of foam just behind each
-    // crest, running in with the swell toward the beach.
+    // crest, running in with the swell toward the beach. (seaspeed-1223: they
+    // lay across one fixed heading and ran 15 mph whatever the shore did. Now
+    // the surf strip's own clock, by the metres to the shore: they bend with it,
+    // slow down toward it, and break along its line. A mesh from before that
+    // carries no metres to the shore keeps its lines across the one heading, at
+    // the 10 mph a wave runs in 2 m of water.)
     float surf = 0.0;
     if (!strip && _OceanWaves > 0.5 && i.data.y > 0.05)
     {
-        float2 wdS = normalize(_WaveDir.xz + float2(1e-4, 0.0));
-        float kS = 6.2831853 / (SWELL_L.x * 0.55);           // shoaling: shorter in the shallows
-        float ph = kS * dot(wdS, i.wpos.xz) - sqrt(9.81 * kS) * t * 0.8;
         float wob = (laceB - 0.5) * 1.2;                      // a ragged front, not a ruler
-        float front = pow(saturate(sin(ph + wob) * 0.5 + 0.5), 5.0);
-        float zone = saturate(1.0 - foamD / HD_SURF_DEPTH_M) * saturate(foamD / 0.3);
+        bool knows = i.flow.x < 900.0;
+        float2 wdS = normalize(_WaveDir.xz + float2(1e-4, 0.0));
+        float ph = knows ? SurfPhase(i.flow.x, i.wpos.x, t) * 6.2831853 : 0.12982 * (4.43 * t - dot(wdS, i.wpos.xz));   // (a crest every 48.4 m)
+        float front = pow(saturate(cos(ph + wob) * 0.5 + 0.5), 5.0);
+        float zone = saturate(1.0 - foamD / HD_SURF_DEPTH_M) * saturate(foamD / 0.3) * (knows ? 1.0 - smoothstep(SURF_OUT_A, SURF_OUT_B, i.flow.x) : 1.0);
         surf = saturate(front * 1.4) * zone * saturate(i.data.y * 2.0);
     }
     float shoreFoam = shore * shore;
@@ -827,6 +861,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     // still water (a lake): a shore foams only in a blow - no surf line on a
     // calm reservoir (the sea and running water as they were)
     shoreFoam *= lerp(saturate((wspd - 4.0) / 4.0), 1.0, max(seaK, moving));
+    shoreFoam *= lerp(1.0, lerp(0.35, 1.0, saturate(i.data.y * 2.0)), seaK);   // (lapping water leaves a thread, not a surf line)
     if (strip) shoreFoam = 0.0;   // (the strip's waves end on the sand: PSX/Lit draws their run-up)
     float foamWant = max(max(max(shoreFoam, whiteMesh), cap * cap), surf) * _WaterLook.z;
     // close up the foam is the lace; further out the lace is under a pixel
@@ -893,7 +928,9 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         col = lerp(col, fogCol, hz);
         emit *= 1.0 - hz;
     }
-    if (_PSXWaterDebug > 3.5) col = float3(saturate(rough), saturate(sqrt(aaVar) * 4.0), marchW);
+    if (_PSXWaterDebug > 5.5) col = float3(i.wpos.xz, depthV);         // (WaterPaceCheck: where this pixel lies,
+    else if (_PSXWaterDebug > 4.5) col = float3(N.xz, foam);           //  and how the surface leans)
+    else if (_PSXWaterDebug > 3.5) col = float3(saturate(rough), saturate(sqrt(aaVar) * 4.0), marchW);
     else if (_PSXWaterDebug > 2.5) col = tex2Dlod(_CameraOpaqueTexture, float4(suv, 0.0, 0.0)).rgb;
     else if (_PSXWaterDebug > 1.5) col = float3(saturate(HDSceneZ(suv) / 400.0), saturate(surfZ / 400.0), 0.0);
     else if (_PSXWaterDebug > 0.5) col = float3(scene ? 1.0 : 0.0, dbgConf, saturate(downM / 10.0));

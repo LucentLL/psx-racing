@@ -664,6 +664,121 @@ namespace PSXRacing
             car.TeleportTo(on + up * 0.45f, Quaternion.LookRotation(Vector3.ProjectOnPlane(fwd, up), up));
         }
 
+        // ------------------------------------------------------------------ frames in a row
+        /// <summary>
+        /// (seaspeed-1223) A moving thing is judged moving: the player's car stands at the water, brake on, and the game's own camera
+        /// takes <paramref name="frames"/> pictures 0.1 s apart from the chase view ("chase"), from the seat ("cockpit") and, for
+        /// the way the waves run, from 12 m over the car ("high": a tool's view, no player's).
+        /// place: "x/z/heading", "beach8" or "sea24" (StandOnBeach), "river" (the bank at the Rocky Broad's strongest boulder), "creek".
+        /// others: the same again with the water drawn by other shaders (old ones held against it). His saved view is not touched.
+        /// </summary>
+        public static IEnumerator Row(string tag, string place, int frames, string[] views, string[] others)
+        {
+            float t = 0f, keep = Time.captureDeltaTime; Time.captureDeltaTime = 1f / 30f;
+            while (!DriveSession.Live && t < 25f) { t += Time.deltaTime; yield return null; }
+            var car = Player();
+            Check(car != null, tag + ": a player car"); if (car == null) yield break;
+            IEnumerator Wait(float s) { for (float w = 0f; w < s; w += Time.deltaTime) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; } }
+            var input = car.GetComponent<PlayerCarInput>(); if (input != null) input.enabled = false;
+            if (car.TryGetComponent<StuckRecovery>(out var stuck)) stuck.enabled = false;
+            car.allowReverse = false;
+            string where = ""; bool stands = false;
+            if (place.Contains("/"))
+            {
+                var f = place.Split('/'); float G(int i) => float.Parse(f[i], System.Globalization.CultureInfo.InvariantCulture);
+                stands = Ground(G(0), 80f, G(1), 160f, out float gy);
+                if (stands) { Stand(car, new Vector3(G(0), gy, G(1)), new Vector3(Mathf.Sin(G(2) * Mathf.Deg2Rad), 0f, Mathf.Cos(G(2) * Mathf.Deg2Rad))); where = $"({G(0):0}, {gy:0.0}, {G(1):0}), heading {G(2):0}"; }
+            }
+            else if (place == "river") { for (var w = Wait(1f); w.MoveNext();) yield return null; stands = StandAtRiver(car, out where); }
+            else if (place == "creek")
+            {
+                var world = FindAnyObjectByType<City.CityWorld>();
+                for (float r0 = Time.realtimeSinceStartup; world != null && world.Map == null && Time.realtimeSinceStartup - r0 < 60f;) yield return null;
+                if (world != null && world.Map != null)
+                {
+                    // the nearest creek to where the drive starts, however far: over there first, so that its tiles come in
+                    var me = new Vector2(car.transform.position.x, car.transform.position.z); float best = 1e9f; var to = Vector2.zero;
+                    foreach (var c in world.Map.waters) if (!c.lake && !c.ravine && c.pts != null && c.pts.Length > 3 && c.width >= 5f) foreach (var p in c.pts) { float d = Vector2.Distance(p, me); if (d < best) { best = d; to = p; } }
+                    var up = new Vector3(to.x, 0f, to.y);
+                    world.EnsureRing(up, 1);
+                    for (float r0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - r0 < 60f;)
+                    {
+                        if (Ground(to.x, 400f, to.y, 500f, out float gy)) up.y = gy;
+                        car.TeleportTo(up + Vector3.up * 6f, Quaternion.identity); car.Body.linearVelocity = Vector3.zero;
+                        yield return null;
+                        if (Time.realtimeSinceStartup - r0 > 12f && world.LiveTiles >= 9 && world.TreesPending == 0 && !world.TreeJobOpen) break;
+                    }
+                    stands = StandAtCreek(world.Map, car, out where);
+                }
+                else where = "no city here";
+            }
+            else stands = StandOnBeach(place, car, FindAnyObjectByType<TrackPath>(), out where);
+            Check(stands, $"{tag}: the car stands at {place} - {where}"); if (!stands) yield break;
+            var was = ChaseCamera.Current;
+            var own = Shader.Find(WaterLook.ShaderName);
+            for (var w = Wait(3f); w.MoveNext();) yield return null;
+            var mats = new List<Material>();
+            foreach (var r in FindObjectsByType<MeshRenderer>()) if (r.sharedMaterial != null && r.sharedMaterial.shader == own && !mats.Contains(r.sharedMaterial)) mats.Add(r.sharedMaterial);
+            Note($"{tag}: {mats.Count} water materials; wind on it {Shader.GetGlobalVector("_PSXWaterWind"):0.00}; car up {car.transform.up.y:0.00}, wheels {WaterBodies.DepthAt(car.Body.position):0.00} m under");
+            var all = new List<Shader>(); foreach (var o in others) if (o.Trim() != "") all.Add(Shader.Find(o.Trim())); all.Add(own);
+            foreach (var shader in all)
+            {
+                if (shader == null) { Check(false, "a shader is missing: " + string.Join(", ", others)); continue; }
+                string say = shader == own ? "now" : shader.name.Substring(shader.name.IndexOf("Water") + 5).ToLowerInvariant();
+                foreach (var m in mats) { int q = m.renderQueue; m.shader = shader; m.renderQueue = q; }
+                foreach (var view in views)
+                {
+                    bool high = view == "high"; var rig = FindAnyObjectByType<ChaseCamera>(); var lens = Camera.main;
+                    ChaseCamera.PreviewView(view == "cockpit" ? ChaseCamera.View.Cockpit : ChaseCamera.View.Chase);
+                    for (var w = Wait(1.5f); w.MoveNext();) yield return null;
+                    if (high && rig != null && lens != null)
+                    {
+                        rig.enabled = false; var fwd = Vector3.ProjectOnPlane(car.transform.forward, Vector3.up).normalized;
+                        lens.transform.SetPositionAndRotation(car.Body.position - fwd * 10f + Vector3.up * 12f, Quaternion.LookRotation(fwd) * Quaternion.Euler(14f, 0f, 0f));
+                    }
+                    // (in batch mode no camera draws by itself: what the picture carries over from frame to frame settles first)
+                    for (int k = 0; k < 4; k++) { Png(""); for (var w = Wait(0.09f); w.MoveNext();) yield return null; }
+                    for (int k = 0; k < frames; k++)
+                    {
+                        Png($"row_{tag}_{say}_{view}_{k:00}");
+                        for (int f = 0; f < 3; f++) { car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; yield return null; }
+                    }
+                    if (high && rig != null) rig.enabled = true;
+                }
+                Note($"{tag} {say}: {frames} frames, 0.1 s apart, {string.Join(" and ", views)}; car at {car.Body.position:0.0}");
+            }
+            ChaseCamera.PreviewView(was);
+            Time.captureDeltaTime = keep;
+        }
+
+        /// <summary>The player's car on the bank beside the river's strongest boulder that has a bank to stand on, looking up along the water.</summary>
+        static bool StandAtRiver(CarController car, out string where)
+        {
+            if (StageWater.Breaks.Count == 0) StageWater.DrawRiver(true);   // (the first picture would: none is drawn yet)
+            where = $"no bank to stand on ({StageWater.Breaks.Count} boulders with white water)";
+            float best = 0f; Vector3 on = default, way = default;
+            foreach (var b in StageWater.Breaks)
+            {
+                if (b.w <= best || !WaterBodies.SurfaceAt(b, out float wy, out Vector2 flow) || flow.sqrMagnitude < 0.04f) continue;
+                Vector3 down = new Vector3(flow.x, 0f, flow.y).normalized, side = Vector3.Cross(Vector3.up, down);
+                foreach (float s in new[] { 1f, -1f })
+                    for (float m = 3f; m < 30f; m += 1f)
+                    {
+                        Vector3 q = (Vector3)b + side * (s * m) + down * 4f;
+                        if (!Ground(q.x, wy + 6f, q.z, 9f, out float gy) || gy < wy + 0.35f) continue;
+                        // the first dry metre: two metres further there must be room for a car, level enough to stand
+                        Vector3 c = q + side * (s * 2.2f);
+                        if (gy < wy + 2.5f && Ground(c.x, wy + 8f, c.z, 11f, out float cy) && cy < wy + 3.5f && Mathf.Abs(cy - gy) < 1f && !Solid(new Vector3(c.x, cy, c.z), down, 2.6f))
+                        { best = b.w; on = new Vector3(c.x, cy, c.z); way = (-down - side * (s * 0.5f)).normalized; where = $"the bank at ({c.x:0}, {c.z:0}), {cy - wy:0.0} m over the river, which runs {flow.magnitude * Mph:0.0} mph here"; }
+                        break;
+                    }
+            }
+            if (best <= 0f) return false;
+            Stand(car, on, way);
+            return true;
+        }
+        const float Mph = 2.23694f;
+
         // ------------------------------------------------------------------ what the player sees
         static void Png(string name)
         {
@@ -684,7 +799,7 @@ namespace PSXRacing
             RenderTexture.active = prev;
             var png = tex.EncodeToPNG();
             Destroy(tex); rt.Release(); Destroy(rt);
-            Picture(name, png);
+            if (name != "") Picture(name, png);
         }
     }
 }
