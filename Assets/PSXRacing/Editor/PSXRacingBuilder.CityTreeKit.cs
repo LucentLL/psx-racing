@@ -303,7 +303,7 @@ namespace PSXRacing.EditorTools
                 string lbp = FindTex(CTPoplarDir, CTLimbBark);
                 var limbM = lbp != null ? CTMat("CT_" + CTLimbBark + "_limbs", lbp, FindTex(CTPoplarDir, "T_Poplar_bark_06_N"), false, Color.white) : null;
                 CTSlotMix.Clear();
-                var v = LoadMergedVariant(CTPoplarDir, fbx, CTMat("CT_" + trunk, tp, null, false, Color.white), CTLimbMatFor(trunk, lbp) ?? limbM);
+                var v = LoadMergedVariant(CTPoplarDir, fbx, CTMat("CT_" + trunk, RunOverOr(tp), null, false, Color.white), CTLimbMatFor(trunk, lbp) ?? limbM);
                 mixed = 0;
                 // (the self-check's second count: bark triangles of the nearest level with their UVs folded flat)
                 if (v != null && v.lods[0] != null)
@@ -377,7 +377,8 @@ namespace PSXRacing.EditorTools
                 if (have != null) { AssetDatabase.DeleteAsset(StageLimbsPath); Log("Stage beech limbs: removed (not a PC content pass, or no store files)"); }
                 return null;
             }
-            if (!force && have != null && have.trees.Length == CTBeechLimbTint.Count && System.Array.TrueForAll(have.trees, t => t.limb != null && t.lods[0] != null && t.lods[1] != null && t.lods[2] != null)) return have;
+            if (!force && have != null && have.trees.Length == CTBeechLimbTint.Count && System.Array.TrueForAll(have.trees, t => t.limb != null && t.lods[0] != null && t.lods[1] != null && t.lods[2] != null)
+                && (!RunOverOn || System.Linq.Enumerable.All(StageLimbTint.Keys, k => RunOverOr(FindTex(NMTreeDir, k + "_BC")) != FindTex(NMTreeDir, k + "_BC")))) return have;
             if (psxLit == null) psxLit = Shader.Find("PSX/Lit");
             EnsureFolders();
             if (!AssetDatabase.IsValidFolder(Root + "/Resources")) AssetDatabase.CreateFolder(Root, "Resources");
@@ -395,6 +396,8 @@ namespace PSXRacing.EditorTools
                     var limb = NMLitMat("NM_T_beech_bark_01_limbs_" + bark.Replace("T_beech_trunk_", "") + "_stage", NMTreeDir, "T_beech_bark_01_BC", "T_beech_bark_01_N", "T_beech_bark_01_MaskMap", false, tint);
                     KitSnow(new[] { new MeshForest.Variant { mats = new[] { limb }, leafSub = new[] { false } } }, null);     // snow on what faces the sky, like the trunk's
                     if (!CTSplitFolded(v, limb, "ST_" + tree)) { Log("WARN: stage beech limbs: " + tree + " has no folded bark"); continue; }
+                    // (trunkline-1224) the scan's last metre goes over into the bark above it: another picture on the trunk's own material
+                    RunOverBark(v, trunk, v.mats.Length - 1, FindTex(NMTreeDir, bark + "_BC"), FindTex(NMTreeDir, "T_beech_bark_01_BC"), tint, v.pre, force);
                     t.lods = new[] { v.lods[0], v.lods[1], v.lods[2] }; t.limb = limb; list.Add(t);
                 }
             }
@@ -452,7 +455,7 @@ namespace PSXRacing.EditorTools
             MeshForest.Variant snagFrom1 = null, snagFrom2 = null;
             foreach (var (tree, bark) in NMTrees)
             {
-                var v = LoadVariant(NMTreeDir, tree, NMLitMat("NM_" + bark, NMTreeDir, bark + "_BC", bark + "_N", bark + "_MaskMap", false, Color.white));
+                var v = LoadVariant(NMTreeDir, tree, NMLitMat("NM_" + bark, NMTreeDir, RunOverName(NMTreeDir, bark + "_BC"), bark + "_N", bark + "_MaskMap", false, Color.white));
                 if (v == null) continue;
                 // (far-1219 r2) the folded limbs in the pack's own tiling beech bark, at the scan's value
                 if (System.Environment.GetEnvironmentVariable("PSX_CT_BEECHLIMBS") != "0" && CTBeechLimbTint.TryGetValue(bark, out var bt))
@@ -527,9 +530,10 @@ namespace PSXRacing.EditorTools
                 {
                     string tp = FindTex(CTPoplarDir, trunk);
                     if (tp == null || AssetDatabase.LoadAssetAtPath<GameObject>(CTPoplarDir + "/" + fbx) == null) { Log("WARN: city trees: missing " + fbx + " / " + trunk); continue; }
-                    var barkM = CTMat("CT_" + trunk, tp, null, false, Color.white);
+                    var barkM = CTMat("CT_" + trunk, RunOverOr(tp), null, false, Color.white);
                     var v = LoadMergedVariant(CTPoplarDir, fbx, barkM, CTLimbMatFor(trunk, lbp) ?? limbM);
                     if (v == null) continue;
+                    if (v.mats.Length == 3 && CTLimbTint.TryGetValue(trunk, out var runTint)) RunOverBark(v, barkM, 1, tp, lbp, runTint, Matrix4x4.identity, force);   // (trunkline-1224) the scan's end
                     v.leafDress = new[] { null, leaf, leaf, leafFall, null };
                     string sp = FindTex(CTPoplarDir, sheet);
                     if (sp != null)

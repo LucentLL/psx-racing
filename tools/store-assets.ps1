@@ -7,6 +7,12 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\store-assets.ps1 [-Dest <project root>] [-Only <part of a package name>]
 #
+# MADE FROM THESE FILES LATER, by the PC content pass in Unity, not here: a copy of each of the eight scanned trunks' pictures
+# (four beeches, four Meadow poplars) whose upper end runs over into the pack's tiling bark (PSXRacingBuilder.BarkRunOver.cs):
+#   NMForest/Trees/Gen/T_beech_trunk_0x_BC_runover1.png and Meadow/Poplar/Gen/T_Poplar_trunk_0x_BC_runover1.png, 2 to 6 MB each on disk.
+# They stand in for the scans' own pictures at the same size and format, so the game holds no more in memory. Cut from the packs:
+# gitignored like the rest of Assets/StoreAssets, never committed. Missing = the scans as they are.
+#
 # -Only "UAA - City Props" extracts just the packages whose name contains that text (a lean
 # sandbox that needs one pack, not the forest's gigabytes).
 param([string]$Dest = (Split-Path -Parent $PSScriptRoot), [string]$Only = "")
