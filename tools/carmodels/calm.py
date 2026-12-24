@@ -33,6 +33,9 @@ CORNERS = {'gtr_99': [((.615, .993, 1.496), .03, 12.)],          # the foot of t
 # degrees off the metal takes the metal's own direction there (the faces round it that meet within `crease` degrees, by area)
 METAL = {'coupe_97': (30., 5., [((.35, .69), (.855, .91), (-1.09, -.74)),     # both corners of the bonnet at the windscreen: up to 32 degrees
                                 ((.35, .70), (.90, .96), (1.49, 1.72))])}     # both corners of the boot lid at the rear glass: up to 22
+# {key: [(|x|, y, z box), how far the light looks up at a height: (y, normal's y), ...]}: a long low moulding whose corners look up and down
+# by turns: in the box the faces that look ahead or back (|z| of the metal over .85) take one light for one height
+BAND = {'coupe_97': [(((0., .36), (.20, .30), (-2.19, -2.12)), ((.200, -.22), (.240, -.05), (.264, .12), (.275, .15), (.285, .14), (.300, .05)))]}
 SAMPLES = np.array([(1/3, 1/3, 1/3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.45, .45, .1), (.1, .45, .45), (.45, .1, .45)])
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
 
@@ -87,6 +90,14 @@ def metal(key, P, U, N, crease, least, boxes):
             if off > least: M[f, q] = new; n += 1; most = max(most, off)
         assert n, f'{key}: nothing leans in {box}'
         print(f'{key}: {n} corners of faces in {box} back on the metal, most {most:.0f} degrees')
+    return M
+
+def band(key, P, U, N, bands):
+    c = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); G = unit(c); ok = paint(key, U) & (np.abs(G[:, 2]) > .85); Q = np.abs(P * [1, 0, 0]) + P * [0, 1, 1]; M = N.copy()
+    for box, line in bands:
+        m = np.logical_and.reduce([(Q[..., i] >= lo) & (Q[..., i] <= hi) for i, (lo, hi) in enumerate(box)]) & ok[:, None]; assert m.any(), f'{key}: nothing in {box}'
+        y = np.interp(P[m][:, 1], *np.array(line).T); h = unit(N[m] * [1, 0, 1]); M[m] = np.stack([h[:, 0] * np.sqrt(1 - y * y), y, h[:, 2] * np.sqrt(1 - y * y)], 1)
+        print(f'{key}: {m.sum()} corners of faces in {box} lit by their height, most {np.degrees(np.arccos(np.clip((M[m] * N[m]).sum(1), -1, 1))).max():.0f} degrees')
     return M
 
 def nodes(P, N, A, weld=np.cos(np.radians(4))):
@@ -148,7 +159,7 @@ if __name__ == '__main__':
         if key in J: sys.exit(f'{key} is in calm.json: take it out and export it first, or the cure would be laid on the cure')
         P, U, N = load(key); A = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / 2
         if key in CORNERS: X, S, T, a = table(P, N, few(key, P, U, N, CORNERS[key]), A)
-        elif key in METAL: X, S, T, a = table(P, N, metal(key, P, U, N, *METAL[key]), A)
+        elif key in METAL: X, S, T, a = table(P, N, band(key, P, U, metal(key, P, U, N, *METAL[key]), BAND.get(key, [])), A)
         elif len(CALM[key]) > 4: X, S, T, a = passes(key, P, U, N, [CALM[key]])   # with a weld: corner by corner
         else: X, S, T, a = calm(key, P, U, N, *CALM[key])
         d = np.degrees(np.arccos(np.clip((S * T).sum(1), -1, 1))); m = d > .2

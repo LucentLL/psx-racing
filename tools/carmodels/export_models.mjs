@@ -696,7 +696,14 @@ const MODELS = [
   { key: 'coupe_97', plateSeat: { blank: { x: [0, 0.154], y: [0.410, 0.567], z: [2.214, 2.228] } },
     obj: `${here}/converted/coupe_97_v05/coupe_97_v05.obj`,
     tex: `${here}/converted/coupe_97_v05`, skins: /^coupe_97_(red|black|blue|green|silver|white|yellow)_512x256$/,
-    dropMtl: /^S14_projector_outer_glass$/, closeRims: true },
+    dropMtl: /^S14_projector_outer_glass$/, closeRims: true,
+    // the black frame round the rear side window stopped 9 cm before the corner, above and below: closed along the pane's own edge
+    frames: [{ why: 'frame of the rear side window closed', faces: 6, trim: [257.3 / 2048, 1 - 912 / 1024],
+      at: { inTop: [0.6915, 0.9866, 1.1256], top: [0.6824, 1.0077, 1.1376], back: [0.7006, 0.9602, 1.1983], tip: [0.7120, 0.9380, 1.2150],
+            end: [0.7220, 0.9120, 1.2060], low: [0.7216, 0.9028, 1.1840], sill: [0.7249, 0.8990, 1.1061], inSill: [0.7185, 0.9165, 1.1104] },
+      add: { bend: { on: ['back', 'inSill', 'low'], y: 0.946, z: 1.184 } },
+      black: [['inTop', 'top', 'back'], ['inTop', 'back', 'bend'], ['bend', 'back', 'tip'], ['bend', 'tip', 'end'], ['inSill', 'sill', 'low'], ['inSill', 'low', 'end']],
+      pane: [['inTop', 'bend', 'inSill'], ['bend', 'end', 'inSill']] }] },
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Charger_BurntOrange_HD_v06 (a 1969 R/T, burnt orange; body
   // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set) replaces Charger_Independent_v01 under
@@ -946,6 +953,36 @@ function moveCorners(m, src, what) {
   }
 }
 
+/// A WINDOW FRAME THAT STOPS SHORT (`frames`, 12-24: the S14's black strip round the rear side window ended before the corner, whose
+/// last faces were bare glass up to the paint). The `faces` faces lying wholly on the points `at` (+x side, game metres, 6 mm; the -x side
+/// is the mirror image) are cut anew over the same surface: `black` takes the trim's texel, `pane` keeps the glass's own UVs. `add` = a
+/// new point inside one of the old faces. Another count of faces is an error: measure this delivery.
+function closeFrames(m, src, what) {
+  for (const R of m.frames || []) {
+    for (const side of [1, -1]) {
+      const name = i => { const p = src.v[i - 1]; for (const [k, q] of Object.entries(R.at)) if (Math.hypot(p[0] - side * q[0], p[1] - q[1], p[2] - q[2]) < 6e-3) return k; return null; };
+      const C = {}, turn = f => { const [a, b, c] = f.map(k => src.v[k.v - 1]); return Math.sign((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])); }; let n = 0, home = null, way = 0, mtl;
+      for (const o of src.objects) if (!wheelSlot(o.name)) o.faces = o.faces.filter(f => {
+        const k = f.map(c => name(c.v)); if (k.some(q => !q)) return true;
+        f.forEach((c, i) => { C[k[i]] = c; }); home = o; mtl = f.mtl; way = turn(f); n++; return false;
+      });
+      if (n !== R.faces || Object.keys(R.at).some(k => !C[k])) throw new Error(`${m.key}: ${R.why} (${what}): ${n} faces on its points, not ${R.faces}: measure this delivery`);
+      for (const [k, q] of Object.entries(R.add || {})) {
+        const [a, b, c] = q.on.map(i => C[i]), [A, B, D] = [a, b, c].map(i => src.v[i.v - 1]), d = (B[1] - D[1]) * (A[2] - D[2]) + (D[2] - B[2]) * (A[1] - D[1]);
+        const u = ((B[1] - D[1]) * (q.z - D[2]) + (D[2] - B[2]) * (q.y - D[1])) / d, w = ((D[1] - A[1]) * (q.z - D[2]) + (A[2] - D[2]) * (q.y - D[1])) / d;
+        if (Math.min(u, w, 1 - u - w) < 0) throw new Error(`${m.key}: ${R.why}: ${k} is outside its face`);
+        const mix = (pool, i) => pool[a[i] - 1].map((x, j) => x * u + pool[b[i] - 1][j] * w + pool[c[i] - 1][j] * (1 - u - w)), vn = mix(src.vn, 'vn'), len = Math.hypot(...vn);
+        src.v.push(mix(src.v, 'v')); src.vt.push(mix(src.vt, 'vt')); src.vn.push(vn.map(x => x / len)); C[k] = { v: src.v.length, vt: src.vt.length, vn: src.vn.length };
+      }
+      src.vt.push([...R.trim]); const black = src.vt.length;
+      for (const [list, dark] of [[R.black, true], [R.pane, false]]) for (const k of list) {
+        let f = k.map(i => ({ ...C[i], ...(dark ? { vt: black } : {}) })); if (turn(f) !== way) f = [f[0], f[2], f[1]]; f.mtl = mtl; home.faces.push(f);
+      }
+    }
+    report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${R.faces} faces a side cut into ${R.black.length} black and ${R.pane.length} glass`);
+  }
+}
+
 /// A MIRROR HEAD TURNED TO THE DRIVER (`turn`, 12-22: both heads of the '67 looked 20 degrees OUTWARD, the far one's glass
 /// away from the driver). Every connected part of the named objects that lies wholly in the box (|x|, y, z, game metres)
 /// turns by `deg` about the vertical through `pivot` [x, z], places and normals; the -x side is the mirror image. Positive
@@ -1180,7 +1217,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const p of src.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
     report.push(`${m.key.padEnd(14)} scaled x${s.toFixed(4)}: ${len.toFixed(3)} m -> GT4 ${m.gt4LengthM.toFixed(3)} m long`);
   }
-  moveCorners(m, src, 'body');
+  moveCorners(m, src, 'body'); closeFrames(m, src, 'body');
   turnMirrors(m, src, 'body');
   seatExhaust(m, src, 'body');
   openPlateSeat(m, src, 'body');
