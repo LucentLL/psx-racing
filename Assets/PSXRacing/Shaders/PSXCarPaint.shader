@@ -774,6 +774,18 @@ Shader "PSX/CarPaint"
             /// _PSXExposure x _PSXAdapt. At 0 this is the old lookup bit for bit.
             float4 _PSXPaintWorld;
             float4 _PSXPaintEdge;  // PaintEdge.cs: x on, y 0 the lit paint, 1 its own colour
+            // PAINT KEEPS ITS COLOUR (paintkeep-1224, PaintKeep.cs; LAB row "paintkeep"): x on, y the real lacquer face-on (4 %).
+            // From behind in the shade a dark red car was brown and a green one grey: the clear coat gives 12 % of the world
+            // face-on and 65 % at a flat angle, nearly untinted, and a wide pale sky over a dark colour is a veil. On, a
+            // COLOURED paint takes the real lacquer's share (Schlick: y, 36 % at a flat angle) of what is even all round the
+            // mirror ray; what stands out of it - a lamp, the sun, the edge of a cloud, a gap in the trees - keeps today's.
+            // By the sheet's own saturation, so black, grey, silver and white paint are untouched to the bit.
+            float4 _PSXPaintKeep;
+            #define KEEP_SAT_LO   0.40   // (linear, max - min over max: the silver blue of the full-size sedan 0.28, beige 0.36 ...
+            #define KEEP_SAT_HI   0.65   //  ... his dark red 0.84, green and blue 0.75)
+            #define KEEP_WIDE_LOD 5.0    // "even all round": the panorama this many mips up
+            #define KEEP_CRISP_LO 1.15   // this much brighter than that = starts to stand out ...
+            #define KEEP_CRISP_HI 1.80   // ... and does
             float4 _PSXGlassSun;   // GlassSun.cs: x on, y the core's radius, z the halo's reach (radians), w its middle
             float4 _PSXGlassSky;   // GlassSky.cs: x on, y the curve, z the share of the white's lift, w the gain at luminance 1
 
@@ -1083,6 +1095,7 @@ Shader "PSX/CarPaint"
                 // dark (a light passes); the glass reads all of it, its darks
                 // pushed down; the bright sky in both gets its headroom back.
                 float upW = 1.0;
+                float keepCrisp = 0.0;   // (paintkeep) 1 = what this pixel mirrors stands out of the world round it
                 if (_PSXEnvOn > 0.5)
                 {
                     float3 env = PSXEnvIn(Renv, max(lerp(paintLod, ENV_GLASS_LOD, glass), envPix));
@@ -1100,6 +1113,11 @@ Shader "PSX/CarPaint"
                     float hdr = 1.0 + hdrRise;
                     float hdrP = 1.0 + hdrRise * lerp(1.0, CLEAR_HDR, clearC);   // (the paint's: CLEAR_HDR)
                     float lumE = dot(env, float3(0.2126, 0.7152, 0.0722));
+                    if (_PSXPaintKeep.x > 0.5)
+                    {
+                        float wide = dot(PSXEnvIn(Renv, KEEP_WIDE_LOD), float3(0.2126, 0.7152, 0.0722));
+                        keepCrisp = smoothstep(KEEP_CRISP_LO, KEEP_CRISP_HI, lumE / max(wide, 0.02));
+                    }
                     // the world below the horizon, dark under the car itself
                     float lowShade = 1.0;
                     if (R.y < -1e-3 && _PSXEnvEye.w > 0.001)
@@ -1143,11 +1161,22 @@ Shader "PSX/CarPaint"
                 }
                 if (softW > 0.001)
                     k = lerp(lerp(kCoat, coatF0 + (coatFMax - coatF0) * pow(1.0 - ndv, CLEAR_POW), softW), kGlass, glass) * dullR;
+                // (paintkeep-1224) the real lacquer's share of an even world, on coloured paint; a film of water keeps its own
+                float kLamp = k;   // (a lamp's image is never the wide sky)
+                if (_PSXPaintKeep.x > 0.5)
+                {
+                    float hiC = max(tex.r, max(tex.g, tex.b)), loC = min(tex.r, min(tex.g, tex.b));
+                    float keepW = smoothstep(KEEP_SAT_LO, KEEP_SAT_HI, (hiC - loC) / max(hiC, 1e-3))
+                                * mPaint * (1.0 - glass) * (1.0 - wetC) * (1.0 - dull) * (1.0 - keepCrisp);
+                    k = lerp(k, min(k, _PSXPaintKeep.y + (1.0 - _PSXPaintKeep.y) * fres), keepW);
+                }
                 // (paintrefl) metal a bright mirror, trim nearly none
                 k = lerp(k, max(k, PR_METAL_K * dullR), mMetal * (1.0 - glass));
                 k *= lerp(1.0, PR_TRIM_K, mTrim);
                 // (HD: a rough texel - a groove's floor, rubber, a seal - loses its lacquer)
                 k *= hdRoughK;
+                if (_PSXPaintKeep.x > 0.5) kLamp = lerp(kLamp, max(kLamp, PR_METAL_K * dullR), mMetal * (1.0 - glass)) * lerp(1.0, PR_TRIM_K, mTrim) * hdRoughK;
+                else kLamp = k;
                 // ...except by day (2026-10-01): the paint under it is exposed
                 // (0.55 at a clear noon) and a full-brightness sky over an
                 // exposed panel is the white wash on every roof and boot.
@@ -1215,7 +1244,7 @@ Shader "PSX/CarPaint"
                 // hot image's core goes toward white, as an over-exposed lamp does
                 // on film: rolled off on its brightest channel alone, a halogen
                 // image keeps its hue and reads as a beige patch, only smaller.
-                float3 lampGlint = (lampS * LAMP_IMAGE + headS * HEAD_IMAGE) * (k * expo);
+                float3 lampGlint = (lampS * LAMP_IMAGE + headS * HEAD_IMAGE) * (kLamp * expo);
                 float imgTop = max(lampGlint.r, max(lampGlint.g, lampGlint.b));
                 lampGlint = lerp(lampGlint, imgTop.xxx, IMG_WHITE * smoothstep(1.0, 4.0, imgTop));
                 hi += lampGlint;
