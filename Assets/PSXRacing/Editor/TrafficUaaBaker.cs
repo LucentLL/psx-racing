@@ -322,7 +322,9 @@ namespace PSXRacing.EditorTools
                 var fv = new List<Vector3>(bv); var fn = new List<Vector3>(bn); var fu = new List<Vector2>(bu); var ft = new List<int>(bt);
                 void Stand(Mesh m, Vector3 hub, bool left)
                 {
-                    var q = left ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
+                    // on a corner, not on a flat: the pack's smallest wheels have six sides, and the way the model holds them the
+                    // far level of uaa_sedan_96 and uaa_van_cargo hung 5 and 6 cm over the road (2026-12-23)
+                    var q = (left ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity) * Quaternion.Euler(Corner(m), 0f, 0f);
                     Append(m, Matrix4x4.TRS(hub, q, Vector3.one), 1f, Vector3.zero, fv, fn, fu, ft);
                 }
                 Stand(wheel, new Vector3(xF, rF, zF), false); Stand(wheel, new Vector3(-xF, rF, zF), true);
@@ -389,6 +391,19 @@ namespace PSXRacing.EditorTools
         /// <summary>A mesh's triangles through a matrix, scaled and shifted;
         /// a mirrored instance (the pack mirrors its left wheels) is wound
         /// back the right way.</summary>
+        /// <summary>How far to turn a wheel about its axle (deg) so that it reaches lowest.</summary>
+        static float Corner(Mesh m)
+        {
+            float best = 0f, low = float.MaxValue;
+            for (float a = 0f; a < 90f; a += 2.5f)
+            {
+                float c = Mathf.Cos(a * Mathf.Deg2Rad), s = Mathf.Sin(a * Mathf.Deg2Rad), y = float.MaxValue;
+                foreach (var v in m.vertices) y = Mathf.Min(y, v.y * c - v.z * s);
+                if (y < low - 0.004f) { low = y; best = a; }
+            }
+            return best;
+        }
+
         static void Append(Mesh m, Matrix4x4 mx, float scale, Vector3 shift, List<Vector3> v, List<Vector3> n, List<Vector2> u, List<int> t)
         {
             var sv = m.vertices; var sn = m.normals; var su = m.uv;

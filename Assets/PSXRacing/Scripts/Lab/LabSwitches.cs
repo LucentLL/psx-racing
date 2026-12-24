@@ -1550,6 +1550,12 @@ namespace PSXRacing
                 look = "Traffic in the outer lane turns a sharp junction corner on its own curve, not sweeping across.",
                 env = new[] { "PSX_TRAFFIC_LANE_CORNERS" }, members = new[] { "TrafficSystem.LaneCornersOn" },
             });
+            Register(new LabRow
+            {
+                id = "trafficstance", group = LabGroup.Traffic, name = "TRAFFIC: FOUR WHEELS DOWN", when = LabWhen.Now,
+                look = "Traffic stands on the road with all four wheels, banked bends and climbs too. OLD: level, two wheels up.",
+                env = new[] { "PSX_TRAFFIC_STANCE" }, members = new[] { "TrafficStance.On" },
+            });
             // stage round 3 (merged 11-25): the planner reads it every tick, so live; every car, the autopilot too
             Register(new LabRow
             {

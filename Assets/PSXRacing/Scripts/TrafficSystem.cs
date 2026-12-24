@@ -378,6 +378,8 @@ namespace PSXRacing
             /// turns toward a move across the road, not the box.</summary>
             public Transform shell;
             public Quaternion shellRest;
+            /// <summary>Its four tyres on the road (2026-12-23); null for a shell without four wheels.</summary>
+            public TrafficStance stance;
             public Temper temper;
             public float wanderPhase;
             public float s;          // metres along the path
@@ -856,7 +858,7 @@ namespace PSXRacing
             {
                 go = go, rb = rb, contact = contact, wheels = wheels.ToArray(), wheelR = Mathf.Max(0.2f, def.wheelRadius),
                 front = front, wheelBase = wheelBase,
-                shell = shell, shellRest = shell != null ? shell.localRotation : Quaternion.identity,
+                shell = shell, shellRest = shell != null ? shell.localRotation : Quaternion.identity, stance = TrafficStance.For(shell),
                 lean = new BodyRoll.TrafficLean { degPerG = BodyRoll.TrafficDegPerG(TrafficModels.KindOf(key), boxW, top) },
                 halfW = boxW * 0.5f,
                 box = box, rideCenter = box.center, rideSize = box.size,
@@ -1537,10 +1539,16 @@ namespace PSXRacing
                 // a window's end inside the junction weighs as much as its middle: the heading eases evenly
                 sum += t;
             }
+            // The heading is the window's, the climb the road's own here: the sum is some twenty unit vectors long, so the
+            // slope has to be laid on its length. As it stood (since 11-25) one unit's rise on twenty units' run drew a car
+            // in a bend all but level on a 9 % climb: one axle 7 to 10 cm in the air (the owner's two wheels, PC138B).
             sum.y = tan.y;
+            if (TrafficStance.On) sum.y *= new Vector2(sum.x, sum.z).magnitude / Mathf.Max(1e-3f, new Vector2(tan.x, tan.z).magnitude);
             return sum.sqrMagnitude > 1e-6f ? sum.normalized : tan;
         }
 
+        /// <summary>The spin a touch left goes out of a driving car this long after the last touch (TrafficStance).</summary>
+        const float SpinKeptS = 0.25f;
         void Place(Car c, bool teleport)
         {
             Sample(c.s, out Vector3 p, out Vector3 tan);
@@ -1548,16 +1556,18 @@ namespace PSXRacing
             Vector3 fwd = tan * c.dir;
             Vector3 right = Vector3.Cross(Vector3.up, tan).normalized;
             Vector3 target = p + right * c.latNow;
+            bool stands = TrafficStance.On && c.stance != null;
+            if (!stands && c.stance != null) c.stance.Release();
             // The tarmac, where there is a Road collider; the datum plus the
             // builder's road lift where there is not.
             float y = p.y + 0.12f;
             // Pulled onto the verge, the strip it is on: a stage's gravel
             // shoulder is not on the Road layer (it does not grip like tarmac).
             int mask = Mathf.Abs(c.latNow) > path.roadWidth * 0.5f ? roadMask | 1 : roadMask;
-            if (Physics.Raycast(target + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 5f, mask,
+            if (!stands && Physics.Raycast(target + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 5f, mask,
                                 QueryTriggerInteraction.Ignore))
                 y = hit.point.y;
-            target.y = y;
+            target.y = stands ? p.y : y;
             // Its heading: along the lane, turned toward the side it is moving
             // to by as much as the move takes at this speed. The DRAWN body
             // turns; the box stays square to the lane. A turned box swings a
@@ -1576,7 +1586,18 @@ namespace PSXRacing
             // one 5.5 deg/g for all of them up to PC136).
             float roll = CarBodyLean.Weight ? c.lean.Step(c.speed, yaw, Time.fixedDeltaTime, teleport) : 0f;
             PeakTrafficRoll = Mathf.Max(PeakTrafficRoll, Mathf.Abs(roll));
-            if (c.shell != null)
+            if (stands)
+            {
+                // FOUR WHEELS ON THE ROAD (2026-12-23, TrafficStance): the box, and all of the car with it, stands on the
+                // road under its own tyres, banked and climbing as that is, and only the body leans out of a turn.
+                Vector3 h2 = new Vector3(head.x, 0f, head.z).normalized, l2 = new Vector3(fwd.x, 0f, fwd.z).normalized;
+                Vector3 pc = rm.playerCar != null ? rm.playerCar.transform.position - target : Vector3.zero;
+                float grade = new Vector2(tan.x, tan.z).magnitude > 1e-3f ? tan.y / new Vector2(tan.x, tan.z).magnitude * Vector3.Dot(new Vector3(tan.x, 0f, tan.z).normalized, h2) : 0f;
+                target.y = c.stance.Stand(target, h2, l2, grade, 0f, 0.12f, path.roadWidth * 0.5f, c.latNow * c.dir, Time.fixedDeltaTime, teleport,
+                                          TrafficStance.Every(pc.sqrMagnitude), out laneRot);
+                c.stance.Body(Vector3.SignedAngle(l2, h2, Vector3.up), roll);
+            }
+            else if (c.shell != null)
                 c.shell.localRotation = Quaternion.Euler(0f, Mathf.DeltaAngle(laneRot.eulerAngles.y, rot.eulerAngles.y), 0f) *
                                         Quaternion.Euler(0f, 0f, roll) * c.shellRest;
             if (c.haveYaw && !teleport && c.speed > 0.5f)
@@ -1615,6 +1636,11 @@ namespace PSXRacing
             c.lastTarget = target; c.haveTarget = true;
             c.rb.linearVelocity = c.commanded = cmd;
             c.hasCommand = true;
+            // A driven car's attitude is given to it, never spun to: what a touch (a racer, a kerb, the road under an
+            // untilted box) left in the body stayed there for minutes (damping 0.05), and every step ended turned off
+            // the pose it was given by a step of that spin, one side up, however far the car had driven since.
+            // Not while something touches it: a hit arrives spread over several steps, and stays what it was.
+            if (stands && (c.contact == null || Time.time - c.contact.TouchAt > SpinKeptS)) c.rb.angularVelocity = Vector3.zero;
             c.rb.MoveRotation(laneRot);
         }
 
@@ -1971,6 +1997,19 @@ namespace PSXRacing
             if (Physics.Raycast(target + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 5f, roadMask, QueryTriggerInteraction.Ignore)) y = hit.point.y;
             target.y = y; at = target; touching = "";
             var rot = Quaternion.LookRotation(fwd, Vector3.up);
+            if (TrafficStance.On)
+            {
+                // (as Place stands a car: on the plane of the road under its corners)
+                Vector3 Under(float ox, float oz)
+                {
+                    var w = target + rot * new Vector3(ox, 0f, oz);
+                    return Physics.Raycast(w + Vector3.up * 2f, Vector3.down, out RaycastHit u, 5f, roadMask, QueryTriggerInteraction.Ignore) ? u.point : w;
+                }
+                Vector3 fl = Under(-hw * 0.8f, hl * 0.6f), fr = Under(hw * 0.8f, hl * 0.6f), rl = Under(-hw * 0.8f, -hl * 0.6f), rr = Under(hw * 0.8f, -hl * 0.6f);
+                Vector3 along = fl + fr - rl - rr, across = fr + rr - fl - rl;
+                rot = Quaternion.LookRotation(along, Vector3.Cross(along, across));
+                target.y = (fl.y + fr.y + rl.y + rr.y) * 0.25f; at = target;
+            }
             float min = float.NaN;
             for (int ix = -1; ix <= 1; ix++)
                 for (int iz = -1; iz <= 1; iz++)
@@ -2051,6 +2090,29 @@ namespace PSXRacing
         public float PoolSpin(int j) => pool[j].spin;
         public Transform PoolCar(int j) => pool[j].go.transform;
         public bool PoolOn(int j) => pool[j].go.activeSelf;
+        /// <summary>On the road and driving (not a wreck); a car stood at a race metre in its lane, for a picture (TrafficWheelCheck).</summary>
+        public bool PoolDriven(int j) => pool[j].active && !pool[j].wrecked && pool[j].go.activeSelf;
+        /// <summary>(TrafficWheelCheck) This one pool car alone on the road, driving at race metre s in the first lane of dir; no
+        /// more are born until j is -1.</summary>
+        public void DebugAlone(int j, float s, int dir)
+        {
+            nextEdgeCheck = j >= 0 ? float.PositiveInfinity : 0f; DebugRefind();
+            for (int i = live.Count - 1; i >= 0; i--) { live[i].active = false; live[i].go.SetActive(false); live.RemoveAt(i); }
+            if (j < 0) return;
+            float lat = float.NaN; foreach (float l in LanesFor(dir)) if (float.IsNaN(lat)) lat = l;
+            var c = pool[j];
+            c.active = true; c.wrecked = false; c.hasCommand = false; c.lastContact = null; c.box.center = c.rideCenter; c.box.size = c.rideSize;
+            c.mergeWait = 0f; c.blockedS = 0f; c.stagedUntil = 0f; c.dir = dir; c.lat = c.latNow = c.fitLane = lat; c.fitNext = 0f; c.latVel = 0f; c.s = Wrap(s); c.hint = -1;
+            c.haveYaw = false; c.steer = 0f; c.edgeLat = float.NaN; c.tailed = 0f; c.haveTarget = false; c.bornAt = Time.time; c.standAt = -1f; c.standLogged = false; c.knocks = 0; c.knockHoldUntil = 0f;
+            var def = TrackCatalog.At(RaceHandoff.TrackIndex);
+            c.speed = c.cruise = (def != null ? def.speedLimitKmh : 80f) / 3.6f * 0.9f;
+            c.rb.useGravity = false; Place(c, true); c.go.SetActive(true);
+            c.rb.linearVelocity = c.go.transform.forward * c.speed; c.rb.angularVelocity = Vector3.zero;
+            live.Add(c);
+        }
+        /// <summary>A racer was set down far from where it was: look for it on the whole track again.</summary>
+        public void DebugRefind() { playerHint = -1; playerOff = false; for (int i = 0; i < fieldHints.Length; i++) fieldHints[i] = -1; }
+        public void DebugStandAt(int j, float s) { var c = pool[j]; c.s = Wrap(s); c.latNow = c.lat; c.latVel = 0f; Place(c, true); }
 
         /// <summary>Every pool car's pose, in pool order, off the physics step
         /// the recorder is sampling (the body's pose, not the interpolated
@@ -2094,6 +2156,7 @@ namespace PSXRacing
                 };
                 if (!c.rb.isKinematic) { c.rb.linearVelocity = Vector3.zero; c.rb.angularVelocity = Vector3.zero; }
                 c.rb.isKinematic = true;
+                if (TrafficStance.On && c.stance != null && !c.wrecked) c.stance.Rest();   // its springs and its lean as built: the recording has the road's slope in the pose
             }
         }
 
@@ -2155,6 +2218,8 @@ namespace PSXRacing
         /// <summary>(cityai round 6) When a racer (a car with a CarController) last touched this car, and its name as the
         /// wreck log writes it: kept up while the touch lasts (a touch that goes on has no new contact event).</summary>
         [System.NonSerialized] public float RacerTouchAt = -100f;
+        /// <summary>When any other body (a racer, another traffic car, a thrown thing) last touched this car.</summary>
+        [System.NonSerialized] public float TouchAt = -100f;
         [System.NonSerialized] public string RacerName;
         [System.NonSerialized] public Rigidbody RacerRb;
         Rigidbody lastRb; bool lastRacer;
@@ -2162,6 +2227,7 @@ namespace PSXRacing
         {
             var rb = col.rigidbody;
             if (rb == null) return;
+            TouchAt = Time.time;
             if (rb != lastRb)
             {
                 lastRb = rb; lastRacer = rb.GetComponent<CarController>() != null;
