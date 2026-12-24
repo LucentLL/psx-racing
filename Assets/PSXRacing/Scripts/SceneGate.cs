@@ -99,7 +99,7 @@ namespace PSXRacing
                     var s = SceneManager.GetSceneAt(i);
                     if (s != empty && s.isLoaded) SceneManager.UnloadSceneAsync(s);
                 }
-                Show(0f, "");
+                Show(0.01f, "READING THE MAP");
                 StartCoroutine(Run(t0));
             }
 

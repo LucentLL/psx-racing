@@ -27,7 +27,10 @@ namespace PSXRacing.City
     /// runs as it always did, and the log says why ([CityHeights]).
     ///
     /// PSX_ROADHEIGHTS=0: never (the old way). =1: in the editor too (from &lt;project&gt;/CityHeights). =check: the old way,
-    /// then every field compared with the file's, field by field, into the log. PSX_ROADHEIGHTS_FILE: another file.
+    /// then every field compared with the file's, field by field, into the log. =verify: read from the file, then what
+    /// stands in memory compared with what the bake had (equal in every player; check is equal only where the program is
+    /// compiled as the bake was: the editor solves in Debug, a player in Release, and the two round differently - 4 of
+    /// 444,857 stations, by 0.03 mm at most, 12-24; the baked tiles stand on the editor's). PSX_ROADHEIGHTS_FILE: another file.
     /// (Not a PSX_CITY_ name on purpose: those are the baked tiles' switches.)
     /// </summary>
     public static class CityHeights
@@ -40,6 +43,7 @@ namespace PSXRacing.City
 
         static readonly string mode = Environment.GetEnvironmentVariable("PSX_ROADHEIGHTS") ?? "";
         public static bool Checking => mode == "check";
+        static bool Verifying => mode == "verify";
 
         /// <summary>The bake's and the proof's ear: "parsed" (the graph is read, nothing solved), "solved", "lots".</summary>
         public static Action<CityMap, string> Stage;
@@ -82,7 +86,7 @@ namespace PSXRacing.City
             Why = "this player has no heights file";
 #else
             if (mode == "0") { Why = "switched off (PSX_ROADHEIGHTS=0)"; return; }
-            if (Application.isEditor && mode != "1" && mode != "check") { Why = "the editor solves (PSX_ROADHEIGHTS=1: from the file)"; return; }
+            if (Application.isEditor && mode != "1" && !Checking && !Verifying) { Why = "the editor solves (PSX_ROADHEIGHTS=1: from the file)"; return; }
             if (CityElevation.SolveHook != null || CityElevation.KeepTerrainProfiles || CityElevation.RprfOverride != null) { Why = "a tool is watching the solve"; return; }
             string path = PathOf();
             if (!File.Exists(path)) { Why = "no file at " + path; return; }
@@ -227,9 +231,10 @@ namespace PSXRacing.City
             Why = "from the file";
             ok[0] = true;
             Debug.Log($"[CityHeights] road heights READ, not worked out: {head.counts}; unpacked in {ms:0} ms beside the graph, put in place in {ReadMs:0} ms ({rd.roots} fields, {rd.Unknown} of them the editor's own; {Short(head.fingerprint)}, made {head.made})");
+            if (Verifying) { expected = rd.read; Compare(map); }
         }
 
-        // ---- PSX_ROADHEIGHTS=check ----
+        // ---- PSX_ROADHEIGHTS=check, =verify ----
         static List<(CityStateFormat.Root r, ulong hash)> expected;
         /// <summary>The state the file holds against the one worked out here (CityWorld.TrimsFor, once the trims are made).</summary>
         public static void Compare(CityMap map)
@@ -243,7 +248,7 @@ namespace PSXRacing.City
                 if (CityStateFormat.Reports.Contains(r.Name)) { reports++; continue; }
                 if (w.Of(r, out long n) == hash) { same++; values += n; } else differ.Add(r.Name);
             }
-            string l = $"[CityHeights] check: {same} of {same + differ.Count} fields equal to the file's bit for bit ({values} values; {reports} reports with clock readings not compared)";
+            string l = $"[CityHeights] {mode}: {same} of {same + differ.Count} fields equal to the file's bit for bit ({values} values; {reports} reports with clock readings not compared)";
             if (differ.Count == 0) Debug.Log(l + ": EQUAL"); else Debug.LogError(l + ": DIFFERENT: " + string.Join(", ", differ.GetRange(0, Math.Min(40, differ.Count))));
         }
     }

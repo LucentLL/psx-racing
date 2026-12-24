@@ -19,13 +19,28 @@ namespace PSXRacing.EditorTools
     {
         static string Out => Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_OUT") ?? "cityheights";
 
-        /// <summary>The tiles themselves: CityTileIdentity's list of every mesh of PSX_TI_N tiles, on the city as
-        /// <see cref="RunLoad"/> loads it (PSX_TI_TAG names the list). Solved and read from the file: the same list.</summary>
+        /// <summary>The tiles themselves: PSX_HEIGHTSPROOF_N of them (400) built and encoded by the tile bake's own two calls,
+        /// on the city as <see cref="RunLoad"/> loads it: a line a tile, its bytes and their hash. Solved and read from the
+        /// file: the same list.</summary>
         public static void RunTiles()
         {
             System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
             CityMeshes.PlayerViewForTools = Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_EDITORVIEW") != "1";
-            CityTileIdentity.Run();
+            var map = CityMap.Get();
+            var trims = CityWorld.SharedTrims; var blds = CityWorld.SharedBuildings;
+            int want = int.TryParse(Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_N"), out int n) ? n : 400;
+            var seen = new System.Collections.Generic.HashSet<(int, int)>();
+            var sb = new StringBuilder(); long bytes = 0;
+            for (int i = 0; i < map.nodes.Length && seen.Count < want; i += Mathf.Max(1, map.nodes.Length / (want * 5 / 4)))
+            {
+                int tx = Mathf.FloorToInt(map.nodes[i].x / CityMeshes.TileSize), tz = Mathf.FloorToInt(map.nodes[i].y / CityMeshes.TileSize);
+                if (!seen.Add((tx, tz))) continue;
+                var body = CityTileCache.Encode(CityMeshes.Build(map, trims, blds, tx, tz));
+                ulong h = 14695981039346656037UL; foreach (byte x in body) h = (h ^ x) * 1099511628211UL;
+                sb.AppendLine($"{tx},{tz}\t{body.Length}\t{h:x16}"); bytes += body.Length;
+            }
+            File.WriteAllText(Out + "_tiles.txt", sb.ToString());
+            Debug.Log($"[CityHeightsProof] {seen.Count} tiles, {bytes} bytes; heights {(CityHeights.FromFile ? "FROM THE FILE" : "SOLVED")}");
         }
 
         public static void RunLoad()
@@ -41,6 +56,18 @@ namespace PSXRacing.EditorTools
             Lap("CityWorld.TrimsFor");
             sb.AppendLine($"  heights {(CityHeights.FromFile ? $"FROM THE FILE: unpack {CityHeights.UnpackMs:0} ms, read {CityHeights.ReadMs:0} ms" : "SOLVED (" + CityHeights.Why + ")")}; parse {CityMap.LastParseMs:0} ms, solve {CityMap.LastSolveMs:0} ms; {CityElevation.LastSolvePhases}; seats found in {CityElevation.SeatPrepMs} ms");
             File.WriteAllLines(Out + "_1trims.txt", CityStateHash.Dump(map));
+            // the heights as plain numbers (int count, floats): how far two solves lie apart, when they are not the same
+            using (var w = new BinaryWriter(File.Create(Out + "_4heights.bin")))
+            {
+                void Put(float[] v) { w.Write(v.Length); foreach (float x in v) w.Write(x); }
+                Put(map.nodeY);
+                foreach (var pick in new Func<CityMap.Edge, float[]>[] { e => e.stY, e => e.vS, e => e.vY })
+                {
+                    var all = new System.Collections.Generic.List<float>();
+                    foreach (var e in map.edges) if (pick(e) != null) all.AddRange(pick(e));
+                    Put(all.ToArray());
+                }
+            }
             Lap("(state written)");
             CityBuildings.Precompute(map);
             Lap("CityBuildings.Precompute");
