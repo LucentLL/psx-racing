@@ -675,6 +675,17 @@ const MODELS = [
   { key: 'gtr_99', obj: `${here}/converted/gtr_99_v15/gtr_99_v15.obj`,
     tex: `${here}/converted/gtr_99_v15`, skins: /^gtr_99_512x256$/, gt4LengthM: 4.600,
     parts: ['Body', 'Rear_Molded_Lenses', 'MirrorFootStalk_L', 'MirrorFootStalk_R', 'MirrorHousing_L', 'MirrorHousing_R', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-23 (cars5-1223): R33_HD_v02 (his 1997 twin-turbo coupe: exterior 14,566 without the two swept headlamp glasses,
+  // which go to the covers; parked wipers and mirrors kept; opaque glass), a NEW shell for the catalog's eight R33 rows and two NISMO cars, off the
+  // R32's body. Kept at its delivered size: its wheelbase IS the sheet's 2.720 m. Rims + tyres -> wheelsheet.py,
+  // textures/wheel.png. converted/gtr_97_v02. Silver is the delivery; the other six are the same map through its paint
+  // mask (recolour.py).
+  // exhaust (tools/exhaust-check.py): the twin tips hung 38 mm free under the bumper's cut-out; 35 mm up, right under its edge
+  { key: 'gtr_97', plateSeat: { blank: { x: [0, 0.153], y: [0.421, 0.575], z: [2.205, 2.22] } },
+    exhaust: { box: { x: [0.22, 0.5], y: [0.2, 0.38], z: [1.87, 2.23] }, inside: 0, y: 0.342 },
+    obj: `${here}/converted/gtr_97_v02/gtr_97_v02.obj`,
+    tex: `${here}/converted/gtr_97_v02`, skins: /^gtr_97_(silver|black|blue|purple|red|white|yellow)_512x256$/,
+    dropMtl: /^R33_swept_outer_glass$/, closeRims: true },
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Charger_BurntOrange_HD_v06 (a 1969 R/T, burnt orange; body
   // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set) replaces Charger_Independent_v01 under
@@ -869,10 +880,12 @@ function seatExhaust(m, src, what) {
 /// closed. Game metres, before the car is lowered on its smaller tyres. A seat with no corner in it is an error.
 ///   drawn  true = the drawing stays where it is on the car while the corners move over it (a two-tone line would bend with them)
 ///   blank  { x, y, z }: the delivery's own plate (every connected part wholly in the box, |x|) is taken out; the game mounts its own
+///          (without `y` that is all: a seat that is large enough)
 function openPlateSeat(m, src, what) {
   if (!m.plateSeat) return;
   const { x: X, y: Y, z } = m.plateSeat; let n = 0, most = 0;
   if (m.plateSeat.blank) takePart(m, src, m.plateSeat.blank, `plate of the delivery (${what})`);
+  if (!Y) return;   // the seat is large enough as it is
   const to = y => { for (let i = 1; i < Y.length; i++) if (y >= Y[i - 1][0] && y <= Y[i][0]) return Y[i - 1][1] + (y - Y[i - 1][0]) / (Y[i][0] - Y[i - 1][0]) * (Y[i][1] - Y[i - 1][1]); return y; };
   const by = src.v.map(p => p[2] < z || Math.abs(p[0]) >= X[1] ? 0 : (to(p[1]) - p[1]) * Math.min(1, (X[1] - Math.abs(p[0])) / (X[1] - X[0])));
   if (m.plateSeat.drawn) for (const o of src.objects) if (!wheelSlot(o.name)) for (const f of o.faces) {

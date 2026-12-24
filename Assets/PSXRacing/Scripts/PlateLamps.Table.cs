@@ -119,6 +119,8 @@ namespace PSXRacing
             { "fullsize_trooper", new Vector4(0.815f, -2.668f, 0.208f, -0.978f) },
             { "fullsize_trooper#b", new Vector4(0.000f, 0.305f, 0.152f, 0f) },
             { "fullsize_trooper#h", new Vector4(0.325f, 0.172f, 0f, 0f) },
+            { "gtr_97", new Vector4(0.473f, -2.230f, -0.005f, -1.000f) },
+            { "gtr_97#b", new Vector4(0.000f, 0.305f, 0.152f, 0f) },
             { "gtr_99", new Vector4(0.432f, -2.251f, 0.000f, -1.000f) },
             { "gtr_99#b", new Vector4(0.002f, 0.305f, 0.152f, 0f) },
             { "gtr_99#h", new Vector4(0.332f, 0.176f, 0f, 0f) },

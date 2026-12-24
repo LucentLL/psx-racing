@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.pat
 MODELS = os.path.join(ROOT, 'Assets/PSXRacing/Art/Car/Models'); MASKS = os.path.join(ROOT, 'Assets/PSXRacing/Resources/CarMatMask')
 # shell -> wave length scale (m), crease (deg per edge), most a corner may turn (deg), and where: None = all paint, or |x|, y, z ranges
 CALM = {'rally_coupe_98': (.065, 3., 6., None),
+        'gtr_97': (.065, 3., 6., None),   # cars5-1223: the teeth over the rear arch and the step across the boot lid (stronger settings bent the bumper's corners)
         'sedan_98': (.09, 8., 14., ((.62, .95), (.84, 1.09), (1.35, 2.35)))}
 SAMPLES = np.array([(1/3, 1/3, 1/3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.45, .45, .1), (.1, .45, .45), (.45, .1, .45)])
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)

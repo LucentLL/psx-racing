@@ -68,6 +68,7 @@ namespace PSXRacing
             new Row("volvo_estate", 0.3310f, 1.3941f, 0.7558f, 0.8440f),
             new Row("pony_coupe_96", -0.0441f, 1.2860f, 0.7431f, 0.8175f),
             new Row("gt_coupe_92", 0.0053f, 1.2733f, 0.7537f, 0.8435f),
+            new Row("gtr_97", 0.1504f, 1.3063f, 0.7526f, 0.8204f),
         };
         /// <summary>The catalogue's median windscreen against his pane (57 shells): his cabin's own
         /// proportion, so the fit moves each car from the middle of the catalogue, not from the probe's header line.</summary>

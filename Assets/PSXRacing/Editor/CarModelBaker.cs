@@ -735,6 +735,13 @@ namespace PSXRacing.EditorTools
         /// put the catalog's grey cars in white.</summary>
         static readonly Dictionary<string, Color32> PaintOf = new Dictionary<string, Color32>
         {
+            { "gtr_97_silver_512x256", new Color32(175, 180, 187, 255) },
+            { "gtr_97_black_512x256", new Color32(17, 18, 20, 255) },
+            { "gtr_97_blue_512x256", new Color32(24, 50, 124, 255) },
+            { "gtr_97_purple_512x256", new Color32(44, 30, 70, 255) },
+            { "gtr_97_red_512x256", new Color32(176, 16, 24, 255) },
+            { "gtr_97_white_512x256", new Color32(226, 227, 223, 255) },
+            { "gtr_97_yellow_512x256", new Color32(228, 176, 20, 255) },
             { "gt_coupe_92_red_512x256", new Color32(212, 27, 26, 255) },
             { "gt_coupe_92_black_512x256", new Color32(17, 18, 20, 255) },
             { "gt_coupe_92_blue_512x256", new Color32(22, 52, 132, 255) },
