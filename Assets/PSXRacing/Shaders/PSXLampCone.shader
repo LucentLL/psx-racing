@@ -33,6 +33,9 @@
 // not a source - the halation and the sun glare must not bloom it.
 Shader "PSX/LampCone"
 {
+    // (srpbatch 12-23) One number named here and read outside any material block: without one Unity takes the shader for
+    // batcher-compatible, and what the script sets on the material may never arrive (measured: 3 of 4 materials wrong).
+    Properties { [HideInInspector] _PSXConeK ("Cone slope (LampCones.cs)", Float) = 0.78 }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }

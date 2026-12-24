@@ -595,7 +595,21 @@ namespace PSXRacing
                     var draw = RenderingUtils.CreateDrawingSettings(PassTag, renderingData, cameraData, lightData,
                                                                     SortingCriteria.CommonOpaque);
                     var filter = new FilteringSettings(RenderQueueRange.opaque, -1, WetReflections.WetRenderingLayer);
-                    data.wet = renderGraph.CreateRendererList(new RendererListParams(renderingData.cullResults, draw, filter));
+                    var list = new RendererListParams(renderingData.cullResults, draw, filter);
+                    // WHICH OF TWO WET SURFACES MIRRORS (12-23): the pass has a small depth buffer of its own, empty at the
+                    // start, and the nearest wins (the camera's own depth is being read as a texture here). Without it the
+                    // last one drawn stayed wherever two lie closer than the shader's tolerance - a kerb's foot, the gutter
+                    // over the road - and Unity's order moves with the view, the tiles and the batcher: 14,575 pixels along
+                    // the kerbs of C7 in the night rain. 4 bytes a pixel for this one pass.
+                    var zd = renderGraph.GetTextureDesc(colour);
+                    zd.name = "_PSXSSROwnDepth";
+                    zd.format = GraphicsFormat.D32_SFloat;
+                    zd.clearBuffer = true;
+                    zd.filterMode = FilterMode.Point;
+                    zd.anisoLevel = 0;
+                    zd.useMipMap = zd.autoGenerateMips = zd.enableRandomWrite = false;
+                    builder.SetRenderAttachmentDepth(renderGraph.CreateTexture(zd), AccessFlags.Write);
+                    data.wet = renderGraph.CreateRendererList(list);
                     data.copy = copy;
                     data.depth = depth;
                     data.prms = new Vector4(WetReflections.Strength, 0f, 0f, 0f);

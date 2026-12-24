@@ -339,6 +339,7 @@ namespace PSXRacing.EditorTools
                         var r2 = go.AddComponent<MeshRenderer>();
                         r2.sharedMaterials = r.sharedMaterials;
                         r2.renderingLayerMask = r.renderingLayerMask;
+                        RendererBits.Copy(r, r2);
                         r2.shadowCastingMode = ShadowCastingMode.Off;
                         r2.receiveShadows = r.receiveShadows;
                         if (pb != null) r2.SetPropertyBlock(pb);

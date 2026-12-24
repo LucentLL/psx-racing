@@ -8,6 +8,17 @@ Shader "PSX/Shadow"
         // 1 = never the road's contact shade below (the car viewer's own floor shadows)
         [HideInInspector] _ContactOff ("Not the contact shade", Float) = 0
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    CBUFFER_START(UnityPerMaterial)
+        float _Strength;
+        float _ContactOff;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "Queue"="Transparent-100" "RenderType"="Transparent" }
@@ -25,7 +36,6 @@ Shader "PSX/Shadow"
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
-            float _Strength;
             // How much of the blob goes in full sun (SunShadows.Cars.cs): the
             // car's own shadow is the shadow then, and what is left is the
             // contact darkening under the body. 0 - never set, every scene
@@ -40,7 +50,6 @@ Shader "PSX/Shadow"
             // hand or two wide. x: how dark (0 = the round mask), y: the quad's size in footprints, z: how much of it goes in
             // full sun (the sun's own shadow is there then).
             float4 _PSXCarContact;
-            float _ContactOff;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };

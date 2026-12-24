@@ -30,8 +30,10 @@
 #include "UnityCG.cginc"
 #include "PSXTone.cginc"
 
+#ifndef PSX_BLOCK_WETCULL   // (in the material block of a shader that has one: tools/srpbatch.py)
 float _Wet;
 float _Cull;
+#endif
 fixed4 _PSXLightColor;
 fixed4 _PSXAmbient;
 fixed4 _PSXFogColor;
@@ -74,7 +76,9 @@ float _PSXCabinSplit;      // (rainlook round 2, tools only) 1: the reflection h
 #define SSR_SELF_M       0.05    //   ...plus this many metres
 #define SSR_MIN_K        0.004   // below this much mirror nothing is worth marching for
 
+#ifndef PSX_BLOCK_ROADLANE   // (in the material block of a shader that has one: tools/srpbatch.py)
 float4 _RoadLane, _RoadLane2;   // (PSXAsphalt.cginc's: the road's lanes)
+#endif
 
 struct appdata_ssr
 {

@@ -128,6 +128,28 @@ Shader "PSX/Halo"
         // (CitySignals sets (0.7, 0.95) with PSX_CITY_JFIX: none past 46 deg; this default is the old cut)
         [HideInInspector] _FaceCut ("One-way lens: facing cut (cos from, to)", Vector) = (0.05, 0.6, 0, 0)
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    CBUFFER_START(UnityPerMaterial)
+        float4 _Color;
+        float _Strength;
+        float _Size;
+        float _HaloAmt;
+        float _MinPixels;
+        float _OwnDepth;
+        float _FarFall;
+        float _FarLead;
+        float _MaxPixels;
+        float _GainFloor;
+        float _CornerFadeFrom, _CornerFadeTo, _FarShrinkFrom, _FarShrinkTo, _FarMinShare;
+        float _TopFloorPx, _TopFlashMul;
+        float4 _FaceCut;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
@@ -163,19 +185,6 @@ Shader "PSX/Halo"
             #define HALO_FULL     0.6
             #define HALO_CLIP     0.92
 
-            float4 _Color;
-            float _Strength;
-            float _Size;
-            float _HaloAmt;
-            float _MinPixels;
-            float _OwnDepth;
-            float _FarFall;
-            float _FarLead;
-            float _MaxPixels;
-            float _GainFloor;
-            float _CornerFadeFrom, _CornerFadeTo, _FarShrinkFrom, _FarShrinkTo, _FarMinShare;
-            float _TopFloorPx, _TopFlashMul;
-            float4 _FaceCut;
 
             float _PSXWetness;
             float _PSXFogFar;

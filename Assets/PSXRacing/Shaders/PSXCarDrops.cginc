@@ -29,7 +29,9 @@
 #define PSX_CAR_DROPS_INCLUDED
 
 float4 _PSXCarDrops;
+#ifndef PSX_BLOCK_CARRUN   // (in the material block of a shader that has one: tools/srpbatch.py)
 float4 _PSXCarRun;
+#endif
 #ifndef PSX_CARSNOW_DECL
 #define PSX_CARSNOW_DECL
 float4 _PSXCarSnow;   // (snowcar-1222) x 1 = the snow is PSXCarSnow.cginc's

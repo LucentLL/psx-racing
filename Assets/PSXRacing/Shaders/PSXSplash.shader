@@ -16,6 +16,8 @@ Shader "PSX/Splash"
     {
         // red, green: which way the water leans; blue: how thick; alpha: cover. Made at run time (WaterSplash.cs)
         _MainTex ("Streaks (runtime)", 2D) = "black" {}
+        // (named here so that Unity's batcher leaves this shader alone: tools/srpbatch.py; WaterSplash.cs sets it on the renderer)
+        [HideInInspector] _SplashNow ("Clock (WaterSplash.cs)", Float) = 0
     }
     SubShader
     {

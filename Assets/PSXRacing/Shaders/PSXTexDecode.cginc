@@ -47,8 +47,10 @@
 
 // Set per material by PSXTexDecode.cs: 0 no decode (every .mat file, every
 // material that never met a texture of the set), 1 decode, 2 decode from
-// the centre of a 565 bin.
+// the centre of a 565 bin. (A shader with a material block declares it there: tools/srpbatch.py.)
+#ifndef PSX_BLOCK_MAINTEXRAW
 float _MainTexRaw;
+#endif
 
 // IEC 61966-2-1, per channel - the same curve as UnityCG's
 // GammaToLinearSpaceExact, which is what a GPU's sRGB sampler implements.

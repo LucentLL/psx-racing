@@ -12,6 +12,9 @@
 //   R = the beam's light (x the halogen, linear, in PSXLamps.cginc), G = R x (ground - base).
 Shader "Hidden/PSX/LampSplat"
 {
+    // (srpbatch 12-23) One number named here and read outside any material block: without one Unity takes the shader for
+    // batcher-compatible, and what the script sets on the material may never arrive (measured: 3 of 4 materials wrong).
+    Properties { [HideInInspector] _SplatR ("Radii (StreetLights.Night3.cs)", Vector) = (0,0,0,0) }
     SubShader
     {
         Cull Off ZWrite Off ZTest Always

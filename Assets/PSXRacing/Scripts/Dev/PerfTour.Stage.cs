@@ -266,8 +266,8 @@ namespace PSXRacing
             RenderTexture was;
             /// <summary>Wait for the graphics card after every frame (false: the frames run as they come, for what only shows then).</summary>
             public static bool Wait = true;
-            void OnEnable() { if (cam != null) { was = cam.targetTexture; cam.targetTexture = rt; } UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Hud; }
-            void OnDisable() { if (cam != null) cam.targetTexture = was; UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Hud; }
+            void OnEnable() { AfterLate.Add(this, Draw, cam); if (cam != null) { was = cam.targetTexture; cam.targetTexture = rt; } UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Hud; }
+            void OnDisable() { AfterLate.Remove(this); if (cam != null) cam.targetTexture = was; UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Hud; }
             /// <summary>(pause-1223) A canvas on the view's own overlay camera (SpeedBlur's HUD split) is handed to the pipeline by
             /// the player's loop, which draws nothing in a run with no window: such pictures had no HUD.</summary>
             void Hud(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera c)
@@ -275,7 +275,8 @@ namespace PSXRacing
                 if (Application.isBatchMode && cam != null && c != cam && c.targetTexture == rt && SpeedBlur.DrawsHudOnly(c))
                     UnityEngine.Rendering.ScriptableRenderContext.EmitGeometryForCamera(c);
             }
-            void LateUpdate()
+            void LateUpdate() { if (!AfterLate.Holds) Draw(); }
+            void Draw()
             {
                 if (cam == null || rt == null) return;
                 if (cam.targetTexture != rt) cam.targetTexture = rt;

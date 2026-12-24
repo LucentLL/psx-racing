@@ -15,7 +15,9 @@
 // its own room (2026-10-19), so the door mirrors and the panels beside
 // it show through its glass; _PSXCabinKeep* are two boxes (each door
 // mirror, padded) never cut, empty (min > max) when unused.
+#ifndef PSX_BLOCK_CABINOWN   // (in the material block of a shader that has one: tools/srpbatch.py)
 float _PSXCabinOwn;
+#endif
 float _PSXCabinOn;
 float4x4 _PSXCabinW2L;
 float4 _PSXCabinBox;

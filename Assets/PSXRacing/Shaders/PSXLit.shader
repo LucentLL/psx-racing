@@ -125,6 +125,28 @@ Shader "PSX/Lit"
         [HideInInspector] _FacadeParts ("Facade column 7 parts colour", 2D) = "grey" {}
         // ROUND 3: the facade atlas's other columns in HD, one array slice a column
         [HideInInspector] _FacadeHDArr ("Facade HD columns on", Float) = 0
+        // (srpbatch 12-22: NAMED, not arrays. Measured: with the SRP batcher on a float array of a material reads 0 or leftover
+        // memory, so brick buildings changed to a glass look; and a copied material loses its arrays, batcher or not)
+        [HideInInspector] _FacadeHDOn0 ("Facade columns 0-3: slice + 1", Vector) = (0,0,0,0)
+        [HideInInspector] _FacadeHDOn1 ("Facade columns 4-7: slice + 1", Vector) = (0,0,0,0)
+        [HideInInspector] _FacadeHDOn2 ("Facade columns 8-11: slice + 1", Vector) = (0,0,0,0)
+        [HideInInspector] _FacadeHDOn3 ("Facade columns 12-15: slice + 1", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean0 ("Night 4: facade column 0 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean1 ("Night 4: facade column 1 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean2 ("Night 4: facade column 2 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean3 ("Night 4: facade column 3 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean4 ("Night 4: facade column 4 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean5 ("Night 4: facade column 5 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean6 ("Night 4: facade column 6 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean7 ("Night 4: facade column 7 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean8 ("Night 4: facade column 8 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean9 ("Night 4: facade column 9 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean10 ("Night 4: facade column 10 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean11 ("Night 4: facade column 11 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean12 ("Night 4: facade column 12 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean13 ("Night 4: facade column 13 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean14 ("Night 4: facade column 14 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean15 ("Night 4: facade column 15 mean", Vector) = (0,0,0,0)
         [HideInInspector] _FacadeHDCol ("Facade HD colour (array)", 2DArray) = "" {}
         [HideInInspector] _FacadeHDNrm ("Facade HD normal (array)", 2DArray) = "" {}
         [HideInInspector] _FacadeHDMask ("Facade HD rough/ao/glass (array)", 2DArray) = "" {}
@@ -342,8 +364,10 @@ Shader "PSX/Lit"
         // CITY POP-IN (city-popin, 2026-10-28; CityTileFade.cs): how this draw
         // takes part in Charlotte's tile fade. 0 on every material (the other
         // venues never read the table); set per renderer by a
-        // MaterialPropertyBlock on the tiles, and on their own copies by the
-        // far buildings (CityProxies) and the skyline: 1 a tile's object
+        // number of its own on the tiles (MeshRenderer.SetShaderUserValue:
+        // PSXRendererBits.cginc; no property block, the SRP batcher keeps
+        // them), and here on their own copies by the far buildings
+        // (CityProxies) and the skyline: 1 a tile's object
         // fading in, 2 a far-building proxy, 3 a tile's tree-frame object,
         // 4 a tile's buildings, 5 a skyline copy.
         [HideInInspector] _TileFade ("Tile fade mode", Float) = 0
@@ -360,6 +384,20 @@ Shader "PSX/Lit"
         // ...and the far ROADS' lead in its own depth (metres nearer in draw
         // 1): a ribbon on the far land wins over the coarse land round it
         [HideInInspector] _SkyLeadM ("Far land lead (m)", Float) = 0
+        // (srpbatch-1221) NUMBERS SCRIPTS SET ON A MATERIAL, named here so they live in its own buffer (below). Unnamed, one
+        // material's value would be read by every draw batched after it.
+        //   the far land's colours (CityFar.FarMaterial; THE FAR LAND'S LOOK): Vectors, already LINEAR (a Color is converted)
+        [HideInInspector] _FarGround ("Far land: grass", Vector) = (0,0,0,0)
+        [HideInInspector] _FarBroad ("Far land: broadleaf", Vector) = (0,0,0,0)
+        [HideInInspector] _FarPine ("Far land: pine", Vector) = (0,0,0,0)
+        [HideInInspector] _FarRoad ("Far land: roads", Vector) = (0,0,0,0)
+        [HideInInspector] _FarRoof ("Far land: roofs", Vector) = (0,0,0,0)
+        [HideInInspector] _FarWater ("Far land: water", Vector) = (0,0,0,0)
+        [HideInInspector] _FarBump ("Far land: crowns", Vector) = (0,0,0,0)
+        //   1: lit from the lamp table, not the lamp field (the grey noise walls, CityWorld.NoiseWallMat)
+        [HideInInspector] _LampFieldOff ("Lamp field off", Float) = 0
+        //   the prop atlas's mipped copy (StreetLights.N4MeansBatch; read only where _PSXN4Mean.w is 2)
+        [HideInInspector] [NoScaleOffset] _PSXN4AtlasMip ("NIGHT 4 prop atlas, mipped", 2D) = "black" {}
         // THE PROP ATLAS (Charlotte WP-07, PSX_ATLAS_RECT): one texture for a
         // whole city house, whose pack materials TILE (UVs well past 0..1).
         // Each vertex carries the texel rect of its own texture's cell in the
@@ -379,6 +417,100 @@ Shader "PSX/Lit"
         // gone by WIRE_GONE. Every other vertex has TEXCOORD1 = 0 and is the
         // atlas variant's own.
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    #define PSX_BLOCK_MAINTEXRAW 1   // PSXTexDecode.cginc declares it for a shader with no block
+    #define PSX_BLOCK_WETCULL 1   // PSXWetSSR.cginc declares it for a shader with no block
+    #define PSX_BLOCK_ROADLANE 1   // PSXAsphalt.cginc declares it for a shader with no block
+    #define PSX_BLOCK_ROADLANE2 1   // PSXAsphalt.cginc declares it for a shader with no block
+    #define PSX_BLOCK_ROADPAINT_TEXELSIZE 1   // PSXAsphalt.cginc declares it for a shader with no block
+    CBUFFER_START(UnityPerMaterial)
+        float _RoadBaseOn;
+        float4 _RoadBaseRepeat, _RoadPaintW, _RoadPaintY;
+        float4 _RoadGutter;
+        float _FacadePartsOn;
+        float _FacadeHDArr;
+        float4 _FacadeHDOn0, _FacadeHDOn1, _FacadeHDOn2, _FacadeHDOn3;   // (column c: vector c / 4, part c % 4)
+        float4 _MainTex_ST;
+        float4 _MainTex_TexelSize;   // (night5: the surface mean's mip, NIGHT 4's cap)
+        float4 _PSXN4Mean, _PSXN4MeanRB, _PSXN4MeanG;   // (night5: the measured means, w 1 when known)
+        // (NIGHT 4 round 3: each facade column's mean, w 1 when known; StreetLights.N4MeansBatch)
+        float4 _PSXN4FacMean0, _PSXN4FacMean1, _PSXN4FacMean2, _PSXN4FacMean3, _PSXN4FacMean4, _PSXN4FacMean5, _PSXN4FacMean6, _PSXN4FacMean7;
+        float4 _PSXN4FacMean8, _PSXN4FacMean9, _PSXN4FacMean10, _PSXN4FacMean11, _PSXN4FacMean12, _PSXN4FacMean13, _PSXN4FacMean14, _PSXN4FacMean15;
+        fixed4 _Color;
+        float _Cutoff;
+        float4 _PSXLodFade;
+        float4 _PSXLodThin;
+        float4 _PSXFarGrow;
+        float4 _PSXGrowFoot;
+        float4 _PSXCrownFrame;
+        float4 _PSXCrownBox;
+        float4 _PSXCrownCard;
+        float4 _LeafVivid;
+        float4 _LeafTarget;
+        float4 _LeafTulip;
+        float4 _LeafFall;
+        float4 _LeafSnow;
+        float4 _NeedleShade;   // (trees 12-01b) x > 0: a conifer's needles shade their own cone (the strength)
+        float4 _RoadLeaves;
+        float4 _BlendParams;
+        float4 _BlendTint;
+        float4 _RockParams;
+        float _RockTop;
+        float _GroundTri;
+        float _SnowWorld;
+        float _Emission;
+        float _Affine;
+        float _Cull;
+        float _Wet;
+        float _NightWin;
+        float _NightFace;
+        float _NightVtx;            // signs round 2: lit guide signs (UV2.x the light's share)
+        fixed4 _NightTint;
+        float _Shore;
+        float _ShoreY;
+        float _AtlasPx;
+        float _Skyline;
+        float _SkylinePass;
+        float _HouseTint;   // HOUSE WALLS: x2 the vertex colour on the siding's light (0 = off)
+        float _SkyFarLand;
+        float _NearCut;
+        float _Horizon;
+        fixed4 _HorizonCanopy;
+        float4 _HorizonFade;
+        float _HorizonCrowns;       // 1 = this land wears the crown field (the far canopy)
+        float _HorizonFringe;       // 1 = a ridge's crown fringe card: its own alpha, faded in by _HorizonFade.xy
+        fixed4 _CanopyP0, _CanopyP1, _CanopyP2, _CanopyP3, _CanopyP4;   // the dress's broadleaf crowns, linear albedo
+        fixed4 _CanopyConifer, _CanopyGap;
+        float4 _CanopySpruce;       // the conifers' share: x world y where it starts rising, y where it is whole, z share below, w above
+        float4 _LeafMean, _LeafHue;
+        float _HorizonShell;
+        float _TileFade;
+        float _CrownFade;
+        float _SkyLeadM;
+        float4 _PSXDetailMask;
+        float _MainTexRaw;
+        float4 _FarGround, _FarBroad, _FarPine, _FarRoad, _FarBump;   // the far land's copies (THE FAR LAND'S LOOK)
+        float4 _FarRoof, _FarWater;
+        float _LampFieldOff;        // 1: the lamp table, not the lamp field (a noise wall)
+        float4 _LawnGraze, _LawnSheet;
+        float _SnowBank;
+        float4 _RoadLane;
+        float4 _RoadLane2;
+        float4 _RoadPaint_TexelSize;
+        float4 _LawnEven, _LawnKind;
+        float4 _LawnFringe;
+        float _RockTile;    // (rocktile-1222, RockTile.cs) 1: _RockTex / _RockNrm are a seamless tile
+        float _RockShade;   // (rockshade-1223, RockShade.cs) 1: the light by the cut's smoothed normal and its own sky share (vertex colour gba)
+        float _SnowEarthS;
+        float4 _LawnRim;
+        float _SkyShareOff; // (skybake-1223, GroundSky.cs, LAB "groundsky") 1: this material as if its meshes had no baked sky
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Geometry" }
@@ -490,6 +622,7 @@ Shader "PSX/Lit"
             #include "PSXHeadlights.cginc"
             // ...and the street lamps and tail lamps (the NIGHT PASS in the
             // header). Each declares its own table; both are guarded.
+            #define PSX_FIELD_W (_PSXLampFieldST.w * (1.0 - _LampFieldOff))   // (a noise wall takes the lamp table instead)
             #include "PSXLamps.cginc"
             // The hour's exposure, the one tone curve and the emitter mask
             // (the COLOUR PASS in the header).
@@ -514,22 +647,10 @@ Shader "PSX/Lit"
             #define PSX_RB_LOD(t, u, l) tex2Dlod(t, float4(u, 0.0, l))
           #endif
             sampler2D _RoadPaint;
-            float _RoadBaseOn;
-            float4 _RoadBaseRepeat, _RoadPaintW, _RoadPaintY;
-            float4 _RoadGutter;
-            float _FacadePartsOn;
             // ROUND 3: the facade columns in HD (TextureHDMap.facadeCols)
-            float _FacadeHDArr;
-            float _FacadeHDOn[16];
           #ifdef UNITY_SEPARATE_TEXTURE_SAMPLER
             Texture2DArray _FacadeHDCol, _FacadeHDNrm, _FacadeHDMask;
           #endif
-        #endif
-            float4 _MainTex_ST;
-            float4 _MainTex_TexelSize;   // (night5: the surface mean's mip, NIGHT 4's cap)
-            float4 _PSXN4Mean, _PSXN4MeanRB, _PSXN4MeanG;   // (night5: the measured means, w 1 when known)
-        #ifdef PSX_FACADE
-            float4 _PSXN4FacMean[16];   // (NIGHT 4 round 3: each facade column's mean, w 1 when known; StreetLights.N4MeansBatch)
         #endif
         #ifdef PSX_ATLAS
             // (NIGHT 4 round 3) the prop atlas's mipped 128 px copy (StreetLights.N4MeansBatch; _PSXN4Mean.w 2 when bound),
@@ -545,15 +666,6 @@ Shader "PSX/Lit"
             #define PSX_N4_ATLAS(uv, l) _PSXN4Mean.rgb
           #endif
         #endif
-            fixed4 _Color;
-            float _Cutoff;
-            float4 _PSXLodFade;
-            float4 _PSXLodThin;
-            float4 _PSXFarGrow;
-            float4 _PSXGrowFoot;
-            float4 _PSXCrownFrame;
-            float4 _PSXCrownBox;
-            float4 _PSXCrownCard;
             // the pop measure's LOD eye (MeshForest.LodEyeOn, a global): w > 0.5 =
             // the forest's levels and rings as seen from xyz, not from the camera
             float4 _PSXLodEye;
@@ -591,12 +703,6 @@ Shader "PSX/Lit"
                 unity_WorldToObject = float4x4(float4(i0, -dot(i0, ft)), float4(i1, -dot(i1, ft)), float4(i2, -dot(i2, ft)), float4(0.0, 0.0, 0.0, 1.0));
             #endif
             }
-            float4 _LeafVivid;
-            float4 _LeafTarget;
-            float4 _LeafTulip;
-            float4 _LeafFall;
-            float4 _LeafSnow;
-            float4 _NeedleShade;   // (trees 12-01b) x > 0: a conifer's needles shade their own cone (the strength)
             #define NEEDLE_CONE  0.30   // the cone's radius at its foot, a share of the tree's height
             #define NEEDLE_CORE  0.40   // the light at the cone's axis
             #define NEEDLE_UNDER 0.60   // on a needle facing straight down
@@ -622,7 +728,6 @@ Shader "PSX/Lit"
             #define FALL2_GOLD_GAIN 1.25
             #define FALL2_WARM_LO 0.04
             #define FALL2_WARM_HI 0.24
-            float4 _RoadLeaves;
             #ifndef PSX_RAINLOOK_DECL
             #define PSX_RAINLOOK_DECL
             float4 _PSXRainLookOff;   // (rainlook, RainLook.cs) w 0: the road's leaves in world metres
@@ -653,8 +758,6 @@ Shader "PSX/Lit"
                 return target * min(lumV / lt, 1.0 / mx);
             }
             sampler2D _BlendTex;
-            float4 _BlendParams;
-            float4 _BlendTint;
             float PSXBlendHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             float PSXBlendNoise(float2 p)
             {
@@ -666,13 +769,6 @@ Shader "PSX/Lit"
             }
             sampler2D _RockTex;
             sampler2D _RockNrm;
-            float4 _RockParams;
-            float _RockTop;
-            float _RockTile;    // (rocktile-1222, RockTile.cs) 1: _RockTex / _RockNrm are a seamless tile
-            float _RockShade;   // (rockshade-1223, RockShade.cs) 1: the light by the cut's smoothed normal and its own sky share (vertex colour gba)
-            float _SkyShareOff; // (skybake-1223, GroundSky.cs, LAB "groundsky") 1: this material as if its meshes had no baked sky
-            float _GroundTri;
-            float _SnowWorld;
             // (grass 5.6) A LAWN SEEN ALONG ITS BLADES. Measured on the baked city (Lombardy Circle, the owner's "streaks on
             // sloped yards"): the yard falls 14 degrees away from the road, the eye meets it at 3 to 10 degrees, so a round dark
             // patch of the lawn's photograph is drawn 6 to 20 times wider than high - streaks along the road. The mesh UVs are
@@ -682,7 +778,6 @@ Shader "PSX/Lit"
             // squeezes it (in steps of two, along the nearest of eight headings, the steps dithered), so a blade is as high on
             // the screen as it is wide in the world and stays where it is as the car moves; with a soft change of tone over 6
             // and 21 m, so a field is not one flat value. Four reads of the sheet, where the eye comes in low only.
-            float4 _LawnGraze, _LawnSheet;
             float PSXLawnLow(float3 wpos, float3 nrm, out float s)
             {
                 float3 v = wpos - _WorldSpaceCameraPos;
@@ -714,7 +809,6 @@ Shader "PSX/Lit"
                 tone *= 1.0 + 0.16 * (PSXBlendNoise(wpos.xz / 6.0) - 0.5) + 0.12 * (PSXBlendNoise(wpos.xz / 21.0 + 5.3) - 0.5);
                 return tone * (1.0 + _LawnSheet.z * (min(blade, 3.0) - 1.0));
             }
-            float _SnowBank;
             // (snowcar2-1222, SnowHD.Steep, LAB "snowsteep") SNOW ON A STEEP FACE. The snow was laid on the ground from straight
             // above, so on a cut bank or the lip of a rock wall its relief, its dark hollows and its patches ran down the face in
             // grey streaks metres long. A global: 1 = on such a face every one of them is laid from the side it faces, and from
@@ -725,7 +819,6 @@ Shader "PSX/Lit"
             #if defined(PSX_HD) && defined(PSX_GROUNDBLEND) && !defined(PSX_ROCKFACE) && !defined(PSX_FACADE) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
             #define PSX_SNOW_EARTH
             Texture2D _SnowEarth;       // (read through the HD normal's sampler: the variant has none to spare)
-            float _SnowEarthS;
             #endif
             float _PSXSnowNear;   // (fleet 5.6, SnowHD.PushGlobals, LAB "snownear") a global: 1 = the crust at the wheels and sparkle
             #define SNOW_NEAR_M  15.0
@@ -750,7 +843,6 @@ Shader "PSX/Lit"
             // frosts, lot by lot, while the fescue beside it stays green; thin worn turf with the soil showing through; clover, darker
             // and bluer; fallen leaves, 5 to 8 cm, more of them in some places than in others. All from the same four noises.
             #define LAWN_FINE 2.0
-            float4 _LawnEven, _LawnKind, _LawnRim;
             static float psxLawnLeaves = 0.0;   // (leaves more than the lawn's own, set by its edge)
             float3 PSXLawnEven(float3 wpos, float2 uv, float2 gx, float2 gy)
             {
@@ -813,7 +905,6 @@ Shader "PSX/Lit"
             // (grass 12-22) THE GRASS THAT CREEPS IN OVER THE SHOULDER: a mountain road's gravel strip ends in a ruler line against the mown
             // verge; here the verge comes in over it by 5 to 60 cm, in tufts. d = m from the strip's outer edge. PSX/LawnField has the same
             // lines (PSXFringe): the blades stand where the picture is green.
-            float4 _LawnFringe;
             float PSXFringe(float2 p, float d)
             {
                 float reach = lerp(0.02, 0.66, PSXCheapNoise(p / 3.1 + 17.0));
@@ -872,12 +963,7 @@ Shader "PSX/Lit"
                 nW = mul(t.xy, m);     // (the transpose: back out of the tile's turn)
                 return tex2Dgrad(_RockTex, uv, dx, dy).rgb;
             }
-            float _Emission;
-            float _Affine;
-            float _Cull;
-            float _Wet;
             sampler2D _NightMask;
-            float _NightWin;
             // ==== NIGHT-LOOK PASS 5 (2026-10-28): globals only (PSXGlobals.Apply), never Properties ====
             sampler2D _PSXRoomTex;      // Resources/CityRooms.png: the rooms' surfaces as luminance (FacRoom)
             float _PSXRoomTexPx;        // its width (PSXGlobals.BindRooms): 256 Classic, 512 the Enhanced twin
@@ -899,21 +985,7 @@ Shader "PSX/Lit"
             #define RETRO_GUIDE_V   0.125
             #define RETRO_WET_LOSS  0.70    // water over the beads: a wet line returns this much less (a sign is not wet)
             #define RETRO_PAINT     0.35    // glass-bead paint returns about a third of what sign sheeting does (R_L against R_A)
-            float _NightFace;
-            float _NightVtx;            // signs round 2: lit guide signs (UV2.x the light's share)
-            fixed4 _NightTint;
-            float _Shore;
-            float _ShoreY;
-            float _AtlasPx;
-            float _Skyline;
-            float _SkylinePass;
-            float _HouseTint;   // HOUSE WALLS: x2 the vertex colour on the siding's light (0 = off)
-            float _SkyFarLand;
-            float _NearCut;
-            float _Horizon;
             sampler2D _HorizonMacro;
-            fixed4 _HorizonCanopy;
-            float4 _HorizonFade;
             // ==== THE FAR CANOPY (linncove, owner 2026-11-16: "It would be nice to
             // find a solution to the barren mountains in the distance on mountain
             // maps"; his title frame: the far hills "bare smooth brown ground").
@@ -925,11 +997,6 @@ Shader "PSX/Lit"
             // tile to repeat), and where a crown gets smaller than a pixel it
             // turns into the mean it stands for, so nothing shimmers.
             // PSXRacingBuilder.Horizon (HorizonDress, BuildHorizonFringe). ====
-            float _HorizonCrowns;       // 1 = this land wears the crown field (the far canopy)
-            float _HorizonFringe;       // 1 = a ridge's crown fringe card: its own alpha, faded in by _HorizonFade.xy
-            fixed4 _CanopyP0, _CanopyP1, _CanopyP2, _CanopyP3, _CanopyP4;   // the dress's broadleaf crowns, linear albedo
-            fixed4 _CanopyConifer, _CanopyGap;
-            float4 _CanopySpruce;       // the conifers' share: x world y where it starts rising, y where it is whole, z share below, w above
             float _PSXFarCanopyOff;     // GLOBAL (StageCulling): 1 = PSX_FARCANOPY=0, the land as it was
             float _PSXFringeOn;         // GLOBAL (StageCulling): 1 = PSX_RIDGEFRINGE=1, the ridge fringe drawn (default 0)
             // ==== THE BLUE DISTANCE, v2 (LookChoices.AerialDepth): the air between
@@ -1029,8 +1096,6 @@ Shader "PSX/Lit"
             float4 _PSXFolLight;    // x the shade's light (sky and bounce) on a leaf, y the sun's, z the crown's own shade (its leaf density), as shares of PSXLeafLight's own, w the sun a leaf in a leaf's shadow keeps
             float4 _PSXFolShade;    // x the near shadow map's say over the crown's own shade, y the warmth of a sunlit wood's shade, z a gold leaf's green share, w how far the crowns have turned at the peak
             float _PSXFolWrap;      // how far the sun reaches round a crown (its leaves are no solid ball: flecks of it come through to the side turned away)
-            float4 _LeafMean, _LeafHue;
-            float _HorizonShell;
             #define FOL_LW          float3(0.2126, 0.7152, 0.0722)
             #define FOL_SHELL_TOP   22.0    // the tallest far crown (m over the land)
             #define FOL_RISE_FROM   1400.0  // the far crowns stand up over this stretch, behind the tree cards
@@ -1119,35 +1184,32 @@ Shader "PSX/Lit"
             // buildings in, its proxies out; g: its objects in; b: its tree
             // frame in; a: its proxies in (0: the tile draws its own buildings
             // out to the far plane). _PSXTileFadeOn.x: 1 while the proxies draw.
-            float _TileFade;
-            float _CrownFade;
             sampler2D _PSXTileFadeTex;
             float4 _PSXTileFadeOn;
+            #include "PSXRendererBits.cginc"
+            // this draw's mode: its material's (a proxy's, a skyline copy's) or its renderer's own (a tile's)
+            float PSXTileFadeMode() { return max(_TileFade, (float)(PSXRendererBits() & PSX_BITS_FADE)); }
             // THE FLICKER FINDER (Editor/CityFlickerFinder.cs, city-popin): a
             // global switch and, per renderer x submesh, its flat ID colour
             float _PSXIdOn;
             float4 _PSXIdCol;
-            float _SkyLeadM;
             // THE FAR LAND'S LOOK (CityFar): its colours, measured off the
             // city's own textures; a far-land vertex's UV says which (x the
             // woods' share, y the pines' share of the woods; x 2 a road). Set
-            // only on the far land's copies (uniforms, never properties), whose
+            // only on the far land's copies (Vector properties, linear), whose
             // _SkyFarLand is 2 (1 = a far TREE card: the clip, no tint).
             // _FarBump.x: a whole wood's crowns stand this high over the land,
             // from _FarBump.y metres out to all of it by _FarBump.z (inside
             // that the far trees are the woods; their cards stand on the land).
-            float4 _FarGround, _FarBroad, _FarPine, _FarRoad, _FarBump;
             // THE FAR LAND'S COVER (city perf round 1, CityFar.LandCover): the
             // roofs' and the water's measured colours; a node's y packs the
             // buildings' and the pavement's shares of its square in eighths
             // over the pines' share (y = pine + 2 (bld + 8 pav)), x 3 a lake
-            float4 _FarRoof, _FarWater;
             // THE TERRAIN DETAIL (TerrainDetail.cs; the GT4 study, gap 4): a
             // luminance-only sheet, one class per channel at mean 0.5, read at
             // a world-space repeat and multiplied into the albedo near the eye.
             // _PSXDetailParams: x 1 / repeat (m), y fade start (m), z 1 / fade
             // span, w on (the TEXTURES row's ENHANCED). Globals.
-            float4 _PSXDetailMask;
             sampler2D _PSXDetailTex;
             float4 _PSXDetailParams;
             // THE FAR SKYLINE (Uptown B4, 2026-10-04; CitySkyline.cs). The
@@ -1587,6 +1649,25 @@ Shader "PSX/Lit"
             #define FAC_CITY_CLEAR_TO   120.0  // ...and from this high only the horizon's sky above level
             #define FAC_CITY_HAZE_DAY   0.55   // the day's haze over the mirrored city
             float _PSXFacDayOff;
+            // A column's entry in the material's two tables (0..15, whole), picked by its bits
+            float PSXFacHDOn(float c)
+            {
+                float4 v = c < 7.5 ? (c < 3.5 ? _FacadeHDOn0 : _FacadeHDOn1) : (c < 11.5 ? _FacadeHDOn2 : _FacadeHDOn3);
+                float k = c - 4.0 * floor(c * 0.25);
+                return k < 1.5 ? (k < 0.5 ? v.x : v.y) : (k < 2.5 ? v.z : v.w);
+            }
+            float4 PSXN4FacMean(float c)
+            {
+                float h = floor(c * 0.5);
+                bool b0 = c - 2.0 * h > 0.5;
+                float4 a0 = b0 ? _PSXN4FacMean1 : _PSXN4FacMean0, a1 = b0 ? _PSXN4FacMean3 : _PSXN4FacMean2;
+                float4 a2 = b0 ? _PSXN4FacMean5 : _PSXN4FacMean4, a3 = b0 ? _PSXN4FacMean7 : _PSXN4FacMean6;
+                float4 a4 = b0 ? _PSXN4FacMean9 : _PSXN4FacMean8, a5 = b0 ? _PSXN4FacMean11 : _PSXN4FacMean10;
+                float4 a6 = b0 ? _PSXN4FacMean13 : _PSXN4FacMean12, a7 = b0 ? _PSXN4FacMean15 : _PSXN4FacMean14;
+                float4 lo = h < 1.5 ? (h < 0.5 ? a0 : a1) : (h < 2.5 ? a2 : a3);
+                float4 hi = h < 5.5 ? (h < 4.5 ? a4 : a5) : (h < 6.5 ? a6 : a7);
+                return h < 3.5 ? lo : hi;
+            }
             // How much of the day a facade sees (0 at dusk and night: the night is as shipped)
             inline float FacDay() { return saturate(_PSXPaintWorld.x) * _PSXSunModel * (1.0 - step(0.5, _PSXFacDayOff)); }
             // The city's light bouncing onto a facade by day (lower half-sky):
@@ -2678,11 +2759,12 @@ Shader "PSX/Lit"
             #endif
                 if (_RockShade > 0.5) o.tileUV = rkFacet;   // (rockshade) the facet's own normal: no rock is a proxy, a sign or a far crown
                 if (_HorizonShell > 0.5) o.tileUV.x = v.color.a * FOL_SHELL_TOP;
-                if (_TileFade > 0.5)
+                float tileFade = PSXTileFadeMode();
+                if (tileFade > 0.5)
                 {
                     float2 tl = floor(float2(unity_ObjectToWorld._m03, unity_ObjectToWorld._m23) / 256.0 + 1e-5);
                     float cov = 1.0;
-                    if ((_TileFade > 1.5 && _TileFade < 2.5) || _TileFade > 4.5)
+                    if ((tileFade > 1.5 && tileFade < 2.5) || tileFade > 4.5)
                     {
                         cov = v.uv2.x > 256.0 ? 0.0 : 1.0;
                         tl = v.uv2.xy - float2(512.0 * (1.0 - cov), 0.0);
@@ -2858,7 +2940,7 @@ Shader "PSX/Lit"
                     // column-local uv: the column 8x across and 8x up)
                     // (tex4: _FacadeHDOn is the column's slice + 1, 0 = none: the
                     // arrays hold only the delivered columns)
-                    float facOnV = _FacadeHDOn[(int)clamp(floor(facCol + 0.5), 0.0, 15.0)];
+                    float facOnV = PSXFacHDOn(clamp(floor(facCol + 0.5), 0.0, 15.0));
                     facSlice = max(facOnV - 1.0, 0.0);
                     facArr = (_FacadeHDArr > 0.5 && facPartsK < 0.5 && facC7 < 0.5) ? step(0.5, facOnV) : 0.0;
                     [branch] if (facArr > 0.5)
@@ -3737,7 +3819,8 @@ Shader "PSX/Lit"
                 // its buildings and the proxy steps out; past A the proxy
                 // (squeezed in front) draws them and the tile's own copy steps
                 // out. In all three skyline draws alike.
-                if (_TileFade > 0.5)
+                float tileFade = PSXTileFadeMode();
+                if (tileFade > 0.5)
                 {
                     float4 tf = tex2Dlod(_PSXTileFadeTex, float4(i.tileUV.xy, 0.0, 0.0));
                     float2 dpx = floor(i.pos.xy);
@@ -3746,14 +3829,14 @@ Shader "PSX/Lit"
                     float tA = min(_PSXFogNear, tF - 30.0);
                     tA = tA < 50.0 ? min(50.0, tF * 0.5) : tA;
                     bool past = length(i.wpos - _WorldSpaceCameraPos) > tA;
-                    bool proxyLike = (_TileFade > 1.5 && _TileFade < 2.5) || _TileFade > 4.5;
+                    bool proxyLike = (tileFade > 1.5 && tileFade < 2.5) || tileFade > 4.5;
                     // in: this side's share (a dither under it draws)
-                    float inF = _TileFade < 1.5 ? tf.g : _TileFade < 2.5 ? (i.tileUV.z > 0.5 ? tf.a : 1.0)
-                              : _TileFade < 3.5 ? tf.b : _TileFade < 4.5 ? tf.g : 1.0;
+                    float inF = tileFade < 1.5 ? tf.g : tileFade < 2.5 ? (i.tileUV.z > 0.5 ? tf.a : 1.0)
+                              : tileFade < 3.5 ? tf.b : tileFade < 4.5 ? tf.g : 1.0;
                     if (inF < 0.999) clip(inF < 0.001 ? -1.0 : inF - dith - 1e-5);
                     // out: the other side's share of a hand-over (a dither under it does not)
                     float outF = proxyLike ? (past ? 0.0 : tf.r)
-                               : (_TileFade > 3.5 && past && _PSXTileFadeOn.x > 0.5 ? tf.a : 0.0);
+                               : (tileFade > 3.5 && past && _PSXTileFadeOn.x > 0.5 ? tf.a : 0.0);
                     if (outF > 0.001) clip(outF > 0.999 ? -1.0 : dith - outF);
                 }
                 // THE FLICKER FINDER: the draw's ID, alpha its distance (2 km = 1)
@@ -4255,7 +4338,7 @@ Shader "PSX/Lit"
                 // reflectance, as the beam does - the owner's asphalt colour,
                 // seen under a lamp the way his photographs see it - and a
                 // facade takes the lit streets' bounce off the next tower.
-                float cityNight = step(0.5, _PSXLampFieldST.w) * step(0.01, _PSXNight);
+                float cityNight = step(0.5, PSX_FIELD_W) * step(0.01, _PSXNight);
                 // the street level here (the field's heads less a cobra-head): the
                 // facades count their storeys from it - one fetch, night in the city only
             #ifndef PSX_FACADE
@@ -4314,7 +4397,7 @@ Shader "PSX/Lit"
                         float2 n4UV = float2((floor(frac(uv.x) * FACADE_COLS) + 0.5) / FACADE_COLS, uv.y);
                         // (round 3, _PSXNight4.w 3) the COLUMN's own mean, measured once: night5's read at the texel's own
                         // height capped the window rows and the wall rows each to one level - the pattern flattened
-                        float4 n4FM = _PSXN4FacMean[(int)clamp(facCol, 0.0, 15.0)];
+                        float4 n4FM = PSXN4FacMean(floor(clamp(facCol, 0.0, 15.0)));
                         float3 n4FT = n4FM.rgb;
                         [branch] if (_PSXNight4.w < 2.5 || n4FM.w < 0.5) n4FT = tex2Dlod(_MainTex, float4(n4UV, 0.0, n4Lod)).rgb;
                         float3 n4M = PSXTexDecode(n4FT, _MainTexRaw) * _Color.rgb * i.facade.rgb;
@@ -5066,16 +5149,20 @@ Shader "PSX/Lit"
         // THE WORLD IN THE WATER (2026-10-17; PSXWetSSR.cginc says it all):
         // drawn only by SpeedBlurFeature's WetPass, only for the renderers
         // WetReflections tagged wet, only on a PC with REFLECTIONS on. URP's
-        // own passes never pick it: its LightMode is nobody else's. No depth
-        // test or write - the depth buffer is bound as a TEXTURE here, and the
-        // fragment tests itself against it.
+        // own passes never pick it: its LightMode is nobody else's. The
+        // camera's depth is bound as a TEXTURE here and the fragment tests
+        // itself against it, with a tolerance of 5 cm and a little; where two
+        // wet surfaces lie closer than that (a kerb's foot, the gutter over the
+        // road) THE NEAREST WINS, by the pass's own depth buffer (12-23: the
+        // last one drawn did, and Unity's order moves with the view).
         Pass
         {
             Name "WetSSR"
             Tags { "LightMode" = "PSXWetSSR" }
             Cull [_Cull]
-            ZWrite Off
-            ZTest Always
+            Offset [_ZOffF], [_ZOffU]
+            ZWrite On
+            ZTest LEqual
             CGPROGRAM
             #pragma vertex vertSSR
             #pragma fragment fragSSR

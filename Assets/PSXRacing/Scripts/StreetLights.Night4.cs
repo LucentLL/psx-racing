@@ -702,7 +702,9 @@ namespace PSXRacing
         static readonly Dictionary<Texture, Vector4[]> n4TexCols = new Dictionary<Texture, Vector4[]>();
         static readonly Dictionary<Texture, RenderTexture> n4AtlasMips = new Dictionary<Texture, RenderTexture>();
         static RenderTexture n4MeanRT;
-        static readonly int FacMeanId = Shader.PropertyToID("_PSXN4FacMean"), AtlasMipId = Shader.PropertyToID("_PSXN4AtlasMip");
+        static readonly int AtlasMipId = Shader.PropertyToID("_PSXN4AtlasMip");
+        static readonly int[] FacMeanIds = FacMeanNames();   // _PSXN4FacMean0..15
+        static int[] FacMeanNames() { var a = new int[16]; for (int i = 0; i < 16; i++) a[i] = Shader.PropertyToID("_PSXN4FacMean" + i); return a; }
         public const int N4AtlasMipPx = 128;
         sealed class N4MeanBatch
         {
@@ -888,7 +890,7 @@ namespace PSXRacing
                 bool atlas = main != null && n4AtlasMips.TryGetValue(main, out var am) && am != null;
                 if (main != null && n4TexMean.TryGetValue(main, out var mean)) { mean.w = atlas ? 2f : 1f; m.SetVector(MeanId, mean); N4MeanDone++; }
                 if (atlas) m.SetTexture(AtlasMipId, n4AtlasMips[main]);
-                if (main != null && n4TexCols.TryGetValue(main, out var c16)) m.SetVectorArray(FacMeanId, c16);
+                if (main != null && n4TexCols.TryGetValue(main, out var c16)) for (int x = 0; x < 16; x++) m.SetVector(FacMeanIds[x], c16[x]);   // (srpbatch 12-22: named vectors, not an array)
                 if (m.HasProperty(RBOnId) && m.GetFloat(RBOnId) > 0.5f)
                 {
                     var rb = m.GetTexture(RBTexId); var g = m.GetTexture(GTexId);

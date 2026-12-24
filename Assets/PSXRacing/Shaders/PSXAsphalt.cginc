@@ -28,8 +28,12 @@
 #define PSX_ASPHALT_INCLUDED
 
 float4 _PSXAsph;       // GLOBAL: x 1 = on (and both sheets bound), y tone gain (0 = 1), z grain contrast gain (0 = 1), w bits: 1 tools' view, 2 the ages OFF, 4 the road numbers OFF
+#ifndef PSX_BLOCK_ROADLANE   // (in the material block of a shader that has one: tools/srpbatch.py)
 float4 _RoadLane;      // x the left shoulder (m), y a lane's width (m), z lanes (0 a slab, -1 a stage's side road), w kind: 0 not asphalt, 1 new, 2 old, 3 sun-bleached
+#endif
+#ifndef PSX_BLOCK_ROADLANE2   // (in the material block of a shader that has one: tools/srpbatch.py)
 float4 _RoadLane2;     // x the road's width (m), y metres a v unit, z the centre turn lane's number (-1 none), w a seed
+#endif
 
 // how far the night's road has come: its lamps, beams and dark were tuned on the old, darker mean. Dusk (0.75: stars out, lamps
 // lit) is half way there, dawn and sunset (0.5 and less) are day
@@ -116,7 +120,9 @@ float3 PSXAsphGrain(float2 uv, float2 dx, float2 dy, float k)
 // THE PAINT'S EDGE. The mask is the painter's own texture (256 texels a road: 3 to 9 cm each), so up close a line was a
 // soft ramp a whole texel wide. Here a texel is flat and only its border is filtered, over one screen pixel: a straight
 // line, square dash ends; a little ragged, as thermoplastic is. Where a pixel covers a texel it is the uv as it was.
+#ifndef PSX_BLOCK_ROADPAINT_TEXELSIZE   // (in the material block of a shader that has one: tools/srpbatch.py)
 float4 _RoadPaint_TexelSize;
+#endif
 float2 PSXAsphPaintUV(float2 uv, float2 rdx, float2 rdy, float rag)
 {
     float2 size = max(_RoadPaint_TexelSize.zw, 1.0);

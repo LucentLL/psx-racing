@@ -269,7 +269,7 @@ namespace PSXRacing.City
             {
                 // the old forest's slots given back first: each tile's cards stand up again
                 foreach (long k in new List<long>(slotOf.Keys)) ReleaseTile(k);
-                if (Application.isPlaying) Destroy(forest.gameObject); else DestroyImmediate(forest.gameObject);
+                MeshForest.Retire(forest); forest = null;   // (switched off now, its buffers a few frames later)
             }
             float l0 = kit.lod0To, l1 = kit.lod1To, mr = kit.meshRange, fr = kit.farRange;
             if (LodOverride.x > 0f) { l0 = LodOverride.x; l1 = LodOverride.y; mr = LodOverride.z; }
@@ -285,7 +285,7 @@ namespace PSXRacing.City
         {
             MatchCards(false);
             ShrubCardsBack();
-            if (forest != null) { if (Application.isPlaying) Destroy(forest.gameObject); else DestroyImmediate(forest.gameObject); }
+            MeshForest.Retire(forest); forest = null;
             if (Instance == this) Instance = null;
             WriteTrace();
         }
@@ -404,7 +404,8 @@ namespace PSXRacing.City
         {
             // (PC69) the city this instance drew was unloaded: go with it, or the pool's culling and draws run on in
             // the next level (OnDestroy releases the pool)
-            if (Application.isPlaying && world == null) { Destroy(gameObject); return; }
+            // (12-23: the forest off at once, or it draws the gone city's trees once more in this very frame)
+            if (Application.isPlaying && world == null) { MeshForest.Retire(forest); forest = null; Destroy(gameObject); return; }
             Work(SliceMs > 0f ? SliceMs : float.MaxValue);
             Flush(FillsPerFrame);
             if (frameFitMs > FitMsMaxFrame) FitMsMaxFrame = frameFitMs;

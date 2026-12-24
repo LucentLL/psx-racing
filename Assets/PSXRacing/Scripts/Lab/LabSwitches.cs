@@ -187,6 +187,13 @@ namespace PSXRacing
                 look = "CAR REFLECT at 10 to 60 FPS: the game runs faster in the city; the world in the paint updates a little less often when frames are slow. No change at AUTO or FULL.",
                 env = new[] { "PSX_REFLBUDGET" }, members = new[] { "ViewRatePrefs.FrameFirst" },
             });
+            // srpbatch-1221: Unity's SRP batcher (SrpBatching). OFF is the shipped game to the last property block.
+            Register(new LabRow
+            {
+                id = "srpbatch", group = LabGroup.World, name = "FASTER DRAWING", when = LabWhen.Now,
+                look = "The same picture, drawn with far less work for the processor: watch the FPS counter in uptown Charlotte. OLD: every material handed over again for every draw.",
+                env = new[] { "PSX_SRPBATCH" }, members = new[] { "SrpBatching.On" }, def = () => false,
+            });
             // perf-1221 (12-21; CarReflections.Direct.cs): the panorama's faces without a camera each
             Register(new LabRow
             {
@@ -235,6 +242,13 @@ namespace PSXRacing
                 id = "forestreach", group = LabGroup.World, name = "CITY TREES: NO EMPTY DRAWS", when = LabWhen.Now, pcOnly = true,
                 look = "Charlotte's trees must look the same; the game no longer asks for tree lists that hold no tree.",
                 env = new[] { "PSX_FOREST_FINEREACH" }, members = new[] { "MeshForest.FineReach" }, def = () => false,
+            });
+            // srpbatch-1221: where a tree list begins stands in its draw command, no property block a draw (MeshForest.BaseFromArgs)
+            Register(new LabRow
+            {
+                id = "foreststart", group = LabGroup.World, name = "TREES: LIGHTER DRAWS", when = LabWhen.Now, pcOnly = true,
+                look = "Every tree and plant must look the same, in Charlotte and on the stages; each of their draws asks less of the processor.",
+                env = new[] { "PSX_FOREST_ARGSBASE" }, members = new[] { "MeshForest.BaseFromArgs" }, def = () => false,
             });
             // water-1221 (owner 12-21: "the new water assets are only used on Lake Lure ... New water assets/physics not
             // used in Charlotte or beach maps")

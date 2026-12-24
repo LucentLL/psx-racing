@@ -70,6 +70,34 @@ namespace PSXRacing
             return f;
         }
 
+        /// <summary>
+        /// A STREAMED FOREST GOES (12-23): the pool grown, or its city unloaded. Destroy() alone ends it after this frame's
+        /// LateUpdates and before the frame is drawn, so the draws its LateUpdate had just queued stood there with their
+        /// argument buffer released, and the lists and matrices (globals) of whichever forest set them last. Now it is switched
+        /// off here - no LateUpdate, no camera hook, nothing queued any more - and it keeps its buffers for
+        /// <see cref="RetireFrames"/> drawn frames, whatever was queued before this call.
+        /// </summary>
+        public static void Retire(MeshForest f)
+        {
+            if (f == null) return;
+            if (!Application.isPlaying) { Object.DestroyImmediate(f.gameObject); return; }
+            f.gameObject.SetActive(false);
+            if (retired.Count == 0) UnityEngine.Rendering.RenderPipelineManager.endContextRendering += RetirePump;
+            retired.Add((f, Time.frameCount));
+        }
+        const int RetireFrames = 4;
+        static readonly System.Collections.Generic.List<(MeshForest f, int at)> retired = new System.Collections.Generic.List<(MeshForest, int)>();
+        static void RetirePump(UnityEngine.Rendering.ScriptableRenderContext ctx, System.Collections.Generic.List<Camera> cams)
+        {
+            for (int i = retired.Count - 1; i >= 0; i--)
+            {
+                if (Time.frameCount - retired[i].at < RetireFrames) continue;
+                if (retired[i].f != null) Object.Destroy(retired[i].f.gameObject);   // (OnDestroy releases the buffers)
+                retired.RemoveAt(i);
+            }
+            if (retired.Count == 0) UnityEngine.Rendering.RenderPipelineManager.endContextRendering -= RetirePump;
+        }
+
         public bool PoolReady => pooled && gpuReady;
         public int PoolSlots => chunks != null ? chunks.Length : 0;
         public int PoolPerSlot => poolPer;

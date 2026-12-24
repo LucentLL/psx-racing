@@ -384,6 +384,7 @@ namespace PSXRacing
             mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
             mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             if (like != null && like.HasPropertyBlock()) { var b = new MaterialPropertyBlock(); like.GetPropertyBlock(b); mr.SetPropertyBlock(b); }   // (the tile's fade)
+            if (like != null) RendererBits.Copy(like, mr);   // (the same with the SRP batcher on: the tile's number)
             SunShadows.Exclude(g);
             return m;
         }

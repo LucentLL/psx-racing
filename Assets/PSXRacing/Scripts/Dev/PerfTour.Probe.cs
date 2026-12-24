@@ -123,6 +123,55 @@ namespace PSXRacing
             return sb.ToString();
         }
 
+        /// <summary>
+        /// A HIDDEN EDITOR'S PICTURES HAD NO TREES, NO GRASS, NO PROPS (srpbatch-1221, 12-23): nothing of all that is drawn with
+        /// Graphics.RenderMesh* was in them (a cube queued in front of the eye left the picture as it was, to the byte). Two
+        /// things a player has not: a class inside another has no script order there (the tour's cameras drew at 0, not at 20000,
+        /// before the forest had queued anything), and the editor draws every camera with a texture once more after the frame,
+        /// when the queue is empty - over the tour's picture. So in the editor the tour draws at the end of the late updates, by a
+        /// step of the player loop, and its camera is off from there to the next frame's start.
+        /// </summary>
+        static class AfterLate
+        {
+            static readonly List<(MonoBehaviour who, System.Action what, Camera cam)> calls = new List<(MonoBehaviour, System.Action, Camera)>();
+            static readonly List<Camera> resting = new List<Camera>();
+            public static bool Holds => Application.isEditor;
+            class Wake { }
+            public static void Add(MonoBehaviour who, System.Action what, Camera cam)
+            {
+                if (!Holds) return;
+                Remove(who); calls.Add((who, what, cam));
+                var loop = UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop();
+                for (int p = 0; p < loop.subSystemList.Length; p++)
+                {
+                    bool first = loop.subSystemList[p].type == typeof(UnityEngine.PlayerLoop.Initialization), late = loop.subSystemList[p].type == typeof(UnityEngine.PlayerLoop.PreLateUpdate);
+                    if (!first && !late) continue;
+                    var subs = new List<UnityEngine.LowLevel.PlayerLoopSystem>(loop.subSystemList[p].subSystemList);
+                    subs.RemoveAll(s => s.type == typeof(AfterLate) || s.type == typeof(Wake));
+                    if (first) subs.Insert(0, new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(Wake), updateDelegate = WakeUp });
+                    else subs.Add(new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(AfterLate), updateDelegate = Run });
+                    loop.subSystemList[p].subSystemList = subs.ToArray();
+                }
+                UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(loop);
+            }
+            public static void Remove(MonoBehaviour who) { WakeUp(); calls.RemoveAll(c => c.who == who || c.who == null); }
+            static void WakeUp()
+            {
+                foreach (var c in resting) if (c != null) c.enabled = true;
+                resting.Clear();
+            }
+            static void Run()
+            {
+                for (int i = 0; i < calls.Count; i++)
+                {
+                    var c = calls[i];
+                    if (c.who == null || !c.who.isActiveAndEnabled) continue;
+                    c.what();
+                    if (c.cam != null && c.cam.enabled) { c.cam.enabled = false; resting.Add(c.cam); }
+                }
+            }
+        }
+
         /// <summary>The main view into a texture, waited for; the texture can
         /// change between frames (res:), and the display's own passes can be
         /// drawn after it (add:).</summary>
@@ -136,8 +185,10 @@ namespace PSXRacing
             RenderTexture was, glow;
             bool held;
             public void Hold() { if (cam != null && !held) { was = cam.targetTexture; held = true; } }
-            void OnDisable() { if (cam != null && held) cam.targetTexture = was; }
-            void LateUpdate()
+            void OnEnable() => AfterLate.Add(this, Draw, cam);
+            void OnDisable() { AfterLate.Remove(this); if (cam != null && held) cam.targetTexture = was; }
+            void LateUpdate() { if (!AfterLate.Holds) Draw(); }
+            void Draw()
             {
                 if (cam == null || rt == null) return;
                 Hold();
@@ -196,8 +247,8 @@ namespace PSXRacing
 
         // what a block's frames record
         const int PM_FRAME = 0, PM_CALL = 1, PM_WAIT = 2, PM_LATE = 3, PM_REFL = 4, PM_TRIS = 5, PM_SETPASS = 6, PM_UPD = 7, PM_FIX = 8, PM_SHADOW = 9,
-                  PM_GPU = 10, PM_RT = 11, PM_REND = 12, PM_N = 13;
-        static readonly string[] PmNames = { "frame", "viewcall", "gpuwait", "late", "carrefl", "trisM", "setpass", "upd", "fixed", "shadowcpu", "gpuFT", "renderthreadFT", "rendersubmit" };
+                  PM_GPU = 10, PM_RT = 11, PM_REND = 12, PM_SRP = 13, PM_STD = 14, PM_N = 15;
+        static readonly string[] PmNames = { "frame", "viewcall", "gpuwait", "late", "carrefl", "trisM", "setpass", "upd", "fixed", "shadowcpu", "gpuFT", "renderthreadFT", "rendersubmit", "srpdraws", "stddraws" };
         readonly FrameTiming[] probeFt = new FrameTiming[1];
 
         /// <summary>The default variants: every feature of the frame once.</summary>
@@ -480,7 +531,7 @@ namespace PSXRacing
 
         struct ProfilerRecorderPair
         {
-            public Unity.Profiling.ProfilerRecorder tris, setPass;
+            public Unity.Profiling.ProfilerRecorder tris, setPass, srp, std;   // (srpbatch-1221: draws through the SRP batcher, and draws paid in full)
         }
 
         int capResets;
@@ -502,6 +553,8 @@ namespace PSXRacing
             into[PM_REFL].Add((float)PerfClock.Slots[(int)PerfClock.Slot.CarReflect]);
             into[PM_TRIS].Add(probeCounters.tris.Valid ? probeCounters.tris.LastValue / 1e6f : 0f);
             into[PM_SETPASS].Add(probeCounters.setPass.Valid ? probeCounters.setPass.LastValue : 0f);
+            into[PM_SRP].Add(probeCounters.srp.Valid ? probeCounters.srp.LastValue : 0f);
+            into[PM_STD].Add(probeCounters.std.Valid ? probeCounters.std.LastValue : 0f);
             into[PM_UPD].Add(Sys(iUpd));
             float fix = 0f; foreach (int k in iFix) fix += Sys(k);
             into[PM_FIX].Add(fix);
@@ -521,6 +574,21 @@ namespace PSXRacing
             var b = new List<float>[PM_N];
             for (int i = 0; i < PM_N; i++) b[i] = new List<float>(64);
             return b;
+        }
+
+        /// <summary>The median and the worst tenth of a block's frames: the whole frame, the processor's share (all but the wait
+        /// for the picture) and that wait (the graphics card and the render thread behind it).</summary>
+        static string Times(List<float>[] b)
+        {
+            var cpu = new List<float>();
+            for (int i = 0; i < b[PM_FRAME].Count && i < b[PM_WAIT].Count; i++) cpu.Add(b[PM_FRAME][i] - b[PM_WAIT][i]);
+            string T(List<float> v)
+            {
+                if (v.Count == 0) return "-";
+                var s = new List<float>(v); s.Sort();
+                return s[s.Count / 2].ToString("0.0", CultureInfo.InvariantCulture) + "/" + s[Mathf.Min(s.Count - 1, s.Count * 9 / 10)].ToString("0.0", CultureInfo.InvariantCulture);
+            }
+            return "frame " + T(b[PM_FRAME]) + " processor " + T(cpu) + " graphics " + T(b[PM_WAIT]) + (b[PM_GPU].Count > 0 ? " (Unity's own GPU time " + T(b[PM_GPU]) + ")" : "") + " n " + b[PM_FRAME].Count;
         }
 
         /// <summary>A renderer's name without its number (the census' parts).</summary>
@@ -721,6 +789,8 @@ namespace PSXRacing
             Alloc();
             probeCounters.tris = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count");
             probeCounters.setPass = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SetPass Calls Count");
+            probeCounters.srp = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SRP Batcher Draw Calls Count");
+            probeCounters.std = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Standard Draw Calls Count");
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
             // warm: the first maps, the clouds' history, the reflection set
@@ -729,7 +799,23 @@ namespace PSXRacing
             // drawn twice is the same picture - the snaps (lossless, full size) then differ only by the switch
             bool freeze = (Request() ?? "").Contains("freeze=1");
             float wasScale = Time.timeScale; bool wasPaused = VolumetricClouds.Paused;
+            // &clock=90: stopped at exactly that second of the game's time, so that two RUNS (two versions of the game) can be
+            // laid over each other: wind, water and waves then stand alike. The clouds, the rain and the car's paint do not.
+            if (freeze && float.TryParse(ShotLink.Query(Request() ?? "", "clock") ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out float at))
+            {
+                while (at - Time.time > 0.0005f) { float left = at - Time.time; Time.captureDeltaTime = left > 0.2f ? 0.1f : left; yield return null; }
+                Time.captureDeltaTime = 0f;
+                Say($"PROBE {id}: the clock stopped at {Time.time:0.00000} s (asked for {at})");
+            }
             if (freeze) { Time.timeScale = 0f; VolumetricClouds.Paused = true; for (int i = 0; i < 12; i++) yield return null; }
+            var pcity = City.CityWorld.Active;
+            if (freeze && pcity != null && car != null)
+            {
+                // (12-23: pictures that are to match to the pixel wait until the city round the car has all stood up)
+                float w0 = Time.realtimeSinceStartup;
+                for (int calm = 0; calm < 25 && Time.realtimeSinceStartup - w0 < 420f;) { yield return null; calm = CityUp(pcity, car.transform.position) ? calm + 1 : 0; }
+                Say($"PROBE {id}: {(CityUp(pcity, car.transform.position) ? "the city all up" : "STILL LOADING")} after {Time.realtimeSinceStartup - w0:0.0} s, {pcity.LiveTiles} tiles, {(City.CityMeshTrees.Instance != null ? City.CityMeshTrees.Instance.LivePlants() : 0)} plants");
+            }
             PerfClock.FrameDone = ProbeFrame;
 
             // the baseline alone first: its level and its own noise
@@ -766,7 +852,7 @@ namespace PSXRacing
             float[] b0 = new float[PM_N];
             for (int m = 0; m < PM_N; m++) b0[m] = Median(baseAll[m]);
             var fm = baseAll[PM_FRAME]; fm.Sort();
-            table.AppendLine($"BASE  frame {b0[PM_FRAME]:0.00} ms (p10 {fm[fm.Count / 10]:0.00} p90 {fm[fm.Count * 9 / 10]:0.00}) = view call {b0[PM_CALL]:0.00} + gpu wait {b0[PM_WAIT]:0.00} + rest {b0[PM_FRAME] - b0[PM_CALL] - b0[PM_WAIT]:0.00} (late scripts {b0[PM_LATE]:0.00} incl. car reflections {b0[PM_REFL]:0.00} and the view; update {b0[PM_UPD]:0.00}; fixed {b0[PM_FIX]:0.00}; shadow maps cpu {b0[PM_SHADOW]:0.00}); triangles {b0[PM_TRIS]:0.00} M set-pass {b0[PM_SETPASS]:0}");
+            table.AppendLine($"BASE  frame {b0[PM_FRAME]:0.00} ms (p10 {fm[fm.Count / 10]:0.00} p90 {fm[fm.Count * 9 / 10]:0.00}) = view call {b0[PM_CALL]:0.00} + gpu wait {b0[PM_WAIT]:0.00} + rest {b0[PM_FRAME] - b0[PM_CALL] - b0[PM_WAIT]:0.00} (late scripts {b0[PM_LATE]:0.00} incl. car reflections {b0[PM_REFL]:0.00} and the view; update {b0[PM_UPD]:0.00}; fixed {b0[PM_FIX]:0.00}; shadow maps cpu {b0[PM_SHADOW]:0.00}); triangles {b0[PM_TRIS]:0.00} M set-pass {b0[PM_SETPASS]:0} draws batched {b0[PM_SRP]:0} + in full {b0[PM_STD]:0}");
             table.AppendLine($"      Unity timing: GPU {b0[PM_GPU]:0.00} ms, render thread {b0[PM_RT]:0.00} ms, render submit (main thread) {b0[PM_REND]:0.00} ms");
             table.AppendLine("variant              | d frame ms (sd) | d view call | d gpu wait (sd) | d late | d GPU(Unity) | d submit | tris M      | set-pass    | what");
 
@@ -809,7 +895,8 @@ namespace PSXRacing
                 foreach (var op in pv.ops) { if (what.Length > 0) what.Append(" + "); what.Append(op.what); }
                 float tOn = Median(onAll[PM_TRIS]), tOff = Median(offAll[PM_TRIS]), sOn = Median(onAll[PM_SETPASS]), sOff = Median(offAll[PM_SETPASS]);
                 float gOn = Median(onAll[PM_GPU]), gOff = Median(offAll[PM_GPU]), rOn = Median(onAll[PM_REND]), rOff = Median(offAll[PM_REND]);
-                table.AppendLine($"{pv.name,-20} | {Mean(dFrame),7:0.00} ({Sd(dFrame):0.00}) | {Mean(dCall),11:0.00} | {Mean(dWait),7:0.00} ({Sd(dWait):0.00}) | {Mean(dLate),6:0.00} | {gOn - gOff,12:0.00} | {rOn - rOff,8:0.00} | {tOff:0.00}>{tOn:0.00} | {sOff:0}>{sOn:0} | {what}");
+                table.AppendLine($"{pv.name,-20} | {Mean(dFrame),7:0.00} ({Sd(dFrame):0.00}) | {Mean(dCall),11:0.00} | {Mean(dWait),7:0.00} ({Sd(dWait):0.00}) | {Mean(dLate),6:0.00} | {gOn - gOff,12:0.00} | {rOn - rOff,8:0.00} | {tOff:0.00}>{tOn:0.00} | {sOff:0}>{sOn:0} | {what} | draws batched {Median(offAll[PM_SRP]):0}>{Median(onAll[PM_SRP]):0}, in full {Median(offAll[PM_STD]):0}>{Median(onAll[PM_STD]):0}");
+                table.AppendLine($"  TIMES {pv.name} (ms, median/worst tenth) with it: {Times(onAll)} | before and after it: {Times(offAll)}");
                 for (int m = 0; m < PM_N; m++)
                 {
                     float on = Median(onAll[m]), off = Median(offAll[m]);
@@ -834,7 +921,7 @@ namespace PSXRacing
 
             PerfClock.FrameDone = null;
             if (freeze) { Time.timeScale = wasScale; VolumetricClouds.Paused = wasPaused; }
-            probeCounters.tris.Dispose(); probeCounters.setPass.Dispose();
+            probeCounters.tris.Dispose(); probeCounters.setPass.Dispose(); probeCounters.srp.Dispose(); probeCounters.std.Dispose();
             Post(id + "_probe.txt", table.ToString());
             Post(id + "_probe.csv", csv.ToString());
             Say("PROBE DONE " + id);

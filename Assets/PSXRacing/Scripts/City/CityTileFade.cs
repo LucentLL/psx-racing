@@ -248,15 +248,28 @@ namespace PSXRacing.City
 
         // ---- the per-renderer switch ----
         static MaterialPropertyBlock mpb;
-        /// <summary>Put <paramref name="r"/> in a fade mode, keeping whatever
-        /// else its property block holds.</summary>
+        /// <summary>Put <paramref name="r"/> in a fade mode, keeping whatever else it says about itself. A mesh says it
+        /// with a number of its own while the SRP batcher is on (RendererBits: per-draw data): a block takes the renderer
+        /// off the batcher, and this is every renderer of the city. Batcher off, the phone, or not a mesh: the block.</summary>
         public static void Mark(Renderer r, float mode)
         {
             if (r == null) return;
+            if (RendererBits.Set(r, RendererBits.FadeMask, (uint)Mathf.RoundToInt(mode))) return;
             mpb ??= new MaterialPropertyBlock();
             r.GetPropertyBlock(mpb);
             mpb.SetFloat(ModeId, mode);
-            r.SetPropertyBlock(mpb);
+            RendererBits.SetBlock(r, mpb);
+        }
+
+        /// <summary>The fade mode of a renderer (0: none of its own).</summary>
+        public static float ModeOf(Renderer r)
+        {
+            if (r == null) return 0f;
+            uint b = RendererBits.Get(r) & RendererBits.FadeMask;
+            if (b != 0u || !r.HasPropertyBlock()) return b;
+            mpb ??= new MaterialPropertyBlock();
+            r.GetPropertyBlock(mpb);
+            return mpb.GetFloat(ModeId);
         }
 
         /// <summary>Every renderer under <paramref name="root"/> not yet in a
@@ -266,12 +279,7 @@ namespace PSXRacing.City
             if (root == null) return;
             foreach (var r in root.GetComponentsInChildren<Renderer>(true))
             {
-                if (r.HasPropertyBlock())
-                {
-                    mpb ??= new MaterialPropertyBlock();
-                    r.GetPropertyBlock(mpb);
-                    if (mpb.GetFloat(ModeId) > 0.5f) continue;
-                }
+                if (ModeOf(r) > 0.5f) continue;
                 Mark(r, buildingsChild != null && r.gameObject.name == buildingsChild ? ModeBuildings : mode);
             }
         }

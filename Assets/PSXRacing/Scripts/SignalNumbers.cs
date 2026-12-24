@@ -70,10 +70,14 @@ namespace PSXRacing
             MaterialPropertyBlock block = null;
             var or = old.GetComponent<Renderer>();
             if (or != null && or.HasPropertyBlock()) { block = new MaterialPropertyBlock(); or.GetPropertyBlock(block); }   // (the tile's fade)
+            uint bits = or != null ? RendererBits.Get(or) : 0u;   // (the same with the SRP batcher on: the tile's number)
             Object.DestroyImmediate(old.gameObject);
             CitySignals.Attach(tile.gameObject, new CitySignals.SignalTile { tx = st.tx, tz = st.tz, halos = st.halos, haloLens = st.haloLens });
             var now = tile.Find("SignalHalos");
-            if (block != null && now != null) now.GetComponent<Renderer>().SetPropertyBlock(block);
+            if (now == null) return;
+            var nr = now.GetComponent<Renderer>();
+            if (block != null) nr.SetPropertyBlock(block);
+            RendererBits.Copy(bits, nr);
         }
 
         static readonly List<Vector3> v = new List<Vector3>(), nrm = new List<Vector3>();
