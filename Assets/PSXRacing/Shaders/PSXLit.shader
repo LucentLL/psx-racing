@@ -4618,6 +4618,16 @@ Shader "PSX/Lit"
                     leafC = lbC * (headD * lbFace + lampD) * (lerp(1.0, lbSh, _PSXLeafBeam2.z) * lbW * expo);
                     beamGain *= 1.0 - lbW; lampGain *= 1.0 - lbW;
                 }
+                // (leafground-1224, GroundBeam.cs) FALL'S LITTER IN A LAMP'S LIGHT. The fall floor wears a copper tint measured on the
+                // owner's daylight pictures (red over blue x4), and a halogen lamp puts another x3 on it: by night the bank was the most
+                // colourful thing beside the yellow line. A lamp's light finds a calmer red (the leaves' rule, above): only on what the
+                // tint has made redder than any leaf litter is (red over green past 1.7; straw, soil, turf and moss lie under it), only
+                // in the light of beams and street lamps. x > 0.5 = the row is on, w = the share of the colour that stays.
+                else if (_GroundTri > 0.0 && _PSXGroundBeam.x > 0.5)
+                {
+                    float grK = smoothstep(1.7, 3.0, tex.r / max(tex.g, 1e-3)) * saturate(_PSXHeadNight) * (1.0 - _PSXGroundBeam.w);
+                    leafC = (dot(tex.rgb, FOL_LW) - tex.rgb) * (headD * beamGain + lampD * lampGain) * (grK * expo);
+                }
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
                 // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
                 // send the own car's low beam back to the eye: the road base's paint mask (the HD road, PC), and a

@@ -8,7 +8,8 @@ namespace PSXRacing
     /// nearly a step, so every grain leaning a few degrees away from the lamps got no light at all. Now the surface's own face says
     /// whether the beam reaches it and the relief only shades it (PSXBeamFacing in PSXHeadlights.cginc; PSX/Lit alone asks for it:
     /// roads, ground, rock, brick, snow - not cars, glass or leaves). One global, written when the row turns, never per frame.
-    /// PSX_GROUNDBEAM=1 / 0; PSX_GROUNDBEAM_TUNE: tools ("1,share,at").
+    /// THE LITTER'S COLOUR rides on the same row: the fall floor's copper is right by day, and the halogen lamps doubled it.
+    /// PSX_GROUNDBEAM=1 / 0; PSX_GROUNDBEAM_TUNE: tools ("1,share,at,colour").
     /// </summary>
     public static class GroundBeam
     {
@@ -19,8 +20,9 @@ namespace PSXRacing
         /// <summary>LAB "groundbeam": true = no grain of the ground is black in a beam that reaches the ground.</summary>
         public static bool On { get => on; set { on = value; Push(); } }
 
-        /// <summary>HOW STRONG THE RELIEF IS: y the light a grain turned away from the lamp keeps (1 = flat, 0 = black), z the N.L at which it is down to that.</summary>
-        public static Vector4 Tune = EnvVec("PSX_GROUNDBEAM_TUNE", new Vector4(1f, 0.40f, -0.10f, 0f));
+        /// <summary>HOW STRONG THE RELIEF IS: y the light a grain turned away from the lamp keeps (1 = flat, 0 = black), z the N.L at which it is down to that.
+        /// w the share of its colour the fall's copper litter keeps in a lamp's light (1 = all, as by day).</summary>
+        public static Vector4 Tune = EnvVec("PSX_GROUNDBEAM_TUNE", new Vector4(1f, 0.40f, -0.10f, 0.60f));
 
         static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
         static Vector4 EnvVec(string k, Vector4 d)
@@ -38,6 +40,6 @@ namespace PSXRacing
         [UnityEditor.InitializeOnLoadMethod]
 #endif
         public static void Push() =>
-            Shader.SetGlobalVector(Id, on ? new Vector4(1f, Mathf.Clamp01(Tune.y), Mathf.Min(Tune.z, 0f), 0f) : Vector4.zero);
+            Shader.SetGlobalVector(Id, on ? new Vector4(1f, Mathf.Clamp01(Tune.y), Mathf.Min(Tune.z, 0f), Mathf.Clamp01(Tune.w)) : Vector4.zero);
     }
 }
