@@ -120,7 +120,7 @@ namespace PSXRacing.LifeSim
             MenuKit.FitOneLine(MenuKit.Label(b.transform, "DRIVE " + ShortCarName(waiting).ToUpperInvariant() + " HOME", 20,
                 new Vector2(0.5f, 0.5f), new Vector2(0f, 13f), TextAnchor.MiddleCenter, Color.white, bw - 24f, 26f, bold: true), bw - 24f);
             MenuKit.FitOneLine(MenuKit.Label(b.transform,
-                no == null ? "LEAVE " + ShortCarName(driven).ToUpperInvariant() + " HERE" : no.ToUpperInvariant(), MenuKit.Tiny,
+                no == null ? (ShopTalk.BillOf(S, waiting) > 0 ? "PAY " + MenuKit.Money(ShopTalk.BillOf(S, waiting)) + ", LEAVE " : "LEAVE ") + ShortCarName(driven).ToUpperInvariant() + " HERE" : no.ToUpperInvariant(), MenuKit.Tiny,
                 new Vector2(0.5f, 0.5f), new Vector2(0f, -14f), TextAnchor.MiddleCenter, MenuKit.Accent, bw - 24f, 24f), bw - 24f);
             y -= 70f;
         }

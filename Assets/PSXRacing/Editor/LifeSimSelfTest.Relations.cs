@@ -251,11 +251,12 @@ namespace PSXRacing.EditorTools
                 LifeSimManager.Migrate(old);
                 Check(JsonUtility.ToJson(old) == once, "a second pass changes nothing");
                 LifeSimManager.MigrateToTrackRecords(o);   // (v35: this test's career has not begun its month of track times)
+                LifeSimManager.MigrateToPhone(o);          // (v36: the step above stamps its own version)
                 var worked = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(o));
                 string before = JsonUtility.ToJson(worked);
                 worked.saveVersion = 31;
                 LifeSimManager.Migrate(worked);
-                Check(JsonUtility.ToJson(worked) == before, "the step run again on a career with standings and both shops known changes nothing");
+                Check(JsonUtility.ToJson(worked) == before, "the step run again on a career with standings and both shops known changes nothing", FirstDifference(before, JsonUtility.ToJson(worked)));
                 var v30 = JsonUtility.FromJson<LifeState>("{\"saveVersion\":30,\"day\":50}");
                 LifeSimManager.Migrate(v30);
                 Check(v30.saveVersion >= 33 && v30.relations != null, "a v30 save comes through v31 and v33", v30.saveVersion);

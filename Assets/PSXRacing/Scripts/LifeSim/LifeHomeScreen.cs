@@ -1550,6 +1550,7 @@ namespace PSXRacing.LifeSim
             if (HomeMenu.On) LockScroll();
             DealerPicsStart();   // (part B) the page's car pictures still to come, one a frame
             MarkActiveTab();
+            PhoneStripMark();   // v36: how many messages wait on the machine
             WireNavigation();
         }
 
@@ -3724,7 +3725,7 @@ namespace PSXRacing.LifeSim
             // this block that changes what the rest of the game will let them
             // do, so it is bold and it is the colour of its news.
             MenuKit.Label(body, away
-                    ? CarWhere.Label(place) + "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                    ? CarWhere.Label(place) + AwayWords(car)
                     : CarWhere.Label(place) + (car.noWheels ? "  ·  NO WHEELS ON IT" : "  ·  READY TO DRIVE"),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 away || car.noWheels ? MenuKit.Bad : PlaceColor(place), tw, height: 24f, bold: true);
@@ -3836,7 +3837,7 @@ namespace PSXRacing.LifeSim
                 ty -= 26f;
             }
             MenuKit.Label(body, away
-                    ? CarWhere.Label(place) + "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                    ? CarWhere.Label(place) + AwayWords(car)
                     : CarWhere.Label(place) + (driving ? "  ·  YOU ARE DRIVING THIS ONE" : "  ·  PARKED"),
                 14, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 away ? MenuKit.Bad : driving ? MenuKit.Good : PlaceColor(place), tw,
@@ -5144,7 +5145,7 @@ namespace PSXRacing.LifeSim
                     LifeRules.SpendActivitySlot(S, LifeRules.ActErrand);
                     LifeRules.lastCarBack = null;
                     // v32: waited for, so collected - it is outside, not left there.
-                    if (CarWhere.AwayJob(S, there) == null) there.standAt = "";
+                    if (CarWhere.AwayJob(S, there) == null) { ShopTalk.Leaving(S, there); there.standAt = ""; }
                     if (!CarWhere.Away(S, there)) S.activeCar = there.id;
                     left = LifeRules.ShortName(there) + " — DONE WHILE YOU WAITED, ONE BLOCK";
                 }
@@ -8357,6 +8358,17 @@ namespace PSXRacing.LifeSim
             {
                 msg = LifeRules.lastCarBack + "  ·  " + msg;
                 LifeRules.lastCarBack = null;
+            }
+            // v36: the answering machine, and a shop's bill that has just been paid (ShopTalk).
+            if (!string.IsNullOrEmpty(ShopTalk.lastNews))
+            {
+                if (PhoneTalkOn && ShopTalk.Unheard(S) > 0) msg = ShopTalk.lastNews + "  ·  " + msg;
+                ShopTalk.lastNews = null;
+            }
+            if (!string.IsNullOrEmpty(ShopTalk.lastBill))
+            {
+                msg = ShopTalk.lastBill + "  ·  " + msg;
+                ShopTalk.lastBill = null;
             }
             // And a bottom end that went back in. Ahead of the "back from the
             // mechanic" line it rides beside, because a career that has spent a

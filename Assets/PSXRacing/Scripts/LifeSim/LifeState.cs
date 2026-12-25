@@ -85,7 +85,8 @@ namespace PSXRacing.LifeSim
         // v33 (2026-12-13): RELATIONS - relations (see Relations): the standing with each business, the delivery record. ADDED field; the step gives an old career an empty one.
         // v34 (2026-12-13): THE YARD'S HOLD - YardPart.heldUntil (see Junkyard.Hold). ADDED field; the step only stamps.
         // v35 (2026-12-23): TRACK RECORDS - recBoards / recMonth / recDay / recResults (see TrackRecords): the player's own times, never the rivals'. ADDED fields; the step starts the month at the day it finds.
-        public int saveVersion = 35;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v36 (2026-12-24): THE PHONE - phone (see ShopTalk): each car's business with the shop it stands at and its open bill, what was done and paid at each place, the answering machine. ADDED field; the step gives an old career an empty one.
+        public int saveVersion = 36;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -494,6 +495,10 @@ namespace PSXRacing.LifeSim
         public List<BoardResult> recResults = new List<BoardResult>();
         public int recResultsMonth;
         public bool recResultsSeen = true;
+
+        // === The phone (v36, see ShopTalk) ===
+        /// <summary>The cars at the shops and their bills, the jobs done and paid per place, and the answering machine.</summary>
+        public PhoneBook phone = new PhoneBook();
 
         public OwnedCar FindCar(string id) =>
             cars.Find(c => c.id == id);
