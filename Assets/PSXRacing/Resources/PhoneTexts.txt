@@ -228,7 +228,7 @@ buyer.gone = Sorry, I found one already.
 
 ask.buyer.yes = It's yours. Come get it.
 ask.buyer.more = You'll have to do better than that.
-ask.buyer.mech = There's nothing wrong with it. Bring anybody you want.
+ask.buyer.mech = Nothing wrong with it. Bring anybody you want.
 ask.buyer.street = Ask around about that car.
 ask.buyer.no = Not for that. Forget it.
 ask.buyer.sell = Deal.
