@@ -334,10 +334,12 @@ namespace PSXRacing
             public static bool Grazes(Collision c)
             {
                 if (c.relativeVelocity.sqrMagnitude < DentRules.GrazeSlip * DentRules.GrazeSlip) return false;
+                // (a contact is reported a step ahead: the gap this step closes is no gap. 12-25: the saloon's first contact was 4 cm away)
+                float dt = Time.fixedDeltaTime;
                 for (int i = 0; i < c.contactCount; i++)
                 {
                     var p = c.GetContact(i);
-                    if (p.separation < 0.012f && Mathf.Abs(p.normal.y) < 0.5f) return true;
+                    if (Mathf.Abs(p.normal.y) < 0.5f && p.separation < 0.012f + dt * Mathf.Abs(Vector3.Dot(c.relativeVelocity, p.normal))) return true;
                 }
                 return false;
             }
