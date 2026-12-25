@@ -3300,9 +3300,7 @@ namespace PSXRacing.LifeSim
                 // and this row needs a swatch and three zones of type.
                 // Children of the button still take its click.
                 var rt = (RectTransform)row.transform;
-                var swatch = MenuKit.Rect(rt, "Paint", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(30f, 0f), new Vector2(44f, 30f), PaintOf(spec, captured));
-                swatch.GetComponent<Image>().raycastTarget = false;
+                CarSwatchSquare(rt, "Paint", new Vector2(30f, 0f), new Vector2(44f, 30f), PaintOf(spec, captured));
 
                 // ---- the car ----
                 MenuKit.Label(rt, (active ? "> " : "") + Clip(owned.displayName, nameChars),
@@ -6983,9 +6981,7 @@ namespace PSXRacing.LifeSim
                     () => { paintPick = idx; Rebuild(); }, 14,
                     picked ? new Color(0.42f, 0.34f, 0.10f, 1f) : (Color?)null);
                 var rt = (RectTransform)chip.transform;
-                var sw = MenuKit.Rect(rt, "Chip", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.SwatchOf(def, idx));
-                sw.GetComponent<Image>().raycastTarget = false;
+                CarSwatchSquare(rt, "Chip", new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.SwatchOf(def, idx));
                 // Clear of the swatch, which runs 26..66. The first cut put the
                 // caption at 56 and the chip sat on top of its first letter.
                 MenuKit.Label(rt, (idx == worn ? "· " : "") + Paint.LabelOf(def, idx), 15,
@@ -7880,9 +7876,7 @@ namespace PSXRacing.LifeSim
                      : driving ? new Color(0.42f, 0.34f, 0.10f, 1f) : (Color?)null);
             row.gameObject.name = "Btn_CAR_" + owned.id;
             var rt = (RectTransform)row.transform;
-            var swatch = MenuKit.Rect(rt, "Paint", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(30f, 0f), new Vector2(44f, 30f), PaintOf(spec, owned));
-            swatch.GetComponent<Image>().raycastTarget = false;
+            CarSwatchSquare(rt, "Paint", new Vector2(30f, 0f), new Vector2(44f, 30f), PaintOf(spec, owned));
             MenuKit.Label(rt, (driving ? "> " : "") + Clip(owned.displayName, 40), 16,
                 new Vector2(0f, 0.5f), new Vector2(84f, 9f), TextAnchor.MiddleLeft,
                 gone ? MenuKit.Dim : driving ? MenuKit.Accent : Color.white, vw * 0.62f,

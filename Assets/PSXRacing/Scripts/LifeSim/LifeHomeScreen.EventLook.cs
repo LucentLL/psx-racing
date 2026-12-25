@@ -80,6 +80,27 @@ namespace PSXRacing.LifeSim
             return rt;
         }
 
+        /// <summary>The thin light line round every patch of a car's color: a black car's could not be told from its dark row.</summary>
+        internal static readonly Color SwatchRim = new Color(0.62f, 0.62f, 0.65f, 1f);
+
+        /// <summary>A car's color: a rounded patch with the light line round it.</summary>
+        static RectTransform CarSwatch(Transform parent, string name, float left, float top, float w, float h, Color c, float radius)
+        {
+            const float Rim = 1.5f;
+            EvRound(parent, name + "Rim", left - Rim, top + Rim, w + Rim * 2f, h + Rim * 2f, SwatchRim, radius + Rim);
+            return EvRound(parent, name, left, top, w, h, c, radius);
+        }
+
+        /// <summary>The same for the square patches of the older rows (left middle to left middle).</summary>
+        static RectTransform CarSwatchSquare(Transform parent, string name, Vector2 pos, Vector2 size, Color c)
+        {
+            var at = new Vector2(0f, 0.5f);
+            MenuKit.Rect(parent, name + "Rim", at, at, pos - new Vector2(1.5f, 0f), size + new Vector2(3f, 3f), SwatchRim).GetComponent<Image>().raycastTarget = false;
+            var rt = MenuKit.Rect(parent, name, at, at, pos, size, c);
+            rt.GetComponent<Image>().raycastTarget = false;
+            return rt;
+        }
+
         static TextGenerator evGen;
 
         /// <summary>How wide a line will be drawn, before it is made (so chips can be laid out).</summary>

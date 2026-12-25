@@ -88,6 +88,7 @@ namespace PSXRacing.EditorTools
                 P("computer_dealer_car", "computer", F(("pcView", "site"), ("pcPlace", "dealer"), ("pcCarShow", 0)));
                 // ... and the paper's classifieds: the same cards in its own page, the same page for one car.
                 P("computer_paper_cards", "computer", F(("pcView", "site"), ("pcPlace", "herald")));
+                P("computer_paper_page2", "computer", F(("pcView", "site"), ("pcPlace", "herald"), ("pcPageScroll", 1f)));
                 if (s.newspaper.Count > 0) P("computer_paper_car", "computer", F(("pcView", "site"), ("pcPlace", "herald"), ("pcCarShow", 0)));
                 P("computer_events_board", "computer", F(("pcView", "site"), ("pcPlace", Places.BoardId)));
                 P("computer_event_page", "computer", F(("pcView", "site"), ("pcPlace", "event:rookie")));

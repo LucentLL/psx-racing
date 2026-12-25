@@ -295,13 +295,16 @@ namespace PSXRacing.LifeSim
             PagerItemsShown = pages[page].Count;
             return pages.Count;
         }
-        /// <summary>A row that belongs to the one under it: a table's head line (PcTh), or the one line of text right over it.</summary>
+        /// <summary>A row that belongs to the one under it: a table's head line (PcTh), the one line of text right over it, or a
+        /// heading in bold over a plain line ("CARS - the clubs" ended the paper's first screen on a phone, its news on the next).</summary>
         static bool HeadOfWhatFollows(List<PagerBand> bands, int i)
         {
             if (i < 0 || i + 1 >= bands.Count) return false;
             if (bands[i].items.Exists(r => r.name == "PcTh")) return true;
-            return bands[i].top - bands[i].bottom <= 44f && bands[i].items.TrueForAll(r => r.GetComponent<Text>() != null) &&
-                   bands[i + 1].items.Exists(r => r.name == "PcTh");
+            if (bands[i].top - bands[i].bottom > 44f || !bands[i].items.TrueForAll(r => r.GetComponent<Text>() != null)) return false;
+            if (bands[i + 1].items.Exists(r => r.name == "PcTh")) return true;
+            bool Bold(RectTransform r) { var t = r.GetComponent<Text>(); return t != null && (t.fontStyle == FontStyle.Bold || t.fontStyle == FontStyle.BoldAndItalic); }
+            return bands[i].items.TrueForAll(Bold) && bands[i + 1].items.TrueForAll(r => r.GetComponent<Text>() != null && !Bold(r));
         }
 
         void PagerTurn(int d)
