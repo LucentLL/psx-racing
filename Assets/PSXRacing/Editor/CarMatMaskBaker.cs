@@ -78,6 +78,13 @@ namespace PSXRacing.EditorTools
             { "sedan_98", new[] { 184, 224, 73, 78, 80 } },
             { "gt_coupe_92", new[] { 0, 104, 167, 168, 169 } },
         };
+        /// <summary>THE INSIDE OF AN OPENING CAR (12-24): the points of the sheet that only the hood's underside and the bay take their
+        /// colour from (column, row from the top; 2 x 2 texels each) are trim as well, else the clear coat mirrors on them like glass.
+        /// Found, measured against the closed car and written by tools/carmodels/innermatte.py; here so that a bake keeps them.</summary>
+        static readonly Dictionary<string, int[]> InnerMatte = new Dictionary<string, int[]>
+        {
+            { "fastback_96", new[] { 12, 73, 15, 219, 89, 246, 206, 116, 214, 237, 458, 192 } },
+        };
         const string ModelsDir = "Assets/PSXRacing/Resources/CarModels/";
         const string LampDir = "Assets/PSXRacing/Resources/CarLights/";
         const string DefaultStage = @"C:\Users\mcgee\PSXHDStage\carhd";
@@ -201,6 +208,9 @@ namespace PSXRacing.EditorTools
             if (Carry.TryGetValue(key, out var cr) && W == 512 && H == 256)
                 for (int row = cr[2]; row <= cr[3]; row++)
                     System.Array.Copy(px, (H - 1 - cr[4]) * W + cr[0], px, (H - 1 - row) * W + cr[0], cr[1] - cr[0] + 1);
+            if (InnerMatte.TryGetValue(key, out var im) && W == 512 && H == 256)
+                for (int k = 0; k + 1 < im.Length; k += 2)
+                    for (int q = 0; q < 4; q++) px[(H - 1 - im[k + 1] - q / 2) * W + im[k] + q % 2].b = 255;
             if (dm != null) Object.DestroyImmediate(dm);
             foreach (var s in sheets) Object.DestroyImmediate(s);
 
