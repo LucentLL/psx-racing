@@ -3070,6 +3070,8 @@ namespace PSXRacing
             // SIDE BY SIDE (STARTSIDE 12-22): a rival level with this car keeps its room (SideBySide).
             if (SideBySideOn && !OldRules && PlaceOn && rm != null && !OnDeck)
                 SideBySide(rm, roadHalf, ref wanted, ref slew, ref throttleLift, ref trafficBrake, ref alongsideHold, ref alongsideZ);
+            if (MakeRoomOn && !OldRules && PlaceOn && rm != null && !OnDeck && MakeRoom(rm, roadHalf, ref wanted, ref slew, ref throttleLift))
+                Why("make room", throttleLift, trafficBrake);
             // And whatever asked for it, never over the line with something
             // coming: a pass already out there comes back at the traffic slew.
             // (Gillespie/Mount Mitchell: a rival on the centreline passing
@@ -3260,6 +3262,17 @@ namespace PSXRacing
                 if (!noRoom) { noRoom = true; bool l1 = loGap < hiGap; zOf = l1 ? loZ : hiZ; gap = Mathf.Min(loGap, hiGap); }
             }
             else to = Mathf.Clamp(line, lo, hi);
+            // NOT BEHIND A SLOWER CAR (I-485, MEDIUM: out left past a car at 90 km/h, the 180SX was put 1.5 m back to the right by the
+            // Skyline beside its nose, and hit that car at 15 m/s): it keeps the line it had and lets the one beside it go ahead
+            if (SideLookOn && Mathf.Abs(to - line) > 0.3f && SlowerInLine(to, line, v, loCar, hiCar))
+            {
+                bool l2 = to > line;
+                if (!noRoom) { noRoom = true; zOf = l2 ? loZ : hiZ; gap = l2 ? loGap : hiGap; }
+                to = line; SidePushesHeld += Time.fixedDeltaTime;
+            }
+            // NOT OUT TOWARD AN ONCOMING CAR (MAKE ROOM, AIDriver.Street.cs): with one there inside 5 s, no further left than it is
+            if (MakeRoomOn && right && to < line && TrafficSystem.Instance != null && MeetsOncomingIn(TrafficSystem.Instance, RoomOncomingS))
+                to = Mathf.Max(to, Mathf.Min(line, me));
             if (Mathf.Abs(to - line) > 0.01f)
             {
                 wanted = to - lineOffset;
@@ -3279,6 +3292,25 @@ namespace PSXRacing
                 SideGaveS += Time.fixedDeltaTime;
             }
         }
+        public static bool SideLookOn = AIRoadGrip.Switch("PSX_AI_SIDELOOK", false);
+        /// <summary>For the harness: seconds the rule above did not push, for a slower car stood in the line it would have pushed to.</summary>
+        public static float SidePushesHeld;
+        /// <summary>A slower car within braking distance in the line <paramref name="to"/>, and not in the line this car has.</summary>
+        bool SlowerInLine(float to, float line, float v, CarController a, CarController b)
+        {
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (o.z < CarHalfLenM || o.closing < 1f || (a != null && o.rb == a.Body) || (b != null && o.rb == b.Body)) continue;
+                float need = o.half + MyHalfW + 0.2f;
+                if (Mathf.Abs(o.lat - to) >= need || Mathf.Abs(o.lat - line) < need) continue;
+                float theirs = Mathf.Max(v - o.closing, 0f);
+                if (o.z - 2f * CarHalfLenM < (v * v - theirs * theirs) / (2f * SideLookBrakeMps2) + v * 0.5f) return true;
+            }
+            return false;
+        }
+        /// <summary>The braking the look ahead counts on (m/s2).</summary>
+        const float SideLookBrakeMps2 = 6f;
         /// <summary>DOOR TO DOOR (12-25): the rule above lets the car in front keep its foot in, for the other one gives way - but the
         /// player's car follows no rule, and a Supra leaned on it for 25 s at 90 mph, both noses level, until the scraping had it
         /// out of the race. So a touch that lasts ends: between two rivals the one behind drops back after LeanS; beside a car

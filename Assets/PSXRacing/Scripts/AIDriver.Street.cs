@@ -538,6 +538,7 @@ namespace PSXRacing
         void DropIn(float ask, ref float lift, ref float brake)
         {
             float l = 1f, b = ask;
+            wantsInAt = Time.time;
             var ts = TrafficSystem.Instance;
             if (DropInOn && !OldRules && ts != null && !MeetsOncomingIn(ts, DropInLastS))
             {
@@ -629,6 +630,54 @@ namespace PSXRacing
                 if (ahead > -3f && ahead < (mine + new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude) * seconds + 4.6f) return true;
             }
             return false;
+        }
+
+        // ---- MAKING ROOM (airace2, 2026-12-25) ----
+        /// <summary>
+        /// The other half of dropping in: the car on the RIGHT of one that has to get back in. It took no notice (the mark was set and
+        /// nobody read it): out on the left counts as having room, for the road's whole width was asked, the oncoming lane with it.
+        /// Now it moves to its right edge, and where it is level or up to a length and a half behind, with nobody close behind it, it
+        /// eases off the gas for <see cref="RoomEaseS"/> at the most. It never brakes for it. Ahead, it keeps its foot down: that
+        /// opens the gap sooner. Only between rivals: the player's car asks for nothing and is asked for nothing.
+        /// </summary>
+        public static bool MakeRoomOn = AIRoadGrip.Switch("PSX_AI_MAKEROOM", false);
+        /// <summary>For the harness: cars let in, and seconds of gas given up for it.</summary>
+        public static int RoomsMade; public static float RoomEased;
+        const float RoomEaseS = 1.5f, RoomLift = 0.7f, RoomBackS = 4f, RoomBehindM = 4f, RoomOncomingS = 5f;
+        float wantsInAt = -99f, roomT, roomLastAt = -99f; Rigidbody roomFor;
+        /// <summary>This car is giving up a pass and wants back into its lane.</summary>
+        public bool WantsIn => Time.time - wantsInAt < 0.2f && !Retired;
+
+        bool MakeRoom(RaceManager rm, float roadHalf, ref float wanted, ref float slew, ref float lift)
+        {
+            if (Time.time - roomLastAt > RoomBackS) { roomT = 0f; roomFor = null; }
+            if (car.forwardSpeed < DropBehindMinMps || WantsIn) return false;
+            AIDriver who = null; float z = 0f; bool rightTaken = false;
+            foreach (var o in rm.allCars)
+            {
+                if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
+                Vector3 lo = transform.InverseTransformPoint(o.transform.position);
+                if (Mathf.Abs(lo.y) > 3f || Mathf.Abs(lo.z) > 8f) continue;
+                if (lo.x > 0.5f && lo.x < 4f && Mathf.Abs(lo.z) < 6f) rightTaken = true;
+                if (o == rm.playerCar || lo.x > -0.5f || lo.x < -4f || lo.z < -4.6f || lo.z > 6.9f) continue;
+                var oa = o.GetComponent<AIDriver>();
+                if (oa != null && oa.enabled && oa.WantsIn && (who == null || Mathf.Abs(lo.z) < Mathf.Abs(z))) { who = oa; z = lo.z; }
+            }
+            if (who == null) return false;
+            roomLastAt = Time.time;
+            for (int i = 0; i < obs.Count && !rightTaken; i++) rightTaken = obs[i].lat > DebugRoadLat + 0.5f && Mathf.Abs(obs[i].z) < 6f;
+            if (!rightTaken)
+            {
+                float edge = Mathf.Max(roadHalf - TarmacKeepM, 0.3f) - lineOffset;
+                if (wanted < edge) { wanted = edge; slew = Mathf.Max(slew, AvoidSlew); }
+            }
+            if (who.car.Body != roomFor) { roomFor = who.car.Body; RoomsMade++; }
+            if (z > -1f && roomT < RoomEaseS && BehindClear(RoomBehindM))
+            {
+                roomT += Time.fixedDeltaTime; RoomEased += Time.fixedDeltaTime;
+                lift = Mathf.Max(lift, RoomLift);
+            }
+            return true;
         }
     }
 }
