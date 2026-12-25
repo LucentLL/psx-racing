@@ -21,12 +21,47 @@ namespace PSXRacing.EditorTools
             System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_launch.txt"), log.ToString());
         }
 
+        /// <summary>The table for the city: the rows every city race's grid finds between its junctions, as laid and with the live grid
+        /// (tools\citysim.ps1 -Method PSXRacing.EditorTools.LifeSimSelfTest.RunLaunchCity).</summary>
+        public static void RunLaunchCity()
+        {
+            log = new System.Text.StringBuilder();
+            failures = 0;
+            // (the yellow lines' two late rules ask for the bake's patch plan; the grids do not need them)
+            var lines = (PSXRacing.City.LineModel.PatchLinesOn, PSXRacing.City.LineModel.YellowCurveOn);
+            PSXRacing.City.LineModel.PatchLinesOn = PSXRacing.City.LineModel.YellowCurveOn = false;
+            var map = PSXRacing.City.CityMap.Get();
+            CityTracks.Register(map);
+            PSXRacing.City.CityWorld.TrimsFor(map);
+            int races = 0, wide = 0, worse = 0;
+            foreach (var t in TrackCatalog.All)
+            {
+                if (!t.IsCityRace || t.IsDeckRun) continue;
+                var route = map.RouteById(t.cityRoute);
+                if (route == null) continue;
+                races++;
+                LaunchGrid.ForTools = false; var old = RoadSide.PlanGrid(map, route, t.TurnedRound, RaceField.MaxCars);
+                LaunchGrid.ForTools = true; var now = RoadSide.PlanGrid(map, route, t.TurnedRound, RaceField.MaxCars);
+                LaunchGrid.ForTools = null;
+                string Say(RoadSide.GridPlan p) => p.blocked == int.MaxValue ? "as laid" : p.row.ToString("0.0") + " m rows, " + p.ahead.ToString("0") + " m on, " + p.blocked + " blocked";
+                if (now.row == LaunchRows.RowM) wide++;
+                if (now.blocked > old.blocked) worse++;
+                Line($"  {t.id,-22} {Say(old),-34} -> {Say(now)}");
+            }
+            (PSXRacing.City.LineModel.PatchLinesOn, PSXRacing.City.LineModel.YellowCurveOn) = lines;
+            Check(races > 0 && worse == 0, "no city grid stands worse for the wider rows", wide + " of " + races + " get them");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_launch_city.txt"), log.ToString());
+            Debug.Log(log.ToString());
+        }
+
         internal static void RunLaunchTests()
         {
             Guard(nameof(TestLaunchEngine), TestLaunchEngine);
             Guard(nameof(TestLaunchStarts), TestLaunchStarts);
             Guard(nameof(TestLaunchHeat), TestLaunchHeat);
             Guard(nameof(TestLaunchWear), TestLaunchWear);
+            Guard(nameof(TestLaunchHands), TestLaunchHands);
+            Guard(nameof(TestLaunchRows), TestLaunchRows);
         }
 
         /// <summary>A rear drive with a flat curve, 1400 kg: weak at 0.5 (it cannot spin its wheels), strong at 1.4.</summary>
@@ -108,6 +143,68 @@ namespace PSXRacing.EditorTools
             float cool = 1f, t = 0f;
             while (LaunchModel.HeatGrip(cool) > 1.01f && t < 120f) { cool = LaunchModel.Heat(cool, 0f, 1f / 60f); t += 1f / 60f; }
             Check(t > 5f && t < 40f, "and they cool on the way to the first corners", t.ToString("0") + " s");
+        }
+
+        static void TestLaunchHands()
+        {
+            Line("the grid, READY by touch, wheel, pad and keys:");
+            bool road = true, pedals = true, wheel = true, top = true, wide = true;
+            foreach (var s in new[] { new Vector2(2400, 1080), new Vector2(2532, 1170), new Vector2(3120, 1440), new Vector2(1280, 720), new Vector2(2048, 1536), new Vector2(2520, 1080) })
+            {
+                float unit = Mathf.Sqrt(s.x / 1280f * (s.y / 720f));
+                road &= LaunchGrid.RoadTap(new Vector2(0.5f * s.x, 0.6f * s.y), s);
+                for (float y = 0f; y <= s.y; y += 0.02f * s.y)
+                {
+                    pedals &= !LaunchGrid.RoadTap(new Vector2(s.x - TouchControls.PedalsInset * unit, y), s) && !LaunchGrid.RoadTap(new Vector2(s.x - 40f * unit, y), s);
+                    wheel &= !LaunchGrid.RoadTap(new Vector2(TouchControls.WheelInset * unit, y), s) && !LaunchGrid.RoadTap(new Vector2(60f * unit, y), s);
+                }
+                for (float x = 0f; x <= s.x; x += 0.02f * s.x) top &= !LaunchGrid.RoadTap(new Vector2(x, s.y - (TouchControls.ActionTopInset + TouchControls.ActionH) * unit), s);
+                float from = s.x, to = 0f;
+                for (float x = 0f; x <= s.x; x += 0.01f * s.x) if (LaunchGrid.RoadTap(new Vector2(x, 0.6f * s.y), s)) { from = Mathf.Min(from, x); to = Mathf.Max(to, x); }
+                wide &= to - from > 0.4f * s.x;
+            }
+            Check(road && wide, "a finger on the road is READY, on phones and tablets, and there is room for it");
+            Check(pedals, "a hand on the pedals, the handbrake or the shifter is not");
+            Check(wheel && top, "nor on the wheel, MENU or the buttons at the top");
+            bool said = true; int most = 0;
+            for (int layout = 0; layout < 3; layout++)
+                for (int hands = 0; hands < 5; hands++)
+                {
+                    var lines = LaunchGrid.Words(5, layout, hands).Split('\n');
+                    said &= lines.Length == 3 && lines[1].Contains("BURNOUT") == (layout != 2) && lines[2].EndsWith(": READY");
+                    foreach (var l in lines) most = Mathf.Max(most, l.Length);
+                }
+            Check(said && most <= 44, "everybody is told his own pedals and his own READY, on lines that fit", most + " letters at most");
+        }
+
+        static void TestLaunchRows()
+        {
+            Line("the grid, the room between the rows:");
+            int last = RaceField.Row(RaceField.MaxCars - 1);
+            float back = LaunchRows.FrontM + last * LaunchRows.RowM, old = back + LaunchRows.Shift(last);
+            Check(Mathf.Abs(old - 28.5f) < 0.01f && Mathf.Abs(LaunchRows.Shift(0) - 5f) < 0.01f, "the shifts start from the grid as laid", old.ToString("0.0") + " m");
+            Check(LaunchRows.RowM - 4.55f > 3.9f && LaunchRows.FrontM > 2.9f, "four meters of air, and every nose behind the line");
+            Check(back + 3f < 33.3f, "eight cars still fit the shortest road behind a start line", (back + 3f).ToString("0.0") + " of 33.3 m");
+        }
+
+        /// <summary>TestGridStaging, one built scene: the wider rows stand on its road, behind its line, and the road is there.</summary>
+        static void TestLaunchRowsIn(TrackPath path, RaceHandoffApplier applier, string id)
+        {
+            if (path.drag) return;
+            var laid = new System.Collections.Generic.List<Vector3>();
+            foreach (var ai in applier.aiCars) if (ai != null) laid.Add(ai.transform.position);
+            laid.Add(applier.playerCar.transform.position);
+            var poses = LaunchRows.Poses(path, laid, out string why);
+            if (poses == null) { Check(false, id + ": the wider rows of a live grid find room", why); return; }
+            bool on = true, facing = true; float air = 99f, step = 0f;
+            for (int i = 0; i < poses.Count; i++)
+            {
+                on &= OnRoad(path, poses[i].pos);
+                facing &= Vector3.Dot(poses[i].rot * Vector3.forward, path.GetTangent(path.NearestIndex(poses[i].pos))) > 0.95f;
+                if (i > 1) air = Mathf.Min(air, Vector3.Distance(poses[i].pos, poses[i - 2].pos));
+                step = Mathf.Max(step, Mathf.Abs(poses[i].pos.y - laid[i].y));
+            }
+            Check(on && facing && air > 8f && step < 1f, id + ": the wider rows stand on the road", "rows " + air.ToString("0.0") + " m, up or down " + step.ToString("0.00") + " m");
         }
 
         static void TestLaunchWear()

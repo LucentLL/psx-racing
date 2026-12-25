@@ -146,6 +146,7 @@ namespace PSXRacing
             }
 
             ApplyField(raceField, ownHalf);
+            LaunchRows.Spread(Object.FindFirstObjectByType<TrackPath>(), venue, aiCars, playerCar);   // room to leave in (LAB row "launchrevs")
 
             ApplyHudFlags();
         }
@@ -944,7 +945,7 @@ namespace PSXRacing
         /// the surface under the car, rolled with it about its own forward.
         /// Nothing changes on a flat path.
         /// </summary>
-        static void SeatOnBank(TrackPath path, int idx, float lateral, ref Vector3 pos, ref Quaternion rot)
+        internal static void SeatOnBank(TrackPath path, int idx, float lateral, ref Vector3 pos, ref Quaternion rot)
         {
             if (path == null || !path.HasBank) return;
             float s = path.CrossSlopeRight(idx, lateral);

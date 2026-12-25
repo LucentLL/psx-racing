@@ -87,7 +87,7 @@ namespace PSXRacing.EditorTools
     {
         Keyboard kb;
         CarController car;
-        int hits; float hitFrom = -1f; readonly List<string> hitList = new List<string>();
+        int hits; float hitFrom = -1f, firstHit = -1f; readonly List<string> hitList = new List<string>();
 
         void Keys(params Key[] k) { if (kb != null) InputSystem.QueueStateEvent(kb, new KeyboardState(k)); }
 
@@ -118,7 +118,7 @@ namespace PSXRacing.EditorTools
         void OnHit(CollisionResponder who, float speed, bool hard, string what)
         {
             if (hitFrom < 0f || speed < 0.5f) return;
-            hits++;
+            hits++; if (firstHit < 0f) firstHit = Time.time - hitFrom;
             if (hitList.Count < 12) hitList.Add($"{who.name} {speed:0.0} m/s {what} at +{Time.time - hitFrom:0.0} s");
         }
 
@@ -189,7 +189,7 @@ namespace PSXRacing.EditorTools
                 yield return null;
             }
             float go = Time.time;
-            hits = 0; hitList.Clear(); hitFrom = go;
+            hits = 0; hitList.Clear(); hitFrom = go; firstHit = -1f;
             var at = new Dictionary<CarController, (float rpm, float burn, float heat)>();
             foreach (var c in field) at[c] = (c.currentRPM, c.GridBurnSeconds, c.TireHeat);
             Keys(Key.W);
@@ -234,6 +234,15 @@ namespace PSXRacing.EditorTools
             Vector3 fwd = h0[car]; var row = new StringBuilder("  the grid seen from the player (ahead, to the right): ");
             foreach (var c in field) if (c != car) { Vector3 o = from[c] - from[car]; row.Append($"{c.name} {Vector3.Dot(o, fwd):0.0} {Vector3.Dot(o, Vector3.Cross(Vector3.up, fwd)):0.0}; "); }
             LaunchPlayCheck.Line(row.ToString());
+            // the room to the car ahead in his own lane (LaunchRows): nobody is on it inside the first second
+            float room = 99f;
+            foreach (var c in field) if (c != car) { Vector3 o = from[c] - from[car]; float ahead = Vector3.Dot(o, fwd); if (ahead > 1f && Mathf.Abs(Vector3.Dot(o, Vector3.Cross(Vector3.up, fwd))) < 1.6f) room = Mathf.Min(room, ahead); }
+            if (on)
+            {
+                LaunchPlayCheck.Check(room > LaunchRows.RowM - 0.5f && room < LaunchRows.RowM + 0.5f, "the next car in his lane stands a wide row ahead", room.ToString("0.0") + " m");
+                LaunchPlayCheck.Check(firstHit < 0f || firstHit > 1.5f, "and he is not on it at once", firstHit < 0f ? "no hit" : "first hit at +" + firstHit.ToString("0.0") + " s");
+            }
+            else LaunchPlayCheck.Check(Mathf.Abs(room - 6.5f) < 0.5f, "the old start stands in the old rows", room.ToString("0.0") + " m");
             Keys();
         }
 

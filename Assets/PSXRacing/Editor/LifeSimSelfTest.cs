@@ -2222,6 +2222,7 @@ namespace PSXRacing.EditorTools
                 foreach (var ai in applier.aiCars)
                     if (ai != null) allOn &= OnRoad(path, ai.transform.position);
                 Check(allOn, def.id + ": baked grid is on the road");
+                TestLaunchRowsIn(path, applier, def.id);
 
                 // EVERY car is interpolated, and this is a BAKED value, so the
                 // scene is the only place it can be checked. Physics is pinned
