@@ -344,6 +344,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "gauges", group = LabGroup.Cars, name = "NEW GAUGES", when = LabWhen.Now,
+                look = "Speedometer and tachometer, in the cockpit and over the road: printed faces with depth, a needle with a shadow, the gear on an LCD, warning lamps as lit symbols, sharp at 4K. OLD: the flat ones.",
+                env = new[] { "PSX_GAUGES" }, members = new[] { "GaugeLook.On" },
+            });
+            Register(new LabRow
+            {
                 id = "cockpitblur", group = LabGroup.Cars, name = "COCKPIT SPEED BLUR", when = LabWhen.Now,
                 look = "Cockpit view past 60 mph: the road and roadside through the glass smear like the other views; dash, wheel and hands sharp. OLD: no blur through the glass.",
                 env = new[] { "PSX_COCKPIT_BLUR" }, members = new[] { "SpeedBlur.CockpitThroughGlass" },

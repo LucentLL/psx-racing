@@ -32,7 +32,7 @@ namespace PSXRacing
     /// stay red in every bulb, as there. Repainted when the bulb or the
     /// lights change (<see cref="ClusterBulbs.Revision"/>).
     /// </summary>
-    public class CockpitGauges
+    public partial class CockpitGauges
     {
         public const int BigPx = 256, SmallPx = 128;
         /// <summary>Sweeps, degrees clockwise from up: the big dials' zero
@@ -56,6 +56,10 @@ namespace PSXRacing
             public Material mat;
             public Texture2D face;
             public float deg = float.NaN;
+            /// <summary>Where it hangs, kept for the live switch between the old and the new dials (<see cref="GaugeLook"/>).</summary>
+            internal Renderer rend;
+            internal bool flipU;
+            internal CockpitModel.GaugeDef def;
         }
 
         readonly Dictionary<string, Dial> dials = new Dictionary<string, Dial>();
@@ -76,11 +80,13 @@ namespace PSXRacing
         /// <summary>One dial on a renderer: its own material (the handoff:
         /// clone the blank PER FACE) and, in an RHD cabin, its canvas's U
         /// flipped back to the driver's left-to-right.</summary>
-        public void Add(string key, Renderer r, bool flipU)
+        public void Add(string key, Renderer r, bool flipU, CockpitModel.GaugeDef def = null)
         {
+            if (dials.Count == 0) fresh = GaugeLook.On;
+            if (fresh) { AddNew(key, r, flipU, def); return; }
             var sh = Shader.Find("PSX/CabinGauge");
             if (sh == null || r == null) return;
-            var d = new Dial { key = key };
+            var d = new Dial { key = key, rend = r, flipU = flipU, def = def };
             d.mat = new Material(sh) { name = "Gauge_" + key, hideFlags = HideFlags.HideAndDontSave };
             CarDots.CabinMark(d.mat);
             d.mat.SetFloat("_FlipU", flipU ? 1f : 0f);
@@ -96,7 +102,7 @@ namespace PSXRacing
         {
             foreach (var d in dials.Values)
             {
-                if (d.face != null) Object.Destroy(d.face);
+                if (d.face != null && !fresh) Object.Destroy(d.face);   // the new dials' prints are kept (GaugeLook.Cached)
                 if (d.mat != null) Object.Destroy(d.mat);
             }
             dials.Clear();
@@ -129,6 +135,7 @@ namespace PSXRacing
             int b = ClusterBulbs.Revision;
             if (t == tachMax && s == speedMax && rf == redFrom && m == mph && unitsRev == SpeedUnits.Changed && b == bulbRev && FacesExist()) return;
             tachMax = t; speedMax = s; redFrom = rf; mph = m; unitsRev = SpeedUnits.Changed; bulbRev = b;
+            if (fresh) { PrintNew(); return; }
             bool lit = ClusterBulbs.Backlit;
             Ink = ClusterBulbs.Lit;
             Minor = lit ? ClusterBulbs.Dim : ClusterBulbs.Lit;
@@ -287,6 +294,7 @@ namespace PSXRacing
 
         public void Tick(float dt, CarController car, GaugeCluster cluster, FuelTank tank, EngineTemp temp, bool backlit)
         {
+            if (fresh != GaugeLook.On) Reskin(car);
             if (bulbRev != ClusterBulbs.Revision) Refresh(car);
             float glow = backlit ? NightGlow : DayGlow;
             bool glowChanged = glow != lastGlow;
@@ -300,7 +308,7 @@ namespace PSXRacing
             }
             foreach (var d in dials.Values)
             {
-                if (glowChanged) d.mat.SetFloat("_Glow", glow);
+                if (glowChanged && !fresh) d.mat.SetFloat("_Glow", glow);
                 float v, tau, from, to;
                 switch (d.key)
                 {
@@ -320,6 +328,7 @@ namespace PSXRacing
                 nv.x = deg * Mathf.Deg2Rad;
                 d.mat.SetVector("_Needle", nv);
             }
+            if (fresh) { TickNew(dt, car, tank, temp, dead); return; }
             UpdateLamps(car, tank, temp, dead);
             var tach = Get("tach");
             if (tach != null)

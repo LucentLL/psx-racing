@@ -38,7 +38,7 @@ namespace PSXRacing
             (LabGroup.Cars, "BODY, DAMAGE", "carsown carparts carpartspreview dmgsides carcontact contactground"),
             (LabGroup.Cars, "PAINT", "paintcoat paintedge paintrefl cardots platedots carseen"),
             (LabGroup.Cars, "REFLECTIONS", "reflbudget facesfast facepose lampstreak glasssky glasssun"),
-            (LabGroup.Cars, "COCKPIT, ROOMS", "carrooms mirrorsfast mirrorsharp dashlamps cockpitblur cockpithud cabindots cabprint pizzacamfoot"),
+            (LabGroup.Cars, "COCKPIT, ROOMS", "carrooms mirrorsfast mirrorsharp gauges dashlamps cockpitblur cockpithud cabindots cabprint pizzacamfoot"),
             (LabGroup.Cars, "LAMPS", "brakelamphold lampmapmip0 taillampaim platelamps"),
             (LabGroup.Cars, "RAIN, SNOW", "cardrops2 carbeads carsnow carsnowlamp"),
             (LabGroup.Cars, "DRIVING, SOUND", "freeroamkeeps tyresqueal tyresmoke bodyweight launchrevs soundnative packsounds menusounds"),
