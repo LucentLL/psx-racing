@@ -72,9 +72,13 @@ namespace PSXRacing.EditorTools
                 // shower that was laid at the start line when the scene loaded)
                 ListScenes();
                 // (before the play: it imports, and an import takes the shaders' global textures away)
-                if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) PSXRacingBuilder.EnsureCityTextures();
+                // (the city's materials too: made while playing in the run of 12-24, 19:33, and the sky read a grey stand-in for its clouds)
+                if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) { PSXRacingBuilder.EnsureCityTextures(); PSXRacingBuilder.CityMaterials(); }
                 if (!Handoff(Ids[0].Trim(), out int scene)) { Finish(1); return; }
                 EditorSceneManager.OpenScene(EditorBuildSettings.scenes[scene].path);
+                Say($"scene open {DateTime.Now:HH:mm:ss}");
+                Hold();
+                hardUntil = EditorApplication.timeSinceStartup + 60.0 * float.Parse(Env("PSX_WLSHOTS_MAXMIN", "40"), CultureInfo.InvariantCulture);
                 EditorSettings.enterPlayModeOptionsEnabled = true;
                 EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
                 EditorApplication.playModeStateChanged += OnState;
@@ -97,7 +101,18 @@ namespace PSXRacing.EditorTools
             if (Env("PSX_WLSHOTS_NOWARM", "") == "1") { CityShaderWarm.Enabled = false; ShaderUtil.allowAsyncCompilation = true; }   // (from the first frame on)
             if (NoCars) CityTraffic.Forced = false;
             Mips();
-            // PSX_WLSHOTS_HOLD=file|pattern: the editor stands ready and draws nothing until the file's first line says so
+        }
+
+        /// <summary>The part of a city run that imports, without the graphics card and ahead of its turn (-nographics).</summary>
+        public static void Prepare()
+        {
+            try { PSXRacingBuilder.EnsureCityTextures(); PSXRacingBuilder.CityMaterials(); AssetDatabase.SaveAssets(); Debug.Log("[WLShots] PREPARED"); EditorApplication.Exit(0); }
+            catch (Exception e) { Debug.LogError("[WLShots] PREPARE FAILED: " + e); EditorApplication.Exit(1); }
+        }
+
+        /// <summary>PSX_WLSHOTS_HOLD=file|pattern: the editor stands ready, its scene open, and draws nothing until the file's first line says so.</summary>
+        static void Hold()
+        {
             string hold = Env("PSX_WLSHOTS_HOLD", "");
             if (hold.Contains("|"))
             {
@@ -336,7 +351,8 @@ namespace PSXRacing.EditorTools
                 car.TeleportTo(pos + Vector3.up * 0.6f, Quaternion.LookRotation(fwd));
                 world.EnsureRing(pos, 2);
                 yield return Stand(pos, fwd, 0f);
-                while (Time.realtimeSinceStartup - t0 < 150f && (CityMeshTrees.Instance == null || CityMeshTrees.Instance.JobsPending > 0)) yield return null;
+                float trees = float.Parse(WeatherLayerShots.Env("PSX_WLSHOTS_TREES", "150"), I);   // how long the trees are waited for at most
+                while (Time.realtimeSinceStartup - t0 < trees && (CityMeshTrees.Instance == null || CityMeshTrees.Instance.JobsPending > 0)) yield return null;
                 PSXTexDecode.StampAll();
                 yield return Stand(pos, fwd, 0f);
                 if (WeatherLayerShots.WarmOnly) { yield return WarmAll(n); yield break; }
