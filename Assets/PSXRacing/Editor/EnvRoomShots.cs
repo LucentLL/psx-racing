@@ -227,6 +227,8 @@ namespace PSXRacing.EditorTools
                             LifeHomePreview.Shoot(Out, label, "computer", sizes: new[] { Sizes[0] }, fields: new (string, object)[] { ("pcView", "site"), ("pcPlace", "dealer"), ("pcCarShow", 0) }, probe: NavScrollPreview_);
                             LifeHomeScreen.PcOnline = false;
                         }
+                        // garage (MY CARS), carmenu, repairs, inspect, rivals: the tab as it opens, with his car
+                        else LifeHomePreview.Shoot(Out, label, p, garageCar: st.activeCar, sizes: Sizes, probe: NavScrollPreview_);
                     }
                 }
             }

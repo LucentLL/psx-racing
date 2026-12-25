@@ -20,7 +20,7 @@ namespace PSXRacing.EditorTools
             switch (name)
             {
                 case "Showroom": return new Plan { name = name, pack = "Showroom", texelsPerMetre = 30f, lampAtCar = 0.62f, big = { "Floor_01", "Floor_INT_02" } };
-                case "Service": return new Plan { name = name, pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.60f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
+                case "Service": return new Plan { name = name, pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.74f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
                 case "Garage": return new Plan { name = name, pack = "Underground", texelsPerMetre = 18f, lampAtCar = 0.55f, big = { "Floor", "Wall_02", "Pillar_04" } };
                 case "Home": return new Plan { name = name, pack = "Service", texelsPerMetre = 40f, lampAtCar = 0.42f, big = { "Floor" } };
             }
@@ -162,6 +162,44 @@ namespace PSXRacing.EditorTools
             p.Box("Carton", card, new Vector3(x + w * 0.31f, H + 0.10f, z + 0.12f), new Vector3(0.38f, 0.20f, 0.26f), 7f); p.Box("Carton", card, new Vector3(x + w * 0.26f, 0.38f, z + 0.03f), new Vector3(0.44f, 0.25f, 0.34f), -4f);
             p.Box("Carton", card, new Vector3(x - w * 0.12f, 0.34f, z + 0.03f), new Vector3(0.32f, 0.18f, 0.30f), 9f);
             for (int i = 0; i < 5; i++) Cyl(p, "Bottle", i % 3 == 1 ? iron : white, new Vector3(x - 0.12f + i * 0.105f, H, z + 0.22f + 0.02f * (i % 2)), 0.042f, 0.21f + 0.03f * (i % 2));
+        }
+
+        static readonly Dictionary<string, Mesh> lit = new Dictionary<string, Mesh>();
+
+        /// <summary>
+        /// One of the game's own cars, parked: body and wheels as the models are (Art/Car/Models), welded into the room and lit with it. Its nose
+        /// points to -z at yaw 0. For company in the background: no lamps, no HD sheet, no shadow of its own beyond the bake's.
+        /// </summary>
+        static void Parked(Plan p, string key, float x, float z, float yaw, string sheet = null)
+        {
+            foreach (var part in new[] { "", "_wheels_f", "_wheels_r" })
+            {
+                string path = $"Assets/PSXRacing/Art/Car/Models/{key}/{key}{part}.obj";
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (model == null) throw new System.Exception("no car " + path);
+                string png = part != "" ? "wheel" : sheet;
+                var folder = $"Assets/PSXRacing/Art/Car/Models/{key}/textures";
+                if (png == null) png = Path.GetFileNameWithoutExtension(Directory.GetFiles(folder, "*_512x256.png").OrderBy(f => f).First());
+                var m = Own("Parked " + key + (part != "" ? " wheel" : " " + png), null, Color.white, part != "" ? 0.25f : 0.72f);
+                m.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{folder}/{png}.png"));
+                foreach (var f in model.GetComponentsInChildren<MeshFilter>())
+                {
+                    string id = path + "/" + f.sharedMesh.name;
+                    if (!lit.TryGetValue(id, out var mesh) || mesh == null)
+                    {
+                        // a second uv set of its own for the light: the paint's shares its panels left and right
+                        mesh = Object.Instantiate(f.sharedMesh); mesh.name = f.sharedMesh.name;
+                        Unwrapping.GenerateSecondaryUVSet(mesh); lit[id] = mesh;
+                    }
+                    var go = new GameObject("Parked " + key + part);
+                    go.transform.SetParent(p.root.transform, false);
+                    go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f) * f.transform.localRotation;
+                    go.transform.localPosition = new Vector3(x, 0f, z) + Quaternion.Euler(0f, yaw, 0f) * f.transform.localPosition;
+                    go.transform.localScale = f.transform.lossyScale;
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var r = go.AddComponent<MeshRenderer>(); r.sharedMaterials = Enumerable.Repeat(m, mesh.subMeshCount).ToArray(); r.scaleInLightmap = 0.5f;
+                }
+            }
         }
 
         /// <summary>How finely the light is kept on this piece, beside the room's own texels a metre.</summary>
@@ -329,6 +367,7 @@ namespace PSXRacing.EditorTools
             r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -7.25f;
             r.wins = new[] { new Vector4(-2.5f, 0f, 2.5f, 3.35f) };
             r.lampsByDay = 1f;
+            p.repaint["Ceiling_01"] = "deck_service";
             p.Shell(new Vector3(-7.62f, -0.55f, -9.15f), new Vector3(11.65f, 4.54f, 9.65f), "-x");
             // the street side again round its open bay, a hand outside it
             foreach (float z in new[] { -6.25f, 6.45f }) { var b = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.DestroyImmediate(b.GetComponent<Collider>()); b.name = "block"; b.transform.position = new Vector3(-7.9f, 2f, z); b.transform.localScale = new Vector3(0.4f, 5.4f, 6.4f); p.blocks.Add(b); }
@@ -337,7 +376,7 @@ namespace PSXRacing.EditorTools
             p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(2f, 0f, 0f), new Vector2(18f, 18f), 0f, 90f, new Vector2(3.6f, 3.6f));
             for (int i = 0; i < 9; i++) for (int k = 0; k < 9; k++) p.Put("Ceiling_01", -7f + i * 2f, 4.5f, -9f + k * 2f, 0f, 1f, null, 0f, 180f);
             // the frame that carries the roof: a beam over every joint of the floor, a purlin between them
-            var steel = Own("RoofSteel", null, new Color(0.26f, 0.29f, 0.28f), 0.3f);
+            var steel = Own("RoofSteel", null, new Color(0.44f, 0.47f, 0.46f), 0.25f);
             foreach (float z in new[] { -4.4f, 0f, 4.4f, 8.72f })
             {
                 p.Box("Beam web", steel, new Vector3(2f, 4.33f, z), new Vector3(18f, 0.30f, 0.02f));
@@ -419,11 +458,13 @@ namespace PSXRacing.EditorTools
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.86f, 0.85f, 0.82f)); m.SetFloat("_MirrorK", 0.6f); m.SetFloat("_MirrorBlur", 3.2f); m.SetFloat("_Gloss", 0.5f); m.SetFloat("_MetalOn", 0f); Wear(m, "floor_service", -7f, -9f, 18f, 18f); }
                 // the pack's sheet steel is bare metal: it takes no light of its own and mirrored the dark roof in black dashes. Painted, as a shop's is.
-                if (m.name.StartsWith("Ceiling_0")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.2f); m.SetColor("_Color", new Color(1.45f, 1.47f, 1.45f)); m.SetFloat("_Fill", 0.16f); }
-                if (m.name.StartsWith("OutsideWall")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.28f); m.SetFloat("_Fill", 0.06f); }
+                if (m.name.StartsWith("Ceiling_0")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.12f); m.SetFloat("_BumpScale", 0.5f); m.SetFloat("_Fill", 0.16f); }
+                if (m.name.StartsWith("OutsideWall")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.28f); m.SetFloat("_Fill", 0.06f); m.SetColor("_Color", new Color(1.14f, 1.14f, 1.12f)); }
+                if (m.name.StartsWith("Drawer") || m.name.StartsWith("Machine_") || m.name.StartsWith("Tirerack")) { m.SetFloat("_MetalOn", 0.25f); m.SetFloat("_Gloss", 0.45f); m.SetFloat("_Fill", 0.05f); }
+                if (m.name == "Machine_01") m.SetColor("_Color", new Color(1.7f, 1.75f, 1.9f));
                 if (m.name.StartsWith("GarageDoor")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.35f); }
-                if (m.name.StartsWith("Tube_1M")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.4f); m.SetColor("_Color", new Color(0.62f, 0.64f, 0.65f)); }
-                if (m.name == "RoofSteel") m.SetFloat("_Fill", 0.10f);
+                if (m.name.StartsWith("Tube_1M")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.4f); m.SetColor("_Color", new Color(0.82f, 0.84f, 0.85f)); m.SetFloat("_Fill", 0.14f); }
+                if (m.name == "RoofSteel") m.SetFloat("_Fill", 0.16f);
                 if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.15f, 1.94f, 1f)); m.SetFloat("_EmitDown", 1f); }
             };
         }
@@ -468,17 +509,27 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 10; i++) p.Card("Line bay", white, new Vector3(-13.05f + i * 2.9f, 0.004f, 16.1f), new Vector2(0.1f, 5.2f), 0f, 90f);
             P(p, "Door_01", -13.95f, 0f, 5.5f, 90f);
             P(p, "Extinguisher", -7.0f, 0f, 7.0f, 180f);
+            // who else came: our own cars, backed into their bays or nose in
+            Parked(p, "gtr_99", -8.7f, 15.9f, 1.5f);
+            Parked(p, "civic_eg", -5.8f, 15.7f, 181f);
+            Parked(p, "pony_coupe_96", 0f, 15.9f, -1f);
 
             // tubes: a row over each lane, one in seven dead
             for (int i = 0; i < 5; i++) for (int k = 0; k < 4; k++) p.Put("Service/Lamp_01", -10.6f + i * 5.6f, 3.4f, -8f + k * 7.2f, 0f, 1f, new Vector3(0.8f, 0.35f, 1f), 0f, 0f);
             var tube = new Color(0.90f, 1f, 0.86f);
             for (int i = 0; i < 5; i++)
                 for (int k = 0; k < 4; k++)
-                    if ((i * 4 + k) % 7 != 5) p.Lamp(new Vector3(-10.6f + i * 5.6f, 3.04f, -8f + k * 7.2f), new Vector2(2.3f, 0.2f), tube, 6f);
+                    if ((i * 4 + k) % 7 != 5)
+                    {
+                        p.Lamp(new Vector3(-10.6f + i * 5.6f, 3.04f, -8f + k * 7.2f), new Vector2(2.3f, 0.2f), tube, 6f);
+                        p.Lamp(new Vector3(-10.6f + i * 5.6f, 3.14f, -8f + k * 7.2f), new Vector2(2.3f, 0.2f), tube, 1.1f, Vector3.up);
+                    }
 
             p.tune = m =>
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.58f, 0.58f, 0.57f)); m.SetFloat("_MirrorK", 0.75f); m.SetFloat("_MirrorBlur", 2.6f); m.SetFloat("_Gloss", 0.62f); m.SetFloat("_MetalOn", 0f); Wear(m, "floor_garage", -14f, -11f, 30f, 30f); }
+                if (m.name.StartsWith("Ceiling")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.12f); m.SetColor("_Color", new Color(1.25f, 1.25f, 1.22f)); m.SetFloat("_Fill", 0.10f); }
+                if (m.name.StartsWith("Pillar") || m.name.StartsWith("Wall_02")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.18f); m.SetFloat("_Fill", 0.05f); }
                 if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(1.9f, 2.12f, 1.80f, 1f)); m.SetFloat("_EmitDown", 1f); }
             };
         }
@@ -503,12 +554,16 @@ namespace PSXRacing.EditorTools
             var paint = Own("CeilingPaint", null, new Color(0.80f, 0.79f, 0.76f), 0.1f);
             p.Card("Ceiling board", paint, new Vector3(0f, 2.75f, -0.15f), new Vector2(8.4f, 8.5f), 0f, -90f);
             // walls: the back, both sides, and the frame of the big door
-            P(p, "Showroom/Wall_INT_01_03", -0.8f, 0f, 4.1f, 180f, 1f, 0.7f, 1f);
-            P(p, "Showroom/Wall_INT_01_03", -4.2f, 0f, 4.1f, 180f, 0.68f, 0.7f, 1f);
-            P(p, "Showroom/Wall_INT_01_03", -4.2f, 0f, -0.9f, 90f, 1f, 0.7f, 1f);
-            P(p, "Showroom/Wall_INT_01_03", -4.2f, 0f, -4.4f, 90f, 0.7f, 0.7f, 1f);
-            P(p, "Showroom/Wall_INT_01_03", 4.2f, 0f, 4.1f, 270f, 1f, 0.7f, 1f);
-            P(p, "Showroom/Wall_INT_01_03", 4.2f, 0f, -0.9f, 270f, 0.7f, 0.7f, 1f);
+            // (painted board, one piece a wall: the pack's wall panels met with a step in the light)
+            var wall = Own("WallPaint", null, new Color(0.60f, 0.585f, 0.54f), 0.12f); var trimW = Own("TrimWhite", null, new Color(0.70f, 0.69f, 0.65f), 0.3f);
+            p.Card("Wall back", wall, new Vector3(0f, 1.375f, 4.1f), new Vector2(8.4f, 2.75f), 0f);
+            p.Card("Wall left", wall, new Vector3(-4.2f, 1.375f, -0.15f), new Vector2(8.5f, 2.75f), -90f);
+            p.Card("Wall right", wall, new Vector3(4.2f, 1.375f, -0.15f), new Vector2(8.5f, 2.75f), 90f);
+            foreach (var (y, h) in new[] { (0.055f, 0.11f), (2.715f, 0.07f) })
+            {
+                p.Box("Trim", trimW, new Vector3(0f, y, 4.09f), new Vector3(8.4f, h, 0.025f));
+                p.Box("Trim", trimW, new Vector3(-4.19f, y, -0.15f), new Vector3(0.025f, h, 8.5f)); p.Box("Trim", trimW, new Vector3(4.19f, y, -0.15f), new Vector3(0.025f, h, 8.5f));
+            }
             p.Box("Header", paint, new Vector3(0f, 2.55f, -4.5f), new Vector3(8.8f, 0.5f, 0.2f));
             p.Box("Jamb a", paint, new Vector3(-4.1f, 1.2f, -4.5f), new Vector3(0.4f, 2.4f, 0.2f));
             p.Box("Jamb b", paint, new Vector3(4.1f, 1.2f, -4.5f), new Vector3(0.4f, 2.4f, 0.2f));
@@ -526,6 +581,7 @@ namespace PSXRacing.EditorTools
             var tube = new Color(0.97f, 1f, 0.90f);
             p.Lamp(new Vector3(-1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
             p.Lamp(new Vector3(1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
+            foreach (float x in new[] { -1.7f, 1.7f }) p.Lamp(new Vector3(x, 2.63f, 0.3f), new Vector2(0.24f, 2.3f), tube, 1.6f, Vector3.up);
             var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
             p.Box("Pegboard back", frame, new Vector3(0.1f, 1.75f, 4.08f), new Vector3(2.44f, 1.24f, 0.02f));
             p.Card("Sign pegboard", Own("Pegboard", "pegboard", Color.white, 0.15f), new Vector3(0.1f, 1.75f, 4.06f), new Vector2(2.4f, 1.2f), 0f);
@@ -536,6 +592,7 @@ namespace PSXRacing.EditorTools
             p.tune = m =>
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.66f, 0.65f, 0.62f)); m.SetFloat("_MirrorK", 0.45f); m.SetFloat("_MirrorBlur", 3.8f); m.SetFloat("_Gloss", 0.38f); m.SetFloat("_MetalOn", 0f); Wear(m, "floor_home", -4.2f, -4.4f, 8.4f, 8.5f); }
+                if (m.name == "CeilingPaint") m.SetFloat("_Fill", 0.14f);
                 if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.12f, 1.88f, 1f)); m.SetFloat("_EmitDown", 1f); }
             };
         }
