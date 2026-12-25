@@ -47,6 +47,7 @@ namespace PSXRacing.LifeSim
             // (no catalog row: the built-in car - its shell, name and value)
             var spec = CarCatalog.Get(car.specId);
             Viewer.ShowOwned(car, spec);
+            roomCar = car;   // (LifeHomeScreen.Rooms.cs: it stands where the career has it)
             var def = Viewer.Shown;
             if (def == null) return false;
             var card = Showroom.From(spec, car.displayName, def,

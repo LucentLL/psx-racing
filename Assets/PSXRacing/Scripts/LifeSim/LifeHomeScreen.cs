@@ -149,7 +149,7 @@ namespace PSXRacing.LifeSim
         /// one and the wizard wants none, so a render texture allocated in Start
         /// would be one nobody looks at on the screen that matters most — the
         /// first one a new player sees.</summary>
-        CarViewer Viewer => viewer != null ? viewer : viewer = gameObject.AddComponent<CarViewer>();
+        CarViewer Viewer => viewer != null ? viewer : viewer = WithRooms(gameObject.AddComponent<CarViewer>());   // (LifeHomeScreen.Rooms.cs)
 
         // wizard state
         bool wizard;

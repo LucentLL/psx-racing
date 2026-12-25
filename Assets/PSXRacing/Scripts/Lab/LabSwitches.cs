@@ -237,6 +237,14 @@ namespace PSXRacing
                 look = "By day on a red, orange or blue car, and on any car in the shade of trees: clouds and trees in the roof and boot fade into the colour. OLD: patches with a hard edge. Black cars and the night are the same in both.",
                 env = new[] { "PSX_PAINTEDGE" }, members = new[] { "PaintEdge.On" }, def = () => false,
             });
+            // envpacks-1224 (owner 12-24: "Added some new modular environments that will be important")
+            Register(new LabRow
+            {
+                id = "carrooms", group = LabGroup.Cars, name = "CARS IN ROOMS", when = LabWhen.Now, pcOnly = true,
+                look = "Go to CRESTLINE MOTORS, or to its website on the computer: the car stands in the showroom, lit by the hour and the weather. OLD: the black stage.",
+                env = new[] { "PSX_ROOMS" }, members = new[] { "EnvRoom.On" },
+                builtValue = () => EnvRoom.InBuild ? null : "NOT IN THIS BUILD",
+            });
             // (12-23, owner: "hud jiggles" in a pause)
             Register(new LabRow
             {

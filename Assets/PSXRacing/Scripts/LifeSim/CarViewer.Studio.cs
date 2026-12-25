@@ -74,6 +74,7 @@ namespace PSXRacing.LifeSim
             studio = true;
             turning = false;
             SetPose(ViewPose.Showroom);
+            TakeRoom();   // envpacks-1224: the room this page asked for, or the black stage
             var go = new GameObject("ShowroomView");
             go.transform.SetParent(panel, false);
             var raw = go.AddComponent<RawImage>();
@@ -95,7 +96,7 @@ namespace PSXRacing.LifeSim
             if (!studio) return;
             studio = false;
             studioImage = null;
-            turning = false;
+            turning = false;   // (the room waits one frame: a page rebuilt under the stage takes it again, CarViewer.Room.cs)
             if (rig != null) ApplyMode(false);
         }
 
@@ -194,6 +195,12 @@ namespace PSXRacing.LifeSim
             rig.localRotation = Quaternion.Euler(0f, yaw, 0f);
             float aspect = (float)studioRt.width / Mathf.Max(1, studioRt.height);
             cam.orthographic = false;
+            if (room != null)
+            {
+                cam.aspect = aspect;
+                if (RenderRoom(aspect)) return;   // envpacks-1224: the car in one of the rooms (CarViewer.Room.cs)
+            }
+            foreach (var r in new Renderer[] { floorPool, backGlow, softShadow }) if (r != null && !r.enabled) r.enabled = true;
             cam.fieldOfView = StudioFov / Mathf.Max(1f, PreviewZoom);
             cam.aspect = aspect;
             PlaceStudioCamera(aspect);
@@ -373,6 +380,7 @@ namespace PSXRacing.LifeSim
         /// changes, so the classic frame pays nothing).</summary>
         void ApplyMode(bool s)
         {
+            if (room != null && room.gameObject.activeSelf != s) room.gameObject.SetActive(s);   // (a panel or a still is drawn without it)
             if (modeStudio == s) return;
             modeStudio = s;
             foreach (var r in new Renderer[] { floorPool, backGlow, softShadow })
