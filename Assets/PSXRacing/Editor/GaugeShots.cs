@@ -381,6 +381,13 @@ namespace PSXRacing.EditorTools
             cluster.car = car;
             Canvas.ForceUpdateCanvases();
             cluster.Build();
+            if (his != null)
+            {
+                // the LAB row switches while he drives: the same cluster there and back must look like a fresh one, with no piece left over
+                int fresh = cl.GetComponentsInChildren<Transform>(true).Length;
+                GaugeLook.On = !GaugeLook.On; cluster.Build(); GaugeLook.On = !GaugeLook.On; cluster.Build();
+                L("live switch: " + fresh + " pieces fresh, " + cl.GetComponentsInChildren<Transform>(true).Length + " after switching there and back");
+            }
             foreach (var tr in cl.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = 5;
             Canvas.ForceUpdateCanvases();
             return made;
