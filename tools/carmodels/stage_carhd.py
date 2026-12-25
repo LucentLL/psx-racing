@@ -34,7 +34,7 @@ EG = 'EG_Independent_Textured_v31/'   # cars-props-1217 r2: v31 (the v30 folder 
 S2K = 'S2000_HD_v17/'   # cars-props-1217 r2: the AP1 HD v17 (was Independent v12)
 M69 = 'Mustang_HD_v09/'   # cars-props-1217 r2: the first HD set of pony_fastback_69
 NSX = 'NSX_Yellow_HD_v41/'   # cars2-1221: v41 (was v31)
-TYPEX = 'TypeX_White_HD_v19/'   # fastback_96 (v13 before cars6-1224)
+TYPEX = 'TypeX_White_HD_v20/'   # fastback_96 (v13 before cars6-1224)
 # 2026-11-27 (cars-1127): S13 v07, Impreza 22B v12 (first HD set for rally_coupe_98), SN95 v10 (new).
 S13 = 'Silvia_S13_HD_v07/'
 IMP = 'Impreza_22B_HD_v12/'

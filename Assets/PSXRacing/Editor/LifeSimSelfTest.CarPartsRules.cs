@@ -109,8 +109,8 @@ namespace PSXRacing.EditorTools
                 Check(prevOff && prevOn, "LAB STAND-IN PREVIEW: off shuts and bars the stand-in, on allows it");
                 var row = LabSwitches.Find("carpartspreview");
                 var row1 = LabSwitches.Find("carparts");
-                Check(row != null && row.Present && !row.Default && row1 != null && row1.Present && row1.Default,
-                      "LAB rows: OPEN HOOD, TRUNK AND DOORS default ON; OPENING: STAND-IN PREVIEW default OFF");
+                Check(row != null && row.Present && !row.Default && row1 != null && row1.Present && !row1.Default,
+                      "LAB rows: OPEN HOOD, TRUNK AND DOORS default OFF; OPENING: STAND-IN PREVIEW default OFF");
 
                 // ---- the walker's targets ------------------------------------
                 var feet = CarPartsFoot.Attach(shell, mf, def);
