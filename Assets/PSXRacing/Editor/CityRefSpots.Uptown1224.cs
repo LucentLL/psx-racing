@@ -49,6 +49,57 @@ namespace PSXRacing.EditorTools
             if (bad > 0 || n == 0) throw new System.Exception("UptownTiles: " + bad + " tiles differ");
         }
 
+        /// <summary>The street posts of tiles in FILES against what those tiles draw, the neighbors' meshes too - no road model, no footprints: on a triangle of a road
+        /// mesh (pavement, paint, crosswalks; within half a metre of its height), within 0.8 m of a bench, bin, planter or statue, within 1.0 m of a drawn wall at
+        /// chest height, and under 4 m from another street post. PSX_UP_TILES = folders, | between them; PSX_UP_OUT = a file with a line a finding.</summary>
+        public static void RunUptownPosts()
+        {
+            var I = CultureInfo.InvariantCulture; var all = new StringBuilder(); string outp = System.Environment.GetEnvironmentVariable("PSX_UP_OUT");
+            foreach (var at in System.Environment.GetEnvironmentVariable("PSX_UP_TILES").Split('|'))
+            {
+                var T = new Dictionary<Vector2Int, (CityMeshes.TileMeshes tm, Vector3[] rv, int[] rt, Vector3[] bv, int[] bt)>(); int[] Tris(Mesh m) { var l = new List<int>(); for (int s = 0; m != null && s < m.subMeshCount; s++) l.AddRange(m.GetTriangles(s)); return l.ToArray(); }
+                foreach (var f in Directory.GetFiles(at, "t*_*.bin"))
+                {
+                    var xz = Path.GetFileNameWithoutExtension(f).Substring(1).Split('_'); int x = int.Parse(xz[0], I), z = int.Parse(xz[1], I); var d = CityTileCache.Read(at, x, z, false); if (d == null || d.error != null) throw new System.Exception(f + ": " + (d == null ? "not there" : d.error));
+                    var tm = CityTileCache.Apply(d); T[new Vector2Int(x, z)] = (tm, tm.roads != null ? tm.roads.vertices : new Vector3[0], Tris(tm.roads), tm.buildings != null ? tm.buildings.vertices : new Vector3[0], Tris(tm.buildings));
+                }
+                int posts = 0, road = 0, prop = 0, wall = 0, twin = 0, edge = 0, most = 0; var per = new List<int>();
+                foreach (var kv in T)
+                {
+                    int here = 0;
+                    foreach (var l in kv.Value.tm.lamps)
+                    {
+                        if (l.kind > 2 && !CityMeshes.IsAcornKind(l.kind)) continue; posts++; here++; var w = l.foot + kv.Value.tm.origin; bool onRoad = false, byProp = false, byWall = false, two = false; if (Mathf.Abs(kv.Key.x + 10) == 3 || Mathf.Abs(kv.Key.y - 17) == 3) edge++;
+                        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                        {
+                            if (!T.TryGetValue(kv.Key + new Vector2Int(dx, dz), out var o)) continue; float X = w.x - o.tm.origin.x, Z = w.z - o.tm.origin.z, Y = w.y - o.tm.origin.y;
+                            for (int i = 0; i < o.rt.Length && !onRoad; i += 3)
+                            {
+                                Vector3 a = o.rv[o.rt[i]], b = o.rv[o.rt[i + 1]], c = o.rv[o.rt[i + 2]]; if (Mathf.Min(a.x, Mathf.Min(b.x, c.x)) > X || Mathf.Max(a.x, Mathf.Max(b.x, c.x)) < X || Mathf.Min(a.z, Mathf.Min(b.z, c.z)) > Z || Mathf.Max(a.z, Mathf.Max(b.z, c.z)) < Z) continue;
+                                float e = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(e) < 1e-6f) continue; float u = ((X - a.x) * (c.z - a.z) - (c.x - a.x) * (Z - a.z)) / e, v = ((b.x - a.x) * (Z - a.z) - (X - a.x) * (b.z - a.z)) / e;
+                                if (u < 0f || v < 0f || u + v > 1f) continue; onRoad = Mathf.Abs(a.y + u * (b.y - a.y) + v * (c.y - a.y) - Y) < 0.5f;
+                            }
+                            for (int i = 0; i < o.bt.Length && !byWall; i += 3)
+                            {
+                                Vector3 a = o.bv[o.bt[i]], b = o.bv[o.bt[i + 1]], c = o.bv[o.bt[i + 2]]; float lo = Mathf.Min(a.y, Mathf.Min(b.y, c.y)), hi = Mathf.Max(a.y, Mathf.Max(b.y, c.y)), up = Y + 1.2f; if (lo > up || hi < up) continue;
+                                if (Mathf.Min(a.x, Mathf.Min(b.x, c.x)) > X + 1f || Mathf.Max(a.x, Mathf.Max(b.x, c.x)) < X - 1f || Mathf.Min(a.z, Mathf.Min(b.z, c.z)) > Z + 1f || Mathf.Max(a.z, Mathf.Max(b.z, c.z)) < Z - 1f) continue;
+                                if (Mathf.Abs(Vector3.Cross(b - a, c - a).normalized.y) > 0.2f) continue; Vector2 p = new Vector2(a.x, a.z), q = p; foreach (var g in new[] { b, c }) { var h = new Vector2(g.x, g.z); if ((h - p).sqrMagnitude > (q - p).sqrMagnitude) q = h; }
+                                var dd = q - p; float t = dd.sqrMagnitude < 1e-6f ? 0f : Mathf.Clamp01(Vector2.Dot(new Vector2(X, Z) - p, dd) / dd.sqrMagnitude); byWall = (p + dd * t - new Vector2(X, Z)).magnitude < 1f;
+                            }
+                            foreach (var p in o.tm.props) if (p.length <= 0f && Mathf.Abs(p.pos.y - Y) < 2f && new Vector2(p.pos.x - X, p.pos.z - Z).magnitude < 0.8f) byProp = true;
+                            foreach (var m in o.tm.lamps) { if (m.kind > 2 && !CityMeshes.IsAcornKind(m.kind)) continue; float r = new Vector2(m.foot.x - X, m.foot.z - Z).magnitude; if (r < 4f && !(dx == 0 && dz == 0 && m.foot == l.foot && m.head == l.head)) two = true; }
+                        }
+                        int same = kv.Value.tm.lamps.Count(m => m.foot == l.foot && (m.kind <= 2 || CityMeshes.IsAcornKind(m.kind))); if (same > 1) two = true;
+                        if (onRoad) road++; if (byProp) prop++; if (byWall) wall++; if (two) twin++;
+                        if (onRoad || byProp || byWall || two) all.Append(string.Format(I, "{0}\t{1}\t{2:0.00}\t{3:0.00}\t{4:0.00}\tkind {5}\t{6}{7}{8}{9}\n", Path.GetFileName(at), kv.Key, w.x, w.y, w.z, l.kind, onRoad ? "ROAD " : "", byProp ? "PROP " : "", byWall ? "WALL " : "", two ? "TWO" : ""));
+                    }
+                    per.Add(here); most = Mathf.Max(most, here);
+                }
+                System.Console.WriteLine(string.Format(I, "[UptownPosts] {0}: {1} tiles, {2} street posts ({3:0.0} a tile, most {4}); on a drawn road {5}, against a bench, bin or planter {6}, within 1 m of a drawn wall {7}, under 4 m from another post {8}; {9} stand in the outer ring of tiles, whose outer neighbors are not in the files", Path.GetFileName(at), T.Count, posts, per.Average(), most, road, prop, wall, twin, edge));
+            }
+            if (!string.IsNullOrEmpty(outp)) File.WriteAllText(outp, all.ToString());
+        }
+
         /// <summary>LAMP SIDES counted (12-25): every tile where a road's line lies off the middle of its pavement - nowhere else can the two rules
         /// differ - its roads built and its lamps placed by both. PSX_UP_OUT = folder; PSX_UP_MINUTES; PSX_UP_TILELIST = these tiles only.
         /// The tiles in a shuffled order, so that a run that ends early is a fair sample. lamps.tsv, edges.tsv, tiles.tsv.</summary>
