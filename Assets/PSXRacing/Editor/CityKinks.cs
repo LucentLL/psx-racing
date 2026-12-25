@@ -25,6 +25,7 @@ namespace PSXRacing.EditorTools
         static string S(float f, string s = "0.0") => f.ToString(s, CultureInfo.InvariantCulture);
         static string Env(string k) => System.Environment.GetEnvironmentVariable(k) ?? "";
         /// <summary>A finished build's CityTiles folder (read only): the city as the game stands it up. Empty: the tiles are built here.</summary>
+        // (PSX_KINK_TILES: a folder of finished tiles, or "new|old": a tile that is not in the first comes from the second)
         static readonly string Baked = Env("PSX_KINK_TILES"); static int missing;
 
         static void Tile(int x, int z)
@@ -32,7 +33,7 @@ namespace PSXRacing.EditorTools
             if (stands.ContainsKey((x, z))) return;
             if (stands.Count > 200) { var o = age.Dequeue(); Object.DestroyImmediate(stands[o]); foreach (var q in made[o]) Object.DestroyImmediate(q.m); stands.Remove(o); made.Remove(o); }
             CityMeshes.TileMeshes tm; if (Baked == "") tm = CityMeshes.Build(map, trims, proc, x, z);
-            else { var d = CityTileCache.Read(Baked, x, z, false); tm = CityTileCache.Apply(d); if (tm == null) { missing++; if (missing < 6) System.Console.WriteLine($"[CityKinks] tile {x} {z}: {d.error}"); stands[(x, z)] = new GameObject("none"); made[(x, z)] = new List<(string, int, Vector3, Mesh)>(); age.Enqueue((x, z)); return; } }
+            else { var home = Baked.Split('|').FirstOrDefault(q => File.Exists(Path.Combine(q, $"t{x}_{z}.bin"))) ?? Baked.Split('|').Last(); var d = CityTileCache.Read(home, x, z, false); tm = CityTileCache.Apply(d); if (tm == null) { missing++; if (missing < 6) System.Console.WriteLine($"[CityKinks] tile {x} {z}: {d.error}"); stands[(x, z)] = new GameObject("none"); made[(x, z)] = new List<(string, int, Vector3, Mesh)>(); age.Enqueue((x, z)); return; } }
             var root = new GameObject($"tile {x} {z}"); root.transform.position = tm.origin; var l = new List<(string, int, Vector3, Mesh)>();
             foreach (var f in typeof(CityMeshes.TileMeshes).GetFields().Where(f => f.FieldType == typeof(Mesh)))
             {
@@ -268,6 +269,20 @@ namespace PSXRacing.EditorTools
                         for (int k = 0; k < q.edges.Length; k++) { var e = map.edges[q.edges[k]]; int m = Mathf.Max(1, Mathf.CeilToInt(e.length)); for (int i = 0; i <= m; i++) { float a = along + e.length * i / m; if (a < want - 130f || a > want + 90f) continue; float s = q.dirs[k] > 0 ? e.length * i / m : e.length - e.length * i / m; var p = LineModel.LanePoint(e, s); var tt = e.TangentAt(s) * q.dirs[k]; var v = new Vector3(p.x + tt.y * lat, e.YAt(s), p.y - tt.x * lat); if (l.Count == 0 || (v - l[l.Count - 1]).magnitude > 0.5f) l.Add(v); } along += e.length; }
                         if (l.Count > 20) Export(w[0], $"{q.name}, 130 m before to 90 m after {w[2]} m, {w[3]} m right of the lanes' middle", l, log);
                     }
+                }
+                // (PSX_KINK_NODES name:node:most:lat;...: every way a car may drive through a node of the map, the straightest and widest first, 130 m before to 90 m after)
+                foreach (var w in Env("PSX_KINK_NODES").Split(';').Where(w => w.Length > 3).Select(w => w.Split(':')))
+                {
+                    int node = int.Parse(w[1]); float lat = float.Parse(w[3], CultureInfo.InvariantCulture); var at = map.edges.Where(e => !e.tunnel && e.length > 1f && (e.a == node || e.b == node)).ToList(); if (at.Count < 2) { log.AppendLine($"  {w[0]}: node {node} has {at.Count} roads"); continue; }
+                    Vector2 Out(CityMap.Edge e, int from) { var v = e.a == from ? e.TangentAt(Mathf.Min(8f, e.length * 0.5f)) : -e.TangentAt(e.length - Mathf.Min(8f, e.length * 0.5f)); return v.normalized; }
+                    var ways = (from i in at from o in at where i != o && Vector2.Dot(Out(i, node), Out(o, node)) < -0.5f && (!i.oneway || i.b == node) && (!o.oneway || o.a == node) orderby -Vector2.Dot(Out(i, node), Out(o, node)) * 20f + i.width + o.width descending select (i, o)).Take(int.Parse(w[2])).ToList(); if (ways.Count == 0) log.AppendLine($"  {w[0]}: no way straight through node {node}"); int nth = 0;
+                    foreach (var best in ways)
+                    { nth++;
+                    // the chain of edges: back from the node, then on from it, always the straightest road
+                    List<(CityMap.Edge e, int dir)> Chain(CityMap.Edge e, int from, float want, bool on) { var c = new List<(CityMap.Edge, int)>(); float got = 0f; while (e != null && got < want && c.Count < 40) { int d = (e.a == from) == on ? 1 : -1; c.Add((e, d)); got += e.length; int next = e.a == from ? e.b : e.a; var was = e; Vector2 go = -Out(e, next); e = map.edges.Where(q => q != was && !q.tunnel && q.length > 1f && (q.a == next || q.b == next) && (!q.oneway || (q.a == next) == on) && Vector2.Dot(Out(q, next), go) > 0.7f).OrderByDescending(q => Vector2.Dot(Out(q, next), go) * 20f + (q.cls == was.cls ? 3f : 0f)).FirstOrDefault(); from = next; } return c; }
+                    var back = Chain(best.i, node, 130f, false); var fwd = Chain(best.o, node, 90f, true); float before = back.Sum(q => q.e.length), al = 0f; back.Reverse(); var l = new List<Vector3>(); var names = new List<string>();
+                    foreach (var (e, d) in back.Concat(fwd)) { names.Add($"{e.index}{(d > 0 ? "+" : "-")}"); int m = Mathf.Max(1, Mathf.CeilToInt(e.length)); for (int i = 0; i <= m; i++) { float a = al + e.length * i / m; if (a < before - 130f || a > before + 90f) continue; float s = d > 0 ? e.length * i / m : e.length - e.length * i / m; var p = LineModel.LanePoint(e, s); var tt = e.TangentAt(s) * d; float r = lat + (e.oneway ? 0f : e.width * 0.25f); var v = new Vector3(p.x + tt.y * r, e.YAt(s), p.y - tt.x * r); if (l.Count == 0 || (v - l[l.Count - 1]).magnitude > 0.5f) l.Add(v); } al += e.length; }
+                    if (l.Count > 20) Export($"{w[0]}_{nth}", $"{best.i.name}, {Mathf.Min(130f, before):0} m before to 90 m after node {node}, way {nth} of {ways.Count}, {w[3]} m right of the driver's half, edges {string.Join(" ", names)}, bend {180f - Vector2.Angle(Out(best.i, node), Out(best.o, node)):0} degrees", l, log); else log.AppendLine($"  {w[0]}: line of {l.Count} points only"); }
                 }
                 if (Do("edges"))   // every edge of the map, to say what kind of place a lip is
                 {
