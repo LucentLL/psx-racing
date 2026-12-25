@@ -163,6 +163,10 @@ namespace PSXRacing
         static readonly int idPhase = Shader.PropertyToID("_PSXVolPhase");
         static readonly int idSize = Shader.PropertyToID("_PSXVolSize");
         static readonly int idMove = Shader.PropertyToID("_PSXVolMove");
+        static readonly int idShape = Shader.PropertyToID("_PSXVolShape");
+        static readonly int idDetail = Shader.PropertyToID("_PSXVolDetail");
+        static readonly int idWeather = Shader.PropertyToID("_PSXVolWeather");
+        static readonly int idFresh = Shader.PropertyToID("_PSXVolFresh");
 
         /// <summary>Can this machine run them at all.</summary>
         public static bool Supported
@@ -206,9 +210,6 @@ namespace PSXRacing
             }
             if (!bound)   // (a new material has none of them, whoever took the old one: an empty sky)
             {
-                mat.SetTexture("_PSXVolShape", shape);
-                mat.SetTexture("_PSXVolDetail", detail);
-                mat.SetTexture("_PSXVolWeather", weather);
                 Release();   // the buffers were recorded with the old one
                 bound = true;
             }
@@ -222,14 +223,27 @@ namespace PSXRacing
                 Shader.SetGlobalTexture(idRange, range);
                 cbRange = new UnityEngine.Rendering.CommandBuffer { name = "VolClouds range" };
                 cbRange.Blit((Texture)null, range, mat, 2);
-                mat.SetTexture("_PSXVolFresh", compact);
-                mat.SetVector(idSize, new Vector4(MapW, MapH, 1f / MapW, 1f / MapH));
-                mat.SetVector(idSteps, new Vector4(Steps, 30f, 18000f, 1f));
+                Bind();
                 cbIntoB = Record(mapA, mapB, "VolClouds A->B");
                 cbIntoA = Record(mapB, mapA, "VolClouds B->A");
                 reset = true;
             }
             return true;
+        }
+
+        /// <summary>
+        /// What the passes read, said again with every step. The shader does not list these among its properties, and a material
+        /// forgets such values when the editor imports anything while playing: no weather, no fresh texels, and the last pass
+        /// wrote Unity's grey stand-in over the whole map (the picture runs of 12-24). A player never imports.
+        /// </summary>
+        static void Bind()
+        {
+            mat.SetTexture(idShape, shape);
+            mat.SetTexture(idDetail, detail);
+            mat.SetTexture(idWeather, weather);
+            mat.SetTexture(idFresh, compact);
+            mat.SetVector(idSize, new Vector4(MapW, MapH, 1f / MapW, 1f / MapH));
+            mat.SetVector(idSteps, new Vector4(Steps, 30f, 18000f, 1f));
         }
 
         static Texture3D Load3D(string path, int n, string name)
@@ -402,6 +416,8 @@ namespace PSXRacing
         {
             var now = aCurrent ? mapA : mapB;
             if (now != null) Shader.SetGlobalTexture(idMap, now);
+            if (range != null) Shader.SetGlobalTexture(idRange, range);
+            if (fineEdges && detail != null) Shader.SetGlobalTexture(idFineTex, detail);
         }
 
         static double lastScene; static bool haveScene;
@@ -527,6 +543,7 @@ namespace PSXRacing
 
         static void Step(Vector3 eye, float dt, bool jitter)
         {
+            Bind();
             if (calm) { StepCalm(eye, dt); return; }
             if (!haveEye) { lastEye = eye; haveEye = true; reset = true; }
             Vector3 move = eye - lastEye;
