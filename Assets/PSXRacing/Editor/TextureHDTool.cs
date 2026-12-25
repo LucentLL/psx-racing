@@ -435,7 +435,7 @@ namespace PSXRacing.EditorTools
             bool dirty = false;
             void Want<T>(T now, T want, System.Action<T> set) { if (!EqualityComparer<T>.Default.Equals(now, want)) { set(want); dirty = true; } }
             Want(imp.textureType, kind == TexKind.Normal ? TextureImporterType.NormalMap : TextureImporterType.Default, v => imp.textureType = v);
-            Want(imp.flipGreenChannel, kind == TexKind.Normal && HDReliefMaps.GreenDown(name), v => imp.flipGreenChannel = v);   // (relief 12-25)
+            Want(imp.flipGreenChannel, kind == TexKind.Normal && HDReliefMaps.Turned(name), v => imp.flipGreenChannel = v);   // (relief 12-25)
             Want(imp.sRGBTexture, kind == TexKind.Colour, v => imp.sRGBTexture = v);
             Want(imp.mipmapEnabled, true, v => imp.mipmapEnabled = v);
             // a facade slice is stacked into an array (CPU copy): readable, not streamed

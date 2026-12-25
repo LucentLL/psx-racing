@@ -65,7 +65,6 @@ namespace PSXRacing.EditorTools
                     string err = TextureHDTool.Import(out int sets);
                     Say($"HD import: {(err ?? "ok")}, {sets} sets");
                 }
-                HDReliefMaps.Turn();
                 TextureHD.ResetMap();
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
                 if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new System.Exception("Charlotte did not open");
@@ -87,6 +86,7 @@ namespace PSXRacing.EditorTools
                 string[] allHours = Pick("PSX_HB_HOURS", "noon,night"), hours = allHours;
                 bool costDone = System.Environment.GetEnvironmentVariable("PSX_HB_COST") == "0";
                 string only = System.Environment.GetEnvironmentVariable("PSX_HB_POSE") ?? "", late = System.Environment.GetEnvironmentVariable("PSX_HB_LATE") ?? "";
+                bool[] sides = { false, true };
                 bool relief = System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "relief";
                 bool Has(string list, string name) => list.Length == 0 || System.Array.IndexOf(list.Split(','), name) >= 0;
 
@@ -103,7 +103,7 @@ namespace PSXRacing.EditorTools
                         var globals = Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
                         var hd = TimeOfDay.At(hour);
                         NightGlow.PreviewAll(hd.lightsOn);
-                        foreach (var on in new[] { false, true })
+                        foreach (var on in sides)
                         {
                             TextureHD.BuildingsHD = relief ? TextureHD.BuildingsHDDefault : on;
                             if (relief) HDRelief.On = on; else HDRelief.Push();
@@ -117,9 +117,12 @@ namespace PSXRacing.EditorTools
                 }
 
                 // (the first hour at every place, then the later hours: a run cut short still has seen every wall by day)
-                for (int pass = 0; pass < (allHours.Length > 1 ? 2 : 1); pass++)
+                // (relief: every place OFF as the last player had it, then every place ON with the green-down maps turned, as a build with the row on has them)
+                int hp = allHours.Length > 1 ? 2 : 1;
+                for (int pass = 0; pass < hp * (relief ? 2 : 1); pass++)
                 {
-                hours = pass == 0 ? allHours.Take(1).ToArray() : allHours.Skip(1).ToArray();
+                hours = pass % hp == 0 ? allHours.Take(1).ToArray() : allHours.Skip(1).ToArray();
+                if (relief) { sides = new[] { pass >= hp }; if (pass % hp == 0) Say(HDReliefMaps.Turn(pass >= hp)); }
                 // ---- a row of houses from the lane: one house at 10, 20 and 40 m (the nearest the street allows), and the row behind it
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_STREET") ?? "").Split(';'))
                 {
@@ -208,7 +211,7 @@ namespace PSXRacing.EditorTools
                 Say($"{shots} frames\nHDBLDG SHOTS OK");
             }
             catch (System.Exception ex) { Say("HDBLDG SHOTS FAILED: " + ex); code = 1; }
-            TextureHD.BuildingsHD = TextureHD.BuildingsHDDefault; HDRelief.On = HDRelief.Default;
+            TextureHD.BuildingsHD = TextureHD.BuildingsHDDefault; HDRelief.On = HDRelief.Default; if (System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "relief") HDReliefMaps.Turn(HDRelief.Default);
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
