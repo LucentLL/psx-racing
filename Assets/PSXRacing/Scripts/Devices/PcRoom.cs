@@ -32,6 +32,9 @@ namespace PSXRacing.Devices
         readonly List<GameObject> papers = new List<GameObject>();
         readonly Material lit;
         Material paper;
+        readonly GameObject poster;
+        /// <summary>Half the width the window shows at the monitor's front and at the wall (Fit).</summary>
+        float seenFront = 0.30f, seenWall = 0.70f;
 
         /// <summary>Null when the pictures are not in this build.</summary>
         public static PcRoom Build(Transform parent, Material lit)
@@ -52,7 +55,8 @@ namespace PSXRacing.Devices
             Quad(root.transform, "Wall", new Vector3(0f, 0.72f, 0.66f), new Vector2(5.4f, 1.8f), wall, new Rect(0f, 0f, 4.5f, 1.5f));
             var top = Quad(root.transform, "Desk", new Vector3(0f, 0f, -0.10f), new Vector2(5.4f, 1.52f), wood, new Rect(0f, 0f, 5.4f, 3f));
             top.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            Quad(root.transform, "Poster", new Vector3(-0.585f, 0.475f, 0.654f), new Vector2(0.40f, 0.5625f), print, new Rect(0f, 0f, 1f, 1f)).transform.localRotation = Quaternion.Euler(0f, 0f, 0.7f);
+            poster = Quad(root.transform, "Poster", new Vector3(-PosterX, PosterY, 0.654f), new Vector2(PosterW, PosterW * 900f / 640f), print, new Rect(0f, 0f, 1f, 1f));
+            poster.transform.localRotation = Quaternion.Euler(0f, 0f, 0.7f);
 
             Rect beige = Px(3, 300, 7, 300), dark = Px(985, 880, 30, 130), pages = Px(514, 714, 500, 140), spine = Px(514, 522, 506, 176), front = Px(0, 0, 511, 1023);
             Box("Directory", new Vector3(-0.322f, 0.0275f, 0.205f), new Vector3(0.225f, 0.055f, 0.275f), 5f, things, spine, pages, Px(514, 526, 500, 14));
@@ -71,6 +75,27 @@ namespace PSXRacing.Devices
             l.cullingMask = 1 << DeviceStage.Layer;
             l.GetUniversalAdditionalLightData().renderingLayers = DeviceStage.LightLayer;
             Mark(root);
+        }
+
+        /// <summary>The monitor's side hides the wall up to here; the poster's width, height on the wall and place on a wide window.</summary>
+        const float WallFrom = 0.398f, PosterW = 0.26f, PosterY = 0.340f, PosterX = 0.556f;
+
+        /// <summary>What hangs beside the monitor hangs where this window shows it: no calendar, note or line of the poster is
+        /// cut by the window's edge. The poster's left edge stays in the window, the monitor may stand before the rest of it.</summary>
+        public void Fit(Vector3 eye, Quaternion look, float tanH)
+        {
+            // (the pose is the world's, the room stands inside the stage)
+            eye = root.transform.InverseTransformPoint(eye);
+            var fwd = root.transform.InverseTransformDirection(look * Vector3.forward);
+            seenFront = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.42f, BezelZ(0.42f)) - eye);
+            seenWall = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.40f, 0.652f) - eye);
+            // (its words end at 0.55 of its width: a squarer window has a smaller poster rather than half a title)
+            float size = Mathf.Clamp01((seenWall - 0.012f - WallFrom) / (PosterW * 0.565f));
+            float x = Mathf.Min(PosterX, seenWall - 0.012f - PosterW * size * 0.5f);
+            poster.SetActive(size >= 0.5f);
+            poster.transform.localScale = Vector3.one * Mathf.Max(0.5f, size);
+            poster.transform.localPosition = new Vector3(-x, PosterY, 0.654f);
+            Write();
         }
 
         public void Show(bool on) { if (root != null && root.activeSelf != on) root.SetActive(on); }
@@ -176,7 +201,7 @@ namespace PSXRacing.Devices
         public void Write()
         {
             var s = LifeSimManager.Loaded;
-            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Notes(s));
+            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Notes(s)) + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000");
             if (now == written && papers.Count > 0) return;
             written = now;
             foreach (var p in papers) Kill(p);
@@ -186,7 +211,11 @@ namespace PSXRacing.Devices
             (float x, float y, float roll)[] spots = { (0.1985f, 0.487f, -3.5f), (-0.1995f, 0.448f, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
             var inks = new[] { new Color(0.96f, 0.86f, 0.36f), new Color(0.97f, 0.62f, 0.66f), new Color(0.64f, 0.86f, 0.58f), new Color(0.96f, 0.86f, 0.36f) };
             for (int i = 0; i < notes.Count && i < spots.Length; i++) Note(notes[i], spots[i].x, spots[i].y, spots[i].roll, inks[i]);
-            Calendar(s, new Vector3(0.542f, 0.445f, 0.652f));
+            // The calendar: beside the notes where there is wall enough, between them and smaller on 16:9, not at all on 4:3.
+            const float CalW = 0.16f, Beside = 0.542f;
+            float wall = seenWall - WallFrom;
+            if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, 0.445f, 0.652f), 1f);
+            else if (wall > 0.10f) Calendar(s, new Vector3(WallFrom + wall * 0.5f, 0.304f, 0.652f), Mathf.Min(0.72f, (wall - 0.036f) / CalW));
             foreach (var p in papers) Mark(p);
         }
         string written = "";
@@ -221,7 +250,10 @@ namespace PSXRacing.Devices
 
         void Note(string words, float x, float y, float roll, Color ink)
         {
-            const float Side = 0.050f, Lift = 5f;
+            const float Lift = 5f;
+            // (its inner edge stays beside the glass; on a square window it is a smaller note)
+            float inner = Mathf.Abs(x) - 0.025f, Side = Mathf.Clamp(seenFront - 0.003f - inner, 0.034f, 0.050f);
+            x = Mathf.Sign(x) * (inner + Side * 0.5f);
             var go = new GameObject("StickyNote");
             go.transform.SetParent(root.transform, false);
             // (stuck along its upper edge, the lower one standing off a little)
@@ -297,13 +329,14 @@ namespace PSXRacing.Devices
         }
 
         /// <summary>This month on the wall: weeks from Sunday, what is over is struck out, today is ringed, race days are amber.</summary>
-        void Calendar(LifeState s, Vector3 at)
+        void Calendar(LifeState s, Vector3 at, float scale)
         {
             const float W = 320f, H = 392f;
             var go = new GameObject("WallCalendar");
             go.transform.SetParent(root.transform, false);
             go.transform.localPosition = at;
             go.transform.localRotation = Quaternion.Euler(0f, 0f, -0.8f);
+            go.transform.localScale = Vector3.one * scale;
             papers.Add(go);
             var card = Quad(go.transform, "Card", Vector3.zero, new Vector2(W, H) * 0.0005f, paper, new Rect(0f, 0f, 1f, 1f));
             var tint = new MaterialPropertyBlock();
