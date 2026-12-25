@@ -611,7 +611,7 @@ namespace PSXRacing.LifeSim
             return false;
         }
 
-        static bool OnClaim(LifeState s, ShopCase c, string code, bool asIf = false)
+        public static bool OnClaim(LifeState s, ShopCase c, string code, bool asIf = false)
         {
             if (!c.claim && !asIf) return false;
             var car = s.FindCar(c.carId);
