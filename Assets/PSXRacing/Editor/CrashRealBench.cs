@@ -184,6 +184,7 @@ namespace PSXRacing.EditorTools
 
             if (Want("corner")) yield return Corner(17.9f, true, "corner");
             if (Want("scrape")) yield return Scrape();
+            if (Want("rail")) yield return Rail();
             if (Want("wallr33")) yield return Wall(true);
             if (Want("wallsaloon")) yield return Wall(false);
             if (Want("cost")) yield return Cost();
@@ -385,8 +386,36 @@ namespace PSXRacing.EditorTools
             rb.linearVelocity = go * 16f;
             yield return Run(2.5f, 16f, go);
             Report("scrape");
+            Check(Rubbed(resp.Damage != null ? resp.Damage.incidents : null, false) && Rubbed(other.GetComponent<CrashTraffic>() != null ? other.GetComponent<CrashTraffic>().Incidents : null, true),
+                  "scrape: both are booked as rubbed, a light panel row each, and the saloon has a groove");
             Picture("scrape_r33_2after", car.transform, FR, At, 34f, other); Picture("scrape_saloon_2after", other.transform, SL, Mid, 38f, car.gameObject);
             Wide("scrape_3both");
+        }
+
+        /// <summary>A rubbed incident with its light panel row (and a groove).</summary>
+        static bool Rubbed(List<Incident> l, bool groove) =>
+            l != null && l.Any(i => i.rubbed && i.outcome.rows.Any(r => r.id == DamageModel.PanelId) && (!groove || i.dents != null && i.dents.Any(d => d.kind == CrashShape.Groove)));
+
+        // ---- along a wall: at speed it marks the side, at walking pace it does not
+        IEnumerator Rail()
+        {
+            foreach (float v in new[] { 20f, 2.5f })
+            {
+                Clear();
+                Block(P + R * 0.9f, F);
+                var go = Quaternion.AngleAxis(5f, Vector3.up) * F;
+                yield return Stand(P + R * 0.9f - R * (0.3f + box.size.x * 0.5f + 0.40f) - F * 5.4f, go);
+                Say($"RAIL: the R33 at {v:0.0} m/s ({v * 2.237f:0} mph), 5 degrees off, along a concrete block seven metres long");
+                rb.linearVelocity = go * v;
+                yield return Run(v > 10f ? 1.5f : 3.0f, v, go);
+                var L = resp.Damage;
+                Say("  the player's: " + (L != null ? string.Join("; ", L.incidents.Select(Show)) : "NO LEDGER"));
+                Say($"  the row on the main thread: worst frame {CrashCost.Worst:0.00} ms by the clock, {CrashCost.WorstCpu:0.00} ms of its own");
+                foreach (var slow in CrashCost.Slow) Say("    over 0.5: " + slow);
+                bool r = L != null && Rubbed(L.incidents, false);
+                if (v > 10f) Check(r, "rail at speed: rubbed, with a light panel row");
+                else Check(L != null && !L.incidents.Any(i => i.rubbed), "rail at walking pace: no scrape row");
+            }
         }
 
         // ---- between a block and a car
