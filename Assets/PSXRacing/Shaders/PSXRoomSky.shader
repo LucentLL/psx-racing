@@ -44,6 +44,7 @@ Shader "PSX/RoomSky"
             #pragma fragment frag
             #pragma target 3.0
             #include "UnityCG.cginc"
+            #include "PSXRoomOut.cginc"
             sampler2D _SkyTex, _StreetTex;
             float4 _RoomEye;
             struct v2f { float4 pos : SV_POSITION; float3 w : TEXCOORD0; };
@@ -69,7 +70,13 @@ Shader "PSX/RoomSky"
                     q = float2(q.x * _StreetAt.y + 0.5, (q.y - _StreetAt.z) * _StreetAt.w);
                     q.x = 1.0 - abs(1.0 - 2.0 * frac(q.x * 0.5));   // past its ends the street comes back mirrored
                     float4 s = tex2Dlod(_StreetTex, float4(saturate(q), 0, 0));
-                    return float4(lerp(c, s.rgb * _StreetMul.rgb, s.a * step(q.y, 1.0)), 1);
+                    c = lerp(c, s.rgb * _StreetMul.rgb, s.a * step(q.y, 1.0));
+                    // the ground between the lot and the street, under the lamps outside: where this line of sight meets it
+                    float3 V = i.w - _WorldSpaceCameraPos;
+                    float down = _WorldSpaceCameraPos.y - _RoomOutGround.w;
+                    if (_RoomOutCol.w > 0.5 && V.y < 0.0 && down > 0.0)
+                        c += RoomOutside(_WorldSpaceCameraPos - V * (down / V.y)) * _RoomOutGround.rgb;
+                    return float4(c, 1);
                 }
                 // the tree line, a hundred metres off: two rows, the farther one paler
                 float e = el * 180.0;
