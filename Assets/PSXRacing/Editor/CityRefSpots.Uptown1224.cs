@@ -627,6 +627,7 @@ namespace PSXRacing.EditorTools
             var sizes = Env("COSTSIZE", "2572x1447").Split(',').Select(z => z.Split('x')).Select(q => (w: int.Parse(q[0], I), h: int.Parse(q[1], I))).ToArray();
             var lit = Shader.Find("PSX/Lit"); var text = new System.Text.StringBuilder(); var w = new System.Diagnostics.Stopwatch();
             foreach (var way in ways) if (way.Contains(':') && Shader.Find(way.Substring(2)) == null) return $"COST {what}: no shader {way}\n";
+            UptownFacades.Look = false; UpLook();   // (the far copies wear the keyword themselves: out of it, so that they are among the walls)
             var walls = Resources.FindObjectsOfTypeAll<Material>().Where(m => m.shader == lit && m.IsKeywordEnabled("PSX_FACADE") && !m.IsKeywordEnabled(UptownWear.Keyword)).ToArray();
             void Put(IEnumerable<Material> on, Shader sh) { foreach (var m in on) if (m != null && m.shader != sh) { int q = m.renderQueue; m.shader = sh; m.renderQueue = q; } }
             void Use(string way)

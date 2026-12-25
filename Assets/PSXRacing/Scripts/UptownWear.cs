@@ -11,7 +11,12 @@ namespace PSXRacing
     /// everything else, and Uptown itself with the look off, runs the plain shader.
     ///
     /// It stands outside Scripts/City on purpose: the baked tiles' number is made from the files there. A tile is dressed in the frame
-    /// it stands up, before that frame is drawn (LateUpdate; CityWorld stands tiles up in Update). The far skyline keeps the plain walls.
+    /// it stands up, before that frame is drawn (LateUpdate; CityWorld stands tiles up in Update).
+    ///
+    /// THE FAR COPIES wear it too (CitySkyline's towers, CityProxies' lower buildings): the tile's own builder makes them, so every wall
+    /// says there which building it is, and a tower that changed its look the moment its tile took over would be a pop. They have materials
+    /// of their own; only the first of their three draws has a color, and the lower buildings of the whole city are one mesh, so that one
+    /// wears it only while Uptown can be in it.
     /// </summary>
     public sealed class UptownWear : MonoBehaviour
     {
@@ -20,6 +25,10 @@ namespace PSXRacing
         static readonly Vector2 Centre = new Vector2(-2400f, 4650f);
         const float ReachM = 1250f;
         const string TileName = "Tile_", WallsName = "Buildings";
+        // (CityProxies: a chunk leaves the mesh 400 m past the radius, and is 512 m wide)
+        static float FarReachM => ReachM + CityProxies.RadiusM + 400f + 1.5f * CityProxies.ChunkM;
+        static readonly int DrawId = Shader.PropertyToID("_SkylinePass");
+        static readonly List<Material> slots = new List<Material>(8);
 
         static readonly Dictionary<Material, Material> copyOf = new Dictionary<Material, Material>(), plainOf = new Dictionary<Material, Material>();
         static readonly Dictionary<Material, int> stateOf = new Dictionary<Material, int>();   // the plain material as it was when its copy was last made alike
@@ -45,6 +54,7 @@ namespace PSXRacing
             // the copy exists as soon as the look is coming: the loading screen compiles what is in memory (CityShaderWarm)
             if (on || UptownFacades.Loading) { var kit = CityKit.Get(); int slot = (int)CityMeshes.Slot.FacadeGlass; if (kit != null && kit.slots != null && slot < kit.slots.Length) Copy(kit.slots[slot]); }
             if (on && ++frame % 30 == 0) Alike();
+            DressFar(w, on, Camera.main);
             var root = w.transform; int n = root.childCount; EntityId last = n > 0 ? root.GetChild(n - 1).GetEntityId() : default;
             if (w == world && on == worn && n == tiles && last == lastTile) return;
             if (w != world || on != worn || known.Count > 4096) known.Clear();
@@ -71,9 +81,31 @@ namespace PSXRacing
             return true;
         }
 
-        /// <summary>Every tile under the city (the picture tools, where nothing ticks). Returns Uptown's.</summary>
+        /// <summary>The city's far copies in the look, or out of it. Every frame: a far material is made when its first building comes into range.</summary>
+        public static void DressFar(CityWorld city, bool on, Camera cam)
+        {
+            bool near = true;
+            if (cam != null) { var p = cam.transform.position; near = (new Vector2(p.x, p.z) - Centre).sqrMagnitude < FarReachM * FarReachM; }
+            if (city.Skyline != null) Far(city.Skyline.transform, on);
+            if (city.Proxies != null && city.Proxies.transform.childCount > 0) Far(city.Proxies.transform.GetChild(0), on && near);
+        }
+
+        static void Far(Transform draw, bool on)
+        {
+            if (!draw.TryGetComponent<MeshRenderer>(out var r)) return;
+            r.GetSharedMaterials(slots);
+            foreach (var m in slots)
+            {
+                if (m == null || m.IsKeywordEnabled(Keyword) == on || !m.IsKeywordEnabled("PSX_FACADE") || m.GetFloat(DrawId) > 1.5f) continue;
+                if (on) m.EnableKeyword(Keyword); else m.DisableKeyword(Keyword);
+            }
+            slots.Clear();
+        }
+
+        /// <summary>Every tile under the city, and its far copies (the picture tools, where nothing ticks). Returns Uptown's.</summary>
         public static int DressAll(Transform city, bool on)
         {
+            if (city.TryGetComponent<CityWorld>(out var w)) DressFar(w, on, null);
             Alike(); int n = 0;
             for (int i = 0; i < city.childCount; i++) if (Dress(city.GetChild(i), on)) n++;
             return n;

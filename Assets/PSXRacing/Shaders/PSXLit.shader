@@ -2562,6 +2562,9 @@ Shader "PSX/Lit"
                   #ifdef UPTOWN_RIBS
                     float barD = max(length(_WorldSpaceCameraPos - mul(unity_ObjectToWorld, v.vertex).xyz), 1e-3);
                     barK = step(0.5, _UptownOn) * saturate((abs(v.fac.x) * abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y / barD - 0.5) * 1.2);
+                    // (the far copies have none: gone before the tile hands its walls over to them at _PSXFogNear, 951 m on the PC. By its
+                    // thickness alone the widest rib still stood there at 4K, and went out in one frame)
+                    if (_PSXTileFadeOn.x > 0.5) barK *= saturate((_PSXFogNear - barD) / max(0.25 * _PSXFogNear, 1.0));
                   #endif
                     float2 barN = float2(cos(v.fac.w), sin(v.fac.w));
                     float3 barA = v.fac.z < -8196.0 ? float3(0.0, 1.0, 0.0) : float3(-barN.y, 0.0, barN.x);
