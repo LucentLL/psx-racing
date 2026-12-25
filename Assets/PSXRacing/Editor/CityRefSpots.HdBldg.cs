@@ -121,6 +121,8 @@ namespace PSXRacing.EditorTools
                             CityTileCache.Enabled = true; Say($"{id}: {done.Count} tiles built live in {tl.Elapsed.TotalSeconds:0} s");
                         }
                         PlaceOnce(id, at, poses, false);
+                        if (on && newBld) foreach (var kv in CityMeshes.NewBldCut) Say($"new building {kv.Key} (line {kv.Key - CityMeshes.NewBldFirst + 1} of the list): {(kv.Value < 0 ? "LEFT OUT, it stands on a street" : kv.Value + " cuts off a pavement")}");
+                        if (on) CityMeshes.NewBldCut.Clear();
                         if (on) Say($"{id}: {CityMeshes.PartFeet} upright parts on their building's foot, {CityMeshes.PartFeetOwn} on their own");
                     }
                     CityMeshes.PartFootOn = false;

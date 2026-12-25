@@ -21,6 +21,8 @@ namespace PSXRacing.City
         /// <summary>The first of them in the last map read (-1: none).</summary>
         public static int NewBldFirst = -1;
         public static string NewBldReport = "";
+        /// <summary>Those a street's pavement cut into when their tile was built: cuts, or -1 left out.</summary>
+        public static readonly Dictionary<int, int> NewBldCut = new Dictionary<int, int>();
         const byte NbStone = 1, NbMetal = 2, NbFrame = 3, NbFan = 4, NbTent = 5, NbHall = 6;
 
         /// <summary>The map's footprints with the missing buildings after them (CityMap.ParseSteps, after the flats).</summary>

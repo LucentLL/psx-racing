@@ -12936,6 +12936,7 @@ namespace PSXRacing.City
                 // so a tower's roof corners - and the lights on them - are the same
                 // near and far; PSX_CITY_BEACONS2=0 and the proxies: uncut, as before)
                 int cut = skylineBuild && (proxyBuild || !CityBeacons.V2) ? 0 : FitFootprint(map, trims, fitPoly, y0, top);
+                if (cut != 0 && NewBldFirst >= 0 && fi >= NewBldFirst) NewBldCut[fi] = cut;   // (a pavement's edge met one of the missing buildings: the picture job names it)
                 if (cut < 0) { AuditFoot(fi, 1, null, g, float.NaN, float.NaN, false); tm.footprintsLeftOut++; return; }
                 if (cut > 0) tm.footprintsCut++;
                 // leftover item 6: a house polygon on the drawn ground of its
