@@ -70,7 +70,7 @@ namespace PSXRacing.EditorTools
                             ok &= (lv == 0 || lv == 4) && k.panes.y == 0f && k.panes.z == 0f && k.panes.w == 0f && (lv == 0 || side == 0 || k.hitW.x == side) && (lv == 0 || k.hitW.y == 0f);
                             edge |= lv == 4; got += lv + " ";
                         }
-                    Check(ok && (mph > 20f || !edge), $"a nose hit at {mph:0} mph: no chip, no star, no web" + (edge ? "; at the worst a crack in from the lower corner on the struck side" : ", the glass whole"), got);
+                    Check(ok && (mph > 40f ? edge : !edge), $"a nose hit at {mph:0} mph: no chip, no star, no web" + (edge ? "; at the worst a crack in from the lower corner on the struck side" : ", the glass whole"), got);
                 }
                 var roll = new[] { 1, 2, 3 }.Select(b => Of(DamageModel.KRoll, DamageModel.ZRoof, 0, b, 3f + 2f * b, 0.1f)).ToArray();
                 Check(DamageGlass.Level(roll[0].panes.x) is 1 or 2 && DamageGlass.Level(roll[1].panes.x) == 2 && DamageGlass.Level(roll[2].panes.x) == 3,

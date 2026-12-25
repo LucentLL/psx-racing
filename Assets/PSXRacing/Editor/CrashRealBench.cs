@@ -462,7 +462,7 @@ namespace PSXRacing.EditorTools
             Clear();
             Saloon(P + R * 0.6f, F);
             var go = Quaternion.AngleAxis(7f, Vector3.up) * F;
-            yield return Stand(P + R * 0.6f - R * (box.size.x * 0.5f + sedan.colliderSize.x * 0.5f + 0.75f) - F * 4.2f, go);
+            yield return Stand(P + R * 0.6f - R * (box.size.x * 0.5f + sedan.colliderSize.x * 0.5f + 0.75f) - F * 6.6f, go);      // (meets it at its doors, not at its nose)
             Say("SCRAPE: the R33 at 16 m/s (36 mph), 7 degrees off, along the standing saloon's left side");
             Picture("scrape_r33_1before", car.transform, FR, At, 34f, other); Picture("scrape_saloon_1before", other.transform, SL, Mid, 38f, car.gameObject);
             CrashShape.Press.Told = new List<string>();
