@@ -61,6 +61,12 @@ namespace PSXRacing.LifeSim
         static bool maybeFiles = true;
         static readonly List<string> folded = new List<string>();
         static LifeState foldedInto;
+        /// <summary>DAMAGE-1224: what this career has been given since it was loaded, "car/hit". The car's own history is the
+        /// rule; this holds where a history was wiped or is full (HistoryMax) while the file still waits for the next save.</summary>
+        static readonly HashSet<string> booked = new HashSet<string>();
+        static LifeState bookedIn;
+        static readonly HashSet<string> told = new HashSet<string>();
+        static void Dropped(string key, string why) { if (told.Add(key)) Debug.Log("[DamageBank] damage dropped: " + why); }
         static readonly Dictionary<string, float> legBody = new Dictionary<string, float>();
 
         static string Safe(string s)
@@ -196,12 +202,35 @@ namespace PSXRacing.LifeSim
                 catch (Exception e) { Debug.LogWarning("[DamageBank] unreadable damage file " + p + ": " + e.Message); }
                 if (f == null) continue;
                 var car = s.FindCar(f.carId);
-                if (car != null && f.incidents != null)
-                    foreach (var r in f.incidents) if (ApplyIncident(s, car, r)) merged++;
+                if (bookedIn != s) { booked.Clear(); bookedIn = s; }
+                if (car == null) Dropped(p, $"{f.carId} is no longer in this career ({(f.incidents != null ? f.incidents.Count : 0)} hits)");
+                else if (f.incidents != null)
+                    foreach (var r in f.incidents)
+                    {
+                        if (r == null) continue;
+                        string key = f.carId + "/" + r.hitId;
+                        if (booked.Contains(key))
+                        {
+                            if (car.history == null || !car.history.Exists(e => e != null && e.hitId == r.hitId))
+                                Dropped(key, $"hit {r.hitId} was already booked onto {f.carId}");
+                            continue;
+                        }
+                        if (ApplyIncident(s, car, r)) { merged++; booked.Add(key); }
+                    }
                 if (!folded.Contains(p)) folded.Add(p);
                 foldedInto = s;
             }
             return merged;
+        }
+
+        /// <summary>A car that has just come into being has no crash behind it: a damage file that waits under its id is an
+        /// earlier car's (another career's, a test run's) and goes, or the new car would stand there with that one's dents.</summary>
+        public static void NewCar(LifeState s, string id)
+        {
+            if (!maybeFiles || !LifeSimManager.Persists || string.IsNullOrEmpty(id) || s != null && s.FindCar(id) != null) return;
+            if (Files().Length == 0) { maybeFiles = false; return; }
+            int n = DropFiles(id);
+            if (n > 0) Dropped("new/" + id + "/" + n, $"{n} file(s) of an earlier car waited for the new {id}");
         }
 
         /// <summary>LifeSimManager.Save, once the career is on disk: the files
