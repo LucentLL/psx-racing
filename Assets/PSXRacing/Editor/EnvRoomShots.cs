@@ -228,7 +228,15 @@ namespace PSXRacing.EditorTools
                             LifeHomeScreen.PcOnline = false;
                         }
                         // garage (MY CARS), carmenu, repairs, inspect, rivals: the tab as it opens, with his car
-                        else LifeHomePreview.Shoot(Out, label, p, garageCar: st.activeCar, sizes: Sizes, probe: NavScrollPreview_);
+                        // ("@shop": the car stands at the mechanic's and he with it, so the work is done there)
+                        else
+                        {
+                            bool shop = p.EndsWith("@shop"); string page = shop ? p.Substring(0, p.Length - 5) : p;
+                            label = $"page_{page}{(shop ? "_shop" : "")}_{hs}_{tag}";
+                            if (shop) { st.cars[0].standAt = "mechanic"; HomeCalls.TaxiToPlace(st, Places.ById("mechanic"), "service"); LifeSimManager.Save(); }
+                            try { LifeHomePreview.Shoot(Out, label, page, garageCar: st.activeCar, sizes: Sizes, probe: NavScrollPreview_); }
+                            finally { if (shop) { HomeCalls.TaxiVisitOrd = -1; st.cars[0].standAt = ""; LifeSimManager.Save(); } }
+                        }
                     }
                 }
             }

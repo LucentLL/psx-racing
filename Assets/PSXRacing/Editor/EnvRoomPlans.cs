@@ -453,7 +453,7 @@ namespace PSXRacing.EditorTools
             var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-12.6f, -0.02f, 0f), new Vector2(10f, 60f), 0f, 90f);
             Light(lot, 0.2f);
             // over the door outside: the sodium lamp every shop had, or the night in the open door is a black hole
-            p.Lamp(new Vector3(-8.1f, 3.75f, 0f), new Vector2(0.3f, 0.5f), new Color(1f, 0.62f, 0.27f), 16f, new Vector3(-0.45f, -1f, 0f).normalized);
+            p.Lamp(new Vector3(-8.1f, 3.75f, 0f), new Vector2(0.3f, 0.5f), new Color(1f, 0.62f, 0.27f), 70f, new Vector3(-0.45f, -1f, 0f).normalized);
 
             p.tune = m =>
             {

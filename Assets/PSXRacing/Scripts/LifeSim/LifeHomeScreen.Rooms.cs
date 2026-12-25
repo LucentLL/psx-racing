@@ -27,7 +27,7 @@ namespace PSXRacing.LifeSim
                 case "service":
                 case "repairs":
                 case "inspect":
-                case "inspectfocus": return CarAtShop() ? "Service" : null;
+                case "inspectfocus": return CarAtShop() ? "Service" : CarWhere.Away(S, WorkCar) ? null : "Home";
                 // MY CARS and a car's own page: at home, or on the mechanic's floor while it is there
                 case "garage":
                 case "carmenu":
@@ -40,7 +40,11 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
-        /// <summary>The player is at the mechanic's counter with the car (or by taxi): the work is done there, not at home.</summary>
-        bool CarAtShop() => tab == "service" || CarWhere.CounterRefusal(S, S.ActiveCar, CarWhere.VenueMechanic) == null;
+        /// <summary>The car these pages are about: the one on the stage, else the one he drives.</summary>
+        OwnedCar WorkCar => roomCar ?? S.ActiveCar;
+
+        /// <summary>The car stands at the mechanic's (he may be there with it, or have had it towed). The page of prices opened from home
+        /// says "drive it there": then the picture must not have it there already.</summary>
+        bool CarAtShop() => CarWhere.StandVenue(S, WorkCar) == CarWhere.VenueMechanic || CarWhere.CounterRefusal(S, WorkCar, CarWhere.VenueMechanic) == null;
     }
 }
