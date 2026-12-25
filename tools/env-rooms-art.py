@@ -281,12 +281,12 @@ def yard(name):
                     reach = w * (1.18 - t) * 1.7 * s * rng.uniform(0.25, 1.1); up = rng.normal(0.1, 0.33); cx, cy = at(x + reach + rng.normal(0, 0.25), h * t + up, L); r = rng.uniform(0.12, 0.34) * 11.91 / L * PPM * K
                     g = rng.uniform(0.82, 1.08) + 0.22 * up; d.ellipse([cx - r * 1.5, cy - r, cx + r * 1.5, cy + r], fill=tuple(int(np.clip(v * g, 0, 255)) for v in col))
     L = 60.0; a, b = -39.6, -28.1                                                              # the house: gable toward us, clapboards, two windows upstairs
-    d.polygon([at(a, 0, L), at(a, 5.6, L), at((a + b) / 2, 8.3, L), at(b, 5.6, L), at(b, 0, L)], fill=(186, 184, 172))
+    d.polygon([at(a, 0, L), at(a, 5.6, L), at((a + b) / 2, 8.3, L), at(b, 5.6, L), at(b, 0, L)], fill=(132, 143, 146))
     for i in range(46):
         h = i * 0.18
         if h > 5.6: k = (h - 5.6) / 2.7 * (b - a) / 2; p, q = at(a + k, h, L), at(b - k, h, L)
         else: p, q = at(a, h, L), at(b, h, L)
-        d.line([p, q], fill=(166, 164, 153), width=K)
+        d.line([p, q], fill=(113, 123, 127), width=K)
     o = 0.45; m = (a + b) / 2
     for s, e in ((a - o, m), (b + o, m)): d.line([at(s, 5.6 - o * 0.5, L), at(e, 8.45, L)], fill=(222, 221, 214), width=int(0.24 * 11.91 / L * PPM * K)); d.line([at(s, 5.85 - o * 0.5, L), at(e, 8.72, L)], fill=(74, 72, 72), width=int(0.30 * 11.91 / L * PPM * K))
     wins = [(a + 3.1, 4.7), (b - 3.1, 4.7)]

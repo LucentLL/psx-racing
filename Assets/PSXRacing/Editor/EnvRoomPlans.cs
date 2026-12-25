@@ -721,7 +721,7 @@ namespace PSXRacing.EditorTools
             // two shop lights over the car, a third over the bench
             var tube = new Color(0.99f, 1f, 0.945f);
             foreach (float x in new[] { -1.8f, 1.8f }) Tubes(p, x, 2.75f, 0.2f, 2.44f, false, 0.10f, tube, 9f, 6f);
-            Tubes(p, -0.65f, 2.75f, 3.35f, 1.22f, true, 0.10f, tube, 9f, 6f);
+            Tubes(p, -0.65f, 2.75f, 3.20f, 1.22f, true, 0.10f, tube, 8f, 2.8f);   // (less to its sides: the wall is near)
             var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
             p.Box("Pegboard back", frame, new Vector3(-0.65f, 1.80f, 4.08f), new Vector3(2.44f, 1.24f, 0.02f));
             p.Card("Sign pegboard", Own("PegboardHome", "pegboard_home", Color.white, 0.15f), new Vector3(-0.65f, 1.80f, 4.06f), new Vector2(2.4f, 1.2f), 0f);

@@ -99,8 +99,8 @@ Shader "PSX/Room"
             float4 _RoomWinU;                    // its horizontal axis
             float4 _RoomWin0, _RoomWin1, _RoomWin2, _RoomWin3;   // openings: u0, y0, u1, y1 (metres)
             float4 _RoomWheel;                   // its wheels: half the track, front axle, rear axle (along the car), .w half a tire's width (0 = none)
-            float4 _RoomCar, _RoomCarSize;         // the car
-            float4 _RoomOutCol;                  // .w 1 = the lamps outside burn (EnvRoom.Outside) on its spot: place, yaw; half its size, .w 1 = there
+            float4 _RoomCar, _RoomCarSize;       // the car on its spot: place, yaw; half its size, .w 1 = there
+            float4 _RoomOutCol;                  // .w 1 = the lamps outside burn (EnvRoom.Outside)
             sampler2D _RoomMirror;
             float _RoomMirrorOn;
             float _RoomPanoGain;                 // the paint's panorama is held back (RoomPano.shader); the room's own polish is not

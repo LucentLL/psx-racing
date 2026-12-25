@@ -121,20 +121,18 @@ namespace PSXRacing.LifeSim
             cam.farClipPlane = 260f;
         }
 
-        /// <summary>The plate's camera in the room: the stage's own frame, but from no farther off than the wall behind it, or the doorway if that
-        /// side stands open; what is lost in distance the lens makes up. (Its own far end of 60 m cut off all that stands outside: a black band.)</summary>
+        /// <summary>The plate's camera in the room: the stage's own frame, but looking the way the room is meant to be looked at (the car is turned with
+        /// that) and from no farther off than its camera goes; what is lost in distance the lens makes up. (On the stage's own line it stood outside
+        /// the garage door, with a far end of 60 m that cut off all that is drawn out there: a black band.)</summary>
         void TailInRoom(float aspect)
         {
             PlaceTailCamera(aspect);
             var focus = rig.position + Vector3.up * (carHeight * 0.48f);
-            float d = Vector3.Distance(cam.transform.position, focus), tail = carLength * 0.5f;
-            float most = (focus.z - (room.transform.position.z + room.boxMin.z) + (room.winN.z > 0.5f ? 0.8f : -0.3f)) / Mathf.Cos(5f * Mathf.Deg2Rad);
-            float t = Mathf.Tan(StudioFov * Mathf.Deg2Rad * 0.5f);
-            if (d > most && most > tail + 0.5f)
-            {
-                t *= (d - tail) / (most - tail);
-                cam.transform.position = focus + (cam.transform.position - focus) * (most / d);
-            }
+            float d = Vector3.Distance(cam.transform.position, focus), tail = carLength * 0.5f, t = Mathf.Tan(StudioFov * Mathf.Deg2Rad * 0.5f);
+            if (d > room.camBack) { t *= (d - tail) / Mathf.Max(0.5f, room.camBack - tail); d = room.camBack; }
+            var turn = Quaternion.Euler(5f, room.camYaw, 0f);
+            cam.transform.position = focus + turn * new Vector3(0f, 0f, -d);
+            cam.transform.rotation = turn;
             cam.fieldOfView = Mathf.Min(2f * Mathf.Atan(t) * Mathf.Rad2Deg, 60f) / Mathf.Max(1f, PreviewZoom);
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 260f;

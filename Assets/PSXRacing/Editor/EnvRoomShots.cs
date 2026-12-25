@@ -183,7 +183,7 @@ namespace PSXRacing.EditorTools
                     var ms = new System.Collections.Generic.List<double>();
                     for (int i = 0; i < 60; i++) { sw.Restart(); v.TurnBy(1f); v.Tick(i * 0.016f, 0.016f); v.RenderNow(); Sync(v); ms.Add(sw.Elapsed.TotalMilliseconds); }
                     ms.Sort();
-                    line.Append($" {room} {ms[30]:F2} ms (middle of 60; worst {ms[59]:F2}), brought in {load:F0} ms, first picture {first:F0} ms, picture {v.StudioTexture.width}x{v.StudioTexture.height};");
+                    line.Append($" {room} {ms[30]:F2} ms (middle of 60; fastest {ms[0]:F2}, a tenth under {ms[6]:F2}, worst {ms[59]:F2}), brought in {load:F0} ms, first picture {first:F0} ms, picture {v.StudioTexture.width}x{v.StudioTexture.height};");
                     if (v.Room != null)
                     {
                         // the room twice: as the camera sees it, and once more without its floors for the floor's mirror

@@ -395,6 +395,7 @@ namespace PSXRacing.EditorTools
             int moved = 0;
             foreach (var r in rs) if (!Skip(r) && (dayAt[r].index != lampAt[r].index || (dayAt[r].st - lampAt[r].st).sqrMagnitude > 1e-8f)) moved++;
             if (moved > 0) throw new System.Exception($"the two bakes laid {moved} pieces out differently");
+            OneSheet(day, lamp, dayAt);
             Debug.Log($"[EnvRooms] {name} baked, {day.Count} map(s), {(System.DateTime.Now - t0).TotalMinutes:F1} min");
 
             foreach (var g in plan.blocks) Object.DestroyImmediate(g);
@@ -643,6 +644,30 @@ namespace PSXRacing.EditorTools
             if (list.Count == 0) throw new System.Exception("no light map came out of the bake (" + tag + ")");
             Debug.Log($"[EnvRooms] bake {tag}: {list.Count} map(s) {list[0].w}x{list[0].h}, brightest {list.Max(m => m.px.Max(c => c.maxColorComponent)):F2}, {(System.DateTime.Now - t0).TotalMinutes:F1} min");
             return list;
+        }
+
+        /// <summary>The lightmapper fills several small maps where one would do, and every material that has pieces in two of them is drawn twice:
+        /// they are laid side by side as one.</summary>
+        static void OneSheet(List<Map> day, List<Map> lamp, Dictionary<MeshRenderer, Seat> seats)
+        {
+            int n = day.Count, w = day.Sum(m => m.w), h = day.Max(m => m.h);
+            if (n < 2 || w > 4096 || lamp.Count != n) return;
+            for (int i = 0; i < n; i++) if (lamp[i].w != day[i].w || lamp[i].h != day[i].h) return;
+            var x0 = new int[n]; for (int i = 1; i < n; i++) x0[i] = x0[i - 1] + day[i - 1].w;
+            var sizes = day.Select(m => (m.w, m.h)).ToArray();
+            foreach (var list in new[] { day, lamp })
+            {
+                var px = new Color[w * h];
+                for (int i = 0; i < n; i++) for (int y = 0; y < list[i].h; y++) System.Array.Copy(list[i].px, y * list[i].w, px, y * w + x0[i], list[i].w);
+                list.Clear(); list.Add(new Map { px = px, w = w, h = h });
+            }
+            foreach (var r in seats.Keys.ToArray())
+            {
+                var s = seats[r]; if (s.index < 0 || s.index >= n) continue;
+                float kx = (float)sizes[s.index].w / w, ky = (float)sizes[s.index].h / h;
+                seats[r] = new Seat { index = 0, st = new Vector4(s.st.x * kx, s.st.y * ky, s.st.z * kx + (float)x0[s.index] / w, s.st.w * ky) };
+            }
+            Debug.Log($"[EnvRooms] {n} light maps laid side by side: one of {w}x{h}");
         }
 
         /// <summary>sqrt(light / range), 8 bits a channel, read as plain numbers.</summary>
