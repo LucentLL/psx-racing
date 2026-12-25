@@ -47,6 +47,29 @@ namespace PSXRacing.EditorTools
             File.Copy(path, Path.Combine(shotsRoot, "selftest.txt"), true);
         }
 
+        /// <summary>A sandbox whose Library lost the link between a script file and its class shows empty rooms and no cars (sbA,
+        /// 12-25): files that are a script, and how many of them have their class, the room's and the car's by name.</summary>
+        static bool ScriptsLinked(System.Action<string> say)
+        {
+            int files = 0, classes = 0;
+            foreach (var g in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets/PSXRacing/Scripts" }))
+            {
+                var ms = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(g));
+                files++;
+                if (ms != null && ms.GetClass() != null) classes++;
+            }
+            bool Has<T>() where T : MonoBehaviour
+            {
+                var go = new GameObject("link");
+                go.SetActive(false);
+                try { var ms = MonoScript.FromMonoBehaviour(go.AddComponent<T>()); return ms != null && !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(ms)); }
+                finally { Object.DestroyImmediate(go); }
+            }
+            bool room = Has<EnvRoom>(), car = Has<CarModelDef>(), ok = room && car && classes * 2 > files;
+            say("SCRIPTS " + files + " files, " + classes + " with their class; room " + room + ", car " + car + (ok ? "" : "  ! NOT LINKED: rooms and cars would be empty, no pictures"));
+            return ok;
+        }
+
         public static void CaptureSurvey()
         {
             string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
@@ -92,6 +115,7 @@ namespace PSXRacing.EditorTools
             LifeHomePreview.afterLayout = Look;
             try
             {
+                if (!ScriptsLinked(Say)) { EditorApplication.Exit(3); return; }
                 Say("SURVEY " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + SystemInfo.graphicsDeviceName + "  " + string.Join(" ", surveySizes.Select(x => x.name + " " + x.w + "x" + x.h)));
                 foreach (var part in parts.Split(','))
                 {
