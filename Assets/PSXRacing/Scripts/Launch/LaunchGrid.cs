@@ -14,8 +14,8 @@ namespace PSXRacing
     /// and nothing is a false start. The rivals rev, a few warm their tires, and they leave by their skill
     /// (<see cref="Rival"/>): their revs and their reaction are theirs alone and look at nobody else's place.
     ///
-    /// For every start from a standstill. Not for a parking deck's roof, a rolling start, a delivery, free roam, a tape, the title screen or a
-    /// tool's run (PSX_LAUNCHREVS=1 asks for it there). LAB row "launchrevs"; PSX_LAUNCHREVS=0: the start as PC141 had it.
+    /// For every start from a standstill with room to leave in (LaunchRows). Not for a parking deck's roof, a rolling start, a delivery,
+    /// free roam, a tape, the title screen or a tool's run (PSX_LAUNCHREVS=1 asks for it there). LAB row "launchrevs"; PSX_LAUNCHREVS=0: the start as PC141 had it.
     /// </summary>
     public static class LaunchGrid
     {
@@ -88,6 +88,13 @@ namespace PSXRacing
             rivals.Clear();
             markTurn = 0;
             live = LiveStart(TrackCatalog.At(RaceHandoff.TrackIndex), rm.RollingStart);
+            if (live)
+            {
+                var grid = new List<(Vector3, Vector3)>();
+                foreach (var c in rm.allCars) if (c != null && c.isActiveAndEnabled) grid.Add((c.transform.position, c.transform.forward));
+                live = LaunchRows.Room(grid, out float least);
+                if (!live) Debug.Log($"[LaunchGrid] the old start: somebody has only {least:0.0} m to the car ahead");
+            }
             stageLeft = live && !RaceHandoff.TestDrive ? StageSeconds : 0f;
             deaf = DeafSeconds;
             if (live) Debug.Log($"[LaunchGrid] {rm.allCars.Count} cars on their marks, staging {stageLeft:0.0} s");
@@ -96,12 +103,8 @@ namespace PSXRacing
         /// <summary>Does this start have live pedals? Everything the player is told about them (the banner, the mark on the tach)
         /// hangs on the same answer.</summary>
         public static bool LiveStart(TrackCatalog.TrackDef venue, bool rolling) =>
-            Enabled && !RoofStart(venue) && !rolling && !RaceHandoff.Delivery && !RaceHandoff.TitleScreen && !TapePlayback.Active &&
+            Enabled && !LaunchRows.OldStart(venue) && !rolling && !RaceHandoff.Delivery && !RaceHandoff.TitleScreen && !TapePlayback.Active &&
             NewGameIntro.Instance == null && !NewGameIntro.Pending;
-
-        /// <summary>A deck run DOWN starts on the roof: rows of 5.6 m with a wall behind them, a meter from bumper to bumper and no
-        /// room for more. The old start stays there, the pedals dead until GO (12-25).</summary>
-        public static bool RoofStart(TrackCatalog.TrackDef venue) => venue != null && venue.IsDeckRun && venue.deckLeg == City.DeckRun.Down;
 
         static void End()
         {
