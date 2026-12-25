@@ -604,7 +604,8 @@ Shader "PSX/Lit"
                     #define UPTOWN_SAMPLER sampler_UptownColour
                 #endif
                 float _UptownOn;
-                float _UptownOldArt;   // (1, for the pictures: the city's own wall art under the new glass and light)
+                float _UptownOldArt;   // (for the pictures. 0: the list CLT_NEW; 1: today's art everywhere under the new glass and light; 2: the new art everywhere)
+                float _UptownStoneK;  // (for the pictures. 0: CLT_STONE_K; 0.1 to 1: that much of a pale stone's tint above 0.80 is kept, 1 = as baked)
                 float _UptownRooms;   // (0: the lit panes as Codex drew them; 1: a ceiling line over a dim room, each pane its own)
                 #include "UptownDistrict.cginc"
                 // the nine towers' columns, by tower
@@ -2983,6 +2984,7 @@ Shader "PSX/Lit"
               #ifdef UPTOWN_WALL
                 // the nine towers (1..9; another column's art, its bays kept whole), and every wall of the district (0 or 1)
                 float tower = _UptownOn > 0.5 && towerID <= 9.0 && facMetal < 0.5 ? towerID : 0.0;
+                tower *= _UptownOldArt > 1.5 ? 1.0 : _UptownOldArt > 0.5 ? 0.0 : UPTOWN_NEW[(int)tower];
                 [branch] if (tower > 0.5)
                 {
                     // Adapt a change of layout to the target bay count without changing the base mesh.
@@ -3004,8 +3006,8 @@ Shader "PSX/Lit"
                     facHome = tower == 7.0 || tower == 8.0 ? 1.0 : 0.0;
                 }
                 float district = _UptownOn > 0.5 && hostID > 0.5 && facMetal < 0.5 ? 1.0 : 0.0;
-                float wallSlice = tower > 0.5 ? tower : district*CLT_COL[(int)clamp(facCol,0.0,15.0)];
-                wallSlice *= 1.0-step(0.5,_UptownOldArt);
+                float wallSlice = tower > 0.5 ? tower : district*step(9.5,hostID)*CLT_COL[(int)clamp(facCol,0.0,15.0)];
+                wallSlice *= tower > 0.5 || _UptownOldArt > 1.5 ? 1.0 : _UptownOldArt > 0.5 ? 0.0 : CLT_NEW[(int)clamp(facCol,0.0,15.0)];
               #endif
                 float facFlood = facLed - 4.0 * step(3.5, facLed);
                 // (BLDGCLT 12-23) a home, dark and "metal" at once: a plant's steel window (CityMeshes.LgSteel), lit whole or not at all
@@ -4073,6 +4075,9 @@ Shader "PSX/Lit"
                     float joint = PSXPulseBox(stoneY,0.033,stoneFw), lip = PSXPulseBox(stoneY+0.022,0.022,stoneFw);
                     float tone = (CltHash(float2(floor(stoneY),facKey))-0.5)*0.11*saturate(1.6-2.0*stoneFw);
                     tex.rgb *= (1.0+tone)*(1.0-0.58*joint)*(1.0+0.16*lip);
+                    // (the pale stones were chosen in a test box that drew them at 0.43 of their albedo: held back here, no new tiles)
+                    float stoneHi = max(max(i.facade.r,i.facade.g),max(i.facade.b,1e-3));
+                    tex.rgb *= min(1.0,(0.80+(stoneHi-0.80)*(_UptownStoneK > 0.05 ? _UptownStoneK : CLT_STONE_K))/stoneHi);
                 }
                 // THE ROLL-UP DOOR (it carries the kit's DarkDoor tint and the empty descriptor): gray steel in slats of 0.10 m, each round
                 // at its top and in shade at its foot, filtered as the courses are.
@@ -5051,9 +5056,12 @@ Shader "PSX/Lit"
                         // (the pane's own tilt only: with the wall's relief in it the mirrored windows were frayed at every edge)
                         float3 ray = reflect(-V,normalize(Ngeo+0.14*(Np-N)));
                         float h = max(facYF,0.0)*WIN_STOREY_M;
-                        if(eyeDist<CLT_MIRROR_M) glassCol=CltMirror(glassCol,hostID,i.wpos.xz,h,ray,eyeDist,dayK,
-                            saturate(_PSXWinOccupancy.x/WIN_OCC_NIGHT));
-                        glassCol = CltPane(glassCol,hostID,float2(bX,sF),float2(bXw,sFw),h,dayK,facKey);
+                        // (a plain window mirrors a third of what coated glass does; column 3's mask takes a window air conditioner for glass: none there)
+                        float share = lerp(saturate(0.30+1.4*fres),1.0,curtain)*step(0.5,abs(facCol-3.0));
+                        if(eyeDist<CLT_MIRROR_M && share>0.01) glassCol=CltMirror(glassCol,hostID,i.wpos.xz,h,ray,eyeDist,dayK,
+                            saturate(_PSXWinOccupancy.x/WIN_OCC_NIGHT), share);
+                        // (today's art has its own blinds and curtains)
+                        if(wallSlice > 0.5) glassCol = CltPane(glassCol,hostID,float2(bX,sF),float2(bXw,sFw),h,dayK,facKey);
                     }
                   #endif
                     glassCol = lerp(glassCol, glassCol * 0.45 + light * (FST_BLIND_LIN * (1.0 - F)), blind);
@@ -5104,6 +5112,11 @@ Shader "PSX/Lit"
                         float3 foyer = lerp(CLT_WARM,FAC_WIN_TUBE,step(0.73,suite));
                         float openK = lerp(0.10,1.0,step(0.35,suite));
                         lit += mask*foyer*inside*openK*nearK*(0.16+0.84*_PSXNight);
+                    }
+                    else if (_UptownOn > 0.5 && i.fac.z < -8000.0 && facMetal < 0.5)
+                    {
+                        // a stone rib or belt in the same light as the wall it stands on (it carries no row, so no district of its own)
+                        lit = lit*1.07 + tex.rgb*saturate(0.61+Ngeo.x*0.33-Ngeo.z*0.19)*0.095*FacDay();
                     }
                   #endif
                 }

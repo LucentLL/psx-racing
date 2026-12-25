@@ -49,6 +49,34 @@ namespace PSXRacing.EditorTools
             if (bad > 0 || n == 0) throw new System.Exception("UptownTiles: " + bad + " tiles differ");
         }
 
+        /// <summary>What a rib, a ledge and a stone part bring along in finished tiles (no graphics card): color, normal against the triangle's own, uv,
+        /// and the nine towers' places. PSX_UP_TILES = folder.</summary>
+        public static void RunUptownRibs()
+        {
+            var I = CultureInfo.InvariantCulture; string at = System.Environment.GetEnvironmentVariable("PSX_UP_TILES"); var map = CityMap.Get(); var log = new StringBuilder();
+            for (int n = 1; n <= UptownFacades.Towers; n++) { var f = map.footprints.FirstOrDefault(x => !(x.part && x.outline >= 0) && UptownFacades.Tower(x) == n); if (f != null) log.Append(string.Format(I, "tower {0}: {1:0.0}, {2:0.0}\n", n, f.centre.x, f.centre.y)); }
+            var by = new SortedDictionary<string, (int n, float dot, float min, float up, Vector2 lo, Vector2 hi, Vector4 fac, Vector3 at, Vector3 nn)>();
+            foreach (var file in Directory.GetFiles(at, "t*_*.bin"))
+            {
+                var xz = Path.GetFileNameWithoutExtension(file).Substring(1).Split('_'); var d = CityTileCache.Read(at, int.Parse(xz[0], I), int.Parse(xz[1], I), false); if (d == null || d.error != null) throw new System.Exception(file + ": " + (d == null ? "none" : d.error)); var tm = CityTileCache.Apply(d); var m = tm.buildings; if (m == null) continue;
+                var v = m.vertices; var nn = m.normals; var c = m.colors32; var uv = m.uv; var fac = new List<Vector4>(); m.GetUVs(1, fac); if (c.Length != v.Length || fac.Count != v.Length) continue;
+                for (int sub = 0; sub < m.subMeshCount; sub++)
+                {
+                    var t = m.GetTriangles(sub);
+                    for (int i = 0; i < t.Length; i += 3)
+                    {
+                        int a = t[i]; bool rib = fac[a].z < -8000f, part = !rib && (c[a].a >> 5) == 7 && (c[a].r & 1) == 0; if (!rib && !part) continue;
+                        var tn = Vector3.Cross(v[t[i + 1]] - v[a], v[t[i + 2]] - v[a]).normalized; float dot = nn.Length == v.Length ? Vector3.Dot(tn, nn[a]) : -9f;
+                        string key = $"sub {sub} {(rib ? fac[a].z < -8196f ? "ledge" : "rib  " : "part ")} color {c[a].r},{c[a].g},{c[a].b},{c[a].a}"; if (part) key = $"sub {sub} part, all colors";
+                        if (!by.TryGetValue(key, out var q)) q = (0, 0f, 9f, 0f, uv[a], uv[a], fac[a], v[a] + tm.origin, nn.Length == v.Length ? nn[a] : default);
+                        q.n++; q.dot += dot; q.min = Mathf.Min(q.min, dot); if (Mathf.Abs(tn.y) > 0.5f) q.up++; for (int k = 0; k < 3; k++) { q.lo = Vector2.Min(q.lo, uv[t[i + k]]); q.hi = Vector2.Max(q.hi, uv[t[i + k]]); } by[key] = q;
+                    }
+                }
+            }
+            foreach (var k in by) log.Append(string.Format(I, "{0}: {1} triangles, normal along the triangle {2:0.000} mean {3:0.000} worst, {4} level, uv {5} to {6}, first fac {7} at {8} normal {9}\n", k.Key, k.Value.n, k.Value.dot / k.Value.n, k.Value.min, k.Value.up, k.Value.lo, k.Value.hi, k.Value.fac, k.Value.at, k.Value.nn));
+            Debug.Log("[UptownRibs]\n" + log); string outp = System.Environment.GetEnvironmentVariable("PSX_UP_OUT"); if (!string.IsNullOrEmpty(outp)) File.WriteAllText(outp, log.ToString());
+        }
+
         /// <summary>The street posts of tiles in FILES against what those tiles draw, the neighbors' meshes too - no road model, no footprints: on a triangle of a road
         /// mesh (pavement, paint, crosswalks; within half a metre of its height), within 0.8 m of a bench, bin, planter or statue, within 1.0 m of a drawn wall at
         /// chest height, and under 4 m from another street post. PSX_UP_TILES = folders, | between them; PSX_UP_OUT = a file with a line a finding.</summary>
@@ -377,6 +405,12 @@ namespace PSXRacing.EditorTools
                 CityPropKit.Prime(); UptownFacades.Look = true; UptownFacades.Sync();
                 Say($"scene open; tier {UptownFacades.Tier} on {SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}; HD wanted {TextureHD.Want}");
                 if (UptownFacades.Tier != 2) throw new System.Exception("the HD wall arrays are not on (kit staged? PSX_HD=1?)");
+                // (a material whose column 7 parts are on with their texture gone draws every rib, pier and cornice at 0.43 of its light: no picture of it counts)
+                foreach (var m in Resources.FindObjectsOfTypeAll<Material>().Where(m => m.HasProperty("_FacadePartsOn") && m.IsKeywordEnabled("PSX_FACADE")))
+                {
+                    bool partsOn = m.GetFloat("_FacadePartsOn") > 0.5f, there = m.GetTexture("_FacadeParts") != null; Say($"PARTS {m.name}: {(partsOn ? "on" : "off")}, texture {(there ? "there" : "none")}, main {(m.mainTexture == null ? "none" : m.mainTexture.name)}");
+                    if (partsOn && !there) throw new System.Exception("column 7's parts are on without their texture in " + m.name);
+                }
 
                 // the places: a road and a side of it, the eye over the road surface that stands there
                 var places = new List<(string id, Vector2 at, string road, bool east, float yaw, float up, float fov)>();
@@ -384,6 +418,7 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < 9; i++)
                 {
                     var at = Vector2.Lerp(from, to, 0.015f + 0.97f * i / 8f); places.Add(("drive" + i, at, "Tryon", true, 0f, 0.09f, 62f));
+                    places.Add(("foot" + i + "l", at, "Tryon", true, -52f, 0.02f, 62f)); places.Add(("foot" + i + "r", at, "Tryon", true, 52f, 0.02f, 62f));   // the ground floors, at a driver's eye
                     if (i % 2 == 1) { places.Add(("block" + i + "l", at, "Tryon", true, -54f, 0.16f, 62f)); places.Add(("block" + i + "r", at, "Tryon", true, 54f, 0.16f, 62f)); }
                 }
                 void Ph(string id, double la, double lo, string road, float up) => places.Add((id, LL(la, lo), road, false, 0f, up, 50f));
@@ -430,23 +465,23 @@ namespace PSXRacing.EditorTools
                     }
                 }
 
-                bool noMirror = false, rooms = false, keep = false; Texture mass = null;
+                bool noMirror = false, rooms = false; float art = 0f, light = 0f, stoneK = 0f; Texture mass = null;
                 void At(int hour)
                 {
                     RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = (int)Weather.Clear; TimeOfDay.Apply(hour, sun);
                     var g = Object.FindAnyObjectByType<PSXGlobals>(); if (g != null) g.Apply();
                     NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UptownFacades.Sync();
-                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f); Shader.SetGlobalFloat("_UptownOldArt", keep ? 1f : 0f);
+                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f); Shader.SetGlobalFloat("_UptownOldArt", art); Shader.SetGlobalFloat("_PSXIdMask", light); Shader.SetGlobalFloat("_UptownStoneK", stoneK);
                     if (Env("RELIEF", "") != "") Shader.SetGlobalFloat("_PSXHDFrame", Env("RELIEF", "") == "1" ? 1f : 0f);   // (street5-1225's cure of the mirrored relief, where the shader has it)
                     if (mass != null) Shader.SetGlobalTexture("_UptownMass", noMirror ? Texture2D.blackTexture : mass);   // (no box in it: every pane keeps its own look)
                 }
-                // PSX_UP_PASSES = "spots@hours@states;.." one after the other in one start; a state "nomirror" = new without the traced neighbors in the panes, "rooms" = new with a ceiling line in the lit offices, "keep" = new light and glass over today's wall art
+                // PSX_UP_PASSES = "spots@hours@states;.." one after the other in one start; a state "nomirror" = new without the traced neighbors in the panes, "rooms" = new with a ceiling line in the lit offices, "keep" = new light and glass over today's wall art, "all" = the new art on every wall, "sun" and "albedo" = the light taken apart (PSX/Lit _PSXIdMask 5 and 6)
                 string passes = Env("PASSES", ""); if (passes.Length == 0) passes = Env("SPOTS", "") + "@" + Env("HOURS", "noon,night") + "@" + Env("STATES", "new,old"); string stoodUp = "";
                 foreach (var (pass, state) in passes.Split(';').SelectMany(x => { var q = x.Split('@'); return q[2].Split(',').Select(st => (q, st)); }))
                 {
                     only = pass[0].Split(',').Where(x => x.Length > 0).ToArray(); hours = pass[1].Split(','); Say($"pass {string.Join("@", pass)}: {state}");
                     places = only.Length == 0 ? every : only.SelectMany(Ids).Select(id => every.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
-                    bool fresh = state != "old"; noMirror = state == "nomirror"; rooms = state == "rooms"; keep = state == "keep"; string folder = Env(state == "out" ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state == "out" ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
+                    bool fresh = state != "old"; noMirror = state == "nomirror"; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state == "out" ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state == "out" ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
                     int Have() => folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "t*_*.bin").Length : 0;
                     while (Have() < all && wait.Elapsed.TotalMinutes < 12) System.Threading.Thread.Sleep(2000);   // (they may still be building beside this run)
                     if (Have() < all) throw new System.Exception($"{Have()} of {all} tiles in {folder}"); if (wait.Elapsed.TotalSeconds > 1) System.Threading.Thread.Sleep(3000);
@@ -494,18 +529,20 @@ namespace PSXRacing.EditorTools
                         }
                         else if (s.id.StartsWith("tower"))
                         {
-                            int n = s.id[5] - '0'; q = t = default; float best = float.MaxValue; var f = map.footprints.FirstOrDefault(x => !(x.part && x.outline >= 0) && UptownFacades.Tower(x) == n);
+                            int n = s.id[5] - '0'; bool seen = n != 6 && n != 8; q = t = default; float best = float.MaxValue; var f = map.footprints.FirstOrDefault(x => !(x.part && x.outline >= 0) && UptownFacades.Tower(x) == n);
                             if (f == null) { Say(s.id + ": not on the map"); continue; }
                             for (int i = 0; i <= 60; i++)
                                 {
-                                    var at = Vector2.Lerp(from, to, i / 60f); if (!Snap(map, at, "Tryon", out var e1, out float a1, out bool n1) || !n1) continue;
+                                    // (the two that Tryon does not see: from any street within 250 m)
+                                    var at = seen ? Vector2.Lerp(from, to, i / 60f) : f.centre + new Vector2(Mathf.Cos(i * 0.7f), Mathf.Sin(i * 0.7f)) * (90f + i * 2.5f);
+                                    if (!Snap(map, at, seen ? "Tryon" : "", out var e1, out float a1, out bool n1) || seen && !n1) continue;
                                     var c = e1.PointAt(a1); float off = Mathf.Abs((c - f.centre).magnitude - 130f); if (off >= best) continue;
                                     var top = new Vector3(f.centre.x, 0f, f.centre.y); var down = Physics.RaycastAll(new Vector3(c.x, 400f, c.y), Vector3.down, 600f); if (down.Length == 0) continue;
                                     var low1 = down.OrderBy(h => h.point.y).First().point + Vector3.up * 1.3f; top.y = low1.y + 45f;
                                     if (Physics.Raycast(low1, top - low1, out var hit, 600f) && (new Vector2(hit.point.x, hit.point.z) - f.centre).magnitude > 60f) continue;
                                     best = off; q = c; t = (f.centre - c).normalized; aim = top;
                                 }
-                            if (best == float.MaxValue) { Say(s.id + ": not in sight from Tryon"); continue; }
+                            if (best == float.MaxValue) { Say(s.id + ": not in sight from a street"); continue; }
                         }
                         else
                         {
