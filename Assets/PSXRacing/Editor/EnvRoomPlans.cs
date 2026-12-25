@@ -20,7 +20,7 @@ namespace PSXRacing.EditorTools
             switch (name)
             {
                 case "Showroom": return new Plan { name = name, pack = "Showroom", texelsPerMetre = 30f, lampAtCar = 0.62f, big = { "Floor_01", "Floor_INT_02" } };
-                case "Service": return new Plan { name = name, pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.74f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
+                case "Service": return new Plan { name = name, plainInMirror = "Ceiling_0", pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.74f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
                 case "Garage": return new Plan { name = name, pack = "Underground", texelsPerMetre = 18f, lampAtCar = 0.55f, big = { "Floor", "Wall_02", "Pillar_04" } };
                 case "Home": return new Plan { name = name, pack = "Service", texelsPerMetre = 40f, lampAtCar = 0.42f, big = { "Floor" } };
             }
@@ -367,6 +367,8 @@ namespace PSXRacing.EditorTools
             r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -7.25f;
             r.wins = new[] { new Vector4(-2.5f, 0f, 2.5f, 3.35f) };
             r.lampsByDay = 1f; r.streetTurn = 26f;
+            // the lamp over the door outside and one on a pole towards the street
+            r.outLamps = new[] { new Vector4(-7.9f, 3.75f, 0f, 60f), new Vector4(-21f, 8f, 4f, 110f) };
             p.repaint["Ceiling_01"] = "deck_service";
             p.Shell(new Vector3(-7.62f, -0.55f, -9.15f), new Vector3(11.65f, 4.54f, 9.65f), "-x");
             // the street side again round its open bay, a hand outside it
@@ -452,8 +454,8 @@ namespace PSXRacing.EditorTools
 
             var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-12.6f, -0.02f, 0f), new Vector2(10f, 60f), 0f, 90f);
             Light(lot, 0.2f);
-            // over the door outside: the sodium lamp every shop had, or the night in the open door is a black hole
-            p.Lamp(new Vector3(-8.1f, 3.75f, 0f), new Vector2(0.3f, 0.5f), new Color(1f, 0.62f, 0.27f), 70f, new Vector3(-0.45f, -1f, 0f).normalized);
+            // (what comes in over the sill from the lamp outside; the lot itself takes it from r.outLamps)
+            p.Lamp(new Vector3(-8.1f, 3.75f, 0f), new Vector2(0.3f, 0.5f), new Color(1f, 0.62f, 0.27f), 16f, new Vector3(-0.45f, -1f, 0f).normalized);
 
             p.tune = m =>
             {
@@ -466,6 +468,7 @@ namespace PSXRacing.EditorTools
                 if (m.name.StartsWith("GarageDoor")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.35f); }
                 if (m.name.StartsWith("Tube_1M")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.4f); m.SetColor("_Color", new Color(0.82f, 0.84f, 0.85f)); m.SetFloat("_Fill", 0.14f); }
                 if (m.name == "RoofSteel") m.SetFloat("_Fill", 0.16f);
+                if (m.name == "LotAsphalt") m.SetFloat("_Outside", 1f);
                 if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.15f, 1.94f, 1f)); m.SetFloat("_EmitDown", 1f); }
             };
         }
