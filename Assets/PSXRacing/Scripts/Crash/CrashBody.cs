@@ -140,7 +140,7 @@ namespace PSXRacing
                 return true;
             }
             var body = Wears(f);
-            if (body == null || !body.isReadable) { if (c != null) c.Straighten(); return false; }
+            if (body == null || !body.isReadable || def != null && !CrashSource.Fits(def.key)) { if (c != null) c.Straighten(); return false; }
             if (c == null) { c = f.gameObject.AddComponent<CrashBody>(); c.filter = f; c.rend = f.GetComponent<Renderer>(); }
             c.mine = mine;
             c.toBox = meshToBox;

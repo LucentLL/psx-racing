@@ -112,6 +112,19 @@ namespace PSXRacing
         public Vector3[] coverPos, coverNrm;
         public int[] coverNear;
 
+        /// <summary>
+        /// THE CARS WHOSE BENT BODY HAS BEEN SEEN AND JUDGED (coordinator, 12-25: "a mixed state is fine, a bad looking car is not").
+        /// A name here: the new shape. Any other: the dents of before, whatever its mesh allows. PSX_CRASH_FITS=all: every readable
+        /// one (a bench).
+        /// </summary>
+        static readonly HashSet<string> fits = new HashSet<string>
+        {
+            "gtr_97", "sedan_98", "coupe_88", "fastback_96", "viper_gts",
+            "test5a_popup", "test5b_nose",      // (the converter's own test bodies, in no catalog)
+        };
+        static readonly bool allFit = Environment.GetEnvironmentVariable("PSX_CRASH_FITS") == "all";
+        public static bool Fits(string key) => key == null || allFit || fits.Contains(key);
+
         static readonly Dictionary<Mesh, CrashSource> made = new Dictionary<Mesh, CrashSource>();
 
         /// <summary>The source of a body mesh; null when the mesh cannot be read (its importer's Read/Write flag:
@@ -121,7 +134,7 @@ namespace PSXRacing
         /// a small loose shell and where the windows are is asked of the whole car.
         public static CrashSource Of(Mesh m, Mesh covers, bool now, Mesh whole = null, CarModelDef def = null)
         {
-            if (m == null || !m.isReadable) return null;
+            if (m == null || !m.isReadable || def != null && !Fits(def.key)) return null;
             if (Application.isMobilePlatform) EdgeM = 0.14f;
             if (made.TryGetValue(m, out var s))
             {
@@ -1093,6 +1106,24 @@ namespace PSXRacing
                 floor = 0.66f, foldY = 0.535f, foldK = 0.010f,
                 side = new[] { new Vector2(1.08f, 0.714f), new Vector2(1.30f, 0.708f), new Vector2(1.40f, 0.697f), new Vector2(1.50f, 0.686f), new Vector2(1.60f, 0.680f), new Vector2(1.70f, 0.667f), new Vector2(1.90f, 0.663f), new Vector2(2.02f, 0.650f) },
                 front = new[] { new Vector2(0f, 2.221f), new Vector2(0.19f, 2.214f), new Vector2(0.307f, 2.196f), new Vector2(0.404f, 2.146f), new Vector2(0.42f, 2.136f), new Vector2(0.557f, 2.043f), new Vector2(0.65f, 2.000f), new Vector2(0.72f, 1.965f) },
+            },
+            ["coupe_88"] = new HoodLine
+            {
+                floor = 0.6f, foldY = 0.475f, foldK = 0.008f,
+                side = new[] { new Vector2(0.9f, 0.7f), new Vector2(1.6f, 0.7f), new Vector2(1.75f, 0.692f), new Vector2(1.9f, 0.68f), new Vector2(1.97f, 0.675f) },
+                front = new[] { new Vector2(0f, 2.088f), new Vector2(0.1f, 2.086f), new Vector2(0.2f, 2.078f), new Vector2(0.3f, 2.068f), new Vector2(0.4f, 2.053f), new Vector2(0.5f, 2.025f), new Vector2(0.55f, 2.005f), new Vector2(0.62f, 1.975f), new Vector2(0.68f, 1.945f) },
+            },
+            ["fastback_96"] = new HoodLine
+            {
+                floor = 0.55f, foldY = 0.384f, foldK = 0.006f,
+                side = new[] { new Vector2(0.89f, 0.695f), new Vector2(1.4f, 0.692f), new Vector2(1.818f, 0.69f) },
+                front = new[] { new Vector2(0f, 2.035f), new Vector2(0.15f, 2.03f), new Vector2(0.3f, 2.02f), new Vector2(0.386f, 2.013f), new Vector2(0.392f, 1.818f), new Vector2(0.695f, 1.815f) },
+            },
+            ["viper_gts"] = new HoodLine
+            {
+                floor = 0.5f, foldY = 0.478f, foldK = 0.01f,
+                side = new[] { new Vector2(0.5f, 0.8f), new Vector2(0.9f, 0.805f), new Vector2(1.3f, 0.83f), new Vector2(1.6f, 0.85f) },
+                front = new[] { new Vector2(0f, 1.975f), new Vector2(0.1f, 1.968f), new Vector2(0.2f, 1.952f), new Vector2(0.3f, 1.93f), new Vector2(0.38f, 1.905f), new Vector2(0.395f, 1.88f), new Vector2(0.5f, 1.785f), new Vector2(0.6f, 1.695f), new Vector2(0.7f, 1.632f), new Vector2(0.8f, 1.59f), new Vector2(0.86f, 1.588f) },
             },
         };
         public static HoodLine For(string key) => key != null && known.TryGetValue(key, out var h) ? h : null;
