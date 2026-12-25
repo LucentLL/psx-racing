@@ -27,7 +27,7 @@ Remove-Item "$proj\PSXRacing_launch_play_check.txt" -ErrorAction SilentlyContinu
 Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\launchplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
     "-batchmode","-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.LaunchPlayCheck.Run",
-    "-logFile","$proj\launchplay.log","-accept-apiupdate") | Out-Null
+    "-logFile","$proj\launchplay.log","-accept-apiupdate","-job-worker-count","4") | Out-Null
 
 Select-String -Path "$proj\launchplay.log" -Pattern "error CS" | Select-Object -First 15 | ForEach-Object { $_.Line }
 if (Test-Path "$proj\PSXRacing_launch_play_check.txt") {
