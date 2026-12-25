@@ -66,13 +66,21 @@ namespace PSXRacing.City
         /// <summary>Does a filler lie along this piece of a lot's edge, on its land side?</summary>
         static bool FillerAlong(CityMap map, Vector2 a, Vector2 b, Vector2 outw)
         {
-            float x0 = Mathf.Min(a.x, b.x) - 0.3f, x1 = Mathf.Max(a.x, b.x) + 0.3f, z0 = Mathf.Min(a.y, b.y) - 0.3f, z1 = Mathf.Max(a.y, b.y) + 0.3f;
+            float x0 = Mathf.Min(a.x, b.x) - 1f, x1 = Mathf.Max(a.x, b.x) + 1f, z0 = Mathf.Min(a.y, b.y) - 1f, z1 = Mathf.Max(a.y, b.y) + 1f;   // (an older outline overlaps the surveyed lot by a foot or two)
             foreach (int li in tileLots) { var L = map.lots[li]; if (L.filler && L.box.z >= x0 && L.box.x <= x1 && L.box.w >= z0 && L.box.y <= z1) return true; }
             return false;
         }
-        static bool OnFiller(CityMap map, Vector2 q)
+        /// <summary>Is the ground a curb would stand on, or just behind it, paved by a filler or by another lot? Beside a filler only: a curb there stood in the
+        /// open lot like a dropped stone (104 of them on 137 tiles of Uptown, seen in the pictures).</summary>
+        static bool LandPaved(CityMap map, int li, Vector2 m, Vector2 outw)
         {
-            foreach (int li in tileLots) { var L = map.lots[li]; if (L.filler && q.x >= L.box.x && q.x <= L.box.z && q.y >= L.box.y && q.y <= L.box.w && LotClass(map, li, q, true) == 1) return true; }
+            Vector2 q0 = m + outw * 0.15f, q1 = m + outw * 0.4f;
+            foreach (int lj in tileLots)
+            {
+                if (lj == li) continue; var L = map.lots[lj]; if (L.aisleOnly || L.ring == null) continue;
+                if (q0.x >= L.box.x && q0.x <= L.box.z && q0.y >= L.box.y && q0.y <= L.box.w && LotClass(map, lj, q0, true) == 1) return true;
+                if (q1.x >= L.box.x && q1.x <= L.box.z && q1.y >= L.box.y && q1.y <= L.box.w && LotClass(map, lj, q1, true) == 1) return true;
+            }
             return false;
         }
 
