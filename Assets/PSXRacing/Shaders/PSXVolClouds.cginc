@@ -158,7 +158,8 @@ float4 _PSXVolDrift;      // xyz how far the eye and the wind have come through 
 
 float VolBillow(float3 d, float r)
 {
-    float3 p = (d * r + _PSXVolDrift.xyz) * (_PSXVolFine.y / max(r, _PSXVolWhite > 0.0 ? 2700.0 : 6000.0));   // (near ones 58 m either way)
+    // (the second strength: small and strong on the near clouds, a photograph's torn outline; large on the far ones, where small ones are a lace of dots)
+    float3 p = (d * r + _PSXVolDrift.xyz) * (_PSXVolWhite > 0.0 ? lerp(24.0, _PSXVolFine.y, smoothstep(2500.0, 9000.0, r)) / max(r, 2700.0) : _PSXVolFine.y / max(r, 6000.0));
     float3 q = float3(p.x * 0.80 - p.z * 0.60, p.y * 0.96 + p.x * 0.28, p.x * 0.60 + p.z * 0.80);
     return tex3Dlod(_PSXVolFineTex, float4(q, 0.0)).r * 0.6 + tex3Dlod(_PSXVolFineTex, float4(q.zxy * 0.37 + 0.31, 0.0)).r * 0.4;
 }
@@ -207,7 +208,7 @@ float4 VolFineStand(float3 dir, float range, float4 m)
     float white = _PSXVolWhite * (1.0 - saturate(_PSXVolCov.w));
     [branch] if (white > 0.0)
     {
-        float s = saturate(a + (n.x - 0.6) * 2.4 * a * (1.0 - a));      // (the rim is the march's: the billows only roughen it)
+        float s = saturate(a + (n.x - 0.6) * lerp(3.2, 2.4, smoothstep(2500.0, 9000.0, range)) * a * (1.0 - a));      // (the rim is the march's: the billows only roughen it)
         e = lerp(e, lerp(s, s * s * (3.0 - 2.0 * s), 0.3), white);
     }
     e = lerp(a, e, k);
@@ -452,7 +453,7 @@ float4 VolMarchCalm(float3 dir, float jitter)
     float ph2 = lerp(VolHG(cosT, 0.20), VolHG(cosT, -0.06), 0.25);
     float sigma = VOL_SIGMA * (1.0 + _PSXVolCov.w * 0.8);
     float white = _PSXVolWhite * (1.0 - saturate(_PSXVolCov.z)) * (1.0 - saturate(_PSXVolCov.w));
-    float low = lerp(0.8, 1.0, smoothstep(0.10, 0.45, L.y));      // (a low sun keeps the blue shade beside its gold)
+    float low = lerp(0.67, 1.0, smoothstep(0.10, 0.45, L.y));      // (a low sun keeps a third of the blue shade beside its gold)
     float lit = ph0 * 0.3679 + 0.5 * ph1 * 0.7047 + 0.25 * ph2 * 0.8869;      // a lit side, seen from here: tau 1
     float2 bite = (_PSXVolWhite > 0.0 ? float2(0.7, 0.91) : float2(1.0, 1.0)) * (1.0 / VOL_DETAIL_TILE);   // (threads are longer than billows)
 
@@ -480,14 +481,15 @@ float4 VolMarchCalm(float3 dir, float jitter)
         float soft = _PSXVolBits.w;
         float d = VolDensity(c, alt, VolShapeCalm(xz + off.xz, alt + off.y, soft, 1.0), hf);
         float detFade = 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / (VOL_DETAIL_FAR - VOL_DETAIL_NEAR)));
-        float wh = white * (1.0 - c.fill);
+        // rim: what is thinner than this thins out more. Less for near clouds: an edge is about as wide on the screen near and far.
+        float wh = white * (1.0 - c.fill), rim = 0.6 * lerp(0.3, 1.0, saturate((t - 1500.0) * (1.0 / 6500.0)));
         [branch] if (wh > 0.0 && d > 0.0)
         {
             float m = lerp(0.5, lerp(det, 1.0 - det, saturate(hf * 5.0)), detFade) * VOL_EROSION;
-            m += wh * (1.2 * (1.0 - saturate(d * (1.0 / 0.6))) * (lerp(0.5, det, detFade) - 0.4) + 0.7 * (1.0 - c.cov));
+            m += wh * (1.2 * (1.0 - saturate(d * (1.0 / 0.6))) * (lerp(0.5, det, detFade) - 0.12) + 1.1 * (1.0 - c.cov));   // (and no scraps: they hung before a heap's shade as bright flecks)
             m = min(m, 0.9);
             d = saturate((d - m) / (1.0 - m));
-            d *= lerp(1.0, saturate(d * (1.0 / 0.6)), wh);
+            d *= lerp(1.0, saturate(d / rim), wh);
         }
         else if (d > 0.0 && detFade <= 0.0)
         {
@@ -533,9 +535,10 @@ float4 VolMarchCalm(float3 dir, float jitter)
             float ambTop = lerp(0.32, 1.0, h) * (0.4 + 0.6 / (1.0 + tau * 0.12));
             [branch] if (wh > 0.0)
             {
-                float fill = lit * 2.2 * lerp(0.05, 1.0, pow(max(raw / lit, 1e-4), 0.8)) * lerp(0.70, 1.0, smoothstep(0.0, 0.35, h));
+                float fill = lit * 2.2 * lerp(0.05, 1.0, pow(max(raw / lit, 1e-4), 0.8)) 
+                           * lerp(lerp(0.75, 0.45, saturate((c.thick - 600.0) * (1.0 / 1500.0))), 1.0, smoothstep(0.0, 0.5, h));   // an even gray base, the more the bigger the heap
                 e = lerp(e, fill, wh * low);
-                ambTop = lerp(ambTop, lerp(0.6, 1.0, h), 0.5 * wh * low);
+                ambTop = lerp(ambTop, lerp(0.45, 1.0, h), 0.5 * wh * low);
             }
             float ambBot = (1.0 - h) * (1.0 - h);
             float dT = exp(-sig * ds);
