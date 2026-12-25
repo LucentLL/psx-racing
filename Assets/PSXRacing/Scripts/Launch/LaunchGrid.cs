@@ -14,7 +14,7 @@ namespace PSXRacing
     /// and nothing is a false start. The rivals rev, a few warm their tires, and they leave by their skill
     /// (<see cref="Rival"/>): their revs and their reaction are theirs alone and look at nobody else's place.
     ///
-    /// For every start from a standstill. Not for a rolling start, a delivery, free roam, a tape, the title screen or a
+    /// For every start from a standstill. Not for a parking deck's roof, a rolling start, a delivery, free roam, a tape, the title screen or a
     /// tool's run (PSX_LAUNCHREVS=1 asks for it there). LAB row "launchrevs"; PSX_LAUNCHREVS=0: the start as PC141 had it.
     /// </summary>
     public static class LaunchGrid
@@ -87,12 +87,21 @@ namespace PSXRacing
             race = rm;
             rivals.Clear();
             markTurn = 0;
-            live = Enabled && !rm.RollingStart && !RaceHandoff.Delivery && !RaceHandoff.TitleScreen && !TapePlayback.Active &&
-                   NewGameIntro.Instance == null && !NewGameIntro.Pending;
+            live = LiveStart(TrackCatalog.At(RaceHandoff.TrackIndex), rm.RollingStart);
             stageLeft = live && !RaceHandoff.TestDrive ? StageSeconds : 0f;
             deaf = DeafSeconds;
             if (live) Debug.Log($"[LaunchGrid] {rm.allCars.Count} cars on their marks, staging {stageLeft:0.0} s");
         }
+
+        /// <summary>Does this start have live pedals? Everything the player is told about them (the banner, the mark on the tach)
+        /// hangs on the same answer.</summary>
+        public static bool LiveStart(TrackCatalog.TrackDef venue, bool rolling) =>
+            Enabled && !RoofStart(venue) && !rolling && !RaceHandoff.Delivery && !RaceHandoff.TitleScreen && !TapePlayback.Active &&
+            NewGameIntro.Instance == null && !NewGameIntro.Pending;
+
+        /// <summary>A deck run DOWN starts on the roof: rows of 5.6 m with a wall behind them, a meter from bumper to bumper and no
+        /// room for more. The old start stays there, the pedals dead until GO (12-25).</summary>
+        public static bool RoofStart(TrackCatalog.TrackDef venue) => venue != null && venue.IsDeckRun && venue.deckLeg == City.DeckRun.Down;
 
         static void End()
         {
@@ -108,11 +117,21 @@ namespace PSXRacing
             if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) return true;
             var pad = Gamepad.current;
             if (pad != null && pad.buttonSouth.wasPressedThisFrame) return true;
+            if (WheelInput.Active && WheelInput.ResetPressed) return true;   // (its other use, back on the road, waits for GO)
             var touch = Touchscreen.current;
-            if (touch != null)
-                foreach (var t in touch.touches)   // the pedals and the wheel are in the lower half
-                    if (t.press.wasPressedThisFrame && t.position.ReadValue().y > Screen.height * 0.5f && t.position.ReadValue().y < Screen.height * 0.88f) return true;
+            if (touch != null && TouchControls.Showing)
+                foreach (var t in touch.touches)
+                    if (t.press.wasPressedThisFrame && RoadTap(t.position.ReadValue(), new Vector2(Screen.width, Screen.height))) return true;
             return false;
+        }
+
+        /// <summary>A finger on the road: between the wheel (MENU stands over it) and the pedals' columns, whose handbrake and
+        /// shifter reach over half the height of a phone; over the dials, under the buttons at the top.</summary>
+        public static bool RoadTap(Vector2 at, Vector2 screen)
+        {
+            float unit = Mathf.Sqrt(Mathf.Max(0f, screen.x / 1280f * (screen.y / 720f)));   // the touch panel's scaler (match 0.5)
+            return at.x > (TouchControls.WheelInset + 8f) * unit && at.x < screen.x - (TouchControls.PedalsInset + 8f) * unit &&
+                   at.y > 0.4f * screen.y && at.y < screen.y - (TouchControls.ActionTopInset + TouchControls.ActionH + 8f) * unit;
         }
 
         // ---- the words ---------------------------------------------------------------------------------------------
@@ -125,17 +144,24 @@ namespace PSXRacing
             get
             {
                 if (!Staging) return null;
-                bool touch = TouchControls.Showing, pad = !touch && Gamepad.current != null;
+                // the hands that drive: a finger, a wheel (3: its RESET button is READY; 4: it has none set), a pad, the keys
+                int hands = TouchControls.Showing ? 2 : WheelInput.Active ? (WheelConfig.Data.reset.Bound ? 3 : 4) : Gamepad.current != null ? 1 : 0;
                 float share = race.playerCar != null ? race.playerCar.frontDriveShare : 0f;
                 int layout = share < 0.001f ? 0 : share > 0.999f ? 1 : 2;
-                int s = Mathf.CeilToInt(stageLeft), key = s * 100 + layout * 10 + (touch ? 2 : pad ? 1 : 0);
+                int s = Mathf.CeilToInt(stageLeft), key = s * 100 + layout * 10 + hands;
                 if (key == wordsKey) return words;
                 wordsKey = key;
-                string gas = touch ? "GAS" : pad ? "RT" : "GAS", stop = layout == 0 ? (pad ? "LT" : "BRAKE") : (pad ? "B" : "HANDBRAKE");
-                words = "STAGING  " + s + "\n" + gas + ": REV" + (layout == 2 ? "" : "    " + gas + " + " + stop + ": BURNOUT") +
-                        "\n" + (touch ? "TAP THE ROAD: READY" : pad ? "A: READY" : "ENTER: READY");
-                return words;
+                return words = Words(s, layout, hands);
             }
+        }
+
+        /// <summary><paramref name="layout"/> 0 rear drive, 1 front drive, 2 all wheels; <paramref name="hands"/> 0 keys, 1 pad,
+        /// 2 touch, 3 a wheel with a RESET button, 4 one without.</summary>
+        public static string Words(int s, int layout, int hands)
+        {
+            string gas = hands == 1 ? "RT" : "GAS", stop = layout == 0 ? (hands == 1 ? "LT" : "BRAKE") : (hands == 1 ? "B" : "HANDBRAKE");
+            return "STAGING  " + s + "\n" + gas + ": REV" + (layout == 2 ? "" : "    " + gas + " + " + stop + ": BURNOUT") + "\n" +
+                   (hands == 2 ? "TAP THE ROAD: READY" : hands == 1 ? "A: READY" : hands == 3 ? "RESET BUTTON: READY" : "ENTER: READY");
         }
 
         // ---- the mark on the rev counter ---------------------------------------------------------------------------

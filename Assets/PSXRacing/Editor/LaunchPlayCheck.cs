@@ -87,7 +87,7 @@ namespace PSXRacing.EditorTools
     {
         Keyboard kb;
         CarController car;
-        int hits; float hitFrom = -1f; readonly List<string> hitList = new List<string>();
+        int hits; float hitFrom = -1f, firstHit = -1f; readonly List<string> hitList = new List<string>();
 
         void Keys(params Key[] k) { if (kb != null) InputSystem.QueueStateEvent(kb, new KeyboardState(k)); }
 
@@ -118,13 +118,13 @@ namespace PSXRacing.EditorTools
         void OnHit(CollisionResponder who, float speed, bool hard, string what)
         {
             if (hitFrom < 0f || speed < 0.5f) return;
-            hits++;
+            hits++; if (firstHit < 0f) firstHit = Time.time - hitFrom;
             if (hitList.Count < 12) hitList.Add($"{who.name} {speed:0.0} m/s {what} at +{Time.time - hitFrom:0.0} s");
         }
 
         /// <summary>-nographics: nothing may be drawn (RacePlayCheck's lesson: URP throws every frame, and once took the editor down).</summary>
         [DefaultExecutionOrder(32000)]
-        class NoDraw : MonoBehaviour
+        internal class NoDraw : MonoBehaviour
         {
             void LateUpdate()
             {
@@ -189,7 +189,7 @@ namespace PSXRacing.EditorTools
                 yield return null;
             }
             float go = Time.time;
-            hits = 0; hitList.Clear(); hitFrom = go;
+            hits = 0; hitList.Clear(); hitFrom = go; firstHit = -1f;
             var at = new Dictionary<CarController, (float rpm, float burn, float heat)>();
             foreach (var c in field) at[c] = (c.currentRPM, c.GridBurnSeconds, c.TireHeat);
             Keys(Key.W);
@@ -234,6 +234,15 @@ namespace PSXRacing.EditorTools
             Vector3 fwd = h0[car]; var row = new StringBuilder("  the grid seen from the player (ahead, to the right): ");
             foreach (var c in field) if (c != car) { Vector3 o = from[c] - from[car]; row.Append($"{c.name} {Vector3.Dot(o, fwd):0.0} {Vector3.Dot(o, Vector3.Cross(Vector3.up, fwd)):0.0}; "); }
             LaunchPlayCheck.Line(row.ToString());
+            // the room to the car ahead in his own lane (LaunchRows): nobody is on it inside the first second
+            float room = 99f;
+            foreach (var c in field) if (c != car) { Vector3 o = from[c] - from[car]; float ahead = Vector3.Dot(o, fwd); if (ahead > 1f && Mathf.Abs(Vector3.Dot(o, Vector3.Cross(Vector3.up, fwd))) < 1.6f) room = Mathf.Min(room, ahead); }
+            if (on)
+            {
+                LaunchPlayCheck.Check(room > LaunchRows.RowM - 0.5f && room < LaunchRows.RowM + 0.5f, "the next car in his lane stands a wide row ahead", room.ToString("0.0") + " m");
+                LaunchPlayCheck.Check(firstHit < 0f || firstHit > 1.5f, "and he is not on it at once", firstHit < 0f ? "no hit" : "first hit at +" + firstHit.ToString("0.0") + " s");
+            }
+            else LaunchPlayCheck.Check(Mathf.Abs(room - 6.5f) < 0.5f, "the old start stands in the old rows", room.ToString("0.0") + " m");
             Keys();
         }
 
@@ -280,6 +289,16 @@ namespace PSXRacing.EditorTools
             LaunchPlayCheck.Line($"  {name}: {car.currentRPM:0} rpm, slip {car.GridSlip:0.0} m/s, heat {car.TireHeat:0.00}, band {car.LaunchLo:0}-{car.LaunchHi:0}, {LaunchGrid.Banner?.Replace('\n', '/')}");
         }
 
+        /// <summary>One rival from beside and behind him.</summary>
+        void RivalShot(string name, CarController who)
+        {
+            var me = car; car = who;
+            Shot(name, true);
+            car = me;
+        }
+
+        /// <summary>The revs are SET by the check for the six dial pictures (idle, in the band, over it; from outside and from the
+        /// seat); the burnout and the count are driven with the keys.</summary>
         IEnumerator Pictures()
         {
             LaunchPlayCheck.Line("PICTURES of the grid");
@@ -287,28 +306,46 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 3; i++) yield return null;
             var rm = RaceManager.Instance; car = rm.playerCar;
             kb = InputSystem.AddDevice<Keyboard>("LaunchKeys");
-            float from = Time.time, real = Time.realtimeSinceStartup; int next = 0; bool entered = false;
-            while (rm.State == RaceManager.RaceState.Countdown && Time.time - from < 20f && Time.realtimeSinceStartup - real < 1500f)
+            var rivals = new List<CarController>(); foreach (var c in rm.allCars) if (c != null && c != car && c.gameObject.activeInHierarchy) rivals.Add(c);
+            float from = Time.time, real = Time.realtimeSinceStartup;
+            int next = 0; bool rivalShot = false; var most = new Dictionary<CarController, float>(); string at1 = "", at2 = "";
+            string Revs() { var b = new StringBuilder(); foreach (var c in rivals) b.Append($"{c.currentRPM:0}{(c.GridBurning ? " burning" : "")}; "); return b.ToString(); }
+            while (rm.State == RaceManager.RaceState.Countdown && Time.time - from < 20f && Time.realtimeSinceStartup - real < 800f)
             {
                 float t = Time.time - from;
-                if (t < 1.3f) Keys(Key.W); else if (t < 1.8f) Keys(); else if (t < 4.6f) Keys(Key.W, Key.S);
-                else if (!entered) { Keys(Key.Enter); entered = true; }
+                // the six dial pictures: 0.3 s for each to settle (the mark fades in, the lens moves to the seat)
+                float set = t < 0.9f ? car.idleRPM : t < 1.5f ? 0.5f * (car.LaunchLo + car.LaunchHi) : t < 2.1f ? 0.5f * (car.LaunchHi + car.revLimitRPM) : 0f;
+                if (set > 0f && car.LaunchKnown) car.GridSetRevs(set);
+                if (t < 2.2f) Keys(); else if (t < 4.9f) Keys(Key.W, Key.S);
                 else if (car.currentRPM < 0.5f * (car.LaunchLo + car.LaunchHi)) Keys(Key.W); else Keys();
                 yield return null;
-                if (next == 0 && t > 1.2f) { Shot("1_revs"); next++; }
-                if (next == 1 && t > 3.2f) { Shot("2_burnout"); Shot("2_burnout_side", true); next++; }
-                if (next == 2 && t > 4.4f) { Shot("3_burnout_late"); Shot("3_burnout_late_side", true); next++; }
-                if (next == 3 && entered && rm.CountdownRemaining < 1.6f) { Shot("4_count"); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); next++; }
-                if (next == 4 && rm.CountdownRemaining < 0.5f) { Shot("5_cockpit"); ChaseCamera.PreviewView(ChaseCamera.View.Chase); next++; }
+                foreach (var c in rivals) most[c] = Mathf.Max(most.TryGetValue(c, out float m) ? m : 0f, c.currentRPM);
+                if (next == 0 && t > 0.50f) { Shot("1_idle_outside"); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); next++; }
+                if (next == 1 && t > 0.85f) { Shot("1_idle_seat"); next++; }
+                if (next == 2 && t > 1.15f) { Shot("2_good_seat"); ChaseCamera.PreviewView(ChaseCamera.View.Chase); next++; }
+                if (next == 3 && t > 1.45f) { Shot("2_good_outside"); next++; }
+                if (next == 4 && t > 1.75f) { Shot("3_over_outside"); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); next++; }
+                if (next == 5 && t > 2.05f) { Shot("3_over_seat"); ChaseCamera.PreviewView(ChaseCamera.View.Chase); next++; }
+                if (next == 6 && t > 3.4f) { Shot("4_burnout"); Shot("4_burnout_side", true); at1 = Revs(); next++; }
+                if (next == 7 && t > 4.8f) { Shot("5_burnout_late"); Shot("5_burnout_late_side", true); at2 = Revs(); next++; }
+                if (!rivalShot && t > 2.4f) foreach (var c in rivals) if (c.GridBurning && c.GridBurnSeconds > 0.7f) { RivalShot("6_rival_burnout", c); rivalShot = true; break; }
+                if (next == 8 && rm.CountdownRemaining < 1.0f) { Shot("7_count"); next++; }
             }
             Keys(Key.W);
             float go = Time.time;
             while (Time.time - go < 1.0f)
             {
                 yield return null;
-                if (next == 5 && Time.time - go > 0.35f) { Shot("6_go"); Shot("6_go_side", true); next++; }
+                if (next == 9 && Time.time - go > 0.35f) { Shot("8_go"); Shot("8_go_side", true); next++; }
             }
-            Shot("7_one_second"); Keys();
+            Shot("9_one_second"); Keys();
+            LaunchPlayCheck.Line("  rivals' revs at the first burnout picture: " + at1);
+            LaunchPlayCheck.Line("  and at the second: " + at2);
+            var row = new StringBuilder("  the most each rival revved before GO (idle): "); int revved = 0;
+            foreach (var c in rivals) { row.Append($"{most[c]:0} ({c.idleRPM:0}), burnout {c.GridBurnSeconds:0.0} s; "); if (most[c] > c.idleRPM + 1000f) revved++; }
+            LaunchPlayCheck.Line(row.ToString());
+            LaunchPlayCheck.Check(revved == rivals.Count, "every rival revs on the grid", revved + " of " + rivals.Count);
+            if (!rivalShot) LaunchPlayCheck.Line("  no rival rolled a burnout this time: no picture of one");
             Time.captureFramerate = 0;
         }
 
