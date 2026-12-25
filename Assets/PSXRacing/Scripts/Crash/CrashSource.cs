@@ -27,7 +27,7 @@ namespace PSXRacing
             public Vector2 uv;
             /// <summary>xyz the point's rest place (glass, lamps, snow and drops keep to it), w how scraped it is.</summary>
             public Vector4 rest;
-            /// <summary>How far the metal turned here, 0..1: creased steel is drawn by its facets, not smoothed over.</summary>
+            /// <summary>How hard the metal is folded here, 0..1: a fold is drawn by its facets, not smoothed over.</summary>
             public float crease;
         }
 
@@ -40,10 +40,13 @@ namespace PSXRacing
         public ushort[] tris16;          // the same as the index buffer wants them (null: over 65,535 points)
         public int[] subStart, subCount;
         public Vector3[] wpos, wnrm, n0; // per place; the resting face normal per shading group
+        public float[] even;             // ...and how far its faces agree at rest (1 = flat)
         public int[] wcomp;
         /// <summary>The way the SKIN faces round each place, not the place's own face: the walls of a grille slot or a panel
         /// gap fold with the panel they are cut into, never out through it.</summary>
         public Vector3[] wskin;
+        /// <summary>Per loose shell: only the open car has it (the crash bar, the radiator); null: this is the whole car.</summary>
+        public bool[] inner;
         Vector3[] grid; float[] gridArea; Vector3Int gridN; Vector3 gridAt;
         const float GridM = 0.09f;
         public float[] calm;             // per place: 1 = in the windows' band, where nothing folds
@@ -160,14 +163,15 @@ namespace PSXRacing
                 WC.Add(c);
             }
             // how much of a shell is one sheet that looks up (a pop-up lamp's lid, a hood vent): the sum of its faces against their area
-            var looks = new Vector3[lo.Count]; var area = new float[lo.Count];
+            var looks = new Vector3[lo.Count]; var area = new float[lo.Count]; var lidUp = new float[lo.Count];
             foreach (var s in sub)
                 for (int i = 0; i + 2 < s.Length; i += 3)
                 {
                     int a = W[s[i]];
                     Vector3 f = Vector3.Cross(WP[W[s[i + 1]]] - WP[a], WP[W[s[i + 2]]] - WP[a]) * 0.5f;
-                    looks[WC[a]] += f; area[WC[a]] += f.magnitude;
+                    looks[WC[a]] += f; area[WC[a]] += f.magnitude; if (f.y > 0f) lidUp[WC[a]] += f.y;
                 }
+            var beam = new bool[lo.Count]; var lamp = new bool[lo.Count];
             stiff = new bool[lo.Count]; anchor = new Vector3[lo.Count]; wide = new float[lo.Count];
             Vector3 whole = bounds.size;
             for (int c = 0; c < lo.Count; c++)
@@ -178,6 +182,13 @@ namespace PSXRacing
                 stiff[c] = Mathf.Max(e.y, e.z) < 0.45f && cnt[c] < 3000;
                 // a lid lies IN the skin: it bends with the metal round it (as one stiff piece it stood in the air over a sunk nose, 12-25)
                 if (stiff[c] && e.x * e.z > 0.03f && e.y < 0.16f && looks[c].y > 0.7f * area[c]) stiff[c] = false;
+                // ...and so does a whole pop-up lamp with its lid on top (the bonnet folded and left a black hole over it, 12-25)
+                float high = anchor[c].y / Mathf.Max(0.8f, bounds.max.y);
+                if (stiff[c] && e.x * e.z > 0.05f && e.y < 0.32f && Mathf.Abs(anchor[c].x) < 0.75f && high > 0.38f && high < 0.66f && lidUp[c] > 0.6f * e.x * e.z) stiff[c] = false;
+                // a bumper's bar and the radiator's frame reach across the nose: they bow where they were struck, without a fold
+                if (stiff[c] && e.x > 0.5f && high < 0.5f) { stiff[c] = false; beam[c] = true; }
+                // a lamp unit as deep as this is shortened with the nose it sits in (in one piece it stood out in front of its own lid)
+                if (stiff[c] && e.x > 0.2f && e.z > 0.12f && high < 0.6f) { stiff[c] = false; beam[c] = lamp[c] = true; }
                 if (stiff[c] && e.x > 0.45f) { wide[c] = e.x * 0.5f; anchor[c].x = (lo[c].x + hi[c].x) * 0.5f; }
             }
             // ---- long triangles halved
@@ -194,7 +205,7 @@ namespace PSXRacing
                 int wa = W[va], wb = W[vb];
                 if (wa == wb || stiff[WC[wa]]) return false;
                 Vector3 a = WP[wa], b = WP[wb];
-                float lim = (a.y + b.y) * 0.5f < floorY ? EdgeFloorM : EdgeM;
+                float lim = (a.y + b.y) * 0.5f < floorY ? EdgeFloorM : beam[WC[wa]] ? 0.17f : EdgeM;
                 return (a - b).sqrMagnitude > lim * lim;
             }
             int Mid(int va, int vb)
@@ -279,17 +290,19 @@ namespace PSXRacing
                 if (g < 0) { g = gn.Count; gn.Add(nrm[i]); next.Add(first[weld[i]]); first[weld[i]] = g; }
                 smooth[i] = g;
             }
-            n0 = new Vector3[gn.Count];
+            n0 = new Vector3[gn.Count]; even = new float[gn.Count];
             for (int i = 0; i + 2 < tris.Length; i += 3)
             {
                 Vector3 f = Vector3.Cross(pos[tris[i + 1]] - pos[tris[i]], pos[tris[i + 2]] - pos[tris[i]]);
                 n0[smooth[tris[i]]] += f; n0[smooth[tris[i + 1]]] += f; n0[smooth[tris[i + 2]]] += f;
+                float l = f.magnitude;
+                even[smooth[tris[i]]] += l; even[smooth[tris[i + 1]]] += l; even[smooth[tris[i + 2]]] += l;
             }
-            for (int i = 0; i < n0.Length; i++) n0[i] = n0[i].normalized;
+            for (int i = 0; i < n0.Length; i++) { even[i] = even[i] > 1e-12f ? n0[i].magnitude / even[i] : 1f; n0[i] = n0[i].normalized; }
             // ---- outward, per place
             wnrm = new Vector3[wpos.Length];
             for (int i = 0; i < pos.Length; i++) wnrm[weld[i]] += nrm[i];
-            for (int i = 0; i < wnrm.Length; i++) wnrm[i] = stiff[wcomp[i]] ? Vector3.zero : wnrm[i].normalized;
+            for (int i = 0; i < wnrm.Length; i++) wnrm[i] = stiff[wcomp[i]] || beam[wcomp[i]] ? Vector3.zero : wnrm[i].normalized;
             // ---- THE WINDOWS BREAK, THEY DO NOT FOLD LIKE CLOTH: the band from the belt line to the roof's edge (parts of the
             // car's height over the ground: 0.66 and 0.92 on both measured shells; a pillar in it stays straight too)
             calm = new float[wpos.Length];
@@ -297,7 +310,7 @@ namespace PSXRacing
             for (int i = 0; i < wpos.Length; i++)
             {
                 float h = wpos[i].y / top;
-                calm[i] = Mathf.Clamp01((h - 0.645f) / 0.03f) * Mathf.Clamp01((0.945f - h) / 0.03f);
+                calm[i] = lamp[wcomp[i]] ? 1f : Mathf.Clamp01((h - 0.645f) / 0.03f) * Mathf.Clamp01((0.945f - h) / 0.03f);
             }
             Grid();
             // ---- the lamp covers ride on the glass under them
@@ -352,6 +365,16 @@ namespace PSXRacing
                 }
                 o[i] = (a / area + own * 0.22f).normalized;
             }
+            if (s != this)
+            {
+                Vector3Int At(Vector3 p) => new Vector3Int(Mathf.RoundToInt(p.x * 1000f), Mathf.RoundToInt(p.y * 1000f), Mathf.RoundToInt(p.z * 1000f));
+                var here = new HashSet<Vector3Int>();
+                foreach (var p in wpos) here.Add(At(p));
+                var ins = new bool[s.stiff.Length];
+                for (int c = 0; c < ins.Length; c++) ins[c] = true;
+                for (int i = 0; i < o.Length; i++) if (ins[s.wcomp[i]] && here.Contains(At(s.wpos[i]))) ins[s.wcomp[i]] = false;
+                s.inner = ins;
+            }
             s.wskin = o;
         }
 
@@ -376,7 +399,7 @@ namespace PSXRacing
         public CrashSource.Vert[] verts;
         public Vector3[] cover, coverN;
         Vector3[] wnew, n1, boxed, boxedSkin;      // (kept: a crash makes no garbage of these)
-        float[] wear;
+        float[] wear, area1, line;      // (line: how much a place belongs to a fold line; -1: moved by a blow without lines)
         bool[] moved;
         // the things that sit on the body (plates, lamp glows): rest points in, moves out
         public Vector3[] ridePoint = Array.Empty<Vector3>();
@@ -465,8 +488,8 @@ namespace PSXRacing
             if (src != s || wnew == null)
             {
                 src = s;
-                wnew = new Vector3[wc]; wear = new float[wc]; moved = new bool[wc];
-                n1 = new Vector3[s.n0.Length];
+                wnew = new Vector3[wc]; wear = new float[wc]; moved = new bool[wc]; line = new float[wc];
+                n1 = new Vector3[s.n0.Length]; area1 = new float[s.n0.Length];
                 verts = new CrashSource.Vert[s.pos.Length];
                 rideNear = Array.Empty<int>();
                 if (s.coverPos != null) { cover = new Vector3[s.coverPos.Length]; coverN = new Vector3[s.coverPos.Length]; }
@@ -502,6 +525,20 @@ namespace PSXRacing
                     else if (d < wide) wide = d;
                 }
                 F[k].s0 = s0 < 1e8f ? s0 : wide < 1e8f ? wide : 0f;
+                if (F[k].ends || F[k].roof)
+                {
+                    // this car's own lid: from its first metal to the foot of the window over it
+                    float foot = float.MaxValue, top = -10f;
+                    for (int i = 0; i < xs; i++)
+                    {
+                        if (skin.stiff[skin.wcomp[i]] || Mathf.Abs(XS[i].x) > 0.40f) continue;
+                        if (XS[i].y > top) top = XS[i].y;
+                        if (F[k].roof || skin.calm[i] < 0.5f || XS[i].z * F[k].D.z > 0f || skin.wnrm[i].y > 0.93f || skin.wnrm[i].y < 0.2f) continue;
+                        float d = Vector3.Dot(XS[i] - F[k].P, F[k].D) - F[k].s0;
+                        if (d < foot) foot = d;
+                    }
+                    F[k].Fit(foot < 3f ? foot : F[k].D.z < 0f ? 1.2f : 0.75f, top, top - 0.335f * Mathf.Max(0.8f, skin.bounds.max.y));
+                }
             }
             fields = F;
             int places = 0; float deep = 0f;
@@ -512,7 +549,7 @@ namespace PSXRacing
                     Vector3 Goes(float off)
                     {
                         Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c] + new Vector3(off, 0f, 0f)), m = Vector3.zero; float none = 0f;
-                        for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, Vector3.zero, 1f, ref m, ref none);
+                        for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, Vector3.zero, s.inner != null && s.inner[c] ? -1f : 1f, ref m, ref none);
                         return m;
                     }
                     stiffMove[c] = Goes(-s.wide[c]);
@@ -521,17 +558,25 @@ namespace PSXRacing
             for (int i = 0; i < wc; i++)
             {
                 Vector3 m = Vector3.zero; float w = 0f;
+                float hard = 0f;
                 int c = s.wcomp[i];
                 if (s.stiff[c]) m = s.wide[c] > 0f ? Vector3.Lerp(stiffMove[c], stiffEnd[c], (s.wpos[i].x - s.anchor[c].x) / (2f * s.wide[c]) + 0.5f) : stiffMove[c];
                 else
                 {
                     Vector3 n = toBox.MultiplyVector(s.wskin[i]).normalized, own = toBox.MultiplyVector(s.wnrm[i]).normalized;
-                    for (int k = 0; k < F.Length; k++) F[k].Push(X[i], n, own, s.calm[i], ref m, ref w);
+                    float still = s.inner != null && s.inner[c] && n == Vector3.zero ? -1f : s.calm[i];
+                    for (int k = 0; k < F.Length; k++)
+                    {
+                        Vector3 was = m;
+                        F[k].Push(X[i], n, own, still, ref m, ref w);
+                        if (F[k].ends || F[k].roof) { if (hard >= 0f) hard = Mathf.Max(hard, F[k].line); }
+                        else if (m != was) hard = -1f;
+                    }
                     if (wheels.Length > 0 && m != Vector3.zero) m = Hold(wheels, X[i], m);
                 }
                 float len = m.sqrMagnitude;
                 wear[i] = w;
-                moved[i] = len > 1e-8f;
+                moved[i] = len > 1e-8f; line[i] = hard;
                 if (moved[i])
                 {
                     wnew[i] = back.MultiplyPoint3x4(X[i] + m);
@@ -543,7 +588,7 @@ namespace PSXRacing
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
             // ---- the faces round the moved places: how far has each shading group turned
-            Array.Clear(n1, 0, n1.Length);
+            Array.Clear(n1, 0, n1.Length); Array.Clear(area1, 0, area1.Length);
             var T = s.tris; var W = s.weld; var S = s.smooth;
             for (int i = 0; i + 2 < T.Length; i += 3)
             {
@@ -551,6 +596,8 @@ namespace PSXRacing
                 Vector3 pa = wnew[wa];
                 Vector3 f = Vector3.Cross(wnew[wb] - pa, wnew[wd] - pa);
                 n1[S[a]] += f; n1[S[b]] += f; n1[S[c]] += f;
+                float l = f.magnitude;
+                area1[S[a]] += l; area1[S[b]] += l; area1[S[c]] += l;
             }
             var V = verts;
             for (int i = 0; i < V.Length; i++)
@@ -566,7 +613,9 @@ namespace PSXRacing
                 {
                     g1 /= l;
                     float cs = Vector3.Dot(g0, g1);
-                    crease = Mathf.Clamp01((1f - cs - 0.008f) / 0.10f);
+                    // (a panel that turned as a whole is flat and bright; hard is where its faces no longer agree: the fold)
+                    crease = line[w] >= 0f ? line[w] * Mathf.Clamp01((s.even[S[i]] - l / Mathf.Max(area1[S[i]], 1e-12f) - 0.004f) / 0.030f)
+                                           : 0.33f * Mathf.Clamp01((1f - cs - 0.008f) / 0.10f);
                     if (cs < 0.99999f && cs > -0.999f)
                     {
                         Vector3 ax = Vector3.Cross(g0, g1);

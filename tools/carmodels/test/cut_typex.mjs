@@ -68,7 +68,8 @@ function wells(objs) {
 }
 
 // ---- behind the cover. Dull places of v20's own sheet: its bay wears them, and its material mask knows them
-const DARK = [0.0256, 0.7104], BLACK = [0.8962, 0.2466], STEEL = [0.5891, 0.0454], BAR = [0.1760, 0.0366];
+const DARK = [0.0256, 0.7104], STEEL = [0.5891, 0.0454], BAR = [0.1760, 0.0366];
+const PLASTIC = [0.5889, 0.1387];      // the cover's back: dull dark gray, so that its ribs can be read (nearly black before, 12-25)
 const face = (f, uv) => { const n = unit(cross(sub(f[1], f[0]), sub(f[2], f[0]))); return { mtl: 'StandIn', c: f.map(p => ({ p, t: uv, n })) }; };
 /// A box, or a slanted one: lo and hi in x and y at its front (z0) and at its back (z1).
 function beam([x0, x1, y0, y1, z0], [u0, u1, v0, v1, z1], uv, skip = '') {
@@ -76,9 +77,58 @@ function beam([x0, x1, y0, y1, z0], [u0, u1, v0, v1, z1], uv, skip = '') {
   const f = { f: [A, D, C, B], b: [E, F, G, H], l: [A, E, H, D], r: [B, C, G, F], u: [D, H, G, C], d: [A, B, F, E] };
   return Object.keys(f).filter(k => !skip.includes(k)).map(k => face(f[k], uv));
 }
+/// The lamp unit from outside: one closed body round each well, open under the lid. (The wells' own walls turned over folded one
+/// by one behind a crushed nose: black spikes under the lid, 12-25. In one piece it goes back as one.)
+function housing(well, side) {
+  const P = [], seen = new Set();
+  for (const q of well) for (const k of q.c) if (k.p[0] * side > 0) { const s = k.p.map(x => Math.round(x * 500)).join(); if (!seen.has(s)) { seen.add(s); P.push(k.p); } }
+  const mid = [0, 1, 2].map(i => P.reduce((a, p) => a + p[i], 0) / P.length), out = [], done = new Set();
+  for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) for (let k = j + 1; k < P.length; k++) {
+    let n = cross(sub(P[j], P[i]), sub(P[k], P[i]));
+    if (Math.hypot(...n) < 1e-6) continue;
+    n = unit(n);
+    if (dot(n, sub(P[i], mid)) < 0) n = n.map(x => -x);
+    const w = dot(n, P[i]);
+    if (P.some(p => dot(n, p) - w > 0.0015)) continue;
+    const s = n.map(x => Math.round(x * 25)).join() + ',' + Math.round(w * 200);
+    if (done.has(s)) continue;
+    done.add(s);
+    if (n[1] > 0.45) continue;      // (the lid's side)
+    const on = P.filter(p => w - dot(n, p) < 0.003), c = [0, 1, 2].map(a => on.reduce((t, p) => t + p[a], 0) / on.length);
+    const u = unit(sub(on.reduce((a, p) => Math.hypot(...sub(p, c)) > Math.hypot(...sub(a, c)) ? p : a), c)), v = cross(n, u);
+    const ring = on.map(p => [Math.atan2(dot(sub(p, c), v), dot(sub(p, c), u)), p]).sort((a, b) => a[0] - b[0]).map(x => x[1].map((q, a) => q + (a === 1 ? Math.min(0, q - mid[1]) * 0.03 : (q - mid[a]) * 0.03)));
+    if (ring.length > 2) out.push({ mtl: 'StandIn', c: ring.map(p => ({ p, t: DARK, n })) });
+  }
+  return out;
+}
+/// Upright ribs on the back of the cover, 18 mm deep, wherever its skin is there to carry them.
+function ribs(cover) {
+  const o = [], T = cover.flatMap(q => q.c.slice(1, -1).map((_, i) => [q.c[0].p, q.c[i + 1].p, q.c[i + 2].p])).filter(t => t.some(p => p[2] < -1.75));
+  const skin = (x, y) => {      // the hindmost sheet that looks forward there
+    let z = null;
+    for (const [a, b, c] of T) {
+      const d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+      if (Math.abs(d) < 1e-9) continue;
+      const u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d, v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const q = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]);
+      if (z === null || q > z) z = q;
+    }
+    return z;
+  };
+  for (const x of [-0.62, -0.50, -0.38, -0.26, -0.13, 0, 0.13, 0.26, 0.38, 0.50, 0.62])
+    for (let y = 0.16; y < 0.60; y += 0.04) {
+      const a = skin(x, y), b = skin(x, y + 0.04);
+      if (a === null || b === null || Math.abs(a - b) > 0.045) continue;
+      const q = [[x, y, a + 0.003], [x, y + 0.04, b + 0.003], [x, y + 0.04, b + 0.021], [x, y, a + 0.021]];
+      o.push(face(q, PLASTIC), face([...q].reverse(), PLASTIC));
+      const e = [[x - 0.002, y, a + 0.021], [x + 0.002, y, a + 0.021], [x + 0.002, y + 0.04, b + 0.021], [x - 0.002, y + 0.04, b + 0.021]];
+      o.push(face(e, BAR));
+    }
+  return o;
+}
 function crash(well) {
-  // the lamp units from outside: their wells' own walls, turned over
-  const o = well.map(q => ({ mtl: 'StandIn', c: q.c.map(k => ({ p: k.p.map((x, i) => x - k.n[i] * 0.002), t: DARK, n: k.n.map(x => -x) })).reverse() }));
+  const o = [...housing(well, -1), ...housing(well, 1)];
   // the bar: eight straight lengths along the nose's curve, a groove pressed into its face
   const at = x => -2.115 + 0.30 * x * x, n = 8, w = 1.28 / n;
   for (let i = 0; i < n; i++) {
@@ -107,7 +157,7 @@ function crash(well) {
   o.push(...beam([-0.60, 0.60, 0.150, 0.158, -1.90], [-0.66, 0.66, 0.150, 0.158, -1.62], DARK));         // the tray under it
   return o;
 }
-const back = polys => polys.map(q => ({ mtl: q.mtl, c: q.c.map(k => ({ p: k.p.map((x, i) => x - k.n[i] * 0.004), t: BLACK, n: k.n.map(x => -x) })).reverse() }));
+const back = polys => polys.map(q => ({ mtl: q.mtl, c: q.c.map(k => ({ p: k.p.map((x, i) => x - k.n[i] * 0.004), t: PLASTIC, n: k.n.map(x => -x) })).reverse() }));
 
 /// The polygons of one list by shared corners: each island and its area.
 function islands(polys) {
@@ -166,7 +216,7 @@ for (const [objs, other, file] of [[down, up, 'test5b_nose.obj'], [up, down, 'te
   const well = objs.find(o => o.name === 'Body').tris.filter(t => stays.has(key(t)));
   const whole = n => ({ name: n, polys: objs.find(o => o.name === n).tris });
   const list = [{ name: 'Body', polys: keep }, ...order.map(n => ({ name: n, polys: got[n] })), whole('Hood'), ...rest, whole('Hood_Inner'), { name: 'Bay', polys: bay.filter(t => !guide(t)) },
-    ...order.map(n => ({ name: n + '_Inner', polys: back(got[n]) })), { name: 'Crash_F', polys: crash(well) }];
+    ...order.map(n => ({ name: n + '_Inner', polys: n === 'Bumper_F' ? [...back(got[n]), ...ribs(got[n])] : back(got[n]) })), { name: 'Crash_F', polys: crash(well) }];
   write(path.join(out, file), list);
   console.log(file + ': ' + order.map(n => `${n} ${tris(got[n])}`).join(', ') + `, Body ${tris(keep)}, scraps ${scraps}, Crash_F ${tris(crash(well))}`);
   if (doc) continue;
