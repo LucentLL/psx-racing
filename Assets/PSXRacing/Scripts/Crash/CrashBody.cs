@@ -99,14 +99,14 @@ namespace PSXRacing
         {
             if (!CrashShape.On || def == null || def.bodyMesh == null || !Application.isPlaying) return;
             CrashWarm.Once();
-            if (CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), false) == null) return;
-            void Body(Mesh m, Mesh whole) { if (m != null) CrashSource.Of(m, CarCovers.For(def, m), false, whole); }
+            if (CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), false, null, def) == null) return;
+            void Body(Mesh m, Mesh whole) { if (m != null) CrashSource.Of(m, CarCovers.For(def, m), false, whole, def); }
             Body(def.lampsUpMesh, null);
             var pd = CarParts.On ? CarParts.PartsDef(def) : null;
             if (pd == null || CarPartsStandIn.IsStandIn(pd)) return;
             Body(pd.bodyOpenMesh, def.bodyMesh); Body(pd.bodyOpenUpMesh, def.bodyMesh);
-            if (pd.openingParts != null) foreach (var p in pd.openingParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh);
-            if (pd.looseParts != null) foreach (var p in pd.looseParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh);
+            if (pd.openingParts != null) foreach (var p in pd.openingParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh, def);
+            if (pd.looseParts != null) foreach (var p in pd.looseParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh, def);
         }
 
         static bool Give(MeshFilter f, Matrix4x4 meshToBox, List<Dent> dents, bool mine, bool now, CarModelDef def, bool part)
@@ -252,7 +252,7 @@ namespace PSXRacing
             if (doneSig == wantSig) { enabled = false; return; }
             if (CrashCost.Spent > FrameMs || showing && Time.unscaledTime < again) return;
             var whole = Whole(false);
-            if (src == null) src = CrashSource.Of(rest, CoverMesh(), false, whole != null ? def.bodyMesh : null);
+            if (src == null) src = CrashSource.Of(rest, CoverMesh(), false, whole != null ? def.bodyMesh : null, def);
             if (src == null) { enabled = false; return; }
             if (src.failed != null) { enabled = false; return; }
             if (!src.ready || whole != null && !whole.ready) return;
@@ -311,7 +311,7 @@ namespace PSXRacing
             Await();
             job = 0;
             var whole = Whole(true);
-            src = CrashSource.Of(rest, CoverMesh(), true, whole != null ? def.bodyMesh : null);
+            src = CrashSource.Of(rest, CoverMesh(), true, whole != null ? def.bodyMesh : null, def);
             if (src == null || !src.ready) { enabled = false; return; }
             Begin();
             work.Run(src, toBox, sent, whole);
@@ -324,7 +324,7 @@ namespace PSXRacing
         CrashSource Whole(bool now)
         {
             if (def == null || def.bodyMesh == null || rest == def.bodyMesh || !part && !def.IsOpenBody(rest)) return null;
-            return CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), now);
+            return CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), now, null, def);
         }
 
         Mesh CoverMesh()
