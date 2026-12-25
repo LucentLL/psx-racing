@@ -40,7 +40,9 @@
 //     sparkle, the boot lid and the roof were sown with single dark pixels, some with a light one beside them (PC142, Lake
 //     Lure: 43 in 240 x 150 pixels in fog, 117 on a damp road, none on a dry one). Now a bead's RIM - and on light paint its
 //     spark and mirror too - comes in between CB_SEE_LO and CB_SEE_HI pixels of radius (2 to 4 across); what a smaller bead
-//     takes from the light it takes as the mean, evenly over the panel. Dark paint keeps its sparks (they are what he asked for).
+//     takes from the light it takes as the mean, evenly over the panel. DARK paint showed the same beads as LIGHT dots (the
+//     sky's sparks) in fog and on a damp road: with no rain falling the sky's and the sun's sparks go the same way there.
+//     It keeps them all while it rains, and the lamps' and the beams' always (the beads he asked for, 12-01).
 #ifndef PSX_CAR_BEADS_INCLUDED
 #define PSX_CAR_BEADS_INCLUDED
 
@@ -148,10 +150,10 @@ float3 CBSparkAt(float3 H, float3 T, float3 B, float3 Np, float3 V)
 // sky). Out: `body` x the beads' cover, y their rims' cover (drawn large: the ring where the dome is steep; under a
 // pixel: its mean share); `spk` each light's spark cover; `best` the bead with the most of this pixel - xy the
 // pixel from its centre (m), z its radius (m, 0 none), w its cover - for the drawn-large mirror.
-// `see` (dots-1225): x how far the rims, y how far the rest (cover, sparks) of a bead too small to see is left out here (the
-// caller lays its mean); a level's beads are judged by the size of the REAL ones they stand for (CB_CELL's).
+// `see` (dots-1225): how far a bead too small to see is left out here (the caller lays its mean): x its rim, y its cover and the
+// sun's and sky's sparks, z the lamps' and beams'; a level's beads are judged by the size of the REAL ones they stand for (CB_CELL's).
 void CBLevel(float2 q, float cell, float seed, float density, float dry, float big, float one,
-             float2x2 Jinv, float pxLen, float2 lpS, float2 lpL, float2 lpH, float2 lpK, float2 see,
+             float2x2 Jinv, float pxLen, float2 lpS, float2 lpL, float2 lpH, float2 lpK, float3 see,
              out float2 body, out float4 spk, out float4 best)
 {
     body = float2(0.0, 0.0);
@@ -169,13 +171,13 @@ void CBLevel(float2 q, float cell, float seed, float density, float dry, float b
         float r = b.z;
         float cov = CBSpot(dq, r, Jinv, pxLen, big, one) * b.w;
         float res = (one > 0.5 ? smoothstep(0.6, 1.4, r / pxLen) : smoothstep(1.2, 2.4, r / pxLen)) * big;
-        float2 seen = lerp(float2(1.0, 1.0), smoothstep(CB_SEE_LO, CB_SEE_HI, r * (CB_CELL / cell) / pxLen).xx, see);
+        float3 seen = 1.0 - see * (1.0 - smoothstep(CB_SEE_LO, CB_SEE_HI, r * (CB_CELL / cell) / pxLen));
         body += float2(cov, cov * lerp(CB_RING_MEAN, smoothstep(0.55, 0.95, length(dq) / r), res)) * seen.yx;
         if (cov > best.w) best = float4(-dq, r, cov);
         spk += float4(CBSpot(dq + lpS * r, CB_SPARK * r, Jinv, pxLen, big, one),
                       CBSpot(dq + lpL * r, CB_SPARK * r, Jinv, pxLen, big, one),
                       CBSpot(dq + lpH * r, CB_SPARK * r, Jinv, pxLen, big, one),
-                      CBSpot(dq + lpK * r, CB_SPARK_SKY * r, Jinv, pxLen, big, one)) * (b.w * seen.y);
+                      CBSpot(dq + lpK * r, CB_SPARK_SKY * r, Jinv, pxLen, big, one)) * (b.w * seen.yzzy);
     }
 }
 #endif
