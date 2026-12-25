@@ -79,6 +79,12 @@ namespace PSXRacing
         const float GridM = 0.09f;
         public float[] calm;             // per place: 1 = in the windows' band, where nothing folds
         public bool[] stiff;             // per loose shell
+        /// <summary>
+        /// Per stiff shell on the tail (a plate, a lamp, a badge): the places of the skin round it. It goes where THEY went and
+        /// tilts with them; pushed by its own middle it sank into the panel between two corners of the mesh (the Viper's plate with
+        /// a bite out of it, 12-25). null: by its own middle.
+        /// </summary>
+        public int[][] ride;
         public Vector3[] anchor;
         /// <summary>...a lamp's own unit.</summary>
         public bool[] lens, corner;
@@ -120,6 +126,10 @@ namespace PSXRacing
         static readonly HashSet<string> fits = new HashSet<string>
         {
             "gtr_97", "sedan_98", "coupe_88", "fastback_96", "viper_gts",
+            "charger_70", "gt_liftback_97", "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "civic_eg", "gtr_89", "gtr_99", "coupe_97",
+            "rally_coupe_98", "rally_sedan_99", "liftback_95", "flatsix_coupe", "flatsix_coupe_87",
+            "fixed_roof_99", "roadster_99", "gt_liftback_88", "rotary_coupe_87", "coupe_03", "pony_fastback_69", "gt_hardtop_73",
+            "lux_coupe_97", "pony_coupe_67", "coupe_99", "longnose_71", "hatch_76",
             "test5a_popup", "test5b_nose",      // (the converter's own test bodies, in no catalog)
         };
         static readonly bool allFit = Environment.GetEnvironmentVariable("PSX_CRASH_FITS") == "all";
@@ -295,7 +305,7 @@ namespace PSXRacing
                 // (the lamp at the corner, round into the wing)
                 corner[c] = stiff[c] && !lens[c] && high > 0.38f && high < 0.62f && Mathf.Abs(anchor[c].x) > 0.55f && e.z > 0.12f && e.z < 0.40f && e.y < 0.22f
                             && Mathf.Min(anchor[c].z - bounds.min.z, bounds.max.z - anchor[c].z) < 0.60f;
-                if (stiff[c] && (e.x > 0.45f || e.x > 0.14f && high > 0.38f && high < 0.62f && Mathf.Min(anchor[c].z - bounds.min.z, bounds.max.z - anchor[c].z) < 0.60f)) 
+                if (stiff[c] && (e.x > 0.45f || e.x > 0.14f && high > 0.16f && high < 0.62f && Mathf.Min(anchor[c].z - bounds.min.z, bounds.max.z - anchor[c].z) < 0.60f)) 
                 {
                     wide[c] = e.x * 0.5f; anchor[c].x = (lo[c].x + hi[c].x) * 0.5f;
                     // (a corner lamp runs back round the corner: its inner end is the front one)
@@ -904,6 +914,30 @@ namespace PSXRacing
                 }
                 for (int i = 0; i < trunk.Length; i++) if (trunk[i] == 0 && parentOf[i] == -1 && onTrunk[wcomp[i]]) trunk[i] = 2;
             }
+            ride = new int[stiff.Length][];
+            {
+                var near = new List<KeyValuePair<float, int>>();
+                for (int c = 0; c < ride.Length; c++)
+                {
+                    float up01 = ((lo[c].y + hi[c].y) * 0.5f - bounds.min.y) / bounds.size.y;
+                    // (the nose as well: a fog lamp, a marker, a badge; not a headlamp, which has a place of its own to go to)
+                    bool rear = hi[c].z > bounds.max.z - 0.45f, fore = lo[c].z < bounds.min.z + 0.45f && !lens[c] && !corner[c] && (inner == null || !inner[c]);
+                    if (!stiff[c] || onTrunk[c] || !rear && !fore || up01 < 0.22f || up01 > 0.75f) continue;
+                    near.Clear();
+                    for (int i = 0; i < wpos.Length; i++)
+                    {
+                        if (stiff[wcomp[i]] || parentOf[i] != -1 || (rear ? wnrm[i].z : -wnrm[i].z) < 0.25f) continue;
+                        Vector3 p = wpos[i];
+                        float dx = Mathf.Max(0f, Mathf.Max(lo[c].x - p.x, p.x - hi[c].x)), dy = Mathf.Max(0f, Mathf.Max(lo[c].y - p.y, p.y - hi[c].y));
+                        if (dx > 0.16f || dy > 0.16f || p.z < lo[c].z - 0.12f || p.z > hi[c].z + 0.12f) continue;
+                        near.Add(new KeyValuePair<float, int>(dx * dx + dy * dy, i));
+                    }
+                    if (near.Count < 6) continue;
+                    near.Sort((p, q) => p.Key != q.Key ? p.Key.CompareTo(q.Key) : p.Value.CompareTo(q.Value));
+                    ride[c] = new int[Mathf.Min(near.Count, 48)];
+                    for (int i = 0; i < ride[c].Length; i++) ride[c][i] = near[i].Value;
+                }
+            }
             housing = new int[wpos.Length]; housed = new float[wpos.Length];
             lampLo = lo.ToArray(); lampHi = hi.ToArray(); under = new bool[lens.Length];
             for (int c = 0; c < lens.Length; c++)
@@ -1088,6 +1122,10 @@ namespace PSXRacing
         /// <summary>Where the painted skin of the bumper breaks in a hard hit: a line across it, its height in the middle and how
         /// much it climbs to one side, clear of the lamps, the grille and the ducts. 0: none.</summary>
         public float foldY, foldK;
+        /// <summary>How much of the usual height it stands up after a hit (x: one fold, 30 mph; y: two, 45).</summary>
+        public Vector2 lift = Vector2.one;
+        /// <summary>Under this it is bumper.</summary>
+        public float BarY => foldY > 0f ? foldY : floor - 0.12f;
         /// <summary>On the bumper's skin, near that line.</summary>
         public bool Bumper(Vector3 p) => foldY > 0f && Fore(p) && Mathf.Abs(Fold(p)) < 0.17f;
         public bool Fore(Vector3 p) => p.z * nose > front[0].y - 0.45f;
@@ -1111,19 +1149,187 @@ namespace PSXRacing
             {
                 floor = 0.6f, foldY = 0.475f, foldK = 0.008f,
                 side = new[] { new Vector2(0.9f, 0.7f), new Vector2(1.6f, 0.7f), new Vector2(1.75f, 0.692f), new Vector2(1.9f, 0.68f), new Vector2(1.97f, 0.675f) },
-                front = new[] { new Vector2(0f, 2.088f), new Vector2(0.1f, 2.086f), new Vector2(0.2f, 2.078f), new Vector2(0.3f, 2.068f), new Vector2(0.4f, 2.053f), new Vector2(0.5f, 2.025f), new Vector2(0.55f, 2.005f), new Vector2(0.62f, 1.975f), new Vector2(0.68f, 1.945f) },
+                front = new[] { new Vector2(0f, 2.07f), new Vector2(0.1f, 2.068f), new Vector2(0.2f, 2.058f), new Vector2(0.3f, 2.044f), new Vector2(0.4f, 2.026f), new Vector2(0.5f, 1.996f), new Vector2(0.55f, 1.976f), new Vector2(0.62f, 1.946f), new Vector2(0.68f, 1.915f) },
             },
             ["fastback_96"] = new HoodLine
             {
-                floor = 0.55f, foldY = 0.384f, foldK = 0.006f,
+                floor = 0.55f, foldY = 0.498f, foldK = 0.006f,
                 side = new[] { new Vector2(0.89f, 0.695f), new Vector2(1.4f, 0.692f), new Vector2(1.818f, 0.69f) },
                 front = new[] { new Vector2(0f, 2.035f), new Vector2(0.15f, 2.03f), new Vector2(0.3f, 2.02f), new Vector2(0.386f, 2.013f), new Vector2(0.392f, 1.818f), new Vector2(0.695f, 1.815f) },
             },
             ["viper_gts"] = new HoodLine
             {
-                floor = 0.5f, foldY = 0.478f, foldK = 0.01f,
+                floor = 0.5f, foldY = 0.478f, foldK = 0.01f, lift = new Vector2(0.5f, 0.67f),
                 side = new[] { new Vector2(0.5f, 0.8f), new Vector2(0.9f, 0.805f), new Vector2(1.3f, 0.83f), new Vector2(1.6f, 0.85f) },
-                front = new[] { new Vector2(0f, 1.975f), new Vector2(0.1f, 1.968f), new Vector2(0.2f, 1.952f), new Vector2(0.3f, 1.93f), new Vector2(0.38f, 1.905f), new Vector2(0.395f, 1.88f), new Vector2(0.5f, 1.785f), new Vector2(0.6f, 1.695f), new Vector2(0.7f, 1.632f), new Vector2(0.8f, 1.59f), new Vector2(0.86f, 1.588f) },
+                front = new[] { new Vector2(0f, 1.975f), new Vector2(0.1f, 1.968f), new Vector2(0.2f, 1.952f), new Vector2(0.3f, 1.93f), new Vector2(0.37f, 1.905f), new Vector2(0.4f, 1.87f), new Vector2(0.45f, 1.815f), new Vector2(0.5f, 1.772f), new Vector2(0.6f, 1.683f), new Vector2(0.7f, 1.618f), new Vector2(0.8f, 1.58f), new Vector2(0.86f, 1.572f) },
+            },
+            ["charger_70"] = new HoodLine
+            {
+                floor = 0.72f, foldY = 0f, foldK = 0f,
+                side = new[] { new Vector2(0.87f, 0.65f), new Vector2(1.6f, 0.65f), new Vector2(2.36f, 0.645f) },
+                front = new[] { new Vector2(0f, 2.418f), new Vector2(0.15f, 2.4f), new Vector2(0.3f, 2.383f), new Vector2(0.5f, 2.366f), new Vector2(0.66f, 2.358f) },
+            },
+            ["rx7_fd_93"] = new HoodLine
+            {
+                floor = 0.5f, foldY = 0.49f, foldK = 0.008f,
+                side = new[] { new Vector2(0.7f, 0.681f), new Vector2(0.9f, 0.68f), new Vector2(1.1f, 0.67f), new Vector2(1.4f, 0.656f), new Vector2(1.54f, 0.664f) },
+                front = new[] { new Vector2(0f, 1.835f), new Vector2(0.2f, 1.825f), new Vector2(0.3f, 1.808f), new Vector2(0.44f, 1.772f), new Vector2(0.452f, 1.765f), new Vector2(0.466f, 1.57f), new Vector2(0.5f, 1.548f), new Vector2(0.62f, 1.536f), new Vector2(0.7f, 1.533f) },
+            },
+            ["civic_eg"] = new HoodLine
+            {
+                floor = 0.55f, foldY = 0.46f, foldK = 0.008f,
+                side = new[] { new Vector2(1.02f, 0.677f), new Vector2(1.2f, 0.686f), new Vector2(1.3f, 0.684f), new Vector2(1.5f, 0.67f), new Vector2(1.77f, 0.667f) },
+                front = new[] { new Vector2(0f, 2.003f), new Vector2(0.2f, 1.988f), new Vector2(0.3f, 1.97f), new Vector2(0.4f, 1.935f), new Vector2(0.45f, 1.905f), new Vector2(0.5f, 1.872f), new Vector2(0.6f, 1.808f), new Vector2(0.665f, 1.762f), new Vector2(0.7f, 1.745f) },
+            },
+            ["gtr_89"] = new HoodLine
+            {
+                floor = 0.64f, foldY = 0.51f, foldK = 0.008f,
+                side = new[] { new Vector2(0.97f, 0.692f), new Vector2(1.1f, 0.69f), new Vector2(1.4f, 0.675f), new Vector2(1.7f, 0.655f), new Vector2(2f, 0.635f) },
+                front = new[] { new Vector2(0f, 2.16f), new Vector2(0.2f, 2.15f), new Vector2(0.28f, 2.135f), new Vector2(0.33f, 2.12f), new Vector2(0.4f, 2.092f), new Vector2(0.5f, 2.047f), new Vector2(0.6f, 2.003f), new Vector2(0.635f, 1.985f), new Vector2(0.66f, 1.975f) },
+            },
+            ["gtr_99"] = new HoodLine
+            {
+                floor = 0.64f, foldY = 0.506f, foldK = 0.008f,
+                side = new[] { new Vector2(0.97f, 0.712f), new Vector2(1.2f, 0.71f), new Vector2(1.4f, 0.702f), new Vector2(1.6f, 0.692f), new Vector2(1.75f, 0.68f), new Vector2(1.95f, 0.68f) },
+                front = new[] { new Vector2(0f, 2.21f), new Vector2(0.2f, 2.202f), new Vector2(0.3f, 2.19f), new Vector2(0.37f, 2.178f), new Vector2(0.42f, 2.145f), new Vector2(0.5f, 2.083f), new Vector2(0.6f, 2.003f), new Vector2(0.69f, 1.935f), new Vector2(0.72f, 1.92f) },
+            },
+            ["rx7_fd_99"] = new HoodLine
+            {
+                floor = 0.5f, foldY = 0.49f, foldK = 0.008f,
+                side = new[] { new Vector2(0.7f, 0.681f), new Vector2(0.9f, 0.68f), new Vector2(1.1f, 0.67f), new Vector2(1.4f, 0.656f), new Vector2(1.54f, 0.664f) },
+                front = new[] { new Vector2(0f, 1.835f), new Vector2(0.2f, 1.825f), new Vector2(0.3f, 1.808f), new Vector2(0.44f, 1.772f), new Vector2(0.452f, 1.765f), new Vector2(0.466f, 1.57f), new Vector2(0.5f, 1.548f), new Vector2(0.62f, 1.536f), new Vector2(0.7f, 1.533f) },
+            },
+            ["rx7_fd_nowing"] = new HoodLine
+            {
+                floor = 0.5f, foldY = 0.49f, foldK = 0.008f,
+                side = new[] { new Vector2(0.7f, 0.681f), new Vector2(0.9f, 0.68f), new Vector2(1.1f, 0.67f), new Vector2(1.4f, 0.656f), new Vector2(1.54f, 0.664f) },
+                front = new[] { new Vector2(0f, 1.835f), new Vector2(0.2f, 1.825f), new Vector2(0.3f, 1.808f), new Vector2(0.44f, 1.772f), new Vector2(0.452f, 1.765f), new Vector2(0.466f, 1.57f), new Vector2(0.5f, 1.548f), new Vector2(0.62f, 1.536f), new Vector2(0.7f, 1.533f) },
+            },
+            ["gt_liftback_97"] = new HoodLine
+            {
+                floor = 0.54f, foldY = 0.512f, foldK = 0.008f,
+                side = new[] { new Vector2(0.84f, 0.635f), new Vector2(0.95f, 0.615f), new Vector2(1.05f, 0.602f), new Vector2(1.15f, 0.583f), new Vector2(1.3f, 0.556f), new Vector2(1.5f, 0.53f), new Vector2(1.65f, 0.508f), new Vector2(1.8f, 0.478f), new Vector2(1.93f, 0.455f) },
+                front = new[] { new Vector2(0f, 2.08f), new Vector2(0.2f, 2.07f), new Vector2(0.3f, 2.055f), new Vector2(0.325f, 2.03f), new Vector2(0.345f, 1.985f), new Vector2(0.38f, 1.945f), new Vector2(0.43f, 1.91f), new Vector2(0.48f, 1.893f) },
+            },
+            ["coupe_97"] = new HoodLine
+            {
+                floor = 0.6f, foldY = 0.545f, foldK = 0.008f,
+                side = new[] { new Vector2(0.89f, 0.708f), new Vector2(1.2f, 0.705f), new Vector2(1.5f, 0.697f), new Vector2(1.8f, 0.683f), new Vector2(1.97f, 0.668f) },
+                front = new[] { new Vector2(0f, 2.13f), new Vector2(0.2f, 2.122f), new Vector2(0.3f, 2.104f), new Vector2(0.4f, 2.074f), new Vector2(0.5f, 2.043f), new Vector2(0.6f, 1.998f), new Vector2(0.66f, 1.965f), new Vector2(0.7f, 1.94f) },
+            },
+            ["fixed_roof_99"] = new HoodLine
+            {
+                floor = 0.53f, foldY = 0.49f, foldK = 0.008f,
+                side = new[] { new Vector2(0.83f, 0.765f), new Vector2(1.2f, 0.765f), new Vector2(1.5f, 0.76f), new Vector2(1.66f, 0.755f) },
+                front = new[] { new Vector2(0f, 2.045f), new Vector2(0.2f, 2.04f), new Vector2(0.3f, 2.022f), new Vector2(0.4f, 1.998f), new Vector2(0.472f, 1.972f), new Vector2(0.482f, 1.72f), new Vector2(0.51f, 1.697f), new Vector2(0.65f, 1.676f), new Vector2(0.79f, 1.655f) },
+            },
+            ["rally_coupe_98"] = new HoodLine
+            {
+                floor = 0.58f, foldY = 0.48f, foldK = 0.008f,
+                side = new[] { new Vector2(0.97f, 0.685f), new Vector2(1.3f, 0.68f), new Vector2(1.6f, 0.668f), new Vector2(1.75f, 0.662f), new Vector2(1.9f, 0.655f) },
+                front = new[] { new Vector2(0f, 2.036f), new Vector2(0.3f, 2.026f), new Vector2(0.4f, 2f), new Vector2(0.5f, 1.968f), new Vector2(0.6f, 1.932f), new Vector2(0.67f, 1.9f), new Vector2(0.7f, 1.88f) },
+            },
+            ["rally_sedan_99"] = new HoodLine
+            {
+                floor = 0.59f, foldY = 0.482f, foldK = 0.008f,
+                side = new[] { new Vector2(1.09f, 0.668f), new Vector2(1.25f, 0.664f), new Vector2(1.4f, 0.65f), new Vector2(1.6f, 0.626f), new Vector2(1.77f, 0.6f), new Vector2(1.9f, 0.562f) },
+                front = new[] { new Vector2(0f, 2.034f), new Vector2(0.2f, 2.022f), new Vector2(0.3f, 1.988f), new Vector2(0.4f, 1.952f), new Vector2(0.5f, 1.912f), new Vector2(0.555f, 1.888f), new Vector2(0.6f, 1.866f) },
+            },
+            ["liftback_95"] = new HoodLine
+            {
+                floor = 0.55f, foldY = 0.46f, foldK = 0.008f,
+                side = new[] { new Vector2(1f, 0.682f), new Vector2(1.6f, 0.68f), new Vector2(1.75f, 0.668f), new Vector2(1.9f, 0.662f) },
+                front = new[] { new Vector2(0f, 2.088f), new Vector2(0.2f, 2.074f), new Vector2(0.3f, 2.035f), new Vector2(0.4f, 2.005f), new Vector2(0.5f, 1.972f), new Vector2(0.6f, 1.925f), new Vector2(0.665f, 1.872f), new Vector2(0.7f, 1.845f) },
+            },
+            ["roadster_99"] = new HoodLine
+            {
+                floor = 0.57f, foldY = 0.5f, foldK = 0.008f,
+                side = new[] { new Vector2(0.53f, 0.662f), new Vector2(0.6f, 0.657f), new Vector2(0.8f, 0.632f), new Vector2(1f, 0.597f), new Vector2(1.2f, 0.552f), new Vector2(1.42f, 0.5f), new Vector2(1.6f, 0.452f), new Vector2(1.8f, 0.392f) },
+                front = new[] { new Vector2(0f, 1.862f), new Vector2(0.25f, 1.855f), new Vector2(0.33f, 1.835f), new Vector2(0.37f, 1.812f), new Vector2(0.41f, 1.78f) },
+            },
+            ["flatsix_coupe"] = new HoodLine
+            {
+                floor = 0.44f, foldY = 0.432f, foldK = 0.004f,
+                side = new[] { new Vector2(0.65f, 0.535f), new Vector2(0.75f, 0.52f), new Vector2(0.85f, 0.5f), new Vector2(1f, 0.483f), new Vector2(1.2f, 0.468f), new Vector2(1.35f, 0.448f), new Vector2(1.5f, 0.43f), new Vector2(1.6f, 0.418f), new Vector2(1.72f, 0.4f) },
+                front = new[] { new Vector2(0f, 1.815f), new Vector2(0.1f, 1.815f), new Vector2(0.2f, 1.8f), new Vector2(0.3f, 1.768f), new Vector2(0.36f, 1.738f), new Vector2(0.395f, 1.7f), new Vector2(0.42f, 1.66f) },
+            },
+            ["flatsix_coupe_87"] = new HoodLine
+            {
+                floor = 0.44f, foldY = 0.432f, foldK = 0.004f,
+                side = new[] { new Vector2(0.65f, 0.535f), new Vector2(0.75f, 0.52f), new Vector2(0.85f, 0.5f), new Vector2(1f, 0.483f), new Vector2(1.2f, 0.468f), new Vector2(1.35f, 0.448f), new Vector2(1.5f, 0.43f), new Vector2(1.6f, 0.418f), new Vector2(1.72f, 0.4f) },
+                front = new[] { new Vector2(0f, 1.815f), new Vector2(0.1f, 1.815f), new Vector2(0.2f, 1.8f), new Vector2(0.3f, 1.768f), new Vector2(0.36f, 1.738f), new Vector2(0.395f, 1.7f), new Vector2(0.42f, 1.66f) },
+            },
+            ["hatch_83_popup"] = new HoodLine
+            {
+                floor = 0.62f, foldY = 0.4f, foldK = 0.006f,
+                side = new[] { new Vector2(0.86f, 0.664f), new Vector2(1f, 0.66f), new Vector2(1.3f, 0.652f), new Vector2(1.77f, 0.645f) },
+                front = new[] { new Vector2(0f, 1.957f), new Vector2(0.345f, 1.950f), new Vector2(0.352f, 1.765f), new Vector2(0.62f, 1.762f), new Vector2(0.7f, 1.76f) },
+            },
+            ["rotary_coupe_87"] = new HoodLine
+            {
+                floor = 0.56f, foldY = 0.485f, foldK = 0.004f,
+                side = new[] { new Vector2(0.79f, 0.71f), new Vector2(0.9f, 0.703f), new Vector2(1.1f, 0.69f), new Vector2(1.3f, 0.677f), new Vector2(1.57f, 0.668f) },
+                front = new[] { new Vector2(0f, 1.942f), new Vector2(0.3f, 1.93f), new Vector2(0.368f, 1.925f), new Vector2(0.376f, 1.566f), new Vector2(0.5f, 1.562f), new Vector2(0.66f, 1.556f), new Vector2(0.72f, 1.555f) },
+            },
+            ["gt_liftback_88"] = new HoodLine
+            {
+                floor = 0.62f, foldY = 0.508f, foldK = 0.004f,
+                side = new[] { new Vector2(0.74f, 0.68f), new Vector2(1.2f, 0.68f), new Vector2(1.74f, 0.68f) },
+                front = new[] { new Vector2(0f, 2.022f), new Vector2(0.3f, 2.012f), new Vector2(0.385f, 2.003f), new Vector2(0.392f, 1.742f), new Vector2(0.55f, 1.738f), new Vector2(0.73f, 1.735f) },
+            },
+            ["coupe_03"] = new HoodLine
+            {
+                floor = 0.6f, foldY = 0.5f, foldK = 0.008f,
+                side = new[] { new Vector2(1.12f, 0.705f), new Vector2(1.4f, 0.697f), new Vector2(1.6f, 0.688f), new Vector2(1.8f, 0.678f), new Vector2(1.9f, 0.672f) },
+                front = new[] { new Vector2(0f, 2.14f), new Vector2(0.2f, 2.125f), new Vector2(0.35f, 2.11f), new Vector2(0.45f, 2.05f), new Vector2(0.55f, 1.995f), new Vector2(0.65f, 1.935f), new Vector2(0.7f, 1.89f) },
+            },
+            ["pony_fastback_69"] = new HoodLine
+            {
+                floor = 0.7f, foldY = 0f, foldK = 0f,
+                side = new[] { new Vector2(0.72f, 0.605f), new Vector2(1f, 0.602f), new Vector2(1.4f, 0.58f), new Vector2(1.8f, 0.562f), new Vector2(2.1f, 0.55f) },
+                front = new[] { new Vector2(0f, 2.3f), new Vector2(0.2f, 2.27f), new Vector2(0.4f, 2.232f), new Vector2(0.52f, 2.208f), new Vector2(0.58f, 2.19f) },
+            },
+            ["gt_hardtop_73"] = new HoodLine
+            {
+                floor = 0.7f, foldY = 0f, foldK = 0f,
+                side = new[] { new Vector2(0.8f, 0.672f), new Vector2(1.2f, 0.672f), new Vector2(1.6f, 0.672f), new Vector2(1.95f, 0.672f) },
+                front = new[] { new Vector2(0f, 2.04f), new Vector2(0.3f, 2.034f), new Vector2(0.6f, 2.012f), new Vector2(0.7f, 2.004f) },
+            },
+            ["lux_coupe_97"] = new HoodLine
+            {
+                floor = 0.66f, foldY = 0.49f, foldK = 0.008f,
+                side = new[] { new Vector2(0.9f, 0.803f), new Vector2(1.1f, 0.797f), new Vector2(1.4f, 0.775f), new Vector2(1.6f, 0.752f), new Vector2(1.75f, 0.73f), new Vector2(1.9f, 0.7f) },
+                front = new[] { new Vector2(0f, 2.155f), new Vector2(0.2f, 2.135f), new Vector2(0.4f, 2.095f), new Vector2(0.52f, 2.052f), new Vector2(0.62f, 1.975f), new Vector2(0.7f, 1.915f), new Vector2(0.76f, 1.88f) },
+            },
+            ["pony_coupe_67"] = new HoodLine
+            {
+                floor = 0.7f, foldY = 0f, foldK = 0f,
+                side = new[] { new Vector2(0.78f, 0.622f), new Vector2(1.1f, 0.622f), new Vector2(1.36f, 0.62f), new Vector2(1.5f, 0.606f), new Vector2(1.8f, 0.595f), new Vector2(1.96f, 0.578f) },
+                front = new[] { new Vector2(0f, 2.075f), new Vector2(0.2f, 2.05f), new Vector2(0.33f, 2.02f), new Vector2(0.5f, 1.985f), new Vector2(0.6f, 1.97f) },
+            },
+            ["pony_coupe_96"] = new HoodLine
+            {
+                floor = 0.62f, foldY = 0.5f, foldK = 0.008f,
+                side = new[] { new Vector2(0.95f, 0.632f), new Vector2(1.2f, 0.628f), new Vector2(1.5f, 0.625f), new Vector2(1.8f, 0.62f), new Vector2(2.05f, 0.615f) },
+                front = new[] { new Vector2(0f, 2.168f), new Vector2(0.2f, 2.158f), new Vector2(0.35f, 2.14f), new Vector2(0.45f, 2.095f), new Vector2(0.55f, 2.065f), new Vector2(0.65f, 2.04f) },
+            },
+            ["coupe_99"] = new HoodLine
+            {
+                floor = 0.61f, foldY = 0.49f, foldK = 0.008f,
+                side = new[] { new Vector2(0.96f, 0.775f), new Vector2(1.2f, 0.765f), new Vector2(1.5f, 0.745f), new Vector2(1.7f, 0.727f), new Vector2(1.86f, 0.712f) },
+                front = new[] { new Vector2(0f, 2.125f), new Vector2(0.2f, 2.115f), new Vector2(0.35f, 2.105f), new Vector2(0.46f, 2.085f), new Vector2(0.5f, 2.01f), new Vector2(0.545f, 1.915f), new Vector2(0.65f, 1.885f), new Vector2(0.72f, 1.862f) },
+            },
+            ["longnose_71"] = new HoodLine
+            {
+                floor = 0.6f, foldY = 0f, foldK = 0f,
+                side = new[] { new Vector2(0.58f, 0.492f), new Vector2(1f, 0.492f), new Vector2(1.5f, 0.492f), new Vector2(1.88f, 0.492f) },
+                front = new[] { new Vector2(0f, 1.98f), new Vector2(0.2f, 1.965f), new Vector2(0.35f, 1.935f), new Vector2(0.48f, 1.9f), new Vector2(0.52f, 1.89f) },
+            },
+            ["hatch_76"] = new HoodLine
+            {
+                floor = 0.71f, foldY = 0f, foldK = 0f,
+                side = new[] { new Vector2(0.92f, 0.63f), new Vector2(1.2f, 0.63f), new Vector2(1.5f, 0.628f), new Vector2(1.7f, 0.622f) },
+                front = new[] { new Vector2(0f, 1.838f), new Vector2(0.3f, 1.836f), new Vector2(0.6f, 1.828f), new Vector2(0.68f, 1.82f) },
             },
         };
         public static HoodLine For(string key) => key != null && known.TryGetValue(key, out var h) ? h : null;
@@ -1300,6 +1506,44 @@ namespace PSXRacing
             return m;
         }
 
+        /// <summary>The stiff pieces of the tail go where the skin round them went (<see cref="CrashSource.ride"/>): the flat that lies
+        /// best through it, a hair in front.</summary>
+        void Ride(CrashSource s, Vector3[] stiffMove, Vector3[] stiffEnd, Matrix4x4 toBox)
+        {
+            if (rideA == null || rideA.Length < s.ride.Length) { rideA = new Vector3[s.ride.Length]; rideS = new Vector2[s.ride.Length]; rides = new bool[s.ride.Length]; }
+            bool any = false;
+            for (int c = 0; c < s.ride.Length; c++)
+            {
+                rides[c] = false;
+                var l = s.ride[c]; if (l == null) continue;
+                Vector3 at = (s.lampLo[c] + s.lampHi[c]) * 0.5f, sum = Vector3.zero; float W0 = 0f; int on = 0;
+                double xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, mx = 0, my = 0;
+                foreach (int i in l)
+                {
+                    float dx = s.wpos[i].x - at.x, dy = s.wpos[i].y - at.y, w = 1f / (dx * dx + dy * dy + 0.004f); Vector3 u = wnew[i] - s.wpos[i];
+                    if (moved[i]) on++;
+                    W0 += w; sum += u * w; mx += w * dx; my += w * dy; xx += w * dx * dx; xy += w * dx * dy; yy += w * dy * dy; xz += w * dx * u.z; yz += w * dy * u.z;
+                }
+                if (on == 0) continue;
+                sum /= W0; mx /= W0; my /= W0;
+                xx = xx / W0 - mx * mx + 1e-4; yy = yy / W0 - my * my + 1e-4; xy = xy / W0 - mx * my; xz = xz / W0 - mx * sum.z; yz = yz / W0 - my * sum.z;
+                double det = xx * yy - xy * xy; float bx = 0f, by = 0f;
+                if (det > 1e-10) { bx = Mathf.Clamp((float)((xz * yy - yz * xy) / det), -0.6f, 0.6f); by = Mathf.Clamp((float)((yz * xx - xz * xy) / det), -0.6f, 0.6f); }
+                sum.z += -bx * (float)mx - by * (float)my + (at.z > s.bounds.center.z ? 0.005f : -0.005f);
+                rideA[c] = sum; rideS[c] = new Vector2(bx, by); rides[c] = true; any = true;
+                stiffMove[c] = stiffEnd[c] = toBox.MultiplyVector(sum);
+            }
+            if (!any) return;
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                int c = s.wcomp[i]; if (!rides[c]) continue;
+                Vector3 at = (s.lampLo[c] + s.lampHi[c]) * 0.5f, m = rideA[c];
+                m.z += rideS[c].x * (s.wpos[i].x - at.x) + rideS[c].y * (s.wpos[i].y - at.y);
+                wnew[i] = s.wpos[i] + m; moved[i] = true;
+            }
+        }
+        Vector3[] rideA; Vector2[] rideS; bool[] rides;
+
         float[] lay, snapT; int[] snapTo;
         readonly float[] at4 = new float[4];
         /// <summary>
@@ -1407,6 +1651,8 @@ namespace PSXRacing
             Matrix4x4 back = Back(toBox);
             var F = new DentField[dents.Length];
             for (int k = 0; k < F.Length; k++) F[k] = DentField.Of(dents[k]);
+            if (s.hoodLine != null)
+                for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Nose(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.BarY, 0f)).y, s.hoodLine.lift);
             if (s.hoodLine != null && s.hoodLine.foldY > 0f)
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Break(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.foldY, 0f)).y, s.hoodLine.foldK * Mathf.Sign(toBox.m00));
             if (s.wskin == null) (whole ?? s).SkinOf(s);
@@ -1441,7 +1687,12 @@ namespace PSXRacing
                 {
                     // this car's own lid: from its first metal to the foot of the window over it
                     float foot = float.MaxValue, top = -10f, axle = 0f, deck = 0f; int decks = 0;
-                    foreach (var q in wheels) if (q.c.z * F[k].D.z < 0f) axle = Vector3.Dot(q.c - F[k].P, F[k].D) - F[k].s0;
+                    foreach (var q in wheels)
+                        if (q.c.z * F[k].D.z < 0f)
+                        {
+                            axle = Vector3.Dot(q.c - F[k].P, F[k].D) - F[k].s0;
+                            if (F[k].ends && !F[k].tail) F[k].Tread(axle - 1.06f * q.r, q.c.y + q.r);
+                        }
                     for (int i = 0; i < xs; i++)
                     {
                         if (skin.stiff[skin.wcomp[i]] || Mathf.Abs(XS[i].x) > 0.40f) continue;
@@ -1569,6 +1820,7 @@ namespace PSXRacing
                 }
                 else wnew[i] = s.wpos[i];
             }
+            if (s.ride != null) Ride(s, stiffMove, stiffEnd, toBox);
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
             // ---- the faces round the moved places: how far has each shading group turned

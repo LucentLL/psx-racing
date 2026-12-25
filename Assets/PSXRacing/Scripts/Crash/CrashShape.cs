@@ -41,6 +41,35 @@ namespace PSXRacing
             foreach (var b in Object.FindObjectsByType<CarBody>(FindObjectsInactive.Exclude)) CrashBody.Warm(b.Def);
         }
 
+        /// <summary>
+        /// PSX_SHELLS=1 (REVIEW, 12-25): once, a line for every shell a player can own - which of its meshes this build can read,
+        /// and whether the car takes the new shape - and how many do. An importer's flag shows only in a finished player.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void CountShells()
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_SHELLS") != "1") return;
+            var seen = new HashSet<string>(); int can = 0, all = 0;
+            var t = new System.Text.StringBuilder();
+            foreach (var spec in CarCatalog.All)
+            {
+                string key = CarModelLibrary.KeyFor(spec);
+                if (key == null || !CarModelLibrary.OwnerShell(key) || !seen.Add(key)) continue;
+                var def = CarModelLibrary.Load(key);
+                if (def == null) { t.AppendLine("  " + key + ": no model"); continue; }
+                bool ok = def.bodyMesh != null; int parts = 0, open = 0;
+                string One(string word, Mesh m) { if (m == null) return ""; if (!m.isReadable) ok = false; return ", " + word + (m.isReadable ? " yes" : " NO"); }
+                string s = One("body", def.bodyMesh) + One("covers", def.coverMesh) + One("lamps up", def.lampsUpMesh) + One("covers up", def.coverUpMesh)
+                         + One("open", def.bodyOpenMesh) + One("open up", def.bodyOpenUpMesh);
+                foreach (var l in new[] { def.openingParts, def.looseParts })
+                    if (l != null) foreach (var p in l) { parts++; if (p.mesh != null && p.mesh.isReadable) open++; else ok = false; }
+                bool takes = ok && CrashSource.Fits(key);
+                all++; if (takes) can++;
+                t.AppendLine("  " + key + ": " + (takes ? "BENDS" : ok ? "readable, not on the list" : "cannot") + s + (parts > 0 ? ", parts " + open + "/" + parts : ", no parts"));
+            }
+            Debug.Log("[CrashBody] readable meshes: " + can + " of " + all + " can bend\n" + t);
+        }
+
         public const int DentsPerIncident = 4, DentsPerCar = 24;
         /// <summary>When a blow last landed anywhere (Time.time): a panel lost just now flies, one lost long ago is simply gone.</summary>
         public static float LastBlow = -100f;

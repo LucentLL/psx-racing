@@ -130,7 +130,7 @@ namespace PSXRacing.EditorTools
         }
     }
 
-    public class CrashRealRunner : MonoBehaviour
+    public partial class CrashRealRunner : MonoBehaviour
     {
         const int W = 1916, H = 1027;
         /// <summary>-nographics: the crashes and their numbers, no pictures.</summary>
@@ -212,6 +212,7 @@ namespace PSXRacing.EditorTools
             Time.captureFramerate = 60;
             Say($"{spec.name} {rb.mass:0} kg and a {sedan.key} of 1400 kg; both can bend {CrashBody.Rest(body.bodyFilter.sharedMesh).isReadable}/{sedan.bodyMesh.isReadable}");
 
+            yield return FleetCases();
             if (Want("corner")) yield return Corner(17.9f, true, "corner");
             if (Want("scrape")) yield return Scrape();
             if (Want("glass")) yield return Glass();
