@@ -18,7 +18,7 @@ namespace PSXRacing.City
         public static bool BranchEndOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRANCHEND") != "0";
         /// <summary>The audit's list (kind, node, x, z, third road, the road, angle or width, metres, height step it had, name); null: not kept.</summary>
         public static List<string> BeTell = System.Environment.GetEnvironmentVariable("PSX_BE_TELL") == "1" ? new List<string>() : null;
-        public static int BeTurned, BeWidened, BeFlared, BeNoRoom, BeShort, BeKept;
+        public static int BePlanned, BeTurned, BeWidened, BeFlared, BeNoRoom, BeShort, BeKept;
         /// <summary>SPLITS WHOSE HALVES CARRY ANOTHER NAME (CROSSING 144, 12-25; NC 51 n8626: "Pineville-Matthews Road" becomes two one-way halves called "NC 51"). The exporter's list of splits asks for one
         /// name on all three roads, so 20 splits were no splits for the line model: the one-way half that runs on was taken for the whole road, and the two-way road lost its other half (35 ft of pavement began
         /// square in the grass, and the creek bridge was two lanes wide in place of four). The same rule as tools/city/lib/splits.mjs without the name: three arms, one two-way road, one half leaving, one
@@ -140,7 +140,7 @@ namespace PSXRacing.City
             for (int k = 0; k < 2; k++) if (b[k] != null) { float ln = Mathf.Min(b[k].len - b[k].d0, e.length); int m = Mathf.Max(2, Mathf.CeilToInt(ln / 1.25f)); for (int i = 1; i <= m; i++) { float d = ln * i / m, s = k == 0 ? d : e.length - d; if (s > sMin + 0.5f && s < sMax - 0.5f) into.Add(s); } }
         }
         public static bool KeepIsleOn = System.Environment.GetEnvironmentVariable("PSX_CITY_KEEPISLE") != "0"; internal static int BeIsle;
-        internal static void BranchEndsClear() { BeIsle = 0; beOf = null; beNodes.Clear(); BeTurned = BeWidened = BeFlared = BeNoRoom = BeShort = BeKept = 0; BeTell?.Clear(); }
+        internal static void BranchEndsClear() { BeIsle = 0; BePlanned = 0; beOf = null; beNodes.Clear(); BeTurned = BeWidened = BeFlared = BeNoRoom = BeShort = BeKept = 0; BeTell?.Clear(); }
 
         /// <summary>One split (CityMeshes.BranchEnds finds them): K, the third road, at node n; endLine: the left normal of the end line the other two share (any sign). Part 1: the angle; part 2, after every other taper: the width.</summary>
         internal static void BranchEnd(CityMap map, int n, CityMap.Edge K, CityMap.Edge H, CityMap.Edge U, Vector2 endLine, int part, System.Func<Vector2, HashSet<int>, bool> free)
@@ -274,12 +274,16 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         /// <summary>Every split without a junction whose third road is clipped on to one of the other two (LineModel.BranchEnd.cs).</summary>
+        static double BeMs;
         static void BranchEnds(CityMap map, Trims t, int part)
         {
-            if (part == 1) LineModel.BranchEndsClear(); if (!LineModel.BranchEndOn) return; var clock = System.Diagnostics.Stopwatch.StartNew(); var segs = new HashSet<int>();
+            if (part == 1) { LineModel.BranchEndsClear(); BeMs = 0; } if (!LineModel.BranchEndOn) return; var clock = System.Diagnostics.Stopwatch.StartNew(); var segs = new HashSet<int>();
             for (int n = 0; n < map.nodes.Length; n++)
             {
                 if (!t.mitre[n] || t.throughA[n] < 0 || t.throughB[n] < 0 || t.throughA[n] == t.throughB[n]) continue; var es = map.nodeEdges[n]; if (es == null || es.Count != 3) continue;
+                // (12-25) where a stored surface lies on the split, the roads end square on ITS mouths (RaRefit), not at the split: a section still turned there left a wedge of 49 sq m without pavement in the lanes of
+                // North Tryon Street (n3158). The list of those junctions is made with the plan, so plan first, then the list, then the bake
+                if (SpHasSurface(map, n)) { if (part == 1) LineModel.BePlanned++; continue; }
                 foreach (int ki in es)
                 {
                     if (ki == t.throughA[n] || ki == t.throughB[n]) continue; var K = map.edges[ki]; int hi = K.a == n ? t.branchA[ki] : t.branchB[ki]; if (hi < 0 || hi != t.throughA[n] && hi != t.throughB[n] || K.a == K.b || K.length < 2f || K.roundabout) continue;
@@ -301,7 +305,7 @@ namespace PSXRacing.City
                     LineModel.BranchEnd(map, n, K, H, U, line, part, Free);
                 }
             }
-            if (part == 2) Debug.Log($"[City] CROSSING 144, the third road of a split: {LineModel.BeTurned} ends turned on to the road's end line ({LineModel.BeShort} too short for it), {LineModel.BeFlared} corners rounded, {LineModel.BeWidened} widenings ({LineModel.BeNoRoom} without room, {LineModel.BeKept} left to the surveyed curb, {LineModel.BeIsle} would have paved an island), {clock.ElapsedMilliseconds} ms for the second half");
+            BeMs += clock.Elapsed.TotalMilliseconds; if (part == 2) Debug.Log($"[City] CROSSING 144, the third road of a split: {LineModel.BeTurned} ends turned on to the road's end line ({LineModel.BeShort} too short for it), {LineModel.BeFlared} corners rounded, {LineModel.BeWidened} widenings ({LineModel.BeNoRoom} without room, {LineModel.BeKept} left to the surveyed curb, {LineModel.BeIsle} would have paved an island), {LineModel.BePlanned} splits under a stored surface left as they are, {BeMs:0} ms ({clock.ElapsedMilliseconds} of them for the second half)");
         }
     }
 }
