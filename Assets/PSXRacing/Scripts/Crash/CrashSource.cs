@@ -85,6 +85,8 @@ namespace PSXRacing
         /// a bite out of it, 12-25). null: by its own middle.
         /// </summary>
         public int[][] ride;
+        /// <summary>A chrome bumper of its own across the tail (it goes in as a whole).</summary>
+        public bool tailBar;
         public Vector3[] anchor;
         /// <summary>...a lamp's own unit.</summary>
         public bool[] lens, corner;
@@ -917,6 +919,9 @@ namespace PSXRacing
                 }
                 for (int i = 0; i < trunk.Length; i++) if (trunk[i] == 0 && parentOf[i] == -1 && onTrunk[wcomp[i]]) trunk[i] = 2;
             }
+            // (a chrome bar of its own across the tail: seen from its shape, the old Mustang, the Camaro and the Golf have one as well)
+            for (int c = 0; c < lo.Count; c++)
+                if (c != most && !stiff[c] && !lens[c] && hi[c].x - lo[c].x > 1.2f && hi[c].y - lo[c].y < 0.20f && hi[c].z - lo[c].z < 0.36f && hi[c].z > bounds.max.z - 0.15f && (lo[c].y + hi[c].y) * 0.5f < bounds.min.y + 0.50f * bounds.size.y) tailBar = true;
             ride = new int[stiff.Length][];
             {
                 var near = new List<KeyValuePair<float, int>>();
@@ -1743,7 +1748,7 @@ namespace PSXRacing
             for (int k = 0; k < F.Length; k++) F[k] = DentField.Of(dents[k]);
             if (s.hoodLine != null)
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Nose(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.BarY, 0f)).y, s.hoodLine.lift);
-            for (int k = 0; k < F.Length; k++) if (F[k].tail) F[k].Rear(toBox.MultiplyPoint3x4(new Vector3(0f, s.bounds.min.y + 0.40f * s.bounds.size.y, 0f)).y, s.trunkLine != null && s.trunkLine.bar);
+            for (int k = 0; k < F.Length; k++) if (F[k].tail) F[k].Rear(toBox.MultiplyPoint3x4(new Vector3(0f, s.bounds.min.y + 0.40f * s.bounds.size.y, 0f)).y, s.tailBar || s.trunkLine != null && s.trunkLine.bar);
             if (s.hoodLine != null && s.hoodLine.foldY > 0f)
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Break(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.foldY, 0f)).y, s.hoodLine.foldK * Mathf.Sign(toBox.m00));
             if (s.wskin == null) (whole ?? s).SkinOf(s);
