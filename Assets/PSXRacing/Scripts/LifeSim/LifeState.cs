@@ -467,6 +467,10 @@ namespace PSXRacing.LifeSim
         public List<Printout> prints = new List<Printout>();
         /// <summary>desktop-1224: printed pages thrown away, until the computer's scrap bin is emptied (12 at most).</summary>
         public List<Printout> binned = new List<Printout>();
+        /// <summary>desk144-1225: the addresses LOL Online showed, the last used first ("web", "map", "ranks", a place's id), and
+        /// the day the home computer was last switched on (it boots once a day; 0 = never). Need no save step.</summary>
+        public List<string> pcVisited = new List<string>();
+        public int pcBootDay;
 
         // === The house menu (v31, see Places) ===
         /// <summary>Places the player was TOLD about (a club seen at the lot, a

@@ -82,6 +82,15 @@ namespace PSXRacing
             if (On) Sound(Cue.PowerOff);
         }
 
+        /// <summary>The computer is switched on again (the first time each day): its start-up, not the monitor's click.</summary>
+        public static void Restart()
+        {
+            booted = false;
+            if (me == null || !me.here || !On) return;
+            me.Sound(Cue.Boot);
+            booted = true;
+        }
+
         public static void Play(Cue c)
         {
             if (me != null && me.here && On) me.Sound(c);

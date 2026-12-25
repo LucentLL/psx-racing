@@ -49,7 +49,7 @@ namespace PSXRacing
             (LabGroup.Traffic, "RACE, FINISH", "rulerhold finishrunout finishdriveon"),
 
             (LabGroup.Tapes, "CAMCORDER", "camcorder steadyhands cammic camgain camclearview replaydamage tapes tapeflex montage"),
-            (LabGroup.Tapes, "HOUSE, PC", "homemenu deskmenus inspectbench dealerpics pcmodel pcsites pcdesk pcsounds pcroom relations"),
+            (LabGroup.Tapes, "HOUSE, PC", "homemenu deskmenus inspectbench dealerpics pcmodel pcsites pcdesk pcsounds pcroom deskset relations"),
         };
 
         static Dictionary<string, int> byId;

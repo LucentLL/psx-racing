@@ -56,7 +56,7 @@ namespace PSXRacing.EditorTools
         {
             public string label;
             public Action<LifeHomeScreen> set;
-            public bool night, offline;
+            public bool night, offline, boots;
             public Action<LifeState> before;
         }
 
@@ -119,6 +119,15 @@ namespace PSXRacing.EditorTools
                 Window(s, "site:dealer", "site", "dealer", 1); Set(s, "pcBorn", 1); Set(s, "pcView", "win"); Set(s, "pcWinKey", "mine"); Set(s, "pcNoteUp", 2);
                 ((List<string>)typeof(LifeHomeScreen).GetField("pcNotes", Inst).GetValue(s)).Add("MAIL - LANDLORD: the rent is due Friday. Pay it at the house, at the desk, before the end of the week.");
             });
+            if (DeskSet.On)   // desk144-1225: the one web program, its address list, the boot screen's two pictures
+            {
+                P("web", s => Set(s, "pcView", "web"));
+                P("web_dark", s => Set(s, "pcView", "web"), night: true);
+                Action<LifeHomeScreen> List(string id, int page = 0) => s => { Set(s, "pcView", "site"); Set(s, "pcPlace", id); Set(s, "pcAddrOpen", true); Set(s, "pcAddrPage", page); Set(s, "pcAddrKey", "site:" + id + "|" + id); };
+                P("addr", List("dealer"), before: s => s.pcVisited = new List<string> { "event:rookie", "ranks", "junkyard", "map", "herald" });
+                P("addr_dark", List("mechanic"), night: true);
+                foreach (int part in new[] { 0, 1 }) { int at = part; list.Add(new Page { label = part == 0 ? "boot_check" : "boot_door", set = s => Set(s, "pcBootPart", at), boots = true }); }
+            }
             P("map_full_size", s => { Window(s, "map", "map", "", 1, true); Set(s, "pcBorn", 1); Set(s, "pcView", "map"); });
             return list;
         }
@@ -156,7 +165,7 @@ namespace PSXRacing.EditorTools
             return s;
         }
 
-        static readonly string[] Everywhere = { "desk", "two", "many", "tracks_mountain" }, Often = { "herald", "site_junkyard", "dealer", "map" };
+        static readonly string[] Everywhere = { "desk", "two", "many", "tracks_mountain", "addr", "boot_door" }, Often = { "web", "boot_check", "herald", "site_junkyard", "dealer", "map" };
 
         /// <summary>The pictures looked at first are taken first (a run can be cut short).</summary>
         static List<Page> FirstThings(List<Page> all)
@@ -217,6 +226,7 @@ namespace PSXRacing.EditorTools
                         pg.before?.Invoke(LifeSimManager.State);
                         LifeHomeScreen.PcOnline = !pg.offline;
                         LifeHomeScreen.PcNight = pg.night;
+                        DeskSet.Boots = pg.boots;
                         Say(pg.label + " " + name);
                         try { One(pg, name, w, h, crt); }
                         catch (Exception e) { Fault(pg.label + " " + name + " THREW " + (e.InnerException ?? e)); }
@@ -229,7 +239,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 HomeMenu.On = home; LifeHomeScreen.PcOnline = online; LifeHomeScreen.PcNight = night; DealerPics.On = pics; PcModel.On = model; PcModel.EditStage = stage; PcModel.LayoutOnly = only;
-                PcWindows.On = desk;
+                PcWindows.On = desk; DeskSet.Boots = false;
                 MenuKit.ScreenSizeOverride = Vector2.zero;
             }
             if (Env("PSX_DESKSHOTS_SPARES", "0") == "1")   // the wreck page and the shelf pages too, in the same start of the editor (their own save key)
@@ -407,9 +417,10 @@ namespace PSXRacing.EditorTools
             {
                 if (!t.gameObject.activeInHierarchy) continue;
                 string n = t.name;
-                if (!n.StartsWith("PcWin_") && n != "PcDesk" && n != "PcStart" && n != "PcDial" && n != "PcNote") { if (t.GetComponentInChildren<Text>() != null) Fault(where + ": " + n + " stands on the desk outside every window"); continue; }
+                if (!n.StartsWith("PcWin_") && n != "PcDesk" && n != "PcStart" && n != "PcDial" && n != "PcNote" && n != "PcAddr" && n != "PcBoot") { if (t.GetComponentInChildren<Text>() != null) Fault(where + ": " + n + " stands on the desk outside every window"); continue; }
                 Rect frame = deskBox;
-                var f = t.Find(n == "PcStart" ? "PcStartMenu" : "PcWindow");
+                if (n == "PcBoot") { layers.Add(((RectTransform)t, body.rect)); continue; }
+                var f = t.Find(n == "PcStart" ? "PcStartMenu" : n == "PcAddr" ? "PcAddrPanel" : "PcWindow");
                 if (f != null) frame = In(body, (RectTransform)f);
                 if (n != "PcDesk" && !Inside(frame, n == "PcStart" ? Grow(deskBox, 8f) : deskBox, 1.5f)) Fault(where + ": window " + n + " " + R(frame) + " leaves the desk " + R(deskBox));
                 layers.Add(((RectTransform)t, frame));

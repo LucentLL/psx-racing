@@ -102,7 +102,7 @@ namespace PSXRacing.LifeSim
         {
             if (pcTaskbar != null) KillNow(pcTaskbar);
             pcTaskbar = null; pcFrame = null; pcPaper = null; pcScroll = null; pcStartBtn = null;
-            pcDeskUp = false; pcIconRoot = pcStartRoot = pcDialRoot = null; pcTaskKeys.Clear(); trkModel = null; trkHeld = false;   // desktop-1224: LifeHomeScreen.Windows.cs
+            pcDeskUp = false; pcIconRoot = pcStartRoot = pcDialRoot = pcAddrRoot = null; pcTaskKeys.Clear(); trkModel = null; trkHeld = false;   // desktop-1224: LifeHomeScreen.Windows.cs
             bodyBottomInset = 0f;
             phoneActs.Clear();
             phoneZero = null;
@@ -203,7 +203,7 @@ namespace PSXRacing.LifeSim
             {
                 if (pcDialStart < 0f) { pcDialStart = Time.unscaledTime; PcSounds.Play(PcSounds.Cue.Modem); }
                 float t = Time.unscaledTime - pcDialStart;
-                bool skip = t > 0.35f && AnyPress();
+                bool skip = !PcSetOn && t > 0.35f && AnyPress();   // (owner, 2026-12-25: no skip)
                 int step = (int)(t / PcDialStepSeconds);
                 if (skip || step >= 3) { PcFinishDial(); return skip; }
                 if (step != pcDialStep) { pcDialStep = step; Rebuild(); }
@@ -547,7 +547,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>The page asked for needs the net, and this session has not dialled yet.</summary>
-        bool PcDialling => tab == "computer" && !PcOnline && !pcStart && (pcView == "map" || pcView == "site" || pcView == "ranks");
+        bool PcDialling => tab == "computer" && !PcOnline && !pcStart && (pcView == "map" || pcView == "site" || pcView == "ranks" || (pcView == "web" && PcSetOn));
 
         void PcFinishDial()
         {
@@ -561,7 +561,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>
         /// LOL, the dial-up: three steps in about four seconds, once a play
-        /// session, and any button skips it. No password: the box remembers.
+        /// session. No password: the box remembers. (LAB "deskset" off: any button skips it.)
         /// </summary>
         void BuildPcDial()
         {
@@ -576,7 +576,8 @@ namespace PSXRacing.LifeSim
         void PcDialWindow()
         {
             float H = BodyH - PcTaskH;
-            float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, 296f);
+            bool skip = !PcSetOn;
+            float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, skip ? 296f : 252f);
             float left = -w * 0.5f, top = -Mathf.Max(8f, (H - h) * 0.5f);
             float y = PcWindow("Connect To LOL", left, top, w, h, null);
             float x0 = left + 20f, cw = w - 40f;
@@ -587,7 +588,7 @@ namespace PSXRacing.LifeSim
             y -= 62f;
 
             string[] steps = { "1  DIALING", "2  HANDSHAKE", "3  ONLINE" };
-            float gap = 10f, bw = (cw - gap * 2f) / 3f, bh = Mathf.Clamp(h - 250f, 40f, 70f);
+            float gap = 10f, bw = (cw - gap * 2f) / 3f, bh = Mathf.Clamp(h - (skip ? 250f : 196f), 40f, 70f);
             for (int i = 0; i < 3; i++)
             {
                 bool lit = pcDialStep >= i;
@@ -602,10 +603,13 @@ namespace PSXRacing.LifeSim
                 : "Password saved. Signing on";
             MenuKit.FitOneLine(PcText(status, 20, x0, y, cw, 26f, PcInk), cw);
             y -= 36f;
-            float sw = Mathf.Min(cw, 360f);
-            PcButton("SKIP  (ANY BUTTON)", left + (w - sw) * 0.5f, y, sw, 44f, PcFinishDial);
-            y -= 44f;
-            PcWindowEnd(y - 16f);
+            if (skip)
+            {
+                float sw = Mathf.Min(cw, 360f);
+                PcButton("SKIP  (ANY BUTTON)", left + (w - sw) * 0.5f, y, sw, 44f, PcFinishDial);
+                y -= 44f;
+            }
+            PcWindowEnd(y - (skip ? 16f : 8f));
         }
 
         void OpenSite(Place p)
