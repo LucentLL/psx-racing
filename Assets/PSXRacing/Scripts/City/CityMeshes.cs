@@ -2575,7 +2575,7 @@ namespace PSXRacing.City
             RsMaskOn = false; RsPaintMaskOn = false;
             FlushLotIslands(map, tm, min);   // leftover item 4: the lots' islands, tops and curbs
             EmitLotCurbs(map, tm, min);      // streets pass 4: the lots' own curbs
-            if (LawnWalkOn) LawnOffWalks();  // (GROUND-143) nor a road's bank over a car park's curb
+            if (LawnWalkCurbsOn) LawnOffWalks();  // (GROUND-143) nor a road's bank over a car park's curb
 #if UNITY_EDITOR
             if (MouthDumpTo != null) MouthDumpTile(map, tm, min);   // (tools) the mouths' geometry before the grade
 #endif

@@ -20,13 +20,17 @@ namespace PSXRacing.City
         public static int sealCorners, sealSides; public static long sealTicks;
         const float SealCell = 1f, SealOnM = 0.004f, SealEndM = 0.004f, SealY = 0.012f; const int SealGrid = 288, SealPad = 16;
 
-        struct SealSide { public int bk, tri, k; }
+        struct SealSide { public int bk, tri, k, a, c; }
         static readonly List<Bucket> sealBk = new List<Bucket>(64);
         static readonly Dictionary<(int, int, int), int> sealId = new Dictionary<(int, int, int), int>(65536);
         static readonly List<Vector3> sealP = new List<Vector3>(65536); static readonly List<int> sealNext = new List<int>(65536); static int[] sealHead;
         static readonly Dictionary<long, SealSide> sealEdge = new Dictionary<long, SealSide>(131072);
         static readonly Dictionary<(int, int), List<int>> sealTris = new Dictionary<(int, int), List<int>>(4096);
         static readonly List<(float f, int id)> sealOn = new List<(float, int)>(16);
+
+        /// <summary>One number for a side, whichever way it runs. (A long's hash is its two halves crossed: two corners made one after the other give the
+        /// same few hashes for thousands of sides, 7 s a tile. The product spreads them and stays one to one.)</summary>
+        static long SealKey(int a, int c) => unchecked((long)((((ulong)(uint)Mathf.Min(a, c) << 32) | (uint)Mathf.Max(a, c)) * 0x9E3779B97F4A7C15UL));
 
         static int SealVert(Vector3 p)
         {
@@ -62,14 +66,14 @@ namespace PSXRacing.City
                     int i0 = SealVert(bk.v[bk.t[t]]), i1 = SealVert(bk.v[bk.t[t + 1]]), i2 = SealVert(bk.v[bk.t[t + 2]]); if (i0 == i1 || i1 == i2 || i0 == i2) continue;
                     for (int k = 0; k < 3; k++)
                     {
-                        int a = k == 0 ? i0 : k == 1 ? i1 : i2, c = k == 0 ? i1 : k == 1 ? i2 : i0; long key = a < c ? ((long)a << 32) | (uint)c : ((long)c << 32) | (uint)a;
-                        if (sealEdge.ContainsKey(key)) sealEdge[key] = new SealSide { bk = -1 }; else sealEdge[key] = new SealSide { bk = b, tri = t, k = k };
+                        int a = k == 0 ? i0 : k == 1 ? i1 : i2, c = k == 0 ? i1 : k == 1 ? i2 : i0; long key = SealKey(a, c);
+                        if (sealEdge.ContainsKey(key)) sealEdge[key] = new SealSide { bk = -1 }; else sealEdge[key] = new SealSide { bk = b, tri = t, k = k, a = a, c = c };
                     }
                 }
             }
             foreach (var kv in sealEdge)
             {
-                var S = kv.Value; if (S.bk < 0) continue; int a = (int)(kv.Key >> 32), c = (int)(kv.Key & 0xFFFFFFFFL);
+                var S = kv.Value; if (S.bk < 0) continue; int a = Mathf.Min(S.a, S.c), c = Mathf.Max(S.a, S.c);
                 if (!SealAny(sealP[a], sealP[c])) continue;
                 if (!sealTris.TryGetValue((S.bk, S.tri), out var l)) sealTris[(S.bk, S.tri)] = l = new List<int>(3); l.Add(S.k);
             }

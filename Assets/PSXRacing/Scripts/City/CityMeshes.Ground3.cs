@@ -64,6 +64,14 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>(tools) What G3LooseDrive knows of a driveway.</summary>
+        static string G3Why(CityMap map, int li)
+        {
+            if (g3Joined == null || svMouths == null) return ""; string t = $"ring {map.lots[li].ring.Length} points {SvRingArea(map.lots[li].ring):0} m2 joined {g3Joined[li]} wall {G3AtWall(map, map.lots[li])} led {g3Was.ContainsKey(li)}";
+            if (g3MouthsOf.TryGetValue(li, out var ms)) foreach (int m in ms) t += $", mouth {m} state {svDriveState[m]} e{svMouths[m].edge} s {svMouths[m].s:0} reach {svMouths[m].reach:0.0}";
+            return t;
+        }
+
         /// <summary>Is surveyed driveway <paramref name="li"/> a slab that meets nothing? (Any other lot: false.)</summary>
         public static bool G3LooseDrive(CityMap map, Trims trims, int li)
         {

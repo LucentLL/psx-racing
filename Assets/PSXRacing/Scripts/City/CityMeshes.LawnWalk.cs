@@ -14,7 +14,9 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool LawnWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LAWNWALK") == "1";
+        public static bool LawnWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LAWNWALK") is string lw0 && (lw0 == "1" || lw0 == "2");
+        /// <summary>= 2: also the banks over car parks' curbs, laid later. Not good yet: it leaves notches in the bank and shows the curb's back (2075,3716; -5024,1045).</summary>
+        public static bool LawnWalkCurbsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LAWNWALK") == "2";
         public static int lawnWalkCut; public static float lawnWalkM2; public static long lawnWalkTicks;
         const float LwCell = 4f, LwLowM = 0.002f, LwHighM = 0.40f; const int LwGrid = 80, LwPad = 8;
         static readonly List<(Vector3 a, Vector3 b, Vector3 c)> lwTri = new List<(Vector3, Vector3, Vector3)>(4096); static List<int>[] lwAt;

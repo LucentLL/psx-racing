@@ -318,7 +318,8 @@ namespace PSXRacing.City
             {
                 var b = map.lots[i].box;
                 if (b.z < min.x || b.x > max.x || b.w < min.y || b.y > max.y) continue;
-                if (OverPropLot(map.lots[i])) { continue; }
+                if (OverPropLot(map.lots[i])) { if (MouthLog != null) MouthLog.AppendLine($"lot {i} survey {map.lots[i].survey} at {0.5f * (b.x + b.z):0},{0.5f * (b.y + b.w):0} in {tx},{tz}: over a prop's lot"); continue; }
+                if (MouthLog != null && map.lots[i].survey == 2) MouthLog.AppendLine($"lot {i} driveway at {0.5f * (b.x + b.z):0},{0.5f * (b.y + b.w):0} in {tx},{tz}: {(Ground3On && G3LooseDrive(map, fanFloorTrims, i) ? "loose" : "laid")} {G3Why(map, i)}");
                 if (Ground3On && G3LooseDrive(map, fanFloorTrims, i)) continue;   // (GROUND-1224) a driveway that meets nothing
                 tileLots.Add(i);
             }
@@ -444,6 +445,7 @@ namespace PSXRacing.City
                     foreach (var pb in list)
                     {
                         if (pb.kind == 0) continue;
+                        if (DriveRulesOn && lot.survey != 0 && !CityProps.IsFood(pb.kind)) continue;   // (GROUND-143) a house is no restaurant: its surveyed driveway, right beside it, is its own
                         float r = 0.5f * Mathf.Max(pb.w, pb.d) + RoadsideOccupancy.LotMarginOf(pb.kind);
                         float ox = Mathf.Max(0f, Mathf.Min(b.z, pb.pos.x + r) - Mathf.Max(b.x, pb.pos.x - r));
                         float oz = Mathf.Max(0f, Mathf.Min(b.w, pb.pos.y + r) - Mathf.Max(b.y, pb.pos.y - r));
