@@ -373,7 +373,7 @@ namespace PSXRacing.LifeSim
             int shown = 0;
             for (int i = S.calendarLog.Count - 1; i >= 0 && ry - 28f > low + 4f; i--)
             {
-                string l = S.calendarLog[i];
+                string l = Shown.Of(S.calendarLog[i]);
                 if (string.IsNullOrEmpty(l) || l.IndexOf('$') < 0) continue;
                 EvLine(l.ToUpperInvariant(), 20, rx + 16f, ry, half2 - 32f, 26f, l.IndexOf("MISSED") >= 0 ? MenuKit.Bad : EvSilver, TextAnchor.MiddleLeft, false);
                 ry -= 30f;

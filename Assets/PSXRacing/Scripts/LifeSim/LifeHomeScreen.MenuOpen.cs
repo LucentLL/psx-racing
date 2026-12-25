@@ -32,7 +32,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>"Radiator (fair), $120, until the end of 14 DEC."</summary>
         string YardHoldLine(YardPart part) =>
-            part.label + " (" + Junkyard.GradeWord(part.grade).ToLowerInvariant() + "), " + YardPriceWords(part) +
+            Shown.Of(part.label) + " (" + Junkyard.GradeWord(part.grade).ToLowerInvariant() + "), " + YardPriceWords(part) +
             ", until the end of " + LifeRules.LogDate(part.heldUntil) + ".";
 
         /// <summary>The yard's own rows on its number: the hold.</summary>
@@ -80,7 +80,7 @@ namespace PSXRacing.LifeSim
                 for (int i = 0; i < parts.Count && i < 5; i++)
                 {
                     var part = parts[i];
-                    o.Add(new PhoneOption("HOLD: " + part.label.ToUpperInvariant(), () =>
+                    o.Add(new PhoneOption("HOLD: " + Shown.Of(part.label).ToUpperInvariant(), () =>
                     {
                         string err = Junkyard.Hold(S, part);
                         LifeSimManager.Save();

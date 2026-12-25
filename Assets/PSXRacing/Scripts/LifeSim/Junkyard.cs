@@ -360,7 +360,7 @@ namespace PSXRacing.LifeSim
             if (s == null || part == null || s.junkyard == null || !s.junkyard.Contains(part)) return "it is gone";
             var held = Held(s);
             if (held == part) return "it is held for you already";
-            if (held != null) return "one hold at a time - you have the " + held.label.ToLowerInvariant();
+            if (held != null) return "one hold at a time - you have the " + Shown.Of(held.label).ToLowerInvariant();
             return null;
         }
 
@@ -372,7 +372,7 @@ namespace PSXRacing.LifeSim
             if (no != null) return no;
             part.heldUntil = Mathf.Max(1, s.day) + HoldDays;
             if (s.calendarLog != null)
-                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": the yard is holding " + part.label.ToLowerInvariant() +
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": the yard is holding " + Shown.Of(part.label).ToLowerInvariant() +
                                   " for you until the end of " + LifeRules.LogDate(part.heldUntil) + " - pay at the yard");
             return null;
         }
@@ -384,7 +384,7 @@ namespace PSXRacing.LifeSim
             if (held == null) return false;
             held.heldUntil = 0;
             if (s.calendarLog != null)
-                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": let the yard's hold on " + held.label.ToLowerInvariant() + " go");
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": let the yard's hold on " + Shown.Of(held.label).ToLowerInvariant() + " go");
             return true;
         }
 
@@ -402,7 +402,7 @@ namespace PSXRacing.LifeSim
                 n++;
                 Relations.Knock(s, "junkyard", HoldLapsePoints);
                 if (s.calendarLog != null)
-                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": the yard's hold on " + p.label.ToLowerInvariant() +
+                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": the yard's hold on " + Shown.Of(p.label).ToLowerInvariant() +
                                       " lapsed - it is back on the rack");
             }
             return n;
@@ -561,13 +561,13 @@ namespace PSXRacing.LifeSim
             s.money -= price;
             Spares.Shelve(s, part, "", "THE YARD'S RACK", price);
             s.junkyard.Remove(part);
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": bought " + part.label + " at the yard to keep (" +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": bought " + Shown.Of(part.label) + " at the yard to keep (" +
                               MenuKit.Money(price) + ", " + GradeWord(part.grade).ToLowerInvariant() + ")");
             return null;
         }
 
         public static string StatWord(string stat) =>
-            stat == "engine" ? "engine" : stat == "tires" ? "tyres" :
+            stat == "engine" ? "engine" : stat == "tires" ? "tires" :
             stat == "paint" ? "paint" : "body";
 
         /// <summary>
@@ -610,7 +610,7 @@ namespace PSXRacing.LifeSim
             // path from here, as a turbo kit from the shop would put it.
             if (q.isUpgrade && IsTurboPull(part)) car.turbo = true;
             s.junkyard.Remove(part);
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": bought " + part.label +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": bought " + Shown.Of(part.label) +
                               " at the yard (" + MenuKit.Money(q.price) + ", " +
                               GradeWord(part.grade).ToLowerInvariant() + ", " + q.days + "d)");
             return null;
@@ -815,7 +815,7 @@ namespace PSXRacing.LifeSim
             if (row.taken)
             {
                 o.pulled = true;
-                o.blocked = "yours — in the boot";
+                o.blocked = "yours — in the trunk";
                 return o;
             }
 
@@ -881,7 +881,7 @@ namespace PSXRacing.LifeSim
             Forget(s);
             s.yardPulls.Add(PullKey(s, wreck, slot));
 
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": pulled " + o.part.label +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": pulled " + Shown.Of(o.part.label) +
                               " off a wreck at the yard (" + MenuKit.Money(o.price) +
                               (o.rental > 0 ? " incl. tool rental" : "") + ", " +
                               GradeWord(o.part.grade).ToLowerInvariant() + ", " +
@@ -912,7 +912,7 @@ namespace PSXRacing.LifeSim
 
             Forget(s);
             s.yardPulls.Add(PullKey(s, wreck, slot));
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": pulled " + o.part.label +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": pulled " + Shown.Of(o.part.label) +
                               " off a wreck to keep (" + MenuKit.Money(o.keepPrice) +
                               (o.rental > 0 ? " incl. tool rental" : "") + ", " +
                               GradeWord(o.part.grade).ToLowerInvariant() + ")");

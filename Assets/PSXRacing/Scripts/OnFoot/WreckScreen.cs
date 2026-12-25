@@ -189,7 +189,7 @@ namespace PSXRacing.OnFoot
                 // nobody has looked.
                 float y = -94f;
                 MenuKit.Para(panel,
-                    "Bonnet down, boot shut, wheels on. What is left on a shell is " +
+                    "Hood down, trunk shut, wheels on. What is left on a shell is " +
                     "whatever the last person through here did not want.",
                     16, new Vector2(0.5f, 1f), new Vector2(0f, y), out float introH,
                     TextAnchor.UpperCenter, Color.white, Mathf.Min(RowW, 700f));
@@ -282,7 +282,7 @@ namespace PSXRacing.OnFoot
             {
                 // A row, not a gap. See the class note: a picked-over shell has
                 // to LOOK picked over.
-                MenuKit.Label(parent, (row.taken ? "TAKEN   " : "GONE   ") + row.part.label,
+                MenuKit.Label(parent, (row.taken ? "TAKEN   " : "GONE   ") + Shown.Of(row.part.label),
                     17, new Vector2(0.5f, 1f), new Vector2(left + 14f, y - 22f), TextAnchor.MiddleLeft,
                     MenuKit.Dim, w - 28f, height: 24f);
                 OneLine(parent, left + 14f, y - 50f, w - 28f, MenuKit.Dim,
@@ -297,7 +297,7 @@ namespace PSXRacing.OnFoot
             int risk = Junkyard.FaultRisk(part.grade);
 
             // Line 1: grade + part on the left, where it came off on the right.
-            MenuKit.Label(parent, Junkyard.GradeWord(part.grade) + "   " + part.label, 18,
+            MenuKit.Label(parent, Junkyard.GradeWord(part.grade) + "   " + Shown.Of(part.label), 18,
                 new Vector2(0.5f, 1f), new Vector2(left + 14f, y - 4f), TextAnchor.MiddleLeft,
                 tint, w * 0.58f, height: 24f, bold: true);
             var hint = MenuKit.Label(parent, part.donorHint + (risk > 0 ? "  ·  " + risk + "% RISK" : ""), MenuKit.Tiny,
@@ -359,7 +359,7 @@ namespace PSXRacing.OnFoot
             var offer = Junkyard.GetPull(s, car, carSpec, wreck, slot);
             string err = Junkyard.PullFromWreck(s, car, carSpec, wreck, slot);
             toast = err == null
-                ? "PULLED AND FITTING - " + offer.part.label + ", " + offer.quote.days + " DAY" +
+                ? "PULLED AND FITTING - " + Shown.Of(offer.part.label) + ", " + offer.quote.days + " DAY" +
                   (offer.quote.days == 1 ? "" : "S")
                 : err.ToUpperInvariant();
             toastUntil = Time.unscaledTime + 2.8f;
@@ -372,7 +372,7 @@ namespace PSXRacing.OnFoot
             var s = S;
             if (s == null) return;
             var row = Junkyard.WreckContents(s, wreck);
-            string label = slot >= 0 && slot < row.Count ? row[slot].part.label : "IT";
+            string label = slot >= 0 && slot < row.Count ? Shown.Of(row[slot].part.label) : "IT";
             string donor = donorName != null && donorName.StartsWith("WRECKED ")
                 ? donorName.Substring("WRECKED ".Length) : donorName;
             string err = Junkyard.PullToShelf(s, wreck, slot, donorSpecId, donor);
