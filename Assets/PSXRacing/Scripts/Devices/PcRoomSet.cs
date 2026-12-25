@@ -45,6 +45,7 @@ namespace PSXRacing.Devices
         readonly List<GameObject> mailBits = new List<GameObject>(), cdBits = new List<GameObject>();
         string mailWas = "", cdWas = "";
         float rangAt = -1f;
+        string restTop = "", restWord = "";
 
         /// <summary>The stand's height, the lid the mail lies on, the two books' height.</summary>
         const float StandH = 0.054f, LidY = 0.0540f + 0.1505f, BooksY = 0.098f, PhoneZ = 0.47f;
@@ -284,7 +285,9 @@ namespace PSXRacing.Devices
         {
             if (!Set) return;
             if (page != null) page.SetActive(s != null && s.prints != null && s.prints.Count > 0);
-            lcd?.Show(s != null ? LifeRules.LogDate(s.day).ToUpperInvariant() : "", new[] { s != null ? LifeRules.SlotNames[Mathf.Clamp(s.slotIndex, 0, 5)].ToUpperInvariant() : "" }, "", true, false);
+            restTop = s != null ? LifeRules.LogDate(s.day).ToUpperInvariant() : "";
+            restWord = s != null ? LifeRules.SlotNames[Mathf.Clamp(s.slotIndex, 0, 5)].ToUpperInvariant() : "";
+            if (rangAt < 0f) lcd?.Show(restTop, new[] { restWord }, "", true, false);
 
             var kinds = s != null ? HomeMail.UnreadKinds(s) : new List<int>();
             string now = string.Join(",", kinds);
@@ -383,19 +386,21 @@ namespace PSXRacing.Devices
         }
 
         /// <summary>Every frame the desk is on show: the phone is in its base or in the hand; while it rings it is lit and shakes.</summary>
-        public void Tick()
+        public void Tick() => Look(!PhoneLine.InHand, PhoneLine.Ringing);
+
+        /// <summary>The phone as it is now: in its base or not, ringing or not (the picture tool asks for each).</summary>
+        public void Look(bool home, bool ringing)
         {
             if (!Set || handset == null) return;
-            bool home = !PhoneLine.InHand;
             if (handset.gameObject.activeSelf != home) handset.gameObject.SetActive(home);
             if (chargeLamp != null && chargeLamp.enabled != home) chargeLamp.enabled = home;
-            bool rings = PhoneLine.Ringing && home;
+            bool rings = ringing && home;
             if (!rings)
             {
-                if (rangAt >= 0f) { rangAt = -1f; handset.SetLit(false); handset.transform.localRotation = Quaternion.identity; }
+                if (rangAt >= 0f) { rangAt = -1f; handset.SetLit(false); lcd?.Show(restTop, new[] { restWord }, "", true, false); handset.transform.localRotation = Quaternion.identity; }
                 return;
             }
-            if (rangAt < 0f) { rangAt = Time.unscaledTime; handset.SetLit(true); }
+            if (rangAt < 0f) { rangAt = Time.unscaledTime; handset.SetLit(true); lcd?.Show("", new[] { "SOMEBODY", "IS CALLING" }, "", true, true); }
             float t = Mathf.Repeat(Time.unscaledTime - rangAt, 2.0f);
             float shake = t < 1.1f ? Mathf.Sin(Time.unscaledTime * 95f) : 0f;
             handset.transform.localRotation = Quaternion.Euler(0f, shake * 1.4f, shake * 1.1f);

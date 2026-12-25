@@ -56,7 +56,7 @@ namespace PSXRacing.EditorTools
         {
             public string label;
             public Action<LifeHomeScreen> set;
-            public bool night, offline, boots;
+            public bool night, offline, boots, lean, ring, away, house;
             public Action<LifeState> before;
         }
 
@@ -126,6 +126,21 @@ namespace PSXRacing.EditorTools
                 Action<LifeHomeScreen> List(string id, int page = 0) => s => { Set(s, "pcView", "site"); Set(s, "pcPlace", id); Set(s, "pcAddrOpen", true); Set(s, "pcAddrPage", page); Set(s, "pcAddrKey", "site:" + id + "|" + id); };
                 P("addr", List("dealer"), before: s => s.pcVisited = new List<string> { "event:rookie", "ranks", "junkyard", "map", "herald" });
                 P("addr_dark", List("mechanic"), night: true);
+                // the desk he leans back to; the phone ringing, and taken out of its base; the mail
+                list.Add(new Page { label = "lean", set = s => Set(s, "pcView", "desktop"), lean = true });
+                list.Add(new Page { label = "lean_ring", set = s => Set(s, "pcView", "desktop"), lean = true, ring = true });
+                list.Add(new Page { label = "lean_away", set = s => Set(s, "pcView", "desktop"), lean = true, away = true });
+                list.Add(new Page { label = "lean_empty", set = s => Set(s, "pcView", "desktop"), lean = true, before = s => { s.mail.Clear(); s.prints.Clear(); } });
+                list.Add(new Page { label = "close_ring", set = s => Set(s, "pcView", "map"), ring = true });
+                void Mail(string label, Func<MailItem, bool> which, Action<LifeState> before = null) => list.Add(new Page { label = label, house = true, before = before, set = s =>
+                {
+                    Set(s, "tab", "mail"); Set(s, "mailFrom", "computer");
+                    if (which != null) Set(s, "mailOpen", HomeMail.All(LifeSimManager.State).Find(m => which(m)));
+                } });
+                Mail("mail", null);
+                for (int k = 0; k < 6; k++) { int kind = k; Mail("mail_" + (HomeMail.Kind)k, m => (int)HomeMail.KindOf(m) == kind); }
+                Mail("mail_long", m => m.body.Length > 400);
+                Mail("mail_none", null, s => { s.mail.Clear(); s.day = 3; });
                 foreach (int part in new[] { 0, 1 }) { int at = part; list.Add(new Page { label = part == 0 ? "boot_check" : "boot_door", set = s => Set(s, "pcBootPart", at), boots = true }); }
             }
             P("map_full_size", s => { Window(s, "map", "map", "", 1, true); Set(s, "pcBorn", 1); Set(s, "pcView", "map"); });
@@ -161,11 +176,30 @@ namespace PSXRacing.EditorTools
             for (int r = 0; r < ev.races.Length && r < 6; r++) s.prints.Add(Map(r));
             s.binned.Add(Map(ev.races.Length - 1));
             s.binned.Add(Rank());
+            if (DeskSet.On) Letters(s);
             LifeSimManager.Save();
             return s;
         }
 
-        static readonly string[] Everywhere = { "desk", "two", "many", "tracks_mountain", "addr", "boot_door" }, Often = { "web", "boot_check", "herald", "site_junkyard", "dealer", "map" };
+        /// <summary>A letter of every kind, as the game writes them, and one as long as they get.</summary>
+        static void Letters(LifeState s)
+        {
+            s.mail.Clear();
+            void L(int ago, string subject, string body, bool read = false) => s.mail.Add(new MailItem { day = Mathf.Max(1, s.day - ago), subject = subject, body = body, read = read });
+            string longest = Clubs.All[0].name;
+            foreach (var c in Clubs.All) if (c.name.Length > longest.Length) longest = c.name;
+            L(9, "WELCOME TO THE " + longest, "You are in. Meets are on the calendar. Come to one a month or the club gives your place away.", true);
+            L(6, "TONY'S: A STRIKE", "You did not come in for your shift. That is one strike. At three you are out of a job.", true);
+            L(5, "TRACK TIMES: YOU WERE BEATEN", "Somebody was quicker than you at the mountain road this month. The board has the time and the car.", true);
+            L(3, "AN INVITATION: " + longest, "We saw your car at the last meet. Call us if you want to join. The dues are paid each month.");
+            L(2, "YOUR SPOT WAS CALLED OUT", "Somebody under you on the list wants your place. Race them within the week, or the place is theirs.");
+            L(1, "OFFER FOR YOUR CAR", string.Join("\n\n", new[] { "I saw your car in the paper and I would like to come and look at it.", "I can pay in cash and I can take it away the same day. I do not mind a dent or a scratch. I do mind a car that was in a flood, so tell me now if it was.", "My price is what the paper says less what the tires cost, because the ones on it are nearly through. If that is no good for you, then call me and we will talk about it, but I will not go up by much.", "I work nights, so the best time to reach me is the afternoon." }));
+            L(0, "TONY'S: NEW HOURS", "Your hours have changed. Look at the calendar before you come in.");
+            HomeMail.Arrive(s);
+            if (HomeMail.All(s).FindIndex(m => HomeMail.KindOf(m) == HomeMail.Kind.Bill) < 0) L(0, "BILL: RENT, January", "Rent for the house, January.\n\nAmount due: $450\nDue date: Sat Jan 1\n\nIt is taken from your money on that day with the other bills.");
+        }
+
+        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "herald", "site_junkyard", "dealer", "map" };
 
         /// <summary>The pictures looked at first are taken first (a run can be cut short).</summary>
         static List<Page> FirstThings(List<Page> all)
@@ -217,9 +251,10 @@ namespace PSXRacing.EditorTools
                 foreach (var pg in FirstThings(Pages()))
                 {
                     if (pick.Length > 0 && !Array.Exists(pick.Split(','), k => k.StartsWith("=") ? pg.label == k.Substring(1) : pg.label.Contains(k))) continue;
-                    foreach (var (name, w, h, crt) in new[] { ("crt2572", 2572, 1447, true), ("crt720", 1280, 720, true), ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crtphone", 2400, 1080, true), ("crttablet", 1440, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false) })
+                    foreach (var (name, w, h, crt) in new[] { ("crt2572", 2572, 1447, true), ("crt720", 1280, 720, true), ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crtphone", 2400, 1080, true), ("crttablet", 1440, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false), ("tablet", 1440, 1080, false) })
                     {
                         if (sizes.Length > 0 && Array.IndexOf(sizes.Split(','), name) < 0) continue;
+                        if (pg.house && crt || (pg.lean || pg.ring) && !crt || !crt && name == "tablet" && !pg.house) continue;   // (the mail is a page of the house; the desk is there on the modelled PC only)
                         // (the modelled PC at the other two window sizes shows the same page: once a kind is enough)
                         if (crt && name != "crt4k" && Array.IndexOf(Everywhere, pg.label) < 0 && !(name == "crt2572" && Array.IndexOf(Often, pg.label) >= 0)) continue;
                         JsonUtility.FromJsonOverwrite(clean, LifeSimManager.State);
@@ -253,6 +288,38 @@ namespace PSXRacing.EditorTools
             if (!stay) EditorApplication.Exit(faults == 0 ? 0 : 1);
         }
 
+        /// <summary>The things on the desk: each to be picked, its name whole, on the window and over no other name; the phone whole beside the monitor in a wide window, else its small key.</summary>
+        static void SpotCheck(DeviceStage stage, Page pg, string where, int w, int h)
+        {
+            if (!DeskSet.On) return;
+            if (stage.Room == null || !stage.Room.Set) { Fault(where + ": the desk has none of its things"); return; }
+            var root = (RectTransform)stage.Chrome.transform;
+            Canvas.ForceUpdateCanvases();
+            var names = new List<(string id, Rect box)>();
+            string said = "";
+            foreach (string id in new[] { "pc", "printer", "mail", "phone", "cds" })
+            {
+                var b = root.Find("Btn_desk_" + id);
+                var plate = root.Find("DeskName_" + id);
+                bool there = b != null && b.gameObject.activeSelf;
+                if (!there) { if (pg.lean) Fault(where + ": " + id + " cannot be picked"); continue; }
+                var r = In(root, (RectTransform)b);
+                said += "  " + id + " " + R(r);
+                if (!Inside(r, root.rect, 0.5f)) Fault(where + ": " + id + " leaves the window");
+                if (!plate.gameObject.activeSelf) { if (pg.lean) Fault(where + ": " + id + " has no name"); continue; }
+                var p = In(root, (RectTransform)plate);
+                var word = plate.GetComponentInChildren<Text>();
+                if (!Inside(p, root.rect, 0.5f)) Fault(where + ": the name of " + id + " leaves the window");
+                if (!Glyphs(root, word, out var g) || !Inside(g, p, 0.5f)) Fault(where + ": the name of " + id + " leaves its plate: " + word.text);
+                foreach (var (other, box) in names) if (box.Overlaps(p)) Fault(where + ": the names of " + id + " and " + other + " lie over each other");
+                names.Add((id, p));
+            }
+            bool key = root.Find("Btn_device_phone") != null && root.Find("Btn_device_phone").gameObject.activeSelf;
+            Say("        " + (pg.lean ? "leaned back" : stage.Room.PhoneWhole ? "the phone is whole beside the monitor" : key ? "no room for the phone: its small key" : "no phone") + said);
+            if (!pg.lean && !stage.Room.PhoneWhole && !key) Fault(where + ": no way to the phone");
+            if (!pg.lean && w * 9 >= h * 16 && !stage.Room.PhoneWhole) Fault(where + ": the phone is not whole in a wide window");
+        }
+
         static bool drawnOnce;
 
         static void One(Page pg, string name, int w, int h, bool crt)
@@ -274,6 +341,7 @@ namespace PSXRacing.EditorTools
             var screen = new GameObject("LifeHome").AddComponent<LifeHomeScreen>();
             Set(screen, "tab", "computer");
             pg.set(screen);
+            if (pg.lean) Set(screen, "pcLean", true);
             typeof(LifeHomeScreen).GetMethod("Start", Inst).Invoke(screen, null);
             string file = Path.Combine(OutDir, pg.label + "_" + name + ".png");
             if (crt)
@@ -297,8 +365,12 @@ namespace PSXRacing.EditorTools
                 if (!Blind) foreach (var v in Object.FindObjectsByType<CarViewer>()) if (v != null && v.Studio) v.RenderNow();
                 Check(screen, pg.label + " " + name);
                 stage.Frame();
+                if (pg.ring || pg.away) stage.Room?.Look(!pg.away, pg.ring);
+                foreach (var d in Object.FindObjectsByType<DeskSpot>()) { d.call = pg.ring && d.name.EndsWith("phone"); d.Paint(); }
                 Physics.SyncTransforms();
-                if (stage.PictureOnWindow(out float pw, out float ph, out Rect seen))
+                SpotCheck(stage, pg, pg.label + " " + name, w, h);
+                if (pg.lean) { }
+                else if (stage.PictureOnWindow(out float pw, out float ph, out Rect seen))
                 {
                     var corner = stage.BackButtonOnWindow();
                     Say("        the picture " + pw.ToString("0") + " x " + ph.ToString("0") + " px of " + w + " x " + h + ", a unit is " + (ph / RetroPcDevice.FillUnitsH).ToString("0.00") + " px, the corner button " + corner.width.ToString("0") + " px wide");
@@ -413,7 +485,10 @@ namespace PSXRacing.EditorTools
             var off = new Vector2(body.rect.center.x, body.rect.yMax);
             deskBox.position += off;
             var layers = new List<(RectTransform root, Rect frame)>();
-            foreach (Transform t in body)
+            bool house = (string)typeof(LifeHomeScreen).GetField("tab", Inst).GetValue(screen) == "mail";   // (a page of the house: one sheet, no windows)
+            var whole = (RectTransform)body.GetComponentInParent<Canvas>().rootCanvas.transform;
+            if (house) layers.Add((whole, In(body, whole)));
+            else foreach (Transform t in body)
             {
                 if (!t.gameObject.activeInHierarchy) continue;
                 string n = t.name;
@@ -496,6 +571,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
+            if (house) return;
             // the task bar's words stand in their cells
             var bar = GameObject.Find("PcTaskbar");
             if (bar == null) { Fault(where + ": no task bar"); return; }
