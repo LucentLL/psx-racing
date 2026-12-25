@@ -199,6 +199,12 @@ namespace PSXRacing
         public System.Func<int, string> show;
         /// <summary>Drawn greyed: a row that only reports (the LAB's built-in and locked rows).</summary>
         public bool dim;
+        /// <summary>The title of the page this row stands on when its tab needs more than one (SettingsPaging).</summary>
+        public string page;
+        /// <summary>Off its default: it also stands on the tab's first page, CHANGED.</summary>
+        public System.Func<bool> changed;
+        /// <summary>A row about the whole tab (RESET ALL): at the end, and on CHANGED.</summary>
+        public bool foot;
         public bool IsSlider => get != null;
     }
 
@@ -247,8 +253,9 @@ namespace PSXRacing
         public static List<SettingItem> Items(SettingsHost host, System.Action openCredits = null)
         {
             var list = new List<SettingItem>();
+            string page = null;   // VISUALS needs two pages: the title the next rows go under
             void Step(SettingsTab t, string name, System.Func<string> value, string blurb, System.Action apply) =>
-                list.Add(new SettingItem { tab = t, name = name, value = value, blurb = blurb, apply = apply });
+                list.Add(new SettingItem { tab = t, name = name, value = value, blurb = blurb, apply = apply, page = page });
             void Slide(SettingsTab t, string name, int min, int max, System.Func<int> get,
                        System.Action<int> set, System.Func<int, string> show, string blurb) =>
                 list.Add(new SettingItem { tab = t, name = name, min = min, max = max, get = get, set = set,
@@ -315,6 +322,7 @@ namespace PSXRacing
                  () => WheelSetupCatalog.OpenFromSettings());
 
             // ---- VISUALS ----------------------------------------------------
+            page = "DETAIL";
             Step(SettingsTab.Visuals, "PICTURE", () => PSXQuality.Name,
                  "HD: your screen's lines (up to 1440). SHARP: 480. RETRO: a 1999 console.",
                  () => PSXQuality.Cycle(1));
@@ -333,6 +341,9 @@ namespace PSXRacing
                      "Soft shade where things meet. HALF is faster, a touch softer.",
                      () => AOQualityPrefs.Cycle());
             }
+            Step(SettingsTab.Visuals, "SUN SHADOWS", () => SunShadowPrefs.Label,
+                 "Daylight casts shadows; tunnels go dark. Off if the game runs slowly by day.",
+                 () => SunShadowPrefs.Toggle());
             Step(SettingsTab.Visuals, "TEXTURES", () => TexturePrefs.Label,
                  "ENHANCED: the remastered surfaces, twice the detail. CLASSIC: the original textures.",
                  () => TexturePrefs.Toggle());
@@ -348,6 +359,7 @@ namespace PSXRacing
             Step(SettingsTab.Visuals, "FOREST DETAIL", () => ForestDetailPrefs.Label,
                  "How far the mountain forest keeps full detail. LOW for speed, HIGH for less pop-in. Next race.",
                  () => ForestDetailPrefs.Cycle());
+            page = "MIRRORS, LOOK";
             Step(SettingsTab.Visuals, "REAR MIRROR", () => ViewRatePrefs.Label(ViewRatePrefs.View.RearMirror),
                  "How often the rear-view mirror redraws. AUTO shares one extra view a frame (fastest).",
                  () => ViewRatePrefs.Cycle(ViewRatePrefs.View.RearMirror));
@@ -373,9 +385,7 @@ namespace PSXRacing
             Step(SettingsTab.Visuals, "SPEED BLUR", () => SpeedBlurPrefs.Label,
                  "ZOOM: a tunnel that closes with speed. MOTION: the roadside streaks past like film.",
                  () => SpeedBlurPrefs.Cycle(1));
-            Step(SettingsTab.Visuals, "SUN SHADOWS", () => SunShadowPrefs.Label,
-                 "Daylight casts shadows; tunnels go dark. Off if the game runs slowly by day.",
-                 () => SunShadowPrefs.Toggle());
+            page = null;
 
             // ---- AUDIO ------------------------------------------------------
             // Only what the sound really splits into - see AudioPrefs - and

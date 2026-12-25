@@ -152,6 +152,14 @@ namespace PSXRacing.EditorTools
             public int count, tris, oneSidedTris, plants, flat, trunked, cardColliders, mixed;
         }
 
+        /// <summary>Which plants went through what, for the failed line: "fringe/envelope 12".</summary>
+        static string ByKind(PlantSolidAudit.Result r)
+        {
+            var sb = new StringBuilder();
+            foreach (var kv in r.byClassWhat) sb.Append(" " + kv.Key + " " + kv.Value);
+            return sb.ToString();
+        }
+
         /// <summary>
         /// Trees in a merged forest chunk whose two cards are not the SAME
         /// species: the second quad's UV rectangle differs from the first's,
@@ -259,6 +267,7 @@ namespace PSXRacing.EditorTools
             if (plants != null)
                 log.AppendLine("  " + (plants.total == 0 && plants.checkedNear > 0 ? "ok  " : "FAIL") + " no tree or plant model in the road's space or through a deck, wall, rail or rock (" +
                                plants.checkedNear + " near the road, " + plants.total + " through)" +
+                               (plants.total > 0 ? "  by kind:" + ByKind(plants) + ";" : "") +
                                (plants.worst.Count > 0 ? "  first: " + plants.worst[0].cls + " / " + plants.worst[0].what + " at " + plants.worst[0].at : ""));
 
             // THE OTHER FOUR SEASONS. SeasonDress swaps the forest's material

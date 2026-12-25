@@ -59,7 +59,7 @@ namespace PSXRacing
         public static EnvRoom Load(string name, Transform parent, int layer = 0)
         {
             if (!On || string.IsNullOrEmpty(name)) return null;
-            var p = Resources.Load<GameObject>("EnvRooms/" + name);
+            var p = PSXTexDecode.LoadPrefab("EnvRooms/" + name);
             if (p == null) return null;
             var go = Instantiate(p, parent, false);
             go.name = "Room " + name;
@@ -67,7 +67,7 @@ namespace PSXRacing
         }
 
         /// <summary>Did this build get the rooms (the LAB row says so)?</summary>
-        public static bool InBuild => Resources.Load<GameObject>("EnvRooms/Showroom") != null || Resources.Load<GameObject>("EnvRooms/Service") != null;
+        public static bool InBuild => PSXTexDecode.LoadPrefab("EnvRooms/Showroom") != null || PSXTexDecode.LoadPrefab("EnvRooms/Service") != null;
 
         // ------------------------------------------------------------------
         //  The hour
