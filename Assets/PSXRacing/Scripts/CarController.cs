@@ -1188,6 +1188,8 @@ namespace PSXRacing
         }
 
         BoxCollider ghostBox;
+        /// <summary>Dev (the "r2 cost" check): the time all cars spend on asking what is around them, in stopwatch ticks.</summary>
+        public static bool AskTimed; public static long AskTicks;
 
         // In the filter only while this component RUNS, not from Awake to
         // OnDestroy. The filter's verdict for a step — "the path ahead is
@@ -2487,9 +2489,11 @@ namespace PSXRacing
             // First thing in the step: the ghost filter judges this step's
             // contacts against the pose the solver is about to use and the
             // box's size as CarBody last set it.
+            long asked = AskTimed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
             GhostContactFilter.Publish(ghostBox);
             StepVelocity = Body.linearVelocity;
             PublishStand();
+            if (AskTimed) AskTicks += System.Diagnostics.Stopwatch.GetTimestamp() - asked;
             float dt = Time.fixedDeltaTime;
             Vector3 vel = Body.linearVelocity;
             forwardSpeed = Vector3.Dot(vel, transform.forward);

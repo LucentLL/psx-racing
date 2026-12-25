@@ -240,9 +240,9 @@ namespace PSXRacing
         // along an edge, with any normal, and lost 96 mph in one step to this rule; measured at a jump, 130 mph.)
         // And only what is steep: the changed normal takes the LEVEL speed out, which is a wall's hit and is billed as one.
         // So up to BankFromY (22 degrees; the steepest road here is 11) the slope stays the ramp it is, and from there to
-        // 35 degrees (BankFullY) the rule fades in. A landing on a slope is never touched: its fall must stop.
+        // 42 degrees (BankFullY) the rule fades in: a 35 degree bank at 90 mph wrecks the car (bill 24 to 26 m/s) and need not kill. A landing on a slope is never touched: its fall must stop.
         public static bool BankRule = System.Environment.GetEnvironmentVariable("PSX_BANKRULE") != "0";
-        public static float BankFromY = 0.927f, BankFullY = 0.819f;
+        public static float BankFromY = 0.927f, BankFullY = 0.743f;
         const float BankUpMps = 3f, SlopeIsGroundY = 0.82f, BankNearM = 0.5f, BankLookMps = 6f;
         public static int BankCount;
         const float ChinLandMps = 1.2f, ChinFlatDot = 0.97f;

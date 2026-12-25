@@ -80,6 +80,13 @@ namespace PSXRacing
         static string Env(string k) => System.Environment.GetEnvironmentVariable(k);
 
         public const float FailMps = AIDriver.RetireHitMps;
+        // (physics-1225) A HIT THAT NEVER PUSHED ENDS NO RACE. The closing speed is read when a contact begins, and PhysX
+        // begins one before the bodies meet (it looks a step ahead): "structural FAIL (retire-line hit): hit under, delta-V
+        // 0.0, closing 18.4 m/s - the car cannot go on" and "hit side, delta-V 0.0, closing 19.8" took the owner out of two
+        // races on 2026-12-24 though his car had lost no speed. So the closing speed counts only once the contact has taken
+        // FailPushMps off the car; a real crash has done that in the same step or the next, and fails as before.
+        public static bool FailNeedsPush = Env("PSX_FAIL_NEEDSPUSH") != "0";
+        public const float FailPushMps = 3f;
         public const float KnuckleP = 0.20f, SubframeP = 0.50f;
         /// <summary>The FAIL rolls on the water die: hits never read it.</summary>
         public const int FailDie = 11;
@@ -96,7 +103,7 @@ namespace PSXRacing
         public static int FailOf(Incident inc)
         {
             if (!FailOn || inc == null) return FailNone;
-            if (inc.kind == DamageModel.KHit && (inc.dv >= FailMps || inc.closing >= FailMps)) return FailHit;
+            if (inc.kind == DamageModel.KHit && (inc.dv >= FailMps || (inc.closing >= FailMps && (inc.dv >= FailPushMps || !FailNeedsPush)))) return FailHit;
             if (inc.kind == DamageModel.KDrop && inc.dv >= FailMps) return FailHit;
             if (inc.kind == DamageModel.KRoll && inc.band >= 3) return FailRoof;
             if (inc.kind != DamageModel.KHit) return FailNone;

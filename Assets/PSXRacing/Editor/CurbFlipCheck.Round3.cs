@@ -19,10 +19,10 @@ namespace PSXRacing.EditorTools
             Rules(a != "OLD"); CarController.StopRiseMps = 1.5f;
             if (a == "no chin") GhostContactFilter.ChinRule = false;
             if (a == "no bank") GhostContactFilter.BankRule = false;
-            GhostContactFilter.BankFromY = 0.927f; GhostContactFilter.BankFullY = 0.819f;   // 22 to 35 degrees
+            GhostContactFilter.BankFromY = 0.927f; GhostContactFilter.BankFullY = 0.743f;   // 22 to 42 degrees
             if (a.StartsWith("from ")) { float d = float.Parse(a.Substring(5)); GhostContactFilter.BankFromY = Mathf.Cos(d * Mathf.Deg2Rad); GhostContactFilter.BankFullY = Mathf.Cos((d + 13f) * Mathf.Deg2Rad); }
             if (a == "no floor") GhostContactFilter.FloorRule = false;
-            if (a == "22-42") GhostContactFilter.BankFullY = 0.743f;
+            if (a.StartsWith("22-")) GhostContactFilter.BankFullY = Mathf.Cos(float.Parse(a.Substring(3)) * Mathf.Deg2Rad);
             if (a == "no built") GhostContactFilter.BuiltRule = false;
             GhostContactFilter.BuiltUpMps = a.StartsWith("built ") ? float.Parse(a.Substring(6), System.Globalization.CultureInfo.InvariantCulture) : 1f;
             if (a == "no stop") CarController.StopFaces = false;
@@ -33,8 +33,8 @@ namespace PSXRacing.EditorTools
             if (a.StartsWith("rise ")) CarController.StopRiseMps = float.Parse(a.Substring(5), System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        /// <summary>It lost more than 22 mph in one step and the damage file bills less than half of that.</summary>
-        static bool Free(CurbFlipProbe p) => p.dvMax > 10f && p.bill < 0.5f * p.dvMax;
+        /// <summary>It lost more than 22 mph of its level speed in one step and the damage file bills less than half of that.</summary>
+        static bool Free(CurbFlipProbe p) => p.lostLevel > 10f && p.bill < 0.5f * p.lostLevel;
 
         /// <summary>Builds and drives one scene per arm; the rows are the cars' names, a line per arm under each.</summary>
         IEnumerator Arms(string[] arms, float seconds, System.Action build)
@@ -122,13 +122,13 @@ namespace PSXRacing.EditorTools
         IEnumerator R3Banks()
         {
             Physics.IgnoreLayerCollision(2, 2, true);
-            string row = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ROW") ?? "";   // "1" or "4": that height only (a run is short)
-            foreach (float high in new[] { 1f, 4f }.Where(h => row == "" || row == h.ToString("0")))
-                foreach (float deg in new[] { 15f, 20f, 25f, 30f, 35f, 45f })
+            string row = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ROW") ?? "";   // "1" or "4": that height only (a run is short); "fade" compares
+            foreach (float high in new[] { 1f, 4f }.Where(h => row == "" || row == "fade" || row == h.ToString("0")))
+                foreach (float deg in row == "fade" ? new[] { 28f, 32f, 35f, 38f } : new[] { 15f, 20f, 25f, 30f, 35f, 45f })
                     foreach (var (mph, a) in new[] { (60f, 90f), (90f, 90f), (90f, 30f) })
                     {
                         if (high > 2f && a < 80f) continue;
-                        yield return Arms(new[] { "OLD", "NEW", "22-42" }, 3f, () => Bank(high, deg, mph, a));
+                        yield return Arms(row == "fade" ? new[] { "OLD", "NEW", "22-39", "22-37" } : new[] { "OLD", "NEW" }, 3f, () => Bank(high, deg, mph, a));
                     }
             Physics.IgnoreLayerCollision(2, 2, false);
         }

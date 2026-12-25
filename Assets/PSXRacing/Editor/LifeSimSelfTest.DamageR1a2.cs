@@ -129,6 +129,10 @@ namespace PSXRacing.EditorTools
                   "the owner's tree (one 41 m/s FRONT pulse, PC33): FAIL whatever the dice");
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZSide, 4, 9f, 17.5f, 0.9f)) == DamageRules.FailHit,
                   "17.5 m/s closing at the AI's retire line (delta-V capped lower by the other car's mass): FAIL");
+            Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZSide, 1, 0f, 19.8f, 0.9f)) == DamageRules.FailNone &&
+                  DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZUnder, 1, 0f, 18.4f, 0.9f)) == DamageRules.FailNone &&
+                  DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZSide, 1, 3.1f, 19.8f, 0.9f)) == DamageRules.FailHit,
+                  "a contact that pushed nothing off the car (owner's log 12-24: delta-V 0.0, closing 19.8 and 18.4) is no FAIL; with 3 m/s taken it is");
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 4, 9.9f, 9.9f, 0f)) == DamageRules.FailNone,
                   "a 9.9 m/s nose hit is not a FAIL, whatever the dice");
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 12f, 12f, 0.9f)) == DamageRules.FailNone &&

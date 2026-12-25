@@ -66,7 +66,7 @@ namespace PSXRacing.EditorTools
         float vyMaxAt;
         /// <summary>The steps round the hardest climb.</summary>
         /// <summary>The steps around the largest change of speed in one step.</summary>
-        public int jolts; public float dvMaxAt; public string Jolt() { var o = new StringBuilder("      the largest loss in a step:\n"); int a = Mathf.RoundToInt(dvMaxAt * 60f); for (int i = Mathf.Max(0, a - 6); i < trace.Count && i < a + 3; i++) o.AppendLine(trace[i]); return o.ToString(); }
+        public float lostLevel; public int jolts; public float dvMaxAt; public string Jolt() { var o = new StringBuilder("      the largest loss in a step:\n"); int a = Mathf.RoundToInt(dvMaxAt * 60f); for (int i = Mathf.Max(0, a - 6); i < trace.Count && i < a + 3; i++) o.AppendLine(trace[i]); return o.ToString(); }
         public string Climb() { var o = new StringBuilder(); int a = Mathf.RoundToInt(vyMaxAt * 60f); for (int i = Mathf.Max(0, a - 14); i < trace.Count && i < a + 2; i++) o.AppendLine(trace[i]); return o.ToString(); }
         void Upd(Collision c)
         {
@@ -122,6 +122,7 @@ namespace PSXRacing.EditorTools
             tilt = Mathf.Max(tilt, Vector3.Angle(transform.up, Vector3.up));
             if (t > 0.04f && (rb.linearVelocity - vWas).magnitude > 10f) jolts++;
             if (t > 0.04f && (rb.linearVelocity - vWas).magnitude > dvMax) { dvMax = (rb.linearVelocity - vWas).magnitude; dvMaxAt = t; }
+            if (t > 0.04f) { Vector3 was = vWas, now = rb.linearVelocity; was.y = now.y = 0f; lostLevel = Mathf.Max(lostLevel, (now - was).magnitude); }
             vWas = rb.linearVelocity;
             // how deep the lowest corner of the box is under the ground there
             if (box != null)
@@ -196,6 +197,7 @@ namespace PSXRacing.EditorTools
                 ("r3 banks", R3Banks()),
                 ("r3 solids", R3Solids()),
                 ("r3 hills", R3Hills()),
+                ("r4 seams", R4Seams()),
                 ("r2 cost", R2Cost()),
                 ("r2 curb feel", R2Feel()),
             };

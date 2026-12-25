@@ -230,7 +230,7 @@ namespace PSXRacing.EditorTools
         // =================================================================
         IEnumerator R2Cost()
         {
-            var ms = new[] { new List<float>(), new List<float>() }; var w = new System.Diagnostics.Stopwatch();
+            var ms = new[] { new List<float>(), new List<float>() }; var ask = new[] { new List<float>(), new List<float>() }; var w = new System.Diagnostics.Stopwatch();
             for (int block = 0; block < 8; block++)
             {
                 bool neu = (block & 1) == 1; Rules(neu);
@@ -244,7 +244,8 @@ namespace PSXRacing.EditorTools
                 for (float t = 0f; t < 4f; t += 1f / 60f)
                 {
                     foreach (var j in jobs) { j.p.car.throttleInput = 0.6f; j.p.car.steerInput = 0f; }
-                    yield return new WaitForFixedUpdate();
+                    CarController.AskTimed = true; CarController.AskTicks = 0L; yield return new WaitForFixedUpdate();
+                    ask[neu ? 1 : 0].Add(CarController.AskTicks * 1000f / System.Diagnostics.Stopwatch.Frequency); CarController.AskTimed = false;
                     w.Restart(); Physics.Simulate(1f / 60f); w.Stop(); ms[neu ? 1 : 0].Add((float)w.Elapsed.TotalMilliseconds);
                 }
                 Physics.simulationMode = SimulationMode.FixedUpdate;
@@ -252,6 +253,8 @@ namespace PSXRacing.EditorTools
             }
             string One(List<float> a) { a.Sort(); return $"median {F(a[a.Count / 2], "0.000")} ms, 99 % {F(a[(int)(a.Count * 0.99f)], "0.000")} ms"; }
             L.AppendLine($"  8 rivals at 120 mph and 60 traffic cars, PhysX alone, {ms[0].Count} steps each:  OLD {One(ms[0])}  | NEW {One(ms[1])}");
+            L.AppendLine($"  what the eight cars ask before each step (rays, sweeps, overlaps):  OLD {One(ask[0])}  | NEW {One(ask[1])}");
+            if (ask[1][ask[1].Count / 2] - ask[0][ask[0].Count / 2] > 0.2f) CurbFlipCheck.failures++;
             Rules(true);
         }
 
