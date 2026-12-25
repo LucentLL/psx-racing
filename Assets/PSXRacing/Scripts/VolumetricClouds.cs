@@ -113,9 +113,10 @@ namespace PSXRacing
         /// stands on the ground.</summary>
         static float CalmPass = 0.25f, CalmWind = 0.4f;
         /// <summary>CalmWarp: how far (m) the billows push the place where the body is read: its finest layer is regular in places and
-        /// stood there as ribs once the grain was gone (12-25: more light samples changed nothing, softening it alone made balloons).
-        /// CalmMelt: how much of that finest layer is melted together (mips).</summary>
-        static float CalmWarp = 200f, CalmMelt = 1.5f;
+        /// stood there as ribs once the grain was gone. CalmMelt: how much of that finest layer is melted together (mips): 0.7 with a
+        /// push of 200 m breaks the ribs and keeps today's lumps and outline; 1.5 and a fade of the lone puffs made balloons
+        /// (seen in the game, 12-25). Moving the light's samples from turn to turn changed nothing.</summary>
+        static float CalmWarp = 200f, CalmMelt = 0.7f;
         /// <summary>0: every lump of a heap throws its own shade, as today (his "individual shadows"); 1: a heap has one.</summary>
         static float CalmShade = 0.5f;
         static readonly int idShade = Shader.PropertyToID("_PSXVolShade");
