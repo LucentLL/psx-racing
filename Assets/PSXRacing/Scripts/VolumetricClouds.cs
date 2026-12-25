@@ -112,7 +112,7 @@ namespace PSXRacing
         /// evolution, edge and filter each measured alone). The field goes along with most of the car's way: CalmPass is the share of
         /// it that is seen, CalmWind the share of the wind. Under a shower's cloud all of it is, faded in over ten seconds: its rain
         /// stands on the ground.</summary>
-        static float CalmPass = 0.25f, CalmWind = 0.4f;
+        static float CalmPass = 0.25f, CalmWind = 0.25f;
         /// <summary>CalmWarp: how far (m) the billows push the place where the body is read: its finest layer is regular in places and
         /// stood there as ribs once the grain was gone. CalmMelt: how much of that finest layer is melted together (mips): 0.7 with a
         /// push of 200 m breaks the ribs and keeps today's lumps and outline; 1.5 and a fade of the lone puffs made balloons
