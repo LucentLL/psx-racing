@@ -44,7 +44,7 @@ namespace PSXRacing
     // a fake null - the graphic is created, registered and never drawn.
     [ExecuteAlways]
     [RequireComponent(typeof(CanvasRenderer))]
-    public class HudMinimap : MaskableGraphic
+    public partial class HudMinimap : MaskableGraphic
     {
         // ------------------------------------------------------------------
         //  What it draws
@@ -383,6 +383,7 @@ namespace PSXRacing
             lc = c; lYaw = yaw; lScale = scale;
             lcs = Mathf.Cos(yaw * Mathf.Deg2Rad); lsn = Mathf.Sin(yaw * Mathf.Deg2Rad);
 
+            TakeStreets();   // (perf3-1225: the streets a worker has made, if any)
             bool due = Time.unscaledTime >= nextBuild || dt <= 0f;
             bool stale = !built || dataVersion != builtVersion
                 || (c - bc).sqrMagnitude > MoveM * MoveM
@@ -391,8 +392,10 @@ namespace PSXRacing
             // Far past the threshold (a teleport, a respawn): now, not later.
             bool urgent = built && ((c - bc).sqrMagnitude > rangeM * rangeM * 0.04f
                 || Mathf.Abs(Mathf.DeltaAngle(yaw, bYaw)) > 20f);
-            if (stale && (due || urgent))
+            if (stale && due && !urgent && dt > 0f && SendStreets()) nextBuild = Time.unscaledTime + RefreshS;   // (perf3-1225)
+            else if (stale && (due || urgent))
             {
+                streetsReady = false; if (street != null && street.state == 2) street.state = 0;   // (the main thread's own build: a worker's older one is let go)
                 CapturePose();
                 nextBuild = Time.unscaledTime + RefreshS;
                 SetVerticesDirty();
@@ -533,7 +536,8 @@ namespace PSXRacing
 
             // the streets, least important first so a freeway is drawn over
             // the service road beside it
-            if (streets != null)
+            if (PutStreets(vh)) { }   // (perf3-1225: made on a worker)
+            else if (streets != null)
             {
                 segs.Clear();
                 streets.EdgeSegsInRect(centreW - Vector2.one * reach, centreW + Vector2.one * reach, segs);

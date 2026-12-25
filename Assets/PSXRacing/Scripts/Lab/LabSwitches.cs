@@ -272,6 +272,25 @@ namespace PSXRacing
                 look = "Charlotte's parking lots, porches, signs and steeples must look the same, in the paint and in the mirrors too; the game no longer draws the ones behind you.",
                 env = new[] { "PSX_PROPVIEW" }, members = new[] { "City.CityPropKit.PerView" }, def = () => false,
             });
+            // perf3-1225 (owner 12-24: "Charlotte FPS bogged occasionally", "it ran very poorly"): the long frames, written down and cured
+            Register(new LabRow
+            {
+                id = "longframes", group = LabGroup.World, name = "WRITE LONG FRAMES DOWN", when = LabWhen.Now, option = true,
+                look = "Nothing to see. The game notes each stutter in its log: when, where on the map, how long, and what it was doing.",
+                env = new[] { "PSX_LONGFRAMES" }, members = new[] { "LongFrames.On" }, def = () => false, apply = () => LongFrames.Apply(),
+            });
+            Register(new LabRow
+            {
+                id = "mapworker", group = LabGroup.World, name = "MINIMAP: SMOOTHER FRAMES", when = LabWhen.Now,
+                look = "Charlotte's round map must look and turn the same, at speed and in sharp bends; the game no longer waits for its streets to be drawn.",
+                env = new[] { "PSX_MAPWORKER" }, members = new[] { "HudMinimap.Worker" }, def = () => false,
+            });
+            Register(new LabRow
+            {
+                id = "framepace", group = LabGroup.World, name = "CHARLOTTE: ONE JOB A FRAME", when = LabWhen.Now,
+                look = "Drive fast into Uptown: fewer stutters as new blocks come in. The skyline, the far buildings and the red roof lights must look the same.",
+                env = new[] { "PSX_FRAMEPACE" }, members = new[] { "CityFramePace.On" }, def = () => false,
+            });
             // srpbatch-1221: where a tree list begins stands in its draw command, no property block a draw (MeshForest.BaseFromArgs)
             Register(new LabRow
             {
