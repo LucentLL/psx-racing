@@ -498,11 +498,17 @@ namespace PSXRacing.LifeSim
             sq.anchorMin = sq.anchorMax = sq.pivot = new Vector2(0.5f, 0.5f);
             sq.anchoredPosition = Vector2.zero;
             sq.sizeDelta = new Vector2(side, side);
+            // The picture is drawn as large as it must be for its land to reach both sides of the frame (no bare strip there).
+            float zoom = 1f, midX = 0.5f;
             if (CityMapTiles.Enabled)
             {
+                float see = mapW / side;
+                zoom = Mathf.Max(1f, see / (CityMapTiles.LandEast - CityMapTiles.LandWest));
+                see /= zoom;
+                midX = Mathf.Clamp(0.5f, CityMapTiles.LandWest + see * 0.5f, Mathf.Max(CityMapTiles.LandWest + see * 0.5f, CityMapTiles.LandEast - see * 0.5f));
                 float screenH = MenuKit.ScreenSizeOverride.y > 0f ? MenuKit.ScreenSizeOverride.y : Screen.height;
                 CityMapTiles.BeginCard();
-                CityMapTiles.Place(sq, CityMapTiles.CityCentre, CityMapTiles.CitySpan,
+                CityMapTiles.Place(sq, CityMapTiles.CityCentre + new Vector2((midX - 0.5f) * CityMapTiles.CitySpan, 0f), CityMapTiles.CitySpan / zoom,
                     side * screenH / Mathf.Max(1f, MenuKit.DesignHeight));
             }
             else
@@ -529,7 +535,7 @@ namespace PSXRacing.LifeSim
             {
                 var p = known[i];
                 var m = MenuKit.Rect(sq, "PcMarker_" + p.id, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2(Mathf.Clamp((p.at.x - 0.5f) * side, -inX, inX), Mathf.Clamp((p.at.y - 0.5f) * side, -inY, inY)), new Vector2(Mark, Mark), PcMarkerColor(p));
+                    new Vector2(Mathf.Clamp((p.at.x - midX) * zoom * side, -inX, inX), Mathf.Clamp((p.at.y - 0.5f) * zoom * side, -inY, inY)), new Vector2(Mark, Mark), PcMarkerColor(p));
                 PcBevel(m, true);
                 // A finger's target, wider than the marker where its neighbours leave room.
                 float reach = Mathf.Max(0f, (Mathf.Min(48f, side * 0.06f) - Mark) * 0.5f);
