@@ -19,17 +19,21 @@ namespace PSXRacing
         public static double WorstCpu;
         static string door;
         static int gc0;
+        static double wait0;
+        /// <summary>How long the main thread stood waiting for a worker of the crash code, ms.</summary>
+        public static double Waited;
+        public static void Wait(double ms) => Waited += ms;
         /// <summary>With <see cref="Cpu"/> set: every visit over 0.5 ms, by its door.</summary>
         public static readonly System.Collections.Generic.List<string> Slow = new System.Collections.Generic.List<string>();
 
-        public static void Reset() { Total = Worst = WorstCpu = inFrame = cpuFrame = 0; Frames = 0; frame = -1; depth = 0; Slow.Clear(); }
+        public static void Reset() { Total = Worst = WorstCpu = inFrame = cpuFrame = Waited = 0; Frames = 0; frame = -1; depth = 0; Slow.Clear(); }
 
         public static void In(string what = null)
         {
             int f = UnityEngine.Time.frameCount;
             if (f != at) { at = f; depth = 0; }      // (a door left open by an error does not count on)
             if (depth++ > 0) return;
-            if (Cpu != null) { door = what; gc0 = System.GC.CollectionCount(0); c0 = Cpu(); }
+            if (Cpu != null) { door = what; gc0 = System.GC.CollectionCount(0); wait0 = Waited; c0 = Cpu(); }
             t0 = Stopwatch.GetTimestamp();
         }
 
@@ -50,7 +54,7 @@ namespace PSXRacing
             double cpu = Cpu() - c0;
             cpuFrame += cpu;
             if (cpuFrame > WorstCpu) WorstCpu = cpuFrame;
-            if (ms > 0.5 && Slow.Count < 40) Slow.Add($"{door} {ms:0.00} ms (own {cpu:0.00}{(System.GC.CollectionCount(0) > gc0 ? ", garbage run" : "")}) in frame {f}");
+            if (ms > 0.5 && Slow.Count < 40) Slow.Add($"{door} {ms:0.00} ms (own {cpu:0.00}, waited for the worker {Waited - wait0:0.00}{(System.GC.CollectionCount(0) > gc0 ? ", garbage run" : "")}) in frame {f}");
         }
     }
 }

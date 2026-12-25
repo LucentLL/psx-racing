@@ -78,7 +78,12 @@ namespace PSXRacing
             if (Application.isMobilePlatform) EdgeM = 0.14f;
             if (made.TryGetValue(m, out var s))
             {
-                if (now) while (!s.ready && s.failed == null) System.Threading.Thread.Sleep(0);
+                if (now && !s.ready && s.failed == null)
+                {
+                    var wait = System.Diagnostics.Stopwatch.StartNew();
+                    while (!s.ready && s.failed == null) System.Threading.Thread.Sleep(0);
+                    CrashCost.Wait(wait.Elapsed.TotalMilliseconds);
+                }
                 return s.failed == null ? s : null;
             }
             var sw = System.Diagnostics.Stopwatch.StartNew();

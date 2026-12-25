@@ -149,6 +149,7 @@ namespace PSXRacing.EditorTools
             while (Time.realtimeSinceStartup < until) yield return null;
             CrashShape.On = true; CarParts.On = true;
             CrashCost.Cpu = OwnTime.Start();
+            StartCoroutine(Colliders());
             DamageRules.FailOn = false;      // (a car that cannot go on is towed home, and the road with it)
             CrashShape.Flip();
             var rm = RaceManager.Instance;
@@ -190,6 +191,15 @@ namespace PSXRacing.EditorTools
             if (Want("cost")) yield return Cost();
             if (Want("panels")) yield return Panels();
             Clear();
+        }
+
+        /// <summary>A mesh collider on either car would be cooked anew with each shape: there is none, and this says so of the cars as they stand.</summary>
+        IEnumerator Colliders()
+        {
+            while (other == null) yield return null;
+            yield return null;
+            int n = car.GetComponentsInChildren<MeshCollider>(true).Length + (other != null ? other.GetComponentsInChildren<MeshCollider>(true).Length : 0);
+            Check(n == 0, $"mesh colliders on the two cars (each new shape would cook them): {n}");
         }
 
         void Bind()
@@ -348,7 +358,7 @@ namespace PSXRacing.EditorTools
             var ct = other != null ? other.GetComponent<CrashTraffic>() : null;
             var ob = ct != null && ct.Body != null ? ct.Body.GetComponent<CrashBody>() : null;
             Say("  the saloon:   " + (ct != null ? string.Join("; ", ct.Incidents.Select(Show)) : "no book") + $"; bent {(ob != null && ob.Showing ? ob.Work.deepest : 0f):0.00} m");
-            Say($"  the row on the main thread: {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, the worst frame {CrashCost.Worst:0.00} ms by the clock, {CrashCost.WorstCpu:0.00} ms of its own processor time (the last shape handed over in {CrashBody.LastSendMs:0.00} = {CrashBody.Steps}; mesh read {CrashBody.LastReadMs:0.0}); beside it: work {CrashBody.LastJobMs:0.0} ms, once per model {CrashBody.LastPrepMs:0} ms");
+            Say($"  the row on the main thread: {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, the worst frame {CrashCost.Worst:0.00} ms by the clock, {CrashCost.WorstCpu:0.00} ms of its own processor time, {CrashCost.Waited:0.00} ms spent waiting for a worker (the last shape handed over in {CrashBody.LastSendMs:0.00} = {CrashBody.Steps}; mesh read {CrashBody.LastReadMs:0.0}); beside it: work {CrashBody.LastJobMs:0.0} ms, once per model {CrashBody.LastPrepMs:0} ms");
             foreach (var slow in CrashCost.Slow) Say("    over 0.5: " + slow);
             Check(cb != null && cb.Showing && (!needOther || ob != null && ob.Showing), id + ": the crash bent " + (needOther ? "both bodies" : "the player's body"));
             return cb != null && cb.Showing ? cb.Work.deepest : 0f;

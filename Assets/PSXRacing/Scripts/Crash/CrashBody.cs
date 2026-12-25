@@ -158,7 +158,7 @@ namespace PSXRacing
             var c = restOf.Count > 0 ? f.GetComponent<CrashBody>() : null;
             if (c != null && c.showing && c.wantAny && to.isReadable)
             {
-                while (c.job == 1) System.Threading.Thread.Sleep(0);
+                c.Await();
                 c.job = 0; c.stage = 0;
                 c.rest = to; c.src = null; c.doneSig = 0; c.def = def; c.enabled = true;
                 if (now) c.Finish(true); else c.Step();
@@ -253,6 +253,16 @@ namespace PSXRacing
             });
         }
 
+        /// <summary>The main thread stands still until the worker is done: only where the caller needs the shape at once
+        /// (a menu's picture), or the car goes away. Counted (<see cref="CrashCost.Waited"/>).</summary>
+        void Await()
+        {
+            if (job != 1) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (job == 1) System.Threading.Thread.Sleep(0);
+            CrashCost.Wait(sw.Elapsed.TotalMilliseconds);
+        }
+
         void Begin()
         {
             sent = want.ToArray();
@@ -263,7 +273,7 @@ namespace PSXRacing
 
         void Finish(bool all)
         {
-            while (job == 1) System.Threading.Thread.Sleep(0);
+            Await();
             job = 0;
             var whole = Whole(true);
             src = CrashSource.Of(rest, CoverMesh(), true, whole != null ? def.bodyMesh : null);
@@ -405,7 +415,7 @@ namespace PSXRacing
         {
             wantAny = false; wantSig = 0;
             if (!showing) return;
-            while (job == 1) System.Threading.Thread.Sleep(0);
+            Await();
             job = 0; stage = 0; doneSig = 0;
             bool swapping = bentFrom != rest;
             Unwear();
@@ -444,7 +454,7 @@ namespace PSXRacing
 
         void OnDestroy()
         {
-            while (job == 1) System.Threading.Thread.Sleep(0);
+            Await();
             job = 0;
             Drop();
         }
