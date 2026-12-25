@@ -38,15 +38,21 @@ namespace PSXRacing.City
         static Vector2 DUV(CityDecks.Deck d, float x, float z) { var p = d.W(x, z); return new Vector2(p.x * 0.25f, p.y * 0.25f); }
         static Vector2 DirW(CityDecks.Deck d, float lx, float lz) => d.U * lx + d.V * lz;
 
+        /// <summary>A solved deck's rectangle keeps off the drawn pavement: else its building stands there instead (EmitDeck), with a deck's front (DfApply).</summary>
+        static bool DeckOffPavement(CityMap map, Trims trims, CityDecks.Deck d)
+        {
+            fitPoly.Clear();
+            fitPoly.Add(d.W(-d.hu, -d.hv)); fitPoly.Add(d.W(d.hu, -d.hv)); fitPoly.Add(d.W(d.hu, d.hv)); fitPoly.Add(d.W(-d.hu, d.hv));
+            return FitFootprint(map, trims, fitPoly, d.y0 - 1f, d.y0 + d.levels * CityDecks.FloorM) == 0;
+        }
+
         /// <summary>One deck, or false (the caller draws the solid building).</summary>
         static bool EmitDeck(CityMap map, Trims trims, TileMeshes tm, int fi)
         {
             var d = CityDecks.ForFootprint(fi);
             if (d == null || !CityDecks.Solve(map, d)) return false;
             // the rectangle must not reach the drawn pavement (no deck in a lane)
-            fitPoly.Clear();
-            fitPoly.Add(d.W(-d.hu, -d.hv)); fitPoly.Add(d.W(d.hu, -d.hv)); fitPoly.Add(d.W(d.hu, d.hv)); fitPoly.Add(d.W(-d.hu, d.hv));
-            if (FitFootprint(map, trims, fitPoly, d.y0 - 1f, d.y0 + d.levels * CityDecks.FloorM) != 0)
+            if (!DeckOffPavement(map, trims, d))
             {
                 if (!d.built) { d.why = "its rectangle meets the drawn pavement"; DecksRefused++; }
                 return false;

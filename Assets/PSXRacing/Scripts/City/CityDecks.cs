@@ -206,6 +206,28 @@ namespace PSXRacing.City
                 if (!map.NearestRoadPoint(d.c, 160f, true, out int ei, out float s, out _)) { d.why = "no street within 160 m"; return false; }
                 target = map.edges[ei].PointAt(s);
             }
+            if (SolveAt(map, d, target)) return true;
+            // (decks3-1224) the nearest street lies too far below the floor: the deck's own doors on the overhead photo, on another side
+            if (!OtherDoorsOn || !d.why.StartsWith("entrance grade")) return false;
+            string first = d.why;
+            for (int i = 0; i + 2 < OtherDoors.Length; i += 3)
+                if ((uint)OtherDoors[i] == d.way && SolveAt(map, d, new Vector2((float)OtherDoors[i + 1], (float)OtherDoors[i + 2]))) return true;
+            SolveAt(map, d, target); d.why = first;
+            return false;
+        }
+
+        /// <summary>Doors of the listed decks whose nearest street does not reach them: OSM way, x, z on its wall (service ways of OSM into the deck, seen on
+        /// the county's overhead photos). PSX_CITY_DECKDOORS=0: the nearest street alone, as before.</summary>
+        static readonly double[] OtherDoors =
+        {
+            394430321, -2117.9, 4562.7,    394430321, -2036.4, 4630.0,
+        };
+        static readonly bool OtherDoorsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKDOORS") != "0";
+
+        /// <summary>The deck with its entrance towards <paramref name="target"/> (a street's point or a door).</summary>
+        public static bool SolveAt(CityMap map, Deck d, Vector2 target)
+        {
+            var u = d.u;
             var rel = target - d.c;
             float sign = Vector2.Dot(rel, u) <= 0f ? 1f : -1f;
             d.U = u * sign; d.V = new Vector2(-d.U.y, d.U.x);

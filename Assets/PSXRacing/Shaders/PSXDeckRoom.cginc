@@ -148,9 +148,8 @@ float DrLumG(sampler2D tex, float2 q, float m, float4 ch, float2 dx, float2 dy)
 #define DR_REAL_SPINE     0.15
 #define DR_REAL_COL       8.22
 #define DR_REAL_FIRST     0.80
-#define DR_LANE_M         3.0
+#define DR_LANE_M         2.7
 #define DR_LANE_LEN       9.0
-#define DR_LANE_R         7.0
 
 // One of the sheet's sixteen oil stains, 1 m across, its middle at q = 0; h picks it.
 float DrStain(sampler2D sheet, float2 q, float h, float2 dx, float2 dy)
@@ -177,12 +176,12 @@ float3 DrFloorReal(DrDeck k, sampler2D sheet, float3 p, float2 dx, float2 dy, fl
     // the joints at the column lines and down each bay's middle
     float jx = abs(frac((p.x + k.h.x - DR_REAL_FIRST) / DR_REAL_COL + 0.5) - 0.5) * DR_REAL_COL, mid = k.h.y * 0.5 - 0.075, jz = abs(az - mid);
     float joint = max(saturate((0.007 - jx) / wx + 0.5) * min(1.0, 0.014 / wx), saturate((0.007 - jz) / wz + 0.5) * min(1.0, 0.014 / wz));
-    // the lanes: a rounded box through both aisles and both turning bays, two lanes side by side
-    float2 hb = float2(k.h.x - turn * 0.5, mid), c = float2(ax, az) - (hb - DR_LANE_R);
-    float ring = length(max(c, 0.0)) + min(max(c.x, c.y), 0.0) - DR_LANE_R, side = ring < 0.0 ? -1.0 : 1.0;
-    float2 g = c.x < 0.0 ? float2(0.0, 1.0) : c.y < 0.0 ? float2(1.0, 0.0) : c / max(length(c), 1e-3);
-    float quarter = hb.x - DR_LANE_R + DR_LANE_R * 1.5708 + hb.y - DR_LANE_R;
-    float way = c.x < 0.0 ? ax : c.y < 0.0 ? quarter - az : hb.x - DR_LANE_R + DR_LANE_R * atan2(c.x, c.y);
+    // the lanes: down both aisles and half round about the ends of the ramps' wall, up on the outer side and down on the inner (CityDecks.BuildLap)
+    float x1 = k.h.x - turn;
+    float2 c = float2(max(ax - x1, 0.0), az);
+    float ring = length(c) - mid, side = ring < 0.0 ? -1.0 : 1.0;
+    float2 g = c / max(length(c), 1e-3);
+    float quarter = x1 + mid * 1.5708, way = c.x > 0.0 ? x1 + mid * atan2(c.x, c.y) : ax;
     way = sx * (sz > 0.0 ? way : 2.0 * quarter - way);
     float rl = max(floor(4.0 * quarter / DR_LANE_LEN + 0.5), 1.0) / (4.0 * quarter);
     float2 gw = float2(g.x * sx, g.y * sz), tw = float2(-gw.y, gw.x);
@@ -208,10 +207,10 @@ float3 DrFloorReal(DrDeck k, sampler2D sheet, float3 p, float2 dx, float2 dy, fl
     }
     // the edge by the parapet: where the rain comes in
     l *= 1.0 - 0.20 * smoothstep(1.5, 0.0, min(inB, k.h.x - DR_REAL_WALL - ax)) * saturate(b * 1.6 - 0.6);
-    float ln = abs(n - floor(n + 0.5)) * DR_STALL_M, ni = floor(n + 0.5), hw = 0.055;
+    float ln = abs(n - floor(n + 0.5)) * DR_STALL_M, ni = floor(n + 0.5), hw = 0.075;   // (six inches: four fell under a pixel a few stalls on)
     float line_ = ni > n0 - 0.5 && ni < n1 + 0.5 ? saturate((hw - ln) / wx + 0.5) * min(1.0, 2.0 * hw / wx) * saturate((DR_REAL_STALL_L - head) / wz + 0.5) : 0.0;
     // paint worn through on the slab's high grain, more so where the wheels cross its end
-    line_ *= 0.55 + 0.45 * saturate((s.r * 2.0 - lerp(0.93, 1.02, saturate(head / DR_REAL_STALL_L))) * 9.0 + 0.9);
+    line_ *= 0.68 + 0.32 * saturate((s.r * 2.0 - lerp(0.93, 1.02, saturate(head / DR_REAL_STALL_L))) * 9.0 + 0.9);
     float3 alb = lerp(float3(0.242, 0.236, 0.224) * l, float3(0.60, 0.60, 0.565) * lerp(1.0, l, 0.6), line_);
     alb *= 1.0 - 0.55 * joint;
     alb *= 1.0 - 0.74 * rub;
