@@ -46,6 +46,22 @@ namespace PSXRacing.EditorTools
     {
         const int HbW = 1916, HbH = 1027;
 
+        /// <summary>PSX_HB_PAUSE = a file: while it is there the job waits between two tiles or pictures (another agent measures).</summary>
+        static void HbWait(System.Action<string> say)
+        {
+            string f = System.Environment.GetEnvironmentVariable("PSX_HB_PAUSE");
+            if (string.IsNullOrEmpty(f) || !File.Exists(f)) return;
+            say("PAUSED"); while (File.Exists(f)) System.Threading.Thread.Sleep(1000); say("goes on");
+        }
+
+        /// <summary>EnsureRing tile by tile, so that the job can wait between two of them.</summary>
+        static void HbRing(CityWorld world, Vector3 at, int ring, System.Action<string> say)
+        {
+            const float T = CityMeshes.TileSize;
+            for (int z = -ring; z <= ring; z++) for (int x = -ring; x <= ring; x++) { HbWait(say); world.EnsureRing(at + new Vector3(x * T, 0f, z * T), 0); }
+            world.EnsureRing(at, ring);
+        }
+
         public static void RunHdBldg()
         {
             var I = CultureInfo.InvariantCulture;
@@ -105,6 +121,9 @@ namespace PSXRacing.EditorTools
                 if (newBld) Say(CityMeshes.NewBldReport.Length > 0 ? CityMeshes.NewBldReport : "NO NEW BUILDINGS: set PSX_CITY_NEWBLD=1");
                 void Place(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
                 {
+                    // (PSX_HB_SHAKE=1: the far poses, 60 m and more, a second time from 3 cm further right: what flickers differs between the two)
+                    if (System.Environment.GetEnvironmentVariable("PSX_HB_SHAKE") == "1")
+                        foreach (var ps in poses.ToArray()) if ((ps.name[0] == 'd' || ps.name[0] == 'h') && int.TryParse(ps.name.Substring(1), out int far) && far >= 60) poses.Add((ps.name + "s", ps.eye + ps.r * new Vector3(.03f, 0f, 0f), ps.r));
                     if (!partFoot) { PlaceOnce(id, at, poses, cost); return; }
                     // (the tiles themselves differ: built live, once with each, in this one process)
                     foreach (var on in new[] { false, true })
@@ -116,7 +135,7 @@ namespace PSXRacing.EditorTools
                             foreach (var q in liveAt.Count > 0 ? liveAt : (from ox in new[] { 0f, -60f, 60f } from oz in new[] { 0f, -60f, 60f } select new Vector2(at.x + ox, at.z + oz)).ToList())
                             {
                                 long k = ((long)Mathf.FloorToInt(q.x / CityMeshes.TileSize) << 32) ^ (uint)Mathf.FloorToInt(q.y / CityMeshes.TileSize);
-                                if (done.Add(k)) world.EnsureRing(new Vector3(q.x, 0f, q.y), 0);
+                                if (done.Add(k)) { HbWait(Say); world.EnsureRing(new Vector3(q.x, 0f, q.y), 0); }
                             }
                             CityTileCache.Enabled = true; Say($"{id}: {done.Count} tiles built live in {tl.Elapsed.TotalSeconds:0} s");
                         }
@@ -129,7 +148,7 @@ namespace PSXRacing.EditorTools
                 }
                 void PlaceOnce(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
                 {
-                    world.EnsureRing(at, ring); Physics.SyncTransforms();
+                    HbRing(world, at, ring, Say); Physics.SyncTransforms();
                     if (mt != null) mt.Flush();
                     if (car != null) car.TeleportTo(at - Vector3.up * 0.8f, Quaternion.identity);   // (its own body is not drawn)
                     foreach (var h in hours)
@@ -145,7 +164,7 @@ namespace PSXRacing.EditorTools
                             TextureHD.BuildingsHD = relief || partFoot ? TextureHD.BuildingsHDDefault : on;
                             if (relief) HDRelief.On = on; else HDRelief.Push();
                             PSXTexDecode.StampAll();
-                            foreach (var ps in poses) { if (!Has(only, ps.name) || (h != allHours[0] && !Has(late, ps.name))) continue; if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : relief && up ? "MIX" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
+                            foreach (var ps in poses) { if (!Has(only, ps.name) || (h != allHours[0] && !Has(late, ps.name))) continue; HbWait(Say); if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : relief && up ? "MIX" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
                         }
                         if (cost && !costDone && h == "noon") { costDone = true; HbCost(cam, mt, id, poses[0].eye, poses[0].r, Say); }
                     }
@@ -177,7 +196,7 @@ namespace PSXRacing.EditorTools
                     Vector2 near = LL(double.Parse(p[1], I), double.Parse(p[2], I));
                     if (!map.NearestRoadPoint(near, 250f, true, out int ei, out float s0, out _)) { Say($"{p[0]}: no road"); continue; }
                     var e = map.edges[ei]; var mid = e.PointAt(s0);
-                    world.EnsureRing(new Vector3(mid.x, e.YAt(s0), mid.y), ring); Physics.SyncTransforms();
+                    HbRing(world, new Vector3(mid.x, e.YAt(s0), mid.y), ring, Say); Physics.SyncTransforms();
                     Vector3 At(float s, float side) { s = Mathf.Clamp(s, 1f, e.length - 1f); var q = e.PointAt(s); var tg = e.TangentAt(s).normalized; return new Vector3(q.x, e.YAt(s) + 1.2f, q.y) + new Vector3(tg.y, 0f, -tg.x) * (side * Mathf.Min(1.8f, e.width * .25f)); }
                     // the house with the most houses behind it: walls 8 to 22 m off the lane, every 4 m along
                     float best = -1f, bs = 0f, bside = 1f, bway = 1f; Vector3 wall = Vector3.zero; var hits = new Dictionary<int, float>();
