@@ -36,7 +36,10 @@ namespace PSXRacing.EditorTools
                 foreach (var w in (FcEnv("PSX_DI_AT") ?? "").Split(';'))
                 {
                     if (w.Length == 0) continue; var c = w.Split(','); var P = new Vector2(float.Parse(c[0], inv), float.Parse(c[1], inv)); const float T = CityMeshes.TileSize;
-                    var tm = CityMeshes.Build(map, trims, noBld, Mathf.FloorToInt(P.x / T), Mathf.FloorToInt(P.y / T)); L.Append("AT " + w + "\n");
+                    L.Append("AT " + w + "\n");
+                    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+                    {
+                    var tm = CityMeshes.Build(map, trims, noBld, Mathf.FloorToInt(P.x / T) + dx, Mathf.FloorToInt(P.y / T) + dz); if (tm == null) continue; L.Append($" tile {dx},{dz}\n");
                     void Look(string nm, Mesh m, CityMeshes.Slot[] sl)
                     {
                         if (m == null) return; var v = m.vertices;
@@ -52,6 +55,7 @@ namespace PSXRacing.EditorTools
                         }
                     }
                     Look("roads", tm.roads, tm.roadSlots); Look("ground", tm.ground, tm.groundSlots); Look("kerbs", tm.kerbs, null); Look("bar", tm.barriers, null);
+                    }
                 }
                 File.WriteAllText(Path.Combine(dir, "deckstack_" + tag + ".txt"), L.ToString()); Console.WriteLine("[DI] done");
             }

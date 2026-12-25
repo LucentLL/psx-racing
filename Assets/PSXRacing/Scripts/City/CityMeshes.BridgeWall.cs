@@ -31,6 +31,19 @@ namespace PSXRacing.City
         // wore the deck's own surface: from the car the kerbed island of the approach seemed to stop at the bridge's joint (Blair Road,
         // Johnston Road, Fred D. Alexander Boulevard...). Its top and kerbs are bare concrete now. PSX_CITY_DECKMEDIAN=0: as before.
         public static bool DeckMedianOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKMEDIAN") != "0";
+        // The county's overhead photos of all 122 say otherwise on ten: (x, z, metres round it)
+        /// <summary>One bare deck, nothing raised on it: West 5th Street; the plate of Tyvola Road's single-point interchange.</summary>
+        static readonly Vector3[] deckBare = { new Vector3(-3335f, 5913f, 20f), new Vector3(-6572f, -2388f, 45f) };
+        /// <summary>Two decks, each with its own parapet and the gap open between them: Poplar Tent Road, Matthews Township Parkway,
+        /// East Mallard Creek Church Road, Mallard Creek Road.</summary>
+        static readonly Vector3[] deckTwo = { new Vector3(10857f, 24164f, 45f), new Vector3(10229f, -6532f, 20f), new Vector3(7820f, 15047f, 20f), new Vector3(6226f, 19707f, 20f) };
+        static bool DeckListed(CityMap.Edge e, UnionRun r, Vector3[] list)
+        {
+            if (!DeckMedianOn || r.median != DeckPairs.Median.Raised) return false;
+            var p = e.PointAt(0.5f * (r.s0 + r.s1));
+            foreach (var c in list) if ((p - new Vector2(c.x, c.y)).sqrMagnitude < c.z * c.z) return true;
+            return false;
+        }
         /// <summary>The deck itself lies on under the island, a flush strip as a median of paint has: whatever a later pass cuts from
         /// the island (LaneClip takes concrete out of a lane) never leaves a hole in the bridge.</summary>
         static void DeckUnderIsle(Bucket bk, Vector3[] p0, Vector3[] p1, float uA, float uB, float v0, float v1, Vector3 low) =>
@@ -62,6 +75,8 @@ namespace PSXRacing.City
                 if (list == null) continue;
                 foreach (var r in list)
                 {
+                    if (r.owner && !r.approach && DeckListed(map.edges[r.edge], r, deckTwo) && map.edges[r.edge].ElevatedAt(0.5f * (r.s0 + r.s1)))
+                    { drop.Add(r); BridgeOwnPair(map, r.edge, r.nb); BridgeOwnPair(map, r.nb, r.edge); bridgeOwn++; bridgeOwnM += r.s1 - r.s0; bridgeWallLog.Append($" e{r.edge}/e{r.nb} two decks by photo {r.s1 - r.s0:0} m;"); continue; }
                     if (!r.owner || r.approach || r.pair < 0 || r.median != DeckPairs.Median.Flush) continue;
                     var pr = map.deckPairs[r.pair];
                     if (pr.kind == DeckPairs.Kind.Dual || pr.kind == DeckPairs.Kind.OpposedOther || pr.median != DeckPairs.Median.Barrier) continue;

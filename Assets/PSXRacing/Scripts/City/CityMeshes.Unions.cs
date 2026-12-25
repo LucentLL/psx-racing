@@ -1560,7 +1560,7 @@ namespace PSXRacing.City
             // a median shorter than MinMedianRunM, closed at both ends, is a
             // flush strip: no isolated block between two roads
             bool solid = UnionDrawsSolid(run);
-            var shape = solid ? run.median : DeckPairs.Median.Flush;
+            var shape = solid && !(deck && DeckListed(e, run, deckBare)) ? run.median : DeckPairs.Median.Flush;
             bool isle = deck && shape == DeckPairs.Median.Raised && DeckMedianOn;
             for (int k = 0; k < pieces; k++)
             {
