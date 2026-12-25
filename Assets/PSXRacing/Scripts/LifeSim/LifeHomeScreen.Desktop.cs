@@ -70,7 +70,8 @@ namespace PSXRacing.LifeSim
 
         void PcToggleStart()
         {
-            if (tab != "computer") return;
+            if (tab != "computer" || PcBooting) return;
+            pcAddrOpen = false;
             pcStart = !pcStart;
             pcStartSub = "";
             pcStartPage = 0;
@@ -410,6 +411,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         float PcToolbar(ref float y, float x0, float cw, UnityEngine.Events.UnityAction back, bool onMap, Place call, string address, float keepRight)
         {
+            if (PcSetOn && pcDrawing != null) return PcAddressBar(ref y, x0, cw, call, address, keepRight);   // desk144-1225
             const float BH = 40f;
             float x = x0;
             if (pcCompact)   // no title bar: its X stands at the end of this one
@@ -463,13 +465,13 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildPcMap()
         {
-            PcDesktop("LOL Navigator");
-            var known = Places.Listed(S);
+            PcDesktop(PcWebName);
+            var known = Places.Listed(S).FindAll(k => !k.offMap);
             PcBox(out float left, out float w, out float top, out float h);
-            float y = PcBrowser("LOL Navigator - Charlotte City Map", left, top, w, h);
+            float y = PcBrowser(PcWebName + " - Charlotte City Map", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
-            if (pcDrawing == null || pcCompact)   // (a window has its X and its title: the map takes the bar's room)
-            PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)PcGoDesktop, true, null, "lol://maps/charlotte      " + known.Count + " places you know", 0f);
+            if (pcDrawing == null || pcCompact || PcSetOn)   // (a window has its X and its title: the map takes the bar's room; desk144-1225: but for the address)
+            PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)PcGoDesktop, true, null, PcSetOn ? PcAddrFor("map").url : "lol://maps/charlotte      " + known.Count + " places you know", 0f);
 
             PcMapLegend(x0, ref y, cw);   // the standing's colours and marks (round RELATIONS)
             const float RowGap = 2f;
@@ -592,11 +594,11 @@ namespace PSXRacing.LifeSim
             PcBox(out float left, out float w, out float top, out float h);
             // A posted event's page came off the board, and goes back to it.
             bool offBoard = p.onBoard && pcFromBoard;
-            float y = PcBrowser(p.name + " - LOL Navigator", left, top, w, h);
+            float y = PcBrowser(p.name + " - " + PcWebName, left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
             bool isEvent = p.kind == PlaceKind.Event;
             bool evLook = isEvent || p.kind == PlaceKind.EventBoard;
-            const float PageBtn = 158f;
+            float PageBtn = PcPageBtn;
             float barY = y;
             float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null && !PcHasBack() ? null : (UnityEngine.Events.UnityAction)PcSiteBack, false, !isEvent && p.HasPhone ? p : null,
                 "lol://www." + p.site + ".lol/", p.kind == PlaceKind.EventBoard ? 0f : PageBtn * 2f + 12f);
@@ -620,6 +622,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paint: paper = new Color(1f, 0.93f, 1f, 1f); bannerBg = new Color(0.45f, 0.10f, 0.55f, 1f); break;
                 case PlaceKind.Club: paper = new Color(0.92f, 1f, 0.92f, 1f); bannerBg = new Color(0.05f, 0.30f, 0.10f, 1f); bannerInk = new Color(1f, 0.95f, 0.50f, 1f); break;
                 case PlaceKind.Hidden: paper = new Color(0.82f, 0.82f, 0.82f, 1f); bannerBg = PcDark; bannerInk = new Color(0.45f, 1f, 0.50f, 1f); break;
+                case PlaceKind.Magazine: paper = p.id == RaceFootage.LegalMagId ? new Color(0.97f, 0.96f, 0.92f, 1f) : new Color(0.90f, 0.91f, 0.95f, 1f); bannerBg = p.id == RaceFootage.LegalMagId ? new Color(0.62f, 0.10f, 0.08f, 1f) : new Color(0.10f, 0.10f, 0.16f, 1f); bannerInk = p.id == RaceFootage.LegalMagId ? Color.white : new Color(1f, 0.80f, 0.25f, 1f); break;
                 case PlaceKind.Tow: paper = new Color(0.95f, 0.93f, 0.86f, 1f); bannerBg = new Color(0.62f, 0.24f, 0.04f, 1f); break;
                 case PlaceKind.Taxi: paper = new Color(1f, 0.98f, 0.86f, 1f); bannerBg = new Color(1f, 0.84f, 0.10f, 1f); bannerInk = PcOnBright; break;
             }
@@ -663,6 +666,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Tow: SiteTow(ref cy, px, pw); break;
                 case PlaceKind.Taxi: SiteTaxi(ref cy, px, pw); break;
                 case PlaceKind.Insurer: SiteInsurer(ref cy, px, pw); break;
+                case PlaceKind.Magazine: SiteMagazine(p, ref cy, px, pw); break;   // 2026-12-25: LifeHomeScreen.Footage.cs
                 default: PcPara("UNDER CONSTRUCTION. Come back later.", 20, px, ref cy, pw, ink); break;
             }
 

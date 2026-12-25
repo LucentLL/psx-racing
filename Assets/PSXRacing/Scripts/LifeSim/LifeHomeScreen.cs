@@ -308,6 +308,7 @@ namespace PSXRacing.LifeSim
             // Read once and cleared, so it is a hand-off and not a preference.
             if (!string.IsNullOrEmpty(PendingTab)) { tab = PendingTab; PendingTab = null; }
             if (PendingClub != null) { if (tab == "club") clubView = PendingClub; PendingClub = null; }
+            if (tab == "tapes") ToRecordings();   // footage144: a recording was watched; its folder is on the computer
 
             // A TOWN ERRAND'S WAY BACK ONLY SURVIVES THE HOP THAT ARMED IT.
             // TownReturn is a static, so without this a shop visit three
@@ -1568,6 +1569,7 @@ namespace PSXRacing.LifeSim
                 // The house menu (2026-12-13): LifeHomeScreen.HomePC.cs
                 case "inventory": BuildInventory(); break;
                 case "prints": BuildPrints(); break;   // round MENUS-1217: LifeHomeScreen.Sites.cs
+                case "mail": BuildMail(); break;   // desk144-1225: LifeHomeScreen.Mail.cs
                 case "print": BuildPrintSheet(); break;
                 case "computer": BuildComputer(); break;
                 case "phone": BuildPhone(); break;
@@ -1627,7 +1629,7 @@ namespace PSXRacing.LifeSim
             PcNavFresh();
             // The computer's START, which stands on the taskbar outside the body (slide 12, 2026-12-19): a pad
             // reaches it like an icon, at the bottom left where it is.
-            if (pcStartBtn != null && pcStartBtn.isActiveAndEnabled) rows.Add(pcStartBtn);
+            if (pcStartBtn != null && pcStartBtn.isActiveAndEnabled && !PcLeaned) rows.Add(pcStartBtn);
             // Creation order first, so the page is navigable on the frame it
             // appears; the watchdog swaps in a graph built from the resolved
             // rects one frame later, which is the only way a row of three
@@ -1824,7 +1826,7 @@ namespace PSXRacing.LifeSim
                 // reached from the shelf (LifeHomeScreen.Tapes.cs).
                 case "tapes": return "garage";
                 case "videostore":
-                case "montage": return "tapes";
+                case "montage": return FootageUp ? "computer" : "tapes";
                 default: return "main";
             }
         }

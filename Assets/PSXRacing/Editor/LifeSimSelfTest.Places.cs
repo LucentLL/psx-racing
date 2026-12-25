@@ -30,7 +30,7 @@ namespace PSXRacing.EditorTools
                 {
                     ids.Add(p.id);
                     phones.Add(p.phone);
-                    if (p.at.x < 0.05f || p.at.x > 0.95f || p.at.y < 0.34f || p.at.y > 0.66f) spotsOk = false;
+                    if (!p.offMap && (p.at.x < 0.05f || p.at.x > 0.95f || p.at.y < 0.34f || p.at.y > 0.66f)) spotsOk = false;
                     if (string.IsNullOrEmpty(p.name) || string.IsNullOrEmpty(p.site) || string.IsNullOrEmpty(p.phone) ||
                         !p.phone.StartsWith("555-01")) namesOk = false;
                 }
@@ -44,13 +44,16 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < Places.All.Length; i++)
                     for (int j = i + 1; j < Places.All.Length; j++)
                     {
+                        if (Places.All[i].offMap || Places.All[j].offMap) continue;   // an address without a marker
                         var d = Places.All[i].at - Places.All[j].at;
                         float gap = Mathf.Max(Mathf.Abs(d.x), Mathf.Abs(d.y));
                         if (gap < worst) { worst = gap; worstPair = Places.All[i].id + " / " + Places.All[j].id; }
                     }
                 Check(worst >= 0.06f, "no two markers touch (spots 6% of the map apart or more)", worst.ToString("0.000") + ", " + worstPair);
-                Check(Places.All.Length == 9 + Clubs.All.Length + Events.All.Length + 1 + Relations.HiddenIds.Length,
-                      "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, the insurer, every club, every event, one test place and the two hidden shops (round RELATIONS)",
+                int offMap = System.Array.FindAll(Places.All, p => p.offMap).Length, mags = RaceFootage.Up ? 2 : 0;   // LAB "footage"
+                Check(offMap == 2, "two addresses have no marker: the magazines (RaceFootage)", offMap);
+                Check(Places.All.Length == 9 + Clubs.All.Length + Events.All.Length + 1 + Relations.HiddenIds.Length + 2,
+                      "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, the insurer, every club, every event, one test place, the two hidden shops (round RELATIONS) and the two magazines",
                       Places.All.Length);
 
                 // ---- day one: what is public ----
@@ -67,8 +70,8 @@ namespace PSXRacing.EditorTools
                 Check(streetKnown == 0, "no street event is known on day one", streetKnown);
                 Check(clubsKnown == 0, "no car club is known on day one", clubsKnown);
                 Check(!Places.IsKnown(s, Places.TestPlaceId), "the hidden test place is not known");
-                Check(Places.Known(s).Count == 9 + sanctioned, "the public places only are known", Places.Known(s).Count);
-                Check(Places.Listed(s).Count == 9, "the map has nine markers (v32: the insurer): the sanctioned events are posted on the board, not one marker each", Places.Listed(s).Count);
+                Check(Places.Known(s).Count == 9 + sanctioned + mags, "the public places only are known", Places.Known(s).Count);
+                Check(Places.Listed(s).FindAll(p => !p.offMap).Count == 9 && Places.Listed(s).Count == 9 + mags, "the map has nine markers (v32: the insurer): the sanctioned events are posted on the board, not one marker each", Places.Listed(s).Count);
                 int withPhone = 0;
                 foreach (var lp in Places.Listed(s)) if (lp.HasPhone) withPhone++;
                 Check(withPhone == 8 && !Places.ById(Places.BoardId).HasPhone && !Places.ById("event:rookie").HasPhone,
