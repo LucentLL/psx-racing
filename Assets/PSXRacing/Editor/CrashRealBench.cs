@@ -21,6 +21,7 @@ namespace PSXRacing.EditorTools
     ///   wallR33  the R33 between a concrete block and the saloon; wallsaloon the other way round
     ///   nose     the R33 square into a concrete wall at 20, 30 and 45 mph; nosex the stand-in the same way. From where the
     ///            shape was drawn while it was made (off the engine), with the frame times of each hit
+    ///   tail     the saloon at 40 mph into the standing R33's tail, and at 30 mph into its left door; tailx the stand-in
     ///   panels   the stand-in with every panel (CarModelBaker.CutKey): struck once, then again harder
     /// then what a crash costs: frames with the row off and on, and the row's own time on the main thread.
     /// PSX_CB_OUT = the pictures and the report (PSXRacing_crashbench_real.txt); PSX_CB_CASES narrows it.
@@ -222,6 +223,8 @@ namespace PSXRacing.EditorTools
             if (Want("cost")) yield return Cost();
             if (WantOff("nosexoff")) yield return Nose(true, false);
             if (Want("nosex")) yield return Nose(true);
+            if (Want("tail")) yield return Struck(false);
+            if (Want("tailx")) yield return Struck(true);
             if (Want("panels")) yield return Panels();
             Clear();
         }
@@ -580,8 +583,55 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < 30; i++) yield return null;
                 string to = id + "_" + mph;
                 Picture(to + "_hood", car.transform, eye, at, 36f, block); Picture(to + "_side", car.transform, eye2, at2, 30f, block); Picture(to + "_front", car.transform, eye3, at3, 32f, block);
+                Picture(to + "_far", car.transform, new Vector3(-3.4f, 1.95f, 5.6f), new Vector3(0f, 0.7f, 0f), 46f, block); Picture(to + "_square", car.transform, new Vector3(0f, 0.9f, 5.2f), new Vector3(0f, 0.6f, 1.6f), 32f, block);
             }
             CrashShape.On = true;
+            Clear();
+            if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
+        }
+
+        // ---- struck from behind and in the door, by the saloon
+        IEnumerator Struck(bool x)
+        {
+            Clear();
+            if (x && CrashReal.cut == null) { Say("TAIL: no stand-in here"); yield break; }
+            var was = body.Def;
+            if (x)
+            {
+                body.Apply(CrashReal.cut, 0);
+                if (lights != null) lights.shellDef = CrashReal.cut;
+                foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
+            }
+            string id = x ? "x" : "r33";
+            for (int k = 0; k < 2; k++)
+            {
+                bool side = k == 1;
+                Clear();
+                Vector3 to = side ? R : F;
+                float v = side ? 13.4f : 17.9f;
+                yield return Stand(P, F);
+                Saloon(P - to * (side ? 7f : 9.5f) + (side ? F * 0.2f : R * 0.25f), to);
+                for (int i = 0; i < 10; i++) yield return null;
+                Say($"{(side ? "SIDE" : "TAIL")}: the saloon at {v:0.0} m/s ({v * 2.237f:0} mph) into the standing {body.Def.key}'s {(side ? "left door" : "tail")}");
+                orb.linearVelocity = to * v;
+                yield return Run(2.4f, 0f, F);
+                Report((side ? "side " : "tail ") + id);
+                for (int i = 0; i < 30; i++) yield return null;
+                string n = (side ? "side_" : "tail_") + id;
+                if (side)
+                {
+                    Picture(n + "_close", car.transform, new Vector3(-3.2f, 1.45f, 1.7f), new Vector3(-0.6f, 0.65f, 0f), 42f, other);
+                    Picture(n + "_flat", car.transform, new Vector3(-4.6f, 1.1f, 0f), new Vector3(0f, 0.65f, 0f), 44f, other);
+                    Picture(n + "_far", car.transform, new Vector3(-4.6f, 2.0f, -5.0f), new Vector3(0f, 0.7f, 0f), 46f, other);
+                }
+                else
+                {
+                    Picture(n + "_close", car.transform, new Vector3(-1.8f, 1.45f, -4.0f), new Vector3(0f, 0.7f, -1.6f), 40f, other);
+                    Picture(n + "_flat", car.transform, new Vector3(0f, 0.95f, -5.0f), new Vector3(0f, 0.65f, -1.6f), 32f, other);
+                    Picture(n + "_far", car.transform, new Vector3(0f, 1.95f, -6.4f), new Vector3(0f, 0.85f, 0f), 50f, other);
+                }
+                Picture(n + "_saloon", other.transform, FL, At, 36f, car.gameObject);
+            }
             Clear();
             if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
         }
