@@ -144,6 +144,69 @@ namespace PSXRacing.EditorTools
                                   say + "65 km/h into a wall: dented, the lamps' glass broken and lit, no pull; it drives on", has + $", then {v:0.0} m/s");
                 else Check(L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f && v < 1f, say + "the same wall ends the drive, as before", has + $", then {v:0.0} m/s");
             }
+            yield return BentAgain();
+        }
+
+        /// <summary>
+        /// THE NEXT DRIVES OF A BENT CAR (REVIEW 12-25: on the second drive its number plate was gone). The scene is saved with
+        /// another car in it, whose body may be drawn the other way round; the lamps are placed for that one first. Once whole and
+        /// three times with a pushed-in nose, each time a new scene: plate and tail lamps stay where this body has them.
+        /// </summary>
+        IEnumerator BentAgain()
+        {
+            string path = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+            var spec = CarCatalog.Get("dodge_viper_gts__99");
+            var def = spec != null ? CarModelLibrary.LoadFor(spec) : null;
+            Check(def != null && Mathf.Abs(def.bodyYaw) > 90f, "a car whose body is drawn turned round", def != null ? def.key + ", yaw " + def.bodyYaw : "none");
+            if (def == null) yield break;
+            var s = LifeSimManager.State;
+            var owned = CarMarket.MakeOwnedCar(s, spec, 80, 40000f, spec.price);
+            owned.id = "vo#again"; s.activeCar = owned.id;
+            if (s.FindCar(owned.id) == null) s.cars.Add(owned);
+            owned = s.FindCar(owned.id);
+            var names = new[] { "PlateFace", "Taillight0", "Taillight1", "Headlight0", "Headlight1" };
+            var rest = new Vector3[names.Length];
+            for (int go = 0; go < 4; go++)
+            {
+                owned.faults.Clear(); owned.history.Clear();
+                if (go > 0) owned.faults.Add(new CarFault { id = DamageModel.PanelId, zone1 = DamageModel.ZFront, stage = 3f, hitId = 77 });
+                RaceHandoff.ClearAll();
+                RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = TrackCatalog.CheckVenue; RaceHandoff.CalendarDay = 0;
+                RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon; RaceHandoff.Solo = true;
+                RaceHandoff.CarSpecId = spec.id; RaceHandoff.CarId = owned.id;
+                car = null; resp = null; rb = null;
+                UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(path, new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+                float until = Time.realtimeSinceStartup + 60f;
+                CarBody body = null;
+                for (int still = 0; still < 60 && Time.realtimeSinceStartup < until;)
+                {
+                    yield return null;
+                    var pc = RaceManager.Instance != null ? RaceManager.Instance.playerCar : null;
+                    body = pc != null ? pc.GetComponent<CarBody>() : null;
+                    var f0 = body != null ? body.bodyFilter : null;
+                    bool there = f0 != null && body.Def != null && body.Def.key == def.key && CrashBody.Ready(f0) && (go == 0 || CrashBody.Rest(f0.sharedMesh) != f0.sharedMesh);
+                    still = there ? still + 1 : 0;
+                }
+                string who = go == 0 ? "whole: " : "drive " + go + " with a bent nose: ";
+                var f = body != null ? body.bodyFilter : null;
+                bool bent = f != null && CrashBody.Rest(f.sharedMesh) != f.sharedMesh;
+                Check(f != null && bent == go > 0, who + "the body is there" + (go > 0 ? ", bent" : ""), f != null ? CrashBody.Tell(f) : "no car");
+                if (f == null) yield break;
+                bool ok = true; string got = "";
+                for (int i = 0; i < names.Length; i++)
+                {
+                    Transform t = null;
+                    foreach (var c in body.GetComponentsInChildren<Transform>(true)) if (c.name == names[i]) { t = c; break; }
+                    if (t == null) { ok = false; got += names[i] + " missing; "; continue; }
+                    Vector3 at = f.transform.InverseTransformPoint(t.position), way = f.transform.InverseTransformDirection(t.forward);
+                    if (go == 0) rest[i] = at;
+                    // (the nose is pushed in 20 cm: its lamps go back with it; nothing at the tail moves)
+                    float off = (at - rest[i]).magnitude, may = i < 3 ? 0.02f : 0.35f;
+                    if (off > may) ok = false;
+                    got += $"{names[i]} at {at.x:0.00} {at.y:0.00} {at.z:0.00} facing z {way.z:0.0}, off by {off:0.000}; ";
+                }
+                Check(ok, who + "plate and lamps stand where this body has them", got);
+            }
         }
     }
 
