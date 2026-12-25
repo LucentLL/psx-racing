@@ -426,7 +426,15 @@ namespace PSXRacing.City
             // whole mullion bays across the pane (the column's 8 bays a repeat)
             float bays = Mathf.Max(1f, Mathf.Round((s1 - s0) / bayM));
             float ub = bays / 8f, fl = 1f / lk.floors;
-            GfBk.Wall(GP(s0, o, 0f), GP(s1, o, 0f), y0, y1, gfN, 0f, ub, fl, fl * (1f + rows));
+            // Ground-band glazing has no tower-scale structure. Keep its own
+            // original UVs and pass an independent room key and pane height.
+            if (Bucket.UptownWall != 0)
+                Bucket.UptownLobby = new Vector4(Bucket.UptownWall+Mathf.Floor(s0)*0.01f,rows,-4096f,0f);
+            try
+            {
+                GfBk.Wall(GP(s0, o, 0f), GP(s1, o, 0f), y0, y1, gfN, 0f, ub, fl, fl * (1f + rows));
+            }
+            finally { Bucket.UptownLobby = Vector4.zero; }
             Bucket.Tint = keep;
         }
 

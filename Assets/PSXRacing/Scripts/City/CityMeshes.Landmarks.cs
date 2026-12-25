@@ -637,14 +637,22 @@ namespace PSXRacing.City
             var roof = buckets[(int)Slot.RoofFlat];
             // the stone (granite-grey precast), its storeys from the ground
             PickFacade(f.centre, 0, 1, 3, new Color32(186, 182, 176, 255), floor, yCrown - floor, f.rhythm);
-            Walls(tm, poly, y0, yPod);
-            EarcutInto(roof, poly, yPod, tm.origin, RoofFlatM);
-            Walls(tm, heroP1, yPod, ySet1);
-            EarcutInto(roof, heroP1, ySet1, tm.origin, RoofFlatM);
-            HeroNoCollide(true);
-            Walls(tm, heroP2, ySet1, ySet2);
-            EarcutInto(roof, heroP2, ySet2, tm.origin, RoofFlatM);
-            Walls(tm, heroP3, ySet2, yCrown);
+            int priorWall = Bucket.UptownWall;
+            try
+            {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                Bucket.UptownWall = UptownFacades.Profile(f);
+#endif
+                Walls(tm, poly, y0, yPod);
+                EarcutInto(roof, poly, yPod, tm.origin, RoofFlatM);
+                Walls(tm, heroP1, yPod, ySet1);
+                EarcutInto(roof, heroP1, ySet1, tm.origin, RoofFlatM);
+                HeroNoCollide(true);
+                Walls(tm, heroP2, ySet1, ySet2);
+                EarcutInto(roof, heroP2, ySet2, tm.origin, RoofFlatM);
+                Walls(tm, heroP3, ySet2, yCrown);
+            }
+            finally { Bucket.UptownWall = priorWall; }
             // the owner's crown model (2026-11-01): its lantern, roof and fins
             // stand on the last setback in place of the coded ones below
             if (EmitCrownModel(tm, HeroIndexOf(HeroShape.SilverCrown), floor, yCrown - floor))

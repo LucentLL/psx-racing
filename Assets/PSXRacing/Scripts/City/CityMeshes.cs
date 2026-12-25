@@ -819,7 +819,7 @@ namespace PSXRacing.City
         static void EndFacade()
         {
             Bucket.Tint = new Color32(128, 128, 128, 0); facCrownY = float.MaxValue; facLed = 0;
-            Bucket.FacOn = false; facCornerA = facCornerB = 1; facWallTop = float.NegativeInfinity;
+            Bucket.UptownWall = 0; Bucket.FacOn = false; facCornerA = facCornerB = 1; facWallTop = float.NegativeInfinity;
             gfActive = false;   // the ground floors: the building is done
             lrActive = false;   // the low-rise shed (CityMeshes.LowRise.cs)
         }
@@ -1233,6 +1233,8 @@ namespace PSXRacing.City
             /// stamp it from the wall frame below while <see cref="FacOn"/>.</summary>
             public List<Vector4> fac;
             public static bool FacOn;
+            public static int UptownWall;
+            public static Vector4 UptownLobby;
             public static Vector2 FacA, FacDir;
             public static float FacLen, FacZ, FacW;
             /// <summary>A hero's CROWN MEMBER (a fin, the needle; 2026-10-16,
@@ -1247,9 +1249,16 @@ namespace PSXRacing.City
             static Vector4 FacAt(Vector3 p)
             {
                 if (MemberOn) return new Vector4(p.x - MemberA.x, p.z - MemberA.y, MemberDir, MemberW);
-                if (!FacOn) return Vector4.zero;
+                if (!FacOn) return UptownLobby;
                 float s = (p.x - FacA.x) * FacDir.x + (p.z - FacA.y) * FacDir.y;
-                return new Vector4(s, FacLen - s, FacZ, FacW);
+                // UV1 is the runtime wall descriptor, not lightmap UV. Leave structural
+                // strips, standalone metal members and every unrelated surface alone.
+                int col = (Tint.a >> 5) + 8 * (Tint.r & 1);
+                int tower = col == 7 || (Tint.a & FacadeMetalBit) != 0 ? 0 : UptownWall;
+                // Neighbours use a shared kind and a separate lookup row. Never put
+                // a six-digit integer into the packed fractional facade code.
+                float top = tower > 9 ? FacZ + tower*128f : FacZ;
+                return new Vector4(s, FacLen - s, top, FacW + Mathf.Min(tower,10)*UptownFacades.Stride);
             }
             /// <summary>CloseOpenGround: the counts when the pass began (it never welds its own faces).</summary>
             public int passV, passT;
@@ -12597,6 +12606,9 @@ namespace PSXRacing.City
                     Bucket.FacZ = (Mathf.Max(y1, facWallTop) - facBase) / facFloorH;
                     Bucket.FacW = FacadeStructPack(facCornerA, facCornerB);
                 }
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                if (wallM > 0.05f) UptownTrim(tm,a,c,y0,y1,outward);
+#endif
                 // a tall tower's floodlit top storeys: the wall split where
                 // the band starts, the crown bit on above it
                 float cy = facCrownY;
@@ -13008,6 +13020,9 @@ namespace PSXRacing.City
                 bool lgOn = wallSlot == Slot.FacadeGlass && !retail && !floating && !onOutline && !hangs && !block && !lrShed && !sb3Far && !gfActive && hero < 0 && LongBegin(map, fi, f, fitPoly);
                 sb9End = sb9Poly = false;
                 if (wallSlot == Slot.FacadeHouse && !block && !floating && !onOutline) Sb9PolyBegin(f, fitPoly, floorP, eaveY);   // SMALL BUILDINGS 3, round 9: its front door's wall
+                #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                Bucket.UptownWall = wallSlot == Slot.FacadeGlass ? UptownFacades.Host(map,gf) : 0;
+                #endif
                 int n0 = fitPoly.Count;
                 for (int i = 0; i < n0; i++)
                 {
@@ -13040,6 +13055,7 @@ namespace PSXRacing.City
                     if (sb3One) Sb3StripWall(tm, c, a, top, top + parapet, -outward, fi, floorP);
                     else if (parapet > 0f && !sb3Far) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
                 }
+                Bucket.UptownWall = 0;
                 if (sb9Poly) Sb9PolyDoor(tm, y0, floorP, eaveY);
                 if (SmallBldg3Kinds && wallSlot == Slot.FacadeGlass && !retail && !floating && !lgOn && !lrShed) KdEntrance(tm, map, fi, fitPoly, floorP, eaveY);
                 houseFloorY = float.NaN; houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM; HouseBlockEnd();

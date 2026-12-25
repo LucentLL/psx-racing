@@ -882,6 +882,7 @@ namespace PSXRacing.City
 
         void Update()
         {
+            UptownFacades.Sync();
             // city perf round 1: what the worker threads finished, into the world
             CityWorker.Pump();
             // the one clock every signal head in the city runs on

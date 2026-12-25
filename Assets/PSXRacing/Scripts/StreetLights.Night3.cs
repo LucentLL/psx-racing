@@ -60,6 +60,7 @@ namespace PSXRacing
         static float n3BaseY = float.NaN;
         static bool n3BuiltOn;
         static Vector4 n3BuiltShape;
+        static bool n3Uptown;
         static float n3MeshAt = -99f;
         static int n3Lamps, n3Mercs;
         static bool? n3Ok;
@@ -129,8 +130,10 @@ namespace PSXRacing
             // lamp views - the faces by the lamps were NOT BACK
             bool lampsChanged = n3MeshVersion != n3Version && (Time.unscaledTime - n3MeshAt > 0.5f || n3Mesh == null || !Application.isPlaying || n3ForceGather);
             n3ForceGather = false;
-            if (lampsChanged || shape != n3BuiltShape || n3BuiltOn != StreetOn || remade || origin != n3Origin)
+            bool uptown = Shader.GetGlobalFloat("_CLTMode") > 1.5f;
+            if (lampsChanged || uptown != n3Uptown || shape != n3BuiltShape || n3BuiltOn != StreetOn || remade || origin != n3Origin)
             {
+                n3Uptown = uptown;
                 if (lampsChanged || shape != n3BuiltShape || remade || n3BuiltOn != StreetOn) { N3BuildMesh(); n3MeshAt = Time.unscaledTime; }
                 n3BuiltShape = shape; n3BuiltOn = StreetOn; n3Origin = origin;
                 N3Splat(origin, span);
