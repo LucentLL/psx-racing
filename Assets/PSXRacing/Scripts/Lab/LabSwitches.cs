@@ -106,6 +106,7 @@ namespace PSXRacing
         // =====================================================================
         //  THE ROWS. One Register call per decision; a row is retired by deleting its line.
         // =====================================================================
+        static bool uptownOff;
         static void RegisterAll()
         {
             all.Clear();
@@ -1397,9 +1398,12 @@ namespace PSXRacing
                 env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
             });
             // uptown-1224 (Codex's Uptown pass): materials, windows, ribs and lamps live; the blank ground floors' new base is in the tiles
+            // (PC143, the coordinator 12-25 10:20: OFF until its cost is measured. Said here and not in UptownFacades.cs, whose own default is ON:
+            // one changed letter in Scripts/City makes every baked tile stale. ON again = this commit taken back)
+            if (!uptownOff) { uptownOff = true; if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(City.UptownFacades.Env))) City.UptownFacades.Look = false; }
             Register(new LabRow
             {
-                id = "uptownr2", group = LabGroup.World, name = "UPTOWN LOOK", when = LabWhen.Now, pcOnly = true,
+                id = "uptownr2", group = LabGroup.World, name = "UPTOWN LOOK", when = LabWhen.Now, pcOnly = true, def = () => false,
                 look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, street lamps that differ. OLD: the walls and even lamps of before. The new ground floors on blank walls are baked in and stay.",
                 env = new[] { City.UptownFacades.Env }, members = new[] { "UptownFacades.Look" }, apply = () => City.UptownFacades.Sync(),
             });
