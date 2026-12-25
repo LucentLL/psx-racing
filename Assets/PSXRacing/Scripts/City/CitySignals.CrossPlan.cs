@@ -33,7 +33,7 @@ namespace PSXRacing.City
         static Dictionary<int, CpPlan> cpPlan; static bool cpTried;
         struct CpWalk { public bool has; public float d0, depth, k; public int twin; }           // d0: metres out from the node at the arm's own line; k: metres out per metre to the right of the way out
         static readonly Dictionary<long, CpWalk> cpOv = new Dictionary<long, CpWalk>();
-        struct CpArm { public CityMap.Edge e; public int node; public bool atA, arrives, today, narrow; public float mouth, room, el, er, cl, cr; public Vector2 P, u, r; public long key; }
+        struct CpArm { public CityMap.Edge e; public int node; public bool atA, arrives, today, narrow; public float mouth, room, el, er, cl, cr, cm; public Vector2 P, u, r; public long key; }
         public struct CpTally { public int arms, pairs, pairsWalk, pairsNoRoom, pairsNew, planNone, planMarked, planFar, noWalk, gaps, gapTrack, over, stubs, fanWalks, fanBars, photoBars, merges, inner, between, kept, photoMoved, pairsAlone; }
         public static CpTally Cp; public static readonly List<string> CpLog = new List<string>();
 
@@ -205,7 +205,7 @@ namespace PSXRacing.City
             if (!any && from >= 0) Cp.noWalk++;   // (painted there in the photo: it is laid, walk or no walk)
             if (!any && from < 0) { CpPut(H, false, 0f, default, default, 0f, 0f); return; }
             // the frame: along the road out of the junction, across to the right; the mouths' four corners in it
-            var u = H[0].u; if (pair) u = (H[0].u + H[1].u).normalized; var r = new Vector2(u.y, -u.x); var O = H[0].P; var ct = new List<Vector2>(4); foreach (var h in H) { ct.Add(CpIn((h.cl > 0f ? CpAt(h, h.cl) : h.P) - h.r * h.el - O, u, r)); ct.Add(CpIn((h.cr > 0f ? CpAt(h, h.cr) : h.P) + h.r * h.er - O, u, r)); }
+            var u = H[0].u; if (pair) u = (H[0].u + H[1].u).normalized; var r = new Vector2(u.y, -u.x); var O = H[0].P; var ct = new List<Vector2>(4); foreach (var h in H) { ct.Add(CpIn((h.cl > 0f ? CpAt(h, h.cl) : h.P) - h.r * h.el - O, u, r)); ct.Add(CpIn((h.cr > 0f ? CpAt(h, h.cr) : h.P) + h.r * h.er - O, u, r)); if (h.cm > 0f) ct.Add(CpIn(CpAt(h, h.cm) - O, u, r)); }
             float bestK = 0f, bestC = 0f, best = float.MaxValue; bool two = false, photo = from >= 0 && pl.state == 2, photoHas = photo; if (plain) photo = false;
             if (photo)
             {
@@ -252,7 +252,7 @@ namespace PSXRacing.City
         /// <summary>Does this ramp or slip lane run into a street that comes through the node beside it, with no bar and no crosswalk of its own in the photo? Such a merge is no approach of the signal.</summary>
         static bool CpMerges(CityMap map, CityMap.Edge e, int n)
         {
-            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || !e.link || !e.oneway || e.b != n || e.a == n) return false; if (cpPlan != null && cpPlan.TryGetValue(e.index << 1 | 1, out var q) && (q.state == 2 || q.state == 1 && q.d0 > 0f)) return false;
+            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || !e.link || !e.oneway || e.b != n || e.a == n) return false; if (cpPlan != null && cpPlan.TryGetValue(e.index << 1 | 1, out var q) && (q.state == 2 && !ScOwnWalk(e, q) || q.state == 1 && q.d0 > 0f)) return false;
             var u = e.TangentAt(Mathf.Max(0f, e.length - 1f)).normalized; Vector2 Out(CityMap.Edge o) => o.a == n ? o.TangentAt(Mathf.Min(1f, o.length)).normalized : -o.TangentAt(Mathf.Max(0f, o.length - 1f)).normalized;
             foreach (int oi in map.nodeEdges[n])
             {
@@ -271,12 +271,12 @@ namespace PSXRacing.City
                 if (CityMeshes.CpPatched(map, h.node))
                 {
                     // (LANES-144) the surveyed outline's mouth of one half can lie a joint farther out than the other's (Providence Road at Pineville-Matthews, 25 m): there too the line may come in as far as our own roads leave that side clear
-                    bool in2 = CwAtPhotoOn && ScMeet(map, h, out mL0, out mR0, ScOverM); float was = need; need = float.MinValue; At(h.P - h.r * h.el, CrossInsetM - 4f); float l1 = need; need = float.MinValue; At(h.P + h.r * h.er, CrossInsetM - 4f); float r1 = need;
-                    if (in2) { need = float.MinValue; At(CpAt(h, mL0) - h.r * h.el, 0.3f); l1 = Mathf.Min(l1, need); need = float.MinValue; At(CpAt(h, mR0) + h.r * h.er, 0.3f); r1 = Mathf.Min(r1, need); }
+                    bool in2 = CwAtPhotoOn && ScMeet(map, h, out mL0, out mR0, ScOverM); float mM0 = scMid, was = need; need = float.MinValue; At(h.P - h.r * h.el, CrossInsetM - 4f); float l1 = need; need = float.MinValue; At(h.P + h.r * h.er, CrossInsetM - 4f); float r1 = need;
+                    if (in2) { need = float.MinValue; At(CpAt(h, mL0) - h.r * h.el, 0.3f); l1 = Mathf.Min(l1, need); need = float.MinValue; At(CpAt(h, mR0) + h.r * h.er, 0.3f); r1 = Mathf.Min(r1, need); need = float.MinValue; At(h.P, CrossInsetM - 4f); float c1 = need; need = float.MinValue; At(CpAt(h, mM0), 0.3f); r1 = Mathf.Max(r1, Mathf.Min(c1, need)); }
                     need = Mathf.Max(was, Mathf.Max(l1, r1));
                 }
                 else if (CityMeshes.MouthPlanOn && CityMeshes.MpArmMeet(h.e, h.node, out var meet)) { At(CpAt(h, Mathf.Max(0.5f, meet.x)) - h.r * h.el, 0.3f); At(CpAt(h, Mathf.Max(0.5f, meet.y)) + h.r * h.er, 0.3f); }
-                else if (CwAtPhotoOn && ScMeet(map, h, out float mL, out float mR, ScOverM)) { At(CpAt(h, mL) - h.r * h.el, 0.3f); At(CpAt(h, mR) + h.r * h.er, 0.3f); }   // (LANES-144) an arm the mouth plan does not know: where our own roads leave each side of it clear
+                else if (CwAtPhotoOn && ScMeet(map, h, out float mL, out float mR, ScOverM)) { float mM = scMid; At(CpAt(h, mL) - h.r * h.el, 0.3f); At(CpAt(h, mR) + h.r * h.er, 0.3f); At(CpAt(h, mM), 0.3f); }   // (LANES-144) an arm the mouth plan does not know: where our own roads leave each side of it clear
                 else { At(h.P - h.r * h.el, CrossInsetM); At(h.P + h.r * h.er, CrossInsetM); }
             }
             return need;

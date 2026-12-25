@@ -299,7 +299,7 @@ namespace PSXRacing.City
         /// centre-only eases in: traffic drives the through lanes as before).</summary>
         static void Ext(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus, bool nose = true, bool survey = true)
         {
-            Ext0(e, s, pave, out eMinus, out ePlus, nose, survey); if (kcSq != null) KcExt(e, s, ref eMinus, ref ePlus);   // (LANES 144) what a half gives to the median beside it
+            Ext0(e, s, pave, out eMinus, out ePlus, nose, survey); if (kcSq != null) KcExt(e, s, ref eMinus, ref ePlus); if (tlSq != null) TlExt(e, s, ref eMinus, ref ePlus);   // (LANES 144) what a half gives to the median beside it
         }
         static void Ext0(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus, bool nose, bool survey)
         {
@@ -497,7 +497,7 @@ namespace PSXRacing.City
         /// through. Clears and rebuilds every edge's eases.</summary>
         public static void BuildEases(CityMap map, List<(int node, int e, int o)> joins, System.Func<CityMap.Edge, int, int> partner)
         {
-            var add = new List<Ease>[map.edges.Length]; stW = null; kcSq = null;
+            var add = new List<Ease>[map.edges.Length]; stW = null; kcSq = null; tlSq = null;
             foreach (var e in map.edges) e.lmEase = null;
             var lap = System.Diagnostics.Stopwatch.StartNew(); float lapAt = 0f;
             float Lap() { float now = (float)lap.Elapsed.TotalMilliseconds, d = now - lapAt; lapAt = now; return d; }
@@ -2690,7 +2690,7 @@ namespace PSXRacing.City
         {
             if (yaMove != null) YaSamples(e, sMin, sMax, into);
             if (stW != null) StSamples(e, sMin, sMax, into);
-            if (kcSq != null) KcSamples(e, sMin, sMax, into);
+            if (kcSq != null) KcSamples(e, sMin, sMax, into); if (tlSq != null) TlSamples(e, sMin, sMax, into);
             var ez = e.lmEase;
             if (ez == null) return;
             foreach (var z in ez)
@@ -3024,7 +3024,7 @@ namespace PSXRacing.City
                 if (auxM > 0f && lay.kind[k] == KEdgeM) lat -= auxM;
                 if (ok) into.Add(new LineAt { k = k, lat = lat + sh }); else hid?.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
             }
-            if (kcSq != null) KcLines(e, s, into, hid);   // (LANES 144) the lines of a half that gives width to the median
+            if (kcSq != null) KcLines(e, s, into, hid); if (tlSq != null) TlLines(e, s, into, hid);   // (LANES 144) the lines of a half that gives width to the median
             if (yaMove != null) YaApply(e, lay, s, into);   // (LANES-23) the left edge line off the other carriageway's
             if (CityMeshes.SurveyLanesOn && e.plan != null && into.Count < n) TurnLineIn(e, lay, into);   // (LANES-6) the line of a turn lane that opens here
             // (road-surface round 2) a measured edge's lanes are FITTED into its clear pavement

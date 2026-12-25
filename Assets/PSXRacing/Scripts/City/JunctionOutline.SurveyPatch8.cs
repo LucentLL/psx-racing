@@ -808,7 +808,7 @@ namespace PSXRacing.City
             if (map.nodeEdges[jn].Count < 3) return; spWay.Clear(); int n = jn, ei = first; float len = 0f;
             for (int hop = 0; hop < 6; hop++)
             {
-                var e = map.edges[ei]; if (e.a == e.b || e.link && !(OneAsphaltOn && e.length <= 30f) || e.tunnel || (len += e.length) > 60f) return;   // (LANES-144: a short turn lane between two nodes of one signal is the junction's paving too: the dark specks in South Boulevard at Woodlawn) spWay.Add(ei); n = e.a == n ? e.b : e.a; if (n == jn) return;
+                var e = map.edges[ei]; if (e.a == e.b || e.link && !(OneAsphaltOn && e.length <= 30f) || e.tunnel || (len += e.length) > 60f) return;   /* (LANES-144) a short turn lane between two nodes of one signal is the junction's paving too: the dark specks in South Boulevard at Woodlawn */ spWay.Add(ei); n = e.a == n ? e.b : e.a; if (n == jn) return;
                 if (map.nodeEdges[n].Count >= 3 && System.Array.IndexOf(ns, n) >= 0) { foreach (int w in spWay) spSeamIn[w] = new Vector2Int(jn, n); return; }
                 var ne = map.nodeEdges[n]; if (ne.Count != 2) return; ei = ne[0] == ei ? ne[1] : ne[0];
             }
