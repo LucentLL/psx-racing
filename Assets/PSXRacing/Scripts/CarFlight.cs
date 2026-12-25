@@ -41,9 +41,11 @@ namespace PSXRacing
         int teleports;
 
         // the last touch of the body
-        string touch = "nothing yet"; float touchAt = -100f, touchUp, touchNy;
+        // (the collider is kept, not its name: Unity makes a new string for every name asked, at every touch of every step)
+        Collider touchBy; string touchNone = "nothing yet"; float touchAt = -100f, touchUp, touchNy;
+        string Touch0 => touchBy != null ? touchBy.name : touchNone;
         // this step's touches
-        float stepUp; string stepBy; float stepNy;
+        float stepUp; Collider stepBy; bool stepTouch; float stepNy;
         float vyBefore, netBase, netSaidAt = -100f;
         // the flight
         bool flying, saidLong, upsideSaid; float offAt, offVy, offSpeed, peakGap, peakY, offY; Vector3 offPos; string offTouch; float offTouchAgo, offTouchUp, offTouchNy;
@@ -77,22 +79,22 @@ namespace PSXRacing
             if (w <= 0f) return;                       // (dropped by the filter, or a predicted one that never closed)
             up /= rb.mass; ny /= w;
             float now = Time.fixedTime;
-            string what = c.collider != null ? c.collider.name : "?";
-            if (now - touchAt > SameTouchS || up > touchUp) { touchUp = up; touchNy = ny; touch = what; }
+            if (now - touchAt > SameTouchS || up > touchUp) { touchUp = up; touchNy = ny; touchBy = c.collider; touchNone = "?"; }
             touchAt = now;
             stepUp += up;
-            if (stepBy == null || up > 0f) { stepBy = what; stepNy = ny; }
+            if (!stepTouch || up > 0f) { stepBy = c.collider; stepNy = ny; }
+            stepTouch = true;
         }
 
         void FixedUpdate()
         {
-            if (car == null || rb == null || rb.isKinematic) { flying = false; stepUp = 0f; stepBy = null; return; }
+            if (car == null || rb == null || rb.isKinematic) { flying = false; stepUp = 0f; stepTouch = false; stepBy = null; return; }
             float now = Time.fixedTime, dt = Time.fixedDeltaTime;
             if (car.TeleportCount != teleports)
             {
                 teleports = car.TeleportCount;
                 if (flying) Land(now, true);
-                stepUp = 0f; stepBy = null; netBase = 0f; upsideSaid = false; touchAt = -100f; touch = "nothing since it was put back";
+                stepUp = 0f; stepTouch = false; stepBy = null; netBase = 0f; upsideSaid = false; touchAt = -100f; touchBy = null; touchNone = "nothing since it was put back";
             }
             Net(now, dt);
             vyBefore = rb.linearVelocity.y;
@@ -111,7 +113,7 @@ namespace PSXRacing
                 {
                     flying = true; saidLong = false; nothingUnder = false;
                     offAt = now; offPos = p; offY = peakY = p.y; offVy = rb.linearVelocity.y; offSpeed = rb.linearVelocity.magnitude; peakGap = 0f;
-                    offTouch = touch; offTouchAgo = now - touchAt; offTouchUp = touchUp; offTouchNy = touchNy;
+                    offTouch = Touch0; offTouchAgo = now - touchAt; offTouchUp = touchUp; offTouchNy = touchNy;
                 }
                 peakY = Mathf.Max(peakY, p.y);
                 Bounds b = box != null ? box.bounds : new Bounds(p, Vector3.one);
@@ -126,7 +128,7 @@ namespace PSXRacing
         void Net(float now, float dt)
         {
             float vy = rb.linearVelocity.y;
-            if (stepBy != null)
+            if (stepTouch)
             {
                 // a new touch starts from the climb the car already had (a hill's, a jump's)
                 if (now - lastNetTouch > SameTouchS) netBase = Mathf.Max(vyBefore, 0f);
@@ -140,12 +142,12 @@ namespace PSXRacing
                     if (now - netSaidAt > 1f)
                     {
                         netSaidAt = now;
-                        Say($"[CarNet] {Who()} {Where(rb.position)}, {rb.linearVelocity.magnitude * Mph:0} mph: '{stepBy}' threw it up at {vy * Ft:0.0} ft/s (normal {stepNy:0.00} up, {stepUp * Ft:0.0} ft/s in one step), " +
+                        Say($"[CarNet] {Who()} {Where(rb.position)}, {rb.linearVelocity.magnitude * Mph:0} mph: '{(stepBy != null ? stepBy.name : "?")}' threw it up at {vy * Ft:0.0} ft/s (normal {stepNy:0.00} up, {stepUp * Ft:0.0} ft/s in one step), " +
                             (NetOn ? $"cut to {(vy - over) * Ft:0.0}" : "left (PSX_CARNET=0)"));
                     }
                 }
             }
-            stepUp = 0f; stepBy = null;
+            stepUp = 0f; stepTouch = false; stepBy = null;
         }
         float lastNetTouch = -100f;
 
@@ -167,7 +169,7 @@ namespace PSXRacing
         {
             Vector3 v = rb.linearVelocity; float slip = v.sqrMagnitude > 1f ? Mathf.Abs(Vector3.SignedAngle(transform.forward, v, transform.up)) : 0f;
             Say($"[CarRoll] {Who()} went over past 90 degrees {Where(rb.position)} at {v.magnitude * Mph:0} mph, {(flying ? $"{now - offAt:0.0} s in the air, up {offVy * Ft:0.0} ft/s at take-off" : "no flight before it")}, " +
-                $"{slip:0} deg sideways, {Touched(touch, now - touchAt, touchUp, touchNy)}; planned mistake: {Mistake()}");
+                $"{slip:0} deg sideways, {Touched(Touch0, now - touchAt, touchUp, touchNy)}; planned mistake: {Mistake()}");
         }
 
         static string Touched(string what, float ago, float up, float ny) =>

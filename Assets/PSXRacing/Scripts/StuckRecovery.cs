@@ -296,7 +296,17 @@ namespace PSXRacing
             bool watching = (live || DriveSession.ResultsUp) && car != null;
             underFor = watching && WaterBodies.PhysicsOn && UnderWater(SeaDepthM) ? underFor + Time.deltaTime : 0f;
             bool gone = watching && LeftTheRoad();
-            bool strict = CareerDrive.Strict && transform.position.y >= floorY;
+            // (physics-1225) A HOLE IN THE WORLD, in any mode: falling, nothing at all below, and ground overhead. In a
+            // career this waited for the floor, 60 m under the road's lowest point: on 12-24 the player fell 102 m at
+            // Blowing Rock before he was put back - and the damage file read that fall as his landing.
+            bool hole = watching && ThroughTheGround();
+            if (hole)
+            {
+                gone = true;
+                strandedBy = StrandNone;
+                Debug.Log($"[CarAir] player fell through the ground at ({transform.position.x:0}, {transform.position.y:0.0}, {transform.position.z:0}), {holeOver * 3.28084f:0.0} ft of ground over it, coming down {-car.Body.linearVelocity.y * 3.28084f:0.0} ft/s: put back on the road");
+            }
+            bool strict = CareerDrive.Strict && !hole && transform.position.y >= floorY;
             if (watching && CareerDrive.Strict)
             {
                 if (gone && strict)
@@ -538,6 +548,25 @@ namespace PSXRacing
             }
             nothingBelowFor = nothingBelow ? nothingBelowFor + Time.deltaTime : 0f;
             return nothingBelowFor >= NothingBelowSeconds;
+        }
+
+        float holeFor, holePoll, holeOver;
+        /// <summary>(physics-1225) The car is under the ground: no wheel down, coming down faster than 6 m/s, no
+        /// collider within 400 m below it, and a drivable surface over it. A quarter of a second of that is no jump.</summary>
+        bool ThroughTheGround()
+        {
+            var b = car != null ? car.Body : null;
+            if (b == null || b.isKinematic || car.anyWheelGrounded || b.linearVelocity.y > -6f) { holeFor = 0f; holePoll = 0f; return false; }
+            holePoll -= Time.deltaTime;
+            if (holePoll > 0f) return false;
+            holePoll = 0.1f;
+            Vector3 at = b.worldCenterOfMass;
+            if (Physics.Raycast(at, Vector3.down, 400f, car.SuspensionMask, QueryTriggerInteraction.Ignore) ||
+                !Physics.Raycast(at + Vector3.up * 60f, Vector3.down, out RaycastHit h, 60f, car.SuspensionMask, QueryTriggerInteraction.Ignore))
+            { holeFor = 0f; return false; }
+            holeOver = h.point.y - at.y;
+            holeFor += 0.1f;
+            return holeFor >= 0.25f;
         }
 
         /// <summary>Free roam's floor: 60 m under the lowest street of the city's graph (the race's rule, from the

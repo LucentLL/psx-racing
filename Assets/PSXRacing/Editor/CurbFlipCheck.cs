@@ -58,13 +58,20 @@ namespace PSXRacing.EditorTools
     {
         public Rigidbody rb; public CarController car;
         public float peak, vyMax, tilt, shove, dvMax; public string shoveBy = "-"; public Vector3 shoveN; public float shoveAt = -1f;
-        public float airS, slowest = 1e9f; public System.Func<Vector3, float> groundY; public float startY; public bool on; public float t;
+        public float low, airS, slowest = 1e9f; public int touches; public System.Func<Vector3, float> groundY; public float startY; public bool on; public float t;
+        public float sink, vyBack, dropV; public BoxCollider box; readonly List<string> trace = new List<string>(); public string fell; float shoveNow; string shoveNowBy = "-";
         public float penMax; float vyWas; Vector3 vWas; public Vector3 endV;
+        float vyMaxAt;
+        /// <summary>The steps round the hardest climb.</summary>
+        public string Climb() { var o = new StringBuilder(); int a = Mathf.RoundToInt(vyMaxAt * 60f); for (int i = Mathf.Max(0, a - 14); i < trace.Count && i < a + 2; i++) o.AppendLine(trace[i]); return o.ToString(); }
         void Upd(Collision c)
         {
             if (!on) return;
+            if (c.contactCount == 0) return;
+            if (c.impulse.sqrMagnitude > 1f) touches++;
             float up = Mathf.Abs(c.impulse.y) / rb.mass * Mathf.Sign(Vector3.Dot(c.impulse, c.GetContact(0).normal)) * Mathf.Sign(c.GetContact(0).normal.y);
             for (int i = 0; i < c.contactCount; i++) penMax = Mathf.Max(penMax, -c.GetContact(i).separation);
+            shoveNow = up; shoveNowBy = c.collider.name + " n(" + c.GetContact(0).normal.ToString("0.00") + ") sep " + (c.GetContact(0).separation * 100f).ToString("0.0") + " cm";
             if (up > shove) { shove = up; shoveBy = c.collider.name; shoveN = c.GetContact(0).normal; shoveAt = t; }
         }
         void OnCollisionEnter(Collision c) => Upd(c);
@@ -74,11 +81,27 @@ namespace PSXRacing.EditorTools
             if (!on) return;
             t += Time.fixedDeltaTime;
             var p = rb.position; float g = groundY(p);
-            peak = Mathf.Max(peak, p.y - g - startY);
+            peak = Mathf.Max(peak, p.y - g - startY); low = Mathf.Min(low, p.y - g - startY);
             vyMax = Mathf.Max(vyMax, rb.linearVelocity.y);
             tilt = Mathf.Max(tilt, Vector3.Angle(transform.up, Vector3.up));
             if (t > 0.04f) dvMax = Mathf.Max(dvMax, (rb.linearVelocity - vWas).magnitude);
             vWas = rb.linearVelocity;
+            // how deep the lowest corner of the box is under the ground there
+            if (box != null)
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 c = transform.TransformPoint(box.center + Vector3.Scale(box.size * 0.5f, new Vector3((i & 1) == 0 ? -1f : 1f, -1f, i < 2 ? -1f : 1f)));
+                    sink = Mathf.Max(sink, groundY(c) - c.y);
+                }
+            // a landing: the hardest fall, and the climb after it
+            dropV = Mathf.Max(dropV, -vWas.y); if (dropV > 1.5f && rb.linearVelocity.y > 0f) vyBack = Mathf.Max(vyBack, rb.linearVelocity.y);
+            if (rb.linearVelocity.y >= vyMax) vyMaxAt = t;
+            {
+                Vector3 e = transform.eulerAngles, vv = rb.linearVelocity;
+                trace.Add($"      {t:0.00} s at ({p.x:0.00}, {p.y - g:0.00} over ground, {p.z:0.00}) v ({vv.x:0.0}, {vv.y:0.0}, {vv.z:0.0}) pitch {Mathf.DeltaAngle(0f, e.x):0} roll {Mathf.DeltaAngle(0f, e.z):0} wheels {(car.anyWheelGrounded ? "on" : "off")} sink {sink * 100f:0} cm shove {shoveNow:0.0} by {shoveNowBy}");
+                if (fell == null && p.y - g - startY < -1.2f) fell = string.Join("\n", trace.GetRange(Mathf.Max(0, trace.Count - 26), Mathf.Min(26, trace.Count)));
+            }
+            shoveNow = 0f; shoveNowBy = "-";
             if (!car.anyWheelGrounded) airS += Time.fixedDeltaTime;
             slowest = Mathf.Min(slowest, rb.linearVelocity.magnitude);
             endV = rb.linearVelocity;
@@ -94,7 +117,7 @@ namespace PSXRacing.EditorTools
         readonly List<GameObject> made = new List<GameObject>();
         float laneX;
 
-        class Job { public string what; public CurbFlipProbe p; public float mph, ang; public bool rival; public float hold; }
+        class Job { public string what; public CurbFlipProbe p; public float mph, ang; public bool rival; public float hold; public System.Action<CarController, float> hands; }
         readonly List<Job> jobs = new List<Job>();
 
         IEnumerator Start()
@@ -114,6 +137,11 @@ namespace PSXRacing.EditorTools
                 ("bank toe 45 deg 1 m", Curbs("bank toe 45 deg 1 m", new[] { new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(3f, 1.1f) })),
                 ("straight road", Straights()),
                 ("inside a solid", Inside()),
+                ("passing close", Passing()),
+                ("hit from behind", Rammed()),
+                ("head on", HeadOn()),
+                ("dropped", Dropped()),
+                ("hard steering", Steering()),
             };
             foreach (var (name, run) in g1)
             {
@@ -167,10 +195,22 @@ namespace PSXRacing.EditorTools
             car.tireMuFront = CarController.DefaultTireMuFront; car.tireMuRear = CarController.DefaultTireMuRear;
             car.lateralDampGrip = CarController.DefaultLateralDampGrip; car.lateralDampDrift = CarController.DefaultLateralDampDrift; car.lateralDampMaxG = CarController.DefaultLateralDampMaxG;
             go.AddComponent<CollisionResponder>();
-            var p = go.AddComponent<CurbFlipProbe>(); p.rb = rb; p.car = car; p.groundY = groundY; p.startY = 0f;
+            var p = go.AddComponent<CurbFlipProbe>(); p.rb = rb; p.car = car; p.groundY = groundY; p.startY = 0f; p.box = box;
             car.SetRolling(mps);
             made.Add(go);
             return p;
+        }
+
+        /// <summary>A traffic car as TrafficSystem.Build makes it: a box on a body that is told its speed every step.</summary>
+        class Mover : MonoBehaviour { public Rigidbody rb; public Vector3 v; public bool hit; void OnCollisionEnter(Collision c) { if (c.impulse.sqrMagnitude > 1f) hit = true; } void FixedUpdate() { if (!hit) rb.linearVelocity = v; } }
+        Mover Traffic(Vector3 at, float yaw, float mps)
+        {
+            var go = new GameObject("Traffic") { layer = 2 }; go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f));
+            var box = go.AddComponent<BoxCollider>(); box.center = new Vector3(0f, 0.95f, 0f); box.size = new Vector3(1.8f, 1.1f, 4.6f);
+            var rb = go.AddComponent<Rigidbody>(); rb.mass = 1400f; rb.useGravity = false; rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CarController.TrafficSweep;
+            var m = go.AddComponent<Mover>(); m.rb = rb; m.v = go.transform.forward * mps; rb.linearVelocity = m.v; made.Add(go);
+            return m;
         }
 
         IEnumerator Drive(float seconds)
@@ -184,7 +224,8 @@ namespace PSXRacing.EditorTools
                     if (j.p == null) continue;
                     float v = Vector3.Dot(j.p.rb.linearVelocity, j.p.transform.forward);
                     j.p.car.throttleInput = v < j.mph * Mph ? 0.6f : 0f; j.p.car.brakeInput = 0f; j.p.car.steerInput = 0f;
-                    if (!j.p.on && t >= j.hold) { j.p.on = true; j.p.startY = j.p.rb.position.y - j.p.groundY(j.p.rb.position); }
+                    j.hands?.Invoke(j.p.car, t);
+                    if (!j.p.on && t >= j.hold) { j.p.on = true; j.p.startY = Mathf.Min(0.1f, j.p.rb.position.y - j.p.groundY(j.p.rb.position)); }   // (a car let go over a falling road may still be in the air)
                 }
                 yield return new WaitForFixedUpdate();
                 t += Time.fixedDeltaTime;
@@ -200,12 +241,16 @@ namespace PSXRacing.EditorTools
         void Table(string head, float failFt)
         {
             L.AppendLine(head);
+            Job worst = null;
+            foreach (var j in jobs) if (j.p.peak * Ft > failFt && (worst == null || j.p.vyMax > worst.p.vyMax)) worst = j;
+            if (worst != null) { L.AppendLine($"  worst: {worst.what} {(worst.rival ? "rival" : "player")} {F(worst.mph, "0")} mph {F(worst.ang, "0")} deg"); L.Append(worst.p.Climb()); }
             foreach (var j in jobs)
             {
-                var p = j.p; bool bad = p.peak * Ft > failFt || p.tilt > 90f;
+                var p = j.p; bool bad = p.peak * Ft > failFt || p.tilt > 90f || p.low < -1.2f;
                 if (bad) CurbFlipCheck.failures++;
-                L.AppendLine($"  {(bad ? "FAIL" : "ok  ")} {j.what,-44} {(j.rival ? "rival " : "player")} {F(j.mph, "0"),3} mph {F(j.ang, "0"),3} deg: up {F(p.peak * Ft),5} ft, climb {F(p.vyMax * Ft),5} ft/s, tilt {F(p.tilt, "0"),3} deg, air {F(p.airS, "0.00")} s, " +
-                             $"slowest {F(p.slowest / Mph, "0"),3} mph, end {F(p.endV.magnitude / Mph, "0"),3} mph, hardest shove up {F(p.shove * Ft)} ft/s by {p.shoveBy} n({F(p.shoveN.x, "0.00")},{F(p.shoveN.y, "0.00")},{F(p.shoveN.z, "0.00")}) at {F(p.shoveAt, "0.00")} s, deepest {F(p.penMax * 100f)} cm");
+                L.AppendLine($"  {(bad ? "FAIL" : "ok  ")}{(p.low < -1.2f ? " THROUGH THE GROUND" : "")} {j.what,-44} {(j.rival ? "rival " : "player")} {F(j.mph, "0"),3} mph {F(j.ang, "0"),3} deg: up {F(p.peak * Ft),5} ft, climb {F(p.vyMax * Ft),5} ft/s, tilt {F(p.tilt, "0"),3} deg, air {F(p.airS, "0.00")} s, " +
+                             $"slowest {F(p.slowest / Mph, "0"),3} mph, end {F(p.endV.magnitude / Mph, "0"),3} mph, hardest shove up {F(p.shove * Ft)} ft/s by {p.shoveBy} n({F(p.shoveN.x, "0.00")},{F(p.shoveN.y, "0.00")},{F(p.shoveN.z, "0.00")}) at {F(p.shoveAt, "0.00")} s, deepest {F(p.penMax * 100f)} cm, touches {p.touches}, box under the ground {F(p.sink * 100f)} cm");
+                if (p.fell != null) L.AppendLine(p.fell);
             }
         }
 
@@ -282,6 +327,127 @@ namespace PSXRacing.EditorTools
                         }
                 yield return Drive(4.4f);
                 Table($"  -- body floor {F(bottom * 100f, "0")} cm over the car's own zero", 8f);
+                Clear(); yield return null; yield return null;
+            }
+        }
+
+        /// <summary>Two cars that pass each other WITHOUT touching: nothing may push either of them.</summary>
+        IEnumerator Passing()
+        {
+            foreach (var (what, v1, v2) in new[] { ("oncoming", 80f, -50f), ("oncoming", 110f, -80f), ("overtaking", 110f, 60f), ("level, drifting apart", 90f, 92f) })
+                foreach (float gap in new[] { 0.1f, 0.3f, 0.6f, 1.0f })
+                    foreach (var (r1, r2) in new[] { (true, true), (false, true) })
+                    {
+                        float X = laneX; laneX += 60f;
+                        Sheet("Roads", new[] { X - 9f, X - 3f, X, X + 3f, X + 9f }, -40f, 330f, 6f, (x, z) => 0f, 8, slide);
+                        float a = v1 * Mph, b = v2 * Mph, meet = v2 < 0f || v1 > v2 + 5f ? 1.2f : 0f;
+                        var p = Car("passer", new Vector3(X, 0f, 0f), 0f, a, r1, 0.22f, q => 0f);
+                        var o = Car("other", new Vector3(X - 1.72f - gap, 0f, (a - b) * meet), v2 < 0f ? 180f : 0f, Mathf.Abs(b), r2, 0.22f, q => 0f);
+                        jobs.Add(new Job { what = what + " " + F(Mathf.Abs(v2), "0") + " mph, gap " + F(gap * 39.37f, "0") + " in", p = p, mph = v1, rival = r1, hold = 0.25f });
+                        jobs.Add(new Job { what = "   the other one", p = o, mph = Mathf.Abs(v2), rival = r2, hold = 0.25f });
+                    }
+            foreach (bool rival in new[] { false, true })
+                foreach (var (v1, v2) in new[] { (60f, -45f), (90f, -60f), (120f, -70f), (110f, 45f) })
+                    foreach (float gap in new[] { 0.1f, 0.3f, 0.6f, 1.0f })
+                    {
+                        float X = laneX; laneX += 60f;
+                        Sheet("Roads", new[] { X - 9f, X - 3f, X, X + 3f, X + 9f }, -40f, 330f, 6f, (x, z) => 0f, 8, slide);
+                        float a = v1 * Mph, b = v2 * Mph;
+                        var p = Car("passer", new Vector3(X, 0f, 0f), 0f, a, rival, 0.22f, q => 0f);
+                        Traffic(new Vector3(X - 1.76f - gap, 0f, (a - b) * 1.2f), b < 0f ? 180f : 0f, Mathf.Abs(b));
+                        jobs.Add(new Job { what = "traffic at " + F(v2, "0") + " mph, gap " + F(gap * 39.37f, "0") + " in", p = p, mph = v1, rival = rival, hold = 0.25f });
+                    }
+            yield return Drive(2.6f);
+            foreach (var j in jobs) if (j.p.touches > 0 || j.p.dvMax > 1.5f) { CurbFlipCheck.failures++; L.AppendLine($"  FAIL PUSHED WITHOUT A TOUCH {j.what}: {F(j.p.dvMax * Ft)} ft/s in one step, touches {j.p.touches}"); }
+            Table("  -- nobody touches anybody", 1f);
+            Clear(); yield return null;
+        }
+
+        /// <summary>The sweep must still catch what IS hit: head-on and from behind, a car and a traffic car, no passing through.</summary>
+        IEnumerator HeadOn()
+        {
+            foreach (bool rival in new[] { false, true })
+                foreach (var (v1, v2) in new[] { (60f, -45f), (90f, -60f), (120f, -70f), (150f, -80f), (90f, 45f), (150f, 45f), (120f, 0f) })
+                    foreach (float off in new[] { 0f, 0.9f, 1.5f })
+                    {
+                        float X = laneX; laneX += 60f;
+                        Sheet("Roads", new[] { X - 29f, X - 3f, X, X + 3f, X + 29f }, -40f, 330f, 6f, (x, z) => 0f, 8, slide);
+                        float a = v1 * Mph, b = v2 * Mph;
+                        var p = Car("driver", new Vector3(X, 0f, 0f), 0f, a, rival, 0.22f, q => 0f);
+                        Traffic(new Vector3(X - off, 0f, (a - b) * 0.9f + 4.5f), b < 0f ? 180f : 0f, Mathf.Abs(b));
+                        jobs.Add(new Job { what = "traffic at " + F(v2, "0") + " mph, " + F(off * 39.37f, "0") + " in off centre", p = p, mph = v1, rival = rival, hold = 0.25f });
+                    }
+            yield return Drive(2.6f);
+            foreach (var j in jobs) if (j.p.touches == 0) { CurbFlipCheck.failures++; L.AppendLine($"  FAIL WENT THROUGH {j.what} at {F(j.mph, "0")} mph"); }
+            Table("  -- every one of these must touch", 8f);
+            Clear(); yield return null;
+        }
+
+        /// <summary>Hard landings on flat road: how deep the box goes in, how it comes back up (the chin rule must not make them soft).</summary>
+        IEnumerator Dropped()
+        {
+            foreach (float bottom in new[] { 0.22f, 0.14f })
+                foreach (float pitch in new[] { 0f, 8f, -8f })
+                    foreach (float mph in new[] { 0f, 80f })
+                        foreach (float h in new[] { 0.5f, 1f, 1.5f, 3f })
+                        {
+                            float X = laneX; laneX += 60f;
+                            Sheet("Roads", new[] { X - 29f, X - 3f, X, X + 3f, X + 29f }, -40f, 330f, 6f, (x, z) => 0f, 8, slide);
+                            var p = Car("drop", new Vector3(X, h, 0f), 0f, 0f, false, bottom, q => 0f);
+                            p.transform.rotation = Quaternion.Euler(pitch, 0f, 0f); p.rb.rotation = p.transform.rotation; p.rb.linearVelocity = new Vector3(0f, 0f, mph * Mph);
+                            jobs.Add(new Job { what = "drop " + F(h) + " m, nose " + (pitch > 0f ? "down" : pitch < 0f ? "up" : "level") + ", floor " + F(bottom * 39.37f, "0") + " in", p = p, mph = mph, hold = 0f });
+                        }
+            yield return Drive(2.5f);
+            foreach (var j in jobs) j.p.low = 0f;
+            foreach (var j in jobs) L.AppendLine($"  drop {j.what,-40} {F(j.mph, "0")} mph: came down {F(j.p.dropV * Ft)} ft/s, box under the road {F(j.p.sink * 100f)} cm, back up {F(j.p.vyBack * Ft)} ft/s, hardest step {F(j.p.dvMax * Ft)} ft/s");
+            Table("  -- let go over a flat road", 12f);
+            Clear(); yield return null;
+        }
+
+        /// <summary>His crash of 12-24: a slow car hit from behind at up to 110 mph, on the ground, beside a bank or a wall.</summary>
+        IEnumerator Rammed()
+        {
+            foreach (string side in new[] { "open ground", "wall beside", "bank beside", "on its side" })
+                foreach (float mph in new[] { 50f, 80f, 110f })
+                    foreach (float off in new[] { 0f, 0.6f, 1.2f })
+                        foreach (bool rival in new[] { false, true })
+                        {
+                            float X = laneX; laneX += 160f; string s = side;
+                            float Y(float x) => s == "bank beside" ? Mathf.Clamp(x - X - 1.4f, 0f, 6f) * 0.9f : 0f;
+                            var xs = new List<float> { X - 60f, X - 30f, X - 10f, X - 3f, X, X + 1.4f, X + 4f, X + 7.4f, X + 20f, X + 60f };
+                            Sheet("Ground", xs.ToArray(), -90f, 190f, 5f, (x, z) => Y(x), 0, slide);
+                            if (side == "wall beside") { var w = new GameObject("WallColl") { layer = 9 }; var bc = w.AddComponent<BoxCollider>(); bc.size = new Vector3(0.4f, 1.1f, 280f); w.transform.position = new Vector3(X + 1.3f, 0.55f, 50f); bc.sharedMaterial = wallPhys; made.Add(w); }
+                            var p = Car("slow", new Vector3(X, side == "on its side" ? 1.0f : 0f, 0f), 0f, 4f, false, 0.22f, q => Y(q.x));
+                            if (side == "on its side") { p.transform.rotation = Quaternion.Euler(0f, 0f, 90f); p.rb.rotation = p.transform.rotation; }
+                            var o = Car("ram", new Vector3(X - off, 0f, -mph * Mph * 0.6f - 4.4f), 0f, mph * Mph, rival, 0.22f, q => Y(q.x));
+                            jobs.Add(new Job { what = side + ", hit " + F(off * 39.37f, "0") + " in off centre", p = p, mph = 9f, ang = mph, hold = 0.1f });
+                            jobs.Add(new Job { what = "   the car that hit it", p = o, mph = mph, rival = rival, hold = 0.1f });
+                        }
+            yield return Drive(4f);
+            Table("  -- (deg column = the speed of the car behind, mph)", 12f);
+            Clear(); yield return null;
+        }
+
+        /// <summary>Nothing but the driver's hands: full lock one way and the other, a handbrake flick, and the same over a road edge 5 in proud of the ground.</summary>
+        IEnumerator Steering()
+        {
+            foreach (bool edge in new[] { false, true })
+            {
+                foreach (string how in new[] { "swerve left-right", "full lock held", "handbrake flick" })
+                    foreach (float bottom in new[] { 0.22f, 0.14f })
+                        foreach (bool rival in new[] { false, true })
+                            foreach (float mph in new[] { 40f, 60f, 80f, 110f })
+                            {
+                                float X = laneX; laneX += 330f; string h = how;
+                                float Y(float x) => edge && Mathf.Abs(x - X) > 5f ? -0.13f : 0f;
+                                Sheet("Roads", edge ? new[] { X - 5f, X, X + 5f } : new[] { X - 150f, X - 60f, X - 5f, X, X + 5f, X + 60f, X + 150f }, -60f, 260f, 5f, (x, z) => 0f, 8, slide);
+                                if (edge) Sheet("Ground", new[] { X - 150f, X - 60f, X - 20f, X - 5f, X, X + 5f, X + 20f, X + 60f, X + 150f }, -60f, 260f, 5f, (x, z) => -0.13f, 0, slide);
+                                var p = Car(how, new Vector3(X, 0f, 0f), 0f, mph * Mph, rival, bottom, q => Y(q.x));
+                                jobs.Add(new Job { what = how + (edge ? " over a 5 in road edge" : " on the flat") + ", floor " + F(bottom * 39.37f, "0") + " in", p = p, mph = mph, rival = rival, hold = 0.25f,
+                                    hands = (c, t) => { float w = t - 0.3f; c.steerInput = w < 0f ? 0f : h[0] == 's' ? (Mathf.Repeat(w, 1.4f) < 0.7f ? 1f : -1f) : 1f; c.handbrakeInput = h[0] == 'h' && w > 0.1f && w < 0.7f; if (h[0] == 'h' && w > 1.2f) c.steerInput = -1f; } });
+                            }
+                yield return Drive(4f);
+                Table(edge ? "  -- a road 10 m wide, 5 in over the ground beside it" : "  -- flat road", 3f);
                 Clear(); yield return null; yield return null;
             }
         }

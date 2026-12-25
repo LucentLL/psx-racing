@@ -1107,10 +1107,12 @@ namespace PSXRacing
             Body.centerOfMass = CenterOfMassLocal;
             // At 80 m/s the car covers 1.6 m per 50 Hz tick and the barriers are
             // 0.35 m thick, so discrete detection can step straight through one.
-            // Only raise the mode — the builder sets ContinuousDynamic on the
-            // player (car-vs-car sweeps too) and the cheaper ContinuousSpeculative
-            // on the AI, and Awake must not stomp that choice.
+            // The builder sets ContinuousDynamic on the player (car-vs-car sweeps
+            // too) and ContinuousSpeculative on the AI; see RivalSweep for why the
+            // AI do not keep it.
             if (Body.collisionDetectionMode == CollisionDetectionMode.Discrete)
+                Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            else if (RivalSweep && Body.collisionDetectionMode == CollisionDetectionMode.ContinuousSpeculative)
                 Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             // THROWN OUT OF A SOLID (physics-1225): a box that got into something is pushed out at up to Unity's
             // default of 10 m/s, and keeps that speed: 5 m (17 ft) up from one touch. 3 m/s still clears a 5 cm overlap
@@ -1150,6 +1152,20 @@ namespace PSXRacing
             ghostBox = GetComponent<BoxCollider>();
             if (Application.isPlaying && GetComponent<CarFlight>() == null) gameObject.AddComponent<CarFlight>();
         }
+
+        /// <summary>
+        /// NO PREDICTED CONTACTS ON CARS (physics-1225; the owner, 2026-12-25: "a lot of AI cars flip randomly only open
+        /// road for no apparent reason"). The builder bakes the rivals ContinuousSpeculative, and so was the traffic. That
+        /// mode does not sweep: it makes contacts with everything the box MIGHT reach in the next step and lets the solver
+        /// close them. Two cars that pass each other a foot apart, closing at 190 mph, are 1.4 m of travel apart nose to
+        /// nose one step before: a contact against the direction of travel, without a touch. Measured (CurbFlipCheck,
+        /// "passing close"): up to 102 ft/s taken off in one step, cars on their roofs, one 54 ft up; and in a dip a rival
+        /// was thrown over by the road ahead of it. Swept (ContinuousDynamic against Continuous): nothing at all.
+        /// PSX_RIVAL_SWEEP=0 brings the old mode back.
+        /// </summary>
+        public static bool RivalSweep = System.Environment.GetEnvironmentVariable("PSX_RIVAL_SWEEP") != "0";
+        /// <summary>What a traffic car's body has to be for a swept car to find it (see <see cref="RivalSweep"/>).</summary>
+        public static CollisionDetectionMode TrafficSweep => RivalSweep ? CollisionDetectionMode.Continuous : CollisionDetectionMode.ContinuousSpeculative;
 
         /// <summary>The fastest a car is pushed out of something it stands in, m/s (physics-1225; PSX_OUTCAP=0 = Unity's 10).</summary>
         public const float OutOfSolidMps = 3f;
@@ -3664,6 +3680,32 @@ namespace PSXRacing
             return Mathf.Max(0f, push + BumpRubberDamp * t * compressionVel);
         }
 
+        // ---- A STOP ON A CURB'S FACE (physics-1225; the owner, 2026-12-25: "my car launches unrealistically high ... like
+        // 40ft into the air when hitting a curb"). The stop took its closing speed along the NORMAL of what the wheel's
+        // ray stands on, as if that plane went on for ever. A curb's chamfer is 9 in long and 26 degrees steep: at 90 mph
+        // the ray lands on it in one tick out of three, reads up to 58 ft/s of "falling", and the stop took all of it out
+        // of the car in that tick - straight up. Measured (CurbFlipCheck): 29 ft up with hardly a touch of the body; the
+        // next run, a foot further on, hopped by inches. Now the stop asks the ground where the wheel is one tick later:
+        // on the same plane still (every road, crest, dip and landing) it works as it always did; past the face it is
+        // judged by the surface the wheel stands on THEN. A face that goes on and is steeper than a road can be (the foot
+        // of a bank) may turn no more than StopBankMps in one tick.
+        public static bool StopFaces = System.Environment.GetEnvironmentVariable("PSX_STOPFACES") != "0";
+        const float StopSamePlaneDot = 0.9990f /* 2.6 deg */, StopSamePlaneM = 0.03f;
+        const float StopBankY = 0.90f /* 26 deg */, StopBankMps = 3f;
+        /// <summary>Stops judged by the surface ahead since the scene began (the checks read it).</summary>
+        public static int StopFaceCount;
+
+        /// <summary>Where wheel i stands a tick from now: false = the same plane as now, else its surface and compression there.</summary>
+        bool FaceEnds(int i, Vector3 mount, Vector3 mountVel, float dt, out Vector3 normal, out float compression)
+        {
+            normal = wheelContacts[i].normal; compression = 0f;
+            Vector3 up = transform.up; float ray = restLength + WheelRadiusOf(i);
+            if (!Physics.Raycast(mount + mountVel * dt + up, -up, out RaycastHit h, ray + 1f, suspensionMask, QueryTriggerInteraction.Ignore)) return true;   // (nothing there: no stop)
+            if (Vector3.Dot(h.normal, normal) > StopSamePlaneDot && Mathf.Abs(Vector3.Dot(h.point - wheelContacts[i].point, normal)) < StopSamePlaneM) return false;
+            normal = h.normal; compression = ray + 1f - h.distance;
+            return true;
+        }
+
         static Vector3 MulInvInertia(Quaternion frame, Vector3 invI, Vector3 x) =>
             frame * Vector3.Scale(Quaternion.Inverse(frame) * x, invI);
 
@@ -3697,6 +3739,16 @@ namespace PSXRacing
                 Vector3 arm = mount - com;
                 float falling = -Vector3.Dot(v + Vector3.Cross(w, arm), nrm);
                 if (gap > 0f && gap >= falling * dt) continue;
+                // (a face that ends under the wheel within the tick: see StopFaces)
+                bool ends = false;
+                if (StopFaces && FaceEnds(i, mount, v + Vector3.Cross(w, arm), dt, out Vector3 nextN, out float nextC))
+                {
+                    StopFaceCount++; ends = true;
+                    gap = bumpLimit[i] - nextC;
+                    if (nextC <= 0f || gap > 0f) continue;
+                    nrm = SpringDirection(nextN);
+                    falling = -Vector3.Dot(v + Vector3.Cross(w, arm), nrm);
+                }
                 stopIdx[n] = i;
                 stopMount[n] = mount;
                 stopNormal[n] = nrm;
@@ -3704,6 +3756,7 @@ namespace PSXRacing
                 stopFalling[n] = falling;
                 // Past the stop: walk back out. Short of it: close no faster than the gap allows.
                 stopBias[n] = gap <= 0f ? Mathf.Min(-gap * BumpBiasRate, BumpBiasMax) : -gap / dt;
+                if (StopFaces && nrm.y < StopBankY && (ends || wheelContacts[i].normal.y < StopBankY)) stopBias[n] = Mathf.Min(stopBias[n], StopBankMps - falling);
                 n++;
             }
             if (n == 0) return;

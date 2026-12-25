@@ -818,7 +818,7 @@ namespace PSXRacing
             var rb = go.AddComponent<Rigidbody>();
             rb.mass = 1400f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            rb.collisionDetectionMode = CarController.TrafficSweep;   // (not speculative: it shoved cars that only passed by)
             rb.useGravity = false;
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
             // The shell's own measured lamps, slid as CarShell slid the body -

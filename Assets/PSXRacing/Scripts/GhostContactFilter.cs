@@ -189,7 +189,7 @@ namespace PSXRacing
             public int clearStep;            // the step whose sweep found the path clear
             public int lateralL, lateralR;   // written by the callbacks
             // the chin rule (physics-1225): the plane the tyres stand on, and what one step may push
-            public bool wheelsCarry; public Vector3 wheelAt, wheelUp; public float chinImpulse;
+            public bool wheelsCarry, landing; public float comY; public Vector3 wheelAt, wheelUp; public float chinImpulse;
         }
 
         // ---- THE CHIN RULE (physics-1225; the owner, 2026-12-25: "my car launches unrealistically high ... like 40ft
@@ -203,12 +203,24 @@ namespace PSXRacing
         // ChinM over the plane its tyres stand on may HOLD it (ChinHoldG of its weight in all, enough to rest on and
         // scrape along) but not throw it. A rival's sweep PREDICTS contacts up to a step's travel ahead (speculative
         // CCD); such a contact with ground the wheels are about to drive over is dropped altogether.
+        // Coming DOWN on its wheels (faster than ChinLandMps into their plane) a car lands on its floor as before: what
+        // lies flat under it stops it in full, or it would sink into the road for some steps.
         // Not touched: a car in the air or on fewer than two wheels, a car past 30 degrees of tilt, faces steeper
         // than about 78 degrees (a wall is a wall however low the touch), anything reaching deeper than the rule's band
         // into the box, other cars.
         public static bool ChinRule = System.Environment.GetEnvironmentVariable("PSX_CHINRULE") != "0";
         /// <summary>Lower than this over the tyres' plane the wheels take it: a curb is 6 in, the tallest 9 in.</summary>
         public const float ChinM = 0.27f;
+        // ---- A BANK IS NO RAMP AT SPEED (physics-1225) ----
+        // The box on the foot of a 45-degree bank at 90 mph: PhysX turns the whole of the closing speed along the face's
+        // normal, 65 ft/s of it upward, and the car flies 61 ft high. A real nose digs in and folds up. So a face between
+        // BankMinY and BankMaxY that the car closes on fast enough to be thrown at more than BankUpMps is given a normal
+        // that throws it at just that, through the car's middle instead of under it: the rest of the hit stops the car or
+        // turns it along the bank, as a wall would. Slower than that a bank is the slope it always was.
+        public static bool BankRule = System.Environment.GetEnvironmentVariable("PSX_BANKRULE") != "0";
+        const float BankMinY = 0.12f, BankMaxY = 0.94f, BankUpMps = 3f;
+        public static int BankCount;
+        const float ChinLandMps = 1.2f, ChinFlatDot = 0.97f;
         const float ChinMinNormalY = 0.2f, ChinMaxDeepM = 0.25f, ChinMinUp = 0.866f, ChinPredictedM = 0.03f;
         /// <summary>What the body may rest on its chin with, x the car's weight.</summary>
         public const float ChinHoldG = 1.5f;
@@ -224,6 +236,7 @@ namespace PSXRacing
             ref Entry e = ref entries[k];
             e.wheelsCarry = wheelsCarry && ChinRule && Vector3.Dot(e.bodyRot * Vector3.up, up) > ChinMinUp;
             e.wheelAt = at; e.wheelUp = up;
+            e.landing = Vector3.Dot(e.velocity, up) < -ChinLandMps;
             e.chinImpulse = mass * 9.81f * ChinHoldG * Time.fixedDeltaTime;
         }
 
@@ -371,6 +384,7 @@ namespace PSXRacing
             e.bodyPos = rb != null ? rb.position : bt.position;
             e.bodyRot = rb != null ? rb.rotation : bt.rotation;
             e.velocity = rb != null ? rb.linearVelocity : Vector3.zero;
+            e.comY = rb != null ? rb.worldCenterOfMass.y : bt.position.y;
             Vector3 scale = bt.lossyScale;
             Vector3 size = Vector3.Scale(box.size, scale);
             e.half = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) * 0.5f;
@@ -520,7 +534,9 @@ namespace PSXRacing
                 int cc = pair.contactCount;
                 for (int i = 0; i < cc; i++)
                 {
-                    if (Mathf.Abs(pair.GetNormal(i).y) < ChinMinNormalY) continue;
+                    Vector3 nrm = pair.GetNormal(i);
+                    if (Mathf.Abs(nrm.y) < ChinMinNormalY) continue;
+                    if (e.landing && Mathf.Abs(Vector3.Dot(nrm, e.wheelUp)) > ChinFlatDot) continue;
                     if (Vector3.Dot(pair.GetPoint(i) - e.wheelAt, e.wheelUp) > ChinM) continue;
                     float sep = pair.GetSeparation(i);
                     if (sep < -ChinMaxDeepM) continue;
@@ -529,6 +545,33 @@ namespace PSXRacing
                     Interlocked.Increment(ref ChinCount);
                 }
             }
+
+            // A BANK IS NO RAMP AT SPEED (see above).
+            if (BankRule)
+                for (int p = 0; p < len; p++)
+                {
+                    ModifiableContactPair pair = pairs[p];
+                    int k = CarOf(ref pair, reg, n, out bool carFirst);
+                    if (k < 0) continue;
+                    ref Entry e = ref reg[k];
+                    int cc = pair.contactCount;
+                    for (int i = 0; i < cc; i++)
+                    {
+                        Vector3 nrm = pair.GetNormal(i); float ay = Mathf.Abs(nrm.y);
+                        if (ay < BankMinY || ay > BankMaxY) continue;
+                        // out of the ground, whichever way PhysX has it
+                        Vector3 outOf = nrm.y < 0f ? -nrm : nrm;
+                        float closing = -Vector3.Dot(e.velocity, outOf);
+                        // (falling onto it is not running into it)
+                        float level = -(e.velocity.x * outOf.x + e.velocity.z * outOf.z);
+                        if (closing * ay <= BankUpMps || level <= 0f) continue;
+                        float y = Mathf.Max(BankUpMps / closing, 0.02f), h = Mathf.Sqrt(nrm.x * nrm.x + nrm.z * nrm.z), s = Mathf.Sqrt(1f - y * y) / h;
+                        var flat = new Vector3(outOf.x * s, y, outOf.z * s);
+                        pair.SetNormal(i, nrm.y < 0f ? -flat : flat);
+                        Vector3 at = pair.GetPoint(i); at.y = Mathf.Max(at.y, e.comY); pair.SetPoint(i, at);
+                        Interlocked.Increment(ref BankCount);
+                    }
+                }
 
             // PASS 2 — the ghosts.
             for (int p = 0; p < len; p++)
