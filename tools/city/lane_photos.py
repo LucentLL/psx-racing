@@ -131,6 +131,8 @@ def part_section(i, e, got, today, widths, stats):
             if tB[0] == 'l' and tF[0] == 'l':
                 stats['pieces of road with a pocket at each end, back to back'] += 1
                 return dict(prof=TW[n0], nF=F, nB=B, centre=3, tF=1 << (F - 1) if F > 1 and tF[-1] == 'r' else 0, tB=1 << (B - 1) if B > 1 and tB[-1] == 'r' else 0, block=None)
+    if len(found) == 2 and part_way(i) == 'long':
+        found = [max(found, key=lambda x: x[2])]
     if len(found) != 1:
         if found: stats['pieces of road with more lanes at both ends (not used)'] += 1
         return None
@@ -285,6 +287,9 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
                 if p: out[i] = p; continue
                 stats['strip edges seen on less than half their length, the rest wider or narrower (not used)'] += 1; continue
             stats['strip edges seen on less than half their length, the rest the same pavement'] += 1
+        if part_way(i) == 'both' and not e['oneway']:
+            p = both_section(i, e, got, stats)
+            if p: out[i] = p; continue
         n = max(tot, key=lambda k: tot[k])
         if tot[n] < 0.5 * sum(tot.values()):
             # (LANES-9) a one-way road that gains one turn lane and then a second (University City Boulevard e13975: 2, 3 for 70 m, 4 at the
@@ -301,10 +306,11 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
                             g = g[:3] + (m_,) + g[4:7] + (dict(g[7], turnF='|'.join(q)),)
                         cut.append(g)
                     p = part_section(i, e, cut, today, widths, stats)
+            if p is None and THRU and not e['oneway']: p = through_section(got, stats)
             if p: out[i] = p; continue
             stats['strip edges with no lane count on half of them (not used)'] += 1; continue
         same = [g for g in got if g[3] + g[4] + g[6] == n]
-        if today and any(g[3] + g[4] + g[6] > n and g[0] >= 10.0 for g in got):
+        if today and part_way(i) != 'most' and any(g[3] + g[4] + g[6] > n and g[0] >= 10.0 for g in got):
             # (LANES-8) more lanes at one end than on most of the edge: a pocket, the piece takes its count and opens there
             g_ = max(same, key=lambda g: g[0]); p = part_section(i, e, got, lambda j: (g_[3], g_[4], n), widths, stats)
             if p: out[i] = p; continue
@@ -349,6 +355,77 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
     return out
 
 
+THRU = os.environ.get('LP_THRU') == '1'
+# (LANES 144) which of the three ways a piece with more lanes at an end is drawn, chosen piece by piece from the lanes really drawn (LP_WAYS: a file "edge way"):
+# 'end' the piece takes the count of its end and opens there (part_section); 'long' the same where both ends have more, the longer end counts; 'most' the count
+# that covers most of it, the pockets by their own table; 'both' the fullest count of each direction, left out where it is not there. LP_PART: the way for all that are not in the file.
+PART = os.environ.get('LP_PART') or 'end'
+PARTWAY = {int(q[0]): q[1] for q in (l.split() for l in open(os.environ['LP_WAYS'], encoding='utf-8')) if len(q) > 1} if os.environ.get('LP_WAYS') else {}
+
+
+def part_way(i):
+    return PARTWAY.get(i, PART)
+
+
+def through_section(got, stats):
+    """(LANES 144) A two-way road whose turn pockets come and go, so that no lane count covers half of it (Billingsley Road e18214: a left pocket, a painted
+    median and a pocket again, one lane each way all along). The lanes that go straight on, where they are the same on most of it; and the strip in the
+    middle as a center lane, where pockets, painted median and two-way lane together cover half of it (centre_pockets draws the pockets in it)."""
+    way, mid, two, all_ = defaultdict(float), 0.0, 0.0, 0.0
+    for g in got:
+        q = []
+        for col, n in (('turnF', g[3]), ('turnB', g[4])):
+            t = [x for x in (g[7].get(col) or '').split('|') if x not in ('', '-')]
+            l = 0
+            while l < len(t) and t[l] == 'l': l += 1
+            r = 0
+            while r < len(t) - l and t[-1 - r] == 'r': r += 1
+            q.append((n if len(t) != n else max(1, n - l - r), l > 0 and n > 1))
+        way[q[0][0], q[1][0]] += g[0]; all_ += g[0]
+        if g[5] in (2, 3) or q[0][1] or q[1][1]: mid += g[0]
+        if g[5] == 2: two += g[0]
+        if g[5] == 4: return None
+    (F, B), m = max(way.items(), key=lambda x: x[1]); c = 1 if mid < 0.5 * all_ else 2 if two >= 0.5 * mid else 3; n = F + B + (c > 1)
+    if m < 0.5 * all_ or F < 1 or B < 1 or n not in TW: return None
+    stats['strip edges by their straight-on lanes, the pockets come and go'] += 1
+    return dict(prof=TW[n], nF=F, nB=B, centre=c, tF=0, tB=0, block=None, painted=True)
+
+
+BOTH = set()
+
+
+def both_section(i, e, got, stats):
+    """(LANES 144) A two-way piece of road with its turn lanes at BOTH ends, or lanes that leave one end and a pocket at the other: it takes the lanes each
+    direction has at its fullest, and narrow_starts leaves out at each end the lanes that are not there (yet). A center lane or a painted median between two
+    left pockets stays the center lane; the pockets are drawn in it (centre_pockets)."""
+    q = sorted(got, key=lambda g: g[1]); ln = e['length']; all_ = sum(g[0] for g in q)
+    def at(end):
+        r = q if end == 0 else q[::-1]; k = 0
+        while k + 1 < len(r) and (r[k][2] if end == 0 else ln - r[k][1]) < 15.0 and (r[k + 1][1] if end == 0 else ln - r[k + 1][2]) < 20.0: k += 1    # (the first metres are often the junction's own)
+        return r[k]
+    A, Z = at(0), at(1)
+    if any(g[5] == 4 for g in q) or (A[1] > 60.0 and ln - Z[2] > 60.0): return None
+    two = sum(g[0] for g in q if g[6]); c = 1
+    if two >= 0.25 * all_: c = 2 if sum(g[0] for g in q if g[5] == 2) >= 0.5 * two else 3
+    def turns(g, col, n):
+        t = (g[7].get(col) or '').split('|')
+        if len(t) != n: return 0, 0
+        l = r = 0
+        while l < n and t[l] == 'l': l += 1
+        while r < n - l and t[n - 1 - r] == 'r': r += 1
+        return l, r
+    def own(g, col, n):                                                # the lanes of a direction, its left pocket taken for the center lane's place
+        l, _ = turns(g, col, n); return n - 1 if c > 1 and not g[6] and l and n > 1 else n
+    use = [g for g in q if g[0] >= 10.0 or g is A or g is Z]
+    F, B = max(own(g, 'turnF', g[3]) for g in use), max(own(g, 'turnB', g[4]) for g in use); n = F + B + (c > 1)
+    if F < 1 or B < 1 or n not in TW: return None
+    def bits(g, col, k, n_):
+        l, r = turns(g, col, n_); l -= 1 if c > 1 and not g[6] and l and n_ > 1 else 0; o = ((1 << l) - 1) | sum(1 << (k - 1 - j) for j in range(r))
+        return 0 if k < 2 or o == (1 << k) - 1 else o
+    BOTH.add(i); stats['pieces of road with the lanes of both ends, each left out where it is not there'] += 1
+    return dict(prof=TW[n], nF=F, nB=B, centre=c, tF=bits(Z, 'turnF', F, Z[3]), tB=bits(A, 'turnB', B, A[4]), block=None, painted=True)
+
+
 def openings(path, edges, sect):
     """{(edge, end 0 a / 1 b): metres from that end where the road first has all the lanes the plan gives it}, where the photographs show
     the road from near its end on (the first 20 m are often the junction's own). Negative (LANES-8): the photograph begins there with every
@@ -364,6 +441,11 @@ def openings(path, edges, sect):
         if i in PARTS: continue
         s, ln = sect[i], edges[i]['length']; need = s['nF'] + s['nB'] + (1 if s['centre'] in (2, 3) else 0)
         for end in (0, 1):
+            if i in BOTH:                                              # (the lanes that leave this end: the other direction's stand from here on)
+                w_ = s['nF'] if end == 0 else s['nB']; q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, f if end == 0 else k) for a, b, f, k, c in rows)
+                full = next((x for x in q if x[2] >= w_), None)
+                if full is not None and q[0][0] <= 20.0: out[i, end] = min(max(full[0], 0.0), ln - 4.0)
+                continue
             q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, (f + k + (1 if c else 0)) if f >= s['nF'] and k >= s['nB'] else 0) for a, b, f, k, c in rows)   # (LANES-9: each way its own)
             full = next((x for x in q if x[2] >= need), None)
             if full is None: continue

@@ -633,7 +633,7 @@ namespace PSXRacing
             int centis = Mathf.FloorToInt(rp.ReplayTime * 100f);
             if (centis != lastTimeCentis) { lastTimeCentis = centis; Set(timeText, FormatTime(rp.ReplayTime)); }
             Set(lastLapText, "");
-            Set(posText, RaceHandoff.Delivery ? "" : "POS " + Mathf.Max(1, (int)f.place) + "/" + rm.allCars.Count);
+            Set(posText, RaceHandoff.Delivery ? "" : RaceHandoff.RecordRun ? "SOLO RUN" : "POS " + Mathf.Max(1, (int)f.place) + "/" + rm.allCars.Count);
             Set(centerText, rp.Paused ? "PAUSED" : "");
             Set(replayText, "REPLAY");
             Set(replayCarText, rp.FocusName);
@@ -996,7 +996,8 @@ namespace PSXRacing
                     // this is only a guard, but it is the guard that keeps a
                     // banner off a screen the player is already driving on.
                     center = rm.CountdownRemaining > 0f && !rm.RollingStart ? "GO!"
-                           : (stuck != null ? stuck.Prompt : null)
+                           : (rm.ResetWaits ? "WAIT" : null)   // R was pressed and somebody is coming (RaceManager.HoldsReset)
+                             ?? (stuck != null ? stuck.Prompt : null)
                              ?? WrongWayPrompt()
                              ?? GasPump.Prompt
                              ?? OnFoot.ForecourtMode.Prompt
@@ -1004,9 +1005,9 @@ namespace PSXRacing
                              ?? Town.TownEdge.Prompt
                              ?? DriveThru.Prompt
                              ?? SeizedPrompt()
+                             ?? (SoloRun.Instance != null ? SoloRun.Instance.Banner : null)   // a split, a few seconds: a hot engine's line stands on and hid it
                              ?? HotPrompt()
                              ?? DryTankPrompt()
-                             ?? (SoloRun.Instance != null ? SoloRun.Instance.Banner : null)   // a split against the time to beat
                              ?? rm.Checkpoints?.Banner(car)
                              ?? "";
                     break;

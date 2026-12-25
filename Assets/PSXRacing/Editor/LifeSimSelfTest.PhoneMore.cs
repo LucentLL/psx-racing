@@ -264,6 +264,10 @@ namespace PSXRacing.EditorTools
 
         static void PmPaper()
         {
+            // every car there is has a name somebody can say
+            string[] half = { "Cars", "Romeo", "Martin", "Super", "Motor", "M", "A" };
+            var odd = CarCatalog.All.Select(c => PhoneTalk.CarWord(c.name)).Where(w => { var p = w.Split(' '); return w.Contains("`") || half.Contains(p[p.Length - 1]) || p.Length > 1 && p[0] == p[1]; }).Distinct().ToList();
+            Check(odd.Count == 0, "every car in the catalog is called something a person would say (" + PhoneTalk.CarWord("AC Cars 427 S/C `66") + ", " + PhoneTalk.CarWord("Mazda Mazda 323F `93") + ", " + PhoneTalk.CarWord("MGF `97") + ")", odd.Count == 0 ? "yes" : string.Join(", ", odd.Take(8)));
             PtCareer(9000);
             var s = ptS;
             s.mechSkill = 60f;

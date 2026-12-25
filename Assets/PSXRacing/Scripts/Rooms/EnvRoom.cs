@@ -217,7 +217,7 @@ namespace PSXRacing
             BoxMinId = Shader.PropertyToID("_RoomBoxMin"), BoxMaxId = Shader.PropertyToID("_RoomBoxMax"), EyeId = Shader.PropertyToID("_RoomEye"),
             SunDirId = Shader.PropertyToID("_RoomSunDir"), SunColId = Shader.PropertyToID("_RoomSunCol"),
             PlaneId = Shader.PropertyToID("_RoomWinPlane"), WinUId = Shader.PropertyToID("_RoomWinU"),
-            CarId = Shader.PropertyToID("_RoomCar"), CarSizeId = Shader.PropertyToID("_RoomCarSize"),
+            CarId = Shader.PropertyToID("_RoomCar"), CarSizeId = Shader.PropertyToID("_RoomCarSize"), WheelId = Shader.PropertyToID("_RoomWheel"),
             PanoGainId = Shader.PropertyToID("_RoomPanoGain"),
             MirrorId = Shader.PropertyToID("_RoomMirror"), MirrorOnId = Shader.PropertyToID("_RoomMirrorOn");
         static readonly int[] WinIds =
@@ -228,7 +228,8 @@ namespace PSXRacing
         static Vector4 V(Vector3 v, float w) => new Vector4(v.x, v.y, v.z, w);
 
         /// <summary>The room's own globals, before its frame. The car as a box for its shadow in the sun: yaw in degrees, size in metres.</summary>
-        public void Push(float carYaw, Vector3 carSize)
+        /// <param name="wheels">Where its tires touch the floor: half the track, front axle, rear axle, half a tire's width (0: it has none on).</param>
+        public void Push(float carYaw, Vector3 carSize, Vector4 wheels = default)
         {
             var o = transform.position;
             Shader.SetGlobalVector(DayId, day); Shader.SetGlobalVector(LampId, lamp);
@@ -250,6 +251,7 @@ namespace PSXRacing
             }
             float a = carYaw * Mathf.Deg2Rad;
             Shader.SetGlobalVector(CarId, new Vector4(o.x, o.y, o.z, a));
+            Shader.SetGlobalVector(WheelId, wheels);
             Shader.SetGlobalVector(CarSizeId, V(carSize * 0.5f, carSize.sqrMagnitude > 0.1f ? 1f : 0f));
         }
 

@@ -27,7 +27,7 @@ if ($Stage) {
     Copy-Tree $Unpacked "$Stage\Assets\StoreAssets\FANNC"
     & $Python "$repo\tools\env-rooms-floors.py" "$Stage\Assets\StoreAssets\FANNC\Own"
     & $Python "$repo\tools\env-rooms-art.py" "$Stage\Assets\StoreAssets\FANNC\Own"
-    if (Test-Path "$Kit\street") { Copy-Tree "$Kit\street" "$Stage\Assets\StoreAssets\FANNC\Own" } else { Write-Host "no street pictures in $Kit\street: a tree line stands outside" }
+    if (Test-Path "$Kit\street") { Copy-Tree "$Kit\street" "$Stage\Assets\StoreAssets\FANNC\Own\street~" } else { Write-Host "no street pictures in $Kit\street: a tree line stands outside" }
     Write-Host "staged the packs in $Stage"
 }
 if ($Pack) {
@@ -42,7 +42,8 @@ if ($Pack) {
     # the kit is only ever this script's own work: the last one goes, so no file of an older bake stays behind
     if (Test-Path "$Kit\Assets\PSXRacing\Resources\EnvRooms") { Remove-Item -Recurse -Force "$Kit\Assets" }
     New-Item -ItemType Directory -Force "$Kit\street" | Out-Null
-    Get-ChildItem "$From\Assets\StoreAssets\FANNC\Own" -Filter "street_*.png" -ErrorAction SilentlyContinue | Copy-Item -Destination "$Kit\street" -Force
+    # (street~: a name Unity does not look into, so a strip is imported once, as the build's own copy)
+    Get-ChildItem "$From\Assets\StoreAssets\FANNC\Own\street~", "$From\Assets\StoreAssets\FANNC\Own" -Filter "street_*_*_*.png" -ErrorAction SilentlyContinue | Copy-Item -Destination "$Kit\street" -Force
     $n = 0; $bytes = 0
     foreach ($rel in $want) {
         if (-not $rel.Trim()) { continue }

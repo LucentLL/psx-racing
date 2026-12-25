@@ -720,6 +720,7 @@ namespace PSXRacing.LifeSim
             f.add = 0;
             FaultCause.Stamp(f, FaultCause.Workmanship, s != null ? s.day : 0, car.odoMiles, "your own repair did not hold" + was);
             f.zone1 = 0; f.hitSide = 0; f.corner1 = 0; f.mag = 0f;
+            f.glassWas?.Clear();      // (the windscreen's earlier cracks too: they gave the hidden row away)
             if (f.id != DamageModel.RadiatorId) f.stage = 0f;   // a leaking core still leaks
         }
 

@@ -395,6 +395,7 @@ namespace PSXRacing.EditorTools
             int moved = 0;
             foreach (var r in rs) if (!Skip(r) && (dayAt[r].index != lampAt[r].index || (dayAt[r].st - lampAt[r].st).sqrMagnitude > 1e-8f)) moved++;
             if (moved > 0) throw new System.Exception($"the two bakes laid {moved} pieces out differently");
+            OneSheet(day, lamp, dayAt);
             Debug.Log($"[EnvRooms] {name} baked, {day.Count} map(s), {(System.DateTime.Now - t0).TotalMinutes:F1} min");
 
             foreach (var g in plan.blocks) Object.DestroyImmediate(g);
@@ -459,22 +460,49 @@ namespace PSXRacing.EditorTools
         /// set of the room's own, or "main", every other room's.</summary>
         static string Streets(string set)
         {
-            if (!File.Exists($"{OwnArt}/street_{set}_fall_noon.png")) set = "main";
+            // (Unity does not look into a folder whose name ends in ~: the pictures are imported once, as the build's own copies)
+            string src = Directory.Exists(OwnArt + "/street~") ? OwnArt + "/street~" : OwnArt;
+            if (!File.Exists($"{src}/street_{set}_fall_noon.png")) set = "main";
             Folder(Res);
-            int n = 0;
-            foreach (var from in Directory.GetFiles(OwnArt, $"street_{set}_*.png"))
+            var all = Directory.GetFiles(src, $"street_{set}_*.png").Select(f => (from: f, to: $"{Res}/{Path.GetFileName(f)}")).ToArray();
+            if (all.Length == 0) { Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside"); return set; }
+            bool Right(string to) => AssetImporter.GetAtPath(to) is TextureImporter t && t.maxTextureSize == 4096 && t.wrapMode == TextureWrapMode.Clamp && t.alphaIsTransparency && !t.mipmapEnabled;
+            void Set(string to)
             {
-                string to = $"{Res}/{Path.GetFileName(from)}";
-                if (!File.Exists(to) || !File.ReadAllBytes(to).SequenceEqual(File.ReadAllBytes(from))) { File.Copy(from, to, true); AssetDatabase.ImportAsset(to); }
-                n++;
-                if (!(AssetImporter.GetAtPath(to) is TextureImporter ti) || (ti.maxTextureSize == 4096 && ti.wrapMode == TextureWrapMode.Clamp && ti.alphaIsTransparency && !ti.mipmapEnabled)) continue;
+                if (!(AssetImporter.GetAtPath(to) is TextureImporter ti)) return;
                 ti.maxTextureSize = 4096; ti.wrapMode = TextureWrapMode.Clamp; ti.alphaIsTransparency = true; ti.mipmapEnabled = false;
                 var phone = ti.GetPlatformTextureSettings("Android"); phone.overridden = true; phone.maxTextureSize = 1024; phone.format = TextureImporterFormat.ASTC_6x6; ti.SetPlatformTextureSettings(phone);
                 ti.npotScale = TextureImporterNPOTScale.None; ti.textureCompression = TextureImporterCompression.Compressed;
                 ti.SaveAndReimport();
             }
-            if (n == 0) Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside");
-            else Debug.Log($"[EnvRooms] street '{set}': {n} pictures");
+            bool Same((string from, string to) f) => File.Exists(f.to) && new FileInfo(f.to).Length == new FileInfo(f.from).Length && File.ReadAllBytes(f.to).SequenceEqual(File.ReadAllBytes(f.from));
+            var work = all.Where(f => !Same(f) || !Right(f.to)).ToList();
+            if (work.Count > 0)
+            {
+                // One picture is set up by hand; the others are laid beside a copy of its settings and come in together, once each (one at a
+                // time, twice each, they took ten minutes on a busy machine).
+                string like = all.Select(f => f.to).FirstOrDefault(to => Right(to));
+                if (like == null)
+                {
+                    like = work[0].to; File.Copy(work[0].from, like, true); AssetDatabase.ImportAsset(like); Set(like); work.RemoveAt(0);
+                }
+                string pattern = File.ReadAllText(like + ".meta");
+                var id = new System.Text.RegularExpressions.Regex(@"(?m)^guid: [0-9a-f]{32}");
+                AssetDatabase.StartAssetEditing();
+                try
+                {
+                    foreach (var (from, to) in work)
+                    {
+                        string guid = File.Exists(to + ".meta") ? id.Match(File.ReadAllText(to + ".meta")).Value : "";
+                        if (guid == "") guid = "guid: " + System.Guid.NewGuid().ToString("N");
+                        File.Copy(from, to, true); File.WriteAllText(to + ".meta", id.Replace(pattern, guid, 1));
+                        AssetDatabase.ImportAsset(to, ImportAssetOptions.ForceUpdate);
+                    }
+                }
+                finally { AssetDatabase.StopAssetEditing(); }
+                foreach (var f in work) if (!Right(f.to)) { Debug.LogWarning($"[EnvRooms] {f.to} did not take its settings with it: set by hand"); Set(f.to); }
+            }
+            Debug.Log($"[EnvRooms] street '{set}': {all.Length} pictures, {work.Count} brought in together");
             return set;
         }
 
@@ -492,27 +520,32 @@ namespace PSXRacing.EditorTools
                 var p = mf.sharedMesh != null ? AssetDatabase.GetAssetPath(mf.sharedMesh) : null;
                 if (!string.IsNullOrEmpty(p) && p.StartsWith(Pack)) meshes.Add(p);
             }
-            foreach (var p in meshes)
-                if (AssetImporter.GetAtPath(p) is ModelImporter mi && (!mi.isReadable || !mi.generateSecondaryUV))
-                {
-                    mi.isReadable = true; mi.generateSecondaryUV = true;
-                    mi.secondaryUVMarginMethod = ModelImporterSecondaryUVMarginMethod.Calculate;
-                    mi.secondaryUVMinLightmapResolution = 30f;
-                    mi.SaveAndReimport();
-                }
             var mats = new HashSet<Material>(plan.root.GetComponentsInChildren<MeshRenderer>().SelectMany(r => r.sharedMaterials).Where(m => m != null));
             int n = 0;
-            foreach (var m in mats)
-                foreach (var id in new[] { "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap" })
-                {
-                    var t = m.HasProperty(id) ? m.GetTexture(id) : null;
-                    var p = t != null ? AssetDatabase.GetAssetPath(t) : null;
-                    if (string.IsNullOrEmpty(p) || !p.StartsWith(Pack) || !(AssetImporter.GetAtPath(p) is TextureImporter ti)) continue;
-                    int want = plan.big.Contains(m.name) ? 1024 : id == "_OcclusionMap" || id == "_MetallicGlossMap" ? 256 : 512;
-                    if (ti.maxTextureSize == want && ti.textureCompression == TextureImporterCompression.Compressed) continue;
-                    ti.maxTextureSize = want; ti.textureCompression = TextureImporterCompression.Compressed; ti.crunchedCompression = false;
-                    ti.anisoLevel = 8; ti.SaveAndReimport(); n++;
-                }
+            AssetDatabase.StartAssetEditing();   // (every setting first, then one import for all of them)
+            try
+            {
+                foreach (var p in meshes)
+                    if (AssetImporter.GetAtPath(p) is ModelImporter mi && (!mi.isReadable || !mi.generateSecondaryUV))
+                    {
+                        mi.isReadable = true; mi.generateSecondaryUV = true;
+                        mi.secondaryUVMarginMethod = ModelImporterSecondaryUVMarginMethod.Calculate;
+                        mi.secondaryUVMinLightmapResolution = 30f;
+                        mi.SaveAndReimport();
+                    }
+                foreach (var m in mats)
+                    foreach (var id in new[] { "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap" })
+                    {
+                        var t = m.HasProperty(id) ? m.GetTexture(id) : null;
+                        var p = t != null ? AssetDatabase.GetAssetPath(t) : null;
+                        if (string.IsNullOrEmpty(p) || !p.StartsWith(Pack) || !(AssetImporter.GetAtPath(p) is TextureImporter ti)) continue;
+                        int want = plan.big.Contains(m.name) ? 1024 : id == "_OcclusionMap" || id == "_MetallicGlossMap" ? 256 : 512;
+                        if (ti.maxTextureSize == want && ti.textureCompression == TextureImporterCompression.Compressed) continue;
+                        ti.maxTextureSize = want; ti.textureCompression = TextureImporterCompression.Compressed; ti.crunchedCompression = false;
+                        ti.anisoLevel = 8; ti.SaveAndReimport(); n++;
+                    }
+            }
+            finally { AssetDatabase.StopAssetEditing(); }
             Debug.Log($"[EnvRooms] {plan.name}: {meshes.Count} meshes, {mats.Count} materials, {n} maps resized");
         }
 
@@ -611,6 +644,30 @@ namespace PSXRacing.EditorTools
             if (list.Count == 0) throw new System.Exception("no light map came out of the bake (" + tag + ")");
             Debug.Log($"[EnvRooms] bake {tag}: {list.Count} map(s) {list[0].w}x{list[0].h}, brightest {list.Max(m => m.px.Max(c => c.maxColorComponent)):F2}, {(System.DateTime.Now - t0).TotalMinutes:F1} min");
             return list;
+        }
+
+        /// <summary>The lightmapper fills several small maps where one would do, and every material that has pieces in two of them is drawn twice:
+        /// they are laid side by side as one.</summary>
+        static void OneSheet(List<Map> day, List<Map> lamp, Dictionary<MeshRenderer, Seat> seats)
+        {
+            int n = day.Count, w = day.Sum(m => m.w), h = day.Max(m => m.h);
+            if (n < 2 || w > 4096 || lamp.Count != n) return;
+            for (int i = 0; i < n; i++) if (lamp[i].w != day[i].w || lamp[i].h != day[i].h) return;
+            var x0 = new int[n]; for (int i = 1; i < n; i++) x0[i] = x0[i - 1] + day[i - 1].w;
+            var sizes = day.Select(m => (m.w, m.h)).ToArray();
+            foreach (var list in new[] { day, lamp })
+            {
+                var px = new Color[w * h];
+                for (int i = 0; i < n; i++) for (int y = 0; y < list[i].h; y++) System.Array.Copy(list[i].px, y * list[i].w, px, y * w + x0[i], list[i].w);
+                list.Clear(); list.Add(new Map { px = px, w = w, h = h });
+            }
+            foreach (var r in seats.Keys.ToArray())
+            {
+                var s = seats[r]; if (s.index < 0 || s.index >= n) continue;
+                float kx = (float)sizes[s.index].w / w, ky = (float)sizes[s.index].h / h;
+                seats[r] = new Seat { index = 0, st = new Vector4(s.st.x * kx, s.st.y * ky, s.st.z * kx + (float)x0[s.index] / w, s.st.w * ky) };
+            }
+            Debug.Log($"[EnvRooms] {n} light maps laid side by side: one of {w}x{h}");
         }
 
         /// <summary>sqrt(light / range), 8 bits a channel, read as plain numbers.</summary>

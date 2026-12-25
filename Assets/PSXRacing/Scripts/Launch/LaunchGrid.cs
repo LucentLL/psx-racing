@@ -14,14 +14,18 @@ namespace PSXRacing
     /// and nothing is a false start. The rivals rev, a few warm their tires, and they leave by their skill
     /// (<see cref="Rival"/>): their revs and their reaction are theirs alone and look at nobody else's place.
     ///
-    /// For every start from a standstill with room to leave in (LaunchRows). Not for a parking deck's roof, a rolling start, a delivery,
-    /// free roam, a tape, the title screen or a tool's run (PSX_LAUNCHREVS=1 asks for it there). LAB row "launchrevs"; PSX_LAUNCHREVS=0: the start as PC141 had it.
+    /// For every start from a standstill. Where the grid has no room to leave in (LaunchRows: a parking deck's roof, most decks' streets)
+    /// the pedals live just the same, and at GO everybody leaves alike, as every grid did before (<see cref="Even"/>). Not for a rolling
+    /// start, a delivery, free roam, a tape, the title screen or a tool's run (PSX_LAUNCHREVS=1 asks for it there). LAB row "launchrevs"; PSX_LAUNCHREVS=0: the start as PC141 had it.
     /// </summary>
     public static class LaunchGrid
     {
         static string Env(string k) => System.Environment.GetEnvironmentVariable(k);
-        /// <summary>LAB row "launchrevs". OFF until the coordinator has seen its pictures (12-25); then != "0".</summary>
-        public static bool On = Env("PSX_LAUNCHREVS") == "1";
+        /// <summary>LAB row "launchrevs". PSX_LAUNCHREVS=0: the start as PC141 had it.</summary>
+        public static bool On = Env("PSX_LAUNCHREVS") == "1" || (OnByDefault && Env("PSX_LAUNCHREVS") != "0");
+        /// <summary>The LAB row's default, the one place to turn it. ON since PC143 (12-25): in the real run full gas leaves within 0.02 s of
+        /// PC141's start with all six cars, the rivals get away as before and nobody creeps before GO.</summary>
+        public const bool OnByDefault = true;
         /// <summary>A tool's own choice for its run; null in the game.</summary>
         public static bool? ForTools;
         public static bool Enabled =>
@@ -33,9 +37,13 @@ namespace PSXRacing
         const float DeafSeconds = 0.35f;
 
         static RaceManager race;
-        static bool live;
+        static bool live, even;
         static float stageLeft, deaf;
         static int markTurn;
+
+        /// <summary>This grid stands too close for a jump: revs and burnouts before GO as everywhere, at GO the old start for all
+        /// (CarController.GridEven). No green mark, and no word of a best start.</summary>
+        public static bool Even => live && even;
 
         /// <summary>The cars stand on their marks with the pedals alive and the 3 is not up yet.</summary>
         public static bool Staging => live && race != null && stageLeft > 0f;
@@ -69,7 +77,7 @@ namespace PSXRacing
             stageLeft = 0f;
             float now = Time.time;
             foreach (var r in rivals.Values) r.goT = now;
-            foreach (var car in rm.allCars) if (car != null) car.GridGo();
+            foreach (var car in rm.allCars) if (car != null) { if (even) car.GridEven(); else car.GridGo(); }
             live = false;
             Tell();
         }
@@ -87,13 +95,15 @@ namespace PSXRacing
             race = rm;
             rivals.Clear();
             markTurn = 0;
-            live = LiveStart(TrackCatalog.At(RaceHandoff.TrackIndex), rm.RollingStart);
+            var venue = TrackCatalog.At(RaceHandoff.TrackIndex);
+            live = LiveStart(venue, rm.RollingStart);
+            even = false;
             if (live)
             {
                 var grid = new List<(Vector3, Vector3)>();
                 foreach (var c in rm.allCars) if (c != null && c.isActiveAndEnabled) grid.Add((c.transform.position, c.transform.forward));
-                live = LaunchRows.Room(grid, out float least);
-                if (!live) Debug.Log($"[LaunchGrid] the old start: somebody has only {least:0.0} m to the car ahead");
+                even = !LaunchRows.Room(grid, out float least) || LaunchRows.OldRows(venue);
+                if (even) Debug.Log("[LaunchGrid] everybody leaves alike: " + (least < 99f ? $"{least:0.0} m to the next car ahead" : "alone on this grid"));
             }
             stageLeft = live && !RaceHandoff.TestDrive ? StageSeconds : 0f;
             deaf = DeafSeconds;
@@ -103,7 +113,7 @@ namespace PSXRacing
         /// <summary>Does this start have live pedals? Everything the player is told about them (the banner, the mark on the tach)
         /// hangs on the same answer.</summary>
         public static bool LiveStart(TrackCatalog.TrackDef venue, bool rolling) =>
-            Enabled && !LaunchRows.OldStart(venue) && !rolling && !RaceHandoff.Delivery && !RaceHandoff.TitleScreen && !TapePlayback.Active &&
+            Enabled && !rolling && !RaceHandoff.Delivery && !RaceHandoff.TitleScreen && !TapePlayback.Active &&
             NewGameIntro.Instance == null && !NewGameIntro.Pending;
 
         static void End()
@@ -151,20 +161,22 @@ namespace PSXRacing
                 int hands = TouchControls.Showing ? 2 : WheelInput.Active ? (WheelConfig.Data.reset.Bound ? 3 : 4) : Gamepad.current != null ? 1 : 0;
                 float share = race.playerCar != null ? race.playerCar.frontDriveShare : 0f;
                 int layout = share < 0.001f ? 0 : share > 0.999f ? 1 : 2;
-                int s = Mathf.CeilToInt(stageLeft), key = s * 100 + layout * 10 + hands;
+                int s = Mathf.CeilToInt(stageLeft), key = s * 1000 + (even ? 100 : 0) + layout * 10 + hands;
                 if (key == wordsKey) return words;
                 wordsKey = key;
-                return words = Words(s, layout, hands);
+                return words = Words(s, layout, hands, even);
             }
         }
 
         /// <summary><paramref name="layout"/> 0 rear drive, 1 front drive, 2 all wheels; <paramref name="hands"/> 0 keys, 1 pad,
-        /// 2 touch, 3 a wheel with a RESET button, 4 one without.</summary>
-        public static string Words(int s, int layout, int hands)
+        /// 2 touch, 3 a wheel with a RESET button, 4 one without. For somebody who has never seen a live grid: what each pedal
+        /// does and what it is good for (all wheels cannot burn: a line less). <paramref name="even"/>: a grid where the revs win nothing.</summary>
+        public static string Words(int s, int layout, int hands, bool even = false)
         {
             string gas = hands == 1 ? "RT" : "GAS", stop = layout == 0 ? (hands == 1 ? "LT" : "BRAKE") : (hands == 1 ? "B" : "HANDBRAKE");
-            return "STAGING  " + s + "\n" + gas + ": REV" + (layout == 2 ? "" : "    " + gas + " + " + stop + ": BURNOUT") + "\n" +
-                   (hands == 2 ? "TAP THE ROAD: READY" : hands == 1 ? "A: READY" : hands == 3 ? "RESET BUTTON: READY" : "ENTER: READY");
+            return "WARM UP  " + s + "\n" + gas + (even ? ": REV THE ENGINE\n" : ": REV. NEEDLE IN THE GREEN = BEST START\n") +
+                   (layout == 2 ? "" : gas + " + " + stop + ": BURNOUT = WARM TIRES\n") +
+                   (hands == 2 ? "TAP THE ROAD" : hands == 1 ? "A" : hands == 3 ? "RESET BUTTON" : "ENTER") + ": START THE COUNTDOWN";
         }
 
         // ---- the mark on the rev counter ---------------------------------------------------------------------------
@@ -195,7 +207,7 @@ namespace PSXRacing
         public static bool Mark(out float lo, out float hi)
         {
             var me = race != null ? race.playerCar : null;
-            bool on = live && me != null && me.OnMark && me.LaunchKnown;
+            bool on = live && !even && me != null && me.OnMark && me.LaunchKnown;
             lo = on ? me.LaunchLo : 0f; hi = on ? me.LaunchHi : 0f;
             return on;
         }

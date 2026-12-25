@@ -24,6 +24,8 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestRecordPlaces), TestRecordPlaces);
             Guard(nameof(TestRecordMonthTurn), TestRecordMonthTurn);
             Guard(nameof(TestRecordFarming), TestRecordFarming);
+            Guard(nameof(TestRecordTold), TestRecordTold);
+            Guard(nameof(TestRecordVerdict), TestRecordVerdict);
             Guard(nameof(TestRecordMigration), TestRecordMigration);
             Guard(nameof(TestRecordRun), TestRecordRun);
         }
@@ -51,8 +53,8 @@ namespace PSXRacing.EditorTools
             foreach (var r in TrackPars.All)
             {
                 if (r.tenths == null || r.tenths.Length != TrackPars.Drivers.Length) { bad.Add(r.id + " times"); continue; }
-                if (r.splits == null || r.splits.Length != 9) { bad.Add(r.id + " splits"); continue; }
-                for (int c = 0; c < 3; c++)
+                if (r.splits == null || r.splits.Length != TrackRecords.Classes * 3) { bad.Add(r.id + " splits"); continue; }
+                for (int c = 0; c < TrackRecords.Classes; c++)
                     if (!(0 < r.splits[c * 3] && r.splits[c * 3] < r.splits[c * 3 + 1] && r.splits[c * 3 + 1] < r.splits[c * 3 + 2] && r.splits[c * 3 + 2] < 1000)) bad.Add(r.id + " split order");
                 for (int i = 0; i < r.tenths.Length; i++)
                 {
@@ -60,9 +62,11 @@ namespace PSXRacing.EditorTools
                     if (mph < 18 || mph > 190) bad.Add(r.id + " " + TrackPars.Drivers[i].alias + " " + mph.ToString("0") + " mph");
                 }
                 int best(int cls) => Enumerable.Range(0, r.tenths.Length).Where(i => TrackPars.Drivers[i].cls == cls).Min(i => r.tenths[i]);
-                if (!(best(0) > best(1) && best(1) > best(2))) bad.Add(r.id + " class order");
+                double near = r.id.StartsWith("DeckRun") ? 1.01 : 1.0;   // a parking deck has no room for more power: OPEN may only be as quick as SUPER
+                for (int c = 1; c < TrackRecords.Classes; c++)
+                    if (best(TrackRecords.ClassOrder[c]) >= best(TrackRecords.ClassOrder[c - 1]) * (c == 3 ? near : 1.0)) bad.Add(r.id + " " + TrackRecords.ClassNames[TrackRecords.ClassOrder[c]] + " no quicker");
             }
-            Check(bad.Count == 0, TrackPars.All.Length + " tracks: 12 times each at a believable speed, splits in order, STREET slower than SPORT slower than OPEN",
+            Check(bad.Count == 0, TrackPars.All.Length + " tracks: " + TrackPars.Drivers.Length + " times each at a believable speed, splits in order, STREET, SPORT, SUPER, OPEN each quicker than the last (on a deck OPEN is level with SUPER)",
                   string.Join(", ", bad.Take(8)));
             for (int c = 0; c < TrackRecords.Classes; c++)
                 Check(TrackPars.Drivers.Count(d => d.cls == c) == 4, "four rivals run " + TrackRecords.ClassNames[c]);
@@ -76,7 +80,8 @@ namespace PSXRacing.EditorTools
         {
             Line("track records - the classes:");
             Check(TrackRecords.ClassOf(13.0f) == TrackRecords.Street && TrackRecords.ClassOf(12.99f) == TrackRecords.Sport &&
-                  TrackRecords.ClassOf(9.0f) == TrackRecords.Sport && TrackRecords.ClassOf(8.99f) == TrackRecords.Open, "13 and up is STREET, 9 to 13 SPORT, under 9 OPEN");
+                  TrackRecords.ClassOf(9.0f) == TrackRecords.Sport && TrackRecords.ClassOf(8.99f) == TrackRecords.Super &&
+                  TrackRecords.ClassOf(6.0f) == TrackRecords.Super && TrackRecords.ClassOf(5.99f) == TrackRecords.Open, "13 and up is STREET, 9 to 13 SPORT, 6 to 9 SUPER, under 6 OPEN");
             var bad = new List<string>();
             foreach (var d in TrackPars.Drivers)
             {
@@ -92,7 +97,8 @@ namespace PSXRacing.EditorTools
             var b = RecCar(plain, 0, 0, 4, 4, 4);
             Check(Mathf.Approximately(TrackRecords.LbPerHp(a, plain), TrackRecords.LbPerHp(b, plain)), "tires, brakes and suspension never move a car's class");
             var c = RecCar(plain, 4, 4, 0, 0, 0);
-            Check(TrackRecords.ClassOf(c, plain) > TrackRecords.ClassOf(a, plain), "power and weight do", TrackRecords.LbPerHp(c, plain).ToString("0.0") + " lb/hp");
+            int Rung(OwnedCar x) => System.Array.IndexOf(TrackRecords.ClassOrder, TrackRecords.ClassOf(x, plain));
+            Check(Rung(c) > Rung(a), "power and weight do", TrackRecords.LbPerHp(c, plain).ToString("0.0") + " lb/hp");
             var blown = RecCar(plain, 0, 0, 0, 0, 0);
             blown.supercharged = true;
             Check(TrackRecords.HpOf(blown, plain) > TrackRecords.HpOf(a, plain), "a blower counts as power");
@@ -199,9 +205,9 @@ namespace PSXRacing.EditorTools
             TrackRecords.Tick(j);
             Check(j.money == money + prize, "three months skipped in one step still pay the one held board once", MenuKit.Money(j.money - money));
             var idle = RecCareer(RecJune);
-            int mails = idle.mail.Count;
+            int kept = idle.money;
             RecDays(idle, last + 1);
-            Check(idle.mail.Count == mails && !TrackRecords.ResultWaiting(idle), "a player who ran nothing is told nothing");
+            Check(idle.money == kept && idle.recResults.Count == 0 && !TrackRecords.ResultWaiting(idle), "a player who ran nothing is paid nothing and shown no result");
 
             // a rival takes a time back
             bool told = false;
@@ -255,10 +261,72 @@ namespace PSXRacing.EditorTools
             rep = all.streetRep;
             RecDays(all, TrackRecords.LastDay(m) + 1);
             int top = TrackPars.All.Select(r => TrackRecords.PrizeFor(r.id)).OrderByDescending(p => p).Take(1).First() * TrackRecords.PaidBoards;
-            Check(all.money - money <= top && all.recResults.Count(r => r.prize > 0) == TrackRecords.PaidBoards && all.recResults.Count(r => r.place == 1) == TrackPars.All.Length * 3,
+            Check(all.money - money <= top && all.recResults.Count(r => r.prize > 0) == TrackRecords.PaidBoards && all.recResults.Count(r => r.place == 1) == TrackPars.All.Length * TrackRecords.Classes,
                   "holding every board there is pays the best five", MenuKit.Money(all.money - money) + " for " + all.recResults.Count + " boards");
             Check(all.streetRep - rep <= TrackRecords.PaidBoards * TrackRecords.MonthRep + 0.01f, "and the rep of five");
             Duty.lastNotice = null;
+        }
+
+        /// <summary>The boards are said once in a career, and a month without a run is a line in the diary.</summary>
+        static void TestRecordTold()
+        {
+            Line("track records - the player is told once:");
+            int first = TrackRecords.LastDay(TrackRecords.MonthKey(RecJune)) + 1;
+            int Told(LifeState l) => l.mail.Count(x => x.subject.StartsWith("TRACK TIMES:"));
+            var s = RecCareer(RecJune);
+            RecDays(s, RecJune + 3);
+            Check(Told(s) == 0, "nothing before his first race in the first month");
+            s.lastAnyRaceDay = s.day;
+            RecDays(s, s.day + 1);
+            Check(Told(s) == 1 && s.mail[s.mail.Count - 1].body.Contains("SOLO RUN FOR A TIME"), "the morning after his first race there is the letter", s.mail[s.mail.Count - 1].subject);
+            int lines = s.calendarLog.Count;
+            RecDays(s, first + 62);
+            Check(Told(s) == 1 && s.mail.Count == 1 && s.calendarLog.Count == lines && !TrackRecords.ResultWaiting(s), "and never again: two more 1sts say nothing to somebody who has not run");
+            // the calendar: the 1st says what the boards he leads would pay
+            var led = RecCareer(RecJune + 14);
+            Check(TrackRecords.CalendarNote(led, first) == null, "the calendar's 1st says nothing with no board led");
+            TrackRecords.Submit(led, RecT, 0, RecRun(led.day, TrackRecords.Board(led, RecT, 0)[0].ms - 40), true, null);
+            Check((TrackRecords.CalendarNote(led, first) ?? "").Contains(MenuKit.Money(TrackRecords.PrizeFor(RecT))) && TrackRecords.CalendarNote(led, first - 1) == null &&
+                  TrackRecords.CalendarNote(led, first + 30) == null, "and on the next 1st only, what a led board pays", TrackRecords.CalendarNote(led, first));
+            var idle = RecCareer(RecJune);
+            RecDays(idle, first);
+            Check(Told(idle) == 1, "with no race at all it comes on the first 1st");
+            var ran = RecCareer(RecJune);
+            ran.lastAnyRaceDay = ran.day;
+            TrackRecords.Submit(ran, RecT, 0, RecRun(ran.day, TrackRecords.SeedRecord(RecT, 0).ms + 60000), true, null);
+            RecDays(ran, first);
+            Check(!ran.mail.Any(x => x.body.Contains("SOLO RUN FOR A TIME")), "somebody who has a time needs no letter");
+            int mail = ran.mail.Count, log = ran.calendarLog.Count;
+            ran.recResultsSeen = true;
+            RecDays(ran, TrackRecords.LastDay(TrackRecords.MonthKey(ran.day)) + 1);
+            Check(ran.mail.Count == mail && ran.calendarLog.Count == log + 1 && !TrackRecords.ResultWaiting(ran), "his next month without a run is one line in the diary",
+                  ran.calendarLog[ran.calendarLog.Count - 1]);
+            Duty.lastNotice = null;
+        }
+
+        /// <summary>What the finish sheet says is what the board at home says.</summary>
+        static void TestRecordVerdict()
+        {
+            Line("track records - the finish sheet and the board agree:");
+            var bad = new List<string>();
+            int n = 0;
+            foreach (var r in TrackPars.All)
+                for (int c = 0; c < TrackRecords.Classes; c++)
+                {
+                    var s = RecCareer(RecJune + 20);
+                    int rec = TrackRecords.SeedRecord(r.id, c).ms;
+                    // slow, slower, up the board, past the record and past his own
+                    foreach (int ms in new[] { (int)(rec * 1.2), (int)(rec * 1.3), (int)(rec * 1.045), (int)(rec * 1.02), rec - 40, rec - 20, rec - 90 })
+                    {
+                        string said = TrackRecords.Verdict(s, r.id, c, ms);
+                        var o = TrackRecords.Submit(s, r.id, c, RecRun(s.day, ms), true, null);
+                        string want = o.record ? "TRACK RECORD" : o.bettered ? "YOUR RECORD, FASTER" : o.monthBest ? TrackRecords.Ordinal(o.place).ToUpperInvariant() + " THIS MONTH" : "NOT YOUR BEST THIS MONTH";
+                        n++;
+                        if (said != want && bad.Count < 4) bad.Add(r.id + "|" + c + " " + ms + ": " + said + " / " + want);
+                    }
+                }
+            Check(bad.Count == 0, n + " runs: the same place on the road and at home", string.Join("; ", bad));
+            Check(TrackRecords.Verdict(null, RecT, 0, 100000) == "" && TrackRecords.Verdict(RecCareer(RecJune), RecT, 0, 0) == "", "no career or no time says nothing");
         }
 
         static void TestRecordMigration()
@@ -275,6 +343,21 @@ namespace PSXRacing.EditorTools
             LifeSimManager.MigrateToTrackRecords(old);
             Check(old.recBoards.Count == 1 && old.recBoards[0].best.ms == run, "a second run of the step keeps what is there");
             LifeSimManager.MigrateToTrackRecords(null);
+            // the three classes of v35 (PC138 to PC142) are in his save as numbers: 2 was OPEN, and is OPEN
+            var v35 = new LifeState { saveVersion = 35, day = old.day, recMonth = old.recMonth, recDay = old.day };
+            v35.recBoards.Add(new TrackBoard { key = RecT + "|2", month = old.recMonth, best = new RecTime { ms = 100000, day = old.day }, all = new RecTime { ms = 99000, day = old.day } });
+            Check(TrackRecords.ClassNames[TrackRecords.ClassIn(v35.recBoards[0].key)] == "OPEN" && TrackRecords.Record(v35, RecT, TrackRecords.Open).ms == 99000 &&
+                  TrackRecords.Record(v35, RecT, TrackRecords.Super).ms == TrackRecords.SeedRecord(RecT, TrackRecords.Super).ms &&
+                  TrackRecords.ClassOf(4f) == TrackRecords.Open && TrackRecords.ClassIn(TrackRecords.Key(RecT, TrackRecords.ClassOf(4f))) == 2,
+                  "an OPEN time from a v35 save is still OPEN, and SUPER starts empty", TrackRecords.ClassNames[2]);
+            int pay = v35.money;
+            v35.recBoards[0].bonusPaid = true;
+            v35.recBoards[0].all.ms = TrackRecords.SeedRecord(RecT, TrackRecords.Open).ms + 4000;   // his record from before the rivals got quicker
+            bool lost = !TrackRecords.Record(v35, RecT, TrackRecords.Open).player;
+            var again = TrackRecords.Submit(v35, RecT, TrackRecords.Open, RecRun(old.day, TrackRecords.SeedRecord(RecT, TrackRecords.Open).ms - 100), true, null);
+            Check(lost && again.record && v35.money == pay + TrackRecords.BonusFor(RecT), "a record a quicker rival took over in a new version pays again when he takes it back", MenuKit.Money(v35.money - pay));
+            Check(TrackRecords.ClassOrder.Length == TrackRecords.Classes && TrackRecords.ClassOrder.Distinct().Count() == TrackRecords.Classes && TrackRecords.ClassOrder[3] == TrackRecords.Open,
+                  "every class has its tab, OPEN last");
             Check(new LifeState().saveVersion >= 35, "a new career is born at the current version");
             // on the last day of a month, before the first tick
             var late = new LifeState { day = TrackRecords.LastDay(TrackRecords.MonthKey(RecJune)) };
@@ -523,6 +606,9 @@ namespace PSXRacing.EditorTools
             }
             finally { spec.name = was; }
             Check(TrackRecords.CarLabel("a_car_that_left__99") == "" && TrackRecords.CarLabel("Test Car") == "Test Car", "a car no longer in the catalog shows no id");
+            // (every year is written 199X: a record's date must not read as one still to come)
+            string old = TrackRecords.DateWord(-100, RecJune), mine = TrackRecords.DateWord(RecJune, RecJune + 3), later = TrackRecords.DateWord(RecJune, RecJune + 365), two = TrackRecords.DateWord(-100, RecJune + 365);
+            Check(old.EndsWith(" LAST YEAR") && mine == LifeRules.LogDate(RecJune) && later == mine + " LAST YEAR" && two.EndsWith(", 2 YEARS AGO"), "a record's date says which year it was", old + " / " + mine + " / " + later + " / " + two);
         }
     }
 }

@@ -13,6 +13,17 @@ namespace PSXRacing
         /// <summary>Crushes between two things this drive.</summary>
         public int Crushes => press.Count;
 
+        // ---- the rehearsal behind the loading screen (CrashWarm): a book of a box, with no car; it acts on nothing and saves nothing
+        readonly bool stands;
+        Transform Own => car != null ? car.transform : rb.transform;
+        DamageLedger(Rigidbody box, Vector3 half)
+        {
+            rb = box; stands = true;
+            rng = new System.Random(1);
+            shell.half = half;
+        }
+        internal static DamageLedger ForRehearsal(Rigidbody box, Vector3 half) => new DamageLedger(box, half);
+
         public DamageModel.Shell BookShell => shell;
         public Transform BookFrame(out Vector3 centre)
         {
@@ -23,7 +34,7 @@ namespace PSXRacing
         public float BookMass => rb != null ? Mathf.Max(1f, rb.mass) : DamageModel.TrafficKg;
         public bool BookUpright => car == null || Vector3.Dot(car.transform.up, Vector3.up) > 0.25f;
         public Incident BookOpen(int zone, int side, int corner, float now, bool narrow, bool glancing, string what) =>
-            car == null ? null : JoinOrOpen(DamageModel.KHit, zone, side, corner, now, narrow, glancing, what);
+            car == null && !stands ? null : JoinOrOpen(DamageModel.KHit, zone, side, corner, now, narrow, glancing, what);
         public void BookHit(Incident inc, float dv, float now) => GrowInc(inc, dv, 0f, now);
         public void BookShape() => ShapeVersion++;
     }

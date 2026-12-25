@@ -32,6 +32,7 @@ namespace PSXRacing.EditorTools
                     int street = 0, bldg = BldgKitImport.RepairTextures();
                     foreach (var d in Directory.GetDirectories(Props, "SM_*"))
                         foreach (var f in Directory.GetFiles(d, "*.png")) if (CityPropKitImport.TextureSettings(f.Replace('\\', '/'))) street++;
+                    if (bad.Exists(b => b.StartsWith("CityDeck/"))) DeckKitImport.TextureSettings();   // (12-25: the parking decks' two sheets)
                     AssetDatabase.SaveAssets();
                     bad = Look(out n);
                     sb.AppendLine($"imported again: {bldg} pictures of the building pieces, {street} of the street props; now {bad.Count} of {n} are not as they should be");

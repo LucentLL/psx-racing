@@ -59,7 +59,7 @@ namespace PSXRacing.City
         /// <summary>The signalised junction every node of an OSM signal belongs to (its first node).</summary>
         static readonly Dictionary<int, int> cpSig = new Dictionary<int, int>();
         /// <summary>A piece of road between two nodes of one signalised junction (up to 40 m): the stop bar stands before it, so no arrow or word belongs on it.</summary>
-        public static bool CpInside(CityMap.Edge e) => CityMeshes.CrossPlanOn && e.length < 40f && cpSig.TryGetValue(e.a, out int ja) && cpSig.TryGetValue(e.b, out int jb) && ja == jb;
+        public static bool CpInside(CityMap.Edge e) => CityMeshes.CrossPlanOn && e.length < 40f && !scCarry.Contains(e.index) && cpSig.TryGetValue(e.a, out int ja) && cpSig.TryGetValue(e.b, out int jb) && ja == jb;
         static float CpBarBack(CityMeshes.Trims trims, CityMap.Edge e, int node) => cpBar.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out float b) && b > StopBackM + 0.5f ? b : 0f;
         /// <summary>Has the photo a crosswalk on the road behind joint o, at that joint (the plan's record of the other road there)?</summary>
         static bool CpBehind(CityMap map, CityMap.Edge e, int o)
@@ -91,6 +91,7 @@ namespace PSXRacing.City
                     float s3 = Mathf.Clamp(atA ? m + 3f : e.length - m - 3f, 0f, e.length); LineModel.Extents(e, s3, out float em, out float ep); a.el = atA ? ep : em; a.er = atA ? em : ep;
                     a.P = CpAt(a, m); a.u = e.TangentAt(s3) * dir; a.r = new Vector2(a.u.y, -a.u.x); a.room = e.length - (atA ? trims.atB[ei] : trims.atA[ei]); L.Add(a);
                 }
+            scNs = ns; if (SlipCrossOn && !warrant) ScMoveIn(map, trims, ns, inCluster, root, L);   // (LANES-144) an arm that begins at a slip lane's joint stands at the crossing
             var used = new bool[L.Count];
             for (int i = 0; i < L.Count; i++)
             {
@@ -112,6 +113,7 @@ namespace PSXRacing.City
                 }
                 else CpLine(map, new[] { a }, warrant);
             }
+            if (!warrant) ScPlaced(map, trims, L); if (SlipCrossOn && !warrant) ScSlipWalks(map, L);
         }
         /// <summary>A turn lane with a map line of its own between the two halves of a divided road (North Davidson Street at East 11th): the crosswalk runs over it too and its bar stands behind.
         /// The bars themselves are the gap's paint, in step with the halves' own (twin -2: no paint of its own).</summary>
@@ -214,6 +216,8 @@ namespace PSXRacing.City
                 }
                 var hf = H[from]; var w = (hf.r + hf.u * Mathf.Clamp(pl.k, -0.8f, 0.8f)).normalized; float k = Vector2.Dot(w, u) / Mathf.Max(0.3f, Vector2.Dot(w, r)); var p = CpIn(CpAt(hf, pl.d0) - O, u, r); float c = p.y - k * p.x, need = float.MinValue; if (two) { k = bestK; c = bestC; } foreach (var q in ct) need = Mathf.Max(need, q.y - k * q.x + CrossInsetM);
                 if (c > need + CpMaxOutM) { Cp.planFar++; photo = false; } else { bestK = k; bestC = Mathf.Max(c, CpNearest(map, H, O, u, r, k)); Cp.planMarked++; }
+                // (LANES-144) the two halves' mouths lie far apart (one meets the crossing road a joint farther out): one line for both would stand far up the street from the photo's. Each half keeps its own, where the other has a crosswalk of its own too
+                if (CwAtPhotoOn && photo && pair && bestC > c + ScApartM && (H[1 - from].today || H[1 - from].narrow || cpPlan.TryGetValue((int)H[1 - from].key, out var p3) && p3.state == 2)) { Sc.apart++; ScSay($"n{H[0].node} {H[0].e.name} e{H[0].e.index} | e{H[1].e.index}: one line would stand {bestC - c:0.0} m out from the photo's, each half its own"); goto alone; }
             }
             again:
             if (!photo)
@@ -231,6 +235,7 @@ namespace PSXRacing.City
                 CpPut(H, true, depth, O, u, bestK, bestC); return;
             }
             if (photo) { photo = false; best = float.MaxValue; Cp.photoMoved++; goto again; }   // (ROADSALL-64) the photo's line has no room on our roads (a half's node lies behind it, a short piece): the crosswalk is there all the same, at the rule's own place (31 of today's were lost so)
+            alone:
             if (pair && (today || photoHas || keep)) { Cp.pairsAlone++; foreach (var h in H) CpLine(map, new[] { h }, warrant); if (CpOver(H)) foreach (var h in H) CpLine(map, new[] { h }, warrant, true); if (CpOver(H)) CpPut(new[] { (H[0].today == H[1].today ? H[0].el + H[0].er >= H[1].el + H[1].er : H[0].today) ? H[1] : H[0] }, false, 0f, default, default, 0f, 0f); return; }   // (ROADSALL-65) no straight line over both halves has room (one half ends at a joint a few metres out): each half keeps its own, as in today's city
             if (!pair && CpLog.Count < 400) CpLog.Add($"no room: {H[0].e.name} e{H[0].e.index} n{H[0].node} ({H[0].P.x:0},{H[0].P.y:0}) ribbon {H[0].room - H[0].mouth:0.0} m");
             if (pair) { Cp.pairsNoRoom++; if (CpLog.Count < 400) CpLog.Add($"no room: {H[0].e.name} e{H[0].e.index}/e{H[1].e.index} n{H[0].node} ({H[0].P.x:0},{H[0].P.y:0}) ribbons {H[0].room - H[0].mouth:0.0} and {H[1].room - H[1].mouth:0.0} m"); }
@@ -264,6 +269,7 @@ namespace PSXRacing.City
             {
                 if (CityMeshes.CpPatched(map, h.node)) { At(h.P - h.r * h.el, CrossInsetM - 4f); At(h.P + h.r * h.er, CrossInsetM - 4f); }
                 else if (CityMeshes.MouthPlanOn && CityMeshes.MpArmMeet(h.e, h.node, out var meet)) { At(CpAt(h, Mathf.Max(0.5f, meet.x)) - h.r * h.el, 0.3f); At(CpAt(h, Mathf.Max(0.5f, meet.y)) + h.r * h.er, 0.3f); }
+                else if (CwAtPhotoOn && ScMeet(map, h, out float mL, out float mR)) { At(CpAt(h, mL) - h.r * h.el, 0.3f); At(CpAt(h, mR) + h.r * h.er, 0.3f); }   // (LANES-144) an arm the mouth plan does not know: where our own roads leave each side of it clear
                 else { At(h.P - h.r * h.el, CrossInsetM); At(h.P + h.r * h.er, CrossInsetM); }
             }
             return need;
@@ -325,7 +331,7 @@ namespace PSXRacing.City
         /// <summary>The bars of a crosswalk that stands on the junction's own fan, in front of the arm's mouth (the ribbon draws the rest), and the bars from the arm's edge on to the corner's kerb.</summary>
         static void CpFanPaint(CityMap map, CityMeshes.Trims trims, Junction j)
         {
-            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || crosswalks == null) return; const float bar = 0.6f, gap = 0.6f;
+            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || crosswalks == null) return; const float bar = 0.6f, gap = 0.6f; List<(int e, Vector2 a, Vector2 b)> laid = CwAtPhotoOn ? new List<(int, Vector2, Vector2)>() : null;
             foreach (var cw in crosswalks)
             {
                 if (cw.junction != j.id || cw.twin == -2) continue; var e = map.edges[cw.edge]; bool innerE = trims.Internal(e.index); if (CityMeshes.CpPatched(map, cw.node)) continue; bool planned = innerE || CityMeshes.MpArmMeet(e, cw.node, out _);   // (an arm the photo's mouth plan does not know: its slanted line reaches onto the junction's paving at one end)
@@ -336,7 +342,9 @@ namespace PSXRacing.City
                 float sOut = atA ? sHi : sLo; var bendT = e.TangentAt(sOut); bool bent = Vector2.Dot(e.TangentAt(atA ? sLo : sHi), bendT) < 0.995f; var bendC = e.PointAt(sOut);
                 bool P(float lat, float s, out Vector3 v)
                 {
-                    var c = e.PointAt(Mathf.Clamp(s, 0f, e.length)); var t = e.TangentAt(Mathf.Clamp(s, 0f, e.length)); if (bent) { t = bendT; c = bendC + bendT * (s - sOut); } var q = c + new Vector2(-t.y, t.x) * lat; bool on = CityMeshes.MpFanY(map, trims, cw.node, q, out float y); if (!on && !ribbon) { y = CityMeshes.OutlineHeight(map, trims, e.index, q.x, q.y); on = !float.IsNaN(y); } v = new Vector3(q.x, (on ? y : e.YAt(Mathf.Clamp(s, 0f, e.length))) + 0.03f, q.y); return on;
+                    var c = e.PointAt(Mathf.Clamp(s, 0f, e.length)); var t = e.TangentAt(Mathf.Clamp(s, 0f, e.length)); if (bent) { t = bendT; c = bendC + bendT * (s - sOut); } var q = c + new Vector2(-t.y, t.x) * lat; bool on = CityMeshes.MpFanY(map, trims, cw.node, q, out float y); if (!on && !ribbon) { y = CityMeshes.OutlineHeight(map, trims, e.index, q.x, q.y); on = !float.IsNaN(y); }
+                    if (!on && CwAtPhotoOn && lat > -eM - 0.05f && lat < eP + 0.05f && (atA ? s : e.length - s) < m - 0.05f) on = CityMeshes.CpPavedAt(map, trims, j.nodes, e.index, q, out y); bool own = !on && CwAtPhotoOn && lat > -eM - 0.05f && lat < eP + 0.05f && (atA ? s : e.length - s) >= m - 0.05f;   // (LANES-144) past the mouth the arm's own road is the pavement, before it whatever the junction is paved with
+                    v = new Vector3(q.x, (on ? y : e.YAt(Mathf.Clamp(s, 0f, e.length))) + 0.03f, q.y); return on || own;
                 }
                 bool Bar(float x0, bool must)
                 {
@@ -346,6 +354,12 @@ namespace PSXRacing.City
                     for (int i = 0; i <= pcs; i++) { float f = (float)i / pcs; ok &= P(x0, A(a0, f), out var l); ok &= P(x0 + bar, A(a1, f), out var r); q0.Add((l, r)); }
                     if ((must || !planned) && !ok) return false; if (!must && CpTwins(map, cw, x0 + 0.5f * bar)) return true;
                     if (must) { var mp = 0.25f * (q0[0].l + q0[0].r + q0[pcs].l + q0[pcs].r); var mq = new Vector2(mp.x, mp.z); foreach (int jn in j.nodes) foreach (int oi in map.nodeEdges[jn]) { var o = map.edges[oi]; if (oi != e.index && o.a != o.b && !trims.Internal(oi) && !CpBranch(e, o, cw.node) && CityMeshes.CpDistTo(o, mq) < o.HalfMax + 0.3f) return false; } }   // (another arm begins there)
+                    if (laid != null)   // (LANES-144) two crosswalks that meet at a corner do not run through each other: the later one's bars end there
+                    {
+                        Vector2 V2(Vector3 q) => new Vector2(q.x, q.z); Vector2 c0 = V2(0.5f * (q0[0].l + q0[0].r)), c1 = V2(0.5f * (q0[pcs].l + q0[pcs].r)); bool over = false;
+                        foreach (var o in laid) { if (o.e == e.index || cw.twin >= 0 && o.e == cw.twin >> 1) continue; if (SegGap(c0, c1, o.a, o.b) < bar + 0.05f) { over = true; break; } }
+                        if (over) return !must; laid.Add((e.index, c0, c1));
+                    }
                     Cp.fanBars++;
                     for (int i = 0; i < pcs; i++)
                     {

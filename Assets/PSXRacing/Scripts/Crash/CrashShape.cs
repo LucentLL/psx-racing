@@ -21,23 +21,53 @@ namespace PSXRacing
     }
 
     /// <summary>
-    /// THE BODY GIVES WAY WHERE IT WAS STRUCK (DAMAGE-1224; LAB row "crashbody", PSX_CRASHBODY=1; default OFF).
+    /// THE BODY GIVES WAY WHERE IT WAS STRUCK (DAMAGE-1224; LAB row "crashbody", ON since PC143; PSX_CRASHBODY=0: the old dents).
     /// Turns the contacts the damage ledger already reads into the shape of its incidents (<see cref="Incident.dents"/>),
     /// finds a car being CRUSHED between two things, and answers what a car's dents are in any view: those of its
     /// banked history whose row still stands (a repaired row takes its dents with it), then this drive's.
     /// </summary>
     public static class CrashShape
     {
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CRASHBODY") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CRASHBODY") != "0";
         /// <summary>Moves when the switch does: every view reads its car again.</summary>
         public static int Flips;
         public static void Flip()
         {
             Flips++;
             if (!On || !Application.isPlaying) return;
+            CrashWarm.Once();
             // the traffic already on the road (a car made later takes its reader with its lamps, CarLights.OnEnable)
             foreach (var l in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Include)) CrashContact.For(l);
             foreach (var b in Object.FindObjectsByType<CarBody>(FindObjectsInactive.Exclude)) CrashBody.Warm(b.Def);
+        }
+
+        /// <summary>
+        /// PSX_SHELLS=1 (REVIEW, 12-25): once, a line for every shell a player can own - which of its meshes this build can read,
+        /// and whether the car takes the new shape - and how many do. An importer's flag shows only in a finished player.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void CountShells()
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_SHELLS") != "1") return;
+            var seen = new HashSet<string>(); int can = 0, all = 0;
+            var t = new System.Text.StringBuilder();
+            foreach (var spec in CarCatalog.All)
+            {
+                string key = CarModelLibrary.KeyFor(spec);
+                if (key == null || !CarModelLibrary.OwnerShell(key) || !seen.Add(key)) continue;
+                var def = CarModelLibrary.Load(key);
+                if (def == null) { t.AppendLine("  " + key + ": no model"); continue; }
+                bool ok = def.bodyMesh != null; int parts = 0, open = 0;
+                string One(string word, Mesh m) { if (m == null) return ""; if (!m.isReadable) ok = false; return ", " + word + (m.isReadable ? " yes" : " NO"); }
+                string s = One("body", def.bodyMesh) + One("covers", def.coverMesh) + One("lamps up", def.lampsUpMesh) + One("covers up", def.coverUpMesh)
+                         + One("open", def.bodyOpenMesh) + One("open up", def.bodyOpenUpMesh);
+                foreach (var l in new[] { def.openingParts, def.looseParts })
+                    if (l != null) foreach (var p in l) { parts++; if (p.mesh != null && p.mesh.isReadable) open++; else ok = false; }
+                bool takes = ok && CrashSource.Fits(key);
+                all++; if (takes) can++;
+                t.AppendLine("  " + key + ": " + (takes ? "BENDS" : ok ? "readable, not on the list" : "cannot") + s + (parts > 0 ? ", parts " + open + "/" + parts : ", no parts"));
+            }
+            Debug.Log("[CrashBody] readable meshes: " + can + " of " + all + " can bend\n" + t);
         }
 
         public const int DentsPerIncident = 4, DentsPerCar = 24;
@@ -394,6 +424,7 @@ namespace PSXRacing
                 var frame = book.BookFrame(out Vector3 centre);
                 grew |= Drag(c, frame, centre, book.BookShell.half, t.inc, t.first);
                 if (t.path >= DentRules.GrazeFrom) grew |= Along(t, book.BookShell.half);
+                grew |= Deeper(t);
                 CrashCost.Mark("dents");
                 if (grew) book.BookShape();
                 CrashCost.Mark("shape asked");
@@ -426,6 +457,19 @@ namespace PSXRacing
                 g.a = (a1 - a0) * 0.5f;
                 if (at >= 0) l[at] = g; else l.Add(g);
                 if (Application.isPlaying) LastBlow = Time.time;
+                return true;
+            }
+
+            /// <summary>Pressed on as it slid: the groove a mere brush began goes deeper and wider, down to bare metal (a door along
+            /// a wall at 60 mph showed no more than two cars that touched mirrors, 12-25).</summary>
+            static bool Deeper(Touch t)
+            {
+                if (t.inc.dents == null) return false;
+                int at = t.inc.dents.FindIndex(e => e.kind == Groove);
+                if (at < 0) return false;
+                var g = t.inc.dents[at]; float hard = DentRules.RubHard(t.rub), depth = Mathf.Lerp(DentRules.GrazeDepth, 0.021f, hard);
+                if (depth < g.depth + 0.003f) return false;       // (a step at a time: each bends the body once more)
+                g.depth = depth; g.b = Mathf.Max(g.b, Mathf.Lerp(0.12f, 0.22f, hard)); t.inc.dents[at] = g;
                 return true;
             }
 

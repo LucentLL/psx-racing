@@ -1121,10 +1121,10 @@ namespace PSXRacing.LifeSim
                              (string.IsNullOrEmpty(spec.eType) ? "" : spec.eType + " ") +
                              (string.IsNullOrEmpty(spec.asp) ? "" : spec.asp)).Trim();
             // The cam type is what gives way: TURBO matters more, and the value column is narrow on 4:3.
-            if (engine.Length > 22) engine = engine.Replace(" (DOHC)", "").Replace(" (SOHC)", "");
+            if (engine.Length > (MenuKit.HalfWidth < 560f ? 19 : 22)) engine = engine.Replace(" (DOHC)", "").Replace(" (SOHC)", "");
             var rows = new System.Collections.Generic.List<(string k, string v)>
             {
-                ("YEAR", spec.modelYear + "  (" + age + " yr old)"),
+                ("YEAR", spec.modelYear + (lane.odoMiles < 200f ? "  (new)" : "  (" + age + " yr old)")),
                 ("ENGINE", engine.Length > 0 ? engine : "-"),
                 ("POWER", CarSpec.ToHp(spec.hp) + " hp"),
                 ("TORQUE", lbft > 0 ? lbft + " lb-ft" : "-"),
@@ -1477,8 +1477,13 @@ namespace PSXRacing.LifeSim
                             (S.debugMode ? "  ·  DEBUG" : "");
             healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + " (" + LifeRules.HealthLabel(S.health) + ")" +
                               "   REP " + Mathf.RoundToInt(S.streetRep) + " (" + LifeRules.StreetTier(S.streetRep).name + ")";
-            // a 4:3 screen on a long day ("TUE JAN 12 199X  ·  AFTERNOON  ·  SNOW 38F"): the numbers without their words
-            if (dateText.preferredWidth + healthText.preferredWidth + 84f > MenuKit.HalfWidth * 2f)
+            // On a 4:3 screen the two lines run into each other when both are long ("AFTERNOON  ·  56F" and "INNER CIRCLE",
+            // 2026-12-25): the words in brackets go, the health's first. (The width from MenuKit: the canvas itself does not
+            // know its own yet on the first page.)
+            float headRoom = MenuKit.HalfWidth * 2f - 60f - 24f;
+            if (dateText.preferredWidth + healthText.preferredWidth > headRoom)
+                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   REP " + Mathf.RoundToInt(S.streetRep) + " (" + LifeRules.StreetTier(S.streetRep).name + ")";
+            if (dateText.preferredWidth + healthText.preferredWidth > headRoom)
                 healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   REP " + Mathf.RoundToInt(S.streetRep);
 
             // The turntable is off unless the page about to be built asks for
@@ -2147,7 +2152,7 @@ namespace PSXRacing.LifeSim
             : (t.stage || t.IsCityRace)
                 ? SpeedUnits.Distance(t.RaceMeters) + "  ·  " + t.dragLabel +
                   // A loop stage (the 277 belt) is a lap, not a run with ends.
-                  (t.loop ? "  ·  " + t.laps + (t.laps == 1 ? " lap" : " laps")
+                  (t.loop && !t.IsSprintVariant ? "  ·  " + t.laps + (t.laps == 1 ? " lap" : " laps")
                           : "  ·  point to point")
                 : SpeedUnits.Distance(t.LengthM) + "  ·  " + t.laps + " laps";
 
@@ -2728,18 +2733,30 @@ namespace PSXRacing.LifeSim
             const float TileGap = 6f;
             float tw = (w - TileGap * 4f) / 5f;
             float tileY = y;
+            // Five of one width where the longest word fits; on a 4:3 screen "OPTIONS" ran over its tile's edges
+            // (12-25), so there each tile is its word and the same room beside it.
+            string[] tileWords = { "EAT", "BILLS", "JOB", "OPTIONS", "HOUSE" };
+            var tileW = new float[5]; var tileX = new float[5];
+            float words = 0f, longest = 0f;
+            for (int i = 0; i < 5; i++) { tileW[i] = EvTextW(tileWords[i], 16, true); words += tileW[i]; longest = Mathf.Max(longest, tileW[i]); }
+            float tilePad = (w - TileGap * 4f - words) / 5f;
+            for (int i = 0; i < 5; i++)
+            {
+                tileW[i] = longest + 14f <= tw ? tw : tileW[i] + tilePad;
+                tileX[i] = i == 0 ? x : tileX[i - 1] + tileW[i - 1] + TileGap;
+            }
             void Tile(int i, string label, string page, Color? bg) =>
                 MenuKit.Button(body, label, new Vector2(0.5f, 1f),
-                    new Vector2(MenuKit.ColLeft(x + i * (tw + TileGap), tw), tileY),
-                    new Vector2(tw, 42f), () => { tab = page; Rebuild(); }, 16, bg);
+                    new Vector2(MenuKit.ColLeft(tileX[i], tileW[i]), tileY),
+                    new Vector2(tileW[i], 42f), () => { tab = page; Rebuild(); }, 16, bg);
             Tile(0, "EAT", "eat", S.ateToday ? (Color?)null : HungryBg);
             Tile(1, "BILLS", "bills", daysToBills <= 3 ? (Color?)DueSoonBg : null);
             Tile(2, "JOB", "jobs", null);
             Tile(3, "OPTIONS", "options", null);
             // The door to the house, moved here off MY CARS (owner, 2026-11-06).
             MenuKit.Button(body, "HOUSE", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(x + 4 * (tw + TileGap), tw), tileY),
-                new Vector2(tw, 42f), PSXRacing.OnFoot.HomeWalk.Enter, 16);
+                new Vector2(MenuKit.ColLeft(tileX[4], tileW[4]), tileY),
+                new Vector2(tileW[4], 42f), PSXRacing.OnFoot.HomeWalk.Enter, 16);
             y -= 48f;
 
             // ---- sleep ----
@@ -2889,6 +2906,8 @@ namespace PSXRacing.LifeSim
                 Note((day == callout.deadlineDay ? "LAST DAY — " : "CALL-OUT — ") + callout.alias +
                      ", " + Blacklist.SeriesLine(S),
                      day == callout.deadlineDay ? MenuKit.Bad : MenuKit.Accent);
+            string recNote = when != BlockWhen.Past ? TrackRecords.CalendarNote(S, day) : null;   // the boards he leads pay on the 1st
+            if (recNote != null) Note(recNote, MenuKit.Good);
             if (LifeRules.DayOfMonth(day) == 1) Note("BILLS DUE", MenuKit.Bad);
             else if (LifeRules.IsPayday(day)) Note("PAYDAY — whatever the week banked", MenuKit.Good);
             // What comes back in THIS block. A car at a shop is one line
@@ -2903,10 +2922,6 @@ namespace PSXRacing.LifeSim
                     if (p != null && p.venue <= CarWhere.VenueDiy && p.readyDay == day &&
                         Mathf.Clamp(p.readySlot, 0, LifeRules.SlotCount - 1) == slot)
                         Note("GARAGE — " + Clip(Shown.Of(p.label), 22) + " installed", MenuKit.Good);
-            if (S.mail != null)
-                foreach (var m in S.mail)
-                    if (m != null && m.expiresDay == day)
-                        Note("LAST DAY — " + Clip(m.subject, 26), MenuKit.Bad);
             if (lines == 0)
                 Note(when == BlockWhen.Past ? "Before the record starts." : "Nothing planned.",
                      MenuKit.Dim);
@@ -3283,9 +3298,7 @@ namespace PSXRacing.LifeSim
                 // and this row needs a swatch and three zones of type.
                 // Children of the button still take its click.
                 var rt = (RectTransform)row.transform;
-                var swatch = MenuKit.Rect(rt, "Paint", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(30f, 0f), new Vector2(44f, 30f), PaintOf(spec, captured));
-                swatch.GetComponent<Image>().raycastTarget = false;
+                CarSwatchSquare(rt, "Paint", new Vector2(30f, 0f), new Vector2(44f, 30f), PaintOf(spec, captured));
 
                 // ---- the car ----
                 MenuKit.Label(rt, (active ? "> " : "") + Clip(owned.displayName, nameChars),
@@ -4983,7 +4996,9 @@ namespace PSXRacing.LifeSim
                         TextAnchor.MiddleLeft, Color.white, tw, 24f), tw);
                 var factT = MenuKit.Label(b.transform, DebugCarFacts(spec), 20, new Vector2(0.5f, 1f), new Vector2(tx, -46f),
                     TextAnchor.MiddleLeft, MenuKit.Dim, tw, 24f);
-                LotFit(factT, tw);
+                // (4:3, a car of six figures ran over the card's edge; the letters come out up to 3 % wider than measured there)
+                if (factT.preferredWidth > tw * 0.96f) factT.text = factT.text.Replace(" · ", "  ");
+                LotFit(factT, tw * 0.96f);
             }
             for (int i = start; !cards && i < end; i++)
             {
@@ -5229,6 +5244,7 @@ namespace PSXRacing.LifeSim
             if (line.StartsWith("RACE · ")) return "RACE";
             if (line.StartsWith("SHIFT · ")) return "SHIFT";
             if (line == "SHIFT SKIPPED") return "SKIPPED";
+            if (line == "CLUB MEETS") return "CLUB MEET";
             // The enforced week (v23).
             foreach (var cl in Clubs.All)
             {
@@ -5378,6 +5394,7 @@ namespace PSXRacing.LifeSim
                     // what the block went on.
                     string first = !twoLines && c2 == MenuKit.Bad && l2.Length > 0 && l1 != "CONFLICT"
                         ? CellWord(l2) : CellWord(l1);
+                    if (cellW < 125f && first.StartsWith("CLUB ")) first = "C." + first.Substring(5);   // (the month's word: on 4:3 the long one stood over both edges)
                     MenuKit.Label(btn.transform, Clip(first, 10), MenuKit.Tiny,
                         new Vector2(0.5f, 0.5f), new Vector2(now ? 3f : 0f, twoLines ? 11f : 0f),
                         TextAnchor.MiddleCenter, w1, cellW - 10f, height: 22f, bold: true);
@@ -5428,8 +5445,7 @@ namespace PSXRacing.LifeSim
             else if (LifeRules.IsPayday(day)) m += "$";
             if (S.pendingParts != null &&
                 S.pendingParts.Exists(p => p != null && p.readyDay == day)) m += "P";
-            if (S.mail != null &&
-                S.mail.Exists(x => x != null && x.expiresDay == day)) m += ">";
+            if (S.blChallenge != null && S.blChallenge.Live && S.blChallenge.deadlineDay == day) m += ">";   // (only a call-out ends: a notice's day of being thrown away is nobody's last day)
             return m;
         }
 
@@ -5581,7 +5597,7 @@ namespace PSXRacing.LifeSim
                   + "  ·  " + t.dragLabel
             : (t.stage || t.IsCityRace)
                 ? SpeedUnits.Distance(t.RaceMeters) + "  ·  " +
-                  (t.loop ? t.laps + (t.laps == 1 ? " lap" : " laps") : "point to point")
+                  (t.loop && !t.IsSprintVariant ? t.laps + (t.laps == 1 ? " lap" : " laps") : "point to point")
                 : SpeedUnits.Distance(t.LengthM) + "  ·  " + t.laps + " laps";
 
         /// <summary>Step the diary's venue, skipping the open city. Charlotte
@@ -6964,9 +6980,7 @@ namespace PSXRacing.LifeSim
                     () => { paintPick = idx; Rebuild(); }, 14,
                     picked ? new Color(0.42f, 0.34f, 0.10f, 1f) : (Color?)null);
                 var rt = (RectTransform)chip.transform;
-                var sw = MenuKit.Rect(rt, "Chip", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.SwatchOf(def, idx));
-                sw.GetComponent<Image>().raycastTarget = false;
+                CarSwatchSquare(rt, "Chip", new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.SwatchOf(def, idx));
                 // Clear of the swatch, which runs 26..66. The first cut put the
                 // caption at 56 and the chip sat on top of its first letter.
                 MenuKit.Label(rt, (idx == worn ? "· " : "") + Paint.LabelOf(def, idx), 15,
@@ -7861,9 +7875,7 @@ namespace PSXRacing.LifeSim
                      : driving ? new Color(0.42f, 0.34f, 0.10f, 1f) : (Color?)null);
             row.gameObject.name = "Btn_CAR_" + owned.id;
             var rt = (RectTransform)row.transform;
-            var swatch = MenuKit.Rect(rt, "Paint", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(30f, 0f), new Vector2(44f, 30f), PaintOf(spec, owned));
-            swatch.GetComponent<Image>().raycastTarget = false;
+            CarSwatchSquare(rt, "Paint", new Vector2(30f, 0f), new Vector2(44f, 30f), PaintOf(spec, owned));
             MenuKit.Label(rt, (driving ? "> " : "") + Clip(owned.displayName, 40), 16,
                 new Vector2(0f, 0.5f), new Vector2(84f, 9f), TextAnchor.MiddleLeft,
                 gone ? MenuKit.Dim : driving ? MenuKit.Accent : Color.white, vw * 0.62f,

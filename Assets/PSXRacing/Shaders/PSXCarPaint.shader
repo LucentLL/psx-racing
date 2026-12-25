@@ -824,6 +824,7 @@ Shader "PSX/CarPaint"
                 {
                     float3 cp = mul(_PSXCabinW2L, float4(i.wpos, 1.0)).xyz;
                     if (_PSXCabinOn * _PSXCabinOwn < 0.5 || cp.z < _PSXCabinBox.x) discard;
+                    if (_PSXDentOn > 0.5 && i.scrape.y > 1.99 && i.scrape.y < 2.99) discard;   // DAMAGE-1224: a bent body's own dark bay is an inside already
                     return fixed4(0.018, 0.018, 0.02, _PSXEmitWrite > 0.5 ? 0.0 : 1.0);
                 }
                 // round 3: the hole's depth (ColorMask 0; the stencil picks the pixels)
@@ -918,13 +919,14 @@ Shader "PSX/CarPaint"
                     {
                         fW *= rsqrt(fl);
                         if (dot(fW, N) < 0.0) fW = -fW;
-                        N = normalize(lerp(N, fW, DENT_FACET * i.scrape.y));
+                        N = normalize(lerp(N, fW, DENT_FACET * i.scrape.y * step(i.scrape.y, 1.5)));
                     }
                 }
                 if (_PSXDmgOn > 0.5)
                 {
                     float3 dmgCol = tex.rgb;
                     psxDentScrape = i.scrape.x;
+                    psxDentLens = step(2.99, i.scrape.y) * saturate(i.scrape.y - 3.0);
                     dmgAlive = PSXCarDamage(dmgCol, N, dmgMatte, i.bpos, i.bnrm, i.uvw.xy / i.uvw.z, _Dull);
                     if (_PSXGlsOn > 0.5)
                         PSXCarGlass2(dmgCol, N, glsFlat, glsCave, i.bpos, i.bnrm, uvD, dbx, dby, uvDx, uvDy,
@@ -1109,8 +1111,9 @@ Shader "PSX/CarPaint"
                 paintLod += PR_LIGHT_LOD * lightW;
                 paintLod = lerp(paintLod, PR_METAL_LOD, mMetal);
                 paintLod += PR_TRIM_LOD * mTrim;
-                float dentC = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.2) * (1.0 - glass) : 0.0;     // DAMAGE-1224
+                float dentC = _PSXDentOn > 0.5 ? saturate(abs(i.scrape.y) * 4.2) * (1.0 - glass) : 0.0;     // DAMAGE-1224 (under 0: a hollow in a side, soft and without facets)
                 paintLod += DENT_MIRROR_LOD * dentC;
+                lightW = max(lightW, dentC);     // (dark paint's contrast cut the trees in a dent into hard islands: a dent mirrors as light paint does, one soft shape)
                 float glassF0 = lerp(GLASS_F0, ENV_GLASS_F0, envOn), glassFMax = lerp(GLASS_FMAX, ENV_GLASS_FMAX, envOn);
                 float3 R = reflect(-V, N);
                 float kCoat = coatF0 + (coatFMax - coatF0) * fres;
@@ -1427,13 +1430,17 @@ Shader "PSX/CarPaint"
                         float ext0 = max(extB.x, extB.y);
                         float w1 = smoothstep(0.65, 0.85, ext0) * (1.0 - oneB);
                         float wAvg = oneB > 0.5 ? smoothstep(0.7, 2.0, pxLen / CB_CELL) : smoothstep(1.10, 1.70, ext0);
+                        // (dots-1225, NO DOTS in PSXCarBeads.cginc) a bead too small to see: its rim is the mean; so are its spark and
+                        // mirror on light paint, and on any paint with no rain falling (there the lamps' and beams' stay)
+                        float lightB = smoothstep(CB_LIGHT_LO, CB_LIGHT_HI, dot(tex.rgb, float3(0.30, 0.59, 0.11))) * (1.0 - oneB);
+                        float3 seeB = float3(1.0, max(lightB, dryB), lightB) * (step(0.5, _PSXCarBeads.z) * (1.0 - oneB));
                         float2 bd0 = float2(0.0, 0.0), bd1 = float2(0.0, 0.0);
                         float4 sp0 = float4(0.0, 0.0, 0.0, 0.0), sp1 = float4(0.0, 0.0, 0.0, 0.0);
                         float4 best0 = float4(0.0, 0.0, 0.0, 0.0), best1 = float4(0.0, 0.0, 0.0, 0.0);
                         if (w1 < 0.999 && wAvg < 0.999)
-                            CBLevel(qb, CB_CELL, 1.7, densB, dryB, 1.0, oneB, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, bd0, sp0, best0);
+                            CBLevel(qb, CB_CELL, 1.7, densB, dryB, 1.0, oneB, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, seeB, bd0, sp0, best0);
                         if (w1 > 0.001 && wAvg < 0.999)
-                            CBLevel(qb, CB_CELL * 2.0, 5.3, densB, dryB, 0.0, 0.0, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, bd1, sp1, best1);
+                            CBLevel(qb, CB_CELL * 2.0, 5.3, densB, dryB, 0.0, 0.0, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, seeB, bd1, sp1, best1);
                         float2 bdR = lerp(bd0, bd1, w1) * keepB;   // (an energy: a splat may hold over a pixel's worth)
                         float2 bdB = saturate(bdR);
                         float4 spB = lerp(sp0, sp1, w1) * keepB;
@@ -1462,27 +1469,28 @@ Shader "PSX/CarPaint"
                         // goes on top; past 1.7 cells the cells' mean (the same light per square metre)
                         float rMean = CB_CELL * 0.5 * (CD2_RS_MIN + CD2_RS_MAX);
                         float areaB = saturate(densB * (1.0 - cd2Wipe)) * whereB * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
+                        // (dots-1225) the share of that mean the beads left out above owe the panel, as seeB
+                        float3 oweB = seeB * (1.0 - smoothstep(CB_SEE_LO, CB_SEE_HI, rMean / pxLen));
                         float3 colNew = col;
                         float3 mirB = colIn * (1.0 - FB) + envB * FB;
                         colNew = lerp(colNew, max(colNew, mirB), covB * resB);
-                        colNew += envB * (CB_AVG_REFL * bdR.x * (1.0 - resB));
+                        colNew += envB * (CB_AVG_REFL * (bdR.x * (1.0 - resB) + areaB * oweB.y));
                         colNew = lerp(colNew, col + envB * (CB_AVG_REFL * areaB), wAvg);
                         // THE RIM, on light paint (a spark cannot read on white): the steep dome mirrors the dark street and
                         // traps the light it lets in; dark and saturated paint keep the never-darker look (the first round's).
                         // Laid on the PICTURE, after the shoulder and the coat's dry floor below: a white car sits on the
                         // shoulder, where a darker radiance barely moves the picture, and the floor (the coat never under
                         // the bare paint) would lift it back - the rim is the water's, not the coat's
-                        float lightB = smoothstep(CB_LIGHT_LO, CB_LIGHT_HI, dot(tex.rgb, float3(0.30, 0.59, 0.11))) * (1.0 - oneB);
                         // THE SPARKS: each bead's, through the tent (steady under motion), or their mean
                         float3 spark = sunI * (sS.z * spB.x) + lampI * (sL.z * spB.y) + headI * (sH.z * spB.z) + skyI * (sK.z * spB.w);
                         float areaS = areaB * CB_SPARK * CB_SPARK, areaK = areaB * CB_SPARK_SKY * CB_SPARK_SKY;
-                        float3 sparkAvg = (sunI * sS.z + lampI * sL.z + headI * sH.z) * areaS + skyI * (sK.z * areaK);
-                        spark = lerp(spark, sparkAvg, wAvg);
+                        float3 avgDay = sunI * (sS.z * areaS) + skyI * (sK.z * areaK), avgLamp = (lampI * sL.z + headI * sH.z) * areaS;
+                        spark = lerp(spark + avgDay * oweB.y + avgLamp * oweB.z, avgDay + avgLamp, wAvg);
                         colNew += spark;
                         // the glass keeps its own beads (the block above)
                         col = lerp(colNew, col, glass);
                         cbSpark = spark * (1.0 - glass);
-                        cbRim = saturate(CB_RING * lightB * lerp(bdB.y, areaB * CB_RING_MEAN, wAvg)) * (1.0 - glass);
+                        cbRim = saturate(CB_RING * lightB * lerp(saturate(bdB.y + areaB * CB_RING_MEAN * oweB.x), areaB * CB_RING_MEAN, wAvg)) * (1.0 - glass);
                         cbDbg = float3(lerp(bdB.x, areaB, wAvg) * (1.0 - glass), dot(cbSpark, float3(0.30, 0.59, 0.11)), skyK);
                         }
                     }
@@ -1561,6 +1569,12 @@ Shader "PSX/CarPaint"
                     col = lerp(col, sCol, snowA);
                     emit *= 1.0 - snowA;
                 }
+
+                // DAMAGE-1224: what a folded bonnet opens on (its underside, the bay: CrashSource marks them 2 to 3, by the light that
+                // falls in there) is a dark gray, whatever the lacquer shows
+                float dentShut = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.0 - 6.0) * step(i.scrape.y, 2.99) : 0.0;
+                col = lerp(col, lit * lerp(0.012, 0.10, saturate(i.scrape.y - 2.0)), dentShut);
+                emit *= 1.0 - dentShut;
 
                 // THE LAMP CONTROL MAP (the LAMP_* block above). Skipped by one
                 // uniform branch unless CarLights has lit something on THIS

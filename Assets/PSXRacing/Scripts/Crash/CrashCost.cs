@@ -28,7 +28,12 @@ namespace PSXRacing
         /// <summary>With <see cref="Cpu"/> set: every visit over 0.5 ms, by its door.</summary>
         public static readonly System.Collections.Generic.List<string> Slow = new System.Collections.Generic.List<string>();
 
-        public static void Reset() { Total = Worst = WorstCpu = inFrame = cpuFrame = Waited = 0; Frames = 0; frame = -1; depth = 0; Slow.Clear(); }
+        /// <summary>How often the workers had to be lifted to the game's priority since <see cref="Reset"/>.</summary>
+        public static int Late => CrashWorker.Raised;
+        /// <summary>With <see cref="Cpu"/> set: how long after the blow each car stood there bent.</summary>
+        public static readonly System.Collections.Generic.List<string> Shown = new System.Collections.Generic.List<string>();
+
+        public static void Reset() { Shown.Clear(); CrashWorker.Raised = 0; Total = Worst = WorstCpu = inFrame = cpuFrame = Waited = 0; Frames = 0; frame = -1; depth = 0; Slow.Clear(); }
 
         public static void In(string what = null)
         {
@@ -42,6 +47,16 @@ namespace PSXRacing
         /// <summary>What this frame has already given to crashes, ms (every car's together).</summary>
         public static double Spent =>
             (UnityEngine.Time.frameCount == frame ? inFrame : 0.0) + (depth > 0 ? (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency : 0.0);
+
+        /// <summary>This frame has given crashes enough: what only shows the damage waits for the next one (at most two frames
+        /// on end; <paramref name="since"/> is the asker's own note, 0 = not waiting).</summary>
+        public static bool Full(ref int since)
+        {
+            int f = UnityEngine.Time.frameCount;
+            if (Spent <= CrashBody.FrameMs || since != 0 && f - since >= 2) { since = 0; return false; }
+            if (since == 0) since = f;
+            return true;
+        }
 
         /// <summary>For a bench: what has just been done inside this visit, and how long it took since the last mark.</summary>
         public static void Mark(string what)
@@ -79,14 +94,24 @@ namespace PSXRacing
     /// </summary>
     static class CrashWorker
     {
-        static readonly System.Collections.Generic.Queue<System.Action> jobs = new System.Collections.Generic.Queue<System.Action>();
+        static readonly System.Collections.Concurrent.ConcurrentQueue<System.Action> jobs = new System.Collections.Concurrent.ConcurrentQueue<System.Action>();
         static readonly System.Threading.Semaphore some = new System.Threading.Semaphore(0, int.MaxValue);
         static System.Threading.Thread[] hands;
+        static int open;                     // jobs given and not yet done
+        static long since;                   // when the last one was finished (or the first one given), 0 = nothing to do
+        static bool waited, late, high;      // the main thread's own notes
+
+        /// <summary>So long may the workers finish nothing before they get the game's priority, ms.</summary>
+        const double Patience = 100.0;
+        /// <summary>How often they were late, for a bench.</summary>
+        public static int Raised;
 
         /// <summary>Main thread. The job catches its own errors.</summary>
         public static void Do(System.Action job)
         {
-            lock (jobs) jobs.Enqueue(job);
+            Look();
+            if (System.Threading.Interlocked.Increment(ref open) == 1) System.Threading.Interlocked.Exchange(ref since, Stopwatch.GetTimestamp());
+            jobs.Enqueue(job);
             if (hands == null)
             {
                 hands = new System.Threading.Thread[2];
@@ -95,16 +120,35 @@ namespace PSXRacing
                     hands[i] = new System.Threading.Thread(Run) { IsBackground = true, Name = "Crash worker " + i, Priority = System.Threading.ThreadPriority.BelowNormal };
                     hands[i].Start();
                 }
+                high = false;
+                Set();
             }
             some.Release();
         }
 
         /// <summary>The main thread stands waiting: then they run at its own priority, or a full machine would let it wait on
         /// for whoever else is at work.</summary>
-        public static void Hurry(bool on)
+        public static void Hurry(bool on) { waited = on; Set(); }
+
+        /// <summary>Every frame a car waits for its shape (main thread). On a machine with every core taken a thread below
+        /// the rest may not run for seconds, and the car stood there unbent. (12-25: two shapes of 24 never came in the two
+        /// seconds of the bench, beside a city bake.) Late, they get the game's own priority until there is nothing left.</summary>
+        public static void Look()
         {
-            if (hands == null) return;
-            foreach (var h in hands) h.Priority = on ? System.Threading.ThreadPriority.Normal : System.Threading.ThreadPriority.BelowNormal;
+            long t = System.Threading.Interlocked.Read(ref since);
+            bool l = System.Threading.Volatile.Read(ref open) > 0 && t != 0
+                  && (late || (Stopwatch.GetTimestamp() - t) * 1000.0 / Stopwatch.Frequency > Patience);
+            if (l && !late) Raised++;
+            late = l;
+            Set();
+        }
+
+        static void Set()
+        {
+            bool h = waited || late;
+            if (hands == null || h == high) return;
+            high = h;
+            foreach (var x in hands) x.Priority = h ? System.Threading.ThreadPriority.Normal : System.Threading.ThreadPriority.BelowNormal;
         }
 
         static void Run()
@@ -112,45 +156,13 @@ namespace PSXRacing
             while (true)
             {
                 some.WaitOne();
-                System.Action job = null;
-                lock (jobs) if (jobs.Count > 0) job = jobs.Dequeue();
-                try { job?.Invoke(); }
+                if (!jobs.TryDequeue(out var job)) continue;
+                try { job(); }
                 catch (System.Threading.ThreadAbortException) { throw; }
                 catch (System.Exception e) { UnityEngine.Debug.LogWarning("[CrashWorker] " + e); }
+                System.Threading.Interlocked.Exchange(ref since, Stopwatch.GetTimestamp());
+                System.Threading.Interlocked.Decrement(ref open);
             }
-        }
-    }
-
-    /// <summary>THE FIRST CRASH COSTS NO MORE THAN THE SECOND: where the code is compiled as it is first used (the editor, a
-    /// Mono build), that happens beside the loading screen and not at the first blow. Nothing to do in an IL2CPP build.</summary>
-    public static class CrashWarm
-    {
-        static bool done;
-        /// <summary>For a bench.</summary>
-        public static string Told = "not run";
-        public static void Once()
-        {
-            if (done) return;
-            done = true;
-#if ENABLE_MONO
-            CrashWorker.Do(() =>
-            {
-                int n = 0; long t0 = Stopwatch.GetTimestamp();
-                const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public |
-                                                           System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
-                void Ready(System.Type t)
-                {
-                    foreach (var m in t.GetMethods(all))
-                        if (!m.IsAbstract && !m.ContainsGenericParameters)
-                            try { m.MethodHandle.GetFunctionPointer(); n++; } catch (System.Exception) { }      // (this one compiles it; the run with RuntimeHelpers.PrepareMethod, 12-25, saved nothing)
-                    foreach (var q in t.GetNestedTypes(all)) if (!q.ContainsGenericParameters) Ready(q);
-                }
-                foreach (var t in new[] { typeof(CrashShape), typeof(CrashTraffic), typeof(CrashContact), typeof(CrashBody), typeof(CrashWork), typeof(DentField), typeof(DentRules),
-                                          typeof(CrashDebris), typeof(CrashCost), typeof(CarParts), typeof(DamageLedger), typeof(DamageModel), typeof(DamageRules), typeof(DamageGlass), typeof(DamageLook),
-                                          typeof(LifeSim.Paint), typeof(CarCovers) }) Ready(t);
-                Told = $"{n} methods compiled in {(Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency:0} ms";
-            });
-#endif
         }
     }
 }

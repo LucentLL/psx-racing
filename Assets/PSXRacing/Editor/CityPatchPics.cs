@@ -50,6 +50,13 @@ namespace PSXRacing.EditorTools
             texOf[t] = x; return x;
         }
         static readonly List<Vector2> atPts = new List<Vector2>(); static readonly List<(int k, float y, string who)> atWho = new List<(int, float, string)>();
+        /// <summary>P7P_FROM=150,60 : how far before the line the driver sits, metres (35 and 12 as in the picture job); far enough back is the middle of the block.</summary>
+        static float[] EyesFrom()
+        {
+            var l = new List<float>();
+            foreach (var t in (Environment.GetEnvironmentVariable("P7P_FROM") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) l.Add(float.Parse(t, System.Globalization.CultureInfo.InvariantCulture));
+            return l.Count > 0 ? l.ToArray() : new[] { 35f, 12f };
+        }
         /// <summary>P7P_AT: who laid a triangle over one of the points (the builder's call chain).</summary>
         static void AtHook(object bucket, List<int> tl, int t0)
         {
@@ -270,7 +277,7 @@ namespace PSXRacing.EditorTools
                         for (int tz = Mathf.FloorToInt((np.y - 75f) / T); tz <= Mathf.FloorToInt((np.y + 75f) / T); tz++) for (int tx = Mathf.FloorToInt((np.x - 75f) / T); tx <= Mathf.FloorToInt((np.x + 75f) / T); tx++) L.AddRange(Tile(tx, tz));
                         string stem = Path.Combine(dir, (n < 0 ? "p" + xz[0] + "_" + xz[1] : "n" + n) + (on ? "_on" : "_off")); float topM = float.TryParse(Environment.GetEnvironmentVariable("P7P_TOPM"), System.Globalization.NumberStyles.Float, inv, out var tw) ? tw : 96f; Top(L, np, topM / 1600f, 1600, 900, stem + "_top.ppm"); int k = 0; if (n < 0 || Environment.GetEnvironmentVariable("P7P_EYES") == "0") continue;
                         // P7P_EYES=driver: from the driver's seat, 35 m and 12 m before the line (as the picture job in Unity)
-                        if (Environment.GetEnvironmentVariable("P7P_EYES") == "driver") { foreach (var dv in CityMeshes.SpDriverEyes(map, trims, n, new[] { 35f, 12f }, 4)) Eye(L, dv.eye, dv.look, 58f, 1600, 860, stem + "_" + dv.name + ".ppm"); }
+                        if (Environment.GetEnvironmentVariable("P7P_EYES") == "driver") { foreach (var dv in CityMeshes.SpDriverEyes(map, trims, n, EyesFrom(), 4)) Eye(L, dv.eye, dv.look, 58f, 1600, 860, stem + "_" + dv.name + ".ppm"); }
                         else foreach (int ei in map.nodeEdges[n])
                         {
                             var e = map.edges[ei]; if (e.a == e.b || e.length < 8f) continue; bool atA = e.a == n; float d = Mathf.Min(back, e.length - 1f), s = atA ? d : e.length - d; var tIn = atA ? -e.TangentAt(s) : e.TangentAt(s); var right = new Vector2(tIn.y, -tIn.x);
@@ -286,7 +293,7 @@ namespace PSXRacing.EditorTools
                         if (on) { var b = JunctionSurfaces.AtNode(n); if (CityMeshes.SpSwingTrace != null) { log.Append(CityMeshes.SpSwingTrace); CityMeshes.SpSwingTrace.Clear(); } log.AppendLine($"n{n}: {(b != null && b.survey ? "patched " + CityMeshes.SpKindOf(b.surveyKind) + " " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder")}"); }
                     }
                 }
-                UnityEngine.Object.DestroyImmediate(go); log.Append(HairLog); HairLog.Clear(); log.AppendLine("P7P OK");
+                UnityEngine.Object.DestroyImmediate(go); log.Append(HairLog); HairLog.Clear(); if (Environment.GetEnvironmentVariable("P7P_PLACES") == "1") File.WriteAllLines(Path.Combine(dir, "crosswalk_places.tsv"), new[] { "edge\tnode\troad\tphoto_m\tours_m\tmouth_m\tkind\tway\tlength\tx\tz" }.Concat(CitySignals.ScPlace)); if (CitySignals.SlipCrossOn) { log.AppendLine(CitySignals.ScLine()); foreach (var sl in CitySignals.ScLog) log.AppendLine("  SC " + sl); } log.AppendLine("P7P OK");
             }
             catch (Exception ex) { log.AppendLine("P7P FAILED " + ex); code = 1; }
             File.WriteAllText(Path.Combine(dir, "p7p.txt"), log.ToString()); Debug.Log("[P7P]\n" + log);
