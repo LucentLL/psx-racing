@@ -1382,7 +1382,7 @@ namespace PSXRacing.City
             }
         }
 
-        public static bool WedgeFaceOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WEDGEFACE") == "1";
+        public static bool WedgeFaceOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WEDGEFACE") != "0";
         static readonly Bucket[] buckets = NewBuckets();
         /// <summary>c7roads INVENTORY (editor instrument, null in the game): called after a bucket gains
         /// triangles, with the bucket, its triangle list and the first new index. Editor/CityC7Probe.cs

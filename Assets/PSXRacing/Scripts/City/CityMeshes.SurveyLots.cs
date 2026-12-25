@@ -495,7 +495,7 @@ namespace PSXRacing.City
         /// hangs on the driveway alone: a house's, or a lot's neck up to 12 m wide, is asked of the rules' junction (935 laid); a wider frontage or a
         /// guessed mouth of the DRAWN one. Over the county's photos, 84 places all over the city, 51 of them clear: right at 46; the rules' junction for
         /// all (= A) at 34, the drawn one for all (= B) at 17.</summary>
-        public static bool DriveRulesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") is string dr0 && (dr0 == "1" || dr0 == "A" || dr0 == "B");
+        public static bool DriveRulesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") != "0";
         static readonly bool driveRulesA = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") == "A", driveRulesB = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") == "B";
         /// <summary>Is the mouth surely a driveway: a house's, or a neck of a lot no wider than a double lane (not a row of parking along the walk, not one placed by rule)?</summary>
         static bool SurveyMouthSure(CityMap map, in SurveyMouth m) => driveRulesA || !driveRulesB && (map.lots[m.poly].survey == 2 || (m.flags & 1) == 0 && m.s1 - m.s0 <= 12f);

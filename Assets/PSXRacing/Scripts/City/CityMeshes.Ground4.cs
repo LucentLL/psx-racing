@@ -17,7 +17,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool Ground4On = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUND4") == "1";
+        public static bool Ground4On = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUND4") != "0";
         /// <summary>PSX_CITY_YARDLINE = 1: the three photo-confirmed yards follow the wandering line, not the survey's cells. Not good yet: the yard by I-77 spills
         /// down its bank and shows from the road (-2937,6290).</summary>
         public static bool G4YardLineOn = System.Environment.GetEnvironmentVariable("PSX_CITY_YARDLINE") == "1";
@@ -25,7 +25,7 @@ namespace PSXRacing.City
         /// <summary>PSX_CITY_SOFTEDGE = 1 / 0: the straight cuts that are left. The first two of the photo-confirmed yards end on the wandering line (they
         /// ended as if ruled, 31 and 28 m, on the survey's 64 m cells); the ground a surveyed lot leaves beside a road narrows away from a junction
         /// over 12 m instead of in one step.</summary>
-        public static bool SoftEdgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SOFTEDGE") == "1";
+        public static bool SoftEdgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SOFTEDGE") != "0";
         static bool G4YardLine(int k) => G4YardLineOn || SoftEdgeOn && k < 2;
         static float SoftStripW(CityMap map, CityMap.Edge e, int side, float s, bool ja, bool jb)
         {
@@ -55,12 +55,12 @@ namespace PSXRacing.City
 
         /// <summary>The side of an entrance's ramp stands over the lot beside it by up to 40 cm: a brown face, a wedge from the driver's seat. Over a lot's
         /// asphalt it runs out as asphalt, one in four and two metres at most, on to the lot; the face stays behind it and closes its ends.</summary>
-        static void SkirtLotSlope(CityMap map, Vector3 o, Vector3 P, Vector3 Q, Vector2 nrm, float hP, float hQ)
+        static bool SkirtLotSlope(CityMap map, Vector3 o, Vector3 P, Vector3 Q, Vector2 nrm, float hP, float hQ)
         {
-            if (Mathf.Max(hP, hQ) > 0.8f) return; var m = 0.5f * (P + Q) + o; if (StripLotAt(map, new Vector2(m.x + nrm.x * 0.4f, m.z + nrm.y * 0.4f)) != 1) return;
+            if (Mathf.Max(hP, hQ) > 0.8f) return false; var m = 0.5f * (P + Q) + o; if (StripLotAt(map, new Vector2(m.x + nrm.x * 0.4f, m.z + nrm.y * 0.4f)) != 1) return false;
             Vector3 Foot(Vector3 p, float h) { float run = Mathf.Clamp(4f * h, 0.05f, 2f); float x = p.x + nrm.x * run, z = p.z + nrm.y * run; return new Vector3(x, Mathf.Min(p.y, LatticeY(map, x + o.x, z + o.z) - 0.01f), z); }
             Vector3 P2 = Foot(P, hP), Q2 = Foot(Q, hQ); Vector2 U(Vector3 p) => new Vector2((p.x + o.x) / 12f, (p.z + o.z) / 12f);
-            buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)].Up(P, Q, Q2, P2, U(P), U(Q), U(Q2), U(P2));
+            buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)].Up(P, Q, Q2, P2, U(P), U(Q), U(Q2), U(P2)); return true;
         }
 
         /// <summary>Does a filler lie along this piece of a lot's edge, on its land side?</summary>
