@@ -18,6 +18,7 @@ import county_pavement as cp, survey_lots as sl
 R, STRIP_W, STRIP_L, OVER, NEAR_ROAD, MIN_M2 = 1.5, 0.6, 5.0, 0.04, 60.0, 0.25
 END_W = 1.5      # a lawn or bed that narrows to a point ends, round, where it is this wide (a curb's return of 2.5 ft); a hedge that is narrow all along stays. 0 = off
 ISLE_W = 1.2     # an island with paving all round it and a round spot this wide in it is a real one (a tree, a lamp): its points are rounded, it is never paved over
+BED_M2 = 4.0     # ... and so is a bed of this size with such a round spot that hangs on the next lawn by less than ISLE_W. 0 = off
 
 def read_plan(b):
     o = 4; assert b[:4] == b"PLOT"
@@ -105,6 +106,13 @@ def main():
             isles = [(h, h.buffer(-0.5 * ISLE_W, quad_segs=3).buffer(0.5 * ISLE_W, quad_segs=3)) for h in isles if h.area < 60]
             isles = [(h, c) for h, c in isles if not c.is_empty and h.intersection(gap).area > 0.5 * h.area]
             if isles: gap = gap.difference(shapely.union_all([c for _, c in isles]))
+            if BED_M2 > 0 and not gap.is_empty:      # a bed that is tied to the next lawn by a thread along a wall is no island on the plan, and as real as one
+                U = wide.difference(H).buffer(-0.5 * ISLE_W, quad_segs=3)
+                beds = [q for q in (p.buffer(0.5 * ISLE_W, quad_segs=3) for p in parts(U)) if BED_M2 <= q.area < 60 and q.intersection(gap).area > 0.7 * q.area]
+                if beds: gap = gap.difference(shapely.union_all(beds)); st["beds kept"] += sum(ix * C <= q.centroid.x < ix * C + C and iz * C <= q.centroid.y < iz * C + C for q in beds)
+                for q in beds:
+                    m = q.centroid
+                    if ix * C <= m.x < ix * C + C and iz * C <= m.y < iz * C + C: ISLES.append((m.x, m.y, -q.area))
             for h, c in isles:
                 m = h.representative_point()
                 if ix * C <= m.x < ix * C + C and iz * C <= m.y < iz * C + C: st["islands kept"] += 1; ISLES.append((m.x, m.y, h.area))
