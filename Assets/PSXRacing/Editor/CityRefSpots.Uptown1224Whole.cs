@@ -11,6 +11,82 @@ namespace PSXRacing.EditorTools
 {
     public static partial class CityRefSpots
     {
+        /// <summary>THE NINE TOWERS TWICE, as their tile draws them and as the far skyline does: every triangle with what the shader reads at its corners
+        /// (place, normal, tint, uv, wall), for a comparison without a graphics card (CITYSIM or -nographics; farnear.py). PSX_UP_TILES = tiles,
+        /// PSX_UP_OUT = a file, little-endian: tower, copy (0 tile, 1 far), slot, count, then 3 x 14 numbers a triangle; -1 at the end. Beside it .txt: the towers.</summary>
+        public static void RunUptownFarNear()
+        {
+            var I = CultureInfo.InvariantCulture; const System.Reflection.BindingFlags NP = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+            string at = System.Environment.GetEnvironmentVariable("PSX_UP_TILES"), to = System.Environment.GetEnvironmentVariable("PSX_UP_OUT"); if (System.Environment.GetEnvironmentVariable("PSX_UP_SIM") == "1") typeof(CityPropKit).GetField("BldgAssume")?.SetValue(null, true);
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); CityBuildings.Precompute(map); var said = new StringBuilder();   // (Precompute: the low-rise heights and classes, as the game has them before its skyline)
+            // the far skyline's own choice and mesh
+            var made = System.Activator.CreateInstance(typeof(CitySkyline).GetNestedType("Made", NP), map, trims); var elems = (List<int>)made.GetType().GetField("elems", NP).GetValue(made); var sky = CityMeshes.BuildSkyline(map, trims, elems);
+            using (var w = new BinaryWriter(File.Create(to)))
+            {
+                void Put(int tower, int copy, int slot, Mesh m, Vector3 off, IList<int> tri, List<Vector4> fac)
+                {
+                    if (tri.Count == 0) return; var v = m.vertices; var nn = m.normals; var c = m.colors32; var uv = m.uv; w.Write(tower); w.Write(copy); w.Write(slot); w.Write(tri.Count / 3);
+                    foreach (int k in tri)
+                    {
+                        var p = v[k] + off; var n = nn.Length == v.Length ? nn[k] : Vector3.zero; var q = c.Length == v.Length ? c[k] : new Color32(128, 128, 128, 0); var u = uv.Length == v.Length ? uv[k] : Vector2.zero; var g = fac.Count == v.Length ? fac[k] : Vector4.zero;
+                        foreach (float x in new[] { p.x, p.y, p.z, n.x, n.y, n.z, q.r * 65536f + q.g * 256f + q.b, q.a, u.x, u.y, g.x, g.y, g.z, g.w }) w.Write(x);
+                    }
+                }
+                var facS = new List<Vector4>(); sky.mesh.GetUVs(1, facS);
+                for (int n = 1; n <= UptownFacades.Towers; n++)
+                {
+                    int host = System.Array.FindIndex(map.footprints, x => !(x.part && x.outline >= 0) && UptownFacades.Tower(x) == n); if (host < 0) { said.Append($"tower {n}: not on the map\n"); continue; }
+                    var f = map.footprints[host]; var own = new HashSet<int> { host }; for (int i = 0; i < map.footprints.Length; i++) if (map.footprints[i].part && map.footprints[i].outline == host) own.Add(i);
+                    float foot = CityElevation.GroundY(map, f.centre.x, f.centre.y); var far = new int[sky.slots.Length]; int farElems = 0;
+                    for (int s = 0; s < sky.slots.Length; s++)
+                    {
+                        var tri = new List<int>(); for (int e = 0; e < elems.Count; e++) if (own.Contains(elems[e])) { if (s == 0) farElems++; for (int k = 0; k < sky.ranges[s][e * 2 + 1]; k++) tri.Add(sky.indices[s][sky.ranges[s][e * 2] + k]); }
+                        Put(n, 1, (int)sky.slots[s], sky.mesh, Vector3.zero, tri, facS); far[s] = tri.Count / 3;
+                    }
+                    // its tile, and the tiles it reaches into: its own number, and what has none within four meters of its walls
+                    bool At(Vector3 p) { foreach (int i in own) { var q = map.footprints[i].pts; bool inside = false; var P = new Vector2(p.x, p.z); for (int a = 0, b = q.Length - 1; a < q.Length; b = a++) { if ((q[a].y > P.y) != (q[b].y > P.y) && P.x < (q[b].x - q[a].x) * (P.y - q[a].y) / (q[b].y - q[a].y) + q[a].x) inside = !inside; var d = q[a] - q[b]; float t = Mathf.Clamp01(Vector2.Dot(P - q[b], d) / Mathf.Max(d.sqrMagnitude, 1e-6f)); if ((P - q[b] - d * t).sqrMagnitude < 16f) return true; } if (inside) return true; } return false; }
+                    int near = 0; int tx = Mathf.FloorToInt(f.centre.x / CityMeshes.TileSize), tz = Mathf.FloorToInt(f.centre.y / CityMeshes.TileSize);
+                    for (int z = tz - 1; z <= tz + 1; z++) for (int x = tx - 1; x <= tx + 1; x++)
+                        {
+                            if (!File.Exists(CityTileCache.PathOf(at, x, z))) continue; var d = CityTileCache.Read(at, x, z, false); if (d == null || d.error != null) throw new System.Exception($"tile {x},{z}: {d?.error}"); var tm = CityTileCache.Apply(d); var m = tm.buildings; if (m == null) continue;
+                            var v = m.vertices; var fac = new List<Vector4>(); m.GetUVs(1, fac); bool has = fac.Count == v.Length;
+                            for (int s = 0; s < m.subMeshCount; s++)
+                            {
+                                var all = m.GetTriangles(s); var tri = new List<int>();
+                                for (int i = 0; i + 2 < all.Length; i += 3)
+                                {
+                                    var g = has ? fac[all[i]] : Vector4.zero; bool wall = has && tm.buildingSlots[s] == CityMeshes.Slot.FacadeGlass && g.z > -3900f && g.w >= 4095f;
+                                    if (wall ? Mathf.FloorToInt((g.w + 0.5f) / 4096f) != n : !At((v[all[i]] + v[all[i + 1]] + v[all[i + 2]]) / 3f + tm.origin)) continue; tri.Add(all[i]); tri.Add(all[i + 1]); tri.Add(all[i + 2]);
+                                }
+                                Put(n, 0, (int)tm.buildingSlots[s], m, tm.origin, tri, fac); near += tri.Count / 3;
+                            }
+                        }
+                    said.Append(string.Format(I, "tower {0} at {1:0.00} {2:0.00} ground {3:0.00} height {4:0.00} parts {5} landmark {6} style {7}: tile {8} triangles, far copy {9} of {10} pieces, {11}\n", n, f.centre.x, f.centre.y, foot, f.h, own.Count - 1, f.landmark, f.style, near, string.Join(" + ", far), farElems, string.Join(" ", f.pts.Select(p => string.Format(I, "{0:0.0},{1:0.0}", p.x, p.y)))));
+                }
+                w.Write(-1);
+            }
+            // THE WHOLE SKYLINE: which buildings wear another wall far away than near (the lower buildings' far copies go through the tiles' own choice, so they are the
+            // measure), and which parts of a tower nobody draws far away (under 45 m: not the skyline, and not the lower buildings either)
+            var census = new StringBuilder(); var sv = sky.mesh.vertices; var sc = sky.mesh.colors32; var po = new CityMeshes.ProxyOut(); int fs0 = System.Array.IndexOf(sky.slots, CityMeshes.Slot.FacadeGlass), looked = 0; var inSky = new HashSet<int>(elems); var partOf = new HashSet<int>(elems.Where(q => map.footprints[q].part).Select(q => map.footprints[q].outline));
+            (int col, Color32 c, float m2) Most(Dictionary<Color32, float> by) { if (by.Count == 0) return (-1, default, 0f); var b = by.OrderByDescending(q => q.Value).First(); return ((b.Key.a >> 5) + 8 * (b.Key.r & 1), b.Key, by.Values.Sum()); }
+            for (int e = 0; e < elems.Count; e++)
+            {
+                float foot = CityElevation.GroundY(map, map.footprints[elems[e]].centre.x, map.footprints[elems[e]].centre.y);   // (the skirts under the ground do not count)
+                var a = new Dictionary<Color32, float>(); var b = new Dictionary<Color32, float>(); void Add(Dictionary<Color32, float> by, Color32 c, Vector3 p, Vector3 q, Vector3 r) { by.TryGetValue(c, out float was); float hi = Mathf.Max(p.y, q.y, r.y), lo = Mathf.Min(p.y, q.y, r.y); by[c] = was + Vector3.Cross(q - p, r - p).magnitude * 0.5f * Mathf.Clamp01((hi - foot) / Mathf.Max(hi - lo, 0.01f)); }
+                for (int k = sky.ranges[fs0][e * 2], n = k + sky.ranges[fs0][e * 2 + 1]; k < n; k += 3) { int i = sky.indices[fs0][k]; Add(a, sc[i], sv[i], sv[sky.indices[fs0][k + 1]], sv[sky.indices[fs0][k + 2]]); }
+                po.Clear(); CityMeshes.EmitProxy(map, trims, elems[e], po, Vector2.zero); var t = po.t[(int)CityMeshes.Slot.FacadeGlass]; if (t != null) for (int k = 0; k + 2 < t.Count; k += 3) Add(b, po.v[t[k]].col, po.v[t[k]].pos, po.v[t[k + 1]].pos, po.v[t[k + 2]].pos);
+                var A = Most(a); var B = Most(b); if (A.col < 0 || B.col < 0) continue; looked++; var f = map.footprints[elems[e]]; float only = b.Where(q => !a.ContainsKey(q.Key)).Sum(q => q.Value) / Mathf.Max(b.Values.Sum(), 1f); if (only < 0.1f) continue;
+                census.Append(string.Format(I, "look {0} at {1:0} {2:0} height {3:0} from_uptown {4:0} use {5} far {6}:{7},{8},{9} near {10}:{11},{12},{13} other {14:0.00}\n", elems[e], f.centre.x, f.centre.y, f.h, (f.centre - map.uptown).magnitude, f.use, A.col, A.c.r, A.c.g, A.c.b, B.col, B.c.r, B.c.g, B.c.b, only));
+            }
+            for (int i = 0; i < map.footprints.Length; i++)
+            {
+                var f = map.footprints[i]; if (!f.part || f.outline < 0 || inSky.Contains(i) || f.hidden || f.propKind != 0 || f.h < 12f) continue; var host = map.footprints[f.outline]; bool drawn = inSky.Contains(f.outline); if (!drawn && !partOf.Contains(f.outline)) continue;
+                float area = 0f; for (int a = 0, b = f.pts.Length - 1; a < f.pts.Length; b = a++) area += f.pts[b].x * f.pts[a].y - f.pts[a].x * f.pts[b].y; census.Append(string.Format(I, "part {0} of {1} at {2:0} {3:0} from {4:0} to {5:0} plan {6:0} from_uptown {7:0} outline_drawn {8} outline_height {9:0}\n", i, f.outline, f.centre.x, f.centre.y, f.minH, f.h, Mathf.Abs(area) * 0.5f, (f.centre - map.uptown).magnitude, drawn, host.h));
+            }
+            census.Append(string.Format(I, "looked {0} of {1} pieces, the skyline's mesh {2} triangles\n", looked, elems.Count, sky.triangles)); File.WriteAllText(to + ".census.txt", census.ToString());
+            File.WriteAllText(to + ".txt", said.ToString()); System.Console.WriteLine("[UptownFarNear]\n" + said); Debug.Log("[UptownFarNear]\n" + said);
+        }
+
         /// <summary>UPTOWN IN THE WHOLE CITY (uptown-1224, for PC144): the map with its heights, the far copies (CitySkyline, CityProxies) and a
         /// bake's own tiles four out each way, as the PC game stands. Edit mode on the card, silent, no trees.
         ///   PSX_UP_TILES = the bake (only read)   PSX_UP_TAG   PSX_UP_JOBS = jobs one after the other, "kind@..;kind@..":
@@ -54,11 +130,13 @@ namespace PSXRacing.EditorTools
                 Say($"city up; tier {UptownFacades.Tier} on {SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}");
                 if (UptownFacades.Tier != 2) throw new System.Exception("the HD wall arrays are not on (kit staged? PSX_HD=1?)");
 
-                var up = new HashSet<Vector2Int>();
+                var up = new HashSet<Vector2Int>(); var files = Directory.GetFiles(bake, "t*_*.bin");
+                var few = files.Length > 100 ? null : new HashSet<Vector2Int>(files.Select(x => Path.GetFileNameWithoutExtension(x).Substring(1).Split('_')).Select(q => new Vector2Int(int.Parse(q[0], I), int.Parse(q[1], I))));
                 void Stand(Vector3 eye)
                 {
                     int cx = Mathf.FloorToInt(eye.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(eye.z / CityMeshes.TileSize); var want = new HashSet<Vector2Int>();
                     for (int z = cz - Ring; z <= cz + Ring; z++) for (int x = cx - Ring; x <= cx + Ring; x++) want.Add(new Vector2Int(x, z));
+                    if (few != null) want = few;   // (a folder of a few tiles stands whole, once)
                     if (want.SetEquals(up)) return;
                     foreach (var t in up) CityTileFade.TileDown(t.x, t.y); world.DropFiles(); up.Clear(); int n = 0;
                     foreach (var t in want)
@@ -129,7 +207,6 @@ namespace PSXRacing.EditorTools
                         // the line where a tile's walls give way to the far copy, as PSX/Lit has it
                         At(TimeOfDay.Night); cam.transform.position = new Vector3(from.x, 250f, from.y); world.RefreshSkyline(cam); float line = Mathf.Min(Shader.GetGlobalFloat("_PSXFogNear"), cam.farClipPlane * 0.997f - 30f);
                         Say($"a tile hands its walls over {line:0} m from the eye");
-                        string[] roads = { "Tryon", "I-277", "Independence", "I-77", "Trade", "Morehead", "Graham", "Mint", "College", "Davidson", "7th", "Central", "South Boulevard", "Wilkinson", "Freedom" };
                         bool There(Vector2 p) => File.Exists(CityTileCache.PathOf(bake, Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize)));
                         var tried = new List<(float cos, CityMap.Footprint f, int tower, Vector2 p, Vector2 t, string road)>();
                         foreach (var f in map.footprints)
@@ -137,7 +214,7 @@ namespace PSXRacing.EditorTools
                             int n = f.part && f.outline >= 0 ? 0 : UptownFacades.Tower(f); if (n == 0) continue;
                             foreach (var e in map.edges)
                             {
-                                if (e.name == null || e.link || !roads.Any(r => e.name.IndexOf(r, System.StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                                if (string.IsNullOrEmpty(e.name) || e.link || e.tunnel) continue;
                                 for (float a = 5f; a < e.length; a += 8f)
                                 {
                                     var p = e.PointAt(a); float d = (f.centre - p).magnitude; if (d < line + 10f || d > line + 20f) continue;
@@ -146,17 +223,34 @@ namespace PSXRacing.EditorTools
                             }
                         }
                         Say($"{tried.Count} places on a road with a tower {line + 10f:0} to {line + 20f:0} m ahead"); int views = int.Parse(job[1], I), v = 0, looked = 0; var had = new HashSet<string>(); var hadTower = new HashSet<int>(); var asked = new HashSet<string>();
-                        foreach (var x in tried.OrderByDescending(x => x.cos + (x.road.Contains("Tryon") ? 0.05f : 0f)))
+                        // how much of the tower is in sight from there: rays to seven heights and five places across it
+                        float Seen(Vector3 eye, CityMap.Footprint f, float foot)
                         {
-                            if (v >= views || looked >= 12) break; if (had.Contains(x.road) || hadTower.Contains(x.tower) || !asked.Add(x.road + x.tower)) continue; looked++;
+                            int n = 0; var to = new Vector3(f.centre.x - eye.x, 0f, f.centre.y - eye.z).normalized; var across = new Vector3(to.z, 0f, -to.x);
+                            for (int i = 0; i < 7; i++) for (int k = -2; k <= 2; k++)
+                                {
+                                    var at = new Vector3(f.centre.x, foot + f.h * (0.35f + 0.1f * i), f.centre.y) + across * (k * 7f);
+                                    if (!Physics.Raycast(eye, at - eye, out var hit, 1500f) || (new Vector2(hit.point.x, hit.point.z) - f.centre).magnitude < 70f) n++;
+                                }
+                            return n / 35f;
+                        }
+                        var good = new List<(float seen, float cos, CityMap.Footprint f, int tower, Vector2 q, Vector2 t, string road, Vector3 eye, Vector3 near, float foot)>();
+                        var wish = Env("TOWERS", "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(q => int.Parse(q, I)).ToList(); int Rank(int tower) { int k = wish.IndexOf(tower); return k < 0 ? 99 : k; }   // PSX_UP_TOWERS=8,5,1: these first
+                        foreach (var x in tried.OrderBy(x => wish.Count == 0 || Rank(x.tower) < 99 ? 0 : 1).ThenByDescending(x => x.cos))
+                        {
+                            if (looked >= (few != null ? 600 : 12)) break; if (few == null && !asked.Add(x.road + x.tower)) continue; looked++;
                             var q = x.p + new Vector2(x.t.y, -x.t.x) * 3f; Stand(new Vector3(q.x, 0f, q.y)); if (!Ground(q, out float y) || !Ground(x.f.centre + (x.p - x.f.centre).normalized * 60f, out float foot)) continue;
-                            var eye = new Vector3(q.x, y + 1.6f, q.y); var top = new Vector3(x.f.centre.x, foot + x.f.h * 0.7f, x.f.centre.y);
-                            if (Physics.Raycast(eye, top - eye, out var hit, 1500f) && (new Vector2(hit.point.x, hit.point.z) - x.f.centre).magnitude > 80f) { Say($"tower {x.tower} from {x.road}: something stands before it"); continue; }
-                            var near = eye + new Vector3(x.t.x, 0f, x.t.y) * 85f; if (Ground(new Vector2(near.x, near.z), out float yn) && Mathf.Abs(yn - y) < 12f) near.y = yn + 1.6f;
-                            if (Physics.Linecast(eye, near) || Physics.Raycast(near, Vector3.up, 60f)) { Say($"tower {x.tower} from {x.road}: the road bends away or runs under something"); continue; }
+                            var eye = new Vector3(q.x, y + 1.6f, q.y); var near = eye + new Vector3(x.t.x, 0f, x.t.y) * 85f; if (Ground(new Vector2(near.x, near.z), out float yn) && Mathf.Abs(yn - y) < 12f) near.y = yn + 1.6f;
+                            if (Physics.Linecast(eye, near) || Physics.Raycast(near, Vector3.up, 60f) || Physics.Raycast(eye, Vector3.up, 60f)) continue;
+                            float seen = Mathf.Min(Seen(eye, x.f, foot), Seen(near, x.f, foot)); if (seen > 0.25f) good.Add((seen, x.cos, x.f, x.tower, q, x.t, x.road, eye, near, foot));
+                        }
+                        Say($"{looked} places looked at, {good.Count} with a free road and a tower in sight");
+                        foreach (var x in good.OrderBy(x => Rank(x.tower)).ThenByDescending(x => x.seen + 0.5f * x.cos))
+                        {
+                            if (v >= views) break; if (had.Contains(x.road) || hadTower.Contains(x.tower)) continue; Stand(new Vector3(x.q.x, 0f, x.q.y)); var q = x.q; var eye = x.eye; var near = x.near; float foot = x.foot;
                             had.Add(x.road); hadTower.Add(x.tower); v++; var go3 = new Vector3(x.t.x, 0f, x.t.y); var rot = Quaternion.LookRotation(new Vector3(x.t.x, 0.10f, x.t.y));
                             var tile = new Vector2Int(Mathf.FloorToInt(x.f.centre.x / CityMeshes.TileSize), Mathf.FloorToInt(x.f.centre.y / CityMeshes.TileSize)); var walls = world.transform.Find($"Tile_{tile.x}_{tile.y}/Buildings").GetComponent<Renderer>();
-                            Say($"VIEW arr{v}: tower {x.tower} (tile {tile.x},{tile.y}) from {x.road}, {(x.f.centre - q).magnitude:0} m ahead at the first of the ten frames");
+                            Say($"VIEW arr{v}: tower {x.tower} (tile {tile.x},{tile.y}) from {x.road}, {(x.f.centre - q).magnitude:0} m ahead at the first of the ten frames, {x.seen * 100f:0} % of it in sight, {Mathf.Acos(x.cos) * Mathf.Rad2Deg:0} degrees beside the road");
                             void Share(float s, bool own) { CityTileFade.Set(tile.x, tile.y, CityTileFade.R, s); CityTileFade.Set(tile.x, tile.y, CityTileFade.G, own ? s : 1f); CityTileFade.Tick(); world.Skyline.LiveVersion++; }
                             foreach (var h in hours)
                             {
@@ -178,7 +272,7 @@ namespace PSXRacing.EditorTools
                                 }
                             }
                         }
-                        if (v < views) Say($"only {v} of {views} views have a free sight");
+                        if (v < views) Say($"only {v} of {views} views");
                         UptownFacades.Look = true; UpLook();
                     }
                     else throw new System.Exception("no such job: " + job[0]);
