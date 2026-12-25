@@ -22,6 +22,7 @@ namespace PSXRacing
             vh.Clear();
             LastVerts = 0;
             if (owner == null || owner.car == null) return;
+            owner.StripRoads(vh);
             owner.RimMarks(vh);
             owner.Rivals(vh);
             owner.Arrow(vh);

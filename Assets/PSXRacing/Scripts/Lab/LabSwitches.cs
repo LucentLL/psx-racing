@@ -1012,6 +1012,14 @@ namespace PSXRacing
                 env = new[] { "PSX_ROADUV2" }, requires = "TunnelHeadlights.On",
             });
             // lure3c 12-03: Lake Lure round 3, matched to the owner's 2022 dash-cam video (all build-time, the Lake Lure stage only)
+            // dragstrip-1225 (owner 12-25: a sanctioned drag strip to drive to): DragStrip.cs
+            Register(new LabRow
+            {
+                id = "dragstrip", group = LabGroup.World, name = "DRAG STRIP IN CONCORD", when = LabWhen.NextLoad, pcOnly = true, option = true,
+                def = () => false,
+                look = "Charlotte, northeast: a quarter-mile strip off the boulevard, with its pits, stands and return road. Changes with the next load of the city.",
+                env = new[] { "PSX_DRAGSTRIP" }, members = new[] { "DragStrip.On" },
+            });
             Register(new LabRow
             {
                 id = "lurevideo", group = LabGroup.World, name = "LAKE LURE: THE 2022 VIDEO", when = LabWhen.BuiltIn,
