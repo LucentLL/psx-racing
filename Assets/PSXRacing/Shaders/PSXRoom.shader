@@ -43,6 +43,7 @@ Shader "PSX/Room"
         _LMOn ("Baked light present", Float) = 0
         _MirrorK ("Floor mirror (0 none)", Range(0,1)) = 0
         _MirrorBlur ("Floor mirror blur, mips", Range(0,6)) = 1.5
+        _Outside ("Ground outside: the lamps out there light it", Range(0,1)) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
     // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
@@ -64,6 +65,7 @@ Shader "PSX/Room"
         float _LMOn;
         float _MirrorK;
         float _MirrorBlur;
+        float _Outside;
         float _MainTexRaw;
     CBUFFER_END
     ENDCG
@@ -81,6 +83,7 @@ Shader "PSX/Room"
             #include "UnityCG.cginc"
             #include "PSXTexDecode.cginc"
             #include "PSXTone.cginc"
+            #include "PSXRoomOut.cginc"
 
             sampler2D _MainTex, _BumpMap, _MetalTex, _AOTex, _EmitTex, _LMDay, _LMLamp, _WearTex;
 
@@ -258,6 +261,7 @@ Shader "PSX/Room"
                 float3 fill = _Fill * (_RoomLamp.rgb + 0.3 * _RoomDay.rgb);
                 light += _LMOn * fill * fill / max(fill + light, 1e-4);
                 light *= ao * CarOver(i.wpos, Ng);
+                if (_Outside > 0.5) light += RoomOutside(i.wpos);
 
                 float3 albedo = tex.rgb * (1.0 - metal);
                 float3 F0 = lerp(0.04, tex.rgb, metal);
