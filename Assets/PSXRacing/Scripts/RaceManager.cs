@@ -850,7 +850,7 @@ namespace PSXRacing
             lastRespawnAt[car] = path.GetPoint(start);
             for (int round = look ? 0 : 2; round <= 2; round++)
             {
-            if (round == 1 && ai.RejoinWait())
+            if (look && round > 0 && ai.RejoinWait(round == 1))
             {
                 if (heldBefore) { lastRespawn[car] = before; lastRespawnAt[car] = beforeAt; }
                 else { lastRespawn.Remove(car); lastRespawnAt.Remove(car); }
@@ -883,13 +883,14 @@ namespace PSXRacing
                     }
                     if (own) p.nearestIdx = idx;
                 }
-                if (look) ai.Rejoined();
-                SayPutBack(car, idx, ai != null ? ai.LastRecoveryWhy : "reset");
+                bool coming = look && round == 2 && AIDriver.RejoinDanger(car, path, idx, at) > 0;
+                if (look) ai.Rejoined(coming);
+                SayPutBack(car, idx, (ai != null ? ai.LastRecoveryWhy : "reset") + (look && ai.RejoinLastS > 0.05f ? $", waited {ai.RejoinLastS:0.0} s" : "") + (coming ? ", no gap" : ""));
                 Respawned?.Invoke(car, step, lat);
                 return true;
             }
             }
-            if (look) ai.Rejoined();
+            if (look) ai.Rejoined(false);
 
             // Seated on the waypoint itself — the road datum, RoadLift under the
             // tarmac, so the car lands 0.28 m over it. ResetTo's own probe from
@@ -897,6 +898,7 @@ namespace PSXRacing
             // crossing overhead, or the hillside over a tunnel.
             car.ResetTo(path.GetPoint(start), path.GetRotation(start), seated: true);
             if (p != null && own) p.nearestIdx = start;
+            SayPutBack(car, start, (ai != null ? ai.LastRecoveryWhy : "reset") + ", no room anywhere near");
             Respawned?.Invoke(car, -1, lat);
             return true;
         }

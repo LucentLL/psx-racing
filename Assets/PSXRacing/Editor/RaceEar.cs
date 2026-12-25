@@ -33,7 +33,18 @@ namespace PSXRacing.EditorTools
             foreach (var c in cars) if (c != null && c.GetComponent<RaceEarOnCar>() == null) { var e = c.gameObject.AddComponent<RaceEarOnCar>(); if (e == null) { RacePlayCheck.Note("  EARS: Unity would not attach them"); return; } e.car = c; e.rb = c.Body; }
         }
         static bool Ground(string s) => s.StartsWith("Road") || s.StartsWith("Ground") || s.StartsWith("Terrain") || s.Contains("Curb") || s.Contains("Walk") || s.Contains("Shoulder") || s.Contains("Verge");
-        void OnCollisionEnter(Collision c) => Hear(c);
+        void OnCollisionEnter(Collision c)
+        {
+            // every meeting with a wall, rail, post or tree: how fast, and how square (0 = along it, 90 = straight in)
+            if (rb != null && c.collider != null && c.contactCount > 0 && c.rigidbody == null && !Ground(c.collider.name))
+            {
+                walls++; Vector3 n = c.GetContact(0).normal, v = -c.relativeVelocity, p = c.GetContact(0).point; if (c.relativeVelocity.sqrMagnitude < 0.01f) v = rb.linearVelocity;
+                float sp = v.magnitude, ang = sp > 0.1f ? Mathf.Asin(Mathf.Clamp01(Mathf.Abs(Vector3.Dot(v, n)) / sp)) * Mathf.Rad2Deg : 0f;
+                if (wallLines.Count < 25) wallLines.Add($"{Time.time:0.0} s {c.collider.name} at x {p.x:0.0} y {p.y:0.0} z {p.z:0.0}: {sp * 3.6f:0} km/h, {ang:0} deg, push {c.impulse.magnitude / Mathf.Max(1f, rb.mass):0.0} m/s");
+            }
+            Hear(c);
+        }
+        int walls; readonly List<string> wallLines = new List<string>();
         void OnCollisionStay(Collision c) => Hear(c);
         void Hear(Collision c)
         {
@@ -63,6 +74,7 @@ namespace PSXRacing.EditorTools
 
         public static void Report(IEnumerable<CarController> cars)
         {
+            foreach (var c in cars) { var e = c != null ? c.GetComponent<RaceEarOnCar>() : null; if (e != null && e.walls > 0) RacePlayCheck.Note($"  WALL TOUCHES {c.name}: {e.walls} | " + string.Join(" | ", e.wallLines)); }
             int g = 0, gh = 0, t = 0; var deep = new float[4]; var where = new string[4]; var secs = new float[4]; float worst = 0f, gap = 0f; string at = ""; var thr = new StringBuilder();
             foreach (var c in cars)
             {

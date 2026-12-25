@@ -485,6 +485,8 @@ namespace PSXRacing.EditorTools
         static void Quiet()
         {
             foreach (var cam in FindObjectsByType<Camera>(FindObjectsSortMode.None)) cam.enabled = false;
+            // (12-25) the paint's reflections draw by themselves: 1.5 MB of log a second
+            foreach (var cr in FindObjectsByType<CarReflections>(FindObjectsSortMode.None)) cr.enabled = false;
         }
 
         RaceManager Live()

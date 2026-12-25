@@ -11,13 +11,14 @@ namespace PSXRacing
     ///
     /// Behind PSX_AI_REJOIN: a station counts only when every racer coming towards it could still stop (the player's car too),
     /// and the traffic behind it as well. When no station is free of that, the rival stays where it is and asks again four times
-    /// a second, up to <see cref="RejoinHoldS"/>; then racers alone count, then the old rule. The player's own reset is not touched.
+    /// a second: up to <see cref="RejoinHoldS"/> with the traffic, up to <see cref="RejoinRacersS"/> for the racers alone (a field goes past in
+    /// that), then the old rule: no car stands there for good. The player's own reset is not touched.
     /// </summary>
     public partial class AIDriver
     {
         public static bool RejoinOn = AIRoadGrip.Switch("PSX_AI_REJOIN", false);
         /// <summary>How long a rival may wait beside or on the road for a gap (s), and how often it asks.</summary>
-        const float RejoinHoldS = 6f, RejoinAgainS = 0.25f;
+        const float RejoinHoldS = 6f, RejoinRacersS = 12f, RejoinAgainS = 0.25f;
         /// <summary>What the car behind needs: its reaction (s), its braking (m/s2, a traffic car less), and room left over (m).</summary>
         const float RejoinReactS = 0.9f, RejoinBrake = 6.5f, RejoinTrafficBrake = 5f, RejoinRoomM = 10f;
 
@@ -25,6 +26,10 @@ namespace PSXRacing
         /// <summary>For the harness: how often a rival waited for a gap, and how long in all (s).</summary>
         public int RejoinWaits { get; private set; }
         public float RejoinWaitedS { get; private set; }
+        /// <summary>The longest of them, the last one, and how often it was set down with somebody coming after all (nothing free in <see cref="RejoinRacersS"/>).</summary>
+        public float RejoinLongestS { get; private set; }
+        public float RejoinLastS { get; private set; }
+        public int RejoinForced { get; private set; }
 
         /// <summary>A wait is on and it is time to ask again. Off again when the car has got itself going meanwhile.</summary>
         bool RejoinDue(float speed, float alignment, bool flipped)
@@ -34,20 +39,22 @@ namespace PSXRacing
             return Time.time >= rejoinNext;
         }
 
-        /// <summary>RaceManager.RespawnOn found no station nobody is coming to: true = wait, false = it has waited long enough.</summary>
-        internal bool RejoinWait()
+        /// <summary>RaceManager.RespawnOn found no station nobody is coming to: true = wait, false = it has waited long enough.
+        /// <paramref name="racersToo"/>: true while traffic counts as well; afterwards the racers alone, a field long.</summary>
+        internal bool RejoinWait(bool racersToo)
         {
             float now = Time.time;
             if (rejoinSince < 0f) { rejoinSince = now; RejoinWaits++; }
-            if (now - rejoinSince >= RejoinHoldS) return false;
+            if (now - rejoinSince >= (racersToo ? RejoinHoldS : RejoinRacersS)) return false;
             rejoinNext = now + RejoinAgainS;
             return true;
         }
 
         /// <summary>It is back on the road.</summary>
-        internal void Rejoined()
+        internal void Rejoined(bool forced)
         {
-            if (rejoinSince >= 0f) RejoinWaitedS += Time.time - rejoinSince;
+            RejoinLastS = rejoinSince >= 0f ? Time.time - rejoinSince : 0f;
+            RejoinWaitedS += RejoinLastS; RejoinLongestS = Mathf.Max(RejoinLongestS, RejoinLastS); if (forced) RejoinForced++;
             rejoinSince = -1f;
         }
 

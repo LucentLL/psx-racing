@@ -379,6 +379,41 @@ namespace PSXRacing.EditorTools
 
         /// <summary>Every camera off, twice a second (the replay's and the
         /// HUD overlay's come and go).</summary>
+        IEnumerator FlipOne()
+        {
+            // PSX_RACE_FLIPONE=40: 40 s after the green the leading rival lies on its roof on the road with the whole field behind
+            // it (what a flip does to it): how long until it drives again, where it is put back, who hits it there
+            if (!float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_FLIPONE") ?? "", out float at) || at <= 0f) yield break;
+            yield return new WaitForSeconds(at);
+            CarController who = null; float best = -1f;
+            foreach (var c in rm.allCars)
+            {
+                var p = c != null && c != rm.playerCar ? rm.GetProgress(c) : null;
+                if (p != null && !p.retired && !p.finished && p.progress > best) { best = p.progress; who = c; }
+            }
+            if (who == null) yield break;
+            yield return new WaitForFixedUpdate();
+            var rb = who.Body; var ai = who.GetComponent<AIDriver>(); var resp = who.GetComponent<CollisionResponder>();
+            rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.position += Vector3.up * 1.3f; rb.rotation = rb.rotation * Quaternion.Euler(0f, 0f, 180f);
+            float t = Time.time, back = -1f, going = -1f; int hits0 = resp != null ? resp.HardHits : 0; Vector3 lay = rb.position, last = rb.position;
+            string near = "", hit = ""; int waits0 = ai != null ? ai.RejoinWaits : 0, forced0 = ai != null ? ai.RejoinForced : 0;
+            RacePlayCheck.Note($"FLIP CHECK {who.name}: the leader on its roof at {t - t0:0} s, wp {rm.path.NearestIndex(rb.position)}, PUT BACK WHEN THE ROAD IS CLEAR {(AIDriver.RejoinOn ? "ON" : "off")}");
+            while (Time.time - t < 60f && (going < 0f || Time.time - going < 6f))
+            {
+                yield return new WaitForFixedUpdate();
+                if (back < 0f && who.transform.up.y > 0.8f && (rb.position - last).magnitude > 1.2f + rb.linearVelocity.magnitude * Time.fixedDeltaTime * 2f)
+                {
+                    back = Time.time;
+                    float d = float.MaxValue; foreach (var o in rm.allCars) if (o != null && o != who && o.Body != null) { float dd = (o.Body.position - rb.position).magnitude; if (dd < d) { d = dd; near = $"{o.name} {dd:0} m away at {o.Body.linearVelocity.magnitude * 3.6f:0} km/h"; } }
+                }
+                if (hit.Length == 0 && resp != null && resp.HardHits > hits0) hit = $"HIT HARD {Time.time - t:0.0} s after the flip ({resp.WorstHit:0.0} m/s into {resp.WorstHitWhat})";
+                if (going < 0f && who.transform.up.y > 0.7f && rb.linearVelocity.magnitude > 8f) going = Time.time;
+                if (ai != null && ai.Retired) break;
+                last = rb.position;
+            }
+            RacePlayCheck.Note($"FLIP CHECK {who.name}: {(back > 0f ? $"put back after {back - t:0.0} s, nearest {near}" : "NOT put back")}; {(going > 0f ? $"driving again after {going - t:0.0} s" : "NOT driving again in 60 s")}; waits for a gap {(ai != null ? ai.RejoinWaits - waits0 : 0)} (the last {(ai != null ? ai.RejoinLastS : 0f):0.0} s), set down with somebody coming {(ai != null ? ai.RejoinForced - forced0 : 0)}; {(hit.Length > 0 ? hit : "not hit")}{(ai != null && ai.Retired ? "; RETIRED" : "")}");
+        }
+
         IEnumerator CamerasOff()
         {
             while (true)
@@ -618,6 +653,7 @@ namespace PSXRacing.EditorTools
                 }
                 return false;
             }
+            StartCoroutine(FlipOne());
             while (Time.time - t0 < seconds &&
                    (rm.State == RaceManager.RaceState.Racing || (toFinish && RivalsRunning())))
             {
