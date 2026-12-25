@@ -85,7 +85,7 @@ namespace PSXRacing.EditorTools
                         }
                         foreach (var hs in Env("PSX_ENV_HOURS", "2,4,6").Split(','))
                         {
-                            CarViewer.PreviewHour = int.Parse(hs.TrimEnd('c')); CarViewer.PreviewCover = hs.EndsWith("c") ? 1f : 0f;
+                            CarViewer.PreviewSeason = (int)System.Enum.Parse(typeof(Season), Env("PSX_ENV_SEASON", "Winter")); CarViewer.PreviewHour = int.Parse(hs.TrimEnd('c')); CarViewer.PreviewCover = hs.EndsWith("c") ? 1f : 0f;
                             foreach (Transform c in panel) Object.DestroyImmediate(c.gameObject);
                             v.AttachStudio(panel);
                             v.RenderNow();
@@ -197,6 +197,7 @@ namespace PSXRacing.EditorTools
                 }
                 st.activeCar = st.cars[0].id;
                 st.money = 24000;
+                st.blInvited = true;   // (the rivals' page has a stage)
                 CarMarket.RefreshLot(st);
                 var which = Env("PSX_ENV_PAGES", "dealer,viewing,service,site").Split(',');
                 foreach (var hs in Env("PSX_ENV_HOURS", "2,6").Split(','))
