@@ -324,7 +324,7 @@ namespace PSXRacing.LifeSim
                 Row(i == 0 ? "TAKES IT NOW" : "", more ? "+ " + (can.Count - i) + " MORE OF YOUR CARS" : LifeRules.ShortName(can[i]).ToUpperInvariant() + " - " + plan.what.ToUpperInvariant(), MenuKit.Good);
                 if (more) break;
             }
-            CdAction("Btn_fit_" + pick.id, "FIT TO A CAR", null, rx + 12f, y - ph + 2f * bh + 20f, rw - 24f, bh, can.Count > 0 ? MenuKit.Accent : CdPressBg,
+            CdAction("Btn_fit_" + pick.id, "INSTALL ON A CAR", null, rx + 12f, y - ph + 2f * bh + 20f, rw - 24f, bh, can.Count > 0 ? MenuKit.Accent : CdPressBg,
                 () => { sparePickId = pick.id; spareSellArmed = ""; tab = "partfit"; Rebuild(); }, "car", 24);
             bool armed = spareSellArmed == pick.id;
             CdAction("Btn_sell_" + pick.id, armed ? "PRESS AGAIN: SCRAP IT FOR " + MenuKit.Money(Spares.ScrapValue(pick)) : "SELL FOR SCRAP  " + MenuKit.Money(Spares.ScrapValue(pick)), null,
@@ -337,6 +337,63 @@ namespace PSXRacing.LifeSim
                     Rebuild();
                     Toast("scrapped " + Shown.Of(pick.label).ToLowerInvariant() + " for " + MenuKit.Money(got));
                 }, null, 22);
+        }
+
+        /// <summary>WHICH CAR GETS THE SPARE: every car on one screen, two or three across, the ones that take it first; a press puts
+        /// it on. (The list before had one car to a page on a 21:9 screen, eight pages for eight cars.)</summary>
+        void BuildPartFitCards()
+        {
+            const float G = 10f, H = 72f;
+            var p = Spares.Find(S, sparePickId);
+            if (p == null) { tab = "parts"; Rebuild(); return; }
+            StripName("INSTALL A SPARE");
+            StripExit();
+            float y = CdTop, x = ColL, w = ColW;
+            int risk = Junkyard.FaultRisk(p.grade);
+            CdPanel("Part", x, y, w, H);
+            CdIcon(null, "wrench", x + 14f, y - 10f, 52f, GradeInk(p.grade), EvInk);
+            float pw = CdPill(null, Junkyard.GradeWord(p.grade), x + w - 16f, y - 22f, StNoneBg);
+            EvLine(Shown.Of(p.label) + ": PRESS A CAR", 28, x + 82f, y - 6f, w - 110f - pw, 36f, MenuKit.Accent);
+            EvLine((risk > 0 ? risk + "% IT BRINGS A FAULT WITH IT  ·  " : "") + "FREE AT HOME, IT TAKES THE DAYS AND THE SKILL  ·  A MECHANIC PUTS IT ON FOR LABOR ONLY", 20,
+                x + 82f, y - 41f, w - 110f - pw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.90f);
+            y -= H + CdGap;
+
+            var cars = S.cars.FindAll(c => c != null);
+            if (cars.Count == 0)
+            {
+                CdPanel("NoCars", x, y, w, 90f);
+                EvLine("NO CAR TO PUT IT ON. IT KEEPS ON THE SHELF.", 24, x + 20f, y, w - 40f, 90f, Color.white);
+                return;
+            }
+            var plans = new Dictionary<OwnedCar, Spares.FitPlan>();
+            foreach (var c in cars) plans[c] = Spares.Plan(S, c, p, false);
+            var order = cars.FindAll(c => plans[c].ok);
+            order.AddRange(cars.FindAll(c => !plans[c].ok));
+            int n = order.Count, cols = n > 8 ? 3 : n > 2 ? 2 : 1, rows = Mathf.CeilToInt(n / (float)cols);
+            float cw = cols == 1 ? Mathf.Min(w, 900f) : (w - (cols - 1) * G) / cols, ch = Mathf.Clamp((y - CdFloor - (rows - 1) * G) / rows, 66f, 96f);
+            for (int i = 0; i < n; i++)
+            {
+                var car = order[i];
+                var plan = plans[car];
+                var b = CdButton("Btn_pick_" + car.id, x + (i % cols) * (cw + G), y - (i / cols) * (ch + G), cw, ch, plan.ok ? CdPressBg : new Color(0.13f, 0.13f, 0.135f, 1f),
+                    !plan.ok ? null : (UnityEngine.Events.UnityAction)(() =>
+                    {
+                        var pick = Spares.Find(S, sparePickId);
+                        string label = pick != null ? Shown.Of(pick.label) : "it";
+                        int days = Spares.Plan(S, car, pick, false).days;
+                        string err = Spares.Fit(S, car, pick, false);
+                        LifeSimManager.Save();
+                        tab = "parts";
+                        Rebuild();
+                        Toast(err ?? (label.ToLowerInvariant() + " going onto your " + PhoneTalk.CarWord(car) + ", " + days + "d"));
+                    }));
+                float l = -cw * 0.5f, cy = -(ch - 58f) * 0.5f, right = l + cw - 14f, tx = l + 74f;
+                EvRound(b.transform, "CarPaint", l + 14f, -(ch - 30f) * 0.5f, 46f, 30f, PaintOf(CarCatalog.Get(car.specId), car), 7f);
+                float dw = CdPill(b.transform, plan.ok ? plan.days == 1 ? "1 DAY" : plan.days + " DAYS" : "CAN'T", right, cy, plan.ok ? StGoodBg : StNoneBg, 28f, cw * 0.4f) + 10f;
+                EvLine(car.displayName, 24, tx, cy, right - dw - tx, 30f, plan.ok ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, b.transform);
+                string says = plan.ok ? plan.what + (plan.skillReq > 0 ? "  ·  SKILL " + plan.skillReq : "") + (car.id == S.activeCar ? "  ·  YOU DRIVE THIS" : "") : plan.reason;
+                EvLine((says ?? "").ToUpperInvariant(), 20, tx, cy - 32f, right - tx, 26f, plan.ok ? MenuKit.Good : MenuKit.Bad, TextAnchor.MiddleLeft, false, b.transform);
+            }
         }
     }
 }

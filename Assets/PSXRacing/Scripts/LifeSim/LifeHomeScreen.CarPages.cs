@@ -227,7 +227,7 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < n; i++)
             {
                 string k = S.wheelRack[i];
-                CdAction("Btn_FIT_" + i, "FIT " + WheelSets.Label(k), null, rx + (i % cols) * (w + G), ry - (i / cols) * (h + G), w, h, CdPressBg, can ? (UnityEngine.Events.UnityAction)(() =>
+                CdAction("Btn_FIT_" + i, "PUT ON " + WheelSets.Label(k), null, rx + (i % cols) * (w + G), ry - (i / cols) * (h + G), w, h, CdPressBg, can ? (UnityEngine.Events.UnityAction)(() =>
                 {
                     WheelSets.Fit(S, car, spec, k);
                     // BACK TO THE INSPECTION keeps a wheels-off view, but not past a new set.
@@ -259,7 +259,7 @@ namespace PSXRacing.LifeSim
             }
             bool junk = Room.JunkOn && S.cars.Count > 0;
             float jw = junk ? 260f : 0f;
-            EvLine(car != null ? "QUOTING FOR YOUR " + car.displayName.ToUpperInvariant() + "  ·  SKILL " + Mathf.RoundToInt(S.mechSkill) + "  ·  YOU FIT IT YOURSELF"
+            EvLine(car != null ? "QUOTING FOR YOUR " + car.displayName.ToUpperInvariant() + "  ·  SKILL " + Mathf.RoundToInt(S.mechSkill) + "  ·  YOU INSTALL IT YOURSELF"
                                : "NO CAR: ANYTHING HERE GOES ON YOUR SHELF AS A SPARE", 20, ColL, y, ColW - jw - 12f, 24f, car != null ? EvSilver : MenuKit.Bad, TextAnchor.MiddleLeft, false, null, 0.86f);
             EvLine("RACKED STOCK. WHAT IS STILL ON THE SHELLS IN THE COMPOUND YOU FIND YOURSELF: DRIVE OUT AND WALK THE ROWS", 20, ColL, y - 24f, ColW - jw - 12f, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.8f);
             if (junk) CdAction("Btn_YARD_JUNK", "JUNK A CAR", null, ColR - jw, y, jw, 46f, CdPressBg, () => { yardView = "junk"; Rebuild(); }, null, 22);

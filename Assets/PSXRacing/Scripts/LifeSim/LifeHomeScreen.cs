@@ -4502,7 +4502,7 @@ namespace PSXRacing.LifeSim
 
             bool mustAsk = paper && !up && !visit.standsAsked;
             MenuKit.Button(body,
-                up && car.noWheels ? "FIT WHEELS FIRST"
+                up && car.noWheels ? "PUT WHEELS ON FIRST"
                 : up ? "SET IT DOWN"
                    : mustAsk ? "ASK FOR STANDS"
                    : best == Toolbox.Raise.Lift ? "PUT IT ON THE LIFT" : "PUT IT ON STANDS",
@@ -4681,7 +4681,7 @@ namespace PSXRacing.LifeSim
             foreach (var key in new System.Collections.Generic.List<string>(S.wheelRack))
             {
                 var k = key;
-                MenuKit.Button(body, "FIT " + Clip(WheelSets.Label(k), 32),
+                MenuKit.Button(body, "PUT ON " + Clip(WheelSets.Label(k), 32),
                     new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(bw, 40f),
                     can ? (UnityEngine.Events.UnityAction)(() =>
                     {
@@ -5749,7 +5749,7 @@ namespace PSXRacing.LifeSim
             y -= 30f;
             MenuKit.Label(body, car != null
                     ? "quoting for " + car.displayName + "  ·  skill " +
-                      Mathf.RoundToInt(S.mechSkill) + "  ·  you fit it yourself"
+                      Mathf.RoundToInt(S.mechSkill) + "  ·  you install it yourself"
                     : "no car — anything here goes on your shelf as a spare",
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 car != null ? MenuKit.Dim : MenuKit.Bad, ColW, height: 24f).raycastTarget = false;

@@ -329,8 +329,8 @@ namespace PSXRacing.OnFoot
             float by = y - 32f;
             string carName = car != null ? LifeRules.ShortName(car) : "YOUR CAR";
             var fit = MenuKit.Button(parent,
-                offer.can ? "FIT TO " + carName + "  -  " + MenuKit.Money(offer.price)
-                          : "FIT TO " + carName,
+                offer.can ? "PUT ON " + carName + "  -  " + MenuKit.Money(offer.price)
+                          : "PUT ON " + carName,
                 new Vector2(0.5f, 1f), new Vector2(bx0, by), new Vector2(bw, 34f),
                 offer.can ? (UnityEngine.Events.UnityAction)(() => Pull(slot)) : null,
                 16, offer.can ? (Color?)new Color(0.20f, 0.30f, 0.24f, 1f) : MenuKit.BtnBgDisabled);
