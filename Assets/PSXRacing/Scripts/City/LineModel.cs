@@ -3005,6 +3005,7 @@ namespace PSXRacing.City
             if (CityMeshes.SurveyLanesOn && e.plan != null && into.Count < n) TurnLineIn(e, lay, into);   // (LANES-6) the line of a turn lane that opens here
             // (road-surface round 2) a measured edge's lanes are FITTED into its clear pavement
             if (JunctionMeasures.Fits.Count > 0) JunctionMeasures.FitLines(e, s, lay, into);
+            if (CityMeshes.AppStripOn) CityMeshes.AsYellow(e, s, into);   // (MEDIANS-143) beside a strip of concrete between the halves
         }
 
         /// <summary>Move line k by the taper z at reduction r from

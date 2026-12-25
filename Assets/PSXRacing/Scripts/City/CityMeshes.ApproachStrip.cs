@@ -19,11 +19,15 @@ namespace PSXRacing.City
         const string AsData =
             "";
         sealed class AsStrip { public int node, ti, to; public int[] way; public float w, back; public List<Vector2> p = new List<Vector2>(); public List<float> y = new List<float>(); public Vector2 lo, hi; }
-        static CityMap asMap; static Trims asTrims; static readonly List<AsStrip> asAll = new List<AsStrip>(); static readonly Dictionary<int, List<AsStrip>> asOf = new Dictionary<int, List<AsStrip>>();
+        static CityMap asMap; static bool asBusy; static readonly List<AsStrip> asAll = new List<AsStrip>(); static readonly Dictionary<int, List<AsStrip>> asOf = new Dictionary<int, List<AsStrip>>();
         const float AsStartM = 14.5f, AsLineOut = 0.22f;
         static void AsSolve(CityMap map, Trims trims)
         {
-            if (ReferenceEquals(asMap, map)) return; asMap = map; asAll.Clear(); asOf.Clear(); if (!AppStripOn) return; var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (ReferenceEquals(asMap, map)) return; asMap = map; asBusy = true; try { AsSolve2(map, trims); } finally { asBusy = false; }
+        }
+        static void AsSolve2(CityMap map, Trims trims)
+        {
+            asAll.Clear(); asOf.Clear(); if (!AppStripOn) return; var inv = System.Globalization.CultureInfo.InvariantCulture;
             string t = AsData;
 #if UNITY_EDITOR
             string f = System.Environment.GetEnvironmentVariable("PSX_APPSTRIP_FILE"); if (!string.IsNullOrEmpty(f)) t = System.IO.File.ReadAllText(f);
@@ -77,13 +81,14 @@ namespace PSXRacing.City
         static readonly List<LineModel.LineAt> asLines = new List<LineModel.LineAt>();
         static Vector2 AsN(AsStrip S, int i) { var d = S.p[Mathf.Min(i + 1, S.p.Count - 1)] - S.p[Mathf.Max(i - 1, 0)]; d.Normalize(); return new Vector2(-d.y, d.x); }
         /// <summary>The yellow lines beside a strip stand off its curbs.</summary>
-        static void AsYellow(CityMap.Edge e, LineModel.Layout lay, in Section c, List<LineModel.LineAt> into)
+        internal static void AsYellow(CityMap.Edge e, float s, List<LineModel.LineAt> into)
         {
+            if (!AppStripOn || asBusy || (!asSeam.ContainsKey(e.index) && !asOf.ContainsKey(e.index))) return; var tq = e.TangentAt(s); var c = (s: s, right: new Vector2(-tq.y, tq.x), P: e.PointAt(s)); var lay = LineModel.LayoutOf(e);
             if (e.oneway && AsSeamAt(e.index, c.s, out float sw, out float gap))
             {
                 LineModel.Extents(e, c.s, out _, out float ep); float most = ep + 0.5f * gap - 0.5f * Mathf.Max(sw, gap) - AsLineOut; for (int i = 0; i < into.Count; i++) if (AsIsYellow(e, lay, into[i].k) && into[i].lat > most) { var ln = into[i]; ln.lat = most; into[i] = ln; }
             }
-            if (!AppStripOn || !asOf.TryGetValue(e.index, out var l)) return;
+            if (!asOf.TryGetValue(e.index, out var l)) return;
             foreach (var S in l)
             {
                 float lo = float.MaxValue, hi = float.MinValue; for (int i = 0; i < into.Count; i++) if (AsIsYellow(e, lay, into[i].k)) { lo = Mathf.Min(lo, into[i].lat); hi = Mathf.Max(hi, into[i].lat); } if (lo > hi) return; float m = 0.5f * (lo + hi);
@@ -128,8 +133,14 @@ namespace PSXRacing.City
         // ---------------------------------------------------------------- the two halves' own pavements meet
         /// <summary>The same where the map keeps the two halves apart to the junction but their drawn pavements meet (a turn lane takes the room: the game's
         /// lanes are wider than the street's): edge, from, to, width. The island of <see cref="MsRead"/> goes on over the seam, on the pavement.</summary>
+        // (read off NC OneMap's photos on 12-25; width 0: the photo has no island there, only the yellow lines.
+        // 31 more places have the strip in the photo and are left out: the map's two halves overlap there by 0.7 to 14 m, a strip would stand in a lane)
         const string AsSeamData =
-            "";
+            "11715 8 75 1.0; 7493 100 119.5 1.0; 12704 88 117.5 1.0; 10849 1 52 0; 7011 54.0 68.0 1.0; 5948 10.0 34.0 1.0; 5948 45.0 52.9 1.0; 7321 11.0 72.0 1.0; 13509 40.0 65.0 1.0; " +
+            "11851 34.0 52.0 1.0; 1456 43.0 51.0 1.0; 12460 21.6 44.0 1.0; 3828 725.0 761.0 1.0; 10690 55.0 88.0 1.0; 10840 15.0 40.0 1.0; 11580 17.0 110.0 1.0; 7001 83.0 102.0 1.0; 7199 47.0 52.0 1.0; " +
+            "7340 22.0 36.0 1.0; 12140 162.0 174.0 1.0; 4838 38.0 43.0 1.0; 10302 32.0 67.0 1.0; 6697 71.0 107.0 1.0; 3722 233.0 240.0 1.0; 15560 5.0 61.0 1.0; 2051 31.0 113.0 1.0; 4858 176.0 257.0 1.0; " +
+            "4859 211.0 271.0 1.0; 15953 25.0 40.0 1.0; 7001 122.0 255.0 1.0; 7220 4.0 49.0 1.0; 11017 21.0 32.5 1.0; 12873 1.0 32.0 1.0; 12873 61.0 78.4 1.0; 13449 6.1 23.0 1.0; 13449 49.0 60.0 1.0; " +
+            "15090 16.4 24.0 1.0; 18296 13.1 23.0 1.0; 18296 63.0 77.7 1.0; 20158 14.1 20.0 1.0; 8074 45.0 65.2 1.0";
         struct AsKnot { public float s, w, gap; }
         static readonly Dictionary<int, List<AsKnot>> asSeam = new Dictionary<int, List<AsKnot>>();
         static void AsSeams(CityMap map)
@@ -143,10 +154,12 @@ namespace PSXRacing.City
             {
                 var q = row.Trim().Split(' '); if (q.Length < 4 || q[0].StartsWith("#")) continue; int ei = int.Parse(q[0], inv); float s0 = float.Parse(q[1], inv), s1 = float.Parse(q[2], inv), w = float.Parse(q[3], inv); if (ei >= map.edges.Length || msOf[ei] == null) { Debug.LogWarning($"[Medians] seam strip e{ei}: the map changed, left out"); continue; }
                 var c = msOf[ei]; rows++;
-                for (float S = msAt[ei] + s0; S <= msAt[ei] + s1; S += 1f) if (AsPairAt(map, c, S, out var e, out float s, out var tw, out float sTw, out float gap)) { AsPut(e.index, s, w, gap); AsPut(tw.index, sTw, w, gap); }
+                for (float S = msAt[ei] + s0; S <= msAt[ei] + s1; S += 1f) if (AsPairAt(map, c, S, out var e, out float s, out var tw, out float sTw, out float gap) && (w <= 0f || gap > -0.6f)) { AsPut(e.index, s, w, gap); AsPut(tw.index, sTw, w, gap); }   // (overlapping halves: no room)
             }
             foreach (var l in asSeam.Values) l.Sort((a, b) => a.s.CompareTo(b.s)); if (rows > 0) Debug.Log($"[Medians] {rows} seam strips on {asSeam.Count} edges");
         }
+        /// <summary>Tools: PSX_MS_TRACE=file: every median station as it is read, with the reason.</summary>
+        static System.Action<string> MsTraceTo(string file) { if (string.IsNullOrEmpty(file)) return null; var w = new System.IO.StreamWriter(file) { AutoFlush = true }; return q => { lock (w) w.WriteLine(q); }; }
         static void AsPut(int e, float s, float w, float gap) { if (!asSeam.TryGetValue(e, out var l)) asSeam[e] = l = new List<AsKnot>(); l.Add(new AsKnot { s = s, w = w, gap = gap }); }
         static bool AsPairAt(CityMap map, MsChain c, float S, out CityMap.Edge e, out float s, out CityMap.Edge tw, out float sTw, out float gap)
         {

@@ -43,7 +43,7 @@ namespace PSXRacing.City
         public static bool MedianFlatFor(CityMap map, CityMap.Edge e, CityMap.Edge tw, float w) => FastMedianFlatOn && w >= MedianConcreteMaxW && MedianFast(map, e) && MedianFast(map, tw);
         public static int MsIslands, MsNoses, MsSheetTris, MsSolidTris; public static float MsIslandM, MsOpenM; public static double MsMs;
         /// <summary>Tools: every station read, as text (null: off).</summary>
-        public static System.Action<string> MsTrace;
+        public static System.Action<string> MsTrace = MsTraceTo(System.Environment.GetEnvironmentVariable("PSX_MS_TRACE"));
 
         // ------------------------------------------------------------------ the carriageways as chains
         sealed class MsChain { public bool loop; public int id; public int[] e; public float[] s0; public float len; public List<Vector2> open; public object openFor; }
@@ -206,7 +206,7 @@ namespace PSXRacing.City
         sealed class MsRun
         {
             public List<Vector3[]> gores; public List<int> goreE;   // (the wedge in front of the node a divided street parts at: MsSplitGore)
-            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan, own; public byte[] st, top; public bool[] wide, keep, meet; public bool sub;   // (meet: here the junction's own corner builders lay the land: MsRead)
+            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan, own; public byte[] st, top; public bool[] wide, keep, meet, seam; public bool sub;   // (meet: here the junction's own corner builders lay the land: MsRead)
              public int inner;   // (inner: which side is a track's bed, 1 = A, 2 = B)
             public byte[] pk, pd, track; public float[] pa, pb;   // (the median plan's word: CityMeshes.MedianPlan.cs)
             public float[] t0, t1, h0, h1; public bool[] bed; public List<MsCap> caps;   // a track's bed in it: from t0 to t1, the stone's top at either side
@@ -457,15 +457,21 @@ namespace PSXRacing.City
                 any = true; float g = rb - ra;
                 if (g < 0.02f && MouthPlanOn && !MsInOpen(own, S) && !MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) && MsOnSlab(map, trims, e, s, D, tp, ep, R.yP[i], R.yQ[i], out float ka, out float kb, out float kya, out float kyb))
                 { R.st[i] = MsIsland; R.ra[i] = ka; R.rb[i] = kb; R.ya[i] = kya; R.yb[i] = kyb; MlNoseM += 1f; if (why != null) why[i] = $"on the slab {kb - ka:0.0}"; continue; }
-                if (AppStripOn && AsSeamAt(e.index, s, out float aw, out _) && g < aw && !MsInOpen(own, S) && !MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw))   // (MEDIANS-143) the island runs on over the seam: CityMeshes.ApproachStrip.cs
-                { float am = 0.5f * (ra + rb), ay = 0.5f * (ya + yb); R.st[i] = MsIsland; R.ra[i] = am - 0.5f * aw; R.rb[i] = am + 0.5f * aw; R.ya[i] = R.yb[i] = ay; if (why != null) why[i] = $"over the seam {aw:0.0}"; continue; }
+                if (AppStripOn && AsSeamAt(e.index, s, out float aw, out _) && g < aw)   // (MEDIANS-143) the island runs on over the seam, to the end the photo gives it: a patched junction's mouth lies at the far end of its corner (37 m from North Tryon at Atando). CityMeshes.ApproachStrip.cs
+                {
+                    // (the seam by the map: on a survey patch the pavement is one piece from curb to curb)
+                    float am = 0.5f * (ep + D - tp), y0 = 0.5f * (R.yP[i] + R.yQ[i]); float At(float d) { float best = 0.6f, y = y0; foreach (var v in msIv) { float off = Mathf.Max(0f, Mathf.Max(v.d0 - d, d - v.d1)); if (off < best) { best = off; y = Mathf.Lerp(v.y0, v.y1, v.d1 - v.d0 > 1e-4f ? Mathf.Clamp01((d - v.d0) / (v.d1 - v.d0)) : 0f); } } return y; }
+                    float am0 = At(am - 0.5f * aw), am1 = At(am + 0.5f * aw), lift = Mathf.Max(0f, At(am) - 0.5f * (am0 + am1)); (R.seam ??= new bool[n])[i] = true; R.st[i] = MsIsland; R.ra[i] = am - 0.5f * aw; R.rb[i] = am + 0.5f * aw; R.ya[i] = am0 + lift; R.yb[i] = am1 + lift; if (why != null) why[i] = $"over the seam {aw:0.0}"; continue;
+                }
                 if (g < 0.02f) { R.st[i] = MsShut; R.ra[i] = R.rb[i] = 0.5f * (ra + rb); R.ya[i] = R.yb[i] = 0.5f * (ya + yb); if (why != null) why[i] = "paved"; continue; }
                 R.ra[i] = ra; R.rb[i] = rb; R.ya[i] = ya; R.yb[i] = yb;
+                if (AppStripOn && g <= MsMaxM && AsSeamAt(e.index, s, out float nw, out _) && nw <= 0f) { R.st[i] = MsOpen; if (why != null) why[i] = $"gap {g:0.00} paved in the photo"; continue; }
                 if (g > MsMaxM) { R.wide[i] = true; if (why != null) why[i] = $"wide {g:0.0}"; continue; }
                 if (Mathf.Abs(ya - yb) > 0.3f + 0.25f * Mathf.Min(g, 14f)) { if (why != null) why[i] = $"step {yb - ya:0.00} over {g:0.0}"; continue; }
                 bool mid = false; foreach (var v in msIv) if (v.d0 > ra + 0.06f && v.d1 < rb - 0.06f && v.d1 - v.d0 > 0.15f) { mid = true; break; }
                 // (a wide median runs on past the crosswalk to the crossing road's own corners; round those lies the land and the kerb of the corner builders, and the island ends on it without a nose)
-                bool jn = MsInOpen(own, S) || MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw); if (jn && D - tp - ep >= MsWideM && MsRailIn(R.P[i] + R.N[i] * (0.5f * (ra + rb)), 0.5f * g + 3f)) { if (!mid && ra - ep < MsCornerM && D - tp - rb < MsCornerM) jn = false; else { (R.meet ??= new bool[n])[i] = true; if (why != null) why[i] = $"gap {g:0.00} the corner's own land"; continue; } }
+                bool drawn = AppStripOn && AsSeamAt(e.index, s, out _, out _); if (drawn) (R.seam ??= new bool[n])[i] = true;   // (the photo has the island here, inside the junction's opening too)
+                bool jn = !drawn && (MsInOpen(own, S) || MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw)); if (jn && D - tp - ep >= MsWideM && MsRailIn(R.P[i] + R.N[i] * (0.5f * (ra + rb)), 0.5f * g + 3f)) { if (!mid && ra - ep < MsCornerM && D - tp - rb < MsCornerM) jn = false; else { (R.meet ??= new bool[n])[i] = true; if (why != null) why[i] = $"gap {g:0.00} the corner's own land"; continue; } }
                 Vector2 qa = R.P[i] + R.N[i] * ra, qb = R.P[i] + R.N[i] * rb; int rail = MsRail(qa, qb, T);
                 if (rail == 2)
                 {
@@ -474,7 +480,7 @@ namespace PSXRacing.City
                     if (MouthPlanOn) { float top = CityRail.StoneNear(R.P[i] + R.N[i] * (0.5f * (d0 + d1)), 8f); if (!float.IsNaN(top) && Mathf.Abs(top - 0.5f * (ya + yb)) > MsBankM) { R.wide[i] = true; if (why != null) why[i] = $"a track {top - 0.5f * (ya + yb):0.0} over the road"; continue; } }
                     r2 ??= new byte[n]; t0 ??= new float[n]; t1 ??= new float[n]; t0[i] = d0 - MsRailM; t1[i] = d1 + MsRailM; r2[i] = mid || jn ? MsOpen : MsIsland; continue;
                 }
-                bool open = mid || rail == 1 || jn || (MouthPlanOn && (SpInsideSignal(map, trims, e) || SpInsideSignal(map, trims, tw)));   // (no island in the middle of a junction: half a metre of one stood in n3471)
+                bool open = mid || rail == 1 || jn || (MouthPlanOn && !drawn && (SpInsideSignal(map, trims, e) || SpInsideSignal(map, trims, tw)));   // (no island in the middle of a junction: half a metre of one stood in n3471)
                 if (mid && rail == 0 && !jn && MsLanesAlong(map, qa, qb, T, ra, ya, rb, yb, out var gaps)) { (gp ??= new List<Vector4>[n])[i] = gaps; open = false; }
                 R.st[i] = open ? MsOpen : MsIsland; if (why != null) why[i] = $"gap {g:0.00}{(mid ? (open ? " a road in it" : $" a lane along it, {gp[i].Count} gaps") : "")}{(rail == 1 ? " a track" : "")}{(MsInOpen(own, S) ? " own junction" : "")}{(MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) ? " twin's junction" : "")}";
             }
@@ -635,7 +641,7 @@ namespace PSXRacing.City
                     for (int dj = -1; dj <= 1; dj += 2)
                         for (int j = i + dj; j >= 0 && j < n && Mathf.Abs(j - i) <= 14 && st[j] == MsIsland; j += dj) { float k = MsSlope * Mathf.Abs(j - i); R.eA[i] = Mathf.Max(R.eA[i], InA(j) - k); R.eB[i] = Mathf.Min(R.eB[i], InB(j) + k); }
                 }
-                for (int i = 0; i < n; i++) if (st[i] == MsIsland && R.eB[i] - R.eA[i] < (Has(i) && R.pk[i] == MpConcrete ? MpMinM - 0.01f : MsMinM)) st[i] = MsOpen;
+                for (int i = 0; i < n; i++) if (st[i] == MsIsland && R.eB[i] - R.eA[i] < ((Has(i) && R.pk[i] == MpConcrete) || (R.seam != null && R.seam[i]) ? MpMinM - 0.01f : MsMinM)) st[i] = MsOpen;
                 for (int i = 0; i < n;)
                 {
                     if (st[i] != MsIsland) { i++; continue; } int a = i; while (i < n && st[i] == MsIsland) i++; int b = i - 1;
