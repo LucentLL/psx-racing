@@ -540,7 +540,7 @@ namespace PSXRacing.City
         public static CityMeshes.Trims TrimsFor(CityMap map)
         {
             if (map == null) return null;
-            if (trimsFor != map || cachedTrims == null) { trimsFor = map; cachedTrims = CityMeshes.NodeTrims(map); CityHeights.Compare(map); }
+            if (trimsFor != map || cachedTrims == null) { trimsFor = map; cachedTrims = CityMeshes.NodeTrims(map); CityMeshes.EnsureMarks(map, cachedTrims); CityHeights.Compare(map); }
             return cachedTrims;
         }
         public static Dictionary<long, List<CityBuildings.B>> SharedBuildings => cachedBuildings;
@@ -549,7 +549,7 @@ namespace PSXRacing.City
         /// junctions, the buildings, the poles and the signs - made in parts, behind the loading screen, before the
         /// scene is asked for (<see cref="SceneGate"/>). <see cref="EnsureInit"/> finds it all made; a scene opened any
         /// other way makes it there, in the same order, as before.</summary>
-        public static System.Collections.IEnumerator Prepare()
+        public static System.Collections.IEnumerator Prepare(bool freeRoam = false)
         {
             CityPropKit.Prime();
             while (!CityMap.Step()) yield return null;
@@ -561,6 +561,8 @@ namespace PSXRacing.City
                 var t = new CityMeshes.Trims[1];
                 var parts = CityMeshes.NodeTrimsSteps(map, t);
                 while (parts.MoveNext()) { CityHeights.Say(0.68f, "LAYING OUT THE JUNCTIONS"); yield return null; }
+                CityHeights.Say(0.72f, "PAINTING THE LANES"); yield return null;
+                CityMeshes.EnsureMarks(map, t[0]);   // (skyline 12-24) as TrimsFor does: the city's lane paint, the same every load, is in the build's file too
                 trimsFor = map; cachedTrims = t[0];
                 CityHeights.Compare(map);
             }
@@ -570,9 +572,25 @@ namespace PSXRacing.City
                 cachedFor = map; cachedHouses = CityMeshes.SmallBldg3On;
                 cachedBuildings = CityBuildings.Precompute(map);
             }
-            CityHeights.Say(0.84f, "SIGNS AND SIGNALS"); yield return null;
+            CityHeights.Say(0.81f, "SIGNS AND SIGNALS"); yield return null;
             CityPoles.Warm(map);
             if (WarmAtLoad) { CitySigns.Warm(map); yield return null; CitySignals.AnyIn(map, cachedTrims, 0, 0); }
+            CityHeights.Say(0.85f, "BUILDING THE SKYLINE"); yield return null;
+            var sky = CitySkyline.PrepareSteps(map, cachedTrims);
+            while (sky.MoveNext()) yield return null;
+            if (CitySkyline.MadeOutlines != null)
+            {
+                CityHeights.Say(0.89f, "LIGHTING THE FAR CITY"); yield return null;
+                var far = CityFar.PrepareSteps(map, CitySkyline.MadeOutlines, cachedBuildings);
+                while (far.MoveNext()) yield return null;
+            }
+            if (freeRoam)
+            {
+                CityHeights.Say(0.895f, "SENDING OUT THE TRAFFIC"); yield return null;
+                var cars = CityTraffic.PrepareAhead(map, cachedTrims);
+                while (cars.MoveNext()) yield return null;
+            }
+            if (WarmAtLoad && Application.isPlaying) { yield return null; CityProps.WarmCity(cachedBuildings); }   // (the lots' models: EnsureInit finds them read)
         }
 
         /// <summary>The tile counts the last build produced, for the HUD's
@@ -638,6 +656,8 @@ namespace PSXRacing.City
             if (inited) return;
             inited = true;
             CityPropKit.Prime();   // cars-props-1217: the street-prop kit, before any tile is built
+            var lap = System.Diagnostics.Stopwatch.StartNew(); var laps = new System.Text.StringBuilder(); double lapAt = 0;
+            void Lap(string what) { double t = lap.Elapsed.TotalMilliseconds; if (t - lapAt >= 1) laps.Append(laps.Length > 0 ? ", " : "").Append($"{what} {t - lapAt:0}"); lapAt = t; }
             Map = CityMap.Get();
             if (Map == null) { enabled = false; return; }
             if (cachedFor != Map || cachedHouses != CityMeshes.SmallBldg3On)   // (SMALL BUILDINGS 10: the frontage differs by the houses' letter)
@@ -668,6 +688,7 @@ namespace PSXRacing.City
                 foreach (var key in TrafficSystem.Keys) if (CarModelLibrary.Load(key) != null) cars++;
                 Debug.Log($"[CityWorld] warmed at load: guide sites {tSigns:0} ms, junction controls {tSignals - tSigns:0} ms, {models} lot models {tModels - tSignals:0} ms, {cars} traffic models {wc.Elapsed.TotalMilliseconds - tModels:0} ms");
             }
+            Lap("tables and models");
             BuildFoodIndex();
             // the baked city: opened (and its verdict logged) at load, on the main thread
             if (PlatformProfile.PC || CityTileCache.Force) Debug.Log("[CityWorld] city tiles " + (CityTileCache.On ? "BAKED: " : "built live: ") + CityTileCache.Why);
@@ -679,19 +700,25 @@ namespace PSXRacing.City
             Trunks.trunkHeight = CityTrees.TrunkHeightM;
             // Uptown B4: the far skyline, before any tile job holds the
             // builder's scratch
+            Lap("tiles' list");
             Skyline = CitySkyline.Create(transform, Map, nodeTrims, MatFor);
+            Lap("skyline");
             // the far city (2026-10-24): the land, the lights and the glow
             // past the streamed ring; the skyline's buildings keep their own windows
             Far = CityFar.Create(transform, Map, MatFor, Skyline != null ? Skyline.Outlines : null, buildings);
+            Lap("far city");
             // city-popin (2026-10-28): the tile fade table, and every building
             // the skyline does not draw as a far proxy out to ~2 km
             // (FLICKER-1214: a clean table and this world's stamp - CityTileFade.Begin says why)
             fadeGen = CityTileFade.Begin();
             // (city perf round 1: with CityBuildings' lots - CityMeshes.LotProxies)
             Proxies = CityProxies.Create(transform, Map, nodeTrims, MatFor, Skyline != null ? Skyline.Outlines : null, buildings);
+            Lap("far buildings");
             // city perf round 1: every variant the city draws with, compiled behind the loading screen
             if (WarmAtLoad && Application.isPlaying)
                 CityShaderWarm.Warm(new[] { Skyline != null ? Skyline.gameObject : null, Far != null ? Far.gameObject : null, Proxies != null ? Proxies.gameObject : null });
+            Lap("shaders");
+            Debug.Log($"[CityWorld] stood up in {lap.Elapsed.TotalMilliseconds:0} ms ({laps})");
         }
 
         /// <summary>The far buildings (city-popin): every footprint the

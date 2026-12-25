@@ -35,7 +35,7 @@ namespace PSXRacing.City
     /// </summary>
     public static class CityHeights
     {
-        public const int Format = 1;
+        public const int Format = 2;   // 2: the lane paint too (CityMeshes.EnsureMarks)
         const uint Magic = 0x48585350;   // "PSXH"
         public const string FileName = "cityheights.bin", FolderName = "CityHeights";
         /// <summary>Resources: the fingerprint of the file this player shipped with (written for the one BuildPlayer call).</summary>
@@ -43,7 +43,7 @@ namespace PSXRacing.City
 
         static readonly string mode = Environment.GetEnvironmentVariable("PSX_ROADHEIGHTS") ?? "";
         public static bool Checking => mode == "check";
-        static bool Verifying => mode == "verify";
+        public static bool Verifying => mode == "verify";
 
         /// <summary>The bake's and the proof's ear: "parsed" (the graph is read, nothing solved), "solved", "lots".</summary>
         public static Action<CityMap, string> Stage;

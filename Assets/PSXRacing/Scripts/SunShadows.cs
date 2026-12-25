@@ -156,8 +156,12 @@ namespace PSXRacing
         /// <see cref="LiteCasterM"/> across: buildings, decks, tree lines),
         /// then off. It never steps back up, so it cannot hunt; a new scene
         /// starts at full again. The first seconds of a scene (loading,
-        /// streaming in) are not counted. The sky's map is left alone: it is
-        /// drawn once every ten metres.
+        /// streaming in) are not counted: <see cref="GovernorGraceSeconds"/>
+        /// from the moment its loading screen is gone (12-24: a race's course
+        /// is built 60 ms a frame behind an opaque screen for longer than
+        /// that; the owner's Uptown Loop lost its small shadows to 135 of 150
+        /// frames nobody saw). The sky's map is left alone: it is drawn once
+        /// every ten metres.
         /// </summary>
         public const int GovernorFrames = 150;
         public const float GovernorSlowSeconds = 1f / 20f, GovernorSlowShare = 0.6f, GovernorGraceSeconds = 6f;
@@ -329,6 +333,7 @@ namespace PSXRacing
             SkyStrength = 0f;
             Level = 0;
             govFrames = govSlow = 0;
+            govSeconds = 0f;
             govSince = Time.unscaledTime;
             PushOff();
         }
@@ -336,21 +341,31 @@ namespace PSXRacing
         /// <summary>One frame of the governor (play only; see the constants).</summary>
         static void Govern()
         {
+            if (Covered && !GovernorCountsCovered) { govFrames = govSlow = 0; govSeconds = 0f; govSince = Time.unscaledTime; return; }
             if (Level >= 2 || Strength <= 0.001f) return;
             if (Time.unscaledTime - govSince < GovernorGraceSeconds) return;
             // A paused game's frames say nothing about the renderer.
             if (Time.timeScale <= 0f) return;
             govFrames++;
+            govSeconds += Time.unscaledDeltaTime;
             if (Time.unscaledDeltaTime > GovernorSlowSeconds) govSlow++;
             if (govFrames < GovernorFrames) return;
             if (govSlow > GovernorFrames * GovernorSlowShare)
             {
                 Level++;
                 Debug.Log("SunShadows: " + govSlow + " of " + govFrames + " frames under 20 fps - " +
-                          (Level == 1 ? "big casters only from here" : "sun shadows off for this scene"));
+                          (Level == 1 ? "big casters only from here" : "sun shadows off for this scene") +
+                          " (" + SceneManager.GetActiveScene().name + ", " + (govFrames / Mathf.Max(govSeconds, 0.001f)).ToString("0.0") + " fps on average over them, " +
+                          (Time.unscaledTime - govSince).ToString("0") + " s after its picture was uncovered)");
             }
             govFrames = govSlow = 0;
+            govSeconds = 0f;
         }
+        static float govSeconds;
+        /// <summary>An opaque loading screen is up, or the course is still being built: these frames are the load's.</summary>
+        static bool Covered => RaceFlow.Covering || SceneGate.Waiting || City.CityWorld.Active != null && City.CityWorld.Active.CourseLoading;
+        /// <summary>Tools only (RaceStartCheck's "before"): the loading screen's frames count again. Never set by the game.</summary>
+        public static bool GovernorCountsCovered;
 
         /// <summary>From PSXGlobals.Apply, every frame: how strong each map
         /// is, and where the sun is.</summary>

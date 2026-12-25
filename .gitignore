@@ -164,6 +164,11 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 # made by BldgKeepGround.Bake from the staged roads at every city bake
 /Assets/PSXRacing/Resources/charlotte_keepground.bytes*
 
+# The rooms built from the bought environment packs (tools/env-rooms.ps1, Editor/EnvRoomBuilder.cs): their meshes and maps are the pack's.
+/Assets/PSXRacing/EnvRoomsBuilt/
+/Assets/PSXRacing/EnvRoomsBuilt.meta
+/Assets/PSXRacing/Resources/EnvRooms/
+/Assets/PSXRacing/Resources/EnvRooms.meta
 # sounds-1224: clips of the owner's bought sound packs (staged by tools/sound-packs.ps1; the licence allows no redistribution)
 /Assets/PSXRacing/Resources/SfxPack/
 /Assets/PSXRacing/Resources/SfxPack.meta
@@ -171,3 +176,6 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 # decks2-1224: the parking decks' surfaces, made from the owner's bought underground garage (staged by tools/deck-kit.ps1)
 /Assets/PSXRacing/Art/CityDeck/
 /Assets/PSXRacing/Art/CityDeck.meta
+# ground-1224: points at store files, made before every Windows build
+/Assets/PSXRacing/Resources/WoodFloorSet.asset
+/Assets/PSXRacing/Resources/WoodFloorSet.asset.meta

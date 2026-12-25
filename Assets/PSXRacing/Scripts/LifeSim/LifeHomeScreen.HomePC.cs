@@ -102,6 +102,7 @@ namespace PSXRacing.LifeSim
         {
             if (pcTaskbar != null) KillNow(pcTaskbar);
             pcTaskbar = null; pcFrame = null; pcPaper = null; pcScroll = null; pcStartBtn = null;
+            pcDeskUp = false; pcIconRoot = pcStartRoot = pcDialRoot = null; pcTaskKeys.Clear(); trkModel = null; trkHeld = false;   // desktop-1224: LifeHomeScreen.Windows.cs
             bodyBottomInset = 0f;
             phoneActs.Clear();
             phoneZero = null;
@@ -136,6 +137,7 @@ namespace PSXRacing.LifeSim
             if (tab == "popup") { ClosePopup(false); return true; }
             // MY CARS' list (round COMPUTER 3): B is the stage again.
             if (tab == "garage" && garageList) { garageList = false; Rebuild(); return true; }
+            if (tab == "computer" && PcDeskOn) return PcDeskBack();   // desktop-1224: a page back, then the window, then the house
             // The Start menu: B closes a sub-menu, then the menu.
             if (tab == "computer" && pcStart)
             {
@@ -177,6 +179,7 @@ namespace PSXRacing.LifeSim
                 pcSitesBuilt = PcSites.On;
                 return true;
             }
+            if (TickPcDesk()) return true;   // desktop-1224: LAB "pcdesk", the windows' own keys
             if (!string.IsNullOrEmpty(Places.lastHeard) && statusText == null)
             {
                 string heard = Places.lastHeard;
@@ -416,6 +419,7 @@ namespace PSXRacing.LifeSim
         /// once the page knows how long it ran.</summary>
         float PcWindow(string title, float left, float top, float w, float h, UnityEngine.Events.UnityAction close)
         {
+            if (pcDrawing != null) return PcDeskFrame(title, left, top, w, h);   // desktop-1224: one of several
             pcFrame = PcRect(body, "PcWindow", left, top, w, h, PcFace);
             PcBevel(pcFrame, true, 3f);
             PcRect(body, "PcTitleBar", left + 5f, top - 5f, w - 10f, 32f, PcNavy);
@@ -441,6 +445,7 @@ namespace PSXRacing.LifeSim
         /// the day where the clock would be.</summary>
         void PcDesktop(string task)
         {
+            if (pcDeskUp) return;   // desktop-1224: one desk and one task bar under every window (PcDeskChrome)
             bodyBottomInset = PcTaskH;
             bodyViewport.offsetMin = new Vector2(bodyViewport.offsetMin.x, PcTaskH);
             var back = bodyViewport.GetComponent<Image>();
@@ -521,6 +526,8 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildComputer()
         {
+            if (PcDeskOn) { BuildPcDesk(); return; }   // desktop-1224: LifeHomeScreen.Windows.cs
+            if (pcView == "win") pcView = "desktop";
             if (pcStart) { BuildPcStart(); return; }
             if (PcDialling) { BuildPcDial(); return; }
             var p = pcView == "site" ? Places.ById(pcPlace) : null;
@@ -551,6 +558,12 @@ namespace PSXRacing.LifeSim
             // The desktop's own name, where the desktop shows: the door, and Windoors 98.
             PcDoor(body, ColL + 8f, -8f, 30f);
             PcText("Windoors 98", 22, ColL + 34f, -8f, 220f, 30f, Color.white, bold: true);
+            PcDialWindow();
+        }
+
+        /// <summary>The dial-up's own window, in the middle of the desk.</summary>
+        void PcDialWindow()
+        {
             float H = BodyH - PcTaskH;
             float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, 296f);
             float left = -w * 0.5f, top = -Mathf.Max(8f, (H - h) * 0.5f);
@@ -562,7 +575,7 @@ namespace PSXRacing.LifeSim
             MenuKit.FitOneLine(PcText("Charlotte, N.C.  ·  28,800 bps", 20, x0 + 116f, y - 26f, cw - 116f, 24f, PcDim), cw - 116f);
             y -= 62f;
 
-            string[] steps = { "1  DIALLING", "2  HANDSHAKE", "3  ON LINE" };
+            string[] steps = { "1  DIALING", "2  HANDSHAKE", "3  ONLINE" };
             float gap = 10f, bw = (cw - gap * 2f) / 3f, bh = Mathf.Clamp(h - 250f, 40f, 70f);
             for (int i = 0; i < 3; i++)
             {
@@ -573,7 +586,7 @@ namespace PSXRacing.LifeSim
                     TextAnchor.MiddleCenter, lit), bw - 8f);
             }
             y -= bh + 12f;
-            string status = pcDialStep <= 0 ? "Dialling 555-0100"
+            string status = pcDialStep <= 0 ? "Dialing 555-0100"
                 : pcDialStep == 1 ? "The modem is talking"
                 : "Password saved. Signing on";
             MenuKit.FitOneLine(PcText(status, 20, x0, y, cw, 26f, PcInk), cw);
@@ -649,7 +662,13 @@ namespace PSXRacing.LifeSim
                 for (int c = 0; c < head.Length && c < rows[r].Length; c++)
                 {
                     float colW = cw * frac[c];
-                    MenuKit.FitOneLine(PcText(rows[r][c] ?? "", 20, cx + 6f, y, colW - 10f, RowH, PcInk), colW - 10f);
+                    var cell = PcText(rows[r][c] ?? "", 20, cx + 6f, y, colW - 10f, RowH, PcInk);
+                    if (PcDeskOn)
+                    {   // desktop-1224: smaller type, then the car's short name, before any cut
+                        string full = cell.text, brief = ShortCar(full);
+                        if (!FitNoCut(cell, colW - 10f) && brief.Length > 0 && brief != full) { cell.text = brief; cell.fontSize = 20; FitNoCut(cell, colW - 10f); }
+                    }
+                    MenuKit.FitOneLine(cell, colW - 10f);
                     cx += colW;
                 }
                 y -= RowH;
@@ -748,13 +767,13 @@ namespace PSXRacing.LifeSim
             PcTable(ref y, px, pw, new[] { "CAR", "MILES", "COND", "ASKING" }, new[] { 0.60f, 0.16f, 0.09f, 0.15f },
                 rows, new Color(0.25f, 0.25f, 0.25f, 1f), "No cars this week.");
 
-            Head(ref y, "MOTORING - the clubs");
+            Head(ref y, "CARS - the clubs");
             var clubWire = S.clubNews;
             if (clubWire != null && clubWire.Count > 0)
                 for (int i = clubWire.Count - 1, shown = 0; i >= 0 && shown < 2; i--, shown++) Line(ref y, clubWire[i]);
             else Line(ref y, "Nothing filed this week.");
             y -= 6f;
-            Head(ref y, "SPORT - off the street");
+            Head(ref y, "SPORTS - off the street");
             var wire = S.blNews;
             if (wire != null && wire.Count > 0)
                 for (int i = wire.Count - 1, shown = 0; i >= 0 && shown < 3; i--, shown++) Line(ref y, wire[i]);
@@ -786,7 +805,7 @@ namespace PSXRacing.LifeSim
                     var jc = S.FindCar(j.carId);
                     jobs.Add(new[] { j.label, jc != null ? jc.displayName : "", LifeRules.DateLabel(j.readyDay) });
                 }
-            MenuKit.FitOneLine(PcText("YOUR JOBS ON THE RAMP", 20, px, y, pw, 26f, PcInk, bold: true), pw);
+            MenuKit.FitOneLine(PcText("YOUR JOBS ON THE LIFT", 20, px, y, pw, 26f, PcInk, bold: true), pw);
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "JOB", "CAR", "READY" }, new[] { 0.42f, 0.30f, 0.28f },
                 jobs, new Color(0.55f, 0.08f, 0.06f, 1f), "Nothing of yours is in the shop.");
@@ -807,7 +826,7 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "JOB", "CAR", "READY" }, new[] { 0.42f, 0.30f, 0.28f },
                 jobs, new Color(0.45f, 0.10f, 0.55f, 1f), "Nothing of yours is in the booth.");
-            PcPara("The colours and the price depend on the car. Call for the paint desk.", 20, px, ref y, pw, PcInk);
+            PcPara("The colors and the price depend on the car. Call for the paint desk.", 20, px, ref y, pw, PcInk);
         }
 
         void SiteClub(ref float y, float px, float pw, ClubDef c)
@@ -1091,9 +1110,9 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paint:
                 {
                     o.Add(new PhoneOption("HOW MUCH FOR A RESPRAY?", () =>
-                        PhoneSay("\"It depends on the car and the colour. The chart is at the counter, and so is the till: drive in, or take a cab (" + cab + ").\"")));
+                        PhoneSay("\"It depends on the car and the color. The chart is at the counter, and so is the till: drive in, or take a cab (" + cab + ").\"")));
                     o.Add(new PhoneOption("DO I NEED TO BOOK THE BOOTH?", () =>
-                        PhoneSay("\"No. Bring the car in, or have it towed in, and pick the colour at the counter. It is back the next morning.\"")));
+                        PhoneSay("\"No. Bring the car in, or have it towed in, and pick the color at the counter. It is back the next morning.\"")));
                     break;
                 }
                 case PlaceKind.Paper:
@@ -1385,7 +1404,7 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "CAR", "WHERE", "STATE" }, new[] { 0.52f, 0.26f, 0.22f }, mine,
                 new Color(0.62f, 0.24f, 0.04f, 1f), "No car on file.");
-            PcPara("To a shop, or home from one: the hook-up, paid to the driver when the truck comes. On full cover? Ring your insurer first.", 20, px, ref y, pw, PcInk);
+            PcPara("To a shop, or home from one: the hook-up, paid to the driver when the truck comes. On full coverage? Call your insurer first.", 20, px, ref y, pw, PcInk);
         }
 
         /// <summary>The insurer's web page (v32): the roadside cover, plainly.</summary>
@@ -1393,7 +1412,7 @@ namespace PSXRacing.LifeSim
         {
             var rows = new List<string[]>
             {
-                new[] { "FULL COVER", "a tow or fuel brought, free, " + HomeCalls.RoadsideFreePerMonth + " a month" },
+                new[] { "FULL COVERAGE", "a tow or fuel brought, free, " + HomeCalls.RoadsideFreePerMonth + " a month" },
                 new[] { "LIABILITY " + Insurance.MinimumLimits, "no roadside help" },
             };
             PcTable(ref y, px, pw, new[] { "POLICY", "ROADSIDE" }, new[] { 0.40f, 0.60f }, rows, new Color(0.10f, 0.20f, 0.42f, 1f), "");
@@ -1405,7 +1424,7 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "CAR", "POLICY", "ROADSIDE" }, new[] { 0.44f, 0.34f, 0.22f }, mine,
                 new Color(0.10f, 0.20f, 0.42f, 1f), "No car on file.");
-            PcPara(HomeCalls.RoadsideLeft(S) + " of " + HomeCalls.RoadsideFreePerMonth + " free call-outs left this month. Call the number to send a truck.",
+            PcPara(HomeCalls.RoadsideLeft(S) + " of " + HomeCalls.RoadsideFreePerMonth + " free service calls left this month. Call the number to send a truck.",
                 20, px, ref y, pw, PcInk);
         }
 
@@ -1413,8 +1432,8 @@ namespace PSXRacing.LifeSim
         {
             var fares = new List<string[]>();
             foreach (var name in new[] { CarWhere.DealerName, CarWhere.MechanicName, CarWhere.PaintName, Junkyard.YardName })
-                fares.Add(new[] { "YOUR HOUSE TO " + name + " AND BACK", MenuKit.Money(HomeCalls.TaxiReturnFare) });
-            PcTable(ref y, px, pw, new[] { "RIDE", "FARE" }, new[] { 0.72f, 0.28f }, fares, new Color(0.20f, 0.20f, 0.20f, 1f), "");
+                fares.Add(new[] { PcDeskOn ? name : "YOUR HOUSE TO " + name + " AND BACK", MenuKit.Money(HomeCalls.TaxiReturnFare) });
+            PcTable(ref y, px, pw, new[] { PcDeskOn ? "FROM YOUR HOUSE AND BACK, TO" : "RIDE", "FARE" }, new[] { 0.72f, 0.28f }, fares, new Color(0.20f, 0.20f, 0.20f, 1f), "");
             PcPara("No car, or none fit to drive? Ride out to the counter, and drive home in the car you buy. You pay the driver; the trip takes one block of the day.",
                 20, px, ref y, pw, PcInk);
         }

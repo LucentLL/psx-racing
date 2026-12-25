@@ -440,10 +440,20 @@ namespace PSXRacing
             else all = JsonUtility.FromJson<Bundle>(text.text).cars;
 
             byId = new Dictionary<string, CarSpec>();
-            foreach (var c in all) { c.Decode(); byId[c.id] = c; }
+            foreach (var c in all) { c.name = OneMaker(c.name); c.Decode(); byId[c.id] = c; }
             // 12-17: a withdrawn row (its model is out of the game: CarModelLibrary.WithdrawnRows) leaves the
             // list every dealer, rival, event and traffic pick reads; Get(id) still finds it for a save.
             all.RemoveAll(c => CarModelLibrary.IsWithdrawnRow(c.id));
+        }
+
+        /// <summary>A car's name with its maker once: some rows of the table say it twice.</summary>
+        public static string OneMaker(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            int a = name.IndexOf(' ');
+            if (a <= 0 || a + 1 >= name.Length) return name;
+            int b = name.IndexOf(' ', a + 1), len = (b < 0 ? name.Length : b) - a - 1;
+            return len == a && string.Compare(name, 0, name, a + 1, a, StringComparison.OrdinalIgnoreCase) == 0 ? name.Substring(a + 1) : name;
         }
 
         public static IReadOnlyList<CarSpec> All { get { Load(); return all; } }

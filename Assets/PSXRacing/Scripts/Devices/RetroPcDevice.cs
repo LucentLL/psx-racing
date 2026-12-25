@@ -16,7 +16,29 @@ namespace PSXRacing.Devices
     public sealed class RetroPcDevice : IScreenDevice
     {
         public const string ResourcePath = "Devices/RetroPC/RetroPC";
-        public const int FeedW = 1280, FeedH = 960;
+        /// <summary>
+        /// The picture. With the desk of several windows (LAB "pcdesk") it fills the glass to three millimetres
+        /// of its edge and is laid out 960 x 800; without it, the delivery's own 4:3 picture, 960 x 720, with
+        /// the dark band above and below (the coordinator, 12-24: "The desktop does not fill the glass").
+        /// </summary>
+        public static bool Fill => LifeSim.PcWindows.On;
+        public const float FillUnitsW = 960f, FillUnitsH = 800f;
+        /// <summary>Rows of the filled picture's feed; 0 = by the window: 1280, and 1920 on a window over 1200 lines high.</summary>
+        public static int FillRows;
+        public static Vector2Int Feed
+        {
+            get
+            {
+                if (!Fill) return new Vector2Int(1280, 960);
+                int rows = FillRows > 0 ? FillRows : Screen.height > 1200 ? 1920 : 1280;
+                return new Vector2Int(Mathf.RoundToInt(rows * FillUnitsW / FillUnitsH), rows);
+            }
+        }
+        /// <summary>The canvas's height in units on this picture; 0 = the menu's own for the feed's shape.</summary>
+        public static float DesignHeight => Fill ? FillUnitsH : 0f;
+        static readonly Vector2 FillAperture = new Vector2(330f / 336f, 284f / 290f);
+        Vector2Int fed;
+        bool filled;
 
         readonly GameObject root;
         readonly RetroPcDisplay display;
@@ -46,13 +68,18 @@ namespace PSXRacing.Devices
             controls = go.GetComponent<RetroPcControls>();
             deskView = go.transform.Find("DeskView");
             menuView = go.transform.Find("MenuView");
+            // The note stuck to the monitor's left side is seen edge-on from every pose the game has: a yellow
+            // sliver in the dark, which reads as a fault. Not drawn.
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true)) if (r.name == "Reminder") r.enabled = false;
             if (controls != null) controls.powerChanged.AddListener(on => { if (!on) BackPressed?.Invoke(); });
         }
 
         public string Id => "pc";
         public GameObject Root => root;
-        public Vector2Int FeedPixels => new Vector2Int(FeedW, FeedH);
-        public float BezelMargin => 0.016f;
+        public Vector2Int FeedPixels => Connected ? fed : Feed;
+        /// <summary>The filled picture takes the window's whole height: a hair of housing stays, and the bezel may be cut.</summary>
+        public float BezelMargin => Fill ? 0.0015f : 0.016f;
+        public bool Stale => Connected && filled != Fill;
         public bool Connected => display != null && display.Viewer != null;
         public Camera FeedCamera => display != null ? display.FeedCamera : null;
         public Material PlainLit => display != null ? display.sleeping : null;
@@ -93,7 +120,10 @@ namespace PSXRacing.Devices
 
         public void Connect(Canvas canvas, Camera viewer, float designHeight)
         {
-            display.Connect(canvas, viewer, FeedH, designHeight);
+            fed = Feed;
+            filled = Fill;
+            RetroPcDisplay.Aperture = filled ? FillAperture : RetroPcDisplay.DefaultAperture;
+            display.Connect(canvas, viewer, fed.y, designHeight, fed.x);
             // The feed's camera draws a canvas and nothing else: no shadow maps, no copies of the frame for it.
             var feed = display.FeedCamera;
             if (feed != null)
