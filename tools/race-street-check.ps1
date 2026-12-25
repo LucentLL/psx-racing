@@ -4,7 +4,7 @@
 #   $env:PSX_SANDBOX = "<a free sandbox>"; powershell -NoProfile -ExecutionPolicy Bypass -File tools\race-street-check.ps1
 #   ... -Read "<folder>"     only the table again, from the folder of a run
 #   ... -Arms old,W,E,S,L    one switch at a time (W street racers, E the edge of the road, S side by side, L the race line without its jogs, R put back when clear; street = all five; ...+F the curb and flip rules too, ...@0.84 a field of that skill)
-#   ... -Races "TryonSprint:HEAVY:1;MtMitchell:MEDIUM:4"   other races (venue:traffic:seed)
+#   ... -Races "TryonSprint:HEAVY:1;MtMitchell:MEDIUM:4"   other races (venue:traffic:seed, or venue:traffic:seed=arm,arm with rules of its own)
 #
 # Each race is run old then new in ONE hidden editor (tools\race-play-check.ps1 -NoWatch), a field of eight, a clear sky, the
 # planned driver error OFF (so every retirement is one nobody planned). Then the table: per race and in all, seconds the
@@ -46,7 +46,7 @@ if ($Read) { Show-Table (Join-Path $Read "PSXRacing_race_matrix.txt"); exit 0 }
 if (-not $env:PSX_SANDBOX -or -not (Test-Path "$env:PSX_SANDBOX\Assets\PSXRacing")) { throw "set PSX_SANDBOX to a free sandbox first" }
 $proj = $env:PSX_SANDBOX
 if (-not $Out) { $Out = Join-Path $proj ("race-street-" + (Get-Date -Format "MMdd-HHmm")) }
-$matrix = @(foreach ($r in ($Races -split ";")) { if ($r.Trim()) { foreach ($a in ($Arms -split ",")) { "$($r.Trim()):clear:$($a.Trim())" } } }) -join ";"
+$matrix = @(foreach ($r in ($Races -split ";")) { if ($r.Trim()) { $own = $r.Trim() -split "="; foreach ($a in ($(if ($own.Count -gt 1) { $own[1] } else { $Arms }) -split ",")) { "$($own[0]):clear:$($a.Trim())" } } }) -join ";"
 $env:PSX_RACE_NOPLAN = if ($Errors) { "" } else { "1" }
 $env:PSX_RACE_FIELD = "8"
 $env:PSX_RACE_SKILL = $Skill   # an easy, a middle, a hard field: 0.84, 0.92, 1.00 (empty: the grid's own mix, 0.82 to 1.00)
