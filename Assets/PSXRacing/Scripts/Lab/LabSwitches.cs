@@ -664,6 +664,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "farstream", group = LabGroup.World, name = "CHARLOTTE: FAR CITY IN PARTS", when = LabWhen.NextLoad, pcOnly = true,
+                def = () => CityStandUp.FarStreamStandard,
+                look = "Drive fast through Uptown and feel for short bogs about every two seconds. NEW: the far buildings reach the graphics card a part each frame. OLD: all of them in one frame.",
+                env = new[] { "PSX_FARSTREAM" }, members = new[] { "CityStandUp.FarStream" },
+            });
+            Register(new LabRow
+            {
                 id = "fall2", group = LabGroup.World, name = "FALL COLORS 2", when = LabWhen.BuiltIn,
                 look = "Built into the stage scenes: the fall leaves, roadsides and leaves on the road. A scene build.",
                 env = new[] { "PSX_FALL2" }, requires = "Seasons.Fall2Live",
