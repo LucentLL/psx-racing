@@ -767,6 +767,16 @@ namespace PSXRacing.City
 
         public static void Solve(CityMap map)
         {
+            var parts = SolveSteps(map);
+            while (parts.MoveNext()) { }
+        }
+
+        /// <summary>(loadheights 12-24) The solve in parts, for a loading screen: the same work in the same order, with a
+        /// place to draw a frame between two parts.</summary>
+        public static System.Collections.IEnumerator SolveSteps(CityMap map)
+        {
+            const string Say = "WORKING OUT THE ROAD HEIGHTS";
+            CityHeights.Say(0.26f, Say);
             var phaseClock = System.Diagnostics.Stopwatch.StartNew();
             var phases = new System.Text.StringBuilder();
             void Phase(string name) { HTrace(map, name); phases.Append(name).Append(' ').Append(phaseClock.ElapsedMilliseconds).Append(", "); phaseClock.Restart(); }
@@ -888,6 +898,7 @@ namespace PSXRacing.City
             // LOWER a freeway, and every raise below reads the lowered height.
             SinkTrenches(map);
             Phase("trenches");
+            CityHeights.Say(0.27f, Say); yield return null; phaseClock.Restart();
 
             HTrace(map, "after trenches");
             // 2b. every ramp beside its mainline IS the mainline there. Seated
@@ -895,10 +906,12 @@ namespace PSXRacing.City
             // the road it joins; locked, so no raise lifts it off again; and
             // re-seated after every pass that moves a host.
             var seatClock = System.Diagnostics.Stopwatch.StartNew();
-            PrepareSeats(map);
+            var seatParts = PrepareSeatsSteps(map);
+            while (seatParts.MoveNext()) { seatClock.Stop(); phaseClock.Stop(); yield return null; seatClock.Start(); phaseClock.Start(); }
             SeatPrepMs = seatClock.ElapsedMilliseconds;
             SeatBranches(map);
             Phase("seats");
+            CityHeights.Say(0.36f, Say); yield return null; phaseClock.Restart();
 
             // 3-7. structure and junction agreement, to a fixed point.
             //
@@ -1023,6 +1036,7 @@ namespace PSXRacing.City
             SnapNodesToEnds(map);
             SeatBranches(map);
             Phase("raises");
+            CityHeights.Say(0.37f, Say); yield return null; phaseClock.Restart();
 
             // 8b. VERTICAL CURVES: every crest the passes above left sharp
             // (a hump's apex, a cone's tent, a seat's climb-out, two arms
@@ -1033,6 +1047,7 @@ namespace PSXRacing.City
                 for (int round = 0; round < 2; round++)
                 {
                     VerticalCurves(map, round);
+                    phaseClock.Stop(); CityHeights.Say(0.42f + 0.05f * round, Say); yield return null; phaseClock.Start();
                     HTrace(map, $"vc{round}");
                     RaiseAllCrossings(map, fresh: true);
                     SnapNodesToEnds(map);
@@ -1060,6 +1075,7 @@ namespace PSXRacing.City
                 // it can neither raise a road under a crossing nor lower the
                 // deck over it, so the clearances the raise just set hold.
                 VerticalCurves(map, 2);
+                phaseClock.Stop(); CityHeights.Say(0.5f, Say); yield return null; phaseClock.Start();
             }
             // THE TWINS AFTER THE CURVES (critic C12). The curves round each
             // carriageway on its own chain - its own junction planes, pins and
@@ -1105,6 +1121,7 @@ namespace PSXRacing.City
 
             // (10. the water was prepared first: PrepareWater)
             Phase("structure");
+            CityHeights.Say(0.52f, Say); yield return null; phaseClock.Restart();
             // 11. THE DRAWN PROFILE: every grade break the stations leave is
             // rounded for what the road shows and the cars drive on; the
             // stations above stay as solved (CityElevation.VSmooth.cs)
@@ -2366,7 +2383,7 @@ namespace PSXRacing.City
         /// <summary>The node trims the seats were found with (plan only): the
         /// junction landings run each arm's plane out to its fan's corner.</summary>
         static CityMeshes.Trims solveTrims;
-        static void PrepareSeats(CityMap map)
+        static System.Collections.IEnumerator PrepareSeatsSteps(CityMap map)
         {
             seated.Clear();
             SeatStationsFreed = 0;
@@ -2378,10 +2395,16 @@ namespace PSXRacing.City
             // (dividers round 3) no divider plan from these trims: only the OSM bridges
             // are structure yet, and the one plan is made on the solved state
             CityMeshes.DividerSeatPass = true;
-            CityMeshes.Trims seatTrims;
-            try { seatTrims = CityMeshes.ComputeTrims(map); }
+            var seatTrimsOut = new CityMeshes.Trims[1];
+            try
+            {
+                var trimParts = CityMeshes.ComputeTrimsSteps(map, seatTrimsOut);
+                while (trimParts.MoveNext()) { CityHeights.Say(0.31f, "WORKING OUT THE ROAD HEIGHTS"); yield return null; }
+            }
             finally { CityMeshes.DividerSeatPass = false; }
+            var seatTrims = seatTrimsOut[0];
             solveTrims = seatTrims;
+            CityHeights.Say(0.35f, "WORKING OUT THE ROAD HEIGHTS"); yield return null;
             var seats = CityMeshes.BranchSeats(map, seatTrims);
             // (launch spots 2026-11-05) the links beside their host at a fan, seated like ramps
             seats.AddRange(CityMeshes.BesideLinkSeats(map, seatTrims, PlanePosLive));

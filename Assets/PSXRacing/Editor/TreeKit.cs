@@ -188,7 +188,9 @@ namespace PSXRacing.EditorTools
         /// <summary>Every plant in one submesh, in world space.</summary>
         public static List<Plant> FindPlants(Mesh mesh, int submesh, Matrix4x4 toWorld)
         {
-            if (mesh.name.Contains("StageForest")) return ForestPlants(mesh, toWorld);
+            // (StageConiferCardsAB: the conifer models' old cards, hidden, in the same eight vertices a tree - read as loose
+            // cards, two trees whose crowns cross became one plant with its middle where no trunk stands)
+            if (mesh.name.Contains("StageForest") || mesh.name.Contains("StageConiferCards")) return ForestPlants(mesh, toWorld);
             var result = new List<Plant>();
             if (!Read(mesh, submesh, out var v, out var tri)) return result;
             var w = new Vector3[v.Length];

@@ -1,5 +1,7 @@
 fileFormatVersion: 2
 guid: 64c0bceeb15770b40894cd71e0e03b7e
+labels:
+- psx16
 TextureImporter:
   internalIDToNameTable: []
   externalObjects: {}

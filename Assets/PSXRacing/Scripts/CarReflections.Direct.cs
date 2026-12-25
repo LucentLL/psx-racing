@@ -160,6 +160,7 @@ namespace PSXRacing
                 int layer = FaceLayer0 + k;
                 probe.cullingMask = mask | (1 << layer);
                 if (!(FaceCull && down)) { MeshForest.EmitFace(probe, layer, !forestSent); forestSent = true; }
+                City.CityPropKit.EmitView(probe, layer);
                 if (far && polar) SetFarCity(false);
                 bool seen = FaceDrawer.Cull(ctx, probe, out var cull);
                 if (far && polar) SetFarCity(true);

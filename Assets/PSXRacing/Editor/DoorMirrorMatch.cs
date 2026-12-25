@@ -288,7 +288,7 @@ namespace PSXRacing.EditorTools
             float keepNear = cam.nearClipPlane, keepFov = cam.fieldOfView;
             var keepView = ChaseCamera.Current;
             PSXScreenshotTool.AspectOverride = 16f / 9f;
-            DriveSide.Override = false;
+            DriveSide.Override = System.Environment.GetEnvironmentVariable("PSX_MIRROR_RHD") == "1";   // 1 = the wheel on the right
             if (car != null) { car.currentRPM = 3000f; car.speedKmh = 70f; }
 
             string shells = System.Environment.GetEnvironmentVariable("PSX_MIRROR_SHELLS");
@@ -342,7 +342,7 @@ namespace PSXRacing.EditorTools
                 Canvas.ForceUpdateCanvases();
                 var doors = ci.Doors;
                 ci.PreviewDoorMirrors(cam);
-                Vector3 eye = ChaseCamera.MountOffset(ChaseCamera.View.Cockpit, c, s, shell, body.LengthScale, body.BodyLift, false);
+                Vector3 eye = ChaseCamera.MountOffset(ChaseCamera.View.Cockpit, c, s, shell, body.LengthScale, body.BodyLift, DriveSide.Override == true);
                 log.Append($"{key}: rig mirrors {(doors != null ? doors.Count : 0)} probe {mirrors.Count} cabinHalfW {ci.Current.cabinHalfW:0.000} scale {ci.Current.scale:0.000}\n");
                 log.Append($"   fit3 {ci.Current.fit3} scale x/y/z {ci.Current.scale * ci.Current.widthFit:0.000}/{ci.Current.ScaleY:0.000}/{ci.Current.scale:0.000} eye shift {ci.EyeShift.x * 100f:0.0},{ci.EyeShift.y * 100f:0.0},{ci.EyeShift.z * 100f:0.0} cm\n");
                 eye += ci.EyeShift;

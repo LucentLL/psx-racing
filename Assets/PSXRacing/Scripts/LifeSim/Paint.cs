@@ -179,8 +179,8 @@ namespace PSXRacing.LifeSim
             if (s == null || car == null) return "no car";
             var spec = CarCatalog.Get(car.specId);
             var def = DefFor(spec);
-            if (def == null || def.SkinCount == 0) return "no colours for this shell";
-            if (skin < 0 || skin >= def.SkinCount) return "no such colour";
+            if (def == null || def.SkinCount == 0) return "no colors for this shell";
+            if (skin < 0 || skin >= def.SkinCount) return "no such color";
             if (InBooth(s, car) != null) return "already in the booth";
             string elsewhere = CarWhere.RefuseWork(s, car, CarWhere.VenuePaint);
             if (elsewhere != null) return elsewhere;

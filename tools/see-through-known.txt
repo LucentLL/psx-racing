@@ -15,8 +15,8 @@ coupe_99: 46 38 0 19 13 22 13 17 17 26 24 13 0 46 28 39 13 24 0 66 33 12 0 0
 crown_victoria: 40 111 0 27 27 13 13 64 65 53 53 0 0 12 13 0 34 57 0 0 15 15 45 46
 daytona_69: 0 0 0 20 20 0 0 19 19 0 0 17 17 0 0 0 0 147 0 0 19 19 0 0
 euro_hatch: 0 30 0 0 0 0 0 19 19 72 60 0 0 12 12 0 0 0 0 0 19 18 26 14
-fastback_96: 0 0 0 0 0 14 14 0 28 70 44 0 21 47 46 94 91 0 0 26 12 24 0 13
-fastback_96+up: 0 0 0 0 0 14 14 0 28 70 44 0 21 47 46 94 91 0 0 26 12 24 0 13
+fastback_96: 0 63 0 0 0 15 15 0 0 38 37 0 16 27 27 115 123 40 53 20 18 53 0 0   # one pixel row at the outline of the roof, seen from in front: the roof's own flat top from just under its plane; no gap (looked at, 12-24)
+fastback_96+up: 0 63 0 0 0 15 15 0 0 38 37 0 16 27 27 115 123 40 53 20 18 53 0 0   # one pixel row at the outline of the roof, seen from in front: the roof's own flat top from just under its plane; no gap (looked at, 12-24)
 fixed_roof_99: 0 0 0 54 44 73 73 14 13 42 42 33 71 40 40 0 0 0 0 0 13 29 15 14
 fixed_roof_99+up: 0 0 0 54 44 73 73 14 13 42 42 33 71 40 40 0 0 0 0 0 13 29 15 14
 flatsix_coupe: 0 31 0 29 53 0 0 0 0 17 17 19 24 12 12 0 110 70 0 0 0 0 12 12

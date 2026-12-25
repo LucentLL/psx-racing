@@ -749,7 +749,7 @@ namespace PSXRacing.LifeSim
                 inner = MenuKit.ScrollBody(view);
                 body = inner;
                 float iy = pcCompact ? -7f : -10f;
-                EvEventPage(p.ev, px, ref iy, pw, viewH - 8f);
+                EvEventPage(p.ev, -pw * 0.5f, ref iy, pw, viewH - 8f);   // (from the middle of its own box)
                 body = outer;
                 MenuKit.FitScrollContent(inner, viewH, 8f);
             }

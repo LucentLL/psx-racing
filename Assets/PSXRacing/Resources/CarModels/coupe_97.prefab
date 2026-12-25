@@ -64,6 +64,7 @@ MonoBehaviour:
   - coupe_97_silver_512x256
   - coupe_97_white_512x256
   - coupe_97_yellow_512x256
+  farMesh: {fileID: 0}
   wheelMaterial: {fileID: 2100000, guid: bae2cf4fe44c5584692fac530b9cc347, type: 2}
   skinColors:
   - {r: 0.06666667, g: 0.07058824, b: 0.078431375, a: 1}
@@ -85,15 +86,15 @@ MonoBehaviour:
   tyreWidthRear: 0.20499998
   lowerBodyWidth: 1.747308
   cowlZ: 0.80078095
-  cowlY: 0.9092711
+  cowlY: 0.90546477
   noseZ: 2.2195053
-  roofY: 1.2969849
-  headLamp: {x: 0.5532013, y: 0.58954054, z: 2.0213933}
-  headLampNormal: {x: 0.69302076, y: 0.29886842, z: 0.6560487}
+  roofY: 1.2966646
+  headLamp: {x: 0.5532018, y: 0.5895405, z: 2.028393}
+  headLampNormal: {x: 0.6930227, y: 0.29887348, z: 0.6560443}
   headLampSize: {x: 0.3870127, y: 0.07}
-  tailLamp: {x: 0.51465994, y: 0.6823256, z: -2.1715205}
-  tailLampNormal: {x: 0.12567781, y: 0.2956118, z: -0.94700515}
-  tailLampSize: {x: 0.41312477, y: 0.28}
+  tailLamp: {x: 0.5318156, y: 0.6820921, z: -2.1618075}
+  tailLampNormal: {x: 0.06506553, y: -0.885161, z: -0.46071297}
+  tailLampSize: {x: 0.42494333, y: 0.27725816}
   lampsUpMesh: {fileID: 0}
   headLampUp: {x: 0, y: 0, z: 0}
   headLampUpNormal: {x: 0, y: 0, z: 1}
@@ -117,6 +118,6 @@ MonoBehaviour:
   engineDownpipe: {x: 0, y: 0, z: 0}
   engineDownpipeSide: 0
   kitMounts: []
-  colliderCenter: {x: 0, y: 0.75386953, z: -0.027979016}
-  colliderSize: {x: 1.7160203, y: 1.0140948, z: 4.2926946}
-  blobSize: {x: 2.288027, y: 4.8096166}
+  colliderCenter: {x: 0, y: 0.753689, z: -0.027979016}
+  colliderSize: {x: 1.72203, y: 1.0137699, z: 4.2926946}
+  blobSize: {x: 2.29604, y: 4.8096166}
