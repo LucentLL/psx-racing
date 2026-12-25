@@ -22,7 +22,10 @@ namespace PSXRacing.EditorTools
             foreach (var step in Env("PSX_ENV_STEPS", "build,look").Split(','))
             {
                 // ("look@Showroom": this step, and those after it, for that room)
-                string s = step; int at = s.IndexOf('@');
+                // ("PSX_ENV_HOURS=0+2+6": that setting from here on)
+                string s = step; int at = s.IndexOf('=');
+                if (at > 0) { System.Environment.SetEnvironmentVariable(s.Substring(0, at), s.Substring(at + 1).Replace('+', ',')); continue; }
+                at = s.IndexOf('@');
                 if (at > 0) { System.Environment.SetEnvironmentVariable("PSX_ENV_ROOMS", s.Substring(at + 1).Replace('+', ',')); s = s.Substring(0, at); }
                 var t0 = System.DateTime.Now;
                 try
