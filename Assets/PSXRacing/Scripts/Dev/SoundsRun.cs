@@ -225,8 +225,9 @@ namespace PSXRacing
         float Power(AudioClip c, int cut = 99)
         {
             if (power.TryGetValue((c, cut), out float was)) return was;
+            if (c.loadState != AudioDataLoadState.Loaded) { c.LoadAudioData(); if (c.loadState != AudioDataLoadState.Loaded) return 0f; }   // (not there yet: asked again, not remembered)
             var x = new float[Mathf.Min(c.samples, c.frequency * 4) * c.channels];
-            if (!c.GetData(x, 0)) { Say("    no data of " + c.name); return power[(c, cut)] = 0f; }
+            if (!c.GetData(x, 0)) { Say("    no data of " + c.name); mute.Add(c); return power[(c, cut)] = 0f; }
             return power[(c, cut)] = SoundsJudge.Power(x, c.channels, c.frequency, cut);
         }
 
@@ -430,6 +431,10 @@ namespace PSXRacing
             return s.transform.parent != null && s.transform.parent.name.StartsWith("snd_") ? SoundsJudge.Part.Engine : SoundsJudge.Part.Rest;
         }
 
+        // (clips that give no data, the music's for one: it stays compressed in memory. Its voice counts all the same, at -16 LUFS)
+        readonly HashSet<AudioClip> mute = new HashSet<AudioClip>();
+        float HeardOrGuessed(AudioSource s) { float p = Heard(s); return p <= 0f && mute.Contains(s.clip) ? Mathf.Pow(s.volume * Fall(s), 2f) * 0.0295f : p; }
+
         float Heard(AudioSource s)
         {
             if (s == null || s.clip == null || s.volume <= 0f || !s.isPlaying) return 0f;
@@ -542,7 +547,7 @@ namespace PSXRacing
                 yield return null; if (t < next) continue; next = t + 0.25f; Listen();
                 var now = new List<SoundsJudge.Voice>();
                 foreach (var s in FindObjectsByType<AudioSource>())
-                    if (s.isPlaying && s.clip != null && s.volume > 0.0005f) { float p = Heard(s); if (p > 1e-9f) now.Add(new SoundsJudge.Voice { who = Whose(s), name = s.name, priority = s.priority, loud = p }); }
+                    if (s.isPlaying && s.clip != null && s.volume > 0.0005f) { float p = HeardOrGuessed(s); if (p > 1e-9f) now.Add(new SoundsJudge.Voice { who = Whose(s), name = s.name, priority = s.priority, loud = p }); }
                 if (now.Count > most) { most = now.Count; worst = now; at = t; }
             }
             var by = new SortedDictionary<string, int>(); foreach (var v in worst) by[v.who] = by.TryGetValue(v.who, out int n) ? n + 1 : 1;
@@ -550,7 +555,7 @@ namespace PSXRacing
             var list = new StringBuilder(); foreach (var k in by) list.Append(k.Key + " " + k.Value + ", ");
             Say($"    {FindObjectsByType<CarController>().Length} cars; the most sounds at once: {most} of {SoundsJudge.Voices} voices, {at:0} s after the start: {list}without a voice {gone.Count}");
             foreach (var v in gone) Say($"        gives up: {v.who} {v.name}, priority {v.priority}, {SoundsJudge.N(v.loud)}");
-            Check(most > 20, "the race was full of sound"); Check(!gone.Exists(v => v.who == "own engine" || v.who == "own tires" || v.who == "music"), "the player's engine, his tires and the music keep their voices");
+            Check(most > 20, "the race was full of sound"); Check(!gone.Exists(v => v.who == "own engine" || v.who == "own tires" || v.who == "music"), "the player's engine, his tires and the music keep their voices (of the engine " + worst.FindAll(v => v.who == "own engine").Count + ", tires " + worst.FindAll(v => v.who == "own tires").Count + ", music " + worst.FindAll(v => v.who == "music").Count + " asked)");
             Destroy(ai);
         }
 
