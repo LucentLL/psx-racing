@@ -321,7 +321,7 @@ namespace PSXRacing.LifeSim
             float noteH = hasNote ? TalkTextH(note, 20, talkW) + 6f : 0f;
             float minRow = 48f, room = low ? y - (ansTop + 10f + footH + 6f) - noteH
                                             : y - (ansBottom + lines * (minRow + rowGap)) - noteH - 10f;
-            string quoted = "\"" + said + "\"";
+            string quoted = talk != null && talk.Told ? said : "\"" + said + "\"";
             int size = low ? 24 : 28;
             while (size > 20 && TalkTextH(quoted, size, talkW) > room) size -= 2;
             float used = CdPara(null, quoted, talkX, y, talkW, Color.white, size);

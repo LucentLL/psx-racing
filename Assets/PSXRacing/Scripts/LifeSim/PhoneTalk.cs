@@ -55,20 +55,26 @@ namespace PSXRacing.LifeSim
         public ShopCase c => ShopTalk.CaseOf(s, car);
         /// <summary>The case, when it is this place's.</summary>
         public ShopCase Case { get { var x = c; return x != null && place != null && x.place == place.id ? x : null; } }
+        /// <summary>Which of the lists of jobs is up, when there are more than fit (shop.pick).</summary>
+        public int page;
         int turn;
         public int Turn => turn;
         public string Said { get; private set; }
+        /// <summary>Nobody said that: it is told (their tape is running), so no quotation marks.</summary>
+        public bool Told { get; private set; }
         public string Note { get; private set; }
 
         /// <summary>Go to a node and say its line once.</summary>
         public void Enter(string id)
         {
+            if (node != id) page = 0;
             node = id;
             turn = s.day * 3 + s.slotIndex + place.id.Length;
             var n = PhoneTalk.Node(id);
             string key = say ?? n.line(this);
             say = null;
             Said = PhoneTalk.Fill(this, PhoneTexts.Get(place, key, turn));
+            Told = key == "shop.tape" || key == "shop.short.tape" || Said.StartsWith("(", StringComparison.Ordinal);
             string nk = n.note != null ? n.note(this) : null;
             Note = nk == null ? "" : PhoneTalk.Fill(this, PhoneTexts.Get(place, nk, turn));
         }
@@ -387,7 +393,7 @@ namespace PSXRacing.LifeSim
         {
             var c = t.Case;
             if (c == null) return "shop.hello";
-            if (cash > 0) c.bill.Add(new BillLine { what = "LOOKED AT RIGHT AWAY", price = cash });
+            if (cash > 0) c.bill.Add(new BillLine { what = ShopTalk.LookedNow, price = cash });
             c.deals.Add(deal);
             ShopTalk.Look(t.s, c);
             if (ShopTalk.Listed(c).Count == 0) t.say = "shop.estimate.none";
@@ -406,7 +412,7 @@ namespace PSXRacing.LifeSim
         {
             var c = t.Case;
             int total = ShopTalk.Total(t.s, c, codes);
-            if (codes.Count > 0 && !ShopTalk.GoodForIt(t.s, t.place, total)) return "shop.short";
+            if (codes.Count > 0 && !ShopTalk.GoodForIt(t.s, t.place, total)) { if (t.machine) { t.Case.priced = true; t.say = "shop.short.tape"; } return "shop.short"; }
             string err = codes.Count == 0 ? "nothing" : ShopTalk.Order(t.s, c, codes);
             if (err != null) { t.say = "shop.pick.none"; return t.node; }
             ShopTalk.Heard(t.s, c);
@@ -675,16 +681,20 @@ namespace PSXRacing.LifeSim
                 more = t =>
                 {
                     var l = new List<TalkAnswer>();
-                    foreach (var j in t.Case.jobs)
+                    // "do the ones on the list" is always the last; MORE turns the list when the jobs do not all fit
+                    int fit = MaxAnswers - 1, n = t.Case.jobs.Count;
+                    if (n > fit) fit--;
+                    int pages = (n + fit - 1) / fit, first = t.page % pages * fit;
+                    for (int i = first; i < n && l.Count < fit; i++)
                     {
-                        if (l.Count >= MaxAnswers - 1) break;
-                        string code = j;
+                        string code = t.Case.jobs[i];
                         l.Add(new TalkAnswer
                         {
                             key = "job", words = tt => (tt.Case.leftOut.Contains(code) ? "NO    " : "YES   ") + ShopTalk.JobName(tt.car, code) + "   " + MenuKit.Money(ShopTalk.JobPrice(tt.s, tt.Case, code)),
                             go = tt => { if (!tt.Case.leftOut.Remove(code)) tt.Case.leftOut.Add(code); return tt.node; },
                         });
                     }
+                    if (pages > 1) l.Add(new TalkAnswer { key = "pick.more", go = tt => { tt.page++; return tt.node; } });
                     return l;
                 },
                 answers = new[]

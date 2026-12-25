@@ -40,6 +40,8 @@ namespace PSXRacing.LifeSim
         /// <summary>The favors asked on this visit (ShopTalk.Deal*).</summary>
         public List<string> deals = new List<string>();
         public List<BillLine> bill = new List<BillLine>();
+        /// <summary>Work was ordered on this visit: the look is free.</summary>
+        public bool ordered;
         /// <summary>They have asked once what to do with a car nobody ordered work on.</summary>
         public bool nudged;
     }
@@ -281,7 +283,11 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>What a car's shop will want when it is collected (0: nothing is owed).</summary>
-        public static int BillOf(LifeState s, OwnedCar car) => BillOf(CaseOf(s, car));
+        public static int BillOf(LifeState s, OwnedCar car)
+        {
+            var c = CaseOf(s, car);
+            return BillOf(c) + (c != null && c.state == Estimate ? LookFee(s, c) : 0);   // looked at, called, never answered: the look
+        }
 
         /// <summary>Every open bill of the player's.</summary>
         public static int OpenBills(LifeState s)
@@ -302,7 +308,8 @@ namespace PSXRacing.LifeSim
         public static void Leaving(LifeState s, OwnedCar car)
         {
             var c = CaseOf(s, car);
-            if (c == null) return;
+            if (c == null || c.state == Expected) return;   // (on its way there: that is not leaving)
+            AddLookFee(s, c);
             Settle(s, c);
             Close(s, c);
         }
@@ -314,7 +321,7 @@ namespace PSXRacing.LifeSim
             var p = Places.ById(c.place);
             string name = p != null ? p.name : "the shop";
             int jobs = 0;
-            foreach (var l in c.bill) if (l != null && l.price > 0) jobs++;
+            foreach (var l in c.bill) if (l != null && l.price > 0 && l.what != LookedAt && l.what != LookedNow && l.what != PutAhead) jobs++;
             int owed = Insurance.Charge(s, total, name.ToLowerInvariant() + "'s bill");
             CountPaid(s, c.place, jobs, total, owed <= 0);
             if (owed > 0) Relations.Knock(s, c.place, LatePoints);
@@ -608,7 +615,7 @@ namespace PSXRacing.LifeSim
         public static int LookFee(LifeState s, ShopCase c)
         {
             var car = s.FindCar(c.carId);
-            return c.looked && car != null ? Inspection.ProCost(car, Who(Places.ById(c.place))) : 0;
+            return c.looked && !c.ordered && car != null ? Inspection.ProCost(car, Who(Places.ById(c.place))) : 0;
         }
 
         // =================== ordering the work ===================
@@ -641,6 +648,7 @@ namespace PSXRacing.LifeSim
                 }
             }
             finally { Tab = null; }
+            if (done > 0) c.ordered = true;
             LifeRules.lastDropOff = null;   // (the diary has it; no toast about leaving a car that was there already)
             if (done == 0) return first ?? "nothing to do";
             To(s, c, Working);
@@ -695,10 +703,18 @@ namespace PSXRacing.LifeSim
         /// <summary>They stop here: the look on the bill when there was one, and the car is out front.</summary>
         public static void LeaveAsIs(LifeState s, ShopCase c)
         {
-            int fee = LookFee(s, c);
-            if (fee > 0 && c.bill.Count == 0) c.bill.Add(new BillLine { what = "LOOKED IT OVER", price = fee });
+            AddLookFee(s, c);
             To(s, c, Ready);
             Heard(s, c);
+        }
+
+        public const string LookedAt = "LOOKED IT OVER", LookedNow = "LOOKED AT RIGHT AWAY", PutAhead = "PUT AHEAD OF THE LINE";
+
+        static void AddLookFee(LifeState s, ShopCase c)
+        {
+            if (c.state != Estimate || c.bill.Exists(l => l != null && l.what == LookedAt)) return;
+            int fee = LookFee(s, c);
+            if (fee > 0) c.bill.Add(new BillLine { what = LookedAt, price = fee });
         }
 
         // =================== "do whatever it needs" ===================
@@ -841,7 +857,7 @@ namespace PSXRacing.LifeSim
                     j.readyDay = ord / LifeRules.SlotCount;
                     j.readySlot = ord % LifeRules.SlotCount;
                 }
-            if (cash > 0) c.bill.Add(new BillLine { what = "PUT AHEAD OF THE LINE", price = cash });
+            if (cash > 0) c.bill.Add(new BillLine { what = PutAhead, price = cash });
             c.deals.Add(cash > 0 ? DealRushCash : DealRush);
         }
 
