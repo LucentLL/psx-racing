@@ -39,7 +39,9 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_SELFTEST_REST", "0");
             LifeSimSelfTest.RunLab();
             foreach (var l in File.ReadAllLines(Path.Combine(Application.dataPath, "../PSXRacing_selftest_lab.txt"))) if (l.Contains("FAIL") || l.Contains("SELF-TEST")) say("    " + l.Trim());
-            LifeSimSelfTest.Run();
+            LifeSimSelfTest.scratchEvery = "menusurvey.selftest";
+            try { LifeSimSelfTest.Run(); }
+            finally { LifeSimSelfTest.scratchEvery = null; }
             string path = Path.Combine(Application.dataPath, "../PSXRacing_selftest_log.txt");
             foreach (var l in File.ReadAllLines(path)) if (l.Contains("FAIL") || l.Contains("SELF-TEST")) say("    " + l.Trim());
             File.Copy(path, Path.Combine(shotsRoot, "selftest.txt"), true);
@@ -113,7 +115,7 @@ namespace PSXRacing.EditorTools
                         }
                     }
                     catch (System.Exception e) { Say("  ! THREW " + part + " " + e); }
-                    finally { sweepSizes = null; }
+                    finally { sweepSizes = null; LifeSimManager.UseScratchSave("menusurvey"); }
                     Say("PART " + part + ": " + (pages - had) + " pictures, " + (complaints - was) + " complaints  " + System.DateTime.Now.ToString("HH:mm:ss"));
                 }
             }

@@ -135,6 +135,8 @@ namespace PSXRacing.EditorTools
         /// leaves the rest out, and the log says so.</summary>
         static HashSet<string> firstOnly, ran;
         static int guardDepth;
+        /// <summary>Set by a tool that runs groups on a save key of its own: every group starts on it, whatever the last one left.</summary>
+        internal static string scratchEvery;
         static readonly List<string> slow = new List<string>();
 
         static void RunAll()
@@ -291,6 +293,7 @@ namespace PSXRacing.EditorTools
         {
             bool top = guardDepth == 0 && ran != null;   // a group inside a group goes with it
             if (top && (firstOnly != null && !firstOnly.Contains(name) || !ran.Add(name))) return;
+            if (top && scratchEvery != null) LifeSim.LifeSimManager.UseScratchSave(scratchEvery);   // (some groups go back to the career's key at their end)
             var clock = System.Diagnostics.Stopwatch.StartNew();
             guardDepth++;
             try { test(); }
