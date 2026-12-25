@@ -311,12 +311,14 @@ namespace PSXRacing.City
             if (!LotsOn || map.lots == null || map.lots.Length == 0) return;
             EnsureLots(map);
             int tx = Mathf.FloorToInt((min.x + 1f) / TileSize), tz = Mathf.FloorToInt((min.y + 1f) / TileSize);
+            if (Ground3On) G3LeadIn(map, fanFloorTrims, tx, tz, min, max);   // (GROUND-1224) (it may add to the list below)
             if (!lotsByTile.TryGetValue(LotTileKey(tx, tz), out var l)) return;
             foreach (int i in l)
             {
                 var b = map.lots[i].box;
                 if (b.z < min.x || b.x > max.x || b.w < min.y || b.y > max.y) continue;
                 if (OverPropLot(map.lots[i])) { continue; }
+                if (Ground3On && G3LooseDrive(map, fanFloorTrims, i)) continue;   // (GROUND-1224) a driveway that meets nothing
                 tileLots.Add(i);
             }
             // (ROADSALL-63) a lot of the map that the survey cut into pieces: every piece after the first stands behind the surveyed lots in the list,
