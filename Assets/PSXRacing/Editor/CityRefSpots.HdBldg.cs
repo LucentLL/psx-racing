@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
@@ -21,6 +22,8 @@ namespace PSXRacing.EditorTools
     ///   PSX_HB_HOURS (noon,night), PSX_HB_TAG, PSX_HB_IMPORT=0 (the sets are in already)
     ///   PSX_HB_TILES = a baked city's folder (a build's StreamingAssets/CityTiles; only read): its tiles stand in seconds where building
     ///                    them takes minutes each. For a change of materials only: its fingerprint is taken as this code's.
+    ///   PSX_HB_STREET = "id|lat|lon;..."  a row of houses on the street nearest to it, from the lane: poses h10 h20 h40 (metres to the
+    ///                    nearest house's wall, PSX_HB_HOUSEDIST) and row (along the houses). These come first.
     ///   PSX_HB_DIST = "10,25,50"   for CHURCH and LOOK: also the eye so many metres in front of the wall
     ///   PSX_HB_POSE = names of the poses to take (all when empty), PSX_HB_LATE = those also taken at the hours after the first; PSX_HB_COST=0: no price
     ///   PSX_HB_DUMP=1   the building sets as Unity imported and compressed them, back as PNG (Screenshots/hdbldg/imported)
@@ -108,6 +111,49 @@ namespace PSXRacing.EditorTools
                     world.DropAll();
                 }
 
+                // ---- a row of houses from the lane: one house at 10, 20 and 40 m (the nearest the street allows), and the row behind it
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_STREET") ?? "").Split(';'))
+                {
+                    var p = item.Split('|');
+                    if (p.Length < 3) continue;
+                    Vector2 near = LL(double.Parse(p[1], I), double.Parse(p[2], I));
+                    if (!map.NearestRoadPoint(near, 250f, true, out int ei, out float s0, out _)) { Say($"{p[0]}: no road"); continue; }
+                    var e = map.edges[ei]; var mid = e.PointAt(s0);
+                    world.EnsureRing(new Vector3(mid.x, e.YAt(s0), mid.y), ring); Physics.SyncTransforms();
+                    Vector3 At(float s, float side) { s = Mathf.Clamp(s, 1f, e.length - 1f); var q = e.PointAt(s); var tg = e.TangentAt(s).normalized; return new Vector3(q.x, e.YAt(s) + 1.2f, q.y) + new Vector3(tg.y, 0f, -tg.x) * (side * Mathf.Min(1.8f, e.width * .25f)); }
+                    // the house with the most houses behind it: walls 8 to 22 m off the lane, every 4 m along
+                    float best = -1f, bs = 0f, bside = 1f, bway = 1f; Vector3 wall = Vector3.zero; var hits = new Dictionary<int, float>();
+                    foreach (float side in new[] { 1f, -1f })
+                    {
+                        hits.Clear();
+                        for (int k = -30; k <= 30; k++)
+                        {
+                            float s = s0 + k * 4f; if (s < 2f || s > e.length - 2f) continue;
+                            var tg = e.TangentAt(s).normalized; var o = At(s, 1f) + Vector3.up * 1.2f; var d = new Vector3(tg.y, 0f, -tg.x) * side;
+                            foreach (var h in Physics.RaycastAll(o, d, 26f, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+                                if (h.collider.name.IndexOf("uilding", System.StringComparison.OrdinalIgnoreCase) >= 0) { if (h.distance > 7f && h.distance < 22f) hits[k] = h.distance; break; }
+                        }
+                        foreach (var kv in hits)
+                            foreach (float way in new[] { 1f, -1f })
+                            {
+                                float n = 0f; for (int j = 1; j <= 15; j++) if (hits.ContainsKey(kv.Key + j * (int)way)) n++;
+                                float room = way > 0f ? s0 + kv.Key * 4f : e.length - (s0 + kv.Key * 4f); if (room < 38f) n -= 6f;   // (40 m back from it, on this street)
+                                n -= Mathf.Abs(kv.Value - 11f) * .3f;
+                                if (n > best) { best = n; bs = s0 + kv.Key * 4f; bside = side; bway = way; var tg = e.TangentAt(bs).normalized; wall = At(bs, 1f) + new Vector3(tg.y, 0f, -tg.x) * (side * kv.Value); }
+                            }
+                    }
+                    if (best < 0f) { Say($"{p[0]}: no row of houses on '{e.name}' ({hits.Count} walls)"); world.DropAll(); continue; }
+                    var poses = new List<(string, Vector3, Quaternion)>(); var aim = wall + Vector3.up * 1.6f; string say = "";
+                    foreach (var t in (System.Environment.GetEnvironmentVariable("PSX_HB_HOUSEDIST") ?? "10,20,40").Split(','))
+                    {
+                        float want = float.Parse(t, I), bd = 1e9f; Vector3 eye = Vector3.zero;
+                        for (float x = 0f; x <= 60f; x += .5f) { var q = At(bs - bway * x, 1f); float d = Vector2.Distance(new Vector2(q.x, q.z), new Vector2(wall.x, wall.z)); if (Mathf.Abs(d - want) < bd) { bd = Mathf.Abs(d - want); eye = q; } }
+                        var to = aim - eye; say += $" h{want:00} = {new Vector2(to.x, to.z).magnitude:0.0} m"; poses.Add(($"h{want:00}", eye, Quaternion.LookRotation(to)));
+                    }
+                    { var a = At(bs - bway * 14f, 1f); var b = At(bs + bway * 34f, 1f); var tg = e.TangentAt(bs).normalized; b += new Vector3(tg.y, 0f, -tg.x) * (bside * 9f); poses.Add(("row", a, Quaternion.LookRotation(b + Vector3.up * 1.4f - a))); }
+                    Say($"{p[0]}: '{e.name}' {LatLonOf(wall.x, wall.z)}, walls behind it {best:0.0};{say}");
+                    Place(p[0], poses[0].Item2, poses, false);
+                }
                 // ---- driver's seat on a street
                 bool first = true;
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_SPOT") ?? "").Split(';'))

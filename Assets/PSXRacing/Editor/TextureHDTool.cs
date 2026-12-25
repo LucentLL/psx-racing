@@ -69,6 +69,9 @@ namespace PSXRacing.EditorTools
             string facadeParts = null, gutter = null;
             var facadeColour = new string[TextureHDMap.FacadeCols];
             var seen = new HashSet<string>();
+            // (street5 12-25, picture tools only) PSX_HD_KEEPROADS=1: the 188 road rows of the last import stand (their masks take 10 minutes)
+            var was = System.Environment.GetEnvironmentVariable("PSX_HD_KEEPROADS") == "1" ? AssetDatabase.LoadAssetAtPath<TextureHDMap>(MapAsset) : null;
+            bool keepRoads = was != null && was.roads != null && was.roads.Length > 0;
             var colours = new List<string>();
             foreach (var d in dirs) colours.AddRange(Directory.GetFiles(d, "*" + Suffix + ".png", SearchOption.AllDirectories));
             foreach (var colour in colours)
@@ -80,7 +83,7 @@ namespace PSXRacing.EditorTools
                 {
                     // a road BASE set has no game texture of its own: the road path binds it (RoadBases)
                     bases.Add(key);
-                    CopySet(colour, key);
+                    if (!keepRoads) CopySet(colour, key);
                     log.AppendLine($"  {key}: road base set");
                     continue;
                 }
@@ -100,7 +103,7 @@ namespace PSXRacing.EditorTools
                 pairs.Add(new TextureHDMap.Pair { original = original, key = key });
                 log.AppendLine($"  {key}: {AssetDatabase.GetAssetPath(original)}");
             }
-            var roads = RoadBases(bases, log);
+            var roads = keepRoads ? new List<TextureHDMap.Road>(was.roads) : RoadBases(bases, log);
             var facadeCols = FacadeArrays(facadeColour, log);
             WriteMap(pairs, roads, facadeParts, gutter);
             {
