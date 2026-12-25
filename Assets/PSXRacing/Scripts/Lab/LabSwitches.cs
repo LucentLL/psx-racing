@@ -690,6 +690,15 @@ namespace PSXRacing
                 look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colors muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
                 env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
             });
+            // relief 12-25 (HDRelief.cs): the HD normal maps' frame, mirrored since the HD tier was made
+            Register(new LabRow
+            {
+                id = "hdrelief", group = LabGroup.World, name = "SURFACE RELIEF THE RIGHT WAY ROUND", when = LabWhen.Now, pcOnly = true,
+                def = () => HDRelief.Default,
+                look = "Everywhere, best under a low sun: stones stand out of the road and joints lie in the wall, lit from the side the sun is on. OLD: the other way round, stones like pits and joints like ridges."
+                     + (HDRelief.Default ? "" : " Oaks, poplars, willows and the old brick houses are only half right until this is the default."),
+                env = new[] { "PSX_HDRELIEF" }, members = new[] { "HDRelief.On" },
+            });
             // eyes 12-21 (owner PC128 slides 2 and 13): the city's HD asphalt on every other road (TextureHD.TrackRoads)
             Register(new LabRow
             {
