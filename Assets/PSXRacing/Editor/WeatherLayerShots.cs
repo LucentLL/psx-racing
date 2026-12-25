@@ -96,7 +96,21 @@ namespace PSXRacing.EditorTools
             }
             if (Env("PSX_WLSHOTS_NOWARM", "") == "1") CityShaderWarm.Enabled = false;
             Mips();
+            // PSX_WLSHOTS_HOLD=file|pattern: the editor stands ready and draws nothing until the file's first line says so
+            string hold = Env("PSX_WLSHOTS_HOLD", "");
+            if (hold.Contains("|"))
+            {
+                string file = hold.Substring(0, hold.IndexOf('|')), want = hold.Substring(hold.IndexOf('|') + 1); double t0 = EditorApplication.timeSinceStartup;
+                while (true)
+                {
+                    string l = ""; try { using (var r = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))) l = r.ReadLine() ?? ""; } catch (IOException) { }
+                    if (System.Text.RegularExpressions.Regex.IsMatch(l, want)) { Say($"held {EditorApplication.timeSinceStartup - t0:0} s, then: {l}"); break; }
+                    System.Threading.Thread.Sleep(500);
+                }
+            }
         }
+        /// <summary>PSX_WLSHOTS_WARMONLY=1: a run without the card (software drawing) that only gets the shaders in view compiled.</summary>
+        internal static bool WarmOnly => Env("PSX_WLSHOTS_WARMONLY", "") == "1";
         static int mipsWere = -1;
         internal static void Mips()
         {
@@ -298,6 +312,7 @@ namespace PSXRacing.EditorTools
                 while (Time.realtimeSinceStartup - t0 < 150f && (CityMeshTrees.Instance == null || CityMeshTrees.Instance.JobsPending > 0)) yield return null;
                 PSXTexDecode.StampAll();
                 yield return Stand(pos, fwd, 0f);
+                if (WeatherLayerShots.WarmOnly) { yield return WarmAll(n); yield break; }
                 yield return Warm();
                 Say($"  {n}: {e.name}, ready after {Time.realtimeSinceStartup - t0:0} s");
                 yield return States("Charlotte_" + n);
@@ -319,6 +334,18 @@ namespace PSXRacing.EditorTools
                     r.renderingLayerMask |= WetReflections.WetRenderingLayer;
                 }
             if (given.Count > 0) Say("  this sandbox's " + string.Join(", ", given) + " had no wet mask: given the builder's");
+        }
+
+        IEnumerator WarmAll(string n)
+        {
+            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 320; CarDotsShots.H = 180;
+            foreach (var (hour, sky, road) in new[] { (TimeOfDay.Sunset, 1, 0), (TimeOfDay.Noon, 2, 0), (TimeOfDay.Night, 1, 0), (TimeOfDay.Noon, 3, 0), (TimeOfDay.Sunset, 1, 2) })
+            {
+                RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.Picks = new WeatherPicks(2, sky, 0, road, road > 0 ? 1 : 0); RaceHandoffApplier.RefreshWorld();
+                yield return null; PSXTexDecode.StampAll(); ShaderUtil.allowAsyncCompilation = true;
+                yield return Warm(); Say($"  {n}, hour {hour}, sky {sky}, road {road}: compiled {DateTime.Now:HH:mm:ss}");
+            }
+            CarDotsShots.W = w0; CarDotsShots.H = h0;
         }
 
         /// <summary>Everything in view asked for once, and compiled, before the first picture.</summary>
