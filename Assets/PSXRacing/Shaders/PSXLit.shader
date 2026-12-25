@@ -607,6 +607,7 @@ Shader "PSX/Lit"
                 float _UptownOldArt;   // (for the pictures. 0: the list CLT_NEW; 1: today's art everywhere under the new glass and light; 2: the new art everywhere)
                 float _UptownBaseK;   // (for the pictures. 0: CLT_BASE_K; 0.18 = as it was: the share of the lamps' light a stone ground floor keeps at night)
                 float _UptownStoneK;  // (for the pictures. 0: CLT_STONE_K; 0.1 to 1: that much of a pale stone's tint above 0.80 is kept, 1 = as baked)
+                float _UptownBoxes;   // how many neighbors a pane is tested for (UptownDistrict.cginc). 0, as shipped 12-25: none, the glass mirrors the sky; 3; 8
                 float _UptownSteep;   // (for the pictures. 0: lit rooms calm between ribs; 1: as before that cure)
                 float _UptownRooms;   // (0: the lit panes as Codex drew them; 1: a ceiling line over a dim room, each pane its own)
                 #include "UptownDistrict.cginc"
@@ -5103,7 +5104,7 @@ Shader "PSX/Lit"
                         float h = max(facYF,0.0)*WIN_STOREY_M;
                         // (a plain window mirrors a third of what coated glass does; column 3's mask takes a window air conditioner for glass: none there)
                         float share = lerp(saturate(0.30+1.4*fres),1.0,curtain)*step(0.5,abs(facCol-3.0))*(1.0-streetGlass);
-                        if(eyeDist<CLT_MIRROR_M && share>0.01) glassCol=CltMirror(glassCol,hostID,i.wpos.xz,h,ray,eyeDist,dayK,
+                        if(_UptownBoxes > 0.5 && eyeDist<CLT_MIRROR_M && share>0.01) glassCol=CltMirror(glassCol,hostID,i.wpos.xz,h,ray,eyeDist,dayK,
                             saturate(_PSXWinOccupancy.x/WIN_OCC_NIGHT), share);
                         // (today's art has its own blinds and curtains)
                         if(wallSlice > 0.5) glassCol = CltPane(glassCol,hostID,float2(bX,sF),float2(bXw,sFw),h,dayK,facKey);
