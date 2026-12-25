@@ -12,5 +12,14 @@ namespace PSXRacing.City
         /// <summary>Under the road's edge: enough that the two sheets do not flicker, too little to feel.</summary>
         const float GoreLipM = 0.012f;
         public static int GoreLipStrips;
+        /// <summary>One to one with goreQuads: the strip's points on the two edges (host's before and here, branch's here and before). World space.</summary>
+        static readonly System.Collections.Generic.List<(UnityEngine.Vector3 a, UnityEngine.Vector3 b, UnityEngine.Vector3 c, UnityEngine.Vector3 d)> goreLips = new System.Collections.Generic.List<(UnityEngine.Vector3, UnityEngine.Vector3, UnityEngine.Vector3, UnityEngine.Vector3)>(64);
+        /// <summary>The six triangles a strip is drawn in: under the host's pavement, across the gore, under the branch's.</summary>
+        static void GoreLipTri(int g, int tri, out UnityEngine.Vector3 A, out UnityEngine.Vector3 B, out UnityEngine.Vector3 C)
+        {
+            var (a, b, c, d) = goreQuads[g]; var (ma, mb, mc, md) = goreLips[g];
+            if (tri < 2) { c = mb; d = ma; } else if (tri < 4) { a = ma; b = mb; c = mc; d = md; } else { a = md; b = mc; }
+            A = a; B = (tri & 1) == 0 ? b : c; C = (tri & 1) == 0 ? c : d;
+        }
     }
 }

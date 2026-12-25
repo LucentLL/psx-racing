@@ -20,6 +20,24 @@ namespace PSXRacing.EditorTools
     public static class CityPatchPlan
     {
         static string SpTags(int n) { if (!CityMeshes.SpInfo.TryGetValue(n, out var s) || s == null) return ""; var t = new System.Collections.Generic.List<string>(); foreach (var k in new[] { "CLUSTER", "WEDGE TO NOSE", "DIVIDED PAIR", "BEYOND THE DISC" }) if (s.Contains("[" + k)) t.Add(k.Replace(" ", "_")); return string.Join(",", t); }
+        /// <summary>(CROSSING 144, 12-25) THE STORED PLAN WRITTEN AGAIN AS IT IS USED TODAY: every surface with its rows on the road's own edges (RaRefit) and with the points on its lines to islands and on its
+        /// long outer edges (JunctionOutline.CutStoredBridges). Nothing is solved, no survey is read, no junction comes or goes but those the refit gives up. The finished game never reads this plan (it has the tiles
+        /// and charlotte_patchnodes.bytes); a bake from the plan written here has nothing left to fill again.
+        ///   PSX_SP_PLAN_OUT=...\charlotte_patchplan.bytes   Unity -batchmode -executeMethod PSXRacing.EditorTools.CityPatchPlan.WriteAgain</summary>
+        public static void WriteAgain()
+        {
+            int code = 0; string outPath = System.Environment.GetEnvironmentVariable("PSX_SP_PLAN_OUT");
+            try
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew(); var map = CityMap.Get(); var rule = CityWorld.TrimsFor(map); CityMeshes.SurfaceTrims(map, rule); double load = sw.Elapsed.TotalSeconds;
+                int n = 0; foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) n++; if (n == 0) throw new System.Exception("no stored surface was loaded");
+                CityMeshes.SpPlanExclude.Clear(); var bytes = CityMeshes.SpPlanWrite(map); File.WriteAllBytes(outPath, bytes);
+                Debug.Log($"[PatchPlan] written again: {n} surfaces ({CityMeshes.SpPlanCount} in the plan that was read, {CityMeshes.SpBridgesCut} filled again on reading in {CityMeshes.SpBridgeMs:0} ms), {bytes.Length:N0} bytes, {load:0} s to load, {sw.Elapsed.TotalSeconds:0} s in all -> {outPath}\n{CityMeshes.RaRefitReport()}");
+            }
+            catch (System.Exception ex) { Debug.LogException(ex); code = 1; }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
         public static void Write()
         {
             int code = 0; var log = new StringBuilder();
