@@ -76,7 +76,7 @@ namespace PSXRacing
         Vector3 lineAt, lineHead; float lineGrade, lineBank;
         /// <summary>The model's size over the share of the screen its near level needs (0: it has one level only).</summary>
         readonly float swapSize; Vector3 stoodAt;
-        readonly TrafficFrontWheels front; float steer; bool steerDue;
+        readonly TrafficFrontWheels front; float steer; bool steerDue, frontOn;
 
         /// <summary>The last step's tyre heights against the car's own plane (m), for the checks.</summary>
         public readonly float[] Spring = new float[4];
@@ -278,7 +278,7 @@ namespace PSXRacing
         {
             if (front == null) return;
             bool near = every == 0;
-            if (front.enabled != near) front.enabled = near;
+            if (frontOn != near) front.enabled = frontOn = near;
             steerDue = near && have;
             if (!have) { steer = 0f; return; }
             float way = new Vector2(at.x - lineAt.x, at.z - lineAt.z).magnitude;
