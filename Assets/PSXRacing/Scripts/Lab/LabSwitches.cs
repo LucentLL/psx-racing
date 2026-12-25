@@ -660,6 +660,14 @@ namespace PSXRacing
                 look = "Nothing to see but the frame rate: driving through Charlotte, fewer short bogs as new blocks come in ahead. Counts for the blocks that come in from now on. OLD: each block prepares its buildings' shape twice.",
                 env = new[] { "PSX_COOKONCE" }, members = new[] { "CityStandUp.CookOnce" },
             });
+            // perf4-1225: the road's collider without the upright faces at the tiles' ends (Scripts/CityRoadJoints.cs)
+            Register(new LabRow
+            {
+                id = "roadjoints", group = LabGroup.World, name = "CHARLOTTE: ROAD JOINTS WITHOUT WALLS", when = LabWhen.Now, pcOnly = true,
+                def = () => CityRoadJoints.Standard,
+                look = "Nothing to see: driving fast through Charlotte, no car stops dead or jumps on a flat road where two blocks of the city meet. OLD: each block closes its roads with a small wall under the asphalt, across the lanes.",
+                env = new[] { "PSX_ROADJOINTS" }, members = new[] { "CityRoadJoints.On" }, apply = () => CityRoadJoints.Push(),
+            });
             Register(new LabRow
             {
                 id = "roofreadonce", group = LabGroup.World, name = "UPTOWN: SMOOTHER TOWERS", when = LabWhen.Now, pcOnly = true,
