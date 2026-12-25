@@ -678,7 +678,34 @@ namespace PSXRacing.City
         /// <summary>The surface a junction is paved in: its main arm's
         /// (concrete where that arm is on structure at its trim), or, with
         /// PSX_CITY_FANSURF=0 or no arm, the node's own age.</summary>
-        public static Surface FanSurface(CityMap map, Trims t, int n)
+        public static Surface FanSurface(CityMap map, Trims t, int n) => OneAsphaltOn && OneAsphalt(map, t, n, out var one) ? one : FanSurfaceOwn(map, t, n);
+        /// <summary>(LANES-144, his slide 20: "the new dark asphalt ends in a zigzag in the middle of the junction") The nodes of one signal each took the asphalt of their own
+        /// through road: a dark piece lay in the middle of an old junction, or the other way round. Now the whole junction inside the stop lines is one: a surveyed patch's, or else
+        /// what the widest through road among its nodes wears. PSX_CITY_ONEASPHALT=1; off until counted.</summary>
+        public static readonly bool OneAsphaltOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEASPHALT") == "1";
+        static Trims oaFor; static readonly Dictionary<int, Surface> oaOf = new Dictionary<int, Surface>(); public static int OaSignals, OaMixed;
+        static bool OneAsphalt(CityMap map, Trims t, int n, out Surface s)
+        {
+            s = default; if (t == null) return false; var tc = t.control ?? t;
+            if (!ReferenceEquals(oaFor, tc))
+            {
+                var d = new List<(int n, Surface s)>(); OaSignals = OaMixed = 0;
+                foreach (var j in CitySignals.All(map, tc))
+                {
+                    if (!j.signal || j.nodes == null || j.nodes.Length < 2) continue; OaSignals++; bool patch = false; float wn = 0f, wo = 0f; Surface ps = default; bool other = false; var mine = new List<(int n, Surface s)>();
+                    foreach (int m in j.nodes)
+                    {
+                        if (map.nodeEdges[m].Count < 3) continue; var q = FanSurfaceOwn(map, t, m); if (q != Surface.AsphaltNew && q != Surface.AsphaltOld) { other = true; continue; } mine.Add((m, q));
+                        var sp = SurveyPatchOn ? JunctionSurfaces.AtNode(m) : null; if (sp != null && sp.survey && sp.Solved && sp.rule && !patch) { patch = true; ps = q; }
+                        float w = 0f; foreach (int ei in map.nodeEdges[m]) if (!map.edges[ei].link && !t.Internal(ei)) w = Mathf.Max(w, ArmRank(map.edges[ei]) * 100f + map.edges[ei].width); if (q == Surface.AsphaltNew) wn += w; else wo += w;
+                    }
+                    if (other || mine.Count < 2) continue; var win = patch ? ps : wn > wo ? Surface.AsphaltNew : Surface.AsphaltOld; bool mixed = false; foreach (var (m, q) in mine) mixed |= q != win; if (!mixed) continue; OaMixed++; foreach (var (m, q) in mine) d.Add((m, win));
+                }
+                oaOf.Clear(); foreach (var (m, q) in d) oaOf[m] = q; oaFor = tc;
+            }
+            return oaOf.TryGetValue(n, out s);
+        }
+        static Surface FanSurfaceOwn(CityMap map, Trims t, int n)
         {
             if (SurveyPatchOn) { var sp = JunctionSurfaces.AtNode(n); if (sp != null && sp.survey && sp.Solved && sp.rule) return JoFillSurface(map, sp); }   // (ROADSALL) what is laid beside a patch (a median's sheet, a nose) wears the patch's asphalt
             if (FanThruOn) return FanThroughSurface(map, t, n);   // (ROADS-2C) the through road's own surface (JunctionOutline.Rules.cs)

@@ -107,6 +107,14 @@ namespace PSXRacing.City
         }
         // ---- the nearest place of an arm's crosswalk on our own roads ----
         const float ScApartM = 6f; static List<int> scNs;
+        /// <summary>The distance between two short lines on the ground (0: they cross).</summary>
+        static float SegGap(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+        {
+            float X(Vector2 u, Vector2 v) => u.x * v.y - u.y * v.x; Vector2 r = b - a, q = d - c; float den = X(r, q);
+            if (Mathf.Abs(den) > 1e-6f) { float t = X(c - a, q) / den, u = X(c - a, r) / den; if (t >= 0f && t <= 1f && u >= 0f && u <= 1f) return 0f; }
+            float P(Vector2 p, Vector2 m, Vector2 n) { var w = n - m; float l = w.sqrMagnitude, k = l > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - m, w) / l) : 0f; return Vector2.Distance(p, m + w * k); }
+            return Mathf.Min(Mathf.Min(P(a, c, d), P(b, c, d)), Mathf.Min(P(c, a, b), P(d, a, b)));
+        }
         /// <summary>(tools) how far in each side of an arm is clear, and which road ends it there (-1: none, it is clear down to the node).</summary>
         static readonly Dictionary<long, (float l, float r, int bl, int br)> scHeld = new Dictionary<long, (float, float, int, int)>();
         /// <summary>Does this point lie on the road as drawn there (its own edges at that place, 0.2 m to spare)?</summary>
@@ -156,6 +164,6 @@ namespace PSXRacing.City
         }
         static readonly HashSet<int> crosswalkSlip = new HashSet<int>();
         /// <summary>One line for the tools' log.</summary>
-        public static string ScLine() => $"[SlipCross] {(SlipCrossOn ? "on" : "off")}: {Sc.joints} arms begin at a slip lane's joint; {Sc.moved} moved in to the crossing by the photo, {Sc.byRule} without a record left as they are, {Sc.ownPhoto} stay (the photo has them there), {Sc.noRoom} no room, {Sc.inside} on the junction's own surface; {Sc.slips} slip lanes with a crosswalk, {Sc.slipsNoRoom} without room; {Sc.apart} divided roads whose halves lie far apart, a line each";
+        public static string ScLine() => $"[SlipCross] {(SlipCrossOn ? "on" : "off")}: {Sc.joints} arms begin at a slip lane's joint; {Sc.moved} moved in to the crossing by the photo, {Sc.byRule} without a record left as they are, {Sc.ownPhoto} stay (the photo has them there), {Sc.noRoom} no room, {Sc.inside} on the junction's own surface; {Sc.slips} slip lanes with a crosswalk, {Sc.slipsNoRoom} without room; {Sc.apart} divided roads whose halves lie far apart, a line each; [OneAsphalt] {(CityMeshes.OneAsphaltOn ? "on" : "off")}: {CityMeshes.OaMixed} of {CityMeshes.OaSignals} signals with more than one node wore two kinds of asphalt";
     }
 }

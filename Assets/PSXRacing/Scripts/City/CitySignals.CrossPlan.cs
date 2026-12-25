@@ -331,7 +331,7 @@ namespace PSXRacing.City
         /// <summary>The bars of a crosswalk that stands on the junction's own fan, in front of the arm's mouth (the ribbon draws the rest), and the bars from the arm's edge on to the corner's kerb.</summary>
         static void CpFanPaint(CityMap map, CityMeshes.Trims trims, Junction j)
         {
-            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || crosswalks == null) return; const float bar = 0.6f, gap = 0.6f;
+            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || crosswalks == null) return; const float bar = 0.6f, gap = 0.6f; List<(int e, Vector2 a, Vector2 b)> laid = CwAtPhotoOn ? new List<(int, Vector2, Vector2)>() : null;
             foreach (var cw in crosswalks)
             {
                 if (cw.junction != j.id || cw.twin == -2) continue; var e = map.edges[cw.edge]; bool innerE = trims.Internal(e.index); if (CityMeshes.CpPatched(map, cw.node)) continue; bool planned = innerE || CityMeshes.MpArmMeet(e, cw.node, out _);   // (an arm the photo's mouth plan does not know: its slanted line reaches onto the junction's paving at one end)
@@ -354,6 +354,12 @@ namespace PSXRacing.City
                     for (int i = 0; i <= pcs; i++) { float f = (float)i / pcs; ok &= P(x0, A(a0, f), out var l); ok &= P(x0 + bar, A(a1, f), out var r); q0.Add((l, r)); }
                     if ((must || !planned) && !ok) return false; if (!must && CpTwins(map, cw, x0 + 0.5f * bar)) return true;
                     if (must) { var mp = 0.25f * (q0[0].l + q0[0].r + q0[pcs].l + q0[pcs].r); var mq = new Vector2(mp.x, mp.z); foreach (int jn in j.nodes) foreach (int oi in map.nodeEdges[jn]) { var o = map.edges[oi]; if (oi != e.index && o.a != o.b && !trims.Internal(oi) && !CpBranch(e, o, cw.node) && CityMeshes.CpDistTo(o, mq) < o.HalfMax + 0.3f) return false; } }   // (another arm begins there)
+                    if (laid != null)   // (LANES-144) two crosswalks that meet at a corner do not run through each other: the later one's bars end there
+                    {
+                        Vector2 V2(Vector3 q) => new Vector2(q.x, q.z); Vector2 c0 = V2(0.5f * (q0[0].l + q0[0].r)), c1 = V2(0.5f * (q0[pcs].l + q0[pcs].r)); bool over = false;
+                        foreach (var o in laid) { if (o.e == e.index || cw.twin >= 0 && o.e == cw.twin >> 1) continue; if (SegGap(c0, c1, o.a, o.b) < bar + 0.05f) { over = true; break; } }
+                        if (over) return !must; laid.Add((e.index, c0, c1));
+                    }
                     Cp.fanBars++;
                     for (int i = 0; i < pcs; i++)
                     {
