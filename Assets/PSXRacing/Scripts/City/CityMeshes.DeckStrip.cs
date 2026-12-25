@@ -14,11 +14,11 @@ namespace PSXRacing.City
     ///   ISLAND  where the roads also meet at a node within GoreReach the painted gore of that node took the strip, from both ends of
     ///           the bridge (Blair Road: two gores within 5 mm of each other over 74 m, and no median). A raised median or a Jersey
     ///           between two roads on one deck stands before a gore.
-    /// PSX_CITY_DECKSTRIP=1 on (off until the last recount of the bridges is in).
+    /// PSX_CITY_DECKSTRIP=0 off. Recount 12-25 on all 143 bridge tiles: open slots 32 places, 136 m -> 0; doubled strips 204 m -> 70 m.
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool DeckStripOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKSTRIP") == "1";
+        public static bool DeckStripOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKSTRIP") != "0";
         const float DeckStripMaxM = 80f, DeckStripGapMaxM = 9f, DeckStripGapMinM = 0.25f, DeckStripFlushM = 4f;
         static int deckStripEnds, deckStripCuts, deckStripDrops; static float deckStripM;
         static string DeckStripReport() => DeckStripOn ? $"; bridge strips: {deckStripEnds} ends on to the joint ({deckStripM:0} m), {deckStripCuts} cut and {deckStripDrops} dropped where another lies" : "";
