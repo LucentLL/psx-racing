@@ -351,6 +351,45 @@ namespace PSXRacing.LifeSim
             return sb.ToString().Replace("The Night Shift", "the Night Shift");
         }
 
+        static List<(string low, string said)> names;
+
+        /// <summary>A line of capitals written as a sentence: small letters, but its names stay names ("an invitation from the Japanese Club",
+        /// "a Japanese-built car", "withdrew from the Front Drive Cup").</summary>
+        public static string Sentence(string caps)
+        {
+            if (string.IsNullOrEmpty(caps)) return caps ?? "";
+            if (names == null)
+            {
+                var all = new List<string> { "JAPANESE", "AMERICAN", "EUROPEAN", "CAROLINA", "CHARLOTTE", "EASTSIDE LOT", "TONY'S" };
+                foreach (var c in Clubs.All) all.Add(c.name);
+                foreach (var e in Events.All) all.Add(e.name);
+                foreach (var p in Places.All) all.Add(p.name);
+                foreach (var t in TrackCatalog.All) all.Add(t.name);
+                var list = new List<(string low, string said)>();
+                foreach (var n in all)
+                {
+                    if (string.IsNullOrEmpty(n)) continue;
+                    string said = Title(n);
+                    if (said.StartsWith("The ", StringComparison.Ordinal)) said = "the " + said.Substring(4);
+                    list.Add((n.ToLowerInvariant(), said));
+                }
+                foreach (var code in new[] { "FF", "FR", "MR", "RR", "4WD", "Y2K", "NC", "I-77", "I-85", "I-277", "I-485" }) list.Add((code.ToLowerInvariant(), code));
+                foreach (var road in new[] { "74", "221", "321" }) list.Add(("us " + road, "US " + road));
+                list.Sort((a, b) => b.low.Length.CompareTo(a.low.Length));   // (the whole name before a word of it)
+                names = list;
+            }
+            string s = caps.ToLowerInvariant();
+            foreach (var (low, said) in names)
+                for (int at = s.IndexOf(low, StringComparison.OrdinalIgnoreCase); at >= 0; at = s.IndexOf(low, at + low.Length, StringComparison.OrdinalIgnoreCase))
+                {
+                    int end = at + low.Length;
+                    if ((at > 0 && char.IsLetterOrDigit(s[at - 1])) || (end < s.Length && char.IsLetterOrDigit(s[end]))) continue;
+                    if (char.IsUpper(s[at]) && low.IndexOf(' ') < 0 && said.Length > 5) continue;   // already part of a longer name
+                    s = s.Substring(0, at) + said + s.Substring(end);
+                }
+            return s;
+        }
+
         /// <summary>A car the way people say it: the first two words of its name.</summary>
         public static string CarWord(OwnedCar car)
         {

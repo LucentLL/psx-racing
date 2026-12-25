@@ -187,9 +187,9 @@ namespace PSXRacing.LifeSim
             {
                 var st = StandPlace(s, car);
                 string where = st != null && VenueOfKind(st.kind) == venue ? st.name : ShopNameOf(venue);
-                return "done at " + where.ToLowerInvariant() + ", at the counter";
+                return "done at " + PhoneTalk.Sentence(where) + ", at the counter";
             }
-            if (!CarAt(s, car, here)) return "the car is not at " + here.name.ToLowerInvariant();
+            if (!CarAt(s, car, here)) return "the car is not at " + PhoneTalk.Sentence(here.name);
             return null;
         }
 
@@ -324,9 +324,9 @@ namespace PSXRacing.LifeSim
         public static string RefuseWork(LifeState s, OwnedCar car, int venue, bool counter = true)
         {
             var job = AwayJob(s, car);
-            if (job != null && job.venue != venue) return "car is at " + ShopNameOf(job.venue).ToLowerInvariant();
+            if (job != null && job.venue != venue) return "car is at " + PhoneTalk.Sentence(ShopNameOf(job.venue));
             int st = StandVenue(s, car);
-            if (st > VenueDiy && st != venue) return "car is at " + WhereName(s, car).ToLowerInvariant();
+            if (st > VenueDiy && st != venue) return "car is at " + PhoneTalk.Sentence(WhereName(s, car));
             // v32: a shop's own work is ordered at its counter (house menu on).
             // counter = false: a shop-fitted UPGRADE, left as it was by the
             // owner (parts, upgrades and tools are still bought from the house).

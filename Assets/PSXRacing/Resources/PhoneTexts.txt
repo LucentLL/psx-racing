@@ -497,7 +497,7 @@ say.eng:swap = A used engine goes in.
 noun.eng:swap = the used engine
 
 # ---------------------------------------------------------------- THE NARRATOR: only where it tells you something
-note.bill = You pay when you collect the car.
+note.bill = You pay when you pick up the car.
 note.look = The look goes on the bill only if nothing gets fixed.
 note.claim = A claim puts points on your insurance record.
 note.dealeronly = Airbags are a dealer job. {dealer} can do them.

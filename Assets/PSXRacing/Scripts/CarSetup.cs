@@ -472,7 +472,7 @@ namespace PSXRacing
                 case SetupParam.DriveSplit:
                     return "How much torque goes forward. Rearward is livelier, forward is safer.";
                 case SetupParam.FinalDrive:
-                    return "The whole gearbox at once. Short accelerates; long runs on.";
+                    return "All the gears at once. Short accelerates; long runs on.";
                 case SetupParam.AeroLevel:
                     return "Downforce at speed, and the drag-free grip that comes with it.";
                 default:

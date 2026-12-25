@@ -33,7 +33,7 @@ namespace PSXRacing.LifeSim
         readonly List<System.Action> tuneCells = new List<System.Action>();
         System.Action tuneFacts, tuneHelp;
 
-        static readonly string[] TunePageNames = { "TIRES + BRAKES", "ALIGNMENT", "SUSPENSION", "DRIVETRAIN", "GEARBOX", "AERO" };
+        static readonly string[] TunePageNames = { "TIRES + BRAKES", "ALIGNMENT", "SUSPENSION", "DRIVETRAIN", "GEARING", "AERO" };
 
         /// <summary>One row of the table: a setting, or the same one at both ends of the car.</summary>
         struct TuneRow
@@ -508,7 +508,7 @@ namespace PSXRacing.LifeSim
                 case SetupPage.Gearing:
                 {
                     var g = TunedRatios(s, b);
-                    if (g == null || g.Length == 0) { F("GEARBOX", "NO DATA"); break; }
+                    if (g == null || g.Length == 0) { F("GEARS", "NO DATA"); break; }
                     float circ = 2f * Mathf.PI * b.wheelRadius;
                     float fd = V(SetupParam.FinalDrive);
                     float At(int i) => b.redlineRPM / Mathf.Max(1e-3f, g[i] * fd) * circ / 60f * 3.6f;

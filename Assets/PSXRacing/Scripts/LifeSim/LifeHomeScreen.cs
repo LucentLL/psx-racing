@@ -731,7 +731,7 @@ namespace PSXRacing.LifeSim
                 cy -= wizTight ? 40f : 44f;   // (the plan's terms ran 19 units past the band on a phone and a 21:9 screen: closer lines there)
                 foreach (string line in new[]
                 {
-                    LifeRules.ShiftHours,
+                    WizardShiftLine(only.name),
                     "No salary. Tips at the door, paid per drop.",
                     "You eat on shift, and the car is yours to keep running.",
                 })
@@ -818,6 +818,13 @@ namespace PSXRacing.LifeSim
                 var watch = GetComponent<MenuNavWatch>();
                 if (watch != null) watch.applied = () => { if (root != null) WizardPlanLinks(root); };
             }
+        }
+
+        /// <summary>The shifts the JOB page will hold the player to ("MON-THU  ·  4 PM - 10 PM"): the card said seven days, noon to four.</summary>
+        static string WizardShiftLine(string job)
+        {
+            var shifts = WorkSchedule.ShiftsFor(job);
+            return shifts.Length == 0 ? LifeRules.ShiftHours : WorkSchedule.DaysLine(job) + "  ·  " + WorkSchedule.HoursLine(shifts[0].slot);
         }
 
         /// <summary>The NEW GAME card's pad links: each plan's DOWN is NEXT,
@@ -1122,7 +1129,7 @@ namespace PSXRacing.LifeSim
                 ("TORQUE", lbft > 0 ? lbft + " lb-ft" : "-"),
                 ("WEIGHT", lb > 0 ? lb.ToString("N0") + " lb" : "-"),
                 ("DRIVE", spec.drv + "  ·  " + DriveSide.Label(spec.id)),
-                ("GEARBOX", spec.gears + "-speed " + (spec.defaultManual ? "manual" : "automatic")),
+                ("TRANSMISSION", spec.gears + "-speed " + (spec.defaultManual ? "manual" : "automatic")),
                 ("TOP SPEED", mph > 0 ? mph + " mph" : "-"),
                 ("MILEAGE", lane.odoMiles.ToString("N0") + " mi"),
                 ("CONDITION", lane.cond + " / 100"),

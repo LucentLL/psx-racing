@@ -23,7 +23,7 @@ namespace PSXRacing.LifeSim
             if (known.Count == 0)
             {
                 CdPanel("NoClubs", x, y, w, 100f);
-                CdPara(null, "You know of no club yet. A club met at " + CarMeets.PlaceName.ToLowerInvariant() + " is a club you know.", x + 20f, y - 24f, w - 40f, Color.white, 22);
+                CdPara(null, "You know of no club yet. A club met at " + PhoneTalk.Sentence(CarMeets.PlaceName) + " is a club you know.", x + 20f, y - 24f, w - 40f, Color.white, 22);
                 return;
             }
             var news = S.clubNews;
@@ -146,7 +146,7 @@ namespace PSXRacing.LifeSim
                     ? "Invitation only: #" + Clubs.EliteOneClubRank + " in any club, or #" + Clubs.EliteEveryClubRank + " or better in every club. " + (invited ? "You have been asked." : "Not asked yet.")
                     : invited ? (no == null ? "They have asked you in." : "You have been asked in - " + no + ".")
                     : no == null ? "You can join now, at their meet: walk up to one of their cars."
-                    : "Join at their meet (" + c.MeetWhen + ", " + CarMeets.PlaceName.ToLowerInvariant() + ") in a " + c.rule.ToLowerInvariant() + " car: walk up to one of their cars. Or be invited.";
+                    : "Join at their meet (" + c.MeetWhen + ", " + PhoneTalk.Sentence(CarMeets.PlaceName) + ") in a " + PhoneTalk.Sentence(c.rule) + " car: walk up to one of their cars. Or be invited.";
                 float py = y - 42f;
                 py -= CdPara(null, says, x + 16f, py, lw - 32f, Color.white, 22) + 12f;
                 if (invited && no == null)

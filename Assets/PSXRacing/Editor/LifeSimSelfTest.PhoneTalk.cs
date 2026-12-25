@@ -91,6 +91,12 @@ namespace PSXRacing.EditorTools
 
         static void TestPhoneTalk()
         {
+            // a line of capitals written as a sentence keeps its names (the diary, the refusal lines)
+            foreach (var (caps, said) in new[] {
+                ("AN INVITATION FROM THE JAPANESE CLUB", "an invitation from the Japanese Club"), ("JAPANESE-BUILT", "Japanese-built"), ("1979 OR OLDER", "1979 or older"),
+                ("FRONT DRIVE CUP", "Front Drive Cup"), ("US 74 BIG BLOCK NIGHT", "US 74 Big Block Night"), ("FF · MAX 200 HP", "FF · max 200 hp"), ("FUTURE MEET - WRONG CAR", "future meet - wrong car"),
+                ("I-277 MIDNIGHT", "I-277 Midnight"), ("Y2K RUN", "Y2K Run"), (CarWhere.MechanicName, "Delmar Auto") })
+                Check(PhoneTalk.Sentence(caps) == said, "\"" + caps + "\" is written \"" + said + "\"", PhoneTalk.Sentence(caps));
             Line("the phone as conversations (v36): the towed car, the call back, the answers, the bill:");
             bool onWas = ShopTalk.On, relWas = Relations.On;
             int taxiWas = HomeCalls.TaxiVisitOrd;

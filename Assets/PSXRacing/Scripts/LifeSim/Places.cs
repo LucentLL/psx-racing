@@ -136,7 +136,7 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || car == null) return "no car";
             var job = CarWhere.AwayJob(s, car);
-            if (job != null) return "it is in the workshop - " + CarWhere.ReadyLabel(s, car).ToLowerInvariant();
+            if (job != null) return "it is in the shop - " + CarWhere.ReadyLabel(s, car).ToLowerInvariant();
             var st = CarWhere.StandPlace(s, car);
             if (string.IsNullOrEmpty(dest) && st == null) return "it is at home";
             if (st != null && st.id == dest) return "it is there already";
@@ -168,7 +168,7 @@ namespace PSXRacing.LifeSim
             else if (s.ActiveCar == null || CarWhere.Away(s, s.ActiveCar)) s.activeCar = car.id;
             if (s.calendarLog != null)
                 s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + car.displayName + " towed " +
-                                  (p != null ? "to " + p.name.ToLowerInvariant() : "home") + " - " + payLine);
+                                  (p != null ? "to " + PhoneTalk.Sentence(p.name) : "home") + " - " + payLine);
             return null;
         }
 
@@ -286,7 +286,7 @@ namespace PSXRacing.LifeSim
             LifeRules.SpendActivitySlot(s, LifeRules.ActDrive);
             if (s.calendarLog != null)
                 s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": drove " + driven.displayName + " to " +
-                                  here.name.ToLowerInvariant() + ", left it there and drove " + waiting.displayName + " home");
+                                  PhoneTalk.Sentence(here.name) + ", left it there and drove " + waiting.displayName + " home");
             return null;
         }
 
@@ -306,7 +306,7 @@ namespace PSXRacing.LifeSim
             LifeRules.SpendActivitySlot(s, LifeRules.ActDrive);
             if (s.calendarLog != null)
                 s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": left " + car.displayName + " at " +
-                                  here.name.ToLowerInvariant() + ", cab home - " + MenuKit.Money(TaxiOneWayFare));
+                                  PhoneTalk.Sentence(here.name) + ", cab home - " + MenuKit.Money(TaxiOneWayFare));
             return null;
         }
 
@@ -317,7 +317,7 @@ namespace PSXRacing.LifeSim
             if (s == null || car == null) return "no car";
             if (!CarWhere.WaitingAt(s, car)) return "nothing to pick up";
             var here = CarWhere.HerePlace(s);
-            if (here == null || !CarWhere.CarAt(s, car, here)) return "you are not at " + CarWhere.WhereName(s, car).ToLowerInvariant();
+            if (here == null || !CarWhere.CarAt(s, car, here)) return "you are not at " + PhoneTalk.Sentence(CarWhere.WhereName(s, car));
             if (CrashFates.Undrivable(car)) return "it won't drive: call the tow truck";
             ShopTalk.Leaving(s, car);   // v36: the bill is paid when the car is collected
             car.standAt = "";
@@ -325,7 +325,7 @@ namespace PSXRacing.LifeSim
             TaxiVisitOrd = -1;
             if (s.calendarLog != null)
                 s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": collected " + car.displayName + " from " +
-                                  here.name.ToLowerInvariant() + " and drove it home");
+                                  PhoneTalk.Sentence(here.name) + " and drove it home");
             return null;
         }
 
@@ -345,7 +345,7 @@ namespace PSXRacing.LifeSim
             if (no != null) return no;
             s.money -= TaxiReturnFare;
             if (s.calendarLog != null)
-                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": cab to " + (venueName ?? "").ToLowerInvariant() +
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": cab to " + PhoneTalk.Sentence((venueName ?? "")) +
                                   " and back - " + MenuKit.Money(TaxiReturnFare));
             LifeRules.SpendActivitySlot(s, LifeRules.ActErrand);
             TaxiVisitOrd = Duty.NowOrd(s);
@@ -633,7 +633,7 @@ namespace PSXRacing.LifeSim
             s.knownPlaces.Add(new KnownPlace { id = p.id, day = Mathf.Max(1, s.day), reason = reason ?? "" });
             if (quiet) return true;
             if (s.calendarLog != null)
-                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": heard about " + p.name.ToLowerInvariant() +
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": heard about " + PhoneTalk.Sentence(p.name) +
                                   (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")"));
             string line = "YOU HEARD ABOUT " + p.name;
             lastHeard = string.IsNullOrEmpty(lastHeard) ? line : lastHeard + "  ·  " + line;
