@@ -3048,6 +3048,7 @@ namespace PSXRacing.EditorTools
             TestPaintShop();
             TestPaintMix();   // paint-1224: LifeSimSelfTest.PaintMix.cs
             TestPaintPreview();
+            TestTailLampImage();
             TestYardWrecks();
             TestDisclosedProblems();
         }
@@ -14538,7 +14539,7 @@ namespace PSXRacing.EditorTools
             string[] globals =
             {
                 "_PSXWetness", "_PSXNight", "_PSXGradeNight", "_PSXMood",
-                "_PSXLampCount", "_PSXLampPos", "_PSXLampColor", "_PSXNightDark",
+                "_PSXLampCount", "_PSXLampPos", "_PSXLampColor", "_PSXLampWide", "_PSXNightDark",
             };
             string shadowed = "";
             foreach (var name in new[] { "PSX/Lit", "PSX/LitTransparent", "PSX/CarPaint", "PSX/Blit",

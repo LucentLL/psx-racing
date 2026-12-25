@@ -25,7 +25,7 @@ namespace PSXRacing.EditorTools
     /// PM_BAKED: a folder of baked HD sheets, &lt;shell&gt;__&lt;colour&gt;.png, for a car that ships none.
     /// Writes Screenshots/paintmix/*.png + paintmix.txt.
     /// </summary>
-    public static class PaintMixShots
+    public static partial class PaintMixShots
     {
         static string outDir;
         static readonly StringBuilder log = new StringBuilder();
@@ -58,6 +58,9 @@ namespace PSXRacing.EditorTools
                     else if (part == "wreck") Wreck();
                     else if (part == "masks" || part.StartsWith("mask:")) { only = part.StartsWith("mask:") ? part.Substring(5) : null; Road(false, null); }   // mask:<shell> = that one car
                     else if (part == "wear") Wear();
+                    else if (part == "tailtest") { LifeSimSelfTest.RunTailLamps(out string text); Line(text); }
+                    else if (part == "tailbar") TailBars();
+                    else if (part == "tails" || part == "tailcost") Road(false, part);
                     else if (part == "wearday") Road(false, "wearday");
                     Line($"-- {part} done at {(System.DateTime.Now - t0).TotalSeconds:0} s");
                 }
@@ -186,6 +189,8 @@ namespace PSXRacing.EditorTools
             if (every) { Every(body, player); return; }
             if (cars == null) { Masks(body, player); return; }
             if (cars == "wearday") { WearDay(body, player); return; }
+            if (cars == "tails") { Tails(body, player); return; }
+            if (cars == "tailcost") { TailCost(body, player); return; }
             foreach (var spec in cars.Split(','))
             {
                 var lights = player.GetComponent<CarLights>();
