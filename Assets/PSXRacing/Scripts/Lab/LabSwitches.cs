@@ -1880,6 +1880,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "rivalflatout", group = LabGroup.Traffic, name = "RIVALS DRIVE FLAT OUT", when = LabWhen.Now, def = () => false,
+                look = "On a straight a rival goes as fast as its car can, up to 5 % over yours. OFF: it stops at 130 to 140 mph.",
+                env = new[] { "PSX_AI_FLATOUT" }, members = new[] { "AIDriver.FlatOutOn" },
+            });
+            Register(new LabRow
+            {
                 id = "playerrejoin", group = LabGroup.Traffic, name = "YOUR RESET WAITS FOR A GAP", when = LabWhen.Now, def = () => false,
                 look = "Your own reset waits up to 2.5 s while a car is coming, so nobody runs into you. The screen says WAIT.",
                 env = new[] { "PSX_PLAYER_REJOIN" }, members = new[] { "AIDriver.PlayerRejoinOn" },

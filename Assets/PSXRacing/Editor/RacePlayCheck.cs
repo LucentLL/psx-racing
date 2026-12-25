@@ -172,6 +172,7 @@ namespace PSXRacing.EditorTools
             AIDriver.RejoinOn = street || (one && a.Contains("R"));
             CollisionResponder.RubOn = street || (one && a.Contains("D"));   // door to door
             AIDriver.DropInOn = one && a.Contains("I");      // giving up a pass: a little slower than the car beside it, not to a stop
+            AIDriver.FlatOutOn = one && a.Contains("F");     // a straight: what the car goes, not 68 m/s x skill
             AIDriver.LaneLookOn = one && a.Contains("H");    // whatever rule asks: not into the path of a slower car
             AIDriver.SideLookOn = one && a.Contains("G");    // leave room, but not into the back of a slower car
             AIDriver.MakeRoomOn = one && a.Contains("O");    // the car on the right lets one back in
@@ -664,6 +665,8 @@ namespace PSXRacing.EditorTools
             RacePlayCheck.ApplyArm();
             // the car in the player's place drives by the old rules in every arm: one yardstick (AIDriver.OldRules)
             auto.OldRules = true;
+            // PSX_RACE_HIM=1: ...or the best driver there is in it, flat out: a stand-in for the owner (Independence, 12-25: he was home with the best rival 750 m short)
+            if (System.Environment.GetEnvironmentVariable("PSX_RACE_HIM") == "1") { auto.OldRules = false; auto.AsHim = true; auto.skill = 1.05f; RacePlayCheck.Note("  his car: skill 1.05, flat out, today's rules (PSX_RACE_HIM)"); }
             // PSX_RACE_SKILL=0.84: a field of that skill, spread like a real one (+0.04 to -0.04), for an easy, a middle, a hard race
             if (float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_SKILL") ?? "", System.Globalization.NumberStyles.Float,
                                System.Globalization.CultureInfo.InvariantCulture, out float fieldSkill) && fieldSkill > 0.1f)
@@ -962,7 +965,7 @@ namespace PSXRacing.EditorTools
             RacePlayCheck.Note(TilesLine());
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
-            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIDriver.KeepRightOn ? "K" : "")}{(AIDriver.DropInOn ? "I" : "")}{(AIDriver.SideLookOn ? "G" : "")}{(AIDriver.MakeRoomOn ? "O" : "")}{(AIDriver.LaneLookOn ? "H" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(CollisionResponder.RubOn ? "D" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
+            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIDriver.KeepRightOn ? "K" : "")}{(AIDriver.DropInOn ? "I" : "")}{(AIDriver.SideLookOn ? "G" : "")}{(AIDriver.MakeRoomOn ? "O" : "")}{(AIDriver.LaneLookOn ? "H" : "")}{(AIDriver.FlatOutOn ? "F" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(CollisionResponder.RubOn ? "D" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
             RacePlayCheck.Summary(line);
         }
         float SideSum(int what)

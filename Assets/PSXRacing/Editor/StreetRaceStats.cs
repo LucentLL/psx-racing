@@ -39,6 +39,25 @@ namespace PSXRacing.EditorTools
 
         // ---- the pace, traced: every car four times a second (street_trace\<race>.csv in the project's folder; pace.py in the scratch
         // folder, or a spreadsheet: speed on a free road, time to the same place, the gap to the player's car) ----
+        /// <summary>Who drove what, and where the gates of a checkpoint race lie along it: for the time lost against the same car
+        /// alone (the scratch folder's losses.py).</summary>
+        string CarsAndGates()
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder("car,player,spec,skill,vmax_kmh,ceiling_kmh\n");
+            float his = player != null ? player.BuildTopSpeedMps : 0f;
+            foreach (var c in rm.allCars)
+            {
+                var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai == null) continue;
+                float top = ai.AsHim || (AIDriver.FlatOutOn && !ai.OldRules) ? AIDriver.FlatOutCap(ai.skill, his, c.BuildTopSpeedMps) : AIDriver.TargetSpeedCap(ai.skill, his);
+                sb.Append(c.name).Append(',').Append(c == player ? 1 : 0).Append(',').Append(c.activeSpec != null ? c.activeSpec.id : "").Append(',').Append(ai.skill.ToString("0.000", inv)).Append(',')
+                  .Append((c.BuildTopSpeedMps * 3.6f).ToString("0", inv)).Append(',').Append((Mathf.Min(top, c.BuildTopSpeedMps) * 3.6f).ToString("0", inv)).Append('\n');
+            }
+            var cp = CheckpointRace.Active;
+            var legs = cp != null ? typeof(CheckpointRace).GetField("legM", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(cp) as float[] : null;
+            if (legs != null) { float at = 0f; for (int k = 1; k < legs.Length; k++) { at += legs[k]; sb.Append("GATE,").Append(k).Append(',').Append(cp.gates[k].name).Append(',').Append(at.ToString("0.0", inv)).Append('\n'); } }
+            return sb.ToString();
+        }
         readonly StringBuilder trace = new StringBuilder("t,car,player,skill,style,s,kmh,free,at,lat,gas,brake,rule,aim,round,pick\n");
         float traceAt;
         const float TraceEveryS = 0.25f;
@@ -371,6 +390,7 @@ namespace PSXRacing.EditorTools
                 string file = $"{TrackCatalog.At(RaceHandoff.TrackIndex).id}_{RacePlayCheck.current.traffic}_{RacePlayCheck.current.seed}{(string.IsNullOrEmpty(sk) ? "" : "_k" + sk)}_{(RacePlayCheck.current.arm ?? "-").Split('@')[0]}";
                 System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + ".csv"), trace.ToString());
                 System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + "_traffic.csv"), traffic.ToString());
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + "_cars.csv"), CarsAndGates());
             }
             catch (System.Exception e) { RacePlayCheck.Note("  no trace written: " + e.Message); }
             if (offAt.Count > 0) RacePlayCheck.Note("  off the pavement: " + string.Join(" | ", offAt));

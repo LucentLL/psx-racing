@@ -55,7 +55,7 @@ $env:PSX_RACE_FIELD = "8"
 if (-not $env:PSX_PROFILE) { $env:PSX_PROFILE = "PC" }
 if (-not $env:PSX_RACE_HOLD) { $env:PSX_RACE_HOLD = "900" }   # the editor builds the course tile by tile: some minutes before the green
 $env:PSX_RACE_SKILL = $Skill   # an easy, a middle, a hard field: 0.84, 0.92, 1.00 (empty: the grid's own mix, 0.82 to 1.00)
-foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK", "PSX_AI_REJOIN", "PSX_AI_CARRY", "PSX_AI_CITY", "PSX_CAR_RUB", "PSX_AI_KEEPRIGHT", "PSX_AI_DROPIN", "PSX_AI_SIDELOOK", "PSX_AI_MAKEROOM", "PSX_AI_LANELOOK") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
+foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK", "PSX_AI_REJOIN", "PSX_AI_CARRY", "PSX_AI_CITY", "PSX_CAR_RUB", "PSX_AI_KEEPRIGHT", "PSX_AI_DROPIN", "PSX_AI_SIDELOOK", "PSX_AI_MAKEROOM", "PSX_AI_LANELOOK", "PSX_AI_FLATOUT") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
 . "$PSScriptRoot\sandbox-lock.ps1"
 $stamp = Enter-SandboxLock -Project $proj -Me "airace2"
 try {
