@@ -419,6 +419,7 @@ namespace PSXRacing.EditorTools
                 {
                     var at = Vector2.Lerp(from, to, 0.015f + 0.97f * i / 8f); places.Add(("drive" + i, at, "Tryon", true, 0f, 0.09f, 62f));
                     places.Add(("foot" + i + "l", at, "Tryon", true, -52f, 0.02f, 62f)); places.Add(("foot" + i + "r", at, "Tryon", true, 52f, 0.02f, 62f));   // the ground floors, at a driver's eye
+                    places.Add(("chase" + i, at, "Tryon", true, 0f, -0.10f, 62f));   // the chase camera's height, at the curb: the lamps' pools on the ground
                     if (i % 2 == 1) { places.Add(("block" + i + "l", at, "Tryon", true, -54f, 0.16f, 62f)); places.Add(("block" + i + "r", at, "Tryon", true, 54f, 0.16f, 62f)); }
                 }
                 void Ph(string id, double la, double lo, string road, float up) => places.Add((id, LL(la, lo), road, false, 0f, up, 50f));
@@ -548,12 +549,12 @@ namespace PSXRacing.EditorTools
                         {
                             if (!Snap(map, s.at, s.road, out var e, out float arc, out bool named) || !named) { Say(s.id + ": no " + s.road); continue; }
                             var p = e.PointAt(arc); t = e.TangentAt(arc).normalized; if (t.x >= 0f != s.east) t = -t;
-                            q = p + new Vector2(t.y, -t.x) * 4f;
+                            q = p + new Vector2(t.y, -t.x) * (s.id.StartsWith("chase") ? 6.2f : 4f);
                         }
                         var hits = Physics.RaycastAll(new Vector3(q.x, 400f, q.y), Vector3.down, 600f);
                         if (hits.Length == 0) { Say(s.id + ": no ground under it"); continue; }
                         float low = hits.Min(h => h.point.y), y = hits.Where(h => h.point.y < low + 0.8f).Max(h => h.point.y);
-                        var eye = new Vector3(q.x, y + 1.25f, q.y); var fwd = Quaternion.AngleAxis(s.yaw, Vector3.up) * new Vector3(t.x, 0f, t.y); var rot = Quaternion.LookRotation(aim.HasValue ? aim.Value - eye : fwd + Vector3.up * s.up);
+                        var eye = new Vector3(q.x, y + (s.id.StartsWith("chase") ? 2.4f : 1.25f), q.y); var fwd = Quaternion.AngleAxis(s.yaw, Vector3.up) * new Vector3(t.x, 0f, t.y); var rot = Quaternion.LookRotation(aim.HasValue ? aim.Value - eye : fwd + Vector3.up * s.up);
                         foreach (var h in hours)
                         {
                             if (s.id.StartsWith("ph") && (h == "noon") == s.id.StartsWith("phn")) continue;
