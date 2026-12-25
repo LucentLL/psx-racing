@@ -53,13 +53,16 @@ namespace PSXRacing
             /// <summary>Wait before another try after a pass was given up (s), and behind a car before it flashes (s).</summary>
             public float retryS, flashS;
         }
+        // (12-25, one rival through traffic on six mountain roads, worked out offline, not raced: in medium traffic at 50 km/h
+        // the old rules average 57 km/h, these 72, 84 and 100. Back in its lane before the oncoming car: careful never under
+        // 1.1 s, keen one pass in 65 under a second (0.8), wild one in 19 (0.7); with 0.9 s to start it was 0.4 s, for 3 km/h more)
         static readonly StreetStyle[] Styles =
         {
-            new StreetStyle { name = "careful", startGap = 1.5f, keepGap = 0.9f, gain = 2.4f, maxS = 6.5f, unseen = 0.7f, returnAir = 4f, laneBuf = 1.2f,
+            new StreetStyle { name = "careful", startGap = 1.6f, keepGap = 1f,   gain = 3.0f, maxS = 7.5f, unseen = 0.3f, returnAir = 3f, laneBuf = 1.2f,
                               tuckM = 5.5f, tuckS = 0.32f, brakeShare = 0.85f, brakeAt = 0.4f, closeTight = 13f, closeEasy = 32f, capTight = 21f, capWide = 34f, retryS = 1.2f, flashS = 4f },
-            new StreetStyle { name = "keen",    startGap = 1.2f, keepGap = 0.7f, gain = 3.0f, maxS = 7.5f, unseen = 0.3f, returnAir = 3f, laneBuf = 0.9f,
+            new StreetStyle { name = "keen",    startGap = 1.4f, keepGap = 0.9f, gain = 3.4f, maxS = 8.5f, unseen = 0.1f, returnAir = 3f, laneBuf = 0.9f,
                               tuckM = 4.5f, tuckS = 0.25f, brakeShare = 0.92f, brakeAt = 0.5f, closeTight = 15f, closeEasy = 36f, capTight = 24f, capWide = 38f, retryS = 0.8f, flashS = 2.5f },
-            new StreetStyle { name = "wild",    startGap = 0.9f, keepGap = 0.5f, gain = 3.6f, maxS = 8.5f, unseen = 0f,   returnAir = 2f, laneBuf = 0.7f,
+            new StreetStyle { name = "wild",    startGap = 1.2f, keepGap = 0.8f, gain = 3.6f, maxS = 8.5f, unseen = 0f,   returnAir = 2f, laneBuf = 0.7f,
                               tuckM = 3.8f, tuckS = 0.18f, brakeShare = 0.97f, brakeAt = 0.58f, closeTight = 17f, closeEasy = 40f, capTight = 27f, capWide = 42f, retryS = 0.5f, flashS = 1.2f },
         };
 
@@ -151,10 +154,32 @@ namespace PSXRacing
             return Mathf.Clamp01((closing - ok + 1f) * 0.5f);
         }
 
+        /// <summary>
+        /// THE GAP TO COME BACK INTO, centre to centre (m): the passed car, its air, the distance kept behind the next one -
+        /// and the road to shed the closing speed the pass has built up. Without that a racer 60 km/h faster than the traffic
+        /// came back 18 m behind the next car (worked out offline: hits at up to 25 m/s). A shorter gap is not one: the pass
+        /// has to take that car as well, or wait.
+        /// </summary>
+        float StreetSlot(float mine, float headSpeed, float headZ, float wantRel)
+        {
+            float v0 = Mathf.Max(mine - headSpeed, 0f), rel = Mathf.Max(headZ, 0f) + PassCarLenM + style.returnAir;
+            float v = Mathf.Min(Mathf.Max(wantRel, v0), Mathf.Sqrt(v0 * v0 + 2f * StreetGain(mine) * rel));
+            return 2f * PassCarLenM + style.returnAir + FollowNeed(headSpeed) + v * v / (2f * BrakeDecelNow * style.brakeShare * 0.8f);
+        }
+
         /// <summary>The brake for a car it cannot pass yet, late and firm: a stop planned on the brakes the driver leaves it to
         /// used to be begun as soon as the car was seen, at whatever small share that came to, so a racer coasted the last
-        /// 60 m to it on a tenth of brake. Nothing until the stop asks for near half of them, then all it asks.</summary>
-        float StreetStopBrake(float asked) => asked * Mathf.InverseLerp(style.brakeAt - 0.05f, style.brakeAt + 0.1f, asked);
+        /// 60 m to it on a tenth of brake. Nothing until the stop asks for near half of them, then all it asks.
+        /// Inside the gap it keeps, a light foot for whatever it still closes at: a slow drift onto the bumper ahead never asks
+        /// for half the brakes, and down an 8 % grade the engine alone does not hold it (worked out offline: Gillespie Gap,
+        /// a nudge at 1.5 m/s every kilometre or two).</summary>
+        float StreetStopBrake(float asked, float gap, float need, float closing)
+        {
+            float late = asked * Mathf.InverseLerp(style.brakeAt - 0.05f, style.brakeAt + 0.1f, asked);
+            if (gap >= need || closing <= 0.1f) return late;
+            float last = 1.3f * closing * closing / (2f * Mathf.Max(gap - 1.5f, 0.3f)) / Mathf.Max(BrakeDecelNow, 1f) + 0.15f * (need - gap) / need;
+            return Mathf.Max(late, Mathf.Clamp01(last));
+        }
 
         /// <summary>
         /// THE TRAFFIC CAP WHERE IT IS NEEDED. "No more than its speed and some" held from 150 m away: a racer came off the
