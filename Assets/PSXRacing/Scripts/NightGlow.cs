@@ -245,6 +245,11 @@ namespace PSXRacing
         /// <see cref="Init(IList{Vector3}, IList{float})"/>): their pools are
         /// drawn by StreetLights' lamp field, not the slot table.</summary>
         [System.NonSerialized] public bool cityField;
+        /// <summary>(uptown-1224) which heads are WALL LANTERNS, by index; set before Init, null: none. A lens behind
+        /// frosted glass throws no camera star: PSX/Halo leaves the rays off it (uv1.y <see cref="LanternMark"/>).</summary>
+        [System.NonSerialized] public IList<bool> lanterns;
+        /// <summary>PSX/Halo's mark of a wall lantern: over 0.1 (no rays), under 0.5 (not a one-way lens).</summary>
+        public const float LanternMark = 0.25f;
         /// <summary>(lightlook) every lamp of this set in one colour (sRGB; the
         /// tunnels' sodium, TunnelLamps) - its light and its halos - instead of
         /// the bulb / mercury heads; and its light on the world x
@@ -297,7 +302,7 @@ namespace PSXRacing
             t.SetParent(transform, false);
             scratch.Clear();
             for (int i = 0; i < heads.Count; i++) scratch.Add(t.InverseTransformPoint(heads[i]));
-            haloMesh = BuildHaloMesh(scratch, 1f, gains, tints);
+            haloMesh = BuildHaloMesh(scratch, 1f, gains, tints, lanterns);
             var mf = haloGo.AddComponent<MeshFilter>();
             mf.sharedMesh = haloMesh;
             var mr = haloGo.AddComponent<MeshRenderer>();
@@ -464,7 +469,7 @@ namespace PSXRacing
         /// <summary>As above, each halo's vertex colour its LINEAR tint x its
         /// gain (<see cref="HaloMaterialTinted"/>'s white _Color: the 1990s
         /// city's mercury heads beside its bulbs); null tints: white x gain.</summary>
-        public static Mesh BuildHaloMesh(IList<Vector3> localCentres, float sizeMul, IList<float> gain, IList<Color> linTint)
+        public static Mesh BuildHaloMesh(IList<Vector3> localCentres, float sizeMul, IList<float> gain, IList<Color> linTint, IList<bool> lantern = null)
         {
             int n = localCentres != null ? localCentres.Count : 0;
             var mesh = new Mesh { name = HaloMeshName };
@@ -491,6 +496,7 @@ namespace PSXRacing
                 uv0[v + 3] = new Vector2(0f, 1f);
                 float g = gain != null && i < gain.Count ? Mathf.Clamp01(gain[i]) : 1f;
                 var m = g < 1f ? new Vector2(sizeMul * HaloSizeFor(g), 0f) : mul;
+                if (lantern != null && i < lantern.Count && lantern[i]) m.y = LanternMark;
                 byte t = (byte)Mathf.RoundToInt(255f * g);
                 var c32 = g < 1f ? new Color32(t, t, t, 255) : white;
                 if (linTint != null && i < linTint.Count)

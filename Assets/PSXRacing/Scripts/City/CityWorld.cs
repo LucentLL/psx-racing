@@ -1472,6 +1472,7 @@ namespace PSXRacing.City
                 var glow = lights.GetComponent<NightGlow>();
                 if (glow == null) glow = lights.AddComponent<NightGlow>();
                 glow.cityField = true;
+                glow.lanterns = WallLanterns(job.tm);
                 glow.Init(heads, gains, mercs, lampHeads);
             }
             // city-popin: the tree frame (trees, poles, signals, signs) fades in
@@ -1691,6 +1692,7 @@ namespace PSXRacing.City
                 lights.transform.SetParent(root.transform, false);
                 var glow = lights.AddComponent<NightGlow>();
                 glow.cityField = true;
+                glow.lanterns = WallLanterns(tm);
                 glow.Init(heads, gains, mercs);
             }
 
@@ -2241,6 +2243,14 @@ namespace PSXRacing.City
         /// fraction of the wattage, and there are twice as many of them.</summary>
         public const float AcornLightGain = 0.25f;
         static float LampGain(CityMeshes.Lamp l) => l.kind == CityMeshes.LampAcorn ? AcornLightGain : l.kind == CityMeshes.LampTwin ? AcornLightGain * 1.5f : l.kind == CityMeshes.LampDeck ? DeckLightGain : l.kind == CityMeshes.LampWall ? WallLightGain : 1f;
+        /// <summary>(uptown-1224) which of a tile's lamps - the first heads of its NightGlow - hang on a wall; null: none.</summary>
+        static bool[] WallLanterns(CityMeshes.TileMeshes tm)
+        {
+            bool[] w = null;
+            for (int i = 0; i < tm.lamps.Count; i++)
+                if (tm.lamps[i].kind == CityMeshes.LampWall) { if (w == null) w = new bool[tm.lamps.Count]; w[i] = true; }
+            return w;
+        }
         /// <summary>A plant's wall pack (BLDGCLT 12-23): a 150 W sodium lamp at 4 m, a third of a cobra-head.</summary>
         const float WallLightGain = 0.32f;
         /// <summary>A parking deck's ceiling fixture or roof pole (2026-10-05):
