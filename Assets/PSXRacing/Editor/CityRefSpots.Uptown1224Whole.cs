@@ -13,7 +13,7 @@ namespace PSXRacing.EditorTools
     {
         /// <summary>THE NINE TOWERS TWICE, as their tile draws them and as the far skyline does: every triangle with what the shader reads at its corners
         /// (place, normal, tint, uv, wall), for a comparison without a graphics card (CITYSIM or -nographics; farnear.py). PSX_UP_TILES = tiles,
-        /// PSX_UP_OUT = a file, little-endian: tower, copy (0 tile, 1 far), slot, count, then 3 x 14 numbers a triangle; -1 at the end. Beside it .txt: the towers.</summary>
+        /// PSX_UP_PICK = other buildings too, by number. PSX_UP_OUT = a file, little-endian: tower, copy (0 tile, 1 far), slot, count, then 3 x 14 numbers a triangle; -1 at the end. Beside it .txt: the towers.</summary>
         public static void RunUptownFarNear()
         {
             var I = CultureInfo.InvariantCulture; const System.Reflection.BindingFlags NP = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
@@ -33,9 +33,11 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 var facS = new List<Vector4>(); sky.mesh.GetUVs(1, facS);
-                for (int n = 1; n <= UptownFacades.Towers; n++)
+                var picks = (System.Environment.GetEnvironmentVariable("PSX_UP_PICK") ?? "").Split(',').Where(x => x.Length > 0).Select(int.Parse).ToArray();   // (other buildings by their number on the map: "towers" 101, 102 ..)
+                for (int m0 = 1; m0 <= UptownFacades.Towers + picks.Length; m0++)
                 {
-                    int host = System.Array.FindIndex(map.footprints, x => !(x.part && x.outline >= 0) && UptownFacades.Tower(x) == n); if (host < 0) { said.Append($"tower {n}: not on the map\n"); continue; }
+                    bool pick = m0 > UptownFacades.Towers; int n = pick ? 100 + m0 - UptownFacades.Towers : m0;
+                    int host = pick ? picks[n - 101] : System.Array.FindIndex(map.footprints, x => !(x.part && x.outline >= 0) && UptownFacades.Tower(x) == n); if (host < 0) { said.Append($"tower {n}: not on the map\n"); continue; }
                     var f = map.footprints[host]; var own = new HashSet<int> { host }; for (int i = 0; i < map.footprints.Length; i++) if (map.footprints[i].part && map.footprints[i].outline == host) own.Add(i);
                     float foot = CityElevation.GroundY(map, f.centre.x, f.centre.y); var far = new int[sky.slots.Length]; int farElems = 0;
                     for (int s = 0; s < sky.slots.Length; s++)
@@ -56,7 +58,7 @@ namespace PSXRacing.EditorTools
                                 for (int i = 0; i + 2 < all.Length; i += 3)
                                 {
                                     var g = has ? fac[all[i]] : Vector4.zero; bool wall = has && tm.buildingSlots[s] == CityMeshes.Slot.FacadeGlass && g.z > -3900f && g.w >= 4095f;
-                                    if (wall ? Mathf.FloorToInt((g.w + 0.5f) / 4096f) != n : !At((v[all[i]] + v[all[i + 1]] + v[all[i + 2]]) / 3f + tm.origin)) continue; tri.Add(all[i]); tri.Add(all[i + 1]); tri.Add(all[i + 2]);
+                                    if (wall && !pick ? Mathf.FloorToInt((g.w + 0.5f) / 4096f) != n : !At((v[all[i]] + v[all[i + 1]] + v[all[i + 2]]) / 3f + tm.origin)) continue; tri.Add(all[i]); tri.Add(all[i + 1]); tri.Add(all[i + 2]);
                                 }
                                 Put(n, 0, (int)tm.buildingSlots[s], m, tm.origin, tri, fac); near += tri.Count / 3;
                             }
