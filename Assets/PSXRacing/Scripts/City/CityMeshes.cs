@@ -4407,6 +4407,7 @@ namespace PSXRacing.City
         /// columns (0: one plain quad).</summary>
         static int EmitRibbon(Bucket bk, TileMeshes tm, CityMap.Edge e, in Section A, in Section B, float v0, float v1)
         {
+            if (AppStripOn && AeCuts(e, A.s, B.s)) return AeRibbon(bk, tm, e, A, B, v0, v1);   // (MEDIANS-144) the yellow line beside a strip bends within the span
             float latLA = LatOf(A, A.L), latRA = LatOf(A, A.R), latLB = LatOf(B, B.L), latRB = LatOf(B, B.R);
             LineModel.Extents(e, A.s, out float eMA, out float ePA);
             LineModel.Extents(e, B.s, out float eMB, out float ePB);

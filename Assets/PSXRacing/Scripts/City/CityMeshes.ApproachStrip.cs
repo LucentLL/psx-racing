@@ -40,7 +40,7 @@ namespace PSXRacing.City
                 foreach (int i in map.nodeEdges[S.node]) { var o = map.edges[i]; if (!o.oneway || o.link || o.name != e0.name) continue; if (o.b == S.node) S.ti = i; else if (o.a == S.node) S.to = i; }
                 AsLine(map, trims, S); if (S.p.Count < 4) continue; asAll.Add(S); foreach (int i in S.way) AsAt(i, S); if (S.ti >= 0) AsAt(S.ti, S); if (S.to >= 0) AsAt(S.to, S);
             }
-            if (asAll.Count > 0) Debug.Log($"[Medians] {asAll.Count} approach strips"); AsSeams(map);
+            if (asAll.Count > 0) Debug.Log($"[Medians] {asAll.Count} approach strips"); AsSeams(map); AsEase(map);
         }
         static void AsAt(int e, AsStrip S) { if (!asOf.TryGetValue(e, out var l)) asOf[e] = l = new List<AsStrip>(); l.Add(S); }
         /// <summary>The strip's middle line, a point a metre.</summary>
@@ -83,8 +83,18 @@ namespace PSXRacing.City
         /// <summary>The yellow lines beside a strip stand off its curbs.</summary>
         internal static void AsYellow(CityMap.Edge e, float s, List<LineModel.LineAt> into)
         {
-            if (!AppStripOn || asBusy || (!asSeam.ContainsKey(e.index) && !asOf.ContainsKey(e.index))) return; var tq = e.TangentAt(s); var c = (s: s, right: new Vector2(-tq.y, tq.x), P: e.PointAt(s)); var lay = LineModel.LayoutOf(e);
-            if (e.oneway && AsSeamBeside(e.index, c.s, out float sw, out float gap, out float past))
+            if (!AppStripOn || asBusy || (!asSeam.ContainsKey(e.index) && !asOf.ContainsKey(e.index) && !asProf.ContainsKey(e.index))) return; var tq = e.TangentAt(s); var c = (s: s, right: new Vector2(-tq.y, tq.x), P: e.PointAt(s)); var lay = LineModel.LayoutOf(e);
+            if (e.oneway && AppEaseOn)
+            {
+                // (MEDIANS-144) one curve over the whole half: CityMeshes.ApproachEase.cs
+                if (AeAt(e.index, c.s, out float at, out _))
+                {
+                    int up = -1; for (int i = 0; i < into.Count; i++) if (AsIsYellow(e, lay, into[i].k) && (up < 0 || into[i].lat > into[up].lat)) up = i;
+                    if (up >= 0 && marksMap != null) { byte ov = OverrideAt(e, into[up].k, c.s); if (ov == MkLS || ov == MkDW || ov == MkCH) up = -1; }
+                    if (up >= 0) { var ln = into[up]; ln.lat = at; into[up] = ln; for (int i = 0; i < into.Count; i++) if (i != up && AsIsYellow(e, lay, into[i].k) && into[i].lat > at) { ln = into[i]; ln.lat = at; into[i] = ln; } }
+                }
+            }
+            else if (e.oneway && AsSeamBeside(e.index, c.s, out float sw, out float gap, out float past))
             {
                 // the median-side yellow line stands off the strip's curb all along it, also where it had wandered off across its own lane; past the nose it eases back over AsTaperM
                 LineModel.Extents(e, c.s, out _, out float ep); float most = ep + AsShiftAt(e.index, c.s) + 0.5f * gap - 0.5f * Mathf.Max(AsWideAt(e.index, c.s, sw), gap) - AsLineOut; int top = -1; for (int i = 0; i < into.Count; i++) if (AsIsYellow(e, lay, into[i].k) && (top < 0 || into[i].lat > into[top].lat)) top = i;
@@ -190,7 +200,7 @@ namespace PSXRacing.City
             }
             if (!Lane(e, s, asA, out float wa, out float la, out float oa) | !Lane(tw, ts, asB, out float wb, out float lb, out float ob)) return 0f;
             // the two yellow lines stand further apart than a strip needs (a widened half, a bay that ended): the island fills the room between them and no line moves
-            float room = gap + oa + ob - 2f * AsLineOut; if (room > w + 0.1f && oa > -0.5f && ob > -0.5f) { W = Mathf.Min(room, 6f); return 0.5f * (ob - oa); }
+            float room = gap + oa + ob - 2f * AsLineOut; if (room > w + 0.1f && oa > -0.5f && ob > -0.5f) { float own = AppEaseOn ? Mathf.Clamp01(gap - 1f) : 0f; W = Mathf.Min(Mathf.Lerp(room, Mathf.Max(w, gap - 0.3f), own), 6f); return 0.5f * (ob - oa) * (1f - own); }   // (MEDIANS-144: where the gap has room for the median itself the strip goes on as wide as that one, without a swelling)
             if (gap >= w) return 0f; float na = Mathf.Min(wa, AsLaneM) - la, nb = Mathf.Min(wb, AsLaneM) - lb;   // (what each lacks; minus: to spare)
             // narrower where the two lanes have no room for the whole metre, AsLeastM at least; then aside only as far as a lane needs it
             W = Mathf.Clamp(w - Mathf.Max(0f, na + nb), AsLeastM, w); float x = 0.5f * (w - W), lo = na - x, hi = x - nb; return lo <= hi ? Mathf.Clamp(0f, lo, hi) : 0.5f * (lo + hi);
@@ -264,12 +274,12 @@ namespace PSXRacing.City
         /// <summary>Does a strip move this span's yellow line? (Then the span draws its lines, not its texture's.)</summary>
         static bool AsMoves(CityMap.Edge e, float a, float b)
         {
-            if (!e.oneway || asBusy || !asSeam.TryGetValue(e.index, out var l)) return false; if (a > b) { float t = a; a = b; b = t; } foreach (var q in l) if (q.w > 0f && q.s > a - AsTaperM && q.s < b + AsTaperM) return true; return false;
+            if (AppEaseOn && e.oneway && !asBusy) return AeMoves(e.index, Mathf.Min(a, b), Mathf.Max(a, b)); if (!e.oneway || asBusy || !asSeam.TryGetValue(e.index, out var l)) return false; if (a > b) { float t = a; a = b; b = t; } foreach (var q in l) if (q.w > 0f && q.s > a - AsTaperM && q.s < b + AsTaperM) return true; return false;
         }
         /// <summary>A cross-section every 2 m beside a strip and along its yellow line's taper: between two sections a line is drawn straight.</summary>
         static void AsStations(CityMap map, Trims t, CityMap.Edge e, float sMin, float sMax, List<float> S)
         {
-            if (!e.oneway || asBusy) return; if (!ReferenceEquals(asMap, map)) AsSolve(map, t); if (!asSeam.TryGetValue(e.index, out var l)) return;
+            if (!e.oneway || asBusy) return; if (!ReferenceEquals(asMap, map)) AsSolve(map, t); if (AppEaseOn || !asSeam.TryGetValue(e.index, out var l)) return;   // (MEDIANS-144: the span itself is cut, AeRibbon, and the verge keeps its shape)
             for (float s = Mathf.Ceil((sMin + 0.3f) / 2f) * 2f; s < sMax - 0.3f; s += 2f)
             {
                 bool on = false; foreach (var q in l) if (q.w > 0f && Mathf.Abs(q.s - s) < AsTaperM) { on = true; break; } if (!on) continue;
@@ -299,12 +309,12 @@ namespace PSXRacing.City
         static void AsCentreMarks(CityMap map, bool fresh)
         {
             if (fresh) asMoved.Clear(); if (!AppStripOn || asBusy || asSeam.Count == 0 || marksMap != map || !ReferenceEquals(asMap, map)) return; int n = 0; var ls = new List<LineModel.LineAt>(12);
-            foreach (int ei in asSeam.Keys)
+            foreach (int ei in AppEaseOn ? (IEnumerable<int>)asProf.Keys : asSeam.Keys)
             {
                 var e = map.edges[ei]; if (!e.oneway || !Marks.TryGetValue(ei, out var ms)) continue; var lay = LineModel.LayoutOf(e);
                 foreach (var m in ms)
                 {
-                    if (m.style != MkGlyph || m.pieces == null || m.pieces.Count == 0 || m.yellow || m.what == null || m.s1 - m.s0 > 9f || !(m.what.Contains("turn") || m.what.Contains("arrow") || m.what.Contains("lane-use") || m.what.Contains("pocket")) || asMoved.Contains(m)) continue; float sm = 0.5f * (m.s0 + m.s1); if (!AsSeamBeside(ei, sm, out _, out _, out _)) continue;
+                    if (m.style != MkGlyph || m.pieces == null || m.pieces.Count == 0 || m.yellow || m.what == null || m.s1 - m.s0 > 9f || !(m.what.Contains("turn") || m.what.Contains("arrow") || m.what.Contains("lane-use") || m.what.Contains("pocket")) || asMoved.Contains(m)) continue; float sm = 0.5f * (m.s0 + m.s1); if (AppEaseOn ? !AeAt(ei, sm, out _, out float moved) || Mathf.Abs(moved) < 0.02f : !AsSeamBeside(ei, sm, out _, out _, out _)) continue;
                     float lo = float.MaxValue, hi = float.MinValue; foreach (var q in m.pieces) foreach (var v in q) { lo = Mathf.Min(lo, v.x); hi = Mathf.Max(hi, v.x); } float c = 0.5f * (lo + hi), y = float.MinValue, w = float.MinValue; ls.Clear(); LineModel.LinesAt(e, sm, ls);
                     foreach (var l in ls) if (AsIsYellow(e, lay, l.k)) y = Mathf.Max(y, l.lat); foreach (var l in ls) if (l.lat < y - 1.5f) w = Mathf.Max(w, l.lat); if (y == float.MinValue || w == float.MinValue || y - w > 5.5f || c < w || c > y + 0.6f) continue;   // (the lane beside the strip, no other)
                     float by = 0.5f * (y + w) - c; asMoved.Add(m); if (Mathf.Abs(by) < 0.02f || Mathf.Abs(by) > 1.2f) continue; foreach (var q in m.pieces) for (int i = 0; i < q.Length; i++) q[i].x += by; n++;
