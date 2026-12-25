@@ -610,7 +610,8 @@ namespace PSXRacing.LifeSim
             {
                 int cond = Random.Range(15, 40);
                 // (no more than 30,000 miles for each year it has been about: a one-year-old Civic stood here with 159,173)
-                float odo = Mathf.Min(Random.Range(100000f, 220000f), 30000f * (Mathf.Max(0, gameYear - beater.modelYear) + 1));
+                float most = 30000f * (Mathf.Max(0, gameYear - beater.modelYear) + 1);
+                float odo = Random.Range(Mathf.Min(100000f, most * 0.6f), Mathf.Min(220000f, most));
                 lanes.Add(new StartingLane
                 {
                     label = "BEATER",
@@ -628,7 +629,8 @@ namespace PSXRacing.LifeSim
             if (used != null)
             {
                 int cond = Random.Range(55, 75);
-                float odo = Mathf.Min(Random.Range(30000f, 90000f), 20000f * (Mathf.Max(0, gameYear - used.modelYear) + 1));
+                float most = 20000f * (Mathf.Max(0, gameYear - used.modelYear) + 1);
+                float odo = Random.Range(Mathf.Min(30000f, most * 0.6f), Mathf.Min(90000f, most));
                 int price = DepreciatedPrice(used.price, used.modelYear, gameYear, cond, odo);
                 int down = Mathf.RoundToInt(price * 0.15f);
                 lanes.Add(new StartingLane
