@@ -49,6 +49,9 @@ namespace PSXRacing
         public float[] calm;             // per place: 1 = in the windows' band, where nothing folds
         public bool[] stiff;             // per loose shell
         public Vector3[] anchor;
+        /// <summary>Half the width of a loose shell as wide as the car's glass (wipers, a wing): its two ends go where the body
+        /// under each goes, so a squeezed car's wipers do not stand out past its sides. 0: one piece.</summary>
+        public float[] wide;
         public Bounds bounds;
         public int VertexCount => pos.Length;
         public int TriangleCount => tris.Length / 3;
@@ -149,7 +152,7 @@ namespace PSXRacing
                 lo[c] = Vector3.Min(lo[c], WP[i]); hi[c] = Vector3.Max(hi[c], WP[i]); mid[c] += WP[i]; cnt[c]++;
                 WC.Add(c);
             }
-            stiff = new bool[lo.Count]; anchor = new Vector3[lo.Count];
+            stiff = new bool[lo.Count]; anchor = new Vector3[lo.Count]; wide = new float[lo.Count];
             Vector3 whole = bounds.size;
             for (int c = 0; c < lo.Count; c++)
             {
@@ -157,6 +160,7 @@ namespace PSXRacing
                 anchor[c] = mid[c] / Mathf.Max(1, cnt[c]);
                 // a mirror, a tip, a lamp; a wing is wide but thin and short; the body itself and a floor pan are neither
                 stiff[c] = Mathf.Max(e.y, e.z) < 0.45f && cnt[c] < 3000;
+                if (stiff[c] && e.x > 0.45f) { wide[c] = e.x * 0.5f; anchor[c].x = (lo[c].x + hi[c].x) * 0.5f; }
             }
             // ---- long triangles halved
             var subs = new List<int>[sub.Length];
@@ -440,18 +444,24 @@ namespace PSXRacing
             }
             fields = F;
             int places = 0; float deep = 0f;
-            var stiffMove = new Vector3[s.stiff.Length];
+            var stiffMove = new Vector3[s.stiff.Length]; var stiffEnd = new Vector3[s.stiff.Length];
             for (int c = 0; c < stiffMove.Length; c++)
                 if (s.stiff[c])
                 {
-                    Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]), m = Vector3.zero; float none = 0f;
-                    for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, Vector3.zero, 1f, ref m, ref none);
-                    stiffMove[c] = m;
+                    Vector3 Goes(float off)
+                    {
+                        Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c] + new Vector3(off, 0f, 0f)), m = Vector3.zero; float none = 0f;
+                        for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, Vector3.zero, 1f, ref m, ref none);
+                        return m;
+                    }
+                    stiffMove[c] = Goes(-s.wide[c]);
+                    stiffEnd[c] = s.wide[c] > 0f ? Goes(s.wide[c]) : stiffMove[c];
                 }
             for (int i = 0; i < wc; i++)
             {
                 Vector3 m = Vector3.zero; float w = 0f;
-                if (s.stiff[s.wcomp[i]]) m = stiffMove[s.wcomp[i]];
+                int c = s.wcomp[i];
+                if (s.stiff[c]) m = s.wide[c] > 0f ? Vector3.Lerp(stiffMove[c], stiffEnd[c], (s.wpos[i].x - s.anchor[c].x) / (2f * s.wide[c]) + 0.5f) : stiffMove[c];
                 else
                 {
                     Vector3 n = toBox.MultiplyVector(s.wskin[i]).normalized, own = toBox.MultiplyVector(s.wnrm[i]).normalized;
