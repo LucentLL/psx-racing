@@ -30,7 +30,7 @@ namespace PSXRacing.EditorTools
         public static void Run()
         {
             log = new StringBuilder(); failures = 0;
-            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            if (!CurbFlipRunner.OpenPlace()) EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
@@ -60,6 +60,7 @@ namespace PSXRacing.EditorTools
         public float peak, vyMax, tilt, shove, dvMax; public string shoveBy = "-"; public Vector3 shoveN; public float shoveAt = -1f;
         public float low, airS, slowest = 1e9f; public int touches; public System.Func<Vector3, float> groundY; public float startY; public bool on; public float t;
         public float[] load = new float[2]; public float v0 = -1f; public System.Func<CurbFlipProbe, bool> through; public bool went; public float over = -100f, wallZ = float.NaN;
+        public float rise, standY = float.NaN, thruY; public Vector3 riseAt, thruAt; public bool thru; bool wasUnder;
         public float wallX = float.NaN, reach = -100f; public float sink, vyBack, dropV; public BoxCollider box; readonly List<string> trace = new List<string>(); public string fell; float shoveNow; string shoveNowBy = "-";
         public float penMax; float vyWas; Vector3 vWas; public Vector3 endV;
         float vyMaxAt;
@@ -83,6 +84,10 @@ namespace PSXRacing.EditorTools
             t += Time.fixedDeltaTime;
             var p = rb.position; float g = groundY(p);
             peak = Mathf.Max(peak, p.y - g - startY); low = Mathf.Min(low, p.y - g - startY);
+            // over the place it last stood on (a jump off a bank is no launch), and under the ground
+            if (car.anyWheelGrounded || float.IsNaN(standY)) standY = p.y;
+            if (p.y - standY > rise) { rise = p.y - standY; riseAt = p; }
+            bool under = p.y - g < -1.5f; if (under && wasUnder && !thru) { thru = true; thruAt = p; } wasUnder = under;
             vyMax = Mathf.Max(vyMax, rb.linearVelocity.y);
             tilt = Mathf.Max(tilt, Vector3.Angle(transform.up, Vector3.up));
             if (t > 0.04f) dvMax = Mathf.Max(dvMax, (rb.linearVelocity - vWas).magnitude);
@@ -137,6 +142,9 @@ namespace PSXRacing.EditorTools
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var g1 = new (string, IEnumerator)[]
             {
+                ("pl census", PlCensus()),
+                ("pl off road", PlOffRoad()),
+                ("pl ram", PlRam()),
                 ("curb chamfered (city)", Curbs("curb chamfered (city)", new[] { new Vector2(0f, 0f), new Vector2(0.22f, 0.11f), new Vector2(0.40f, 0.15f) })),
                 ("curb plumb 6 in", Curbs("curb plumb 6 in", new[] { new Vector2(0f, 0f), new Vector2(0.012f, 0.13f), new Vector2(0.045f, 0.15f) })),
                 ("curb plumb 9 in", Curbs("curb plumb 9 in", new[] { new Vector2(0f, 0f), new Vector2(0.01f, 0.22f), new Vector2(0.03f, 0.23f) })),
