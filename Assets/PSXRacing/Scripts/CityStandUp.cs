@@ -43,16 +43,37 @@ namespace PSXRacing
         public static int FarWaitFrames = 6;
 
         /// <summary>THE FAR BUILDINGS' BUFFERS ARE MADE ONCE, at the load, as large as the city's fullest view needs, instead
-        /// of twice as large in a frame of the drive each time the view outgrows them (9 to 19 ms a time). Off until the
-        /// numbers below are measured: "[CityProxies] ... room for" in the log names them. PSX_FARROOM=1 / 0, LAB "farroom".</summary>
+        /// of twice as large in a frame of the drive each time the view outgrows them (9 to 21 ms a time: the owner's
+        /// Independence Sprint on PC143 had two after the start). A race knows its road, so its room is the number below;
+        /// a free roam and a parking deck grow as before. PSX_FARROOM=1 / 0, LAB "farroom".</summary>
         public static bool FarRoom = Pick("PSX_FARROOM", FarRoomStandard);
-        /// <summary>The room, vertices and indices (rounded up to a power of two). NOT MEASURED YET.</summary>
-        public static int FarRoomVerts = 1 << 19, FarRoomIndices = 1 << 20;
+        /// <summary>What each race's road needs at most, vertices and indices: every square in range built, both directions, two
+        /// laps. COUNTED, not guessed: Editor/FarRoomCheck.cs makes the far city and drives the roads (the owner's log names
+        /// 890,803 vertices at the start of "independence", the count 890,855), and fails when a number here is too small or a
+        /// race is missing. To be run again whenever the far buildings change.</summary>
+        public static readonly (string route, int verts, int indices)[] FarNeeds =
+        {
+            ("uptown", 979543, 1427007), ("tryon", 1068383, 1550091), ("independence", 1134965, 1646781),
+            ("c1", 808789, 1181883), ("c2", 903958, 1319208), ("c7", 158240, 244464),
+            ("d1", 790413, 1156887), ("d3", 128985, 194385), ("h6", 431835, 630081),
+            ("h7", 126984, 196956), ("i485west", 16639, 25473), ("x1", 827152, 1210620),
+        };
+        /// <summary>The room for the race that is loading: its need and a tenth (a car may leave its road). False: grow as needed.
+        /// Not on a phone, which shows fewer far buildings.</summary>
+        public static bool FarRoomNow(out int verts, out int indices)
+        {
+            verts = indices = 0;
+            if (!FarRoom || !UnityEngine.Application.isPlaying || !PlatformProfile.PC || UnityEngine.Application.isMobilePlatform) return false;
+            var mode = UnityEngine.Object.FindAnyObjectByType<City.CityMode>(UnityEngine.FindObjectsInactive.Include);
+            string route = mode != null ? CheckpointFile.FileId(mode.routeId) : null;
+            if (string.IsNullOrEmpty(route)) return false;
+            foreach (var n in FarNeeds) if (n.route == route) { verts = n.verts + n.verts / 10; indices = n.indices + n.indices / 10; return true; }
+            return false;
+        }
 
         /// <summary>THE FAR BUILDINGS GO TO THE CARD PART BY PART, in the frame that writes each part, instead of the whole
         /// mesh in the one frame that first draws it: about 10 ms longer, some 25 times a minute, while he drives through
-        /// Uptown (CityFarMesh). Off until the card has shown the same picture and the shorter frames. "farroom" makes that
-        /// one frame longer without this. PSX_FARSTREAM=1 / 0, LAB "farstream".</summary>
+        /// Uptown (CityFarMesh). Off until the card has shown the same picture and the shorter frames. PSX_FARSTREAM=1 / 0, LAB "farstream".</summary>
         public static bool FarStream = Pick("PSX_FARSTREAM", FarStreamStandard);
     }
 }
