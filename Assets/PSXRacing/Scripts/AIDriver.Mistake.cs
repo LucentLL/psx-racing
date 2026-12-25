@@ -10,7 +10,7 @@ namespace PSXRacing
     /// for both (RaceManager.IncidentChance).
     ///
     /// Here the same rival at the same point of the race BRAKES TOO LATE: foot in past its braking point, then everything on
-    /// the brakes (the lamps show it), in a sixth to a third too fast, wide out of the bend on the tyres it has left, over the
+    /// the brakes (the lamps show it), into the bend a little too fast (7 to 18 %), wide out of the bend on the tyres it has left, over the
     /// kerb perhaps; it gathers the car up, loses 2 to 5 seconds, and drives on. Out only when it hits something hard.
     /// Never into a car beside it, never over the centre line with an oncoming car up the road, never at a city junction.
     /// </summary>
@@ -28,7 +28,9 @@ namespace PSXRacing
         public string DebugError { get; private set; }
         public int Errors { get; private set; }
 
-        const float ErrArriveMin = 1.15f, ErrArriveMax = 1.32f, ErrOweMin = 2f, ErrOweMax = 4.5f;
+        // (12-25: up to 1.32 put a Charger 5.6 m over the edge of Little Switzerland and into the trees at 62 km/h: a road with
+        // nothing beside it to run out on wants a small error)
+        const float ErrArriveMin = 1.07f, ErrArriveMax = 1.18f, ErrOweMin = 2f, ErrOweMax = 4.5f;
         /// <summary>The longest a slide and a gathering may last (s), and how fast it goes meanwhile, a share of what the road allows.</summary>
         const float ErrSlideMaxS = 4.5f, ErrGatherMaxS = 6f, ErrGatherShare = 0.42f, ErrAccel = 3.5f;
         /// <summary>Nobody this near beside it (m along, across) nor this close behind (it is about to be slow in front of them), and no oncoming car this far up the road (m) when it would
@@ -84,7 +86,8 @@ namespace PSXRacing
                 }
                 case ErrPhase.Slide:
                     // the speed is off, or the bend is behind it
-                    if (speed < errGood * 0.98f || dBend < -45f || Time.time - errPhaseT0 > ErrSlideMaxS) { errPhase = ErrPhase.Gather; errPhaseT0 = Time.time; }
+                    // (wheels over the edge: enough, straight to gathering it up)
+                    if (speed < errGood * 0.98f || errWide > 0.9f || dBend < -45f || Time.time - errPhaseT0 > ErrSlideMaxS) { errPhase = ErrPhase.Gather; errPhaseT0 = Time.time; }
                     break;
                 case ErrPhase.Gather:
                 {
@@ -106,8 +109,9 @@ namespace PSXRacing
             {
                 // back on the road first, then up to speed: the driver has frightened himself
                 float want = Mathf.Max(freeSpeed * ErrGatherShare, 8f);
-                throttle = Mathf.Min(throttle, speed > want ? 0f : errWide > 0f && DebugRoadLatOver() > 0f ? 0.3f : 0.6f);
-                if (speed > want + 3f) brake = Mathf.Max(brake, 0.35f);
+                float over = DebugRoadLatOver();
+                throttle = Mathf.Min(throttle, speed > want ? 0f : errWide > 0f && over > 0f ? 0.3f : 0.6f);
+                if (speed > want + 3f) brake = Mathf.Max(brake, over > 0.5f ? 0.7f : 0.35f);
             }
             return true;
         }
