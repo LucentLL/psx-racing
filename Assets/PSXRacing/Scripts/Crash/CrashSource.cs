@@ -357,7 +357,7 @@ namespace PSXRacing
         public CrashSource src;
         public CrashSource.Vert[] verts;
         public Vector3[] cover, coverN;
-        Vector3[] wnew, n1;
+        Vector3[] wnew, n1, boxed, boxedSkin;      // (kept: a crash makes no garbage of these)
         float[] wear;
         bool[] moved;
         // the things that sit on the body (plates, lamp glows): rest points in, moves out
@@ -418,20 +418,23 @@ namespace PSXRacing
             for (int k = 0; k < F.Length; k++) F[k] = DentField.Of(dents[k]);
             if (s.wskin == null) (whole ?? s).SkinOf(s);
             // in the box frame once
-            var X = new Vector3[wc];
+            if (boxed == null || boxed.Length < wc) boxed = new Vector3[wc];
+            var X = boxed;
             for (int i = 0; i < wc; i++) X[i] = toBox.MultiplyPoint3x4(s.wpos[i]);
             // THE SKIN IS WHERE THE CONTACT STARTS: the collision box stands off a rounded nose, the metal does not
             var skin = whole ?? s;
-            var XS = X;
+            var XS = X; int xs = wc;
             if (skin != s)
             {
-                XS = new Vector3[skin.wpos.Length];
-                for (int i = 0; i < XS.Length; i++) XS[i] = toBox.MultiplyPoint3x4(skin.wpos[i]);
+                xs = skin.wpos.Length;
+                if (boxedSkin == null || boxedSkin.Length < xs) boxedSkin = new Vector3[xs];
+                XS = boxedSkin;
+                for (int i = 0; i < xs; i++) XS[i] = toBox.MultiplyPoint3x4(skin.wpos[i]);
             }
             for (int k = 0; k < F.Length; k++)
             {
                 float s0 = float.MaxValue, wide = float.MaxValue;
-                for (int i = 0; i < XS.Length; i++)
+                for (int i = 0; i < xs; i++)
                 {
                     if (skin.stiff[skin.wcomp[i]]) continue;
                     float w = F[k].Across(XS[i]);

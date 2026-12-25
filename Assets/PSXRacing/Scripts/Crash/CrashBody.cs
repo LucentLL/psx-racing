@@ -24,8 +24,10 @@ namespace PSXRacing
         MeshFilter coverF;
         CrashSource src;
         Mesh bentFrom;             // the model mesh `bent` was made from (another one while a swap is under way)
-        Mesh next, nextFrom;       // the mesh of a first dent, made while the worker still bends (no points in it yet)
+        Mesh next, nextFrom;       // the mesh the next shape goes into, out of sight: made while the worker still bends, later the one worn before
         int stage;                 // how far a finished shape has been handed over (Hand)
+        int gone;                  // ...and how many of its points
+        float again;               // no new shape before this (Time.unscaledTime)
         CarModelDef def;
         bool part;                 // one panel of a car, drawn on its own (CarParts)
         readonly CrashWork work = new CrashWork();
@@ -45,6 +47,10 @@ namespace PSXRacing
         /// <summary>No frame gives more than about this to crashes, however many cars met in it (ms): the next step waits for
         /// the next frame. (One step is at most a few tenths.)</summary>
         public static double FrameMs = 0.45;
+        /// <summary>So many points at a time (about 1 MB).</summary>
+        const int Lot = 16384;
+        /// <summary>A press that goes on changes the shape with every step of the physics: one body takes a new one this often (s).</summary>
+        const float Apart = 0.05f;
         public static int Sends;
         /// <summary>"0.10 + 0.21 + 0.12 + 0.01" (the benches).</summary>
         public static string Steps => string.Join(" + ", System.Array.ConvertAll(LastSteps, x => x.ToString("0.00")));
@@ -222,7 +228,7 @@ namespace PSXRacing
         {
             if (job == 1)
             {
-                if (bent == null || bentFrom != rest) Shell();      // (beside the worker: it is there when the shape is)
+                Shell();      // (beside the worker: it is there when the shape is)
                 return;
             }
             if (!wantAny || put) { job = 0; stage = 0; enabled = false; return; }
@@ -232,7 +238,7 @@ namespace PSXRacing
                 Hand();
             }
             if (doneSig == wantSig) { enabled = false; return; }
-            if (CrashCost.Spent > FrameMs) return;
+            if (CrashCost.Spent > FrameMs || showing && Time.unscaledTime < again) return;
             var whole = Whole(false);
             if (src == null) src = CrashSource.Of(rest, CoverMesh(), false, whole != null ? def.bodyMesh : null);
             if (src == null) { enabled = false; return; }
@@ -289,7 +295,7 @@ namespace PSXRacing
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds |
                                       MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
 
-        /// <summary>The mesh a first dent goes into: its triangles are known before its points are.</summary>
+        /// <summary>The mesh a shape goes into: its triangles are known before its points are.</summary>
         void Shell()
         {
             if (src == null || !src.ready || next != null && nextFrom == rest) return;
@@ -316,36 +322,34 @@ namespace PSXRacing
         {
             if (filter == null || src == null) { job = 0; stage = 0; return; }
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            bool first = bent == null || bentFrom != rest;
             if (stage == 0)
             {
-                LastSendMs = 0;
-                stage = 1;
-                if (first && (next == null || nextFrom != rest)) { Shell(); LastSendMs = LastSteps[0]; return; }
+                LastSendMs = LastSteps[1] = 0;
+                stage = 1; gone = 0;
+                if (next == null || nextFrom != rest) { Shell(); LastSendMs = LastSteps[0]; return; }
             }
             if (stage == 1)
             {
-                int vc = work.verts.Length;
-                (first ? next : bent).SetVertexBufferData(work.verts, 0, 0, vc, 0, Quiet);
-                stage = 2;
-                LastSteps[1] = sw.Elapsed.TotalMilliseconds;
+                int n = Mathf.Min(Lot, work.verts.Length - gone);
+                next.SetVertexBufferData(work.verts, gone, gone, n, 0, Quiet);
+                gone += n;
+                if (gone >= work.verts.Length) stage = 2;
+                LastSteps[1] += sw.Elapsed.TotalMilliseconds;
             }
             else if (stage == 2)
             {
-                Mesh was = null, wasCover = null;
-                if (first)
+                bool other = bentFrom != rest;
+                Mesh was = bent, wasCover = null;
+                if (other) { wasCover = coverBent; coverBent = null; }
+                bent = next; next = null; nextFrom = null; bentFrom = rest;
+                restOf[bent] = rest;
+                if (!live.Contains(this)) live.Add(this);
+                if (other && was != null)
                 {
-                    was = bent; wasCover = coverBent; coverBent = null;
-                    bent = next; next = null; nextFrom = null; bentFrom = rest;
-                    restOf[bent] = rest;
-                    if (!live.Contains(this)) live.Add(this);
-                    if (was != null)
-                    {
-                        // the other body of the shell, and its own covers
-                        filter.sharedMesh = bent;
-                        CarCovers.Dress(filter, def);
-                        CoverMesh();
-                    }
+                    // the other body of the shell, and its own covers
+                    filter.sharedMesh = bent;
+                    CarCovers.Dress(filter, def);
+                    CoverMesh();
                 }
                 if (work.cover != null && coverF != null && coverRest == src.coverRest)
                 {
@@ -359,14 +363,15 @@ namespace PSXRacing
                     coverBent.SetVertices(work.cover);
                 }
                 Wear();
-                Kill(ref was); Kill(ref wasCover);
+                if (other) Kill(ref was); else { next = was; nextFrom = rest; }      // (the next dent goes into the one it wore)
+                Kill(ref wasCover);
                 Ride();
                 stage = 3;
                 LastSteps[2] = sw.Elapsed.TotalMilliseconds;
             }
             else
             {
-                job = 0; stage = 0;
+                job = 0; stage = 0; again = Time.unscaledTime + Apart;
                 LastJobMs = work.ms; LastPrepMs = src.prepMs; LastReadMs = src.readMs;
                 Sends++;
                 Limit();

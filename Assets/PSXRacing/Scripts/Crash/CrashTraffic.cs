@@ -27,7 +27,7 @@ namespace PSXRacing
         CarModelLibrary.ShellFit fit;
         Vector3 centre;
         bool dirty;
-        float seed;
+        float seed, nextShow;
 
         public List<Incident> Incidents => incidents;
         public MeshFilter Body => body;
@@ -157,10 +157,12 @@ namespace PSXRacing
             BookShape();
         }
 
-        /// <summary>Show it: at most once a frame, only after a change.</summary>
+        /// <summary>Show it: only after a change, the first at once and then at most twenty times a second (a press that goes on).</summary>
         void Update()
         {
             if (!dirty) { enabled = false; return; }
+            if (Time.time < nextShow) return;
+            nextShow = Time.time + 0.05f;
             dirty = false;
             CrashCost.In("traffic look");
             try { Show(false); }
