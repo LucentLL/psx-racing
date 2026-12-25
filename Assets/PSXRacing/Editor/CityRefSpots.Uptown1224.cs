@@ -255,7 +255,21 @@ namespace PSXRacing.EditorTools
                 Ph("ph12", 35.221797, -80.846609, "Brooklyn Village", 0f); Ph("ph17", 35.223352, -80.848370, "Brooklyn Village", 0f);
                 Ph("phn1", 35.2252, -80.8466, "Tryon", 0.18f); Ph("phn3", 35.2274, -80.8427, "Tryon", 0.10f);
                 string[] only = Env("SPOTS", "").Split(',').Where(x => x.Length > 0).ToArray(), hours = Env("HOURS", "noon,night").Split(',');
-                if (only.Length > 0) places.RemoveAll(x => !only.Contains(x.id));
+                // (dockN: the N-th roll-up door from the middle of Tryon, whole in the frame; towerN: that tower from the nearest free stretch of Tryon)
+                for (int i = 1; i <= 3; i++) places.Add(("dock" + i, default, "", true, 0f, 0f, 62f));
+                for (int i = 1; i <= UptownFacades.Towers; i++) places.Add(("tower" + i, default, "Tryon", true, 0f, 0f, 70f));
+                if (only.Length > 0) places = only.Select(id => places.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
+                var doors = new List<(Vector3 c, Vector3 n)>(); var mid = Vector2.Lerp(from, to, 0.4f);
+                void Doors(CityMeshes.TileMeshes tm)
+                {
+                    if (tm.buildings == null) return; var v = tm.buildings.vertices; var uv = tm.buildings.uv; var nn = tm.buildings.normals;
+                    for (int i = 0; i + 3 < v.Length; i++)
+                    {
+                        bool door = true; for (int k = 0; k < 4 && door; k++) door = uv[i + k].x > 0.4821f && uv[i + k].x < 0.4827f && uv[i + k].y > 0.7722f && uv[i + k].y < 0.7727f; if (!door) continue;
+                        var b = new Bounds(v[i], Vector3.zero); for (int k = 1; k < 4; k++) b.Encapsulate(v[i + k]);
+                        float wide = new Vector2(b.size.x, b.size.z).magnitude; if (wide > 3.5f && wide < 4.1f && b.size.y > 2.3f && Mathf.Abs(nn[i].y) < 0.2f) { doors.Add((b.center + tm.origin, nn[i].normalized)); i += 3; }
+                    }
+                }
 
                 void At(int hour)
                 {
@@ -271,18 +285,50 @@ namespace PSXRacing.EditorTools
                     {
                         var xz = Path.GetFileNameWithoutExtension(f).Substring(1).Split('_'); int x = int.Parse(xz[0], I), z = int.Parse(xz[1], I);
                         var d = CityTileCache.Read(folder, x, z, false); if (d == null || d.error != null) throw new System.Exception($"tile {x},{z}: {(d == null ? "not there" : d.error)}");
-                        world.StandFile(x, z, CityTileCache.Apply(d)); stood++;
+                        var tm = CityTileCache.Apply(d); if (state == "new") Doors(tm); world.StandFile(x, z, tm); stood++;
                     }
+                    if (state == "new") { doors.Sort((a, b) => (new Vector2(a.c.x, a.c.z) - mid).sqrMagnitude.CompareTo((new Vector2(b.c.x, b.c.z) - mid).sqrMagnitude)); Say($"{doors.Count} dock doors in these tiles"); }
                     Physics.SyncTransforms(); UptownFacades.Look = state == "new"; UptownFacades.Sync(); Say($"{state}: {stood} tiles stood up from {folder}");
                     foreach (var s in places)
                     {
                         if (s.id.StartsWith("ph") && state == "old") continue;
-                        if (!Snap(map, s.at, s.road, out var e, out float arc, out bool named) || !named) { Say(s.id + ": no " + s.road); continue; }
-                        var p = e.PointAt(arc); var t = e.TangentAt(arc).normalized; if (t.x >= 0f != s.east) t = -t;
-                        var q = p + new Vector2(t.y, -t.x) * 4f; var hits = Physics.RaycastAll(new Vector3(q.x, 400f, q.y), Vector3.down, 600f);
+                        Vector2 q, t; Vector3? aim = null;
+                        if (s.id.StartsWith("dock"))
+                        {
+                            // (nine metres out and three aside, nothing between; the N-th door that can be seen so)
+                            int want = s.id[4] - '0'; bool got = false; q = t = default;
+                            foreach (var o in doors)
+                            {
+                                var c = o.c + o.n * 9f + Vector3.Cross(Vector3.up, o.n) * 3f; if (Physics.Linecast(o.c + o.n * 0.3f, c)) continue;
+                                if (--want > 0) continue; q = new Vector2(c.x, c.z); t = new Vector2(-o.n.x, -o.n.z).normalized; aim = o.c + Vector3.up * 0.4f; got = true; break;
+                            }
+                            if (!got) { Say(s.id + ": no such door in sight"); continue; }
+                        }
+                        else if (s.id.StartsWith("tower"))
+                        {
+                            int n = s.id[5] - '0'; q = t = default; float best = float.MaxValue; var f = map.footprints.FirstOrDefault(x => !(x.part && x.outline >= 0) && UptownFacades.Tower(x) == n);
+                            if (f == null) { Say(s.id + ": not on the map"); continue; }
+                            for (int i = 0; i <= 60; i++)
+                                {
+                                    var at = Vector2.Lerp(from, to, i / 60f); if (!Snap(map, at, "Tryon", out var e1, out float a1, out bool n1) || !n1) continue;
+                                    var c = e1.PointAt(a1); float off = Mathf.Abs((c - f.centre).magnitude - 130f); if (off >= best) continue;
+                                    var top = new Vector3(f.centre.x, 0f, f.centre.y); var down = Physics.RaycastAll(new Vector3(c.x, 400f, c.y), Vector3.down, 600f); if (down.Length == 0) continue;
+                                    var low1 = down.OrderBy(h => h.point.y).First().point + Vector3.up * 1.3f; top.y = low1.y + 45f;
+                                    if (Physics.Raycast(low1, top - low1, out var hit, 600f) && (new Vector2(hit.point.x, hit.point.z) - f.centre).magnitude > 60f) continue;
+                                    best = off; q = c; t = (f.centre - c).normalized; aim = top;
+                                }
+                            if (best == float.MaxValue) { Say(s.id + ": not in sight from Tryon"); continue; }
+                        }
+                        else
+                        {
+                            if (!Snap(map, s.at, s.road, out var e, out float arc, out bool named) || !named) { Say(s.id + ": no " + s.road); continue; }
+                            var p = e.PointAt(arc); t = e.TangentAt(arc).normalized; if (t.x >= 0f != s.east) t = -t;
+                            q = p + new Vector2(t.y, -t.x) * 4f;
+                        }
+                        var hits = Physics.RaycastAll(new Vector3(q.x, 400f, q.y), Vector3.down, 600f);
                         if (hits.Length == 0) { Say(s.id + ": no ground under it"); continue; }
                         float low = hits.Min(h => h.point.y), y = hits.Where(h => h.point.y < low + 0.8f).Max(h => h.point.y);
-                        var eye = new Vector3(q.x, y + 1.25f, q.y); var fwd = Quaternion.AngleAxis(s.yaw, Vector3.up) * new Vector3(t.x, 0f, t.y); var rot = Quaternion.LookRotation(fwd + Vector3.up * s.up);
+                        var eye = new Vector3(q.x, y + 1.25f, q.y); var fwd = Quaternion.AngleAxis(s.yaw, Vector3.up) * new Vector3(t.x, 0f, t.y); var rot = Quaternion.LookRotation(aim.HasValue ? aim.Value - eye : fwd + Vector3.up * s.up);
                         foreach (var h in hours)
                         {
                             if (s.id.StartsWith("ph") && (h == "noon") == s.id.StartsWith("phn")) continue;
