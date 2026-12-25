@@ -1690,6 +1690,25 @@ namespace PSXRacing
                 look = "Rivals plan fast bends by measured grip, so they stop running wide into trees. OLD: faster, wider.",
                 env = new[] { "PSX_AI_PLANCAP" }, members = new[] { "AIDriver.PlanAeroCap" },
             });
+            // airace2 (12-25): off until tools/race-street-check.ps1 has raced old against new
+            Register(new LabRow
+            {
+                id = "streetracers", group = LabGroup.Traffic, name = "STREET RACERS", when = LabWhen.Now, def = () => false,
+                look = "Street races with traffic: rivals tuck in close, flash, and take the first fair gap; one careful, one keen, one wild.",
+                env = new[] { "PSX_AI_STREET" }, members = new[] { "AIDriver.StreetOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalsonroad", group = LabGroup.Traffic, name = "RIVALS STAY ON THE ROAD", when = LabWhen.Now, def = () => false,
+                look = "Rivals see a bend that tightens and a brow in time, and lift when they run wide, before the edge and not after it.",
+                env = new[] { "PSX_AI_EDGE" }, members = new[] { "AIDriver.EdgeOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => false,
+                look = "Two rivals level with each other keep both cars' width; where the road has no room for two, the one behind files in.",
+                env = new[] { "PSX_AI_SIDE" }, members = new[] { "AIDriver.SideBySideOn" },
+            });
             // ---- TAPES (the replayfx round, 2026-11-26: the camcorder's switches were environment-only) ----
             Register(new LabRow
             {
