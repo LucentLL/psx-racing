@@ -113,6 +113,8 @@ float4 _PSXVolLook;       // x how much wider the lumps are than VOL_SHAPE_TILE 
 float4 _PSXVolForm;       // x how solid a full field is (0.58 as it was), y the spread of the bases (m, 320), z how far a heap's side leans (1 = 250 m), w 1 = no loose scraps
 float4 _PSXVolThin;       // x how thin the rim of a heap is (0 a shell .. 1 a slow rise), y how thick its heart, z a crease between two billows is this much darker, w how thick the cloud is for the light
 float4 _PSXVolSoft;       // x how much further the light goes on into the heap (0 as it was .. 1), y the mips far away, z the light from above likewise, w the fine edge's gentleness
+float4 _PSXVolBody;       // xy how far the body has slid over its field (m), z how far it has climbed, w how much of its smallest lumps is melted together (mips); _PSXVolBits: the billows cut out of it, likewise
+float4 _PSXVolBits;
 float4 _PSXVolHere;       // xyz how far the eye and the wind have come since the map's place (m)
 sampler2D _PSXVolRange;   // r the sum of weight / km, g the weight: how far the cloud in this direction is
 
@@ -175,6 +177,25 @@ float4 VolFineCalm(float3 dir, float range, float4 m)
     return float4(m.rgb * (e / a), 1.0 - (1.0 - m.a) * (e / a));
 }
 
+// Today's edge and its light on the billows, held to its heap: the spheres stand at the cloud's own range (as above).
+float4 VolFineStand(float3 dir, float range, float4 m)
+{
+    float k = 1.0 - saturate(_PSXVolCov.z);
+    float top = exp(-range / VOL_AERIAL);
+    float a = saturate((1.0 - m.a) / max(top, 0.05));
+    [branch] if (k <= 0.001 || a <= 0.004) return m;
+    float o = clamp(log2(range / 1060.0) * 2.0, 0.0, 9.999), oi = floor(o), of = smoothstep(0.0, 1.0, o - oi);
+    float r = 1060.0 * exp2(oi * 0.5), flat = 1.0 / sqrt(of * of + (1.0 - of) * (1.0 - of));
+    float3 L = normalize(_PSXVolLightDir.xyz);
+    float3 t = L - dir * dot(L, dir), d2 = normalize(dir + t * (0.0022 / max(length(t), 0.05)));
+    float2 n = float2(lerp(VolBillow(dir, r), VolBillow(dir, r * 1.41421), of), lerp(VolBillow(d2, r), VolBillow(d2, r * 1.41421), of));
+    n = saturate(((n - 0.5) * flat + 0.5 - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
+    float e = saturate((a - lerp(0.55, 0.10, n.x)) / 0.45);
+    e = lerp(a, e * e * (3.0 - 2.0 * e), k);
+    float lit = lerp(1.0, min(0.80 + 0.40 * saturate(0.5 + (n.x - n.y) * 1.6), 1.05), k * lerp(1.0, 0.40, saturate(a * 2.5 - 1.5)));
+    return float4(m.rgb * (e / a) * float3(lit, lerp(1.0, lit, 0.5), 1.0), 1.0 - (1.0 - m.a) * (e / a));
+}
+
 float4 VolFine(float3 dir, float4 m)
 {
     float range = VolCloudRange(dir);
@@ -225,7 +246,7 @@ float4 VolFetch(float3 dir)
 #ifndef SHADER_API_MOBILE
     [branch] if (_PSXVolFine.x > 0.5)
     {
-        [branch] if (_PSXVolCalm.x > 0.5) m = VolFineCalm(dir, range, m); else m = VolFine(dir, m);
+        [branch] if (_PSXVolCalm.x > 0.5) { [branch] if (_PSXVolLook.x > 0.0) m = VolFineCalm(dir, range, m); else m = VolFineStand(dir, range, m); } else m = VolFine(dir, m);
     }
 #endif
     return m;
@@ -316,10 +337,10 @@ VolColumn VolColumnAt(float2 xz) { return VolColumnFrom(xz, xz, 320.0, 0.0); }
 /// how much wider than the noise's own tile.
 float VolShapeCalm(float2 xz, float alt, float mip, float wide)
 {
-    float2 q = xz + _PSXVolWind.xy;
+    float2 q = xz + _PSXVolWind.xy + _PSXVolBody.xy;
     q = float2(q.x * 0.917 - q.y * 0.399, q.x * 0.399 + q.y * 0.917);
     float k = 1.0 / (VOL_SHAPE_TILE * wide);
-    return tex3Dlod(_PSXVolShape, float4(q.x * k, (alt + _PSXVolWind.z) * VOL_SHAPE_UP * k, q.y * k, mip)).r;
+    return tex3Dlod(_PSXVolShape, float4(q.x * k, (alt + _PSXVolBody.z) * VOL_SHAPE_UP * k, q.y * k, mip)).r;
 }
 
 /// The column under a heap that leans: the field is read up to 380 m beside, by a slow wave of place and height, and by
@@ -424,7 +445,7 @@ float4 VolMarchCalm(float3 dir, float jitter)
         VolColumn c = VolColumnAt(xz);
         if (c.cov <= 0.0 && _PSXVolCov.z <= 0.0) { t += ds * 2.0; continue; }   // clear air: stride
         float hf;
-        float d = VolDensity(c, alt, VolShapeCalm(xz, alt, 0.0, 1.0), hf);
+        float d = VolDensity(c, alt, VolShapeCalm(xz, alt, _PSXVolBody.w, 1.0), hf);
         float detFade = 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / (VOL_DETAIL_FAR - VOL_DETAIL_NEAR)));
         if (d > 0.0 && detFade <= 0.0)
         {
@@ -433,8 +454,8 @@ float4 VolMarchCalm(float3 dir, float jitter)
         }
         else if (d > 0.0)
         {
-            float2 qd = (xz + _PSXVolWind.xy) * (1.0 / VOL_DETAIL_TILE);
-            float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolWind.z) * (1.0 / VOL_DETAIL_TILE), qd.y, 0)).r;
+            float2 qd = (xz + _PSXVolWind.xy + _PSXVolBits.xy) * (1.0 / VOL_DETAIL_TILE);
+            float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolBits.z) * (1.0 / VOL_DETAIL_TILE), qd.y, 0)).r;
             // wisps under the base, billows over the crown
             float m = lerp(0.5, lerp(det, 1.0 - det, saturate(hf * 5.0)), detFade) * VOL_EROSION;
             d = saturate((d - m) / (1.0 - m));
@@ -453,7 +474,7 @@ float4 VolMarchCalm(float3 dir, float jitter)
                 float altq = length(q) - 6360e3;
                 float2 xzq = xz + L.xz * mid;
                 float hq;
-                tau += VolDensity(c, altq, VolShapeCalm(xzq, altq, 0.0, 1.0), hq) * seg;
+                tau += VolDensity(c, altq, VolShapeCalm(xzq, altq, _PSXVolBody.w, 1.0), hq) * seg;
             }
             tau *= sigma;
             float e = ph0 * exp(-tau) + 0.5 * ph1 * exp(-tau * 0.35) + 0.25 * ph2 * exp(-tau * 0.12);
@@ -590,8 +611,8 @@ float4 VolMarchSoft(float3 dir, float jitter)
             // a scrap with no cloud around it is not there
             float hs;
             d *= lerp(1.0, smoothstep(0.04, 0.18, VolDensitySoft(c, alt, VolShapeCalm(xz, alt, 3.5, _PSXVolLook.x), 0.15, hs)), _PSXVolForm.w * (1.0 - even));
-            float2 qd = (xz + _PSXVolWind.xy) * (1.0 / VOL_DETAIL_TILE);
-            float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolWind.z) * (1.0 / VOL_DETAIL_TILE), qd.y, max(log2(t * (1.0 / 4500.0)), 0.0))).r;
+            float2 qd = (xz + _PSXVolWind.xy + _PSXVolBits.xy) * (1.0 / VOL_DETAIL_TILE);
+            float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolBits.z) * (1.0 / VOL_DETAIL_TILE), qd.y, max(log2(t * (1.0 / 4500.0)), 0.0))).r;
             float m = lerp(0.5, lerp(det, 1.0 - det, saturate(hf * 5.0)), 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / 60000.0)));
             lump = saturate(1.0 + (0.5 - m) * _PSXVolThin.z * (1.0 - even));
             m *= lerp(_PSXVolCalm.y, VOL_EROSION, even);
