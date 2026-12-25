@@ -887,7 +887,7 @@ namespace PSXRacing
             if (clip == null || clip.loadState != AudioDataLoadState.Loaded) return;
             crackleSrc.clip = clip;          // a one-shot source, never reassigned while playing
             crackleSrc.pitch = 1f;
-            crackleSrc.volume = Mathf.Min(1f, vol * masterVolume * voiceLevelMul * gExhaust) * AudioPrefs.Engine;
+            crackleSrc.volume = vol * masterVolume * voiceLevelMul * gExhaust * AudioPrefs.Engine;
             crackleSrc.Play();
             CracklesFired++;
         }

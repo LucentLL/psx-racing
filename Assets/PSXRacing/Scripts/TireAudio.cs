@@ -188,6 +188,7 @@ namespace PSXRacing
             bool quiet = !spatial && RollAudio.Held && !RaceReplay.Playing;
             int hard = spatial ? 15 : PavedGround.Wheels(car);
             float turn = Mathf.Clamp01(speed * Mathf.Abs(body.angularVelocity.y) / 4f);
+            if (RaceReplay.Playing) { speed = Mathf.Abs(car.speedKmh) / 3.6f; turn = Mathf.Clamp01(Mathf.Max(Mathf.Abs(car.frontSlipAngle), Mathf.Abs(car.rearSlipAngle)) / 0.08f); }
             Screech f = default, r = default;
             if (!quiet && car.anyWheelGrounded)
             {
@@ -221,6 +222,14 @@ namespace PSXRacing
             t.hard = (spatial ? c.onRoad : (hard & 1 << i) != 0) && c.surface != SurfaceKind.Snow && c.surface != SurfaceKind.Slush;
             t.use = c.use; t.along = c.longSlide; t.wet = c.wetT;
             t.across = Mathf.Sqrt(Mathf.Max(0f, c.slide * c.slide - c.longSlide * c.longSlide));
+            if (RaceReplay.Playing)
+            {
+                // (a replay has each axle's slide and slip angle on record, not its use nor how the slide was split)
+                float slip = Mathf.Abs(ahead ? car.frontSlipAngle : car.rearSlipAngle);
+                t.across = Mathf.Min(c.slide, car.speedKmh / 3.6f * Mathf.Abs(Mathf.Sin(slip)));
+                t.along = Mathf.Sqrt(Mathf.Max(0f, c.slide * c.slide - t.across * t.across));
+                t.use = c.slide > 0.3f ? 1f : Mathf.Clamp01(slip / 0.15f);
+            }
             t.load = c.load / Mathf.Max(200f, car.massKg * 4.905f * (ahead ? car.weightDistFront : 1f - car.weightDistFront));
             t.spins = car.throttleInput > 0.2f && car.brakeInput < 0.3f && !car.WheelLocked(i) && !(car.handbrakeInput && !ahead)
                       && (ahead ? car.frontDriveShare > 0.01f : car.frontDriveShare < 0.99f);

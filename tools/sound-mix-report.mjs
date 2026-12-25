@@ -73,7 +73,7 @@ for (const l of fs.readFileSync(path.join(WORK, 'dump.txt'), 'utf8').split('\n')
   else if (x[0] === 'S') (SCR[x[1]] ??= []).push(x.slice(2).map(Number));
 }
 const at = (v, i) => { const a = Math.min(79, Math.floor(v)), f = v - a; return R[a][i] * (1 - f) + R[a + 1][i] * f; };
-const under = (lv, eng, thr, w) => { const k = clamp(thr, 0, 1) * 20, a = Math.min(19, Math.floor(k)), b = w > 0 ? 1 : 0; return Math.min(lv, eng + U[a][b] + (U[a + 1][b] - U[a][b]) * (k - a)); };
+const under = (lv, eng, thr, w) => { const k = clamp(thr, 0, 1) * 20, a = Math.min(19, Math.floor(k)), b = w > 0 ? 1 : 0; return Math.min(lv, Math.max(eng, -26) + U[a][b] + (U[a + 1][b] - U[a][b]) * (k - a)); };
 
 // ---- clips, voices, loudness ---------------------------------------------------------------------------------------------------------
 const cache = new Map();

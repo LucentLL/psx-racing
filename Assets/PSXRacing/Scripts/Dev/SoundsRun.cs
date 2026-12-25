@@ -47,8 +47,9 @@ namespace PSXRacing
             Say("sounds check, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ", clips " + (PackSounds.Here ? "staged" : "NOT staged") + ", muted " + MasterOut.Muted);
             Check(PackSounds.Here, "the clips are here");
             yield return Secs(3f);
-            yield return Menu();
-            for (int i = 0; i < Venues.Length; i++) yield return Drive(Venues[i], i == 0);
+            if (Environment.GetEnvironmentVariable("PSX_SC_MIX") != "1") yield return Menu();
+            if (Environment.GetEnvironmentVariable("PSX_SC_MIX") == "1") yield return MixTwo(Venues[0]);
+            else for (int i = 0; i < Venues.Length; i++) yield return Drive(Venues[i], i == 0);
             Say(failures == 0 ? "SOUNDS CHECK OK" : "SOUNDS CHECK FAILED (" + failures + ")");
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.Exit(failures == 0 ? 0 : 1);
@@ -323,6 +324,73 @@ namespace PSXRacing
             Say($"    {k} knocks in {ran:0.0} s = {k / ran:0.00} a second, shortest pause {(gapMin > 90f ? "-" : gapMin.ToString("0.00") + " s")}, hardest {hardest:0.0} m/s; the car struck its stops {hitsRaw} times, was off the ground {inAir:0.0} s (longest {airMost:0.00} s); leaned {tilt:0} degrees at most; earth at most {Db(dirtMost)}; at (time / m/s):{hits}");
             Check(airKnocks == 0, "no knock in the air"); Check(gapMin >= RollAudio.KnockPause - 0.04f, "a pause between two knocks"); Check(k / ran <= 3f, "at most three a second");
             if (!rough) Check(k >= 1 && k <= 3 && airMost > 0.2f, "it flew, and its landing is heard");
+        }
+
+        // ---- SOUND MIX 2 (12-25): the tyres by their slip, the cameras' table, the gutted cabin, the LAB row ------------
+        TireAudio tyres;
+        float cruiseS, cruiseHeard, limitS, limitHeard, eng;
+        static string K(Screech s) => $"{Db(s.scrub)} {Db(s.slide)} {Db(s.lockUp)} {Db(s.spin)}";
+        AudioSource Snd(string name) { foreach (var s in car.GetComponentsInChildren<AudioSource>(true)) if (s.name == name) return s; return null; }
+
+        IEnumerator Hear(string what, float s, Action drive, Action<float> each = null)
+        {
+            Say("--- " + what); Screech f = default, r = default; float next = 0f, loudest = 0f;
+            for (float t = 0f; t < s; t += Time.deltaTime)
+            {
+                drive?.Invoke(); yield return null; each?.Invoke(t);
+                float use = 0f, slide = 0f; foreach (var c in car.wheelContacts) { use = Mathf.Max(use, c.use); slide = Mathf.Max(slide, c.slide); }
+                f.scrub = Mathf.Max(f.scrub, tyres.Front.scrub); f.slide = Mathf.Max(f.slide, tyres.Front.slide); f.lockUp = Mathf.Max(f.lockUp, tyres.Front.lockUp); f.spin = Mathf.Max(f.spin, tyres.Front.spin);
+                r.scrub = Mathf.Max(r.scrub, tyres.Rear.scrub); r.slide = Mathf.Max(r.slide, tyres.Rear.slide); r.lockUp = Mathf.Max(r.lockUp, tyres.Rear.lockUp); r.spin = Mathf.Max(r.spin, tyres.Rear.spin);
+                float l = Mathf.Sqrt(tyres.Front.Sum * tyres.Front.Sum + tyres.Rear.Sum * tyres.Rear.Sum); loudest = Mathf.Max(loudest, l);
+                if (use < 0.6f && slide < 0.1f) { cruiseS += Time.deltaTime; if (l > 0.02f) cruiseHeard += Time.deltaTime; }
+                if (use > 0.9f && car.speedKmh > 40f && RollAudio.RoadShare(car) > 0.9f) { limitS += Time.deltaTime; if (l > 0.02f) limitHeard += Time.deltaTime; }
+                if (t >= next) { next += 2f; Say($"{t,6:0.0} s {car.speedKmh,5:0} km/h  gas {car.throttleInput:0.0} brake {car.brakeInput:0.0}  use {use:0.00} slide {slide,4:0.0}  engine {SoundTable.EngineNow,6:0.0}  road {Db(roll.RoadGain)} dirt {Db(roll.DirtGain)}  front scrub, slide, lock, spin {K(tyres.Front)}  rear {K(tyres.Rear)}"); }
+            }
+            most = (f, r, loudest); Say("    loudest: front " + K(f) + "  rear " + K(r) + "  all " + Db(loudest));
+        }
+        (Screech f, Screech r, float all) most;
+
+        IEnumerator Cameras(string what)
+        {
+            var was = ChaseCamera.Current; float hoodE = 0f, chaseE = 0f;
+            foreach (ChaseCamera.View v in new[] { ChaseCamera.View.Chase, ChaseCamera.View.Close, ChaseCamera.View.Hood, ChaseCamera.View.Bumper, ChaseCamera.View.Roof, ChaseCamera.View.Cockpit })
+            {
+                ChaseCamera.PreviewView(v); for (float t = 0f; t < 1.2f; t += Time.deltaTime) { car.throttleInput = 1f; yield return null; }
+                float ex = 0f, en = 0f, ink = 0f; foreach (var s in car.GetComponentsInChildren<AudioSource>(true)) if (s.name.Contains("aggress") || s.name.Contains("intake") || s.name.Contains("_on") || s.name.Contains("_off")) { if (s.name.Contains("aggress")) ex += s.volume * s.volume; else if (s.name.Contains("intake")) ink += s.volume * s.volume; else en += s.volume * s.volume; }
+                if (v == ChaseCamera.View.Hood) hoodE = ex; if (v == ChaseCamera.View.Close) chaseE = ex;
+                var lp = Snd("snd_roll_low") != null ? Snd("snd_roll_low").GetComponent<AudioLowPassFilter>() : null;
+                Say($"    {what} {v,-8} place {SoundTable.Now,-8} weight {SoundTable.Weight}  {car.speedKmh,4:0} km/h  engine takes {Db(Mathf.Sqrt(en))} exhaust {Db(Mathf.Sqrt(ex))} intake {Db(Mathf.Sqrt(ink))}  heard {SoundTable.EngineNow:0.0}  road {Db(roll.RoadGain)}  wall {(lp != null && lp.enabled ? lp.cutoffFrequency.ToString("0") + " Hz" : "none")}");
+                if (SoundTable.On) Check(SoundTable.Now.ToString() == v.ToString(), "the table's place follows the camera");
+            }
+            if (chaseE > 0f) Check(SoundTable.On ? hoodE < chaseE * 0.25f : Mathf.Abs(hoodE / chaseE - 1f) < 0.6f, SoundTable.On ? "the exhaust is far lower from the hood than from close behind" : "OLD: the same exhaust on the hood");
+            ChaseCamera.PreviewView(was);
+        }
+
+        IEnumerator MixTwo(int venue)
+        {
+            Prime(venue); Say("=== SOUND MIX 2 on " + TrackCatalog.At(venue).name); placeId = TrackCatalog.At(venue).id;
+            SceneManager.LoadScene(TrackCatalog.SceneIndex(venue)); yield return Secs(2f);
+            for (float e = Time.realtimeSinceStartup + 90f; Time.realtimeSinceStartup < e && (PlayerCarInput.Active == null || !PlayerCarInput.Active.inputEnabled);) yield return null;
+            var input = PlayerCarInput.Active; car = input != null ? input.Car : null; Check(car != null, "the player's car stands there"); if (car == null) yield break;
+            input.inputEnabled = false; input.enabled = false; car.allowReverse = false; roll = car.GetComponent<RollAudio>(); tyres = car.GetComponent<TireAudio>();
+            Check(SoundTable.On, "the row is on by default"); Check(tyres != null && roll != null, "tyres and roll are there (" + car.activeSpec.name + ", " + EngineVoiceLibrary.Resolve(car.activeSpec) + ", weight stage " + RaceHandoff.UpWeight + ")");
+            var path = FindAnyObjectByType<TrackPath>(); var old = car.GetComponent<AIDriver>(); if (old != null) Destroy(old); yield return null;
+            yield return Hear("a burnout from the line", 3f, () => { car.throttleInput = 1f; car.brakeInput = 0f; });
+            Say("    (spin heard: " + (most.f.spin + most.r.spin > 0.02f) + ")");
+            foreach (var n in new[] { "snd_scr_scrub_front", "snd_scr_slide_front", "snd_scr_lock_front", "snd_scr_scrub_rear", "snd_scr_slide_rear", "snd_scr_lock_rear" }) { var s = Snd(n); Check(s != null && s.clip != null && s.clip.name.StartsWith("scr_") && s.isPlaying && s.outputAudioMixerGroup != null, n + " plays the pack's " + (s != null && s.clip != null ? s.clip.name : "nothing")); }
+            var ai = car.gameObject.AddComponent<AIDriver>(); ai.path = path; ai.skill = 1f; ai.ReseedPath();
+            yield return Hear("the race AI at its hardest", 60f, null);
+            Say($"    {limitS:0.0} s near the limit on the road, heard in {limitHeard:0.0}; {cruiseS:0.0} s far from it, heard in {cruiseHeard:0.0}");
+            Check(limitS < 1f || limitHeard > 0.85f * limitS, "near the limit the tyres are heard"); Check(cruiseHeard < 0.1f * cruiseS + 0.5f, "far from it they are not");
+            yield return Cameras("stock"); RaceHandoff.UpWeight = 1; yield return Cameras("gutted 1"); RaceHandoff.UpWeight = 4; yield return Cameras("gutted 4"); RaceHandoff.UpWeight = 0;
+            SoundTable.On = false; yield return Cameras("OLD"); float gone = 0f; foreach (var s in car.GetComponentsInChildren<AudioSource>(true)) if (s.name.StartsWith("snd_scr_")) gone = Mathf.Max(gone, s.volume); Check(gone == 0f, "OLD: the new screech is silent"); SoundTable.On = true;
+            Destroy(ai); yield return null;
+            int wp = Mathf.Min(40, path.Count - 2);
+            void Put(float kmh) { Vector3 p = path.GetPoint(wp), f = Vector3.ProjectOnPlane(path.GetPoint(wp + 1) - p, Vector3.up).normalized; car.ResetTo(p, Quaternion.LookRotation(f)); car.GetComponent<Rigidbody>().linearVelocity = f * (kmh / 3.6f); }
+            Put(90f); car.steerInput = 0f; yield return Hear("full brakes from 90 km/h", 3f, () => { car.throttleInput = 0f; car.brakeInput = 1f; });
+            Check(most.f.lockUp + most.r.lockUp + most.f.scrub + most.r.scrub > 0.02f, "hard braking is heard");
+            Put(70f); yield return Hear("the handbrake in a turn at 70 km/h", 3f, () => { car.throttleInput = 0f; car.brakeInput = 0f; car.steerInput = 0.6f; car.handbrakeInput = true; });
+            Check(most.r.lockUp + most.r.slide > 0.05f, "the rear tyres are heard"); car.handbrakeInput = false; car.steerInput = 0f;
         }
 
         // ---- the pause menu and the replay ----------------------------------------------------------------------
