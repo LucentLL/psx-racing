@@ -419,10 +419,12 @@ const MODELS = [
     tex: `${here}/converted/fastback_96_v19`, skins: /^fastback_96_white_512x256$/,
     // the arm's outer end came through the mirror glass (12 mm before it, 16 % of the picture hidden from the seat): bent behind the glass
     // black faces thinner than a pixel, a row of dots on the white paint: the lamp wells behind the lids' shut line (closed car only) and the
-    // long side walls of the high brake lamp, 1.5 mm. The drawn shut line beside them stays
+    // walls of the high brake lamp, 1.5 mm: the top one stands on paint and takes it, the others touch the lens and take its red, each lit as its neighbour. The drawn
+    // shut line beside the lids stays
     hairlines: [
       { why: 'lid gap', pose: 'body', objects: /^(Body|Popup_[LR])$/, box: { x: [0.370, 0.705], y: [0.425, 0.690], z: [-2.110, -1.805] }, from: [128.5, 239.5], to: [191, 240], faces: 156 },
-      { why: 'brake lamp wall', objects: /^Body$/, wall: true, box: { x: [0, 0.169], y: [0.795, 0.870], z: [2.110, 2.155] }, from: [128.5, 239.5], to: [191, 240], faces: 8 }],
+      { why: 'brake lamp wall, top', objects: /^Body$/, wall: true, box: { x: [0, 0.173], y: [0.845, 0.870], z: [2.110, 2.155] }, from: [128.5, 239.5], to: [191, 240], n: [0, 0.5, 0.866], faces: 8 },
+      { why: 'brake lamp wall', objects: /^Body$/, wall: true, box: { x: [0, 0.173], y: [0.795, 0.870], z: [2.110, 2.155] }, from: [128.5, 239.5], to: [191.5, 110], n: [0, 0.1, 0.995], faces: 12 }],
     corners: [{ why: 'mirror arm behind its glass', objects: /^MirrorHousing_[LR]$/, list: [
       [[0.80861, 0.82079, -0.39094], [0.80861, 0.82079, -0.41144]], [[0.79568, 0.85521, -0.39293], [0.79568, 0.85521, -0.41343]],
       [[0.78882, 0.81476, -0.39389], [0.78882, 0.81476, -0.41639]], [[0.78438, 0.85130, -0.39504], [0.78438, 0.85130, -0.41554]],
@@ -969,19 +971,20 @@ function moveCorners(m, src, what) {
 /// A HAIRLINE THAT BREAKS INTO DOTS (`hairlines`, 12-24: the Type X's lamp lids and its high brake lamp). A black face behind a gap, or a
 /// black side wall, that is thinner than a pixel at any distance draws as a row of dots on light paint. The faces of `objects` that lie wholly
 /// in the box (both sides, game metres), wear the swatch `from` (`wall`: only those that do not face along the car) take the swatch `to`
-/// (texels of a 512 x 256 sheet, one colour each). `pose` 'body' = only the closed car. Another count of faces is an error: measure this delivery.
+/// (texels of a 512 x 256 sheet, one colour each). `pose` 'body' = only the closed car. With `n` they are lit as the
+/// face beside them (a wall that looks up mirrors the sky: white dashes). Another count of faces is an error: measure this delivery.
 function paintHairlines(m, src, what) {
   for (const R of m.hairlines || []) {
     if (R.pose && R.pose !== what) continue;
     const at = p => ['x', 'y', 'z'].every((k, i) => { const q = i ? p[i] : Math.abs(p[0]); return q >= R.box[k][0] && q <= R.box[k][1]; });
-    src.vt.push([R.to[0] / 512, 1 - R.to[1] / 256]); const id = src.vt.length; let n = 0;
+    src.vt.push([R.to[0] / 512, 1 - R.to[1] / 256]); const id = src.vt.length; let n = 0; if (R.n) src.vn.push(R.n);
     for (const o of src.objects) if (R.objects.test(o.name)) for (const f of o.faces) {
       if (!f.every(c => Math.abs(src.vt[c.vt - 1][0] * 512 - R.from[0]) < .6 && Math.abs((1 - src.vt[c.vt - 1][1]) * 256 - R.from[1]) < .6) || !f.every(c => at(src.v[c.v - 1]))) continue;
       if (R.wall) { const z = f.map(c => src.v[c.v - 1][2]), y = f.map(c => src.v[c.v - 1][1]), x = f.map(c => src.v[c.v - 1][0]), a = [x[1] - x[0], y[1] - y[0], z[1] - z[0]], b = [x[2] - x[0], y[2] - y[0], z[2] - z[0]], g = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; if (Math.abs(g[2]) > .5 * Math.hypot(...g)) continue; }
-      for (const c of f) c.vt = id; n++;
+      for (const c of f) { c.vt = id; if (R.n) c.vn = src.vn.length; } n++;
     }
     if (n !== R.faces) throw new Error(`${m.key}: ${R.why} (${what}): ${n} faces, not ${R.faces}: measure this delivery`);
-    report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${n} faces take the paint`);
+    report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${n} faces take the colour beside them`);
   }
 }
 
