@@ -173,7 +173,7 @@ namespace PSXRacing.OnFoot
                 // pass exists to fix, and it is not worth trading one for
                 // another.
                 counterHook.action = carrying ? "PUT THE ORDER BACK"
-                                              : "COLLECT THE ORDER";
+                                              : "PICK UP THE ORDER";
                 // The button word, beside the sentence and flipping with it —
                 // the same PICK UP the town's counter says, because this scene
                 // is the no-town fallback for that counter, not a second shop.
@@ -208,7 +208,7 @@ namespace PSXRacing.OnFoot
             // The prompt on screen is change-gated on WHICH hook is in front of
             // the player, and Collect rewrites the wording of the one they are
             // stood at without changing which one it is. Without this the
-            // counter kept saying COLLECT THE ORDER, box in hand, until they
+            // counter kept saying PICK UP THE ORDER, box in hand, until they
             // looked away and back — the gap GarageWorld and SellerLotWorld
             // already close at the end of their own RefreshLabels.
             screen?.Invalidate();
@@ -315,7 +315,7 @@ namespace PSXRacing.OnFoot
         void Drive()
         {
             if (S == null) return;
-            if (!carrying) { screen?.Toast("collect the order first"); return; }
+            if (!carrying) { screen?.Toast("pick up the order first"); return; }
 
             var car = S.ActiveCar;
             if (car == null) { screen?.Toast("no car to deliver in"); return; }

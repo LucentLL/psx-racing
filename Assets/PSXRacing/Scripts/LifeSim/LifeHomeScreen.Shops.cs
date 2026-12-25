@@ -133,8 +133,8 @@ namespace PSXRacing.LifeSim
             else if (CarWhere.WaitingAt(S, car) && CarWhere.CarAt(S, car, here))
             {
                 bool dead = CrashFates.Undrivable(car);
-                var go = MenuKit.Button(body, dead ? "READY TO COLLECT - IT WON'T DRIVE: CALL THE TOW TRUCK"
-                    : ShopTalk.BillOf(S, car) > 0 ? "PAY " + MenuKit.Money(ShopTalk.BillOf(S, car)) + " - READY TO COLLECT, DRIVE IT HOME" : "READY TO COLLECT - DRIVE IT HOME",   // v36: what was ordered by phone
+                var go = MenuKit.Button(body, dead ? "READY FOR PICKUP - IT WON'T DRIVE: CALL THE TOW TRUCK"
+                    : ShopTalk.BillOf(S, car) > 0 ? "PAY " + MenuKit.Money(ShopTalk.BillOf(S, car)) + " - READY FOR PICKUP, DRIVE IT HOME" : "READY FOR PICKUP - DRIVE IT HOME",   // v36: what was ordered by phone
                     new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 46f),
                     !dead && HomeCalls.ByTaxi(S) ? (UnityEngine.Events.UnityAction)(() =>
                     {

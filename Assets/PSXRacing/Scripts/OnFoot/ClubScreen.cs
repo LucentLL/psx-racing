@@ -125,7 +125,7 @@ namespace PSXRacing.OnFoot
                 case "euro": return "Sunday morning, coffee, then the loops. Bring something with a pedigree.";
                 case "vintage": return "If it was built after disco, it is not a classic.";
                 case "future": return "Nothing older than this year. Friday night, through the city.";
-                default: return "We race every week. You turn up every week.";
+                default: return "We race every week. You show up every week.";
             }
         }
 

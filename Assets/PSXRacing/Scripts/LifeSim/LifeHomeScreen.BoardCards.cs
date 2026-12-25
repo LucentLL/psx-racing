@@ -84,7 +84,7 @@ namespace PSXRacing.LifeSim
                     float pw = CdPillW("CAN CALL YOU OUT");
                     if (pw < cw * 0.6f) { CdPill(null, "CAN CALL YOU OUT", cx + cw, ry - (rh - 24f) * 0.5f, StNoneBg, 24f); cw -= pw + 8f; }
                 }
-                EvLine(CarNameFor(carName, 20, cw), 20, cx, ry, cw, rh, ink, TextAnchor.MiddleLeft, false, null, 0.90f);
+                EvLine(EvFit(cw, 20, false, CarNameFor(carName, 20, cw), ShortCar(carName), CarNameFor(ShortCar(carName), 20, 1f)), 20, cx, ry, cw, rh, ink, TextAnchor.MiddleLeft, false, null, 0.90f);
                 ry -= rh + R;
             }
 

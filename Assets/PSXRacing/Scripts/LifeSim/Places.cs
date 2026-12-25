@@ -262,7 +262,7 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || waiting == null || driven == null || here == null || waiting == driven) return "no car";
             if (!Town.TownReturn.Pending || Town.TownReturn.CarId != driven.id) return "you did not drive in";
-            if (!CarWhere.WaitingAt(s, waiting) || !CarWhere.CarAt(s, waiting, here)) return "nothing to collect";
+            if (!CarWhere.WaitingAt(s, waiting) || !CarWhere.CarAt(s, waiting, here)) return "nothing to pick up";
             if (CarWhere.StandPlace(s, driven) != null || CarWhere.AwayJob(s, driven) != null) return "the car you came in is booked in";
             if (CrashFates.Undrivable(waiting)) return "it won't drive: call the tow truck";
             return null;
@@ -315,7 +315,7 @@ namespace PSXRacing.LifeSim
         public static string CollectAndDriveHome(LifeState s, OwnedCar car)
         {
             if (s == null || car == null) return "no car";
-            if (!CarWhere.WaitingAt(s, car)) return "nothing to collect";
+            if (!CarWhere.WaitingAt(s, car)) return "nothing to pick up";
             var here = CarWhere.HerePlace(s);
             if (here == null || !CarWhere.CarAt(s, car, here)) return "you are not at " + CarWhere.WhereName(s, car).ToLowerInvariant();
             if (CrashFates.Undrivable(car)) return "it won't drive: call the tow truck";

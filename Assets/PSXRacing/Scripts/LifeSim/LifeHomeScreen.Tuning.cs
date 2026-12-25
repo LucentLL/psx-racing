@@ -303,11 +303,12 @@ namespace PSXRacing.LifeSim
         {
             if (p != SetupParam.RideHeight) return r.Text(t);
             int mm = TuneDrop(r, t);
-            return mm == 0 ? "0 mm (stock)" : TuneSigned(mm) + " mm";
+            return mm == 0 ? "0 in (stock)" : TuneSigned(mm) + " in";
         }
 
         static int TuneDrop(CarSetupRange r, float t) => Mathf.RoundToInt((r.Value(t) - CarController.DefaultRestLength) * 1000f);
-        static string TuneSigned(int mm) => (mm > 0 ? "+" : "") + mm;
+        /// <summary>Inches, to a tenth: +0.4.</summary>
+        static string TuneSigned(int mm) => mm == 0 ? "0" : (mm / 25.4f).ToString("+0.0;-0.0");
 
         void TuneSelect(SetupParam p)
         {

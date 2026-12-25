@@ -515,15 +515,15 @@ namespace PSXRacing.EditorTools
 
             // (2026-12-13, the owner: "Year should be always be 199X.") The year
             // is PRINTED as 199X; the calendar under it is the real one above.
-            Check(LifeRules.DateLabel(1) == "FRI 1 JAN 199X",
+            Check(LifeRules.DateLabel(1) == "FRI JAN 1 199X",
                   "the header prints the year as 199X", LifeRules.DateLabel(1));
             Check(LifeRules.MonthLabel(1) == "JANUARY 199X",
                   "and the calendar prints its month", LifeRules.MonthLabel(1));
             // Across a year end, and years on: the printed year never moves,
             // the weekday runs on without a break, the month is the real one.
             int dec31 = LifeRules.DayNumber(new System.DateTime(1999, 12, 31));
-            Check(LifeRules.DateLabel(dec31) == "FRI 31 DEC 199X" && LifeRules.DateLabel(dec31 + 1) == "SAT 1 JAN 199X",
-                  "a year end: FRI 31 DEC 199X is followed by SAT 1 JAN 199X",
+            Check(LifeRules.DateLabel(dec31) == "FRI DEC 31 199X" && LifeRules.DateLabel(dec31 + 1) == "SAT JAN 1 199X",
+                  "a year end: FRI DEC 31 199X is followed by SAT JAN 1 199X",
                   LifeRules.DateLabel(dec31) + " -> " + LifeRules.DateLabel(dec31 + 1));
             bool never = true; string firstYear = "";
             for (int day = 1; day <= 3650; day++)
@@ -540,11 +540,11 @@ namespace PSXRacing.EditorTools
 
             // (2026-12-13, the owner: "Start game (simulation mode) on June 1st.")
             Check(LifeRules.MonthOf(LifeRules.NewGameDay) == 6 && LifeRules.DayOfMonth(LifeRules.NewGameDay) == 1 &&
-                  LifeRules.DateLabel(LifeRules.NewGameDay) == "TUE 1 JUN 199X",
+                  LifeRules.DateLabel(LifeRules.NewGameDay) == "TUE JUN 1 199X",
                   "a new simulation career starts on 1 June, a Tuesday", LifeRules.DateLabel(LifeRules.NewGameDay));
             var june = LifeRules.SeedNewGame("JUNE", 25, LifeRules.DefaultJobIndex, LifeRules.NewGameDay);
             Check(june.day == LifeRules.NewGameDay && june.slotIndex == new LifeState().slotIndex &&
-                  june.calendarLog.Count > 0 && june.calendarLog[0].StartsWith("1 JUN:"),
+                  june.calendarLog.Count > 0 && june.calendarLog[0].StartsWith("JUN 1:"),
                   "the wizard's seed stands on 1 June at the hour a career always started, and its diary says so",
                   "day " + june.day + ", slot " + june.slotIndex + ", " + (june.calendarLog.Count > 0 ? june.calendarLog[0] : "no diary"));
             Check(Seasons.Of(june.day) == Season.Summer, "in summer", Seasons.Of(june.day));
@@ -11717,8 +11717,8 @@ namespace PSXRacing.EditorTools
                       "...so it races at its factory lock (the row is zeroed, and zero is the sheet's figure)");
                 mine.lsd = true;
                 Check(CarSetupGate.Unlocked(mine, fd, SetupParam.DiffAccel) &&
-                      Upgrades.OfferFor(null, mine, fd, Upgrades.Mod.LimitedSlip).blockedReason == "FITTED",
-                      "a BOUGHT LSD opens the diff rows, and the shop then calls it FITTED");
+                      Upgrades.OfferFor(null, mine, fd, Upgrades.Mod.LimitedSlip).blockedReason == "INSTALLED",
+                      "a BOUGHT LSD opens the diff rows, and the shop then calls it INSTALLED");
                 mine.lsd = false;
                 mine.setup = null;
                 mine.welded = true;

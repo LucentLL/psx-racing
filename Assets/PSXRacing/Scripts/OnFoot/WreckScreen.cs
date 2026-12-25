@@ -106,6 +106,13 @@ namespace PSXRacing.OnFoot
             if ((kb != null && kb.escapeKey.wasPressedThisFrame) ||
                 (pad != null && pad.buttonEast.wasPressedThisFrame))
                 Close();
+            // (a phone has two screens of rows: the shoulders, the PAGE keys and the wheel turn them, as in the house)
+            else if (pages > 1)
+            {
+                float wheel = UnityEngine.InputSystem.Mouse.current != null ? UnityEngine.InputSystem.Mouse.current.scroll.ReadValue().y : 0f;
+                if ((kb != null && kb.pageDownKey.wasPressedThisFrame) || (pad != null && pad.rightShoulder.wasPressedThisFrame) || wheel < -0.01f) Turn(1);
+                else if ((kb != null && kb.pageUpKey.wasPressedThisFrame) || (pad != null && pad.leftShoulder.wasPressedThisFrame) || wheel > 0.01f) Turn(-1);
+            }
 
             if (toastText != null)
             {
@@ -122,30 +129,33 @@ namespace PSXRacing.OnFoot
             string sel = null;
             var cur = MenuNav.Selected(canvas != null ? canvas.transform : null);
             if (cur != null) sel = cur.gameObject.name;
-            float listY = rowsContent != null ? rowsContent.anchoredPosition.y : 0f;
             if (canvas != null) Destroy(canvas.gameObject);
             Build();
             if (toastText != null) toastText.text = toast;
-            if (rowsContent != null)
-            {
-                rowsContent.anchoredPosition = new Vector2(rowsContent.anchoredPosition.x, listY);
-                rowsSnap?.Tick();
-            }
             if (sel != null && panel != null)
                 foreach (var b in panel.GetComponentsInChildren<Selectable>())
                     if (b.gameObject.name == sel && b.interactable) { MenuNav.Select(b); break; }
         }
 
-        RectTransform rowsContent;
-        BlockSnap rowsSnap;
+        /// <summary>Which screen of rows is shown, and how many there are (one everywhere but on a phone's low window). The
+        /// frame never moves and nothing scrolls (owner, 2026-12-13 and 12-14): PREVIOUS / NEXT turn the rows in place.</summary>
+        int page, pages = 1;
+
+        void Turn(int d)
+        {
+            int to = Mathf.Clamp(page + d, 0, pages - 1);
+            if (to == page) return;
+            page = to;
+            Rebuild();
+        }
 
         /// <summary>Width of a part row: the panel less its margins, never
         /// wider than reads as one row.</summary>
         static float RowW => Mathf.Min(840f, MenuKit.HalfWidth * 2f - 80f - 48f);
 
         /// <summary>One block: a title line, the two buttons, one line under
-        /// each. Fixed, so the list can show whole blocks and only whole
-        /// blocks (see BlockSnap): five at 16:9 and 4:3, three on a phone.</summary>
+        /// each. Fixed, so a screen shows whole blocks and only whole
+        /// blocks: five at 16:9 and 4:3, three on a phone (two screens).</summary>
         const float BlockH = 94f, BlockGap = 4f, BlockStep = BlockH + BlockGap;
         const float ListTop = 82f, ListBottom = 88f;
 
@@ -160,8 +170,6 @@ namespace PSXRacing.OnFoot
 
             panel = MenuKit.Stretch(canvas.transform, "Wreck",
                 Vector2.zero, Vector2.one, 40f, 40f, 26f, -26f, MenuKit.PanelBg);
-            rowsContent = null;
-            rowsSnap = null;
 
             // Head, not Title: a donor name is up to ~36 capitals, and at the
             // title size it ran edge to edge on 16:9 and off both edges at 4:3.
@@ -172,16 +180,18 @@ namespace PSXRacing.OnFoot
             if (s == null) { Close(); return; }
 
             bool looked = Junkyard.WreckLookedOver(s, wreck);
-            MenuKit.Label(panel,
-                (looked ? Junkyard.WreckPartsLeft(s, wreck) + " STILL ON IT"
-                        : "NOBODY HAS BEEN OVER THIS ONE") +
-                "   ·   " + MenuKit.Money(s.money) + " IN YOUR POCKET" +
+            string state = looked ? Junkyard.WreckPartsLeft(s, wreck) + " STILL ON IT" : "NOBODY HAS BEEN OVER THIS ONE";
+            string rest = "   ·   " + MenuKit.Money(s.money) + " IN YOUR POCKET" +
                 "   ·   SKILL " + Mathf.FloorToInt(s.mechSkill) +
-                "   ·   SHELF " + (s.partsShelf != null ? s.partsShelf.Count : 0) + "/" + Spares.Capacity,
+                "   ·   SHELF " + (s.partsShelf != null ? s.partsShelf.Count : 0) + "/" + Spares.Capacity;
+            var line = MenuKit.Label(panel, state + rest,
                 15, new Vector2(0.5f, 1f), new Vector2(0f, -50f), TextAnchor.MiddleCenter,
                 MenuKit.Dim, RowW, height: 26f);
+            // (a 4:3 window is narrower than the long line: the short words, inside the panel)
+            if (line.preferredWidth > RowW && !looked) line.text = "NOT LOOKED OVER YET" + rest;
+            if (line.preferredWidth > RowW) line.text = line.text.Replace(" IN YOUR POCKET", "");
 
-            Text above = null, below = null;
+            pages = 1;
             if (!looked)
             {
                 // The whole page before the walk-round: one button and the
@@ -210,25 +220,21 @@ namespace PSXRacing.OnFoot
             else
             {
                 // The list fills the page from under the header to just above
-                // the footer, in WHOLE blocks: a viewport that can only ever
-                // show whole rows, and says how many more there are.
+                // the footer, in WHOLE blocks; what does not fit is the next
+                // screen (PREVIOUS / NEXT in the footer): it never scrolls.
                 var rowsList = Junkyard.WreckContents(s, wreck);
                 float panelH = MenuKit.DesignHeight - 52f;
                 int shown = BlockSnap.Fit(panelH - ListTop - ListBottom, BlockStep, BlockGap, rowsList.Count);
                 float viewH = shown * BlockStep - BlockGap;
                 var view = MenuKit.Rect(panel, "Rows", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                     new Vector2(0f, -ListTop), new Vector2(RowW, viewH));
-                // The cues sit either side of STRAIGHTEN UP, on the footer line.
-                above = MenuKit.Label(panel, "", MenuKit.Tiny, new Vector2(0.5f, 0f),
-                    new Vector2(-RowW * 0.5f, 14f), TextAnchor.MiddleLeft, MenuKit.Accent, RowW * 0.5f - 180f, height: 44f);
-                below = MenuKit.Label(panel, "", MenuKit.Tiny, new Vector2(0.5f, 0f),
-                    new Vector2(RowW * 0.5f, 14f), TextAnchor.MiddleRight, MenuKit.Accent, RowW * 0.5f - 180f, height: 44f);
-                rowsContent = BlockSnap.Make(view, rowsList.Count, shown, BlockStep, BlockGap, above, below);
-                rowsSnap = view.GetComponent<BlockSnap>();
+                pages = Mathf.CeilToInt(rowsList.Count / (float)Mathf.Max(1, shown));
+                page = Mathf.Clamp(page, 0, Mathf.Max(0, pages - 1));
+                int first = page * shown;
                 var car = s.ActiveCar;
                 var carSpec = car != null ? CarCatalog.Get(car.specId) : null;
-                for (int i = 0; i < rowsList.Count; i++)
-                    DrawRow(rowsContent, s, car, carSpec, rowsList[i], -i * BlockStep);
+                for (int i = first; i < rowsList.Count && i < first + shown; i++)
+                    DrawRow(view, s, car, carSpec, rowsList[i], -(i - first) * BlockStep);
             }
 
             // The footer, pinned to the bottom of the panel. Built after the
@@ -237,6 +243,14 @@ namespace PSXRacing.OnFoot
                 new Vector2(0f, 60f), TextAnchor.MiddleCenter, MenuKit.Good, RowW, height: 24f);
             MenuKit.Button(panel, "STRAIGHTEN UP", new Vector2(0.5f, 0f),
                 new Vector2(0f, 12f), new Vector2(340f, 44f), Close, 18);
+            if (pages > 1)
+            {
+                float pw = Mathf.Min(220f, RowW * 0.5f - 184f), px = RowW * 0.5f - pw * 0.5f;
+                PageButton("Btn_pager_prev", "<  PREVIOUS", -px, pw, page > 0, -1);
+                PageButton("Btn_pager_next", "NEXT  >", px, pw, page < pages - 1, 1);
+                MenuKit.Label(panel, "PAGE " + (page + 1) + " / " + pages, 20, new Vector2(0.5f, 0f), new Vector2(px, 60f),
+                    TextAnchor.MiddleCenter, MenuKit.Accent, pw, height: 24f, bold: true).gameObject.name = "PagerWhere";
+            }
 
             // Without this the page is mouse- and touch-only: UGUI routes pad
             // navigation to the SELECTED object and nothing here would ever set
@@ -250,6 +264,10 @@ namespace PSXRacing.OnFoot
                 MenuNav.Defer(watch, null, rows, null);
             }
         }
+
+        void PageButton(string name, string words, float x, float w, bool live, int d) =>
+            MenuKit.Button(panel, words, new Vector2(0.5f, 0f), new Vector2(x, 12f), new Vector2(w, 44f),
+                live ? (UnityEngine.Events.UnityAction)(() => Turn(d)) : null, 17, live ? (Color?)null : MenuKit.BtnBgDisabled).gameObject.name = name;
 
         /// <summary>The first of <paramref name="tries"/> that fits on one line
         /// in <paramref name="width"/> - never cut, never an ellipsis.</summary>
@@ -331,7 +349,7 @@ namespace PSXRacing.OnFoot
             if (offer.can)
                 OneLine(parent, bx0 - bw * 0.5f, ly, bw, MenuKit.Dim,
                     (offer.quote.isUpgrade ? "stage " + offer.quote.stage + " " + kind : offer.quote.effect) +
-                    "  ·  " + offer.quote.days + "d to fit",
+                    "  ·  " + offer.quote.days + "d to install",
                     offer.quote.isUpgrade ? "stage " + offer.quote.stage : offer.quote.effect);
             else
                 OneLine(parent, bx0 - bw * 0.5f, ly, bw, MenuKit.Bad,

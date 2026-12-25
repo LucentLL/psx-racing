@@ -1280,6 +1280,9 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>A look at every page that is laid out (HomePcPreview.Survey.cs).</summary>
+        internal static System.Action<Camera, string> afterLayout;
+
         internal static void Shoot(string outDir, string label, string tab = null, float scrollTo = 1f,
                           bool mustFit = false, SetupPage? setupPage = null,
                           string calView = null, int calDay = 0, int calSlot = -1,
@@ -1440,6 +1443,7 @@ namespace PSXRacing.EditorTools
                 Canvas.ForceUpdateCanvases();
 
                 ReportClippedText(cam, label + "/" + size.name, size.w, size.h);
+                afterLayout?.Invoke(cam, label + "/" + size.name);
 
                 // Report whether this screen can actually be scrolled to the
                 // bottom. A static render cannot show that, and "the options are

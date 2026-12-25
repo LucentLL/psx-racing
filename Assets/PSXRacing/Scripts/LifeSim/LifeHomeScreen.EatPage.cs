@@ -153,9 +153,10 @@ namespace PSXRacing.LifeSim
             float condW = Mathf.Ceil(EvTextW(cond, 20, true) * EvSq) + 8f;
             EvLine(cond, 20, right - condW, cy, condW, 30f, known > 0 ? MenuKit.Bad : worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad, TextAnchor.MiddleRight, true, b.transform);
             EvLine(car.displayName, 24, tx, cy, right - condW - 10f - tx, 30f, no != null ? EvSilver : Color.white, TextAnchor.MiddleLeft, true, b.transform);
+            string at = open != null ? CarWhere.Label(CarWhere.PlaceOf(S, car)) + "  ·  " : "", tank = "FUEL " + Mathf.RoundToInt(car.fuel) + "%",
+                   hp = spec != null ? CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " HP  ·  " : "", odo = open != null ? car.odoMiles.ToString("N0") + " MI  ·  " : "";
             string facts = away ? "AT " + CarWhere.ShopName(CarWhere.PlaceOf(S, car))
-                : (open != null ? CarWhere.Label(CarWhere.PlaceOf(S, car)) + "  ·  " : "") + (spec != null ? DrvSide(spec, car) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " HP  ·  " : "") +
-                  (open != null ? car.odoMiles.ToString("N0") + " MI  ·  " : "") + "FUEL " + Mathf.RoundToInt(car.fuel) + "%";
+                : EvFit(right - pw - tx, 20, false, at + (spec != null ? DrvSide(spec, car) + "  ·  " : "") + hp + odo + tank, at + hp + tank, at + tank, tank);
             EvLine(facts, 20, tx, cy - 32f, right - pw - tx, 26f, car.fuel <= DriveFuelPct && !away ? MenuKit.Bad : EvSilver, TextAnchor.MiddleLeft, false, b.transform);
         }
     }

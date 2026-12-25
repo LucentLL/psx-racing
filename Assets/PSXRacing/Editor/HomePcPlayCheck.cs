@@ -1103,7 +1103,7 @@ namespace PSXRacing.EditorTools
                   "SEND THE TRUCK: the car is at the mechanic, the hook-up paid to the driver", MenuKit.Money(cash - S.money));
             SetTab("garage");
             yield return Frames(5);
-            Check(TextOnScreen(t => t.Contains(CarWhere.MechanicName) && t.Contains("READY TO COLLECT")) || TextOnScreen(t => t.Contains("MECHANIC")),
+            Check(TextOnScreen(t => t.Contains(CarWhere.MechanicName) && t.Contains("READY FOR PICKUP")) || TextOnScreen(t => t.Contains("MECHANIC")),
                   "MY CARS shows it away, at the mechanic");
             Check(!CarWhere.Available(S, car) && !CarWhere.HomeOrder(S).Contains(car), "it cannot be driven from home");
 
@@ -1154,7 +1154,7 @@ namespace PSXRacing.EditorTools
                 cabBtn = ButtonText("2   TO " + CarWhere.MechanicName) ?? ButtonText("1   TO " + CarWhere.MechanicName) ?? ButtonText("3   TO " + CarWhere.MechanicName);
                 ok = cabBtn != null && Click(cabBtn.gameObject, out string _);
                 yield return Frames(8);
-                Check(ok && Get<string>("tab") == "service" && Find("Btn_counter_collect") != null, "the cab back: READY TO COLLECT at the counter");
+                Check(ok && Get<string>("tab") == "service" && Find("Btn_counter_collect") != null, "the cab back: READY FOR PICKUP at the counter");
                 yield return ClickRow("Btn_counter_collect");
                 Check(!CarWhere.Away(S, car) && S.activeCar == car.id && Get<string>("tab") == "garage",
                       "collected and driven home: at home, in MY CARS", CarWhere.PlaceOf(S, car));
@@ -1309,7 +1309,7 @@ namespace PSXRacing.EditorTools
                 Check(Find("Btn_counter_drive") == null && Find("Btn_counter_cab") != null,
                       "from home: TAKE A CAB THERE, no DRIVE IT THERE (it has no forecourt)");
                 yield return ClickRow("Btn_counter_cab");
-                Check(CarWhere.HerePlace(S) == Places.ById(ns) && Find("Btn_counter_collect") != null, "the cab back: READY TO COLLECT");
+                Check(CarWhere.HerePlace(S) == Places.ById(ns) && Find("Btn_counter_collect") != null, "the cab back: READY FOR PICKUP");
                 yield return ClickRow("Btn_counter_collect");
                 Check(!CarWhere.Away(S, car) && S.activeCar == car.id, "driven home from THE NIGHT SHIFT", CarWhere.PlaceOf(S, car));
             }
@@ -1494,7 +1494,7 @@ namespace PSXRacing.EditorTools
             SetField("garageCarId", car.id);
             SetTab("service");
             yield return Frames(5);
-            Check(Find(swapName) != null && Find("Btn_counter_collect") == null, "with A on the page: the same swap in place of READY TO COLLECT");
+            Check(Find(swapName) != null && Find("Btn_counter_collect") == null, "with A on the page: the same swap in place of READY FOR PICKUP");
             yield return ClickRow(swapName);
             Check(car.standAt == "" && other.standAt == "mechanic" && S.activeCar == car.id, "clicked (pointer): swapped");
             other.standAt = "";

@@ -182,7 +182,7 @@ namespace PSXRacing.LifeSim
             if (s.laidOff)
                 return s.callBackOffered ? "there is an opening - take it on the JOB page"
                                          : "you are laid off - wait for the call-back";
-            if (!LifeRules.ShopOpen(s)) return "the shop is shut - your shifts are " + RosterShort(s.playerJob);
+            if (!LifeRules.ShopOpen(s)) return "the shop is closed - your shifts are " + RosterShort(s.playerJob);
             if (IsOff(s, s.day)) return "you have the day off";
             if (StartAt(s, s.day, s.slotIndex) < 0)
             {
@@ -246,13 +246,11 @@ namespace PSXRacing.LifeSim
             return DaysLine(job) + (same ? " " + BlocksLine(sh[0].slot) : "");
         }
 
-        /// <summary>The hours of a shift starting in this block: "16:00 - 22:00".</summary>
+        /// <summary>The hours of a shift starting in this block: "4 PM - 10 PM".</summary>
         public static string HoursLine(int startSlot)
         {
             int last = startSlot + SpanFrom(startSlot) - 1;
-            string a = LifeRules.SlotHours[startSlot], b = LifeRules.SlotHours[last];
-            int ia = a.IndexOf(' '), ib = b.LastIndexOf(' ');
-            return (ia > 0 ? a.Substring(0, ia) : a) + " - " + (ib > 0 ? b.Substring(ib + 1) : b);
+            return LifeRules.SlotStarts[startSlot] + " - " + LifeRules.SlotStarts[(last + 1) % LifeRules.SlotStarts.Length];
         }
 
         // ---------------- misses, lay-off and the call-back ----------------
@@ -1014,7 +1012,7 @@ namespace PSXRacing.LifeSim
             {
                 var other = FixtureOpponent(c, day);
                 return (won ? "BEAT " : "LOST TO ") + alias + " (" + (other != null ? other.shortName : "") +
-                       ") - FIXTURE POINT " + (won ? "FOR" : "AGAINST") + " THE " + c.shortName + "S";
+                       ") - CLUB POINT " + (won ? "FOR" : "AGAINST") + " THE " + c.shortName + "S";
             }
             var b = Board(s, c);
             int me = PlayerRank(s, c), them = RankOf(s, c, alias);
@@ -1100,7 +1098,7 @@ namespace PSXRacing.LifeSim
             string line = c.shortName + " " + us + " - " + them + " " + other.shortName +
                           (playerWon ? " (YOU WON YOUR PAIR)" : " (YOU LOST YOUR PAIR)");
             Post(s, day, line);
-            s.calendarLog.Add(LifeRules.LogDate(day) + ": club fixture " + line.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(day) + ": club match " + line.ToLowerInvariant());
             return (us, them);
         }
 
