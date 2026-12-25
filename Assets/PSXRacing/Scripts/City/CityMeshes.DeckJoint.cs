@@ -20,7 +20,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool DeckJointOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKJOINT") == "1";
-        const float DjConcM = 6f, DjSplitM = 60f, DjSkewM = 25f, DjGapMaxM = 12f, DjGapMinM = 0.3f; const int DjFillN = 14;
+        const float DjConcM = 6f, DjSplitM = 60f, DjSkewM = 25f, DjGapMaxM = 12f, DjGapMinM = 0.05f; const int DjFillN = 14;
         public static int DjJoints, DjPaved; public static float DjIslandM, DjPavedM;
 
         /// <summary>Is station i of the run the joint itself (the island goes on over it: no nose)?</summary>
