@@ -1,4 +1,13 @@
+# SETTINGS PAGES 12-24 (`selftest-1224`, for PC142): VISUALS and LAB turn by page, nothing scrolls (owner 12-13, 12-14)
+- A tab that fits is one screen as before; a longer one is cut into pages of one theme (`SettingsPaging.Cut`), the pager's row stands in the last row's place. Title, tabs, help line, key hint and BACK are the same on every page.
+- Rows a screen holds: 7 on a phone (560 units), 10 on a monitor (720); the menu is only as tall as its longest tab wants. LAB > WORLD: page titles by theme from `LabThemes.cs`. A NEW LAB ROW NEEDS NO ENTRY THERE: it goes with the row registered before it.
+- Rows off their default come first, on a page of their own, CHANGED, with RESET ALL. Tab and page are remembered (by theme, since CHANGED comes and goes) for as long as the game runs.
+- Keys: PREVIOUS / NEXT (mouse, touch), DOWN past the last row and UP past the first, LT / RT, mouse wheel, PAGE UP / DOWN. LB / RB and Q / E stay on the tabs.
+- Way back: PSX_SETTINGS_PAGES=0 (the scrolling list). `PSX_SETTINGS_SCROLL` is gone: it drew rows over BACK.
+- Test: `LifeSimSelfTest.RunSettingsPages` (also in the whole suite) leafs through every tab of SETTINGS, LAB and WHEEL SETUP at 2572x1447, 1280x720 and two phones, by NEXT and by DOWN alone. Pictures: `DebugBenchPreview.CaptureSettingsPages`.
+
 # SELFTEST 12-24 (`selftest-1224`): the 159 failed lines of the game's own test, sorted
+- `PSX_SELFTEST_FIRST=TestTracks,TestEditions` runs those groups before the rest (a short slot); the slowest groups are named at the end of the log.
 - **Real, cured in code (PC141):** LAB rows `lampmapmip0` and `taillampaim` start OLD (431abb5c) but had no `def`: LAB counted two untouched rows as changed, forgot a chosen NEW at the next start, and RESET ALL switched them on. A row whose static does not start at NEW needs `def`.
 - `CarEngineBay` and `SignalHeads` take their prefabs through `PSXTexDecode.LoadPrefab`; `CityPropKit.cs:110` still does not (no visible effect found: its textures are sRGB).
 - **Real, art (Codex):** Charger 70 has no headlamp in its light mask (doors modelled shut), Supra v49 and S2000 v17 deliver the mask's alpha (lens scatter) empty. These lines stay FAILED until the art is in.

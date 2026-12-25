@@ -260,6 +260,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestGridStaging), TestGridStaging);
             Guard(nameof(TestHomeLot), TestHomeLot);
             Guard(nameof(TestMenuNavigation), TestMenuNavigation);
+            Guard(nameof(TestSettingsPages), TestSettingsPages);   // every settings and LAB row reachable, nothing scrolls: LifeSimSelfTest.SettingsPages.cs
             Guard(nameof(TestSleepBlocks), TestSleepBlocks);
             Guard(nameof(TestSenseOfSpeed), TestSenseOfSpeed);
             Guard(nameof(TestNightLook), TestNightLook);
@@ -1409,10 +1410,7 @@ namespace PSXRacing.EditorTools
                   driveOpts.Any(o => o.name == "CREDITS" && o.tab == SettingsTab.System) &&
                   !mainOpts.Any(o => o.name == "CAMERA"),
                   "a drive adds CAMERA, DEBUG INFO, DEBUG BENCH and CREDITS; the front end has no camera row");
-            int tallest = 0;
-            for (int ti = 0; ti < SettingsCatalog.TabNames.Length; ti++)
-                tallest = Mathf.Max(tallest, driveOpts.Count(o => (int)o.tab == ti));
-            Check(tallest <= 6, "no page holds more than six rows (the phone's 560-unit column)", tallest);
+            // (how many rows a screen shows, and that all of them come up: TestSettingsPages)
 
             // ================= CITY =================
             Edition.Simulate(EditionKind.City);

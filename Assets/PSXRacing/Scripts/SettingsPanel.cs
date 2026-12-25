@@ -18,9 +18,13 @@ namespace PSXRacing
     /// grid), and while it is up it owns the keys - its host checks
     /// <see cref="IsOpen"/> and <see cref="ClosedFrame"/> and stands back.
     ///
-    ///   tabs     : tap or click one; LB / RB, Q / E or Page Up / Down step
-    ///              through them (Q / E are the gear keys, but the car takes no
-    ///              input while the pause menu is up).
+    ///   tabs     : tap or click one; LB / RB or Q / E step through them (Q / E
+    ///              are the gear keys, but the car takes no input while the
+    ///              pause menu is up).
+    ///   pages    : a tab longer than the screen turns by page and nothing else
+    ///              moves (SettingsPaging): PREVIOUS / NEXT under the rows,
+    ///              DOWN past the last row or UP past the first, LT / RT, the
+    ///              mouse wheel, Page Up / Down. The page is remembered.
     ///   rows     : a STEP row is a button whose press moves the setting on and
     ///              rewrites its value in place (no rebuild, so the cursor stays
     ///              where it is); a SLIDER is a UGUI Slider - dragged with a
@@ -32,8 +36,8 @@ namespace PSXRacing
     ///              page over the pause menu; BACK does it for a finger.
     ///
     /// Laid out by anchors and fixed steps from the top - nothing measures a
-    /// rect - and sized for the 560-unit column a phone in landscape gets: the
-    /// longest tab is six rows.
+    /// rect - and sized for the 560-unit column a phone in landscape gets, seven
+    /// rows; a monitor's 720 holds ten.
     /// </summary>
     public class SettingsPanel : MonoBehaviour
     {
@@ -69,13 +73,13 @@ namespace PSXRacing
         const float RowTop = -120f, RowH = 40f, RowStep = 46f;   // 7 rows (VISUALS, 2026-10-11)
         const float HelpY = -444f, HelpH = 56f;
         const float FooterY = -504f, FooterH = 42f, BackW = 200f, PadX = 18f;
-        const float BlockH = 560f;
-        /// <summary>PSX_SETTINGS_SCROLL=0: the rows drawn straight onto the
-        /// canvas as before (eight rows and up run over the help and BACK).</summary>
-        public static bool ScrollRowsOn = System.Environment.GetEnvironmentVariable("PSX_SETTINGS_SCROLL") != "0";
-        /// <summary>The list: from just over the first row's top to just over
-        /// the help line - seven rows, with nothing to scroll on a page of
-        /// seven or fewer.</summary>
+        const float BlockH = SettingsPaging.BlockH;
+        /// <summary>The pager's row, in the place of the page's last: the look of
+        /// LifeHomeScreen.Pager.cs (PREVIOUS, where you are, NEXT).</summary>
+        const float PagerRowH = 44f, PagerBtnW = 170f;
+        static readonly Color PagerBg = new Color(0.20f, 0.30f, 0.24f, 1f);
+        /// <summary>PSX_SETTINGS_PAGES=0, the scrolling list: from just over the
+        /// first row's top to just over the help line, seven rows.</summary>
         const float RowsPad = 2f;
         const float RowsViewH = RowTop + RowsPad - HelpY - 4f;   // -118 down to -440: 322 units
 
@@ -87,6 +91,14 @@ namespace PSXRacing
         MenuNavWatch watch;
         CreditsPanel credits;
         int tab;
+        /// <summary>The rows this screen has room for, the same on every tab and page of an open menu.</summary>
+        int slots = SettingsPaging.MinSlots;
+        /// <summary>The tab in hand, cut into screens when it was turned to: a row flipped on it does not move
+        /// the pages under the cursor.</summary>
+        List<SettingsPageCut> cuts;
+        int page;
+        Button prev, next;
+        float wheelAt;
         float liveTimer;
         SettingsPanel sub;
         internal GameObject lastSel;
@@ -96,7 +108,15 @@ namespace PSXRacing
         readonly List<MenuNavWatch> stoodDown = new List<MenuNavWatch>();
 
         static float Width => Mathf.Min(760f, MenuKit.HalfWidth * 2f - 80f);
-        static float Off => Mathf.Max(0f, (MenuKit.DesignHeight - BlockH) * 0.5f);
+        /// <summary>How much lower than on a phone the help line and BACK stand: the rows a taller screen adds.</summary>
+        float Drop => (slots - SettingsPaging.MinSlots) * RowStep;
+        float Off => Mathf.Max(0f, (MenuKit.DesignHeight - BlockH - Drop) * 0.5f);
+
+        /// <summary>The page of the tab in hand and how many it has (the self-test and the preview read them).</summary>
+        public int PageAt => page;
+        public int PageCount => cuts != null ? cuts.Count : 1;
+        /// <summary>The control the cursor was last put on.</summary>
+        public GameObject CursorOn => lastSel;
 
         public void Open(SettingsTab at) => OpenPage((int)at);
 
@@ -132,6 +152,7 @@ namespace PSXRacing
             stoodDown.Clear();
             if (canvas != null) Kill(canvas.gameObject);
             canvas = null; body = null; help = null; back = null; watch = null; lastSel = null;
+            prev = next = null; cuts = null; rowsScroll = null;
             tabs.Clear(); rows.Clear(); live.Clear();
             onClosed?.Invoke();
         }
@@ -198,17 +219,34 @@ namespace PSXRacing
 
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            int step = 0;
+            int step = 0, turn = 0;
             if (pad != null)
             {
                 if (pad.rightShoulder.wasPressedThisFrame) step = 1;
                 else if (pad.leftShoulder.wasPressedThisFrame) step = -1;
+                else if (pad.rightTrigger.wasPressedThisFrame) turn = 1;
+                else if (pad.leftTrigger.wasPressedThisFrame) turn = -1;
             }
-            if (step == 0 && kb != null)
+            if (step == 0 && turn == 0 && kb != null)
             {
-                if (kb.eKey.wasPressedThisFrame || kb.pageDownKey.wasPressedThisFrame) step = 1;
-                else if (kb.qKey.wasPressedThisFrame || kb.pageUpKey.wasPressedThisFrame) step = -1;
+                if (kb.eKey.wasPressedThisFrame) step = 1;
+                else if (kb.qKey.wasPressedThisFrame) step = -1;
+                else if (kb.pageDownKey.wasPressedThisFrame) turn = 1;
+                else if (kb.pageUpKey.wasPressedThisFrame) turn = -1;
+                // On a tab that is one page they step through the tabs, as they always did.
+                if (turn != 0 && PageCount < 2) { step = turn; turn = 0; }
             }
+            var mouse = Mouse.current;
+            if (step == 0 && turn == 0 && mouse != null && PageCount > 1)
+            {
+                float wy = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(wy) > 0.01f && Time.unscaledTime - wheelAt > 0.2f)
+                {
+                    turn = wy < 0f ? 1 : -1;
+                    wheelAt = Time.unscaledTime;
+                }
+            }
+            if (turn != 0 && TurnPage(turn, PageCursor.Keep)) return;
             if (step != 0)
             {
                 ShowPage((tab + step + TabCount) % TabCount, false);
@@ -252,14 +290,24 @@ namespace PSXRacing
         void BuildChrome()
         {
             var top = new Vector2(0.5f, 1f);
+            // As many rows as the longest tab wants and the screen holds: fixed while the menu is open.
+            slots = SettingsPaging.MinSlots;
+            bool paged = false;
+            if (SettingsPaging.On)
+            {
+                int longest = 0;
+                for (int i = 0; i < TabCount; i++) longest = Mathf.Max(longest, P.items(host, i, OpenCredits).Count);
+                slots = Mathf.Clamp(longest, SettingsPaging.MinSlots, SettingsPaging.SlotsThatFit(MenuKit.DesignHeight, RowStep));
+                paged = longest > slots;
+            }
             float w = Width, off = Off;
             var title = MenuKit.Label(canvas.transform, P.title, 34, top, new Vector2(0f, TitleY - off),
                                       TextAnchor.MiddleCenter, MenuKit.Accent, 600f, 44f, bold: true);
             title.name = "Title";
 
-            if (ScrollRowsOn)
+            if (!SettingsPaging.On)
             {
-                // THE ROWS SCROLL between the strip and the help line (owner,
+                // THE ROWS SCROLLED (before 12-24) between the strip and the help line (owner,
                 // 2026-11-14: "Overlapping buttons and unable to scroll down
                 // (even on PC)"). VISUALS grew to thirteen rows under a layout
                 // with room for seven, so rows eight on ran over the help line,
@@ -308,19 +356,22 @@ namespace PSXRacing
             // of room at the type floor under SEVEN rows; the longest sentence
             // takes two on the narrowest column (a 4:3 tablet's).
             help = MenuKit.Label(canvas.transform, "", MenuKit.MinLabelSize, top,
-                                 new Vector2(-w * 0.5f, HelpY - off), TextAnchor.UpperLeft,
+                                 new Vector2(-w * 0.5f, HelpY - Drop - off), TextAnchor.UpperLeft,
                                  MenuKit.Dim, w, HelpH);
             help.horizontalOverflow = HorizontalWrapMode.Wrap;
             help.name = "Help";
 
             back = MenuKit.Button(canvas.transform, "BACK", top,
-                                  new Vector2(-w * 0.5f + BackW * 0.5f, FooterY - off),
+                                  new Vector2(-w * 0.5f + BackW * 0.5f, FooterY - Drop - off),
                                   new Vector2(BackW, FooterH), Close, MenuKit.Small);
             back.name = "Btn_BACK";
             Tag(back.gameObject, "Back to where you came from. B, Circle or Escape does the same.");
 
-            var hint = MenuKit.Label(canvas.transform, P.hint,
-                                     MenuKit.MinLabelSize, top, new Vector2(w * 0.5f, FooterY - off),
+            string keys = !paged ? P.hint
+                : Gamepad.current != null ? "LB / RB  TABS     LT / RT  PAGE     B  BACK"
+                                          : "Q / E  TABS     MOUSE WHEEL  PAGE     ESC  BACK";
+            var hint = MenuKit.Label(canvas.transform, keys,
+                                     MenuKit.MinLabelSize, top, new Vector2(w * 0.5f, FooterY - Drop - off),
                                      TextAnchor.MiddleRight, MenuKit.Dim, w - BackW - 30f, FooterH);
             hint.name = "Hint";
             MenuKit.FitOneLine(hint, w - BackW - 30f);
@@ -334,10 +385,39 @@ namespace PSXRacing
 
         public void ShowPage(int t, bool cursorOnTab)
         {
-            tab = Mathf.Clamp(t, 0, Mathf.Max(0, TabCount - 1));
-            t = tab;
+            t = Mathf.Clamp(t, 0, Mathf.Max(0, TabCount - 1));
+            bool again = cursorOnTab && t == tab && cuts != null;   // the tab you are on, pressed: its first page
+            tab = t;
             if (!IsOpen || body == null) return;
+            P.lastTab = t;
             for (int i = 0; i < tabs.Count; i++) MenuKit.MarkTab(tabs[i], i == t);
+            cuts = SettingsPaging.Cut(P.items(host, t, OpenCredits), SettingsPaging.On ? slots : int.MaxValue);
+            page = again ? 0 : P.Recall(t, cuts);
+            P.Remember(t, cuts[page]);
+            DrawPage(cursorOnTab ? PageCursor.Tab : PageCursor.First);
+        }
+
+        /// <summary>Where the cursor lands on a turned page: its first row, its last (UP past the first row), the
+        /// tab, or where it was - on a pager button, BACK or a tab it stays, off a row it goes to the first.</summary>
+        public enum PageCursor { First, Last, Tab, Keep }
+
+        /// <summary>One page on or back. False at the ends, where nothing changes.</summary>
+        public bool TurnPage(int d, PageCursor cursor)
+        {
+            if (!IsOpen || cuts == null || page + d < 0 || page + d >= cuts.Count) return false;
+            page += d;
+            P.Remember(tab, cuts[page]);
+            DrawPage(cursor);
+            return true;
+        }
+
+        void DrawPage(PageCursor cursor)
+        {
+            int t = tab;
+            // What the cursor is on, before the page under it goes.
+            bool onPrev = prev != null && lastSel == prev.gameObject, onNext = next != null && lastSel == next.gameObject;
+            bool onRow = lastSel == null || onPrev || onNext || lastSel.transform.IsChildOf(body);
+            prev = next = null;
 
             for (int i = body.childCount - 1; i >= 0; i--) Kill(body.GetChild(i).gameObject);
             rows.Clear();
@@ -347,7 +427,7 @@ namespace PSXRacing
             // row lands exactly where it always did); without it, from the
             // canvas's.
             float y = rowsScroll != null ? -RowsPad : RowTop - Off;
-            foreach (var it in P.items(host, t, OpenCredits))
+            foreach (var it in cuts[page].rows)
             {
                 rows.Add(it.IsSlider ? SliderRow(it, y) : StepRow(it, y));
                 y -= RowStep;
@@ -364,19 +444,81 @@ namespace PSXRacing
             // row, up off the first row to the tab you are on, BACK at the foot.
             // Left / right on a row are left empty on purpose: that is what
             // lets a selected Slider take them as "less" and "more".
-            var col = new List<Selectable>(rows) { back };
+            var col = new List<Selectable>(rows);
+            if (cuts.Count > 1) col.Add(PagerRow());
+            col.Add(back);
             MenuNav.Row(new List<Selectable>(tabs));
             MenuNav.Column(col);
             MenuNav.Join(new List<Selectable>(tabs), col, tabs[t]);
+            if (cuts.Count > 1) WirePager();
             Selectable first = rows.Count > 0 ? rows[0] : (Selectable)back;
             if (watch == null) watch = MenuNav.Watch(canvas.gameObject, first);
             else watch.fallback = first;
 
-            Selectable sel = cursorOnTab ? tabs[t] : first;
+            Selectable sel = first;
+            if (cursor == PageCursor.Tab) sel = tabs[t];
+            else if (cursor == PageCursor.Last && rows.Count > 0) sel = rows[rows.Count - 1];
+            else if (cursor == PageCursor.Keep && (onPrev || onNext))
+                sel = onNext ? (next.interactable ? next : prev) : (prev.interactable ? prev : next);
+            else if (cursor == PageCursor.Keep && !onRow) sel = lastSel.GetComponent<Selectable>() ?? first;
             lastSel = sel.gameObject;
             MenuNav.Select(sel);
             var tag = sel.GetComponent<SettingsHelpTag>();
             ShowRowHelp(tag != null ? tag.text : "");
+        }
+
+        /// <summary>PREVIOUS, where you are, NEXT, in the place of the page's last row. Returns the one the column
+        /// goes through (the other is beside it).</summary>
+        Selectable PagerRow()
+        {
+            float w = Width, y = RowTop - (slots - 1) * RowStep - Off;
+            bool hasPrev = page > 0, hasNext = page < cuts.Count - 1;
+            var top = new Vector2(0.5f, 1f);
+            prev = MenuKit.Button(body, "<  PREVIOUS", top, new Vector2(-w * 0.5f + PagerBtnW * 0.5f, y), new Vector2(PagerBtnW, PagerRowH),
+                hasPrev ? (UnityEngine.Events.UnityAction)(() => TurnPage(-1, PageCursor.Keep)) : null, 17, hasPrev ? PagerBg : MenuKit.BtnBgDisabled);
+            prev.name = "Btn_pager_prev";
+            Tag(prev.gameObject, "The page before this one.");
+            next = MenuKit.Button(body, "NEXT  >", top, new Vector2(w * 0.5f - PagerBtnW * 0.5f, y), new Vector2(PagerBtnW, PagerRowH),
+                hasNext ? (UnityEngine.Events.UnityAction)(() => TurnPage(1, PageCursor.Keep)) : null, 17, hasNext ? PagerBg : MenuKit.BtnBgDisabled);
+            next.name = "Btn_pager_next";
+            Tag(next.gameObject, "The next page.");
+            string where = "PAGE " + (page + 1) + " / " + cuts.Count, name = cuts[page].name;
+            var label = MenuKit.Label(body, name.Length > 0 ? name + "  ·  " + where : where, 20, top, new Vector2(0f, y),
+                TextAnchor.MiddleCenter, MenuKit.Accent, w - PagerBtnW * 2f - 16f, PagerRowH, bold: true);
+            label.name = "PagerWhere";
+            return hasNext ? next : prev;
+        }
+
+        /// <summary>DOWN past the last row is the next page's first, UP past the first row the last page's last; at the
+        /// two ends of the list the cursor goes on to BACK and to the tabs. The buttons are reached from BACK.</summary>
+        void WirePager()
+        {
+            Selectable last = rows[rows.Count - 1];
+            if (prev.interactable && next.interactable)
+            {
+                var np = next.navigation;
+                np.selectOnLeft = np.selectOnRight = prev;
+                next.navigation = np;
+                np.selectOnLeft = np.selectOnRight = next;
+                prev.navigation = np;
+            }
+            if (next.interactable)
+            {
+                var n = last.navigation; n.selectOnDown = null; last.navigation = n;
+                Edge(last).next = true;
+            }
+            if (prev.interactable)
+            {
+                var n = rows[0].navigation; n.selectOnUp = null; rows[0].navigation = n;
+                Edge(rows[0]).prev = true;
+            }
+        }
+
+        SettingsPageEdge Edge(Selectable row)
+        {
+            var e = row.GetComponent<SettingsPageEdge>();
+            if (e == null) { e = row.gameObject.AddComponent<SettingsPageEdge>(); e.panel = this; }
+            return e;
         }
 
         internal void ShowHelp(string s)
@@ -575,12 +717,35 @@ namespace PSXRacing
         /// <summary>Non-null: the help line says this instead of the row's blurb.</summary>
         public System.Func<string> helpOverride;
 
+        /// <summary>The tab it was on, and every tab's page, by theme (pages come and go with CHANGED): what the menu
+        /// opens at when he comes back, for as long as the game runs.</summary>
+        public int lastTab;
+        readonly Dictionary<int, string> lastPage = new Dictionary<int, string>();
+        internal void Remember(int tab, SettingsPageCut cut) => lastPage[tab] = cut.key;
+        internal int Recall(int tab, List<SettingsPageCut> cuts) =>
+            lastPage.TryGetValue(tab, out string key) ? Mathf.Max(0, cuts.FindIndex(c => c.key == key)) : 0;
+        public void Forget() { lastTab = 0; lastPage.Clear(); }
+
         public static readonly SettingsPages Main = new SettingsPages
         {
             tabNames = SettingsCatalog.TabNames,
             tabBlurbs = SettingsCatalog.TabBlurbs,
             items = (h, t, credits) => SettingsCatalog.Items(h, (SettingsTab)t, credits),
         };
+    }
+
+    /// <summary>On the first and last row of a page: UP or DOWN past it turns the page.</summary>
+    public class SettingsPageEdge : MonoBehaviour, IMoveHandler
+    {
+        public SettingsPanel panel;
+        public bool prev, next;
+
+        public void OnMove(AxisEventData e)
+        {
+            if (panel == null) return;
+            if (next && e.moveDir == MoveDirection.Down) panel.TurnPage(1, SettingsPanel.PageCursor.First);
+            else if (prev && e.moveDir == MoveDirection.Up) panel.TurnPage(-1, SettingsPanel.PageCursor.Last);
+        }
     }
 
     /// <summary>Tells the settings page's help line which row the cursor or

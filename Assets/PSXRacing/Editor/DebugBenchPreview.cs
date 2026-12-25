@@ -425,6 +425,46 @@ namespace PSXRacing.EditorTools
         /// pause screen and GAMEPLAY, whose strips now hold five pages.
         /// Writes Screenshots/controls/.
         /// </summary>
+        /// <summary>The settings lists that turn by page (12-24): VISUALS, LAB > WORLD with two rows changed, LAB > CARS,
+        /// and a tab of one page, at his window, a small monitor and a phone. Writes Screenshots/settings_pages/.</summary>
+        [MenuItem("PSX Racing/Preview Settings Pages")]
+        public static void CaptureSettingsPages()
+        {
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "settings_pages");
+            Directory.CreateDirectory(outDir);
+            foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
+            var sizes = new[] { ("window_2572x1447", 2572, 1447), ("1280x720", 1280, 720), ("phone_1998x891", 1998, 891) };
+            LabSwitches.Boot(true);
+            void Shot(string label, SettingsTab tab, int lab, int turns)
+            {
+                foreach (var p in new[] { SettingsPages.Main, LabCatalog.Pages }) p.Forget();
+                ShootPause(outDir, label, tab, lab, sub: lab >= 0 ? LabCatalog.Pages : null, frontEnd: true, sizes: sizes, turns: turns);
+            }
+            try
+            {
+                Shot("gameplay", SettingsTab.Gameplay, -1, 0);
+                Shot("visuals_1", SettingsTab.Visuals, -1, 0);
+                Shot("visuals_2", SettingsTab.Visuals, -1, 1);
+                Shot("lab_rain", SettingsTab.System, (int)LabGroup.Rain, 0);
+                Shot("lab_world_1", SettingsTab.System, (int)LabGroup.World, 0);
+                LabSwitches.Set(LabSwitches.Find("farhaze2"), false, false);
+                LabSwitches.Set(LabSwitches.Find("snowsun"), false, false);
+                Shot("lab_world_changed", SettingsTab.System, (int)LabGroup.World, 0);
+                Shot("lab_world_11", SettingsTab.System, (int)LabGroup.World, 10);
+                Shot("lab_world_last", SettingsTab.System, (int)LabGroup.World, 99);
+                Shot("lab_cars_1", SettingsTab.System, (int)LabGroup.Cars, 0);
+            }
+            finally
+            {
+                LabSwitches.ResetAll(false);
+                LabSwitches.ApplyPending();
+                foreach (var p in new[] { SettingsPages.Main, LabCatalog.Pages }) p.Forget();
+                RaceHandoff.ClearAll();
+                MenuKit.ScreenSizeOverride = Vector2.zero;
+            }
+            Debug.Log("[BenchPreview] done");
+        }
+
         [MenuItem("PSX Racing/Preview Controls Pages")]
         public static void CaptureControls()
         {
@@ -471,6 +511,7 @@ namespace PSXRacing.EditorTools
         /// pause screen with two rows changed (its LAB line). Writes Screenshots/lab/. Rows are flipped in memory
         /// only (a test run: nothing saved) and put back.
         /// </summary>
+        /// (<see cref="CaptureSettingsPages"/>: the pager, at his window's size.)
         [MenuItem("PSX Racing/Preview Lab Page")]
         public static void CaptureLab()
         {
@@ -517,7 +558,8 @@ namespace PSXRacing.EditorTools
         /// <param name="arcade">An arcade session (its DAMAGE row).</param>
         internal static void ShootPause(string outDir, string label, SettingsTab? tab = null, int wheelPage = -1,
                                         float scrollTo = 1f, bool padWalk = false, bool arcade = false,
-                                        SettingsPages sub = null, bool frontEnd = false, (string name, int w, int h)[] sizes = null)
+                                        SettingsPages sub = null, bool frontEnd = false, (string name, int w, int h)[] sizes = null,
+                                        int turns = 0)
         {
             foreach (var size in sizes ?? PauseSizes)
             {
@@ -557,6 +599,11 @@ namespace PSXRacing.EditorTools
                     var main = host.GetComponent<SettingsPanel>();
                     wheel = main != null ? main.OpenSub(sub ?? WheelSetupCatalog.Pages, wheelPage) : null;
                     if (wheel != null) wheel.RefreshValues();
+                }
+                if (turns > 0)
+                {
+                    var paged = wheel != null ? wheel : host.GetComponent<SettingsPanel>();
+                    for (int i = 0; i < turns; i++) paged.TurnPage(1, SettingsPanel.PageCursor.First);
                 }
 
                 Repoint(cam, size.w, size.h);
