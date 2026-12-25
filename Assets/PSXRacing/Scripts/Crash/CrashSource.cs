@@ -1464,8 +1464,8 @@ namespace PSXRacing
         public int[] rideNear = Array.Empty<int>();
         public Vector3[] rideMove = Array.Empty<Vector3>();
         public Quaternion[] rideTurn = Array.Empty<Quaternion>();
-        /// <summary>Not a quad on the skin but a body behind it (the bay's radiator): it goes with one place, it is not laid on a flat. -1: none.</summary>
-        public int rideBody = -1;
+        /// <summary>Not a quad on the skin but a body behind it (the bay's radiator): it goes with one place, it is not laid on a flat.</summary>
+        public bool[] rideBody = Array.Empty<bool>();
         public double ms;
         public int movedPlaces;
         public float deepest;
@@ -2014,11 +2014,23 @@ namespace PSXRacing
                 int w = rideNear[i];
                 rideMove[i] = wnew[w] - s.wpos[w];
                 rideTurn[i] = Quaternion.identity;
+                if (i < rideBody.Length && rideBody[i])
+                {
+                    // (a thing in the bay stays behind everything that stood in front of it, and moves no more than that)
+                    Vector3 p = ridePoint[i]; float o = Mathf.Sign(p.z - s.bounds.center.z), wall = float.MaxValue;
+                    for (int k = 0; k < s.wpos.Length; k++)
+                    {
+                        if (!moved[k] || Mathf.Abs(s.wpos[k].x - p.x) > 0.16f || Mathf.Abs(s.wpos[k].y - p.y) > 0.13f || o * (s.wpos[k].z - p.z) < 0.005f) continue;
+                        wall = Mathf.Min(wall, o * wnew[k].z);
+                    }
+                    rideMove[i] = new Vector3(0f, 0f, wall < float.MaxValue ? o * Mathf.Min(0f, wall - 0.015f - o * p.z) : 0f);
+                    continue;
+                }
                 if (!moved[w]) continue;
                 // (12-25, the Viper struck at 30 mph from behind: the lower half of its number was inside the panel. A quad 30 cm
                 // wide went as far as ONE corner of the mesh did: it lies on the flat its panel lies on now, in front of every fold)
                 int wc0 = s.wcomp[w];
-                if (i != rideBody && (rides != null && s.ride != null && wc0 < s.ride.Length && s.ride[wc0] != null && rides[wc0] || !s.stiff[wc0]) && Flat(s, i, w, wc0)) continue;
+                if (!(i < rideBody.Length && rideBody[i]) && (rides != null && s.ride != null && wc0 < s.ride.Length && s.ride[wc0] != null && rides[wc0] || !s.stiff[wc0]) && Flat(s, i, w, wc0)) continue;
                 // the turn of the skin round it: the faces within a hand
                 Vector3 a = Vector3.zero, b = Vector3.zero;
                 for (int k = 0; k < V.Length; k++)

@@ -187,11 +187,37 @@ namespace PSXRacing
             float w = Mathf.Max(0f, -FrontAhead * move.z);
             float slide = Mathf.Min(w, FrontRoom);
             float flat = Mathf.Max(0.3f, 1f - (w - slide) / FrontDepth);
-            slide += Mathf.Min(0.12f, w - slide - (1f - flat) * FrontDepth);
+            slide += Mathf.Min(0.25f, w - slide - (1f - flat) * FrontDepth);
             f.localScale = new Vector3(1f, 1f, flat);
             f.localPosition = new Vector3(FrontSeat.x + Mathf.Clamp(move.x, -0.08f, 0.08f), FrontSeat.y + Mathf.Clamp(move.y, -0.06f, 0.06f),
                                           FrontSeat.z + FrontAhead * (FrontRear * (1f - flat) - slide));
         }
+        /// <summary>...and what else stands in the bay (battery, bottles, the air box), each on its own: the first Sileighty at 45 mph
+        /// carried its battery in front of its bumper (12-25). A piece goes back as far as the nose in front of it left it no room.</summary>
+        public int KitCount => kitParts.Count;
+        /// <summary>The place of the nose in front of this piece (node frame).</summary>
+        public Vector3 KitFace(int i) => new Vector3(kitParts[i].mid.x, FrontSeat.y, FrontFace.z);
+        public void KitPressed(int i, Vector3 move)
+        {
+            var k = kitParts[i];
+            float room = FrontAhead * (FrontFace.z - k.mid.z) - k.half.z, back = Mathf.Clamp(-FrontAhead * move.z - room, 0f, 0.60f);
+            if (Mathf.Abs(back - k.back) < 0.002f) return;
+            k.back = back; kitParts[i] = k; kitMoved = true;
+        }
+        /// <summary>After all of them: into the one mesh they share.</summary>
+        public void KitDone()
+        {
+            if (!kitMoved || kitF == null || kitF.sharedMesh == null) return;
+            kitMoved = false;
+            if (kitNow == null || kitNow.Length != kitRest.Length) kitNow = (Vector3[])kitRest.Clone();
+            foreach (var k in kitParts)
+                for (int v = k.from; v < k.from + k.count; v++) { var p = kitRest[v]; p.z -= FrontAhead * k.back; kitNow[v] = p; }
+            kitF.sharedMesh.vertices = kitNow;
+        }
+        struct KitPart { public int from, count; public Vector3 mid, half; public float back; }
+        readonly List<KitPart> kitParts = new List<KitPart>();
+        Vector3[] kitRest, kitNow; bool kitMoved;
+
         static bool AtTheFront(string piece) => piece == "Bay_Radiator" || piece == "Bay_Fan" || piece == "Bay_Intercooler";
         Vector3 solvedS = new Vector3(float.NaN, 0f, 0f);
         EngineKitDef engine, kit;
@@ -386,7 +412,7 @@ namespace PSXRacing
             var parts = new List<CombineInstance>(); var front = new List<CombineInstance>();
             bool split = splitFront || CrashShape.On;
             Vector3 seat = Vector3.zero;
-            KitPieces.Clear();
+            KitPieces.Clear(); kitParts.Clear(); kitMoved = false; kitNow = null; int kitAt = 0;
             foreach (var p in kit.pieces)
             {
                 if (!Wanted(p)) continue;
@@ -406,11 +432,20 @@ namespace PSXRacing
                 }
                 bool ahead = split && AtTheFront(p.name);
                 if (ahead && (front.Count == 0 || p.name == "Bay_Radiator")) seat = pos + new Vector3(0f, 0.2f, 0f);
-                (ahead ? front : parts).Add(new CombineInstance { mesh = m, transform = Matrix4x4.TRS(pos, rot, Vector3.one) });
+                var how = Matrix4x4.TRS(pos, rot, Vector3.one);
+                (ahead ? front : parts).Add(new CombineInstance { mesh = m, transform = how });
+                if (split && !ahead)
+                {
+                    var mb = m.bounds; Vector3 lo = Vector3.one * 1e6f, hi = -lo;
+                    for (int c = 0; c < 8; c++) { var q = how.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((c & 1) == 0 ? -1f : 1f, (c & 2) == 0 ? -1f : 1f, (c & 4) == 0 ? -1f : 1f))); lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); }
+                    kitParts.Add(new KitPart { from = kitAt, count = m.vertexCount, mid = (lo + hi) * 0.5f, half = (hi - lo) * 0.5f });
+                    kitAt += m.vertexCount;
+                }
                 KitPieces.Add(p.name + (at >= 0 ? " @" + empty : " @default"));
             }
             if (kitF.sharedMesh != null) Kill(kitF.sharedMesh);
             kitF.sharedMesh = Combine(parts, "BayKit", false);
+            kitRest = split ? kitF.sharedMesh.vertices : null; if (kitRest == null || kitRest.Length != kitAt) kitParts.Clear();
             if (front.Count == 0) return;
             if (frontF == null) { frontF = NewRenderer("BayKitFront", kit.material, out frontR); frontR.enabled = shown; }
             if (frontF.sharedMesh != null) Kill(frontF.sharedMesh);

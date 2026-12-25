@@ -448,9 +448,16 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
     {
         // what still hangs in the frame: jagged, more of it low in the channel
         // (tempered glass falls out whole: a rim of crumbs, a little more in the channel - row "crashbody", 12-25)
-        float2 left = _PSXGlsEdge > 0.5 ? float2(0.026, 0.020) : float2(0.085, 0.035);
+        // (12-25: from behind the car the rim was a row of white clouds along the roof: thinner, uneven, broken off in corners)
+        float2 left = _PSXGlsEdge > 0.5 ? float2(0.0, 0.009) : float2(0.085, 0.035);
         float teeth = lerp(0.012, 0.005, saturate(_PSXGlsEdge)) + left.x * pow(max(GlsN2(q * 13.0 + imp.z * 9.0), 1e-4), 1.6)
                     + left.y * (1.0 - smoothstep(0.0, 0.12, m.y - _PSXGlsF.x + 0.05));
+        if (_PSXGlsEdge > 0.5)
+        {
+            // small pointed teeth, each its own length, most of the frame clean
+            float along = dot(q, float2(31.0, 23.0)) + imp.z * 17.0, tri = abs(frac(along) - 0.5) * 2.0, own = GlsH2(float2(floor(along), imp.z * 91.0));
+            teeth = 0.004 + 0.030 * tri * saturate(own * 2.4 - 1.5) + left.y * (1.0 - smoothstep(0.0, 0.12, m.y - _PSXGlsF.x + 0.05));
+        }
         float rem = 1.0 - smoothstep(teeth, teeth + max(px, 0.003), dEst);
         cz = lerp(cz, float3(0.95, 0.99, 0.98), rem * (1.0 - smoothstep(0.0, 0.008, teeth - dEst)));   // the broken edge
         float3 vB = mul((float3x3)unity_WorldToObject, wview) * axisL;
