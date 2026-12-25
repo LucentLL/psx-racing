@@ -1,5 +1,5 @@
 """UPTOWN KIT, the walls tuned (uptown-1224): the brick slices of the wall arrays (Codex's art) in the hue, the brightness and the contrast
-of the brick the city had before, windows and stone frames left as Codex drew them; two pale blocks with depth in their windows. It rewrites those slices INSIDE THE KIT
+of the brick the city had before, windows and stone frames left as Codex drew them; a pale block with depth in their windows. It rewrites those slices INSIDE THE KIT
 (D:\\Claude Code\\uptownkit, made by tools/uptown-kit.ps1 -Make; run this after every -Make), never the art package. Nothing changes at run time.
 
   python tools/uptown_kit_tune.py -art <art folder> -atlas <Core_cityatlas.png> [-kit <kit>] [-preview <folder>] [-write]
@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 BRICK = {4: 11, 8: 14, 9: 15, 10: 16, 12: 18, 13: 19, 14: 20}   # the atlas column -> its slice
-PALE = {3: 10, 15: 21}   # the pale blocks whose windows had lost their depth
+PALE = {15: 21}   # the pale block whose windows had lost their depth (column 3 keeps the city's own wall: UptownDistrict.cginc CLT_COL)
 SRC = r"Environment_HD\Candidates\Buildings_1221\Charlotte\city_facade_c%02d_overhaul1_hd.png"
 lin = lambda a: np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
 srgb = lambda a: np.where(a <= .0031308, a * 12.92, 1.055 * np.clip(a, 0, None) ** (1 / 2.4) - .055)
@@ -113,6 +113,10 @@ def undo(data, w, h):     # BC7 -> RGB through Pillow's DDS reader
     hd = struct.pack("<4s7I44x", b"DDS ", 124, 0x81007, h, w, len(data), 0, 1) + struct.pack("<2I4s5I", 32, 4, b"DX10", 0, 0, 0, 0, 0) + struct.pack("<5I", 0x1000, 0, 0, 0, 0) + struct.pack("<5I", 98, 3, 0, 1, 0)
     return np.asarray(Image.open(io.BytesIO(hd + data)).convert("RGB"))
 
+def door(r, old):         # the one texel a dock door and a bollard are painted with (CityMeshes.GroundFloors GfUv): the old wall's own, so the dark tints turn it grey
+    H, W = r.shape[:2]; h, w = old.shape[:2]; u, v = .4824, .77245; x, y = int(u * W) // 4 * 4, int(v * H) // 4 * 4   # (y from the bottom, whole BC7 blocks)
+    c = lin(old[h - 1 - int(v * h), int(u * w)]); r[H - y - 4:H - y, x:x + 4] = c; print(f"  the door's texel: block {x},{y} from the bottom = sRGB {np.round(srgb(c) * 255)}")
+
 def slice_bytes(l, mips):
     out, worst = b"", 0; a = l
     for i in range(mips):
@@ -129,6 +133,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("-art", required=True); ap.add_argument("-atlas", required=True); ap.add_argument("-kit", default=r"D:\Claude Code\uptownkit"); ap.add_argument("-preview", default=""); ap.add_argument("-write", action="store_true"); a = ap.parse_args()
     for col, k in sorted({**BRICK, **PALE}.items()):
         new, old, m, r = (tune if col in BRICK else deepen)(col, a.art, a.atlas)
+        if col == 4: door(r, old)
         if a.preview:
             os.makedirs(a.preview, exist_ok=True); s = Image.fromarray(np.uint8(srgb(r) * 255 + .5)); s.save(os.path.join(a.preview, f"c{col:02d}_tuned.png")); Image.fromarray(np.uint8(m * 255)).save(os.path.join(a.preview, f"c{col:02d}_mask.png"))
             o = Image.new("RGB", (3 * 768 + 32, 900), (20, 20, 20))

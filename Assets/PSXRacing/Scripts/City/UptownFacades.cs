@@ -24,6 +24,9 @@ namespace PSXRacing.City
         /// <summary>The baked half: a bake setting (not readonly: the pictures build both).</summary>
         public static bool Baked = System.Environment.GetEnvironmentVariable(BakeEnv) != "0";
 
+        /// <summary>The baked half's lobby fronts (PSX_CITY_UPTOWNSTONE=0: as the first round had them): paler stone, piers 1.0 m wide, openings 1.7 m deep.</summary>
+        public static bool Stone = System.Environment.GetEnvironmentVariable("PSX_CITY_UPTOWNSTONE") != "0";
+
         /// <summary>The towers with a wall design of their own; rows above are the neighbours'.</summary>
         public const int Towers = 9;
         const int RowCode = 4096;     // over the wall codes 0..2305 (whole numbers, exact in the descriptor's floats)

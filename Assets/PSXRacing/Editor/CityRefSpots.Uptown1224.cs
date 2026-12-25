@@ -73,7 +73,7 @@ namespace PSXRacing.EditorTools
                 et.Append(string.Format(I, "{0}\t{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7}\t{8}\t{9}\t{10}\n", e.index, e.cls, e.oneway ? 1 : 0, e.lanes, e.length, L + P, worst, lampy ? 1 : 0, trims.patch[e.a] ? 1 : 0, trims.patch[e.b] ? 1 : 0, e.name));
             }
             File.WriteAllText(Path.Combine(at, "edges.tsv"), et.ToString());
-            var list = tiles.OrderBy(t => (uint)((t.x * 73856093) ^ (t.y * 19349663)) * 2654435761u).ToList();
+            var list = tiles.OrderBy(t => t.x >= -13 && t.x <= -7 && t.y >= 14 && t.y <= 20 ? 0 : 1).ThenBy(t => unchecked((uint)((t.x * 73856093) ^ (t.y * 19349663)) * 2654435761u)).ToList();   // Uptown first
             if (Env("TILELIST", "").Length > 0) list = Env("TILELIST", "").Split(';').Select(t => t.Split(',')).Select(q => new Vector2Int(int.Parse(q[0], I), int.Parse(q[1], I))).ToList();
             System.Console.WriteLine($"[LampSides] {off} lamp streets of {map.edges.Length} edges lie more than 0.6 m off the middle; {tiles.Count} tiles can differ; {list.Count} to count; {clock.Elapsed.TotalSeconds:0} s");
             int n = 0, before = 0, after = 0;
