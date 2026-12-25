@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import county_pavement as cp, survey_lots as sl
 
 R, STRIP_W, STRIP_L, OVER, NEAR_ROAD, MIN_M2 = 1.5, 0.6, 5.0, 0.04, 60.0, 0.25
+END_W = 1.5      # a lawn or bed that narrows to a point ends, round, where it is this wide (a curb's return of 2.5 ft); a hedge that is narrow all along stays. 0 = off
 ISLE_W = 1.2     # an island with paving all round it and a round spot this wide in it is a real one (a tree, a lamp): its points are rounded, it is never paved over
 
 def read_plan(b):
@@ -59,6 +60,22 @@ def pg(q):
 
 def parts(g): return [q for q in shapely.get_parts(g) if q.geom_type == "Polygon" and not q.is_empty]
 
+def taper(q, near):
+    """Does this narrow part of a lawn run out to a point? The third of it at the far end holds under 0.6 of what the third at the lawn's end holds. (A hedge: as much.)"""
+    e = np.asarray(shapely.minimum_rotated_rectangle(q).exterior.coords) if q.area > 0 else None
+    if e is None or len(e) < 5: return False
+    u, v = e[1] - e[0], e[2] - e[1]; lu, lv = np.hypot(*u), np.hypot(*v); L, W, d = (lu, lv, u / max(lu, 1e-9)) if lu >= lv else (lv, lu, v / max(lv, 1e-9))
+    if L < 2.0: return len(near.query(q, predicate="dwithin", distance=0.02)) == 1      # (the pointed nose of a bed; not the waist between two)
+    n = np.array([-d[1], d[0]]); m = e[:4].mean(0)
+    def third(k): a, b = m + d * L * (k / 3 - 0.5), m + d * L * ((k + 1) / 3 - 0.5); w = n * (W + 1); return q.intersection(Polygon([a - w, b - w, b + w, a + w]))
+    A, B = third(0), third(2)
+    if A.is_empty or B.is_empty: return False
+    def to(g): return min(near.geometries[i].distance(g) for i in near.query_nearest(g))
+    a, b = to(A), to(B)
+    if a < 0.03 and b < 0.03: return False      # (a waist between two lawns)
+    base, end = (A, B) if a < b else (B, A)
+    return end.area < 0.6 * base.area
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__)); res = os.path.join(here, "..", "..", "Assets", "PSXRacing", "Resources")
     ap = argparse.ArgumentParser(); ap.add_argument("--plan", default=sl.OUT); ap.add_argument("--out", required=True); ap.add_argument("--box", default=""); ap.add_argument("--isles", default="", help="list of the small islands kept (x,z,m2)")
@@ -77,6 +94,7 @@ def main():
     B = shapely.bounds(A[K < 9]); C = 128.0; x0, z0, x1, z1 = [float(v) for v in a.box.split(",")] if a.box else (B[:, 0].min(), B[:, 1].min(), B[:, 2].max(), B[:, 3].max())
     F = []; st = collections.Counter(); ISLES = []
     for ix in range(int(np.floor(x0 / C)), int(np.floor(x1 / C)) + 1):
+        if ix % 10 == 0: print("column %d of %d..%d, %d fillers, %.0f s" % (ix, np.floor(x0 / C), np.floor(x1 / C), len(F), time.time() - t0), flush=True)
         for iz in range(int(np.floor(z0 / C)), int(np.floor(z1 / C)) + 1):
             cell = shapely.box(ix * C, iz * C, ix * C + C, iz * C + C); wide = shapely.box(ix * C - 20, iz * C - 20, ix * C + C + 20, iz * C + C + 20)
             ids = tree.query(wide, predicate="intersects")
@@ -90,12 +108,20 @@ def main():
             for h, c in isles:
                 m = h.representative_point()
                 if ix * C <= m.x < ix * C + C and iz * C <= m.y < iz * C + C: st["islands kept"] += 1; ISLES.append((m.x, m.y, h.area))
+            tap = None
+            if END_W > STRIP_W and not gap.is_empty:
+                U = wide.difference(H); U2 = U.buffer(-0.5 * END_W, quad_segs=4).buffer(0.5 * END_W, quad_segs=4)
+                near = shapely.STRtree(parts(U2)); tp = [q for q in parts(U.difference(U2)) if q.area > 0.12 and len(near.query(q, predicate="dwithin", distance=0.02)) and taper(q, near)]
+                tp = [q for q in tp if q.intersection(gap).area > 0.6 * q.area]
+                if tp: tap = shapely.union_all(tp).buffer(0.02, quad_segs=1); st["points of beds paved"] += sum(ix * C <= q.centroid.x < ix * C + C and iz * C <= q.centroid.y < iz * C + C for q in tp)
             for f in parts(gap):
                 if f.area < MIN_M2: continue
                 core = f.buffer(-0.5 * STRIP_W, quad_segs=2).buffer(0.5 * STRIP_W, quad_segs=2)
                 for c in parts(core):      # a real planting strip stays (its pointed ends do not)
                     w = shapely.minimum_rotated_rectangle(c); e = np.asarray(w.exterior.coords) if w.geom_type == "Polygon" else np.zeros((3, 2))
-                    if max(np.hypot(*(e[1] - e[0])), np.hypot(*(e[2] - e[1]))) > STRIP_L: f = f.difference(c); st["strips kept"] += 1
+                    if max(np.hypot(*(e[1] - e[0])), np.hypot(*(e[2] - e[1]))) <= STRIP_L: continue
+                    if tap is not None: c = c.difference(tap)
+                    f = f.difference(c); st["strips kept"] += 1
                 for q in parts(f):
                     m = q.representative_point()
                     if q.area < MIN_M2: continue
