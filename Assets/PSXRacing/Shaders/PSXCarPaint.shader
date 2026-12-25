@@ -1112,6 +1112,10 @@ Shader "PSX/CarPaint"
                 paintLod = lerp(paintLod, PR_METAL_LOD, mMetal);
                 paintLod += PR_TRIM_LOD * mTrim;
                 float dentC = _PSXDentOn > 0.5 ? saturate(abs(i.scrape.y) * 4.2) * (1.0 - glass) : 0.0;     // DAMAGE-1224 (under 0: a hollow in a side, soft and without facets)
+                // (black and grey paint without a class mask counts as glass above: the hollow in a dark door mirrored the horizon as a
+                // hard dark patch, 12-25. A hollow is soft on whatever it is)
+                float dish = _PSXDentOn > 0.5 ? saturate(i.scrape.y * -4.2) : 0.0;
+                dentC = max(dentC, dish);
                 paintLod += DENT_MIRROR_LOD * dentC;
                 lightW = max(lightW, dentC);     // (dark paint's contrast cut the trees in a dent into hard islands: a dent mirrors as light paint does, one soft shape)
                 float glassF0 = lerp(GLASS_F0, ENV_GLASS_F0, envOn), glassFMax = lerp(GLASS_FMAX, ENV_GLASS_FMAX, envOn);
@@ -1147,7 +1151,7 @@ Shader "PSX/CarPaint"
                 float upW = 1.0;
                 if (_PSXEnvOn > 0.5)
                 {
-                    float3 env = PSXEnvIn(Renv, max(lerp(paintLod, ENV_GLASS_LOD, glass), envPix));
+                    float3 env = PSXEnvIn(Renv, max(lerp(paintLod, ENV_GLASS_LOD + DISH_GLASS_LOD * dish, glass), envPix));
                     float em = max(env.r, max(env.g, env.b));
                     upW = smoothstep(PAINT_UP_LO - DENT_HORIZON * dentC, PAINT_UP_HI + DENT_HORIZON * dentC, R.y);
                     // (wet-look-1217 r3, PAINT KEEPS ITS COAT: the bonnet view) the world between the horizon and

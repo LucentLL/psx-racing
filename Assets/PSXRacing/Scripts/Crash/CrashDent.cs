@@ -261,6 +261,7 @@ namespace PSXRacing
         /// </summary>
         public void Tread(float behind, float top) { treadS = behind; treadY = top; }
         float treadS, treadY;
+        const float MidM = 0.12f;
         /// <summary>...how far in the bar gave there, and how far down its loose corner hangs (parts of the whole).</summary>
         float BarIn(Vector3 x) => (1f - Mathf.Clamp01((Mathf.Abs(x.x - bX) - 0.17f) / 0.40f)) * Mathf.Lerp(1f, 0.30f, (x.y - bY - 0.02f) / 0.14f);
         float BarDown(Vector3 x) { float q = (x.x * Mathf.Sign(bX) + 0.12f) / 0.95f; return Mathf.Clamp01(q) * Mathf.Clamp01((bY - x.y) / 0.10f); }
@@ -348,8 +349,10 @@ namespace PSXRacing
             if (inner && d > 0.12f && !tail) full += Mathf.Min(0.95f * (d - 0.12f), 0.16f) * w * Mathf.Max(0f, 1f - ax * ax / 0.40f) * (1f - Mathf.Clamp01((s - sK) / (sL - sK)));
             if (treadS > 0f && !tail && (part & 1) == 0 && s < treadS)
             {
-                float room = 0.88f * (treadS - s), k = Smooth(0.34f, 0.66f, ax) * Mathf.Clamp01((treadY + 0.10f - x.y) / 0.15f);
-                if (full > room) full = Mathf.Lerp(full, room, k);
+                // (and the middle no more than a hand and a half behind the corners: on a nose as short as the mid-engined coupe's the
+                // bar went in past the metal the tyre held, and one looked through the torn end of it)
+                float room = 0.88f * (treadS - s), low = Mathf.Clamp01((treadY + 0.10f - x.y) / 0.15f), k = Smooth(0.30f, 0.66f, ax), most = Mathf.Lerp(room + MidM, room, k);
+                if (full > most) full = Mathf.Lerp(full, most, low);
             }
             float had = Mathf.Max(0f, Vector3.Dot(disp, D)), add = Mathf.Max(0f, full - had);
             float before = Vector3.Dot(x, D);

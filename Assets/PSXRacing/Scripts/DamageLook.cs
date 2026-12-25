@@ -931,7 +931,8 @@ namespace PSXRacing
             if (z != DamageModel.ZFront && z != DamageModel.ZRear) return;
             var o = inc.outcome;
             Add(o, DamageModel.PanelId, 3, 8f, z, inc.side);
-            if (inc.band >= 5 || inc.side == 0) { Add(o, DamageModel.LampId, 1, 0f, z, -1); Add(o, DamageModel.LampId, 1, 0f, z, 1); }
+            // (DAMAGE-1224, LAB "crashbody": struck on one side the far lamp stands there whole, so it stays lit as well)
+            if (inc.side == 0 || inc.band >= 5 && !CrashShape.On) { Add(o, DamageModel.LampId, 1, 0f, z, -1); Add(o, DamageModel.LampId, 1, 0f, z, 1); }
             else Add(o, DamageModel.LampId, 1, 0f, z, inc.side);
             if (z == DamageModel.ZFront && inc.band >= 5)
             {
