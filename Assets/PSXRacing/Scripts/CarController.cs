@@ -1112,6 +1112,10 @@ namespace PSXRacing
             // on the AI, and Awake must not stomp that choice.
             if (Body.collisionDetectionMode == CollisionDetectionMode.Discrete)
                 Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            // THROWN OUT OF A SOLID (physics-1225): a box that got into something is pushed out at up to Unity's
+            // default of 10 m/s, and keeps that speed: 5 m (17 ft) up from one touch. 3 m/s still clears a 5 cm overlap
+            // in one step, and is a hop of 1.5 ft.
+            if (OutOfSolidCap) Body.maxDepenetrationVelocity = OutOfSolidMps;
 
             // Interpolation, unlike the mode above, is NOT a per-car choice:
             // every car is drawn, and a body left at None repeats its last pose
@@ -1144,6 +1148,26 @@ namespace PSXRacing
             // published at the top of every FixedUpdate, because CarBody.Apply
             // resizes this box per model at runtime.
             ghostBox = GetComponent<BoxCollider>();
+            if (Application.isPlaying && GetComponent<CarFlight>() == null) gameObject.AddComponent<CarFlight>();
+        }
+
+        /// <summary>The fastest a car is pushed out of something it stands in, m/s (physics-1225; PSX_OUTCAP=0 = Unity's 10).</summary>
+        public const float OutOfSolidMps = 3f;
+        public static bool OutOfSolidCap = System.Environment.GetEnvironmentVariable("PSX_OUTCAP") != "0";
+
+        /// <summary>The plane this car's tyres stand on (last step's contacts), for the filter's chin rule: a curb under
+        /// one wheel must not lift it, so it is the LOWEST grounded contact seen along the car's own up.</summary>
+        void PublishStand()
+        {
+            int g = 0; float low = float.PositiveInfinity; Vector3 at = Vector3.zero, up = transform.up;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!wheelContacts[i].grounded) continue;
+                g++;
+                float h = Vector3.Dot(wheelContacts[i].point, up);
+                if (h < low) { low = h; at = wheelContacts[i].point; }
+            }
+            GhostContactFilter.Stand(ghostBox, g >= 2, at, up, massKg);
         }
 
         BoxCollider ghostBox;
@@ -2447,6 +2471,7 @@ namespace PSXRacing
             // contacts against the pose the solver is about to use and the
             // box's size as CarBody last set it.
             GhostContactFilter.Publish(ghostBox);
+            PublishStand();
             float dt = Time.fixedDeltaTime;
             Vector3 vel = Body.linearVelocity;
             forwardSpeed = Vector3.Dot(vel, transform.forward);

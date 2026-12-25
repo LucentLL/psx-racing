@@ -874,6 +874,7 @@ namespace PSXRacing
         float rollAngle, rollRoofDv, restT, rollStart, peakY, vDown, airStart, dropUntil, lastContact = -100f;
         Vector3 prevUp = Vector3.up;
         Incident dropInc;
+        int seenTeleports;
 
         /// <summary>Every physics step: rolls, drops, water, closing, the file.</summary>
         public void Tick(float dt, float now)
@@ -903,6 +904,10 @@ namespace PSXRacing
             // DROP: airborne with no wheel down and no contact, then down again
             int g = Grounded();
             bool touching = now - lastContact < 0.05f;
+            // (physics-1225) PUT BACK ON THE ROAD IS NOT A LANDING: a car that fell out of the world (his log of 12-24:
+            // "drop under, dv 44.8" = 102 m of fall, the road's height plus the 60 m to StuckRecovery's floor) was
+            // teleported up, stood still, and was billed the whole fall as its landing - the driver "died" of it.
+            if (car.TeleportCount != seenTeleports) { seenTeleports = car.TeleportCount; airborne = false; vDown = 0f; rolling = false; rollLatched = false; }
             if (!airborne && g == 0 && !touching && !rolling) { airborne = true; airStart = now; peakY = car.transform.position.y; vDown = 0f; }
             if (airborne)
             {

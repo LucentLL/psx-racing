@@ -188,6 +188,43 @@ namespace PSXRacing
             public int step;
             public int clearStep;            // the step whose sweep found the path clear
             public int lateralL, lateralR;   // written by the callbacks
+            // the chin rule (physics-1225): the plane the tyres stand on, and what one step may push
+            public bool wheelsCarry; public Vector3 wheelAt, wheelUp; public float chinImpulse;
+        }
+
+        // ---- THE CHIN RULE (physics-1225; the owner, 2026-12-25: "my car launches unrealistically high ... like 40ft
+        // into the air when hitting a curb", "AI cars flip randomly only open road for no apparent reason") ----
+        // The tyres are rays: they climb a curb by themselves. The body is a plain box whose floor hangs 12-30 cm over
+        // the road, its front edge 0.9 m ahead of the front wheels, and frictionless. Its edge on a curb's sloped face,
+        // on the ground sheet just under or beside the road, or on the foot of a bank is an incline plane for PhysX: it
+        // turns forward speed into upward speed and a nose-up spin (at 60 mph on a 45-degree face about 6.5 m/s up and
+        // 400 deg/s, in one step; the tail then slaps the road and adds more). A real bumper and its wheels do not do
+        // that: the wheel climbs, the chin scrapes. So while the tyres carry the car, what the body meets lower than
+        // ChinM over the plane its tyres stand on may HOLD it (ChinHoldG of its weight in all, enough to rest on and
+        // scrape along) but not throw it. A rival's sweep PREDICTS contacts up to a step's travel ahead (speculative
+        // CCD); such a contact with ground the wheels are about to drive over is dropped altogether.
+        // Not touched: a car in the air or on fewer than two wheels, a car past 30 degrees of tilt, faces steeper
+        // than about 78 degrees (a wall is a wall however low the touch), anything reaching deeper than the rule's band
+        // into the box, other cars.
+        public static bool ChinRule = System.Environment.GetEnvironmentVariable("PSX_CHINRULE") != "0";
+        /// <summary>Lower than this over the tyres' plane the wheels take it: a curb is 6 in, the tallest 9 in.</summary>
+        public const float ChinM = 0.27f;
+        const float ChinMinNormalY = 0.2f, ChinMaxDeepM = 0.25f, ChinMinUp = 0.866f, ChinPredictedM = 0.03f;
+        /// <summary>What the body may rest on its chin with, x the car's weight.</summary>
+        public const float ChinHoldG = 1.5f;
+        /// <summary>Contacts the rule softened or dropped since <see cref="ResetStats"/>.</summary>
+        public static int ChinCount;
+
+        /// <summary>MAIN THREAD, after <see cref="Publish"/>: do the tyres carry this car, and on which plane.</summary>
+        public static void Stand(BoxCollider box, bool wheelsCarry, Vector3 at, Vector3 up, float mass)
+        {
+            if (ReferenceEquals(box, null)) return;
+            int k = IndexOf(box);
+            if (k < 0) return;
+            ref Entry e = ref entries[k];
+            e.wheelsCarry = wheelsCarry && ChinRule && Vector3.Dot(e.bodyRot * Vector3.up, up) > ChinMinUp;
+            e.wheelAt = at; e.wheelUp = up;
+            e.chinImpulse = mass * 9.81f * ChinHoldG * Time.fixedDeltaTime;
         }
 
         static Entry[] entries = new Entry[16];
@@ -207,7 +244,7 @@ namespace PSXRacing
         static readonly System.Action<PhysicsScene, NativeArray<ModifiableContactPair>> onModify = OnModify;
         static readonly System.Action<PhysicsScene, NativeArray<ModifiableContactPair>> onModifyCCD = OnModifyCCD;
 
-        public static void ResetStats() => Interlocked.Exchange(ref IgnoredCount, 0);
+        public static void ResetStats() { Interlocked.Exchange(ref IgnoredCount, 0); Interlocked.Exchange(ref ChinCount, 0); }
 
         /// <summary>
         /// Enter a car's box. Idempotent. Subscribes both events on first use
@@ -470,6 +507,26 @@ namespace PSXRacing
                     if (Mathf.Abs(Vector3.Dot(pair.GetNormal(i), right)) <= LateralDot) continue;
                     if (lx >= 0f) Volatile.Write(ref e.lateralR, step);
                     else Volatile.Write(ref e.lateralL, step);
+                }
+            }
+
+            // THE CHIN RULE (see above): before the ghosts, and whatever they say.
+            for (int p = 0; p < len; p++)
+            {
+                ModifiableContactPair pair = pairs[p];
+                int k = CarOf(ref pair, reg, n, out _);
+                if (k < 0 || !reg[k].wheelsCarry) continue;
+                ref Entry e = ref reg[k];
+                int cc = pair.contactCount;
+                for (int i = 0; i < cc; i++)
+                {
+                    if (Mathf.Abs(pair.GetNormal(i).y) < ChinMinNormalY) continue;
+                    if (Vector3.Dot(pair.GetPoint(i) - e.wheelAt, e.wheelUp) > ChinM) continue;
+                    float sep = pair.GetSeparation(i);
+                    if (sep < -ChinMaxDeepM) continue;
+                    if (sep > ChinPredictedM) pair.IgnoreContact(i);
+                    else pair.SetMaxImpulse(i, e.chinImpulse / cc);
+                    Interlocked.Increment(ref ChinCount);
                 }
             }
 
