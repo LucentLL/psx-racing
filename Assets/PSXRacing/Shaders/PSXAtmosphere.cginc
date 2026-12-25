@@ -511,14 +511,14 @@ float3 PSXDynamicSkyT(float3 dir, out float cloudT)
     float3 sunCol = AtmoSunColor(sunDir);
     float mu = dot(dir, sunDir);
     float3 disc = sunCol * (step(SUN_DISC_COS, mu) * 40.0 + pow(saturate(mu), 900.0) * 6.0);
-    float4 cm = float4(0.0, 0.0, 0.0, 1.0);
+    float4 cm = float4(0.0, 0.0, 0.0, 1.0); float seen = 1.0;
     if (_PSXVolOn > 0.5 && dir.y > -0.02)
     {
         cm = VolFetch(dir);
         #ifdef VOL_CALM
         // (LAB "cloudwhite") NO SUN THROUGH A STORM. A few hundredths of the light come through every closed deck (the march stops at
         // 0.02), and a few hundredths of the disc are still brighter than the cloud: a hard white plate stood on it.
-        if (_PSXVolWhite > 0.5) disc *= VolSeenThrough(cm.a);
+        if (_PSXVolWhite > 0.5) { seen = VolSeenThrough(cm.a); disc *= seen; }
         #endif
     }
     col += disc;
@@ -537,7 +537,7 @@ float3 PSXDynamicSkyT(float3 dir, out float cloudT)
         float a = acos(clamp(mc, -1.0, 1.0));
         float3 moon = float3(0.62, 0.70, 0.95);
         col += moon * (exp(-14.0 * a) * 0.10 + exp(-2.5 * a) * 0.025) * night;
-        col += float3(0.95, 0.93, 0.85) * step(MOON_DISC_COS, mc) * 2.2 * night;
+        col += float3(0.95, 0.93, 0.85) * step(MOON_DISC_COS, mc) * 2.2 * night * seen;
     }
 
     // THE CLOUDS: CUMULUS MADE OF PUFFS. The owner, twice: "clouds could use
@@ -578,9 +578,7 @@ float3 PSXDynamicSkyT(float3 dir, out float cloudT)
             #endif
             col = col * cm.a + cloud;
             cloudT = cm.a;
-            #ifdef VOL_CALM
-            if (_PSXVolWhite > 0.5) cloudT *= VolSeenThrough(cm.a);      // (the stars, the moon's disc, the sun's emitter)
-            #endif
+            cloudT *= seen;      // (the stars, the moon's disc, the sun's emitter)
         }
     }
     else
