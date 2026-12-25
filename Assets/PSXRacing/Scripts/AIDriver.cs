@@ -2337,6 +2337,7 @@ namespace PSXRacing
             trafficBrake = 0f;
             standBlockZ = float.PositiveInfinity;
             standPick = float.NaN;
+            DebugAimRb = null; DebugAimPick = float.NaN;
             float giveMost = 0f;
             string giveWhy = null;
             // For the harness: the rule behind the most give so far.
@@ -2442,6 +2443,8 @@ namespace PSXRacing
                     // stays in this car's own lane (the left was a dodge toward the oncoming lane: a 180SX dodging a
                     // rival at 99 km/h under full braking slid 2 m past its mark over the line, into a taxi, Tryon)
                     if (windowRoad && Mathf.Abs(local.x) < 0.3f) dir = 1f;
+                    if (LaneLookOn && !OldRules && !DodgeSideFree(dir, closeness, other) && DodgeSideFree(-dir, closeness, other) && (dir < 0f || leftLimit < -AvoidMaxM * closeness))
+                    { dir = -dir; DodgesTurned++; }
                     float pull = dir * AvoidMaxM * closeness;
                     if (windowRoad && pull < 0f) pull = Mathf.Max(pull, OwnLaneInnerM + DodgeLaneAirM - lineOffset);
                     // Held on this side of the centreline with something coming:
@@ -2835,6 +2838,7 @@ namespace PSXRacing
                     }
                     else { passRb = null; passSide = 0; }
                     standPick = pick;
+                    DebugAimRb = bo.rb; DebugAimPick = pick;
                     if (TraceOn)
                         DebugBlock = $"{(bo.rb != null ? bo.rb.name : "?")} z {bo.z:0.0} lat {bo.lat:0.0} cl {bo.closing:0.0} v {(bo.rb != null ? bo.rb.linearVelocity.magnitude : 0f):0.0}{(bo.oncoming ? " onc" : "")}{(bo.held ? " held" : "")}" +
                                      $" | me {myLat:0.0} | L {left:0.0} {(leftOk ? "ok" : "no:" + whyL)} R {right:0.0} {(rightOk ? "ok" : "no:" + whyR)}" +
@@ -3138,6 +3142,8 @@ namespace PSXRacing
             float onRoad = Mathf.Max(roadHalf - TarmacKeepM, 0.3f);
             float onRight = usedVerge ? Mathf.Max(onRoad, vergeEdge) : onRoad;
             wanted = Mathf.Clamp(wanted, -onRoad - lineOffset, onRight - lineOffset);
+            if (LaneLookOn && !OldRules) LaneLook(ref wanted, oncomingGuard);   // (AIDriver.Street.cs)
+            DebugAimLine = lineOffset + wanted;
             // Slewed, not snapped: the offset feeds the steering target, and a
             // step change in it reads as a flick of the wheel.
             // Toward the centreline with something coming: the mark moves no

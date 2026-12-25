@@ -172,6 +172,7 @@ namespace PSXRacing.EditorTools
             AIDriver.RejoinOn = street || (one && a.Contains("R"));
             CollisionResponder.RubOn = street || (one && a.Contains("D"));   // door to door
             AIDriver.DropInOn = one && a.Contains("I");      // giving up a pass: a little slower than the car beside it, not to a stop
+            AIDriver.LaneLookOn = one && a.Contains("H");    // whatever rule asks: not into the path of a slower car
             AIDriver.SideLookOn = one && a.Contains("G");    // leave room, but not into the back of a slower car
             AIDriver.MakeRoomOn = one && a.Contains("O");    // the car on the right lets one back in
             AIDriver.KeepRightOn = one && a.Contains("K");   // right of an oncoming car, and a way out of nose to nose
@@ -961,7 +962,7 @@ namespace PSXRacing.EditorTools
             RacePlayCheck.Note(TilesLine());
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
-            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIDriver.KeepRightOn ? "K" : "")}{(AIDriver.DropInOn ? "I" : "")}{(AIDriver.SideLookOn ? "G" : "")}{(AIDriver.MakeRoomOn ? "O" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(CollisionResponder.RubOn ? "D" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
+            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIDriver.KeepRightOn ? "K" : "")}{(AIDriver.DropInOn ? "I" : "")}{(AIDriver.SideLookOn ? "G" : "")}{(AIDriver.MakeRoomOn ? "O" : "")}{(AIDriver.LaneLookOn ? "H" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(CollisionResponder.RubOn ? "D" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
             RacePlayCheck.Summary(line);
         }
         float SideSum(int what)

@@ -679,5 +679,91 @@ namespace PSXRacing
             }
             return true;
         }
+
+        // ---- LOOK BEFORE CHANGING LANES (airace2, 2026-12-25) ----
+        /// <summary>
+        /// University City at MEDIUM: the Skyline, at 120 km/h beside a slower car's lane and clear of it, moved 1.3 m over to the right in
+        /// the last second and hit that car at 12 m/s; two rivals ran into it. Each rule that moves a car across asks about the car it
+        /// is made for, and none about the one standing where it goes. So this is asked last, of the line all of them came to: a
+        /// slower car in it that this car is clear of now, and could no longer brake for once there, keeps it out: it goes as far
+        /// over as it stays clear (not asked with an oncoming car within the guard: back into its lane comes first, and the brakes
+        /// of dropping in are for that). The dodge round a rival dead ahead asks both sides and takes the free one.
+        /// </summary>
+        public static bool LaneLookOn = AIRoadGrip.Switch("PSX_AI_LANELOOK", false);
+        /// <summary>For the harness: lines held back (times, for the player's car, seconds, of those for a car beside, the longest), and
+        /// dodges sent to the other side.</summary>
+        public static float LanesHeld, LanesHeldBeside, LaneHoldMax; public static int LaneHolds, LaneHoldsHim, DodgesTurned;
+        /// <summary>For the trace: the line all the rules came to (m right of the middle), the car the pass rule deals with, and its line round it.</summary>
+        public float DebugAimLine { get; private set; }
+        public float DebugAimPick { get; private set; } = float.NaN;
+        public Rigidbody DebugAimRb { get; private set; }
+
+        float LatNow => Vector3.Dot(transform.position - path.GetPoint(nearestIdx), RightAt(nearestIdx));
+
+        /// <summary>Every car counts, the player's and the traffic's too: beside (from a car's length ahead to half a length clear behind,
+        /// unless that one is falling back) this car comes no nearer to it than <see cref="LaneClearM"/> between the doors, and with an
+        /// oncoming car about as well: "leave room" marks only a car it had to push, and the pull back into the lane went into the door
+        /// of one that stood out far enough by itself. Not in the last <see cref="DropInLastS"/>: then a door is the smaller harm.</summary>
+        void LaneLook(ref float wanted, bool oncoming)
+        {
+            float me = LatNow, v = Mathf.Max(car.forwardSpeed, 0f), line = lineOffset + wanted, to = line;
+            var rm = RaceManager.Instance; var ts = TrafficSystem.Instance;
+            bool right = line > me, him = false, beside = false;
+            if (Mathf.Abs(line - me) < 0.1f || (oncoming && ts != null && MeetsOncomingIn(ts, DropInLastS))) { holdNow = 0f; return; }
+            void Ask(float z, float lat, float half, float theirs, bool his)
+            {
+                float need = half + MyHalfW + LaneClearM, off = lat - me;
+                if (off > 0f != right) return;
+                bool level = z > -3f * CarHalfLenM && z < 2f * CarHalfLenM;
+                if (level)
+                {
+                    if (Mathf.Abs(z) > CarHalfLenM * 1.6f && Mathf.Abs(off) < need * 0.6f) return;   // in line behind or ahead: following
+                    if (z < -2f * CarHalfLenM && theirs < v - 2f) return;                            // falling back
+                }
+                else
+                {
+                    if (oncoming || z < 0f || v - theirs < 1f || Mathf.Abs(off) < need) return;      // in its path already: the pass and the brakes deal with it
+                    if (z - 2f * CarHalfLenM > (v * v - theirs * theirs) / (2f * SideLookBrakeMps2) + v * 0.5f) return;   // time to brake once there
+                }
+                float was = to;
+                to = right ? Mathf.Max(me, Mathf.Min(to, lat - need)) : Mathf.Min(me, Mathf.Max(to, lat + need));
+                if (to != was) { him |= his; beside |= level; }
+            }
+            for (int i = 0; i < obs.Count; i++)
+                if (obs[i].traffic && !obs[i].oncoming) Ask(obs[i].z, obs[i].lat, obs[i].half, Mathf.Max(v - obs[i].closing, 0f), false);
+            if (rm != null)
+                foreach (var o in rm.allCars)
+                {
+                    if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
+                    Vector3 l = transform.InverseTransformPoint(o.transform.position);
+                    if (l.z < -3f * CarHalfLenM || l.z > 90f || OtherFloor(l) || (l.z > 2f * CarHalfLenM && v - o.forwardSpeed < 1f)) continue;
+                    int oi = path.NearestIndex(o.transform.position, nearestIdx);
+                    Ask(l.z, Vector3.Dot(o.transform.position - path.GetPoint(oi), RightAt(oi)), HalfAcrossOf(o), Mathf.Max(o.forwardSpeed, 0f), o == rm.playerCar);
+                }
+            if (Mathf.Abs(to - line) < 0.05f) { if (Time.time - holdSeen > 0.5f) holdNow = 0f; return; }
+            wanted = to - lineOffset;
+            float dt = Time.fixedDeltaTime;
+            if (holdNow <= 0f) { LaneHolds++; if (him) LaneHoldsHim++; }
+            holdNow += dt; holdSeen = Time.time; LanesHeld += dt; if (beside) LanesHeldBeside += dt;
+            if (holdNow > LaneHoldMax) LaneHoldMax = holdNow;
+        }
+        float holdNow, holdSeen;
+        /// <summary>Between the doors at the least (m).</summary>
+        const float LaneClearM = 0.2f;
+
+        /// <summary>The dodge's line to this side: no slower car in it, nobody level (the last tick's list: the rule stands above it).</summary>
+        bool DodgeSideFree(float dir, float closeness, CarController round)
+        {
+            float me = LatNow, to = lineOffset + dir * AvoidMaxM * closeness, v = Mathf.Max(car.forwardSpeed, 0f);
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (o.rb == round.Body || o.z < -5f || Mathf.Abs(o.lat - to) >= o.half + MyHalfW + 0.2f || Mathf.Abs(o.lat - me) < o.half + MyHalfW + 0.2f) continue;
+                if (o.z < 5f || o.oncoming) return false;
+                float theirs = Mathf.Max(v - o.closing, 0f);
+                if (o.closing > 1f && o.z - 2f * CarHalfLenM < (v * v - theirs * theirs) / (2f * SideLookBrakeMps2) + v * 0.5f) return false;
+            }
+            return true;
+        }
     }
 }

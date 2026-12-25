@@ -1868,9 +1868,15 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "rivalsidelook", group = LabGroup.Traffic, name = "RIVALS LOOK BEFORE MOVING OVER", when = LabWhen.Now, def = () => false,
+                id = "rivalsidelook", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM, BUT LOOK FIRST", when = LabWhen.Now, def = () => false,
                 look = "A rival does not move over for the one beside it into the back of a slower car. It eases off instead.",
                 env = new[] { "PSX_AI_SIDELOOK" }, members = new[] { "AIDriver.SideLookOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivallanelook", group = LabGroup.Traffic, name = "RIVALS LOOK BEFORE CHANGING LANES", when = LabWhen.Now, def = () => false,
+                look = "A rival no longer steers into a lane where a slower car is too close to brake for. It stays where it is clear.",
+                env = new[] { "PSX_AI_LANELOOK" }, members = new[] { "AIDriver.LaneLookOn" },
             });
             Register(new LabRow
             {
