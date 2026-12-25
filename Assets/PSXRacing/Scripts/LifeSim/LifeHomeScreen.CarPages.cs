@@ -174,8 +174,9 @@ namespace PSXRacing.LifeSim
                 CdPara(b.transform, t.blurb, l + 16f, -46f, w - 32f, EvSilver);
                 if (owned) { CdPill(b.transform, "OWNED", l + 16f + CdPillW("OWNED"), -h + 42f, StGoodBg); continue; }
                 EvLine(MenuKit.Money(t.price), 28, l + 16f, -h + 44f, w * 0.3f, 34f, !sold ? Color.white : afford ? MenuKit.Accent : MenuKit.Bad, TextAnchor.MiddleLeft, true, b.transform, 0.9f);
-                if (sold) CdPill(b.transform, afford ? "PRESS TO BUY" : "NOT ENOUGH MONEY", l + w - 16f, -h + 42f, afford ? StWaitBg : StNoneBg, 28f, w * 0.62f);
-                else CdPill(b.transform, "AT " + CarWhere.MechanicName, l + w - 16f, -h + 42f, StNoneBg, 28f, w * 0.62f);
+                float pillW = Mathf.Min(w * 0.62f, w - 42f - EvTextW(MenuKit.Money(t.price), 28, true) * EvSq);   // (never over the price)
+                if (sold) CdPill(b.transform, EvFit(pillW - 22f, 20, true, afford ? "PRESS TO BUY" : "NOT ENOUGH MONEY", afford ? "BUY" : "TOO MUCH"), l + w - 16f, -h + 42f, afford ? StWaitBg : StNoneBg, 28f, pillW);
+                else CdPill(b.transform, "AT " + CarWhere.MechanicName, l + w - 16f, -h + 42f, StNoneBg, 28f, pillW);
             }
         }
 

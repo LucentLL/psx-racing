@@ -114,7 +114,7 @@ namespace PSXRacing.LifeSim
             bool fixture = Clubs.IsFixtureWeek(S.day);
 
             float y = -14f;
-            PageHeader(ref y, c.shortName + (fixture ? " CLUB FIXTURE" : " CLUB RACE"));
+            PageHeader(ref y, c.shortName + (fixture ? " CLUB MATCH" : " CLUB RACE"));
             float vw = Mathf.Min(ColW, 760f);
             float vx = -vw * 0.5f;
             float mapSize = Mathf.Clamp(vw * 0.31f, 180f, 236f);

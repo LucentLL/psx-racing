@@ -811,7 +811,7 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "JOB", "CAR", "READY" }, new[] { 0.42f, 0.30f, 0.28f },
                 jobs, new Color(0.55f, 0.08f, 0.06f, 1f), "Nothing of yours is in the shop.");
-            PcPara("Repairs and servicing are quoted for the car, by phone.", 20, px, ref y, pw, PcInk);
+            PcPara("Repairs and service are quoted for the car, by phone.", 20, px, ref y, pw, PcInk);
         }
 
         void SitePaint(ref float y, float px, float pw)
@@ -1124,7 +1124,7 @@ namespace PSXRacing.LifeSim
                 {
                     // The paper's desk: every advert, and the player's own. A car is
                     // bought at the seller's, so an advert's page offers the visit.
-                    o.Add(new PhoneOption("THE CLASSIFIEDS DESK - EVERY ADVERT, AND YOUR OWN", () => { buyTarget = null; PhoneDoor("market"); }));
+                    o.Add(new PhoneOption("THE CLASSIFIEDS DESK - EVERY AD, AND YOUR OWN", () => { buyTarget = null; PhoneDoor("market"); }));
                     if (S.newspaper != null)
                         foreach (var l in S.newspaper)
                         {
@@ -1159,7 +1159,7 @@ namespace PSXRacing.LifeSim
                     else
                         o.Add(new PhoneOption("HOW DO I JOIN?", () =>
                             PhoneSay("\"" + (Clubs.JoinRefusal(S, c) ?? "Turn up at the meet in a car we take") + ".\"")));
-                    o.Add(new PhoneOption("THE CLUB'S PAGE - BOARD, PERKS, FIXTURES",
+                    o.Add(new PhoneOption("THE CLUB'S PAGE - BOARD, PERKS, MATCHES",
                         () => { clubView = c.id; confirmLeaveClub = false; PhoneDoor("club"); }));
                     break;
                 }

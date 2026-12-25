@@ -942,7 +942,7 @@ namespace PSXRacing.LifeSim
             {
                 var other = FixtureOpponent(c, day);
                 return (won ? "BEAT " : "LOST TO ") + alias + " (" + (other != null ? other.shortName : "") +
-                       ") - FIXTURE POINT " + (won ? "FOR" : "AGAINST") + " THE " + c.shortName + "S";
+                       ") - CLUB POINT " + (won ? "FOR" : "AGAINST") + " THE " + c.shortName + "S";
             }
             var b = Board(s, c);
             int me = PlayerRank(s, c), them = RankOf(s, c, alias);
@@ -1028,7 +1028,7 @@ namespace PSXRacing.LifeSim
             string line = c.shortName + " " + us + " - " + them + " " + other.shortName +
                           (playerWon ? " (YOU WON YOUR PAIR)" : " (YOU LOST YOUR PAIR)");
             Post(s, day, line);
-            s.calendarLog.Add(LifeRules.LogDate(day) + ": club fixture " + line.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(day) + ": club match " + line.ToLowerInvariant());
             return (us, them);
         }
 

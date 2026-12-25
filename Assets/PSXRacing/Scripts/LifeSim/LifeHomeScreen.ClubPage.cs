@@ -104,7 +104,7 @@ namespace PSXRacing.LifeSim
                 string tag = "NEXT RACE  ·  " + InDays(next - S.day);
                 float tw = CdPillW(tag);
                 CdPill(null, tag, x + 12f + tw, y - 13f, StWaitBg);
-                EvLine(LifeRules.DateLabel(next) + " " + LifeRules.SlotNames[c.raceSlot] + "  ·  " + (Clubs.IsFixtureWeek(next) ? "FIXTURE VS " + (opp.club != null ? opp.club.shortName + " " : "") : "VS ") +
+                EvLine(LifeRules.DateLabel(next) + " " + LifeRules.SlotNames[c.raceSlot] + "  ·  " + (Clubs.IsFixtureWeek(next) ? "MATCH VS " + (opp.club != null ? opp.club.shortName + " " : "") : "VS ") +
                        "#" + opp.rank + " " + opp.alias, 24, x + tw + 28f, y, w - tw - 44f, H, Color.white);
                 y -= H + CdGap;
             }

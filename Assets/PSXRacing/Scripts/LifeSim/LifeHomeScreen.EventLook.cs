@@ -107,6 +107,15 @@ namespace PSXRacing.LifeSim
             int fs = Mathf.Max(size, MenuKit.MinLabelSize);
             float need = EvTextW(s, fs, bold);
             while (fs > minSize && need * squeeze > w) { fs -= 2; need = EvTextW(s, fs, bold); }
+            // A LINE OF FACTS LOSES ITS LAST FACT before it is pressed under six tenths of its width: at half it was past reading, and
+            // what was still too long ran over its neighbor (a 4:3 screen, 2026-12-25).
+            while (need * 0.60f > w)
+            {
+                int cut = s.LastIndexOf("  ·  ", System.StringComparison.Ordinal);
+                if (cut <= 0 && s.IndexOf('(') < 0) cut = s.LastIndexOf(", ", System.StringComparison.Ordinal);
+                if (cut <= 0) break;
+                s = s.Substring(0, cut); need = EvTextW(s, fs, bold);
+            }
             float k = need * squeeze > w ? Mathf.Max(0.5f, w / Mathf.Max(1f, need) * 0.98f) : squeeze;
             var t = PcText(s, fs, left, top, w, h, ink, align, bold, parent);
             t.rectTransform.sizeDelta = new Vector2(w / k, h);

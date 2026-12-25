@@ -1049,7 +1049,7 @@ namespace PSXRacing.LifeSim
                     AddRep(s, ev, -(ev.street ? NoShowStreetRep : NoShowRacingRep));
                     Notice(s, "NO-SHOW: " + ev.name + " RACE " + (r + 1),
                            "You were signed up for " + WhenLine(ev, e.edition, r).ToLowerInvariant() +
-                           " and did not turn up. No prize, the entry is kept, and people noticed.");
+                           " and did not show up. No prize, the entry is kept, and people noticed.");
                 }
                 CloseIfDone(e, ev);
             }

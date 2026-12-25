@@ -2862,7 +2862,7 @@ namespace PSXRacing.LifeSim
                         var opp = Clubs.RaceOpponent(S, c, day);
                         Note(c.shortName + " RACE — " + TrackCatalog.At(Clubs.RaceVenue(c, day)).name, MenuKit.Good);
                         if (owed.Count < 2)
-                            Note((Clubs.IsFixtureWeek(day) ? "FIXTURE · " : "") + "VS " +
+                            Note((Clubs.IsFixtureWeek(day) ? "MATCH · " : "") + "VS " +
                                  (opp.club != null ? opp.club.shortName + " " : "") + "#" + opp.rank + " " + opp.alias +
                                  "  ·  " + c.rule + " CAR", MenuKit.Good);
                     }
@@ -5227,13 +5227,13 @@ namespace PSXRacing.LifeSim
                 if (line == cl.shortName + " RACE") return "CLUB RACE";
             }
             if (line.StartsWith("VS #")) { int sp = line.IndexOf(' ', 4); return sp > 0 ? line.Substring(0, sp) : line; }
-            if (line.StartsWith("VS ")) return "FIXTURE";   // VS AMERICAN is 11 capitals; a cell holds 10
+            if (line.StartsWith("VS ")) return "MATCH";   // VS AMERICAN is 11 capitals; a cell holds 10
             if (line == "EASTSIDE LOT") return "";
             if (line.EndsWith(" MISSED")) return "MISSED";
             if (line.EndsWith(" - " + Duty.WrongCar) || line.EndsWith(": " + Duty.WrongCar)) return "WRONG CAR";
             if (line.EndsWith(" - " + Duty.NoCar) || line.EndsWith(": " + Duty.NoCar)) return "NO CAR";
             if (line.StartsWith("CONFLICTS WITH")) return "CONFLICT";
-            if (line.StartsWith("FIXTURE VS ")) return "FIXTURE";
+            if (line.StartsWith("MATCH VS ")) return "MATCH";
             if (line.Contains(" + ")) return "2 AT ONCE";   // a conflict's clubs
             if (line == "JOIN AT THE LOT") return "";
             if (line == "SIGNED IN") return "SIGNED IN";
@@ -6296,7 +6296,7 @@ namespace PSXRacing.LifeSim
 
             if (listing == null)
             {
-                MenuKit.Label(body, "The advert has gone. Somebody else got there first.",
+                MenuKit.Label(body, "The ad is gone. Somebody else got there first.",
                     16, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     MenuKit.Bad, 820f);
                 y -= 40f;
