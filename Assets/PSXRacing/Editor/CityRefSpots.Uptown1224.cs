@@ -151,20 +151,21 @@ namespace PSXRacing.EditorTools
                     StreetLights.Push(s.eye, s.rot * Vector3.forward); CarLights.PushGlobals();
                 }
                 string[] hours = Env("HOURS", "noon,night,nightrain").Split(',');
-                if (doing.Contains("pics"))
-                    foreach (var s in spots)
+                if (doing.Contains("pics"))   // (a state at a time: its tiles stay for the next spot)
+                    foreach (var state in Env("STATES", "old,new").Split(','))
                     {
-                        foreach (var state in Env("STATES", "old,new").Split(','))
+                        UpState(world, state, ref baked);
+                        foreach (var s in spots)
                         {
-                            UpState(world, state, ref baked); Stand(s);
+                            Stand(s);
                             foreach (var h in hours)
                             {
                                 At(h); Stand(s);
                                 if (h.EndsWith("rain")) WeatherFx.Preview(Weather.Rain, cam, 2.5f);
                                 HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", s.eye, s.rot, log); Save();
                             }
+                            log.Append(string.Format(I, "{0} {1}: eye ({2:0.0}, {3:0.0}, {4:0.0}) after {5:0} s\n", s.id, state, s.eye.x, s.eye.y, s.eye.z, clock.Elapsed.TotalSeconds)); Save();
                         }
-                        log.Append(string.Format(I, "{0}: eye ({1:0.0}, {2:0.0}, {3:0.0}) after {4:0} s\n", s.id, s.eye.x, s.eye.y, s.eye.z, clock.Elapsed.TotalSeconds)); Save();
                     }
                 if (doing.Contains("cost"))
                 {
