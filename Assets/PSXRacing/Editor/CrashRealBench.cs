@@ -193,8 +193,8 @@ namespace PSXRacing.EditorTools
             Say($"{spec.name} {rb.mass:0} kg and a {sedan.key} of 1400 kg; both can bend {CrashBody.Rest(body.bodyFilter.sharedMesh).isReadable}/{sedan.bodyMesh.isReadable}");
 
             if (Want("corner")) yield return Corner(17.9f, true, "corner");
-            if (Want("glass")) yield return Glass();
             if (Want("scrape")) yield return Scrape();
+            if (Want("glass")) yield return Glass();
             if (Want("rail")) yield return Rail();
             if (Want("wallr33")) yield return Wall(true);
             if (Want("wallsaloon")) yield return Wall(false);
@@ -570,7 +570,7 @@ namespace PSXRacing.EditorTools
                 if (lies != null)
                 {
                     // from behind the lost panel to the car it came off
-                    var own = CrashBody.Rest(lies.GetComponent<MeshFilter>().sharedMesh).bounds;
+                    var own = new Bounds(lies.middle, lies.size);
                     Vector3 mid = lies.transform.TransformPoint(own.center), low = mid;
                     for (int q = 0; q < 8; q++)
                     {

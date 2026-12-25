@@ -36,6 +36,10 @@ float _PSXDentOn;
 static float psxDentScrape = 0.0;   // the pixel's w, set by the paint's frag
 // how far a turned face is drawn by its own facet: creased steel, not a smooth cloth
 #define DENT_FACET 0.30
+// Buckled lacquer is no clear mirror: on creased metal the picture in it is this many mips softer, its horizon this much
+// wider (12-25: the hard edge between road and sky ran along the mesh's triangles and read as torn paper).
+#define DENT_MIRROR_LOD 2.6
+#define DENT_HORIZON 0.30
 float4 _PSXDentRub;                 // the colour that rubbed off on it, w 1 = known
 
 // SCUFFS ARE LINES (coordinator, 12-25: they read as pale smears). Each runs the way the two slid - along the car on its

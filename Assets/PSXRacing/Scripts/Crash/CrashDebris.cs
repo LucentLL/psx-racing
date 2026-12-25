@@ -14,9 +14,12 @@ namespace PSXRacing
         static readonly List<CrashDebris> all = new List<CrashDebris>();
         public static int Count { get { all.RemoveAll(d => d == null); return all.Count; } }
 
-        Vector3 vel, spin, thin, middle;
+        Vector3 vel, spin, thin;
         float half, flat, age;
         Mesh own;
+
+        /// <summary>The panel's own middle and size, in its own frame.</summary>
+        public Vector3 middle, size;
 
         /// <summary>This panel leaves its car: a copy of it as it is now (bent), with the car's speed.</summary>
         public static CrashDebris Throw(Transform panel, Rigidbody car, Transform body)
@@ -43,7 +46,7 @@ namespace PSXRacing
             r.SetPropertyBlock(block);
             // (the bent mesh's own box is a wide guess that spares a pass over its points: the panel hovered at its height, 12-25)
             var b = CrashBody.Rest(m).bounds;
-            d.middle = b.center;
+            d.middle = b.center; d.size = b.size;
             Vector3 e = Vector3.Scale(b.extents, go.transform.localScale);
             d.thin = e.y <= e.x && e.y <= e.z ? Vector3.up : e.x <= e.z ? Vector3.right : Vector3.forward;
             d.half = Mathf.Min(e.x, Mathf.Min(e.y, e.z)) * 0.7f;

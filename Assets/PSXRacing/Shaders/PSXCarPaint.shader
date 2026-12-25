@@ -1074,6 +1074,8 @@ Shader "PSX/CarPaint"
                 paintLod += PR_LIGHT_LOD * lightW;
                 paintLod = lerp(paintLod, PR_METAL_LOD, mMetal);
                 paintLod += PR_TRIM_LOD * mTrim;
+                float dentC = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 1.4) * (1.0 - glass) : 0.0;     // DAMAGE-1224
+                paintLod += DENT_MIRROR_LOD * dentC;
                 float glassF0 = lerp(GLASS_F0, ENV_GLASS_F0, envOn), glassFMax = lerp(GLASS_FMAX, ENV_GLASS_FMAX, envOn);
                 float3 R = reflect(-V, N);
                 float kCoat = coatF0 + (coatFMax - coatF0) * fres;
@@ -1109,7 +1111,7 @@ Shader "PSX/CarPaint"
                 {
                     float3 env = PSXEnvIn(Renv, max(lerp(paintLod, ENV_GLASS_LOD, glass), envPix));
                     float em = max(env.r, max(env.g, env.b));
-                    upW = smoothstep(PAINT_UP_LO, PAINT_UP_HI, R.y);
+                    upW = smoothstep(PAINT_UP_LO - DENT_HORIZON * dentC, PAINT_UP_HI + DENT_HORIZON * dentC, R.y);
                     // (wet-look-1217 r3, PAINT KEEPS ITS COAT: the bonnet view) the world between the horizon and
                     // R.y 0.25 was read as "ground", grey and dimmed (PAINT_LOW_WORLD) - and a bonnet seen from its
                     // own lens a hand over the cowl mirrors exactly that band: the tree line and the bright gap of
@@ -1117,7 +1119,7 @@ Shader "PSX/CarPaint"
                     // reached the sky (slides 2, 12, 13), while the roof and boot in the chase view (rays well up)
                     // mirrored the trees. A clean or wet coat now mirrors the world down to the horizon; only below
                     // it does the ground's grey take over.
-                    if (coatAll > 0.5) upW = lerp(upW, smoothstep(-0.10, 0.02, R.y), clearC * (1.0 - glass));
+                    if (coatAll > 0.5) upW = lerp(upW, smoothstep(-0.10 - DENT_HORIZON * dentC, 0.02 + DENT_HORIZON * dentC, R.y), clearC * (1.0 - glass));
                     float hdrRise = ENV_HDR * smoothstep(ENV_HDR_LO, 1.0, em) * upW;
                     float hdr = 1.0 + hdrRise;
                     float hdrP = 1.0 + hdrRise * lerp(1.0, CLEAR_HDR, clearC);   // (the paint's: CLEAR_HDR)
@@ -1169,7 +1171,7 @@ Shader "PSX/CarPaint"
                 k = lerp(k, max(k, PR_METAL_K * dullR), mMetal * (1.0 - glass));
                 k *= lerp(1.0, PR_TRIM_K, mTrim);
                 // (HD: a rough texel - a groove's floor, rubber, a seal - loses its lacquer)
-                k *= hdRoughK;
+                k *= hdRoughK * (1.0 - 0.25 * dentC);
                 // ...except by day (2026-10-01): the paint under it is exposed
                 // (0.55 at a clear noon) and a full-brightness sky over an
                 // exposed panel is the white wash on every roof and boot.

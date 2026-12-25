@@ -728,6 +728,7 @@ namespace PSXRacing
             p.inc2 = null;
             p.tSeen = now;
             p.blow = default;
+            if (p.roll && CrashShape.On) p.blow = CrashShape.Read(c, frame, centre, nL, false);      // DAMAGE-1224: where the roof met the ground
             if (!p.roll)
             {
                 bool glancing = zone != DamageModel.ZUnder && zone != DamageModel.ZRoof &&
@@ -756,7 +757,11 @@ namespace PSXRacing
         void Grow(Pulse p, float now)
         {
             float dv = Mathf.Min(p.jn / Mathf.Max(1f, rb.mass), p.closing * p.ratio * DamageModel.CapFactor);
-            if (p.roll) { rollRoofDv = Mathf.Max(rollRoofDv, dv); return; }
+            if (p.roll)
+            {
+                if (dv > rollRoofDv) { rollRoofDv = dv; if (p.blow.on) rollBlow = p.blow; }
+                return;
+            }
             GrowInc(p.inc, dv, p.closing, now);
             GrowInc(p.inc2, dv, p.closing, now);
             if (p.blow.on && CrashShape.Grow(p.inc, ref p.blow, dv, p.narrow, p.glancing)) ShapeVersion++;   // DAMAGE-1224: ...and how deep
@@ -886,6 +891,7 @@ namespace PSXRacing
 
         bool rolling, rollConfirmed, rollLatched, airborne, waterDone;
         float rollAngle, rollRoofDv, restT, rollStart, peakY, vDown, airStart, dropUntil, lastContact = -100f;
+        CrashShape.Blow rollBlow;
         Vector3 prevUp = Vector3.up;
         Incident dropInc;
 
@@ -897,7 +903,7 @@ namespace PSXRacing
             float upDot = Vector3.Dot(up, Vector3.up);
             // ROLL: from the first big tilt to rest (or back on the wheels)
             if (rollLatched && upDot > 0.9f) rollLatched = false;   // back on its wheels: the next roll is a new one
-            if (!rolling && !rollLatched && upDot < 0.9f) { rolling = true; rollConfirmed = false; rollAngle = 0f; rollRoofDv = 0f; restT = 0f; rollStart = now; }
+            if (!rolling && !rollLatched && upDot < 0.9f) { rolling = true; rollConfirmed = false; rollAngle = 0f; rollRoofDv = 0f; rollBlow = default; restT = 0f; rollStart = now; }
             if (rolling)
             {
                 rollAngle += Vector3.Angle(prevUp, up);
@@ -1003,6 +1009,13 @@ namespace PSXRacing
             inc.tLast = now;
             inc.dv = Mathf.Max(inc.dv, roofDv);
             Reresolve(inc);
+            // DAMAGE-1224: the roof goes in where it met the ground
+            if (CrashShape.On && rollBlow.on && inc.band > 0)
+            {
+                float depth = DentRules.Depth(DamageModel.ZRoof, inc.dv, false, false);
+                if (depth >= 0.006f && CrashShape.Put(inc, ref rollBlow, depth, 0f, 0)) ShapeVersion++;
+            }
+            rollBlow = default;
             return inc;
         }
 
