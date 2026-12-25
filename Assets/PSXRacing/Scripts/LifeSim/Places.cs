@@ -516,7 +516,7 @@ namespace PSXRacing.LifeSim
                 list.Add(new Place { id = Relations.SprayId, kind = PlaceKind.Paint, name = Relations.SprayName, site = "unit-9",
                     blurb = "An unmarked unit with a spray booth in it. By word of mouth only.", at = new Vector2(0.16f, 0.44f) });
                 // 555-01xx: the block of numbers kept for fiction.
-                for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + (12 + i * 3).ToString("00");
+                for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + ((12 + i * 3) % 100).ToString("00");
                 all = list.ToArray();
                 return all;
             }

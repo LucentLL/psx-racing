@@ -90,7 +90,7 @@ shop.called.blank = It's {place}. You said do whatever it needs, so I did. Your 
 shop.called.ready = It's {place}. Your {car} is done. {bill}, and it's parked out front.
 shop.called.ready.free = It's {place}. Your {car} is done, and there's nothing left to pay. It's parked out front.
 shop.called.orders = It's {place}. There's a {car} in my lot with your name on it. What do you want me to do with it?
-shop.called.more = It's {place}, about your {car}. I went over every bolt like you asked. {find}
+shop.called.more = It's {place}. I went over every bolt of your {car}. {find}
 
 # ---------------------------------------------------------------- NOBODY IS IN
 shop.closed = You've reached {place}. We're closed right now. Leave your name and tell us what you need. Beep.
@@ -150,6 +150,7 @@ dealer/shop.lot = {lot} Come by for a test drive. The coffee is free.
 # ---------------------------------------------------------------- THE OTHER NUMBERS
 other.cab = Take a cab over there.
 yard.hello = {place}. I've got {parts} parts pulled today. Cash at the counter, no returns, no whining.
+yard.which = Which one? It goes on the shelf behind me with your name on it.
 yard.empty = {place}. Nothing pulled today. Come walk the rows and bring your own tools.
 yard.held = {place}. Yeah, I've got your name on it. {held}
 yard.racks = On the racks: {racks}. The rest is still bolted to a car.
@@ -306,6 +307,10 @@ say.svc:3 = The tires are bald.
 noun.svc:3 = the tires
 say.svc:4 = There's a little body work.
 noun.svc:4 = the body patch
+say.svc:5 = The whole body wants work, front to back.
+noun.svc:5 = the body work
+say.svc:6 = The paint has seen better days.
+noun.svc:6 = the paint touch-up
 say.eng:rebuild = The engine comes out for a rebuild.
 noun.eng:rebuild = the rebuild
 say.eng:swap = A used engine goes in.

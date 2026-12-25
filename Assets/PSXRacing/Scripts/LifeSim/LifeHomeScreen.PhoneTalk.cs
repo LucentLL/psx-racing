@@ -43,6 +43,8 @@ namespace PSXRacing.LifeSim
         void BuildPhoneTalk()
         {
             if (phonePlace == MachineId) { MachinePage(); return; }
+            // he put the phone down, slept, and came back to this page: that call is over
+            if (talk != null && (talk.s != S || !talk.Live)) { TalkDrop(); phonePlace = ""; }
             var p = Places.ById(phonePlace);
             if (p == null || !Places.IsKnown(S, p) || !p.HasPhone) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
             var rows = new List<TalkRow>();
@@ -66,16 +68,34 @@ namespace PSXRacing.LifeSim
             if (!string.IsNullOrEmpty(phoneSaid)) { said = phoneSaid; if (said.StartsWith("\"", System.StringComparison.Ordinal)) note = null; }
             int endQuote = said.Length > 1 && said[0] == '"' ? said.IndexOf('"', 1) : -1;
             if (endQuote > 0 && endQuote < said.Length - 1) note = said.Substring(endQuote + 1).Trim();   // (the insurer's cover, said by nobody)
-            said = endQuote > 0 ? said.Substring(1, endQuote - 1) : said.Trim('"');
+            said = PhoneTalk.Speak(S, endQuote > 0 ? said.Substring(1, endQuote - 1) : said.Trim('"'));
             bool paged = opts.Count > PhoneTalk.MaxAnswers;
             int per = paged ? PhoneTalk.MaxAnswers - 1 : PhoneTalk.MaxAnswers, pages = Mathf.Max(1, Mathf.CeilToInt(opts.Count / (float)per));
             phoneOptPage = ((phoneOptPage % pages) + pages) % pages;
             for (int i = phoneOptPage * per; i < opts.Count && rows.Count < per; i++)
-                rows.Add(new TalkRow { text = opts[i].label, under = opts[i].sub, act = opts[i].act, name = "phoneopt_" + (i + 1) });
+                rows.Add(OtherRow(opts[i], i));
             if (paged)
                 rows.Add(new TalkRow { text = "MORE", under = (phoneOptPage + 1) + " OF " + pages, act = () => { phoneOptPage++; Rebuild(); }, name = "phoneopt_more" });
             bool tow = p.kind == PlaceKind.Tow || p.kind == PlaceKind.Insurer;
             TalkPage(p, said, note, rows, tow && towStep > 0 ? S.FindCar(towCarId) : shown, null, false);
+        }
+
+        /// <summary>A car that is away: UNAVAILABLE while they work on it; what it waits for once it waits for you.</summary>
+        string AwayWords(OwnedCar car) => (ShopTalk.On && CarWhere.WaitingAt(S, car) ? "  ·  " : "  ·  UNAVAILABLE  ·  ") + CarWhere.ReadyLabel(S, car);
+
+        /// <summary>An answer of the older pages as a row of this one: the price at the right, the place named once.</summary>
+        static TalkRow OtherRow(PhoneOption o, int i)
+        {
+            string text = o.label, under = o.sub;
+            int cut = text.IndexOf("  -  ", System.StringComparison.Ordinal);
+            if (cut > 0 && string.IsNullOrEmpty(under)) { under = text.Substring(cut + 5); text = text.Substring(0, cut); }
+            if (!string.IsNullOrEmpty(under))
+            {
+                int two = under.IndexOf("  -  ", System.StringComparison.Ordinal);
+                if (two > 0 && under.Substring(two + 5).StartsWith("AT " + under.Substring(0, two), System.StringComparison.Ordinal)) under = under.Substring(two + 5);
+                under = under.Replace("  -  ", "  ·  ").Replace(" - ", "  ·  ");
+            }
+            return new TalkRow { text = text, under = under, act = o.act, name = "phoneopt_" + (i + 1) };
         }
 
         /// <summary>A line of the table for a place without nodes; {words} from the pairs given, then the usual ones.</summary>
@@ -105,7 +125,7 @@ namespace PSXRacing.LifeSim
             {
                 case PlaceKind.Junkyard:
                 {
-                    said = "";
+                    said = Line(p, null, "yard.which");
                     if (YardHoldPicking) return YardHoldPickOptions();
                     var held = Junkyard.Held(S);
                     int n = S.junkyard != null ? S.junkyard.Count : 0;
@@ -113,7 +133,7 @@ namespace PSXRacing.LifeSim
                     if (n > 0 && held == null)
                     {
                         var bits = new List<string>();
-                        for (int sh = 0; sh < Junkyard.ShelfNames.Length; sh++) bits.Add(Junkyard.ShelfNames[sh].ToLowerInvariant() + " " + Junkyard.OnShelf(S, (Junkyard.Shelf)sh).Count);
+                        for (int sh = 0; sh < Junkyard.ShelfNames.Length; sh++) { int k = Junkyard.OnShelf(S, (Junkyard.Shelf)sh).Count; if (k > 0) bits.Add(k + " in " + Junkyard.ShelfNames[sh].ToLowerInvariant().Replace(" \u2014 gone tomorrow", " (gone tomorrow)")); }
                         note = Line(p, null, "yard.racks", "racks", string.Join(", ", bits.ToArray()));
                     }
                     YardHoldOptions(o);
@@ -158,7 +178,7 @@ namespace PSXRacing.LifeSim
                     var st = Clubs.StandingOf(S, c);
                     bool member = Clubs.IsMember(S, c), asked = st != null && st.invited;
                     said = Line(p, null, member ? "club.member" : asked ? "club.invited" : c.elite ? "club.elite" : "club.hello", "rank", Clubs.PlayerRank(S, c).ToString());
-                    note = Line(p, null, "club.when", "meet", PhoneTalk.Title(c.MeetWhen), "race", PhoneTalk.Title(c.RaceWhen), "where", PhoneTalk.Title(CarMeets.PlaceName), "rule", c.rule.ToLowerInvariant());
+                    note = Line(p, null, "club.when", "meet", PhoneTalk.SayWhen(c.MeetWhen), "race", PhoneTalk.SayWhen(c.RaceWhen), "where", PhoneTalk.Title(CarMeets.PlaceName).Replace("The ", "the "), "rule", char.ToUpperInvariant(c.rule[0]) + c.rule.Substring(1).ToLowerInvariant());
                     if (!member && asked)
                     {
                         string no = Clubs.JoinRefusal(S, c);
@@ -429,14 +449,14 @@ namespace PSXRacing.LifeSim
             EvLine(who, low ? 24 : 30, talkX, y, talkW - pw - (pw > 0f ? 10f : 0f), nameH, MenuKit.Accent);
             if (pw > 0f) CdPill(null, pill, talkX + talkW, y - (nameH - 28f) * 0.5f, pillBg);
             y -= nameH;
-            string sub = p != null ? PlaceKindWord(p) + "  ·  " + p.phone + (low && pill != null ? "  ·  " + pill : "") : ShopTalk.Unheard(S) > 0 ? ShopTalk.Unheard(S) + " NEW" : "NO MORE NEW ONES";
+            string sub = p != null ? PlaceKindWord(p) + "  ·  " + p.phone + (low && pill != null ? "  ·  " + pill : "") : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
             EvLine(sub, 20, talkX, y, talkW, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             y -= 24f + (low ? 6f : 12f);
 
             // ---- what they say, and the narrator ----
             bool hasNote = !string.IsNullOrEmpty(note);
             float noteH = hasNote ? TalkTextH(note, 20, talkW) + 6f : 0f;
-            float minRow = 48f, room = low ? y - (ansTop + 10f + footH + 6f) - noteH
+            float minRow = 43f, room = low ? y - (ansTop + 10f + footH + 6f) - noteH
                                             : y - (ansBottom + lines * (minRow + rowGap)) - noteH - 10f;
             string quoted = talk != null && talk.Told ? said : "\"" + said + "\"";
             int size = low ? 24 : 28;
@@ -574,7 +594,7 @@ namespace PSXRacing.LifeSim
             if (shown < name.Count) EvLine("+ " + (name.Count - shown) + " MORE", 20, px, ry, pw, RowH, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             if (!sum) return;
             PcRect(body, "Rule", px, foot + 30f, pw, 1f, new Color(1f, 1f, 1f, 0.22f));
-            EvLine(bill ? "AT PICKUP" : c.claim ? "YOUR SHARE" : "ALL OF IT", 20, px, foot + 28f, pw * 0.55f, 28f, MenuKit.Dim, TextAnchor.MiddleLeft, false);
+            EvLine(bill ? "AT PICKUP" : c.claim ? "YOUR SHARE" : c.jobs.Contains("eng") && !c.leftOut.Contains("eng") ? "FROM" : "TOTAL", 20, px, foot + 28f, pw * 0.55f, 28f, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             EvLine(MenuKit.Money(total), 24, px + pw * 0.5f, foot + 28f, pw * 0.5f, 28f, MenuKit.Accent, TextAnchor.MiddleRight);
         }
 
@@ -584,8 +604,10 @@ namespace PSXRacing.LifeSim
             if (h < 60f) return;
             CdPanel("TalkStanding", x, y, w, h);
             float px = x + 14f, pw = w - 28f, ry = y - 8f, foot = y - h + 6f;
-            CdName(p != null ? "WHAT THEY KNOW ABOUT YOU" : "THE TAPE", px, ry, pw);
+            bool counts = p == null || Relations.HasStanding(p) && Relations.On;
+            CdName(p == null ? "THE TAPE" : counts ? "WHAT THEY KNOW ABOUT YOU" : "WHO THEY ARE", px, ry, pw);
             ry -= 28f;
+            if (!counts) { if (!string.IsNullOrEmpty(p.blurb)) CdPara(null, p.blurb, px, ry, pw, EvSilver, 20); return; }
             var l = new List<string[]>();
             if (p == null) l.Add(new[] { "MESSAGES", machineList.Count.ToString() });
             else if (Relations.HasStanding(p) && Relations.On)
@@ -602,7 +624,6 @@ namespace PSXRacing.LifeSim
                 string deal = Relations.DealText(S, p.id);
                 if (!string.IsNullOrEmpty(deal)) l.Add(new[] { "THEIR PRICE FOR YOU", deal.Split(':')[0].ToUpperInvariant() });
             }
-            else l.Add(new[] { PlaceKindWord(p), p.phone });
             foreach (var r in l)
             {
                 if (ry - 26f < foot) break;

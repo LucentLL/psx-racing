@@ -3725,7 +3725,7 @@ namespace PSXRacing.LifeSim
             // this block that changes what the rest of the game will let them
             // do, so it is bold and it is the colour of its news.
             MenuKit.Label(body, away
-                    ? CarWhere.Label(place) + "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                    ? CarWhere.Label(place) + AwayWords(car)
                     : CarWhere.Label(place) + (car.noWheels ? "  ·  NO WHEELS ON IT" : "  ·  READY TO DRIVE"),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 away || car.noWheels ? MenuKit.Bad : PlaceColor(place), tw, height: 24f, bold: true);
@@ -3837,7 +3837,7 @@ namespace PSXRacing.LifeSim
                 ty -= 26f;
             }
             MenuKit.Label(body, away
-                    ? CarWhere.Label(place) + "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                    ? CarWhere.Label(place) + AwayWords(car)
                     : CarWhere.Label(place) + (driving ? "  ·  YOU ARE DRIVING THIS ONE" : "  ·  PARKED"),
                 14, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 away ? MenuKit.Bad : driving ? MenuKit.Good : PlaceColor(place), tw,

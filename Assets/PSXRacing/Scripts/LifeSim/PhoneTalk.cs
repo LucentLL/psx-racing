@@ -42,6 +42,8 @@ namespace PSXRacing.LifeSim
         public LifeState s;
         public Place place;
         public OwnedCar car;
+        /// <summary>The block the call is made in: a call does not outlive it.</summary>
+        public int ord;
         public string node = "";
         /// <summary>The key of what they say, when it is not the node's own line; read once.</summary>
         public string say;
@@ -68,6 +70,7 @@ namespace PSXRacing.LifeSim
         public void Enter(string id)
         {
             if (node != id) page = 0;
+            ord = Duty.NowOrd(s);
             node = id;
             turn = s.day * 3 + s.slotIndex + place.id.Length;
             var n = PhoneTalk.Node(id);
@@ -78,6 +81,9 @@ namespace PSXRacing.LifeSim
             string nk = n.note != null ? n.note(this) : null;
             Note = nk == null ? "" : PhoneTalk.Fill(this, PhoneTexts.Get(place, nk, turn));
         }
+
+        /// <summary>Is there still something to talk about: the same block, the same car, its case where the call needs one?</summary>
+        public bool Live => ord == Duty.NowOrd(s) && (car == null || s.FindCar(car.id) == car) && !(Case == null && PhoneTalk.Node(node).sheet);
 
         public List<TalkAnswer> Answers() => PhoneTalk.AnswersFor(this);
 
@@ -226,7 +232,45 @@ namespace PSXRacing.LifeSim
                 sb.Append(words, i, a - i).Append(Word(t, words.Substring(a + 1, b - a - 1)));
                 i = b + 1;
             }
-            return sb.ToString().Replace("  ", " ").Trim();
+            return Capitals(sb.ToString().Replace("  ", " ").Trim());
+        }
+
+        /// <summary>Every sentence begins with a capital, whatever word was filled in at its start ("tomorrow morning.").</summary>
+        static string Capitals(string words)
+        {
+            var sb = new StringBuilder(words);
+            bool start = true;
+            for (int i = 0; i < sb.Length; i++)
+            {
+                char c = sb[i];
+                if (char.IsLetterOrDigit(c)) { if (start) sb[i] = char.ToUpperInvariant(c); start = false; }
+                else if ((c == '.' || c == '?' || c == '!') && i + 1 < sb.Length && sb[i + 1] == ' ') start = true;
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>"SAT NIGHT" the way it is said: Saturday night.</summary>
+        public static string SayWhen(string caps)
+        {
+            var w = (caps ?? "").ToLowerInvariant().Split(' ');
+            string[] full = { "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday" };
+            foreach (var d in full) if (w[0].Length >= 3 && d.StartsWith(w[0], StringComparison.Ordinal)) { w[0] = char.ToUpperInvariant(d[0]) + d.Substring(1); break; }
+            return string.Join(" ", w);
+        }
+
+        /// <summary>The older lines of the truck and the insurer write names in capitals: said, they are names.</summary>
+        public static string Speak(LifeState s, string line)
+        {
+            if (string.IsNullOrEmpty(line)) return line ?? "";
+            foreach (var p in Places.All) if (!string.IsNullOrEmpty(p.name)) line = line.Replace(p.name, Title(p.name));
+            foreach (var c in s.cars)
+            {
+                if (string.IsNullOrEmpty(c.displayName)) continue;
+                var parts = c.displayName.Split(' ');
+                string two = parts.Length <= 2 ? c.displayName : parts[0] + " " + parts[1], say = CarWord(c);
+                line = line.Replace(c.displayName, say).Replace(two.ToUpperInvariant(), say).Replace(two, say);
+            }
+            return line;
         }
 
         static string Word(Talk t, string w)
@@ -288,7 +332,17 @@ namespace PSXRacing.LifeSim
         {
             if (car == null || string.IsNullOrEmpty(car.displayName)) return "car";
             var parts = car.displayName.Split(' ');
-            return parts.Length <= 2 ? car.displayName : parts[0] + " " + parts[1];
+            string w = "";
+            for (int i = 0; i < parts.Length && i < 2; i++) w += (i > 0 ? " " : "") + (Spoken(parts[i]) ? parts[i][0] + parts[i].Substring(1).ToLowerInvariant() : parts[i]);
+            return w;
+        }
+
+        /// <summary>A name (CIVIC is said Civic), not letters and numbers (RX-7, GT-R, NSX stay).</summary>
+        static bool Spoken(string w)
+        {
+            if (w.Length < 4) return false;
+            foreach (char c in w) if (!char.IsUpper(c)) return false;
+            return true;
         }
 
         static readonly string[] Weekday = { "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday" };   // LifeRules.DowNames, in full
@@ -690,7 +744,7 @@ namespace PSXRacing.LifeSim
                         string code = t.Case.jobs[i];
                         l.Add(new TalkAnswer
                         {
-                            key = "job", words = tt => (tt.Case.leftOut.Contains(code) ? "NO    " : "YES   ") + ShopTalk.JobName(tt.car, code) + "   " + MenuKit.Money(ShopTalk.JobPrice(tt.s, tt.Case, code)),
+                            key = "job", words = tt => ShopTalk.JobName(tt.car, code), under = tt => tt.Case.leftOut.Contains(code) ? "NO" : "YES  ·  " + MenuKit.Money(ShopTalk.JobPrice(tt.s, tt.Case, code)),
                             go = tt => { if (!tt.Case.leftOut.Remove(code)) tt.Case.leftOut.Add(code); return tt.node; },
                         });
                     }
@@ -724,7 +778,11 @@ namespace PSXRacing.LifeSim
                         key = "urgent", when = t => { var u = ShopTalk.UrgentOf(t.s, t.Case); return u.Count > 0 && u.Count < ShopTalk.Listed(t.Case).Count && !u.Contains("eng") && ShopTalk.GoodForIt(t.s, t.place, ShopTalk.Total(t.s, t.Case, u)); },
                         go = t => Do(t, ShopTalk.UrgentOf(t.s, t.Case), null), under = t => MenuKit.Money(ShopTalk.Total(t.s, t.Case, ShopTalk.UrgentOf(t.s, t.Case))),
                     },
-                    new TalkAnswer { key = "afford", when = t => Afford(t).Count > 0, go = t => Do(t, Afford(t), null), under = t => MenuKit.Money(ShopTalk.Total(t.s, t.Case, Afford(t))) },
+                    new TalkAnswer
+                    {
+                        key = "afford", when = t => Afford(t).Count > 0, go = t => Do(t, Afford(t), null),
+                        under = t => { var l = Afford(t); return (l.Count == 1 ? ShopTalk.JobName(t.car, l[0]) : l.Count + " JOBS") + "  ·  " + MenuKit.Money(ShopTalk.Total(t.s, t.Case, l)); },
+                    },
                     new TalkAnswer { key = "claim", live = true, when = t => !t.Case.claim && ShopTalk.ClaimOffered(t.s, t.Case), go = t => { t.Case.claim = t.Case.priced = true; t.say = "shop.claim"; return EstimateNode(t); } },
                     new TalkAnswer { key = "asis.estimate", go = AsIs },
                     new TalkAnswer { key = "think", go = t => null },
@@ -742,12 +800,12 @@ namespace PSXRacing.LifeSim
             var price = new TalkAnswer
             {
                 key = "price", tag = Regular, live = true, when = t => t.Case != null && ShopTalk.BillOf(t.Case) > 0 && Favor(t, () => ShopTalk.Regular(t.s, t.place)),
-                go = t => { ShopTalk.TakeOff(t.Case); t.say = "shop.price.ok"; return t.node; },
+                go = t => { ShopTalk.TakeOff(t.Case); t.say = "shop.price.ok"; return t.node; }, under = t => "10% OFF",
             };
             var track = new TalkAnswer
             {
                 key = "track", tag = Track, live = true, when = t => t.Case != null && t.Case.state == ShopTalk.Working && Favor(t, () => ShopTalk.Track(t.s)),
-                go = t => { t.Case.thorough = true; t.Case.deals.Add(ShopTalk.DealTrack); t.say = "shop.track.ok"; return t.node; },
+                go = t => { t.Case.thorough = true; t.Case.deals.Add(ShopTalk.DealTrack); t.say = "shop.track.ok"; return t.node; }, under = t => "THEY CHECK EVERY BOLT",
             };
             string FavorNote(Talk t)
             {

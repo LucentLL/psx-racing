@@ -13,6 +13,16 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class LifeSimSelfTest
     {
+        /// <summary>Where two saves differ first ("none").</summary>
+        static string FirstDifference(string a, string b)
+        {
+            int i = 0;
+            while (i < a.Length && i < b.Length && a[i] == b[i]) i++;
+            if (i == a.Length && i == b.Length) return "none";
+            int from = Mathf.Max(0, i - 60);
+            return a.Substring(from, Mathf.Min(110, a.Length - from)) + "  =>  " + b.Substring(from, Mathf.Min(110, b.Length - from));
+        }
+
         static LifeState ptS;
         static OwnedCar ptCar, ptOther;
         static Place ptShop;
@@ -254,7 +264,7 @@ namespace PSXRacing.EditorTools
             Say(t, "much");
             Check(Say(t, "pick") && t.Answers().Count == 4, "LET ME PICK: one row a job, and DO THE ONES ON THE LIST", Offers(t));
             t.Choose(t.Answers()[1]);
-            Check(PtCase.leftOut.Count == 1 && PhoneTalk.Words(t, t.Answers()[1]).StartsWith("NO"), "a press takes one off", PhoneTalk.Words(t, t.Answers()[1]));
+            Check(PtCase.leftOut.Count == 1 && t.Answers()[1].under(t) == "NO", "a press takes one off", PhoneTalk.Words(t, t.Answers()[1]));
             int want = ShopTalk.Total(ptS, PtCase, ShopTalk.Listed(PtCase));
             Check(Say(t, "pick.done") && ShopTalk.BillOf(ptS, ptCar) == want && ptS.pendingParts.Count(j => j.carId == ptCar.id) == 2, "the other two are ordered", MenuKit.Money(want));
 
@@ -359,7 +369,7 @@ namespace PSXRacing.EditorTools
             Town.TownReturn.Pending = true;
             Town.TownReturn.VenueName = CarWhere.MechanicName;
             Town.TownReturn.CarId = ptCar.id;
-            Check(HomeCalls.LeaveAndCabHome(ptS, ptCar, ptShop) == null && PtCase != null && PtCase.state == ShopTalk.Looking && PtCase.blank, "driven there and left: the same");
+            Check(HomeCalls.LeaveAndCabHome(ptS, ptCar, ptShop) == null && PtCase != null && PtCase.state >= ShopTalk.Looking && PtCase.blank && ptCar.standAt == "mechanic", "driven there and left: the same", PtCase?.state);
         }
 
         static void PtTags()
@@ -482,6 +492,14 @@ namespace PSXRacing.EditorTools
             // a full day
             PtCareer(6000, "ball_joint");
             HomeCalls.Tow(ptS, ptCar, "mechanic");
+            ShopTalk.FullDayOverride = -1;
+            foreach (var where in new[] { "mechanic", "dealer", Relations.NightShiftId })
+            {
+                int full = 0;
+                for (int d = 1; d <= 120; d++) { ptS.day = d; if (ShopTalk.FullDay(ptS, Places.ById(where))) full++; }
+                Check(full >= 15 && full <= 45, where + " is full about one day in " + ShopTalk.FullDayOneIn, full + " of 120");
+            }
+            ptS.day = 40;
             ShopTalk.FullDayOverride = 1;
             t = PhoneTalk.Call(ptS, ptShop);
             Say(t, "look");
@@ -618,6 +636,7 @@ namespace PSXRacing.EditorTools
                 int nf = Random.Range(0, 7);
                 for (int i = 0; i < nf; i++) { var id = ids[Random.Range(0, ids.Count)]; if (!pick.Contains(id) && FaultCatalog.MakeById(id, "jpn") != null) pick.Add(id); }
                 PtCareer(Random.Range(0, 4) == 0 ? Random.Range(60, 500) : Random.Range(500, 12000), pick.ToArray());
+                ptS.day = Random.Range(20, 200);
                 ptS.mechSkill = Random.Range(0, 80); ptS.streetRep = Random.Range(0, 80); ptS.racingRep = Random.Range(0, 80);
                 ShopTalk.FullDayOverride = -1;
                 if (Random.value < 0.15f) { ptCar.engineBlown = true; ptCar.engine = 0f; }
