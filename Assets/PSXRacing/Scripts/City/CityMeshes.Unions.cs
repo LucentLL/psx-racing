@@ -298,6 +298,8 @@ namespace PSXRacing.City
                 }
             for (int ei = 0; ei < ne; ei++)
                 t.unions[ei]?.RemoveAll(r => r.s1 - r.s0 < 0.5f);
+            // 2b. (owner 12-24, slide 9) two roads the same way that stay apart on one bridge: their wall (CityMeshes.BridgeWall.cs)
+            BridgeWallRuns(map, t);
 
             // 3. on over the approaches (C21)
             float approachM = 0f; int approachRuns = 0;
@@ -440,7 +442,7 @@ namespace PSXRacing.City
                               $"{pairsSplit} pairs in more than one run or ended by a split level over {UnionSplitDyM} m ({splitRuns} runs{(splitWorst > 0f ? "; worst " + splitWorstAt : "")}); " +
                               $"{pairsNone} union pairs with no run{(noRun.Length > 0 ? " (" + noRun.ToString().Trim().TrimEnd(';') + ")" : "")}; {open} open run ends; {nodeSnapsFar} run ends put on a node with the next run (round 7); " +
                               $"round 8: {r8Fills} gaps filled ({r8FillM:0} m), {r8Seams} seams across, {r8ChainPartners} partner runs on chain edges, {r8DeckEnds} closed ends carried on to their deck's end over a pit ({r8DeckEndM:0} m), {r8Dropped} owner runs inside another dropped; " +
-                              $"{Round9Report()}; {Round10Report()}; {LastUnionMs:0.0} ms";
+                              $"{Round9Report()}; {Round10Report()}{BridgeWallReport()}; {LastUnionMs:0.0} ms";
         }
 
         /// <summary>One segment of a pair's walk (pairWalk[i0..i1]) as an owner

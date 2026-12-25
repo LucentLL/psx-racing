@@ -33,7 +33,7 @@ namespace PSXRacing.LifeSim
             RaceMapColumn(t, out float y, out float tx, out float tw, out float foot);
 
             // ---- which road, what it pays ----
-            string tag = booked ? "IN THE DIARY  ·  " + LifeRules.SlotNames[bookedNow.slot] : "BOOK A RACE";
+            string tag = booked ? "ON THE CALENDAR  ·  " + LifeRules.SlotNames[bookedNow.slot] : "BOOK A RACE";
             CdName(tag, tx, y, tw * 0.6f);
             int tier = LifeRules.StreetTier(S.streetRep).idx;
             CdPill(body, "WIN " + MenuKit.Money(LifeRules.WinPrize[tier]), tx + tw, y, StGoodBg);
@@ -64,7 +64,7 @@ namespace PSXRacing.LifeSim
                         S.trackIndex = venue;
                         LifeRules.Book(S, S.day, S.slotIndex, venue, false, hour, carry);
                         LifeSimManager.Save(); Rebuild();
-                        Toast("in the diary for this block");
+                        Toast("on the calendar for this block");
                     }) : null, 18, can ? GoBg : MenuKit.BtnBgDisabled);
             }
             else
@@ -76,7 +76,7 @@ namespace PSXRacing.LifeSim
                     {
                         LifeRules.Unbook(S, S.day);
                         LifeSimManager.Save(); Rebuild();
-                        Toast("struck out of the diary");
+                        Toast("off the calendar");
                     }, 18);
             }
             y -= bh + 10f;

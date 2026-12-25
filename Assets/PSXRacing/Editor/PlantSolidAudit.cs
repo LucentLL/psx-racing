@@ -70,7 +70,7 @@ namespace PSXRacing.EditorTools
             public readonly List<(int station, float gap)> closest = new List<(int, float)>();
         }
 
-        static string ClassOf(MeshForest.Variant v)
+        internal static string ClassOf(MeshForest.Variant v)
         {
             string n = v.lods[0] != null ? v.lods[0].name.ToLowerInvariant() : "";
             // the boulders and the cuts' talus (PSXRacingBuilder.LoadBoulders):

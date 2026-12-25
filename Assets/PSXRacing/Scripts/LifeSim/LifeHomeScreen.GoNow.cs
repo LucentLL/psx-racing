@@ -220,7 +220,7 @@ namespace PSXRacing.LifeSim
             return new NowThing
             {
                 key = "race",
-                tag = (booked ? "IN THE DIARY  ·  " : "THIS BLOCK  ·  ") + LifeRules.SlotNames[S.slotIndex],
+                tag = (booked ? "ON THE CALENDAR  ·  " : "THIS BLOCK  ·  ") + LifeRules.SlotNames[S.slotIndex],
                 title = t.name, line = TimeOfDay.Label(hour),
                 refusal = c => racedToday ? "RACED TODAY" : CarStays(c, LifeRules.RequiredFuelPct(t, c)),
                 fits = "READY",

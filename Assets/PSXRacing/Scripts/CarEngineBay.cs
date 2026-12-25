@@ -57,7 +57,7 @@ namespace PSXRacing
                 if (loaded.TryGetValue(key, out var d) && d != null) return d;
                 if (!Application.isPlaying)
                 {
-                    var go = Resources.Load<GameObject>(Dir + key);
+                    var go = PSXTexDecode.LoadPrefab(Dir + key);
                     d = go != null ? go.GetComponent<EngineKitDef>() : null;
                     if (d != null) { loaded[key] = d; Loads++; }
                     return d;
