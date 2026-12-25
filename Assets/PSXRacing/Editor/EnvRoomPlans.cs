@@ -575,7 +575,7 @@ namespace PSXRacing.EditorTools
             r.boxMin = new Vector3(-14f, 0f, -11f); r.boxMax = new Vector3(16f, 3.4f, 19f);
             r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 3.4f;
             r.camYaw = -35f; r.camPitch = 5.0f; r.fov = 32f; r.camBack = 8.6f; r.lookUp = 0.16f;
-            r.wins = null; r.lampsByDay = 1f; r.expose = 0.50f; p.leaveOut = true;
+            r.wins = null; r.lampsByDay = 1f; r.expose = 0.58f; p.leaveOut = true;
             p.Shell(new Vector3(-14.02f, -0.05f, -11.02f), new Vector3(16.02f, 3.42f, 19.02f));
 
             p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(1f, 0f, 4f), new Vector2(30f, 30f), 0f, 90f, new Vector2(6f, 6f));
