@@ -26,6 +26,8 @@ namespace PSXRacing.EditorTools
         public class Plan
         {
             public string name, pack;
+            /// <summary>Whose street stands outside (Own/street_X_noon.png ...), when not a street of its own.</summary>
+            public string street;
             public GameObject root;
             public EnvRoom room;
             public float texelsPerMetre = 34f, lampAtCar = 0.5f;
@@ -324,7 +326,7 @@ namespace PSXRacing.EditorTools
             plan.room = plan.root.AddComponent<EnvRoom>();
             plan.room.room = name;
             plan.room.panoShader = Shader.Find("Hidden/PSX/RoomPano");
-            plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street($"street_{name.ToLowerInvariant()}_{h}")).ToArray();
+            plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street($"street_{plan.street ?? name.ToLowerInvariant()}_{h}")).ToArray();
             if (plan.room.street.Any(t => t == null)) plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street("street_" + h)).ToArray();
             if (plan.room.street.Any(t => t == null)) { Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside"); plan.room.street = null; }
             Fill(plan);
