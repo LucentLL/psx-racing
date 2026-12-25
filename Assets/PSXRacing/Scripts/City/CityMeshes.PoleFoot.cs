@@ -37,11 +37,18 @@ namespace PSXRacing.City
         {
             if (!MedianSolidOn || !CurbMedianOn || map == null || trims == null) return false; MsChains(map); pfSegs.Clear(); map.EdgeSegsInRect(f - Vector2.one * MsMaxM, f + Vector2.one * MsMaxM, pfSegs); bool split = false; foreach (int pk in pfSegs) if (msOf[pk >> 12] != null) { split = true; break; } if (!split) return false;
             if (!ReferenceEquals(pfFor, trims)) { pfFor = trims; pfDone.Clear(); } long key = ((long)Mathf.RoundToInt(f.x * 20f) << 34) ^ ((long)(uint)Mathf.RoundToInt(f.y * 20f) << 4) ^ Mathf.RoundToInt(r * 20f); if (pfDone.TryGetValue(key, out bool was)) return was;
-            PfAsked++; PfRead(map, trims, f); byte at = PfAt(f, out _); bool bad = at == 2;
-            if (at == 1) for (int k = 0; k < 8 && !bad; k++) { float w = k * Mathf.PI / 4f; bad = PfAt(f + new Vector2(Mathf.Cos(w), Mathf.Sin(w)) * (PfKeepM + r), out _) != 1; }
-            else if (at == 0) bad = !float.IsNaN(PfPaveY(map, trims, f));
+            PfAsked++; bool bad = PfWhy(map, trims, f, r) != 0;
             if (bad) PfRefused++; if (pfDone.Count > 60000) pfDone.Clear(); pfDone[key] = bad; return bad;
         }
+        /// <summary>Why not: 0 it may stand there; the foot itself on G a gore, O an opening, S the strip where the halves meet, K the curb or the gutter; g o s k the same less than 2 ft beside it; P p a road's own pavement.</summary>
+        internal static char PfWhy(CityMap map, Trims trims, Vector2 f, float r)
+        {
+            PfRead(map, trims, f); byte at = PfAt(f, out _); if (at == 2) return pfWhat; if (at == 0 && !float.IsNaN(PfPaveY(map, trims, f))) return 'P';
+            // (beside the foot: asphalt or the curb; where the island runs over into open land there is nothing to keep off)
+            for (int k = 0; k < 8; k++) { float w = k * Mathf.PI / 4f; if (PfAt(f + new Vector2(Mathf.Cos(w), Mathf.Sin(w)) * (PfKeepM + r), out _) == 2) return char.ToLowerInvariant(pfWhat); }
+            return (char)0;
+        }
+        static char pfWhat;
         /// <summary>The asphalt the medians' pass lays in an opening between two halves, under a point: its height. For the crosswalk's bars, which know only the junction's own slab (LANES-144).</summary>
         internal static bool PfOpenY(CityMap map, Trims trims, Vector2 q, out float y) { y = 0f; if (!MedianSolidOn || !CurbMedianOn) return false; MsChains(map); PfRead(map, trims, q); return PfAt(q, out y) == 2 && !float.IsNaN(y); }
 
@@ -63,15 +70,15 @@ namespace PSXRacing.City
             {
                 if (R.caps != null) foreach (var q in R.caps)
                 {
-                    if (q.gore != null) foreach (var g in q.gore) if (InTri2(p, g[0], g[1], g[2]) || InTri2(p, g[0], g[2], g[3])) { y = PfY(p, g[0], g[1], g[2], g[3]); return 2; }
+                    if (q.gore != null) foreach (var g in q.gore) if (InTri2(p, g[0], g[1], g[2]) || InTri2(p, g[0], g[2], g[3])) { y = PfY(p, g[0], g[1], g[2], g[3]); pfWhat = 'G'; return 2; }
                     for (int k = 0; k < q.p.Length; k++) if (InTri2(p, q.mid, q.p[k], q.p[(k + 1) % q.p.Length])) best = 1;
                 }
-                if (R.gores != null) foreach (var g in R.gores) if (InTri2(p, g[0], g[1], g[2]) || InTri2(p, g[0], g[2], g[3])) { y = PfY(p, g[0], g[1], g[2], g[3]); return 2; }
+                if (R.gores != null) foreach (var g in R.gores) if (InTri2(p, g[0], g[1], g[2]) || InTri2(p, g[0], g[2], g[3])) { y = PfY(p, g[0], g[1], g[2], g[3]); pfWhat = 'G'; return 2; }
                 for (int i = 0; i + 1 < R.n; i++)
                 {
                     if (R.st[i] == MsNone || R.st[i + 1] == MsNone || (R.st[i] == MsShut && R.st[i + 1] == MsShut)) continue; Vector3 a = R.V(i, R.ra[i], 0f), b = R.V(i, R.rb[i], 0f), c = R.V(i + 1, R.rb[i + 1], 0f), d = R.V(i + 1, R.ra[i + 1], 0f); if (!InTri2(p, a, b, c) && !InTri2(p, a, c, d)) continue;
                     bool isle = R.st[i] == MsIsland && R.st[i + 1] == MsIsland && R.k[i] > 0.9f && R.k[i + 1] > 0.9f; if (isle) { a = R.V(i, R.eA[i], 0f); b = R.V(i, R.eB[i], 0f); c = R.V(i + 1, R.eB[i + 1], 0f); d = R.V(i + 1, R.eA[i + 1], 0f); isle = InTri2(p, a, b, c) || InTri2(p, a, c, d); }
-                    if (!isle && !R.sub && !(R.track != null && R.track[i] != 0)) { y = PfY(p, R.V(i, R.ra[i], -MsDrop), R.V(i, R.rb[i], -MsDrop), R.V(i + 1, R.rb[i + 1], -MsDrop), R.V(i + 1, R.ra[i + 1], -MsDrop)); return 2; } if (isle) best = 1;
+                    if (!isle && !R.sub && !(R.track != null && R.track[i] != 0)) { y = PfY(p, R.V(i, R.ra[i], -MsDrop), R.V(i, R.rb[i], -MsDrop), R.V(i + 1, R.rb[i + 1], -MsDrop), R.V(i + 1, R.ra[i + 1], -MsDrop)); pfWhat = R.st[i] == MsIsland && R.st[i + 1] == MsIsland ? 'K' : R.st[i] == MsShut || R.st[i + 1] == MsShut ? 'S' : 'O'; return 2; } if (isle) best = 1;
                 }
             }
             return best;
@@ -82,6 +89,9 @@ namespace PSXRacing.City
             if (!InTri2(p, a, b, c)) b = d; float det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(det) < 1e-6f) return 0.5f * (a.y + c.y);
             float u = ((p.x - a.x) * (c.z - a.z) - (c.x - a.x) * (p.y - a.z)) / det, v = ((b.x - a.x) * (p.y - a.z) - (p.x - a.x) * (b.z - a.z)) / det; return a.y + u * (b.y - a.y) + v * (c.y - a.y);
         }
+        /// <summary>Tools: a car park's own asphalt.</summary>
+        public static bool LotAt(CityMap map, Vector2 q) => LotsOn && LotPavementAt(map, q) >= 0;
+        public static char PfWhyAt(CityMap map, Trims trims, Vector2 f, float r) { MsChains(map); return PfWhy(map, trims, f, r); }
         /// <summary>Tools: what is read at a place.</summary>
         public static string PfSay(CityMap map, Trims trims, Vector2 f, float r)
         {

@@ -1340,6 +1340,7 @@ namespace PSXRacing.City
                     // round 3c: still none in view - set back past what fills its corners
                     for (int i = 0; i < n; i++)
                         if (furnishView[i] == 0) SetBack(j, i, st);
+                    if (CityMeshes.PoleFootOn) for (int i = 0; i < n; i++) if (furnishView[i] == 0 && furnishHeads[i] < 2) OwnWire(j, i, st);   // (MEDIANS-1225) CitySignals.OwnWire.cs
                 }
             }
             finally

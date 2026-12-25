@@ -46,6 +46,9 @@ namespace PSXRacing.EditorTools
             return R;
         }
 
+        /// <summary>How far outside the road's drawn edge a place lies, metres left of its line (minus: on it).</summary>
+        static float PrOutside(CityMap.Edge e, float s, float left) { LineModel.Extents(e, s, out float em, out float ep); return Mathf.Max(left - ep, -em - left); }
+
         public static void RunPoleRoad()
         {
             var inv = CultureInfo.InvariantCulture; int code = 0; string dir = FcEnv("PSX_PR_DIR") ?? "pr", tag = FcEnv("PSX_PR_TAG") ?? "x", tiles = FcEnv("PSX_PR_TILES"), places = FcEnv("PSX_PR_PLACES"); Directory.CreateDirectory(dir);
@@ -54,7 +57,7 @@ namespace PSXRacing.EditorTools
             {
                 var map = CityMap.Get(); var want = new HashSet<long>(); long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
                 if (places != null) foreach (var q in places.Split(';')) { var s = q.Split(','); want.Add(Key(Mathf.FloorToInt(float.Parse(s[0], inv) / T), Mathf.FloorToInt(float.Parse(s[1], inv) / T))); }
-                else foreach (var e in map.edges) if (!e.tunnel) for (float s = 0f; ; s += 40f) { var p = e.PointAt(Mathf.Min(s, e.length)); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) want.Add(Key(Mathf.FloorToInt((p.x + i * 30f) / T), Mathf.FloorToInt((p.y + j * 30f) / T))); if (s >= e.length) break; }
+                else foreach (var e in map.edges) if (!e.tunnel && (FcEnv("PSX_PR_ROUTES") != "1" || RaceRunOff.OnRoute(map, e.index))) for (float s = 0f; ; s += 40f) { var p = e.PointAt(Mathf.Min(s, e.length)); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) want.Add(Key(Mathf.FloorToInt((p.x + i * 30f) / T), Mathf.FloorToInt((p.y + j * 30f) / T))); if (s >= e.length) break; }
                 // the roads by place (for the names)
                 var by = new Dictionary<long, List<int>>(); for (int ei = 0; ei < map.edges.Length; ei++) { var e = map.edges[ei]; if (e.tunnel) continue; long last = long.MinValue; for (float s = 0f; ; s += 8f) { var p = e.PointAt(Mathf.Min(s, e.length)); long key = Key(Mathf.FloorToInt(p.x / 32f), Mathf.FloorToInt(p.y / 32f)); if (key != last) { if (!by.TryGetValue(key, out var l)) by[key] = l = new List<int>(); if (l.Count == 0 || l[l.Count - 1] != ei) l.Add(ei); last = key; } if (s >= e.length) break; } }
                 var cache = new Dictionary<long, PrTile>(); PrTile At(int x, int z) { long key = Key(x, z); if (!cache.TryGetValue(key, out var t)) cache[key] = t = PrRead(tiles, x, z); return t; }
@@ -78,7 +81,7 @@ namespace PSXRacing.EditorTools
                 int posts = 0, inRoad = 0, deep = 0, nt = 0; long block = long.MinValue; var kinds = new SortedDictionary<string, int[]>();
                 using (var w = new StreamWriter(Path.Combine(dir, $"poles_{tag}.tsv")))
                 {
-                    w.NewLine = "\n"; w.WriteLine("depth_m\tkind\tx\tz\troad_y\tfoot_under_road_m\ttop_over_road_m\tedge\tarc_m\tright_of_line_m\twidth_m\toneway\tcls\tfrom_junction_m\tnode\trace_route\tname\ttile");
+                    w.NewLine = "\n"; w.WriteLine("depth_m\tkind\tx\tz\troad_y\tfoot_under_road_m\ttop_over_road_m\tedge\tarc_m\tright_of_line_m\twidth_m\toneway\tcls\tfrom_junction_m\tnode\trace_route\tname\ttile\toutside_m\tlot");
                     foreach (long key in L)
                     {
                         int tx = (int)(key >> 32), tz = (int)(uint)(key & 0xffffffffL); long bk = Key(tx >> 3, tz >> 3);
@@ -95,7 +98,7 @@ namespace PSXRacing.EditorTools
                             int be = -1; float bs = 0f, bl = 0f, bd = 1e9f; var fp = new Vector2(P.foot.x, P.foot.z); int cx0 = Mathf.FloorToInt(fp.x / 32f), cz0 = Mathf.FloorToInt(fp.y / 32f);
                             for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (by.TryGetValue(Key(cx0 + i, cz0 + j), out var el)) foreach (int ei in el) { var e = map.edges[ei]; for (float s = 0f; ; s += 1f) { s = Mathf.Min(s, e.length); var p = e.PointAt(s); float d = (p - fp).magnitude; if (d < bd && Mathf.Abs(e.YAt(s) - y) < 3f) { bd = d; be = ei; bs = s; var tn = e.TangentAt(s); bl = Vector2.Dot(fp - p, new Vector2(tn.y, -tn.x)); } if (s >= e.length) break; } }
                             var E = be >= 0 ? map.edges[be] : null; float na = E != null ? (map.nodes[E.a] - fp).magnitude : 0f, nb = E != null ? (map.nodes[E.b] - fp).magnitude : 0f;
-                            w.WriteLine(string.Format(inv, "{0:0.0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.00}\t{5:0.00}\t{6:0.0}\t{7}\t{8:0.0}\t{9:0.0}\t{10:0.0}\t{11}\t{12}\t{13:0}\t{14}\t{15}\t{16}\t{17},{18}", depth, P.kind, P.foot.x, P.foot.z, y, y - P.foot.y, P.top - y, be, bs, bl, E != null ? E.width : 0f, E != null && E.oneway ? 1 : 0, E != null ? E.cls : -1, Mathf.Min(na, nb), E == null ? -1 : na < nb ? E.a : E.b, be >= 0 && RaceRunOff.OnRoute(map, be) ? "yes" : "no", E != null ? E.name : "", tx, tz));
+                            w.WriteLine(string.Format(inv, "{0:0.0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.00}\t{5:0.00}\t{6:0.0}\t{7}\t{8:0.0}\t{9:0.0}\t{10:0.0}\t{11}\t{12}\t{13:0}\t{14}\t{15}\t{16}\t{17},{18}\t{19:0.0}\t{20}", depth, P.kind, P.foot.x, P.foot.z, y, y - P.foot.y, P.top - y, be, bs, bl, E != null ? E.width : 0f, E != null && E.oneway ? 1 : 0, E != null ? E.cls : -1, Mathf.Min(na, nb), E == null ? -1 : na < nb ? E.a : E.b, be >= 0 && RaceRunOff.OnRoute(map, be) ? "yes" : "no", E != null ? E.name : "", tx, tz, E == null ? 99f : PrOutside(E, bs, -bl), CityMeshes.LotAt(map, fp) ? 1 : 0));
                         }
                     }
                 }
@@ -113,7 +116,13 @@ namespace PSXRacing.EditorTools
             try
             {
                 var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var trims = world.NodeTrims;
-                if (places != null)
+                if (places != null && places[0] == '@')
+                {
+                    // (a list signals_X.tsv: what the foot rule says to every pole of it)
+                    int bad = 0, all = 0; using (var w = new StreamWriter(Path.Combine(dir, $"why_{tag}.tsv"))) { w.NewLine = "\n"; w.WriteLine("x\tz\tkind\twhy"); foreach (var l in File.ReadAllLines(places.Substring(1))) { var s = l.Split('\t'); if (s.Length < 5 || s[0] == "x") continue; var f = new Vector2(float.Parse(s[0], inv), float.Parse(s[1], inv)); char c = CityMeshes.PfWhyAt(map, trims, f, s[4] == "pedestal" ? 0.17f : 0.18f); all++; if (c != 0) bad++; w.WriteLine($"{s[0]}\t{s[1]}\t{s[4]}\t{(c == 0 ? "-" : c.ToString())}"); } }
+                    Debug.Log($"[PolePlan] {tag}: {all} poles, {bad} refused; {clock.Elapsed.TotalSeconds:0} s");
+                }
+                else if (places != null)
                 {
                     using (var w = new StreamWriter(Path.Combine(dir, $"say_{tag}.txt"))) foreach (var q in places.Split(';')) { var s = q.Split(','); var f = new Vector2(float.Parse(s[0], inv), float.Parse(s[1], inv)); w.WriteLine($"{q}: foot {(CityMeshes.FootOnRoad(map, trims, f, 0.16f) ? "refused" : "free")}; {CityMeshes.PfSay(map, trims, f, 0.16f)}"); }
                 }
@@ -130,7 +139,7 @@ namespace PSXRacing.EditorTools
                             foreach (var m in new[] { st.mesh, st.lamps, st.halos }) if (m != null) UnityEngine.Object.DestroyImmediate(m); if (++n % 200 == 0) Debug.Log($"[PolePlan] {n} of {L.Count} tiles, {clock.Elapsed.TotalSeconds:0} s");
                         }
                     }
-                    Debug.Log($"[PolePlan] {tag}: {n} tiles, {poles} signal poles, {bare} approaches without a head in view; {CityMeshes.PfAsked} feet asked, {CityMeshes.PfRefused} refused; {clock.Elapsed.TotalSeconds:0} s");
+                    Debug.Log($"[PolePlan] {tag}: {n} tiles, {poles} signal poles, {bare} approaches without a head in view; {CityMeshes.PfAsked} feet asked, {CityMeshes.PfRefused} refused, {CitySignals.OwnWires} wires of an approach's own, islands kept inside a signal on {CityMeshes.NwKept.Count} roads, noses read from the other half on {CityMeshes.NwTwins.Count}; {clock.Elapsed.TotalSeconds:0} s");
                 }
             }
             catch (Exception ex) { Debug.LogError("[PolePlan] " + ex); code = 1; }

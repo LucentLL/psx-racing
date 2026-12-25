@@ -21,16 +21,35 @@ namespace PSXRacing.City
             }
             return false;
         }
+        /// <summary>The photo has a raised island beside this place, on either half's record: a short piece of road between two nodes of one signal keeps it (Remount Road at Toomey Avenue: 60 ft of planted
+        /// median lay there as open asphalt, with a signal pole in it).</summary>
+        static bool NwRaised(CityMap map, CityMap.Edge e, float s, CityMap.Edge tw, float sTw)
+        {
+            if (!NoseWalkOn || !MedianPlanLoaded(map)) return false; bool Up(int ei, float at) { byte k = MedianPlanAt(ei, at, out float a, out float b); return k != MpUnknown && k != MpPaint && k != MpPaved && b - a >= MpMinM; }
+            if (!Up(e.index, s) && !Up(tw.index, sTw)) return false; NwKept.Add(e.index); return true;
+        }
+        public static readonly HashSet<int> NwKept = new HashSet<int>(), NwTwins = new HashSet<int>();
         /// <summary>The nose of this carriageway's island at a signalised junction, metres from the node; false: as before.</summary>
         static bool NwNose(CityMap map, Trims trims, CityMap.Edge e, int n, out float d)
         {
-            d = 0f; if (!NoseWalkOn || !CrossPlanOn || e.a == e.b || map.nodeEdges[n].Count < 3) return false; if (!CitySignals.NwNoseEnd(map, trims, e, n, out d)) return false;
+            d = 0f; if (!NoseWalkOn || !CrossPlanOn || e.a == e.b || map.nodeEdges[n].Count < 3) return false; if (!CitySignals.NwNoseEnd(map, trims, e, n, out d) && !CitySignals.NwTwinNose(map, trims, e, n, out d)) return false;
             if (MpArmMeet(e, n, out var meet)) d = Mathf.Max(d, (e.a == n ? meet.x : meet.y) + 0.6f); return true;   // (the corner on the island's own side; the outer curb's lies as far out as its curve is round)
         }
     }
 
     public static partial class CitySignals
     {
+        /// <summary>The photo's plan names one half only. For the other the nose is the same place, read across from the half that has it (Kenilworth Avenue at Romany Road: the opening ran 16 ft on along the half without a record).</summary>
+        internal static bool NwTwinNose(CityMap map, CityMeshes.Trims trims, CityMap.Edge e, int n, out float d)
+        {
+            d = 0f; if (!e.oneway || string.IsNullOrEmpty(e.name)) return false; var j = CpSignalAt(map, trims, n); if (j == null) return false; var T = e.TangentAt(e.a == n ? 0f : e.length); if (e.a != n) T = -T;
+            foreach (int m in j.nodes) foreach (int fi in map.nodeEdges[m])
+            {
+                var f = map.edges[fi]; if (fi == e.index || f.a == f.b || !f.oneway || f.name != e.name) continue; bool fa = f.a == m; var F = f.TangentAt(fa ? 0f : f.length); if (!fa) F = -F; if (Vector2.Dot(F, T) < 0.8f || !NwNoseEnd(map, trims, f, m, out float df)) continue;
+                var P = f.PointAt(fa ? Mathf.Min(df, f.length) : Mathf.Max(0f, f.length - df)); CityElevation.ProjectOn(e, P, out float s); float at = e.a == n ? s : e.length - s; if ((e.PointAt(s) - P).magnitude > 30f || at <= 0f) continue; d = Mathf.Max(d, at);
+            }
+            if (d > 0f) CityMeshes.NwTwins.Add(e.index); return d > 0f;
+        }
         /// <summary>The far side of the arm's crosswalk between two places across the street (metres left of the line) and 0.6 m, metres out from the node (0: none there).</summary>
         static float NwFar(CityMap.Edge e, int node, float la, float lb)
         {
