@@ -1004,6 +1004,7 @@ Shader "PSX/Lit"
             float _PSXRoomTexPx;        // its width (PSXGlobals.BindRooms): 256 Classic, 512 the Enhanced twin
             float _PSXRoomsOn;          // 1 = the sheet is bound and the rooms are on
             float _PSXFacInset;         // BUILDING PASS: 1 = punched windows set into the wall (PSX_FAC_INSET=0: flat)
+            float _PSXHDFrame;          // (relief 12-25, HDRelief.cs, LAB "hdrelief") 1 = every normal map the right way round, 0 = as it was
             float4 _PSXDistHaze;        // THE DISTANT HAZE: x amount (0 = off, the default), y start m, z 1/scale m
             float4 _PSXWinOccupancy;    // THE CLOCK'S WINDOWS (TimeOfDay.OccupancyFor): x offices' mean lit share, y home factor, z shop factor
             // ==== END NIGHT-LOOK PASS 5 ====
@@ -4083,6 +4084,11 @@ Shader "PSX/Lit"
                     hdT = p1 * hdDx.x + p2 * hdDy.x;
                     hdB = p1 * hdDx.y + p2 * hdDy.y;
                     float hdInv = rsqrt(max(max(dot(hdT, hdT), dot(hdB, hdB)), 1e-20));
+                    // (relief 12-25) THE FRAME WAS MIRRORED. hdT is D x the slope of u, hdB D x the slope of v, with D = dot(dWx, p1): the
+                    // way round in which the picture is drawn. Unity draws into a texture, D is negative there, and both axes pointed
+                    // backwards: every bump was lit as a dent. Its sign taken out holds in a texture, on the screen, on every device, on a
+                    // mirrored uv and from behind.
+                    if (_PSXHDFrame > 0.5 && dot(dWx, p1) < 0.0) hdInv = -hdInv;
                     hdT *= hdInv; hdB *= hdInv;
                 }
                 float4 hdN4 = PSX_RB_GRAD(_HDNormal, hdUV, hdDx, hdDy);
@@ -4349,6 +4355,9 @@ Shader "PSX/Lit"
                         float3 nX = UnpackNormal(tex2Dgrad(_RockNrm, pX * s1, gXx * s1, gXy * s1));
                         float3 nZ = UnpackNormal(tex2Dgrad(_RockNrm, pZ * s1 + 0.37, gZx * s1, gZy * s1));
                         float sx = rkNw.x >= 0.0 ? 1.0 : -1.0, sz = rkNw.z >= 0.0 ? 1.0 : -1.0;
+                        // (relief 12-25) the planes are the world's own (pX, pZ are not turned with the face), so their relief is too: turned
+                        // with the face, the cuts that look west and north were lit mirrored along the road
+                        if (_PSXHDFrame > 0.5) { sx = 1.0; sz = -1.0; }
                         // plane x: tangent along z (flipped with the face), up y
                         float3 dX = float3(0.0, nX.y, nX.x * sx);
                         float3 dZ = float3(nZ.x * -sz, nZ.y, 0.0);
