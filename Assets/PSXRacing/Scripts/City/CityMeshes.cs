@@ -5174,6 +5174,7 @@ namespace PSXRacing.City
         /// street refused it - and the lamps all went to the other one (Tryon: 48 posts on the right, 1 on the left). Freeways keep the
         /// old rule, post for post: there the stations came out no better and two roads lost posts.</summary>
         public static bool LampSides = System.Environment.GetEnvironmentVariable("PSX_CITY_LAMPSIDES") == "1";
+        const float LampSameSpotM = 4f;   // (metres; under it two street posts are one)
         /// <summary>LAMPS 3 (the city-night round, 2026-11-23; PSX_CITY_LAMPS3=0: the placement as it was):
         /// a lamp at every junction mouth, the stations even between them, and a refused station tried
         /// further along (to 0.45 of the gap) before the street is left dark there. In the tile bake's
@@ -5532,7 +5533,6 @@ namespace PSXRacing.City
 #if UNITY_EDITOR
         /// <summary>Tools (CityRefSpots.RunLampSides): a tile ends after its roads and lamps, the lamps placed by both rules of <see cref="LampSides"/>.</summary>
         public static bool ToolsLampsOnly;
-        const float LampSameSpotM = 4f;   // (metres; under it two street posts are one)
         /// <summary>Tools: does this road stand posts of its own that <see cref="LampSides"/> can move (PlaceLamps' first lines; not a freeway)?</summary>
         public static bool ToolsStandsLamps(CityMap map, CityMap.Edge e) =>
             !(e.link || e.tunnel || e.bridge) && e.cls < 5 && !(CityPoles.Enabled && CityPoles.IsPoleEdge(map, e) && !(RouteLamps && RaceRunOff.OnRoute(map, e.index)));
