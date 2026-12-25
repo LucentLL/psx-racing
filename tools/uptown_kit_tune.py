@@ -121,6 +121,46 @@ def bc7(img8):            # HxWx3 uint8, multiples of 4 (small mips padded) -> B
     for i in range(1, 16): put(ix[:, i], 4)
     assert p == 128; return np.stack([lo, hi], 1).astype("<u8").tobytes(), float(np.sqrt(er.sum() / (n * 48)))
 
+def panes(g, q=4):        # every window of its own: connected glass, over the tile's edges too, found at a quarter of the size
+    m = g[::q, ::q]; H, W = m.shape; lab = np.zeros((H, W), int); n = 0
+    for y, x in zip(*np.nonzero(m)):
+        if lab[y, x]: continue
+        n += 1; lab[y, x] = n; st = [(y, x)]
+        while st:
+            a, b = st.pop()
+            for c, d in ((a - 1, b), ((a + 1) % H, b), (a, b - 1), (a, (b + 1) % W)):
+                if m[c, d] and not lab[c, d]: lab[c, d] = n; st.append((c, d))
+    big = np.repeat(np.repeat(lab, q, 0), q, 1)
+    for _ in range(q):    # (the rim a quarter-size picture misses)
+        for ax, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            e = np.roll(big, by, ax); big = np.where((big == 0) & g, e, big)
+    return np.where(g, big, 0), n
+
+def depth(k, l, g, curtain, base=.36):   # day depth: glass at about a third of its light, every pane its own value, blinds and curtains dimmer than the frames, a thin shade under the head
+    lab, n = panes(g); y = l @ LUM; rnd = np.random.RandomState(1000 + k); r = l.copy()
+    kind, val = rnd.rand(n + 1), rnd.rand(n + 1)
+    f = np.where(kind < .62, .70 + .45 * val, np.where(kind < .84, 1.20 + .50 * val, np.where(kind < .92, 1.9 + .7 * val, .45 + .15 * val)))   # dark | half | the sky in it | nearly black
+    f *= base / max((f[1:]).mean(), 1e-3); low = np.ones(n + 1)
+    order = np.argsort(lab[g], kind="stable"); ids = lab[g][order]; ys = y[g][order]; cut = np.searchsorted(ids, np.arange(n + 2))
+    for i in range(1, n + 1):
+        q = ys[cut[i]:cut[i + 1]]; low[i] = np.quantile(q, .25) if len(q) else 1
+    sat = (l.max(-1) - l.min(-1)) / np.maximum(l.max(-1), 1e-4)
+    blind = g & (y > 1.75 * low[lab]) & (y > .09) & (sat < .55) if not curtain else np.zeros_like(g)
+    blind = g & (box(blind[..., None].astype(float), 2)[..., 0] > .5)
+    grey = y[..., None] * np.array([.93, 1.0, 1.10]); glass = l * .60 + grey * .40       # (less of the poster blue)
+    r[g] = (glass * f[lab][..., None])[g]; r[blind] = (l * (.50 + .28 * val)[lab][..., None])[blind]
+    sh = np.ones(g.shape)
+    for ax, wide, a in (((0, 5, .35),) if curtain else ((0, 15, .55), (1, 6, .30))):
+        m = g.astype(float); run = np.zeros_like(m)
+        for i in range(wide): run += m; m = m * np.roll(g, i + 1, axis=ax)
+        sh *= np.where(g, 1 - a * (1 - run / wide), 1)
+    r *= sh[..., None]
+    if k == 9:            # the silver wall: neutral frames, and the white floor slabs the building always had
+        fr = ~g; r[fr] = (y[fr] * 1.0)[:, None] * np.array([1.0, 1.0, .985]); rows = g.mean(1) < .04
+        rows = np.repeat(rows[:, None], g.shape[1], 1); mid = y[rows].mean(); r[rows] = (.52 * np.clip(1 + .5 * (y[rows] / mid - 1), .35, 1.25))[:, None] * np.array([1.0, 1.0, .97])
+    print(f"  slice {k}: {n} panes, glass {g.mean():.0%}, its light {y[g].mean():.3f} -> {(r @ LUM)[g].mean():.3f}, blinds {blind.sum() / max(g.sum(), 1):.0%} of the glass, wall {y[~g].mean():.3f} -> {(r @ LUM)[~g].mean():.3f}")
+    return np.clip(r, 0, 1)
+
 def undo(data, w, h):     # BC7 -> RGB through Pillow's DDS reader
     hd = struct.pack("<4s7I44x", b"DDS ", 124, 0x81007, h, w, len(data), 0, 1) + struct.pack("<2I4s5I", 32, 4, b"DX10", 0, 0, 0, 0, 0) + struct.pack("<5I", 0x1000, 0, 0, 0, 0) + struct.pack("<5I", 98, 3, 0, 1, 0)
     return np.asarray(Image.open(io.BytesIO(hd + data)).convert("RGB"))
