@@ -4,7 +4,7 @@ using UnityEngine;
 namespace PSXRacing.City
 {
     // ======================================================================
-    //  GROUND-1224 (PSX_CITY_GROUND3=1, default OFF: the next city bake). The owner, 12-24, slide 6: "Sections off road still
+    //  GROUND-1224 (PSX_CITY_GROUND3 = 1 / 0; the default: Ground3On, below. It shapes baked tiles). The owner, 12-24, slide 6: "Sections off road still
     //  regularly have sharp angles and random patches (often with concrete, too)".
     //
     //  WHAT MADE THEM (tools/city/ground_map.py over the tiles of his race routes):
@@ -20,6 +20,7 @@ namespace PSXRacing.City
     //       stands between a street's two carriageways, that cut squares of lawn out of the paved block. There the outlines decide.
     //    4. UPTOWN'S BANDS. Within 1.1 km of the Square a 7 m band of concrete lay behind every walk, building or none, and stopped square in the
     //       grass. Now it lies along the walls it leads to.
+    //    5. SIX PLACES that an overhead photo has settled stay as they were (g3SettledYards, g3SettledBlocks).
     //  Real paving stays: lots, walks, pads, every driveway that is joined to anything.
     // ======================================================================
     public static partial class CityMeshes
