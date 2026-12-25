@@ -130,6 +130,11 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>PSX_CITY_WALKLEAD = 1: private walks (survey 3) are led on to the street's walk and laid over the slope behind it. OFF: the land behind a walk lies up to a
+        /// foot lower or higher than the walk's back, the slope takes that up, and a slab laid through it at the land's own level left a step with a brown face beside the
+        /// walk (-3565,3117). It needs a ramp first.</summary>
+        public static bool G4WalkLeadOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WALKLEAD") == "1";
+
         /// <summary>The county's outline of a private walk ends at the county's street walk; the game's lies up to a few metres off, and a ribbon of
         /// lawn was left between the two. The sides that look at a street's walk from no further than G4WalkGapM go on to its back.</summary>
         static void G4LeadWalk(CityMap map, int li)
@@ -289,7 +294,7 @@ namespace PSXRacing.City
             {
                 if (!map.NearestRoadPoint(p, 30f, false, out int ei, out float s, out float d) || ei < 0) continue; var e = map.edges[ei]; if (e.ElevatedAt(s)) continue;
                 LineModel.Extents(e, s, out float eM, out float eP); int side = Vector2.Dot(p - e.PointAt(s), LineModel.SectionLeft(e, s)) > 0f ? 1 : -1;
-                if (d <= (side > 0 ? eP : eM) + Mathf.Max(0f, PlannedWalkW(map, e, side, s)) + G4JoinM) return true;
+                if (d <= (side > 0 ? eP : eM) + Mathf.Max(0f, PlannedWalkW(map, e, side, s)) + (G4WalkLeadOn ? G4JoinM : G4WalkGapM)) return true;   // (not led on: one that ends a strip of lawn before the walk stays as it was)
             }
             return false;
         }

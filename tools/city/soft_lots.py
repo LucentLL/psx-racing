@@ -19,6 +19,34 @@ R, STRIP_W, STRIP_L, OVER, NEAR_ROAD, MIN_M2 = 1.5, 0.6, 5.0, 0.04, 60.0, 0.25
 END_W = 1.5      # a lawn or bed that narrows to a point ends, round, where it is this wide (a curb's return of 2.5 ft); a hedge that is narrow all along stays. 0 = off
 ISLE_W = 1.2     # an island with paving all round it and a round spot this wide in it is a real one (a tree, a lamp): its points are rounded, it is never paved over
 BED_M2 = 4.0     # ... and so is a bed of this size with such a round spot that hangs on the next lawn by less than ISLE_W. 0 = off
+BODY_W, BODY_M2 = 1.7, 4.0     # what a filler would pave over a width of 5.6 ft and more on 43 sq ft and more is no needle: a parking finger with its lamp, the bed before a house. It stays grass
+
+def body(g):
+    """The wide body of a filler that stays grass (None: there is none)."""
+    c = g.buffer(-0.5 * BODY_W, quad_segs=4)
+    if c.is_empty: return None
+    w = [q for q in parts(c.buffer(0.5 * BODY_W, quad_segs=4)) if q.area >= BODY_M2]
+    return shapely.union_all(w) if w else None
+
+def pack(k, g):
+    rs = [r for r in [g.exterior] + list(g.interiors) if len(r.coords) >= 4]; out = struct.pack("<BH", k, len(rs))
+    for r in rs: c = np.asarray(r.coords, dtype=np.float32)[:-1]; out += struct.pack("<H", len(c)) + c.astype("<f4").tobytes()
+    return out
+
+def thin(src, dst, places):
+    """--thin: a finished plan without the wide bodies of its fillers; every other filler stays byte for byte. The places go to a list (x,z,m2)."""
+    b = open(src, "rb").read(); _, _, end = read_plan(b); assert b[end:end + 4] == b"FILL"; n, = struct.unpack_from("<i", b, end + 4); o = end + 8; out = []; L = []; gone = 0
+    for _ in range(n):
+        s = o; k, nr = struct.unpack_from("<BH", b, o); o += 3; q = []
+        for _ in range(nr): m, = struct.unpack_from("<H", b, o); o += 2; q.append(np.frombuffer(b, "<f4", 2 * m, o).reshape(-1, 2).astype(float)); o += 8 * m
+        g = pg(q); w = body(g) if g.area >= BODY_M2 else None
+        if w is None: out.append(b[s:o]); continue
+        gone += 1; m = w.representative_point(); L.append("%.1f,%.1f,%.1f\n" % (m.x, m.y, w.area))
+        for h in parts(g.difference(w.buffer(0.02, quad_segs=1))):
+            if h.area >= MIN_M2: out.append(pack(k, shapely.geometry.polygon.orient(h.simplify(0.02), 1.0)))
+    assert o == len(b)
+    open(dst, "wb").write(b[:end] + struct.pack("<4si", b"FILL", len(out)) + b"".join(out)); open(places, "w").writelines(L)
+    print(n, "fillers,", gone, "with a wide body, now", len(out), "fillers")
 
 def read_plan(b):
     o = 4; assert b[:4] == b"PLOT"
@@ -80,7 +108,10 @@ def taper(q, near):
 def main():
     here = os.path.dirname(os.path.abspath(__file__)); res = os.path.join(here, "..", "..", "Assets", "PSXRacing", "Resources")
     ap = argparse.ArgumentParser(); ap.add_argument("--plan", default=sl.OUT); ap.add_argument("--out", required=True); ap.add_argument("--box", default=""); ap.add_argument("--isles", default="", help="list of the small islands kept (x,z,m2)")
-    a = ap.parse_args(); t0 = time.time(); b = open(a.plan, "rb").read(); P, T, end = read_plan(b)
+    ap.add_argument("--thin", default="", help="only take the wide bodies out of this finished plan; the places go to --isles")
+    a = ap.parse_args()
+    if a.thin: return thin(a.thin, a.out, a.isles or a.out + ".places")
+    t0 = time.time(); b = open(a.plan, "rb").read(); P, T, end = read_plan(b)
     if b[end:end + 4] == b"FILL": b = b[:end]     # (made again from its own output)
     assert len(b) == end, (len(b), end)
     osm = sl.read_lots(os.path.join(res, "charlotte_city.bytes")); trimmed = {li: [pg(q) for q in pc] for li, pc in T}
@@ -145,10 +176,9 @@ def main():
                         F.append((k, shapely.geometry.polygon.orient(g, 1.0))); st["asphalt" if k == 1 else "concrete"] += 1; st["m2"] += g.area
     out = bytearray(b) + struct.pack("<4si", b"FILL", len(F))
     for k, g in F:
-        rs = [r for r in [g.exterior] + list(g.interiors) if len(r.coords) >= 4]; out += struct.pack("<BH", k, len(rs))
-        for r in rs:
-            c = np.asarray(r.coords, dtype=np.float32)[:-1]; out += struct.pack("<H", len(c)) + c.astype("<f4").tobytes()
+        out += pack(k, g)
     if a.isles: open(a.isles, "w").writelines("%.1f,%.1f,%.1f\n" % i for i in ISLES)
     open(a.out, "wb").write(out); print(len(F), "fillers", {k: round(v) for k, v in st.items()}, "%d corners" % sum(len(g.exterior.coords) - 1 for _, g in F), "%.0f s" % (time.time() - t0))
+    thin(a.out, a.out, (a.isles or a.out) + ".bodies")
 
 if __name__ == "__main__": main()
