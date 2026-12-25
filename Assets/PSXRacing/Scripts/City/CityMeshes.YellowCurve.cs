@@ -42,7 +42,7 @@ namespace PSXRacing.City
         /// <summary>How far a road's own ribbon goes from its near end: to the far node, or to the row of the surveyed patch there.</summary>
         static float YcRoom(CityMap map, CityMap.Edge e, int far)
         {
-            if (!CpPatched(map, far)) return e.length; foreach (var b in spPlan.Values) if (b.nodes.Contains(far) && b.rowOf.TryGetValue(e.index, out float row)) return e.length - row; return e.length - 14f;
+            if (!CpPatched(map, far)) return e.length; if (spPlan != null) foreach (var b in spPlan.Values) if (b.nodes.Contains(far) && b.rowOf.TryGetValue(e.index, out float row)) return e.length - row; return e.length - 14f;
         }
         static YcArm YcArmOf(CityMap map, CityMap.Edge e, int n, int k) => new YcArm { e = e, atA = e.a == n, k = k, len = YcRoom(map, e, e.a == n ? e.b : e.a) };
         /// <summary>The same line on the next road piece (null: a crossing, a patch, or the line ends there).</summary>
