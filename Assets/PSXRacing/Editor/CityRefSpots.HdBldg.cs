@@ -81,7 +81,7 @@ namespace PSXRacing.EditorTools
                 CarLights.OccAsync = false; CarLights.ToolOccSnap = true; StreetLights.N4ToolEdit = true;
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
                 int ring = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_HB_RING"), out int rg) ? rg : 2;
-                var hours = Pick("PSX_HB_HOURS", "noon,night");
+                string[] allHours = Pick("PSX_HB_HOURS", "noon,night"), hours = allHours;
                 bool costDone = System.Environment.GetEnvironmentVariable("PSX_HB_COST") == "0";
                 string only = System.Environment.GetEnvironmentVariable("PSX_HB_POSE") ?? "", late = System.Environment.GetEnvironmentVariable("PSX_HB_LATE") ?? "";
                 bool Has(string list, string name) => list.Length == 0 || System.Array.IndexOf(list.Split(','), name) >= 0;
@@ -103,7 +103,7 @@ namespace PSXRacing.EditorTools
                         {
                             TextureHD.BuildingsHD = on;
                             PSXTexDecode.StampAll();
-                            foreach (var ps in poses) { if (!Has(only, ps.name) || (h != hours[0] && !Has(late, ps.name))) continue; if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
+                            foreach (var ps in poses) { if (!Has(only, ps.name) || (h != allHours[0] && !Has(late, ps.name))) continue; if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
                         }
                         if (cost && !costDone && h == "noon") { costDone = true; HbCost(cam, mt, id, poses[0].eye, poses[0].r, Say); }
                     }
@@ -111,6 +111,10 @@ namespace PSXRacing.EditorTools
                     world.DropAll();
                 }
 
+                // (the first hour at every place, then the later hours: a run cut short still has seen every wall by day)
+                for (int pass = 0; pass < (allHours.Length > 1 ? 2 : 1); pass++)
+                {
+                hours = pass == 0 ? allHours.Take(1).ToArray() : allHours.Skip(1).ToArray();
                 // ---- a row of houses from the lane: one house at 10, 20 and 40 m (the nearest the street allows), and the row behind it
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_STREET") ?? "").Split(';'))
                 {
@@ -192,6 +196,8 @@ namespace PSXRacing.EditorTools
                     HbFront(map, f.centre, Mathf.Max(f.hu, f.hv), out var poses, out string note);
                     Say($"{p[0]}: column {look}, {f.hu * 2f:0} x {f.hv * 2f:0} x {f.h:0} m, use {f.use} style {f.style} {LatLonOf(f.centre.x, f.centre.y)} {note}");
                     Place(p[0], poses[0].Item2, poses, false);
+                }
+                Say($"==== {string.Join(", ", hours)}: done, {shots} frames");
                 }
                 Say($"{shots} frames\nHDBLDG SHOTS OK");
             }
