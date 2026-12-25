@@ -172,6 +172,8 @@ namespace PSXRacing
             finally { CrashCost.Out(); }
         }
 
+        Vector4 panes;
+
         public void Show(bool now)
         {
             if (body == null) return;
@@ -185,6 +187,8 @@ namespace PSXRacing
                 DamageLook.WriteBlock(r, look, look.Any, r.transform.localToWorldMatrix, r.transform.rotation, cW, shell.half,
                                       transform.forward, transform.right, transform.up, seed, cabin, def);
             }
+            if (!now && DamageGlass.ByTouch && look.panes != panes) CrashGlass.Gone(transform, def, panes, look.panes);
+            panes = look.panes;
             if (lights != null) lights.SetLampOut(look.lampOut);
             CrashShape.DentsOf(null, incidents, float.PositiveInfinity, shell.half, dents);
             CrashBody.Apply(body, CrashShape.ToBox(transform, centre, body.transform.localToWorldMatrix), dents, false, now, def);

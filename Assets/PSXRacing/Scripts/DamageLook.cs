@@ -120,7 +120,7 @@ namespace PSXRacing
             ledger = L;
             body = c.GetComponent<CarBody>();
             if (body != null) CrashBody.Warm(body.Def);   // DAMAGE-1224
-            CrashGlass.Warm();
+            CrashGlass.Warm(car);
             lights = c.GetComponentInChildren<CarLights>(true);
             temp = c.GetComponent<EngineTemp>();
             carId = L != null ? L.CarId : "";
@@ -285,7 +285,7 @@ namespace PSXRacing
                 if (bodyOnly) { Now.lampOut = 0; Now.bags = 0; Now.radStage = 0; }
                 bool changed = !pushedOnce || !Same(Now, pushed);
                 if (Bend(upTo)) changed = true;
-                if (DamageGlass.ByTouch && pushedOnce && !inReplay && Now.panes != had) CrashGlass.Gone(car, had, Now.panes);
+                if (DamageGlass.ByTouch && pushedOnce && !inReplay && Now.panes != had) CrashGlass.Gone(car.transform, car.GetComponent<CarBody>()?.Def, had, Now.panes);
                 if (changed || now >= nextPush) { Push(); nextPush = now + 2f; }
                 if (Now.bags > 0 && bagsPlaced == 0) PlaceBags();
                 else if (inReplay && Now.bags == 0 && bagsPlaced > 0) TakeBagsBack();

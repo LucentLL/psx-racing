@@ -323,7 +323,8 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
     float3 axisL = max(DmgAxes(), 1e-5);
     if (lam > 0.5)
     {
-        const float R = 0.24;
+        // (a roof come down on it: the web spreads from high on the pane, wider than a head or a stone leaves it)
+        const float R = _PSXGlsEdge > 0.5 && state > 0.84 ? 0.38 : 0.24;
         float2 cell = float2(0, 0);
         float h = GlsH1(imp.z * 77.0 + 3.0);
         float2 dir1 = normalize(float2(imp.w, 0.28 + 0.4 * h)), dir2 = normalize(float2(-imp.w * 0.5, 0.9));
@@ -372,8 +373,10 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
     if (state > 0.75)
     {
         // what still hangs in the frame: jagged, more of it low in the channel
-        float teeth = 0.012 + 0.085 * pow(max(GlsN2(q * 13.0 + imp.z * 9.0), 1e-4), 1.6)
-                    + 0.035 * (1.0 - smoothstep(0.0, 0.12, m.y - _PSXGlsF.x + 0.05));
+        // (tempered glass falls out whole: a rim of crumbs, a little more in the channel - row "crashbody", 12-25)
+        float2 left = _PSXGlsEdge > 0.5 ? float2(0.026, 0.020) : float2(0.085, 0.035);
+        float teeth = lerp(0.012, 0.005, saturate(_PSXGlsEdge)) + left.x * pow(max(GlsN2(q * 13.0 + imp.z * 9.0), 1e-4), 1.6)
+                    + left.y * (1.0 - smoothstep(0.0, 0.12, m.y - _PSXGlsF.x + 0.05));
         float rem = 1.0 - smoothstep(teeth, teeth + max(px, 0.003), dEst);
         cz = lerp(cz, float3(0.95, 0.99, 0.98), rem * (1.0 - smoothstep(0.0, 0.008, teeth - dEst)));   // the broken edge
         float3 vB = mul((float3x3)unity_WorldToObject, wview) * axisL;

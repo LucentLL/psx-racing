@@ -16,8 +16,11 @@ namespace PSXRacing
         static bool asked;
 
         /// <summary>Behind the loading screen.</summary>
-        public static void Warm()
+        /// <summary><paramref name="player"/>: the cubes are drawn with its tyre smoke's material (soft, lit by the hour).</summary>
+        public static void Warm(CarController player)
         {
+            var smoke = player != null ? player.GetComponent<TireSmoke>() : null;
+            if (smoke != null && smoke.material != null) drawn = smoke.material;
             if (!CrashShape.On || asked) return;
             asked = true;
             CrashWorker.Do(() => wave = Make());
@@ -52,12 +55,13 @@ namespace PSXRacing
         }
 
         /// <summary>The panes that were whole in <paramref name="had"/> and are gone in <paramref name="now"/> (y rear, z left, w right).</summary>
-        public static void Gone(CarController car, Vector4 had, Vector4 now)
+        /// <paramref name="car"/>: the car's root, any car's (<paramref name="def"/> its shell).
+        public static void Gone(Transform car, CarModelDef def, Vector4 had, Vector4 now)
         {
-            if (car == null || !Application.isPlaying) return;
+            if (car == null || def == null || !Application.isPlaying) return;
             int n = 0;
             for (int i = 1; i < 4; i++)
-                if (had[i] < 0.75f && now[i] >= 0.75f) { Burst(car, i); n++; }
+                if (had[i] < 0.75f && now[i] >= 0.75f) { Burst(car, def, i); n++; }
             if (n == 0) return;
             if (clip == null)
             {
@@ -66,7 +70,7 @@ namespace PSXRacing
                 clip.SetData(wave, 0);
             }
             var go = new GameObject("CrashGlass");
-            go.transform.SetParent(car.transform, false);
+            go.transform.SetParent(car, false);
             go.transform.localPosition = Vector3.up * 0.4f;
             var src = go.AddComponent<AudioSource>();
             src.playOnAwake = false; src.spatialBlend = 1f; src.rolloffMode = AudioRolloffMode.Linear; src.minDistance = 4f; src.maxDistance = 60f;
@@ -75,12 +79,11 @@ namespace PSXRacing
             Object.Destroy(go, clip.length + 0.3f);
         }
 
-        static void Burst(CarController car, int pane)
+        static Material drawn;
+
+        static void Burst(Transform car, CarModelDef def, int pane)
         {
-            var smoke = car.GetComponent<TireSmoke>();
-            var body = car.GetComponent<CarBody>();
-            if (smoke == null || smoke.material == null || body == null || body.Def == null) return;
-            var def = body.Def;
+            if (drawn == null) return;
             Vector3 half = def.colliderSize * 0.5f;
             Vector4 cab = DamageGlass.Cabin(def, 1f, half);      // x the belt, y the front seats' backs, z the roof, from the box's middle
             float up = Mathf.Lerp(cab.x, cab.z, 0.45f), side = pane == 2 ? -1f : 1f;
@@ -88,7 +91,7 @@ namespace PSXRacing
             Vector3 ext = pane == 1 ? new Vector3(half.x * 0.6f, 0.12f, 0.2f) : new Vector3(0.03f, (cab.z - cab.x) * 0.35f, 0.40f);
             Vector3 outward = pane == 1 ? Vector3.back : Vector3.right * side;
             var go = new GameObject("CrashGlassCubes");
-            go.transform.SetPositionAndRotation(car.transform.position, car.transform.rotation);
+            go.transform.SetPositionAndRotation(car.position, car.rotation);
             var ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
@@ -103,7 +106,7 @@ namespace PSXRacing
                 white.SetPixels32(new[] { new Color32(255, 255, 255, 255), new Color32(190, 215, 208, 255), new Color32(205, 226, 220, 255), new Color32(255, 255, 255, 255) });
                 white.Apply(false);
             }
-            var mat = new Material(smoke.material) { name = "CrashGlassCubes", mainTexture = white, hideFlags = HideFlags.HideAndDontSave };
+            var mat = new Material(drawn) { name = "CrashGlassCubes", mainTexture = white, hideFlags = HideFlags.HideAndDontSave };
             pr.sharedMaterial = mat;
             pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var rb = car.GetComponent<Rigidbody>();
@@ -114,8 +117,8 @@ namespace PSXRacing
             ps.Play();
             for (int i = 0; i < Cubes; i++)
             {
-                e.position = car.transform.TransformPoint(mid + new Vector3(ext.x * U(), ext.y * U(), ext.z * U()));
-                e.velocity = v0 + car.transform.TransformDirection(outward * (0.5f + 0.9f * U()) + new Vector3(0.6f * U(), 0.7f + 0.8f * U(), 0.8f * U()));
+                e.position = car.TransformPoint(mid + new Vector3(ext.x * U(), ext.y * U(), ext.z * U()));
+                e.velocity = v0 + car.TransformDirection(outward * (0.5f + 0.9f * U()) + new Vector3(0.6f * U(), 0.7f + 0.8f * U(), 0.8f * U()));
                 e.startSize = 0.011f + 0.005f * U();
                 e.startLifetime = 0.75f + 0.25f * U();
                 e.rotation = 180f * U(); e.angularVelocity = 500f * U();
