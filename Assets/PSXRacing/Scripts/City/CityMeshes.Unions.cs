@@ -1561,6 +1561,7 @@ namespace PSXRacing.City
             // flush strip: no isolated block between two roads
             bool solid = UnionDrawsSolid(run);
             var shape = solid ? run.median : DeckPairs.Median.Flush;
+            bool isle = deck && shape == DeckPairs.Median.Raised && DeckMedianOn;
             for (int k = 0; k < pieces; k++)
             {
                 if (!uOk[k] || !uOk[k + 1]) continue;
@@ -1569,8 +1570,10 @@ namespace PSXRacing.City
                 Profile(stand ? shape : DeckPairs.Median.Flush, uA[k + 1], uB[k + 1], prof1, out int n1);
                 if (n0 != n1) { Profile(DeckPairs.Median.Flush, uA[k], uB[k], prof0, out n0); Profile(DeckPairs.Median.Flush, uA[k + 1], uB[k + 1], prof1, out n1); }
                 // the surface across, quad by quad (curb faces battered: they face up)
+                if (isle && n0 == 6) DeckUnderIsle(bk, prof0, prof1, gA, gB, uV[k], uV[k + 1], Vector3.zero);
                 for (int j = 0; j + 1 < n0; j++)
                 {
+                    if (isle && n0 == 6 && j >= 1 && j <= 3) { DeckIsleQuad(con, prof0[j], prof1[j], prof1[j + 1], prof0[j + 1], org); continue; }
                     float uj = Mathf.Lerp(gA, gB, Mathf.Clamp01(profU[j])), uj1 = Mathf.Lerp(gA, gB, Mathf.Clamp01(profU[j + 1]));
                     bk.Up(prof0[j], prof1[j], prof1[j + 1], prof0[j + 1],
                           new Vector2(uj, uV[k]), new Vector2(uj, uV[k + 1]), new Vector2(uj1, uV[k + 1]), new Vector2(uj1, uV[k]));
@@ -1644,8 +1647,10 @@ namespace PSXRacing.City
                 Profile(standS ? shape : DeckPairs.Median.Flush, a1s, b1s, prof1, out int m1);
                 if (m0 != m1) { Profile(DeckPairs.Median.Flush, a0s, b0s, prof0, out m0); Profile(DeckPairs.Median.Flush, a1s, b1s, prof1, out m1); }
                 var low = Vector3.down * 0.01f;
+                if (isle && m0 == 6) DeckUnderIsle(bk, prof0, prof1, gA, gB, uV[k], uV[k], low);
                 for (int j = 0; j + 1 < m0; j++)
                 {
+                    if (isle && m0 == 6 && j >= 1 && j <= 3) { DeckIsleQuad(con, prof0[j] + low, prof1[j] + low, prof1[j + 1] + low, prof0[j + 1] + low, org); continue; }
                     float uj = Mathf.Lerp(gA, gB, Mathf.Clamp01(profU[j])), uj1 = Mathf.Lerp(gA, gB, Mathf.Clamp01(profU[j + 1]));
                     bk.Up(prof0[j] + low, prof1[j] + low, prof1[j + 1] + low, prof0[j + 1] + low,
                           new Vector2(uj, uV[k]), new Vector2(uj, uV[k]), new Vector2(uj1, uV[k]), new Vector2(uj1, uV[k]));
