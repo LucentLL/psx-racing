@@ -247,7 +247,7 @@ namespace PSXRacing.City
         /// </summary>
         /// <summary>(tools) roads at rows, off the road, photo-fitted, no line of the road, no line of the junction, looked at, unsure which, on it, too far, tied.</summary>
         public static readonly int[] SpTieWhy = new int[10];
-        static void SpRowTie(CityMap map, JunctionSurfaces.Built js, Vector3 origin)
+        static void SpRowTie(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             var o = new Vector2(origin.x, origin.z); var road = new List<(float lat, int col)>(8); var ends = new List<TieEnd>(12);
             foreach (var kv in js.rowOf)
@@ -255,10 +255,8 @@ namespace PSXRacing.City
                 var e = map.edges[kv.Key]; bool fromA = js.nodes.Contains(e.a); float row = kv.Value, sR = fromA ? row : e.length - row, sOut = fromA ? sR + 0.35f : sR - 0.35f; SpTieWhy[0]++; if (sR < 0.01f || sR > e.length - 0.01f || sOut < 0f || sOut > e.length) { SpTieWhy[1]++; continue; } if (JunctionMeasures.Fits.ContainsKey(e.index)) { SpTieWhy[2]++; continue; }
                 var t = e.TangentAt(sR); var l = LineModel.LineNormal(e, sR); var p0 = e.PointAt(sR);   // (the ribbon's own place, not the axis the patch's half was moved to: SpP)
                 var lay = LineModel.LayoutOf(e); SpRibbonLines(e, sR, spTie); LineModel.Extents(e, sR, out float eM, out float eP);
-                if (SpTieTell != null && (e.index == 11715 || e.index == 9591)) foreach (var x in spTie)
-                {
-                    var g = p0 + l * x.lat; foreach (var st in throughStrips) for (int q = 0; q < st.c.Count; q++) if ((st.c[q] + o - g).sqrMagnitude < 1.5f) SpTieTell.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "TMP e{0} k {1} lat {2:0.00}: strip arms {3} {4} half {5:0.00} points {6} at {7} along {8:0.00} aside {9:0.00}", e.index, x.k, x.lat, st.armA, st.armB, st.half, st.c.Count, q, Vector2.Dot(st.c[q] + o - g, t), Vector2.Dot(st.c[q] + o - g, l)));
-                }
+                // where two halves run close the ribbon's edge is held in, and its edge line with it (DrawnLines): North Tryon (e11715) drew its yellow line 0.33 m beside the junction's
+                float cutP = EasedCut(map, trims, e, sR, 1), cutM = EasedCut(map, trims, e, sR, -1); if (cutP > 0.01f || cutM > 0.01f) for (int i = 0; i < spTie.Count; i++) { var x = spTie[i]; byte kd = lay.kind[x.k]; float lat = x.lat; if (kd == LineModel.KEdgeP && cutP > 0.01f) lat = eP - cutP - e.shl - RoadProfiles.PaintHalfM; else if (kd == LineModel.KEdgeM && cutM > 0.01f) lat = -eM + cutM + e.shr + RoadProfiles.PaintHalfM; else continue; if (e.plan != null) lat = kd == LineModel.KEdgeM ? Mathf.Max(lat, x.lat) : Mathf.Min(lat, x.lat); spTie[i] = new LineModel.LineAt { k = x.k, lat = lat }; }
                 for (int col = 0; col < 2; col++)
                 {
                     road.Clear(); foreach (var x in spTie) if ((YcIsYellow(e, x.k) ? 1 : 0) == col && !SpLineOff(e, x.k, sOut) && RaRibbonPaints(e, x.k)) road.Add((x.lat, col)); if (road.Count == 0) { SpTieWhy[3]++; continue; } road.Sort((a, b) => a.lat.CompareTo(b.lat));
