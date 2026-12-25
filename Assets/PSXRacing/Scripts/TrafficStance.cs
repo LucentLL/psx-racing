@@ -31,6 +31,10 @@ namespace PSXRacing
     ///   hung. Each finds its own road.
     /// - A ray takes the topmost road, another one passing up to 2 m over this one too: the nearer of two is the road it is on.
     /// - The free city turned its wheels and never steered them.
+    /// And over the shipped city's own road meshes, driving its real plans: a car that turns a corner tightly runs its two
+    /// inner wheels over the pavement's edge. No road was found there, and 0.4 s later both were sent up to the lane's line,
+    /// 16 cm over the road: a car on two wheels, near by too. A wheel off the road stands on the ground that is drawn there,
+    /// and where there is none level with the wheel beside it (<see cref="Beside"/>).
     /// </summary>
     public sealed class TrafficStance
     {
@@ -42,9 +46,9 @@ namespace PSXRacing
         const float ClimbMps = 1.2f;
         /// <summary>A wheel moves this far on its spring against the car's own plane (m).</summary>
         const float TravelM = 0.09f;
-        /// <summary>A ray that finds nothing holds the last height this long (s), then the lane's plane counts.</summary>
+        /// <summary>A car none of whose wheels finds anything holds its height this long (s), then the lane's plane counts.</summary>
         const float HoldS = 0.4f;
-        /// <summary>Off the tarmac (the verge) a hit counts only this near the last height (m): a wall is not a road.</summary>
+        /// <summary>Off the tarmac (the verge) the ground counts only this near the last height (m): a wall is not a road.</summary>
         const float VergeM = 0.5f;
         /// <summary>Nearer the player than <see cref="BothAxlesM"/> both axles are read every step; past it one axle a step, in
         /// turn; past <see cref="SeldomM"/> one axle every second step. The pose is worked out every step at any distance.</summary>
@@ -67,7 +71,10 @@ namespace PSXRacing
         /// <summary>The drawn tyre's sole over the shell's floor at rest (m): a model whose tyre is smaller than its hub's
         /// height stands off the road by it, and the wheel is let down by that much.</summary>
         readonly float[] foot = new float[4];
-        readonly float[] over = new float[4], missed = new float[4];
+        /// <summary>The road under each tyre over the lane's plane (m): as drawn this step, as last read (the first follows the
+        /// second a little every step, so a far car's wheels do not hop when their turn to be read comes), and since when a
+        /// tyre has found none (s).</summary>
+        readonly float[] over = new float[4], aim = new float[4], missed = new float[4];
         readonly Transform[] leans; readonly Vector3[] leanPos; readonly Quaternion[] leanRot;
         bool have, leaning, posed; int axle, count;
         // the axles past the second (TrafficModels.Dress: WheelX0.. in pairs)
@@ -160,8 +167,11 @@ namespace PSXRacing
             return Mathf.Abs(d) > CarryM ? d : 0f;
         }
 
+        /// <summary>A road stood over a tyre that has none of its own (this step).</summary>
+        bool under;
+
         /// <summary>The road under a tyre, as its height over the plane; <paramref name="stood"/>: where it was.</summary>
-        static bool Road(Vector3 from, float plane, float stood, out float v)
+        bool Road(Vector3 from, float plane, float stood, out float v)
         {
             Rays++; v = 0f;
             if (!Physics.Raycast(from, Vector3.down, out RaycastHit h, 5f, RoadMask, QueryTriggerInteraction.Ignore)) return false;
@@ -173,8 +183,25 @@ namespace PSXRacing
             {
                 float w = h.point.y - plane;
                 if (Mathf.Abs(w - stood) < v - stood) v = w;
+                return true;
             }
-            return true;
+            // only one that passes over it: a car just stood here is on it, a wheel that has left its own road is not
+            if (!have) return true;
+            under = true;
+            return false;
+        }
+
+        /// <summary>A tyre with nothing under it: level with the other one of its axle, else with the one before or behind it,
+        /// else (the car over nothing at all) as it was for a moment, then on the lane's plane.</summary>
+        float Beside(int i, float lift)
+        {
+            if (have)
+            {
+                if (missed[i ^ 1] <= 0f) return aim[i ^ 1];
+                if (missed[i ^ 2] <= 0f) return aim[i ^ 2];
+                if (missed[i] < HoldS) return aim[i];
+            }
+            return lift;
         }
 
         /// <summary>
@@ -197,7 +224,8 @@ namespace PSXRacing
                 for (int i = 0; i < 4; i++)
                 {
                     float x = rest[i].x, z = rest[i].z;
-                    over[i] += Carry(at.x + head.x * z + right.x * x, at.z + head.z * z + right.z * x, at.y + grade * z + bank * x, CarryMaxM, ref lost);
+                    float d = Carry(at.x + head.x * z + right.x * x, at.z + head.z * z + right.z * x, at.y + grade * z + bank * x, CarryMaxM, ref lost);
+                    over[i] += d; aim[i] += d;
                 }
                 for (int i = 0; i < xWheels.Length; i++)
                 {
@@ -210,32 +238,34 @@ namespace PSXRacing
             bool anew = !have;
             bool both = every == 0 || !have, look = both || ++count >= every;
             if (look) { count = 0; axle ^= 1; }
+            under = false;
             float since = both ? dt : 2f * every * dt;   // since these tyres were last read
             for (int i = 0; i < 4 && look; i++)
             {
                 if (!both && (i >> 1) != axle) continue;
                 float x = rest[i].x, z = rest[i].z, plane = at.y + grade * z + bank * x;
                 var from = new Vector3(at.x + head.x * z + right.x * x, plane + 2f, at.z + head.z * z + right.z * x);
-                bool hit = Road(from, plane, have ? over[i] : lift, out float want);
-                if (!hit && Mathf.Abs(lat + x) > halfRoad - 0.6f)
+                float stood = have ? over[i] : lift;
+                bool hit = Road(from, plane, stood, out float want);
+                if (!hit && (halfRoad > 1000f || Mathf.Abs(lat + x) > halfRoad - 0.6f))
                 {
-                    // over the edge of the tarmac: the verge it is on (a stage's gravel shoulder is not on the Road layer)
-                    Rays++;
-                    if (Physics.Raycast(from, Vector3.down, out RaycastHit h, 5f, GroundMask, QueryTriggerInteraction.Ignore))
-                    {
-                        float v = h.point.y - plane;
-                        if (Mathf.Abs(v - (have ? over[i] : lift)) < VergeM) { want = v; hit = true; }
-                    }
+                    // over the edge of the tarmac: the verge it is on (a stage's gravel shoulder, a city corner's grass: neither
+                    // is on the Road layer), looked for from just over the wheel: a sign or a crown above it is no ground
+                    Rays++; from.y = plane + stood + VergeM;
+                    if (Physics.Raycast(from, Vector3.down, out RaycastHit h, 2f * VergeM, GroundMask, QueryTriggerInteraction.Ignore)) { want = h.point.y - plane; hit = true; }
                 }
                 if (hit) missed[i] = 0f;
                 else
                 {
                     missed[i] += since;
-                    want = have && missed[i] < HoldS ? over[i] : lift;
+                    want = Beside(i, lift);
                 }
-                over[i] = have ? Mathf.MoveTowards(over[i], want, ClimbMps * since) : want;
+                aim[i] = want;
             }
-            have = posed = true;
+            for (int i = 0; i < 4; i++) over[i] = have ? Mathf.MoveTowards(over[i], aim[i], ClimbMps * dt) : aim[i];
+            // (four wheels under a road and on none of their own: the car is on that one, it is stood there in the next step)
+            have = !(under && missed[0] >= HoldS && missed[1] >= HoldS && missed[2] >= HoldS && missed[3] >= HoldS);
+            posed = true;
 
             // The plane through the four: along the car between its axles, across it by both of them.
             float xF = rest[1].x - rest[0].x, xR = rest[3].x - rest[2].x;

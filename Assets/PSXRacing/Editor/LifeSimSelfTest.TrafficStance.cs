@@ -6,10 +6,11 @@ namespace PSXRacing.EditorTools
     /// ALL FOUR WHEELS OF A TRAFFIC CAR ON THE ROAD AT EVERY DISTANCE, AND NO DROP AS HE COMES NEAR (2026-12-25, traffic4; the owner:
     /// "I keep seeing traffic cars driving on two wheels, then the drop on four wheels as I approach").
     ///
-    /// TrafficStance on real colliders: nine roads (<see cref="TrafficStanceDrive"/>), the player from 290 m and more to alongside at 100 mph,
+    /// TrafficStance on real colliders: ten roads (<see cref="TrafficStanceDrive"/>), the player from 290 m and more to alongside at 100 mph,
     /// through both distances where the car's rays are cast less often (120 and 260 m) and the one where its far level takes over (80 m).
     /// Fails on a wheel more than 2 cm off the road, near level or far, and on more than one degree of roll or pitch in one step.
-    /// The body as it stood before 12-25 fails it: a street's climb ending in a junction, the lean at the far level's swap, a ramp over the lane.
+    /// The body as it stood before 12-25 fails it: a street's climb ending in a junction, the lean at the far level's swap, a ramp over the lane,
+    /// the inner wheels over the pavement's edge in a turn (15 cm up, the car on two wheels).
     /// </summary>
     public static partial class LifeSimSelfTest
     {
@@ -30,7 +31,7 @@ namespace PSXRacing.EditorTools
             foreach (TrafficStanceDrive.Road k in System.Enum.GetValues(typeof(TrafficStanceDrive.Road)))
             {
                 var drive = new TrafficStanceDrive(k) { up = 1000f };
-                GameObject road = StanceRoad(drive, false), ramp = k == TrafficStanceDrive.Road.RampOver ? StanceRoad(drive, true) : null, car = null;
+                GameObject road = StanceRoad(drive, false), ramp = k == TrafficStanceDrive.Road.RampOver ? StanceRoad(drive, true) : k == TrafficStanceDrive.Road.CornerCut ? StanceRoad(drive, false, true) : null, car = null;
                 Mesh tyre = null;
                 try
                 {
@@ -39,7 +40,7 @@ namespace PSXRacing.EditorTools
                     Transform shell = StanceShell(r, swap, out tyre); car = shell.gameObject;
                     var stance = TrafficStance.For(shell);
                     Check(stance != null, "a shell with four wheels has a stance"); if (stance == null) return;
-                    float mps = k == TrafficStanceDrive.Road.GradeBreak || k == TrafficStanceDrive.Road.Slant ? 13f : k == TrafficStanceDrive.Road.Bank ? 17f : 27f;
+                    float mps = k == TrafficStanceDrive.Road.GradeBreak || k == TrafficStanceDrive.Road.Slant || k == TrafficStanceDrive.Road.CornerCut ? 13f : k == TrafficStanceDrive.Road.Bank ? 17f : 27f;
                     var o = drive.Drive(stance, shell, r, mps, 44.7f, 2.5f, d => d > swap);
                     string what = TrafficStanceDrive.Names[(int)k];
                     Check(o.steps > 200 && o.gap < StanceGapM, what + ": every wheel within 2 cm of the road", o.ToString());
@@ -57,10 +58,10 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        static GameObject StanceRoad(TrafficStanceDrive d, bool ramp)
+        static GameObject StanceRoad(TrafficStanceDrive d, bool ramp, bool grass = false)
         {
-            var g = new GameObject("StanceRoad") { hideFlags = HideFlags.HideAndDontSave, layer = 8 };
-            g.AddComponent<MeshCollider>().sharedMesh = d.Ground(ramp);
+            var g = new GameObject("StanceRoad") { hideFlags = HideFlags.HideAndDontSave, layer = grass ? 0 : 8 };
+            g.AddComponent<MeshCollider>().sharedMesh = d.Ground(ramp, grass);
             return g;
         }
 

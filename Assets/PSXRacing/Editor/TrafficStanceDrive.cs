@@ -14,11 +14,12 @@ namespace PSXRacing.EditorTools
     public sealed class TrafficStanceDrive
     {
         public const float Step = 1f / 60f, Lat = 1.83f;
-        public enum Road { Crown, CrownLaneChange, Bank, GradeBreak, Slant, Joint, Gutter, RampOver, Crest }
+        public enum Road { Crown, CrownLaneChange, Bank, GradeBreak, Slant, Joint, Gutter, RampOver, Crest, CornerCut }
         public static readonly string[] Names =
         {
             "crowned 2 %", "a lane change over the crown", "a bend banked 12 %", "a street's climb ends in a junction", "a junction met at a slant",
             "a bridge joint of 1.5 cm", "the right wheels in an 8 % gutter pan", "a ramp 1 m over the lane's edge", "a crest of 600 m radius",
+            "a corner cut: the right wheels over the pavement's edge",
         };
         public readonly Road road;
         public TrafficStanceDrive(Road r) { road = r; }
@@ -67,9 +68,14 @@ namespace PSXRacing.EditorTools
                 case Road.Joint: return 0.015f * (Mathf.Clamp01((s - 90f) * 2f) - Mathf.Clamp01((s - 170f) * 2f));
                 case Road.Gutter: return lat > 2f ? -0.08f * (lat - 2f) : 0f;
                 case Road.Crest: return -Mathf.Max(0f, Mathf.Abs(s - 130f) < 40f ? (s - 90f) * (s - 90f) / 1200f : s < 90f ? 0f : 80f * 80f / 1200f + (s - 170f) * 80f / 600f);
+                case Road.CornerCut: return OffRoad(s, lat) && s < CutGrassTo ? CutGrass : 0f;
                 default: return 0f;
             }
         }
+        /// <summary>Where the right wheels leave the pavement: over grass drawn 1.5 cm lower as far as <see cref="CutGrassTo"/>, then over
+        /// nothing at all (a bridge's edge). The lane's line passes over it all 16 cm up, as it does over the city's corners.</summary>
+        public const float CutS0 = 90f, CutS1 = 170f, CutGrassTo = 130f, CutLat = 2f, CutGrass = -0.015f, CutLine = 0.16f;
+        bool OffRoad(float s, float lat) => road == Road.CornerCut && s > CutS0 && s < CutS1 && lat > CutLat;
         /// <summary>8 % up to the junction, 1 % beyond, eased over four metres (the junction's own surface).</summary>
         static float Climb(float s)
         {
@@ -84,9 +90,9 @@ namespace PSXRacing.EditorTools
         public float up;
 
         /// <summary>The road as one mesh, a point every half metre, and the ramp over it where there is one.</summary>
-        public Mesh Ground(bool ramp)
+        public Mesh Ground(bool ramp, bool grass = false)
         {
-            float s0 = ramp ? RampS0 : -20f, s1 = ramp ? RampS1 : Length + 20f, l0 = ramp ? RampLat : -HalfW;
+            float s0 = ramp ? RampS0 : grass ? CutS0 : -20f, s1 = ramp ? RampS1 : grass ? CutGrassTo : Length + 20f, l0 = ramp ? RampLat : grass ? CutLat : -HalfW;
             int ns = Mathf.RoundToInt((s1 - s0) * 2f), nl = ramp ? 1 : Mathf.RoundToInt((HalfW - l0) * 2f);
             var v = new Vector3[(ns + 1) * (nl + 1)]; var t = new int[ns * nl * 6]; int q = 0;
             for (int i = 0; i <= ns; i++)
@@ -94,11 +100,12 @@ namespace PSXRacing.EditorTools
                 {
                     float s = s0 + i * 0.5f, lat = Mathf.Lerp(l0, HalfW, (float)j / nl);
                     Centre(s, out float x, out float z, out float hx, out float hz);
-                    v[i * (nl + 1) + j] = new Vector3(x + hz * lat, up + (ramp ? RampUp : Height(s, lat)), z - hx * lat);
-                    if (i == ns || j == nl) continue;
+                    v[i * (nl + 1) + j] = new Vector3(x + hz * lat, up + (ramp ? RampUp : grass ? CutGrass : road == Road.CornerCut ? 0f : Height(s, lat)), z - hx * lat);
+                    if (i == ns || j == nl || !grass && OffRoad(s + 0.25f, lat + 0.25f)) continue;
                     int k = i * (nl + 1) + j;
                     t[q++] = k; t[q++] = k + nl + 1; t[q++] = k + 1; t[q++] = k + 1; t[q++] = k + nl + 1; t[q++] = k + nl + 2;
                 }
+            System.Array.Resize(ref t, q);
             var m = new Mesh { name = "StanceRoad", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             m.vertices = v; m.triangles = t; m.RecalculateBounds();
             return m;
@@ -106,10 +113,11 @@ namespace PSXRacing.EditorTools
 
         public float HeightAt(float x, float z) { Inverse(x, z, out float s, out float lat); return up + Height(s, lat); }
         /// <summary>The topmost road under a point (m), for a caster without colliders.</summary>
-        public bool Cast(Vector3 from, float reach, out float y)
+        public bool Cast(Vector3 from, float reach, bool grass, out float y)
         {
             Inverse(from.x, from.z, out float s, out float lat);
             y = 0f;
+            if (OffRoad(s, lat) != grass || grass && s >= CutGrassTo) return false;
             if (s < -20f || s > Length + 20f || Mathf.Abs(lat) > HalfW) return false;
             if (road == Road.RampOver && s > RampS0 && s < RampS1 && lat > RampLat && up + RampUp <= from.y) { y = up + RampUp; return from.y - y <= reach; }
             y = up + Height(s, lat);
@@ -122,6 +130,11 @@ namespace PSXRacing.EditorTools
         {
             grade = 0f; y = 0f;
             if (road == Road.Bank) { y = 0.04f * s; grade = 0.04f; }
+            else if (road == Road.CornerCut)
+            {
+                // it rises off the road on the way in and stays up: the turn's straight line
+                y = CutLine * Smooth((s - 60f) / 25f); grade = CutLine * (Smooth((s - 58.5f) / 25f) - Smooth((s - 61.5f) / 25f)) / 3f;
+            }
             else if (road == Road.Crest) { y = Height(s, 0f); grade = (Height(s + 1.5f, 0f) - Height(s - 1.5f, 0f)) / 3f; }
             else if (road == Road.GradeBreak)
             {
