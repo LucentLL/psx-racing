@@ -10,6 +10,8 @@ namespace PSXRacing.EditorTools
     /// THE FOUR NUMBERS OF THE OWNER'S REPORT (airace2, 2026-12-25: the AI racers "regularly drive off the road, drivers slow,
     /// or get stuck behind traffic"), per race, the same for the old rules and the new:
     ///   held       - seconds the rivals sat behind a traffic car in its lane at its speed (RacePlayCheckRunner.SamplePasses);
+    ///   give       - seconds they were off the gas or on the brake for traffic by any rule, and of those behind a car with no
+    ///                line round it (follow). (Tryon, medium, 1 December: give 97 to 115 s a rival in a 300 s race, held 0 to 16.)
     ///   free lifts - times a rival came off the throttle or braked for a third of a second with nothing to do it for: the
     ///                speed its plan allowed over its own by 2 m/s, nothing in its line for 60 m, no slide, no recovery;
     ///   off        - times a rival had every wheel that touched the ground off the pavement, at speed;
@@ -26,6 +28,8 @@ namespace PSXRacing.EditorTools
         }
         readonly Dictionary<CarController, S> of = new Dictionary<CarController, S>();
         readonly Dictionary<string, int> liftWhy = new Dictionary<string, int>();
+        /// <summary>Seconds behind a car with no line round it, by what shut each side.</summary>
+        readonly Dictionary<string, float> shutS = new Dictionary<string, float>();
         readonly List<string> offAt = new List<string>(), liftAt = new List<string>();
         RaceManager rm;
         CarController player;
@@ -46,6 +50,11 @@ namespace PSXRacing.EditorTools
                 if (ai == null || p == null || p.finished || p.retired || !ai.driving) continue;
                 if (!of.TryGetValue(c, out var s)) of[c] = s = new S();
                 s.raceS += dt;
+                if (Time.time - ai.DebugShutAt <= dt * 1.01f)
+                {
+                    string k = (ai.DebugShutOncoming ? "behind an oncoming car: " : "") + "left " + (string.IsNullOrEmpty(ai.DebugShutL) ? "?" : ai.DebugShutL) + ", right " + (string.IsNullOrEmpty(ai.DebugShutR) ? "?" : ai.DebugShutR);
+                    shutS[k] = (shutS.TryGetValue(k, out float sh) ? sh : 0f) + dt;
+                }
                 float v = c.forwardSpeed;
 
                 // ---- lifts with a free road (after the grid has pulled away) ----
@@ -109,7 +118,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The race's line: notes for the places, one STREET line for the table.</summary>
-        public string Report(float heldS, int unplanned, int retired, int rivals, float raced, float fieldMeanM, int trafficHits, int hardTrafficHits,
+        public string Report(float heldS, float giveS, int unplanned, int retired, int rivals, float raced, float fieldMeanM, int trafficHits, int hardTrafficHits,
                              int headOns, int carHits, float damage)
         {
             float lifts = 0f, liftS = 0f, offs = 0f, offS = 0f, airs = 0f, wide = 0f; int flashes = 0, far = 0;
@@ -127,10 +136,14 @@ namespace PSXRacing.EditorTools
             if (liftAt.Count > 0) RacePlayCheck.Note("  lifts with a free road: " + string.Join(" | ", liftAt));
             var why = new List<string>(); foreach (var kv in liftWhy) why.Add(kv.Key + " " + kv.Value);
             if (why.Count > 0) RacePlayCheck.Note("  ...by rule: " + string.Join(", ", why));
+            var shut = new List<KeyValuePair<string, float>>(shutS); shut.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var sh2 = new List<string>(); float follow = 0f;
+            for (int i = 0; i < shut.Count; i++) { follow += shut[i].Value; if (i < 14) sh2.Add($"{shut[i].Key} {shut[i].Value:0.0}s"); }
+            if (sh2.Count > 0) RacePlayCheck.Note("  no line round the car ahead, by what shut each side: " + string.Join(" | ", sh2));
             string F(float x, string f = "0") => x.ToString(f, CultureInfo.InvariantCulture);
             // a fixed row (tools/race-street-check.ps1 adds it up): name=value, no spaces in a value
             return $"STREET venue={TrackCatalog.At(RaceHandoff.TrackIndex).id} traffic={(string.IsNullOrEmpty(RacePlayCheck.current.traffic) ? "HOUR" : RacePlayCheck.current.traffic)} " +
-                   $"seed={RacePlayCheck.current.seed} arm={RacePlayCheck.current.arm ?? "-"} raced={F(raced)} rivals={rivals} heldS={F(heldS)} freeLifts={F(lifts)} freeLiftSecs={F(liftS, "0.0")} " +
+                   $"seed={RacePlayCheck.current.seed} arm={RacePlayCheck.current.arm ?? "-"} raced={F(raced)} rivals={rivals} heldS={F(heldS)} giveS={F(giveS)} followS={F(follow)} freeLifts={F(lifts)} freeLiftSecs={F(liftS, "0.0")} " +
                    $"offRoad={F(offs)} offRoadSecs={F(offS, "0.0")} unplanned={unplanned} retired={retired} meanM={F(fieldMeanM)} trafficHits={trafficHits} hardTrafficHits={hardTrafficHits} " +
                    $"headOns={headOns} carHits={carHits} damage={F(damage)} airborne={F(airs)} gatheredS={F(wide, "0.0")} flashes={flashes} farLines={far}";
         }

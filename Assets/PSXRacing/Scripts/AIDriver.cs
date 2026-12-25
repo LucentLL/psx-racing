@@ -987,7 +987,7 @@ namespace PSXRacing
                 float room = Mathf.Abs(lat - myLat) - half - myHalf;
                 if (room >= PassRoomEasyM) continue;
                 float margin = Mathf.Lerp(CapTight, CapWide, Mathf.InverseLerp(PassRoomTightM, PassRoomEasyM, room));
-                cap = Mathf.Min(cap, theirs + margin);
+                cap = Mathf.Min(cap, StreetRace ? StreetCap(theirs, margin, ahead, i < ts.ObstacleDir.Count && ts.ObstacleDir[i] < 0) : theirs + margin);
             }
             return cap;
         }
@@ -1237,6 +1237,7 @@ namespace PSXRacing
                 latUse = Mathf.Clamp01(Mathf.Max(vNext * vNext * k / (9.81f * Mathf.Max(AIGrip.LateralG(car, PlanAeroCap ? Mathf.Min(vNext, PlanAeroMaxMps) : vNext) * limitShare * gripShare, 0.2f)),
                                                  vNext * k / (AIGrip.YawRateMax * yawShareNow)));
             float avail = decel * Mathf.Max(MinBrakeInTurn, Mathf.Sqrt(1f - latUse * latUse));
+            if (EdgeOn && k > 1e-4f) avail = EdgeBrakeAvail(Mathf.Sqrt(vNext * vNext + 2f * avail * ds), k, decel, gripShare);
             return Mathf.Sqrt(vNext * vNext + 2f * avail * ds);
         }
 
@@ -2673,7 +2674,7 @@ namespace PSXRacing
                             // comes to us while we go to it. Anything within
                             // the pass, meeting point included, blocks the line.
                             float meet = o.oncoming ? o.z * mySpeed / Mathf.Max(mySpeed + Mathf.Abs(o.closing - mySpeed), 1f) : o.z;
-                            if (meet > -3f && meet < passEnd + (o.oncoming ? 25f : 0f)) { if (TraceOn) clearWhy = "car:" + (o.rb != null ? o.rb.name : "?") + "@" + o.z.ToString("0"); return false; }
+                            if (meet > -3f && meet < passEnd + (o.oncoming ? 25f : 0f)) { clearWhy = TraceOn ? "car:" + (o.rb != null ? o.rb.name : "?") + "@" + o.z.ToString("0") : o.oncoming ? "oncoming car" : o.traffic ? "car" : "rival"; return false; }
                         }
                         return true;
                     }
@@ -2837,7 +2838,7 @@ namespace PSXRacing
                         // all the way up to it (owner, 2026-11-02: "slow down
                         // during a race for no apparent reason").
                         float spare = tHit / Mathf.Max(tSide * 1.3f, 0.01f);
-                        throttleLift = Mathf.Max(throttleLift, Mathf.Clamp01(2f - spare) * 0.6f);
+                        throttleLift = Mathf.Max(throttleLift, (StreetRace ? Mathf.Clamp01((1.4f - spare) * 2.5f) : Mathf.Clamp01(2f - spare)) * 0.6f);
                         Why("pass-lift", throttleLift, trafficBrake);
                         // GOING BY CLOSE, GOING BY SLOWER: past a car with under
                         // a metre and a half between the sides, no faster than
@@ -2868,6 +2869,7 @@ namespace PSXRacing
                     else
                     {
                         // Nowhere to go: follow it.
+                        DebugShutL = whyL; DebugShutR = whyR; DebugShutAt = Time.time; DebugShutOncoming = bo.oncoming;
                         wanted = Mathf.Clamp(myLat - lineOffset, -edge - lineOffset, edge - lineOffset);
                         trafficBrake = Mathf.Max(trafficBrake, StreetRace ? StreetStopBrake(stopBrake) : stopBrake);
                         if (StreetRace)
@@ -2920,7 +2922,7 @@ namespace PSXRacing
                     if (leaving && tHitO > overlap / LateralRateMps * 1.3f) continue;
                     float roomO = Mathf.Max(gapO - 2f, 0.5f);
                     float need = Mathf.Clamp01(o.closing * o.closing / (2f * roomO) / BrakeDecelNow);
-                    if (need > 0.2f)
+                    if (need > (StreetRace ? style.brakeAt : 0.2f))
                     {
                         trafficBrake = Mathf.Max(trafficBrake, need);
                         throttleLift = 1f;

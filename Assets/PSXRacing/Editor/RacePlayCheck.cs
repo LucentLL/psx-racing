@@ -755,15 +755,16 @@ namespace PSXRacing.EditorTools
         void ReportStreet(float raced, int rivals, int retired, int unplanned)
         {
             if (streetStats == null) return;
-            float held = 0f, sum = 0f, dmg = 0f; int n = 0;
+            float held = 0f, give = 0f, sum = 0f, dmg = 0f; int n = 0;
             foreach (var c in rm.allCars)
             {
                 if (c == null || c == rm.playerCar) continue;
                 held += stuckS.TryGetValue(c.name, out float h) ? h : 0f;
+                give += giveS.TryGetValue(c.name, out float g) ? g : 0f;
                 var p = rm.GetProgress(c); if (p != null) { sum += p.progress; n++; }
                 var r = c.GetComponent<CollisionResponder>(); if (r != null) dmg += r.DamageScore;
             }
-            string line = streetStats.Report(held, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, trafficHitsRivals, hardTrafficHitsRivals, headOns,
+            string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
             line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}-";
             RacePlayCheck.Summary(line);

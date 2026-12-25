@@ -8,7 +8,7 @@
 #
 # Each race is run old then new in ONE hidden editor (tools\race-play-check.ps1 -NoWatch), a field of eight, a clear sky, the
 # planned driver error OFF (so every retirement is one nobody planned). Then the table: per race and in all, seconds the
-# rivals were held behind traffic, lifts with a free road, times every wheel was off the pavement, unplanned retirements -
+# rivals were held behind traffic, seconds off the gas for traffic (give; follow = with no line round the car), lifts with a free road, times every wheel was off the pavement, unplanned retirements -
 # and what those must not be bought with: metres driven, contacts, damage.
 # Sixteen races of 240 s: about 60 to 90 minutes. The sandbox needs its scenes built. It takes the sandbox's lock.
 param([string]$Races = "LittleSwitzerland:MEDIUM:1;BlowingRock:HEAVY:2;GillespieGap:MEDIUM:3;MtMitchell:MEDIUM:4;BeechGap:LIGHT:5;UptownLoop:HEAVY:1;TryonSprint:MEDIUM:2;IndependenceSprint:HEAVY:3",
@@ -22,9 +22,9 @@ function Show-Table([string]$file) {
         foreach ($m in [regex]::Matches($_, "(\w+)=(\S+)")) { $h[$m.Groups[1].Value] = $m.Groups[2].Value }
         $h })
     if ($rows.Count -eq 0) { "no STREET line in $file"; return }
-    $cols = @("heldS", "freeLifts", "offRoad", "unplanned", "meanM", "trafficHits", "hardTrafficHits", "headOns", "carHits", "damage", "airborne", "gatheredS", "flashes", "farLines")
-    $fmt = "{0,-20}{1,-8}{2,4} {3,-7}" + (-join (4..17 | ForEach-Object { "{$_,11}" }))
-    $fmt -f (@("race", "traffic", "seed", "rules") + @("held s", "free lifts", "off road", "unplanned", "metres", "traf hits", "...hard", "head-ons", "car hits", "damage", "airborne", "gathered", "flashes", "far lines"))
+    $cols = @("heldS", "giveS", "followS", "freeLifts", "offRoad", "unplanned", "meanM", "trafficHits", "hardTrafficHits", "headOns", "carHits", "damage", "airborne", "gatheredS", "flashes", "farLines")
+    $fmt = "{0,-20}{1,-8}{2,4} {3,-7}" + (-join (4..19 | ForEach-Object { "{$_,11}" }))
+    $fmt -f (@("race", "traffic", "seed", "rules") + @("held s", "give s", "follow s", "free lifts", "off road", "unplanned", "metres", "traf hits", "...hard", "head-ons", "car hits", "damage", "airborne", "gathered", "flashes", "far lines"))
     foreach ($r in $rows) { $fmt -f (@($r.venue, $r.traffic, $r.seed, $r.arm) + @($cols | ForEach-Object { $r[$_] })) }
     ""
     # a sum over the races every arm finished: a race one arm lost would count for nothing

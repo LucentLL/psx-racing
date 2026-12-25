@@ -44,6 +44,8 @@ namespace PSXRacing
             /// <summary>Behind a car it cannot pass yet: metres off its bumper, plus seconds of speed, and the share of the
             /// brakes it leaves its braking for.</summary>
             public float tuckM, tuckS, brakeShare;
+            /// <summary>...and the share of them a stop must ask for before it brakes at all.</summary>
+            public float brakeAt;
             /// <summary>Closing speed allowed past a car at arm's length and with easy room (m/s).</summary>
             public float closeTight, closeEasy;
             /// <summary>...and the general traffic cap's margins (m/s).</summary>
@@ -54,11 +56,11 @@ namespace PSXRacing
         static readonly StreetStyle[] Styles =
         {
             new StreetStyle { name = "careful", startGap = 1.5f, keepGap = 0.9f, gain = 2.4f, maxS = 6.5f, unseen = 0.7f, returnAir = 4f, laneBuf = 1.2f,
-                              tuckM = 5.5f, tuckS = 0.32f, brakeShare = 0.85f, closeTight = 13f, closeEasy = 32f, capTight = 21f, capWide = 34f, retryS = 1.2f, flashS = 4f },
+                              tuckM = 5.5f, tuckS = 0.32f, brakeShare = 0.85f, brakeAt = 0.4f, closeTight = 13f, closeEasy = 32f, capTight = 21f, capWide = 34f, retryS = 1.2f, flashS = 4f },
             new StreetStyle { name = "keen",    startGap = 1.2f, keepGap = 0.7f, gain = 3.0f, maxS = 7.5f, unseen = 0.3f, returnAir = 3f, laneBuf = 0.9f,
-                              tuckM = 4.5f, tuckS = 0.25f, brakeShare = 0.92f, closeTight = 15f, closeEasy = 36f, capTight = 24f, capWide = 38f, retryS = 0.8f, flashS = 2.5f },
+                              tuckM = 4.5f, tuckS = 0.25f, brakeShare = 0.92f, brakeAt = 0.5f, closeTight = 15f, closeEasy = 36f, capTight = 24f, capWide = 38f, retryS = 0.8f, flashS = 2.5f },
             new StreetStyle { name = "wild",    startGap = 0.9f, keepGap = 0.5f, gain = 3.6f, maxS = 8.5f, unseen = 0f,   returnAir = 2f, laneBuf = 0.7f,
-                              tuckM = 3.8f, tuckS = 0.18f, brakeShare = 0.97f, closeTight = 17f, closeEasy = 40f, capTight = 27f, capWide = 42f, retryS = 0.5f, flashS = 1.2f },
+                              tuckM = 3.8f, tuckS = 0.18f, brakeShare = 0.97f, brakeAt = 0.58f, closeTight = 17f, closeEasy = 40f, capTight = 27f, capWide = 42f, retryS = 0.5f, flashS = 1.2f },
         };
 
         StreetStyle style;
@@ -145,14 +147,34 @@ namespace PSXRacing
         float StreetFollowLift(float gap, float need, float closing)
         {
             if (gap < need) return Mathf.Clamp01(0.35f + (need - gap) * 0.5f + Mathf.Max(closing, 0f) * 0.4f);
-            float ok = Mathf.Sqrt(2f * BrakeDecelNow * 0.45f * (gap - need));
+            float ok = Mathf.Sqrt(2f * BrakeDecelNow * style.brakeShare * style.brakeAt * (gap - need));
             return Mathf.Clamp01((closing - ok + 1f) * 0.5f);
         }
 
         /// <summary>The brake for a car it cannot pass yet, late and firm: a stop planned on the brakes the driver leaves it to
         /// used to be begun as soon as the car was seen, at whatever small share that came to, so a racer coasted the last
         /// 60 m to it on a tenth of brake. Nothing until the stop asks for near half of them, then all it asks.</summary>
-        static float StreetStopBrake(float asked) => asked * Mathf.InverseLerp(0.4f, 0.6f, asked);
+        float StreetStopBrake(float asked) => asked * Mathf.InverseLerp(style.brakeAt - 0.05f, style.brakeAt + 0.1f, asked);
+
+        /// <summary>
+        /// THE TRAFFIC CAP WHERE IT IS NEEDED. "No more than its speed and some" held from 150 m away: a racer came off the
+        /// gas, or braked, for a car it would reach four seconds later. The margin is for going BY it: until then the car may
+        /// be as fast as it can still shed on under half of its brakes.
+        /// </summary>
+        float StreetCap(float theirs, float margin, float ahead, bool oncoming)
+        {
+            float a = BrakeDecelNow * 0.45f, d = Mathf.Max(ahead - 8f, 0f);
+            // met head on: only the time until they meet is there to slow down in
+            if (oncoming) return theirs + margin + a * d / Mathf.Max(Mathf.Max(car.forwardSpeed, 0f) + theirs, 10f);
+            return theirs + Mathf.Sqrt(margin * margin + 2f * a * d);
+        }
+
+        /// <summary>For the harness: following, the reason each side of the car ahead was shut ("" = the crossing), when, and
+        /// whether the car ahead was one of the oncoming stream.</summary>
+        public string DebugShutL { get; private set; }
+        public string DebugShutR { get; private set; }
+        public float DebugShutAt { get; private set; } = -1f;
+        public bool DebugShutOncoming { get; private set; }
 
         // ---------------------------------------------------------------- WHICH LINE
 
@@ -283,18 +305,29 @@ namespace PSXRacing
             return f;
         }
 
-        /// <summary>The share of the measured cornering limit a bend is planned on: a little is kept back at speed for the
-        /// correction every fast bend needs. Under <see cref="FastFromMps"/> the drivers' own shares stand.</summary>
-        const float FastShare = 0.95f, FastFromMps = 28f, FastFullMps = 42f;
+        /// <summary>The slowest car the throttle out of a fast bend is held for (m/s).</summary>
+        const float BendThrottleFromMps = 20f;
+        /// <summary>The brake kept back in a bend at its limit, a share.</summary>
+        const float EdgeBrakeReserve = 0.15f;
 
-        /// <summary>A bend's planned speed, with the road's brow and the reserve at speed counted.</summary>
-        float EdgeCorner(float vc, float k, float brow)
+        /// <summary>
+        /// THE BRAKES A BEND LEAVES AT THE SPEED THE CAR HAS. The plan counted them at the speed it wants a waypoint further
+        /// on, and planned on every bit of them: a car a little over the plan has more to hold in the bend and so LESS brake
+        /// than planned, falls further behind it each waypoint, and is 56 km/h too fast at the hairpin at the end of a
+        /// sweeper (Blowing Rock wp 1025, worked out offline: 116 km/h where the car holds 60; 3 km/h over with this).
+        /// </summary>
+        float EdgeBrakeAvail(float v, float k, float decel, float gripShare)
+        {
+            float use = Mathf.Clamp01(v * v * k / (9.81f * Mathf.Max(AIGrip.LateralG(car, PlanAeroCap ? Mathf.Min(v, PlanAeroMaxMps) : v) * limitShare * gripShare, 0.05f)));
+            return decel * (1f - EdgeBrakeReserve * use) * Mathf.Max(MinBrakeInTurn, Mathf.Sqrt(1f - use * use));
+        }
+
+        /// <summary>A bend's planned speed, with the road's brow counted.</summary>
+        static float EdgeCorner(float vc, float k, float brow)
         {
             if (float.IsInfinity(vc)) return vc;
             // over a brow the car is light by v2 x brow / g: the grip it corners on goes with it
             if (brow > 1e-4f && k > 1e-4f) vc /= Mathf.Sqrt(1f + vc * vc * brow / 9.81f);
-            float over = limitShare / FastShare;
-            if (over > 1f) vc /= Mathf.Sqrt(Mathf.Lerp(1f, over, Mathf.InverseLerp(FastFromMps, FastFullMps, vc)));
             return vc;
         }
 
@@ -366,7 +399,7 @@ namespace PSXRacing
         /// </summary>
         float BendThrottle(float speed)
         {
-            if (!EdgeOn || speed < FastFromMps * 0.7f || car.Body == null) return 1f;
+            if (!EdgeOn || speed < BendThrottleFromMps || car.Body == null) return 1f;
             float mu = 9.81f * AIGrip.LateralG(car, Mathf.Min(speed, PlanAeroMaxMps));
             float use = Mathf.Clamp01(Mathf.Abs(car.Body.angularVelocity.y * speed) / Mathf.Max(mu, 1f));
             float rear = 1f - car.frontDriveShare;
