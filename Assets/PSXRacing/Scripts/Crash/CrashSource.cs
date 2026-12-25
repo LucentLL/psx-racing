@@ -85,6 +85,8 @@ namespace PSXRacing
         /// a bite out of it, 12-25). null: by its own middle.
         /// </summary>
         public int[][] ride;
+        /// <summary>A chrome bumper of its own across the tail (it goes in as a whole).</summary>
+        public bool tailBar;
         public Vector3[] anchor;
         /// <summary>...a lamp's own unit.</summary>
         public bool[] lens, corner;
@@ -917,6 +919,9 @@ namespace PSXRacing
                 }
                 for (int i = 0; i < trunk.Length; i++) if (trunk[i] == 0 && parentOf[i] == -1 && onTrunk[wcomp[i]]) trunk[i] = 2;
             }
+            // (a chrome bar of its own across the tail: seen from its shape, the old Mustang, the Camaro and the Golf have one as well)
+            for (int c = 0; c < lo.Count; c++)
+                if (c != most && !stiff[c] && !lens[c] && hi[c].x - lo[c].x > 1.2f && hi[c].y - lo[c].y < 0.20f && hi[c].z - lo[c].z < 0.36f && hi[c].z > bounds.max.z - 0.15f && (lo[c].y + hi[c].y) * 0.5f < bounds.min.y + 0.50f * bounds.size.y) tailBar = true;
             ride = new int[stiff.Length][];
             {
                 var near = new List<KeyValuePair<float, int>>();
@@ -1464,8 +1469,8 @@ namespace PSXRacing
         public int[] rideNear = Array.Empty<int>();
         public Vector3[] rideMove = Array.Empty<Vector3>();
         public Quaternion[] rideTurn = Array.Empty<Quaternion>();
-        /// <summary>Not a quad on the skin but a body behind it (the bay's radiator): it goes with one place, it is not laid on a flat. -1: none.</summary>
-        public int rideBody = -1;
+        /// <summary>Not a quad on the skin but a body behind it (the bay's radiator): it goes with one place, it is not laid on a flat.</summary>
+        public bool[] rideBody = Array.Empty<bool>();
         public double ms;
         public int movedPlaces;
         public float deepest;
@@ -1743,7 +1748,7 @@ namespace PSXRacing
             for (int k = 0; k < F.Length; k++) F[k] = DentField.Of(dents[k]);
             if (s.hoodLine != null)
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Nose(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.BarY, 0f)).y, s.hoodLine.lift);
-            for (int k = 0; k < F.Length; k++) if (F[k].tail) F[k].Rear(toBox.MultiplyPoint3x4(new Vector3(0f, s.bounds.min.y + 0.40f * s.bounds.size.y, 0f)).y, s.trunkLine != null && s.trunkLine.bar);
+            for (int k = 0; k < F.Length; k++) if (F[k].tail) F[k].Rear(toBox.MultiplyPoint3x4(new Vector3(0f, s.bounds.min.y + 0.40f * s.bounds.size.y, 0f)).y, s.tailBar || s.trunkLine != null && s.trunkLine.bar);
             if (s.hoodLine != null && s.hoodLine.foldY > 0f)
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Break(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.foldY, 0f)).y, s.hoodLine.foldK * Mathf.Sign(toBox.m00));
             if (s.wskin == null) (whole ?? s).SkinOf(s);
@@ -2014,11 +2019,23 @@ namespace PSXRacing
                 int w = rideNear[i];
                 rideMove[i] = wnew[w] - s.wpos[w];
                 rideTurn[i] = Quaternion.identity;
+                if (i < rideBody.Length && rideBody[i])
+                {
+                    // (a thing in the bay stays behind everything that stood in front of it, and moves no more than that)
+                    Vector3 p = ridePoint[i]; float o = Mathf.Sign(p.z - s.bounds.center.z), wall = float.MaxValue;
+                    for (int k = 0; k < s.wpos.Length; k++)
+                    {
+                        if (!moved[k] || Mathf.Abs(s.wpos[k].x - p.x) > 0.16f || Mathf.Abs(s.wpos[k].y - p.y) > 0.13f || o * (s.wpos[k].z - p.z) < 0.005f) continue;
+                        wall = Mathf.Min(wall, o * wnew[k].z);
+                    }
+                    rideMove[i] = new Vector3(0f, 0f, wall < float.MaxValue ? o * Mathf.Min(0f, wall - 0.015f - o * p.z) : 0f);
+                    continue;
+                }
                 if (!moved[w]) continue;
                 // (12-25, the Viper struck at 30 mph from behind: the lower half of its number was inside the panel. A quad 30 cm
                 // wide went as far as ONE corner of the mesh did: it lies on the flat its panel lies on now, in front of every fold)
                 int wc0 = s.wcomp[w];
-                if (i != rideBody && (rides != null && s.ride != null && wc0 < s.ride.Length && s.ride[wc0] != null && rides[wc0] || !s.stiff[wc0]) && Flat(s, i, w, wc0)) continue;
+                if (!(i < rideBody.Length && rideBody[i]) && (rides != null && s.ride != null && wc0 < s.ride.Length && s.ride[wc0] != null && rides[wc0] || !s.stiff[wc0]) && Flat(s, i, w, wc0)) continue;
                 // the turn of the skin round it: the faces within a hand
                 Vector3 a = Vector3.zero, b = Vector3.zero;
                 for (int k = 0; k < V.Length; k++)
