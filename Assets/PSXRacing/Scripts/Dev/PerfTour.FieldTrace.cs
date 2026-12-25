@@ -656,6 +656,7 @@ namespace PSXRacing
             if (c >= 0) { if (!int.TryParse(arm.Substring(c + 1), out raceSeed)) raceSeed = -1; arm = arm.Substring(0, c); }
             AIRoadGrip.On = arm.Contains("P"); AIDriver.SideBySideOn = arm.Contains("S"); AIDriver.TractionOn = arm.Contains("T");
             AIDriver.StreetOn = arm.Contains("W"); AIDriver.EdgeOn = arm.Contains("E"); City.LineEase.On = arm.Contains("L"); AIDriver.ErrorLookOn = arm.Contains("M");   // airace2
+            AIDriver.CityToo = true;   // (a letter asked for counts wherever it is raced)
             outId = id + "_" + (arm == "-" || arm.Length == 0 ? "old" : arm) + (raceSeed >= 0 ? "_s" + raceSeed : "");
             Say("RIVAL RULES " + outId + ": patch grip " + AIRoadGrip.On + ", side by side " + AIDriver.SideBySideOn + ", traction " + AIDriver.TractionOn + ", street racers " + AIDriver.StreetOn + ", edge " + AIDriver.EdgeOn);
             return id;

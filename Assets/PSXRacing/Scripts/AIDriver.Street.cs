@@ -75,14 +75,18 @@ namespace PSXRacing
         /// <summary>For the harness: this one driver keeps the rules of before (street racer, edge, side by side) while the field
         /// has the new ones - the autopilot in the player's car, the same yardstick for both.</summary>
         public bool OldRules;
-        bool EdgeHere => EdgeOn && !OldRules;
+        /// <summary>STAGE BY STAGE (12-25): the three driving rules (street racers, stay on the road, leave room) count on the fixed
+        /// stages; in the streamed city only with this on as well (PSX_AI_CITY, OFF), until their city races are measured.</summary>
+        public static bool CityToo = AIRoadGrip.Switch("PSX_AI_CITY", false);
+        static bool PlaceOn => CityToo || City.CityWorld.Active == null;
+        bool EdgeHere => EdgeOn && !OldRules && PlaceOn;
 
         /// <summary>Is this a street race, and the switch on? Asked again once a second.</summary>
         bool StreetRace
         {
             get
             {
-                if (!StreetOn || OldRules) return false;
+                if (!StreetOn || OldRules || !PlaceOn) return false;
                 if (Time.time < streetAt && Time.time > streetAt - 1.5f) return streetNow;
                 streetAt = Time.time + 1f;
                 var ts = TrafficSystem.Instance;

@@ -154,6 +154,7 @@ namespace PSXRacing.EditorTools
             AIDriver.RejoinOn = street || (one && a.Contains("R"));
             AIDriver.CarryOn = one && a.Contains("C");   // the ground that is not there yet (PSX_CITY_COURSE=0 and PSX_RACE_TILES=0 to see it)
             AIDriver.ErrorLookOn = one && a.Contains("M");   // the planned error only: never part of "street"
+            AIDriver.CityToo = true;                         // (an arm's rules count wherever it is raced)
             // the race's line is built at its load, before the runner sets the arm again: play mode's own statics read it here
             System.Environment.SetEnvironmentVariable("PSX_LINE_EASE", City.LineEase.On ? "1" : "0");
             // ...and with the statics kept from race to race (no domain reload) the LAB page put the row's old choice back when

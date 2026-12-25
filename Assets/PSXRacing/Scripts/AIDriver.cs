@@ -3038,7 +3038,7 @@ namespace PSXRacing
             }
 
             // SIDE BY SIDE (STARTSIDE 12-22): a rival level with this car keeps its room (SideBySide).
-            if (SideBySideOn && !OldRules && rm != null && !OnDeck)
+            if (SideBySideOn && !OldRules && PlaceOn && rm != null && !OnDeck)
                 SideBySide(rm, roadHalf, ref wanted, ref slew, ref throttleLift, ref trafficBrake, ref alongsideHold, ref alongsideZ);
             // And whatever asked for it, never over the line with something
             // coming: a pass already out there comes back at the traffic slew.
