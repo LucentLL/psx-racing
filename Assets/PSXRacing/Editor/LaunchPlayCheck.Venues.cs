@@ -133,9 +133,9 @@ namespace PSXRacing.EditorTools
         readonly List<string> said = new List<string>();   // this race's own lines of the log
         bool rowOff;                                       // this race is the old start's, to compare
         int seed;
-        CarController me; float touchedAt = -1f, goAt = -1f; string touchedWhat = "";
+        CarController me; float touchedAt = -1f, touchedHard, goAt = -1f; string touchedWhat = "";
         /// <summary>How far the player was after GO, tick by tick, and the air to the car ahead.</summary>
-        sealed class Curve { public readonly List<float> d = new List<float>(); public float air0 = -1f, airLeast = 99f, touch = -1f; public string what = ""; }
+        sealed class Curve { public readonly List<float> d = new List<float>(); public float air0 = -1f, airLeast = 99f, touch = -1f, hard; public string what = ""; }
         int thrown; readonly List<string> thrownList = new List<string>();
         Action govern;
 
@@ -159,7 +159,7 @@ namespace PSXRacing.EditorTools
         void Hit(CollisionResponder who, float speed, bool hard, string what)
         {
             if (goAt < 0f || me == null || touchedAt >= 0f || speed < 0.3f || who.GetComponentInParent<CarController>() != me) return;
-            touchedAt = Time.time - goAt; touchedWhat = $"{what}, {speed:0.0} m/s";
+            touchedAt = Time.time - goAt; touchedHard = speed; touchedWhat = $"{what}, {speed:0.0} m/s";
         }
         void OnDisable() { CollisionResponder.HitReported -= Hit; Application.logMessageReceived -= Heard; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= Blind; }
         static void Blind(UnityEngine.Rendering.ScriptableRenderContext ctx, List<Camera> cams) { foreach (var c in cams) if (c != null) c.cullingMask = 0; }
@@ -319,7 +319,7 @@ namespace PSXRacing.EditorTools
                 if (touchedAt < 0f) curve.airLeast = Mathf.Min(curve.airLeast, Air(car, ahead));
                 if (sixty >= 0f && left == field.Count && !even && !rowOff) break;
             }
-            curve.touch = touchedAt; curve.what = touchedWhat; goAt = -1f;
+            curve.touch = touchedAt; curve.hard = touchedHard; curve.what = touchedWhat; goAt = -1f;
             Keys();
             if (rowOff)
             {
@@ -360,6 +360,7 @@ namespace PSXRacing.EditorTools
                     likeOld += $"; ahead of the row OFF by {apart:0.00} m at most in {until * Time.fixedDeltaTime:0.0} s";
                     if (apart > 0.35f) why.Add("HE GAINS IN THE JUMP");
                     if (curve.touch >= 0f && (oldWay.touch < 0f || curve.touch < oldWay.touch - 0.15f)) why.Add("HE TOUCHES THE CAR AHEAD SOONER THAN WITH THE ROW OFF");
+                    if (curve.touch >= 0f && oldWay.touch >= 0f && curve.hard > oldWay.hard + 0.3f) why.Add("HE TOUCHES THE CAR AHEAD HARDER THAN WITH THE ROW OFF");
                 }
             }
             string numbers = $"hint {hint} frames (\"{hintText.Split('\n')[0]}\" and {Mathf.Max(0, hintText.Split('\n').Length - 1)} lines); gas {rev0:0} -> {revMax:0} rpm, lifted {revOff:0}; " +
