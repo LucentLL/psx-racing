@@ -263,7 +263,7 @@ namespace PSXRacing.City
         /// in the lots' slot over the lattice, not the road's pavement - read as road it stayed a 7 cm step at the walk's back.</summary>
         static bool MouthThroat(CityMap map, Vector3 w)
         {
-            Bucket none = null; if (!LotEntThroatBucket(map, w, ref none)) return false;
+            Bucket none = null; if (!LotEntThroatBucket(map, w, ref none) && !(SoftEdgeOn && StripLotAt(map, new Vector2(w.x, w.z)) == 1)) return false;
             var q = new Vector2(w.x, w.z);
             foreach (var rec in fanFloors) if (rec.ring != null && q.x >= rec.x0 && q.x <= rec.x1 && q.y >= rec.z0 && q.y <= rec.z1 && InRing(rec.ring, q)) return false;   // a junction's own
             return true;
