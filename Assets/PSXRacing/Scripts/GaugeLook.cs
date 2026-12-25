@@ -47,11 +47,11 @@ namespace PSXRacing
         }
         static bool launchOn;
         static float launchFrom, launchTo;
-        static readonly int LaunchId = Shader.PropertyToID("_Launch");
 
         /// <summary>One rev counter's own mark: x, y the band's ends (radians clockwise from up), z how bright it is.</summary>
         internal struct LaunchMark
         {
+            static readonly int LaunchId = Shader.PropertyToID("_Launch");
             float now, from, to;
             public void Step(Material m, float max, float dt)
             {
