@@ -227,6 +227,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestPackSounds), TestPackSounds);   // doors, tyres, menus: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
+            RunFootageRules();   // 12-25 one way, once: LifeSimSelfTest.Footage.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
             Guard(nameof(TestShops), () => { HomeMenu.On = true; try { TestShops(); } finally { HomeMenu.On = false; } });   // the shops (v32): LifeSimSelfTest.Shops.cs
             Guard(nameof(TestRelations), () => { HomeMenu.On = true; try { TestRelations(); } finally { HomeMenu.On = false; } });   // round RELATIONS: LifeSimSelfTest.Relations.cs

@@ -256,7 +256,7 @@ namespace PSXRacing
         {
             bool pad = UnityEngine.InputSystem.Gamepad.current != null;
             if (Camcorder.Vcr)
-                return pad ? "A PLAY/PAUSE   D-PAD REW / FF   B EJECT" : "SPACE PLAY/PAUSE   ARROWS REW / FF   ESC EJECT";
+                return (pad ? "A PLAY/PAUSE   D-PAD REW / FF   B " : "SPACE PLAY/PAUSE   ARROWS REW / FF   ESC ") + (LifeSim.RaceFootage.Up ? "CLOSE" : "EJECT");
             return pad ? "A PAUSE   D-PAD CLIP / CAR   Y CAMERA   B EXIT" : "SPACE PAUSE   ARROWS CLIP / CAR   C CAMERA   ESC EXIT";
         }
 

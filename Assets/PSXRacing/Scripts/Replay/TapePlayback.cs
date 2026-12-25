@@ -323,12 +323,14 @@ namespace PSXRacing
         {
             var o = Instance;
             if (o == null) return "";
-            if (o.saved && o.tape != null) return "\nON THE SHELF: " + o.tape.venueName.ToUpperInvariant() + " " + Camcorder.DateStamp(o.tape.day);
-            if (!string.IsNullOrEmpty(o.why)) return "\nNO TAPE: " + o.why;
+            bool file = LifeSim.RaceFootage.Up;   // 2026-12-25: a file on his computer, not a tape on a shelf
+            if (o.saved && o.tape != null)
+                return (file ? "\nIN RACE FOOTAGE ON YOUR COMPUTER: " : "\nON THE SHELF: ") + o.tape.venueName.ToUpperInvariant() + " " + Camcorder.DateStamp(o.tape.day);
+            if (!string.IsNullOrEmpty(o.why)) return (file ? "\nNOT SAVED: " : "\nNO TAPE: ") + o.why;
             if (!o.Offered()) return "";
-            if (o.want) return "\nSAVING TO TAPE...";
-            if (touch) return "\nTAP SAVE TO TAPE TO KEEP IT";
-            return Gamepad.current != null ? "\nSELECT TO SAVE TO TAPE" : "\nT TO SAVE TO TAPE";
+            if (o.want) return file ? "\nSAVING THE FOOTAGE..." : "\nSAVING TO TAPE...";
+            if (touch) return file ? "\nTAP SAVE FOOTAGE TO KEEP IT" : "\nTAP SAVE TO TAPE TO KEEP IT";
+            return (Gamepad.current != null ? "\nSELECT TO SAVE " : "\nT TO SAVE ") + (file ? "THE FOOTAGE" : "TO TAPE");
         }
 
         void Update()
@@ -373,7 +375,8 @@ namespace PSXRacing
             if (!show) { if (canvasGo != null && canvasGo.activeSelf) canvasGo.SetActive(false); return; }
             if (canvasGo == null) Build();
             if (!canvasGo.activeSelf) canvasGo.SetActive(true);
-            string label = saved ? "ON THE SHELF" : want ? "SAVING..." : "SAVE TO TAPE";
+            bool file = LifeSim.RaceFootage.Up;
+            string label = saved ? (file ? "SAVED" : "ON THE SHELF") : want ? "SAVING..." : file ? "SAVE FOOTAGE" : "SAVE TO TAPE";
             if (buttonText.text != label) buttonText.text = label;
             button.interactable = !saved && !want;
         }

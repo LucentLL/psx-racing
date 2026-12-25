@@ -43,7 +43,7 @@ namespace PSXRacing.EditorTools
                 Check(Relations.ShopKind(Relations.NightShiftId) == PlaceKind.Mechanic && Relations.ShopKind(Relations.SprayId) == PlaceKind.Paint &&
                       Relations.ShopKind("dealer") == PlaceKind.Hidden,
                       "a counter can read whose work each does (mechanic-like, paint-like)");
-                Check(!Places.IsKnown(s, ns) && !Places.IsKnown(s, u9) && Places.Listed(s).Count == 9,
+                Check(!Places.IsKnown(s, ns) && !Places.IsKnown(s, u9) && Places.Listed(s).FindAll(p => !p.offMap).Count == 9,
                       "neither is known on day one: the map still has its nine markers (the insurer, round SHOPS)", Places.Listed(s).Count);
                 var biz = Relations.Businesses(s);
                 var bizIds = new List<string>();

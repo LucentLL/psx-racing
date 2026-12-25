@@ -622,6 +622,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paint: paper = new Color(1f, 0.93f, 1f, 1f); bannerBg = new Color(0.45f, 0.10f, 0.55f, 1f); break;
                 case PlaceKind.Club: paper = new Color(0.92f, 1f, 0.92f, 1f); bannerBg = new Color(0.05f, 0.30f, 0.10f, 1f); bannerInk = new Color(1f, 0.95f, 0.50f, 1f); break;
                 case PlaceKind.Hidden: paper = new Color(0.82f, 0.82f, 0.82f, 1f); bannerBg = PcDark; bannerInk = new Color(0.45f, 1f, 0.50f, 1f); break;
+                case PlaceKind.Magazine: paper = p.id == RaceFootage.LegalMagId ? new Color(0.97f, 0.96f, 0.92f, 1f) : new Color(0.90f, 0.91f, 0.95f, 1f); bannerBg = p.id == RaceFootage.LegalMagId ? new Color(0.62f, 0.10f, 0.08f, 1f) : new Color(0.10f, 0.10f, 0.16f, 1f); bannerInk = p.id == RaceFootage.LegalMagId ? Color.white : new Color(1f, 0.80f, 0.25f, 1f); break;
                 case PlaceKind.Tow: paper = new Color(0.95f, 0.93f, 0.86f, 1f); bannerBg = new Color(0.62f, 0.24f, 0.04f, 1f); break;
                 case PlaceKind.Taxi: paper = new Color(1f, 0.98f, 0.86f, 1f); bannerBg = new Color(1f, 0.84f, 0.10f, 1f); bannerInk = PcOnBright; break;
             }
@@ -665,6 +666,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Tow: SiteTow(ref cy, px, pw); break;
                 case PlaceKind.Taxi: SiteTaxi(ref cy, px, pw); break;
                 case PlaceKind.Insurer: SiteInsurer(ref cy, px, pw); break;
+                case PlaceKind.Magazine: SiteMagazine(p, ref cy, px, pw); break;   // 2026-12-25: LifeHomeScreen.Footage.cs
                 default: PcPara("UNDER CONSTRUCTION. Come back later.", 20, px, ref cy, pw, ink); break;
             }
 

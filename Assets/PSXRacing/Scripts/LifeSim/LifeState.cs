@@ -86,7 +86,7 @@ namespace PSXRacing.LifeSim
         // v34 (2026-12-13): THE YARD'S HOLD - YardPart.heldUntil (see Junkyard.Hold). ADDED field; the step only stamps.
         // v35 (2026-12-23): TRACK RECORDS - recBoards / recMonth / recDay / recResults (see TrackRecords): the player's own times, never the rivals'. ADDED fields; the step starts the month at the day it finds.
         // v36 (2026-12-24): THE PHONE - phone (see ShopTalk): each car's business with the shop it stands at and its open bill, what was done and paid at each place, the answering machine. ADDED field; the step gives an old career an empty one.
-        public int saveVersion = 36;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        public int saveVersion = 39;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -468,6 +468,14 @@ namespace PSXRacing.LifeSim
         /// the day the home computer was last switched on (it boots once a day; 0 = never). Need no save step.</summary>
         public List<string> pcVisited = new List<string>();
         public int pcBootDay;
+
+        // === Race footage (v39, see RaceFootage) ===
+        /// <summary>This career's own mark, in every recording it makes. An older save has the one its name gives.</summary>
+        public string careerId = "";
+        /// <summary>What every used recording was used for, one row a use. LISTS (JsonUtility).</summary>
+        public List<FootageUse> footage = new List<FootageUse>();
+        /// <summary>Burned discs on the desk, until the video store has them.</summary>
+        public List<FootageDisc> discs = new List<FootageDisc>();
 
         // === The house menu (v31, see Places) ===
         /// <summary>Places the player was TOLD about (a club seen at the lot, a
