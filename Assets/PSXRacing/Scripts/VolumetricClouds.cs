@@ -84,9 +84,12 @@ namespace PSXRacing
         public static bool FineEdges { get => fineEdges; set { fineEdges = value; PushFine(); } }
         static bool fineEdges = System.Environment.GetEnvironmentVariable("PSX_CLOUDEDGE") == "1";
         static readonly int idFine = Shader.PropertyToID("_PSXVolFine"), idFineTex = Shader.PropertyToID("_PSXVolFineTex"), idDrift = Shader.PropertyToID("_PSXVolDrift");
+        /// <summary>Does a heap have the fine edge now? By its row, or because the white heaps bring theirs (the row "cloudedge" is OFF
+        /// for a new player). Everything the edge needs asks this: in PC143 its anchor asked the row alone, and stood.</summary>
+        static bool Edged => fineEdges || calm && white;
         static void PushFine()
         {
-            bool go = (fineEdges || calm && white) && detail != null;   // white heaps bring their thin edge with them (the row "cloudedge" is OFF for a new player)
+            bool go = Edged && detail != null;
             if (go) Shader.SetGlobalTexture(idFineTex, detail);
             // 26 tiles a unit: billows of 0.55, 0.28 and 0.14 degrees; 0.243 and 0.765 are the noise's own 4th and 96th percentiles
             // (twice as large on a rim that thins out: small ones drew a lace of dots on it)
@@ -466,7 +469,7 @@ namespace PSXRacing
             var now = aCurrent ? mapA : mapB;
             if (now != null) Shader.SetGlobalTexture(idMap, now);
             if (range != null) Shader.SetGlobalTexture(idRange, range);
-            if (fineEdges && detail != null) Shader.SetGlobalTexture(idFineTex, detail);
+            if (Edged && detail != null) Shader.SetGlobalTexture(idFineTex, detail);
         }
 
         static double lastScene; static bool haveScene;
@@ -586,7 +589,7 @@ namespace PSXRacing
             mat.SetVector(idPhase, new Vector4(ph.x, ph.y, 0f, Mathf.Max(CalmBlend, 1f / (turns + 1f))));
             mat.SetVector(idMove, new Vector4(move.x, 0f, move.z, reset ? 1f : 0f));
             Shader.SetGlobalVector(idHere, new Vector4(eye.x - placeEye.x + field.x - placeWind.x, 0f, eye.z - placeEye.z + field.y - placeWind.y, 1f));
-            if (fineEdges) Shader.SetGlobalVector(idDrift, new Vector4(placeEye.x + placeWind.x, rise, placeEye.z + placeWind.y, 0f));
+            if (Edged) Shader.SetGlobalVector(idDrift, new Vector4(placeEye.x + placeWind.x, rise, placeEye.z + placeWind.y, 0f));
             Graphics.ExecuteCommandBuffer(aCurrent ? cbIntoB : cbIntoA);
             aCurrent = !aCurrent;
             Show();
@@ -622,7 +625,7 @@ namespace PSXRacing
             // field at xz + wind), so last frame's cloud is a wind step back.
             mat.SetVector(idMove, new Vector4(move.x + dw.x, 0f, move.z + dw.y, reset ? 1f : 0f));
             Shader.SetGlobalVector(idEye, new Vector4(eye.x, eye.y, eye.z, 0f));
-            if (fineEdges) Shader.SetGlobalVector(idDrift, new Vector4(eye.x + wind.x, rise, eye.z + wind.y, 0f));
+            if (Edged) Shader.SetGlobalVector(idDrift, new Vector4(eye.x + wind.x, rise, eye.z + wind.y, 0f));
             Graphics.ExecuteCommandBuffer(aCurrent ? cbIntoB : cbIntoA);
             aCurrent = !aCurrent;
             Show();
