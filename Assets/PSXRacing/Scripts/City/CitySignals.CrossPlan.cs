@@ -86,7 +86,8 @@ namespace PSXRacing.City
                     a.today = walks && armOk && !CpLoop(e) && CrosswalkFits(map, trims, e, n); a.narrow = walks && armOk && !a.today && !CpLoop(e) && DotNarrowFits(map, trims, e, n);
                     if (e.tunnel || e.link || e.cls >= 5 || e.length < 6f || trims.Internal(ei)) continue;                    // (a ramp, a freeway: the rule's answer stands, none)
                     // where the arm has no mouth of its own (clipped onto a host, or its half ends on the crossing road): the first place clear of every other road here
-                    if ((trims.BranchAt(e, n) >= 0 && !CityMeshes.MpHalfArm(map, trims, e, n)) || !trims.patch[n] || m < 0.5f) a.mouth = m = CpClear(map, ns, a, m);
+                    if ((trims.BranchAt(e, n) >= 0 && !CityMeshes.MpHalfArm(map, trims, e, n)) || !trims.patch[n] || m < 0.5f) { float was = m; a.mouth = m = CpClear(map, ns, a, m); if (m < 0f && OneMouthOn) a.mouth = m = CpClear(map, ns, a, was, true); }   // (LANES-144) a slip lane that runs beside the arm all the way does not take its crosswalk (East Woodlawn Road at South Boulevard)
+                    if (gapSay && m < 0f) Debug.Log($"[Arm] n{n} e{ei} {e.name}: no place clear of the other roads, {e.length:0} m long, record {(cpPlan != null && cpPlan.TryGetValue((int)a.key, out var ar) ? ar.state : 0)}");
                     if (m < 0f) continue;
                     float s3 = Mathf.Clamp(atA ? m + 3f : e.length - m - 3f, 0f, e.length); LineModel.Extents(e, s3, out float em, out float ep); a.el = atA ? ep : em; a.er = atA ? em : ep;
                     a.P = CpAt(a, m); a.u = e.TangentAt(s3) * dir; a.r = new Vector2(a.u.y, -a.u.x); a.room = e.length - (atA ? trims.atB[ei] : trims.atA[ei]); L.Add(a);
@@ -110,6 +111,7 @@ namespace PSXRacing.City
                     // one half's mouth stands far behind the other's where a slip or a side road opens on it: on a patch the line runs over that mouth, where the half's own middle and inner side are clear
                     used[tw] = true; var b = L[tw]; CpIn1(map, ns, ref a, b.P); CpIn1(map, ns, ref b, a.P);
                     if (CityMeshes.MouthPlanOn && !warrant) { var a0 = a; if (!CpInner(map, trims, ns, inCluster, root, ref a, b)) CpInner(map, trims, ns, inCluster, root, ref b, a0); }
+                    if (gapSay) { string W(CpArm z) => $"e{z.e.index} n{z.node} {(z.arrives ? "in" : "out")} mouth {z.mouth:0.0} plan {(cpPlan != null && cpPlan.TryGetValue((int)z.key, out var r) ? r.state + " " + r.d0.ToString("0.0") : "-")}"; Debug.Log($"[Pair] n{root} {a.e.name}: {W(a)} | {W(b)}"); }
                     CpLine(map, new[] { a, b }, warrant); if (!warrant) ScPaired(a, b); if (CpBetweenOn && CityMeshes.MouthPlanOn && !warrant) CpBetween(map, trims, ns, inCluster, root, a, b);
                 }
                 else CpLine(map, new[] { a }, warrant);
@@ -174,7 +176,7 @@ namespace PSXRacing.City
             if (a.mouth - m < 4f) return; Cp.over++; a.mouth = m; a.P = CpAt(a, m);
         }
         /// <summary>How far out an arm without a mouth of its own is clear of every other road at the junction (-1: nowhere within 25 m).</summary>
-        static float CpClear(CityMap map, List<int> ns, CpArm a, float from)
+        static float CpClear(CityMap map, List<int> ns, CpArm a, float from, bool noSlips = false)
         {
             float half = a.e.HalfMax;
             for (float d = Mathf.Max(from, 0.5f); d <= 25f && d < a.e.length - 4f; d += 0.5f)
@@ -184,7 +186,7 @@ namespace PSXRacing.City
                 {
                     foreach (int oi in map.nodeEdges[n])
                     {
-                        var o = map.edges[oi]; if (o.index == a.e.index || o.a == o.b || (o.name == a.e.name && !string.IsNullOrEmpty(o.name) && Mathf.Abs(Vector2.Dot(o.TangentAt(o.a == n ? 0f : o.length), t)) > 0.8f)) continue;
+                        var o = map.edges[oi]; if (o.index == a.e.index || o.a == o.b || noSlips && o.link || (o.name == a.e.name && !string.IsNullOrEmpty(o.name) && Mathf.Abs(Vector2.Dot(o.TangentAt(o.a == n ? 0f : o.length), t)) > 0.8f)) continue;
                         if (CityMeshes.CpDistTo(o, p) < o.HalfMax + 0.3f || CityMeshes.CpDistTo(o, p + r * half) < o.HalfMax + 0.3f || CityMeshes.CpDistTo(o, p - r * half) < o.HalfMax + 0.3f) { ok = false; break; }
                     }
                     if (!ok) break;

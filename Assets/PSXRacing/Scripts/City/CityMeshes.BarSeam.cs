@@ -45,7 +45,42 @@ namespace PSXRacing.City
 
         /// <summary>(LANES-144: the dark specks in the middle of South Boulevard at Woodlawn) What is laid beside or between roads with a road's own asphalt - the wedge between two halves, a median's sheet - wears what
         /// that road wears HERE: inside the junction and out to the stop line the junction's.</summary>
-        static Surface OaOf(CityMap map, Trims t, CityMap.Edge e, Vector2 p) => OneAsphaltOn ? SpSurfaceAt(map, t, e, CityRail.ArcAt(e, p)) : SurfaceOf(e, false);
+        static Surface OaOf(CityMap map, Trims t, CityMap.Edge e, Vector2 p) => !OneAsphaltOn ? SurfaceOf(e, false) : SgAt(map, t, e, p, out var s) ? s : SpSurfaceAt(map, t, e, CityRail.ArcAt(e, p));
+
+        // ONE JUNCTION, ONE ASPHALT, ALSO BESIDE ITS ROADS: the floor of a signal is what lies between its arms' lines of change. A wedge between two halves or a median's sheet there belongs to a road that may end
+        // short of the place or run past it (South Boulevard at Woodlawn: a dark spike and dark crumbs in the middle of the junction), so the place itself is asked: inside the lines the junction's, behind an arm's the arm's.
+        sealed class SgFloor { public Surface fan; public List<Vector2> hull; public readonly List<BsCut> arms = new List<BsCut>(6); public Vector2 lo, hi; }
+        static Trims sgFor; static readonly Dictionary<int, SgFloor> sgOf = new Dictionary<int, SgFloor>();
+        static bool SgAt(CityMap map, Trims t, CityMap.Edge e, Vector2 p, out Surface s)
+        {
+            s = Surface.AsphaltNew; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null) return false; if (!ReferenceEquals(sgFor, t)) SgBuild(map, t);
+            for (int end = 0; end < 2; end++)
+            {
+                if (!sgOf.TryGetValue(end == 0 ? e.a : e.b, out var g) || p.x < g.lo.x || p.y < g.lo.y || p.x > g.hi.x || p.y > g.hi.y) continue;
+                foreach (var q in g.arms) { var d = p - q.p; float y = Vector2.Dot(d, q.u), x = Vector2.Dot(d, q.r); if (y > 0f && x < q.rr && x > -q.l) { s = q.own; return y < 25f; } }
+                if (JunctionOutline.InPoly(g.hull, p)) { s = g.fan; return true; }
+            }
+            return false;
+        }
+        static void SgBuild(CityMap map, Trims t)
+        {
+            sgFor = t; sgOf.Clear();
+            foreach (var j in CitySignals.All(map, t))
+            {
+                if (!j.signal || j.nodes == null || j.nodes.Length == 0) continue; var g = new SgFloor { fan = FanSurface(map, t, j.nodes[0]) }; if (!BsAsphalt((int)g.fan)) continue; bool one = true; foreach (int n in j.nodes) one &= FanSurface(map, t, n) == g.fan; if (!one) continue; var pts = new List<Vector2>(16);
+                foreach (int n in j.nodes) foreach (int ei in map.nodeEdges[n])
+                {
+                    var e = map.edges[ei]; if (e.a == e.b || e.link || t.Internal(ei)) continue; bool atA = e.a == n; if (System.Array.IndexOf(j.nodes, atA ? e.b : e.a) >= 0) continue; SpSeamAt(map, t, e, out _);
+                    float trim = t.TrimAt(e, n), d = spSeamFar.TryGetValue(((long)ei << 1) | (atA ? 0L : 1L), out float f) && f <= SpSeamFar2M ? f : trim; if (!BarSeamOn) d = Mathf.Max(d, trim); d = Mathf.Clamp(d, 0.5f, e.length); float s = atA ? d : e.length - d;
+                    var u = e.TangentAt(s) * (atA ? 1f : -1f); var r = new Vector2(u.y, -u.x); var p = e.PointAt(s); LineModel.Extents(e, s, out float em, out float ep); float l = atA ? ep : em, rr = atA ? em : ep; pts.Add(p + r * rr); pts.Add(p - r * l); var own = SurfaceOf(e, false);
+                    g.arms.Add(new BsCut { p = p, u = u, r = r, l = l + 1f, rr = rr + 1f, own = BsAsphalt((int)own) ? own : g.fan });
+                }
+                if (pts.Count < 4) continue; pts.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y)); var h = new List<Vector2>(pts.Count + 1);
+                for (int pass = 0; pass < 2; pass++) { int k0 = h.Count; for (int i = 0; i < pts.Count; i++) { var q = pts[pass == 0 ? i : pts.Count - 1 - i]; while (h.Count >= k0 + 2) { var a = h[h.Count - 2]; var b = h[h.Count - 1]; if ((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x) > 0f) break; h.RemoveAt(h.Count - 1); } h.Add(q); } h.RemoveAt(h.Count - 1); }
+                if (h.Count < 3) continue; g.hull = h; g.lo = new Vector2(float.MaxValue, float.MaxValue); g.hi = -g.lo; foreach (var q in h) { g.lo = Vector2.Min(g.lo, q); g.hi = Vector2.Max(g.hi, q); } g.lo -= Vector2.one * 26f; g.hi += Vector2.one * 26f; foreach (int n in j.nodes) sgOf[n] = g;
+            }
+        }
+        static Surface SgOr(CityMap map, Trims t, CityMap.Edge e, Vector3 p, Surface other) => OneAsphaltOn && BsAsphalt((int)other) && SgAt(map, t, e, new Vector2(p.x, p.z), out var s) ? s : other;
 
         /// <summary>(tools) Every arm of every signal: where its own asphalt begins, metres out from the node, against the junction's stop line there, and for a divided road how far the two halves' seams stand apart along the road (0: one straight cut).
         /// Columns: edge, node, junction, street, way, same (no change of asphalt) or seam, seam_m, stop_m (-1 none), mouth_m, step_m (-1 no other half), the other half, x, z.</summary>
