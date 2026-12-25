@@ -47,7 +47,7 @@ namespace PSXRacing.City
         const float SwapEveryS = 1.0f;
         /// <summary>A rebuild uploads this many vertices a frame into the
         /// mesh not being drawn, then the two swap.</summary>
-        const int UploadVertsPerFrame = 16384;
+        static int UploadVertsPerFrame => CityFarMesh.PartVerts;   // (16,384)
 
         CityMap map;
         CityMeshes.Trims trims;
@@ -179,7 +179,7 @@ namespace PSXRacing.City
             }
             cp.front = new Mesh { name = "CityProxies A", hideFlags = HideFlags.DontSave };
             cp.back = new Mesh { name = "CityProxies B", hideFlags = HideFlags.DontSave };
-            cp.front.MarkDynamic(); cp.back.MarkDynamic();
+            CityFarMesh.Made(cp.front); CityFarMesh.Made(cp.back);   // (perf3-1225: every write to the two meshes goes through CityFarMesh, outside the bake)
             // (perf3-1225) room for the largest view at once, here behind the loading screen, instead of each buffer
             // made anew, twice as large, in a frame of the drive (CityStandUp.FarRoom; 0: as they need it)
             if (CityStandUp.FarRoom && Application.isPlaying && CityStandUp.FarRoomVerts > 0)
@@ -452,6 +452,7 @@ namespace PSXRacing.City
             var w = System.Diagnostics.Stopwatch.StartNew();
             if (v > capV) { capV = Mathf.NextPowerOfTwo(v); m.SetVertexBufferParams(capV, CityMeshes.ProxyLayout); }
             if (i > capI) { capI = Mathf.NextPowerOfTwo(i); m.SetIndexBufferParams(capI, IndexFormat.UInt32); }
+            CityFarMesh.Sized(m, capV, capI);
             if (Application.isPlaying)
                 Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[CityProxies] {0}: room for {1} vertices and {2} indices (needed {3} and {4}), {5:0.0} ms", m.name, capV, capI, v, i, w.Elapsed.TotalMilliseconds);
         }
@@ -464,14 +465,14 @@ namespace PSXRacing.City
                 var c = next[nextAt++];
                 if (c.v.Length > 0 && nextSlots.Count > 0)
                 {
-                    back.SetVertexBufferData(c.v, 0, nextVBase, c.v.Length, 0, Quiet);
+                    CityFarMesh.Vertices(back, c.v, nextVBase, Quiet);
                     foreach (int s in nextSlots)
                     {
                         var src = c.t[s];
                         if (src == null || src.Length == 0) continue;
                         if (idxScratch.Length < src.Length) idxScratch = new int[Mathf.NextPowerOfTwo(src.Length)];
                         for (int k = 0; k < src.Length; k++) idxScratch[k] = src[k] + nextVBase;
-                        back.SetIndexBufferData(idxScratch, 0, nextIBase[s] + nextIRun[s], src.Length, Quiet);
+                        CityFarMesh.Indices(back, idxScratch, nextIBase[s] + nextIRun[s], src.Length, Quiet);
                         nextIRun[s] += src.Length;
                     }
                 }
@@ -502,7 +503,7 @@ namespace PSXRacing.City
                 }
                 for (int i = nextSlots.Count; i < subs; i++)
                     subDesc[i] = new SubMeshDescriptor(0, 0, MeshTopology.Triangles);
-                back.SetSubMeshes(subDesc, 0, subs, Quiet);
+                CityFarMesh.Ranges(back, subDesc, subs, Quiet);
                 back.bounds = new Bounds(Vector3.zero, Vector3.one * 1e5f);
             }
             var oldShown = new HashSet<long>(shown);
@@ -556,6 +557,7 @@ namespace PSXRacing.City
         void OnDestroy()
         {
             foreach (var k in shown) SetChunkA(k, false);
+            CityFarMesh.Drop(front); CityFarMesh.Drop(back);
             if (front != null) Kill(front);
             if (back != null) Kill(back);
             foreach (var set in mats) if (set != null) foreach (var m in set) if (m != null) Kill(m);

@@ -10,7 +10,7 @@ namespace PSXRacing
     public static class CityStandUp
     {
         /// <summary>What each is when nobody says otherwise, and the default of its LAB row.</summary>
-        public static readonly bool CookOnceStandard = true, ReadOnceStandard = true, SmallStepsStandard = false, FarRoomStandard = false;
+        public static readonly bool CookOnceStandard = true, ReadOnceStandard = true, SmallStepsStandard = false, FarRoomStandard = false, FarStreamStandard = false;
 
         static bool Pick(string name, bool standard)
         {
@@ -48,5 +48,11 @@ namespace PSXRacing
         public static bool FarRoom = Pick("PSX_FARROOM", FarRoomStandard);
         /// <summary>The room, vertices and indices (rounded up to a power of two). NOT MEASURED YET.</summary>
         public static int FarRoomVerts = 1 << 19, FarRoomIndices = 1 << 20;
+
+        /// <summary>THE FAR BUILDINGS GO TO THE CARD PART BY PART, in the frame that writes each part, instead of the whole
+        /// mesh in the one frame that first draws it: about 10 ms longer, some 25 times a minute, while he drives through
+        /// Uptown (CityFarMesh). Off until the card has shown the same picture and the shorter frames. "farroom" makes that
+        /// one frame longer without this. PSX_FARSTREAM=1 / 0, LAB "farstream".</summary>
+        public static bool FarStream = Pick("PSX_FARSTREAM", FarStreamStandard);
     }
 }
