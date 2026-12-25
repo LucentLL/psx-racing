@@ -4922,9 +4922,10 @@ namespace PSXRacing.LifeSim
                 new Vector2(MenuKit.ColLeft(sortX, ctlW + 40f), y),
                 new Vector2(ctlW + 40f, 38f),
                 () => { debugCarByHp = !debugCarByHp; debugCarPage = 0; Rebuild(); }, 14);
-            MenuKit.Button(body, "BACK", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColRight(ColR, ctlW), y), new Vector2(ctlW, 38f),
-                () => { tab = "garage"; Rebuild(); }, 14);
+            if (!house)   // (the house has its own < BACK over every page: two of them stood on this one)
+                MenuKit.Button(body, "BACK", new Vector2(0.5f, 1f),
+                    new Vector2(MenuKit.ColRight(ColR, ctlW), y), new Vector2(ctlW, 38f),
+                    () => { tab = "garage"; Rebuild(); }, 14);
             y -= 46f;
 
             const float RowH = 36f, RowPitch = 42f;
