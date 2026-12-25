@@ -14,7 +14,9 @@ namespace PSXRacing.EditorTools
     /// (<c>key_part_Panel.obj</c>, and a lid's own clear cover), the covers on
     /// Body alone (<c>key_covers_open.obj</c>), the hinges, the Engine_Mount and
     /// the Kit_ empties on its def. A shell without the file bakes exactly as
-    /// before (every field left empty).
+    /// before (every field left empty). DAMAGE-1224: a pop-up shell also gets
+    /// its open body with the lamps raised (<c>key_open_up.obj</c>), and the
+    /// loose panels (`loose`: bumpers, fenders) their two mounts.
     ///
     /// THE FRAME. The baker keeps the OBJ frame as Unity imports it (bodyYaw
     /// is applied at runtime on the root): Unity's OBJ importer negates x. So a
@@ -31,7 +33,7 @@ namespace PSXRacing.EditorTools
             public string key;
             public float scale;
             public int doors, trisClosed, trisOpenOnly;
-            public PanelJ[] panels;
+            public PanelJ[] panels, loose;
             public bool hasMount;
             public MountJ mount;
             public KitJ[] kits;
@@ -40,7 +42,7 @@ namespace PSXRacing.EditorTools
         [Serializable] class PanelJ
         {
             public string name, file, coverFile;
-            public float[] origin, axis, boundsMin, boundsMax;
+            public float[] origin, axis, boundsMin, boundsMax, mountA, mountB;
             public float openDeg;
         }
         [Serializable] class MountJ
@@ -63,9 +65,15 @@ namespace PSXRacing.EditorTools
         /// <summary>The synthetic 5A test cars (tools/carmodels/test): baked into
         /// <see cref="TestDir"/>, never into the catalog.</summary>
         public static readonly string[] TestKeys = { "test5a_2door", "test5a_4door" };
+        /// <summary>A stand-in cut out of a real pop-up body (tools/carmodels/test/cut_standin.mjs): every panel name, two
+        /// lamp states. Its files are made when a test wants them and are not in the repository.</summary>
+        public const string CutKey = "test5a_popup";
 
         /// <summary>Bake the synthetic test cars (batch).</summary>
-        public static void BakeTestCars()
+        public static void BakeTestCars() => BakeTestCars(TestKeys);
+
+        /// <summary>...or these.</summary>
+        public static void BakeTestCars(params string[] keys)
         {
             log.Clear();
             var shader = Shader.Find("PSX/CarPaint");
@@ -73,7 +81,7 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(TestDir);
             Directory.CreateDirectory(MatDir);
             Directory.CreateDirectory(GenDir);
-            foreach (var k in TestKeys)
+            foreach (var k in keys)
             {
                 if (!File.Exists(ModelDir + "/" + k + "/" + k + ".obj")) { log.Add($"FAIL {k}: not exported (node export_models.mjs {k})"); continue; }
                 var model = new CarModelLibrary.Model { key = k, name = "TEST CAR " + k, handOnly = true, widthMm = 1700 };
@@ -94,16 +102,16 @@ namespace PSXRacing.EditorTools
 
         static void BakeOpeningParts(CarModelDef d, string dir, string key, Mesh bodyMesh)
         {
-            d.bodyOpenMesh = null; d.lampsUpOpenMesh = null; d.openingParts = null; d.coverOpenMesh = null;
+            d.bodyOpenMesh = null; d.openingParts = null; d.coverOpenMesh = null;
             d.hasEngineMount = false; d.engineMountPos = Vector3.zero; d.engineMountRot = Quaternion.identity;
             d.engineLayout = EngineLayout.Unknown; d.engineClearBox = null; d.engineDownpipe = Vector3.zero;
             d.engineDownpipeSide = 0; d.kitMounts = null;
+            d.bodyOpenUpMesh = null; d.coverOpenUpMesh = null; d.looseParts = null;
             string jp = dir + "/" + key + "_parts.json";
             if (!File.Exists(jp)) return;
-            // refused (carparts decision 13): the lens variant. A pop-up shell needs its open body with the lamps raised too
-            if (d.lensBodyMesh != null || (d.lampsUpMesh != null && !File.Exists(dir + "/" + key + "_lampsup_open.obj")))
+            if (d.lensBodyMesh != null)
             {
-                log.Add($"REFUSED {key}: opening parts on a lens-variant shell, or on a pop-up shell without {key}_lampsup_open.obj, are not baked");
+                log.Add($"REFUSED {key}: opening parts on a lens-variant shell are not baked");
                 return;
             }
             var j = JsonUtility.FromJson<PartsJson>(File.ReadAllText(jp));
@@ -114,9 +122,11 @@ namespace PSXRacing.EditorTools
             }
             var open = Obj(key + "_open");
             if (open == null) throw new Exception(key + ": " + key + "_open.obj missing beside " + key + "_parts.json");
-            var parts = new List<CarModelDef.OpeningPart>();
+            // a car with pop-up lamps that opens needs both of its open bodies: one missing would put the lamps down
+            var openUp = d.lampsUpMesh != null ? Obj(key + "_open_up") : null;
+            if (d.lampsUpMesh != null && openUp == null) throw new Exception(key + ": pop-up lamps, but no " + key + "_open_up.obj");
             float worst = 0f;
-            foreach (var p in j.panels)
+            CarModelDef.OpeningPart Read(PanelJ p)
             {
                 var m = Obj(p.file);
                 if (m == null) throw new Exception(key + ": " + p.file + ".obj missing");
@@ -126,20 +136,24 @@ namespace PSXRacing.EditorTools
                 float off = Mathf.Max((m.bounds.min - want.min).magnitude, (m.bounds.max - want.max).magnitude);
                 worst = Mathf.Max(worst, off);
                 if (off > 0.001f) throw new Exception($"{key}: {p.name} imported {m.bounds.min}..{m.bounds.max}, the JSON (x negated) says {want.min}..{want.max}: the frame is not the one assumed");
-                parts.Add(new CarModelDef.OpeningPart
+                bool two = p.mountA != null && p.mountA.Length == 3 && p.mountB != null && p.mountB.Length == 3;
+                return new CarModelDef.OpeningPart
                 {
                     name = p.name, mesh = m, pivot = ObjPoint(p.origin), axis = ObjAxis(p.axis).normalized, openDeg = p.openDeg,
                     coverMesh = string.IsNullOrEmpty(p.coverFile) ? null : Obj(p.coverFile),
-                });
+                    mountA = two ? ObjPoint(p.mountA) : Vector3.zero, mountB = two ? ObjPoint(p.mountB) : Vector3.zero,
+                };
             }
+            var parts = (j.panels ?? new PanelJ[0]).Select(Read).ToList();
+            var loose = (j.loose ?? new PanelJ[0]).Select(Read).ToList();
+            foreach (var p in loose)
+                if ((p.mountB - p.mountA).sqrMagnitude < 0.04f) throw new Exception($"{key}: {p.name}'s two mounts are the same place");
             d.bodyOpenMesh = open;
-            if (d.lampsUpMesh != null)
-            {
-                d.lampsUpOpenMesh = Obj(key + "_lampsup_open");
-                if (d.lampsUpOpenMesh == null) throw new Exception(key + ": " + key + "_lampsup_open.obj did not import");
-            }
+            d.bodyOpenUpMesh = openUp;
             d.openingParts = parts.ToArray();
+            d.looseParts = loose.ToArray();
             d.coverOpenMesh = Obj(key + "_covers_open");
+            d.coverOpenUpMesh = openUp != null ? Obj(key + "_covers_open_up") : null;
             if (j.hasMount && j.mount != null && j.mount.origin != null && j.mount.origin.Length == 3)
             {
                 d.hasEngineMount = true;
@@ -163,6 +177,8 @@ namespace PSXRacing.EditorTools
                     name = k.name, pos = ObjPoint(k.origin), rot = Quaternion.Euler(0f, -k.yawDeg, 0f),
                 }).ToArray();
             log.Add($"{key,-13} OPENING PARTS: {string.Join(", ", parts.Select(p => $"{p.name} {p.mesh.triangles.Length / 3}t {p.openDeg:0}deg" + (p.coverMesh != null ? " +cover" : "")))}; " +
+                    (loose.Count > 0 ? "LOOSE: " + string.Join(", ", loose.Select(p => $"{p.name} {p.mesh.triangles.Length / 3}t")) + "; " : "") +
+                    (openUp != null ? $"open body with the lamps up {openUp.triangles.Length / 3}t; " : "") +
                     $"open body {open.triangles.Length / 3}t vs closed {bodyMesh.triangles.Length / 3}t; closed set {j.trisClosed}t, open-only {j.trisOpenOnly}t ({j.doors}-door); " +
                     $"kits {(d.kitMounts != null ? string.Join("+", d.kitMounts.Select(k => k.name)) : "none")}; frame check worst {worst * 1000f:0.00} mm");
         }

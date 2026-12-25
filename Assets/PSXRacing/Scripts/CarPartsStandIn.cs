@@ -62,11 +62,12 @@ namespace PSXRacing
         /// <summary>The stand-in for this shell, or null (not its shell, or off).</summary>
         public static CarModelDef For(CarModelDef real)
         {
-            if (!On || real == null || real.key != ActiveKey || real.HasPopUps || real.bodyMesh == null) return null;
+            if (!On || real == null || real.key != ActiveKey || real.bodyMesh == null) return null;
             if (standIn != null && standInFrom == real && (standIn.bodyOpenMesh != null) == TestOpenBody) return standIn;
             Forget();
             standIn = Build(real);
             standInFrom = real;
+            real.partsFrom = standIn;
             return standIn;
         }
 
@@ -78,6 +79,8 @@ namespace PSXRacing
             if (standIn == null) return;
             foreach (var op in standIn.openingParts) if (op.mesh != null) Object.DestroyImmediate(op.mesh);
             if (standIn.bodyOpenMesh != null) Object.DestroyImmediate(standIn.bodyOpenMesh);
+            if (standIn.bodyOpenUpMesh != null) Object.DestroyImmediate(standIn.bodyOpenUpMesh);
+            if (standInFrom != null) standInFrom.partsFrom = null;
             Object.DestroyImmediate(standIn.gameObject);
             standIn = null;
             standInFrom = null;
@@ -97,6 +100,7 @@ namespace PSXRacing
             s.key = d.key;
             s.displayName = "STAND-IN " + d.key;
             s.bodyMesh = d.bodyMesh;
+            s.lampsUpMesh = d.lampsUpMesh;
             s.bodyYaw = d.bodyYaw;
             s.bodyYOffset = d.bodyYOffset;
             s.bodyZOffset = d.bodyZOffset;
@@ -113,6 +117,12 @@ namespace PSXRacing
                 s.bodyOpenMesh = Object.Instantiate(d.bodyMesh);
                 s.bodyOpenMesh.name = d.bodyMesh.name + "_TESTOPEN";
                 s.bodyOpenMesh.hideFlags = HideFlags.HideAndDontSave;
+                if (d.lampsUpMesh != null)
+                {
+                    s.bodyOpenUpMesh = Object.Instantiate(d.lampsUpMesh);
+                    s.bodyOpenUpMesh.name = d.lampsUpMesh.name + "_TESTOPEN";
+                    s.bodyOpenUpMesh.hideFlags = HideFlags.HideAndDontSave;
+                }
             }
 
             // ---- the car's frame (+Z out of the nose, +X right, y 0 on the

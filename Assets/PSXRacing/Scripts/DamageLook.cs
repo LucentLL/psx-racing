@@ -117,6 +117,7 @@ namespace PSXRacing
             car = c;
             ledger = L;
             body = c.GetComponent<CarBody>();
+            if (body != null) CrashBody.Warm(body.Def);   // DAMAGE-1224
             lights = c.GetComponentInChildren<CarLights>(true);
             temp = c.GetComponent<EngineTemp>();
             carId = L != null ? L.CarId : "";
@@ -156,6 +157,7 @@ namespace PSXRacing
                 em.rateOverTime = 0f;
                 look.steam.Clear();
             }
+            look.bentSig = -1; look.Bend(float.PositiveInfinity);
             look.Push();
             look.nextRead = Time.time + 0.2f;
             look.nextPush = Time.time + 2f;
@@ -213,7 +215,10 @@ namespace PSXRacing
 
         /// <summary>VIEW-1220: the look as it stood at game time <paramref name="upTo"/> - the car's own rows
         /// (it came out with them) and this drive's incidents struck by then (Incident.t0).</summary>
-        public static Look Read(List<CarFault> rows, DamageLedger L, float upTo)
+        public static Look Read(List<CarFault> rows, DamageLedger L, float upTo) => Read(rows, L != null ? L.incidents : null, upTo);
+
+        /// <summary>DAMAGE-1224: the same from a list of incidents (a traffic car's own book, CrashTraffic).</summary>
+        public static Look Read(List<CarFault> rows, List<Incident> incidents, float upTo)
         {
             var k = new Look();
             bool barF = false, barR = false, barF2 = false, barR2 = false;
@@ -230,8 +235,8 @@ namespace PSXRacing
                     Fold(ref k, f.id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.mag);
                     DamageGlass.Fold(ref k, f.id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.hitMps, f.hitId);
                 }
-            if (L != null)
-                foreach (var inc in L.incidents)
+            if (incidents != null)
+                foreach (var inc in incidents)
                 {
                     if (inc.t0 > upTo) continue;
                     foreach (var r in inc.outcome.rows)
@@ -264,6 +269,8 @@ namespace PSXRacing
             bool inReplay = ReplayInTime && RaceReplay.DriveClock(out upTo);
             if (!inReplay) upTo = float.PositiveInfinity;
             if (inReplay != wasInReplay) { wasInReplay = inReplay; nextRead = 0f; }
+            int shape = (ledger != null ? ledger.ShapeVersion : 0) + CrashShape.Flips * 1000;   // DAMAGE-1224: a new dent shows at once
+            if (shape != seenShape) { seenShape = shape; nextRead = 0f; }
             if (inReplay || now >= nextRead)
             {
                 nextRead = now + 0.2f;
@@ -273,6 +280,7 @@ namespace PSXRacing
                 if (!SrsOn) Now.bags = 0;
                 if (bodyOnly) { Now.lampOut = 0; Now.bags = 0; Now.radStage = 0; }
                 bool changed = !pushedOnce || !Same(Now, pushed);
+                if (Bend(upTo)) changed = true;
                 if (changed || now >= nextPush) { Push(); nextPush = now + 2f; }
                 if (Now.bags > 0 && bagsPlaced == 0) PlaceBags();
                 else if (inReplay && Now.bags == 0 && bagsPlaced > 0) TakeBagsBack();
@@ -287,6 +295,26 @@ namespace PSXRacing
                 else if (BodyOn && Now.roof > 0f && crack == null) PlaceCrack();
             }
             Steam();
+        }
+
+        // ---- DAMAGE-1224 (CrashShape, LAB "crashbody"): the body's own shape
+        int seenShape, bentSig;
+        bool bentShown;
+        readonly List<Dent> dents = new List<Dent>();
+
+        /// <summary>The car's dents as they stand at <paramref name="upTo"/>; true when they changed.</summary>
+        bool Bend(float upTo)
+        {
+            if (!CrashShape.On && bentSig == 0) return false;
+            var s = LifeSimManager.State;
+            var owned = s != null && !string.IsNullOrEmpty(carId) ? s.FindCar(carId) : null;
+            var bx = body != null ? body.box : null;
+            CrashShape.DentsOf(owned, ledger != null ? ledger.incidents : null, upTo, bx != null ? bx.size * 0.5f : new Vector3(0.9f, 0.65f, 2.2f), dents);
+            if (!BodyOn) dents.Clear();
+            int sig = dents.Count == 0 ? 0 : CrashBody.Signature(dents);
+            if (sig == bentSig) return false;
+            bentSig = sig;
+            return true;
         }
 
         static bool Same(Look a, Look b) =>
@@ -343,6 +371,13 @@ namespace PSXRacing
                            bt.forward, bt.right, bt.up, seed, cabin, body != null ? body.Def : null);
                 // round 2: this wheel's rash (the block turns with the wheel)
                 if (wi >= 0) WheelScuff.Write(r, Now.rash[wi], Now.rashSeed[wi], car.WheelRadiusOf(wi));
+            }
+            // DAMAGE-1224: the bent body (the shared mesh while there is no dent); rest pose, as the blocks above
+            if ((CrashShape.On || dents.Count > 0 || bentShown) && body != null && body.bodyFilter != null && bx != null)
+            {
+                Matrix4x4 bl = body.bodyFilter.transform.localToWorldMatrix;
+                CrashBody.Apply(body.bodyFilter, CrashShape.ToBox(bt, bx.center, root != null ? restM * bl : bl), dents, ledger != null && (ledger.Acts || bodyOnly && car.GetComponent<AIDriver>() == null), false, body.Def);
+                bentShown = dents.Count > 0;
             }
             // round 3: the cockpit model through a shattered pane (DamageCabin)
             DamageCabin.ForCar(car, body, Now);

@@ -800,6 +800,9 @@ namespace PSXRacing.LifeSim
         public int hitId;
         /// <summary>What it cost to put right (R2b+), and who did it.</summary>
         public int cost, who;
+        /// <summary>DAMAGE-1224: the shape it left on the body (CrashShape), drawn while a panel row of its zone stands.
+        /// Empty in a save from before, or with the LAB row "crashbody" off.</summary>
+        public List<Dent> dents = new List<Dent>();
     }
 
     /// <summary>A repair in progress. Resolved by the daily rollover when

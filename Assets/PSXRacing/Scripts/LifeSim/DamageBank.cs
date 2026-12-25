@@ -38,6 +38,8 @@ namespace PSXRacing.LifeSim
             public float injScore;
             public string what = "";
             public List<RowRec> rows = new List<RowRec>();
+            /// <summary>DAMAGE-1224: the shape of its blows (CrashShape); empty in an older file.</summary>
+            public List<Dent> dents = new List<Dent>();
         }
 
         [Serializable] public class DamageFile
@@ -84,6 +86,7 @@ namespace PSXRacing.LifeSim
             };
             foreach (var row in o.rows)
                 r.rows.Add(new RowRec { id = row.id, stage = row.stage, mag = row.mag, zone = row.zone, side = row.side, corner = row.corner });
+            if (inc.dents != null) foreach (var d in inc.dents) if (d.Solid) r.dents.Add(d);
             return r;
         }
 
@@ -251,6 +254,7 @@ namespace PSXRacing.LifeSim
             if (car.history == null) car.history = new List<CarEvent>();
             if (car.faults == null) car.faults = new List<CarFault>();
             if (car.history.Exists(e => e != null && e.hitId == r.hitId)) return false;
+            CrashShape.Prune(car);   // DAMAGE-1224: what was repaired since stays straight
             int valueBefore = CrashFates.WriteOffOn ? CarMarket.CarValue(car) : 0;   // R1c-A: what it was worth before
             int day = s != null ? s.day : 0;
             float odo = car.odoMiles;
@@ -304,6 +308,7 @@ namespace PSXRacing.LifeSim
             car.history.Add(new CarEvent
             {
                 day = day, odo = odo, kind = r.kind, zone1 = r.zone, corner1 = r.corner + 1, dv = r.dv, hitId = r.hitId,
+                dents = r.dents != null ? new List<Dent>(r.dents) : new List<Dent>(),
             });
             while (car.history.Count > HistoryMax) car.history.RemoveAt(0);
             return true;

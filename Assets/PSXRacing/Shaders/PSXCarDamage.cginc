@@ -29,6 +29,20 @@ float4 _PSXWheelRash;
 // DAMAGE-1219 global (DamageSides.PushGlobal): the rim's rash reads and a gouged wheel is bent; 0 = before
 float _PSXDmgSides;
 
+// DAMAGE-1224 (Scripts/Crash, LAB "crashbody"): 1 on a car whose body mesh is its own bent copy. Its vertices already
+// stand where the blow put them; TEXCOORD3 has each one's rest place (xyz: the glass, the lamps, the snow and the drops
+// keep to it) and how scraped it is (w). The zone push and the zone folds below then stay out of it. 0 (unset) = before.
+float _PSXDentOn;
+static float psxDentScrape = 0.0;   // the pixel's w, set by the paint's frag
+// how far a turned face is drawn by its own facet: creased steel, not a smooth cloth
+#define DENT_FACET 0.30
+float4 _PSXDentRub;                 // the colour that rubbed off on it, w 1 = known
+
+// SCUFFS ARE LINES (coordinator, 12-25: they read as pale smears). Each runs the way the two slid - along the car on its
+// side, across it on its ends - and is a few millimetres wide: fine ones that only dull the lacquer, the other car's paint
+// or the wall's dust over them where it pressed, primer and bright steel only in the core. t = metres along, y = up.
+// Lines finer than a pixel fade to what they cover on the whole, so they never crawl.
+
 float DmgHash(float3 p)
 {
     p = frac(p * 0.3183099 + 0.1);
@@ -46,6 +60,31 @@ float DmgNoise(float3 x)
     float c = lerp(DmgHash(i + float3(0, 0, 1)), DmgHash(i + float3(1, 0, 1)), f.x);
     float d = lerp(DmgHash(i + float3(0, 1, 1)), DmgHash(i + float3(1, 1, 1)), f.x);
     return lerp(lerp(a, b, f.y), lerp(c, d, f.y), f.z);
+}
+
+float DentLines(float t, float y, float pitch, float runs, float lo, float hi, float mean, float px, float seed)
+{
+    float n = DmgNoise(float3(t / runs, y / pitch, seed));
+    return lerp(mean, smoothstep(lo, hi, n), saturate(1.35 - px / (0.55 * pitch)));
+}
+
+void DentScuffs(inout float3 albedo, inout float matte, float t, float y0, float amount, float seed)
+{
+    // the hand that drew them was not steady: a slow wander, and a slant of its own
+    float y = y0 + 0.018 * (DmgNoise(float3(t * 1.1, y0 * 1.7, seed)) - 0.5) + t * 0.05 * (frac(seed * 7.31) - 0.5);
+    float px = max(fwidth(y), 1e-5);
+    // it pressed on the high places, not everywhere
+    float high = DmgNoise(float3(t * 1.6, y0 * 5.0, seed + 3.7));
+    float a = saturate(amount * (0.35 + 1.15 * high));
+    float fine = DentLines(t, y, 0.0045, 0.55, 0.52, 0.70, 0.40, px, seed + 11.0) * smoothstep(0.04, 0.30, a);
+    float dust = DentLines(t, y, 0.0130, 0.70, 0.60 - 0.14 * a, 0.70 - 0.14 * a, 0.22 + 0.2 * a, px, seed + 23.0) * smoothstep(0.22, 0.60, a);
+    float core = smoothstep(0.58, 0.95, a);
+    float bare = DentLines(t, y, 0.0085, 0.38, 0.66 - 0.10 * core, 0.73 - 0.10 * core, 0.20, px, seed + 37.0) * core;
+    albedo = lerp(albedo, albedo * 0.82 + 0.055, fine * 0.65);
+    albedo = lerp(albedo, _PSXDentRub.rgb, dust * 0.72 * _PSXDentRub.w);
+    float3 metal = lerp(float3(0.40, 0.40, 0.385), float3(0.66, 0.67, 0.68), smoothstep(0.80, 1.0, a) * high);
+    albedo = lerp(albedo, metal, bare * 0.85);
+    matte = max(matte, max(fine * 0.35, max(dust * 0.75, bare * 0.55)));
 }
 
 float3 DmgAxes()
@@ -87,7 +126,7 @@ float DmgAmount(float3 c, out float roof)
 // (the collider does not move). Object space in, object space out.
 float3 PSXCarDamageVert(float3 v)
 {
-    if (_PSXDmgOn < 0.5) return v;
+    if (_PSXDmgOn < 0.5 || _PSXDentOn > 0.5) return v;
     float3 axisL = max(DmgAxes(), 1e-5);
     float3 bpos = v * axisL;
     float roof;
@@ -145,6 +184,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     float4 zw = DmgZones(c, roof);
     float a = max(max(zw.x, zw.y), max(zw.z, zw.w)) * (1.0 - dull);
     roof *= 1.0 - dull;
+    if (_PSXDentOn > 0.5) { a = psxDentScrape * (1.0 - dull); roof = 0.0; }   // DAMAGE-1224: scraped where it rubbed, nowhere else
     if (a + roof < 0.004) return alive;
     float3 axisL = max(DmgAxes(), 1e-5);
     // glass: the sheet's dark, colourless texels (the paint's own test, roughly)
@@ -158,13 +198,20 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     float3 nB = normalize(bnrm);
     float fF = dot(nB, _PSXDmgF.xyz), fR = dot(nB, _PSXDmgR.xyz);
     float4 align = saturate(float4(fF, -fF, -fR, fR) * 1.8 - 0.35);
-    float hitFace = dot(zw, align) / max(dot(zw, float4(1, 1, 1, 1)), 1e-3);
+    float hitFace = _PSXDentOn > 0.5 ? 1.0 : dot(zw, align) / max(dot(zw, float4(1, 1, 1, 1)), 1e-3);
+    if (_PSXDentOn > 0.5)
+    {
+        float3 was = albedo;
+        DentScuffs(albedo, matte, along + across, dot(bpos, _PSXDmgU.xyz), a, seed);
+        albedo = lerp(albedo, was, glassM); matte *= 1.0 - glassM;
+        hitFace = 0.0;      // (the streaks below are the unbent body's)
+    }
     float blot = DmgNoise(bpos * 3.0 + seed * 1.7);
     float cover = smoothstep(0.62 - 0.30 * a, 0.80 - 0.30 * a, blot);   // more of the face as it worsens
     float scrape = smoothstep(0.55, 0.80, streak) * cover * hitFace * saturate(a * 3.0) * (1.0 - glassM);
     float3 primer = lerp(float3(0.50, 0.50, 0.48), float3(0.72, 0.72, 0.70), DmgNoise(bpos * 37.0 + seed));
     albedo = lerp(albedo, primer, scrape * 0.85);
-    matte = scrape;
+    matte = max(matte, scrape);
     // CRACKS: thin dark lines on the faces that met it (a cracked cover) - round 2 only (_PSXDmgLines)
     if (_PSXDmgLines > 0.5)
     {
@@ -174,7 +221,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     }
     // DENTS AND CRUMPLE: ridged folds that run ACROSS the crush (an accordioned bonnet, a
     // creased door), sharper and closer as it worsens; the reflections show them
-    float dent = max(saturate(a * 1.5 - 0.3), saturate(roof * 1.5 - 0.45));
+    float dent = _PSXDentOn > 0.5 ? 0.0 : max(saturate(a * 1.5 - 0.3), saturate(roof * 1.5 - 0.45));   // (a bent body has its folds)
     if (dent > 0.0)
     {
         float upw = dot(bpos, _PSXDmgU.xyz);

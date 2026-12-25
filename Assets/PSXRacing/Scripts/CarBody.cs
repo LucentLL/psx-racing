@@ -397,6 +397,7 @@ namespace PSXRacing
             DressLenses(def);
             // The clear lamp covers over the body (CarCovers; none on B).
             CarCovers.Dress(bodyFilter, def);
+            CrashBody.Warm(def);   // DAMAGE-1224 (LAB "crashbody"): ready to bend long before it is hit
             if (bodyRoot != null)
             {
                 bodyRoot.localRotation = Quaternion.Euler(0f, def.bodyYaw, 0f);

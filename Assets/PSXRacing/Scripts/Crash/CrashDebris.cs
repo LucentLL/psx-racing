@@ -1,0 +1,115 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// A PANEL THAT CAME OFF (DAMAGE-1224): a bumper, a fender, a bonnet on its way to the road. One mesh, no rigid body
+    /// and no collider, so it can touch neither a car nor a tyre: it flies, bounces, slides and lies flat by its own
+    /// few lines and is then switched off. At most <see cref="Most"/> lie about; the oldest goes first.
+    /// </summary>
+    public sealed class CrashDebris : MonoBehaviour
+    {
+        public const int Most = 12;
+        static readonly List<CrashDebris> all = new List<CrashDebris>();
+        public static int Count { get { all.RemoveAll(d => d == null); return all.Count; } }
+
+        Vector3 vel, spin, thin, middle;
+        float half, flat, age;
+        Mesh own;
+
+        /// <summary>This panel leaves its car: a copy of it as it is now (bent), with the car's speed.</summary>
+        public static CrashDebris Throw(Transform panel, Rigidbody car, Transform body)
+        {
+            var mf = panel != null ? panel.GetComponent<MeshFilter>() : null;
+            var mr = panel != null ? panel.GetComponent<MeshRenderer>() : null;
+            if (mf == null || mr == null || mf.sharedMesh == null || !Application.isPlaying) return null;
+            all.RemoveAll(d => d == null);
+            while (all.Count >= Most) { var old = all[0]; all.RemoveAt(0); Destroy(old.gameObject); }
+            var m = mf.sharedMesh;
+            var go = new GameObject("CrashDebris " + panel.name) { layer = panel.gameObject.layer };
+            go.transform.SetPositionAndRotation(panel.position, panel.rotation);
+            go.transform.localScale = panel.lossyScale;
+            var d = go.AddComponent<CrashDebris>();
+            // the car may straighten or drop its own bent mesh at any time
+            d.own = CrashBody.Rest(m) != m ? Instantiate(m) : null;
+            go.AddComponent<MeshFilter>().sharedMesh = d.own != null ? d.own : m;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterials = mr.sharedMaterials;
+            r.shadowCastingMode = mr.shadowCastingMode; r.receiveShadows = mr.receiveShadows;
+            r.renderingLayerMask = mr.renderingLayerMask;
+            var block = new MaterialPropertyBlock();
+            mr.GetPropertyBlock(block);
+            r.SetPropertyBlock(block);
+            var b = m.bounds;
+            d.middle = b.center;
+            Vector3 e = Vector3.Scale(b.extents, go.transform.localScale);
+            d.thin = e.y <= e.x && e.y <= e.z ? Vector3.up : e.x <= e.z ? Vector3.right : Vector3.forward;
+            d.half = Mathf.Min(e.x, Mathf.Min(e.y, e.z)) * 0.7f;
+            Vector3 at = go.transform.TransformPoint(b.center), from = body != null ? body.position : at;
+            Vector3 away = at - from; away.y = 0f;
+            Vector3 v = car != null ? car.GetPointVelocity(at) : Vector3.zero;
+            d.vel = v * 0.85f + away.normalized * 2.2f + Vector3.up * (1.6f + 0.05f * Mathf.Min(30f, v.magnitude));
+            float seed = Mathf.Repeat(at.x * 7.31f + at.z * 3.17f, 1f);
+            d.spin = new Vector3(120f + 160f * seed, 90f - 180f * seed, 60f * seed) * (0.6f + 0.02f * Mathf.Min(30f, v.magnitude));
+            all.Add(d);
+            return d;
+        }
+
+        void Update()
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (dt <= 0f) return;
+            age += dt;
+            Vector3 c = transform.TransformPoint(middle);
+            vel += Physics.gravity * dt;
+            vel *= 1f - Mathf.Min(0.5f, 0.12f * dt);
+            Vector3 step = vel * dt;
+            // a wall or a rail in its way: it drops there
+            if (step.sqrMagnitude > 1e-6f && Ground(c, step.normalized, step.magnitude + 0.15f, out var wall) && wall.normal.y < 0.5f)
+            {
+                vel = Vector3.ProjectOnPlane(vel, wall.normal) * 0.5f - Vector3.Project(vel, wall.normal) * 0.2f;
+                step = vel * dt;
+            }
+            c += step;
+            Quaternion q = Quaternion.Euler(spin * dt) * transform.rotation;
+            if (Ground(c + Vector3.up * 0.8f, Vector3.down, 0.8f + half + 0.02f, out var hit))
+            {
+                float down = Vector3.Dot(vel, hit.normal);
+                c.y = Mathf.Max(c.y, hit.point.y + half);
+                if (down < 0f) vel -= hit.normal * (down * 1.22f);
+                // it scrapes to a stop and tips onto its flat side
+                Vector3 along = Vector3.ProjectOnPlane(vel, hit.normal);
+                vel -= along * Mathf.Min(1f, 7f * dt / Mathf.Max(0.3f, along.magnitude));
+                spin *= Mathf.Exp(-3.5f * dt);
+                Vector3 up = q * thin;
+                if (Vector3.Dot(up, hit.normal) < 0f) up = -up;
+                flat += dt;
+                q = Quaternion.Slerp(q, Quaternion.FromToRotation(up, hit.normal) * q, Mathf.Clamp01((1.5f + 4f * flat) * dt));
+                if (flat > 1.2f && vel.sqrMagnitude < 0.09f && Vector3.Dot(up, hit.normal) > 0.995f) enabled = false;
+            }
+            transform.rotation = q;
+            transform.position += c - transform.TransformPoint(middle);
+            if (age > 20f) enabled = false;
+            if (c.y < -500f) Destroy(gameObject);
+        }
+
+        static readonly RaycastHit[] hits = new RaycastHit[8];
+        /// <summary>The first thing that is no car.</summary>
+        static bool Ground(Vector3 o, Vector3 d, float far, out RaycastHit best)
+        {
+            best = default;
+            int n = Physics.RaycastNonAlloc(o, d, hits, far, ~0, QueryTriggerInteraction.Ignore);
+            bool any = false;
+            for (int i = 0; i < n; i++)
+                if (hits[i].rigidbody == null && (!any || hits[i].distance < best.distance)) { best = hits[i]; any = true; }
+            return any;
+        }
+
+        void OnDestroy()
+        {
+            all.Remove(this);
+            if (own != null) Destroy(own);
+        }
+    }
+}

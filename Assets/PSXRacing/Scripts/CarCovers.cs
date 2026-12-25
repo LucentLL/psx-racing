@@ -48,24 +48,29 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>The covers that belong over this body of the shell (null: none).</summary>
+        public static Mesh For(CarModelDef def, Mesh b)
+        {
+            if (def != null && def.partsFrom != null) def = def.partsFrom;
+            if (def == null || b == null || def.coverMaterial == null || !On) return null;
+            if (b == def.bodyMesh) return def.coverMesh;
+            // CarParts' open body: the covers on Body only (a cover a lid
+            // carries moves with the lid, on the part); a shell without the
+            // split keeps every cover
+            if (b == def.bodyOpenMesh) return def.coverOpenMesh != null ? def.coverOpenMesh : def.coverMesh;
+            if (b == def.bodyOpenUpMesh) return def.coverOpenUpMesh != null ? def.coverOpenUpMesh : def.coverUpMesh;
+            if (b == def.lampsUpMesh) return def.coverUpMesh;
+            // (the lens variant B wears its own covers: none here)
+            return null;
+        }
+
         /// <summary>Put the right covers over whatever body this filter wears
         /// now (or put them away). Safe to call again and again.</summary>
         public static void Dress(MeshFilter bodyFilter, CarModelDef def)
         {
             if (bodyFilter == null) return;
             var existing = bodyFilter.transform.Find(ChildName);
-            Mesh mesh = null;
-            if (def != null && def.coverMaterial != null && On)
-            {
-                var b = bodyFilter.sharedMesh;
-                if (b != null && b == def.bodyMesh) mesh = def.coverMesh;
-                // CarParts' open body: the covers on Body only (a cover a lid
-                // carries moves with the lid, on the part); a shell without the
-                // split keeps every cover
-                else if (b != null && b == def.bodyOpenMesh) mesh = def.coverOpenMesh != null ? def.coverOpenMesh : def.coverMesh;
-                else if (b != null && (b == def.lampsUpMesh || b == def.lampsUpOpenMesh)) mesh = def.coverUpMesh;
-                // (the lens variant B wears its own covers: none here)
-            }
+            Mesh mesh = For(def, CrashBody.Rest(bodyFilter.sharedMesh));   // DAMAGE-1224: a bent body wears its shell's covers
             if (mesh == null)
             {
                 if (existing != null) existing.gameObject.SetActive(false);
