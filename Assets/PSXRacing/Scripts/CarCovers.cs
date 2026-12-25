@@ -63,7 +63,7 @@ namespace PSXRacing
                 // carries moves with the lid, on the part); a shell without the
                 // split keeps every cover
                 else if (b != null && b == def.bodyOpenMesh) mesh = def.coverOpenMesh != null ? def.coverOpenMesh : def.coverMesh;
-                else if (b != null && b == def.lampsUpMesh) mesh = def.coverUpMesh;
+                else if (b != null && (b == def.lampsUpMesh || b == def.lampsUpOpenMesh)) mesh = def.coverUpMesh;
                 // (the lens variant B wears its own covers: none here)
             }
             if (mesh == null)

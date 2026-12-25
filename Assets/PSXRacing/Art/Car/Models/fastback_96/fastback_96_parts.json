@@ -1,0 +1,332 @@
+{
+ "key": "fastback_96",
+ "scale": 0.9952518559685607,
+ "doors": 2,
+ "trisClosed": 11852,
+ "trisOpenOnly": 2970,
+ "space": "OBJ / GLB frame (metres, Y up, nose -Z), scaled by the body factor; Unity imports it with x negated",
+ "panels": [
+  {
+   "name": "Hood",
+   "file": "fastback_96_part_Hood",
+   "coverFile": "",
+   "origin": [
+    0,
+    0.7623628946212527,
+    -0.7106098118735065
+   ],
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "openDeg": 54,
+   "boundsMin": [
+    -0.6964941680883503,
+    0.5742603208938595,
+    -2.032801915815785
+   ],
+   "boundsMax": [
+    0.6964941680883503,
+    0.8081594358243108,
+    -0.7299953408121079
+   ]
+  }
+ ],
+ "hasMount": true,
+ "mount": {
+  "origin": [
+   0,
+   0.27568477406932573,
+   -0.9016981995412925
+  ],
+  "x": [
+   1,
+   0,
+   0
+  ],
+  "y": [
+   0,
+   0,
+   -1
+  ],
+  "z": [
+   0,
+   1,
+   0
+  ],
+  "layout": "longitudinal",
+  "clearBox": [
+   0.8668643665486163,
+   0.6349706841079418,
+   0.4528395944656951,
+   0.4528395944656951,
+   0.5035974391200917,
+   0.16570943401876537
+  ],
+  "downpipe": [
+   -0.24483196333093213,
+   0.24881296399214017,
+   -0.9614133132722715
+  ],
+  "downpipeSide": "-X"
+ },
+ "kits": [
+  {
+   "name": "Kit_Battery",
+   "origin": [
+    0.36227169787749025,
+    0.41004379479443676,
+    -1.5804600061251346
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_BrakeMaster",
+   "origin": [
+    0.2199506758299631,
+    0.6210371709378547,
+    -1.0131663960200177
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_FuseBox",
+   "origin": [
+    -0.3463476655718414,
+    0.5742603427242206,
+    -1.3097515459115545
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Intercooler",
+   "origin": [
+    0,
+    0.22592218423697935,
+    -1.9307886575277757
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Overflow",
+   "origin": [
+    -0.40506751059950796,
+    0.3931244937854755,
+    -1.6521181663309628
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_PSReservoir",
+   "origin": [
+    0.3493334123601453,
+    0.5453980545620435,
+    -1.3575236131676842
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_Radiator",
+   "origin": [
+    0,
+    0.19606462737148986,
+    -1.7397002698599897
+   ],
+   "yawDeg": 0
+  },
+  {
+   "name": "Kit_WasherBottle",
+   "origin": [
+    -0.35829068238587386,
+    0.39810074831958764,
+    -1.5267163859707635
+   ],
+   "yawDeg": 0
+  }
+ ],
+ "objects": [
+  {
+   "name": "Lens_L",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 144
+  },
+  {
+   "name": "Lens_R",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 144
+  },
+  {
+   "name": "RearOptics",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 700
+  },
+  {
+   "name": "Popup_L",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 120
+  },
+  {
+   "name": "Popup_R",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 120
+  },
+  {
+   "name": "BumperShoulders",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 160
+  },
+  {
+   "name": "ExteriorTint",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 316
+  },
+  {
+   "name": "Wiper_Driver",
+   "parent": "ExteriorWipers",
+   "set": "closed",
+   "carrier": "",
+   "tris": 156
+  },
+  {
+   "name": "Wiper_Hatch",
+   "parent": "ExteriorWipers",
+   "set": "closed",
+   "carrier": "",
+   "tris": 144
+  },
+  {
+   "name": "Wiper_Passenger",
+   "parent": "ExteriorWipers",
+   "set": "closed",
+   "carrier": "",
+   "tris": 156
+  },
+  {
+   "name": "TubReturns",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 16
+  },
+  {
+   "name": "SideMarkers_L",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 136
+  },
+  {
+   "name": "Rocker_L",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 168
+  },
+  {
+   "name": "FogBezel_L",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 96
+  },
+  {
+   "name": "SideMarkers_R",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 136
+  },
+  {
+   "name": "Rocker_R",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 168
+  },
+  {
+   "name": "FogBezel_R",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 96
+  },
+  {
+   "name": "TwinOutlets",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 248
+  },
+  {
+   "name": "MirrorGlass_L",
+   "parent": "Mirror_L",
+   "set": "closed",
+   "carrier": "",
+   "tris": 20
+  },
+  {
+   "name": "MirrorHousing_L",
+   "parent": "Mirror_L",
+   "set": "closed",
+   "carrier": "",
+   "tris": 304
+  },
+  {
+   "name": "MirrorGlass_R",
+   "parent": "Mirror_R",
+   "set": "closed",
+   "carrier": "",
+   "tris": 20
+  },
+  {
+   "name": "MirrorHousing_R",
+   "parent": "Mirror_R",
+   "set": "closed",
+   "carrier": "",
+   "tris": 304
+  },
+  {
+   "name": "Body",
+   "parent": "",
+   "set": "closed",
+   "carrier": "",
+   "tris": 7497
+  },
+  {
+   "name": "Hood",
+   "parent": "Body",
+   "set": "closed",
+   "carrier": "Hood",
+   "tris": 483
+  },
+  {
+   "name": "Hood_Inner",
+   "parent": "Hood",
+   "set": "open",
+   "carrier": "Hood",
+   "tris": 1109
+  },
+  {
+   "name": "Bay",
+   "parent": "",
+   "set": "open",
+   "carrier": "",
+   "tris": 1861
+  }
+ ]
+}

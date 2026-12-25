@@ -227,6 +227,9 @@ namespace PSXRacing
         /// OBJ's frame after the converter's scale, i.e. <see cref="bodyMesh"/>'s.
         /// </summary>
         public Mesh bodyOpenMesh;
+        /// <summary><see cref="bodyOpenMesh"/> with the pop-up lamps raised (a pop-up shell with opening parts, the Type X v20;
+        /// null for every other). The panels are the same in both poses: the lamps stay on the car.</summary>
+        public Mesh lampsUpOpenMesh;
         /// <summary>One per outer panel present (Hood, Trunk or Hatch, Door_L,
         /// Door_R, Door_RL, Door_RR).</summary>
         public OpeningPart[] openingParts;
@@ -301,7 +304,14 @@ namespace PSXRacing
         /// mesh identity uses, so the open body is never taken for a new shell.
         /// The lens body B is deliberately not one of them (CarBody owns it).</summary>
         public bool IsBodyOf(Mesh m) =>
-            m != null && (m == bodyMesh || m == lampsUpMesh || m == bodyOpenMesh);
+            m != null && (m == bodyMesh || m == lampsUpMesh || m == bodyOpenMesh || m == lampsUpOpenMesh);
+
+        /// <summary>Is <paramref name="m"/> this shell's body with a part open (either lamp pose)?</summary>
+        public bool IsOpenBody(Mesh m) => m != null && (m == bodyOpenMesh || m == lampsUpOpenMesh);
+        /// <summary>The open body for the lamp pose <paramref name="worn"/> shows, and the closed one the same way back.</summary>
+        public Mesh OpenBodyFor(Mesh worn) =>
+            worn != null && lampsUpOpenMesh != null && (worn == lampsUpMesh || worn == lampsUpOpenMesh) ? lampsUpOpenMesh : bodyOpenMesh;
+        public Mesh ShutBodyFor(Mesh worn) => worn != null && worn == lampsUpOpenMesh ? lampsUpMesh : bodyMesh;
 
         /// <summary><see cref="IsBodyOf(Mesh)"/> for a def that may be null.</summary>
         public static bool IsBodyOf(CarModelDef def, Mesh m) => def != null && def.IsBodyOf(m);
