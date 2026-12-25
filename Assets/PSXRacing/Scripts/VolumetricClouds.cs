@@ -116,7 +116,7 @@ namespace PSXRacing
         /// stood there as ribs once the grain was gone (12-25: more light samples changed nothing, softening it alone made balloons).
         /// CalmMelt: how much of that finest layer is melted together (mips).</summary>
         static float CalmWarp = 280f, CalmMelt = 1f;
-        static Vector2 carry, anchor; static float pass = -1f;   // -1: not hung on the car yet
+        static Vector2 carry, anchor, hung; static float pass = -1f;   // -1: not hung on the car yet
         static readonly int idCells = Shader.PropertyToID("_PSXVolCells");
         /// <summary>The wind's way and what the field goes along with the car, for an eye there (m). No state but the anchor: a replay's
         /// jump back finds the same sky.</summary>
@@ -125,7 +125,8 @@ namespace PSXRacing
             var at = new Vector2(eye.x, eye.z);
             bool cells = Shader.GetGlobalVector(idCells).x > 0.5f;
             float p = pass < 0f ? (cells ? 1f : CalmPass) : Mathf.MoveTowards(pass, cells ? 1f : CalmPass, Mathf.Abs(dt) * 0.1f);
-            if (p != pass) { anchor = carry + (1f - p) * at; pass = p; }   // (from here on: no cloud jumps)
+            if (p != pass) { anchor = carry + (1f - p) * (pass < 0f ? at : hung); pass = p; }   // (from where the car was a frame ago: no cloud jumps)
+            hung = at;
             carry = anchor - (1f - pass) * at;
             return wind + carry;
         }
