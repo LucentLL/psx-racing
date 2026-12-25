@@ -846,6 +846,7 @@ namespace PSXRacing.City
                 if (Mine(0.5f * (msRow[r0].a0 + msRow[r0].b0))) { MsIslands++; if (msRow[r0].nose || MsMeets(R, a - 1) || MsJoint(R, a)) MsEnd(msRow[r0], msRow[r0 + 1], o); }
                 if ((msRow[r1 - 1].nose || MsMeets(R, b + 1) || MsJoint(R, b)) && Mine(0.5f * (msRow[r1 - 1].a0 + msRow[r1 - 1].b0))) MsEnd(msRow[r1 - 1], msRow[r1 - 2], o);
                 if (drew) MsPlants(map, R, a, b, min, max, o);
+                if (MedianSignOn) MsgEnds(map, trims, R, a, b, min, max);
             }
             if (R.gores != null) for (int i = 0; i < R.gores.Count; i++)
             {

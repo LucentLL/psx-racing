@@ -259,7 +259,7 @@ namespace PSXRacing.City
         {
             new Vector4(-9173.3f, -147.9f, -9190.0f, -133.6f),   // West Tyvola Road: from the island's round end, 13 m in from the west joint, on to where the halves meet
             new Vector4(-1090.6f, 4923.2f, -1138.2f, 4881.5f),   // North Davidson Street: the whole bridge
-            new Vector4(-1731.1f, 2331.2f, -1755.0f, 2353.0f),   // East Morehead Street: the whole bridge (a turn lane between two yellow lines)
+            new Vector4(-1731.1f, 2331.2f, -1758.2f, 2355.9f),   // East Morehead Street: the whole bridge and the short piece of the west half behind it (a turn lane between two yellow lines)
         };
         const float DjPaintW = 16f;
         /// <summary>How far p lies inside a painted stretch, along the street (under 0: outside by so much; -99 nowhere near one).</summary>

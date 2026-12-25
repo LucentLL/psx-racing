@@ -9,13 +9,13 @@ namespace PSXRacing.EditorTools
 {
     /// <summary>(MEDIANS-1225, the owner's slide 20: "grass appearing in road") The same count on FINISHED tiles, by what lies on top and how high: round every signalised junction a square of
     /// 90 m in 20 cm cells; a piece of the ground mesh shut in by pavement on all sides whose middle does not stand over the asphalt round it is a hole (an island with a kerb stands 15 cm over it).
-    /// PSX_HR_TILES (the folder), PSX_HC_DIR, PSX_HC_TAG, PSX_HC_PART=k/n, PSX_HC_NEAR=x,z,r, PSX_HC_SIG=0 (every junction of three arms) -> real_TAG[_kofn].tsv.</summary>
+    /// PSX_HR_TILES (the folder; several with ; between, the first that has the tile), PSX_HC_DIR, PSX_HC_TAG, PSX_HC_PART=k/n, PSX_HC_NEAR=x,z,r, PSX_HC_SIG=0 (every junction of three arms) -> real_TAG[_kofn].tsv.</summary>
     public static partial class CityRefSpots
     {
         sealed class HrTile { public Vector3[] v; public int[] t; public byte[] k; public byte[] s; }
         static HrTile HrRead(string dir, int tx, int tz)
         {
-            if (!File.Exists(CityTileCache.PathOf(dir, tx, tz))) return null; var a = CityTileCache.Apply(CityTileCache.Read(dir, tx, tz, false)); if (a == null) return null; var o = a.origin; var V = new List<Vector3>(); var I = new List<int>(); var K = new List<byte>(); var S = new List<byte>(); byte k = 0;
+            foreach (var d in dir.Split(';')) if (File.Exists(CityTileCache.PathOf(d, tx, tz))) { dir = d; goto Found; } return null; Found: var a = CityTileCache.Apply(CityTileCache.Read(dir, tx, tz, false)); if (a == null) return null; var o = a.origin; var V = new List<Vector3>(); var I = new List<int>(); var K = new List<byte>(); var S = new List<byte>(); byte k = 0;
             foreach (var m in new[] { a.ground, a.roads, a.kerbs, a.barriers, a.banks })
             {
                 if (m != null) { int b = V.Count; foreach (var p in m.vertices) V.Add(p + o); for (int s = 0; s < m.subMeshCount; s++) { var ix = m.GetTriangles(s); for (int i = 0; i + 2 < ix.Length; i += 3) { Vector3 p = V[b + ix[i]], q = V[b + ix[i + 1]], r = V[b + ix[i + 2]]; if (Vector3.Cross(q - p, r - p).normalized.y < 0.2f) continue; I.Add(b + ix[i]); I.Add(b + ix[i + 1]); I.Add(b + ix[i + 2]); K.Add(k); S.Add((byte)s); } } }

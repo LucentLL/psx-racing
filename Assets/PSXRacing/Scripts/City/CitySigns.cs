@@ -407,6 +407,7 @@ namespace PSXRacing.City
             }
             // then the businesses, on what is left
             PoleSigns(map, trims, buildings, tm, occ, st, min, max);
+            if (CityMeshes.MedianSignOn) MedianSigns(tm, occ, tx, tz);
             st.mesh = End(min);
             st.guideMesh = EndGuide(min);
             st.ms = (float)clock.Elapsed.TotalMilliseconds;
