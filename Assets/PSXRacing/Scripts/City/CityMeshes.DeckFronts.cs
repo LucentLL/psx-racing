@@ -28,7 +28,7 @@ namespace PSXRacing.City
     {
         /// <summary>PSX_CITY_DECKKIT: "1" on, "0" off, unset <see cref="DeckKitDefault"/>. The bake and the player must agree
         /// (CityTileCache.Settings), so the build that ships it turns the default on.</summary>
-        const bool DeckKitDefault = true;
+        const bool DeckKitDefault = false;
         static bool DfEnv(string k, bool def) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? def : v == "1"; }
         public static bool DeckKitOn = DfEnv("PSX_CITY_DECKKIT", DeckKitDefault);
         /// <summary>For comparing only: "0" leaves the decks outside the freeway loop as they were.</summary>
@@ -465,7 +465,7 @@ namespace PSXRacing.City
         /// <summary>A lawn before the entrance: a concrete drive over it to the first pavement straight ahead (a walk, a lot, the street), if there is one near.</summary>
         static void DfApron(float d0, float d1, float gy)
         {
-            const float Far = 16f, Step = 1f;
+            const float Far = 21f, Step = 1f;
             float to = -1f, dm = (d0 + d1) * 0.5f, lim = gfOff > 0f ? Mathf.Min(gfOff, Far) : Far;
             for (float o = 0.4f; o <= lim; o += 0.4f)
             {
