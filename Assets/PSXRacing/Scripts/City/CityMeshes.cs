@@ -2527,6 +2527,7 @@ namespace PSXRacing.City
             Phase(2);
             foreach (var _ in BuildJunctions(map, trims, tm, min, max)) yield return 0;
             BuildCentreMedians(map, trims, tm, min, max);
+            BuildDeckPlates(map, trims, tm, min, max);   // (PC143) the single-point interchanges' one deck (CityMeshes.DeckPlates.cs)
             RsMaskOn = false; RsPaintMaskOn = false;
             BuildHighMasts(map, tm, min, max);   // the bridges pass: the interchanges' high masts
             Phase(3);
@@ -3470,6 +3471,8 @@ namespace PSXRacing.City
                 bool ok = !inCut && smp.gap > GoreMinGapM && smp.hostArc > 0.5f && smp.hostArc < host.Length - 0.5f;
                 // (round 11, GOREFAN) no gore quad where the junction's fan paves: inside the fan it stood at the
                 // host's height over the fan's own surface (Christenbury Parkway's 0.24 m spike in node 4212's fan)
+                bool isle = ok && DeckIsleBetween(trims, smp.E, smp.sE, H, smp.sM);   // (PC143) a raised median lies there
+                if (isle) ok = false;
                 if (ok && R11GoreFanOn && trims.patch[node] && smp.hostArc < trims.TrimAt(M, node)) { ok = false; R11GoreFanSkips++; }
                 // The gore's long sides are chords between samples six metres
                 // apart, on each road's offset line; the roads draw their edges
@@ -3507,7 +3510,8 @@ namespace PSXRacing.City
                     // every quad, drawn here or by the next tile: a seam strip
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
-                    if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
+                    if (PlateFloors(prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin)) { }   // (PC143) the plate's floor lies there
+                    else if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
                     {
                         bool elev = SurfaceJoinOn ? SurfaceConcreteAt(map, H, smp.sM) : H.ElevatedAt(smp.sM);
                         float v0 = prevArc / 12f, v1 = smp.hostArc / 12f;
@@ -6331,7 +6335,7 @@ namespace PSXRacing.City
                     {
                         // (MEDIANS-1224) two bridges side by side (CityMeshes.BridgeWall.cs): each has its parapet up to the joint, also at the gore
                         gap = !(f.elev && !f.wedge && BridgeOwnBeside(map, e, 0.5f * (A.s + B.s), side))
-                              && (SpanInGoreGap(e.index, side, A.s, B.s)
+                              && (SpanInGoreGap(e.index, side, A.s, B.s) && !(f.elev && !f.wedge && DeckIsleSpan(map, trims, e, side, A, B, tm.origin))   // (PC143) the bridge's island stands before a gore
                                   || (A.innerSide == side && (A.clippedIn || A.collapsed))
                                   || (B.innerSide == side && (B.clippedIn || B.collapsed))),
                     };
