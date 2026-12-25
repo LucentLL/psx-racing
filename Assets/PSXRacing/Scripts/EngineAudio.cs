@@ -359,6 +359,7 @@ namespace PSXRacing
                     s.aggOff = MakeLoop(s, EngineVoiceLibrary.Clip(fam, "aggressiveness_off", set), "aggressiveness_off");
                 }
             }
+            if (placed) Seat(s, true);
             s.startup = EngineVoiceLibrary.Clip(fam, "startup", set);
             s.engineStop = EngineVoiceLibrary.Clip(fam, "engine_stop", set);
 
@@ -624,6 +625,12 @@ namespace PSXRacing
             TryStartup();
             var main = live ?? inner;
             if (car == null || main == null) return;
+            power = 0f;
+            if (!spatial) SoundTable.Mine(car);
+            bool table = SoundTable.On;
+            gEngine = !table ? 1f : SoundTable.Gain(spatial ? SoundTable.Src.Others : SoundTable.Src.Engine);
+            gExhaust = !table ? 1f : spatial ? gEngine : SoundTable.Gain(SoundTable.Src.Exhaust);
+            if (!spatial && table != placed) Seat(table);
 
             UpdateAudibleRPM(dt);
             float lim = LimiterRPM;
@@ -664,6 +671,31 @@ namespace PSXRacing
             else if (inner != null) Silence(inner);
             if (live != null && outside <= 0f) Silence(live);
             UpdateCrackle(main, cv, master, shiftLiftTimer > 0f);
+            if (!spatial)
+            {
+                // (half a second: the lift of a gear change does not pull the road down with it)
+                float now = 10f * Mathf.Log10(Mathf.Max(power, 1e-5f));
+                SoundTable.EngineNow = Mathf.Lerp(SoundTable.EngineNow, now, 1f - Mathf.Exp(-dt / (now > SoundTable.EngineNow ? 0.12f : 0.5f)));
+            }
+        }
+
+        // ---- SOUND MIX 2 (SoundTable): the camera's gain on the takes, the exhaust's layer and the intake; how loud that is now
+        float gEngine = 1f, gExhaust = 1f, power;
+        bool placed;
+
+        /// <summary>The exhaust at the tailpipe, the intake at the front (off: all at the car's origin, as in PC141).</summary>
+        void Seat(bool on)
+        {
+            placed = on;
+            Seat(live, on); Seat(fading, on);
+            if (crackleSrc != null) crackleSrc.transform.localPosition = on ? Pipe : Vector3.zero;
+        }
+        static readonly Vector3 Pipe = new Vector3(0f, 0.3f, -2f), Snout = new Vector3(0f, 0.6f, 1.5f);
+        static void Seat(VoiceSet s, bool on)
+        {
+            if (s == null || s.set == Set.Interior) return;
+            foreach (var a in new[] { s.aggOn, s.aggOff }) if (a != null) a.transform.localPosition = on ? Pipe : Vector3.zero;
+            foreach (var a in new[] { s.intakeOn, s.intakeOff }) if (a != null) a.transform.localPosition = on ? Snout : Vector3.zero;
         }
 
         static void Silence(VoiceSet s)
@@ -676,6 +708,8 @@ namespace PSXRacing
         {
             var rig = s.rig;
             master *= s.gain * rig.level;
+            float all = master, sum = 0f;     // (before the camera: the exhaust and the intake have their own)
+            master *= gEngine;
             float pitchMul = rig.pitchMultiplier * rate;
 
             var onCurve = useOffTakes ? rig.onLoad : rig.mqOnLoad;
@@ -696,15 +730,17 @@ namespace PSXRacing
                 var t = v.take;
                 float vol = t.vol.Evaluate(cv) * master;
                 float pitch = Mathf.Clamp(t.pitch.Evaluate(cv) * pitchMul, PitchMin, PitchMax);
-                if (t.offClip == null) Apply(v.on, vol * idleLoad / divIdle, pitch);       // idle
+                if (t.offClip == null) { Apply(v.on, vol * idleLoad / divIdle, pitch); sum += Sq(vol * idleLoad / divIdle); }       // idle
                 else if (v.off != null)
                 {
                     Apply(v.on, vol * onL * load / div, pitch);
                     Apply(v.off, vol * offL * (1f - load) / div, pitch);
+                    sum += Sq(vol * onL * load / div) + Sq(vol * offL * (1f - load) / div);
                 }
                 else Apply(v.on, vol * idleLoad, pitch);   // opponents: vendor "Simulated" off-load
             }
 
+            sum += Sq(mx * master);
             Apply(s.maxRpm, mx * master,
                   Mathf.Clamp(rig.hq[rig.hq.Length - 1].pitch.Evaluate(cv) * pitchMul, PitchMin, PitchMax));
 
@@ -713,10 +749,14 @@ namespace PSXRacing
             // full in front of the car or inside it, nearly nothing from behind.
             if (s.intakeOn != null || s.intakeOff != null)
             {
-                float mix = (s.set == Set.Interior ? 1f : IntakeMixing()) * rig.intakeMaster * onL * master;
+                float at = s.set == Set.Interior ? 1f : IntakeMixing();
+                if (SoundTable.On && !spatial)
+                    at = SoundTable.Gain(SoundTable.Src.Intake) * (s.set == Set.Interior || ear != Ear.Outside ? 1f : at);
+                float mix = at * rig.intakeMaster * onL * all;
                 float ip = Mathf.Clamp(rig.intakePitch.Evaluate(cv) * pitchMul, PitchMin, PitchMax);
                 Apply(s.intakeOn, rig.intakeOnVol.Evaluate(cv) * load * mix, ip);
                 Apply(s.intakeOff, rig.intakeOffVol.Evaluate(cv) * (1f - load) * mix, ip);
+                sum += Sq(rig.intakeOnVol.Evaluate(cv) * load * mix) + Sq(rig.intakeOffVol.Evaluate(cv) * (1f - load) * mix);
             }
 
             // Aggressiveness, the vendor's DynamicSound with its "aggressive"
@@ -729,12 +769,15 @@ namespace PSXRacing
             if (s.aggOn != null || s.aggOff != null)
             {
                 float da = mx > 0f && mx >= 0.95f * onL ? rig.aggTweak : 1f;
-                float av = rig.aggVol.Evaluate(cv) * master * rig.aggMaster / da;
+                float av = rig.aggVol.Evaluate(cv) * all * gExhaust * rig.aggMaster / da;
                 float ap = Mathf.Clamp(rig.intakePitch.Evaluate(cv) * pitchMul, PitchMin, PitchMax);
                 Apply(s.aggOn, av * onL * load, ap);
                 Apply(s.aggOff, av * offL * (1f - load), ap);
+                sum += Sq(av * onL * load) + Sq(av * offL * (1f - load));
             }
+            if (!spatial) power += sum * Mathf.Pow(10f, 0.1f * SoundTable.TakesAre(s.family, s.set == Set.Interior));
         }
+        static float Sq(float v) => v * v;
 
         // ------------------------------------------------------------------
         //  Muffler crackle (phase 2, item 3)
@@ -798,6 +841,7 @@ namespace PSXRacing
                 go.transform.SetParent(transform, false);
                 crackleSrc = go.AddComponent<AudioSource>();
                 crackleSrc.playOnAwake = false;
+                if (placed) go.transform.localPosition = Pipe;
                 crackleSrc.loop = false;
                 ConfigureSpatial(crackleSrc);
                 SoundMix.Route(crackleSrc);
@@ -843,7 +887,7 @@ namespace PSXRacing
             if (clip == null || clip.loadState != AudioDataLoadState.Loaded) return;
             crackleSrc.clip = clip;          // a one-shot source, never reassigned while playing
             crackleSrc.pitch = 1f;
-            crackleSrc.volume = vol * masterVolume * voiceLevelMul * AudioPrefs.Engine;
+            crackleSrc.volume = Mathf.Min(1f, vol * masterVolume * voiceLevelMul * gExhaust) * AudioPrefs.Engine;
             crackleSrc.Play();
             CracklesFired++;
         }
