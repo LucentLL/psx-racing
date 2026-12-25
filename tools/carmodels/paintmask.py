@@ -33,6 +33,9 @@ PATCH = {'fastback_96': [(22, 967, 482, 1016)]}
 # Where a pane of glass is cut at the car's middle and a painted patch lies right beside the cut: nothing grows in here, or a
 # dark line runs down the middle of the glass (coupe_88 has no glass class in a mask that would stop it: windshield, rear window).
 CUT = {'coupe_88': [(150, 250, 274, 260), (538, 250, 710, 260)]}
+# A coloured line as thin as a few texels lies against the paint (hatch_76: the red stripe round the grille): the mask is as large as the
+# sheet and the line's own texels are held out of it.
+STRIPE = ('hatch_76',)
 STEPS = 9, 40      # HD texels the paint may grow at an edge: a white, grey or black sheet; a strong colour (its border is clear)
 SIZE = (1024, 512)
 
@@ -131,7 +134,8 @@ def one(k, ref, hd, lamps, rgb_from, more=()):
             size = nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1))
             out[nd.binary_dilation(np.isin(lab, 1 + np.flatnonzero((size > 20) & (size < 3000))), iterations=2)] = 0
     if trim is not None: out[trim] = 0
-    rgba = np.dstack([m[..., :3], out]); size_out = SIZE if trim is None else (w, h)      # a chrome strip is three HD texels wide: half the size frays it
+    if k in STRIPE: out[(c.max(2) - c.min(2) > .05) & (off > .40) & (shade > .04)] = 0
+    rgba = np.dstack([m[..., :3], out]); size_out = SIZE if trim is None and k not in STRIPE else (w, h)      # a chrome strip is three HD texels wide: half the size frays it
     small = np.dstack([np.asarray(Image.fromarray(np.uint8(np.round(rgba[..., i] * 255))).resize(size_out, Image.BOX)) for i in range(4)])
     # what is left on the body itself: points of its surface in the sheet's own paint colour that a mix would not reach
     uv, ny = surface(k, 200000); near = colour & (off < .30) & ~shut; hit = tap(near, uv)
