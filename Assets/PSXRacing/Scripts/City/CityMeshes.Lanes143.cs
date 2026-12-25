@@ -11,6 +11,8 @@ namespace PSXRacing.City
         public static bool DashUnderOn = Part143("PSX_CITY_DASHUNDER", true);
         /// <summary>The yellow line runs on into a lane that opens on the left, and back out of one that joins there (CityMeshes.YcTurnLanes).</summary>
         public static bool TurnYellowOn = Part143("PSX_CITY_TURNYELLOW", false);
+        /// <summary>The places that have it without the switch: 12 were looked at beside their photos (12-25), and only here it was clearly better. Elsewhere the yellow line bulged into the lane (n5701) or stood twice (n13947, n5075). PSX_CITY_TURNYELLOW=0 takes them out too.</summary>
+        public static readonly HashSet<int> turnYellowNodes = System.Environment.GetEnvironmentVariable("PSX_CITY_TURNYELLOW") == "0" ? new HashSet<int>() : new HashSet<int> { 1409 };
         /// <summary>A junction's lines begin where the road's own lines end on its row (CityMeshes.SpRowTie).</summary>
         /// Only at the junctions of rowTieNodes unless PSX_CITY_ROWTIEALL=1: all 31 with such a line were looked at before and after (12-25); at 9 of the others the rule made a new step (n7198, n484, n2600, n4570, n7719, n8032, n735, n7013, n331), the rest stayed as they were or gained one line and lost another.
         public static bool RowTieAll = Part143("PSX_CITY_ROWTIEALL", false);
@@ -25,6 +27,8 @@ namespace PSXRacing.City
         public static bool CurveMoreOn = Part143("PSX_CITY_CURVEMORE", false);
         /// <summary>A yellow curve's first and last half metre lie on the road's own line (CityMeshes.YcHairEnds).</summary>
         public static bool HairEndOn = Part143("PSX_CITY_HAIREND", false);
+        /// <summary>The audit's list of lane openings with a photographed length (node, road, end, side, width, the rule's metres, the photograph's, 1: at most that, street); null: not kept.</summary>
+        public static List<string> LoTell;
         /// <summary>A turn lane that opens in the short bay taper of its photograph.</summary>
         public static bool LaneOpenSeenOn = Part143("PSX_CITY_LANEOPENSEEN", false);
         /// <summary>2 x edge + end (0 a, 1 b) -> metres from there to the full lane. North Tryon Street before Atando Avenue (slide 20 of 12-22): the photograph has the turn lane complete, with a solid line, from
@@ -91,9 +95,10 @@ namespace PSXRacing.City
         /// </summary>
         static void YcTurnLanes(CityMap map, Trims t)
         {
-            YcTurns = 0; if (!LineModel.TurnYellowOn || t.mitre == null) return; float cos40 = Mathf.Cos(40f * Mathf.Deg2Rad);
+            YcTurns = 0; if ((!LineModel.TurnYellowOn && LineModel.turnYellowNodes.Count == 0) || t.mitre == null) return; float cos40 = Mathf.Cos(40f * Mathf.Deg2Rad);
             for (int n = 0; n < map.nodes.Length; n++)
             {
+                if (!LineModel.TurnYellowOn && !LineModel.turnYellowNodes.Contains(n)) continue;
                 var at = map.nodeEdges[n]; if (at == null || at.Count != 3 || !t.mitre[n] || CpPatched(map, n)) continue; CityMap.Edge R = null, O = null, I = null; bool bad = false;
                 foreach (int i in at) { var x = map.edges[i]; if (x.a == x.b || x.roundabout || !x.oneway || (x.link && R != null)) { bad = true; break; } if (x.link) R = x; } if (bad || R == null) continue;
                 foreach (int i in at) { var x = map.edges[i]; if (x == R) continue; if ((x.a == n) == (R.a == n)) O = O == null ? x : null; else I = x; } if (O == null || I == null) continue;
