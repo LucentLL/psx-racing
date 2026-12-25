@@ -392,7 +392,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The headline it runs under: the best thing in it.</summary>
         public static string Headline(Tapes.Header h)
         {
-            string at = h.venueName.ToUpperInvariant();
+            string at = RoadOf(h).ToUpperInvariant();
             if (h.fieldSize > 1 && h.margin < 0.5f)
                 return (h.won ? "WON BY " : "SETTLED BY ") + h.margin.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " SECONDS";
             if (Any(h, TapeClip.Pass)) return Pick(h, 2) == 0 ? "THE PASS AT " + at : "ONE MOVE, AND IT STUCK";
