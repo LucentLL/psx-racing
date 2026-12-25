@@ -192,6 +192,7 @@ namespace PSXRacing.City
             }
             var roads = new List<CityMap.Edge> { T, H, L }; foreach (var r in new[] { rH, rL }) foreach (var a in r.arm) if (!roads.Contains(a.e)) roads.Add(a.e);
             if (laidH && YcMarked(rH, roads, -1, out string w1)) { laidH = false; res = "marked: " + w1; } if (laidL && YcMarked(rL, roads, clear, out string w2)) { laidL = false; res = "marked: " + w2; }
+            if (LineModel.HalfOpenOn && laidH) { YcRange(rH, -1, out int a0, out int a1); if (YcCurved(rH, a0, a1)) { laidH = false; res = "another curve is there"; } } if (LineModel.HalfOpenOn && laidL) { YcRange(rL, clear, out int b0, out int b1); if (YcCurved(rL, b0, b1)) { laidL = false; res = "another curve is there"; } }   // (LANES 143)
             if (!laidH && !laidL) { YcSay(map, n, T, res, say); return false; }
             float mv = 0f; if (laidH) for (int i = 0; i < rH.q.Length; i++) mv = Mathf.Max(mv, (rH.q[i] - rH.p[i]).magnitude); if (laidL) for (int i = 0; i < rL.q.Length; i++) mv = Mathf.Max(mv, (rL.q[i] - rL.p[i]).magnitude);
             if (laidH) YcLay(map, rH, roads, -1); if (laidL || way != null) YcLay(map, rL, roads, clear, shared); YcNodes++; YcSay(map, n, T, "laid" + (laidL ? " L" : "") + (laidH ? " H" : ""), say + $" moved {mv:0.00}{(shared ? " one line" : "")}{(way == null ? " bare" : "")}"); return true;

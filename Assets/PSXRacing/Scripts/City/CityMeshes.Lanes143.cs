@@ -104,7 +104,7 @@ namespace PSXRacing.City
                 // ...and on along the lane's line until its whole left edge stands clear, and a section more
                 float roomR = YcRoom(map, R, rA ? R.b : R.a); roomR = roomR < R.length ? roomR : R.length - 1f; float dC = land; for (float d = land; d < Mathf.Min(dV + 16f, roomR); d += 0.25f) { dC = d; float s = rA ? d : R.length - d; LineModel.Extents(R, s, out _, out float eP); var q = R.PointAt(s) + LineModel.LineNormal(R, s) * eP; if (!YcInside(O, q) && !YcInside(I, q)) break; }
                 for (float d = land + 0.5f; d < Mathf.Min(dC + 4.25f, roomR); d += 0.5f) if (SpHalfAt(R, kR, rA, d, out var q, out _)) way.Add(q);
-                var r = YcToday(map, YcArmOf(map, I, n, kI), YcArmOf(map, R, n, kR), way, back, out int clear); if (r == null) { Say("too short"); continue; }
+                var r = YcToday(map, YcArmOf(map, I, n, kI), YcArmOf(map, R, n, kR), way, back, out int clear); if (r == null) { Say("too short"); continue; } if (YcCurved(r, r.way0 < 9999 ? r.way0 - 2 : r.nx - 4, r.nx + 4)) { Say("another curve is there"); continue; }
                 float was = YcCost(r, r.p, false), now = was; if (!YcCurve(r, out _, out now)) { r.q = r.p.ToArray(); now = was; } if (now > 6f) { Say("a corner is left", $"{was:0.00}>{now:0.00}"); continue; }
                 var roads = new List<CityMap.Edge> { I, O, R }; foreach (var a in r.arm) if (!roads.Contains(a.e)) roads.Add(a.e); if (YcMarked(r, roads, clear, out string w9)) { Say("marked: " + w9); continue; }
                 YcKeepOn(r, roads); YcLay(map, r, roads, clear);
@@ -149,27 +149,41 @@ namespace PSXRacing.City
                 bool on = false; for (int h = 0; h < 2; h++) { int j = h == 0 ? a : b; var e = run[h].arm[j].e; LineModel.Extents(e, run[h].s[j], out _, out float eP); var q = e.PointAt(run[h].s[j]) + LineModel.LineNormal(e, run[h].s[j]) * eP; if (YcInside(run[1 - h].arm[h == 0 ? b : a].e, q)) on = true; } if (on) free = -1; else if (free < 0) free = i;
             }
             if (part < 0) { Say("the halves' lines never part"); return false; } if (free < 0) free = most - 1;
-            var made = new YcRun[2]; var land = new int[2]; string how = "";
+            // every way over for each half: from 0.5 to 15 m before the node to where the lines have parted, or up to 15 m further; then the best pair that keeps a double yellow's gap
+            var made = new YcRun[2]; var land = new int[2]; string how = ""; var ways = new[] { new List<(float cost, int i0, int i1, Vector2[] w)>(25), new List<(float cost, int i0, int i1, Vector2[] w)>(25) }; bool shared = kT[0] == kT[1];
             for (int h = 0; h < 2; h++)
             {
-                var r = run[h]; float best = float.MaxValue; int bi = -1, bj = -1; Vector2[] bw = null;
+                var r = run[h];
                 foreach (int more in new[] { 0, 6, 12, 20, 30 }) foreach (int bk in new[] { 1, 6, 12, 20, 30 })
                 {
                     int i0 = r.nx - bk, i1 = r.nx + part + more; if (i0 < 4 || i1 > r.p.Count - 5) continue; var m1 = r.p[i0]; var p1 = r.p[i1]; var o0 = (m1 - r.p[i0 - 3]).normalized; var o1 = (r.p[i1 + 3] - p1).normalized; float D = (p1 - m1).magnitude; if (D < 3f || Vector2.Dot(p1 - m1, o0) < 0.5f * D) continue;
-                    var w = new Vector2[i1 - i0 + 1]; float tight = 0f, bare = 0f, thin = 9f; for (int i = 0; i < w.Length; i++) { float x = i / (float)(w.Length - 1), x2 = x * x, x3 = x2 * x; w[i] = (2f * x3 - 3f * x2 + 1f) * m1 + (x3 - 2f * x2 + x) * D * o0 + (3f * x2 - 2f * x3) * p1 + (x3 - x2) * D * o1; }
+                    var w = new Vector2[i1 - i0 + 1]; float tight = 0f, bare = 0f, thin = 9f, early = 0f; for (int i = 0; i < w.Length; i++) { float x = i / (float)(w.Length - 1), x2 = x * x, x3 = x2 * x; w[i] = (2f * x3 - 3f * x2 + 1f) * m1 + (x3 - 2f * x2 + x) * D * o0 + (3f * x2 - 2f * x3) * p1 + (x3 - x2) * D * o1; }
                     for (int i = 1; i < w.Length; i++)
                     {
                         if (i > 1) tight = Mathf.Max(tight, Vector2.Angle(w[i] - w[i - 1], w[i - 1] - w[i - 2]) / Mathf.Max(0.2f, (w[i] - w[i - 1]).magnitude)); var e = r.arm[i0 + i].e; if (!YcInside(T, w[i]) && !YcInside(e, w[i]) && !YcInside(half[1 - h], w[i])) bare += (w[i] - w[i - 1]).magnitude;
-                        if (i0 + i < r.nx) continue; CityElevation.ProjectOn(e, w[i], out float s); var u = e.TangentAt(s); var q = w[i] - e.PointAt(s); LineModel.Extents(e, s, out float eM, out _); thin = Mathf.Min(thin, q.x * -u.y + q.y * u.x + eM);
+                        if (i0 + i < r.nx) { early = Mathf.Max(early, (w[i] - r.p[i0 + i]).magnitude); continue; } CityElevation.ProjectOn(e, w[i], out float s); var u = e.TangentAt(s); var q = w[i] - e.PointAt(s); LineModel.Extents(e, s, out float eM, out _); thin = Mathf.Min(thin, q.x * -u.y + q.y * u.x + eM);
                     }
-                    float cost = Mathf.Max(tight, 1.2f) + 0.02f * (bk + more) + 10f * Mathf.Max(0f, bare - 0.4f) + 20f * Mathf.Max(0f, 3f - thin); if (cost < best) { best = cost; bi = i0; bj = i1; bw = w; }
+                    float cost = Mathf.Max(tight, 1.2f) + 0.02f * (bk + more) + 10f * Mathf.Max(0f, bare - 0.4f) + 20f * Mathf.Max(0f, 3f - thin) + 10f * Mathf.Max(0f, early - 0.7f); if (cost < 9f) ways[h].Add((cost, i0, i1, w));
                 }
-                if (bw == null) { Say("too short"); return false; } if (best > 9f) { Say("no smooth way", $"cost {best:0.0}"); return false; }
-                for (int i = 0; i < bw.Length; i++) { int j = bi + i; r.p[j] = bw[i]; var d = (bw[Mathf.Min(i + 1, bw.Length - 1)] - bw[Mathf.Max(i - 1, 0)]).normalized; r.n[j] = new Vector2(-d.y, d.x); r.lo[j] = r.lo2[j] = -YcTake; r.hi[j] = r.hi2[j] = YcTake; }
-                r.way0 = bi; land[h] = bj - r.nx; float was = YcCost(r, r.p, false), now = was; if (!YcCurve(r, out _, out now)) { r.q = r.p.ToArray(); now = was; } if (now > 6f) { Say("a corner is left", $"{was:0.00}>{now:0.00}"); return false; }
-                made[h] = r; how += $"{(h == 0 ? "H" : " L")} {now:0.00} from {(r.nx - bi) * YcStep:0} m before to {(bj - r.nx) * YcStep:0} m after";
+                if (ways[h].Count == 0) { Say("no smooth way"); return false; }
             }
-            bool shared = kT[0] == kT[1]; if (!shared) { float g = YcGap(made[0], made[0].q, made[1], made[1].q); if (g < 0.12f) { YcApart(made[0], made[1], L.a == n ? -1f : 1f); g = YcGap(made[0], made[0].q, made[1], made[1].q); if (g < 0.12f) { Say("the two would touch"); return false; } } }
+            var pairs = new List<(float cost, int a, int b)>(300); for (int a = 0; a < ways[0].Count; a++) for (int b = 0; b < ways[1].Count; b++) pairs.Add((ways[0][a].cost + ways[1][b].cost, a, b)); pairs.Sort((x, y) => x.cost != y.cost ? x.cost.CompareTo(y.cost) : x.a != y.a ? x.a.CompareTo(y.a) : x.b.CompareTo(y.b));
+            Vector2[] With(YcRun r, (float cost, int i0, int i1, Vector2[] w) v) { var p = r.p.ToArray(); for (int i = 0; i < v.w.Length; i++) p[v.i0 + i] = v.w[i]; return p; }
+            // the signed gap: L's line stays on L's side of H's
+            float Gap(Vector2[] p, Vector2[] q) { float least = 9f; var sd = Side(L); for (int i = 3; i < q.Length - 3; i++) { int j = Mathf.Clamp(run[0].nx + i - run[1].nx, 3, p.Length - 4), best = j; float d = float.MaxValue; for (int g = Mathf.Max(1, j - 8); g <= Mathf.Min(p.Length - 2, j + 8); g++) { float x = (p[g] - q[i]).sqrMagnitude; if (x < d) { d = x; best = g; } } var t = (p[best + 1] - p[best - 1]).normalized; var l = new Vector2(-t.y, t.x); if (Vector2.Dot(l, sd) < 0f) l = -l; if (i >= run[1].nx - 34 && i <= run[1].nx + free + 4) least = Mathf.Min(least, Vector2.Dot(q[i] - p[best], l)); } return least; }
+            int pick = -1; float need = 0f; { float today = 9f; for (int i = Mathf.Max(3, run[1].nx - 34); i < run[1].nx; i++) { int j = run[0].nx + i - run[1].nx; if (j > 0) today = Mathf.Min(today, (run[0].p[j] - run[1].p[i]).magnitude); } need = shared ? -0.05f : Mathf.Min(0.16f, today - 0.04f); }
+            for (int i = 0; i < Mathf.Min(pairs.Count, 160); i++) if (Gap(With(run[0], ways[0][pairs[i].a]), With(run[1], ways[1][pairs[i].b])) >= need) { pick = i; break; }
+            if (pick < 0) { Say("the two would touch"); return false; }
+            for (int h = 0; h < 2; h++)
+            {
+                var r = run[h]; var v = ways[h][h == 0 ? pairs[pick].a : pairs[pick].b];
+                for (int i = 0; i < v.w.Length; i++) { int j = v.i0 + i; r.p[j] = v.w[i]; var d = (v.w[Mathf.Min(i + 1, v.w.Length - 1)] - v.w[Mathf.Max(i - 1, 0)]).normalized; r.n[j] = new Vector2(-d.y, d.x); r.lo[j] = r.lo2[j] = -YcTake; r.hi[j] = r.hi2[j] = YcTake; }
+                r.way0 = v.i0; land[h] = v.i1 - r.nx; made[h] = r; if (YcCurved(r, v.i0, v.i1)) { Say("another curve is there"); return false; }
+            }
+            var now = new float[2]; for (int h = 0; h < 2; h++) { now[h] = YcCost(made[h], made[h].p, false); if (!YcCurve(made[h], out _, out float b)) made[h].q = made[h].p.ToArray(); else now[h] = b; }
+            // smoothed, the two may come too near: then the ways as they were found
+            if (Gap(made[0].q, made[1].q) < need) for (int h = 0; h < 2; h++) { made[h].q = made[h].p.ToArray(); made[h].z0 = made[h].z1 = -1; now[h] = YcCost(made[h], made[h].p, false); }
+            for (int h = 0; h < 2; h++) { if (now[h] > 6f) { Say("a corner is left", $"{now[h]:0.00}"); return false; } how += $"{(h == 0 ? "H" : " L")} {now[h]:0.00} from {(run[h].nx - run[h].way0) * YcStep:0} m before to {land[h] * YcStep:0} m after"; }
             var roads = new List<CityMap.Edge> { T, H, L }; foreach (var r in made) foreach (var a in r.arm) if (!roads.Contains(a.e)) roads.Add(a.e);
             for (int h = 0; h < 2; h++) if (YcMarked(made[h], roads, made[h].nx + free, out string w9)) { Say("marked: " + w9); return false; }
             for (int h = 0; h < 2; h++)
@@ -192,6 +206,11 @@ namespace PSXRacing.City
             YcOpens++; YcNodes++; Say("laid", how + $", {worst:0.0} m on the wrong side, parted after {part * YcStep:0} m, clear after {free * YcStep:0} m"); return true;
         }
 
+        /// <summary>Is a line of the run, from point i0 to i1, drawn by another split's curve already?</summary>
+        static bool YcCurved(YcRun r, int i0, int i1)
+        {
+            for (int i = Mathf.Max(0, i0); i <= Mathf.Min(i1, r.s.Count - 1); i++) if (Marks.TryGetValue(r.arm[i].e.index, out var ms)) foreach (var mk in ms) if (mk.style == MkOff && mk.k == r.arm[i].k && mk.what == "split: drawn by the curve" && r.s[i] >= mk.s0 && r.s[i] <= mk.s1) return true; return false;
+        }
         /// <summary>The curve stays a hand inside the pavement's edge: where the two roads' edges meet in a corner that points in (12th Street's bridge), it gives way there, eased over 20 times as far.</summary>
         static void YcKeepOn(YcRun r, List<CityMap.Edge> roads)
         {
@@ -236,6 +255,10 @@ namespace PSXRacing.City
                 var e = map.edges[kv.Key]; bool fromA = js.nodes.Contains(e.a); float row = kv.Value, sR = fromA ? row : e.length - row, sOut = fromA ? sR + 0.35f : sR - 0.35f; SpTieWhy[0]++; if (sR < 0.01f || sR > e.length - 0.01f || sOut < 0f || sOut > e.length) { SpTieWhy[1]++; continue; } if (JunctionMeasures.Fits.ContainsKey(e.index)) { SpTieWhy[2]++; continue; }
                 var t = e.TangentAt(sR); var l = LineModel.LineNormal(e, sR); var p0 = e.PointAt(sR);   // (the ribbon's own place, not the axis the patch's half was moved to: SpP)
                 var lay = LineModel.LayoutOf(e); SpRibbonLines(e, sR, spTie); LineModel.Extents(e, sR, out float eM, out float eP);
+                if (SpTieTell != null && (e.index == 11715 || e.index == 9591)) foreach (var x in spTie)
+                {
+                    var g = p0 + l * x.lat; foreach (var st in throughStrips) for (int q = 0; q < st.c.Count; q++) if ((st.c[q] + o - g).sqrMagnitude < 1.5f) SpTieTell.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "TMP e{0} k {1} lat {2:0.00}: strip arms {3} {4} half {5:0.00} points {6} at {7} along {8:0.00} aside {9:0.00}", e.index, x.k, x.lat, st.armA, st.armB, st.half, st.c.Count, q, Vector2.Dot(st.c[q] + o - g, t), Vector2.Dot(st.c[q] + o - g, l)));
+                }
                 for (int col = 0; col < 2; col++)
                 {
                     road.Clear(); foreach (var x in spTie) if ((YcIsYellow(e, x.k) ? 1 : 0) == col && !SpLineOff(e, x.k, sOut) && RaRibbonPaints(e, x.k)) road.Add((x.lat, col)); if (road.Count == 0) { SpTieWhy[3]++; continue; } road.Sort((a, b) => a.lat.CompareTo(b.lat));
@@ -275,17 +298,22 @@ namespace PSXRacing.City
 
         // ------------------------------------------------------------------ 4. a gore over a patch
         public static int SpGoreLess;
-        /// <summary>A gore strip's corner on a surveyed junction's pavement goes 2.5 cm under it: what is left of the strip beyond the junction still joins on.</summary>
-        static Vector3 SpGoreSink(int node, Vector3 origin, Vector3 v)
+        /// <summary>Is there a surveyed junction's pavement at the place (any junction: a gore's node need not be its own)?</summary>
+        static bool SpOnPatch(Vector2 w)
         {
-            if (!SurveyPatchOn) return v; var js = JunctionSurfaces.AtNode(node); if (js == null || !js.survey || !js.Solved || js.res.outline == null) return v;
-            var p = new Vector2(v.x + origin.x, v.z + origin.z) - js.origin; if (!JunctionOutline.InPoly(js.res.outline, p)) return v; foreach (var h in js.res.holes) if (JunctionOutline.InPoly(h, p)) return v; v.y -= 0.025f; return v;
+            foreach (var b in JunctionSurfaces.All)
+            {
+                if (!b.survey || !b.Solved) continue; var p = w - b.origin; if (p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y || !JunctionOutline.InPoly(b.res.outline, p)) continue;
+                bool hole = false; foreach (var h in b.res.holes) if (JunctionOutline.InPoly(h, p)) { hole = true; break; } if (!hole) return true;
+            }
+            return false;
         }
-        /// <summary>Does a gore strip's quad lie wholly on the surveyed pavement of the junction at the node? (University City Boulevard at Shopping Center Drive, n11023: a pale shard of it stood 6 mm out of the junction.)</summary>
-        static bool SpGoreUnder(int node, Vector3 origin, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        /// <summary>A gore strip's corner on a surveyed junction's pavement goes 2.5 cm under it: what is left of the strip beyond the junction still joins on.</summary>
+        static Vector3 SpGoreSink(Vector3 origin, Vector3 v) { if (SurveyPatchOn && SpOnPatch(new Vector2(v.x + origin.x, v.z + origin.z))) v.y -= 0.025f; return v; }
+        /// <summary>Does a gore strip's quad lie wholly on a surveyed junction's pavement? (University City Boulevard at Shopping Center Drive, n11023: a pale shard of it stood 6 mm out of the junction.)</summary>
+        static bool SpGoreUnder(Vector3 origin, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {
-            if (!LineModel.GorePatchOn || !SurveyPatchOn) return false; var js = JunctionSurfaces.AtNode(node); if (js == null || !js.survey || !js.Solved || js.res.outline == null) return false;
-            var m = (a + b + c + d) * 0.25f; foreach (var v in new[] { a, b, c, d }) { var w = Vector3.Lerp(v, m, 0.08f); var p = new Vector2(w.x + origin.x, w.z + origin.z) - js.origin; if (!JunctionOutline.InPoly(js.res.outline, p)) return false; foreach (var h in js.res.holes) if (JunctionOutline.InPoly(h, p)) return false; }
+            if (!LineModel.GorePatchOn || !SurveyPatchOn) return false; var m = (a + b + c + d) * 0.25f; foreach (var v in new[] { a, b, c, d }) { var w = Vector3.Lerp(v, m, 0.08f); if (!SpOnPatch(new Vector2(w.x + origin.x, w.z + origin.z))) return false; }
             SpGoreLess++; return true;
         }
     }
