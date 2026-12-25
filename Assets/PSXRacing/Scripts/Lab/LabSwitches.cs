@@ -1488,6 +1488,13 @@ namespace PSXRacing
                 look = "Hit or scrape a wall, a pole, a car: the metal gives way there. Repair straightens it. 25 of the 35 car bodies you can own, and one sedan in traffic. A hit into the door alone still shows the old dents. These ten keep the old dents for now: S14, S2000, A70, FC, first roadster, NSX, Z16A, SN95, Hatch 83, Coupe 99.",
                 env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
             });
+            // 12-25: the race ends on the speed the car really lost, not on the speed it closed at
+            Register(new LabRow
+            {
+                id = "realstop", group = LabGroup.Cars, name = "ONLY A REAL STOP ENDS A RACE", when = LabWhen.Now, def = () => false,
+                look = "Your car is wrecked when a hit takes 38 mph off it at once. OLD: also when it only brushed something at 38 mph or more.",
+                env = new[] { "PSX_REALSTOP" }, members = new[] { "DamageRules.RealStopOn" },
+            });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
             Register(new LabRow
             {

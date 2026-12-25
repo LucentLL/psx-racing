@@ -500,6 +500,10 @@ namespace PSXRacing
     {
         public int hitId, kind, zone, side, corner = -1, band;
         public float dv, closing, t0, tLast;
+        /// <summary>12-25 (DamageRules.RealStopOn): the most speed the car lost within 0.3 s while this hit was on, every push counted (CarHits); -1: not measured.</summary>
+        public float lost = -1f;
+        /// <summary>A bar crushed by an earlier hit stood behind it (its band was read with BarCrushMult).</summary>
+        public bool barGone;
         public Vector3 pos;
         public bool narrow, glancing, running, reported;
         public string what = "";
@@ -677,6 +681,7 @@ namespace PSXRacing
                 var open = Find(cid);
                 if (open == null) return;
                 open.tSeen = now;
+                if (now - open.t0 <= CarHits.RealS) { Real(open.inc); Real(open.inc2); }
                 if (now - open.t0 > DamageModel.PulseSeconds)
                 {
                     // R1a part 2 (DamageRules.ScrapeOn): a held scrape adds no
@@ -752,8 +757,19 @@ namespace PSXRacing
                                         c.collider != null ? c.collider.name : "?");
             }
             lastContact = now;
+            Lost(p.inc); Lost(p.inc2);
             Grow(p, now);
+            Real(p.inc); Real(p.inc2);
         }
+
+        /// <summary>12-25: what the car really lost so far, onto the hit (the retire line's measure, DamageRules.Lost).</summary>
+        bool Lost(Incident inc)
+        {
+            if (inc == null || resp == null || resp.Hits == null || resp.Hits.LostNow <= inc.lost) return false;
+            inc.lost = resp.Hits.LostNow;
+            return true;
+        }
+        void Real(Incident inc) { if (Lost(inc) || (inc != null && inc.fail == DamageRules.FailNone && inc.lost >= DamageRules.FailMps)) { if (DamageRules.RealStopOn) CheckFail(inc); } }
 
         void Grow(Pulse p, float now)
         {
@@ -791,6 +807,7 @@ namespace PSXRacing
         void CheckFail(Incident inc)
         {
             if (inc == null || inc.fail != DamageRules.FailNone) return;
+            if (Banks && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State)) return;   // the bench's VEHICLE DAMAGE off: no FAIL, whoever asks
             int f = DamageRules.FailOf(inc);
             if (f == DamageRules.FailNone) return;
             inc.fail = f;
@@ -854,8 +871,11 @@ namespace PSXRacing
             else if (inc.kind == DamageModel.KDrop) band = DamageModel.DropBand(inc.dv);
             else if (inc.kind == DamageModel.KRoll) band = DamageModel.RollBand(inc.dv, inc.quarters);
             else if (inc.kind == DamageModel.KWater) band = 1;
-            else band = DamageModel.Band(inc.zone, inc.dv, bumper, inc.narrow, inc.glancing,
-                                         inc.zone == DamageModel.ZFront || inc.zone == DamageModel.ZRear ? barCrushed[inc.zone] && !BarThisIncident(inc) : false);
+            else
+            {
+                inc.barGone = (inc.zone == DamageModel.ZFront || inc.zone == DamageModel.ZRear) && barCrushed[inc.zone] && !BarThisIncident(inc);
+                band = DamageModel.Band(inc.zone, inc.dv, bumper, inc.narrow, inc.glancing, inc.barGone);
+            }
             if (band < inc.band) band = inc.band;
             inc.band = band;
             if (Banks && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State))
