@@ -143,7 +143,7 @@ namespace PSXRacing.EditorTools
             else if (skillFromArm) System.Environment.SetEnvironmentVariable("PSX_RACE_SKILL", "");
             skillFromArm = skAt > 0;
             // "street+F": the curb and flip rules of the physics branch as well, where this tree has them; without it they are off
-            // "...+X" (last): the put-back check, the leading rival on its roof 40 s after the green (FlipOne)
+            // "...+X" (last): the put-back check, the rival with the most racers close behind it on its roof 40 s after the green (FlipOne)
             bool flipOne = a.EndsWith("+X"); if (flipOne) a = a.Substring(0, a.Length - 2);
             System.Environment.SetEnvironmentVariable("PSX_RACE_FLIPONE", flipOne ? "40" : "");
             // "street+V": PHYSICS' row RIVALS: NO GHOST BUMPS on in that race (rivals swept as the player's car is), where the tree has it
@@ -384,15 +384,19 @@ namespace PSXRacing.EditorTools
         /// HUD overlay's come and go).</summary>
         IEnumerator FlipOne()
         {
-            // PSX_RACE_FLIPONE=40: 40 s after the green the leading rival lies on its roof on the road with the whole field behind
+            // PSX_RACE_FLIPONE=40: 40 s after the green the rival with the most racers close behind lies on its roof on the road, the field behind
             // it (what a flip does to it): how long until it drives again, where it is put back, who hits it there
             if (!float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_FLIPONE") ?? "", out float at) || at <= 0f) yield break;
             yield return new WaitForSeconds(at);
-            CarController who = null; float best = -1f;
+            // the rival with the most racers 8 to 250 m behind it: a field that comes past one after the other
+            CarController who = null; float best = -1f; int followers = 0;
             foreach (var c in rm.allCars)
             {
                 var p = c != null && c != rm.playerCar ? rm.GetProgress(c) : null;
-                if (p != null && !p.retired && !p.finished && p.progress > best) { best = p.progress; who = c; }
+                if (p == null || p.retired || p.finished) continue;
+                int nb = 0;
+                foreach (var o in rm.allCars) { var q = o != null && o != c ? rm.GetProgress(o) : null; if (q != null && !q.retired && p.progress - q.progress > 8f && p.progress - q.progress < 250f) nb++; }
+                if (nb * 1e6f + p.progress > best) { best = nb * 1e6f + p.progress; who = c; followers = nb; }
             }
             if (who == null) yield break;
             yield return new WaitForFixedUpdate();
@@ -400,7 +404,7 @@ namespace PSXRacing.EditorTools
             rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.position += Vector3.up * 1.3f; rb.rotation = rb.rotation * Quaternion.Euler(0f, 0f, 180f);
             float t = Time.time, back = -1f, going = -1f; int hits0 = resp != null ? resp.HardHits : 0; Vector3 lay = rb.position, last = rb.position;
             string near = "", hit = ""; int waits0 = ai != null ? ai.RejoinWaits : 0, forced0 = ai != null ? ai.RejoinForced : 0;
-            RacePlayCheck.Note($"FLIP CHECK {who.name}: the leader on its roof at {t - t0:0} s, wp {rm.path.NearestIndex(rb.position)}, PUT BACK WHEN THE ROAD IS CLEAR {(AIDriver.RejoinOn ? "ON" : "off")}");
+            RacePlayCheck.Note($"FLIP CHECK {who.name}: on its roof at {t - t0:0} s with {followers} racers within 250 m behind it, wp {rm.path.NearestIndex(rb.position)}, PUT BACK WHEN THE ROAD IS CLEAR {(AIDriver.RejoinOn ? "ON" : "off")}");
             while (Time.time - t < 60f && (going < 0f || Time.time - going < 6f))
             {
                 yield return new WaitForFixedUpdate();
