@@ -5798,7 +5798,7 @@ namespace PSXRacing.EditorTools
                 return;
             }
             foreach (var l in log.ToString().Split('\n'))
-                if (l.Contains("FAIL") || l.Contains("MISSING")) Line("    " + l.TrimEnd());
+                if (l.Contains("FAIL") || l.Contains("MISSING") || l.Contains(FoliageAudit.KindsMark)) Line("    " + l.TrimEnd());
             Check(problems == 0,
                   "every tree is a model clear of the road and of walls, or two crossing cards drawn from both sides; on a trunk, with no collider across its crown",
                   problems + " problem row(s)");

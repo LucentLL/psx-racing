@@ -80,10 +80,19 @@ namespace PSXRacing.EditorTools
                     var panel = go.AddComponent<SettingsPanel>();
                     panel.pages = pages;
                     panel.OpenPage(world);
-                    Check(PagerSays(panel).StartsWith(SettingsPaging.ChangedPage) && RowNames(panel).Contains(flip.name) &&
-                          RowNames(panel).Contains("RESET ALL TO DEFAULT"),
-                          "LAB > WORLD opens on CHANGED with the changed row (" + flip.name + ") and RESET ALL", PagerSays(panel) + ": " + string.Join(", ", RowNames(panel)));
-                    for (int i = 0; i < 4; i++) panel.TurnPage(1, SettingsPanel.PageCursor.Keep);
+                    // (other tests may have left rows changed, so CHANGED can be more than one page: all of it is read)
+                    bool opensThere = PagerSays(panel).StartsWith(SettingsPaging.ChangedPage);
+                    var onChanged = new List<string>();
+                    for (int i = 0; i < 60 && PagerSays(panel).StartsWith(SettingsPaging.ChangedPage); i++)
+                    {
+                        onChanged.AddRange(RowNames(panel));
+                        int here = panel.PageAt;
+                        panel.TurnPage(1, SettingsPanel.PageCursor.Keep);
+                        if (panel.PageAt == here) break;
+                    }
+                    Check(opensThere && onChanged.Contains(flip.name) && onChanged.Contains("RESET ALL TO DEFAULT"),
+                          "LAB > WORLD opens on CHANGED with the changed row (" + flip.name + ") and RESET ALL", string.Join(", ", onChanged));
+                    for (int i = 0; i < 3; i++) panel.TurnPage(1, SettingsPanel.PageCursor.Keep);
                     string left = PagerSays(panel);
                     var rowsLeft = RowNames(panel);
                     panel.Close();
@@ -125,7 +134,7 @@ namespace PSXRacing.EditorTools
                 var names = RowNames(panel);
                 if (!changedPage) seen.AddRange(names);
                 if (FrameOf(panel) != frame) wrong += " page " + at + ": the frame moved;";
-                wrong += OffScreen(panel, at) + HelpFits(panel, at);
+                wrong += OffScreen(panel, at) + HelpFits(panel, set, at);
                 if (panel.GetComponentsInChildren<ScrollRect>(true).Length > 0) wrong += " something scrolls;";
                 var next = ButtonNamed(panel, "Btn_pager_next");
                 if (next == null || !next.interactable || at > 60) break;
@@ -189,7 +198,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The help text of every row on the page, as the cursor would show it: inside its place, not empty, its
         /// place clear of BACK. (LAB's long texts ran over BACK and off the screen until 12-24.)</summary>
-        static string HelpFits(SettingsPanel p, int page)
+        static string HelpFits(SettingsPanel p, SettingsPages set, int page)
         {
             string bad = "";
             var all = p.GetComponentsInChildren<RectTransform>(false);
@@ -202,6 +211,8 @@ namespace PSXRacing.EditorTools
                 string said = s.GetComponent<SettingsHelpTag>().text;
                 p.ShowRowHelp(said);
                 if (p.HelpSpill > 0f) bad += " page " + page + ": the help of " + s.name + " is " + p.HelpSpill.ToString("0") + " too tall;";
+                // (a wheel capture in hand talks in the row's place)
+                if (set.helpOverride != null && set.helpOverride() != null) continue;
                 if (!string.IsNullOrEmpty(said) && (label.text.Length == 0 || !said.StartsWith(label.text.Split(' ')[0]))) bad += " page " + page + ": the help of " + s.name + " says \"" + label.text + "\";";
             }
             return bad;
