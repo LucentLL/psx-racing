@@ -24,7 +24,7 @@ namespace PSXRacing.EditorTools
     {
         internal static StringBuilder log;
         internal static int fails;
-        internal static bool gridOnly, stripOnly, pics;
+        internal static bool gridOnly, stripOnly, pics, picsFirst;
         internal static void Line(string s) { log.AppendLine(s); Debug.Log("[LaunchCheck] " + s); }
         internal static void Check(bool ok, string what, object got = null)
         {
@@ -39,7 +39,7 @@ namespace PSXRacing.EditorTools
         {
             log = new StringBuilder(); fails = 0;
             string part = System.Environment.GetEnvironmentVariable("PSX_LAUNCH_PART") ?? "";
-            gridOnly = part == "grid"; stripOnly = part == "strip"; pics = part == "pics";
+            gridOnly = part == "grid" || part == "picsgrid"; stripOnly = part == "strip"; pics = part == "pics"; picsFirst = part == "picsgrid";
             EditorSceneManager.OpenScene(ScenePath);
             Handoff();
             EditorSettings.enterPlayModeOptionsEnabled = true;
@@ -100,6 +100,12 @@ namespace PSXRacing.EditorTools
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             LaunchPlayCheck.Line("sound: " + (AudioListener.volume <= 0f || Application.isBatchMode ? "batch run, the master is muted (MasterOut)" : "volume " + AudioListener.volume));
             CollisionResponder.HitReported += OnHit;
+            if (LaunchPlayCheck.picsFirst)
+            {   // both in one editor: the pictures, then the same grid from its beginning
+                yield return Pictures();
+                LaunchPlayCheck.Handoff();
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode(LaunchPlayCheck.ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            }
             if (LaunchPlayCheck.pics) yield return Pictures();
             else if (!LaunchPlayCheck.stripOnly)
             {
@@ -149,7 +155,8 @@ namespace PSXRacing.EditorTools
             var from = new Dictionary<CarController, Vector3>();
             foreach (var c in field) from[c] = c.transform.position;
             var face = new Dictionary<CarController, Vector3>(); foreach (var c in field) face[c] = c.transform.forward;
-            float t0 = Time.time, staged = -1f, moved = 0f, slipMax = 0f, revMax = 0f, holdLo = 1e9f, holdHi = 0f, brakeRev = 0f;
+            float t0 = Time.time, staged = -1f, moved = 0f, slipMax = 0f, revMax = 0f, holdLo = 1e9f, holdHi = 0f, brakeRev = 0f, heard = 0f;
+            var tires = car.GetComponent<TireAudio>();
             bool reverse = false, entered = false, bannerSeen = false, seenHi = false; string mover = "-";
             var seen = new Queue<float>(); bool key = false; float sw = 0f; int marks = 0;
             float wasT = Time.time;
@@ -164,7 +171,7 @@ namespace PSXRacing.EditorTools
                     // rev, then the brake alone (no reverse), then a burnout, then the confirm key, then tapping for the good revs
                     if (t < 1.2f) { Keys(Key.W); revMax = Mathf.Max(revMax, car.currentRPM); }
                     else if (t < 2.0f) { Keys(Key.S); brakeRev = car.currentRPM; }
-                    else if (t < 4.2f) { Keys(Key.W, Key.S); slipMax = Mathf.Max(slipMax, car.GridSlip); }
+                    else if (t < 4.2f) { Keys(Key.W, Key.S); slipMax = Mathf.Max(slipMax, car.GridSlip); if (tires != null) heard = Mathf.Max(heard, Mathf.Max(tires.Rear.spin, tires.Front.spin)); }
                     else if (!entered) { Keys(Key.Enter); entered = true; }
                     else
                     {
@@ -202,6 +209,7 @@ namespace PSXRacing.EditorTools
                 LaunchPlayCheck.Check(bannerSeen, "the staging says so on the screen");
                 LaunchPlayCheck.Check(revMax > 0.5f * car.redlineRPM, "the gas key revs the engine by itself", $"{revMax:0} rpm in 1.2 s");
                 LaunchPlayCheck.Check(brakeRev < revMax - 1000f, "and it falls when lifted", $"{brakeRev:0}");
+                if (SoundTable.On) LaunchPlayCheck.Check(heard > 0.05f, "and the burnout is heard: the spinning tires' own voice", heard.ToString("0.00"));
                 LaunchPlayCheck.Check(slipMax > 5f && car.TireHeat > 0.3f, "gas and brake spin the driven wheels on the spot", $"{slipMax:0.0} m/s, heat {car.TireHeat:0.00}, {car.GridBurnSeconds:0.0} s");
                 LaunchPlayCheck.Check(staged > 4.0f && staged < 4.8f, "ENTER ends the staging at once", $"{staged:0.00} s");
                 LaunchPlayCheck.Check(marks > 60, "the good revs are marked", $"{car.LaunchLo:0}-{car.LaunchHi:0}, best {car.LaunchBest:0}, {marks} frames");
@@ -248,8 +256,30 @@ namespace PSXRacing.EditorTools
 
         // ---- pictures (PSX_LAUNCH_PART=pics, into PSX_SHOT_DIR; a drawing device, a software one will do) ----------
 
-        /// <summary>The race's own lens with everything the HUD draws, or the same moment from beside the car.</summary>
-        void Shot(string name, bool side = false)
+        /// <summary>A picture is taken when the frame is ready to be drawn: the mesh forest, the lens and the smoke do their work in LateUpdate,
+        /// and a picture from the coroutine (before it) had no tree on any hill.</summary>
+        [DefaultExecutionOrder(32000)]
+        sealed class Late : MonoBehaviour { public System.Action todo; void LateUpdate() { var t = todo; todo = null; t?.Invoke(); } }
+        Late late;
+        /// <summary>One picture, one frame. From the side the lens stands there for the whole frame, so that the forest and the smoke face it.</summary>
+        IEnumerator Take(string name, bool side = false, CarController of = null)
+        {
+            if (late == null) late = new GameObject("LaunchLate").AddComponent<Late>();
+            var cam = Camera.main; var rig = cam != null ? cam.GetComponentInParent<ChaseCamera>() : null; var t = (of != null ? of : car).transform;
+            if (side && cam != null)
+            {
+                if (rig != null) rig.enabled = false;
+                cam.transform.position = t.position - t.forward * 4.6f + t.right * 3.4f + Vector3.up * 1.3f;
+                cam.transform.LookAt(t.position - t.forward * 1.2f + Vector3.up * 0.4f);
+            }
+            bool done = false;
+            late.todo = () => { Shot(name, side); done = true; };
+            while (!done) yield return null;
+            if (rig != null) rig.enabled = true;
+        }
+
+        /// <summary>The race's own lens with everything the HUD draws, or the same moment from beside the car (<see cref="Take"/>).</summary>
+        void Shot(string name, bool side)
         {
             var cam = Camera.main;
             string dir = System.Environment.GetEnvironmentVariable("PSX_SHOT_DIR");
@@ -259,21 +289,32 @@ namespace PSXRacing.EditorTools
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
             cam.targetTexture = rt;
             var was = new List<Canvas>();
-            if (side)
-            {
-                var t = car.transform;
-                cam.transform.position = t.position - t.forward * 4.6f + t.right * 3.4f + Vector3.up * 1.3f;
-                cam.transform.LookAt(t.position - t.forward * 1.2f + Vector3.up * 0.4f);
-            }
-            else
+            if (!side)
                 foreach (var c in FindObjectsByType<Canvas>())
                 {
                     if (!c.isRootCanvas || c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
                     c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.02f;
                     was.Add(c);
                 }
+            // the game shows its picture on a RawImage under the HUD: here that would be an older frame over this one
+            var shown = new List<UnityEngine.UI.RawImage>();
+            foreach (var o in FindObjectsByType<PSXCameraOutput>()) if (o.display != null && o.display.enabled) { o.display.enabled = false; shown.Add(o.display); }
             Canvas.ForceUpdateCanvases();
             int mask = cam.cullingMask; if (!side) cam.cullingMask |= 1 << 5;
+            // (the words of the HUD are drawn by a camera of their own, into the game's picture: here into this one, as large as they stand there)
+            var words = new List<Camera>(); var sized = new List<(UnityEngine.UI.CanvasScaler s, float f)>();
+            if (!side && t0 != null)
+                foreach (var c in FindObjectsByType<Camera>())
+                    if (c != cam && c.enabled && c.targetTexture == t0) { c.targetTexture = rt; words.Add(c); }
+            if (words.Count > 0)
+            {
+                foreach (var s in FindObjectsByType<UnityEngine.UI.CanvasScaler>())
+                {
+                    var cv = s.GetComponent<Canvas>();
+                    if (cv != null && words.Contains(cv.worldCamera) && s.uiScaleMode == UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize) { sized.Add((s, s.scaleFactor)); s.scaleFactor *= H / (float)t0.height; }
+                }
+                Canvas.ForceUpdateCanvases();
+            }
             cam.Render();
             cam.cullingMask = mask;
             var prev = RenderTexture.active; RenderTexture.active = rt;
@@ -283,18 +324,13 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(dir);
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
             Destroy(tex);
+            foreach (var d in shown) d.enabled = true;
+            foreach (var c in words) c.targetTexture = t0;
+            foreach (var (s, f) in sized) s.scaleFactor = f;
             foreach (var c in was) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
             cam.targetTexture = t0; cam.transform.SetPositionAndRotation(p0, q0);
             rt.Release();
             LaunchPlayCheck.Line($"  {name}: {car.currentRPM:0} rpm, slip {car.GridSlip:0.0} m/s, heat {car.TireHeat:0.00}, band {car.LaunchLo:0}-{car.LaunchHi:0}, {LaunchGrid.Banner?.Replace('\n', '/')}");
-        }
-
-        /// <summary>One rival from beside and behind him.</summary>
-        void RivalShot(string name, CarController who)
-        {
-            var me = car; car = who;
-            Shot(name, true);
-            car = me;
         }
 
         /// <summary>The revs are SET by the check for the six dial pictures (idle, in the band, over it; from outside and from the
@@ -302,10 +338,11 @@ namespace PSXRacing.EditorTools
         IEnumerator Pictures()
         {
             LaunchPlayCheck.Line("PICTURES of the grid");
+            foreach (var f in FindObjectsByType<FpsOverlay>()) f.gameObject.SetActive(false);   // (a hidden run's frame rate says nothing about the game)
             Time.captureFramerate = 30;
             for (int i = 0; i < 3; i++) yield return null;
             var rm = RaceManager.Instance; car = rm.playerCar;
-            kb = InputSystem.AddDevice<Keyboard>("LaunchKeys");
+            if (kb == null) kb = InputSystem.AddDevice<Keyboard>("LaunchKeys");
             var rivals = new List<CarController>(); foreach (var c in rm.allCars) if (c != null && c != car && c.gameObject.activeInHierarchy) rivals.Add(c);
             float from = Time.time, real = Time.realtimeSinceStartup;
             int next = 0; bool rivalShot = false; var most = new Dictionary<CarController, float>(); string at1 = "", at2 = "";
@@ -320,29 +357,29 @@ namespace PSXRacing.EditorTools
                 else if (car.currentRPM < 0.5f * (car.LaunchLo + car.LaunchHi)) Keys(Key.W); else Keys();
                 yield return null;
                 foreach (var c in rivals) most[c] = Mathf.Max(most.TryGetValue(c, out float m) ? m : 0f, c.currentRPM);
-                if (next == 0 && t > 0.50f) { Shot("1_idle_outside"); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); next++; }
-                if (next == 1 && t > 0.85f) { Shot("1_idle_seat"); next++; }
-                if (next == 2 && t > 1.15f) { Shot("2_good_seat"); ChaseCamera.PreviewView(ChaseCamera.View.Chase); next++; }
-                if (next == 3 && t > 1.45f) { Shot("2_good_outside"); next++; }
-                if (next == 4 && t > 1.75f) { Shot("3_over_outside"); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); next++; }
-                if (next == 5 && t > 2.05f) { Shot("3_over_seat"); ChaseCamera.PreviewView(ChaseCamera.View.Chase); next++; }
-                if (next == 6 && t > 3.4f) { Shot("4_burnout"); Shot("4_burnout_side", true); at1 = Revs(); next++; }
-                if (next == 7 && t > 4.8f) { Shot("5_burnout_late"); Shot("5_burnout_late_side", true); at2 = Revs(); next++; }
-                if (!rivalShot && t > 2.4f) foreach (var c in rivals) if (c.GridBurning && c.GridBurnSeconds > 0.7f) { RivalShot("6_rival_burnout", c); rivalShot = true; break; }
-                if (next == 8 && rm.CountdownRemaining < 1.0f) { Shot("7_count"); next++; }
+                if (next == 0 && t > 0.50f) { yield return Take("1_idle_outside"); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); next++; }
+                if (next == 1 && t > 0.85f) { yield return Take("1_idle_seat"); next++; }
+                if (next == 2 && t > 1.15f) { yield return Take("2_good_seat"); ChaseCamera.PreviewView(ChaseCamera.View.Chase); next++; }
+                if (next == 3 && t > 1.45f) { yield return Take("2_good_outside"); next++; }
+                if (next == 4 && t > 1.75f) { yield return Take("3_over_outside"); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); next++; }
+                if (next == 5 && t > 2.05f) { yield return Take("3_over_seat"); ChaseCamera.PreviewView(ChaseCamera.View.Chase); next++; }
+                if (next == 6 && t > 3.4f) { yield return Take("4_burnout"); yield return Take("4_burnout_side", true); at1 = Revs(); next++; }
+                if (next == 7 && t > 4.8f) { yield return Take("5_burnout_late"); yield return Take("5_burnout_late_side", true); at2 = Revs(); next++; }
+                if (!rivalShot && t > 2.4f) foreach (var c in rivals) if (c.GridBurning && c.GridBurnSeconds > 0.7f) { rivalShot = true; yield return Take("6_rival_burnout", true, c); break; }
+                if (next == 8 && rm.CountdownRemaining < 1.0f) { yield return Take("7_count"); next++; }
             }
             Keys(Key.W);
             float go = Time.time;
             while (Time.time - go < 1.0f)
             {
                 yield return null;
-                if (next == 9 && Time.time - go > 0.35f) { Shot("8_go"); Shot("8_go_side", true); next++; }
+                if (next == 9 && Time.time - go > 0.35f) { yield return Take("8_go"); yield return Take("8_go_side", true); next++; }
             }
-            Shot("9_one_second"); Keys();
+            yield return Take("9_one_second"); Keys();
             LaunchPlayCheck.Line("  rivals' revs at the first burnout picture: " + at1);
             LaunchPlayCheck.Line("  and at the second: " + at2);
             var row = new StringBuilder("  the most each rival revved before GO (idle): "); int revved = 0;
-            foreach (var c in rivals) { row.Append($"{most[c]:0} ({c.idleRPM:0}), burnout {c.GridBurnSeconds:0.0} s; "); if (most[c] > c.idleRPM + 1000f) revved++; }
+            foreach (var c in rivals) { row.Append($"{most[c]:0} ({c.idleRPM:0}, best {c.LaunchBest:0}), burnout {c.GridBurnSeconds:0.0} s; "); if (most[c] > Mathf.Min(c.idleRPM + 1000f, 0.5f * (c.idleRPM + c.LaunchBest))) revved++; }   // (a big V8 leaves best near 1800)
             LaunchPlayCheck.Line(row.ToString());
             LaunchPlayCheck.Check(revved == rivals.Count, "every rival revs on the grid", revved + " of " + rivals.Count);
             if (!rivalShot) LaunchPlayCheck.Line("  no rival rolled a burnout this time: no picture of one");
@@ -367,6 +404,7 @@ namespace PSXRacing.EditorTools
             LaunchPlayCheck.Line("");
             LaunchPlayCheck.Line("STANDING QUARTERS on a flat strip, pedal flat from GO (60 ft s / 0-60 mph s / quarter s @ mph)");
             var rm = RaceManager.Instance; car = rm.playerCar;
+            for (float w = Time.time; rm.State == RaceManager.RaceState.Countdown && Time.time - w < 20f;) yield return null;   // (the count holds the car)
             foreach (var c in rm.allCars) if (c != null && c != car) c.gameObject.SetActive(false);
             var input = car.GetComponent<PlayerCarInput>(); if (input != null) input.enabled = false;
             foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
@@ -432,7 +470,7 @@ namespace PSXRacing.EditorTools
                     LaunchPlayCheck.Line($"      {names[k],-9}{(k > 0 ? got[k].from.ToString("0") : ""),6}   {got[k].s60:0.00}   {got[k].t60:0.00}   {got[k].qt:0.00} @ {got[k].trap:0}   {(k > 0 ? (got[k].s60 - got[0].s60).ToString("+0.00;-0.00") : "")}" +
                                          (k == 5 ? $"   (heat {car.TireHeat:0.00} left at the end)" : ""));
                 LaunchPlayCheck.Check(got[3].s60 < got[1].s60 - 0.1f && got[3].s60 <= got[2].s60 && got[3].s60 <= got[4].s60 + 0.001f, "the right revs are the quickest");
-                LaunchPlayCheck.Check(got[4].s60 < got[0].s60 + 0.25f, "the pedal held flat stays near PC141's start", (got[4].s60 - got[0].s60).ToString("+0.00;-0.00"));
+                LaunchPlayCheck.Check(got[4].s60 < got[0].s60 + 0.035f, "the pedal held flat leaves no slower than PC141's start", (got[4].s60 - got[0].s60).ToString("+0.00;-0.00"));
             }
             Time.timeScale = 1f;
         }

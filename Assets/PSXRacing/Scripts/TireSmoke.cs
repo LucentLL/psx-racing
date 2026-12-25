@@ -76,6 +76,17 @@ namespace PSXRacing
         /// car and never appear to come off the tyres at all.</summary>
         const float Inherit = 0.30f;
 
+        // ---- A BURNOUT ON THE SPOT (LaunchGrid). Nothing drives away from this cloud, so it is made otherwise than a slide's: the
+        // tread throws it back along the road, flat; it slows, swells, and rises behind the car.
+        /// <summary>Live puffs of a player's burnout. A slide keeps to its own <see cref="capacity"/>.</summary>
+        const int StandPool = 130;
+        const float StandLifeMin = 1.5f, StandLifeMax = 2.5f;
+        const float StandStart = 0.6f, StandEnd = 3f, StandAlpha = 0.45f;
+        /// <summary>A puff's height over its width, new and old.</summary>
+        const float StandFlat = 0.5f, StandTall = 0.85f;
+        /// <summary>The chase lens stands in its way: a puff is clear this near (m) and whole that much farther on.</summary>
+        const float StandNear = 1.8f, StandNearFade = 2.6f;
+
         static readonly Color32 RoadSmoke = new Color32(0xE8, 0xE8, 0xEE, 0xFF);
         static readonly Color32 DirtSmoke = new Color32(0xC6, 0xAE, 0x84, 0xFF);
 
@@ -89,10 +100,15 @@ namespace PSXRacing
             /// the one thing smoke never looks like.</summary>
             public float scale;
             public Color32 tint;
+            /// <summary>Of a burnout on the spot: the road's own up and its height along it. Such a puff never sinks into the
+            /// road as it grows (driving leaves the cut edge behind; a car that stands shows it as a straight line).</summary>
+            public bool stand; public Vector3 up; public float floor;
         }
 
         Puff[] pool;
         int cursor;
+        /// <summary>The slots a slide uses: the pool as the scene has it.</summary>
+        int slideSlots;
 
         Mesh mesh;
         GameObject holder;
@@ -114,6 +130,8 @@ namespace PSXRacing
             if (car != null) staticLoad = Mathf.Max(500f, car.massKg * 9.81f * 0.25f);
 
             capacity = Mathf.Clamp(capacity, 4, 512);
+            slideSlots = capacity;
+            if (LaunchGrid.On && capacity >= 60 && !Application.isMobilePlatform) capacity = Mathf.Max(capacity, StandPool);   // (the player's; a phone blends what it has)
             pool = new Puff[capacity];
             verts = new Vector3[capacity * 4];
             uvs = new Vector2[capacity * 4];
@@ -224,7 +242,9 @@ namespace PSXRacing
                 if (c.onRoad) t *= Mathf.Lerp(1f, Seasons.WetSmokeKeep, c.wetT);
                 if (t <= 0.01f) { budget[i] = 0f; continue; }
 
-                budget[i] += t * RateAtFull * density * dt;
+                float rate = t * RateAtFull * density;
+                if (car.GridBurning) rate = Mathf.Min(rate, 0.95f * capacity / (StandLifeMin + StandLifeMax));   // two wheels: no puff is taken back while it shows
+                budget[i] += rate * dt;
                 // Bounded per frame. A long stall — a scene load, a breakpoint —
                 // would otherwise hand one frame a hundred puffs and flush the
                 // whole pool in an instant.
@@ -258,9 +278,62 @@ namespace PSXRacing
                 scale = Random.Range(0.68f, 1.35f),
                 tint = c.onRoad ? RoadSmoke : DirtSmoke,
             };
+            if (car.GridBurning)
+            {
+                p.stand = true; p.up = c.normal; p.floor = Vector3.Dot(c.normal, c.point);
+                p.pos = c.point + c.normal * 0.08f + side * Random.Range(-0.12f, 0.12f) - c.forward * Random.Range(0.1f, 0.3f);
+                p.vel = c.normal * Random.Range(0.05f, 0.5f) + side * Random.Range(-2.3f, 2.3f) - c.forward * Random.Range(0.3f, 3.2f);
+                p.life = Random.Range(StandLifeMin, StandLifeMax);
+                FinePuffs(true);
+            }
 
+            int slots = p.stand ? capacity : slideSlots;
+            if (cursor >= slots) cursor = 0;
             pool[cursor] = p;
-            cursor = (cursor + 1) % capacity;
+            cursor = (cursor + 1) % slots;
+        }
+
+        // THE PUFF'S PICTURE FOR A STANDING BURNOUT. The slide's is 32 texels: carried off at speed nobody counts them, but a
+        // cloud that stands three meters wide in front of the lens shows every one as a ring. This one is 128, runs out softly
+        // and is torn by noise, so a hundred of them are wisps and not a ball. On the renderer's own block, for this car, until
+        // its cloud is gone.
+        static Texture2D fine;
+        static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+        static MaterialPropertyBlock puffBlock;
+        bool fineOn;
+
+        void FinePuffs(bool on)
+        {
+            if (on == fineOn || smokeRenderer == null || material == null) return;
+            if (on && fine == null) fine = MakeFine();
+            var tex = on ? fine : material.mainTexture;
+            if (tex == null) return;
+            fineOn = on;
+            if (puffBlock == null) puffBlock = new MaterialPropertyBlock();
+            smokeRenderer.GetPropertyBlock(puffBlock);
+            puffBlock.SetTexture(MainTexId, tex);
+            smokeRenderer.SetPropertyBlock(puffBlock);
+        }
+
+        static Texture2D MakeFine()
+        {
+            const int S = 128;
+            var px = new Color32[S * S];
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float u = (x + 0.5f) / S, v = (y + 0.5f) / S;
+                    float d = 2f * Mathf.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f));
+                    float n = 0.5f * Mathf.PerlinNoise(u * 4f + 3.1f, v * 4f + 7.7f) + 0.3f * Mathf.PerlinNoise(u * 9f + 41.3f, v * 9f + 12.9f) +
+                              0.2f * Mathf.PerlinNoise(u * 19f + 5.5f, v * 19f + 67.1f);
+                    float r = Mathf.Clamp01((1f - d - 0.36f * (n - 0.5f)) / 0.95f);
+                    float a = r * r * (3f - 2f * r) * Mathf.Clamp01(0.4f + 1.25f * (n - 0.2f)) * Mathf.Clamp01((0.98f - d) / 0.12f);
+                    px[y * S + x] = new Color32(255, 255, 255, (byte)(a * 255f + 0.5f));
+                }
+            var t = new Texture2D(S, S, TextureFormat.RGBA32, true) { name = "BurnoutSmoke", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave };
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return t;
         }
 
         void Integrate(float dt)
@@ -274,7 +347,8 @@ namespace PSXRacing
                 // Bleed off the inherited velocity, but never the rise: a cloud
                 // that stops climbing sits on the road like a puddle.
                 pool[i].vel -= pool[i].vel * k;
-                pool[i].vel.y += Rise * 0.35f * dt;
+                if (pool[i].stand) pool[i].vel += pool[i].up * ((0.2f + 1.9f * pool[i].age / pool[i].life) * dt);   // hot, slowed by the air: it lifts late
+                else pool[i].vel.y += Rise * 0.35f * dt;
                 pool[i].pos += pool[i].vel * dt;
             }
         }
@@ -284,6 +358,7 @@ namespace PSXRacing
             var cam = View;
             Vector3 right = cam != null ? cam.transform.right : Vector3.right;
             Vector3 up = cam != null ? cam.transform.up : Vector3.up;
+            Vector3 eye = cam != null ? cam.transform.position : Vector3.zero, ahead = cam != null ? cam.transform.forward : Vector3.forward;
 
             bool any = false;
             Vector3 lo = Vector3.zero, hi = Vector3.zero;
@@ -317,12 +392,24 @@ namespace PSXRacing
                 Vector3 ry = up * cs - right * sn;
 
                 Vector3 c0 = pool[i].pos;
+                var col = pool[i].tint;
+                if (pool[i].stand)
+                {
+                    float wide = Mathf.Lerp(StandStart, StandEnd, Mathf.Pow(u, 0.8f)) * pool[i].scale * Mathf.Sqrt(density), tall = Mathf.Lerp(StandFlat, StandTall, u);
+                    rx *= wide / size; ry *= wide / size;
+                    rx -= up * (Vector3.Dot(rx, up) * (1f - tall)); ry -= up * (Vector3.Dot(ry, up) * (1f - tall));
+                    float over = Vector3.Dot(c0, pool[i].up) - pool[i].floor, least = 0.49f * wide * tall;
+                    if (over < least) { c0 += pool[i].up * (least - over); over = least; }
+                    a *= StandAlpha / Alpha;
+                    if (cam != null) a *= Mathf.Clamp01((Vector3.Dot(c0 - eye, ahead) - StandNear) / StandNearFade);
+                    float shade = Mathf.Lerp(0.82f, 1f, over / 1.2f);   // darker down by the road
+                    col.r = (byte)(col.r * shade); col.g = (byte)(col.g * shade); col.b = (byte)(col.b * shade);
+                }
                 verts[v] = c0 - rx - ry;
                 verts[v + 1] = c0 - rx + ry;
                 verts[v + 2] = c0 + rx + ry;
                 verts[v + 3] = c0 + rx - ry;
 
-                var col = pool[i].tint;
                 col.a = (byte)(a * 255f);
                 colors[v] = colors[v + 1] = colors[v + 2] = colors[v + 3] = col;
 
@@ -337,6 +424,7 @@ namespace PSXRacing
             // still uploads, which is what clears it.
             if (!any && !hadAny) return;
             hadAny = any;
+            if (!any) FinePuffs(false);
 
             mesh.vertices = verts;
             mesh.colors32 = colors;
@@ -344,7 +432,7 @@ namespace PSXRacing
             // world origin, so a recalculated box would stretch from there to
             // the car — eight kilometres of it on Charlotte.
             mesh.bounds = any
-                ? new Bounds((lo + hi) * 0.5f, hi - lo + Vector3.one * SizeEnd)
+                ? new Bounds((lo + hi) * 0.5f, hi - lo + Vector3.one * (fineOn ? 1.5f * StandEnd : SizeEnd))
                 : new Bounds(transform.position, Vector3.one);
         }
 

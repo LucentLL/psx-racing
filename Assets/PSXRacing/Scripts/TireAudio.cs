@@ -242,7 +242,8 @@ namespace PSXRacing
                 t.use = c.slide > 0.3f ? 1f : Mathf.Clamp01(slip / 0.15f);
             }
             t.load = c.load / Mathf.Max(200f, car.massKg * 4.905f * (ahead ? car.weightDistFront : 1f - car.weightDistFront));
-            t.spins = car.throttleInput > 0.2f && car.brakeInput < 0.3f && !car.WheelLocked(i) && !(car.handbrakeInput && !ahead)
+            // (a burnout before GO is gas AND brake, or the lever: LaunchGrid)
+            t.spins = car.throttleInput > 0.2f && (car.GridBurning || car.brakeInput < 0.3f && !car.WheelLocked(i) && !(car.handbrakeInput && !ahead))
                       && (ahead ? car.frontDriveShare > 0.01f : car.frontDriveShare < 0.99f);
             return t;
         }
