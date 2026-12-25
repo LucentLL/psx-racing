@@ -32,14 +32,15 @@ namespace PSXRacing.EditorTools
             Line((ok ? "  ok    " : "  FAIL  ") + what + (got != null ? "  [" + got + "]" : ""));
         }
 
+        /// <summary>By its path: a sandbox may hold the scene and not list it for a build.</summary>
+        internal static string ScenePath => "Assets/PSXRacing/Scenes/" + TrackCatalog.At(TrackCatalog.CheckVenue).id + ".unity";
+
         public static void Run()
         {
             log = new StringBuilder(); fails = 0;
             string part = System.Environment.GetEnvironmentVariable("PSX_LAUNCH_PART") ?? "";
             gridOnly = part == "grid"; stripOnly = part == "strip";
-            var scenes = EditorBuildSettings.scenes;
-            int s = TrackCatalog.SceneIndex(TrackCatalog.CheckVenue);
-            EditorSceneManager.OpenScene(scenes[s].path);
+            EditorSceneManager.OpenScene(ScenePath);
             Handoff();
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -103,7 +104,7 @@ namespace PSXRacing.EditorTools
                 yield return Grid(true);
                 LaunchPlayCheck.Handoff();
                 LaunchGrid.ForTools = false;
-                yield return SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().name);
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode(LaunchPlayCheck.ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
                 yield return Grid(false);
             }
             if (!LaunchPlayCheck.gridOnly) yield return Strip();
