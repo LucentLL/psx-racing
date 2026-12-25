@@ -2152,7 +2152,7 @@ namespace PSXRacing.LifeSim
             : (t.stage || t.IsCityRace)
                 ? SpeedUnits.Distance(t.RaceMeters) + "  ·  " + t.dragLabel +
                   // A loop stage (the 277 belt) is a lap, not a run with ends.
-                  (t.loop ? "  ·  " + t.laps + (t.laps == 1 ? " lap" : " laps")
+                  (t.loop && !t.IsSprintVariant ? "  ·  " + t.laps + (t.laps == 1 ? " lap" : " laps")
                           : "  ·  point to point")
                 : SpeedUnits.Distance(t.LengthM) + "  ·  " + t.laps + " laps";
 
@@ -2922,10 +2922,6 @@ namespace PSXRacing.LifeSim
                     if (p != null && p.venue <= CarWhere.VenueDiy && p.readyDay == day &&
                         Mathf.Clamp(p.readySlot, 0, LifeRules.SlotCount - 1) == slot)
                         Note("GARAGE — " + Clip(Shown.Of(p.label), 22) + " installed", MenuKit.Good);
-            if (S.mail != null)
-                foreach (var m in S.mail)
-                    if (m != null && m.expiresDay == day)
-                        Note("LAST DAY — " + Clip(m.subject, 26), MenuKit.Bad);
             if (lines == 0)
                 Note(when == BlockWhen.Past ? "Before the record starts." : "Nothing planned.",
                      MenuKit.Dim);
@@ -5250,6 +5246,7 @@ namespace PSXRacing.LifeSim
             if (line.StartsWith("RACE · ")) return "RACE";
             if (line.StartsWith("SHIFT · ")) return "SHIFT";
             if (line == "SHIFT SKIPPED") return "SKIPPED";
+            if (line == "CLUB MEETS") return "CLUB MEET";   // (ten capitals stood over both edges of a 4:3 cell)
             // The enforced week (v23).
             foreach (var cl in Clubs.All)
             {
@@ -5449,8 +5446,7 @@ namespace PSXRacing.LifeSim
             else if (LifeRules.IsPayday(day)) m += "$";
             if (S.pendingParts != null &&
                 S.pendingParts.Exists(p => p != null && p.readyDay == day)) m += "P";
-            if (S.mail != null &&
-                S.mail.Exists(x => x != null && x.expiresDay == day)) m += ">";
+            if (S.blChallenge != null && S.blChallenge.Live && S.blChallenge.deadlineDay == day) m += ">";   // (only a call-out ends: a notice's day of being thrown away is nobody's last day)
             return m;
         }
 
@@ -5602,7 +5598,7 @@ namespace PSXRacing.LifeSim
                   + "  ·  " + t.dragLabel
             : (t.stage || t.IsCityRace)
                 ? SpeedUnits.Distance(t.RaceMeters) + "  ·  " +
-                  (t.loop ? t.laps + (t.laps == 1 ? " lap" : " laps") : "point to point")
+                  (t.loop && !t.IsSprintVariant ? t.laps + (t.laps == 1 ? " lap" : " laps") : "point to point")
                 : SpeedUnits.Distance(t.LengthM) + "  ·  " + t.laps + " laps";
 
         /// <summary>Step the diary's venue, skipping the open city. Charlotte

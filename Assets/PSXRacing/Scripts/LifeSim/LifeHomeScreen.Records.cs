@@ -216,7 +216,7 @@ namespace PSXRacing.LifeSim
             EvLine(who, 24, tx, cy, ww, 26f, rec.player ? RecGreen : MenuKit.Accent);
             EvLine(CarNameFor(ShortCar(rec.car), 20, tw - ww), 20, tx + ww, cy, tw - ww, 26f, Color.white, TextAnchor.MiddleLeft, false, null, 0.86f);
             cy -= 26f;
-            EvLine(TrackRecords.DateWord(rec.day) + "  ·  " + RecPace(t.id, rec.ms) + (rec.road.Length > 0 ? "  ·  " + rec.road : ""), 20, tx, cy, tw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+            EvLine(TrackRecords.DateWord(rec.day, S.day) + "  ·  " + RecPace(t.id, rec.ms) + (rec.road.Length > 0 ? "  ·  " + rec.road : ""), 20, tx, cy, tw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
         }
 
         /// <summary>"94 MPH AVG", in the player's units.</summary>

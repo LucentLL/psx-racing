@@ -262,12 +262,14 @@ namespace PSXRacing.LifeSim
                              splits = SplitsAt(row, cls, ms) };
         }
 
-        /// <summary>"APR 14 199X" - a seeded record's day is negative (the year before).</summary>
-        public static string DateWord(int day)
+        /// <summary>When a record was set, seen from today: "APR 14", "APR 14 LAST YEAR", "APR 14, 2 YEARS AGO". (Every year
+        /// is written 199X, so the date alone read as one still to come.) A seeded record's day is negative: the year before
+        /// the career.</summary>
+        public static string DateWord(int day, int today)
         {
-            if (day > 0) return LifeRules.LogDate(day) + " " + LifeRules.YearText;
-            var d = new DateTime(1998, 1, 1).AddDays(-day);
-            return LifeRules.MonthShort[d.Month - 1] + " " + d.Day + " " + LifeRules.YearText;
+            var d = day > 0 ? LifeRules.DateOf(day) : new DateTime(LifeRules.YearOf(1) - 1, 1, 1).AddDays(-day);
+            int ago = LifeRules.YearOf(today) - d.Year;
+            return LifeRules.MonthShort[d.Month - 1] + " " + d.Day + (ago <= 0 ? "" : ago == 1 ? " LAST YEAR" : ", " + ago + " YEARS AGO");
         }
 
         // ================= the boards =================

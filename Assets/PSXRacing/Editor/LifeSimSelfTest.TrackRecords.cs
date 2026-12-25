@@ -606,6 +606,9 @@ namespace PSXRacing.EditorTools
             }
             finally { spec.name = was; }
             Check(TrackRecords.CarLabel("a_car_that_left__99") == "" && TrackRecords.CarLabel("Test Car") == "Test Car", "a car no longer in the catalog shows no id");
+            // (every year is written 199X: a record's date must not read as one still to come)
+            string old = TrackRecords.DateWord(-100, RecJune), mine = TrackRecords.DateWord(RecJune, RecJune + 3), later = TrackRecords.DateWord(RecJune, RecJune + 365), two = TrackRecords.DateWord(-100, RecJune + 365);
+            Check(old.EndsWith(" LAST YEAR") && mine == LifeRules.LogDate(RecJune) && later == mine + " LAST YEAR" && two.EndsWith(", 2 YEARS AGO"), "a record's date says which year it was", old + " / " + mine + " / " + later + " / " + two);
         }
     }
 }
