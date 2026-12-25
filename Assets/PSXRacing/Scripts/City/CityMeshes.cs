@@ -2500,7 +2500,7 @@ namespace PSXRacing.City
             MedianPlantsClear();
             lampBuildings = buildings;
             goreGaps.Clear();
-            goreQuads.Clear(); goreLips.Clear(); goreGroups.Clear(); lfGhost.Clear(); lfDot.Clear();
+            goreQuads.Clear(); goreLips.Clear(); gmLaid.Clear(); goreGroups.Clear(); lfGhost.Clear(); lfDot.Clear();
             clips.Clear();
             latticeCache.Clear();
             LatticeWindow(min);
@@ -3561,11 +3561,11 @@ namespace PSXRacing.City
                         {
                             bool own = conc && SurfaceJoinOn;
                             int slot = own ? (int)RoadSlot(H, true) : (int)SlotOf(JunctionProfile, conc ? SurfaceOf(H, true) : OaOf(map, trims, H, new Vector2(0.25f * (a.x + b.x + c.x + d.x) + orgHv.x, 0.25f * (a.z + b.z + c.z + d.z) + orgHv.z)));
-                            var gb = buckets[slot];
+                            var gb = buckets[slot]; int gmV0 = gb.v.Count;
                             if (tm.tap != null)
                                 tm.tap.gores.Add(new RoadTap.Span { slot = slot, bucketV = gb.Count, edge = H.index, sA = arcA, sB = arcB });
                             if (own) gb.Up(a, b, c, d, new Vector2(Gu(a), Hv(a)), new Vector2(Gu(b), Hv(b)), new Vector2(Gu(c), Hv(c)), new Vector2(Gu(d), Hv(d)));
-                            else gb.Up(a, b, c, d, new Vector2(ua, la), new Vector2(ub, lb), new Vector2(uc, lb), new Vector2(ud, la));
+                            else gb.Up(a, b, c, d, new Vector2(ua, la), new Vector2(ub, lb), new Vector2(uc, lb), new Vector2(ud, la)); gmLaid.Add((gb, gmV0, gb.v.Count));   // (GOREMEDIAN)
                             quads++;
                         }
                         var pmIn = prevOk ? prevMIn : prevMOut;
@@ -11988,6 +11988,7 @@ namespace PSXRacing.City
                         RingTakeIn(corners, np, origin, p + rgt * eP, e.YAt(s), ei, 1, e.a);
                     }
                 }
+            if (CornerLevelOn || clShow.Count > 0) ClLevel(map, trims, n, arms, origin, corners);   // (CROSSING 144) a corner on another road's edge has that road's height (CityMeshes.CornerLevel.cs)
         }
 
         /// <summary>Carries a ring out to a point beyond one of its free
