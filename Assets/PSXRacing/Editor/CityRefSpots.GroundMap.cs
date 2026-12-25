@@ -53,6 +53,7 @@ namespace PSXRacing.EditorTools
                 var trims = CityWorld.TrimsFor(map); var bld = CityBuildings.Precompute(map);   // (as CityWorld.EnsureInit; no world, no scene)
                 string bins = RaEnv("PSX_GM_BINS"); if (bins != null) Directory.CreateDirectory(bins);   // also as tile files, to look at (no trees in them: the game plants them)
                 var noBld = bins != null ? bld : new Dictionary<long, List<CityBuildings.B>>();
+                CityMeshes.DeadEndLog = new List<string>();
                 float T = CityMeshes.TileSize; const int N = 512, Out = 96, W = N + 2 * Out; float c = T / N;   // (a road belongs to one tile and runs on into the next: 48 m past the edge too)
                 var tiles = new List<(int x, int z)>();
                 string list = RaEnv("PSX_GM_TILES"), near = RaEnv("PSX_GM_NEAR");
@@ -95,6 +96,8 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 log.AppendLine(CityMeshes.G3Stats.Line()); log.AppendLine(CityMeshes.G4Stats.Line()); log.AppendLine($"seal {(CityMeshes.SealOn ? "ON" : "off")}: {CityMeshes.sealCorners} corners on {CityMeshes.sealSides} sides; lawn off walks {(CityMeshes.LawnWalkOn ? "ON" : "off")}: {CityMeshes.lawnWalkCut} lawn faces cut, {CityMeshes.lawnWalkM2:0} m2"); { double tk = 1.0 / System.Diagnostics.Stopwatch.Frequency; log.AppendLine($"time: scraps {CityMeshes.G4Stats.ticks * tk:0.0} s, lawn off walks {CityMeshes.lawnWalkTicks * tk:0.0} s, seal {CityMeshes.sealTicks * tk:0.0} s"); }
+                log.AppendLine($"street ends run out on to a car park: {CityMeshes.DeadEndsPaved}; last feet before the next street: {CityMeshes.StreetMouthsLaid}"); File.WriteAllLines(Path.Combine(dir, $"ends_{tag}_{k}.tsv"), CityMeshes.DeadEndLog);
+                log.AppendLine($"third road of a split: {LineModel.BeTurned} ends turned, {LineModel.BeShort} too short, {LineModel.BeWidened} widened, {LineModel.BeNoRoom} no room"); if (LineModel.BeTell != null && k == 0) File.WriteAllLines(Path.Combine(dir, $"splits_{tag}.tsv"), LineModel.BeTell);
                 log.AppendLine($"DONE {done} tiles after {clock.Elapsed.TotalSeconds:0} s");
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }

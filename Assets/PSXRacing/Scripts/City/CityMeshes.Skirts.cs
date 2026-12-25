@@ -869,7 +869,7 @@ namespace PSXRacing.City
                     if ((rolls && !hair) || Mathf.Max(hP, hQ) > (hair && skirtUnderFace ? 1.2f : RetainFaceM))
                     {
                         // a retaining face: concrete, like the walls and fascias round it
-                        var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete]; bool earth = rolls && !paved && SpEarthOn && SurveyPatchOn && ReferenceEquals(bk, buckets[(int)Slot.Ground]); bool onLot = earth && SoftEdgeOn && SkirtLotSlope(map, o, P, Q, nrm, hP, hQ);   // (GROUND-143) a ramp's side over a lot's asphalt: a slope of asphalt, and the face behind it of the same, no brown line
+                        var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete]; bool earth = rolls && !paved && SpEarthOn && SurveyPatchOn && ReferenceEquals(bk, buckets[(int)Slot.Ground]) && (!TallFaceOn || Mathf.Max(hP, hQ) <= EarthFaceM); bool onLot = earth && SoftEdgeOn && SkirtLotSlope(map, o, P, Q, nrm, hP, hQ);   // (GROUND-143) a ramp's side over a lot's asphalt: a slope of asphalt, and the face behind it of the same, no brown line
                         if (onLot) con = buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)]; else if (earth) con = bankBucket;   // (ROADSALL, 12-23) a verge's own step in the grass showed as a pale hair (n1403): earth, drawn only, like the kerbs' faces
                         float u0 = (P.x + P.z) * 0.5f, u1 = u0 + Vector2.Distance(new Vector2(P.x, P.z), new Vector2(Q.x, Q.z));
                         con.Face(new Vector3(P.x, yP, P.z), P, Q, new Vector3(Q.x, yQ, Q.z), facing,
@@ -885,6 +885,11 @@ namespace PSXRacing.City
                 P = Q; lP = lQ;
             }
         }
+
+        /// <summary>(GROUND-144) The tallest step that is bare earth. Beside a road cut under a bridge a verge's step can stand 6 m tall (I-77 at (-6562,-2408)):
+        /// that is a retaining wall, not a wall of brown earth. PSX_CITY_TALLFACE=0: as before.</summary>
+        const float EarthFaceM = 1.2f;
+        public static bool TallFaceOn = System.Environment.GetEnvironmentVariable("PSX_CITY_TALLFACE") != "0";
 
         /// <summary>A car's height and a hand: the least clearance a fascia
         /// hung over another road leaves under it.</summary>

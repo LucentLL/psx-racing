@@ -107,7 +107,7 @@ namespace PSXRacing.City
             {
                 var es = map.nodeEdges[n]; if (es == null || es.Count != 3) continue; CityMap.Edge T = null; var h = new CityMap.Edge[2]; int nh = 0; bool ok = true;
                 foreach (int i in es) { var e = map.edges[i]; if (e.a == e.b || e.link || e.roundabout || e.bridge && e.length < 1f) ok = false; else if (!e.oneway) { if (T != null) ok = false; T = e; } else if (nh < 2) h[nh++] = e; else ok = false; }
-                if (StTell == null && !SplitTaperAll && !stGo.Contains(n)) continue;
+                if (StTell == null && !SplitTaperAll && !stGo.Contains(n)) continue; if (beNodes.Contains(n)) continue;   // (CROSSING 144: LineModel.BranchEnd draws the edge there)
                 if (!ok || T == null || nh != 2 || (h[0].a == n) == (h[1].a == n) || (h[0].name != T.name && h[1].name != T.name)) continue;
                 var c = -Out(T, n); if (Vector2.Dot(c, Out(h[0], n)) < 0.5f || Vector2.Dot(c, Out(h[1], n)) < 0.5f) continue;
                 for (int q = 0; q < 2; q++)

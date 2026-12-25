@@ -2,25 +2,25 @@
   "schema": 1,
   "city": {
     "version": 2,
-    "graph_hash": "3073f920",
+    "graph_hash": "6251fa46",
     "nodes": 20568,
-    "edges": 25566,
-    "points": 404019,
+    "edges": 25574,
+    "points": 404267,
     "node_degrees": [
       0,
-      967,
-      11052,
-      6270,
+      955,
+      11060,
+      6274,
       2150,
       123,
       6,
       0
     ],
-    "km": 3946.3,
+    "km": 3947.2,
     "bridges": 802,
     "tunnels": 8,
     "links": 2213,
-    "oneway": 13502,
+    "oneway": 13507,
     "roundabout_edges": 388,
     "names": 2127,
     "waters": 3121,
@@ -58,18 +58,18 @@
         "length_m": 7014.6
       }
     ],
-    "free_vertices": 358246,
+    "free_vertices": 358487,
     "kinks_per_km": {
-      "ge5": 2.395,
+      "ge5": 2.401,
       "ge10": 0.053,
-      "ge25": 0.025
+      "ge25": 0.026
     },
     "kinks": {
-      "ge5": 9433,
-      "ge10": 207,
-      "ge25": 100,
+      "ge5": 9459,
+      "ge10": 210,
+      "ge25": 103,
       "max_deg": 180,
-      "folds_over_10cm": 460
+      "folds_over_10cm": 462
     }
   },
   "dem": {
@@ -101,8 +101,8 @@
   },
   "outputs": {
     "charlotte_city.bytes": {
-      "bytes": 8434545,
-      "sha256": "7c517a5da30b29eaf0b7df8dc92a10ad846b8f5c0209faaf50cb310f4e7a109f"
+      "bytes": 8437064,
+      "sha256": "7b95873df404c9a400862425c42f59c17b3ba173dc6c3bae03e11503fafba1f3"
     },
     "charlotte_dem.bytes": {
       "bytes": 3174661,

@@ -291,7 +291,7 @@ namespace PSXRacing.City
         public static void Extents(CityMap.Edge e, float s, out float eMinus, out float ePlus)
         {
             Ext(e, s, true, out eMinus, out ePlus);
-            if (stW != null) { ePlus += SplitTaperAt(e, s, 1); eMinus += SplitTaperAt(e, s, -1); }   // (LANES 143) a split's outer edge as one taper
+            if (stW != null || beOf != null) { ePlus += SplitTaperAt(e, s, 1) + BeExtra(e, s, 1); eMinus += SplitTaperAt(e, s, -1) + BeExtra(e, s, -1); }   // (LANES 143) a split's outer edge as one taper
         }
 
         /// <summary>pave: the PAVEMENT (aux lanes in, centre-only eases out);
@@ -497,7 +497,7 @@ namespace PSXRacing.City
         /// through. Clears and rebuilds every edge's eases.</summary>
         public static void BuildEases(CityMap map, List<(int node, int e, int o)> joins, System.Func<CityMap.Edge, int, int> partner)
         {
-            var add = new List<Ease>[map.edges.Length]; stW = null; kcSq = null; tlSq = null;
+            var add = new List<Ease>[map.edges.Length]; stW = null; kcSq = null; tlSq = null; BranchEndsClear();
             foreach (var e in map.edges) e.lmEase = null;
             var lap = System.Diagnostics.Stopwatch.StartNew(); float lapAt = 0f;
             float Lap() { float now = (float)lap.Elapsed.TotalMilliseconds, d = now - lapAt; lapAt = now; return d; }
@@ -1267,6 +1267,7 @@ namespace PSXRacing.City
         public static bool SectionNormal(CityMap.Edge e, float s, out Vector2 left)
         {
             if (RefugeNormal(e, s, out left)) return true;
+            if (BranchEndNormal(e, s, out left)) return true;   // (CROSSING 144) the third road of a split ends on the other two's line
             if (refugeNodeDir.Count == 0 && splitNodeDir.Count == 0) return false;
             Vector2 d;
             bool Dir(int n, out Vector2 v) => refugeNodeDir.TryGetValue(n, out v) || splitNodeDir.TryGetValue(n, out v);
@@ -2690,6 +2691,7 @@ namespace PSXRacing.City
         {
             if (yaMove != null) YaSamples(e, sMin, sMax, into);
             if (stW != null) StSamples(e, sMin, sMax, into);
+            if (beOf != null) BeSamples(e, sMin, sMax, into);
             if (kcSq != null) KcSamples(e, sMin, sMax, into); if (tlSq != null) TlSamples(e, sMin, sMax, into);
             var ez = e.lmEase;
             if (ez == null) return;
@@ -2998,7 +3000,7 @@ namespace PSXRacing.City
             float auxP = AuxLineShift(e, s, 1), auxM = AuxLineShift(e, s, -1);
             // (forks2) a ramp's edge line rides its nose fillet
             if (NoseFilletOn && ez != null) { auxP += NoseFilletAt(e, s, 1); auxM += NoseFilletAt(e, s, -1); }
-            if (stW != null) { auxP += SplitTaperAt(e, s, 1); auxM += SplitTaperAt(e, s, -1); }   // (LANES 143) the edge line goes with a split's taper
+            if (stW != null || beOf != null) { auxP += SplitTaperAt(e, s, 1) + BeExtra(e, s, 1); auxM += SplitTaperAt(e, s, -1) + BeExtra(e, s, -1); }   // (LANES 143) the edge line goes with a split's taper
             for (int k = n - 1; k >= 0; k--)   // m descending = lateral ascending
             {
                 float full = plus0 - lay.m[k];
