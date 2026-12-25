@@ -64,12 +64,12 @@ namespace PSXRacing.EditorTools
             Write(Head(s, "mess", "BlueRidge", "Blue Ridge Parkway", 3, 4, 9f, 3, Tapes.RaceKind.Street, (Crash, -26), (Slide, 24), (Spin, -12)), 251, 2);
             Write(Head(s, "legal", "LakeLure", "Lake Lure US 64/74A", 1, 8, 0.31f, 4, Tapes.RaceKind.Sanctioned, (Pass, 40), (Led, 21)), 301, 3);
             Write(Head(s, "used", "LittleSwitzerland", "Little Switzerland", 1, 4, 0.8f, 5, Tapes.RaceKind.Street, (Pass, 40), (Led, 21)), 176, 4);
-            Write(Head(s, "ran", "UptownLoop", "Uptown Loop", 2, 4, 0.2f, 6, Tapes.RaceKind.Street, (Pass, 40), (Door, 21)), 167, 5);
+            Write(Head(s, "ran", "UptownLoop", "UPTOWN LOOP \u2014 I-277", 2, 4, 0.2f, 6, Tapes.RaceKind.Street, (Pass, 40), (Door, 21)), 167, 5);
             var dana = Head(s, "dana", "GillespieGap", "Gillespie Gap", 1, 2, 1.2f, 40, Tapes.RaceKind.Street, (Led, 21));
             dana.ownerId = "somebody"; dana.ownerName = "Dana"; dana.kind = Tapes.RaceKind.Street;
             Write(dana, 199, 6);
             for (int i = 0; i < 7; i++)
-                Write(Head(s, "more" + i, "Sprint", i % 2 == 0 ? "Independence Sprint US 74" : "Parkway Overlook Hill Climb, Reverse", 1 + i % 4, 1 + i, 5f, 10 + i, i == 0 ? Tapes.RaceKind.Solo : Tapes.RaceKind.Street), 95 + 40 * i, 7 + i);
+                Write(Head(s, "more" + i, "Sprint", i % 2 == 0 ? "INDEPENDENCE SPRINT \u2014 US 74" : "Parkway Overlook Hill Climb, Reverse", 1 + i % 4, 1 + i, 5f, 10 + i, i == 0 ? Tapes.RaceKind.Solo : Tapes.RaceKind.Street), 95 + 40 * i, 7 + i);
         }
 
         static void Use(LifeState s)

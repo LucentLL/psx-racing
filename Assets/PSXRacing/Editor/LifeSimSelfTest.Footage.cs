@@ -123,7 +123,7 @@ namespace PSXRacing.EditorTools
             string said = RaceFootage.NoThanks(mess);
             Check(said.Length > 20 && said == RaceFootage.NoThanks(mess) && !said.ToLowerInvariant().Contains("you") , "a magazine that does not want it says why, the same each time, and not about the player", said);
             string Road(string n) => RaceFootage.RoadOf(new Tapes.Header { venueName = n });
-            Check(Road("BEECH GAP - NC 215") == "Beech Gap NC 215" && Road("INDEPENDENCE SPRINT - US 74") == "Independence Sprint US 74" && Road("Gillespie Gap") == "Gillespie Gap" && Road("SAM'S HILL") == "Sam's Hill",
+            Check(Road("BEECH GAP \u2014 NC 215") == "Beech Gap NC 215" && Road("UPTOWN LOOP \u2014 I-277") == "Uptown Loop I-277" && Road("INDEPENDENCE SPRINT - US 74") == "Independence Sprint US 74" && Road("Gillespie Gap") == "Gillespie Gap" && Road("SAM'S HILL") == "Sam's Hill",
                   "a road is written, not shouted", Road("BEECH GAP - NC 215"));
             Check(RaceFootage.TitleOf(good) == "Gillespie Gap, 2nd of 4" && RaceFootage.UnderOf(good).StartsWith("KURAI 240, ") && RaceFootage.TitleOf(solo) == "Gillespie Gap, solo run",
                   "a file is named by itself: road, place, car, date", RaceFootage.TitleOf(good) + " | " + RaceFootage.UnderOf(good));

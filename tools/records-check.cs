@@ -56,6 +56,9 @@ namespace PSXRacing.EditorTools
             cat.GetField("all", F).SetValue(null, all);
             cat.GetField("byId", F).SetValue(null, all.GroupBy(c => c.id).ToDictionary(g => g.Key, g => g.First()));
             PSXRacing.LifeSim.TrackRecords.NameOf = id => id;
+            // (a notice is written with the game's names in it, the tracks' among them, which are read from Resources: none here)
+            var names = typeof(PSXRacing.LifeSim.PhoneTalk).GetField("names", F);
+            names.SetValue(null, Activator.CreateInstance(names.FieldType));
             Console.WriteLine("catalog: " + all.Count + " cars");
             if (what == "footage") RunFootageRules(); else RunTrackRecordRules();
             Console.WriteLine(failures == 0 ? "RECORDS CHECK OK" : "RECORDS CHECK: " + failures + " FAILED");

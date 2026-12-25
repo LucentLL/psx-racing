@@ -333,7 +333,7 @@ namespace PSXRacing.LifeSim
         /// <summary>A road's name as one writes it: "BEECH GAP - NC 215" is "Beech Gap NC 215".</summary>
         public static string RoadOf(Tapes.Header h)
         {
-            var words = (h.venueName ?? "").Replace(" - ", " ").Split(' ');
+            var words = (h.venueName ?? "").Replace(" \u2014 ", " ").Replace(" - ", " ").Split(' ');
             for (int i = 0; i < words.Length; i++)
             {
                 string w = words[i];
