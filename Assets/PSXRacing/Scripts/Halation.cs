@@ -81,6 +81,17 @@ namespace PSXRacing
         /// <summary>What the rounding to eight bits took from the faintest light, taken softly instead (many far lamps would add up to a haze).</summary>
         public const float RoundToe = 0.0005f;
 
+        /// <summary>The lens' grime round a light, 0..1. 0: as much light in all as the square had, so its ring at 4 % of the picture's
+        /// height is a fifth weaker. 1: the old glow where the square was, and it runs out beyond (more light in all).</summary>
+        public static float RoundWide = 0f;
+        /// <summary>For the grime's blur: sigma (taps), taps each way, and the gain that keeps the middle.</summary>
+        public static void RoundBlur(ref float taps, out int reach, out float gain)
+        {
+            float even = Even(taps, 6);
+            taps = Mathf.Lerp(even, taps, RoundWide);
+            reach = Mathf.Max(12, Mathf.CeilToInt(2.6f * taps)); gain = taps * taps / (even * even);
+        }
+
         /// <summary>The Gaussian (sigma in taps) whose middle is as bright as that of one of <paramref name="sigma"/> cut after
         /// <paramref name="taps"/> taps each way: as much weight in all, in a bell instead of a block.</summary>
         public static float Even(float sigma, int taps)

@@ -871,7 +871,7 @@ namespace PSXRacing
                     // (clouds-1224) round to its end, as bright in the middle and in all as it was: Halation.Round says what was square
                     int n = 6;
                     var toe = Vector4.zero;
-                    if (Halation.Round) { taps = Halation.Even(taps, n); n = 12; toe.x = Halation.RoundToe; }
+                    if (Halation.Round) { Halation.RoundBlur(ref taps, out n, out float gain); toe = new Vector4(Halation.RoundToe, gain, 0f, 0f); }
                     var e = renderGraph.CreateTexture(SmallDesc(aw, ah, "_PSXLensDirtE"));
                     var across = renderGraph.CreateTexture(SmallDesc(bw, bh, "_PSXLensDirtT"));
                     bright = renderGraph.CreateTexture(SmallDesc(bw, bh, "_PSXLensBright"));

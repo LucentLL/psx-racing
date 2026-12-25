@@ -534,9 +534,9 @@ Shader "PSX/Lens"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
-            // xy: one tap's step in uv; z: sigma in taps; w: taps each way (6; 12 with Halation.Round, no phone)
+            // xy: one tap's step in uv; z: sigma in taps; w: taps each way (6; 12 and more with Halation.Round, no phone)
             float4 _PSXLensDirtBlur;
-            // here x: the toe (Halation.RoundToe), 0 = none
+            // here x: the toe (Halation.RoundToe), 0 = none; y: the gain with it (Halation.RoundBlur)
             float4 _PSXLensDirtSrc;
 
             half4 BlurFrag (Varyings input) : SV_Target
@@ -560,7 +560,7 @@ Shader "PSX/Lens"
                 }
                 sum /= wsum;
                 #ifndef SHADER_API_MOBILE
-                if (_PSXLensDirtSrc.x > 0.0) { float m = max(sum.r, max(sum.g, sum.b)); sum *= m / (m + _PSXLensDirtSrc.x); }
+                if (_PSXLensDirtSrc.x > 0.0) { float m = max(sum.r, max(sum.g, sum.b)); sum *= _PSXLensDirtSrc.y * m / (m + _PSXLensDirtSrc.x); }
                 #endif
                 return half4(sum, 1);
             }

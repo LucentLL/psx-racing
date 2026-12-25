@@ -9,7 +9,7 @@ namespace PSXRacing.EditorTools
     /// <summary>
     /// (clouds-1224) More keys for a line of PSX_WLCLOUD_TUNE:
     ///   head=DEG   the sky that way from north (0 N, 90 E ...), as a race that starts here finds it (no wind yet), pitched up
-    ///   day=N      the clouds of that calendar day       edge=0/1   CLOUDS: REAL EDGES      round=0/1   GLOW: NO SQUARE EDGES
+    ///   day=N      the clouds of that calendar day       edge=0/1   CLOUDS: REAL EDGES      round=0/1   GLOW: NO SQUARE EDGES (wide=0..1)
     ///   aim=1 the moon, 2 the nearest street lamp near the picture's right edge, 3 a car's headlights coming (the player's own car)
     ///   date=N     the calendar day (the moon's)
     ///   tall=LINES the picture's height (his 3D view has 998, a full 4K window 2054)       glowcost=LINES the two blurs' own ms
@@ -22,7 +22,7 @@ namespace PSXRacing.EditorTools
         {
             switch (key)
             {
-                case null: head = -1f; aim = day = date = glowCost = 0; tall = 1080; VolumetricClouds.FineEdges = true; Halation.Round = Halation.RoundDefault; break;
+                case null: head = -1f; aim = day = date = glowCost = 0; tall = 1080; VolumetricClouds.FineEdges = true; Halation.Round = Halation.RoundDefault; Halation.RoundWide = wide0; break;
                 case "head": head = v; break;
                 case "aim": aim = (int)v; break;
                 case "day": day = (int)v; break;
@@ -30,6 +30,7 @@ namespace PSXRacing.EditorTools
                 case "tall": tall = (int)v; break;
                 case "glowcost": glowCost = (int)v; break;
                 case "edge": VolumetricClouds.FineEdges = v > 0f; break;
+                case "wide": Halation.RoundWide = v; break;
                 case "round": Halation.Round = v > 0f; break;
                 default: return false;
             }
@@ -37,6 +38,7 @@ namespace PSXRacing.EditorTools
             Environment.SetEnvironmentVariable("PSX_CLOUD_DAY", key == null ? day0 : day.ToString());
             return true;
         }
+        readonly float wide0 = Halation.RoundWide;
         readonly string day0 = Environment.GetEnvironmentVariable("PSX_CLOUD_DAY");
 
         /// <summary>For head=: the field as a race that starts here has it (SameSky moves it on, for pictures beside older ones).</summary>
@@ -65,7 +67,7 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < 60; k++) yield return null;
             yield return At(eye, q, fov, true, () =>
             {
-                Say($"     {what}: lens dirt {LensFx.Dirt:0.00} (drawn {LensFx.Active && LensFx.Camera == Camera.main}), round {Halation.Round}, edges {VolumetricClouds.FineEdges}, {tall} lines");
+                Say($"     {what}: lens dirt {LensFx.Dirt:0.00} (drawn {LensFx.Active && LensFx.Camera == Camera.main}), round {Halation.Round} (wide {Halation.RoundWide:0.00}), edges {VolumetricClouds.FineEdges}, {tall} lines");
                 Shot(name);
             }, 30);
             rig.on = false;
@@ -104,8 +106,8 @@ namespace PSXRacing.EditorTools
                 {
                     int look = (n & 1) == 0 ? h : 1 - h; Halation.Round = look == 1;
                     int f = Halation.Factor(lines), aw = (w + f - 1) / f, ah = (lines + f - 1) / f, bw = (aw + 1) / 2, bh = (ah + 1) / 2;
-                    float s = 0.055f * Mathf.Sqrt(12f / 13f) * lines / Mathf.Sqrt(2f), taps = Mathf.Sqrt(Mathf.Max(s * s - f * f, 0.25f * f * f)) / (2f * f); int reach = 6;
-                    if (Halation.Round) { taps = Halation.Even(taps, 6); reach = 12; }
+                    float s = 0.055f * Mathf.Sqrt(12f / 13f) * lines / Mathf.Sqrt(2f), taps = Mathf.Sqrt(Mathf.Max(s * s - f * f, 0.25f * f * f)) / (2f * f), gain = 0f; int reach = 6;
+                    if (Halation.Round) Halation.RoundBlur(ref taps, out reach, out gain);
                     var fmt = Halation.Round ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
                     RenderTexture e = RenderTexture.GetTemporary(aw, ah, 0, fmt, RenderTextureReadWrite.Linear), a = RenderTexture.GetTemporary(bw, bh, 0, fmt, RenderTextureReadWrite.Linear), b = RenderTexture.GetTemporary(bw, bh, 0, fmt, RenderTextureReadWrite.Linear), glow = null;
                     var cmd = new CommandBuffer();
@@ -118,7 +120,7 @@ namespace PSXRacing.EditorTools
                     {
                         Pass(src, e, 2, new Vector4(1f / w, 1f / lines, w, lines), new Vector4(0, 0, 0, f));
                         Pass(e, a, 3, Vector4.zero, new Vector4(1f / bw, 0, taps, reach));
-                        Pass(a, b, 3, new Vector4(Halation.Round ? Halation.RoundToe : 0f, 0, 0, 0), new Vector4(0, 1f / bh, taps, reach));
+                        Pass(a, b, 3, new Vector4(Halation.Round ? Halation.RoundToe : 0f, gain, 0, 0), new Vector4(0, 1f / bh, taps, reach));
                     }
                     Graphics.ExecuteCommandBuffer(cmd); Drain(b); var sw = System.Diagnostics.Stopwatch.StartNew(); Graphics.ExecuteCommandBuffer(cmd); Drain(b); ms[look][n] = (float)sw.Elapsed.TotalMilliseconds / M;
                     cmd.Clear(); Halation.Ensure(ref glow, w, lines); for (int k = 0; k < M; k++) Halation.Record(cmd, src, w, lines, glow);
@@ -127,7 +129,7 @@ namespace PSXRacing.EditorTools
                     yield return null;
                 }
             Halation.Round = was; float Mid(float[] x) { var y = (float[])x.Clone(); Array.Sort(y); return y[N / 2]; }
-            Say($"  GLOW COST {name}: {w}x{lines}, {N} rounds of {M}: the lens' dirt OLD {Mid(ms[0]):0.0000} | ROUND {Mid(ms[1]):0.0000} ms, the lamps' glow OLD {Mid(ms[2]):0.0000} | ROUND {Mid(ms[3]):0.0000} ms a frame; together {Mid(ms[1]) + Mid(ms[3]) - Mid(ms[0]) - Mid(ms[2]):+0.0000;-0.0000}");
+            Say($"  GLOW COST {name}: {w}x{lines}, wide {Halation.RoundWide:0.00}, {N} rounds of {M}: the lens' dirt OLD {Mid(ms[0]):0.0000} | ROUND {Mid(ms[1]):0.0000} ms, the lamps' glow OLD {Mid(ms[2]):0.0000} | ROUND {Mid(ms[3]):0.0000} ms a frame; together {Mid(ms[1]) + Mid(ms[3]) - Mid(ms[0]) - Mid(ms[2]):+0.0000;-0.0000}");
             Destroy(mat); Destroy(one); src.Release();
         }
     }
