@@ -2455,6 +2455,23 @@ namespace PSXRacing
                         throttleLift = Mathf.Max(throttleLift,
                             closeness * Mathf.Clamp01(closing / (held ? 4f : 8f)));
                     Why("racer", throttleLift, trafficBrake);
+                    // NOT INTO ITS TAIL (airace2, 12-25; RIVALS LEAVE ROOM): under RacerClosingMps the lift above is a sixth of the
+                    // gas and nothing brakes, so a rival held behind another racer rolled onto its bumper at 7 km/h, again and
+                    // again (15 taps on the player's car in one race of Little Switzerland). In line behind it, a metre of air
+                    // stays between them, and it closes up no faster than it can still take off.
+                    if (SideBySideOn && !OldRules && PlaceOn && !OnDeck && car.forwardSpeed > 3f &&
+                        Mathf.Abs(local.x) < HalfAcrossOf(other) + MyHalfW - 0.15f)
+                    {
+                        float air = local.z - TailTouchM - TailAirM;
+                        float over = closing - (air > 0f ? Mathf.Sqrt(2f * TailEaseMps2 * air) : -0.4f);
+                        if (over > 0f)
+                        {
+                            throttleLift = Mathf.Max(throttleLift, Mathf.Clamp01(0.4f + over));
+                            if (over > 0.5f) trafficBrake = Mathf.Max(trafficBrake, Mathf.Clamp(0.2f * over, 0.1f, 0.7f));
+                            TailKeptS += dt;
+                            Why("its tail", throttleLift, trafficBrake);
+                        }
+                    }
                 }
             }
 
@@ -3183,6 +3200,12 @@ namespace PSXRacing
         /// <summary>For the harness: seconds this car's line was held off a rival beside it, and seconds it gave way.</summary>
         public float SideHeldS { get; private set; }
         public float SideGaveS { get; private set; }
+        /// <summary>Centre to centre (m) two racers touch nose to tail, the air kept behind another racer, and how hard that is
+        /// taken off (m/s2): gentle, a driver sitting in a slipstream.</summary>
+        const float TailTouchM = 4.4f, TailAirM = 1.0f, TailEaseMps2 = 2.5f;
+        /// <summary>For the harness: seconds spent keeping off another racer's tail.</summary>
+        public float TailKeptS { get; private set; }
+
         void SideBySide(RaceManager rm, float roadHalf, ref float wanted, ref float slew, ref float throttleLift, ref float trafficBrake,
                         ref bool alongsideHold, ref float alongsideZ)
         {
