@@ -1704,7 +1704,7 @@ namespace PSXRacing.City
                     //  past the corner's curb return into the mouth: Lexington Ave's crosswalk)
                     if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t0), side) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t1), side))
                     {
-                        if (PanChainNow) { bool nearA = map.nodeEdges[e.a].Count >= 3, nearB = map.nodeEdges[e.b].Count >= 3; bool Mouth(float s) => (nearA && s - sections[0].s < PanJunctionClearM + 0.6f) || (nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f); panCa = j == 1 && (PanOn(e, i, true) || Mouth(sA)); panCb = j == cutT.Count - 1 && (PanOn(e, i, false) || Mouth(sB)); }
+                        if (PanChainNow) { bool nearA = map.nodeEdges[e.a].Count >= 3, nearB = map.nodeEdges[e.b].Count >= 3; bool Mouth(float s) => (nearA && s - sections[0].s < PanJunctionClearM + 0.6f) || (nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f); panCa = j == 1 && (PanOn(e, i, true) || Mouth(sA) || (i == 1 && PanOverJoint(map, e, e.a, side))); panCb = j == cutT.Count - 1 && (PanOn(e, i, false) || Mouth(sB) || (i == sections.Count - 1 && PanOverJoint(map, e, e.b, side))); }
                         Cs2Gutter(i, pA, pB, oA, oB, Mathf.Lerp(sA, sB, t0) / 8f, Mathf.Lerp(sA, sB, t1) / 8f, rl0, rl1);
                     }
                     float lm = Vector2.Distance(new Vector2(pA.x, pA.z), new Vector2(pB.x, pB.z));

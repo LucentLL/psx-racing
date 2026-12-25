@@ -249,7 +249,7 @@ namespace PSXRacing.City
         static readonly int[] ycDotsSeen = { 13294 };
         static void YcDotsSeen(CityMap map)
         {
-            if (!LineModel.DotsSeenOn || map.graphHash != 0xb2aa3453u) return;
+            if (!LineModel.DotsSeenOn || map.listHash != 0xb2aa3453u) return;
             foreach (int ei in ycDotsSeen)
             {
                 var e = map.edges[ei]; var lay = LineModel.LayoutOf(e); int k = -1; float low = float.MaxValue; LineModel.LinesAt(e, 0.5f * e.length, ycTmp); foreach (var l in ycTmp) if (lay.kind[l.k] == LineModel.KWhiteDash && l.lat < low) { low = l.lat; k = l.k; } if (k < 0) continue;

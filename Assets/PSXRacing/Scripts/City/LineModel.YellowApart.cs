@@ -124,7 +124,7 @@ namespace PSXRacing.City
                 return at;
             }
             int left1 = 0, left2 = 0, left3 = 0, left4 = 0, left5 = 0;
-            if (!yaAll && map.graphHash != YaGraph) return;
+            if (!yaAll && map.listHash != YaGraph) return;
             foreach (var e in map.edges)
             {
                 if (!Half(e) || !yaAll && !yaNodes.Contains(e.a) && !yaNodes.Contains(e.b)) continue; Twins(e); if (near.Count == 0) continue; int n = Mathf.CeilToInt(e.length) + 1; float[] own = null, gap = null; var hint = new int[near.Count];
