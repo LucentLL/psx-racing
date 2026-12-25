@@ -18,7 +18,9 @@ namespace PSXRacing.EditorTools
     /// PAINT MIX (paint-1224): pictures and numbers for the owner's question, can the sliders replace a texture a colour?
     /// EDITOR, batch, with a graphics card. PM_PARTS (comma list): test (the rules and the save), cost (the shader's size
     /// against Hidden/PSXCarPaintPM0, the shader before this round, when it is in the project), road (cars in six colours, baked
-    /// beside mixed, day and night, in the town), all (every player car in white and yellow), page (the paint shop's page).
+    /// beside mixed, day and night, in the town), all (every player car in white and yellow), page (the paint shop's page),
+    /// masks (the cars with a finer paint mask in a light and a black mix, front and rear, in the street), wear (dirt, rust and
+    /// old paint on a mixed car beside the same wear on the ready-made colour).
     /// PM_BAKED: a folder of baked HD sheets, &lt;shell&gt;__&lt;colour&gt;.png, for a car that ships none.
     /// Writes Screenshots/paintmix/*.png + paintmix.txt.
     /// </summary>
@@ -49,6 +51,8 @@ namespace PSXRacing.EditorTools
                     else if (part == "all") Road(true, null);
                     else if (part == "page") Page();
                     else if (part == "wreck") Wreck();
+                    else if (part == "masks") Road(false, null);
+                    else if (part == "wear") Wear();
                     Line($"-- {part} done at {(System.DateTime.Now - t0).TotalSeconds:0} s");
                 }
                 catch (System.Exception e) { Line("EXCEPTION in " + part + ": " + e); }
@@ -164,6 +168,7 @@ namespace PSXRacing.EditorTools
             cam.ResetProjectionMatrix(); cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
 
             if (every) { Every(body, player); return; }
+            if (cars == null) { Masks(body, player); return; }
             foreach (var spec in cars.Split(','))
             {
                 var lights = player.GetComponent<CarLights>();
@@ -299,6 +304,76 @@ namespace PSXRacing.EditorTools
             CarReflections.Off();
         }
 
+        /// <summary>The cars whose mixes go through a finer mask (paintmask.py): the sheet as it is, a light mix and a black one, front and
+        /// rear. A line of the old colour shows in the black one, a lamp or a chrome strip that was painted over in the light one.</summary>
+        static void Masks(CarBody body, CarController player)
+        {
+            Hour(TimeOfDay.Noon);
+            var first = Resources.Load<TextAsset>("CarPaintRef").text.Split('\n').Select(l => l.Trim().Split(' ')).Where(p => p.Length == 6 && p[0] != "#").GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First());
+            PaintMix.ForceBase = null; PaintMix.Forget();
+            foreach (var key in Env("PM_MASKS", "midship_coupe,flatsix_coupe,flatsix_coupe_87,rotary_coupe_87,rally_coupe_98,coupe_99,pony_coupe_67,civic_eg,coupe_88,hatch_83_popup,hatch_76,sedan_98,fastback_96").Split(','))
+            {
+                var def = CarModelLibrary.Load(key);
+                if (def == null || def.key != key || !first.TryGetValue(key, out var row) || !PaintMix.Can(def)) { Line($"masks: {key} NOT DRAWN (shell {def != null && def.key == key}, reference line {first.ContainsKey(key)})"); continue; }
+                int own = System.Array.IndexOf(def.skinNames, row[1]);
+                bool pale = float.Parse(row[3], System.Globalization.CultureInfo.InvariantCulture) > 0.3f;   // a white or pale sheet: yellow is its light mix
+                foreach (bool rear in new[] { false, true })
+                    foreach (var (name, skin) in new[] { ("own", own), ("light", PaintMix.Code(pale ? new Color32(228, 176, 20, 255) : new Color32(226, 227, 223, 255))), ("black", PaintMix.Code(new Color32(17, 18, 20, 255))) })
+                    {
+                        body.Apply(def, skin); PSXTexDecode.StampTree(player.gameObject);
+                        Frame(player.transform, 1280, 720, rear);
+                        CarReflections.CaptureNow(player.transform, cam);
+                        Save(CarDotsShots.Render(cam, output, true), $"mask_{key}_{(rear ? "rear" : "front")}_{name}", false);
+                        if (rear || name == "own") continue;
+                        var m = body.bodyFilter.GetComponent<Renderer>().sharedMaterial; var t = m.GetTexture("_CarMatMask");
+                        Line($"masks: {key} {name}: from {row[1]}, mask {(t != null ? t.name + " " + t.width + "x" + t.height : "NONE")}, HD sheet {m.IsKeywordEnabled("PSX_CAR_HD")}, mix {m.IsKeywordEnabled(PaintMix.Keyword)}");
+                    }
+            }
+            CarReflections.Off();
+        }
+
+        /// <summary>Dirt, rust and old paint over a mixed colour, on the turntable: the mix beside the ready-made sheet of the same
+        /// colour in the same wear. What they do to a car's look here is its shine (PaintGloss.Of), so each has to move both alike.</summary>
+        static void Wear()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var canvasGo = new GameObject("PM_Canvas"); canvasGo.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var panel = (RectTransform)new GameObject("PM_Panel", typeof(RectTransform)).transform;
+            panel.SetParent(canvasGo.transform, false);
+            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f); panel.sizeDelta = new Vector2(1280f, 720f);
+            var v = new GameObject("PM_Viewer").AddComponent<CarViewer>();
+            LifeSimManager.UseScratchSave("paintmixwear");
+            try
+            {
+                LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex);
+                var s = LifeSimManager.State;
+                var spec = CarCatalog.All.First(c => c != null && CarModelLibrary.KeyFor(c) == "coupe_97");
+                var car = CarMarket.MakeOwnedCar(s, spec, 90, 60000f, spec.price);
+                car.id = "pm_d"; s.cars.Add(car); s.activeCar = car.id;
+                var def = Paint.DefFor(spec);
+                PaintMix.ForceBase = "red"; PaintMix.Forget();
+                int blue = System.Array.FindIndex(def.skinNames, n => n.Contains("_blue_"));
+                PaintMix.ToSliders(PaintMix.PaintOf(def, blue), out float h, out float sat, out float bri);
+                int mix = PaintMix.FromSliders(h, sat, bri);
+                Texture2D Pic(int skin, string name)
+                {
+                    v.ShowOwned(car, spec, skin); v.AttachStudio(panel); v.ResetStudioAngle(); v.TurnBy(215f - v.Yaw); v.Tick(0f, 0f); v.RenderNow();
+                    var t = CarDotsShots.Read(v.StudioTexture); Save(t, name, true); return t;
+                }
+                Texture2D cleanBaked = null, cleanMix = null;
+                foreach (var (state, paint, dirt, rust) in new[] { ("clean", 95f, 0f, false), ("dirty", 95f, 1f, false), ("rust", 95f, 0f, true), ("worn", 30f, 0.8f, true) })
+                {
+                    car.paint = paint; car.dirt = dirt; car.faults.Clear();
+                    if (rust) foreach (var id in new[] { "minor_rust", "panel_rust" }) car.faults.Add(new CarFault { id = id, label = "Rust", hidden = false, diagnosed = true });
+                    var a = Pic(blue, $"wear_{state}_BAKED"); var b = Pic(mix, $"wear_{state}_MIX");
+                    Line($"wear {state}: shine {PaintGloss.Of(car):0.00}; mix against the ready-made blue: {Diff(b, a, null)}" + (cleanBaked == null ? "" : $". Against its clean self: ready-made {Diff(a, cleanBaked, null)}; mix {Diff(b, cleanMix, null)}"));
+                    if (cleanBaked == null) { cleanBaked = a; cleanMix = b; } else { Object.DestroyImmediate(a); Object.DestroyImmediate(b); }
+                }
+                Object.DestroyImmediate(cleanBaked); Object.DestroyImmediate(cleanMix);
+            }
+            finally { LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
+        }
+
         /// <summary>A crashed, worn car on the turntable: bare metal, scratches and rust lie over the mixed paint in their own colours.</summary>
         static void Wreck()
         {
@@ -350,16 +425,17 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The front three-quarter, the car filling the frame.</summary>
-        static void Frame(Transform car, int w, int h)
+        static void Frame(Transform car, int w, int h, bool rear = false)
         {
             CarDotsShots.W = w; CarDotsShots.H = h;
             var bs = car.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled && !(r is ParticleSystemRenderer) && r.name == "Body" || r.GetComponent<MeshFilter>() == car.GetComponent<CarBody>().bodyFilter).ToArray();
             var b = bs.Length > 0 ? bs[0].bounds : new Bounds(car.position + Vector3.up * 0.6f, new Vector3(2f, 1.3f, 4.5f));
             foreach (var r in bs) b.Encapsulate(r.bounds);
             float len = Mathf.Max(b.size.x, b.size.z);
-            var eye = b.center + car.forward * len * 0.98f - car.right * len * 0.80f + Vector3.up * 0.95f;
+            var ahead = rear ? -car.forward : car.forward;
+            var eye = b.center + ahead * len * 0.98f - car.right * len * 0.80f + Vector3.up * 0.95f;
             cam.fieldOfView = 34f; cam.aspect = w / (float)h;
-            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(b.center + car.forward * 0.1f - eye));
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(b.center + ahead * 0.1f - eye));
             PaintGloss.WriteAll(car, 1f);
             StreetLights.Push(eye, cam.transform.forward);
         }
