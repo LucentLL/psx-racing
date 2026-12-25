@@ -497,15 +497,15 @@ namespace PSXRacing
 
         int weightNow;
         /// <summary>One line of the table: from the pad's end at a speed, 1.7 s to settle, then measured. "free" lets go of the car as it begins.</summary>
-        IEnumerator Level(string what, GameObject pad, (string view, int weight, bool now) f, float kmh, float s, bool free, Action settle, Action drive)
+        IEnumerator Level(string what, GameObject pad, (string view, int weight, bool now, bool was142) f, float kmh, float s, bool free, Action settle, Action drive)
         {
-            SoundTable.On = f.now; ChaseCamera.PreviewView((ChaseCamera.View)Enum.Parse(typeof(ChaseCamera.View), f.view));
+            SoundTable.On = f.now; SoundTable.CornerOn = !f.was142; ChaseCamera.PreviewView((ChaseCamera.View)Enum.Parse(typeof(ChaseCamera.View), f.view));
             if (f.weight != weightNow) { weightNow = f.weight; car.ApplySpec(car.activeSpec, new CarTune.Stages { weight = f.weight }); }
             car.throttleInput = car.brakeInput = car.steerInput = 0f; car.handbrakeInput = false;
             car.TeleportTo(pad.transform.position + new Vector3(0f, 1.3f, -200f), Quaternion.identity); hold = kmh; car.manualMode = true;
             int gear = car.GearForSpeed(kmh / 3.6f); if (what == SoundsJudge.Cruise) gear = Mathf.Min(gear + 2, car.gearRatios.Length); car.ShiftTo(gear);
             for (float t = 0f; t < 1.7f; t += Time.deltaTime) { settle(); yield return null; }
-            Listen(); var r = new SoundsJudge.Row { what = what, view = f.view, weight = f.weight, now = f.now }; const int P = (int)SoundsJudge.Part.COUNT;
+            Listen(); var r = new SoundsJudge.Row { what = what, view = f.view, weight = f.weight, now = f.now, was142 = f.was142 }; const int P = (int)SoundsJudge.Part.COUNT;
             var loops = car.GetComponentsInChildren<AudioSource>(true); var sum = new double[P]; var one = new float[P]; float time = 0f;
             if (free) hold = 0f;
             while (time < s)
@@ -513,7 +513,7 @@ namespace PSXRacing
                 drive(); yield return null; float dt = Time.deltaTime; time += dt; r.kmh += car.speedKmh * dt; r.rpm += car.currentRPM * dt; r.says += SoundTable.EngineNow * dt; r.brake = Mathf.Max(r.brake, car.brakeInput);
                 foreach (var c in car.wheelContacts) { r.use = Mathf.Max(r.use, c.use); r.slide = Mathf.Max(r.slide, c.slide); }
                 Array.Clear(one, 0, P); foreach (var a in loops) if (a != null && (a.loop || a.name == "snd_crackle")) one[(int)PartOf(a)] += Heard(a);
-                Twice(loops, what + ", " + f.view + (f.now ? "" : ", old"));
+                Twice(loops, what + ", " + f.view + (f.was142 ? ", 142" : f.now ? "" : ", old"));
                 for (int i = 0; i < P; i++) { sum[i] += one[i] * dt; r.most[i] = Mathf.Max(r.most[i], one[i]); }
             }
             for (int i = 0; i < P; i++) r.mean[i] = (float)(sum[i] / time);
@@ -537,17 +537,19 @@ namespace PSXRacing
             yield return Ready(venue, "THE LEVELS, high over the stage"); if (car == null || roll == null) yield break;
             Vector3 up = car.transform.position + Vector3.up * 400f; var road = Pad(up, car.roadLayer); var dirt = Pad(up + Vector3.right * 500f, 0); Say(SoundsJudge.Head());
             const string Close = SoundsJudge.Close, Chase = SoundsJudge.Chase, Hood = SoundsJudge.Hood, Seat = SoundsJudge.Seat;
-            var views = new (string, int, bool)[] { (Close, 0, true), (Chase, 0, true), (Hood, 0, true), (Seat, 0, true), (Close, 0, false), (Hood, 0, false), (Seat, 0, false) };
-            var gut = new (string, int, bool)[] { (Seat, 1, true), (Seat, 3, true), (Seat, 4, true) };
+            var views = new (string, int, bool, bool)[] { (Close, 0, true, false), (Chase, 0, true, false), (Hood, 0, true, false), (Seat, 0, true, false), (Close, 0, false, false), (Hood, 0, false, false), (Seat, 0, false, false) };
+            var gut = new (string, int, bool, bool)[] { (Seat, 1, true, false), (Seat, 3, true, false), (Seat, 4, true, false) };
+            // the corners three times: new, PC142's tires, PC141
+            var three = new List<(string, int, bool, bool)>(views) { (Chase, 0, false, false), (Close, 0, true, true), (Chase, 0, true, true), (Hood, 0, true, true), (Seat, 0, true, true) };
             Action Foot(float gas, float steer) => () => { car.throttleInput = gas; car.brakeInput = 0f; car.steerInput = steer; };
             // his first remark first: a hard corner with no foot on the brake
-            foreach (var f in views) yield return Level(SoundsJudge.CornerGas, road, f, 85f, 2.0f, true, Foot(0.4f, 0f), Foot(0.8f, 1f));
-            foreach (var f in views) yield return Level(SoundsJudge.CornerLight, road, f, 85f, 2.0f, true, Foot(0.3f, 0f), Foot(0.25f, 1f));
+            foreach (var f in three) yield return Level(SoundsJudge.CornerGas, road, f, 85f, 2.0f, true, Foot(0.4f, 0f), Foot(0.8f, 1f));
+            foreach (var f in three) yield return Level(SoundsJudge.CornerLight, road, f, 85f, 2.0f, true, Foot(0.3f, 0f), Foot(0.25f, 1f));
             foreach (var f in views) yield return Level(SoundsJudge.Full, road, f, 110f, 1.4f, false, Foot(1f, 0f), Foot(1f, 0f));
             foreach (var f in views) yield return Level(SoundsJudge.Dirt, dirt, f, 72f, 1.4f, false, Foot(1f, 0f), Foot(1f, 0f));
             foreach (var f in views) yield return Level(SoundsJudge.DirtLight, dirt, f, 72f, 1.4f, false, Foot(0.3f, 0f), Foot(0.3f, 0f));
             int lv = RollAudio.Levers, pulls = 0; var pull = PackSounds.Of(PackSounds.ClassOf(car), "pull");
-            foreach (var f in new (string view, int weight, bool now)[] { (Close, 0, true), (Hood, 0, true), (Seat, 0, true), (Close, 0, false), (Hood, 0, false), (Seat, 0, false) })
+            foreach (var f in new (string view, int weight, bool now, bool was142)[] { (Close, 0, true, false), (Hood, 0, true, false), (Seat, 0, true, false), (Close, 0, false, false), (Hood, 0, false, false), (Seat, 0, false, false), (Close, 0, true, true), (Hood, 0, true, true), (Seat, 0, true, true) })
             {
                 yield return Level(SoundsJudge.Hand, road, f, 70f, 1.6f, true, Foot(0.3f, 0f), () => { car.throttleInput = 0f; car.brakeInput = 0f; car.steerInput = 0.6f; car.handbrakeInput = true; }); pulls++;
                 var shots = Snd("snd_roll_shots"); float g = (f.now ? SoundTable.Gain(SoundTable.Src.Lever) : f.view == Seat ? 0.75f : 0.4f) * (shots != null ? Fall(shots) : 1f);
@@ -557,7 +559,7 @@ namespace PSXRacing
             Check(RollAudio.Levers - lv >= pulls, "the lever played each time (" + (RollAudio.Levers - lv) + " of " + pulls + ")");
             foreach (var f in views) yield return Level(SoundsJudge.Cruise, road, f, 97f, 1.4f, false, Foot(0.3f, 0f), Foot(0.3f, 0f));
             foreach (var f in gut) { yield return Level(SoundsJudge.Cruise, road, f, 97f, 1.4f, false, Foot(0.3f, 0f), Foot(0.3f, 0f)); yield return Level(SoundsJudge.Full, road, f, 110f, 1.4f, false, Foot(1f, 0f), Foot(1f, 0f)); }
-            SoundTable.On = true; Destroy(road); Destroy(dirt);
+            SoundTable.On = SoundTable.CornerOn = true; Destroy(road); Destroy(dirt);
             File.WriteAllText(Out + "/levels.csv", SoundsJudge.Csv(rows)); Say("--- the owner's points");
             foreach (var p in SoundsJudge.Points(rows, lever)) Check(p.Key, p.Value);
             SayTwice(); WriteForHim();   // (already here: what comes after can break off)

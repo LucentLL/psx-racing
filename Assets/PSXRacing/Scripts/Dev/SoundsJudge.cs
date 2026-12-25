@@ -22,7 +22,7 @@ namespace PSXRacing
         /// <summary>One line of the table: a drive heard from one camera.</summary>
         public sealed class Row
         {
-            public string what, view; public int weight; public bool now = true; public float kmh, rpm, use, slide, brake, says;
+            public string what, view; public int weight; public bool now = true, was142; public float kmh, rpm, use, slide, brake, says;
             public readonly float[] mean = new float[(int)Part.COUNT], most = new float[(int)Part.COUNT];
             public float P(Part p) => mean[(int)p];
             public float Motor => P(Part.Engine) + P(Part.Exhaust);
@@ -68,17 +68,19 @@ namespace PSXRacing
         public static string Head() { var b = new StringBuilder("LUFS, reckoned".PadRight(53)); for (int i = 0; i < (int)Part.COUNT; i++) b.Append(((Part)i).ToString().PadLeft(7)); return b.ToString(); }
         public static string Line(Row r)
         {
-            var b = new StringBuilder(string.Format(Inv, "{0,-19} {1,-8}{2,-6}{3,-4}{4,4:0} km/h {5,5:0}", r.what, r.view, r.weight > 0 ? "gut " + r.weight : "stock", r.now ? "new" : "OLD", r.kmh, r.rpm));
+            var b = new StringBuilder(string.Format(Inv, "{0,-19} {1,-8}{2,-6}{3,-4}{4,4:0} km/h {5,5:0}", r.what, r.view, r.weight > 0 ? "gut " + r.weight : "stock", r.was142 ? "142" : r.now ? "new" : "OLD", r.kmh, r.rpm));
             for (int i = 0; i < r.mean.Length; i++) b.Append(' ').Append(N(r.mean[i]));
             return b.Append(string.Format(Inv, " | engine+exhaust {0} all {1} | road under it {2,5:0.0} dB | screech at most {3}, tire use {4:0.00}", N(r.Motor), N(r.All), r.Under, N(r.most[(int)Part.Screech]), r.use)).ToString();
         }
         public static string Csv(List<Row> rows)
         {
             var b = new StringBuilder("what,camera,weight,mix,kmh,rpm"); for (int i = 0; i < (int)Part.COUNT; i++) b.Append(',').Append((Part)i); b.Append(",engine+exhaust,all,screech at most,the rule's engine\n");
-            foreach (var r in rows) { b.Append(string.Format(Inv, "{0},{1},{2},{3},{4:0},{5:0}", r.what.Replace(",", ""), r.view, r.weight, r.now ? "new" : "old", r.kmh, r.rpm)); foreach (var m in r.mean) b.Append(string.Format(Inv, ",{0:0.0}", Lufs(m))); b.Append(string.Format(Inv, ",{0:0.0},{1:0.0},{2:0.0},{3:0.0}\n", Lufs(r.Motor), Lufs(r.All), Lufs(r.most[(int)Part.Screech]), r.says)); }
+            foreach (var r in rows) { b.Append(string.Format(Inv, "{0},{1},{2},{3},{4:0},{5:0}", r.what.Replace(",", ""), r.view, r.weight, r.was142 ? "pc142" : r.now ? "new" : "old", r.kmh, r.rpm)); foreach (var m in r.mean) b.Append(string.Format(Inv, ",{0:0.0}", Lufs(m))); b.Append(string.Format(Inv, ",{0:0.0},{1:0.0},{2:0.0},{3:0.0}\n", Lufs(r.Motor), Lufs(r.All), Lufs(r.most[(int)Part.Screech]), r.says)); }
             return b.ToString();
         }
-        public static Row At(List<Row> rows, string what, string view, int weight = 0, bool now = true) => rows.Find(r => r.what == what && r.view == view && r.weight == weight && r.now == now);
+        public static Row At(List<Row> rows, string what, string view, int weight = 0, bool now = true, bool was142 = false) => rows.Find(r => r.what == what && r.view == view && r.weight == weight && r.now == now && r.was142 == was142);
+        /// <summary>How much louder the tires are than another mix's in the same drive, dB (null = one of them was not driven).</summary>
+        public static float? Up(List<Row> rows, string what, string view, bool from142, bool to142 = false) { var a = from142 ? At(rows, what, view, 0, true, true) : At(rows, what, view, 0, false); var b = At(rows, what, view, 0, true, to142); return a == null || b == null ? (float?)null : Lufs(b.P(Part.Screech)) - Lufs(a.P(Part.Screech)); }
 
         /// <summary>What the owner asked for on 12-25, each with its number. A line that was not driven is a failure, not an exception.</summary>
         public static List<KeyValuePair<bool, string>> Points(List<Row> rows, IDictionary<string, float> lever)
@@ -92,6 +94,14 @@ namespace PSXRacing
                 foreach (var v in new[] { Close, Hood, Seat }) { var r = G(w, v); if (r == null) continue; Add(r.brake <= 0f && r.use > 0.9f, $"{w}, {v}: the car was at its limit without braking (tire use {r.use.ToString("0.00", Inv)}, brake {r.brake.ToString("0.0", Inv)})"); Add(r.Screech >= -12f, $"{w}, {v}: the screech is {D(r.Screech)} dB against engine and exhaust (-12 or more)"); }
                 var c = At(rows, w, Close); if (o != null && c != null) Add(Lufs(c.P(Part.Screech)) - Lufs(o.P(Part.Screech)) >= 2f, $"{w}, close: the screech is {D(Lufs(c.P(Part.Screech)) - Lufs(o.P(Part.Screech)))} dB against PC141 (2 or more)");
             }
+            // (the coordinator, 12-25 05:31: clearly louder than PC141 from everywhere, the handbrake where it was)
+            foreach (var v in new[] { Close, Chase, Hood, Seat })
+            {
+                float least = v == Close ? 4f : 2.5f; var g = Up(rows, CornerGas, v, false); Add(g >= least, $"{CornerGas}, {v}: the screech is {(g.HasValue ? D(g.Value) : "--")} dB against PC141 ({least.ToString("0.0", Inv)} or more)");
+                var k = Up(rows, CornerLight, v, false); Add(k >= 0f, $"{CornerLight}, {v}: the screech is {(k.HasValue ? D(k.Value) : "--")} dB against PC141 (not quieter)");
+            }
+            { var n = At(rows, CornerGas, Seat); var o = At(rows, CornerGas, Seat, 0, false); if (n == null || o == null) Add(false, "not driven: the seat's corner"); else Add(n.Screech >= o.Screech, $"{CornerGas}, the seat: the screech is {D(n.Screech)} dB against engine and exhaust (PC141 {D(o.Screech)}, not below it)"); }
+            foreach (var v in new[] { Close, Hood, Seat }) { var h = Up(rows, Hand, v, true); Add(h.HasValue && Math.Abs(h.Value) <= 0.7f, $"{Hand}, {v}: the screech is {(h.HasValue ? D(h.Value) : "--")} dB against PC142 (no more than 0.7 either way)"); }
             foreach (var w in new[] { Full, Cruise, Dirt, DirtLight }) foreach (var v in new[] { Close, Chase, Hood, Seat }) { var r = G(w, v); if (r != null) Add(r.Under >= 8f, $"{w}, {v}: road and dirt are {r.Under.ToString("0.0", Inv)} dB under engine and exhaust (8 or more)"); }
             { var a = G(Full, Close); var d = G(Dirt, Close); if (a != null && d != null) Add(a.P(Part.Road) > 1e-6f && d.P(Part.Ground) > 1e-6f, "and both are there at all"); }
             { var c = G(Full, Close); var h = G(Full, Hood); if (c != null && h != null) { float e = Lufs(c.P(Part.Exhaust)) - Lufs(h.P(Part.Exhaust)), a = Lufs(c.All) - Lufs(h.All); Add(e >= 8f, $"the exhaust is {e.ToString("0.0", Inv)} dB lower on the hood than close behind (8 or more)"); Add(a >= 0f, $"and all together {a.ToString("0.0", Inv)} dB lower there"); } }
@@ -117,17 +127,21 @@ namespace PSXRacing
         /// <summary>The short table, one row a remark of his: what, PC141, PC142 (-- where it was not measured).</summary>
         public static List<string[]> ForHim(List<Row> rows, IDictionary<string, float> lever, IDictionary<string, float> leverOld, int voices, int lost)
         {
-            var t = new List<string[]> { new[] { "What you said", "What is measured", "PC141", "PC142" } };
-            string Q(Func<Row, float> f, string what, string view, bool now, int weight = 0) { var r = At(rows, what, view, weight, now); return r == null ? "--" : D(f(r)) + " dB"; }
+            var t = new List<string[]> { new[] { "What you said", "What is measured", "PC141", "PC142", "New" } };
+            string Q(Func<Row, float> f, string what, string view, bool now, int weight = 0, bool was142 = false) { var r = At(rows, what, view, weight, now, was142); return r == null ? "--" : D(f(r)) + " dB"; }
             string L(IDictionary<string, float> d, string v) => d == null || !d.ContainsKey(v) || !d.ContainsKey(Seat) ? "--" : D(Lufs(d[Seat]) - Lufs(d[v])) + " dB";
             string Ex(bool now) { var c = At(rows, Full, Close, 0, now); var h = At(rows, Full, Hood, 0, now); return c == null || h == null ? "--" : D(Lufs(h.P(Part.Exhaust)) - Lufs(c.P(Part.Exhaust))) + " dB"; }
-            foreach (var v in new[] { Close, Hood, Seat }) t.Add(new[] { "Tire screech, without braking", "hard corner on the gas, " + Say(v) + ": screech against engine and exhaust", Q(r => r.Screech, CornerGas, v, false), Q(r => r.Screech, CornerGas, v, true) });
+            string S(string what, string view, bool was) { var d = Up(rows, what, view, false, was); return d.HasValue ? D(d.Value) + " dB" : "--"; }
+            foreach (var w in new[] { (CornerGas, "Tire screech, without braking", "hard corner on the gas"), (CornerLight, "Tire screech, without braking", "hard corner, light gas"), (Hand, "Tire screech, handbrake", "handbrake turn at 45 mph") })
+                foreach (var v in new[] { Close, Hood, Seat }) t.Add(new[] { w.Item2, w.Item3 + ", " + Say(v) + ": how much louder the tires are than in PC141", "0 dB", S(w.Item1, v, true), S(w.Item1, v, false) });
+            foreach (var v in new[] { Close, Hood, Seat }) t.Add(new[] { "Tire screech, without braking", "hard corner on the gas, " + Say(v) + ": screech against engine and exhaust", Q(r => r.Screech, CornerGas, v, false), Q(r => r.Screech, CornerGas, v, true, 0, true), Q(r => r.Screech, CornerGas, v, true) });
             foreach (var v in new[] { Close, Hood, Seat }) t.Add(new[] { "Road noise drowns the engine", "steady 60 mph, " + Say(v) + ": road against engine and exhaust", Q(r => -r.Under, Cruise, v, false), Q(r => -r.Under, Cruise, v, true) });
             foreach (var v in new[] { Close, Hood, Seat }) t.Add(new[] { "Off-road noise drowns the engine", "dirt, light gas, " + Say(v) + ": ground against engine and exhaust", Q(r => -r.Under, DirtLight, v, false), Q(r => -r.Under, DirtLight, v, true) });
             t.Add(new[] { "Exhaust louder on the hood", "full gas: exhaust on the hood against close chase", Ex(false), Ex(true) });
             t.Add(new[] { "Hand brake louder in the cockpit", "the lever: cockpit against close chase", L(leverOld, Close), L(lever, Close) });
             foreach (int g in new[] { 1, 3, 4 }) { var s = At(rows, Cruise, Seat); var r = At(rows, Cruise, Seat, g); t.Add(new[] { "Gutted interior", "steady 60 mph, cockpit, weight stage " + g + ": outside noise against a stock interior", "no change", r == null || s == null ? "--" : D(Lufs(r.Outside) - Lufs(s.Outside)) + " dB" }); }
             t.Add(new[] { "All sounds at once", "seven rivals, traffic, rain: sounds that ask for a voice (72 there are), of them without one", "--", voices < 0 ? "--" : voices + ", " + lost + " without" });
+            for (int i = 0; i < t.Count; i++) if (t[i].Length == 4) t[i] = new[] { t[i][0], t[i][1], t[i][2], t[i][3], t[i][3] };   // (nothing changed there since PC142: one number, in both)
             return t;
         }
         static string Say(string v) => v == Seat ? "cockpit" : v == Close ? "close chase" : v == Hood ? "hood" : v;
@@ -138,7 +152,7 @@ namespace PSXRacing
             for (int i = 0; i < t.Count; i++) { b.Append("<tr>"); foreach (var c in t[i]) b.Append(i == 0 ? "<th>" : "<td>").Append(E(c)).Append(i == 0 ? "</th>" : "</td>"); b.Append("</tr>"); }
             return b.Append("</table><p>" + E(foot) + "</p></body></html>").ToString();
         }
-        public static string Text(List<string[]> t) { var b = new StringBuilder(); foreach (var r in t) b.Append(r[0].PadRight(34)).Append(r[1].PadRight(92)).Append(r[2].PadLeft(10)).Append(r[3].PadLeft(16)).Append('\n'); return b.ToString(); }
+        public static string Text(List<string[]> t) { var b = new StringBuilder(); foreach (var r in t) b.Append(r[0].PadRight(34)).Append(r[1].PadRight(92)).Append(r[2].PadLeft(10)).Append(r[3].PadLeft(16)).Append(r[4].PadLeft(16)).Append('\n'); return b.ToString(); }
 
         // ---- a run that goes on --------------------------------------------------------------------------------------
         /// <summary>A coroutine whose exceptions are told instead of ending everything: the parts inside it run in here, the rest of the

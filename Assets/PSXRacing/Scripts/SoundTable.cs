@@ -49,6 +49,22 @@ namespace PSXRacing
             /* Others  */     -5.0f,   0.0f,  0.0f,  0.0f,  0.0f, -1.0f, -2.0f,  0.0f,
         };
 
+        /// <summary>
+        /// THE TIRES IN A CORNER, dB on top of their row (measured in the running game, 12-25: a hard corner on the gas was no
+        /// louder than PC141 from the hood and quieter in the seat, and his first remark was that the screech is under used).
+        /// For a tyre that scrubs, slides or spins in a corner. Not for a locked wheel, not straight ahead, not while the
+        /// handbrake is pulled: those were loud enough (<see cref="CornerUp"/>). A replay's lens goes by its distance.
+        /// </summary>
+        static readonly float[] Corner =
+        {
+            // COCKPIT  HOOD  BUMPER  ROOF   CLOSE  CHASE   TOP   WORLD
+                 3.6f,  3.0f,  1.0f,  3.0f,  2.2f,  3.0f,  3.0f,  0.0f,
+        };
+        /// <summary>Off = the tires as in PC142 (only the play check asks for it, to hear both in the same corner).</summary>
+        public static bool CornerOn = true;
+        /// <summary>dB on top: turn 0..1 how much of a corner this is, hand 0..1 the handbrake.</summary>
+        public static float CornerUp(Place p, float turn, float hand) => CornerOn ? Corner[(int)p] * Mathf.Clamp01(turn) * (1f - Mathf.Clamp01(hand)) : 0f;
+
         /// <summary>In the seat: above this many hertz the steel, the glass and the carpet keep it out (0 = nothing to do: it is
         /// inside, or, like the engine and the rain, recorded in there). The sounds that use it: <see cref="Muffle"/>.</summary>
         static readonly float[] CabinCut = { 0f, 0f, 0f, 0f, 1900f, 1100f, 1500f, 2400f, 0f, 0f, 2600f, 0f, 0f, 0f, 2200f };
