@@ -117,7 +117,7 @@ namespace PSXRacing
         /// CalmMelt: how much of that finest layer is melted together (mips).</summary>
         static float CalmWarp = 200f, CalmMelt = 1.5f;
         /// <summary>0: every lump of a heap throws its own shade, as today (his "individual shadows"); 1: a heap has one.</summary>
-        static float CalmShade = 0.6f;
+        static float CalmShade = 0.5f;
         static readonly int idShade = Shader.PropertyToID("_PSXVolShade");
         static Vector2 carry, anchor, hung; static float pass = -1f;   // -1: not hung on the car yet
         static readonly int idCells = Shader.PropertyToID("_PSXVolCells");
