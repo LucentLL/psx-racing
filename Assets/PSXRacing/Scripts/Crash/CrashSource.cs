@@ -82,7 +82,7 @@ namespace PSXRacing
         public int[] housing;
         /// <summary>The corner lamp whose housing a place belongs to (-1: none): dark once the lamp is gone.</summary>
         public int[] cornerAt;
-        /// <summary>The bonnet's front edge at this place's distance from the middle (z, mesh frame; NaN: not the bonnet).</summary>
+        /// <summary>The bonnet's front edge at this place's distance from the middle, beyond a notch in it (z, mesh frame; NaN: anywhere else).</summary>
         public float[] tipZ;
         /// <summary>...and how much of the lamp's way it goes.</summary>
         public float[] housed;
@@ -658,7 +658,23 @@ namespace PSXRacing
                 int Bin(int i) => Mathf.Clamp((int)((wpos[i].x + 1.08f) / 0.03f), 0, far.Length - 1);
                 bool Lid(int i) => parentOf[i] < 0 && (part[i] == 1 || part[i] == 3) && wpos[i].z < 0f;
                 for (int i = 0; i < tipZ.Length; i++) if (Lid(i)) { int b = Bin(i); if (!(far[b] <= wpos[i].z)) far[b] = wpos[i].z; }
-                for (int i = 0; i < tipZ.Length; i++) tipZ[i] = Lid(i) ? far[Bin(i)] : float.NaN;
+                // (a corner every 7 cm: a strip of 3 cm may have none on the front edge)
+                var raw = (float[])far.Clone();
+                for (int b = 0; b < far.Length; b++)
+                    for (int q = Mathf.Max(0, b - 2); q <= Mathf.Min(far.Length - 1, b + 2); q++) if (!(far[b] <= raw[q])) far[b] = float.IsNaN(raw[q]) ? far[b] : raw[q];
+                // (only outside a real notch, a pop-up lamp's: most front edges run back to the wing in a curve, and there the sheet is whole)
+                var notch = new bool[far.Length];
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    bool past = false; float last = float.NaN;
+                    for (int b = far.Length / 2; b >= 0 && b < far.Length; b += side)
+                    {
+                        if (float.IsNaN(far[b])) continue;
+                        if (far[b] - last > 0.12f && !past) { past = true; notch[b - side] = notch[b - 2 * side] = true; }      // (seen two strips late)
+                        last = far[b]; notch[b] |= past;
+                    }
+                }
+                for (int i = 0; i < tipZ.Length; i++) tipZ[i] = Lid(i) && notch[Bin(i)] ? raw[Bin(i)] : float.NaN;
             }
             housing = new int[wpos.Length]; housed = new float[wpos.Length];
             lampLo = lo.ToArray(); lampHi = hi.ToArray(); under = new bool[lens.Length];
