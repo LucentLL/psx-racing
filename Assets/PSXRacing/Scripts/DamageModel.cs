@@ -1203,11 +1203,11 @@ namespace PSXRacing
                 // (12-13) VEHICLE DAMAGE off leaves an incident no rows: it is still banked when it hurt the driver
                 if (inc.outcome.Any || (inc.injury > LifeSim.CrashFates.None && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State)))
                     f.incidents.Add(LifeSim.DamageBank.Record(inc));
-            if (f.incidents.Count > 0) LifeSim.DamageBank.Write(f);
+            if (f.incidents.Count > 0) LifeSim.DamageBank.Write(f, now >= 0f);      // (in a drive: beside it, DAMAGE-1224)
             else if (LifeSim.DebugCarOps.LiveOn)
             {
                 // fix pass 1: the bench took every row this drive wrote - its file goes too
-                try { var path = LifeSim.DamageBank.PathFor(CarId, DriveTag); if (System.IO.File.Exists(path)) System.IO.File.Delete(path); }
+                try { LifeSim.DamageBank.Settle(); var path = LifeSim.DamageBank.PathFor(CarId, DriveTag); if (System.IO.File.Exists(path)) System.IO.File.Delete(path); }
                 catch (System.Exception e) { Debug.LogWarning("[Damage] could not drop the emptied damage file: " + e.Message); }
             }
         }

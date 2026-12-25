@@ -58,7 +58,7 @@ namespace PSXRacing.LifeSim
         /// <summary>False once a scan found no files (cleared by a write), so
         /// the apply-back's fold costs nothing on the thousands of legs a
         /// self-test banks.</summary>
-        static bool maybeFiles = true;
+        static volatile bool maybeFiles = true;
         static readonly List<string> folded = new List<string>();
         static LifeState foldedInto;
         /// <summary>DAMAGE-1224: what this career has been given since it was loaded, "car/hit". The car's own history is the
@@ -97,15 +97,37 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>Write one drive's file (replaces its previous write). Never
-        /// throws; nothing in an edition with no career.</summary>
-        public static bool Write(DamageFile f)
+        /// throws; nothing in an edition with no career. <paramref name="beside"/>
+        /// (DAMAGE-1224): the disk is written beside the game - the step after a
+        /// hit stood still for the disk and the virus scanner, in the middle of
+        /// the crash. In order, one after the other; whoever asks for the files
+        /// (<see cref="Files"/>) waits for the last one first.</summary>
+        public static bool Write(DamageFile f, bool beside = false)
         {
             if (f == null || string.IsNullOrEmpty(f.carId) || !LifeSimManager.Persists) return false;
+            string p, json;
+            try { p = PathFor(f.carId, f.drive); json = JsonUtility.ToJson(f); }
+            catch (Exception e) { Debug.LogWarning("[DamageBank] could not write the damage file: " + e.Message); return false; }
+#if UNITY_WEBGL && !UNITY_EDITOR
+            beside = false;      // (no threads there)
+#endif
+            if (!beside) { Settle(); return Put(p, json); }
+            if (!quits) { quits = true; Application.quitting += Settle; }
+            maybeFiles = true;
+            writing = writing.ContinueWith(_ => { Put(p, json); }, System.Threading.Tasks.TaskScheduler.Default);
+            return true;
+        }
+
+        static System.Threading.Tasks.Task writing = System.Threading.Tasks.Task.CompletedTask;
+        static bool quits;
+
+        static bool Put(string p, string json)
+        {
             try
             {
-                string p = PathFor(f.carId, f.drive), tmp = p + ".tmp";
+                string tmp = p + ".tmp";
                 Directory.CreateDirectory(Path.GetDirectoryName(p));
-                File.WriteAllText(tmp, JsonUtility.ToJson(f));
+                File.WriteAllText(tmp, json);
                 if (File.Exists(p)) File.Delete(p);
                 File.Move(tmp, p);
                 maybeFiles = true;
@@ -118,8 +140,15 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        /// <summary>Every file given to <see cref="Write"/> is on the disk when this returns.</summary>
+        public static void Settle()
+        {
+            if (writing.IsCompleted) return;
+            try { writing.Wait(); } catch (Exception e) { Debug.LogWarning("[DamageBank] " + e.Message); }
+        }
+
         /// <summary>The damage files of the career's key on disk.</summary>
-        public static string[] Files() => LifeSimManager.DamageFiles();
+        public static string[] Files() { Settle(); return LifeSimManager.DamageFiles(); }
 
         /// <summary>Fix pass 1 (the debug bench's CLEAR ALL FAULTS): every damage
         /// file of this car not yet folded goes, so nothing folds back at the
@@ -238,6 +267,7 @@ namespace PSXRacing.LifeSim
         public static void AfterSave(LifeState saved)
         {
             if (folded.Count == 0 || saved == null || saved != foldedInto) return;
+            Settle();
             foreach (var p in folded)
                 try { if (File.Exists(p)) File.Delete(p); } catch { }
             folded.Clear();
