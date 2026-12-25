@@ -164,21 +164,27 @@ namespace PSXRacing
             if (!WorkerNow || !built || half < 8f) return false;
             if (street == null) street = new StreetJob();
             if (Volatile.Read(ref street.state) != 0) return true;
-            float r = half * CircleFrac;
-            float reach = r / Mathf.Max(1e-6f, lScale) * 1.06f;
             street.streets = streets;
             street.error = null;
-            street.pose = new Pose
+            street.pose = LivePose();
+            streetsOld = false;
+            street.state = 1;
+            if (!ThreadPool.UnsafeQueueUserWorkItem(street.call, null)) { street.state = 0; return false; }
+            return true;
+        }
+
+        /// <summary>The live pose, as a build on the main thread would take it (CapturePose, PopulateRoads).</summary>
+        Pose LivePose()
+        {
+            float r = half * CircleFrac;
+            float reach = r / Mathf.Max(1e-6f, lScale) * 1.06f;
+            return new Pose
             {
                 bc = lc, bYaw = lYaw, bScale = lScale, bcs = lcs, bsn = lsn, half = half,
                 rc = r, rIn = r * FadeInFrac, pxu = half / 72f, reach = reach,
                 centreW = lc + new Vector2(lsn, lcs) * (half * ArrowDrop / Mathf.Max(1e-6f, lScale)),
                 version = dataVersion,
             };
-            streetsOld = false;
-            street.state = 1;
-            if (!ThreadPool.UnsafeQueueUserWorkItem(street.call, null)) { street.state = 0; return false; }
-            return true;
         }
 
         /// <summary>The worker's streets, once done: the pose they were made at becomes the mesh's, and the canvas
