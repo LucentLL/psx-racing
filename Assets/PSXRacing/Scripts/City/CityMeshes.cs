@@ -2500,7 +2500,7 @@ namespace PSXRacing.City
             MedianPlantsClear();
             lampBuildings = buildings;
             goreGaps.Clear();
-            goreQuads.Clear(); goreLips.Clear(); gmLaid.Clear(); goreGroups.Clear(); lfGhost.Clear(); lfDot.Clear();
+            goreQuads.Clear(); goreLips.Clear(); goreOf.Clear(); gmLaid.Clear(); goreGroups.Clear(); lfGhost.Clear(); lfDot.Clear();
             clips.Clear();
             latticeCache.Clear();
             LatticeWindow(min);
@@ -3536,7 +3536,7 @@ namespace PSXRacing.City
                     // every quad, drawn here or by the next tile: a seam strip
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
-                    goreLips.Add((prevMOut + tm.origin, mOut + tm.origin, mIn + tm.origin, (prevOk ? prevMIn : prevMOut) + tm.origin));   // (GORELIP) the same strip's points on the two edges
+                    goreLips.Add((prevMOut + tm.origin, mOut + tm.origin, mIn + tm.origin, (prevOk ? prevMIn : prevMOut) + tm.origin)); goreOf.Add((H.index, M.index));   // (GORELIP) the same strip's points on the two edges
                     if (PlateFloors(prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin)) { }   // (PC143) the plate's floor lies there
                     else if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y && !SpGoreUnder(tm.origin, prevOut, vOut, vIn, pIn))
                     {
@@ -9018,6 +9018,8 @@ namespace PSXRacing.City
                             Vector3 A = ga, B = tri == 0 ? gb : gc, C = tri == 0 ? gc : gd;
                             if (GoreLipOn) GoreLipTri(g, tri, out A, out B, out C);
                             if (!TriInterval(A, B, C, vw, outw, MeetReachM, out float t0, out _)) continue;
+                            // (12-25: its own strip is laid to this road's edge. Where a stored surface pushes the strip down the road does not follow: Sam Wilson Road's edge went 7 cm down at -15031,7670)
+                            if (GoreLipOn && (goreOf[g].host == e.index || goreOf[g].branch == e.index)) { flush = true; break; }
                             float h = TriHeight(A, B, C, vw + outw * t0) + (GoreLipOn ? GoreLipM : RoadsideRules.EdgeDropM);
                             if (h > v.y + MeetDyM) continue;
                             if (h >= v.y - RoadsideRules.EdgeDropM) { flush = true; break; }
@@ -10071,6 +10073,7 @@ namespace PSXRacing.City
             bool paved = stripSurface == 0 ? PavedAt(map, cen.x, cen.z) : stripSurface == 2;
             var bk = GroundBucket(paved);
             bool leThroat = LotEntThroatBucket(map, cen, ref bk);   // (lot entrances) a lot entrance's throat is the lot's asphalt
+            if (gmStrip != null) GmStripTell(cen, profPrev, prof, paved, leThroat);
             if (bk != prevBk) { prevBase = AddProfile(bk, profPrev, o, paved); prevBk = bk; }
             int curBase = AddProfile(bk, prof, o, paved);
             if (leThroat) LotEntThroatUV(bk, prevBase, curBase, o);

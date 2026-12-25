@@ -1850,6 +1850,7 @@ namespace PSXRacing.City
             if (spPlan == null || !spPlan.TryGetValue(n, out var b)) return null;
             // (ROADSALL) its rows on the road's own edges and heights as they are now, or the node stays on the old builder (in the place of PATCH-7's SpPlanFits, which refuses every moved row)
             if (!RaRefit(map, b, spPlanOpen.TryGetValue(n, out var ro) ? ro : null, out string rwhy)) { SpPlanOff++; SpWhy[n] = rwhy; SpFall(b.surveyKind, rwhy); return null; }
+            if (CornerLevelOn) ClSides(map, b);   // (CROSSING 144) level with the roads beside it that are no arms of it (CityMeshes.CornerLevel.cs)
             SpTaken[SpK(b.surveyKind)]++;
             if (spPlanOpen.TryGetValue(n, out var op)) foreach (long k in op) SpOpenPairs.Add(k);
             if (spPlanInfo.TryGetValue(n, out var inf)) SpInfo[n] = inf;

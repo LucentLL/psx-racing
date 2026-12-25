@@ -57,6 +57,58 @@ namespace PSXRacing.City
             }
             if (w < bk.t.Count) bk.t.RemoveRange(w, bk.t.Count - w);
         }
+        /// <summary>(CROSSING 144; PSX_CITY_MENDSEAT=0: as before) The plan keeps the heights of the city it was measured on. Where the road has moved since, a piece stood up to 16 cm over the asphalt it mends (a
+        /// square of 1.3 m on South Kings Drive at -1661,2291; University City Boulevard at 6084,12010): its corners follow the drawn asphalt under its rim, 1 cm down, the corners inside the hole the nearest of
+        /// those; and a piece whose hole is no longer there is not laid. Pieces that still fit are laid as written.</summary>
+        public static readonly bool MendSeatOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MENDSEAT") != "0";
+        public static int MendSeated, MendGone; const float MendReachY = 0.5f, MendFitM = 0.015f;
+        static bool MendSeat(MendItem it, float ox, float oz, float oy, out float[] seat)
+        {
+            seat = null; float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue; var P = it.p;
+            foreach (var q in P) { x0 = Mathf.Min(x0, q.x + ox); x1 = Mathf.Max(x1, q.x + ox); z0 = Mathf.Min(z0, q.z + oz); z1 = Mathf.Max(z1, q.z + oz); }
+            var T = new List<Vector3>();
+            for (int s = 0; s < buckets.Length; s++)
+            {
+                var bk = buckets[s]; if (bk == null || bk.t.Count == 0 || !RoadSlot(s, out _, out _)) continue;
+                for (int k = 0; k + 2 < bk.t.Count; k += 3)
+                {
+                    Vector3 a = bk.v[bk.t[k]], b = bk.v[bk.t[k + 1]], c = bk.v[bk.t[k + 2]];
+                    if (Mathf.Max(a.x, Mathf.Max(b.x, c.x)) < x0 || Mathf.Min(a.x, Mathf.Min(b.x, c.x)) > x1 || Mathf.Max(a.z, Mathf.Max(b.z, c.z)) < z0 || Mathf.Min(a.z, Mathf.Min(b.z, c.z)) > z1) continue; T.Add(a); T.Add(b); T.Add(c);
+                }
+            }
+            // how far the nearest drawn asphalt over or under a point lies off y; NaN: none within reach
+            float Off(float x, float z, float y)
+            {
+                float best = float.NaN;
+                for (int k = 0; k < T.Count; k += 3)
+                {
+                    Vector3 a = T[k], b = T[k + 1], c = T[k + 2]; float d = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x); if (Mathf.Abs(d) < 1e-7f) continue;
+                    float w1 = ((x - a.x) * (c.z - a.z) - (z - a.z) * (c.x - a.x)) / d, w2 = ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / d; if (w1 < -1e-4f || w2 < -1e-4f || w1 + w2 > 1.0001f) continue;
+                    float h = a.y + (b.y - a.y) * w1 + (c.y - a.y) * w2 - y; if (Mathf.Abs(h) <= MendReachY && (float.IsNaN(best) || Mathf.Abs(h) < Mathf.Abs(best))) best = h;
+                }
+                return best;
+            }
+            int n = P.Length; var dy = new float[n]; var at = new Dictionary<Vector3, float>(); var rim = new List<(float x, float z, float dy)>(); float worst = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                if (at.TryGetValue(P[i], out float was)) { dy[i] = was; continue; }
+                float h = Off(P[i].x + ox, P[i].z + oz, P[i].y - oy); if (!float.IsNaN(h)) { h -= 0.01f; rim.Add((P[i].x, P[i].z, h)); worst = Mathf.Max(worst, Mathf.Abs(h)); } at[P[i]] = dy[i] = h;
+            }
+            if (worst <= MendFitM || rim.Count == 0) return true;   // (it fits, or nothing here says otherwise)
+            float all = 0f, shut = 0f;
+            for (int k = 0; k + 2 < n; k += 3)
+            {
+                Vector3 a = P[k], b = P[k + 1], c = P[k + 2]; float ar = Mathf.Abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)); all += ar; var m = (a + b + c) / 3f; if (!float.IsNaN(Off(m.x + ox, m.z + oz, m.y - oy))) shut += ar;
+            }
+            if (shut >= 0.97f * all) return false;   // (asphalt all over it: the hole is gone)
+            seat = dy; MendSeated++;
+            for (int i = 0; i < n; i++)
+            {
+                if (!float.IsNaN(seat[i])) continue; float ws = 0f, hs = 0f; foreach (var (x, z, h) in rim) { float dx = x - P[i].x, dz = z - P[i].z, w = 1f / (dx * dx + dz * dz + 1e-3f); w *= w; ws += w; hs += w * h; } seat[i] = hs / ws;
+            }
+            return true;
+        }
+
         /// <summary>The tile's own pieces, after every pass that cuts or joins its sheets.</summary>
         static void MendTile(TileMeshes tm, int tx, int tz)
         {
@@ -64,10 +116,11 @@ namespace PSXRacing.City
             foreach (var it in l)
             {
                 if (it.kind == 2) { MendDrop(it, ox, oz); continue; }
-                bool road = it.kind == 0; var bk = road ? buckets[(int)SlotOf(JunctionProfile, (Surface)it.surf)] : GroundBucket(false); int v0 = bk.v.Count;
+                bool road = it.kind == 0; float[] seat = null; if (road && MendSeatOn && !MendSeat(it, ox, oz, o.y, out seat)) { MendGone++; continue; }
+                var bk = road ? buckets[(int)SlotOf(JunctionProfile, (Surface)it.surf)] : GroundBucket(false); int v0 = bk.v.Count, vi = 0;
                 foreach (var q in it.p)
                 {
-                    var p = new Vector3(q.x + ox, q.y - o.y, q.z + oz); float wx = p.x + o.x, wz = p.z + o.z; bk.v.Add(p); bk.uv.Add(road ? new Vector2(wx / 12f, wz / 12f) : GroundUV(false, wx, wz));
+                    var p = new Vector3(q.x + ox, q.y - o.y, q.z + oz); if (seat != null) p.y += seat[vi]; vi++; float wx = p.x + o.x, wz = p.z + o.z; bk.v.Add(p); bk.uv.Add(road ? new Vector2(wx / 12f, wz / 12f) : GroundUV(false, wx, wz));
                     if (bk.col != null) bk.col.Add(Bucket.Tint); if (bk.fac != null) bk.fac.Add(Vector4.zero);
                 }
                 for (int k = 0; k + 2 < it.p.Length; k += 3)
