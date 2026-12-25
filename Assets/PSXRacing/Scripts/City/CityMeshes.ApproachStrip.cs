@@ -87,10 +87,10 @@ namespace PSXRacing.City
             if (e.oneway && AppEaseOn)
             {
                 // (MEDIANS-144) one curve over the whole half: CityMeshes.ApproachEase.cs
-                if (AeAt(e.index, c.s, out float at, out _))
+                if (AeAt(e.index, c.s, out float at, out float by))
                 {
                     int up = -1; for (int i = 0; i < into.Count; i++) if (AsIsYellow(e, lay, into[i].k) && (up < 0 || into[i].lat > into[up].lat)) up = i;
-                    if (up >= 0 && marksMap != null) { byte ov = OverrideAt(e, into[up].k, c.s); if (ov == MkLS || ov == MkDW || ov == MkCH) up = -1; }
+                    if (up >= 0 && marksMap != null && Mathf.Abs(by) > 1.2f) { byte ov = OverrideAt(e, into[up].k, c.s); if (ov == MkLS || ov == MkDW || ov == MkCH) up = -1; }   // (white there, a lane away from the strip: the line of a turn bay; a small move it goes along with, or the yellow line would end beside it)
                     if (up >= 0) { var ln = into[up]; ln.lat = at; into[up] = ln; for (int i = 0; i < into.Count; i++) if (i != up && AsIsYellow(e, lay, into[i].k) && into[i].lat > at) { ln = into[i]; ln.lat = at; into[i] = ln; } }
                 }
             }
