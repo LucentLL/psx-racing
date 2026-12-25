@@ -28,6 +28,7 @@ namespace PSXRacing.EditorTools
         // the RELEASE folder only: Codex's drafts live beside it in _Authoring
         const string DefaultSrc = @"C:\Users\mcgee\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Environment_HD\Release";
         const string Suffix = "_overhaul1_hd";
+        static string Street5Stage => Path.Combine(Directory.GetParent(Application.dataPath).FullName, "StoreGen", "Street5HD");
         const string WorkDir = "Temp/TexHDBundle";
 
         static string SrcDir
@@ -55,6 +56,8 @@ namespace PSXRacing.EditorTools
             if (Directory.Exists(PSXRacingBuilder.HouseMixHdStage)) dirs.Add(PSXRacingBuilder.HouseMixHdStage);
             // THE MOUNTAIN TOWNS (2026-12-21): the owner's building kit and the towns' own t2_* sets, staged by tools/mtn-kit.ps1
             if (Directory.Exists(PSXRacingBuilder.MtnKitHdStage)) dirs.Add(PSXRacingBuilder.MtnKitHdStage);
+            // STREET5 (2026-12-25): Charlotte's shared walls and roofs, staged by tools/street5-kit.ps1 (LAB bldgmat, TextureHD.BuildingsHD)
+            if (Directory.Exists(Street5Stage)) dirs.Add(Street5Stage);
             if (dirs.Count == 0)
             {
                 WriteMap(pairs);

@@ -690,6 +690,15 @@ namespace PSXRacing
                 look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colors muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
                 env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
             });
+            // street5-1225 (Codex's Charlotte_Street_R5): the shared walls and roofs of Charlotte's buildings (TextureHD.BuildingsHD)
+            Register(new LabRow
+            {
+                id = "bldgmat", group = LabGroup.World, name = "BUILDINGS: NEW MATERIALS", when = LabWhen.Now, pcOnly = true,
+                def = () => TextureHD.BuildingsHDDefault,
+                look = "Charlotte's houses, small brick buildings, offices and apartments: siding with shadow under every board, three-tab shingles, real brick courses, stone and metal ground floors. OLD: the walls and roofs of before. Look at any house street and at South Boulevard.",
+                env = new[] { "PSX_BLDGMAT" }, members = new[] { "TextureHD.BuildingsHD" },
+                builtValue = () => TextureHD.BuildingsBuilt,
+            });
             // eyes 12-21 (owner PC128 slides 2 and 13): the city's HD asphalt on every other road (TextureHD.TrackRoads)
             Register(new LabRow
             {
