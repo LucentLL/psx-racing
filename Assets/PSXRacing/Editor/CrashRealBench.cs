@@ -187,6 +187,7 @@ namespace PSXRacing.EditorTools
             Say($"{spec.name} {rb.mass:0} kg and a {sedan.key} of 1400 kg; both can bend {CrashBody.Rest(body.bodyFilter.sharedMesh).isReadable}/{sedan.bodyMesh.isReadable}");
 
             if (Want("corner")) yield return Corner(17.9f, true, "corner");
+            if (Want("glass")) yield return Glass();
             if (Want("scrape")) yield return Scrape();
             if (Want("rail")) yield return Rail();
             if (Want("wallr33")) yield return Wall(true);
@@ -394,6 +395,45 @@ namespace PSXRacing.EditorTools
             Report(id);
             Picture(id + "_r33_2after", car.transform, FL, At, 34f, other); Picture(id + "_saloon_2after", other.transform, FL, At, 34f, car.gameObject);
             Wide(id + "_3both");
+        }
+
+        // ---- the windscreen: a nose into a wall touches no glass, a roll does
+        IEnumerator Glass()
+        {
+            Clear();
+            Vector3 eye = new Vector3(-1.9f, 1.95f, 3.4f), at = new Vector3(0f, 0.98f, 0.45f);
+            Block(P + F * 0.3f, R);
+            yield return Stand(P - F * 14f, F);
+            Say("GLASS: the R33's nose square into a concrete block at 20.1 m/s (45 mph)");
+            rb.linearVelocity = F * 20.1f;
+            yield return Run(2.0f, 20.1f, F);
+            Report("glass nose", false);
+            yield return Panes("glass_nose", eye, at, block);
+            Check(DamageGlass.Level(car.GetComponent<DamageLook>().Now.panes.x) is 0 or 4, "glass: a nose hit at 45 mph leaves no star in the windscreen " + car.GetComponent<DamageLook>().Now.panes);
+            Clear();
+            yield return Stand(P - F * 9f, F);
+            Say("GLASS: the R33 comes down on its roof at 9 m/s (20 mph), rolling");
+            car.TeleportTo(Road(P - F * 9f) + Vector3.up * 2.3f, Quaternion.LookRotation(F, Vector3.up) * Quaternion.Euler(0f, 0f, 140f));
+            rb.linearVelocity = F * 9f + Vector3.down * 2.5f; rb.angularVelocity = F * 2.2f;
+            yield return Run(3.0f, 9f, F);
+            yield return Stand(P, F, false);
+            Report("glass roll", false);
+            yield return Panes("glass_roll", eye, at);
+            Check(DamageGlass.Level(car.GetComponent<DamageLook>().Now.panes.x) is 1 or 2 or 3, "glass: a roll leaves a star or a web in it " + car.GetComponent<DamageLook>().Now.panes);
+        }
+
+        IEnumerator Panes(string id, Vector3 eye, Vector3 at, params GameObject[] away)
+        {
+            var look = car.GetComponent<DamageLook>();
+            DamageGlass.OldRule = true;
+            for (int i = 0; i < 30; i++) yield return null;
+            Say($"  {id}: the panes by the old rule {look.Now.panes} struck at {look.Now.hitW}");
+            Picture(id + "_1old", car.transform, eye, at, 34f, away);
+            DamageGlass.OldRule = false;
+            for (int i = 0; i < 30; i++) yield return null;
+            Say($"  {id}: by the new one {look.Now.panes} struck at {look.Now.hitW}");
+            Picture(id + "_2new", car.transform, eye, at, 34f, away);
+            Picture(id + "_3side", car.transform, new Vector3(-3.9f, 1.5f, 1.2f), new Vector3(0f, 0.85f, 0.1f), 36f, away);
         }
 
         // ---- down its side

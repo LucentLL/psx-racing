@@ -41,6 +41,9 @@ float4 _PSXGlsS, _PSXGlsW, _PSXGlsX, _PSXGlsL, _PSXGlsT, _PSXGlsF;   // (_PSXWhe
 //                trim line: under 7 cm across) is not a pane, whatever its colour (round 2 crazed it white)
 float _PSXGlsDark;
 float _PSXGlsThin;
+// DAMAGE-1224 (DamageGlass.ByTouch, LAB "crashbody"): 1 = thin, uneven lines that show where the light catches them, and
+// a windscreen state of 0.5 = cracked from its EDGE: one or two long cracks out of a corner, no star, nothing struck it
+float _PSXGlsEdge;
 
 // The same, repeating every per cells along x (round a wheel: no seam where the angle wraps).
 float GlsN2P(float2 p, float per)
@@ -72,6 +75,36 @@ float GlsPane(float2 uv, float2 dx, float2 dy)
     return GlsIsGlass(PSX_CAR_TAP(uv, dx, dy));
 }
 
+// One crack line: round 2's, or DAMAGE-1224's (0.4 of its width, and as faint at a distance as so thin a line is).
+float GlsCut(float d, float w, float px)
+{
+    if (_PSXGlsEdge < 0.5) return GlsLine(d, w, px);
+    w *= 0.4;
+    float hw = max(w, px) * 0.5;
+    return (1.0 - smoothstep(hw * 0.5, hw + px * 0.6, abs(d))) * clamp(w / max(px, 1e-5), 0.22, 1.0);
+}
+
+// CRACKED FROM ITS EDGE: q from the pane's corner, to = which way the middle lies, dn = 1 from an upper corner. One long
+// crack climbs in from the corner and bends across; every other time a shorter one climbs beside it.
+float GlsEdgeCracks(float2 q, float to, float dn, float seed, float px)
+{
+    float2 p = float2(q.x * to, dn > 0.5 ? -q.y : q.y);
+    float h = GlsH1(seed * 77.0 + 3.0), h2 = GlsH1(seed * 31.0 + 11.0);
+    float rise = lerp(0.18, 0.34, h), len = lerp(0.75, 1.20, h2);
+    float u = max(p.x, 0.0), e = exp(-u / 0.28);
+    float f = rise * (1.0 - e) + 0.06 * u + (GlsN1(u * 3.1 + seed * 31.0) - 0.5) * 0.05 * saturate(u * 3.0) + (GlsN1(u * 19.0 + seed * 7.0) - 0.5) * 0.004;
+    float m = GlsCut((p.y - f) / sqrt(1.0 + pow(rise / 0.28 * e + 0.06, 2.0)), lerp(0.0036, 0.0012, saturate(u / len)), px)
+            * step(0.0, p.x) * (1.0 - smoothstep(len * 0.7, len, u));
+    if (h2 > 0.45)
+    {
+        float v = max(p.y, 0.0), e2 = exp(-v / 0.30), len2 = lerp(0.35, 0.60, h);
+        float g = 0.26 * (1.0 - e2) + (GlsN1(v * 3.7 + seed * 17.0) - 0.5) * 0.04 * saturate(v * 3.0);
+        m = max(m, GlsCut((p.x - g) / sqrt(1.0 + pow(0.26 / 0.30 * e2, 2.0)), lerp(0.0030, 0.0010, saturate(v / len2)), px)
+                 * step(0.0, p.y) * (1.0 - smoothstep(len2 * 0.7, len2, v)));
+    }
+    return m;
+}
+
 // A STONE CHIP: the pit, a broken cone ring, five short legs (6 cm across).
 float GlsChip(float2 q, float seed, float px)
 {
@@ -80,8 +113,8 @@ float GlsChip(float2 q, float seed, float px)
     float da = GlsRay(a, 5.0, seed, kh);
     float len = lerp(0.03, 0.062, GlsH1(kh * 3.7 + seed * 17.0));
     float m = 1.0 - smoothstep(0.007, 0.013 + px, r);
-    m = max(m, GlsLine(r * da, 0.003, px) * step(r, len));
-    m = max(m, GlsLine(r - 0.021, 0.003, px) * step(GlsH1(kh + seed * 5.0), 0.6));
+    m = max(m, GlsCut(r * da, 0.003, px) * step(r, len));
+    m = max(m, GlsCut(r - 0.021, 0.003, px) * step(GlsH1(kh + seed * 5.0), 0.6));
     return m;
 }
 
@@ -91,7 +124,7 @@ float GlsRunner(float2 q, float2 dir, float len, float seed, float px)
     float s = dot(q, dir), t = dot(q, float2(-dir.y, dir.x));
     float wob = (GlsN1(s * 4.0 + seed * 31.0) - 0.5) * 0.16 * saturate(s * 3.0)
               + (GlsN1(s * 26.0 + seed * 7.0) - 0.5) * 0.014 * saturate(s * 20.0);
-    return GlsLine(t - wob, 0.0032, px) * step(0.0, s) * step(s, len);
+    return GlsCut(t - wob, 0.0032, px) * step(0.0, s) * step(s, len);
 }
 
 // A SPIDER WEB of radius R: radial cracks (a few run on past it), rings broken between them, fine
@@ -104,16 +137,16 @@ float GlsWeb(float2 q, float seed, float px, float R, out float2 cell)
     float h = GlsH1(kh * 5.17 + seed * 29.0);
     float len = R * (h > 0.78 ? lerp(1.7, 3.4, GlsH1(kh + seed * 3.0)) : lerp(0.7, 1.1, h / 0.78));
     float wig = (GlsN1(r * 18.0 + kh * 9.1 + seed * 13.0) - 0.5) * 0.10;
-    float m = GlsLine(r * (da + wig * saturate(r * 8.0)), 0.0032, px) * step(r, len);
+    float m = GlsCut(r * (da + wig * saturate(r * 8.0)), 0.0032, px) * step(r, len);
     float ringK = log(max(r, 1e-4) / 0.028) / log(1.42);
     float ri = floor(ringK);
     float rj = GlsH2(float2(kh, ri) + seed * 19.0);
     float rho = 0.028 * pow(1.42, ri + 0.5 + (rj - 0.5) * 0.6);
     float present = step(GlsH2(float2(ri, kh) + seed * 41.0), lerp(0.96, 0.35, saturate(r / R)));
-    m = max(m, GlsLine(r - rho, 0.0026, px) * present * step(0.0, ri) * step(r, R));
+    m = max(m, GlsCut(r - rho, 0.0026, px) * present * step(0.0, ri) * step(r, R));
     float kh2;
     float da2 = GlsRay(a + 1.7, 34.0, seed + 0.37, kh2);
-    m = max(m, GlsLine(r * da2, 0.0022, px) * step(r, 0.05 + 0.07 * GlsH1(kh2 * 1.3 + seed)));
+    m = max(m, GlsCut(r * da2, 0.0022, px) * step(r, 0.05 + 0.07 * GlsH1(kh2 * 1.3 + seed)));
     m = max(m, 1.0 - smoothstep(0.012, 0.035 + px, r));
     cell = float2(kh, max(ri, -1.0));
     return m;
@@ -295,7 +328,9 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
         float h = GlsH1(imp.z * 77.0 + 3.0);
         float2 dir1 = normalize(float2(imp.w, 0.28 + 0.4 * h)), dir2 = normalize(float2(-imp.w * 0.5, 0.9));
         float mk;
-        if (state > 0.84)
+        if (_PSXGlsEdge > 0.5 && state > 0.45 && state < 0.55)
+            mk = GlsEdgeCracks(q, imp.w, step(_PSXGlsF.x + 0.15, imp.y), imp.z, px);
+        else if (state > 0.84)
         {
             mk = GlsWeb(q, imp.z, px, R, cell);
             mk = max(mk, GlsRunner(q, dir1, 0.55 + 0.35 * h, imp.z, px));
@@ -318,6 +353,17 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
             }
         }
         mk *= inPane;
+        if (_PSXGlsEdge > 0.5)
+        {
+            // each stretch of a crack stands its own way: most of it is a faint grey line, some of it catches the sun
+            float2 fc = float2(GlsN2(q * 8.0 + imp.z * 11.0), GlsN2(q.yx * 8.0 + imp.z * 23.0)) * 2.0 - 1.0;
+            float3 fN = normalize(N + mul((float3x3)unity_ObjectToWorld, (a1 * fc.x + a2 * fc.y) * 1.3 / axisL));
+            float g = pow(saturate(dot(fN, normalize(normalize(_PSXLightDir.xyz) - normalize(wview)))), 9.0);
+            float un = 0.55 + 0.45 * GlsN2(q * 45.0 + imp.z * 5.0);
+            albedo = lerp(albedo, lerp(float3(0.40, 0.44, 0.46), float3(0.92, 0.96, 0.97), g), saturate(mk * un * lerp(0.75, 1.6, g)));
+            flat = max(flat, mk * un * 0.6);
+            return;
+        }
         albedo = lerp(albedo, float3(0.80, 0.85, 0.87), mk * 0.92);
         flat = max(flat, mk);
         return;

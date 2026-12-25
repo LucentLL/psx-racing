@@ -33,6 +33,24 @@ namespace PSXRacing
 
         /// <summary>Windscreen states; tempered states.</summary>
         public const float Chip = 1f / 3f, Crack = 2f / 3f, Web = 1f, Crazed = 0.5f, Shattered = 1f;
+        /// <summary>
+        /// DAMAGE-1224, behind the LAB row "crashbody" (owner, 12-25, on the picture of a corner hit: "Windshield looks like
+        /// it was hit with a baseball. This doesn't make sense for most crashes"):
+        ///   a chip, a star or a web only where something TOUCHED the glass (a roof_glass row: a roll, a brush, another
+        ///   car's body); a web only with the roof crushed onto it;
+        ///   a crumpled nose alone leaves the windscreen whole. With the bar pushed back as well (the cowl and the front
+        ///   pillars have moved) one or two long thin cracks run in from its EDGE, at the lower corner on the struck side;
+        ///   a hard blow on one roof edge or pillar does the same from that upper corner;
+        ///   the side and rear glass is tempered: whole, or gone (a crumpled door, a tail pushed back past its bar, the side
+        ///   a roll came down on). It never hangs there half white.
+        /// The rows are the old ones, so an old save shows the new picture.
+        /// </summary>
+        public static bool ByTouch => CrashShape.On && !OldRule;
+        /// <summary>For a bench's "before" picture.</summary>
+        public static bool OldRule;
+        /// <summary>The windscreen cracked from its edge, nothing struck it. hitW: x -1 / 1 which corner, y 0 the lower or 1 the upper.</summary>
+        public const float Edge = 0.5f;
+        static bool IsEdge(float state) => state > 0.45f && state < 0.55f;
         /// <summary>A brush of the glass under this is a stone-chip-sized mark.</summary>
         public const float ChipBelowMps = 4.5f;
 
@@ -85,6 +103,24 @@ namespace PSXRacing
             if (DamageSides.On && zone == DamageModel.ZCorner) return;   // DAMAGE-1219: a wing struck at its wheel breaks no glass
             int z = zone;
             if (zone == DamageModel.ZCorner && corner >= 0) { z = corner < 2 ? DamageModel.ZFront : DamageModel.ZRear; side = corner % 2 == 0 ? -1 : 1; }
+            if (ByTouch)
+            {
+                if (stage < 3) return;
+                if (z == DamageModel.ZFront)
+                {
+                    float c = side != 0 ? side : seed < 0.5f ? -1f : 1f;
+                    if (!k.frontGlass) k.edgeW = new Vector4(c, 0f, seed, -c);      // (Bars says whether the cowl went with it)
+                    k.frontGlass = true;
+                }
+                else if (z == DamageModel.ZRear) { k.rearGlass = true; k.edgeX = new Vector4(side * 0.5f, 0.3f, seed, 0f); }
+                else if (z == DamageModel.ZSide)
+                {
+                    var struck = new Vector4(Mathf.Lerp(-0.6f, 0.6f, seed), 0.32f, seed, 0f);
+                    if (side <= 0) Pane(ref k, 2, Shattered, struck);
+                    if (side >= 0) Pane(ref k, 3, Shattered, struck);
+                }
+                return;
+            }
             if (z == DamageModel.ZFront && stage >= 3)
             {
                 // low on the struck side; the crack runs toward the far side
@@ -110,6 +146,18 @@ namespace PSXRacing
         {
             float x = Mathf.Lerp(-0.55f, 0.55f, seed);
             var at = new Vector4(x, Mathf.Lerp(0.5f, 0.8f, Frac(seed * 7.3f)), seed, x > 0f ? -1f : 1f);
+            if (ByTouch)
+            {
+                // it rolled or came down on its roof: a star where it met the ground, a web with the roof crushed onto it;
+                // the side it rolled over has lost its window, the others with the roof
+                at.y = Mathf.Lerp(0.72f, 0.9f, Frac(seed * 7.3f));
+                Pane(ref k, 0, stage >= 3 ? Web : dv > 0f && dv < ChipBelowMps && stage < 2 ? Chip : Crack, at);
+                var top = new Vector4(Mathf.Lerp(-0.5f, 0.5f, Frac(seed * 3.1f)), 0.62f, seed, 0f);
+                if (stage >= 3 || stage == 2 && x <= 0f) Pane(ref k, 2, Shattered, top);
+                if (stage >= 3 || stage == 2 && x > 0f) Pane(ref k, 3, Shattered, top);
+                if (stage >= 3) Pane(ref k, 1, Shattered, top);
+                return;
+            }
             Pane(ref k, 0, stage >= 2 ? Web : dv > 0f && dv < ChipBelowMps ? Chip : Crack, at);
             if (stage < 2) return;
             float st = stage >= 3 ? Shattered : Crazed;
@@ -125,6 +173,17 @@ namespace PSXRacing
         static void RoofSide(ref DamageLook.Look k, int stage, float dv, float seed, int side)
         {
             float x = side * Mathf.Lerp(0.45f, 0.6f, seed);
+            if (ByTouch)
+            {
+                // (a brush touched the glass there; harder, it is the pillar and the roof's edge that were struck)
+                var near = new Vector4(x, Mathf.Lerp(0.6f, 0.8f, Frac(seed * 7.3f)), seed, side > 0 ? -1f : 1f);
+                if (stage >= 3) Pane(ref k, 0, Web, near);
+                else if (stage == 2) Pane(ref k, 0, Edge, new Vector4(side > 0 ? 1f : -1f, 1f, seed, side > 0 ? -1f : 1f));
+                else Pane(ref k, 0, dv > 0f && dv < ChipBelowMps ? Chip : Crack, near);
+                if (stage >= 2) Pane(ref k, side < 0 ? 2 : 3, Shattered, new Vector4(Mathf.Lerp(-0.5f, 0.5f, Frac(seed * 3.1f)), 0.62f, seed, 0f));
+                if (stage >= 3) Pane(ref k, 1, Shattered, new Vector4(side * 0.4f, 0.6f, Frac(seed + 0.25f), 0f));
+                return;
+            }
             Pane(ref k, 0, stage >= 2 ? Web : dv > 0f && dv < ChipBelowMps ? Chip : Crack,
                  new Vector4(x, Mathf.Lerp(0.6f, 0.8f, Frac(seed * 7.3f)), seed, side > 0 ? -1f : 1f));
             if (stage < 2) return;
@@ -140,6 +199,12 @@ namespace PSXRacing
         public static void Bars(ref DamageLook.Look k, bool frontBack, bool rearBack)
         {
             if (!On) return;
+            if (ByTouch)
+            {
+                if (frontBack && k.frontGlass) Pane(ref k, 0, Edge, k.edgeW);
+                if (rearBack && k.rearGlass) Pane(ref k, 1, Shattered, k.edgeX);
+                return;
+            }
             if (frontBack && k.frontGlass && k.panes.x < Web) k.panes.x = Web;
             if (rearBack && k.rearGlass && k.panes.y < Shattered) k.panes.y = Shattered;
         }
@@ -159,7 +224,7 @@ namespace PSXRacing
         }
 
         static readonly int DarkId = Shader.PropertyToID("_PSXGlsDark"), ThinId = Shader.PropertyToID("_PSXGlsThin"),
-            LinesId = Shader.PropertyToID("_PSXDmgLines");
+            LinesId = Shader.PropertyToID("_PSXDmgLines"), EdgeId = Shader.PropertyToID("_PSXGlsEdge");
 
         /// <summary>
         /// Damage round 3 (owner, 11-17: "The wavy lines when glass breaks also
@@ -212,11 +277,15 @@ namespace PSXRacing
             Shader.SetGlobalFloat(LinesId, NoWavyOn ? 0f : 1f);
             // round 3: a thin dark strip in a pane is trim, not glass (PSXCarGlass.cginc _PSXGlsThin)
             Shader.SetGlobalFloat(ThinId, ThinTrimOn ? 1f : 0f);
+            // DAMAGE-1224: the thin lines, and the crack from an edge (PSXCarGlass.cginc _PSXGlsEdge)
+            Shader.SetGlobalFloat(EdgeId, ByTouch ? 1f : 0f);
             DamageSides.PushGlobal();   // DAMAGE-1219: the rim's rash (PSXCarGlass.cginc PSXWheelRash)
             if (!glass) return;
             float belt = cabin.x, seatZ = cabin.y, roof = cabin.z, gh = Mathf.Max(0.2f, roof - belt - 0.05f);
             b.SetVector(SId, now.panes);
-            b.SetVector(WId, new Vector4(now.hitW.x * half.x * 0.6f, belt + now.hitW.y * gh, now.hitW.z, now.hitW.w));
+            // (a crack from an edge starts just outside the glass: the shader shows it from where the pane begins)
+            b.SetVector(WId, IsEdge(now.panes.x) ? new Vector4(now.hitW.x * half.x * 0.80f, now.hitW.y < 0.5f ? belt - 0.03f : roof - 0.06f, now.hitW.z, now.hitW.w)
+                : new Vector4(now.hitW.x * half.x * 0.6f, belt + now.hitW.y * gh, now.hitW.z, now.hitW.w));
             b.SetVector(XId, new Vector4(now.hitX.x * half.x * 0.6f, belt + now.hitX.y * gh, now.hitX.z, 0f));
             // a front door's glass: from the pillar by the cowl back to the seat backs
             b.SetVector(LId, new Vector4(seatZ + 0.55f + now.hitL.x * 0.3f, belt + now.hitL.y * gh, now.hitL.z, 0f));
@@ -225,11 +294,11 @@ namespace PSXRacing
         }
 
         // ================= the cockpit's windscreen =================
-        /// <summary>The windscreen's state as a level: 0 whole, 1 a chip, 2 a crack, 3 a web.</summary>
-        public static int Level(float state) => state > 0.84f ? 3 : state > 0.5f ? 2 : state > 0.1f ? 1 : 0;
+        /// <summary>The windscreen's state as a level: 0 whole, 1 a chip, 2 a crack, 3 a web, 4 cracked from its edge.</summary>
+        public static int Level(float state) => IsEdge(state) ? 4 : state > 0.84f ? 3 : state > 0.5f ? 2 : state > 0.1f ? 1 : 0;
 
         /// <summary>How wide the cockpit's crack quad is for a level (m).</summary>
-        public static float QuadMetres(int level) => level <= 1 ? 0.16f : 1.1f;
+        public static float QuadMetres(int level) => level <= 1 ? 0.16f : level == 4 ? 1f : 1.1f;
 
         /// <summary>
         /// The windscreen's break as the driver sees it, on a square of
@@ -253,8 +322,27 @@ namespace PSXRacing
                 int i = y * S + x;
                 if (px[i].a < a) px[i].a = a;
             }
+            // DAMAGE-1224: thin and uneven - a crack is hardly there until the light catches one stretch of it
+            bool thin = ByTouch;
+            float walked = 0f, off = seed * 53f;
+            float Lit() => Mathf.Lerp(0.20f, 0.45f, Mathf.PerlinNoise(walked * 0.31f + off, 3.7f)) + 0.6f * Mathf.SmoothStep(0f, 1f, (Mathf.PerlinNoise(walked * 0.045f + off, 9.1f) - 0.56f) * 5f);
             void Line(Vector2 a, Vector2 b, byte alpha, float wide = 1f)
             {
+                if (thin)
+                {
+                    float l = (b - a).magnitude;
+                    int k = Mathf.Max(1, Mathf.CeilToInt(l * 1.5f));
+                    Vector2 side = l > 1e-3f ? new Vector2(-(b - a).y, (b - a).x) / l : Vector2.zero;
+                    for (int i = 0; i <= k; i++)
+                    {
+                        Vector2 p = Vector2.Lerp(a, b, i / (float)k);
+                        float on = alpha * Lit();
+                        Dot(p, (byte)Mathf.Min(255f, on));
+                        Dot(p + side * 0.6f, (byte)(on * 0.22f));
+                        walked += l / k;
+                    }
+                    return;
+                }
                 float len = (b - a).magnitude;
                 int n = Mathf.Max(1, Mathf.CeilToInt(len * 1.5f));
                 Vector2 nrm = len > 1e-3f ? new Vector2(-(b - a).y, (b - a).x) / len : Vector2.zero;
@@ -288,6 +376,26 @@ namespace PSXRacing
                         float dd = Mathf.Sqrt(x * x + y * y);
                         if (dd <= r) Dot(c + new Vector2(x, y), (byte)(alpha * Mathf.Clamp01(1.2f - dd / Mathf.Max(r, 1f))));
                     }
+            }
+            if (level == 4)
+            {
+                // from the pane's corner, this square's lower left one (DamageLook.PlaceBreak turns it to the corner it is): up, then across
+                float h = Seed(Mathf.RoundToInt(seed * 9973f), 5), h2 = Seed(Mathf.RoundToInt(seed * 9973f), 6);
+                void Sweep(float rise, float bend, float len, bool upward)
+                {
+                    Vector2 p = Vector2.zero;
+                    int n = Mathf.RoundToInt(len / 0.02f);
+                    for (int i = 1; i <= n; i++)
+                    {
+                        float u = len * i / n, v = rise * (1f - Mathf.Exp(-u / bend)) + 0.06f * u + (Mathf.PerlinNoise(u * 3.1f + off, upward ? 5f : 1f) - 0.5f) * 0.04f * Mathf.Clamp01(u * 3f);
+                        Vector2 q = (upward ? new Vector2(v, u) : new Vector2(u, v)) * ppm;
+                        Line(p, q, (byte)(230f * Mathf.Clamp01((len - u) / (0.3f * len) + 0.25f)));
+                        p = q;
+                    }
+                }
+                Sweep(Mathf.Lerp(0.15f, 0.30f, h), 0.28f, Mathf.Lerp(0.65f, 0.98f, h2), false);
+                if (h2 > 0.45f) Sweep(0.24f, 0.30f, Mathf.Lerp(0.30f, 0.48f, h), true);
+                return Done();
             }
             // the pit and its short legs (every level)
             Disc(0.011f * ppm, 235);
@@ -333,14 +441,19 @@ namespace PSXRacing
                 }
                 Disc(0.035f * ppm, 200);   // crushed white, 7 cm: the only part that hides the road
             }
-            var tex = new Texture2D(S, S, TextureFormat.RGBA32, true)
+            return Done();
+
+            Texture2D Done()
             {
-                name = "GlassBreak" + level, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
-                hideFlags = HideFlags.HideAndDontSave,
-            };
-            tex.SetPixels32(px);
-            tex.Apply(true);
-            return tex;
+                var tex = new Texture2D(S, S, TextureFormat.RGBA32, true)
+                {
+                    name = "GlassBreak" + level, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                tex.SetPixels32(px);
+                tex.Apply(true);
+                return tex;
+            }
         }
     }
 }
