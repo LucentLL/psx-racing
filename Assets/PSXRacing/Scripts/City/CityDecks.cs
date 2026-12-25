@@ -217,7 +217,7 @@ namespace PSXRacing.City
         }
 
         /// <summary>Doors of the listed decks whose nearest street does not reach them: OSM way, x, z on its wall, read off the county's overhead
-        /// photos. PSX_CITY_DECKDOORS=0, or the decks' kit off (PSX_CITY_DECKKIT=0: the city as it was): the nearest street alone.
+        /// photos. Only with the decks' kit (PSX_CITY_DECKKIT=0: the city as it was) and <see cref="OtherDoorsDefault"/> or PSX_CITY_DECKDOORS=1.
         /// 120628264: East 7th Street 1.58 m under the floor over 17.4 m (14.5 % at the steepest, 12 allowed); the paved gap in the trees beside
         /// the south-west stair tower, on East 6th Street: 0.88 m over 20.2 m, 7.0 %. OSM maps no drive there: read off the photo.
         /// NOT 394430321: both its mapped doors are too steep too (north-east 14 %, south-west 22 to 26 %), and an office tower and a cooling plant
@@ -226,7 +226,11 @@ namespace PSXRacing.City
         {
             120628264, -1931.0, 4757.5,
         };
-        static bool OtherDoorsOn => CityMeshes.DeckKitOn && System.Environment.GetEnvironmentVariable("PSX_CITY_DECKDOORS") != "0";
+        /// <summary>OFF until a lap through the new entrance is driven clean (Editor/DeckLapCheck with PSX_CITY_DECKDOORS=1). It is baked: turning it
+        /// on changes tile -8,18, so the bake and the player must agree.</summary>
+        public const bool OtherDoorsDefault = false;
+        static readonly string OtherDoorsEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKDOORS");
+        static bool OtherDoorsOn => CityMeshes.DeckKitOn && (string.IsNullOrEmpty(OtherDoorsEnv) ? OtherDoorsDefault : OtherDoorsEnv != "0");
 
         /// <summary>The deck with its entrance towards <paramref name="target"/> (a street's point or a door).</summary>
         public static bool SolveAt(CityMap map, Deck d, Vector2 target)
