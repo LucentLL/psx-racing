@@ -91,7 +91,7 @@ namespace PSXRacing.EditorTools
                     case "ad": case "rcar": case "mycar": return car;
                     case "arcar": case "acar": return "an " + car;
                     case "rival": return PhoneTalk.Title(Blacklist.Rivals.OrderByDescending(r => r.alias.Length).First().alias);
-                    case "road": case "clubroad": return Enumerable.Range(0, TrackCatalog.Count).Where(TrackCatalog.Offered).Select(Blacklist.VenueName).OrderByDescending(n => n.Length).First();
+                    case "road": case "clubroad": return Enumerable.Range(0, TrackCatalog.Count).Where(TrackCatalog.Offered).Select(PhoneTalk.RoadName).OrderByDescending(n => n.Length).First();
                     case "askclub": return PhoneTalk.Title(Clubs.All.OrderByDescending(c => c.name.Length).First().name);
                     case "rule": return Clubs.All.OrderByDescending(c => c.rule.Length).First().rule.ToLowerInvariant();
                     case "event": return PhoneTalk.Title(Events.All.OrderByDescending(e => e.name.Length).First().name);
