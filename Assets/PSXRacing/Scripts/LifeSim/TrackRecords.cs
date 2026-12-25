@@ -77,8 +77,8 @@ namespace PSXRacing.LifeSim
         public const int Street = 0, Sport = 1, Super = 2, Open = 3, Classes = 4;
         public static readonly string[] ClassNames = { "STREET", "SPORT", "SUPER", "OPEN" };
         /// <summary>Pounds per horsepower: this much and over is STREET, then SPORT, then SUPER down to the last of them;
-        /// under that, and every race car, is OPEN. The same numbers are in tools/bake_track_pars.py. (Two classes up to
-        /// 12-25: a fully built car at 3 to 5 lb/hp ran 8 to 19 % under the rivals of the old "under 9".)</summary>
+        /// under that, and every race car, is OPEN. The same numbers are in tools/bake_track_pars.py. (Until
+        /// 12-25 OPEN was everything under 9: a fully built car at 3 to 5 lb/hp ran 8 to 19 % under its rivals.)</summary>
         public const float StreetLbPerHp = 13f, SportLbPerHp = 9f, SuperLbPerHp = 6f;
         public static readonly string[] ClassRules = { "13 LB PER HP AND UP", "9 TO 13 LB PER HP", "6 TO 9 LB PER HP", "UNDER 6 LB PER HP" };
         /// <summary>The same for a narrow button.</summary>
@@ -517,8 +517,8 @@ namespace PSXRacing.LifeSim
             {
                 // he ran nothing this month: a line in the diary for somebody who has times, no letter and no page
                 if (s.recBoards.Exists(b => b != null && b.all != null && b.all.Has))
-                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, FirstDay(month + 1))) + ": " + MonthName(month).ToLowerInvariant() +
-                                      "'s track times are closed, none of them yours - the boards are empty again");
+                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, FirstDay(month + 1))) + ": " + MonthName(month).Substring(0, 1) +
+                                      MonthName(month).Substring(1).ToLowerInvariant() + "'s track times are closed, none of them yours. The boards are empty again.");
                 return;
             }
             int held = 0, paid = 0, sum = 0;
@@ -576,6 +576,16 @@ namespace PSXRacing.LifeSim
             s.mail.Add(new MailItem { day = s.day, subject = subject, body = body, read = false, expiresDay = s.day + 14 });
             s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + subject.ToLowerInvariant());
             Duty.lastNotice = string.IsNullOrEmpty(Duty.lastNotice) ? subject : Duty.lastNotice + "  ·  " + subject;
+        }
+
+        /// <summary>The calendar's line on a 1st still to come: what the boards of the month before it would pay as they stand.
+        /// Null on any other day, and with nothing led.</summary>
+        public static string CalendarNote(LifeState s, int day)
+        {
+            if (!On || s == null || s.recBoards == null || s.recBoards.Count == 0 || day != LastDay(MonthKey(s.day)) + 1) return null;
+            int held = 0, sum = 0;
+            foreach (var r in Standing(s, MonthKey(s.day), s.day)) { if (r.place == 1) held++; sum += r.prize; }
+            return held == 0 ? null : "TRACK TIMES PAY: " + held + (held == 1 ? " BOARD, " : " BOARDS, ") + MenuKit.Money(sum);
         }
 
         /// <summary>A month's result the player has not been shown.</summary>

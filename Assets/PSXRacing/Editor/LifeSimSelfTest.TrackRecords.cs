@@ -279,6 +279,12 @@ namespace PSXRacing.EditorTools
             int lines = s.calendarLog.Count;
             RecDays(s, first + 62);
             Check(Told(s) == 1 && s.mail.Count == 1 && s.calendarLog.Count == lines && !TrackRecords.ResultWaiting(s), "and never again: two more 1sts say nothing to somebody who has not run");
+            // the calendar: the 1st says what the boards he leads would pay
+            var led = RecCareer(RecJune + 14);
+            Check(TrackRecords.CalendarNote(led, first) == null, "the calendar's 1st says nothing with no board led");
+            TrackRecords.Submit(led, RecT, 0, RecRun(led.day, TrackRecords.Board(led, RecT, 0)[0].ms - 40), true, null);
+            Check((TrackRecords.CalendarNote(led, first) ?? "").Contains(MenuKit.Money(TrackRecords.PrizeFor(RecT))) && TrackRecords.CalendarNote(led, first - 1) == null &&
+                  TrackRecords.CalendarNote(led, first + 30) == null, "and on the next 1st only, what a led board pays", TrackRecords.CalendarNote(led, first));
             var idle = RecCareer(RecJune);
             RecDays(idle, first);
             Check(Told(idle) == 1, "with no race at all it comes on the first 1st");

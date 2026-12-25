@@ -15,6 +15,7 @@ namespace PSXRacing
     ///   * leaving road out: progress along the course may not run far ahead of the ground covered. Cutting a corner's
     ///     inside is a few feet and driving; crossing from one leg of a switchback to the next is not. A city run needs
     ///     no such test, its checkpoints are the course and any road between them is allowed.
+    ///   * another car or another build under the driver (the test bench can do that on the road): the board is a class's.
     /// Running wide, a rub along a rail or a wet road do not spoil it: they cost time.
     /// </summary>
     public class SoloRun : MonoBehaviour
@@ -36,7 +37,7 @@ namespace PSXRacing
         RaceManager rm;
         CarController car;
         CollisionResponder body;
-        int teleports, next;
+        int teleports, next, sign;
         readonly int[] splits = new int[3];
         float ahead, lastProgress, nextCourse;
         Vector3 lastAt;
@@ -52,6 +53,19 @@ namespace PSXRacing
             run.rm = rm;
             run.car = rm.playerCar;
             run.body = rm.playerCar.GetComponent<CollisionResponder>();
+            run.sign = CarSign();
+        }
+
+        /// <summary>Everything a car's class comes from (TrackRecords.ClassOf), as the race scene was asked for it.</summary>
+        static int CarSign()
+        {
+            unchecked
+            {
+                int h = (RaceHandoff.CarSpecId ?? "").GetHashCode();
+                h = h * 31 + RaceHandoff.UpPower;
+                h = h * 31 + RaceHandoff.UpWeight;
+                return h * 31 + (RaceHandoff.Supercharged ? 1 : 0) + (RaceHandoff.TurboKit ? 2 : 0);
+            }
         }
 
         void Awake() { Instance = this; CollisionResponder.HitReported += OnHit; }
@@ -99,6 +113,7 @@ namespace PSXRacing
         void Look(RaceManager.CarProgress p)
         {
             Vector3 at = car.transform.position;
+            if (CarSign() != sign) Lose("THE CAR WAS CHANGED");
             if (car.TeleportCount != teleports)
             {
                 teleports = car.TeleportCount;

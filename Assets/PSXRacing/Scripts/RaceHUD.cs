@@ -633,7 +633,7 @@ namespace PSXRacing
             int centis = Mathf.FloorToInt(rp.ReplayTime * 100f);
             if (centis != lastTimeCentis) { lastTimeCentis = centis; Set(timeText, FormatTime(rp.ReplayTime)); }
             Set(lastLapText, "");
-            Set(posText, RaceHandoff.Delivery ? "" : "POS " + Mathf.Max(1, (int)f.place) + "/" + rm.allCars.Count);
+            Set(posText, RaceHandoff.Delivery ? "" : RaceHandoff.RecordRun ? "SOLO RUN" : "POS " + Mathf.Max(1, (int)f.place) + "/" + rm.allCars.Count);
             Set(centerText, rp.Paused ? "PAUSED" : "");
             Set(replayText, "REPLAY");
             Set(replayCarText, rp.FocusName);
