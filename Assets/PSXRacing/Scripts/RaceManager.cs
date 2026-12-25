@@ -235,6 +235,7 @@ namespace PSXRacing
             // A tape is not a race: no countdown, no laps, no continue keys.
             if (TapePlayback.Active) return;
             if (State == RaceState.Countdown && HoldCountdown != null && HoldCountdown()) return;
+            if (State == RaceState.Countdown && LaunchGrid.Tick(this)) return;   // staging: the pedals are alive, the count waits
             CountdownRemaining -= Time.deltaTime;
             if (State == RaceState.Countdown)
             {
@@ -242,6 +243,7 @@ namespace PSXRacing
                 {
                     State = RaceState.Racing;
                     foreach (var car in allCars) SetCarInputEnabled(car, true);
+                    LaunchGrid.Go(this);
                     foreach (var p in progressMap.Values) p.lapStartTime = Time.time;
                     PlanIncident();
                 }
@@ -462,6 +464,7 @@ namespace PSXRacing
                 if (checkpoints != null && CheckpointFile.On("PSX_CP_ODOMETER"))
                     RaceHandoff.MetersDriven = checkpoints.Odometer(playerCar);
                 RaceHandoff.DriftSeconds = playerDriftSeconds;
+                RaceHandoff.BurnoutSeconds = playerCar != null ? playerCar.GridBurnSeconds : 0f;
                 // DamageScore, HardHits, the bump stops and (R0a) the located
                 // hardest hit and what was rolled at it - one writer for both exits.
                 CrashStopGap.StampHandoff(playerCar.GetComponent<CollisionResponder>());

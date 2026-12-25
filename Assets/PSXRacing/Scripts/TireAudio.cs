@@ -146,6 +146,8 @@ namespace PSXRacing
 
             float speed = body.linearVelocity.magnitude;
             UpdateGripUse(dt, speed);
+            // wheels spinning on the spot, or away from the line, are heard at any road speed (CarController.Launch)
+            if (car.GridSlip > SlideScreechStart) speed = Mathf.Max(speed, minSpeed + 0.1f);
 
             float target = 0f;
             float pitchTarget = 1f;

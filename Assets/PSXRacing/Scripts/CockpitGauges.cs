@@ -170,6 +170,8 @@ namespace PSXRacing
             c.Fill(Black);
             int k = Mathf.RoundToInt(tachMax / 1000f);
             c.ArcBand(0.44f, 0.475f, Lerp(BigFrom, BigTo, redFrom), BigTo, Red);
+            if (markHi > 0f)   // the good launch revs, until GO (LaunchGrid.Mark)
+                c.ArcBand(0.475f, 0.493f, Lerp(BigFrom, BigTo, Mathf.Clamp01(markLo / tachMax)), Lerp(BigFrom, BigTo, Mathf.Clamp01(markHi / tachMax)), Ink);
             int sub = k <= 9 ? 4 : 2;
             for (int i = 0; i <= k * sub; i++)
             {
@@ -191,6 +193,7 @@ namespace PSXRacing
         // ------------------------------------------------------------------
         /// <summary>The lamps painted into the tach face now (-1: none yet).</summary>
         int lampMask = -1;
+        float markLo, markHi;
         /// <summary>Where each lamp's window is on the tach face, UV: one either side of the gear LCD, five in a
         /// row under it, all in the empty bottom of the face between the 0 and the last numeral.</summary>
         static readonly Vector2[] LampAt =
@@ -215,8 +218,9 @@ namespace PSXRacing
         void UpdateLamps(CarController car, FuelTank tank, EngineTemp temp, bool dead)
         {
             int m = WarningLamps.On && !dead ? WarningLamps.Mask(car, temp, tank) : 0;
-            if (m == lampMask) return;
-            lampMask = m;
+            LaunchGrid.Mark(out float lo, out float hi);
+            if (m == lampMask && lo == markLo && hi == markHi) return;
+            lampMask = m; markLo = lo; markHi = hi;
             var d = Get("tach");
             if (d == null || d.face == null || tachMax <= 0f) return;
             var px = new Color32[BigPx * BigPx];
