@@ -108,6 +108,7 @@ float VolCloudRange(float3 dir)
 //   * a far heap lies deeper in the air and nearer to the sky's own colour.
 #ifndef SHADER_API_MOBILE
 #define VOL_CALM 1
+float4 _PSXVolTurn;       // the weather map turned: xy cosine and sine, zw the way after it (m); VolumetricClouds.TurnDeg
 float4 _PSXVolCalm;       // x 1 = the clouds stand (drift as one piece), y how deep the billows cut the soft look's outline (VOL_EROSION as it was), z how much its lumps of 200 to 500 m push the outline about, w how far they bend the field's own edge (1 = 900 m a unit of noise)
 float4 _PSXVolLook;       // x how much wider the lumps are than VOL_SHAPE_TILE (0 = the old light), y the blur of the light's body (mips), z how far the air lets a cloud be seen (m, e-folding), w how much a heap narrows toward its crown
 float4 _PSXVolForm;       // x how solid a full field is (0.58 as it was), y the spread of the bases (m, 320), z how far a heap's side leans (1 = 250 m), w 1 = no loose scraps
@@ -390,7 +391,15 @@ float VolCell(float2 xz, float4 c)
 /// at: where its field is read (xz, or beside it where a heap leans); spread: how far apart the bases of two clouds are (m)
 VolColumn VolColumnFrom(float2 xz, float2 at, float spread, float mip)
 {
-    float4 wm = tex2Dlod(_PSXVolWeather, float4((at + _PSXVolWind.xy) * (1.0 / VOL_WEATHER_TILE), 0, mip));
+    float2 q = at + _PSXVolWind.xy;
+    #ifdef VOL_CALM
+    // TURNED by 23.5 degrees, with CLOUDS: SLOW DRIFT only, and not under a deck (it hides the lines). The map's few heaps stood in
+    // lines to the north, up to six behind each other from where his races start (over the road at I-485). Turned about this point the
+    // longest line from there has four, in any direction (chance makes five); and on no day of the year does a start's sky
+    // hold a tenth more or less cloud than it did (counted offline from the map, 12-25). Showers' cells stay where they are.
+    if (_PSXVolCalm.x > 0.5 && _PSXVolCov.z <= 0.0) q = float2(dot(q, _PSXVolTurn.xy * float2(1, -1)), dot(q, _PSXVolTurn.yx)) + _PSXVolTurn.zw;
+    #endif
+    float4 wm = tex2Dlod(_PSXVolWeather, float4(q * (1.0 / VOL_WEATHER_TILE), 0, mip));
     VolColumn c;
     float C = _PSXVolCov.x;
     c.cov = smoothstep(1.0 - C - 0.12, 1.0 - C + 0.16, wm.r);

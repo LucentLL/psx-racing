@@ -172,6 +172,7 @@ namespace PSXRacing
         {
             bool look = calm && soft;
             Shader.SetGlobalVector(idCalm, new Vector4(calm ? 1f : 0f, FormBite, FormLumps, FormBend));
+            Shader.SetGlobalVector(idTurn, new Vector4(Mathf.Cos(TurnDeg * Mathf.Deg2Rad), Mathf.Sin(TurnDeg * Mathf.Deg2Rad), TurnX, TurnZ));
             Shader.SetGlobalVector(idLook, look ? new Vector4(LookWide, LookBlur, LookAir, LookNarrow) : new Vector4(0f, 0f, 30000f, 0f));   // 30000: VOL_AERIAL
             Shader.SetGlobalVector(idForm, new Vector4(FormFill, FormBase, FormLean, FormScraps));
             Shader.SetGlobalVector(idThin, new Vector4(ThinRim, ThinHeart, SoftLump, ThinShade));
@@ -179,6 +180,10 @@ namespace PSXRacing
             Shader.SetGlobalFloat(idWhite, calm && white ? 1f : 0f);
             Shader.SetGlobalVector(idHere, Vector4.zero);
         }
+        /// <summary>The weather map's turn with a calm sky (degrees), and the way after it (m): no line of heaps over the roads his races start on
+        /// (PSXVolClouds.cginc VolColumnFrom). 0, 0, 0 = the map as it lies, as without the row.</summary>
+        static float TurnDeg = 23.5f, TurnX = 900f, TurnZ = 2650f;
+        static readonly int idTurn = Shader.PropertyToID("_PSXVolTurn");
         const int RangeW = 256, RangeH = 64;
         static RenderTexture range;
         static UnityEngine.Rendering.CommandBuffer cbRange;

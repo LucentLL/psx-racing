@@ -795,6 +795,14 @@ namespace PSXRacing
                 look = "Partly cloudy, by day (CLOUDS: SLOW DRIFT must be on): the clouds are white nearly all over, an even gray at the base only, and thin out into the blue at their edges. OLD: gray clouds with dark patches inside and a cut outline.",
                 env = new[] { "PSX_CLOUDWHITE" }, members = new[] { "VolumetricClouds.White" },
             });
+            // clouds-1224: the square round the moon in PC143 (Halation.Round: the lens' grime and the lamps' glow)
+            Register(new LabRow
+            {
+                id = "glowround", group = LabGroup.Lights, name = "GLOW: NO SQUARE EDGES", when = LabWhen.Now, pcOnly = true,
+                def = () => Halation.RoundDefault,
+                look = "Night, looking at the moon or at a lamp: the smeared light around it is round and fades out. OLD: from 720 lines up it ends in a faint square box, up to 48 pixels out.",
+                env = new[] { "PSX_GLOWROUND" }, members = new[] { "Halation.Round" },
+            });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
             Register(new LabRow
             {

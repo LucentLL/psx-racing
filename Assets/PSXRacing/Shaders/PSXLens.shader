@@ -517,7 +517,8 @@ Shader "PSX/Lens"
             ENDHLSL
         }
 
-        // 3 - the dirt's brightness, BLURRED along one axis: thirteen taps of
+        // 3 - the dirt's brightness, BLURRED along one axis: thirteen taps
+        // (twenty-five with Halation.Round: cut at thirteen it was a square) of
         // a Gaussian (bilinear, so reading the 120-line level two texels a
         // step also halves it).
         Pass
@@ -533,8 +534,10 @@ Shader "PSX/Lens"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
-            // xy: one tap's step in uv; z: sigma in taps
+            // xy: one tap's step in uv; z: sigma in taps; w: taps each way (6; 12 with Halation.Round, no phone)
             float4 _PSXLensDirtBlur;
+            // here x: the toe (Halation.RoundToe), 0 = none
+            float4 _PSXLensDirtSrc;
 
             half4 BlurFrag (Varyings input) : SV_Target
             {
@@ -543,14 +546,23 @@ Shader "PSX/Lens"
                 float k2 = -0.5 / (sigma * sigma);
                 float3 sum = 0;
                 float wsum = 0;
+                #ifdef SHADER_API_MOBILE
                 for (int k = -6; k <= 6; k++)
+                #else
+                int n = (int)(_PSXLensDirtBlur.w + 0.5);
+                [loop] for (int k = -n; k <= n; k++)
+                #endif
                 {
                     float w = exp(k * k * k2);
                     sum += SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp,
                                                   input.texcoord + k * _PSXLensDirtBlur.xy, 0).rgb * w;
                     wsum += w;
                 }
-                return half4(sum / wsum, 1);
+                sum /= wsum;
+                #ifndef SHADER_API_MOBILE
+                if (_PSXLensDirtSrc.x > 0.0) { float m = max(sum.r, max(sum.g, sum.b)); sum *= m / (m + _PSXLensDirtSrc.x); }
+                #endif
+                return half4(sum, 1);
             }
             ENDHLSL
         }
