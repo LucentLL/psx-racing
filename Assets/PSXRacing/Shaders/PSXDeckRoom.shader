@@ -74,7 +74,7 @@ Shader "PSX/DeckRoom"
             #include "PSXDeckRoom.cginc"
 
             #define DR_TUBE_COL    float3(1.00, 0.98, 0.84)   // a warm-white fluorescent tube (1999: no LED)
-            #define DR_TUBE_LIGHT  0.42                       // what the tubes put on the deck, in the street lamps' units
+            #define DR_TUBE_LIGHT  0.75                       // what the tubes put on the deck, in the street lamps' units
             #define DR_TUBE_GLOW   0.85                       // the tube itself
             #define DR_POLE_COL    float3(1.00, 0.76, 0.48)   // the open top's poles: high-pressure sodium, half corrected
             #define DR_POLE_LIGHT  0.55
@@ -251,7 +251,7 @@ Shader "PSX/DeckRoom"
                 {
                     // THE ROOM: its mean far out, and all there is on a phone
                     float hy = saturate(p0.y / k.lh);
-                    float3 mean = skyA * (0.050 * (0.55 + 0.9 * hy)) + DR_TUBE_COL * (0.115 * DR_TUBE_LIGHT * tubes * (0.6 + 0.8 * hy));
+                    float3 mean = skyA * (0.050 * (0.55 + 0.9 * hy)) + DR_TUBE_COL * (0.142 * DR_TUBE_LIGHT * tubes * (0.6 + 0.8 * hy));
                     float farK = _PSXDeckRoom > 0.5 ? smoothstep(DR_FLAT_NEAR, DR_FLAT_FAR, eyeDist) : 1.0;
                     col = PSXTone(mean * _Color.rgb * expo);
                     [branch] if (farK < 0.999)
