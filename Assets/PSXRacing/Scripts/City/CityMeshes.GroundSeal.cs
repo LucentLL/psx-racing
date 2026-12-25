@@ -16,7 +16,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool SealOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SEAL") == "1";
+        public static bool SealOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SEAL") != "0";
         public static int sealCorners, sealSides; public static long sealTicks;
         const float SealCell = 1f, SealOnM = 0.004f, SealEndM = 0.004f, SealY = 0.012f; const int SealGrid = 288, SealPad = 16;
 

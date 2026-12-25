@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import county_pavement as cp, survey_lots as sl
 
 R, STRIP_W, STRIP_L, OVER, NEAR_ROAD, MIN_M2 = 1.5, 0.6, 5.0, 0.04, 60.0, 0.25
+ISLE_W = 1.2     # an island with paving all round it and a round spot this wide in it is a real one (a tree, a lamp): its points are rounded, it is never paved over
 
 def read_plan(b):
     o = 4; assert b[:4] == b"PLOT"
@@ -60,7 +61,7 @@ def parts(g): return [q for q in shapely.get_parts(g) if q.geom_type == "Polygon
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__)); res = os.path.join(here, "..", "..", "Assets", "PSXRacing", "Resources")
-    ap = argparse.ArgumentParser(); ap.add_argument("--plan", default=sl.OUT); ap.add_argument("--out", required=True); ap.add_argument("--box", default="")
+    ap = argparse.ArgumentParser(); ap.add_argument("--plan", default=sl.OUT); ap.add_argument("--out", required=True); ap.add_argument("--box", default=""); ap.add_argument("--isles", default="", help="list of the small islands kept (x,z,m2)")
     a = ap.parse_args(); t0 = time.time(); b = open(a.plan, "rb").read(); P, T, end = read_plan(b)
     if b[end:end + 4] == b"FILL": b = b[:end]     # (made again from its own output)
     assert len(b) == end, (len(b), end)
@@ -74,7 +75,7 @@ def main():
     lines = [shapely.LineString(e["pts"]) for e in edges if len(e["pts"]) > 1 and not e["tunnel"]]; roads = shapely.STRtree(lines)
     print("%d outlines, %d buildings, %d streets  %.0f s" % ((K < 9).sum(), (K == 9).sum(), len(lines), time.time() - t0), flush=True)
     B = shapely.bounds(A[K < 9]); C = 128.0; x0, z0, x1, z1 = [float(v) for v in a.box.split(",")] if a.box else (B[:, 0].min(), B[:, 1].min(), B[:, 2].max(), B[:, 3].max())
-    F = []; st = collections.Counter()
+    F = []; st = collections.Counter(); ISLES = []
     for ix in range(int(np.floor(x0 / C)), int(np.floor(x1 / C)) + 1):
         for iz in range(int(np.floor(z0 / C)), int(np.floor(z1 / C)) + 1):
             cell = shapely.box(ix * C, iz * C, ix * C + C, iz * C + C); wide = shapely.box(ix * C - 20, iz * C - 20, ix * C + C + 20, iz * C + C + 20)
@@ -82,6 +83,13 @@ def main():
             if not len(ids) or not (K[ids] < 9).any() or not len(roads.query(cell, predicate="dwithin", distance=NEAR_ROAD)): continue
             H = shapely.union_all(shapely.intersection(A[ids], wide), grid_size=0.01)
             gap = H.buffer(R, quad_segs=3).buffer(-R, quad_segs=3).difference(H)
+            isles = [shapely.Polygon(h) for q in parts(H) for h in q.interiors]
+            isles = [(h, h.buffer(-0.5 * ISLE_W, quad_segs=3).buffer(0.5 * ISLE_W, quad_segs=3)) for h in isles if h.area < 60]
+            isles = [(h, c) for h, c in isles if not c.is_empty and h.intersection(gap).area > 0.5 * h.area]
+            if isles: gap = gap.difference(shapely.union_all([c for _, c in isles]))
+            for h, c in isles:
+                m = h.representative_point()
+                if ix * C <= m.x < ix * C + C and iz * C <= m.y < iz * C + C: st["islands kept"] += 1; ISLES.append((m.x, m.y, h.area))
             for f in parts(gap):
                 if f.area < MIN_M2: continue
                 core = f.buffer(-0.5 * STRIP_W, quad_segs=2).buffer(0.5 * STRIP_W, quad_segs=2)
@@ -106,6 +114,7 @@ def main():
         rs = [r for r in [g.exterior] + list(g.interiors) if len(r.coords) >= 4]; out += struct.pack("<BH", k, len(rs))
         for r in rs:
             c = np.asarray(r.coords, dtype=np.float32)[:-1]; out += struct.pack("<H", len(c)) + c.astype("<f4").tobytes()
+    if a.isles: open(a.isles, "w").writelines("%.1f,%.1f,%.1f\n" % i for i in ISLES)
     open(a.out, "wb").write(out); print(len(F), "fillers", {k: round(v) for k, v in st.items()}, "%d corners" % sum(len(g.exterior.coords) - 1 for _, g in F), "%.0f s" % (time.time() - t0))
 
 if __name__ == "__main__": main()

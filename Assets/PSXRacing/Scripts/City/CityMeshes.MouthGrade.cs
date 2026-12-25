@@ -41,7 +41,7 @@ namespace PSXRacing.City
         static CityMap entIdxFor; static CityMap.LotEntrance[] entIdxOf; static Dictionary<long, List<int>> entByTile;
         /// <summary>(GROUND-143) PSX_CITY_MOUTHTOE = 1 / 0; the default is here. A mouth's grade runs on to where the slope behind the walk meets the land,
         /// and a steep one is laid as a straight grade, up to <see cref="MouthFarM"/> long (a throat is up to 17 m deep: no stall stands in it).</summary>
-        public static bool MouthToeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHTOE") == "1";
+        public static bool MouthToeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHTOE") != "0";
         const float MouthFarM = 17f;
         static float MouthMaxM => MouthToeOn ? MouthFarM : MouthGrade.MaxDepthM;
         static float MouthReachM => MouthMaxM + 6f;
