@@ -260,3 +260,47 @@ def carton(name, word):
     t = Image.new("RGBA", (W, H), (0, 0, 0, 0)); mid(ImageDraw.Draw(t), (W // 2, 214), word, f, (28, 26, 30, 225)); t = t.rotate(4, Image.BICUBIC, center=(W // 2, 214)).filter(ImageFilter.GaussianBlur(0.9))
     im.paste(t, (0, 0), t); im.save(os.path.join(OUT, name + ".png"))
 board_wall("wall_home"); panel_door("door_home"); carton("carton_xmas", "XMAS")
+def yard(name):
+    """What his garage window looks out on: his fence, the neighbour's house behind it, pines. Nothing in it knows the season (no bare crown,
+    no green lawn). Drawn as it stands from where the camera is, 11.9 m in front of the card, eye 1.28 m up; a little out of focus.
+    <name>.png by day, <name>_lit.png what burns at night: one window upstairs across the way."""
+    import numpy as np
+    W, H, PPM, X0, Y1 = 1024, 696, 204.8, -7.4, 3.65; K = 3; rng = np.random.default_rng(12)
+    def at(x, h, L): k = 11.91 / L; return ((3.37 + (x - 3.37) * k - X0) * PPM * K, (Y1 - (1.28 + (h - 1.28) * k)) * PPM * K)
+    y = np.linspace(0, 1, H * K)[:, None]; top, low = np.array([176, 196, 222], np.float32), np.array([226, 231, 234], np.float32)
+    sky = np.repeat((top + (low - top) * np.clip(y * 1.5, 0, 1))[:, None, :], W * K, 1)
+    im = Image.fromarray(sky.astype(np.uint8)); d = ImageDraw.Draw(im)
+    for row, (L, col) in enumerate((((170, (112, 124, 116)), (125, (70, 84, 66))))):          # pines: a trunk, a ragged crown of tufts
+        for x in np.arange(-190, 40, 3.4 if row else 4.2):
+            x = x + rng.uniform(-1.6, 1.6); h = rng.uniform(13, 21); w = rng.uniform(1.8, 2.8)
+            d.line([at(x, 0, L), at(x, h, L)], fill=tuple(int(c * 0.8) for c in col), width=max(2, int(0.35 * 11.91 / L * PPM * K)))
+            limbs = [(rng.uniform(0.40, 0.98), rng.uniform(-1, 1)) for _ in range(17)]
+            for t, s in limbs: reach = w * (1.18 - t) * 1.7 * s; d.line([at(x, h * t - 0.3, L), at(x + reach, h * t + 0.25, L)], fill=tuple(int(c * 0.72) for c in col), width=max(1, int(0.10 * 11.91 / L * PPM * K)))
+            for t, s in sorted(limbs):                                                             # needles in loose bunches along each limb, lit from above
+                for _ in range(26):
+                    reach = w * (1.18 - t) * 1.7 * s * rng.uniform(0.25, 1.1); up = rng.normal(0.1, 0.33); cx, cy = at(x + reach + rng.normal(0, 0.25), h * t + up, L); r = rng.uniform(0.12, 0.34) * 11.91 / L * PPM * K
+                    g = rng.uniform(0.82, 1.08) + 0.22 * up; d.ellipse([cx - r * 1.5, cy - r, cx + r * 1.5, cy + r], fill=tuple(int(np.clip(v * g, 0, 255)) for v in col))
+    L = 60.0; a, b = -39.6, -28.1                                                              # the house: gable toward us, clapboards, two windows upstairs
+    d.polygon([at(a, 0, L), at(a, 5.6, L), at((a + b) / 2, 8.3, L), at(b, 5.6, L), at(b, 0, L)], fill=(186, 184, 172))
+    for i in range(46):
+        h = i * 0.18
+        if h > 5.6: k = (h - 5.6) / 2.7 * (b - a) / 2; p, q = at(a + k, h, L), at(b - k, h, L)
+        else: p, q = at(a, h, L), at(b, h, L)
+        d.line([p, q], fill=(166, 164, 153), width=K)
+    o = 0.45; m = (a + b) / 2
+    for s, e in ((a - o, m), (b + o, m)): d.line([at(s, 5.6 - o * 0.5, L), at(e, 8.45, L)], fill=(222, 221, 214), width=int(0.24 * 11.91 / L * PPM * K)); d.line([at(s, 5.85 - o * 0.5, L), at(e, 8.72, L)], fill=(74, 72, 72), width=int(0.30 * 11.91 / L * PPM * K))
+    wins = [(a + 2.3, 3.55), (b - 2.3, 3.55)]
+    for x, h in wins:
+        d.rectangle([*at(x - 0.68, h + 1.55, L), *at(x + 0.68, h - 0.12, L)], fill=(224, 223, 216)); d.rectangle([*at(x - 0.52, h + 1.40, L), *at(x + 0.52, h, L)], fill=(58, 66, 76))
+        d.line([at(x - 0.52, h + 0.7, L), at(x + 0.52, h + 0.7, L)], fill=(214, 213, 206), width=2 * K)
+    d.rectangle([0, at(0, 0.9, 24.0)[1], W * K, H * K], fill=(128, 118, 90))                          # his lawn, asleep: only a low camera sees it
+    L = 20.0; x = -26.0                                                                        # his fence: grey boards, no two alike
+    while x < 6:
+        c = rng.uniform(0.86, 1.1); h = 1.82 + rng.uniform(-0.015, 0.015); d.rectangle([*at(x, h, L), *at(x + 0.137, 0, L)], fill=tuple(int(v * c) for v in (122, 112, 99))); d.line([at(x + 0.141, h, L), at(x + 0.141, 0, L)], fill=(62, 56, 50), width=K); x += 0.145
+    out = im.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.6)); out.save(os.path.join(OUT, name + ".png"))
+    im = Image.new("RGB", (W * K, H * K), (0, 0, 0)); d = ImageDraw.Draw(im); x, h = wins[0]; L = 60.0
+    d.rectangle([*at(x - 0.52, h + 1.40, L), *at(x + 0.52, h, L)], fill=(250, 186, 104)); d.rectangle([*at(x - 0.52, h + 1.40, L), *at(x - 0.26, h, L)], fill=(196, 126, 62)); d.rectangle([*at(x + 0.26, h + 1.40, L), *at(x + 0.52, h, L)], fill=(196, 126, 62))
+    d.line([at(x - 0.52, h + 0.7, L), at(x + 0.52, h + 0.7, L)], fill=(70, 45, 22), width=2 * K)
+    im = im.resize((W, H), Image.LANCZOS); g = np.asarray(im.filter(ImageFilter.GaussianBlur(2.6)), np.float32) + 0.35 * np.asarray(im.filter(ImageFilter.GaussianBlur(16)), np.float32)
+    Image.fromarray(np.clip(g, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + "_lit.png"))
+yard("yard_home")

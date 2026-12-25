@@ -146,7 +146,7 @@ namespace PSXRacing.LifeSim
             var envEye = Shader.GetGlobalVector(EnvEyeId);
 
             var size = new Vector3(carWidth, carHeight, carLength);
-            room.Push(turned, size);
+            room.Push(turned, size, WheelsOnFloor());
             float inSun = room.CarInSun(turned, size);
             // the car's own light: the spot's baked light, and the sun over it as far as it stands in it
             // (the lamps and windows are in what the paint mirrors: the one light that stands for them all laid a second, wide spark over
@@ -165,6 +165,13 @@ namespace PSXRacing.LifeSim
             Shader.SetGlobalVector(LightColorId, key1);
             Shader.SetGlobalVector(AmbientId, room.CarSide + round);
             Shader.SetGlobalVector(SkyAmbientId, room.CarUp + round * 1.6f);
+            // (a tire is as black as its own shadow: the light a pale floor throws back at it is what tells the two apart)
+            foreach (var r in wheelRenderers) if (r != null)
+            {
+                floorLight ??= new MaterialPropertyBlock(); r.GetPropertyBlock(floorLight);
+                floorLight.SetVector(AmbientId, (room.CarSide + round) * WheelFloorLight); floorLight.SetVector(SkyAmbientId, (room.CarUp + round * 1.6f) * Mathf.Sqrt(WheelFloorLight));
+                r.SetPropertyBlock(floorLight);
+            }
             Shader.SetGlobalColor(FogColorId, Color.black);
             Shader.SetGlobalVector(PaintWorldId, new Vector4(1f, 0f, 0f, 0f));
             var pano = room.MixPano();
@@ -178,6 +185,7 @@ namespace PSXRacing.LifeSim
             Send(cam, studioSs);
             Graphics.Blit(studioSs, studioRt);
 
+            foreach (var r in wheelRenderers) CarPaint.DullWheels(r);
             EnvRoom.MirrorOn(null);
             if (blob != null) blob.enabled = true;
             Shader.SetGlobalTexture(EnvPanoId, envTex);
@@ -187,6 +195,22 @@ namespace PSXRacing.LifeSim
             if (globals != null) globals.Apply();
             if (studioImage != null && studioImage.texture != studioRt) studioImage.texture = studioRt;
             return true;
+        }
+
+        const float WheelFloorLight = 2.2f;
+        MaterialPropertyBlock floorLight;
+
+        /// <summary>Where the tires touch the floor, in the car's own frame (EnvRoom.Push).</summary>
+        Vector4 WheelsOnFloor()
+        {
+            float track = 0f, wide = 0f, front = float.MinValue, rear = float.MaxValue; int n = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                var f = wheelFilters[i]; if (f == null || f.sharedMesh == null || wheelRenderers[i] == null || !wheelRenderers[i].enabled) continue;
+                var b = f.sharedMesh.bounds; var t = f.transform; var at = t.localPosition + t.localRotation * Vector3.Scale(t.localScale, b.center);
+                track += Mathf.Abs(at.x); wide += Mathf.Abs(t.localScale.x) * b.extents.x; front = Mathf.Max(front, at.z); rear = Mathf.Min(rear, at.z); n++;
+            }
+            return n == 4 ? new Vector4(track / n, front, rear, wide / n) : Vector4.zero;
         }
 
         static void Send(Camera c, RenderTexture to)

@@ -98,6 +98,7 @@ Shader "PSX/Room"
             float4 _RoomWinPlane;                // the windows' wall: xyz normal into the room, w distance
             float4 _RoomWinU;                    // its horizontal axis
             float4 _RoomWin0, _RoomWin1, _RoomWin2, _RoomWin3;   // openings: u0, y0, u1, y1 (metres)
+            float4 _RoomWheel;                   // its wheels: half the track, front axle, rear axle (along the car), .w half a tire's width (0 = none)
             float4 _RoomCar, _RoomCarSize;       // the car on its spot: place, yaw; half its size, .w 1 = there
             sampler2D _RoomMirror;
             float _RoomMirrorOn;
@@ -190,6 +191,14 @@ Shader "PSX/Room"
                 float h = _RoomCarSize.y * 1.5, o = max(d, 0.0);
                 float flank = 0.34 * (1.0 - o / sqrt(o * o + h * h));
                 float dark = 1.0 - (1.0 - lid) * (1.0 - flank);
+                if (_RoomWheel.w > 0.0)
+                {
+                    // where a tire stands: the gap under its round side closes to nothing, a dark line that is gone a hand away
+                    float2 a = float2(q.x * c - q.z * s, q.x * s + q.z * c);
+                    float2 g = abs(float2(abs(a.x) - _RoomWheel.x, min(abs(a.y - _RoomWheel.y), abs(a.y - _RoomWheel.z)))) - float2(_RoomWheel.w, 0.09);
+                    float t = length(max(g, 0.0)) + min(max(g.x, g.y), 0.0) - 0.02;
+                    dark = 1.0 - (1.0 - dark) * (1.0 - 0.92 * saturate(0.5 - 0.5 * t / sqrt(t * t + 0.035 * 0.035)));
+                }
                 return 1.0 - dark * saturate(N.y * 1.4 - 0.4) * saturate(1.0 - max(q.y, 0.0) * 4.0);
             }
 
