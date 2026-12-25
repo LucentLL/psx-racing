@@ -62,7 +62,7 @@ namespace PSXRacing.EditorTools
             UnityEngine.Rendering.CommandBuffer Make(int n)
             {
                 var c = new UnityEngine.Rendering.CommandBuffer { name = "decks x" + n }; c.SetRenderTarget(rt); c.ClearRenderTarget(true, true, Color.black); c.SetViewProjectionMatrices(cam.worldToCameraMatrix, cam.projectionMatrix);
-                c.SetGlobalVector("_WorldSpaceCameraPos", at); foreach (var d in rest) c.DrawRenderer(d.r, d.m, d.sub, 0); for (int k = 0; k < n; k++) foreach (var d in deck) c.DrawRenderer(d.r, d.m, d.sub, 0); return c;
+                c.SetGlobalVector("_WorldSpaceCameraPos", at); c.SetGlobalVector("_ScreenParams", new Vector4(W, H, 1f + 1f / W, 1f + 1f / H)); c.SetGlobalVector("_ProjectionParams", new Vector4(-1f, cam.nearClipPlane, cam.farClipPlane, 1f / cam.farClipPlane)); foreach (var d in rest) c.DrawRenderer(d.r, d.m, d.sub, 0); for (int k = 0; k < n; k++) foreach (var d in deck) c.DrawRenderer(d.r, d.m, d.sub, 0); return c;
             }
             var one = Make(1); var many = Make(1 + times); var w = new System.Diagnostics.Stopwatch(); var t = new[] { new List<double>(), new List<double>() };
             double Run(UnityEngine.Rendering.CommandBuffer c)
