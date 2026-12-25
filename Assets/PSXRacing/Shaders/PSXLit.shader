@@ -2513,7 +2513,7 @@ Shader "PSX/Lit"
                 // faces away (the ring's far side keeps its depth).
                 float crownLead = 0.0;
             #ifdef PSX_FACADE
-                if (v.fac.w < -0.5)
+                if (v.fac.w < -0.5 && v.fac.z > -8000.0)   // (uptown-1224: not a wall's rib, whose w is a bearing too)
                 {
                     float3 mc = mul(unity_ObjectToWorld, v.vertex).xyz;
                     float3 mo = mul((float3x3)unity_ObjectToWorld, float3(v.fac.x, 0.0, v.fac.y));
