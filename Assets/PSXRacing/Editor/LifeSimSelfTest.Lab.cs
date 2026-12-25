@@ -48,7 +48,7 @@ namespace PSXRacing.EditorTools
             const string Scratch = "psx.lab.selftest.";
             LabSwitches.KeyPrefix = Scratch;
             // as the game starts, where this comes before Boot (no start-up method runs in edit mode)
-            DeckRoomsStart.Off();
+            DeckRoomsStart.Set();
             LabSwitches.Boot(true);
             var rows = LabSwitches.Rows();
             var snap = rows.ToDictionary(r => r.id, r => LabSwitches.MemberValues(r));
