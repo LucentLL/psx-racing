@@ -147,7 +147,8 @@ namespace PSXRacing
                 for (int i = 0; i < worldHeads.Count; i++)
                 {
                     heads.Add(worldHeads[i]);
-                    gains.Add(gain != null && i < gain.Count ? gain[i] : 1f);
+                    bool lantern = lanterns != null && i < lanterns.Count && lanterns[i] && InUptown(worldHeads[i]);
+                    gains.Add(lantern ? LanternGain : gain != null && i < gain.Count ? gain[i] : 1f);
                     mercs.Add(mercury != null && i < mercury.Count && mercury[i]);
                 }
             Build();
@@ -250,6 +251,12 @@ namespace PSXRacing
         [System.NonSerialized] public IList<bool> lanterns;
         /// <summary>PSX/Halo's mark of a wall lantern: over 0.1 (no rays), under 0.5 (not a one-way lens).</summary>
         public const float LanternMark = 0.25f;
+        /// <summary>What an Uptown lantern throws, against a cobra-head: CityWorld gives every wall lamp the 0.32 of a plant's wall pack, and
+        /// a row of those on every other pier made a sidewalk brighter by night than by day. (Here and not in Scripts/City: a changed
+        /// source in that folder makes every baked tile stale.)</summary>
+        const float LanternGain = 0.10f;
+        /// <summary>Uptown as PSX/Lit's stone bases know it: 1250 m round (-2400, 4650).</summary>
+        static bool InUptown(Vector3 at) => (new Vector2(at.x, at.z) - new Vector2(-2400f, 4650f)).sqrMagnitude < 1562500f;
         /// <summary>(lightlook) every lamp of this set in one colour (sRGB; the
         /// tunnels' sodium, TunnelLamps) - its light and its halos - instead of
         /// the bulb / mercury heads; and its light on the world x

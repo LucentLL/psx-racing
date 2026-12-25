@@ -130,9 +130,6 @@ namespace PSXRacing.City
         /// <summary>What draws now: 0 the old walls, 1 Enhanced, 2 HD.</summary>
         public static int Tier => Mathf.RoundToInt(Shader.GetGlobalFloat(OnId));
 
-        /// <summary>Uptown as PSX/Lit's stone bases know it: 1250 m round (-2400, 4650).</summary>
-        public static bool Near(Vector3 at) => (new Vector2(at.x, at.z) - new Vector2(-2400f, 4650f)).sqrMagnitude < 1562500f;
-
         /// <summary>The look as the settings want it: at the city's load, every frame of it, and after the LAB row.</summary>
         public static void Sync()
         {

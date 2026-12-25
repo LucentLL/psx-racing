@@ -499,7 +499,7 @@ namespace PSXRacing.EditorTools
                     only = pass[0].Split(',').Where(x => x.Length > 0).ToArray(); hours = pass[1].Split(','); Say($"pass {string.Join("@", pass)}: {state}");
                     places = only.Length == 0 ? every : only.SelectMany(Ids).Select(id => every.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
                     if (places.All(x => hours.All(h => Done(x.id, h, state)))) { Say("  all there already"); continue; }
-                    bool fresh = !state.StartsWith("old"); noMirror = state == "nomirror"; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state == "out" ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state == "out" ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
+                    bool fresh = !state.StartsWith("old"); noMirror = state == "nomirror"; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state.StartsWith("out") ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state.StartsWith("out") ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
                     int Have() => folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "t*_*.bin").Length : 0;
                     while (Have() < all && wait.Elapsed.TotalMinutes < 12) System.Threading.Thread.Sleep(2000);   // (they may still be building beside this run)
                     if (Have() < all) throw new System.Exception($"{Have()} of {all} tiles in {folder}"); if (wait.Elapsed.TotalSeconds > 1) System.Threading.Thread.Sleep(3000);
@@ -511,7 +511,7 @@ namespace PSXRacing.EditorTools
                         var tm = CityTileCache.Apply(d); if (fresh) { Doors(tm); Faces(tm); } world.StandFile(x, z, tm); stood++;
                     }
                     stoodUp = folder; if (fresh && again) { doors.Sort((a, b) => (new Vector2(a.c.x, a.c.z) - mid).sqrMagnitude.CompareTo((new Vector2(b.c.x, b.c.z) - mid).sqrMagnitude)); Say($"{doors.Count} dock doors in these tiles"); }
-                    Physics.SyncTransforms(); UptownFacades.Look = fresh; UptownFacades.Sync(); Say($"{state}: {stood} tiles stood up from {folder}");
+                    Physics.SyncTransforms(); UptownFacades.Look = fresh && state != "outoff"; UptownFacades.Sync(); Say($"{state}: {stood} tiles stood up from {folder}");
                     if (fresh && stand.Count == 0 && places.Any(x => x.id.StartsWith("wall")))
                         foreach (var kv in faces.OrderBy(k => k.Key))
                         {
@@ -585,7 +585,7 @@ namespace PSXRacing.EditorTools
                             {
                                 string cost = UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees"); System.Threading.Thread.Sleep(7000);
                                 if (Held()) cost = "VOID (his game started in these seconds) " + cost; else File.WriteAllText(Path.Combine(dir, $"cost_{s.id}_{h}_{state}_{tag}.txt"), cost);
-                                log.Append(cost); UptownFacades.Look = fresh; UptownFacades.Sync(); Save();
+                                log.Append(cost); UptownFacades.Look = fresh && state != "outoff"; UptownFacades.Sync(); Save();
                             }
                         }
                         Say(string.Format(I, "{0} {1}: eye ({2:0.0}, {3:0.0}, {4:0.0})", s.id, state, eye.x, eye.y, eye.z));
