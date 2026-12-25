@@ -499,7 +499,7 @@ namespace PSXRacing.EditorTools
                     only = pass[0].Split(',').Where(x => x.Length > 0).ToArray(); hours = pass[1].Split(','); Say($"pass {string.Join("@", pass)}: {state}");
                     places = only.Length == 0 ? every : only.SelectMany(Ids).Select(id => every.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
                     if (places.All(x => hours.All(h => Done(x.id, h, state)))) { Say("  all there already"); continue; }
-                    bool fresh = state != "old"; noMirror = state == "nomirror"; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state == "out" ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state == "out" ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
+                    bool fresh = !state.StartsWith("old"); noMirror = state == "nomirror"; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state == "out" ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state == "out" ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
                     int Have() => folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "t*_*.bin").Length : 0;
                     while (Have() < all && wait.Elapsed.TotalMinutes < 12) System.Threading.Thread.Sleep(2000);   // (they may still be building beside this run)
                     if (Have() < all) throw new System.Exception($"{Have()} of {all} tiles in {folder}"); if (wait.Elapsed.TotalSeconds > 1) System.Threading.Thread.Sleep(3000);
@@ -599,26 +599,37 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
-        /// <summary>One view at the owner's window, the look off, off again and on in turn, a pixel read back each time (as the decks' price).</summary>
+        /// <summary>One view, the look off, off again and on in turn, a pixel read back each time (as the decks' price). PSX_UP_COSTSIZE
+        /// "3840x2160" (default: the owner's window), PSX_UP_COSTRUNS: so many times over, and the middle one of their differences.</summary>
         static string UpCost(Camera cam, int rounds, string what)
         {
             var I = CultureInfo.InvariantCulture; var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var w = new System.Diagnostics.Stopwatch();
-            var rt = new RenderTexture(2572, 1447, 32, RenderTextureFormat.ARGB32); rt.Create();
-            var ms = new[] { new List<double>(), new List<double>(), new List<double>() };
-            for (int i = -9; i < rounds * 3; i++)
+            string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable("PSX_UP_" + k); return string.IsNullOrEmpty(v) ? d : v; }
+            var size = Env("COSTSIZE", "2572x1447").Split('x'); int runs = Mathf.Max(1, int.Parse(Env("COSTRUNS", "1"), I));
+            var rt = new RenderTexture(int.Parse(size[0], I), int.Parse(size[1], I), 32, RenderTextureFormat.ARGB32); rt.Create();
+            var text = new System.Text.StringBuilder(); var mid = new List<double>(); var low = new List<double>();
+            for (int run = 1; run <= runs; run++)
             {
-                int round = (i + 9) / 3, k = ((i + 9) % 3 + round) % 3;
-                UptownFacades.Look = k == 2; UptownFacades.Sync(); StreetLights.Push(cam.transform.position, cam.transform.forward);
-                w.Restart();
-                var q = new RenderPipeline.StandardRequest { destination = rt }; RenderPipeline.SubmitRenderRequest(cam, q);
-                var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
-                if (i >= 0) ms[k].Add(w.Elapsed.TotalMilliseconds);
+                var ms = new[] { new List<double>(), new List<double>(), new List<double>() };
+                for (int i = -9; i < rounds * 3; i++)
+                {
+                    int round = (i + 9) / 3, k = ((i + 9) % 3 + round) % 3;
+                    UptownFacades.Look = k == 2; UptownFacades.Sync(); StreetLights.Push(cam.transform.position, cam.transform.forward);
+                    w.Restart();
+                    var q = new RenderPipeline.StandardRequest { destination = rt }; RenderPipeline.SubmitRenderRequest(cam, q);
+                    var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
+                    if (i >= 0) ms[k].Add(w.Elapsed.TotalMilliseconds);
+                }
+                foreach (var l in ms) l.Sort();
+                // (the middle, and the quickest tenth: what other programs take from the machine only ever adds to a frame)
+                double M(List<double> l) => l[l.Count / 2]; double T(List<double> l) => l[l.Count / 10];
+                mid.Add(M(ms[2]) - 0.5 * (M(ms[0]) + M(ms[1]))); low.Add(T(ms[2]) - 0.5 * (T(ms[0]) + T(ms[1])));
+                text.AppendFormat(I, "COST {0} at {1}x{2}, run {3}: off {4:0.00} ms, off again {5:0.00}, on {6:0.00} = {7:+0.00;-0.00} (noise {8:+0.00;-0.00}); quickest tenth off {9:0.00}, again {10:0.00}, on {11:0.00} = {12:+0.00;-0.00}; {13} rounds\n", what, rt.width, rt.height, run,
+                    M(ms[0]), M(ms[1]), M(ms[2]), mid[run - 1], M(ms[1]) - M(ms[0]), T(ms[0]), T(ms[1]), T(ms[2]), low[run - 1], rounds);
             }
-            foreach (var l in ms) l.Sort();
-            double M(List<double> l) => l[l.Count / 2]; double off = 0.5 * (M(ms[0]) + M(ms[1]));
             rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(px);
-            return string.Format(I, "COST {0}: off {1:0.00} ms, off again {2:0.00}, on {3:0.00} = {4:+0.00;-0.00} (noise {5:+0.00;-0.00}); quarters off {6:0.00}-{7:0.00}, on {8:0.00}-{9:0.00}, {10} rounds\n", what,
-                M(ms[0]), M(ms[1]), M(ms[2]), M(ms[2]) - off, M(ms[1]) - M(ms[0]), ms[0][rounds / 4], ms[0][rounds * 3 / 4], ms[2][rounds / 4], ms[2][rounds * 3 / 4], rounds);
+            mid.Sort(); low.Sort();
+            return text + string.Format(I, "COST {0}: the middle of {1} runs {2:+0.00;-0.00} ms, by the quickest tenth {3:+0.00;-0.00} ms\n", what, runs, mid[runs / 2], low[runs / 2]);
         }
     }
 }
