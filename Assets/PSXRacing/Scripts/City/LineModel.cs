@@ -2968,7 +2968,13 @@ namespace PSXRacing.City
         /// draws.</summary>
         public static void LinesAt(CityMap.Edge e, float s, List<LineAt> into)
         {
-            into.Clear();
+            if (!TaperLinesOn || e.lmEase == null) { LinesAt(e, s, into, null); return; }
+            var hid = tlHid ?? (tlHid = new List<LineAt>(8)); LinesAt(e, s, into, hid); if (hid.Count > 0) TaperLinesIn(LayoutOf(e), into, hid);
+        }
+        /// <summary>(LANES 12-25) ... and in <paramref name="hid"/> the lines that are not painted here (their lane is still opening, or closed already), at their own place.</summary>
+        public static void LinesAt(CityMap.Edge e, float s, List<LineAt> into, List<LineAt> hid)
+        {
+            into.Clear(); hid?.Clear();
             var lay = LayoutOf(e);
             int n = lay.m.Length;
             // the active taper each side: the largest reduction there
@@ -3011,7 +3017,7 @@ namespace PSXRacing.City
                 // roads pass L5: the edge line on an aux lane's side rides it
                 if (auxP > 0f && lay.kind[k] == KEdgeP) lat += auxP;
                 if (auxM > 0f && lay.kind[k] == KEdgeM) lat -= auxM;
-                if (ok) into.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
+                if (ok) into.Add(new LineAt { k = k, lat = lat + sh }); else hid?.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
             }
             if (yaMove != null) YaApply(e, lay, s, into);   // (LANES-23) the left edge line off the other carriageway's
             if (CityMeshes.SurveyLanesOn && e.plan != null && into.Count < n) TurnLineIn(e, lay, into);   // (LANES-6) the line of a turn lane that opens here

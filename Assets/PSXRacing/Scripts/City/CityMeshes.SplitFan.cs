@@ -10,6 +10,8 @@ namespace PSXRacing.City
         /// <summary>The concrete gutter goes on along a curb that has no sidewalk behind it (CityMeshes.Walks). The county has no walk on that side: the curb alone is laid, and only there
         /// the 2 ft of gutter were missing, while each corner and each slab next to it has them: the curb line stepped by 2 ft at both ends (North Tryon n10922, West Sugar Creek n8087). OFF until it is looked at.</summary>
         public static bool PanCurbOn = Part143("PSX_CITY_PANCURB", false);
+        /// <summary>The traffic drives between the painted lines where the road changes along the way (CityTraffic.CarLines). OFF until it is looked at.</summary>
+        public static bool CarLinesOn = Part143("PSX_CITY_CARLINES", false);
         /// <summary>The short islands on Beatties Ford Road stand in the center turn lane, as in the photograph (CityMeshes.IslandLineAt). OFF until it is looked at.</summary>
         public static bool IslandLinesOn = Part143("PSX_CITY_ISLANDLINES", false);
     }
@@ -63,7 +65,7 @@ namespace PSXRacing.City
         /// <summary>The lines over the slab where a road parts, into <see cref="throughStrips"/>. False: not such a place, or nothing to paint.</summary>
         static bool SfLines(CityMap map, Trims trims, int n, Vector3 origin, System.Text.StringBuilder tell = null)
         {
-            if (!SfArms(map, n, out var T, out var O, out var I) || CpPatched(map, n) || trims.ClusterOfNode(n) != null || FanOnStructure(map, trims, n)) return false;
+            if (!SfArms(map, n, out var T, out var O, out var I) || CpPatched(map, n) || trims.ClusterOfNode(n) != null) return false;   // (on a bridge too: the lines lie on the slab whatever carries it, West Tyvola Road n10743)
             int ctl = CitySignals.ControlAt(map, trims, n, T.index, O.index, out bool stops); if (ctl == 4 || ctl == 3 || stops) return false;
             bool tA = T.a == n; float sT = tA ? trims.atA[T.index] : T.length - trims.atB[T.index]; var layT = LineModel.LayoutOf(T); SpRibbonLines(T, sT, sfT); if (sfT.Count == 0) return false;
             // travel: out of the two-way road, into the halves; "left" of it is + in every number below
