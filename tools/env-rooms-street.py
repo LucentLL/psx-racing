@@ -1,7 +1,7 @@
 """The street outside the rooms' windows (envpacks-1224): stitches the pictures Editor/CityRefSpots.RoomView1224.cs took of our own city
 (three looks an hour, and the same against a green and a magenta sky) into one strip an hour with its sky cut out.
 
-    py tools/env-rooms-street.py <Screenshots/roomview> <place> <folder Own> [preview.jpg]
+    py tools/env-rooms-street.py <Screenshots/roomview> <place> <folder Own> <preview.jpg> <set: main, service> <season: winter, summer, fall>
 
 Strip: 180 degrees across, 14 under the horizon to 22 over it, 3072 x 612, a little soft (it stands behind the car and out of doors).
 """
@@ -66,9 +66,9 @@ def strip(h):
 if __name__ == "__main__":
     hours = [h for h in ("dawn", "noon", "sunset", "night") if os.path.exists(os.path.join(src, f"{place}_{h}_0_sky.png"))]
     os.makedirs(out, exist_ok=True); show = []
-    room = sys.argv[5].lower() + "_" if len(sys.argv) > 5 else ""      # (a room of its own: street_service_noon.png; none: every other room)
+    name = "_".join([sys.argv[5].lower() if len(sys.argv) > 5 else "main", sys.argv[6].lower() if len(sys.argv) > 6 else "fall"])   # street_service_winter_noon.png
     for h in hours:
-        im = Image.fromarray(strip(h), "RGBA"); im.save(os.path.join(out, f"street_{room}{h}.png"))
+        im = Image.fromarray(strip(h), "RGBA"); im.save(os.path.join(out, f"street_{name}_{h}.png"))
         bg = Image.new("RGBA", im.size, (120, 160, 205, 255) if h != "night" else (10, 12, 24, 255)); bg.alpha_composite(im); show.append(bg.convert("RGB"))
     if len(sys.argv) > 4 and show:
         s = Image.new("RGB", (W, H * len(show)))
