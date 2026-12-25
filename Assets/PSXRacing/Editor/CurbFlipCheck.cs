@@ -65,6 +65,8 @@ namespace PSXRacing.EditorTools
         public float penMax; float vyWas; Vector3 vWas; public Vector3 endV;
         float vyMaxAt;
         /// <summary>The steps round the hardest climb.</summary>
+        /// <summary>The steps around the largest change of speed in one step.</summary>
+        public float dvMaxAt; public string Jolt() { var o = new StringBuilder("      the largest loss in a step:\n"); int a = Mathf.RoundToInt(dvMaxAt * 60f); for (int i = Mathf.Max(0, a - 6); i < trace.Count && i < a + 3; i++) o.AppendLine(trace[i]); return o.ToString(); }
         public string Climb() { var o = new StringBuilder(); int a = Mathf.RoundToInt(vyMaxAt * 60f); for (int i = Mathf.Max(0, a - 14); i < trace.Count && i < a + 2; i++) o.AppendLine(trace[i]); return o.ToString(); }
         void Upd(Collision c)
         {
@@ -116,7 +118,7 @@ namespace PSXRacing.EditorTools
             bool under = p.y - g < -1.5f; if (under && wasUnder && !thru) { thru = true; thruAt = p; } wasUnder = under;
             vyMax = Mathf.Max(vyMax, rb.linearVelocity.y);
             tilt = Mathf.Max(tilt, Vector3.Angle(transform.up, Vector3.up));
-            if (t > 0.04f) dvMax = Mathf.Max(dvMax, (rb.linearVelocity - vWas).magnitude);
+            if (t > 0.04f && (rb.linearVelocity - vWas).magnitude > dvMax) { dvMax = (rb.linearVelocity - vWas).magnitude; dvMaxAt = t; }
             vWas = rb.linearVelocity;
             // how deep the lowest corner of the box is under the ground there
             if (box != null)

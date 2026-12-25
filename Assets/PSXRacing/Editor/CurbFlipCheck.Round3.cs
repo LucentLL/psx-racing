@@ -19,6 +19,8 @@ namespace PSXRacing.EditorTools
             Rules(a != "OLD"); CarController.StopRiseMps = 1.5f;
             if (a == "no chin") GhostContactFilter.ChinRule = false;
             if (a == "no bank") GhostContactFilter.BankRule = false;
+            if (a == "no built") GhostContactFilter.BuiltRule = false;
+            GhostContactFilter.BuiltUpMps = a.StartsWith("built ") ? float.Parse(a.Substring(6), System.Globalization.CultureInfo.InvariantCulture) : 1f;
             if (a == "no stop") CarController.StopFaces = false;
             if (a == "no cap") GhostContactFilter.OutOfSolidCap = false;
             if (a == "no net") CarFlight.NetOn = false;
@@ -56,6 +58,7 @@ namespace PSXRacing.EditorTools
                 {
                     if (nw.Any(p => p.low < -1.2f)) CurbFlipCheck.failures++;
                     var w = nw.OrderByDescending(p => p.peak).First(); if (w.peak * Ft > 6f) L.Append(w.Climb());
+                    if (r.Value.TryGetValue("OLD", out var od)) { var j = nw.OrderByDescending(p => p.dvMax).First(); if (j.dvMax > od.Max(p => p.dvMax) * 1.3f + 4f) L.Append(j.Jolt()); }
                 }
             }
             foreach (var g in keep) if (g != null) Destroy(g);
@@ -65,7 +68,7 @@ namespace PSXRacing.EditorTools
         IEnumerator R3Which()
         {
             Physics.IgnoreLayerCollision(2, 2, true);
-            var arms = new[] { "OLD", "NEW", "no chin", "no bank", "no stop", "no cap", "no net", "no late" };
+            var arms = new[] { "OLD", "NEW", "no built", "no cap", "no chin" };
             // along and into: the wall's foot at x = 0, the cars of both kinds from the left
             void Into(string what, float mph, float deg, bool flat)
             {
@@ -122,6 +125,16 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>Everything a road may do to a car: old and new must print the same.</summary>
+        /// <summary>Stands the car on its own ground, tilted as the ground is there (Car() puts it at height 0, level).</summary>
+        static CurbFlipProbe OnRoad(CurbFlipProbe p)
+        {
+            Vector3 at = p.transform.position, f = Vector3.forward;
+            float a = p.groundY(at - f * 1.3f), b = p.groundY(at + f * 1.3f);
+            at.y = p.groundY(at) + 0.02f; var rot = Quaternion.LookRotation(new Vector3(0f, b - a, 2.6f));
+            p.transform.SetPositionAndRotation(at, rot); p.rb.position = at; p.rb.rotation = rot; p.rb.linearVelocity = rot * f * p.rb.linearVelocity.magnitude;
+            return p;
+        }
+
         IEnumerator R3Hills()
         {
             Physics.IgnoreLayerCollision(2, 2, true);
@@ -143,22 +156,23 @@ namespace PSXRacing.EditorTools
                     {
                         float X = laneX; laneX += 40f; float G(Vector3 p) => kind.y(p.z);
                         Sheet("Roads", new[] { X - 12f, X - 4f, X, X + 4f, X + 12f }, -40f, 420f, 4f, (x, z) => kind.y(z), 8, slide);
-                        for (int k = 0; k < 6; k++) jobs.Add(new Job { what = $"{kind.what}, {mph:0} mph", p = Car("hill", new Vector3(X, 0f, -20f - k * 0.13f), 0f, mph * Mph, false, (k & 1) == 0 ? 0.22f : 0.14f, G), mph = mph, hold = 0.25f });
+                        for (int k = 0; k < 6; k++) jobs.Add(new Job { what = $"{kind.what}, {mph:0} mph", p = OnRoad(Car("hill", new Vector3(X, 0f, -20f - k * 0.13f), 0f, mph * Mph, false, (k & 1) == 0 ? 0.22f : 0.14f, G)), mph = mph, hold = 0.25f });
                     }
                 });
-            // let fall on flat ground, on a down slope and an up slope, at speed
+            // over a ledge onto flat ground, a down slope and an up slope, at speed (flat to z = 40, then drop metres lower)
             foreach (float slope in new[] { 0f, -0.25f, 0.25f })
                 yield return Arms(new[] { "OLD", "NEW" }, 3f, () =>
                 {
                     foreach (float drop in new[] { 0.5f, 1f, 2f, 3f })
                     {
-                        float X = laneX; laneX += 40f; float G(Vector3 p) => (p.z - 40f) * slope;
-                        Sheet("Roads", new[] { X - 12f, X - 4f, X, X + 4f, X + 12f }, -200f, 420f, 4f, (x, z) => (z - 40f) * slope, 8, slide);
+                        float X = laneX; laneX += 40f; float d0 = drop; float G(Vector3 p) => p.z < 40f ? 0f : (p.z - 40f) * slope - d0;
+                        Sheet("Roads", new[] { X - 12f, X - 4f, X, X + 4f, X + 12f }, -60f, 40f, 4f, (x, z) => 0f, 8, slide);
+                        Sheet("Roads", new[] { X - 12f, X - 4f, X, X + 4f, X + 12f }, 40f, 420f, 4f, (x, z) => (z - 40f) * slope - d0, 8, slide);
                         for (int k = 0; k < 6; k++)
                         {
-                            float t = Mathf.Sqrt(2f * drop / 9.81f), v = 60f * Mph;
-                            var p = Car("drop", new Vector3(X, 0f, 40f - v * t - k * 0.13f), 0f, v, false, (k & 1) == 0 ? 0.22f : 0.14f, G); p.transform.position = p.rb.position = new Vector3(X, drop + 0.05f, 40f - v * t - k * 0.13f);
-                            jobs.Add(new Job { what = $"let fall {F(drop)} m at 60 mph onto {(slope == 0f ? "the flat" : slope < 0f ? "a 14 deg down slope" : "a 14 deg up slope")}", p = p, mph = 0f, hold = 0f });
+                            float v = 60f * Mph;
+                            var p = Car("drop", new Vector3(X, 0f, 40f - v * 0.6f - k * 0.13f), 0f, v, false, (k & 1) == 0 ? 0.22f : 0.14f, G);
+                            jobs.Add(new Job { what = $"off a ledge of {F(drop)} m at 60 mph onto {(slope == 0f ? "the flat" : slope < 0f ? "a 14 deg down slope" : "a 14 deg up slope")}", p = p, mph = 0f, hold = 0.25f });
                         }
                     }
                 });

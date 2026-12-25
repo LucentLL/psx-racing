@@ -190,6 +190,21 @@ namespace PSXRacing
             public int lateralL, lateralR;   // written by the callbacks
             // the chin rule (physics-1225): the plane the tyres stand on, and what one step may push
             public bool wheelsCarry, landing; public float comY; public Vector3 wheelAt, wheelUp; public float chinImpulse, outStep;
+            // the built things (rails, barriers, walls, posts) at the car in this step
+            public EntityId built0, built1, built2; public int builtN; public Face wallR, wallL, wallF;
+            /// <summary>The wall face this contact point lies at.</summary>
+            public bool WallAt(Vector3 p, out Face w)
+            {
+                w = default; float best = WallNearM;
+                Near(ref wallR, p, ref best, ref w); Near(ref wallL, p, ref best, ref w); Near(ref wallF, p, ref best, ref w);
+                return best < WallNearM;
+            }
+            static void Near(ref Face f, Vector3 p, ref float best, ref Face w)
+            {
+                if (f.n == Vector3.zero) return;
+                float d = Mathf.Abs(Vector3.Dot(p - f.at, f.n)); if (d < best) { best = d; w = f; }
+            }
+            public bool Built(EntityId id) => builtN > 0 && (id == built0 || (builtN > 1 && id == built1) || (builtN > 2 && id == built2));
         }
 
         // ---- THE CHIN RULE (physics-1225; the owner, 2026-12-25: "my car launches unrealistically high ... like 40ft
@@ -252,6 +267,67 @@ namespace PSXRacing
             e.landing = Vector3.Dot(e.velocity, up) < -ChinLandMps;
             e.chinImpulse = mass * 9.81f * ChinHoldG * Time.fixedDeltaTime;
             e.outStep = OutUpMps * Time.fixedDeltaTime;
+        }
+
+        // ---- A WALL IS A WALL (physics-1225) ----
+        // A guardrail's collider is 5.5 cm thick and stands 48 to 79 cm high. At 100 mph and 25 degrees the car's box gets
+        // 30 cm into it in one step, and PhysX pushes it out the shortest way: that is UP, through the box's floor, or
+        // back, along its nose. The rail did not stop the car sideways at all; it climbed, rolled over it or stopped dead
+        // (measured, with the old rules too: 25 ft high, on the roof). So near a built thing (the solid layer) level rays
+        // find the face the car runs along or into, and a contact at that face pushes square off it: the depth is the
+        // box's own depth in that face, the push acts at the height of the centre of mass. No lift, no tipping, no
+        // catching on the next panel; the car slides along, and a square hit stops it as a wall does.
+        // A built thing without such a face at the car (a post, the end of a rail beside the nose) may lift it by no more
+        // than BuiltUpMps in all. A car that comes down ON a built thing is carried by it, and a hull that is a gentle
+        // slope where the car meets it (up to 35 degrees) is ground.
+        public static bool BuiltRule = System.Environment.GetEnvironmentVariable("PSX_BUILTRULE") != "0";
+        public static float BuiltUpMps = 1f;
+        public static int BuiltCount;
+        const int BuiltLayer = 9;
+        // a face counts as a wall when it is steeper than 53 degrees; it is looked for this high over the box's lowest corner
+        const float WallMaxNormalY = 0.6f, WallLowM = 0.05f, WallHighM = 0.42f, WallNearM = 0.35f;
+        struct Face { public Vector3 at, n; public int step; }
+        static readonly Collider[] builtHits = new Collider[4];
+        /// <summary>MAIN THREAD, after <see cref="Publish"/>: which built things the box touches, or will within two steps.</summary>
+        public static void LookForBuilt(BoxCollider box)
+        {
+            int k = ReferenceEquals(box, null) ? -1 : IndexOf(box);
+            if (k < 0) return;
+            ref Entry e = ref entries[k];
+            e.builtN = 0; if (!BuiltRule) return;
+            Quaternion rot = e.bodyRot * e.relRot; Vector3 go = e.velocity * Time.fixedDeltaTime, c = e.bodyPos + e.bodyRot * e.centreInBody;
+            var half = new Vector3(e.half.x + 0.10f + Mathf.Abs(Vector3.Dot(go, rot * Vector3.right)), e.half.y + 0.05f, e.half.z + 0.10f + Mathf.Abs(Vector3.Dot(go, rot * Vector3.forward)));
+            int n = Physics.OverlapBoxNonAlloc(c + go, half, builtHits, rot, 1 << BuiltLayer, QueryTriggerInteraction.Ignore);
+            if (n == 0) return;
+            Vector3 level = e.velocity; level.y = 0f; float v = level.magnitude; Collider slope = null;
+            if (v > 2f && Physics.Raycast(c, level / v, out var hit, e.half.z + 2f * v * Time.fixedDeltaTime, 1 << BuiltLayer, QueryTriggerInteraction.Ignore) && hit.normal.y > BankFromY) slope = hit.collider;
+            // the faces: to the right, to the left, and where it is going
+            Vector3 r = rot * Vector3.right, f = rot * Vector3.forward, u = rot * Vector3.up;
+            float low = c.y - Mathf.Abs(r.y) * e.half.x - Mathf.Abs(u.y) * e.half.y - Mathf.Abs(f.y) * e.half.z;
+            Vector3 side = r; side.y = 0f; float sl = side.magnitude;
+            if (sl > 0.3f) { side /= sl; FaceAt(ref e.wallR, ref e, c, side, e.half.z + 0.20f, low); FaceAt(ref e.wallL, ref e, c, -side, e.half.z + 0.20f, low); }
+            if (v > 2f) FaceAt(ref e.wallF, ref e, c, level / v, e.half.z + e.half.x + 2f * v * Time.fixedDeltaTime, low);
+            for (int i = 0; i < n; i++)
+            {
+                Collider b = builtHits[i]; builtHits[i] = null;
+                if (ReferenceEquals(b, slope) || e.builtN > 2) continue;
+                if (e.builtN == 0) e.built0 = b.GetEntityId(); else if (e.builtN == 1) e.built1 = b.GetEntityId(); else e.built2 = b.GetEntityId();
+                e.builtN++;
+            }
+        }
+
+        /// <summary>The nearest steep face of a built thing along <paramref name="dir"/>, at two heights. A face seen from
+        /// its other side is the same thin rail with the car's middle already past it: then the side it came from stands.</summary>
+        static void FaceAt(ref Face w, ref Entry e, Vector3 c, Vector3 dir, float reach, float low)
+        {
+            bool found = false; RaycastHit best = default;
+            for (int i = 0; i < 2; i++)
+                if (Physics.Raycast(new Vector3(c.x, low + (i == 0 ? WallHighM : WallLowM), c.z), dir, out var hit, reach, 1 << BuiltLayer, QueryTriggerInteraction.Ignore) &&
+                    Mathf.Abs(hit.normal.y) < WallMaxNormalY && (!found || hit.distance < best.distance)) { best = hit; found = true; }
+            if (!found) { if (e.step - w.step > 2) w.n = Vector3.zero; return; }
+            Vector3 n = best.normal; n.y = 0f; n.Normalize();
+            if (w.n != Vector3.zero && Vector3.Dot(n, w.n) < -0.5f && Mathf.Abs(Vector3.Dot(best.point - w.at, w.n)) < 0.30f) { w.step = e.step; return; }
+            w.n = n; w.at = best.point; w.step = e.step;
         }
 
         static readonly Collider[] tall = new Collider[1];
@@ -577,6 +653,47 @@ namespace PSXRacing
                 }
             }
 
+            // A WALL IS A WALL (see above).
+            for (int p = 0; p < len; p++)
+            {
+                ModifiableContactPair pair = pairs[p];
+                int k = CarOf(ref pair, reg, n, out bool carFirst);
+                if (k < 0) continue;
+                ref Entry e = ref reg[k];
+                if (!e.Built(carFirst ? pair.otherColliderEntityId : pair.colliderEntityId)) continue;
+                float room = Mathf.Max(0f, BuiltUpMps - e.velocity.y), fall = Mathf.Max(0f, -e.velocity.y);
+                for (int i = 0, cc = pair.contactCount; i < cc; i++)
+                {
+                    Vector3 nrm = pair.GetNormal(i), push = carFirst ? nrm : -nrm;
+                    float h = Mathf.Sqrt(nrm.x * nrm.x + nrm.z * nrm.z);
+                    if (e.WallAt(pair.GetPoint(i), out Face w))
+                    {
+                        Vector3 p1 = pair.GetPoint(i);
+                        if (!ccd)
+                        {
+                            // the box's own depth in that face, at this point of its side
+                            Quaternion rot = e.bodyRot * e.relRot; Vector3 r = rot * Vector3.right, f = rot * Vector3.forward, mid = e.bodyPos + e.bodyRot * e.centreInBody;
+                            float rn = Vector3.Dot(r, w.n), fn = Vector3.Dot(f, w.n);
+                            Vector3 corner = mid - r * (e.half.x * Mathf.Sign(rn)) - f * (e.half.z * Mathf.Sign(fn));
+                            float m = Mathf.Min(Mathf.Abs(rn), Mathf.Abs(fn)), along = Mathf.Abs((p1.x - corner.x) * w.n.z - (p1.z - corner.z) * w.n.x);
+                            pair.SetSeparation(i, Vector3.Dot(corner - w.at, w.n) + along * m / Mathf.Sqrt(Mathf.Max(0.01f, 1f - m * m)));
+                        }
+                        pair.SetNormal(i, carFirst ? w.n : -w.n); p1.y = e.comY; pair.SetPoint(i, p1);
+                        Interlocked.Increment(ref BuiltCount);
+                        continue;
+                    }
+                    if (h < 0.03f) continue;
+                    float level = -(e.velocity.x * push.x + e.velocity.z * push.z), closing = level + -e.velocity.y * push.y;
+                    if (push.y > 0f && room > 0f && level <= 4f * fall * push.y) continue;
+                    Vector3 at = pair.GetPoint(i); at.y = e.comY; pair.SetPoint(i, at);
+                    if (push.y < 0.03f || (room > 0f && closing * push.y <= room)) continue;
+                    float y = closing > 0f ? Mathf.Clamp(room / closing, 0.02f, push.y) : 0.02f, s = Mathf.Sqrt(1f - y * y) / h;
+                    var flat = new Vector3(push.x * s, y, push.z * s);
+                    pair.SetNormal(i, carFirst ? flat : -flat);
+                    Interlocked.Increment(ref BuiltCount);
+                }
+            }
+
             // A BANK IS NO RAMP AT SPEED (see above).
             if (BankRule)
                 for (int p = 0; p < len; p++)
@@ -585,6 +702,7 @@ namespace PSXRacing
                     int k = CarOf(ref pair, reg, n, out bool carFirst);
                     if (k < 0) continue;
                     ref Entry e = ref reg[k];
+                    if (e.Built(carFirst ? pair.otherColliderEntityId : pair.colliderEntityId)) continue;
                     int cc = pair.contactCount;
                     for (int i = 0; i < cc; i++)
                     {

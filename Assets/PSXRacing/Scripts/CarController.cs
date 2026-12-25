@@ -1178,6 +1178,7 @@ namespace PSXRacing
                 float h = Vector3.Dot(wheelContacts[i].point, up);
                 if (h < low) { low = h; at = wheelContacts[i].point; }
             }
+            GhostContactFilter.LookForBuilt(ghostBox);
             // (a wall, a rail, the foot of a bank beside or before the car: what the chin meets there is no curb)
             GhostContactFilter.Stand(ghostBox, g >= 2 && !GhostContactFilter.TallerThanACurb(ghostBox, at, up, Body.linearVelocity), at, up, massKg);
         }
