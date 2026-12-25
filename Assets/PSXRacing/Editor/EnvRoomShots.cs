@@ -16,9 +16,19 @@ namespace PSXRacing.EditorTools
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
         static string Out => Env("PSX_ENV_OUT", "Screenshots/envrooms");
 
+        static bool Linked()
+        {
+            var go = new GameObject("link test");
+            try { var ms = MonoScript.FromMonoBehaviour(go.AddComponent<EnvRoom>()); return ms != null && !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(ms)); }
+            finally { Object.DestroyImmediate(go); }
+        }
+
         /// <summary>One sitting at the card: PSX_ENV_STEPS = build,look,pages,survey in that order of the list.</summary>
         public static void Steps()
         {
+            // (the first editor after a change of code can come up with no script linked to its file: every prefab it saves then has lost its
+            // component and every room and car is missing. Said at once and not after a bake; the next start is well.)
+            if (!Linked()) { Debug.LogError("[EnvRooms] FAIL scripts not linked in this session, start again"); if (Application.isBatchMode) EditorApplication.Exit(7); return; }
             foreach (var step in Env("PSX_ENV_STEPS", "build,look").Split(','))
             {
                 // ("look@Showroom": this step, and those after it, for that room)
@@ -92,6 +102,8 @@ namespace PSXRacing.EditorTools
                             foreach (Transform c in panel) Object.DestroyImmediate(c.gameObject);
                             v.AttachStudio(panel);
                             v.RenderNow();
+                            // (a room that was asked for and is not there: no picture, or the black stage passes for it)
+                            if (v.Room == null && room != "none") { Debug.LogError($"[EnvRooms] FAIL look {room}: NO ROOM"); continue; }
                             Save(v.StudioTexture, $"{Out}/look_{room}_{hs}_{id}{(colour != null ? "_" + colour : "")}.png");
                         }
                         if (v.Room != null) Debug.Log($"[EnvRooms] look {room}: exposure {v.Room.Exposure:F2} key {v.Room.CarKey} side {v.Room.CarSide} up {v.Room.CarUp}");
