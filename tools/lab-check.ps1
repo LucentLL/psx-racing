@@ -1,8 +1,10 @@
 # THE LAB CHECK on a built exe (labswitches, 2026-11-23): every LAB row flipped, its picture compared, flipped
-# back - on a stage at night in rain, and in Charlotte at night. One line per row in <out>\lab_*_lab.txt.
+# back - on a stage at night in rain, and with -City in Charlotte at night. One line per row in <out>\lab_*_lab.txt.
+# CHARLOTTE ONLY WITH -City, and that only with the owner's own yes, each time (12-25). Without it the stage run is all:
+# the tour ends with its stage and never opens the city.
 #
 #   powershell -ExecutionPolicy Bypass -File tools\lab-check.ps1 -Exe C:\Users\mcgee\PSXRelease\Win64_PC65\PSXRacing.exe
-#       [-Out C:\...\labcheck] [-Stage LakeLure] [-From 7970] [-Route trade] [-CityFrom 1700] [-View chase] [-Snaps]
+#       [-Out C:\...\labcheck] [-Stage LakeLure] [-From 7970] [-City [-Route trade] [-CityFrom 1700]] [-View chase] [-Snaps]
 #
 # Exit 0: no row FAILED (NOT BACK / EXCEPTION / HALF STATE). NO CHANGE lines are reported, not failed: a row only
 # shows where its feature is in view (the window rain in the cockpit, the tunnel lamps in a tunnel...).
@@ -13,6 +15,7 @@ param(
     [string]$Out = "",
     [string]$Stage = "LakeLure",
     [string]$From = "7970",
+    [switch]$City,
     [string]$Route = "trade",
     [string]$CityFrom = "1700",
     [string]$View = "chase",
@@ -21,6 +24,9 @@ param(
 )
 $ErrorActionPreference = "Stop"
 if (-not (Test-Path $Exe)) { Write-Host "NO EXE $Exe"; exit 2 }
+# (a list of what is allowed, not of what is not: a dozen Charlotte races come from Resources/CityTracks under names of their own)
+$mountainOrCoast = '^(AtlanticBeachBridge|BeechGap|BlowingRock|BlueRidge|ChimneyRock|EmeraldIsle|GillespieGap|LakeLure|LangstonBridge|LittleSwitzerland|MtMitchell|SwissNC226A)[A-Za-z]*(@.*)?$'
+if (-not $City) { foreach ($s in $Stage.Split(',')) { if ($s.Trim() -notmatch $mountainOrCoast) { Write-Host "$($s.Trim()) is not a mountain or coast stage I know: Charlotte only with -City, and the owner's yes"; exit 2 } } }
 if ($Out -eq "") { $Out = Join-Path (Split-Path -Parent $Exe) "labcheck" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 Get-ChildItem $Out -Filter "lab_*" -ErrorAction SilentlyContinue | Remove-Item -Force
@@ -38,6 +44,7 @@ $runs = @(
     @{ tag = "lab_stage"; q = "stage=$Stage&from=$From&hour=night&weather=rain&view=$View&lab=1$snap&tag=lab_stage" },
     @{ tag = "lab_city";  q = "routes=$Route&from=$CityFrom&hour=night&view=$View&lab=1$snap&tag=lab_city" }
 )
+if (-not $City) { $runs = @($runs[0]); Write-Host "THE STAGE ONLY ($Stage), Charlotte is not opened" }
 $fail = 0
 foreach ($r in $runs) {
     $log = Join-Path $Out ($r.tag + "_player.log")
