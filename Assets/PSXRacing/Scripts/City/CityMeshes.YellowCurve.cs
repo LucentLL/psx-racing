@@ -59,7 +59,7 @@ namespace PSXRacing.City
         }
         static int YcRead(CityMap map, YcArm a, YcRun r)
         {
-            int c = 0; float left = YcReach, d0 = 0.25f;
+            int c = 0; float left = ycReachNow, d0 = 0.25f;
             for (int hop = 0; a != null && hop < 6 && left > 2f; hop++)
             {
                 var e = a.e; var lay = LineModel.LayoutOf(e); float d = d0;
@@ -168,7 +168,7 @@ namespace PSXRacing.City
         static readonly HashSet<int> ycStay = new HashSet<int> { 1114, 1456, 1643, 1783, 2372, 2642, 3143, 3325, 3358, 3962, 4215, 4230, 4882, 5100, 5394, 5593, 5632, 5860, 6098, 6144, 6371, 6400, 6528, 6624, 7174, 7686, 7969, 7983, 8804, 9157, 9429, 9639, 9715, 9992, 10035, 10230, 10231, 10232, 10233, 10236, 10238, 10327, 10329, 10487, 10514, 10529, 10534, 10723, 10736, 10789, 10887, 11033, 11559, 11637, 12028, 12619, 12735, 13044, 13150, 13153, 13171, 13194, 13438, 13512, 13571, 13981, 14057, 14165, 14167, 14479, 15673, 16028, 16265, 17344 };
         static bool YcNode(CityMap map, Trims t, int n, CityMap.Edge T, CityMap.Edge L, CityMap.Edge H, int kL, int tL, List<Vector2> way, float back)
         {
-            if (!LineModel.YellowCurveOn) return false; string say = "", res = "as it was"; bool laidL = false, laidH = false; if (map.graphHash == 0xb2aa3453u && ycStay.Contains(n)) { YcSay(map, n, T, "stays", ""); return false; }
+            if (!LineModel.YellowCurveOn) return false; string say = "", res = "as it was"; bool laidL = false, laidH = false; if (!LineModel.CurveMoreOn && map.graphHash == 0xb2aa3453u && ycStay.Contains(n)) { YcSay(map, n, T, "stays", ""); return false; }
             if (!YcDrawn(T) || !YcDrawn(L) || !YcDrawn(H)) { YcSay(map, n, T, "not drawn", ""); return false; }
             int kH = LineOfKind(LineModel.LayoutOf(H), LineModel.KEdgeP); Vector2 c = -OutDir(T, n); if (kH < 0 || tL < 0 || Vector2.Dot(c, OutDir(L, n)) < 0.5f || Vector2.Dot(c, OutDir(H, n)) < 0.5f) { YcSay(map, n, T, "turns off", ""); return false; }
             // the pair at the node, and which of its lines the other half's goes on from
@@ -192,6 +192,7 @@ namespace PSXRacing.City
             }
             var roads = new List<CityMap.Edge> { T, H, L }; foreach (var r in new[] { rH, rL }) foreach (var a in r.arm) if (!roads.Contains(a.e)) roads.Add(a.e);
             if (laidH && YcMarked(rH, roads, -1, out string w1)) { laidH = false; res = "marked: " + w1; } if (laidL && YcMarked(rL, roads, clear, out string w2)) { laidL = false; res = "marked: " + w2; }
+            if (LineModel.HalfOpenOn && laidH) { YcRange(rH, -1, out int a0, out int a1); if (YcCurved(rH, a0, a1)) { laidH = false; res = "another curve is there"; } } if (LineModel.HalfOpenOn && laidL) { YcRange(rL, clear, out int b0, out int b1); if (YcCurved(rL, b0, b1)) { laidL = false; res = "another curve is there"; } }   // (LANES 143)
             if (!laidH && !laidL) { YcSay(map, n, T, res, say); return false; }
             float mv = 0f; if (laidH) for (int i = 0; i < rH.q.Length; i++) mv = Mathf.Max(mv, (rH.q[i] - rH.p[i]).magnitude); if (laidL) for (int i = 0; i < rL.q.Length; i++) mv = Mathf.Max(mv, (rL.q[i] - rL.p[i]).magnitude);
             if (laidH) YcLay(map, rH, roads, -1); if (laidL || way != null) YcLay(map, rL, roads, clear, shared); YcNodes++; YcSay(map, n, T, "laid" + (laidL ? " L" : "") + (laidH ? " H" : ""), say + $" moved {mv:0.00}{(shared ? " one line" : "")}{(way == null ? " bare" : "")}"); return true;

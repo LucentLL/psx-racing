@@ -3500,6 +3500,7 @@ namespace PSXRacing.City
                 if (yOutG > yInG) yInG -= sink; else yOutG -= sink;
                 var vIn = new Vector3(innerX.x - tm.origin.x, yInG - RoadsideRules.EdgeDropM, innerX.y - tm.origin.z);
                 var vOut = new Vector3(outerX.x - tm.origin.x, yOutG - RoadsideRules.EdgeDropM, outerX.y - tm.origin.z);
+                if (LineModel.GorePatchOn) { float lower = trims.patch[node] && smp.hostArc < trims.TrimAt(M, node) + 8f ? 0.03f : 0f; vIn = SpGoreSink(tm.origin, vIn, lower); vOut = SpGoreSink(tm.origin, vOut, lower); }   // (LANES 143)
                 // The first quad of every attachment was skipped (no previous
                 // painted sample), a sliver up to 6 m long with no floor: it
                 // is painted now from the host's edge where the gore opens.
@@ -3511,7 +3512,7 @@ namespace PSXRacing.City
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
                     if (PlateFloors(prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin)) { }   // (PC143) the plate's floor lies there
-                    else if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
+                    else if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y && !SpGoreUnder(tm.origin, prevOut, vOut, vIn, pIn))
                     {
                         bool elev = SurfaceJoinOn ? SurfaceConcreteAt(map, H, smp.sM) : H.ElevatedAt(smp.sM);
                         float v0 = prevArc / 12f, v1 = smp.hostArc / 12f;
