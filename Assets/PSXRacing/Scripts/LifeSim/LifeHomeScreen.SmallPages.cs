@@ -15,6 +15,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildPaintCards(OwnedCar car, CarModelDef def, int worn, int show)
         {
+            if (PaintMix.On && PaintMix.Can(def)) { BuildPaintMix(car, def, worn, show); return; }   // paint-1224 (LAB "paintmix")
             const float G = 8f;
             StripName(CarWhere.PaintName.ToUpperInvariant());
             StripExit();

@@ -3041,6 +3041,7 @@ namespace PSXRacing.EditorTools
             TestNoDeletedMeshes();
             TestPizzaCounter();
             TestPaintShop();
+            TestPaintMix();   // paint-1224: LifeSimSelfTest.PaintMix.cs
             TestYardWrecks();
             TestDisclosedProblems();
         }

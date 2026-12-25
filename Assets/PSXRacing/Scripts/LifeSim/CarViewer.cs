@@ -247,6 +247,7 @@ namespace PSXRacing.LifeSim
             tex.SetPixels32(new[] { new Color32(150, 152, 156, 255), new Color32(120, 30, 26, 255) });
             tex.Apply(false);
             brakeMaterial.mainTexture = tex;
+            PaintMix.Clear(brakeMaterial);
             PSXTexDecode.Stamp(brakeMaterial);
             return brakeMaterial;
         }
@@ -318,6 +319,7 @@ namespace PSXRacing.LifeSim
         void OnDestroy()
         {
             ReleaseStudioTargets();
+            if (mixMat != null) { if (Application.isPlaying) Destroy(mixMat); else DestroyImmediate(mixMat); }
             if (cam != null) cam.targetTexture = null;
             if (rt == null) return;
             rt.Release();
@@ -569,8 +571,7 @@ namespace PSXRacing.LifeSim
             shownSkin = skin;
             Shown = def;
 
-            var mat = def.SkinCount > 0
-                ? def.skinMaterials[Mathf.Clamp(skin, 0, def.SkinCount - 1)] : null;
+            var mat = PaintMix.Live(def, skin, ref mixMat);   // a baked livery, or a mixed colour (paint-1224)
             var wheelMat = def.wheelMaterial != null ? def.wheelMaterial : mat;
             var donor = string.IsNullOrEmpty(wheelKey) || wheelKey == def.key ? null : CarModelLibrary.Load(wheelKey);
             if (donor != null && donor.wheelMesh == null) donor = null;
@@ -650,6 +651,18 @@ namespace PSXRacing.LifeSim
 
         /// <summary>The turntable's body (tests and the picture tools).</summary>
         public Renderer BodyRenderer => bodyRenderer;
+
+        Material mixMat;
+        /// <summary>PAINT MIX (paint-1224): the car on the turntable in another mixed colour, at once: a slider being dragged
+        /// changes two numbers of the one material its body and its panels wear. False: it wears a baked livery (or
+        /// nothing) and has to be dressed first (<see cref="ShowOwned"/>).</summary>
+        public bool Repaint(int skin)
+        {
+            if (Shown == null || mixMat == null || !PaintMix.IsMix(skin) || !PaintMix.IsMix(shownSkin) || !PaintMix.Can(Shown)) return false;
+            shownSkin = skin;
+            PaintMix.Live(Shown, skin, ref mixMat);
+            return true;
+        }
         /// <summary>The turntable's wheels, FL FR RL RR (tests and the picture tools).</summary>
         public Renderer WheelRenderer(int i) => wheelRenderers[Mathf.Clamp(i, 0, 3)];
         /// <summary>The turntable's own 320 x 200 frame (the picture tools).</summary>

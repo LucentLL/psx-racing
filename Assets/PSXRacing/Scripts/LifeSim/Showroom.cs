@@ -119,6 +119,7 @@ namespace PSXRacing.LifeSim
         /// then prints nothing rather than inventing one.</summary>
         public static string PaintName(CarModelDef def, int skin)
         {
+            if (PaintMix.IsMix(skin)) return PaintMix.NameOf(skin);   // paint-1224
             if (def == null || def.skinNames == null || skin < 0 || skin >= def.skinNames.Length) return null;
             string raw = def.skinNames[skin];
             if (string.IsNullOrEmpty(raw)) return null;
