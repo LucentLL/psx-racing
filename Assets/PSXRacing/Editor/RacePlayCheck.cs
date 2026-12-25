@@ -824,6 +824,15 @@ namespace PSXRacing.EditorTools
             RacePlayCheck.Note(causes.Summary());
             RacePlayCheck.Note(causes.Flights());
             RacePlayCheck.Note(roadHits.Summary()); roadHits.End();
+            // DOOR TO DOOR IS NO CRASH (PSX_CAR_RUB): the same scrapes billed by the old and by the new rule, rivals and the player's car
+            float co = 0f, cn = 0f, cs = 0f, wo = 0f, wn = 0f, ws = 0f; string his = "";
+            foreach (var c in rm.allCars)
+            {
+                var r = c != null ? c.GetComponent<CollisionResponder>() : null; if (r == null) continue;
+                co += r.RubCarOld; cn += r.RubCarNew; cs += r.RubCarS; wo += r.RubWallOld; wn += r.RubWallNew; ws += r.RubWallS;
+                if (c == rm.playerCar) his = $"; the player's car alone: against cars {r.RubCarS:0.0} s, {r.RubCarOld:0.00} -> {r.RubCarNew:0.00}, against walls {r.RubWallS:0.0} s, {r.RubWallOld:0.00} -> {r.RubWallNew:0.00}";
+            }
+            RacePlayCheck.Note($"SCRAPES billed old -> new (this race counts the {(CollisionResponder.RubOn ? "new" : "old")} way): against cars {cs:0.0} s, {co:0.0} -> {cn:0.0}; against walls and rails {ws:0.0} s, {wo:0.0} -> {wn:0.0}{his}");
             RacePlayCheck.Note(TilesLine());
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);

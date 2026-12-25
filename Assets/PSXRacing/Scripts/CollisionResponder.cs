@@ -67,6 +67,7 @@ namespace PSXRacing
         public static bool TraceStayOn = false;
 #endif
         [System.NonSerialized] public System.Collections.Generic.Dictionary<string, float> StayDamageBy;
+        [System.NonSerialized] public float RubCarOld, RubCarNew, RubCarS, RubWallOld, RubWallNew, RubWallS;
         /// <summary>The three largest shares of the scrape damage (dev).</summary>
         public string StayDamageTop()
         {
@@ -447,6 +448,18 @@ namespace PSXRacing
             // (traffic faults 11-30) dev: what a car's damage total came from (a rival retired on 'worst hit 0.0')
             if (TraceStayOn)
             {
+                // (12-25) the same scrape billed both ways at once, whichever way counts: against cars, and against walls and rails
+                if (!underRoad)
+                {
+                    float was0 = 0.06f * tanSpeed * Time.fixedDeltaTime, now0 = 0.06f * tanSpeed * Time.fixedDeltaTime;
+                    if (c.rigidbody != null && !c.rigidbody.isKinematic)
+                    {
+                        Vector3 sl = v - c.rigidbody.linearVelocity;
+                        now0 = 0.06f * Mathf.Min(tanSpeed, (sl - Vector3.Project(sl, n)).magnitude) * Time.fixedDeltaTime;
+                        RubCarOld += was0; RubCarNew += now0; RubCarS += Time.fixedDeltaTime;
+                    }
+                    else { RubWallOld += was0; RubWallNew += now0; RubWallS += Time.fixedDeltaTime; }
+                }
                 if (StayDamageBy == null) StayDamageBy = new System.Collections.Generic.Dictionary<string, float>();
                 string key = (c.rigidbody != null && c.rigidbody.GetComponent<CarController>() != null ? "car " : c.rigidbody != null ? "body " : "static ") +
                              (c.collider != null ? c.collider.name : "?") + (underRoad ? " (under the road)" : "");

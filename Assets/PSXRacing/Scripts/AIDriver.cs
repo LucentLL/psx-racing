@@ -3213,8 +3213,7 @@ namespace PSXRacing
                 }
             }
             bool left = !float.IsNegativeInfinity(lo), right = !float.IsPositiveInfinity(hi);   // a rival on its left / right
-            Leaning(left && loGap < hiGap ? loCar : hiCar, Mathf.Min(loGap, hiGap), loGap < hiGap ? loZ : hiZ, right && hiGap <= loGap, v, ref throttleLift, ref trafficBrake);
-            if (!left && !right) return;
+            if (!left && !right) { leanT = Mathf.Max(0f, leanT - 2f * Time.fixedDeltaTime); leanGive = 0f; return; }
             float room = Mathf.Max(roadHalf - TarmacKeepM, 0.3f);
             float line = lineOffset + wanted, to;
             bool noRoom = false; float zOf = 0f, gap = 9f;
@@ -3236,6 +3235,7 @@ namespace PSXRacing
                 // the oncoming guard's business below: out left of a car, with something coming, it drops in behind
                 if (right && to < line) { alongsideHold = true; alongsideZ = hiZ; }
             }
+            Leaning(loGap < hiGap ? loCar : hiCar, Mathf.Min(loGap, hiGap), loGap < hiGap ? loZ : hiZ, hiGap <= loGap, left && right, me, room, v, ref wanted, ref slew, ref throttleLift);
             // NO ROOM for two: the car whose nose is behind (level: the one on the left) gives way, the harder the nearer.
             // The one in front keeps its foot in and its line.
             if (noRoom && v > DropBehindMinMps && (zOf > 0.4f || (zOf > -0.4f && right)))
@@ -3248,13 +3248,14 @@ namespace PSXRacing
         /// <summary>DOOR TO DOOR (12-25): the rule above lets the car in front keep its foot in, for the other one gives way - but the
         /// player's car follows no rule, and a Supra leaned on it for 25 s at 90 mph, both noses level, until the scraping had it
         /// out of the race. So a touch that lasts ends: between two rivals the one behind drops back after LeanS; beside a car
-        /// that does not give way this one does, nose ahead or not, after LeanPlayerS - off the gas, no more: it stays in the race
-        /// for the place and comes back at him.</summary>
-        const float LeanGapM = 0.15f, LeanS = 0.8f, LeanPlayerS = 1.6f, LeanGiveS = 1.4f;
+        /// that does not give way this one does, nose ahead or not, after LeanPlayerS. It MOVES OVER, a foot or two, away from the
+        /// car it touches and never toward it or into a third one; only where the road has no room left for that does it ease off
+        /// the gas, and only until the two are apart. It stays in the race for the place.</summary>
+        const float LeanGapM = 0.15f, LeanS = 0.8f, LeanPlayerS = 1.6f, LeanGiveS = 1.4f, LeanOverM = 0.6f, LeanRoomM = 0.3f, LeanApartM = 0.35f;
         float leanT, leanGive;
         /// <summary>For the harness: touches that lasted and were ended this way.</summary>
         public int LeansEnded { get; private set; }
-        void Leaning(CarController o, float gap, float z, bool onRight, float v, ref float throttleLift, ref float trafficBrake)
+        void Leaning(CarController o, float gap, float z, bool onRight, bool both, float me, float room, float v, ref float wanted, ref float slew, ref float throttleLift)
         {
             float dt = Time.fixedDeltaTime;
             bool touch = o != null && gap < LeanGapM && Mathf.Abs(z) < 2f * CarHalfLenM && v > DropBehindMinMps;
@@ -3268,8 +3269,16 @@ namespace PSXRacing
             }
             if (leanGive <= 0f) return;
             leanGive -= dt;
-            throttleLift = 1f;
-            if (z > 0f) trafficBrake = Mathf.Max(trafficBrake, 0.15f);
+            if (gap > LeanApartM) { leanGive = 0f; return; }
+            float over = Mathf.Clamp(me + (onRight ? -LeanOverM : LeanOverM), -room, room);
+            bool canMove = !both && (onRight ? me - over : over - me) > LeanRoomM;
+            if (canMove)
+            {
+                float line = lineOffset + wanted;
+                wanted = (onRight ? Mathf.Min(line, over) : Mathf.Max(line, over)) - lineOffset;
+                slew = Mathf.Max(slew, AvoidSlew);
+            }
+            else throttleLift = 1f;
             SideGaveS += dt;
         }
 
