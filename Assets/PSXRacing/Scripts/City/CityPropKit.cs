@@ -109,7 +109,7 @@ namespace PSXRacing.City
             for (int k = 0; k < Names.Length; k++)
             {
                 if (k >= BldgFirst && !BldgOn) continue;
-                var go = Resources.Load<GameObject>(ResourceDir + Names[k]);
+                var go = PSXTexDecode.LoadPrefab(ResourceDir + Names[k]);
                 if (go == null) continue;
                 var kit = new Kit();
                 foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
