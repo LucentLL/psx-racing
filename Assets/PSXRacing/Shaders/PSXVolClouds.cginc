@@ -443,7 +443,7 @@ float4 VolMarchCalm(float3 dir, float jitter)
         float3 pw = o + dir * t;
         float alt = length(pw) - 6360e3;
         float2 xz = _PSXVolEye.xz + dir.xz * t;
-        VolColumn c = VolColumnAt(xz);
+        VolColumn c = VolColumnFrom(xz, xz, 320.0, 1.0);     // (one level smoother: the field's 180 m cells drew ribs too)
         if (c.cov <= 0.0 && _PSXVolCov.z <= 0.0) { t += ds * 2.0; continue; }   // clear air: stride
         float hf;
         // Read a little beside its place, by the billows' own noise: the body's finest layer is regular in places and stood there as
@@ -451,8 +451,8 @@ float4 VolMarchCalm(float3 dir, float jitter)
         float2 qd = (xz + _PSXVolWind.xy + _PSXVolBits.xy) * (1.0 / VOL_DETAIL_TILE);
         float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolBits.z) * (1.0 / VOL_DETAIL_TILE), qd.y, max(log2(t * (1.0 / 9000.0)), 0.0))).r;
         float3 off = float3(0.55, 0.95, -0.35) * ((det - 0.5) * _PSXVolBody.w * (1.0 - saturate(_PSXVolCov.z)));
-        // (THE FORM IS TODAY'S: its lumps are neither melted, nor softened in the distance, nor faded where they stand out of their
-        // heap. Each of the three made balloons of the heaps, the last one most: seen in the game, 12-25)
+        // (THE FORM IS TODAY'S: its lumps are neither softened in the distance nor faded where they stand out of their heap, and
+        // melted by less than a level. Each of the three made balloons of the heaps, the fade most: seen in the game, 12-25)
         float soft = _PSXVolBits.w;
         float d = VolDensity(c, alt, VolShapeCalm(xz + off.xz, alt + off.y, soft, 1.0), hf);
         float detFade = 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / (VOL_DETAIL_FAR - VOL_DETAIL_NEAR)));
