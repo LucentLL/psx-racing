@@ -56,7 +56,7 @@ namespace PSXRacing
                 WriteForHim();
                 // (the rest of an evening's checks, if there is time: 25 minutes are the whole run's)
                 if (Time.realtimeSinceStartup - began < 600f) yield return Part("the lap", MixTwo(Venues[0])); else Say("the lap with the race AI: left out, no time");
-                Say("exceptions in the whole run: " + threw); Check(threw == 0, "no exception");
+                Say("exceptions in the whole run: the game's " + threw + ", the editor's own " + others); Check(threw == 0, "no exception in the game");
             }
             else if (mix == "1") yield return MixTwo(Venues[0]);
             else for (int i = 0; i < Venues.Length; i++) yield return Drive(Venues[i], i == 0);
@@ -67,11 +67,16 @@ namespace PSXRacing
         }
 
         // an exception ends a coroutine without a word: said here, and the run ends by itself instead of standing there
-        static float quiet, began; static int threw;
+        static float quiet, began; static int threw, others;
         IEnumerator Part(string what, IEnumerator e) => SoundsJudge.Safe(e, x => Check(false, what + " broke off: " + x.GetType().Name + ": " + x.Message + " " + (x.StackTrace ?? "").Split('\n')[0].Trim()));
-        void OnEnable() { quiet = 0f; threw = 0; began = Time.realtimeSinceStartup; Application.logMessageReceived += Threw; }
+        void OnEnable() { quiet = 0f; threw = others = 0; began = Time.realtimeSinceStartup; Application.logMessageReceived += Threw; }
         void OnDisable() { Application.logMessageReceived -= Threw; }
-        static void Threw(string what, string stack, LogType t) { if (t == LogType.Exception && threw++ < 6) Say("EXCEPTION " + what + " | " + stack.Replace("\n", " | ")); }
+        static void Threw(string what, string stack, LogType t)
+        {
+            if (t != LogType.Exception) return;
+            bool ours = stack.Contains("PSXRacing."); if (ours) threw++; else others++;   // (the editor's own search index throws one at each start)
+            if (threw + others <= 8) Say((ours ? "EXCEPTION " : "an exception of the editor's own: ") + what + " | " + stack.Replace("\n", " | "));
+        }
         void Update()
         {
             quiet += Mathf.Min(Time.unscaledDeltaTime, 2f); if (quiet < 240f) return;   // (a stage that loads for minutes is one frame)
@@ -436,7 +441,7 @@ namespace PSXRacing
             float d = Vector3.Distance(s.transform.position, ear.position), far = s.rolloffMode == AudioRolloffMode.Linear ? 1f - Mathf.InverseLerp(s.minDistance, s.maxDistance, d) : Mathf.Min(1f, s.minDistance / Mathf.Max(0.01f, d));
             return Mathf.Lerp(1f, far, s.spatialBlend);
         }
-        void Listen() { var l = FindAnyObjectByType<AudioListener>(); ear = l != null ? l.transform : car.transform; }
+        void Listen() { ear = car.transform; foreach (var l in FindObjectsByType<AudioListener>()) if (l.isActiveAndEnabled) { ear = l.transform; break; } }
 
         readonly List<SoundsJudge.Row> rows = new List<SoundsJudge.Row>();
         readonly Dictionary<string, float> lever = new Dictionary<string, float>(), leverOld = new Dictionary<string, float>();
