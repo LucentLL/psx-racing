@@ -2001,9 +2001,8 @@ Shader "PSX/Lit"
             // Shopfronts take it too: a lit shop window is the goods in it.
             #define WIN_DETAIL_LO      0.50   // glow over a black texel, as a share of the flat glow
             #define WIN_DETAIL_HI      1.50   // glow over a white texel
-            #define WIN_HD_C03         1.27   // (street5) a lit window of the HD column 3 against the old sheet's: 0.95 / 0.75 (panes.py's mean of
-            #define WIN_HD_C04         2.00   // "detail" over the lit panes), 1.10 / 0.54,
-            #define WIN_HD_C08         1.65   // 0.87 / 0.52; column 15 is brighter than the old one already (0.51, 0.36)
+            #define WIN_HD_C04         2.00   // (street5) a lit window of the HD column against the old sheet's (the mean of "detail" over the lit
+            #define WIN_HD_C08         1.65   // panes): 1.10 / 0.54, 0.87 / 0.52; column 15 is brighter than the old one already (0.51, 0.36)
             // A LIT WINDOW IS A DIM LIGHT SOURCE (review, 2026-09-29): its
             // share of the emitter mask is scaled into the LOW band of the
             // alpha (0..WIN_EMIT). PSX/Lens's dirt only takes the band above
@@ -3028,7 +3027,7 @@ Shader "PSX/Lit"
                         hdOff = 0.0;
                         // (street5 12-25) the new sheets' glass is dark by day, as glass is, and the lit window takes its light from the
                         // picture: brick flats would shine half as bright at night as today's. Their lit panes' mean over the old sheet's
-                        facLitK = facCol < 2.5 ? 1.0 : facCol < 3.5 ? WIN_HD_C03 : facCol < 4.5 ? WIN_HD_C04 : (facCol > 7.5 && facCol < 8.5) ? WIN_HD_C08 : 1.0;
+                        facLitK = facCol < 3.5 ? 1.0 : facCol < 4.5 ? WIN_HD_C04 : (facCol > 7.5 && facCol < 8.5) ? WIN_HD_C08 : 1.0;
                     }
                   #endif
                 }
@@ -4887,15 +4886,21 @@ Shader "PSX/Lit"
                     glass = lerp(glass, 1.0, fstGlassW) * (1.0 - max(fstMetalW, fstStoneW));
                     metal = lerp(lerp(metal, 1.0, fstMetalW), 0.0, fstStoneW) * (1.0 - fstGlassW);
                     // ...and each pane its own tilt: its own piece of the sky
-                    float3 Np = N;
+                    float3 Nm = N;
+                  #ifdef PSX_HD
+                    // (street5 12-25) a pane is flat: at its rim the HD normal still leans with the frame's edge (60 degrees), and the sky in
+                    // that one texel was a jagged white line round every pane. The punched columns alone; the curtain walls as they were
+                    if (facArr > 0.5 && facCol > 2.5) Nm = Ngeo;
+                  #endif
+                    float3 Np = Nm;
                     {
-                        float3 tw = float3(N.z, 0.0, -N.x);
+                        float3 tw = float3(Nm.z, 0.0, -Nm.x);
                         float tl = dot(tw, tw);
                         tw = tl > 1e-6 ? tw * rsqrt(tl) : float3(1, 0, 0);
-                        Np = normalize(N + (tw * paneTilt.x + float3(0, paneTilt.y, 0)) * glass);
+                        Np = normalize(Nm + (tw * paneTilt.x + float3(0, paneTilt.y, 0)) * glass);
                     }
 
-                    float ndv = saturate(dot(N, V));
+                    float ndv = saturate(dot(Nm, V));
                     float fres = pow(1.0 - ndv, 5.0);
                     float3 Rf = reflect(-V, Np);
                     float3 env = FacadeEnv(Rf, PSXAdaptGain(), max(facYF, 0.0) * WIN_STOREY_M) * lerp(1.0, facAO, FST_AO_ENV);

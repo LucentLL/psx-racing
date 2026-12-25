@@ -56,8 +56,9 @@ namespace PSXRacing
 
         /// <summary>STREET5 (2026-12-25): the Charlotte BUILDING sets (Codex's Charlotte_Street_R5, staged by tools/street5-kit.ps1 into
         /// StoreGen/Street5HD), the ones the LAB row "bldgmat" puts on and takes off together (<see cref="TextureHD.BuildingsHD"/>):
-        /// a house's siding, sashes and doors, its shingles, the facade atlas's column 7 (stone and metal) and its columns 3 (office
-        /// precast), 4 and 8 (brick) and 15 (render). The glass columns (c00 - c02, 2026-11-11) are not among them.</summary>
+        /// a house's siding, sashes and doors, its shingles, the facade atlas's column 7 (stone and metal) and its columns 4 and 8 (brick)
+        /// and 15 (render). The glass columns (c00 - c02, 2026-11-11) are not among them; column 3 stays today's tan brick (the kit's was
+        /// gray concrete: another building).</summary>
         public static readonly string[] BuildingKeys = { "city_house_detail", "city_house_shingle", FacadePartsKey };
         public const int BuildingColsFrom = 3;
         public static bool IsBuildingKey(string key) => System.Array.IndexOf(BuildingKeys, key) >= 0;

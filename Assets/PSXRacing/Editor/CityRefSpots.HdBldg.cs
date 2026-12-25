@@ -280,7 +280,7 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(to); int n = 0; var sb = new StringBuilder("imported: ");
             var names = new List<string>();
             foreach (var k in TextureHDMap.BuildingKeys) foreach (var x in new[] { "", TextureHD.NormalSuffix, TextureHD.RoughSuffix, TextureHD.AOSuffix }) names.Add(k + x);
-            foreach (int c in new[] { 3, 4, 8, 15 }) foreach (var x in new[] { "", TextureHD.NormalSuffix, "_mask" }) names.Add(TextureHDMap.FacadeColPrefix + c.ToString("00") + x);
+            foreach (int c in new[] { 4, 8, 15 }) foreach (var x in new[] { "", TextureHD.NormalSuffix, "_mask" }) names.Add(TextureHDMap.FacadeColPrefix + c.ToString("00") + x);
             foreach (var name in names)
             {
                 var t = AssetDatabase.LoadAssetAtPath<Texture2D>(TextureHD.EditorSrcRoot + name + ".png");

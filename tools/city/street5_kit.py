@@ -7,13 +7,14 @@ WHY A GRADE. The city tints every wall and roof by its vertex color OVER the mea
 facade_atlas.py: column 7 is a neutral grey of 0.5 linear, so a building's ground floor takes the building's own stone). R5's stone is
 beige at 0.38, its metal 0.37, its brick redder and flatter than the brick the city was tuned on. So:
   c04, c08   the brick in today's hue, brightness and course contrast (the cure of tools/uptown_kit_tune.py), windows as Codex drew them
-  c15        the render's wall graded until the whole tile has the mean the tints are made for; c03 (precast, the city's
-             offices) as Codex drew it but for the furniture of a home behind the glass
+  c15        the render's wall graded until the whole tile has the mean the tints are made for
+  c03        NOT in the kit: today's is tan brick with air conditioners and lamps, R5's grey concrete - another building. It is only
+             read here, for the clean piece of plaster that c15 is drawn on
   parts      stone, metal and louvers each a neutral grey, linear mean 0.5, the stains out that repeated every 2 m; every second stone joint closed (0.5 m tiles -> 1 m panels,
              as on the stone bases of Sixth Street)
   houses     siding, trim and shingles at today's mean color; the shingles with slots you can see and a shade of its own for
              every tab, so that the roof is not flat stripes from the road
-Normal, roughness, AO and glass maps are Codex's own (the closed joints aside). The Enhanced files are the graded HD ones averaged down
+Normal, roughness, AO and glass maps are Codex's own (the closed joints and the rims of the panes aside). The Enhanced files are the graded HD ones averaged down
 (columns 1024 x 2048 -> 256 x 512 into a copy of Core_cityatlas, houses 4096 -> 2048), so both tiers have one color.
 Needs numpy and Pillow."""
 import argparse, os, shutil, warnings
@@ -67,28 +68,15 @@ def wall(c, l, glass):    # the wall graded until the whole tile has the mean th
     r = np.clip(l * (1 + (k - 1) * w), 0, .92)
     print(f"  c{c:02d}: wall mean sRGB {say8(l[far].mean(0))} -> {say8(r[far].mean(0))}; whole tile linear {np.round(l.reshape(-1, 3).mean(0), 3)} -> {np.round(r.reshape(-1, 3).mean(0), 3)} (the city's table {np.round(want, 3)})"); return r
 PANELS = {3: ((337, 678, 1020), (505, 1017, 1529, 2041)), 15: ((253, 509, 765, 1021), tuple(range(253, 2048, 256)))}     # where the joints are, x and y
-ROOMS = [(32, 303, 318, 377), (376, 495, 120, 377), (712, 986, 236, 377), (32, 298, 632, 921), (376, 642, 702, 921), (720, 976, 804, 921),       # below the blinds,
-         (40, 306, 1314, 1433), (376, 642, 1312, 1433), (712, 978, 1152, 1433), (720, 978, 1782, 1953)]                                      # x0 x1 y0 y1 of 1024 x 2048
-def calm(l, glass):
-    """Column 3 is the city's precast for offices and public buildings, and behind R5's glass stand table lamps, a striped sofa, a bookcase and
-    dining tables with chairs. The rooms go out of focus (a hand's width and more: a dark room, no furniture); the blinds and the
-    sky in the glass stay."""
-    r = l.copy(); y = l @ LUM; g = glass > 100; n = 0; v = np.arange(len(l))[:, None]
-    for x0, x1, y0, y1 in ROOMS:
-        a = l[y0:y1, x0:x1]; q = g[y0:y1, x0:x1]; dark = y[y0:y1, x0:x1] < .16; b, c = a * (q & dark)[..., None], (q & dark)[..., None].astype(np.float32)
-        k = q & (dark | (v[y0:y1] > y0 + 14)); w = k[..., None].astype(np.float32)                    # (a blind's own edge stays, a cord ends with it)
-        for _ in range(3): b, c = soft(b, 26), soft(c, 26)
-        f = np.where(c > 1e-3, b / np.maximum(c, 1e-3), a); fine = a - soft(a, 2); e = soft(soft(w, 1), 1) * w
-        r[y0:y1, x0:x1] = np.clip(a * (1 - e) + (f + .35 * np.clip(fine, -.004, .004)) * e, 0, 1); n += k.sum()
-    print(f"  c03: {len(ROOMS)} rooms without furniture, {n / glass.size:.1%} of the tile"); return r
-def soft(a, r):           # a box blur that ends at the edges (a window, not a tile)
-    a = np.pad(a.astype(np.float64), ((r, r), (r, r), (0, 0))); h, w = a.shape[:2]
-    for ax in (0, 1):
-        c = np.concatenate([np.zeros_like(np.take(a, [0], ax)), a.cumsum(ax)], ax); n = a.shape[ax]; i = np.arange(n)
-        a = np.take(c, np.minimum(i + r + 1, n), ax) - np.take(c, np.maximum(i - r, 0), ax)
-    return (a[r:h - r, r:w - r] / (2 * r + 1) ** 2).astype(np.float32)
+def flat_rims(n, glass):
+    """The outermost pixel of every pane leaned 60 degrees with the edge of its frame (a normal map is made by differences between neighbors):
+    in the game that one pixel mirrored another piece of the sky, a white line round the glass. A pane is flat to its edge."""
+    g = glass > 127; inner = g.copy()
+    for d in (1, 2):
+        for ax in (0, 1): inner &= np.roll(g, d, ax) & np.roll(g, -d, ax)
+    rim = g & ~inner; r = n.copy(); r[rim] = (127.5, 127.5, 255); return r
 def panels(maps, glass, xs, ys, seed, scar, P=None):
-    """R5 drew column 3 and 15 over ONE 512 px piece of plaster: the same stains and the same half-moon scar on every floor. A precast panel ends at
+    """R5 drew columns 3 and 15 over ONE 512 px piece of plaster: the same stains and the same half-moon scar on every floor. A precast panel ends at
     its joints, so each gets its own cut of that plaster and no seam can show. The plaster = the middle value of its eight copies."""
     l = maps[""]; H, W = l.shape[:2]; T = 512; y = l @ LUM; rng = np.random.default_rng(seed)
     ro = maps["_rough"][..., 0]; m1 = box(ro[..., None], 2)[..., 0]; sd = np.sqrt(np.maximum(box((ro * ro)[..., None], 2)[..., 0] - m1 ** 2, 0))
@@ -227,12 +215,16 @@ if __name__ == "__main__":
     plaster = None
     for c in (3, 4, 8, 15):
         k = f"city_facade_c{c:02d}"; n = rd(P(k)); l = lin(n)
-        r = brick(c, l, n) if c in (4, 8) else wall(c, l, grey(P(k, "_glass"))) if c == 15 else calm(l, grey(P(k, "_glass")))     # (c03, the wall as it is: Codex's grey precast is 12 % off in red only; graded to the old tan brick it was pink plaster)
+        if c == 3:                                                                         # (today's brick stays: read for the plaster alone)
+            maps = {"": l}; maps.update({m: np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32) for m in ("_normal", "_rough")})
+            plaster = panels(maps, grey(P(k, "_glass")), *PANELS[c], 5 * c, (405, 470, 225, 300))[1]; continue
+        r = brick(c, l, n) if c in (4, 8) else wall(c, l, grey(P(k, "_glass")))
         for m in ("_normal", "_rough", "_ao", "_glass"): shutil.copyfile(P(k, m), O(k, m))
         if c in PANELS:
             maps = {"": r}; maps.update({m: np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32) for m in ("_normal", "_rough")})
             maps, plaster = panels(maps, grey(P(k, "_glass")), *PANELS[c], 5 * c, (405, 470, 225, 300), plaster); r = maps[""].astype(np.float32)
             Image.fromarray(np.uint8(np.clip(maps["_normal"] + .5, 0, 255))).save(O(k, "_normal"), compress_level=3); Image.fromarray(np.uint8(np.clip(maps["_rough"][..., 0] + .5, 0, 255))).save(O(k, "_rough"))
+        q = np.asarray(Image.open(O(k, "_normal")).convert("RGB")).astype(np.float32); Image.fromarray(np.uint8(flat_rims(q, grey(P(k, "_glass"))) + .5)).save(O(k, "_normal"), compress_level=3)
         wr(O(k), r); atlas[:, c * 256:c * 256 + 256] = cell(c, down(r, 4, 4))
     k = "city_facade_parts"; maps = {"": lin(rd(P(k)))}
     for m in ("_normal", "_rough", "_ao"): maps[m] = np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32)

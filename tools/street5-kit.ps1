@@ -1,5 +1,5 @@
-# STREET5 KIT (street5-1225): Codex's Charlotte_Street_R5 (house siding and shingles, the facade atlas's columns 3, 4, 8, 15 and its
-# stone and metal column 7), Default set only. The art stays out of this public repository: everything lands in gitignored folders, and
+# STREET5 KIT (street5-1225): Codex's Charlotte_Street_R5 (house siding and shingles, the facade atlas's columns 4, 8, 15 and its
+# stone and metal column 7; its column 3 is left out, today's tan brick stays), Default set only. The art stays out of this public repository: everything lands in gitignored folders, and
 # a project without the kit builds and runs with the old walls (LAB "BUILDINGS: NEW MATERIALS" then says NOT IN THIS BUILD).
 #
 #   -Make           makes the kit out of the art package (tools/city/street5_kit.py: color corrections, both tiers; about 75 s; needs
@@ -16,7 +16,7 @@ param(
     [string]$Art = "$env:USERPROFILE\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Environment_HD\Candidates\Charlotte_Street_R5"
 )
 $ErrorActionPreference = "Stop"
-$sets = @("city_house_detail", "city_house_shingle", "city_facade_parts", "city_facade_c03", "city_facade_c04", "city_facade_c08", "city_facade_c15")
+$sets = @("city_house_detail", "city_house_shingle", "city_facade_parts", "city_facade_c04", "city_facade_c08", "city_facade_c15")
 $hd = @(foreach ($s in $sets) { foreach ($m in "", "_normal", "_rough", "_ao") { "${s}_overhaul1_hd$m.png" }; if ($s -match "_c\d\d$") { "${s}_overhaul1_hd_glass.png" } })
 $enh = @("Core_cityatlas.png", "city_house_detail.png", "city_house_shingle.png")
 if ($Make) {
@@ -37,5 +37,8 @@ foreach ($p in $pairs) {
     $a = Get-Item -LiteralPath $p[0]; $b = Get-Item -LiteralPath $to -ErrorAction SilentlyContinue
     if ($null -eq $b -or $b.Length -ne $a.Length -or $b.LastWriteTimeUtc -ne $a.LastWriteTimeUtc) { Copy-Item -LiteralPath $p[0] $to -Force }
 }
+# a set that has left the kit since this project was staged: put aside, not deleted (the import reads *_overhaul1_hd.png alone)
+foreach ($f in @(Get-ChildItem "$Dest\StoreGen\Street5HD\*_overhaul1_hd*.png" -ErrorAction SilentlyContinue)) {
+    if ($hd -notcontains $f.Name) { Move-Item -LiteralPath $f.FullName "$($f.FullName).out" -Force; Write-Host "  put aside: $($f.Name)" } }
 if ($Remove) { Write-Host "STREET5 OK the kit is out of $Dest"; exit 0 }
 Write-Host "STREET5 OK the kit is in ${Dest}: $($hd.Count) HD files, $($enh.Count) Enhanced"
