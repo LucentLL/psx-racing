@@ -91,7 +91,7 @@ namespace PSXRacing.EditorTools
                     if (!mc.Raycast(new Ray(from, (ct.point - from).normalized), out var h, 1.2f)) continue;
                     var tri = mc.sharedMesh.triangles; var vs = mc.sharedMesh.vertices; int f = h.triangleIndex * 3; if (f < 0 || f + 2 >= tri.Length) continue;
                     var m = mc.transform; Vector3 A = m.TransformPoint(vs[tri[f]]), B = m.TransformPoint(vs[tri[f + 1]]), C = m.TransformPoint(vs[tri[f + 2]]);
-                    sb.Append($"\n        face there: ({A.x:0.00} {A.y:0.00} {A.z:0.00}) ({B.x:0.00} {B.y:0.00} {B.z:0.00}) ({C.x:0.00} {C.y:0.00} {C.z:0.00}) normal ({h.normal.x:0.00}, {h.normal.y:0.00}, {h.normal.z:0.00})");
+                    sb.Append($"\n        face there (triangle {h.triangleIndex} of {c.collider.name}): ({A.x:0.00} {A.y:0.00} {A.z:0.00}) ({B.x:0.00} {B.y:0.00} {B.z:0.00}) ({C.x:0.00} {C.y:0.00} {C.z:0.00}) normal ({h.normal.x:0.00}, {h.normal.y:0.00}, {h.normal.z:0.00})");
                     break;
                 }
             }
