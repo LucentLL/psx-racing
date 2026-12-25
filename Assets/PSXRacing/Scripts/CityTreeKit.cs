@@ -97,18 +97,27 @@ namespace PSXRacing
 
         static CityTreeKit cached;
         static bool tried;
+        static ResourceRequest request;
+
+        /// <summary>(skyline 12-24) Ask for the kit ahead, on the loading thread: a second and more of meshes, materials and
+        /// textures that <see cref="Get"/> otherwise reads in the frame the first tree stands up in.</summary>
+        public static void Request() { if (cached == null && !tried && request == null) request = Resources.LoadAsync<CityTreeKit>(ResourcePath); }
+        /// <summary>Asked for and not here yet.</summary>
+        public static bool Arriving => request != null && !request.isDone;
 
         /// <summary>The kit, or null (no PC content in this build).</summary>
         public static CityTreeKit Get()
         {
             if (cached != null || tried) return cached;
             tried = true;
-            cached = Resources.Load<CityTreeKit>(ResourcePath);
+            cached = request != null ? request.asset as CityTreeKit : null;   // (on its way still: this waits for it)
+            request = null;
+            if (cached == null) cached = Resources.Load<CityTreeKit>(ResourcePath);
             return cached;
         }
 
         /// <summary>Forget the loaded kit (the editor rewrote it).</summary>
-        public static void Reset() { cached = null; tried = false; }
+        public static void Reset() { cached = null; tried = false; request = null; }
 
         public float CrownR(int v, int band) => crown != null && v * Bands + band < crown.Length ? crown[v * Bands + band] : 0f;
     }

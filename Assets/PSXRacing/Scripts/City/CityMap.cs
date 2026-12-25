@@ -780,7 +780,7 @@ namespace PSXRacing.City
         }
 
         /// <summary>The graph out of its file: every section, and the graph's hash checked.</summary>
-        static CityMap ReadGraph(byte[] city)
+        static System.Collections.IEnumerator ReadGraphSteps(byte[] city, Action<CityMap> done)
         {
             var map = new CityMap();
             using (var r = new BinaryReader(new MemoryStream(city)))
@@ -1129,14 +1129,17 @@ namespace PSXRacing.City
                 }
                 // the road-lines round (PSX_CITY_ROADLINES): the ways whose tags carry seven lanes take the
                 // seven-lane profile and their own line set (LineModel.LaneFit.cs) before the line model starts
+                yield return null;
                 LineModel.ApplyLaneFit(map);
                 // round D (12-08, PSX_CITY_JOINTFIX): a one-way chain's short lane-count dips and bumps taken out
                 // (LineModel.Joints.cs) before the line model reads the offsets
                 LineModel.ApplyJointFit(map, taprOff);
                 // (LANES-1, PSX_CITY_SURVEYLANES=1) the lane plan's lane drops (CityMeshes.SurveyLanes.cs)
                 if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyLanesParse(map, taprOff);   // (ROADSALL: the one switch, so a changed default turns both halves)
+                yield return null;   // (skyline 12-24: a frame of the loading screen, here and below)
                 LineModel.Init(map, taprOff);
-                if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyPlanEdges(map);   // (LANES-4) the planned pavement edges, before anything reads a width
+                yield return null;
+                if (CityMeshes.SurveyLanesOn) { var plan = CityMeshes.SurveyPlanEdges(map); while (plan.MoveNext()) yield return null; }   // (LANES-4) the planned pavement edges, before anything reads a width
                 // roads pass L8: the turning circles, the parking lots, their entrances
                 if (Has("TURN"))
                 {
@@ -1277,7 +1280,7 @@ namespace PSXRacing.City
             map.GraphHashMatches = computed == map.graphHash;
             if (!map.GraphHashMatches)
                 Debug.LogError($"[City] charlotte_city.bytes: GHSH says {map.graphHash:x8}, the graph hashes to {computed:x8} - the file is damaged or was written by a different exporter");
-            return map;
+            done(map);
         }
 
         /// <summary>The whole load of a map from its bytes, in parts: a frame of a loading screen may go between any two.</summary>
@@ -1287,7 +1290,9 @@ namespace PSXRacing.City
             // (loadheights 12-24) the solved heights the build shipped are read beside the graph
             CityHeights.Begin();
             CityHeights.Say(0.02f, "READING THE MAP");
-            var map = ReadGraph(city);
+            CityMap map = null; int gp = 0;
+            var graph = ReadGraphSteps(city, m => map = m);
+            while (graph.MoveNext()) { parseClock.Stop(); CityHeights.Say(0.115f - 0.09f / ++gp, "READING THE MAP"); yield return null; parseClock.Start(); }
             parseClock.Stop(); CityHeights.Say(0.12f, "READING THE MAP"); yield return null; parseClock.Start();
 
             // round A (12-08, PSX_CITY_MERGEFIX): the legs of every merge and split of one-way roads laid tangent to
