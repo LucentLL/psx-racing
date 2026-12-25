@@ -1367,6 +1367,14 @@ namespace PSXRacing
                 look = "The road and the curb close to the car: smooth shade. OLD: fine black dots in it, plainest at dusk and on crosswalk paint.",
                 env = new[] { "PSX_AOSMOOTH" }, members = new[] { "PerfSwitches.AOSmooth" },
             });
+            // dots-1225: the cause of the dots in shade (PerfSwitches.AOTrue, AOVariantKeep.cs)
+            Register(new LabRow
+            {
+                id = "aotrue", group = LabGroup.World, name = "SHADE WITHOUT DOTS", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "Any car, the road and walls close by, in shade: no black dots anywhere, soft dark only in corners and under things. OLD: fine dots, and everything close to the camera darker than it should be.",
+                env = new[] { "PSX_AOTRUE" }, members = new[] { "PerfSwitches.AOTrue" },
+            });
             Register(new LabRow
             {
                 id = "mirrorsharp", group = LabGroup.Cars, name = "MIRRORS: SHARP", when = LabWhen.Now, pcOnly = true,
