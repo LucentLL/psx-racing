@@ -1709,6 +1709,13 @@ namespace PSXRacing
                 look = "City races: rivals and traffic no longer brake or twitch where a road's lane count changes. From the next race.",
                 env = new[] { "PSX_LINE_EASE" }, members = new[] { "City.LineEase.On" },
             });
+            // the owner's wish of 09-27 (about half the races one rival drops out): he decides which of the two he wants
+            Register(new LabRow
+            {
+                id = "rivalerrors", group = LabGroup.Traffic, name = "RIVAL ERRORS: BRAKES TOO LATE", when = LabWhen.Now, def = () => false,
+                look = "The race's one planned error: the rival brakes too late, slides wide, loses 2 to 5 s and drives on; out only after a hard hit.",
+                env = new[] { "PSX_AI_ERRLOOK" }, members = new[] { "AIDriver.ErrorLookOn" },
+            });
             Register(new LabRow
             {
                 id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => false,

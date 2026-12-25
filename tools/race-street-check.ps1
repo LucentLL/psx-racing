@@ -10,10 +10,13 @@
 # planned driver error OFF (so every retirement is one nobody planned). Then the table: per race and in all, seconds the
 # rivals were held behind traffic, seconds off the gas for traffic (give; follow = with no line round the car),
 # lifts with a free road, times every wheel was off the pavement, unplanned retirements -
-# and what those must not be bought with: metres driven, contacts, damage.
+# and what those must not be bought with: metres driven (the field's mean, the best rival's), contacts, damage, cost.
+# The owner's own races stand first, old and new side by side: a run cut off in the middle still answers for them.
+# The planned driver error, the old one against the new (PSX_AI_ERRLOOK): every rival makes one, 35 % into the race:
+#   ... -Races "BlowingRock:LIGHT:1;LittleSwitzerland:LIGHT:2;TryonSprint:LIGHT:3" -Arms old,M -Errors 0.35
 # Sixteen races of 240 s: about 60 to 90 minutes. The sandbox needs its scenes built. It takes the sandbox's lock.
-param([string]$Races = "LittleSwitzerland:MEDIUM:1;BlowingRock:HEAVY:2;GillespieGap:MEDIUM:3;MtMitchell:MEDIUM:4;BeechGap:LIGHT:5;UptownLoop:HEAVY:1;TryonSprint:MEDIUM:2;IndependenceSprint:HEAVY:3",
-      [string]$Arms = "old,street", [int]$Seconds = 240, [double]$TimeScale = 1, [int]$MaxMinutes = 0, [string]$Out = "", [string]$Read = "")
+param([string]$Races = "UptownLoop:HEAVY:1;BlowingRock:HEAVY:2;LittleSwitzerland:MEDIUM:1;TryonSprint:MEDIUM:2;GillespieGap:MEDIUM:3;IndependenceSprint:HEAVY:3;BlueRidge:MEDIUM:4;LakeLure:LIGHT:5",
+      [string]$Arms = "old,street", [int]$Seconds = 240, [double]$TimeScale = 1, [int]$MaxMinutes = 0, [string]$Out = "", [string]$Read = "", [string]$Errors = "")
 $ErrorActionPreference = "Stop"
 $inv = [Globalization.CultureInfo]::InvariantCulture
 
@@ -23,9 +26,9 @@ function Show-Table([string]$file) {
         foreach ($m in [regex]::Matches($_, "(\w+)=(\S+)")) { $h[$m.Groups[1].Value] = $m.Groups[2].Value }
         $h })
     if ($rows.Count -eq 0) { "no STREET line in $file"; return }
-    $cols = @("heldS", "giveS", "followS", "freeLifts", "offRoad", "unplanned", "meanM", "trafficHits", "hardTrafficHits", "headOns", "carHits", "damage", "airborne", "gatheredS", "flashes", "farLines")
-    $fmt = "{0,-20}{1,-8}{2,4} {3,-7}" + (-join (4..19 | ForEach-Object { "{$_,11}" }))
-    $fmt -f (@("race", "traffic", "seed", "rules") + @("held s", "give s", "follow s", "free lifts", "off road", "unplanned", "metres", "traf hits", "...hard", "head-ons", "car hits", "damage", "airborne", "gathered", "flashes", "far lines"))
+    $cols = @("heldS", "giveS", "followS", "freeLifts", "offRoad", "unplanned", "meanM", "leadM", "trafficHits", "hardTrafficHits", "headOns", "carHits", "damage", "airborne", "gatheredS", "flashes", "farLines", "step8Ms")
+    $fmt = "{0,-20}{1,-8}{2,4} {3,-7}" + (-join (4..21 | ForEach-Object { "{$_,11}" }))
+    $fmt -f (@("race", "traffic", "seed", "rules") + @("held s", "give s", "follow s", "free lifts", "off road", "unplanned", "metres", "best m", "traf hits", "...hard", "head-ons", "car hits", "damage", "airborne", "gathered", "flashes", "far lines", "ms/step 8"))
     foreach ($r in $rows) { $fmt -f (@($r.venue, $r.traffic, $r.seed, $r.arm) + @($cols | ForEach-Object { $r[$_] })) }
     ""
     # a sum over the races every arm finished: a race one arm lost would count for nothing
@@ -34,7 +37,7 @@ function Show-Table([string]$file) {
     $whole = @($rows | Group-Object { & $key $_ } | Where-Object { @($_.Group | ForEach-Object { $_.arm } | Select-Object -Unique).Count -eq $armsSeen.Count } | ForEach-Object { $_.Name })
     foreach ($a in $armsSeen) {
         $mine = @($rows | Where-Object { $_.arm -eq $a -and $whole -contains (& $key $_) })
-        $sum = @($cols | ForEach-Object { $c = $_; $t = 0.0; foreach ($r in $mine) { $t += [double]::Parse($r[$c], $inv) }; $t.ToString("0", $inv) })
+        $sum = @($cols | ForEach-Object { $c = $_; $t = 0.0; foreach ($r in $mine) { $t += [double]::Parse($r[$c], $inv) }; if ($c -eq "step8Ms") { ($t / [Math]::Max($mine.Count, 1)).ToString("0.000", $inv) } else { $t.ToString("0", $inv) } })
         $fmt -f (@("ALL ($($mine.Count) races)", "", "", $a) + $sum)
     }
 }
@@ -44,14 +47,14 @@ if (-not $env:PSX_SANDBOX -or -not (Test-Path "$env:PSX_SANDBOX\Assets\PSXRacing
 $proj = $env:PSX_SANDBOX
 if (-not $Out) { $Out = Join-Path $proj ("race-street-" + (Get-Date -Format "MMdd-HHmm")) }
 $matrix = @(foreach ($r in ($Races -split ";")) { if ($r.Trim()) { foreach ($a in ($Arms -split ",")) { "$($r.Trim()):clear:$($a.Trim())" } } }) -join ";"
-$env:PSX_RACE_NOPLAN = "1"
+$env:PSX_RACE_NOPLAN = if ($Errors) { "" } else { "1" }
 $env:PSX_RACE_FIELD = "8"
-foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
+foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
 . "$PSScriptRoot\sandbox-lock.ps1"
 $stamp = Enter-SandboxLock -Project $proj -Me "airace2"
 try {
     "the races: $matrix"
-    & "$PSScriptRoot\race-play-check.ps1" -Matrix $matrix -Seconds $Seconds -TimeScale $TimeScale -NoWatch -MaxMinutes $MaxMinutes | Select-Object -Last 40
+    & "$PSScriptRoot\race-play-check.ps1" -Matrix $matrix -Mistake $Errors -Seconds $Seconds -TimeScale $TimeScale -NoWatch -MaxMinutes $MaxMinutes | Select-Object -Last 40
 }
 finally {
     New-Item -ItemType Directory -Force -Path $Out | Out-Null

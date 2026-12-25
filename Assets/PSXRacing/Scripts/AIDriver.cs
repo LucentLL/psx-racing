@@ -1394,7 +1394,17 @@ namespace PSXRacing
             if (path != null) nearestIdx = path.NearestIndex(transform.position);
         }
 
+        /// <summary>For the harness (CostOn): milliseconds all the drivers' steps took, and how many.</summary>
+        public static double DriveMs; public static long DriveSteps;
         void FixedUpdate()
+        {
+            if (!CostOn) { DriveStep(); return; }
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            DriveStep();
+            DriveMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; DriveSteps++;
+        }
+
+        void DriveStep()
         {
             if (path == null || path.Count == 0) return;
             float dt = Time.fixedDeltaTime;
@@ -1607,8 +1617,10 @@ namespace PSXRacing
             // A DRIVER ERROR (PlanMistake): into this corner too fast and not
             // turning enough. Before the traffic brake, which still wins - a
             // mistake is a corner overcooked, not a car driven into another.
-            bool mistake = UpdateMistake(speed, bendSpeed, bendAtM);
-            if (mistake)
+            // (PSX_AI_ERRLOOK, AIDriver.Mistake.cs: the same error as a missed braking point; its pedals are its own)
+            bool mistake = ErrorLookOn ? DriverError(dt, speed, freeSpeed, bendSpeed, bendAtM, trafficBrake, throttleLift, ref steer, ref throttle, ref brake)
+                                       : UpdateMistake(speed, bendSpeed, bendAtM);
+            if (mistake && !ErrorLookOn)
             {
                 steer *= MistakeSteer;
                 brake = 0f;

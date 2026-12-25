@@ -131,6 +131,7 @@ namespace PSXRacing.EditorTools
             AIDriver.StreetOn = street || (one && a.Contains("W"));
             AIDriver.EdgeOn = street || (one && a.Contains("E"));
             City.LineEase.On = street || (one && a.Contains("L"));
+            AIDriver.ErrorLookOn = one && a.Contains("M");   // the planned error only: never part of "street"
             // the race's line is built at its load, before the runner sets the arm again: play mode's own statics read it here
             System.Environment.SetEnvironmentVariable("PSX_LINE_EASE", City.LineEase.On ? "1" : "0");
         }
@@ -174,7 +175,7 @@ namespace PSXRacing.EditorTools
             if (current.arm != null)
             {
                 ApplyArm();
-                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}, street racers {AIDriver.StreetOn}, edge {AIDriver.EdgeOn}, line eased {City.LineEase.On}");
+                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}, street racers {AIDriver.StreetOn}, edge {AIDriver.EdgeOn}, line eased {City.LineEase.On}, errors as errors {AIDriver.ErrorLookOn}");
             }
             Seasons.Invalidate();
             string sky = HandlingPlayCheck.ApplyEnvWeather();
@@ -580,6 +581,8 @@ namespace PSXRacing.EditorTools
                         if (ai.MakingMistake && !was)
                             RacePlayCheck.Note($"MISTAKE {c.name} at {Time.time - t0:0}s, wp {rm.path.NearestIndex(c.transform.position)}, " +
                                                $"{Mathf.Abs(c.forwardSpeed) * 3.6f:0} km/h");
+                        if (was && !ai.MakingMistake && AIDriver.ErrorLookOn && ai.DebugError != null)
+                            RacePlayCheck.Note($"ERROR {c.name}: {ai.DebugError}{(ai.Retired ? " - RETIRED" : "")}");
                         wasMaking[ai] = ai.MakingMistake;
                     }
                 }
@@ -758,16 +761,16 @@ namespace PSXRacing.EditorTools
         void ReportStreet(float raced, int rivals, int retired, int unplanned)
         {
             if (streetStats == null) return;
-            float held = 0f, give = 0f, sum = 0f, dmg = 0f; int n = 0;
+            float held = 0f, give = 0f, sum = 0f, lead = 0f, dmg = 0f; int n = 0;
             foreach (var c in rm.allCars)
             {
                 if (c == null || c == rm.playerCar) continue;
                 held += stuckS.TryGetValue(c.name, out float h) ? h : 0f;
                 give += giveS.TryGetValue(c.name, out float g) ? g : 0f;
-                var p = rm.GetProgress(c); if (p != null) { sum += p.progress; n++; }
+                var p = rm.GetProgress(c); if (p != null) { sum += p.progress; lead = Mathf.Max(lead, p.progress); n++; }
                 var r = c.GetComponent<CollisionResponder>(); if (r != null) dmg += r.DamageScore;
             }
-            string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, trafficHitsRivals, hardTrafficHitsRivals, headOns,
+            string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
             line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}-";
             RacePlayCheck.Summary(line);
