@@ -96,6 +96,23 @@ namespace PSXRacing
         /// <summary>What colour rubs off the thing that was hit: a car's paint, a rail's zinc, a tree's bark, else concrete.</summary>
         public static int TintOf(Collision c)
         {
+            var col = c != null ? c.collider : null;
+            if (col == null) return 0;
+            // (asked at every step two cars press on each other: looked up once per thing and couple of seconds)
+            float now = Time.time;
+            for (int i = 0; i < tintCol.Length; i++) if (tintCol[i] == col && now >= tintAt[i] && now - tintAt[i] < 3f) return tintVal[i];
+            int v = TintRead(c);
+            tintCol[tintNext] = col; tintAt[tintNext] = now; tintVal[tintNext] = v;
+            tintNext = (tintNext + 1) % tintCol.Length;
+            return v;
+        }
+        static readonly Collider[] tintCol = new Collider[6];
+        static readonly float[] tintAt = new float[6];
+        static readonly int[] tintVal = new int[6];
+        static int tintNext;
+
+        static int TintRead(Collision c)
+        {
             Color t = new Color(0.62f, 0.60f, 0.56f);
             if (c != null && c.collider != null)
             {
