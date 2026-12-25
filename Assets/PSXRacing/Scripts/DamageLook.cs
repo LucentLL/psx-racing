@@ -658,8 +658,8 @@ namespace PSXRacing
             float fy = Mathf.Clamp(Now.hitW.y, 0.12f, 0.88f);
             Vector3 at = centre + n * 0.012f + right * (Mathf.Clamp(Now.hitW.x, -1f, 1f) * 0.75f * maxR) + up * Mathf.Lerp(minU, maxU, fy);
             float H = DamageGlass.QuadMetres(level) * 0.5f;
-            // DAMAGE-1224: a crack from an edge - the square stands with one corner in the pane's own, turned to it below
-            bool edge = level == 4, over = edge && Now.hitW.y > 0.5f;
+            // DAMAGE-1224: a crack from an edge, or a roof's web - the square stands with one corner in the pane's own, turned to it below
+            bool edge = level == 4 || level == 3 && DamageGlass.ByTouch, over = edge && Now.hitW.y > 0.5f;
             float to = Now.hitW.x > 0f ? -1f : 1f;
             if (edge) at = centre + n * 0.012f - right * (to * maxR * (over ? 0.80f : 0.97f)) + up * (over ? maxU - 0.01f : minU + 0.01f) + right * (to * H) + up * (over ? -H : H);
             crack = new GameObject("GlassCrack") { layer = ci.gameObject.layer };

@@ -155,6 +155,7 @@ namespace PSXRacing
                 // the side it rolled over has lost its window, the others with the roof
                 // (high on the pane but on it: the roof's edge stands at about 0.75 of this height, 12-25)
                 at.y = Mathf.Lerp(0.48f, 0.62f, Frac(seed * 7.3f));
+                if (stage >= 3) at = RoofCorner(x, seed);
                 Pane(ref k, 0, stage >= 3 ? Web : dv > 0f && dv < ChipBelowMps && stage < 2 ? Chip : Crack, at);
                 var top = new Vector4(Mathf.Lerp(-0.5f, 0.5f, Frac(seed * 3.1f)), 0.62f, seed, 0f);
                 if (stage >= 3 || stage == 2 && x <= 0f) Pane(ref k, 2, Shattered, top);
@@ -171,6 +172,9 @@ namespace PSXRacing
             Pane(ref k, 1, st, new Vector4(Mathf.Lerp(-0.4f, 0.4f, Frac(seed * 5.7f)), 0.6f, Frac(seed + 0.25f), 0f));
         }
 
+        /// <summary>DAMAGE-1224: where a crushed roof breaks the windscreen: at the roof's own edge, by the pillar that came down with it.</summary>
+        static Vector4 RoofCorner(float side, float seed) => new Vector4((side > 0f ? 1f : -1f) * Mathf.Lerp(0.84f, 1f, seed), 0.88f, seed, side > 0f ? -1f : 1f);
+
         /// <summary>DAMAGE-1219: a roof edge or a pillar struck on one side - the windscreen
         /// breaks from that side's upper corner, that side's glass crazes (stage 2) or shatters
         /// (3); the far side's glass and the rear glass only when the roof is crushed (3).</summary>
@@ -181,7 +185,7 @@ namespace PSXRacing
             {
                 // (a brush touched the glass there; harder, it is the pillar and the roof's edge that were struck)
                 var near = new Vector4(x, Mathf.Lerp(0.48f, 0.62f, Frac(seed * 7.3f)), seed, side > 0 ? -1f : 1f);
-                if (stage >= 3) Pane(ref k, 0, Web, near);
+                if (stage >= 3) Pane(ref k, 0, Web, RoofCorner(side, seed));
                 else if (stage == 2) Pane(ref k, 0, Edge, new Vector4(side > 0 ? 1f : -1f, 1f, seed, side > 0 ? -1f : 1f));
                 else Pane(ref k, 0, dv > 0f && dv < ChipBelowMps ? Chip : Crack, near);
                 if (stage >= 2) Pane(ref k, side < 0 ? 2 : 3, Shattered, new Vector4(Mathf.Lerp(-0.5f, 0.5f, Frac(seed * 3.1f)), 0.62f, seed, 0f));
@@ -399,6 +403,31 @@ namespace PSXRacing
                 }
                 Sweep(Mathf.Lerp(0.15f, 0.30f, h), 0.28f, Mathf.Lerp(0.65f, 0.98f, h2), false);
                 if (h2 > 0.45f) Sweep(0.24f, 0.30f, Mathf.Lerp(0.30f, 0.48f, h), true);
+                return Done();
+            }
+            if (level == 3 && thin)
+            {
+                // the roof came down on it: from the same corner, long cracks across the pane, shorter ones along the roof's edge, a web close by
+                c = Vector2.zero;
+                for (int i = 0; i < 9; i++)
+                {
+                    float a = i < 4 ? Mathf.Lerp(1.38f, 0.16f, Mathf.Clamp01((i + 0.7f * Rnd() - 0.2f) / 3.4f)) : Mathf.Lerp(1.75f, 1.05f, Rnd());
+                    float len = i < 4 ? Mathf.Lerp(0.45f, 1.05f, Rnd()) : Mathf.Lerp(0.14f, 0.38f, Rnd());
+                    Vector2 o = i < 4 ? Vector2.zero : new Vector2(0.13f * (i - 3) + 0.07f * Rnd(), 0f) * ppm;
+                    Run(o, o + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * len * ppm, 215, 0.02f);
+                }
+                const int M = 7;
+                var far = new float[M];
+                Vector2 Ray(int i) { float a = (i + 0.1f) / (M - 0.8f) * Mathf.PI * 0.5f; return new Vector2(Mathf.Cos(a), Mathf.Sin(a)); }
+                for (int i = 0; i < M; i++) { far[i] = Mathf.Lerp(0.20f, 0.36f, Rnd()); Run(c, Ray(i) * far[i] * ppm, 205, 0.012f); }
+                for (float r = 0.05f; r < 0.34f; r *= 1.42f)
+                    for (int i = 0; i + 1 < M; i++)
+                    {
+                        float rr = r * Mathf.Pow(1.42f, 0.5f + (Rnd() - 0.5f) * 0.6f);
+                        if (Rnd() > Mathf.Lerp(0.96f, 0.35f, rr / 0.34f) || rr > far[i] || rr > far[i + 1]) continue;
+                        Line(Ray(i) * rr * ppm, Ray(i + 1) * rr * ppm, 190);
+                    }
+                Disc(0.035f * ppm, 200);
                 return Done();
             }
             // the pit and its short legs (every level)
