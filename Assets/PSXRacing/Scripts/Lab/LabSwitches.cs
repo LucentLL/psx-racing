@@ -237,6 +237,14 @@ namespace PSXRacing
                 look = "By day on a red, orange or blue car, and on any car in the shade of trees: clouds and trees in the roof and boot fade into the colour. OLD: patches with a hard edge. Black cars and the night are the same in both.",
                 env = new[] { "PSX_PAINTEDGE" }, members = new[] { "PaintEdge.On" }, def = () => false,
             });
+            // envpacks-1224 (owner 12-24: "Added some new modular environments that will be important")
+            Register(new LabRow
+            {
+                id = "carrooms", group = LabGroup.Cars, name = "CARS IN ROOMS", when = LabWhen.Now, pcOnly = true,
+                look = "Go to CRESTLINE MOTORS, or to its website on the computer: the car stands in the showroom, lit by the hour and the weather. OLD: the black stage.",
+                env = new[] { "PSX_ROOMS" }, members = new[] { "EnvRoom.On" },
+                builtValue = () => EnvRoom.InBuild ? null : "NOT IN THIS BUILD",
+            });
             // (12-23, owner: "hud jiggles" in a pause)
             Register(new LabRow
             {
@@ -1169,6 +1177,14 @@ namespace PSXRacing
                 look = "Lawns that fall away from the road (Lombardy Circle) and any lawn more than about 6 m away. NEW: seen that low the lawn shows its blades standing, its patches soft. OLD: the dark patches of the lawn's picture drawn out into streaks along the road.",
                 env = new[] { "PSX_LAWN_LOW" }, members = new[] { "CityLawnSet.Low" },
                 builtValue = () => CityLawnSet.Built,
+            });
+            // ground-1224: the owner's slide 6 of 12-24 (WoodFloor.cs)
+            Register(new LabRow
+            {
+                id = "woodfloor", group = LabGroup.World, name = "WOODS FLOOR: SOFT EDGE", when = LabWhen.Now, pcOnly = true,
+                def = () => WoodFloor.Default,
+                look = "Any wood beside a road in Charlotte. NEW: leaf litter under the trees that thins out into the grass, no straight sides and no patches. OLD: a brown square under every tree.",
+                env = new[] { "PSX_WOODFLOOR" }, members = new[] { "WoodFloor.On" },
             });
             // grass 12-22: real blades on the mown lawn near the car (LawnBlades.cs)
             Register(new LabRow
