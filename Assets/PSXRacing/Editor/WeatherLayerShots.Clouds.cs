@@ -133,6 +133,9 @@ namespace PSXRacing.EditorTools
             const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
             var was = new System.Collections.Generic.Dictionary<string, float>(); int done = 0; string last = "";
             var push = typeof(VolumetricClouds).GetMethod("PushCalm", F);
+            // (the sky's small picture that the paint, the wet road and the sea read is drawn every 3 s of the clock, which stands with the time held:
+            // the paint of three looks was one and the same picture in the run of 12-25, 04:43)
+            var mirror = typeof(DynamicSky).GetMethod("RenderPanorama", F);
             VolumetricClouds.FineEdges = true;
             while (true)
             {
@@ -142,11 +145,11 @@ namespace PSXRacing.EditorTools
                 if (line == "END") yield break;
                 var w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 foreach (var k in was) typeof(VolumetricClouds).GetField(k.Key, F).SetValue(null, k.Value);
-                bool calm = true, soft = true, white = false, paint = false, low = false, cost = false; int amb = 0, road = 0; float speed = -1f, ahead = 0f, each = 0f; int later = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
+                bool calm = true, soft = true, white = false, paint = false, low = false, cost = false, film = false; int amb = 0, road = 0, settle = 0; float speed = -1f, ahead = 0f, each = 0f; int later = 0, lines0 = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
                 for (int i = 3; i < w.Length; i++)
                 {
                     var kv = w[i].Split('='); float v = float.Parse(kv[1], I);
-                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "white") white = v > 0f; else if (kv[0] == "amb") amb = (int)v; else if (kv[0] == "road") road = (int)v; else if (kv[0] == "low") low = v > 0f; else if (kv[0] == "cost") cost = v > 0f; else if (kv[0] == "s") later = (int)v; else if (kv[0] == "v") speed = v; else if (kv[0] == "for") ahead = v; else if (kv[0] == "each") each = v; else if (kv[0] == "paint") paint = v > 0f;
+                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "white") white = v > 0f; else if (kv[0] == "amb") amb = (int)v; else if (kv[0] == "road") road = (int)v; else if (kv[0] == "low") low = v > 0f; else if (kv[0] == "cost") { cost = v > 0f; lines0 = (int)v; } else if (kv[0] == "film") film = v > 0f; else if (kv[0] == "wait") settle = (int)v; else if (kv[0] == "s") later = (int)v; else if (kv[0] == "v") speed = v; else if (kv[0] == "for") ahead = v; else if (kv[0] == "each") each = v; else if (kv[0] == "paint") paint = v > 0f;
                     else { var field = typeof(VolumetricClouds).GetField(kv[0], F); if (field == null) { Say("  no field " + kv[0]); continue; } if (!was.ContainsKey(kv[0])) was[kv[0]] = (float)field.GetValue(null); field.SetValue(null, v); }
                 }
                 VolumetricClouds.Calm = !calm; VolumetricClouds.Calm = calm; VolumetricClouds.Soft = soft; VolumetricClouds.White = white; push.Invoke(null, null); SameSky();   // (off and on: a fresh map)
@@ -165,6 +168,7 @@ namespace PSXRacing.EditorTools
                     PSXTexDecode.StampAll(); rig.on = false; SameSky();
                     if (amb > 0) Say($"  {w[0]}: {Seasons.FiveLine(Seasons.Now, Seasons.Current)}{Shower()}");
                 }
+                if (cost && lines0 > 1) { yield return CloudCostPair(w[0], f, lines0, white); continue; }
                 if (cost) { yield return CloudCost(w[0], f); continue; }
                 if (paint)   // the sky in the car's paint, and ten seconds on
                 {
@@ -174,14 +178,15 @@ namespace PSXRacing.EditorTools
                     foreach (int s in new[] { 0, 10 })
                     {
                         rig.pos = close; rig.rot = Quaternion.LookRotation(bonnet - close); rig.fov = 45f; rig.on = true; yield return null;
-                        VolumetricClouds.Drive(close, Vector3.zero, s == 0 ? 240 : 600, 1f / 60f);
+                        VolumetricClouds.Drive(close, Vector3.zero, s == 0 ? 240 : 600, 1f / 60f); mirror.Invoke(null, null);
                         for (int k = 0; k < 6; k++) yield return null;
                         late = () => Shot(place + "_paint_" + w[0] + "_" + s); lateWait = 0; for (int k = 0; k < 2; k++) yield return null;
                     }
                     rig.on = false; Time.timeScale = 1f; Say("  paint " + line); continue;
                 }
-                if (speed >= 0f) { yield return CloudSeries(place + "_run_" + w[0], f, calm, speed, ahead, each); Say("  run " + line); continue; }
-                for (int k = 0; k < 90; k++) yield return null;
+                if (speed >= 0f) { yield return CloudSeries(place + "_run_" + w[0], f, calm, speed, ahead, each, film); Say("  run " + line); continue; }
+                for (int k = 0; k < 90 + settle; k++) yield return null;
+                mirror.Invoke(null, null);
                 Vector3 eye = car.transform.position + f * 6f + Vector3.up * 1.6f; Quaternion q = Quaternion.LookRotation(f + Vector3.up * 0.25f);
                 if (low) { eye += Vector3.down * 0.7f; q = Quaternion.LookRotation(f + Vector3.down * 0.02f); }   // (the sky and the road's mirror of it)
                 yield return At(eye, q, 62f, true, () => Shot(place + "_tune_" + w[0]), 6);
@@ -213,12 +218,55 @@ namespace PSXRacing.EditorTools
             Say($"  COST {name}: calm {VolumetricClouds.Calm}, white {VolumetricClouds.White}: the map {map[2]:0.000} ms a frame (least {map[0]:0.000}), its processor share {cpu[2]:0.000}; the whole picture {all[2]:0.00} ms (least {all[0]:0.00})");
         }
 
+        /// <summary>One frame of the film: the middle half of the picture, as a JPG (a PNG takes ten times as long to pack).</summary>
+        void FilmShot(string name)
+        {
+            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 1920; CarDotsShots.H = 1080; CarDotsShots.BeforeRender = LightLookShots.QueueForest;
+            var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), true); CarDotsShots.W = w0; CarDotsShots.H = h0; CarDotsShots.BeforeRender = null;
+            if (tex == null) { Say("  no picture " + name); return; }
+            var half = new Texture2D(960, 1080, TextureFormat.RGB24, false); half.SetPixels(tex.GetPixels(480, 0, 960, 1080)); half.Apply(false);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(shots, "wl_" + name + ".jpg"), half.EncodeToJPG(97)); Destroy(tex); Destroy(half);
+        }
+
+        /// <summary>
+        /// OLD and the calm look by turns, eleven rounds in one go (cost=LINES: a picture so many lines high; the owner's 3D view has 1447), so
+        /// that a neighbour's work on the card falls on both: the map's ms a frame and the picture's, the middle one of each and of the differences.
+        /// </summary>
+        IEnumerator CloudCostPair(string name, Vector3 f, int lines, bool white)
+        {
+            const int N = 11; Vector3 eye = car.transform.position + f * 6f + Vector3.up * 1.6f; rig.pos = eye; rig.rot = Quaternion.LookRotation(f + Vector3.up * 0.25f); rig.fov = 62f; rig.on = true;
+            for (int k = 0; k < 30; k++) yield return null;
+            var rt = new RenderTexture(Mathf.RoundToInt(lines * 16f / 9f), lines, 32, RenderTextureFormat.ARGB32); rt.Create(); var one = new Texture2D(1, 1, TextureFormat.RGB24, false); var cam = Camera.main;
+            var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+            void Drain() { var old = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = old; }
+            var map = new[] { new float[N], new float[N] }; var all = new[] { new float[N], new float[N] }; var dm = new float[N]; var da = new float[N];
+            for (int n = 0; n < N; n++)
+            {
+                for (int h = 0; h < 2; h++)
+                {
+                    int look = (n & 1) == 0 ? h : 1 - h;
+                    VolumetricClouds.Calm = look == 1; VolumetricClouds.White = look == 1 && white; SameSky(); eye = VolumetricClouds.Drive(eye, Vector3.zero, 60, 1f / 60f);
+                    for (int k = 0; k < 4; k++) yield return null;
+                    map[look][n] = VolumetricClouds.Benchmark(eye, 240).x; yield return null;
+                    UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req); Drain();
+                    var sw = System.Diagnostics.Stopwatch.StartNew(); for (int k = 0; k < 40; k++) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req);
+                    Drain(); all[look][n] = (float)sw.Elapsed.TotalMilliseconds / 40f; yield return null;
+                }
+                dm[n] = map[1][n] - map[0][n]; da[n] = all[1][n] - all[0][n];
+            }
+            float Mid(float[] a) { var b = (float[])a.Clone(); Array.Sort(b); return b[N / 2]; }
+            var da2 = (float[])da.Clone(); Array.Sort(da2);
+            Say($"  COST BY TURNS {name}: {rt.width}x{rt.height}, white {white}, {N} rounds: the map OLD {Mid(map[0]):0.000} | NEW {Mid(map[1]):0.000} ms a frame (difference {Mid(dm):+0.000;-0.000}); " +
+                $"the picture OLD {Mid(all[0]):0.00} | NEW {Mid(all[1]):0.00} ms (difference {Mid(da):+0.00;-0.00}, the middle half of the rounds {da2[N / 4]:+0.00;-0.00} to {da2[N - 1 - N / 4]:+0.00;-0.00})");
+            Destroy(one); rt.Release(); rig.on = false;
+        }
+
         /// <summary>
         /// The sky at speed (v=MPS for=SECONDS each=SECONDS in the list; each 0: at 0, 0.5, 2 and 10 s): the clouds' own steps, sixty a
         /// second, four seconds of them before the first picture, the eye going up the road; the picture's clock stands meanwhile.
         /// Old and new have the same clouds over the same place at 0 s.
         /// </summary>
-        IEnumerator CloudSeries(string tag, Vector3 f, bool calm, float speed, float seconds, float each)
+        IEnumerator CloudSeries(string tag, Vector3 f, bool calm, float speed, float seconds, float each, bool film)
         {
             const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
             void Put(string n, object v) => typeof(VolumetricClouds).GetField(n, F).SetValue(null, v);
@@ -239,7 +287,8 @@ namespace PSXRacing.EditorTools
                 int n = Mathf.RoundToInt((to - t) * 60f); if (n > 0) eye = VolumetricClouds.Drive(eye, go, n, 1f / 60f); t = to;
                 rig.pos = eye; string name = tag + "_" + to.ToString("00.0", I);
                 for (int k = 0; k < 2; k++) yield return null;
-                late = () => Shot(name); lateWait = 0;
+                if (film) late = () => FilmShot(name.Substring(0, name.LastIndexOf('_')) + "_f" + Mathf.RoundToInt(to / each).ToString("0000")); else late = () => Shot(name);
+                lateWait = 0;
                 for (int k = 0; k < 2; k++) yield return null;
             }
             rig.on = false; Time.timeScale = 1f; VolumetricClouds.Calm = !calm;   // (the next one begins afresh)

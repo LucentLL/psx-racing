@@ -102,11 +102,11 @@ namespace PSXRacing
         public static bool Calm { get => calm; set { if (calm == value) return; calm = value; PushCalm(); PushFine(); reset = true; } }
         static bool calm = System.Environment.GetEnvironmentVariable("PSX_CLOUDCALM") is string c && c.Length > 0 ? c == "1" : CalmDefault;
         /// <summary>How fast a calm cloud climbs through its noise (m/s).</summary>
-        static float CalmRise = 0.07f;
+        static float CalmRise = 0.035f;
         /// <summary>How far a cloud's body, and the billows cut out of it, have slid over its field (x, z) and climbed (y), m. Today's
         /// look: the body goes 1.06 and the billows 1.12 times the wind and climb at 0.7 and 1.1 m/s. A calm cloud: CalmSlide of that.</summary>
         static Vector3 body, bits;
-        static float CalmSlide = 0.1f;
+        static float CalmSlide = 0.05f;
         /// <summary>THE CLOUDS PASS SLOWLY. The base is 1.3 km up: at 100 mph, and in a fresh wind, even a cloud that never changed rolled
         /// past, its lumps covering and uncovering each other - 3.4 of the 4.1 levels a patch of sky changed in ten seconds (12-25, with
         /// evolution, edge and filter each measured alone). The field goes along with most of the car's way: CalmPass is the share of
@@ -268,10 +268,10 @@ namespace PSXRacing
                 mapA = MakeRT(MapW, MapH, "VolCloudMapA");
                 mapB = MakeRT(MapW, MapH, "VolCloudMapB");
                 compact = MakeRT(MapW / 4, MapH / 4, "VolCloudFresh");
-                range = MakeRT(RangeW, RangeH, "VolCloudRange", RenderTextureFormat.RGHalf);
+                range = MakeRT(RangeW, RangeH, "VolCloudRange", RenderTextureFormat.RGHalf, true);
                 Shader.SetGlobalTexture(idRange, range);
                 cbRange = new UnityEngine.Rendering.CommandBuffer { name = "VolClouds range" };
-                cbRange.Blit((Texture)null, range, mat, 2);
+                cbRange.Blit((Texture)null, range, mat, 2); cbRange.GenerateMips(range);   // (the mips: VolHeapRange)
                 Bind();
                 cbIntoB = Record(mapA, mapB, "VolClouds A->B");
                 cbIntoA = Record(mapB, mapA, "VolClouds B->A");
@@ -320,11 +320,11 @@ namespace PSXRacing
             return cb;
         }
 
-        static RenderTexture MakeRT(int w, int h, string name, RenderTextureFormat format = RenderTextureFormat.ARGBHalf)
+        static RenderTexture MakeRT(int w, int h, string name, RenderTextureFormat format = RenderTextureFormat.ARGBHalf, bool mips = false)
         {
             var rt = new RenderTexture(w, h, 0, format, RenderTextureReadWrite.Linear)
             {
-                useMipMap = false, autoGenerateMips = false, filterMode = FilterMode.Bilinear,
+                useMipMap = mips, autoGenerateMips = false, filterMode = mips ? FilterMode.Trilinear : FilterMode.Bilinear,
                 wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp,
                 hideFlags = HideFlags.HideAndDontSave, name = name,
             };

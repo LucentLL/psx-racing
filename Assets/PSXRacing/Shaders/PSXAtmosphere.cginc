@@ -510,7 +510,18 @@ float3 PSXDynamicSkyT(float3 dir, out float cloudT)
     // The sun's disc and a tight glow, through the air it shines through.
     float3 sunCol = AtmoSunColor(sunDir);
     float mu = dot(dir, sunDir);
-    col += sunCol * (step(SUN_DISC_COS, mu) * 40.0 + pow(saturate(mu), 900.0) * 6.0);
+    float3 disc = sunCol * (step(SUN_DISC_COS, mu) * 40.0 + pow(saturate(mu), 900.0) * 6.0);
+    float4 cm = float4(0.0, 0.0, 0.0, 1.0);
+    if (_PSXVolOn > 0.5 && dir.y > -0.02)
+    {
+        cm = VolFetch(dir);
+        #ifdef VOL_CALM
+        // (LAB "cloudwhite") NO SUN THROUGH A STORM. A few hundredths of the light come through every closed deck (the march stops at
+        // 0.02), and a few hundredths of the disc are still brighter than the cloud: a hard white plate stood on it.
+        if (_PSXVolWhite > 0.5) disc *= VolSeenThrough(cm.a);
+        #endif
+    }
+    col += disc;
 
     // Night: a floor under the scattered light, and the moon.
     float night = saturate(-sunDir.y * 6.0);
@@ -546,7 +557,6 @@ float3 PSXDynamicSkyT(float3 dir, out float cloudT)
             col = AtmoCirrus(col, dir, sunDir, sunCol, night, _PSXVolSlab.w, false);
         if (dir.y > -0.02)
         {
-            float4 cm = VolFetch(dir);
             float3 skyUp = AtmoSkyUp();
             float sunHigh = saturate(sunDir.y);
             // The clear air behind an overcast deck is not blue: where the
@@ -562,8 +572,15 @@ float3 PSXDynamicSkyT(float3 dir, out float cloudT)
             // NIGHT 4: a night cloud is never a hole darker than the clear sky beside it (the owner's
             // "black with navy right next to it"): at least the light of the sky it covers, a touch more
             if (_PSXNight4.w > 0.5) cloud = lerp(cloud, max(cloud, (1.0 - cm.a) * col * 1.15), night);
+            #ifdef VOL_CALM
+            // (LAB "cloudwhite") a grey deck has a soft bright place where the sun stands, a storm nothing
+            if (_PSXVolWhite > 0.5) cloud *= 1.0 + 0.35 * pow(saturate(mu), 60.0) * _PSXVolCov.z * (1.0 - _PSXVolCov.w) * saturate(sunDir.y * 8.0);
+            #endif
             col = col * cm.a + cloud;
             cloudT = cm.a;
+            #ifdef VOL_CALM
+            if (_PSXVolWhite > 0.5) cloudT *= VolSeenThrough(cm.a);      // (the stars, the moon's disc, the sun's emitter)
+            #endif
         }
     }
     else

@@ -137,6 +137,25 @@ float VolSeenRange(float3 dir)
     float deck = VolCloudRange(dir);
     return (r.g + 0.02) / (r.r * 0.001 + 0.02 / deck);
 }
+
+/// (the second strength) how much of a small bright disc shows through a cloud that lets t of the sky through.
+float VolSeenThrough(float t) { return smoothstep(0.07, 0.40, t); }
+
+/// x the distance of the heap there (evened over four degrees, the open sky beside it not counted), y 1 = it changes too fast for
+/// the billows: a near heap's rim before a far one, and the lowest rows, where a degree is kilometres.
+float2 VolHeapRange(float3 dir)
+{
+    float2 uv = VolUV(dir), e = float2(1.0 / 256.0, 1.0 / 64.0);
+    float2 a = tex2Dlod(_PSXVolRange, float4(uv.x - e.x, uv.y, 0, 1.0)).rg, b = tex2Dlod(_PSXVolRange, float4(uv.x + e.x, uv.y, 0, 1.0)).rg;
+    float2 c = tex2Dlod(_PSXVolRange, float4(uv.x, uv.y - e.y, 0, 1.0)).rg, d = tex2Dlod(_PSXVolRange, float4(uv.x, uv.y + e.y, 0, 1.0)).rg;
+    // (the weights are added up, not the distances: where a place begins to have a cloud its distance came in with a jump)
+    float2 m = a + b + c + d;
+    float mean = (m.g + 0.0005) / (m.r * 0.001 + 0.0005 / VolCloudRange(dir));
+    float4 l = log((float4(a.g, b.g, c.g, d.g) + 0.05) / (float4(a.r, b.r, c.r, d.r) * 0.001 + 0.05 / mean));
+    // (how many times over it changes in a radian)
+    float2 g = float2(l.y - l.x, l.w - l.z) / (2.0 * e * float2(2.0 * VOL_PI * max(sqrt(1.0 - dir.y * dir.y), 0.2), VOL_PI * max(uv.y, 0.05)));
+    return float2(mean, smoothstep(1.5, 4.0, length(g)));
+}
 #endif
 
 // ==== THE EDGE OF A HEAP (eyes 12-21; VolumetricClouds.FineEdges, LAB "cloudedge"; _PSXVolFine.x 0 = as it was) ====
@@ -158,8 +177,7 @@ float4 _PSXVolDrift;      // xyz how far the eye and the wind have come through 
 
 float VolBillow(float3 d, float r)
 {
-    // (the second strength: small and strong on the near clouds, a photograph's torn outline; large on the far ones, where small ones are a lace of dots)
-    float3 p = (d * r + _PSXVolDrift.xyz) * (_PSXVolWhite > 0.0 ? lerp(24.0, _PSXVolFine.y, smoothstep(2500.0, 9000.0, r)) / max(r, 2700.0) : _PSXVolFine.y / max(r, 6000.0));
+    float3 p = (d * r + _PSXVolDrift.xyz) * (_PSXVolFine.y / max(r, 6000.0));
     float3 q = float3(p.x * 0.80 - p.z * 0.60, p.y * 0.96 + p.x * 0.28, p.x * 0.60 + p.z * 0.80);
     return tex3Dlod(_PSXVolFineTex, float4(q, 0.0)).r * 0.6 + tex3Dlod(_PSXVolFineTex, float4(q.zxy * 0.37 + 0.31, 0.0)).r * 0.4;
 }
@@ -190,6 +208,40 @@ float4 VolFineCalm(float3 dir, float range, float4 m)
     return float4(m.rgb * (e / a), 1.0 - (1.0 - m.a) * (e / a));
 }
 
+// THE BILLOWS BELONG TO THE CLOUD (12-25; the second strength). On the spheres above they slid over a cloud that only drifted, by as much
+// as its distance differs from the sphere's: of the 1.9 px a heap's pattern changed in ten seconds 1.2 were theirs, and what the owner
+// calls bubbling. Here they are read at the cloud's own place in the field, on a plane that faces the eye: one plane to every 20
+// degrees of the sky, so that a heap's depth hardly counts (read in space, the steep rim of a heap squeezed them into lines).
+float VolBillowOn(float3 at, float az, float el, float s)
+{
+    float2 a = float2(az * (6.2831853 / 18.0), (el + 0.5) * (6.2831853 / 18.0)), sn, cs;
+    sincos(a, sn, cs);
+    float2 c = float2(dot(at, float3(-sn.x, 0.0, cs.x)), dot(at, float3(-cs.x * sn.y, cs.y, -sn.x * sn.y))) * s;
+    float z = frac(az * 0.381966 + el * 0.7236);
+    return tex3Dlod(_PSXVolFineTex, float4(c, z, 0.0)).r * 0.6 + tex3Dlod(_PSXVolFineTex, float4(c.yx * 0.37 + 0.31, z + 0.43, 0.0)).r * 0.4;
+}
+float VolBillowHeld(float3 dir, float range, float ball)
+{
+    float3 p = float3(frac(atan2(dir.z, dir.x) / 6.2831853) * 18.0, max(asin(saturate(dir.y)) * (18.0 / 6.2831853) - 0.5, 0.0), clamp(log2(range / 1060.0) * 2.0, 0.0, 9.999));
+    float3 i = floor(p), f = smoothstep(0.35, 0.65, p - i);
+    float n = 0.0, q = 0.0;
+    [loop]
+    for (int k = 0; k < 8; k++)
+    {
+        float3 b = float3(k & 1, (k >> 1) & 1, k >> 2), w3 = lerp(1.0 - f, f, b);
+        float w = w3.x * w3.y * w3.z;
+        [branch] if (w > 0.001)
+        {
+            float3 c = i + b;
+            float r = 1060.0 * exp2(c.z * 0.5);      // (small on the near clouds, a photograph's torn outline; large on the far ones, where small ones are a lace of dots)
+            float3 at = dir * lerp(range, r, ball) + _PSXVolDrift.xyz;      // (ball 1: on the sphere of that size, where its own distance will not do)
+            n += w * (VolBillowOn(at, c.x >= 18.0 ? 0.0 : c.x, c.y, lerp(24.0, _PSXVolFine.y, smoothstep(2500.0, 9000.0, r)) / max(r, 2700.0)) - 0.5);
+            q += w * w;
+        }
+    }
+    return n / sqrt(max(q, 0.01)) + 0.5;
+}
+
 // Today's edge and its light on the billows, held to its heap: the spheres stand at the cloud's own range (as above).
 float4 VolFineStand(float3 dir, float range, float4 m)
 {
@@ -197,6 +249,20 @@ float4 VolFineStand(float3 dir, float range, float4 m)
     float top = exp(-range / VOL_AERIAL);
     float a = saturate((1.0 - m.a) / max(top, 0.05));
     [branch] if (k <= 0.001 || a <= 0.004) return m;
+    float white = _PSXVolWhite * (1.0 - saturate(_PSXVolCov.w));
+    [branch] if (white > 0.0)
+    {
+        // (the rim is the march's: the billows only roughen it)
+        float2 heap = VolHeapRange(dir);
+        float n = 0.0;
+        [branch] if (heap.y < 1.0) n = (VolBillowHeld(dir, heap.x, 0.0) - 0.5) * (1.0 - heap.y);
+        [branch] if (heap.y > 0.0) n += (VolBillowHeld(dir, heap.x, 1.0) - 0.5) * heap.y;
+        n = n / sqrt(heap.y * heap.y + (1.0 - heap.y) * (1.0 - heap.y)) + 0.5;
+        float b = saturate((n - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
+        float s = saturate(a + (b - 0.6) * lerp(3.2, 2.4, smoothstep(2500.0, 9000.0, range)) * a * (1.0 - a));
+        s = lerp(a, lerp(s, s * s * (3.0 - 2.0 * s), 0.3), k * white);
+        return float4(m.rgb * (s / a), 1.0 - (1.0 - m.a) * (s / a));
+    }
     float o = clamp(log2(range / 1060.0) * 2.0, 0.0, 9.999), oi = floor(o), of = smoothstep(0.0, 1.0, o - oi);
     float r = 1060.0 * exp2(oi * 0.5), flat = 1.0 / sqrt(of * of + (1.0 - of) * (1.0 - of));
     float3 L = normalize(_PSXVolLightDir.xyz);
@@ -205,14 +271,8 @@ float4 VolFineStand(float3 dir, float range, float4 m)
     n = saturate(((n - 0.5) * flat + 0.5 - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
     float e = saturate((a - lerp(0.55, 0.10, n.x)) / 0.45);
     e = e * e * (3.0 - 2.0 * e);
-    float white = _PSXVolWhite * (1.0 - saturate(_PSXVolCov.w));
-    [branch] if (white > 0.0)
-    {
-        float s = saturate(a + (n.x - 0.6) * lerp(3.2, 2.4, smoothstep(2500.0, 9000.0, range)) * a * (1.0 - a));      // (the rim is the march's: the billows only roughen it)
-        e = lerp(e, lerp(s, s * s * (3.0 - 2.0 * s), 0.3), white);
-    }
     e = lerp(a, e, k);
-    float lit = lerp(1.0, min(0.80 + 0.40 * saturate(0.5 + (n.x - n.y) * 1.6), 1.05), k * lerp(1.0, 0.40, saturate(a * 2.5 - 1.5)) * (1.0 - 0.5 * white));
+    float lit = lerp(1.0, min(0.80 + 0.40 * saturate(0.5 + (n.x - n.y) * 1.6), 1.05), k * lerp(1.0, 0.40, saturate(a * 2.5 - 1.5)));
     return float4(m.rgb * (e / a) * float3(lit, lerp(1.0, lit, 0.5), 1.0), 1.0 - (1.0 - m.a) * (e / a));
 }
 
@@ -452,10 +512,12 @@ float4 VolMarchCalm(float3 dir, float jitter)
     float ph1 = lerp(VolHG(cosT, 0.40), VolHG(cosT, -0.12), 0.25);
     float ph2 = lerp(VolHG(cosT, 0.20), VolHG(cosT, -0.06), 0.25);
     float sigma = VOL_SIGMA * (1.0 + _PSXVolCov.w * 0.8);
-    float white = _PSXVolWhite * (1.0 - saturate(_PSXVolCov.z)) * (1.0 - saturate(_PSXVolCov.w));
+    // (by the moon a heap is today's: a bright rim round a dark heart. The full white and the one wide shade are the sun's)
+    float moonlit = smoothstep(0.10, 0.35, -_PSXSunTrue.y), shade = _PSXVolShade * (1.0 - moonlit);
+    float white = _PSXVolWhite * (1.0 - saturate(_PSXVolCov.z)) * (1.0 - saturate(_PSXVolCov.w)) * (1.0 - moonlit);
     float low = lerp(0.67, 1.0, smoothstep(0.10, 0.45, L.y));      // (a low sun keeps a third of the blue shade beside its gold)
     float lit = ph0 * 0.3679 + 0.5 * ph1 * 0.7047 + 0.25 * ph2 * 0.8869;      // a lit side, seen from here: tau 1
-    float2 bite = (_PSXVolWhite > 0.0 ? float2(0.7, 0.91) : float2(1.0, 1.0)) * (1.0 / VOL_DETAIL_TILE);   // (threads are longer than billows)
+    float2 bite = (_PSXVolWhite > 0.0 && moonlit < 0.5 ? float2(0.7, 0.91) : float2(1.0, 1.0)) * (1.0 / VOL_DETAIL_TILE);   // (threads are longer than billows)
 
     float T = 1.0;
     float4 acc = 0.0;
@@ -474,8 +536,9 @@ float4 VolMarchCalm(float3 dir, float jitter)
         float2 qd = (xz + _PSXVolWind.xy + _PSXVolBits.xy) * bite.x;
         float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolBits.z) * bite.y, qd.y, max(log2(t * (1.0 / 9000.0)), 0.0))).r;
         // Five times as far out at 18 km: there the rows of heaps, seen from below, had smooth bright rims one over the other like
-        // shells, and a push the size of a texel does not break them.
-        float3 off = float3(0.55, 0.95, -0.35) * ((det - 0.5) * _PSXVolBody.w * (1.0 - saturate(_PSXVolCov.z)) * (1.0 + 4.0 * saturate((t - 6000.0) * (1.0 / 12000.0))));
+        // shells, and a push the size of a texel does not break them. (The second strength: half of that. The full push drew a lace
+        // of worms into its thinner rims, by the moon most.)
+        float3 off = float3(0.55, 0.95, -0.35) * ((det - 0.5) * _PSXVolBody.w * (1.0 - saturate(_PSXVolCov.z)) * (1.0 + (_PSXVolWhite > 0.0 ? 1.5 : 4.0) * saturate((t - 6000.0) * (1.0 / 12000.0))));
         // (THE FORM IS TODAY'S: its lumps are neither softened in the distance nor faded where they stand out of their heap, and
         // melted by less than a level. Each of the three made balloons of the heaps, the fade most: seen in the game, 12-25)
         float soft = _PSXVolBits.w;
@@ -518,8 +581,8 @@ float4 VolMarchCalm(float3 dir, float jitter)
                 float hq;
                 // (one shade to a heap, not one to every lump of it: the light sees the body three levels blurred, 0.10 fuller so
                 // that a heap stays a heap, and less deep: today's brightness and the sunset's warmth; under an even cover as it was)
-                float wide = (1.0 - saturate(_PSXVolCov.z)) * _PSXVolShade;
-                float deep = 1.0 - (1.0 - saturate(_PSXVolCov.z)) * (0.07 + _PSXVolShade * (0.33 + 0.3 * (1.0 - _PSXVolShade)));
+                float wide = (1.0 - saturate(_PSXVolCov.z)) * shade;
+                float deep = 1.0 - (1.0 - saturate(_PSXVolCov.z)) * (0.07 + shade * (0.33 + 0.3 * (1.0 - shade)));
                 tau += VolDensity(c, altq, VolShapeCalm(xzq + off.xz * (1.0 - wide), altq + off.y * (1.0 - wide), lerp(soft, 3.0, wide), 1.0) + 0.10 * wide, hq) * seg * deep;
             }
             tau *= sigma;
@@ -703,23 +766,26 @@ float2 VolMarchRange(float3 dir)
     float t1 = AtmoRaySphere(o, dir, 6360e3 + hi).y;
     if (t0 > VOL_MAX_T) return 0.0;
     float tEnd = min(min(t1, t0 + _PSXVolSteps.z), VOL_MAX_T);
-    float ds = (tEnd - t0) / 24.0;
+    float ds = (tEnd - t0) / 24.0, step = ds;
     float t = t0 + ds * 0.5, T = 1.0;
     float2 acc = 0.0;
     [loop]
-    for (int i = 0; i < 24; i++)
+    for (int i = 0; i < 48; i++)
     {
-        if (T < 0.02) break;
+        if (T < 0.02 || t > tEnd) break;
         float alt = length(o + dir * t) - 6360e3;
         float2 xz = _PSXVolEye.xz + dir.xz * t;
         float hf, d;
         [branch] if (_PSXVolLook.x > 0.0) d = VolThin(VolDensitySoft(VolColumnSoft(xz, alt, 0.0, 0.0), alt, VolShapeCalm(xz, alt, 1.5, _PSXVolLook.x), 0.0, hf)) * VolHeart(_PSXVolThin.y);
         else d = VolDensity(VolColumnAt(xz), alt, VolShapeCalm(xz, alt, 1.5, 1.0), hf);
-        float dT = exp(-d * VOL_SIGMA * ds);
+        // (met a cloud: back, and on in steps an eighth as long. At 300 m a step a drifting heap's distance jumped, and its billows with it)
+        if (d > 0.0 && step > ds * 0.5) { step = ds * 0.125; t -= ds * 0.875; continue; }
+        float dT = exp(-d * VOL_SIGMA * step);
         float w = T * (1.0 - dT);
         acc += w * float2(1000.0 / t, 1.0);
         T *= dT;
-        t += ds;
+        if (d <= 0.0) step = ds;
+        t += step;
     }
     return acc;
 }
