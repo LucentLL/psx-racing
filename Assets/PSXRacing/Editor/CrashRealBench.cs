@@ -21,6 +21,8 @@ namespace PSXRacing.EditorTools
     ///   wallR33  the R33 between a concrete block and the saloon; wallsaloon the other way round
     ///   nose     the R33 square into a concrete wall at 20, 30 and 45 mph; nosex the stand-in the same way. From where the
     ///            shape was drawn while it was made (off the engine), with the frame times of each hit
+    ///   fast     100 mph, 25 degrees into a long wall, the race goes on (PHYSICS, 12-25); fastx the stand-in
+    ///   tail     the saloon at 30 mph into the standing R33's tail, and into its left door; tailx the stand-in
     ///   panels   the stand-in with every panel (CarModelBaker.CutKey): struck once, then again harder
     /// then what a crash costs: frames with the row off and on, and the row's own time on the main thread.
     /// PSX_CB_OUT = the pictures and the report (PSXRacing_crashbench_real.txt); PSX_CB_CASES narrows it.
@@ -222,6 +224,10 @@ namespace PSXRacing.EditorTools
             if (Want("cost")) yield return Cost();
             if (WantOff("nosexoff")) yield return Nose(true, false);
             if (Want("nosex")) yield return Nose(true);
+            if (Want("fast")) yield return Fast(false);
+            if (Want("fastx")) yield return Fast(true);
+            if (Want("tail")) yield return Struck(false);
+            if (Want("tailx")) yield return Struck(true);
             if (Want("panels")) yield return Panels();
             Clear();
         }
@@ -299,12 +305,12 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>A concrete block beside the road, as long as a car and a half.</summary>
-        void Block(Vector3 middle, Vector3 along)
+        void Block(Vector3 middle, Vector3 along, float length = 7f)
         {
             block = GameObject.CreatePrimitive(PrimitiveType.Cube);
             block.name = "Block";
             block.transform.SetPositionAndRotation(Road(middle) + Vector3.up * 0.5f, Quaternion.LookRotation(along, Vector3.up));
-            block.transform.localScale = new Vector3(0.6f, 1.0f, 7f);
+            block.transform.localScale = new Vector3(0.6f, 1.0f, length);
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
                 if (m != null && m.name.ToLowerInvariant().Contains("concrete")) { block.GetComponent<MeshRenderer>().sharedMaterial = m; Say("  (the block wears " + m.name + ")"); break; }
         }
@@ -445,6 +451,9 @@ namespace PSXRacing.EditorTools
             Say("  the saloon:   " + (ct != null ? string.Join("; ", ct.Incidents.Select(Show)) : "no book") + $"; bent {(ob != null && ob.Showing ? ob.Work.deepest : 0f):0.00} m");
             Say($"  the row on the main thread: {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, the worst frame {CrashCost.Worst:0.00} ms by the clock, {CrashCost.WorstCpu:0.00} ms of its own processor time, {CrashCost.Waited:0.00} ms spent waiting for a worker (the last shape handed over in {CrashBody.LastSendMs:0.00} = {CrashBody.Steps}; mesh read {CrashBody.LastReadMs:0.0}); beside it: work {CrashBody.LastJobMs:0.0} ms, once per model {CrashBody.LastPrepMs:0} ms");
             foreach (var slow in CrashCost.Slow) Say("    over 0.5: " + slow);
+            Say("  bent after the blow: " + string.Join("; ", CrashCost.Shown) + $"; the workers were late {CrashCost.Late} times");
+            if (cb == null || !cb.Showing) Say("  NOT BENT, the player's: " + CrashBody.Tell(body.bodyFilter));
+            if (needOther && (ob == null || !ob.Showing)) Say("  NOT BENT, the saloon: " + (ct != null ? CrashBody.Tell(ct.Body) : "no book"));
             Check(cb != null && cb.Showing && (!needOther || ob != null && ob.Showing), id + ": the crash bent " + (needOther ? "both bodies" : "the player's body"));
             return cb != null && cb.Showing ? cb.Work.deepest : 0f;
         }
@@ -547,7 +556,7 @@ namespace PSXRacing.EditorTools
                 foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
             }
             string id = x ? "nosex" : "nose";
-            Vector3 eye = new Vector3(1.5f, 1.75f, 3.1f), at = new Vector3(0.05f, 0.85f, 1.35f), eye2 = new Vector3(-2.4f, 1.35f, 2.9f), at2 = new Vector3(-0.75f, 0.65f, 1.45f), eye3 = new Vector3(1.0f, 0.95f, 3.9f), at3 = new Vector3(0.45f, 0.55f, 1.7f);
+            Vector3 eye = new Vector3(1.5f, 1.75f, 3.1f), at = new Vector3(0.05f, 0.85f, 1.35f), eye2 = new Vector3(-2.4f, 1.35f, 2.9f), at2 = new Vector3(-0.75f, 0.65f, 1.45f), eye3 = new Vector3(1.0f, 0.95f, 3.9f), at3 = new Vector3(0.45f, 0.55f, 1.7f), eye4 = new Vector3(-3.4f, 1.95f, 5.6f), at4 = new Vector3(0f, 0.7f, 0f);
             Block(P + F * 0.3f, R);
             // (each speed several times: on a full machine one time says little, coordinator 12-25; 1 for a run that only wants pictures)
             int times = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_CB_REPEAT"), out int r0) && r0 > 0 ? r0 : 5;
@@ -563,10 +572,12 @@ namespace PSXRacing.EditorTools
                 yield return Stand(P - F * 14f, F);
                 var cp = CarParts.Find(body.bodyFilter);
                 if (x) Check(cp == null || cp.Gone == 0 && cp.Hanging == 0, "every panel is on it");
-                if (mph == 20f && k == 1) { Picture(id + "_0whole_hood", car.transform, eye, at, 36f, block); Picture(id + "_0whole_side", car.transform, eye2, at2, 30f, block); }
+                if (mph == 20f && k == 1) { Picture(id + "_0whole_far", car.transform, eye4, at4, 46f, block); Picture(id + "_0whole_hood", car.transform, eye, at, 36f, block); Picture(id + "_0whole_side", car.transform, eye2, at2, 30f, block); }
                 Say($"NOSE: the {body.Def.key} square into a concrete wall at {v:0.0} m/s ({mph:0} mph), {k} of {times}, the row {(on ? "ON" : "OFF")}");
+                CarParts.Told = new List<string>();
                 rb.linearVelocity = F * v;
                 yield return Run(2.0f, v, F);
+                var told = CarParts.Told; CarParts.Told = null;
                 if (on) Report(id + " " + mph, false);
                 var sorted = frames.OrderBy(q => q).ToList();
                 Say($"  frames: median {sorted[sorted.Count / 2]:0.0} ms, the three worst {string.Join(", ", sorted.AsEnumerable().Reverse().Take(3).Select(q => q.ToString("0.0")))} ms");
@@ -579,9 +590,115 @@ namespace PSXRacing.EditorTools
                 if (!on) continue;
                 for (int i = 0; i < 30; i++) yield return null;
                 string to = id + "_" + mph;
+                if (x)
+                {
+                    // (coordinator, 12-25: at 20 everything stays on, at 30 the bumper hangs, from 35 to 40 it is gone, a fender from about 45)
+                    foreach (var t in told.Distinct()) Say("    " + t);
+                    cp = CarParts.Find(body.bodyFilter);
+                    int hang = cp != null ? cp.Hanging : 0, off = cp != null ? cp.Gone : 0, wings = CarParts.FenderL | CarParts.FenderR;
+                    Say($"  hanging {Names(hang)}; gone {Names(off)}");
+                    Check((hang & wings) == 0, $"{to}: no fender swings");
+                    if (mph == 20f) Check(off == 0 && (hang & CarParts.BumperF) == 0, to + ": everything is still on it");
+                    if (mph == 30f) Check(off == 0 && (hang & CarParts.BumperF) != 0, to + ": the bumper hangs, nothing is gone");
+                    if (mph == 45f) Check((off & CarParts.BumperF) != 0 && (off & wings) == wings, to + ": the bumper and the fenders are gone");
+                }
+                Picture(to + "_far", car.transform, eye4, at4, 46f, block);
+                if (mph == 45f) Picture(to + "_chase", car.transform, new Vector3(0f, 1.95f, -6.4f), new Vector3(0f, 0.85f, 0f), 50f, block);
                 Picture(to + "_hood", car.transform, eye, at, 36f, block); Picture(to + "_side", car.transform, eye2, at2, 30f, block); Picture(to + "_front", car.transform, eye3, at3, 32f, block);
+                Picture(to + "_square", car.transform, new Vector3(0f, 0.9f, 5.2f), new Vector3(0f, 0.6f, 1.6f), 32f, block);
             }
             CrashShape.On = true;
+            Clear();
+            if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
+        }
+
+        // ---- the hit he will see often: 100 mph, 25 degrees into the guardrail, and on
+        IEnumerator Fast(bool x)
+        {
+            Clear();
+            if (x && CrashReal.cut == null) { Say("FAST: no stand-in here"); yield break; }
+            var was = body.Def;
+            if (x)
+            {
+                body.Apply(CrashReal.cut, 0);
+                if (lights != null) lights.shellDef = CrashReal.cut;
+                foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
+            }
+            string id = x ? "fast_x" : "fast_r33";
+            Block(P + R * 0.9f + F * 8f, F, 28f);
+            var go = Quaternion.AngleAxis(25f, Vector3.up) * F; var rg = Vector3.Cross(Vector3.up, go);
+            yield return Stand(P + R * 0.6f - F * 2f - go * (box.size.z * 0.5f + 7f) - rg * (box.size.x * 0.5f), go);
+            Say($"FAST: the {body.Def.key} at 44.7 m/s (100 mph), 25 degrees into a long concrete wall");
+            CarParts.Told = new List<string>();
+            rb.linearVelocity = go * 44.7f;
+            yield return Run(1.6f, 44.7f, go);
+            Say($"  it goes on at {rb.linearVelocity.magnitude:0.0} m/s, its nose {Vector3.SignedAngle(F, Vector3.ProjectOnPlane(car.transform.forward, Vector3.up), Vector3.up):0} degrees off the wall's line, up {Vector3.Dot(car.transform.up, Vector3.up):0.00}");
+            Report(id, false);
+            Panels();
+            Clear();
+            yield return Stand(P - F * 3f, F, false);
+            for (int i = 0; i < 30; i++) yield return null;
+            Picture(id + "_far", car.transform, new Vector3(3.4f, 1.95f, 5.6f), new Vector3(0f, 0.7f, 0f), 46f);
+            Picture(id + "_corner", car.transform, new Vector3(2.4f, 1.35f, 2.9f), new Vector3(0.75f, 0.65f, 1.45f), 30f);
+            Picture(id + "_flank", car.transform, new Vector3(4.6f, 1.1f, 0f), new Vector3(0f, 0.65f, 0f), 44f);
+            Picture(id + "_chase", car.transform, new Vector3(0f, 1.95f, -6.4f), new Vector3(0f, 0.85f, 0f), 50f);
+            Picture(id + "_glass", car.transform, new Vector3(1.5f, 1.75f, 3.1f), new Vector3(0.05f, 0.95f, 0.9f), 36f);
+            Clear();
+            if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
+
+            void Panels()
+            {
+                foreach (var t in CarParts.Told.Distinct()) Say("    " + t);
+                CarParts.Told = null;
+                var cp = CarParts.Find(body.bodyFilter);
+                Say($"  hanging {Names(cp != null ? cp.Hanging : 0)}; gone {Names(cp != null ? cp.Gone : 0)}");
+            }
+        }
+
+        static string Names(int m) => m == 0 ? "none" : string.Join(", ", CrashReal.cut.openingParts.Concat(CrashReal.cut.looseParts).Where(p => (CarParts.BitOf(p.name) & m) != 0).Select(p => p.name));
+
+        // ---- struck from behind and in the door, by the saloon
+        IEnumerator Struck(bool x)
+        {
+            Clear();
+            if (x && CrashReal.cut == null) { Say("TAIL: no stand-in here"); yield break; }
+            var was = body.Def;
+            if (x)
+            {
+                body.Apply(CrashReal.cut, 0);
+                if (lights != null) lights.shellDef = CrashReal.cut;
+                foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
+            }
+            string id = x ? "x" : "r33";
+            for (int k = 0; k < 2; k++)
+            {
+                bool side = k == 1;
+                Clear();
+                Vector3 to = side ? R : F;
+                float v = 13.4f;
+                yield return Stand(P, F);
+                Saloon(P - to * (side ? 7f : 9.5f) + (side ? F * 0.2f : R * 0.25f), to);
+                for (int i = 0; i < 10; i++) yield return null;
+                Say($"{(side ? "SIDE" : "TAIL")}: the saloon at {v:0.0} m/s ({v * 2.237f:0} mph) into the standing {body.Def.key}'s {(side ? "left door" : "tail")}");
+                orb.linearVelocity = to * v;
+                yield return Run(2.4f, 0f, F);
+                Report((side ? "side " : "tail ") + id);
+                for (int i = 0; i < 30; i++) yield return null;
+                string n = (side ? "side_" : "tail_") + id;
+                if (side)
+                {
+                    Picture(n + "_close", car.transform, new Vector3(-3.2f, 1.45f, 1.7f), new Vector3(-0.6f, 0.65f, 0f), 42f, other);
+                    Picture(n + "_flat", car.transform, new Vector3(-4.6f, 1.1f, 0f), new Vector3(0f, 0.65f, 0f), 44f, other);
+                    Picture(n + "_far", car.transform, new Vector3(-4.6f, 2.0f, -5.0f), new Vector3(0f, 0.7f, 0f), 46f, other);
+                }
+                else
+                {
+                    Picture(n + "_close", car.transform, new Vector3(-1.8f, 1.45f, -4.0f), new Vector3(0f, 0.7f, -1.6f), 40f, other);
+                    Picture(n + "_flat", car.transform, new Vector3(0f, 0.95f, -5.0f), new Vector3(0f, 0.65f, -1.6f), 32f, other);
+                    Picture(n + "_far", car.transform, new Vector3(0f, 1.95f, -6.4f), new Vector3(0f, 0.85f, 0f), 50f, other);
+                }
+                Picture(n + "_saloon", other.transform, FL, At, 36f, car.gameObject);
+            }
             Clear();
             if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
         }
@@ -702,10 +819,9 @@ namespace PSXRacing.EditorTools
                 foreach (var t in CarParts.Told.Distinct()) Say("    " + t);
                 CarParts.Told = null;
                 var cp = CarParts.Find(body.bodyFilter);
-                string N(int m) => m == 0 ? "none" : string.Join(", ", CrashReal.cut.openingParts.Concat(CrashReal.cut.looseParts).Where(p => (CarParts.BitOf(p.name) & m) != 0).Select(p => p.name));
                 int hang = cp != null ? cp.Hanging : 0, off = cp != null ? cp.Gone : 0;
-                Say($"  hanging {N(hang)}; gone {N(off)}; on the road {CrashDebris.Count}");
-                if (k == 0) Check((hang & CarParts.BumperF) != 0, "struck once: the front bumper hangs");
+                Say($"  hanging {Names(hang)}; gone {Names(off)}; on the road {CrashDebris.Count}");
+                if (k == 0) Check((off | hang & CarParts.LoosePanels) == 0, "struck once at 25 mph: dented, and everything is still on it");
                 else Check((off & CarParts.BumperF) != 0 && CrashDebris.Count > 0, "struck again, harder: the front bumper is gone and lies on the road");
                 Picture(k == 0 ? "panels_2hanging" : "panels_3gone", car.transform, FL, At, 34f, other);
                 Picture(k == 0 ? "panels_2hanging_nose" : "panels_3gone_nose", car.transform, new Vector3(-1.5f, 0.95f, 4.3f), new Vector3(0f, 0.45f, 1.6f), 34f, other);

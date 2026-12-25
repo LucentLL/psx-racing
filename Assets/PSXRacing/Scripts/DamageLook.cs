@@ -83,6 +83,8 @@ namespace PSXRacing
             public bool frontGlass, rearGlass;
             /// <summary>DAMAGE-1224: where the windscreen would crack from its edge, where the rear glass would go (DamageGlass.Bars).</summary>
             public Vector4 edgeW, edgeX;
+            /// <summary>DAMAGE-1224: what earlier hits left on the windscreen (DamageGlass.Keep), w 0 = none.</summary>
+            public Vector4 old0, old1, old2;
             /// <summary>DAMAGE-1219 (DamageSides): the side the roof and glass were struck on
             /// (-1 left, 1 right, 0 both or square from above; the roof dent leans to it).</summary>
             public float roofSide;
@@ -237,6 +239,8 @@ namespace PSXRacing
                         continue;
                     }
                     Fold(ref k, f.id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.mag);
+                    if (f.glassWas != null && DamageGlass.ByTouch)
+                        foreach (var g in f.glassWas) if (g != null) DamageGlass.Fold(ref k, f.id, g.stage, f.zone1, g.side, -1, g.dv, g.hitId);
                     DamageGlass.Fold(ref k, f.id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.hitMps, f.hitId);
                 }
             if (incidents != null)
@@ -295,7 +299,7 @@ namespace PSXRacing
                 {
                     // round 2: the windscreen's own break, where it was struck
                     int lvl = DamageGlass.Level(Now.panes.x);
-                    if (lvl != crackLevel || lvl > 0 && CrackLost) PlaceBreak(lvl);
+                    if (lvl != crackLevel || lvl > 0 && (CrackLost || !SameOld(Now, crackFor))) PlaceBreak(lvl);
                     // round 3: the side and rear glass from the seat too
                     CockpitPanes();
                 }
@@ -324,9 +328,11 @@ namespace PSXRacing
             return true;
         }
 
+        static bool SameOld(Look a, Look b) => a.old0 == b.old0 && a.old1 == b.old1 && a.old2 == b.old2;
+
         static bool Same(Look a, Look b) =>
             a.zones == b.zones && a.roof == b.roof && a.biasF == b.biasF && a.biasR == b.biasR && a.lampOut == b.lampOut &&
-            a.panes == b.panes && a.hitW == b.hitW && a.hitX == b.hitX && a.hitL == b.hitL && a.hitT == b.hitT &&
+            a.panes == b.panes && a.hitW == b.hitW && a.hitX == b.hitX && a.hitL == b.hitL && a.hitT == b.hitT && SameOld(a, b) &&
             a.rash == b.rash && a.rashSeed == b.rashSeed && a.roofSide == b.roofSide;
 
         // ================= the body and the lenses (PSX/CarPaint) =================
@@ -584,6 +590,7 @@ namespace PSXRacing
         }
 
         int crackLevel;
+        Look crackFor;
 
         // crackglass143: the cockpit a crack waits for, the one it stands in (and how that was fitted), the one it cannot stand in
         bool crackWait;
@@ -642,17 +649,6 @@ namespace PSXRacing
         /// <summary>The break went with a cockpit built anew, or its cockpit was fitted to another body since.</summary>
         bool CrackLost => crack == null || paneCi != null && paneCi.Model != null && (paneCi.Current.eye != crackEye || paneCi.Model.localScale != crackScale);
 
-        /// <summary>The break off the glass, with what was made for it (its picture is a megabyte).</summary>
-        void DropCrack()
-        {
-            if (crack == null) return;
-            var r = crack.GetComponent<MeshRenderer>(); var f = crack.GetComponent<MeshFilter>();
-            if (f != null) DestroyNow(f.sharedMesh);
-            var m = r != null ? r.sharedMaterial : null;
-            if (m != null) { if (m.mainTexture != crackTex) DestroyNow(m.mainTexture); DestroyNow(m); }
-            DestroyNow(crack); crack = null;
-        }
-
         /// <summary>
         /// Damage round 2: the windscreen's break from the seat - a chip, a
         /// crack or a web (DamageGlass.CockpitTexture), on the pane's own plane
@@ -677,39 +673,68 @@ namespace PSXRacing
                 minU = Mathf.Min(minU, u); maxU = Mathf.Max(maxU, u);
                 maxR = Mathf.Max(maxR, Mathf.Abs(Vector3.Dot(w, right)));
             }
-            float fy = Mathf.Clamp(Now.hitW.y, 0.12f, 0.88f);
-            Vector3 at = centre + n * 0.012f + right * (Mathf.Clamp(Now.hitW.x, -1f, 1f) * 0.75f * maxR) + up * Mathf.Lerp(minU, maxU, fy);
-            float H = DamageGlass.QuadMetres(level) * 0.5f;
-            // DAMAGE-1224: a crack from an edge, or a roof's web - the square stands with one corner in the pane's own, turned to it below
-            bool edge = level == 4 || level == 3 && DamageGlass.ByTouch, over = edge && Now.hitW.y > 0.5f;
-            float to = Now.hitW.x > 0f ? -1f : 1f;
-            if (edge) at = centre + n * 0.012f - right * (to * maxR * (over ? 0.80f : 0.97f)) + up * (over ? maxU - 0.01f : minU + 0.01f) + right * (to * H) + up * (over ? -H : H);
-            crack = new GameObject("GlassCrack") { layer = ci.gameObject.layer };
-            crack.transform.SetPositionAndRotation(at, Quaternion.LookRotation(-n, up));
-            crack.transform.SetParent(ci.transform, true);
-            var m = new Mesh { name = "GlassCrack" };
-            m.vertices = new[] { new Vector3(-H, -H, 0f), new Vector3(-H, H, 0f), new Vector3(H, H, 0f), new Vector3(H, -H, 0f) };
-            m.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
-            if (edge)
-            {
-                bool turn = Vector3.Dot(crack.transform.right, right) * to < 0f;
-                var uv = m.uv;
-                for (int i = 0; i < 4; i++) { if (turn) uv[i].x = 1f - uv[i].x; if (over) uv[i].y = 1f - uv[i].y; }
-                m.uv = uv;
-            }
-            m.colors = new[] { Color.white, Color.white, Color.white, Color.white };
-            m.triangles = new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
-            m.RecalculateBounds();
-            crack.AddComponent<MeshFilter>().sharedMesh = m;
-            var mr = crack.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = new Material(smoke.material)
-            {
-                name = "GlassCrack", mainTexture = DamageGlass.CockpitTexture(level, Now.hitW.z, Now.hitW.w), hideFlags = HideFlags.HideAndDontSave,
-            };
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-            crackLevel = level;
+            crack = Quad(level, Now.hitW);
+            // DAMAGE-1224: what earlier hits left stays beside it (each on its own square, a hair nearer the glass)
+            if (DamageGlass.ByTouch)
+                for (int o = 0; o < DamageGlass.OldMarks; o++)
+                {
+                    var was = DamageGlass.Old(Now, o);
+                    if (was.w != 0f) Quad(DamageGlass.OldLevel(was), was, 0.0008f * (o + 1)).transform.SetParent(crack.transform, true);
+                }
+            crackLevel = level; crackFor = Now;
             ci.CollectRenderers();
+
+            GameObject Quad(int level, Vector4 hit, float back = 0f)
+            {
+                float fy = Mathf.Clamp(hit.y, 0.12f, 0.88f);
+                float off = 0.012f - back;
+                Vector3 at = centre + n * off + right * (Mathf.Clamp(hit.x, -1f, 1f) * 0.75f * maxR) + up * Mathf.Lerp(minU, maxU, fy);
+                float H = DamageGlass.QuadMetres(level) * 0.5f;
+                // DAMAGE-1224: a crack from an edge, or a roof's web - the square stands with one corner in the pane's own, turned to it below
+                bool edge = level == 4 || level == 3 && DamageGlass.ByTouch, over = edge && hit.y > 0.5f;
+                float to = hit.x > 0f ? -1f : 1f;
+                if (edge) at = centre + n * off - right * (to * maxR * (over ? 0.80f : 0.97f)) + up * (over ? maxU - 0.01f : minU + 0.01f) + right * (to * H) + up * (over ? -H : H);
+                var crack = new GameObject("GlassCrack") { layer = ci.gameObject.layer };
+                crack.transform.SetPositionAndRotation(at, Quaternion.LookRotation(-n, up));
+                crack.transform.SetParent(ci.transform, true);
+                var m = new Mesh { name = "GlassCrack" };
+                m.vertices = new[] { new Vector3(-H, -H, 0f), new Vector3(-H, H, 0f), new Vector3(H, H, 0f), new Vector3(H, -H, 0f) };
+                m.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
+                if (edge)
+                {
+                    bool turn = Vector3.Dot(crack.transform.right, right) * to < 0f;
+                    var uv = m.uv;
+                    for (int i = 0; i < 4; i++) { if (turn) uv[i].x = 1f - uv[i].x; if (over) uv[i].y = 1f - uv[i].y; }
+                    m.uv = uv;
+                }
+                m.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+                m.triangles = new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
+                m.RecalculateBounds();
+                crack.AddComponent<MeshFilter>().sharedMesh = m;
+                var mr = crack.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = new Material(smoke.material)
+                {
+                    name = "GlassCrack", mainTexture = DamageGlass.CockpitTexture(level, hit.z, hit.w), hideFlags = HideFlags.HideAndDontSave,
+                };
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                return crack;
+            }
+        }
+
+        /// <summary>The break off the glass, with what was made for it (its pictures are a megabyte each).</summary>
+        void DropCrack()
+        {
+            if (crack == null) return;
+            foreach (var r in crack.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var m = r.sharedMaterial; var f = r.GetComponent<MeshFilter>();
+                if (f != null) DestroyNow(f.sharedMesh);
+                if (m == null) continue;
+                if (m.mainTexture != crackTex) DestroyNow(m.mainTexture);
+                DestroyNow(m);
+            }
+            DestroyNow(crack); crack = null;
         }
 
         CockpitInterior paneCi;

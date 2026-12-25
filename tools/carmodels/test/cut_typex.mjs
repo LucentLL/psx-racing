@@ -78,6 +78,7 @@ function wells(objs) {
 
 // ---- behind the cover. Dull places of v20's own sheet: its bay wears them, and its material mask knows them
 const DARK = [0.0256, 0.7104], STEEL = [0.5891, 0.0454], BAR = [0.1760, 0.0366];
+const APRON = [0.4207, 0.0708];           // the painted sheet of v20's own bay
 const PLASTIC = [0.5891, 0.0454];      // the cover's back: dull middle gray, so that its ribs can be read (nearly black before, 12-25)
 const face = (f, uv) => { const n = unit(cross(sub(f[1], f[0]), sub(f[2], f[0]))); return { mtl: 'StandIn', c: f.map(p => ({ p, t: uv, n })) }; };
 /// A box, or a slanted one: lo and hi in x and y at its front (z0) and at its back (z1).
@@ -157,6 +158,21 @@ function crash(well) {
       o.push(...beam([...x(a, b), 0.185, 0.560, -1.890], [...x(a, b), 0.185, 0.560, -1.855], STEEL));
     o.push(...beam([...x(0.375, 0.655), 0.205, 0.545, -1.830], [...x(0.375, 0.655), 0.205, 0.545, -1.820], DARK));     // the dark panel beside the radiator
     o.push(...beam([...x(0.60, 0.765), 0.16, 0.545, -1.700], [...x(0.60, 0.765), 0.16, 0.545, -1.690], DARK));             // the wheel tunnel's front wall
+  }
+  // behind a wing that came off: the door's hinge pillar, the side of the bulkhead up to it, the cowl's end over both (a hole
+  // before, and through it the road and the far wheel, 12-25)
+  for (const s of [-1, 1]) {
+    // [x inside, x outside, z front, z back] at the foot, at the waist and under the windshield's corner
+    const at = [[0.140, 0.70, 0.800, -0.800, -0.600], [0.600, 0.70, 0.795, -0.800, -0.600], [0.768, 0.64, 0.735, -0.800, -0.560]];
+    const ring = ([y, a, b, f, k]) => [[s * a, y, f], [s * b, y, f], [s * b, y, k], [s * a, y, k]];
+    for (let i = 0; i < 2; i++) {
+      const A = ring(at[i]), B = ring(at[i + 1]);
+      for (let k = 0; k < 4; k++) { const f = [A[k], A[(k + 1) % 4], B[(k + 1) % 4], B[k]]; o.push(face(s > 0 ? f : f.reverse(), APRON)); }
+    }
+    const T = ring(at[2]); o.push(face(s > 0 ? T.reverse() : T, APRON));
+    const x = (a, b) => [Math.min(s * a, s * b), Math.max(s * a, s * b)];
+    o.push(...beam([...x(0.42, 0.71), 0.140, 0.768, -0.792], [...x(0.42, 0.71), 0.140, 0.768, -0.780], APRON));
+    for (const y of [0.300, 0.480, 0.660]) o.push(...beam([...x(0.735, 0.765), y, y + 0.030, -0.806], [...x(0.735, 0.765), y, y + 0.030, -0.800], STEEL));      // its bolts' plates
   }
   o.push(...beam([-0.02, 0.02, 0.205, 0.545, -1.880], [-0.02, 0.02, 0.205, 0.545, -1.855], STEEL));      // the hood lock's post
   o.push(...beam([-0.69, 0.69, 0.545, 0.585, -1.900], [-0.69, 0.69, 0.545, 0.585, -1.845], STEEL));      // the upper tie bar

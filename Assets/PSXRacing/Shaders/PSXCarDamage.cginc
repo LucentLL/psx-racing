@@ -14,6 +14,7 @@
 #define PSX_CAR_DAMAGE_INCLUDED
 
 float _PSXDmgOn;
+float _PSXGlsEdge;   // DAMAGE-1224, the row "crashbody": what a car's glass and lamps look like broken (PSXCarGlass.cginc)
 float _PSXGlsOn;   // damage round 2 (PSXCarGlass.cginc): 1 = the panes and the lenses break there, not here
 // DAMAGE ROUND 3 (owner, 11-17: "The wavy lines when glass breaks also appear on the car body. I don't
 // like them, but otherwise the deformation and cracked glass looks decent"). The wavy lines were two
@@ -33,6 +34,7 @@ float _PSXDmgSides;
 // stand where the blow put them; TEXCOORD3 has each one's rest place (xyz: the glass, the lamps, the snow and the drops
 // keep to it) and how scraped it is (w). The zone push and the zone folds below then stay out of it. 0 (unset) = before.
 float _PSXDentOn;
+static float psxDentLens = 0.0;     // DAMAGE-1224: a broken headlamp's shell, 0..1 how much of it is gone (the vertex' second number, 3 to 4)
 static float psxDentScrape = 0.0;   // the pixel's w, set by the paint's frag
 // how far a turned face is drawn by its own facet: creased steel, not a smooth cloth
 #define DENT_FACET 0.90
@@ -179,7 +181,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
         float dead = c.z > 0.0 ? (c.x < 0.0 ? _PSXLampOut.x : _PSXLampOut.y)
                                : (c.x < 0.0 ? _PSXLampOut.z : _PSXLampOut.w);
         alive = 1.0 - dead;
-        if (dead > 0.0)
+        if (dead > 0.0 && _PSXGlsEdge * _PSXGlsOn < 0.5)      // (else its shards keep their own color, PSXCarGlass2)
         {
             float4 m = tex2D(_LightMask, uv);
             float lens = saturate(max(max(m.r, m.g), max(m.b, m.a)) * 2.5);
