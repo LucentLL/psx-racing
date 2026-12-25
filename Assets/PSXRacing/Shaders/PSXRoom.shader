@@ -31,7 +31,7 @@ Shader "PSX/Room"
         _Gloss ("Smoothness (scale of the map's)", Range(0,1)) = 0.35
         _AOTex ("Ambient occlusion", 2D) = "white" {}
         _EmitTex ("Lit part", 2D) = "white" {}
-        _EmitColor ("Light it gives off (0 = none), weighed with the lamps", Vector) = (0,0,0,0)
+        _EmitColor ("Light it gives off (0 = none), weighed with the lamps (w 2: only after dark)", Vector) = (0,0,0,0)
         _EmitDown ("Only its underside glows (a lamp's housing does not)", Range(0,1)) = 0
         _Fill ("Least light: what a recess gets back from the room", Range(0,1)) = 0
         _Cutoff ("Cut out under this alpha (0 = solid)", Range(0,1)) = 0
@@ -99,7 +99,8 @@ Shader "PSX/Room"
             float4 _RoomWinU;                    // its horizontal axis
             float4 _RoomWin0, _RoomWin1, _RoomWin2, _RoomWin3;   // openings: u0, y0, u1, y1 (metres)
             float4 _RoomWheel;                   // its wheels: half the track, front axle, rear axle (along the car), .w half a tire's width (0 = none)
-            float4 _RoomCar, _RoomCarSize;       // the car on its spot: place, yaw; half its size, .w 1 = there
+            float4 _RoomCar, _RoomCarSize;         // the car
+            float4 _RoomOutCol;                  // .w 1 = the lamps outside burn (EnvRoom.Outside) on its spot: place, yaw; half its size, .w 1 = there
             sampler2D _RoomMirror;
             float _RoomMirrorOn;
             float _RoomPanoGain;                 // the paint's panorama is held back (RoomPano.shader); the room's own polish is not
@@ -309,7 +310,7 @@ Shader "PSX/Room"
                                      + tex2Dlod(_RoomMirror, float4(suv + float2(-o.x, -o.y * 0.4), 0, lod)) + tex2Dlod(_RoomMirror, float4(suv + float2(o.x * 0.4, -o.y), 0, lod)));
                     spec = lerp(spec, m.rgb, _MirrorK * m.a);
                 }
-                float3 emit = _EmitColor.rgb * tex2D(_EmitTex, i.uv.xy).rgb * (_LMOn > 0.5 ? _RoomLamp.a : 1.0);
+                float3 emit = _EmitColor.rgb * tex2D(_EmitTex, i.uv.xy).rgb * (_LMOn > 0.5 ? _RoomLamp.a : 1.0) * (_EmitColor.w > 1.5 ? step(0.5, _RoomOutCol.w) : 1.0);
                 emit *= lerp(1.0, 0.03 + 0.97 * smoothstep(0.25, 0.75, -Ng.y), _EmitDown);
                 float3 col = albedo * light + spec * F * (1.0 / (1.0 + rough * rough));
                 if (_RoomRaw < 0.5) col = Shoulder(col);

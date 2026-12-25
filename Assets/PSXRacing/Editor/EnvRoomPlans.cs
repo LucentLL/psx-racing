@@ -654,7 +654,7 @@ namespace PSXRacing.EditorTools
             // what stands behind that window (the street's picture is taken for the big door and far too coarse for a pane): his fence, a house, pines;
             // by night it is dark but for one window upstairs across the way
             {
-                var yard = Own("YardHome", "yard_home", new Color(0.62f, 0.62f, 0.64f), 0f); yard.SetTexture("_EmitTex", OwnPicture("yard_home_lit", false)); yard.SetVector("_EmitColor", new Vector4(0.5f, 0.5f, 0.5f, 1f));
+                var yard = Own("YardHome", "yard_home", new Color(0.50f, 0.50f, 0.52f), 0f); yard.SetTexture("_EmitTex", OwnPicture("yard_home_lit", false)); yard.SetVector("_EmitColor", new Vector4(0.5f, 0.5f, 0.5f, 2f));   // (2: only after dark)
                 Light(p.Card("Yard", yard, new Vector3(-4.9f, 1.95f, 7.1f), new Vector2(5f, 3.4f), 0f), 0.1f);
             }
             p.Card("Wall left", wall, new Vector3(-4.2f, 1.375f, -0.15f), new Vector2(8.5f, 2.75f), -90f, 0f, new Vector2(-1f, 1f));   // (turned round: the back wall's scuffs do not come again beside it)
@@ -673,7 +673,7 @@ namespace PSXRacing.EditorTools
             Jack(p, 1.36f, 3.42f); Stand(p, 0.70f, 3.60f, 12f); Stand(p, 1.76f, 3.52f, -20f);   // (his tires have their rack; here stands what he lifts the car with. tools/env-rooms-floors.py paints where they touch the floor: move both)
             P(p, "Tirerack_01", -4.13f, 0f, 3.06f, 180f, 0.8f, 0.8f, 0.8f);   // (clear of the freezer and of the shelf over it)
             P(p, "Tirerack_02", 4.15f, 0f, 0.6f, 0f, 1f, 0.85f, 1f);
-            P(p, "Props__03", 3.7f, 0f, 3.6f, 180f, 0.9f, 0.9f, 0.9f);
+            P(p, "Props__03", 3.66f, 0f, 3.6f, 180f, 0.9f, 0.9f, 0.9f);
             // the water heater in the corner: the tank, its jacket's seams, the draft hood and flue, the two pipes
             var enamel = Own("Enamel", null, new Color(0.66f, 0.65f, 0.61f), 0.42f); var tin = Own("Tin", null, new Color(0.36f, 0.37f, 0.38f), 0.5f); var copper = Own("Copper", null, new Color(0.42f, 0.20f, 0.10f), 0.45f);
             Cyl(p, "Heater foot", tin, new Vector3(-3.76f, 0f, 3.64f), 0.25f, 0.08f); Cyl(p, "Heater", enamel, new Vector3(-3.76f, 0.08f, 3.64f), 0.27f, 1.44f);
@@ -692,6 +692,11 @@ namespace PSXRacing.EditorTools
             p.Box("Carton", card, new Vector3(-4.0f, 1.85f, 0.14f), new Vector3(0.30f, 0.22f, 0.40f), 4f);
             var can = Own("BottleWhite", null, new Color(0.62f, 0.62f, 0.58f), 0.3f);
             for (int i = 0; i < 3; i++) Cyl(p, "Paint can", i == 1 ? tin : can, new Vector3(-4.0f, 1.738f, 0.46f + i * 0.17f), 0.078f, 0.18f);
+            // the rack on the right is two tubes a shelf: boards on it, and what a garage keeps
+            foreach (float y in new[] { 0.870f, 1.597f }) p.Box("Rack board", plank, new Vector3(3.83f, y + 0.009f, 1.84f), new Vector3(0.62f, 0.018f, 2.34f));
+            p.Box("Carton", card, new Vector3(3.80f, 1.043f, 1.12f), new Vector3(0.44f, 0.31f, 0.42f), 6f); p.Box("Carton", card, new Vector3(3.84f, 1.003f, 1.74f), new Vector3(0.40f, 0.23f, 0.56f), -4f);
+            p.Box("Carton", card, new Vector3(3.82f, 1.785f, 1.30f), new Vector3(0.46f, 0.34f, 0.60f), -3f); p.Box("Carton", xmas, new Vector3(3.83f, 1.760f, 2.62f), new Vector3(0.42f, 0.29f, 0.32f), 93f);
+            for (int i = 0; i < 3; i++) Cyl(p, "Paint can", i == 1 ? tin : can, new Vector3(3.72f, 0.888f, 2.28f + i * 0.19f), 0.078f, 0.18f);
             // the stepladder on its hooks, over the tire rack
             var alu = Own("LadderYellow", null, new Color(0.62f, 0.44f, 0.07f), 0.3f);
             foreach (float y in new[] { 2.25f, 2.59f }) p.Box("Ladder rail", alu, new Vector3(-4.165f, y, 1.95f), new Vector3(0.03f, 0.07f, 1.75f));

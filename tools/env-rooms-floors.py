@@ -76,15 +76,16 @@ class Floor:
                 X, Y = self.px(x + r.normal(0, sx), z + r.normal(0, sz)); q = max(1.0, abs(r.normal(0, 0.016)) * self.ppm)
                 d.ellipse([X - q, Y - q * r.uniform(.7, 1), X + q, Y + q], fill=int(r.uniform(110, 235)))
         self.oil = np.maximum(self.oil, 0.55 * self.mask(f, 0.006))
-    def contact(self, feet, k=0.80, near=0.007, far=0.035):
+    def contact(self, feet, k=0.86, near=0.010, far=0.045, grow=0.011):
         """the dark line where a thing stands: no lamp gets under a foot, and the baked light is too coarse to know it.
         feet: (x, z, width, depth, yaw as in Unity) of what touches the floor; a round one has depth 0 (width = across)"""
         def f(d):
             for x, z, w, dp, yaw in feet:
+                w += 2 * grow; dp += 2 * grow if dp else 0
                 if dp == 0: a, b = self.px(x - w / 2, z + w / 2), self.px(x + w / 2, z - w / 2); d.ellipse([*a, *b], fill=255); continue
                 s, c = np.sin(np.radians(yaw)), np.cos(np.radians(yaw))
                 d.polygon([self.px(x + i * w / 2 * c + j * dp / 2 * s, z - i * w / 2 * s + j * dp / 2 * c) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], fill=255)
-        m = 1 - (1 - k * np.clip(2.0 * self.mask(f, near), 0, 1)) * (1 - 0.45 * np.clip(1.6 * self.mask(f, far), 0, 1))
+        m = 1 - (1 - k * np.clip(2.0 * self.mask(f, near), 0, 1)) * (1 - 0.55 * np.clip(1.6 * self.mask(f, far), 0, 1))
         self.shade = 1 - (1 - self.shade) * (1 - m)
     def edge(self, along, reach, k):
         """nobody sweeps along a wall"""
@@ -138,5 +139,7 @@ f.contact(stand(0.70, 3.60, 12) + stand(1.76, 3.52, -20) + [(JX + a * 0.147, JZ 
 f.contact([(JX, JZ, 0.27, 0.62, 0)], k=0.0, far=0.05)
 f.contact([(-0.65 + a * 1.08, 3.74 + b * 0.28, 0.056, 0.056, 0) for a in (-1, 1) for b in (-1, 1)] + [(-3.84, -0.35, 0.67, 1.23, 0), (2.55, 3.86, 1.21, 0.47, 0), (-3.76, 3.64, 0.51, 0, 0)])
 f.contact([(-0.65, 3.76, 2.2, 0.6, 0)], k=0.0, far=0.16)
+f.contact([(x, z, 0.05, 0.05, 0) for x in (3.53, 4.13) for z in (0.62, 3.06)] + [(x, z, 0.045, 0.045, 0) for x in (-4.11, -3.63) for z in (1.09, 3.05)])   # both racks' posts
+f.contact([(3.85, 3.80, 0.46, 0.46, 0)], k=0.5, far=0.06)                                                                                              # the bin
 f.save()
 print("env-rooms-floors: ok, 3 floors in " + OUT)

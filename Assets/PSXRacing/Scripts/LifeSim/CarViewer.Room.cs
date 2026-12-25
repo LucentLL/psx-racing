@@ -121,6 +121,25 @@ namespace PSXRacing.LifeSim
             cam.farClipPlane = 260f;
         }
 
+        /// <summary>The plate's camera in the room: the stage's own frame, but from no farther off than the wall behind it, or the doorway if that
+        /// side stands open; what is lost in distance the lens makes up. (Its own far end of 60 m cut off all that stands outside: a black band.)</summary>
+        void TailInRoom(float aspect)
+        {
+            PlaceTailCamera(aspect);
+            var focus = rig.position + Vector3.up * (carHeight * 0.48f);
+            float d = Vector3.Distance(cam.transform.position, focus), tail = carLength * 0.5f;
+            float most = (focus.z - (room.transform.position.z + room.boxMin.z) + (room.winN.z > 0.5f ? 0.8f : -0.3f)) / Mathf.Cos(5f * Mathf.Deg2Rad);
+            float t = Mathf.Tan(StudioFov * Mathf.Deg2Rad * 0.5f);
+            if (d > most && most > tail + 0.5f)
+            {
+                t *= (d - tail) / (most - tail);
+                cam.transform.position = focus + (cam.transform.position - focus) * (most / d);
+            }
+            cam.fieldOfView = Mathf.Min(2f * Mathf.Atan(t) * Mathf.Rad2Deg, 60f) / Mathf.Max(1f, PreviewZoom);
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 260f;
+        }
+
         /// <summary>The whole studio frame with a room round the car. False: no room, the black stage draws it.</summary>
         bool RenderRoom(float aspect)
         {
@@ -136,7 +155,7 @@ namespace PSXRacing.LifeSim
             if (softShadow != null) softShadow.enabled = false;
             float turned = yaw + room.camYaw;
             rig.localRotation = Quaternion.Euler(0f, turned, 0f);
-            if (plateClose) PlaceTailCamera(aspect); else PlaceRoomCamera(aspect);
+            if (plateClose) TailInRoom(aspect); else PlaceRoomCamera(aspect);
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;
 
