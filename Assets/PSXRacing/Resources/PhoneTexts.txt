@@ -65,6 +65,7 @@ shop.engine.then = Okay. While it's up on the lift, there's more: {find}
 # ---------------------------------------------------------------- THE WORK IS ORDERED
 shop.ordered = Good. That'll be {bill} when you pick it up. It's ready {when}.
 shop.ordered = You got it. {bill} when you come get it. Figure {when}.
+shop.ordered.but = I'll get going, but I can't start on {dropped}: {dropwhy}. The rest is {bill}, ready {when}.
 shop.whatever.friend = I'll fix what matters and leave the rest alone. {bill} when you pick it up, ready {when}.
 shop.whatever.ok = Okay. I'll take care of it. {bill} when you pick it up, ready {when}.
 shop.whatever.cold = Whatever I need to do. I like the sound of that. {bill} when you pick it up, ready {when}.
@@ -87,6 +88,7 @@ shop.bye = All right. Talk to you later.
 shop.called.estimate = It's {place}, about your {car}. {find}
 shop.called.none = It's {place}, about your {car}. I went all over it and couldn't find a thing.
 shop.called.blank = It's {place}. You said do whatever it needs, so I did. Your {car} comes to {bill} and it's ready {when}.
+shop.called.blank.but = It's {place}. I got going on your {car}, but not on {dropped}: {dropwhy}. It's {bill}, ready {when}.
 shop.called.ready = It's {place}. Your {car} is done. {bill}, and it's parked out front.
 shop.called.ready.free = It's {place}. Your {car} is done, and there's nothing left to pay. It's parked out front.
 shop.called.orders = It's {place}. There's a {car} in my lot with your name on it. What do you want me to do with it?
@@ -147,28 +149,206 @@ ask.lot = What's on the lot this week?
 
 dealer/shop.lot = {lot} Come by for a test drive. The coffee is free.
 
-# ---------------------------------------------------------------- THE OTHER NUMBERS
-other.cab = Take a cab over there.
+# ---------------------------------------------------------------- TONY, YOUR BOSS
+boss.hello = {place}, hold on. Okay, what?
+boss.hello = {place}. If it's you, you'd better not be sick.
+boss.hello.friend = There he is. {run} in a row, and nobody's called to yell at me. What do you need?
+boss.hello.cold = It's you. You missed a shift. Miss another one and I need a new driver.
+boss.hurt = Stay in bed. The pizzas can't get any worse without you.
+boss.nojob = {place}. Pickup or delivery?
+boss.off.ok = {that}? Fine, you're off. Everybody gets one. Nobody gets two.
+boss.off.no = You just had one. What am I running here, a beach?
+boss.off.enough = That's two already. The answer is no, and it stays no.
+boss.off.none = Off from what? You're not on the schedule.
+boss.off.pizza.ok = I hate that you're right. Take {that} off. Keep them hot when you're back.
+boss.off.regular.ok = You're the only one here who can read a clock. Go. I'll cover {that}.
+boss.extra.ok = {extra}? You're a good kid. You're on the board. Now you owe me that one.
+boss.extra.no = Show up for the ones you've got. Then we'll talk about extra.
+boss.clubs.ok = {askclub} wants pies for their garage night. The next order is yours. Get there hot and don't scratch anything.
+boss.when = Give me {days}. I'll call you.
+boss.laidoff = I said I'd call. Did I call?
+boss.back.pizza.ok = Yeah, yeah. The new kid dropped four boxes in one parking lot. I'll call you tomorrow.
+boss.back.sat.ok = Nobody wants that one. Okay. You work {extra}, and you're back on the schedule. Don't be late.
+boss.opening = My driver quit. He said it was the smell. You want your shifts back or not?
+boss.take.ok = Good. Your next shift is {shift}. Wear the hat.
+boss.bye = Go. I've got a line out the door.
+boss/shop.closed = {place}. We're closed. If you're calling about your pizza, it's too late. If you work here, talk. Beep.
+boss/shop.tape = Your message is on Tony's tape. He'll hear it when he opens.
+boss.tape.no = (You hang up before the beep. You had a day off already, and you know what he'd say.)
+
+ask.boss.off = I can't make my next shift.
+ask.boss.extra = You need anybody extra this weekend?
+ask.boss.clubs = Send me out when a car club orders.
+ask.boss.off.pizza = {run} in a row, on time and in one piece. One more?
+ask.boss.off.regular = I haven't missed a shift yet. One more?
+ask.boss.coming = Okay. I'll be there.
+ask.boss.when = When are you going to call?
+ask.boss.back.pizza = Who else gets them there hot {run} times in a row?
+ask.boss.back.sat = I'll take the Saturday nobody wants.
+ask.boss.take = I'll take my shifts back.
+ask.boss.notyet = Not yet. I'll call you.
+
+# ---------------------------------------------------------------- THE PAPER, AND THE PEOPLE SELLING
+paper.hello = {place}, classifieds. We have {ads} in this week. I can give you the number for any of them.
+paper.empty = {place}, classifieds. No cars this week. Try us next week.
+ask.paper.desk = Read me all the ads.
+
+seller.hello = Yeah, the {ad}. It's still here. You're the third call today.
+seller.hello = The {ad}? I've still got it. It's in the driveway, and my wife wants it gone.
+seller.held = Oh, it's you. I've still got your {ad} here. Are you coming or not?
+seller.wrong.ad = What it says in the ad: {problem}. That's why it's {price} and not more.
+seller.wrong.honest = I'll be straight with you. It {sellersymptom}. I never had anybody look at it.
+seller.wrong.lie = Wrong with it? Nothing. Runs great. I'd drive it to California.
+seller.wrong.none = Nothing. I changed the oil more often than my socks.
+seller.mech.ok = Did you talk to my mechanic? All right. If you want it like that, it's {offer}.
+seller.cash.ok = Cash, no games? Then it's {offer}. Don't tell my wife.
+seller.cash.no = Everybody says cash. It's still {offer}.
+seller.hold.ok = Okay, I'll hold it until {until}. After that it goes to whoever shows up.
+
+ask.seller.wrong = What's wrong with it?
+ask.seller.mech = Let me guess. It {sellersymptom}.
+ask.seller.cash = I've got {cashoffer} in cash. Does that work?
+ask.seller.hold = Can you hold it for me?
+ask.seller.come = I'm coming to look at it.
+ask.seller.no = It's not for me. Thanks.
+
+# ---------------------------------------------------------------- SOMEBODY WANTS YOUR CAR
+buyer.hello = I'm calling about your {car}. I'll give you {offer} for it.
+buyer.hello = Is this the {car}? I've got {offer} and a buddy with a trailer.
+buyer.more.ok = Okay, {offer}. I'm not going to beg.
+buyer.firm = That's what I've got. I'm not buying two of them.
+buyer.mech.ok = You sound like you know what you're talking about. {offer}.
+buyer.street.ok = Wait, that {car}? From Friday nights? {offer}. My brother won't believe it.
+buyer.sure = So {offer}, and I come get it today. No take-backs. Deal?
+buyer.sold = I'm on my way. Leave the keys on the hood.
+buyer.cant = Call me back when you've got that sorted out.
+buyer.bye = No hard feelings. Good luck with it.
+buyer.gone = Sorry, I found one already.
+
+ask.buyer.yes = It's yours. Come get it.
+ask.buyer.more = You'll have to do better than that.
+ask.buyer.mech = There's nothing wrong with it. Bring anybody you want.
+ask.buyer.street = Ask around about that car.
+ask.buyer.no = Not for that. Forget it.
+ask.buyer.sell = Deal.
+ask.buyer.wait = Hold on. Wait.
+
+# ---------------------------------------------------------------- THE NAME ABOVE YOU
+rival.hello = This is {rival}. Number {rrank}. If you want something, say it.
+rival.hello = {rival}. You're number {myrank}, right? I had to look way down the list for you.
+rival.cooling = I just beat you. Call me {rematch}. Bring something faster.
+rival.nobody = (It rings and rings. There is nobody above you.)
+rival.called = About time. {road}. You've got until {deadline}. Bring a tow truck.
+rival.called.pick = I've heard about you. Fine, you name the road. It won't help.
+rival.car = A {rcar}. {rhp} horsepower. It looks best from behind, and you'll see a lot of that.
+rival.live = Race {leg} is {road}. Be there by {deadline}, or I win it sitting down.
+rival.pick = It's your road to name. You've got until {deadline}. I've got all day.
+rival.incoming = I want your spot. Best of three, by {deadline}. You name the first road, that's the rule.
+rival.roads = Name it. We don't run the same road twice.
+rival.road.ok = {road}. I know every bump of it. See you there.
+rival.mine.ok = You want to pick? Fine. You're going to need it.
+rival.bet.ok = {bet} on the side. I'll take your spot and your lunch money.
+rival.sure = Then every race that's left is mine. Say it again so I can enjoy it.
+rival.quit = That's what I thought.
+
+ask.rival.call = I want your spot. Best of three.
+ask.rival.call.street = You know what I drive. I want your spot, and I pick the road.
+ask.rival.car = What are you bringing?
+ask.rival.where = I'll name the road.
+ask.rival.mine = People know my name now. I pick the next road.
+ask.rival.bet = I'll put {bet} on it.
+ask.rival.quit = I'm out.
+ask.rival.there = I'll be there.
+ask.rival.roads.more = Somewhere else.
+ask.rival.out = I said I'm out.
+ask.rival.stay = No. I'll be there.
+ask.rival.hang = Whatever.
+
+# ---------------------------------------------------------------- THE CLUBS
+club.hello = {place}. We don't sign people up over the phone. Come to a meet and let us look at your car.
+club.elite = {place}. If you have to ask, the answer is no.
+club.invited = {place}. We've talked about you. Are you in or not?
+club.member = {place}. You're number {rank} on the board. Somebody behind you wants that.
+club.joined = You're in. You start at number {rank}, like everybody. Don't show up in the wrong car.
+club.street.ok = That was you? Okay. The door's open. Are you in?
+club.track.ok = You run with a number on the door? We could use somebody who knows what a flag is. Are you in?
+club.where = The next one is {race}, {clubroad}. Be early.
+club.skip.ok = All right, we'll do it without you {that}. That's your one. We do keep count.
+club.skip.no = Again? No. You signed up for this. Be there, or it's a strike.
+club.event = You didn't hear this from me. It's called {event}, and it runs {eventwhen}. You want in?
+club.sign.ok = You're on the list for {event}. Don't bring your mother.
+
+ask.club.yes = I'm in.
+ask.club.street = I run at night. Ask around about me.
+ask.club.track = I race on weekends, with a number on the door.
+ask.club.where = Where's the next race?
+ask.club.skip = I can't make the next one.
+ask.club.word = Anything going on that isn't on the calendar?
+ask.club.page = Show me the board and the races.
+ask.club.sign = Put my name down.
+ask.club.event.later = Let me think about it.
+
+# ---------------------------------------------------------------- THE INSURER
+ins.hello = {place}. I have {mycars} here, {permonth} a month. How can I help you today?
+ins.nocar = {place}. I don't have a car on file for you. Call us when you buy one.
+ins.else = Is there anything else I can help you with today?
+ins.record = You have {points} on your record. It gets better on {clear}. Until then, you pay for it every month.
+ins.record.none = Your record is clean. We like that. We don't see it much from your age group.
+ins.car.full = Your {car} has full coverage with a {ded} deductible. That's {premium} a month.
+ins.car.liab = Your {car} has liability only, {premium} a month. If you hit a tree, the tree is covered.
+ins.changed = It's done. Your {car} is {premium} a month from now on.
+ins.where = I can have a truck there in an hour. Where do you want your {car}?
+ins.tow.ok = The truck is on its way. There's nothing to sign.
+ins.tow.home = The truck is bringing it home. There's nothing to sign.
+ins.gas.ok = The driver has a full can with your name on it. It's on your policy.
+ins.cant = I'm sorry, the system won't let me do that.
+
+ask.ins.about = It's about my {car}.
+ask.ins.more = It's about another car.
+ask.ins.record = What's on my record?
+ask.ins.truck = I need a truck for it.
+ask.ins.gas = It's low on gas. Bring me some.
+ask.ins.full = Put full coverage on it.
+ask.ins.ded = Make my deductible {nextded}.
+ask.ins.drop = Drop it to liability only.
+ask.ins.back = Something else.
+ask.ins.through = Put me through to them.
+
+# ---------------------------------------------------------------- THE YARD
 yard.hello = {place}. I've got {parts} parts pulled today. Cash at the counter, no returns, no whining.
-yard.which = Which one? It goes on the shelf behind me with your name on it.
 yard.empty = {place}. Nothing pulled today. Come walk the rows and bring your own tools.
-yard.held = {place}. Yeah, I've got your name on it. {held}
-yard.racks = On the racks: {racks}. The rest is still bolted to a car.
+yard.held = {place}. Yeah, your {part} is behind the counter. {partprice}, and I'm keeping it until {helduntil}.
+yard.fits = For your {mycar}? Let me look. Yeah, these go right on.
+yard.shelf = Which shelf do you want me to look on?
+yard.which = Which one? It goes behind the counter with your name on it.
+yard.hold.ok = The {part}. Got it. {partprice}, cash, and I keep it until {helduntil}. Then it goes back on the shelf.
+yard.gone = Sold it while you were talking. Pick something else.
+yard.pull.ok = For the kid with the pizza? I pulled you a {part}, almost new. {partprice}, and it's here until {helduntil}.
+yard.longer.ok = One more day, because it's you. {helduntil}, and that's it.
+yard.drop.ok = Back on the shelf it goes. No harm done.
+
+ask.yard.fit = Got anything for my {mycar}?
+ask.yard.racks = What did you pull this week?
+ask.yard.pull = I feed your whole crew. Pull me a good one?
+ask.yard.longer = I bring you lunch. One more day?
+ask.yard.drop = Put it back. I don't need it.
+ask.yard.shelf0 = The bin. The stuff that's gone tomorrow.
+ask.yard.shelf1 = What you pulled this week.
+ask.yard.shelf2 = The back lot.
+ask.yard.part = Hold the {part}.
+ask.yard.more = What else have you got?
+junkyard/ask.cab = I'm taking a cab over.
+
+# ---------------------------------------------------------------- THE PAINT SHOPS
 paint.hello = {place}. {paint} for your {car}, any color on the chart, and it's back the next morning.
 paint.here = {place}. Your {car} is sitting out front. Come pick a color, or come get it.
 paint.working = {place}. Your {car} is in the booth. It's dry {when}. Don't touch it before then.
-paint.truck = Send the tow truck for my {car}.
-paper.hello = {place}, classifieds. We have {cars} in this week. Which one do you want to see?
-paper.empty = {place}, classifieds. No cars this week. Try us next week.
-paper.desk = Read me all the ads.
-paper.see = I want to see the {ad}.
-club.hello = {place}. We don't sign people up over the phone. Come to a meet and let us look at your car.
-club.elite = {place}. If you have to ask, the answer is no.
-club.invited = {place}. We've seen you drive. Are you in or not?
-club.member = {place}. You're number {rank} on the board. Somebody behind you wants that.
-club.when = They meet {meet} at {where} and race {race}. The rule: {rule}.
-club.yes = I'm in.
-club.page = Show me the board and the races.
+paint.nocar = {place}. You need a car first. Then you need a color. Call me when you have both.
+paint.soon.ok = For the pizza kid? I'll put the heat lamps on it. It's dry {when}.
+ask.paint.soon = I'm the one with the pizza. Any way it's dry sooner?
+ask.paint.tow = Send the tow truck for my {car}.
+ask.paint.fine = That's all I wanted to know.
+paint/ask.cab = I'll take a cab over and pick a color.
 
 # ---------------------------------------------------------------- THE JOBS: how he says it, and what he calls it
 find.more = The rest is on the sheet.
@@ -327,6 +507,28 @@ note.short = You have {money}, and {open} of it is already spoken for.
 note.plan = Come up short at the counter and the rest goes on a payment plan. They will remember it.
 note.dead = It won't move under its own power. It leaves on a truck.
 note.tape = They're closed. Say it to the machine and it gets done just the same.
+
+note.dropped = Not being done: {dropped} ({dropwhy}).
+note.boss.shift = Your next shift is {shift}.
+note.boss.extra = You asked for an extra shift {extra}. Miss it and it counts like any other.
+note.paper = The sellers pick up day and night. You pay at the house, not on the phone.
+note.seller = {price} in the ad, {miles} miles. The ad runs until {until}.
+note.seller.pause = He took a second too long to say that.
+note.buyer = Your ad says {ask}.
+note.rival = {rival} drives a {rcar}.
+note.rival.live = First to win two takes it. The winner gets {purse}.
+note.why = Not now: {why}.
+club.when = They meet {meet} at {where} and race {race}. The cars they take: {rule}.
+note.club.next = Next up: {duty}. Two misses in 28 days and you're out.
+note.club.nocar = They want you, but you don't own a car they take: {rule}.
+note.event = They take {eventrule}. The entry is paid now, and there's no refund.
+note.event.no = You can't sign up yet: {eventno}.
+note.event.nocar = You don't own a car they take ({eventrule}). You can still sign up.
+note.ins.free = You have {free} left this month.
+note.ins.loan = The bank wants full coverage until the loan is paid off.
+note.yard.held = You pay when you pick it up.
+note.yard.hold = He holds one part at a time. You pay when you pick it up.
+note.paint.here = The color is picked at the counter, and that's where you pay.
 
 # ---------------------------------------------------------------- THE RINGING PHONE AND THE ANSWERING MACHINE
 ring.title = THE PHONE IS RINGING

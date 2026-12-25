@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
     }
 
     /// <summary>What a place IS decides its web page and its phone options.</summary>
-    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer }
+    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer, Boss, Rival, Seller, Buyer }
 
     /// <summary>
     /// THE TOW TRUCK AND THE TAXI ON THE PHONE (owner, 2026-12-13: "Useful
@@ -522,10 +522,50 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        // PEOPLE, not places: a number in the phone book and nothing on the map (the phone, 2026-12-24). Not in All: the map, the
+        // counters and the standings go through that.
+        static Place[] people;
+        static Place[] People => people ?? (people = new[]
+        {
+            new Place { id = PhoneTalk.BossId, kind = PlaceKind.Boss, name = "TONY'S PIZZA", phone = "555-0188", blurb = "Your boss." },
+            new Place { id = PhoneTalk.RivalId, kind = PlaceKind.Rival, name = "THE NEXT NAME UP", phone = "555-0143", blurb = "The name to beat on the list." },
+            new Place { id = PhoneTalk.SellerId, kind = PlaceKind.Seller, name = "THE SELLER", phone = "555-0161", blurb = "The number in the ad." },
+            new Place { id = PhoneTalk.BuyerId, kind = PlaceKind.Buyer, name = "A BUYER", phone = "555-0179", blurb = "Somebody saw your ad." },
+        });
+
+        /// <summary>Everybody with a number the player can call now: the places, then the people there is a reason to call.</summary>
+        public static List<Place> OnPhone(LifeState s)
+        {
+            var list = new List<Place>();
+            var boss = People[0];
+            if (IsKnown(s, boss)) list.Add(boss);
+            foreach (var p in Listed(s)) if (p.HasPhone && p.kind != PlaceKind.Hidden) list.Add(p);
+            foreach (var p in People) if (p != boss && p.kind != PlaceKind.Seller && IsKnown(s, p)) list.Add(p);
+            return list;
+        }
+
+        static bool PersonKnown(LifeState s, Place p)
+        {
+            if (!ShopTalk.On) return false;
+            switch (p.kind)
+            {
+                case PlaceKind.Boss: return WorkSchedule.Employed(s);
+                case PlaceKind.Rival:
+                {
+                    var r = PhoneTalk.TheRival(s);
+                    if (r != null) p.name = r.alias;
+                    return r != null;
+                }
+                case PlaceKind.Buyer: return PhoneTalk.BestOffer(s) != null;
+                default: return true;
+            }
+        }
+
         public static Place ById(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
             foreach (var p in All) if (p.id == id) return p;
+            foreach (var p in People) if (p.id == id) return p;
             return null;
         }
 
@@ -551,6 +591,7 @@ namespace PSXRacing.LifeSim
         public static bool IsKnown(LifeState s, Place p)
         {
             if (s == null || p == null) return false;
+            if (p.kind >= PlaceKind.Boss) return PersonKnown(s, p);
             // LAB "relations" OFF: the hidden shops stay hidden, learned or not.
             if (!Relations.On && Relations.IsHiddenShop(p.id)) return false;
             if (p.isPublic) return (p.kind != PlaceKind.Event && p.kind != PlaceKind.EventBoard) || Events.On;

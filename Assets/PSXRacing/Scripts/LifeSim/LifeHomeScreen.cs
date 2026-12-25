@@ -2353,7 +2353,7 @@ namespace PSXRacing.LifeSim
                 if (act == LifeRules.ActRace && venue != null) return (did, dc, venue, MenuKit.Dim);
                 if (booking != null) return (did, dc, "RACE MISSED", MenuKit.Bad);
                 if (recs.Count > 0)
-                    return (did, dc, recs[0].kind == Duty.KindShift ? S.playerJob : recs[0].kind,
+                    return (did, dc, recs[0].outcome == Duty.DayOff ? Duty.DayOff : recs[0].kind == Duty.KindShift ? S.playerJob : recs[0].kind,
                             recs[0].kind == Duty.KindShift ? MenuKit.Dim : MeetInk);
                 return (did, dc, "", MenuKit.Dim);
             }
@@ -3730,9 +3730,9 @@ namespace PSXRacing.LifeSim
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 away || car.noWheels ? MenuKit.Bad : PlaceColor(place), tw, height: 24f, bold: true);
             ty -= 26f;
-            if (away)
+            var job = away ? CarWhere.AwayJob(S, car) : null;
+            if (job != null)   // (away with no job: it stands there and waits)
             {
-                var job = CarWhere.AwayJob(S, car);
                 MenuKit.Label(body, Clip("AT " + CarWhere.ShopName(place) + " FOR: " + Shown.Of(job.label),
                                          Mathf.FloorToInt(tw / 11f)),
                     MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
@@ -5985,7 +5985,7 @@ namespace PSXRacing.LifeSim
             foreach (var listing in S.newspaper)
             {
                 var captured = listing;
-                int daysLeft = Mathf.Max(0, listing.expiresDay - S.day);
+                int daysLeft = Mathf.Max(0, listing.LastDay - S.day);
                 MenuKit.Button(body, "", new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(ColL, ColW), y),
                     new Vector2(ColW, 54f),

@@ -810,6 +810,10 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Tow: return "TOW TRUCK";
                 case PlaceKind.Taxi: return "TAXI";
                 case PlaceKind.Insurer: return "INSURER";
+                case PlaceKind.Boss: return "YOUR JOB";
+                case PlaceKind.Rival: return "ON THE LIST";
+                case PlaceKind.Seller: return "PRIVATE SELLER";
+                case PlaceKind.Buyer: return "ABOUT YOUR AD";
                 default: return "";
             }
         }

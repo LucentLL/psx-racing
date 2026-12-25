@@ -59,8 +59,8 @@ namespace PSXRacing.LifeSim
         {
             for (day = S.day; day < S.day + 8; day++)
             {
-                slot = WorkSchedule.ShiftStartOn(S.playerJob, day);
-                if (slot < 0) continue;
+                slot = WorkSchedule.StartOn(S, day);
+                if (slot < 0 || WorkSchedule.IsOff(S, day)) continue;
                 if (day == S.day && (S.workedToday || S.slotIndex >= slot + WorkSchedule.SpanFrom(slot))) continue;
                 if (Duty.Ord(day, slot) < S.jobFrom) continue;
                 return true;
@@ -98,7 +98,7 @@ namespace PSXRacing.LifeSim
             bool anyCar = S.cars.Exists(c => CarStays(c) == null);
             if (onNow && anyCar)
             {
-                int st = WorkSchedule.ShiftStartAt(S.playerJob, S.day, S.slotIndex);
+                int st = WorkSchedule.StartAt(S, S.day, S.slotIndex);
                 string until = WorkSchedule.HoursLine(Mathf.Max(0, st));
                 until = until.Substring(until.LastIndexOf(' ') + 1);
                 NowCard(new NowThing
@@ -174,7 +174,7 @@ namespace PSXRacing.LifeSim
                 int d = start + i;
                 float bx = x + i * (bw + Bg);
                 bool today = d == S.day;
-                int st = d >= 1 ? WorkSchedule.ShiftStartOn(S.playerJob, d) : -1;
+                int st = d >= 1 ? WorkSchedule.StartOn(S, d) : -1;
                 string word = "OFF";
                 Color bg = CdPanelBg, ink = MenuKit.Dim;
                 if (st >= 0)
