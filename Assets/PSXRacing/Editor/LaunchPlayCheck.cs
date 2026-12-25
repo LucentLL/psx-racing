@@ -19,8 +19,9 @@ namespace PSXRacing.EditorTools
     ///          confirm key, tapping for the good revs, GO. Nobody may move before GO; what every rival did; the hits of the
     ///          first seconds, the same grid with the old start beside it.
     ///   STRIP  six cars over a standing quarter: PC141's start, idle, low, right and too high revs, and right with warm tires.
+    ///   PSX_LAUNCH_VENUES=id,id,...  instead of both: the start on each of these venues (LaunchPlayCheck.Venues.cs).
     /// </summary>
-    public static class LaunchPlayCheck
+    public static partial class LaunchPlayCheck
     {
         internal static StringBuilder log;
         internal static int fails;
@@ -38,6 +39,8 @@ namespace PSXRacing.EditorTools
         public static void Run()
         {
             log = new StringBuilder(); fails = 0;
+            Split(Env("PSX_LAUNCH_VENUES"), venues);
+            if (venues.Count > 0) { RunVenues(); return; }   // a race of each kind (LaunchPlayCheck.Venues.cs)
             string part = System.Environment.GetEnvironmentVariable("PSX_LAUNCH_PART") ?? "";
             gridOnly = part == "grid" || part == "picsgrid"; stripOnly = part == "strip"; pics = part == "pics"; picsFirst = part == "picsgrid";
             EditorSceneManager.OpenScene(ScenePath);
