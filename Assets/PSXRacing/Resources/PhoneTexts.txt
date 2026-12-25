@@ -1,0 +1,311 @@
+# EVERY LINE SPOKEN ON THE PHONE (owner, 2026-12-24). Edit the words on the right of the first "=".
+#
+#   key = what is said            The same key twice: two ways to say it, the game takes turns.
+#   mechanic/key, dealer/key      Only for that kind of place. nightshift/key: only for that one place.
+#   {car} {place} {when} ...      Filled in by the game. Leave the braces as they are.
+#
+# Keep a line under about 170 letters and an answer under about 55: the page never scrolls.
+
+# ---------------------------------------------------------------- THE SHOP PICKS UP
+shop.hello = {place}. What can I do for you?
+shop.hello = {place}, talk to me.
+shop.hello.friend = {place}. Hey, it's you. What did you break?
+shop.hello.cold = {place}. Oh. You. What is it?
+dealer/shop.hello = {place}, how may I direct your call?
+dealer/shop.hello.friend = {place}! Always good to hear from you. Sales or service?
+dealer/shop.hello.cold = {place}. Can I get your name? Oh. Please hold. All right, go ahead.
+nightshift/shop.hello = Yeah.
+nightshift/shop.hello.friend = It's you. Good. What have you got?
+nightshift/shop.hello.cold = You've got a lot of nerve calling here. Talk.
+
+shop.fee = {fee} for the {car}. If I end up doing the work, the look is free.
+dealer/shop.fee = Our certified inspection is {fee} for the {car}. It is waived when you have the work done here.
+
+shop.which = Okay. Which one?
+shop.what = The {car}. Got it. What's it need?
+shop.how = Fine. How's it getting here?
+shop.expect.drive = I'll keep a bay open. Leave the keys at the counter and I'll call you.
+shop.expect.truck = Good. As soon as it's off the hook I'll look at it and call you.
+shop.expected = I thought you were bringing me a {car}. I've got a bay sitting empty here.
+shop.notcoming = No problem. I had a sandwich to finish anyway.
+dealer/shop.notcoming = Of course. We will be here when you need us.
+
+# ---------------------------------------------------------------- YOUR CAR IS THERE
+shop.here = Yeah, your {car} is sitting in my lot. What do you want done with it?
+shop.here = I've got your {car} right here. I haven't touched it. What's the plan?
+dealer/shop.here = Yes, we have your {car} on the property. What can we do for it?
+nightshift/shop.here = Your {car} is in the back, under a tarp. What do you want done?
+shop.full = I'm full up today. Tomorrow morning is the best I can do.
+shop.full = I've got cars parked in the street. It'd be tomorrow morning.
+shop.look.ok = All right. I'll get it on the lift and call you {due}.
+shop.look.blank = Whatever it needs? Your call. I'll look at it, get started, and call you {due}.
+shop.look.hint = Good, that saves me an hour. I'll start there and call you {due}.
+shop.look.now = Hold on. Let me walk out there.
+shop.looking = It's next in line. I'll call you {due}. Watching the phone won't make it ring.
+shop.looking.blank = Okay, I won't bother you twice. I'll do what it needs and call you.
+
+# ---------------------------------------------------------------- WHAT THEY FOUND
+shop.estimate = {find}
+shop.estimate.none = I went all over it and couldn't find a thing. You sure it isn't the driver?
+shop.known = {find}
+shop.known.none = Nothing on the list I can fix here.
+shop.prices = {prices} That's {total} for all of it.
+shop.prices.one = {prices}
+shop.strike = Huh. You know your way around a car. Okay, that's off the list.
+shop.claim = That works. {insurer} pays for the crash damage, you pay your deductible. All of it comes to {total} for you.
+shop.pick = Tell me which ones. The rest stays the way it is.
+shop.pick.none = Then there's nothing for me to do. Pick something.
+shop.short = That's {total}, and I can't start that on a promise. What can you cover?
+shop.engine = Sit down. The engine is gone. I can rebuild yours, five days, like new. Or I put a used one in, two days, and we both hope.
+shop.engine.worn = The engine is worn out. I can rebuild it, five days, like new. Or I put a used one in, two days, and we both hope.
+shop.engine.prices = {rebuild} to rebuild it. {swap} for a used one, installed.
+shop.engine.then = Okay. While it's up on the lift, there's more: {find}
+
+# ---------------------------------------------------------------- THE WORK IS ORDERED
+shop.ordered = Good. That'll be {bill} when you pick it up. It's ready {when}.
+shop.ordered = You got it. {bill} when you come get it. Figure {when}.
+shop.whatever.friend = I'll fix what matters and leave the rest alone. {bill} when you pick it up, ready {when}.
+shop.whatever.ok = Okay. I'll take care of it. {bill} when you pick it up, ready {when}.
+shop.whatever.cold = Whatever I need to do. I like the sound of that. {bill} when you pick it up, ready {when}.
+shop.whatever.nothing = Nothing on there can't wait, or you can't cover it right now. I'd leave it alone.
+shop.rush.pizza = For the kid who shows up with the pie still hot? I'll put you at the front. {when}.
+shop.rush.street = I know what you run. I'll stay late on it. {when}.
+shop.rush.cash = Cash gets my attention. It's yours {when}. New total is {bill}.
+shop.price.ok = You pay on time and you don't complain. I'll take {cut} off. That makes it {bill}.
+shop.track.ok = It's going on a track? Then I'll go over every bolt while it's up here. If I find something, I'll call you.
+shop.street.ok = You didn't hear this from me. There's a shop that opens when I close. Ask for the Night Shift.
+shop.working = It's up on the lift. Ready {when}. You're at {bill} right now.
+shop.working.paid = It's up on the lift. Ready {when}, and you're all paid up.
+shop.ready = It's done. {bill} and it's yours. It's parked out front.
+shop.ready.free = It's out front, ready to go. There's nothing left to pay.
+shop.leave = Suit yourself. {bill} for the look, and it's out front when you want it.
+shop.leave.free = Suit yourself. It's out front when you want it.
+shop.bye = All right. Talk to you later.
+
+# ---------------------------------------------------------------- THEY CALL YOU
+shop.called.estimate = It's {place}, about your {car}. {find}
+shop.called.none = It's {place}, about your {car}. I went all over it and couldn't find a thing.
+shop.called.blank = It's {place}. You said do whatever it needs, so I did. Your {car} comes to {bill} and it's ready {when}.
+shop.called.ready = It's {place}. Your {car} is done. {bill}, and it's parked out front.
+shop.called.ready.free = It's {place}. Your {car} is done, and there's nothing left to pay. It's parked out front.
+shop.called.orders = It's {place}. There's a {car} in my lot with your name on it. What do you want me to do with it?
+shop.called.more = It's {place}, about your {car}. I went over every bolt like you asked. {find}
+
+# ---------------------------------------------------------------- NOBODY IS IN
+shop.closed = You've reached {place}. We're closed right now. Leave your name and tell us what you need. Beep.
+nightshift/shop.closed = (It rings eleven times. Then a click, and a tape that is not saying anything.)
+shop.tape = Your message is on their tape. They'll hear it when they open.
+
+# ---------------------------------------------------------------- WHAT YOU CAN SAY
+ask.bring = I want to bring a car in.
+ask.fee = What do you charge to look one over?
+ask.other = What about the {other}?
+ask.never = Never mind.
+ask.lookover = I don't know. Look it over and call me.
+ask.whatever.car = Do whatever it needs.
+ask.hint = It {symptom}. Start with {system}.
+ask.drive = I'll drive it over.
+ask.truck = The tow truck is bringing it.
+ask.onway = It's on the way.
+ask.notcoming = I'm not bringing it after all.
+ask.look = Look it over and call me back.
+ask.known = Just fix what I know is wrong with it.
+ask.whatever = Do whatever you need to do.
+ask.asis = Leave it alone. I'll come get it.
+ask.asis.estimate = Leave it. I'll pick it up the way it is.
+ask.looknow.pizza = I bring you guys lunch. Take a look while I hold?
+ask.looknow.regular = I'm in there all the time. Take a look while I hold?
+ask.looknow.cash = There's {lookcash} in it if you look right now.
+ask.tomorrow = Tomorrow is fine.
+ask.callme = Okay. Call me.
+ask.all = Go ahead, do all of it.
+ask.all.one = Go ahead, do it.
+ask.urgent = Just do what can't wait.
+ask.much = How much is each?
+ask.much.one = How much?
+ask.pick = Let me pick.
+ask.pick.done = Do the ones on the list.
+ask.pick.back = Let me hear it again.
+ask.strike = It doesn't need the {pad}. Take it off.
+ask.claim = Put the crash damage on my insurance.
+ask.rebuild = Rebuild mine.
+ask.swap = Put a used one in.
+ask.afford = Do what {left} covers, worst first.
+ask.think = Let me think about it.
+ask.rush.pizza = I've never brought you a cold pizza. Move me up?
+ask.rush.street = I need it on the street this week. Stay late?
+ask.rush.cash = Here's {rushcash} more if it's done sooner.
+ask.price = That's {jobs} jobs I've brought you. How about a break?
+ask.track = It's going racing. Go over it like it's yours.
+ask.street = Who do the street cars go to after you close?
+ask.thanks = That's all. Thanks.
+ask.cab = I'll take a cab over and get it.
+ask.towhome = Put it on a truck to my place.
+ask.later = I'll be by later.
+ask.lot = What's on the lot this week?
+
+dealer/shop.lot = {lot} Come by for a test drive. The coffee is free.
+
+# ---------------------------------------------------------------- THE JOBS: how he says it, and what he calls it
+find.more = The rest is on the sheet.
+find.urgent = I wouldn't drive it like that.
+
+say.timing_belt = The timing belt is cracked and the water pump is weeping.
+noun.timing_belt = the timing belt
+say.timing_chain = The timing chain has stretched. You can hear it slap.
+noun.timing_chain = the timing chain
+say.valve_cover_gasket = The valve cover is leaking oil on the exhaust. That's the smell.
+noun.valve_cover_gasket = the valve cover gasket
+say.o2_sensor = The oxygen sensor is dead, so it's running rich.
+noun.o2_sensor = the oxygen sensor
+say.oil_leak = The oil pan gasket is leaking.
+noun.oil_leak = the oil pan gasket
+say.oil_pan_gasket = The oil pan gasket is leaking.
+noun.oil_pan_gasket = the oil pan gasket
+say.trans_hesitation = There's a bad solenoid in the transmission. That's why it hangs between gears.
+noun.trans_hesitation = the transmission solenoid
+say.trans_slip = The transmission is slipping. It's on its way out.
+noun.trans_slip = the transmission
+say.spark_plugs = The spark plugs are fouled.
+noun.spark_plugs = the plugs
+say.strut_bushings = The strut mounts are worn out. The front end is floating.
+noun.strut_bushings = the strut mounts
+say.control_arm_bush = The control arm bushings are gone.
+noun.control_arm_bush = the bushings
+say.ps_leak = The power steering is leaking.
+noun.ps_leak = the power steering
+say.alignment = The alignment is off.
+noun.alignment = the alignment
+say.tire_wear = The tires are worn down on one side.
+noun.tire_wear = the tires
+say.minor_rust = There's some surface rust.
+noun.minor_rust = the rust spots
+say.paint_fade = The clear coat is peeling.
+noun.paint_fade = the clear coat
+say.bumper_crack = The bumper cover is cracked.
+noun.bumper_crack = the bumper cover
+say.exhaust_rust = The exhaust pipe is rusting through.
+noun.exhaust_rust = the exhaust pipe
+say.intake_manifold = The intake manifold is cracked. It's sucking air.
+noun.intake_manifold = the intake manifold
+say.cam_sensor = The cam sensor is out, so it stumbles.
+noun.cam_sensor = the cam sensor
+say.alternator = The alternator is going.
+noun.alternator = the alternator
+say.strut_wear = The struts are shot. It wallows like a boat.
+noun.strut_wear = the struts
+say.control_arm_rust = The control arms are rusted thin.
+noun.control_arm_rust = the control arms
+say.rotor_warp = The brake rotors are warped.
+noun.rotor_warp = the rotors
+say.ball_joint = A ball joint is loose. When that lets go, the wheel folds.
+noun.ball_joint = the ball joint
+say.frame_rust = There's rust in the frame.
+noun.frame_rust = the frame rust
+say.panel_rust = The body panels are rusting.
+noun.panel_rust = the panel rust
+say.bumper_dent = The bumper is dented.
+noun.bumper_dent = the bumper
+say.exhaust_rot = The exhaust is rotted out.
+noun.exhaust_rot = the exhaust
+say.electrical_sensor = One of the engine sensors keeps cutting out.
+noun.electrical_sensor = the sensor
+say.cooling_fail = The radiator and the hoses are done. It'll boil over on you.
+noun.cooling_fail = the radiator and hoses
+say.carbon_buildup = The intake is caked with carbon.
+noun.carbon_buildup = the carbon cleaning
+say.battery_drain = Something is draining the battery overnight.
+noun.battery_drain = the battery drain
+say.air_susp_leak = One of the air springs is leaking.
+noun.air_susp_leak = the air spring
+say.sport_brake_wear = The brake pads are down to the metal.
+noun.sport_brake_wear = the brake pads
+say.bushing_clunk = That clunk is a suspension bushing.
+noun.bushing_clunk = the bushing
+say.electrical_gremlin = The wiring has a mind of its own.
+noun.electrical_gremlin = the wiring
+say.display_failure = The gauge cluster is dying.
+noun.display_failure = the gauges
+say.paint_bubble = The paint is bubbling, and there's rust under it.
+noun.paint_bubble = the paint bubbles
+say.trim_rattle = The trim rattles. Turn the radio up.
+noun.trim_rattle = the rattles
+say.used_engine_worn = The engine is knocking. The bearings are tired.
+noun.used_engine_worn = the bearings
+say.used_fluids_low = The fluids were low. It leaks a little.
+noun.used_fluids_low = the leak
+say.panel_damage = The sheet metal is pushed in.
+noun.panel_damage = the body panels
+say.bumper_bar = The bar behind the bumper is crushed.
+noun.bumper_bar = the bumper bar
+say.lamp_out = There's a light smashed. You'll get pulled over for it.
+noun.lamp_out = the light
+say.radiator_leak = The radiator got punched in and it's leaking.
+noun.radiator_leak = the radiator
+say.exhaust_damage = The exhaust is crushed from underneath.
+noun.exhaust_damage = the exhaust
+say.wheel_rash_fl = The left front wheel is chewed up from a curb.
+noun.wheel_rash_fl = the left front wheel
+say.wheel_rash_fr = The right front wheel is chewed up from a curb.
+noun.wheel_rash_fr = the right front wheel
+say.wheel_rash_rl = The left rear wheel is chewed up from a curb.
+noun.wheel_rash_rl = the left rear wheel
+say.wheel_rash_rr = The right rear wheel is chewed up from a curb.
+noun.wheel_rash_rr = the right rear wheel
+say.roof_glass = The roof and the glass took a hit.
+noun.roof_glass = the roof and glass
+say.srs_deployed = The airbags went off. That's a whole new set.
+noun.srs_deployed = the airbags
+say.frame_bent = The frame is bent. It goes on the rack or it goes nowhere.
+noun.frame_bent = the frame
+say.subframe_failed = The subframe let go. It can't move under its own power.
+noun.subframe_failed = the subframe
+say.knuckle_broken = A steering knuckle is broken. That wheel is just along for the ride.
+noun.knuckle_broken = the steering knuckle
+say.roof_crushed = The roof is crushed. I have to cut it and weld it.
+noun.roof_crushed = the roof
+
+say.cool:0 = The radiator is tired. It's half plugged up.
+noun.cool:0 = the radiator
+say.cool:1 = The fan clutch is weak, so it runs hot in traffic.
+noun.cool:1 = the fan
+say.cool:2 = The hoses are soft. One of them will pop.
+noun.cool:2 = the hoses
+say.cool:3 = The coolant is due.
+noun.cool:3 = the coolant flush
+say.svc:0 = It's due for an oil change.
+noun.svc:0 = the oil change
+say.svc:1 = It could use a tune-up.
+noun.svc:1 = the tune-up
+say.svc:2 = I'd rotate the tires.
+noun.svc:2 = the tire rotation
+say.svc:3 = The tires are bald.
+noun.svc:3 = the tires
+say.svc:4 = There's a little body work.
+noun.svc:4 = the body patch
+say.eng:rebuild = The engine comes out for a rebuild.
+noun.eng:rebuild = the rebuild
+say.eng:swap = A used engine goes in.
+noun.eng:swap = the used engine
+
+# ---------------------------------------------------------------- THE NARRATOR: only where it tells you something
+note.bill = You pay when you collect the car.
+note.look = The look goes on the bill only if nothing gets fixed.
+note.claim = A claim puts points on your insurance record.
+note.dealeronly = Airbags are a dealer job. {dealer} can do them.
+note.padding = You have seen this car run. Not all of that sounds right.
+note.favor = One favor a visit. Pick the one you want.
+note.short = You have {money}, and {open} of it is already spoken for.
+note.plan = Come up short at the counter and the rest goes on a payment plan. They will remember it.
+note.dead = It won't move under its own power. It leaves on a truck.
+note.tape = They're closed. Say it to the machine and it gets done just the same.
+
+# ---------------------------------------------------------------- THE RINGING PHONE AND THE ANSWERING MACHINE
+ring.title = THE PHONE IS RINGING
+ring.text = Somebody has your number. Pick it up, or let the machine get it.
+ring.yes = PICK IT UP
+ring.no = LET THE MACHINE GET IT
+machine.none = No messages. The tape is blank.
+ask.callback = Call them back.
+ask.next = Next message.
+ask.done = That's enough.
