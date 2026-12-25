@@ -423,16 +423,19 @@ namespace PSXRacing.City
         const float SlKerbRate = 1.8f;   // a kerb moves no faster than one in this x the MUTCD rate (the plan's own)
         static readonly List<(int, float)> slFadeTmp = new List<(int, float)>(16);
 
-        /// <summary>(2) Called once by the map's loader, after LineModel.Init and before anything reads a width.</summary>
-        public static void SurveyPlanEdges(CityMap map)
+        /// <summary>(2) Called once by the map's loader, after LineModel.Init and before anything reads a width;
+        /// in parts of a seventh of a second, for the loading screen (skyline 12-24).</summary>
+        public static System.Collections.IEnumerator SurveyPlanEdges(CityMap map)
         {
             SlPlanned = 0;
             foreach (var e in map.edges) e.plan = null;
             LineModel.RelayList = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SL_RELAYS")) ? null : new Dictionary<(int e, bool atA), float>();
             JoinShiftList = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SL_JOINS")) ? null : new List<(int e, int end, float shift)>();
-            if (!SurveyLanesOn || !LanePlanLoaded(map)) return;
+            if (!SurveyLanesOn || !LanePlanLoaded(map)) yield break;
+            var slice = System.Diagnostics.Stopwatch.StartNew();
             foreach (var e in map.edges)
             {
+                if (slice.ElapsedMilliseconds > 150) { yield return null; slice.Restart(); }
                 int ei = e.index;
                 if (slN[ei] < 0 || e.a == e.b || e.length < 1f || (e.lmPlus == 0f && e.lmMinus == 0f)) continue;
                 int n = Mathf.CeilToInt(e.length / SlDs) + 1;

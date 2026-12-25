@@ -201,6 +201,13 @@ namespace PSXRacing.City
             Enabled && PlatformProfile.PC && !Application.isMobilePlatform && SystemInfo.supportsComputeShaders &&
             CityTreeKit.Get() != null;
 
+        /// <summary>(skyline 12-24) The kit asked for while the loading screen reads the map (<see cref="SceneGate"/>), where
+        /// this machine will draw it.</summary>
+        public static void RequestKit()
+        {
+            if (Enabled && PlatformProfile.PC && !Application.isMobilePlatform && SystemInfo.supportsComputeShaders) CityTreeKit.Request();
+        }
+
         /// <summary>For an edit-mode tool: hook up to this world now (play mode
         /// does it by itself on the first tree frame).</summary>
         public static CityMeshTrees EnsureFor(CityWorld w)
