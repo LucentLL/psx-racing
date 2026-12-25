@@ -58,10 +58,6 @@ namespace PSXRacing
         public bool[] onTrunk;
         /// <summary>...it is part of a pop-up lamp: its lid or its box.</summary>
         public bool[] pop;
-        /// <summary>...and some of it lies behind the bumper's skin or a lamp there: it has to stay behind them (null: no such lamp).</summary>
-        public bool[] pods;
-        /// <summary>How deep a place lies in a slot or a pocket of the nose, behind the lips above and below it (m; 0: not in one; null: no slots).</summary>
-        public float[] slot;
         /// <summary>...it is a second hull inside the first (the late Mustang's: nose to tail, 3 to 12 cm behind the skin): it stays behind it (null: none).</summary>
         public bool[] hull;
         /// <summary>The car's own opening bonnet (its points and triangles): what of the body is bonnet.</summary>
@@ -260,55 +256,6 @@ namespace PSXRacing
         }
 
         /// <summary>What the bonnet's sheet closes in on every side goes with it: the steep walls of a vent or a scoop.</summary>
-        /// <summary>The nose seen from ahead, <see cref="SlotM"/> to a cell: how far forward its skin stands, and across a slot how far forward its lips do.</summary>
-        public const float SlotM = 0.02f; public const int SlotX = 104, SlotY = 60, SlotLip = 7;
-        public static int SlotAt(float x, float y) { int a = Mathf.FloorToInt(x / SlotM + SlotX * 0.5f), b = Mathf.FloorToInt(y / SlotM); return a < 0 || b < 0 || a >= SlotX || b >= SlotY ? -1 : a + SlotX * b; }
-        public static void SlotFill(float[] map, Vector3 a, Vector3 b, Vector3 c)
-        {
-            int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((a - b).sqrMagnitude, Mathf.Max((b - c).sqrMagnitude, (c - a).sqrMagnitude))) / (0.8f * SlotM)), 1, 24);
-            for (int u = 0; u <= n; u++)
-                for (int v = 0; v <= n - u; v++)
-                {
-                    Vector3 p = a + (b - a) * ((float)u / n) + (c - a) * ((float)v / n);
-                    int k = SlotAt(p.x, p.y); if (k >= 0 && p.z < map[k]) map[k] = p.z;
-                }
-        }
-        /// <summary>Across a gap in the map: the line from the lip above to the lip below (the further back of the two; MaxValue: no two lips).</summary>
-        public static void SlotClose(float[] map, float[] to)
-        {
-            for (int x = 0; x < SlotX; x++)
-                for (int y = 0; y < SlotY; y++)
-                {
-                    float over = float.MaxValue, under = float.MaxValue;
-                    for (int j = 0; j <= SlotLip; j++)
-                    {
-                        if (y + j < SlotY) over = Mathf.Min(over, map[x + SlotX * (y + j)]);
-                        if (y - j >= 0) under = Mathf.Min(under, map[x + SlotX * (y - j)]);
-                    }
-                    to[x + SlotX * y] = Mathf.Max(over, under);
-                }
-        }
-        void Pockets(int most)
-        {
-            var was = new float[SlotX * SlotY]; var shut = new float[SlotX * SlotY];
-            for (int i = 0; i < was.Length; i++) was[i] = float.MaxValue;
-            float end = bounds.min.z + 0.60f, top = bounds.min.y + 0.42f * bounds.size.y;
-            for (int i = 0; i + 2 < tris.Length; i += 3)
-            {
-                Vector3 a = wpos[weld[tris[i]]], b = wpos[weld[tris[i + 1]]], c = wpos[weld[tris[i + 2]]];
-                if (wcomp[weld[tris[i]]] == most && Mathf.Min(a.z, Mathf.Min(b.z, c.z)) < end) SlotFill(was, a, b, c);
-            }
-            SlotClose(was, shut);
-            int many = 0; var s = new float[wpos.Length];
-            for (int i = 0; i < s.Length; i++)
-            {
-                Vector3 p = wpos[i]; if (wcomp[i] != most || p.z > end || p.y > top) continue;
-                int k = SlotAt(p.x, p.y); if (k < 0 || shut[k] > 1e6f) continue;
-                float d = p.z - shut[k]; if (d > 0.025f && d < 0.40f) { s[i] = d; many++; }
-            }
-            if (many > 0) slot = s;
-        }
-
         static void Islands(List<int>[] subs, List<byte>[] tags, List<int> W, List<int> WC, List<Vector3> WP, int body, HoodLine line)
         {
             int places = WP.Count;
@@ -1192,18 +1139,10 @@ namespace PSXRacing
             for (int c = 0; c < lens.Length; c++)
             {
                 Vector3 e = hi[c] - lo[c];
-                if (c == most || stiff[c] || e.x < 0.15f || e.x > 0.50f || e.y < 0.10f || e.z < 0.15f || Mathf.Abs(anchor[c].x) < 0.25f || lo[c].z > bounds.min.z + 0.35f || lo[c].y > bounds.min.y + 0.45f * bounds.size.y) continue;
-                if (pods == null) pods = new bool[lens.Length];
-                pods[c] = true;
-            }
-            for (int c = 0; c < lens.Length; c++)
-            {
-                Vector3 e = hi[c] - lo[c];
                 if (c == most || stiff[c] || lens[c] || e.z < 0.7f * bounds.size.z || e.x < 0.7f * bounds.size.x) continue;
                 if (hull == null) hull = new bool[lens.Length];
                 hull[c] = true;
             }
-            Pockets(most);
             cornerAt = new int[wpos.Length];
             for (int i = 0; i < cornerAt.Length; i++)
             {
@@ -1590,6 +1529,24 @@ namespace PSXRacing
                 side = new[] { new Vector2(0.92f, 0.63f), new Vector2(1.2f, 0.63f), new Vector2(1.5f, 0.628f), new Vector2(1.7f, 0.622f) },
                 front = new[] { new Vector2(0f, 1.838f), new Vector2(0.3f, 1.836f), new Vector2(0.6f, 1.828f), new Vector2(0.68f, 1.82f) },
             },
+            ["roadster_na_popup"] = new HoodLine
+            {
+                floor = 0.6f, foldY = 0.47f, foldK = 0.006f,
+                side = new[] { new Vector2(0.48f, 0.66f), new Vector2(0.7f, 0.675f), new Vector2(1f, 0.667f), new Vector2(1.2f, 0.655f), new Vector2(1.42f, 0.645f) },
+                front = new[] { new Vector2(0f, 1.77f), new Vector2(0.2f, 1.76f), new Vector2(0.3f, 1.745f), new Vector2(0.378f, 1.725f), new Vector2(0.386f, 1.49f), new Vector2(0.42f, 1.472f), new Vector2(0.645f, 1.42f) },
+            },
+            ["midship_coupe"] = new HoodLine
+            {
+                floor = 0.52f, foldY = 0.5f, foldK = 0.006f,
+                side = new[] { new Vector2(0.78f, 0.74f), new Vector2(0.86f, 0.75f), new Vector2(0.95f, 0.756f), new Vector2(1.35f, 0.756f), new Vector2(1.53f, 0.746f) },
+                front = new[] { new Vector2(0f, 1.92f), new Vector2(0.2f, 1.912f), new Vector2(0.3f, 1.9f), new Vector2(0.47f, 1.898f), new Vector2(0.482f, 1.537f), new Vector2(0.746f, 1.53f) },
+            },
+            ["gt_coupe_92"] = new HoodLine
+            {
+                floor = 0.6f, foldY = 0.455f, foldK = 0.006f,
+                side = new[] { new Vector2(0.72f, 0.735f), new Vector2(1f, 0.75f), new Vector2(1.66f, 0.752f), new Vector2(1.745f, 0.75f) },
+                front = new[] { new Vector2(0f, 2.07f), new Vector2(0.2f, 2.06f), new Vector2(0.35f, 2.04f), new Vector2(0.465f, 2.02f), new Vector2(0.476f, 1.8f), new Vector2(0.52f, 1.768f), new Vector2(0.75f, 1.745f) },
+            },
         };
         public static HoodLine For(string key) => key != null && known.TryGetValue(key, out var h) ? h : null;
 
@@ -1870,11 +1827,9 @@ namespace PSXRacing
         /// buckets went back by their own middle, the skin in front of them further, and they stood in the white nose as black
         /// blades). Two maps of the nose's skin seen from ahead, before and after; a shell that stood behind it goes back until it does.
         /// </summary>
-        /// <param name="hid">The shells that must not show: the open body's insides, or (<see cref="CrashSource.pods"/>) a pop-up lamp's box
-        /// behind the bumper; before that one the lamps count as well (the AE86's stood in front of its indicators).</param>
+        /// <param name="hid">The shells that must not show: the open body's insides, or a second hull inside the first.</param>
         void Behind(CrashSource s, bool[] hid)
         {
-            bool lamps = hid == s.pods;
             const float G = 0.025f, Air = 0.012f; const int NX = 84, NY = 52;
             if (skinWas == null) { skinWas = new float[NX * NY]; skinNow = new float[NX * NY]; }
             for (int i = 0; i < skinWas.Length; i++) skinWas[i] = skinNow[i] = float.MaxValue;
@@ -1883,7 +1838,7 @@ namespace PSXRacing
             for (int i = 0; i + 2 < T.Length; i += 3)
             {
                 int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], o = s.wcomp[a];
-                if (hid[o] || !lamps && (s.lens[o] || s.stiff[o])) continue;
+                if (hid[o] || s.lens[o] || s.stiff[o]) continue;
                 Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c];
                 if (Mathf.Min(pa.z, Mathf.Min(pb.z, pc.z)) > zEnd) continue;
                 Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c]; any |= moved[a];
@@ -1904,7 +1859,6 @@ namespace PSXRacing
             int shells = s.stiff.Length;
             if (needs.Length < shells) { needs = new float[shells]; shellLo = new Vector3[shells]; shellHi = new Vector3[shells]; }
             for (int c = 0; c < shells; c++) { needs[c] = 0f; shellLo[c] = Vector3.one * 1e6f; shellHi[c] = -Vector3.one * 1e6f; }
-            if (lamps) { Pods(s, zEnd, At, Needs); return; }
             for (int i = 0; i < s.wpos.Length; i++)
             {
                 int c = s.wcomp[i]; if (!hid[c]) continue;
@@ -1928,64 +1882,6 @@ namespace PSXRacing
                 int c = s.wcomp[i]; if (!hid[c] || !s.stiff[c] || needs[c] <= 0f) continue;
                 float by = needs[c] - (wnew[i].z - s.wpos[i].z);
                 if (by > 0f) { wnew[i].z += by; moved[i] = true; }
-            }
-        }
-        /// <summary>A SLOT STAYS A SLOT (12-25, the Accord's lower grille: its lips went back 35 cm, its rear wall 25, and one looked through
-        /// the car): what lay behind the lips lies behind them afterwards, less deep.</summary>
-        void Slots(CrashSource s)
-        {
-            if (slotNow == null) { slotNow = new float[CrashSource.SlotX * CrashSource.SlotY]; slotShut = new float[slotNow.Length]; }
-            for (int i = 0; i < slotNow.Length; i++) slotNow[i] = float.MaxValue;
-            var T = s.tris; var W = s.weld; var D = s.slot; bool any = false; float end = s.bounds.min.z + 0.60f; int body = -1;
-            for (int i = 0; i < D.Length; i++) if (D[i] > 0f) { body = s.wcomp[i]; if (moved[i]) { any = true; break; } }
-            if (!any) return;
-            for (int i = 0; i + 2 < T.Length; i += 3)
-            {
-                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]];
-                if (s.wcomp[a] != body || D[a] > 0f || D[b] > 0f || D[c] > 0f || Mathf.Min(s.wpos[a].z, Mathf.Min(s.wpos[b].z, s.wpos[c].z)) > end) continue;
-                CrashSource.SlotFill(slotNow, wnew[a], wnew[b], wnew[c]);
-            }
-            CrashSource.SlotClose(slotNow, slotShut);
-            for (int i = 0; i < D.Length; i++)
-            {
-                if (D[i] <= 0f || !moved[i]) continue;
-                int k = CrashSource.SlotAt(wnew[i].x, wnew[i].y); if (k < 0 || slotShut[k] > 1e6f) continue;
-                float by = slotShut[k] + 0.45f * D[i] - wnew[i].z;
-                if (by > 0f) wnew[i].z += Mathf.Min(by, 0.30f);
-            }
-        }
-        float[] slotNow, slotShut;
-
-        /// <summary>A pop-up lamp's box goes back as one, at each end as far as the bumper in front of it asks: its lid stays a lid.</summary>
-        void Pods(CrashSource s, float zEnd, Func<float, float, int> At, Func<int, float, float> Needs)
-        {
-            for (int side = -1; side <= 1; side += 2)      // (box, bucket and lid of one lamp together)
-            {
-                float x0 = float.MaxValue, x1 = float.MinValue, e0 = 0f, e1 = 0f;
-                for (int c = 0; c < s.pods.Length; c++) if (s.pods[c] && s.anchor[c].x * side > 0f) { x0 = Mathf.Min(x0, s.lampLo[c].x); x1 = Mathf.Max(x1, s.lampHi[c].x); }
-                if (x1 <= x0) continue;
-                for (int pass = 0; pass < 2; pass++)      // (the ends first, then what the middle still asks, on both)
-                {
-                    float more = 0f;
-                    for (int i = 0; i < s.wpos.Length; i++)
-                    {
-                        int c = s.wcomp[i]; Vector3 p = s.wpos[i]; if (!s.pods[c] || s.anchor[c].x * side <= 0f || p.z > zEnd) continue;
-                        // (only where the skin really stood before it: beside the lid the wing's edge stood level with it)
-                        int k = At(p.x, p.y); if (k < 0 || p.z < skinWas[k] + 0.01f) continue;
-                        float ask = Needs(k, p.z);
-                        ask -= wnew[i].z - p.z; if (ask <= 0f) continue;
-                        float t = (p.x - x0) / (x1 - x0);
-                        if (pass == 0) { if (t < 0.4f) e0 = Mathf.Max(e0, ask); if (t > 0.6f) e1 = Mathf.Max(e1, ask); }
-                        else more = Mathf.Max(more, ask - Mathf.Lerp(e0, e1, t));
-                    }
-                    e0 += more; e1 += more;
-                }
-                e0 = Mathf.Min(e0, 0.35f); e1 = Mathf.Min(e1, 0.35f); if (e0 <= 0f && e1 <= 0f) continue;
-                for (int i = 0; i < s.wpos.Length; i++)
-                {
-                    int c = s.wcomp[i]; if (!s.pods[c] || s.anchor[c].x * side <= 0f) continue;
-                    wnew[i].z += Mathf.Lerp(e0, e1, (s.wpos[i].x - x0) / (x1 - x0)); moved[i] = true;
-                }
             }
         }
 
@@ -2350,9 +2246,7 @@ namespace PSXRacing
             if (s.inner != null && places > 0) { if (s.role == 1) Under(s); else Behind(s, s.inner); }
             else
             {
-                if (s.slot != null && places > 0) Slots(s);
                 if (s.hull != null && places > 0) Behind(s, s.hull);
-                if (s.pods != null && places > 0) Behind(s, s.pods);
             }
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
