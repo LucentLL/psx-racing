@@ -115,7 +115,7 @@ namespace PSXRacing.City
         static bool LongBegin(CityMap map, int fi, CityMap.Footprint f, List<Vector2> poly)
         {
             lgKind = LgNone; lgEntr = 0;
-            if (!SmallBldg3Long || !SmallBldg2On || (skylineBuild && !proxyBuild) || poly.Count < 3 || poly.Count > 160) return false;
+            if (!SmallBldg3Long || !SmallBldg2On || (skylineBuild && !proxyBuild && !CitySkyline.SameFlats) || poly.Count < 3 || poly.Count > 160) return false;
             byte kind = LgKindOf(map, fi, f);
             if (kind == LgNone || OutlineHasParts(map, fi)) return false;
             bool any = false;
@@ -258,11 +258,12 @@ namespace PSXRacing.City
             }
             else LgStrip(0f, L, y0, y1);
         }
-        /// <summary>Plain wall of the look being drawn, in the frame of <see cref="LgFrame"/>.</summary>
+        /// <summary>Plain wall of the look being drawn, in the frame of <see cref="LgFrame"/>. In a tall block's far copy one pier is drawn out over it
+        /// (951 m and more away, a pier is a pixel there).</summary>
         static void LgStrip(float s0, float s1, float y0, float y1)
         {
             var lk = FacadeLooks[facLook]; var p = LookPier[facLook & 15]; float rep = facFloorH * lk.floors, pw = (p.y - p.x) * lk.uM;
-            int k = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / pw - 0.03f)), ny = PanelCount(y1 - y0); float st = (s1 - s0) / k; bool on = Bucket.FacOn; Bucket.FacOn = false;
+            int k = skylineBuild && !proxyBuild ? 1 : Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / pw - 0.03f)), ny = PanelCount(y1 - y0); float st = (s1 - s0) / k; bool on = Bucket.FacOn; Bucket.FacOn = false;
             for (int i = 0; i < k; i++)
             {
                 float ua = p.x, ub = Mathf.Min(p.y, p.x + st / lk.uM); if ((i & 1) == 1) { float t = ua; ua = ub; ub = t; }
@@ -314,7 +315,7 @@ namespace PSXRacing.City
         {
             float L = Vector2.Distance(a, c); lgTopNow = top;
             if (L < 0.05f || i >= lgE.Count) return;
-            var e = lgE[i]; bool far = proxyBuild;
+            var e = lgE[i]; bool far = proxyBuild || skylineBuild;
             var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide; int keepLook = facLook, keepScheme = facScheme;
             try
             {
@@ -332,13 +333,13 @@ namespace PSXRacing.City
                 int nb = lgN; float bm = lgM, bw = lgBw;
                 if (float.IsNaN(s)) s = nb > 0 ? bm + (nb / 2 + 0.5f) * bw : L * 0.5f;
                 LgParapet(e, L, top, flats, far);
-                if (far) return;
+                bool tower = flats && e.door && e.role == 1 && ((e.part + (int)((lgH >> 6) & 1u)) & 1) == 0 && L > 15f;
+                if (far) { if (tower && skylineBuild && !proxyBuild) LgTower(s, floor, top, e.up); return; }   // (its stair tower stands over the roof: seen from afar)
                 Bucket.NoCollide = true;
                 if (own) { GfStone(LgStoneK); GfBox(0f, L, 0f, 0.07f, g1 - 0.12f, g1 + 0.12f, 1 | 16 | 32); }
                 if (flats) LgBase(map, L, floor);
                 if (!street) return;
                 if (e.role == 1) { LgFoot(map, L, e.off); if (e.down) LgSpout(0.10f, floor, top); }
-                bool tower = flats && e.door && e.role == 1 && ((e.part + (int)((lgH >> 6) & 1u)) & 1) == 0 && L > 15f;
                 if (tower) { LgTower(s, floor, top, e.up); LgTowers++; }
                 if (e.door)
                 {
