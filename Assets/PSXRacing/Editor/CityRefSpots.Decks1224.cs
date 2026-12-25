@@ -13,17 +13,16 @@ namespace PSXRacing.EditorTools
     /// Output: Screenshots/decks/ID_HOUR_TAG.png.</summary>
     public static partial class CityRefSpots
     {
-        /// <summary>The rooms' price at one view, at the PC picture's size and at twice it a side: frames off, off again and on in turn, each with a pixel read back.
+        /// <summary>The rooms' price at one view, at the owner's window (2572 x 1447) and at the PC picture's size: frames off, off again and on in turn, each with a pixel read back.
         /// "call" is the main thread's part (the request itself), "frame" is until the pixel is back; off against off again is the measurement's own noise.</summary>
         static string DeckCost(Camera cam, Vector3 at, Quaternion rot, int rounds, string what)
         {
             var I = CultureInfo.InvariantCulture; var sb = new StringBuilder(); bool was = CityDeckLook.Rooms;
             var p0 = cam.transform.position; var r0 = cam.transform.rotation; cam.transform.SetPositionAndRotation(at, rot);
-            int w0 = int.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_W") ?? "1916", I), h0 = int.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_H") ?? "1027", I);
             var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var w = new System.Diagnostics.Stopwatch();
-            for (int size = 1; size <= 2; size++)
+            foreach (var size in new[] { new Vector2Int(2572, 1447), new Vector2Int(1916, 1027) })
             {
-                var rt = new RenderTexture(w0 * size, h0 * size, 32, RenderTextureFormat.ARGB32); rt.Create();
+                var rt = new RenderTexture(size.x, size.y, 32, RenderTextureFormat.ARGB32); rt.Create();
                 var call = new[] { new List<double>(), new List<double>(), new List<double>() }; var frame = new[] { new List<double>(), new List<double>(), new List<double>() };
                 for (int i = -6; i < rounds * 3; i++)
                 {
