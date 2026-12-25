@@ -128,6 +128,7 @@ namespace PSXRacing.EditorTools
                 P("addr_dark", List("mechanic"), night: true);
                 foreach (int part in new[] { 0, 1 }) { int at = part; list.Add(new Page { label = part == 0 ? "boot_check" : "boot_door", set = s => Set(s, "pcBootPart", at), boots = true }); }
             }
+            if (RaceFootage.Up) foreach (var f in FootageShots.Pages()) P(f.label, f.set, f.night, before: f.before);   // footage144-1225
             P("map_full_size", s => { Window(s, "map", "map", "", 1, true); Set(s, "pcBorn", 1); Set(s, "pcView", "map"); });
             return list;
         }
@@ -220,6 +221,7 @@ namespace PSXRacing.EditorTools
                     foreach (var (name, w, h, crt) in new[] { ("crt2572", 2572, 1447, true), ("crt720", 1280, 720, true), ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crtphone", 2400, 1080, true), ("crttablet", 1440, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false) })
                     {
                         if (sizes.Length > 0 && Array.IndexOf(sizes.Split(','), name) < 0) continue;
+                        if (crt && pg.label == "footstore") continue;   // (a page of the house, not of the computer)
                         // (the modelled PC at the other two window sizes shows the same page: once a kind is enough)
                         if (crt && name != "crt4k" && Array.IndexOf(Everywhere, pg.label) < 0 && !(name == "crt2572" && Array.IndexOf(Often, pg.label) >= 0)) continue;
                         JsonUtility.FromJsonOverwrite(clean, LifeSimManager.State);
@@ -241,6 +243,7 @@ namespace PSXRacing.EditorTools
                 HomeMenu.On = home; LifeHomeScreen.PcOnline = online; LifeHomeScreen.PcNight = night; DealerPics.On = pics; PcModel.On = model; PcModel.EditStage = stage; PcModel.LayoutOnly = only;
                 PcWindows.On = desk; DeskSet.Boots = false;
                 MenuKit.ScreenSizeOverride = Vector2.zero;
+                FootageShots.Done();
             }
             if (Env("PSX_DESKSHOTS_SPARES", "0") == "1")   // the wreck page and the shelf pages too, in the same start of the editor (their own save key)
             {

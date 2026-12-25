@@ -256,6 +256,7 @@ namespace PSXRacing.LifeSim
             if (pcAddrOpen) { pcAddrOpen = false; Rebuild(); return true; }
             if (pcStart) { pcStart = false; Rebuild(); return true; }
             if (PcDialling) { PcDialStop(); return true; }
+            bool took = false; FootageBack(ref took); if (took) return true;
             if (pcLive == null) return false;
             if (PcHasBack()) { PcSiteBack(); return true; }
             if (pcView == "ranks" && pcRankPage != "ladder") { PcGoRanks("ladder"); return true; }

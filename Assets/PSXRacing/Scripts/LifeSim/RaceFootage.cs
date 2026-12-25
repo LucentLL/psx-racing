@@ -234,10 +234,13 @@ namespace PSXRacing.LifeSim
             if (way == Tapes.Way.Open) return null;
             var roots = h.Roots;
             bool whole = u == null || (u.roots.Count == roots.Count && u.roots.TrueForAll(roots.Contains));
-            string what = whole ? "This one" : "Footage from this race", day = LifeRules.LogDate(u != null ? u.day : h.usedDay);
+            string what = whole ? "This one" : "Footage from this race", day = DayOf(u != null ? u.day : h.usedDay);
             return way == Tapes.Way.Disc ? what + " went to CD on " + day + "."
                                          : what + " ran in " + MagName(u != null && u.mag.Length > 0 ? u.mag : MagOf(h)) + " on " + day + ".";
         }
+
+        /// <summary>Writes the career. The self-test puts its own here: a test never writes the career that happens to be open.</summary>
+        public static Action Saving = LifeSimManager.Save;
 
         static string Refuse(LifeState s, Tapes.Header h)
         {
@@ -280,7 +283,7 @@ namespace PSXRacing.LifeSim
             if (s.discs == null) s.discs = new List<FootageDisc>();
             s.discs.Add(d);
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": burned a race to CD (" + h.venueName + ")");
-            LifeSimManager.Save();
+            Saving();
             CloseFiles(s, u);
             return d;
         }
@@ -302,7 +305,7 @@ namespace PSXRacing.LifeSim
             if (mag == LegalMagId) s.racingRep = after; else s.streetRep = after;
             gain = Mathf.RoundToInt(after - before);
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + MagName(mag) + " ran your race (" + h.venueName + "), " + LevelWord(level));
-            LifeSimManager.Save();
+            Saving();
             CloseFiles(s, u);
             return u;
         }
@@ -317,7 +320,7 @@ namespace PSXRacing.LifeSim
             if (s == null || d == null || LifeSimManager.ReadOnly || s.discs == null || !s.discs.Remove(d)) return false;
             s.money += d.price;
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": sold a race CD (" + d.title + ") at the video store, " + MenuKit.Money(d.price));
-            LifeSimManager.Save();
+            Saving();
             return true;
         }
 
@@ -327,17 +330,39 @@ namespace PSXRacing.LifeSim
 
         static string Ordinal(int n) => n + (n % 100 / 10 == 1 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
 
+        /// <summary>A road's name as one writes it: "BEECH GAP - NC 215" is "Beech Gap NC 215".</summary>
+        public static string RoadOf(Tapes.Header h)
+        {
+            var words = (h.venueName ?? "").Replace(" - ", " ").Split(' ');
+            for (int i = 0; i < words.Length; i++)
+            {
+                string w = words[i];
+                if (w.Length < 2 || w == "US" || w == "NC" || w == "SC" || w == "II" || w == "III" || w != w.ToUpperInvariant()) continue;
+                var c = w.ToLowerInvariant().ToCharArray();
+                for (int k = 0; k < c.Length; k++) if (char.IsLetter(c[k]) && (k == 0 || !char.IsLetterOrDigit(c[k - 1]) && c[k - 1] != '\'')) c[k] = char.ToUpperInvariant(c[k]);
+                words[i] = new string(c);
+            }
+            return string.Join(" ", words);
+        }
+
+        /// <summary>"Jun 12".</summary>
+        public static string DayOf(int day)
+        {
+            string d = LifeRules.LogDate(day);
+            return d.Length < 4 ? d : d.Substring(0, 1) + d.Substring(1, 2).ToLowerInvariant() + d.Substring(3);
+        }
+
         /// <summary>The file's name, first half: the road and the place. "Gillespie Gap, 2nd of 4".</summary>
         public static string TitleOf(Tapes.Header h)
         {
             string p = h.montage ? "highlights" : Place(h);
-            return h.venueName + (p.Length > 0 ? ", " + p : "");
+            return RoadOf(h) + (p.Length > 0 ? ", " + p : "");
         }
 
         /// <summary>The second half: the car and the date. "KURAI 240, Jun 12 1999".</summary>
         public static string UnderOf(Tapes.Header h)
         {
-            string car = LifeHomeScreen.ShortCar(h.PlayerCarName), date = LifeRules.LogDate(h.day) + " " + LifeRules.DateOf(h.day).Year;
+            string car = LifeHomeScreen.ShortCar(h.PlayerCarName), date = DayOf(h.day) + " " + LifeRules.DateOf(h.day).Year;
             return car.Length > 0 ? car + ", " + date : date;
         }
 

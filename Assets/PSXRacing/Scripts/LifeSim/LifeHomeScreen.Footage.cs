@@ -242,7 +242,7 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < fit && discPage * fit + i < discs.Count; i++)
             {
                 var d = discs[discs.Count - 1 - (discPage * fit + i)];   // the newest first
-                FootRow("Disc_" + i, "cds16", d.title, "Burned " + LifeRules.LogDate(d.day), MenuKit.Money(d.price), "", x + 2f, y - 2f - i * rowH, cw - 4f, rowH, false, i % 2 == 1, null);
+                FootRow("Disc_" + i, "cds16", d.title, "Burned " + RaceFootage.DayOf(d.day), MenuKit.Money(d.price), "", x + 2f, y - 2f - i * rowH, cw - 4f, rowH, false, i % 2 == 1, null);
             }
             if (pages > 1) FootTurn(x, foot + BH + 8f, cw, discPage, pages, p => discPage = p);
             PcBevel(box, false);
@@ -329,7 +329,7 @@ namespace PSXRacing.LifeSim
                 foreach (var u in ran)
                 {
                     PcPara(u.head, 20, px, ref cy, pw, PcInk, bold: true);
-                    PcPara(u.title + ".  " + (u.level == RaceFootage.Cover ? "The cover" : u.level == RaceFootage.Page ? "A full page" : "A mention") + ", " + LifeRules.LogDate(u.day), 20, px, ref cy, pw, PcDim);
+                    PcPara(u.title + ".  " + (u.level == RaceFootage.Cover ? "The cover" : u.level == RaceFootage.Page ? "A full page" : "A mention") + ", " + RaceFootage.DayOf(u.day), 20, px, ref cy, pw, PcDim);
                 }
                 cy -= 6f;
             }

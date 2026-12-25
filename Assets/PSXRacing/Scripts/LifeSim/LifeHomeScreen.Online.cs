@@ -50,6 +50,7 @@ namespace PSXRacing.LifeSim
         partial void CdsWaiting(ref int count);
         partial void BuildFootage();
         partial void BuildCds();
+        partial void FootageBack(ref bool taken);
         bool PcFootageUp { get { bool on = false; FootageOn(ref on); return on; } }
 
         // =================== the addresses ===================

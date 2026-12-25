@@ -9,7 +9,7 @@ namespace PSXRacing.EditorTools
     /// <summary>
     /// RACE FOOTAGE (v39, owner 2026-12-25; <see cref="RaceFootage"/>): each recording goes one way, once. The files are
     /// written by the test into a folder of its own, those of an older build byte for byte as that build wrote them; the
-    /// player's own recordings and career are never touched. Runs without Unity too: tools/footage-check.ps1.
+    /// player's own recordings and career are never touched. Runs without Unity too: tools/records-check.ps1 -What footage.
     /// </summary>
     public static partial class LifeSimSelfTest
     {
@@ -22,6 +22,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestFootageCareers), TestFootageCareers);
             Guard(nameof(TestFootageMonth), TestFootageMonth);
             Guard(nameof(TestFootageMigration), TestFootageMigration);
+            Guard(nameof(TestFootageRealFiles), TestFootageRealFiles);
         }
 
         static LifeState FootCareer(string name = "Robin", string mark = "", float street = 10f) =>
@@ -43,11 +44,11 @@ namespace PSXRacing.EditorTools
             return h;
         }
 
-        static readonly TapeClip Start = FootClip(0, 0, TapeClip.Kind.Start);
+        static readonly TapeClip FootStart = FootClip(0, 0, TapeClip.Kind.Start);
         /// <summary>A pass, two cars door to door, a slide, second by 0.40 s: the coordinator's table's third row.</summary>
-        static Tapes.Header FootGood(string id) => FootHead(id, 2, 4, 0.4f, Start, FootClip(TapeClip.Door, 22), FootClip((ushort)(TapeClip.Pass | TapeClip.Slide), 51), FootClip(0, 11), FootClip(TapeClip.Door, 24));
-        static Tapes.Header FootClean(string id) => FootHead(id, 1, 4, 3f, Start, FootClip(TapeClip.Led, 20), FootClip(TapeClip.Led, 21), FootClip(TapeClip.Led, 20), FootClip(TapeClip.Led, 22));
-        static Tapes.Header FootMess(string id) => FootHead(id, 3, 4, 9f, Start, FootClip(TapeClip.Crash, -26), FootClip(TapeClip.Slide, 24), FootClip(TapeClip.Spin, -12), FootClip(TapeClip.NearMiss, 25));
+        static Tapes.Header FootGood(string id) => FootHead(id, 2, 4, 0.4f, FootStart, FootClip(TapeClip.Door, 22), FootClip((ushort)(TapeClip.Pass | TapeClip.Slide), 51), FootClip(0, 11), FootClip(TapeClip.Door, 24));
+        static Tapes.Header FootClean(string id) => FootHead(id, 1, 4, 3f, FootStart, FootClip(TapeClip.Led, 20), FootClip(TapeClip.Led, 21), FootClip(TapeClip.Led, 20), FootClip(TapeClip.Led, 22));
+        static Tapes.Header FootMess(string id) => FootHead(id, 3, 4, 9f, FootStart, FootClip(TapeClip.Crash, -26), FootClip(TapeClip.Slide, 24), FootClip(TapeClip.Spin, -12), FootClip(TapeClip.NearMiss, 25));
 
         /// <summary>Twenty seconds of it on disk, in the test's folder.</summary>
         static Tapes.Header FootWrite(Tapes.Header h)
@@ -67,12 +68,18 @@ namespace PSXRacing.EditorTools
 
         static Tapes.Header FootRead(string id) => Tapes.Shelf().Find(x => x.id == id);
 
-        /// <summary>In a folder of the test's own, which is gone afterwards.</summary>
+        static int footSaves;
+        static System.Action footOnSave;
+
+        /// <summary>In a folder of the test's own, which is gone afterwards, and with no career written.</summary>
         static void FootDir(System.Action run)
         {
             string dir = Path.Combine(Path.GetTempPath(), "psx_footage_selftest"), was = Tapes.DirOverride;
+            var saving = RaceFootage.Saving;
             try
             {
+                footSaves = 0; footOnSave = null;
+                RaceFootage.Saving = () => { footSaves++; footOnSave?.Invoke(); };
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
                 Directory.CreateDirectory(dir);
                 Tapes.DirOverride = dir;
@@ -81,6 +88,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 Tapes.DirOverride = was;
+                RaceFootage.Saving = saving;
                 try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (System.Exception) { }
             }
         }
@@ -106,7 +114,7 @@ namespace PSXRacing.EditorTools
             }
             Check(under && grows, "a cover never brings more than a win at the same standing, and no size of story less than a smaller one");
             Check(RaceFootage.CredOf(s, RaceFootage.LegalMagId, 3) == 3, "a sanctioned cover brings less than a sanctioned win", RaceFootage.CredOf(s, RaceFootage.LegalMagId, 3));
-            var solo = FootHead("d", 1, 1, 99f, Start, FootClip(TapeClip.Slide, 30), FootClip(TapeClip.Air, 30));
+            var solo = FootHead("d", 1, 1, 99f, FootStart, FootClip(TapeClip.Slide, 30), FootClip(TapeClip.Air, 30));
             Check(RaceFootage.Level(solo) == RaceFootage.Mention, "a drive alone is a mention at most");
             var practice = FootGood("e"); practice.kind = Tapes.RaceKind.Practice;
             Check(RaceFootage.Level(practice) == RaceFootage.Mention, "a practice is a mention at most");
@@ -114,6 +122,9 @@ namespace PSXRacing.EditorTools
                   RaceFootage.MagOf(new Tapes.Header()) == RaceFootage.StreetMagId, "street races go to one magazine, sanctioned ones to the other, an older recording to the street's");
             string said = RaceFootage.NoThanks(mess);
             Check(said.Length > 20 && said == RaceFootage.NoThanks(mess) && !said.ToLowerInvariant().Contains("you") , "a magazine that does not want it says why, the same each time, and not about the player", said);
+            string Road(string n) => RaceFootage.RoadOf(new Tapes.Header { venueName = n });
+            Check(Road("BEECH GAP - NC 215") == "Beech Gap NC 215" && Road("INDEPENDENCE SPRINT - US 74") == "Independence Sprint US 74" && Road("Gillespie Gap") == "Gillespie Gap" && Road("SAM'S HILL") == "Sam's Hill",
+                  "a road is written, not shouted", Road("BEECH GAP - NC 215"));
             Check(RaceFootage.TitleOf(good) == "Gillespie Gap, 2nd of 4" && RaceFootage.UnderOf(good).StartsWith("KURAI 240, ") && RaceFootage.TitleOf(solo) == "Gillespie Gap, solo run",
                   "a file is named by itself: road, place, car, date", RaceFootage.TitleOf(good) + " | " + RaceFootage.UnderOf(good));
         }
@@ -127,7 +138,11 @@ namespace PSXRacing.EditorTools
                 var h = FootWrite(FootGood("one"));
                 int price = Tapes.Price(h), money = s.money;
                 float rep = s.streetRep;
+                bool order = false;
+                footOnSave = () => order = s.footage.Count == 1 && s.discs.Count == 1 && FootRead("one").way == Tapes.Way.Open;
                 var d = RaceFootage.Burn(s, h, out string why);
+                footOnSave = null;
+                Check(order && footSaves == 1, "the use and the disc are in one save, written before the file is touched", footSaves + " save");
                 Check(d != null && why == null && d.price == price && s.discs.Count == 1 && s.money == money, "a burn puts a disc on the desk at the tape's old price, and no money yet", why ?? "$" + price);
                 h = FootRead("one");
                 Check(h != null && h.way == Tapes.Way.Disc && h.duration > 19f, "the file is still there to watch, and says it went to CD");
@@ -165,7 +180,7 @@ namespace PSXRacing.EditorTools
             });
         }
 
-        /// <summary>Null where there is no engine to do it (tools/footage-check.ps1).</summary>
+        /// <summary>Null where there is no engine to do it (tools/records-check.ps1 -What footage).</summary>
         static string JsonUtilitySafe(LifeState s)
         {
             try { return JsonUtility.ToJson(s); }
@@ -212,6 +227,33 @@ namespace PSXRacing.EditorTools
                 Check(Tapes.Stamp(a) && System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(a.path)).Split(new[] { "EXT5" }, System.StringSplitOptions.None).Length == 2 && FootRead("old1").usedLevel == 1,
                       "written again, the note replaces itself");
                 Check(!Directory.GetFiles(Tapes.Dir).Any(x => x.EndsWith(".new")), "no half-written file is left");
+            });
+        }
+
+        /// <summary>PSX_FOOTAGE_REAL = a folder with COPIES of real recordings of an older build: each of them is burned, and
+        /// must come out with every picture it had.</summary>
+        static void TestFootageRealFiles()
+        {
+            string from = System.Environment.GetEnvironmentVariable("PSX_FOOTAGE_REAL");
+            if (string.IsNullOrEmpty(from) || !Directory.Exists(from)) return;
+            Line("race footage - real files of an older build:");
+            FootDir(() =>
+            {
+                foreach (string f in Directory.GetFiles(from, "*.tape")) File.Copy(f, Path.Combine(Tapes.Dir, Path.GetFileName(f)));
+                var s = FootCareer();
+                foreach (var h in Tapes.Shelf())
+                {
+                    byte[] was = File.ReadAllBytes(h.path);
+                    var before = Tapes.Load(h.path, out var t0, out var f0, out string w0);
+                    int price = Tapes.Price(h);
+                    var d = RaceFootage.Burn(s, h, out string why);
+                    var after = Tapes.Load(h.path, out var t1, out var f1, out string w1);
+                    bool same = before != null && after != null && t0.Count == t1.Count && f0.Count == f1.Count;
+                    for (int c = 0; same && c < f0.Count; c++)
+                        for (int k = 0; k < f0[c].Count; k++) if (f0[c][k].pos != f1[c][k].pos || f0[c][k].rot != f1[c][k].rot) same = false;
+                    Check(d != null && d.price == price && same && after.way == Tapes.Way.Disc && File.ReadAllBytes(Path.Combine(Tapes.OriginalsDir, Path.GetFileName(h.path))).SequenceEqual(was),
+                          "burned: " + RaceFootage.TitleOf(h) + " (" + RaceFootage.UnderOf(h) + "), v" + h.version + ", $" + price + ", magazine: " + RaceFootage.LevelWord(RaceFootage.Level(h)), why ?? w1 ?? (t1 != null ? t1.Count + " pictures" : w0));
+                }
             });
         }
 

@@ -57,7 +57,7 @@ namespace PSXRacing.EditorTools
             cat.GetField("byId", F).SetValue(null, all.GroupBy(c => c.id).ToDictionary(g => g.Key, g => g.First()));
             PSXRacing.LifeSim.TrackRecords.NameOf = id => id;
             Console.WriteLine("catalog: " + all.Count + " cars");
-            RunTrackRecordRules();
+            if (what == "footage") RunFootageRules(); else RunTrackRecordRules();
             Console.WriteLine(failures == 0 ? "RECORDS CHECK OK" : "RECORDS CHECK: " + failures + " FAILED");
             return failures == 0 ? 0 : 1;
         }
