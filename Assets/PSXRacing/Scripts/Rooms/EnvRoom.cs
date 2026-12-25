@@ -41,6 +41,10 @@ namespace PSXRacing
         public Texture2D[] street;
         /// <summary>Its picture: degrees across, the foot and the top over the horizon.</summary>
         public Vector3 streetSpan = new Vector3(180f, -14f, 22f);
+        /// <summary>Degrees the street is turned, so that its best stretch stands in the door; past its ends it comes back mirrored.</summary>
+        public float streetTurn = 0f;
+        /// <summary>Where the middle of the street stands, in turns.</summary>
+        public float StreetMiddle => Mathf.Atan2(-winN.x, -winN.z) / (2f * Mathf.PI) + 0.5f + streetTurn / 360f;
         /// <summary>Mixes the two panoramas (held here so a build has it: nothing else names it).</summary>
         public Shader panoShader;
         public float ceiling = 4f;
@@ -166,8 +170,7 @@ namespace PSXRacing
             var st = street != null && street.Length == 4 ? street[of[i]] : null;
             if (st == null) { skyMat.SetVector(StreetMulId, Vector4.zero); return; }
             skyMat.SetTexture(StreetTexId, st);
-            float turn = Mathf.Atan2(-winN.x, -winN.z) / (2f * Mathf.PI) + 0.5f;
-            skyMat.SetVector("_StreetAt", new Vector4(turn, 360f / streetSpan.x, streetSpan.y / 180f, 180f / (streetSpan.z - streetSpan.y)));
+            skyMat.SetVector("_StreetAt", new Vector4(StreetMiddle, 360f / streetSpan.x, streetSpan.y / 180f, 180f / (streetSpan.z - streetSpan.y)));
             // (a photograph of its own hour: as bright as it was taken, less what a closed sky takes and what the eye in here gives up)
             float m = (i == 1 ? 0.92f : i == 3 ? 0.95f : 1f) * (1f - 0.40f * h.cover) * (i >= 5 || i == 0 ? 0.8f : 1.12f);
             var c = i == 1 ? new Color(1f, 0.97f, 0.92f) : i == 3 ? new Color(1f, 0.95f, 0.86f) : i == 5 ? new Color(0.9f, 0.92f, 1f) : Color.white;

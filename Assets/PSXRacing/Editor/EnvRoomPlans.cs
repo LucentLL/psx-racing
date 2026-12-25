@@ -366,7 +366,7 @@ namespace PSXRacing.EditorTools
             r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 8.6f; r.lookUp = 0.22f;
             r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -7.25f;
             r.wins = new[] { new Vector4(-2.5f, 0f, 2.5f, 3.35f) };
-            r.lampsByDay = 1f;
+            r.lampsByDay = 1f; r.streetTurn = 26f;
             p.repaint["Ceiling_01"] = "deck_service";
             p.Shell(new Vector3(-7.62f, -0.55f, -9.15f), new Vector3(11.65f, 4.54f, 9.65f), "-x");
             // the street side again round its open bay, a hand outside it
@@ -422,7 +422,6 @@ namespace PSXRacing.EditorTools
             P(p, "Machine_03", -4.9f, 0f, 3.5f, 20f);
             P(p, "Tire_01", 3.1f, 0f, 4.4f, 0f);
             P(p, "TirePile_01", -6.3f, 0f, -3.1f, 40f);
-            P(p, "Cable_02", 2.4f, 0.004f, 3.2f, 15f);
             P(p, "Props__02", -6.2f, 0f, 3.1f, 0f);
             Bench(p, 6.3f, 8.62f, 2.5f);
             var pegFrame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
@@ -435,7 +434,7 @@ namespace PSXRacing.EditorTools
 
             // tubes on their rods, four rows
             for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) p.Put("Lamp_01", -4.8f + i * 4.4f, 4.5f, -6.6f + k * 4.4f, 0f);
-            var tube = new Color(0.93f, 1f, 0.90f);
+            var tube = new Color(0.97f, 1f, 1.0f);
             for (int i = 0; i < 4; i++)
                 for (int k = 0; k < 4; k++)
                 {
@@ -452,7 +451,9 @@ namespace PSXRacing.EditorTools
             p.Card("Line b", yellow, new Vector3(0.5f, 0.004f, -3f), new Vector2(14.6f, 0.11f), 0f, 90f);
 
             var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-12.6f, -0.02f, 0f), new Vector2(10f, 60f), 0f, 90f);
-            Light(lot, 0.05f);
+            Light(lot, 0.2f);
+            // over the door outside: the sodium lamp every shop had, or the night in the open door is a black hole
+            p.Lamp(new Vector3(-8.1f, 3.75f, 0f), new Vector2(0.3f, 0.5f), new Color(1f, 0.62f, 0.27f), 16f, new Vector3(-0.45f, -1f, 0f).normalized);
 
             p.tune = m =>
             {
