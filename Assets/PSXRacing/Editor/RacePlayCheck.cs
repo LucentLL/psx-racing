@@ -382,6 +382,42 @@ namespace PSXRacing.EditorTools
 
         /// <summary>Every camera off, twice a second (the replay's and the
         /// HUD overlay's come and go).</summary>
+        /// <summary>PSX_RACE_FILM=n (with a graphics device, PSX_HIDDEN_GFX=1): the first n planned errors as the player behind would
+        /// see them, a frame each half second of the race from the moment the rival misses its brakes to three seconds after it is
+        /// done. Screenshots/mistake/. The race's own camera, moved for the frame.</summary>
+        IEnumerator FilmErrors(int most)
+        {
+            var on = new Dictionary<CarController, float[]>();   // since when (s), next frame (s), frames, last seen making it (s)
+            System.IO.Directory.CreateDirectory("Screenshots/mistake");
+            int films = 0;
+            while (rm != null)
+            {
+                foreach (var c in rm.allCars)
+                {
+                    var ai = c != null && c != rm.playerCar ? c.GetComponent<AIDriver>() : null;
+                    if (ai == null) continue;
+                    if (!on.TryGetValue(c, out var s))
+                    {
+                        if (!ai.MakingMistake || films >= most) continue;
+                        films++; on[c] = s = new[] { Time.time, Time.time, 0f, Time.time, films };
+                    }
+                    if (ai.MakingMistake) s[3] = Time.time;
+                    if (Time.time < s[1] || Time.time > s[3] + 3f || s[2] >= 30f) continue;
+                    s[1] += 0.5f; s[2]++;
+                    var cam = Camera.main;
+                    if (cam == null) continue;
+                    Vector3 v = c.Body.linearVelocity; v.y = 0f;
+                    Vector3 dir = v.sqrMagnitude > 9f ? v.normalized : c.transform.forward;
+                    Vector3 eye = c.transform.position - dir * 7.5f + Vector3.up * 2.3f, at = c.transform.position + dir * 5f + Vector3.up * 0.7f;
+                    string name = $"mistake/{RacePlayCheck.current.venue}_{s[4]:0}_{c.name.Replace(" AI", "")}_{s[2]:00}";
+                    PSXScreenshotTool.ShotAs(cam, name, eye, Quaternion.LookRotation(at - eye));
+                    int wp = rm.path.NearestIndex(c.transform.position, -1);
+                    RacePlayCheck.Note($"  FILM {name} t {Time.time - s[0]:0.0} s wp {wp} {c.Body.linearVelocity.magnitude * 3.6f:0} km/h brake {c.brakeInput:0.0} gas {c.throttleInput:0.0} lat {ai.DebugRoadLat:+0.0;-0.0} {(ai.MakingMistake ? "in it" : "after it")}");
+                }
+                yield return null;
+            }
+        }
+
         IEnumerator FlipOne()
         {
             // PSX_RACE_FLIPONE=40: 40 s after the green the rival with the most racers close behind lies on its roof on the road, the field behind
@@ -667,6 +703,7 @@ namespace PSXRacing.EditorTools
                 return false;
             }
             StartCoroutine(FlipOne());
+            if (!headless && int.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_FILM") ?? "", out int films) && films > 0) StartCoroutine(FilmErrors(films));
             while (Time.time - t0 < seconds &&
                    (rm.State == RaceManager.RaceState.Racing || (toFinish && RivalsRunning())))
             {
