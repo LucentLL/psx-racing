@@ -31,16 +31,21 @@ namespace PSXRacing.EditorTools
             string venue = System.Environment.GetEnvironmentVariable("PSX_CB_VENUE");
             if (string.IsNullOrEmpty(venue)) venue = "EmeraldIsle";
             if (!TrackCatalog.TryIndexOf(venue, out int v)) v = TrackCatalog.CheckVenue;
-            string dir = "Assets/PSXRacing/Art/Car/Models/" + CarModelBaker.CutKey;
-            if (File.Exists(dir + "/" + CarModelBaker.CutKey + "_parts.json"))
+            // the Type X cut along its own gaps; without its files the first stand-in
+            string key = File.Exists("Assets/PSXRacing/Art/Car/Models/" + CarModelBaker.NoseKey + "/" + CarModelBaker.NoseKey + "_parts.json") ? CarModelBaker.NoseKey : CarModelBaker.CutKey;
+            string dir = "Assets/PSXRacing/Art/Car/Models/" + key;
+            if (File.Exists(dir + "/" + key + "_parts.json"))
             {
                 foreach (var f in Directory.GetFiles(dir, "*.obj"))
                 {
                     var im = AssetImporter.GetAtPath(f.Replace('\\', '/')) as ModelImporter;
                     if (im != null && !im.isReadable) { im.isReadable = true; im.SaveAndReimport(); }
                 }
-                CarModelBaker.BakeTestCars(CarModelBaker.CutKey);
-                cut = CarModelBaker.LoadTestCar(CarModelBaker.CutKey);
+                CarModelBaker.BakeTestCars(key);
+                cut = CarModelBaker.LoadTestCar(key);
+                // it wears the Type X's own sheet: its material mask fits (dull plastic and metal, no sky in them)
+                if (key == CarModelBaker.NoseKey && cut != null && cut.skinMaterials != null)
+                    foreach (var m in cut.skinMaterials) CarMatMask.Set(m, CarMatMask.For("fastback_96"));
             }
             LifeSimManager.UseScratchSave("crashreal");
             UnityEditor.SceneManagement.EditorSceneManager.OpenScene(EditorBuildSettings.scenes[TrackCatalog.SceneIndex(v)].path);
@@ -403,13 +408,27 @@ namespace PSXRacing.EditorTools
             Clear();
             Vector3 eye = new Vector3(-1.9f, 1.95f, 3.4f), at = new Vector3(0f, 0.98f, 0.45f);
             Block(P + F * 0.3f, R);
-            yield return Stand(P - F * 14f, F);
-            Say("GLASS: the R33's nose square into a concrete block at 20.1 m/s (45 mph)");
-            rb.linearVelocity = F * 20.1f;
-            yield return Run(2.0f, 20.1f, F);
-            Report("glass nose", false);
-            yield return Panes("glass_nose", eye, at, block);
-            Check(DamageGlass.Level(car.GetComponent<DamageLook>().Now.panes.x) is 0 or 4, "glass: a nose hit at 45 mph leaves no star in the windscreen " + car.GetComponent<DamageLook>().Now.panes);
+            foreach (float mph in new[] { 20f, 30f, 45f })
+            {
+                float v = mph * 0.44704f;
+                yield return Stand(P - F * 14f, F);
+                Say($"GLASS: the R33's nose square into a concrete block at {v:0.0} m/s ({mph:0} mph)");
+                rb.linearVelocity = F * v;
+                yield return Run(2.0f, v, F);
+                Report("glass nose " + mph, false);
+                yield return Panes("glass_nose" + mph, eye, at, block);
+                Check(DamageGlass.Level(car.GetComponent<DamageLook>().Now.panes.x) is 0 or 4, $"glass: a nose hit at {mph:0} mph leaves no star in the windscreen " + car.GetComponent<DamageLook>().Now.panes);
+            }
+            Clear();
+            // the saloon's nose into its left door
+            float la = (sedan.colliderSize.z + box.size.x) * 0.5f;
+            Saloon(P - R * (la + 3.0f), R);
+            yield return Stand(P, F);
+            Say("GLASS: the saloon's nose into the R33's left door at 15.6 m/s (35 mph)");
+            orb.linearVelocity = R * 15.6f;
+            yield return Run(2.5f, 15.6f, R);
+            Report("glass side");
+            yield return Panes("glass_side", new Vector3(-3.6f, 1.6f, 2.2f), new Vector3(0f, 0.85f, 0.1f), other);
             Clear();
             yield return Stand(P - F * 9f, F);
             Say("GLASS: the R33 comes down on its roof at 9 m/s (20 mph), rolling");
@@ -525,8 +544,9 @@ namespace PSXRacing.EditorTools
             Saloon(P + F * 9f, -F);
             yield return Stand(P + R * 0.8f, F);
             Say("  (warm-up: " + CrashWarm.Told + ")");
-            Say("PANELS: the stand-in sawn from the fastback; the saloon rolls into its nose, over its left half, 11 m/s (25 mph)");
+            Say("PANELS: " + CrashReal.cut.key + "; the saloon rolls into its nose, over its left half, 11 m/s (25 mph)");
             Picture("panels_1before", car.transform, FL, At, 34f, other);
+            Picture("panels_1before_nose", car.transform, new Vector3(-1.5f, 0.95f, 4.3f), new Vector3(0f, 0.45f, 1.6f), 34f, other);
             for (int k = 0; k < 2; k++)
             {
                 orb.linearVelocity = -F * (k == 0 ? 11f : 20f);
@@ -543,17 +563,28 @@ namespace PSXRacing.EditorTools
                 if (k == 0) Check((hang & CarParts.BumperF) != 0, "struck once: the front bumper hangs");
                 else Check((off & CarParts.BumperF) != 0 && CrashDebris.Count > 0, "struck again, harder: the front bumper is gone and lies on the road");
                 Picture(k == 0 ? "panels_2hanging" : "panels_3gone", car.transform, FL, At, 34f, other);
+                Picture(k == 0 ? "panels_2hanging_nose" : "panels_3gone_nose", car.transform, new Vector3(-1.5f, 0.95f, 4.3f), new Vector3(0f, 0.45f, 1.6f), 34f, other);
                 Wide(k == 0 ? "panels_2hanging_wide" : "panels_3gone_wide");
                 var lies = k == 1 ? FindObjectsByType<CrashDebris>(FindObjectsSortMode.None).FirstOrDefault() : null;
                 if (lies != null)
                 {
                     // from behind the lost panel to the car it came off
-                    var r = lies.GetComponent<MeshRenderer>().bounds;
-                    Vector3 to = car.transform.position - r.center; to.y = 0f;
-                    Say($"    {lies.name} lies {to.magnitude:0.0} m from the car, {r.center.y - Road(r.center).y:0.00} m over the road, size {r.size.x:0.0} x {r.size.y:0.0} x {r.size.z:0.0}");
+                    var own = CrashBody.Rest(lies.GetComponent<MeshFilter>().sharedMesh).bounds;
+                    Vector3 mid = lies.transform.TransformPoint(own.center), low = mid;
+                    for (int q = 0; q < 8; q++)
+                    {
+                        var p = lies.transform.TransformPoint(own.center + Vector3.Scale(own.extents, new Vector3((q & 1) * 2 - 1, (q & 2) - 1, (q & 4) / 2 - 1)));
+                        if (p.y < low.y) low = p;
+                    }
+                    Vector3 to = car.transform.position - mid; to.y = 0f;
+                    Say($"    {lies.name} lies {to.magnitude:0.0} m from the car, its lowest corner {low.y - Road(low).y:0.00} m over the road, size {own.size.x:0.0} x {own.size.y:0.0} x {own.size.z:0.0}");
                     var t = new GameObject("eye").transform;
-                    t.SetPositionAndRotation(r.center, Quaternion.LookRotation(to.normalized, Vector3.up));
+                    t.SetPositionAndRotation(mid, Quaternion.LookRotation(to.normalized, Vector3.up));
                     Picture("panels_4on_the_road", t, new Vector3(-1.6f, 1.5f, -3.0f), new Vector3(0f, 0.25f, 0.9f), 46f, other);
+                    // the panel itself, from before and from behind it
+                    t.SetPositionAndRotation(mid, Quaternion.LookRotation(Vector3.ProjectOnPlane(lies.transform.forward, Vector3.up).normalized, Vector3.up));
+                    Picture("panels_5its_outside", t, new Vector3(-1.2f, 1.1f, 2.6f), new Vector3(0f, 0.2f, 0f), 42f, other, car.gameObject);
+                    Picture("panels_6its_inside", t, new Vector3(1.2f, 1.1f, -2.6f), new Vector3(0f, 0.2f, 0f), 42f, other, car.gameObject);
                     DestroyImmediate(t.gameObject);
                 }
                 if (k == 0)

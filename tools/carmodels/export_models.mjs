@@ -782,6 +782,12 @@ TEST_MODELS.push({
   tex: `${here}/test/out/test5a_popup/textures`, opening: `${here}/test/out/test5a_popup/test5a_popup_parts.json`,
   gt4LengthM: 4.520, closedCap: 40000, openCap: 40000,
 });
+// ...and the real Type X (v20) with its front cover and fenders cut along the gaps it draws (test/cut_typex.mjs)
+TEST_MODELS.push({
+  key: 'test5b_nose', test: true, obj: `${here}/test/out/test5b_nose/test5b_nose.obj`, lampsUp: `${here}/test/out/test5b_nose/test5b_nose_up.obj`,
+  tex: `${here}/test/out/test5b_nose/textures`, opening: `${here}/test/out/test5b_nose/test5b_nose_parts.json`,
+  gt4LengthM: 4.520, closedCap: 40000, openCap: 40000,
+});
 
 /// SECTION 5A CAPS (carparts decision 3): the closed set inside the rev45 cap,
 /// the open-only set inside its own pilot cap. A car over either is refused.
