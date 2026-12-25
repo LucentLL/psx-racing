@@ -634,6 +634,7 @@ namespace PSXRacing.City
                         return false;
                     }
                 }
+                if (warrant && CpPhotoWalks(map, ns, inCluster, root)) { warrant = false; Sc.guessed++; }   // (LANES-144) the photo has a crosswalk at this signal of the rule's: it is a real one, its records count
                 var j = new Junction { signal = true, nodes = ns.ToArray(), warrant = warrant };
                 int arms = 0;
                 // roads pass L7 (Q5 a): a tier-1 signalised junction (its best
@@ -685,6 +686,7 @@ namespace PSXRacing.City
                         }
                         if (cpOut.Count > 0 && cpOut.Contains(ck)) continue;
                         float stopBack = cw ? cwBack : StopBackM; if (!cw && !warrant && OneMouthOn && CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn && !CityMeshes.CpPatched(map, n) && !CityMeshes.MpArmMeet(e, n, out _) && ScClearAt(map, trims, e, n, out float clearM)) { float mth = trims.TrimAt(e, n); stopBack = ScBarOutM(mth, clearM) + clearM - mth; if (ScBlind) ScBarAt(map, e, n, trims.TrimAt(e, n), stopBack); }
+                        if (!cw && !warrant && !ScLinkBar(map, trims, e, n, ref stopBack)) continue;   // (LANES-144) no stop line between the crosswalks
                         if (!cw && !warrant && CpPhotoBar(map, trims, e, n, out float photoBack) && MakeApproach(map, trims, e, n, out var apb, photoBack)) { j.approaches.Add(apb); cpBar[((long)ei << 1) | (e.b == n ? 1L : 0L)] = photoBack; continue; }   // (MEDIANS-1222)
                         if (round2 && !cw)
                         {

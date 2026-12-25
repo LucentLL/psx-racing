@@ -847,7 +847,7 @@ namespace PSXRacing.City
             }
             if (R.caps != null) foreach (var q in R.caps)
             {
-                if (!q.closed) { if (R.st[q.at] == MsIsland) MsLayCap(R, q, o, sheet, min, max); continue; } sheet = buckets[(int)SlotOf(JunctionProfile, OaOf(map, trims, map.edges[q.e], R.P[q.at]))]; MsLayCap(R, q, o, sheet, min, max);
+                if (!q.closed) { if (R.st[q.at] == MsIsland) MsLayCap(R, q, o, sheet, min, max); continue; } sheet = buckets[(int)SlotOf(JunctionProfile, OaOf(map, trims, map.edges[q.e], new Vector2(q.mid.x, q.mid.z)))]; MsLayCap(R, q, o, sheet, min, max);
                 foreach (var g in q.gore) if (Mine(0.25f * (g[0] + g[1] + g[2] + g[3]))) { Vector3 dn = Vector3.up * (RoadsideRules.EdgeDropM - MsDrop); MsSheet(sheet, o, g[0] + dn, g[1] + dn, g[2] + dn, 0f, 0f); MsSheet(sheet, o, g[0] + dn, g[2] + dn, g[3] + dn, 0f, 0f); }
             }
         }

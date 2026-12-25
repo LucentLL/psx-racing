@@ -47,6 +47,30 @@ namespace PSXRacing.City
         /// that road wears HERE: inside the junction and out to the stop line the junction's.</summary>
         static Surface OaOf(CityMap map, Trims t, CityMap.Edge e, Vector2 p) => OneAsphaltOn ? SpSurfaceAt(map, t, e, CityRail.ArcAt(e, p)) : SurfaceOf(e, false);
 
+        /// <summary>(tools) Every arm of every signal: where its own asphalt begins, metres out from the node, against the junction's stop line there, and for a divided road how far the two halves' seams stand apart along the road (0: one straight cut).
+        /// Columns: edge, node, junction, street, way, same (no change of asphalt) or seam, seam_m, stop_m (-1 none), mouth_m, step_m (-1 no other half), the other half, x, z.</summary>
+        public static List<string> SeamPlaces(CityMap map, Trims trims)
+        {
+            var L = new List<string>(); var inv = System.Globalization.CultureInfo.InvariantCulture; var t = SurfaceTrims(map, trims); var stop = new Dictionary<long, float>();
+            foreach (var j in CitySignals.All(map, trims)) if (j.signal) foreach (var ap in j.approaches) { var ae = map.edges[ap.edge]; stop[((long)ap.edge << 1) | (ae.b == ap.node ? 1L : 0L)] = ae.a == ap.node ? ap.sStop : ae.length - ap.sStop; }
+            foreach (var j in CitySignals.All(map, trims))
+            {
+                if (!j.signal || j.nodes == null) continue; var arms = new List<(CityMap.Edge e, int n, bool atA, bool same, float d, Vector2 p, Vector2 u)>();
+                foreach (int n in j.nodes) foreach (int ei in map.nodeEdges[n])
+                {
+                    var e = map.edges[ei]; if (e.a == e.b || e.link || t.Internal(ei)) continue; bool atA = e.a == n; if (System.Array.IndexOf(j.nodes, atA ? e.b : e.a) >= 0) continue; var fs = FanSurface(map, t, n); var own = SurfaceOf(e, false); if (!BsAsphalt((int)fs) || !BsAsphalt((int)own)) continue;
+                    float trim = t.TrimAt(e, n), d = trim; if (fs != own) { if (SpSeamAt(map, t, e, out var q)) { if (atA && q.a >= 0f) d = Mathf.Max(d, Mathf.Min(q.a, e.length)); else if (!atA && q.b < 1e9f) d = Mathf.Max(d, Mathf.Min(e.length - q.b, e.length)); } if (d <= trim && BarSeamOn && trim >= 1.5f && spSeamFar.TryGetValue(((long)ei << 1) | (atA ? 0L : 1L), out float f0) && f0 <= trim - BsLeastM) d = Mathf.Max(f0, 0.5f); d = Mathf.Min(d, Mathf.Max(trim, e.length - t.TrimAt(e, atA ? e.b : e.a))); }
+                    float s = Mathf.Clamp(atA ? d : e.length - d, 0f, e.length); arms.Add((e, n, atA, fs == own, d, e.PointAt(s), e.TangentAt(s) * (atA ? 1f : -1f)));
+                }
+                foreach (var x in arms)
+                {
+                    float step = -1f; int other = -1; if (x.e.oneway) foreach (var y in arms) if (y.e != x.e && y.e.oneway && y.e.name == x.e.name && y.atA != x.atA && Vector2.Dot(x.u, y.u) > 0.85f && Vector2.Distance(x.p, y.p) < 60f) { other = y.e.index; step = x.same && y.same ? 0f : x.same != y.same ? 99f : Mathf.Abs(Vector2.Dot(x.p - y.p, (x.u + y.u).normalized)); }
+                    L.Add(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6:0.0}\t{7:0.0}\t{8:0.0}\t{9:0.0}\t{10}\t{11:0}\t{12:0}", x.e.index, x.n, j.id, x.e.name, x.e.oneway ? (x.atA ? "out" : "in") : "both", x.same ? "same" : "seam", x.d, stop.TryGetValue(((long)x.e.index << 1) | (x.atA ? 0L : 1L), out float st) ? st : -1f, t.TrimAt(x.e, x.n), step, other, x.p.x, x.p.y));
+                }
+            }
+            return L;
+        }
+
         static bool BsAsphalt(int s) => s == (int)Surface.AsphaltNew || s == (int)Surface.AsphaltOld;
         /// <summary>The lines across a junction's paving: each on that paving's asphalt.</summary>
         static void BsStripSlots(Bucket fanBk)

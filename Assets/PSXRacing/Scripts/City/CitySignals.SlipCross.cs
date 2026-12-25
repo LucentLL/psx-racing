@@ -49,7 +49,35 @@ namespace PSXRacing.City
             var P = ScBlind ? cpReal : cpPlan; if (P == null || !P.TryGetValue(e.index << 1 | (e.b == n ? 1 : 0), out var q) || q.state != 1 || q.d0 <= 0f) return;
             ScBars.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6}", e.index, n, e.name, q.d0, m + back, m, CityMeshes.CpPatched(map, n) ? "patch" : CityMeshes.MpArmMeet(e, n, out _) ? "mouth plan" : "rule"));
         }
-        public struct ScTally { public int joints, moved, byPhoto, byRule, ownPhoto, noRoom, inside, slips, slipsNoRoom, slipsPhoto, apart, corners; }
+        /// <summary>PSX_CITY_PHOTOWALKS=1: where the map names no signal and the warrants set one, the photo's crosswalks were not asked (228 crosswalks of the photo were not laid, Randolph Road, Central Avenue, North Tryon Street among
+        /// them). A crosswalk on any arm in the photo and the junction is treated like every other signal.</summary>
+        public static readonly bool PhotoWalksOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PHOTOWALKS") == "1";
+        static bool CpPhotoWalks(CityMap map, List<int> ns, int[] inCluster, int root)
+        {
+            if (!PhotoWalksOn || !CityMeshes.CrossPlanOn || !CityMeshes.DotMarksOn) return false; CpLoad(map); if (cpPlan == null) return false;
+            foreach (int n in ns) foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; if (e.a == e.b || e.link || inCluster[e.a == n ? e.b : e.a] == root) continue; if (cpPlan.TryGetValue(ei << 1 | (e.a == n ? 0 : 1), out var q) && q.state == 2) return true; }
+            return false;
+        }
+        /// <summary>A left-turn lane with a map line of its own (through the median of a divided road) ends at a node inside the crossing, and its stop line stood there, alone between the crosswalks (Ballantyne Commons Parkway
+        /// at Johnston Road, n5852). It stands behind the line of the crosswalk on the road beside it, carried across. False: the lane is too short for it (the road's own stop line stands there).</summary>
+        static bool ScLinkBar(CityMap map, CityMeshes.Trims trims, CityMap.Edge e, int n, ref float stopBack)
+        {
+            if (!OneMouthOn || !e.link || !e.oneway || e.b != n || scNs == null || !scNs.Contains(n)) return true; float trim = trims.TrimAt(e, n), d0 = trim + stopBack; bool moved = false;
+            for (float d = d0; ; d += 0.25f)
+            {
+                if (d > e.length - 1.5f) { if (!moved) return true; Sc.linkBarsGone++; ScSay($"n{n} link e{e.index}: its stop line would stand between the crosswalks, no room behind: not painted"); return false; }
+                float s = e.length - d; var p = e.PointAt(s); var u = -e.TangentAt(s); float best = 14f; bool inside = false;
+                foreach (int m in scNs) foreach (int ei in map.nodeEdges[m])
+                {
+                    var o = map.edges[ei]; if (ei == e.index || o.a == o.b || o.link) continue; bool atA = o.a == m; if (!cpOv.TryGetValue(((long)ei << 1) | (atA ? 0L : 1L), out var w) || !w.has) continue;
+                    CityElevation.ProjectOn(o, p, out float so); var uo = o.TangentAt(so) * (atA ? 1f : -1f); if (Vector2.Dot(uo, u) < 0.8f) continue; float dn = atA ? so : o.length - so; var r = new Vector2(uo.y, -uo.x); var v = p - o.PointAt(so); float x = Vector2.Dot(v, r), y = Vector2.Dot(v, uo);
+                    LineModel.Extents(o, so, out float em, out float ep); float beside = Mathf.Max(0f, x > 0f ? x - (atA ? em : ep) : -x - (atA ? ep : em)); if (beside >= best) continue; best = beside; inside = dn + y < w.d0 + w.depth + w.k * x + StopBackM + 0.5f * BarM - 0.1f;
+                }
+                if (best >= 14f || !inside) { if (moved) { stopBack = d - trim; Sc.linkBars++; ScSay($"n{n} link e{e.index}: stop line {d - d0:0.0} m out, behind the crosswalk beside it"); } return true; }
+                moved = true;
+            }
+        }
+        public struct ScTally { public int joints, moved, byPhoto, byRule, ownPhoto, noRoom, inside, slips, slipsNoRoom, slipsPhoto, apart, corners, falseSlant, guessed, linkBars, linkBarsGone; }
         public static ScTally Sc; public static readonly List<string> ScLog = new List<string>();
         /// <summary>The pieces between a slip lane's joint and the crossing that carry the stop line or the crosswalk: they are roads, not the inside of the junction.</summary>
         static readonly HashSet<int> scCarry = new HashSet<int>();
@@ -234,6 +262,19 @@ namespace PSXRacing.City
             }
             return L;
         }
+        /// <summary>(tools) both ends of every crosswalk, for whoever places walk signals or push buttons there: edge, node, signal (its number), road, end (left or right of a->b), the point on the pavement's edge in the middle of
+        /// the crosswalk's width (x, height, z), the compass heading from that end across the road, the crosswalk's width and length, and slip (1: a slip lane's own).</summary>
+        public static List<string> CrosswalkEnds(CityMap map, CityMeshes.Trims trims)
+        {
+            var L = new List<string>(); var inv = System.Globalization.CultureInfo.InvariantCulture; Ensure(map, trims);
+            foreach (var cw in crosswalks)
+            {
+                var e = map.edges[cw.edge]; float sm = Mathf.Clamp(0.5f * (cw.sNear + cw.sFar), 0f, e.length); var c = e.PointAt(sm); var t = e.TangentAt(sm); var left = new Vector2(-t.y, t.x); LineModel.Extents(e, sm, out float em, out float ep); float wide = Mathf.Abs(cw.sFar - cw.sNear) / Mathf.Sqrt(1f + cw.k * cw.k);
+                Vector2 pl = c + left * ep + t * (cw.k * ep), pr = c - left * em - t * (cw.k * em); float len = Vector2.Distance(pl, pr);
+                for (int i = 0; i < 2; i++) { var p = i == 0 ? pl : pr; var o = i == 0 ? pr : pl; float s = Mathf.Clamp(sm + cw.k * (i == 0 ? ep : -em), 0f, e.length); L.Add(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5:0.00}\t{6:0.00}\t{7:0.00}\t{8:0.0}\t{9:0.0}\t{10:0.0}\t{11}", cw.edge, cw.node, cw.junction, e.name, i == 0 ? "left" : "right", p.x, e.YAt(s), p.y, Mathf.Repeat(Mathf.Atan2(o.x - p.x, o.y - p.y) * Mathf.Rad2Deg, 360f), wide, len, crosswalkSlip.Contains(cw.edge) ? 1 : 0)); }
+            }
+            return L;
+        }
         /// <summary>(tools) every signal of the city as it is built, without the houses: per approach its heads in the driver's view, what carries them (How* bits) and how far past the stop line the nearest and the farthest
         /// one hangs (MUTCD: 40 to 180 ft); per pole how far its foot stands from the nearest crosswalk's strip (0: on it) and from that crosswalk's nearer end.</summary>
         public static List<string> SignalPlaces(CityMap map, CityMeshes.Trims trims)
@@ -266,6 +307,6 @@ namespace PSXRacing.City
         }
         static readonly HashSet<int> crosswalkSlip = new HashSet<int>();
         /// <summary>One line for the tools' log.</summary>
-        public static string ScLine() => $"[SlipCross] {(SlipCrossOn ? "on" : "off")}: {Sc.joints} arms begin at a slip lane's joint; {Sc.moved} moved in to the crossing by the photo, {Sc.byRule} without a record left as they are, {Sc.ownPhoto} stay (the photo has them there), {Sc.noRoom} no room, {Sc.inside} on the junction's own surface; {Sc.slips} slip lanes with a crosswalk ({Sc.slipsPhoto} at the photo's place), {Sc.slipsNoRoom} without room; {Sc.apart} divided roads whose halves lie far apart, a line each; [OneAsphalt] {(CityMeshes.OneAsphaltOn ? "on" : "off")}: {CityMeshes.OaMixed} of {CityMeshes.OaSignals} signals with more than one node wore two kinds of asphalt";
+        public static string ScLine() => $"[SlipCross] {(SlipCrossOn ? "on" : "off")}: {Sc.joints} arms begin at a slip lane's joint; {Sc.moved} moved in to the crossing by the photo, {Sc.byRule} without a record left as they are, {Sc.ownPhoto} stay (the photo has them there), {Sc.noRoom} no room, {Sc.inside} on the junction's own surface; {Sc.slips} slip lanes with a crosswalk ({Sc.slipsPhoto} at the photo's place), {Sc.slipsNoRoom} without room; {Sc.apart} divided roads whose halves lie far apart, a line each; {Sc.falseSlant} records not believed (in the crossing road and slanted); {Sc.guessed} signals the rule had guessed have crosswalks in the photo; {Sc.linkBars} turn lanes' stop lines moved out behind the crosswalk beside them, {Sc.linkBarsGone} without room not painted; [OneAsphalt] {(CityMeshes.OneAsphaltOn ? "on" : "off")}: {CityMeshes.OaMixed} of {CityMeshes.OaSignals} signals with more than one node wore two kinds of asphalt";
     }
 }
