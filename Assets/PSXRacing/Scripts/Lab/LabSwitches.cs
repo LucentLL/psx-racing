@@ -1469,7 +1469,7 @@ namespace PSXRacing
             {
                 id = "carpartspreview", group = LabGroup.Cars, name = "OPENING: STAND-IN PREVIEW", when = LabWhen.Now,
                 option = true, def = () => false,
-                look = "Striped placeholder panels on one car (the late-80s coupe) until real car art arrives; they open with the normal control.",
+                look = "Striped placeholder panels on one car (the late-80s coupe) until real car art arrives. Only with OPEN HOOD, TRUNK AND DOORS on.",
                 env = new[] { "PSX_PARTS_STANDIN" }, members = new[] { "CarPartsStandIn.Preview" },
                 apply = CarPartsStandIn.ApplyLab,
             });
