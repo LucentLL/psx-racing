@@ -219,7 +219,7 @@ namespace PSXRacing.City
         /// <summary>A piece of raw ground that a junction's patch leaves between the two halves' last metres, where the photo has asphalt: node, x, z, half the
         /// side of a square round it. Only what no pavement covers is laid.</summary>
         const string AsHoleData = "8106 -820.6 6100 3";
-        const float AsPaveM = 6f;
+        const float AsPaveM = 9f;   // (every opening of the table was seen in the photo, one by one)
         static void AsHoles(CityMap map, Trims trims, TileMeshes tm, Vector2 min, Vector2 max, bool mask)
         {
             if (!AppStripOn) return; var inv = System.Globalization.CultureInfo.InvariantCulture;
