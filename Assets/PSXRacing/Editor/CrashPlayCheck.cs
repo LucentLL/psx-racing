@@ -92,6 +92,8 @@ namespace PSXRacing.EditorTools
                 new GameObject("DamageSidesRunner").AddComponent<DamageSidesRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_ARCADE_DAMAGE_CHECK") == "1")   // the arcade's DAMAGE option
                 new GameObject("ArcadeDamagePlayCheckRunner").AddComponent<ArcadeDamagePlayCheckRunner>();
+            else if (System.Environment.GetEnvironmentVariable("PSX_VISUAL_ONLY_CHECK") == "1")   // the career's DAMAGE option
+                new GameObject("VisualOnlyPlayCheckRunner").AddComponent<VisualOnlyPlayCheckRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_FIX1_FRAMES") == "1")   // fix pass 1: D + C
                 new GameObject("Fix1FramesRunner").AddComponent<Fix1FramesRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_INJURY_CHECK") == "1")   // R1c-A

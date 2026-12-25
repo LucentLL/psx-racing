@@ -49,6 +49,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestDamageWriter), TestDamageWriter);
                 Guard(nameof(TestDamageMigration), TestDamageMigration);
                 RunDamageR1a2Tests();   // R1a part 2b: LifeSimSelfTest.DamageR1a2.cs
+                RunVisualOnlyTests();   // DAMAGE: VISUAL ONLY: LifeSimSelfTest.VisualOnly.cs
             }
             finally
             {

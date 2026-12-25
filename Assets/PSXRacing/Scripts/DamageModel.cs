@@ -629,6 +629,7 @@ namespace PSXRacing
                     if (f == null) continue;
                     if (f.id == DamageModel.BarId && (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear))
                         L.barCrushed[f.zone1] = true;
+                    if (L.LookOnly && f.bar > 0 && (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear)) L.barCrushed[f.zone1] = true;      // (its dents go as deep as they would)
                     if (f.id == DamageModel.RadiatorId)
                         L.baseWeep = Mathf.Max(L.baseWeep, DamageModel.WeepFor(DamageModel.LeakFor(f.stage)));
                 }
@@ -1092,7 +1093,7 @@ namespace PSXRacing
                 leak = Mathf.Max(leak, o.leakPctMin);
                 foreach (var r in o.rows)
                 {
-                    if (r.id == DamageModel.BarId && (r.zone == DamageModel.ZFront || r.zone == DamageModel.ZRear) && !barCrushed[r.zone])
+                    if ((r.id == DamageModel.BarId || r.bar > 0) && (r.zone == DamageModel.ZFront || r.zone == DamageModel.ZRear) && !barCrushed[r.zone])
                     {
                         barCrushed[r.zone] = true;
                         barFrom[r.zone] = inc.hitId;
