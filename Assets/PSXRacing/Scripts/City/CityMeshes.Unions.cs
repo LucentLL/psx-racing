@@ -1565,6 +1565,7 @@ namespace PSXRacing.City
             for (int k = 0; k < pieces; k++)
             {
                 if (!uOk[k] || !uOk[k + 1]) continue;
+                if (deck && PlateFloors(uA[k] + org, uB[k] + org, uA[k + 1] + org, uB[k + 1] + org)) continue;   // (PC143) the plate's floor lies there
                 bool stand = uOut[k] && uOut[k + 1];
                 Profile(stand ? shape : DeckPairs.Median.Flush, uA[k], uB[k], prof0, out int n0);
                 Profile(stand ? shape : DeckPairs.Median.Flush, uA[k + 1], uB[k + 1], prof1, out int n1);

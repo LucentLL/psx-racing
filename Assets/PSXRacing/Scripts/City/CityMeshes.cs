@@ -2527,6 +2527,7 @@ namespace PSXRacing.City
             Phase(2);
             foreach (var _ in BuildJunctions(map, trims, tm, min, max)) yield return 0;
             BuildCentreMedians(map, trims, tm, min, max);
+            BuildDeckPlates(map, trims, tm, min, max);   // (PC143) the single-point interchanges' one deck (CityMeshes.DeckPlates.cs)
             RsMaskOn = false; RsPaintMaskOn = false;
             BuildHighMasts(map, tm, min, max);   // the bridges pass: the interchanges' high masts
             Phase(3);
@@ -3507,7 +3508,8 @@ namespace PSXRacing.City
                     // every quad, drawn here or by the next tile: a seam strip
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
-                    if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
+                    if (PlateFloors(prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin)) { }   // (PC143) the plate's floor lies there
+                    else if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
                     {
                         bool elev = SurfaceJoinOn ? SurfaceConcreteAt(map, H, smp.sM) : H.ElevatedAt(smp.sM);
                         float v0 = prevArc / 12f, v1 = smp.hostArc / 12f;

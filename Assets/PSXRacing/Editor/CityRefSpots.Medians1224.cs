@@ -183,7 +183,7 @@ namespace PSXRacing.EditorTools
                                 if (Vector2.Dot(po - P, n) <= 0f) continue; float w = c > 0f ? c - oR : -oL - c; if (w < bw) { bw = w; bQ = P + (po - P).normalized * w; bY = o.YAt(t); r.nb = o.index; r.opp = o.oneway && e.oneway ? Vector2.Dot(to, tan) < 0f : false; }
                             }
                             var A = P - n * 0.6f; var a3 = new Vector3(A.x, y, A.y);
-                            if (on) { r.k = 'J'; r.w = 0f; }
+                            if (on || CityMeshes.OnDeckPlate(P + n * 0.5f, e.YAt(s))) { r.k = 'J'; r.w = 0f; }
                             else if (bw < 20f)
                             {
                                 r.w = bw; var B = bQ + (bQ - P).normalized * (bw > 0.05f ? 0.6f : 0f); if (bw <= 0.05f) B = P + n * 0.6f; float h = Hit(a3, new Vector3(B.x, bY + 0.45f, B.y)); r.k = h >= 0f ? (h < 1.6f ? 'W' : 'S') : bw < 0.35f ? 'J' : 'O'; if (r.k == 'O' && Kerbed(ei, side, s)) r.k = 'C';
