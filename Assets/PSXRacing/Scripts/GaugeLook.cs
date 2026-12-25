@@ -31,6 +31,39 @@ namespace PSXRacing
         public const float From = -125f, To = 125f;
 
         // ------------------------------------------------------------------
+        //  The launch band: a mark on the rev counter, for the countdown
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// THE ONE CALL for whoever runs the start: mark the revs from <paramref name="fromRpm"/> to <paramref name="toRpm"/>
+        /// on the player's rev counter, in the cockpit and over the road alike, or take the mark away. It fades in and
+        /// out by itself, costs nothing while it is off, may be called every frame, and is drawn under the needle and
+        /// the print. The old dials (LAB "gauges" OLD) do not show it.
+        /// </summary>
+        public static void LaunchBand(float fromRpm, float toRpm, bool on)
+        {
+            launchOn = on && toRpm > fromRpm;
+            if (launchOn) { launchFrom = fromRpm; launchTo = toRpm; }
+        }
+        static bool launchOn;
+        static float launchFrom, launchTo;
+        static readonly int LaunchId = Shader.PropertyToID("_Launch");
+
+        /// <summary>One rev counter's own mark: x, y the band's ends (radians clockwise from up), z how bright it is.</summary>
+        internal struct LaunchMark
+        {
+            float now, from, to;
+            public void Step(Material m, float max, float dt)
+            {
+                float want = launchOn ? 1f : 0f;
+                if (want == now && (now == 0f || from == launchFrom && to == launchTo)) return;
+                now = dt <= 0f ? want : Mathf.MoveTowards(now, want, dt / 0.18f);
+                from = launchFrom; to = launchTo;
+                m.SetVector(LaunchId, new Vector4(Along(Mathf.Clamp01(from / max)) * Mathf.Deg2Rad, Along(Mathf.Clamp01(to / max)) * Mathf.Deg2Rad, now, 0f));
+            }
+        }
+
+        // ------------------------------------------------------------------
         //  The kept masks
         // ------------------------------------------------------------------
 
@@ -118,16 +151,16 @@ namespace PSXRacing
                 {
                     string t = Mathf.RoundToInt(i / sub * step).ToString();
                     bool three = t.Length > 2;
-                    f.TextOn(t, a, (three ? 0.309f : 0.317f) * S, three ? 0.073f : 0.079f, three ? 0.0118f : 0.0126f, Ink.Main, 0.06f);
+                    f.TextOn(t, a, (three ? 0.309f : 0.317f) * S, three ? 0.069f : 0.078f, three ? 0.0112f : 0.0124f, Ink.Main, 0.06f);
                 }
             }
             float inMax = mph ? max / 0.621371f : max * 0.621371f, inStep = inMax <= 130f ? 10f : inMax <= 260f ? 20f : 40f;
             for (int j = 1; j * inStep <= inMax + 0.01f; j++)
             {
                 float a = Along(j * inStep / inMax);
-                f.Tick(a, 0.232f, 0.250f, 0.0046f, Ink.Second);
+                f.Tick(a, 0.216f, 0.233f, 0.0046f, Ink.Second);
                 if (j % 2 == 0 || inMax / inStep <= 6f)
-                    f.TextOn(Mathf.RoundToInt(j * inStep).ToString(), a, 0.191f, 0.031f, 0.0044f, Ink.Second, 0.10f);
+                    f.TextOn(Mathf.RoundToInt(j * inStep).ToString(), a, 0.179f, 0.031f, 0.0044f, Ink.Second, 0.10f);
             }
             f.Text(mph ? "MPH" : "km/h", 0.5f, 0.345f, 0.044f, 0.0066f, Ink.Main, 0.15f);
             f.Text(mph ? "km/h" : "MPH", 0.5f, 0.284f, 0.032f, 0.0046f, Ink.Second, 0.12f);
@@ -208,9 +241,9 @@ namespace PSXRacing
         public static readonly Vector2[] PlateLamp =
         {
             new Vector2(-0.42f, 0.80f), new Vector2(0f, 0.80f), new Vector2(0.42f, 0.80f), new Vector2(0f, -0.06f),
-            new Vector2(0.48f, -0.79f), new Vector2(0f, 0.36f), new Vector2(-0.48f, -0.79f),
+            new Vector2(0.46f, -0.79f), new Vector2(0f, 0.36f), new Vector2(-0.46f, -0.79f),
         };
-        public const float PlateLampSize = 0.30f;
+        public const float PlateLampSize = 0.29f;
         /// <summary>The gear's window: middle and half size, in dial radii from the panel's middle.</summary>
         public static readonly Vector4 PlateGear = new Vector4(0f, -0.735f, 0.195f, 0.195f);
 
@@ -335,6 +368,7 @@ namespace PSXRacing
                                 Join(Line(0.26f, 0.45f), Arc(0.27f, 0.225f, 0.23f, 0.225f, 90f, -90f), Line(0f, 0f)));
                 Add('S', 0.50f, Join(Arc(0.25f, H - 0.215f, 0.235f, 0.215f, 28f, 262f), Arc(0.25f, 0.22f, 0.25f, 0.22f, 82f, -155f)));
                 Add('P', 0.48f, Join(Line(0f, 0f, 0f, H, 0.24f, H), Arc(0.24f, H - 0.225f, 0.24f, 0.225f, 90f, -90f), Line(0f, H - 0.45f)));
+                Add('K', 0.48f, Line(0f, 0f, 0f, H), Line(0.47f, H, 0f, 0.30f), Line(0.155f, 0.485f, 0.48f, 0f));
                 Add('k', 0.42f, Line(0f, 0f, 0f, H), Line(0.40f, X, 0f, 0.22f), Line(0.13f, 0.34f, 0.42f, 0f));
                 Add('m', 0.68f, Line(0f, 0f, 0f, X), Join(Arc(0.17f, X - 0.17f, 0.17f, 0.17f, 180f, 0f), Line(0.34f, 0f)),
                                 Join(Arc(0.51f, X - 0.17f, 0.17f, 0.17f, 180f, 0f), Line(0.68f, 0f)));

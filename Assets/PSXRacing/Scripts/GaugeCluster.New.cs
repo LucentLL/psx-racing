@@ -90,6 +90,19 @@ namespace PSXRacing
                             subLow, subHigh, subHighIsDanger, translucent: true);
         }
 
+        /// <summary>The new rev counter's print, as <see cref="BakeTachFaceForCheck"/> gives the old one's: red where the red
+        /// ink is. The caller owns the texture.</summary>
+        public static Texture2D NewTachFaceForCheck(int radius, float redlineFrac)
+        {
+            var ink = new GaugeLook.FaceInk(radius * 2);
+            GaugeLook.HudDial(ink, Dial.NewScale(radius, 9000f, 1000f, 1000f, 0.001f, "x1000", redlineFrac, "C", "H", true));
+            var px = ink.Pixels;
+            for (int i = 0; i < px.Length; i++) px[i] = px[i].g > 128 ? new Color32(216, 34, 24, 255) : new Color32(px[i].r, px[i].r, px[i].r, 255);
+            var t = new Texture2D(radius * 2, radius * 2, TextureFormat.RGBA32, false);
+            t.SetPixels32(px); t.Apply();
+            return t;
+        }
+
         sealed class HudDial : IDial
         {
             const float Span = 1.08f;        // the dial and its soft shadow on the road
@@ -98,6 +111,7 @@ namespace PSXRacing
             readonly float max;
             float deg = float.NaN, sub = float.NaN;
             bool alarm;
+            GaugeLook.LaunchMark launch;
 
             public bool HasSub { get; }
 
@@ -113,6 +127,9 @@ namespace PSXRacing
                 SetValue(0f);
                 SetSub(0.5f);
             }
+
+            /// <summary>The rev counter only: the start's own mark on the scale (<see cref="GaugeLook.LaunchBand"/>).</summary>
+            public void StepLaunch(float dt) => launch.Step(mat, max, dt);
 
             public void SetValue(float v)
             {
@@ -214,6 +231,23 @@ namespace PSXRacing
             }
 
             public void Destroy() { Kill(root); Kill(mat); }
+        }
+
+        /// <summary>Per frame, with the new look up: the panel's lamps and gear, and the start's mark on the rev counter.</summary>
+        void TickNew()
+        {
+            float dt = Time.deltaTime;
+            if (panel != null) panel.Set(hideGauges ? 0 : WarningLamps.Mask(car, Temp, Tank), hideGauges ? 99 : car.currentGear, dt);
+            if (tach is HudDial t) t.StepLaunch(dt);
+        }
+
+        /// <summary>Tools: fixed lamps and gear, old look or new, and the start's mark as it stands.</summary>
+        public void PosePanel(int mask, int gear)
+        {
+            if (panel != null) panel.Set(mask, gear, 0f);
+            if (lamps != null) lamps.Set(mask);
+            if (gearText != null) gearText.text = GearNames[Mathf.Clamp(gear + 1, 0, GearNames.Length - 1)];
+            if (tach is HudDial t) t.StepLaunch(0f);
         }
 
         void MakeHudPanel(Vector2 anchor, Vector2 tachPos, int radius, bool touch)

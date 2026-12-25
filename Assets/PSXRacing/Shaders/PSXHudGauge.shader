@@ -38,6 +38,8 @@ Shader "PSX/HudGauge"
         _SubColor ("Small needle", Color) = (0.93, 0.22, 0.17, 1)
         _Gear ("LCD segments (-1: no LCD)", Float) = -1
         _GearAt ("LCD window (middle, half size, in radii)", Vector) = (0, -0.735, 0.195, 0.195)
+        _Launch ("Launch band (from, to in radians, how bright)", Vector) = (0, 0, 0, 0)
+        _LaunchColor ("Launch band", Color) = (0.25, 0.80, 0.42, 1)
         _LampHalf ("A lamp window's half size, in radii", Float) = 0.16
         _Lamp0 ("Lamp 0", Vector) = (0, 0, 0, 0)
         _Lamp1 ("Lamp 1", Vector) = (0, 0, 0, 0)
@@ -69,7 +71,7 @@ Shader "PSX/HudGauge"
             float4 _FaceTex_TexelSize;
             float _Mode, _Span, _Lit, _Gear, _LampHalf;
             float4 _Needle, _Sub, _SubPin, _Glass, _GearAt;
-            float4 _InkColor, _SecondColor, _RedColor, _FaceColor, _NeedleColor, _SubColor;
+            float4 _InkColor, _SecondColor, _RedColor, _FaceColor, _NeedleColor, _SubColor, _Launch, _LaunchColor;
             float4 _Lamp0, _Lamp1, _Lamp2, _Lamp3, _Lamp4, _Lamp5, _Lamp6;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; fixed4 color : COLOR; };
@@ -100,8 +102,8 @@ Shader "PSX/HudGauge"
                 float2 h = p / capR;
                 float r = length(h), cham = smoothstep(0.70, 0.86, r);
                 float2 hl = h - float2(-0.22, 0.34);
-                float knob = cham * (0.035 + 0.30 * pow(saturate(dot(h, float2(-0.38, 0.92))), 1.4))
-                           + (1.0 - cham) * (0.010 + 0.030 * exp(-dot(hl, hl) / 0.12) + 0.008 * saturate(h.y));
+                float knob = cham * (0.028 + 0.36 * pow(saturate(dot(h, float2(-0.38, 0.92))), 1.6))
+                           + (1.0 - cham) * (0.007 + 0.040 * exp(-dot(hl, hl) / 0.10) + 0.010 * saturate(h.y));
                 Lay(c, float3(1.0, 1.0, 1.02) * (knob * lerp(1.0, 0.45, _Lit)) + _InkColor.rgb * (0.03 * cham * _Lit), saturate((1.0 - r) * capR / (px * 1.2) + 0.5));
             }
 
@@ -121,6 +123,11 @@ Shader "PSX/HudGauge"
                 float lit = lerp(1.0 + 0.05 * p.y, bulbs, _Lit);
                 Lay(c, 0.0, m.a * lerp(0.60, 0.42, _Lit) * inside);                     // the dark every mark stands in
                 c.rgb += _InkColor.rgb * (m.a * 0.10 * bulbs * inside * _Lit);          // and, lit, its light in the glass
+                [branch] if (_Launch.z > 0.0)
+                {
+                    Lay(c, 0.0, GArc(p, _Launch.xy + float2(-0.02, 0.02), float2(0.885, 0.968), px * 2.0) * 0.55 * _Launch.z);
+                    Lay(c, _LaunchColor.rgb, GArc(p, _Launch.xy, float2(0.903, 0.952), px) * _Launch.z);
+                }
                 Lay(c, _SecondColor.rgb * lit, m.b);
                 Lay(c, _InkColor.rgb * lit, m.r);
                 Lay(c, _RedColor.rgb * lit, m.g);
@@ -148,9 +155,11 @@ Shader "PSX/HudGauge"
                 float box = GBox(p - lamp.xy, float2(_LampHalf, _LampHalf), 0.035), a = GCover(box, px);
                 float3 bulb = lamp.z > 0.5 ? float3(1.0, 0.391, 0.007) : float3(1.0, 0.024, 0.010);
                 float on = lamp.w, there = lerp(1.0, on, row);
-                Lay(c, 0.0, a * lerp(0.10, lerp(0.28, 0.62, row), on) * there);
-                Lay(c, bulb * 0.050 + 0.018, symbol * a * 0.80 * (1.0 - on) * (1.0 - row));   // off: a shade in the film
-                c.rgb += bulb * (glow * GCover(box, 0.06) * 0.55 * on);
+                Lay(c, 0.0, GCover(box, 0.10) * lerp(0.06, lerp(0.26, 0.62, row), on) * there);
+                Lay(c, (bulb * 0.050 + 0.018) * lerp(1.0, 0.45, _Lit), symbol * a * 0.80 * (1.0 - on) * (1.0 - row));   // off: a shade in the film
+                float2 q = (p - lamp.xy) / (_LampHalf * 1.35);
+                float near = saturate(1.0 - dot(q, q));
+                c.rgb += bulb * (glow * near * near * 0.95 * on);
                 Lay(c, bulb + 0.03, symbol * a * on);
             }
 

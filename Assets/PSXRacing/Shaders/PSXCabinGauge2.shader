@@ -40,6 +40,8 @@ Shader "PSX/CabinGauge2"
         _AxisU ("Right, over the disc's width", Vector) = (1, 0, 0, 0)
         _AxisV ("Up, over the disc's width", Vector) = (0, 1, 0, 0)
         _AxisN ("Toward the driver", Vector) = (0, 0, -1, 0)
+        _Launch ("Launch band (from, to in radians, how bright)", Vector) = (0, 0, 0, 0)
+        _LaunchColor ("Launch band", Color) = (0.25, 0.80, 0.42, 1)
         _Lamps ("Has warning lamps", Float) = 0
         _Lamp0 ("Lamp 0", Vector) = (0, 0, 0, 0)
         _Lamp1 ("Lamp 1", Vector) = (0, 0, 0, 0)
@@ -68,7 +70,7 @@ Shader "PSX/CabinGauge2"
             float4 _FaceTex_TexelSize;
             float4 _Needle, _Pin, _Lcd;
             float _Gear, _Depth, _Lit, _Day, _FlipU, _Lamps;
-            float4 _InkColor, _SecondColor, _RedColor, _FaceColor, _NeedleColor;
+            float4 _InkColor, _SecondColor, _RedColor, _FaceColor, _NeedleColor, _Launch, _LaunchColor;
             float4 _AxisU, _AxisV, _AxisN;
             float4 _Lamp0, _Lamp1, _Lamp2, _Lamp3, _Lamp4, _Lamp5, _Lamp6;
             float4 _PSXLightDir;
@@ -109,7 +111,9 @@ Shader "PSX/CabinGauge2"
                 // off: the symbol is only a shade in the black film
                 col = lerp(col, col * 0.75 + (bulb * 0.55 + 0.45) * lerp(0.0065 * _Day, 0.0010, _Lit), inside * (1.0 - lamp.w));
                 // lit: the bulb behind it, and its light in the film round it
-                col += bulb * (glow * GCover(box, 0.03) * 0.50 * lamp.w);
+                float2 r = q / 0.056;
+                float near = saturate(1.0 - dot(r, r));
+                col += bulb * (glow * near * near * 0.85 * lamp.w);
                 return lerp(col, bulb + 0.02, inside * lamp.w);
             }
 
@@ -151,6 +155,11 @@ Shader "PSX/CabinGauge2"
                 float bulbs = GBulbs(f * 2.0, 0.14);
                 float3 face = lerp(_FaceColor.rgb * (1.45 * shade * fall * _Day), _FaceColor.rgb * (0.55 * shade * (0.7 + 0.5 * bulbs)) + _InkColor.rgb * (m.a * 0.055 * bulbs), _Lit);
                 float print = lerp((shade * 0.25 + 0.75) * clamp(1.0 + 0.10 * (fall - 1.15), 0.85, 1.12) * _Day, bulbs, _Lit);
+                [branch] if (_Launch.z > 0.0)
+                {
+                    float arc = GArc(f, _Launch.xy, float2(0.4345, 0.4555), px) * _Launch.z;
+                    face = lerp(face, _LaunchColor.rgb * lerp(_Day * 1.15, 0.95, _Lit), arc);
+                }
                 float3 col = lerp(face, _InkColor.rgb * print, ink);
                 col = lerp(col, _SecondColor.rgb * print, second);
                 col = lerp(col, _RedColor.rgb * print, red);
@@ -180,7 +189,7 @@ Shader "PSX/CabinGauge2"
                     const float High = 0.083;
                     float cell = High / 1.8;
                     float2 g = float2((q.x - q.y * 0.10) / cell + 0.5, (q.y + High * 0.5) / cell);
-                    float2 seg = GSegments(g, _Gear, 0.105, px / cell * 1.1);
+                    float2 seg = GSegments(g, _Gear, 0.118, px / cell * 1.1);
                     // the segments' shadow on the reflector behind them
                     float under = GSegments(g + float2(-0.13, 0.13), _Gear, 0.105, px / cell * 1.1 + 0.22).x;
                     pane *= (1.0 - 0.055 * seg.y) * (1.0 - 0.30 * under);
@@ -204,8 +213,8 @@ Shader "PSX/CabinGauge2"
                 float2 h2 = (p + s * (D * 0.26)) * 2.0 / _Pin.x;   // the cap stands nearest the glass
                 float r = length(h2);
                 float cham = smoothstep(0.74, 0.90, r);
-                float knob = 0.012 + 0.030 * cham * pow(saturate(dot(h2, float2(-0.35, 0.94))), 1.5) + 0.010 * saturate(0.5 + h2.y * 0.6 - h2.x * 0.2) * (1.0 - cham)
-                           + 0.018 * exp(-dot(h2 - float2(-0.22, 0.34), h2 - float2(-0.22, 0.34)) / 0.10);
+                float knob = 0.0065 + 0.075 * cham * pow(saturate(dot(h2, float2(-0.35, 0.94))), 1.8) + 0.008 * saturate(0.5 + h2.y * 0.6 - h2.x * 0.2) * (1.0 - cham)
+                           + 0.022 * exp(-dot(h2 - float2(-0.22, 0.34), h2 - float2(-0.22, 0.34)) / 0.10);
                 float3 cap = float3(1.0, 1.0, 1.03) * (knob * lerp(_Day, 0.30, _Lit)) + _InkColor.rgb * (0.006 * cham * _Lit);
                 col = lerp(col, cap, saturate((1.0 - r) * _Pin.x / (px2 * 0.5) + 0.5));
 
@@ -224,7 +233,7 @@ Shader "PSX/CabinGauge2"
                 // ---- the glass: two faint bands of window light that slide as the car turns and the head moves ----
                 float band = dot(p, float2(0.45, 0.89)) + 0.10 * i.sun.x + 0.30 * (s.x + s.y + 0.40);
                 float g1 = exp(-(band - 0.29) * (band - 0.29) * 140.0) + 0.45 * exp(-(band - 0.10) * (band - 0.10) * 700.0);
-                float sheen = (0.0026 + 0.0085 * g1 * saturate(1.0 - length(p) * 1.6)) * lerp(_Day * (0.6 + 0.7 * sunUp), 0.16, _Lit);
+                float sheen = (0.0026 + 0.013 * g1 * saturate(1.0 - length(p) * 1.6)) * lerp(_Day * (0.6 + 0.7 * sunUp), 0.16, _Lit);
                 col += float3(0.92, 0.97, 1.05) * sheen;
 
                 return fixed4(PSXTone(col * PSXAdaptGain()), 0.0);

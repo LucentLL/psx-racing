@@ -22,6 +22,7 @@ namespace PSXRacing
         /// <summary>How bright each lamp's bulb is now: it warms up and dies away, it does not switch.</summary>
         readonly float[] lampNow = new float[WarningLamps.Count];
         bool lampsPrinted;
+        GaugeLook.LaunchMark launch;
 
         /// <summary>The big print's width: the closest cockpit camera shows a dial about 600 pixels wide at 3840 x 2160.</summary>
         static int NewBigPx => Application.isMobilePlatform || Screen.height < 1200 && !Application.isEditor ? 512 : 1024;
@@ -58,6 +59,7 @@ namespace PSXRacing
             var was = new System.Collections.Generic.List<Dial>(dials.Values);
             Destroy();
             foreach (var d in was) Add(d.key, d.rend, d.flipU, d.def);
+            launch = default;
             tachMax = 0f; lampMask = -1; lastGlow = -1f; lastGear = int.MinValue;
             Refresh(car);
         }
@@ -105,6 +107,7 @@ namespace PSXRacing
                 lampNow[i] = BulbStep(lampNow[i], want, dt);
                 SetLamp(tach.mat, i);
             }
+            launch.Step(tach.mat, Mathf.Max(1f, tachMax), dt);
             int gear = dead || car == null ? 99 : car.currentGear;
             if (gear != lastGear) { lastGear = gear; tach.mat.SetFloat(GearId, GaugeLook.GearBits(gear)); }
         }

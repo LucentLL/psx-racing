@@ -1323,7 +1323,7 @@ namespace PSXRacing
             // a dead cluster (the loom fault) darkens its lamps with its needles
             if (lamps != null) lamps.Set(hideGauges ? 0 : WarningLamps.Mask(car, Temp, Tank));
 
-            if (panel != null) panel.Set(hideGauges ? 0 : WarningLamps.Mask(car, Temp, Tank), hideGauges ? 99 : car.currentGear, Time.deltaTime);
+            if (GaugeLook.On) TickNew();
 
             int gear = Mathf.Clamp(car.currentGear + 1, 0, GearNames.Length - 1);
             string g = hideGauges ? "-" : GearNames[gear];

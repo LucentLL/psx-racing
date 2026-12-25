@@ -64,6 +64,14 @@ float GNeedleSide(float3 n, float2 dir)
     return clamp(n.y * 2.4, -1.0, 1.0) * (-dir.x - 0.35 * dir.y >= 0.0 ? 1.0 : -1.0);
 }
 
+// THE LAUNCH BAND (GaugeLook.LaunchBand): an arc between two angles and two radii, soft by a pixel
+float GArc(float2 p, float2 ends, float2 radii, float aa)
+{
+    float r = length(p), a = atan2(p.x, p.y);
+    float off = max(max(radii.x - r, r - radii.y), max(ends.x - a, a - ends.y) * r);
+    return saturate(0.5 - off / aa);
+}
+
 // the bulbs behind a face: two of them, upper left and right of the pin, and what the light guide carries on
 float GBulbs(float2 p, float spread)
 {
