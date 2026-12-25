@@ -53,6 +53,16 @@ namespace PSXRacing.City
             StripTris(bk, at, at + 1, at + 2, at + 3, noFins); return true;
         }
 
+        /// <summary>The side of an entrance's ramp stands over the lot beside it by up to 40 cm: a brown face, a wedge from the driver's seat. Over a lot's
+        /// asphalt it runs out as asphalt, one in four and two metres at most, on to the lot; the face stays behind it and closes its ends.</summary>
+        static void SkirtLotSlope(CityMap map, Vector3 o, Vector3 P, Vector3 Q, Vector2 nrm, float hP, float hQ)
+        {
+            if (Mathf.Max(hP, hQ) > 0.8f) return; var m = 0.5f * (P + Q) + o; if (StripLotAt(map, new Vector2(m.x + nrm.x * 0.4f, m.z + nrm.y * 0.4f)) != 1) return;
+            Vector3 Foot(Vector3 p, float h) { float run = Mathf.Clamp(4f * h, 0.05f, 2f); float x = p.x + nrm.x * run, z = p.z + nrm.y * run; return new Vector3(x, Mathf.Min(p.y, LatticeY(map, x + o.x, z + o.z) - 0.01f), z); }
+            Vector3 P2 = Foot(P, hP), Q2 = Foot(Q, hQ); Vector2 U(Vector3 p) => new Vector2((p.x + o.x) / 12f, (p.z + o.z) / 12f);
+            buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)].Up(P, Q, Q2, P2, U(P), U(Q), U(Q2), U(P2));
+        }
+
         /// <summary>Does a filler lie along this piece of a lot's edge, on its land side?</summary>
         static bool FillerAlong(CityMap map, Vector2 a, Vector2 b, Vector2 outw)
         {
@@ -136,6 +146,15 @@ namespace PSXRacing.City
                 front[i] = true; any = true;
             }
             if (!any) return;
+            // the town's own sidewalk is in the survey too: long, along the street, no deeper than a walk, behind a planted strip. That strip is real and stays
+            // (looked at over the county's photos: 15 of 36 walks led on are right, 5 wrong, 3 of those this case)
+            for (int i = 0; i < n; i++)
+            {
+                if (!front[i] || front[(i + n - 1) % n]) continue; float run = 0f; int c = 0, thin = 0, j = i;
+                for (; c < n && front[j]; j = (j + 1) % n) { run += (P[(j + 1) % n] - P[j]).magnitude; var w = to[j] - P[j]; if (w.magnitude > 0.01f && !InRing(L.ring, P[j] - w.normalized * 3.6f)) thin++; c++; }
+                if (run > 10f && thin > 0.6f * c) for (int k = 0, q = i; k < c; k++, q = (q + 1) % n) front[q] = false;
+            }
+            any = false; foreach (var f in front) any |= f; if (!any) return;
             var R = new List<Vector2>(n + 8);
             for (int i = 0; i < n; i++) { bool was = front[(i + n - 1) % n], now = front[i]; if (was && now) R.Add(to[i]); else if (now) { R.Add(P[i]); R.Add(to[i]); } else if (was) { R.Add(to[i]); R.Add(P[i]); } else R.Add(P[i]); }
             float x0 = L.box.x, z0 = L.box.y, x1 = L.box.z, z1 = L.box.w; foreach (var p in R) { x0 = Mathf.Min(x0, p.x); z0 = Mathf.Min(z0, p.y); x1 = Mathf.Max(x1, p.x); z1 = Mathf.Max(z1, p.y); }
