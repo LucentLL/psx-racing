@@ -12,6 +12,7 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder();
             failures = 0;
             Guard(nameof(TestPaintMix), TestPaintMix);
+            Guard(nameof(TestPaintShop), TestPaintShop);
             Line(failures == 0 ? "PAINT MIX SELF-TEST OK" : "PAINT MIX SELF-TEST FAILED (" + failures + ")");
             text = log.ToString();
         }

@@ -56,7 +56,7 @@ namespace PSXRacing.EditorTools
                     else if (part == "all") Road(true, null);
                     else if (part == "page") Page();
                     else if (part == "wreck") Wreck();
-                    else if (part == "masks") Road(false, null);
+                    else if (part == "masks" || part.StartsWith("mask:")) { only = part.StartsWith("mask:") ? part.Substring(5) : null; Road(false, null); }   // mask:<shell> = that one car
                     else if (part == "wear") Wear();
                     else if (part == "wearday") Road(false, "wearday");
                     Line($"-- {part} done at {(System.DateTime.Now - t0).TotalSeconds:0} s");
@@ -146,6 +146,7 @@ namespace PSXRacing.EditorTools
             ("green", new Color32(16, 62, 36, 255)),
         };
 
+        static string only;
         static Camera cam; static PSXCameraOutput output; static Light sun; static PSXGlobals globals;
 
         static void Road(bool every, string cars, params int[] hours)
@@ -327,7 +328,7 @@ namespace PSXRacing.EditorTools
             Hour(TimeOfDay.Noon);
             var first = Resources.Load<TextAsset>("CarPaintRef").text.Split('\n').Select(l => l.Trim().Split(' ')).Where(p => p.Length == 6 && p[0] != "#").GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First());
             PaintMix.ForceBase = null; PaintMix.Forget();
-            foreach (var key in Env("PM_MASKS", "midship_coupe,flatsix_coupe,flatsix_coupe_87,rotary_coupe_87,rally_coupe_98,coupe_99,pony_coupe_67,civic_eg,coupe_88,hatch_83_popup,hatch_76,sedan_98,fastback_96").Split(','))
+            foreach (var key in (only ?? Env("PM_MASKS", "midship_coupe,flatsix_coupe,flatsix_coupe_87,rotary_coupe_87,rally_coupe_98,coupe_99,pony_coupe_67,civic_eg,coupe_88,hatch_83_popup,hatch_76,sedan_98,fastback_96")).Split(','))
             {
                 var def = CarModelLibrary.Load(key);
                 if (def == null || def.key != key || !first.TryGetValue(key, out var row) || !PaintMix.Can(def)) { Line($"masks: {key} NOT DRAWN (shell {def != null && def.key == key}, reference line {first.ContainsKey(key)})"); continue; }

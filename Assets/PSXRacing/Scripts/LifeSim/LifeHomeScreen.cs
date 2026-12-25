@@ -7018,8 +7018,8 @@ namespace PSXRacing.LifeSim
             MenuKit.Label(body, booth != null
                     ? "It comes back " + Paint.LabelOf(def, Paint.IndexOf(def, booth.paintSkin) >= 0
                           ? Paint.IndexOf(def, booth.paintSkin) : worn) +
-                      ", panels at 100%. It is on the calendar."
-                    : "They keep the car overnight: back tomorrow morning, panels at 100%.",
+                      ", washed, panels at 100%. It is on the calendar."
+                    : "They keep the car overnight: back tomorrow morning, washed, panels at 100%.",
                 MenuKit.Tiny, new Vector2(0.5f, 1f),
                 new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, ColW);
             y -= 32f;
