@@ -221,7 +221,7 @@ namespace PSXRacing.EditorTools
         /// circuits could see further; one number for every non-stage venue is
         /// worth more than the last 15% on a venue you can see across anyway.
         /// </summary>
-        const float CircuitFogScale = 1.4f;
+        internal const float CircuitFogScale = 1.4f;
         const float CircuitFarClip = 500f;
 
         /// <summary>How far from the centreline geometry trees exist. Past
