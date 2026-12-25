@@ -193,15 +193,15 @@ float3 DrFloorReal(DrDeck k, sampler2D sheet, float3 p, float2 dx, float2 dy, fl
     float inA = az - DR_REAL_SPINE, inB = k.h.y - DR_REAL_WALL - az, head = min(inA, inB), st = floor(n), row = (inA < inB ? 1.0 : 2.0) * sz;
     float h = DrHash(float2(st + 5.0, storey * 7.0 + row * 1.9 + k.seed * 613.0)), h2 = frac(h * 57.31), h3 = frac(h * 913.7);
     float oil = 0.0;
-    if (st > n0 - 0.5 && st < n1 - 0.5 && head < 3.2)
+    if (st > n0 - 0.5 && st < n1 - 0.5 && head < DR_REAL_STALL_L)
     {
         // where an engine stands, nose in or (one in five) backed in
-        float2 q = float2((n - st - 0.5) * DR_STALL_M + (h2 - 0.5) * 0.7, head - (h3 < 0.8 ? 1.25 : 2.55) + (h3 * 7.0 - floor(h3 * 7.0) - 0.5) * 0.5);
+        float2 q = float2((n - st - 0.5) * DR_STALL_M + (h2 - 0.5) * 0.7, head - (h3 < 0.8 ? 1.75 : 3.55) + (h3 * 7.0 - floor(h3 * 7.0) - 0.5) * 0.5);
         // (the sheet's drips are a hand wide: 1.7 times as large here, in the soft patch years of them soaked into the slab)
         float2 q2 = q / 1.7, dx2 = dx / 1.7, dy2 = dy / 1.7;
         oil = DrStain(sheet, h2 < 0.5 ? q2 : q2.yx * float2(1.0, -1.0), h, h2 < 0.5 ? dx2 : dx2.yx, h2 < 0.5 ? dy2 : dy2.yx) * (h > 0.22 ? 0.95 : 0.40);
-        float soak = saturate(1.0 - length(q / float2(0.62 + 0.30 * h2, 0.80 + 0.45 * h3)) + (l - 1.0) * 0.9);
-        oil = max(oil, soak * soak * (3.0 - 2.0 * soak) * (0.16 + 0.34 * h));
+        float soak = saturate(1.25 - length(float2(q.x, q.y > 0.0 == (h3 < 0.8) ? q.y * 0.55 : q.y) / float2(0.66 + 0.26 * h2, 0.95 + 0.45 * h3)) + (l - 1.0) * 0.8);
+        oil = max(oil, soak * soak * (3.0 - 2.0 * soak) * (0.28 + 0.46 * h));
     }
     else
     {
