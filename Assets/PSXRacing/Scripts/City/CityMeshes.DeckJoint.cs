@@ -24,10 +24,10 @@ namespace PSXRacing.City
         public static int DjJoints, DjPaved; public static float DjIslandM, DjPavedM;
 
         /// <summary>Is station i of the run the joint itself (the island goes on over it: no nose)?</summary>
-        static bool MsJoint(MsRun R, int i) => R.joint != null && i >= 0 && i < R.n && R.joint[i];
+        static bool MsJoint(MsRun R, int i) => R.joint != null && i >= 0 && i < R.n && R.joint[i] != 0;
 
         /// <summary>The strip a bridge carries between carriageway e and the road on its left at arc s: 0 none drawn here, 1 pavement (a painted or a bare deck), 2 a
-        /// median that stands (raised, or a Jersey).</summary>
+        /// raised median, 3 a concrete wall on a flush strip.</summary>
         static int DjDeckStripAt(CityMap map, Trims t, CityMap.Edge e, float s)
         {
             var l = t.unions != null ? t.unions[e.index] : null; if (l == null) return 0; var p = e.PointAt(s);
@@ -36,7 +36,7 @@ namespace PSXRacing.City
                 if (r.side != 1 || r.median == DeckPairs.Median.None || s < r.s0 - 1e-3f || s > r.s1 + 1e-3f) continue; var own = r.owner || r.mirror == null ? r : r.mirror;
                 if (!e.ElevatedAt(s)) { if (r.across == null || !FootOn(map, r.across, p, 0.5f, out var y, out float ys, out _) || !y.ElevatedAt(ys)) continue; }
                 DrawnRange(map, r, out float lo, out float hi); if (s < lo - 1e-3f || s > hi + 1e-3f) continue;
-                var mid = e.PointAt(s); return !DjPaintAt(mid) && UnionDrawsSolid(own) && own.edge >= 0 && !DeckListed(map.edges[own.edge], own, deckBare) ? 2 : 1;
+                var mid = e.PointAt(s); return !DjPaintAt(mid) && UnionDrawsSolid(own) && own.edge >= 0 && !DeckListed(map.edges[own.edge], own, deckBare) ? (own.median == DeckPairs.Median.Barrier ? 3 : 2) : 1;
             }
             return 0;
         }
@@ -76,6 +76,12 @@ namespace PSXRacing.City
         /// </summary>
         static void DjReach(CityMap map, Trims t, MsRun R, string[] why)
         {
+            // (a deck beside the way without any strip of its own is paint: the pavement ends at it. Laid on over it to the next strip it covered Tyvola Road's concrete)
+            int Kind(float S)
+            {
+                int k = DjStripAt(map, t, R.c, S); if (k != 0 || S < 0f || S > R.c.len) return k; var e = MsEdgeAt(map, R.c, S, out float s); if (e.ElevatedAt(s)) return 1; Vector2 T = e.TangentAt(s);
+                return DjTwinAt(map, e, e.PointAt(s), T, new Vector2(-T.y, T.x), out var tw, out float sTw, out _) && tw.ElevatedAt(sTw) ? 1 : 0;
+            }
             if (!DeckJointOn || t.unions == null) return; var c = R.c; int n = R.n;
             // (first from everything that is read, then the street's own ends with nothing behind them: the other way round such an end took the island's place at the joint)
             for (int d0 = 0; d0 < 4; d0++)
@@ -87,21 +93,21 @@ namespace PSXRacing.City
                     int j = read ? k + d : k, last = int.MinValue, kind = 0; float at = 0f; for (int m = 0; m < DjFillN; m++, j += d)
                     {
                         float S = R.i0 + j; if (j < 0 || j >= n) { if (S > 0f && S < c.len) break; }   // (the tile's own window ends here, not the street)
-                        kind = DjStripAt(map, t, c, S); if (kind == 0) { if (j < 0 || j >= n) { if (S < -1.5f || S > c.len + 1.5f) break; continue; } if (R.st[j] != MsNone) break; last = j; continue; }
+                        kind = Kind(S); if (kind == 0) { if (j < 0 || j >= n) { if (S < -1.5f || S > c.len + 1.5f) break; continue; } if (R.st[j] != MsNone) break; last = j; continue; }
                         // (the boundary itself, to the centimetre)
-                        float lo = S - d, hi = S; for (int h = 0; h < 7; h++) { float x = 0.5f * (lo + hi); if (DjStripAt(map, t, c, x) != 0) hi = x; else lo = x; } at = Mathf.Clamp(hi + d * DjLapM, 0f, c.len); last = j; break;   // (a hand under the strip, a finger lower than its top: no slit between the two)
+                        float lo = S - d, hi = S; for (int h = 0; h < 7; h++) { float x = 0.5f * (lo + hi); if (Kind(x) != 0) hi = x; else lo = x; } at = Mathf.Clamp(hi + (kind == 2 ? d * DjLapM : 0f), 0f, c.len); last = j; break;   // (a hand under the strip, a finger lower than its top: no slit between the two)
                     }
                     if (MsTrace != null) MsTrace(string.Format(System.Globalization.CultureInfo.InvariantCulture, "JOINT c{0} e{1} '{2}' S {3} of {4:0.0} d {5} {6} : strip {7} at {8:0.00}, from ({9:0.0},{10:0.0})", c.id, R.e[k], map.edges[R.e[k]].name, R.i0 + k, c.len, d, read ? "state " + R.st[k] : "nothing read", kind, at, R.P[k].x, R.P[k].y));
-                    if (kind == 0 || last == int.MinValue) continue; last = Mathf.Clamp(last, 0, n - 1); if (R.st[last] != MsNone) { if (R.st[last] == MsIsland && kind == 2) { DjStation(map, R, c, last, at, R.ya[last] - R.yP[last], R.yb[last] - R.yQ[last], MsIsland, true); DjMark(R, last); } continue; }   // (the island is read up to the node: only its nose goes)
-                    int isl = k; if (kind == 2 && read && R.st[k] == MsOpen) for (int b = 1; b <= DjGapSt; b++) { int g = k - d * b; if (g < 0 || g >= n || (R.st[g] != MsOpen && R.st[g] != MsIsland)) break; if (R.st[g] == MsIsland) { isl = g; break; } }
+                    if (kind == 0 || last == int.MinValue) continue; last = Mathf.Clamp(last, 0, n - 1); if (R.st[last] != MsNone) { if (R.st[last] == MsIsland && kind >= 2) { DjStation(map, R, c, last, at, R.ya[last] - R.yP[last], R.yb[last] - R.yQ[last], MsIsland, kind == 2); DjMark(R, last, kind); } continue; }   // (the island is read up to the node: only its nose goes)
+                    int isl = k; if (kind >= 2 && read && R.st[k] == MsOpen) for (int b = 1; b <= DjGapSt; b++) { int g = k - d * b; if (g < 0 || g >= n || (R.st[g] != MsOpen && R.st[g] != MsIsland)) break; if (R.st[g] == MsIsland) { isl = g; break; } }
                     // (a metre or two "open" at the very joint because a ramp leaves the other half there is no opening: Concord Mills Boulevard)
                     if (isl != k) for (int g = isl + d; ; g += d) { R.st[g] = MsIsland; R.ya[g] = R.yP[g] + R.ya[isl] - R.yP[isl]; R.yb[g] = R.yQ[g] + R.yb[isl] - R.yQ[isl]; if (why != null) why[g] = "on to the bridge's joint"; if (g == k) break; }
-                    bool isle = kind == 2 && read && R.st[k] == MsIsland, shut = read && R.st[k] == MsShut; float liftA = read && !shut ? R.ya[k] - R.yP[k] : 0.08f, liftB = read && !shut ? R.yb[k] - R.yQ[k] : 0.08f; int laid = 0; bool ok = true;
+                    bool isle = kind >= 2 && read && R.st[k] == MsIsland, shut = read && R.st[k] == MsShut; float liftA = read && !shut ? R.ya[k] - R.yP[k] : 0.08f, liftB = read && !shut ? R.yb[k] - R.yQ[k] : 0.08f; int laid = 0; bool ok = true;
                     for (int i = read ? k + d : k; ok; i += d)
                     {
-                        ok = DjStation(map, R, c, i, i == last ? at : R.i0 + i, liftA, liftB, isle ? MsIsland : MsOpen, i == last && isle); if (!ok) break; laid++; if (why != null) why[i] = i == last ? "the bridge's joint" : "on to the bridge's joint"; if (i == last) break;
+                        ok = DjStation(map, R, c, i, i == last ? at : R.i0 + i, liftA, liftB, isle ? MsIsland : MsOpen, i == last && isle && kind == 2); if (!ok) break; laid++; if (why != null) why[i] = i == last ? "the bridge's joint" : "on to the bridge's joint"; if (i == last) break;
                     }
-                    if (!ok && MsTrace != null) MsTrace($"JOINT c{c.id} : stopped after {laid} stations"); if (laid == 0) continue; float m2 = Mathf.Abs(R.S[last] - (read ? R.S[k] : R.i0 + k)); if (isle) { DjIslandM += m2; DjJoints++; } else { DjPavedM += m2; DjPaved++; } if (ok) DjMark(R, last);
+                    if (!ok && MsTrace != null) MsTrace($"JOINT c{c.id} : stopped after {laid} stations"); if (laid == 0) continue; float m2 = Mathf.Abs(R.S[last] - (read ? R.S[k] : R.i0 + k)); if (isle) { DjIslandM += m2; DjJoints++; } else { DjPavedM += m2; DjPaved++; } if (ok) DjMark(R, last, kind);
                 }
         }
         /// <summary>Does the sheet of asphalt under an opening lie against a bridge's deck here (no lap over its concrete)?</summary>
@@ -167,7 +173,7 @@ namespace PSXRacing.City
             if (R.joint == null) return;
             for (int q = 0; q < R.n; q++)
             {
-                if (!R.joint[q] || R.st[q] != MsIsland) continue;
+                if (R.joint[q] == 0 || R.st[q] != MsIsland) continue;
                 for (int d = -1; d <= 1; d += 2)
                 {
                     float w = 0f; for (int j = q; j >= 0 && j < R.n && R.st[j] == MsIsland && Mathf.Abs(j - q) < 24; j += d) if (R.pk[j] != MpUnknown) w = Mathf.Max(w, Mathf.Max(R.pa[j] - R.ra[j], R.rb[j] - R.pb[j])); float slope = Mathf.Max(0.05f, w / 20f);
@@ -175,7 +181,7 @@ namespace PSXRacing.City
                 }
             }
         }
-        static void DjMark(MsRun R, int i) => (R.joint ??= new bool[R.n])[i] = true;
+        static void DjMark(MsRun R, int i, int kind) => (R.joint ??= new byte[R.n])[i] = (byte)kind;
         /// <summary>Does the chain itself begin (or end) at this station, on the side away from the bridge?</summary>
         static bool DjChainEnd(MsRun R, int k, int d) => d < 0 ? R.i0 + k <= 0 : R.i0 + k >= R.c.len;
 
@@ -185,19 +191,32 @@ namespace PSXRacing.City
             var P = e.PointAt(s); var N = new Vector2(-T.y, T.x); if (!DjTwinAt(map, e, P, T, N, out var tw, out float sTw, out float D)) return false; LineModel.Extents(e, s, out _, out float ep); LineModel.Extents(tw, sTw, out _, out float tp); float g = D - tp - ep;
             if (g < DjGapMinM || g > DjGapMaxM || Mathf.Abs(e.YAt(s) - tw.YAt(sTw)) > UnionSplitDyM) return false;
             R.S[i] = S; R.s[i] = s; R.e[i] = e.index; R.tw[i] = tw.index; R.ts[i] = sTw; R.P[i] = P; R.N[i] = N; R.D[i] = D; R.yP[i] = e.YAt(s); R.yQ[i] = tw.YAt(sTw); R.ra[i] = ep; R.rb[i] = D - tp; R.ya[i] = R.yP[i] + liftA; R.yb[i] = R.yQ[i] + liftB;
-            // (a joint that lies on the street's own end: a metre on over the node, under the strip; two decks do not end square)
-            if (joint && (S <= 0f || S >= c.len)) R.P[i] = P + T * (S <= 0f ? -DjNodeM : DjNodeM);
+            // (a joint that lies on the street's own end: a metre on over the node, under the strip, further where the strip is wide; two decks do not end square: Harrisburg Road)
+            if (joint && (S <= 0f || S >= c.len)) { float over = Mathf.Clamp(0.25f * g, DjNodeM, 2.5f); R.P[i] = P + T * (S <= 0f ? -over : over); }
             R.own[i] = e.index; R.fan[i] = -1; R.st[i] = st; R.wide[i] = false; if (R.meet != null) R.meet[i] = false; return true;
         }
 
         // ------------------------------------------------ the deck's median as the photo has it
         /// <summary>Bridges whose median is a kerbed island in the photo where the rule says a concrete wall (signed faster than 50 mph) or paint (narrower than 1.2 m)
         /// (x, z, metres round it): North Tryon Street at the north end (e1651: the wall's end parted in a Y on the deck, with a hole to the grass between its legs);
-        /// South Clarkson Street (0.8 m wide, over the whole bridge and past both ends); South Boulevard over I-277 (one island over the whole bridge, a round end at the junction).</summary>
-        static readonly Vector3[] deckKerb = { new Vector3(8772f, 16548f, 70f), new Vector3(-4449f, 4269f, 20f), new Vector3(-2642f, 3866f, 40f) };
+        /// South Clarkson Street (0.8 m wide, over the whole bridge and past both ends); South Boulevard over I-277 (one island over the whole bridge, a round end at the junction); West
+        /// Woodlawn Road over I-77 (its wall parted in a Y at the west joint; the photo shows one narrow curbed island on over it).</summary>
+        static readonly Vector3[] deckKerb = { new Vector3(8772f, 16548f, 70f), new Vector3(-4449f, 4269f, 20f), new Vector3(-2642f, 3866f, 40f), new Vector3(-6279f, -511f, 30f) };
         public static bool DeckKerbByPhoto(CityMap.Edge e)
         {
             if (!DeckJointOn || e == null) return false; var p = e.PointAt(0.5f * e.length); foreach (var c in deckKerb) if ((p - new Vector2(c.x, c.y)).sqrMagnitude < c.z * c.z) return true; return false;
+        }
+        /// <summary>Two decks the map draws as two bridges and the photo shows as one, with one median over it: Tuckaseegee Road's south half (e20808 / e13143; the land
+        /// showed green between the decks). x, z, metres round the middle of either deck's piece.</summary>
+        static readonly Vector3[] deckOne = { new Vector3(-13146f, 6107f, 6f) };
+        public static bool DeckOneByPhoto(CityMap.Edge a, CityMap.Edge b)
+        {
+            if (!DeckJointOn) return false; foreach (var c in deckOne) for (int k = 0; k < 2; k++) if (((k == 0 ? a : b).PointAt(0.5f * (k == 0 ? a : b).length) - new Vector2(c.x, c.y)).sqrMagnitude < c.z * c.z) return true; return false;
+        }
+        /// <summary>(tools) the two halves of one street whose decks carry no median between them.</summary>
+        public static void DjTwoDecks(CityMap.Edge a, CityMap.Edge b, float gap, string why)
+        {
+            if (MsTrace == null || !DeckJointOn || a.name != b.name) return; var p = a.PointAt(0.5f * a.length); MsTrace(string.Format(System.Globalization.CultureInfo.InvariantCulture, "TWODECKS e{0} e{1} '{2}' {3:0.0} m apart: {4} ({5:0},{6:0})", a.index, b.index, a.name, gap, why, p.x, p.y));
         }
         /// <summary>Stretches of a bridge parted by paint alone, end to end down the middle of the street (x, z, x, z), read from the overhead photos of 2023: the
         /// raised median of the deck stops at them with a round end.</summary>
@@ -254,7 +273,7 @@ namespace PSXRacing.City
         static bool DjNear(MsRun R, int i)
         {
             if (R.joint == null) return false;
-            for (int d = -1; d <= 1; d += 2) for (int j = i; j >= 0 && j < R.n && R.st[j] != MsNone && Mathf.Abs(R.S[j] - R.S[i]) <= DjNarrowM; j += d) if (R.joint[j] && R.st[j] == MsIsland) return true;
+            for (int d = -1; d <= 1; d += 2) for (int j = i; j >= 0 && j < R.n && R.st[j] != MsNone && Mathf.Abs(R.S[j] - R.S[i]) <= DjNarrowM; j += d) if (R.joint[j] != 0 && R.st[j] == MsIsland) return true;
             return false;
         }
 
@@ -265,9 +284,9 @@ namespace PSXRacing.City
             if (R.joint == null) return; const float L = 1f;
             for (int q = 0; q < R.n; q++)
             {
-                if (!R.joint[q] || R.st[q] == MsNone) continue; int p = q > 0 && R.st[q - 1] != MsNone ? q - 1 : q + 1 < R.n && R.st[q + 1] != MsNone ? q + 1 : -1; if (p < 0) continue; float ds = R.S[q] - R.S[p]; if (Mathf.Abs(ds) < 0.05f) continue;
-                Vector3 a = R.V(q, R.ra[q], -MsDrop - 0.004f), b = R.V(q, R.rb[q], -MsDrop - 0.004f), t = new Vector3(R.N[q].y, 0f, -R.N[q].x), m = 0.5f * (a + b); if (m.x < min.x || m.x >= max.x || m.z < min.y || m.z >= max.y) continue; t.y = (0.5f * (R.yP[q] + R.yQ[q]) - 0.5f * (R.yP[p] + R.yQ[p])) / ds; t *= L;
-                Vector3 v0 = a - t, v1 = b - t, v2 = b + t, v3 = a + t; if (MsArea(v0, v1, v2) < 0f) { (v0, v1) = (v1, v0); (v2, v3) = (v3, v2); } bk.Up(v0 - o, v1 - o, v2 - o, v3 - o, new Vector2(v0.x / 12f, v0.z / 12f), new Vector2(v1.x / 12f, v1.z / 12f), new Vector2(v2.x / 12f, v2.z / 12f), new Vector2(v3.x / 12f, v3.z / 12f));
+                if (R.joint[q] == 0 || R.st[q] == MsNone) continue; int p = q > 0 && R.st[q - 1] != MsNone ? q - 1 : q + 1 < R.n && R.st[q + 1] != MsNone ? q + 1 : -1; if (p < 0) continue; float ds = R.S[q] - R.S[p]; if (Mathf.Abs(ds) < 0.05f) continue;
+                Vector3 a = R.V(q, R.ra[q], -MsDrop - 0.004f), b = R.V(q, R.rb[q], -MsDrop - 0.004f), t = new Vector3(R.N[q].y, 0f, -R.N[q].x), m = 0.5f * (a + b); if (m.x < min.x || m.x >= max.x || m.z < min.y || m.z >= max.y) continue; t.y = (0.5f * (R.yP[q] + R.yQ[q]) - 0.5f * (R.yP[p] + R.yQ[p])) / ds; float on = R.joint[q] == 2 ? L : 0.03f, b0 = ds > 0f ? L : on, b1 = ds > 0f ? on : L;   // (over a deck without a raised strip not a hand: it lay on the concrete)
+                Vector3 v0 = a - t * b0, v1 = b - t * b0, v2 = b + t * b1, v3 = a + t * b1; if (MsArea(v0, v1, v2) < 0f) { (v0, v1) = (v1, v0); (v2, v3) = (v3, v2); } bk.Up(v0 - o, v1 - o, v2 - o, v3 - o, new Vector2(v0.x / 12f, v0.z / 12f), new Vector2(v1.x / 12f, v1.z / 12f), new Vector2(v2.x / 12f, v2.z / 12f), new Vector2(v3.x / 12f, v3.z / 12f));
             }
         }
 
@@ -277,9 +296,9 @@ namespace PSXRacing.City
             if (R.joint == null) return;
             for (int q = 0; q < R.n; q++)
             {
-                if (!R.joint[q] || R.st[q] != MsIsland) continue; int a = q, b = q; while (a > 0 && R.st[a - 1] == MsIsland) a--; while (b < R.n - 1 && R.st[b + 1] == MsIsland) b++;
+                if (R.joint[q] == 0 || R.st[q] != MsIsland) continue; int a = q, b = q; while (a > 0 && R.st[a - 1] == MsIsland) a--; while (b < R.n - 1 && R.st[b + 1] == MsIsland) b++;
                 bool all = R.S[b] - R.S[a] <= DjSplitM && a > 0 && b < R.n - 1 && !R.wide[a - 1] && !R.wide[b + 1]; for (int i = a; i <= b; i++) if (all || Mathf.Abs(R.S[i] - R.S[q]) <= DjConcM) R.top[i] = MedianTopConcrete;
-                R.k[q] = Mathf.Min(R.k[q], (RaisedCurbM - 0.012f + RoadsideRules.EdgeDropM) / (CurbH + RoadsideRules.EdgeDropM));   // (down to the height of the strip on the deck)
+                if (R.joint[q] == 2) R.k[q] = Mathf.Min(R.k[q], (RaisedCurbM - 0.012f + RoadsideRules.EdgeDropM) / (CurbH + RoadsideRules.EdgeDropM));   // (down to the height of the strip on the deck)
             }
         }
     }

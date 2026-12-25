@@ -206,7 +206,7 @@ namespace PSXRacing.City
         sealed class MsRun
         {
             public List<Vector3[]> gores; public List<int> goreE;   // (the wedge in front of the node a divided street parts at: MsSplitGore)
-            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan, own; public byte[] st, top; public bool[] wide, keep, meet, seam, joint; public bool sub;   // (meet: here the junction's own corner builders lay the land: MsRead)
+            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan, own; public byte[] st, top; public bool[] wide, keep, meet, seam; public byte[] joint; public bool sub;   // (meet: here the junction's own corner builders lay the land: MsRead)
              public int inner;   // (inner: which side is a track's bed, 1 = A, 2 = B)
             public byte[] pk, pd, track; public float[] pa, pb;   // (the median plan's word: CityMeshes.MedianPlan.cs)
             public float[] t0, t1, h0, h1; public bool[] bed; public List<MsCap> caps;   // a track's bed in it: from t0 to t1, the stone's top at either side
