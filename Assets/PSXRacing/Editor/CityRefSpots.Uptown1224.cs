@@ -124,6 +124,17 @@ namespace PSXRacing.EditorTools
                 Far("sky77", 35.22700, -80.86208, "77", 1.4f, 60f);        // the freeway west of the center
                 Far("skyfifth", 35.23801, -80.85467, "West 5th", 1.4f, 40f);
                 Far("skynorth", 35.2391, -80.8273, "Tryon", 1.4f, 45f);
+                // The places of the reference photos (their GPS, their driving direction; the lens and the camera's height are not known):
+                // ph.. by day on Brooklyn Village Avenue toward Tryon and past it. n1 and n3 have no GPS: the place is an ESTIMATE from the towers in them.
+                void Photo(string id, double lat, double lon, string road, float up)
+                {
+                    try { var at = Lane(LL(lat, lon), road, out var fwd, false) + Vector3.up * 1.4f; spots.Add(new UpSpot { id = id, eye = at, rot = Quaternion.LookRotation(fwd + Vector3.up * up), fov = 50f }); }
+                    catch (System.Exception ex) { log.Append($"{id}: {ex.Message}\n"); }
+                }
+                Photo("ph03", 35.217904, -80.842297, "Brooklyn Village", 0f); Photo("ph06", 35.219688, -80.844254, "Brooklyn Village", 0f);
+                Photo("ph10", 35.221104, -80.845834, "Brooklyn Village", 0f); Photo("ph12", 35.221797, -80.846609, "Brooklyn Village", 0f);
+                Photo("ph17", 35.223352, -80.848370, "Brooklyn Village", 0f);
+                Photo("phn1", 35.2252, -80.8466, "Tryon", 0.18f); Photo("phn3", 35.2274, -80.8427, "Tryon", 0.10f);
                 foreach (var x in Env("EXTRA", "").Split(';'))
                 {
                     var q = x.Split(' '); if (q.Length < 8) continue; float F(int k) => float.Parse(q[k], I);
@@ -157,9 +168,11 @@ namespace PSXRacing.EditorTools
                         UpState(world, state, ref baked);
                         foreach (var s in spots)
                         {
+                            bool ph = s.id.StartsWith("ph"); if (ph && state != "new") continue;   // beside a photo: the new look only, by the photo's own light
                             Stand(s);
                             foreach (var h in hours)
                             {
+                                if (ph && (h == "noon") == s.id.StartsWith("phn")) continue;
                                 At(h); Stand(s);
                                 if (h.EndsWith("rain")) WeatherFx.Preview(Weather.Rain, cam, 2.5f);
                                 HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", s.eye, s.rot, log); Save();

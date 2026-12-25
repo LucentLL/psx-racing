@@ -5515,7 +5515,11 @@ Shader "PSX/Lit"
               #ifdef UPTOWN_WALL
                 [branch] if (_UptownOn>0.5)
                 {
-                    if (district>0.5 && _PSXNight>0.001)
+                    // The stone PARTS of the district's buildings (a lobby's piers, sills, plinths: column 7) carry no row of their own.
+                    // They stood black between lit panes: the same soft light, and near the walk what the lit street throws back.
+                    float2 upc = i.wpos.xz - float2(-2400.0,4650.0);
+                    float part = facC7*(1.0-facMetal)*(1.0-facCrown)*step(hostID,0.5)*step(-3900.0,i.fac.z)*step(dot(upc,upc),1562500.0);
+                    if (district+part>0.5 && _PSXNight>0.001)
                     {
                         // Soft hemispheric sky on the unlit side. Preserve the dark panes.
                         float facingK=saturate(0.6+0.34*Ngeo.x-0.25*Ngeo.z);
@@ -5523,7 +5527,7 @@ Shader "PSX/Lit"
                         float fY=1.0-smoothstep(0.8,7.5,facYF);
                         float3 bounced=lerp(skylight,float3(0.017,0.013,0.011),fY);
                         float val=saturate(dot(tex.rgb,float3(0.49,1.42,0.35)));
-                        col += bounced*(0.29+val+0.19*facCurt)*_PSXNight*(1.0-i.fog)*(1.0-facCrown);
+                        col += bounced*(0.29+val+0.19*facCurt)*(1.0+0.9*part*fY)*_PSXNight*(1.0-i.fog)*(1.0-facCrown);
                     }
                     if (i.fac.z < -8000.0)
                     {
