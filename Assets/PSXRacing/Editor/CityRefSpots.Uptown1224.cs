@@ -417,6 +417,8 @@ namespace PSXRacing.EditorTools
                     places.Add(("chase" + i, at, "Tryon", true, 0f, -0.10f, 62f));   // the chase camera's height, at the curb: the lamps' pools on the ground
                     if (i % 2 == 1) { places.Add(("block" + i + "l", at, "Tryon", true, -54f, 0.16f, 62f)); places.Add(("block" + i + "r", at, "Tryon", true, 54f, 0.16f, 62f)); }
                 }
+                // (eight frames in a row at 40 mph and 60 frames a second, at two places 200 m apart: does a window flicker from one to the next?)
+                for (int i = 0; i < 2; i++) places.Add(("roll" + (i + 1), Vector2.Lerp(from, to, 0.13625f) + (to - from).normalized * (200f * i), "Tryon", true, 0f, 0.09f, 62f));
                 void Ph(string id, double la, double lo, string road, float up) => places.Add((id, LL(la, lo), road, false, 0f, up, 50f));
                 Ph("ph03", 35.217904, -80.842297, "Brooklyn Village", 0f); Ph("ph06", 35.219688, -80.844254, "Brooklyn Village", 0f); Ph("ph10", 35.221104, -80.845834, "Brooklyn Village", 0f);
                 Ph("ph12", 35.221797, -80.846609, "Brooklyn Village", 0f); Ph("ph17", 35.223352, -80.848370, "Brooklyn Village", 0f);
@@ -461,7 +463,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
 
-                bool noMirror = false, rooms = false; float art = 0f, light = 0f, stoneK = 0f; Texture mass = null;
+                bool noMirror = false, rooms = false; float art = 0f, light = 0f, stoneK = 0f, steep = 0f, boxes = 0f; Texture mass = null;
                 // (the owner plays: the runner lays a file down, and nothing is drawn until it is gone)
                 bool Held() => Env("HOLD", "") != "" && File.Exists(Env("HOLD", ""));
                 // (the card's memory is his too: this editor ends itself in order, exit code 7; started again with PSX_UP_RESUME=1 it leaves out what is there)
@@ -488,7 +490,7 @@ namespace PSXRacing.EditorTools
                     RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = (int)Weather.Clear; TimeOfDay.Apply(hour, sun);
                     var g = Object.FindAnyObjectByType<PSXGlobals>(); if (g != null) g.Apply();
                     NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UptownFacades.Sync();
-                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f); Shader.SetGlobalFloat("_UptownOldArt", art); Shader.SetGlobalFloat("_PSXIdMask", light); Shader.SetGlobalFloat("_UptownStoneK", stoneK);
+                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f); Shader.SetGlobalFloat("_UptownOldArt", art); Shader.SetGlobalFloat("_PSXIdMask", light); Shader.SetGlobalFloat("_UptownStoneK", stoneK); Shader.SetGlobalFloat("_UptownSteep", steep); Shader.SetGlobalFloat("_UptownBoxes", boxes);
                     if (Env("RELIEF", "") != "") Shader.SetGlobalFloat("_PSXHDFrame", Env("RELIEF", "") == "1" ? 1f : 0f);   // (street5-1225's cure of the mirrored relief, where the shader has it)
                     if (mass != null) Shader.SetGlobalTexture("_UptownMass", noMirror ? Texture2D.blackTexture : mass);   // (no box in it: every pane keeps its own look)
                 }
@@ -499,7 +501,7 @@ namespace PSXRacing.EditorTools
                     only = pass[0].Split(',').Where(x => x.Length > 0).ToArray(); hours = pass[1].Split(','); Say($"pass {string.Join("@", pass)}: {state}");
                     places = only.Length == 0 ? every : only.SelectMany(Ids).Select(id => every.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
                     if (places.All(x => hours.All(h => Done(x.id, h, state)))) { Say("  all there already"); continue; }
-                    bool fresh = !state.StartsWith("old"); noMirror = state == "nomirror"; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state.StartsWith("out") ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state.StartsWith("out") ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
+                    bool fresh = !state.StartsWith("old"); noMirror = state == "nomirror"; steep = state == "uncured" ? 1f : 0f; boxes = state == "box8" || steep > 0f ? 8f : state == "box3" ? 3f : 0f; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state.StartsWith("out") ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state.StartsWith("out") ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
                     int Have() => folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "t*_*.bin").Length : 0;
                     while (Have() < all && wait.Elapsed.TotalMinutes < 12) System.Threading.Thread.Sleep(2000);   // (they may still be building beside this run)
                     if (Have() < all) throw new System.Exception($"{Have()} of {all} tiles in {folder}"); if (wait.Elapsed.TotalSeconds > 1) System.Threading.Thread.Sleep(3000);
@@ -581,6 +583,11 @@ namespace PSXRacing.EditorTools
                             if (TimeOfDay.At(hour).lightsOn) StreetLights.N4PrepareNow(true, false);
                             StreetLights.Push(eye, rot * Vector3.forward); CarLights.PushGlobals();
                             HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", eye, rot, log); Save(); Parts();
+                            for (int n = 1; s.id.StartsWith("roll") && n < 8; n++)
+                            {
+                                var on = eye + new Vector3(t.x, 0f, t.y) * (n * 17.88f / 60f); StreetLights.Push(on, rot * Vector3.forward);
+                                HmPcShot(cam, $"up_{s.id}_{h}_{state}f{n}_{tag}", on, rot, log);
+                            }
                             if (Priced(s.id))
                             {
                                 string cost = UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees"); System.Threading.Thread.Sleep(7000);
@@ -607,29 +614,31 @@ namespace PSXRacing.EditorTools
             string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable("PSX_UP_" + k); return string.IsNullOrEmpty(v) ? d : v; }
             var size = Env("COSTSIZE", "2572x1447").Split('x'); int runs = Mathf.Max(1, int.Parse(Env("COSTRUNS", "1"), I));
             var rt = new RenderTexture(int.Parse(size[0], I), int.Parse(size[1], I), 32, RenderTextureFormat.ARGB32); rt.Create();
-            var text = new System.Text.StringBuilder(); var mid = new List<double>(); var low = new List<double>();
+            var text = new System.Text.StringBuilder(); var all = new[] { new List<double>(), new List<double>(), new List<double>() };
             for (int run = 1; run <= runs; run++)
             {
-                var ms = new[] { new List<double>(), new List<double>(), new List<double>() };
-                for (int i = -9; i < rounds * 3; i++)
+                // the look off and on in turns. Two clocks: the whole frame, and from the last command to the finished picture - the card's own
+                // part (an edit-mode call has no frame of its own, so the engine's GPU timer never ticks here)
+                var ms = new[] { new List<double>(), new List<double>() }; var gp = new[] { new List<double>(), new List<double>() };
+                for (int i = -8; i < rounds * 2; i++)
                 {
-                    int round = (i + 9) / 3, k = ((i + 9) % 3 + round) % 3;
-                    UptownFacades.Look = k == 2; UptownFacades.Sync(); StreetLights.Push(cam.transform.position, cam.transform.forward);
+                    int round = (i + 8) / 2, k = ((i + 8) % 2 + round) % 2;
+                    UptownFacades.Look = k == 1; UptownFacades.Sync(); StreetLights.Push(cam.transform.position, cam.transform.forward);
                     w.Restart();
-                    var q = new RenderPipeline.StandardRequest { destination = rt }; RenderPipeline.SubmitRenderRequest(cam, q);
+                    var q = new RenderPipeline.StandardRequest { destination = rt }; RenderPipeline.SubmitRenderRequest(cam, q); double sent = w.Elapsed.TotalMilliseconds;
                     var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
-                    if (i >= 0) ms[k].Add(w.Elapsed.TotalMilliseconds);
+                    if (i >= 0) { ms[k].Add(w.Elapsed.TotalMilliseconds); gp[k].Add(w.Elapsed.TotalMilliseconds - sent); }
                 }
-                foreach (var l in ms) l.Sort();
-                // (the middle, and the quickest tenth: what other programs take from the machine only ever adds to a frame)
+                foreach (var l in ms.Concat(gp)) l.Sort();
                 double M(List<double> l) => l[l.Count / 2]; double T(List<double> l) => l[l.Count / 10];
-                mid.Add(M(ms[2]) - 0.5 * (M(ms[0]) + M(ms[1]))); low.Add(T(ms[2]) - 0.5 * (T(ms[0]) + T(ms[1])));
-                text.AppendFormat(I, "COST {0} at {1}x{2}, run {3}: off {4:0.00} ms, off again {5:0.00}, on {6:0.00} = {7:+0.00;-0.00} (noise {8:+0.00;-0.00}); quickest tenth off {9:0.00}, again {10:0.00}, on {11:0.00} = {12:+0.00;-0.00}; {13} rounds\n", what, rt.width, rt.height, run,
-                    M(ms[0]), M(ms[1]), M(ms[2]), mid[run - 1], M(ms[1]) - M(ms[0]), T(ms[0]), T(ms[1]), T(ms[2]), low[run - 1], rounds);
+                all[0].Add(M(gp[1]) - M(gp[0])); all[1].Add(T(gp[1]) - T(gp[0])); all[2].Add(M(ms[1]) - M(ms[0]));
+                text.AppendFormat(I, "COST {0} at {1}x{2}, run {3}: the card's part off {4:0.00} ms, on {5:0.00} = {6:+0.00;-0.00}; its quickest tenth {7:0.00}, {8:0.00} = {9:+0.00;-0.00}; the whole frame {10:0.00}, {11:0.00} = {12:+0.00;-0.00}; {13} frames each\n",
+                    what, rt.width, rt.height, run, M(gp[0]), M(gp[1]), all[0][run - 1], T(gp[0]), T(gp[1]), all[1][run - 1], M(ms[0]), M(ms[1]), all[2][run - 1], rounds);
             }
             rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(px);
-            mid.Sort(); low.Sort();
-            return text + string.Format(I, "COST {0}: the middle of {1} runs {2:+0.00;-0.00} ms, by the quickest tenth {3:+0.00;-0.00} ms\n", what, runs, mid[runs / 2], low[runs / 2]);
+            foreach (var l in all) l.Sort();
+            string Of(List<double> l) => string.Format(I, "{0:+0.00;-0.00} ({1:+0.00;-0.00} to {2:+0.00;-0.00})", l[runs / 2], l[0], l[runs - 1]);
+            return text + $"COST {what}: the middle of {runs} runs, the card's part {Of(all[0])} ms, its quickest tenth {Of(all[1])}, the whole frame {Of(all[2])}\n";
         }
     }
 }

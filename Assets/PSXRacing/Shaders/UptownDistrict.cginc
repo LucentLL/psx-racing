@@ -17,6 +17,9 @@ static const float CLT_STONE_K = 0.40;   // how much of a pale stone base's tint
 static const float CLT_NEW[16] = {1,1,1,0,0,0,0,0,0,0,1,0,1,0,0,0};
 // the nine towers by number: the glass ones 2, 4, 5 and 7; the stone ones keep today's (6 and 8: not seen yet)
 static const float UPTOWN_NEW[10] = {0,0,1,0,1,1,0,1,0,0};
+// the upright ribs of towers 1, 3, 4, 5 and 6 as CityMeshes.UptownTrim.cs builds them: every how many bays, half width and depth (metres), the art's repeat (metres)
+static const float RIB_STEP[7] = {0,2,0,1,3,3,2}, RIB_HALF[7] = {0,0.31,0,0.11,0.40,0.11,0.22}, RIB_DEEP[7] = {0,0.64,0,0.53,0.40,0.53,0.40};
+static const float RIB_REP_M[7] = {1,15.2,1,15.2,19.2,22.8,15.2};
 float CltHash(float2 p)
 {
     float3 q = frac(float3(p.xyx)*float3(0.1031,0.11369,0.13787));
@@ -27,11 +30,15 @@ float3 CltMirror(float3 src, float host, float2 pos, float y, float3 ray,
                  float eye, float day, float active, float share)   // (share: 1 = a coated curtain wall; a plain window mirrors its street far less)
 {
     float hit = 325.0, u = 0.0, v = 0.0, sun = 0.0, key = 0.0;
-    [loop] for(int k=0;k<8;k++)
+    // Box k stands in direction k of eight, seen from the building's middle (UptownFacades.Massing): a ray meets the one in its own direction or
+    // a neighbor of it, so three of the eight are enough (8: all of them, as it was).
+    int many = (int)_UptownBoxes, first = (int)round(atan2(ray.z,ray.x)*(8.0/6.2831853))+15;
+    [loop] for(int k=0;k<many;k++)
     {
-        float4 box = _UptownMass.Load(int3(k*2,(int)host,0));
+        int at = ((first+k)&7)*2;
+        float4 box = _UptownMass.Load(int3(at,(int)host,0));
         if (box.z < 1.0) continue;
-        float4 axis = _UptownMass.Load(int3(k*2+1,(int)host,0));
+        float4 axis = _UptownMass.Load(int3(at+1,(int)host,0));
         float2 a = axis.xy, b = float2(-a.y,a.x), delta = box.xy-pos;
         float2 o = float2(dot(a,delta),dot(b,delta));
         float2 r = float2(dot(a,ray.xz),dot(b,ray.xz));
