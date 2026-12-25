@@ -86,7 +86,7 @@ namespace PSXRacing
         static readonly int idFine = Shader.PropertyToID("_PSXVolFine"), idFineTex = Shader.PropertyToID("_PSXVolFineTex"), idDrift = Shader.PropertyToID("_PSXVolDrift");
         static void PushFine()
         {
-            bool go = fineEdges && detail != null;
+            bool go = (fineEdges || calm && white) && detail != null;   // white heaps bring their thin edge with them (the row "cloudedge" is OFF for a new player)
             if (go) Shader.SetGlobalTexture(idFineTex, detail);
             // 26 tiles a unit: billows of 0.55, 0.28 and 0.14 degrees; 0.243 and 0.765 are the noise's own 4th and 96th percentiles
             // (twice as large on a rim that thins out: small ones drew a lace of dots on it)
