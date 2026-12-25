@@ -1706,7 +1706,7 @@ namespace PSXRacing.City
                     bool panA = Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t0), side), panB = Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t1), side); float u0 = t0, u1 = t1;
                     if (LineModel.PanCurbOn && PanChainNow && panA != panB)
                     {   // (LANES 12-25) the last piece before a junction is cut where the junction's own gutter takes over; dropped whole, it left up to 2.5 m of curb without one, and the gutter ran out on both sides of it
-                        float tin = panA ? t0 : t1, tout = panA ? t1 : t0; for (int z = 0; z < 8; z++) { float tm = 0.5f * (tin + tout); if (Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, tm), side)) tin = tm; else tout = tm; }
+                        float tin = panA ? t0 : t1, tout = panA ? t1 : t0; for (int z = 0; z < 8; z++) { float tq = 0.5f * (tin + tout); if (Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, tq), side)) tin = tq; else tout = tq; }
                         if (panA) u1 = tin; else u0 = tin; panA = panB = Mathf.Abs(u1 - u0) * Mathf.Abs(sB - sA) > 0.05f;
                     }
                     if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && panA && panB)
