@@ -2,7 +2,7 @@
 """PAINT MIX (paint-1224): the finer paint mask a MIXED colour is drawn through, for the shells that need one.
 
     py tools/carmodels/paintmask.py --hd <folder of <shell>__<livery>_hd.png> --lamps <folder of <shell>_lightmask_hd.png>
-                                    [--only shell,shell] [--sheet <png>]
+                                    [--exact <folder of <shell>_matmask_hd.png>] [--only shell,shell] [--sheet <png>]
 
 The shipped material mask is 512x256 and its paint ends a texel or two short of every seam, window and lamp. Nobody sees
 that while the sheet's own colour stands on both sides. In a mix the rest stays in the OLD colour: a yellow line round
@@ -13,7 +13,8 @@ and every compact patch that is not the paint's colour), glass and metal are nev
 
 It writes Resources/CarMatMask/<shell>_paintmask.png, 1024x512 (the sheet's own size where a chrome strip runs along the paint): glass, metal and trim as in the shipped mask, the paint
 channel finer. Only a car in a MIXED colour loads it (PaintMix.cs): every other car reads what it read before.
-Run it after paintref.py. A shell delivered with a 2048x1024 mask that is exact at its edges does not need one.
+Run it after paintref.py. --exact starts from the delivered 2048x1024 mask instead of the shipped 512x256 one (fastback_96, the
+Type X: tools/carmodels/converted/fastback_96_v20, its HD files as they stand in PSXHDStage/carhd or the CARS folder).
 """
 import argparse, glob, os, re, uuid
 import numpy as np
@@ -23,9 +24,12 @@ from paintref import P, W, lin, surface, tap
 
 # The cars it is made for: those where the old colour showed at an edge, a rib or a sill (looked at one by one, 12-24), and
 # coupe_88, which has no shipped mask, and the two white cars whose windows and bumper strips kept a light line in black and
-# dark blue (hatch_83_popup, sedan_98). Every other car mixes through its shipped mask: a finer one gained nothing to see there
+# dark blue (hatch_83_popup, sedan_98), and the Type X (fastback_96 from v20 on, white too). Every other car mixes through its shipped mask: a finer one gained nothing to see there
 # and could take a turn signal or a side marker along (roadster_na_popup, longnose_71, rx7_fd_93 did).
-FINER = "midship_coupe flatsix_coupe flatsix_coupe_87 rotary_coupe_87 rally_coupe_98 coupe_99 pony_coupe_67 civic_eg coupe_88 hatch_83_popup sedan_98".split()
+FINER = "midship_coupe flatsix_coupe flatsix_coupe_87 rotary_coupe_87 rally_coupe_98 coupe_99 pony_coupe_67 civic_eg coupe_88 hatch_83_popup sedan_98 fastback_96".split()
+# Painted parts a delivered mask leaves out, as boxes of the 2048x1024 sheet (x0 y0 x1 y1). By name only: on a white sheet a
+# plate or a lens has the paint's colour too. fastback_96 (Type X v20): the top of the rear bumper, a white line on a black car.
+PATCH = {'fastback_96': [(22, 967, 482, 1016)]}
 STEPS = 9, 40      # HD texels the paint may grow at an edge: a white, grey or black sheet; a strong colour (its border is clear)
 SIZE = (1024, 512)
 
@@ -64,7 +68,10 @@ def one(k, ref, hd, lamps, rgb_from, more=()):
     light = sat <= .6 and pl >= .05                            # a white, silver or pale sheet: what the mask leaves of it is a light line in a dark mix
     trim = fixed_trim(k, (ref, *more), hd, (w, h)) if light else None
     if trim is not None: shut |= trim
-    a = m[..., 3].copy(); on = a > .5
+    a = m[..., 3].copy()
+    for x0, y0, x1, y1 in PATCH.get(k, ()):
+        b = np.s_[y0 * h // 1024:y1 * h // 1024, x0 * w // 2048:x1 * w // 2048]; a[b] = np.where((off[b] < .30) & (shade[b] > .10), 1, a[b])
+    on = a > .5
     grown = nd.binary_dilation(on, iterations=STEPS[int(sat > .6)], mask=on | (colour & ~shut))
     # whole patches of the paint outside the mask: only where the paint's colour is no lamp's and no trim's (not red, orange, grey)
     hue = np.argsort(-p)
@@ -124,7 +131,7 @@ def one(k, ref, hd, lamps, rgb_from, more=()):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--hd', required=True); ap.add_argument('--lamps', required=True); ap.add_argument('--only'); ap.add_argument('--sheet')
+    ap = argparse.ArgumentParser(); ap.add_argument('--hd', required=True); ap.add_argument('--lamps', required=True); ap.add_argument('--exact'); ap.add_argument('--only'); ap.add_argument('--sheet')
     a = ap.parse_args(); d = os.path.join(P, 'Resources', 'CarMatMask')
     refs = {}
     for l in open(os.path.join(P, 'Resources', 'CarPaintRef.txt')):
@@ -135,6 +142,7 @@ def main():
         if a.only and k not in a.only.split(','): continue
         mp = os.path.join(d, k + '_matmask.png'); own = os.path.exists(mp)
         src = Image.open(mp if own else os.path.join(os.path.dirname(os.path.abspath(__file__)), k + '_paint_src.png')).convert('RGBA')   # (coupe_88: paintref.py --s13mask)
+        if a.exact and os.path.exists(x := os.path.join(a.exact, k + '_matmask_hd.png')): src = Image.open(x).convert('RGBA')
         small, was, more, far, sat, *_ = r = one(k, refs[k][0], a.hd, a.lamps, src, refs[k][1:])
         dst = os.path.join(d, k + '_paintmask.png')
         Image.fromarray(small, 'RGBA').save(dst, optimize=True)
