@@ -76,7 +76,7 @@ float GArc(float2 p, float2 ends, float2 radii, float aa)
 float GBulbs(float2 p, float spread)
 {
     float2 a = p - float2(-0.42, 0.27), b = p - float2(0.42, 0.27);
-    return 0.66 + 0.46 * (exp(-dot(a, a) / spread) + exp(-dot(b, b) / spread));
+    return 0.76 + 0.34 * (exp(-dot(a, a) / spread) + exp(-dot(b, b) / spread));
 }
 
 #endif

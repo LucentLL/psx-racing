@@ -627,22 +627,41 @@ namespace PSXRacing.LifeSim
             string notHere = ProRefusal(s, car, who);
             if (notHere != null) return notHere;
             int price = ProCost(car, who) + CrashFates.TowIn(car);   // R1c-A: a wrecked car is towed in
-            if (s.money < price) return "need " + MenuKit.Money(price);
-
-            s.money -= price;
+            string unpaid = ShopTalk.Pay(s, car, who == Pro.Dealer ? CarWhere.VenueDealer : CarWhere.VenueMechanic, price, ProLabel(who));   // v36
+            if (unpaid != null) return unpaid;
             LifeRules.SpendActivitySlot(s, LifeRules.ActInspect);
+            var found = ProLook(s, car, who, null);
+            string what = found.Count == 0
+                ? "nothing they could find"
+                : string.Join(", ", found);
+            // Deliberately does NOT say how many are left. A clean bill from the
+            // mechanic has to be able to be wrong, or paying the dealer never
+            // buys anything.
+            return found.Count == 0
+                ? ProLabel(who) + ": they found nothing"
+                : ProLabel(who) + ": " + what;
+        }
+
+        /// <summary>
+        /// The look itself, wherever it was ordered (the counter's inspection above; a car left at the shop and looked over
+        /// while the player is at home, ShopTalk.Look): each hidden fault by the pro's rate, what is in plain view always, and
+        /// the one the player pointed them at (<paramref name="sure"/>, a fault id) always; <paramref name="all"/> = they went over
+        /// every bolt. Names what they found.
+        /// </summary>
+        public static List<string> ProLook(LifeState s, OwnedCar car, Pro who, string sure, bool all = false)
+        {
             // Leave a mark on the CAR, not just in the calendar. Without it the
             // save cannot tell a fault a dealer found from one that was never
             // hidden in the first place, which is precisely the ambiguity the
             // v7 migration had to guess its way through.
             car.proInspectDay = s.day;
 
-            float rate = FindRate(who);
+            float rate = all ? 1f : FindRate(who);
             var found = new List<string>();
             foreach (var f in car.faults)
             {
                 if (!f.hidden) continue;
-                if (Random.value > rate && !Workbench.InPlainView(f)) continue;   // R1c-A: nobody misses a wreck (HIDDEN-1222: nor a dented door)
+                if (Random.value > rate && !Workbench.InPlainView(f) && f.id != sure) continue;   // R1c-A: nobody misses a wreck (HIDDEN-1222: nor a dented door)
                 f.hidden = false;
                 f.diagnosed = true;
                 found.Add(f.label);
@@ -653,12 +672,7 @@ namespace PSXRacing.LifeSim
                 : string.Join(", ", found);
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + ProLabel(who) + " on " +
                               car.displayName + " — " + what);
-            // Deliberately does NOT say how many are left. A clean bill from the
-            // mechanic has to be able to be wrong, or paying the dealer never
-            // buys anything.
-            return found.Count == 0
-                ? ProLabel(who) + ": they found nothing"
-                : ProLabel(who) + ": " + what;
+            return found;
         }
     }
 }

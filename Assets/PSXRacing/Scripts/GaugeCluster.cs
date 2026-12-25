@@ -1292,6 +1292,7 @@ namespace PSXRacing
             // car spec RaceHandoffApplier lands during Start reaches a cluster
             // that has already drawn itself.
             Build();
+            CockpitGauges.PrintAhead(car);
             if (car == null) return;
 
             float rpm = car.currentRPM;

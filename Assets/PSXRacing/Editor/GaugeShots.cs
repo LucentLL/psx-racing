@@ -30,6 +30,7 @@ namespace PSXRacing.EditorTools
             string jobs = System.Environment.GetEnvironmentVariable("PSX_GAUGE_JOBS");
             if (string.IsNullOrEmpty(jobs)) jobs = "cabin,hud,move,cost";
             L("GAUGE SHOTS " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " " + SystemInfo.graphicsDeviceName + " (EDITOR, outside play mode) " + jobs);
+            if (!Turn()) { L("no turn on the card: nothing drawn"); return; }
             bool keepOn = GaugeLook.On, keepMph = SpeedUnits.Mph;
             var keepBulb = ClusterBulbs.Current;
             var keepView = ChaseCamera.Current;
@@ -43,6 +44,8 @@ namespace PSXRacing.EditorTools
                         if (j == "cabin") Cabin(false);
                         else if (j == "move") Cabin(true);
                         else if (j == "hud") Hud();
+                        else if (j == "his")
+                            foreach (var k in new[] { "gtr_99", "charger_70" }) { his = k; try { Cabin(false); Hud(); } finally { his = null; } }
                         else if (j == "cost") Cost();
                     }
                     catch (System.Exception e) { L(j + " FAILED: " + e); }
@@ -58,6 +61,42 @@ namespace PSXRacing.EditorTools
             }
             L("faces printed " + GaugeLook.Printed + " in " + GaugeLook.PrintedMs.ToString("0") + " ms");
             L("done");
+        }
+
+        /// <summary>The owner's own window (2572 x 1447), one body: cockpit and dials over the road, noon and night.</summary>
+        static string his;
+        const int HisW = 2572, HisH = 1447;
+
+        /// <summary>Another body on the player's car, with the scales that go with it.</summary>
+        static void Wear(string key, CarController car, CarBody body)
+        {
+            var shell = CarModelLibrary.Load(key);
+            if (shell == null || shell.key != key) { L("no shell " + key); return; }
+            body.Apply(shell, 0); Physics.SyncTransforms();
+            if (key == "charger_70") { car.revLimitRPM = 5600f; car.redlineRPM = 5100f; car.topSpeedMps = 52f; }
+        }
+
+        /// <summary>PSX_SHOT_TURN = file|word|minutes: the editor stands compiled and draws nothing until the file's first line
+        /// begins with "next: word" (one graphics card, several editors).</summary>
+        static bool Turn()
+        {
+            string t = System.Environment.GetEnvironmentVariable("PSX_SHOT_TURN");
+            if (string.IsNullOrEmpty(t)) return true;
+            var p = t.Split('|');
+            var end = System.DateTime.Now.AddMinutes(int.Parse(p[2]));
+            L("waiting for the card: " + p[1]);
+            while (System.DateTime.Now < end)
+            {
+                try
+                {
+                    using var r = new StreamReader(new FileStream(p[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+                    string first = (r.ReadLine() ?? "").Trim();
+                    if (first.StartsWith("next: " + p[1])) { L("turn " + System.DateTime.Now.ToString("HH:mm:ss")); return true; }
+                }
+                catch (IOException) { }
+                System.Threading.Thread.Sleep(2000);
+            }
+            return false;
         }
 
         static TrackCatalog.TrackDef Venue()
@@ -124,6 +163,14 @@ namespace PSXRacing.EditorTools
             }
 
             if (moving) { Moving(cam, t, ci, Pose, Eye); return; }
+            if (his != null)
+            {
+                Wear(his, car, body);
+                ClusterBulbs.Current = ClusterBulb.Amber;
+                Read(car, 3100f, 41f, 3); Pair("his_" + his + "_day", TimeOfDay.Noon, HisW, HisH);
+                Read(car, 4300f, 74f, 4); Pair("his_" + his + "_night", TimeOfDay.Night, HisW, HisH);
+                return;
+            }
             const int W = 3840, H = 2160;
             ClusterBulbs.Current = ClusterBulb.Amber;
             Read(car, 3100f, 41f, 3); Pair("day", TimeOfDay.Noon, W, H);
@@ -234,6 +281,13 @@ namespace PSXRacing.EditorTools
             }
 
             ClusterBulbs.Current = ClusterBulb.Amber;
+            if (his != null)
+            {
+                Wear(his, car, player.GetComponent<CarBody>());
+                var pic = World(his + "_day", TimeOfDay.Noon, HisW, HisH); Over("his_" + his + "_day", pic, car, HisW, HisH, false, 0, 3100f, 41f, 3); Object.DestroyImmediate(pic);
+                pic = World(his + "_night", TimeOfDay.Night, HisW, HisH); Over("his_" + his + "_night", pic, car, HisW, HisH, false, 0, 4300f, 74f, 4); Object.DestroyImmediate(pic);
+                return;
+            }
             int some = (1 << (int)WarningLamps.Lamp.Temp) | (1 << (int)WarningLamps.Lamp.Brake) | (1 << (int)WarningLamps.Lamp.Fuel);
             var bg = World("day", TimeOfDay.Noon, 3840, 2160);
             Over("day", bg, car, 3840, 2160, false, 0, 3100f, 41f, 3);
@@ -351,6 +405,13 @@ namespace PSXRacing.EditorTools
             cluster.car = car;
             Canvas.ForceUpdateCanvases();
             cluster.Build();
+            if (his != null)
+            {
+                // the LAB row switches while he drives: the same cluster there and back must look like a fresh one, with no piece left over
+                int fresh = cl.GetComponentsInChildren<Transform>(true).Length;
+                GaugeLook.On = !GaugeLook.On; cluster.Build(); GaugeLook.On = !GaugeLook.On; cluster.Build();
+                L("live switch: " + fresh + " pieces fresh, " + cl.GetComponentsInChildren<Transform>(true).Length + " after switching there and back");
+            }
             foreach (var tr in cl.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = 5;
             Canvas.ForceUpdateCanvases();
             return made;
@@ -362,7 +423,8 @@ namespace PSXRacing.EditorTools
         /// moving, one pixel read back to wait for the card. Both sides carry the same empty frame, so the difference counts.</summary>
         static void Cost()
         {
-            const int W = 3840, H = 2160, N = 150, Rounds = 3;
+            // sixteen of everything on the same spot: one set costs less than the measurement wanders from round to round
+            const int W = 3840, H = 2160, N = 60, Rounds = 7, Copies = 16;
             // over the road
             if (!PSXScreenshotTool.Open(Venue(), out var world, out var player)) { L("no scene"); return; }
             var car = player.GetComponent<CarController>();
@@ -389,6 +451,12 @@ namespace PSXRacing.EditorTools
                 {
                     GaugeLook.On = look == 1;
                     var made = Stage(null, car, W, H, false, out var cam, out var rt, out var cluster);
+                    for (int c = 1; c < Copies; c++)
+                    {
+                        var twin = Object.Instantiate(cluster.gameObject, cluster.transform.parent);
+                        Object.DestroyImmediate(twin.GetComponent<GaugeCluster>());
+                        if (look == 2) twin.SetActive(false);
+                    }
                     if (look == 2) cluster.gameObject.SetActive(false);
                     double ms = Time(cam, rt, i => { if (look == 2) return; cluster.PoseNeedles(1000f + i * 31f, i * 0.6f); Canvas.ForceUpdateCanvases(); }, out double cpu);
                     string k = look == 0 ? "OLD" : look == 1 ? "NEW" : "nothing";
@@ -415,6 +483,7 @@ namespace PSXRacing.EditorTools
                         if (look < 2) g.Add(i == 0 ? "tach" : i == 1 ? "speed" : i == 2 ? "temp" : "fuel", q.GetComponent<Renderer>(), false); else q.SetActive(false);
                     }
                     if (look < 2) g.Refresh(car);
+                    for (int i = 0, n = quads.Count; i < n; i++) for (int c = 1; c < Copies; c++) quads.Add(Object.Instantiate(quads[i]));
                     double ms = Time(dc, drt, i => { if (look == 2) return; car.currentRPM = 1000f + i * 31f; car.speedKmh = i; g.Tick(0.016f, car, null, null, null, false); }, out double cpu);
                     string k = look == 0 ? "OLD" : look == 1 ? "NEW" : "nothing";
                     Add("cockpit " + k + " whole frame", ms); Add("cockpit " + k + " needles, processor", cpu);
@@ -422,6 +491,13 @@ namespace PSXRacing.EditorTools
                     foreach (var q in quads) Object.DestroyImmediate(q);
                 }
             Object.DestroyImmediate(go); drt.Release();
+            double Mid(string k) { var l = sum[k]; l.Sort(); return l[l.Count / 2]; }
+            foreach (var at in new[] { "hud", "cockpit" })
+            {
+                double none = Mid(at + " nothing whole frame"), old = (Mid(at + " OLD whole frame") - none) / Copies, nu = (Mid(at + " NEW whole frame") - none) / Copies;
+                L("COST OF ONE SET, " + at + ": OLD " + old.ToString("0.000") + " ms, NEW " + nu.ToString("0.000") + " ms, difference " + (nu - old).ToString("0.000") + " ms at 3840x2160");
+                foreach (var k in new[] { "nothing", "OLD", "NEW" }) L("  rounds " + at + " " + k + ": " + string.Join(" ", sum[at + " " + k + " whole frame"].ConvertAll(v => v.ToString("0.00")).ToArray()));
+            }
             foreach (var kv in sum) { kv.Value.Sort(); L("COST " + kv.Key + ": " + kv.Value[kv.Value.Count / 2].ToString("0.000") + " ms (3840x2160, middle of " + Rounds + " rounds)"); }
         }
     }

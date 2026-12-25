@@ -74,6 +74,8 @@ namespace PSXRacing
         /// <summary>Faces printed since the start, and what they took (the tools log it).</summary>
         public static int Printed { get; private set; }
         public static double PrintedMs { get; private set; }
+        public static string LastPrint { get; private set; }
+        internal static bool Holds(string key, int n) => kept.TryGetValue(n + "|" + key, out var t) && t != null;
 
         /// <summary>The mask for this key, printed by <paramref name="paint"/> the first time it is asked for.</summary>
         public static Texture2D Cached(string key, int n, System.Action<FaceInk> paint)
@@ -84,7 +86,9 @@ namespace PSXRacing
             var ink = new FaceInk(n);
             paint(ink);
             t = ink.Texture("GaugeInk " + key);
-            Printed++; PrintedMs += clock.Elapsed.TotalMilliseconds;
+            Printed++; PrintedMs += clock.Elapsed.TotalMilliseconds; LastPrint = key;
+            // all of them belong behind the loading screen or in a menu: a line here in the middle of a race is a frame he lost
+            if (Application.isPlaying) Debug.Log("[Gauges] printed " + key + " in " + clock.Elapsed.TotalMilliseconds.ToString("0.0") + " ms, " + Time.timeSinceLevelLoad.ToString("0.0") + " s after the scene");
             kept[key] = t;
             order.Remove(key); order.Add(key);
             while (order.Count > Keep)
@@ -151,7 +155,7 @@ namespace PSXRacing
                 {
                     string t = Mathf.RoundToInt(i / sub * step).ToString();
                     bool three = t.Length > 2;
-                    f.TextOn(t, a, (three ? 0.309f : 0.317f) * S, three ? 0.069f : 0.078f, three ? 0.0112f : 0.0124f, Ink.Main, 0.06f);
+                    f.TextOn(t, a, (three ? 0.309f : 0.317f) * S, three ? 0.064f : 0.078f, three ? 0.0110f : 0.0124f, Ink.Main, 0.06f);
                 }
             }
             float inMax = mph ? max / 0.621371f : max * 0.621371f, inStep = inMax <= 130f ? 10f : inMax <= 260f ? 20f : 40f;

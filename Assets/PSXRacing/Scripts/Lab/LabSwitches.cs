@@ -1321,7 +1321,7 @@ namespace PSXRacing
             {
                 id = "deckrooms", group = LabGroup.World, name = "DECK INTERIORS", when = LabWhen.Now, pcOnly = true,
                 look = "Parking decks from the street: floors, columns, tube lights and parked cars behind the openings. OLD: a dark band.",
-                env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, def = () => false, apply = () => City.CityDeckLook.Push(),
+                env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
             });
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
@@ -1791,6 +1791,12 @@ namespace PSXRacing
                 id = "relations", group = LabGroup.Tapes, name = "STANDING WITH BUSINESSES", when = LabWhen.Now,
                 look = "Orders for businesses, a standing with each (prices, map colors), special deliveries, two hidden shops. OLD: none.",
                 env = new[] { "PSX_RELATIONS" }, members = new[] { "LifeSim.Relations.On" },
+            });
+            Register(new LabRow
+            {
+                id = "phonetalk", group = LabGroup.Tapes, name = "PHONE: CONVERSATIONS", when = LabWhen.Now,
+                look = "The shop knows your car is there, looks at it, calls back, takes orders by phone. OLD: the option list.",
+                env = new[] { "PSX_PHONETALK" }, members = new[] { "LifeSim.ShopTalk.On" },
             });
             Register(new LabRow
             {

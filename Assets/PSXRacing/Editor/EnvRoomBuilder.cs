@@ -26,6 +26,8 @@ namespace PSXRacing.EditorTools
         public class Plan
         {
             public string name, pack;
+            /// <summary>Whose street stands outside (Own/street_X_noon.png ...), when not a street of its own.</summary>
+            public string street;
             public GameObject root;
             public EnvRoom room;
             public float texelsPerMetre = 34f, lampAtCar = 0.5f;
@@ -33,6 +35,9 @@ namespace PSXRacing.EditorTools
             public HashSet<string> big = new HashSet<string>();
             /// <summary>Pack materials that get a picture of ours for the pack's (a wall painted white): material name, picture under Own.</summary>
             public readonly Dictionary<string, string> repaint = new Dictionary<string, string>();
+            /// <summary>Drawn plain in the picture the paint mirrors: names that begin so. A roof deck's ribs drew rings like a map's contour lines in
+            /// every hood under it.</summary>
+            public string plainInMirror;
             /// <summary>A last word on a material of the room, by its pack name.</summary>
             public System.Action<Material> tune;
             public readonly List<Light> lamps = new List<Light>();
@@ -223,10 +228,14 @@ namespace PSXRacing.EditorTools
                 foreach (var m in rs.Select(r => r.sharedMaterial).Where(m => m != null && m.shader.name == "PSX/Room").Distinct())
                 {
                     string keep = m.name;
+                    // (a finished room's materials are "<room> <plan's name>", then "floor" for what the mirror leaves out and the light map's number)
                     if (keep.StartsWith(name + " ")) m.name = keep.Substring(name.Length + 1);
+                    m.name = System.Text.RegularExpressions.Regex.Replace(m.name, @"( floor)?( \d+)?$", "");
                     plan.tune?.Invoke(m);
                     m.name = keep; EditorUtility.SetDirty(m); tuned++;
                 }
+                var was = go.GetComponent<EnvRoom>();
+                was.streetTurn = plan.room.streetTurn; was.outLamps = plan.room.outLamps; was.outLampCol = plan.room.outLampCol; was.outGround = plan.room.outGround; was.outGroundY = plan.room.outGroundY;
                 int bars = 0;
                 if (name == "Showroom")
                 {
@@ -319,7 +328,7 @@ namespace PSXRacing.EditorTools
             plan.room = plan.root.AddComponent<EnvRoom>();
             plan.room.room = name;
             plan.room.panoShader = Shader.Find("Hidden/PSX/RoomPano");
-            plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street($"street_{name.ToLowerInvariant()}_{h}")).ToArray();
+            plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street($"street_{plan.street ?? name.ToLowerInvariant()}_{h}")).ToArray();
             if (plan.room.street.Any(t => t == null)) plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street("street_" + h)).ToArray();
             if (plan.room.street.Any(t => t == null)) { Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside"); plan.room.street = null; }
             Fill(plan);
@@ -700,6 +709,8 @@ namespace PSXRacing.EditorTools
             }
             Shader.SetGlobalFloat("_PSXEnvOn", 0f); Shader.SetGlobalFloat("_PSXEmitWrite", 0f); Shader.SetGlobalFloat("_PSXToneOn", 0f);
             room.Push(0f, Vector3.zero);
+            room.Outside(0f);   // (the mirrored picture weighs its lamps by day too: the ones outside burn only at night)
+            var plain = Plain(plan, room);
             Shader.SetGlobalFloat("_RoomPanoGain", 1f);
             EnvRoom.MirrorOn(null);
             Shader.SetGlobalVector("_RoomSunCol", Vector4.zero);
@@ -752,6 +763,7 @@ namespace PSXRacing.EditorTools
             }
             Object.DestroyImmediate(cgo);
             if (street) sky.SetVector("_StreetMul", Vector4.zero);
+            foreach (var back in plain) back();
             Shader.SetGlobalFloat("_RoomRaw", 0f);
 
             room.dayAt = Spot(px[0], W, H);
@@ -781,6 +793,30 @@ namespace PSXRacing.EditorTools
             room.panoLamp = Store($"{dir}/{plan.name}_panolamp.png", px[1], W, H, bR, true);
             room.panoRange = new Vector2(a, bR);
             Debug.Log($"[EnvRooms] {plan.name} car's spot by day: key {room.dayAt.key} from {room.dayAt.dir} side {room.dayAt.side} up {room.dayAt.up}; lamps x{k0:F3}: key {l.key} from {l.dir} side {l.side} up {l.up}, floor under it {floorLamp}, faces x{gain:F1}; ranges {a:F2} {bR:F2}");
+        }
+
+        /// <summary>The plan's ribbed surfaces in one colour, the middle one of their picture, for the mirrored picture; gives what puts them back.</summary>
+        static List<System.Action> Plain(Plan plan, EnvRoom room)
+        {
+            var back = new List<System.Action>();
+            if (string.IsNullOrEmpty(plan.plainInMirror)) return back;
+            foreach (var m in room.GetComponentsInChildren<MeshRenderer>(true).SelectMany(r => r.sharedMaterials).Where(m => m != null && m.shader.name == "PSX/Room").Distinct())
+            {
+                string n = m.name.StartsWith(plan.name + " ") ? m.name.Substring(plan.name.Length + 1) : m.name;
+                if (!n.StartsWith(plan.plainInMirror) || m.GetTexture("_MainTex") == null) continue;
+                var tex = m.GetTexture("_MainTex"); var col = m.GetColor("_Color"); float bump = m.GetFloat("_BumpScale");
+                var rt = RenderTexture.GetTemporary(256, 256, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+                Graphics.Blit(tex, rt);
+                var t = new Texture2D(256, 256, TextureFormat.RGBAFloat, false, true);
+                RenderTexture.active = rt; t.ReadPixels(new Rect(0, 0, 256, 256), 0, 0); t.Apply(); RenderTexture.active = null;
+                var sum = Vector3.zero; var px = t.GetPixels(); foreach (var c in px) sum += new Vector3(c.r, c.g, c.b);
+                sum /= px.Length; Object.DestroyImmediate(t); RenderTexture.ReleaseTemporary(rt);
+                var l = col.linear;
+                m.SetTexture("_MainTex", null); m.SetFloat("_BumpScale", 0f); m.SetColor("_Color", new Color(l.r * sum.x, l.g * sum.y, l.b * sum.z, 1f).gamma);
+                back.Add(() => { m.SetTexture("_MainTex", tex); m.SetFloat("_BumpScale", bump); m.SetColor("_Color", col); });
+                Debug.Log($"[EnvRooms] {n} plain in the mirror picture: {sum}");
+            }
+            return back;
         }
 
         /// <summary>What the lamps' light map gives the floor round the car's spot.</summary>
