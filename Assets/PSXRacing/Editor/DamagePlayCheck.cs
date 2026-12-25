@@ -170,6 +170,8 @@ namespace PSXRacing.EditorTools
             foreach (var p in DamageBank.Files()) File.Delete(p);
             Note("car " + spec.name + ", " + rb.mass.ToString("0") + " kg; every die forced to 0.1");
 
+            // PSX_CRASH_ONLY=roll: that run alone (REVIEW 12-25), a minute instead of half an hour
+            if (System.Environment.GetEnvironmentVariable("PSX_CRASH_ONLY") == "roll") { yield return RollRun(); yield return RollRun(); yield break; }
             foreach (float kmh in new[] { 15f, 30f, 50f }) yield return WallRun(kmh);
             yield return FailRun();
             yield return SwipeRun();
@@ -283,10 +285,16 @@ namespace PSXRacing.EditorTools
                 rb.linearVelocity = fwd * v + Vector3.up * 1f;
                 rb.angularVelocity = fwd * -4f;
             }
-            float t = 0f;
-            while (t < 12f && (L == null || !L.incidents.Any(i => i.kind == DamageModel.KRoll))) { t += Time.fixedDeltaTime; yield return new WaitForFixedUpdate(); }
+            float t = 0f, told = 0f;
+            var way = new List<string>();      // how it went, for a roll that is never banked
+            while (t < 12f && (L == null || !L.incidents.Any(i => i.kind == DamageModel.KRoll)))
+            {
+                if (t >= told) { told += 0.5f; way.Add($"{t:0.0} s: up {car.transform.up.y:0.00}, {rb.position.y - surfaceY:0.00} m high, {rb.linearVelocity.magnitude:0.00} m/s, {rb.angularVelocity.magnitude:0.00} rad/s"); }
+                t += Time.fixedDeltaTime; yield return new WaitForFixedUpdate();
+            }
             yield return Fixed(0.5f);
             if (L == null) { Check(false, "roll: no ledger armed"); yield break; }
+            if (t >= 12f || System.Environment.GetEnvironmentVariable("PSX_CRASH_ONLY") == "roll") foreach (var w in way) Note("  " + w);
             var roll = L.incidents.FirstOrDefault(i => i.kind == DamageModel.KRoll);
             Check(roll != null && roll.quarters >= 2 && roll.zone == DamageModel.ZRoof && roll.outcome.Any,
                   "a 60 km/h roll: ONE ROLL incident, banked when it came to rest (no respawn), two or more quarter-turns, it costs",
