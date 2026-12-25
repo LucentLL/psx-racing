@@ -46,8 +46,8 @@ namespace PSXRacing.EditorTools
                 if (WantOff("seat")) yield return Seat(key);
                 if (WantOff("wall60")) yield return Wall60(key);
                 if (WantOff("keep")) yield return Keep(key);
-                if (WantOff("mix") && key == keys[0]) yield return Mix(key);
                 if (WantOff("door")) { bool had = CrashBody.SidesBend; CrashBody.SidesBend = true; yield return Hit(key, "d30", true); CrashBody.SidesBend = had; }
+                if (WantOff("mix") && key == keys[keys.Length - 1]) yield return Mix(key);
                 if (WantOff("home")) yield return Home(key, key == keys[keys.Length - 1]);
             }
         }
