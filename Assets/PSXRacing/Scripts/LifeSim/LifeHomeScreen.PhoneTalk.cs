@@ -398,25 +398,51 @@ namespace PSXRacing.LifeSim
             int cols = low ? 2 : 1, lines = Mathf.CeilToInt(rows.Count / (float)cols);
             float rowGap = low ? 6f : 7f, footH = low ? 40f : 44f;
 
+            if (talkProof != null) { said = talkProof; note = talkProofNote; }
+            string quoted = talkProof == null && talk != null && talk.Told ? said : "\"" + said + "\"";
+            bool hasNote = !string.IsNullOrEmpty(note);
+
             // ---- where everything stands ----
-            float leftW, talkX, talkW, picX = ColL, picY = top, picH, ordX, ordY, ordW, ordH, ansX, ansW, ansTop, ansBottom;
-            if (!low)
+            // The words come first: what they say and the narrator's line are broken into lines and measured before anything is
+            // drawn, and the page takes the first arrangement that holds them: HANG UP under the talk; under the picture; and
+            // on a phone's short page a narrower picture too. Nothing is ever laid over them.
+            float leftW = 0f, talkX = 0f, talkW = 0f, picX = ColL, picY = top, picH = 0f, ordX = 0f, ordY = 0f, ordW = 0f, ordH = 0f, ansX = 0f, ansW = 0f, ansTop = 0f, ansBottom = 0f;
+            float nameH = low ? 32f : 38f, headH = nameH + 24f + (low ? 6f : 12f);
+            bool footLeft = false;
+            int size = 20;
+            string saidLines = quoted, noteLines = note;
+            for (int pass = 0, done = 0; pass < 6 && done == 0; pass++)
             {
-                leftW = Mathf.Round((ColW - G) * 0.39f);
-                talkX = ColL + leftW + G; talkW = ColW - G - leftW;
-                picH = Mathf.Round(H * (order ? 0.44f : 0.62f));
-                ordX = ColL; ordW = leftW; ordY = top - picH - 10f; ordH = H - picH - 10f;
-                ansX = talkX; ansW = talkW; ansBottom = CdFloor + footH + 8f; ansTop = 0f;   // (under the talk: set when that is drawn)
-            }
-            else
-            {
-                float rowH = lines >= 3 ? 52f : 58f, ans = lines * (rowH + rowGap) - rowGap;
-                float upper = H - ans - 10f;
-                leftW = Mathf.Round(ColW * (order ? 0.27f : 0.32f));
-                picH = upper;
-                ordW = Mathf.Round(ColW * 0.33f); ordX = ColR - ordW; ordY = top; ordH = upper;
-                talkX = ColL + leftW + G; talkW = (order ? ordX : ColR) - G - talkX + (order ? 0f : G);
-                ansX = ColL; ansW = ColW; ansTop = top - upper - 10f; ansBottom = CdFloor;
+                int least = pass < 3 ? 22 : 20, way = pass % 3;
+                footLeft = way > 0;
+                float underPic = footLeft ? footH + 8f : 0f, room;
+                if (!low)
+                {
+                    leftW = Mathf.Round((ColW - G) * (way == 2 ? 0.34f : 0.39f));
+                    talkX = ColL + leftW + G; talkW = ColW - G - leftW;
+                    picH = Mathf.Round((H - underPic) * (order ? 0.44f : 0.62f));
+                    ordX = ColL; ordW = leftW; ordY = top - picH - 10f; ordH = H - picH - 10f - underPic;
+                    ansX = talkX; ansW = talkW; ansBottom = CdFloor + (footLeft ? 0f : footH + 8f);   // (their top: under the talk, set when that is drawn)
+                    room = top - headH - 12f - (ansBottom + lines * (43f + rowGap) - rowGap);
+                }
+                else
+                {
+                    float rowH = lines >= 3 ? 52f : 58f, ans = lines * (rowH + rowGap) - rowGap;
+                    float upper = H - ans - 10f;
+                    leftW = Mathf.Round(ColW * ((order ? 0.27f : 0.32f) - (way == 2 ? 0.07f : 0f)));
+                    picH = upper - underPic;
+                    ordW = Mathf.Round(ColW * 0.33f); ordX = ColR - ordW; ordY = top; ordH = upper;
+                    talkX = ColL + leftW + G; talkW = (order ? ordX : ColR) - G - talkX + (order ? 0f : G);
+                    ansX = ColL; ansW = ColW; ansTop = top - upper - 10f; ansBottom = CdFloor;
+                    room = upper - headH - (footLeft ? 0f : footH + 8f);
+                }
+                if (hasNote) { noteLines = TalkLines(note, 20, talkW, out float nh); room -= nh + 8f; }
+                for (size = low ? 24 : 28; size >= least; size -= 2)
+                {
+                    saidLines = TalkLines(quoted, size, talkW, out float sh);
+                    if (sh <= room) { done = 1; break; }
+                }
+                if (size < 20) size = 20;
             }
 
             // ---- the picture: the car where it is, or who this is ----
@@ -430,10 +456,10 @@ namespace PSXRacing.LifeSim
                 CdIcon(null, p != null ? PlaceIcon(p.kind) : "tape", picX + (leftW - d) * 0.5f, picY - (picH - d) * 0.42f, d, CdPressBg, MenuKit.Accent);
             }
             if (order) TalkOrder(sheet, car, ordX, ordY, ordW, ordH);
-            else if (!low) TalkStanding(p, ColL, top - picH - 10f, leftW, H - picH - 10f);
+            else if (!low) TalkStanding(p, ColL, top - picH - 10f, leftW, H - picH - 10f - (footLeft ? footH + 8f : 0f));
 
             // ---- who, and how they stand to you ----
-            float y = top, nameH = low ? 32f : 38f, hangW = low ? 150f : 0f;
+            float y = top;
             string who = p != null ? p.name : "ANSWERING MACHINE";
             if (p != null && tape) who += " (THEIR MACHINE)";
             string pill = null; Color pillBg = StNoneBg;
@@ -454,16 +480,8 @@ namespace PSXRacing.LifeSim
             y -= 24f + (low ? 6f : 12f);
 
             // ---- what they say, and the narrator ----
-            bool hasNote = !string.IsNullOrEmpty(note);
-            float noteH = hasNote ? TalkTextH(note, 20, talkW) + 6f : 0f;
-            float minRow = 43f, room = low ? y - (ansTop + 10f + footH + 6f) - noteH
-                                            : y - (ansBottom + lines * (minRow + rowGap)) - noteH - 10f;
-            string quoted = talk != null && talk.Told ? said : "\"" + said + "\"";
-            int size = low ? 24 : 28;
-            while (size > 20 && TalkTextH(quoted, size, talkW) > room) size -= 2;
-            float used = CdPara(null, quoted, talkX, y, talkW, Color.white, size);
-            y -= used + 6f;
-            if (hasNote) { y -= CdPara(null, note, talkX, y, talkW, EvSilver, 20) + 6f; }
+            y -= TalkPara("TalkSaid", saidLines, talkX, y, talkW, Color.white, size) + 6f;
+            if (hasNote) y -= TalkPara("TalkNote", noteLines, talkX, y, talkW, EvSilver, 20) + 6f;
 
             // ---- the answers ----
             if (!low) ansTop = y - 6f;
@@ -480,7 +498,8 @@ namespace PSXRacing.LifeSim
             // ---- the foot: HANG UP, and the way back to the page the call came from ----
             bool fromPage = phoneFrom == "computer";
             phoneZero = PhoneHangUp;
-            float fy = low ? ansTop + 10f + footH : CdFloor + footH, fx = talkX, fw = fromPage ? (talkW - 10f) * 0.5f : low ? Mathf.Min(talkW, 260f) : Mathf.Min(talkW, 300f);
+            float footW = footLeft ? leftW : talkW, fy = low ? ansTop + 10f + footH : CdFloor + footH, fx = footLeft ? ColL : talkX;
+            float fw = fromPage ? (footW - 10f) * 0.5f : footLeft ? footW : Mathf.Min(footW, low ? 260f : 300f);
             TalkFoot("Btn_HANG_UP", "0", p != null ? "HANG UP" : "PUT IT DOWN", fx, fy, fw, footH, PhoneHangUp);
             if (fromPage)
             {
@@ -543,8 +562,42 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        /// <summary>About how high a paragraph will be (to pick a size before it is drawn).</summary>
-        static float TalkTextH(string s, int size, float w) => Mathf.Ceil(EvTextW(s, size, false) * 1.06f / Mathf.Max(1f, w)) * size * 1.2f;
+        /// <summary>For the picture tool only: other words than the call's, to prove that the longest ones fit.</summary>
+        string talkProof = null, talkProofNote = null;
+
+        /// <summary>
+        /// The words broken into lines HERE, a little inside the width. Letters are drawn on whole pixels, so the same line is a
+        /// few percent wider or narrower on another screen: left to the drawing, "it?" went to a line nobody had counted and the
+        /// narrator was written over it.
+        /// </summary>
+        static string TalkLines(string s, int size, float w, out float height)
+        {
+            var sb = new System.Text.StringBuilder();
+            string line = "";
+            int n = 1;
+            foreach (var word in Glyphs.Safe(s ?? "").Split(' '))
+            {
+                string longer = line == "" ? word : line + " " + word;
+                if (line != "" && EvTextW(longer, size, false) > w * 0.955f)
+                {
+                    sb.Append(line).Append('\n');
+                    line = word; n++;
+                }
+                else line = longer;
+            }
+            height = n * size * 1.18f + 4f;
+            return sb.Append(line).ToString();
+        }
+
+        /// <summary>Lines of TalkLines, drawn; how high they are.</summary>
+        float TalkPara(string name, string lines, float x, float y, float w, Color ink, int size)
+        {
+            var t = MenuKit.Para(body, lines, size, new Vector2(0.5f, 1f), new Vector2(x, y), out float used, TextAnchor.UpperLeft, ink, w);
+            t.gameObject.name = name;
+            var ol = t.GetComponent<Outline>();
+            if (ol != null) ol.enabled = false;
+            return used;
+        }
 
         /// <summary>THE WORK ORDER: what they named and what it costs (once it has been said), or the bill so far.</summary>
         void TalkOrder(ShopCase c, OwnedCar car, float x, float y, float w, float h)
