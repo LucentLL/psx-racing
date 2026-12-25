@@ -80,7 +80,7 @@ namespace PSXRacing.Devices
 
         /// <summary>The monitor's side hides the wall up to here (at 0.40 m); the poster in its two shapes, its upper edge and its place on a wide window.</summary>
         const float WallFrom = 0.398f, WallZ = 0.654f, WideW = 0.26f, WideH = 0.3656f, TallW = 0.1378f, TallH = 0.310f, PosterTop = 0.523f, PosterX = 0.556f;
-        /// <summary>The height of the first note on the monitor's left side: between the poster's title and its car.</summary>
+        /// <summary>The height of the first note on the monitor's left side: clear of the poster's title and of its car (Fit).</summary>
         float leftNote = LeftNote;
         const float LeftNote = 0.448f;
 
@@ -122,8 +122,11 @@ namespace PSXRacing.Devices
                 float s = Hang(posterTall, TallW, TallH, 0.5f);
                 if (s > 0f)
                 {
-                    float gap = PosterTop - 0.04f * (1f - s) - TallH * s * 0.53f;   // its middle between the title and the car, seen through the note's plane
-                    leftNote = from.y - (from.y - gap) * (BezelZ(LeftNote) - from.z) / (WallZ - from.z);
+                    // The note is stuck on the monitor, in front of the poster: its middle between the title and the car, and
+                    // under the whole poster where that is too small to leave it room.
+                    bool under = s < 0.75f;
+                    float at = PosterTop - 0.04f * (1f - s) - TallH * s * (under ? 1f : 0.53f);
+                    leftNote = from.y - (from.y - at) * (BezelZ(LeftNote) - from.z) / (WallZ - from.z) - (under ? 0.029f : 0f);
                 }
             }
             Write();
