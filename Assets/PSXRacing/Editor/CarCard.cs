@@ -37,7 +37,8 @@ namespace PSXRacing.EditorTools
             if (since < 0f) { since = Time.time; return; }
             if (Time.time - since < 2f || cars.Any(c => c.Body.linearVelocity.magnitude > 0.3f) && Time.time - since < 6f) return;
             done = true; string dir = System.Environment.GetEnvironmentVariable("PSX_CARCARD"); Directory.CreateDirectory(dir);
-            foreach (var c in cars) File.WriteAllLines(Path.Combine(dir, $"game_{(c.GetComponent<AIDriver>() != null ? "rival" : "player")}_{new string(c.name.Where(char.IsLetterOrDigit).ToArray())}.txt"), Of(c.gameObject));
+            var sc = UnityEngine.SceneManagement.SceneManager.GetActiveScene(); string sf = sc.path, from = $"{Path.GetFileName(sf)} of {(File.Exists(sf) ? File.GetLastWriteTime(sf).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "?")} in {Path.GetFileName(Path.GetDirectoryName(Application.dataPath))}, a running race";
+            foreach (var c in cars) File.WriteAllLines(Path.Combine(dir, $"game_{(c.GetComponent<AIDriver>() != null ? "rival" : "player")}_{new string(c.name.Where(char.IsLetterOrDigit).ToArray())}.txt"), Of(c.gameObject).Prepend("card.date=" + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Prepend("card.from=" + from));
             Debug.Log($"[CARCARD] {cars.Length} cars written to {dir}");
         }
 
@@ -161,12 +162,34 @@ namespace PSXRacing.EditorTools
             go.SetActive(true); return go;
         }
 
+        /// <summary>A card from its file, for a test car. REFUSED when its handling is not the game's: from 07:45 to 15:40 on 2026-12-25 every
+        /// test car drove with side damping 4.5, downforce 0.35 and front brakes 0.6, because the race its card was read from
+        /// ran on a stage file of August. A card that differs on purpose names its reason in PSX_CARD_REASON.</summary>
+        public static List<string> Load(string file)
+        {
+            var card = File.ReadAllLines(file).ToList(); var bad = new List<string>();
+            void Same(string key, float want) { string v = Value(card, "CarController." + key); if (v == null || !float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) || Mathf.Abs(f - want) > 0.0005f) bad.Add($"{key} {v ?? "missing"}, the game has {N(want)}"); }
+            Same("lateralDampGrip", CarController.DefaultLateralDampGrip); Same("lateralDampMaxG", CarController.DefaultLateralDampMaxG);
+            Same("downforceWeightFractionAtVmax", CarController.DefaultDownforceWeightFraction); Same("brakeFrontShare", CarController.DefaultBrakeFrontShare);
+            if (Value(card, "card.from") == null) bad.Add("no word of the stage it was read from");
+            string why = System.Environment.GetEnvironmentVariable("PSX_CARD_REASON");
+            if (bad.Count > 0 && string.IsNullOrEmpty(why)) throw new System.InvalidOperationException($"CARD REFUSED, {Path.GetFileName(file)}: {string.Join("; ", bad)}. (PSX_CARD_REASON names why, if it is meant so)");
+            return card;
+        }
+
+        /// <summary>For the head of every report: where the cards come from and the three values the cars drive with.</summary>
+        public static string Head(string dir)
+        {
+            var all = Directory.GetFiles(dir, "game_*.txt").OrderBy(f => f).Select(Load).ToList(); string Of1(string key) => string.Join("/", all.Select(c => Value(c, key) ?? "?").Distinct()); string why = System.Environment.GetEnvironmentVariable("PSX_CARD_REASON");
+            return $"cars: side damping {Of1("CarController.lateralDampGrip")} (at most {Of1("CarController.lateralDampMaxG")} g), downforce share {Of1("CarController.downforceWeightFractionAtVmax")}, front brake share {Of1("CarController.brakeFrontShare")}; cards from {Of1("card.from")}, {Of1("card.date")}" + (string.IsNullOrEmpty(why) ? "" : "; REASON: " + why);
+        }
+
         public static string Value(IEnumerable<string> card, string key) { foreach (var l in card) if (l.StartsWith(key + "=")) return l.Substring(key.Length + 1); return null; }
 
         /// <summary>The lines in which two cards differ (numbers by more than the given share).</summary>
         public static List<string> Differ(List<string> game, List<string> test, float share = 0.01f)
         {
-            Dictionary<string, string> D(List<string> l) { var d = new Dictionary<string, string>(); foreach (var s in l) { int e = s.IndexOf('='); if (e > 0) d[s.Substring(0, e)] = s.Substring(e + 1); } return d; }
+            Dictionary<string, string> D(List<string> l) { var d = new Dictionary<string, string>(); foreach (var s in l) { if (s.StartsWith("card.")) continue; int e = s.IndexOf('='); if (e > 0) d[s.Substring(0, e)] = s.Substring(e + 1); } return d; }
             var a = D(game); var b = D(test); var o = new List<string>();
             foreach (var k in a.Keys.Union(b.Keys).OrderBy(k => k, System.StringComparer.Ordinal))
             {

@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
 
         [MenuItem("PSX Racing/Check Curbs And Flips (play mode)")]
         public static void Run()
-        {
+        { if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"))) CarCard.Head(System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"));   // (throws, and the editor ends, when a card is refused)
             log = new StringBuilder(); failures = 0;
             if (!CurbFlipRunner.OpenPlace()) EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             EditorSettings.enterPlayModeOptionsEnabled = true;
@@ -267,10 +267,10 @@ namespace PSXRacing.EditorTools
         {
             string key = (rival ? "rival" : "player") + (high ? " high" : " low"); cardsRead ??= new Dictionary<string, List<string>>(); if (cardsRead.TryGetValue(key, out var got)) return got;
             string dir = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"); if (string.IsNullOrEmpty(dir)) throw new System.InvalidOperationException("PSX_CURBFLIP_CARDS: no cards of the game's cars");
-            var all = Directory.GetFiles(dir, "game_*.txt").OrderBy(f => f).Select(f => File.ReadAllLines(f).ToList()).ToList();
+            var all = Directory.GetFiles(dir, "game_*.txt").OrderBy(f => f).Select(CarCard.Load).ToList();
             float Floor(List<string> c) { string s = c.First(l => l.StartsWith("collider.BoxCollider=")); var n = s.Substring(s.IndexOf("centre ") + 7).Split(' '); return float.Parse(n[1], CultureInfo.InvariantCulture) - 0.5f * float.Parse(n[5], CultureInfo.InvariantCulture); }
             // (any car of the field may be the player's or a rival's: the card gives the body, the seat gives the driver)
-            got = (high ? all.OrderByDescending(Floor) : all.OrderBy(Floor)).First().Where(l => !l.StartsWith("count.AIDriver")).ToList(); if (rival) got.Insert(0, "count.AIDriver=1");
+            if (cardsRead.Count == 0) L.AppendLine("  " + CarCard.Head(dir)); got = (high ? all.OrderByDescending(Floor) : all.OrderBy(Floor)).First().Where(l => !l.StartsWith("count.AIDriver")).ToList(); if (rival) got.Insert(0, "count.AIDriver=1");
             L.AppendLine($"  the {key} car: floor {F(Floor(got) * 100f)} cm over its zero, mass {CarCard.Value(got, "rb.mass")} kg, springs {CarCard.Value(got, "CarController.springRateFront")} / {CarCard.Value(got, "CarController.springRateRear")} N/m, floor over the road on the grid {CarCard.Value(got, "stands.floorOverRoad")} m");
             return cardsRead[key] = got;
         }

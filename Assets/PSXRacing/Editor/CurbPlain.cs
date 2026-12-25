@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
     public static class CurbPlain
     {
         public static void Run()
-        {
+        { if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"))) CarCard.Head(System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"));   // (throws, and the editor ends, when a card is refused)
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             EditorSettings.enterPlayModeOptionsEnabled = true; EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             new GameObject("runner").AddComponent<CurbPlainRunner>(); EditorApplication.EnterPlaymode();
@@ -53,11 +53,11 @@ namespace PSXRacing.EditorTools
         {
             Application.runInBackground = true; QualitySettings.vSyncCount = 0; Time.fixedDeltaTime = 1f / 60f; Time.captureDeltaTime = 1f / 60f; AudioListener.volume = 0f; Physics.IgnoreLayerCollision(2, 2, true);
             var car = Mat(0.06f, 0.05f); var slide = Mat(0.04f, 0f); var log = new StringBuilder(); string dir = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"), outFile = System.Environment.GetEnvironmentVariable("PSX_CURBPLAIN_OUT"); const float Mph = 0.44704f, Ft = 3.28084f;
-            log.AppendLine("CURB, PLAIN: the game's own cars over a 6 in curb; worst of 6 cars a row (three places in the step, two sides)");
+            log.AppendLine("CURB, PLAIN: the game's own cars over a 6 in curb; worst of 6 cars a row (three places in the step, two sides)"); log.AppendLine(CarCard.Head(dir));
             var files = Directory.GetFiles(dir, "game_*.txt").OrderBy(f => f).ToArray(); float X = 0f; bool first = true;
             foreach (var file in files)
             {
-                var card = File.ReadAllLines(file).ToList(); bool rival = CarCard.Value(card, "count.AIDriver") != null; string who = Path.GetFileNameWithoutExtension(file).Substring(5);
+                var card = CarCard.Load(file); bool rival = CarCard.Value(card, "count.AIDriver") != null; string who = Path.GetFileNameWithoutExtension(file).Substring(5);
                 log.AppendLine($"  {who}: mass {CarCard.Value(card, "rb.mass")} kg, springs {CarCard.Value(card, "CarController.springRateFront")} / {CarCard.Value(card, "CarController.springRateRear")}, {CarCard.Value(card, "stands.floorOverRoad")} m under its floor on the grid");
                 foreach (var (curb, px, py) in new[] { ("upright 6 in", new[] { 0f, 0.012f, 0.045f }, new[] { 0f, 0.13f, 0.15f }), ("the city's 6 in", new[] { 0f, 0.22f, 0.40f }, new[] { 0f, 0.11f, 0.15f }) })
                     foreach (string how in new[] { "free", "throttle", "right wheels on the grass" })

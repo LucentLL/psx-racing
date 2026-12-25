@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
     public static class SweepSafe
     {
         public static void Run()
-        {
+        { if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"))) CarCard.Head(System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"));   // (throws, and the editor ends, when a card is refused)
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             EditorSettings.enterPlayModeOptionsEnabled = true; EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             new GameObject("runner").AddComponent<SweepSafeRunner>(); EditorApplication.EnterPlaymode();
@@ -119,8 +119,8 @@ namespace PSXRacing.EditorTools
         {
             Application.runInBackground = true; QualitySettings.vSyncCount = 0; Time.fixedDeltaTime = 1f / 60f; Time.captureDeltaTime = 1f / 60f; AudioListener.volume = 0f; outFile = Env("PSX_SWEEPSAFE_OUT");
             wall = new PhysicsMaterial("wall") { dynamicFriction = 0.06f, staticFriction = 0.06f, bounciness = 0.05f, frictionCombine = PhysicsMaterialCombine.Minimum, bounceCombine = PhysicsMaterialCombine.Minimum };
-            cards = Directory.GetFiles(Env("PSX_CURBFLIP_CARDS"), "game_*.txt").OrderBy(f => f).Select(f => (Path.GetFileNameWithoutExtension(f).Substring(5), File.ReadAllLines(f).Where(s => !s.StartsWith("count.AIDriver")).Prepend("count.AIDriver=1").ToList())).ToArray();
-            Say("IS IT SAFE TO SWEEP THE RIVALS? scripts: " + Env("PSX_SWEEPSAFE_WHAT")); string only = Env("PSX_SWEEPSAFE_ONLY"); bool Want(string g) => only == "" || only.Split(',').Contains(g);
+            cards = Directory.GetFiles(Env("PSX_CURBFLIP_CARDS"), "game_*.txt").OrderBy(f => f).Select(f => (Path.GetFileNameWithoutExtension(f).Substring(5), CarCard.Load(f).Where(s => !s.StartsWith("count.AIDriver")).Prepend("count.AIDriver=1").ToList())).ToArray();
+            Say("IS IT SAFE TO SWEEP THE RIVALS? scripts: " + Env("PSX_SWEEPSAFE_WHAT")); Say(CarCard.Head(Env("PSX_CURBFLIP_CARDS"))); string only = Env("PSX_SWEEPSAFE_ONLY"); bool Want(string g) => only == "" || only.Split(',').Contains(g);
             var arms = new (string tag, bool rivals, bool traffic)[] { ("today", false, false), ("rivals", true, false), ("both", true, true) }; string which = Env("PSX_SWEEPSAFE_ARMS"); if (which != "") arms = arms.Append(("launch", true, true)).Where(a => which.Split(',').Contains(a.Item1)).ToArray(); armsNow = arms.Select(a => a.Item1).ToArray();
             if (Want("force")) yield return Force(); if (Want("travel")) yield return Travel(); if (Want("slow")) yield return Slow(); if (Want("slide")) yield return Slide(); if (Want("same")) yield return Same(); if (Want("shapes")) yield return Shapes(); if (Want("rail")) yield return Rail(); if (Want("walls")) yield return Walls(arms); if (Want("curb")) yield return Curb(arms); if (Want("landing")) yield return Landing(arms); if (Want("late")) yield return Late(arms); if (Want("cost")) yield return Cost(arms); if (Want("pairs")) yield return Pairs(arms); if (Want("passing")) yield return Passing(arms);
             Say("done"); EditorApplication.Exit(0);

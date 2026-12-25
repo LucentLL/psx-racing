@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
     public static class TileCatch
     {
         public static void Run()
-        {
+        { if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"))) CarCard.Head(System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"));   // (throws, and the editor ends, when a card is refused)
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             EditorSettings.enterPlayModeOptionsEnabled = true; EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             new GameObject("runner").AddComponent<TileCatchRunner>(); EditorApplication.EnterPlaymode();
@@ -105,8 +105,8 @@ namespace PSXRacing.EditorTools
         {
             Application.runInBackground = true; QualitySettings.vSyncCount = 0; Time.fixedDeltaTime = 1f / 60f; Time.captureDeltaTime = 1f / 60f; AudioListener.volume = 0f;
             var log = new StringBuilder(); string outFile = Env("PSX_TILECATCH_OUT"), dir = Env("PSX_CURBFLIP_TILES"); void Save() => File.WriteAllText(outFile, log.ToString());
-            File.Delete(outFile + ".steps.txt"); File.Delete(outFile + ".pass.txt"); log.AppendLine("THE BURIED END OF A ROAD SLAB, scripts: " + Env("PSX_TILECATCH_WHAT"));
-            var cards = Directory.GetFiles(Env("PSX_CURBFLIP_CARDS"), "game_*.txt").OrderBy(f => f).Select(f => (name: Path.GetFileNameWithoutExtension(f).Substring(5), card: File.ReadAllLines(f).Where(s => !s.StartsWith("count.AIDriver")).Prepend("count.AIDriver=1").ToList())).ToArray();
+            File.Delete(outFile + ".steps.txt"); File.Delete(outFile + ".pass.txt"); log.AppendLine("THE BURIED END OF A ROAD SLAB, scripts: " + Env("PSX_TILECATCH_WHAT")); log.AppendLine(CarCard.Head(Env("PSX_CURBFLIP_CARDS")));
+            var cards = Directory.GetFiles(Env("PSX_CURBFLIP_CARDS"), "game_*.txt").OrderBy(f => f).Select(f => (name: Path.GetFileNameWithoutExtension(f).Substring(5), card: CarCard.Load(f).Where(s => !s.StartsWith("count.AIDriver")).Prepend("count.AIDriver=1").ToList())).ToArray();
             foreach (var c in cards) log.AppendLine($"  {c.name}: {CarCard.Value(c.card, "rb.mass")} kg, floor {CarCard.Value(c.card, "stands.floorOverRoad")} m over the road at rest");
             string only = Env("PSX_TILECATCH_ONLY"); var ways = new[] { "steady", "bouncing", "braking hard", "sunk on its springs", "swerving", "touched at the side", "hit from behind", "landing from 1 ft", "landing from 3 ft", "landing from 5 ft", "landing nose first", "nose down 6 deg", "sliding on its floor" }; int per = int.TryParse(Env("PSX_TILECATCH_N"), out int n0) ? n0 : 16; var kinds = Env("PSX_TILECATCH_KINDS") == "" ? new[] { "rival" } : Env("PSX_TILECATCH_KINDS").Split(','); var told = new HashSet<string>();
             foreach (string place in Env("PSX_TILECATCH_PLACES").Split(','))
