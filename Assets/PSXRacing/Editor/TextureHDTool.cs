@@ -555,7 +555,8 @@ namespace PSXRacing.EditorTools
 
     /// <summary>The HD tier's shader code ships in the Windows player only: the
     /// PSX_HD variants of PSX/Lit are dropped from every other build (the web
-    /// player and the phone never turn the keyword on).</summary>
+    /// player and the phone never turn the keyword on). The Uptown look's
+    /// (UptownWear) likewise, and there on the facades only.</summary>
     class HDVariantStripper : IPreprocessShaders
     {
         public int callbackOrder => 0;
@@ -563,10 +564,14 @@ namespace PSXRacing.EditorTools
         {
             if (shader == null || shader.name != "PSX/Lit") return;
             var t = EditorUserBuildSettings.activeBuildTarget;
-            if (t == BuildTarget.StandaloneWindows64 || t == BuildTarget.StandaloneWindows) return;
-            var kw = new ShaderKeyword(shader, TextureHD.Keyword);
+            bool pc = t == BuildTarget.StandaloneWindows64 || t == BuildTarget.StandaloneWindows;
+            ShaderKeyword hd = new ShaderKeyword(shader, TextureHD.Keyword), uptown = new ShaderKeyword(shader, UptownWear.Keyword), facade = new ShaderKeyword(shader, "PSX_FACADE");
             for (int i = data.Count - 1; i >= 0; i--)
-                if (data[i].shaderKeywordSet.IsEnabled(kw)) data.RemoveAt(i);
+            {
+                var on = data[i].shaderKeywordSet;
+                // (the Uptown look: a wall's alone, and the PC's)
+                if (!pc && on.IsEnabled(hd) || on.IsEnabled(uptown) && (!pc || !on.IsEnabled(facade))) data.RemoveAt(i);
+            }
         }
     }
 }
