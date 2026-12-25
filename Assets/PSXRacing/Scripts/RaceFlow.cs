@@ -191,6 +191,7 @@ namespace PSXRacing
             ChaseOn(true);
             Unmute();
             RestoreTrees();
+            HoldFades(false);
         }
 
         bool muted;
@@ -243,6 +244,40 @@ namespace PSXRacing
 
         // =================== loading ===================
 
+        bool fadesHeld, farLeft;
+        float courseTo, treesTo, farTo, loadWorst;   // (the log) until when each was waited for
+        /// <summary>No tile, tree frame or far building fades in while nobody can see it.</summary>
+        void HoldFades(bool hold)
+        {
+            var w = City.CityWorld.Active;
+            if (hold == fadesHeld || hold && !(RaceStart.FinishFar && Round2 && City.CityTileFade.On && w != null && w.Proxies != null)) return;
+            fadesHeld = hold;
+            City.CityTileFade.On = !hold;
+        }
+
+        /// <summary>The far buildings round the lens, a big share a frame, once every tile stands (<see cref="RaceStart.FinishFar"/>).
+        /// True: nothing of them is left to come for this lens.</summary>
+        bool HurryFar(City.CityWorld w)
+        {
+            if (!RaceStart.FinishFar || !Round2) return !WorldLoad.FarBusy(w);
+            var p = w != null ? w.Proxies : null;
+            if (p == null || City.CityProxies.Suppress || !WorldLoad.FarEye(p)) return true;   // none, or not drawn (fog)
+            if (WorldLoad.Pending(w) > 0) return false;
+            farClock.Restart();
+            while (farClock.Elapsed.TotalMilliseconds < RaceStart.FarMs)
+            {
+                int was = p.EmittedFootprints + p.EmittedLots, swaps = p.Rebuilds;
+                bool open = WorldLoad.FarBusy(w);
+                p.Step(RaceStart.FarMs * 0.25f);
+                if (open || p.EmittedFootprints + p.EmittedLots != was || p.Rebuilds != swaps || WorldLoad.FarBusy(w)) continue;
+                // every chunk in range is built: what is not in the drawn mesh yet goes in now (the second between two swaps is for play)
+                p.FillNow();
+                return true;
+            }
+            return false;
+        }
+        static readonly System.Diagnostics.Stopwatch farClock = new System.Diagnostics.Stopwatch();
+
         /// <summary>What is still to come, counted from the code that builds it, and the line that says so.
         /// <paramref name="hard"/>: the world round the cars; soft: fades and far buildings.</summary>
         int Pending(out int hard, out string line)
@@ -283,7 +318,7 @@ namespace PSXRacing
             if (w != null)
             {
                 soft += WorldLoad.Fading;
-                if (WorldLoad.FarBusy(w)) soft += 1;
+                if (farLeft) soft += 1;
                 if (soft > 0 && line.Length == 0) line = "FAR BUILDINGS";
             }
             return hard + soft;
@@ -301,6 +336,8 @@ namespace PSXRacing
             float now = Time.realtimeSinceStartup;
             if (MasterOut.Level > SoundMaxWhileUp) SoundMaxWhileUp = MasterOut.Level;
             HurryTrees(WorldLoad.Pending(City.CityWorld.Active) == 0 && (prevHold == null || !prevHold()));
+            HoldFades(true);
+            farLeft = !HurryFar(City.CityWorld.Active);
             if (tapeWaitT >= 0f)
             {
                 // the tape is told to play: the screen stays until its first frame is on (or 2 s)
@@ -313,6 +350,10 @@ namespace PSXRacing
             }
             int pending = Pending(out int hard, out string line);
             if (pending > MaxPendingSeen) MaxPendingSeen = pending;
+            if (pendCourse > 0) courseTo = now - t0;
+            if (pendTrees > 0) treesTo = now - t0;
+            if (farLeft) farTo = now - t0;
+            if (frames > 1) loadWorst = Mathf.Max(loadWorst, Time.unscaledDeltaTime);
             // (round 2) the bar's work: a tile to build counts one, a tile's trees to fit half - a tile built puts
             // its trees on the list, so the plain sum stands still through a course
             float work = (hard - pendTrees) + 0.5f * pendTrees;
@@ -347,7 +388,7 @@ namespace PSXRacing
             LoadSeconds = now - t0;
             EndReason = why;
             if (why.StartsWith("TIMEOUT")) Debug.LogWarning("[RaceFlow] " + why + " - the screen lifts and every hold is released");
-            Debug.Log($"[RaceFlow] {why} in {LoadSeconds:0.0} s ({frames} frames, most pending {MaxPendingSeen})");
+            Debug.Log($"[RaceFlow] {why} in {LoadSeconds:0.0} s ({frames} frames, most pending {MaxPendingSeen}; the course until {courseTo:0.0} s, trees fitted until {treesTo:0.0}, far buildings until {farTo:0.0}, the longest frame {loadWorst:0.00} s)");
             if (tape)
             {
                 // a tape plays from here: TapePlayback.Start is waiting on the hold
@@ -474,10 +515,13 @@ namespace PSXRacing
             Unmute();
             int cranked = StartEngines();
             RestoreTrees();
+            HoldFades(false);
             Debug.Log($"[RaceFlow] the screen lifts at {LiftAt:0.0} s, clock {LabSwitches.Clock()}. Sound: master level behind it at most {SoundMaxWhileUp:0.000}, {SourcesBehind} sources playing behind it, {cranked} starters cranked now. Trees: {TreesAtLift} tiles still cards");
         }
 
         int warmView, warmFrames, warmOk;
+        int warmTiles, warmTrees, warmFades, warmFar;   // (the log) what this view's frames waited for
+        float warmWorst;
         float warmT, probeHoldT = -1f;
 
         /// <summary>
@@ -495,7 +539,11 @@ namespace PSXRacing
             {
                 float now = Time.realtimeSinceStartup;
                 var w = City.CityWorld.Active;
-                int left = WorldLoad.Pending(w) + WorldLoad.MeshTrees + WorldLoad.Fading + (WorldLoad.FarBusy(w) ? 1 : 0);
+                farLeft = !HurryFar(w);
+                int tiles = WorldLoad.Pending(w), trees = WorldLoad.MeshTrees, fades = WorldLoad.Fading;
+                int left = tiles + trees + fades + (farLeft ? 1 : 0);
+                if (tiles > 0) warmTiles++; if (trees > 0) warmTrees++; if (fades > 0) warmFades++; if (farLeft) warmFar++;
+                if (warmFrames > 0) warmWorst = Mathf.Max(warmWorst, Time.unscaledDeltaTime);
                 if (Time.unscaledDeltaTime > 1f && warmFrames > 0)
                     Debug.LogWarning($"[RaceFlow] hidden view {warmView + 1}: one frame took {Time.unscaledDeltaTime:0.0} s, clock {LabSwitches.Clock()}");
                 warmFrames++;
@@ -505,6 +553,8 @@ namespace PSXRacing
                 if ((warmFrames >= WarmFrames && warmOk >= WarmFrames) || late)
                 {
                     if (late) Debug.LogWarning($"[RaceFlow] view {warmView + 1} of 3 did not settle in {WarmViewSeconds:0} s ({left} left): on to the next");
+                    Debug.Log($"[RaceFlow] view {warmView + 1}: {now - warmT:0.00} s, {warmFrames} frames, the longest {warmWorst * 1000f:0} ms; frames that waited for tiles {warmTiles}, trees {warmTrees}, fades {warmFades}, far buildings {warmFar}");
+                    warmTiles = warmTrees = warmFades = warmFar = 0; warmWorst = 0f;
                     warmView++; warmFrames = warmOk = 0; warmT = now;
                     if (warmView < 3) LogView();
                 }
@@ -683,20 +733,21 @@ namespace PSXRacing
             static readonly System.Reflection.FieldInfo job = typeof(City.CityWorld).GetField("job", Inst);
             static readonly System.Reflection.FieldInfo farNext = typeof(City.CityProxies).GetField("next", Inst);
             static readonly System.Reflection.FieldInfo farJobOpen = typeof(City.CityProxies).GetField("jobOpen", Inst);
+            static readonly System.Reflection.FieldInfo farEye = typeof(City.CityProxies).GetField("eyeValid", Inst);
             static readonly System.Reflection.FieldInfo ramps = typeof(City.CityTileFade).GetField("ramps", Stat);
             static bool warned;
 
             /// <summary>Every queue this reads was found by name (the self-test's pin).</summary>
             public static bool Bound =>
                 courseQueue != null && courseTotal != null && courseDone != null && wanted != null && job != null &&
-                farNext != null && farJobOpen != null && ramps != null;
+                farNext != null && farJobOpen != null && farEye != null && ramps != null;
             public static string Missing()
             {
                 string m = "";
                 void Add(object f, string n) { if (f == null) m += (m.Length > 0 ? ", " : "") + n; }
                 Add(courseQueue, "CityWorld.courseQueue"); Add(courseTotal, "CityWorld.courseTotal"); Add(courseDone, "CityWorld.courseDone");
                 Add(wanted, "CityWorld.wanted"); Add(job, "CityWorld.job"); Add(farNext, "CityProxies.next");
-                Add(farJobOpen, "CityProxies.jobOpen"); Add(ramps, "CityTileFade.ramps");
+                Add(farJobOpen, "CityProxies.jobOpen"); Add(farEye, "CityProxies.eyeValid"); Add(ramps, "CityTileFade.ramps");
                 return m;
             }
 
@@ -729,6 +780,8 @@ namespace PSXRacing
                 if (p == null || farNext == null || farJobOpen == null) return false;
                 return farNext.GetValue(p) != null || (bool)farJobOpen.GetValue(p);
             }
+            /// <summary>The far buildings have a lens to stand round (not before the first frame, nor in fog).</summary>
+            public static bool FarEye(City.CityProxies p) => p != null && farEye != null && (bool)farEye.GetValue(p);
             /// <summary>Tile, tree-frame and proxy shares still fading in.</summary>
             public static int Fading => Count(ramps, null);
             /// <summary>(round 2) Tiles whose trees are still cards: fits queued or under way, slots still to

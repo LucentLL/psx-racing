@@ -6315,9 +6315,11 @@ namespace PSXRacing.City
                 {
                     var sf = new SideFlags
                     {
-                        gap = SpanInGoreGap(e.index, side, A.s, B.s)
-                              || (A.innerSide == side && (A.clippedIn || A.collapsed))
-                              || (B.innerSide == side && (B.clippedIn || B.collapsed)),
+                        // (MEDIANS-1224) two bridges side by side (CityMeshes.BridgeWall.cs): each has its parapet up to the joint, also at the gore
+                        gap = !(f.elev && !f.wedge && BridgeOwnBeside(map, e, 0.5f * (A.s + B.s), side))
+                              && (SpanInGoreGap(e.index, side, A.s, B.s)
+                                  || (A.innerSide == side && (A.clippedIn || A.collapsed))
+                                  || (B.innerSide == side && (B.clippedIn || B.collapsed))),
                     };
                     // PLAN A2: one structure with the road beside it - a twin
                     // deck's inner side, or the approach its median carries
@@ -8086,6 +8088,7 @@ namespace PSXRacing.City
             float at = Mathf.Clamp(sec.NbAt(side), 0f, o.length);
             if (Vector2.Dot(e.TangentAt(sec.s), o.TangentAt(at)) < 0.9f) return false;
             if (!o.ElevatedAt(at)) return false;
+            if (bridgeOwnPairs.Contains(PairKey(e.index, nb))) return false;   // (MEDIANS-1224) two decks, each with its own parapet (CityMeshes.BridgeWall.cs)
             return Mathf.Abs(e.YAt(sec.s) - o.YAt(at)) <= 0.10f;
         }
 
