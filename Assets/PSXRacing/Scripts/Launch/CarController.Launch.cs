@@ -84,6 +84,7 @@ namespace PSXRacing
             gridEven = true; gridEvenM = 0f; gridTeleport = TeleportCount;
             gridShownRpm = currentRPM; gridOldRpm = idleRPM;
             if (HasTurbo) Boost = 0f;
+            throttleInput = 0f; brakeInput = 0.3f;   // the gas comes after GO, as it did there: one already down was a step (a foot by 60 ft) early
         }
 
         /// <summary>FixedUpdate, behind the forces: the model keeps its own revs, the rest of the game sees the needle on its way.</summary>
