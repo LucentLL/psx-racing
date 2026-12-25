@@ -27,24 +27,34 @@ namespace PSXRacing.LifeSim
                 case "service":
                 case "repairs":
                 case "inspect":
-                case "inspectfocus": return CarAtShop() ? "Service" : CarWhere.Away(S, WorkCar) ? null : "Home";
+                case "inspectfocus": return HomeMenu.On ? RoomOf(GarageCar) : "Service";
                 // MY CARS and a car's own page: at home, or on the mechanic's floor while it is there
                 case "garage":
                 case "carmenu":
-                    if (roomCar == null) return null;
-                    int v = CarWhere.Away(S, roomCar) ? CarWhere.StandVenue(S, roomCar) : 0;
-                    return v == CarWhere.VenueMechanic ? "Service" : CarWhere.Away(S, roomCar) ? null : "Home";
+                    return RoomOf(roomCar);
                 // the ladder's rival waits where they all meet at night
                 case "rivals": return "Garage";
             }
             return null;
         }
 
-        /// <summary>The car these pages are about: the one on the stage, else the one he drives.</summary>
-        OwnedCar WorkCar => roomCar ?? S.ActiveCar;
-
-        /// <summary>The car stands at the mechanic's (he may be there with it, or have had it towed). The page of prices opened from home
-        /// says "drive it there": then the picture must not have it there already.</summary>
-        bool CarAtShop() => CarWhere.StandVenue(S, WorkCar) == CarWhere.VenueMechanic || CarWhere.CounterRefusal(S, WorkCar, CarWhere.VenueMechanic) == null;
+        /// <summary>
+        /// Where one of his cars is: at home, on DELMAR AUTO's floor (left or towed there, in the workshop, or he is at the counter with it), or
+        /// somewhere that has no room of its own - the dealer's yard, the spray booth, another mechanic - which keeps the black stage. The page
+        /// of prices opened from home says "drive it there": then the picture must not have it there already.
+        /// </summary>
+        string RoomOf(OwnedCar car)
+        {
+            if (car == null) return null;
+            var at = CarWhere.StandPlace(S, car);
+            if (at == null)
+            {
+                var job = CarWhere.AwayJob(S, car);
+                if (job != null) return job.venue == CarWhere.VenueMechanic ? "Service" : null;
+                var here = CarWhere.HerePlace(S);
+                if (here != null && CarWhere.CarAt(S, car, here)) at = here;
+            }
+            return at == null ? "Home" : at.id == CarWhere.DefaultPlaceId(CarWhere.VenueMechanic) ? "Service" : null;
+        }
     }
 }
