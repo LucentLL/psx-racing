@@ -60,10 +60,13 @@ namespace PSXRacing.LifeSim
                 return;
             }
             talk = null;
-            // Everybody else: the options they had, in the same form. (A tow call's step writes its own line before it is drawn.)
+            // Everybody else, in the same form: they open with what one would ask anyway, and the answers are things to do.
             if (p.kind != PlaceKind.Junkyard) phoneHoldShelf = HoldNotPicking;
-            var opts = p.kind == PlaceKind.Junkyard && YardHoldPicking ? YardHoldPickOptions() : PhoneOptions(p);
-            string said = (string.IsNullOrEmpty(phoneSaid) ? PhoneGreeting(p) : phoneSaid).Trim('"');
+            var opts = OtherOptions(p, out string said, out string note, out OwnedCar shown);
+            if (!string.IsNullOrEmpty(phoneSaid)) { said = phoneSaid; if (said.StartsWith("\"", System.StringComparison.Ordinal)) note = null; }
+            int endQuote = said.Length > 1 && said[0] == '"' ? said.IndexOf('"', 1) : -1;
+            if (endQuote > 0 && endQuote < said.Length - 1) note = said.Substring(endQuote + 1).Trim();   // (the insurer's cover, said by nobody)
+            said = endQuote > 0 ? said.Substring(1, endQuote - 1) : said.Trim('"');
             bool paged = opts.Count > PhoneTalk.MaxAnswers;
             int per = paged ? PhoneTalk.MaxAnswers - 1 : PhoneTalk.MaxAnswers, pages = Mathf.Max(1, Mathf.CeilToInt(opts.Count / (float)per));
             phoneOptPage = ((phoneOptPage % pages) + pages) % pages;
@@ -72,7 +75,129 @@ namespace PSXRacing.LifeSim
             if (paged)
                 rows.Add(new TalkRow { text = "MORE", under = (phoneOptPage + 1) + " OF " + pages, act = () => { phoneOptPage++; Rebuild(); }, name = "phoneopt_more" });
             bool tow = p.kind == PlaceKind.Tow || p.kind == PlaceKind.Insurer;
-            TalkPage(p, said, null, rows, tow && towStep > 0 ? S.FindCar(towCarId) : null, null, false);
+            TalkPage(p, said, note, rows, tow && towStep > 0 ? S.FindCar(towCarId) : shown, null, false);
+        }
+
+        /// <summary>A line of the table for a place without nodes; {words} from the pairs given, then the usual ones.</summary>
+        string Line(Place p, OwnedCar car, string key, params string[] pairs)
+        {
+            string t = PhoneTexts.Get(p, key, S.day);
+            for (int i = 0; i + 1 < pairs.Length; i += 2) t = t.Replace("{" + pairs[i] + "}", pairs[i + 1]);
+            return PhoneTalk.Fill(new Talk { s = S, place = p, car = car }, t);
+        }
+
+        /// <summary>A cab to this place's counter and home again, as the cab company sells it.</summary>
+        void CabOption(List<PhoneOption> o, Place p, string page)
+        {
+            string no = HomeCalls.TaxiRefusal(S);
+            o.Add(new PhoneOption(Line(p, null, "other.cab"), no != null ? null : (UnityEngine.Events.UnityAction)(() => TalkCab(p, page)),
+                no != null ? no.ToUpperInvariant() : MenuKit.Money(HomeCalls.TaxiReturnFare) + " FARE  ·  ONE BLOCK"));
+        }
+
+        /// <summary>The numbers without nodes. Nothing is asked whose answer never changes (HOW DO I PAY? DO I NEED A SLOT?): it
+        /// is in the line they open with, or it is gone.</summary>
+        List<PhoneOption> OtherOptions(Place p, out string said, out string note, out OwnedCar car)
+        {
+            note = null;
+            car = null;
+            var o = new List<PhoneOption>();
+            switch (p.kind)
+            {
+                case PlaceKind.Junkyard:
+                {
+                    said = "";
+                    if (YardHoldPicking) return YardHoldPickOptions();
+                    var held = Junkyard.Held(S);
+                    int n = S.junkyard != null ? S.junkyard.Count : 0;
+                    said = held != null ? Line(p, null, "yard.held", "held", YardHoldLine(held)) : Line(p, null, n > 0 ? "yard.hello" : "yard.empty", "parts", n.ToString());
+                    if (n > 0 && held == null)
+                    {
+                        var bits = new List<string>();
+                        for (int sh = 0; sh < Junkyard.ShelfNames.Length; sh++) bits.Add(Junkyard.ShelfNames[sh].ToLowerInvariant() + " " + Junkyard.OnShelf(S, (Junkyard.Shelf)sh).Count);
+                        note = Line(p, null, "yard.racks", "racks", string.Join(", ", bits.ToArray()));
+                    }
+                    YardHoldOptions(o);
+                    if (held != null && o.Count > 1) o.RemoveAt(0);   // (what they are holding is what they open with)
+                    if (!ShopTalk.AnswersNow(S, p)) { said = Line(p, null, "shop.closed"); note = null; o.Clear(); }
+                    CabOption(o, p, "junkyard");
+                    return o;
+                }
+                case PlaceKind.Paint:
+                {
+                    car = CarWhere.FirstAt(S, p);
+                    bool here = car != null;
+                    var job = here ? CarWhere.AwayJob(S, car) : null;
+                    var about = car ?? S.ActiveCar;
+                    said = !ShopTalk.AnswersNow(S, p) ? Line(p, about, "shop.closed")
+                         : job != null ? Line(p, car, "paint.working")
+                         : here ? Line(p, car, "paint.here") : Line(p, about, "paint.hello", "paint", MenuKit.Money(Paint.Cost(about)));
+                    if (job == null)
+                    {
+                        CabOption(o, p, "paint");
+                        var on = here ? car : S.ActiveCar;
+                        if (on != null && HomeCalls.TowRefusal(S, on, here ? "" : p.id) == null)
+                            o.Add(new PhoneOption(Line(p, on, here ? "ask.towhome" : "paint.truck"), () => TalkTruck(on, here ? "" : p.id), HomeCalls.TowName + "  ·  " + MenuKit.Money(HomeCalls.TowFee)));
+                    }
+                    return o;
+                }
+                case PlaceKind.Paper:
+                {
+                    int n = S.newspaper != null ? S.newspaper.Count : 0;
+                    said = Line(p, null, n > 0 ? "paper.hello" : "paper.empty", "cars", n == 1 ? "one car" : n + " cars");
+                    o.Add(new PhoneOption(Line(p, null, "paper.desk"), () => { buyTarget = null; PhoneDoor("market"); }));
+                    for (int i = 0; i < n && o.Count < PhoneTalk.MaxAnswers; i++)
+                    {
+                        var ad = S.newspaper[i];
+                        o.Add(new PhoneOption(Line(p, null, "paper.see", "ad", ad.displayName), () => { buyTarget = ad; phoneDoor = "market"; tab = "buy"; Rebuild(); }, MenuKit.Money(ad.price)));
+                    }
+                    return o;
+                }
+                case PlaceKind.Club:
+                {
+                    var c = p.club;
+                    var st = Clubs.StandingOf(S, c);
+                    bool member = Clubs.IsMember(S, c), asked = st != null && st.invited;
+                    said = Line(p, null, member ? "club.member" : asked ? "club.invited" : c.elite ? "club.elite" : "club.hello", "rank", Clubs.PlayerRank(S, c).ToString());
+                    note = Line(p, null, "club.when", "meet", PhoneTalk.Title(c.MeetWhen), "race", PhoneTalk.Title(c.RaceWhen), "where", PhoneTalk.Title(CarMeets.PlaceName), "rule", c.rule.ToLowerInvariant());
+                    if (!member && asked)
+                    {
+                        string no = Clubs.JoinRefusal(S, c);
+                        o.Add(new PhoneOption(Line(p, null, "club.yes"), no != null ? null : (UnityEngine.Events.UnityAction)(() =>
+                        {
+                            string line = Clubs.Join(S, c);
+                            LifeSimManager.Save();
+                            Rebuild();
+                            Toast(line);
+                        }), no != null ? no.ToUpperInvariant() : null));
+                    }
+                    o.Add(new PhoneOption(Line(p, null, "club.page"), () => { clubView = c.id; confirmLeaveClub = false; PhoneDoor("club"); }));
+                    return o;
+                }
+                default:
+                    said = PhoneGreeting(p);
+                    return PhoneOptions(p);
+            }
+        }
+
+        /// <summary>The truck's own number, with the car and the place already said: one press sends it.</summary>
+        void TalkTruck(OwnedCar car, string dest)
+        {
+            towCarId = car.id;
+            towDest = dest;
+            towStep = 2;
+            phonePlace = "tow";
+            phoneFrom = "";
+            phoneSaid = "";
+            phoneOptPage = 0;
+            TalkDrop();
+            Rebuild();
+        }
+
+        void DialOther(string id)
+        {
+            TalkDrop();
+            phonePlace = id; phoneFrom = ""; towStep = 0; towDoneCar = ""; phoneSaid = ""; phoneOptPage = 0;
+            Rebuild();
         }
 
         /// <summary>The player says it: its effect, then the page again, or the call it leads to.</summary>
@@ -84,18 +209,10 @@ namespace PSXRacing.LifeSim
             LifeSimManager.Save();
             string door = t.door;
             t.door = null;
-            if (door == "cab") { TalkCab(t.place); return; }
+            if (door == "cab") { TalkCab(t.place, CarWhere.PageOf(t.place)); return; }
             if (door != null && door.StartsWith("tow", System.StringComparison.Ordinal))
             {
-                towCarId = t.car.id;
-                towDest = door == "tow:home" ? "" : t.place.id;
-                towStep = 2;
-                phonePlace = "tow";
-                phoneFrom = "";
-                phoneSaid = "";
-                phoneOptPage = 0;
-                TalkDrop();
-                Rebuild();
+                TalkTruck(t.car, door == "tow:home" ? "" : t.place.id);
                 return;
             }
             if (!on) { PhoneHangUp(); return; }
@@ -103,9 +220,9 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>The cab to the place this call is with, as the cab company's own number does it.</summary>
-        void TalkCab(Place place)
+        void TalkCab(Place place, string page)
         {
-            string page = CarWhere.PageOf(place), err = HomeCalls.TaxiToPlace(S, place, page);
+            string err = HomeCalls.TaxiToPlace(S, place, page);
             if (err != null) { Rebuild(); Toast(err.ToUpperInvariant()); return; }
             LifeSimManager.Save();
             HomeCalls.TaxiPlaceId = place.id;
@@ -604,11 +721,7 @@ namespace PSXRacing.LifeSim
                 var k = order[firstCard + c];
                 bool now = k.rank >= 50;
                 var b = CdButton("Btn_phone_" + k.place.id, x, y, g.cellW, TileH, now ? CdAmberBg : CdPressBg, () =>
-                {
-                    TalkDrop();
-                    phonePlace = k.place.id; phoneFrom = ""; towStep = 0; towDoneCar = ""; phoneSaid = ""; phoneOptPage = 0;
-                    Rebuild();
-                });
+                    DialOther(k.place.id));
                 float d = Mathf.Min(TileH - 24f, 44f);
                 CdGlyph(b.transform, PlaceIcon(k.place.kind), l + 12f, -(TileH - d) * 0.5f, d, now ? MenuKit.Accent : new Color(0.80f, 0.80f, 0.82f, 1f));
                 float tx = l + 12f + d + 12f, tw = g.cellW - d - 36f, line = Mathf.Min(30f, TileH * 0.46f), cy = -(TileH - 2f * line) * 0.5f;

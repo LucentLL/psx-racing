@@ -147,6 +147,28 @@ ask.lot = What's on the lot this week?
 
 dealer/shop.lot = {lot} Come by for a test drive. The coffee is free.
 
+# ---------------------------------------------------------------- THE OTHER NUMBERS
+other.cab = Take a cab over there.
+yard.hello = {place}. I've got {parts} parts pulled today. Cash at the counter, no returns, no whining.
+yard.empty = {place}. Nothing pulled today. Come walk the rows and bring your own tools.
+yard.held = {place}. Yeah, I've got your name on it. {held}
+yard.racks = On the racks: {racks}. The rest is still bolted to a car.
+paint.hello = {place}. {paint} for your {car}, any color on the chart, and it's back the next morning.
+paint.here = {place}. Your {car} is sitting out front. Come pick a color, or come get it.
+paint.working = {place}. Your {car} is in the booth. It's dry {when}. Don't touch it before then.
+paint.truck = Send the tow truck for my {car}.
+paper.hello = {place}, classifieds. We have {cars} in this week. Which one do you want to see?
+paper.empty = {place}, classifieds. No cars this week. Try us next week.
+paper.desk = Read me all the ads.
+paper.see = I want to see the {ad}.
+club.hello = {place}. We don't sign people up over the phone. Come to a meet and let us look at your car.
+club.elite = {place}. If you have to ask, the answer is no.
+club.invited = {place}. We've seen you drive. Are you in or not?
+club.member = {place}. You're number {rank} on the board. Somebody behind you wants that.
+club.when = They meet {meet} at {where} and race {race}. The rule: {rule}.
+club.yes = I'm in.
+club.page = Show me the board and the races.
+
 # ---------------------------------------------------------------- THE JOBS: how he says it, and what he calls it
 find.more = The rest is on the sheet.
 find.urgent = I wouldn't drive it like that.
