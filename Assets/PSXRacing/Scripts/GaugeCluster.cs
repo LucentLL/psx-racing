@@ -1299,7 +1299,7 @@ namespace PSXRacing
             {
                 tach.SetValue(hideGauges ? 0f : rpm);
                 bool mark = LaunchGrid.Mark(out float lo, out float hi) && !hideGauges;
-                tach.SetMark(mark, lo, hi);
+                (tach as Dial)?.SetMark(mark, lo, hi);
             }
             // No speedometer dial in the cockpit — the LCD below is the
             // speedometer there.
