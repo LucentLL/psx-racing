@@ -93,8 +93,8 @@ namespace PSXRacing.EditorTools
         ///   cost@spots@hours@ways@sizes      what UpCost measures, at drive5 (Tryon), shops (Independence Boulevard) or fwy (I-77 beside Uptown)
         ///   arrive@views@hours               the drive toward Uptown where a tile takes a tower over from its far copy, night and day:
         ///     up_arrN_HOUR_STATE_WHAT_TAG    one place, one tower, drawn by its tile (WHAT = tile) and by its far copy (far). The difference is
-        ///                                    what jumps in the drive. STATE on = the look, plainfar = the look on the tile alone, off = without it
-        ///     up_arrN_HOUR_STATEfK_TAG       ten frames a tenth of a second apart at 60 mph over that line; "late" = the tile stands up in frame 3
+        ///                                    what jumps in the drive. farold = the far copy before its cure. STATE on = the look, off = without it
+        ///     up_arrN_HOUR_STATEfK_TAG       (STATEoldfK: with the far copies before their cure) ten frames a tenth of a second apart at 60 mph over that line; "late" = the tile stands up in frame 3
         ///                                    and fades in over half a second (night only)
         /// The log says where in the picture the tower stands (BOX). arrive.py reads both.</summary>
         public static void RunUptownWhole()
@@ -123,6 +123,20 @@ namespace PSXRacing.EditorTools
                 typeof(CityWorld).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(world, null);
                 typeof(CityWorld).GetMethod("EnsureInit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(world, null);   // (it waits for the first tile it builds itself)
                 if (world.Skyline == null || world.Proxies == null || world.Far == null) throw new System.Exception("the far copies are not there");
+                // the far skyline before its cure stands ready beside the new one (farcopies-1225; a branch without it has one skyline only)
+                var skyNew = world.Skyline; CitySkyline skyOld = null; var cures = new[] { "SameWalls", "SameFlats" }.Select(x => typeof(CitySkyline).GetField(x)).Where(x => x != null).ToArray();
+                if (cures.Length > 0)
+                {
+                    var matFor = typeof(CityWorld).GetMethod("MatFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic); foreach (var x in cures) x.SetValue(null, false);
+                    try { skyOld = CitySkyline.Create(world.transform, map, CityWorld.SharedTrims, slot => (Material)matFor.Invoke(world, new object[] { slot })); } finally { foreach (var x in cures) x.SetValue(null, true); }
+                    skyOld.gameObject.SetActive(false); Say($"the far skyline: {skyOld.Triangles} triangles before its cure, {skyNew.Triangles} now");
+                }
+                void Sky(bool old)
+                {
+                    var s = old && skyOld != null ? skyOld : skyNew; if (world.Skyline == s) return; typeof(CityWorld).GetProperty("Skyline").SetValue(world, s);
+                    skyNew.gameObject.SetActive(s == skyNew); skyOld.gameObject.SetActive(s == skyOld); s.LiveVersion++; UpLook(); world.RefreshSkyline(cam);
+                }
+                upSky = Sky;
                 CarLights.OccAsync = false; CarLights.ToolOccSnap = true; StreetLights.N4ToolEdit = true; wasFar = cam.farClipPlane;
                 const int Ring = 4; cam.farClipPlane = Ring * CityMeshes.TileSize - 12f;   // (CityWorld.RingFarM with a bake)
                 cam.aspect = float.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_W") ?? "1916", I) / float.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_H") ?? "1027", I);   // (as the picture: BOX asks it)
@@ -207,7 +221,12 @@ namespace PSXRacing.EditorTools
                         // the line where a tile's walls give way to the far copy, as PSX/Lit has it
                         At(TimeOfDay.Night); cam.transform.position = new Vector3(from.x, 250f, from.y); world.RefreshSkyline(cam); float line = Mathf.Min(Shader.GetGlobalFloat("_PSXFogNear"), cam.farClipPlane * 0.997f - 30f);
                         Say($"a tile hands its walls over {line:0} m from the eye");
-                        bool There(Vector2 p) => File.Exists(CityTileCache.PathOf(bake, Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize)));
+                        if (Env("BOX", "") != "")   // PSX_UP_BOX=x0,z0,x1,z1: these tiles of the bake stand once and for all places
+                        {
+                            var q = Env("BOX", "").Split(',').Select(k => int.Parse(k, I)).ToArray(); few = new HashSet<Vector2Int>();
+                            for (int z = q[1]; z <= q[3]; z++) for (int x = q[0]; x <= q[2]; x++) if (File.Exists(CityTileCache.PathOf(bake, x, z))) few.Add(new Vector2Int(x, z));
+                        }
+                        bool There(Vector2 p) { int x = Mathf.FloorToInt(p.x / CityMeshes.TileSize), z = Mathf.FloorToInt(p.y / CityMeshes.TileSize); return few != null ? few.Contains(new Vector2Int(x, z)) : File.Exists(CityTileCache.PathOf(bake, x, z)); }
                         var tried = new List<(float cos, CityMap.Footprint f, int tower, Vector2 p, Vector2 t, string road)>();
                         foreach (var f in map.footprints)
                         {
@@ -255,16 +274,23 @@ namespace PSXRacing.EditorTools
                             foreach (var h in hours)
                             {
                                 int hour = HourOf(h); bool night = TimeOfDay.At(hour).lightsOn;
-                                foreach (var state in new[] { "on", "plainfar", "off" })
+                                foreach (var state in new[] { "on", "off" })
                                 {
-                                    void Dress() { UptownFacades.Look = state != "off"; At(hour); if (state == "plainfar") UptownWear.DressFar(world, false, null); }
+                                    Sky(false); UptownFacades.Look = state == "on"; At(hour);
                                     // one place, 70 m past the line: all of the tower is the tile's; then its tile's walls away, and the far copy stands there
-                                    Dress(); Eye(near, rot, hour, true); Shot($"arr{v}_{h}_{state}_tile", near, rot);
-                                    float x0 = 1f, x1 = 0f, y0 = 1f, y1 = 0f; foreach (var c in x.f.pts) foreach (float hy in new[] { foot + 45f, foot + x.f.h }) { var s = cam.WorldToViewportPoint(new Vector3(c.x, hy, c.y)); x0 = Mathf.Min(x0, s.x); x1 = Mathf.Max(x1, s.x); y0 = Mathf.Min(y0, s.y); y1 = Mathf.Max(y1, s.y); }
+                                    Eye(near, rot, hour, true); Shot($"arr{v}_{h}_{state}_tile", near, rot);
+                                    float x0 = 1f, x1 = 0f, y0 = 1f, y1 = 0f; foreach (var c in x.f.pts) foreach (float hy in new[] { foot + 10f, foot + x.f.h }) { var s = cam.WorldToViewportPoint(new Vector3(c.x, hy, c.y)); x0 = Mathf.Min(x0, s.x); x1 = Mathf.Max(x1, s.x); y0 = Mathf.Min(y0, s.y); y1 = Mathf.Max(y1, s.y); }
                                     if (state == "on") Say(string.Format(I, "BOX arr{0}_{1} {2:0.0000} {3:0.0000} {4:0.0000} {5:0.0000}", v, h, x0, 1f - y1, x1, 1f - y0));
-                                    walls.enabled = false; Share(0f, false); world.RefreshSkyline(cam); Shot($"arr{v}_{h}_{state}_far", near, rot); walls.enabled = true; Share(1f, true); world.RefreshSkyline(cam);
-                                    if (!night || state == "plainfar") continue;
-                                    for (int n = 0; n < 10; n++) { var at = eye + go3 * (2.6822f * n); Eye(at, rot, hour, n == 0); Shot($"arr{v}_{h}_{state}f{n}", at, rot); }
+                                    walls.enabled = false; Share(0f, false); world.RefreshSkyline(cam); Shot($"arr{v}_{h}_{state}_far", near, rot);
+                                    if (skyOld != null) { Sky(true); world.Skyline.LiveVersion++; world.RefreshSkyline(cam); Shot($"arr{v}_{h}_{state}_farold", near, rot); Sky(false); }
+                                    walls.enabled = true; Share(1f, true); world.RefreshSkyline(cam);
+                                    if (!night) continue;
+                                    foreach (bool old in skyOld != null ? new[] { false, true } : new[] { false })
+                                    {
+                                        if (state == "off" && !old && skyOld != null) continue;   // (without the look: the game as it is)
+                                        Sky(old); for (int n = 0; n < 10; n++) { var at = eye + go3 * (2.6822f * n); Eye(at, rot, hour, n == 0); Shot($"arr{v}_{h}_{state}{(old ? "old" : "")}f{n}", at, rot); }
+                                    }
+                                    Sky(false);
                                     if (state != "on") continue;
                                     // ...and a tile that comes late: the far copy alone, the tile up in frame 3, whole half a second later
                                     for (int n = 0; n < 10; n++) { var at = near + go3 * (2.6822f * n); Share(Mathf.Clamp01((n - 3) * 0.2f), true); Eye(at, rot, hour, n == 0); Shot($"arr{v}_{h}_latef{n}", at, rot); }
@@ -281,7 +307,7 @@ namespace PSXRacing.EditorTools
             }
             catch (System.OperationCanceledException ex) { log.Append(ex.Message + "\n"); code = 7; }
             catch (System.Exception ex) { log.Append("UPTOWN FAILED " + ex + "\n"); Debug.LogException(ex); code = 1; }
-            finally { RaceHandoff.WeatherOverride = -1; hmTreesHidden = false; Save(); Debug.Log("[Uptown]\n" + log); }
+            finally { upSky = null; RaceHandoff.WeatherOverride = -1; hmTreesHidden = false; Save(); Debug.Log("[Uptown]\n" + log); }
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
     }
