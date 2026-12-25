@@ -28,6 +28,8 @@ namespace PSXRacing.EditorTools
     ///   PSX_HB_POSE = names of the poses to take (all when empty), PSX_HB_LATE = those also taken at the hours after the first; PSX_HB_COST=0: no price
     ///   PSX_HB_SWITCH=relief   OLD / NEW is the LAB row "hdrelief" (HDRelief.On), the buildings as PSX_BLDGMAT says; a SPOT then also has
     ///                    "down" (the road from the driver's eye, 7 m ahead) and "curb" (the curb and the walk beside the car)
+    ///   PSX_HB_BRICK = "id|lat|lon|brickold, bricknew or paint[|radius];..."  the front wall of the nearest such house that faces southeast: w03 w10 w30
+    ///   "bar" in PSX_HB_POSE: a SPOT's nearest concrete barrier from 4 m; hours also "morning" (sun 24 degrees up) and "sunset" (7)
     ///   PSX_HB_DUMP=1   the building sets as Unity imported and compressed them, back as PNG (Screenshots/hdbldg/imported)
     /// Output Screenshots/hdbldg/&lt;id&gt;_&lt;pose&gt;_&lt;hour&gt;_&lt;OLD|NEW&gt;.png and hdbldg_log.txt.
     ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunHdBldg   (PSX_PROFILE=PC, PSX_HD=1, PSX_TEX=enhanced)
@@ -97,7 +99,7 @@ namespace PSXRacing.EditorTools
                     if (car != null) car.TeleportTo(at - Vector3.up * 0.8f, Quaternion.identity);   // (its own body is not drawn)
                     foreach (var h in hours)
                     {
-                        int hour = HourOf(h);
+                        int hour = h == "sunset" ? TimeOfDay.Sunset : h == "morning" ? TimeOfDay.Morning : HourOf(h);
                         RaceHandoff.CalendarDay = 0;
                         TimeOfDay.Apply(hour, sun);
                         var globals = Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
@@ -117,12 +119,13 @@ namespace PSXRacing.EditorTools
                 }
 
                 // (the first hour at every place, then the later hours: a run cut short still has seen every wall by day)
-                // (relief: every place OFF as the last player had it, then every place ON with the green-down maps turned, as a build with the row on has them)
+                // (relief: OFF as the last player had it, ON with the green-down maps turned, as a build with the row on has them; the first hour
+                // OFF, ON, the later hours ON, OFF: whole pairs early, and the maps imported again only twice)
                 int hp = allHours.Length > 1 ? 2 : 1;
                 for (int pass = 0; pass < hp * (relief ? 2 : 1); pass++)
                 {
-                hours = pass % hp == 0 ? allHours.Take(1).ToArray() : allHours.Skip(1).ToArray();
-                if (relief) { sides = new[] { pass >= hp }; if (pass % hp == 0) Say(HDReliefMaps.Turn(pass >= hp)); }
+                hours = (relief ? pass < 2 : pass == 0) ? allHours.Take(1).ToArray() : allHours.Skip(1).ToArray();
+                if (relief) { bool on = pass == 1 || pass == 2; if (pass != 2) Say(HDReliefMaps.Turn(on)); sides = new[] { on }; }
                 // ---- a row of houses from the lane: one house at 10, 20 and 40 m (the nearest the street allows), and the row behind it
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_STREET") ?? "").Split(';'))
                 {
@@ -180,10 +183,42 @@ namespace PSXRacing.EditorTools
                     if (p[3] != "road") { float br = float.Parse(p[3], I) * Mathf.Deg2Rad; var want = new Vector3(Mathf.Sin(br), 0f, Mathf.Cos(br)); if (Vector3.Dot(want, fw) < 0f) fw = -fw; }
                     Vector3 eye = new Vector3(q.x, e.YAt(s) + 1.2f, q.y) + Vector3.Cross(Vector3.up, fw) * (e.width * 0.25f);
                     Quaternion Turn(float deg, float up) => Quaternion.LookRotation(Quaternion.AngleAxis(deg, Vector3.up) * fw * 30f + Vector3.up * up);
-                    Say($"{p[0]}: '{e.name}' cls {e.cls} eye ({eye.x:0.0}, {eye.y:0.0}, {eye.z:0.0}) {LatLonOf(eye.x, eye.z)}");
-                    Place(p[0], eye, new List<(string, Vector3, Quaternion)> { ("ahead", eye, Turn(0f, 1.2f)), ("right", eye, Turn(38f, 2f)), ("left", eye, Turn(-38f, 2f)),
-                        ("down", eye, Quaternion.LookRotation(fw * 7f - Vector3.up * 1.2f)), ("curb", eye, Quaternion.LookRotation(Quaternion.AngleAxis(52f, Vector3.up) * fw * (e.width * .25f + 1.5f) - Vector3.up * 1.1f)) }, first);
+                    Say($"{p[0]}: '{e.name}' cls {e.cls} {CityMeshes.SurfaceOf(e, false)} heading {Mathf.Repeat(Mathf.Atan2(fw.x, fw.z) * Mathf.Rad2Deg, 360f):0} eye ({eye.x:0.0}, {eye.y:0.0}, {eye.z:0.0}) {LatLonOf(eye.x, eye.z)}");
+                    var seat = new List<(string, Vector3, Quaternion)> { ("ahead", eye, Turn(0f, 1.2f)), ("right", eye, Turn(38f, 2f)), ("left", eye, Turn(-38f, 2f)),
+                        ("down", eye, Quaternion.LookRotation(fw * 7f - Vector3.up * 1.2f)), ("curb", eye, Quaternion.LookRotation(Quaternion.AngleAxis(52f, Vector3.up) * fw * (e.width * .25f + 1.5f) - Vector3.up * 1.1f)) };
+                    if (Has(only, "bar"))
+                    {
+                        // "bar": the nearest concrete barrier, the eye 4 m from it, looking along it a little
+                        world.EnsureRing(eye, ring); float bd = 60f * 60f; Vector3 bv = Vector3.zero;
+                        foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude))
+                            if (mf.name == "Barriers" && mf.sharedMesh != null) foreach (var v in mf.sharedMesh.vertices) { var w = mf.transform.TransformPoint(v); var d = w - eye; if (Mathf.Abs(d.y) > 2.5f) continue; d.y = 0f; if (d.sqrMagnitude < bd) { bd = d.sqrMagnitude; bv = w; } }
+                        if (bd < 60f * 60f) { var d = bv - eye; d.y = 0f; float far = d.magnitude; d /= Mathf.Max(far, .01f); var be = new Vector3(bv.x, eye.y, bv.z) - d * Mathf.Min(4f, far); seat.Add(("bar", be, Quaternion.LookRotation(Quaternion.AngleAxis(40f, Vector3.up) * d * 5f - Vector3.up * .8f))); Say($"{p[0]}: a barrier {far:0.0} m from the eye"); }
+                        else Say($"{p[0]}: no barrier within 60 m");
+                    }
+                    Place(p[0], eye, seat, first);
                     first = false;
+                }
+                // ---- a brick house's front wall, facing where the sun comes from in the morning and at noon (relief is seen in raking light)
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_BRICK") ?? "").Split(';'))
+                {
+                    var p = item.Split('|');
+                    if (p.Length < 4) continue;
+                    var used = new HashSet<Vector2>(); var sunSide = new Vector2(Mathf.Sin(2.36f), Mathf.Cos(2.36f)); Vector2 hc = Vector2.zero, fn = Vector2.zero, ft = Vector2.zero; float hd = 0f, hw = 0f; string kind = ""; bool ok = false;
+                    for (int k = 0; k < 60 && !ok; k++)
+                    {
+                        if (!HmPickHouse(map, LL(double.Parse(p[1], I), double.Parse(p[2], I)), p.Length > 4 ? float.Parse(p[4], I) : 1500f, p[3], used, out hc, out fn, out ft, out hd, out hw, out kind)) break;
+                        used.Add(hc); ok = Vector2.Dot(fn, sunSide) > .75f;
+                    }
+                    if (!ok) { Say($"{p[0]}: no '{p[3]}' house that faces southeast ({used.Count} looked at)"); continue; }
+                    Vector2 mid = hc + fn * hd; float gw = CityElevation.GroundY(map, mid.x + fn.x * .5f, mid.y + fn.y * .5f);
+                    var poses = new List<(string, Vector3, Quaternion)>();
+                    foreach (float m in new[] { 3f, 10f, 30f })
+                    {
+                        var q = mid + fn * m + ft * (m * .2f); var eye = new Vector3(q.x, CityElevation.GroundY(map, q.x, q.y) + 1.4f, q.y);
+                        poses.Add(($"w{m:00}", eye, Quaternion.LookRotation(new Vector3(mid.x, gw + 1.5f, mid.y) - eye)));
+                    }
+                    Say($"{p[0]}: {p[3]} house, {kind}, {LatLonOf(hc.x, hc.y)}, its front faces {Mathf.Repeat(Mathf.Atan2(fn.x, fn.y) * Mathf.Rad2Deg, 360f):0} deg, {hw * 2f:0.0} m wide, the {used.Count}. looked at");
+                    Place(p[0], poses[1].Item2, poses, false);
                 }
                 // ---- a church, from the nearest street
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_CHURCH") ?? "").Split(';'))
