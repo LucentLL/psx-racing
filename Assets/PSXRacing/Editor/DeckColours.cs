@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
     ///   belt   the same loss, the shader left alone with it
     ///   new    KeepOwn on: every colour of the deck's faces must be the pack's
     /// It counts what each face is told to be, on the mesh the renderer draws, and photographs it if there is a card.
-    ///   PSX_DL_PACK a build's CityTiles folder; PSX_DL_DECK way (255159816: 7 LEVELS, UPTOWN); PSX_DL_OUT folder; PSX_DL_TAG; PSX_DL_STATES; PSX_DL_HOURS "night,noon"
+    ///   PSX_DL_PACK a build's CityTiles folder (PSX_DL_PACK2 a second one, for the states named "new@2"); PSX_DL_DECK way (255159816: 7 LEVELS, UPTOWN); PSX_DL_OUT folder; PSX_DL_TAG; PSX_DL_STATES; PSX_DL_HOURS "night,noon"
     ///   PSX_PROFILE=PC PSX_HD=1 PSX_CAR_HD=1 PSX_TEX=enhanced, no PSX_CITY_ / PSX_DECK_ switch (the pack would be refused)
     ///   Unity -batchmode [-nographics: the count alone] -executeMethod PSXRacing.EditorTools.DeckColours.Run   (no -quit)
     /// </summary>
@@ -38,12 +38,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 CityMeshes.PlayerViewForTools = true;
-                string pack = Env("PSX_DL_PACK"), own = CityTileCache.EditorFingerprint != null ? CityTileCache.EditorFingerprint() : null;
-                var m = CityTileCache.Manifest.Load(pack) ?? throw new System.Exception("no pack at " + pack);
-                System.Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", pack);
-                CityTileCache.EditorFingerprint = () => m.fingerprint; CityTileCache.Enabled = CityTileCache.Force = true; CityTileCache.Reset();
-                bool on = CityTileCache.On; Say((on ? "tiles read: " : "NO PACK: ") + CityTileCache.Why); if (!on) throw new System.Exception("the pack was refused");
-                CityTileCache.EditorFingerprint = () => own;
+                Pack(Env("PSX_DL_PACK"));
                 foreach (var lt in new[] { LogType.Log, LogType.Warning, LogType.Error, LogType.Assert }) Application.SetStackTraceLogType(lt, StackTraceLogType.None);
                 if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) CityMeshTrees.Enabled = false;
                 EditorSceneManager.OpenScene(EditorBuildSettings.scenes[TrackCatalog.SceneIndex(TrackCatalog.IndexOf("Charlotte"))].path);
@@ -52,6 +47,16 @@ namespace PSXRacing.EditorTools
                 EditorApplication.playModeStateChanged += OnState; EditorApplication.EnterPlaymode();
             }
             catch (System.Exception e) { Debug.LogException(e); Fail(e.Message); Finish(); }
+        }
+        /// <summary>Another build's tiles, taken as this one's while they are opened (RaceStartCheck's way); the heights keep this project's own stamp.</summary>
+        internal static void Pack(string pack)
+        {
+            string own = CityTileCache.EditorFingerprint != null ? CityTileCache.EditorFingerprint() : null;
+            var m = CityTileCache.Manifest.Load(pack) ?? throw new System.Exception("no pack at " + pack);
+            System.Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", pack);
+            CityTileCache.EditorFingerprint = () => m.fingerprint; CityTileCache.Enabled = CityTileCache.Force = true; CityTileCache.Reset();
+            bool on = CityTileCache.On; Say((on ? "tiles read: " : "NO PACK: ") + CityTileCache.Why); CityTileCache.EditorFingerprint = () => own;
+            if (!on) throw new System.Exception("the pack was refused");
         }
         static void OnState(PlayModeStateChange s)
         {
@@ -92,20 +97,25 @@ namespace PSXRacing.EditorTools
             var mid = d.W3(0f, 0f, 0f); int tx = Mathf.FloorToInt(mid.x / CityMeshes.TileSize), tz = Mathf.FloorToInt(mid.z / CityMeshes.TileSize);
             DeckColours.Say($"deck {way} ({d.Label}), tile {tx},{tz}; car at {at}");
             string plain = null;
-            foreach (var state in DeckColours.Env("PSX_DL_STATES", "plain,old,belt,new").Split(','))
+            foreach (var word in DeckColours.Env("PSX_DL_STATES", "plain,old,belt,new").Split(','))
             {
+                // ("new@2": the same out of PSX_DL_PACK2, from there on)
+                string state = word.Split('@')[0], name = word.Replace('@', '_');
+                if (word.EndsWith("@2") && CityTileCache.Dir != DeckColours.Env("PSX_DL_PACK2")) { world.DropAll(); DeckColours.Pack(DeckColours.Env("PSX_DL_PACK2")); plain = null; }
                 AsphaltRoads.KeepOwn = state == "new" || state == "plain"; AsphaltLook.On = state != "plain";
                 rb.isKinematic = true; car.TeleportTo(at, rot);
                 world.DropAll(); yield return null; world.EnsureRing(at, 1); world.EnsureRing(mid, 1);
-                Transform roads = null; float t1 = Time.realtimeSinceStartup; int was = -1; float still = t1;
-                while (Time.realtimeSinceStartup - t1 < 240f)
+                // (stood, and - with the road ages on - its lanes numbered: a worker's job, seconds behind the tile)
+                Transform roads = null; float t1 = Time.realtimeSinceStartup; bool there = false;
+                while (Time.realtimeSinceStartup - t1 < 60f && !there)
                 {
                     var tile = world.transform.Find("Tile_" + tx + "_" + tz); roads = tile != null ? tile.Find("Roads") : null;
-                    if (AsphaltRoads.Tiles != was) { was = AsphaltRoads.Tiles; still = Time.realtimeSinceStartup; }
-                    if (roads != null && Time.realtimeSinceStartup - still > (state == "plain" ? 1f : 6f) && (state == "plain" || roads.GetComponent<AsphaltRoadStream>() != null)) break;
-                    yield return null;
+                    there = roads != null && (state == "plain" || Numbered(roads));
+                    if (!there) yield return new WaitForSecondsRealtime(0.5f);
                 }
                 if (roads == null) { DeckColours.Fail(state + ": the deck's tile never stood"); continue; }
+                DeckColours.Say($"  {name}: ready after {Time.realtimeSinceStartup - t1:0.0} s");
+                if (!there) { DeckColours.Fail($"{state}: the lanes never got their numbers (asked for {roads.GetComponent<AsphaltRoadStream>() != null}, {AsphaltRoads.Tiles} tiles have them, {AsphaltRoads.Changed} changed)"); Count(roads, state, out _, out _, out _); continue; }
                 string hash = Count(roads, state, out var mesh, out int slot, out int lost);
                 if (state == "plain") plain = hash;
                 if (state == "new" && plain != null) { if (hash == plain) DeckColours.Say("PASS new: every face of the deck has the pack's own colour"); else DeckColours.Fail("new: the deck's colours are not the pack's"); }
@@ -115,9 +125,20 @@ namespace PSXRacing.EditorTools
                     var c = mesh.colors32; foreach (int v in mesh.GetTriangles(slot)) if (c[v].a == 255) c[v].a = 10;
                     mesh.colors32 = c;
                 }
-                if (Card) yield return Shots(d, car, rb, state, world);
+                if (Card) yield return Shots(d, car, rb, name, world);
             }
             DeckColours.Finish();
+        }
+
+        static bool Numbered(Transform roads)
+        {
+            var second = roads.GetComponent<MeshRenderer>().additionalVertexStreams; var mesh = roads.GetComponent<MeshFilter>().sharedMesh;
+            var c = second != null ? second.colors32 : mesh.colors32; if (c.Length == 0) return false;
+            // (any lane of the tile: they are all written in one go, and a two-lane street alone may have found no road)
+            var mats = roads.GetComponent<MeshRenderer>().sharedMaterials;
+            for (int s = 0; s < mesh.subMeshCount && s < mats.Length; s++)
+                if (mats[s] != null && mats[s].shader.name != "PSX/DeckRoom") foreach (int v in mesh.GetTriangles(s)) if (c[v].a < 128) return true;
+            return false;
         }
 
         /// <summary>What the faces of the deck's slot are told to be, on the mesh the renderer draws (its second stream first, if it has one), and the colours of every other slot.</summary>
@@ -153,6 +174,7 @@ namespace PSXRacing.EditorTools
                 if (chase != null) chase.enabled = true; rb.isKinematic = false; for (int i = 0; i < 90; i++) yield return new WaitForFixedUpdate();
                 for (int i = 0; i < 60; i++) yield return null;
                 yield return One(cam, world, $"{state}_{hour}_1_chase");
+                if (chase != null) { chase.enabled = false; cam.transform.position += car.transform.forward * 24f; for (int i = 0; i < 15; i++) yield return null; yield return One(cam, world, $"{state}_{hour}_1b_his_place"); }
                 // the deck seen from the street beside it, then inside: an aisle and the stalls
                 if (chase != null) chase.enabled = false; rb.isKinematic = true;
                 float xi = d.x0 + 3f, hz = d.hv * 0.5f; Vector2 E = d.EntryP, nL = d.EntryN; var dr = E + nL * (d.driveLen + 4f);
