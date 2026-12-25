@@ -125,9 +125,26 @@ namespace PSXRacing.EditorTools
                     var e = map.edges[ei]; var tw = map.edges[twi]; Two(e, s, true, out float ye, out float ne); Two(e, s, false, out float ye0, out _); Two(tw, ts, true, out float yt, out float nt); Two(tw, ts, false, out float yt0, out _); var tp = tw.PointAt(ts); var tt = tw.TangentAt(ts); n++;
                     o.Append(string.Format(inv, "{0}\t{1}\t{2:0.00}\t{3}\t{4:0.00}\t{5:0.00}\t{6:0.00}\t{7:0.00}\t", r, ei, s, twi, ts, w, gap, d)).Append(string.Join("\t", new[] { ye, ne, ye0, yt, nt, yt0, p.x, p.y, pn.x, pn.y, tp.x, tp.y, -tt.y, tt.x }.Select(F))).Append('\t').Append(e.name).Append('\n');
                 }, 0.5f, 40f);
-                File.WriteAllText(Path.Combine(dir, "seamlines_" + tag + ".tsv"), o.ToString()); Console.WriteLine($"[SL] {tag} {n} stations"); }
+                File.WriteAllText(Path.Combine(dir, "seamlines_" + tag + ".tsv"), o.ToString()); Console.WriteLine($"[SL] {tag} {n} stations"); foreach (var q in (FcEnv("PSX_SL_TELL") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) Console.WriteLine("[AE] " + CityMeshes.AeTell(int.Parse(q))); }
             }
             catch (Exception ex) { Debug.LogError("[SL] FAILED " + ex); code = 1; }
+            UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+        /// <summary>Every metre where two halves stand too near for a strip -> tight_TAG.tsv (the moves of PSX_CITY_HALVESAPART -> halves_TAG.tsv). No tiles.</summary>
+        public static void TightScan()
+        {
+            var inv = CultureInfo.InvariantCulture; int code = 0; string dir = FcEnv("PSX_BW_DIR"), tag = FcEnv("PSX_BW_TAG") ?? "x"; var go = new GameObject("ts");
+            try
+            {
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var trims = world.NodeTrims; var o = new StringBuilder("e\ts\ttw\tts\tgap\tD\tx\tz\tlen\ta\tb\tarmsa\tarmsb\tpatcha\tpatchb\ttrima\ttrimb\tplus\tminus\ttplus\ttminus\tname\n"); int n = 0;
+                CityMeshes.AsTightScan(map, float.TryParse(FcEnv("PSX_TS_UNDER"), NumberStyles.Float, inv, out float un) ? un : 0.6f, (e, s, tw, ts, gap, D) =>
+                {
+                    n++; var p = e.PointAt(s); LineModel.Extents(e, s, out float em, out float ep); LineModel.Extents(tw, ts, out float tm, out float tp);
+                    o.Append(string.Format(inv, "{0}\t{1:0.00}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.0}\t{7:0.0}\t{8:0.0}\t{9}\t{10}\t{11}\t{12}\t{13}\t{14}\t{15:0.0}\t{16:0.0}\t{17:0.00}\t{18:0.00}\t{19:0.00}\t{20:0.00}\t{21}\n", e.index, s, tw.index, ts, gap, D, p.x, p.y, e.length, e.a, e.b, map.nodeEdges[e.a].Count, map.nodeEdges[e.b].Count, CityMeshes.AsHasPatch(map, e.a) ? 1 : 0, CityMeshes.AsHasPatch(map, e.b) ? 1 : 0, trims.TrimAt(e, e.a), trims.TrimAt(e, e.b), ep, em, tp, tm, e.name));
+                });
+                File.WriteAllText(Path.Combine(dir, "tight_" + tag + ".tsv"), o.ToString()); if (LineModel.HaTell != null) File.WriteAllLines(Path.Combine(dir, "halves_" + tag + ".tsv"), LineModel.HaTell); Console.WriteLine($"[TS] {n} metres too near, {LineModel.HaPlaces} places moved apart");
+            }
+            catch (Exception ex) { Debug.LogError("[TS] FAILED " + ex); code = 1; }
             UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
         /// <summary>The coordinator's check of 12-25, every half metre of every row, on the finished tile with the switch on: where the island lies across the pair, the lines
