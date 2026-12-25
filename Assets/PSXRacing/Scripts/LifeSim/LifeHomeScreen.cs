@@ -1469,6 +1469,13 @@ namespace PSXRacing.LifeSim
                             (S.debugMode ? "  ·  DEBUG" : "");
             healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + " (" + LifeRules.HealthLabel(S.health) + ")" +
                               "   REP " + Mathf.RoundToInt(S.streetRep) + " (" + LifeRules.StreetTier(S.streetRep).name + ")";
+            // On a 4:3 screen the two lines run into each other when both are long ("AFTERNOON  ·  56F" and "INNER CIRCLE",
+            // 2026-12-25): the words in brackets go, the health's first.
+            float headRoom = ((RectTransform)canvas.transform).rect.width - 60f - 24f;
+            if (dateText.preferredWidth + healthText.preferredWidth > headRoom)
+                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   REP " + Mathf.RoundToInt(S.streetRep) + " (" + LifeRules.StreetTier(S.streetRep).name + ")";
+            if (dateText.preferredWidth + healthText.preferredWidth > headRoom)
+                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   REP " + Mathf.RoundToInt(S.streetRep);
 
             // The turntable is off unless the page about to be built asks for
             // it. Rebuild destroys the RawImage that was showing it, so a viewer
