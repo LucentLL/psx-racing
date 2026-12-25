@@ -41,6 +41,11 @@ namespace PSXRacing.EditorTools
             /// <summary>A last word on a material of the room, by its pack name.</summary>
             public System.Action<Material> tune;
             public readonly List<Light> lamps = new List<Light>();
+            /// <summary>Lit only while the day is baked: the sky in a window the shell keeps shut.</summary>
+            public readonly List<Light> dayLamps = new List<Light>();
+            /// <summary>What no camera of the pages can see is left out of the saved room (<see cref="LeaveOut"/>). Not for a room with windows: the
+            /// picture its paint mirrors is taken again when the street outside changes, and wants every wall.</summary>
+            public bool leaveOut;
             /// <summary>Standing there for the bake only: the pieces are thin and end where they meet, and the white sky came in at every seam.</summary>
             public readonly List<GameObject> blocks = new List<GameObject>();
 
@@ -377,10 +382,10 @@ namespace PSXRacing.EditorTools
             RenderSettings.fog = false;
 
             RenderSettings.ambientLight = Color.white;
-            foreach (var l in plan.lamps) l.enabled = false;
+            foreach (var l in plan.lamps) l.enabled = plan.dayLamps.Contains(l);
             var day = Bake(rs, dir, "day", out var dayAt);
             RenderSettings.ambientLight = Color.black;
-            foreach (var l in plan.lamps) l.enabled = true;
+            foreach (var l in plan.lamps) l.enabled = !plan.dayLamps.Contains(l);
             var lamp = Bake(rs, dir, "lamp", out var lampAt);
             int moved = 0;
             foreach (var r in rs) if (!Skip(r) && (dayAt[r].index != lampAt[r].index || (dayAt[r].st - lampAt[r].st).sqrMagnitude > 1e-8f)) moved++;
@@ -394,12 +399,55 @@ namespace PSXRacing.EditorTools
             // ---- the panoramas: pictures, so they want the graphics card (the bake does not: run Build with -nographics, then Panos) ----
             bool card = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
             if (card) Panoramas(plan, made, dir);
+            if (plan.leaveOut) LeaveOut(made);
             string path = $"{Res}/{name}.prefab";
             PrefabUtility.SaveAsPrefabAsset(made.gameObject, path);
             AssetDatabase.SaveAssets();
             Report(name, path);
             if (!card) Debug.Log($"[EnvRooms] {name}: no graphics card in this run; EnvRoomBuilder.Panos takes its panoramas");
             Debug.Log($"[EnvRooms] {name} BUILT in {(System.DateTime.Now - t0).TotalMinutes:F1} min");
+        }
+
+        /// <summary>
+        /// Leaves out every triangle no camera of the pages can see. The camera stands still on one line behind the car (CarViewer.PlaceRoomCamera)
+        /// and the car turns, so the far side of a parked car, the backs of the columns and all that lies behind the camera are never drawn; the
+        /// floor's mirror looks from the same places under the floor. Done last: the light and the picture the paint mirrors had all of it.
+        /// </summary>
+        static void LeaveOut(EnvRoom room)
+        {
+            const float Side = 50f;   // (the widest stage sees 37 degrees to each side)
+            var turn = Quaternion.Euler(room.camPitch, room.camYaw, 0f); var flat = Quaternion.Euler(0f, room.camYaw, 0f) * Vector3.forward;
+            var eyes = new List<Vector3>();
+            foreach (float d in new[] { 3f, 5f, 7f, room.camBack }) foreach (float h in new[] { 0.45f, 1.1f })
+            { var e = Vector3.up * h + turn * new Vector3(0f, 0f, -d); eyes.Add(e); eyes.Add(new Vector3(e.x, -e.y, e.z)); }
+            long before = 0, after = 0;
+            foreach (var r in room.GetComponentsInChildren<MeshRenderer>())
+            {
+                var m = r.GetComponent<MeshFilter>().sharedMesh; var mat = r.sharedMaterial;
+                var tri = m.triangles; before += tri.Length / 3;
+                if (IsSky(mat) || IsGlass(mat) || (mat.HasProperty("_Cull") && mat.GetFloat("_Cull") < 0.5f)) { after += tri.Length / 3; continue; }
+                var v = m.vertices; var keep = new List<int>(tri.Length);
+                for (int i = 0; i + 2 < tri.Length; i += 3)
+                {
+                    Vector3 a = v[tri[i]], b = v[tri[i + 1]], c = v[tri[i + 2]], n = Vector3.Cross(b - a, c - a).normalized, mid = (a + b + c) / 3f;
+                    bool seen = false;
+                    foreach (var e in eyes)
+                    {
+                        if (Vector3.Dot(n, (e - mid).normalized) < -0.03f && Vector3.Dot(n, (e - a).normalized) < -0.03f) continue;
+                        // beside or behind the view with all three corners on one side of it
+                        bool In(Vector3 p) { var q = p - e; q.y = 0f; return Vector3.Angle(flat, q) < Side; }
+                        float Which(Vector3 p) { var q = p - e; return Mathf.Sign(flat.z * q.x - flat.x * q.z); }
+                        if (In(a) || In(b) || In(c) || In(mid) || Which(a) != Which(b) || Which(b) != Which(c)) { seen = true; break; }
+                    }
+                    if (seen) { keep.Add(tri[i]); keep.Add(tri[i + 1]); keep.Add(tri[i + 2]); }
+                }
+                if (keep.Count == 0) { Object.DestroyImmediate(r.gameObject); continue; }
+                after += keep.Count / 3;
+                if (keep.Count == tri.Length) continue;
+                m.SetTriangles(keep, 0); MeshUtility.Optimize(m); m.RecalculateBounds(); EditorUtility.SetDirty(m);
+            }
+            room.floors = room.floors.Where(f => f != null).ToArray();
+            Debug.Log($"[EnvRooms] {room.room}: {before - after} of {before} triangles no camera sees, left out");
         }
 
         /// <summary>The street's pictures as a build reads them (Resources/EnvRooms/street_[set]_[season]_[hour]), from the ones staged in Own: a

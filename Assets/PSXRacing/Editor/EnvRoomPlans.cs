@@ -138,6 +138,49 @@ namespace PSXRacing.EditorTools
             return go;
         }
 
+        /// <summary>
+        /// A shop light of the nineties: a plain white channel with two bare tubes under it, hung on two short chains (or flat on the ceiling
+        /// when <paramref name="drop"/> is 0). It throws its light down and, bare as it is, to both sides. <paramref name="y"/> is the ceiling.
+        /// </summary>
+        static void Tubes(Plan p, float x, float y, float z, float length, bool alongX, float drop, Color light, float power, float side, bool burns = true)
+        {
+            var white = Own("LampWhite", null, new Color(0.80f, 0.80f, 0.76f), 0.35f); var steel = Own("LampChain", null, new Color(0.30f, 0.30f, 0.31f), 0.4f);
+            var tube = burns ? Own("Tube", null, new Color(0.9f, 0.9f, 0.86f), 0.3f, 0f, 2f) : Own("TubeDead", null, new Color(0.62f, 0.62f, 0.60f), 0.3f);
+            float yaw = alongX ? 90f : 0f; Vector3 along = alongX ? Vector3.right : Vector3.forward, across = alongX ? Vector3.forward : Vector3.right;
+            var at = new Vector3(x, y - drop - 0.03f, z);
+            void Small(GameObject g) => Light(g, 0.15f);
+            Small(p.Box("Lamp channel", white, at, new Vector3(0.13f, 0.055f, length), yaw));
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Small(p.Box("Lamp end", white, at + along * (s * (length * 0.5f - 0.012f)) + Vector3.down * 0.05f, new Vector3(0.13f, 0.05f, 0.024f), yaw));
+                Small(Cyl(p, "Lamp tube", tube, at + across * (s * 0.036f) + Vector3.down * 0.052f - along * (length * 0.5f - 0.025f), 0.0185f, length - 0.05f, along));
+                if (drop > 0.02f) Small(p.Box("Lamp chain", steel, at + along * (s * length * 0.32f) + Vector3.up * (drop * 0.5f + 0.025f), new Vector3(0.008f, drop, 0.008f), yaw));
+            }
+            if (!burns) return;
+            var low = at + Vector3.down * 0.085f;
+            p.Lamp(low, alongX ? new Vector2(length, 0.12f) : new Vector2(0.12f, length), light, power);
+            foreach (float s in new[] { -1f, 1f }) if (side > 0f) p.Lamp(at + across * (s * 0.075f) + Vector3.down * 0.05f, new Vector2(length, 0.05f), light, side, across * s);
+        }
+
+        /// <summary>A wall card with a hole in it, one piece: middle, size, the hole's corners from the wall's middle. Faces -z as a card does.</summary>
+        static GameObject Holed(Plan p, string name, Material m, Vector3 at, Vector2 size, Vector2 a, Vector2 b)
+        {
+            var go = p.Card(name, m, at, size, 0f);
+            var xs = new[] { -size.x * 0.5f, a.x, b.x, size.x * 0.5f }; var ys = new[] { -size.y * 0.5f, a.y, b.y, size.y * 0.5f };
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            foreach (float y in ys) foreach (float x in xs) { v.Add(new Vector3(x, y, 0f)); uv.Add(new Vector2(x / size.x + 0.5f, y / size.y + 0.5f)); }
+            for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++)
+            {
+                if (i == 1 && j == 1) continue;
+                int k = j * 4 + i; t.AddRange(new[] { k, k + 4, k + 5, k, k + 5, k + 1 });
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetUVs(1, uv); mesh.SetTriangles(t, 0);
+            mesh.SetNormals(Enumerable.Repeat(Vector3.back, v.Count).ToArray()); mesh.SetTangents(Enumerable.Repeat(new Vector4(1, 0, 0, -1), v.Count).ToArray());
+            mesh.RecalculateBounds(); go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            return go;
+        }
+
         /// <summary>A 55 gallon drum: the body, its two rolled ribs, the rim and the bungs.</summary>
         static void Drum(Plan p, Material body, Material dark, float x, float z)
         {
@@ -484,7 +527,7 @@ namespace PSXRacing.EditorTools
             r.boxMin = new Vector3(-14f, 0f, -11f); r.boxMax = new Vector3(16f, 3.4f, 19f);
             r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 3.4f;
             r.camYaw = -35f; r.camPitch = 5.0f; r.fov = 32f; r.camBack = 8.6f; r.lookUp = 0.16f;
-            r.wins = null; r.lampsByDay = 1f; r.expose = 0.46f;
+            r.wins = null; r.lampsByDay = 1f; r.expose = 0.50f; p.leaveOut = true;
             p.Shell(new Vector3(-14.02f, -0.05f, -11.02f), new Vector3(16.02f, 3.42f, 19.02f));
 
             p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(1f, 0f, 4f), new Vector2(30f, 30f), 0f, 90f, new Vector2(6f, 6f));
@@ -520,22 +563,17 @@ namespace PSXRacing.EditorTools
             Parked(p, "pony_coupe_96", 0f, 15.9f, -1f);
 
             // tubes: a row over each lane, one in seven dead
-            for (int i = 0; i < 5; i++) for (int k = 0; k < 4; k++) p.Put("Service/Lamp_01", -10.6f + i * 5.6f, 3.4f, -8f + k * 7.2f, 0f, 1f, new Vector3(0.8f, 0.35f, 1f), 0f, 0f);
-            var tube = new Color(0.94f, 1f, 0.95f);
+            var tube = new Color(0.94f, 1f, 0.93f);
             for (int i = 0; i < 5; i++)
                 for (int k = 0; k < 4; k++)
-                    if ((i * 4 + k) % 7 != 5)
-                    {
-                        p.Lamp(new Vector3(-10.6f + i * 5.6f, 3.04f, -8f + k * 7.2f), new Vector2(2.3f, 0.2f), tube, 6f);
-                        p.Lamp(new Vector3(-10.6f + i * 5.6f, 3.14f, -8f + k * 7.2f), new Vector2(2.3f, 0.2f), tube, 1.1f, Vector3.up);
-                    }
+                    Tubes(p, -10.6f + i * 5.6f, 3.4f, -8f + k * 7.2f, 2.44f, true, 0.16f, tube, 9f, 5f, (i * 4 + k) % 7 != 5);
 
             p.tune = m =>
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.58f, 0.58f, 0.57f)); m.SetFloat("_MirrorK", 0.75f); m.SetFloat("_MirrorBlur", 2.6f); m.SetFloat("_Gloss", 0.62f); m.SetFloat("_MetalOn", 0f); Wear(m, "floor_garage", -14f, -11f, 30f, 30f); }
                 if (m.name.StartsWith("Ceiling")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.12f); m.SetColor("_Color", new Color(1.25f, 1.25f, 1.22f)); m.SetFloat("_Fill", 0.10f); }
                 if (m.name.StartsWith("Pillar") || m.name.StartsWith("Wall_02")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.18f); m.SetFloat("_Fill", 0.05f); }
-                if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(1.9f, 2.12f, 1.80f, 1f)); m.SetFloat("_EmitDown", 1f); }
+                if (m.name == "Tube") m.SetVector("_EmitColor", new Vector4(2.0f, 2.2f, 1.86f, 1f));
             };
         }
 
@@ -551,7 +589,7 @@ namespace PSXRacing.EditorTools
             r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 7.2f; r.lookUp = 0.16f;
             r.winN = Vector3.forward; r.winU = Vector3.right; r.winD = -4.45f;
             r.wins = new[] { new Vector4(-3.9f, 0f, 3.9f, 2.3f) };
-            r.lampsByDay = 0.6f;
+            r.lampsByDay = 0.6f; r.expose = 0.86f;
             // the houses across from him stand in the door; a bulb over it outside
             r.streetTurn = -27f; r.outLamp = new Vector4(0f, 2.65f, -4.95f, 4.5f);
             r.outLampCol = new Color(1f, 0.80f, 0.55f); r.outGround = new Color(0.54f, 0.53f, 0.505f, 0f); r.outGroundY = -0.03f;
@@ -563,8 +601,22 @@ namespace PSXRacing.EditorTools
             p.Card("Ceiling board", paint, new Vector3(0f, 2.75f, -0.15f), new Vector2(8.4f, 8.5f), 0f, -90f);
             // walls: the back, both sides, and the frame of the big door
             // (painted board, one piece a wall: the pack's wall panels met with a step in the light)
-            var wall = Own("WallPaint", "wall_home", new Color(0.80f, 0.80f, 0.79f), 0.14f); var trimW = Own("TrimWhite", null, new Color(0.70f, 0.69f, 0.65f), 0.3f);
-            p.Card("Wall back", wall, new Vector3(0f, 1.375f, 4.1f), new Vector2(8.4f, 2.75f), 0f);
+            var wall = Own("WallPaint", "wall_home", new Color(0.97f, 0.97f, 0.96f), 0.14f); var trimW = Own("TrimWhite", null, new Color(0.70f, 0.69f, 0.65f), 0.3f);
+            // the back wall and its one window: the neighbour's trees in it, a deep sill, a sash bar
+            var w0 = new Vector2(-3.28f, 1.34f); var w1 = new Vector2(-2.28f, 2.16f);
+            Holed(p, "Wall back", wall, new Vector3(0f, 1.375f, 4.1f), new Vector2(8.4f, 2.75f), w0 - Vector2.up * 1.375f, w1 - Vector2.up * 1.375f);
+            {
+                Vector2 c = (w0 + w1) * 0.5f, s = w1 - w0;
+                foreach (float e in new[] { -1f, 1f })
+                {
+                    p.Box("Window reveal", trimW, new Vector3(c.x + e * (s.x * 0.5f + 0.01f), c.y, 4.16f), new Vector3(0.02f, s.y, 0.12f)); p.Box("Window reveal", trimW, new Vector3(c.x, c.y + e * (s.y * 0.5f + 0.01f), 4.16f), new Vector3(s.x, 0.02f, 0.12f));
+                    p.Box("Window trim", trimW, new Vector3(c.x + e * (s.x * 0.5f + 0.045f), c.y, 4.088f), new Vector3(0.09f, s.y + 0.18f, 0.024f));
+                    p.Box("Window sash", trimW, new Vector3(c.x + e * (s.x * 0.5f - 0.02f), c.y, 4.17f), new Vector3(0.04f, s.y, 0.03f)); p.Box("Window sash", trimW, new Vector3(c.x, c.y + e * (s.y * 0.5f - 0.02f), 4.17f), new Vector3(s.x, 0.04f, 0.03f));
+                }
+                p.Box("Window trim", trimW, new Vector3(c.x, w1.y + 0.045f, 4.088f), new Vector3(s.x, 0.09f, 0.024f)); p.Box("Window sill", trimW, new Vector3(c.x, w0.y - 0.015f, 4.055f), new Vector3(s.x + 0.24f, 0.03f, 0.13f));
+                p.Box("Window sash", trimW, new Vector3(c.x, c.y, 4.165f), new Vector3(s.x, 0.035f, 0.035f)); p.Box("Window sash", trimW, new Vector3(c.x, c.y, 4.17f), new Vector3(0.018f, s.y, 0.02f));
+                p.Lamp(new Vector3(c.x, c.y, 4.07f), s - Vector2.one * 0.08f, new Color(0.90f, 0.96f, 1f), 3.2f, Vector3.back); p.dayLamps.Add(p.lamps[p.lamps.Count - 1]);
+            }
             p.Card("Wall left", wall, new Vector3(-4.2f, 1.375f, -0.15f), new Vector2(8.5f, 2.75f), -90f);
             p.Card("Wall right", wall, new Vector3(4.2f, 1.375f, -0.15f), new Vector2(8.5f, 2.75f), 90f);
             foreach (var (y, h) in new[] { (0.055f, 0.11f), (2.715f, 0.07f) })
@@ -610,12 +662,10 @@ namespace PSXRacing.EditorTools
             p.Box("House step", Own("StepConcrete", null, new Color(0.34f, 0.335f, 0.32f), 0.15f), new Vector3(2.55f, 0.075f, 3.86f), new Vector3(1.2f, 0.15f, 0.46f));
             // where the breakers are
             p.Box("Breaker box", tin, new Vector3(-4.17f, 1.45f, 3.05f), new Vector3(0.06f, 0.56f, 0.36f));
-            P(p, "Lamp_01", -1.7f, 2.75f, 0.3f, 90f, 0.8f, 0.2f, 1f);
-            P(p, "Lamp_01", 1.7f, 2.75f, 0.3f, 90f, 0.8f, 0.2f, 1f);
-            var tube = new Color(1f, 0.99f, 0.93f);
-            p.Lamp(new Vector3(-1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
-            p.Lamp(new Vector3(1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
-            foreach (float x in new[] { -1.7f, 1.7f }) p.Lamp(new Vector3(x, 2.63f, 0.3f), new Vector2(0.24f, 2.3f), tube, 1.6f, Vector3.up);
+            // two shop lights over the car, a third over the bench
+            var tube = new Color(0.98f, 1f, 0.90f);
+            foreach (float x in new[] { -1.8f, 1.8f }) Tubes(p, x, 2.75f, 0.2f, 2.44f, false, 0.10f, tube, 9f, 6f);
+            Tubes(p, -0.65f, 2.75f, 3.35f, 1.22f, true, 0.10f, tube, 9f, 6f);
             var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
             p.Box("Pegboard back", frame, new Vector3(-0.65f, 1.80f, 4.08f), new Vector3(2.44f, 1.24f, 0.02f));
             p.Card("Sign pegboard", Own("Pegboard", "pegboard", Color.white, 0.15f), new Vector3(-0.65f, 1.80f, 4.06f), new Vector2(2.4f, 1.2f), 0f);
@@ -628,7 +678,7 @@ namespace PSXRacing.EditorTools
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.66f, 0.65f, 0.62f)); m.SetFloat("_MirrorK", 0.45f); m.SetFloat("_MirrorBlur", 3.8f); m.SetFloat("_Gloss", 0.38f); m.SetFloat("_MetalOn", 0f); Wear(m, "floor_home", -4.2f, -4.4f, 8.4f, 8.5f); }
                 if (m.name == "CeilingPaint") m.SetFloat("_Fill", 0.14f);
                 if (m.name == "DrivePaved") m.SetFloat("_Outside", 1f);
-                if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.12f, 1.88f, 1f)); m.SetFloat("_EmitDown", 1f); }
+                if (m.name == "Tube") m.SetVector("_EmitColor", new Vector4(2.05f, 2.15f, 1.84f, 1f));
             };
         }
     }
