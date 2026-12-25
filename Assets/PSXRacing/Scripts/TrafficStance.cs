@@ -63,6 +63,9 @@ namespace PSXRacing
         /// <summary>A hind axle's own travel (m): the pack's rig is one stiff piece, tractor and trailer.</summary>
         const float ExtraTravelM = 0.14f;
         const float MaxSteerDeg = 32f, SteerFollow = 8f;
+        /// <summary>The cosine of the furthest a car turns in one step (15 deg). Beyond it the city has turned it about on the spot, and what
+        /// its left front wheel stood on is where its right hind one is now.</summary>
+        const float AboutCos = 0.966f;
 
         readonly Transform shell;
         readonly Quaternion shellRest;
@@ -214,7 +217,7 @@ namespace PSXRacing
         /// </summary>
         public float Stand(Vector3 at, Vector3 head, Vector3 lane, float grade, float bank, float lift, float halfRoad, float lat, float dt, bool jumped, int every, out Quaternion rot)
         {
-            if (jumped) have = false;
+            if (jumped || have && Vector3.Dot(head, lineHead) < AboutCos) have = false;
             var right = new Vector3(head.z, 0f, -head.x);
             Steer(at, head, dt, every);
             if (have)

@@ -6,7 +6,7 @@ namespace PSXRacing.EditorTools
     /// ALL FOUR WHEELS OF A TRAFFIC CAR ON THE ROAD AT EVERY DISTANCE, AND NO DROP AS HE COMES NEAR (2026-12-25, traffic4; the owner:
     /// "I keep seeing traffic cars driving on two wheels, then the drop on four wheels as I approach").
     ///
-    /// TrafficStance on real colliders: eleven roads (<see cref="TrafficStanceDrive"/>), the player from 290 m and more to alongside at 100 mph,
+    /// TrafficStance on real colliders: twelve roads (<see cref="TrafficStanceDrive"/>), the player from 290 m and more to alongside at 100 mph,
     /// through both distances where the car's rays are cast less often (120 and 260 m) and the one where its far level takes over (80 m).
     /// Fails on a wheel more than 2 cm off the road, near level or far, and on more than one degree of roll or pitch in one step.
     /// The body as it stood before 12-25 fails it: a street's climb ending in a junction, the lean at the far level's swap, a ramp over the lane,
@@ -40,7 +40,7 @@ namespace PSXRacing.EditorTools
                     Transform shell = StanceShell(r, swap, out tyre); car = shell.gameObject;
                     var stance = TrafficStance.For(shell);
                     Check(stance != null, "a shell with four wheels has a stance"); if (stance == null) return;
-                    float mps = k == TrafficStanceDrive.Road.GradeBreak || k == TrafficStanceDrive.Road.Slant || k == TrafficStanceDrive.Road.CornerCut || k == TrafficStanceDrive.Road.Ledge ? 13f : k == TrafficStanceDrive.Road.Bank ? 17f : 27f;
+                    float mps = k == TrafficStanceDrive.Road.GradeBreak || k == TrafficStanceDrive.Road.Slant || k == TrafficStanceDrive.Road.CornerCut || k == TrafficStanceDrive.Road.Ledge || k == TrafficStanceDrive.Road.Turnabout ? 13f : k == TrafficStanceDrive.Road.Bank ? 17f : 27f;
                     var o = drive.Drive(stance, shell, r, mps, 44.7f, 2.5f, d => d > swap);
                     string what = TrafficStanceDrive.Names[(int)k];
                     Check(o.steps > 200 && o.gap < StanceGapM, what + ": every wheel within 2 cm of the road", o.ToString());

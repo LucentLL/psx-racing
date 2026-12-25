@@ -14,12 +14,12 @@ namespace PSXRacing.EditorTools
     public sealed class TrafficStanceDrive
     {
         public const float Step = 1f / 60f, Lat = 1.83f;
-        public enum Road { Crown, CrownLaneChange, Bank, GradeBreak, Slant, Joint, Gutter, RampOver, Crest, CornerCut, Ledge }
+        public enum Road { Crown, CrownLaneChange, Bank, GradeBreak, Slant, Joint, Gutter, RampOver, Crest, CornerCut, Ledge, Turnabout }
         public static readonly string[] Names =
         {
             "crowned 2 %", "a lane change over the crown", "a bend banked 12 %", "a street's climb ends in a junction", "a junction met at a slant",
             "a bridge joint of 1.5 cm", "the right wheels in an 8 % gutter pan", "a ramp 1 m over the lane's edge", "a crest of 600 m radius",
-            "a corner cut: the right wheels over the pavement's edge", "a street that steps up 45 cm, the grass still under it",
+            "a corner cut: the right wheels over the pavement's edge", "a street that steps up 45 cm, the grass still under it", "a turn on the spot at a street's end, on a slope of 6 %",
         };
         public readonly Road road;
         public TrafficStanceDrive(Road r) { road = r; }
@@ -70,6 +70,7 @@ namespace PSXRacing.EditorTools
                 case Road.Crest: return -Mathf.Max(0f, Mathf.Abs(s - 130f) < 40f ? (s - 90f) * (s - 90f) / 1200f : s < 90f ? 0f : 80f * 80f / 1200f + (s - 170f) * 80f / 600f);
                 case Road.CornerCut: return OffRoad(s, lat) && s < CutGrassTo ? CutGrass : 0f;
                 case Road.Ledge: return LedgeUp * Mathf.Clamp01((s - LedgeS) * 2f);
+                case Road.Turnabout: return 0.06f * s - 0.02f * Mathf.Abs(lat);
                 default: return 0f;
             }
         }
@@ -77,6 +78,9 @@ namespace PSXRacing.EditorTools
         /// car is on the upper road, not on the ground it hides.</summary>
         public const float LedgeS = 110f, LedgeUp = 0.45f, LedgeBlindM = 10f;
         bool Blind(float s) => road == Road.Ledge && s > LedgeS - 8f && s < LedgeS + LedgeBlindM;
+        /// <summary>The car faces the other way from here on, from one step to the next (the city's turn at a street's end has next to no
+        /// length); the last metres before it the lane's line knows nothing of the slope.</summary>
+        public const float AboutS = 130f, AboutFlatM = 15f;
         /// <summary>Where the right wheels leave the pavement: over grass drawn 1.5 cm lower as far as <see cref="CutGrassTo"/>, then over
         /// nothing at all (a bridge's edge). The lane's line passes over it all 16 cm up, as it does over the city's corners.</summary>
         public const float CutS0 = 90f, CutS1 = 170f, CutGrassTo = 130f, CutLat = 2f, CutGrass = -0.015f, CutLine = 0.16f;
@@ -141,6 +145,7 @@ namespace PSXRacing.EditorTools
                 // it rises off the road on the way in and stays up: the turn's straight line
                 y = CutLine * Smooth((s - 60f) / 25f); grade = CutLine * (Smooth((s - 58.5f) / 25f) - Smooth((s - 61.5f) / 25f)) / 3f;
             }
+            else if (road == Road.Turnabout) { y = 0.06f * s; grade = s > AboutS - AboutFlatM && s < AboutS ? 0f : 0.06f; }
             else if (road == Road.Crest) { y = Height(s, 0f); grade = (Height(s + 1.5f, 0f) - Height(s - 1.5f, 0f)) / 3f; }
             else if (road == Road.GradeBreak)
             {
@@ -172,7 +177,7 @@ namespace PSXRacing.EditorTools
             for (Transform t; (t = shell.Find("WheelX" + hind.Count)) != null;) hind.Add(t);
             var gapWas = new float[4]; float pitchWas = 0f, rollWas = 0f, bodyWas = 0f, yWas = 0f; bool have = false, farWas = false;
             long rays0 = TrafficStance.Rays;
-            float lat = Lat, middle = 0.5f * Length;
+            float lat = Lat, middle = 0.5f * Length; bool about = false;
             for (float s = 20f; s < Length - 20f; s += mps * Step)
             {
                 float latV = 0f;
@@ -185,6 +190,8 @@ namespace PSXRacing.EditorTools
                 Line(s, out float y, out float grade);
                 var head = new Vector3(hx * mps + hz * latV, 0f, hz * mps - hx * latV).normalized;
                 var at = new Vector3(cx + hz * lat, up + y, cz - hx * lat);
+                bool flip = road == Road.Turnabout && s >= AboutS && !about; about |= flip;
+                if (about) { head *= -1f; grade = -grade; }
                 float dist = Mathf.Abs(middle - s) / mps * (mps + player);
                 TrafficStance.HoldEye(at + head * dist, 60f);
                 at.y = stance.Stand(at, head, head, grade, 0f, 0f, float.PositiveInfinity, 0f, Step, !have, TrafficStance.Every(dist * dist), out Quaternion rot);
@@ -197,7 +204,7 @@ namespace PSXRacing.EditorTools
                 {
                     float g = Sole(at, rot, far ? rest[i] : w[i].localPosition, r);
                     if (Mathf.Abs(g) > o.gap && !Blind(s)) { o.gap = Mathf.Abs(g); o.at = $"worst at {dist:0} m"; }
-                    if (have) worst = Mathf.Max(worst, Mathf.Abs(g - gapWas[i]));
+                    if (have && !flip) worst = Mathf.Max(worst, Mathf.Abs(g - gapWas[i]));
                     gapWas[i] = g;
                 }
                 if (!far && !Blind(s)) foreach (var h in hind) o.hind = Mathf.Max(o.hind, Mathf.Abs(Sole(at, rot, h.localPosition, r)));
@@ -205,7 +212,7 @@ namespace PSXRacing.EditorTools
                 float pitch = Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg, roll = Mathf.Asin(Mathf.Clamp(rt.y, -1f, 1f)) * Mathf.Rad2Deg;
                 Vector3 side = body.localRotation * Vector3.right;
                 float drawn = roll + (far ? 0f : Mathf.Asin(Mathf.Clamp(side.y, -1f, 1f)) * Mathf.Rad2Deg);
-                if (have && !Blind(s))
+                if (have && !Blind(s) && !flip)   // (turned about, the slope is the other way round: that is no snap)
                 {
                     o.gapJump = Mathf.Max(o.gapJump, worst);
                     o.pitch = Mathf.Max(o.pitch, Mathf.Abs(pitch - pitchWas)); o.roll = Mathf.Max(o.roll, Mathf.Abs(roll - rollWas));
