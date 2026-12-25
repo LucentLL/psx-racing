@@ -893,6 +893,7 @@ Shader "PSX/CarPaint"
                 {
                     float3 dmgCol = tex.rgb;
                     psxDentScrape = i.scrape.x;
+                    psxDentLens = step(2.99, i.scrape.y) * saturate(i.scrape.y - 3.0);
                     dmgAlive = PSXCarDamage(dmgCol, N, dmgMatte, i.bpos, i.bnrm, i.uvw.xy / i.uvw.z, _Dull);
                     if (_PSXGlsOn > 0.5)
                         PSXCarGlass2(dmgCol, N, glsFlat, glsCave, i.bpos, i.bnrm, uvD, dbx, dby, uvDx, uvDy,
@@ -1529,7 +1530,7 @@ Shader "PSX/CarPaint"
 
                 // DAMAGE-1224: what a folded bonnet opens on (its underside, the bay: CrashSource marks them 2 to 3, by the light that
                 // falls in there) is a dark gray, whatever the lacquer shows
-                float dentShut = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.0 - 6.0) : 0.0;
+                float dentShut = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.0 - 6.0) * step(i.scrape.y, 2.99) : 0.0;
                 col = lerp(col, lit * lerp(0.012, 0.10, saturate(i.scrape.y - 2.0)), dentShut);
                 emit *= 1.0 - dentShut;
 

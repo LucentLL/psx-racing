@@ -207,6 +207,23 @@ namespace PSXRacing
         public void Break(float y, float climb) { cY = y; cK = climb; cD = 0.042f * Smooth(0.34f, 0.50f, d); }
         float cY, cK, cD, two, roll;
 
+        /// <summary>How broken a headlamp there is, 0..1: the side that was struck more goes first.</summary>
+        public float Shatter(Vector3 at)
+        {
+            float worse = Mathf.Abs(P.x) > 0.2f ? Mathf.Sign(P.x) : Noise(seed * 4.7f, 0.5f, 9f) > 0.5f ? 1f : -1f;
+            return Smooth(0.38f, 0.54f, d * Mathf.Clamp01(1.5f * Across(at)) + (at.x * worse > 0f ? 0.05f : -0.05f));
+        }
+
+        /// <summary>A POP-UP LAMP IS A TIN BOX WITH A LID: behind a crushed bumper it goes back with the crash bar, and its front
+        /// sinks (12-25: at 45 mph the lids stood out in front of nothing). <paramref name="front"/>: how far ahead of the
+        /// box's rear edge, <paramref name="up"/>: 0 its floor, 1 its lid.</summary>
+        public Vector3 PopUp(Vector3 at, float front, float up)
+        {
+            if (!ends || tail || at.z * D.z > 0f) return Vector3.zero;
+            float t = Smooth(0.38f, 0.54f, d) * Across(at);
+            return D * (0.10f * t) - Vector3.up * (0.13f * t * front * up);
+        }
+
         /// <summary>How far the trunk's lid stands off the body here (a wing, a brake light goes up with it).</summary>
         public Vector3 Lift(Vector3 x)
         {

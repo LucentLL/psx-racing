@@ -34,6 +34,7 @@ float _PSXDmgSides;
 // stand where the blow put them; TEXCOORD3 has each one's rest place (xyz: the glass, the lamps, the snow and the drops
 // keep to it) and how scraped it is (w). The zone push and the zone folds below then stay out of it. 0 (unset) = before.
 float _PSXDentOn;
+static float psxDentLens = 0.0;     // DAMAGE-1224: a broken headlamp's shell, 0..1 how much of it is gone (the vertex' second number, 3 to 4)
 static float psxDentScrape = 0.0;   // the pixel's w, set by the paint's frag
 // how far a turned face is drawn by its own facet: creased steel, not a smooth cloth
 #define DENT_FACET 0.90

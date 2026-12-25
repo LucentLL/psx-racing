@@ -56,6 +56,8 @@ namespace PSXRacing
         public bool trunkCut;
         public byte[] trunk;
         public bool[] onTrunk;
+        /// <summary>...it is part of a pop-up lamp: its lid or its box.</summary>
+        public bool[] pop;
         /// <summary>The car's own opening bonnet (its points and triangles): what of the body is bonnet.</summary>
         public Vector3[] hoodPos; public int[] hoodTris;
         /// <summary>This whole mesh is 1 the bonnet, 2 none of it; 0: ask the two above.</summary>
@@ -877,6 +879,10 @@ namespace PSXRacing
             for (int c = 0; c < lens.Length; c++)
                 for (int l = 0; l < lens.Length && lens[c] && !under[c]; l++)
                     under[c] = l != c && l != most && !stiff[l] && lo[l].x < lo[c].x && hi[l].x > hi[c].x && lo[l].z < lo[c].z && hi[l].z > hi[c].z && hi[l].y > hi[c].y;
+            pop = new bool[lens.Length];
+            for (int l = 0; l < lens.Length; l++)
+                for (int c = 0; under[l] && c < lens.Length; c++)
+                    if (c != most && !stiff[c] && hi[c].x - lo[c].x < 0.45f && lo[c].x < anchor[l].x && hi[c].x > anchor[l].x && lo[c].z < anchor[l].z && hi[c].z > anchor[l].z) pop[c] = true;
             cornerAt = new int[wpos.Length];
             for (int i = 0; i < cornerAt.Length; i++)
             {
@@ -944,7 +950,7 @@ namespace PSXRacing
             for (int i = 0; i < foldA.Length; i++) if (foldRim[i]) rim[foldA[i]] = rim[foldB[i]] = true;
         }
 
-        Vector3[] lampLo, lampHi;
+        public Vector3[] lampLo, lampHi;
         /// <summary>
         /// How much a point goes in with the lamp it lies round, 0..1, fading out over the bezel (a housing that went in by places,
         /// some and some not, was torn to shreds).
@@ -1303,7 +1309,9 @@ namespace PSXRacing
             var T = s.tris; var W = s.weld; var S = s.smooth;
             if (turn.Length != n1.Length) { turn = new Vector3[n1.Length]; turnTo = new Vector3[n1.Length]; turnN = new int[n1.Length]; }
             Array.Clear(turnN, 0, turnN.Length);
-            bool Round(int w) => (s.part[w] == 2 || s.part[w] == 4) && (!folds || float.IsNaN(foldAt[w]));
+            // (and a tail that was struck: its panels stand upright and hold the horizon, a dent of half a degree drew it in rags)
+            bool back = false; if (s.trunkCut && fields != null) foreach (var f in fields) back |= f.cutLid;
+            bool Round(int w) => (s.part[w] == 2 || s.part[w] == 4 || back && s.wpos[w].z > s.trunkLine.bay + 0.20f) && (!folds || float.IsNaN(foldAt[w]));
             bool any = false;
             for (int i = 0; i < W.Length; i++)
             {
@@ -1314,7 +1322,7 @@ namespace PSXRacing
                 if (cs < -0.5f) continue;
                 turn[g] = Vector3.Cross(s.n0[g], n1[g]) / (l * (1f + cs)); turnN[g] = 1; any = true;
             }
-            for (int pass = 0; pass < 2 && any; pass++)
+            for (int pass = 0; pass < (back ? 5 : 2) && any; pass++)
             {
                 for (int g = 0; g < turn.Length; g++) if (turnN[g] != 0) { turnN[g] = 1; turnTo[g] = Vector3.zero; }
                 for (int i = 0; i + 2 < T.Length; i += 3)
@@ -1418,6 +1426,15 @@ namespace PSXRacing
                 Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]);
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && at.z * F[k].D.z < 0f) lampIn[c] += F[k].D * (0.07f * Mathf.Clamp01((F[k].d - 0.28f) / 0.22f) * F[k].Across(at));
             }
+            // HOW BROKEN A HEADLAMP IS: at 30 mph into a wall the one that got more of it has lost pieces, at 45 both are in shards
+            // (12-25: the bumper was crushed round two lamps like new; the light's own mask knows only the bulb in the middle)
+            var torn = new float[s.stiff.Length];
+            for (int c = 0; c < torn.Length; c++)
+            {
+                if (!s.lens[c] && !s.corner[c] || s.under[c]) continue;
+                Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]);
+                for (int k = 0; k < F.Length; k++) if (F[k].ends && !F[k].tail && at.z * F[k].D.z < 0f) torn[c] = Mathf.Max(torn[c], F[k].Shatter(at));
+            }
             for (int c = 0; c < stiffMove.Length; c++)
                 if (s.stiff[c])
                 {
@@ -1428,6 +1445,7 @@ namespace PSXRacing
                         float round = s.Round(s.anchor[c] + new Vector3(off, 0f, off * s.slope[c]), out int lamp);
                         for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, Vector3.zero, s.inner != null && s.inner[c] ? -1f : 1f, ref m, ref none);
                         if (s.under[c]) for (int k = 0; k < F.Length; k++) if (F[k].ends && at.z * F[k].D.z < 0f) m += F[k].D * (0.06f * Mathf.Clamp01(F[k].d / 0.12f) * F[k].Across(at));
+                        if (s.under[c]) for (int k = 0; k < F.Length; k++) m += F[k].PopUp(at, 0f, 0f);
                         if (lamp >= 0) m += lampIn[lamp] * round;
                         if (s.onTrunk[c]) for (int k = 0; k < F.Length; k++) if (F[k].cutLid) m += F[k].Lift(at);
                         return wheels.Length > 0 && Mathf.Abs(at.x) > Mathf.Abs(wheels[0].c.x) && m != Vector3.zero ? Hold(wheels, at, m) : m;      // (a marker on the wing; not the bolts of a lamp)
@@ -1480,6 +1498,9 @@ namespace PSXRacing
                         else if (m != was) hard = -1f;
                     }
                     if (s.housing[i] >= 0) m += lampIn[s.housing[i]] * s.housed[i];
+                    if (s.pop[c])
+                        for (int k = 0; k < F.Length; k++)
+                            m += F[k].PopUp(X[i], Mathf.Abs(s.wpos[i].z - (s.wpos[i].z < s.bounds.center.z ? s.lampHi[c].z : s.lampLo[c].z)), Mathf.InverseLerp(s.lampLo[c].y, s.lampHi[c].y, s.wpos[i].y));
                     if (wheels.Length > 0 && m != Vector3.zero) m = Hold(wheels, X[i], m);
                     if (trunk == 1) bare[i] = m - off;
                 }
@@ -1573,13 +1594,16 @@ namespace PSXRacing
                         t = new Vector4(t3.x, t3.y, t3.z, t.w);
                     }
                 }
-                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : s.dark[i] == 0 ? crease : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
+                V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : s.dark[i] == 0 ? crease : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
             }
             if (s.coverPos != null)
                 for (int i = 0; i < cover.Length; i++)
                 {
                     int w = s.coverNear[i];
                     cover[i] = s.coverPos[i] + (wnew[w] - s.wpos[w]);
+                    // (the clear glass over a lamp in shards is gone: no triangle of it is left)
+                    for (int c = 0; c < torn.Length; c++)
+                        if (torn[c] > 0.3f && s.coverPos[i].x * s.anchor[c].x > 0f && Mathf.Abs(s.coverPos[i].z - s.anchor[c].z) < 0.40f) { cover[i] = s.anchor[c] + back.MultiplyVector(stiffMove[c]); break; }
                     coverN[i] = s.coverNrm != null && i < s.coverNrm.Length ? s.coverNrm[i] : Vector3.up;
                 }
             // ---- what rides on it

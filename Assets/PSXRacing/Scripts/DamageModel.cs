@@ -357,7 +357,8 @@ namespace PSXRacing
                     if (d[DCover] < 0.80f || d[DHood] < 0.30f)                                  // cover; hood / latch / fender
                         AddRow(o, PanelId, 2, Mathf.Lerp(3f, 5f, d[DMag]), z, s, -1);
                     if (bumper != CrashStopGap.Bumper.Chrome && d[DBar] < 0.60f) AddRow(o, BarId, 1, BarCrushMult, z, 0, -1);
-                    if (d[DLamp] < (front ? 0.40f : 0.50f))                                    // head lamp / pop-up, or a tail lamp
+                    // (DAMAGE-1224, LAB "crashbody": from about 30 mph a tail loses one for certain)
+                    if (d[DLamp] < (front ? 0.40f : 0.50f) || !front && b >= 3 && CrashShape.On)                                    // head lamp / pop-up, or a tail lamp
                     {
                         int ls = s != 0 ? s : (d[DLamp] < (front ? 0.20f : 0.25f) ? -1 : 1);
                         AddRow(o, LampId, 1, 0f, z, ls, -1);

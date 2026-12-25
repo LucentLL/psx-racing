@@ -86,16 +86,16 @@ float GlsCut(float d, float w, float px)
 
 // A BROKEN LENS (DAMAGE-1224): one or two pieces of it are gone and the dark housing shows, the rest stands there in its own
 // color, bright along the broken edge, with a few fine cracks (a net of grey lines all over it was a giraffe's coat).
-float3 GlsLens(float3 lensC, float2 q, float seed, float front, float px, out float gone)
+float3 GlsLens(float3 lensC, float2 q, float seed, float front, float px, float much, out float gone)
 {
     float2 lc = GlsCells(q * 24.0 + seed * 3.0);
-    float v = GlsN2(q * 8.5 + float2(seed * 13.0, seed * 7.0)) + (lc.y - 0.5) * 0.34;
+    float v = GlsN2(q * 8.5 + float2(seed * 13.0, seed * 7.0)) + (lc.y - 0.5) * (front > 0.5 ? 0.62 : 0.34);      // (clear glass breaks in angular pieces)
     float w = max(0.006, px * 6.0);
-    gone = 1.0 - smoothstep(-w, w, v - 0.56);
-    float rim = saturate(1.0 - abs(v - 0.56) / 0.030) * (1.0 - gone) * saturate(0.004 / max(px, 1e-5));
+    gone = 1.0 - smoothstep(-w, w, v - much);
+    float rim = saturate(1.0 - abs(v - much) / 0.030) * (1.0 - gone) * saturate(0.004 / max(px, 1e-5));
     float crack = GlsCut(lc.x / 48.0, 0.0022, px) * step(0.45, lc.y);
     float3 c = lensC * (1.0 - 0.45 * crack) + rim * (lensC * 0.9 + 0.10);
-    float3 housing = 0.05 + (front > 0.5 ? 0.16 * GlsN2(q * 20.0) : lensC * 0.10);
+    float3 housing = front > 0.5 ? 0.018 + 0.05 * GlsN2(q * 26.0) : 0.05 + lensC * 0.10;
     return lerp(c, housing, gone);
 }
 
@@ -272,7 +272,8 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
         if (dead > 0.0)
         {
             float4 lm = tex2Dgrad(_LightMask, uv, uvx, uvy);
-            float lens = saturate(max(max(lm.r, lm.g), max(lm.b, lm.a)) * 2.5);
+            float lens = saturate(max(max(lm.r, lm.g), max(lm.b, lm.a)) * 2.5), much = 0.56;
+            if (psxDentLens > 0.02) { lens = 1.0; much = lerp(0.40, 0.76, psxDentLens); }
             if (lens > 0.02)
             {
                 float2 lq = float2(m.x, m.y);
@@ -282,7 +283,7 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
                 if (_PSXGlsEdge > 0.5)
                 {
                     float out1;
-                    albedo = lerp(albedo, GlsLens(albedo, lq, _PSXDmgB.w + (m.x < 0.0 ? 0.37 : 0.0), step(0.0, m.z), lpx, out1), lens);
+                    albedo = lerp(albedo, GlsLens(albedo, lq, _PSXDmgB.w + (m.x < 0.0 ? 0.37 : 0.0), step(0.0, m.z), lpx, much, out1), lens);
                     flat = lens * lerp(0.25, 1.0, out1);
                 }
                 else
