@@ -507,9 +507,25 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>A crash in a car's history as PC142 knows it: without the shape (CarEvent.dents came after it).</summary>
+        [System.Serializable]
+        class EventOfPC142 { public int day; public float odo; public int kind, zone1, corner1; public float dv; public int hitId, cost, who; }
+
         // ---------------------------------------------------------------
         static void TestDamageMigration()
         {
+            Line("the shape of a blow in the save (CarEvent.dents), this build -> PC142 -> this build:");
+            {
+                var now = new CarEvent { day = 7, odo = 1234.5f, kind = 0, zone1 = 1, corner1 = 2, dv = 13.3f, hitId = 4711, cost = 80, who = 1 };
+                now.dents.Add(new Dent { p = new Vector3(-0.5f, -0.1f, 2.1f), d = Vector3.back, depth = 0.4f, a = 0.4f, b = 0.46f, seed = 3f, kind = 2, tint = 0x1808080 });
+                string js = JsonUtility.ToJson(now);
+                var same = JsonUtility.FromJson<CarEvent>(js);
+                Check(same.dents.Count == 1 && same.dents[0].p == now.dents[0].p && same.dents[0].depth == 0.4f && same.dents[0].kind == 2 && same.dents[0].tint == 0x1808080, "saved and read by this build: the same shape");
+                string old = JsonUtility.ToJson(JsonUtility.FromJson<EventOfPC142>(js));
+                var back = JsonUtility.FromJson<CarEvent>(old);
+                Check(!old.Contains("dents") && back.dents != null && back.dents.Count == 0, "written once by PC142 in between: the shape is gone, the list is empty, not missing");
+                Check(back.day == 7 && back.odo == 1234.5f && back.zone1 == 1 && back.corner1 == 2 && back.dv == 13.3f && back.hitId == 4711 && back.cost == 80 && back.who == 1, "and everything else of the crash is as it was");
+            }
             Line("R1a - v26: history and stage, idempotent:");
             var s = new LifeState { saveVersion = 25, day = 30 };
             var car = new OwnedCar { id = "mig#1", specId = "", displayName = "MIG" };
