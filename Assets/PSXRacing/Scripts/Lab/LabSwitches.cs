@@ -716,10 +716,10 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "cloudsoft", group = LabGroup.World, name = "CLOUDS: ONE SOFT LIGHT", when = LabWhen.Now, pcOnly = true,
-                def = () => VolumetricClouds.SoftDefault,
-                look = "Partly cloudy, noon or sunset (CLOUDS: SLOW DRIFT must be on): each cloud has one lit side, one shaded side and a darker, level base; its lumps show in the outline only. OLD: small dark patches and lumps all over it.",
-                env = new[] { "PSX_CLOUDSOFT" }, members = new[] { "VolumetricClouds.Soft" },
+                id = "cloudwhite", group = LabGroup.World, name = "CLOUDS: WHITE, THIN EDGES", when = LabWhen.Now, pcOnly = true,
+                def = () => VolumetricClouds.WhiteDefault,
+                look = "Partly cloudy, by day (CLOUDS: SLOW DRIFT must be on): the clouds are white nearly all over, an even gray at the base only, and thin out into the blue at their edges. OLD: gray clouds with dark patches inside and a cut outline.",
+                env = new[] { "PSX_CLOUDWHITE" }, members = new[] { "VolumetricClouds.White" },
             });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
             Register(new LabRow

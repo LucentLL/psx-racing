@@ -115,6 +115,17 @@ float4 _PSXVolThin;       // x how thin the rim of a heap is (0 a shell .. 1 a s
 float4 _PSXVolSoft;       // x how much further the light goes on into the heap (0 as it was .. 1), y the mips far away, z the light from above likewise, w the fine edge's gentleness
 float4 _PSXVolBody;       // xy how far the body has slid over its field (m), z how far it has climbed, w how far (m) the billows push the place where it is read; _PSXVolBits: the billows cut out of it, likewise, w how much of the body's smallest lumps is melted together (mips)
 float4 _PSXVolBits;
+// THE SECOND STRENGTH (12-25; VolumetricClouds.White, LAB "cloudwhite", with CLOUDS THAT STAND only; 0 = as above). Beside two of the
+// owner's photographs of fair weather heaps (ART Reference_Photos S3b, S5) ours were gray stones with dark patches, cut out with a
+// knife: 37 % of a heap's face was darker than 70 % of its brightest part (theirs: 0 and 6 %) and an outline was 2.4 px of 1280 wide
+// (theirs: 3.5 and 8). NEW:
+//   * LIGHT FILLS THE HEAP: what the deeper scattering loses is mostly given back, so shade between two lumps is a tint, not a
+//     hole. The base stays the darkest part, evenly, by its height alone.
+//   * A RIM THINS OUT: below a middling density a heap is thinner still and torn into threads; the fine edge plays on that rim
+//     and no longer cuts it.
+//   * a scrap with little field under it is torn up: no lone round puffs.
+// An overcast deck, a storm and a shower's own cloud keep today's light and edge.
+float _PSXVolWhite;
 float _PSXVolShade;       // 0 every lump has its shade (today), 1 a heap has one
 float4 _PSXVolHere;       // xyz how far the eye and the wind have come since the map's place (m)
 sampler2D _PSXVolRange;   // r the sum of weight / km, g the weight: how far the cloud in this direction is
@@ -192,8 +203,15 @@ float4 VolFineStand(float3 dir, float range, float4 m)
     float2 n = float2(lerp(VolBillow(dir, r), VolBillow(dir, r * 1.41421), of), lerp(VolBillow(d2, r), VolBillow(d2, r * 1.41421), of));
     n = saturate(((n - 0.5) * flat + 0.5 - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
     float e = saturate((a - lerp(0.55, 0.10, n.x)) / 0.45);
-    e = lerp(a, e * e * (3.0 - 2.0 * e), k);
-    float lit = lerp(1.0, min(0.80 + 0.40 * saturate(0.5 + (n.x - n.y) * 1.6), 1.05), k * lerp(1.0, 0.40, saturate(a * 2.5 - 1.5)));
+    e = e * e * (3.0 - 2.0 * e);
+    float white = _PSXVolWhite * (1.0 - saturate(_PSXVolCov.w));
+    [branch] if (white > 0.0)
+    {
+        float s = saturate(a + (n.x - 0.6) * 2.4 * a * (1.0 - a));      // (the rim is the march's: the billows only roughen it)
+        e = lerp(e, lerp(s, s * s * (3.0 - 2.0 * s), 0.3), white);
+    }
+    e = lerp(a, e, k);
+    float lit = lerp(1.0, min(0.80 + 0.40 * saturate(0.5 + (n.x - n.y) * 1.6), 1.05), k * lerp(1.0, 0.40, saturate(a * 2.5 - 1.5)) * (1.0 - 0.5 * white));
     return float4(m.rgb * (e / a) * float3(lit, lerp(1.0, lit, 0.5), 1.0), 1.0 - (1.0 - m.a) * (e / a));
 }
 
@@ -433,6 +451,10 @@ float4 VolMarchCalm(float3 dir, float jitter)
     float ph1 = lerp(VolHG(cosT, 0.40), VolHG(cosT, -0.12), 0.25);
     float ph2 = lerp(VolHG(cosT, 0.20), VolHG(cosT, -0.06), 0.25);
     float sigma = VOL_SIGMA * (1.0 + _PSXVolCov.w * 0.8);
+    float white = _PSXVolWhite * (1.0 - saturate(_PSXVolCov.z)) * (1.0 - saturate(_PSXVolCov.w));
+    float low = lerp(0.8, 1.0, smoothstep(0.10, 0.45, L.y));      // (a low sun keeps the blue shade beside its gold)
+    float lit = ph0 * 0.3679 + 0.5 * ph1 * 0.7047 + 0.25 * ph2 * 0.8869;      // a lit side, seen from here: tau 1
+    float2 bite = (_PSXVolWhite > 0.0 ? float2(0.7, 0.91) : float2(1.0, 1.0)) * (1.0 / VOL_DETAIL_TILE);   // (threads are longer than billows)
 
     float T = 1.0;
     float4 acc = 0.0;
@@ -448,8 +470,8 @@ float4 VolMarchCalm(float3 dir, float jitter)
         float hf;
         // Read a little beside its place, by the billows' own noise: the body's finest layer is regular in places and stood there as
         // ribs (the old march hid them in its grain, which crawled). What roughens the heap now belongs to it and goes with it.
-        float2 qd = (xz + _PSXVolWind.xy + _PSXVolBits.xy) * (1.0 / VOL_DETAIL_TILE);
-        float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolBits.z) * (1.0 / VOL_DETAIL_TILE), qd.y, max(log2(t * (1.0 / 9000.0)), 0.0))).r;
+        float2 qd = (xz + _PSXVolWind.xy + _PSXVolBits.xy) * bite.x;
+        float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolBits.z) * bite.y, qd.y, max(log2(t * (1.0 / 9000.0)), 0.0))).r;
         // Five times as far out at 18 km: there the rows of heaps, seen from below, had smooth bright rims one over the other like
         // shells, and a push the size of a texel does not break them.
         float3 off = float3(0.55, 0.95, -0.35) * ((det - 0.5) * _PSXVolBody.w * (1.0 - saturate(_PSXVolCov.z)) * (1.0 + 4.0 * saturate((t - 6000.0) * (1.0 / 12000.0))));
@@ -458,7 +480,16 @@ float4 VolMarchCalm(float3 dir, float jitter)
         float soft = _PSXVolBits.w;
         float d = VolDensity(c, alt, VolShapeCalm(xz + off.xz, alt + off.y, soft, 1.0), hf);
         float detFade = 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / (VOL_DETAIL_FAR - VOL_DETAIL_NEAR)));
-        if (d > 0.0 && detFade <= 0.0)
+        float wh = white * (1.0 - c.fill);
+        [branch] if (wh > 0.0 && d > 0.0)
+        {
+            float m = lerp(0.5, lerp(det, 1.0 - det, saturate(hf * 5.0)), detFade) * VOL_EROSION;
+            m += wh * (1.2 * (1.0 - saturate(d * (1.0 / 0.6))) * (lerp(0.5, det, detFade) - 0.4) + 0.7 * (1.0 - c.cov));
+            m = min(m, 0.9);
+            d = saturate((d - m) / (1.0 - m));
+            d *= lerp(1.0, saturate(d * (1.0 / 0.6)), wh);
+        }
+        else if (d > 0.0 && detFade <= 0.0)
         {
             float m = 0.5 * VOL_EROSION;
             d = saturate((d - m) / (1.0 - m));
@@ -471,7 +502,7 @@ float4 VolMarchCalm(float3 dir, float jitter)
         }
         if (d > 0.002)
         {
-            float sig = d * sigma;
+            float sig = d * sigma * (1.0 - 0.5 * wh * (1.0 - saturate(d * 2.0)));
             // Toward the light: five samples over 930 m, the body only.
             float tau = 0.0;
             [unroll]
@@ -491,6 +522,7 @@ float4 VolMarchCalm(float3 dir, float jitter)
             }
             tau *= sigma;
             float e = ph0 * exp(-tau) + 0.5 * ph1 * exp(-tau * 0.35) + 0.25 * ph2 * exp(-tau * 0.12);
+            float raw = e;
             // powder: a thin edge facing away from the light keeps less of it
             float powder = 1.0 - exp(-sig * 300.0);
             e *= lerp(powder, 1.0, saturate(cosT * 0.5 + 0.5));
@@ -499,6 +531,12 @@ float4 VolMarchCalm(float3 dir, float jitter)
             // Beer: dimmer under more cloud, never black (the light march's
             // depth stands in for the cloud over the sample).
             float ambTop = lerp(0.32, 1.0, h) * (0.4 + 0.6 / (1.0 + tau * 0.12));
+            [branch] if (wh > 0.0)
+            {
+                float fill = lit * 2.2 * lerp(0.05, 1.0, pow(max(raw / lit, 1e-4), 0.8)) * lerp(0.70, 1.0, smoothstep(0.0, 0.35, h));
+                e = lerp(e, fill, wh * low);
+                ambTop = lerp(ambTop, lerp(0.6, 1.0, h), 0.5 * wh * low);
+            }
             float ambBot = (1.0 - h) * (1.0 - h);
             float dT = exp(-sig * ds);
             float w = T * (1.0 - dT) * exp(-t * (1.0 / VOL_AERIAL));

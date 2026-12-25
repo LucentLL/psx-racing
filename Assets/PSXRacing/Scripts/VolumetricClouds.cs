@@ -89,7 +89,8 @@ namespace PSXRacing
             bool go = fineEdges && detail != null;
             if (go) Shader.SetGlobalTexture(idFineTex, detail);
             // 26 tiles a unit: billows of 0.55, 0.28 and 0.14 degrees; 0.243 and 0.765 are the noise's own 4th and 96th percentiles
-            Shader.SetGlobalVector(idFine, go ? new Vector4(1f, 26f, 0.243f, 0.765f) : Vector4.zero);
+            // (twice as large on a rim that thins out: small ones drew a lace of dots on it)
+            Shader.SetGlobalVector(idFine, go ? new Vector4(1f, calm && white ? 11.7f : 26f, 0.243f, 0.765f) : Vector4.zero);
         }
 
         /// <summary>
@@ -98,7 +99,7 @@ namespace PSXRacing
         /// piece and changes over a quarter of an hour (PSXVolClouds.cginc VOL_CALM says what boiled). PSX_CLOUDCALM=0 / 1.
         /// </summary>
         public const bool CalmDefault = false;   // until its game pictures are seen
-        public static bool Calm { get => calm; set { if (calm == value) return; calm = value; PushCalm(); reset = true; } }
+        public static bool Calm { get => calm; set { if (calm == value) return; calm = value; PushCalm(); PushFine(); reset = true; } }
         static bool calm = System.Environment.GetEnvironmentVariable("PSX_CLOUDCALM") is string c && c.Length > 0 ? c == "1" : CalmDefault;
         /// <summary>How fast a calm cloud climbs through its noise (m/s).</summary>
         static float CalmRise = 0.07f;
@@ -142,6 +143,15 @@ namespace PSXRacing
         /// <summary>The share of a fresh march a texel takes once it has had its first turns (before: an even mean of them).</summary>
         static float CalmBlend = 0.10f;
         /// <summary>
+        /// (clouds-1224, LAB "cloudwhite"; works with Calm only) THE SECOND STRENGTH: WHITE HEAPS WITH THIN EDGES. Fair weather heaps in
+        /// the owner's photographs are white nearly all over, gray at the base only, and fray out into the blue
+        /// (PSXVolClouds.cginc _PSXVolWhite has the numbers). PSX_CLOUDWHITE=0 / 1.
+        /// </summary>
+        public const bool WhiteDefault = false;   // until its game pictures are seen
+        public static bool White { get => white; set { if (white == value) return; white = value; PushCalm(); PushFine(); reset = true; } }
+        static bool white = System.Environment.GetEnvironmentVariable("PSX_CLOUDWHITE") is string v && v.Length > 0 ? v == "1" : WhiteDefault;
+        static readonly int idWhite = Shader.PropertyToID("_PSXVolWhite");
+        /// <summary>
         /// (clouds-1224, LAB "cloudsoft"; works with Calm only) ONE SOFT LIGHT TO A CLOUD: "too detailed", "individual shadows".
         /// A heap has one lit side, one far side and a darker base; its lumps show in its outline only. PSX_CLOUDSOFT=0 / 1.
         /// </summary>
@@ -163,6 +173,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(idForm, new Vector4(FormFill, FormBase, FormLean, FormScraps));
             Shader.SetGlobalVector(idThin, new Vector4(ThinRim, ThinHeart, SoftLump, ThinShade));
             Shader.SetGlobalVector(idSoft, look ? new Vector4(SoftLight, SoftFar, SoftAbove, SoftEdge) : Vector4.zero);
+            Shader.SetGlobalFloat(idWhite, calm && white ? 1f : 0f);
             Shader.SetGlobalVector(idHere, Vector4.zero);
         }
         const int RangeW = 256, RangeH = 64;

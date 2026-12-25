@@ -125,7 +125,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>
-        /// PSX_WLCLOUD_TUNE=file: one picture for each line "name hour sky Field=1.0 ..." (fields of VolumetricClouds; calm, soft; s=10 for a
+        /// PSX_WLCLOUD_TUNE=file: one picture for each line "name hour sky Field=1.0 ..." (fields of VolumetricClouds; calm, soft, white; s=10 for a
         /// second picture ten seconds on). Lines added while it runs are taken too, until one says END: a city is loaded once.
         /// </summary>
         IEnumerator CloudTune(string place, Vector3 f, string file)
@@ -142,14 +142,14 @@ namespace PSXRacing.EditorTools
                 if (line == "END") yield break;
                 var w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 foreach (var k in was) typeof(VolumetricClouds).GetField(k.Key, F).SetValue(null, k.Value);
-                bool calm = true, soft = true, paint = false; float speed = -1f, ahead = 0f, each = 0f; int later = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
+                bool calm = true, soft = true, white = false, paint = false; float speed = -1f, ahead = 0f, each = 0f; int later = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
                 for (int i = 3; i < w.Length; i++)
                 {
                     var kv = w[i].Split('='); float v = float.Parse(kv[1], I);
-                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "s") later = (int)v; else if (kv[0] == "v") speed = v; else if (kv[0] == "for") ahead = v; else if (kv[0] == "each") each = v; else if (kv[0] == "paint") paint = v > 0f;
+                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "white") white = v > 0f; else if (kv[0] == "s") later = (int)v; else if (kv[0] == "v") speed = v; else if (kv[0] == "for") ahead = v; else if (kv[0] == "each") each = v; else if (kv[0] == "paint") paint = v > 0f;
                     else { var field = typeof(VolumetricClouds).GetField(kv[0], F); if (field == null) { Say("  no field " + kv[0]); continue; } if (!was.ContainsKey(kv[0])) was[kv[0]] = (float)field.GetValue(null); field.SetValue(null, v); }
                 }
-                VolumetricClouds.Calm = !calm; VolumetricClouds.Calm = calm; VolumetricClouds.Soft = soft; push.Invoke(null, null); SameSky();   // (off and on: a fresh map)
+                VolumetricClouds.Calm = !calm; VolumetricClouds.Calm = calm; VolumetricClouds.Soft = soft; VolumetricClouds.White = white; push.Invoke(null, null); SameSky();   // (off and on: a fresh map)
                 if (hour != last || sky != lastSky) { RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.Picks = new WeatherPicks(2, sky, 0, 0, 0); rig.on = false; RaceHandoffApplier.RefreshWorld(); last = hour; lastSky = sky; for (int k = 0; k < 40; k++) yield return null; PSXTexDecode.StampAll(); }
                 if (paint)   // the sky in the car's paint, and ten seconds on
                 {
