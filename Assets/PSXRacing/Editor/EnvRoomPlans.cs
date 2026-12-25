@@ -1,0 +1,464 @@
+using System.Linq;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE ROOMS' PLANS (envpacks-1224): what stands where, in metres, the car's spot at the origin. The layouts, the signs and the light are
+    /// ours; the pieces come from the owner's bought packs (EnvRoomBuilder). 1999: tubes and halogen spots, no screens, our own names on
+    /// the walls.
+    /// </summary>
+    public static partial class EnvRoomBuilder
+    {
+        const string OwnArt = Pack + "/Own";
+
+        static Plan PlanOf(string name)
+        {
+            switch (name)
+            {
+                case "Showroom": return new Plan { name = name, pack = "Showroom", texelsPerMetre = 30f, lampAtCar = 0.62f, big = { "Floor_01", "Floor_INT_02" } };
+                case "Service": return new Plan { name = name, pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.60f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
+                case "Garage": return new Plan { name = name, pack = "Underground", texelsPerMetre = 18f, lampAtCar = 0.55f, big = { "Floor", "Wall_02", "Pillar_04" } };
+                case "Home": return new Plan { name = name, pack = "Service", texelsPerMetre = 40f, lampAtCar = 0.42f, big = { "Floor" } };
+            }
+            return null;
+        }
+
+        static void Fill(Plan p)
+        {
+            if (p.name == "Showroom") Showroom(p);
+            else if (p.name == "Service") Service(p);
+            else if (p.name == "Home") Home(p);
+            else { Garage(p); return; }   // (no window: no sky)
+            Sky(p);
+        }
+
+        // ---- shorthands ----
+
+        static GameObject P(Plan p, string piece, float x, float y, float z, float yaw = 0f, float sx = 1f, float sy = 1f, float sz = 1f, float roll = 0f)
+            => p.Put(piece, x, y, z, yaw, 1f, new Vector3(sx, sy, sz), 0f, roll);
+
+        /// <summary>A field of square tiles whose own corner is at +x +z (the packs' floors and ceilings).</summary>
+        static void Tiles(Plan p, string piece, float x0, float z0, int nx, int nz, float y, float step)
+        {
+            for (int i = 0; i < nx; i++) for (int k = 0; k < nz; k++) p.Put(piece, x0 + (i + 1) * step, y, z0 + (k + 1) * step);
+        }
+
+        static readonly Dictionary<string, Material> own = new Dictionary<string, Material>();
+
+        /// <summary>A material of our own: a picture from tools/env-rooms-art.py (null: a plain colour).</summary>
+        static Material Own(string name, string png, Color c, float gloss = 0.2f, float cut = 0f, float glow = 0f)
+        {
+            if (own.TryGetValue(name, out var m) && m != null) return m;
+            m = new Material(Shader.Find("PSX/Room")) { name = name };
+            if (png != null)
+            {
+                var t = OwnPicture(png, cut > 0f);
+                m.SetTexture("_MainTex", t);
+                if (glow > 0f) m.SetTexture("_EmitTex", t);
+            }
+            m.SetColor("_Color", c); m.SetFloat("_Gloss", gloss); m.SetFloat("_Cutoff", cut);
+            if (glow > 0f) m.SetVector("_EmitColor", new Vector4(glow, glow, glow, 1f));
+            own[name] = m;
+            return m;
+        }
+
+        static Texture2D OwnPicture(string png, bool cut)
+        {
+            string path = $"{OwnArt}/{png}.png";
+            var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (t == null) throw new System.Exception("no picture " + path + " (tools/env-rooms.ps1 -Stage draws it)");
+            if (AssetImporter.GetAtPath(path) is TextureImporter ti && (ti.maxTextureSize != 1024 || ti.anisoLevel != 8 || ti.alphaIsTransparency != cut))
+            {
+                ti.maxTextureSize = 1024; ti.anisoLevel = 8; ti.alphaIsTransparency = cut; ti.textureCompression = TextureImporterCompression.Compressed;
+                ti.SaveAndReimport();
+                t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            }
+            return t;
+        }
+
+        /// <summary>A material of a pack by its path under FANNC, as our shader (a floor of one pack in another's room).</summary>
+        static Material FromPack(string path)
+        {
+            var m = AssetDatabase.LoadAssetAtPath<Material>($"{Pack}/{path}.mat");
+            if (m == null) throw new System.Exception("no material " + path);
+            return m;
+        }
+
+        /// <summary>A flat ring or disc on the floor.</summary>
+        static GameObject Disc(Plan p, string name, Material m, float y, float r0, float r1, float uvPerMetre)
+        {
+            const int N = 96;
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var tri = new List<int>();
+            for (int i = 0; i <= N; i++)
+            {
+                float a = i * Mathf.PI * 2f / N;
+                foreach (float r in new[] { r0, r1 })
+                {
+                    var q = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                    v.Add(q); uv.Add(new Vector2(q.x, q.z) * uvPerMetre); uv2.Add(new Vector2(q.x / r1 * 0.5f + 0.5f, q.z / r1 * 0.5f + 0.5f));
+                }
+                if (i < N) { int k = i * 2; tri.AddRange(new[] { k, k + 2, k + 1, k + 1, k + 2, k + 3 }); }
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetUVs(1, uv2); mesh.SetTriangles(tri, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateTangents(); mesh.RecalculateBounds();
+            if (mesh.normals[0].y < 0f) { tri.Reverse(); mesh.SetTriangles(tri, 0); mesh.RecalculateNormals(); mesh.RecalculateTangents(); }
+            var go = new GameObject(name);
+            go.transform.SetParent(p.root.transform, false);
+            go.transform.localPosition = new Vector3(0f, y, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = m;
+            return go;
+        }
+
+        /// <summary>How finely the light is kept on this piece, beside the room's own texels a metre.</summary>
+        static void Light(GameObject go, float share) { foreach (var r in go.GetComponentsInChildren<MeshRenderer>()) r.scaleInLightmap = share; }
+
+        static void Sky(Plan p)
+        {
+            var m = new Material(Shader.Find("PSX/RoomSky")) { name = "RoomSky" };
+            var go = p.Box("Sky", m, new Vector3(0f, 0f, 0f), Vector3.one * 220f);
+            go.GetComponent<MeshRenderer>().sharedMaterial = m;
+        }
+
+        // ------------------------------------------------------------------
+        //  CRESTLINE MOTORS: the showroom
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// A cover bar over the cross bar of every window: the pack's own has a lip of a few millimetres, brighter than a pixel is wide,
+        /// which drew as a row of dots from where the camera stands.
+        /// </summary>
+        public static void CoverBars(Plan p)
+        {
+            var mat = Own("Mullion", null, new Color(0.24f, 0.24f, 0.25f), 0.45f);
+            foreach (var r in p.root.GetComponentsInChildren<MeshRenderer>().Where(r => r.name.Contains("Windows_01")).ToArray())
+            {
+                var at = r.transform.localToWorldMatrix; var b = r.bounds;
+                var ms = r.sharedMaterials; var mesh = r.GetComponent<MeshFilter>().sharedMesh; var vs = mesh.vertices;
+                var band = Enumerable.Range(0, mesh.subMeshCount).Where(i => !ms[Mathf.Min(i, ms.Length - 1)].name.StartsWith("Glass"))
+                    .SelectMany(i => mesh.GetIndices(i)).Distinct().Select(i => at.MultiplyPoint3x4(vs[i]))
+                    .Where(v => v.y > Mathf.Lerp(b.min.y, b.max.y, 0.3f) && v.y < Mathf.Lerp(b.min.y, b.max.y, 0.6f)).ToArray();
+                if (band.Length == 0) { Debug.Log($"[EnvRooms] {r.name}: no cross bar"); continue; }
+                float lo = band.Min(v => v.y), hi = band.Max(v => v.y), x0 = band.Min(v => v.x), x1 = band.Max(v => v.x);
+                Debug.Log($"[EnvRooms] {r.name} z {b.min.z:F2}..{b.max.z:F2}: cross bar y {lo:F3}..{hi:F3}, x {x0:F3}..{x1:F3}, {band.Length} corners");
+                if (hi - lo > 0.35f) continue;
+                p.Box("Bar", mat, new Vector3((x0 + x1) * 0.5f, (lo + hi) * 0.5f, b.center.z), new Vector3(x1 - x0 + 0.012f, hi - lo + 0.012f, b.size.z));
+            }
+        }
+
+        static void Showroom(Plan p)
+        {
+            var r = p.room;
+            r.boxMin = new Vector3(-6.5f, 0f, -8.5f); r.boxMax = new Vector3(8.5f, 4f, 6.5f);
+            r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 4f;
+            r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 9.0f; r.lookUp = 0.22f;
+            r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -6.59f;
+            p.Shell(new Vector3(-6.85f, -0.12f, -8.75f), new Vector3(8.75f, 4.56f, 11.75f), "-x");
+            r.wins = new[] { new Vector4(3.58f, 0.42f, 6.48f, 3.94f), new Vector4(0.58f, 0.42f, 3.48f, 3.94f), new Vector4(-2.42f, 0.42f, 0.48f, 3.94f), new Vector4(-5.42f, 0.42f, -2.52f, 3.94f) };
+            r.lampsByDay = 0.8f;
+
+            p.repaint["Poster"] = "car_sheet_uv"; p.repaint["Wall_INT"] = "wall_int"; p.repaint["Roof_Floor"] = "roof_floor"; p.repaint["Wall_INT_Door_Window"] = "wall_int_door_window";
+            p.Card("Floor tiles", FromPack("Service/Materials/Floor_01"), new Vector3(1f, 0f, -1f), new Vector2(15f, 15f), 0f, 90f, new Vector2(7.5f, 7.5f));
+            Tiles(p, "Roof_Floor_02_01", -6.5f, -8.5f, 3, 3, 4.5f, 5f);
+            // the street side: four bays of glass, the fifth a wall (behind the camera)
+            P(p, "Walls_EXT_Windows_01", -6.5f, 0f, 6.5f, 90f, 1f, 0.606f, 1f);
+            P(p, "Walls_EXT_Windows_01", -6.5f, 0f, 3.5f, 90f, 1f, 0.606f, 1f);
+            P(p, "Walls_EXT_Windows_01", -6.5f, 0f, 0.5f, 90f, 1f, 0.606f, 1f);
+            P(p, "Walls_EXT_Windows_01", -6.5f, 0f, -2.5f, 90f, 1f, 0.606f, 1f);
+            P(p, "Wall_INT_02_03", -6.5f, 0f, -8.5f, 90f);
+            // the back wall: our name, the sales office behind its glass, posters
+            P(p, "Wall_INT_01_03", -6.5f, 0f, 6.5f, 180f);
+            P(p, "Wall_INT_Door_Window", -1.5f, 0f, 6.5f, 180f);
+            P(p, "Wall_INT_01_03", 3.5f, 0f, 6.5f, 180f);
+            // the side and the front
+            P(p, "Wall_INT_01_03", 8.5f, 0f, 6.5f, 270f);
+            P(p, "Wall_INT_01_03", 8.5f, 0f, 1.5f, 270f);
+            P(p, "Wall_INT_01_03", 8.5f, 0f, -3.5f, 270f);
+            P(p, "Wall_INT_01_03", -1.5f, 0f, -8.5f, 0f);
+            P(p, "Wall_INT_01_03", 3.5f, 0f, -8.5f, 0f);
+            P(p, "Wall_INT_01_03", 8.5f, 0f, -8.5f, 0f);
+            // the office
+            P(p, "Floor_INT_02_01", 3.5f, 0f, 11.5f);
+            P(p, "Roof_Floor_02_01", 3.5f, 4.5f, 11.5f);
+            P(p, "Wall_INT_01_01", -1.5f, 0f, 11.5f, 180f);
+            P(p, "Wall_INT_01_01", -1.5f, 0f, 6.5f, 90f);
+            P(p, "Wall_INT_01_01", 3.5f, 0f, 11.5f, 270f);
+            P(p, "Office", 0.4f, 0f, 9.9f, 90f);
+            P(p, "Chair_01", 1.7f, 0f, 10.4f, 190f);
+            P(p, "Shelf_02", 3.1f, 0f, 9.4f, 180f);
+            P(p, "WorldMap", 0.9f, 2.2f, 11.36f, 90f);
+            // furniture: the desk by the glass, the waiting corner, the paper rack
+            P(p, "Reception", -3.7f, 0f, 5.3f, 90f);
+            P(p, "Chair_01", -4.3f, 0f, 5.95f, 160f);
+            P(p, "Chair_03", -5.4f, 0f, 1.3f, 100f);
+            P(p, "Chair_03", -5.4f, 0f, -0.2f, 80f);
+            P(p, "Table_01", 5.6f, 0f, 4.4f, 90f);
+            P(p, "Chair_03", 7.4f, 0f, 3.9f, 270f);
+            P(p, "Chair_03", 7.4f, 0f, 5.1f, 270f);
+            P(p, "Shelf_01", 8.2f, 0f, 0.4f, 0f);
+            P(p, "Car_Spec_01", -2.9f, 0f, 2.9f, 145f);
+
+            var white = Color.white;
+            p.Card("Sign crestline", Own("SignCrestline", "crestline_wall", white, 0.35f, 0.5f), new Vector3(-4.0f, 2.95f, 6.482f), new Vector2(4.3f, 1.075f), 0f);
+            // where walls and ceiling meet, and under the glass: the pack leaves a hair's gap there
+            var trim = Own("Trim", null, new Color(0.78f, 0.78f, 0.76f), 0.25f);
+            p.Box("Crown", trim, new Vector3(1f, 3.965f, 6.475f), new Vector3(15f, 0.07f, 0.05f));
+            p.Box("Crown", trim, new Vector3(8.475f, 3.965f, -1f), new Vector3(0.05f, 0.07f, 15f));
+            p.Box("Crown", trim, new Vector3(1f, 3.965f, -8.475f), new Vector3(15f, 0.07f, 0.05f));
+            p.Box("Sill", trim, new Vector3(-6.42f, 0.43f, 0.5f), new Vector3(0.16f, 0.035f, 12f));
+            // the last bay's post stops short of the wall: daylight stood in the corner
+            p.Box("Post", Own("Mullion", null, new Color(0.24f, 0.24f, 0.25f), 0.45f), new Vector3(-6.50f, 2.2f, 6.47f), new Vector3(0.16f, 3.6f, 0.10f));
+
+            var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
+            Poster(p, frame, "poster_drive", -1.46f, 1.8f, 8.7f, 270f, 1.1f);
+            Poster(p, frame, "poster_trade", 4.6f, 1.9f, 6.46f, 0f, 1f);
+            Poster(p, frame, "poster_service", 6.6f, 1.9f, 6.46f, 0f, 1f);
+            Poster(p, frame, "poster_drive", 8.46f, 1.9f, -2.0f, 90f, 1f);
+            Poster(p, frame, "poster_trade", 8.46f, 1.9f, -5.0f, 90f, 1f);
+
+            // the turning spot, flush with the floor: a dark polished disc in a metal ring
+            Light(Disc(p, "Floor disc", FromPack("Showroom/Materials/Floor_INT_02"), 0.004f, 0f, 2.95f, 0.2f), 1f);
+            Light(Disc(p, "Floor ring", Own("RingSteel", null, new Color(0.62f, 0.62f, 0.60f), 0.75f), 0.005f, 2.95f, 3.03f, 1f), 1f);
+
+            // outside: the lot, and a strip of grass before the road
+            var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-11.6f, -0.06f, -1f), new Vector2(10f, 60f), 0f, 90f);
+            Light(lot, 0.05f);
+            P(p, "LightPole", -13.5f, -0.05f, 4.0f, 180f);
+
+            // the light of 1999: fluorescent troffers in rows, and a pair of halogen spots at each place in the pack's ceiling
+            var warm = new Color(1f, 0.84f, 0.62f); var cool = new Color(0.97f, 1f, 0.93f);
+            var troffer = Own("Troffer", "troffer", new Color(0.5f, 0.5f, 0.5f), 0.3f, 0f, 2.1f);
+            for (int i = 0; i < 3; i++)
+                for (int k = 0; k < 6; k++)
+                {
+                    float x = -4f + i * 5f, z = -7.25f + k * 2.5f;
+                    p.Card("Sign troffer", troffer, new Vector3(x, 3.982f, z), new Vector2(0.60f, 1.20f), 0f, -90f);
+                    p.Lamp(new Vector3(x, 3.97f, z), new Vector2(0.58f, 1.18f), cool, 9f);
+                }
+            foreach (float z in new[] { 7.9f, 10.1f }) { p.Card("Sign troffer", troffer, new Vector3(1f, 3.982f, z), new Vector2(0.60f, 1.20f), 0f, -90f); p.Lamp(new Vector3(1f, 3.97f, z), new Vector2(0.58f, 1.18f), cool, 9f); }
+            for (int i = 0; i < 3; i++)
+                for (int k = 0; k < 3; k++)
+                    foreach (float x in new[] { -3.85f, -1.05f })
+                        foreach (float z in new[] { -3.8f, -1.2f })
+                            p.Spot(new Vector3(-6.5f + (i + 1) * 5f + x, 3.97f, -8.5f + (k + 1) * 5f + z), Vector3.down, 118f, warm, 1.4f);
+            foreach (float x in new[] { -3.85f, -1.05f }) foreach (float z in new[] { -3.8f, -1.2f }) p.Spot(new Vector3(3.5f + x, 3.97f, 11.5f + z), Vector3.down, 118f, warm, 2f);
+
+            p.tune = m =>
+            {
+                if (m.name.StartsWith("Floor_01")) { m.SetColor("_Color", new Color(0.72f, 0.72f, 0.72f)); m.SetFloat("_MirrorK", 0.9f); m.SetFloat("_MirrorBlur", 1.6f); m.SetFloat("_Gloss", 0.78f); m.SetFloat("_MetalOn", 0f); m.SetFloat("_BumpScale", 0.35f); }
+                if (m.name.StartsWith("Floor_INT_02")) { m.SetFloat("_MirrorK", 0.95f); m.SetFloat("_MirrorBlur", 0.8f); m.SetFloat("_Gloss", 0.88f); m.SetFloat("_MetalOn", 0f); m.SetFloat("_BumpScale", 0.25f); }
+                if (m.name.StartsWith("RingSteel")) { m.SetFloat("_Metallic", 0.8f); m.SetFloat("_MirrorK", 0.6f); m.SetFloat("_MirrorBlur", 2.5f); }
+                if (m.name.StartsWith("RoofLight")) m.SetVector("_EmitColor", new Vector4(2.2f, 1.75f, 1.25f, 1f));
+                if (m.name.StartsWith("Roof_Floor")) { m.SetColor("_Color", new Color(1.22f, 1.22f, 1.2f)); m.SetFloat("_Fill", 0.2f); }
+            };
+        }
+
+        /// <summary>A framed poster on a wall that faces yaw (0: a wall whose room lies toward -z).</summary>
+        static void Poster(Plan p, Material frame, string png, float x, float y, float z, float yaw, float h)
+        {
+            float w = h * 1024f / 1448f * 1.15f; h *= 1.15f;
+            var back = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            p.Box("Frame", frame, new Vector3(x, y, z) + back * 0.015f, new Vector3(w + 0.07f, h + 0.07f, 0.03f), yaw);
+            p.Card("Sign " + png, Own("Poster " + png, png, Color.white, 0.45f), new Vector3(x, y, z) - back * 0.004f, new Vector2(w, h), yaw);
+        }
+
+        // ------------------------------------------------------------------
+        //  DELMAR AUTO: the shop floor
+        // ------------------------------------------------------------------
+
+        static void Service(Plan p)
+        {
+            var r = p.room;
+            r.boxMin = new Vector3(-7f, 0f, -9f); r.boxMax = new Vector3(11f, 4.5f, 9f);
+            r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 4.5f;
+            r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 8.6f; r.lookUp = 0.22f;
+            r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -7.25f;
+            r.wins = new[] { new Vector4(-2.5f, 0f, 2.5f, 3.35f) };
+            r.lampsByDay = 1f;
+            p.Shell(new Vector3(-7.62f, -0.55f, -9.15f), new Vector3(11.65f, 4.54f, 9.65f), "-x");
+            // the street side again round its open bay, a hand outside it
+            foreach (float z in new[] { -6.25f, 6.45f }) { var b = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.DestroyImmediate(b.GetComponent<Collider>()); b.name = "block"; b.transform.position = new Vector3(-7.9f, 2f, z); b.transform.localScale = new Vector3(0.4f, 5.4f, 6.4f); p.blocks.Add(b); }
+
+            // the floor, a poured slab (the underground garage's), and the sheet roof
+            p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(2f, 0f, 0f), new Vector2(18f, 18f), 0f, 90f, new Vector2(3.6f, 3.6f));
+            for (int i = 0; i < 9; i++) for (int k = 0; k < 9; k++) p.Put("Ceiling_01", -7f + i * 2f, 4.5f, -9f + k * 2f, 0f, 1f, null, 0f, 180f);
+            // the street side: three bays, the car's own with its door up
+            P(p, "OutsideWall_Bottom_02_01", -7f, -0.5f, 3f, 90f);
+            P(p, "OutsideWall_Bottom_02_01", -7f, -0.5f, -3f, 90f);
+            P(p, "OutsideWall_Bottom_02_01", -7f, -0.5f, -9f, 90f);
+            P(p, "GarageDoor_02", -7.2f, 0f, 6f, 90f);
+            P(p, "GarageDoor_02", -7.2f, 3.35f, 0f, 90f);
+            P(p, "GarageDoor_02", -7.2f, 0f, -6f, 90f);
+            // the back, the side and the front
+            P(p, "OutsideWall_Bottom_02", -1f, -0.5f, 9.5f, 0f);
+            P(p, "OutsideWall_Bottom_02", 5f, -0.5f, 9.5f, 0f);
+            P(p, "OutsideWall_Bottom_02", 11f, -0.5f, 9.5f, 0f);
+            P(p, "OutsideWall_Bottom_02", 11.5f, -0.5f, -9f, 90f);
+            P(p, "OutsideWall_Bottom_02", 11.5f, -0.5f, -3f, 90f);
+            P(p, "OutsideWall_Bottom_02", 11.5f, -0.5f, 3f, 90f);
+            P(p, "OutsideWall_Bottom_02", -1f, -0.5f, -9f, 0f);
+            P(p, "OutsideWall_Bottom_02", 5f, -0.5f, -9f, 0f);
+            P(p, "OutsideWall_Bottom_02", 11f, -0.5f, -9f, 0f);
+
+            // the next bay: a two-post lift standing empty
+            P(p, "Machine_01", -3.6f, 0f, 4.35f, 90f);
+            P(p, "Machine_01", -3.6f, 0f, 7.65f, 270f);
+            P(p, "Machine_01_Floor", -3.6f, 0f, 6.0f, 90f);
+            // along the back wall
+            P(p, "Tirerack_01", -4.3f, 0f, 8.85f, 270f);
+            P(p, "Drawer_01", -2.3f, 0f, 8.9f, 180f);
+            P(p, "Drawer_01_Open", -1.0f, 0f, 8.9f, 180f);
+            P(p, "Drawer_02", 0.0f, 0f, 8.9f, 180f);
+            P(p, "Machine_02", 2.0f, 0f, 8.7f, 180f);
+            P(p, "TirePile_01", 3.1f, 0f, 8.3f, 20f);
+            P(p, "TirePile_01", 4.0f, 0f, 8.4f, 75f);
+            P(p, "Tirerack_02", 10.9f, 0f, 2.0f, 0f);
+            P(p, "Tirerack_01", 10.9f, 0f, -1.0f, 0f);
+            // on the floor
+            P(p, "Machine_03", -4.9f, 0f, 3.5f, 20f);
+            P(p, "Tire_01", 3.1f, 0f, 4.4f, 0f);
+            P(p, "TirePile_01", -6.3f, 0f, -3.1f, 40f);
+            P(p, "Cable_02", 2.4f, 0.004f, 3.2f, 15f);
+            P(p, "Props__02", -6.2f, 0f, 3.1f, 0f);
+
+            // tubes on their rods, four rows
+            for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) p.Put("Lamp_01", -4.8f + i * 4.4f, 4.5f, -6.6f + k * 4.4f, 0f);
+            var tube = new Color(0.93f, 1f, 0.90f);
+            for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) p.Lamp(new Vector3(-4.8f + i * 4.4f, 3.52f, -6.6f + k * 4.4f), new Vector2(2.9f, 0.2f), tube, 6f);
+
+            p.Card("Sign delmar", Own("SignDelmar", "delmar_wall", Color.white, 0.2f, 0.5f), new Vector3(-0.75f, 2.2f, 8.97f), new Vector2(4.6f, 1.15f), 0f);
+            var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
+            p.Box("Frame", frame, new Vector3(3.4f, 2.1f, 8.98f), new Vector3(1.36f, 1.03f, 0.04f));
+            p.Card("Sign labor", Own("SignLabor", "labor_board", Color.white, 0.25f), new Vector3(3.4f, 2.1f, 8.95f), new Vector2(1.3f, 0.975f), 0f);
+            var yellow = Own("LineYellow", null, new Color(0.72f, 0.50f, 0.06f), 0.25f);
+            p.Card("Line a", yellow, new Vector3(0.5f, 0.004f, 3f), new Vector2(14.6f, 0.11f), 0f, 90f);
+            p.Card("Line b", yellow, new Vector3(0.5f, 0.004f, -3f), new Vector2(14.6f, 0.11f), 0f, 90f);
+
+            var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-12.6f, -0.02f, 0f), new Vector2(10f, 60f), 0f, 90f);
+            Light(lot, 0.05f);
+
+            p.tune = m =>
+            {
+                if (m.name == "Floor") { m.SetColor("_Color", new Color(0.86f, 0.85f, 0.82f)); m.SetFloat("_MirrorK", 0.6f); m.SetFloat("_MirrorBlur", 3.2f); m.SetFloat("_Gloss", 0.5f); m.SetFloat("_MetalOn", 0f); }
+                if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.15f, 1.94f, 1f)); m.SetFloat("_EmitDown", 1f); }
+            };
+        }
+
+        // ------------------------------------------------------------------
+        //  UNDER THE CITY: where they meet at night
+        // ------------------------------------------------------------------
+
+        static void Garage(Plan p)
+        {
+            var r = p.room;
+            r.boxMin = new Vector3(-14f, 0f, -11f); r.boxMax = new Vector3(16f, 3.4f, 19f);
+            r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 3.4f;
+            r.camYaw = -35f; r.camPitch = 5.0f; r.fov = 32f; r.camBack = 8.6f; r.lookUp = 0.16f;
+            r.wins = null; r.lampsByDay = 1f; r.expose = 0.46f;
+            p.Shell(new Vector3(-14.02f, -0.05f, -11.02f), new Vector3(16.02f, 3.42f, 19.02f));
+
+            p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(1f, 0f, 4f), new Vector2(30f, 30f), 0f, 90f, new Vector2(6f, 6f));
+            for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) p.Put("Ceiling", -14f + i * 5f, 3.4f, -11f + k * 5f, 0f);
+            // the walls all round
+            P(p, "Wall_02", -14f, 0f, 9f, 180f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -14f, 0f, -1f, 180f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -14f, 0f, -11f, 180f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -14f, 0f, 19f, 270f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -4f, 0f, 19f, 270f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 6f, 0f, 19f, 270f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 16f, 0f, 19f, 0f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 16f, 0f, 9f, 0f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 16f, 0f, -1f, 0f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -4f, 0f, -11f, 90f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 6f, 0f, -11f, 90f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 16f, 0f, -11f, 90f, 1f, 0.68f, 1f);
+            // columns and beams, 8.2 by 12 metres
+            for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) p.Put("Pillar_04", -7.5f + i * 8.2f, 0f, -4.3f + k * 12f, 0f, 1f, new Vector3(1f, 0.68f, 1f), 0f, 0f);
+            for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) p.Put("Pillar_05", -7.5f + i * 8.2f, 0f, -4.3f + k * 12f, 0f, 1f, new Vector3(0.9f, 0.68f, 1f), 0f, 0f);
+            // pipes under the slab
+            for (int i = 0; i < 9; i++) for (int k = 0; k < 1; k++) p.Put("Pipe_01_3m", -11f + i * 3f, 3.05f, 9.6f + k * 1f, 0f);
+            for (int i = 0; i < 9; i++) for (int k = 0; k < 2; k++) p.Put("Pipe_02_3m_01", -11f + i * 3f, 3.1f, 10.15f + k * 0.4f, 0f);
+            // the bays along the back, their stops and lines
+            for (int i = 0; i < 9; i++) for (int k = 0; k < 1; k++) p.Put("Wheel_Stooper_01", -11.6f + i * 2.9f, 0f, 17.9f + k * 1f, 90f);
+            var white = Own("LineWhite", null, new Color(0.62f, 0.62f, 0.58f), 0.2f);
+            for (int i = 0; i < 10; i++) p.Card("Line bay", white, new Vector3(-13.05f + i * 2.9f, 0.004f, 16.1f), new Vector2(0.1f, 5.2f), 0f, 90f);
+            P(p, "Door_01", -13.95f, 0f, 5.5f, 90f);
+            P(p, "Extinguisher", -7.0f, 0f, 7.0f, 180f);
+
+            // tubes: a row over each lane, one in seven dead
+            for (int i = 0; i < 5; i++) for (int k = 0; k < 4; k++) p.Put("Service/Lamp_01", -10.6f + i * 5.6f, 3.4f, -8f + k * 7.2f, 0f, 1f, new Vector3(0.8f, 0.35f, 1f), 0f, 0f);
+            var tube = new Color(0.90f, 1f, 0.86f);
+            for (int i = 0; i < 5; i++)
+                for (int k = 0; k < 4; k++)
+                    if ((i * 4 + k) % 7 != 5) p.Lamp(new Vector3(-10.6f + i * 5.6f, 3.04f, -8f + k * 7.2f), new Vector2(2.3f, 0.2f), tube, 6f);
+
+            p.tune = m =>
+            {
+                if (m.name == "Floor") { m.SetColor("_Color", new Color(0.58f, 0.58f, 0.57f)); m.SetFloat("_MirrorK", 0.75f); m.SetFloat("_MirrorBlur", 2.6f); m.SetFloat("_Gloss", 0.62f); m.SetFloat("_MetalOn", 0f); }
+                if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(1.9f, 2.12f, 1.80f, 1f)); m.SetFloat("_EmitDown", 1f); }
+            };
+        }
+
+        // ------------------------------------------------------------------
+        //  HOME: his own two-car garage, seen from the drive with the door up
+        // ------------------------------------------------------------------
+
+        static void Home(Plan p)
+        {
+            var r = p.room;
+            r.boxMin = new Vector3(-4.2f, 0f, -4.4f); r.boxMax = new Vector3(4.2f, 2.75f, 4.1f);
+            r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 2.75f;
+            r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 7.2f; r.lookUp = 0.16f;
+            r.winN = Vector3.forward; r.winU = Vector3.right; r.winD = -4.45f;
+            r.wins = new[] { new Vector4(-3.9f, 0f, 3.9f, 2.3f) };
+            r.lampsByDay = 0.6f;
+            p.Shell(new Vector3(-4.36f, -0.06f, -4.62f), new Vector3(4.36f, 2.765f, 4.26f), "-z");
+
+            p.repaint["Wall_INT"] = "wall_int";
+            p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(0f, 0f, -0.15f), new Vector2(8.4f, 8.5f), 0f, 90f, new Vector2(1.68f, 1.7f));
+            var paint = Own("CeilingPaint", null, new Color(0.80f, 0.79f, 0.76f), 0.1f);
+            p.Card("Ceiling board", paint, new Vector3(0f, 2.75f, -0.15f), new Vector2(8.4f, 8.5f), 0f, -90f);
+            // walls: the back, both sides, and the frame of the big door
+            P(p, "Showroom/Wall_INT_01_03", -0.8f, 0f, 4.1f, 180f, 1f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", -4.2f, 0f, 4.1f, 180f, 0.68f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", -4.2f, 0f, -0.9f, 90f, 1f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", -4.2f, 0f, -4.4f, 90f, 0.7f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", 4.2f, 0f, 4.1f, 270f, 1f, 0.7f, 1f);
+            P(p, "Showroom/Wall_INT_01_03", 4.2f, 0f, -0.9f, 270f, 0.7f, 0.7f, 1f);
+            p.Box("Header", paint, new Vector3(0f, 2.55f, -4.5f), new Vector3(8.8f, 0.5f, 0.2f));
+            p.Box("Jamb a", paint, new Vector3(-4.1f, 1.2f, -4.5f), new Vector3(0.4f, 2.4f, 0.2f));
+            p.Box("Jamb b", paint, new Vector3(4.1f, 1.2f, -4.5f), new Vector3(0.4f, 2.4f, 0.2f));
+            // along the back wall: the bench end, the drawers, tires; shelves on the left
+            P(p, "Drawer_01", -0.7f, 0f, 4.05f, 180f);
+            P(p, "Drawer_02", 0.4f, 0f, 4.05f, 180f);
+            P(p, "TirePile_01", 1.75f, 0f, 3.6f, 30f, 0.78f, 0.78f, 0.78f);
+            P(p, "Tirerack_01", -4.15f, 0f, 3.05f, 180f, 0.8f, 0.8f, 0.8f);
+            P(p, "Tire_01", -3.6f, 0f, -0.5f, 10f, 0.78f, 0.78f, 0.78f);
+            P(p, "Tirerack_02", 4.15f, 0f, 0.6f, 0f, 1f, 0.85f, 1f);
+            P(p, "Machine_03", 2.5f, 0f, 3.1f, 25f);
+            P(p, "Props__03", -1.75f, 0f, 3.75f, 180f, 0.9f, 0.9f, 0.9f);
+            P(p, "Lamp_01", -1.7f, 2.75f, 0.3f, 90f, 0.8f, 0.2f, 1f);
+            P(p, "Lamp_01", 1.7f, 2.75f, 0.3f, 90f, 0.8f, 0.2f, 1f);
+            var tube = new Color(0.97f, 1f, 0.90f);
+            p.Lamp(new Vector3(-1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
+            p.Lamp(new Vector3(1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
+            var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
+            p.Box("Pegboard back", frame, new Vector3(0.1f, 1.75f, 4.08f), new Vector3(2.44f, 1.24f, 0.02f));
+            p.Card("Sign pegboard", Own("Pegboard", "pegboard", Color.white, 0.15f), new Vector3(0.1f, 1.75f, 4.06f), new Vector2(2.4f, 1.2f), 0f);
+
+            var drive = p.Card("Ground drive", Own("DrivePaved", null, new Color(0.36f, 0.355f, 0.34f), 0.12f), new Vector3(0f, -0.03f, -14.4f), new Vector2(16f, 20f), 0f, 90f);
+            Light(drive, 0.1f);
+
+            p.tune = m =>
+            {
+                if (m.name == "Floor") { m.SetColor("_Color", new Color(0.66f, 0.65f, 0.62f)); m.SetFloat("_MirrorK", 0.45f); m.SetFloat("_MirrorBlur", 3.8f); m.SetFloat("_Gloss", 0.38f); m.SetFloat("_MetalOn", 0f); }
+                if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.12f, 1.88f, 1f)); m.SetFloat("_EmitDown", 1f); }
+            };
+        }
+    }
+}

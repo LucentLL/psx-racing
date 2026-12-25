@@ -706,6 +706,7 @@ namespace PSXRacing.LifeSim
 
         void Update()
         {
+            LeaveRoom();
             if (!Visible || rig == null) return;
             if (studio && pose == ViewPose.Showroom) { Tick(Time.unscaledTime, Time.unscaledDeltaTime); return; }
             yaw += spin * Time.unscaledDeltaTime + dragYaw;
