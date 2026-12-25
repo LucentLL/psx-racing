@@ -1170,6 +1170,14 @@ namespace PSXRacing
                 env = new[] { "PSX_LAWN_LOW" }, members = new[] { "CityLawnSet.Low" },
                 builtValue = () => CityLawnSet.Built,
             });
+            // ground-1224: the owner's slide 6 of 12-24 (WoodFloor.cs)
+            Register(new LabRow
+            {
+                id = "woodfloor", group = LabGroup.World, name = "WOODS FLOOR: SOFT EDGE", when = LabWhen.Now, pcOnly = true,
+                def = () => WoodFloor.Default,
+                look = "Any wood beside a road in Charlotte. NEW: leaf litter under the trees that thins out into the grass, no straight sides and no patches. OLD: a brown square under every tree.",
+                env = new[] { "PSX_WOODFLOOR" }, members = new[] { "WoodFloor.On" },
+            });
             // grass 12-22: real blades on the mown lawn near the car (LawnBlades.cs)
             Register(new LabRow
             {

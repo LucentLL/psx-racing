@@ -167,3 +167,6 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 # sounds-1224: clips of the owner's bought sound packs (staged by tools/sound-packs.ps1; the licence allows no redistribution)
 /Assets/PSXRacing/Resources/SfxPack/
 /Assets/PSXRacing/Resources/SfxPack.meta
+# ground-1224: points at store files, made before every Windows build
+/Assets/PSXRacing/Resources/WoodFloorSet.asset
+/Assets/PSXRacing/Resources/WoodFloorSet.asset.meta
