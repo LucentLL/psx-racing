@@ -352,7 +352,7 @@ namespace PSXRacing.City
             {
                 int p = (int)((gfHash >> 6) % 5u);
                 // (uptown-1224) Uptown's own: limestone and pale granite, as its towers stand on; the dark ones read as a shut wall in the shade
-                if (Bucket.UptownWall != 0) return p == 0 ? new Vector3(1.12f, 1.12f, 1.14f) : p == 1 ? new Vector3(1.36f, 1.27f, 1.10f) : p == 2 ? new Vector3(1.24f, 1.24f, 1.24f)
+                if (Bucket.UptownWall != 0 && UptownFacades.Stone) return p == 0 ? new Vector3(1.12f, 1.12f, 1.14f) : p == 1 ? new Vector3(1.36f, 1.27f, 1.10f) : p == 2 ? new Vector3(1.24f, 1.24f, 1.24f)
                                                  : p == 3 ? new Vector3(1.22f, 1.03f, 0.92f) : new Vector3(1.55f, 1.52f, 1.45f);
                 return p == 0 ? new Vector3(0.62f, 0.62f, 0.66f) : p == 1 ? StoneBuff : p == 2 ? StoneGrey : p == 3 ? new Vector3(0.80f, 0.60f, 0.54f) : new Vector3(1.30f, 1.28f, 1.22f);
             }
@@ -546,7 +546,7 @@ namespace PSXRacing.City
             float len = gfLen;
             float pierW = arcade ? 1.0f : 0.8f;
             float recess = arcade ? 3.0f : 1.2f;
-            if (Bucket.UptownWall != 0 && !arcade) { pierW = 1.0f; recess = 1.7f; }   // (uptown-1224) a pier with weight, its opening in deep shade
+            if (Bucket.UptownWall != 0 && UptownFacades.Stone && !arcade) { pierW = 1.0f; recess = 1.7f; }   // (uptown-1224) a pier with weight, its opening in deep shade
             recess = Mathf.Min(recess, (len - 2.0f - pierW) * 0.5f);
             var stone = GfStoneOf();
             gfDarkUv = false;

@@ -6,7 +6,8 @@ Texture2D<float4> _UptownMass;
 #define CLT_MIRROR_M 330.0
 // an incandescent or warm white tube room seen through glass (linear); the cold one is the game's own FAC_WIN_TUBE
 #define CLT_WARM float3(1.0,0.60,0.30)
-static const float CLT_COL[16] = {10,2,5,11,12,13,14,0,15,16,17,18,19,20,21,22};
+// (column 3, the tan brick apartment block, keeps its own wall: seen beside it on 12-25 the new one was flat and blurred)
+static const float CLT_COL[16] = {10,2,5,0,12,13,14,0,15,16,17,18,19,20,21,22};
 float CltHash(float2 p)
 {
     float3 q = frac(float3(p.xyx)*float3(0.1031,0.11369,0.13787));
