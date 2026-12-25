@@ -17,10 +17,10 @@ namespace PSXRacing.EditorTools
             int code = 0; string dir = Environment.GetEnvironmentVariable("PSX_YC_OUT"); if (string.IsNullOrEmpty(dir)) dir = Directory.GetParent(Application.dataPath).FullName;
             try
             {
-                LineModel.StTell = new List<string>(); var map = CityMap.Get(); LineModel.YellowCurveOn = LineModel.PatchLinesOn = LineModel.NoDotsSeenOn = true; var trims = CityMeshes.ComputeTrims(map); CityMeshes.YcTell = new List<string>(); CityMeshes.ResetMarks(); CityMeshes.EnsureMarks(map, trims);
+                LineModel.StTell = new List<string>(); LineModel.LoTell = new List<string>(); var map = CityMap.Get(); LineModel.YellowCurveOn = LineModel.PatchLinesOn = LineModel.NoDotsSeenOn = true; var trims = CityMeshes.ComputeTrims(map); CityMeshes.YcTell = new List<string>(); CityMeshes.ResetMarks(); CityMeshes.EnsureMarks(map, trims);
                 File.WriteAllText(Path.Combine(dir, "yellowcurve.tsv"), "node\tx\tz\tresult\tnumbers\tstreet\n" + string.Join("\n", CityMeshes.YcTell) + "\n"); CityMeshes.YcTell = null; Debug.Log("[YellowCurve] listed");
                 // the outer edges of the splits: the corner before and after the taper (LineModel.SplitTaper.cs)
-                File.WriteAllText(Path.Combine(dir, "splittaper.tsv"), "node\tx\tz\thalf\tcorner\tafter\tm_before\tm_past\twidest\tstreet\n" + string.Join("\n", LineModel.StTell) + "\n"); LineModel.StTell = null;
+                File.WriteAllText(Path.Combine(dir, "splittaper.tsv"), "node\tx\tz\thalf\tcorner\tafter\tm_before\tm_past\twidest\tstreet\n" + string.Join("\n", LineModel.StTell) + "\n"); LineModel.StTell = null; File.WriteAllText(Path.Combine(dir, "laneopen.tsv"), "node\troad\tend\tside\twide\trule_m\tphoto_m\tat_most\tstreet\n" + string.Join("\n", new HashSet<string>(LineModel.LoTell)) + "\n"); LineModel.LoTell = null;
                 {
                     var o = new System.Text.StringBuilder("node\trecord\tscope\tframes\tskipped\n"); var rec = new HashSet<int>(); if (map.splt != null) foreach (var x in map.splt) rec.Add(x.node); var fr = new Dictionary<int, int>(); foreach (var f in LineModel.SplitFrames) { fr.TryGetValue(f.node, out int c); fr[f.node] = c + 1; }
                     var why = new Dictionary<int, string>(); foreach (var x in LineModel.SplitSkipped) { int sp = x.IndexOf(' '); if (sp > 1 && int.TryParse(x.Substring(1, sp - 1), out int m)) why[m] = (why.TryGetValue(m, out var w) ? w + " | " : "") + x.Substring(sp + 1); }

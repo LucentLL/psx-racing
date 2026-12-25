@@ -774,7 +774,6 @@ namespace PSXRacing.City
             // round J2 (12-07, PSX_CITY_JTHRU): a fan's straight-through pairs lined up at the box (LineModel.Through.cs)
             if (JunctionFix.ThruOn) BuildThroughShifts(map, partner);
             else { ThruPairs = ThruAligned = 0; ThruLog.Clear(); ThruTurnAdd.Clear(); }
-            BuildSplitTapers(map);   // (LANES 143, PSX_CITY_SPLITTAPER) last: it reads the finished pavement edges
         }
         public static int SplitTapers, HeldJoins, CrossedJoins, ReShiftsPlanned;
 
@@ -2550,6 +2549,8 @@ namespace PSXRacing.City
             // four lanes 44 m past the joint, the rule opened two over the whole 170 m and drew no line between them); never steeper than a bay
             // at 30 mph (1:8) for it, and later than the rule only where the photograph itself shows it later
             if (CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM))
+                LoTell?.Add(System.FormattableString.Invariant($"{node}\te{w.index}\t{(w.a == node ? "a" : "b")}\t{side}\t{dw:0.0}\t{rule:0.0}\t{seenM:0.0}\t{(CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? 1 : 0)}\t{w.name}"));
+            if (CityMeshes.SurveyOpenM(w.index, w.a == node, out seenM))
                 return seenM > rule ? (CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? rule : seenM) : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(8f * dw, seenM)));
             if (CityMeshes.SurveyLanesOn && w.plan != null && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Min(rule, Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))));
             return rule;

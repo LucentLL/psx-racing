@@ -2118,6 +2118,7 @@ namespace PSXRacing.City
             if (SurveyWidthOn) SurveyWidthFeed(map);   // (ROADS-2D) the kerb on the surveyed edge of pavement (CityMeshes.SurveyWidth.cs)
             // leftover item 4: the bulbs' necks, on the street's final extents
             BulbNecks(map, t);
+            LineModel.BuildSplitTapers(map);   // (LANES 143, PSX_CITY_SPLITTAPER) after everything that widens a road: it smooths the edge that is drawn
             // plan A2: which parallel decks are drawn as one structure, where
             BuildDeckUnions(map, t);
             if (SurveyLanesOn) LineModel.YellowApart(map);   // (LANES-23) the two yellows of a divided road never cross
