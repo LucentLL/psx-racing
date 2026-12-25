@@ -69,8 +69,10 @@ namespace PSXRacing
         // an exception ends a coroutine without a word: said here, and the run ends by itself instead of standing there
         static float quiet, began; static int threw, others;
         IEnumerator Part(string what, IEnumerator e) => SoundsJudge.Safe(e, x => Check(false, what + " broke off: " + x.GetType().Name + ": " + x.Message + " " + (x.StackTrace ?? "").Split('\n')[0].Trim()));
-        void OnEnable() { quiet = 0f; threw = others = 0; began = Time.realtimeSinceStartup; Application.logMessageReceived += Threw; }
-        void OnDisable() { Application.logMessageReceived -= Threw; }
+        void OnEnable() { quiet = 0f; threw = others = 0; began = Time.realtimeSinceStartup; Application.logMessageReceived += Threw; if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += Blind; }
+        void OnDisable() { Application.logMessageReceived -= Threw; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= Blind; }
+        // (without a card Unity 6000.5 crashes when it draws particles, rain for one: nothing is drawn there at all)
+        static void Blind(UnityEngine.Rendering.ScriptableRenderContext c, List<Camera> cams) { foreach (var k in cams) if (k != null) k.cullingMask = 0; }
         static void Threw(string what, string stack, LogType t)
         {
             if (t != LogType.Exception) return;
@@ -500,7 +502,8 @@ namespace PSXRacing
             SoundTable.On = f.now; ChaseCamera.PreviewView((ChaseCamera.View)Enum.Parse(typeof(ChaseCamera.View), f.view));
             if (f.weight != weightNow) { weightNow = f.weight; car.ApplySpec(car.activeSpec, new CarTune.Stages { weight = f.weight }); }
             car.throttleInput = car.brakeInput = car.steerInput = 0f; car.handbrakeInput = false;
-            car.TeleportTo(pad.transform.position + new Vector3(0f, 1.3f, -200f), Quaternion.identity); hold = kmh;
+            car.TeleportTo(pad.transform.position + new Vector3(0f, 1.3f, -200f), Quaternion.identity); hold = kmh; car.manualMode = true;
+            int gear = car.GearForSpeed(kmh / 3.6f); if (what == SoundsJudge.Cruise) gear = Mathf.Min(gear + 2, car.gearRatios.Length); car.ShiftTo(gear);
             for (float t = 0f; t < 1.7f; t += Time.deltaTime) { settle(); yield return null; }
             Listen(); var r = new SoundsJudge.Row { what = what, view = f.view, weight = f.weight, now = f.now }; const int P = (int)SoundsJudge.Part.COUNT;
             var loops = car.GetComponentsInChildren<AudioSource>(true); var sum = new double[P]; var one = new float[P]; float time = 0f;
@@ -557,6 +560,7 @@ namespace PSXRacing
             SoundTable.On = true; Destroy(road); Destroy(dirt);
             File.WriteAllText(Out + "/levels.csv", SoundsJudge.Csv(rows)); Say("--- the owner's points");
             foreach (var p in SoundsJudge.Points(rows, lever)) Check(p.Key, p.Value);
+            SayTwice(); WriteForHim();   // (already here: what comes after can break off)
         }
 
         static string Known(string id, string or) { foreach (var c in CarCatalog.All) if (c.id == id) return id; return or; }
@@ -568,7 +572,7 @@ namespace PSXRacing
             CarSpec mine = null; foreach (var c in CarCatalog.All) if (c.id == RaceHandoff.CarSpecId) mine = c;
             UnityEngine.Random.InitState(1225); Check(ArcadeMode.FillField(mine, RaceField.MaxFor(TrackCatalog.At(venue)) - 1), "seven rivals are drawn");
             SoundTable.On = true; ChaseCamera.PreviewView(ChaseCamera.View.Close); yield return Ready(venue, "THE CROWDED RACE, rain"); if (car == null) yield break;
-            var ai = car.gameObject.AddComponent<AIDriver>(); ai.path = FindAnyObjectByType<TrackPath>(); ai.skill = 1f; ai.ReseedPath();
+            var ai = car.gameObject.AddComponent<AIDriver>(); ai.path = FindAnyObjectByType<TrackPath>(); ai.skill = 1f; ai.ReseedPath(); car.manualMode = false; twice.Clear();
             var worst = new List<SoundsJudge.Voice>(); int most = 0; float at = 0f, next = 0f;
             for (float t = 0f; t < 45f; t += Time.deltaTime)
             {
