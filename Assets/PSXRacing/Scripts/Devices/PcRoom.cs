@@ -128,6 +128,9 @@ namespace PSXRacing.Devices
         {
             var m = new Material(lit) { name = "PcRoom_" + (picture ?? "paper") };
             var t = picture != null ? Resources.Load<Texture2D>(Art + picture) : null;
+            // (on the card before anything is drawn with it: the first picture of a run showed the poster on the speakers and
+            // the wall without its wood, twice, 12-25: a picture not yet uploaded leaves the one before it in its place)
+            if (t != null) t.GetNativeTexturePtr();
             var c = tint ?? Color.white;
             foreach (string n in new[] { "_BaseMap", "_MainTex" }) if (m.HasProperty(n)) m.SetTexture(n, t);
             foreach (string n in new[] { "_BaseColor", "_Color" }) if (m.HasProperty(n)) m.SetColor(n, c);
