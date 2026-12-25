@@ -19,6 +19,7 @@ namespace PSXRacing.LifeSim
 
         void IPhoneHost.PhoneOpen(PhoneCall call)
         {
+            if (OverOn) { OverOpen(call); return; }   // over the page: LifeHomeScreen.PhoneOver.cs
             lineTab = tab;
             if (!call.theyRang) { LineTalk(call); return; }
             popup = new HomePopup
@@ -55,18 +56,20 @@ namespace PSXRacing.LifeSim
 
         void IPhoneHost.PhoneClose(PhoneCall call)
         {
+            if (OverUp) { OverClose(call); return; }
             bool up = tab == "phone" || lineBell;
             if (up) { if (lineBell) popup = null; tab = lineTab ?? "main"; }
             lineTab = null; lineBell = false;
             TalkDrop();
             towStep = 0; towDest = null; phoneHoldShelf = HoldNotPicking;
             phonePlace = ""; phoneFrom = ""; phoneSaid = "";
-            if (up && this != null) Rebuild();
+            if (up && !lineGone) Rebuild();
         }
 
         /// <summary>Every frame: a call that led out of the house (the cab, a seller's street) is over.</summary>
         void PhoneLineTick()
         {
+            if (OverOn) { OverRing(); return; }
             var c = PhoneLine.Now;
             if (c != null && lineBell && c.step == PhoneStep.PickUp) { ClosePopup(true); return; }   // (picked up on the desk)
             if (c == null || c.step != PhoneStep.Talk || tab == "phone" || tab == "popup") return;
@@ -74,6 +77,7 @@ namespace PSXRacing.LifeSim
             PhoneLine.HangUp();
         }
 
-        void OnDestroy() => PhoneLine.ClearHost(this);
+        bool lineGone;
+        void OnDestroy() { lineGone = true; PhoneSounds.Quiet(); PhoneLine.ClearHost(this); }
     }
 }

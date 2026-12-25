@@ -2009,6 +2009,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "phoneover", group = LabGroup.Tapes, name = "PHONE: OVER THE SCREEN", when = LabWhen.Now,
+                look = "Calls stand over the page you are on, phone in hand. P or the pad's VIEW takes it out. OLD: the PHONE page.",
+                env = new[] { "PSX_PHONEOVER" }, members = new[] { "LifeSim.PhoneLine.On" },
+            });
+            Register(new LabRow
+            {
                 id = "tapeflex", group = LabGroup.Tapes, name = "TAPES: PRICE BY CLIPS", when = LabWhen.Now,
                 look = "A tape is worth what its clips show plus the result. OLD: round 1's price, by the result alone.",
                 env = new[] { "PSX_TAPE_FLEX" }, members = new[] { "Tapes.FlexOn" },

@@ -34,7 +34,7 @@ namespace PSXRacing.LifeSim
                 var at = CarWhere.StandPlace(s, s != null ? s.FindCar(id) : null);
                 return at != null ? at.id : "mechanic";
             });
-            About(PhoneLine.AboutEvent, id => "event:" + id);
+            BuildEvents(N);
             About(PhoneLine.AboutAd, id => SellerId, t =>
             {
                 var ad = t.s.newspaper != null ? t.s.newspaper.Find(l => l != null && Viewings.KeyOf(l) == t.call.id) : null;
