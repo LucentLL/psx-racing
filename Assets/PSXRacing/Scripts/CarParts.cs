@@ -394,6 +394,31 @@ namespace PSXRacing
             return true;
         }
 
+        /// <summary>For CrashWarm: this model's panels are made, one hangs, one goes, the open body is put on, all of it on an object
+        /// nobody sees and which is taken away after. False: a model without panels of its own.</summary>
+        internal static bool Rehearse(GameObject far, CarModelDef d)
+        {
+            var pd = On ? PartsDef(d) : null;
+            if (pd == null || CarPartsStandIn.IsStandIn(pd)) return false;
+            var mf = far.AddComponent<MeshFilter>(); mf.sharedMesh = d.bodyMesh;
+            var mr = far.AddComponent<MeshRenderer>(); mr.forceRenderingOff = true;
+            if (d.skinMaterials != null && d.skinMaterials.Length > 0) mr.sharedMaterial = d.skinMaterials[0];
+            striking = true;
+            try
+            {
+                var cp = far.AddComponent<CarParts>();
+                if (!cp.Init(mf, d)) return false;
+                cp.Loosen(BumperF | Hood | DoorL, FenderR, 0);
+                cp.bayLater = false;
+                cp.Dress();
+                cp.Swing(0.016f);
+                cp.Later();
+                cp.Dress();
+                return true;
+            }
+            finally { striking = false; }
+        }
+
         static Transform NewNode(string name, Transform parent)
         {
             var go = new GameObject(name);

@@ -135,6 +135,9 @@ namespace PSXRacing
             return s.failed == null ? s : null;
         }
 
+        /// <summary>This mesh is about to go (CrashWarm's box).</summary>
+        internal static void Forget(Mesh m) { if (m is object) made.Remove(m); }
+
         /// <summary>Main thread: what this mesh knows of the car's bonnet.</summary>
         void HoodOf(Mesh m, Mesh whole, CarModelDef def)
         {

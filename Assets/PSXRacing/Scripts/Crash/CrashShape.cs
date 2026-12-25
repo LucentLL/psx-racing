@@ -35,6 +35,7 @@ namespace PSXRacing
         {
             Flips++;
             if (!On || !Application.isPlaying) return;
+            CrashWarm.Once();
             // the traffic already on the road (a car made later takes its reader with its lamps, CarLights.OnEnable)
             foreach (var l in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Include)) CrashContact.For(l);
             foreach (var b in Object.FindObjectsByType<CarBody>(FindObjectsInactive.Exclude)) CrashBody.Warm(b.Def);
