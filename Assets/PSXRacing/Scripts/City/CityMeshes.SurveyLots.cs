@@ -467,9 +467,20 @@ namespace PSXRacing.City
         public static CityHouses.Driveway SurveyDriveForTools(CityMap map, CityMeshes.Trims trims, int i) =>
             SurveyLotsOn && svMouths != null && surveyMapFor == map && i >= 0 && i < svMouths.Length ? SurveyDrive(map, trims, i) : null;
 
+        /// <summary>(GROUND-143, TODO 171) PSX_CITY_DRIVERULES = 1 / 0; the default is here. A mouth was judged by whoever asked first: the drawn junction
+        /// (wider) refused 1,216 driveways that the rules' junction lets stand, and which of the two asked hung on the order of the tiles. Now the DRAWN
+        /// junction judges, whoever asks. (= A: the rules' junction for all. Looked at over the county's photos it laid driveways across the planting
+        /// strips and lawns of street corners where there are none.)</summary>
+        public static bool DriveRulesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") is string dr0 && (dr0 == "1" || dr0 == "A");
+        static readonly bool driveRulesA = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") == "A";
+        /// <summary>The drawn junctions' trims of the same city, once a tile build has made them (a player that builds no tiles never does: as asked).</summary>
+        static Trims DrawnTrims(Trims t) => t != null && t.control == null && surfTrims != null && surfTrims.atA.Length == t.atA.Length ? surfTrims : t;
+        /// <summary>The drawn junctions are made now: what was judged before them is judged again.</summary>
+        static void SurveyDrivesAgain() { if (!DriveRulesOn || svDriveState == null) return; System.Array.Clear(svDriveState, 0, svDriveState.Length); System.Array.Clear(svDrive, 0, svDrive.Length); }
         static CityHouses.Driveway SurveyDrive(CityMap map, CityMeshes.Trims trims, int i)
         {
             if (svDriveState[i] != 0) return svDrive[i];
+            if (DriveRulesOn) trims = !driveRulesA ? DrawnTrims(trims) : trims != null && trims.control != null ? trims.control : trims;   // (GROUND-143, TODO 171) the same answer whoever asks first
             svDriveState[i] = 2;
             var m = svMouths[i];
             var e = map.edges[m.edge];

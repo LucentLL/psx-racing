@@ -356,7 +356,7 @@ namespace PSXRacing.City
                 // over another road: never a face down through its lanes
                 if (OverRoad(map, trims, o, A, B, nrm)) continue;
                 bool paved = bi == 1;
-                SkirtDown(map, o, paved ? pv : g, paved, A, B, nrm);
+                skirtUnderFace = skirtUpright[edgeN - 1]; SkirtDown(map, o, paved ? pv : g, paved, A, B, nrm); skirtUnderFace = false;
             }
 
             skirtPhase[2] += sw.Elapsed.TotalMilliseconds;
@@ -506,7 +506,7 @@ namespace PSXRacing.City
         static void OpenEdges(List<Bucket> sheets, bool keepTris, int[] sheetV0 = null, int[] sheetT0 = null, bool fine = false)
         {
             skirtOpen.Clear();
-            skirtOpenOwn.Clear();
+            skirtOpenOwn.Clear(); skirtUpright.Clear();
             skirtTriCount = 0;
             if (openSheetOff.Length < sheets.Count) openSheetOff = new int[sheets.Count + 8];
             // each sheet's [start, end): from after the lattice (ground) to
@@ -579,13 +579,23 @@ namespace PSXRacing.City
                 float len = d2.magnitude;
                 if (len < 0.02f) continue;
                 var nrm = new Vector2(-d2.y, d2.x) / len;
-                if (Vector2.Dot(new Vector2(C.x - A.x, C.z - A.z), nrm) > 0f) nrm = -nrm;   // away from its sheet
-                skirtOpen.Add((A, B, nrm, eBk[h]));
+                float inward = Vector2.Dot(new Vector2(C.x - A.x, C.z - A.z), nrm); bool upright = false;
+                if (WedgeFaceOn && Mathf.Abs(inward) < 0.003f)
+                {
+                    // (GROUND-143) the open edge is the foot of an UPRIGHT face: its third corner lies on the edge's own line, "away from its sheet" says
+                    // nothing, and rounding chose the side (the brown wedges by I-77 looked one way in one bake and the other way in the next).
+                    // The side the face itself is drawn from.
+                    Vector3 w0 = skirtPos[eOwnA[h]], w = Vector3.Cross(skirtPos[eOwnB[h]] - w0, C - w0); if (w.x * nrm.x + w.z * nrm.y < 0f) nrm = -nrm; upright = true;
+                }
+                else if (inward > 0f) nrm = -nrm;   // away from its sheet
+                skirtOpen.Add((A, B, nrm, eBk[h])); skirtUpright.Add(upright);
                 // (the road slab) the edge's own two vertices, in A, B order
                 bool ownFirst = skirtId[eOwnA[h]] == (int)(ek >> 32);
                 skirtOpenOwn.Add(ownFirst ? (eOwnA[h], eOwnB[h]) : (eOwnB[h], eOwnA[h]));
             }
         }
+        /// <summary>(GROUND-143) per <see cref="skirtOpen"/> entry: the foot of an upright face.</summary>
+        static readonly List<bool> skirtUpright = new List<bool>(1024); static bool skirtUnderFace;
         /// <summary>(The road slab) per <see cref="skirtOpen"/> entry, the open
         /// edge's own triangle's two vertices (global over the sheets, see
         /// <see cref="openSheetOff"/>): A's and B's, unwelded.</summary>
@@ -855,8 +865,8 @@ namespace PSXRacing.City
                         skirtLedges?.Add(((P + Q) * 0.5f + o, top - landOut, Vector2.Distance(new Vector2(P.x, P.z), new Vector2(Q.x, Q.z)), skirtRoadPass, nrm, ForeslopesOff ? 0 : slopeWhyAt[s]));
                     skirtLog?.Add(((P + Q) * 0.5f + o, $"skirt {(rolls ? "ROLLS" : "solid")} {(bk == buckets[(int)Slot.Ground] ? "ground" : "paved")} top {top + o.y:0.00} lattice {Mathf.Min(lP, lQ) + o.y:0.00} land {landOut + o.y:0.00} [{landSeen[0] + o.y:0.00} {landSeen[1] + o.y:0.00} {landSeen[2] + o.y:0.00}] h {Mathf.Max(hP, hQ):0.00} nrm ({nrm.x:0.00},{nrm.y:0.00})"));
                     // (ROADSALL) a step of under 15 cm in the grass itself: grass, not a hair of concrete or earth across it (n1403 from 35 m)
-                    bool hair = rolls && !paved && SpEarthOn && SurveyPatchOn && Mathf.Max(hP, hQ) < 0.15f && ReferenceEquals(bk, buckets[(int)Slot.Ground]);
-                    if ((rolls && !hair) || Mathf.Max(hP, hQ) > RetainFaceM)
+                    bool hair = rolls && !paved && SpEarthOn && SurveyPatchOn && (Mathf.Max(hP, hQ) < 0.15f || skirtUnderFace) && ReferenceEquals(bk, buckets[(int)Slot.Ground]);   // (GROUND-143) what goes on under a grass face is grass: no brown wedge at its foot
+                    if ((rolls && !hair) || Mathf.Max(hP, hQ) > (hair && skirtUnderFace ? 1.2f : RetainFaceM))
                     {
                         // a retaining face: concrete, like the walls and fascias round it
                         var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete]; bool earth = rolls && !paved && SpEarthOn && SurveyPatchOn && ReferenceEquals(bk, buckets[(int)Slot.Ground]); if (earth) con = bankBucket;   // (ROADSALL, 12-23) a verge's own step in the grass showed as a pale hair (n1403): earth, drawn only, like the kerbs' faces

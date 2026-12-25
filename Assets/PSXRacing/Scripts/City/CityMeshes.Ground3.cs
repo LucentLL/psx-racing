@@ -64,6 +64,14 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>(tools) What G3LooseDrive knows of a driveway.</summary>
+        static string G3Why(CityMap map, int li)
+        {
+            if (g3Joined == null || svMouths == null) return ""; string t = $"ring {map.lots[li].ring.Length} points {SvRingArea(map.lots[li].ring):0} m2 joined {g3Joined[li]} wall {G3AtWall(map, map.lots[li])} led {g3Was.ContainsKey(li)}";
+            if (g3MouthsOf.TryGetValue(li, out var ms)) foreach (int m in ms) t += $", mouth {m} state {svDriveState[m]} e{svMouths[m].edge} s {svMouths[m].s:0} reach {svMouths[m].reach:0.0}";
+            return t;
+        }
+
         /// <summary>Is surveyed driveway <paramref name="li"/> a slab that meets nothing? (Any other lot: false.)</summary>
         public static bool G3LooseDrive(CityMap map, Trims trims, int li)
         {
@@ -263,7 +271,9 @@ namespace PSXRacing.City
             float x = p.x + 26f * G3Noise(p.x / 47f + 11f, p.y / 47f) + 9f * G3Noise(p.x / 15f, p.y / 15f + 5f), z = p.y + 26f * G3Noise(p.x / 47f, p.y / 47f + 31f) + 9f * G3Noise(p.x / 15f + 7f, p.y / 15f);
             float gx = x / svCell - 0.5f, gz = z / svCell - 0.5f; int i = Mathf.FloorToInt(gx), j = Mathf.FloorToInt(gz); gx -= i; gz -= j;
             float C(int a, int b) => SurveyCoveredAt(map, new Vector2((a + 0.5f) * svCell, (b + 0.5f) * svCell)) ? 1f : 0f;
-            return r * Mathf.Lerp(Mathf.Lerp(C(i, j), C(i + 1, j), gx), Mathf.Lerp(C(i, j + 1), C(i + 1, j + 1), gx), gz);
+            float cov = r * Mathf.Lerp(Mathf.Lerp(C(i, j), C(i + 1, j), gx), Mathf.Lerp(C(i, j + 1), C(i + 1, j + 1), gx), gz);
+            if (G4YardLineOn) foreach (var q in g3SettledYards) cov -= 0.45f * Mathf.Clamp01(2f - 1.25f * (new Vector2(p.x - q.x, p.y - q.y)).magnitude / q.z);   // (GROUND-143) a yard a photo has confirmed: the same wandering line, further out
+            return cov;
         }
 
         /// <summary>That line through a lattice cell, added to the cell's cuts where it parts two classes (as G2CanopyContour does the wood's).</summary>
@@ -318,7 +328,7 @@ namespace PSXRacing.City
         {
             var g = G3ParcelOf(map, pi, null);
             if (g == null) return true;    // (no surveyed cell near it: all guessed, as ever)
-            if (G3SettledYard(map, p)) return true;
+            if (!G4YardLineOn && G3SettledYard(map, p)) return true;   // (its edge ran along the survey's 64 m cells: ruled lines)
             if (G3Cov(map, p) >= 0.5f) return false;
             int i = Mathf.FloorToInt(p.x / G3Cell) - g.x0, j = Mathf.FloorToInt(p.y / G3Cell) - g.z0, best = 0; float bd = 9f;
             // (a point beside a wall or under a tree's edge lies in a blocked cell: the nearest patch's)
@@ -369,7 +379,7 @@ namespace PSXRacing.City
         /// <summary>1 open ground of a yard parcel: in its ring, no hole, no wood; 2 a road, a lot of the map's or the survey's; 3 a building; else 0.</summary>
         static int G3Open(CityMap map, Parcel pc, Vector2 p)
         {
-            if (!G2InPoly(pc.ring, p) || (G2YardRule[pc.kind] != 1 && CityCanopy.Fraction(p.x, p.y) >= G2CanopyThr)) return 0;
+            if (!G2InPoly(pc.ring, p) || (G2YardRule[pc.kind] != 1 && G4Canopy(p.x, p.y) >= G2CanopyThr)) return 0;
             if (map.NearestRoadPoint(p, 24f, false, out int ei, out float s, out float d) && ei >= 0 && d < map.edges[ei].width * 0.5f + 1f) return 2;
             int tx = Mathf.FloorToInt(p.x / TileSize), tz = Mathf.FloorToInt(p.y / TileSize);
             long key = ((long)tx << 32) ^ (uint)tz;
@@ -394,7 +404,16 @@ namespace PSXRacing.City
             var c = new Vector2((Mathf.Floor(p.x / LatticeCell) + 0.5f) * LatticeCell, (Mathf.Floor(p.y / LatticeCell) + 0.5f) * LatticeCell);
             bool road = map.NearestRoadPoint(c, 60f, true, out int ei, out float s, out float d) && ei >= 0;
             return $"({c.x:0},{c.y:0}): {(c - map.uptown).magnitude:0} m from the Square, cell {G2MedOverride(map, Mathf.FloorToInt(p.x / LatticeCell), Mathf.FloorToInt(p.y / LatticeCell))}, class {G2ClassAt(c)}, twin median {InTwinMedian(map, c)}, " +
-                   $"median kind {MedianCellKind(map, c)} accepted {MedCellAccepted()}, block {G3BlockNotMedian(map, c)}, nearest road {(road ? $"e{ei} '{map.edges[ei].name}' {d:0.0} m one-way {map.edges[ei].oneway}" : "none")}";
+                   $"median kind {MedianCellKind(map, c)} accepted {MedCellAccepted()}, block {G3BlockNotMedian(map, c)}, nearest road {(road ? $"e{ei} '{map.edges[ei].name}' {d:0.0} m one-way {map.edges[ei].oneway}" : "none")}{G3AskMore(map, c)}";
+        }
+
+        static string G3AskMore(CityMap map, Vector2 c)
+        {
+            var t = new System.Text.StringBuilder($", canopy {CityCanopy.Fraction(c.x, c.y):0.00}, surveyed {G3Cov(map, c):0.00}, yard {G2InYard(c)}, parcels");
+            long key = ((long)Mathf.FloorToInt(c.x / TileSize) << 32) ^ (uint)Mathf.FloorToInt(c.y / TileSize);
+            if (parcels != null && parcelTiles.TryGetValue(key, out var pl)) foreach (int k in pl) if (G2InPoly(parcels[k].ring, c)) t.Append($" {k}(kind {parcels[k].kind}{(parcels[k].hole ? ", hole" : "")})");
+            t.Append(", lots"); var ll = LotsInTile(map, Mathf.FloorToInt(c.x / TileSize), Mathf.FloorToInt(c.y / TileSize)); if (ll != null) foreach (int li in ll) if (InRing(map.lots[li].ring, c)) t.Append($" {li}(survey {map.lots[li].survey})");
+            return t.ToString();
         }
 
         // ---- 4. Uptown's frontage ----------------------------------------------
