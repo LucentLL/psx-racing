@@ -1527,9 +1527,10 @@ Shader "PSX/CarPaint"
                     emit *= 1.0 - snowA;
                 }
 
-                // DAMAGE-1224: what a folded bonnet opens on (its underside, the bay: CrashSource marks them 2) is dark, whatever the lacquer shows
+                // DAMAGE-1224: what a folded bonnet opens on (its underside, the bay: CrashSource marks them 2 to 3, by the light that
+                // falls in there) is a dark gray, whatever the lacquer shows
                 float dentShut = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.0 - 6.0) : 0.0;
-                col = lerp(col, lit * 0.05, dentShut);
+                col = lerp(col, lit * lerp(0.012, 0.10, saturate(i.scrape.y - 2.0)), dentShut);
                 emit *= 1.0 - dentShut;
 
                 // THE LAMP CONTROL MAP (the LAMP_* block above). Skipped by one
