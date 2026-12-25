@@ -130,7 +130,7 @@ namespace PSXRacing
             "gtr_97", "sedan_98", "coupe_88", "fastback_96", "viper_gts",
             "charger_70", "gt_liftback_97", "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "civic_eg", "gtr_89", "gtr_99", "coupe_97",
             "rally_coupe_98", "rally_sedan_99", "liftback_95", "flatsix_coupe", "flatsix_coupe_87",
-            "fixed_roof_99", "roadster_99", "gt_liftback_88", "rotary_coupe_87", "coupe_03", "pony_fastback_69", "gt_hardtop_73",
+            "fixed_roof_99", "roadster_99", "gt_liftback_88", "coupe_03", "pony_fastback_69", "gt_hardtop_73",
             "lux_coupe_97", "pony_coupe_67", "coupe_99", "longnose_71", "hatch_76",
             "test5a_popup", "test5b_nose",      // (the converter's own test bodies, in no catalog)
         };
@@ -1598,6 +1598,104 @@ namespace PSXRacing
         }
         Vector3[] rideA; Vector2[] rideS; bool[] rides;
 
+        /// <summary>
+        /// WHAT ONLY THE OPEN CAR HAS STAYS BEHIND ITS NOSE (12-25, the Sileighty: the side plates of the bumper's box and the lamp
+        /// buckets went back by their own middle, the skin in front of them further, and they stood in the white nose as black
+        /// blades). Two maps of the nose's skin seen from ahead, before and after; a shell that stood behind it goes back until it does.
+        /// </summary>
+        void Behind(CrashSource s)
+        {
+            const float G = 0.025f, Air = 0.012f; const int NX = 84, NY = 52;
+            if (skinWas == null) { skinWas = new float[NX * NY]; skinNow = new float[NX * NY]; }
+            for (int i = 0; i < skinWas.Length; i++) skinWas[i] = skinNow[i] = float.MaxValue;
+            float zEnd = s.bounds.min.z + 0.80f; var T = s.tris; var W = s.weld; bool any = false;
+            int At(float x, float y) { int a = Mathf.FloorToInt(x / G + NX * 0.5f), b = Mathf.FloorToInt(y / G); return a < 0 || b < 0 || a >= NX || b >= NY ? -1 : a + NX * b; }
+            for (int i = 0; i + 2 < T.Length; i += 3)
+            {
+                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], o = s.wcomp[a];
+                if (s.inner[o] || s.lens[o] || s.stiff[o]) continue;
+                Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c];
+                if (Mathf.Min(pa.z, Mathf.Min(pb.z, pc.z)) > zEnd) continue;
+                Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c]; any |= moved[a];
+                int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((pa - pb).sqrMagnitude, Mathf.Max((pb - pc).sqrMagnitude, (pc - pa).sqrMagnitude))) / (0.8f * G)), 1, 16);
+                for (int u = 0; u <= n; u++)
+                    for (int v = 0; v <= n - u; v++)
+                    {
+                        float fu = (float)u / n, fv = (float)v / n;
+                        Vector3 p = pa + (pb - pa) * fu + (pc - pa) * fv, q = qa + (qb - qa) * fu + (qc - qa) * fv;
+                        int k = At(p.x, p.y); if (k >= 0 && p.z < skinWas[k]) skinWas[k] = p.z;
+                        k = At(q.x, q.y); if (k >= 0 && q.z < skinNow[k]) skinNow[k] = q.z;
+                    }
+            }
+            if (!any) return;
+            float skinDeep = 0f; for (int k = 0; k < skinWas.Length; k++) if (skinWas[k] < 1e6f && skinNow[k] < 1e6f) skinDeep = Mathf.Max(skinDeep, skinNow[k] - skinWas[k]);
+            // (how far back a point at this depth has to go so that it is covered as it was; under 0: nothing asks)
+            float Needs(int k, float z) => k < 0 || skinWas[k] > 1e6f || skinNow[k] > 1e6f || z < skinWas[k] - 0.03f ? -1f : skinNow[k] + Air - Mathf.Max(z, skinWas[k] + Air);
+            int shells = s.stiff.Length;
+            if (needs.Length < shells) { needs = new float[shells]; shellLo = new Vector3[shells]; shellHi = new Vector3[shells]; }
+            for (int c = 0; c < shells; c++) { needs[c] = 0f; shellLo[c] = Vector3.one * 1e6f; shellHi[c] = -Vector3.one * 1e6f; }
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                int c = s.wcomp[i]; if (!s.inner[c]) continue;
+                Vector3 p = s.wpos[i]; shellLo[c] = Vector3.Min(shellLo[c], p); shellHi[c] = Vector3.Max(shellHi[c], p);
+                if (s.stiff[c] || p.z > zEnd || skinDeep <= 0f) continue;
+                // (a hand round it: its triangles are long, and their middles cut the skin when only the corners were clear of it)
+                float ask = 0f; for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) ask = Mathf.Max(ask, Needs(At(p.x + x * G, p.y + y * G), p.z));
+                if (ask <= 0f) continue;
+                float by = Mathf.Min(ask, 0.75f) - (wnew[i].z - p.z);
+                if (by > 0f) { wnew[i].z += by; moved[i] = true; }
+            }
+            for (int c = 0; c < shells; c++)
+            {
+                if (!s.inner[c] || !s.stiff[c] || shellLo[c].z > zEnd) continue;
+                int x0 = Mathf.FloorToInt(shellLo[c].x / G) - 1, x1 = Mathf.FloorToInt(shellHi[c].x / G) + 1, y0 = Mathf.FloorToInt(shellLo[c].y / G) - 1, y1 = Mathf.FloorToInt(shellHi[c].y / G) + 1;
+                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) needs[c] = Mathf.Max(needs[c], Needs(At((x + 0.5f) * G, (y + 0.5f) * G), shellLo[c].z));
+                needs[c] = Mathf.Min(needs[c], 0.75f);
+            }
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                int c = s.wcomp[i]; if (!s.inner[c] || !s.stiff[c] || needs[c] <= 0f) continue;
+                float by = needs[c] - (wnew[i].z - s.wpos[i].z);
+                if (by > 0f) { wnew[i].z += by; moved[i] = true; }
+            }
+        }
+        /// <summary>The same of a hood that is a part of its own: its ribs and its underside stay under its skin (they cut through at the
+        /// folds, dark dashed lines on white paint).</summary>
+        void Under(CrashSource s)
+        {
+            const float G = 0.025f; const int NX = 84, NZ = 72;
+            if (lidWas == null) { lidWas = new float[NX * NZ]; lidNow = new float[NX * NZ]; }
+            for (int i = 0; i < lidWas.Length; i++) lidWas[i] = lidNow[i] = float.MinValue;
+            float z0 = s.bounds.min.z - 0.1f; var T = s.tris; var W = s.weld;
+            int At(float x, float z) { int a = Mathf.FloorToInt(x / G + NX * 0.5f), b = Mathf.FloorToInt((z - z0) / G); return a < 0 || b < 0 || a >= NX || b >= NZ ? -1 : a + NX * b; }
+            for (int i = 0; i + 2 < T.Length; i += 3)
+            {
+                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]];
+                if (s.inner[s.wcomp[a]]) continue;
+                Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c], qa = wnew[a], qb = wnew[b], qc = wnew[c];
+                int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((pa - pb).sqrMagnitude, Mathf.Max((pb - pc).sqrMagnitude, (pc - pa).sqrMagnitude))) / (0.8f * G)), 1, 16);
+                for (int u = 0; u <= n; u++)
+                    for (int v = 0; v <= n - u; v++)
+                    {
+                        float fu = (float)u / n, fv = (float)v / n;
+                        Vector3 p = pa + (pb - pa) * fu + (pc - pa) * fv, q = qa + (qb - qa) * fu + (qc - qa) * fv;
+                        int k = At(p.x, p.z); if (k >= 0 && p.y > lidWas[k]) lidWas[k] = p.y;
+                        k = At(q.x, q.z); if (k >= 0 && q.y > lidNow[k]) lidNow[k] = q.y;
+                    }
+            }
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                if (!s.inner[s.wcomp[i]]) continue;
+                Vector3 p = s.wpos[i], q = wnew[i]; int k = At(p.x, p.z);
+                if (k < 0 || lidWas[k] < -1e6f || p.y > lidWas[k] + 0.03f) continue;
+                float gap = Mathf.Clamp(lidWas[k] - p.y, 0.014f, 0.04f), top = float.MaxValue;
+                for (int z = -4; z <= 4; z++) for (int x = -3; x <= 3; x++) { k = At(q.x + x * G, q.z + z * G); if (k >= 0 && lidNow[k] > -1e6f) top = Mathf.Min(top, lidNow[k]); }
+                if (top < 1e6f && q.y > top - gap) { wnew[i].y = top - gap; moved[i] = true; }
+            }
+        }
+        float[] lidWas, lidNow;
+        float[] skinWas, skinNow, needs = Array.Empty<float>(); Vector3[] shellLo = Array.Empty<Vector3>(), shellHi = Array.Empty<Vector3>();
+
         /// <summary>A quad on the skin: the flat its stiff panel went to, or the best one through the skin under it, clear of all of it.</summary>
         bool Flat(CrashSource s, int i, int w, int c)
         {
@@ -1919,6 +2017,7 @@ namespace PSXRacing
                 else wnew[i] = s.wpos[i];
             }
             if (s.ride != null) Ride(s, stiffMove, stiffEnd, toBox);
+            if (s.inner != null && places > 0) { if (s.role == 1) Under(s); else Behind(s); }
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
             // ---- the faces round the moved places: how far has each shading group turned
