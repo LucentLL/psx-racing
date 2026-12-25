@@ -94,7 +94,8 @@ namespace PSXRacing.EditorTools
                 Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", bake); CityTileCache.EditorFingerprint = () => m.fingerprint;
                 Say($"the city's tiles from {bake}: {m.tiles.Count}, {m.note}");
             }
-            if (Env("PSX_WLSHOTS_NOWARM", "") == "1") CityShaderWarm.Enabled = false;
+            if (Env("PSX_WLSHOTS_NOWARM", "") == "1") { CityShaderWarm.Enabled = false; ShaderUtil.allowAsyncCompilation = true; }   // (from the first frame on)
+            if (NoCars) CityTraffic.Forced = false;
             Mips();
             // PSX_WLSHOTS_HOLD=file|pattern: the editor stands ready and draws nothing until the file's first line says so
             string hold = Env("PSX_WLSHOTS_HOLD", "");
@@ -110,6 +111,14 @@ namespace PSXRacing.EditorTools
             }
         }
         /// <summary>PSX_WLSHOTS_WARMONLY=1: a run without the card (software drawing) that only gets the shaders in view compiled.</summary>
+        /// <summary>PSX_WLSHOTS_NOCARS=1: no traffic and the player's car unseen (the car paint is the slowest shader to compile).</summary>
+        internal static bool NoCars => Env("PSX_WLSHOTS_NOCARS", "") == "1";
+        internal static void HideCars()
+        {
+            if (!NoCars) return;
+            foreach (var c in UnityEngine.Object.FindObjectsByType<CarController>(FindObjectsInactive.Include))
+                foreach (var r in c.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
+        }
         internal static bool WarmOnly => Env("PSX_WLSHOTS_WARMONLY", "") == "1";
         static int mipsWere = -1;
         internal static void Mips()
@@ -216,7 +225,7 @@ namespace PSXRacing.EditorTools
             // (while a city loads and stands for the first time, every compiler works at once: after a change to a shared include one
             // alone needs a quarter of an hour; Warm() waits for the last of them and turns it off before the first picture)
             bool async0 = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = WeatherLayerShots.Ids[0].Trim() == "Charlotte";
-            var ids = WeatherLayerShots.Ids;
+            var ids = WeatherLayerShots.Ids; WeatherLayerShots.HideCars();
             for (int k = 0; k < ids.Length; k++)
             {
                 string id = ids[k].Trim();

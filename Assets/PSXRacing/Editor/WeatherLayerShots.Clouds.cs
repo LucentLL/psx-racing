@@ -31,7 +31,9 @@ namespace PSXRacing.EditorTools
                     VolumetricClouds.Calm = VolumetricClouds.Soft = on; VolumetricClouds.FineEdges = true; rig.on = false;
                     RaceHandoffApplier.RefreshWorld();
                     for (int k = 0; k < 60; k++) yield return null;
+                    bool good = CloudState("first " + (on ? "new" : "old"));
                     yield return At(default, default, 0f, false, () => Shot(place + "_clouds_first_" + (on ? "new" : "old")), 0);
+                    if (!good) { Say("  STOPPED: the sky does not read the clouds' own map"); yield break; }
                 }
                 yield return CloudTour(place, f, "overcast_noon,night");
                 RaceHandoff.Picks = new WeatherPicks(2, 1, 0, 0, 0);
@@ -115,6 +117,33 @@ namespace PSXRacing.EditorTools
                 Say($"     tour {id}: {Seasons.FiveLine(Seasons.Now, Seasons.Current)}, sky {Seasons.Now.sky}, clouds running {VolumetricClouds.Active}");
             }
             RaceHandoff.TimeOfDayIndex = hour0; rig.on = false;
+        }
+
+        /// <summary>What the sky really reads: the finished map by name, each target's least and most, the clock, the values.
+        /// False: it is not the clouds' own map, and no picture is worth taking.</summary>
+        bool CloudState(string when)
+        {
+            const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            object Get(string n) => typeof(VolumetricClouds).GetField(n, F)?.GetValue(null);
+            var g = Shader.GetGlobalTexture("_PSXVolMap"); var a = Get("mapA") as RenderTexture; var b = Get("mapB") as RenderTexture;
+            bool ours = g != null && (g == a || g == b);
+            Say($"  CLOUD STATE {when}: the sky reads {(g == null ? "NOTHING" : g.name + " " + g.width + "x" + g.height)}{(ours ? "" : " (NOT THE CLOUDS' OWN MAP)")}, on {Shader.GetGlobalFloat("_PSXVolOn")}, active {VolumetricClouds.Active}, paused {VolumetricClouds.Paused}, " +
+                $"standing {PictureClock.Standing}, ticks {VolumetricClouds.TickCount}, since reset {Get("sinceReset")}, frame {Time.frameCount}, async {UnityEditor.ShaderUtil.allowAsyncCompilation}, compiling {UnityEditor.ShaderUtil.anythingCompiling}");
+            float widest = 0f;
+            foreach (var n in new[] { "mapA", "mapB", "compact", "range" })
+            {
+                var m = Get(n) as RenderTexture; if (m == null) { Say("     " + n + ": none"); continue; }
+                var t = new Texture2D(m.width, m.height, TextureFormat.RGBAFloat, false, true); var old = RenderTexture.active; RenderTexture.active = m;
+                t.ReadPixels(new Rect(0, 0, m.width, m.height), 0, 0); RenderTexture.active = old;
+                Vector4 lo = Vector4.one * 1e9f, hi = -lo; foreach (var v in t.GetPixelData<Vector4>(0)) { lo = Vector4.Min(lo, v); hi = Vector4.Max(hi, v); }
+                DestroyImmediate(t); if (n == "mapA" || n == "mapB") widest = Mathf.Max(widest, hi.w - lo.w);
+                Say($"     {n}: made {m.IsCreated()}, {lo.ToString("0.###")} to {hi.ToString("0.###")}");
+            }
+            var s = new System.Text.StringBuilder("    ");
+            foreach (var n in new[] { "_PSXVolCov", "_PSXVolSlab", "_PSXVolLightDir", "_PSXVolEye", "_PSXVolCalm", "_PSXVolLook", "_PSXVolForm", "_PSXVolThin", "_PSXVolSoft", "_PSXVolHere", "_PSXVolFine", "_PSXVolDrift", "_PSXVolCells" })
+                s.Append(' ').Append(n.Substring(7)).Append(Shader.GetGlobalVector(n).ToString("0.####"));
+            Say(s.ToString());
+            return ours && widest > 0.05f;
         }
 
         static Color32[] Pixels()
