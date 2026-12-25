@@ -808,6 +808,7 @@ namespace PSXRacing.City
             bool lr = ab.x * outw.y - ab.y * outw.x < 0f;   // outw on ab's right
             Vector3 a = lr ? L : R, b = lr ? R : L;
             var o = tm.origin;
+            if (PaveDeadEnd(map, trims, tm, n, a, b, outw)) return;   // (12-25) a lot's asphalt lies before the end: no lawn between them
             EmitVergeLine(map, trims, tm, a - o, b - o, outw, outw, VergeShoulderM);
             DeadEndVerges++;
         }

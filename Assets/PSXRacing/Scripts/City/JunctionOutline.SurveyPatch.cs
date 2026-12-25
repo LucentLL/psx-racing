@@ -1890,8 +1890,10 @@ namespace PSXRacing.City
             }
             w.Flush(); return ms.ToArray();
         }
+        public static int SpBridgesCut; public static double SpBridgeMs;
         static Dictionary<int, JunctionSurfaces.Built> SpPlanRead(byte[] data, CityMap map)
         {
+            SpBridgesCut = 0; SpBridgeMs = 0;
             var d = new Dictionary<int, JunctionSurfaces.Built>();
             using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(data)))
             {
@@ -1926,10 +1928,12 @@ namespace PSXRacing.City
                     res.fillVerts = RL(r); int ny = r.ReadInt32(); res.fillY = new List<float>(ny); for (int q = 0; q < ny; q++) res.fillY.Add(r.ReadSingle());
                     int nt = r.ReadInt32(); res.tris = new List<int>(nt); for (int q = 0; q < nt; q++) res.tris.Add(r.ReadInt32()); res.ringCount = r.ReadInt32();
                     spPlanInfo[node] = r.ReadString();
+                    { var cw = System.Diagnostics.Stopwatch.StartNew(); if (JunctionOutline.CutStoredBridges(res)) SpBridgesCut++; SpBridgeMs += cw.Elapsed.TotalMilliseconds; }   // (CROSSING 144) no ridge along the line from an island to the edge
                     b.min = b.max = res.outline[0]; foreach (var q in res.outline) { b.min = Vector2.Min(b.min, q); b.max = Vector2.Max(b.max, q); }
                     d[node] = b;
                 }
             }
+            if (SpBridgesCut > 0) Debug.Log($"[City] CROSSING 144, no ridge from an island to the edge, no straight edge over a sag: {SpBridgesCut} junction surfaces filled again ({JunctionOutline.BridgePoints} points on the lines to islands, {JunctionOutline.EdgePoints} on outer edges, {JunctionOutline.BridgeCutRefused} refused), {SpBridgeMs:0} ms");
             return d;
         }
     }

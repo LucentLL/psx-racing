@@ -1141,6 +1141,7 @@ namespace PSXRacing.City
                 // the road-lines round (PSX_CITY_ROADLINES): the ways whose tags carry seven lanes take the
                 // seven-lane profile and their own line set (LineModel.LaneFit.cs) before the line model starts
                 yield return null;
+                LineModel.AddNamedSplits(map);   // (CROSSING 144) a road whose two halves carry another name splits too
                 LineModel.ApplyLaneFit(map);
                 // round D (12-08, PSX_CITY_JOINTFIX): a one-way chain's short lane-count dips and bumps taken out
                 // (LineModel.Joints.cs) before the line model reads the offsets
