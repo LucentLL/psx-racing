@@ -143,6 +143,7 @@ namespace PSXRacing.EditorTools
                 string line = lines[done++].Trim(); if (line == "" || line[0] == '#') continue;
                 if (line == "END") yield break;
                 var w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                int only = w[0].IndexOf(':'); if (only >= 0) { if (!place.StartsWith(w[0].Substring(0, only))) continue; w[0] = w[0].Substring(only + 1); }   // ("LakeLure:name": a line for that place alone)
                 foreach (var k in was) typeof(VolumetricClouds).GetField(k.Key, F).SetValue(null, k.Value);
                 bool calm = true, soft = true, white = false, paint = false, low = false, cost = false, film = false; int amb = 0, road = 0, settle = 0; float speed = -1f, ahead = 0f, each = 0f; Look(null, 0f); int later = 0, lines0 = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
                 for (int i = 3; i < w.Length; i++)
@@ -152,10 +153,10 @@ namespace PSXRacing.EditorTools
                     else { var field = typeof(VolumetricClouds).GetField(kv[0], F); if (field == null) { Say("  no field " + kv[0]); continue; } if (!was.ContainsKey(kv[0])) was[kv[0]] = (float)field.GetValue(null); field.SetValue(null, v); }
                 }
                 VolumetricClouds.Calm = !calm; VolumetricClouds.Calm = calm; VolumetricClouds.Soft = soft; VolumetricClouds.White = white; push.Invoke(null, null); SameSky(); LookSky();   // (off and on: a fresh map)
-                string state = $"{hour} {sky} {amb} {road}";
+                string state = $"{hour} {sky} {amb} {road} {date}";
                 if (state != last)
                 {
-                    RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.Picks = new WeatherPicks(2, sky, amb, road, road > 0 ? 1 : 0); rig.on = false; last = state;
+                    RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.Picks = new WeatherPicks(2, sky, amb, road, road > 0 ? 1 : 0); if (date > 0) RaceHandoff.CalendarDay = date; rig.on = false; last = state;
                     string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST");
                     if (amb > 0)   // (a shower over the car, as in the states' pictures)
                     {

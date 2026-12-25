@@ -11,20 +11,22 @@ namespace PSXRacing.EditorTools
     ///   head=DEG   the sky that way from north (0 N, 90 E ...), as a race that starts here finds it (no wind yet), pitched up
     ///   day=N      the clouds of that calendar day       edge=0/1   CLOUDS: REAL EDGES      round=0/1   GLOW: NO SQUARE EDGES
     ///   aim=1 the moon, 2 the nearest street lamp near the picture's right edge, 3 a car's headlights coming (the player's own car)
+    ///   date=N     the calendar day (the moon's)
     ///   tall=LINES the picture's height (his 3D view has 998, a full 4K window 2054)       glowcost=LINES the two blurs' own ms
     /// </summary>
     public partial class WeatherLayerShotsRunner
     {
-        float head; int aim, day, glowCost;
+        float head; int aim, day, date, glowCost;
 
         bool Look(string key, float v)
         {
             switch (key)
             {
-                case null: head = -1f; aim = day = glowCost = 0; tall = 1080; VolumetricClouds.FineEdges = true; Halation.Round = Halation.RoundDefault; break;
+                case null: head = -1f; aim = day = date = glowCost = 0; tall = 1080; VolumetricClouds.FineEdges = true; Halation.Round = Halation.RoundDefault; break;
                 case "head": head = v; break;
                 case "aim": aim = (int)v; break;
                 case "day": day = (int)v; break;
+                case "date": date = (int)v; break;
                 case "tall": tall = (int)v; break;
                 case "glowcost": glowCost = (int)v; break;
                 case "edge": VolumetricClouds.FineEdges = v > 0f; break;
@@ -52,7 +54,7 @@ namespace PSXRacing.EditorTools
             else if (aim == 1) { to = Shader.GetGlobalVector("_PSXMoonDir"); u = 0.37f; v = 0.21f; what = $"the moon {to}"; if (to.y < 0.02f) Say("     THE MOON IS NOT UP"); }
             else if (aim == 2)
             {
-                if (!NearLamp(eye, f, out Vector3 lamp)) { Say("     NO STREET LAMP near"); yield break; }
+                if (!NearLamp(ref eye, out Vector3 lamp)) { Say("     NO STREET LAMP near the road"); yield break; }
                 to = lamp - eye; u = 0.95f; v = 0.3f; what = $"a street lamp {to.magnitude:0} m off";
             }
             else { eye = car.transform.position + f * 30f + Vector3.Cross(Vector3.up, f) * 3.5f + Vector3.up * 1.2f; to = car.transform.position + Vector3.up * 0.6f - eye; what = $"headlights {to.magnitude:0} m off"; }
@@ -69,18 +71,23 @@ namespace PSXRacing.EditorTools
             rig.on = false;
         }
 
-        static bool NearLamp(Vector3 eye, Vector3 f, out Vector3 lamp)
+        /// <summary>The street lamp nearest to the road's own places: the eye goes to the place on the road 35 m before it.</summary>
+        static bool NearLamp(ref Vector3 eye, out Vector3 lamp)
         {
             const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic, G = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public;
-            var all = (Array)typeof(StreetLights).GetField("entries", F).GetValue(null); lamp = default; float best = 1e9f;
+            var all = (Array)typeof(StreetLights).GetField("entries", F).GetValue(null); lamp = default; float best = 1e9f; Vector3 at = eye;
+            var path = RaceManager.Instance != null ? RaceManager.Instance.path : null; if (path == null) return false;
             foreach (var e in all)
             {
                 var t = e.GetType(); if (!(bool)t.GetField("used", G).GetValue(e) || (StreetLights.Kind)t.GetField("kind", G).GetValue(e) != StreetLights.Kind.Street) continue;
-                Vector3 p = (Vector3)t.GetField("pos", G).GetValue(e), d = p - eye;
-                if (Vector3.Dot(d.normalized, f) < 0.5f || d.magnitude < 14f || d.magnitude >= best) continue;
-                best = d.magnitude; lamp = p;
+                Vector3 p = (Vector3)t.GetField("pos", G).GetValue(e);
+                for (int i = 0; i < path.Count; i++)
+                {
+                    float d = (path.GetPoint(i) - p).magnitude; if (d >= best) continue;
+                    best = d; lamp = p; at = path.GetPoint(Mathf.Max(0, i - Mathf.RoundToInt(35f / Mathf.Max(0.5f, path.spacing)))) + Vector3.up * 1.6f;
+                }
             }
-            return best < 1e8f;
+            eye = at; return best < 40f;
         }
 
         /// <summary>The glow's own cost: the lens' dirt (prefilter and two blurs) and the halation, each built 300 times in one go on a night
