@@ -607,7 +607,7 @@ namespace PSXRacing.LifeSim
             if (!(paper && !up && visit.standsRefused))
             {
                 bool mustAsk = paper && !up && !visit.standsAsked;
-                string cap = up && car.noWheels ? "FIT WHEELS FIRST" : up ? "SET IT DOWN"
+                string cap = up && car.noWheels ? "PUT WHEELS ON FIRST" : up ? "SET IT DOWN"
                            : mustAsk ? "ASK FOR STANDS" : best == Toolbox.Raise.Lift ? "PUT IT ON THE LIFT" : "PUT IT ON STANDS";
                 BenchButton(cap, ColL, y, bw, h, () =>
                 {

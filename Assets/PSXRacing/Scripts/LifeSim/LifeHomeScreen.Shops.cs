@@ -22,7 +22,7 @@ namespace PSXRacing.LifeSim
         string DriveThereRefusal(OwnedCar car)
         {
             if (car == null) return "no car";
-            if (CarWhere.Away(S, car)) return "it is at " + CarWhere.WhereName(S, car).ToLowerInvariant();
+            if (CarWhere.Away(S, car)) return "it is at " + PhoneTalk.Sentence(CarWhere.WhereName(S, car));
             if (CrashFates.Undrivable(car)) return "it won't drive";
             if (Town.TownReturn.Pending || HomeCalls.ByTaxi(S)) return "you are out";
             return LifeRules.DriveRefusal(S, car);
@@ -133,7 +133,8 @@ namespace PSXRacing.LifeSim
             else if (CarWhere.WaitingAt(S, car) && CarWhere.CarAt(S, car, here))
             {
                 bool dead = CrashFates.Undrivable(car);
-                var go = MenuKit.Button(body, dead ? "READY TO COLLECT - IT WON'T DRIVE: CALL THE TOW TRUCK" : "READY TO COLLECT - DRIVE IT HOME",
+                var go = MenuKit.Button(body, dead ? "READY FOR PICKUP - IT WON'T DRIVE: CALL THE TOW TRUCK"
+                    : ShopTalk.BillOf(S, car) > 0 ? "PAY " + MenuKit.Money(ShopTalk.BillOf(S, car)) + " - READY FOR PICKUP, DRIVE IT HOME" : "READY FOR PICKUP - DRIVE IT HOME",   // v36: what was ordered by phone
                     new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 46f),
                     !dead && HomeCalls.ByTaxi(S) ? (UnityEngine.Events.UnityAction)(() =>
                     {
@@ -168,7 +169,7 @@ namespace PSXRacing.LifeSim
             }
             else if (!CarWhere.CarAt(S, car, here))
             {
-                MenuKit.Para(body, "Your " + ShortCarName(car) + " is not here (" + CarWhere.WhereName(S, car).ToLowerInvariant() +
+                MenuKit.Para(body, "Your " + ShortCarName(car) + " is not here (" + PhoneTalk.Sentence(CarWhere.WhereName(S, car)) +
                     "). Have it towed in, or drive it in.", MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float nh,
                     TextAnchor.UpperLeft, MenuKit.Bad, ColW);
                 y -= nh + 10f;

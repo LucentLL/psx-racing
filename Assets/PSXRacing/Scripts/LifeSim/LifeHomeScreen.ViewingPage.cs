@@ -91,7 +91,7 @@ namespace PSXRacing.LifeSim
             float pw = Mathf.Ceil(EvTextW(price, 40, true) * EvSq) + 6f;
             EvLine("THEY WILL TAKE", 22, rx + 16f, y, rw * 0.32f, bh, EvSilver);
             EvLine(price, 40, rx + rw - 16f - pw, y, pw, bh, down ? MenuKit.Good : Color.white, TextAnchor.MiddleRight, true, null, 0.9f);
-            string under = down ? MenuKit.Money(v.askPrice - v.offerPrice) + " UNDER THE AD" : "THE ADVERT'S PRICE";
+            string under = down ? MenuKit.Money(v.askPrice - v.offerPrice) + " UNDER THE AD" : "THE AD'S PRICE";
             CdPill(null, under, rx + rw - 28f - pw, y - (bh - 28f) * 0.5f, down ? StGoodBg : StNoneBg, 28f, rw - pw - rw * 0.32f - 50f);
             float ry = y - bh - G;
 
@@ -126,7 +126,7 @@ namespace PSXRacing.LifeSim
             if (trade != null)
             {
                 int net = Room.TradeInNet(S, trade);
-                EvLine("OR WITH YOUR " + trade.displayName.ToUpperInvariant() + " IN PART EXCHANGE (" + MenuKit.Money(net) + ")", 20, rx, ry + 4f, rw, 24f, MenuKit.Accent, TextAnchor.MiddleLeft, false, null, 0.86f);
+                EvLine("OR WITH YOUR " + trade.displayName.ToUpperInvariant() + " AS A TRADE-IN (" + MenuKit.Money(net) + ")", 20, rx, ry + 4f, rw, 24f, MenuKit.Accent, TextAnchor.MiddleLeft, false, null, 0.86f);
                 ry -= 24f;
                 Pays(ways, opt => (MenuKit.Money(Mathf.Max(0, Room.DownFor(v, opt) - net)) + " + YOUR CAR", opt.isCash ? "CASH" : Terms(opt), Room.PartExchangeRefusal(S, v, opt, trade), () =>
                 {
@@ -134,7 +134,7 @@ namespace PSXRacing.LifeSim
                     LifeSimManager.Save();
                     if (err == null) { S.activeViewing = ""; tab = "garage"; }
                     Rebuild();
-                    Toast(err ?? ("bought the " + v.car.displayName + " — yours went in part exchange"));
+                    Toast(err ?? ("bought the " + v.car.displayName + " — yours went as a trade-in"));
                 }));
             }
 

@@ -288,7 +288,11 @@ namespace PSXRacing.City
         /// ePlus to the left of a->b (CityMeshes' R vertex, p + right * ePlus),
         /// eMinus to the right (its L vertex, p - right * eMinus), tapers
         /// applied. An edge the model never saw is centred at half its width.</summary>
-        public static void Extents(CityMap.Edge e, float s, out float eMinus, out float ePlus) => Ext(e, s, true, out eMinus, out ePlus);
+        public static void Extents(CityMap.Edge e, float s, out float eMinus, out float ePlus)
+        {
+            Ext(e, s, true, out eMinus, out ePlus);
+            if (stW != null) { ePlus += SplitTaperAt(e, s, 1); eMinus += SplitTaperAt(e, s, -1); }   // (LANES 143) a split's outer edge as one taper
+        }
 
         /// <summary>pave: the PAVEMENT (aux lanes in, centre-only eases out);
         /// otherwise the LANES' frame the centre is read from (aux lanes out,
@@ -489,7 +493,7 @@ namespace PSXRacing.City
         /// through. Clears and rebuilds every edge's eases.</summary>
         public static void BuildEases(CityMap map, List<(int node, int e, int o)> joins, System.Func<CityMap.Edge, int, int> partner)
         {
-            var add = new List<Ease>[map.edges.Length];
+            var add = new List<Ease>[map.edges.Length]; stW = null;
             foreach (var e in map.edges) e.lmEase = null;
             var lap = System.Diagnostics.Stopwatch.StartNew(); float lapAt = 0f;
             float Lap() { float now = (float)lap.Elapsed.TotalMilliseconds, d = now - lapAt; lapAt = now; return d; }
@@ -697,6 +701,7 @@ namespace PSXRacing.City
             // any split's profile reads their lines
             if (SplitsOn && (CityPhaseC || TwinsEverywhere) && PhaseCTightOn) BuildTightTwins(map, add, partner, splitAt, splitNodeSet, refugeEndSet);
             PartTwinsMs = Lap();
+            ssOf.Clear(); SsHalves = 0;
             foreach (var sp in splitAt.Values)
             {
                 if (sp.u < 0 || sp.u >= map.edges.Length) continue;
@@ -732,6 +737,7 @@ namespace PSXRacing.City
                     // round-1 cap); any other split tapers exactly as live
                     if (refuge != null && refuge.ContainsKey(RefugeKey(sp.node, ci))) { RefugeTapers++; continue; }
                     if (framed != null && framed.Contains(ci)) continue;   // the splits round: drawn by its axis-frame profile
+                    if (!(SplitStraightOn && StraightShift(map, partner, sp.node, C, OtherHalf(map, sp, c), offC, c == 0 ? sp.offB : sp.offA, out1, shift0, len)))   // (LANES 143) only what the half's own line has not moved yet
                     PropagateShift(map, add, partner, C, sp.node, shift0, len, 0f, 0);
                     SplitTapers++;
                 }
@@ -762,6 +768,7 @@ namespace PSXRacing.City
                     PropagateShift(map, add, partner, e, t.end == 0 ? e.a : e.b, t.off, Mathf.Max(0.5f, shL), 0f, 0);
                     ReShifts++;
                 }
+            if (SplitStraightOn) StraightFlush(map, add);
             for (int i = 0; i < add.Length; i++) if (add[i] != null) map.edges[i].lmEase = add[i].ToArray();
             // (LANES-4, PSX_CITY_SURVEYLANES) the planned pavement edges and lane places, before everything that reads an extent
             if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyLanesFeed(map);
@@ -2540,10 +2547,13 @@ namespace PSXRacing.City
         static float LengthFor(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
         {
             float rule = LengthByRule(w, node, side, dw, out fromTapr);
+            if (LaneOpenSeenOn && laneOpenSeen.TryGetValue(w.index * 2 + (w.a == node ? 0 : 1), out float bay)) return Mathf.Min(rule, bay);   // (LANES 143) a photographed lane that opens in a short bay taper
             // (LANES-6) where a photograph shows the road's lanes complete sooner than the rule would have them: there (Harris Boulevard e6356:
             // four lanes 44 m past the joint, the rule opened two over the whole 170 m and drew no line between them); never steeper than a bay
             // at 30 mph (1:8) for it, and later than the rule only where the photograph itself shows it later
             if (CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM))
+                LoTell?.Add(System.FormattableString.Invariant($"{node}\te{w.index}\t{(w.a == node ? "a" : "b")}\t{side}\t{dw:0.0}\t{rule:0.0}\t{seenM:0.0}\t{(CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? 1 : 0)}\t{w.name}"));
+            if (CityMeshes.SurveyOpenM(w.index, w.a == node, out seenM))
                 return seenM > rule ? (CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? rule : seenM) : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(8f * dw, seenM)));
             if (CityMeshes.SurveyLanesOn && w.plan != null && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Min(rule, Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))));
             return rule;
@@ -2675,6 +2685,7 @@ namespace PSXRacing.City
         public static void TaperSamples(CityMap.Edge e, float sMin, float sMax, List<float> into)
         {
             if (yaMove != null) YaSamples(e, sMin, sMax, into);
+            if (stW != null) StSamples(e, sMin, sMax, into);
             var ez = e.lmEase;
             if (ez == null) return;
             foreach (var z in ez)
@@ -2976,6 +2987,7 @@ namespace PSXRacing.City
             float auxP = AuxLineShift(e, s, 1), auxM = AuxLineShift(e, s, -1);
             // (forks2) a ramp's edge line rides its nose fillet
             if (NoseFilletOn && ez != null) { auxP += NoseFilletAt(e, s, 1); auxM += NoseFilletAt(e, s, -1); }
+            if (stW != null) { auxP += SplitTaperAt(e, s, 1); auxM += SplitTaperAt(e, s, -1); }   // (LANES 143) the edge line goes with a split's taper
             for (int k = n - 1; k >= 0; k--)   // m descending = lateral ascending
             {
                 float full = plus0 - lay.m[k];

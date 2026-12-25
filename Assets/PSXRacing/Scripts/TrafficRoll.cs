@@ -13,7 +13,7 @@ namespace PSXRacing
     {
         const int Voices = 3;
         const float Reach = 75f, Near = 5f;
-        sealed class Voice { public AudioSource src; public Rigidbody of; public float gain, tone; public Vector3 was; }
+        sealed class Voice { public AudioSource src; public AudioLowPassFilter wall; public Rigidbody of; public float gain, tone; public Vector3 was; }
         readonly Voice[] v = new Voice[Voices];
         readonly Rigidbody[] best = new Rigidbody[Voices];
         readonly float[] bestD = new float[Voices];
@@ -63,7 +63,7 @@ namespace PSXRacing
             if (dt <= 0f) return;
             bool on = PackSounds.Live && !RollAudio.Held;
             if (on && Time.unscaledTime >= nextLook) { nextLook = Time.unscaledTime + 0.2f; Look(); }
-            float seat = ChaseCamera.Current == ChaseCamera.View.Cockpit && !OnFoot.ForecourtMode.OnFoot ? 0.55f : 1f, all = AudioPrefs.Effects * seat;
+            float seat = ChaseCamera.Current == ChaseCamera.View.Cockpit && !OnFoot.ForecourtMode.OnFoot ? 0.55f : 1f, all = AudioPrefs.Effects * (SoundTable.On ? SoundTable.Gain(SoundTable.Src.Others) : seat);
             Vector3 mine = own != null && own.Body != null ? own.Body.linearVelocity : Vector3.zero;
             foreach (var x in v)
             {
@@ -92,6 +92,7 @@ namespace PSXRacing
                 }
                 Loudest = Mathf.Max(Loudest, x.gain);
                 x.src.volume = x.gain;
+                SoundTable.Muffle(x.src, ref x.wall, SoundTable.Src.Others);
             }
         }
 

@@ -637,7 +637,7 @@ namespace PSXRacing.LifeSim
             // Width 380 is the budget on the NARROWEST canvas — a 4:3 desktop
             // puts the age stepper at about x=416 — so it must not grow.
             MenuKit.Label(idRow, "NAME   (TEST = DEBUG CAREER)", MenuKit.Small,
-                new Vector2(0f, 1f), new Vector2(0f, 0f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 20f), TextAnchor.MiddleLeft,   // (level with AGE: at 0 it stood on the box's edge)
                 MenuKit.Dim, 380f);
             var fieldRect = MenuKit.Stretch(idRow, "NameField",
                 new Vector2(0f, 0f), new Vector2(0.45f, 0f), 0f, 20f, 0f, 60f,
@@ -663,7 +663,7 @@ namespace PSXRacing.LifeSim
             MenuKit.Label(ageRow, "AGE", MenuKit.Small, new Vector2(0f, 1f),
                 new Vector2(0f, 44f), TextAnchor.MiddleLeft, MenuKit.Dim, 200f);
             var ageLabel = MenuKit.Label(ageRow, wizAge.ToString(), MenuKit.Head,
-                new Vector2(0f, 0.5f), new Vector2(78f, 0f), TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.5f), new Vector2(108f, 0f), TextAnchor.MiddleCenter,
                 Color.white, 90f, height: 58f, bold: true);
             ageLabel.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             MenuKit.Button(ageRow, "-", new Vector2(0f, 0.5f), new Vector2(0f, 0f),
@@ -728,20 +728,20 @@ namespace PSXRacing.LifeSim
                 float cy = -14f;
                 MenuKit.Label(list, only.name, MenuKit.Head, new Vector2(0f, 1f),
                     new Vector2(20f, cy), TextAnchor.MiddleLeft, MenuKit.Accent, 700f, bold: true);
-                cy -= 44f;
+                cy -= wizTight ? 40f : 44f;   // (the plan's terms ran 19 units past the band on a phone and a 21:9 screen: closer lines there)
                 foreach (string line in new[]
                 {
-                    LifeRules.ShiftHours,
+                    WizardShiftLine(only.name),
                     "No salary. Tips at the door, paid per drop.",
                     "You eat on shift, and the car is yours to keep running.",
                 })
                 {
                     MenuKit.Label(list, line, MenuKit.Small, new Vector2(0f, 1f),
                         new Vector2(20f, cy), TextAnchor.MiddleLeft, MenuKit.Dim, 760f);
-                    cy -= 30f;
+                    cy -= wizTight ? 25f : 30f;
                 }
                 // R1c-B: the health plan is picked here, at hire.
-                cy -= 8f;
+                cy -= wizTight ? 3f : 8f;
                 cy = WizardPlanRows(list, cy, wizTight ? MenuKit.HalfWidth * 2f - 160f - WizNextW - 40f : -1f);
                 // The band: the root less its 24-unit margins, the 212 above
                 // the list and the 100 kept under it for NEXT.
@@ -818,6 +818,13 @@ namespace PSXRacing.LifeSim
                 var watch = GetComponent<MenuNavWatch>();
                 if (watch != null) watch.applied = () => { if (root != null) WizardPlanLinks(root); };
             }
+        }
+
+        /// <summary>The shifts the JOB page will hold the player to ("MON-THU  ·  4 PM - 10 PM"): the card said seven days, noon to four.</summary>
+        static string WizardShiftLine(string job)
+        {
+            var shifts = WorkSchedule.ShiftsFor(job);
+            return shifts.Length == 0 ? LifeRules.ShiftHours : WorkSchedule.DaysLine(job) + "  ·  " + WorkSchedule.HoursLine(shifts[0].slot);
         }
 
         /// <summary>The NEW GAME card's pad links: each plan's DOWN is NEXT,
@@ -1083,9 +1090,10 @@ namespace PSXRacing.LifeSim
             var spec = lane.spec;
             // As wide as the canvas allows: 1100 on a 16:9 monitor, less on a
             // 4:3 canvas (960 units), where a fixed 1100 ran off both edges.
-            const float H = 590f;
+            // As high as it allows too: a phone's is 560, and 590 put the title through the screen's upper edge.
+            float H = Mathf.Min(590f, MenuKit.DesignHeight - 12f);
             float W = Mathf.Min(1100f, MenuKit.HalfWidth * 2f - 32f);
-            float ViewW = Mathf.Round(W * 0.545f), ViewH = Mathf.Round(ViewW * 0.625f);
+            float ViewW = Mathf.Round(W * 0.545f), ViewH = Mathf.Min(Mathf.Round(ViewW * 0.625f), H - 86f - 80f - 28f);
             var root = MenuKit.Rect(canvas.transform, "CarConfirm",
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(W, H), WizardBg);
@@ -1122,7 +1130,7 @@ namespace PSXRacing.LifeSim
                 ("TORQUE", lbft > 0 ? lbft + " lb-ft" : "-"),
                 ("WEIGHT", lb > 0 ? lb.ToString("N0") + " lb" : "-"),
                 ("DRIVE", spec.drv + "  ·  " + DriveSide.Label(spec.id)),
-                ("GEARBOX", spec.gears + "-speed " + (spec.defaultManual ? "manual" : "automatic")),
+                ("GEARS", spec.gears + "-speed " + (spec.defaultManual ? "manual" : "automatic")),
                 ("TOP SPEED", mph > 0 ? mph + " mph" : "-"),
                 ("MILEAGE", lane.odoMiles.ToString("N0") + " mi"),
                 ("CONDITION", lane.cond + " / 100"),
@@ -1469,6 +1477,9 @@ namespace PSXRacing.LifeSim
                             (S.debugMode ? "  ·  DEBUG" : "");
             healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + " (" + LifeRules.HealthLabel(S.health) + ")" +
                               "   REP " + Mathf.RoundToInt(S.streetRep) + " (" + LifeRules.StreetTier(S.streetRep).name + ")";
+            // a 4:3 screen on a long day ("TUE JAN 12 199X  ·  AFTERNOON  ·  SNOW 38F"): the numbers without their words
+            if (dateText.preferredWidth + healthText.preferredWidth + 84f > MenuKit.HalfWidth * 2f)
+                healthText.text = "HEALTH " + Mathf.RoundToInt(S.health) + "   REP " + Mathf.RoundToInt(S.streetRep);
 
             // The turntable is off unless the page about to be built asks for
             // it. Rebuild destroys the RawImage that was showing it, so a viewer
@@ -1550,6 +1561,7 @@ namespace PSXRacing.LifeSim
             if (HomeMenu.On) LockScroll();
             DealerPicsStart();   // (part B) the page's car pictures still to come, one a frame
             MarkActiveTab();
+            PhoneStripMark();   // v36: how many messages wait on the machine
             WireNavigation();
         }
 
@@ -1803,6 +1815,7 @@ namespace PSXRacing.LifeSim
             TickToast();
             TickScreenWatch();
             TickDevice();   // round PCMODEL-1215: LAB "pcmodel" flipped under the computer's page
+            PcSounds.AtDesk(HomeMenu.On && (tab == "computer" || (tab == "popup" && popupReturn == "computer") || (tab == "phone" && phoneFrom == "computer")));
             // The setup screen's steppers do not rebuild the page, so they have
             // no natural place to save from. Flush after a short quiet spell
             // instead — a save per keypress writes PlayerPrefs thirty times
@@ -2352,7 +2365,7 @@ namespace PSXRacing.LifeSim
                 if (act == LifeRules.ActRace && venue != null) return (did, dc, venue, MenuKit.Dim);
                 if (booking != null) return (did, dc, "RACE MISSED", MenuKit.Bad);
                 if (recs.Count > 0)
-                    return (did, dc, recs[0].kind == Duty.KindShift ? S.playerJob : recs[0].kind,
+                    return (did, dc, recs[0].outcome == Duty.DayOff ? Duty.DayOff : recs[0].kind == Duty.KindShift ? S.playerJob : recs[0].kind,
                             recs[0].kind == Duty.KindShift ? MenuKit.Dim : MeetInk);
                 return (did, dc, "", MenuKit.Dim);
             }
@@ -2391,7 +2404,7 @@ namespace PSXRacing.LifeSim
             if (booking != null)
                 return ("RACE · " + venue, MenuKit.Good,
                         // A race booked over something required clashes with it.
-                        ob.HasValue ? "CLASHES WITH " + Duty.Word(ob.Value)
+                        ob.HasValue ? "CONFLICTS WITH " + Duty.Word(ob.Value)
                         : meet ? MeetLine2
                              : backLine ?? "AT " + TimeOfDay.Label(LifeRules.BookingHour(booking)),
                         ob.HasValue ? MenuKit.Bad : meet ? MeetInk : MenuKit.Good);
@@ -2857,7 +2870,7 @@ namespace PSXRacing.LifeSim
                         var opp = Clubs.RaceOpponent(S, c, day);
                         Note(c.shortName + " RACE — " + TrackCatalog.At(Clubs.RaceVenue(c, day)).name, MenuKit.Good);
                         if (owed.Count < 2)
-                            Note((Clubs.IsFixtureWeek(day) ? "FIXTURE · " : "") + "VS " +
+                            Note((Clubs.IsFixtureWeek(day) ? "MATCH · " : "") + "VS " +
                                  (opp.club != null ? opp.club.shortName + " " : "") + "#" + opp.rank + " " + opp.alias +
                                  "  ·  " + c.rule + " CAR", MenuKit.Good);
                     }
@@ -2889,7 +2902,7 @@ namespace PSXRacing.LifeSim
                 foreach (var p in S.pendingParts)
                     if (p != null && p.venue <= CarWhere.VenueDiy && p.readyDay == day &&
                         Mathf.Clamp(p.readySlot, 0, LifeRules.SlotCount - 1) == slot)
-                        Note("GARAGE — " + Clip(Shown.Of(p.label), 22) + " fitted", MenuKit.Good);
+                        Note("GARAGE — " + Clip(Shown.Of(p.label), 22) + " installed", MenuKit.Good);
             if (S.mail != null)
                 foreach (var m in S.mail)
                     if (m != null && m.expiresDay == day)
@@ -3724,14 +3737,14 @@ namespace PSXRacing.LifeSim
             // this block that changes what the rest of the game will let them
             // do, so it is bold and it is the colour of its news.
             MenuKit.Label(body, away
-                    ? CarWhere.Label(place) + "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                    ? CarWhere.Label(place) + AwayWords(car)
                     : CarWhere.Label(place) + (car.noWheels ? "  ·  NO WHEELS ON IT" : "  ·  READY TO DRIVE"),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 away || car.noWheels ? MenuKit.Bad : PlaceColor(place), tw, height: 24f, bold: true);
             ty -= 26f;
-            if (away)
+            var job = away ? CarWhere.AwayJob(S, car) : null;
+            if (job != null)   // (away with no job: it stands there and waits)
             {
-                var job = CarWhere.AwayJob(S, car);
                 MenuKit.Label(body, Clip("AT " + CarWhere.ShopName(place) + " FOR: " + Shown.Of(job.label),
                                          Mathf.FloorToInt(tw / 11f)),
                     MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
@@ -3836,7 +3849,7 @@ namespace PSXRacing.LifeSim
                 ty -= 26f;
             }
             MenuKit.Label(body, away
-                    ? CarWhere.Label(place) + "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                    ? CarWhere.Label(place) + AwayWords(car)
                     : CarWhere.Label(place) + (driving ? "  ·  YOU ARE DRIVING THIS ONE" : "  ·  PARKED"),
                 14, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 away ? MenuKit.Bad : driving ? MenuKit.Good : PlaceColor(place), tw,
@@ -4490,7 +4503,7 @@ namespace PSXRacing.LifeSim
 
             bool mustAsk = paper && !up && !visit.standsAsked;
             MenuKit.Button(body,
-                up && car.noWheels ? "FIT WHEELS FIRST"
+                up && car.noWheels ? "PUT WHEELS ON FIRST"
                 : up ? "SET IT DOWN"
                    : mustAsk ? "ASK FOR STANDS"
                    : best == Toolbox.Raise.Lift ? "PUT IT ON THE LIFT" : "PUT IT ON STANDS",
@@ -4550,7 +4563,7 @@ namespace PSXRacing.LifeSim
             {
                 bool atShop = CarWhere.Away(S, car);
                 MenuKit.Button(body, atShop ? "AT THE SHOP UNTIL IT IS BACK"
-                                   : car.noWheels ? "TO FIT A SET: STANDS OR THE LIFT" : "WHEELS OFF: WRENCH + STANDS, OR LIFT",
+                                   : car.noWheels ? "TO PUT A SET ON: STANDS OR THE LIFT" : "WHEELS OFF: WRENCH + STANDS, OR LIFT",
                     new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(w, 42f),
                     () => Toast(atShop ? CarWhere.BlockedReason(S, car)
                               : car.noWheels ? "put it back up first, the button is just below"
@@ -4669,7 +4682,7 @@ namespace PSXRacing.LifeSim
             foreach (var key in new System.Collections.Generic.List<string>(S.wheelRack))
             {
                 var k = key;
-                MenuKit.Button(body, "FIT " + Clip(WheelSets.Label(k), 32),
+                MenuKit.Button(body, "PUT ON " + Clip(WheelSets.Label(k), 32),
                     new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(bw, 40f),
                     can ? (UnityEngine.Events.UnityAction)(() =>
                     {
@@ -4678,7 +4691,7 @@ namespace PSXRacing.LifeSim
                         if (car == InspectTarget) inspectWheelsOff = false;
                         LifeSimManager.Save();
                         Rebuild();
-                        Toast("fitted " + Clip(WheelSets.Label(k), 30));
+                        Toast("installed " + Clip(WheelSets.Label(k), 30));
                     }) : () => Toast(CarWhere.Away(S, car) ? "it is at the shop. sets go on when it is back"
                               : car.noWheels ? "raise it first, under INSPECT"
                                                   : "needs an impact wrench and stands, or a lift"),
@@ -4910,9 +4923,10 @@ namespace PSXRacing.LifeSim
                 new Vector2(MenuKit.ColLeft(sortX, ctlW + 40f), y),
                 new Vector2(ctlW + 40f, 38f),
                 () => { debugCarByHp = !debugCarByHp; debugCarPage = 0; Rebuild(); }, 14);
-            MenuKit.Button(body, "BACK", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColRight(ColR, ctlW), y), new Vector2(ctlW, 38f),
-                () => { tab = "garage"; Rebuild(); }, 14);
+            if (!house)   // (the house has its own < BACK over every page: two of them stood on this one)
+                MenuKit.Button(body, "BACK", new Vector2(0.5f, 1f),
+                    new Vector2(MenuKit.ColRight(ColR, ctlW), y), new Vector2(ctlW, 38f),
+                    () => { tab = "garage"; Rebuild(); }, 14);
             y -= 46f;
 
             const float RowH = 36f, RowPitch = 42f;
@@ -5144,7 +5158,7 @@ namespace PSXRacing.LifeSim
                     LifeRules.SpendActivitySlot(S, LifeRules.ActErrand);
                     LifeRules.lastCarBack = null;
                     // v32: waited for, so collected - it is outside, not left there.
-                    if (CarWhere.AwayJob(S, there) == null) there.standAt = "";
+                    if (CarWhere.AwayJob(S, there) == null) { ShopTalk.Leaving(S, there); there.standAt = ""; }
                     if (!CarWhere.Away(S, there)) S.activeCar = there.id;
                     left = LifeRules.ShortName(there) + " — DONE WHILE YOU WAITED, ONE BLOCK";
                 }
@@ -5181,9 +5195,9 @@ namespace PSXRacing.LifeSim
         {
             var a = DateAt(start);
             var b = DateAt(start + 6);
-            return LifeRules.WeekDayNames[0] + " " + a.Day + " " + LifeRules.MonthShort[a.Month - 1] +
-                   "  –  " + LifeRules.WeekDayNames[6] + " " + b.Day + " " +
-                   LifeRules.MonthShort[b.Month - 1] + " " + LifeRules.YearOnScreen(b);   // (12-13) "199X"
+            return LifeRules.WeekDayNames[0] + " " + LifeRules.MonthShort[a.Month - 1] + " " + a.Day +
+                   "  –  " + LifeRules.WeekDayNames[6] + " " + LifeRules.MonthShort[b.Month - 1] + " " +
+                   b.Day + " " + LifeRules.YearOnScreen(b);   // (12-13) "199X"
         }
 
         void StepWeek(int step)
@@ -5222,24 +5236,27 @@ namespace PSXRacing.LifeSim
                 if (line == cl.shortName + " RACE") return "CLUB RACE";
             }
             if (line.StartsWith("VS #")) { int sp = line.IndexOf(' ', 4); return sp > 0 ? line.Substring(0, sp) : line; }
-            if (line.StartsWith("VS ")) return "FIXTURE";   // VS AMERICAN is 11 capitals; a cell holds 10
+            if (line.StartsWith("VS ")) return "MATCH";   // VS AMERICAN is 11 capitals; a cell holds 10
             if (line == "EASTSIDE LOT") return "";
             if (line.EndsWith(" MISSED")) return "MISSED";
             if (line.EndsWith(" - " + Duty.WrongCar) || line.EndsWith(": " + Duty.WrongCar)) return "WRONG CAR";
             if (line.EndsWith(" - " + Duty.NoCar) || line.EndsWith(": " + Duty.NoCar)) return "NO CAR";
-            if (line.StartsWith("CLASHES WITH")) return "CLASH";
-            if (line.StartsWith("FIXTURE VS ")) return "FIXTURE";
+            if (line.StartsWith("CONFLICTS WITH")) return "CONFLICT";
+            if (line.StartsWith("MATCH VS ")) return "MATCH";
             if (line.Contains(" + ")) return "2 AT ONCE";   // a conflict's clubs
             if (line == "JOIN AT THE LOT") return "";
             if (line == "SIGNED IN") return "SIGNED IN";
             if (line == "ON THE GRID") return "RACED";
-            if (line.Contains(" - ") && line.Contains(":")) return line.Replace(":00", "");   // a shift's hours
+            if (line.Contains(" - ") && (line.EndsWith(" AM") || line.EndsWith(" PM"))) return line.Replace(" ", "").Replace("-", " - ");   // a shift's hours
             if (line == "SKIPS THE SHIFT") return "NO SHIFT";
             if (line == "VIEWED A CAR") return "VIEWING";
-            // A booked race's hour, "AT NIGHT 23:15": the row already names
+            // A booked race's hour, "AT NIGHT 11:15 PM": the row already names
             // the block, so the cell keeps the clock.
             if (line.StartsWith("AT ") && line.LastIndexOf(' ') > 2)
-                return line.Substring(line.LastIndexOf(' ') + 1);
+            {
+                int half = line.EndsWith(" AM") || line.EndsWith(" PM") ? line.LastIndexOf(' ', line.Length - 4) : line.LastIndexOf(' ');
+                return line.Substring(half + 1);
+            }
             if (line == "RACE MISSED") return "MISSED";
             if (line == "NOTHING PLANNED") return "—";
             if (line == "INSPECTED") return "INSPECT";   // nine bold capitals fill a 4:3 cell edge to edge
@@ -5303,7 +5320,7 @@ namespace PSXRacing.LifeSim
                     new Vector2(6f, mid + (twoLines ? 22f : 11f)), TextAnchor.MiddleLeft,
                     nowRow ? MenuKit.Accent : Color.white, Gutter - 8f, height: 22f, bold: true);
                 if (twoLines)
-                    MenuKit.Label(grid, LifeRules.SlotHours[r].Replace(":00", ""), MenuKit.Tiny,
+                    MenuKit.Label(grid, LifeRules.SlotHours[r].Replace(" AM", "AM").Replace(" PM", "PM"), MenuKit.Tiny,
                         new Vector2(0f, 1f), new Vector2(6f, mid), TextAnchor.MiddleLeft,
                         MenuKit.Dim, Gutter - 8f, height: 22f);
             }
@@ -5734,7 +5751,7 @@ namespace PSXRacing.LifeSim
             y -= 30f;
             MenuKit.Label(body, car != null
                     ? "quoting for " + car.displayName + "  ·  skill " +
-                      Mathf.RoundToInt(S.mechSkill) + "  ·  you fit it yourself"
+                      Mathf.RoundToInt(S.mechSkill) + "  ·  you install it yourself"
                     : "no car — anything here goes on your shelf as a spare",
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 car != null ? MenuKit.Dim : MenuKit.Bad, ColW, height: 24f).raycastTarget = false;
@@ -5817,7 +5834,7 @@ namespace PSXRacing.LifeSim
             // second line and the row is that much taller. Never cut.
             string riskWords = q.risk > 0 ? "  ·  " + q.risk + "% it brings something with it" : "";
             string detail = (keepOnly ? "not for this car (" + (q.blockedReason ?? "no car") + ") - a spare for the shelf"
-                                      : (q.effect ?? Shown.Of(part.label)) + "  ·  " + q.days + "d to fit") + riskWords +
+                                      : (q.effect ?? Shown.Of(part.label)) + "  ·  " + q.days + "d to install") + riskWords +
                             "  ·  " + part.donorHint + "  ·  " + daysLeft + "d left";
             float detailW = ColW - 28f;
             bool detailWraps = EvTextW(detail, MenuKit.MinLabelSize, false) > detailW - 4f;
@@ -5984,7 +6001,7 @@ namespace PSXRacing.LifeSim
             foreach (var listing in S.newspaper)
             {
                 var captured = listing;
-                int daysLeft = Mathf.Max(0, listing.expiresDay - S.day);
+                int daysLeft = Mathf.Max(0, listing.LastDay - S.day);
                 MenuKit.Button(body, "", new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(ColL, ColW), y),
                     new Vector2(ColW, 54f),
@@ -6288,7 +6305,7 @@ namespace PSXRacing.LifeSim
 
             if (listing == null)
             {
-                MenuKit.Label(body, "The advert has gone. Somebody else got there first.",
+                MenuKit.Label(body, "The ad is gone. Somebody else got there first.",
                     16, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     MenuKit.Bad, 820f);
                 y -= 40f;
@@ -6815,7 +6832,7 @@ namespace PSXRacing.LifeSim
                     {
                         string err = LifeRules.BuyCoolingService(S, car, idx);
                         LifeSimManager.Save(); Rebuild();
-                        Toast(err ?? (LifeRules.CoolingServices[idx].name + " fitted"));
+                        Toast(err ?? (LifeRules.CoolingServices[idx].name + " installed"));
                     }) : null, 15, afford ? (Color?)null : MenuKit.BtnBgDisabled);
                 y -= 52f;
             }
@@ -6901,7 +6918,7 @@ namespace PSXRacing.LifeSim
             var spec = CarCatalog.Get(car.specId);
             var def = Paint.DefFor(spec);
             int worn = Paint.SkinFor(car, spec, def);
-            int show = paintPick >= 0 && def != null && paintPick < def.SkinCount ? paintPick : worn;
+            int show = paintPick >= 0 && def != null && (paintPick < def.SkinCount || PaintMix.IsMix(paintPick) && PaintMix.On && PaintMix.Can(def)) ? paintPick : worn;
 
             float y = -20f;
             if (!HomeMenu.On || !CarSidePage(tab) || def == null || def.SkinCount == 0)
@@ -8358,6 +8375,17 @@ namespace PSXRacing.LifeSim
                 msg = LifeRules.lastCarBack + "  ·  " + msg;
                 LifeRules.lastCarBack = null;
             }
+            // v36: the answering machine, and a shop's bill that has just been paid (ShopTalk).
+            if (!string.IsNullOrEmpty(ShopTalk.lastNews))
+            {
+                if (PhoneTalkOn && ShopTalk.Unheard(S) > 0) msg = ShopTalk.lastNews + "  ·  " + msg;
+                ShopTalk.lastNews = null;
+            }
+            if (!string.IsNullOrEmpty(ShopTalk.lastBill))
+            {
+                msg = ShopTalk.lastBill + "  ·  " + msg;
+                ShopTalk.lastBill = null;
+            }
             // And a bottom end that went back in. Ahead of the "back from the
             // mechanic" line it rides beside, because a career that has spent a
             // week and four thousand dollars waiting for this sentence should
@@ -8374,14 +8402,33 @@ namespace PSXRacing.LifeSim
             // clear of every control. And a toast never takes a click, on any page.
             // MENUS-1222: every page of the house fills its height now, so it stands there on all of them (INSPECT keeps its own).
             bool toastUp = HomeMenu.On && tab != "inspect";
+            // As wide as its words, between the header's title and the money; two lines when one does not fit there (4:3); and when
+            // two do not either, the whole width, so it stands on neither half read (780 wide always: on 4:3 "AT HOME" and
+            // the money showed half through it).
+            float boxW = 780f, solid = 0.92f;
+            if (toastUp)
+            {
+                float words = EvTextW(msg, 18, true);
+                float beside = Mathf.Max(headerTitle != null ? headerTitle.preferredWidth : 200f, moneyText != null ? moneyText.preferredWidth : 160f) + 30f + 14f;
+                float free = Mathf.Min(780f, 2f * (MenuKit.HalfWidth - beside));
+                boxW = Mathf.Max(260f, words + 48f);
+                if (boxW > free)
+                {
+                    if (free >= 260f && words * 0.58f + 48f <= free) boxW = free;
+                    else { boxW = MenuKit.HalfWidth * 2f; solid = 1f; }
+                }
+            }
             var box = MenuKit.Rect(canvas.transform, "Toast",
                 new Vector2(0.5f, toastUp ? 1f : 0f), new Vector2(0.5f, toastUp ? 1f : 0f),
-                new Vector2(0f, toastUp ? -3f : 24f), new Vector2(780f, toastUp ? 45f : 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));   // (45: the header's second line stays whole under it)
+                new Vector2(0f, toastUp ? -3f : 24f), new Vector2(boxW, toastUp ? 45f : 52f), new Color(0f, 0f, 0f, toastUp ? solid : 0.78f));   // (45: the header's second line stays whole under it)
             box.GetComponent<Image>().raycastTarget = false;
             FpsOverlay.MayStandAtTop(box);
             statusText = MenuKit.Label(box, msg, 18, new Vector2(0.5f, 0.5f),
-                Vector2.zero, TextAnchor.MiddleCenter, MenuKit.Accent, 760f, bold: true);
+                Vector2.zero, TextAnchor.MiddleCenter, MenuKit.Accent, boxW - 20f, bold: true);
             statusText.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            // (a label does not wrap by itself: a long message ran out of the strip on both sides)
+            statusText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            while (statusText.fontSize > 14 && statusText.preferredHeight > (toastUp ? 45f : 52f)) statusText.fontSize--;
             // Unscaled, because these menus run with no expectation about
             // Time.timeScale and a paused clock would pin the toast forever -
             // the exact bug being fixed, in a second costume.

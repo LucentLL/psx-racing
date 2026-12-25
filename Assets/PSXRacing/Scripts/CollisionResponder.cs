@@ -264,6 +264,16 @@ namespace PSXRacing
         /// before the world-up test that DamageScore keeps.</summary>
         public DamageLedger Damage { get; set; }
 
+        /// <summary>DAMAGE-1224 (LAB "crashbody"): a rival that is really hit keeps a book of its own from then on - it
+        /// shows its dents, scrapes and broken glass; it pays nothing, drives as before, and nothing is saved.</summary>
+        DamageLedger RivalBook(Collision c)
+        {
+            if (!CrashShape.On || car == null || c.impulse.sqrMagnitude < 500f * 500f || GetComponent<AIDriver>() == null) return null;
+            Damage = new DamageLedger(car, this, false, GetHashCode());
+            DamageLook.Attach(car, Damage, true);
+            return Damage;
+        }
+
         DamageLedger LedgerOrCensus()
         {
             if (Damage == null && DamageModel.CensusAll && car != null)
@@ -278,7 +288,7 @@ namespace PSXRacing
 
         void OnCollisionEnter(Collision c)
         {
-            LedgerOrCensus()?.OnContact(c, true, Time.time);
+            (Damage ?? RivalBook(c) ?? LedgerOrCensus())?.OnContact(c, true, Time.time);
             if (!Measure(c, out float normalSpeed, out float incidence, out Vector3 n)) return;
 
             // THE CARGO IS TOLD BEFORE ANY OF THE AUDIO GATES RUN.

@@ -405,6 +405,8 @@
         public static float TrapSpeedKmh;
         public static float MetersDriven;
         public static float DriftSeconds;
+        /// <summary>Seconds of burnout on the grid: the tires pay for them, nothing else does (LifeRules).</summary>
+        public static float BurnoutSeconds;
         /// <summary>Tank level the car finishes with. AUTHORITATIVE when
         /// <see cref="FuelReported"/> is set: the apply-back writes it straight
         /// onto the owned car instead of re-deriving a burn from the distance,
@@ -534,6 +536,7 @@
             TrapSpeedKmh = 0f;
             MetersDriven = 0f;
             DriftSeconds = 0f;
+            BurnoutSeconds = 0f;
             EndFuelPct = 0f;
             FuelReported = false;
             FuelSpent = 0;

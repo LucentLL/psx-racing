@@ -19,8 +19,11 @@ namespace PSXRacing.EditorTools
         /// <summary>One sitting at the card: PSX_ENV_STEPS = build,look,pages,survey in that order of the list.</summary>
         public static void Steps()
         {
-            foreach (var s in Env("PSX_ENV_STEPS", "build,look").Split(','))
+            foreach (var step in Env("PSX_ENV_STEPS", "build,look").Split(','))
             {
+                // ("look@Showroom": this step, and those after it, for that room)
+                string s = step; int at = s.IndexOf('@');
+                if (at > 0) { System.Environment.SetEnvironmentVariable("PSX_ENV_ROOMS", s.Substring(at + 1).Replace('+', ',')); s = s.Substring(0, at); }
                 var t0 = System.DateTime.Now;
                 try
                 {
@@ -82,7 +85,7 @@ namespace PSXRacing.EditorTools
                         }
                         foreach (var hs in Env("PSX_ENV_HOURS", "2,4,6").Split(','))
                         {
-                            CarViewer.PreviewHour = int.Parse(hs.TrimEnd('c')); CarViewer.PreviewCover = hs.EndsWith("c") ? 1f : 0f;
+                            CarViewer.PreviewSeason = (int)System.Enum.Parse(typeof(Season), Env("PSX_ENV_SEASON", "Winter")); CarViewer.PreviewHour = int.Parse(hs.TrimEnd('c')); CarViewer.PreviewCover = hs.EndsWith("c") ? 1f : 0f;
                             foreach (Transform c in panel) Object.DestroyImmediate(c.gameObject);
                             v.AttachStudio(panel);
                             v.RenderNow();
@@ -194,6 +197,7 @@ namespace PSXRacing.EditorTools
                 }
                 st.activeCar = st.cars[0].id;
                 st.money = 24000;
+                st.blInvited = true;   // (the rivals' page has a stage)
                 CarMarket.RefreshLot(st);
                 var which = Env("PSX_ENV_PAGES", "dealer,viewing,service,site").Split(',');
                 foreach (var hs in Env("PSX_ENV_HOURS", "2,6").Split(','))
@@ -220,7 +224,6 @@ namespace PSXRacing.EditorTools
                             LifeHomePreview.Shoot(Out, label, "viewing", sizes: Sizes, probe: NavScrollPreview_);
                             st.activeViewing = ""; LifeSimManager.Save();
                         }
-                        else if (p == "service") LifeHomePreview.Shoot(Out, label, "service", garageCar: st.activeCar, sizes: Sizes, probe: NavScrollPreview_);
                         else if (p == "site")
                         {
                             LifeHomeScreen.PcOnline = true;
@@ -228,14 +231,17 @@ namespace PSXRacing.EditorTools
                             LifeHomeScreen.PcOnline = false;
                         }
                         // garage (MY CARS), carmenu, repairs, inspect, rivals: the tab as it opens, with his car
-                        // ("@shop": the car stands at the mechanic's and he with it, so the work is done there)
+                        // "@shop" the car stands at the mechanic's and he with it; "@towed" it stands there and he is at home; "@other" the same,
+                        // but the page is his second car's, at home; "@dealer" it stands in the dealer's yard
                         else
                         {
-                            bool shop = p.EndsWith("@shop"); string page = shop ? p.Substring(0, p.Length - 5) : p;
-                            label = $"page_{page}{(shop ? "_shop" : "")}_{hs}_{tag}";
-                            if (shop) { st.cars[0].standAt = "mechanic"; HomeCalls.TaxiToPlace(st, Places.ById("mechanic"), "service"); LifeSimManager.Save(); }
-                            try { LifeHomePreview.Shoot(Out, label, page, garageCar: st.activeCar, sizes: Sizes, probe: NavScrollPreview_); }
-                            finally { if (shop) { HomeCalls.TaxiVisitOrd = -1; st.cars[0].standAt = ""; LifeSimManager.Save(); } }
+                            int cut = p.IndexOf('@'); string page = cut < 0 ? p : p.Substring(0, cut), where = cut < 0 ? "" : p.Substring(cut + 1);
+                            label = $"page_{page}{(where != "" ? "_" + where : "")}_{hs}_{tag}";
+                            st.cars[0].standAt = where == "" ? "" : where == "dealer" ? "dealer" : "mechanic";
+                            if (where == "shop") HomeCalls.TaxiToPlace(st, Places.ById("mechanic"), "service");
+                            LifeSimManager.Save();
+                            try { LifeHomePreview.Shoot(Out, label, page, garageCar: where == "other" ? st.cars[1].id : st.cars[0].id, sizes: Sizes, probe: NavScrollPreview_); }
+                            finally { if (where == "shop") HomeCalls.TaxiVisitOrd = -1; st.cars[0].standAt = ""; LifeSimManager.Save(); }
                         }
                     }
                 }

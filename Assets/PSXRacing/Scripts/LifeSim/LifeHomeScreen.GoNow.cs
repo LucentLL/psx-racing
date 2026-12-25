@@ -110,7 +110,7 @@ namespace PSXRacing.LifeSim
                 key = "event",
                 tag = NowTag(S),
                 title = ev.name + "  ·  RACE " + (d.race + 1) + " OF " + ev.races.Length,
-                line = (t != null ? t.name : "NOT IN THIS EDITION") + "  ·  " + TimeOfDay.At(Events.HourFor(ev, d.entry.edition, d.race)).clock,
+                line = (t != null ? t.name : "NOT IN THIS EDITION") + "  ·  " + TimeOfDay.ClockWords(Events.HourFor(ev, d.entry.edition, d.race)),
                 refusal = c => CarStays(c) ?? Events.CarRefusal(ev, c) ??
                                (venue < 0 ? "NOT IN THIS EDITION" : CarStays(c, LifeRules.RequiredFuelPct(t, c))),
                 fits = "QUALIFIES",
@@ -160,7 +160,7 @@ namespace PSXRacing.LifeSim
             EvLine(d.ev.name, 26, x, y, w, 34f, Color.white);
             y -= 36f;
             EvLine("RACE " + (d.race + 1) + " OF " + d.ev.races.Length + (venue >= 0 ? "  ·  " + TrackCatalog.At(venue).name : "") + "  ·  " +
-                   TimeOfDay.At(Events.HourFor(d.ev, d.entry.edition, d.race)).clock, 20, x, y, w, 26f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+                   TimeOfDay.ClockWords(Events.HourFor(d.ev, d.entry.edition, d.race)), 20, x, y, w, 26f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
             y -= 34f;
             bool open = !past && Events.PlaceOf(d.entry, d.race) == Events.Pending;
             CdPill(null, open && says.Item3.StartsWith("RACE ") ? "SIGNED UP" : says.Item3, x + CdPillW(open && says.Item3.StartsWith("RACE ") ? "SIGNED UP" : says.Item3), y,

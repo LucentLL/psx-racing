@@ -1,0 +1,131 @@
+"""The pictures of the desk around the home computer (LAB "pcroom", Scripts/Devices/PcRoom.cs): paneling, desk top, poster,
+and one sheet with the speaker's front, the tapes' spines and the directory's back. All drawn here; nothing taken from anywhere.
+    python tools/pc-room-art.py            -> Assets/PSXRacing/Resources/Devices/PcRoom/*.png (their .meta files are kept)
+The paneling and the desk top repeat: their noise is made from whole waves, so they run on over every edge."""
+import os, sys, numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Assets", "PSXRacing", "Resources", "Devices", "PcRoom")
+rng = np.random.default_rng(1224)
+
+def grain(h, w, along, across, seed):
+    """Noise that wraps both ways, long in one direction (cycles per picture: along, across)."""
+    r = np.random.default_rng(seed); f = np.fft.fft2(r.standard_normal((h, w)))
+    y = np.abs(np.fft.fftfreq(h) * h)[:, None]; x = np.abs(np.fft.fftfreq(w) * w)[None, :]
+    f *= np.exp(-(y / along) ** 2) * np.exp(-(x / across) ** 2); f[0, 0] = 0
+    n = np.real(np.fft.ifft2(f)); return n / n.std()
+
+def save(a, name):
+    im = a if isinstance(a, Image.Image) else Image.fromarray(np.clip(a, 0, 255).astype("uint8"))
+    im.save(os.path.join(out, name), optimize=True); print(name, im.size)
+
+# ---- paneling: 1.2 m of wall, eight boards of three widths, a groove between two ----
+N = 1024
+wide = [150, 110, 140, 118, 156, 104, 132, 114]; assert sum(wide) == N
+a = np.zeros((N, N, 3)); x0 = 0
+for i, w in enumerate(wide):
+    tone = np.array([112, 74, 44.0]) * (0.90 + 0.20 * rng.random())
+    # (every board has its own piece of the grain: cut from a wrapping sheet, so each still wraps up and down)
+    g = grain(N, N, 5, 90, 50 + i)[:, :w]; fine = grain(N, N, 14, 330, 90 + i)[:, :w]; cloud = grain(N, N, 3, 5, 130 + i)[:, :w]
+    v = 1 + 0.085 * g + 0.055 * fine + 0.05 * cloud
+    a[:, x0:x0 + w] = tone * v[..., None]
+    x0 += w
+col = np.arange(N); x0 = 0; shade = np.ones(N)
+for w in wide:   # the groove stands on the board's left edge: 5 px dark, a bright lip beside it; the first one wraps
+    for d in range(-9, 10):
+        k = (x0 + d) % N
+        shade[k] = min(shade[k], {0: .22, 1: .26, 2: .34, -1: .26, -2: .40}.get(d, 1 - 0.20 * np.exp(-(abs(d) - 2) / 2.6)))
+    shade[(x0 + 6) % N] *= 1.16
+    x0 += w
+a *= shade[None, :, None]
+save(a, "paneling.png")
+
+# ---- the desk top: 1.0 x 0.5 m, laid oak veneer, grain left to right ----
+g = grain(512, 1024, 44, 5, 7); f = grain(512, 1024, 200, 16, 8); c = grain(512, 1024, 4, 3, 9)
+v = 1 + 0.10 * g + 0.05 * f + 0.05 * c - 0.22 * np.clip(grain(512, 1024, 230, 9, 10) - 1.75, 0, 1)
+save(np.array([121, 80, 48.0]) * v[..., None], "desk.png")
+
+# ---- the poster: a mountain road at night, own drawing ----
+W, H = 640, 900; S = 2
+im = Image.new("RGB", (W * S, H * S)); d = ImageDraw.Draw(im)
+for y in range(H * S):
+    t = y / (H * S); k = min(1, t / .62)
+    d.line([(0, y), (W * S, y)], fill=tuple(int(p + (q - p) * k) for p, q in zip((18, 20, 58), (232, 104, 64))))
+cx, cy, r = 400 * S, 395 * S, 150 * S
+for y in range(cy - r, cy + r):   # the sun, cut by bands that widen downward
+    t = (y - cy + r) / (2 * r); band = (t * 11) % 1
+    if t > .45 and band < (t - .40) * .9: continue
+    h = int((r * r - (y - cy) ** 2) ** .5); c0 = tuple(int(p + (q - p) * t) for p, q in zip((255, 226, 120), (246, 92, 92)))
+    d.line([(cx - h, y), (cx + h, y)], fill=c0)
+def ridge(base, amp, seed, fill):
+    r2 = np.random.default_rng(seed); xs = np.arange(0, W * S + 1, 4); y = np.zeros(len(xs))
+    for n in range(1, 9): y += np.sin(xs / (W * S) * np.pi * n * 1.7 + r2.random() * 7) / n
+    d.polygon([(0, H * S)] + [(int(x), int((base + amp * v) * S)) for x, v in zip(xs, y)] + [(W * S, H * S)], fill=fill)
+ridge(470, 26, 3, (96, 58, 110)); ridge(520, 30, 5, (62, 42, 92)); ridge(585, 22, 9, (34, 28, 66))
+d.polygon([(0, H * S), (0, 690 * S), (200 * S, 640 * S), (W * S, 660 * S), (W * S, H * S)], fill=(20, 18, 40))
+# the road comes at the reader in one long bend
+road = [(330, 612), (352, 612), (470, 650), (560, 710), (600, 790), (590, 900), (120, 900), (250, 800), (330, 720), (352, 660)]
+d.polygon([(x * S, y * S) for x, y in road], fill=(44, 42, 58))
+for q in ([(345, 622), (349, 622), (414, 662), (408, 662)], [(424, 672), (432, 670), (452, 706), (438, 708)], [(446, 726), (464, 722), (458, 772), (434, 772)], [(428, 792), (458, 792), (424, 850), (384, 850)]):
+    d.polygon([(x * S, y * S) for x, y in q], fill=(236, 190, 90))
+# a low wedge of a car (no real one's), lamps on
+car = [(250, 786), (262, 752), (300, 738), (328, 712), (398, 712), (430, 740), (462, 756), (470, 786), (464, 806), (256, 806)]
+d.polygon([(x * S, y * S) for x, y in car], fill=(196, 40, 48))
+d.polygon([(x * S, y * S) for x, y in [(308, 738), (334, 717), (393, 717), (418, 739)]], fill=(28, 30, 54))
+d.rectangle([252 * S, 786 * S, 468 * S, 796 * S], fill=(120, 20, 34))
+for x in (272, 428):
+    d.rounded_rectangle([x * S, 762 * S, (x + 26) * S, 776 * S], 3 * S, fill=(255, 244, 196))
+for x in (264, 432): d.rounded_rectangle([x * S, 800 * S, (x + 28) * S, 826 * S], 5 * S, fill=(12, 12, 18))
+glow = Image.new("RGB", im.size); gd = ImageDraw.Draw(glow)
+for x in (285, 441): gd.ellipse([(x - 42) * S, 730 * S, (x + 42) * S, 808 * S], fill=(120, 104, 60))
+from PIL import ImageChops
+im = ImageChops.screen(im, glow.filter(ImageFilter.GaussianBlur(16 * S)))
+d = ImageDraw.Draw(im)
+def font(n, s):
+    return ImageFont.truetype(os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", n), s)
+big, small = font("ariblk.ttf", 74 * S), font("arialbd.ttf", 27 * S)
+for k, line in enumerate(("NIGHT", "ON THE", "RIDGE")):
+    d.text((34 * S, (34 + 74 * k) * S), line, font=big, fill=(255, 214, 120) if k != 1 else (255, 240, 214))
+d.text((36 * S, 848 * S), "TWO LANES.  NO SHOULDER.", font=small, fill=(255, 226, 170))
+im = im.resize((W, H), Image.LANCZOS)
+p = np.asarray(im).astype(float); p *= (1 + 0.02 * grain(H, W, 260, 260, 77))[..., None]   # paper
+e = Image.fromarray(np.clip(p, 0, 255).astype("uint8")); d = ImageDraw.Draw(e); d.rectangle([0, 0, W - 1, H - 1], outline=(236, 228, 208), width=12)
+save(e, "poster.png")
+
+# ---- the sheet: speaker front (left half), tape spines (top right), the directory's back (below them) ----
+im = Image.new("RGB", (1024, 1024), (196, 188, 166)); d = ImageDraw.Draw(im)
+d.rounded_rectangle([14, 14, 497, 1009], 34, outline=(166, 158, 138), width=6)
+d.rounded_rectangle([46, 50, 465, 806], 26, fill=(52, 46, 42))
+dots = np.asarray(im).astype(float)
+yy, xx = np.mgrid[0:1024, 0:1024]
+cloth = (xx > 52) & (xx < 460) & (yy > 56) & (yy < 800)
+weave = 1 + 0.30 * (np.sin(xx * np.pi / 4) * np.sin(yy * np.pi / 4))
+cone = np.hypot(xx - 256, yy - 540); tweeter = np.hypot(xx - 256, yy - 190)
+v = np.where(cone < 176, 0.72 + 0.10 * (cone / 176), 1.0) * np.where(np.abs(cone - 176) < 6, 1.35, 1) * np.where(tweeter < 66, 0.66, 1.0) * np.where(np.abs(tweeter - 66) < 5, 1.3, 1)
+dots[cloth] = (np.array([66, 58, 52.0]) * (weave * v)[..., None])[cloth]
+im = Image.fromarray(np.clip(dots, 0, 255).astype("uint8")); d = ImageDraw.Draw(im)
+d.ellipse([204, 850, 308, 954], fill=(150, 142, 122)); d.ellipse([214, 858, 298, 942], fill=(208, 200, 180)); d.line([(256, 862), (256, 892)], fill=(70, 64, 56), width=8)
+d.ellipse([388, 886, 412, 910], fill=(70, 190, 90)); d.text((84, 884), "VOLUME", font=font("arialbd.ttf", 26), fill=(96, 90, 78))
+def hand(n, s):
+    for k in ("inkfree.ttf", "segoepr.ttf", "comic.ttf"):
+        try: return font(k, s)
+        except OSError: pass
+    return font("arial.ttf", s)
+spines = ["LAKE LURE  6/12", "UPTOWN LOOP, WET", "DON'T TAPE OVER!", "PARKWAY AT DAWN", "RACE 4 + CRASH", "MEET, FRIDAY"]
+for k, w in enumerate(spines):   # 512 x 85 each
+    y = 6 + k * 85
+    d.rectangle([512, y - 6, 1023, y + 79], fill=(26, 26, 30)); d.line([(512, y - 5), (1023, y - 5)], fill=(62, 62, 70), width=3); d.line([(512, y + 77), (1023, y + 77)], fill=(8, 8, 10), width=4)
+    d.rounded_rectangle([536, y + 8, 936, y + 66], 4, fill=[(238, 234, 220), (240, 226, 150), (238, 234, 220), (196, 222, 236), (238, 234, 220), (240, 200, 186)][k])
+    d.rectangle([536, y + 8, 554, y + 66], fill=[(190, 50, 46), (60, 90, 160), (40, 40, 46), (190, 50, 46), (60, 130, 80), (60, 90, 160)][k])
+    f = hand(None, 40)
+    while d.textlength(w, font=f) > 366: f = hand(None, f.size - 2)
+    d.text((566, y + 37), w, font=f, fill=(26, 34, 96), anchor="lm")
+y = 520
+d.rectangle([512, y, 1023, y + 180], fill=(238, 196, 46))
+for k in range(26): d.line([(512, y + 4 + k * 7), (1023, y + 4 + k * 7)], fill=(232, 188, 40), width=1)
+d.rectangle([512, y + 24, 1023, y + 34], fill=(40, 40, 44)); d.rectangle([512, y + 146, 1023, y + 156], fill=(40, 40, 44))
+d.text((767, y + 90), "CITY DIRECTORY", font=font("ariblk.ttf", 48), fill=(34, 34, 38), anchor="mm")
+d.rectangle([512, 710, 1023, 860], fill=(224, 218, 202))   # the edge of its pages
+for k in range(50): d.line([(512, 711 + k * 3), (1023, 711 + k * 3)], fill=(206, 199, 182) if k % 2 else (232, 227, 213))
+d.rectangle([512, 870, 1023, 1023], fill=(26, 26, 30))      # a tape's top
+d.rounded_rectangle([560, 890, 975, 1004], 6, fill=(236, 232, 218)); d.line([(590, 934), (945, 934)], fill=(150, 160, 190), width=2); d.line([(590, 966), (945, 966)], fill=(150, 160, 190), width=2)
+save(im, "things.png")

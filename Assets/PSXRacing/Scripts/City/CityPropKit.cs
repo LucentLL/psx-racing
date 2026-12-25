@@ -233,6 +233,14 @@ namespace PSXRacing.City
             return Matrix4x4.TRS(origin + q.pos, Quaternion.Euler(0f, q.yaw, 0f), new Vector3(sx, 1f, 1f));
         }
 
+        /// <summary>(uptown-1224) an editor picture's street props - lamp posts, benches, bins, awnings: edit mode runs no LateUpdate,
+        /// so every such picture of the city showed the lamps' light and no lamp. Never in play (it would draw them twice).</summary>
+        public static void DrawProps(Camera cam)
+        {
+            if (Application.isPlaying) return;
+            foreach (var d in Object.FindObjectsByType<PropTileDraw>(FindObjectsInactive.Exclude)) d.Draw(cam);
+        }
+
         // ---- the per-tile drawer ----
         sealed class PropTileDraw : MonoBehaviour
         {
@@ -245,9 +253,10 @@ namespace PSXRacing.City
 
             public void Add(byte kind, Matrix4x4 m, Color32 tint, Vector3 at) => inst.Add(new Inst { kind = kind, m = m, tint = tint, at = at });
 
-            void LateUpdate()
+            void LateUpdate() => Draw(Camera.main);
+
+            public void Draw(Camera cam)
             {
-                var cam = Camera.main;
                 if (cam == null || inst.Count == 0) return;
                 var eye = cam.transform.position;
                 foreach (var l in batch.Values) l.Clear();

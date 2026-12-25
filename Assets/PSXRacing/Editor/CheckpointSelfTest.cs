@@ -62,7 +62,7 @@ namespace PSXRacing.EditorTools
             return fails;
         }
 
-        static void TestFile(CityMap map, CityRouter R, string routeId, StringBuilder sb, ref int fails)
+        internal static void TestFile(CityMap map, CityRouter R, string routeId, StringBuilder sb, ref int fails)
         {
             var d = CheckpointFile.Load(routeId);
             if (d == null) { sb.AppendLine("FAIL " + routeId + ": does not load"); fails++; return; }
@@ -167,6 +167,7 @@ namespace PSXRacing.EditorTools
                     worstBuild = Mathf.Max(worstBuild, (float)sw.Elapsed.TotalMilliseconds);
                     if (!ok) { bad++; continue; }
                     built++;
+                    AIRoadDump.Leg(route.id, ch.dir, k, tp);
                     for (int i = 0; i < tp.Count; i++)
                     {
                         var w = tp.waypoints[i];

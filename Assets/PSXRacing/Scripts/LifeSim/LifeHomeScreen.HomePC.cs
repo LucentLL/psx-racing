@@ -192,7 +192,7 @@ namespace PSXRacing.LifeSim
 
             if (PcDialling)
             {
-                if (pcDialStart < 0f) pcDialStart = Time.unscaledTime;
+                if (pcDialStart < 0f) { pcDialStart = Time.unscaledTime; PcSounds.Play(PcSounds.Cue.Modem); }
                 float t = Time.unscaledTime - pcDialStart;
                 bool skip = t > 0.35f && AnyPress();
                 int step = (int)(t / PcDialStepSeconds);
@@ -545,6 +545,8 @@ namespace PSXRacing.LifeSim
             PcOnline = true;
             pcDialStart = -1f;
             pcDialStep = 0;
+            PcSounds.HangUp();
+            PcSounds.Play(PcSounds.Cue.Online);
             Rebuild();
         }
 
@@ -809,7 +811,7 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "JOB", "CAR", "READY" }, new[] { 0.42f, 0.30f, 0.28f },
                 jobs, new Color(0.55f, 0.08f, 0.06f, 1f), "Nothing of yours is in the shop.");
-            PcPara("Repairs and servicing are quoted for the car, by phone.", 20, px, ref y, pw, PcInk);
+            PcPara("Repairs and service are quoted for the car, by phone.", 20, px, ref y, pw, PcInk);
         }
 
         void SitePaint(ref float y, float px, float pw)
@@ -918,6 +920,7 @@ namespace PSXRacing.LifeSim
                 }
             }
             if (tab == "popup" && popup == null) tab = popupReturn;   // a pop-up page with nothing to say
+            if (RingGate()) return;   // v36: a shop calls back (LifeHomeScreen.PhoneTalk.cs)
             if (popup != null || tab == "fate" || tab == "popup" || Events.lostCarNotices.Count == 0) return;
             string line = Events.lostCarNotices[0];
             Events.lostCarNotices.RemoveAt(0);
@@ -991,6 +994,7 @@ namespace PSXRacing.LifeSim
             phonePlace = "";
             phoneFrom = "";
             phoneSaid = "";
+            TalkDrop();
             Rebuild();
         }
 
@@ -1001,6 +1005,7 @@ namespace PSXRacing.LifeSim
             phonePlace = "";
             phoneFrom = "";
             phoneSaid = "";
+            TalkDrop();
             pcView = "site";
             pcPlace = id;
             tab = "computer";
@@ -1104,7 +1109,7 @@ namespace PSXRacing.LifeSim
                         PhoneSay("\"At the counter. Drive in, or take a cab (" + cab + ") and we fetch the car.\"")));
                     // v32: no slot is needed - a slot would only cost clicks ("Realistic, but not fun").
                     o.Add(new PhoneOption("DO I NEED A SLOT?", () =>
-                        PhoneSay("\"No appointment. Bring the car in any block, or have it towed in, and order at the counter. A car left with us waits until you collect it.\"")));
+                        PhoneSay("\"No appointment. Bring the car in any block, or have it towed in, and order at the counter. A car left with us waits until you pick it up.\"")));
                     break;
                 }
                 case PlaceKind.Paint:
@@ -1119,7 +1124,7 @@ namespace PSXRacing.LifeSim
                 {
                     // The paper's desk: every advert, and the player's own. A car is
                     // bought at the seller's, so an advert's page offers the visit.
-                    o.Add(new PhoneOption("THE CLASSIFIEDS DESK - EVERY ADVERT, AND YOUR OWN", () => { buyTarget = null; PhoneDoor("market"); }));
+                    o.Add(new PhoneOption("THE CLASSIFIEDS DESK - EVERY AD, AND YOUR OWN", () => { buyTarget = null; PhoneDoor("market"); }));
                     if (S.newspaper != null)
                         foreach (var l in S.newspaper)
                         {
@@ -1154,7 +1159,7 @@ namespace PSXRacing.LifeSim
                     else
                         o.Add(new PhoneOption("HOW DO I JOIN?", () =>
                             PhoneSay("\"" + (Clubs.JoinRefusal(S, c) ?? "Turn up at the meet in a car we take") + ".\"")));
-                    o.Add(new PhoneOption("THE CLUB'S PAGE - BOARD, PERKS, FIXTURES",
+                    o.Add(new PhoneOption("THE CLUB'S PAGE - BOARD, PERKS, MATCHES",
                         () => { clubView = c.id; confirmLeaveClub = false; PhoneDoor("club"); }));
                     break;
                 }
@@ -1253,6 +1258,11 @@ namespace PSXRacing.LifeSim
                 if (string.IsNullOrEmpty(phoneSaid)) phoneSaid = "\"" + (insured ? HomeCalls.InsurerName + ", roadside claims" : HomeCalls.TowName) + ". Which car?\"";
                 var order = new List<OwnedCar>(cars);
                 order.Sort((a, b) => (TowTrouble(a) == null ? 1 : 0).CompareTo(TowTrouble(b) == null ? 1 : 0));
+                // v36: he has just taken one to a shop - one press and the player tells them about it.
+                var sent = PhoneTalkOn ? S.FindCar(towDoneCar) : null;
+                var sentTo = sent != null ? CarWhere.StandPlace(S, sent) : null;
+                if (PhoneTalk.Has(sentTo))
+                    o.Add(new PhoneOption("CALL " + sentTo.name + " ABOUT IT", () => TalkThrough(sentTo, sent), "TELL THEM WHAT YOU WANT DONE"));
                 foreach (var c in order)
                 {
                     var car = c;
@@ -1262,7 +1272,13 @@ namespace PSXRacing.LifeSim
                         () => { towCarId = car.id; towDest = null; towStep = 1; phoneSaid = ""; phoneOptPage = 0; Rebuild(); },
                         where + "  -  " + (wrong != null ? wrong.ToUpperInvariant() : "NOTHING WRONG, FUEL " + Mathf.RoundToInt(car.fuel) + "%")));
                 }
-                if (!insured)
+                if (PhoneTalkOn)
+                {
+                    // v36: their number only where a policy does cover it, and one press away
+                    if (!insured && S.cars.Exists(c => c != null && HomeCalls.RoadsideRefusal(S, c) == null))
+                        o.Add(new PhoneOption("CALL " + HomeCalls.InsurerName + " INSTEAD", () => DialOther("insurer"), "YOUR POLICY PAYS FOR THE TRUCK"));
+                }
+                else if (!insured)
                     o.Add(new PhoneOption("ON YOUR INSURANCE? RING " + HomeCalls.InsurerName, () =>
                         PhoneSay("\"If your policy covers roadside help, call them first: " + HomeCalls.InsurerName + ", " +
                                  (Places.ById("insurer")?.phone ?? "") + ". Otherwise you pay the driver.\"")));
@@ -1321,14 +1337,21 @@ namespace PSXRacing.LifeSim
             {
                 string dest = towDest ?? "";
                 string noTow = HomeCalls.TowRefusal(S, tc, dest, insured);
+                int owedThere = ShopTalk.BillOf(S, tc);   // v36: the shop is paid before the car leaves it
                 phoneSaid = "\"The " + carName + " from " + from + " to " + (string.IsNullOrEmpty(dest) ? "your house" : DestName(dest)) + ". " +
-                            (insured ? "It's on your policy.\"" : "You pay the driver " + towPrice + " when the truck comes.\"");
+                            (insured ? "It's on your policy." : "You pay the driver " + towPrice + " when the truck comes.") +
+                            (owedThere > 0 ? " And " + from + " wants its " + MenuKit.Money(owedThere) + " first." : "") + "\"";
                 o.Add(new PhoneOption(noTow == null ? "SEND THE TRUCK, " + towPrice : "SEND THE TRUCK - " + noTow.ToUpperInvariant(),
                     noTow == null ? (UnityEngine.Events.UnityAction)(() =>
                     {
                         string err = HomeCalls.Tow(S, tc, dest, insured);
                         LifeSimManager.Save();
                         towDest = null; towStep = 0; phoneSaid = "";
+                        if (err == null && PhoneTalkOn && PhoneTalk.Has(Places.ById(dest)))   // v36
+                        {
+                            towDoneCar = tc.id;
+                            phoneSaid = "\"The " + carName + " is on the hook. They'll have it at " + PhoneTalk.Title(DestName(dest)) + " before you find your shoes.\"";
+                        }
                         Rebuild();
                         Toast(err != null ? err.ToUpperInvariant()
                             : ShortCarName(tc).ToUpperInvariant() + " TOWED TO " + DestName(dest) + (insured ? " - ON THE INSURER" : " - " + towPrice + " TO THE DRIVER"));
@@ -1348,9 +1371,9 @@ namespace PSXRacing.LifeSim
         void TaxiOptions(List<PhoneOption> o)
         {
             string no = HomeCalls.TaxiRefusal(S);
-            void Ride(string name, string page, System.Action before)
+            void Ride(string name, string page, System.Action before, string why = null)
             {
-                o.Add(new PhoneOption("TO " + name + " AND BACK - " + MenuKit.Money(HomeCalls.TaxiReturnFare) +
+                o.Add(new PhoneOption(PhoneTalkOn ? "TO " + name : "TO " + name + " AND BACK - " + MenuKit.Money(HomeCalls.TaxiReturnFare) +
                                       (no == null ? ", ONE BLOCK" : " (SHORT)"),
                     no == null ? (UnityEngine.Events.UnityAction)(() =>
                     {
@@ -1362,7 +1385,7 @@ namespace PSXRacing.LifeSim
                         tab = page;
                         Rebuild();
                         Toast("THE CAB SETS YOU DOWN AT " + name + " - " + MenuKit.Money(HomeCalls.TaxiReturnFare) + " THERE AND BACK");
-                    }) : null));
+                    }) : null, PhoneTalkOn ? why ?? "" : null));
             }
             // v32: every known service place (a row of Places.All of kind Dealer,
             // Mechanic or Paint); the counter's page opens on a car of the
@@ -1377,10 +1400,13 @@ namespace PSXRacing.LifeSim
                     var there = CarWhere.FirstAt(S, place);
                     garageCarId = there != null ? there.id : S.activeCar;
                     paintPick = -1;
-                });
+                }, ShopTalk.CardState(S, place, out string why, out _) > 0 ? why : null);
             }
-            Ride(Junkyard.YardName, "junkyard", null);
-            o.Add(new PhoneOption("TO SEE A CAR FROM THE PAPER - NO CAB NEEDED, RING THE HERALD", null));
+            Ride(Junkyard.YardName, "junkyard", null, Junkyard.Held(S) != null ? "HOLDING A PART FOR YOU" : null);
+            if (PhoneTalkOn && string.IsNullOrEmpty(phoneSaid))   // v36: the fare is said once
+                phoneSaid = "\"" + PhoneTalk.Title(HomeCalls.TaxiName.TrimEnd('.')) + ". Where to? It's " + MenuKit.Money(HomeCalls.TaxiReturnFare) + " there and back, and I'll wait.\"" +
+                            (no != null ? " You are short: " + no + "." : " It takes one block.");
+            if (!PhoneTalkOn) o.Add(new PhoneOption("TO SEE A CAR FROM THE PAPER - NO CAB NEEDED, RING THE HERALD", null));
         }
 
         void SiteTow(ref float y, float px, float pw)

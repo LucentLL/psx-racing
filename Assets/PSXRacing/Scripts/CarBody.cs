@@ -377,10 +377,8 @@ namespace PSXRacing
             appliedSolved = true;
             hubMax = SolveHubMax(def, f);
 
-            var mat = def.SkinCount > 0
-                ? def.skinMaterials[Mathf.Clamp(skin, 0, def.SkinCount - 1)]
-                : null;
-            skinIndex = def.SkinCount > 0 ? Mathf.Clamp(skin, 0, def.SkinCount - 1) : -1;
+            var mat = PaintMix.MaterialFor(def, skin);   // a baked livery, or a mixed colour (paint-1224)
+            skinIndex = PaintMix.Worn(def, skin);
 
             // a re-dress always starts shut (CarParts: the closed body back, parts gone)
             CarParts.TearDown(bodyFilter);
@@ -397,6 +395,7 @@ namespace PSXRacing
             DressLenses(def);
             // The clear lamp covers over the body (CarCovers; none on B).
             CarCovers.Dress(bodyFilter, def);
+            CrashBody.Warm(def);   // DAMAGE-1224 (LAB "crashbody"): ready to bend long before it is hit
             if (bodyRoot != null)
             {
                 bodyRoot.localRotation = Quaternion.Euler(0f, def.bodyYaw, 0f);

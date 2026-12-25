@@ -135,6 +135,8 @@ namespace PSXRacing.EditorTools
         /// leaves the rest out, and the log says so.</summary>
         static HashSet<string> firstOnly, ran;
         static int guardDepth;
+        /// <summary>Set by a tool that runs groups on a save key of its own: every group starts on it, whatever the last one left.</summary>
+        internal static string scratchEvery;
         static readonly List<string> slow = new List<string>();
 
         static void RunAll()
@@ -228,6 +230,8 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestShops), () => { HomeMenu.On = true; try { TestShops(); } finally { HomeMenu.On = false; } });   // the shops (v32): LifeSimSelfTest.Shops.cs
             Guard(nameof(TestRelations), () => { HomeMenu.On = true; try { TestRelations(); } finally { HomeMenu.On = false; } });   // round RELATIONS: LifeSimSelfTest.Relations.cs
             Guard(nameof(TestMenuOpen), () => { HomeMenu.On = true; try { TestMenuOpen(); } finally { HomeMenu.On = false; } });   // round MENU-OPEN: LifeSimSelfTest.MenuOpen.cs
+            Guard(nameof(TestPhoneTalk), () => { HomeMenu.On = true; try { TestPhoneTalk(); } finally { HomeMenu.On = false; } });   // the phone as conversations (v36): LifeSimSelfTest.PhoneTalk.cs
+            Guard(nameof(TestPhoneMore), () => { HomeMenu.On = true; try { TestPhoneMore(); } finally { HomeMenu.On = false; } });   // the other people on the phone (PC143): LifeSimSelfTest.PhoneMore.cs
             Guard(nameof(TestPcModel), TestPcModel);   // round PCMODEL-1215, the computer on the modelled PC: LifeSimSelfTest.PcModel.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs
             Guard(nameof(TestCamcorderHands), TestCamcorderHands);   // replayfx: LifeSimSelfTest.ReplayFx.cs
@@ -272,6 +276,8 @@ namespace PSXRacing.EditorTools
             RunInsuranceR1cTests();   // R1c-B insurance: LifeSimSelfTest.InsuranceR1c.cs
             RunEventsTests();   // v29 events: LifeSimSelfTest.Events.cs
             RunTrackRecordTests();   // v35 track records: LifeSimSelfTest.TrackRecords.cs
+            RunLaunchTests();   // the standing start: LifeSimSelfTest.Launch.cs
+            Guard(nameof(TestLaunchDeckStreets), TestLaunchDeckStreets);
             RunFix1Tests();   // fix pass 1 (concussion, the live bench, panel by stage): LifeSimSelfTest.Fix1.cs
             RunDamageViewTests();   // damageview: every view of a career car shows its condition: LifeSimSelfTest.DamageView.cs
             RunDamage2Tests();   // damage round 2: the panes that break, the wheels' curb rash: LifeSimSelfTest.Damage2.cs
@@ -290,6 +296,7 @@ namespace PSXRacing.EditorTools
         {
             bool top = guardDepth == 0 && ran != null;   // a group inside a group goes with it
             if (top && (firstOnly != null && !firstOnly.Contains(name) || !ran.Add(name))) return;
+            if (top && scratchEvery != null) LifeSim.LifeSimManager.UseScratchSave(scratchEvery);   // (some groups go back to the career's key at their end)
             var clock = System.Diagnostics.Stopwatch.StartNew();
             guardDepth++;
             try { test(); }
@@ -512,15 +519,15 @@ namespace PSXRacing.EditorTools
 
             // (2026-12-13, the owner: "Year should be always be 199X.") The year
             // is PRINTED as 199X; the calendar under it is the real one above.
-            Check(LifeRules.DateLabel(1) == "FRI 1 JAN 199X",
+            Check(LifeRules.DateLabel(1) == "FRI JAN 1 199X",
                   "the header prints the year as 199X", LifeRules.DateLabel(1));
             Check(LifeRules.MonthLabel(1) == "JANUARY 199X",
                   "and the calendar prints its month", LifeRules.MonthLabel(1));
             // Across a year end, and years on: the printed year never moves,
             // the weekday runs on without a break, the month is the real one.
             int dec31 = LifeRules.DayNumber(new System.DateTime(1999, 12, 31));
-            Check(LifeRules.DateLabel(dec31) == "FRI 31 DEC 199X" && LifeRules.DateLabel(dec31 + 1) == "SAT 1 JAN 199X",
-                  "a year end: FRI 31 DEC 199X is followed by SAT 1 JAN 199X",
+            Check(LifeRules.DateLabel(dec31) == "FRI DEC 31 199X" && LifeRules.DateLabel(dec31 + 1) == "SAT JAN 1 199X",
+                  "a year end: FRI DEC 31 199X is followed by SAT JAN 1 199X",
                   LifeRules.DateLabel(dec31) + " -> " + LifeRules.DateLabel(dec31 + 1));
             bool never = true; string firstYear = "";
             for (int day = 1; day <= 3650; day++)
@@ -537,11 +544,11 @@ namespace PSXRacing.EditorTools
 
             // (2026-12-13, the owner: "Start game (simulation mode) on June 1st.")
             Check(LifeRules.MonthOf(LifeRules.NewGameDay) == 6 && LifeRules.DayOfMonth(LifeRules.NewGameDay) == 1 &&
-                  LifeRules.DateLabel(LifeRules.NewGameDay) == "TUE 1 JUN 199X",
+                  LifeRules.DateLabel(LifeRules.NewGameDay) == "TUE JUN 1 199X",
                   "a new simulation career starts on 1 June, a Tuesday", LifeRules.DateLabel(LifeRules.NewGameDay));
             var june = LifeRules.SeedNewGame("JUNE", 25, LifeRules.DefaultJobIndex, LifeRules.NewGameDay);
             Check(june.day == LifeRules.NewGameDay && june.slotIndex == new LifeState().slotIndex &&
-                  june.calendarLog.Count > 0 && june.calendarLog[0].StartsWith("1 JUN:"),
+                  june.calendarLog.Count > 0 && june.calendarLog[0].StartsWith("JUN 1:"),
                   "the wizard's seed stands on 1 June at the hour a career always started, and its diary says so",
                   "day " + june.day + ", slot " + june.slotIndex + ", " + (june.calendarLog.Count > 0 ? june.calendarLog[0] : "no diary"));
             Check(Seasons.Of(june.day) == Season.Summer, "in summer", Seasons.Of(june.day));
@@ -2220,6 +2227,7 @@ namespace PSXRacing.EditorTools
                 foreach (var ai in applier.aiCars)
                     if (ai != null) allOn &= OnRoad(path, ai.transform.position);
                 Check(allOn, def.id + ": baked grid is on the road");
+                TestLaunchRowsIn(path, applier, def.id);
 
                 // EVERY car is interpolated, and this is a BAKED value, so the
                 // scene is the only place it can be checked. Physics is pinned
@@ -3038,6 +3046,7 @@ namespace PSXRacing.EditorTools
             TestNoDeletedMeshes();
             TestPizzaCounter();
             TestPaintShop();
+            TestPaintMix();   // paint-1224: LifeSimSelfTest.PaintMix.cs
             TestYardWrecks();
             TestDisclosedProblems();
         }
@@ -11714,8 +11723,8 @@ namespace PSXRacing.EditorTools
                       "...so it races at its factory lock (the row is zeroed, and zero is the sheet's figure)");
                 mine.lsd = true;
                 Check(CarSetupGate.Unlocked(mine, fd, SetupParam.DiffAccel) &&
-                      Upgrades.OfferFor(null, mine, fd, Upgrades.Mod.LimitedSlip).blockedReason == "FITTED",
-                      "a BOUGHT LSD opens the diff rows, and the shop then calls it FITTED");
+                      Upgrades.OfferFor(null, mine, fd, Upgrades.Mod.LimitedSlip).blockedReason == "INSTALLED",
+                      "a BOUGHT LSD opens the diff rows, and the shop then calls it INSTALLED");
                 mine.lsd = false;
                 mine.setup = null;
                 mine.welded = true;
@@ -12260,6 +12269,7 @@ namespace PSXRacing.EditorTools
                 Check(Shader.Find("PSX/Cabin") != null && Shader.Find("PSX/CabinGauge") != null && Shader.Find("PSX/CabinGlass") != null
                       && CockpitModel.Mat("vinyl") != null && CockpitModel.Mat("solid") != null,
                       "cockpit v08: PSX/Cabin, PSX/CabinGauge and PSX/CabinGlass exist and the shared materials build", null);
+                GaugeLookChecks();
                 {
                     // The windscreen's reflection rides its own renderer and
                     // shader: with it off (a phone, or REFLECTIONS off) that
@@ -15154,7 +15164,36 @@ namespace PSXRacing.EditorTools
         {
             const int radius = 108;
             const float redFrac = 0.8f;
-            var tex = GaugeCluster.BakeTachFaceForCheck(radius, redFrac);
+            GaugeRedBandsOf(GaugeCluster.BakeTachFaceForCheck(radius, redFrac), redFrac);
+            Line("    the same rules on the new dials' print (GaugeLook):");
+            GaugeRedBandsOf(GaugeCluster.NewTachFaceForCheck(radius, redFrac), redFrac);
+        }
+
+        /// <summary>The new gauges (GaugeLook, 2026-12-24): their shaders are there, every character they print is drawn, no
+        /// warning lamp stands on another, every gear is its own figure on the LCD, and the print is there and only at its
+        /// place: the redline starts at the redline.</summary>
+        static void GaugeLookChecks()
+        {
+            Check(Shader.Find("PSX/CabinGauge2") != null && Shader.Find("PSX/HudGauge") != null, "new gauges: PSX/CabinGauge2 and PSX/HudGauge exist", null);
+            string lost = "";
+            foreach (var s in new[] { "0123456789", "x1000 r/min", "x1000", "MPH", "km/h", "KM/H", SpeedUnits.Label, "CHEF", "MT", "AT", "ABS" })
+                if (!GaugeLook.Has(s)) lost += " " + s;
+            Check(lost.Length == 0, "new gauges: every character on a face is drawn", lost);
+            float a = GaugeLook.LampsClear(GaugeLook.CabinLamp, GaugeLook.CabinLampSize), b = GaugeLook.LampsClear(GaugeLook.PlateLamp, GaugeLook.PlateLampSize);
+            Check(a > 0f && b > 0f, "new gauges: no warning lamp stands on another", "cockpit " + a.ToString("0.000") + ", over the road " + b.ToString("0.000"));
+            var seen = new System.Collections.Generic.HashSet<float>();
+            for (int g = -1; g <= 6; g++) seen.Add(GaugeLook.GearBits(g));
+            Check(seen.Count == 8 && !seen.Contains(0f), "new gauges: R, N and 1 to 6 are eight different figures on the LCD", seen.Count);
+            var ink = new GaugeLook.FaceInk(256);
+            GaugeLook.Tach(ink, 9000f, 7000f / 9000f, false);
+            int Red(float deg) { float q = deg * Mathf.Deg2Rad, r = 0.462f * 0.962f; return ink.Pixels[(int)((0.5f + Mathf.Cos(q) * r) * 256) * 256 + (int)((0.5f + Mathf.Sin(q) * r) * 256)].g; }
+            float at = Mathf.Lerp(GaugeLook.From, GaugeLook.To, 7f / 9f);
+            Check(Red(at + 3f) > 200 && Red(GaugeLook.To - 3f) > 200 && Red(at - 4f) == 0 && Red(0f) == 0, "new gauges: the cockpit's red band starts at the redline and ends with the scale",
+                  Red(at - 4f) + " " + Red(at + 3f) + " " + Red(GaugeLook.To - 3f));
+        }
+
+        static void GaugeRedBandsOf(Texture2D tex, float redFrac)
+        {
             try
             {
                 int size = tex.width;

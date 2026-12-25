@@ -978,7 +978,7 @@ namespace PSXRacing
             {
                 case RaceManager.RaceState.Countdown:
                     float remaining = rm.CountdownRemaining - 1f;
-                    center = remaining > 0f ? Mathf.CeilToInt(remaining).ToString() : "GO!";
+                    center = LaunchGrid.Banner ?? (remaining > 0f ? Mathf.CeilToInt(remaining).ToString() : "GO!");
                     break;
                 case RaceManager.RaceState.Racing:
                     // Priority, most urgent first: the lights, then the stuck
@@ -1073,7 +1073,7 @@ namespace PSXRacing
                              ReplayOffer(touch);
                     break;
             }
-            PlaceBanner(rm.State != RaceManager.RaceState.Racing || center == "GO!");
+            PlaceBanner((rm.State != RaceManager.RaceState.Racing || center == "GO!") && !LaunchGrid.Staging);
             if (center != lastCenter) { lastCenter = center; Set(centerText, center); }
         }
 

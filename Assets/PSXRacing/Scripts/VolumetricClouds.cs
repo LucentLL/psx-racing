@@ -102,6 +102,43 @@ namespace PSXRacing
         static bool calm = System.Environment.GetEnvironmentVariable("PSX_CLOUDCALM") is string c && c.Length > 0 ? c == "1" : CalmDefault;
         /// <summary>How fast a calm cloud climbs through its noise (m/s).</summary>
         static float CalmRise = 0.07f;
+        /// <summary>How far a cloud's body, and the billows cut out of it, have slid over its field (x, z) and climbed (y), m. Today's
+        /// look: the body goes 1.06 and the billows 1.12 times the wind and climb at 0.7 and 1.1 m/s. A calm cloud: CalmSlide of that.</summary>
+        static Vector3 body, bits;
+        static float CalmSlide = 0.1f;
+        /// <summary>THE CLOUDS PASS SLOWLY. The base is 1.3 km up: at 100 mph, and in a fresh wind, even a cloud that never changed rolled
+        /// past, its lumps covering and uncovering each other - 3.4 of the 4.1 levels a patch of sky changed in ten seconds (12-25, with
+        /// evolution, edge and filter each measured alone). The field goes along with most of the car's way: CalmPass is the share of
+        /// it that is seen, CalmWind the share of the wind. Under a shower's cloud all of it is, faded in over ten seconds: its rain
+        /// stands on the ground.</summary>
+        static float CalmPass = 0.25f, CalmWind = 0.4f;
+        /// <summary>CalmWarp: how far (m) the billows push the place where the body is read: its finest layer is regular in places and
+        /// stood there as ribs once the grain was gone. CalmMelt: how much of that finest layer is melted together (mips): 0.7 with a
+        /// push of 200 m breaks the ribs and keeps today's lumps and outline; 1.5 and a fade of the lone puffs made balloons
+        /// (seen in the game, 12-25). Moving the light's samples from turn to turn changed nothing.</summary>
+        static float CalmWarp = 200f, CalmMelt = 0.7f;
+        /// <summary>0: every lump of a heap throws its own shade, as today (his "individual shadows"); 1: a heap has one.</summary>
+        static float CalmShade = 0.5f;
+        static readonly int idShade = Shader.PropertyToID("_PSXVolShade");
+        static Vector2 carry, anchor, hung; static float pass = -1f;   // -1: not hung on the car yet
+        static readonly int idCells = Shader.PropertyToID("_PSXVolCells");
+        /// <summary>The wind's way and what the field goes along with the car, for an eye there (m). No state but the anchor: a replay's
+        /// jump back finds the same sky.</summary>
+        static Vector2 Field(Vector3 eye, float dt)
+        {
+            var at = new Vector2(eye.x, eye.z);
+            bool cells = Shader.GetGlobalVector(idCells).x > 0.5f;
+            float p = pass < 0f ? (cells ? 1f : CalmPass) : Mathf.MoveTowards(pass, cells ? 1f : CalmPass, Mathf.Abs(dt) * 0.1f);
+            if (p != pass) { anchor = carry + (1f - p) * (pass < 0f ? at : hung); pass = p; }   // (from where the car was a frame ago: no cloud jumps)
+            hung = at;
+            carry = anchor - (1f - pass) * at;
+            return wind + carry;
+        }
+        static void Slide(Vector2 dw, float up, float share)
+        {
+            body += new Vector3(dw.x * 0.06f, 0f, dw.y * 0.06f) * share + Vector3.up * up;
+            bits += new Vector3(dw.x * 0.12f, 0f, dw.y * 0.12f) * share + Vector3.up * (up * 1.6f);
+        }
         /// <summary>The share of a fresh march a texel takes once it has had its first turns (before: an even mean of them).</summary>
         static float CalmBlend = 0.10f;
         /// <summary>
@@ -163,6 +200,11 @@ namespace PSXRacing
         static readonly int idPhase = Shader.PropertyToID("_PSXVolPhase");
         static readonly int idSize = Shader.PropertyToID("_PSXVolSize");
         static readonly int idMove = Shader.PropertyToID("_PSXVolMove");
+        static readonly int idBody = Shader.PropertyToID("_PSXVolBody"), idBits = Shader.PropertyToID("_PSXVolBits");
+        static readonly int idShape = Shader.PropertyToID("_PSXVolShape");
+        static readonly int idDetail = Shader.PropertyToID("_PSXVolDetail");
+        static readonly int idWeather = Shader.PropertyToID("_PSXVolWeather");
+        static readonly int idFresh = Shader.PropertyToID("_PSXVolFresh");
 
         /// <summary>Can this machine run them at all.</summary>
         public static bool Supported
@@ -206,9 +248,6 @@ namespace PSXRacing
             }
             if (!bound)   // (a new material has none of them, whoever took the old one: an empty sky)
             {
-                mat.SetTexture("_PSXVolShape", shape);
-                mat.SetTexture("_PSXVolDetail", detail);
-                mat.SetTexture("_PSXVolWeather", weather);
                 Release();   // the buffers were recorded with the old one
                 bound = true;
             }
@@ -222,14 +261,27 @@ namespace PSXRacing
                 Shader.SetGlobalTexture(idRange, range);
                 cbRange = new UnityEngine.Rendering.CommandBuffer { name = "VolClouds range" };
                 cbRange.Blit((Texture)null, range, mat, 2);
-                mat.SetTexture("_PSXVolFresh", compact);
-                mat.SetVector(idSize, new Vector4(MapW, MapH, 1f / MapW, 1f / MapH));
-                mat.SetVector(idSteps, new Vector4(Steps, 30f, 18000f, 1f));
+                Bind();
                 cbIntoB = Record(mapA, mapB, "VolClouds A->B");
                 cbIntoA = Record(mapB, mapA, "VolClouds B->A");
                 reset = true;
             }
             return true;
+        }
+
+        /// <summary>
+        /// What the passes read, said again with every step. The shader does not list these among its properties, and a material
+        /// forgets such values when the editor imports anything while playing: no weather, no fresh texels, and the last pass
+        /// wrote Unity's grey stand-in over the whole map (the picture runs of 12-24). A player never imports.
+        /// </summary>
+        static void Bind()
+        {
+            mat.SetTexture(idShape, shape);
+            mat.SetTexture(idDetail, detail);
+            mat.SetTexture(idWeather, weather);
+            mat.SetTexture(idFresh, compact);
+            mat.SetVector(idSize, new Vector4(MapW, MapH, 1f / MapW, 1f / MapH));
+            mat.SetVector(idSteps, new Vector4(Steps, 30f, 18000f, 1f));
         }
 
         static Texture3D Load3D(string path, int n, string name)
@@ -402,6 +454,8 @@ namespace PSXRacing
         {
             var now = aCurrent ? mapA : mapB;
             if (now != null) Shader.SetGlobalTexture(idMap, now);
+            if (range != null) Shader.SetGlobalTexture(idRange, range);
+            if (fineEdges && detail != null) Shader.SetGlobalTexture(idFineTex, detail);
         }
 
         static double lastScene; static bool haveScene;
@@ -498,16 +552,21 @@ namespace PSXRacing
         {
             if (!haveEye) { lastEye = eye; haveEye = true; reset = true; }
             if ((eye - lastEye).sqrMagnitude > 250f * 250f) reset = true;
-            wind += windVel * dt;
+            // (under a shower's cloud the field goes at the wind's own pace too, as the cells do)
+            wind += windVel * (Mathf.Lerp(CalmWind, 1f, Mathf.InverseLerp(CalmPass, 1f, pass)) * dt);
             rise += CalmRise * dt;
+            Slide(windVel * dt, CalmRise * dt, CalmSlide);
+            Vector2 field = Field(eye, dt);
             Vector3 move = Vector3.zero;
             frame = reset ? 0 : frame + 1;
             if (reset || (frame & 15) == 0)
             {
                 turns = reset ? 0 : turns + 1;
-                if (!reset) move = new Vector3(eye.x - placeEye.x + wind.x - placeWind.x, 0f, eye.z - placeEye.z + wind.y - placeWind.y);
-                placeEye = eye; placeWind = wind;
-                mat.SetVector(idWind, new Vector4(wind.x, wind.y, rise, turns));
+                if (!reset) move = new Vector3(eye.x - placeEye.x + field.x - placeWind.x, 0f, eye.z - placeEye.z + field.y - placeWind.y);
+                placeEye = eye; placeWind = field;
+                mat.SetVector(idWind, new Vector4(field.x, field.y, rise, turns));
+                mat.SetVector(idBody, new Vector4(body.x, body.z, body.y, CalmWarp));
+                mat.SetVector(idBits, new Vector4(bits.x, bits.z, bits.y, CalmMelt)); mat.SetFloat(idShade, CalmShade);
                 Shader.SetGlobalVector(idEye, new Vector4(eye.x, eye.y, eye.z, 0f));
                 Graphics.ExecuteCommandBuffer(cbRange);
             }
@@ -515,7 +574,7 @@ namespace PSXRacing
             // the first turns count alike, so that a fresh sky stands after a few of them; then each new march is a tenth
             mat.SetVector(idPhase, new Vector4(ph.x, ph.y, 0f, Mathf.Max(CalmBlend, 1f / (turns + 1f))));
             mat.SetVector(idMove, new Vector4(move.x, 0f, move.z, reset ? 1f : 0f));
-            Shader.SetGlobalVector(idHere, new Vector4(eye.x - placeEye.x + wind.x - placeWind.x, 0f, eye.z - placeEye.z + wind.y - placeWind.y, 1f));
+            Shader.SetGlobalVector(idHere, new Vector4(eye.x - placeEye.x + field.x - placeWind.x, 0f, eye.z - placeEye.z + field.y - placeWind.y, 1f));
             if (fineEdges) Shader.SetGlobalVector(idDrift, new Vector4(placeEye.x + placeWind.x, rise, placeEye.z + placeWind.y, 0f));
             Graphics.ExecuteCommandBuffer(aCurrent ? cbIntoB : cbIntoA);
             aCurrent = !aCurrent;
@@ -527,13 +586,16 @@ namespace PSXRacing
 
         static void Step(Vector3 eye, float dt, bool jitter)
         {
+            Bind();
             if (calm) { StepCalm(eye, dt); return; }
             if (!haveEye) { lastEye = eye; haveEye = true; reset = true; }
+            if (pass >= 0f) { wind += carry; carry = anchor = Vector2.zero; pass = -1f; }   // (the calm row off: the same clouds go on)
             Vector3 move = eye - lastEye;
             if (move.sqrMagnitude > 250f * 250f) { reset = true; move = Vector3.zero; }
             Vector2 dw = windVel * dt;
             wind += dw;
             rise += RiseSpeed * dt;
+            Slide(dw, RiseSpeed * dt, 1f);
             frame++;
             var ph = Order[frame & 15];
             mat.SetVector(idWind, new Vector4(wind.x, wind.y, rise, frame & 1023));

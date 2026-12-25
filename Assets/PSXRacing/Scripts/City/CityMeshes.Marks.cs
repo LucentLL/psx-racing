@@ -125,10 +125,12 @@ namespace PSXRacing.City
             float t0 = (float)sw.Elapsed.TotalMilliseconds;
             MouthMarks(map, t);
             CrosswalkMarks(map, t);
-            SplitLineMarks(map, t);   // (ROADSALL) a divided road's end without a patch: the second yellow line runs on into its half
+            bool yc0 = LineModel.YellowCurveOn, yp0 = LineModel.PatchLinesOn, yNo = YcPlanless(map); if (yNo) LineModel.YellowCurveOn = LineModel.PatchLinesOn = false;   // (LANES 143) a player
+            try { SplitLineMarks(map, t); } finally { LineModel.YellowCurveOn = yc0; LineModel.PatchLinesOn = yp0; }
+            if (!yNo) { YcTurnLanes(map, t); YcDashUnder(map); }   // (ROADSALL) a divided road's end without a patch: the second yellow line runs on into its half
             BarLineEnds(map, t);   // (MEDIANS-1222) with the crosswalk plan on
             DotLanesToBar(map, t);   // DOT-1: every approach's lane lines solid into its bar
-            LanePhaseLeads(map, t);   // (LANES-13) and the departing lanes' first dash at the crosswalk
+            LanePhaseLeads(map, t); YcDotsSeen(map);   // (LANES-13) and the departing lanes' first dash at the crosswalk
             float t1 = (float)sw.Elapsed.TotalMilliseconds;
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
