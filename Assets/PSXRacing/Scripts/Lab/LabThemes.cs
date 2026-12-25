@@ -27,7 +27,7 @@ namespace PSXRacing
             (LabGroup.World, "GROUND, LOTS", "surveywalks surveylots cityground lotfix groundfix cityfloors cityfloorsdrawn roadsideuv2"),
             (LabGroup.World, "ROCK", "bankfit banksolid rockshade rocktile groundsky"),
             (LabGroup.World, "TREES", "conifers beechpainted citycardtrees citywoods foliagelook foliagecity leaflight trunkline forestreach treeslight farforest2 farcrownwhole"),
-            (LabGroup.World, "FALL, LEAVES", "fall2 woodseye duskleaves treecalm roadleaves leafcut leafsteep leafsize"),
+            (LabGroup.World, "FALL, LEAVES", "fall2 woodseye duskleaves treecalm woodfloor roadleaves leafcut leafsteep leafsize"),
             (LabGroup.World, "GRASS", "realverge mediangrass citylawn stagegrass lawnlow lawnblades"),
             (LabGroup.World, "SNOW", "flakes snowsun snowroad snowbank snowsteep snowhd snownear snowfloor snowcover snowall snowtrees snowtown"),
             (LabGroup.World, "WATER, COAST", "waterphys watermirror seahd cityflow riverwhite farcut beachshore beachdunes"),
@@ -38,7 +38,7 @@ namespace PSXRacing
             (LabGroup.Cars, "BODY, DAMAGE", "carsown carparts carpartspreview dmgsides carcontact contactground"),
             (LabGroup.Cars, "PAINT", "paintcoat paintedge paintrefl cardots platedots carseen"),
             (LabGroup.Cars, "REFLECTIONS", "reflbudget facesfast facepose lampstreak glasssky glasssun"),
-            (LabGroup.Cars, "COCKPIT", "mirrorsfast mirrorsharp dashlamps cockpitblur cockpithud cabindots cabprint pizzacamfoot"),
+            (LabGroup.Cars, "COCKPIT, ROOMS", "carrooms mirrorsfast mirrorsharp dashlamps cockpitblur cockpithud cabindots cabprint pizzacamfoot"),
             (LabGroup.Cars, "LAMPS", "brakelamphold lampmapmip0 taillampaim platelamps"),
             (LabGroup.Cars, "RAIN, SNOW", "cardrops2 carbeads carsnow carsnowlamp"),
             (LabGroup.Cars, "DRIVING, SOUND", "freeroamkeeps tyresqueal tyresmoke bodyweight soundnative packsounds menusounds"),
@@ -49,7 +49,7 @@ namespace PSXRacing
             (LabGroup.Traffic, "RACE, FINISH", "rulerhold finishrunout finishdriveon"),
 
             (LabGroup.Tapes, "CAMCORDER", "camcorder steadyhands cammic camgain camclearview replaydamage tapes tapeflex montage"),
-            (LabGroup.Tapes, "HOUSE, PC", "homemenu deskmenus inspectbench dealerpics pcmodel pcsites relations"),
+            (LabGroup.Tapes, "HOUSE, PC", "homemenu deskmenus inspectbench dealerpics pcmodel pcsites pcdesk relations"),
         };
 
         static Dictionary<string, int> byId;

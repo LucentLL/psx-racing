@@ -25,6 +25,14 @@ namespace PSXRacing.EditorTools
             System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_settingspages.txt"), log.ToString());
         }
 
+        /// <summary>The test and then its pictures in one start of the editor (the pictures only with a graphics card).</summary>
+        public static void RunSettingsPagesWithPictures()
+        {
+            RunSettingsPages();
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            DebugBenchPreview.CaptureSettingsPages();
+        }
+
         static readonly (string name, int w, int h)[] SettingsScreens =
         {
             ("his window 2572x1447", 2572, 1447), ("1280x720", 1280, 720), ("phone 1998x891", 1998, 891), ("phone 780x340", 780, 340),
