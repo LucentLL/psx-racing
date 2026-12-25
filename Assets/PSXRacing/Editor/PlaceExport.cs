@@ -47,6 +47,46 @@ namespace PSXRacing.EditorTools
             log.AppendLine("done"); File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_KINKS_OUT"), log.ToString()); EditorApplication.Exit(0);
         }
 
+        /// <summary>WHAT DOES A CAR'S SIDE MEET ALONG A WALL? Whole laps (PSX_KINK_SCENES), both sides, a level ray every 0.1 m at seven heights
+        /// from 0.3 to 1.2 m, the nearest solid counts. A bulge: the face comes out against the way by 12 cm and more, somewhere steeper
+        /// than 1 in 1 over 10 cm (a car that leans on the wall meets it with its nose). PSX_KINKS_OUT: file.</summary>
+        public static void Bulges()
+        {
+            var log = new StringBuilder(); string S(float x, string f = "0.0") => x.ToString(f, CultureInfo.InvariantCulture); float[] hs = { 0.3f, 0.45f, 0.6f, 0.75f, 0.9f, 1.05f, 1.2f };
+            foreach (string scene in System.Environment.GetEnvironmentVariable("PSX_KINK_SCENES").Split(','))
+            {
+                if (!File.Exists($"Assets/PSXRacing/Scenes/{scene}.unity")) { log.AppendLine(scene + ": no scene here"); continue; }
+                EditorSceneManager.OpenScene($"Assets/PSXRacing/Scenes/{scene}.unity"); Physics.SyncTransforms(); var path = Object.FindAnyObjectByType<TrackPath>(FindObjectsInactive.Include); if (path == null) { log.AppendLine(scene + ": no lap"); continue; } var way = path.waypoints; int n = way.Length; float half = path.roadWidth * 0.5f, reach = half + 5f;
+                var pts = new List<Vector3>(); var dir = new List<Vector3>(); var wps = new List<int>(); for (int i = 0; i < (path.HasEnds ? n - 1 : n); i++) { Vector3 a = way[i], b = way[(i + 1) % n]; int m = Mathf.Max(1, Mathf.RoundToInt((b - a).magnitude / 0.1f)); for (int k = 0; k < m; k++) { pts.Add(Vector3.Lerp(a, b, k / (float)m)); dir.Add((b - a).normalized); wps.Add(i); } }
+                var all = new List<(int wp, string side, string way, float cm, float len, float steep, string on, float off)>(); float walled = 0f;
+                foreach (int sd in new[] { -1, 1 })
+                {
+                    var face = new float[pts.Count]; var on = new string[pts.Count];
+                    for (int i = 0; i < pts.Count; i++)
+                    {
+                        // (the ray stands square to the way as it runs over 4 m, so a bend of the line is not a step of the wall)
+                        Vector3 f = pts[Mathf.Min(i + 20, pts.Count - 1)] - pts[Mathf.Max(0, i - 20)]; f.y = 0f; Vector3 r = Vector3.Cross(Vector3.up, f).normalized * sd; face[i] = 99f; on[i] = "";
+                        foreach (float h in hs) if (Physics.Raycast(pts[i] + Vector3.up * h, r, out var hit, reach, 1 << 9, QueryTriggerInteraction.Ignore) && hit.distance < face[i]) { face[i] = hit.distance; on[i] = hit.collider.name; }
+                        if (face[i] < 99f) walled += 0.1f;
+                    }
+                    foreach (int w in new[] { 1, -1 })
+                    {
+                        int N = pts.Count; float At(int q) => face[w > 0 ? q : N - 1 - q];
+                        for (int q = 0; q + 1 < N; q++)
+                        {
+                            if (At(q) > 98f || At(q + 1) > 98f || At(q + 1) > At(q) - 0.012f) continue; int j = q; float steep = 0f; while (j + 1 < N && At(j + 1) < At(j) - 0.005f) { steep = Mathf.Max(steep, At(j) - At(j + 1)); j++; }
+                            float o = At(q) - At(j); if (o > 0.12f && steep > 0.1f) all.Add((wps[w > 0 ? j : N - 1 - j], sd < 0 ? "left" : "right", w > 0 ? "forward" : "backward", o * 100f, (j - q) * 0.1f, Mathf.Atan2(steep, 0.1f) * Mathf.Rad2Deg, on[w > 0 ? j : N - 1 - j], At(j) - half)); q = j;
+                        }
+                    }
+                }
+                log.AppendLine($"{scene}: lap {S(pts.Count * 0.1f)} m, road {S(path.roadWidth)} m wide, a solid within 5 m of the road's edge along {S(walled)} m (both sides added); bulges of 12 cm and more, steeper than 45 degrees: {all.Count}, over 25 cm {all.Count(q => q.cm > 25f)}, over 50 cm {all.Count(q => q.cm > 50f)}; nearer than 1.5 m to the road's edge {all.Count(q => q.off < 1.5f)}");
+                foreach (var g in all.GroupBy(q => (q.side, q.way)).OrderBy(g => g.Key.side)) log.AppendLine($"  {g.Key.side}, {g.Key.way}: {g.Count()}; on " + string.Join(", ", g.GroupBy(q => System.Text.RegularExpressions.Regex.Replace(q.on, "[0-9_-]+$", "")).OrderByDescending(z => z.Count()).Take(6).Select(z => $"{z.Key} {z.Count()}")));
+                foreach (var q in all.OrderByDescending(q => q.cm).Take(25)) log.AppendLine($"    waypoint {q.wp}, {q.side}, {q.way}: {S(q.cm, "0")} cm out over {S(q.len)} m, steepest {S(q.steep, "0")} degrees, {S(q.off)} m off the road's edge, {q.on}");
+                File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_KINKS_OUT"), log.ToString()); System.Console.WriteLine("[Bulges] " + scene + " read");
+            }
+            log.AppendLine("done"); File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_KINKS_OUT"), log.ToString()); EditorApplication.Exit(0);
+        }
+
         static string F(float f) => f.ToString("0.0000", CultureInfo.InvariantCulture);
         public static void Run()
         {

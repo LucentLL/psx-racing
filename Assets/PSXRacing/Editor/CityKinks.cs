@@ -30,7 +30,7 @@ namespace PSXRacing.EditorTools
         static void Tile(int x, int z)
         {
             if (stands.ContainsKey((x, z))) return;
-            if (stands.Count > 120) { var o = age.Dequeue(); Object.DestroyImmediate(stands[o]); foreach (var q in made[o]) Object.DestroyImmediate(q.m); stands.Remove(o); made.Remove(o); }
+            if (stands.Count > 200) { var o = age.Dequeue(); Object.DestroyImmediate(stands[o]); foreach (var q in made[o]) Object.DestroyImmediate(q.m); stands.Remove(o); made.Remove(o); }
             CityMeshes.TileMeshes tm; if (Baked == "") tm = CityMeshes.Build(map, trims, proc, x, z);
             else { var d = CityTileCache.Read(Baked, x, z, false); tm = CityTileCache.Apply(d); if (tm == null) { missing++; if (missing < 6) System.Console.WriteLine($"[CityKinks] tile {x} {z}: {d.error}"); stands[(x, z)] = new GameObject("none"); made[(x, z)] = new List<(string, int, Vector3, Mesh)>(); age.Enqueue((x, z)); return; } }
             var root = new GameObject($"tile {x} {z}"); root.transform.position = tm.origin; var l = new List<(string, int, Vector3, Mesh)>();
@@ -44,7 +44,8 @@ namespace PSXRacing.EditorTools
             }
             stands[(x, z)] = root; made[(x, z)] = l; age.Enqueue((x, z));
         }
-        static List<(int, int)> TilesOf(List<Vector3> line) => line.Select(p => (Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.z / CityMeshes.TileSize))).Distinct().ToList();
+        // (every tile within 80 m of the line, not only the ones under it: the road's strip at a corner of four tiles can belong to the fourth. 2026-12-25, a hole that was none)
+        static List<(int, int)> TilesOf(List<Vector3> line) => line.SelectMany(p => new[] { (-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 0), (0, 1), (1, -1), (1, 0), (1, 1) }.Select(d => (Mathf.FloorToInt((p.x + d.Item1 * 80f) / CityMeshes.TileSize), Mathf.FloorToInt((p.z + d.Item2 * 80f) / CityMeshes.TileSize)))).Distinct().ToList();
         static void Cover(List<Vector3> line) { foreach (var k in TilesOf(line)) Tile(k.Item1, k.Item2); Physics.SyncTransforms(); }
 
         class Kink { public float up, down, rise, mph, lat, at; public string on = "", who = "", said = ""; public Vector3 p; }
@@ -135,6 +136,8 @@ namespace PSXRacing.EditorTools
 
         // ---- LIPS ACROSS THE WAY (the coordinator, 2026-12-25 11:10): every upright step of 1 in and more in the lanes a car drives ----
         class Lip { public string way, road, low, high; public int edge, tri; public float along, s, rise, lat0 = 99f, lat1 = -99f; public Vector3 p; public readonly HashSet<int> lines = new HashSet<int>(); public (int, int) tile; public bool up; }
+        class Gap { public string way, road; public int edge; public float along, len, deep, lat0 = 99f, lat1 = -99f; public bool none; public Vector3 p; public readonly HashSet<int> lines = new HashSet<int>(); }
+        static readonly List<Gap> gaps = new List<Gap>();
         const float LipM = 0.025f;
         static int holes; static double metres, rays;
 
@@ -158,6 +161,15 @@ namespace PSXRacing.EditorTools
                     Vector3 o = Vector3.Lerp(c[k], c[k + 1], f) + Vector3.Lerp(r[k], r[k + 1], f) * lat; if (!float.IsNaN(last)) o.y = last; rays++;
                     if (Physics.Raycast(o + Vector3.up * 1.2f, Vector3.down, out var h, 4f, Mask)) { y[i] = last = h.point.y; name[i] = h.collider.name; tri[i] = h.triangleIndex; at[i] = h.point; } else holes++;
                 }
+                // GAPS (the coordinator, 11:27): no ground at all, or ground more than 4 in under the way on both sides of it, over 0.3 m of the way and more
+                for (int i = 0; i < n; i++)
+                {
+                    if (i > 0 && float.IsNaN(y[i - 1])) continue; int near = Mathf.Max(2, Mathf.RoundToInt(0.2f / fine)); float y0 = i > 0 ? y[Mathf.Max(0, i - near)] : c[0].y; if (float.IsNaN(y0)) y0 = y[i - 1]; bool Off(int k) { float f = (float)k / n * m; int j = Mathf.Min((int)f, m - 1); return Mathf.Abs(lat) > Mathf.Lerp(hw[j], hw[j + 1], f - j); }
+                    if (Off(i) || i > 0 && (name[i - 1] != "Roads" || name[Mathf.Max(0, i - near)] != "Roads") || !float.IsNaN(y[i]) && (i == 0 || y[i] > y0 - 0.1016f)) continue; int b = i; int far = Mathf.Min(n, i + Mathf.CeilToInt(40f / fine)); while (b < far && !Off(b) && (float.IsNaN(y[b]) || b < i + 2 || !(float.IsNaN(y[b - 1]) || y[b] - y[Mathf.Max(i, b - near)] > 0.08f))) b++;
+                    float len = (b - i) * e.length / n; if (b >= far && b < n || Off(b) || len < 0.3f || b < n && name[b] != "Roads") { if (b > i) i = b; continue; }
+                    float deep = 0f; bool none = false; for (int k = i; k < b; k++) if (float.IsNaN(y[k])) none = true; else deep = Mathf.Max(deep, y0 - y[k]); float along = alongAtStart + i * e.length / n; var q = gaps.LastOrDefault(x => x.way == way && x.edge == e.index && Mathf.Abs(x.along - along) < 4f);
+                    if (q == null) { q = new Gap { way = way, road = e.name, edge = e.index, along = along, p = i > 0 ? at[i - 1] : c[0] }; gaps.Add(q); } q.lines.Add(l); q.lat0 = Mathf.Min(q.lat0, lat); q.lat1 = Mathf.Max(q.lat1, lat); q.len = Mathf.Max(q.len, len); q.deep = Mathf.Max(q.deep, deep); q.none |= none; i = b;
+                }
                 for (int i = 0; i + win <= n; i++)
                 {
                     float d = y[i + win] - y[i]; if (float.IsNaN(d) || Mathf.Abs(d) < LipM) continue;
@@ -176,6 +188,7 @@ namespace PSXRacing.EditorTools
         static void Table(StringBuilder log, List<Lip> l, float gap, string head, int show)
         {
             log.AppendLine($"{head}: {S((float)(metres / 1000.0))} km of road, {rays / 1e6:0.0} million rays, no ground under {holes} of them; {l.Count} lips of 1 in and more");
+            log.AppendLine($"  GAPS in the driving surface, 0.3 m of the way and more: {gaps.Count}, the longest first (depth under the way before it):"); foreach (var q in gaps.OrderByDescending(x => x.len * Mathf.Min(8, x.lines.Count)).Take(60)) log.AppendLine($"      {q.way} at {S(q.along, "0")} m, {q.road}: {S(q.len)} m long, {S(q.lines.Count * gap)} m wide, from {S(q.lat0)} to {S(q.lat1)} m right of the lanes' middle, {(q.none ? "NO ground" : "")} {(q.deep > 0f ? $"{S(q.deep * 39.37f)} in deep" : "")}; at {S(q.p.x)} {S(q.p.y, "0.00")} {S(q.p.z)}; edge {q.edge}");
             foreach (var g in l.GroupBy(Kind).OrderByDescending(g => g.Count())) log.AppendLine($"    {g.Key,-18} {g.Count(),5}: up {g.Count(x => x.up),5} (1 to 2 in {g.Count(x => x.up && x.rise < 0.0508f)}, 2 to 4 in {g.Count(x => x.up && x.rise >= 0.0508f && x.rise < 0.1016f)}, 4 to 6 in {g.Count(x => x.up && x.rise >= 0.1016f && x.rise < 0.1524f)}, over 6 in {g.Count(x => x.up && x.rise >= 0.1524f)}); at least 1.5 m wide {g.Count(x => x.up && x.lines.Count * gap >= 1.5f)}");
             foreach (var g in l.Where(x => x.up).GroupBy(Kind).OrderBy(g => g.Key == "road on road" ? 0 : g.Key == "ground over road" ? 1 : g.Key == "road over ground" ? 2 : 3)) { log.AppendLine($"  {g.Key}, up in the direction of travel, the widest first:"); foreach (var q in g.OrderByDescending(x => x.lines.Count * gap * Mathf.Min(0.15f, x.rise)).Take(show)) log.AppendLine(Say(q, gap)); }
             File.WriteAllText(Env("PSX_KINKS_OUT"), log.ToString());
@@ -245,9 +258,31 @@ namespace PSXRacing.EditorTools
                     }
                     var worst = all.OrderByDescending(k => k.up).FirstOrDefault(); if (worst != null) Export("driveway_real", "the driveway that turns up hardest: " + worst.who, lines[worst.who], log); Sum(log, "SURVEYED DRIVEWAYS off the street");
                 }
+                if (Do("spots"))
+                {
+                    // (PSX_KINK_SPOTS name:route:along:lat;...: 130 m of the race's way before the place and 90 after it, for the drive checks)
+                    CityTracks.Register(map);
+                    foreach (var w in Env("PSX_KINK_SPOTS").Split(';').Where(w => w.Length > 3).Select(w => w.Split(':')))
+                    {
+                        var q = map.routes.First(z => z.id == w[1]); float want = float.Parse(w[2], CultureInfo.InvariantCulture), lat = float.Parse(w[3], CultureInfo.InvariantCulture), along = 0f; var l = new List<Vector3>();
+                        for (int k = 0; k < q.edges.Length; k++) { var e = map.edges[q.edges[k]]; int m = Mathf.Max(1, Mathf.CeilToInt(e.length)); for (int i = 0; i <= m; i++) { float a = along + e.length * i / m; if (a < want - 130f || a > want + 90f) continue; float s = q.dirs[k] > 0 ? e.length * i / m : e.length - e.length * i / m; var p = LineModel.LanePoint(e, s); var tt = e.TangentAt(s) * q.dirs[k]; var v = new Vector3(p.x + tt.y * lat, e.YAt(s), p.y - tt.x * lat); if (l.Count == 0 || (v - l[l.Count - 1]).magnitude > 0.5f) l.Add(v); } along += e.length; }
+                        if (l.Count > 20) Export(w[0], $"{q.name}, 130 m before to 90 m after {w[2]} m, {w[3]} m right of the lanes' middle", l, log);
+                    }
+                }
+                if (Do("edges"))   // every edge of the map, to say what kind of place a lip is
+                {
+                    var t = new StringBuilder("edge\tlen\ta\tb\tdegA\tdegB\tcls\tlink\toneway\tbridge\ttunnel\tlayer\twidth\tax\taz\tbx\tbz\tname\n"); var deg = new Dictionary<int, int>(); foreach (var e in map.edges) { deg[e.a] = deg.GetValueOrDefault(e.a) + 1; deg[e.b] = deg.GetValueOrDefault(e.b) + 1; }
+                    foreach (var e in map.edges) { Vector2 A = e.PointAt(0f), B = e.PointAt(e.length); t.Append(System.FormattableString.Invariant($"{e.index}\t{e.length:0.0}\t{e.a}\t{e.b}\t{deg[e.a]}\t{deg[e.b]}\t{e.cls}\t{(e.link ? 1 : 0)}\t{(e.oneway ? 1 : 0)}\t{(e.bridge ? 1 : 0)}\t{(e.tunnel ? 1 : 0)}\t{e.layer}\t{e.width:0.0}\t{A.x:0.0}\t{A.y:0.0}\t{B.x:0.0}\t{B.y:0.0}\t{e.name}\n")); }
+                    File.WriteAllText(Env("PSX_KINKS_OUT") + ".edges.tsv", t.ToString()); log.AppendLine($"  {map.edges.Length} edges written");
+                }
+                if (Do("patches"))   // PSX_KINK_PATCHES name:x:y:z;... every triangle within 60 m, for near.js, cut.js and view.js
+                    foreach (var w in Env("PSX_KINK_PATCHES").Split(';').Where(w => w.Length > 3).Select(w => w.Split(':')))
+                    {
+                        float x = float.Parse(w[1], CultureInfo.InvariantCulture), y = float.Parse(w[2], CultureInfo.InvariantCulture), z = float.Parse(w[3], CultureInfo.InvariantCulture); var l = new List<Vector3>(); for (int i = -30; i <= 30; i++) l.Add(new Vector3(x + i, y, z)); Export(w[0], $"60 m of ground around {w[1]} {w[3]}", l, log);
+                    }
                 if (Do("raceways"))
                 {
-                    CityTracks.Register(map); var l = new List<Lip>(); int count = 0; metres = rays = 0; holes = 0;
+                    CityTracks.Register(map); var l = new List<Lip>(); int count = 0; metres = rays = 0; holes = 0; gaps.Clear();
                     foreach (var q in map.routes.Where(q => Env("PSX_KINK_ROUTES") == "" || Env("PSX_KINK_ROUTES").Split(',').Contains(q.id)))
                     {
                         float along = 0f; int was = l.Count; for (int k = 0; k < q.edges.Length; k++) { var e = map.edges[q.edges[k]]; if (!e.tunnel) Lips(q.id, e, q.dirs[k], along, 0.05f, 0.5f, l); along += e.length; }
@@ -257,9 +292,9 @@ namespace PSXRacing.EditorTools
                 }
                 if (Do("allroads"))
                 {
-                    var l = new List<Lip>(); metres = rays = 0; holes = 0; int i = 0; float T(float v) => Mathf.Floor(v / (CityMeshes.TileSize * 8f)); float cap = Env("PSX_KINK_MINUTES") == "" ? 40f : float.Parse(Env("PSX_KINK_MINUTES"), CultureInfo.InvariantCulture); double t0 = sw.Elapsed.TotalMinutes;
+                    var l = new List<Lip>(); metres = rays = 0; holes = 0; gaps.Clear(); int i = 0; float T(float v) => Mathf.Floor(v / (CityMeshes.TileSize * 8f)); float cap = Env("PSX_KINK_MINUTES") == "" ? 40f : float.Parse(Env("PSX_KINK_MINUTES"), CultureInfo.InvariantCulture); double t0 = sw.Elapsed.TotalMinutes;
                     var es = map.edges.Where(e => !e.tunnel && e.length > 1f).OrderBy(e => T(e.PointAt(0f).x)).ThenBy(e => T(e.PointAt(0f).y)).ThenBy(e => Mathf.Floor(e.PointAt(0f).x / CityMeshes.TileSize)).ToList();
-                    foreach (var e in es) { if (sw.Elapsed.TotalMinutes - t0 > cap) { log.AppendLine($"  stopped after {cap} minutes: {i} of {es.Count} edges read"); break; } Lips("city", e, 1, 0f, 0.05f, 0.75f, l); if (++i % 1000 == 0) { System.Console.WriteLine($"[CityKinks] {i} of {es.Count} edges, {l.Count} lips, {sw.Elapsed.TotalSeconds:0} s"); if (i % 5000 == 0) Tsv(Env("PSX_KINKS_OUT") + ".tsv", l, 0.75f); } }
+                    foreach (var e in es) { if (sw.Elapsed.TotalMinutes - t0 > cap) { log.AppendLine($"  stopped after {cap} minutes: {i} of {es.Count} edges read"); break; } Lips("city", e, 1, 0f, 0.1f, 0.75f, l); if (++i % 1000 == 0) { System.Console.WriteLine($"[CityKinks] {i} of {es.Count} edges, {l.Count} lips, {sw.Elapsed.TotalSeconds:0} s"); if (i % 5000 == 0) Tsv(Env("PSX_KINKS_OUT") + ".tsv", l, 0.75f); } }
                     Table(log, l, 0.75f, "LIPS IN THE LANES OF THE CITY", 40); Tsv(Env("PSX_KINKS_OUT") + ".tsv", l, 0.75f);
                 }
             }
