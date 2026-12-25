@@ -1004,9 +1004,9 @@ namespace PSXRacing
                              ?? Town.TownEdge.Prompt
                              ?? DriveThru.Prompt
                              ?? SeizedPrompt()
+                             ?? (SoloRun.Instance != null ? SoloRun.Instance.Banner : null)   // a split, a few seconds: a hot engine's line stands on and hid it
                              ?? HotPrompt()
                              ?? DryTankPrompt()
-                             ?? (SoloRun.Instance != null ? SoloRun.Instance.Banner : null)   // a split against the time to beat
                              ?? rm.Checkpoints?.Banner(car)
                              ?? "";
                     break;

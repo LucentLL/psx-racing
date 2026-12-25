@@ -237,7 +237,7 @@ namespace PSXRacing.LifeSim
                 CdName(any ? "YOUR BEST" : "YOU HAVE NO TIME HERE", tx, y0, tw * 0.6f);
                 if (!any)
                 {
-                    EvLine("THE RECORD PAYS " + MenuKit.Money(TrackRecords.BonusFor(t.id)) + ", ONCE", 24, tx, y0 - 26f, tw, 32f, Color.white);
+                    EvLine("THE MONTH PAYS " + MenuKit.Money(TrackRecords.PrizeFor(t.id)) + ", THE RECORD " + MenuKit.Money(TrackRecords.BonusFor(t.id)), 24, tx, y0 - 26f, tw, 32f, Color.white);
                     EvLine("THE WHOLE ROAD  ·  NO CRASH  ·  NO RESET", 20, tx, y0 - 58f, tw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
                     return;
                 }
@@ -287,7 +287,7 @@ namespace PSXRacing.LifeSim
                 CdPanel("RecEmpty", x, top, w, room);
                 float cy = top - (room - 62f) * 0.5f;
                 EvLine("NOBODY HAS RUN IT YET THIS MONTH", 26, x + 16f, cy, w - 32f, 32f, Color.white, TextAnchor.MiddleCenter);
-                EvLine("THE RIVALS POST ON THEIR OWN DAYS, UNTIL THE 27TH", 20, x + 16f, cy - 34f, w - 32f, 26f, EvSilver, TextAnchor.MiddleCenter, false, null, 0.86f);
+                EvLine("THE FASTEST ON THE LAST DAY IS PAID ON THE 1ST", 20, x + 16f, cy - 34f, w - 32f, 26f, EvSilver, TextAnchor.MiddleCenter, false, null, 0.86f);
                 return;
             }
             bool me = false;
@@ -345,7 +345,7 @@ namespace PSXRacing.LifeSim
         {
             int hour = PreRaceHour();
             string road = Seasons.RoadWord(Seasons.At(S.day, hour, t.id).road);
-            var beat = TrackRecords.ToBeat(S, t.id, carCls, out _);
+            var beat = TrackRecords.ToBeat(S, t.id, carCls, out string what);
             return new NowThing
             {
                 key = "solo",
@@ -355,7 +355,9 @@ namespace PSXRacing.LifeSim
                 refusal = c => CarStays(c, LifeRules.RequiredFuelPct(t, c)),
                 fits = TrackRecords.ClassNames[carCls] + " CLASS",
                 goLabel = "SOLO RUN",
-                goUnder = beat == null ? "TAKES THIS BLOCK" : (beat.player ? "YOURS TO BEAT: " : "TO BEAT: ") + TrackRecords.Clock(beat.ms),
+                // whose time it is: the month's leader, or with nobody ahead of him the record
+                goUnder = beat == null ? "TAKES THIS BLOCK"
+                    : (beat.player ? "YOUR RECORD: " : what == "TRACK RECORD" ? "THE RECORD: " : "BEAT " + beat.name + ": ") + TrackRecords.Clock(beat.ms),
                 go = () => StartSoloRun(venue, hour),
             };
         }

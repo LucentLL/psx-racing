@@ -24,6 +24,8 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestRecordPlaces), TestRecordPlaces);
             Guard(nameof(TestRecordMonthTurn), TestRecordMonthTurn);
             Guard(nameof(TestRecordFarming), TestRecordFarming);
+            Guard(nameof(TestRecordTold), TestRecordTold);
+            Guard(nameof(TestRecordVerdict), TestRecordVerdict);
             Guard(nameof(TestRecordMigration), TestRecordMigration);
             Guard(nameof(TestRecordRun), TestRecordRun);
         }
@@ -199,9 +201,9 @@ namespace PSXRacing.EditorTools
             TrackRecords.Tick(j);
             Check(j.money == money + prize, "three months skipped in one step still pay the one held board once", MenuKit.Money(j.money - money));
             var idle = RecCareer(RecJune);
-            int mails = idle.mail.Count;
+            int kept = idle.money;
             RecDays(idle, last + 1);
-            Check(idle.mail.Count == mails && !TrackRecords.ResultWaiting(idle), "a player who ran nothing is told nothing");
+            Check(idle.money == kept && idle.recResults.Count == 0 && !TrackRecords.ResultWaiting(idle), "a player who ran nothing is paid nothing and shown no result");
 
             // a rival takes a time back
             bool told = false;
@@ -259,6 +261,62 @@ namespace PSXRacing.EditorTools
                   "holding every board there is pays the best five", MenuKit.Money(all.money - money) + " for " + all.recResults.Count + " boards");
             Check(all.streetRep - rep <= TrackRecords.PaidBoards * TrackRecords.MonthRep + 0.01f, "and the rep of five");
             Duty.lastNotice = null;
+        }
+
+        /// <summary>The boards are said once in a career, and a month without a run is a line in the diary.</summary>
+        static void TestRecordTold()
+        {
+            Line("track records - the player is told once:");
+            int first = TrackRecords.LastDay(TrackRecords.MonthKey(RecJune)) + 1;
+            int Told(LifeState l) => l.mail.Count(x => x.subject.StartsWith("TRACK TIMES:"));
+            var s = RecCareer(RecJune);
+            RecDays(s, RecJune + 3);
+            Check(Told(s) == 0, "nothing before his first race in the first month");
+            s.lastAnyRaceDay = s.day;
+            RecDays(s, s.day + 1);
+            Check(Told(s) == 1 && s.mail[s.mail.Count - 1].body.Contains("SOLO RUN FOR A TIME"), "the morning after his first race there is the letter", s.mail[s.mail.Count - 1].subject);
+            int lines = s.calendarLog.Count;
+            RecDays(s, first + 62);
+            Check(Told(s) == 1 && s.mail.Count == 1 && s.calendarLog.Count == lines && !TrackRecords.ResultWaiting(s), "and never again: two more 1sts say nothing to somebody who has not run");
+            var idle = RecCareer(RecJune);
+            RecDays(idle, first);
+            Check(Told(idle) == 1, "with no race at all it comes on the first 1st");
+            var ran = RecCareer(RecJune);
+            ran.lastAnyRaceDay = ran.day;
+            TrackRecords.Submit(ran, RecT, 0, RecRun(ran.day, TrackRecords.SeedRecord(RecT, 0).ms + 60000), true, null);
+            RecDays(ran, first);
+            Check(!ran.mail.Any(x => x.body.Contains("SOLO RUN FOR A TIME")), "somebody who has a time needs no letter");
+            int mail = ran.mail.Count, log = ran.calendarLog.Count;
+            ran.recResultsSeen = true;
+            RecDays(ran, TrackRecords.LastDay(TrackRecords.MonthKey(ran.day)) + 1);
+            Check(ran.mail.Count == mail && ran.calendarLog.Count == log + 1 && !TrackRecords.ResultWaiting(ran), "his next month without a run is one line in the diary",
+                  ran.calendarLog[ran.calendarLog.Count - 1]);
+            Duty.lastNotice = null;
+        }
+
+        /// <summary>What the finish sheet says is what the board at home says.</summary>
+        static void TestRecordVerdict()
+        {
+            Line("track records - the finish sheet and the board agree:");
+            var bad = new List<string>();
+            int n = 0;
+            foreach (var r in TrackPars.All)
+                for (int c = 0; c < TrackRecords.Classes; c++)
+                {
+                    var s = RecCareer(RecJune + 20);
+                    int rec = TrackRecords.SeedRecord(r.id, c).ms;
+                    // slow, slower, up the board, past the record and past his own
+                    foreach (int ms in new[] { (int)(rec * 1.2), (int)(rec * 1.3), (int)(rec * 1.045), (int)(rec * 1.02), rec - 40, rec - 20, rec - 90 })
+                    {
+                        string said = TrackRecords.Verdict(s, r.id, c, ms);
+                        var o = TrackRecords.Submit(s, r.id, c, RecRun(s.day, ms), true, null);
+                        string want = o.record ? "TRACK RECORD" : o.bettered ? "YOUR RECORD, FASTER" : o.monthBest ? TrackRecords.Ordinal(o.place).ToUpperInvariant() + " THIS MONTH" : "NOT YOUR BEST THIS MONTH";
+                        n++;
+                        if (said != want && bad.Count < 4) bad.Add(r.id + "|" + c + " " + ms + ": " + said + " / " + want);
+                    }
+                }
+            Check(bad.Count == 0, n + " runs: the same place on the road and at home", string.Join("; ", bad));
+            Check(TrackRecords.Verdict(null, RecT, 0, 100000) == "" && TrackRecords.Verdict(RecCareer(RecJune), RecT, 0, 0) == "", "no career or no time says nothing");
         }
 
         static void TestRecordMigration()

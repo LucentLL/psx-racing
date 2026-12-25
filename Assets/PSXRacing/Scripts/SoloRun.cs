@@ -89,6 +89,7 @@ namespace PSXRacing
             if (rm == null || car == null || RaceReplay.Playing) return;
             var p = rm.GetProgress(car);
             if (p == null || p.finished) return;
+            if (p.retired) { Lose("THE CAR CANNOT GO ON"); return; }   // broken on the road: the way home is the tow
             // The race's first step has not been taken yet: on a road with ends the progress still reads 0 with the car on
             // its grid 80 m in, and that first jump is not road left out.
             if (rm.State != RaceManager.RaceState.Racing || p.raceTime <= 0f) { teleports = car.TeleportCount; rolling = false; return; }
@@ -178,6 +179,18 @@ namespace PSXRacing
         public static string RoadMark(string word) =>
             string.IsNullOrEmpty(word) || word == "DRY" || word == "DAMP" || word == "PATCHY" ? "" : word;
 
+        static string worth, worthOf;
+        /// <summary>What the boards at home will say of this time (asked once a finish, the sheet is built every frame).</summary>
+        static string Worth(int ms)
+        {
+            var track = TrackCatalog.At(RaceHandoff.TrackIndex);
+            var state = LifeSim.LifeSimManager.State;
+            if (track == null || state == null) return "";
+            string key = track.id + "|" + RaceHandoff.RunClass + "|" + ms + "|" + state.day;
+            if (key != worthOf) { worthOf = key; worth = LifeSim.TrackRecords.Verdict(state, track.id, RaceHandoff.RunClass, ms); }
+            return worth;
+        }
+
         /// <summary>The finish sheet: the time, then what it is worth.</summary>
         public static string Sheet(float seconds, System.Func<float, string> time)
         {
@@ -185,6 +198,8 @@ namespace PSXRacing
             string s = "SOLO RUN\n" + time(seconds);
             if (!RaceHandoff.RunClean)
                 return s + "\nDOES NOT COUNT\n" + (string.IsNullOrEmpty(RaceHandoff.RunWhy) ? "" : RaceHandoff.RunWhy);
+            string verdict = Worth(ms);
+            if (verdict.Length > 0) s += "\n" + verdict;
             if (t <= 0) return s;
             string who = string.IsNullOrEmpty(RaceHandoff.RunTargetName) ? "THE TIME TO BEAT" : RaceHandoff.RunTargetName;
             return s + (ms < t ? "\n" + LifeSim.TrackRecords.Gap(t - ms) + " UNDER " + who : "\n" + LifeSim.TrackRecords.Gap(ms - t) + " OFF " + who) +

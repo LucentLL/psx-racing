@@ -419,6 +419,22 @@ namespace PSXRacing.LifeSim
             return o;
         }
 
+        /// <summary>What a clean time of today would be on this board, in the words of the finish sheet. Read only:
+        /// <see cref="Submit"/> puts it there once the car is home.</summary>
+        public static string Verdict(LifeState s, string trackId, int cls, int ms)
+        {
+            if (s == null || ms <= 0 || !HasBoard(trackId)) return "";
+            var rec = Record(s, trackId, cls);
+            if (rec != null && ms < rec.ms) return rec.player ? "YOUR RECORD, FASTER" : "TRACK RECORD";
+            int faster = 0;
+            foreach (var r in Board(s, trackId, cls))
+            {
+                if (r.player) { if (r.ms <= ms) return "NOT YOUR BEST THIS MONTH"; }
+                else if (r.ms <= ms) faster++;
+            }
+            return Ordinal(faster + 1).ToUpperInvariant() + " THIS MONTH";
+        }
+
         static RecTime Copy(RecTime t) => new RecTime { ms = t.ms, s1 = t.s1, s2 = t.s2, s3 = t.s3, day = t.day, car = t.car, hp = t.hp, road = t.road };
 
         /// <summary>The finished run in the race's mailbox, onto the boards; the line the player reads on the way
@@ -454,6 +470,7 @@ namespace PSXRacing.LifeSim
             if (!On || s == null) return;
             Ensure(s);
             int now = MonthKey(s.day);
+            Tell(s, now);
             if (s.recMonth == 0) { s.recMonth = now; s.recDay = s.day; return; }
             if (now > s.recMonth)
             {
@@ -464,11 +481,38 @@ namespace PSXRacing.LifeSim
             s.recDay = s.day;
         }
 
+        /// <summary>
+        /// The boards are said once in a career: the morning after his first race, or on the first 1st of a month,
+        /// to somebody who has no time on any. (recResultsMonth, 0 until a month has been settled for him, is the
+        /// mark that it was said: no field of its own, so no save step.)
+        /// </summary>
+        static void Tell(LifeState s, int now)
+        {
+            if (s.recResultsMonth != 0 || s.recBoards.Count > 0) return;
+            if (s.lastAnyRaceDay <= 0 && s.lastRaceDay <= 0 && (s.recMonth == 0 || s.recMonth == now)) return;
+            s.recResultsMonth = now;
+            int low = int.MaxValue, high = 0;
+            foreach (var r in TrackPars.All) { int p = PrizeFor(r.id); low = Math.Min(low, p); high = Math.Max(high, p); }
+            Notice(s, "TRACK TIMES: RUN ALONE, BE FASTEST, GET PAID",
+                   "Every track can be run alone against the clock. Pick a track on the race page, then SOLO RUN FOR A TIME.\n" +
+                   "Each track keeps a board for each class of car. Whoever is fastest when the month ends is paid on the 1st: " +
+                   MenuKit.Money(low) + " for a quarter mile, up to " + MenuKit.Money(high) + " for a long mountain road.\n" +
+                   "The track record stands until somebody beats it. Take it once and it pays too.\n" +
+                   "A time counts when you drive the whole road with no crash and no reset. A run takes the block, like a race.");
+        }
+
         static void Settle(LifeState s, int month)
         {
             var list = Standing(s, month, LastDay(month));
             foreach (var b in s.recBoards) if (b != null && b.month == month) { b.month = 0; b.best = new RecTime(); }
-            if (list.Count == 0) return;   // he ran nothing: nothing to tell
+            if (list.Count == 0)
+            {
+                // he ran nothing this month: a line in the diary for somebody who has times, no letter and no page
+                if (s.recBoards.Exists(b => b != null && b.all != null && b.all.Has))
+                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, FirstDay(month + 1))) + ": " + MonthName(month).ToLowerInvariant() +
+                                      "'s track times are closed, none of them yours - the boards are empty again");
+                return;
+            }
             int held = 0, paid = 0, sum = 0;
             foreach (var r in list) { if (r.place == 1) held++; if (r.prize > 0) { paid++; sum += r.prize; } }
             s.money += sum;
