@@ -272,7 +272,7 @@ namespace PSXRacing.City
             float gx = x / svCell - 0.5f, gz = z / svCell - 0.5f; int i = Mathf.FloorToInt(gx), j = Mathf.FloorToInt(gz); gx -= i; gz -= j;
             float C(int a, int b) => SurveyCoveredAt(map, new Vector2((a + 0.5f) * svCell, (b + 0.5f) * svCell)) ? 1f : 0f;
             float cov = r * Mathf.Lerp(Mathf.Lerp(C(i, j), C(i + 1, j), gx), Mathf.Lerp(C(i, j + 1), C(i + 1, j + 1), gx), gz);
-            if (Ground4On) foreach (var q in g3SettledYards) cov -= 0.45f * Mathf.Clamp01(2f - 1.25f * (new Vector2(p.x - q.x, p.y - q.y)).magnitude / q.z);   // (GROUND-143) a yard a photo has confirmed: the same wandering line, further out
+            if (G4YardLineOn) foreach (var q in g3SettledYards) cov -= 0.45f * Mathf.Clamp01(2f - 1.25f * (new Vector2(p.x - q.x, p.y - q.y)).magnitude / q.z);   // (GROUND-143) a yard a photo has confirmed: the same wandering line, further out
             return cov;
         }
 
@@ -328,7 +328,7 @@ namespace PSXRacing.City
         {
             var g = G3ParcelOf(map, pi, null);
             if (g == null) return true;    // (no surveyed cell near it: all guessed, as ever)
-            if (!Ground4On && G3SettledYard(map, p)) return true;   // (its edge ran along the survey's 64 m cells: ruled lines)
+            if (!G4YardLineOn && G3SettledYard(map, p)) return true;   // (its edge ran along the survey's 64 m cells: ruled lines)
             if (G3Cov(map, p) >= 0.5f) return false;
             int i = Mathf.FloorToInt(p.x / G3Cell) - g.x0, j = Mathf.FloorToInt(p.y / G3Cell) - g.z0, best = 0; float bd = 9f;
             // (a point beside a wall or under a tree's edge lies in a blocked cell: the nearest patch's)

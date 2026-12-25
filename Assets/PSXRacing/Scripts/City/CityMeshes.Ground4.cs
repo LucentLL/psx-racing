@@ -18,6 +18,9 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool Ground4On = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUND4") == "1";
+        /// <summary>PSX_CITY_YARDLINE = 1: the three photo-confirmed yards follow the wandering line, not the survey's cells. Not good yet: the yard by I-77 spills
+        /// down its bank and shows from the road (-2937,6290).</summary>
+        public static bool G4YardLineOn = System.Environment.GetEnvironmentVariable("PSX_CITY_YARDLINE") == "1";
 
         public static class G4Stats
         {
