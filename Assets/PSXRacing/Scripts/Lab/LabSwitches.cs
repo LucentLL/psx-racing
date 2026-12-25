@@ -1539,6 +1539,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "soundmix2", group = LabGroup.Cars, name = "SOUND MIX 2", when = LabWhen.Now,
+                look = "Drive hard into a corner: the tires begin softly near their limit and rise as they slide; front and rear, a spinning wheel, a locked brake and the handbrake each have their own recording. With the foot down the engine and exhaust stay over the road and the grass. Change the camera: exhaust loudest right behind the car, intake on the hood, lever and glass in the seat; a gutted car is loud inside. OLD: PC141's mix.",
+                env = new[] { "PSX_SOUNDMIX2" }, members = new[] { "SoundTable.On" },
+            });
+            Register(new LabRow
+            {
                 id = "menusounds", group = LabGroup.Cars, name = "SOUND: MENUS", when = LabWhen.Now,
                 look = "Every menu, with mouse, keys, controller or touch: a tick as the cursor moves, a click, a lower click for BACK, coins when money changes hands, a low buzz on a button that is off. OLD: silent menus.",
                 env = new[] { "PSX_MENUSOUNDS" }, members = new[] { "UiSounds.On" },
