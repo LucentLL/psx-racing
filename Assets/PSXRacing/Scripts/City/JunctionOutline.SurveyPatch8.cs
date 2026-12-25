@@ -808,17 +808,44 @@ namespace PSXRacing.City
             if (map.nodeEdges[jn].Count < 3) return; spWay.Clear(); int n = jn, ei = first; float len = 0f;
             for (int hop = 0; hop < 6; hop++)
             {
-                var e = map.edges[ei]; if (e.a == e.b || e.link || e.tunnel || (len += e.length) > 60f) return; spWay.Add(ei); n = e.a == n ? e.b : e.a; if (n == jn) return;
+                var e = map.edges[ei]; if (e.a == e.b || e.link && !(OneAsphaltOn && e.length <= 30f) || e.tunnel || (len += e.length) > 60f) return;   /* (LANES-144) a short turn lane between two nodes of one signal is the junction's paving too: the dark specks in South Boulevard at Woodlawn */ spWay.Add(ei); n = e.a == n ? e.b : e.a; if (n == jn) return;
                 if (map.nodeEdges[n].Count >= 3 && System.Array.IndexOf(ns, n) >= 0) { foreach (int w in spWay) spSeamIn[w] = new Vector2Int(jn, n); return; }
                 var ne = map.nodeEdges[n]; if (ne.Count != 2) return; ei = ne[0] == ei ? ne[1] : ne[0];
             }
         }
         static readonly List<int> spWay = new List<int>();
+        const float SpSeamFar2M = 60f;
+        /// <summary>(LANES-144) One straight cut also where the halves are no pair of crosswalks: the half that leaves a signal changes its asphalt where the stop line of the half that arrives, carried across, meets it.</summary>
+        static void SpHalves(CityMap map, Trims t)
+        {
+            spSigNodes.Clear(); SpHalfCuts = 0; foreach (var j in CitySignals.All(map, t)) if (j.signal && j.nodes != null) foreach (int n in j.nodes) spSigNodes.Add(n);
+            foreach (var j in CitySignals.All(map, t))
+            {
+                if (!j.signal || j.nodes == null || j.approaches == null) continue;
+                foreach (var ap in j.approaches)
+                {
+                    var e = map.edges[ap.edge]; if (!e.oneway || e.link || e.a == e.b || string.IsNullOrEmpty(e.name) || !spSeamFar.TryGetValue(((long)ap.edge << 1) | (e.b == ap.node ? 1L : 0L), out float d)) continue; float s = Mathf.Clamp(e.a == ap.node ? d : e.length - d, 0f, e.length); var p = e.PointAt(s); var u = e.TangentAt(s) * (e.a == ap.node ? 1f : -1f);
+                    CityMap.Edge b = null; bool ba = false; float side = 45f, at = 0f;
+                    foreach (int n in j.nodes) foreach (int oi in map.nodeEdges[n])
+                    {
+                        var o = map.edges[oi]; if (oi == ap.edge || !o.oneway || o.link || o.a == o.b || o.name != e.name || o.a != n || t.Internal(oi) || System.Array.IndexOf(j.nodes, o.b) >= 0) continue; if (Vector2.Dot(o.TangentAt(Mathf.Min(3f, o.length)), u) < 0.85f) continue;
+                        float x = Mathf.Abs(Vector2.Dot(o.PointAt(0f) - p, new Vector2(u.y, -u.x))); if (x > side) continue; float so = -1f, last = 0f; for (float q = 0f; q <= Mathf.Min(SpSeamFar2M, o.length); q += 0.5f) { float y = Vector2.Dot(o.PointAt(q) - p, u); if (q > 0f && last < 0f && y >= 0f) { so = q - 0.5f * y / Mathf.Max(1e-4f, y - last); break; } last = y; if (q == 0f && y >= 0f) { so = 0f; break; } }
+                        if (so < 0f) continue; side = x; b = o; ba = true; at = so;
+                    }
+                    if (!ba) continue; long kb = (long)b.index << 1; if (at < 0.5f) at = 0.5f; if (spSeamFar.TryGetValue(kb, out float was) && Mathf.Abs(was - at) < 0.3f) continue; SpHalfCuts++;
+                    if (was > at + 6f && d + was - at < SpSeamFar2M) spSeamFar[((long)ap.edge << 1) | (e.b == ap.node ? 1L : 0L)] = d + was - at;   // the leaving half's own crosswalk stands well behind that line: both change there
+                    else spSeamFar[kb] = at;
+                }
+            }
+        }
+        public static int SpHalfCuts;
+        static readonly HashSet<int> spSigNodes = new HashSet<int>();
+        static bool SpSignalNode(int n) => spSigNodes.Contains(n);
         /// <summary>Is this road the way across inside one signal's junction (no stop bar, no crosswalk on it)?</summary>
         static bool SpInsideSignal(CityMap map, Trims t, CityMap.Edge e) { if (e.length > 60f || e.link || !SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn) return false; SpSeamAt(map, t, e, out _); return spSeamIn.ContainsKey(e.index) && !spSeamFar.ContainsKey((long)e.index << 1) && !spSeamFar.ContainsKey(((long)e.index << 1) | 1L); }
         static bool SpSeamAt(CityMap map, Trims t, CityMap.Edge e, out SpSeam q)
         {
-            q = default; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null || e.link) return false;
+            q = default; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null || e.link && !OneAsphaltOn) return false;
             if (!ReferenceEquals(spSeamFor, t))
             {
                 spSeamFor = t; spSeamFar.Clear(); spSeamOf.Clear(); spSeamIn.Clear(); SpSeams = 0;
@@ -840,7 +867,9 @@ namespace PSXRacing.City
                 if (MouthPlanOn) foreach (var j in CitySignals.All(map, t)) if (j.signal && j.nodes != null && j.nodes.Length > 1) foreach (int jn in j.nodes) foreach (int ei in map.nodeEdges[jn]) SpInside(map, j.nodes, jn, ei);
                 if (MouthPlanOn && MpWatch != null) foreach (var j in CitySignals.All(map, t)) foreach (var w in MpWatch.Split(',')) if (j.nodes != null && int.TryParse(w, out int wn) && System.Array.IndexOf(j.nodes, wn) >= 0) { var sb = new System.Text.StringBuilder(); foreach (var kv in spSeamIn) if (System.Array.IndexOf(j.nodes, kv.Value.x) >= 0) sb.Append($" e{kv.Key} {map.edges[kv.Key].length:0} m {FanSurface(map, t, kv.Value.x)}/{FanSurface(map, t, kv.Value.y)} own {SurfaceOf(map.edges[kv.Key], false)} up {map.edges[kv.Key].ElevatedAt(map.edges[kv.Key].length * 0.5f)}"); Debug.Log($"[Mouths] signal {j.id} nodes {string.Join(",", j.nodes)} inside:{sb}"); }
                 if (MouthPlanOn) foreach (var j in CitySignals.All(map, t)) if (j.signal && j.approaches != null) foreach (var ap in j.approaches) { long key = ((long)ap.edge << 1) | (map.edges[ap.edge].b == ap.node ? 1L : 0L); if (!spSeamFar.ContainsKey(key)) spSeamFar[key] = map.edges[ap.edge].a == ap.node ? ap.sStop : map.edges[ap.edge].length - ap.sStop; }
+                if (OneAsphaltOn && MouthPlanOn) SpHalves(map, t);
             }
+            if (e.link && !spSeamIn.ContainsKey(e.index)) return false;
             if (!spSeamOf.TryGetValue(e.index, out q))
             {
                 q = new SpSeam { a = -1f, b = float.MaxValue }; var own = SurfaceOf(e, false);
@@ -848,9 +877,9 @@ namespace PSXRacing.City
                 {
                     int n = end == 0 ? e.a : e.b; float trim = end == 0 ? t.atA[e.index] : t.atB[e.index];
                     if (spSeamIn.TryGetValue(e.index, out var ends)) { if (end == 1 || e.ElevatedAt(e.length * 0.5f)) break; var fa = FanSurface(map, t, ends.x); var fb = FanSurface(map, t, ends.y); if (fa == fb && fa != own && (fa == Surface.AsphaltNew || fa == Surface.AsphaltOld)) { q.a = e.length + 1f; q.sa = fa; SpSeams++; } break; }
-                    if (!spSeamFar.TryGetValue(((long)e.index << 1) | (end == 0 ? 0L : 1L), out float d) || d < trim + (MouthPlanOn ? 0.3f : 0.8f) || d > SpSeamMaxM) continue;
+                    if (!spSeamFar.TryGetValue(((long)e.index << 1) | (end == 0 ? 0L : 1L), out float d) || d < trim + (MouthPlanOn ? 0.3f : 0.8f) || d > (OneAsphaltOn ? SpSeamFar2M : SpSeamMaxM)) continue;
                     // (a short piece: the crosswalk may lie at its far end or on the next one's line - then all of it goes with the junction)
-                    float far = e.length - (end == 0 ? t.atB[e.index] : t.atA[e.index]); int o = end == 0 ? e.b : e.a; if (map.nodeEdges[o].Count >= 3 ? d > e.length * 0.6f : d > far + 6f) continue;
+                    float far = e.length - (end == 0 ? t.atB[e.index] : t.atA[e.index]); int o = end == 0 ? e.b : e.a; if (map.nodeEdges[o].Count >= 3 ? d > e.length * 0.6f && !(OneAsphaltOn && d <= far - 1f && !SpSignalNode(o)) : d > far + 6f) continue;
                     if (d > far - 1f) d = e.length + 1f;
                     { float dd = Mathf.Min(d, e.length); if (e.ElevatedAt(end == 0 ? dd : e.length - dd) || e.ElevatedAt(end == 0 ? trim : e.length - trim)) continue; }
                     var fs = FanSurface(map, t, n); if (fs == own || (fs != Surface.AsphaltNew && fs != Surface.AsphaltOld)) continue;
