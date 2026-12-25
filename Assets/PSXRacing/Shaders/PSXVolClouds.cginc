@@ -393,10 +393,7 @@ VolColumn VolColumnFrom(float2 xz, float2 at, float spread, float mip)
 {
     float2 q = at + _PSXVolWind.xy;
     #ifdef VOL_CALM
-    // TURNED by 23.5 degrees, with CLOUDS: SLOW DRIFT only, and not under a deck (it hides the lines). The map's few heaps stood in
-    // lines to the north, up to six behind each other from where his races start (over the road at I-485). Turned about this point the
-    // longest line from there has four, in any direction (chance makes five); and on no day of the year does a start's sky
-    // hold a tenth more or less cloud than it did (counted offline from the map, 12-25). Showers' cells stay where they are.
+    // the map may be turned with CLOUDS: SLOW DRIFT, not under a deck (VolumetricClouds.TurnDeg; 0 = as it lies)
     if (_PSXVolCalm.x > 0.5 && _PSXVolCov.z <= 0.0) q = float2(dot(q, _PSXVolTurn.xy * float2(1, -1)), dot(q, _PSXVolTurn.yx)) + _PSXVolTurn.zw;
     #endif
     float4 wm = tex2Dlod(_PSXVolWeather, float4(q * (1.0 / VOL_WEATHER_TILE), 0, mip));

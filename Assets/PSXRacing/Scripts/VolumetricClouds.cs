@@ -180,9 +180,9 @@ namespace PSXRacing
             Shader.SetGlobalFloat(idWhite, calm && white ? 1f : 0f);
             Shader.SetGlobalVector(idHere, Vector4.zero);
         }
-        /// <summary>The weather map's turn with a calm sky (degrees), and the way after it (m): no line of heaps over the roads his races start on
-        /// (PSXVolClouds.cginc VolColumnFrom). 0, 0, 0 = the map as it lies, as without the row.</summary>
-        static float TurnDeg = 23.5f, TurnX = 900f, TurnZ = 2650f;
+        /// <summary>The weather map turned with a calm sky (degrees), and the way after it (m). 0, 0, 0 = the map as it lies: 23.5 degrees about
+        /// (900, 2650) were drawn on 12-25 and put a pillar of cloud over the north of I-485 West's start, so it stays unturned.</summary>
+        static float TurnDeg = 0f, TurnX = 0f, TurnZ = 0f;
         static readonly int idTurn = Shader.PropertyToID("_PSXVolTurn");
         const int RangeW = 256, RangeH = 64;
         static RenderTexture range;
