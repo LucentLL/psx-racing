@@ -31,6 +31,9 @@ namespace PSXRacing.EditorTools
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
         static void Line(string s) { log.AppendLine(s); Debug.Log("[PaintMix] " + s); File.WriteAllText(Path.Combine(outDir, "paintmix.txt"), log.ToString()); }
 
+        /// <summary>PM_END (HH:mm): no new picture after it, the run ends by itself (the card has another user then).</summary>
+        static bool Late => System.TimeSpan.TryParse(Env("PM_END", ""), out var end) && System.DateTime.Now.TimeOfDay > end;
+
         public static void Run()
         {
             outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "paintmix");
@@ -42,6 +45,7 @@ namespace PSXRacing.EditorTools
             foreach (var part in Env("PM_PARTS", "road,test,page,road2,wreck,all").Split(',').Select(s => s.Trim()))
                 try
                 {
+                    if (Late) { Line($"-- {part} NOT DONE: PM_END"); continue; }
                     PaintMix.On = true;
                     if (part == "test") { LifeSimSelfTest.RunPaintMix(out string text); Line(text); }
                     else if (part == "cost") Cost();
@@ -317,6 +321,7 @@ namespace PSXRacing.EditorTools
                 if (def == null || def.key != key || !first.TryGetValue(key, out var row) || !PaintMix.Can(def)) { Line($"masks: {key} NOT DRAWN (shell {def != null && def.key == key}, reference line {first.ContainsKey(key)})"); continue; }
                 int own = System.Array.IndexOf(def.skinNames, row[1]);
                 bool pale = float.Parse(row[3], System.Globalization.CultureInfo.InvariantCulture) > 0.3f;   // a white or pale sheet: yellow is its light mix
+                if (Late) { Line($"masks: {key} NOT DRAWN: PM_END"); continue; }
                 foreach (bool rear in new[] { false, true })
                     foreach (var (name, skin) in new[] { ("own", own), ("light", PaintMix.Code(pale ? new Color32(228, 176, 20, 255) : new Color32(226, 227, 223, 255))), ("black", PaintMix.Code(new Color32(17, 18, 20, 255))) })
                     {
@@ -324,12 +329,30 @@ namespace PSXRacing.EditorTools
                         Frame(player.transform, 1280, 720, rear);
                         CarReflections.CaptureNow(player.transform, cam);
                         Save(CarDotsShots.Render(cam, output, true), $"mask_{key}_{(rear ? "rear" : "front")}_{name}", false);
+                        if (name == "black") BeforeMask(player.transform, body, key, $"mask_{key}_{(rear ? "rear" : "front")}_blackold");
                         if (rear || name == "own") continue;
                         var m = body.bodyFilter.GetComponent<Renderer>().sharedMaterial; var t = m.GetTexture("_CarMatMask");
                         Line($"masks: {key} {name}: from {row[1]}, mask {(t != null ? t.name + " " + t.width + "x" + t.height : "NONE")}, HD sheet {m.IsKeywordEnabled("PSX_CAR_HD")}, mix {m.IsKeywordEnabled(PaintMix.Keyword)}");
                     }
             }
             CarReflections.Off();
+        }
+
+        /// <summary>The same view and colour through the mask the car had before this round: the shipped one, or PM_OLD/&lt;shell&gt;.png.</summary>
+        static void BeforeMask(Transform car, CarBody body, string key, string file)
+        {
+            var now = body.bodyFilter.GetComponent<Renderer>().sharedMaterial;
+            Texture2D old = CarMatMask.For(key), mine = null;
+            string f = Path.Combine(Env("PM_OLD", ""), key + ".png");
+            if (File.Exists(f)) { old = mine = new Texture2D(2, 2, TextureFormat.RGBA32, true, true) { name = key + "_before", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 }; mine.LoadImage(File.ReadAllBytes(f)); }
+            if (old == null) { Line($"masks: {key} has no older mask"); return; }
+            var m = new Material(now); m.SetTexture(CarMatMask.MaskId, old);
+            var on = car.GetComponentsInChildren<Renderer>(true).Where(r => r.sharedMaterial == now).ToArray();
+            foreach (var r in on) r.sharedMaterial = m;
+            CarReflections.CaptureNow(car, cam);
+            Save(CarDotsShots.Render(cam, output, true), file, false);
+            foreach (var r in on) r.sharedMaterial = now;
+            Object.DestroyImmediate(m); if (mine != null) Object.DestroyImmediate(mine);
         }
 
         /// <summary>Dirt, rust and old paint over a mixed colour, on the turntable: the mix beside the ready-made sheet of the same
