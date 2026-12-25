@@ -71,17 +71,21 @@ namespace PSXRacing
         // in landscape); a taller column centres the block (see Off).
         const float TitleY = -12f, TabY = -62f, TabH = 44f, TabGap = 8f;
         const float RowTop = -120f, RowH = 40f, RowStep = 46f;   // 7 rows (VISUALS, 2026-10-11)
-        const float HelpY = -444f, HelpH = 56f;
-        const float FooterY = -504f, FooterH = 42f, BackW = 200f, PadX = 18f;
+        // (with pages: three whole lines of help between the last row and BACK, twelve units under BACK as over the title)
+        static float HelpY => SettingsPaging.On ? -437f : -444f;
+        static float HelpH => SettingsPaging.On ? 70f : 56f;
+        static float FooterY => SettingsPaging.On ? -508f : -504f;
+        static float FooterH => SettingsPaging.On ? 40f : 42f;
+        const float BackW = 200f, PadX = 18f;
         const float BlockH = SettingsPaging.BlockH;
         /// <summary>The pager's row, in the place of the page's last: the look of
         /// LifeHomeScreen.Pager.cs (PREVIOUS, where you are, NEXT).</summary>
-        const float PagerRowH = 44f, PagerBtnW = 170f;
+        const float PagerRowH = 39f, PagerBtnW = 170f;
         static readonly Color PagerBg = new Color(0.20f, 0.30f, 0.24f, 1f);
         /// <summary>PSX_SETTINGS_PAGES=0, the scrolling list: from just over the
         /// first row's top to just over the help line, seven rows.</summary>
         const float RowsPad = 2f;
-        const float RowsViewH = RowTop + RowsPad - HelpY - 4f;   // -118 down to -440: 322 units
+        static float RowsViewH => RowTop + RowsPad - HelpY - 4f;   // -118 down to -440: 322 units
 
         Canvas canvas;
         RectTransform body;
@@ -360,6 +364,7 @@ namespace PSXRacing
                                  MenuKit.Dim, w, HelpH);
             help.horizontalOverflow = HorizontalWrapMode.Wrap;
             help.name = "Help";
+            helpRaw = null;
 
             back = MenuKit.Button(canvas.transform, "BACK", top,
                                   new Vector2(-w * 0.5f + BackW * 0.5f, FooterY - Drop - off),
@@ -523,11 +528,46 @@ namespace PSXRacing
 
         internal void ShowHelp(string s)
         {
-            if (help != null && help.text != s) help.text = s ?? "";
+            if (help == null || helpRaw == (s ?? "")) return;
+            helpRaw = s ?? "";
+            help.text = helpRaw;
+            if (SettingsPaging.On) FitHelp(helpRaw);
+        }
+
+        string helpRaw;
+
+        /// <summary>How far the help text in hand runs past its place (the self-test: never).</summary>
+        public float HelpSpill => help != null ? help.preferredHeight - help.rectTransform.sizeDelta.y : 0f;
+
+        /// <summary>A LAB row's text can be a page long, and used to run over BACK and off the screen. What does not fit
+        /// goes, by whole sentences: first the variable's name, then what the row itself says (Default), then the last
+        /// sentence before the comparison. The first sentence and "OLD: ..." stay longest.</summary>
+        void FitHelp(string s)
+        {
+            if (HelpSpill <= 0f) return;
+            int tail = s.LastIndexOf("  ");
+            if (tail > 0) { s = s.Substring(0, tail).TrimEnd(); help.text = s; }
+            var said = new List<string>(System.Text.RegularExpressions.Regex.Split(s, @"(?<=[.!?]) (?=[A-Z0-9])"));
+            while (HelpSpill > 0f && said.Count > 1)
+            {
+                // (the lead, AT ONCE. or NEXT LOAD., is short and stays with the first sentence)
+                int keep = said[0].Length <= 24 ? 2 : 1, at = said.FindLastIndex(x => x.StartsWith("Default "));
+                if (at < keep) at = said.FindLastIndex(x => !x.StartsWith("OLD"));
+                if (at < keep) at = said.Count - 1;
+                if (at < keep) break;
+                said.RemoveAt(at);
+                help.text = string.Join(" ", said);
+            }
+            // one sentence longer than the place: whole words, and it says that it goes on
+            for (string t = help.text; HelpSpill > 0f && t.LastIndexOf(' ') > 0;)
+            {
+                t = t.Substring(0, t.LastIndexOf(' ')).TrimEnd(' ', ',', ';', ':', '-', '.');
+                help.text = t + "\u2026";
+            }
         }
 
         /// <summary>A row's help (not an override): what the line goes back to.</summary>
-        internal void ShowRowHelp(string s)
+        public void ShowRowHelp(string s)
         {
             lastHelp = s ?? "";
             if (!helpWasOverridden) ShowHelp(s);

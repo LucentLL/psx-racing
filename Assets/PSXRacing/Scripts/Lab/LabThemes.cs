@@ -22,7 +22,7 @@ namespace PSXRacing
             (LabGroup.World, "ROAD LINES", "jpaint jthru linefix jointfix fanthru forkgore forklines forks2 baymarks"),
             (LabGroup.World, "JUNCTIONS", "mergefix islandsolid surfjoin baylanes smoothcurb goresplit laneclip"),
             (LabGroup.World, "MEDIANS, WALLS", "medianruns baymedian barfix barfixbeams noisewalls noisewallpanels timberuv"),
-            (LabGroup.World, "BRIDGES, RAIL", "bridgefix decks bridgeshade cityrail railfix railgrade"),
+            (LabGroup.World, "BRIDGES, RAIL", "bridgefix decks deckrooms bridgeshade cityrail railfix railgrade"),
             (LabGroup.World, "TUNNELS", "tunnellamps tunnellights easehandback tunnel2 tunnel3 tunnel3b portalgaps tunnelexact"),
             (LabGroup.World, "GROUND, LOTS", "surveywalks surveylots cityground lotfix groundfix cityfloors cityfloorsdrawn roadsideuv2"),
             (LabGroup.World, "ROCK", "bankfit banksolid rockshade rocktile groundsky"),

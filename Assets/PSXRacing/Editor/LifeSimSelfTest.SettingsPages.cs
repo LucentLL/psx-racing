@@ -125,7 +125,7 @@ namespace PSXRacing.EditorTools
                 var names = RowNames(panel);
                 if (!changedPage) seen.AddRange(names);
                 if (FrameOf(panel) != frame) wrong += " page " + at + ": the frame moved;";
-                wrong += OffScreen(panel, at);
+                wrong += OffScreen(panel, at) + HelpFits(panel, at);
                 if (panel.GetComponentsInChildren<ScrollRect>(true).Length > 0) wrong += " something scrolls;";
                 var next = ButtonNamed(panel, "Btn_pager_next");
                 if (next == null || !next.interactable || at > 60) break;
@@ -186,6 +186,26 @@ namespace PSXRacing.EditorTools
             string.Join("|", p.GetComponentsInChildren<RectTransform>(false)
                 .Where(r => r.name == "Title" || r.name == "Help" || r.name == "Hint" || r.name == "Btn_BACK" || r.name.StartsWith("Tab_"))
                 .Select(r => r.name + r.anchoredPosition + r.sizeDelta));
+
+        /// <summary>The help text of every row on the page, as the cursor would show it: inside its place, not empty, its
+        /// place clear of BACK. (LAB's long texts ran over BACK and off the screen until 12-24.)</summary>
+        static string HelpFits(SettingsPanel p, int page)
+        {
+            string bad = "";
+            var all = p.GetComponentsInChildren<RectTransform>(false);
+            var help = all.First(r => r.name == "Help"); var back = all.First(r => r.name == "Btn_BACK");
+            if (help.anchoredPosition.y - help.sizeDelta.y < back.anchoredPosition.y) bad += " the help line's place runs into BACK;";
+            var label = help.GetComponent<Text>();
+            if (label.fontSize < MenuKit.MinLabelSize || label.resizeTextForBestFit) bad += " the help line shrinks its type;";
+            foreach (var s in Rows(p))
+            {
+                string said = s.GetComponent<SettingsHelpTag>().text;
+                p.ShowRowHelp(said);
+                if (p.HelpSpill > 0f) bad += " page " + page + ": the help of " + s.name + " is " + p.HelpSpill.ToString("0") + " too tall;";
+                if (!string.IsNullOrEmpty(said) && (label.text.Length == 0 || !said.StartsWith(label.text.Split(' ')[0]))) bad += " page " + page + ": the help of " + s.name + " says \"" + label.text + "\";";
+            }
+            return bad;
+        }
 
         /// <summary>Everything hangs from the column's top edge, so where it ends is arithmetic: rows and pager above the
         /// help line, none over another, BACK inside the column.</summary>
