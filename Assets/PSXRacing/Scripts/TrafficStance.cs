@@ -20,6 +20,17 @@ namespace PSXRacing
     /// changes slowly along a road, so a ray that misses for a step (a seam) holds the last one, a step in the surface
     /// (a kerb, a tile's collider standing up under a far car) is climbed at <see cref="ClimbMps"/> and not in one frame,
     /// and a car far from the player needs a ray under one axle a step, not both.
+    ///
+    /// 2026-12-25 (traffic4): what was left of the owner's drop, found by driving this file over drawn-up roads.
+    /// - The lane's own plane can change from one step to the next (the free city: a street gives way to the straight line
+    ///   of a junction's turn, a climb ends in a breath). The heights kept over the old plane were laid on the new one and
+    ///   the car nodded by the whole change for a few steps: they are carried over now (<see cref="Carry"/>).
+    /// - The body leans and its far level does not, so the swap between them was a roll in one frame: the lean is gone by
+    ///   the distance they swap at (<see cref="LeanShare"/>).
+    /// - The rig's three hind axles were stiff on the plane of its first two, up to nine metres past it: over a crest they
+    ///   hung. Each finds its own road.
+    /// - A ray takes the topmost road, another one passing up to 2 m over this one too: the nearer of two is the road it is on.
+    /// - The free city turned its wheels and never steered them.
     /// </summary>
     public sealed class TrafficStance
     {
@@ -40,6 +51,14 @@ namespace PSXRacing
         const float BothAxlesM = 120f, SeldomM = 260f;
         public static int Every(float sqrDistance) => sqrDistance < BothAxlesM * BothAxlesM ? 0 : sqrDistance < SeldomM * SeldomM ? 1 : 2;
         const int RoadMask = 1 << 8, GroundMask = 1;
+        /// <summary>A step in the lane's own plane under a tyre (m): under the first it is the road's curve, over the second the
+        /// lane itself is somewhere else and the car is stood there anew.</summary>
+        const float CarryM = 0.004f, CarryMaxM = 0.6f, CarryMaxExtraM = 2f;
+        /// <summary>A road this far over the one a tyre stood on (m) may be another one: a second look from under it.</summary>
+        const float OtherRoadM = 0.35f;
+        /// <summary>A hind axle's own travel (m): the pack's rig is one stiff piece, tractor and trailer.</summary>
+        const float ExtraTravelM = 0.14f;
+        const float MaxSteerDeg = 32f, SteerFollow = 8f;
 
         readonly Transform shell;
         readonly Quaternion shellRest;
@@ -51,6 +70,13 @@ namespace PSXRacing
         readonly float[] over = new float[4], missed = new float[4];
         readonly Transform[] leans; readonly Vector3[] leanPos; readonly Quaternion[] leanRot;
         bool have, leaning, posed; int axle, count;
+        // the axles past the second (TrafficModels.Dress: WheelX0.. in pairs)
+        readonly Transform[] xWheels; readonly Vector3[] xRest; readonly float[] xOver; int xAxle;
+        // the lane's plane as of the last step
+        Vector3 lineAt, lineHead; float lineGrade, lineBank;
+        /// <summary>The model's size over the share of the screen its near level needs (0: it has one level only).</summary>
+        readonly float swapSize; Vector3 stoodAt;
+        readonly TrafficFrontWheels front; float steer; bool steerDue;
 
         /// <summary>The last step's tyre heights against the car's own plane (m), for the checks.</summary>
         public readonly float[] Spring = new float[4];
@@ -89,6 +115,66 @@ namespace PSXRacing
             }
             leans = l.ToArray(); leanPos = new Vector3[leans.Length]; leanRot = new Quaternion[leans.Length];
             for (int i = 0; i < leans.Length; i++) { leanPos[i] = leans[i].localPosition; leanRot[i] = leans[i].localRotation; }
+            var x = new List<Transform>();
+            for (Transform w; (w = s.Find("WheelX" + x.Count)) != null;) x.Add(w);
+            xWheels = x.ToArray(); xRest = new Vector3[xWheels.Length]; xOver = new float[xWheels.Length];
+            for (int i = 0; i < xWheels.Length; i++) xRest[i] = xWheels[i].localPosition;
+            var lod = s.GetComponent<LODGroup>();
+            if (lod != null && lod.lodCount > 1) swapSize = lod.size / Mathf.Max(1e-4f, lod.GetLODs()[0].screenRelativeTransitionHeight);
+            // the free city's driver turns the wheels (CityTraffic.SpinWheels) and leaves them straight in every corner
+            if (s.GetComponentInParent<City.CityTraffic>(true) != null) { front = s.gameObject.AddComponent<TrafficFrontWheels>(); front.stance = this; front.enabled = false; }
+        }
+
+        // ---- the camera, once a frame ---------------------------------------
+        static int eyeFrame = -1; static bool eyeHeld; static Vector3 eye; static float eyeK;
+        static void Look()
+        {
+            if (eyeHeld || eyeFrame == Time.frameCount) return;
+            eyeFrame = Time.frameCount;
+            var cam = Camera.main;
+            if (cam == null) { eyeK = 0f; return; }
+            eye = cam.transform.position; eyeK = EyeK(cam.fieldOfView);
+        }
+        static float EyeK(float fov) => QualitySettings.lodBias * 0.5f / Mathf.Max(0.05f, Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad));
+        /// <summary>For the checks: the camera stands here until <see cref="FreeEye"/>.</summary>
+        public static void HoldEye(Vector3 at, float fov) { eyeHeld = true; eye = at; eyeK = EyeK(fov); }
+        public static void FreeEye() { eyeHeld = false; eyeFrame = -1; }
+        /// <summary>From this far (m) the camera is shown the car's one-mesh far level; 0 when it has none.</summary>
+        public float SwapM => swapSize * eyeK;
+
+        /// <summary>How much of the body's lean is drawn at a distance: all of it near by, none by the time the upright far level
+        /// takes its place.</summary>
+        public static float LeanShare(float dist, float swapM)
+        {
+            if (swapM <= 0f) return 1f;
+            float t = Mathf.Clamp01((0.92f * swapM - dist) / (0.32f * swapM));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>The last step's plane over this one's at a place in the world (m), where that is a step and not the road's curve.</summary>
+        float Carry(float wx, float wz, float plane, float max, ref bool lost)
+        {
+            float dx = wx - lineAt.x, dz = wz - lineAt.z;
+            float d = lineAt.y + lineGrade * (dx * lineHead.x + dz * lineHead.z) + lineBank * (dx * lineHead.z - dz * lineHead.x) - plane;
+            if (Mathf.Abs(d) > max) { lost = true; return 0f; }
+            return Mathf.Abs(d) > CarryM ? d : 0f;
+        }
+
+        /// <summary>The road under a tyre, as its height over the plane; <paramref name="stood"/>: where it was.</summary>
+        static bool Road(Vector3 from, float plane, float stood, out float v)
+        {
+            Rays++; v = 0f;
+            if (!Physics.Raycast(from, Vector3.down, out RaycastHit h, 5f, RoadMask, QueryTriggerInteraction.Ignore)) return false;
+            v = h.point.y - plane;
+            if (v - stood < OtherRoadM) return true;
+            // over what it stood on by more than a kerb: the only road there is, or one that passes over this one?
+            Rays++;
+            if (Physics.Raycast(new Vector3(from.x, plane + stood + OtherRoadM - 0.01f, from.z), Vector3.down, out h, 2f, RoadMask, QueryTriggerInteraction.Ignore))
+            {
+                float w = h.point.y - plane;
+                if (Mathf.Abs(w - stood) < v - stood) v = w;
+            }
+            return true;
         }
 
         /// <summary>
@@ -104,6 +190,24 @@ namespace PSXRacing
         {
             if (jumped) have = false;
             var right = new Vector3(head.z, 0f, -head.x);
+            Steer(at, head, dt, every);
+            if (have)
+            {
+                bool lost = false;
+                for (int i = 0; i < 4; i++)
+                {
+                    float x = rest[i].x, z = rest[i].z;
+                    over[i] += Carry(at.x + head.x * z + right.x * x, at.z + head.z * z + right.z * x, at.y + grade * z + bank * x, CarryMaxM, ref lost);
+                }
+                for (int i = 0; i < xWheels.Length; i++)
+                {
+                    float x = xRest[i].x, z = xRest[i].z;
+                    xOver[i] += Carry(at.x + head.x * z + right.x * x, at.z + head.z * z + right.z * x, at.y + grade * z + bank * x, CarryMaxExtraM, ref lost);
+                }
+                if (lost) have = false;
+            }
+            lineAt = at; lineHead = head; lineGrade = grade; lineBank = bank; stoodAt = at;
+            bool anew = !have;
             bool both = every == 0 || !have, look = both || ++count >= every;
             if (look) { count = 0; axle ^= 1; }
             float since = both ? dt : 2f * every * dt;   // since these tyres were last read
@@ -112,14 +216,12 @@ namespace PSXRacing
                 if (!both && (i >> 1) != axle) continue;
                 float x = rest[i].x, z = rest[i].z, plane = at.y + grade * z + bank * x;
                 var from = new Vector3(at.x + head.x * z + right.x * x, plane + 2f, at.z + head.z * z + right.z * x);
-                float want; bool hit = false; want = 0f;
-                Rays++;
-                if (Physics.Raycast(from, Vector3.down, out RaycastHit h, 5f, RoadMask, QueryTriggerInteraction.Ignore)) { want = h.point.y - plane; hit = true; }
-                else if (Mathf.Abs(lat + x) > halfRoad - 0.6f)
+                bool hit = Road(from, plane, have ? over[i] : lift, out float want);
+                if (!hit && Mathf.Abs(lat + x) > halfRoad - 0.6f)
                 {
                     // over the edge of the tarmac: the verge it is on (a stage's gravel shoulder is not on the Road layer)
                     Rays++;
-                    if (Physics.Raycast(from, Vector3.down, out h, 5f, GroundMask, QueryTriggerInteraction.Ignore))
+                    if (Physics.Raycast(from, Vector3.down, out RaycastHit h, 5f, GroundMask, QueryTriggerInteraction.Ignore))
                     {
                         float v = h.point.y - plane;
                         if (Mathf.Abs(v - (have ? over[i] : lift)) < VergeM) { want = v; hit = true; }
@@ -147,10 +249,53 @@ namespace PSXRacing
                 Spring[i] = Mathf.Clamp(over[i] - (y0 + a * rest[i].z + b * rest[i].x), -TravelM, TravelM);
                 wheels[i].localPosition = new Vector3(rest[i].x, rest[i].y + Spring[i] - foot[i], rest[i].z);
             }
+            // The axles behind the second, each on its own road: one of them read a step, and none past where they are drawn.
+            int pairs = xWheels.Length / 2;
+            if (pairs > 0 && (every < 2 || anew))
+            {
+                xAxle = (xAxle + 1) % pairs;
+                for (int i = 0; i < pairs * 2; i++)
+                {
+                    float x = xRest[i].x, z = xRest[i].z, plane = at.y + grade * z + bank * x;
+                    if (anew || (i >> 1) == xAxle)
+                    {
+                        var from = new Vector3(at.x + head.x * z + right.x * x, plane + 2f, at.z + head.z * z + right.z * x);
+                        float car = y0 + a * z + b * x;
+                        if (!Road(from, plane, anew ? car : xOver[i], out float want)) want = car;
+                        xOver[i] = anew ? want : Mathf.MoveTowards(xOver[i], want, ClimbMps * pairs * dt);
+                    }
+                    xWheels[i].localPosition = new Vector3(x, xRest[i].y + Mathf.Clamp(xOver[i] - (y0 + a * z + b * x), -ExtraTravelM, ExtraTravelM), z);
+                }
+            }
             var up = head * (grade + a) + right * (bank + b);   // the slope, as a flat vector uphill
             var n = new Vector3(-up.x, 1f, -up.z).normalized;
             rot = Quaternion.LookRotation(new Vector3(lane.x, Vector3.Dot(up, lane), lane.z), n);
             return at.y + y0;
+        }
+
+        /// <summary>The front wheels' angle for the path the car is on: tan = wheelbase x turn of the heading / way made.</summary>
+        void Steer(Vector3 at, Vector3 head, float dt, int every)
+        {
+            if (front == null) return;
+            bool near = every == 0;
+            if (front.enabled != near) front.enabled = near;
+            steerDue = near && have;
+            if (!have) { steer = 0f; return; }
+            float way = new Vector2(at.x - lineAt.x, at.z - lineAt.z).magnitude;
+            if (way < 0.002f) return;   // standing: as it was
+            float turn = lineHead.z * head.x - lineHead.x * head.z;   // + to the right
+            float want = Mathf.Clamp(Mathf.Atan((rest[0].z - rest[2].z) * turn / way) * Mathf.Rad2Deg, -MaxSteerDeg, MaxSteerDeg);
+            steer = Mathf.Lerp(steer, want, 1f - Mathf.Exp(-SteerFollow * dt));
+        }
+
+        /// <summary>Lays the angle on the wheels the city's driver has just turned: once a step, or it would add up.</summary>
+        internal void SteerWheels()
+        {
+            if (!steerDue) return;
+            steerDue = false;
+            if (Mathf.Abs(steer) < 0.2f) return;
+            var q = Quaternion.Euler(0f, steer, 0f);
+            for (int i = 0; i < 2; i++) wheels[i].localRotation = q * wheels[i].localRotation;
         }
 
         /// <summary>The drawn body: turned off the box's heading by <paramref name="yaw"/> with its wheels, and leaned by
@@ -158,6 +303,7 @@ namespace PSXRacing
         public void Body(float yaw, float roll)
         {
             shell.localRotation = Quaternion.Euler(0f, yaw, 0f) * shellRest;
+            if (swapSize > 0f && Mathf.Abs(roll) > 0.02f) { Look(); roll *= LeanShare((eye - stoodAt).magnitude, SwapM); }
             bool lean = Mathf.Abs(roll) > 0.02f;
             if (!lean && !leaning) return;
             leaning = lean;
@@ -170,8 +316,9 @@ namespace PSXRacing
         {
             shell.localRotation = shellRest;
             for (int i = 0; i < 4; i++) { Spring[i] = 0f; wheels[i].localPosition = new Vector3(rest[i].x, rest[i].y - foot[i], rest[i].z); }
+            for (int i = 0; i < xWheels.Length; i++) xWheels[i].localPosition = xRest[i];
             for (int i = 0; i < leans.Length; i++) leans[i].SetLocalPositionAndRotation(leanPos[i], leanRot[i]);
-            leaning = false; have = false;
+            leaning = false; have = false; steerDue = false;
         }
 
         /// <summary>The shell exactly as it was built, once: the LAB row turned off while the car is on the road.</summary>
@@ -181,5 +328,12 @@ namespace PSXRacing
             Rest(); posed = false;
             for (int i = 0; i < 4; i++) wheels[i].localPosition = rest[i];
         }
+    }
+
+    /// <summary>The free city's front wheels, steered (<see cref="TrafficStance.SteerWheels"/>): on for the cars near the player only.</summary>
+    public sealed class TrafficFrontWheels : MonoBehaviour
+    {
+        internal TrafficStance stance;
+        void LateUpdate() { if (stance != null) stance.SteerWheels(); }
     }
 }
