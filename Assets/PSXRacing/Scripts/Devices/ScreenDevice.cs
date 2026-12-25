@@ -33,6 +33,8 @@ namespace PSXRacing.Devices
         /// <summary>Metres of the housing kept in view round the face on every side (the bezel).</summary>
         float BezelMargin { get; }
         bool Connected { get; }
+        /// <summary>The picture's shape was changed under the connected canvas (a LAB row): leave and enter again.</summary>
+        bool Stale { get; }
         /// <summary>The camera that draws the canvas for the screen while connected, when the device uses one
         /// (outside play mode a tool renders it by hand). Null otherwise.</summary>
         Camera FeedCamera { get; }
