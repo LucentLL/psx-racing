@@ -5,6 +5,7 @@ using System.Text;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
+using PSXRacing.Devices;
 using PSXRacing.LifeSim;
 
 namespace PSXRacing.EditorTools
@@ -14,7 +15,7 @@ namespace PSXRacing.EditorTools
     /// CaptureNoScroll3 (house, garage, computer, phone, new game), of CaptureMenus1222 (bills, job, races, events, viewing) and
     /// of CapturePhone (the calls), each held to: no text cut, shortened or over another, no control off the screen or over
     /// another, nothing that scrolls, no empty page. Every line of text goes into survey_texts.txt for a look at the words.
-    ///   PSX_SURVEY_OUT = folder   PSX_SURVEY_PARTS = sweep,pages,phone (all)   PSX_SURVEY_SIZES = 720,tablet,wide,phone (these) or his,4k
+    ///   PSX_SURVEY_OUT = folder   PSX_SURVEY_PARTS = sweep,pages,phone (these) or selftest,spares,desk,room   PSX_SURVEY_SIZES = 720,tablet,wide,phone (these) or his,4k
     ///   -executeMethod PSXRacing.EditorTools.HomePcPreview.CaptureSurvey   (a save key of its own)
     /// </summary>
     public static partial class HomePcPreview
@@ -28,6 +29,21 @@ namespace PSXRacing.EditorTools
         {
             ("720", 1280, 720), ("tablet", 1440, 1080), ("wide", 2580, 1080), ("phone", 2400, 1080), ("his", 2572, 1447), ("4k", 3840, 2160),
         };
+
+        /// <summary>The groups the words, dates and units of the menus go through (LifeSimSelfTest), on a save key of their own.</summary>
+        static void SurveySelfTest(System.Action<string> say)
+        {
+            LifeSimManager.UseScratchSave("menusurvey.selftest");
+            if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SELFTEST_FIRST")))
+                System.Environment.SetEnvironmentVariable("PSX_SELFTEST_FIRST", "TestCalendar,TestShiftRoster,TestWorkSchedule,TestCarClubs,TestMeetOrders,TestPlaces,TestShops,TestRelations,TestMenuOpen,TestPhoneTalk,TestPartsShelf,TestJunkyard,TestAdvancedTuning,TestViewings,TestMarket,TestInspection,TestToolbox,TestHousingAndJobs,TestCarWhere,TestCarMeets,TestBlacklist,TestTimeOfDay,TestSixBlocks,TestDiary,TestDayRecord,TestTapes,TestMenuNavigation,TestSettingsPages,TestArcade,TestPcModel");
+            System.Environment.SetEnvironmentVariable("PSX_SELFTEST_REST", "0");
+            LifeSimSelfTest.RunLab();
+            foreach (var l in File.ReadAllLines(Path.Combine(Application.dataPath, "../PSXRacing_selftest_lab.txt"))) if (l.Contains("FAIL") || l.Contains("SELF-TEST")) say("    " + l.Trim());
+            LifeSimSelfTest.Run();
+            string path = Path.Combine(Application.dataPath, "../PSXRacing_selftest_log.txt");
+            foreach (var l in File.ReadAllLines(path)) if (l.Contains("FAIL") || l.Contains("SELF-TEST")) say("    " + l.Trim());
+            File.Copy(path, Path.Combine(shotsRoot, "selftest.txt"), true);
+        }
 
         public static void CaptureSurvey()
         {
@@ -83,6 +99,18 @@ namespace PSXRacing.EditorTools
                         if (part == "sweep") { sweepSizes = surveySizes; CaptureNoScroll3(); }
                         else if (part == "pages") M1222Changed(Path.Combine(shotsRoot, "pages"));
                         else if (part == "phone") CapturePhone();
+                        else if (part == "selftest") SurveySelfTest(Say);
+                        else if (part == "spares") { System.Environment.SetEnvironmentVariable("PSX_SPARES_OUT", Path.Combine(shotsRoot, "spares")); SparesPreview.Capture(); }
+                        else if (part == "desk" || part == "room")   // (the home PC on its desk: "room" with the wall, the desk top and the notes of LAB pcroom)
+                        {
+                            bool was0 = PcRoom.On;
+                            System.Environment.SetEnvironmentVariable("PSX_DESKSHOTS_OUT", Path.Combine(shotsRoot, part));
+                            System.Environment.SetEnvironmentVariable("PSX_DESKSHOTS_ONLY", Env(part == "room" ? "PSX_SURVEY_ROOM" : "PSX_SURVEY_DESK", part == "room" ? "=desk,=two,=mine_dark" : ""));
+                            PcRoom.On = part == "room";
+                            DeskShots.stay = true;
+                            try { DeskShots.Run(); }
+                            finally { DeskShots.stay = false; PcRoom.On = was0; }
+                        }
                     }
                     catch (System.Exception e) { Say("  ! THREW " + part + " " + e); }
                     finally { sweepSizes = null; }
