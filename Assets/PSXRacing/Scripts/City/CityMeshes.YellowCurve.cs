@@ -39,10 +39,15 @@ namespace PSXRacing.City
         static bool YcDrawn(CityMap.Edge e) => e.a != e.b && !e.roundabout && !e.link && e.length > 0.6f && (!e.hasLset || (e.lsFlags & 1) != 0) && !JunctionMeasures.Fits.ContainsKey(e.index);
         static bool YcLat(CityMap.Edge e, int k, float s, out float lat) { LineModel.LinesAt(e, s, ycTmp); foreach (var l in ycTmp) if (l.k == k) { lat = l.lat; return true; } lat = 0f; return false; }
         static bool YcIsYellow(CityMap.Edge e, int k) { byte d = LineModel.LayoutOf(e).kind[k]; return e.oneway ? d == LineModel.KEdgeP : d == LineModel.KYellow || d == LineModel.KYellowDash; }
+        /// <summary>
+        /// A PLAYER HAS NO PATCH PLAN (PC142, 12-25: an exception in the lane paint and no Charlotte). CityPlan is never shipped; a player knows which junctions are patches, not their rows. The lines
+        /// are in the tiles, baked with these rules, and what he works out for himself (signals, stop lines, traffic) does not read them: without the plan no curve is worked out.
+        /// </summary>
+        static bool YcPlanless(CityMap map) { if (!SurveyPatchOn) return false; SpPlanEnsure(map); return spPlan == null && SpNodeListed(map, -1); }
         /// <summary>How far a road's own ribbon goes from its near end: to the far node, or to the row of the surveyed patch there.</summary>
         static float YcRoom(CityMap map, CityMap.Edge e, int far)
         {
-            if (!CpPatched(map, far)) return e.length; foreach (var b in spPlan.Values) if (b.nodes.Contains(far) && b.rowOf.TryGetValue(e.index, out float row)) return e.length - row; return e.length - 14f;
+            if (!CpPatched(map, far)) return e.length; if (spPlan != null) foreach (var b in spPlan.Values) if (b.nodes.Contains(far) && b.rowOf.TryGetValue(e.index, out float row)) return e.length - row; return e.length - 14f;
         }
         static YcArm YcArmOf(CityMap map, CityMap.Edge e, int n, int k) => new YcArm { e = e, atA = e.a == n, k = k, len = YcRoom(map, e, e.a == n ? e.b : e.a) };
         /// <summary>The same line on the next road piece (null: a crossing, a patch, or the line ends there).</summary>
