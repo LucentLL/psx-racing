@@ -1831,6 +1831,18 @@ namespace PSXRacing
                 look = "Two rivals level with each other keep both cars' width; where the road has no room for two, the one behind files in.",
                 env = new[] { "PSX_AI_SIDE" }, members = new[] { "AIDriver.SideBySideOn" },
             });
+            Register(new LabRow
+            {
+                id = "rivalsweep", group = LabGroup.Traffic, name = "RIVALS: NO GHOST BUMPS", when = LabWhen.Now, def = () => false,
+                look = "Rivals are no longer stopped, thrown up or turned over on open road by an edge or a car they never touched.",
+                env = new[] { "PSX_RIVAL_SWEEP" }, members = new[] { "CarController.RivalSweepOn" },
+            });
+            Register(new LabRow
+            {
+                id = "trafficsweep", group = LabGroup.Traffic, name = "TRAFFIC: NO GHOST BUMPS", when = LabWhen.NextLoad, def = () => false,
+                look = "Traffic no longer shoves a car that only passes close by. From the next race.",
+                env = new[] { "PSX_TRAFFIC_SWEEP" }, members = new[] { "CarController.TrafficSweepOn" },
+            });
             // ---- TAPES (the replayfx round, 2026-11-26: the camcorder's switches were environment-only) ----
             Register(new LabRow
             {

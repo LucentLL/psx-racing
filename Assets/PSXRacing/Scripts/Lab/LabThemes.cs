@@ -44,8 +44,8 @@ namespace PSXRacing
             (LabGroup.Cars, "DRIVING, SOUND", "freeroamkeeps tyresqueal tyresmoke bodyweight launchrevs soundnative packsounds menusounds"),
 
             (LabGroup.Traffic, "LANES", "onewayhold trafficlanesfit trafficlanedrop trafficnosein trafficbends trafficlanecorners traffickerb trafficservocap trafficstance"),
-            (LabGroup.Traffic, "STOPS, KNOCKS", "trafficgapstanding trafficseestanding trafficroundwreck trafficknockbytouch trafficsoftknock hitsunderroad"),
-            (LabGroup.Traffic, "RIVALS", "airacingturns turnsahead aiplancap aishutbrake junctionwait rivalsroundstopped rivalsofftails packfilein"),
+            (LabGroup.Traffic, "STOPS, KNOCKS", "trafficgapstanding trafficseestanding trafficroundwreck trafficknockbytouch trafficsoftknock hitsunderroad trafficsweep"),
+            (LabGroup.Traffic, "RIVALS", "airacingturns turnsahead aiplancap aishutbrake junctionwait rivalsroundstopped rivalsofftails packfilein rivalsweep"),
             (LabGroup.Traffic, "RACE, FINISH", "rulerhold finishrunout finishdriveon"),
 
             (LabGroup.Tapes, "CAMCORDER", "camcorder steadyhands cammic camgain camclearview replaydamage tapes tapeflex montage"),
