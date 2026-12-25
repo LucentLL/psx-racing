@@ -643,7 +643,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.FitOneLine(carBtn.GetComponentInChildren<Text>(), w - 20f);
                 y -= 58f;
             }
-            Option(ref y, x, w, "GEARBOX:  " + (ArcadeMode.Manual ? "MANUAL" : "AUTOMATIC"), "opt_gearbox",
+            Option(ref y, x, w, "TRANSMISSION:  " + (ArcadeMode.Manual ? "MANUAL" : "AUTOMATIC"), "opt_gearbox",
                 () => ArcadeMode.Manual = !ArcadeMode.Manual);
             Option(ref y, x, w, "DRIVING AIDS:  " + ArcadeMode.AidNames[ArcadeMode.Aids], "opt_aids",
                 () => ArcadeMode.Aids = (ArcadeMode.Aids + 1) % ArcadeMode.AidNames.Length);

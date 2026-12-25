@@ -60,7 +60,7 @@ namespace PSXRacing.LifeSim
                 CdPill(b.transform, says, l + 18f + CdPillW(says), ty - 80f, !afford ? StNoneBg : up > 0 ? StGoodBg : StBadBg, 28f, cw - 36f);
             }
             y -= ch + 8f;
-            CdPara(null, "Also sold out in the world: the " + PSXRacing.OnFoot.StationBrand.Name + " at the pumps, STACK BURGER drive-thrus and SLICE HOUSE pizzerias around Charlotte and Emerald Isle.",
+            CdPara(null, "You can eat out, too: the " + PSXRacing.OnFoot.StationBrand.Name + " at the pumps, STACK BURGER drive-thrus and SLICE HOUSE pizzerias around Charlotte and Emerald Isle.",
                 x, Mathf.Max(y, CdFloor + Foot - 2f), w, MenuKit.Dim);
         }
 
@@ -97,6 +97,13 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>ALL MY CARS as cards (two or three across, every car on one screen); a press opens the car's page.</summary>
+        /// <summary>"ROOM FOR 2 MORE", "NO ROOM FOR MORE".</summary>
+        string RoomWords()
+        {
+            int free = Room.GarageSlots(S) - S.cars.Count;
+            return free > 0 ? "ROOM FOR " + free + " MORE" : "NO ROOM FOR MORE";
+        }
+
         void BuildGarageCards()
         {
             const float G = 10f;
@@ -106,7 +113,7 @@ namespace PSXRacing.LifeSim
                 () => { garageList = false; Rebuild(); }, 17, GoBg).gameObject.name = "Btn_GARAGE_STAGE";
             int here = 0, faults = 0;
             foreach (var c in S.cars) { if (CarWhere.Available(S, c)) here++; faults += KnownFaults(c); }
-            EvLine(S.cars.Count + (S.cars.Count == 1 ? " CAR" : " CARS") + ", " + here + " AT HOME  ·  ROOM FOR " + Mathf.Max(0, Room.GarageSlots(S) - S.cars.Count) + " MORE" +
+            EvLine(S.cars.Count + (S.cars.Count == 1 ? " CAR" : " CARS") + ", " + here + " AT HOME  ·  " + RoomWords() +
                    (faults > 0 ? "  ·  " + faults + (faults == 1 ? " KNOWN FAULT" : " KNOWN FAULTS") : ""), 22, ColL + bw + 18f, y, ColW - bw - dw - 40f, 40f, EvSilver);
             if (S.debugMode)
                 MenuKit.Button(body, "DEBUG — ADD ANY CAR", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColRight(ColR, 300f), y), new Vector2(300f, 40f),

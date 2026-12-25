@@ -207,7 +207,7 @@ namespace PSXRacing.LifeSim
             }
             CdName("FOR SALE  ·  " + LifeRules.DateLabel(S.day), ColL, y, lw);
             CdName(S.cars.Count > 0 ? "YOUR CARS' WORTH" : "YOUR CARS", rx, y, rw * 0.4f);
-            EvLine("ROOM FOR " + Mathf.Max(0, Room.GarageSlots(S) - S.cars.Count) + " MORE  ·  CREDIT " + S.creditScore, 20, rx + rw * 0.4f, y, rw * 0.6f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
+            EvLine(RoomWords() + "  ·  CREDIT " + S.creditScore, 20, rx + rw * 0.4f, y, rw * 0.6f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
             y -= 28f;
 
             // ---- the paper ----
