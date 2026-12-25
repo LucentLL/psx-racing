@@ -15,7 +15,7 @@ namespace PSXRacing
     /// player's frame rate.
     /// </summary>
     [RequireComponent(typeof(CarController))]
-    public class AIDriver : MonoBehaviour
+    public partial class AIDriver : MonoBehaviour
     {
         public TrackPath path;
         [Range(0.8f, 1.05f)] public float skill = 0.95f;
@@ -986,8 +986,8 @@ namespace PSXRacing
                 float half = i < ts.ObstacleHalfW.Count ? ts.ObstacleHalfW[i] : 1f;
                 float room = Mathf.Abs(lat - myLat) - half - myHalf;
                 if (room >= PassRoomEasyM) continue;
-                float margin = Mathf.Lerp(TrafficCapMarginMps, TrafficCapWideMps, Mathf.InverseLerp(PassRoomTightM, PassRoomEasyM, room));
-                cap = Mathf.Min(cap, theirs + margin);
+                float margin = Mathf.Lerp(CapTight, CapWide, Mathf.InverseLerp(PassRoomTightM, PassRoomEasyM, room));
+                cap = Mathf.Min(cap, StreetRace ? StreetCap(theirs, margin, ahead, i < ts.ObstacleDir.Count && ts.ObstacleDir[i] < 0) : theirs + margin);
             }
             return cap;
         }
@@ -1108,7 +1108,8 @@ namespace PSXRacing
                 float fullW = AIGrip.BrakeDecel(car, speed, worst / Mathf.Max(car.SurfaceGripAhead, 0.05f));
                 scanDecel = Mathf.Min(planDecel, Mathf.Max(fullW * brakeShare + 9.81f * slope, fullW * 0.4f));
             }
-            float scan = Mathf.Min(speed * speed / (2f * scanDecel) + speed + 25f, PlanScanMaxM);
+            var facts = EdgeHere ? FactsOf(path) : null;   // (AIDriver.Street.cs)
+            float scan = Mathf.Min(speed * speed / (2f * scanDecel) * (facts != null ? EdgeScan(speed) : 1f) + speed + 25f, PlanScanMaxM);
             int n = Mathf.CeilToInt(scan / path.spacing);
             n = path.HasEnds ? Mathf.Min(n, path.Count - 1 - nearestIdx) : Mathf.Min(n, path.Count / 3);
             if (n < 1) return float.PositiveInfinity;
@@ -1128,7 +1129,7 @@ namespace PSXRacing
             for (int j = 0; j <= n; j++)
             {
                 int wi = path.Wrap(nearestIdx + j);
-                float k = curv[wi];
+                float k = facts != null ? Mathf.Max(curv[wi], facts.peak[wi]) : curv[wi];
                 float d = j * path.spacing - along0;
                 float lat = Mathf.Lerp(latNow, latAim, Mathf.Clamp01(d / LineBlendM));
                 if (k > 1f / 400f && Mathf.Abs(lat) > 0.3f)
@@ -1165,6 +1166,7 @@ namespace PSXRacing
                 float vc = k < 1e-4f ? float.PositiveInfinity
                          : Mathf.Min(AIGrip.CornerSpeed(car, k, limitShare * gripShare, 0f, bankIn), AIGrip.YawSpeed(kYaw, yawShare));
                 if (PlanAeroCap && k >= 1e-4f) vc = Mathf.Min(vc, CappedCornerSpeed(k, bankIn, gripShare));
+                if (facts != null) vc = EdgeCorner(vc, k, facts.brow[wi]);
                 if (!float.IsInfinity(vc)) vc = Mathf.Max(vc, MinCornerMps);
                 // A CREST is a corner in the vertical: over it at speed the
                 // car goes light, and a city route's brow launched racers at
@@ -1235,6 +1237,7 @@ namespace PSXRacing
                 latUse = Mathf.Clamp01(Mathf.Max(vNext * vNext * k / (9.81f * Mathf.Max(AIGrip.LateralG(car, PlanAeroCap ? Mathf.Min(vNext, PlanAeroMaxMps) : vNext) * limitShare * gripShare, 0.2f)),
                                                  vNext * k / (AIGrip.YawRateMax * yawShareNow)));
             float avail = decel * Mathf.Max(MinBrakeInTurn, Mathf.Sqrt(1f - latUse * latUse));
+            if (EdgeHere && k > 1e-4f) avail = EdgeBrakeAvail(Mathf.Sqrt(vNext * vNext + 2f * avail * ds), k, decel, gripShare);
             return Mathf.Sqrt(vNext * vNext + 2f * avail * ds);
         }
 
@@ -1391,12 +1394,35 @@ namespace PSXRacing
             if (path != null) nearestIdx = path.NearestIndex(transform.position);
         }
 
+        /// <summary>For the harness (CostOn): milliseconds all the drivers' steps took, and how many.</summary>
+        public static double DriveMs; public static long DriveSteps;
+        /// <summary>...and one count per 2 microseconds a step took: on a busy machine the mean holds the moments the processor was
+        /// somewhere else (the same code 0.5 and 1.3 ms); the mean without the slowest twentieth does not.</summary>
+        public static readonly int[] DriveHist = new int[2000];
+        public static double DriveTrimmedMs()
+        {
+            long n = 0, k = 0; double sum = 0; foreach (int c in DriveHist) n += c;
+            long keep = n * 95 / 100; if (keep <= 0) return 0;
+            for (int i = 0; i < DriveHist.Length && k < keep; i++) { long t = System.Math.Min(DriveHist[i], keep - k); sum += t * (i * 2 + 1); k += t; }
+            return sum / keep / 1000.0;
+        }
         void FixedUpdate()
+        {
+            if (!CostOn) { DriveStep(); return; }
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            DriveStep();
+            double took = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            DriveMs += took; DriveSteps++; DriveHist[Mathf.Clamp((int)(took * 500.0), 0, DriveHist.Length - 1)]++;
+        }
+
+        void DriveStep()
         {
             if (path == null || path.Count == 0) return;
             float dt = Time.fixedDeltaTime;
             nearestIdx = path.NearestIndex(transform.position, nearestIdx);
+            if ((CarryOn || carried) && driving && !Retired && CarryStep(dt)) return;   // (AIDriver.Carry) no ground there yet
             if (driving) UpdateOpenLine(dt);
+            if (flashMask != 0 && (!driving || Retired || !StreetRace)) FlashOff();   // (AIDriver.Street.cs)
             // THE LINE GLIDES (PASS WINDOW, aipass): on a routed road the line is per waypoint - the grid's offset on a
             // one-way, its own lanes' middle on a two-way - and at the join it stepped up to 4.8 m in one tick, with the
             // give-way offset unchanged: a Skyline at 175 km/h swung 5 m/s sideways and over the centreline into a car
@@ -1412,6 +1438,7 @@ namespace PSXRacing
                 DebugRoadLat = Vector3.Dot(transform.position - path.GetPoint(nearestIdx), rr);
             }
 
+            if (LaunchGrid.Rival(this, car)) return;   // on its mark: revs, a burnout, and his own reaction to GO
             if (!driving)
             {
                 float rolling = Mathf.Abs(car.forwardSpeed);
@@ -1587,7 +1614,10 @@ namespace PSXRacing
                 }
             }
 
-            throttle = Mathf.Min(throttle, TractionPedal(dt, speed));
+            throttle = Mathf.Min(throttle, Mathf.Min(TractionPedal(dt, speed), BendThrottle(speed)));
+            // RUNNING WIDE: off the throttle before the edge (AIDriver.Street.cs)
+            GatherUp(dt, speed, ref throttle, ref brake);
+            if (StreetRace) StreetTick(dt);
 
             // Closing on a car ahead: lift, and brake if the gap is going away
             // fast. Applied after the corner logic so it can only ever slow the
@@ -1600,8 +1630,10 @@ namespace PSXRacing
             // A DRIVER ERROR (PlanMistake): into this corner too fast and not
             // turning enough. Before the traffic brake, which still wins - a
             // mistake is a corner overcooked, not a car driven into another.
-            bool mistake = UpdateMistake(speed, bendSpeed, bendAtM);
-            if (mistake)
+            // (PSX_AI_ERRLOOK, AIDriver.Mistake.cs: the same error as a missed braking point; its pedals are its own)
+            bool mistake = ErrorLookOn ? DriverError(dt, speed, freeSpeed, bendSpeed, bendAtM, trafficBrake, throttleLift, ref steer, ref throttle, ref brake)
+                                       : UpdateMistake(speed, bendSpeed, bendAtM);
+            if (mistake && !ErrorLookOn)
             {
                 steer *= MistakeSteer;
                 brake = 0f;
@@ -1898,6 +1930,8 @@ namespace PSXRacing
             for (int pass = 0; pass < 6; pass++)
             {
                 float gapMax = PassQueueGapM + PassQueueGapS * mine + PassCarLenM;
+                // (to START one only: out already, a gap that was long enough does not become a queue as the closing speed grows)
+                if (StreetRace && !(passRb == target && passSide < 0)) gapMax = Mathf.Max(gapMax, StreetSlot(mine, headSpeed, headZ, wantRel));
                 float bestZ = float.PositiveInfinity, bestV = 0f, bestLat = headLat;
                 int n = ts != null ? ts.Obstacles.Count : 0;
                 int m = rm != null ? rm.allCars.Count : 0;
@@ -1923,7 +1957,7 @@ namespace PSXRacing
             // pulled out from a crawl only round a car that is standing for good (a wreck, a jam's stopped car)
             if (mine < PassMinMps && headSpeed > 1.5f) { why = "crawl"; return float.NaN; }
             // ITS TIME: the closing it has, plus what it gains, to a length and the air past the queue's head
-            float relDist = Mathf.Max(headZ, 0f) + PassCarLenM + PassReturnAirM + PassReturnAirS * mine;
+            float relDist = Mathf.Max(headZ, 0f) + PassCarLenM + PassReturnAir(mine);
             float v0 = Mathf.Max(mine - headSpeed, 0f);
             float vMax = Mathf.Max(wantRel, v0);
             if (vMax < 0.5f) { why = "nothing to gain"; return float.NaN; }
@@ -1931,7 +1965,9 @@ namespace PSXRacing
             // closing there is - 0.4 m/s2, the rival pulls too - and a traffic pass on the car's own pull less the faster
             // it goes; aimed at the given-up rival passes, the weave. Held back: the coordinator's 08:30 wrap-up left no
             // matrix for it.)
-            float accel = PassAccel;
+            bool street = StreetRace;
+            // (a street racer counts on what its car pulls here, not on 2 m/s2 at any speed; a rival being passed pulls too)
+            float accel = street && (target == null || target.GetComponent<CarController>() == null) ? StreetGain(mine) : PassAccel;
             if (RivalPullOn)
             {
                 bool rivalTarget = target != null && target.GetComponent<CarController>() != null;
@@ -1941,7 +1977,7 @@ namespace PSXRacing
             float t1 = (vMax - v0) / accel, d1 = v0 * t1 + 0.5f * accel * t1 * t1;
             if (d1 >= relDist) t = (-v0 + Mathf.Sqrt(v0 * v0 + 2f * accel * relDist)) / accel;
             else t = t1 + (relDist - d1) / vMax;
-            if (t > PassMaxS) { why = "long"; return float.NaN; }
+            if (t > PassMaxSecs) { why = "long"; return float.NaN; }
             float tOcc = t + PassSwingS;
             float vAvg = headSpeed + relDist / Mathf.Max(t, 0.1f);
             float runM = vAvg * tOcc;
@@ -1968,7 +2004,7 @@ namespace PSXRacing
                     {
                         // coming in the pass's line, or near enough it to move into it (PassLaneBufM); a car in an outer
                         // oncoming lane of a wide street is not met (it held every pass on North Tryon's four lanes)
-                        if (Mathf.Abs(lat - line) > half + MyHalfW + PassLaneBufM) continue;
+                        if (Mathf.Abs(lat - line) > half + MyHalfW + PassLaneBuf) continue;
                         float w = -along;
                         float mg = (ahead - runM - w * tOcc) / (vAvg + w);
                         if (mg < margin) { margin = mg; why = "oncoming"; }
@@ -1985,8 +2021,9 @@ namespace PSXRacing
             if (ts != null && ts.Level != TrafficLevels.None)
             {
                 float s = SightAhead(out string lim);
-                float w = DesignOncomingMps;
-                float mg = lim == "clear" ? (s - runM - w * tOcc) / (vAvg + w) : lim == "end" ? (s - runM) / Mathf.Max(vAvg, 1f)
+                float w = DesignOncomingMps * (street ? style.unseen : 1f);
+                // a street racer who sees the whole road ahead counts the cars that are on it (above), not one that is not
+                float mg = street && lim == "clear" ? float.PositiveInfinity : lim == "clear" ? (s - runM - w * tOcc) / (vAvg + w) : lim == "end" ? (s - runM) / Mathf.Max(vAvg, 1f)
                          // at the route's turn: done before it, and a car turning in from the side street at a turn's
                          // speed met no sooner (at the street's speed from there it held most passes on CltC2)
                          : lim == "junction" ? Mathf.Min((s - runM) / Mathf.Max(vAvg, 1f), (s - runM - JunctionInMps * tOcc) / (vAvg + JunctionInMps))
@@ -2007,7 +2044,7 @@ namespace PSXRacing
             // judged at most every PassJudgeEveryS for the same car (the answer moves slowly; the cost is per call)
             if (target == winTarget && committed == winCommitted && Time.time - winAt < PassJudgeEveryS) return winOk;
             float mg = PassMargin(target, z, theirSpeed, wantRel, line, out string why);
-            bool ok = !float.IsNaN(mg) && mg >= (committed ? PassKeepGapS : PassStartGapS);
+            bool ok = !float.IsNaN(mg) && mg >= (committed ? PassKeepGap : PassStartGap);
             if (!ok) Refuse(why);
             winTarget = target; winCommitted = committed; winAt = Time.time; winOk = ok;
             LastPassMargin = mg; LastPassWhy = why;
@@ -2341,7 +2378,8 @@ namespace PSXRacing
             bool windowRoad = PassWindowOn && twoWay != null && TwoWayHere(twoWay) && twoWay.Level != TrafficLevels.None && !OnDeck;
             if (windowRoad && float.IsNegativeInfinity(leftLimit) && Mathf.Abs(openLine) < 0.1f)
             {
-                float needSee = (Mathf.Max(car.forwardSpeed, 0f) + DesignOncomingMps) * (PassStartGapS + PassSwingS);
+                float needSee = (Mathf.Max(car.forwardSpeed, 0f) + DesignOncomingMps) * (PassStartGap + PassSwingS);
+                if (StreetRace) needSee = (Mathf.Max(car.forwardSpeed, 0f) + DesignOncomingMps * Mathf.Max(style.unseen, 0.3f)) * (PassStartGap + PassSwingS);
                 if (Time.time < passRetryAt || SightAhead(out _) < needSee) leftLimit = OwnLaneInnerM - lineOffset;
             }
             DebugLeftLimit = leftLimit;
@@ -2418,6 +2456,23 @@ namespace PSXRacing
                         throttleLift = Mathf.Max(throttleLift,
                             closeness * Mathf.Clamp01(closing / (held ? 4f : 8f)));
                     Why("racer", throttleLift, trafficBrake);
+                    // NOT INTO ITS TAIL (airace2, 12-25; RIVALS LEAVE ROOM): under RacerClosingMps the lift above is a sixth of the
+                    // gas and nothing brakes, so a rival held behind another racer rolled onto its bumper at 7 km/h, again and
+                    // again (15 taps on the player's car in one race of Little Switzerland). In line behind it, a metre of air
+                    // stays between them, and it closes up no faster than it can still take off.
+                    if (SideBySideOn && !OldRules && PlaceOn && !OnDeck && car.forwardSpeed > 3f &&
+                        Mathf.Abs(local.x) < HalfAcrossOf(other) + MyHalfW - 0.15f)
+                    {
+                        float air = local.z - TailTouchM - TailAirM;
+                        float over = closing - (air > 0f ? Mathf.Sqrt(2f * TailEaseMps2 * air) : -0.4f);
+                        if (over > 0f)
+                        {
+                            throttleLift = Mathf.Max(throttleLift, Mathf.Clamp01(0.4f + over));
+                            if (over > 0.5f) trafficBrake = Mathf.Max(trafficBrake, Mathf.Clamp(0.2f * over, 0.1f, 0.7f));
+                            TailKeptS += dt;
+                            Why("its tail", throttleLift, trafficBrake);
+                        }
+                    }
                 }
             }
 
@@ -2493,7 +2548,7 @@ namespace PSXRacing
                                 float hLine = hLat - HalfAcrossOf(o) - PassAir(want) - MyHalfW;
                                 bool committedH = passRb == o.Body && passSide < 0;
                                 ok = PassWindowOpen(o.Body, lh.z, o.forwardSpeed, want, hLine, committedH);
-                                if (!ok && committedH) passRetryAt = Time.time + PassRetryS;
+                                if (!ok && committedH) passRetryAt = Time.time + PassRetrySecs;
                             }
                             else ok = (countedPass == o.Body && float.IsNegativeInfinity(leftLimit)) || HeldPassOk(lh.z, want);   // oncoming near: the pass is given up (back to the lane)
                             if (ok) heldWant = want;
@@ -2550,7 +2605,9 @@ namespace PSXRacing
                     // Three seconds of closing, to 110 m: a rival closing at 22
                     // m/s on a car that then brake-checked it (a Braker, 70 m
                     // ahead) saw it 66 m out and hit it (Gillespie Gap, 2026-09-27).
-                    float look = Mathf.Clamp(AvoidLookM + Mathf.Max(closing, 0f) * 3.2f, AvoidLookM, LookFor(closing));
+                    // (street racers look past the car they are tucked behind: is the line beside it any freer?)
+                    float lookMin = StreetRace ? StreetLookMinM : AvoidLookM;
+                    float look = Mathf.Clamp(AvoidLookM + Mathf.Max(closing, 0f) * 3.2f, lookMin, Mathf.Max(lookMin, LookFor(closing)));
                     // From 6 m back: a car level with this one is part of the
                     // pass until it is behind (see ALONGSIDE below).
                     if (local.z < -6f || local.z > look) continue;
@@ -2662,7 +2719,7 @@ namespace PSXRacing
                             // comes to us while we go to it. Anything within
                             // the pass, meeting point included, blocks the line.
                             float meet = o.oncoming ? o.z * mySpeed / Mathf.Max(mySpeed + Mathf.Abs(o.closing - mySpeed), 1f) : o.z;
-                            if (meet > -3f && meet < passEnd + (o.oncoming ? 25f : 0f)) { if (TraceOn) clearWhy = "car:" + (o.rb != null ? o.rb.name : "?") + "@" + o.z.ToString("0"); return false; }
+                            if (meet > -3f && meet < passEnd + (o.oncoming ? 25f : 0f)) { clearWhy = TraceOn ? "car:" + (o.rb != null ? o.rb.name : "?") + "@" + o.z.ToString("0") : o.oncoming ? "oncoming car" : o.traffic ? "car" : "rival"; return false; }
                         }
                         return true;
                     }
@@ -2679,7 +2736,7 @@ namespace PSXRacing
                         float theirs = mySpeed - bo.closing;
                         winLeftNow = PassWindowOpen(bo.rb, bo.z, theirs, Mathf.Max(bo.want, lastFreeSpeed - theirs), left, committedB);
                         // a pass this car was swinging out for, given up: back in, and a wait before the next try
-                        if (!winLeftNow && committedB) passRetryAt = Time.time + PassRetryS;
+                        if (!winLeftNow && committedB) passRetryAt = Time.time + PassRetrySecs;
                         // (round 6) ROUND A STANDING CAR AT A CRAWL: the window above is for a pass at speed. Only once
                         // this car has been held behind it for RoundAfterS (the grid pulling away is not a queue).
                         if (RoundStandingOn && bo.rb != null && mySpeed < RoundMineMps &&
@@ -2722,10 +2779,41 @@ namespace PSXRacing
                     // The side already chosen for THIS car, while it is clear.
                     if (passRb != null && passRb == bo.rb && passSide != 0 && (passSide < 0 ? leftOk : rightOk))
                         pick = passSide < 0 ? left : right;
+                    else if (leftOk && rightOk && StreetRace && traffic != null)
+                        pick = LineWorth(traffic, left, myLat) - (overLeftNow ? 1f : 0f) >= LineWorth(traffic, right, myLat) ? left : right;
                     else if (leftOk && rightOk)
                         pick = Mathf.Abs(left - myLat) <= Mathf.Abs(right - myLat) + 0.5f ? left : right;
                     else if (leftOk) pick = left;
                     else if (rightOk) pick = right;
+                    // A LINE FURTHER OVER (street racers): both lines beside the car ahead are shut, by the car beside it on a
+                    // street of several lanes: past THAT one too, while the way across is clear. This side of the centre
+                    // line only; over it the pass window alone decides.
+                    if (float.IsNaN(pick) && !bo.oncoming && StreetRace && traffic != null)
+                    {
+                        float bestCost = float.PositiveInfinity;
+                        for (int i = 0; i < obs.Count; i++)
+                        {
+                            var o = obs[i];
+                            if (i == block || o.oncoming || o.z < -4f || o.z > passEnd) continue;
+                            for (int sd = -1; sd <= 1; sd += 2)
+                            {
+                                float ln = o.lat + sd * (o.half + air + myHalf);
+                                if (Mathf.Abs(ln - myLat) > FarMostM) continue;
+                                if (heldTwoWay && ln - myHalf < OverLineM) continue;
+                                if (ln < -tarmacEdge || ln > tarmacEdge || Mathf.Abs(ln - bo.lat) < bo.half + myHalf + air - 0.02f) continue;
+                                if (!Clear(ln) || !CrossingClear(myLat, ln, myHalf) || !ShoulderClear(ln, passEnd)) continue;
+                                float cost = -LineWorth(traffic, ln, myLat);
+                                if (!float.IsNaN(farLine) && Time.time < farUntil && Mathf.Abs(ln - farLine) < FarKeepM) cost -= 1f;
+                                if (cost >= bestCost) continue;
+                                bestCost = cost; pick = ln;
+                            }
+                        }
+                        if (!float.IsNaN(pick))
+                        {
+                            if (float.IsNaN(farLine) || Time.time > farUntil) FarLines++;
+                            farLine = pick; farUntil = Time.time + 0.6f;
+                        }
+                    }
                     if (!float.IsNaN(pick))
                     {
                         passApproved = overLeftNow && winLeftNow && pick == left;
@@ -2754,7 +2842,7 @@ namespace PSXRacing
                     // Time to be beside it versus time to reach it: if the
                     // move will not be made in time, brake for the gap too.
                     float gap = bo.z - 4.5f;
-                    float need = FollowGapM + Mathf.Max(mySpeed, 0f) * FollowTimeS;
+                    float need = FollowNeed(mySpeed);
                     float stopBrake = 0f;
                     if (bo.closing > 0.3f)
                     {
@@ -2762,7 +2850,7 @@ namespace PSXRacing
                         // Planned on two-thirds of the brakes: the car ahead may
                         // brake too, and a stop planned on all of them has none
                         // left for that.
-                        stopBrake = Mathf.Clamp01(bo.closing * bo.closing / (2f * room) / (BrakeDecelNow * FollowBrakeShare));
+                        stopBrake = Mathf.Clamp01(bo.closing * bo.closing / (2f * room) / (BrakeDecelNow * FollowShare));
                     }
                     if (!float.IsNaN(pick))
                     {
@@ -2795,7 +2883,7 @@ namespace PSXRacing
                         // all the way up to it (owner, 2026-11-02: "slow down
                         // during a race for no apparent reason").
                         float spare = tHit / Mathf.Max(tSide * 1.3f, 0.01f);
-                        throttleLift = Mathf.Max(throttleLift, Mathf.Clamp01(2f - spare) * 0.6f);
+                        throttleLift = Mathf.Max(throttleLift, (StreetRace ? Mathf.Clamp01((1.4f - spare) * 2.5f) : Mathf.Clamp01(2f - spare)) * 0.6f);
                         Why("pass-lift", throttleLift, trafficBrake);
                         // GOING BY CLOSE, GOING BY SLOWER: past a car with under
                         // a metre and a half between the sides, no faster than
@@ -2804,7 +2892,7 @@ namespace PSXRacing
                         // 33 m/s with 0.6 m planned, drifted half a metre on the
                         // way, and hit it (Gillespie Gap, the first runs).
                         float sideRoom = Mathf.Abs(pick - bo.lat) - bo.half - myHalf;
-                        float capClose = Mathf.Lerp(PassCloseMinMps, PassCloseMaxMps, Mathf.InverseLerp(PassRoomTightM, PassRoomEasyM, sideRoom));
+                        float capClose = Mathf.Lerp(CloseTight, CloseEasy, Mathf.InverseLerp(PassRoomTightM, PassRoomEasyM, sideRoom));
                         if (bo.closing > capClose)
                         {
                             float roomC = Mathf.Max(gap - 2f, 0.5f);
@@ -2826,9 +2914,15 @@ namespace PSXRacing
                     else
                     {
                         // Nowhere to go: follow it.
+                        DebugShutL = whyL; DebugShutR = whyR; DebugShutAt = Time.time; DebugShutOncoming = bo.oncoming;
                         wanted = Mathf.Clamp(myLat - lineOffset, -edge - lineOffset, edge - lineOffset);
-                        trafficBrake = Mathf.Max(trafficBrake, stopBrake);
-                        if (gap < need * 1.5f) throttleLift = 1f;
+                        trafficBrake = Mathf.Max(trafficBrake, StreetRace ? StreetStopBrake(stopBrake, gap, need, bo.closing) : stopBrake);
+                        if (StreetRace)
+                        {
+                            throttleLift = Mathf.Max(throttleLift, StreetFollowLift(gap, need, bo.closing));
+                            if (bo.traffic && !bo.oncoming) StreetHeld(bo.rb, gap, dt);
+                        }
+                        else if (gap < need * 1.5f) throttleLift = 1f;
                         Why("follow", throttleLift, trafficBrake);
                     }
                 }
@@ -2873,7 +2967,7 @@ namespace PSXRacing
                     if (leaving && tHitO > overlap / LateralRateMps * 1.3f) continue;
                     float roomO = Mathf.Max(gapO - 2f, 0.5f);
                     float need = Mathf.Clamp01(o.closing * o.closing / (2f * roomO) / BrakeDecelNow);
-                    if (need > 0.2f)
+                    if (need > (StreetRace ? style.brakeAt : 0.2f))
                     {
                         trafficBrake = Mathf.Max(trafficBrake, need);
                         throttleLift = 1f;
@@ -2973,7 +3067,7 @@ namespace PSXRacing
             }
 
             // SIDE BY SIDE (STARTSIDE 12-22): a rival level with this car keeps its room (SideBySide).
-            if (SideBySideOn && rm != null && !OnDeck)
+            if (SideBySideOn && !OldRules && PlaceOn && rm != null && !OnDeck)
                 SideBySide(rm, roadHalf, ref wanted, ref slew, ref throttleLift, ref trafficBrake, ref alongsideHold, ref alongsideZ);
             // And whatever asked for it, never over the line with something
             // coming: a pass already out there comes back at the traffic slew.
@@ -3078,7 +3172,7 @@ namespace PSXRacing
                     if (passLostT > 1f || cl.z > 80f)
                     {
                         PassesAborted++; countedPass = null; passLostT = 0f;
-                        if (PassWindowOn) passRetryAt = Mathf.Max(passRetryAt, Time.time + PassRetryS);
+                        if (PassWindowOn) passRetryAt = Mathf.Max(passRetryAt, Time.time + PassRetrySecs);
                         // for the harness: why it was given up (over the line: the window's last word)
                         string why = countedOver ? "over the line, " + (LastPassWhy ?? "?") : countedSide < 0 ? "left, own side" : "right";
                         AbortWhy.TryGetValue(why, out int k);
@@ -3107,6 +3201,12 @@ namespace PSXRacing
         /// <summary>For the harness: seconds this car's line was held off a rival beside it, and seconds it gave way.</summary>
         public float SideHeldS { get; private set; }
         public float SideGaveS { get; private set; }
+        /// <summary>Centre to centre (m) two racers touch nose to tail, the air kept behind another racer, and how hard that is
+        /// taken off (m/s2): gentle, a driver sitting in a slipstream.</summary>
+        const float TailTouchM = 4.4f, TailAirM = 1.0f, TailEaseMps2 = 2.5f;
+        /// <summary>For the harness: seconds spent keeping off another racer's tail.</summary>
+        public float TailKeptS { get; private set; }
+
         void SideBySide(RaceManager rm, float roadHalf, ref float wanted, ref float slew, ref float throttleLift, ref float trafficBrake,
                         ref bool alongsideHold, ref float alongsideZ)
         {
@@ -3117,6 +3217,7 @@ namespace PSXRacing
             float reach = 2f * CarHalfLenM + SideLevelM;
             // least and most this car's line may be, and the rival that says so
             float lo = float.NegativeInfinity, hi = float.PositiveInfinity, loZ = 0f, hiZ = 0f, loGap = 9f, hiGap = 9f;
+            CarController loCar = null, hiCar = null;
             var others = rm.allCars;
             for (int i = 0; i < others.Count; i++)
             {
@@ -3138,16 +3239,16 @@ namespace PSXRacing
                 if (side >= 0f)
                 {
                     float at = lat + Mathf.Clamp(drift, 0f, 1f) + h + air;
-                    if (at > lo) { lo = at; loZ = l.z; loGap = side - h; }
+                    if (at > lo) { lo = at; loZ = l.z; loGap = side - h; loCar = o; }
                 }
                 else
                 {
                     float at = lat + Mathf.Clamp(drift, -1f, 0f) - h - air;
-                    if (at < hi) { hi = at; hiZ = l.z; hiGap = -side - h; }
+                    if (at < hi) { hi = at; hiZ = l.z; hiGap = -side - h; hiCar = o; }
                 }
             }
             bool left = !float.IsNegativeInfinity(lo), right = !float.IsPositiveInfinity(hi);   // a rival on its left / right
-            if (!left && !right) return;
+            if (!left && !right) { leanT = Mathf.Max(0f, leanT - 2f * Time.fixedDeltaTime); leanGive = 0f; return; }
             float room = Mathf.Max(roadHalf - TarmacKeepM, 0.3f);
             float line = lineOffset + wanted, to;
             bool noRoom = false; float zOf = 0f, gap = 9f;
@@ -3169,6 +3270,7 @@ namespace PSXRacing
                 // the oncoming guard's business below: out left of a car, with something coming, it drops in behind
                 if (right && to < line) { alongsideHold = true; alongsideZ = hiZ; }
             }
+            Leaning(loGap < hiGap ? loCar : hiCar, Mathf.Min(loGap, hiGap), loGap < hiGap ? loZ : hiZ, hiGap <= loGap, left && right, me, room, v, ref wanted, ref slew, ref throttleLift);
             // NO ROOM for two: the car whose nose is behind (level: the one on the left) gives way, the harder the nearer.
             // The one in front keeps its foot in and its line.
             if (noRoom && v > DropBehindMinMps && (zOf > 0.4f || (zOf > -0.4f && right)))
@@ -3178,6 +3280,43 @@ namespace PSXRacing
                 SideGaveS += Time.fixedDeltaTime;
             }
         }
+        /// <summary>DOOR TO DOOR (12-25): the rule above lets the car in front keep its foot in, for the other one gives way - but the
+        /// player's car follows no rule, and a Supra leaned on it for 25 s at 90 mph, both noses level, until the scraping had it
+        /// out of the race. So a touch that lasts ends: between two rivals the one behind drops back after LeanS; beside a car
+        /// that does not give way this one does, nose ahead or not, after LeanPlayerS. It MOVES OVER, a foot or two, away from the
+        /// car it touches and never toward it or into a third one; only where the road has no room left for that does it ease off
+        /// the gas, and only until the two are apart. It stays in the race for the place.</summary>
+        const float LeanGapM = 0.15f, LeanS = 0.8f, LeanPlayerS = 1.6f, LeanGiveS = 1.4f, LeanOverM = 0.6f, LeanRoomM = 0.3f, LeanApartM = 0.35f;
+        float leanT, leanGive;
+        /// <summary>For the harness: touches that lasted and were ended this way.</summary>
+        public int LeansEnded { get; private set; }
+        void Leaning(CarController o, float gap, float z, bool onRight, bool both, float me, float room, float v, ref float wanted, ref float slew, ref float throttleLift)
+        {
+            float dt = Time.fixedDeltaTime;
+            bool touch = o != null && gap < LeanGapM && Mathf.Abs(z) < 2f * CarHalfLenM && v > DropBehindMinMps;
+            leanT = touch ? leanT + dt : Mathf.Max(0f, leanT - 2f * dt);
+            if (touch && leanGive <= 0f && leanT > LeanS)
+            {
+                var oa = o.GetComponent<AIDriver>();
+                bool itGives = oa != null && oa.enabled && oa.driving && !oa.Retired && !oa.OldRules;
+                bool behind = z > 0.3f || (z > -0.3f && onRight);   // (level: the one on the left, as above)
+                if (itGives ? behind : behind || leanT > LeanPlayerS) { leanGive = LeanGiveS; leanT = 0f; LeansEnded++; }
+            }
+            if (leanGive <= 0f) return;
+            leanGive -= dt;
+            if (gap > LeanApartM) { leanGive = 0f; return; }
+            float over = Mathf.Clamp(me + (onRight ? -LeanOverM : LeanOverM), -room, room);
+            bool canMove = !both && (onRight ? me - over : over - me) > LeanRoomM;
+            if (canMove)
+            {
+                float line = lineOffset + wanted;
+                wanted = (onRight ? Mathf.Min(line, over) : Mathf.Max(line, over)) - lineOffset;
+                slew = Mathf.Max(slew, AvoidSlew);
+            }
+            else throttleLift = 1f;
+            SideGaveS += dt;
+        }
+
         float passLostT;
         Rigidbody candPass, lastDone; int candSide; bool candHeld, candOncoming;
         bool candOver, countedOver; int countedSide;
@@ -3416,9 +3555,10 @@ namespace PSXRacing
             if (RoundStandingOn && speed < 1f) standHeld += dt; else standHeld = 0f;
             bool heldOut = RoundStandingOn && standHeld > RoundHeldMaxS;
             if (Retired) return;
-            if (stuckTimer > limit || wrongWayTimer > WrongWaySeconds || crawlTimer > CrawlSeconds || heldOut)
+            bool again = RejoinDue(speed, alignment, flipped);   // (AIDriver.Rejoin) it waits for a gap in what comes up the road
+            if (stuckTimer > limit || wrongWayTimer > WrongWaySeconds || crawlTimer > CrawlSeconds || heldOut || again)
             {
-                LastRecoveryWhy = stuckTimer > limit ? (pinned ? "pinned" : "stuck")
+                if (!again) LastRecoveryWhy = stuckTimer > limit ? (pinned ? "pinned" : "stuck")
                                 : wrongWayTimer > WrongWaySeconds ? "wrong way" : heldOut ? "held" : "crawling";
                 if (heldOut && LastRecoveryWhy == "held") RoundHeldRecoveries++;
                 standHeld = 0f;
@@ -3437,8 +3577,9 @@ namespace PSXRacing
                 // (the standing car is not the block on every tick: at the follow gap it flickers off, and a recovery on such
                 // a tick landed 8 m on, still behind it; the last one seen within 1.5 s counts)
                 float zb = !float.IsPositiveInfinity(standBlockZ) ? standBlockZ : Time.time - standSeenAt < 1.5f ? standSeenZ : float.PositiveInfinity;
-                RecoveryAheadM = RoundStandingOn && (heldOut || LastRecoveryWhy == "stuck" || LastRecoveryWhy == "crawling")
-                    ? (float.IsPositiveInfinity(zb) ? (heldOut ? 8f : 0f) : zb + 5f) : 0f;
+                bool held = heldOut || LastRecoveryWhy == "held";   // (also when it asks again after waiting for a gap: the clock is at 0 then)
+                RecoveryAheadM = RoundStandingOn && (held || LastRecoveryWhy == "stuck" || LastRecoveryWhy == "crawling")
+                    ? (float.IsPositiveInfinity(zb) ? (held ? 8f : 0f) : zb + 5f) : 0f;
                 RaceManager.Instance?.RespawnCar(car);
                 RecoveryAheadM = 0f;
             }

@@ -7,7 +7,7 @@
 // 1.5 = half way up the second), yz its half length and half width, w the plan's bearing (radians); COLOUR r the storey's height
 // (2.5 m + r * 1.5 m), g the number of storeys (x 255), b the deck's own number, a what this quad is (x 255): 0 the room behind an
 // opening, 1 the open top, 2 a face inside the entrance (floor, soffit), 3 a lamp's lens on the open top, 4 to 10 a drivable deck's own
-// faces (the slot DeckFloor, CityMeshes.DeckInside.cs).
+// faces (the slot DeckFloor, CityMeshes.DeckInside.cs), 12 its floor with the sheet, the oil, the rubber and the stalls' lines.
 //
 // _PSXDeckRoom (global): 1 the traced room, 0 the plain dark band of before (a phone; LAB "DECK INTERIORS" OLD).
 Shader "PSX/DeckRoom"
@@ -15,6 +15,8 @@ Shader "PSX/DeckRoom"
     Properties
     {
         _DrTex ("Surfaces: R wall, G ceiling, B floor, A column (grey = plain)", 2D) = "grey" {}
+        _DrFloor ("A drivable deck's floor: R slab, G oil, B rubber, A polish (tools/deck_floor_art.py)", 2D) = "grey" {}
+        _DrFloorOn ("The floor's sheet is there", Float) = 0
         _Color ("Tint", Color) = (1,1,1,1)
         [HideInInspector] _TileFade ("Tile fade mode", Float) = 0
     }
@@ -25,6 +27,7 @@ Shader "PSX/DeckRoom"
     CGINCLUDE
     CBUFFER_START(UnityPerMaterial)
         fixed4 _Color;
+        float _DrFloorOn;
         float _TileFade;
     CBUFFER_END
     ENDCG
@@ -46,6 +49,7 @@ Shader "PSX/DeckRoom"
             #include "PSXTone.cginc"
 
             sampler2D _DrTex;
+            sampler2D _DrFloor;
             float _PSXDeckRoom;
 
             float4 _PSXLightDir;    // xyz = direction TO light (world)
@@ -76,6 +80,7 @@ Shader "PSX/DeckRoom"
             #define DR_TUBE_COL    float3(1.00, 0.98, 0.84)   // a warm-white fluorescent tube (1999: no LED)
             #define DR_TUBE_LIGHT  0.75                       // what the tubes put on the deck, in the street lamps' units
             #define DR_TUBE_GLOW   0.85                       // the tube itself
+            #define DR_TUBE_SPEC   22.0                       // a tube against the floor it lights (thrown back by a polished slab)
             #define DR_POLE_COL    float3(1.00, 0.76, 0.48)   // the open top's poles: high-pressure sodium, half corrected
             #define DR_POLE_LIGHT  0.55
             #define DR_FLAT_NEAR   230.0                      // the room gives way to its mean between these, metres
@@ -122,6 +127,9 @@ Shader "PSX/DeckRoom"
                 o.plan = float3(v.uv.x, v.deck.x, v.uv.y);
                 o.deck = float4(v.deck.yz, cos(v.deck.w), sin(v.deck.w));
                 o.kind = float4(2.5 + v.color.r * 1.5, floor(v.color.g * 255.0 + 0.5), v.color.b, floor(v.color.a * 255.0 + 0.5));
+                // a kind there is no such face of (a mesh whose colours were lost reads 255): plain concrete by the way it faces, a storey of
+                // CityDecks.FloorM. Until PC142 it fell through to the hazard bar, and a whole deck was striped yellow and black.
+                if (o.kind.w > 12.5) o.kind = float4(3.05, 8.0, 0.5, v.normal.y > 0.5 ? 4.0 : v.normal.y < -0.5 ? 5.0 : 7.0);
                 float dist = length(o.wpos - _WorldSpaceCameraPos);
                 float fogT = saturate((dist - _PSXFogNear) / max(_PSXFogFar - _PSXFogNear, 1.0));
                 o.fog = pow(fogT, max(_PSXFogCurve, 1.0));
@@ -162,22 +170,26 @@ Shader "PSX/DeckRoom"
                 float tubes = saturate(_PSXNight * 1.35 - 0.05);
                 float3 lf = float3(L.x * cs.x + L.z * cs.y, L.y, -L.x * cs.y + L.z * cs.x);   // the way to the sun, the deck's frame
                 float3 col, glow = 0.0;
+                float3 dpx = ddx(i.plan) * float3(1.0, k.lh, 1.0), dpy = ddy(i.plan) * float3(1.0, k.lh, 1.0);
 
                 [branch] if (i.kind.w > 3.5)
                 {
-                    // A DRIVABLE DECK'S INSIDE (CityMeshes.DeckInside.cs): real faces. 4 floor, 5 ceiling, 6 column, 7 wall, 8 tube, 9 metal, 10 hazard bar
+                    // A DRIVABLE DECK'S INSIDE (CityMeshes.DeckInside.cs): real faces. 4 floor, 5 ceiling, 6 column, 7 wall, 8 tube, 9 metal, 10 hazard bar, 12 floor with its sheet
                     float w = px * eyeDist / max(abs(dot(N, V)), 0.05);
                     float3 nf = float3(N.x * cs.x + N.z * cs.y, N.y, -N.x * cs.y + N.z * cs.x);
                     float3 q = float3(p0.x, clamp(p0.y, 0.02, k.hc - 0.02), p0.z), alb;
-                    float key = storey * 7.0 + k.seed * 613.0, x0 = 0.8 - k.h.x;
-                    if (i.kind.w < 4.5) alb = DrAlbFloor(k, _DrTex, q, w, key, x0);
-                    else if (i.kind.w < 5.5) alb = float3(0.38, 0.375, 0.36) * lerp(1.0, DrLum(_DrTex, abs(nf.x) > 0.5 ? p0.zy : p0.xz, 3.0, float4(0, 1, 0, 0), w), 0.5);
-                    else if (i.kind.w < 6.5) alb = DrAlbColumn(_DrTex, p0, nf, w);
-                    else if (i.kind.w < 7.5) alb = DrAlbWall(_DrTex, p0, nf, w);
+                    float key = storey * 7.0 + k.seed * 613.0, x0 = 0.8 - k.h.x, shine = 0.0;
+                    bool side = abs(nf.x) > 0.5;
+                    if (i.kind.w > 11.5 && _DrFloorOn > 0.5) alb = DrFloorReal(k, _DrFloor, q, dpx.xz, dpy.xz, storey, shine);
+                    else if (i.kind.w < 4.5 || i.kind.w > 11.5) alb = DrAlbFloor(k, _DrTex, q, w, key, x0);
+                    else if (i.kind.w < 5.5) alb = float3(0.38, 0.375, 0.36) * lerp(1.0, side ? DrLumG(_DrTex, p0.zy, 3.0, float4(0, 1, 0, 0), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xz, 3.0, float4(0, 1, 0, 0), dpx.xz, dpy.xz), 0.5);
+                    else if (i.kind.w < 6.5) alb = DrColumnPaint(side ? DrLumG(_DrTex, p0.zy, 2.0, float4(0, 0, 0, 1), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xy, 2.0, float4(0, 0, 0, 1), dpx.xy, dpy.xy), p0, w);
+                    else if (i.kind.w < 7.5) alb = float3(0.36, 0.355, 0.34) * (side ? DrLumG(_DrTex, p0.zy, 3.0, float4(1, 0, 0, 0), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xy, 3.0, float4(1, 0, 0, 0), dpx.xy, dpy.xy));
                     else if (i.kind.w < 8.5) alb = float3(0.62, 0.62, 0.60);
                     else if (i.kind.w < 9.5) alb = float3(0.20, 0.205, 0.21) * DrLum(_DrTex, p0.xz + p0.yy, 3.0, float4(1, 0, 0, 0), w);
+                    else if (i.kind.w > 10.5) alb = float3(0.36, 0.355, 0.34) * DrLum(_DrTex, p0.xz + p0.yy, 3.0, float4(1, 0, 0, 0), w);
                     else alb = lerp(float3(0.58, 0.37, 0.035), float3(0.02, 0.02, 0.02), smoothstep(0.25 - w, 0.25 + w, abs(frac((p0.x + p0.z + p0.y) / 0.8) - 0.5)));
-                    float3 light;
+                    float3 light, spec = 0.0;
                     [branch] if (storey > k.levels - 1.5)
                     {
                         // the open top: the sky, the sun, its poles' lamps
@@ -200,9 +212,10 @@ Shader "PSX/DeckRoom"
                         }
                         light += DR_TUBE_COL * (DR_TUBE_LIGHT * on * DrTubeLight(k, q, nf, storey));
                         if (i.kind.w > 7.5 && i.kind.w < 8.5) glow = DR_TUBE_COL * (DR_TUBE_GLOW * on);
+                        if (shine > 0.0) spec = DR_TUBE_COL * (DR_TUBE_SPEC * on * DrTubeShine(k, q, nf, d, storey, shine));
                     }
                     light += PSXHeadlights(i.wpos, N);
-                    col = PSXTone(alb * _Color.rgb * light * expo);
+                    col = PSXTone((alb * _Color.rgb * light + spec) * expo);
                 }
                 else if (i.kind.w > 2.5)
                 {

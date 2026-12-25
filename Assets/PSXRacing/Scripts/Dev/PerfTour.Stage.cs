@@ -409,6 +409,7 @@ namespace PSXRacing
                     if (int.TryParse(ShotLink.Query(Request() ?? "", "traffic") ?? "", out int tl)) RaceHandoff.TrafficLevel = tl;
                 }
                 float l0 = Time.realtimeSinceStartup;
+                bool pedals = ShotLink.Query(Request() ?? "", "pedals") == "1"; if (pedals) PedalsBegin();   // (REVIEW 12-25) PerfTour.Pedals.cs
                 SceneGate.Load(scene);
                 car = null;
                 TrackPath path = null;
@@ -420,6 +421,7 @@ namespace PSXRacing
                     if (SceneManager.GetActiveScene().buildIndex != scene) continue;
                     var rm = RaceManager.Instance;
                     if (rm != null && !seeded) { seeded = true; FieldSeed(); }   // (cityai) &seed=N
+                    if (pedals) PedalsStep(id, rm);
                     var pin = FindFirstObjectByType<PlayerCarInput>();
                     path = FindFirstObjectByType<TrackPath>();
                     // (P0) every car on its road from the spawn through the countdown: the lowest seen

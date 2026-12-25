@@ -1017,6 +1017,7 @@ Shader "PSX/Lit"
             float _PSXRoomTexPx;        // its width (PSXGlobals.BindRooms): 256 Classic, 512 the Enhanced twin
             float _PSXRoomsOn;          // 1 = the sheet is bound and the rooms are on
             float _PSXFacInset;         // BUILDING PASS: 1 = punched windows set into the wall (PSX_FAC_INSET=0: flat)
+            float _PSXHDFrame;          // (relief 12-25, HDRelief.cs, LAB "hdrelief") 1 = every normal map the right way round, 0 = as it was
             float4 _PSXDistHaze;        // THE DISTANT HAZE: x amount (0 = off, the default), y start m, z 1/scale m
             float4 _PSXWinOccupancy;    // THE CLOCK'S WINDOWS (TimeOfDay.OccupancyFor): x offices' mean lit share, y home factor, z shop factor
             // ==== END NIGHT-LOOK PASS 5 ====
@@ -2030,6 +2031,8 @@ Shader "PSX/Lit"
             // Shopfronts take it too: a lit shop window is the goods in it.
             #define WIN_DETAIL_LO      0.50   // glow over a black texel, as a share of the flat glow
             #define WIN_DETAIL_HI      1.50   // glow over a white texel
+            #define WIN_HD_C04         2.00   // (street5) a lit window of the HD column against the old sheet's (the mean of "detail" over the lit
+            #define WIN_HD_C08         1.65   // panes): 1.10 / 0.54, 0.87 / 0.52; column 15 is brighter than the old one already (0.51, 0.36)
             // A LIT WINDOW IS A DIM LIGHT SOURCE (review, 2026-09-29): its
             // share of the emitter mask is scaled into the LOW band of the
             // alpha (0..WIN_EMIT). PSX/Lens's dirt only takes the band above
@@ -2965,7 +2968,7 @@ Shader "PSX/Lit"
                 // a facade column other than 7), and the gutter's own normal
                 float hdOff = 0.0, rbGutter = 0.0, gSide = 1.0, rbDayGain = 1.0;
                 // ROUND 3: a facade pixel on an HD column (its slice), and its glass mask
-                float facArr = 0.0, facGlassHD = 0.0, facSlice = 0.0;
+                float facArr = 0.0, facGlassHD = 0.0, facSlice = 0.0, facLitK = 1.0;
                 float2 gUV = float2(0.0, 0.0), gDx = float2(0.0, 0.0), gDy = float2(0.0, 0.0);
                 // (asphalt-1221) the road surface (PSXAsphalt.cginc); asphOn 0: everything as it was
                 float asphOn = 0.0;
@@ -3114,6 +3117,9 @@ Shader "PSX/Lit"
                     {
                         texF.rgb = _FacadeHDCol.SampleGrad(sampler_HDNormal, float3(hdUV, facSlice), hdDx, hdDy).rgb;
                         hdOff = 0.0;
+                        // (street5 12-25) the new sheets' glass is dark by day, as glass is, and the lit window takes its light from the
+                        // picture: brick flats would shine half as bright at night as today's. Their lit panes' mean over the old sheet's
+                        facLitK = facCol < 3.5 ? 1.0 : facCol < 4.5 ? WIN_HD_C04 : (facCol > 7.5 && facCol < 8.5) ? WIN_HD_C08 : 1.0;
                     }
                   #endif
                 }
@@ -4156,6 +4162,11 @@ Shader "PSX/Lit"
                     hdT = p1 * hdDx.x + p2 * hdDy.x;
                     hdB = p1 * hdDx.y + p2 * hdDy.y;
                     float hdInv = rsqrt(max(max(dot(hdT, hdT), dot(hdB, hdB)), 1e-20));
+                    // (relief 12-25) THE FRAME WAS MIRRORED. hdT is D x the slope of u, hdB D x the slope of v, with D = dot(dWx, p1): the
+                    // way round in which the picture is drawn. Unity draws into a texture, D is negative there, and both axes pointed
+                    // backwards: every bump was lit as a dent. Its sign taken out holds in a texture, on the screen, on every device, on a
+                    // mirrored uv and from behind.
+                    if (_PSXHDFrame > 0.5 && dot(dWx, p1) < 0.0) hdInv = -hdInv;
                     hdT *= hdInv; hdB *= hdInv;
                 }
                 float4 hdN4 = float4(0.5, 0.5, 1.0, 1.0); float hdAOs = 1.0, hdRs = 1.0;
@@ -4426,6 +4437,9 @@ Shader "PSX/Lit"
                         float3 nX = UnpackNormal(tex2Dgrad(_RockNrm, pX * s1, gXx * s1, gXy * s1));
                         float3 nZ = UnpackNormal(tex2Dgrad(_RockNrm, pZ * s1 + 0.37, gZx * s1, gZy * s1));
                         float sx = rkNw.x >= 0.0 ? 1.0 : -1.0, sz = rkNw.z >= 0.0 ? 1.0 : -1.0;
+                        // (relief 12-25) the planes are the world's own (pX, pZ are not turned with the face), so their relief is too: turned
+                        // with the face, the cuts that look west and north were lit mirrored along the road
+                        if (_PSXHDFrame > 0.5) { sx = 1.0; sz = -1.0; }
                         // plane x: tangent along z (flipped with the face), up y
                         float3 dX = float3(0.0, nX.y, nX.x * sx);
                         float3 dZ = float3(nZ.x * -sz, nZ.y, 0.0);
@@ -5060,15 +5074,21 @@ Shader "PSX/Lit"
                     glass = lerp(glass, 1.0, fstGlassW) * (1.0 - max(fstMetalW, fstStoneW));
                     metal = lerp(lerp(metal, 1.0, fstMetalW), 0.0, fstStoneW) * (1.0 - fstGlassW);
                     // ...and each pane its own tilt: its own piece of the sky
-                    float3 Np = N;
+                    float3 Nm = N;
+                  #ifdef PSX_HD
+                    // (street5 12-25) a pane is flat: at its rim the HD normal still leans with the frame's edge (60 degrees), and the sky in
+                    // that one texel was a jagged white line round every pane. The punched columns alone; the curtain walls as they were
+                    if (facArr > 0.5 && facCol > 2.5) Nm = Ngeo;
+                  #endif
+                    float3 Np = Nm;
                     {
-                        float3 tw = float3(N.z, 0.0, -N.x);
+                        float3 tw = float3(Nm.z, 0.0, -Nm.x);
                         float tl = dot(tw, tw);
                         tw = tl > 1e-6 ? tw * rsqrt(tl) : float3(1, 0, 0);
-                        Np = normalize(N + (tw * paneTilt.x + float3(0, paneTilt.y, 0)) * glass);
+                        Np = normalize(Nm + (tw * paneTilt.x + float3(0, paneTilt.y, 0)) * glass);
                     }
 
-                    float ndv = saturate(dot(N, V));
+                    float ndv = saturate(dot(Nm, V));
                     float fres = pow(1.0 - ndv, 5.0);
                     float3 Rf = reflect(-V, Np);
                     float3 env = FacadeEnv(Rf, PSXAdaptGain(), max(facYF, 0.0) * WIN_STOREY_M) * lerp(1.0, facAO, FST_AO_ENV);
@@ -5482,6 +5502,9 @@ Shader "PSX/Lit"
                                 * step(0.5, mPerU) * step(0.5, storeyM);
                     // (BLDGCLT 12-23) most flats have their curtains or blinds drawn: the picture's own, lit from behind
                     if (facHome > 0.5 && _PSXPaintLamp > 0.5) { roomK *= step(frac(hw * 53.7), 0.25); detail = 0.12 + 1.55 * sqrt(max(lumT, 0.0)); }
+                #ifdef PSX_HD
+                    detail *= facLitK;
+                #endif
                     float roomL = 1.0;
                     if (roomK > 0.001 && max(unitGlow.r, unitGlow.g) * cover > 1e-4)
                     {

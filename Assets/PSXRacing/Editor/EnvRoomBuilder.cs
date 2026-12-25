@@ -26,6 +26,8 @@ namespace PSXRacing.EditorTools
         public class Plan
         {
             public string name, pack;
+            /// <summary>Whose street stands outside (Own/street_X_noon.png ...), when not a street of its own.</summary>
+            public string street;
             public GameObject root;
             public EnvRoom room;
             public float texelsPerMetre = 34f, lampAtCar = 0.5f;
@@ -33,9 +35,17 @@ namespace PSXRacing.EditorTools
             public HashSet<string> big = new HashSet<string>();
             /// <summary>Pack materials that get a picture of ours for the pack's (a wall painted white): material name, picture under Own.</summary>
             public readonly Dictionary<string, string> repaint = new Dictionary<string, string>();
+            /// <summary>Drawn plain in the picture the paint mirrors: names that begin so. A roof deck's ribs drew rings like a map's contour lines in
+            /// every hood under it.</summary>
+            public string plainInMirror;
             /// <summary>A last word on a material of the room, by its pack name.</summary>
             public System.Action<Material> tune;
             public readonly List<Light> lamps = new List<Light>();
+            /// <summary>Lit only while the day is baked: the sky in a window the shell keeps shut.</summary>
+            public readonly List<Light> dayLamps = new List<Light>();
+            /// <summary>What no camera of the pages can see is left out of the saved room (<see cref="LeaveOut"/>). Not for a room with windows: the
+            /// picture its paint mirrors is taken again when the street outside changes, and wants every wall.</summary>
+            public bool leaveOut;
             /// <summary>Standing there for the bake only: the pieces are thin and end where they meet, and the white sky came in at every seam.</summary>
             public readonly List<GameObject> blocks = new List<GameObject>();
 
@@ -223,10 +233,19 @@ namespace PSXRacing.EditorTools
                 foreach (var m in rs.Select(r => r.sharedMaterial).Where(m => m != null && m.shader.name == "PSX/Room").Distinct())
                 {
                     string keep = m.name;
+                    // (a finished room's materials are "<room> <plan's name>", then "floor" for what the mirror leaves out and the light map's number)
                     if (keep.StartsWith(name + " ")) m.name = keep.Substring(name.Length + 1);
+                    m.name = System.Text.RegularExpressions.Regex.Replace(m.name, @"( floor)?( \d+)?$", "");
                     plan.tune?.Invoke(m);
                     m.name = keep; EditorUtility.SetDirty(m); tuned++;
                 }
+                var was = go.GetComponent<EnvRoom>();
+                was.streetTurn = plan.room.streetTurn; was.streetBack = plan.room.streetBack; was.outLamp = plan.room.outLamp; was.outRow = plan.room.outRow;
+                was.outLampCol = plan.room.outLampCol; was.outGround = plan.room.outGround; was.outGroundY = plan.room.outGroundY;
+                was.streetSet = Streets(plan.street ?? name.ToLowerInvariant()); was.street = null;
+                // (the lot is the street's own now: PSX/RoomSky)
+                foreach (var r in rs.Where(r => IsOutside(r.sharedMaterial)).ToArray()) { was.floors = was.floors.Where(f => f != r).ToArray(); Object.DestroyImmediate(r.gameObject); }
+                rs = go.GetComponentsInChildren<MeshRenderer>(true);
                 int bars = 0;
                 if (name == "Showroom")
                 {
@@ -293,6 +312,8 @@ namespace PSXRacing.EditorTools
                 string at = AssetDatabase.GUIDToAssetPath(g);
                 var all = new SortedSet<string>(AssetDatabase.GetDependencies(at, true).Where(d =>
                     d.StartsWith("Assets/StoreAssets/") || d.StartsWith(Built + "/") || d.StartsWith(Res + "/")).Where(d => !d.EndsWith(".cs") && !d.EndsWith(".shader")));
+                // (its street is read by name)
+                foreach (var f in Directory.GetFiles(Res, $"street_{AssetDatabase.LoadAssetAtPath<GameObject>(at).GetComponent<EnvRoom>().streetSet}_*.png")) all.Add(f.Replace('\\', '/'));
                 File.WriteAllLines($"{Built}/needs_{Path.GetFileNameWithoutExtension(at)}.txt", all);
             }
         }
@@ -319,9 +340,7 @@ namespace PSXRacing.EditorTools
             plan.room = plan.root.AddComponent<EnvRoom>();
             plan.room.room = name;
             plan.room.panoShader = Shader.Find("Hidden/PSX/RoomPano");
-            plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street($"street_{name.ToLowerInvariant()}_{h}")).ToArray();
-            if (plan.room.street.Any(t => t == null)) plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street("street_" + h)).ToArray();
-            if (plan.room.street.Any(t => t == null)) { Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside"); plan.room.street = null; }
+            plan.room.streetSet = Streets(plan.street ?? name.ToLowerInvariant());
             Fill(plan);
             Imports(plan);
             Dress(plan);
@@ -352,7 +371,7 @@ namespace PSXRacing.EditorTools
             var set = new LightingSettings
             {
                 name = "RoomBake", bakedGI = true, realtimeGI = false, lightmapper = LightingSettings.Lightmapper.ProgressiveCPU,
-                lightmapResolution = Draft ? 12f : plan.texelsPerMetre * (Fine ? 1f : 0.7f), lightmapPadding = 4, lightmapMaxSize = Draft ? 1024 : 2048,
+                lightmapResolution = Draft ? Mathf.Min(12f, plan.texelsPerMetre * 0.6f) : plan.texelsPerMetre * (Fine ? 1f : 0.7f), lightmapPadding = 4, lightmapMaxSize = Draft ? 1024 : 2048,
                 directSampleCount = Draft ? 16 : Fine ? 64 : 32, indirectSampleCount = Draft ? 96 : Fine ? 512 : 256, environmentSampleCount = Draft ? 96 : Fine ? 768 : 256,
                 maxBounces = 5, minBounces = 2, directionalityMode = LightmapsMode.NonDirectional, prioritizeView = false,
                 filteringMode = LightingSettings.FilterMode.Auto, ao = false, lightmapCompression = LightmapCompression.None,
@@ -363,14 +382,20 @@ namespace PSXRacing.EditorTools
             RenderSettings.fog = false;
 
             RenderSettings.ambientLight = Color.white;
-            foreach (var l in plan.lamps) l.enabled = false;
+            foreach (var l in plan.lamps) l.enabled = plan.dayLamps.Contains(l);
+            // (a room without a window gets nothing from the sky: that bake only has to lay the pieces out like the next one)
+            bool shut = plan.room.wins == null || plan.room.wins.Length == 0;
+            var fine = (set.directSampleCount, set.indirectSampleCount, set.environmentSampleCount, set.maxBounces);
+            if (shut) { set.directSampleCount = 1; set.indirectSampleCount = 8; set.environmentSampleCount = 8; set.minBounces = 1; set.maxBounces = 1; }
             var day = Bake(rs, dir, "day", out var dayAt);
+            if (shut) { (set.directSampleCount, set.indirectSampleCount, set.environmentSampleCount, set.maxBounces) = fine; set.minBounces = 2; }
             RenderSettings.ambientLight = Color.black;
-            foreach (var l in plan.lamps) l.enabled = true;
+            foreach (var l in plan.lamps) l.enabled = !plan.dayLamps.Contains(l);
             var lamp = Bake(rs, dir, "lamp", out var lampAt);
             int moved = 0;
             foreach (var r in rs) if (!Skip(r) && (dayAt[r].index != lampAt[r].index || (dayAt[r].st - lampAt[r].st).sqrMagnitude > 1e-8f)) moved++;
             if (moved > 0) throw new System.Exception($"the two bakes laid {moved} pieces out differently");
+            OneSheet(day, lamp, dayAt);
             Debug.Log($"[EnvRooms] {name} baked, {day.Count} map(s), {(System.DateTime.Now - t0).TotalMinutes:F1} min");
 
             foreach (var g in plan.blocks) Object.DestroyImmediate(g);
@@ -380,6 +405,7 @@ namespace PSXRacing.EditorTools
             // ---- the panoramas: pictures, so they want the graphics card (the bake does not: run Build with -nographics, then Panos) ----
             bool card = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
             if (card) Panoramas(plan, made, dir);
+            if (plan.leaveOut) LeaveOut(made);
             string path = $"{Res}/{name}.prefab";
             PrefabUtility.SaveAsPrefabAsset(made.gameObject, path);
             AssetDatabase.SaveAssets();
@@ -388,20 +414,99 @@ namespace PSXRacing.EditorTools
             Debug.Log($"[EnvRooms] {name} BUILT in {(System.DateTime.Now - t0).TotalMinutes:F1} min");
         }
 
-        static Texture2D Street(string png)
+        /// <summary>
+        /// Leaves out every triangle no camera of the pages can see. The camera stands still on one line behind the car (CarViewer.PlaceRoomCamera)
+        /// and the car turns, so the far side of a parked car, the backs of the columns and all that lies behind the camera are never drawn; the
+        /// floor's mirror looks from the same places under the floor. Done last: the light and the picture the paint mirrors had all of it.
+        /// </summary>
+        static void LeaveOut(EnvRoom room)
         {
-            string path = $"{OwnArt}/{png}.png";
-            if (!(AssetImporter.GetAtPath(path) is TextureImporter ti)) return null;
-            if (ti.maxTextureSize != 4096 || ti.wrapMode != TextureWrapMode.Clamp || !ti.alphaIsTransparency)
+            const float Side = 50f;   // (the widest stage sees 37 degrees to each side)
+            var turn = Quaternion.Euler(room.camPitch, room.camYaw, 0f); var flat = Quaternion.Euler(0f, room.camYaw, 0f) * Vector3.forward;
+            var eyes = new List<Vector3>();
+            foreach (float d in new[] { 3f, 5f, 7f, room.camBack }) foreach (float h in new[] { 0.45f, 1.1f })
+            { var e = Vector3.up * h + turn * new Vector3(0f, 0f, -d); eyes.Add(e); eyes.Add(new Vector3(e.x, -e.y, e.z)); }
+            long before = 0, after = 0;
+            foreach (var r in room.GetComponentsInChildren<MeshRenderer>())
             {
+                var m = r.GetComponent<MeshFilter>().sharedMesh; var mat = r.sharedMaterial;
+                var tri = m.triangles; before += tri.Length / 3;
+                if (IsSky(mat) || IsGlass(mat) || (mat.HasProperty("_Cull") && mat.GetFloat("_Cull") < 0.5f)) { after += tri.Length / 3; continue; }
+                var v = m.vertices; var keep = new List<int>(tri.Length);
+                for (int i = 0; i + 2 < tri.Length; i += 3)
+                {
+                    Vector3 a = v[tri[i]], b = v[tri[i + 1]], c = v[tri[i + 2]], n = Vector3.Cross(b - a, c - a).normalized, mid = (a + b + c) / 3f;
+                    bool seen = false;
+                    foreach (var e in eyes)
+                    {
+                        if (Vector3.Dot(n, (e - mid).normalized) < -0.03f && Vector3.Dot(n, (e - a).normalized) < -0.03f) continue;
+                        // beside or behind the view with all three corners on one side of it
+                        bool In(Vector3 p) { var q = p - e; q.y = 0f; return Vector3.Angle(flat, q) < Side; }
+                        float Which(Vector3 p) { var q = p - e; return Mathf.Sign(flat.z * q.x - flat.x * q.z); }
+                        if (In(a) || In(b) || In(c) || In(mid) || Which(a) != Which(b) || Which(b) != Which(c)) { seen = true; break; }
+                    }
+                    if (seen) { keep.Add(tri[i]); keep.Add(tri[i + 1]); keep.Add(tri[i + 2]); }
+                }
+                if (keep.Count == 0) { Object.DestroyImmediate(r.gameObject); continue; }
+                after += keep.Count / 3;
+                if (keep.Count == tri.Length) continue;
+                m.SetTriangles(keep, 0); MeshUtility.Optimize(m); m.RecalculateBounds(); EditorUtility.SetDirty(m);
+            }
+            room.floors = room.floors.Where(f => f != null).ToArray();
+            Debug.Log($"[EnvRooms] {room.room}: {before - after} of {before} triangles no camera sees, left out");
+        }
+
+        /// <summary>The street's pictures as a build reads them (Resources/EnvRooms/street_[set]_[season]_[hour]), from the ones staged in Own: a
+        /// set of the room's own, or "main", every other room's.</summary>
+        static string Streets(string set)
+        {
+            // (Unity does not look into a folder whose name ends in ~: the pictures are imported once, as the build's own copies)
+            string src = Directory.Exists(OwnArt + "/street~") ? OwnArt + "/street~" : OwnArt;
+            if (!File.Exists($"{src}/street_{set}_fall_noon.png")) set = "main";
+            Folder(Res);
+            var all = Directory.GetFiles(src, $"street_{set}_*.png").Select(f => (from: f, to: $"{Res}/{Path.GetFileName(f)}")).ToArray();
+            if (all.Length == 0) { Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside"); return set; }
+            bool Right(string to) => AssetImporter.GetAtPath(to) is TextureImporter t && t.maxTextureSize == 4096 && t.wrapMode == TextureWrapMode.Clamp && t.alphaIsTransparency && !t.mipmapEnabled;
+            void Set(string to)
+            {
+                if (!(AssetImporter.GetAtPath(to) is TextureImporter ti)) return;
                 ti.maxTextureSize = 4096; ti.wrapMode = TextureWrapMode.Clamp; ti.alphaIsTransparency = true; ti.mipmapEnabled = false;
                 var phone = ti.GetPlatformTextureSettings("Android"); phone.overridden = true; phone.maxTextureSize = 1024; phone.format = TextureImporterFormat.ASTC_6x6; ti.SetPlatformTextureSettings(phone);
                 ti.npotScale = TextureImporterNPOTScale.None; ti.textureCompression = TextureImporterCompression.Compressed;
                 ti.SaveAndReimport();
             }
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            bool Same((string from, string to) f) => File.Exists(f.to) && new FileInfo(f.to).Length == new FileInfo(f.from).Length && File.ReadAllBytes(f.to).SequenceEqual(File.ReadAllBytes(f.from));
+            var work = all.Where(f => !Same(f) || !Right(f.to)).ToList();
+            if (work.Count > 0)
+            {
+                // One picture is set up by hand; the others are laid beside a copy of its settings and come in together, once each (one at a
+                // time, twice each, they took ten minutes on a busy machine).
+                string like = all.Select(f => f.to).FirstOrDefault(to => Right(to));
+                if (like == null)
+                {
+                    like = work[0].to; File.Copy(work[0].from, like, true); AssetDatabase.ImportAsset(like); Set(like); work.RemoveAt(0);
+                }
+                string pattern = File.ReadAllText(like + ".meta");
+                var id = new System.Text.RegularExpressions.Regex(@"(?m)^guid: [0-9a-f]{32}");
+                AssetDatabase.StartAssetEditing();
+                try
+                {
+                    foreach (var (from, to) in work)
+                    {
+                        string guid = File.Exists(to + ".meta") ? id.Match(File.ReadAllText(to + ".meta")).Value : "";
+                        if (guid == "") guid = "guid: " + System.Guid.NewGuid().ToString("N");
+                        File.Copy(from, to, true); File.WriteAllText(to + ".meta", id.Replace(pattern, guid, 1));
+                        AssetDatabase.ImportAsset(to, ImportAssetOptions.ForceUpdate);
+                    }
+                }
+                finally { AssetDatabase.StopAssetEditing(); }
+                foreach (var f in work) if (!Right(f.to)) { Debug.LogWarning($"[EnvRooms] {f.to} did not take its settings with it: set by hand"); Set(f.to); }
+            }
+            Debug.Log($"[EnvRooms] street '{set}': {all.Length} pictures, {work.Count} brought in together");
+            return set;
         }
 
+        static bool IsOutside(Material m) => m != null && m.HasProperty("_Outside") && m.GetFloat("_Outside") > 0.5f;
         static bool IsGlass(Material m) => m != null && (m.name.StartsWith("Glass") || m.shader.name == "PSX/RoomGlass");
         static bool IsSky(Material m) => m != null && m.shader.name == "PSX/RoomSky";
         static bool Skip(MeshRenderer r) => r.sharedMaterials.All(m => IsGlass(m) || IsSky(m));
@@ -415,27 +520,32 @@ namespace PSXRacing.EditorTools
                 var p = mf.sharedMesh != null ? AssetDatabase.GetAssetPath(mf.sharedMesh) : null;
                 if (!string.IsNullOrEmpty(p) && p.StartsWith(Pack)) meshes.Add(p);
             }
-            foreach (var p in meshes)
-                if (AssetImporter.GetAtPath(p) is ModelImporter mi && (!mi.isReadable || !mi.generateSecondaryUV))
-                {
-                    mi.isReadable = true; mi.generateSecondaryUV = true;
-                    mi.secondaryUVMarginMethod = ModelImporterSecondaryUVMarginMethod.Calculate;
-                    mi.secondaryUVMinLightmapResolution = 30f;
-                    mi.SaveAndReimport();
-                }
             var mats = new HashSet<Material>(plan.root.GetComponentsInChildren<MeshRenderer>().SelectMany(r => r.sharedMaterials).Where(m => m != null));
             int n = 0;
-            foreach (var m in mats)
-                foreach (var id in new[] { "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap" })
-                {
-                    var t = m.HasProperty(id) ? m.GetTexture(id) : null;
-                    var p = t != null ? AssetDatabase.GetAssetPath(t) : null;
-                    if (string.IsNullOrEmpty(p) || !p.StartsWith(Pack) || !(AssetImporter.GetAtPath(p) is TextureImporter ti)) continue;
-                    int want = plan.big.Contains(m.name) ? 1024 : id == "_OcclusionMap" || id == "_MetallicGlossMap" ? 256 : 512;
-                    if (ti.maxTextureSize == want && ti.textureCompression == TextureImporterCompression.Compressed) continue;
-                    ti.maxTextureSize = want; ti.textureCompression = TextureImporterCompression.Compressed; ti.crunchedCompression = false;
-                    ti.anisoLevel = 8; ti.SaveAndReimport(); n++;
-                }
+            AssetDatabase.StartAssetEditing();   // (every setting first, then one import for all of them)
+            try
+            {
+                foreach (var p in meshes)
+                    if (AssetImporter.GetAtPath(p) is ModelImporter mi && (!mi.isReadable || !mi.generateSecondaryUV))
+                    {
+                        mi.isReadable = true; mi.generateSecondaryUV = true;
+                        mi.secondaryUVMarginMethod = ModelImporterSecondaryUVMarginMethod.Calculate;
+                        mi.secondaryUVMinLightmapResolution = 30f;
+                        mi.SaveAndReimport();
+                    }
+                foreach (var m in mats)
+                    foreach (var id in new[] { "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap" })
+                    {
+                        var t = m.HasProperty(id) ? m.GetTexture(id) : null;
+                        var p = t != null ? AssetDatabase.GetAssetPath(t) : null;
+                        if (string.IsNullOrEmpty(p) || !p.StartsWith(Pack) || !(AssetImporter.GetAtPath(p) is TextureImporter ti)) continue;
+                        int want = plan.big.Contains(m.name) ? 1024 : id == "_OcclusionMap" || id == "_MetallicGlossMap" ? 256 : 512;
+                        if (ti.maxTextureSize == want && ti.textureCompression == TextureImporterCompression.Compressed) continue;
+                        ti.maxTextureSize = want; ti.textureCompression = TextureImporterCompression.Compressed; ti.crunchedCompression = false;
+                        ti.anisoLevel = 8; ti.SaveAndReimport(); n++;
+                    }
+            }
+            finally { AssetDatabase.StopAssetEditing(); }
             Debug.Log($"[EnvRooms] {plan.name}: {meshes.Count} meshes, {mats.Count} materials, {n} maps resized");
         }
 
@@ -536,6 +646,30 @@ namespace PSXRacing.EditorTools
             return list;
         }
 
+        /// <summary>The lightmapper fills several small maps where one would do, and every material that has pieces in two of them is drawn twice:
+        /// they are laid side by side as one.</summary>
+        static void OneSheet(List<Map> day, List<Map> lamp, Dictionary<MeshRenderer, Seat> seats)
+        {
+            int n = day.Count, w = day.Sum(m => m.w), h = day.Max(m => m.h);
+            if (n < 2 || w > 4096 || lamp.Count != n) return;
+            for (int i = 0; i < n; i++) if (lamp[i].w != day[i].w || lamp[i].h != day[i].h) return;
+            var x0 = new int[n]; for (int i = 1; i < n; i++) x0[i] = x0[i - 1] + day[i - 1].w;
+            var sizes = day.Select(m => (m.w, m.h)).ToArray();
+            foreach (var list in new[] { day, lamp })
+            {
+                var px = new Color[w * h];
+                for (int i = 0; i < n; i++) for (int y = 0; y < list[i].h; y++) System.Array.Copy(list[i].px, y * list[i].w, px, y * w + x0[i], list[i].w);
+                list.Clear(); list.Add(new Map { px = px, w = w, h = h });
+            }
+            foreach (var r in seats.Keys.ToArray())
+            {
+                var s = seats[r]; if (s.index < 0 || s.index >= n) continue;
+                float kx = (float)sizes[s.index].w / w, ky = (float)sizes[s.index].h / h;
+                seats[r] = new Seat { index = 0, st = new Vector4(s.st.x * kx, s.st.y * ky, s.st.z * kx + (float)x0[s.index] / w, s.st.w * ky) };
+            }
+            Debug.Log($"[EnvRooms] {n} light maps laid side by side: one of {w}x{h}");
+        }
+
         /// <summary>sqrt(light / range), 8 bits a channel, read as plain numbers.</summary>
         static Texture2D Store(string path, Color[] px, int w, int h, float range, bool repeatU, int maxSize = 4096)
         {
@@ -599,7 +733,7 @@ namespace PSXRacing.EditorTools
                 for (int s = 0; s < mesh.subMeshCount; s++)
                 {
                     var mat = r.sharedMaterials[Mathf.Min(s, r.sharedMaterials.Length - 1)];
-                    if (mat == null) continue;
+                    if (mat == null || IsOutside(mat)) continue;   // (the lot gave the bake its light; PSX/RoomSky draws it)
                     bool glass = IsGlass(mat), sky = IsSky(mat);
                     int map = glass || sky || seat.index < 0 || seat.index >= day.Count ? -1 : seat.index;
                     var key = (mat, map, isFloor);
@@ -692,14 +826,17 @@ namespace PSXRacing.EditorTools
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             Material sky = room.sky != null ? room.sky.sharedMaterial : null;
             if (sky != null) { sky.SetFloat("_SkyOn", 0f); sky.SetColor("_SkyTop", Color.white); sky.SetColor("_SkyHor", Color.white); sky.SetVector("_SkyMul", Vector4.one); sky.SetColor("_Trees", new Color(0.12f, 0.12f, 0.12f)); sky.SetFloat("_Lights", 0f); }
-            bool street = sky != null && room.street != null && room.street.Length == 4 && room.street[1] != null;
+            var noon = sky != null ? room.StreetPic(1, (int)Season.Summer) : null;
+            bool street = noon != null;
             if (street)
             {
-                sky.SetTexture("_StreetTex", room.street[1]);
+                sky.SetTexture("_StreetTex", noon);
                 sky.SetVector("_StreetAt", new Vector4(room.StreetMiddle, 360f / room.streetSpan.x, room.streetSpan.y / 180f, 180f / (room.streetSpan.z - room.streetSpan.y)));
             }
             Shader.SetGlobalFloat("_PSXEnvOn", 0f); Shader.SetGlobalFloat("_PSXEmitWrite", 0f); Shader.SetGlobalFloat("_PSXToneOn", 0f);
             room.Push(0f, Vector3.zero);
+            room.Outside(0f);   // (the mirrored picture weighs its lamps by day too: the ones outside burn only at night)
+            var plain = Plain(plan, room);
             Shader.SetGlobalFloat("_RoomPanoGain", 1f);
             EnvRoom.MirrorOn(null);
             Shader.SetGlobalVector("_RoomSunCol", Vector4.zero);
@@ -751,7 +888,8 @@ namespace PSXRacing.EditorTools
                 px[which] = o;
             }
             Object.DestroyImmediate(cgo);
-            if (street) sky.SetVector("_StreetMul", Vector4.zero);
+            if (street) { sky.SetVector("_StreetMul", Vector4.zero); sky.SetTexture("_StreetTex", null); }
+            foreach (var back in plain) back();
             Shader.SetGlobalFloat("_RoomRaw", 0f);
 
             room.dayAt = Spot(px[0], W, H);
@@ -781,6 +919,30 @@ namespace PSXRacing.EditorTools
             room.panoLamp = Store($"{dir}/{plan.name}_panolamp.png", px[1], W, H, bR, true);
             room.panoRange = new Vector2(a, bR);
             Debug.Log($"[EnvRooms] {plan.name} car's spot by day: key {room.dayAt.key} from {room.dayAt.dir} side {room.dayAt.side} up {room.dayAt.up}; lamps x{k0:F3}: key {l.key} from {l.dir} side {l.side} up {l.up}, floor under it {floorLamp}, faces x{gain:F1}; ranges {a:F2} {bR:F2}");
+        }
+
+        /// <summary>The plan's ribbed surfaces in one colour, the middle one of their picture, for the mirrored picture; gives what puts them back.</summary>
+        static List<System.Action> Plain(Plan plan, EnvRoom room)
+        {
+            var back = new List<System.Action>();
+            if (string.IsNullOrEmpty(plan.plainInMirror)) return back;
+            foreach (var m in room.GetComponentsInChildren<MeshRenderer>(true).SelectMany(r => r.sharedMaterials).Where(m => m != null && m.shader.name == "PSX/Room").Distinct())
+            {
+                string n = m.name.StartsWith(plan.name + " ") ? m.name.Substring(plan.name.Length + 1) : m.name;
+                if (!n.StartsWith(plan.plainInMirror) || m.GetTexture("_MainTex") == null) continue;
+                var tex = m.GetTexture("_MainTex"); var col = m.GetColor("_Color"); float bump = m.GetFloat("_BumpScale");
+                var rt = RenderTexture.GetTemporary(256, 256, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+                Graphics.Blit(tex, rt);
+                var t = new Texture2D(256, 256, TextureFormat.RGBAFloat, false, true);
+                RenderTexture.active = rt; t.ReadPixels(new Rect(0, 0, 256, 256), 0, 0); t.Apply(); RenderTexture.active = null;
+                var sum = Vector3.zero; var px = t.GetPixels(); foreach (var c in px) sum += new Vector3(c.r, c.g, c.b);
+                sum /= px.Length; Object.DestroyImmediate(t); RenderTexture.ReleaseTemporary(rt);
+                var l = col.linear;
+                m.SetTexture("_MainTex", null); m.SetFloat("_BumpScale", 0f); m.SetColor("_Color", new Color(l.r * sum.x, l.g * sum.y, l.b * sum.z, 1f).gamma);
+                back.Add(() => { m.SetTexture("_MainTex", tex); m.SetFloat("_BumpScale", bump); m.SetColor("_Color", col); });
+                Debug.Log($"[EnvRooms] {n} plain in the mirror picture: {sum}");
+            }
+            return back;
         }
 
         /// <summary>What the lamps' light map gives the floor round the car's spot.</summary>

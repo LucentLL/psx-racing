@@ -17,12 +17,17 @@ namespace PSXRacing.EditorTools
     /// off the path), RECOVERED (the AI's own stuck recovery). Lap times are
     /// the result part 2's time trial starts from.
     ///
-    /// PSX_DECK_IDS="way,way,..." the decks to lap (default three of the
-    /// whitelist); PSX_DECK_SHOTS=way photographs that deck's five views (street
+    /// PSX_DECK_IDS="way,way,..." the decks to lap (default: every listed
+    /// one); PSX_DECK_SHOTS=way photographs that deck's five views (street
     /// facade, driver's eye at the entrance, inside a level, the ramp, the roof)
     /// into Screenshots/Decks with tag PSX_DECK_TAG; PSX_DECK_HOUR=night shoots
     /// at night (inside + roof only). PSX_DECK_LAPS=0 photographs only.
     /// Writes PSXRacing_deck_lap.txt; exit 1 on any failure.
+    ///
+    /// FAST (decks3-1224; a run with no photographs, unless PSX_DECK_FAST=0): nothing is drawn - no paint faces, no mirrors, a
+    /// camera that sees no layer and draws no frame - and the clock runs PSX_DECK_SPEED (12) times as fast; the physics keeps its step, so the car
+    /// drives the same lap. tools/deck-lap.ps1 runs all of them with no graphics (the paint faces alone filled a gigabyte of log there).
+    /// The render pipeline itself stays: taken away in play, the editor stood still for good (12-25).
     /// </summary>
     public static class DeckLapCheck
     {
@@ -61,6 +66,8 @@ namespace PSXRacing.EditorTools
             bool night = System.Environment.GetEnvironmentVariable("PSX_DECK_HOUR") == "night";
             bool ok = PSXRacing.LifeSim.CityFrontEnd.FillFreeRoam(PSXRacing.LifeSim.CityFrontEnd.DefaultCarId(),
                                                                   night ? TimeOfDay.Night : TimeOfDay.Noon, 0, out int scene);
+            // (a message a line: what the renderer says without a card came with twenty lines of stack each time)
+            foreach (var lt in new[] { LogType.Log, LogType.Warning, LogType.Error, LogType.Assert }) Application.SetStackTraceLogType(lt, StackTraceLogType.None);
             Line("free roam handoff " + (ok ? "filled" : "NOT FILLED") + ", hour " + (night ? "night" : "noon"));
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -77,8 +84,11 @@ namespace PSXRacing.EditorTools
 
         internal static void Line(string s) { log.AppendLine(s); Debug.Log("[DeckLap] " + s); }
         internal static void Fail(string s) { failures++; Line("  FAIL " + s); }
+        /// <summary>What a fast run changed for the whole editor, put back before it exits (Exit runs no OnDestroy).</summary>
+        internal static System.Action restore;
         internal static void Finish()
         {
+            restore?.Invoke(); restore = null;
             Line(failures == 0 ? "DECK LAP OK" : "DECK LAP FAILED: " + failures);
             System.IO.File.WriteAllText("PSXRacing_deck_lap.txt", log.ToString());
             EditorApplication.Exit(failures == 0 ? 0 : 1);
@@ -89,9 +99,37 @@ namespace PSXRacing.EditorTools
     {
         const float HangSeconds = 2400f, LapTimeout = 900f;
         float bornAt; bool finished;
-        void Awake() { bornAt = Time.realtimeSinceStartup; DontDestroyOnLoad(gameObject); }
+        bool fast; float nextQuiet, keepMax;
+        /// <summary>What draws by its own hand: taken off the cars and cameras while the laps are only driven.</summary>
+        static readonly HashSet<string> Drawers = new HashSet<string> { "CarReflections", "CarReflectionsTurn", "DoorMirrors", "CockpitInterior" };
+        void Awake()
+        {
+            bornAt = Time.realtimeSinceStartup; DontDestroyOnLoad(gameObject);
+            string f = System.Environment.GetEnvironmentVariable("PSX_DECK_FAST");
+            fast = f != "0" && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_DECK_SHOTS"));
+            if (!fast) return;
+            keepMax = Time.maximumDeltaTime;
+            Quiet(); DeckLapCheck.restore = Loud;
+            UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 10000;
+            DeckLapCheck.Line("fast: nothing is drawn");
+        }
+        void OnDestroy() { DeckLapCheck.restore?.Invoke(); DeckLapCheck.restore = null; }
+        void Loud() { UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 1; Time.timeScale = 1f; Time.maximumDeltaTime = keepMax; }
+        void Quiet()
+        {
+            foreach (var c in Camera.allCameras) { c.cullingMask = 0; c.clearFlags = CameraClearFlags.Nothing; }
+            foreach (var m in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None)) if (m != null && m.enabled && Drawers.Contains(m.GetType().Name)) m.enabled = false;
+        }
+        /// <summary>The clock while a lap is driven (Arrive waits for the tiles in real time).</summary>
+        void Pace(bool on)
+        {
+            if (!fast) return;
+            float k = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_DECK_SPEED"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 12f;
+            Time.timeScale = on ? k : 1f; Time.maximumDeltaTime = on ? 0.5f : keepMax;
+        }
         void Update()
         {
+            if (fast && !finished && Time.realtimeSinceStartup > nextQuiet) { nextQuiet = Time.realtimeSinceStartup + 1f; Quiet(); }
             if (finished || Time.realtimeSinceStartup - bornAt < HangSeconds) return;
             finished = true; DeckLapCheck.Fail("HUNG"); DeckLapCheck.Finish();
         }
@@ -104,6 +142,7 @@ namespace PSXRacing.EditorTools
             foreach (var t in v.Split(',')) if (uint.TryParse(t.Trim(), out var u)) l.Add(u);
             return l.ToArray();
         }
+        static uint[] AllListed() { var l = new List<uint>(); foreach (var d in CityDecks.All) if (d.Listed) l.Add(d.way); return l.ToArray(); }
         static CityDecks.Deck Find(uint way) { foreach (var d in CityDecks.All) if (d.way == way) return d; return null; }
 
         IEnumerator Start()
@@ -141,7 +180,7 @@ namespace PSXRacing.EditorTools
                 else yield return Shots(d, map, car, rb);
             }
             if (System.Environment.GetEnvironmentVariable("PSX_DECK_LAPS") != "0")
-                foreach (var id in Ids("PSX_DECK_IDS", new uint[] { 90480727, 255159816, 500204485 }))
+                foreach (var id in Ids("PSX_DECK_IDS", AllListed()))
                 {
                     var d = Find(id);
                     if (d == null || !d.ok) { DeckLapCheck.Fail("deck " + id + " not drivable: " + (d != null ? d.why : "unknown id")); continue; }
@@ -160,7 +199,7 @@ namespace PSXRacing.EditorTools
             car.TeleportTo(at + Vector3.up * 0.6f, rot);
             float t0 = Time.realtimeSinceStartup;
             var c = d.W3(0f, 0f, 0f);
-            while (Time.realtimeSinceStartup - t0 < 120f)
+            while (Time.realtimeSinceStartup - t0 < (fast ? 300f : 120f))
             {
                 yield return null;
                 if (d.built && Physics.Raycast(new Vector3(at.x, at.y + 3f, at.z), Vector3.down, 6f, (1 << 8)) &&
@@ -207,7 +246,7 @@ namespace PSXRacing.EditorTools
             float t = 0f, slowFor = 0f, airFor = 0f, maxOff = 0f;
             int idx = 0, best = 0, launches = 0, falls = 0, lefts = 0, recov = 0;
             string lastWhy = ai.LastRecoveryWhy;
-            bool done = false, stuck = false;
+            bool done = false, stuck = false; float real0 = Time.realtimeSinceStartup; Pace(true);
             while (t < LapTimeout)
             {
                 yield return new WaitForFixedUpdate();
@@ -235,12 +274,13 @@ namespace PSXRacing.EditorTools
                 }
                 if (best >= n - 3) { done = true; break; }
             }
+            Pace(false);
             Object.Destroy(ai); Object.Destroy(go);
             rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero;
             float pathM = 0f; for (int i = 1; i < n; i++) pathM += Vector3.Distance(w[i - 1], w[i]);
             DeckLapCheck.Line("  lap " + (done ? "COMPLETE" : "INCOMPLETE") + " in " + t.ToString("0.0") + " s over " + pathM.ToString("0") + " m (avg " +
                               (pathM / Mathf.Max(t, 0.1f) * 3.6f).ToString("0") + " km/h); max off path " + maxOff.ToString("0.0") + " m; launches " + launches +
-                              ", falls " + falls + ", left " + lefts + ", recoveries " + recov + (stuck ? ", STUCK" : ""));
+                              ", falls " + falls + ", left " + lefts + ", recoveries " + recov + (stuck ? ", STUCK" : "") + (fast ? "; driven in " + (Time.realtimeSinceStartup - real0).ToString("0") + " s" : ""));
             if (!done || stuck || launches > 0 || falls > 0 || lefts > 0 || recov > 0) DeckLapCheck.Fail(d.way + ": lap not clean");
         }
 

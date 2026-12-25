@@ -68,6 +68,11 @@ namespace PSXRacing.City
             public int lotBackSlot = -1, firstRoadSlot = int.MaxValue;
             /// <summary>The mouth's rectangle crosses a tile's border (each tile grades its own triangles).</summary>
             public bool crossTile;
+            /// <summary>(GROUND-143) The slope that is laid behind the walk (a lot entrance's throat, a verge's bank) meets the land this far out:
+            /// the grade runs on to there. A grade that ended on it left the rest standing as a wedge across the way in. 0: as before.</summary>
+            public float toe;
+            /// <summary>(GROUND-143) The longest grade allowed here, and whether a steep one may be a straight grade eased at both ends.</summary>
+            public float limit = MaxDepthM; public bool steepOn;
         }
 
         // ---- the numbers ----------------------------------------------------
@@ -96,6 +101,8 @@ namespace PSXRacing.City
         public int piecesIn, piecesOut, hidden, trimsDropped, gridJ, gridK; public float depth, halfW; public bool roadDrawn;
         public float maxCut, maxFill;   // the largest move of the top surface, down and up
         public string note = "";
+        /// <summary>(tools) Say per mouth what the grade ran to: the land, the surface drawn there, the heights down the middle.</summary>
+        public bool trace; public string traced = "";
 
         struct V { public double v, a, y, s, t; }
         sealed class Poly
@@ -459,7 +466,7 @@ namespace PSXRacing.City
             }
         }
 
-        static void ModelEdge(Mouth m, double a, out double v, out double y)
+        public static void ModelEdge(Mouth m, double a, out double v, out double y)
         {
             v = 0; y = 0; var ea = m.ea; if (ea == null || ea.Length == 0) return;
             int n = ea.Length;
@@ -501,8 +508,9 @@ namespace PSXRacing.City
         void Rows(Mouth m)
         {
             // the same whatever tile asks: the line model's edge and the land alone
-            double hi = Math.Min(MaxDepthM, Math.Max(MinDepthM, m.maxDepth));
-            double d0 = Math.Min(hi, Math.Max(MinDepthM, m.walkBack > 0f ? m.walkBack + PastWalkM : 0f));
+            double hi = Math.Min(m.limit, Math.Max(MinDepthM, m.maxDepth));
+            double d0 = Math.Min(hi, Math.Max(MinDepthM, m.walkBack > 0f ? m.walkBack + PastWalkM : 0f)); if (m.toe > 0f) d0 = Math.Min(hi, Math.Max(d0, m.toe));
+            straight = false; if (m.steepOn) hi = Math.Max(d0, Math.Min(hi, MaxDepthM));   // (further only for a steep one, below)
             double best = double.MaxValue, D = d0;
             for (double d = d0; d <= hi + 1e-6; d += 0.25)
             {
@@ -520,6 +528,13 @@ namespace PSXRacing.City
                 if (cost < best - 1e-9) { best = cost; D = d; }
                 if (steep <= FallGrade && crease <= 0.015) break;
             }
+            if (m.steepOn && Peak(m, D, false) > SteepM)
+            {
+                // (GROUND-143) A STEEP ONE: a straight grade with a short curve at each end instead of the S (whose middle is half as steep again
+                // as the whole fall), and as long as it takes to stay under SteepM, up to the limit
+                straight = true; hi = Math.Min(m.limit, Math.Max(MinDepthM, m.maxDepth)); best = double.MaxValue;
+                for (double d = d0; d <= hi + 1e-6; d += 0.25) { double g = Peak(m, d, true), cost = Math.Max(0, g - 0.8 * SteepM) * 20 + 0.03 * (d - d0); if (cost < best - 1e-9) { best = cost; D = d; } }
+            }
             depth = (float)D;
             var w = new List<double> { -UnderM, 0, 0.6 };
             double step = RowM, x = 0.6;
@@ -527,6 +542,29 @@ namespace PSXRacing.City
             for (int i = 1; i <= n; i++) w.Add(x + (D - EndFadeM - x) * i / n);
             w.Add(D);
             W = w.ToArray();
+        }
+
+        /// <summary>(GROUND-143) A grade steeper than this is laid straight.</summary>
+        const double SteepM = 0.13; bool straight;
+        static double EaseM(double D) => Math.Min(2.0, 0.25 * D);
+        /// <summary>The steepest stretch of a grade of length D over the mouth's middle and sides.</summary>
+        double Peak(Mouth m, double D, bool line)
+        {
+            double p = 0;
+            for (int q = -1; q <= 1; q++)
+            {
+                double a = q * m.hw; ModelEdge(m, a, out _, out double y); double dy = LandAt(m, a, D) - y, s1 = (LandAt(m, a, D + 0.6) - LandAt(m, a, D - 0.6)) / 1.2;
+                if (line) { double e = EaseM(D); p = Math.Max(p, Math.Max(Math.Abs(s1), Math.Abs((dy - 0.5 * s1 * e) / (D - e)))); }   // (the land's slope it ends on counts too: not on into the next bank)
+                else for (int k = 1; k < 8; k++) { double x = k / 8.0; p = Math.Max(p, Math.Abs(2 * (3 * dy - s1 * D) * x + 3 * (s1 * D - 2 * dy) * x * x) / D); }
+            }
+            return p;
+        }
+        /// <summary>The straight grade's height at w: level at the road, a curve of EaseM, straight, a curve into the land's slope s1.</summary>
+        static double Straight(double w, double D, double dy, double s1)
+        {
+            double e = EaseM(D), g = (dy - 0.5 * s1 * e) / (D - e); if (w <= 0) return 0; if (w >= D) return dy;
+            if (w < e) return 0.5 * g * w * w / e; if (w <= D - e) return g * (w - 0.5 * e);
+            double u = w - (D - e); return g * (D - 1.5 * e) + g * u + 0.5 * (s1 - g) * u * u / e;
         }
 
         void GridHeights(Mouth m)
@@ -538,19 +576,21 @@ namespace PSXRacing.City
                 double a = A[j];
                 double yD = LandAt(m, a, D), s1 = (LandAt(m, a, D + 0.6) - LandAt(m, a, D - 0.6)) / 1.2;
                 // (the walk's backing, a lot's own paving: the grade ends on the surface drawn there and takes its slope)
+                double land0 = yD, land1 = s1;
                 if (TopAt(E[j] + D, a, yD, out double t0) && TopAt(E[j] + D + 0.7, a, t0, out double t1)) { yD = t0; s1 = Math.Max(-0.35, Math.Min(0.35, (t1 - t0) / 0.7)); }
                 for (int k = 0; k < KK; k++)
                 {
                     double x = Clamp01(W[k] / D), h;
                     // a cubic from the road's edge, level, to the land's height and slope
                     double dy = yD - R[j], c2 = 3 * dy - s1 * D, c3 = s1 * D - 2 * dy;
-                    h = R[j] + (c2 + c3 * x) * x * x;
+                    h = R[j] + (straight ? Straight(Clamp01(W[k] / D) * D, D, dy, s1) : (c2 + c3 * x) * x * x);
                     if (W[k] < 0) h -= UnderDropM;   // under the road's own edge, out of its plane
                     H[j, k] = h;
                     double end = W[k] >= D - 1e-9 ? 0 : 1;
                     double flare = FlareM * Math.Max(0, 1 - Math.Max(0, W[k]) / FlareRunM);
                     K[j, k] = Smooth((m.hw + flare + FadeM - Math.Abs(a)) / FadeM) * end;
                 }
+                if (trace && (j == J / 2 || j == 1 || j == J - 2)) { traced += $" | a {a:0.0}: road {R[j]:0.00}, land at the end {land0:0.00} ({land1:0.00}), used {yD:0.00} ({s1:0.00}), heights"; for (int k = 1; k < KK; k++) traced += $" {W[k]:0.0}:{H[j, k] - R[j]:0.00}"; }
             }
         }
 

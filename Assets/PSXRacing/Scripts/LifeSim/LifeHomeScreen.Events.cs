@@ -107,8 +107,8 @@ namespace PSXRacing.LifeSim
             string l2 = "RACE " + (d.race + 1) + " OF " + d.ev.races.Length;
             Color c2 = MenuKit.Good;
             var obs = Duty.At(S, day, slot);
-            if (obs.Count > 0) { l2 = "CLASHES WITH " + Duty.Word(obs[0]); c2 = MenuKit.Bad; }
-            else if (LifeRules.BookingAt(S, day, slot) != null) { l2 = "CLASHES WITH A BOOKED RACE"; c2 = MenuKit.Bad; }
+            if (obs.Count > 0) { l2 = "CONFLICTS WITH " + Duty.Word(obs[0]); c2 = MenuKit.Bad; }
+            else if (LifeRules.BookingAt(S, day, slot) != null) { l2 = "CONFLICTS WITH A BOOKED RACE"; c2 = MenuKit.Bad; }
             lines = (l1, MenuKit.Accent, l2, c2);
             return true;
         }
@@ -292,7 +292,7 @@ namespace PSXRacing.LifeSim
             }
             Line(t.name, MenuKit.Accent, 22);
             Line(VenueNumbers(t), Color.white);
-            Line(ev.name + "  ·  " + LifeRules.SlotNames[S.slotIndex] + " " + TimeOfDay.At(hour).clock + "  ·  " +
+            Line(ev.name + "  ·  " + LifeRules.SlotNames[S.slotIndex] + " " + TimeOfDay.ClockWords(hour) + "  ·  " +
                  (traffic == TrafficLevels.None ? "NO TRAFFIC" : TrafficLevels.Name(traffic) + " TRAFFIC"),
                  ev.street ? MeetInk : MenuKit.Good);
             Line("FIELD ~" + field.roughHp + " HP  ·  " + (field.cars.Count + 1) + " CARS", Color.white);

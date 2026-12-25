@@ -150,6 +150,50 @@ namespace PSXRacing
         /// passes in place of three). OLD, the default, until it is judged in the game. PSX_AOSMOOTH=1.
         /// </summary>
         public static bool AOSmooth = Env("PSX_AOSMOOTH", false);
+        /// <summary>
+        /// (12-25, LAB "aotrue") THE DOTS IN SHADE, their cause. PlatformProfile.ApplyAO turns the occlusion's source to DEPTH when the
+        /// game starts, but the build keeps only the shader variants of the renderer asset AS SAVED (Source: depth normals), so the
+        /// depth one was in no exe ("SSAO_Occlusion ... 96 -> 2"). Unity then draws the nearest one, which reads _CameraNormalsTexture;
+        /// nothing renders that texture, and unbound it is one flat gray. Every surface got the same wrong normal: flat paint, glass and
+        /// asphalt lose 30-60 % of their light, and since that normal is short (its square is under 0.8) the blur gives every
+        /// neighbour a weight of zero, so the raw noise stays as black dots one pixel wide. (The editor compiles what is asked for and never
+        /// showed it.) ON: the depth variant, which AOVariantKeep now leaves in the exe. OLD, the default until it is judged in the
+        /// game: the variant every exe has drawn so far. PSX_AOTRUE=1.
+        /// </summary>
+        public const bool AOTrueDefault = true;   // (one word; a row never touched has no saved key, so it follows this)
+        public static bool AOTrue = Env("PSX_AOTRUE", AOTrueDefault);
+        /// <summary>
+        /// THE OCCLUSION'S STRENGTH WITH THE TRUE NORMALS. PlatformProfile.AOIntensity (0.85) stands for the wrong variant, which spread its
+        /// dark over everything. With the true one the flat road keeps all its light and the same number falls into the folds alone: PC142,
+        /// Lake Lure at dusk, a guard rail's fold kept 0.2 of its light, with a saw's edge, a curb's face and a balcony's posts 0.3. The dark
+        /// goes with the number to the power 0.6 (SSAO.hlsl kContrast): at 0.4 those keep about 0.5, and the teeth are not seen
+        /// (calculated from the pictures without and with it; to be looked at in PC143).
+        /// </summary>
+        public static float AOTrueStrength = 0.4f;
+        public const string AODepthKeyword = "_SOURCE_DEPTH_MEDIUM", AONormalsKeyword = "_SOURCE_DEPTH_NORMALS";
+        static System.Reflection.FieldInfo aoMaterialField;
+        static readonly List<Material> aoMaterials = new List<Material>();
+
+        /// <summary>The occlusion material's variant. The pass writes its keywords only when a setting changes, so a look per camera
+        /// holds it; its material is made on the first frame, and again after the renderer is rebuilt.</summary>
+        static void HoldAOVariant()
+        {
+            for (int i = 0; i < ao.Count; i++)
+            {
+                if (aoMaterials.Count <= i) aoMaterials.Add(null);
+                var m = aoMaterials[i];
+                if (m == null)
+                {
+                    if (aoMaterialField == null) aoMaterialField = ao[i].GetType().GetField("m_Material", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    m = aoMaterials[i] = aoMaterialField?.GetValue(ao[i]) as Material;
+                    if (m == null) continue;
+                }
+                if (m.IsKeywordEnabled(AODepthKeyword) == AOTrue && m.IsKeywordEnabled(AONormalsKeyword) != AOTrue) continue;
+                if (AOTrue) { m.DisableKeyword(AONormalsKeyword); m.EnableKeyword(AODepthKeyword); }
+                else { m.DisableKeyword(AODepthKeyword); m.EnableKeyword(AONormalsKeyword); }
+            }
+        }
+
         static System.Reflection.FieldInfo aoBlur;
         static int aoBlurWas = -1;
         static bool aoSmoothSet;
@@ -157,7 +201,8 @@ namespace PSXRacing
         static bool hooked;
         static List<ScriptableRendererFeature> ao;
         static readonly List<object> aoSettings = new List<object>();
-        static System.Reflection.FieldInfo aoDownsample;
+        static System.Reflection.FieldInfo aoDownsample, aoIntensity;
+        static float aoStrengthSet = -1f;
         static int aoHalfSet = -1;
         static bool aoForced, copiesForced, copiesWasOpaque, copiesWasDepth;
         static readonly List<UniversalAdditionalCameraData> leaned = new List<UniversalAdditionalCameraData>();
@@ -215,6 +260,7 @@ namespace PSXRacing
                                 if (st != null)
                                 {
                                     aoSettings.Add(st);
+                                    if (aoIntensity == null) aoIntensity = st.GetType().GetField("Intensity", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
                                     if (aoBlur == null) aoBlur = st.GetType().GetField("BlurQuality", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
                                     if (aoDownsample == null) aoDownsample = st.GetType().GetField("Downsample", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
                                 }
@@ -272,6 +318,13 @@ namespace PSXRacing
                     foreach (var st in aoSettings) aoBlur.SetValue(st, System.Enum.ToObject(aoBlur.FieldType, AOSmooth ? 1 : aoBlurWas));
                     aoSmoothSet = AOSmooth;
                 }
+                float strength = AOTrue ? AOTrueStrength : PlatformProfile.AOIntensity;
+                if (strength != aoStrengthSet && aoIntensity != null)
+                {
+                    foreach (var st in aoSettings) aoIntensity.SetValue(st, strength);
+                    aoStrengthSet = strength;
+                }
+                HoldAOVariant();
                 bool off = AOOff || level == 2;
                 bool rule = AODriverOnly || off || (LeanOutput && empty);
                 if (rule)

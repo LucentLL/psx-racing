@@ -92,7 +92,7 @@ namespace PSXRacing
         {
             if (m == null || m.shader == null) return;
             string n = m.shader.name;
-            if (n == "PSX/Cabin" || n == "PSX/CabinGauge") m.SetShaderPassEnabled("PSXCarSeen", cabin);
+            if (n == "PSX/Cabin" || n == "PSX/CabinGauge" || n == "PSX/CabinGauge2") m.SetShaderPassEnabled("PSXCarSeen", cabin);
             if (m.name.StartsWith("Cockpit_skin") && m.HasProperty(DeepId)) m.SetFloat(DeepId, cabin && On && PlatformProfile.PCAO ? ArmShade : 0f);
         }
 

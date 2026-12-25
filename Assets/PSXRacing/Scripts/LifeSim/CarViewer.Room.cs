@@ -69,13 +69,14 @@ namespace PSXRacing.LifeSim
         /// <summary>(preview tools) this hour instead of the career's: TimeOfDay index, or -1.</summary>
         public static int PreviewHour = -1;
         public static float PreviewCover = -1f;
+        public static int PreviewSeason = (int)Season.Winter;
 
         static int hourAt = -1;
         static EnvRoom.Hour hourNow;
 
         static EnvRoom.Hour RoomHour()
         {
-            var h = new EnvRoom.Hour { index = TimeOfDay.Noon };
+            var h = new EnvRoom.Hour { index = TimeOfDay.Noon, season = (int)Season.Fall };
             var s = LifeSimManager.State;
             if (s != null && PreviewHour < 0)
             {
@@ -83,13 +84,14 @@ namespace PSXRacing.LifeSim
                 int at = s.day * 16 + s.slotIndex;
                 if (at == hourAt) return hourNow;
                 h.index = TimeOfDay.ForSlot(s.slotIndex, s.day);
+                h.season = (int)Seasons.Of(s.day);
                 var w = Seasons.At(s.day, h.index, "Charlotte");
                 h.cover = w.precip != PrecipKind.None ? 1f : w.sky == SkyKind.Clear ? 0f : w.sky == SkyKind.Overcast ? 0.9f : 0.35f;
                 h.precip = w.precip != PrecipKind.None ? Mathf.Max(0.3f, w.precipRate) : 0f;
                 h.snow = w.snowDepthCm > 0.5f;
                 hourAt = at; hourNow = h;
             }
-            if (PreviewHour >= 0) { h.index = PreviewHour; h.cover = Mathf.Max(0f, PreviewCover); h.precip = 0f; h.snow = false; }
+            if (PreviewHour >= 0) { h.index = PreviewHour; h.cover = Mathf.Max(0f, PreviewCover); h.precip = 0f; h.snow = false; h.season = PreviewSeason; }
             return h;
         }
 
@@ -119,12 +121,29 @@ namespace PSXRacing.LifeSim
             cam.farClipPlane = 260f;
         }
 
+        /// <summary>The plate's camera in the room: the stage's own frame, but looking the way the room is meant to be looked at (the car is turned with
+        /// that) and from no farther off than its camera goes; what is lost in distance the lens makes up. (On the stage's own line it stood outside
+        /// the garage door, with a far end of 60 m that cut off all that is drawn out there: a black band.)</summary>
+        void TailInRoom(float aspect)
+        {
+            PlaceTailCamera(aspect);
+            var focus = rig.position + Vector3.up * (carHeight * 0.48f);
+            float d = Vector3.Distance(cam.transform.position, focus), tail = carLength * 0.5f, t = Mathf.Tan(StudioFov * Mathf.Deg2Rad * 0.5f);
+            if (d > room.camBack) { t *= (d - tail) / Mathf.Max(0.5f, room.camBack - tail); d = room.camBack; }
+            var turn = Quaternion.Euler(5f, room.camYaw, 0f);
+            cam.transform.position = focus + turn * new Vector3(0f, 0f, -d);
+            cam.transform.rotation = turn;
+            cam.fieldOfView = Mathf.Min(2f * Mathf.Atan(t) * Mathf.Rad2Deg, 60f) / Mathf.Max(1f, PreviewZoom);
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 260f;
+        }
+
         /// <summary>The whole studio frame with a room round the car. False: no room, the black stage draws it.</summary>
         bool RenderRoom(float aspect)
         {
             if (room == null) return false;
             var h = RoomHour();
-            int key = h.index * 100 + Mathf.RoundToInt(h.precip * 9f) * 2 + (h.snow ? 1 : 0);
+            int key = h.season * 1000 + h.index * 100 + Mathf.RoundToInt(h.precip * 9f) * 2 + (h.snow ? 1 : 0);
             if (key != roomHour || h.cover != roomCover) { room.SetHour(h); roomHour = key; roomCover = h.cover; }
             if (floorPool != null) floorPool.enabled = false;
             if (backGlow != null) backGlow.enabled = false;
@@ -134,7 +153,7 @@ namespace PSXRacing.LifeSim
             if (softShadow != null) softShadow.enabled = false;
             float turned = yaw + room.camYaw;
             rig.localRotation = Quaternion.Euler(0f, turned, 0f);
-            if (plateClose) PlaceTailCamera(aspect); else PlaceRoomCamera(aspect);
+            if (plateClose) TailInRoom(aspect); else PlaceRoomCamera(aspect);
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;
 
@@ -144,7 +163,7 @@ namespace PSXRacing.LifeSim
             var envEye = Shader.GetGlobalVector(EnvEyeId);
 
             var size = new Vector3(carWidth, carHeight, carLength);
-            room.Push(turned, size);
+            room.Push(turned, size, WheelsOnFloor());
             float inSun = room.CarInSun(turned, size);
             // the car's own light: the spot's baked light, and the sun over it as far as it stands in it
             // (the lamps and windows are in what the paint mirrors: the one light that stands for them all laid a second, wide spark over
@@ -163,6 +182,13 @@ namespace PSXRacing.LifeSim
             Shader.SetGlobalVector(LightColorId, key1);
             Shader.SetGlobalVector(AmbientId, room.CarSide + round);
             Shader.SetGlobalVector(SkyAmbientId, room.CarUp + round * 1.6f);
+            // (a tire is as black as its own shadow: the light a pale floor throws back at it is what tells the two apart)
+            foreach (var r in wheelRenderers) if (r != null)
+            {
+                floorLight ??= new MaterialPropertyBlock(); r.GetPropertyBlock(floorLight);
+                floorLight.SetVector(AmbientId, (room.CarSide + round) * WheelFloorLight); floorLight.SetVector(SkyAmbientId, (room.CarUp + round * 1.6f) * Mathf.Sqrt(WheelFloorLight));
+                r.SetPropertyBlock(floorLight);
+            }
             Shader.SetGlobalColor(FogColorId, Color.black);
             Shader.SetGlobalVector(PaintWorldId, new Vector4(1f, 0f, 0f, 0f));
             var pano = room.MixPano();
@@ -176,6 +202,7 @@ namespace PSXRacing.LifeSim
             Send(cam, studioSs);
             Graphics.Blit(studioSs, studioRt);
 
+            foreach (var r in wheelRenderers) CarPaint.DullWheels(r);
             EnvRoom.MirrorOn(null);
             if (blob != null) blob.enabled = true;
             Shader.SetGlobalTexture(EnvPanoId, envTex);
@@ -185,6 +212,22 @@ namespace PSXRacing.LifeSim
             if (globals != null) globals.Apply();
             if (studioImage != null && studioImage.texture != studioRt) studioImage.texture = studioRt;
             return true;
+        }
+
+        const float WheelFloorLight = 2.2f;
+        MaterialPropertyBlock floorLight;
+
+        /// <summary>Where the tires touch the floor, in the car's own frame (EnvRoom.Push).</summary>
+        Vector4 WheelsOnFloor()
+        {
+            float track = 0f, wide = 0f, front = float.MinValue, rear = float.MaxValue; int n = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                var f = wheelFilters[i]; if (f == null || f.sharedMesh == null || wheelRenderers[i] == null || !wheelRenderers[i].enabled) continue;
+                var b = f.sharedMesh.bounds; var t = f.transform; var at = t.localPosition + t.localRotation * Vector3.Scale(t.localScale, b.center);
+                track += Mathf.Abs(at.x); wide += Mathf.Abs(t.localScale.x) * b.extents.x; front = Mathf.Max(front, at.z); rear = Mathf.Min(rear, at.z); n++;
+            }
+            return n == 4 ? new Vector4(track / n, front, rear, wide / n) : Vector4.zero;
         }
 
         static void Send(Camera c, RenderTexture to)

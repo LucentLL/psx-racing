@@ -161,7 +161,7 @@ namespace PSXRacing.OnFoot
                 carHook.title = visit != null && visit.car != null
                     ? visit.car.displayName.ToUpperInvariant() : "A CAR FOR SALE";
                 carHook.detail = visit == null || listing == null
-                    ? "The advert has gone."
+                    ? "The ad is gone."
                     : listing.odoMiles.ToString("N0") + " mi   ·   asking " +
                       MenuKit.Money(visit.askPrice) +
                       (visit.offerPrice < visit.askPrice

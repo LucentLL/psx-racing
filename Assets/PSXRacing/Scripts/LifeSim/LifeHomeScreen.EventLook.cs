@@ -80,9 +80,52 @@ namespace PSXRacing.LifeSim
             return rt;
         }
 
+        /// <summary>The thin light line round every patch of a car's color: a black car's could not be told from its dark row.</summary>
+        internal static readonly Color SwatchRim = new Color(0.62f, 0.62f, 0.65f, 1f);
+
+        /// <summary>A car's color: a rounded patch with the light line round it.</summary>
+        static RectTransform CarSwatch(Transform parent, string name, float left, float top, float w, float h, Color c, float radius)
+        {
+            const float Rim = 1.5f;
+            EvRound(parent, name + "Rim", left - Rim, top + Rim, w + Rim * 2f, h + Rim * 2f, SwatchRim, radius + Rim);
+            return EvRound(parent, name, left, top, w, h, c, radius);
+        }
+
+        /// <summary>The same for the square patches of the older rows (left middle to left middle).</summary>
+        static RectTransform CarSwatchSquare(Transform parent, string name, Vector2 pos, Vector2 size, Color c)
+        {
+            var at = new Vector2(0f, 0.5f);
+            MenuKit.Rect(parent, name + "Rim", at, at, pos - new Vector2(1.5f, 0f), size + new Vector2(3f, 3f), SwatchRim).GetComponent<Image>().raycastTarget = false;
+            var rt = MenuKit.Rect(parent, name, at, at, pos, size, c);
+            rt.GetComponent<Image>().raycastTarget = false;
+            return rt;
+        }
+
         static TextGenerator evGen;
 
         /// <summary>How wide a line will be drawn, before it is made (so chips can be laid out).</summary>
+        /// <summary>A line of facts with dots between them, wider than its place: turned at a dot, which goes. (Left to
+        /// the wrap, "· RHD" stood on a line of its own and "cond" at the end of one with its number on the next.)</summary>
+        internal static string BreakAtDots(string text, int size, float w)
+        {
+            const string Dot = "  ·  ";
+            if (string.IsNullOrEmpty(text) || text.IndexOf(Dot, System.StringComparison.Ordinal) < 0) return text;
+            var outLines = new System.Collections.Generic.List<string>();
+            foreach (string line in text.Split('\n'))
+            {
+                if (EvTextW(line, size, false) <= w) { outLines.Add(line); continue; }
+                string now = "";
+                foreach (string part in line.Split(new[] { Dot }, System.StringSplitOptions.None))
+                {
+                    string longer = now.Length > 0 ? now + Dot + part : part;
+                    if (now.Length > 0 && EvTextW(longer, size, false) > w) { outLines.Add(now); now = part; }
+                    else now = longer;
+                }
+                outLines.Add(now);
+            }
+            return string.Join("\n", outLines);
+        }
+
         static float EvTextW(string s, int size, bool bold)
         {
             if (evGen == null) evGen = new TextGenerator();
@@ -107,11 +150,28 @@ namespace PSXRacing.LifeSim
             int fs = Mathf.Max(size, MenuKit.MinLabelSize);
             float need = EvTextW(s, fs, bold);
             while (fs > minSize && need * squeeze > w) { fs -= 2; need = EvTextW(s, fs, bold); }
+            // A LINE OF FACTS LOSES ITS LAST FACT before it is pressed under six tenths of its width: at half it was past reading, and
+            // what was still too long ran over its neighbor (a 4:3 screen, 2026-12-25).
+            while (need * 0.60f > w)
+            {
+                int cut = s.LastIndexOf("  ·  ", System.StringComparison.Ordinal);
+                if (cut <= 0 && s.IndexOf('(') < 0) cut = s.LastIndexOf(", ", System.StringComparison.Ordinal);
+                if (cut <= 0) break;
+                s = s.Substring(0, cut); need = EvTextW(s, fs, bold);
+            }
             float k = need * squeeze > w ? Mathf.Max(0.5f, w / Mathf.Max(1f, need) * 0.98f) : squeeze;
             var t = PcText(s, fs, left, top, w, h, ink, align, bold, parent);
             t.rectTransform.sizeDelta = new Vector2(w / k, h);
             t.rectTransform.localScale = new Vector3(k, 1f, 1f);
             return t;
+        }
+
+        /// <summary>The first of these wordings that goes into a width without being squeezed past reading (EvLine draws nothing
+        /// narrower than half); the last one if none does. The fullest first.</summary>
+        static string EvFit(float w, int size, bool bold, params string[] words)
+        {
+            foreach (string s in words) if (EvTextW(s, Mathf.Min(size, 20), bold) * 0.72f <= w) return s;
+            return words[words.Length - 1];
         }
 
         /// <summary>A chip's width for its letters.</summary>
@@ -257,7 +317,7 @@ namespace PSXRacing.LifeSim
                 return r >= 0 ? "SIGNED UP  ·  NEXT " + Events.WhenLine(ev, e.edition, r) : "SIGNED UP";
             }
             string no = Events.SignUpRefusal(S, ev);
-            if (no != null) { ink = MenuKit.Bad; return "SHUT  ·  " + no.ToUpperInvariant(); }
+            if (no != null) { ink = MenuKit.Bad; return "CLOSED  ·  " + no.ToUpperInvariant(); }
             ink = MenuKit.Accent;
             return "OPEN  ·  RUNS " + Events.WhenLine(ev, Events.ShownEdition(S, ev), 0);
         }
@@ -486,7 +546,7 @@ namespace PSXRacing.LifeSim
             }
             // The start hour, the size of the field and the road, small, under the amounts.
             int hour = Events.HourFor(ev, edition, r);
-            string facts = TimeOfDay.At(hour).clock + "  ·  " + (fieldOf.cars != null ? fieldOf.cars.Count + 1 : 0) + " CARS" +
+            string facts = TimeOfDay.ClockWords(hour) + "  ·  " + (fieldOf.cars != null ? fieldOf.cars.Count + 1 : 0) + " CARS" +
                            (track != null ? "  ·  " + VenueNumbers(track).ToUpperInvariant() : "");
             EvLine(facts, 20, px + 6f, y, pw - 12f, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.86f);
             y -= half ? 28f : 24f + 12f;
@@ -508,7 +568,7 @@ namespace PSXRacing.LifeSim
             y -= 38f;
             var road = track != null ? VenueNumbers(track).ToUpperInvariant().Split('·') : new string[0];
             // (the road's nickname is on its page: here how long it is, and laps or point to point)
-            string facts = TimeOfDay.At(Events.HourFor(ev, edition, r)).clock + "  ·  " + (field.cars != null ? field.cars.Count + 1 : 0) + " CARS  ·  " +
+            string facts = TimeOfDay.ClockWords(Events.HourFor(ev, edition, r)) + "  ·  " + (field.cars != null ? field.cars.Count + 1 : 0) + " CARS  ·  " +
                            (field.roughHp > 0 ? "~" + field.roughHp + " HP" : "ANY POWER") +
                            (road.Length > 0 ? "  ·  " + road[0].Trim() : "") + (road.Length > 1 ? "  ·  " + road[road.Length - 1].Trim() : "");
             EvLine(facts, 20, px + 6f, y, w - 12f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
@@ -593,7 +653,7 @@ namespace PSXRacing.LifeSim
             Color youBg = new Color(0.13f, 0.13f, 0.14f, 1f);
             var you = new List<EvChipDef>();
             if (entry != null) { if (!dayShown) you.Add(new EvChipDef("IN YOUR CALENDAR", youBg, MenuKit.Good)); }
-            else if (shut != null) you.Add(new EvChipDef("SIGN-UP IS SHUT  ·  " + shut.ToUpperInvariant(), youBg, MenuKit.Bad));
+            else if (shut != null) you.Add(new EvChipDef("SIGN-UP IS CLOSED  ·  " + shut.ToUpperInvariant(), youBg, MenuKit.Bad));
             else if (Events.NoEligibleCarLine(S, ev) != null)
                 you.Add(new EvChipDef("NO CAR OF YOURS FITS TODAY  ·  YOU CAN STILL SIGN UP", youBg, MenuKit.Accent));
             var myCar = S.ActiveCar;

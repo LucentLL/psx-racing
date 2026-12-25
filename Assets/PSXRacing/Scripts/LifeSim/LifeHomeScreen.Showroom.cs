@@ -96,7 +96,7 @@ namespace PSXRacing.LifeSim
             var place = CarWhere.PlaceOf(S, car);
             bool driving = car.id == S.activeCar;
             string tag = CarWhere.Label(place) + (away
-                ? "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                ? AwayWords(car)
                 : driving ? "  ·  YOU ARE DRIVING THIS ONE"
                 : car.noWheels ? "  ·  NO WHEELS ON IT" : "  ·  READY TO DRIVE");
             Color tagColor = away || car.noWheels ? MenuKit.Bad : driving ? MenuKit.Good : PlaceColor(place);
@@ -252,7 +252,7 @@ namespace PSXRacing.LifeSim
             card.priceLabel = lane.financed ? "PAYMENT" : "PRICE";
             card.price = lane.financed ? MenuKit.Money(lane.monthly) + "/mo x " + lane.months : "PAID OFF";
             card.priceColor = lane.financed ? MenuKit.Bad : MenuKit.Good;
-            card.note = age + " yr old  ·  " + lane.odoMiles.ToString("N0") + " mi  ·  cond " + lane.cond +
+            card.note = (lane.odoMiles < 200f ? "new" : age + " yr old") + "  ·  " + lane.odoMiles.ToString("N0") + " mi  ·  cond " + lane.cond +
                         "  ·  " + DriveSide.Label(spec.id) + "\n" + lane.blurb;
             card.noteColor = lane.financed ? MenuKit.Bad : MenuKit.Good;
             var captured = lane;

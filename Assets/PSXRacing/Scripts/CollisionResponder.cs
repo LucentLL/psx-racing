@@ -45,6 +45,8 @@ namespace PSXRacing
         /// <summary>Accumulated hit energy for the LifeSim's damage apply-back.
         /// Written here, consumed by RaceManager when it stamps RaceHandoff.</summary>
         public float DamageScore { get; private set; }
+        /// <summary>Scraping along another car is billed by the speed between the two (airace2, 12-25; OFF = the car's own speed).</summary>
+        public static bool RubOn = AIRoadGrip.Switch("PSX_CAR_RUB", true);
         /// <summary>Every counted hit (car, closing speed, hard?, what it hit):
         /// for the race harnesses that ask what the field is crashing into.</summary>
         public static event System.Action<CollisionResponder, float, bool, string> HitReported;
@@ -65,6 +67,7 @@ namespace PSXRacing
         public static bool TraceStayOn = false;
 #endif
         [System.NonSerialized] public System.Collections.Generic.Dictionary<string, float> StayDamageBy;
+        [System.NonSerialized] public float RubCarOld, RubCarNew, RubCarS, RubWallOld, RubWallNew, RubWallS;
         /// <summary>The three largest shares of the scrape damage (dev).</summary>
         public string StayDamageTop()
         {
@@ -264,6 +267,16 @@ namespace PSXRacing
         /// before the world-up test that DamageScore keeps.</summary>
         public DamageLedger Damage { get; set; }
 
+        /// <summary>DAMAGE-1224 (LAB "crashbody"): a rival that is really hit keeps a book of its own from then on - it
+        /// shows its dents, scrapes and broken glass; it pays nothing, drives as before, and nothing is saved.</summary>
+        DamageLedger RivalBook(Collision c)
+        {
+            if (!CrashShape.On || car == null || c.impulse.sqrMagnitude < 500f * 500f || GetComponent<AIDriver>() == null) return null;
+            Damage = new DamageLedger(car, this, false, GetHashCode());
+            DamageLook.Attach(car, Damage, true);
+            return Damage;
+        }
+
         DamageLedger LedgerOrCensus()
         {
             if (Damage == null && DamageModel.CensusAll && car != null)
@@ -278,7 +291,7 @@ namespace PSXRacing
 
         void OnCollisionEnter(Collision c)
         {
-            LedgerOrCensus()?.OnContact(c, true, Time.time);
+            (Damage ?? RivalBook(c) ?? LedgerOrCensus())?.OnContact(c, true, Time.time);
             if (!Measure(c, out float normalSpeed, out float incidence, out Vector3 n)) return;
 
             // THE CARGO IS TOLD BEFORE ANY OF THE AUDIO GATES RUN.
@@ -422,14 +435,36 @@ namespace PSXRacing
             Vector3 tangential = v - Vector3.Project(v, n);
             float tanSpeed = tangential.magnitude;
             if (tanSpeed < 1.5f) return;
+            // CAR AGAINST CAR (airace2, 12-25; PSX_CAR_RUB): two cars door to door at the same speed barely slide on each other,
+            // but the damage total billed each its own speed over the ground, as if it scraped a wall at 90 mph: 40 s of leaning
+            // retired a rival with "worst hit 0.0, damage 95.0" (in the owner's log of 12-24 too), and his own repair bill
+            // counts the same total. Billed is what the two really slide on each other. Walls, drag, sound: as before.
+            float rubSpeed = tanSpeed;
+            if (RubOn && c.rigidbody != null && !c.rigidbody.isKinematic)
+            {
+                Vector3 slide = v - c.rigidbody.linearVelocity;
+                rubSpeed = Mathf.Min(tanSpeed, (slide - Vector3.Project(slide, n)).magnitude);
+            }
             // (traffic faults 11-30) dev: what a car's damage total came from (a rival retired on 'worst hit 0.0')
             if (TraceStayOn)
             {
+                // (12-25) the same scrape billed both ways at once, whichever way counts: against cars, and against walls and rails
+                if (!underRoad)
+                {
+                    float was0 = 0.06f * tanSpeed * Time.fixedDeltaTime, now0 = 0.06f * tanSpeed * Time.fixedDeltaTime;
+                    if (c.rigidbody != null && !c.rigidbody.isKinematic)
+                    {
+                        Vector3 sl = v - c.rigidbody.linearVelocity;
+                        now0 = 0.06f * Mathf.Min(tanSpeed, (sl - Vector3.Project(sl, n)).magnitude) * Time.fixedDeltaTime;
+                        RubCarOld += was0; RubCarNew += now0; RubCarS += Time.fixedDeltaTime;
+                    }
+                    else { RubWallOld += was0; RubWallNew += now0; RubWallS += Time.fixedDeltaTime; }
+                }
                 if (StayDamageBy == null) StayDamageBy = new System.Collections.Generic.Dictionary<string, float>();
                 string key = (c.rigidbody != null && c.rigidbody.GetComponent<CarController>() != null ? "car " : c.rigidbody != null ? "body " : "static ") +
                              (c.collider != null ? c.collider.name : "?") + (underRoad ? " (under the road)" : "");
                 StayDamageBy.TryGetValue(key, out float was);
-                StayDamageBy[key] = was + 0.06f * tanSpeed * Time.fixedDeltaTime;
+                StayDamageBy[key] = was + 0.06f * rubSpeed * Time.fixedDeltaTime;
             }
 
             // The solver reports the impulse it needed this tick; dividing by the
@@ -447,7 +482,7 @@ namespace PSXRacing
             float decel = Mathf.Min(scrapeFriction * normalForce / rb.mass, maxScrapeDecel) * bite;
             rb.AddForce(-tangential.normalized * (decel * rb.mass), ForceMode.Force);
 
-            if (!underRoad) DamageScore += 0.06f * tanSpeed * Time.fixedDeltaTime;   // the player: no damage for it (the drag is unchanged)
+            if (!underRoad) DamageScore += 0.06f * rubSpeed * Time.fixedDeltaTime;   // the player: no damage for it (the drag is unchanged)
 
             scrapeIntensity = Mathf.Max(scrapeIntensity, Mathf.Clamp01(tanSpeed / 28f));
             scrapeLoad = Mathf.Max(scrapeLoad, Mathf.Clamp01(normalForce / (rb.mass * 9.81f * 1.5f)));

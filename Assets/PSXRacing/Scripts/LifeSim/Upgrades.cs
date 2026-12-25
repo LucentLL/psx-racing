@@ -262,9 +262,9 @@ namespace PSXRacing.LifeSim
             if (spec.IsBuiltToTune) return AlreadyBuilt(spec);
             if (spec.IsTurbo) return "ALREADY TURBOCHARGED";
             if (!spec.CanFitTurboKit) return "ALREADY SUPERCHARGED";
-            if (car.turbo) return "TURBO FITTED";
-            if (car.supercharged) return "BLOWER FITTED — NA BUILD";
-            if (GetStage(car, Kind.Power) > 0) return "NA BUILD FITTED";
+            if (car.turbo) return "TURBO INSTALLED";
+            if (car.supercharged) return "BLOWER INSTALLED — NA BUILD";
+            if (GetStage(car, Kind.Power) > 0) return "NA BUILD INSTALLED";
             if (s != null && PendingFor(s, car, Kind.Power) != null) return "already booked";
             return null;
         }
@@ -791,19 +791,19 @@ namespace PSXRacing.LifeSim
             // the adjustable plate pack that replaces it.
             o.owned = Bought(car, mod);
 
-            if (o.owned) { o.blockedReason = "FITTED"; return o; }
-            if (FactoryFitted(car, mod)) o.effect = "factory LSD fitted; this one adjusts";
+            if (o.owned) { o.blockedReason = "INSTALLED"; return o; }
+            if (FactoryFitted(car, mod)) o.effect = "factory LSD installed; this one adjusts";
             string never = CarRefuses(spec, mod);
             if (never != null) { o.blockedReason = never; return o; }
             // The blower is an NA part: a turbo build has its boost already.
             if (mod == Mod.Supercharger && car != null && car.turbo)
-            { o.blockedReason = "TURBO FITTED"; return o; }
+            { o.blockedReason = "TURBO INSTALLED"; return o; }
             // A weld and a plate pack are the same hole in the car. Whichever
             // went in first blocks the other, and says which.
             if (mod == Mod.LimitedSlip && car != null && car.welded)
             { o.blockedReason = "DIFF IS WELDED"; return o; }
             if (mod == Mod.WeldedDiff && car != null && car.lsd)
-            { o.blockedReason = "LSD FITTED"; return o; }
+            { o.blockedReason = "LSD INSTALLED"; return o; }
             o.available = true;
             return o;
         }
@@ -829,7 +829,7 @@ namespace PSXRacing.LifeSim
             s.mechSkill = Mathf.Min(100f, s.mechSkill +
                                     FaultCatalog.DiySkillGain(s.mechSkill, o.skillReq));
             SetMod(car, mod, true);
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": fitted " + o.name + " (" +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": installed " + o.name + " (" +
                               MenuKit.Money(o.price) + ")");
             return null;
         }

@@ -322,6 +322,8 @@ namespace PSXRacing.City
             // 3d3. (round 9) the gaps between two shared medians, the twins within R9BridgeBandM
             // (and, FANS, past a twin's fan whose other arms all leave on its outside): bridged
             if (R9BridgeOn || R9FansOn) r9Bridges = BridgeMedianGaps(map, t, out r9BridgeM, out r9FanFills, out r9FanFillM);
+            // 3d4. (PC143) the raised strip on a bridge: on to the joint, and laid once (CityMeshes.DeckStrip.cs)
+            DeckStrips(map, t);
             // 3e. (round 8) an owner run inside another owner run on the same side of the same edge
             // draws nothing the other does not: dropped (two approach walks from one deck end laid
             // I-77 e1891 0..3 and 0..4.2; the seam of the two at s 3 was a 3 m hole under the rays)
@@ -442,7 +444,7 @@ namespace PSXRacing.City
                               $"{pairsSplit} pairs in more than one run or ended by a split level over {UnionSplitDyM} m ({splitRuns} runs{(splitWorst > 0f ? "; worst " + splitWorstAt : "")}); " +
                               $"{pairsNone} union pairs with no run{(noRun.Length > 0 ? " (" + noRun.ToString().Trim().TrimEnd(';') + ")" : "")}; {open} open run ends; {nodeSnapsFar} run ends put on a node with the next run (round 7); " +
                               $"round 8: {r8Fills} gaps filled ({r8FillM:0} m), {r8Seams} seams across, {r8ChainPartners} partner runs on chain edges, {r8DeckEnds} closed ends carried on to their deck's end over a pit ({r8DeckEndM:0} m), {r8Dropped} owner runs inside another dropped; " +
-                              $"{Round9Report()}; {Round10Report()}{BridgeWallReport()}; {LastUnionMs:0.0} ms";
+                              $"{Round9Report()}; {Round10Report()}{BridgeWallReport()}{DeckStripReport()}; {LastUnionMs:0.0} ms";
         }
 
         /// <summary>One segment of a pair's walk (pairWalk[i0..i1]) as an owner
@@ -1565,6 +1567,7 @@ namespace PSXRacing.City
             for (int k = 0; k < pieces; k++)
             {
                 if (!uOk[k] || !uOk[k + 1]) continue;
+                if (deck && PlateFloors(uA[k] + org, uB[k] + org, uA[k + 1] + org, uB[k + 1] + org)) continue;   // (PC143) the plate's floor lies there
                 bool stand = uOut[k] && uOut[k + 1];
                 Profile(stand ? shape : DeckPairs.Median.Flush, uA[k], uB[k], prof0, out int n0);
                 Profile(stand ? shape : DeckPairs.Median.Flush, uA[k + 1], uB[k + 1], prof1, out int n1);

@@ -2,8 +2,8 @@ namespace PSXRacing.LifeSim
 {
     /// <summary>
     /// WHERE A PAGE'S CAR STANDS (envpacks-1224). The big turning car of the car pages stood on one black stage wherever it was; now the
-    /// dealer's cars stand in his showroom and a car at the mechanic's on his floor (CarViewer.Room.cs, EnvRoom). Everything else
-    /// keeps the black stage: a private seller's car is in his yard, not in a showroom.
+    /// dealer's cars stand in his showroom, a car at the mechanic's on his floor and his own cars in his garage at home (CarViewer.Room.cs,
+    /// EnvRoom). Everything else keeps the black stage: a private seller's car is in his yard, not in a showroom.
     /// </summary>
     public partial class LifeHomeScreen
     {
@@ -28,10 +28,22 @@ namespace PSXRacing.LifeSim
                 case "repairs":
                 case "inspect":
                 case "inspectfocus": return HomeMenu.On ? RoomOf(GarageCar) : "Service";
+                // the pages about one car: its figures, its paint, its parts and settings, its plate
+                case "specs":
+                case "paint":
+                case "tune":
+                case "setup":
+                case "partgroup":
+                case "partline":
+                case "partfit":
+                case "plate": return RoomOf(GarageCar);
+                case "main": return RoomOf(S.ActiveCar);
                 // MY CARS and a car's own page: at home, or on the mechanic's floor while it is there
                 case "garage":
                 case "carmenu":
                     return RoomOf(roomCar);
+                // a call about a car: it stands where it is while they talk about it (LifeHomeScreen.PhoneTalk.cs)
+                case "phone": return RoomOf(talkCar);
                 // the ladder's rival waits where they all meet at night
                 case "rivals": return "Garage";
             }

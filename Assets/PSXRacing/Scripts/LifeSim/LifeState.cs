@@ -85,7 +85,8 @@ namespace PSXRacing.LifeSim
         // v33 (2026-12-13): RELATIONS - relations (see Relations): the standing with each business, the delivery record. ADDED field; the step gives an old career an empty one.
         // v34 (2026-12-13): THE YARD'S HOLD - YardPart.heldUntil (see Junkyard.Hold). ADDED field; the step only stamps.
         // v35 (2026-12-23): TRACK RECORDS - recBoards / recMonth / recDay / recResults (see TrackRecords): the player's own times, never the rivals'. ADDED fields; the step starts the month at the day it finds.
-        public int saveVersion = 35;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v36 (2026-12-24): THE PHONE - phone (see ShopTalk): each car's business with the shop it stands at and its open bill, what was done and paid at each place, the answering machine. ADDED field; the step gives an old career an empty one.
+        public int saveVersion = 36;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -425,6 +426,8 @@ namespace PSXRacing.LifeSim
         /// ordinal on - moved to the next block when a call-back is accepted,
         /// which is what clears the misses.</summary>
         public int jobFrom;
+        /// <summary>The day of an extra shift the player asked Tony for on the phone (WorkSchedule.BookExtra); 0 = none.</summary>
+        public int extraShiftDay;
 
         /// <summary>The player's standing with each club they have had to do
         /// with - several at once, like guilds (owner, 2026-11-11). One entry
@@ -494,6 +497,10 @@ namespace PSXRacing.LifeSim
         public List<BoardResult> recResults = new List<BoardResult>();
         public int recResultsMonth;
         public bool recResultsSeen = true;
+
+        // === The phone (v36, see ShopTalk) ===
+        /// <summary>The cars at the shops and their bills, the jobs done and paid per place, and the answering machine.</summary>
+        public PhoneBook phone = new PhoneBook();
 
         public OwnedCar FindCar(string id) =>
             cars.Find(c => c.id == id);
@@ -778,6 +785,17 @@ namespace PSXRacing.LifeSim
         /// <summary>HIDDEN-1222: the player repaired it himself, called it done, and it is
         /// not (Workbench.LeaveUnfixed). ADDED, false in an old save. Never shown while hidden.</summary>
         public bool botched;
+        /// <summary>DAMAGE-1224: what earlier hits had already done to the windscreen when a later one raised this row (DamageGlass:
+        /// a crack never heals). ADDED, empty in an old save and with the LAB row "crashbody" off.</summary>
+        public List<GlassWas> glassWas = new List<GlassWas>();
+    }
+
+    /// <summary>One earlier hit on a windscreen: the stage its row stood at, its side, its delta-V and its incident.</summary>
+    [Serializable]
+    public class GlassWas
+    {
+        public int stage, side, hitId;
+        public float dv;
     }
 
     /// <summary>R1a (v26): one entry in a car's history - a hit, a bump-stop
@@ -795,6 +813,9 @@ namespace PSXRacing.LifeSim
         public int hitId;
         /// <summary>What it cost to put right (R2b+), and who did it.</summary>
         public int cost, who;
+        /// <summary>DAMAGE-1224: the shape it left on the body (CrashShape), drawn while a panel row of its zone stands.
+        /// Empty in a save from before, or with the LAB row "crashbody" off.</summary>
+        public List<Dent> dents = new List<Dent>();
     }
 
     /// <summary>A repair in progress. Resolved by the daily rollover when
@@ -804,6 +825,9 @@ namespace PSXRacing.LifeSim
     public class PendingPart
     {
         public string carId;
+        /// <summary>What the player paid for a booked repair (his share of a claim): taken off the price of a service that
+        /// replaces the same part, so nobody pays for one set of plugs twice (LifeRules.BuyService). 0 = an older booking.</summary>
+        public int paid;
         public string faultId;
         public string label;
         public string stat;
@@ -961,6 +985,11 @@ namespace PSXRacing.LifeSim
         /// <summary>Disclosed defect, or empty. A disclosed problem knocks 45%
         /// off the asking price — the cheap listings are cheap for a reason.</summary>
         public string problem = "";
+        /// <summary>The seller said on the phone that he keeps it for the player until this day (0 = no). Not in expiresDay: the
+        /// advert's day is part of its identity (Viewings.KeyOf).</summary>
+        public int heldUntil;
+        /// <summary>The last day it is there to be bought.</summary>
+        public int LastDay => Math.Max(expiresDay, heldUntil);
     }
 
     /// <summary>A car the player has listed for sale, and the standing offer on
@@ -1118,6 +1147,8 @@ namespace PSXRacing.LifeSim
         /// committed at the start line, so quitting out of it is a loss rather
         /// than a way to un-race a race you were losing.</summary>
         public bool legInFlight;
+        /// <summary>Money the player put on the series over the phone: his if he wins it, theirs if he does not.</summary>
+        public int bet;
 
         public bool Live => !string.IsNullOrEmpty(alias);
         /// <summary>Legs already settled, 0-3.</summary>
@@ -1174,7 +1205,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The line that says why, for the planner.</summary>
         public string note = "";
 
-        public bool IsMiss => outcome != Duty.Done && outcome != Duty.Medical && outcome.Length > 0;
+        public bool IsMiss => outcome != Duty.Done && outcome != Duty.Medical && outcome != Duty.DayOff && outcome.Length > 0;
     }
 
     /// <summary>

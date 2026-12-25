@@ -46,6 +46,7 @@ namespace PSXRacing.EditorTools
 
         internal static bool done;
         static double hardUntil;
+        internal static Material[] cityMaterials;   // made before the play
         internal static string Env(string k, string d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
         /// <summary>PSX_WLSHOTS_OUT: where the report and the pictures go (the project's own folder without it).</summary>
         internal static string OutDir => Env("PSX_WLSHOTS_OUT", Path.GetDirectoryName(Application.dataPath));
@@ -73,8 +74,9 @@ namespace PSXRacing.EditorTools
                 ListScenes();
                 // (before the play: it imports, and an import takes the shaders' global textures away)
                 // (the city's materials too: made while playing in the run of 12-24, 19:33, and the sky read a grey stand-in for its clouds)
-                if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) { PSXRacingBuilder.EnsureCityTextures(); PSXRacingBuilder.CityMaterials(); }
+                if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) { PSXRacingBuilder.EnsureCityTextures(); cityMaterials = PSXRacingBuilder.CityMaterials(); }
                 if (!Handoff(Ids[0].Trim(), out int scene)) { Finish(1); return; }
+                if (!Linked()) { Finish(9); return; }
                 EditorSceneManager.OpenScene(EditorBuildSettings.scenes[scene].path);
                 Say($"scene open {DateTime.Now:HH:mm:ss}");
                 Hold();
@@ -85,6 +87,17 @@ namespace PSXRacing.EditorTools
                 EditorApplication.EnterPlaymode();
             }
             catch (Exception e) { Say("FAILED before play: " + e); Finish(1); }
+        }
+
+        /// <summary>A sandbox lost the link from every script to its class (12-25): scenes open without their scripts and every picture lies.
+        /// Counted before the scene opens; none linked: the folder is imported anew and the run ends with 9, to be started once more.</summary>
+        static bool Linked()
+        {
+            int all = 0, with = 0;
+            foreach (var g in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets/PSXRacing/Scripts" }))
+            { all++; var m = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(g)); if (m != null && m.GetClass() != null) with++; }
+            Say($"LinkCount: {with} of {all} scripts have their class"); if (with > all / 2) return true;
+            AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ForceUpdate | ImportAssetOptions.ImportRecursive); Say("LinkCount: imported anew, start again"); return false;
         }
 
         /// <summary>For a picture run beside others, about the sky only. PSX_WLSHOTS_TILES=folder: the city out of that bake, whatever
@@ -309,7 +322,7 @@ namespace PSXRacing.EditorTools
             Say($"  tiles: {CityTileCache.Why}; textures cut by {QualitySettings.globalTextureMipmapLimit} levels, the clouds' own map {(ct == null ? "not there yet" : ct.ignoreMipmapLimit ? "left whole" : "CUT TOO (!)")}");
             try
             {
-                world.materials = PSXRacingBuilder.CityMaterials();
+                world.materials = WeatherLayerShots.cityMaterials != null && WeatherLayerShots.cityMaterials[0] != null ? WeatherLayerShots.cityMaterials : PSXRacingBuilder.CityMaterials();
                 if (FindFirstObjectByType<SeasonDress>() == null)
                 {
                     // a sandbox's older scene has no wardrobe: the one the ship's scene carries

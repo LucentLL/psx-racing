@@ -1364,7 +1364,9 @@ namespace PSXRacing.City
             public void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing,
                              Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
             {
-                if (Vector3.Dot(Vector3.Cross(c - a, b - a), facing) >= 0f) Quad(a, b, c, d, ua, ub, uc, ud);
+                // (GROUND-143) a face whose first corner has no height (b on a) has no first triangle to ask: rounding chose its side. Both diagonals
+                // always say it. PSX_CITY_WEDGEFACE = 1 / 0 (with CityMeshes.Skirts.cs, OpenEdges: the foot of an upright face)
+                if (Vector3.Dot(Vector3.Cross(c - a, WedgeFaceOn ? b - d : b - a), facing) >= 0f) Quad(a, b, c, d, ua, ub, uc, ud);
                 else Quad(a, d, c, b, ua, ud, uc, ub);
             }
 
@@ -1380,6 +1382,7 @@ namespace PSXRacing.City
             }
         }
 
+        public static bool WedgeFaceOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WEDGEFACE") != "0";
         static readonly Bucket[] buckets = NewBuckets();
         /// <summary>c7roads INVENTORY (editor instrument, null in the game): called after a bucket gains
         /// triangles, with the bucket, its triangle list and the first new index. Editor/CityC7Probe.cs
@@ -1590,13 +1593,13 @@ namespace PSXRacing.City
 
         /// <summary>Kept for callers that only ever wanted a per-node
         /// "is there a patch here" — the full table is <see cref="ComputeTrims"/>.</summary>
-        public static Trims NodeTrims(CityMap map) { var t = ComputeTrims(map); SpTwinMouths(map, t); return t; }
+        public static Trims NodeTrims(CityMap map) { var t = ComputeTrims(map); SpTwinMouths(map, t); dfTrims = t; dfTrimsFor = map; return t; }
         /// <summary>(loadheights 12-24) <see cref="NodeTrims"/> in parts, for a loading screen.</summary>
         public static System.Collections.IEnumerator NodeTrimsSteps(CityMap map, Trims[] result)
         {
             var parts = ComputeTrimsSteps(map, result);
             while (parts.MoveNext()) yield return null;
-            SpTwinMouths(map, result[0]);
+            SpTwinMouths(map, result[0]); dfTrims = result[0]; dfTrimsFor = map;
         }
 
         /// <summary>
@@ -2115,12 +2118,14 @@ namespace PSXRacing.City
             if (SurveyWidthOn) SurveyWidthFeed(map);   // (ROADS-2D) the kerb on the surveyed edge of pavement (CityMeshes.SurveyWidth.cs)
             // leftover item 4: the bulbs' necks, on the street's final extents
             BulbNecks(map, t);
+            LineModel.BuildSplitTapers(map); LotEntFollowTaper(map);   // (LANES 143, PSX_CITY_SPLITTAPER) after everything that widens a road: it smooths the edge that is drawn
             // plan A2: which parallel decks are drawn as one structure, where
             BuildDeckUnions(map, t);
             if (SurveyLanesOn) LineModel.YellowApart(map);   // (LANES-23) the two yellows of a divided road never cross
             // medians round 5: no refuge self-check at load - the medians gate
             // decides each pair offline (LineModel.RefugeList.cs), so the
             // trims above already see every pair as it is drawn
+            if (AppStripOn) AsSolve(map, t);   // (MEDIANS-143)
             return t;
         }
 
@@ -2535,6 +2540,7 @@ namespace PSXRacing.City
 #endif
             foreach (var _ in BuildJunctions(map, trims, tm, min, max)) yield return 0;
             BuildCentreMedians(map, trims, tm, min, max);
+            BuildDeckPlates(map, trims, tm, min, max);   // (PC143) the single-point interchanges' one deck (CityMeshes.DeckPlates.cs)
             RsMaskOn = false; RsPaintMaskOn = false;
             BuildHighMasts(map, tm, min, max);   // the bridges pass: the interchanges' high masts
             Phase(3);
@@ -2569,6 +2575,7 @@ namespace PSXRacing.City
             lfMap = map; lfTrims = trims;
             SpWeldRows(map, trims);   // (PATCH-7) a survey patch and the roads that end on it meet in the same points, across a tile border too (JunctionOutline.SurveyWeld.cs)
             if (OnePaveOn || LineFixWeldOn) { OnePaveWeld(); yield return 0; }   // (LINEFIX-1221: the same weld on today's roads, CityMeshes.LineFix.cs) (ROADS-1220) the driving sheets as ONE surface: shared vertices on every seam (CityMeshes.OnePave.cs)
+            if (LawnWalkOn) { LawnOffWalks(); yield return 0; }   // (GROUND-143) no road's lawn over another's walk (CityMeshes.LawnWalk.cs)
             foreach (var _ in CloseOpenGround(map, trims, tm)) yield return 0;
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) the late road pieces too (corner pans, island solids)
             RsPaintMaskOn = true;
@@ -2579,6 +2586,7 @@ namespace PSXRacing.City
             RsMaskOn = false; RsPaintMaskOn = false;
             FlushLotIslands(map, tm, min);   // leftover item 4: the lots' islands, tops and curbs
             EmitLotCurbs(map, tm, min);      // streets pass 4: the lots' own curbs
+            if (LawnWalkCurbsOn) LawnOffWalks();  // (GROUND-143) nor a road's bank over a car park's curb
 #if UNITY_EDITOR
             if (MouthDumpTo != null) MouthDumpTile(map, tm, min);   // (tools) the mouths' geometry before the grade
 #endif
@@ -2592,8 +2600,10 @@ namespace PSXRacing.City
             FloorDrawnFlushPads(map, tm);   // (city faults B2) the strip centres' raised walks, after every pass that reads the ground (CityMeshes.FloorDrawn.cs)
             SpClearPatches(map);   // (PATCH-7) nothing of the map stands or lies in a survey patch's pavement: one mask over all of it (JunctionOutline.SurveyPatch7.cs)
             if (MedianSolidOn) { MedianSolids(map, trims, buildings, tm, min, max); yield return 0; }   // (MEDIANS-1222) each median one closed solid, the asphalt round it whole (CityMeshes.MedianSolid.cs)
+            if (AppStripOn) ApproachStrips(map, trims, tm, min, max);   // (MEDIANS-143) the median runs on to the crosswalk (CityMeshes.ApproachStrip.cs)
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             MendTile(tm, tx, tz);   // (ROADSALL, PSX_CITY_MEND) what the seat census still finds open is closed here (CityMeshes.Mend.cs)
+            if (SealOn) { yield return 0; SealGround(); yield return 0; }   // (GROUND-143) no hairline between a cut sheet and an uncut one (CityMeshes.GroundSeal.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
             yield return 0;
@@ -3478,6 +3488,8 @@ namespace PSXRacing.City
                 bool ok = !inCut && smp.gap > GoreMinGapM && smp.hostArc > 0.5f && smp.hostArc < host.Length - 0.5f;
                 // (round 11, GOREFAN) no gore quad where the junction's fan paves: inside the fan it stood at the
                 // host's height over the fan's own surface (Christenbury Parkway's 0.24 m spike in node 4212's fan)
+                bool isle = ok && DeckIsleBetween(trims, smp.E, smp.sE, H, smp.sM);   // (PC143) a raised median lies there
+                if (isle) ok = false;
                 if (ok && R11GoreFanOn && trims.patch[node] && smp.hostArc < trims.TrimAt(M, node)) { ok = false; R11GoreFanSkips++; }
                 // The gore's long sides are chords between samples six metres
                 // apart, on each road's offset line; the roads draw their edges
@@ -3505,6 +3517,7 @@ namespace PSXRacing.City
                 if (yOutG > yInG) yInG -= sink; else yOutG -= sink;
                 var vIn = new Vector3(innerX.x - tm.origin.x, yInG - RoadsideRules.EdgeDropM, innerX.y - tm.origin.z);
                 var vOut = new Vector3(outerX.x - tm.origin.x, yOutG - RoadsideRules.EdgeDropM, outerX.y - tm.origin.z);
+                if (LineModel.GorePatchOn) { float lower = trims.patch[node] && smp.hostArc < trims.TrimAt(M, node) + 8f ? 0.03f : 0f; vIn = SpGoreSink(tm.origin, vIn, lower); vOut = SpGoreSink(tm.origin, vOut, lower); }   // (LANES 143)
                 // The first quad of every attachment was skipped (no previous
                 // painted sample), a sliver up to 6 m long with no floor: it
                 // is painted now from the host's edge where the gore opens.
@@ -3515,7 +3528,8 @@ namespace PSXRacing.City
                     // every quad, drawn here or by the next tile: a seam strip
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
-                    if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
+                    if (PlateFloors(prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin)) { }   // (PC143) the plate's floor lies there
+                    else if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y && !SpGoreUnder(tm.origin, prevOut, vOut, vIn, pIn))
                     {
                         bool elev = SurfaceJoinOn ? SurfaceConcreteAt(map, H, smp.sM) : H.ElevatedAt(smp.sM);
                         float v0 = prevArc / 12f, v1 = smp.hostArc / 12f;
@@ -4411,7 +4425,8 @@ namespace PSXRacing.City
             bool bendOk = w * (1f - Vector2.Dot(A.right, B.right)) * 0.5f <= 0.0125f;
             bool full = Full(A, eMA, ePA, latLA, latRA, thA) && Full(B, eMB, ePB, latLB, latRB, thB) && bendOk
                         // a relay (roads pass L4) moves the lines off the texture's columns
-                        && !LineModel.Relayed(e, A.s) && !LineModel.Relayed(e, B.s);
+                        && !LineModel.Relayed(e, A.s) && !LineModel.Relayed(e, B.s)
+                        && !(AppStripOn && AsMoves(e, A.s, B.s));   // (MEDIANS-143) a strip beside it moves its yellow line
             // (ROADS-1220, PSX_CITY_ONEPAVE) ONE SURFACE: an asphalt span's plain pavement is drawn from the plain slab's slot on
             // the world plane (the fans', the gores'); its lines are strips of their own from the profile's paint columns
             bool op = opPlain != null;
@@ -4781,6 +4796,7 @@ namespace PSXRacing.City
         {
             LineModel.LinesAt(e, c.s, into);
             if (IsJcl(e)) { into.Clear(); return; }   // Five Points round 4: no lines inside a junction complex
+            if (DeckPlateOn && DeckLevelOn) PlateLines(c, lay, into);   // (MEDIANS-143) one deck under an interchange: no edge or yellow line across it
             // (ROADS-1220, PSX_CITY_ONEPAVE) PAINT FROM THE LANES, first rule: a two-way side road clipped onto its host has no
             // lane of its own yet while its pavement lies against the host's; its lines begin at the first section clear of
             // it, square to itself (they ran into the host's edge line and ended in a sliver along the slanting clip)
@@ -5493,7 +5509,7 @@ namespace PSXRacing.City
             // middle of long facades downtown (West 6th, West 4th, East 7th,
             // West 3rd). FootprintClear opens every bucket a building could
             // reach from and measures to the walls.
-            if (!map.FootprintClear(footP, LampBuildingClearM) || LampInLot(footP) || OnDriveway(footP, 0.8f) || LotEntOnWay(map, footP, 0.9f) || SurveyPavedAt(map, footP, 0.6f)) return LampRejectBuilding;   // (lot entrances, 11-15) nor in a lot's entrance
+            if (!map.FootprintClear(footP, LampBuildingClearM) || InDeckDrive(footP, 1.2f) || LampInLot(footP) || OnDriveway(footP, 0.8f) || LotEntOnWay(map, footP, 0.9f) || SurveyPavedAt(map, footP, 0.6f)) return LampRejectBuilding;   // (lot entrances, 11-15) nor in a lot's entrance
             if (LampInWater(map, footP)) return LampRejectWater;
             int clash = LampPavementClear(map, trims, e, side, s, footP, headP, ed.y);
             if (clash != 0) return clash;
@@ -6392,7 +6408,7 @@ namespace PSXRacing.City
                     {
                         // (MEDIANS-1224) two bridges side by side (CityMeshes.BridgeWall.cs): each has its parapet up to the joint, also at the gore
                         gap = !(f.elev && !f.wedge && BridgeOwnBeside(map, e, 0.5f * (A.s + B.s), side))
-                              && (SpanInGoreGap(e.index, side, A.s, B.s)
+                              && (SpanInGoreGap(e.index, side, A.s, B.s) && !(f.elev && !f.wedge && DeckIsleSpan(map, trims, e, side, A, B, tm.origin))   // (PC143) the bridge's island stands before a gore
                                   || (A.innerSide == side && (A.clippedIn || A.collapsed))
                                   || (B.innerSide == side && (B.clippedIn || B.collapsed))),
                     };
@@ -8552,6 +8568,7 @@ namespace PSXRacing.City
             if (every > 0) { foreach (var _ in SamplePositionsSteps(map, e, trims, sMin, sMax, 2 * every)) yield return 0; }   // city-build-hitches
             else SamplePositions(map, e, trims, sMin, sMax);
             SpSeamStations(map, trims, e, sMin, sMax, sampleS);   // (ROADSALL)
+            if (AppStripOn) AsStations(map, trims, e, sMin, sMax, sampleS);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             for (int k = 0; k < sampleS.Count; k++)
             {
                 list.Add(SectionAt(map, trims, e, sampleS[k], true));
@@ -10040,6 +10057,7 @@ namespace PSXRacing.City
             int bands = Collapsed(profPrev) || Collapsed(prof) ? 2 : 3;
             for (int q = 0; q < bands; q++)
             {
+                if (SoftEdgeOn && !paved && !leThroat && StripBandOnLot(map, o, prof, q, noFins)) continue;   // (GROUND-143) over a lot's asphalt the slope is asphalt: no grass spike into the lot (paved ground stays: an asphalt tongue in Uptown's concrete was worse, -1755,5323)
                 StripTris(bk, prevBase + q, prevBase + q + 1, curBase + q + 1, curBase + q, noFins);
                 if (groundLog != null)
                 {

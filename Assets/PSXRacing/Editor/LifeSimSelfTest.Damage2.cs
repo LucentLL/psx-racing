@@ -23,6 +23,7 @@ namespace PSXRacing.EditorTools
             {
                 DamageView.On = DamageLook.On = DamageLook.BodyOn = DamageLook.LampsOn = DamageGlass.On = WheelScuff.On = true;
                 Guard(nameof(TestGlassPanes), TestGlassPanes);
+                Guard(nameof(TestGlassByTouch), TestGlassByTouch);
                 Guard(nameof(TestWheelRash), TestWheelRash);
             }
             finally
@@ -40,6 +41,92 @@ namespace PSXRacing.EditorTools
             var car = DmgCar(s, spec, id);
             wreck(car);
             return DamageLook.Read(car.faults, null);
+        }
+
+        /// <summary>DAMAGE-1224 (LAB "crashbody"; owner, 12-25: "Windshield looks like it was hit with a baseball. This doesn't
+        /// make sense for most crashes"): a star only where something touched the glass.</summary>
+        static void TestGlassByTouch()
+        {
+            Line("damage-1224 - glass (row crashbody on): a star or a web only where something touched the glass:");
+            bool was = CrashShape.On;
+            try
+            {
+                CrashShape.On = true;
+                DamageLook.Look Of(int kind, int zone, int side, int band, float dv, float die)
+                {
+                    var inc = DmgInc(kind, zone, side, -1, band, DmgDice(die));
+                    inc.dv = dv;
+                    return DamageLook.Read(null, new System.Collections.Generic.List<Incident> { inc }, float.PositiveInfinity);
+                }
+                foreach (float mph in new[] { 20f, 30f, 45f, 70f })
+                {
+                    string got = ""; bool ok = true, edge = false;
+                    foreach (float die in new[] { 0.01f, 0.25f, 0.5f, 0.99f })
+                        foreach (int side in new[] { -1, 0, 1 })
+                        {
+                            float v = mph * 0.44704f;
+                            var k = Of(DamageModel.KHit, DamageModel.ZFront, side, DamageModel.Band(DamageModel.ZFront, v, CrashStopGap.Bumper.Plastic, false, false, false), v, die);
+                            int lv = DamageGlass.Level(k.panes.x);
+                            ok &= (lv == 0 || lv == 4) && k.panes.y == 0f && k.panes.z == 0f && k.panes.w == 0f && (lv == 0 || side == 0 || k.hitW.x == side) && (lv == 0 || k.hitW.y == 0f);
+                            edge |= lv == 4; got += lv + " ";
+                        }
+                    Check(ok && (mph > 40f ? edge : !edge), $"a nose hit at {mph:0} mph: no chip, no star, no web" + (edge ? "; at the worst a crack in from the lower corner on the struck side" : ", the glass whole"), got);
+                }
+                var roll = new[] { 1, 2, 3 }.Select(b => Of(DamageModel.KRoll, DamageModel.ZRoof, 0, b, 3f + 2f * b, 0.1f)).ToArray();
+                Check(DamageGlass.Level(roll[0].panes.x) is 1 or 2 && DamageGlass.Level(roll[1].panes.x) == 2 && DamageGlass.Level(roll[2].panes.x) == 3,
+                      "a roll: a star where it came down, a web with the roof crushed", string.Join(" ", roll.Select(r => r.panes.ToString())));
+                var post = Of(DamageModel.KHit, DamageModel.ZRoof, 1, 3, 6f, 0.1f);
+                Check(DamageGlass.Level(post.panes.x) == 4 && post.hitW.x == 1f && post.hitW.y == 1f && post.panes.z == 0f, "a pillar struck hard on the right: a crack in from the upper right corner, the left glass whole", post.panes + " at " + post.hitW);
+                bool white = false;
+                foreach (int zone in new[] { DamageModel.ZFront, DamageModel.ZRear, DamageModel.ZSide, DamageModel.ZRoof, DamageModel.ZCorner })
+                    for (int band = 1; band <= 4; band++)
+                        foreach (float die in new[] { 0.01f, 0.5f, 0.99f })
+                        {
+                            var k = Of(DamageModel.KHit, zone, 1, band, 2f * band, die);
+                            white |= k.panes.y > 0f && k.panes.y < 1f || k.panes.z > 0f && k.panes.z < 1f || k.panes.w > 0f && k.panes.w < 1f;
+                        }
+                Check(!white, "the side and rear glass is whole or gone, never hanging there half white");
+                var door = Of(DamageModel.KHit, DamageModel.ZSide, 1, 4, 9f, 0.1f);
+                Check(door.panes.w == 1f && door.panes.z == 0f, "a crumpled right door: its window gone, the left one whole", door.panes);
+                var tex = DamageGlass.CockpitTexture(4, 0.37f, 1f);
+                float share = tex.GetPixels32().Count(c => c.a > 40) / (float)(tex.width * tex.height);
+                Check(share > 0.0004f && share < 0.02f, "the crack from the seat: a thin line, under 2% of its square", (share * 100f).ToString("0.00") + "%");
+                Object.DestroyImmediate(tex);
+
+                // a crack never heals (12-25): what a later, harder hit does comes on top - in the drive and booked onto the car
+                var spec = CarCatalog.Get("honda_civic_sir_ii__eg___91") ?? CrashSpec("jpn", 1990);
+                var s = LifeRules.SeedNewGame("DMGHEAL", 25, LifeRules.DefaultJobIndex);
+                const int F = DamageModel.ZFront, T = DamageModel.ZRoof;
+                string P = DamageModel.PanelId, B = DamageModel.BarId, G = DamageModel.GlassId;
+                string Marks(DamageLook.Look k)
+                {
+                    var m = new System.Collections.Generic.List<string>();
+                    if (DamageGlass.Level(k.panes.x) > 0) m.Add(DamageGlass.Level(k.panes.x) + "@" + k.hitW.x.ToString("0.00") + "," + k.hitW.y.ToString("0.00"));
+                    for (int i = 0; i < DamageGlass.OldMarks; i++)
+                    { var o = DamageGlass.Old(k, i); if (o.w != 0f) m.Add(DamageGlass.OldLevel(o) + "@" + o.x.ToString("0.00") + "," + o.y.ToString("0.00")); }
+                    m.Sort(string.CompareOrdinal);
+                    return string.Join(" ", m);
+                }
+                var car = DmgCar(s, spec, "heal#1");
+                string Hit(int id, int zone, int side, float dv, params (string id, int stage, int zone, int side)[] rows)
+                { DvCrash(s, car, id, zone, side, dv, rows); return Marks(DamageLook.Read(car.faults, null)); }
+                string h1 = Hit(7101, F, 1, 20f, (P, 3, F, 1), (B, 2, F, 0)), h2 = Hit(7102, T, 0, 3f, (G, 1, T, 0)), h3 = Hit(7103, T, 0, 6f, (P, 1, T, 0), (G, 2, T, 0)),
+                       h4 = Hit(7104, F, -1, 20f, (P, 3, F, -1), (B, 2, F, 0)), h5 = Hit(7105, T, 0, 9f, (P, 3, T, 0), (G, 3, T, 0));
+                bool Stays(string a, string b) => a.Split(' ').All(m => b.Split(' ').Contains(m));
+                Check(h1 == "4@1.00,0.00" && Stays(h1, h2) && Stays(h2, h3) && Stays(h3, h4) && Stays(h4, h5) && h5.Split(' ').Length == 4,
+                      "a crack never heals: nose, brush, roll, nose on its other side, roof - each leaves the earlier ones standing", h1 + " | " + h2 + " | " + h3 + " | " + h4 + " | " + h5);
+                var back = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car));
+                Check(Marks(DamageLook.Read(back.faults, null)) == h5, "  and through a save", Marks(DamageLook.Read(back.faults, null)));
+                foreach (var f in back.faults) Workbench.LeaveUnfixed(s, back, f);
+                Check(Marks(DamageLook.Read(back.faults, null)) == "", "  put right by his own hand, badly: no mark tells of it", Marks(DamageLook.Read(back.faults, null)));
+                car.faults.Clear();
+                Check(Marks(DamageLook.Read(car.faults, null)) == "", "  repaired, the glass is whole");
+                CrashShape.On = false;
+                var off = DmgCar(s, spec, "heal#2");
+                DvCrash(s, off, 7201, T, 0, 3f, (G, 1, T, 0)); DvCrash(s, off, 7202, T, 0, 9f, (G, 3, T, 0));
+                Check(off.faults.All(f => f.glassWas.Count == 0) && DamageLook.Read(off.faults, null).old0 == Vector4.zero, "  with the row off nothing is kept, as before");
+            }
+            finally { CrashShape.On = was; }
         }
 
         static void TestGlassPanes()

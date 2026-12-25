@@ -167,7 +167,7 @@ namespace PSXRacing.LifeSim
             var opp = Clubs.RaceOpponent(S, c, S.day);
             bool fixture = Clubs.IsFixtureWeek(S.day);
             RaceMapColumn(t, out float y, out float tx, out float tw, out float foot);
-            CdName(c.shortName + (fixture ? " CLUB FIXTURE" : " CLUB RACE") + "  ·  " + LifeRules.SlotNames[S.slotIndex] + " " + TimeOfDay.Label(RaceHour()), tx, y, tw * 0.68f);
+            CdName(c.shortName + (fixture ? " CLUB MATCH" : " CLUB RACE") + "  ·  " + LifeRules.SlotNames[S.slotIndex] + " " + TimeOfDay.Label(RaceHour()), tx, y, tw * 0.68f);
             CdPill(body, "WIN " + MenuKit.Money(Clubs.PurseFor(S.day)), tx + tw, y, StGoodBg);
             y -= 28f;
             EvLine(t.name, 30, tx, y, tw, 36f, Color.white);
@@ -194,7 +194,7 @@ namespace PSXRacing.LifeSim
                 ClashRow(tx, y, tw, "YOU SIGNED UP FOR THE " + ev.ev.name + " IN THIS BLOCK TOO: THE ONE YOU DO NOT RUN IS A MISS",
                     "RUN THE " + ev.ev.shortName + " RACE INSTEAD", () => { evOverClubOrd = Duty.NowOrd(S); Rebuild(); });
             else
-                CdPara(null, "REQUIRED: miss it, or turn up in a car the club does not take, and it is a strike.", tx, y, tw, MenuKit.Dim);
+                CdPara(null, "REQUIRED: miss it, or show up in a car the club does not take, and it is a strike.", tx, y, tw, MenuKit.Dim);
             y = CdFloor + NowCardH(ColW);
             NowCard(ClubRaceNow(c, t, opp), ColL, ref y, ColW);
         }

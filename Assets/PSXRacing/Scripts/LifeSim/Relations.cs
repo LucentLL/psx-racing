@@ -419,7 +419,7 @@ namespace PSXRacing.LifeSim
             if (good) st.good++; else st.bad++;
             st.lastDay = s.day;
             int now = LevelOfPoints(st.points);
-            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": delivery to " + p.name.ToLowerInvariant() + " " +
+            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": delivery to " + PhoneTalk.Sentence(p.name) + " " +
                               verdict.ToLowerInvariant() + " - standing " + LevelNames[now].ToLowerInvariant());
             // The place is named on the panel's own line above; the note has 600 units.
             return verdict + " - STANDING " + (now != was ? "NOW " : "STILL ") + LevelNames[now];

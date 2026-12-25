@@ -318,7 +318,7 @@
         /// <summary>One car against the clock: no rivals (<see cref="Solo"/>), no traffic, no purse. SoloRun watches it
         /// in the race scene; the apply-back puts the time on its boards.</summary>
         public static bool RecordRun;
-        /// <summary>The board's class (TrackRecords.Street / Sport / Open), from the car as it stood at the start.</summary>
+        /// <summary>The board's class (TrackRecords.Street / Sport / Super / Open), from the car as it stood at the start.</summary>
         public static int RunClass;
         /// <summary>The time to beat, ms (0 = none), who holds it, which board it stands on, and its clock at a quarter,
         /// half and three quarters of the distance.</summary>
@@ -405,6 +405,8 @@
         public static float TrapSpeedKmh;
         public static float MetersDriven;
         public static float DriftSeconds;
+        /// <summary>Seconds of burnout on the grid: the tires pay for them, nothing else does (LifeRules).</summary>
+        public static float BurnoutSeconds;
         /// <summary>Tank level the car finishes with. AUTHORITATIVE when
         /// <see cref="FuelReported"/> is set: the apply-back writes it straight
         /// onto the owned car instead of re-deriving a burn from the distance,
@@ -534,6 +536,7 @@
             TrapSpeedKmh = 0f;
             MetersDriven = 0f;
             DriftSeconds = 0f;
+            BurnoutSeconds = 0f;
             EndFuelPct = 0f;
             FuelReported = false;
             FuelSpent = 0;

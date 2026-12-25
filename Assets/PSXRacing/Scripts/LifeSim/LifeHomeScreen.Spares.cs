@@ -8,7 +8,7 @@ namespace PSXRacing.LifeSim
     /// (beside STORED WHEELS at the MY CARS base), the pick-a-car step a fit
     /// goes through, and the "you have this on the shelf" lines on a car's own
     /// pages - its faults, the parts page's next stages, and the mechanic's
-    /// BRING YOUR OWN PART rows (labour only).
+    /// FIT YOUR OWN PART rows (labour only).
     /// </summary>
     public partial class LifeHomeScreen
     {
@@ -200,7 +200,7 @@ namespace PSXRacing.LifeSim
 
             var captured = p;
             float bx = ColW * 0.5f - 14f - bw * 0.5f;
-            MenuKit.Button(parent, "FIT TO A CAR", new Vector2(0.5f, 1f), new Vector2(bx, y - 8f), new Vector2(bw, 40f),
+            MenuKit.Button(parent, "INSTALL ON A CAR", new Vector2(0.5f, 1f), new Vector2(bx, y - 8f), new Vector2(bw, 40f),
                 () => { sparePickId = captured.id; spareSellArmed = ""; tab = "partfit"; Rebuild(); }, 16,
                 takers.Count > 0 ? (Color?)new Color(0.20f, 0.30f, 0.24f, 1f) : null)
                 .gameObject.name = "Btn_fit_" + p.id;
@@ -238,14 +238,15 @@ namespace PSXRacing.LifeSim
 
         void BuildPartFit()
         {
+            if (HomeMenu.On) { BuildPartFitCards(); return; }   // LifeHomeScreen.SmallPages.cs
             float y = -14f;
             var p = Spares.Find(S, sparePickId);
             if (p == null) { tab = "parts"; Rebuild(); return; }
-            PageHeader(ref y, "FIT A SPARE");
+            PageHeader(ref y, "INSTALL A SPARE");
             SpareLine(body, ColL, y, ColW, GradeInk(p.grade), 20, true, SpareHead(p), Shown.Of(p.label));
             y -= 30f;
             Paragraph("From " + p.donorName + ". At home: no charge (the part is paid for), just the days and " +
-                      "the skill. The mechanic fits it for labor only: BRING YOUR OWN PART on their page." +
+                      "the skill. The mechanic fits it for labor only: INSTALL YOUR PART on their page." +
                       (Junkyard.FaultRisk(p.grade) > 0
                           ? " A " + Junkyard.GradeWord(p.grade).ToLowerInvariant() + " part: " +
                             Junkyard.FaultRisk(p.grade) + "% it brings something with it."
@@ -275,12 +276,12 @@ namespace PSXRacing.LifeSim
                 SpareLine(content, x, by - 28f, tw, MenuKit.Dim, MenuKit.Tiny, false,
                     car.odoMiles.ToString("N0") + " mi   ·   " +
                     (car.id == S.activeCar ? "you are driving this one   ·   " : "") +
-                    Upgrades.TotalStages(car) + " stages fitted",
+                    Upgrades.TotalStages(car) + " stages installed",
                     car.odoMiles.ToString("N0") + " mi   ·   " + Upgrades.TotalStages(car) + " stages");
                 // ONE line, straight under the miles: what it does here, or why not.
                 if (plan.ok)
                     SpareLine(content, x, by - 50f, tw, MenuKit.Good, MenuKit.Tiny, false,
-                        plan.what.ToLowerInvariant() + "   ·   " + plan.days + "d to fit   ·   skill " + plan.skillReq,
+                        plan.what.ToLowerInvariant() + "   ·   " + plan.days + "d to install   ·   skill " + plan.skillReq,
                         plan.what.ToLowerInvariant() + "   ·   " + plan.days + "d",
                         plan.what.ToLowerInvariant());
                 else
@@ -290,7 +291,7 @@ namespace PSXRacing.LifeSim
                         "can't fit it here");
 
                 var captured = car;
-                var b = MenuKit.Button(content, plan.ok ? "FIT TO THIS ONE" : "CAN'T",
+                var b = MenuKit.Button(content, plan.ok ? "INSTALL ON THIS ONE" : "CAN'T",
                     new Vector2(0.5f, 1f), new Vector2(ColW * 0.5f - 14f - bw * 0.5f, by - 16f), new Vector2(bw, 44f),
                     plan.ok ? (UnityEngine.Events.UnityAction)(() =>
                     {
@@ -301,7 +302,7 @@ namespace PSXRacing.LifeSim
                         LifeSimManager.Save();
                         tab = "parts";
                         Rebuild();
-                        Toast(err ?? (label.ToLowerInvariant() + " going onto " + LifeRules.ShortName(captured).ToLowerInvariant() +
+                        Toast(err ?? (label.ToLowerInvariant() + " going onto " + PhoneTalk.CarWord(captured) +
                                       ", " + days + "d"));
                     }) : null, 16, plan.ok ? (Color?)new Color(0.20f, 0.30f, 0.24f, 1f) : MenuKit.BtnBgDisabled);
                 b.gameObject.name = "Btn_pick_" + car.id;
@@ -323,7 +324,7 @@ namespace PSXRacing.LifeSim
             var plan = Spares.Plan(S, car, p, false, Spares.Use.Replace, f.id);
             float w = Mathf.Min(ColW, 720f);
             var captured = p;
-            MenuKit.Button(body, "ON THE SHELF: " + Shown.Of(p.label) + " - FIT IT YOURSELF",
+            MenuKit.Button(body, "ON THE SHELF: " + Shown.Of(p.label) + " - INSTALL IT YOURSELF",
                 new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, w), y), new Vector2(w, 40f),
                 plan.ok ? (UnityEngine.Events.UnityAction)(() =>
                 {
@@ -366,7 +367,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>
-        /// The mechanic's BRING YOUR OWN PART rows: every spare this car can
+        /// The mechanic's FIT YOUR OWN PART rows: every spare this car can
         /// take, fitted for LABOUR only (Spares.Plan's labour - the same 1.6x
         /// shop markup a stage is sold at, less the part; 60% of the new part
         /// on a service job), and the car stays for the days it takes.
@@ -382,10 +383,10 @@ namespace PSXRacing.LifeSim
                 if (!any)
                 {
                     y -= 4f;
-                    MenuKit.Label(body, "BRING YOUR OWN PART", 15, new Vector2(0.5f, 1f),
+                    MenuKit.Label(body, "INSTALL YOUR PART", 15, new Vector2(0.5f, 1f),
                         new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, 400f, height: 26f, bold: true);
                     y -= 28f;
-                    Paragraph("Off your shelf, fitted here for labor only. The car stays until it is done.", ref y);
+                    Paragraph("Off your shelf, installed here for labor only. The car stays until it is done.", ref y);
                     any = true;
                 }
                 var plan = Spares.Plan(S, car, p, true);

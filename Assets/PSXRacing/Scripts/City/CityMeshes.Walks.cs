@@ -2061,11 +2061,15 @@ namespace PSXRacing.City
                             if ((lot.survey & 1) != 0 && tileStrips.Count > 0) for (int t = 0; t <= 4 && !strip; t++) strip = OnRoadStrip(Vector2.Lerp(pa, pb, 0.25f * t) - outw * 0.3f);
                             if (bow > 0.03f || strip) parts = Mathf.Max(1, Mathf.CeilToInt(len / k));
                         }
+                        bool byFiller = SoftEdgeOn && (lot.filler || FillerAlong(map, pa, pb, outw)); if (byFiller) parts = Mathf.Max(parts, Mathf.CeilToInt(len / k / 0.5f));   // (GROUND-143)
                         Vector2 pa0 = pa, pb0 = pb; float uA0 = uA, uB0 = uB;
                         for (int part = 0; part < parts; part++)
                         {
                         if (parts > 1) { pa = Vector2.Lerp(pa0, pb0, (float)part / parts); pb = Vector2.Lerp(pa0, pb0, (part + 1f) / parts); uA = Mathf.Lerp(uA0, uB0, (float)part / parts); uB = Mathf.Lerp(uA0, uB0, (part + 1f) / parts); }
                         if (strip && OnRoadStrip(0.5f * (pa + pb) - outw * 0.3f)) continue;
+                        if (byFiller && LandPaved(map, li, 0.5f * (pa + pb), outw)) continue;   // (GROUND-143) paved on: no curb between, and none left standing in the lot
+                        if (lot.filler && LotClass(map, li, 0.5f * (pa + pb) - outw * 0.12f, true) != 1) continue;
+                        if (Ground4On && !lot.filler && G4Scrap(map, li, 0.5f * (pa + pb) - outw * 0.3f)) continue;   // (GROUND-143) no curb round a scrap that is not laid
                         for (int q = 0; q < 4; q++)
                         {
                             var qa = pa + outw * lotCurbU[q]; var qb = pb + outw * lotCurbU[q];
@@ -2108,6 +2112,7 @@ namespace PSXRacing.City
                 var m0 = v - d0 * (0.5f / k0); var m1 = v + d1 * (0.5f / k1);
                 if (!LotCurbLaid(map, li, r, sgn, (i + n - 1) % n, k0 - 1, m0, o0) || !LotCurbLaid(map, li, r, sgn, i, 0, m1, o1)) continue;
                 if (map.surveyLotsFrom >= 0 && (map.lots[li].survey & 1) != 0 && tileStrips.Count > 0 && OnRoadStrip(v - (o0 + o1).normalized * 0.3f)) continue;   // (ROADSALL-62)
+                if (Ground4On && G4Scrap(map, li, v - (o0 + o1).normalized * 0.3f)) continue;
                 float ang = Vector2.SignedAngle(o0, o1);
                 int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(ang) / 30f));
                 for (int s = 0; s < steps; s++)
@@ -2184,7 +2189,7 @@ namespace PSXRacing.City
             lotCurbWhy = 5;
             foreach (int lj in tileLots)
             {
-                if (lj == li) continue;
+                if (lj == li || map.lots[lj].filler) continue;   // (GROUND-143: a filler is cut out of the kerb by the half metre)
                 // (DRIVES-1221) the box first: a surveyed tile holds hundreds of lots (the same answer, sooner)
                 var bj = map.lots[lj].box;
                 if (land.x < bj.x || land.x > bj.z || land.y < bj.y || land.y > bj.w) continue;

@@ -9,6 +9,7 @@ namespace PSXRacing.EditorTools
     /// The parking decks' kit (decks2-1224) out of its stage (tools/deck-kit.ps1; made from the owner's bought underground garage, so
     /// nothing of it is ever in the repo) into a project, all gitignored:
     ///   Assets/PSXRacing/Art/CityDeck/deck_room.png          the surfaces of PSX/DeckRoom (R wall, G ceiling, B floor, A column);
+    ///   Assets/PSXRacing/Art/CityDeck/deck_floor.png         a drivable deck's floor (tools/deck_floor_art.py: slab, oil, rubber, polish);
     ///   Assets/PSXRacing/Art/CityProps/bldg/bk_deck.png ...  the pieces' picture, two materials and their meshes;
     ///   Assets/PSXRacing/Resources/CityProps/deck_*.prefab   the pieces, as the street-prop kit loads them.
     /// Without the stage nothing is written and the decks keep the shader's plain surfaces and no piece.
@@ -18,7 +19,7 @@ namespace PSXRacing.EditorTools
     public static class DeckKitImport
     {
         const string DefaultSrc = @"D:\Claude Code\deckkit";
-        public const string RoomTex = "Assets/PSXRacing/Art/CityDeck/deck_room.png";
+        public const string RoomTex = "Assets/PSXRacing/Art/CityDeck/deck_room.png", FloorTex = "Assets/PSXRacing/Art/CityDeck/deck_floor.png";
         static string Src() { string s = System.Environment.GetEnvironmentVariable("PSX_DECKKIT_SRC"); return string.IsNullOrEmpty(s) ? DefaultSrc : s; }
 
         [MenuItem("PSX Racing/City/Import parking deck pieces")]
@@ -36,6 +37,12 @@ namespace PSXRacing.EditorTools
                 ti.wrapMode = TextureWrapMode.Repeat; ti.mipmapEnabled = true; ti.filterMode = FilterMode.Trilinear; ti.anisoLevel = 8; ti.maxTextureSize = 1024;
                 ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.SaveAndReimport();
             }
+            if (AssetImporter.GetAtPath(FloorTex) is TextureImporter tf)
+            {
+                tf.textureType = TextureImporterType.Default; tf.sRGBTexture = false; tf.alphaSource = TextureImporterAlphaSource.FromInput; tf.alphaIsTransparency = false;
+                tf.wrapMode = TextureWrapMode.Repeat; tf.mipmapEnabled = true; tf.filterMode = FilterMode.Trilinear; tf.anisoLevel = 12; tf.maxTextureSize = 2048;
+                tf.textureCompression = TextureImporterCompression.CompressedHQ; tf.SaveAndReimport();
+            }
             if (AssetImporter.GetAtPath(BldgKitImport.Dir + "/bk_deck.png") is TextureImporter tp)
             {
                 tp.textureType = TextureImporterType.Default; tp.sRGBTexture = true; tp.wrapMode = TextureWrapMode.Clamp; tp.mipmapEnabled = true; tp.filterMode = FilterMode.Trilinear;
@@ -51,13 +58,14 @@ namespace PSXRacing.EditorTools
                 if (!File.Exists(src + "/deck_room.png") || !File.Exists(src + "/bk_deck.png")) throw new System.Exception("no stage at " + src);
                 Directory.CreateDirectory(Path.GetDirectoryName(RoomTex)); Directory.CreateDirectory(BldgKitImport.Dir); Directory.CreateDirectory(BldgKitImport.PrefabDir);
                 File.Copy(src + "/deck_room.png", RoomTex, true);
+                if (File.Exists(src + "/deck_floor.png")) File.Copy(src + "/deck_floor.png", FloorTex, true); else log.AppendLine("no deck_floor.png in the stage: the drivable decks keep the plain floor");
                 File.Copy(src + "/bk_deck.png", BldgKitImport.Dir + "/bk_deck.png", true);
                 AssetDatabase.Refresh();
                 TextureSettings();
                 var mats = new Dictionary<string, Material>();
                 foreach (var key in new[] { "bk_deck", "EMIT_bk_deck" })
                 {
-                    var sh = Shader.Find(key.StartsWith("EMIT_") ? "PSX/PropEmit" : "PSX/Lit"); if (sh == null) throw new System.Exception("no shader for " + key);
+                    var sh = Shader.Find(key.StartsWith("EMIT_") ? "PSX/PropEmit" : "PSX/DeckPiece"); if (sh == null) throw new System.Exception("no shader for " + key);
                     string path = BldgKitImport.Dir + "/" + key + ".mat";
                     var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
                     if (mat == null) { mat = new Material(sh); AssetDatabase.CreateAsset(mat, path); }

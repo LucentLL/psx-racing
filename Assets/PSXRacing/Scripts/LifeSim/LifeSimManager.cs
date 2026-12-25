@@ -126,6 +126,7 @@ namespace PSXRacing.LifeSim
         {
             if (!Persists) return;   // CITY: no career, nothing written (see State)
             if (state == null) return;
+            DamageBank.Settle("the career is saved");      // (a hit's file is written beside the game, DAMAGE-1224)
             // (spray-fix2) the water on each car as it is now (it dries while the game runs)
             if (state.cars != null) foreach (var c in state.cars) CarWater.Bank(state, c);
             // R1c-A: a career that ended in death is written once more, then locked
@@ -1480,6 +1481,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 33) MigrateToRelations(s);
             if (s.saveVersion < 34) MigrateToYardHold(s);
             if (s.saveVersion < 35) MigrateToTrackRecords(s);
+            if (s.saveVersion < 36) MigrateToPhone(s);
             RepairPreCareerMisses(s);
         }
 
@@ -1525,6 +1527,18 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v36, THE PHONE (2026-12-24): the shops' cases, bills and counts and the answering machine (see ShopTalk). An older
+        /// career has none; a car of his that stands at a shop is taken up by the next block (ShopTalk.Tick). Depends on no
+        /// other step; idempotent (a career with a bill keeps it); throws nothing on a null.
+        /// </summary>
+        public static void MigrateToPhone(LifeState s)
+        {
+            if (s == null || CodeVersion < 36) return;
+            ShopTalk.Book(s);
+            s.saveVersion = 36;
         }
 
         /// <summary>

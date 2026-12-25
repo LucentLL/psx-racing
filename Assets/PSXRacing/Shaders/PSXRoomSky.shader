@@ -1,6 +1,7 @@
 // WHAT STANDS OUTSIDE A ROOM'S WINDOWS (envpacks-1224): the hour's own sky photograph (Resources/Sky, the one the road has) and in front
 // of it a street of our own Charlotte, taken from the kerb at that hour (Editor/CityRefSpots.RoomView1224.cs), its sky cut out. Without
-// that picture a far tree line stands there. Looked up by direction from the room's middle, so the box it is drawn on is never seen.
+// that picture a far tree line stands there. Looked up by direction, so the box it is drawn on is never seen; its ground lies flat
+// (PSXRoomOut.cginc).
 // The photographs have hills on their horizon, which Charlotte has not: the sky is let down by _SkyDrop behind the street.
 Shader "PSX/RoomSky"
 {
@@ -16,6 +17,7 @@ Shader "PSX/RoomSky"
         _Lights ("Street lamps in it", Float) = 0
         _SkyDrop ("The photograph let down, share of a half circle", Float) = 0.055
         _StreetTex ("The street, its sky cut out", 2D) = "black" {}
+        _StreetNoon ("The same by noon: the colours the lamps find there", 2D) = "black" {}
         _StreetAt ("Street: middle, turns; 1 / width, turns; foot and 1 / height, half circles", Vector) = (0,2.4,-0.0722,6)
         _StreetMul ("Street: brightness", Vector) = (0,0,0,0)
     }
@@ -44,8 +46,8 @@ Shader "PSX/RoomSky"
             #pragma fragment frag
             #pragma target 3.0
             #include "UnityCG.cginc"
-            sampler2D _SkyTex, _StreetTex;
-            float4 _RoomEye;
+            #include "PSXRoomOut.cginc"
+            sampler2D _SkyTex, _StreetTex, _StreetNoon;
             struct v2f { float4 pos : SV_POSITION; float3 w : TEXCOORD0; };
             v2f vert (float4 v : POSITION)
             {
@@ -54,22 +56,59 @@ Shader "PSX/RoomSky"
                 o.pos = mul(UNITY_MATRIX_VP, float4(o.w, 1));
                 return o;
             }
+            float N2(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); float4 h = frac(sin(float4(dot(i, float2(127.1, 311.7)), dot(i + float2(1, 0), float2(127.1, 311.7)), dot(i + float2(0, 1), float2(127.1, 311.7)), dot(i + 1, float2(127.1, 311.7)))) * 43758.5453); return lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y); }
             float H(float n) { return frac(sin(n * 127.1) * 43758.5453); }
             float N1(float x, float wrap) { float i = floor(x), f = frac(x); f = f * f * (3 - 2 * f); return lerp(H(fmod(i, wrap)), H(fmod(i + 1, wrap)), f); }
             float4 frag (v2f i) : SV_Target
             {
-                float3 d = normalize(i.w - _RoomEye.xyz);
+                float3 V = i.w - _WorldSpaceCameraPos, d = normalize(V);
                 float az = atan2(d.x, d.z) / (2 * UNITY_PI) + 0.5, el = asin(clamp(d.y, -1, 1)) / UNITY_PI;   // el: 0.5 = straight up
                 float2 uv = float2(az + _SkyTurn, 0.5 + max(el, 0.0) * (0.5 - _SkyDrop) * 2.0 + _SkyDrop);
                 float3 c = _SkyOn > 0.5 ? tex2Dlod(_SkyTex, float4(uv, 0, 0)).rgb : lerp(_SkyHor.rgb, _SkyTop.rgb, saturate(el * 5));
                 c *= _SkyMul.rgb;
                 if (_StreetMul.w > 0.5)
                 {
+                    float down = _WorldSpaceCameraPos.y - _RoomOutGround.w, lit = step(0.5, _RoomOutCol.w), lot = 0.0;
+                    bool ground = V.y < 0.0 && down > 0.0;
+                    float3 p = 0; float far = 1e4;
+                    if (ground)
+                    {
+                        // where this line of sight meets the ground, and that spot as the street's picture saw it (1.7 m over its kerb)
+                        p = _WorldSpaceCameraPos - V * (down / V.y);
+                        float2 r = p.xz - _RoomStreetAt.xy;
+                        far = max(length(r), 0.01);
+                        az = atan2(r.x, r.y) / (2 * UNITY_PI) + 0.5; el = -atan(1.7 / far) / UNITY_PI;
+                        // nearer than the picture reaches, and to the sides along the wall: the lot
+                        lot = 1.0 - smoothstep(7.2, 9.4, far) * smoothstep(0.05, 0.40, dot(r, _RoomStreetAt.zw) / far);
+                    }
                     float2 q = float2(frac(az - _StreetAt.x + 0.5) - 0.5, el);
+                    float turn = q.x * 2.0 * UNITY_PI;
                     q = float2(q.x * _StreetAt.y + 0.5, (q.y - _StreetAt.z) * _StreetAt.w);
                     q.x = 1.0 - abs(1.0 - 2.0 * frac(q.x * 0.5));   // past its ends the street comes back mirrored
-                    float4 s = tex2Dlod(_StreetTex, float4(saturate(q), 0, 0));
-                    return float4(lerp(c, s.rgb * _StreetMul.rgb, s.a * step(q.y, 1.0)), 1);
+                    float4 at = float4(saturate(q), 0, 0), s = tex2Dlod(_StreetTex, at);
+                    float3 st = s.rgb * _StreetMul.rgb;
+                    float3 own = tex2Dlod(_StreetTex, float4(0.45, 0.03, 0, 0)).rgb + tex2Dlod(_StreetTex, float4(0.49, 0.055, 0, 0)).rgb
+                               + tex2Dlod(_StreetTex, float4(0.53, 0.035, 0, 0)).rgb + tex2Dlod(_StreetTex, float4(0.56, 0.05, 0, 0)).rgb;
+                    // (the road at the picture's foot tells how bright asphalt is at this hour; the lot takes its own colour from that)
+                    float3 mine = own * 0.25 * _StreetMul.rgb * _RoomOutGround.rgb * 15.6;
+                    if (lit > 0.5)
+                    {
+                        float3 noon = tex2Dlod(_StreetNoon, at).rgb * 1.6;
+                        float near = ground ? RoomDoorLamp(p) : 0.0;
+                        float2 side; sincos(clamp(turn, -1.3, 1.3), side.x, side.y);
+                        float row = ground ? RoomRowGround(far * side) : 0.35 * RoomRowFront(19.0 * side.x / side.y, 1.7 + 19.0 / side.y * tan(el * UNITY_PI), 3.5);
+                        st += noon * (near + row + 0.022) * _RoomOutCol.rgb;   // (0.022: the city's glow off the sky, or the ground between two lamps is a black band)
+                        mine += _RoomOutGround.rgb * (near + (ground ? row : 0.0) + 0.022) * _RoomOutCol.rgb;
+                    }
+                    if (lot > 0.0)
+                    {
+                        // worn asphalt: broad patches, and a grain that is gone where a pixel is wider than it
+                        float grain = saturate(1.0 - far * 0.05);
+                        mine *= 0.90 + 0.20 * N2(p.xz * 0.45) + (N2(p.xz * 7.0) - 0.5) * 0.16 * grain;
+                        st = lerp(st, mine, lot);
+                    }
+                    c = lerp(c, st, max(s.a * step(q.y, 1.0), lot));
+                    return float4(c, 1);
                 }
                 // the tree line, a hundred metres off: two rows, the farther one paler
                 float e = el * 180.0;

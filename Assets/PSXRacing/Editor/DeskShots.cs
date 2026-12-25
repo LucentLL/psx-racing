@@ -186,15 +186,19 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>Called from another tool (HomePcPreview.CaptureSurvey): the editor stays.</summary>
+        internal static bool stay;
+
         public static void Run()
         {
+            faults = 0;
             Directory.CreateDirectory(OutDir);
             foreach (var f in Directory.GetFiles(OutDir, "*.png")) File.Delete(f);
             if (Env("PSX_DESKSHOTS_SELF", Env("PSX_DESKSHOTS_PLAY", "0")) == "1") SelfTests();
             LifeSimManager.UseScratchSave("DeskShots");
             bool home = HomeMenu.On, online = LifeHomeScreen.PcOnline, night = LifeHomeScreen.PcNight, pics = DealerPics.On, model = PcModel.On, stage = PcModel.EditStage, only = PcModel.LayoutOnly,
                  desk = PcWindows.On;
-            string pick = Env("PSX_DESKSHOTS_ONLY", "");
+            string pick = Env("PSX_DESKSHOTS_ONLY", ""), sizes = Env("PSX_DESKSHOTS_SIZES", "");
             try
             {
                 HomeMenu.On = true; DealerPics.On = true; PcWindows.On = true;
@@ -206,6 +210,7 @@ namespace PSXRacing.EditorTools
                     if (pick.Length > 0 && !Array.Exists(pick.Split(','), k => k.StartsWith("=") ? pg.label == k.Substring(1) : pg.label.Contains(k))) continue;
                     foreach (var (name, w, h, crt) in new[] { ("crt2572", 2572, 1447, true), ("crt720", 1280, 720, true), ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crtphone", 2400, 1080, true), ("crttablet", 1440, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false) })
                     {
+                        if (sizes.Length > 0 && Array.IndexOf(sizes.Split(','), name) < 0) continue;
                         // (the modelled PC at the other two window sizes shows the same page: once a kind is enough)
                         if (crt && name != "crt4k" && Array.IndexOf(Everywhere, pg.label) < 0 && !(name == "crt2572" && Array.IndexOf(Often, pg.label) >= 0)) continue;
                         JsonUtility.FromJsonOverwrite(clean, LifeSimManager.State);
@@ -235,8 +240,10 @@ namespace PSXRacing.EditorTools
             }
             if (Env("PSX_DESKSHOTS_PLAY", "0") == "1") { DeskPlayCheck.Begin(); return; }
             Say("DONE " + DateTime.Now.ToString("HH:mm:ss"));
-            EditorApplication.Exit(faults == 0 ? 0 : 1);
+            if (!stay) EditorApplication.Exit(faults == 0 ? 0 : 1);
         }
+
+        static bool drawnOnce;
 
         static void One(Page pg, string name, int w, int h, bool crt)
         {
@@ -299,8 +306,18 @@ namespace PSXRacing.EditorTools
                     }
                     Fault(pg.label + " " + name + ": the picture is not whole in view" + how);
                 }
+                // (PSX_ROOM_BARE=1: the room as before 12-25, without a block on each piece: the first picture of a run wears the poster everywhere)
+                if (Env("PSX_ROOM_BARE", "0") == "1")
+                    foreach (var r in Object.FindObjectsByType<MeshRenderer>())
+                        if (r.sharedMaterial != null && r.sharedMaterial.name.StartsWith("PcRoom_") && r.sharedMaterial.GetTexture("_BaseMap") != null) r.SetPropertyBlock(null);
                 if (!Blind) stage.RenderNow();
                 Save(rt, file);
+                if (!drawnOnce && !Blind)   // the first picture of a run beside the same one drawn again at once
+                {
+                    drawnOnce = true;
+                    stage.RenderNow();
+                    Save(rt, Path.Combine(OutDir, pg.label + "_" + name + "_again.png"));
+                }
                 if (name == "crt4k" && stage.Device.FeedCamera != null && stage.Device.FeedCamera.targetTexture != null)
                     Save(stage.Device.FeedCamera.targetTexture, Path.Combine(OutDir, pg.label + "_feed.png"));
                 stage.Camera.targetTexture = null;

@@ -39,10 +39,15 @@ namespace PSXRacing.City
         static bool YcDrawn(CityMap.Edge e) => e.a != e.b && !e.roundabout && !e.link && e.length > 0.6f && (!e.hasLset || (e.lsFlags & 1) != 0) && !JunctionMeasures.Fits.ContainsKey(e.index);
         static bool YcLat(CityMap.Edge e, int k, float s, out float lat) { LineModel.LinesAt(e, s, ycTmp); foreach (var l in ycTmp) if (l.k == k) { lat = l.lat; return true; } lat = 0f; return false; }
         static bool YcIsYellow(CityMap.Edge e, int k) { byte d = LineModel.LayoutOf(e).kind[k]; return e.oneway ? d == LineModel.KEdgeP : d == LineModel.KYellow || d == LineModel.KYellowDash; }
+        /// <summary>
+        /// A PLAYER HAS NO PATCH PLAN (PC142, 12-25: an exception in the lane paint and no Charlotte). CityPlan is never shipped; a player knows which junctions are patches, not their rows. The lines
+        /// are in the tiles, baked with these rules, and what he works out for himself (signals, stop lines, traffic) does not read them: without the plan no curve is worked out.
+        /// </summary>
+        static bool YcPlanless(CityMap map) { if (!SurveyPatchOn) return false; SpPlanEnsure(map); return spPlan == null && SpNodeListed(map, -1); }
         /// <summary>How far a road's own ribbon goes from its near end: to the far node, or to the row of the surveyed patch there.</summary>
         static float YcRoom(CityMap map, CityMap.Edge e, int far)
         {
-            if (!CpPatched(map, far)) return e.length; foreach (var b in spPlan.Values) if (b.nodes.Contains(far) && b.rowOf.TryGetValue(e.index, out float row)) return e.length - row; return e.length - 14f;
+            if (!CpPatched(map, far)) return e.length; if (spPlan != null) foreach (var b in spPlan.Values) if (b.nodes.Contains(far) && b.rowOf.TryGetValue(e.index, out float row)) return e.length - row; return e.length - 14f;
         }
         static YcArm YcArmOf(CityMap map, CityMap.Edge e, int n, int k) => new YcArm { e = e, atA = e.a == n, k = k, len = YcRoom(map, e, e.a == n ? e.b : e.a) };
         /// <summary>The same line on the next road piece (null: a crossing, a patch, or the line ends there).</summary>
@@ -59,7 +64,7 @@ namespace PSXRacing.City
         }
         static int YcRead(CityMap map, YcArm a, YcRun r)
         {
-            int c = 0; float left = YcReach, d0 = 0.25f;
+            int c = 0; float left = ycReachNow, d0 = 0.25f;
             for (int hop = 0; a != null && hop < 6 && left > 2f; hop++)
             {
                 var e = a.e; var lay = LineModel.LayoutOf(e); float d = d0;
@@ -168,7 +173,7 @@ namespace PSXRacing.City
         static readonly HashSet<int> ycStay = new HashSet<int> { 1114, 1456, 1643, 1783, 2372, 2642, 3143, 3325, 3358, 3962, 4215, 4230, 4882, 5100, 5394, 5593, 5632, 5860, 6098, 6144, 6371, 6400, 6528, 6624, 7174, 7686, 7969, 7983, 8804, 9157, 9429, 9639, 9715, 9992, 10035, 10230, 10231, 10232, 10233, 10236, 10238, 10327, 10329, 10487, 10514, 10529, 10534, 10723, 10736, 10789, 10887, 11033, 11559, 11637, 12028, 12619, 12735, 13044, 13150, 13153, 13171, 13194, 13438, 13512, 13571, 13981, 14057, 14165, 14167, 14479, 15673, 16028, 16265, 17344 };
         static bool YcNode(CityMap map, Trims t, int n, CityMap.Edge T, CityMap.Edge L, CityMap.Edge H, int kL, int tL, List<Vector2> way, float back)
         {
-            if (!LineModel.YellowCurveOn) return false; string say = "", res = "as it was"; bool laidL = false, laidH = false; if (map.graphHash == 0xb2aa3453u && ycStay.Contains(n)) { YcSay(map, n, T, "stays", ""); return false; }
+            if (!LineModel.YellowCurveOn) return false; string say = "", res = "as it was"; bool laidL = false, laidH = false; if (!LineModel.CurveMoreOn && map.graphHash == 0xb2aa3453u && ycStay.Contains(n)) { YcSay(map, n, T, "stays", ""); return false; }
             if (!YcDrawn(T) || !YcDrawn(L) || !YcDrawn(H)) { YcSay(map, n, T, "not drawn", ""); return false; }
             int kH = LineOfKind(LineModel.LayoutOf(H), LineModel.KEdgeP); Vector2 c = -OutDir(T, n); if (kH < 0 || tL < 0 || Vector2.Dot(c, OutDir(L, n)) < 0.5f || Vector2.Dot(c, OutDir(H, n)) < 0.5f) { YcSay(map, n, T, "turns off", ""); return false; }
             // the pair at the node, and which of its lines the other half's goes on from
@@ -192,6 +197,7 @@ namespace PSXRacing.City
             }
             var roads = new List<CityMap.Edge> { T, H, L }; foreach (var r in new[] { rH, rL }) foreach (var a in r.arm) if (!roads.Contains(a.e)) roads.Add(a.e);
             if (laidH && YcMarked(rH, roads, -1, out string w1)) { laidH = false; res = "marked: " + w1; } if (laidL && YcMarked(rL, roads, clear, out string w2)) { laidL = false; res = "marked: " + w2; }
+            if (LineModel.HalfOpenOn && laidH) { YcRange(rH, -1, out int a0, out int a1); if (YcCurved(rH, a0, a1)) { laidH = false; res = "another curve is there"; } } if (LineModel.HalfOpenOn && laidL) { YcRange(rL, clear, out int b0, out int b1); if (YcCurved(rL, b0, b1)) { laidL = false; res = "another curve is there"; } }   // (LANES 143)
             if (!laidH && !laidL) { YcSay(map, n, T, res, say); return false; }
             float mv = 0f; if (laidH) for (int i = 0; i < rH.q.Length; i++) mv = Mathf.Max(mv, (rH.q[i] - rH.p[i]).magnitude); if (laidL) for (int i = 0; i < rL.q.Length; i++) mv = Mathf.Max(mv, (rL.q[i] - rL.p[i]).magnitude);
             if (laidH) YcLay(map, rH, roads, -1); if (laidL || way != null) YcLay(map, rL, roads, clear, shared); YcNodes++; YcSay(map, n, T, "laid" + (laidL ? " L" : "") + (laidH ? " H" : ""), say + $" moved {mv:0.00}{(shared ? " one line" : "")}{(way == null ? " bare" : "")}"); return true;
@@ -259,7 +265,7 @@ namespace PSXRacing.City
         }
         static void YcLay(CityMap map, YcRun r, List<CityMap.Edge> roads, int clear, bool pairStays = false)
         {
-            YcRange(r, clear, out int i0, out int i1); if (i1 <= i0) return;
+            YcRange(r, clear, out int i0, out int i1); if (i1 <= i0) return; if (LineModel.HairEndOn) YcHairEnds(r, i0, i1);
             // a patch begins right after the curve (or before it): the curve goes on to its row, a road's last half metre takes no paint of its own (n17261: 35 cm without a line)
             bool tailA = YcTail(r, 0, i0, out int j0, out Vector2 pA), tailB = YcTail(r, r.q.Length - 1, i1, out int j1, out Vector2 pB); if (tailA) i0 = j0; if (tailB) i1 = j1; float half = LineModel.LayoutOf(r.arm[i1].e).half;
             // the roads' own lines are left out there (32 cm less than the curve goes: a section may stand 30 cm beside the mark's end, and where the two lie on each other a hair of the road's own line shows): first in the list, a mark before them would hold; a dotted mouth of one of these roads goes

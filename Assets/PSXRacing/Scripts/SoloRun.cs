@@ -15,6 +15,7 @@ namespace PSXRacing
     ///   * leaving road out: progress along the course may not run far ahead of the ground covered. Cutting a corner's
     ///     inside is a few feet and driving; crossing from one leg of a switchback to the next is not. A city run needs
     ///     no such test, its checkpoints are the course and any road between them is allowed.
+    ///   * another car or another build under the driver (the test bench can do that on the road): the board is a class's.
     /// Running wide, a rub along a rail or a wet road do not spoil it: they cost time.
     /// </summary>
     public class SoloRun : MonoBehaviour
@@ -36,7 +37,7 @@ namespace PSXRacing
         RaceManager rm;
         CarController car;
         CollisionResponder body;
-        int teleports, next;
+        int teleports, next, sign;
         readonly int[] splits = new int[3];
         float ahead, lastProgress, nextCourse;
         Vector3 lastAt;
@@ -52,6 +53,19 @@ namespace PSXRacing
             run.rm = rm;
             run.car = rm.playerCar;
             run.body = rm.playerCar.GetComponent<CollisionResponder>();
+            run.sign = CarSign();
+        }
+
+        /// <summary>Everything a car's class comes from (TrackRecords.ClassOf), as the race scene was asked for it.</summary>
+        static int CarSign()
+        {
+            unchecked
+            {
+                int h = (RaceHandoff.CarSpecId ?? "").GetHashCode();
+                h = h * 31 + RaceHandoff.UpPower;
+                h = h * 31 + RaceHandoff.UpWeight;
+                return h * 31 + (RaceHandoff.Supercharged ? 1 : 0) + (RaceHandoff.TurboKit ? 2 : 0);
+            }
         }
 
         void Awake() { Instance = this; CollisionResponder.HitReported += OnHit; }
@@ -89,6 +103,7 @@ namespace PSXRacing
             if (rm == null || car == null || RaceReplay.Playing) return;
             var p = rm.GetProgress(car);
             if (p == null || p.finished) return;
+            if (p.retired) { Lose("THE CAR CANNOT GO ON"); return; }   // broken on the road: the way home is the tow
             // The race's first step has not been taken yet: on a road with ends the progress still reads 0 with the car on
             // its grid 80 m in, and that first jump is not road left out.
             if (rm.State != RaceManager.RaceState.Racing || p.raceTime <= 0f) { teleports = car.TeleportCount; rolling = false; return; }
@@ -98,6 +113,7 @@ namespace PSXRacing
         void Look(RaceManager.CarProgress p)
         {
             Vector3 at = car.transform.position;
+            if (CarSign() != sign) Lose("THE CAR WAS CHANGED");
             if (car.TeleportCount != teleports)
             {
                 teleports = car.TeleportCount;
@@ -172,11 +188,32 @@ namespace PSXRacing
             RaceHandoff.RunSplits = run != null ? (int[])run.splits.Clone() : null;
             // A shower can come during the run: what the road is NOW, and only a road that costs grip is worth a mark.
             RaceHandoff.RunRoad = RoadMark(Seasons.RoadWord(Seasons.Now.road));
+            // One line with everything the rivals' times are set by (tools/bake_track_pars.py): a person's real runs are the
+            // only proof of how quick they ought to be.
+            var track = TrackCatalog.At(RaceHandoff.TrackIndex);
+            var s = RaceHandoff.RunSplits;
+            Debug.Log("[SoloRun] " + (track != null ? track.id : "?") + " " + LifeSim.TrackRecords.ClassNames[Mathf.Clamp(RaceHandoff.RunClass, 0, LifeSim.TrackRecords.Classes - 1)] + " " +
+                      LifeSim.TrackRecords.Clock(Mathf.RoundToInt(p.finishTime * 1000f)) + (s != null && s.Length > 2 ? " (" + s[0] + " " + s[1] + " " + s[2] + ")" : "") + ", " +
+                      (RaceHandoff.RunClean ? "counts" : "does not count: " + RaceHandoff.RunWhy) + "; " + RaceHandoff.CarSpecId + " power " + RaceHandoff.UpPower + " weight " + RaceHandoff.UpWeight +
+                      " brakes " + RaceHandoff.UpBrakes + " suspension " + RaceHandoff.UpSuspension + " tires " + RaceHandoff.UpTires + (RaceHandoff.Supercharged ? " blower" : "") + (RaceHandoff.TurboKit ? " turbo" : "") +
+                      "; road " + Seasons.RoadWord(Seasons.Now.road) + "; to beat " + LifeSim.TrackRecords.Clock(RaceHandoff.RunTargetMs) + " " + RaceHandoff.RunTargetName);
         }
 
         /// <summary>The mark beside a time: nothing for a dry, damp or patchy road.</summary>
         public static string RoadMark(string word) =>
             string.IsNullOrEmpty(word) || word == "DRY" || word == "DAMP" || word == "PATCHY" ? "" : word;
+
+        static string worth, worthOf;
+        /// <summary>What the boards at home will say of this time (asked once a finish, the sheet is built every frame).</summary>
+        static string Worth(int ms)
+        {
+            var track = TrackCatalog.At(RaceHandoff.TrackIndex);
+            var state = LifeSim.LifeSimManager.State;
+            if (track == null || state == null) return "";
+            string key = track.id + "|" + RaceHandoff.RunClass + "|" + ms + "|" + state.day;
+            if (key != worthOf) { worthOf = key; worth = LifeSim.TrackRecords.Verdict(state, track.id, RaceHandoff.RunClass, ms); }
+            return worth;
+        }
 
         /// <summary>The finish sheet: the time, then what it is worth.</summary>
         public static string Sheet(float seconds, System.Func<float, string> time)
@@ -185,6 +222,8 @@ namespace PSXRacing
             string s = "SOLO RUN\n" + time(seconds);
             if (!RaceHandoff.RunClean)
                 return s + "\nDOES NOT COUNT\n" + (string.IsNullOrEmpty(RaceHandoff.RunWhy) ? "" : RaceHandoff.RunWhy);
+            string verdict = Worth(ms);
+            if (verdict.Length > 0) s += "\n" + verdict;
             if (t <= 0) return s;
             string who = string.IsNullOrEmpty(RaceHandoff.RunTargetName) ? "THE TIME TO BEAT" : RaceHandoff.RunTargetName;
             return s + (ms < t ? "\n" + LifeSim.TrackRecords.Gap(t - ms) + " UNDER " + who : "\n" + LifeSim.TrackRecords.Gap(ms - t) + " OFF " + who) +
