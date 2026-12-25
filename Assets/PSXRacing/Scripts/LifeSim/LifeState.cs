@@ -464,6 +464,10 @@ namespace PSXRacing.LifeSim
         public List<Printout> prints = new List<Printout>();
         /// <summary>desktop-1224: printed pages thrown away, until the computer's scrap bin is emptied (12 at most).</summary>
         public List<Printout> binned = new List<Printout>();
+        /// <summary>desk144-1225: the addresses LOL Online showed, the last used first ("web", "map", "ranks", a place's id), and
+        /// the day the home computer was last switched on (it boots once a day; 0 = never). Need no save step.</summary>
+        public List<string> pcVisited = new List<string>();
+        public int pcBootDay;
 
         // === Race footage (v39, see RaceFootage) ===
         /// <summary>This career's own mark, in every recording it makes. An older save has the one its name gives.</summary>

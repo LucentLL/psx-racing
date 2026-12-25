@@ -245,6 +245,79 @@ namespace PSXRacing.EditorTools
             Call("PcNoteRead"); yield return Frames(6);
         }
 
+        /// <summary>desk144-1225: LOL Online, its address list, the way back, the dial-up nobody can skip, the boot screen once a day.</summary>
+        IEnumerator Online()
+        {
+            DeskShots.Say("-- LOL Online");
+            Call("PcShutDown"); yield return Frames(4);
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
+            foreach (string gone in new[] { "Btn_icon_map", "Btn_icon_events", "Btn_icon_ranks", "Btn_icon_herald" }) Ok(Find(gone) == null, "no icon for a site: " + gone);
+            navFrom = Sel();
+            yield return PadPress("Btn_icon_web");
+            Ok(Up() == "web", "the web program opens its start page", Up());
+            yield return PadPress("Btn_address");
+            Ok(Find("PcAddrPanel") != null && Sel().StartsWith("Btn_addr_"), "A on the address: the list, the cursor in it", Sel());
+            yield return Press(GamepadButton.East);
+            Ok(Find("PcAddrPanel") == null && Up() == "web", "B puts the list away, the page stays", Up());
+            yield return PadPress("Btn_address");
+            yield return PadPress("Btn_addr_junkyard");
+            Ok(Up() == "site:junkyard", "an address opens in the same window", Up());
+            yield return PadPress("Btn_address");
+            yield return PadPress("Btn_addr_ranks");
+            Ok(Up() == "ranks", "and another", Up());
+            yield return PadPress("Btn_< BACK");
+            Ok(Up() == "site:junkyard", "the arrow: the page before", Up());
+            yield return Press(GamepadButton.East);
+            Ok(Up() == "web", "B: the one before that", Up());
+            Ok(S.pcVisited.Count >= 3 && S.pcVisited[0] == "web" && S.pcVisited[1] == "junkyard" && S.pcVisited[2] == "ranks", "the list keeps the last used first", string.Join(" ", S.pcVisited.ToArray()));
+            yield return Click(Find("Btn_address"));
+            yield return Click(Find("Btn_addr_dealer"));
+            Ok(Up() == "site:dealer", "the same with a pointer", Up());
+            yield return Click(Find("Btn_address"));
+            yield return Click(Find("PcAddrAway"), 0.02f, 0.02f);
+            Ok(Find("PcAddrPanel") == null && Up() == "site:dealer", "a press beside the list puts it away", Up());
+
+            DeskShots.Say("-- the dial-up: nothing skips it");
+            Call("PcShutDown"); yield return Frames(4);
+            LifeHomeScreen.PcOnline = false;
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
+            Call("PcGoWeb"); yield return Frames(3);
+            float t0 = Time.realtimeSinceStartup;
+            Ok(TextUp(t => t == "Connect To LOL") && !TextUp(t => t.StartsWith("SKIP")), "it dials, no SKIP on it");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Press(GamepadButton.South);
+            yield return Press(GamepadButton.Start);
+            Ok(!LifeHomeScreen.PcOnline && TextUp(t => t == "Connect To LOL"), "A and START while it dials: it goes on dialing");
+            while (!LifeHomeScreen.PcOnline && Time.realtimeSinceStartup - t0 < 8f) yield return null;
+            float took = Time.realtimeSinceStartup - t0;
+            yield return Frames(4);
+            Ok(LifeHomeScreen.PcOnline && took > 3.4f && took < 4.6f && Up() == "web", "on line by itself", took.ToString("0.0") + " s, " + Up());
+
+            DeskShots.Say("-- the boot screen");
+            Call("PcShutDown"); yield return Frames(4);
+            DeskSet.Boots = true;
+            S.pcBootDay = 0;
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(3);
+            t0 = Time.realtimeSinceStartup;
+            Ok(Find("PcBoot") != null && Find("PcTaskbar") == null && FindObjectsByType<Button>().Count(b => b.transform.IsChildOf(Get<RectTransform>("body"))) == 0, "the first time today it boots, with nothing to press");
+            yield return Press(GamepadButton.North);
+            Ok(Find("PcStartMenu") == null && Find("PcBoot") != null, "Y opens no menu while it boots");
+            while (Find("PcBoot") != null && Time.realtimeSinceStartup - t0 < 8f) yield return null;
+            took = Time.realtimeSinceStartup - t0;
+            yield return Frames(3);
+            Ok(took > 3f && took < 4.5f && Find("Btn_icon_mine") != null && S.pcBootDay == S.day, "then the desk", took.ToString("0.0") + " s");
+            Go("main"); yield return Frames(3);
+            Go("computer"); yield return Frames(3);
+            Ok(Find("PcBoot") == null && Find("Btn_icon_mine") != null, "the same day again: the desk at once");
+            S.pcBootDay = S.day - 1;
+            Call("Rebuild"); yield return Frames(3);
+            Ok(Find("PcBoot") != null, "the next day it boots again");
+            yield return Press(GamepadButton.East);
+            Ok(Get<string>("tab") == "main", "B while it boots: the house", Get<string>("tab"));
+            DeskSet.Boots = false;
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
+        }
+
         static Vector2 At(GameObject go, float fx = 0.5f, float fy = 0.5f)
         {
             Canvas.ForceUpdateCanvases();
@@ -524,7 +597,13 @@ namespace PSXRacing.EditorTools
             DeskShots.Say("-- a pointer");
             yield return Click(Find("Btn_X"));
             Ok(Up() == "", "X on the list closes the program", Up());
-            yield return Click(Find("Btn_icon_map"));
+            if (DeskSet.On)
+            {
+                yield return Click(Find("Btn_icon_web"));
+                Ok(Up() == "web", "a click on LOL Online", Up());
+                yield return Click(Find("Btn_web_map"));
+            }
+            else yield return Click(Find("Btn_icon_map"));
             Ok(Up() == "map", "a click on City Map", Up());
             yield return Click(Find("PcStart"));
             yield return Click(Find("Btn_start_bin"));
@@ -549,6 +628,8 @@ namespace PSXRacing.EditorTools
             yield return Click(Find("Btn_task_map"));
             Ok(Up().EndsWith("map"), "back from the task bar", Up());
 
+            if (DeskSet.On) yield return Online();
+
             DeskShots.Say("-- every button of every page: the pad's links lead to it, a click or a tap at its middle lands on it");
             foreach (var place in Places.All)
             {
@@ -559,7 +640,7 @@ namespace PSXRacing.EditorTools
                 yield return Frames(6);
                 EveryButton(place.id);
             }
-            foreach (string own in new[] { "mine", "bin", "tracks", "map", "ranks", "events", "herald" })
+            foreach (string own in new[] { "mine", "bin", "tracks", "web", "map", "ranks", "events", "herald" })
             {
                 Call("PcShutDown"); Set("tab", "computer"); Call("Rebuild");
                 yield return Frames(3);

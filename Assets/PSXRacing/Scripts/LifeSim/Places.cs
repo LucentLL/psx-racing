@@ -404,6 +404,8 @@ namespace PSXRacing.LifeSim
         /// its own number are reached from there), so it has no marker of its own
         /// and no row of its own in the phone list.</summary>
         public bool onBoard;
+        /// <summary>An address only: no marker on the city map (a magazine's site).</summary>
+        public bool offMap;
         /// <summary>Has a number to call. An event has none: it is signed up for
         /// on its own page, the entry paid on line (owner, 2026-12-13).</summary>
         public bool HasPhone => kind != PlaceKind.Event && kind != PlaceKind.EventBoard && kind != PlaceKind.Magazine;

@@ -397,9 +397,9 @@ namespace PSXRacing.LifeSim
             const string Site = "QUEEN CITY STREET LIST";
             PcDesktop("Street List");
             PcBox(out float left, out float w, out float top, out float h);
-            float y = PcBrowser(Site + " - LOL Navigator", left, top, w, h);
+            float y = PcBrowser(Site + " - " + PcWebName, left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
-            const float PageBtn = 158f;
+            float PageBtn = PcPageBtn;
             float barY = y;
             float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)(() => { if (pcRankPage != "ladder") PcGoRanks("ladder"); else PcGoDesktop(); }), false, null,
                 "lol://members.lol/~qcstreet/" + pcRankPage.Replace(':', '_') + ".html", PageBtn * 2f + 12f);
@@ -554,7 +554,7 @@ namespace PSXRacing.LifeSim
             if (S.prints == null) S.prints = new List<Printout>();
             S.prints.Add(p);
             PcSounds.Play(PcSounds.Cue.Print);
-            while (S.prints.Count > PrintsKept) { var old = S.prints[0]; S.prints.RemoveAt(0); if (PcDeskOn) PcToBin(old); }   // desktop-1224: into the scrap bin
+            while (S.prints.Count > PrintsKept) { var old = S.prints[0]; S.prints.RemoveAt(0); if (PcDeskOn) PcToBin(old); }   // desktop-1224: into the recycle bin
         }
 
         void PrintRankPage()
