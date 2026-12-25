@@ -437,6 +437,7 @@ namespace PSXRacing.EditorTools
             // driving is the same; only the waiting goes.
             float scale = 1f;
             float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_TIMESCALE") ?? "1", out scale);
+            Time.captureDeltaTime = 0f;
             Time.timeScale = Mathf.Clamp(scale, 0.25f, 8f);
             if (Time.timeScale > 1f) Time.maximumDeltaTime = 0.1f * Time.timeScale;
             RacePlayCheck.Note($"  time scale x{Time.timeScale:0.#}");
@@ -550,7 +551,13 @@ namespace PSXRacing.EditorTools
             float seconds = 150f;
             float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_SECONDS") ?? "150", out seconds);
             t0 = Time.time;
-            roadHits.Begin(rm.path, t0); RaceEar.On(rm.allCars);
+            // A BUSY MACHINE MUST NOT CHANGE THE RACE (airace2, 12-25: the owner played beside it and a frame grew to 0.3 s of the
+            // race: gates, routes and rulers, once a frame, came every 10 m). Without a screen every frame is 1/60 s of the race
+            // from the green on, however long the machine takes for it. PSX_RACE_STEADY=0: paced by the clock, as before.
+            bool steady = headless && System.Environment.GetEnvironmentVariable("PSX_RACE_STEADY") != "0";
+            if (steady) { Application.targetFrameRate = -1; Time.captureDeltaTime = 1f / 60f / Time.timeScale; }
+            int frame0 = Time.frameCount; float real0 = Time.realtimeSinceStartup;
+            roadHits.Begin(rm.path, t0); RaceEarOnCar.On(rm.allCars);
             RacePlayCheck.Note("RIVALS: NO GHOST BUMPS " + RacePlayCheck.SweepNote + "; the rivals' collision mode at the green: " + string.Join(", ", rm.allCars.ConvertAll(c => c != null && c.Body != null ? c.Body.collisionDetectionMode.ToString() : "-")));
             // How hard the AI drives, against what its car can do (AI at the limit).
             aiStats = new AIRaceStats();
@@ -840,7 +847,8 @@ namespace PSXRacing.EditorTools
             RacePlayCheck.Note(causes.Summary());
             RacePlayCheck.Note(causes.Flights());
             RacePlayCheck.Note(roadHits.Summary()); roadHits.End();
-            RaceEar.Report(rm.allCars);
+            RaceEarOnCar.Report(rm.allCars);
+            RacePlayCheck.Note($"  STEP: {(Time.time - t0) / Mathf.Max(1, Time.frameCount - frame0) * 1000f:0.0} ms of the race per frame{(steady ? " (fixed)" : "")}, {Time.time - t0:0} s raced in {Time.realtimeSinceStartup - real0:0} s by the clock");
             // DOOR TO DOOR IS NO CRASH (PSX_CAR_RUB): the same scrapes billed by the old and by the new rule, rivals and the player's car
             float co = 0f, cn = 0f, cs = 0f, wo = 0f, wn = 0f, ws = 0f; string his = "";
             foreach (var c in rm.allCars)
@@ -1675,6 +1683,7 @@ namespace PSXRacing.EditorTools
 
         void Done()
         {
+            Time.captureDeltaTime = 0f;
             Time.timeScale = 1f;
             Time.maximumDeltaTime = 1f / 3f;
             Application.targetFrameRate = -1;
