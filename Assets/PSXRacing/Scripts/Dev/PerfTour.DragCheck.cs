@@ -126,6 +126,42 @@ namespace PSXRacing
             }
         }
 
+        // ---- off: the city without it --------------------------------------------------------------------------------------------------
+        /// <summary>Part <c>off</c> (PSX_DRAGSTRIP=0): nothing of the strip is in the scene, nobody edits a tile, and the tiles it would stand on
+        /// come out of the reader as the file has them. With the row on it says how many of them the strip does change. The sum of all
+        /// their arrays is printed: the same number in both runs is the same city under a strip that is off.</summary>
+        IEnumerator DragOff()
+        {
+            var edit = CityTileCache.Edit; int same = 0, cut = 0, lost = 0; ulong whole = 14695981039346656037UL; string dir = CityTileCache.Dir;
+            foreach (var t in dragSite.Tiles)
+            {
+                CityTileCache.Edit = null; var a = CityTileCache.Read(dir, t.x, t.y); CityTileCache.Edit = edit; var b = CityTileCache.Read(dir, t.x, t.y);
+                if (a.error != null || b.error != null) lost++; else { ulong x = DragSum(a), y = DragSum(b); whole = (whole ^ x) * 1099511628211UL; if (x == y) same++; else cut++; }
+                a.Release(); b.Release(); yield return null;
+            }
+            int things = 0; string names = ""; foreach (var g in FindObjectsByType<Transform>(FindObjectsInactive.Include)) if (g.name.StartsWith("Drag") || g.name.StartsWith("drag_")) { things++; if (things <= 5) names += " " + g.name; }
+            bool on = DragStrip.Open; DragSay($"tiles under the strip: {dragSite.Tiles.Length}, as the file has them {same}, changed {cut}, unreadable {lost}; their sum without anybody's hand {whole:x16}");
+            if (on) DragSay("OFF left out: the row is on"); else DragPass("off is the city without it", edit == null && cut == 0 && lost == 0 && things == 0 && DragStrip.Root == null && DragRun.Active == null && DragLine.Active == null && DragRun.Prompt == null, $"{things} things of it in the scene{names}; tiles edited by {(edit == null ? "nobody" : "SOMEBODY")}, {cut} changed");
+        }
+        static ulong DragSum(CityTileCache.Decoded d)
+        {
+            ulong h = 14695981039346656037UL; void Add(uint v) { h = (h ^ v) * 1099511628211UL; } void F(float v) => Add((uint)System.BitConverter.SingleToInt32Bits(v));
+            void M(CityTileCache.MeshArrays m)
+            {
+                if (m == null) { Add(7); return; }
+                Add((uint)m.n); Add((uint)m.subs); for (int i = 0; m.v != null && i < m.n; i++) { F(m.v[i].x); F(m.v[i].y); F(m.v[i].z); } for (int i = 0; m.nrm != null && i < m.n; i++) { F(m.nrm[i].x); F(m.nrm[i].y); F(m.nrm[i].z); }
+                for (int i = 0; m.tan != null && i < m.n; i++) { F(m.tan[i].x); F(m.tan[i].y); F(m.tan[i].z); F(m.tan[i].w); } for (int i = 0; m.col != null && i < m.n; i++) Add((uint)(m.col[i].r | m.col[i].g << 8 | m.col[i].b << 16 | m.col[i].a << 24));
+                for (int c = 0; c < 4; c++)
+                    if (m.uv[c] is Vector2[] a2) for (int i = 0; i < m.n; i++) { F(a2[i].x); F(a2[i].y); }
+                    else if (m.uv[c] is Vector3[] a3) for (int i = 0; i < m.n; i++) { F(a3[i].x); F(a3[i].y); F(a3[i].z); }
+                    else if (m.uv[c] is Vector4[] a4) for (int i = 0; i < m.n; i++) { F(a4[i].x); F(a4[i].y); F(a4[i].z); F(a4[i].w); }
+                for (int s = 0; m.idx != null && s < m.subs; s++) { Add((uint)m.idxN[s]); for (int i = 0; m.idx[s] != null && i < m.idxN[s]; i++) Add((uint)m.idx[s][i]); }
+            }
+            foreach (var m in d.meshes) M(m); var t = d.trees; if (t != null) { M(t.trees); M(t.under); M(t.poles); M(t.signals); M(t.lenses); M(t.halos); M(t.signs); M(t.guide); Add((uint)t.Trees); }
+            if (d.lattice != null) { uint sum = 0; foreach (var kv in d.lattice) sum += (uint)kv.Key.GetHashCode() * 31u + (uint)System.BitConverter.SingleToInt32Bits(kv.Value); Add(sum); }
+            return h;
+        }
+
         // ---- the ground, by rays ------------------------------------------------------------------------------------------------------
         static readonly RaycastHit[] dragRay = new RaycastHit[32];
         /// <summary>The lanes, every way and the pits from above: the site's own paving where the map of heights has it, and nothing of the city on it.</summary>

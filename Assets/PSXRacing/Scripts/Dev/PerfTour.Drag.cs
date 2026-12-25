@@ -13,6 +13,7 @@ namespace PSXRacing
     /// <c>-perftour "drag=pics,cost,drive,race&amp;offscreen=1920x1080&amp;traffic=0&amp;tag=x"</c> with PSX_DRAGSTRIP=1 (or 0: the same
     /// places in the city without it). In the order they are named:
     ///   check  first of all: does it work (PerfTour.DragCheck.cs); PASS or FAIL in 90 s, no card needed, a FAIL stops the rest
+    ///   off    PSX_DRAGSTRIP=0: nothing of it is there, and its tiles are the file's
     ///   pics   every stop from the seat (the player's own car standing there, his view, the HUD), at noon and at night, and two from
     ///          the air; a second pit picture in the city's asphalt
     ///   cost   6 s at the start line and on the boulevard outside, in each hour: frame, render call, wait for the graphics card; the strip's own pieces shown and not
@@ -73,8 +74,8 @@ namespace PSXRacing
                 if (blind && look) { DragSay(part + " left out: no graphics card"); continue; }
                 if (part != "check" && DragLate(part)) continue;
                 // (without a card, and in the check always, game time goes on one physics step a frame, as fast as frames come)
-                bool plain = part == "check" || part == "drive"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; Time.captureDeltaTime = blind || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain;
-                IEnumerator it = part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "cost" ? DragCost(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : null;
+                bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; Time.captureDeltaTime = blind || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain;
+                IEnumerator it = part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "cost" ? DragCost(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : null;
                 if (it == null) DragSay("no such part: " + part); else yield return DragSafe(part, it);
                 Time.captureDeltaTime = 0f;
             }
