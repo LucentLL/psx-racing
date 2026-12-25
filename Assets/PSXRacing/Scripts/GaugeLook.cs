@@ -74,6 +74,8 @@ namespace PSXRacing
         /// <summary>Faces printed since the start, and what they took (the tools log it).</summary>
         public static int Printed { get; private set; }
         public static double PrintedMs { get; private set; }
+        public static string LastPrint { get; private set; }
+        internal static bool Holds(string key, int n) => kept.TryGetValue(n + "|" + key, out var t) && t != null;
 
         /// <summary>The mask for this key, printed by <paramref name="paint"/> the first time it is asked for.</summary>
         public static Texture2D Cached(string key, int n, System.Action<FaceInk> paint)
@@ -84,7 +86,9 @@ namespace PSXRacing
             var ink = new FaceInk(n);
             paint(ink);
             t = ink.Texture("GaugeInk " + key);
-            Printed++; PrintedMs += clock.Elapsed.TotalMilliseconds;
+            Printed++; PrintedMs += clock.Elapsed.TotalMilliseconds; LastPrint = key;
+            // all of them belong behind the loading screen or in a menu: a line here in the middle of a race is a frame he lost
+            if (Application.isPlaying) Debug.Log("[Gauges] printed " + key + " in " + clock.Elapsed.TotalMilliseconds.ToString("0.0") + " ms, " + Time.timeSinceLevelLoad.ToString("0.0") + " s after the scene");
             kept[key] = t;
             order.Remove(key); order.Add(key);
             while (order.Count > Keep)

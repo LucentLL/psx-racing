@@ -183,6 +183,9 @@ namespace PSXRacing
                 m.SetFloat(HudGear, touch ? -1f : 0f);
                 m.SetTexture("_FaceTex", touch ? GaugeLook.Cached("row", n, GaugeLook.Row)
                                                : GaugeLook.Cached("panel " + mode + (lampsOn ? " lamps" : ""), n, f => GaugeLook.Plate(f, mode, lampsOn)));
+                // the other gearbox's plate too: he changes between them while he drives
+                string other = mode == "MT" ? "AT" : "MT";
+                if (!touch) GaugeLook.Cached("panel " + other + (lampsOn ? " lamps" : ""), n, f => GaugeLook.Plate(f, other, lampsOn));
                 var at = touch ? new Vector2(tachPos.x, tachPos.y + radius * 1.20f) : new Vector2(tachPos.x + radius * 1.40f, tachPos.y);
                 img = Quad(parent, touch ? "WarningLamps" : "Panel", anchor, at, n * 0.5f / k, k, m);
                 root = img.gameObject;

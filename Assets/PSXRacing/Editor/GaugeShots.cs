@@ -423,7 +423,8 @@ namespace PSXRacing.EditorTools
         /// moving, one pixel read back to wait for the card. Both sides carry the same empty frame, so the difference counts.</summary>
         static void Cost()
         {
-            const int W = 3840, H = 2160, N = 150, Rounds = 3;
+            // sixteen of everything on the same spot: one set costs less than the measurement wanders from round to round
+            const int W = 3840, H = 2160, N = 60, Rounds = 7, Copies = 16;
             // over the road
             if (!PSXScreenshotTool.Open(Venue(), out var world, out var player)) { L("no scene"); return; }
             var car = player.GetComponent<CarController>();
@@ -450,6 +451,12 @@ namespace PSXRacing.EditorTools
                 {
                     GaugeLook.On = look == 1;
                     var made = Stage(null, car, W, H, false, out var cam, out var rt, out var cluster);
+                    for (int c = 1; c < Copies; c++)
+                    {
+                        var twin = Object.Instantiate(cluster.gameObject, cluster.transform.parent);
+                        Object.DestroyImmediate(twin.GetComponent<GaugeCluster>());
+                        if (look == 2) twin.SetActive(false);
+                    }
                     if (look == 2) cluster.gameObject.SetActive(false);
                     double ms = Time(cam, rt, i => { if (look == 2) return; cluster.PoseNeedles(1000f + i * 31f, i * 0.6f); Canvas.ForceUpdateCanvases(); }, out double cpu);
                     string k = look == 0 ? "OLD" : look == 1 ? "NEW" : "nothing";
@@ -476,6 +483,7 @@ namespace PSXRacing.EditorTools
                         if (look < 2) g.Add(i == 0 ? "tach" : i == 1 ? "speed" : i == 2 ? "temp" : "fuel", q.GetComponent<Renderer>(), false); else q.SetActive(false);
                     }
                     if (look < 2) g.Refresh(car);
+                    for (int i = 0, n = quads.Count; i < n; i++) for (int c = 1; c < Copies; c++) quads.Add(Object.Instantiate(quads[i]));
                     double ms = Time(dc, drt, i => { if (look == 2) return; car.currentRPM = 1000f + i * 31f; car.speedKmh = i; g.Tick(0.016f, car, null, null, null, false); }, out double cpu);
                     string k = look == 0 ? "OLD" : look == 1 ? "NEW" : "nothing";
                     Add("cockpit " + k + " whole frame", ms); Add("cockpit " + k + " needles, processor", cpu);
@@ -483,6 +491,13 @@ namespace PSXRacing.EditorTools
                     foreach (var q in quads) Object.DestroyImmediate(q);
                 }
             Object.DestroyImmediate(go); drt.Release();
+            double Mid(string k) { var l = sum[k]; l.Sort(); return l[l.Count / 2]; }
+            foreach (var at in new[] { "hud", "cockpit" })
+            {
+                double none = Mid(at + " nothing whole frame"), old = (Mid(at + " OLD whole frame") - none) / Copies, nu = (Mid(at + " NEW whole frame") - none) / Copies;
+                L("COST OF ONE SET, " + at + ": OLD " + old.ToString("0.000") + " ms, NEW " + nu.ToString("0.000") + " ms, difference " + (nu - old).ToString("0.000") + " ms at 3840x2160");
+                foreach (var k in new[] { "nothing", "OLD", "NEW" }) L("  rounds " + at + " " + k + ": " + string.Join(" ", sum[at + " " + k + " whole frame"].ConvertAll(v => v.ToString("0.00")).ToArray()));
+            }
             foreach (var kv in sum) { kv.Value.Sort(); L("COST " + kv.Key + ": " + kv.Value[kv.Value.Count / 2].ToString("0.000") + " ms (3840x2160, middle of " + Rounds + " rounds)"); }
         }
     }

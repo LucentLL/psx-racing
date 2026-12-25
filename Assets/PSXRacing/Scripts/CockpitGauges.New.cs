@@ -64,6 +64,38 @@ namespace PSXRacing
             Refresh(car);
         }
 
+        /// <summary>One dial's print, a face per scale.</summary>
+        static Texture2D FaceOf(string key, float max, float red, float top, bool miles, bool lamps, int big)
+        {
+            switch (key)
+            {
+                case "tach": return GaugeLook.Cached(TachKey(max, red, lamps), big, f => GaugeLook.Tach(f, max, red, lamps));
+                case "speed": return GaugeLook.Cached("speed " + top + (miles ? " mph" : " kmh"), big, f => GaugeLook.Speed(f, top, miles));
+                case "temp": return GaugeLook.Cached("temp", big / 2, f => GaugeLook.Small(f, "C", "H", EngineTemp.RedFrac, WarningLamps.Lamp.Temp));
+                default: return GaugeLook.Cached("fuel", big / 2, f => GaugeLook.Small(f, "E", "F", -1f, WarningLamps.Lamp.Fuel));
+            }
+        }
+        static string TachKey(float max, float red, bool lamps) => "tach " + max + " " + red + (lamps ? " lamps" : "");
+
+        static (float max, float red, float top, bool miles, bool lamps, int big) ahead;
+        static string aheadKey;
+
+        /// <summary>The cockpit's four faces for this car, printed before anybody asks for the cockpit: the cluster over the road
+        /// calls this every frame, and the first call of a race comes before its first picture, behind the loading screen. After
+        /// that it is a comparison, until the car's scales, the units or the lamps change - which happens in a menu. The numbers
+        /// are Refresh's own.</summary>
+        public static void PrintAhead(CarController car)
+        {
+            if (car == null || !GaugeLook.On) return;
+            float max = TachMaxFor(car.revLimitRPM);
+            var now = (max, Mathf.Clamp01(car.redlineRPM / max), SpeedMaxFor(Mathf.Max(car.BuildTopSpeedMps, car.ReachableTopSpeedMps) * 3.6f, SpeedUnits.Mph),
+                       SpeedUnits.Mph, WarningLamps.On, NewBigPx);
+            if (aheadKey != null && now.Equals(ahead) && GaugeLook.Holds(aheadKey, now.Item6)) return;
+            ahead = now; aheadKey = TachKey(ahead.max, ahead.red, ahead.lamps);
+            foreach (var key in DialKeys) FaceOf(key, ahead.max, ahead.red, ahead.top, ahead.miles, ahead.lamps, ahead.big);
+        }
+        static readonly string[] DialKeys = { "tach", "speed", "temp", "fuel" };
+
         /// <summary>The faces for the scales Refresh has just set: printed only if no car has had them before.</summary>
         void PrintNew()
         {
@@ -71,15 +103,8 @@ namespace PSXRacing
             int big = NewBigPx;
             foreach (var d in dials.Values)
             {
-                float max = tachMax, red = redFrom, top = speedMax;
-                bool miles = mph, lamps = WarningLamps.On;
-                switch (d.key)
-                {
-                    case "tach": d.face = GaugeLook.Cached("tach " + max + " " + red + (lamps ? " lamps" : ""), big, f => GaugeLook.Tach(f, max, red, lamps)); break;
-                    case "speed": d.face = GaugeLook.Cached("speed " + top + (miles ? " mph" : " kmh"), big, f => GaugeLook.Speed(f, top, miles)); break;
-                    case "temp": d.face = GaugeLook.Cached("temp", big / 2, f => GaugeLook.Small(f, "C", "H", EngineTemp.RedFrac, WarningLamps.Lamp.Temp)); break;
-                    default: d.face = GaugeLook.Cached("fuel", big / 2, f => GaugeLook.Small(f, "E", "F", -1f, WarningLamps.Lamp.Fuel)); break;
-                }
+                bool lamps = WarningLamps.On;
+                d.face = FaceOf(d.key, tachMax, redFrom, speedMax, mph, lamps, big);
                 d.mat.SetTexture("_FaceTex", d.face);
                 d.mat.SetColor("_InkColor", ClusterBulbs.Lit);
                 d.mat.SetColor("_SecondColor", lit ? ClusterBulbs.Dim : (Color)Orange);   // the other unit: orange print by day, the bulb at night
