@@ -62,7 +62,7 @@ namespace PSXRacing.EditorTools
                         seen.Append(what).Append(fits ? " ok; " : " WRONG (" + (mf.sharedMesh != null ? mf.sharedMesh.name : "none") + "); ");
                     }
                     Step("shut, lamps down", def.bodyMesh);
-                    var cp = CarParts.Set(mf, def, CarParts.Hood, instant: true);
+                    bool opened = CarParts.Set(mf, def, CarParts.Hood, instant: true) != null;
                     Step("hood up", def.bodyOpenMesh);
                     CarLights.SetAll(true); lights.PreviewBuild(true);
                     Step("lamps turned up under the open hood", def.lampsUpOpenMesh);
@@ -77,7 +77,8 @@ namespace PSXRacing.EditorTools
                     CarParts.Set(mf, def, 0, instant: true);
                     CarLights.SetAll(false); lights.PreviewBuild(false);
                     Step("shut, lamps down", def.bodyMesh);
-                    Check(cp != null && ok, m.key + ": a pop-up car with a hood of its own wears the right body at every step", seen.ToString());
+                    Check(CarParts.Find(mf) == null, m.key + ": all shut, nothing of the parts is left on the car");
+                    Check(opened && ok, m.key + ": a pop-up car with a hood of its own wears the right body at every step", seen.ToString());
                     Check(lamp.head0.z > 0.5f && lamp.tail0.z < -0.5f, m.key + ": hood up, lamps on: head lamps ahead, tail lamps behind", $"head {lamp.head0.z:0.00}, tail {lamp.tail0.z:0.00}");
                     Check(Mathf.Abs(def.lampsUpOpenMesh.bounds.size.x - def.lampsUpMesh.bounds.size.x) < 0.001f && Mathf.Abs(def.lampsUpOpenMesh.bounds.center.x - def.lampsUpMesh.bounds.center.x) < 0.001f,
                           m.key + ": the open body with raised lamps stands in the closed one's frame", $"{def.lampsUpOpenMesh.bounds} / {def.lampsUpMesh.bounds}");
