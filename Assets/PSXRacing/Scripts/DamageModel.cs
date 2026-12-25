@@ -728,7 +728,7 @@ namespace PSXRacing
             p.inc2 = null;
             p.tSeen = now;
             p.blow = default;
-            if (p.roll && CrashShape.On) p.blow = CrashShape.Read(c, frame, centre, nL, false);      // DAMAGE-1224: where the roof met the ground
+            if (p.roll && CrashShape.On) { p.blow = CrashShape.Read(c, frame, centre, nL, false); p.blow.d = nL; }      // DAMAGE-1224: where the roof met the ground (square to it: leaned, the push reached the fender before the roof)
             if (!p.roll)
             {
                 bool glancing = zone != DamageModel.ZUnder && zone != DamageModel.ZRoof &&
