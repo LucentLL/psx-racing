@@ -1299,7 +1299,7 @@ namespace PSXRacing.City
                 }
             }
             if (js.slip) { SpSlipTidy(map, js, origin); Left("where a slip road leaves"); }
-            if (SpGen8On) { SpCrossTidy(map, js, origin); Left("where lines cross"); }
+            if (SpGen8On) { SpCrossTidy(map, js, origin); Left("where lines cross"); } if (LineModel.RowTieOn && js.survey) SpRowTie(map, js, origin);   // (LANES 143)
             if (SpMarkTrace != null) foreach (var st in throughStrips) st.traced = null;
         }
         /// <summary>0 inside a survey patch's outline, else the distance to the nearest (looked for within reach; past it reach + 1).</summary>

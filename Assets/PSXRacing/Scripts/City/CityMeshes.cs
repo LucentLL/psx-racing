@@ -3497,6 +3497,7 @@ namespace PSXRacing.City
                 if (yOutG > yInG) yInG -= sink; else yOutG -= sink;
                 var vIn = new Vector3(innerX.x - tm.origin.x, yInG - RoadsideRules.EdgeDropM, innerX.y - tm.origin.z);
                 var vOut = new Vector3(outerX.x - tm.origin.x, yOutG - RoadsideRules.EdgeDropM, outerX.y - tm.origin.z);
+                if (LineModel.GorePatchOn) { vIn = SpGoreSink(node, tm.origin, vIn); vOut = SpGoreSink(node, tm.origin, vOut); }   // (LANES 143)
                 // The first quad of every attachment was skipped (no previous
                 // painted sample), a sliver up to 6 m long with no floor: it
                 // is painted now from the host's edge where the gore opens.
@@ -3507,7 +3508,7 @@ namespace PSXRacing.City
                     // every quad, drawn here or by the next tile: a seam strip
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
-                    if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y)
+                    if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y && !SpGoreUnder(node, tm.origin, prevOut, vOut, vIn, pIn))
                     {
                         bool elev = SurfaceJoinOn ? SurfaceConcreteAt(map, H, smp.sM) : H.ElevatedAt(smp.sM);
                         float v0 = prevArc / 12f, v1 = smp.hostArc / 12f;
