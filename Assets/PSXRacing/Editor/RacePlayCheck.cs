@@ -388,6 +388,7 @@ namespace PSXRacing.EditorTools
         IEnumerator FilmErrors(int most)
         {
             var on = new Dictionary<CarController, float[]>();   // since when (s), next frame (s), frames, last seen making it (s)
+            System.IO.Directory.CreateDirectory("Screenshots/mistake");
             int films = 0;
             while (rm != null)
             {
