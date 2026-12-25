@@ -136,8 +136,8 @@ def troffer():
     for k in range(1, 6): d.rectangle([x0, y0 + (y1 - y0) * k / 6 - 3 * Q, x1, y0 + (y1 - y0) * k / 6 + 3 * Q], fill=(126, 132, 124))
     im.filter(ImageFilter.GaussianBlur(3)).resize((W, H), Image.LANCZOS).save(os.path.join(OUT, "troffer.png"))
 
-def pegboard():
-    """a garage wall board with its tools drawn round, as people did"""
+def pegboard(name="pegboard", lent=False):
+    """a garage wall board with its tools drawn round, as people did; lent: one hammer is gone, its outline and the hooks are left"""
     W, H = 1024, 512; Q = 2
     im = Image.new("RGB", (W * Q, H * Q), (150, 116, 78)); d = ImageDraw.Draw(im)
     for y in range(8, H, 12):
@@ -150,7 +150,11 @@ def pegboard():
         d.ellipse([(x - 13) * Q, (52 + l) * Q, (x + 13) * Q, (78 + l) * Q], fill=steel); d.polygon([((x - 6) * Q, (66 + l) * Q), ((x + 6) * Q, (66 + l) * Q), ((x + 9) * Q, (82 + l) * Q), ((x - 9) * Q, (82 + l) * Q)], fill=(150, 116, 78))
     for i in range(6):                                       # screwdrivers
         x = 400 + i * 36; bar(x, 64, x, 110, 17, (red, yel, dark)[i % 3]); bar(x, 118, x, 190 + (i % 2) * 24, 6, steel)
-    for x in (660, 724):                                     # hammers
+    if lent:                                                 # (the felt pen went round it once)
+        x, c = 733, (74, 52, 34)
+        d.line([(q * Q, r * Q) for q, r in ((x - 38, 52), (x + 34, 52), (x + 34, 90), (x + 10, 90), (x + 10, 256), (x - 10, 256), (x - 10, 90), (x - 38, 90), (x - 38, 52))], fill=c, width=3 * Q, joint="curve")
+        for q in (x - 14, x + 14): bar(q, 92, q, 104, 4, (150, 152, 154)); bar(q, 104, q + 5, 108, 4, (150, 152, 154))
+    for x in ((660,) if lent else (660, 724)):               # hammers
         bar(x, 80, x, 250, 12, wood); d.rectangle([(x - 34) * Q, 56 * Q, (x + 30) * Q, 86 * Q], fill=dark)
     for x in (800, 868):                                     # pliers
         bar(x - 4, 130, x - 16, 240, 12, red); bar(x + 4, 130, x + 16, 240, 12, red); d.polygon([((x - 12) * Q, 130 * Q), ((x + 12) * Q, 130 * Q), (x * Q + 5 * Q, 70 * Q), (x * Q - 5 * Q, 70 * Q)], fill=steel)
@@ -158,9 +162,9 @@ def pegboard():
     bar(610, 300, 880, 300, 12, steel); d.rectangle([600 * Q, 282 * Q, 628 * Q, 336 * Q], fill=steel); d.rectangle([700 * Q, 286 * Q, 730 * Q, 330 * Q], fill=dark)                          # a clamp
     bar(620, 390, 850, 390, 15, dark); bar(870, 390, 930, 390, 20, red)                                                                                                                       # a torque bar
     d.rectangle([60 * Q, 420 * Q, 330 * Q, 462 * Q], fill=(196, 198, 200)); d.polygon([(60 * Q, 420 * Q), (330 * Q, 420 * Q), (330 * Q, 452 * Q), (60 * Q, 440 * Q)], fill=(176, 178, 180)); d.rectangle([320 * Q, 408 * Q, 380 * Q, 470 * Q], fill=wood)
-    im.resize((W, H), Image.LANCZOS).save(os.path.join(OUT, "pegboard.png"))
+    im.resize((W, H), Image.LANCZOS).save(os.path.join(OUT, name + ".png"))
 
-troffer(); pegboard()
+troffer(); pegboard(); pegboard("pegboard_home", True)
 wall_sign()
 poster("poster_trade", ["WE TAKE TRADES"], ["Bring the car and the title.", "Leave in another one the same day."], [(126, 182, 196), (246, 214, 142), (92, 132, 148), (62, 98, 104), (38, 66, 60)], 3)
 poster("poster_drive", ["DRIVE IT FIRST"], ["Test drives every day we are open.", "The salesman rides along."], [(238, 176, 124), (252, 230, 178), (176, 104, 98), (120, 70, 92), (66, 48, 82)], 8)
@@ -221,6 +225,13 @@ def board_wall(name, w_m=8.4, h_m=2.75, seed=11):
         cx, cy, l, a = rng.uniform(0, W), H - rng.gamma(2.2, 0.26) * px, rng.uniform(6, 70), rng.uniform(-0.5, 0.5)
         dr.line([(cx, cy), (cx + l * math.cos(a), cy + l * math.sin(a))], fill=int(rng.uniform(40, 130)), width=int(rng.integers(1, 3)))
     v -= np.asarray(im.filter(ImageFilter.GaussianBlur(1.0)), np.float32) * 0.16
+    im = Image.new("L", (W, H), 0); dr = ImageDraw.Draw(im)
+    for _ in range(34):   # at the foot: shoes, a broom, the corner of what stood here
+        cx, cy, l = rng.uniform(0, W), H - (0.12 + rng.gamma(1.6, 0.09)) * px, rng.uniform(5, 34); a = rng.normal(0, 0.35)
+        dr.line([(cx, cy), (cx + l * math.cos(a), cy + l * math.sin(a))], fill=int(rng.uniform(70, 210)), width=int(rng.integers(2, 5)))
+    for cx, cy, l in ((2.35, 0.47, 0.62), (2.55, 0.53, 0.34), (6.9, 0.44, 0.5)):   # where a bumper touched
+        for k in range(5): q = rng.uniform(-0.05, 0.05); dr.line([((cx + q) * px, H - (cy + k * 0.012) * px), ((cx + l + q) * px, H - (cy + k * 0.012 + rng.normal(0, 0.008)) * px)], fill=int(rng.uniform(50, 150)), width=2)
+    v -= np.asarray(im.filter(ImageFilter.GaussianBlur(1.3)), np.float32) * 0.30
     for _ in range(3):    # a hole filled and never painted over
         cx, cy = rng.uniform(1, w_m - 1), rng.uniform(1.0, 2.0); r = np.hypot(x[None, :] - cx, (y[:, None] - cy) * 1.3); v += 5 * np.clip((0.055 - r) / 0.02, 0, 1)
     a = np.array([203, 197, 183], np.float32) + v[..., None] * np.array([1.0, 1.0, 1.06], np.float32)
