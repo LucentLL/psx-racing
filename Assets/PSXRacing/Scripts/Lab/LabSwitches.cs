@@ -1726,13 +1726,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "rivalscity", group = LabGroup.Traffic, name = "NEW RIVALS IN CHARLOTTE TOO", when = LabWhen.Now, def = () => false,
+                id = "rivalscity", group = LabGroup.Traffic, name = "NEW RIVALS IN CHARLOTTE TOO", when = LabWhen.Now, def = () => true,
                 look = "Off: street racers, stay on the road and leave room count on the mountain and coast stages. On: in the city as well.",
                 env = new[] { "PSX_AI_CITY" }, members = new[] { "AIDriver.CityToo" },
             });
             Register(new LabRow
             {
-                id = "lineease", group = LabGroup.Traffic, name = "STRAIGHT RACE LINES", when = LabWhen.NextLoad, def = () => false,
+                id = "lineease", group = LabGroup.Traffic, name = "STRAIGHT RACE LINES", when = LabWhen.NextLoad, def = () => true,
                 look = "City races: rivals and traffic no longer brake or twitch where a road's lane count changes. From the next race.",
                 env = new[] { "PSX_LINE_EASE" }, members = new[] { "City.LineEase.On" },
             });

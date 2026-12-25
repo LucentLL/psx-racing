@@ -77,7 +77,7 @@ namespace PSXRacing
         public bool OldRules;
         /// <summary>STAGE BY STAGE (12-25): the three driving rules (street racers, stay on the road, leave room) count on the fixed
         /// stages; in the streamed city only with this on as well (PSX_AI_CITY, OFF), until their city races are measured.</summary>
-        public static bool CityToo = AIRoadGrip.Switch("PSX_AI_CITY", false);
+        public static bool CityToo = AIRoadGrip.Switch("PSX_AI_CITY", true);
         static bool PlaceOn => CityToo || City.CityWorld.Active == null;
         bool EdgeHere => EdgeOn && !OldRules && PlaceOn;
 

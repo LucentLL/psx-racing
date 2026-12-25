@@ -20,7 +20,7 @@ namespace PSXRacing.City
     public static class LineEase
     {
         /// <summary>PSX_LINE_EASE=1/0 in a dev run; the LAB row "STRAIGHT RACE LINES" in the game.</summary>
-        public static bool On = AIRoadGrip.Switch("PSX_LINE_EASE", false);
+        public static bool On = AIRoadGrip.Switch("PSX_LINE_EASE", true);
         /// <summary>How far the line may move (m): on a road with oncoming traffic, and on a one-way.</summary>
         public const float TwoWayM = 0.6f, OneWayM = 1f, CornerM = 0.3f;
         const float CornerDeg = 30f;
