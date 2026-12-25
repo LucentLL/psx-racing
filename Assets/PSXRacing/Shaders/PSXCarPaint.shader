@@ -824,6 +824,7 @@ Shader "PSX/CarPaint"
                 {
                     float3 cp = mul(_PSXCabinW2L, float4(i.wpos, 1.0)).xyz;
                     if (_PSXCabinOn * _PSXCabinOwn < 0.5 || cp.z < _PSXCabinBox.x) discard;
+                    if (_PSXDentOn > 0.5 && i.scrape.y > 1.99 && i.scrape.y < 2.99) discard;   // DAMAGE-1224: a bent body's own dark bay is an inside already
                     return fixed4(0.018, 0.018, 0.02, _PSXEmitWrite > 0.5 ? 0.0 : 1.0);
                 }
                 // round 3: the hole's depth (ColorMask 0; the stencil picks the pixels)

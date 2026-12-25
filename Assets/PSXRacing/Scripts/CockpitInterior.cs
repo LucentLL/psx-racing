@@ -1053,6 +1053,8 @@ namespace PSXRacing
         MeshRenderer insideR;
         MeshFilter insideF;
         Material insideMat;
+        MaterialPropertyBlock insideBlock; bool insideBent;
+        static readonly int DentOnId = Shader.PropertyToID("_PSXDentOn");
         Material insideSrc;
         static readonly int CullId = Shader.PropertyToID("_PSXCull"), InsideId = Shader.PropertyToID("_PSXInside");
         public static bool InsideOn = System.Environment.GetEnvironmentVariable("PSX_COCKPIT_INSIDE") != "0";
@@ -1117,6 +1119,20 @@ namespace PSXRacing
                 // The body's mesh as it is now (the lamps-up and lens bodies swap it).
                 if (hide && body != null && body.bodyFilter != null && insideF.sharedMesh != body.bodyFilter.sharedMesh)
                     insideF.sharedMesh = body.bodyFilter.sharedMesh;
+                // DAMAGE-1224: a bent body has a dark bay of its own under its hood; its back must not be drawn as the
+                // shell's inside too (it lies a hair under the paint and came through it in black patches, 12-25)
+                if (hide && body != null && body.bodyFilter != null)
+                {
+                    bool bentNow = body.bodyFilter.TryGetComponent(out CrashBody crash) && crash.Showing;
+                    if (bentNow != insideBent)
+                    {
+                        insideBent = bentNow;
+                        if (insideBlock == null) insideBlock = new MaterialPropertyBlock();
+                        insideR.GetPropertyBlock(insideBlock);
+                        insideBlock.SetFloat(DentOnId, bentNow ? 1f : 0f);
+                        insideR.SetPropertyBlock(insideBlock);
+                    }
+                }
                 insideR.forceRenderingOff = !(hide && !whole && InsideOn);
             }
             for (int i = 0; i < shell.Length; i++)
