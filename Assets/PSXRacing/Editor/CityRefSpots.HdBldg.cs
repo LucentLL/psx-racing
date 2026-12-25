@@ -28,7 +28,12 @@ namespace PSXRacing.EditorTools
     ///   PSX_HB_POSE = names of the poses to take (all when empty), PSX_HB_LATE = those also taken at the hours after the first; PSX_HB_COST=0: no price
     ///   PSX_HB_SWITCH=relief   OLD / NEW is the LAB row "hdrelief" (HDRelief.On), the buildings as PSX_BLDGMAT says; a SPOT then also has
     ///                    "down" (the road from the driver's eye, 7 m ahead) and "curb" (the curb and the walk beside the car)
-    ///   PSX_HB_SWITCH=partfoot   OLD / NEW is CityMeshes.PartFootOn: the tiles are built live, once with each (no PSX_HB_TILES, no PSX_HB_IMPORT needed)
+    ///   PSX_HB_SWITCH=partfoot   OLD / NEW is CityMeshes.PartFootOn: the tiles are built live, once with each (no PSX_HB_IMPORT needed). With PSX_HB_TILES: OLD is
+    ///                    the baked city, NEW the same but for the tiles the poses look at, which are built live
+    ///   PSX_HB_SWITCH=newbld   (with PSX_CITY_NEWBLD=1 and PSX_HB_TILES) the same for the missing buildings: OLD the baked city, NEW with the tiles they stand on built live
+    ///                    (an id that starts with "pf_": partfoot, in the same run)
+    ///   PSX_HB_CAM = "id|x,z|up|x,z|up;..."   a free camera in map metres: the eye and its height over the ground there ("road": the driver's eye on the nearest
+    ///                    street), what it looks at and that point's height over its ground. The same id again = another pose there (c1, c2 ...)
     ///   PSX_HB_BRICK = "id|lat|lon|brickold, bricknew or paint[|radius];..."  the front wall of the nearest such house that faces southeast: w03 w10 w30
     ///   PSX_HB_TREE = "id|lat|lon|normal map of its bark"   the nearest such tree, from 5 m and 2.3 m: t05 t02 (PSX_HB_TREESTAND=1: as an object, for a run without the card)
     ///   relief: ids that start with "grn_" wear a green-down map (turned for ON), "ctl_" are controls; a SPOT's sixth field = its poses (down+curb)
@@ -95,14 +100,26 @@ namespace PSXRacing.EditorTools
                 bool relief = System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "relief";
                 bool Has(string list, string name) => list.Length == 0 || System.Array.IndexOf(list.Split(','), name) >= 0;
 
-                bool partFoot = System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "partfoot";
+                bool newBld = System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "newbld", partFoot = newBld || System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "partfoot";
+                var liveAt = new List<Vector2>();   // the places whose tiles NEW builds live (partfoot and newbld on a baked city)
+                if (newBld) Say(CityMeshes.NewBldReport.Length > 0 ? CityMeshes.NewBldReport : "NO NEW BUILDINGS: set PSX_CITY_NEWBLD=1");
                 void Place(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
                 {
                     if (!partFoot) { PlaceOnce(id, at, poses, cost); return; }
                     // (the tiles themselves differ: built live, once with each, in this one process)
                     foreach (var on in new[] { false, true })
                     {
-                        world.DropAll(); CityMeshes.PartFootOn = on; CityMeshes.PartFeet = CityMeshes.PartFeetOwn = 0; sides = new[] { on };
+                        world.DropAll(); CityMeshes.PartFootOn = on && (!newBld || id.StartsWith("pf_")); CityMeshes.PartFeet = CityMeshes.PartFeetOwn = 0; sides = new[] { on };
+                        if (on && !string.IsNullOrEmpty(bakedCity))
+                        {
+                            var done = new HashSet<long>(); CityTileCache.Enabled = false; var tl = System.Diagnostics.Stopwatch.StartNew();
+                            foreach (var q in liveAt.Count > 0 ? liveAt : (from ox in new[] { 0f, -60f, 60f } from oz in new[] { 0f, -60f, 60f } select new Vector2(at.x + ox, at.z + oz)).ToList())
+                            {
+                                long k = ((long)Mathf.FloorToInt(q.x / CityMeshes.TileSize) << 32) ^ (uint)Mathf.FloorToInt(q.y / CityMeshes.TileSize);
+                                if (done.Add(k)) world.EnsureRing(new Vector3(q.x, 0f, q.y), 0);
+                            }
+                            CityTileCache.Enabled = true; Say($"{id}: {done.Count} tiles built live in {tl.Elapsed.TotalSeconds:0} s");
+                        }
                         PlaceOnce(id, at, poses, false);
                         if (on) Say($"{id}: {CityMeshes.PartFeet} upright parts on their building's foot, {CityMeshes.PartFeetOwn} on their own");
                     }
@@ -195,6 +212,22 @@ namespace PSXRacing.EditorTools
                 }
                 // ---- driver's seat on a street
                 bool first = true;
+                foreach (var g in (System.Environment.GetEnvironmentVariable("PSX_HB_CAM") ?? "").Split(';').Select(z => z.Split('|')).Where(z => z.Length >= 5).GroupBy(z => z[0]))
+                {
+                    var seat = new List<(string, Vector3, Quaternion)>(); liveAt.Clear();
+                    Vector2 XZ(string z) { var w = z.Split(','); return new Vector2(float.Parse(w[0], I), float.Parse(w[1], I)); }
+                    foreach (var p in g)
+                    {
+                        Vector2 a = XZ(p[1]), b = XZ(p[3]); float ay;
+                        if (p[2] == "road" && map.NearestRoadPoint(a, 200f, true, out int ri, out float rs, out _)) { a = map.edges[ri].PointAt(rs); ay = map.edges[ri].YAt(rs) + 1.2f; }
+                        else ay = CityElevation.GroundY(map, a.x, a.y) + (p[2] == "road" ? 1.2f : float.Parse(p[2], I));
+                        var eye = new Vector3(a.x, ay, a.y); var aim = new Vector3(b.x, CityElevation.GroundY(map, b.x, b.y) + float.Parse(p[4], I), b.y);
+                        seat.Add(("c" + (seat.Count + 1), eye, Quaternion.LookRotation(aim - eye)));
+                        foreach (float dx in new[] { 0f, -40f, 40f }) foreach (float dz in new[] { 0f, -40f, 40f }) liveAt.Add(b + new Vector2(dx, dz));
+                    }
+                    Place(g.Key, seat[0].Item2, seat, false);
+                }
+                liveAt.Clear();
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_SPOT") ?? "").Split(';'))
                 {
                     var p = item.Split('|');
