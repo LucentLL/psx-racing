@@ -345,8 +345,8 @@ namespace PSXRacing.LifeSim
 
         void OnDestroy()
         {
-            ReleaseStudioTargets();
             ReleaseSharp();
+            ReleaseStudioTargets();
             if (cam != null) cam.targetTexture = null;
             if (rt == null) return;
             rt.Release();
