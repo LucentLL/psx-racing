@@ -23,7 +23,20 @@ namespace PSXRacing.EditorTools
         struct Later { public CarController c; public float at, v0; public string head; }
         readonly List<Later> later = new List<Later>();
 
-        public void PutBack(CarController c) { putBack[c] = Time.time; airSince.Remove(c); }
+        /// <summary>Heard AFTER the car was moved: a flight the put-back ended is noted from its last place in the air.</summary>
+        public void PutBack(CarController c)
+        {
+            if (airSince.TryGetValue(c, out float t)) Flight(c, Time.time - t, lastAt.TryGetValue(c, out var p) ? p : c.transform.position, " UNTIL IT WAS PUT BACK");
+            putBack[c] = Time.time; airSince.Remove(c);
+            if (speeds.TryGetValue(c, out var q)) q.Clear();   // the jump is not a speed
+        }
+
+        void Flight(CarController c, float s, Vector3 to, string how)
+        {
+            if (s > 0.4f && offAt.TryGetValue(c, out var o))
+                flights.Add($"{c.name} x {o.at.x:0} z {o.at.z:0} {o.v0 * 3.6f:0} km/h, up {o.vy:0.0} m/s, {s:0.0} s, {(to - o.at).magnitude:0} m{how}");
+        }
+        readonly Dictionary<CarController, Vector3> lastAt = new Dictionary<CarController, Vector3>();
 
         /// <summary>Every physics step.</summary>
         public void Step(IEnumerable<CarController> cars)
@@ -37,9 +50,9 @@ namespace PSXRacing.EditorTools
                 if (!c.anyWheelGrounded) { if (!airSince.ContainsKey(c)) { airSince[c] = Time.time; offAt[c] = (c.transform.position, q.Peek(), c.Body.linearVelocity.y); } }
                 else if (airSince.TryGetValue(c, out float t)) {
                     flew[c] = Time.time - t; landed[c] = Time.time; airSince.Remove(c);
-                    if (Time.time - t > 0.4f && offAt.TryGetValue(c, out var o))
-                        flights.Add($"{c.name} x {o.at.x:0} z {o.at.z:0} {o.v0 * 3.6f:0} km/h, up {o.vy:0.0} m/s, {Time.time - t:0.0} s, {(c.transform.position - o.at).magnitude:0} m");
+                    Flight(c, flew[c], c.transform.position, "");
                 }
+                lastAt[c] = c.transform.position;
             }
             for (int i = later.Count - 1; i >= 0; i--)
             {

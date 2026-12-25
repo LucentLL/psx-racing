@@ -819,6 +819,7 @@ namespace PSXRacing.EditorTools
             }
             RacePlayCheck.Note(causes.Summary());
             RacePlayCheck.Note(causes.Flights());
+            RacePlayCheck.Note(TilesLine());
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
             line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
@@ -832,6 +833,38 @@ namespace PSXRacing.EditorTools
         }
         int respawnsN;
         readonly CrashCauses causes = new CrashCauses();
+
+        // THE CITY'S TILES UNDER THE CARS (airace2, 12-25). At 3 times speed on a busy machine the streaming, which gets some ms a
+        // FRAME, fell behind the field: cars drove off the end of the tiles that stood and fell 400 ft (all 14 take-offs of one
+        // Uptown race within 10 m of a tile's border), and every count of that race was about the test. So the check stands the
+        // tile under each car and the ones it reaches within 2.5 s itself. PSX_RACE_TILES=0: it only counts, to see how the
+        // game's own streaming does at normal speed.
+        static readonly bool standTiles = System.Environment.GetEnvironmentVariable("PSX_RACE_TILES") != "0";
+        int tileTick, tileMissing, tileStood; readonly List<string> tileAt = new List<string>();
+        void StepTiles()
+        {
+            var w = PSXRacing.City.CityWorld.Active;
+            if (w == null || w.Map == null || tileTick++ % 5 != 0) return;
+            foreach (var c in rm.allCars)
+            {
+                if (c == null || c.Body == null) continue;
+                Vector3 p = c.Body.position, v = c.Body.linearVelocity;
+                if (!w.TileLive(new Vector2(p.x, p.z)))
+                {
+                    tileMissing++;
+                    if (tileAt.Count < 12) tileAt.Add($"{c.name} {Time.time - t0:0.0}s ({p.x:0}, {p.z:0})");
+                }
+                if (!standTiles) continue;
+                for (float t = 0f; t <= 2.5f; t += 1.25f)
+                {
+                    Vector3 q = p + v * t;
+                    if (w.TileLive(new Vector2(q.x, q.z))) continue;
+                    if (w.EnsureTile(Mathf.FloorToInt(q.x / PSXRacing.City.CityMeshes.TileSize), Mathf.FloorToInt(q.z / PSXRacing.City.CityMeshes.TileSize))) tileStood++;
+                }
+            }
+        }
+        string TilesLine() => PSXRacing.City.CityWorld.Active == null ? "TILES: not a streamed city"
+            : $"TILES a car was over a tile that was not standing: {tileMissing} times (looked 10 times a second and car){(tileAt.Count > 0 ? ": " + string.Join(" | ", tileAt) : "")}; stood by the check itself {(standTiles ? tileStood.ToString() : "none (PSX_RACE_TILES=0)")}";
 
         // ---- DECK RUNS (parking decks part 2) -------------------------------
         int deckFalls, deckLine;
@@ -1262,6 +1295,7 @@ namespace PSXRacing.EditorTools
             aiStats?.Tick();
             if (t0 > 0f) streetStats?.Tick();
             if (rm == null || rm.path == null || t0 <= 0f) return;
+            StepTiles();
             causes.Step(rm.allCars);
             LaneUseWatch.Step(Time.fixedDeltaTime);
             CheckpointTurnTrace.Step();
