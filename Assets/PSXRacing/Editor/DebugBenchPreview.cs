@@ -295,7 +295,8 @@ namespace PSXRacing.EditorTools
             string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "cityload");
             Directory.CreateDirectory(outDir);
             var states = new[] { ("1_first_frame", 0.01f, "READING THE MAP"), ("2_heights_read", 0.42f, "READING THE ROAD HEIGHTS"),
-                ("2_heights_solved", 0.36f, "WORKING OUT THE ROAD HEIGHTS"), ("3_scene", 0.9f, "BUILDING THE SKYLINE") };
+                ("2_heights_solved", 0.36f, "WORKING OUT THE ROAD HEIGHTS"), ("3_lanes", 0.72f, "PAINTING THE LANES"),
+                ("4_skyline", 0.87f, "BUILDING THE SKYLINE"), ("5_traffic", 0.895f, "SENDING OUT THE TRAFFIC"), ("6_scene", 0.95f, "OPENING THE ROADS") };
             foreach (var size in OwnerSizes)
                 foreach (var (name, done, line) in states)
                 {

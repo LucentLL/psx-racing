@@ -133,7 +133,7 @@ namespace PSXRacing.City
         /// <summary>The world streaming now, for the FPS overlay's CITY line
         /// (null outside Charlotte).</summary>
         public static CityWorld Active { get; private set; }
-        void OnEnable() { Active = this; CityMeshes.Sb3PaintLamp(); }
+        void OnEnable() { Active = this; CityMeshes.Sb3PaintLamp(); CityDeckLook.Push(); }
         void OnDisable() { if (Active == this) Active = null; Shader.SetGlobalFloat("_PSXPaintLamp", 0f); }
 
         // ---- THE COURSE, LOADED BEFORE THE START (owner, 2026-11-02: "Load
@@ -163,12 +163,14 @@ namespace PSXRacing.City
         /// <summary>Tiles each side of the route: the streaming ring's own
         /// reach, so the ring round a car on the course is all built.</summary>
         public const int CourseAround = 2;
-        /// <summary>Build time a loading frame may spend (ms).</summary>
+        /// <summary>Build time a loading frame may spend (ms; behind a race's opaque screen RaceStart.CourseMs, with its
+        /// colliders cooked on the workers: RaceStart.CookOnWorkers).</summary>
         const float CourseFrameMs = 60f;
         readonly HashSet<long> pinned = new HashSet<long>();
         readonly List<long> courseQueue = new List<long>();
-        int courseTotal, courseDone;
-        double courseMs;
+        int courseTotal, courseDone, courseFrames;
+        double courseMs, courseMadeMs, courseWaitMs, courseStoodMs, courseTreeMs, courseWorstMs;   // (the log's)
+        long courseWorst; float courseSince;
         /// <summary>The course is still being built (the countdown waits).</summary>
         public bool CourseLoading => courseQueue.Count > 0;
         /// <summary>0..1 of the course built.</summary>
@@ -196,8 +198,8 @@ namespace PSXRacing.City
                     }
             }
             courseTotal = courseQueue.Count;
-            courseDone = 0;
-            courseMs = 0.0;
+            courseDone = courseFrames = 0;
+            courseMs = courseMadeMs = courseWaitMs = courseStoodMs = courseTreeMs = courseWorstMs = 0.0;
             RaceManager.HoldCountdown = () => CourseLoading;
             Debug.Log($"[CityWorld] course preload: {courseTotal} tiles within {around} of the {path.Count * path.spacing / 1000f:0.0} km route");
             return courseTotal;
@@ -208,21 +210,42 @@ namespace PSXRacing.City
         void RunCourse()
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            if (courseFrames++ == 0) courseSince = Time.realtimeSinceStartup;
             // the baked city: the next tiles read on the workers meanwhile
             PrefetchCourse();
-            while (courseQueue.Count > 0 && clock.Elapsed.TotalMilliseconds < CourseFrameMs)
+            bool cook = RaceStart.CookOnWorkers && CityTileCache.On && CityWorker.Threaded && CityMeshes.BakeColliders;
+            float share = cook && RaceFlow.Covering ? RaceStart.CourseMs : CourseFrameMs;
+            while (courseQueue.Count > 0 && clock.Elapsed.TotalMilliseconds < share)
             {
                 long k = courseQueue[0];
-                if (CourseTileReading(k)) break;   // its worker hands it over next frame
+                double at = clock.Elapsed.TotalMilliseconds;
+                if (cook && MakeCourseAhead()) { courseMadeMs += clock.Elapsed.TotalMilliseconds - at; continue; }
+                if (CourseTileReading(k))
+                {
+                    if (!cook) break;   // its worker hands it over next frame
+                    // nothing to make and the next one still with a worker: a moment for it, inside this frame's share
+                    System.Threading.Thread.Sleep(1);
+                    CityWorker.Pump();
+                    PrefetchCourse();
+                    courseWaitMs += clock.Elapsed.TotalMilliseconds - at;
+                    continue;
+                }
                 courseQueue.RemoveAt(0);
                 int tx = (int)(k >> 24), tz = (int)((k << 40) >> 40);
                 EnsureTile(tx, tz);
+                double stood = clock.Elapsed.TotalMilliseconds;
                 if (live.ContainsKey(k)) PlantTrees(k);
+                double ms = clock.Elapsed.TotalMilliseconds;
+                courseStoodMs += stood - at; courseTreeMs += ms - stood;
+                if (ms - at > courseWorstMs) { courseWorstMs = ms - at; courseWorst = k; }
                 courseDone++;
+                if (cook) PrefetchCourse();
             }
             courseMs += clock.Elapsed.TotalMilliseconds;
             if (courseQueue.Count == 0)
-                Debug.Log($"[CityWorld] course preload done: {courseDone} tiles in {courseMs / 1000.0:0.0} s, {live.Count} live");
+                Debug.Log($"[CityWorld] course preload done: {courseDone} tiles in {courseMs / 1000.0:0.0} s, {live.Count} live; {Time.realtimeSinceStartup - courseSince:0.0} s by the clock, {courseFrames} frames; " +
+                          $"tiles stood up {courseStoodMs / 1000.0:0.0} s, their trees {courseTreeMs / 1000.0:0.0}, meshes made ahead {courseMadeMs / 1000.0:0.0}, waited for the workers {courseWaitMs / 1000.0:0.0}; " +
+                          $"the slowest {(int)(courseWorst >> 24)},{(int)((courseWorst << 40) >> 40)} {courseWorstMs:0} ms; colliders cooked {(cook ? "on the workers" : "on the main thread")}");
         }
 
         void OnGUI()
@@ -540,7 +563,7 @@ namespace PSXRacing.City
         public static CityMeshes.Trims TrimsFor(CityMap map)
         {
             if (map == null) return null;
-            if (trimsFor != map || cachedTrims == null) { trimsFor = map; cachedTrims = CityMeshes.NodeTrims(map); CityHeights.Compare(map); }
+            if (trimsFor != map || cachedTrims == null) { trimsFor = map; cachedTrims = CityMeshes.NodeTrims(map); CityMeshes.EnsureMarks(map, cachedTrims); CityHeights.Compare(map); }
             return cachedTrims;
         }
         public static Dictionary<long, List<CityBuildings.B>> SharedBuildings => cachedBuildings;
@@ -549,7 +572,7 @@ namespace PSXRacing.City
         /// junctions, the buildings, the poles and the signs - made in parts, behind the loading screen, before the
         /// scene is asked for (<see cref="SceneGate"/>). <see cref="EnsureInit"/> finds it all made; a scene opened any
         /// other way makes it there, in the same order, as before.</summary>
-        public static System.Collections.IEnumerator Prepare()
+        public static System.Collections.IEnumerator Prepare(bool freeRoam = false)
         {
             CityPropKit.Prime();
             while (!CityMap.Step()) yield return null;
@@ -561,6 +584,8 @@ namespace PSXRacing.City
                 var t = new CityMeshes.Trims[1];
                 var parts = CityMeshes.NodeTrimsSteps(map, t);
                 while (parts.MoveNext()) { CityHeights.Say(0.68f, "LAYING OUT THE JUNCTIONS"); yield return null; }
+                CityHeights.Say(0.72f, "PAINTING THE LANES"); yield return null;
+                CityMeshes.EnsureMarks(map, t[0]);   // (skyline 12-24) as TrimsFor does: the city's lane paint, the same every load, is in the build's file too
                 trimsFor = map; cachedTrims = t[0];
                 CityHeights.Compare(map);
             }
@@ -570,9 +595,25 @@ namespace PSXRacing.City
                 cachedFor = map; cachedHouses = CityMeshes.SmallBldg3On;
                 cachedBuildings = CityBuildings.Precompute(map);
             }
-            CityHeights.Say(0.84f, "SIGNS AND SIGNALS"); yield return null;
+            CityHeights.Say(0.81f, "SIGNS AND SIGNALS"); yield return null;
             CityPoles.Warm(map);
             if (WarmAtLoad) { CitySigns.Warm(map); yield return null; CitySignals.AnyIn(map, cachedTrims, 0, 0); }
+            CityHeights.Say(0.85f, "BUILDING THE SKYLINE"); yield return null;
+            var sky = CitySkyline.PrepareSteps(map, cachedTrims);
+            while (sky.MoveNext()) yield return null;
+            if (CitySkyline.MadeOutlines != null)
+            {
+                CityHeights.Say(0.89f, "LIGHTING THE FAR CITY"); yield return null;
+                var far = CityFar.PrepareSteps(map, CitySkyline.MadeOutlines, cachedBuildings);
+                while (far.MoveNext()) yield return null;
+            }
+            if (freeRoam)
+            {
+                CityHeights.Say(0.895f, "SENDING OUT THE TRAFFIC"); yield return null;
+                var cars = CityTraffic.PrepareAhead(map, cachedTrims);
+                while (cars.MoveNext()) yield return null;
+            }
+            if (WarmAtLoad && Application.isPlaying) { yield return null; CityProps.WarmCity(cachedBuildings); }   // (the lots' models: EnsureInit finds them read)
         }
 
         /// <summary>The tile counts the last build produced, for the HUD's
@@ -638,6 +679,8 @@ namespace PSXRacing.City
             if (inited) return;
             inited = true;
             CityPropKit.Prime();   // cars-props-1217: the street-prop kit, before any tile is built
+            var lap = System.Diagnostics.Stopwatch.StartNew(); var laps = new System.Text.StringBuilder(); double lapAt = 0;
+            void Lap(string what) { double t = lap.Elapsed.TotalMilliseconds; if (t - lapAt >= 1) laps.Append(laps.Length > 0 ? ", " : "").Append($"{what} {t - lapAt:0}"); lapAt = t; }
             Map = CityMap.Get();
             if (Map == null) { enabled = false; return; }
             if (cachedFor != Map || cachedHouses != CityMeshes.SmallBldg3On)   // (SMALL BUILDINGS 10: the frontage differs by the houses' letter)
@@ -668,6 +711,7 @@ namespace PSXRacing.City
                 foreach (var key in TrafficSystem.Keys) if (CarModelLibrary.Load(key) != null) cars++;
                 Debug.Log($"[CityWorld] warmed at load: guide sites {tSigns:0} ms, junction controls {tSignals - tSigns:0} ms, {models} lot models {tModels - tSignals:0} ms, {cars} traffic models {wc.Elapsed.TotalMilliseconds - tModels:0} ms");
             }
+            Lap("tables and models");
             BuildFoodIndex();
             // the baked city: opened (and its verdict logged) at load, on the main thread
             if (PlatformProfile.PC || CityTileCache.Force) Debug.Log("[CityWorld] city tiles " + (CityTileCache.On ? "BAKED: " : "built live: ") + CityTileCache.Why);
@@ -679,19 +723,25 @@ namespace PSXRacing.City
             Trunks.trunkHeight = CityTrees.TrunkHeightM;
             // Uptown B4: the far skyline, before any tile job holds the
             // builder's scratch
+            Lap("tiles' list");
             Skyline = CitySkyline.Create(transform, Map, nodeTrims, MatFor);
+            Lap("skyline");
             // the far city (2026-10-24): the land, the lights and the glow
             // past the streamed ring; the skyline's buildings keep their own windows
             Far = CityFar.Create(transform, Map, MatFor, Skyline != null ? Skyline.Outlines : null, buildings);
+            Lap("far city");
             // city-popin (2026-10-28): the tile fade table, and every building
             // the skyline does not draw as a far proxy out to ~2 km
             // (FLICKER-1214: a clean table and this world's stamp - CityTileFade.Begin says why)
             fadeGen = CityTileFade.Begin();
             // (city perf round 1: with CityBuildings' lots - CityMeshes.LotProxies)
             Proxies = CityProxies.Create(transform, Map, nodeTrims, MatFor, Skyline != null ? Skyline.Outlines : null, buildings);
+            Lap("far buildings");
             // city perf round 1: every variant the city draws with, compiled behind the loading screen
             if (WarmAtLoad && Application.isPlaying)
                 CityShaderWarm.Warm(new[] { Skyline != null ? Skyline.gameObject : null, Far != null ? Far.gameObject : null, Proxies != null ? Proxies.gameObject : null });
+            Lap("shaders");
+            Debug.Log($"[CityWorld] stood up in {lap.Elapsed.TotalMilliseconds:0} ms ({laps})");
         }
 
         /// <summary>The far buildings (city-popin): every footprint the
@@ -2387,6 +2437,8 @@ namespace PSXRacing.City
                 if (slot == CityMeshes.Slot.RoofTiles || slot == CityMeshes.Slot.RoofFlat || slot == CityMeshes.Slot.HouseShingle) SnowHD.MarkRoof(table[i]);   // (INTEG-4) and SMALL BUILDINGS 2's shingle roofs
                 return SeasonDress.Substitute(table[i]);
             }
+            // a kit built before the parking decks' rooms (CityDeckLook)
+            if (slot == CityMeshes.Slot.DeckRoom || slot == CityMeshes.Slot.DeckFloor) return CityDeckLook.Fallback() ?? MatFor(CityMeshes.Slot.Concrete);
             // a kit built before the sidewalks: they wear the pavement concrete
             if (slot == CityMeshes.Slot.Sidewalk) return MatFor(CityMeshes.Slot.Pavement);
             // ...and one built before the bridges pass: the structure wears the concrete

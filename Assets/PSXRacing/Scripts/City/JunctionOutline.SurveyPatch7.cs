@@ -275,9 +275,26 @@ namespace PSXRacing.City
         }
 
         /// <summary>Tools: a survey patch's paint, strip by strip, and what its arms' ribbons draw at their rows.</summary>
+        /// <summary>(LANES 12-24, a tool) Every arm of a node: its lines' places every 2 m from the node, and the marks on it.</summary>
+        static string SpDescribeArms(CityMap map, int n)
+        {
+            var s = new System.Text.StringBuilder(); var la = new List<LineModel.LineAt>();
+            foreach (int ei in map.nodeEdges[n])
+            {
+                var e = map.edges[ei]; bool atA = e.a == n; var lay = LineModel.LayoutOf(e); s.Append($"  e{e.index} '{e.name}' {(e.oneway ? "one-way" : "two-way")} {e.length:0.0} m from {(atA ? "a" : "b")}\n");
+                for (int k = 0; k < lay.kind.Length; k++)
+                {
+                    if (lay.kind[k] == LineModel.KWhiteDash) continue; s.Append($"    k{k} kind {lay.kind[k]}:");
+                    for (float d = 0f; d < Mathf.Min(44f, e.length); d += 2f) { LineModel.LinesAt(e, atA ? d : e.length - d, la); bool on = false; foreach (var l in la) if (l.k == k) { s.Append($" {l.lat:0.00}{(SpLineOff(e, k, atA ? d : e.length - d) ? "-" : "")}"); on = true; } if (!on) s.Append(" ."); }
+                    s.Append('\n');
+                }
+                var ms = MarksOf(e.index); if (ms != null) foreach (var mk in ms) { float d0 = atA ? Mathf.Min(mk.s0, mk.s1) : e.length - Mathf.Max(mk.s0, mk.s1); if (d0 < 45f) s.Append($"    mark {mk.style} k{mk.k} {d0:0.00}..{(atA ? Mathf.Max(mk.s0, mk.s1) : e.length - Mathf.Min(mk.s0, mk.s1)):0.00} {mk.what}\n"); }
+            }
+            return s.ToString();
+        }
         public static string SpDescribePaint(CityMap map, Trims world, int n)
         {
-            var trims = SurfaceTrims(map, world); var js = JunctionSurfaces.AtNode(n); if (js == null || !js.survey) return "no patch at n" + n;
+            var trims = SurfaceTrims(map, world); var js = JunctionSurfaces.AtNode(n); if (js == null || !js.survey) return "no patch at n" + n + "\n" + SpDescribeArms(map, n);
             var s = new System.Text.StringBuilder($"n{n} paint\n"); var la = new List<LineModel.LineAt>();
             foreach (var kv in js.rowOf)
             {
@@ -294,10 +311,11 @@ namespace PSXRacing.City
                 {
                     var st = throughStrips[i]; int on = 0; foreach (bool p in st.paint) if (p) on++; var c0 = st.c[0] - js.origin; var c1 = st.c[st.c.Count - 1] - js.origin;
                     s.Append($"  {(i < a ? "thru" : i < b ? "carry" : "mark")} e{st.armA}/{st.armB}: ({c0.x:0.00},{c0.y:0.00}) |{c0.magnitude:0.00}| -> ({c1.x:0.00},{c1.y:0.00}) |{c1.magnitude:0.00}| {on} of {st.paint.Count} painted, first {(st.paint.Count > 0 && st.paint[0])}\n");
+                    if (on < st.paint.Count && i < b) { s.Append("     "); for (int q = 0; q < st.c.Count; q++) { var c = st.c[q] - js.origin; s.Append($" ({c.x:0.00},{c.y:0.00}){(q < st.paint.Count ? st.paint[q] ? " =" : " x" : "")}"); } s.Append('\n'); }
                 }
             }
             finally { ReleaseStrips(); }
-            return s.ToString();
+            return s.Append(SpDescribeArms(map, n)).ToString();
         }
 
         // ------------------------------------------------------------------ 3. the kerb

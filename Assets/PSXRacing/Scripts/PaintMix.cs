@@ -64,7 +64,7 @@ namespace PSXRacing
         {
             Color.RGBToHSV(ColorOf(skin), out float h, out float s, out float v);
             h *= 360f;
-            if (s < 0.13f || v < 0.13f) return v < 0.18f ? "BLACK" : v < 0.40f ? "DARK GREY" : v < 0.60f ? "GREY" : v < 0.80f ? "SILVER" : "WHITE";
+            if (s < 0.13f || v < 0.13f) return v < 0.18f ? "BLACK" : v < 0.40f ? "DARK GRAY" : v < 0.60f ? "GRAY" : v < 0.80f ? "SILVER" : "WHITE";
             string n = h < 14f || h >= 345f ? "RED" : h < 42f ? (v < 0.62f ? "BROWN" : "ORANGE") : h < 66f ? "YELLOW" : h < 88f ? "LIME" : h < 160f ? "GREEN"
                      : h < 188f ? "TEAL" : h < 258f ? "BLUE" : h < 292f ? "PURPLE" : "PINK";
             return v < 0.55f && n != "BROWN" ? "DARK " + n : s < 0.45f && v > 0.6f ? "LIGHT " + n : n;

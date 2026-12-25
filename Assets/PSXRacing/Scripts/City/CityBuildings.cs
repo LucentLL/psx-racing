@@ -58,6 +58,7 @@ namespace PSXRacing.City
             CityMeshes.FlatsApply(map);   // SMALL BUILDINGS 11: the complexes of flats
             CityMeshes.LgKnownApply(map);   // SMALL BUILDINGS 13 (letter l)
             CityMeshes.Sb3StripHeights(map);   // SMALL BUILDINGS 3 (PSX_CITY_SMALLBLDG3=s): a strip centre is one storey
+            CityMeshes.DfApply(map);   // THE PARKING DECKS (PSX_CITY_DECKKIT): a mapped deck is no shop and no office
             LeftOut.Clear(); CityMeshes.Sb12BoxBegin();
             int frontRemoved = 0, frontLowered = 0, frontHomes = 0;
 
@@ -274,7 +275,7 @@ namespace PSXRacing.City
                     if (err < bestErr) { bestErr = err; best = (byte)(CityProps.Tower0 + k); bestScale = new Vector3(sx, sy, sz); }
                 }
                 if (best == 0) continue;
-                bool gone = f.feetH0 > 0f;
+                bool gone = f.feetH0 > 0f || f.deck > 0;   // (a parking deck is never an office tower's model, its ground stays: CityMeshes.DfApply)
                 if (gone) f.propGround = best; else f.propKind = best;
                 var b = new B
                 {

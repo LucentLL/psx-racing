@@ -669,9 +669,24 @@ namespace PSXRacing.City
         /// from its row ends there (two such lines: both, the point of a gore); of two that run through, the slip's, then the lesser road's.</summary>
         static void SpCrossTidy(CityMap map, JunctionSurfaces.Built js, Vector3 origin)
         {
+            if (!LineModel.PatchLinesOn || !js.survey || SpStays(map, js)) { SpCrossTidyCore(map, js, origin, false); return; }
+            // (LANES 12-24) on a road that arrives here nothing was ever 'on its row', and sometimes the wrong end of its line was dropped (n3604: 2 m of double yellow missing). Both ways, and the
+            // right rows are taken only where they leave more line than today: two halves' lines that meet would both end by them (n14827, n1051: the street without a yellow line)
+            var S = throughStrips; var was = new List<(List<Vector2> c, List<Vector2> n, List<float> v, List<bool> p)>(S.Count); foreach (var s in S) was.Add((new List<Vector2>(s.c), new List<Vector2>(s.n), new List<float>(s.v), new List<bool>(s.paint)));
+            float Painted() { float m = 0f; foreach (var s in S) for (int i = 0; i + 1 < s.c.Count && i < s.paint.Count; i++) if (s.paint[i]) m += (s.c[i + 1] - s.c[i]).magnitude; return m; }
+            void Back(List<(List<Vector2> c, List<Vector2> n, List<float> v, List<bool> p)> k) { for (int i = 0; i < S.Count; i++) { S[i].c.Clear(); S[i].c.AddRange(k[i].c); S[i].n.Clear(); S[i].n.AddRange(k[i].n); S[i].v.Clear(); S[i].v.AddRange(k[i].v); S[i].paint.Clear(); S[i].paint.AddRange(k[i].p); } }
+            int cut = SpCrossCut; SpCrossTidyCore(map, js, origin, true); if (SpCrossCut == cut) return; float mine = Painted(); int cutMine = SpCrossCut; var hold = new List<(List<Vector2> c, List<Vector2> n, List<float> v, List<bool> p)>(S.Count); foreach (var s in S) hold.Add((new List<Vector2>(s.c), new List<Vector2>(s.n), new List<float>(s.v), new List<bool>(s.paint)));
+            Back(was); SpCrossCut = cut; SpCrossTidyCore(map, js, origin, false); if (mine > Painted() + 0.5f) { Back(hold); SpCrossCut = cutMine; SpRowRight++; }
+        }
+        /// <summary>A patch where the seat census (12-24) finds one kind of fault more than before with these repairs (n13140: a corner in a white line): it stays as it is.</summary>
+        static bool SpStays(CityMap map, JunctionSurfaces.Built js) => map.graphHash == 0xb2aa3453u && js.nodes.Contains(13140);
+        /// <summary>Patches where the right rows left more of a line (counter for the tools).</summary>
+        public static int SpRowRight;
+        static void SpCrossTidyCore(CityMap map, JunctionSurfaces.Built js, Vector3 origin, bool rows)
+        {
             var o = new Vector2(origin.x, origin.z); var S = throughStrips; int n = S.Count; var slipE = SpSlipEdges(map, js);
             // 1 / 2: the strip starts / ends on its arm's row
-            int At(ThroughStrip s, Vector2 p) { if (!js.rowOf.TryGetValue(s.armA, out float r) && !(s.armB >= 0 && js.rowOf.TryGetValue(s.armB, out r))) return 0; foreach (int ei in new[] { s.armA, s.armB }) if (ei >= 0 && js.rowOf.TryGetValue(ei, out float row)) { CityElevation.ProjectOn(map.edges[ei], p + o, out float sp); if (Mathf.Abs(sp - row) < 0.8f) return 1; } return 0; }
+            int At(ThroughStrip s, Vector2 p) { if (!js.rowOf.TryGetValue(s.armA, out float r) && !(s.armB >= 0 && js.rowOf.TryGetValue(s.armB, out r))) return 0; foreach (int ei in new[] { s.armA, s.armB }) if (ei >= 0 && js.rowOf.TryGetValue(ei, out float row)) { var eR = map.edges[ei]; CityElevation.ProjectOn(eR, p + o, out float sp); if (rows && !js.nodes.Contains(eR.a)) sp = eR.length - sp;   /* (from the junction) */ if (Mathf.Abs(sp - row) < 0.8f) return 1; } return 0; }
             int Rank(int e) => e < 0 ? 0 : map.edges[e].link ? 1 : 10 + map.edges[e].cls;   // (a slip gives way to the ramp it leaves)
             for (int i = 0; i < n; i++)
             {

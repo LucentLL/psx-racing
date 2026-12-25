@@ -353,6 +353,20 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>The course's next read tile made (main thread) and its colliders given to a worker. False: none is waiting
+        /// for it. In the queue's order, never further ahead than the read-ahead reaches.</summary>
+        bool MakeCourseAhead()
+        {
+            int ahead = 0;
+            for (int i = 0; i < courseQueue.Count && ahead < 2 * BakedInFlight; i++)
+            {
+                if (live.ContainsKey(courseQueue[i])) continue;
+                ahead++;
+                if (baked.TryGetValue(courseQueue[i], out var bl) && bl.stage == 1) { MakeBaked(bl, true); return true; }
+            }
+            return false;
+        }
+
         /// <summary>The course's next tile is still on a worker (read or cooked).</summary>
         bool CourseTileReading(long k) => baked.TryGetValue(k, out var bl) && (bl.stage == 0 || bl.stage == 2);
 
