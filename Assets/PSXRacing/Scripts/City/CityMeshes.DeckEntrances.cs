@@ -21,6 +21,7 @@ namespace PSXRacing.City
             -9057.6f, -4370.4f, 12f,   -2882.3f, 4395.7f, 6f,    -2764.0f, 4187.2f, 12f,   -2739.0f, -1910.4f, 12f,
             -2466.4f, 4779.9f, 3.5f,   -2332.5f, 4893.9f, 3.5f,  -2117.9f, 4562.7f, 7.5f,  -1981.1f, -3842.2f, 12f,
             -1865.0f, 4821.6f, 8f,     -1717.5f, 4299.5f, 9f,    -783.8f, 2694.1f, 13.5f,  7843.3f, 14381.6f, 12f,
+            -1931.0f, 4757.5f, 13.5f,    // the door on East 6th Street that decks3-1224 opens (CityDecks.OtherDoors, way 120628264)
         };
         static CityMap deckEntryMap; static Vector2[] deckEntryOut;
 
