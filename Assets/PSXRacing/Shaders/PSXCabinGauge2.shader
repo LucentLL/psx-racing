@@ -30,7 +30,7 @@ Shader "PSX/CabinGauge2"
         _Lcd ("LCD window (middle, half size, UV)", Vector) = (0.5, 0.266, 0.066, 0.055)
         _Depth ("The face's depth behind the glass (diameters)", Float) = 0.07
         _Lit ("The bulbs are on", Range(0, 1)) = 0
-        _Day ("Daylight on the print", Float) = 0.58
+        _Day ("Daylight on the print", Float) = 0.66
         _InkColor ("Main ink", Color) = (0.92, 0.92, 0.90, 1)
         _SecondColor ("Second ink", Color) = (0.94, 0.52, 0.12, 1)
         _RedColor ("Red ink", Color) = (0.88, 0.15, 0.10, 1)
@@ -157,7 +157,8 @@ Shader "PSX/CabinGauge2"
                 float print = lerp((shade * 0.25 + 0.75) * clamp(1.0 + 0.10 * (fall - 1.15), 0.85, 1.12) * _Day, bulbs, _Lit);
                 [branch] if (_Launch.z > 0.0)
                 {
-                    float arc = GArc(f, _Launch.xy, float2(0.4345, 0.4555), px) * _Launch.z;
+                    // inside the numerals: from most seats the wheel's rim hides the top of the outer ring
+                    float arc = GArc(f, _Launch.xy, float2(0.2480, 0.2660), px) * _Launch.z;
                     face = lerp(face, _LaunchColor.rgb * lerp(_Day * 1.15, 0.95, _Lit), arc);
                 }
                 float3 col = lerp(face, _InkColor.rgb * print, ink);
@@ -189,10 +190,12 @@ Shader "PSX/CabinGauge2"
                     const float High = 0.083;
                     float cell = High / 1.8;
                     float2 g = float2((q.x - q.y * 0.10) / cell + 0.5, (q.y + High * 0.5) / cell);
-                    float2 seg = GSegments(g, _Gear, 0.118, px / cell * 1.1);
+                    // a small dial (720p, a phone) gets a bolder figure and no ghost of the segments that are off
+                    float coarse = saturate((px / cell - 0.10) * 5.0);
+                    float2 seg = GSegments(g, _Gear, 0.118 + 0.030 * coarse, px / cell * (1.1 - 0.35 * coarse));
                     // the segments' shadow on the reflector behind them
                     float under = GSegments(g + float2(-0.13, 0.13), _Gear, 0.105, px / cell * 1.1 + 0.22).x;
-                    pane *= (1.0 - 0.055 * seg.y) * (1.0 - 0.30 * under);
+                    pane *= (1.0 - 0.055 * seg.y * (1.0 - coarse)) * (1.0 - 0.30 * under * (1.0 - 0.6 * coarse));
                     pane = lerp(pane, float3(0.006, 0.008, 0.007) * lerp(_Day, 1.0, _Lit), seg.x);
                     col = lerp(col, pane, GCover(GBox(q, h, 0.006), px));
                 }

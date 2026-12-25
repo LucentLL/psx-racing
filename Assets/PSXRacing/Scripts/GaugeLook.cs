@@ -151,7 +151,7 @@ namespace PSXRacing
                 {
                     string t = Mathf.RoundToInt(i / sub * step).ToString();
                     bool three = t.Length > 2;
-                    f.TextOn(t, a, (three ? 0.309f : 0.317f) * S, three ? 0.069f : 0.078f, three ? 0.0112f : 0.0124f, Ink.Main, 0.06f);
+                    f.TextOn(t, a, (three ? 0.309f : 0.317f) * S, three ? 0.064f : 0.078f, three ? 0.0110f : 0.0124f, Ink.Main, 0.06f);
                 }
             }
             float inMax = mph ? max / 0.621371f : max * 0.621371f, inStep = inMax <= 130f ? 10f : inMax <= 260f ? 20f : 40f;

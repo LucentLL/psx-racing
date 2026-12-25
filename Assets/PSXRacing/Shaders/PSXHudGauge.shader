@@ -121,7 +121,7 @@ Shader "PSX/HudGauge"
                 float4 m = tex2D(_FaceTex, p * 0.5 + 0.5) * step(r, 0.975);
                 float bulbs = GBulbs(p, 0.16) * 0.98;
                 float lit = lerp(1.0 + 0.05 * p.y, bulbs, _Lit);
-                Lay(c, 0.0, m.a * lerp(0.60, 0.42, _Lit) * inside);                     // the dark every mark stands in
+                Lay(c, 0.0, saturate(m.a * lerp(1.7, 1.0, _Lit)) * lerp(0.86, 0.42, _Lit) * inside);                    // the dark every mark stands in
                 c.rgb += _InkColor.rgb * (m.a * 0.10 * bulbs * inside * _Lit);          // and, lit, its light in the glass
                 [branch] if (_Launch.z > 0.0)
                 {
