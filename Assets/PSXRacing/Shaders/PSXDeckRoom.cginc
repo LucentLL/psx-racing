@@ -199,7 +199,7 @@ float3 DrFloorReal(DrDeck k, sampler2D sheet, float3 p, float2 dx, float2 dy, fl
         float2 q = float2((n - st - 0.5) * DR_STALL_M + (h2 - 0.5) * 0.7, head - (h3 < 0.8 ? 1.75 : 3.55) + (h3 * 7.0 - floor(h3 * 7.0) - 0.5) * 0.5);
         // (the sheet's drips are a hand wide: 1.7 times as large here, in the soft patch years of them soaked into the slab)
         float2 q2 = q / 1.7, dx2 = dx / 1.7, dy2 = dy / 1.7;
-        oil = DrStain(sheet, h2 < 0.5 ? q2 : q2.yx * float2(1.0, -1.0), h, h2 < 0.5 ? dx2 : dx2.yx, h2 < 0.5 ? dy2 : dy2.yx) * (h > 0.22 ? 0.95 : 0.40);
+        oil = DrStain(sheet, h2 < 0.5 ? q2 : q2.yx * float2(1.0, -1.0), h, h2 < 0.5 ? dx2 : dx2.yx * float2(1.0, -1.0), h2 < 0.5 ? dy2 : dy2.yx * float2(1.0, -1.0)) * (h > 0.22 ? 0.95 : 0.40);
         float soak = saturate(1.25 - length(float2(q.x, q.y > 0.0 == (h3 < 0.8) ? q.y * 0.55 : q.y) / float2(0.66 + 0.26 * h2, 0.95 + 0.45 * h3)) + (l - 1.0) * 0.8);
         oil = max(oil, soak * soak * (3.0 - 2.0 * soak) * (0.28 + 0.46 * h));
     }
