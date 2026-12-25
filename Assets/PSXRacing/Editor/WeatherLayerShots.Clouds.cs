@@ -131,7 +131,7 @@ namespace PSXRacing.EditorTools
         IEnumerator CloudTune(string place, Vector3 f, string file)
         {
             const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
-            var was = new System.Collections.Generic.Dictionary<string, float>(); int done = 0; int last = -1, lastSky = -1;
+            var was = new System.Collections.Generic.Dictionary<string, float>(); int done = 0; string last = "";
             var push = typeof(VolumetricClouds).GetMethod("PushCalm", F);
             VolumetricClouds.FineEdges = true;
             while (true)
@@ -142,15 +142,30 @@ namespace PSXRacing.EditorTools
                 if (line == "END") yield break;
                 var w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 foreach (var k in was) typeof(VolumetricClouds).GetField(k.Key, F).SetValue(null, k.Value);
-                bool calm = true, soft = true, white = false, paint = false; float speed = -1f, ahead = 0f, each = 0f; int later = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
+                bool calm = true, soft = true, white = false, paint = false, low = false, cost = false; int amb = 0, road = 0; float speed = -1f, ahead = 0f, each = 0f; int later = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
                 for (int i = 3; i < w.Length; i++)
                 {
                     var kv = w[i].Split('='); float v = float.Parse(kv[1], I);
-                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "white") white = v > 0f; else if (kv[0] == "s") later = (int)v; else if (kv[0] == "v") speed = v; else if (kv[0] == "for") ahead = v; else if (kv[0] == "each") each = v; else if (kv[0] == "paint") paint = v > 0f;
+                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "white") white = v > 0f; else if (kv[0] == "amb") amb = (int)v; else if (kv[0] == "road") road = (int)v; else if (kv[0] == "low") low = v > 0f; else if (kv[0] == "cost") cost = v > 0f; else if (kv[0] == "s") later = (int)v; else if (kv[0] == "v") speed = v; else if (kv[0] == "for") ahead = v; else if (kv[0] == "each") each = v; else if (kv[0] == "paint") paint = v > 0f;
                     else { var field = typeof(VolumetricClouds).GetField(kv[0], F); if (field == null) { Say("  no field " + kv[0]); continue; } if (!was.ContainsKey(kv[0])) was[kv[0]] = (float)field.GetValue(null); field.SetValue(null, v); }
                 }
                 VolumetricClouds.Calm = !calm; VolumetricClouds.Calm = calm; VolumetricClouds.Soft = soft; VolumetricClouds.White = white; push.Invoke(null, null); SameSky();   // (off and on: a fresh map)
-                if (hour != last || sky != lastSky) { RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.Picks = new WeatherPicks(2, sky, 0, 0, 0); rig.on = false; RaceHandoffApplier.RefreshWorld(); last = hour; lastSky = sky; for (int k = 0; k < 40; k++) yield return null; PSXTexDecode.StampAll(); }
+                string state = $"{hour} {sky} {amb} {road}";
+                if (state != last)
+                {
+                    RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.Picks = new WeatherPicks(2, sky, amb, road, road > 0 ? 1 : 0); rig.on = false; last = state;
+                    string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST");
+                    if (amb > 0)   // (a shower over the car, as in the states' pictures)
+                    {
+                        Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "-70"); RaceHandoff.ShowerSeed = 1224;
+                        rig.pos = car.transform.position + Vector3.up; rig.rot = car.transform.rotation; rig.fov = 62f; rig.on = true; yield return null; yield return null;
+                    }
+                    RaceHandoffApplier.RefreshWorld(); yield return null; yield return null; Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0);
+                    for (int k = 0; k < (amb > 0 ? 130 : 40); k++) yield return null;
+                    PSXTexDecode.StampAll(); rig.on = false; SameSky();
+                    if (amb > 0) Say($"  {w[0]}: {Seasons.FiveLine(Seasons.Now, Seasons.Current)}{Shower()}");
+                }
+                if (cost) { yield return CloudCost(w[0], f); continue; }
                 if (paint)   // the sky in the car's paint, and ten seconds on
                 {
                     foreach (var c in car.GetComponentsInChildren<Renderer>(true)) c.forceRenderingOff = false;
@@ -168,10 +183,34 @@ namespace PSXRacing.EditorTools
                 if (speed >= 0f) { yield return CloudSeries(place + "_run_" + w[0], f, calm, speed, ahead, each); Say("  run " + line); continue; }
                 for (int k = 0; k < 90; k++) yield return null;
                 Vector3 eye = car.transform.position + f * 6f + Vector3.up * 1.6f; Quaternion q = Quaternion.LookRotation(f + Vector3.up * 0.25f);
+                if (low) { eye += Vector3.down * 0.7f; q = Quaternion.LookRotation(f + Vector3.down * 0.02f); }   // (the sky and the road's mirror of it)
                 yield return At(eye, q, 62f, true, () => Shot(place + "_tune_" + w[0]), 6);
                 if (later > 0) { VolumetricClouds.Drive(eye, Vector3.zero, later * 60, 1f / 60f); yield return At(eye, q, 62f, true, () => Shot(place + "_tune_" + w[0] + "_later"), 6); }
                 Say("  tune " + line);
             }
+        }
+
+        /// <summary>
+        /// What the clouds cost here: 240 frames of the map back to back, and the whole picture at 1920 x 1080, 40 times, the card drained
+        /// before and after (wall ms: an upper bound); the middle one of five. Compare lines of one run only.
+        /// </summary>
+        IEnumerator CloudCost(string name, Vector3 f)
+        {
+            Vector3 eye = car.transform.position + f * 6f + Vector3.up * 1.6f; rig.pos = eye; rig.rot = Quaternion.LookRotation(f + Vector3.up * 0.25f); rig.fov = 62f; rig.on = true;
+            for (int k = 0; k < 30; k++) yield return null;
+            var rt = new RenderTexture(1920, 1080, 32, RenderTextureFormat.ARGB32); rt.Create(); var one = new Texture2D(1, 1, TextureFormat.RGB24, false); var cam = Camera.main;
+            var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+            void Drain() { var old = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = old; }
+            var map = new float[5]; var cpu = new float[5]; var all = new float[5];
+            for (int n = 0; n < 5; n++)
+            {
+                Vector2 b = VolumetricClouds.Benchmark(eye, 240); map[n] = b.x; cpu[n] = b.y; yield return null;
+                UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req); Drain();
+                var sw = System.Diagnostics.Stopwatch.StartNew(); for (int k = 0; k < 40; k++) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req);
+                Drain(); all[n] = (float)sw.Elapsed.TotalMilliseconds / 40f; yield return null;
+            }
+            Array.Sort(map); Array.Sort(cpu); Array.Sort(all); Destroy(one); rt.Release(); rig.on = false;
+            Say($"  COST {name}: calm {VolumetricClouds.Calm}, white {VolumetricClouds.White}: the map {map[2]:0.000} ms a frame (least {map[0]:0.000}), its processor share {cpu[2]:0.000}; the whole picture {all[2]:0.00} ms (least {all[0]:0.00})");
         }
 
         /// <summary>
