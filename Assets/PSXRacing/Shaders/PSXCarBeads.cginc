@@ -39,7 +39,7 @@
 //     in radius, so its whole rim fell on ONE pixel: on a pale car in fog, or on a damp road after rain, with nothing to
 //     sparkle, the boot lid and the roof were sown with single dark pixels, some with a light one beside them (PC142, Lake
 //     Lure: 43 in 240 x 150 pixels in fog, 117 on a damp road, none on a dry one). Now a bead's RIM - and on light paint its
-//     spark and mirror too - comes in between CB_SEE_LO and CB_SEE_HI pixels of radius (2 to 4 across); what a smaller bead
+//     spark and mirror too - comes in between CB_SEE_LO and CB_SEE_HI pixels of radius (3 to 6 across); what a smaller bead
 //     takes from the light it takes as the mean, evenly over the panel. DARK paint showed the same beads as LIGHT dots (the
 //     sky's sparks) in fog and on a damp road: with no rain falling the sky's and the sun's sparks go the same way there.
 //     It keeps them all while it rains, and the lamps' and the beams' always (the beads he asked for, 12-01).
@@ -64,8 +64,8 @@ float4 _PSXCarBeads;   // x 1 = NEW (CarBeads.On); y 1 = the first round's sampl
 #define CB_AVG_REFL   0.07    // a bead's mean reflectance (water's Fresnel over its dome, seen from a chase eye)
 #define CB_RING       0.70    // light paint: the share of the paint's light a bead's rim takes away (the rim keeps 30 %)
 #define CB_RING_MEAN  0.43    // the rim profile smoothstep(0.55, 0.95, rho) over a disc's area: a bead under a pixel
-#define CB_SEE_LO     1.0     // a bead's radius on screen (pixels) from which its rim is drawn as a rim...
-#define CB_SEE_HI     2.0     // ...wholly from here; under it the rim is the panel's mean (no single dark pixels)
+#define CB_SEE_LO     1.5     // a bead's radius on screen (pixels) from which its rim is drawn as a rim...
+#define CB_SEE_HI     3.0     // ...wholly from here; under it the rim is the panel's mean (no single dark pixels)
 #define CB_LIGHT_LO   0.15    // base-colour LINEAR luma from which paint gets the rim (white 0.85, yellow 0.63, silver 0.40)...
 #define CB_LIGHT_HI   0.35    // ...wholly from here (red 0.17, blue 0.11 and black keep the never-darker look)
 

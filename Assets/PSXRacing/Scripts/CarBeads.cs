@@ -24,7 +24,7 @@ namespace PSXRacing
     /// cells round the pixel, a 14 mm level past that, then the mean - steady under sub-pixel motion.
     /// DEFAULT OLD: the GPU cost (~0.5 ms per million sky-facing wet paint pixels, measured over the roof) is not
     /// proven inside the 0.1 ms budget for a field of wet cars. PSX_CARBEADS=1 or the LAB row: NEW.
-    /// NO DOTS (dots-1225): a bead under 2 pixels across is the panel's mean, no longer one dark pixel (Fade, on with the
+    /// NO DOTS (dots-1225): a bead under 3 pixels across is the panel's mean, no longer one dark pixel (Fade, on with the
     /// row; PSX_BEADFADE=0 or a probe's set:CarBeads.Fade:0 shows the dots again).
     /// Pushed as the global _PSXCarBeads.x (1 NEW), z (1 NO DOTS); an unset global is the OLD look.
     /// </summary>
