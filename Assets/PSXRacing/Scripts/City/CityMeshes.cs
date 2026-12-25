@@ -2116,6 +2116,7 @@ namespace PSXRacing.City
             // medians round 5: no refuge self-check at load - the medians gate
             // decides each pair offline (LineModel.RefugeList.cs), so the
             // trims above already see every pair as it is drawn
+            if (AppStripOn) AsSolve(map, t);   // (MEDIANS-143)
             return t;
         }
 
@@ -2585,6 +2586,7 @@ namespace PSXRacing.City
             FloorDrawnFlushPads(map, tm);   // (city faults B2) the strip centres' raised walks, after every pass that reads the ground (CityMeshes.FloorDrawn.cs)
             SpClearPatches(map);   // (PATCH-7) nothing of the map stands or lies in a survey patch's pavement: one mask over all of it (JunctionOutline.SurveyPatch7.cs)
             if (MedianSolidOn) { MedianSolids(map, trims, buildings, tm, min, max); yield return 0; }   // (MEDIANS-1222) each median one closed solid, the asphalt round it whole (CityMeshes.MedianSolid.cs)
+            if (AppStripOn) ApproachStrips(map, trims, tm, min, max);   // (MEDIANS-143) the median runs on to the crosswalk (CityMeshes.ApproachStrip.cs)
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             MendTile(tm, tx, tz);   // (ROADSALL, PSX_CITY_MEND) what the seat census still finds open is closed here (CityMeshes.Mend.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
@@ -4775,7 +4777,7 @@ namespace PSXRacing.City
         /// line or within 2 cm of a drawn edge.</summary>
         static void DrawnLines(CityMap.Edge e, LineModel.Layout lay, in Section c, float eM, float eP, float latL, float latR, List<LineModel.LineAt> into, int noEdge = 0)
         {
-            LineModel.LinesAt(e, c.s, into);
+            LineModel.LinesAt(e, c.s, into); if (AppStripOn) AsYellow(e, lay, c, into);   // (MEDIANS-143) beside an approach strip
             if (IsJcl(e)) { into.Clear(); return; }   // Five Points round 4: no lines inside a junction complex
             // (ROADS-1220, PSX_CITY_ONEPAVE) PAINT FROM THE LANES, first rule: a two-way side road clipped onto its host has no
             // lane of its own yet while its pavement lies against the host's; its lines begin at the first section clear of

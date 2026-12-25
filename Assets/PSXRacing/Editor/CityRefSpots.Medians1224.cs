@@ -219,5 +219,11 @@ namespace PSXRacing.EditorTools
             catch (Exception ex) { Debug.LogError("[BW] FAILED " + ex); code = 1; }
             UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
+        /// <summary>(MEDIANS-143) CityMeshes.ApproachStripTable into PSX_BW_DIR\approaches.tsv.</summary>
+        public static void ApproachTable()
+        {
+            int code = 0; try { var map = CityMap.Get(); var t = CityMeshes.ApproachStripTable(map, CityMeshes.ComputeTrims(map)); File.WriteAllText(Path.Combine(System.Environment.GetEnvironmentVariable("PSX_BW_DIR") ?? ".", "approaches.tsv"), t); var tr2 = CityMeshes.ComputeTrims(map); File.WriteAllText(Path.Combine(System.Environment.GetEnvironmentVariable("PSX_BW_DIR") ?? ".", "seams.tsv"), CityMeshes.SeamTable(map, tr2)); Console.WriteLine("[AS] " + (t.Split('\n').Length - 2) + " approaches"); }
+            catch (Exception ex) { Debug.LogError("[AS] FAILED " + ex); code = 1; } if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
     }
 }

@@ -457,6 +457,8 @@ namespace PSXRacing.City
                 any = true; float g = rb - ra;
                 if (g < 0.02f && MouthPlanOn && !MsInOpen(own, S) && !MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) && MsOnSlab(map, trims, e, s, D, tp, ep, R.yP[i], R.yQ[i], out float ka, out float kb, out float kya, out float kyb))
                 { R.st[i] = MsIsland; R.ra[i] = ka; R.rb[i] = kb; R.ya[i] = kya; R.yb[i] = kyb; MlNoseM += 1f; if (why != null) why[i] = $"on the slab {kb - ka:0.0}"; continue; }
+                if (AppStripOn && AsSeamAt(e.index, s, out float aw, out _) && g < aw && !MsInOpen(own, S) && !MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw))   // (MEDIANS-143) the island runs on over the seam: CityMeshes.ApproachStrip.cs
+                { float am = 0.5f * (ra + rb), ay = 0.5f * (ya + yb); R.st[i] = MsIsland; R.ra[i] = am - 0.5f * aw; R.rb[i] = am + 0.5f * aw; R.ya[i] = R.yb[i] = ay; if (why != null) why[i] = $"over the seam {aw:0.0}"; continue; }
                 if (g < 0.02f) { R.st[i] = MsShut; R.ra[i] = R.rb[i] = 0.5f * (ra + rb); R.ya[i] = R.yb[i] = 0.5f * (ya + yb); if (why != null) why[i] = "paved"; continue; }
                 R.ra[i] = ra; R.rb[i] = rb; R.ya[i] = ya; R.yb[i] = yb;
                 if (g > MsMaxM) { R.wide[i] = true; if (why != null) why[i] = $"wide {g:0.0}"; continue; }
