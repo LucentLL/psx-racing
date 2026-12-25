@@ -1588,13 +1588,13 @@ namespace PSXRacing.City
 
         /// <summary>Kept for callers that only ever wanted a per-node
         /// "is there a patch here" — the full table is <see cref="ComputeTrims"/>.</summary>
-        public static Trims NodeTrims(CityMap map) { var t = ComputeTrims(map); SpTwinMouths(map, t); return t; }
+        public static Trims NodeTrims(CityMap map) { var t = ComputeTrims(map); SpTwinMouths(map, t); dfTrims = t; dfTrimsFor = map; return t; }
         /// <summary>(loadheights 12-24) <see cref="NodeTrims"/> in parts, for a loading screen.</summary>
         public static System.Collections.IEnumerator NodeTrimsSteps(CityMap map, Trims[] result)
         {
             var parts = ComputeTrimsSteps(map, result);
             while (parts.MoveNext()) yield return null;
-            SpTwinMouths(map, result[0]);
+            SpTwinMouths(map, result[0]); dfTrims = result[0]; dfTrimsFor = map;
         }
 
         /// <summary>
