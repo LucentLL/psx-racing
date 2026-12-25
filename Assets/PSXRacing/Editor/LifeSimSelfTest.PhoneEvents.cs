@@ -1,0 +1,162 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing.EditorTools
+{
+    public static partial class LifeSimSelfTest
+    {
+        static Talk PvCall(EventDef ev) => PhoneTalk.Open(ptS, new PhoneCall { place = "event:" + ev.id, matter = PhoneLine.AboutEvent, id = ev.id });
+
+        /// <summary>SIGNING UP IS A CALL (PC144): the organizer, the fee, the calendar; what lets the player ask for less; the street that does not know him.</summary>
+        static void PmEvents()
+        {
+            var rookie = Events.ById("rookie");
+            PtCareer(3000);
+            var s = ptS;
+            foreach (var ev in Events.All) Check(PhoneTalk.WhoFor(PhoneLine.AboutEvent, ev.id) == "event:" + ev.id && !string.IsNullOrEmpty(Places.ById("event:" + ev.id).phone), "somebody has a number for " + ev.name);
+            var t = PvCall(rookie);
+            Check(t.node == "ev.hello" && t.Answers().Count >= 2 && !t.Said.Contains("{"), "THE ROOKIE CUP picks up", t.Said);
+            bool fits = Events.HasEligibleCar(s, rookie);
+            t.Choose(t.Answers()[0]);
+            Check(t.node == "ev.fee" && t.Said.Contains(MenuKit.Money(rookie.fee)) && t.Answers()[0].key == "ev.pay" && t.Answers()[0].tag == null, "the fee is said, and SIGN ME UP is the first answer", Offers(t));
+            Check(!t.Answers().Exists(a => a.tag != null), "nothing to ask for less with yet", Offers(t));
+            int cash = s.money;
+            Say(t, "ev.pay");
+            var e = Events.ActiveEntry(s, rookie);
+            Check(e != null && e.fee == rookie.fee && s.money == cash - rookie.fee && t.node == "ev.done" && t.call.result == "signed" && t.door == "maps", "signed up: the fee once, the calendar, the maps", t.Said);
+            int races = Enumerable.Range(0, rookie.races.Length).Count(r => Events.PlaceOf(e, r) == Events.Pending);
+            Check(races == rookie.races.Length, "every race of it is open", races);
+            Check(PvCall(rookie).node == "ev.in", "calling again: he is on the list", PvCall(rookie).Said);
+            // a second call cannot pay twice
+            cash = s.money;
+            Check(!Events.SignUp(s, rookie, out _, rookie.fee, true) && s.money == cash, "and pays nothing twice");
+
+            // ---- no car it takes ----
+            PtCareer(3000);
+            s = ptS; s.racingRep = 100f;
+            var none = Events.All.FirstOrDefault(x => !x.street && !Events.HasEligibleCar(s, x) && Events.SignUpRefusal(s, x) == null);
+            Check(none != null, "an event his cars do not fit");
+            if (none != null)
+            {
+                t = PvCall(none);
+                Check(t.node == "ev.hello" && t.Note.Contains("You don't own a car they take") && Offered(t, "ev.findone") && Offered(t, "ev.later"), "no car fits: a line of the talk, not a pop-up", t.Note);
+                Say(t, "ev.findone");
+                Say(t, "ev.pay");
+                e = Events.ActiveEntry(s, none);
+                Check(e != null && !e.hadCar, "and he can sign up all the same");
+            }
+
+            // ---- a fifth off, once ----
+            PtCareer(3000);
+            s = ptS;
+            s.evEntries.Add(new EventEntry { id = rookie.id, edition = -5, closed = true });
+            t = PvCall(rookie);
+            t.Choose(t.Answers()[0]);
+            var regular = t.Answers().Find(a => a.key == "ev.break.regular");
+            if (rookie.fee >= 25)
+            {
+                Check(regular != null && regular.tag == PhoneTalk.Regular && t.Answers()[0].key == "ev.pay", "[REGULAR] he has run it before", Offers(t));
+                Say(t, "ev.break.regular");
+                int less = PhoneTalk.EventFee(t);
+                Check(less < rookie.fee && less >= rookie.fee * 0.7f && t.Said.Contains(MenuKit.Money(less)) && !t.Answers().Exists(a => a.tag != null), "a fifth off, said, and only once", t.Said);
+                cash = s.money;
+                Say(t, "ev.pay");
+                Check(Events.ActiveEntry(s, rookie) != null && Events.ActiveEntry(s, rookie).fee == less && s.money == cash - less, "that is what he pays", MenuKit.Money(cash - s.money));
+            }
+
+            // ---- a street event that has never heard of him ----
+            var street = Events.All.Where(x => x.street && x.repNeed > 0).OrderBy(x => x.repNeed).First();
+            PtCareer(3000);
+            s = ptS;
+            Events.Hear(s, street, "test");
+            s.streetRep = 0f;
+            t = PvCall(street);
+            Check(t.node == "ev.no" && !PhoneTalk.EventMayAsk(s, street), "a street event, no name at all: no", t.Said + " / " + t.Note);
+            s.streetRep = street.repNeed * 0.6f;
+            t = PvCall(street);
+            Check(t.node == "ev.who" && Offered(t, "ev.who.cash"), "half a name: twice the fee is an answer", Offers(t));
+            var pay = t.Answers().Find(a => a.key == "ev.who.cash");
+            Check(pay != null && pay.under(t) == MenuKit.Money(street.fee * 2), "and the sum stands beside it before he says it", pay?.under(t));
+            Say(t, "ev.who.cash");
+            t.Choose(t.Answers()[0]);
+            cash = s.money;
+            Check(t.node == "ev.fee" && t.Said.Contains(MenuKit.Money(street.fee * 2)), "said again before he pays", t.Said);
+            Say(t, "ev.pay");
+            Check(Events.ActiveEntry(s, street) != null && s.money == cash - street.fee * 2, "he is in for twice the fee", MenuKit.Money(cash - s.money));
+            PtCareer(3000);
+            s = ptS;
+            Events.Hear(s, street, "test");
+            s.streetRep = 0f; s.racingRep = 100f;
+            t = PvCall(street);
+            Check(t.node == "ev.who" && Offered(t, "ev.who.track") && !Offered(t, "ev.who.cash"), "[TRACK] a name from the other side", Offers(t));
+            Say(t, "ev.who.track");
+            t.Choose(t.Answers()[0]);
+            cash = s.money;
+            Say(t, "ev.pay");
+            Check(Events.ActiveEntry(s, street) != null && s.money == cash - street.fee, "in, for the fee");
+
+            // ---- the reasons it cannot be ----
+            PtCareer(0);
+            s = ptS;
+            t = PvCall(rookie);
+            Check(rookie.fee == 0 || t.node == "ev.no" && t.Note.Contains(MenuKit.Money(rookie.fee)), "no money: he says no, the narrator says why", t.Note);
+
+            // ---- a thousand calls at random ----
+            var bad = new List<string>(); var nodes = new HashSet<string>(); var asked = new HashSet<string>();
+            int calls = 0, long1 = 0, long2 = 0; string l1 = "", l2 = "";
+            for (int g = 0; g < 160 && bad.Count < 8; g++)
+            {
+                PtCareer(Random.value < 0.3f ? Random.Range(0, 150) : Random.Range(150, 9000));
+                s = ptS;
+                s.day = Random.Range(3, 200); s.slotIndex = Random.Range(0, LifeRules.SlotCount);
+                s.streetRep = Random.Range(0, 100); s.racingRep = Random.Range(0, 100);
+                foreach (var ev in Events.All)
+                {
+                    if (ev.street && Random.value < 0.8f) Events.Hear(s, ev, "test");
+                    if (Random.value < 0.25f) s.evEntries.Add(new EventEntry { id = ev.id, edition = -5, closed = true, withdrawn = Random.value < 0.3f });
+                }
+                foreach (var ev in Events.All.OrderBy(x => Random.value).Take(7))
+                {
+                    calls++;
+                    try
+                    {
+                        t = PvCall(ev);
+                        if (t == null) { bad.Add(ev.id + " does not pick up"); continue; }
+                        for (int step = 0; step < 10; step++)
+                        {
+                            nodes.Add(t.node);
+                            var l = t.Answers();
+                            string said = t.Said, note = t.Note ?? "";
+                            if (l.Count == 0 || l.Count > PhoneTalk.MaxAnswers) bad.Add(ev.id + " " + t.node + " has " + l.Count + " answers");
+                            if (said.Contains("{") || note.Contains("{") || said.Contains("  ") || said.Contains("..") || string.IsNullOrWhiteSpace(said)) bad.Add(ev.id + " " + t.node + " says " + said + " / " + note);
+                            if (t.node == "ev.fee" && l[0].key != "ev.pay") bad.Add("SIGN ME UP is not first");
+                            if (said.Length > long1) { long1 = said.Length; l1 = said; }
+                            if (note.Length > long2) { long2 = note.Length; l2 = note; }
+                            foreach (var a in l) if (PhoneTalk.Words(t, a).Contains("{") || PhoneTalk.Words(t, a).Length > 60) bad.Add(a.key + ": " + PhoneTalk.Words(t, a));
+                            if (l.Count == 0) break;
+                            var ch = l[Random.Range(0, l.Count)];
+                            asked.Add(ch.key);
+                            int had = s.money, fee = PhoneTalk.EventFee(t);
+                            bool on = t.Choose(ch);
+                            if (had - s.money != (ch.key == "ev.pay" ? fee : 0)) bad.Add(t.node + "/" + ch.key + " moved " + (had - s.money));
+                            if (ch.key == "ev.pay" && Events.ActiveEntry(s, ev) == null) bad.Add(ev.id + " paid and not signed up");
+                            if (s.money < 0) bad.Add("money below nothing");
+                            if (!on) break;
+                        }
+                    }
+                    catch (System.Exception x) { bad.Add(ev.id + " threw " + x.GetType().Name + " " + x.Message + " " + (x.StackTrace ?? "").Split('\n')[0].Trim()); }
+                }
+            }
+            Check(bad.Count == 0, calls + " calls about events at random", bad.Count == 0 ? "ok" : string.Join(" | ", bad.Take(6)));
+            var never = PhoneTalk.Nodes.Select(x => x.id).Where(i => i.StartsWith("ev.") && !nodes.Contains(i)).ToList();
+            Check(never.Count == 0, "every moment of them was reached", never.Count == 0 ? "all" : string.Join(" ", never));
+            Line("    the longest line (" + long1 + "): " + l1);
+            Line("    the longest note (" + long2 + "): " + l2);
+            // the talk never says that somebody passed or failed
+            var judged = PhoneTexts.Keys.SelectMany(k => PhoneTexts.All(k).Select(w => (k, w))).Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.w, "\\b([Ff]ailed|[Pp]assed|[Ss]uccess)\\b")).Select(x => x.k).ToList();
+            Check(judged.Count == 0, "no line says passed or failed", judged.Count == 0 ? "none" : string.Join(" ", judged));
+        }
+    }
+}

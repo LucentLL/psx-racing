@@ -1282,6 +1282,8 @@ namespace PSXRacing.EditorTools
 
         /// <summary>A look at every page that is laid out (HomePcPreview.Survey.cs).</summary>
         internal static System.Action<Camera, string> afterLayout;
+        /// <summary>The page stands and nothing has been moved to the picture's camera yet: a call goes over it here.</summary>
+        internal static System.Action<LifeHomeScreen, string> afterStart;
 
         internal static void Shoot(string outDir, string label, string tab = null, float scrollTo = 1f,
                           bool mustFit = false, SetupPage? setupPage = null,
@@ -1389,6 +1391,7 @@ namespace PSXRacing.EditorTools
                     BindingFlags.NonPublic | BindingFlags.Instance);
                 if (start == null) { Debug.LogError("[HomePreview] no Start()"); return; }
                 start.Invoke(screen, null);
+                afterStart?.Invoke(screen, label + "/" + size.name);
 
                 // THE FRESH-LOAD RESIZE (owner, 2026-10-04: "Whenever I restart
                 // in web browser, a lot of the menu is off the screen"). The
@@ -1495,6 +1498,7 @@ namespace PSXRacing.EditorTools
                             Debug.Log("[HomePreview] " + label + "/" + size.name + " showroom stage drawn at " +
                                       v.StudioTexture.width + "x" + v.StudioTexture.height + " px");
                     }
+                foreach (var o in Object.FindObjectsByType<PSXRacing.Devices.PhoneOver>(FindObjectsSortMode.None)) o.RenderNow();
 
                 cam.Render();
                 var prev = RenderTexture.active;
