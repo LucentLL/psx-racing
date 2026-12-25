@@ -451,6 +451,8 @@ namespace PSXRacing.EditorTools
                 Call("86_buyer_up", t1);
                 Pick(t1, "buyer.yes");
                 Call("86_buyer_sure", t1);
+                Pick(t1, "buyer.sell");
+                Call("86_buyer_sold", t1);
 
                 // ---- the name above you ----
                 Hired();
