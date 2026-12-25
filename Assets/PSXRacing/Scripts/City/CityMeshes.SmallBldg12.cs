@@ -297,7 +297,7 @@ namespace PSXRacing.City
             var ll = LotsInTile(map, Mathf.FloorToInt((fdMin.x + 1f) / TileSize), Mathf.FloorToInt((fdMin.y + 1f) / TileSize)); if (ll == null) return;
             foreach (int li in ll)
             {
-                var lot = map.lots[li]; if (lot.aisleOnly || (lot.runFoot != null && lot.runFoot.Length > 0) || lot.ring == null) continue;
+                var lot = map.lots[li]; if (lot.aisleOnly || lot.filler || (lot.runFoot != null && lot.runFoot.Length > 0) || lot.ring == null) continue;
                 int here = 0;
                 for (int e = 0; e < lot.ring.Length && here < 12; e++)
                 {
