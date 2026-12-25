@@ -525,7 +525,7 @@ namespace PSXRacing.EditorTools
                 shaders.Add(kit.guide.shader);
             if (kit.signals != null && kit.signals.shader != null && !shaders.Contains(kit.signals.shader))
                 shaders.Add(kit.signals.shader);
-            foreach (var name in new[] { "PSX/Lit", "PSX/Water", "PSX/LitTransparent" })
+            foreach (var name in new[] { "PSX/Lit", "PSX/Water", "PSX/LitTransparent", "PSX/DeckRoom" })
             {
                 var sh = Shader.Find(name);
                 if (sh != null && !shaders.Contains(sh)) shaders.Add(sh);
@@ -672,7 +672,24 @@ namespace PSXRacing.EditorTools
             if (m[(int)CityMeshes.Slot.RoofTiles] != null && m[(int)CityMeshes.Slot.RoofTiles].HasProperty("_HouseTint")) m[(int)CityMeshes.Slot.RoofTiles].SetFloat("_HouseTint", 2f);   // HOUSES ROUND 3: shingle tones (alpha-marked vertices only)
             m[(int)CityMeshes.Slot.RoofFlat] = WithNightWindows(
                 MakeMat("CityRoofFlat", CityPackDir + "/concrete_pt_2_city.png", affine: 0f), null);
+            m[(int)CityMeshes.Slot.DeckRoom] = m[(int)CityMeshes.Slot.DeckFloor] = CityDeckMat();
             return m;
+        }
+
+        /// <summary>THE PARKING DECKS (decks2-1224): the rooms behind their openings and their open tops, PSX/DeckRoom over the kit's
+        /// surface sheet (Art/CityDeck, tools/deck-kit.ps1: paid art, gitignored); without the kit the shader's own mid grey.</summary>
+        internal static Material CityDeckMat()
+        {
+            var shader = Shader.Find("PSX/DeckRoom");
+            if (shader == null) return null;
+            string assetPath = MatDir + "/CityDeckRoom.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (mat == null) { mat = new Material(shader); AssetDatabase.CreateAsset(mat, assetPath); }
+            mat.shader = shader;
+            mat.SetTexture("_DrTex", AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/Art/CityDeck/deck_room.png"));
+            mat.SetColor("_Color", Color.white);
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         /// <summary>The city's lakes and rivers: PSX/Water over the pack's water

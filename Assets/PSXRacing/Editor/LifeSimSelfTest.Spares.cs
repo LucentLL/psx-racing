@@ -186,6 +186,8 @@ namespace PSXRacing.EditorTools
             var set = Spares.Shelve(s, new YardPart
             { label = "MATCHED SET + TYRES", stat = "tires", add = 45, basePrice = 260, days = 2, grade = 92 },
                 "", "THE YARD'S RACK", 200);
+            Check(set.label == "MATCHED SET + TYRES" && Shown.Of(set.label) == "MATCHED SET + TIRES" && Shown.Of("PANEL SET, RESPRAYED") == "PANEL SET, REPAINTED",
+                  "the saved name stays, the player reads the American one", Shown.Of(set.label));
             var forFault = Spares.ForFault(s, b, b.faults[b.faults.Count - 1]);
             Check(forFault == set, "the car page finds the spare that replaces its fault",
                   forFault != null ? forFault.label : "none");
