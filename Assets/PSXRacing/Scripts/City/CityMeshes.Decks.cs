@@ -163,13 +163,16 @@ namespace PSXRacing.City
                 }
                 foreach (var (x, sgn) in new[] { (x0, -1f), (x1, 1f) })
                 {
-                    float tt = Top(x);
-                    con.Face(DP(d, x, low, -S, tm), DP(d, x, tt, -S, tm), DP(d, x, tt, S, tm), DP(d, x, low, S, tm),
+                    float tt = Top(x); int ve = dkBk != null ? dkBk.v.Count : 0; DkAt(sgn < 0f ? 0 : 3, 0);
+                    (dkBk ?? con).Face(DP(d, x, low, -S, tm), DP(d, x, tt, -S, tm), DP(d, x, tt, S, tm), DP(d, x, low, S, tm),
                              new Vector3(DirW(d, sgn, 0f).x, 0f, DirW(d, sgn, 0f).y),
                              new Vector2(0f, low * 0.25f), new Vector2(0f, tt * 0.25f), new Vector2(0.1f, tt * 0.25f), new Vector2(0.1f, low * 0.25f));
+                    if (dkBk != null) DkStamp(ve, DkWall);
                 }
                 // the fill under bay B's first run faces the ground turning bay
-                con.Wall(DP(d, x0, 0f, S, tm), DP(d, x0, 0f, hv - W, tm), d.y0 + low, d.y0 + H, DirW(d, -1f, 0f), S * 0.25f, (hv - W) * 0.25f, low * 0.25f, H * 0.25f);
+                int vf = dkBk != null ? dkBk.v.Count : 0; DkAt(0, 0);
+                (dkBk ?? con).Wall(DP(d, x0, 0f, S, tm), DP(d, x0, 0f, hv - W, tm), d.y0 + low, d.y0 + H, DirW(d, -1f, 0f), S * 0.25f, (hv - W) * 0.25f, low * 0.25f, H * 0.25f);
+                if (dkBk != null) DkStamp(vf, DkWall);
             }
 
             if (deckBrick != null) DeckTower(con, d, tm, top, low);
