@@ -4,7 +4,8 @@
 - **Baked**: `PSX_CITY_UPTOWNR2` (default ON; 0 = the tiles of before). NEEDS A CITY BAKE. In UV1 of a facade wall: w + row x 4096 (towers 1..9, 10 = a neighbour), z + row x 128 for a neighbour, z -4096 a lobby pane, z under -8000 a rib. Every channel in the tile file is Float32, so nothing is rounded; no new format.
 - Ribs and slab edges (`CityMeshes.UptownTrim.cs`): near tiles only; the vertex shader draws a bar in as it falls under 1.3 pixels, gone at half a pixel, so nothing pops at the hand-over to the far copy.
 - Blank stone street walls of Uptown (`CityMeshes.UptownBase.cs`, was `GfBlank`'s one flat sheet, black at night): plinth, piers, windows or louvres or panels, service doors, bronze wall lamps (`LampWall`). Halls, civic buildings and the photographed places stay closed walls; churches stay as they were.
-- **Staging before a PC build**: `tools\uptown-kit.ps1 -Dest <project>` (kit `D:\Claude Code\uptownkit`, 370 MB of text assets, about 180 MB in the build). `-Remove` before an Android or web build: `Editor/UptownKitGuard.cs` stops one with the kit in.
+- **The walls tuned** (`tools/uptown_kit_tune.py`, into the kit `D:\Claude Code\uptownkit_tuned`, never into the art package): the brick columns in the hue and course contrast of the old brick, columns 3 and 15 with dark frames and deeper windows. No cost at run time.
+- **Staging before a PC build**: `tools\uptown-kit.ps1 -Kit "D:\Claude Code\uptownkit_tuned" -Dest <project>` (Codex's own: `D:\Claude Code\uptownkit`, 370 MB of text assets, about 180 MB in the build). `-Remove` before an Android or web build: `Editor/UptownKitGuard.cs` stops one with the kit in.
 - PSX/Lit, PSXShadowCaster and PSXLampSplat changed: the next player build compiles PSX/Lit again (about 18 min). No new keyword.
 - Check: `CityRefSpots.RunUptown1224` (pictures old / off / new, tiles baked and read back, price).
 
