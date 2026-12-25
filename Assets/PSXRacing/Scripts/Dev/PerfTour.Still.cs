@@ -29,6 +29,7 @@ namespace PSXRacing
     ///  replay:1|0       the replay begins / is left                  rcam:MODE  its lens    rpause:1|0
     ///  rseek:S          its clock moved by S seconds                 rto:MARK:NAME  played up to a marked moment exactly
     ///  focus:0|1        the window loses / gets the focus
+    ///  hit:ZONE:SIDE:MPS   the player's car is struck (DamageLedger.PlantHit: 1 front, 2 rear, 3 side, 5 roof), then what its glass shows
     /// </summary>
     public partial class PerfTour
     {
@@ -244,6 +245,16 @@ namespace PSXRacing
                     }
                     case "cmp": StillCompare(A(1), A(2)); break;
                     case "stand": yield return StillStand(F(1, 0f), F(2, 0f), F(3, 0f)); break;
+                    case "hit":   // (REVIEW 12-25: the crack in the windshield from the seat, in a finished exe)
+                    {
+                        var cr = car != null ? car.GetComponent<CollisionResponder>() : null; var led = cr != null ? cr.Damage : null;
+                        if (led == null) { StillSay("HIT: this car keeps no damage book here"); break; }
+                        led.PlantHit((int)F(1, 5f), (int)F(2, 0f), -1, F(3, 5f), Time.time);
+                        for (float r0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - r0 < 1.5f;) yield return null;
+                        var look = car.GetComponent<DamageLook>();
+                        StillSay("HIT " + A(1) + " " + A(2) + " " + A(3) + " m/s: " + (look == null ? "no look on this car" : "panes " + look.Now.panes + ", crack level from the seat " + look.CrackLevel + ", crack object " + (look.CrackObject != null ? "there" : "none")));
+                        break;
+                    }
                     case "eye": StillEye(off, A(1) == "0", F(1, 0f), F(2, 1f), F(3, -6f), F(4, 0.4f)); yield return null; yield return null; break;
                     case "cost": yield return StillCost(A(1), F(2, 4f)); break;
                     case "reach": CarLights.ViewKeep = true; StillSay("REACH " + A(1) + " " + CarLights.ViewKept); break;
