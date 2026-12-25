@@ -149,6 +149,44 @@ namespace PSXRacing
             return Mathf.Clamp01((closing - ok + 1f) * 0.5f);
         }
 
+        /// <summary>The brake for a car it cannot pass yet, late and firm: a stop planned on the brakes the driver leaves it to
+        /// used to be begun as soon as the car was seen, at whatever small share that came to, so a racer coasted the last
+        /// 60 m to it on a tenth of brake. Nothing until the stop asks for near half of them, then all it asks.</summary>
+        static float StreetStopBrake(float asked) => asked * Mathf.InverseLerp(0.4f, 0.6f, asked);
+
+        // ---------------------------------------------------------------- WHICH LINE
+
+        /// <summary>How far on a street racer counts cars at least, tucked behind one (m).</summary>
+        const float StreetLookMinM = 26f;
+        const float WorthMostS = 8f, WorthLookM = 140f;
+
+        /// <summary>
+        /// WHAT A LINE IS WORTH (s): the time until this car, at the speed it would go, comes up on the next car of its own
+        /// stream in that line, 8 s at most, less half the time it takes to get over there. Both lines beside the car
+        /// ahead open, it took the nearer one, often in behind the next car: out of one queue into another.
+        /// </summary>
+        float LineWorth(TrafficSystem ts, float line, float myLat)
+        {
+            float free = Mathf.Max(lastFreeSpeed, car.forwardSpeed), best = WorthMostS;
+            float myS = nearestIdx * path.spacing + Vector3.Dot(transform.position - path.GetPoint(nearestIdx), path.GetTangent(nearestIdx));
+            float total = path.TotalLength;
+            for (int i = 0; i < ts.Obstacles.Count && i < ts.ObstacleS.Count; i++)
+            {
+                var rb = ts.Obstacles[i];
+                if (rb == null || (i < ts.ObstacleDir.Count && ts.ObstacleDir[i] < 0)) continue;
+                float ahead = AheadOnRoad(ts, i, myS);
+                if (!path.HasEnds) { if (ahead > total * 0.5f) ahead -= total; else if (ahead < -total * 0.5f) ahead += total; }
+                if (ahead < 3f || ahead > WorthLookM) continue;
+                int oi = path.NearestIndex(rb.position, nearestIdx);
+                Vector3 r = Vector3.Cross(Vector3.up, path.GetTangent(oi)).normalized;
+                float half = i < ts.ObstacleHalfW.Count ? ts.ObstacleHalfW[i] : 1f;
+                if (Mathf.Abs(Vector3.Dot(rb.position - path.GetPoint(oi), r) - line) > half + MyHalfW + 0.2f) continue;
+                float theirs = Vector3.Dot(rb.linearVelocity, path.GetTangent(oi));
+                best = Mathf.Min(best, Mathf.Max(ahead - 4.5f, 0f) / Mathf.Max(free - theirs, 0.5f));
+            }
+            return best - 0.5f * Mathf.Abs(line - myLat) / LateralRateMps;
+        }
+
         // ---------------------------------------------------------------- A LINE FURTHER OVER
 
         /// <summary>The line taken last tick past more than the car ahead (NaN: none), kept while it stays about as good.</summary>
@@ -222,6 +260,7 @@ namespace PSXRacing
         /// old brow rule only kept a car from leaving the ground (0.6 g), not from losing the grip it corners on.
         /// Worked out once per path.
         /// </summary>
+        const float PeakFromK = 1f / 200f, PeakMost = 1.3f;
         static RoadFacts FactsOf(TrackPath p)
         {
             var f = roadFacts.GetValue(p, _ => new RoadFacts());
@@ -234,6 +273,9 @@ namespace PSXRacing
                 Vector3 u = b - a, v = c - b; u.y = 0f; v.y = 0f;
                 float len = 0.5f * (u.magnitude + v.magnitude);
                 f.peak[i] = u.sqrMagnitude > 1f && v.sqrMagnitude > 1f && len > 1f ? Vector3.Angle(u, v) * Mathf.Deg2Rad / len : 0f;
+                // never more than the averaging can hide: a kink in a straight is a drawing fault, not a bend
+                float k0 = p.curvatures != null && i < p.curvatures.Length ? p.curvatures[i] : 0f;
+                f.peak[i] = k0 > PeakFromK ? Mathf.Min(f.peak[i], k0 * PeakMost) : 0f;
                 float d = 3f * p.spacing;
                 f.brow[i] = -(p.GetPoint(i + 3).y - 2f * b.y + p.GetPoint(i - 3).y) / Mathf.Max(d * d, 1f);
             }
@@ -330,8 +372,9 @@ namespace PSXRacing
             float rear = 1f - car.frontDriveShare;
             // the weight on the driven wheels (all four on a four-wheel drive)
             float on = rear > 0.9f ? 1f - car.weightDistFront : rear < 0.1f ? car.weightDistFront : 1f;
-            float cap = mu * on * Mathf.Sqrt(Mathf.Max(0.02f, 1f - use * use)) / Mathf.Max(EnginePull(speed), 0.5f);
-            return Mathf.Clamp(cap, 0.15f, 1f);
+            float cap = mu * on * 1.1f * Mathf.Sqrt(Mathf.Max(0.02f, 1f - use * use)) / Mathf.Max(EnginePull(speed), 0.5f);
+            // only in a bend: on the straight the traction pedal and the tyres decide, as before
+            return Mathf.Lerp(1f, Mathf.Clamp(cap, 0.15f, 1f), Mathf.InverseLerp(0.35f, 0.65f, use));
         }
     }
 }

@@ -52,7 +52,8 @@ namespace PSXRacing.EditorTools
             if (blurIndex >= 0) Debug.Log("[RacePlay] SPEED BLUR forced to " + SpeedBlurPrefs.Label);
             // (STARTSIDE 12-22) two more fields, per race: the sky (snow = a day in January; rain, fog, - = the day's own) and
             // the arm (old = the rivals of PC136; new = every STARTSIDE rule; else letters: P patch grip, S side by side,
-            // T traction): "BlueRidge:NONE:0:snow:old".
+            // T traction): "BlueRidge:NONE:0:snow:old". (airace2 12-25) street = street racers + the edge + side by side;
+            // letters W street racers, E the edge of the road.
             // PSX_RACE_MATRIX = "Venue:TRAFFIC:seed;Venue:TRAFFIC:seed;..." -
             // every race in ONE editor session (a Unity start per race was
             // most of the time a sweep took). Otherwise the one race the
@@ -117,6 +118,20 @@ namespace PSXRacing.EditorTools
             return -1;
         }
 
+        /// <summary>The arm's switches (airace2: street = street racers, the edge of the road and side by side together; W and E
+        /// are the first two alone). Set before play and again in it: a saved LAB choice must not turn one back.</summary>
+        internal static void ApplyArm()
+        {
+            string a = current.arm;
+            if (a == null) return;
+            bool all = a == "new", street = a == "street", one = a != "old" && !all && !street;
+            AIRoadGrip.On = all || (one && a.Contains("P"));
+            AIDriver.SideBySideOn = all || street || (one && a.Contains("S"));
+            AIDriver.TractionOn = all || (one && a.Contains("T"));
+            AIDriver.StreetOn = street || (one && a.Contains("W"));
+            AIDriver.EdgeOn = street || (one && a.Contains("E"));
+        }
+
         static void StartNext()
         {
             if (queue.Count == 0)
@@ -155,10 +170,8 @@ namespace PSXRacing.EditorTools
             if (current.sky != null) System.Environment.SetEnvironmentVariable("PSX_WEATHER", current.sky == "-" ? "" : current.sky);
             if (current.arm != null)
             {
-                bool all = current.arm == "new", none = current.arm == "old";
-                AIRoadGrip.On = all || (!none && current.arm.Contains("P")); AIDriver.SideBySideOn = all || (!none && current.arm.Contains("S"));
-                AIDriver.TractionOn = all || (!none && current.arm.Contains("T"));
-                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}");
+                ApplyArm();
+                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}, street racers {AIDriver.StreetOn}, edge {AIDriver.EdgeOn}");
             }
             Seasons.Invalidate();
             string sky = HandlingPlayCheck.ApplyEnvWeather();
@@ -488,6 +501,9 @@ namespace PSXRacing.EditorTools
             // How hard the AI drives, against what its car can do (AI at the limit).
             aiStats = new AIRaceStats();
             aiStats.Begin(rm, car, this);
+            RacePlayCheck.ApplyArm();
+            streetStats = new StreetRaceStats();
+            streetStats.Begin(rm, car);
             // PSX_RACE_SUSP=1 (SuspensionRideCheck): every car's suspension tallied.
             bool suspTally = System.Environment.GetEnvironmentVariable("PSX_RACE_SUSP") == "1";
             if (suspTally)
@@ -692,6 +708,7 @@ namespace PSXRacing.EditorTools
                                $"over 33 ms {frames33}, over 50 ms {frames50}, over 100 ms {frames100}, worst {worstFrameMs:0} ms");
             aiStats.Report(finishedAt, retiredAt);
             ReportTraffic(retiredAt, finishedAt, raced);
+            ReportStreet(raced, rivals, retiredAt.Count, unplanned);
             if (deckVenue.IsDeckRun)
             {
                 float until2 = Time.realtimeSinceStartup + 8f;
@@ -732,6 +749,24 @@ namespace PSXRacing.EditorTools
             }
             return $"TABLE {TrackCatalog.At(RaceHandoff.TrackIndex).id} seed {RacePlayCheck.SeedNow} {RacePlayCheck.current.sky ?? ""} {RacePlayCheck.current.arm ?? ""} raced {raced:0} s: retired {retired}/{rivals}, unplanned {unplanned}, " +
                    $"field mean {(n > 0 ? sum / n : 0f):0} m, leader {lead:0} m, hard hits {hard}, damage {dmg:0}, put back {respawnsN}, beside held {SideSum(0):0} s gave {SideSum(1):0} s, throttle held {SideSum(2):0} s";
+        }
+        StreetRaceStats streetStats;
+        /// <summary>The owner's four numbers for this race (StreetRaceStats): the line tools/race-street-check.ps1 adds up.</summary>
+        void ReportStreet(float raced, int rivals, int retired, int unplanned)
+        {
+            if (streetStats == null) return;
+            float held = 0f, sum = 0f, dmg = 0f; int n = 0;
+            foreach (var c in rm.allCars)
+            {
+                if (c == null || c == rm.playerCar) continue;
+                held += stuckS.TryGetValue(c.name, out float h) ? h : 0f;
+                var p = rm.GetProgress(c); if (p != null) { sum += p.progress; n++; }
+                var r = c.GetComponent<CollisionResponder>(); if (r != null) dmg += r.DamageScore;
+            }
+            string line = streetStats.Report(held, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, trafficHitsRivals, hardTrafficHitsRivals, headOns,
+                                             kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
+            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}-";
+            RacePlayCheck.Summary(line);
         }
         float SideSum(int what)
         {
@@ -1168,6 +1203,7 @@ namespace PSXRacing.EditorTools
         void FixedUpdate()
         {
             aiStats?.Tick();
+            if (t0 > 0f) streetStats?.Tick();
             if (rm == null || rm.path == null || t0 <= 0f) return;
             LaneUseWatch.Step(Time.fixedDeltaTime);
             CheckpointTurnTrace.Step();

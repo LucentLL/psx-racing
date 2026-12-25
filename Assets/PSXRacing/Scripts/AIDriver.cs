@@ -2350,6 +2350,7 @@ namespace PSXRacing
             if (windowRoad && float.IsNegativeInfinity(leftLimit) && Mathf.Abs(openLine) < 0.1f)
             {
                 float needSee = (Mathf.Max(car.forwardSpeed, 0f) + DesignOncomingMps) * (PassStartGap + PassSwingS);
+                if (StreetRace) needSee = (Mathf.Max(car.forwardSpeed, 0f) + DesignOncomingMps * Mathf.Max(style.unseen, 0.3f)) * (PassStartGap + PassSwingS);
                 if (Time.time < passRetryAt || SightAhead(out _) < needSee) leftLimit = OwnLaneInnerM - lineOffset;
             }
             DebugLeftLimit = leftLimit;
@@ -2558,7 +2559,9 @@ namespace PSXRacing
                     // Three seconds of closing, to 110 m: a rival closing at 22
                     // m/s on a car that then brake-checked it (a Braker, 70 m
                     // ahead) saw it 66 m out and hit it (Gillespie Gap, 2026-09-27).
-                    float look = Mathf.Clamp(AvoidLookM + Mathf.Max(closing, 0f) * 3.2f, AvoidLookM, LookFor(closing));
+                    // (street racers look past the car they are tucked behind: is the line beside it any freer?)
+                    float lookMin = StreetRace ? StreetLookMinM : AvoidLookM;
+                    float look = Mathf.Clamp(AvoidLookM + Mathf.Max(closing, 0f) * 3.2f, lookMin, Mathf.Max(lookMin, LookFor(closing)));
                     // From 6 m back: a car level with this one is part of the
                     // pass until it is behind (see ALONGSIDE below).
                     if (local.z < -6f || local.z > look) continue;
@@ -2730,6 +2733,8 @@ namespace PSXRacing
                     // The side already chosen for THIS car, while it is clear.
                     if (passRb != null && passRb == bo.rb && passSide != 0 && (passSide < 0 ? leftOk : rightOk))
                         pick = passSide < 0 ? left : right;
+                    else if (leftOk && rightOk && StreetRace && traffic != null)
+                        pick = LineWorth(traffic, left, myLat) - (overLeftNow ? 1f : 0f) >= LineWorth(traffic, right, myLat) ? left : right;
                     else if (leftOk && rightOk)
                         pick = Mathf.Abs(left - myLat) <= Mathf.Abs(right - myLat) + 0.5f ? left : right;
                     else if (leftOk) pick = left;
@@ -2737,7 +2742,7 @@ namespace PSXRacing
                     // A LINE FURTHER OVER (street racers): both lines beside the car ahead are shut, by the car beside it on a
                     // street of several lanes: past THAT one too, while the way across is clear. This side of the centre
                     // line only; over it the pass window alone decides.
-                    if (float.IsNaN(pick) && !bo.oncoming && StreetRace)
+                    if (float.IsNaN(pick) && !bo.oncoming && StreetRace && traffic != null)
                     {
                         float bestCost = float.PositiveInfinity;
                         for (int i = 0; i < obs.Count; i++)
@@ -2747,13 +2752,13 @@ namespace PSXRacing
                             for (int sd = -1; sd <= 1; sd += 2)
                             {
                                 float ln = o.lat + sd * (o.half + air + myHalf);
-                                float cost = Mathf.Abs(ln - myLat);
-                                if (cost > FarMostM) continue;
-                                if (!float.IsNaN(farLine) && Time.time < farUntil && Mathf.Abs(ln - farLine) < FarKeepM) cost -= 1.5f;
-                                if (cost >= bestCost) continue;
+                                if (Mathf.Abs(ln - myLat) > FarMostM) continue;
                                 if (heldTwoWay && ln - myHalf < OverLineM) continue;
                                 if (ln < -tarmacEdge || ln > tarmacEdge || Mathf.Abs(ln - bo.lat) < bo.half + myHalf + air - 0.02f) continue;
                                 if (!Clear(ln) || !CrossingClear(myLat, ln, myHalf) || !ShoulderClear(ln, passEnd)) continue;
+                                float cost = -LineWorth(traffic, ln, myLat);
+                                if (!float.IsNaN(farLine) && Time.time < farUntil && Mathf.Abs(ln - farLine) < FarKeepM) cost -= 1f;
+                                if (cost >= bestCost) continue;
                                 bestCost = cost; pick = ln;
                             }
                         }
@@ -2864,7 +2869,7 @@ namespace PSXRacing
                     {
                         // Nowhere to go: follow it.
                         wanted = Mathf.Clamp(myLat - lineOffset, -edge - lineOffset, edge - lineOffset);
-                        trafficBrake = Mathf.Max(trafficBrake, stopBrake);
+                        trafficBrake = Mathf.Max(trafficBrake, StreetRace ? StreetStopBrake(stopBrake) : stopBrake);
                         if (StreetRace)
                         {
                             throttleLift = Mathf.Max(throttleLift, StreetFollowLift(gap, need, bo.closing));
