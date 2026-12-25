@@ -97,6 +97,7 @@ namespace PSXRacing
         static void Frame(double ms, double outside)
         {
             int gc = System.GC.CollectionCount(0), gcs = gc - gcWas; gcWas = gc;
+            MachineLoad.Tick();
             var cam = Camera.main;
             Vector3 pos = cam != null ? cam.transform.position : Vector3.zero;
             double speed = posOk && ms > 0.0 ? (pos - posWas).magnitude * 1000.0 / ms : 0.0;
@@ -159,6 +160,9 @@ namespace PSXRacing
             }
             if (inTile > 0.0 && after >= 0.5) sb.Append(" (after them ").Append(N(after)).Append(')');
             if (gcs > 0) sb.Append(" | GC ").Append(gcs);
+            // (the processors in the last second, and the cycles this thread got in the frame: few in a long frame = it was not let run, or it waited)
+            sb.Append(" | processors ").Append(MachineLoad.AllPct.ToString("0", CultureInfo.InvariantCulture)).Append(" %, ours ").Append(MachineLoad.OwnPct.ToString("0", CultureInfo.InvariantCulture))
+              .Append(" %, main thread ").Append(MachineLoad.MainMcycles.ToString("0", CultureInfo.InvariantCulture)).Append(" Mcycles");
             return sb.ToString();
         }
 

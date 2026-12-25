@@ -510,7 +510,7 @@ namespace PSXRacing
         /// routes to a car that sat behind a queue).</summary>
         const int MaxNudges = 6;
         // per-frame columns
-        float[] cT, cMs, cOut, cFix, cPhys, cFixS, cUpd, cLate, cRend, cUi, cUsed, cX, cZ, cV, cAlloc;
+        float[] cT, cMs, cOut, cFix, cPhys, cFixS, cUpd, cLate, cRend, cUi, cUsed, cX, cZ, cV, cAlloc, cAll, cOwn, cCyc;
         bool allocOk = true;
         long allocWas;
         byte[] cSteps, cGc, cTiles, cCars;
@@ -533,7 +533,7 @@ namespace PSXRacing
             if (cT != null) return;
             cT = new float[Cap]; cMs = new float[Cap]; cOut = new float[Cap]; cFix = new float[Cap]; cPhys = new float[Cap];
             cFixS = new float[Cap]; cUpd = new float[Cap]; cLate = new float[Cap]; cRend = new float[Cap]; cUi = new float[Cap];
-            cUsed = new float[Cap]; cX = new float[Cap]; cZ = new float[Cap]; cV = new float[Cap]; cAlloc = new float[Cap];
+            cUsed = new float[Cap]; cX = new float[Cap]; cZ = new float[Cap]; cV = new float[Cap]; cAlloc = new float[Cap]; cAll = new float[Cap]; cOwn = new float[Cap]; cCyc = new float[Cap];
             cSteps = new byte[Cap]; cGc = new byte[Cap]; cTiles = new byte[Cap]; cCars = new byte[Cap]; cEv = new string[Cap];
             cSlot = new float[(int)PerfClock.Slot.COUNT][];
             for (int s = 0; s < cSlot.Length; s++) cSlot[s] = new float[Cap];
@@ -562,6 +562,7 @@ namespace PSXRacing
             int i = n++;
             cT[i] = Time.realtimeSinceStartup - recT0;
             cMs[i] = (float)frameMs; cOut[i] = (float)outsideMs;
+            MachineLoad.Tick(); cAll[i] = MachineLoad.AllPct; cOwn[i] = MachineLoad.OwnPct; cCyc[i] = MachineLoad.MainMcycles;   // (perf3-1225: was it us?)
             TimingFrame(i);
             float fix = 0f; foreach (int k in iFix) fix += Sys(k);
             float ui = 0f; foreach (int k in iUi) ui += Sys(k);
@@ -801,7 +802,7 @@ namespace PSXRacing
             var csv = new StringBuilder(n * 160 + 1024);
             csv.Append("i,t,ms,out,fix,phys,fixs,upd,late,rend,ui,steps,gc,usedMB,x,z,v,tiles,cars,ev,allocKB");
             for (int s = 0; s < cSlot.Length; s++) csv.Append(',').Append(PerfClock.SlotNames[s].Replace(' ', '_'));
-            csv.Append('\n');
+            csv.Append(",cpu_all_pct,cpu_own_pct,main_mcycles\n");
             var ci = CultureInfo.InvariantCulture;
             for (int i = 0; i < n; i++)
             {
@@ -812,7 +813,7 @@ namespace PSXRacing
                    .Append(cUsed[i].ToString("0.00", ci)).Append(',').Append(cX[i].ToString("0.0", ci)).Append(',').Append(cZ[i].ToString("0.0", ci)).Append(',')
                    .Append(cV[i].ToString("0.0", ci)).Append(',').Append(cTiles[i]).Append(',').Append(cCars[i]).Append(',').Append(cEv[i] ?? "").Append(',').Append(cAlloc[i].ToString("0.0", ci));
                 for (int s = 0; s < cSlot.Length; s++) csv.Append(',').Append(cSlot[s][i].ToString("0.00", ci));
-                csv.Append('\n');
+                csv.Append(',').Append(cAll[i].ToString("0", ci)).Append(',').Append(cOwn[i].ToString("0", ci)).Append(',').Append(cCyc[i].ToString("0.0", ci)).Append('\n');
             }
             var ms = new float[n];
             System.Array.Copy(cMs, ms, n);

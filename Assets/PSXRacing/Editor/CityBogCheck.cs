@@ -20,6 +20,8 @@ namespace PSXRacing.EditorTools
     ///     the same corners, colours and triangles to the bit, and what each costs the main thread.
     ///  2. THE DRIVE: PerfTour's own drive (PSX_PERFTOUR, with &amp;legs=old=...|new=...), every leg in one load of the city.
     ///     Its _frames.csv hold the main thread's work of every frame; what the card does is not in them.
+    ///     And, at the start and the end of each leg: every tile that came in during it against the same tile of an earlier leg,
+    ///     mesh by mesh and collider by collider (small steps against whole), and how near to the car the tiles came in.
     ///  3. Between the legs: the far buildings' drawn mesh against the chunks it was made of, corner by corner (OFF only: a
     ///     mesh sent in parts keeps nothing in main memory, and without a card nothing is sent in parts).
     ///  Beside it, PSX_BOG_STAGES=id,id: how long those stages' collider meshes take to cook.
@@ -146,12 +148,60 @@ namespace PSXRacing.EditorTools
 
     public class CityBogRunner : MonoBehaviour
     {
+        // ---- 4. a tile made in small steps is the same tile, and stands no nearer to the car ----
+        const BindingFlags Inst = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        static readonly Dictionary<long, (string leg, bool steps, Dictionary<string, ulong> parts)> seen = new Dictionary<long, (string, bool, Dictionary<string, ulong>)>();
+        static readonly Dictionary<Mesh, ulong> known = new Dictionary<Mesh, ulong>();
+        string leg = "?"; readonly List<float> dist = new List<float>(); readonly HashSet<long> stoodThisLeg = new HashSet<long>();
+        static ulong Hash(Mesh m)
+        {
+            if (m == null) return 0; if (known.TryGetValue(m, out ulong h)) return h; h = 14695981039346656037UL;
+            using (var data = Mesh.AcquireReadOnlyMeshData(m))
+            {
+                var d = data[0]; void Mix(ReadOnlySpan<byte> b) { var u = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ulong>(b); foreach (ulong x in u) h = (h ^ x) * 1099511628211UL; for (int i = u.Length * 8; i < b.Length; i++) h = (h ^ b[i]) * 1099511628211UL; }
+                for (int s = 0; s < d.vertexBufferCount; s++) Mix(d.GetVertexData<byte>(s).AsReadOnlySpan());
+                Mix(d.GetIndexData<byte>().AsReadOnlySpan()); h = (h ^ (ulong)d.subMeshCount) * 1099511628211UL;
+                for (int s = 0; s < d.subMeshCount; s++) { var q = d.GetSubMesh(s); h = (h ^ (ulong)q.indexStart) * 1099511628211UL; h = (h ^ (ulong)q.indexCount) * 1099511628211UL; }
+            }
+            var c = m.bounds; h = (h ^ (ulong)c.GetHashCode()) * 1099511628211UL; return known[m] = h;
+        }
+        void Tiles(string when)
+        {
+            var w = CityWorld.Active; if (w == null) return; known.Clear();
+            var live = (IDictionary)typeof(CityWorld).GetField("live", Inst).GetValue(w); int same = 0, first = 0, differ = 0, inSteps = 0; var names = new List<string>(); var t0 = System.Diagnostics.Stopwatch.StartNew();
+            foreach (DictionaryEntry kv in live)
+            {
+                long k = (long)kv.Key; if (!stoodThisLeg.Contains(k)) continue;   // (a tile that stood before this leg was made by the leg before)
+                var go = (GameObject)kv.Value.GetType().GetField("go").GetValue(kv.Value); if (go == null) continue; var parts = new Dictionary<string, ulong>();
+                foreach (var f in go.GetComponentsInChildren<MeshFilter>(true)) { string n = "drawn " + f.name; parts.TryGetValue(n, out ulong h); parts[n] = h + Hash(f.sharedMesh) * 31 + (ulong)f.transform.position.GetHashCode(); }
+                foreach (var c in go.GetComponentsInChildren<MeshCollider>(true)) { string n = "solid " + c.name; parts.TryGetValue(n, out ulong h); parts[n] = h + Hash(c.sharedMesh) * 31 + (ulong)c.gameObject.layer + (c.enabled ? 7UL : 0UL) + (ulong)c.cookingOptions; }
+                if (!seen.TryGetValue(k, out var was)) { seen[k] = (leg, CityStandUp.SmallSteps, parts); first++; continue; }
+                var bad = parts.Keys.Union(was.parts.Keys).Where(n => !parts.TryGetValue(n, out ulong a) || !was.parts.TryGetValue(n, out ulong b) || a != b).ToList();
+                if (was.steps != CityStandUp.SmallSteps) inSteps++;
+                if (bad.Count == 0) same++; else { differ++; if (names.Count < 6) names.Add($"{(int)(k >> 24)}:{(int)((k << 40) >> 40)} ({was.leg}) {string.Join(", ", bad.Take(4))}"); }
+            }
+            CityBogCheck.Say($"  tiles {when} of {leg}: {first} new, {same} the same as an earlier leg's, {differ} differ ({inSteps} compared between whole and small steps), {t0.ElapsedMilliseconds} ms{(names.Count > 0 ? "; " + string.Join(" | ", names) : "")}");
+        }
+        void Stood(CityWorld.TileTiming t)
+        {
+            var mode = CityMode.Instance; if (t.treeFrame || mode == null || mode.player == null) return;
+            stoodThisLeg.Add(((long)t.tx << 24) ^ (t.tz & 0xFFFFFF)); if (PerfClock.FrameDone == null) return;
+            var p = mode.player.transform.position; float s = CityMeshes.TileSize, dx = Mathf.Max(t.tx * s - p.x, p.x - (t.tx + 1) * s, 0f), dz = Mathf.Max(t.tz * s - p.z, p.z - (t.tz + 1) * s, 0f); dist.Add(Mathf.Sqrt(dx * dx + dz * dz));
+        }
+
         int thrown, looked = -1, checks; float next;
-        void OnEnable() { Application.logMessageReceived += Heard; }
-        void OnDisable() { Application.logMessageReceived -= Heard; }
+        void OnEnable() { Application.logMessageReceived += Heard; CityWorld.TileBuilt += Stood; }
+        void OnDisable() { Application.logMessageReceived -= Heard; CityWorld.TileBuilt -= Stood; }
         void Heard(string what, string stack, LogType type)
         {
             if (what.StartsWith("[PerfTour]") || what.StartsWith("[CityProxies]") || what.StartsWith("[CityTileCache]") || what.StartsWith("[HudMinimap]")) CityBogCheck.Say("    " + what.Split('\n')[0]);
+            if (what.StartsWith("[PerfTour] LEG ")) { leg = what.Substring(15); stoodThisLeg.Clear(); dist.Clear(); }
+            if (what.StartsWith("[PerfTour] DRIVE ")) Tiles("at the start");
+            if (what.StartsWith("[PerfTour] ROUTE "))
+            {
+                Tiles("at the end"); dist.Sort();
+                if (dist.Count > 0) CityBogCheck.Say($"  tiles that came in while driving, {leg}: {dist.Count}, nearest edge from the car at that moment: least {dist[0]:0} m, median {dist[dist.Count / 2]:0} m, under 200 m {dist.Count(x => x < 200f)}");
+            }
             if (type == LogType.Exception && thrown++ < 6) CityBogCheck.Say("  thrown: " + what + " " + (stack ?? "").Split('\n')[0]);
         }
         void Update()
