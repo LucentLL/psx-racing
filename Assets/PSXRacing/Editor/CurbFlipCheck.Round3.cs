@@ -150,6 +150,8 @@ namespace PSXRacing.EditorTools
         IEnumerator R3Hills()
         {
             Physics.IgnoreLayerCollision(2, 2, true);
+            // "many": 16 cars of each kind a row instead of 6 of the player's, so that a roll in a row says something
+            bool many = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ROW") == "many"; int cars = many ? 16 : 6; var whose = many ? new[] { false, true } : new[] { false };
             // a grade of s that begins and ends over a curve of c metres; height along z
             float Ramp(float z, float s, float c, float len) { float a = Mathf.Clamp(z, 0f, c); float y = s * a * a / (2f * c); if (z > c) y += s * (Mathf.Min(z, len) - c); if (z > len) { float b = Mathf.Min(z - len, c); y += s * b - s * b * b / (2f * c); } return y; }
             var kinds = new (string what, System.Func<float, float> y)[]
@@ -168,7 +170,7 @@ namespace PSXRacing.EditorTools
                     {
                         float X = laneX; laneX += 40f; float G(Vector3 p) => kind.y(p.z);
                         Sheet("Roads", new[] { X - 12f, X - 4f, X, X + 4f, X + 12f }, -40f, 420f, 4f, (x, z) => kind.y(z), 8, slide);
-                        for (int k = 0; k < 6; k++) jobs.Add(new Job { what = $"{kind.what}, {mph:0} mph", p = OnRoad(Car("hill", new Vector3(X, 0f, -20f - k * 0.13f), 0f, mph * Mph, false, (k & 1) == 0 ? 0.22f : 0.14f, G)), mph = mph, hold = 0.25f });
+                        foreach (bool rival in whose) for (int k = 0; k < cars; k++) jobs.Add(new Job { what = $"{kind.what}, {mph:0} mph{(rival ? ", rivals" : "")}", p = OnRoad(Car("hill", new Vector3(X, 0f, -20f - k * 0.13f), 0f, mph * Mph, rival, (k & 1) == 0 ? 0.22f : 0.14f, G)), mph = mph, hold = 0.25f });
                     }
                 });
             // over a ledge onto flat ground, a down slope and an up slope, at speed (flat to z = 40, then drop metres lower)
@@ -180,11 +182,11 @@ namespace PSXRacing.EditorTools
                         float X = laneX; laneX += 40f; float d0 = drop; float G(Vector3 p) => p.z < 40f ? 0f : (p.z - 40f) * slope - d0;
                         Sheet("Roads", new[] { X - 12f, X - 4f, X, X + 4f, X + 12f }, -60f, 40f, 4f, (x, z) => 0f, 8, slide);
                         Sheet("Roads", new[] { X - 12f, X - 4f, X, X + 4f, X + 12f }, 40f, 420f, 4f, (x, z) => (z - 40f) * slope - d0, 8, slide);
-                        for (int k = 0; k < 6; k++)
+                        foreach (bool rival in whose) for (int k = 0; k < cars; k++)
                         {
                             float v = 60f * Mph;
-                            var p = Car("drop", new Vector3(X, 0f, 40f - v * 0.6f - k * 0.13f), 0f, v, false, (k & 1) == 0 ? 0.22f : 0.14f, G);
-                            jobs.Add(new Job { what = $"off a ledge of {F(drop)} m at 60 mph onto {(slope == 0f ? "the flat" : slope < 0f ? "a 14 deg down slope" : "a 14 deg up slope")}", p = p, mph = 0f, hold = 0.25f });
+                            var p = Car("drop", new Vector3(X, 0f, 40f - v * 0.6f - k * 0.13f), 0f, v, rival, (k & 1) == 0 ? 0.22f : 0.14f, G);
+                            jobs.Add(new Job { what = $"off a ledge of {F(drop)} m at 60 mph onto {(slope == 0f ? "the flat" : slope < 0f ? "a 14 deg down slope" : "a 14 deg up slope")}{(rival ? ", rivals" : "")}", p = p, mph = 0f, hold = 0.25f });
                         }
                     }
                 });

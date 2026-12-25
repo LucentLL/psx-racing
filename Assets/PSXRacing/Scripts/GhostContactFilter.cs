@@ -311,8 +311,10 @@ namespace PSXRacing
             Vector3 r = rot * Vector3.right, f = rot * Vector3.forward, u = rot * Vector3.up;
             float low = c.y - Mathf.Abs(r.y) * e.half.x - Mathf.Abs(u.y) * e.half.y - Mathf.Abs(f.y) * e.half.z;
             Vector3 side = r; side.y = 0f; float sl = side.magnitude;
-            if (sl > 0.3f) { side /= sl; FaceAt(ref e.wallR, ref e, c, side, e.half.z + 0.20f, low); FaceAt(ref e.wallL, ref e, c, -side, e.half.z + 0.20f, low); }
-            if (v > 2f) FaceAt(ref e.wallF, ref e, c, level / v, e.half.z + e.half.x + 2f * v * Time.fixedDeltaTime, low);
+            if (sl > 0.3f) { side /= sl; FaceAt(ref e.wallR, ref e, c, side, e.half.z + 0.20f, low, SideFacesDot); FaceAt(ref e.wallL, ref e, c, -side, e.half.z + 0.20f, low, SideFacesDot); }
+            if (v > 2f) FaceAt(ref e.wallF, ref e, c, level / v, e.half.z + e.half.x + 2f * v * Time.fixedDeltaTime, low, 0f);
+            // (ahead, through a gap of the wall it runs along, onto the end of the next piece: not in its way)
+            if (Behind(ref e.wallF, ref e.wallR) || Behind(ref e.wallF, ref e.wallL)) e.wallF.n = Vector3.zero;
             for (int i = 0; i < n; i++)
             {
                 Collider b = builtHits[i]; builtHits[i] = null;
@@ -337,14 +339,19 @@ namespace PSXRacing
                     hit.normal.y >= 0f && hit.normal.y < BankFromY) { e.bank.n = hit.normal; e.bank.at = hit.point; e.bank.step = e.step; return; }
         }
 
+        const float SideFacesDot = 0.45f;
+        static bool Behind(ref Face f, ref Face side) => f.n != Vector3.zero && side.n != Vector3.zero && Vector3.Dot(f.n, side.n) < 0.9f && Vector3.Dot(f.at - side.at, side.n) < 0.02f;
         /// <summary>The nearest steep face of a built thing along <paramref name="dir"/>, at two heights. A face seen from
         /// its other side is the same thin rail with the car's middle already past it: then the side it came from stands.</summary>
-        static void FaceAt(ref Face w, ref Entry e, Vector3 c, Vector3 dir, float reach, float low)
+        /// <remarks>To the side it has to face the car (<paramref name="facing"/>): a ray through the gap between two
+        /// pieces of a wall met the end of the next piece, and the whole car was "2.1 m deep" in it (measured, one car of 16
+        /// along pieces 3 cm out of line at 90 mph: 78 mph lost in one step).</remarks>
+        static void FaceAt(ref Face w, ref Entry e, Vector3 c, Vector3 dir, float reach, float low, float facing)
         {
             bool found = false; RaycastHit best = default;
             for (int i = 0; i < 2; i++)
                 if (Physics.Raycast(new Vector3(c.x, low + (i == 0 ? WallHighM : WallLowM), c.z), dir, out var hit, reach, 1 << BuiltLayer, QueryTriggerInteraction.Ignore) &&
-                    Mathf.Abs(hit.normal.y) < WallMaxNormalY && (!found || hit.distance < best.distance)) { best = hit; found = true; }
+                    Mathf.Abs(hit.normal.y) < WallMaxNormalY && Mathf.Abs(Vector3.Dot(hit.normal, dir)) >= facing * Mathf.Sqrt(1f - hit.normal.y * hit.normal.y) && (!found || hit.distance < best.distance)) { best = hit; found = true; }
             if (!found) { if (e.step - w.step > 2) w.n = Vector3.zero; return; }
             Vector3 n = best.normal; n.y = 0f; n.Normalize();
             if (w.n != Vector3.zero && Vector3.Dot(n, w.n) < -0.5f && Mathf.Abs(Vector3.Dot(best.point - w.at, w.n)) < 0.30f) { w.step = e.step; return; }
