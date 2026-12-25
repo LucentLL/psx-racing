@@ -12929,7 +12929,7 @@ namespace PSXRacing.City
                 if (LowRiseChurch(map, trims, tm, fi, f, y0, top)) return;   // LOW-RISE CLASSES: a church's gabled nave and steeple (CityMeshes.LowRise.cs)
                 fitPoly.Clear();
                 fitPoly.AddRange(f.pts);
-                if (skylineBuild) SimplifyPoly(fitPoly, SkylineSimplifyM);
+                if (skylineBuild && (proxyBuild || !CitySkyline.SameWalls)) SimplifyPoly(fitPoly, SkylineSimplifyM);
                 // a floored part: its building's plans as drawn, before its own cut
                 if (f.part && f.minH > 0.05f && !skylineBuild && PartFillDown > 0) PrimeStack(map, trims, fi);
                 // (2026-11-11, CityBeacons: the far skyline cut as its tile cuts it,
