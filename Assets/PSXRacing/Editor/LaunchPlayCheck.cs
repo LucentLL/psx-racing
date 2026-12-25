@@ -24,7 +24,7 @@ namespace PSXRacing.EditorTools
     {
         internal static StringBuilder log;
         internal static int fails;
-        internal static bool gridOnly, stripOnly, pics;
+        internal static bool gridOnly, stripOnly, pics, picsFirst;
         internal static void Line(string s) { log.AppendLine(s); Debug.Log("[LaunchCheck] " + s); }
         internal static void Check(bool ok, string what, object got = null)
         {
@@ -39,7 +39,7 @@ namespace PSXRacing.EditorTools
         {
             log = new StringBuilder(); fails = 0;
             string part = System.Environment.GetEnvironmentVariable("PSX_LAUNCH_PART") ?? "";
-            gridOnly = part == "grid"; stripOnly = part == "strip"; pics = part == "pics";
+            gridOnly = part == "grid" || part == "picsgrid"; stripOnly = part == "strip"; pics = part == "pics"; picsFirst = part == "picsgrid";
             EditorSceneManager.OpenScene(ScenePath);
             Handoff();
             EditorSettings.enterPlayModeOptionsEnabled = true;
@@ -100,6 +100,12 @@ namespace PSXRacing.EditorTools
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             LaunchPlayCheck.Line("sound: " + (AudioListener.volume <= 0f || Application.isBatchMode ? "batch run, the master is muted (MasterOut)" : "volume " + AudioListener.volume));
             CollisionResponder.HitReported += OnHit;
+            if (LaunchPlayCheck.picsFirst)
+            {   // both in one editor: the pictures, then the same grid from its beginning
+                yield return Pictures();
+                LaunchPlayCheck.Handoff();
+                yield return EditorSceneManager.LoadSceneAsyncInPlayMode(LaunchPlayCheck.ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+            }
             if (LaunchPlayCheck.pics) yield return Pictures();
             else if (!LaunchPlayCheck.stripOnly)
             {
@@ -290,8 +296,25 @@ namespace PSXRacing.EditorTools
                     c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.02f;
                     was.Add(c);
                 }
+            // the game shows its picture on a RawImage under the HUD: here that would be an older frame over this one
+            var shown = new List<UnityEngine.UI.RawImage>();
+            foreach (var o in FindObjectsByType<PSXCameraOutput>()) if (o.display != null && o.display.enabled) { o.display.enabled = false; shown.Add(o.display); }
             Canvas.ForceUpdateCanvases();
             int mask = cam.cullingMask; if (!side) cam.cullingMask |= 1 << 5;
+            // (the words of the HUD are drawn by a camera of their own, into the game's picture: here into this one, as large as they stand there)
+            var words = new List<Camera>(); var sized = new List<(UnityEngine.UI.CanvasScaler s, float f)>();
+            if (!side && t0 != null)
+                foreach (var c in FindObjectsByType<Camera>())
+                    if (c != cam && c.enabled && c.targetTexture == t0) { c.targetTexture = rt; words.Add(c); }
+            if (words.Count > 0)
+            {
+                foreach (var s in FindObjectsByType<UnityEngine.UI.CanvasScaler>())
+                {
+                    var cv = s.GetComponent<Canvas>();
+                    if (cv != null && words.Contains(cv.worldCamera) && s.uiScaleMode == UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize) { sized.Add((s, s.scaleFactor)); s.scaleFactor *= H / (float)t0.height; }
+                }
+                Canvas.ForceUpdateCanvases();
+            }
             cam.Render();
             cam.cullingMask = mask;
             var prev = RenderTexture.active; RenderTexture.active = rt;
@@ -301,6 +324,9 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(dir);
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
             Destroy(tex);
+            foreach (var d in shown) d.enabled = true;
+            foreach (var c in words) c.targetTexture = t0;
+            foreach (var (s, f) in sized) s.scaleFactor = f;
             foreach (var c in was) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
             cam.targetTexture = t0; cam.transform.SetPositionAndRotation(p0, q0);
             rt.Release();
@@ -316,7 +342,7 @@ namespace PSXRacing.EditorTools
             Time.captureFramerate = 30;
             for (int i = 0; i < 3; i++) yield return null;
             var rm = RaceManager.Instance; car = rm.playerCar;
-            kb = InputSystem.AddDevice<Keyboard>("LaunchKeys");
+            if (kb == null) kb = InputSystem.AddDevice<Keyboard>("LaunchKeys");
             var rivals = new List<CarController>(); foreach (var c in rm.allCars) if (c != null && c != car && c.gameObject.activeInHierarchy) rivals.Add(c);
             float from = Time.time, real = Time.realtimeSinceStartup;
             int next = 0; bool rivalShot = false; var most = new Dictionary<CarController, float>(); string at1 = "", at2 = "";

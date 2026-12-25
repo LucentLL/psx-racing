@@ -81,11 +81,11 @@ namespace PSXRacing
         /// <summary>Live puffs of a player's burnout. A slide keeps to its own <see cref="capacity"/>.</summary>
         const int StandPool = 130;
         const float StandLifeMin = 1.5f, StandLifeMax = 2.5f;
-        const float StandStart = 0.6f, StandEnd = 3f, StandAlpha = 0.5f;
+        const float StandStart = 0.6f, StandEnd = 3f, StandAlpha = 0.45f;
         /// <summary>A puff's height over its width, new and old.</summary>
         const float StandFlat = 0.5f, StandTall = 0.85f;
         /// <summary>The chase lens stands in its way: a puff is clear this near (m) and whole that much farther on.</summary>
-        const float StandNear = 1.2f, StandNearFade = 2.2f;
+        const float StandNear = 1.8f, StandNearFade = 2.6f;
 
         static readonly Color32 RoadSmoke = new Color32(0xE8, 0xE8, 0xEE, 0xFF);
         static readonly Color32 DirtSmoke = new Color32(0xC6, 0xAE, 0x84, 0xFF);
@@ -282,7 +282,7 @@ namespace PSXRacing
             {
                 p.stand = true; p.up = c.normal; p.floor = Vector3.Dot(c.normal, c.point);
                 p.pos = c.point + c.normal * 0.08f + side * Random.Range(-0.12f, 0.12f) - c.forward * Random.Range(0.1f, 0.3f);
-                p.vel = c.normal * Random.Range(0.05f, 0.5f) + side * Random.Range(-2.3f, 2.3f) - c.forward * Random.Range(0.4f, 4f);
+                p.vel = c.normal * Random.Range(0.05f, 0.5f) + side * Random.Range(-2.3f, 2.3f) - c.forward * Random.Range(0.3f, 3.2f);
                 p.life = Random.Range(StandLifeMin, StandLifeMax);
                 FinePuffs(true);
             }
@@ -327,7 +327,7 @@ namespace PSXRacing
                     float n = 0.5f * Mathf.PerlinNoise(u * 4f + 3.1f, v * 4f + 7.7f) + 0.3f * Mathf.PerlinNoise(u * 9f + 41.3f, v * 9f + 12.9f) +
                               0.2f * Mathf.PerlinNoise(u * 19f + 5.5f, v * 19f + 67.1f);
                     float r = Mathf.Clamp01((1f - d - 0.36f * (n - 0.5f)) / 0.95f);
-                    float a = r * r * (3f - 2f * r) * Mathf.Clamp01(0.1f + 1.8f * (n - 0.2f)) * Mathf.Clamp01((0.98f - d) / 0.12f);
+                    float a = r * r * (3f - 2f * r) * Mathf.Clamp01(0.4f + 1.25f * (n - 0.2f)) * Mathf.Clamp01((0.98f - d) / 0.12f);
                     px[y * S + x] = new Color32(255, 255, 255, (byte)(a * 255f + 0.5f));
                 }
             var t = new Texture2D(S, S, TextureFormat.RGBA32, true) { name = "BurnoutSmoke", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave };
@@ -402,7 +402,7 @@ namespace PSXRacing
                     if (over < least) { c0 += pool[i].up * (least - over); over = least; }
                     a *= StandAlpha / Alpha;
                     if (cam != null) a *= Mathf.Clamp01((Vector3.Dot(c0 - eye, ahead) - StandNear) / StandNearFade);
-                    float shade = Mathf.Lerp(0.72f, 1f, over / 1.2f);   // darker down by the road
+                    float shade = Mathf.Lerp(0.82f, 1f, over / 1.2f);   // darker down by the road
                     col.r = (byte)(col.r * shade); col.g = (byte)(col.g * shade); col.b = (byte)(col.b * shade);
                 }
                 verts[v] = c0 - rx - ry;
