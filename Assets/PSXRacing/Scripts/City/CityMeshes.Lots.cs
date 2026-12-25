@@ -678,7 +678,7 @@ namespace PSXRacing.City
             }
             if (fans && (OnFan(q) || OnBand(q))) { LotStats.fanCutPieces++; return 0; }
             if ((lot.survey & 1) != 0 && tileStrips.Count > 0 && !(Ground4On && G4WalkLeadOn && lot.survey == 3) && OnRoadStrip(q)) return 0;   // (DRIVES-1221) the walk's and the signs' ground, not the lot's (GROUND-143: a private walk goes on to the street's walk)
-            if (lot.filler) return OnFan(q) || OnBand(q) || OnRoadStrip(q) || G2ClassAt(q) != 0 ? 0 : 1;   // (GROUND-143) grass only
+            if (lot.filler) return OnFan(q) || OnBand(q) || OnRoadStrip(q) || G2ClassAt(q) != 0 || G4Hangs(map, li) ? 0 : 1;   // (GROUND-143) grass only, and only where it joins what is laid
             if (Ground4On && G4Scrap(map, li, q)) return 0;   // (GROUND-143) a scrap cut off from the rest of the lot
             return 1;
         }

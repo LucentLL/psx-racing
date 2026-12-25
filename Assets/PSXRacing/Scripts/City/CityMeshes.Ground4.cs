@@ -84,6 +84,41 @@ namespace PSXRacing.City
             return false;
         }
 
+        static readonly Dictionary<int, bool> g4Hang = new Dictionary<int, bool>(); static CityMap g4HangFor;
+        /// <summary>A filler joins two pieces of paving. Where one of them is not laid after all (a scrap, a loose driveway, the grass along the street) it would lead from
+        /// the lot into the lawn, a nick with broken curbs (-3224,5521): such a one is not laid. Asked of the map and the rules' trims only: every tile gets the same answer.</summary>
+        static bool G4Hangs(CityMap map, int li)
+        {
+            if (g4HangFor != map) { g4HangFor = map; g4Hang.Clear(); }
+            if (g4Hang.TryGetValue(li, out bool was)) return was;
+            G3Bind(map); var trims = fanFloorTrims != null && fanFloorTrims.control != null ? fanFloorTrims.control : fanFloorTrims;
+            var R = map.lots[li].ring; int n = R.Length; float area = 0f; for (int i = 0, j = n - 1; i < n; j = i++) area += R[j].x * R[i].y - R[i].x * R[j].y; float turn = area > 0f ? 1f : -1f, all = 0f, laid = 0f, lost = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a = R[i], d = R[(i + 1) % n] - a; float len = d.magnitude; if (len < 1e-4f) continue; var o = new Vector2(d.y, -d.x) / len * (turn * 0.75f); int k = Mathf.Max(1, Mathf.CeilToInt(len / 0.4f)); float st = len / k; all += len;
+                for (int q = 0; q < k; q++)
+                {
+                    var p = a + d * ((q + 0.5f) / k) + o; bool gone = false, there = false; var l = LotsInTile(map, Mathf.FloorToInt(p.x / TileSize), Mathf.FloorToInt(p.y / TileSize)); if (l == null) continue;
+                    foreach (int lj in l)
+                    {
+                        var L = map.lots[lj]; if (L.filler || L.ring == null || p.x < L.box.x || p.x > L.box.z || p.y < L.box.y || p.y > L.box.w || !InRing(L.ring, p)) continue;
+                        bool hole = false; foreach (var h in L.holes) if (InRing(h, p)) { hole = true; break; } if (hole) continue;
+                        if (L.survey == 2 && Ground3On && G3LooseDrive(map, trims, lj) || Ground4On && G4Scrap(map, lj, p) || (L.survey & 1) != 0 && G4OnStrip(map, p)) { gone = true; continue; }
+                        there = true; break;
+                    }
+                    if (there) laid += st; else if (gone) lost += st;
+                }
+            }
+            return g4Hang[li] = lost >= 1.2f && laid < 0.5f * all;
+        }
+        /// <summary>The ground along a street that no surveyed lot takes (SurveyRoadStrips' width away from a corner).</summary>
+        static bool G4OnStrip(CityMap map, Vector2 q)
+        {
+            if (!map.NearestRoadPoint(q, 30f, false, out int ei, out float s, out float d) || ei < 0) return false; var e = map.edges[ei]; if (e.ElevatedAt(s)) return false;
+            LineModel.Extents(e, s, out float eM, out float eP); int side = Vector2.Dot(q - e.PointAt(s), LineModel.SectionLeft(e, s)) > 0f ? 1 : -1;
+            return d <= (side > 0 ? eP : eM) + Mathf.Max(StripMinM, PlannedWalkW(map, e, side, s) + StripPastWalkM);
+        }
+
         /// <summary>(tools) Why a plan point of the tile just built is no lot, or which lot it is.</summary>
         public static string G4Why(CityMap map, Vector2 p)
         {
