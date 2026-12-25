@@ -112,7 +112,7 @@ namespace PSXRacing
 
         void ShiftBy(int dir)
         {
-            if (!inputEnabled) return;
+            if (!inputEnabled && !car.OnMark) return;
             car.manualMode = true;
             car.ShiftTo(car.currentGear + dir);
         }
@@ -280,7 +280,8 @@ namespace PSXRacing
             // 200 km/h is a rear lock and a spin — CarController reads a
             // handbrake edge above DriveGateSpeed as a drift request. Below
             // 1 m/s there is no edge worth having and no drift to enter.
-            if (!inputEnabled)
+            // (On its mark on the grid the car is held by CarController.Launch: the pedals stay the driver's.)
+            if (!inputEnabled && !car.OnMark)
             {
                 kbSteer = 0f; analogSteer = null; throttle = 0f; brake = 0.3f;
                 handbrake = Mathf.Abs(car.forwardSpeed) < 1f;

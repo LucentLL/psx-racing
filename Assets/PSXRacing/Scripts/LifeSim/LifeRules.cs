@@ -1435,7 +1435,7 @@ namespace PSXRacing.LifeSim
                 // 4. wear: per-meter factors x mileage ramp, plus drift wear
                 float wearMult = (1f + car.odoMiles / 100000f) * RaceWearScale;
                 car.tires = Mathf.Max(0f, car.tires - TireWearPerM * meters * wearMult
-                                              - 0.01f * RaceHandoff.DriftSeconds);
+                                              - 0.01f * (RaceHandoff.DriftSeconds + RaceHandoff.BurnoutSeconds));
                 car.engine = Mathf.Max(0f, car.engine - EngineWearPerM * meters * wearMult);
                 car.carHP = Mathf.Max(0f, car.carHP - 0.005f * RaceHandoff.DriftSeconds);
                 car.paint = Mathf.Max(0f, car.paint - PaintWearPerM * meters * wearMult

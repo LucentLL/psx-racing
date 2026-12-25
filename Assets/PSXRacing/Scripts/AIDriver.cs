@@ -1412,6 +1412,7 @@ namespace PSXRacing
                 DebugRoadLat = Vector3.Dot(transform.position - path.GetPoint(nearestIdx), rr);
             }
 
+            if (LaunchGrid.Rival(this, car)) return;   // on its mark: revs, a burnout, and his own reaction to GO
             if (!driving)
             {
                 float rolling = Mathf.Abs(car.forwardSpeed);

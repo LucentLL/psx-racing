@@ -1486,6 +1486,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "launchrevs", group = LabGroup.Cars, name = "LIVE THROTTLE ON THE GRID", when = LabWhen.Now,
+                look = "Rev, burn out, leave at your own rpm; a mark on the tach shows the good revs. OLD: pedals dead until GO.",
+                env = new[] { "PSX_LAUNCHREVS" }, members = new[] { "LaunchGrid.On" },
+            });
+            Register(new LabRow
+            {
                 id = "bodyweight", group = LabGroup.Cars, name = "BODY WEIGHT TRANSFER", when = LabWhen.Now,
                 look = "Bodies lean by their own springs, bars, dampers and height: soft saloons most, race cars barely.",
                 env = new[] { "PSX_BODYWEIGHT" }, members = new[] { "CarBodyLean.Weight" },

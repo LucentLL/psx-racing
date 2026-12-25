@@ -93,6 +93,7 @@ namespace PSXRacing
         readonly Vector3[] lastPoint = new Vector3[4];
         readonly Vector3[] lastEdge = new Vector3[4];
         readonly float[] lastAlpha = new float[4];
+        readonly float[] nextPatch = new float[4];
 
         bool dirty;
         float staticLoad = 3000f;
@@ -222,7 +223,19 @@ namespace PSXRacing
             if (d > BreakDistance) { laid[i] = false; return; }
 
             float speed = car.Body != null ? car.Body.linearVelocity.magnitude : 0f;
-            if (d < MinSegment + speed * SegmentPerSpeed) return;
+            if (d < MinSegment + speed * SegmentPerSpeed)
+            {
+                // A BURNOUT ON THE SPOT lays by time, not by the road: the length of the contact patch, darker each time
+                if (car.GridBurning && Time.time >= nextPatch[i])
+                {
+                    nextPatch[i] = Time.time + 0.4f;
+                    Vector3 half = c.forward * 0.15f;
+                    lastPoint[i] = p - half; lastEdge[i] = edge; lastAlpha[i] = a * 0.55f;
+                    Emit(i, p + half, edge, a * 0.55f, 0.3f);
+                    lastPoint[i] = p; lastAlpha[i] = a * 0.55f;
+                }
+                return;
+            }
 
             Emit(i, p, edge, a, d);
             lastPoint[i] = p; lastEdge[i] = edge; lastAlpha[i] = a;
