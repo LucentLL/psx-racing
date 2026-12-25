@@ -228,7 +228,7 @@ namespace PSXRacing
         /// Cleared with the race.</summary>
         public static System.Func<bool> HoldCountdown;
 
-        void OnDestroy() { HoldCountdown = null; }
+        void OnDestroy() { HoldCountdown = null; LaunchGrid.Drop(this); }
 
         void Update()
         {

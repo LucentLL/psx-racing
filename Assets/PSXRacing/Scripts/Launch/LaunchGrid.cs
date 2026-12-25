@@ -71,6 +71,15 @@ namespace PSXRacing
             foreach (var r in rivals.Values) r.goT = now;
             foreach (var car in rm.allCars) if (car != null) car.GridGo();
             live = false;
+            Tell();
+        }
+
+        /// <summary>The race is gone (a restart, the menu), maybe in the middle of its countdown.</summary>
+        public static void Drop(RaceManager rm)
+        {
+            if (!ReferenceEquals(race, rm)) return;
+            live = false;
+            Tell();
         }
 
         static void Begin(RaceManager rm)
@@ -88,6 +97,7 @@ namespace PSXRacing
         static void End()
         {
             live = false;
+            Tell();
             if (race == null) return;
             foreach (var car in race.allCars) if (car != null && car.Grid == CarController.GridPhase.Held) car.GridRelease();
         }
@@ -142,6 +152,14 @@ namespace PSXRacing
                 if (c != null && c != me && c.isActiveAndEnabled) c.GridMarkStep();
                 markTurn++;
             }
+            Tell();
+        }
+
+        /// <summary>The new dials (GaugeLook) are told; the old ones ask (<see cref="Mark"/>).</summary>
+        static void Tell()
+        {
+            bool on = Mark(out float lo, out float hi);
+            GaugeLook.LaunchBand(lo, hi, on);
         }
 
         /// <summary>The gauges ask once a frame (the old ones here, the new ones are told).</summary>
