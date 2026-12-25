@@ -173,6 +173,63 @@ namespace PSXRacing.EditorTools
         }
 
         // =================================================================
+        /// <summary>REVIEW, 12-25: the bank rule must not turn a slope into a wall. Head on and at 30 degrees into slopes of
+        /// 15 to 60 degrees, and let fall onto them: height, speed lost in the worst single step, what the damage file bills
+        /// (28 and more is a death), how deep the box goes in.</summary>
+        IEnumerator R2Slope()
+        {
+            Physics.IgnoreLayerCollision(2, 2, true); const int Phases = 8;
+            foreach (float high in new[] { 1f, 4f })
+            {
+                L.AppendLine($"  -- a slope {F(high, "0")} m high, {Phases * 2} cars a row: height worst | tilt | lost in one step, worst | damage file, worst (deaths) | speed after, median | box under the ground, worst | through");
+                foreach (float deg in new[] { 15f, 20f, 25f, 30f, 35f, 40f, 45f, 60f })
+                {
+                    float run = high / Mathf.Tan(deg * Mathf.Deg2Rad); var res = new Dictionary<string, Sum>();
+                    float G(Vector3 p) => p.x <= 0f ? 0f : p.x < run ? high * p.x / run : high;
+                    foreach (bool neu in new[] { false, true })
+                    {
+                        Rules(neu);
+                        Sheet("Roads", new[] { -80f, -40f, -20f, -7f, 0f }, -80f, 200f, 6f, (x, z) => 0f, 8, slide);
+                        var xs = new List<float> { 0f, run * 0.5f, run }; for (float d = 6f; d <= 160f; d += 8f) xs.Add(run + d);
+                        Sheet("Ground", xs.ToArray(), -80f, 200f, 4f, (x, z) => G(new Vector3(x, 0f, 0f)), 0, slide);
+                        foreach (string how in new[] { "square", "30 deg", "falling" })
+                            foreach (float mph in new[] { 60f, 90f })
+                                for (int k = 0; k < Phases * 2; k++)
+                                {
+                                    bool rival = (k & 1) == 1; float v = mph * Mph, a = how == "30 deg" ? 30f : 90f, phase = (k / 2) / (60f * Phases);
+                                    Vector3 dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward; CurbFlipProbe p;
+                                    if (how == "falling")
+                                    {
+                                        // over the slope's middle after 0.35 s, falling 2 m by then
+                                        float y0 = high * 0.5f + 1.2f + 0.6f;
+                                        p = Car(how, new Vector3(run * 0.5f - 2.2f - v * (0.35f + phase), y0, 0f), 90f, v, rival, 0.18f, G);
+                                    }
+                                    else p = Car(how, new Vector3(-((v * (0.5f + phase) + 2.6f) * dir.x + 1f), 0f, 0f), a, v, rival, (k & 2) == 0 ? 0.22f : 0.14f, G);
+                                    string key = $"{F(deg, "0"),2} deg slope, {how,-7} {F(mph, "0")} mph|{neu}";
+                                    if (!res.TryGetValue(key, out var s)) res[key] = s = new Sum(); s.n.Add(p);
+                                    jobs.Add(new Job { what = key, p = p, mph = 0f, ang = a, rival = rival, hold = how == "falling" ? 0f : 0.25f });
+                                }
+                        yield return Drive(2.4f);
+                        foreach (var j in jobs) { j.p.on = false; j.p.rb.isKinematic = true; j.p.car.enabled = false; j.p.transform.position += Vector3.down * 500f; }
+                        jobs.Clear(); foreach (var g in made) if (g != null && g.GetComponent<CurbFlipProbe>() == null) Destroy(g);
+                        yield return null; yield return null;
+                    }
+                    foreach (var key in res.Keys.Where(k => k.EndsWith("False")).Select(k => k.Split('|')[0]))
+                    {
+                        var o = res[key + "|False"].n; var w = res[key + "|True"].n;
+                        string One(List<CurbFlipProbe> s) => $"{F(s.Max(p => p.peak) * Ft),4} ft {F(s.Max(p => p.tilt), "0"),3} deg  -{F(s.Max(p => p.dvMax) / Mph, "0"),2} mph  bill {F(s.Max(p => p.bill)),4} ({s.Count(p => p.bill >= 28f),2})  after {F(Med(s.Select(p => p.endV.magnitude)) / Mph, "0"),2} mph  in {F(s.Max(p => p.sink) * 100f, "0"),3} cm  thr {s.Count(p => p.low < -1.2f)}";
+                        // no worse than the slope itself was: not one death more, no car deeper in the ground, none through it
+                        bool bad = w.Count(p => p.bill >= 28f) > o.Count(p => p.bill >= 28f) || w.Any(p => p.low < -1.2f) || w.Max(p => p.sink) > o.Max(p => p.sink) + 0.15f || (!key.Contains("falling") && w.Max(p => p.peak) * Ft > 6f);
+                        if (bad) CurbFlipCheck.failures++;
+                        L.AppendLine($"  {(bad ? "FAIL" : "ok  ")} {key}  OLD {One(o)}  | NEW {One(w)}");
+                    }
+                    Clear(); yield return null; yield return null;
+                }
+            }
+            Physics.IgnoreLayerCollision(2, 2, false); Rules(true);
+        }
+
+        // =================================================================
         IEnumerator R2Cost()
         {
             var ms = new[] { new List<float>(), new List<float>() }; var w = new System.Diagnostics.Stopwatch();

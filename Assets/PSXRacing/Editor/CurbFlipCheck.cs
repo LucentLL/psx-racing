@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
         public float peak, vyMax, tilt, shove, dvMax; public string shoveBy = "-"; public Vector3 shoveN; public float shoveAt = -1f;
         public float low, airS, slowest = 1e9f; public int touches; public System.Func<Vector3, float> groundY; public float startY; public bool on; public float t;
         public float[] load = new float[2]; public float v0 = -1f; public System.Func<CurbFlipProbe, bool> through; public bool went; public float over = -100f, wallZ = float.NaN;
-        public float rise, standY = float.NaN, thruY; public Vector3 riseAt, thruAt; public bool thru; bool wasUnder;
+        public float bill, rise, standY = float.NaN, thruY; public Vector3 riseAt, thruAt; public bool thru; bool wasUnder;
         public float wallX = float.NaN, reach = -100f; public float sink, vyBack, dropV; public BoxCollider box; readonly List<string> trace = new List<string>(); public string fell; float shoveNow; string shoveNowBy = "-";
         public float penMax; float vyWas; Vector3 vWas; public Vector3 endV;
         float vyMaxAt;
@@ -71,6 +71,8 @@ namespace PSXRacing.EditorTools
             if (!on) return;
             if (c.contactCount == 0) return;
             if (c.impulse.sqrMagnitude > 1f) touches++;
+            // what the damage file would bill (DamageImpacts.Grow): the push over the mass, never more than the closing speed
+            { Vector3 nb = c.impulse.sqrMagnitude > 1e-4f ? c.impulse.normalized : c.GetContact(0).normal; bill = Mathf.Max(bill, Mathf.Min(c.impulse.magnitude / rb.mass, Mathf.Abs(Vector3.Dot(c.relativeVelocity, nb)) * DamageModel.CapFactor)); }
             float up = Mathf.Abs(c.impulse.y) / rb.mass * Mathf.Sign(Vector3.Dot(c.impulse, c.GetContact(0).normal)) * Mathf.Sign(c.GetContact(0).normal.y);
             for (int i = 0; i < c.contactCount; i++) penMax = Mathf.Max(penMax, -c.GetContact(i).separation);
             shoveNow = up; shoveNowBy = c.collider.name + " n(" + c.GetContact(0).normal.ToString("0.00") + ") sep " + (c.GetContact(0).separation * 100f).ToString("0.0") + " cm";
@@ -160,6 +162,7 @@ namespace PSXRacing.EditorTools
                 ("put back", PutBack()),
                 ("r2 scrape", R2Scrape()),
                 ("r2 through", R2Through()),
+                ("r2 slope", R2Slope()),
                 ("r2 cost", R2Cost()),
                 ("r2 curb feel", R2Feel()),
             };

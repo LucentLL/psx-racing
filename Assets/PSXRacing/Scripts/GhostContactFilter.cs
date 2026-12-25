@@ -217,8 +217,12 @@ namespace PSXRacing
         // BankMinY and BankMaxY that the car closes on fast enough to be thrown at more than BankUpMps is given a normal
         // that throws it at just that, through the car's middle instead of under it: the rest of the hit stops the car or
         // turns it along the bank, as a wall would. Slower than that a bank is the slope it always was.
+        // Only what is steep: the changed normal takes the whole LEVEL speed out at once, which is a wall's hit. On a slope
+        // of 20 degrees at 90 mph that is (computed, REVIEW 12-25) some 85 mph in one step, the slope itself takes 10 - a death without a
+        // cause. So up to 35 degrees (BankFromY) the slope keeps its own hit and CarFlight's net holds the hop, and from
+        // there to 55 degrees (BankFullY) the rule fades in. A landing on a slope is never touched: its fall must stop.
         public static bool BankRule = System.Environment.GetEnvironmentVariable("PSX_BANKRULE") != "0";
-        const float BankMinY = 0.12f, BankMaxY = 0.94f, BankUpMps = 3f;
+        const float BankMinY = 0.12f, BankFromY = 0.82f, BankFullY = 0.57f, BankUpMps = 3f;
         public static int BankCount;
         const float ChinLandMps = 1.2f, ChinFlatDot = 0.97f;
         const float ChinSideDot = 0.5f, ChinSideMps = 1.5f;
@@ -566,14 +570,17 @@ namespace PSXRacing
                     for (int i = 0; i < cc; i++)
                     {
                         Vector3 nrm = pair.GetNormal(i); float ay = Mathf.Abs(nrm.y);
-                        if (ay < BankMinY || ay > BankMaxY) continue;
+                        if (ay < BankMinY || ay > BankFromY) continue;
                         // out of the ground, whichever way PhysX has it
                         Vector3 outOf = nrm.y < 0f ? -nrm : nrm;
                         float closing = -Vector3.Dot(e.velocity, outOf);
-                        // (falling onto it is not running into it)
+                        // (falling onto it is not running into it: a level normal would not stop the fall, and the car
+                        // would go into the ground. Not e.landing: that is measured on the car's own up, and a nose two
+                        // degrees high at 90 mph "falls" by it)
                         float level = -(e.velocity.x * outOf.x + e.velocity.z * outOf.z);
-                        if (closing * ay <= BankUpMps || level <= 0f) continue;
-                        float y = Mathf.Max(BankUpMps / closing, 0.02f), h = Mathf.Sqrt(nrm.x * nrm.x + nrm.z * nrm.z), s = Mathf.Sqrt(1f - y * y) / h;
+                        if (closing * ay <= BankUpMps || level <= 4f * Mathf.Max(0f, -e.velocity.y) * ay) continue;
+                        float up = Mathf.Lerp(closing * ay, BankUpMps, Mathf.InverseLerp(BankFromY, BankFullY, ay));
+                        float y = Mathf.Max(up / closing, 0.02f), h = Mathf.Sqrt(nrm.x * nrm.x + nrm.z * nrm.z), s = Mathf.Sqrt(1f - y * y) / h;
                         var flat = new Vector3(outOf.x * s, y, outOf.z * s);
                         pair.SetNormal(i, nrm.y < 0f ? -flat : flat);
                         Vector3 at = pair.GetPoint(i); at.y = Mathf.Max(at.y, e.comY); pair.SetPoint(i, at);
