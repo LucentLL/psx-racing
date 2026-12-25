@@ -156,6 +156,7 @@ namespace PSXRacing.EditorTools
             foreach (var v in new[] { "Cars", "Air", "Tape", "Direct", "ToTape", "Rev.Room", "Rev.RoomHF", "Rev.Decay", "Rev.DecayHF", "Rev.Refl", "Rev.ReflDelay",
                                       "Rev.Level", "Rev.Delay", "Rev.Diffusion", "Rev.Density", "Echo.Delay", "Echo.Wet", "Echo.Decay" })
                 Check(mixer.GetFloat(v, out _), "the mixer lets the game set " + v);
+            Check(EngineAudio.PriorityOf(false) > 1 && EngineAudio.PriorityOf(false) < 100 && EngineAudio.PriorityOf(true) == 128, "when voices are short: the music, the player's engine, then the rest", EngineAudio.PriorityOf(false) + " / " + EngineAudio.PriorityOf(true));
             foreach (var f in Directory.GetFiles(Path.Combine(Application.dataPath, "PSXRacing/Scripts"), "*.cs", SearchOption.AllDirectories))
             {
                 if (f.Replace('\\', '/').Contains("/Dev/")) continue;
