@@ -556,11 +556,11 @@ namespace PSXRacing.EditorTools
                 PaintMix.On = false;
                 LifeHomePreview.Shoot(outDir, "paint_OFF", "paint", garageCar: red.id, sizes: sizes);
                 PaintMix.On = true;
-                LifeHomePreview.Shoot(outDir, "paint_ON_opened", "paint", garageCar: red.id, sizes: sizes);
+                LifeHomePreview.Shoot(outDir, "paint_ON_opened", "paint", garageCar: red.id, sizes: sizes, probe: Opened);
                 LifeHomePreview.Shoot(outDir, "paint_ON_purple", "paint", garageCar: red.id, sizes: sizes, fields: F(mix), probe: Drag);
                 // a dirty car on the live page: today's state, the first slider step, and back by the tile of its own paint
                 float keepDirt = red.dirt; red.dirt = 1f;
-                LifeHomePreview.Shoot(outDir, "paint_ON_dirty_today", "paint", garageCar: red.id, sizes: new[] { sizes[1] });
+                LifeHomePreview.Shoot(outDir, "paint_ON_dirty_today", "paint", garageCar: red.id, sizes: new[] { sizes[1] }, probe: Opened);
                 LifeHomePreview.Shoot(outDir, "paint_ON_dirty_picked", "paint", garageCar: red.id, sizes: new[] { sizes[1] }, probe: Picked);
                 string keepSkin = red.paintSkin; red.paintSkin = PaintMix.SaveName(mix);
                 LifeHomePreview.Shoot(outDir, "paint_ON_dirty_mixworn", "paint", garageCar: red.id, sizes: sizes, probe: Picked);
@@ -590,6 +590,14 @@ namespace PSXRacing.EditorTools
         {
             if (text.StartsWith("[HomePreview]") && (text.Contains("SCROLLS") || text.Contains("fits") || text.Contains("nav") || text.Contains("CLIP") || type == LogType.Error)
                 || type == LogType.Exception) Line("  " + text.Replace("[HomePreview] ", ""));
+        }
+
+        /// <summary>The page as it opens: the car's own paint is in the gun (its tile is the one marked), and nothing was mixed.</summary>
+        static void Opened(LifeHomeScreen screen, string where)
+        {
+            var pick = (int)typeof(LifeHomeScreen).GetField("paintPick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(screen);
+            var marked = Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b => b.name.StartsWith("Btn_COLOUR_") && b.GetComponent<Image>() is Image im && im.color.r > im.color.b * 1.5f).Select(b => b.name).ToArray();
+            Line($"  opened {where}: picked {pick}, marked {(marked.Length > 0 ? string.Join(" ", marked) : "none")}: {(pick < 0 && marked.Length == 1 ? "OK" : "FAILED")}");
         }
 
         /// <summary>The page of a dirty car: dull as it stands, shining from the first slider step on, dull again on its own paint's tile

@@ -150,8 +150,11 @@ namespace PSXRacing.LifeSim
             c.pressedColor = c.selectedColor = new Color(1.60f, 1.30f, 0.60f);
             s.colors = c;
             s.SetValueWithoutNotify(i == 0 ? mixH : i == 1 ? mixS : mixB);
+            float stood = s.value;
             s.onValueChanged.AddListener(v =>
             {
+                if (v == stood) return;   // (the editor's Slider also sends its first layout as a change: the page would open on a mixed twin of today's paint)
+                stood = v;
                 if (i == 0) mixH = v; else if (i == 1) mixS = v; else mixB = v;
                 paintPick = PaintMix.FromSliders(mixH, mixS, mixB);
                 // the first step off today's colour dresses the car once: from then on it is shown as it will come back
