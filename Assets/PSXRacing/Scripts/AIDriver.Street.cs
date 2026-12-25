@@ -1,0 +1,420 @@
+using System.Runtime.CompilerServices;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// STREET RACERS AND THE EDGE OF THE ROAD (airace2, 2026-12-25; owner: the AI drivers "regularly drive off the road,
+    /// drivers slow, or get stuck behind traffic when they should be more aggressive in a street race").
+    ///
+    /// Two switches, both live and both OFF until the race table says otherwise:
+    /// <see cref="StreetOn"/> (PSX_AI_STREET, LAB row STREET RACERS): in an ILLEGAL race with open traffic a rival drives
+    /// like a street racer. Sanctioned events, drags, deck runs and races without traffic are unchanged.
+    /// <see cref="EdgeOn"/> (PSX_AI_EDGE, LAB row RIVALS STAY ON THE ROAD): every race. The speed plan sees a bend's
+    /// tightest point, a brow's lightness and a tightening bend in time, and a car running wide lifts before the edge.
+    /// The third rule of the same report, two rivals level with each other keeping their room, is
+    /// <see cref="SideBySideOn"/> (12-22), which had no LAB row.
+    /// </summary>
+    public partial class AIDriver
+    {
+        public static bool StreetOn = AIRoadGrip.Switch("PSX_AI_STREET", false);
+        public static bool EdgeOn = AIRoadGrip.Switch("PSX_AI_EDGE", false);
+
+        // ---------------------------------------------------------------- WHO IS DRIVING
+
+        /// <summary>How one street racer treats traffic. Seconds of gap are always counted against the REAL oncoming
+        /// cars; only the allowance for a car nobody can see yet (<see cref="unseen"/>) differs by nerve.</summary>
+        sealed class StreetStyle
+        {
+            public string name;
+            /// <summary>Seconds of gap to the first oncoming car at the end of a pass: to start it, to go on with it.</summary>
+            public float startGap, keepGap;
+            /// <summary>The most closing speed a pass is planned to gain (m/s2; never more than the car can pull), and the
+            /// longest pass (s).</summary>
+            public float gain, maxS;
+            /// <summary>The speed of a car that MIGHT come round the bend, as a share of the street's. 0: the road the pass
+            /// itself needs must be in sight, and the traffic that is there is counted; nothing more is assumed. (No
+            /// traffic is born closer than a racer meets it in BirthClearS, so none appears inside a pass.)</summary>
+            public float unseen;
+            /// <summary>Air ahead of the passed car's nose when it pulls back in (m).</summary>
+            public float returnAir;
+            /// <summary>An oncoming car this far (m) beyond the sides of the pass's line is met; nearer the line it may
+            /// still drift in.</summary>
+            public float laneBuf;
+            /// <summary>Behind a car it cannot pass yet: metres off its bumper, plus seconds of speed, and the share of the
+            /// brakes it leaves its braking for.</summary>
+            public float tuckM, tuckS, brakeShare;
+            /// <summary>...and the share of them a stop must ask for before it brakes at all.</summary>
+            public float brakeAt;
+            /// <summary>Closing speed allowed past a car at arm's length and with easy room (m/s).</summary>
+            public float closeTight, closeEasy;
+            /// <summary>...and the general traffic cap's margins (m/s).</summary>
+            public float capTight, capWide;
+            /// <summary>Wait before another try after a pass was given up (s), and behind a car before it flashes (s).</summary>
+            public float retryS, flashS;
+        }
+        static readonly StreetStyle[] Styles =
+        {
+            new StreetStyle { name = "careful", startGap = 1.5f, keepGap = 0.9f, gain = 2.4f, maxS = 6.5f, unseen = 0.7f, returnAir = 4f, laneBuf = 1.2f,
+                              tuckM = 5.5f, tuckS = 0.32f, brakeShare = 0.85f, brakeAt = 0.4f, closeTight = 13f, closeEasy = 32f, capTight = 21f, capWide = 34f, retryS = 1.2f, flashS = 4f },
+            new StreetStyle { name = "keen",    startGap = 1.2f, keepGap = 0.7f, gain = 3.0f, maxS = 7.5f, unseen = 0.3f, returnAir = 3f, laneBuf = 0.9f,
+                              tuckM = 4.5f, tuckS = 0.25f, brakeShare = 0.92f, brakeAt = 0.5f, closeTight = 15f, closeEasy = 36f, capTight = 24f, capWide = 38f, retryS = 0.8f, flashS = 2.5f },
+            new StreetStyle { name = "wild",    startGap = 0.9f, keepGap = 0.5f, gain = 3.6f, maxS = 8.5f, unseen = 0f,   returnAir = 2f, laneBuf = 0.7f,
+                              tuckM = 3.8f, tuckS = 0.18f, brakeShare = 0.97f, brakeAt = 0.58f, closeTight = 17f, closeEasy = 40f, capTight = 27f, capWide = 42f, retryS = 0.5f, flashS = 1.2f },
+        };
+
+        StreetStyle style;
+        bool streetNow;
+        float streetAt = -99f;
+        /// <summary>For the harness: which street racer this is ("" when this race is not a street race).</summary>
+        public string StreetName => StreetRace && style != null ? style.name : "";
+
+        /// <summary>Is this a street race, and the switch on? Asked again once a second.</summary>
+        bool StreetRace
+        {
+            get
+            {
+                if (!StreetOn) return false;
+                if (Time.time < streetAt && Time.time > streetAt - 1.5f) return streetNow;
+                streetAt = Time.time + 1f;
+                var ts = TrafficSystem.Instance;
+                streetNow = ts != null && ts.Level != TrafficLevels.None && path != null && !path.drag && !OnDeck
+                            && !EventClosures.SanctionedEventRunning();
+                if (streetNow && style == null) style = Styles[RollStyle()];
+                return streetNow;
+            }
+        }
+
+        /// <summary>
+        /// THREE DIFFERENT DRIVERS IN EVERY FIELD. The grid is dealt careful, keen, wild in turn from a start the field's
+        /// own names give (a race replays the same); a driver of real skill is never the careful one and a beginner never
+        /// the wild one.
+        /// </summary>
+        int RollStyle()
+        {
+            int at = 0; uint h = 2166136261u;
+            var rm = RaceManager.Instance;
+            if (rm != null)
+                for (int i = 0; i < rm.allCars.Count; i++)
+                {
+                    var c = rm.allCars[i];
+                    if (c == null) continue;
+                    if (c == car) at = i;
+                    foreach (char ch in c.gameObject.name) { h ^= ch; h *= 16777619u; }
+                }
+            int k = (int)(((uint)at + h % 3u) % 3u);
+            if (k == 0 && skill >= 1.02f) k = 1;
+            if (k == 2 && skill < 0.84f) k = 1;
+            return k;
+        }
+
+        float PassStartGap => StreetRace ? style.startGap : PassStartGapS;
+        float PassKeepGap => StreetRace ? style.keepGap : PassKeepGapS;
+        float PassMaxSecs => StreetRace ? style.maxS : PassMaxS;
+        float PassRetrySecs => StreetRace ? style.retryS : PassRetryS;
+        float PassReturnAir(float mine) => StreetRace ? style.returnAir + 0.1f * mine : PassReturnAirM + PassReturnAirS * mine;
+        float PassLaneBuf => StreetRace ? style.laneBuf : PassLaneBufM;
+        float CapTight => StreetRace ? style.capTight : TrafficCapMarginMps;
+        float CapWide => StreetRace ? style.capWide : TrafficCapWideMps;
+        float CloseTight => StreetRace ? style.closeTight : PassCloseMinMps;
+        float CloseEasy => StreetRace ? style.closeEasy : PassCloseMaxMps;
+        float FollowNeed(float mine) => StreetRace ? style.tuckM + Mathf.Max(mine, 0f) * style.tuckS : FollowGapM + Mathf.Max(mine, 0f) * FollowTimeS;
+        float FollowShare => StreetRace ? style.brakeShare : FollowBrakeShare;
+
+        /// <summary>What this car's engine pulls at <paramref name="v"/>, before the tyres' limit and before drag (m/s2):
+        /// the power that holds it at its top speed against its own drag, spread over the speed it is doing.</summary>
+        float EnginePull(float v)
+        {
+            float vm = Mathf.Max(car.BuildTopSpeedMps, 20f);
+            return (car.dragCoefficient * vm * vm + car.rollingResistance) * vm / (Mathf.Max(car.massKg, 300f) * Mathf.Max(v, 8f));
+        }
+
+        /// <summary>The closing speed a pass may be planned to gain (m/s2): two thirds of what the car has left here, up
+        /// the grade it is on, and never more than this driver counts on.</summary>
+        float StreetGain(float v)
+        {
+            float pull = Mathf.Min(EnginePull(v), 0.5f * 9.81f * AIGrip.NominalMu(car))
+                         - car.dragCoefficient * v * v / Mathf.Max(car.massKg, 300f)
+                         - 9.81f * Mathf.Clamp(transform.forward.y, -0.05f, 0.2f);
+            return Mathf.Clamp(pull * 0.67f, 0.6f, style.gain);
+        }
+
+        /// <summary>
+        /// TUCKED IN, WAITING FOR THE GAP. The old follow came off the throttle altogether from half as far again as the
+        /// gap it wanted (27 m at 90 km/h), so it had no speed when the gap came. This lifts only for closing it could
+        /// not brake off in the room there is: right up behind the car at its speed, foot in.
+        /// </summary>
+        float StreetFollowLift(float gap, float need, float closing)
+        {
+            if (gap < need) return Mathf.Clamp01(0.35f + (need - gap) * 0.5f + Mathf.Max(closing, 0f) * 0.4f);
+            float ok = Mathf.Sqrt(2f * BrakeDecelNow * style.brakeShare * style.brakeAt * (gap - need));
+            return Mathf.Clamp01((closing - ok + 1f) * 0.5f);
+        }
+
+        /// <summary>The brake for a car it cannot pass yet, late and firm: a stop planned on the brakes the driver leaves it to
+        /// used to be begun as soon as the car was seen, at whatever small share that came to, so a racer coasted the last
+        /// 60 m to it on a tenth of brake. Nothing until the stop asks for near half of them, then all it asks.</summary>
+        float StreetStopBrake(float asked) => asked * Mathf.InverseLerp(style.brakeAt - 0.05f, style.brakeAt + 0.1f, asked);
+
+        /// <summary>
+        /// THE TRAFFIC CAP WHERE IT IS NEEDED. "No more than its speed and some" held from 150 m away: a racer came off the
+        /// gas, or braked, for a car it would reach four seconds later. The margin is for going BY it: until then the car may
+        /// be as fast as it can still shed on under half of its brakes.
+        /// </summary>
+        float StreetCap(float theirs, float margin, float ahead, bool oncoming)
+        {
+            float a = BrakeDecelNow * 0.45f, d = Mathf.Max(ahead - 8f, 0f);
+            // met head on: only the time until they meet is there to slow down in
+            if (oncoming) return theirs + margin + a * d / Mathf.Max(Mathf.Max(car.forwardSpeed, 0f) + theirs, 10f);
+            return theirs + Mathf.Sqrt(margin * margin + 2f * a * d);
+        }
+
+        /// <summary>For the harness: following, the reason each side of the car ahead was shut ("" = the crossing), when, and
+        /// whether the car ahead was one of the oncoming stream.</summary>
+        public string DebugShutL { get; private set; }
+        public string DebugShutR { get; private set; }
+        public float DebugShutAt { get; private set; } = -1f;
+        public bool DebugShutOncoming { get; private set; }
+
+        // ---------------------------------------------------------------- WHICH LINE
+
+        /// <summary>How far on a street racer counts cars at least, tucked behind one (m).</summary>
+        const float StreetLookMinM = 26f;
+        const float WorthMostS = 8f, WorthLookM = 140f;
+
+        /// <summary>
+        /// WHAT A LINE IS WORTH (s): the time until this car, at the speed it would go, comes up on the next car of its own
+        /// stream in that line, 8 s at most, less half the time it takes to get over there. Both lines beside the car
+        /// ahead open, it took the nearer one, often in behind the next car: out of one queue into another.
+        /// </summary>
+        float LineWorth(TrafficSystem ts, float line, float myLat)
+        {
+            float free = Mathf.Max(lastFreeSpeed, car.forwardSpeed), best = WorthMostS;
+            float myS = nearestIdx * path.spacing + Vector3.Dot(transform.position - path.GetPoint(nearestIdx), path.GetTangent(nearestIdx));
+            float total = path.TotalLength;
+            for (int i = 0; i < ts.Obstacles.Count && i < ts.ObstacleS.Count; i++)
+            {
+                var rb = ts.Obstacles[i];
+                if (rb == null || (i < ts.ObstacleDir.Count && ts.ObstacleDir[i] < 0)) continue;
+                float ahead = AheadOnRoad(ts, i, myS);
+                if (!path.HasEnds) { if (ahead > total * 0.5f) ahead -= total; else if (ahead < -total * 0.5f) ahead += total; }
+                if (ahead < 3f || ahead > WorthLookM) continue;
+                int oi = path.NearestIndex(rb.position, nearestIdx);
+                Vector3 r = Vector3.Cross(Vector3.up, path.GetTangent(oi)).normalized;
+                float half = i < ts.ObstacleHalfW.Count ? ts.ObstacleHalfW[i] : 1f;
+                if (Mathf.Abs(Vector3.Dot(rb.position - path.GetPoint(oi), r) - line) > half + MyHalfW + 0.2f) continue;
+                float theirs = Vector3.Dot(rb.linearVelocity, path.GetTangent(oi));
+                best = Mathf.Min(best, Mathf.Max(ahead - 4.5f, 0f) / Mathf.Max(free - theirs, 0.5f));
+            }
+            return best - 0.5f * Mathf.Abs(line - myLat) / LateralRateMps;
+        }
+
+        // ---------------------------------------------------------------- A LINE FURTHER OVER
+
+        /// <summary>The line taken last tick past more than the car ahead (NaN: none), kept while it stays about as good.</summary>
+        float farLine = float.NaN, farUntil;
+        const float FarMostM = 8f, FarKeepM = 0.8f;
+        /// <summary>For the harness: passes begun on a line that is not beside the car ahead.</summary>
+        public int FarLines { get; private set; }
+        /// <summary>For the harness: times it flashed a car it was held behind.</summary>
+        public int Flashes { get; private set; }
+
+        /// <summary>May it cross from <paramref name="from"/> to <paramref name="to"/> (metres right of the centre line)
+        /// without meeting a car on the way: every one it crosses in front of or behind must be reached later than the
+        /// crossing is done, and none may be level with it.</summary>
+        bool CrossingClear(float from, float to, float myHalf)
+        {
+            float lo = Mathf.Min(from, to), hi = Mathf.Max(from, to), t = (hi - lo) / LateralRateMps;
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (o.lat + o.half < lo - myHalf - 0.2f || o.lat - o.half > hi + myHalf + 0.2f) continue;
+                if (o.z > -5.2f && o.z < 5f) return false;
+                if (o.z >= 5f && (o.z - 4.5f) / Mathf.Max(o.closing, 0.3f) < t * 1.15f) return false;
+            }
+            return true;
+        }
+
+        // ---------------------------------------------------------------- FLASHING
+
+        float heldBehind, flashNext, flashLampAt = -9f;
+        int flashMask;
+        CarLights myLights; bool lightsLooked;
+        /// <summary>Held behind <paramref name="rb"/> this tick, <paramref name="gap"/> m off its bumper: after the
+        /// driver's patience a flash of the headlamps, and that driver, if it is one who moves over, moves over.</summary>
+        void StreetHeld(Rigidbody rb, float gap, float dt)
+        {
+            if (gap > 25f) return;
+            heldBehind = Mathf.Min(heldBehind + 2f * dt, 30f);      // (StreetTick takes one dt off again)
+            if (heldBehind < style.flashS || Time.time < flashNext) return;
+            flashNext = Time.time + 5f;
+            Flashes++;
+            flashLampAt = Time.time;
+            TrafficSystem.Instance?.FlashFrom(rb);
+        }
+
+        /// <summary>The clocks, and the lamps blinking twice after a flash (lit lamps only: by day there is nothing lit).</summary>
+        void StreetTick(float dt)
+        {
+            heldBehind = Mathf.Max(0f, heldBehind - dt);
+            float t = Time.time - flashLampAt;
+            bool dark = t >= 0f && t < 0.55f && Mathf.Repeat(t, 0.28f) < 0.12f;
+            if (!dark && flashMask == 0) return;
+            if (!lightsLooked) { lightsLooked = true; myLights = GetComponentInChildren<CarLights>(); }
+            if (myLights == null || (dark && !myLights.LitNow)) return;
+            if (dark && flashMask == 0)
+            {
+                flashMask = 3 & ~myLights.lampOut;                   // only the lamps that work
+                if (flashMask != 0) myLights.SetLampOut(myLights.lampOut | flashMask);
+            }
+            else if (!dark) FlashOff();
+        }
+
+        /// <summary>The lamps back on after a flash: also when the race ends, or the rules change, in the middle of one.</summary>
+        void FlashOff()
+        {
+            if (flashMask != 0 && myLights != null) myLights.SetLampOut(myLights.lampOut & ~flashMask);
+            flashMask = 0;
+        }
+
+        // ---------------------------------------------------------------- THE EDGE OF THE ROAD
+
+        /// <summary>Per path: the bend each waypoint really has, and how sharply the road falls away or rises there.</summary>
+        class RoadFacts { public Vector3[] of; public float[] peak, brow; }
+        static readonly ConditionalWeakTable<TrackPath, RoadFacts> roadFacts = new ConditionalWeakTable<TrackPath, RoadFacts>();
+
+        /// <summary>
+        /// The baked curvature is averaged over five waypoints (20 m), so a short hairpin reads up to a quarter wider than
+        /// it is. Here: the turn over two waypoints either side, unaveraged. And the vertical curvature over three: the
+        /// old brow rule only kept a car from leaving the ground (0.6 g), not from losing the grip it corners on.
+        /// Worked out once per path.
+        /// </summary>
+        const float PeakFromK = 1f / 200f, PeakMost = 1.3f;
+        static RoadFacts FactsOf(TrackPath p)
+        {
+            var f = roadFacts.GetValue(p, _ => new RoadFacts());
+            if (ReferenceEquals(f.of, p.waypoints)) return f;
+            int n = p.Count;
+            f.of = p.waypoints; f.peak = new float[n]; f.brow = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 a = p.GetPoint(i - 2), b = p.GetPoint(i), c = p.GetPoint(i + 2);
+                Vector3 u = b - a, v = c - b; u.y = 0f; v.y = 0f;
+                float len = 0.5f * (u.magnitude + v.magnitude);
+                f.peak[i] = u.sqrMagnitude > 1f && v.sqrMagnitude > 1f && len > 1f ? Vector3.Angle(u, v) * Mathf.Deg2Rad / len : 0f;
+                // never more than the averaging can hide: a kink in a straight is a drawing fault, not a bend
+                float k0 = p.curvatures != null && i < p.curvatures.Length ? p.curvatures[i] : 0f;
+                f.peak[i] = k0 > PeakFromK ? Mathf.Min(f.peak[i], k0 * PeakMost) : 0f;
+                float d = 3f * p.spacing;
+                f.brow[i] = -(p.GetPoint(i + 3).y - 2f * b.y + p.GetPoint(i - 3).y) / Mathf.Max(d * d, 1f);
+            }
+            if (p.HasEnds) for (int i = 0; i < n; i++) if (i < 3 || i > n - 4) { f.peak[i] = 0f; f.brow[i] = 0f; }
+            return f;
+        }
+
+        /// <summary>The slowest car the throttle out of a fast bend is held for (m/s).</summary>
+        const float BendThrottleFromMps = 20f;
+        /// <summary>The brake kept back in a bend at its limit, a share.</summary>
+        const float EdgeBrakeReserve = 0.15f;
+
+        /// <summary>
+        /// THE BRAKES A BEND LEAVES AT THE SPEED THE CAR HAS. The plan counted them at the speed it wants a waypoint further
+        /// on, and planned on every bit of them: a car a little over the plan has more to hold in the bend and so LESS brake
+        /// than planned, falls further behind it each waypoint, and is 56 km/h too fast at the hairpin at the end of a
+        /// sweeper (Blowing Rock wp 1025, worked out offline: 116 km/h where the car holds 60; 3 km/h over with this).
+        /// </summary>
+        float EdgeBrakeAvail(float v, float k, float decel, float gripShare)
+        {
+            float use = Mathf.Clamp01(v * v * k / (9.81f * Mathf.Max(AIGrip.LateralG(car, PlanAeroCap ? Mathf.Min(v, PlanAeroMaxMps) : v) * limitShare * gripShare, 0.05f)));
+            return decel * (1f - EdgeBrakeReserve * use) * Mathf.Max(MinBrakeInTurn, Mathf.Sqrt(1f - use * use));
+        }
+
+        /// <summary>A bend's planned speed, with the road's brow counted.</summary>
+        static float EdgeCorner(float vc, float k, float brow)
+        {
+            if (float.IsInfinity(vc)) return vc;
+            // over a brow the car is light by v2 x brow / g: the grip it corners on goes with it
+            if (brow > 1e-4f && k > 1e-4f) vc /= Mathf.Sqrt(1f + vc * vc * brow / 9.81f);
+            return vc;
+        }
+
+        /// <summary>How much further up the road to look for a bend: in a bend already, only part of the brakes is there
+        /// (BrakeBack counts it), but the look ahead was a straight-line stop. A sweeper that tightened into a hairpin was
+        /// seen when it was too late (Blowing Rock wp 1025: 170 m radius into 22 m).</summary>
+        float EdgeScan(float speed)
+        {
+            float use = Mathf.Clamp01(speed * speed * path.curvatures[path.Wrap(nearestIdx)] / (9.81f * Mathf.Max(AIGrip.LateralG(car, Mathf.Min(speed, PlanAeroMaxMps)), 0.3f)));
+            return 1f + 1.1f * use;
+        }
+
+        /// <summary>For the harness: how hard the car has to be held to stay on the road, over what it has left (over 1:
+        /// it is going off), and seconds gathered up.</summary>
+        public float DebugWide { get; private set; }
+        public float GatherS { get; private set; }
+        /// <summary>The slowest car the rule is for (m/s), the grip it always counts on (m/s2), the share of the need at
+        /// which it starts to lift and has lifted, and the most brake it uses.</summary>
+        const float GatherMinMps = 12f, GatherSpareMin = 0.8f, GatherFrom = 0.6f, GatherFull = 1.1f, GatherBrakeMax = 0.45f;
+
+        /// <summary>
+        /// RUNNING WIDE, IT LIFTS BEFORE THE EDGE. Its outer side is some metres from the edge of the tarmac and moving
+        /// toward it; what the tyres have over the bend it is in is what can stop that. When stopping it takes more than
+        /// about two thirds of what is left, the throttle comes off; when it takes all, the brakes go on lightly as well,
+        /// within what the bend leaves of the tyres. Until now nothing looked at the edge at all: a car kept its foot in
+        /// until its wheels were on the grass. A pass on the paved shoulder has the shoulder's edge.
+        /// </summary>
+        void GatherUp(float dt, float speed, ref float throttle, ref float brake)
+        {
+            DebugWide = 0f;
+            var rb = car.Body;
+            if (!EdgeOn || rb == null || speed < GatherMinMps || OnDeck || InJunctionZone || path.Count < 8) return;
+            // the road's direction and curve where the car is, between waypoints
+            Vector3 p0 = path.GetPoint(nearestIdx - 1), p1 = path.GetPoint(nearestIdx), p2 = path.GetPoint(nearestIdx + 1);
+            Vector3 u = p1 - p0, w = p2 - p1; u.y = 0f; w.y = 0f;
+            if (u.sqrMagnitude < 0.01f || w.sqrMagnitude < 0.01f) return;
+            float f = Mathf.Clamp(Vector3.Dot(transform.position - p1, (u + w).normalized) / Mathf.Max(path.spacing, 0.5f), -0.5f, 0.5f);
+            Vector3 tan = Vector3.Slerp(u.normalized, w.normalized, 0.5f + f).normalized;
+            Vector3 right = new Vector3(tan.z, 0f, -tan.x);
+            float vLat = Vector3.Dot(rb.linearVelocity, right), vAlong = Mathf.Max(Vector3.Dot(rb.linearVelocity, tan), 1f);
+            float side = vLat >= 0f ? 1f : -1f, vo = Mathf.Abs(vLat);
+            float edge = RoadHalfHere(side > 0f ? 1 : -1) + (side > 0f && DebugOnVerge ? VergeSideM : 0f);
+            float room = edge - (side * DebugRoadLat + MyHalfW);
+            if (room > 3.5f || vo < 0.25f) return;
+            // what the bend takes: the road turning away from the side the car drifts to needs grip as well
+            float turn = Vector3.SignedAngle(u, w, Vector3.up) * Mathf.Deg2Rad / Mathf.Max(path.spacing, 0.5f);
+            float bend = vAlong * vAlong * turn * -side;            // + when the car drifts to the outside
+            float has = 9.81f * AIGrip.LateralG(car, Mathf.Min(speed, PlanAeroMaxMps));
+            float spare = Mathf.Max(has - bend, GatherSpareMin);
+            float need = vo * vo / (2f * Mathf.Max(room, 0.15f));
+            DebugWide = need / spare;
+            float g = Mathf.InverseLerp(GatherFrom, GatherFull, DebugWide);
+            if (g <= 0f) return;
+            GatherS += dt;
+            throttle *= 1f - g;
+            if (DebugWide > GatherFull)
+            {
+                float use = Mathf.Clamp01(Mathf.Abs(rb.angularVelocity.y * speed) / Mathf.Max(has, 1f));
+                float b = Mathf.Min(GatherBrakeMax * Mathf.Clamp01(DebugWide - GatherFull + 0.3f), Mathf.Max(0.12f, Mathf.Sqrt(Mathf.Max(0f, 1f - use * use))));
+                brake = Mathf.Max(brake, b);
+            }
+        }
+
+        /// <summary>
+        /// THE THROTTLE A FAST BEND LEAVES: at speed the engine still asks a third of the driven tyres, and out of a long
+        /// sweeper at the limit the pedal went straight to the floor (the two known crash places, Beech Gap wp 1900 and
+        /// Mt. Mitchell wp 1000, are both where a long fast bend opens). The drive takes no more than what the bend leaves
+        /// of the driven axle.
+        /// </summary>
+        float BendThrottle(float speed)
+        {
+            if (!EdgeOn || speed < BendThrottleFromMps || car.Body == null) return 1f;
+            float mu = 9.81f * AIGrip.LateralG(car, Mathf.Min(speed, PlanAeroMaxMps));
+            float use = Mathf.Clamp01(Mathf.Abs(car.Body.angularVelocity.y * speed) / Mathf.Max(mu, 1f));
+            float rear = 1f - car.frontDriveShare;
+            // the weight on the driven wheels (all four on a four-wheel drive)
+            float on = rear > 0.9f ? 1f - car.weightDistFront : rear < 0.1f ? car.weightDistFront : 1f;
+            float cap = mu * on * 1.1f * Mathf.Sqrt(Mathf.Max(0.02f, 1f - use * use)) / Mathf.Max(EnginePull(speed), 0.5f);
+            // only in a bend: on the straight the traction pedal and the tyres decide, as before
+            return Mathf.Lerp(1f, Mathf.Clamp(cap, 0.15f, 1f), Mathf.InverseLerp(0.35f, 0.65f, use));
+        }
+    }
+}
