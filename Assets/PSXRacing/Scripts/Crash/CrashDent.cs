@@ -43,7 +43,7 @@ namespace PSXRacing
     {
         public Vector3 P, D, U, V;
         public float d, a, b, fa, fb, L, s0, seed, fold, foldM, wear;
-        public bool groove;
+        public bool groove, crush;
         /// <summary>A nose or tail hit (<see cref="Fold"/>) and a car on its roof (<see cref="Lean"/>).</summary>
         public bool ends, roof;
         /// <summary>Struck from behind: the sheet that folds is the trunk's lid, whatever this car's mesh says of its bonnet.</summary>
@@ -96,6 +96,7 @@ namespace PSXRacing
             f.L = k.reach > 0f ? Mathf.Max(k.reach, 1.3f * k.depth) : ReachPerDepth * k.depth;
             f.fa = 0.14f + 1.1f * k.depth;
             f.fb = 0.12f + 0.9f * k.depth;
+            f.crush = k.kind == 1;
             f.fold = Mathf.Clamp01((k.depth - 0.015f) / 0.10f) * (k.kind == 1 ? 0.85f : 1f);
             f.foldM = k.kind == 1 ? 2.1f * FoldM : FoldM;      // a squeezed roof bows in one or two long humps, not in scallops
             // (pressed, not dragged: it scuffs less than a scrape does, and the deeper the more)

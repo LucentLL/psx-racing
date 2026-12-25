@@ -1463,7 +1463,7 @@ namespace PSXRacing
         Vector3[] wnew, n1, boxed, boxedSkin;      // (kept: a crash makes no garbage of these)
         float[] sAt, foldAt;             // where a place lies along the blow, and the fold line it was moved onto
         Vector3[] sideA, sideB;          // ...and that line's two sides, per shading group
-        float[] wear, area1, line;      // (line: how much a place belongs to a fold line; -1: moved by a blow without lines)
+        float[] wear, area1, line;      // (line: how much a place belongs to a fold line; -1: moved by a squeeze, -2: by a blow into the side)
         bool[] moved;
         Vector3[] bare;                  // how far the body went under the trunk's lid
         // the things that sit on the body (plates, lamp glows): rest points in, moves out
@@ -1898,7 +1898,7 @@ namespace PSXRacing
                         F[k].Push(X[i], n, own, still, ref m, ref w, F[k].Kind(s.part[i], X[i], trunk));
                         if (F[k].cutLid && trunk != 0) { if (trunk == 2) { Vector3 l = F[k].Lift(X[i]); m += l; off += l; } else off += F[k].rose; }
                         if (F[k].ends || F[k].roof) { if (hard >= 0f && F[k].line > hard) { hard = F[k].line; } if (F[k].ends && F[k].line >= foldW) { foldW = F[k].line; bool on = F[k].line > 0.3f; sAt[i] = on ? F[k].lineS : F[k].sat; foldAt[i] = on ? F[k].lineS : float.NaN; } }
-                        else if (m != was) hard = -1f;
+                        else if (m != was) hard = F[k].crush ? -1f : -2f;
                     }
                     if (s.housing[i] >= 0) m += lampIn[s.housing[i]] * s.housed[i];
                     if (s.pop[c])
@@ -1980,6 +1980,9 @@ namespace PSXRacing
                     // (a panel that turned as a whole is flat and bright; hard is where its faces no longer agree: the fold)
                     crease = two ? 0f : line[w] >= 0f ? line[w] * Mathf.Clamp01((s.even[S[i]] - l / Mathf.Max(area1[S[i]], 1e-12f) - 0.004f) / 0.030f)
                                            : 0.33f * Mathf.Clamp01((1f - cs - 0.008f) / 0.10f);
+                    // (A HOLLOW IN A SIDE SHINES SOFTLY, coordinator 12-25: the tree line of the sky stood in the door as jagged patches,
+                    // blown up by the shallow dish. Under zero: no facets, a mirror that is blurred the deeper the dish.)
+                    if (line[w] < -1.5f) crease = -Mathf.Max(0.24f * Mathf.Clamp01(((wnew[w] - s.wpos[w]).magnitude - 0.008f) / 0.022f), crease * 0.72f);
                     if (!two && turnN[S[i]] > 0)
                     {
                         Vector3 q = turn[S[i]]; float k = 2f / (1f + q.sqrMagnitude);
