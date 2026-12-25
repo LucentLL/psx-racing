@@ -634,6 +634,7 @@ namespace PSXRacing
             found.Clear();
             lights.OnTheSkin(found);
             foreach (var t in found) if (t != null && t.GetComponentInParent<CarParts.Taken>(true) == null) riders.Add(new Rider { t = t, pos = t.localPosition, rot = t.localRotation });
+            work.rideNear = System.Array.Empty<int>();      // (as many as before, in other places: the skin under each is looked up again)
             RidePoints();
         }
 
