@@ -1763,6 +1763,8 @@ namespace PSXRacing.City
             // returns, a cluster's ring (2026-10-04, West Trade Street: a span
             // wire's pole stood out on the fan, in the travelled way)
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return false;
+            // (MEDIANS-1225) ... and off the asphalt in front of a median's end, which neither of the two knows: CityMeshes.PoleFoot.cs
+            if (CityMeshes.PoleFootOn && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return false;
             // the ground not too far off the road's (no pole down a bank)
             return true;
         }
@@ -1812,6 +1814,7 @@ namespace PSXRacing.City
             float d = sm.RoadEdgeDistance(f, offM + r + 2f, out _, out _, out _);
             if (d < offM + r) return 3;
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return 4;
+            if (CityMeshes.PoleFootOn && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return 4;
             return 7;
         }
 

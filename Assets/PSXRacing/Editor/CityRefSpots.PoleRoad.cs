@@ -62,7 +62,7 @@ namespace PSXRacing.EditorTools
                 float Open(float x, float z, float y)
                 {
                     float road = float.NaN, cover = float.MinValue; int tx = Mathf.FloorToInt(x / T), tz = Mathf.FloorToInt(z / T); float fx = x - tx * T, fz = z - tz * T;
-                    for (int i = fx < 24f ? -1 : 0; i <= (fx > T - 24f ? 1 : 0); i++) for (int j = fz < 24f ? -1 : 0; j <= (fz > T - 24f ? 1 : 0); j++)
+                    for (int i = fx < 48f ? -1 : 0; i <= (fx > T - 48f ? 1 : 0); i++) for (int j = fz < 48f ? -1 : 0; j <= (fz > T - 48f ? 1 : 0); j++)
                     {
                         var t = At(tx + i, tz + j); if (t == null || !t.at.TryGetValue((Mathf.FloorToInt((x - t.o.x) / PrCell) + 512) * 4096 + Mathf.FloorToInt((z - t.o.z) / PrCell) + 512, out var l)) continue;
                         foreach (int f in l)
@@ -104,6 +104,37 @@ namespace PSXRacing.EditorTools
             }
             catch (Exception ex) { Debug.LogError("[PoleRoad] " + ex); code = 1; }
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+        /// <summary>(MEDIANS-1225) Every signal pole of the city as the generator places it now, and the heads each signalised approach shows, without a bake: PSX_PR_DIR, PSX_PR_TAG -> signals_TAG.tsv, heads_TAG.tsv.
+        /// PSX_PR_PLACES=x,z;x,z: what lies between the halves of the road at these places instead -> say_TAG.txt.</summary>
+        public static void RunPolePlan()
+        {
+            var inv = CultureInfo.InvariantCulture; int code = 0; string dir = FcEnv("PSX_PR_DIR") ?? "pr", tag = FcEnv("PSX_PR_TAG") ?? "x", places = FcEnv("PSX_PR_PLACES"); Directory.CreateDirectory(dir); var go = new GameObject("~poles"); var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var trims = world.NodeTrims;
+                if (places != null)
+                {
+                    using (var w = new StreamWriter(Path.Combine(dir, $"say_{tag}.txt"))) foreach (var q in places.Split(';')) { var s = q.Split(','); var f = new Vector2(float.Parse(s[0], inv), float.Parse(s[1], inv)); w.WriteLine($"{q}: foot {(CityMeshes.FootOnRoad(map, trims, f, 0.16f) ? "refused" : "free")}; {CityMeshes.PfSay(map, trims, f, 0.16f)}"); }
+                }
+                else
+                {
+                    int n = 0, poles = 0, bare = 0; var L = new List<(int x, int z)>(); foreach (var t in CitySignals.Tiles(map, trims)) L.Add((t.x, t.y)); L.Sort();
+                    using (var w = new StreamWriter(Path.Combine(dir, $"signals_{tag}.tsv"))) using (var h = new StreamWriter(Path.Combine(dir, $"heads_{tag}.tsv")))
+                    {
+                        w.NewLine = h.NewLine = "\n"; w.WriteLine("x\tz\tfoot_y\ttop\tkind\ttile"); h.WriteLine("junction\tapproach\theads\tin_view\thow\ttile");
+                        foreach (var t in L)
+                        {
+                            var st = CitySignals.Build(map, trims, world.Buildings, null, null, t.x, t.z); if (st == null) continue; for (int i = 0; i < st.poles.Count; i++) { var p = st.poles[i]; poles++; w.WriteLine(string.Format(inv, "{0:0.00}\t{1:0.00}\t{2:0.00}\t{3:0.00}\t{4}\t{5},{6}", p.foot.x, p.foot.z, p.foot.y, p.top, st.postPoles.Contains(i) ? "pedestal" : "pole", t.x, t.z)); }
+                            foreach (var a in st.approachHeads) { if (a.view < 1) bare++; h.WriteLine($"{a.junction}\t{a.approach}\t{a.heads}\t{a.view}\t{a.how}\t{t.x},{t.z}"); }
+                            foreach (var m in new[] { st.mesh, st.lamps, st.halos }) if (m != null) UnityEngine.Object.DestroyImmediate(m); if (++n % 200 == 0) Debug.Log($"[PolePlan] {n} of {L.Count} tiles, {clock.Elapsed.TotalSeconds:0} s");
+                        }
+                    }
+                    Debug.Log($"[PolePlan] {tag}: {n} tiles, {poles} signal poles, {bare} approaches without a head in view; {CityMeshes.PfAsked} feet asked, {CityMeshes.PfRefused} refused; {clock.Elapsed.TotalSeconds:0} s");
+                }
+            }
+            catch (Exception ex) { Debug.LogError("[PolePlan] " + ex); code = 1; }
+            UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
     }
 }

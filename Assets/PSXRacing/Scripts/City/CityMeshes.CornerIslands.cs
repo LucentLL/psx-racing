@@ -24,7 +24,7 @@ namespace PSXRacing.City
         /// blade of land too thin for an island, paved.</summary>
         sealed class CiIsland { public Vector3[] p; public int[] tri; public Vector3[] rim; public int[] rimTri; public Vector3[] band; public int[] bandTri; public byte top; public int edge; public float area; public Vector2 lo, hi; }
         static readonly Dictionary<long, CiIsland> ciDone = new Dictionary<long, CiIsland>(); static readonly Dictionary<long, List<long>> ciOf = new Dictionary<long, List<long>>(); static object ciFor;
-        static readonly List<CiIsland> ciNow = new List<CiIsland>(); static bool[] ciRoad; static int[] ciComp, ciQ; static readonly List<(Vector2 a, Vector2 b)> ciTracks = new List<(Vector2, Vector2)>();
+        static List<CiIsland> ciNow = new List<CiIsland>(); static bool[] ciRoad; static int[] ciComp, ciQ; static readonly List<(Vector2 a, Vector2 b)> ciTracks = new List<(Vector2, Vector2)>();
 
         /// <summary>The islands that reach into this tile (MsSolve, before anything is laid). The land the drawn pavement encloses is found on a
         /// half-metre raster of the tile and its surroundings; each piece is then read again on a quarter metre (CiFine).</summary>
@@ -176,7 +176,7 @@ namespace PSXRacing.City
             var ring = CiContour(toCore, r - 0.25f, N, lo); if (ring == null || ring.Count < 6) return null; var fair = CiFairOn ? CiFair(ring) : null; if (fair != null && !CiEars(fair, new List<int>())) fair = null; if (fair == null) CiRaw++; ring = fair ?? CiThin(ring, 0.05f); float area = CiArea(ring); if (area > CiMaxM2) return null; if (area < CiMinM2) return CiBlade(map, CiLand(core, road, N), N, lo);   // (too small to raise: AASHTO's least island)
             string Why(string s) { if (MsTrace != null) MsTrace(string.Format(System.Globalization.CultureInfo.InvariantCulture, "island ({0:0.0},{1:0.0}) {2:0} m2 : {3}", ring[0].x, ring[0].y, area, s)); return s; }
             // not an island: a block with a house on it, a car park, a railway's bed, land between roads without kerbs
-            for (int h = 0; h < core.Count; h += 23) { var q = Mid(core[h]); if (CiOnTrack(q, 4f) || (LotsOn && LotPavementAt(map, q) >= 0) || map.AnyFootprintNear(q, 1.5f)) { Why("a track, a car park or a house"); return null; } } float ks = CiKerbShare(map, ring); if (ks < CiKerbed) { Why($"kerbed streets round {ks:0.00} of it"); return null; }
+            for (int h = 0; h < core.Count; h += 23) { var q = Mid(core[h]); if (CiOnTrack(q, 4f) || (LotsOn && LotPavementAt(map, q) >= 0) || map.AnyFootprintNear(q, 1.5f)) { Why("a track, a car park or a house"); return null; } } byte np = NpFor(core, N, lo); if (np == NpPave) { NpPaved++; return CiBlade(map, CiLand(core, road, N), N, lo); } float ks = np == NpIsland ? 1f : CiKerbShare(map, ring); if (np == NpIsland) NpIslands++; if (ks < CiKerbed) { Why($"kerbed streets round {ks:0.00} of it"); return null; }
             // the land it stands in, out into the points; and a hand's breadth over the pavement round it
             var comp = new int[N * N]; foreach (int k in core) comp[k] = 1; var raw = CiFlood(-1, N, comp, 1, k => !road[k], core.Count + (int)((40f + 0.6f * area) / a2), CiTipM, core);
             if (raw == null)

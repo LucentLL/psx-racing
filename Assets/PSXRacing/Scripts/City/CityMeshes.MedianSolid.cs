@@ -117,8 +117,8 @@ namespace PSXRacing.City
 
         // ------------------------------------------------------------------ the drawn pavement
         struct MsPiece { public Vector3 a, b, c, d; public int n, own; public float x0, z0, x1, z1; public byte outer; }
-        static readonly List<MsPiece> msPieces = new List<MsPiece>(2048); static readonly Dictionary<long, List<int>> msGrid = new Dictionary<long, List<int>>();
-        static readonly HashSet<int> msHaveE = new HashSet<int>(), msHaveN = new HashSet<int>(), msCand = new HashSet<int>();
+        static List<MsPiece> msPieces = new List<MsPiece>(2048); static Dictionary<long, List<int>> msGrid = new Dictionary<long, List<int>>();
+        static HashSet<int> msHaveE = new HashSet<int>(), msHaveN = new HashSet<int>(), msCand = new HashSet<int>();
 
         static void MsAddPiece(Vector3 a, Vector3 b, Vector3 c, Vector3 d, int n, int own)
         {
@@ -331,13 +331,13 @@ namespace PSXRacing.City
         {
             int n = q.p.Length; Vector3 a = q.p[(k + n - 1) % n], b = q.p[k], c = q.p[(k + 1) % n]; Vector2 u = new Vector2(b.x - a.x, b.z - a.z).normalized, v = new Vector2(c.x - b.x, c.z - b.z).normalized, w = new Vector2(-u.y - v.y, u.x + v.x); float l = w.magnitude; if (l < 0.2f) return new Vector2(-v.y, v.x); w /= l; return w / Mathf.Max(0.5f, Vector2.Dot(w, new Vector2(-v.y, v.x)));
         }
-        static readonly List<MsRun> msRuns = new List<MsRun>(); static readonly HashSet<int> msSegs = new HashSet<int>(), msSegs2 = new HashSet<int>();
-        static readonly Dictionary<int, List<Vector2>> msMine = new Dictionary<int, List<Vector2>>();
-        static readonly List<(Vector2 a, Vector2 b)> msTracks = new List<(Vector2, Vector2)>();
+        static List<MsRun> msRuns = new List<MsRun>(); static readonly HashSet<int> msSegs = new HashSet<int>(), msSegs2 = new HashSet<int>();
+        static Dictionary<int, List<Vector2>> msMine = new Dictionary<int, List<Vector2>>();
+        static List<(Vector2 a, Vector2 b)> msTracks = new List<(Vector2, Vector2)>();
         static bool msSolved;
 
         // the strips this pass lays (island or opening), for the kerb returns: no corner's kerb stands in one
-        static readonly List<Vector3[]> msStrips = new List<Vector3[]>(1024); static readonly Dictionary<long, List<int>> msStripGrid = new Dictionary<long, List<int>>();
+        static List<Vector3[]> msStrips = new List<Vector3[]>(1024); static Dictionary<long, List<int>> msStripGrid = new Dictionary<long, List<int>>();
         static void MsStrip(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {
             int id = msStrips.Count; msStrips.Add(new[] { a, b, c, d }); float x0 = Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x)), x1 = Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x)), z0 = Mathf.Min(Mathf.Min(a.z, b.z), Mathf.Min(c.z, d.z)), z1 = Mathf.Max(Mathf.Max(a.z, b.z), Mathf.Max(c.z, d.z));
@@ -382,10 +382,10 @@ namespace PSXRacing.City
         {
             if (!MedianSolidOn || !msSolved || !msLeft.TryGetValue(e.index, out var l)) return false; foreach (var r in l) if (s >= r.x - 1.01f && s <= r.y + 1.01f) return true; return false;
         }
-        static readonly Dictionary<int, List<Vector2>> msLeft = new Dictionary<int, List<Vector2>>();
+        static Dictionary<int, List<Vector2>> msLeft = new Dictionary<int, List<Vector2>>();
 
         /// <summary>Reads every median strip of the tile (TileSteps, before the roads are laid).</summary>
-        static void MsSolve(CityMap map, Trims trims, Vector2 min, Vector2 max)
+        static void MsSolve(CityMap map, Trims trims, Vector2 min, Vector2 max, bool corners = true)
         {
             msRuns.Clear(); msMine.Clear(); msLeft.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); msSolved = false; msStrips.Clear(); foreach (var l in msStripGrid.Values) l.Clear();
             ciNow.Clear(); if (!MedianSolidOn || !CurbMedianOn) return;
@@ -400,7 +400,7 @@ namespace PSXRacing.City
                 }
                 if (!hit) continue; float S = msAt[e.index] + e.s[si], L = e.s[si + 1] - e.s[si]; if (!win.TryGetValue(c.id, out var wl)) win[c.id] = wl = new List<Vector2>(); wl.Add(new Vector2(S + L * t0 - MsReadM, S + L * t1 + MsReadM));
             }
-            if (win.Count == 0) { CiSolve(map, trims, min, max); msSolved = true; return; }
+            if (win.Count == 0) { if (corners) CiSolve(map, trims, min, max); msSolved = true; return; }
             CityRail.TracksNear(min - Vector2.one * 120f, max + Vector2.one * 120f, msTracks); CityRail.TracksNear(min - Vector2.one * 120f, max + Vector2.one * 120f, msRails, true);
             var ids = new List<int>(win.Keys); ids.Sort();
             foreach (int id in ids)
@@ -413,7 +413,7 @@ namespace PSXRacing.City
                 for (int i = 0; i + 1 < R.n; i++) if (R.st[i] != MsNone && R.st[i + 1] != MsNone && (R.st[i] != MsShut || R.st[i + 1] != MsShut) && !R.sub) MsStrip(R.V(i, R.ra[i] - 0.05f, 0f), R.V(i, R.rb[i] + 0.05f, 0f), R.V(i + 1, R.rb[i + 1] + 0.05f, 0f), R.V(i + 1, R.ra[i + 1] - 0.05f, 0f));
                 if (R.gores != null) foreach (var g in R.gores) MsStrip(g[0], g[1], g[2], g[3]); if (R.caps != null) foreach (var q in R.caps) { for (int k = 0; k < q.p.Length; k++) MsStrip(q.mid, q.p[k], q.p[(k + 1) % q.p.Length], q.p[(k + 1) % q.p.Length]); if (q.gore != null) foreach (var g in q.gore) MsStrip(g[0], g[1], g[2], g[3]); }
             }
-            CiSolve(map, trims, min, max); msSolved = true; MsMs += clock.Elapsed.TotalMilliseconds;   // (the islands turning lanes cut off: CityMeshes.CornerIslands.cs)
+            if (corners) CiSolve(map, trims, min, max); msSolved = true; MsMs += clock.Elapsed.TotalMilliseconds;   // (the islands turning lanes cut off: CityMeshes.CornerIslands.cs)
         }
 
         /// <summary>A carriageway may face itself (a street that turns round a green and comes back, a split's teardrop): this far along it at least.</summary>
@@ -615,7 +615,7 @@ namespace PSXRacing.City
         /// <summary>0 no track near the strip's line here, 1 one across it, 2 one along it.</summary>
         /// <summary>Does the light rail (or any track, on the ground or on its viaduct) run within r of p: a median that carries one is the land it stands on, not an island.</summary>
         static bool MsRailIn(Vector2 p, float r) { foreach (var (a, b) in msRails) if (PcSeg(p, a, b) < r) return true; return false; }
-        static readonly List<(Vector2 a, Vector2 b)> msRails = new List<(Vector2 a, Vector2 b)>();
+        static List<(Vector2 a, Vector2 b)> msRails = new List<(Vector2 a, Vector2 b)>();
         static int MsRail(Vector2 a, Vector2 b, Vector2 T)
         {
             int res = 0; foreach (var (p, q) in msTracks)
