@@ -450,5 +450,69 @@ namespace PSXRacing
             // only in a bend: on the straight the traction pedal and the tyres decide, as before
             return Mathf.Lerp(1f, Mathf.Clamp(cap, 0.15f, 1f), Mathf.InverseLerp(0.35f, 0.65f, use));
         }
+
+        // ---- KEEP RIGHT FOR ONCOMING CARS (airace2, 2026-12-25) ----
+        /// <summary>
+        /// Little Switzerland at MEDIUM: a rival on the centre line and an oncoming car stood nose to nose in a hairpin, each waiting
+        /// for the other, and the field behind them for up to 43 s. The line to the RIGHT of an oncoming car is the smallest step
+        /// that clears it; where that lay left of "keep to your own lane" (leftLimit) the line was refused, and with no line left
+        /// the racer stopped where it was. Most often so where the oncoming driver had pulled over to his own side. Now the line
+        /// is that limit: further right, further from him. It is still asked everything else (tarmac, verge, other cars).
+        /// And where they do stand nose to nose (the back-up that was there asks for 7 m of clear road, so never with a queue behind):
+        /// after <see cref="NoseStandS"/> the racer, never the traffic car, backs up 3 to 4.6 m, nearly straight, and goes by on
+        /// its right. Not with the player's car behind it: then it waits.
+        /// </summary>
+        public static bool KeepRightOn = AIRoadGrip.Switch("PSX_AI_KEEPRIGHT", false);
+        /// <summary>For the harness: oncoming cars met on the limit's line, and back-ups nose to nose.</summary>
+        public static int KeptRight, NoseBackUps;
+        /// <summary>Both under this (m/s, 3 mph) for this long (s), this near (m, centre to centre).</summary>
+        const float NoseStandMps = 1.34f, NoseStandS = 2f, NoseNearM = 11f;
+        /// <summary>It backs up this far (m, 15 ft), stops this short of a car behind, and starts with a metre and a half less than
+        /// the whole way clear (10 ft); the player's car this near behind (m): it waits.</summary>
+        const float NoseBackM = 4.6f, NoseBehindStopM = 1f, NoseBackSpareM = 1.6f, NosePlayerBehindM = 12f;
+        float noseStand; bool backNose; Rigidbody keptRightOf;
+
+        /// <summary>The line right of an oncoming car: the step that clears it, or the lane's own limit where that is further right;
+        /// and clear of the cars queued behind it (in the hairpin two stood there, nearer the middle than the first: Clear()
+        /// asks about them too, and the limit alone would have been refused for the second). On the tarmac.</summary>
+        float KeepRightLine(float right, float leftLimit, int block, float passEnd, float air, float tarmacEdge)
+        {
+            if (!KeepRightOn || OldRules) return right;
+            float line = right;
+            if (line - lineOffset < leftLimit) line = leftLimit + lineOffset + 0.01f;
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (i == block || !o.oncoming || o.z < -3f || o.z > passEnd + 25f || o.lat > line) continue;
+                line = Mathf.Max(line, Mathf.Min(o.lat + o.half + MyHalfW + air + 0.01f, tarmacEdge));
+            }
+            if (line <= right) return right;
+            if (obs[block].rb != keptRightOf) { keptRightOf = obs[block].rb; KeptRight++; }
+            return line;
+        }
+
+        /// <summary>Nose to nose with an oncoming car that stands, long enough.</summary>
+        bool NoseToNose(float dt, float speed)
+        {
+            bool nose = KeepRightOn && !OldRules && standBlockOncoming && standBlockZ < NoseNearM && speed < NoseStandMps;
+            noseStand = nose ? noseStand + dt : Mathf.Max(0f, noseStand - 2f * dt);   // (the block flickers off for a tick now and then)
+            return nose && noseStand > NoseStandS;
+        }
+
+        /// <summary>Backing off an oncoming car: the nose to 12 degrees right of the road and no further, so that the tail stays in the lane
+        /// (on the full lock of the other back-ups it swung 6 m across).</summary>
+        float NoseBackSteer()
+        {
+            Vector3 t = Vector3.ProjectOnPlane(path.GetTangent(nearestIdx), Vector3.up), f = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            return -Mathf.Clamp((12f - Vector3.SignedAngle(t, f, Vector3.up)) / 20f, -1f, 1f) * BackUpSteer;
+        }
+
+        bool PlayerBehind()
+        {
+            var rm = RaceManager.Instance; var p = rm != null ? rm.playerCar : null;
+            if (p == null || p == car) return false;
+            Vector3 lo = transform.InverseTransformPoint(p.transform.position);
+            return lo.z < -0.5f && lo.z > -(NosePlayerBehindM + 2f * CarHalfLenM) && Mathf.Abs(lo.x) < 3f;
+        }
     }
 }

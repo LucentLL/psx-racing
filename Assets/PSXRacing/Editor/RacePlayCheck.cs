@@ -171,6 +171,7 @@ namespace PSXRacing.EditorTools
             City.LineEase.On = street || (one && a.Contains("L"));
             AIDriver.RejoinOn = street || (one && a.Contains("R"));
             CollisionResponder.RubOn = street || (one && a.Contains("D"));   // door to door
+            AIDriver.KeepRightOn = one && a.Contains("K");   // right of an oncoming car, and a way out of nose to nose
             AIDriver.CarryOn = one && a.Contains("C");   // the ground that is not there yet (PSX_CITY_COURSE=0 and PSX_RACE_TILES=0 to see it)
             AIDriver.ErrorLookOn = one && a.Contains("M");   // the planned error only: never part of "street"
             AIDriver.CityToo = true;                         // (an arm's rules count wherever it is raced)
@@ -957,7 +958,7 @@ namespace PSXRacing.EditorTools
             RacePlayCheck.Note(TilesLine());
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
-            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(CollisionResponder.RubOn ? "D" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
+            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIDriver.KeepRightOn ? "K" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(CollisionResponder.RubOn ? "D" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
             RacePlayCheck.Summary(line);
         }
         float SideSum(int what)
@@ -1386,8 +1387,7 @@ namespace PSXRacing.EditorTools
         }
 
         // ---- UNDRAWN RAILS: a Guardrail collider stands at a tile's build; its
-        // drawn W-beam must stand with it (GuardrailDrawn), or - before
-        // 2026-10-24 - in the tile's Furniture, which plants later ----
+        // drawn W-beam must stand with it (RailDrawn below) ----
         const float RailProbeM = 40f;
         float lastRail;
         int railSamples, railUndrawn;
@@ -1410,8 +1410,7 @@ namespace PSXRacing.EditorTools
                 {
                     var h = railHits[i];
                     if (h == null || h.name != "Guardrail" || h.transform.parent == null) continue;
-                    var root = h.transform.parent;
-                    if (root.Find("GuardrailDrawn") != null || root.Find("Furniture") != null) continue;
+                    if (RailDrawn(h)) continue;
                     any = true;
                     railUndrawnRails.Add(h);
                     float d = Vector3.Distance(h.bounds.ClosestPoint(p), p);   // a concave MeshCollider's ClosestPoint is the query point
@@ -1419,6 +1418,38 @@ namespace PSXRacing.EditorTools
                 }
             }
             if (any) railUndrawn++;
+        }
+
+        readonly Dictionary<Collider, bool> railSeen = new Dictionary<Collider, bool>();
+        /// <summary>Is this solid rail drawn: on its own (GuardrailDrawn), or, since the bridges pass (10-29), in the tile's Structure
+        /// mesh. That one is there for every bridge, so its name says nothing: at least four in five of the rail's points must have a
+        /// drawn point within a metre or so. Asked once a rail; one that cannot be read counts as drawn and is named.</summary>
+        bool RailDrawn(Collider h)
+        {
+            if (railSeen.TryGetValue(h, out bool d)) return d;
+            var root = h.transform.parent;
+            d = root.Find("GuardrailDrawn") != null || root.Find("Furniture") != null;
+            var st = root.Find("Structure"); var mf = st != null ? st.GetComponent<MeshFilter>() : null;
+            var solid = (h as MeshCollider)?.sharedMesh; var drawn = mf != null ? mf.sharedMesh : null;
+            string how = "nothing drawn on its tile";
+            if (!d && drawn != null && solid != null)
+            {
+                if (!drawn.isReadable || !solid.isReadable) { d = true; RacePlayCheck.Note($"  a rail on {root.name} cannot be judged (its mesh is not readable)"); }
+                else
+                {
+                    var cells = new HashSet<Vector3Int>(); foreach (var v in drawn.vertices) cells.Add(Vector3Int.FloorToInt(v));
+                    int near = 0, all = 0;
+                    foreach (var v in solid.vertices)
+                    {
+                        all++; var c = Vector3Int.FloorToInt(v); bool hit = false;
+                        for (int k = 0; k < 27 && !hit; k++) hit = cells.Contains(c + new Vector3Int(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1));
+                        if (hit) near++;
+                    }
+                    d = all > 0 && near >= all * 0.8f; how = $"{near} of its {all} points drawn";
+                }
+            }
+            if (!d) RacePlayCheck.Note($"  UNDRAWN RAIL on {root.name}, about {h.bounds.center:0} (size {h.bounds.size:0}): {how}");
+            return railSeen[h] = d;
         }
 
         /// <summary>Per car, the last 3 s: time, lateral (m right of the

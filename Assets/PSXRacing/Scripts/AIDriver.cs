@@ -2729,6 +2729,7 @@ namespace PSXRacing
                     // on NC 226A - that was 0.1 m of air; this is 0.3-0.8).
                     float left = bo.lat - bo.half - air - myHalf;
                     float right = bo.lat + bo.half + air + myHalf;
+                    if (bo.oncoming) right = KeepRightLine(right, leftLimit, block, passEnd, air, tarmacEdge);   // KEEP RIGHT FOR ONCOMING CARS (AIDriver.Street.cs)
                     overLeftNow = PassWindowOn && heldTwoWay && !OnDeck && !bo.oncoming && left - myHalf < OverLineM;
                     if (overLeftNow)
                     {
@@ -3403,11 +3404,11 @@ namespace PSXRacing
                     float moved = Vector3.Distance(transform.position, backFrom);
                     float roomNeed = BackUpRoomNeed();
                     bool roomy = standBlockZ >= roomNeed + 0.5f && !float.IsPositiveInfinity(standBlockZ);
-                    if (moved > (backShort ? RoundBackMaxM : BackUpMaxM) || backT > BackUpMaxS || roomy || !BehindClear(2.5f) ||
+                    if (moved > (backNose ? NoseBackM : backShort ? RoundBackMaxM : BackUpMaxM) || backT > BackUpMaxS || roomy || !BehindClear(backNose ? NoseBehindStopM : 2.5f) ||
                         (backT > 1f && responder != null && responder.InSolidContact && car.forwardSpeed > -0.3f))
                     { backPhase = BackPhase.Settle; backT = 0f; }
                     car.allowReverse = true;
-                    steer = -backSide * BackUpSteer;
+                    steer = backNose ? NoseBackSteer() : -backSide * BackUpSteer;
                     throttle = 0f;
                     brake = BackUpPedal;          // in reverse gear the brake pedal drives
                     return true;
@@ -3449,13 +3450,20 @@ namespace PSXRacing
             // other lanes: the Viper at the East Good Samaritan Way kink, seed 0), and then only RoundBackMaxM back.
             bool longOk = BehindClear(BackUpBehindM);
             bool shortOk = !longOk && RoundStandingOn && !standBlockOncoming && standBlockZ < 2f * CarHalfLenM + 2.5f && BehindClear(RoundBackBehindM);
-            if ((backStand > BackUpAfterS || backPinned > BackUpPinnedS) && backTries < BackUpTries && (longOk || shortOk))
+            // NOSE TO NOSE with an oncoming car: a rule of its own (KEEP RIGHT FOR ONCOMING CARS, AIDriver.Street.cs), and then
+            // the only one: the 6 m back-up on full lock swung the tail across the road and came out on either side
+            bool headOn = KeepRightOn && !OldRules && standBlockOncoming && !float.IsPositiveInfinity(standBlockZ);
+            bool noseOk = NoseToNose(dt, speed) && !(JunctionWaitOn && InJunctionZone && junctionStand < 4f) &&
+                          backTries < BackUpTries && BehindClear(NoseBackM + NoseBehindStopM - NoseBackSpareM) && !PlayerBehind();
+            if ((!headOn && (backStand > BackUpAfterS || backPinned > BackUpPinnedS) && backTries < BackUpTries && (longOk || shortOk)) || noseOk)
             {
-                backShort = shortOk;
+                backShort = shortOk && !noseOk; backNose = noseOk;
+                if (noseOk) { noseStand = 0f; NoseBackUps++; }
                 // The side to go round on: the clear line, else away from it.
                 Vector3 r = Vector3.Cross(Vector3.up, path.GetTangent(nearestIdx)).normalized;
                 float myLat = Vector3.Dot(transform.position - path.GetPoint(nearestIdx), r);
-                backSide = !float.IsNaN(standPick) ? Mathf.Sign(standPick - standBlockLat)
+                backSide = noseOk ? 1f   // out on its own right, always
+                         : !float.IsNaN(standPick) ? Mathf.Sign(standPick - standBlockLat)
                          : near ? (myLat >= standBlockLat ? 1f : -1f)
                          : (myLat >= 0f ? -1f : 1f);
                 backPhase = BackPhase.Reverse;
