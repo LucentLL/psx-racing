@@ -450,7 +450,9 @@ float4 VolMarchCalm(float3 dir, float jitter)
         // ribs (the old march hid them in its grain, which crawled). What roughens the heap now belongs to it and goes with it.
         float2 qd = (xz + _PSXVolWind.xy + _PSXVolBits.xy) * (1.0 / VOL_DETAIL_TILE);
         float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolBits.z) * (1.0 / VOL_DETAIL_TILE), qd.y, max(log2(t * (1.0 / 9000.0)), 0.0))).r;
-        float3 off = float3(0.55, 0.95, -0.35) * ((det - 0.5) * _PSXVolBody.w * (1.0 - saturate(_PSXVolCov.z)));
+        // Five times as far out at 18 km: there the rows of heaps, seen from below, had smooth bright rims one over the other like
+        // shells, and a push the size of a texel does not break them.
+        float3 off = float3(0.55, 0.95, -0.35) * ((det - 0.5) * _PSXVolBody.w * (1.0 - saturate(_PSXVolCov.z)) * (1.0 + 4.0 * saturate((t - 6000.0) * (1.0 / 12000.0))));
         // (THE FORM IS TODAY'S: its lumps are neither softened in the distance nor faded where they stand out of their heap, and
         // melted by less than a level. Each of the three made balloons of the heaps, the fade most: seen in the game, 12-25)
         float soft = _PSXVolBits.w;
