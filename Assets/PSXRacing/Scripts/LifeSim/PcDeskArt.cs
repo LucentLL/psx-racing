@@ -18,6 +18,8 @@ namespace PSXRacing.LifeSim
             { "bin", "D,18,13,9.5,26262a;D,18,13,4.5,b8bcc4;D,18,13,1.6,50545c;L,29,3,33,19,3,b06a34;B,26,2,32,5,b06a34;B,11,20,36,45,4a6c92;B,9,18,38,21,6a90b8;B,11,28,36,29,2e4866;B,11,37,36,38,2e4866;B,15,30,20,35,e8e0c8;B,16,32,19,32,d6281e" },
             { "bin0", "B,11,20,36,45,4a6c92;B,9,16,38,21,6a90b8;B,12,17,35,19,1a2430;B,11,28,36,29,2e4866;B,11,37,36,38,2e4866;B,15,30,20,35,e8e0c8;B,16,32,19,32,d6281e" },
             { "tracks", "B,5,9,20,14,c89030;B,4,13,43,41,d8a440;B,4,17,43,41,f4cc70;L,13,37,17,33,5,50545c;L,17,33,29,32,5,50545c;L,29,32,33,27,5,50545c;L,33,27,28,23,5,50545c;L,28,23,18,22,5,50545c;B,14,38,16,39,f4f4ec;B,19,35,21,35,f4f4ec;B,25,34,27,34,f4f4ec;B,32,30,34,31,f4f4ec;B,30,25,31,26,f4f4ec;B,22,24,24,24,f4f4ec;B,17,13,18,25,784c28;B,19,13,26,18,d6281e" },
+            { "footage", "B,5,9,20,14,c89030;B,4,13,43,41,d8a440;B,4,17,43,41,f4cc70;D,17.5,24.5,4.2,383c46;D,26.5,24.5,4.2,383c46;D,17.5,24.5,1.4,a8acb4;D,26.5,24.5,1.4,a8acb4;B,12,28,31,38,383c46;B,15,31,21,35,8fe0da;B,26,30,28,32,d6281e;B,32,31,34,35,383c46;B,35,29,38,37,383c46" },
+            { "web", "D,24,24,20,2458c0;B,13,12,22,20,58a848;B,10,17,18,26,58a848;B,27,24,37,34,58a848;B,30,14,36,18,58a848;B,20,34,25,40,58a848;B,7,23,41,24,a8c8f4;B,23,6,24,42,a8c8f4" },
             { "lol", "D,24,24,20,2458c0;B,13,12,22,20,58a848;B,10,17,18,26,58a848;B,27,24,37,34,58a848;B,30,14,36,18,58a848;B,20,34,25,40,58a848;B,7,23,41,24,a8c8f4;B,23,6,24,42,a8c8f4" },
         };
 
@@ -34,6 +36,9 @@ namespace PSXRacing.LifeSim
             { "bin16", "................/....kkk...kk..../...kdddk.kmmk.../..kdhhhdk.kmk.../..kdhkhdk.kmk.../..kdhhhdk.kmk.../.kkkkkkkkkkkkkk./.kllllllllllllk./.kkkkkkkkkkkkkk./..kssssssssssk../..kkkkkkkkkkkk../..kspprsssssk.../..ksppssssssk.../..kkkkkkkkkkk.../..kssssssssk..../..kkkkkkkkkk...." },
             { "tracks16", "................/.kkkkk........../.koookk........./.koooookkkkkkkk./.kooooooooooook./.kyyyyyyyyyyyyk./.kyrrryyyyyyyyk./.kyrrrydddddyyk./.kymyydddyyddyk./.kymydddyyyyyyk./.kyyyydddddyyyk./.kyyyyyyydddyyk./.kyyyyyydddyyyk./.kyyyyydddyyyyk./.kkkkkkkkkkkkkk./................" },
             { "site16", "................/..kkkkkkkkk...../..kwwwwwwwkk..../..kwwwwwwwkhk.../..kwwwkkkkkkkk../..kwwkncccneek../..kwkneennceeek./..kwkneeencneek./..kwkccccccccck./..kwkneennneenk./..kwkneencneeek./..kwwkneencnek../..kwwwkkkkkkk.../..kwwwwwwwwwwk../..kkkkkkkkkkkk../................" },
+            { "web16", "................/.....kkkkkk...../...kkccceeckk.../..kcccneeeeeck../..kccnneeeennk../.kcnneeeeennnnk./.kcneeeeennnnnk./.kcneeennnnnenk./.knnneennnneenk./.knnnennnnneeek./.knnnnnnnneeenk./..knneennnneek../..knneeennnnnk../...kkneennnkk.../.....kkkkkk...../................" },
+            { "footage16", "................/.kkkkk........../.koookk........./.koooookkkkkkkk./.kooooooooooook./.kyyyyyyyyyyyyk./.kykkkyykkkyyyk./.kykdkyykdkyyyk./.kykkkkkkkkykyk./.kykcckddrkkkyk./.kykcckddddkkyk./.kykddddddkkkyk./.kykkkkkkkkykyk./.kyyyyyyyyyyyyk./.kkkkkkkkkkkkkk./................" },
+            { "cds16", "................/.....kkkkkk...../...kkhhhwwwkk.../..khhhhhwwwwhk../..khhhhhwwwhhk../.khhchhhwwhhhhk./.khcchhkkhhhhhk./.kcchhkwwkhhhhk./.khhhhkwwkhhyyk./.khhhhhkkhhyhhk./.khhhhwwhhhyhhk./..khhwwwhhhhhk../..khwwwwhhhhhk../...kkwwwhhhkk.../.....kkkkkk...../................" },
             { "sheet16", "................/...kkkkkkkk...../...kwwwwwwkk..../...kwggggwkhk.../...kwwwwwwkkkk../...kwggggggwwk../...kwwwwwwwwwk../...kwggggggwwk../...kwwwwwwwwwk../...kwgggggwwwk../...kwwwwwwwwwk../...kwggggwrrwk../...kwwwwwwrrwk../...kwwwwwwwwwk../...kkkkkkkkkkk../................" },
             { "note16", "................/..kkkkkkkkkkkk../.kwwwwwwwwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwwwwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwwwwwwwwk./..kkkkwwwkkkkk../.....kwwk......./.....kwk......../.....kk........./................" },
             { "lol16", "................/................/...kkkkkkkkkk.../..krrrrrrrrrrk../.krrkkkkkkkkrrk./.krrk.kkkk.krrk./.kkkkkrrrrkkkkk./....krrrrrrk..../...krrwwwwrrk.../...krwwkkwwrk.../..krrwkwwkwrrk../..krrwwkkwwrrk../..krrrwwwwrrrk../..krrrrrrrrrrk../..kkkkkkkkkkkk../................" },
@@ -45,6 +50,8 @@ namespace PSXRacing.LifeSim
             { "w_min", "........../........../........../........../........../........../........../.xxxxxxx../.xxxxxxx../.........." },
             { "w_max", "xxxxxxxxx./xxxxxxxxx./x.......x./x.......x./x.......x./x.......x./x.......x./x.......x./xxxxxxxxx./.........." },
             { "w_rest", "..xxxxxxx./..xxxxxxx./..x.....x./xxxxxxx.x./xxxxxxx.x./x.....xxx./x.....x.../x.....x.../xxxxxxx.../.........." },
+            { "w_down", "........../........../........../xxxxxxxxx./.xxxxxxx../..xxxxx.../...xxx..../....x...../........../.........." },
+            { "w_back", "........../....x...../...xx...../..xxx...../.xxxxxxxx./xxxxxxxxx./.xxxxxxxx./..xxx...../...xx...../....x....." },
             { "w_close", "........../xx.....xx./.xx...xx../..xx.xx.../...xxx..../...xxx..../..xx.xx.../.xx...xx../xx.....xx./.........." },
         };
 

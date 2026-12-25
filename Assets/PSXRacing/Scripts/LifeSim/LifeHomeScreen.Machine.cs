@@ -86,7 +86,7 @@ namespace PSXRacing.LifeSim
         void BuildMyMachine()
         {
             PcBox(out float left, out float w, out float top, out float h);
-            float y = PcDeskFrame("My Machine", left, top, w, h, pcCompact ? 28f : 32f);
+            float y = PcDeskFrame(PcMineName, left, top, w, h, pcCompact ? 28f : 32f);
             float x = left + 14f, cw = w - 28f, foot = top - h + 12f;
             float G = 12f, half = (cw - G) * 0.5f;
             var list = S.prints ?? new List<Printout>();
@@ -186,7 +186,7 @@ namespace PSXRacing.LifeSim
             if (p == null || (!binned && !kept)) PcText("This page was thrown away for good.", 20, x + 20f, y - 16f, cw - 40f, 28f, PcOnBright);
             else PrintSheetInto(sheet, p, cw, sheetH);
             if (binned) PcButton("PUT BACK WITH THE PRINTED PAGES", x, foot + BH, Mathf.Min(cw, 420f), BH, () => { PcPutBack(p); Rebuild(); }).gameObject.name = "Btn_sheet_back";
-            else if (kept) PcButton("THROW AWAY", x, foot + BH, 190f, BH, () => { PcThrowAway(p); PcClose(k); Toast("in the scrap bin"); }).gameObject.name = "Btn_sheet_bin";
+            else if (kept) PcButton("THROW AWAY", x, foot + BH, 190f, BH, () => { PcThrowAway(p); PcClose(k); Toast("in the " + PcBinName.ToLowerInvariant()); }).gameObject.name = "Btn_sheet_bin";
         }
 
         // =================== the SCRAP BIN ===================
@@ -194,7 +194,7 @@ namespace PSXRacing.LifeSim
         void BuildScrapBin()
         {
             PcBox(out float left, out float w, out float top, out float h);
-            float y = PcDeskFrame("Scrap Bin", left, top, w, h, pcCompact ? 28f : 32f);
+            float y = PcDeskFrame(PcBinName, left, top, w, h, pcCompact ? 28f : 32f);
             float x = left + 12f, cw = w - 24f, foot = top - h + 10f;
             var list = S.binned ?? new List<Printout>();
             if (list.Count == 0) pcBinArmed = false;
