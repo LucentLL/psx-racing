@@ -70,7 +70,7 @@ namespace PSXRacing.LifeSim
 
         void DeskPicked(string id)
         {
-            if (!deviceUp || tab != "computer" || (PhoneLine.Now != null && !(id == "phone" && PhoneLine.Ringing))) return;
+            if (tab != "computer" || (PhoneLine.Now != null && !(id == "phone" && PhoneLine.Ringing))) return;
             switch (id)
             {
                 case "pc":
