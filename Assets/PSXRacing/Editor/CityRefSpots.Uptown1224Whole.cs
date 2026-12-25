@@ -45,9 +45,11 @@ namespace PSXRacing.EditorTools
                 var world = Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); var sun = NightLookShots.FindSun(); if (map == null) throw new System.Exception("no map");
                 Say($"map with its heights, {map.footprints.Length} footprints");
                 typeof(CityWorld).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(world, null);
+                typeof(CityWorld).GetMethod("EnsureInit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(world, null);   // (it waits for the first tile it builds itself)
                 if (world.Skyline == null || world.Proxies == null || world.Far == null) throw new System.Exception("the far copies are not there");
                 CarLights.OccAsync = false; CarLights.ToolOccSnap = true; StreetLights.N4ToolEdit = true; wasFar = cam.farClipPlane;
                 const int Ring = 4; cam.farClipPlane = Ring * CityMeshes.TileSize - 12f;   // (CityWorld.RingFarM with a bake)
+                cam.aspect = float.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_W") ?? "1916", I) / float.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_H") ?? "1027", I);   // (as the picture: BOX asks it)
                 CityPropKit.Prime(); UptownFacades.Look = true; UpLook();
                 Say($"city up; tier {UptownFacades.Tier} on {SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}");
                 if (UptownFacades.Tier != 2) throw new System.Exception("the HD wall arrays are not on (kit staged? PSX_HD=1?)");
@@ -128,6 +130,7 @@ namespace PSXRacing.EditorTools
                         At(TimeOfDay.Night); cam.transform.position = new Vector3(from.x, 250f, from.y); world.RefreshSkyline(cam); float line = Mathf.Min(Shader.GetGlobalFloat("_PSXFogNear"), cam.farClipPlane * 0.997f - 30f);
                         Say($"a tile hands its walls over {line:0} m from the eye");
                         string[] roads = { "Tryon", "I-277", "Independence", "I-77", "Trade", "Morehead", "Graham", "Mint", "College", "Davidson", "7th", "Central", "South Boulevard", "Wilkinson", "Freedom" };
+                        bool There(Vector2 p) => File.Exists(CityTileCache.PathOf(bake, Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize)));
                         var tried = new List<(float cos, CityMap.Footprint f, int tower, Vector2 p, Vector2 t, string road)>();
                         foreach (var f in map.footprints)
                         {
@@ -138,17 +141,19 @@ namespace PSXRacing.EditorTools
                                 for (float a = 5f; a < e.length; a += 8f)
                                 {
                                     var p = e.PointAt(a); float d = (f.centre - p).magnitude; if (d < line + 10f || d > line + 20f) continue;
-                                    var t = e.TangentAt(a).normalized; var dirTo = (f.centre - p) / d; if (Vector2.Dot(t, dirTo) < 0f) t = -t; float cos = Vector2.Dot(t, dirTo); if (cos > 0.92f) tried.Add((cos, f, n, p, t, e.name));
+                                    var t = e.TangentAt(a).normalized; var dirTo = (f.centre - p) / d; if (Vector2.Dot(t, dirTo) < 0f) t = -t; float cos = Vector2.Dot(t, dirTo); if (cos > 0.80f && There(p) && There(f.centre)) tried.Add((cos, f, n, p, t, e.name));
                                 }
                             }
                         }
-                        Say($"{tried.Count} places on a road with a tower {line + 10f:0} to {line + 20f:0} m ahead"); int views = int.Parse(job[1], I), v = 0, looked = 0; var had = new HashSet<string>(); var hadTower = new HashSet<int>();
+                        Say($"{tried.Count} places on a road with a tower {line + 10f:0} to {line + 20f:0} m ahead"); int views = int.Parse(job[1], I), v = 0, looked = 0; var had = new HashSet<string>(); var hadTower = new HashSet<int>(); var asked = new HashSet<string>();
                         foreach (var x in tried.OrderByDescending(x => x.cos + (x.road.Contains("Tryon") ? 0.05f : 0f)))
                         {
-                            if (v >= views || looked >= 12) break; if (had.Contains(x.road) || hadTower.Contains(x.tower)) continue; looked++;
+                            if (v >= views || looked >= 12) break; if (had.Contains(x.road) || hadTower.Contains(x.tower) || !asked.Add(x.road + x.tower)) continue; looked++;
                             var q = x.p + new Vector2(x.t.y, -x.t.x) * 3f; Stand(new Vector3(q.x, 0f, q.y)); if (!Ground(q, out float y) || !Ground(x.f.centre + (x.p - x.f.centre).normalized * 60f, out float foot)) continue;
                             var eye = new Vector3(q.x, y + 1.6f, q.y); var top = new Vector3(x.f.centre.x, foot + x.f.h * 0.7f, x.f.centre.y);
                             if (Physics.Raycast(eye, top - eye, out var hit, 1500f) && (new Vector2(hit.point.x, hit.point.z) - x.f.centre).magnitude > 80f) { Say($"tower {x.tower} from {x.road}: something stands before it"); continue; }
+                            var near = eye + new Vector3(x.t.x, 0f, x.t.y) * 85f; if (Ground(new Vector2(near.x, near.z), out float yn) && Mathf.Abs(yn - y) < 12f) near.y = yn + 1.6f;
+                            if (Physics.Linecast(eye, near) || Physics.Raycast(near, Vector3.up, 60f)) { Say($"tower {x.tower} from {x.road}: the road bends away or runs under something"); continue; }
                             had.Add(x.road); hadTower.Add(x.tower); v++; var go3 = new Vector3(x.t.x, 0f, x.t.y); var rot = Quaternion.LookRotation(new Vector3(x.t.x, 0.10f, x.t.y));
                             var tile = new Vector2Int(Mathf.FloorToInt(x.f.centre.x / CityMeshes.TileSize), Mathf.FloorToInt(x.f.centre.y / CityMeshes.TileSize)); var walls = world.transform.Find($"Tile_{tile.x}_{tile.y}/Buildings").GetComponent<Renderer>();
                             Say($"VIEW arr{v}: tower {x.tower} (tile {tile.x},{tile.y}) from {x.road}, {(x.f.centre - q).magnitude:0} m ahead at the first of the ten frames");
@@ -160,7 +165,6 @@ namespace PSXRacing.EditorTools
                                 {
                                     void Dress() { UptownFacades.Look = state != "off"; At(hour); if (state == "plainfar") UptownWear.DressFar(world, false, null); }
                                     // one place, 70 m past the line: all of the tower is the tile's; then its tile's walls away, and the far copy stands there
-                                    var near = eye + go3 * 85f; if (Ground(new Vector2(near.x, near.z), out float yn) && Mathf.Abs(yn - y) < 12f) near.y = yn + 1.6f;
                                     Dress(); Eye(near, rot, hour, true); Shot($"arr{v}_{h}_{state}_tile", near, rot);
                                     float x0 = 1f, x1 = 0f, y0 = 1f, y1 = 0f; foreach (var c in x.f.pts) foreach (float hy in new[] { foot + 45f, foot + x.f.h }) { var s = cam.WorldToViewportPoint(new Vector3(c.x, hy, c.y)); x0 = Mathf.Min(x0, s.x); x1 = Mathf.Max(x1, s.x); y0 = Mathf.Min(y0, s.y); y1 = Mathf.Max(y1, s.y); }
                                     if (state == "on") Say(string.Format(I, "BOX arr{0}_{1} {2:0.0000} {3:0.0000} {4:0.0000} {5:0.0000}", v, h, x0, 1f - y1, x1, 1f - y0));
