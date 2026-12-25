@@ -13,24 +13,36 @@ namespace PSXRacing.EditorTools
     /// Output: Screenshots/decks/ID_HOUR_TAG.png.</summary>
     public static partial class CityRefSpots
     {
-        /// <summary>The rooms' price at one view: whole frames at 1920 x 1080 with a pixel read back after each, off and on in turn, the middle of each.</summary>
-        static string DeckCost(Camera cam, Vector3 at, Quaternion rot, int pairs, string what)
+        /// <summary>The rooms' price at one view, at the PC picture's size and at twice it a side: frames off, off again and on in turn, each with a pixel read back.
+        /// "call" is the main thread's part (the request itself), "frame" is until the pixel is back; off against off again is the measurement's own noise.</summary>
+        static string DeckCost(Camera cam, Vector3 at, Quaternion rot, int rounds, string what)
         {
+            var I = CultureInfo.InvariantCulture; var sb = new StringBuilder(); bool was = CityDeckLook.Rooms;
             var p0 = cam.transform.position; var r0 = cam.transform.rotation; cam.transform.SetPositionAndRotation(at, rot);
-            var rt = new RenderTexture(1920, 1080, 32, RenderTextureFormat.ARGB32); rt.Create(); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            var ms = new[] { new List<double>(), new List<double>() }; var w = new System.Diagnostics.Stopwatch(); bool was = CityDeckLook.Rooms;
-            for (int i = -4; i < pairs * 2; i++)
+            int w0 = int.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_W") ?? "1916", I), h0 = int.Parse(System.Environment.GetEnvironmentVariable("PSX_HM_H") ?? "1027", I);
+            var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var w = new System.Diagnostics.Stopwatch();
+            for (int size = 1; size <= 2; size++)
             {
-                int on = i & 1; CityDeckLook.Rooms = on == 1; CityDeckLook.Push();
-                var q = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
-                w.Restart(); UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, q);
-                var a = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(960, 540, 1, 1), 0, 0); RenderTexture.active = a; w.Stop();
-                if (i >= 0) ms[on].Add(w.Elapsed.TotalMilliseconds);
+                var rt = new RenderTexture(w0 * size, h0 * size, 32, RenderTextureFormat.ARGB32); rt.Create();
+                var call = new[] { new List<double>(), new List<double>(), new List<double>() }; var frame = new[] { new List<double>(), new List<double>(), new List<double>() };
+                for (int i = -6; i < rounds * 3; i++)
+                {
+                    // (the order turns with every round: no state always follows the same one)
+                    int round = (i + 6) / 3, k = ((i + 6) % 3 + round) % 3; CityDeckLook.Rooms = k == 2; CityDeckLook.Push();
+                    var q = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+                    w.Restart(); UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, q); double a = w.Elapsed.TotalMilliseconds;
+                    var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
+                    if (i >= 0) { call[k].Add(a); frame[k].Add(w.Elapsed.TotalMilliseconds); }
+                }
+                foreach (var l in call) l.Sort(); foreach (var l in frame) l.Sort();
+                double M(List<double> l) => l[l.Count / 2];
+                sb.Append(string.Format(I, "COST {0} {1}x{2}: frame off {3:0.00} ms, off again {4:0.00}, on {5:0.00} = {6:+0.00;-0.00} (noise {7:+0.00;-0.00}); quarters off {8:0.00}-{9:0.00}, on {10:0.00}-{11:0.00}; call off {12:0.00}, on {13:0.00}; {14} rounds, {15}\n",
+                    what, rt.width, rt.height, M(frame[0]), M(frame[1]), M(frame[2]), M(frame[2]) - 0.5 * (M(frame[0]) + M(frame[1])), M(frame[1]) - M(frame[0]),
+                    frame[0][rounds / 4], frame[0][rounds * 3 / 4], frame[2][rounds / 4], frame[2][rounds * 3 / 4], 0.5 * (M(call[0]) + M(call[1])), M(call[2]), rounds, SystemInfo.graphicsDeviceName));
+                rt.Release(); Object.DestroyImmediate(rt);
             }
-            CityDeckLook.Rooms = was; CityDeckLook.Push(); cam.transform.SetPositionAndRotation(p0, r0); Object.DestroyImmediate(rt); Object.DestroyImmediate(px);
-            foreach (var l in ms) l.Sort();
-            double Q(int k, float f) => ms[k][Mathf.Clamp((int)(ms[k].Count * f), 0, ms[k].Count - 1)];
-            return string.Format(CultureInfo.InvariantCulture, "COST {0}: rooms off {1:0.00} ms (quarter {2:0.00} - {3:0.00}), on {4:0.00} ms ({5:0.00} - {6:0.00}), {7} pairs, {8}\n", what, Q(0, 0.5f), Q(0, 0.25f), Q(0, 0.75f), Q(1, 0.5f), Q(1, 0.25f), Q(1, 0.75f), pairs, SystemInfo.graphicsDeviceName);
+            CityDeckLook.Rooms = was; CityDeckLook.Push(); cam.transform.SetPositionAndRotation(p0, r0); Object.DestroyImmediate(px);
+            return sb.ToString();
         }
 
         public static void RunDeckPictures()
@@ -45,6 +57,7 @@ namespace PSXRacing.EditorTools
                 var output = Object.FindFirstObjectByType<PSXCameraOutput>(); if (output != null) output.height = TexShotHeight;
                 TexturePrefs.Enhanced = true;
                 var world = Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); var sun = NightLookShots.FindSun(); var car = player.GetComponent<CarController>();
+                CityDeckLook.Rooms = System.Environment.GetEnvironmentVariable("PSX_DECKROOMS") != "0";   // (the pictures show the rooms, whatever the build's default)
                 CityDeckLook.Push();   // (in the game CityWorld.OnEnable does; an edit-mode city is never enabled)
                 // (no car in these pictures: the paint shader's many forms need not be made for them)
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
@@ -80,6 +93,7 @@ namespace PSXRacing.EditorTools
                         }
                         if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_DK_COST"), out int pairs) && pairs > 0) log.Append(DeckCost(cam, at, Quaternion.LookRotation(to - at), pairs, q[0] + " " + h));
                         cam.fieldOfView = was;
+                        File.WriteAllText(Path.Combine(dir, $"log_{tag}.txt"), log.ToString());   // (a run that has to stop keeps what it measured)
                         log.Append(string.Format(I, "{0} {1} {2}: eye ({3:0.0}, {4:0.00}, {5:0.0})\n", q[0], h, tag, at.x, at.y, at.z));
                     }
                     world.DropAll();
