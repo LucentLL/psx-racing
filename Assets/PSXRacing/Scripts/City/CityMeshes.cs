@@ -1323,7 +1323,7 @@ namespace PSXRacing.City
             }
 
             /// <summary>(bldg144-1225) SIDE SEAM: set while a building of a tile is drawn (<see cref="SideSeamOn"/>): every piece of its walls runs
-            /// 3 mm past its two ends and its top. The pieces met edge to edge, one's corner against the middle of the other's edge, and the
+            /// 3 mm past its four edges. The pieces met edge to edge, one's corner against the middle of the other's edge, and the
             /// rasterizer leaves pixel holes along such a line: the sky through the house, sparkling from a moving car. No triangle more; the
             /// texture's coordinates stay the piece's own (nothing of a neighbor cell of an atlas comes in).</summary>
             public static bool Lap;
@@ -1335,10 +1335,10 @@ namespace PSXRacing.City
             public void Wall(Vector3 p, Vector3 q, float y0, float y1, Vector2 outward,
                              float u0, float u1, float v0, float v1)
             {
-                if (Lap && y1 - y0 > 0.01f)
+                if (Lap && y1 - y0 > 0.001f)
                 {
                     float lx = q.x - p.x, lz = q.z - p.z, len = Mathf.Sqrt(lx * lx + lz * lz);
-                    if (len > 0.01f) { lx *= LapM / len; lz *= LapM / len; p.x -= lx; p.z -= lz; q.x += lx; q.z += lz; y1 += LapM; }
+                    if (len > 0.01f) { lx *= LapM / len; lz *= LapM / len; p.x -= lx; p.z -= lz; q.x += lx; q.z += lz; y0 -= LapM; y1 += LapM; }
                 }
                 // a wall from a to c faces the LEFT of a→c in map view
                 Vector2 d = new Vector2(q.x - p.x, q.z - p.z);

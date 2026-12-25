@@ -164,7 +164,7 @@ namespace PSXRacing.EditorTools
                             TextureHD.BuildingsHD = relief || partFoot ? TextureHD.BuildingsHDDefault : on;
                             if (relief) HDRelief.On = on; else HDRelief.Push();
                             PSXTexDecode.StampAll();
-                            foreach (var ps in poses) { if (!Has(only, ps.name) || (h != allHours[0] && !Has(late, ps.name))) continue; HbWait(Say); if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : relief && up ? "MIX" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
+                            foreach (var ps in poses) { if (!Has(only, ps.name) || (h != allHours[0] && !Has(late, ps.name))) continue; HbWait(Say); if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbProbe(world, id + "_" + ps.name, on ? "NEW" : "OLD", ps.eye, ps.r, Say); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : relief && up ? "MIX" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
                         }
                         if (cost && !costDone && h == "noon") { costDone = true; HbCost(cam, mt, id, poses[0].eye, poses[0].r, Say); }
                     }
@@ -414,6 +414,41 @@ namespace PSXRacing.EditorTools
                 poses.Add(($"d{m:00}", eye, Quaternion.LookRotation(wallAt - eye) * Quaternion.AngleAxis(12f, Vector3.up)));
             }
             note = $"from '{e.name}' {Vector3.Distance(e1, aim):0} m";
+        }
+
+        /// <summary>PSX_HB_PROBE = "place_pose:x,y+x,y;...": every triangle of the city the ray through that pixel meets, or misses by less than 2 cm,
+        /// nearest first (what a pixel of sky in a wall looks through).</summary>
+        static void HbProbe(CityWorld world, string shot, string side, Vector3 eye, Quaternion rot, System.Action<string> say)
+        {
+            var I = CultureInfo.InvariantCulture; int locked = 0;
+            foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_PROBE") ?? "").Split(';'))
+            {
+                var w = item.Split(':'); if (w.Length < 2 || w[0] != shot) continue;
+                foreach (var px in w[1].Split('+'))
+                {
+                    var c = px.Split(','); float x = float.Parse(c[0], I) + .5f, y = float.Parse(c[1], I) + .5f, t = Mathf.Tan(25f * Mathf.Deg2Rad);
+                    var dir = rot * new Vector3((x / HbW * 2f - 1f) * t * HbW / HbH, (1f - y / HbH * 2f) * t, 1f); var hits = new List<(float d, string s)>();
+                    foreach (var f in world.GetComponentsInChildren<MeshFilter>())
+                    {
+                        var m = f.sharedMesh; if (m == null) continue; if (!m.isReadable) { locked++; continue; }
+                        var bb = f.GetComponent<Renderer>(); if (bb == null || !bb.enabled || !bb.bounds.IntersectRay(new Ray(eye, dir))) continue;
+                        var v = m.vertices; var o = f.transform.InverseTransformPoint(eye); var r = f.transform.InverseTransformVector(dir);
+                        for (int k = 0; k < m.subMeshCount; k++)
+                        {
+                            var tr = m.GetTriangles(k);
+                            for (int i = 0; i < tr.Length; i += 3)
+                            {
+                                Vector3 a = v[tr[i]], b = v[tr[i + 1]], e = v[tr[i + 2]], n = Vector3.Cross(b - a, e - a); float A = n.magnitude; if (A < 1e-7f) continue; n /= A;
+                                float nr = Vector3.Dot(n, r); if (Mathf.Abs(nr) < 1e-5f) continue; float d = Vector3.Dot(a - o, n) / nr; if (d < .5f || d > 60f) continue;
+                                var q = o + r * d; float In(Vector3 g, Vector3 h) => Vector3.Dot(Vector3.Cross(n, h - g).normalized, q - g);
+                                float inside = Mathf.Min(In(a, b), Mathf.Min(In(b, e), In(e, a))); if (inside < -.02f) continue;
+                                var mats = bb.sharedMaterials; hits.Add((d, $"{d:0.000} m {(nr < 0f ? "front" : "back")} {(inside >= 0f ? "HIT" : "misses by")} {Mathf.Abs(inside) * 1000f:0.0} mm {(k < mats.Length && mats[k] != null ? mats[k].name : "?")} at y {q.y:0.0000}, triangle y {Mathf.Min(a.y, Mathf.Min(b.y, e.y)):0.0000}..{Mathf.Max(a.y, Mathf.Max(b.y, e.y)):0.0000} n {n.x:0.00},{n.y:0.00},{n.z:0.00}"));
+                            }
+                        }
+                    }
+                    say($"PROBE {shot} {side} pixel {px}: {hits.Count} ({locked} meshes not readable)"); foreach (var h in hits.OrderBy(h => h.d).Take(14)) say("    " + h.s);
+                }
+            }
         }
 
         /// <summary>One frame as the PC player shows it (EYES' recipe, SP/fleet56/PC_LOOK.md).</summary>

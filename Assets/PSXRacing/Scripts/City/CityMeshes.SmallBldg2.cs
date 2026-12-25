@@ -322,7 +322,7 @@ namespace PSXRacing.City
                 // (round 4: a sash runs on to the middle of the mullion that stands 3 cm in front of it - the open strip behind
                 // the mullion showed as a black line between a pair of windows seen at an angle)
                 if (Sb3Here) { if (s > 0) qa -= dir * (mul * 0.5f); if (s + 1 < k) qb += dir * (mul * 0.5f); }
-                if (Bucket.Lap) { if (s == 0) qa -= dir * Bucket.LapM; if (s == k - 1) qb += dir * Bucket.LapM; }   // (into the reveals)
+                if (Bucket.Lap) { qa -= dir * Bucket.LapM; qb += dir * Bucket.LapM; }   // (into the reveals and over the next sash)
                 float wl = Bucket.Lap ? ws - Bucket.LapM : ws, wh = Bucket.Lap ? we + Bucket.LapM : we;
                 Bucket.Tint = Sb2Sash;
                 Sb2Face(Sb2B, L(qa, wl, tm), L(qb, wl, tm), L(qb, wh, tm), L(qa, wh, tm), N,
