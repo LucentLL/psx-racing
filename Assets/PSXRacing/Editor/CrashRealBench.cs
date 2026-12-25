@@ -215,8 +215,10 @@ namespace PSXRacing.EditorTools
             if (Want("wallr33")) yield return Wall(true);
             if (Want("wallsaloon")) yield return Wall(false);
             Say($"  (warm-up: {CrashWarm.Told}; rehearsed: {CrashWarm.Rehearsed}; panels: {CrashWarm.PanelsTold})");
+            if (WantOff("noseoff")) yield return Nose(false, false);
             if (Want("nose")) yield return Nose(false);
             if (Want("cost")) yield return Cost();
+            if (WantOff("nosexoff")) yield return Nose(true, false);
             if (Want("nosex")) yield return Nose(true);
             if (Want("panels")) yield return Panels();
             Clear();
@@ -496,7 +498,8 @@ namespace PSXRacing.EditorTools
         }
 
         // ---- square into a wall: how far each speed goes, and does the picture stop
-        IEnumerator Nose(bool x)
+        static bool WantOff(string id) => ("," + System.Environment.GetEnvironmentVariable("PSX_CB_CASES") + ",").Contains("," + id + ",");      // (only when named)
+        IEnumerator Nose(bool x, bool on = true)      // (on false: what a crash costs without any of this)
         {
             Clear();
             if (x && CrashReal.cut == null) { Say("NOSE: no stand-in here"); yield break; }
@@ -512,7 +515,6 @@ namespace PSXRacing.EditorTools
             Block(P + F * 0.3f, R);
             // (each speed several times: on a full machine one time says little, coordinator 12-25; 1 for a run that only wants pictures)
             int times = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_CB_REPEAT"), out int r0) && r0 > 0 ? r0 : 5;
-            bool on = System.Environment.GetEnvironmentVariable("PSX_CB_ROW") != "off";      // (off: what a crash costs without any of this)
             CrashShape.On = on;
             var own = new List<double>(); var clock = new List<double>(); var frame = new List<double>(); var loads = new List<double>();
             double Mid2(List<double> l) { var q = l.OrderBy(z => z).ToList(); return q[q.Count / 2]; }
