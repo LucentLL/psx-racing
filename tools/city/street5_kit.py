@@ -16,7 +16,7 @@ beige at 0.38, its metal 0.37, its brick redder and flatter than the brick the c
 Normal, roughness, AO and glass maps are Codex's own (the closed joints aside). The Enhanced files are the graded HD ones averaged down
 (columns 1024 x 2048 -> 256 x 512 into a copy of Core_cityatlas, houses 4096 -> 2048), so both tiers have one color.
 Needs numpy and Pillow."""
-import argparse, os, shutil
+import argparse, os, shutil, warnings
 import numpy as np
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
@@ -66,6 +66,7 @@ def wall(c, l, glass):    # the wall graded until the whole tile has the mean th
     a0, a1 = (l * (1 - w)).reshape(-1, 3).mean(0), (l * w).reshape(-1, 3).mean(0); k = np.clip((want - a0) / a1, .6, 1.6)
     r = np.clip(l * (1 + (k - 1) * w), 0, .92)
     print(f"  c{c:02d}: wall mean sRGB {say8(l[far].mean(0))} -> {say8(r[far].mean(0))}; whole tile linear {np.round(l.reshape(-1, 3).mean(0), 3)} -> {np.round(r.reshape(-1, 3).mean(0), 3)} (the city's table {np.round(want, 3)})"); return r
+PANELS = {3: ((337, 678, 1020), (505, 1017, 1529, 2041)), 15: ((253, 509, 765, 1021), tuple(range(253, 2048, 256)))}     # where the joints are, x and y
 ROOMS = [(32, 303, 318, 377), (376, 495, 120, 377), (712, 986, 236, 377), (32, 298, 632, 921), (376, 642, 702, 921), (720, 976, 804, 921),       # below the blinds,
          (40, 306, 1314, 1433), (376, 642, 1312, 1433), (712, 978, 1152, 1433), (720, 978, 1782, 1953)]                                      # x0 x1 y0 y1 of 1024 x 2048
 def calm(l, glass):
@@ -86,6 +87,76 @@ def soft(a, r):           # a box blur that ends at the edges (a window, not a t
         c = np.concatenate([np.zeros_like(np.take(a, [0], ax)), a.cumsum(ax)], ax); n = a.shape[ax]; i = np.arange(n)
         a = np.take(c, np.minimum(i + r + 1, n), ax) - np.take(c, np.maximum(i - r, 0), ax)
     return (a[r:h - r, r:w - r] / (2 * r + 1) ** 2).astype(np.float32)
+def panels(maps, glass, xs, ys, seed, scar, P=None):
+    """R5 drew column 3 and 15 over ONE 512 px piece of plaster: the same stains and the same half-moon scar on every floor. A precast panel ends at
+    its joints, so each gets its own cut of that plaster and no seam can show. The plaster = the middle value of its eight copies."""
+    l = maps[""]; H, W = l.shape[:2]; T = 512; y = l @ LUM; rng = np.random.default_rng(seed)
+    ro = maps["_rough"][..., 0]; m1 = box(ro[..., None], 2)[..., 0]; sd = np.sqrt(np.maximum(box((ro * ro)[..., None], 2)[..., 0] - m1 ** 2, 0))
+    plain = (glass < 5) & (sd > 1.5); med = np.median(y[plain]); joint = np.zeros((H, W), bool)
+    for x in xs: joint[:, (np.arange(x - 4, x + 5)) % W] = True
+    for v in ys: joint[(np.arange(v - 4, v + 5)) % H] = True
+    wall = box((plain & ~joint & (y > .55 * med))[..., None].astype(float), 3)[..., 0] > .80; wall &= (glass < 5) & ~joint & (sd > 1.0)
+    nan = np.where(wall, 1., np.nan)
+    clear = np.where(box(wall[..., None].astype(float), 9)[..., 0] > .995, 1., np.nan)       # well away from sills, frames and joints: these count first
+    def tile(a, div):                                                                     # one channel: the building's own shading off, then the copies' middle value
+        a = a * nan
+        if len(xs) == 4 and T % 256 == 0 and W // len(xs) == 256:                         # (panels of one size: their middle value, no step beside a window)
+            s = np.nanmedian(a.reshape(H // 256, 256, W // 256, 256).transpose(0, 2, 1, 3).reshape(-1, 256, 256), 0); u = np.isfinite(s)[..., None].astype(float)
+            v = box(np.nan_to_num(s)[..., None], 2) / np.maximum(box(u, 2), 1e-3); s = np.tile(np.where(np.isfinite(s), v[..., 0], np.nan), (H // 256, W // 256)); a = a / s if div else a - s
+        else:
+         for ax in (0, 1): s = np.nanmedian(a, ax, keepdims=True); s = np.where(np.isfinite(s), s, np.nanmedian(a)); a = a / s if div else a - s
+        c = a.reshape(H // T, T, W // T, T).transpose(0, 2, 1, 3).reshape(-1, T, T); n = np.isfinite(c).sum(0); t = np.nanmedian(np.where(np.isfinite(c), c, np.nan), 0); t[n < 2] = np.nan
+        e = np.nanmedian((a * clear).reshape(H // T, T, W // T, T).transpose(0, 2, 1, 3).reshape(-1, T, T), 0); t = np.where(np.isfinite(e), e, t)
+        return t
+    warnings.simplefilter("ignore")                                                       # (places no copy shows: NaN on purpose)
+    t = {("", k): tile(l[..., k], True) for k in range(3)}; t.update({("_normal", k): tile(maps["_normal"][..., k], False) for k in (0, 1)}); t[("_rough", 0)] = tile(ro, False)
+    G = {}; made = P is None
+    for q, v in t.items():                                                                # single wild pixels go, single unknown ones take their neighbors
+        mean = 1. if q[0] == "" else 0.; e = 5 * np.nanstd(v); v = mean + np.clip(v - mean, -e, e); u = np.isfinite(v)[..., None].astype(float)
+        near = box(np.nan_to_num(v)[..., None], 2)[..., 0] / np.maximum(box(u, 2)[..., 0], 1e-3); t[q] = np.where(np.isfinite(v), v, np.where(box(u, 2)[..., 0] > .15, near, np.nan))
+    known = np.all([np.isfinite(v) for v in t.values()], 0); y0, y1, x0, x1 = scar; hole = np.zeros((T, T), bool); hole[y0:y1, x0:x1] = True; good = known & ~hole
+    print(f"  plaster known {known.mean():.0%} of its 512 px")
+    if made:
+        # the holes (under a window in every copy) and the scar: filled from the same plaster further on, soft edges
+        dist = np.zeros((T, T)); w = good.astype(float); f = {k: np.where(good, v, 0) for k, v in t.items()}
+        soft = np.clip((box(w[..., None], 6)[..., 0] - .5) * 2, 0, 1) * w; num = {k: v * soft for k, v in f.items()}; den = soft.copy(); sq = soft ** 2
+        for dy, dx in [(int(a), int(b)) for a, b in rng.integers(40, T - 40, (60, 2))]:
+            need = np.clip(1 - den, 0, 1); 
+            if need.max() < .02: break
+            s2 = np.roll(soft, (dy, dx), (0, 1)); u = need * s2 * (need > .0); 
+            for k in f: num[k] += np.roll(f[k], (dy, dx), (0, 1)) * u
+            den += u; sq += u * u
+        print(f"  filled: least cover {den.min():.2f}")
+        P = {}
+        for k in f:
+            mean = 1. if k[0] == "" else 0.; q = num[k] / np.maximum(den, 1e-3); P[k] = mean + (q - mean) * (np.maximum(den, 1e-3) / np.sqrt(np.maximum(sq, 1e-6)))     # (blends keep their contrast)
+    for q, v in P.items():                                                                # as strong as this wall's own plaster is
+        a, b, mean = t[q][good], v[good], 1. if q[0] == "" else 0.; G[q] = float(np.clip(a.std() / b.std(), .5, 1.5)); assert mean in (0., 1.)
+    out = {k: v.copy() for k, v in maps.items()}; X, Y = np.meshgrid(np.arange(W), np.arange(H)); used = []
+    ex = sorted(x % W for x in xs); ey = sorted(v % H for v in ys)
+    for i, xa in enumerate(ex):
+        for j, ya in enumerate(ey):
+            pw = (ex[(i + 1) % len(ex)] - xa) % W or W; ph = (ey[(j + 1) % len(ey)] - ya) % H or H
+            here = ((X - xa) % W < pw) & ((Y - ya) % H < ph) & wall
+            for _ in range(200):                                                          # no two panels with nearly the same cut
+                o = rng.integers(0, T, 2); far = lambda a: min((min(abs(a[0] - (b[0])) % T, T - abs(a[0] - b[0]) % T) ** 2 + min(abs(a[1] - b[1]) % T, T - abs(a[1] - b[1]) % T) ** 2) ** .5 for b in used) if used else 999
+                c = ((ya + o[0]) % T, (xa + o[1]) % T)
+                if far(c) > 420 / len(ex) ** .5 / len(ey) ** .5: break
+            used.append(c); a, b = Y[here], X[here]; s = ((a + o[0]) % T, (b + o[1]) % T); d = (a % T, b % T)
+            for (m, k), v in P.items():
+                mean = 1. if m == "" else 0.; new = mean + (v[s] - mean) * G[(m, k)]; was = np.where(np.isfinite(t[(m, k)][d]), t[(m, k)][d], mean + (v[d] - mean) * G[(m, k)])
+                if m == "": out[m][a, b, k] = l[a, b, k] * np.clip(new / was, .5, 1.8)
+                else:
+                    r = maps[m][a, b, k] - was + new
+                    if m == "_rough": out[m][a, b] = np.clip(r, 0, 255)[:, None]
+                    else: out[m][a, b, k] = r
+    on = np.zeros(W, bool)                                                                # what is left of the scar on a joint: the joint 72 px further up
+    for x in xs: on[np.arange(x - 10, x + 11) % W] = True
+    b = np.nonzero(on & np.tile((np.arange(T) >= x0) & (np.arange(T) < x1), W // T))[0]
+    for y in [y for v in range(0, H, T) for y in range(v + y0 - 6, v + y1)] if len(b) else []:
+        for m in out: out[m][y, b] = out[m][(y - 72) % H, b]
+    n = out["_normal"] / 127.5 - 1; n[..., 2] = np.sqrt(np.maximum(1 - (n[..., :2] ** 2).sum(-1), .05)); out["_normal"] = np.where(wall[..., None], (n + 1) * 127.5, maps["_normal"])
+    print(f"  every panel its own plaster: {len(xs) * len(ys)} panels, {wall.mean():.0%} of the tile"); return out, P
 def close_joints(maps):
     """Every second joint of the stone half filled from the stone beside it: rows on a 128 px pitch, two columns 128 px apart."""
     y = maps[""][:, :256] @ LUM; row = y.mean(1); c = y.mean(0)
@@ -153,11 +224,16 @@ if __name__ == "__main__":
     src = os.path.join(a.art, "Default", "HD"); hd = os.path.join(a.kit, "hd"); en = os.path.join(a.kit, "enh"); os.makedirs(hd, exist_ok=True); os.makedirs(en, exist_ok=True)
     P = lambda k, m="": os.path.join(src, k + S + m + ".png"); O = lambda k, m="": os.path.join(hd, k + S + m + ".png")
     atlas = np.asarray(Image.open(ATLAS).convert("RGB")).copy(); cell = lambda c, l: np.uint8(np.clip(srgb(l), 0, 1) * 255 + .5)
+    plaster = None
     for c in (3, 4, 8, 15):
         k = f"city_facade_c{c:02d}"; n = rd(P(k)); l = lin(n)
         r = brick(c, l, n) if c in (4, 8) else wall(c, l, grey(P(k, "_glass"))) if c == 15 else calm(l, grey(P(k, "_glass")))     # (c03, the wall as it is: Codex's grey precast is 12 % off in red only; graded to the old tan brick it was pink plaster)
-        wr(O(k), r); atlas[:, c * 256:c * 256 + 256] = cell(c, down(r, 4, 4))
         for m in ("_normal", "_rough", "_ao", "_glass"): shutil.copyfile(P(k, m), O(k, m))
+        if c in PANELS:
+            maps = {"": r}; maps.update({m: np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32) for m in ("_normal", "_rough")})
+            maps, plaster = panels(maps, grey(P(k, "_glass")), *PANELS[c], 5 * c, (405, 470, 225, 300), plaster); r = maps[""].astype(np.float32)
+            Image.fromarray(np.uint8(np.clip(maps["_normal"] + .5, 0, 255))).save(O(k, "_normal"), compress_level=3); Image.fromarray(np.uint8(np.clip(maps["_rough"][..., 0] + .5, 0, 255))).save(O(k, "_rough"))
+        wr(O(k), r); atlas[:, c * 256:c * 256 + 256] = cell(c, down(r, 4, 4))
     k = "city_facade_parts"; maps = {"": lin(rd(P(k)))}
     for m in ("_normal", "_rough", "_ao"): maps[m] = np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32)
     print("  parts: joints", close_joints(maps)); l = maps[""]
