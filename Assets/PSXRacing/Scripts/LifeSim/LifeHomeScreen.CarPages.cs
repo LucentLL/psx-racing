@@ -305,15 +305,15 @@ namespace PSXRacing.LifeSim
                                   : Junkyard.Buy(S, S.ActiveCar, S.ActiveCar != null ? CarCatalog.Get(S.ActiveCar.specId) : null, part);
                 LifeSimManager.Save();
                 Rebuild();
-                Toast(err ?? (part.label + (keep ? " — on your shelf at home" : " — home in the boot")));
+                Toast(err ?? (Shown.Of(part.label) + (keep ? " — on your shelf at home" : " — home in the trunk")));
             }) : null);
             float l = -w * 0.5f, cy = -(h - 50f) * 0.5f;
             string money = MenuKit.Money(price), grade = Junkyard.GradeWord(part.grade).ToUpperInvariant();
             float pw = Mathf.Ceil(EvTextW(money, 24, true) * EvSq) + 4f, gw = CdPillW(grade);
             EvLine(money, 24, l + w - 12f - pw, cy, pw, 26f, usable ? MenuKit.Accent : MenuKit.Bad, TextAnchor.MiddleRight, true, b.transform, 0.9f);
             CdPill(b.transform, grade, l + w - 24f - pw, cy - 1f, part.grade >= 70 ? StGoodBg : part.grade >= 40 ? StWaitBg : StNoneBg, 24f);
-            EvLine((held ? "HELD FOR YOU: " : "") + part.label, 22, l + 12f, cy, w - pw - gw - 48f, 26f, held ? MenuKit.Good : usable ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, b.transform);
-            string what = full ? "YOUR SHELF IS FULL" : keep ? "A SPARE: " + (q.blockedReason ?? "no car") : (q.effect ?? part.label) + ", " + q.days + "D TO FIT";
+            EvLine((held ? "HELD FOR YOU: " : "") + Shown.Of(part.label), 22, l + 12f, cy, w - pw - gw - 48f, 26f, held ? MenuKit.Good : usable ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, b.transform);
+            string what = full ? "YOUR SHELF IS FULL" : keep ? "A SPARE: " + (q.blockedReason ?? "no car") : (q.effect ?? Shown.Of(part.label)) + ", " + q.days + "D TO FIT";
             string tail = (q.risk > 0 ? "RISK " + q.risk + "%  ·  " : "") + (left == 0 ? "LAST DAY" : left + "D LEFT");
             string donor = "  ·  " + part.donorHint;
             float tw = Mathf.Ceil(EvTextW(tail, 20, false) * 0.86f) + 4f, dw = w - 36f - tw;

@@ -103,7 +103,7 @@ namespace PSXRacing.LifeSim
             {
                 if (p == null || p.carId != car.id) continue;
                 if (jobs++ > 0) continue;
-                bits.Add((p.venue > CarWhere.VenueDiy ? "AT " + CarWhere.ShopNameOf(p.venue) : "IN YOUR GARAGE") + ": " + p.label.ToUpperInvariant() +
+                bits.Add((p.venue > CarWhere.VenueDiy ? "AT " + CarWhere.ShopNameOf(p.venue) : "IN YOUR GARAGE") + ": " + Shown.Of(p.label).ToUpperInvariant() +
                          ", READY " + CarWhere.WhenLabel(S, p.readyDay, p.readySlot));
                 ink = MenuKit.Accent;
             }

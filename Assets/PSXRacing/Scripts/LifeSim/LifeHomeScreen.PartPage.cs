@@ -275,11 +275,11 @@ namespace PSXRacing.LifeSim
                 ways.Add(new PartWay
                 {
                     how = 2, icon = "shelf", title = "OFF YOUR SHELF", price = "FREE",
-                    line1 = Junkyard.GradeWord(spare.grade).ToUpperInvariant() + ": " + spare.label.ToUpperInvariant(),
+                    line1 = Junkyard.GradeWord(spare.grade).ToUpperInvariant() + ": " + Shown.Of(spare.label).ToUpperInvariant(),
                     line2 = days + "  ·  THE CAR STAYS HOME",
                     no = sp.ok ? null : PsUpper(sp.reason ?? "not now"),
                     button = "FIT THE SPARE", under = "No charge. Ready in " + days.ToLowerInvariant() + ".",
-                    go = () => PsOrdered(Spares.Fit(S, car, cap, false, Spares.Use.Upgrade), cap.label + " (spare) going on"),
+                    go = () => PsOrdered(Spares.Fit(S, car, cap, false, Spares.Use.Upgrade), Shown.Of(cap.label) + " (spare) going on"),
                 });
             }
             ways.Add(new PartWay
