@@ -226,8 +226,11 @@ namespace PSXRacing.City
                 if (skylineBuild) { DfFar(poly, y0, top); DeckKitStats.far++; return true; }
                 GfData(map); DfData(map);
                 int n0 = poly.Count, doorWall = DfDoorWall(poly, b, out float doorAt);
-                for (int i = 0; i < n0; i++)
+                // (the entrance's wall first: where the ground there stands too high for one, the next wall round may have it)
+                dfDoorMade = false;
+                for (int j = 0; j < n0; j++)
                 {
+                    int i = (Mathf.Max(0, doorWall) + j) % n0;
                     Vector2 a = poly[i], c = poly[(i + 1) % n0];
                     float len = Vector2.Distance(a, c);
                     if (len < 0.05f) continue;
@@ -235,7 +238,8 @@ namespace PSXRacing.City
                     bool convexB = CornerKind(a, c, poly[(i + 2) % n0]) == 1;
                     // (the wall before this one lays the corner's sill, soffit and cap)
                     dfCornerA = CornerKind(poly[(i + n0 - 1) % n0], a, c) == 1 && Vector2.Distance(poly[(i + n0 - 1) % n0], a) >= 1.6f;
-                    DfWall(y0, top, convexB, i == doorWall, doorAt);
+                    bool want = i == doorWall || (!dfDoorMade && len >= DeckDoorW + 1.6f && gfMap.FootprintClear((a + c) * 0.5f + gfN * 4f, 3f));
+                    DfWall(y0, top, convexB, want, i == doorWall ? doorAt : len * 0.5f);
                 }
                 DfRoof(poly, b);
                 DeckKitStats.decks++;
@@ -246,6 +250,8 @@ namespace PSXRacing.City
                 Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; gfDarkUv = false; gfV0 = keepV0;
             }
         }
+
+        static bool dfDoorMade;
 
         /// <summary>The wall with the entrance and where on it: a mapped driveway's, else the longest wall on a street, else on open ground.</summary>
         static int DfDoorWall(List<Vector2> poly, int b, out float at)
@@ -453,7 +459,7 @@ namespace PSXRacing.City
             var lampAt = GP(dm, -0.8f, yHead - 0.08f);
             gfTm.lamps.Add(new Lamp { foot = new Vector3(lampAt.x, gy, lampAt.z), head = lampAt, height = yHead - 0.08f - gy, kind = LampDeck, breakaway = true });
             GfBlade(d1 + DeckColW * 0.5f + 0.2f, gy + 3.4f, "PARK", DarkRed, true);
-            DeckKitStats.mouths++;
+            DeckKitStats.mouths++; dfDoorMade = true;
         }
 
         /// <summary>A lawn before the entrance: a concrete drive over it to the first pavement straight ahead (a walk, a lot, the street), if there is one near.</summary>
