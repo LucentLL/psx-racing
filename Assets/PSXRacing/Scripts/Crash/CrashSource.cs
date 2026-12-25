@@ -128,9 +128,9 @@ namespace PSXRacing
         static readonly HashSet<string> fits = new HashSet<string>
         {
             "gtr_97", "sedan_98", "coupe_88", "fastback_96", "viper_gts",
-            "charger_70", "gt_liftback_97", "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "civic_eg", "gtr_89", "gtr_99", "coupe_97",
+            "charger_70", "gt_liftback_97", "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "civic_eg", "gtr_89", "gtr_99",
             "rally_coupe_98", "rally_sedan_99", "liftback_95", "flatsix_coupe", "flatsix_coupe_87",
-            "fixed_roof_99", "roadster_99", "gt_liftback_88", "coupe_03", "pony_fastback_69", "gt_hardtop_73",
+            "fixed_roof_99", "pony_fastback_69", "gt_hardtop_73",
             "lux_coupe_97", "pony_coupe_67", "coupe_99", "longnose_71", "hatch_76",
             "test5a_popup", "test5b_nose",      // (the converter's own test bodies, in no catalog)
         };
