@@ -64,14 +64,18 @@ namespace PSXRacing.EditorTools
                 var def = Paint.DefFor(spec);
                 int factory = Paint.FactorySkin(spec, def);
                 s.money = 500000;
-                // a shop takes an order at its counter only: stand in the paint shop
+                // a shop takes an order at its counter only: stand in the paint shop, the car too
                 HomeCalls.TaxiVisitOrd = Duty.NowOrd(s);
-                foreach (var pl in Places.Listed(s)) if (CarWhere.VenueOfKind(pl.kind) == CarWhere.VenuePaint) { HomeCalls.TaxiPlaceId = pl.id; break; }
+                foreach (var pl in Places.Listed(s)) if (CarWhere.VenueOfKind(pl.kind) == CarWhere.VenuePaint) { HomeCalls.TaxiPlaceId = pl.id; car.standAt = pl.id; break; }
                 Check(CarWhere.CounterRefusal(s, car, CarWhere.VenuePaint) == null, "at the paint shop's counter", CarWhere.CounterRefusal(s, car, CarWhere.VenuePaint));
                 PaintMix.On = false;
                 Check(Paint.Respray(s, car, mix) != null, "row off: a mix cannot be booked");
                 PaintMix.On = true;
                 Check(Paint.SkinFor(car, spec, def) == factory, "row on: a car never resprayed keeps its factory livery");
+                // the price: the same car, the same morning, once in a ready-made colour and once in a mixed one
+                string bill = JsonUtility.ToJson(s); int Paid(int skin) { var t = JsonUtility.FromJson<LifeState>(bill); int had = t.money; return Paint.Respray(t, t.FindCar(car.id), skin) == null ? had - t.money : -1; }
+                int ready = System.Array.FindIndex(def.skinNames, x => x.Contains("_blue_")), a1 = Paid(ready), a2 = Paid(mix), a3 = Paid(PaintMix.FromSliders(0f, 0f, 0f));
+                Check(a1 > 0 && a2 == a1 && a3 == a1, "a mixed colour costs what a ready-made one costs", $"${a1} ready-made, ${a2} and ${a3} mixed");
                 string err = Paint.Respray(s, car, mix);
                 Check(err == null, "row on: a mix is booked", err);
                 Check(Paint.InBooth(s, car) != null && Paint.InBooth(s, car).paintSkin == PaintMix.SaveName(mix), "the job carries the colour", Paint.InBooth(s, car)?.paintSkin);
