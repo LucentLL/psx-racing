@@ -430,22 +430,23 @@ namespace PSXRacing.EditorTools
                     }
                 }
 
-                bool noMirror = false, rooms = false; Texture mass = null;
+                bool noMirror = false, rooms = false, keep = false; Texture mass = null;
                 void At(int hour)
                 {
                     RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = (int)Weather.Clear; TimeOfDay.Apply(hour, sun);
                     var g = Object.FindAnyObjectByType<PSXGlobals>(); if (g != null) g.Apply();
                     NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UptownFacades.Sync();
-                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f);
+                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f); Shader.SetGlobalFloat("_UptownOldArt", keep ? 1f : 0f);
+                    if (Env("RELIEF", "") != "") Shader.SetGlobalFloat("_PSXHDFrame", Env("RELIEF", "") == "1" ? 1f : 0f);   // (street5-1225's cure of the mirrored relief, where the shader has it)
                     if (mass != null) Shader.SetGlobalTexture("_UptownMass", noMirror ? Texture2D.blackTexture : mass);   // (no box in it: every pane keeps its own look)
                 }
-                // PSX_UP_PASSES = "spots@hours@states;.." one after the other in one start; a state "nomirror" = new without the traced neighbors in the panes, "rooms" = new with a ceiling line in the lit offices
+                // PSX_UP_PASSES = "spots@hours@states;.." one after the other in one start; a state "nomirror" = new without the traced neighbors in the panes, "rooms" = new with a ceiling line in the lit offices, "keep" = new light and glass over today's wall art
                 string passes = Env("PASSES", ""); if (passes.Length == 0) passes = Env("SPOTS", "") + "@" + Env("HOURS", "noon,night") + "@" + Env("STATES", "new,old"); string stoodUp = "";
                 foreach (var (pass, state) in passes.Split(';').SelectMany(x => { var q = x.Split('@'); return q[2].Split(',').Select(st => (q, st)); }))
                 {
                     only = pass[0].Split(',').Where(x => x.Length > 0).ToArray(); hours = pass[1].Split(','); Say($"pass {string.Join("@", pass)}: {state}");
                     places = only.Length == 0 ? every : only.SelectMany(Ids).Select(id => every.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
-                    bool fresh = state != "old"; noMirror = state == "nomirror"; rooms = state == "rooms"; string folder = Env(state == "out" ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state == "out" ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
+                    bool fresh = state != "old"; noMirror = state == "nomirror"; rooms = state == "rooms"; keep = state == "keep"; string folder = Env(state == "out" ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state == "out" ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
                     int Have() => folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "t*_*.bin").Length : 0;
                     while (Have() < all && wait.Elapsed.TotalMinutes < 12) System.Threading.Thread.Sleep(2000);   // (they may still be building beside this run)
                     if (Have() < all) throw new System.Exception($"{Have()} of {all} tiles in {folder}"); if (wait.Elapsed.TotalSeconds > 1) System.Threading.Thread.Sleep(3000);

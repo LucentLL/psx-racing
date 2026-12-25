@@ -66,14 +66,14 @@ float3 CltPane(float3 col,float host,float2 bay,float2 fp,float h,float day,floa
     if(host==2) tint=float3(0.74,0.96,1.23);
     if(host==6) tint=float3(1.19,0.88,0.76);
     if(host==7) tint=float3(0.66,1.12,1.05);
-    float slat=smoothstep(0.27,0.30,suite)*(1.0-smoothstep(0.47,0.49,suite));
+    float slat=smoothstep(0.27,0.29,suite)*(1.0-smoothstep(0.34,0.36,suite));   // (uptown-1224: a fifth of all panes had a tan blind down, confetti on a glass wall; now one in twelve, and gray)
     float shade=slat*smoothstep(0.18+0.47*tilt,0.22+0.47*tilt,cell.y);
     float seal=1.0-smoothstep(0.012,0.045+fp.x,min(cell.x,1.0-cell.x));
     float head=1.0-smoothstep(0.01,0.045+fp.y,abs(cell.y-0.79));
     float stain=CltHash(float2(floor(bay.x*11.0),floor(h*0.11)));
     float run=pow(1.0-cell.y,3.0)*stain;
     col*=tint*(1.09+nearK*(0.35*(tilt-0.5)+0.29*(suite-0.5)-0.26*run));
-    col=lerp(col,float3(0.20,0.183,0.142)*day+0.004,shade*nearK*0.56);
+    col=lerp(col,float3(0.150,0.150,0.142)*day+0.004,shade*nearK*0.50);
     col*=1.0-nearK*(0.54*seal+0.27*head);
     col+=day*nearK*(0.012*run+0.023*head+0.006*seal);
     return col;

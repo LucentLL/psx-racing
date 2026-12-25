@@ -604,6 +604,7 @@ Shader "PSX/Lit"
                     #define UPTOWN_SAMPLER sampler_UptownColour
                 #endif
                 float _UptownOn;
+                float _UptownOldArt;   // (1, for the pictures: the city's own wall art under the new glass and light)
                 float _UptownRooms;   // (0: the lit panes as Codex drew them; 1: a ceiling line over a dim room, each pane its own)
                 #include "UptownDistrict.cginc"
                 // the nine towers' columns, by tower
@@ -3004,6 +3005,7 @@ Shader "PSX/Lit"
                 }
                 float district = _UptownOn > 0.5 && hostID > 0.5 && facMetal < 0.5 ? 1.0 : 0.0;
                 float wallSlice = tower > 0.5 ? tower : district*CLT_COL[(int)clamp(facCol,0.0,15.0)];
+                wallSlice *= 1.0-step(0.5,_UptownOldArt);
               #endif
                 float facFlood = facLed - 4.0 * step(3.5, facLed);
                 // (BLDGCLT 12-23) a home, dark and "metal" at once: a plant's steel window (CityMeshes.LgSteel), lit whole or not at all
@@ -5046,7 +5048,8 @@ Shader "PSX/Lit"
                     [branch] if (district > 0.5 && glass > 0.02)
                     {
                         float dayK = FacDay();
-                        float3 ray = reflect(-V,normalize(lerp(Ngeo,Np,0.14)));
+                        // (the pane's own tilt only: with the wall's relief in it the mirrored windows were frayed at every edge)
+                        float3 ray = reflect(-V,normalize(Ngeo+0.14*(Np-N)));
                         float h = max(facYF,0.0)*WIN_STOREY_M;
                         if(eyeDist<CLT_MIRROR_M) glassCol=CltMirror(glassCol,hostID,i.wpos.xz,h,ray,eyeDist,dayK,
                             saturate(_PSXWinOccupancy.x/WIN_OCC_NIGHT));
