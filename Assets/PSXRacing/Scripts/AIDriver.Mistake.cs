@@ -50,10 +50,15 @@ namespace PSXRacing
                 if (InJunctionZone || trafficBrake > 0f || throttleLift > 0.3f || Retired) return false;
                 int bend = path.Wrap(nearestIdx + Mathf.RoundToInt(bendAtM / Mathf.Max(path.spacing, 0.1f)));
                 if (path.Routed && path.junction[bend]) return false;
+                // only from just before its braking point: a car already slowing for the bend has missed nothing, and one far
+                // from it would take the lesser bends on the way flat out too
+                float arrive = bendSpeed * Random.Range(ErrArriveMin, ErrArriveMax);
+                float room = bendAtM - ErrNeed(speed, arrive);
+                if (arrive > speed - 2f || room < 0.3f * speed || room > 1.6f * speed) return false;
                 if (!ErrorIsFair(rm, bend)) return false;
                 errPhase = ErrPhase.Late; errPhaseT0 = errT0 = Time.time;
                 errBend = bend; errGood = bendSpeed; errFrom = speed;
-                errArrive = bendSpeed * Random.Range(ErrArriveMin, ErrArriveMax);
+                errArrive = arrive;
                 errOwe = Random.Range(ErrOweMin, ErrOweMax); errLost = 0f; errWide = 0f;
                 errDamage0 = responder.DamageScore; errHits0 = responder.HardHits;
                 mistakeAt = -1f; Errors++;
@@ -68,9 +73,12 @@ namespace PSXRacing
                 {
                     // on the gas past the point where it should have braked, to where all of the brakes still make the bend's
                     // speed and a share more
-                    float full = Mathf.Max(AIGrip.BrakeDecel(car, speed) + 9.81f * Mathf.Clamp(transform.forward.y, -0.2f, 0.2f), 3f);
-                    float need = (speed * speed - errArrive * errArrive) / (2f * full);
-                    if (dBend > need && speed > errArrive && Time.time - errPhaseT0 < 6f) { throttle = 1f; brake = 0f; return true; }
+                    if (dBend > ErrNeed(speed, errArrive) && speed > errArrive && Time.time - errPhaseT0 < 6f)
+                    {
+                        // (no faster than it was going)
+                        throttle = speed < errFrom * 1.05f ? 1f : 0.2f; brake = 0f;
+                        return true;
+                    }
                     errPhase = ErrPhase.Slide; errPhaseT0 = Time.time;
                     break;
                 }
@@ -102,6 +110,13 @@ namespace PSXRacing
                 if (speed > want + 3f) brake = Mathf.Max(brake, 0.35f);
             }
             return true;
+        }
+
+        /// <summary>Metres all of the brakes need from one speed to the other here, up or down the hill.</summary>
+        float ErrNeed(float from, float to)
+        {
+            float full = Mathf.Max(AIGrip.BrakeDecel(car, from) + 9.81f * Mathf.Clamp(transform.forward.y, -0.2f, 0.2f), 3f);
+            return Mathf.Max(from * from - to * to, 0f) / (2f * full);
         }
 
         void ErrorDone(string how)
