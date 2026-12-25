@@ -152,8 +152,7 @@ namespace PSXRacing
             if (look.Now.bags == 0 && look.bagsPlaced > 0) look.TakeBagsBack();
             if ((DamageGlass.On ? DamageGlass.Level(look.Now.panes.x) == 0 : look.Now.roof <= 0f) && look.crack != null)
             {
-                DestroyNow(look.crack);
-                look.crack = null;
+                look.DropCrack();
                 look.crackLevel = 0;
             }
             if (look.Now.radStage == 0 && look.steam != null)
@@ -272,6 +271,7 @@ namespace PSXRacing
             // or stall), and what no longer stands (a bag, the windscreen's break) is taken back.
             float upTo = float.PositiveInfinity;
             bool inReplay = ReplayInTime && RaceReplay.DriveClock(out upTo);
+            if (crackWait && paneCi != null && paneCi.Current.scale > 0f) { crackWait = false; nextRead = nextCrackTry = 0f; }   // the cockpit was opened: its crack at once
             if (!inReplay) upTo = float.PositiveInfinity;
             if (inReplay != wasInReplay) { wasInReplay = inReplay; nextRead = 0f; }
             int shape = (ledger != null ? ledger.ShapeVersion : 0) + CrashShape.Flips * 1000;   // DAMAGE-1224: a new dent shows at once
@@ -295,7 +295,7 @@ namespace PSXRacing
                 {
                     // round 2: the windscreen's own break, where it was struck
                     int lvl = DamageGlass.Level(Now.panes.x);
-                    if (lvl != crackLevel) PlaceBreak(lvl);
+                    if (lvl != crackLevel || lvl > 0 && CrackLost) PlaceBreak(lvl);
                     // round 3: the side and rear glass from the seat too
                     CockpitPanes();
                 }
@@ -558,32 +558,8 @@ namespace PSXRacing
         {
             if (Time.time < nextCrackTry) return;
             nextCrackTry = Time.time + 0.5f;
-            var ci = car.GetComponentInChildren<CockpitInterior>(true);
-            var smoke = car.GetComponent<TireSmoke>();
-            if (ci == null || smoke == null || smoke.material == null) return;
-            Renderer screen = null;
-            foreach (var r in ci.GetComponentsInChildren<Renderer>(true))
-                if (r.sharedMaterial != null && r.sharedMaterial.name == "Cockpit_Glass_windshield") { screen = r; break; }
-            var mf = screen != null ? screen.GetComponent<MeshFilter>() : null;
-            if (mf == null || mf.sharedMesh == null) return;
+            if (!CrackPane(1, out var ci, out var smoke, out var vs, out var toWorld, out var n, out var centre)) return;
             var ct = car.transform;
-            var vs = mf.sharedMesh.vertices;
-            var ts = mf.sharedMesh.triangles;
-            Vector3 nSum = Vector3.zero, cSum = Vector3.zero;
-            float aSum = 0f;
-            for (int i = 0; i + 2 < ts.Length; i += 3)
-            {
-                Vector3 a = screen.transform.TransformPoint(vs[ts[i]]), b = screen.transform.TransformPoint(vs[ts[i + 1]]),
-                        c = screen.transform.TransformPoint(vs[ts[i + 2]]);
-                Vector3 x = Vector3.Cross(b - a, c - a);
-                if (Vector3.Dot(x, ct.forward) > 0f) x = -x;           // every face toward the cabin
-                float area = x.magnitude * 0.5f;
-                nSum += x;
-                cSum += (a + b + c) / 3f * area;
-                aSum += area;
-            }
-            if (aSum < 1e-4f) return;
-            Vector3 n = nSum.normalized, centre = cSum / aSum;
             Vector3 up = Vector3.ProjectOnPlane(ct.up, n).normalized;
             Vector3 side = Vector3.Cross(up, n).normalized;
             float hub = ct.InverseTransformPoint(ci.WheelTransform != null ? ci.WheelTransform.position : centre).x;
@@ -609,6 +585,74 @@ namespace PSXRacing
 
         int crackLevel;
 
+        // crackglass143: the cockpit a crack waits for, the one it stands in (and how that was fitted), the one it cannot stand in
+        bool crackWait;
+        CockpitInterior crackNo;
+        int crackNoLevel;
+        Vector3 crackEye, crackScale;
+
+        /// <summary>
+        /// crackglass143: the windscreen a crack is laid on, in the world: its corners, its normal toward the cabin and
+        /// its middle. From the arrays the model file gave (CockpitModel.Part.points, tris): the player keeps no readable
+        /// copy of the mesh, which answered with nothing and two error lines, so no crack was ever seen from the seat.
+        /// False: the cockpit is not here yet or not fitted to this car yet (its glass still stands about a metre off; the crack is
+        /// laid as soon as it is), or it cannot take one - said once and never tried again in this cockpit at this level.
+        /// </summary>
+        bool CrackPane(int level, out CockpitInterior ci, out TireSmoke smoke, out Vector3[] vs, out Matrix4x4 toWorld, out Vector3 n, out Vector3 centre)
+        {
+            smoke = null; vs = null; toWorld = Matrix4x4.identity; n = centre = Vector3.zero;
+            ci = Cockpit();
+            crackWait = ci == null || ci.Current.scale <= 0f;
+            if (crackWait || crackNo == ci && crackNoLevel == level) return false;
+            smoke = car.GetComponent<TireSmoke>();
+            var pane = ci.ScreenPart(out var at);
+            if (smoke != null && smoke.material != null && pane != null && at != null)
+            {
+                vs = pane.points; toWorld = at.localToWorldMatrix;
+                if (PanePlane(vs, pane.tris, toWorld, car.transform.forward, out n, out centre))
+                {
+                    crackEye = ci.Current.eye; crackScale = ci.Model.localScale;
+                    return true;
+                }
+            }
+            if (crackNo != ci) Debug.LogWarning("[Damage] no crack from the seat: " + (smoke == null || smoke.material == null ? "no material to draw it with" : "the cockpit's windscreen has no shape"));
+            crackNo = ci; crackNoLevel = level;
+            return false;
+        }
+
+        /// <summary>A pane's middle and its normal toward the cabin, by area over its triangles.</summary>
+        public static bool PanePlane(Vector3[] vs, int[] ts, Matrix4x4 toWorld, Vector3 forward, out Vector3 n, out Vector3 centre)
+        {
+            Vector3 nSum = Vector3.zero, cSum = Vector3.zero;
+            float aSum = 0f;
+            for (int i = 0; vs != null && ts != null && i + 2 < ts.Length; i += 3)
+            {
+                Vector3 a = toWorld.MultiplyPoint3x4(vs[ts[i]]), b = toWorld.MultiplyPoint3x4(vs[ts[i + 1]]), c = toWorld.MultiplyPoint3x4(vs[ts[i + 2]]);
+                Vector3 x = Vector3.Cross(b - a, c - a);
+                if (Vector3.Dot(x, forward) > 0f) x = -x;           // every face toward the cabin
+                float area = x.magnitude * 0.5f;
+                nSum += x;
+                cSum += (a + b + c) / 3f * area;
+                aSum += area;
+            }
+            n = nSum.normalized; centre = aSum >= 1e-4f ? cSum / aSum : Vector3.zero;
+            return aSum >= 1e-4f;
+        }
+
+        /// <summary>The break went with a cockpit built anew, or its cockpit was fitted to another body since.</summary>
+        bool CrackLost => crack == null || paneCi != null && paneCi.Model != null && (paneCi.Current.eye != crackEye || paneCi.Model.localScale != crackScale);
+
+        /// <summary>The break off the glass, with what was made for it (its picture is a megabyte).</summary>
+        void DropCrack()
+        {
+            if (crack == null) return;
+            var r = crack.GetComponent<MeshRenderer>(); var f = crack.GetComponent<MeshFilter>();
+            if (f != null) DestroyNow(f.sharedMesh);
+            var m = r != null ? r.sharedMaterial : null;
+            if (m != null) { if (m.mainTexture != crackTex) DestroyNow(m.mainTexture); DestroyNow(m); }
+            DestroyNow(crack); crack = null;
+        }
+
         /// <summary>
         /// Damage round 2: the windscreen's break from the seat - a chip, a
         /// crack or a web (DamageGlass.CockpitTexture), on the pane's own plane
@@ -619,40 +663,16 @@ namespace PSXRacing
         {
             if (Time.time < nextCrackTry) return;
             nextCrackTry = Time.time + 0.5f;
-            if (crack != null) { DestroyNow(crack); crack = null; }
+            DropCrack();
             if (level <= 0) { crackLevel = 0; return; }
-            var ci = car.GetComponentInChildren<CockpitInterior>(true);
-            var smoke = car.GetComponent<TireSmoke>();
-            if (ci == null || smoke == null || smoke.material == null) return;
-            Renderer screen = null;
-            foreach (var r in ci.GetComponentsInChildren<Renderer>(true))
-                if (r.sharedMaterial != null && r.sharedMaterial.name == "Cockpit_Glass_windshield") { screen = r; break; }
-            var mf = screen != null ? screen.GetComponent<MeshFilter>() : null;
-            if (mf == null || mf.sharedMesh == null) return;
+            if (!CrackPane(level, out var ci, out var smoke, out var vs, out var toWorld, out var n, out var centre)) return;
             var ct = car.transform;
-            var vs = mf.sharedMesh.vertices;
-            var ts = mf.sharedMesh.triangles;
-            Vector3 nSum = Vector3.zero, cSum = Vector3.zero;
-            float aSum = 0f;
-            for (int i = 0; i + 2 < ts.Length; i += 3)
-            {
-                Vector3 a = screen.transform.TransformPoint(vs[ts[i]]), b = screen.transform.TransformPoint(vs[ts[i + 1]]),
-                        c = screen.transform.TransformPoint(vs[ts[i + 2]]);
-                Vector3 x = Vector3.Cross(b - a, c - a);
-                if (Vector3.Dot(x, ct.forward) > 0f) x = -x;           // every face toward the cabin
-                float area = x.magnitude * 0.5f;
-                nSum += x;
-                cSum += (a + b + c) / 3f * area;
-                aSum += area;
-            }
-            if (aSum < 1e-4f) return;
-            Vector3 n = nSum.normalized, centre = cSum / aSum;
             Vector3 up = Vector3.ProjectOnPlane(ct.up, n).normalized;
             Vector3 right = Vector3.ProjectOnPlane(ct.right, n).normalized;
             float minU = float.PositiveInfinity, maxU = float.NegativeInfinity, maxR = 0f;
             foreach (var v in vs)
             {
-                Vector3 w = screen.transform.TransformPoint(v) - centre;
+                Vector3 w = toWorld.MultiplyPoint3x4(v) - centre;
                 float u = Vector3.Dot(w, up);
                 minU = Mathf.Min(minU, u); maxU = Mathf.Max(maxU, u);
                 maxR = Mathf.Max(maxR, Mathf.Abs(Vector3.Dot(w, right)));
@@ -704,17 +724,23 @@ namespace PSXRacing
         /// </summary>
         void CockpitPanes()
         {
-            if (paneCi == null || paneCi.transform.parent == null || !paneCi.transform.IsChildOf(car.transform))
-            {
-                paneCi = car.GetComponentInChildren<CockpitInterior>(true);
-                panePushed.x = -1f;
-            }
-            if (paneCi == null) return;
+            if (Cockpit() == null) return;
             if (panePushed == Now.panes) return;
             panePushed = Now.panes;
             paneCi.SetPaneBreaks(DamageGlass.CockpitPane(Now.panes.z, Now.hitL, false),
                                  DamageGlass.CockpitPane(Now.panes.w, Now.hitT, false),
                                  DamageGlass.CockpitPane(Now.panes.y, Now.hitX, true));
+        }
+
+        /// <summary>This car's cockpit, looked for only while there is none.</summary>
+        CockpitInterior Cockpit()
+        {
+            if (paneCi == null || paneCi.transform.parent == null || !paneCi.transform.IsChildOf(car.transform))
+            {
+                paneCi = car.GetComponentInChildren<CockpitInterior>(true);
+                panePushed.x = -1f;
+            }
+            return paneCi;
         }
 
         /// <summary>The cockpit's windscreen break, as placed (tests and the picture tools).</summary>
