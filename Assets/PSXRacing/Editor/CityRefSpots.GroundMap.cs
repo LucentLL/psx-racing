@@ -75,7 +75,7 @@ namespace PSXRacing.EditorTools
                         if (done % 50 == 0) File.WriteAllText(Path.Combine(dir, $"gm_{tag}_{k}.txt"), log + $"{done} tiles after {clock.Elapsed.TotalSeconds:0} s\n");
                     }
                 }
-                log.AppendLine(CityMeshes.G3Stats.Line()); log.AppendLine(CityMeshes.G4Stats.Line()); log.AppendLine($"seal {(CityMeshes.SealOn ? "ON" : "off")}: {CityMeshes.sealCorners} corners on {CityMeshes.sealSides} sides; lawn off walks {(CityMeshes.LawnWalkOn ? "ON" : "off")}: {CityMeshes.lawnWalkCut} lawn faces cut, {CityMeshes.lawnWalkM2:0} m2");
+                log.AppendLine(CityMeshes.G3Stats.Line()); log.AppendLine(CityMeshes.G4Stats.Line()); log.AppendLine($"seal {(CityMeshes.SealOn ? "ON" : "off")}: {CityMeshes.sealCorners} corners on {CityMeshes.sealSides} sides; lawn off walks {(CityMeshes.LawnWalkOn ? "ON" : "off")}: {CityMeshes.lawnWalkCut} lawn faces cut, {CityMeshes.lawnWalkM2:0} m2"); { double tk = 1.0 / System.Diagnostics.Stopwatch.Frequency; log.AppendLine($"time: scraps {CityMeshes.G4Stats.ticks * tk:0.0} s, lawn off walks {CityMeshes.lawnWalkTicks * tk:0.0} s, seal {CityMeshes.sealTicks * tk:0.0} s"); }
                 log.AppendLine($"DONE {done} tiles after {clock.Elapsed.TotalSeconds:0} s");
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }

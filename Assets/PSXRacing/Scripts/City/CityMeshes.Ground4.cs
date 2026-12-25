@@ -21,7 +21,7 @@ namespace PSXRacing.City
 
         public static class G4Stats
         {
-            public static int scraps, pads, led; public static float scrapM2, padM2;
+            public static int scraps, pads, led; public static float scrapM2, padM2; public static long ticks;
             public static void Reset() { scraps = pads = led = 0; scrapM2 = padM2 = 0f; }
             public static string Line() => $"ground4 {(Ground4On ? "ON" : "off")}: {scraps} scraps of lots not laid ({scrapM2:0} m2), {pads} loose walks and pads not laid ({padM2:0} m2), {led} private walks led on to the street's walk";
         }
@@ -109,7 +109,7 @@ namespace PSXRacing.City
             r = null; var L = map.lots[li];
             // (the driveways are GROUND3's; the fuel stations' forecourts are drawn by hand)
             bool station = map.stationLotsFrom >= 0 && li >= map.stationLotsFrom && (map.surveyLotsFrom < 0 || li < map.surveyLotsFrom);
-            if (L.survey != 2 && !station && L.ring != null && L.ring.Length >= 3) r = G4Find(map, li, L);
+            long c0 = System.Diagnostics.Stopwatch.GetTimestamp(); if (L.survey != 2 && !station && L.ring != null && L.ring.Length >= 3) r = G4Find(map, li, L); G4Stats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - c0;
             g4[li] = r; return r;
         }
 

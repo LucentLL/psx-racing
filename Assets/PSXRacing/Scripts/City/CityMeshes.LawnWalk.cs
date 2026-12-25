@@ -15,7 +15,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool LawnWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LAWNWALK") == "1";
-        public static int lawnWalkCut; public static float lawnWalkM2;
+        public static int lawnWalkCut; public static float lawnWalkM2; public static long lawnWalkTicks;
         const float LwCell = 4f, LwLowM = 0.002f, LwHighM = 0.40f; const int LwGrid = 80, LwPad = 8;
         static readonly List<(Vector3 a, Vector3 b, Vector3 c)> lwTri = new List<(Vector3, Vector3, Vector3)>(4096); static List<int>[] lwAt;
         static readonly List<List<Vector2>> lwPieces = new List<List<Vector2>>(16), lwNext = new List<List<Vector2>>(16);
@@ -62,7 +62,7 @@ namespace PSXRacing.City
                     for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) lwAt[z * LwGrid + x].Add(id);
                 }
             }
-            if (lwTri.Count == 0) return;
+            if (lwTri.Count == 0) return; long c0 = System.Diagnostics.Stopwatch.GetTimestamp();
             int tn = g.t.Count; var keep = new List<int>(tn); bool any = false;
             for (int i = t0; i + 2 < tn; i += 3)
             {
@@ -140,7 +140,7 @@ namespace PSXRacing.City
                 if (!cut) { keep.Add(i0); keep.Add(i1); keep.Add(i2); }
             }
             if (any) { g.t.RemoveRange(t0, tn - t0); g.t.AddRange(keep); }
-            lwPieces.Clear(); lwNext.Clear(); lwSeen.Clear(); lwTri.Clear();
+            lwPieces.Clear(); lwNext.Clear(); lwSeen.Clear(); lwTri.Clear(); lawnWalkTicks += System.Diagnostics.Stopwatch.GetTimestamp() - c0;
         }
     }
 }

@@ -17,7 +17,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool SealOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SEAL") == "1";
-        public static int sealCorners, sealSides;
+        public static int sealCorners, sealSides; public static long sealTicks;
         const float SealCell = 1f, SealOnM = 0.004f, SealEndM = 0.004f, SealY = 0.012f; const int SealGrid = 288, SealPad = 16;
 
         struct SealSide { public int bk, tri, k; }
@@ -47,7 +47,7 @@ namespace PSXRacing.City
         }
 
         /// <summary>The tile's ground and road sheets, their open sides given every corner that lies on them.</summary>
-        static void SealGround() { for (int round = 0; round < 2; round++) { int was = sealCorners; SealRound(); if (sealCorners == was) break; } }
+        static void SealGround() { long c0 = System.Diagnostics.Stopwatch.GetTimestamp(); for (int round = 0; round < 2; round++) { int was = sealCorners; SealRound(); if (sealCorners == was) break; } sealTicks += System.Diagnostics.Stopwatch.GetTimestamp() - c0; }
         static void SealRound()
         {
             sealBk.Clear(); sealId.Clear(); sealP.Clear(); sealNext.Clear(); sealEdge.Clear(); sealTris.Clear();

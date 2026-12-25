@@ -554,7 +554,7 @@ namespace PSXRacing.City
             for (int q = -1; q <= 1; q++)
             {
                 double a = q * m.hw; ModelEdge(m, a, out _, out double y); double dy = LandAt(m, a, D) - y, s1 = (LandAt(m, a, D + 0.6) - LandAt(m, a, D - 0.6)) / 1.2;
-                if (line) { double e = EaseM(D); p = Math.Max(p, Math.Abs((dy - 0.5 * s1 * e) / (D - e))); }
+                if (line) { double e = EaseM(D); p = Math.Max(p, Math.Max(Math.Abs(s1), Math.Abs((dy - 0.5 * s1 * e) / (D - e)))); }   // (the land's slope it ends on counts too: not on into the next bank)
                 else for (int k = 1; k < 8; k++) { double x = k / 8.0; p = Math.Max(p, Math.Abs(2 * (3 * dy - s1 * D) * x + 3 * (s1 * D - 2 * dy) * x * x) / D); }
             }
             return p;
