@@ -104,6 +104,13 @@ namespace PSXRacing.City
         // =====================================================================
         //  SIDING
         // =====================================================================
+        /// <summary>(bldg144-1225) SIDE SEAM, a bake-time switch, OFF: the pieces of a siding wall between its windows met the whole-width laps over and
+        /// under them edge to edge, corners against the middle of an edge: a row of pixel holes along every window head and sill, the sky through
+        /// the house (seen from the lane at 10 m, software renderer, old and new materials alike). Now every piece runs 3 mm into its
+        /// neighbors, the same texels - what the masonry walls (HmWall) do since they were made. No triangle more. PSX_CITY_SIDESEAM = 1</summary>
+        public static bool SideSeamOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SIDESEAM") == "1";
+        static float Sb2Seam => SideSeamOn ? 0.003f : 0f;
+
         /// <summary>Lap siding on the wall a..c from ya to yb, u by the plan position (so the
         /// laps' grain runs on round a corner), v from <paramref name="yRef"/> (the floor), cut at
         /// every 1.6 m so no piece crosses the atlas's edge.</summary>
@@ -121,7 +128,9 @@ namespace PSXRacing.City
                 float top = Mathf.Min(yb, yRef + (k + 1f) * Sb2SidV);
                 float v0 = Sb2SidV0 + ((y - yRef) / Sb2SidV - k) * (Sb2SidV1 - Sb2SidV0);
                 float v1 = Sb2SidV0 + ((top - yRef) / Sb2SidV - k) * (Sb2SidV1 - Sb2SidV0);
-                Sb2B.Wall(L(a, 0f, tm), L(c, 0f, tm), y, top, outward, ua, uc, Mathf.Clamp(v0, Sb2SidV0, Sb2SidV1), Mathf.Clamp(v1, Sb2SidV0, Sb2SidV1));
+                float lo = y == ya ? Sb2Seam : 0f, hi = top >= yb - 0.001f ? Sb2Seam : 0f;
+                v0 -= lo / Sb2SidV * (Sb2SidV1 - Sb2SidV0); v1 += hi / Sb2SidV * (Sb2SidV1 - Sb2SidV0);
+                Sb2B.Wall(L(a, 0f, tm), L(c, 0f, tm), y - lo, top + hi, outward, ua, uc, Mathf.Clamp(v0, Sb2SidV0, Sb2SidV1), Mathf.Clamp(v1, Sb2SidV0, Sb2SidV1));
                 y = top;
             }
         }
@@ -458,7 +467,7 @@ namespace PSXRacing.City
             {
                 float xm = bw * (i + 0.5f), x0 = xm - hw, x1 = xm + hw;
                 Bucket.Tint = tint;
-                HmPlain(tm, HmNew, a + dir * x, a + dir * x0, ws, we, n, floor, x);
+                HmPlain(tm, HmNew, a + dir * x, a + dir * x0, ws - Sb2Seam, we + Sb2Seam, n, floor, x);
                 Sb2Window(tm, a + dir * x0, a + dir * x1, ws, we, n, HmNew, floor, false);
                 // a stone sill 5 cm out, a soldier course over the head
                 var st = buckets[(int)Slot.RoofFlat];
@@ -470,7 +479,7 @@ namespace PSXRacing.City
                 x = x1;
             }
             Bucket.Tint = tint;
-            HmPlain(tm, HmNew, a + dir * x, c, ws, we, n, floor, x);
+            HmPlain(tm, HmNew, a + dir * x, c, ws - Sb2Seam, we + Sb2Seam, n, floor, x);
         }
     
         /// <summary>The pictures' helper: the church footprint (LowRise class) nearest
@@ -536,7 +545,7 @@ namespace PSXRacing.City
                 {
                     float xm = bw * (i + 0.5f), x0 = xm - hw, x1 = xm + hw;
                     Bucket.Tint = tint;
-                    HmPlain(tm, kind, a + dir * x, a + dir * x0, ws, we, n, facBase, x);
+                    HmPlain(tm, kind, a + dir * x, a + dir * x0, ws - Sb2Seam, we + Sb2Seam, n, facBase, x);
                     Sb2Window(tm, a + dir * x0, a + dir * x1, ws, we, n, kind, facBase, false);
                     var st = buckets[(int)Slot.RoofFlat];
                     Bucket.Tint = Sb2White;
@@ -547,7 +556,7 @@ namespace PSXRacing.City
                     x = x1;
                 }
                 Bucket.Tint = tint;
-                HmPlain(tm, kind, a + dir * x, c, ws, we, n, facBase, x);
+                HmPlain(tm, kind, a + dir * x, c, ws - Sb2Seam, we + Sb2Seam, n, facBase, x);
                 y = we;
             }
             Bucket.Tint = tint;
