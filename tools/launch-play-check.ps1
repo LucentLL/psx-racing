@@ -25,7 +25,7 @@ Remove-Item "$proj\PSXRacing_launch_play_check.txt" -ErrorAction SilentlyContinu
 # -NoWatch (or $env:PSX_WATCH='0') runs it hidden; -MaxMinutes raises the
 # budget (a cold sandbox imports for an hour). See tools\unity-wait.ps1.
 Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\launchplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
-    "-batchmode","-projectPath",$proj,
+    "-batchmode","-nographics","-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.LaunchPlayCheck.Run",
     "-logFile","$proj\launchplay.log","-accept-apiupdate","-job-worker-count","4") | Out-Null
 

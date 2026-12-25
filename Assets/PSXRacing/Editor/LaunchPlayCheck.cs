@@ -83,6 +83,7 @@ namespace PSXRacing.EditorTools
         }
     }
 
+    [DefaultExecutionOrder(32000)]
     public class LaunchPlayCheckRunner : MonoBehaviour
     {
         Keyboard kb;
@@ -121,7 +122,13 @@ namespace PSXRacing.EditorTools
             if (hitList.Count < 12) hitList.Add($"{who.name} {speed:0.0} m/s {what} at +{Time.time - hitFrom:0.0} s");
         }
 
-        void NoDraw() { foreach (var c in Camera.allCameras) if (c != null && SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) c.enabled = false; }
+        /// <summary>-nographics: nothing may be drawn (RacePlayCheck's lesson: URP throws every frame, and once took the editor down).</summary>
+        void LateUpdate()
+        {
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            foreach (var c in Camera.allCameras) if (c != null) c.enabled = false;
+            foreach (var cr in FindObjectsByType<CarReflections>()) if (cr != null) cr.enabled = false;
+        }
 
         // ---- the grid ----------------------------------------------------------------------------------------------
 
@@ -130,7 +137,6 @@ namespace PSXRacing.EditorTools
             LaunchPlayCheck.Line("");
             LaunchPlayCheck.Line(on ? "GRID OF EIGHT, live throttle" : "GRID OF EIGHT, the old start (LAB row OLD)");
             for (int i = 0; i < 3; i++) yield return null;
-            NoDraw();
             var rm = RaceManager.Instance;
             car = rm.playerCar;
             if (kb == null) kb = InputSystem.AddDevice<Keyboard>("LaunchKeys");
@@ -321,7 +327,6 @@ namespace PSXRacing.EditorTools
             LaunchPlayCheck.Line("");
             LaunchPlayCheck.Line("STANDING QUARTERS on a flat strip, pedal flat from GO (60 ft s / 0-60 mph s / quarter s @ mph)");
             var rm = RaceManager.Instance; car = rm.playerCar;
-            NoDraw();
             foreach (var c in rm.allCars) if (c != null && c != car) c.gameObject.SetActive(false);
             var input = car.GetComponent<PlayerCarInput>(); if (input != null) input.enabled = false;
             foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
