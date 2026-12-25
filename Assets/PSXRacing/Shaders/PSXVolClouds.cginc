@@ -408,6 +408,9 @@ float VolHG(float c, float g)
 }
 
 #ifdef VOL_CALM
+#ifndef VOL_FAR_SOFT
+#define VOL_FAR_SOFT 0.8
+#endif
 /// CLOUDS THAT STAND: VolMarch with one wind and one slow climb for the field, the body and its billows; the same light.
 float4 VolMarchCalm(float3 dir, float jitter)
 {
@@ -450,7 +453,9 @@ float4 VolMarchCalm(float3 dir, float jitter)
         float2 qd = (xz + _PSXVolWind.xy + _PSXVolBits.xy) * (1.0 / VOL_DETAIL_TILE);
         float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolBits.z) * (1.0 / VOL_DETAIL_TILE), qd.y, max(log2(t * (1.0 / 9000.0)), 0.0))).r;
         float3 off = float3(0.55, 0.95, -0.35) * ((det - 0.5) * _PSXVolBody.w * (1.0 - saturate(_PSXVolCov.z)));
-        float d = VolDensity(c, alt, VolShapeCalm(xz + off.xz, alt + off.y, _PSXVolBits.w, 1.0), hf);
+        // (far rows softer: settled, their lumps stood there as thin bright lines)
+        float soft = _PSXVolBits.w + clamp(log2(t * (1.0 / 7000.0)), 0.0, 2.0) * VOL_FAR_SOFT;
+        float d = VolDensity(c, alt, VolShapeCalm(xz + off.xz, alt + off.y, soft, 1.0), hf);
         float detFade = 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / (VOL_DETAIL_FAR - VOL_DETAIL_NEAR)));
         if (d > 0.0 && detFade <= 0.0)
         {
@@ -477,7 +482,7 @@ float4 VolMarchCalm(float3 dir, float jitter)
                 float altq = length(q) - 6360e3;
                 float2 xzq = xz + L.xz * mid;
                 float hq;
-                tau += VolDensity(c, altq, VolShapeCalm(xzq + off.xz, altq + off.y, _PSXVolBits.w, 1.0), hq) * seg;
+                tau += VolDensity(c, altq, VolShapeCalm(xzq + off.xz, altq + off.y, soft, 1.0), hq) * seg;
             }
             tau *= sigma;
             float e = ph0 * exp(-tau) + 0.5 * ph1 * exp(-tau * 0.35) + 0.25 * ph2 * exp(-tau * 0.12);

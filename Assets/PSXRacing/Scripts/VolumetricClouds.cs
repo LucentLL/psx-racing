@@ -115,7 +115,7 @@ namespace PSXRacing
         /// <summary>CalmWarp: how far (m) the billows push the place where the body is read: its finest layer is regular in places and
         /// stood there as ribs once the grain was gone (12-25: more light samples changed nothing, softening it alone made balloons).
         /// CalmMelt: how much of that finest layer is melted together (mips).</summary>
-        static float CalmWarp = 280f, CalmMelt = 1f;
+        static float CalmWarp = 200f, CalmMelt = 1.5f;
         static Vector2 carry, anchor, hung; static float pass = -1f;   // -1: not hung on the car yet
         static readonly int idCells = Shader.PropertyToID("_PSXVolCells");
         /// <summary>The wind's way and what the field goes along with the car, for an eye there (m). No state but the anchor: a replay's
