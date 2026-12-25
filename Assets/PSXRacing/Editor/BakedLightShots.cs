@@ -31,6 +31,7 @@ namespace PSXRacing.EditorTools
         internal static string outDir, prefix, name, spot, carId;
         internal static string[] views;
         internal static bool pair, land;       // land: OLD = the ground, the side roads and the rock without their baked sky (skybake-1223)
+        internal static bool relief;           // relief: OLD | NEW = the LAB row "hdrelief" (the normal maps the right way round, 12-25)
         internal static string[] hours;        // PSX_BL_HOURS: every view at each of these, one after the other
         internal static readonly System.Text.StringBuilder log = new System.Text.StringBuilder();
         static string ProjectDir => Path.GetDirectoryName(Application.dataPath);
@@ -51,7 +52,8 @@ namespace PSXRacing.EditorTools
             spot = Env("PSX_BL_SPOT", "0.3");
             views = Env("PSX_BL_VIEWS", "chase").Split(',');
             land = Env("PSX_BL_PAIR", "0") == "land";
-            pair = Env("PSX_BL_PAIR", "0") == "1" || land;
+            relief = Env("PSX_BL_PAIR", "0") == "relief";
+            pair = Env("PSX_BL_PAIR", "0") == "1" || land || relief;
             hours = Env("PSX_BL_HOURS", "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);
             Directory.CreateDirectory(outDir);
             int trackIndex = -1;
@@ -320,7 +322,14 @@ namespace PSXRacing.EditorTools
                     if (hi < 0 || sunL == null) { L.AppendLine("  no hour " + hr + (sunL == null ? " (no sun)" : "")); continue; }
                     TimeOfDay.Apply(hi, sunL); tail += "_" + hr.Trim(); yield return Wait(1.5f);
                 }
-                if (BakedLightShots.land)
+                if (BakedLightShots.relief)
+                {
+                    Time.timeScale = 0f; PSXScreenshotTool.HeightOverride = 1080;
+                    HDRelief.On = false; yield return Grab(cam, "old_" + stem + tail);
+                    HDRelief.On = true; yield return Grab(cam, "new_" + stem + tail);
+                    HDRelief.On = HDRelief.Default; Time.timeScale = 1f; PSXScreenshotTool.HeightOverride = 0;
+                }
+                else if (BakedLightShots.land)
                 {
                     Time.timeScale = 0f;      // (one moment for both: the wind moves every leaf between two frames)
                     PSXScreenshotTool.HeightOverride = 1080;

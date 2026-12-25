@@ -699,6 +699,14 @@ namespace PSXRacing
                 env = new[] { "PSX_BLDGMAT" }, members = new[] { "TextureHD.BuildingsHD" },
                 builtValue = () => TextureHD.BuildingsBuilt,
             });
+            // relief 12-25 (HDRelief.cs): the HD normal maps' frame, mirrored since the HD tier was made
+            Register(new LabRow
+            {
+                id = "hdrelief", group = LabGroup.World, name = "SURFACE RELIEF THE RIGHT WAY ROUND", when = LabWhen.Now, pcOnly = true,
+                def = () => HDRelief.Default,
+                look = "Everywhere, best under a low sun: stones stand out of the road and joints lie in the wall, lit from the side the sun is on. OLD: the other way round, stones like pits and joints like ridges.",
+                env = new[] { "PSX_HDRELIEF" }, members = new[] { "HDRelief.On" },
+            });
             // eyes 12-21 (owner PC128 slides 2 and 13): the city's HD asphalt on every other road (TextureHD.TrackRoads)
             Register(new LabRow
             {

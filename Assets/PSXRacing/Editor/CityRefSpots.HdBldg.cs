@@ -26,6 +26,8 @@ namespace PSXRacing.EditorTools
     ///                    nearest house's wall, PSX_HB_HOUSEDIST) and row (along the houses). These come first.
     ///   PSX_HB_DIST = "10,25,50"   for CHURCH and LOOK: also the eye so many metres in front of the wall
     ///   PSX_HB_POSE = names of the poses to take (all when empty), PSX_HB_LATE = those also taken at the hours after the first; PSX_HB_COST=0: no price
+    ///   PSX_HB_SWITCH=relief   OLD / NEW is the LAB row "hdrelief" (HDRelief.On), the buildings as PSX_BLDGMAT says; a SPOT then also has
+    ///                    "down" (the road from the driver's eye, 7 m ahead) and "curb" (the curb and the walk beside the car)
     ///   PSX_HB_DUMP=1   the building sets as Unity imported and compressed them, back as PNG (Screenshots/hdbldg/imported)
     /// Output Screenshots/hdbldg/&lt;id&gt;_&lt;pose&gt;_&lt;hour&gt;_&lt;OLD|NEW&gt;.png and hdbldg_log.txt.
     ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunHdBldg   (PSX_PROFILE=PC, PSX_HD=1, PSX_TEX=enhanced)
@@ -63,6 +65,7 @@ namespace PSXRacing.EditorTools
                     string err = TextureHDTool.Import(out int sets);
                     Say($"HD import: {(err ?? "ok")}, {sets} sets");
                 }
+                HDReliefMaps.Turn();
                 TextureHD.ResetMap();
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
                 if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new System.Exception("Charlotte did not open");
@@ -84,6 +87,7 @@ namespace PSXRacing.EditorTools
                 string[] allHours = Pick("PSX_HB_HOURS", "noon,night"), hours = allHours;
                 bool costDone = System.Environment.GetEnvironmentVariable("PSX_HB_COST") == "0";
                 string only = System.Environment.GetEnvironmentVariable("PSX_HB_POSE") ?? "", late = System.Environment.GetEnvironmentVariable("PSX_HB_LATE") ?? "";
+                bool relief = System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "relief";
                 bool Has(string list, string name) => list.Length == 0 || System.Array.IndexOf(list.Split(','), name) >= 0;
 
                 void Place(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
@@ -101,7 +105,8 @@ namespace PSXRacing.EditorTools
                         NightGlow.PreviewAll(hd.lightsOn);
                         foreach (var on in new[] { false, true })
                         {
-                            TextureHD.BuildingsHD = on;
+                            TextureHD.BuildingsHD = relief ? TextureHD.BuildingsHDDefault : on;
+                            if (relief) HDRelief.On = on; else HDRelief.Push();
                             PSXTexDecode.StampAll();
                             foreach (var ps in poses) { if (!Has(only, ps.name) || (h != allHours[0] && !Has(late, ps.name))) continue; if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
                         }
@@ -173,7 +178,8 @@ namespace PSXRacing.EditorTools
                     Vector3 eye = new Vector3(q.x, e.YAt(s) + 1.2f, q.y) + Vector3.Cross(Vector3.up, fw) * (e.width * 0.25f);
                     Quaternion Turn(float deg, float up) => Quaternion.LookRotation(Quaternion.AngleAxis(deg, Vector3.up) * fw * 30f + Vector3.up * up);
                     Say($"{p[0]}: '{e.name}' cls {e.cls} eye ({eye.x:0.0}, {eye.y:0.0}, {eye.z:0.0}) {LatLonOf(eye.x, eye.z)}");
-                    Place(p[0], eye, new List<(string, Vector3, Quaternion)> { ("ahead", eye, Turn(0f, 1.2f)), ("right", eye, Turn(38f, 2f)), ("left", eye, Turn(-38f, 2f)) }, first);
+                    Place(p[0], eye, new List<(string, Vector3, Quaternion)> { ("ahead", eye, Turn(0f, 1.2f)), ("right", eye, Turn(38f, 2f)), ("left", eye, Turn(-38f, 2f)),
+                        ("down", eye, Quaternion.LookRotation(fw * 7f - Vector3.up * 1.2f)), ("curb", eye, Quaternion.LookRotation(Quaternion.AngleAxis(52f, Vector3.up) * fw * (e.width * .25f + 1.5f) - Vector3.up * 1.1f)) }, first);
                     first = false;
                 }
                 // ---- a church, from the nearest street
@@ -202,7 +208,7 @@ namespace PSXRacing.EditorTools
                 Say($"{shots} frames\nHDBLDG SHOTS OK");
             }
             catch (System.Exception ex) { Say("HDBLDG SHOTS FAILED: " + ex); code = 1; }
-            TextureHD.BuildingsHD = TextureHD.BuildingsHDDefault;
+            TextureHD.BuildingsHD = TextureHD.BuildingsHDDefault; HDRelief.On = HDRelief.Default;
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
