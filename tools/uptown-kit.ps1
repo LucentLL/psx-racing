@@ -10,10 +10,11 @@
 # Pure ASCII.
 param(
     [string]$Dest = "", [switch]$Make, [switch]$Remove,
-    [string]$Kit = "D:\Claude Code\uptownkit",
+    [string]$Kit = "",   # -Make: Codex's arrays as delivered (uptownkit); staging: the ones with the bricks tuned (uptownkit_tuned, tools/uptown_kit_tune.py)
     [string]$Art = "$env:USERPROFILE\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Environment_HD\Candidates\Uptown_Drive_R2\Unity\Assets\PSXRacing\Resources\UptownR2"
 )
 $ErrorActionPreference = "Stop"
+if (-not $Kit) { $Kit = if ($Make) { "D:\Claude Code\uptownkit" } else { "D:\Claude Code\uptownkit_tuned" } }
 $names = @("Colour", "Normal", "Surface", "Enhanced")
 $files = @($names | ForEach-Object { "$_.asset"; "$_.asset.meta" })
 if ($Make) {
@@ -43,5 +44,14 @@ if ($Remove) {
     Write-Host "OK the kit is out of $Dest"; exit 0
 }
 New-Item -ItemType Directory -Force $to | Out-Null
-foreach ($f in $files) { if (-not (Test-Path -LiteralPath "$to\$f") -or (Get-Item -LiteralPath "$to\$f").Length -ne (Get-Item -LiteralPath "$Kit\$f").Length) { Copy-Item -LiteralPath "$Kit\$f" "$to\$f" -Force } }
-Write-Host "OK the kit is in $Dest"
+# by CONTENT: the tuned arrays are exactly as long as the ones delivered (12-25: a length check left the old bricks in the project and said OK)
+$sum = { param($q) (Get-FileHash -LiteralPath $q -Algorithm MD5).Hash }
+$new = 0
+foreach ($f in $files) {
+    $want = & $sum "$Kit\$f"
+    if (-not (Test-Path -LiteralPath "$to\$f") -or (& $sum "$to\$f") -ne $want) {
+        Copy-Item -LiteralPath "$Kit\$f" "$to\$f" -Force; $new++
+        if ((& $sum "$to\$f") -ne $want) { Write-Host "FAILED $to\$f is not the kit's"; exit 1 }
+    }
+}
+Write-Host "OK the kit is in $Dest ($new of $($files.Count) files new; from $Kit; Colour $((& $sum "$to\Colour.asset").Substring(0, 12)))"
