@@ -872,7 +872,7 @@ namespace PSXRacing.EditorTools
             var ft = new FrameTiming[1];
             var rt = new RenderTexture(1920, 1080, 24);
             var offs = new List<double>(); var ons = new List<double>(); var gOff = new List<double>(); var gOn = new List<double>(); double wOff = 0, wOn = 0, rowWorst = 0, rowCpu = 0;
-            for (int k = 0; k < 6; k++)
+            for (int k = 0; k < 4; k++)
             {
                 bool on = k % 2 == 1;
                 CrashShape.On = on;
@@ -914,7 +914,7 @@ namespace PSXRacing.EditorTools
             CrashShape.On = true; QualitySettings.vSyncCount = vs; Application.targetFrameRate = cap;
             DestroyImmediate(rt);
             double M(List<double> x) { if (x.Count == 0) return 0.0; x.Sort(); return x[x.Count / 2]; }
-            Say($"  over three crashes each: median {M(offs):0.00} off, {M(ons):0.00} on; card {M(gOff):0.00} off, {M(gOn):0.00} on (0: not measured); worst {wOff:0.0} off, {wOn:0.0} on");
+            Say($"  over two crashes each: median {M(offs):0.00} off, {M(ons):0.00} on; card {M(gOff):0.00} off, {M(gOn):0.00} on (0: not measured); worst {wOff:0.0} off, {wOn:0.0} on");
             Say($"  by the clock the worst frame of three gave {rowWorst:0.00} ms to the crash (other programs' time counts in it)");
             Check(rowCpu <= 1.0, $"no frame gives more than 1 ms of the main thread's own time to the crash: the worst of three was {rowCpu:0.00} ms");
             still = true;

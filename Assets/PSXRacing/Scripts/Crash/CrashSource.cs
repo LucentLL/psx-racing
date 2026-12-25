@@ -818,6 +818,40 @@ namespace PSXRacing
                                 l[i + e] = P.Count - 1;
                             }
                 }
+            // THE APRON of a hood that is a part of its own: a dark sheet hanging from its rear edge, seen from the seat only. Bent, that
+            // edge stands higher than the dash, and under it one saw the road through the open bay (Sileighty, 12-25).
+            if (role == 1 && subs.Length > 0)
+            {
+                const int C = 12; float x0 = 1e9f, x1 = -1e9f; int si = 0;
+                for (int i = 1; i < subs.Length; i++) if (subs[i].Count > subs[si].Count) si = i;
+                var vert = new Dictionary<int, int>();
+                foreach (int v in subs[si]) { int w = W[v]; if (w >= par.Count || par[w] == -1) { vert[w] = v; x0 = Mathf.Min(x0, WP[w].x); x1 = Mathf.Max(x1, WP[w].x); } }
+                var rim = new int[C + 1]; var low = new int[C + 1]; bool all = vert.Count > 0;
+                for (int c = 0; c <= C && all; c++)
+                {
+                    float x = Mathf.Lerp(x0, x1, (float)c / C), wide = 0.75f * (x1 - x0) / C, best = -1e9f; rim[c] = -1;
+                    foreach (var e in vert) { Vector3 p = WP[e.Key]; if (Mathf.Abs(p.x - x) > wide) continue; float how = p.z + 0.2f * p.y - 0.3f * Mathf.Abs(p.x - x); if (how > best) { best = how; rim[c] = e.Key; } }
+                    if (rim[c] < 0) all = false;
+                }
+                if (all)
+                {
+                    for (int c = 0; c <= C; c++)
+                    {
+                        low[c] = WP.Count; WP.Add(WP[rim[c]] + new Vector3(0f, -0.30f, -0.03f)); WC.Add(WC[rim[c]]);
+                        while (par.Count < low[c]) par.Add(-1);
+                        par.Add(rim[c]);
+                    }
+                    int Hang(int w, int from) { P.Add(WP[w]); N.Add(Vector3.forward); T.Add(T[from]); U.Add(U[from]); W.Add(w); dk.Add(1); own3.Add(-1); return P.Count - 1; }
+                    var l = subs[si];
+                    for (int c = 0; c < C; c++)
+                    {
+                        if (rim[c] == rim[c + 1]) continue;
+                        int va = vert[rim[c]], vb = vert[rim[c + 1]], a = Hang(rim[c], va), b = Hang(rim[c + 1], vb), d = Hang(low[c + 1], vb), e = Hang(low[c], va);
+                        bool turn = Vector3.Cross(WP[rim[c + 1]] - WP[rim[c]], WP[low[c + 1]] - WP[rim[c]]).z < 0f;
+                        if (turn) { l.Add(a); l.Add(d); l.Add(b); l.Add(a); l.Add(e); l.Add(d); } else { l.Add(a); l.Add(b); l.Add(d); l.Add(a); l.Add(d); l.Add(e); }
+                    }
+                }
+            }
             while (par.Count < WP.Count) par.Add(-1);
             Array.Resize(ref trunk, WP.Count);
             if (part.Length < WP.Count)
