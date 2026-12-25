@@ -346,7 +346,20 @@ namespace PSXRacing
                 foreach (var id in routesArg.Split(','))
                 {
                     if (string.IsNullOrEmpty(id.Trim())) continue;
-                    yield return Drive(mode, id.Trim());
+                    // &legs=old=CityStandUp.CookOnce:0|new=CityStandUp.CookOnce:1  (perf3-1225, 12-25) every route once a leg, the
+                    // switches set before it (as &ab= sets them), the files under tag_leg: old and new in one load of the city
+                    string legsArg = ShotLink.Query(Request() ?? "", "legs");
+                    if (string.IsNullOrEmpty(legsArg)) { yield return Drive(mode, id.Trim()); continue; }
+                    string tag0 = tag; int legN = 0;
+                    foreach (var leg in legsArg.Split('|'))
+                    {
+                        int eq = leg.IndexOf('=');
+                        abArg = eq >= 0 ? leg.Substring(eq + 1) : leg; ApplyAB();
+                        tag = tag0 + "_" + (++legN) + (eq > 0 ? leg.Substring(0, eq) : "");
+                        Say("LEG " + tag);
+                        yield return Drive(mode, id.Trim());
+                    }
+                    tag = tag0;
                 }
             if (freeHits) { CollisionResponder.HitDetail -= FtHit; if (ftHits != null) { Post("free_hits.csv", ftHits.ToString()); ftHits = null; } }
             Post("done.txt", "DONE " + tag);
