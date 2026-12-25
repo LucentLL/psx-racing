@@ -568,6 +568,7 @@ namespace PSXRacing
             public Transform t;
             public Vector3 pos;
             public Quaternion rot;
+            public float room;       // the bay's radiator: goes along, does not turn, and no further than this (0: a quad on the skin)
             public void Back() { if (t != null) { t.localPosition = pos; t.localRotation = rot; } }
         }
         readonly List<Rider> riders = new List<Rider>();
@@ -600,13 +601,36 @@ namespace PSXRacing
 
         void Riders()
         {
-            if (riders.Count > 0 || part) return;
+            if (part) return;
+            Radiator();
+            foreach (var r in riders) if (r.room <= 0f) return;
             var lights = GetComponentInParent<CarLights>(true);
             if (lights == null) return;
             found.Clear();
             lights.OnTheSkin(found);
             foreach (var t in found) if (t != null && t.GetComponentInParent<CarParts.Taken>(true) == null) riders.Add(new Rider { t = t, pos = t.localPosition, rot = t.localRotation });
             RidePoints();
+        }
+
+        /// <summary>The bay's own radiator (CarEngineBay) stood where it was while the nose went past it: a black slab in front of
+        /// the bent car (the first pictures from the engine, 12-25). It goes back with what stands round it.</summary>
+        void Radiator()
+        {
+            var bay = GetComponent<CarEngineBay>();
+            var front = bay != null ? bay.Front : null;
+            int at = riders.FindIndex(r => r.room > 0f);
+            if (at < 0 ? front == null : riders[at].t == front) return;
+            if (at >= 0) riders.RemoveAt(at);
+            if (front != null) riders.Add(new Rider { t = front, pos = bay.FrontSeat, rot = Quaternion.identity, room = bay.FrontRoom });
+            RidePoints();
+            work.rideNear = System.Array.Empty<int>();
+        }
+
+        /// <summary>A bay was put together after its car was hit (the engine loads in the background): once more, with it.</summary>
+        internal static void BayPlaced(MeshFilter f)
+        {
+            var c = f != null && live.Count > 0 ? f.GetComponent<CrashBody>() : null;
+            if (c != null && c.wantAny && !c.part) { c.doneSig = 0; c.enabled = true; }
         }
 
         void RidePoints()
@@ -629,6 +653,13 @@ namespace PSXRacing
             {
                 var r = riders[i];
                 if (r.t == null || r.t.parent == null) continue;
+                if (r.room > 0f)
+                {
+                    var m = r.t.parent.InverseTransformVector(ft.TransformVector(work.rideMove[i]));
+                    m.z = Mathf.Clamp(m.z, -r.room, r.room);
+                    r.t.localPosition = r.pos + m;
+                    continue;
+                }
                 if (r.t.parent == ft) { r.t.localPosition = r.pos + work.rideMove[i]; r.t.localRotation = work.rideTurn[i] * r.rot; }
                 else
                 {

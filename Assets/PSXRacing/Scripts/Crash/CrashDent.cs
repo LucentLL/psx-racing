@@ -247,7 +247,7 @@ namespace PSXRacing
                 if (o > have) disp.x += (o - have) * side;
             }
             float near = 1f - Mathf.Clamp01((s - 0.4f * d) / (0.08f + 0.5f * d));
-            scrape = Mathf.Max(scrape, w * near * Mathf.Clamp01(-Vector3.Dot(own, D) * 1.7f - 0.15f) * wear);
+            scrape = Mathf.Max(scrape, w * near * ((part & 1) != 0 ? Mathf.Clamp01(-Vector3.Dot(own, D) * 2.5f - 1.1f) : Mathf.Clamp01(-Vector3.Dot(own, D) * 1.7f - 0.15f)) * wear);      // (the top of the hood never touched it)
         }
 
         /// <summary>

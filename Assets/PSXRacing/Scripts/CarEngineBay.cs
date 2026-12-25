@@ -157,8 +157,23 @@ namespace PSXRacing
         public bool Ready { get; private set; }
         public string Why { get; private set; } = "";
         Transform node;
-        MeshFilter engineF, kitF;
-        MeshRenderer engineR, kitR;
+        MeshFilter engineF, kitF, frontF;
+        MeshRenderer engineR, kitR, frontR;
+        /// <summary>DAMAGE-1224: radiator, fan and front intercooler on a node of their own while bodies bend (row
+        /// "crashbody"): a crushed nose takes them along (<see cref="CrashBody"/>). Else one mesh with the kit, as before.</summary>
+        public Transform Front
+        {
+            get
+            {
+                if (frontF == null && Ready && !disposed) { splitFront = true; Place(); }
+                return frontF != null ? frontF.transform : null;
+            }
+        }
+        bool splitFront;
+        /// <summary>Its place on an unhurt car (node frame), and how far back it can go before it stands against the engine.</summary>
+        public Vector3 FrontSeat { get; private set; }
+        public float FrontRoom { get; private set; } = 0.02f;
+        static bool AtTheFront(string piece) => piece == "Bay_Radiator" || piece == "Bay_Fan" || piece == "Bay_Intercooler";
         Vector3 solvedS = new Vector3(float.NaN, 0f, 0f);
         EngineKitDef engine, kit;
         bool usedEngine, usedKit, disposed, shown;
@@ -349,7 +364,9 @@ namespace PSXRacing
             // the kit, in the node's (unscaled, body-aligned) frame
             bool hd = PlatformProfile.PC;
             var carRot = Quaternion.Inverse(Quaternion.Euler(0f, pdef.bodyYaw, 0f));   // car frame -> mesh frame
-            var parts = new List<CombineInstance>();
+            var parts = new List<CombineInstance>(); var front = new List<CombineInstance>();
+            bool split = splitFront || CrashShape.On;
+            Vector3 seat = Vector3.zero;
             KitPieces.Clear();
             foreach (var p in kit.pieces)
             {
@@ -368,11 +385,26 @@ namespace PSXRacing
                     pos = Vector3.Scale(S, pdef.engineMountPos + carRot * d);
                     rot = carRot;
                 }
-                parts.Add(new CombineInstance { mesh = m, transform = Matrix4x4.TRS(pos, rot, Vector3.one) });
+                bool ahead = split && AtTheFront(p.name);
+                if (ahead && (front.Count == 0 || p.name == "Bay_Radiator")) seat = pos + new Vector3(0f, 0.2f, 0f);
+                (ahead ? front : parts).Add(new CombineInstance { mesh = m, transform = Matrix4x4.TRS(pos, rot, Vector3.one) });
                 KitPieces.Add(p.name + (at >= 0 ? " @" + empty : " @default"));
             }
             if (kitF.sharedMesh != null) Kill(kitF.sharedMesh);
             kitF.sharedMesh = Combine(parts, "BayKit", false);
+            if (front.Count == 0) return;
+            if (frontF == null) { frontF = NewRenderer("BayKitFront", kit.material, out frontR); frontR.enabled = shown; }
+            if (frontF.sharedMesh != null) Kill(frontF.sharedMesh);
+            for (int i = 0; i < front.Count; i++) { var c = front[i]; c.transform = Matrix4x4.Translate(-seat) * c.transform; front[i] = c; }
+            frontF.sharedMesh = Combine(front, "BayKitFront", false);
+            frontF.transform.localPosition = seat;
+            FrontSeat = seat;
+            float ahd = Mathf.Sign(seat.z - et.localPosition.z), reach = float.MinValue;
+            var eb = engineF.sharedMesh.bounds; var em = Matrix4x4.TRS(et.localPosition, et.localRotation, et.localScale);
+            for (int i = 0; i < 8; i++)
+                reach = Mathf.Max(reach, ahd * em.MultiplyPoint3x4(eb.center + Vector3.Scale(eb.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f))).z);
+            FrontRoom = Mathf.Max(0.02f, ahd * seat.z - reach - 0.03f);
+            CrashBody.BayPlaced(body);
         }
 
         /// <summary>Draw or hide the engine and kit (CarParts: on as the hood
@@ -382,6 +414,7 @@ namespace PSXRacing
             shown = on;
             if (engineR != null) engineR.enabled = on;
             if (kitR != null) kitR.enabled = on;
+            if (frontR != null) frontR.enabled = on;
         }
 
         public bool Shown => shown && Ready;
@@ -399,6 +432,7 @@ namespace PSXRacing
             live.Remove(this);
             if (engineF != null) Kill(engineF.sharedMesh);
             if (kitF != null) Kill(kitF.sharedMesh);
+            if (frontF != null) Kill(frontF.sharedMesh);
             if (node != null) Kill(node.gameObject);
             if (usedEngine) EngineAssets.Use(Choice.key, -1);
             if (usedKit) EngineAssets.Use(EngineLibrary.BayKit, -1);

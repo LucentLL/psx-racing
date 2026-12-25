@@ -84,6 +84,8 @@ namespace PSXRacing
         public int[] cornerAt;
         /// <summary>The bonnet's front edge at this place's distance from the middle, beyond a notch in it (z, mesh frame; NaN: anywhere else).</summary>
         public float[] tipZ;
+        /// <summary>Where the bonnet ends behind the pop-up lamps (mesh z; NaN: a whole front edge).</summary>
+        public float notchZ = float.NaN;
         /// <summary>...and how much of the lamp's way it goes.</summary>
         public float[] housed;
         /// <summary>Half the width of a loose shell as wide as the car's glass (wipers, a wing): its two ends go where the body
@@ -664,17 +666,24 @@ namespace PSXRacing
                     for (int q = Mathf.Max(0, b - 2); q <= Mathf.Min(far.Length - 1, b + 2); q++) if (!(far[b] <= raw[q])) far[b] = float.IsNaN(raw[q]) ? far[b] : raw[q];
                 // (only outside a real notch, a pop-up lamp's: most front edges run back to the wing in a curve, and there the sheet is whole)
                 var notch = new bool[far.Length];
+                // (and it goes on behind the lamp: a hood's outermost strip is its own side edge, no notch)
+                bool Goes(int b, int side) { int to = b + 3 * side; return to >= 0 && to < far.Length && !float.IsNaN(far[to]) && far[to] - far[b] < 0.10f; }
                 for (int side = -1; side <= 1; side += 2)
                 {
                     bool past = false; float last = float.NaN;
                     for (int b = far.Length / 2; b >= 0 && b < far.Length; b += side)
                     {
                         if (float.IsNaN(far[b])) continue;
-                        if (far[b] - last > 0.12f && !past) { past = true; notch[b - side] = notch[b - 2 * side] = true; }      // (seen two strips late)
+                        if (far[b] - last > 0.12f && !past && Goes(b, side)) { past = true; notch[b - side] = notch[b - 2 * side] = true; }      // (seen two strips late)
                         last = far[b]; notch[b] |= past;
                     }
                 }
-                for (int i = 0; i < tipZ.Length; i++) tipZ[i] = Lid(i) && notch[Bin(i)] ? raw[Bin(i)] : float.NaN;
+                float sum = 0f; int cuts = 0;
+                for (int i = 0; i < tipZ.Length; i++) { tipZ[i] = Lid(i) && notch[Bin(i)] ? raw[Bin(i)] : float.NaN; if (!float.IsNaN(tipZ[i])) { sum += tipZ[i]; cuts++; } }
+                // (one sheet: what the corner behind the lamp does, the tongue between the lamps does with it. Each by itself, they
+                // stood open in a V at the lamp, 12-25)
+                notchZ = cuts > 0 ? sum / cuts : float.NaN;
+                if (cuts > 0) for (int i = 0; i < tipZ.Length; i++) tipZ[i] = Lid(i) ? notchZ : float.NaN;
             }
             housing = new int[wpos.Length]; housed = new float[wpos.Length];
             lampLo = lo.ToArray(); lampHi = hi.ToArray(); under = new bool[lens.Length];
@@ -708,7 +717,19 @@ namespace PSXRacing
             if (coverPos != null)
             {
                 coverNear = new int[coverPos.Length];
-                for (int i = 0; i < coverPos.Length; i++) coverNear[i] = Near(coverPos[i]);
+                // (never on the hood: its front edge lies closest to a lamp's upper rim, and as the hood rose it drew the clear glass
+                // up to twice its height, 12-25)
+                for (int i = 0; i < coverPos.Length; i++)
+                {
+                    int best = -1; float d = float.MaxValue;
+                    for (int k = 0; k < wpos.Length; k++)
+                    {
+                        if ((part[k] & 1) != 0 || parentOf[k] >= 0) continue;
+                        float q = (wpos[k] - coverPos[i]).sqrMagnitude;
+                        if (q < d) { d = q; best = k; }
+                    }
+                    coverNear[i] = best >= 0 ? best : Near(coverPos[i]);
+                }
             }
         }
 
