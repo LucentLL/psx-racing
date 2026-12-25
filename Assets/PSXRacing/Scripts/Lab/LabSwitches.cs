@@ -1323,6 +1323,13 @@ namespace PSXRacing
                 look = "Parking decks from the street: floors, columns, tube lights and parked cars behind the openings. OLD: a dark band.",
                 env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
             });
+            // uptown-1224 (Codex's Uptown pass): materials, windows, ribs and lamps live; the blank ground floors' new base is in the tiles
+            Register(new LabRow
+            {
+                id = "uptownr2", group = LabGroup.World, name = "UPTOWN LOOK", when = LabWhen.Now, pcOnly = true,
+                look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, street lamps that differ. OLD: the walls and even lamps of before. The new ground floors on blank walls are baked in and stay.",
+                env = new[] { City.UptownFacades.Env }, members = new[] { "UptownFacades.Look" }, apply = () => City.UptownFacades.Sync(),
+            });
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
             {

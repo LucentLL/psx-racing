@@ -90,12 +90,35 @@ Shader "Hidden/PSX/LampSplat"
                 o.w = v.vertex.xy; o.lamp = v.lamp; o.amt = v.amt;
                 return o;
             }
+            // (uptown-1224, by Codex) no two street lamps of Uptown throw the same pool: its size, its shape across the street and its
+            // strength differ by the lamp's own place, and a little by the block. The skirt that lights the walls keeps nearly its
+            // whole reach (the first cut halved it, and every wall between two lamps went black), and each lamp its own colour.
+            float _UptownLamps;
             float4 frag(v2f i) : SV_Target
             {
                 float2 d = i.w - i.lamp.xy;
                 float d2 = dot(d, d);
                 float p = saturate(1.0 - d2 * _SplatR.x); p *= p;
                 float g = saturate(1.0 - d2 * _SplatR.y); g *= g;
+                [branch] if (_UptownLamps > 0.5)
+                {
+                    float district = 1.0-smoothstep(1040.0,1380.0,distance(i.lamp.xy,float2(-2400,4650)));
+                    float2 site = floor(i.lamp.xy*2.0);
+                    float3 hash = frac(site.xyx*float3(0.1031,0.11369,0.13787));
+                    hash += dot(hash,hash.yzx+19.19);
+                    float3 seed = frac((hash.xxy+hash.yzz)*hash.zyx);
+                    float2 block = floor(i.lamp.xy/95.0);
+                    float cohort = frac(dot(block,float2(0.377,0.619)));
+                    float2 axis = cohort > 0.52 ? float2(0.78,0.626) : float2(-0.626,0.78);
+                    float2 off = d-axis*(seed.y-0.5)*2.8;
+                    float2 uv = float2(dot(axis,off),dot(float2(-axis.y,axis.x),off));
+                    float q = dot(uv*uv,float2(0.94,1.50))*_SplatR.x*lerp(0.92,1.75,seed.x);
+                    float core = saturate(1.0-q);
+                    float skirt = saturate(1.0-d2*_SplatR.y*lerp(0.94,1.22,seed.y));
+                    float power = lerp(0.56,1.26,seed.z)*lerp(0.92,1.10,cohort);
+                    p = lerp(p,core*core*power,district);
+                    g = lerp(g,skirt*skirt*lerp(0.78,1.14,seed.z),district);
+                }
                 // lamp.z >= 0: this lamp's view is in the atlas (u of its first bearing, v its row)
                 if (i.lamp.z >= 0.0)
                 {
