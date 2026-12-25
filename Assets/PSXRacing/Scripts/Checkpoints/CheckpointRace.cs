@@ -1152,13 +1152,13 @@ namespace PSXRacing
                 // an AI: back on its own road, then a fresh plan from there
                 var path = c.planner.Path;
                 int start = path.NearestIndex(car.transform.position, c.pathHint);
-                rm.RespawnOn(car, path, start);
+                if (!rm.RespawnOn(car, path, start)) return;   // it waits for a gap: asked again shortly
                 c.sweptFrom = car.transform.position; c.loc.valid = false; c.pathHint = -1;
                 c.planner.OnRespawned();
                 return;
             }
             int idx = rm.path.NearestIndex(car.transform.position, rm.GetProgress(car)?.nearestIdx ?? -1);
-            rm.RespawnOn(car, rm.path, idx);
+            if (!rm.RespawnOn(car, rm.path, idx)) return;
             c.sweptFrom = car.transform.position; c.loc.valid = false;
         }
 

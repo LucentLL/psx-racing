@@ -1825,9 +1825,34 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "rivalscity", group = LabGroup.Traffic, name = "NEW RIVALS IN CHARLOTTE TOO", when = LabWhen.Now, def = () => false,
+                look = "Off: street racers, stay on the road and leave room count on the mountain and coast stages. On: in the city as well.",
+                env = new[] { "PSX_AI_CITY" }, members = new[] { "AIDriver.CityToo" },
+            });
+            Register(new LabRow
+            {
                 id = "lineease", group = LabGroup.Traffic, name = "STRAIGHT RACE LINES", when = LabWhen.NextLoad, def = () => false,
                 look = "City races: rivals and traffic no longer brake or twitch where a road's lane count changes. From the next race.",
                 env = new[] { "PSX_LINE_EASE" }, members = new[] { "City.LineEase.On" },
+            });
+            // the owner's wish of 09-27 (about half the races one rival drops out): he decides which of the two he wants
+            Register(new LabRow
+            {
+                id = "rivalerrors", group = LabGroup.Traffic, name = "RIVAL ERRORS: BRAKES TOO LATE", when = LabWhen.Now, def = () => false,
+                look = "The race's one planned error: the rival brakes too late, slides wide, loses 2 to 5 s and drives on; out only after a hard hit.",
+                env = new[] { "PSX_AI_ERRLOOK" }, members = new[] { "AIDriver.ErrorLookOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalrejoin", group = LabGroup.Traffic, name = "PUT BACK WHEN THE ROAD IS CLEAR", when = LabWhen.Now, def = () => false,
+                look = "A car that spun goes back on the road only when nobody is coming: a rival waits up to 6 s, your own reset 2.5 s.",
+                env = new[] { "PSX_AI_REJOIN" }, members = new[] { "AIDriver.RejoinOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalcarry", group = LabGroup.Traffic, name = "RIVALS CROSS MISSING GROUND", when = LabWhen.Now, def = () => false,
+                look = "In the city a rival whose road is not built yet is carried along it until it is, instead of falling through.",
+                env = new[] { "PSX_AI_CARRY" }, members = new[] { "AIDriver.CarryOn" },
             });
             Register(new LabRow
             {
@@ -1852,6 +1877,12 @@ namespace PSXRacing
                 id = "nolaunch", group = LabGroup.Cars, name = "MY CAR: NO LAUNCH OFF CURBS", when = LabWhen.Now, def = () => false,
                 look = "A curb or the sloped foot of a concrete barrier bumps the car and scrapes along it; it no longer throws it into the air.",
                 env = new[] { "PSX_NO_LAUNCH" }, members = new[] { "CarController.NoLaunchOn" },
+            });
+            Register(new LabRow
+            {
+                id = "carrub", group = LabGroup.Traffic, name = "DOOR TO DOOR IS NO CRASH", when = LabWhen.Now, def = () => true,
+                look = "Leaning on another car at the same speed costs what the two slide on each other, not what a wall would at that speed.",
+                env = new[] { "PSX_CAR_RUB" }, members = new[] { "CollisionResponder.RubOn" },
             });
             // ---- TAPES (the replayfx round, 2026-11-26: the camcorder's switches were environment-only) ----
             Register(new LabRow
