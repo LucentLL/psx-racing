@@ -123,6 +123,16 @@ namespace PSXRacing.EditorTools
         static bool skillFromArm;
         internal static string FlipNote = "";
         static readonly string[] FlipRules = { "RivalSweep", "AirMode", "StopFaces", "NetOn", "LateOpen", "FailNeedsPush", "NeedsPush", "ChinRule", "BankRule", "OutOfSolidCap", "BuiltRule", "FloorRule" };
+        internal static string SweepNote = "";
+        /// <summary>The LAB page puts a row's chosen value back when a scene opens (ApplyPending): the choice goes with the arm.</summary>
+        static void SweepRow(bool on)
+        {
+            System.Environment.SetEnvironmentVariable("PSX_RIVAL_SWEEP", on ? "1" : "0");
+            var row = LabSwitches.Find("rivalsweep");
+            var chosen = row != null ? row.GetType().GetField("chosen", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) : null;
+            if (chosen != null) chosen.SetValue(row, on);
+        }
+
         internal static void ApplyArm()
         {
             string a = current.arm;
@@ -133,6 +143,11 @@ namespace PSXRacing.EditorTools
             else if (skillFromArm) System.Environment.SetEnvironmentVariable("PSX_RACE_SKILL", "");
             skillFromArm = skAt > 0;
             // "street+F": the curb and flip rules of the physics branch as well, where this tree has them; without it they are off
+            // "street+V": PHYSICS' row RIVALS: NO GHOST BUMPS on in that race (rivals swept as the player's car is), where the tree has it
+            bool sweep = a.EndsWith("+V"); if (sweep) a = a.Substring(0, a.Length - 2);
+            var sw = typeof(CarController).GetField("RivalSweepOn", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public);
+            sw?.SetValue(null, sweep); SweepNote = sw == null ? "not in this tree" : sweep ? "ON" : "off";
+            SweepRow(sweep);
             bool flip = a.EndsWith("+F"); if (flip) a = a.Substring(0, a.Length - 2);
             int found = 0;
             foreach (var t in typeof(AIDriver).Assembly.GetTypes())
@@ -535,7 +550,8 @@ namespace PSXRacing.EditorTools
             float seconds = 150f;
             float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_SECONDS") ?? "150", out seconds);
             t0 = Time.time;
-            roadHits.Begin(rm.path, t0);
+            roadHits.Begin(rm.path, t0); RaceEar.On(rm.allCars);
+            RacePlayCheck.Note("RIVALS: NO GHOST BUMPS " + RacePlayCheck.SweepNote + "; the rivals' collision mode at the green: " + string.Join(", ", rm.allCars.ConvertAll(c => c != null && c.Body != null ? c.Body.collisionDetectionMode.ToString() : "-")));
             // How hard the AI drives, against what its car can do (AI at the limit).
             aiStats = new AIRaceStats();
             aiStats.Begin(rm, car, this);
@@ -824,6 +840,7 @@ namespace PSXRacing.EditorTools
             RacePlayCheck.Note(causes.Summary());
             RacePlayCheck.Note(causes.Flights());
             RacePlayCheck.Note(roadHits.Summary()); roadHits.End();
+            RaceEar.Report(rm.allCars);
             // DOOR TO DOOR IS NO CRASH (PSX_CAR_RUB): the same scrapes billed by the old and by the new rule, rivals and the player's car
             float co = 0f, cn = 0f, cs = 0f, wo = 0f, wn = 0f, ws = 0f; string his = "";
             foreach (var c in rm.allCars)
@@ -862,7 +879,8 @@ namespace PSXRacing.EditorTools
             if (w == null || w.Map == null || tileTick++ % 5 != 0) return;
             foreach (var c in rm.allCars)
             {
-                if (c == null || c.Body == null) continue;
+                if (c == null || c.Body == null || !c.gameObject.activeInHierarchy) continue;
+                var gone = c.GetComponent<AIDriver>(); if (gone != null && gone.Retired) continue;   // (towed to the world's zero point)
                 Vector3 p = c.Body.position, v = c.Body.linearVelocity;
                 if (!w.TileLive(new Vector2(p.x, p.z)))
                 {
