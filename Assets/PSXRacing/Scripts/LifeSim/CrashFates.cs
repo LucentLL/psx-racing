@@ -217,7 +217,7 @@ namespace PSXRacing.LifeSim
         /// driver's injury, the write-off check.</summary>
         public static void AfterIncident(LifeState s, OwnedCar car, DamageBank.IncidentRec r, int valueBefore)
         {
-            if (car == null || r == null) return;
+            if (car == null || r == null || r.look) return;      // (VISUAL ONLY: nothing came of it but its look)
             int day = s != null ? s.day : 0;
             if (FailStaysOn && r.fail != DamageRules.FailNone)
             {
@@ -403,7 +403,7 @@ namespace PSXRacing.LifeSim
             if (car == null || car.faults == null) return 0;
             foreach (var f in car.faults)
             {
-                if (f == null || f.cause != FaultCause.Impact) continue;
+                if (f == null || f.cause != FaultCause.Impact || VisualOnly.Is(f.id)) continue;      // (no old dent writes a car off)
                 var venue = DamageHomes.DealerOnly(f.id) ? FaultCatalog.Venue.Dealer : FaultCatalog.Venue.Mechanic;
                 sum += FaultCatalog.GetQuote(s, car, f, venue).price;
             }

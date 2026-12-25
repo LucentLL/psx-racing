@@ -162,6 +162,9 @@ namespace PSXRacing.LifeSim
         /// is on (DebugCarOps.RuleOn). ADDED fields: every existing save reads
         /// false = the normal game, no migration.</summary>
         public bool dbgNoDeath, dbgNoConcussion, dbgNoDamage;
+        /// <summary>SETTINGS > GAMEPLAY > DAMAGE (owner 2026-12-25; VisualOnly): true = VISUAL ONLY, false = FULL. An ADDED
+        /// field: every existing save reads false = FULL, no migration.</summary>
+        public bool damageVisualOnly;
 
         // === Garage ===
         public string activeCar = "";
@@ -782,6 +785,8 @@ namespace PSXRacing.LifeSim
         /// <summary>The row's size: value % (panels, glass), %/min (radiator),
         /// power % (exhaust), x1.3 (a crushed bar).</summary>
         public float mag;
+        /// <summary>VisualOnly's panel row: how far the bumper bar behind it went, for the picture alone. ADDED, 0 on every other row.</summary>
+        public int bar;
         /// <summary>HIDDEN-1222: the player repaired it himself, called it done, and it is
         /// not (Workbench.LeaveUnfixed). ADDED, false in an old save. Never shown while hidden.</summary>
         public bool botched;

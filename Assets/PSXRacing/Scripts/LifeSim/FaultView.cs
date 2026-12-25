@@ -129,6 +129,9 @@ namespace PSXRacing.LifeSim
             { "lamp_out", FaultClassKind.Body },
             { "srs_deployed", FaultClassKind.Body },   // R1a part 2a
             { "roof_glass", FaultClassKind.Body },
+            { VisualOnly.PanelId, FaultClassKind.Body },     // DAMAGE: VISUAL ONLY
+            { VisualOnly.LampId, FaultClassKind.Body },
+            { VisualOnly.GlassId, FaultClassKind.Body },
             { "wheel_rash_fl", FaultClassKind.Chassis },     // damage round 2: a wheel's curb rash (WheelScuff)
             { "wheel_rash_fr", FaultClassKind.Chassis },
             { "wheel_rash_rl", FaultClassKind.Chassis },

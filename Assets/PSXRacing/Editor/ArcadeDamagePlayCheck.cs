@@ -216,7 +216,7 @@ namespace PSXRacing.EditorTools
             look = car.GetComponent<DamageLook>();
             Check(look != null && look.bodyOnly && look.Now.zones != Vector4.zero && look.Now.lampOut == 0 &&
                   look.Now.bags == 0 && look.Now.radStage == 0,
-                  "VISUAL ONLY: the dents, and no lamp out, bag or steam", look != null ? "front " + look.Now.zones.x.ToString("0.00") : "no look");
+                  "VISUAL ONLY: the dents, and no lamp dark, no bag, no steam", look != null ? "front " + look.Now.zones.x.ToString("0.00") : "no look");
             Check(car.faultAccelMult == 1f && car.hitSteerPull == 0f && !rm.PlayerOut && !ArcadeDamage.Dnf,
                   "VISUAL ONLY: no power loss, no pull, no DNF", "power x" + car.faultAccelMult + ", pull " + car.hitSteerPull);
             float visSpeed = -1f;

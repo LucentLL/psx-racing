@@ -493,9 +493,15 @@ namespace PSXRacing.EditorTools
             var cb = bodyF.GetComponent<CrashBody>();
             bool shown = cb != null && cb.Showing;
             Say(word + ": " + string.Join("; ", L.incidents.Select(Show)));
-            Check(want == 0 ? n == 0 && !shown : n >= want && deep >= lo && deep <= hi && shown,
-                  $"{n} dents, deepest {deep:0.00} m (expected {lo:0.00}..{hi:0.00}), body bent {shown}" +
+            // (nothing but a blow into the side: the old dents draw it, the body stays as it is, CrashBody.SidesBend)
+            bool old = !CrashBody.SidesBend && Mathf.Abs(from.x) > 0.7f;
+            var mb = new MaterialPropertyBlock(); bodyF.GetComponent<Renderer>().GetPropertyBlock(mb);
+            Vector4 zones = mb.GetVector(DamageLook.AId); float zone = from.x < 0f ? zones.z : zones.w, dentOn = mb.GetFloat("_PSXDentOn"), dmgOn = mb.GetFloat(DamageLook.OnId);
+            Check(want == 0 ? n == 0 && !shown : n >= want && deep >= lo && deep <= hi && shown != old,
+                  $"{n} dents, deepest {deep:0.00} m (expected {lo:0.00}..{hi:0.00}), body bent {shown}" + (old && want > 0 ? " (a side: the old dents)" : "") +
                   (shown ? $" by {cb.Work.deepest:0.00} m; send {CrashBody.LastSendMs:0.00} ms, work {CrashBody.LastJobMs:0.0} ms" : "") + $"; crushes {L.Crushes}");
+            // (REVIEW, 12-25: "body not bent" alone would pass a door hit that shows nothing at all)
+            if (old && want > 0) Check(dmgOn > 0.5f && dentOn < 0.5f && zone > 0.05f, $"  and the paint draws the old dents on that side: damage {dmgOn:0}, bent body {dentOn:0}, that side {zone:0.00}");
         }
 
         IEnumerator Crush(string word, Vector3 from, float v, MeshFilter bodyF)

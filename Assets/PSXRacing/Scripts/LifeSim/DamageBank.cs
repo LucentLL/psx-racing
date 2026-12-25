@@ -26,6 +26,8 @@ namespace PSXRacing.LifeSim
             public string id;
             public int stage, zone, side, corner;
             public float mag;
+            /// <summary>VisualOnly: the bar behind the cover, for its picture.</summary>
+            public int bar;
         }
 
         [Serializable] public class IncidentRec
@@ -37,6 +39,8 @@ namespace PSXRacing.LifeSim
             public int fail, inj;
             public float injScore;
             public string what = "";
+            /// <summary>VisualOnly: driven with DAMAGE: VISUAL ONLY; its rows are the look's own.</summary>
+            public bool look;
             public List<RowRec> rows = new List<RowRec>();
             /// <summary>DAMAGE-1224: the shape of its blows (CrashShape); empty in an older file.</summary>
             public List<Dent> dents = new List<Dent>();
@@ -88,10 +92,10 @@ namespace PSXRacing.LifeSim
                 band = inc.band, dv = inc.dv, paint = o.paintLoss, body = o.bodyLoss, radiator = o.radiatorLoss,
                 leak = o.leakPctMin, alignSide = o.alignSide, alignSeverity = o.alignSeverity, quarters = inc.quarters,
                 flood = o.flood, hydrolock = o.hydrolock, what = inc.what ?? "",
-                narrow = inc.narrow, fail = inc.fail, inj = inc.injury, injScore = inc.injScore,
+                narrow = inc.narrow, fail = inc.fail, inj = inc.injury, injScore = inc.injScore, look = inc.look,
             };
             foreach (var row in o.rows)
-                r.rows.Add(new RowRec { id = row.id, stage = row.stage, mag = row.mag, zone = row.zone, side = row.side, corner = row.corner });
+                r.rows.Add(new RowRec { id = row.id, stage = row.stage, mag = row.mag, zone = row.zone, side = row.side, corner = row.corner, bar = row.bar });
             if (inc.dents != null) foreach (var d in inc.dents) if (d.Solid) r.dents.Add(d);
             return r;
         }
@@ -355,10 +359,11 @@ namespace PSXRacing.LifeSim
         {
             if (f == null || f.id != r.id) return false;
             if (f.botched && f.hidden) return false;   // HIDDEN-1222: a new hit is a new row, known like any; the old one stays hidden behind it
-            if (r.id == DamageModel.LampId) return f.zone1 == r.zone && f.hitSide == r.side;
+            string id = VisualOnly.BaseOf(r.id);       // (a look's rows go by the same places, among themselves)
+            if (id == DamageModel.LampId) return f.zone1 == r.zone && f.hitSide == r.side;
             // R1a part 2 (PSX_FAULT_CRUSH): one nose (tail) panel row whichever side
             // took it - a harder hit raises its stage; a door per side
-            if (r.id == DamageModel.PanelId)
+            if (id == DamageModel.PanelId)
             {
                 // DAMAGE-1219 (DamageSides): a corner's wing is that corner's row
                 if (DamageSides.On && r.zone == DamageModel.ZCorner) return f.zone1 == r.zone && f.corner1 == r.corner + 1;
@@ -397,16 +402,19 @@ namespace PSXRacing.LifeSim
                 foreach (var row in r.rows)
                 {
                     if (row == null || string.IsNullOrEmpty(row.id)) continue;
+                    bool look = VisualOnly.Is(row.id), panel = VisualOnly.BaseOf(row.id) == DamageModel.PanelId;
+                    if (row.id == VisualOnly.LampId && car.faults.Exists(f => f != null && f.id == DamageModel.LampId && f.zone1 == row.zone && f.hitSide == row.side)) continue;   // that lamp is out already
                     var have = car.faults.Find(f => SameRow(f, row));
                     if (have != null)
                     {
                         RememberGlass(have, row, r);
                         // DAMAGE-1219 (DamageSides): a nose (tail) struck on its other side as well shows across the end
-                        if (DamageSides.On && row.id == DamageModel.PanelId && (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear) &&
+                        if (DamageSides.On && panel && (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear) &&
                             have.hitSide != 0 && row.side != have.hitSide)
                             have.hitSide = 0;
+                        if (look) have.bar = Mathf.Max(have.bar, row.bar);
                         if (row.stage <= StageOf(have)) continue;
-                        bool wholeEnd = DamageSides.On && row.id == DamageModel.PanelId && have.hitSide == 0 && have.zone1 == row.zone &&
+                        bool wholeEnd = DamageSides.On && panel && have.hitSide == 0 && have.zone1 == row.zone &&
                                         (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear);
                         Stamp(FaultCause.StampImpact(have, day, odo, row.zone, row.side, r.dv), row, r, kind);
                         if (wholeEnd) have.hitSide = 0;
@@ -415,6 +423,8 @@ namespace PSXRacing.LifeSim
                     var nf = FaultCatalog.MakeById(row.id, family);
                     if (nf == null) continue;
                     car.faults.Add(Stamp(FaultCause.StampImpact(nf, day, odo, row.zone, row.side, r.dv), row, r, kind));
+                    nf.bar = row.bar;
+                    if (r.look) VisualOnly.Tell(nf);        // (seen at once: no hidden fault comes from such a hit)
                 }
             if (r.alignSeverity > 0)
             {
@@ -450,8 +460,9 @@ namespace PSXRacing.LifeSim
         {
             if (!DamageGlass.ByTouch) return;
             int stood = Mathf.RoundToInt(StageOf(have));
-            bool roof = row.id == DamageModel.GlassId || row.id == DamageModel.PanelId && row.zone == DamageModel.ZRoof;
-            bool end = row.id == DamageModel.PanelId && (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear) && stood >= 3 &&
+            string id = VisualOnly.BaseOf(row.id);
+            bool roof = id == DamageModel.GlassId || id == DamageModel.PanelId && row.zone == DamageModel.ZRoof;
+            bool end = id == DamageModel.PanelId && (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear) && stood >= 3 &&
                        have.hitSide != 0 && row.side != have.hitSide;
             if (!roof && !end) return;
             if (have.glassWas == null) have.glassWas = new List<GlassWas>();
@@ -476,8 +487,9 @@ namespace PSXRacing.LifeSim
             if (r.kind != DamageModel.KHit) f.causeNote = kind + " " + f.causeNote;
             if (row.corner >= 0) f.causeNote += " " + DamageModel.CornerNames[Mathf.Clamp(row.corner, 0, 3)];
             f.hitId = r.hitId;
-            if (row.id == DamageModel.GlassId) f.cost = DamageHomes.GlassCost(f.cost, f.stage, row.stage);   // R1c-A: priced by stage
-            else if (row.id == DamageModel.PanelId) f.cost = DamageHomes.PanelCost(f.cost, f.stage, row.stage);   // fix pass 1
+            string id = VisualOnly.BaseOf(row.id);
+            if (id == DamageModel.GlassId) f.cost = DamageHomes.GlassCost(f.cost, f.stage, row.stage);   // R1c-A: priced by stage
+            else if (id == DamageModel.PanelId) f.cost = DamageHomes.PanelCost(f.cost, f.stage, row.stage);   // fix pass 1
             else if (WheelScuff.Is(row.id))
             {
                 // damage round 2: a wheel's rash - priced by stage, named by wheel, its cause the strike and the place
