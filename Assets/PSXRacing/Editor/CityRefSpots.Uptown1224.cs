@@ -279,7 +279,10 @@ namespace PSXRacing.EditorTools
                 }
                 foreach (var state in Env("STATES", "new,old").Split(','))
                 {
-                    string folder = Env(state == "old" ? "OLDTILES" : "TILES", ""); if (!Directory.Exists(folder)) throw new System.Exception("no tiles: " + folder);
+                    string folder = Env(state == "old" ? "OLDTILES" : "TILES", ""); int all = int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
+                    int Have() => folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "t*_*.bin").Length : 0;
+                    while (Have() < all && wait.Elapsed.TotalMinutes < 12) System.Threading.Thread.Sleep(2000);   // (they may still be building beside this run)
+                    if (Have() < all) throw new System.Exception($"{Have()} of {all} tiles in {folder}"); if (wait.Elapsed.TotalSeconds > 1) System.Threading.Thread.Sleep(3000);
                     world.DropFiles(); int stood = 0;
                     foreach (var f in Directory.GetFiles(folder, "t*_*.bin"))
                     {
