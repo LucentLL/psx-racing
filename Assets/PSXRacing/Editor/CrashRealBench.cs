@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEditor;
+using UnityEditor.Profiling;
+using UnityEditorInternal;
 using UnityEngine;
 using PSXRacing;
 using PSXRacing.LifeSim;
@@ -17,6 +19,8 @@ namespace PSXRacing.EditorTools
     ///   corner   the R33 at 40 mph into the front corner of the standing saloon
     ///   scrape   the R33 at 36 mph down the saloon's side
     ///   wallR33  the R33 between a concrete block and the saloon; wallsaloon the other way round
+    ///   nose     the R33 square into a concrete wall at 20, 30 and 45 mph; nosex the stand-in the same way. From where the
+    ///            shape was drawn while it was made (off the engine), with the frame times of each hit
     ///   panels   the stand-in with every panel (CarModelBaker.CutKey): struck once, then again harder
     /// then what a crash costs: frames with the row off and on, and the row's own time on the main thread.
     /// PSX_CB_OUT = the pictures and the report (PSXRacing_crashbench_real.txt); PSX_CB_CASES narrows it.
@@ -91,6 +95,20 @@ namespace PSXRacing.EditorTools
             if (rate <= 0) return null;
             Debug.Log($"[CrashReal] the thread clock runs at {rate / 1e6:0.00} GHz");
             return () => Cycles() / rate;
+        }
+    }
+
+    /// <summary>How busy the whole machine is, 0..100, since the last asking: a time measured on a full machine says little by itself.</summary>
+    static class MachineLoad
+    {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+        static long i0, k0, u0;
+        public static float Since()
+        {
+            if (!GetSystemTimes(out long i, out long k, out long u)) return -1f;
+            long all = k - k0 + (u - u0), idle = i - i0;      // (kernel time has the idle time in it)
+            i0 = i; k0 = k; u0 = u;
+            return all > 0 ? 100f * (all - idle) / all : -1f;
         }
     }
 
@@ -198,7 +216,12 @@ namespace PSXRacing.EditorTools
             if (Want("rail")) yield return Rail();
             if (Want("wallr33")) yield return Wall(true);
             if (Want("wallsaloon")) yield return Wall(false);
+            Say($"  (warm-up: {CrashWarm.Told}; rehearsed: {CrashWarm.Rehearsed}; panels: {CrashWarm.PanelsTold})");
+            if (WantOff("noseoff")) yield return Nose(false, false);
+            if (Want("nose")) yield return Nose(false);
             if (Want("cost")) yield return Cost();
+            if (WantOff("nosexoff")) yield return Nose(true, false);
+            if (Want("nosex")) yield return Nose(true);
             if (Want("panels")) yield return Panels();
             Clear();
         }
@@ -350,18 +373,61 @@ namespace PSXRacing.EditorTools
             CrashCost.Reset();
             frames.Clear();
             still = false;
+            MachineLoad.Since();
+            slowFrames.Clear();
+            bool prof = System.Environment.GetEnvironmentVariable("PSX_CB_PROFILE") == "1";
+            if (prof) { ProfilerDriver.ClearAllFrames(); ProfilerDriver.profileEditor = false; ProfilerDriver.enabled = true; }
             for (int i = 0; i < Mathf.RoundToInt(seconds * 60f); i++)
             {
-                double t0 = Time.realtimeSinceStartupAsDouble;
+                double t0 = Time.realtimeSinceStartupAsDouble, c0 = CrashCost.Cpu != null ? CrashCost.Cpu() : 0.0, r0 = CrashCost.Total;
+                int g0 = System.GC.CollectionCount(0);
+                float s0 = rb.linearVelocity.magnitude;
                 yield return null;
-                frames.Add((Time.realtimeSinceStartupAsDouble - t0) * 1000.0);
+                double ms = (Time.realtimeSinceStartupAsDouble - t0) * 1000.0;
+                frames.Add(ms);
+                if (ms > 14.0) slowFrames.Add((ms, $"frame {i}: {ms:0} ms by the clock, {(CrashCost.Cpu != null ? CrashCost.Cpu() - c0 : 0.0):0.0} of the main thread's own, {CrashCost.Total - r0:0.00} of it the crash's; garbage {System.GC.CollectionCount(0) - g0}; {s0:0.0} -> {rb.linearVelocity.magnitude:0.0} m/s"));
+            }
+            load = MachineLoad.Since();
+            if (prof)
+            {
+                ProfilerDriver.enabled = false;
+                yield return null;
+                try { WhoHadIt(); } catch (System.Exception e) { Say("  the profile could not be read: " + e.Message); }
+                ProfilerDriver.ClearAllFrames();
             }
             still = true;
             rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero;
             if (orb != null) { orb.linearVelocity = Vector3.zero; orb.angularVelocity = Vector3.zero; }
             for (int i = 0; i < 40; i++) yield return null;
         }
+        /// <summary>PSX_CB_PROFILE=1: every frame over 40 ms, and all in it that took a twentieth of it (main thread).</summary>
+        void WhoHadIt()
+        {
+            for (int f = ProfilerDriver.firstFrameIndex; f <= ProfilerDriver.lastFrameIndex; f++)
+            {
+                using (var v = ProfilerDriver.GetHierarchyFrameDataView(f, 0, HierarchyFrameDataView.ViewModes.MergeSamplesWithTheSameName, HierarchyFrameDataView.columnTotalTime, false))
+                {
+                    if (v == null || !v.valid || v.frameTimeMs < 40f) continue;
+                    Say($"    PROFILE, a frame of {v.frameTimeMs:0} ms:");
+                    void Down(int id, int deep)
+                    {
+                        var kids = new List<int>();
+                        v.GetItemChildren(id, kids);
+                        foreach (int k in kids.OrderByDescending(q => v.GetItemColumnDataAsFloat(q, HierarchyFrameDataView.columnTotalTime)))
+                        {
+                            float t = v.GetItemColumnDataAsFloat(k, HierarchyFrameDataView.columnTotalTime), s = v.GetItemColumnDataAsFloat(k, HierarchyFrameDataView.columnSelfTime);
+                            if (t < v.frameTimeMs * 0.05f || deep > 24) break;
+                            Say($"      {new string(' ', deep * 2)}{v.GetItemName(k)}  {t:0.0} (itself {s:0.0}, {v.GetItemColumnDataAsFloat(k, HierarchyFrameDataView.columnCalls):0} calls)");
+                            Down(k, deep + 1);
+                        }
+                    }
+                    Down(v.GetRootItemID(), 0);
+                }
+            }
+        }
         readonly List<double> frames = new List<double>();
+        readonly List<(double ms, string what)> slowFrames = new List<(double, string)>();      // (the long frames, and who had them)
+        float load;      // (the whole machine's, over the last run)
 
         static string Show(Incident i) =>
             (i.kind == DamageModel.KWheel ? "wheel " : "") + DamageModel.ZoneName(i.zone) + (i.corner >= 0 ? " " + DamageModel.CornerNames[i.corner] : i.side < 0 ? " L" : i.side > 0 ? " R" : "") +
@@ -439,7 +505,85 @@ namespace PSXRacing.EditorTools
             yield return Stand(P, F, false);
             Report("glass roll", false);
             yield return Panes("glass_roll", eye, at);
+            yield return Driver("glass_roll_4driver");
             Check(DamageGlass.Level(car.GetComponent<DamageLook>().Now.panes.x) is 1 or 2 or 3, "glass: a roll leaves a star or a web in it " + car.GetComponent<DamageLook>().Now.panes);
+        }
+
+        /// <summary>What the driver sees, from his own seat, as the game places that view.</summary>
+        IEnumerator Driver(string id)
+        {
+            var ci = car.GetComponentInChildren<CockpitInterior>(true);
+            if (ci == null || Blind) yield break;
+            var had = ChaseCamera.Current;
+            ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+            ci.Show(true, true);
+            for (int i = 0; i < 20; i++) yield return null;
+            var t = car.transform;
+            Vector3 eye = ChaseCamera.MountOffset(ChaseCamera.View.Cockpit, box.center, box.size, body.Def, body.LengthScale, body.BodyLift, ci.RHD) + ci.EyeShift;
+            float near = cam.nearClipPlane;
+            cam.fieldOfView = ChaseCamera.FOVFor(ChaseCamera.View.Cockpit, 58f, 0f, 1f, 16f / 9f);
+            cam.nearClipPlane = CockpitInterior.NearClipFor(ci.Current.scale, 0f);
+            cam.transform.SetPositionAndRotation(t.TransformPoint(eye), t.rotation * Quaternion.Euler(ChaseCamera.MountPitch(ChaseCamera.View.Cockpit), 0f, 0f));
+            var tex = PCLook.Shot(cam, W, H);
+            File.WriteAllBytes(Path.Combine(dir, id + ".png"), tex.EncodeToPNG());
+            DestroyImmediate(tex);
+            cam.nearClipPlane = near;
+            ci.Show(false, false);
+            ChaseCamera.PreviewView(had);
+            for (int i = 0; i < 5; i++) yield return null;
+        }
+
+        // ---- square into a wall: how far each speed goes, and does the picture stop
+        static bool WantOff(string id) => ("," + System.Environment.GetEnvironmentVariable("PSX_CB_CASES") + ",").Contains("," + id + ",");      // (only when named)
+        IEnumerator Nose(bool x, bool on = true)      // (on false: what a crash costs without any of this)
+        {
+            Clear();
+            if (x && CrashReal.cut == null) { Say("NOSE: no stand-in here"); yield break; }
+            var was = body.Def;
+            if (x)
+            {
+                body.Apply(CrashReal.cut, 0);
+                if (lights != null) lights.shellDef = CrashReal.cut;
+                foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
+            }
+            string id = x ? "nosex" : "nose";
+            Vector3 eye = new Vector3(1.5f, 1.75f, 3.1f), at = new Vector3(0.05f, 0.85f, 1.35f), eye2 = new Vector3(-2.4f, 1.35f, 2.9f), at2 = new Vector3(-0.75f, 0.65f, 1.45f), eye3 = new Vector3(1.0f, 0.95f, 3.9f), at3 = new Vector3(0.45f, 0.55f, 1.7f);
+            Block(P + F * 0.3f, R);
+            // (each speed several times: on a full machine one time says little, coordinator 12-25; 1 for a run that only wants pictures)
+            int times = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_CB_REPEAT"), out int r0) && r0 > 0 ? r0 : 5;
+            CrashShape.On = on;
+            var own = new List<double>(); var clock = new List<double>(); var frame = new List<double>(); var loads = new List<double>();
+            double Mid2(List<double> l) { var q = l.OrderBy(z => z).ToList(); return q[q.Count / 2]; }
+            string All(List<double> l, string f) => string.Join(" ", l.Select(z => z.ToString(f)));
+            foreach (float mph in new[] { 20f, 30f, 45f })
+            for (int k = 1; k <= times; k++)
+            {
+                if (k == 1) { own.Clear(); clock.Clear(); frame.Clear(); loads.Clear(); }
+                float v = mph * 0.44704f;
+                yield return Stand(P - F * 14f, F);
+                var cp = CarParts.Find(body.bodyFilter);
+                if (x) Check(cp == null || cp.Gone == 0 && cp.Hanging == 0, "every panel is on it");
+                if (mph == 20f && k == 1) { Picture(id + "_0whole_hood", car.transform, eye, at, 36f, block); Picture(id + "_0whole_side", car.transform, eye2, at2, 30f, block); }
+                Say($"NOSE: the {body.Def.key} square into a concrete wall at {v:0.0} m/s ({mph:0} mph), {k} of {times}, the row {(on ? "ON" : "OFF")}");
+                rb.linearVelocity = F * v;
+                yield return Run(2.0f, v, F);
+                if (on) Report(id + " " + mph, false);
+                var sorted = frames.OrderBy(q => q).ToList();
+                Say($"  frames: median {sorted[sorted.Count / 2]:0.0} ms, the three worst {string.Join(", ", sorted.AsEnumerable().Reverse().Take(3).Select(q => q.ToString("0.0")))} ms");
+                foreach (var z in slowFrames.OrderByDescending(z => z.ms).Take(4).OrderBy(z => z.what.Length)) Say("    long: " + z.what);
+                Say($"  the crash's worst frame {CrashCost.WorstCpu:0.00} ms of its own, {CrashCost.Waited:0.00} ms standing for a worker; the machine {load:0} % busy");
+                own.Add(CrashCost.WorstCpu); clock.Add(CrashCost.Worst); frame.Add(sorted[sorted.Count - 1]); loads.Add(load);
+                if (k < times) continue;
+                Say($"  {id} {mph:0} mph, {times} crashes, medians: {Mid2(own):0.00} ms own time in the crash's worst frame ({All(own, "0.00")}), {Mid2(clock):0.00} by the clock ({All(clock, "0.00")}); the longest whole frame {Mid2(frame):0} ms ({All(frame, "0")}); the machine {Mid2(loads):0} % busy ({All(loads, "0")})");
+                if (on) Check(Mid2(own) < 2.0, $"{id} {mph:0}: the crash takes less than 2 ms of the main thread's own time in its worst frame, median of {times}: {Mid2(own):0.00} ms");
+                if (!on) continue;
+                for (int i = 0; i < 30; i++) yield return null;
+                string to = id + "_" + mph;
+                Picture(to + "_hood", car.transform, eye, at, 36f, block); Picture(to + "_side", car.transform, eye2, at2, 30f, block); Picture(to + "_front", car.transform, eye3, at3, 32f, block);
+            }
+            CrashShape.On = true;
+            Clear();
+            if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
         }
 
         IEnumerator Panes(string id, Vector3 eye, Vector3 at, params GameObject[] away)
@@ -544,7 +688,7 @@ namespace PSXRacing.EditorTools
             foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
             Saloon(P + F * 9f, -F);
             yield return Stand(P + R * 0.8f, F);
-            Say("  (warm-up: " + CrashWarm.Told + ")");
+            Say($"  (warm-up: {CrashWarm.Told}; rehearsed: {CrashWarm.Rehearsed}; panels: {CrashWarm.PanelsTold})");
             Say("PANELS: " + CrashReal.cut.key + "; the saloon rolls into its nose, over its left half, 11 m/s (25 mph)");
             Picture("panels_1before", car.transform, FL, At, 34f, other);
             Picture("panels_1before_nose", car.transform, new Vector3(-1.5f, 0.95f, 4.3f), new Vector3(0f, 0.45f, 1.6f), 34f, other);

@@ -23,6 +23,15 @@ namespace PSXRacing
             if (smoke != null && smoke.material != null) drawn = smoke.material;
             if (!CrashShape.On || asked) return;
             asked = true;
+            // (one burst out of sight, taken away at once: the first window of a drive is no slower than the second)
+            var def = player != null && player.GetComponent<CarBody>() != null ? player.GetComponent<CarBody>().Def : null;
+            if (drawn != null && def != null && Application.isPlaying)
+            {
+                var far = new GameObject("CrashWarm glass");
+                far.transform.position = Vector3.down * 4000f;
+                Burst(far.transform, def, 2, true);
+                Object.DestroyImmediate(far);
+            }
             CrashWorker.Do(() => wave = Make());
         }
 
@@ -81,7 +90,7 @@ namespace PSXRacing
 
         static Material drawn;
 
-        static void Burst(Transform car, CarModelDef def, int pane)
+        static void Burst(Transform car, CarModelDef def, int pane, bool rehearsal = false)
         {
             if (drawn == null) return;
             Vector3 half = def.colliderSize * 0.5f;
@@ -125,6 +134,7 @@ namespace PSXRacing
                 e.startColor = new Color(0.86f, 0.94f, 0.91f, 0.85f);
                 ps.Emit(e, 1);
             }
+            if (rehearsal) { Object.DestroyImmediate(go); Object.DestroyImmediate(mat); return; }
             Object.Destroy(go, 2.2f); Object.Destroy(mat, 2.3f);
         }
     }

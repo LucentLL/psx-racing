@@ -644,7 +644,7 @@ namespace PSXRacing
                 var def = body.Def;
                 shell.beltY = DamageModel.BeltOf(def, shell.half.y);
             }
-            return box != null ? box.transform : car.transform;
+            return box != null ? box.transform : Own;
         }
 
         void Hubs(Transform frame, Vector3 centre)
@@ -665,7 +665,7 @@ namespace PSXRacing
         /// <see cref="DamageModel.PulseSeconds"/>; after that it is a scrape).</summary>
         public void OnContact(Collision c, bool enter, float now)
         {
-            if (car == null || rb == null || c == null) return;
+            if (car == null && !stands || rb == null || c == null) return;
             int n = c.contactCount;
             if (n == 0) return;
             int cid = c.collider != null ? c.collider.GetHashCode() : 0;
@@ -710,7 +710,7 @@ namespace PSXRacing
             Hubs(frame, centre);
             Vector3 local = CrashStopGap.PatchCentre(pts, n);
             Vector3 nL = frame.InverseTransformDirection(nW);
-            bool upright = Vector3.Dot(car.transform.up, Vector3.up) > 0.25f;
+            bool upright = Vector3.Dot(Own.up, Vector3.up) > 0.25f;
             if (!DamageModel.Classify(shell, local, nL, upright, out int zone, out int side, out int corner, minY, nW.y)) return;
 
             var orb = c.rigidbody;

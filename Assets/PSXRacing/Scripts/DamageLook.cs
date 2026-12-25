@@ -121,6 +121,8 @@ namespace PSXRacing
             body = c.GetComponent<CarBody>();
             if (body != null) CrashBody.Warm(body.Def);   // DAMAGE-1224
             CrashGlass.Warm(car);
+            // (its hood may spring open at any speed: the engine is there before it does; CarPartsDrive keeps it)
+            if (CrashShape.On && body != null) CarEngineBay.Preload(body.bodyFilter, body.Def);
             lights = c.GetComponentInChildren<CarLights>(true);
             temp = c.GetComponent<EngineTemp>();
             carId = L != null ? L.CarId : "";
@@ -273,7 +275,7 @@ namespace PSXRacing
             if (!inReplay) upTo = float.PositiveInfinity;
             if (inReplay != wasInReplay) { wasInReplay = inReplay; nextRead = 0f; }
             int shape = (ledger != null ? ledger.ShapeVersion : 0) + CrashShape.Flips * 1000;   // DAMAGE-1224: a new dent shows at once
-            if (shape != seenShape) { seenShape = shape; nextRead = 0f; }
+            if (shape != seenShape && !(CrashShape.On && CrashCost.Full(ref held))) { seenShape = shape; nextRead = 0f; }
             if (inReplay || now >= nextRead)
             {
                 nextRead = now + 0.2f;
@@ -303,7 +305,7 @@ namespace PSXRacing
         }
 
         // ---- DAMAGE-1224 (CrashShape, LAB "crashbody"): the body's own shape
-        int seenShape, bentSig;
+        int seenShape, bentSig, held;
         bool bentShown;
         readonly List<Dent> dents = new List<Dent>();
 

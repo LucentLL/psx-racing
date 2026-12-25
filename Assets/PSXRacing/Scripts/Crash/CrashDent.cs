@@ -48,9 +48,11 @@ namespace PSXRacing
         public bool ends, roof;
         /// <summary>Whether the point just pushed lies on a fold line (0..1).</summary>
         public float line;
+        /// <summary>...how far behind the first metal it lies, and that line.</summary>
+        public float sat, lineS;
         // the fold lines, metres behind the first metal: the end of the bumper's own depth, first ridge, valley, second ridge; how high each stands;
         // how far the car is shortened at the first, the middle and the last of it
-        float sE, s1, sV, s2, sK, sH, hE, h1, hV, h2, dE, dK, sL, slantF, slantR;
+        float sE, s1, sV, s2, sK, sH, hE, h1, hV, h2, dE, dK, sL, slantF, slantR, sB, hB, hL;
         float topY, beltY;
 
         public const float ReachPerDepth = 2.4f;
@@ -87,11 +89,11 @@ namespace PSXRacing
         /// <paramref name="lid"/>: from the first metal to the window's foot, measured on this car; <paramref name="top"/> and
         /// <paramref name="belt"/>: the roof's and the belt line's height (box frame).
         /// </summary>
-        public void Fit(float lid, float top, float belt)
+        public void Fit(float lid, float top, float belt, float axle = 0f)
         {
             topY = top; beltY = belt;
             sH = Mathf.Clamp(lid, 0.25f, 1.5f);
-            float q = sH / 1.2f, one = Smooth(0.25f, 0.37f, d), two = Smooth(0.42f, 0.52f, d);
+            float q = sH / 1.2f, one = Smooth(0.25f, 0.37f, d); two = Smooth(0.42f, 0.52f, d);
             sE = 0.22f * q; s2 = Mathf.Lerp(0.64f, 0.88f, two) * q;
             s1 = 0.36f * s2; sV = 0.68f * s2;
             sL = Mathf.Max(sH, 2.2f * d); sK = Mathf.Lerp(s2, sV, two) * sL / sH;
@@ -99,6 +101,8 @@ namespace PSXRacing
             hE = 0.050f * q * Mathf.Clamp01((d - 0.05f) / 0.15f);
             h2 = Mathf.Lerp(0.155f, 0.175f, two) * q * one;
             h1 = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.36f), 0.145f * q, two); hV = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.68f), 0.035f * q, two);
+            sB = Mathf.Clamp(axle > 0f ? axle - 0.05f : 0.62f * sH, 0.35f, sH - 0.15f);
+            hB = 0.050f * two; hL = 0.035f * Mathf.Clamp01((d - 0.12f) / 0.30f);
             slantF = 0.10f * (Noise(seed * 3.1f, 0.5f, 7f) - 0.5f); slantR = -slantF + 0.08f * (Noise(seed * 5.3f, 0.5f, 3f) - 0.5f);
         }
 
@@ -111,46 +115,95 @@ namespace PSXRacing
         float High(float s) => s < s1 ? Leg(s, 0f, s1, hE, h1) : s < sV ? Leg(s, s1, sV, h1, hV)
                              : s < s2 ? Leg(s, sV, s2, hV, h2) : Leg(s, s2, sH, h2, 0f);
 
-        /// <summary>The fold line this point belongs to. A corner of the mesh every 7 cm draws a line across as a saw's edge, the
-        /// torn paper of 12-25: whatever lies within half an edge of a line is moved onto it, and the fold is hard and straight.</summary>
-        float OnLine(float s, out float hard)
+        /// <summary>Where a rest point lies across this blow's fold lines (<see cref="Lines"/>), metres.</summary>
+        public float Lay(Vector3 x, int part = 0)
         {
-            // (not to the last millimetre: a triangle squeezed to nothing has no face, and drew a dark dash)
-            float r = 0.52f * CrashSource.EdgeM;
-            float To(float l) => l + (s - l) * 0.05f;
-            hard = 1f;
-            if (h2 > 0.02f && Mathf.Abs(s - s2) < r) return To(s2);
-            if (h1 - Mathf.Lerp(hE, h2, 0.36f) > 0.01f) { if (Mathf.Abs(s - s1) < r) return To(s1); if (Mathf.Abs(s - sV) < r) return To(sV); }
-            hard = 0f;
-            return Mathf.Abs(s - sE) < r ? To(sE) : s;      // (where the nose's own depth ends: no fold, but no saw's edge either)
+            if (part == 4) return x.y - cY - cK * x.x;
+            if (roof)
+            {
+                float sd = Mathf.Abs(P.x) > 0.25f ? Mathf.Sign(P.x) : 0f;
+                return (sd == 0f ? 0f : 0.55f - x.x * sd) - (0.42f + 0.10f * (Noise(seed * 2.3f, 0.5f, 1f) - 0.5f) + 0.10f * x.z);
+            }
+            float s = Vector3.Dot(x - P, D) - s0;
+            return s - Mathf.Lerp(slantF, slantR, s / sH) * x.x;
         }
 
-        void Fold(Vector3 x, Vector3 n, Vector3 own, float calm, ref Vector3 disp, ref float scrape)
+        /// <summary>
+        /// The lines this blow folds a kind of skin along (<see cref="CrashSource.part"/>). A corner of the mesh every 7 cm draws a
+        /// line across as a saw's edge, the torn paper of 12-25: <see cref="CrashWork"/> moves the corners nearest to a line onto
+        /// it, along the sheet they are part of, and the fold is hard and straight.
+        /// </summary>
+        public int Lines(int part, float[] l)
         {
+            int n = 0;
+            if (roof) { l[n++] = 0f; return n; }
+            if (!ends) return 0;
+            if (part == 4) { if (cD > 0.004f) { l[n++] = 0f; l[n++] = BrowM; l[n++] = -ChinM; } return n; }
+            if (part == 2) { if (hB > 0.004f) l[n++] = sB; return n; }      // (a wing has one buckle of its own, over the wheel)
+            if (h2 > 0.02f) l[n++] = s2;
+            if (h1 - Mathf.Lerp(hE, h2, 0.36f) > 0.01f) { l[n++] = s1; l[n++] = sV; }
+            if (hE > 0.004f) l[n++] = sE;
+            return n;
+        }
+
+        /// <summary>Is this point on one of them? (1: there the two sides keep their own light)</summary>
+        float OnLine(float s, int part)
+        {
+            const float r = 0.003f;
+            if (part == 2) { if (hB > 0.004f && Mathf.Abs(s - sB) < r) { lineS = sB; return 1f; } return 0f; }
+            if (h2 > 0.02f && Mathf.Abs(s - s2) < r) { lineS = s2; return 1f; }
+            if (h1 - Mathf.Lerp(hE, h2, 0.36f) > 0.01f) { if (Mathf.Abs(s - s1) < r) { lineS = s1; return 1f; } if (Mathf.Abs(s - sV) < r) { lineS = sV; return 1f; } }
+            if ((part & 1) != 0 && hE > 0.004f && Mathf.Abs(s - sE) < r) { lineS = sE; return 1f; }      // (a bonnet's own front edge: bent along one line too)
+            return 0f;      // (part 0: where the nose's own depth ends is no fold)
+        }
+
+        /// <summary>THE BUMPER'S SKIN breaks in along one line across it, from about 35 mph into a wall (box frame: how high in the
+        /// middle, how much it climbs to the right).</summary>
+        public void Break(float y, float climb) { cY = y; cK = climb; cD = 0.042f * Smooth(0.34f, 0.50f, d); }
+        float cY, cK, cD, two;
+        /// <summary>Where the bonnet's own front edge lies at the place being pushed, across the fold lines (set before each <see cref="Push"/>; -10: not the bonnet).</summary>
+        public float tip;
+        /// <summary>How far above that line, and below it, the skin still stands where it was: straight lines as well.</summary>
+        public const float BrowM = 0.042f, ChinM = 0.125f;
+
+        void Fold(Vector3 x, Vector3 n, Vector3 own, float calm, int part, ref Vector3 disp, ref float scrape)
+        {
+            bool cover = cD > 0.004f && (part & 1) == 0, skin4 = part == 4;
+            if (part == 4) part = 2;
             Vector3 r = x - P;
             float s = Vector3.Dot(r, D) - s0;
-            line = 0f;
+            line = 0f; sat = s; lineS = 0f;
             if (s >= sL || s < -1.2f) return;
             float w = Across(x), u = Vector3.Dot(r, U);
-            bool inner = calm < 0f;
+            bool inner = calm < 0f, skin = n != Vector3.zero;
             calm = Mathf.Max(0f, calm);
             // the lid is one stiff sheet: it folds over its whole width, and away beside what struck it
-            float beside = 1f - Mathf.Clamp01((Mathf.Abs(u) - a) / 0.55f), ax = Mathf.Abs(x.x);
-            float lid = n == Vector3.zero ? 0f : beside * Smooth(0.45f, 0.75f, n.y) * (1f - Mathf.Clamp01((ax - 0.56f) / 0.18f));
-            float wing = n == Vector3.zero ? 0f : beside * Smooth(0.45f, 0.75f, Mathf.Abs(n.x)) * (1f - calm);
+            // (part 1: this IS the bonnet, to its own cut line; 2: it is not, and does not rise with it. 0: a car whose line nobody knows)
+            float beside = 1f - Mathf.Clamp01((Mathf.Abs(u) - a) / 0.55f), ax = Mathf.Abs(x.x), lid = 0f, wing = 0f, edge = 0f;
+            if (skin && (part & 1) != 0) lid = beside * Smooth(0.10f, 0.35f, Mathf.Abs(n.y));
+            else if (skin && part == 2)
+            {
+                // (the buckle takes the turned-in edge of the arch along, whichever way that looks)
+                edge = beside * Smooth(0.60f, 0.68f, ax) * (1f - calm);
+                wing = beside * Smooth(0.35f, 0.70f, Mathf.Max(n.y, Mathf.Abs(n.x))) * Smooth(0.42f, 0.60f, ax) * (1f - calm);
+            }
+            else if (skin)
+            {
+                lid = beside * Smooth(0.45f, 0.75f, n.y) * (1f - Mathf.Clamp01((ax - 0.56f) / 0.18f));
+                wing = beside * Smooth(0.45f, 0.75f, Mathf.Abs(n.x)) * (1f - calm);
+            }
             if (w <= 0f && lid <= 0f) return;
-            float sc = s - Mathf.Lerp(slantF, slantR, s / sH) * x.x, on = OnLine(sc, out float hard);
-            float hold = Mathf.Clamp01(4f * Mathf.Max(lid, wing)) * Mathf.Clamp01(4f * w);
-            line = hard * hold;
-            on = Mathf.Lerp(sc, on, hold);
+            float on = s - Mathf.Lerp(slantF, slantR, s / sH) * x.x, hard = OnLine(on, part);
+            float hold = Mathf.Clamp01(4f * Mathf.Max(lid, wing)) * ((part & 1) != 0 ? 1f : Mathf.Clamp01(4f * w));
+            line = hard * hold; sat = on;
             float full = Back(on) * w;
             {
                 // the face that met it: flat, a rib or two behind it hold a little (a lamp or a badge that moves as one piece
                 // goes exactly as far as the skin it sits on)
-                float nd = n == Vector3.zero ? 0.7f * calm : Vector3.Dot(n, D), v = Vector3.Dot(r, V);
-                if (n == Vector3.zero) calm = 0f;
+                float nd = !skin ? 0.7f * calm : Vector3.Dot(n, D), v = Vector3.Dot(r, V);
+                if (!skin) calm = 0f;
                 float rib = 0.5f + 0.5f * (0.6f * Tri(v * 1.5f + u * 0.25f + seed) + 0.4f * Tri(u * 0.8f - v * 0.7f + seed * 1.7f));
-                full -= Mathf.Min(0.18f * full, 0.022f) * (1f - rib) * nd * nd * (1f - calm);
+                full -= Mathf.Min(0.18f * full, cover ? 0.006f : (part & 1) != 0 ? 0.008f : 0.011f) * (1f - rib) * nd * nd * (1f - calm);
             }
             // (behind the skin the two rails hold the ends of the crash bar and its middle goes further, the radiator with it: it bows)
             if (inner && d > 0.12f) full += Mathf.Min(0.95f * (d - 0.12f), 0.16f) * w * Mathf.Max(0f, 1f - ax * ax / 0.40f) * (1f - Mathf.Clamp01((s - sK) / (sL - sK)));
@@ -158,11 +211,41 @@ namespace PSXRacing
             float before = Vector3.Dot(x, D);
             if (before < 0f) add = Mathf.Min(add, Mathf.Max(0f, -0.10f - before - had));
             float share = full > 1e-5f ? add / full : 0f;
-            disp += D * (add + (on - sc) * share);
+            disp += D * add;
+            if (cover)
+            {
+                // (everything there goes in with it, the grille and the edge of the mouth too: by place, not by what it is)
+                float q = Lay(x, 4), o = Mathf.Max(0f, 1f - Mathf.Abs(q) / (q > 0f ? BrowM : ChinM));
+                disp += D * (cD * share * Mathf.Clamp01(3f * w) * o * (1f - Smooth(0.25f, 0.45f, s)));
+                if (skin4)
+                {
+                    if (Mathf.Abs(q) < 0.003f) { line = 1f; lineS = 0f; } else if (Mathf.Abs(q - BrowM) < 0.003f) { line = 1f; lineS = BrowM; } else if (Mathf.Abs(q + ChinM) < 0.003f) { line = 1f; lineS = -ChinM; }
+                    sat = q;
+                }
+            }
             float high = High(on);
+            // (a corner of the lid that ends just past the valley, behind a pop-up lamp, is too short to be bent up again: it
+            // lies level there; bent up with the rest it hung in the air as a lip)
+            if (part == 1 && tip > -5f && two > 0.01f && on < sV)
+            {
+                float flat = Smooth(s1 - 0.12f, s1 + 0.02f, tip) * two;
+                if (flat > 0f) high = Mathf.Lerp(high, hV - 0.25f * (h1 - hV) * (sV - on) / (sV - s1), 0.9f * flat);
+            }
             if (lid > 0f) { float up = high * lid, have = Mathf.Max(0f, disp.y); if (up > have) disp.y += up - have; }
-            // the wings give along the same lines, out past the wheel
-            if (wing > 0f) { float o = 0.32f * high * wing * w, have = Mathf.Max(0f, disp.x * Mathf.Sign(x.x)); if (o > have) disp.x += (o - have) * Mathf.Sign(x.x); }
+            if (wing > 0f || edge > 0f)
+            {
+                float side = Mathf.Sign(x.x), have = Mathf.Max(0f, disp.x * side), o;
+                if (part == 2)
+                {
+                    // pushed back with the nose, a little out beside the lamp; a hard hit buckles it over the wheel
+                    float bump = hB * Mathf.Max(0f, 1f - Mathf.Abs(on - sB) / 0.24f);
+                    o = (hL * (1f - Mathf.Clamp01(on / (0.55f * sH))) * wing + bump * edge) * w;
+                    float up = 0.6f * bump * edge * w, got = Mathf.Max(0f, disp.y);
+                    if (up > got) disp.y += up - got;
+                }
+                else o = 0.32f * high * wing * w;      // (the wings give along the same lines, out past the wheel)
+                if (o > have) disp.x += (o - have) * side;
+            }
             float near = 1f - Mathf.Clamp01((s - 0.4f * d) / (0.08f + 0.5f * d));
             scrape = Mathf.Max(scrape, w * near * Mathf.Clamp01(-Vector3.Dot(own, D) * 1.7f - 0.15f) * wear);
         }
@@ -184,12 +267,13 @@ namespace PSXRacing
             float had = Mathf.Max(0f, -disp.y), add = Mathf.Max(0f, full - had);
             float share = full > 1e-5f ? add / full : 0f;
             disp += new Vector3(-0.42f * sd, -1f, 0f) * add;
-            if (n != Vector3.zero && n.y > 0.75f && calm < 0.5f && t > 0.9f)
+            float lay = n == Vector3.zero ? 0f : Mathf.Clamp01(1f - 2f * calm) * Smooth(0.84f, 0.97f, t) * Smooth(0.70f, 0.92f, n.y);
+            if (lay > 0f)
             {
                 // the skin: a hand's breadth inside the edge it lies in a crease as long as the roof
-                float off = q - (0.42f + 0.10f * (Noise(seed * 2.3f, 0.5f, 1f) - 0.5f) + 0.10f * x.z);
-                if (Mathf.Abs(off) < 0.52f * CrashSource.EdgeM) { disp.x += off * 0.95f * sd * share; off *= 0.05f; line = share; }
-                float sag = 0.36f * d * Mathf.Max(0f, 1f - Mathf.Abs(off) / (off < 0f ? 0.34f : 0.55f)) * along * Smooth(0.75f, 0.92f, n.y);
+                float off = Lay(x);
+                if (Mathf.Abs(off) < 0.003f) { line = share; lineS = 0f; }
+                float sag = 0.36f * d * Mathf.Max(0f, 1f - Mathf.Abs(off) / (off < 0f ? 0.34f : 0.55f)) * along * lay;
                 disp.y -= sag * share;
             }
             float face = Mathf.Clamp01(own.y * 1.7f - 0.15f), near = 1f - Mathf.Clamp01(q / 0.5f);
@@ -209,10 +293,10 @@ namespace PSXRacing
         }
 
         /// <summary>Move one rest point (<paramref name="n"/>: which way the skin faces round it, <paramref name="own"/>: its own face; zero for a loose
-        /// shell that moves as one piece; <paramref name="calm"/> 1: a window, which breaks but does not fold, -1: a shell behind the skin). Adds to <paramref name="disp"/> what earlier blows have not already done.</summary>
-        public void Push(Vector3 x, Vector3 n, Vector3 own, float calm, ref Vector3 disp, ref float scrape)
+        /// shell that moves as one piece; <paramref name="calm"/> 1: a window, which breaks but does not fold, -1: a shell behind the skin; <paramref name="part"/>: <see cref="CrashSource.part"/>). Adds to <paramref name="disp"/> what earlier blows have not already done.</summary>
+        public void Push(Vector3 x, Vector3 n, Vector3 own, float calm, ref Vector3 disp, ref float scrape, int part = 0)
         {
-            if (ends) { Fold(x, n, own, calm, ref disp, ref scrape); return; }
+            if (ends) { Fold(x, n, own, calm, part, ref disp, ref scrape); return; }
             if (roof) { Lean(x, n, own, calm, ref disp, ref scrape); return; }
             Vector3 r = x - P;
             float s = Vector3.Dot(r, D) - s0;
