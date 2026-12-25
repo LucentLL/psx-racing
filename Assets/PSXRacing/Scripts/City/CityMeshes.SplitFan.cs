@@ -14,6 +14,8 @@ namespace PSXRacing.City
         public static bool CarLinesOn = Part143("PSX_CITY_CARLINES", false);
         /// <summary>The short islands on Beatties Ford Road stand in the center turn lane, as in the photograph (CityMeshes.IslandLineAt). OFF until it is looked at.</summary>
         public static bool IslandLinesOn = Part143("PSX_CITY_ISLANDLINES", false);
+        /// <summary>The yellow line along the median runs on past a turn bay that goes through the median, open only where the bay crosses it (West Sugar Creek n11733; ThroughLines dropped it over the whole slab, up to 35 m). OFF until it is counted.</summary>
+        public static bool CrossLineOn = Part143("PSX_CITY_CROSSLINE", false);
     }
 
     // ======================================================================
@@ -35,6 +37,24 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
+        /// <summary>A link from this half of a divided road through the median to the other half (a left turn or U turn bay). dir: this half's travel at n.</summary>
+        static bool MedianBay(CityMap map, CityMap.Edge link, int n, CityMap.Edge half, Vector2 dir)
+        {
+            if (!link.link || link.a == link.b || link.length > 120f || string.IsNullOrEmpty(half.name)) return false; int m = link.a == n ? link.b : link.a;
+            foreach (int i in map.nodeEdges[m]) { var x = map.edges[i]; if (x == link || !x.oneway || x.link || x.name != half.name) continue; var t = x.a == m ? x.TangentAt(0f) : x.TangentAt(x.length); if (Vector2.Dot(t, dir) < -0.5f) return true; }
+            return false;
+        }
+        /// <summary>The partners of A's lines among B's on one half of a divided road past a turn bay: counted from the outer curb inwards, each to the next of its kind. The half may still be
+        /// moving sideways to its place there (West Sugar Creek: 6 m over the first 20), so the lines' places alone do not find them. At most 1 m aside for every 6 m of slab, or not at all.</summary>
+        static int[] BayPartners(LineModel.Layout layA, LineModel.Layout layB, float sgnA, float sgnB, float dist)
+        {
+            int Rank(LineModel.Layout l, LineModel.LineAt x) => l.kind[x.k] == LineModel.KEdgeP || l.kind[x.k] == LineModel.KEdgeM ? 9 : l.kind[x.k];
+            int[] Order(List<LineModel.LineAt> l, float sg) { var o = new int[l.Count]; for (int i = 0; i < o.Length; i++) o[i] = i; System.Array.Sort(o, (i, j) => (sg * l[i].lat).CompareTo(sg * l[j].lat)); return o; }   // from the right of travel to the left
+            var oa = Order(tpLinesA, sgnA); var ob = Order(tpLinesB, sgnB); var r = new int[tpLinesA.Count]; for (int i = 0; i < r.Length; i++) r[i] = -1; int nx = 0;
+            for (int i = 0; i < oa.Length; i++) for (int j = nx; j < ob.Length; j++)
+                if (Rank(layA, tpLinesA[oa[i]]) == Rank(layB, tpLinesB[ob[j]]) && Mathf.Abs(sgnA * tpLinesA[oa[i]].lat - sgnB * tpLinesB[ob[j]].lat) <= Mathf.Max(0.3f, dist / 6f)) { r[oa[i]] = ob[j]; nx = j + 1; break; }
+            return r;
+        }
         /// <summary>SHORT ISLANDS IN A CENTER TURN LANE (LANES, 12-25). Beatties Ford Road north of LaSalle Street: four islands of 34 to 56 m in one center turn lane. The game hatched the
         /// lane from island to island and swung a yellow line round each nose and back; the photograph has two straight yellow lines, the turn lane's broken ones inside, and the
         /// island between them. At these eight ends no hatch and no curve: the lines of the halves lie on the two-way road's own already.</summary>
