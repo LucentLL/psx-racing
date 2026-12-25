@@ -5246,7 +5246,7 @@ namespace PSXRacing.LifeSim
             if (line.StartsWith("RACE · ")) return "RACE";
             if (line.StartsWith("SHIFT · ")) return "SHIFT";
             if (line == "SHIFT SKIPPED") return "SKIPPED";
-            if (line == "CLUB MEETS") return "CLUB MEET";   // (ten capitals stood over both edges of a 4:3 cell)
+            if (line == "CLUB MEETS") return "CLUB MEET";
             // The enforced week (v23).
             foreach (var cl in Clubs.All)
             {
@@ -5396,6 +5396,7 @@ namespace PSXRacing.LifeSim
                     // what the block went on.
                     string first = !twoLines && c2 == MenuKit.Bad && l2.Length > 0 && l1 != "CONFLICT"
                         ? CellWord(l2) : CellWord(l1);
+                    if (cellW < 125f && first.StartsWith("CLUB ")) first = "C." + first.Substring(5);   // (the month's word: on 4:3 the long one stood over both edges)
                     MenuKit.Label(btn.transform, Clip(first, 10), MenuKit.Tiny,
                         new Vector2(0.5f, 0.5f), new Vector2(now ? 3f : 0f, twoLines ? 11f : 0f),
                         TextAnchor.MiddleCenter, w1, cellW - 10f, height: 22f, bold: true);
