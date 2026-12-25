@@ -401,6 +401,8 @@ namespace PSXRacing.City
         static void GfUv(float a0, float a1, float b0, float b1, out float u0, out float u1, out float v0, out float v1)
         {
             // (a few texels inside one brick of the strip: a flat dark colour, no courses showing on a bollard)
+            // (uptown-1224: stretched over a dock's door those 4 x 5 texels were blocks of brown and teal; in Uptown it is ONE texel, the one the dark tints turn grey)
+            if (gfDarkUv && Bucket.UptownWall != 0) { u0 = 0.4822f; u1 = 0.4826f; v0 = 0.7723f; v1 = 0.7726f; return; }
             if (gfDarkUv) { u0 = GfDarkU0; u1 = GfDarkU1; v0 = GfDarkV0; v1 = GfDarkV1; return; }
             u0 = a0 * 0.5f * gfGrain; u1 = a1 * 0.5f * gfGrain; v0 = (b0 - gfV0) / 8f * gfGrain; v1 = (b1 - gfV0) / 8f * gfGrain;
         }
