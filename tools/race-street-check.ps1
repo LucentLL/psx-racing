@@ -49,6 +49,9 @@ if (-not $Out) { $Out = Join-Path $proj ("race-street-" + (Get-Date -Format "MMd
 $matrix = @(foreach ($r in ($Races -split ";")) { if ($r.Trim()) { $own = $r.Trim() -split "="; foreach ($a in ($(if ($own.Count -gt 1) { $own[1] } else { $Arms }) -split ",")) { "$($own[0]):clear:$($a.Trim())" } } }) -join ";"
 $env:PSX_RACE_NOPLAN = if ($Errors) { "" } else { "1" }
 $env:PSX_RACE_FIELD = "8"
+# as in the PC game: a city race stands its whole course before the countdown (the editor takes the web profile, which does not:
+# at 3 times speed the cars drove off the end of the tiles and fell through, 12-25)
+if (-not $env:PSX_PROFILE) { $env:PSX_PROFILE = "PC" }
 $env:PSX_RACE_SKILL = $Skill   # an easy, a middle, a hard field: 0.84, 0.92, 1.00 (empty: the grid's own mix, 0.82 to 1.00)
 foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK", "PSX_AI_REJOIN") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
 . "$PSScriptRoot\sandbox-lock.ps1"
