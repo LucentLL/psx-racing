@@ -1487,9 +1487,9 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "launchrevs", group = LabGroup.Cars, name = "LIVE THROTTLE ON THE GRID", when = LabWhen.Now,
+                id = "launchrevs", group = LabGroup.Cars, name = "REV AND BURNOUT BEFORE GO", when = LabWhen.Now,
                 def = () => LaunchGrid.OnByDefault,
-                look = "Rev, burn out, leave at your own rpm; a mark on the tach shows the good revs. OLD: pedals dead until GO.",
+                look = "The gas works while you wait for GO, and the car stays on its mark. Needle in the green at GO = best start; gas and brake together = burnout, warm tires grip better. OLD: pedals dead until GO.",
                 env = new[] { "PSX_LAUNCHREVS" }, members = new[] { "LaunchGrid.On" },
             });
             Register(new LabRow

@@ -277,10 +277,11 @@ namespace PSXRacing.EditorTools
                 for (int hands = 0; hands < 5; hands++)
                 {
                     var lines = LaunchGrid.Words(5, layout, hands).Split('\n');
-                    said &= lines.Length == 3 && lines[1].Contains("BURNOUT") == (layout != 2) && lines[2].EndsWith(": READY");
+                    said &= lines.Length == (layout == 2 ? 3 : 4) && lines[1].Contains("GREEN") && lines[2].Contains("BURNOUT") == (layout != 2) &&
+                            lines[lines.Length - 1].EndsWith(": START THE COUNTDOWN");
                     foreach (var l in lines) most = Mathf.Max(most, l.Length);
                 }
-            Check(said && most <= 44, "everybody is told his own pedals and his own READY, on lines that fit", most + " letters at most");
+            Check(said && most <= 44, "everybody is told his own pedals, what they are good for and his own way on, on lines that fit", most + " letters at most");
         }
 
         static void TestLaunchRows()

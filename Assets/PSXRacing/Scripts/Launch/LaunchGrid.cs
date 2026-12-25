@@ -161,12 +161,14 @@ namespace PSXRacing
         }
 
         /// <summary><paramref name="layout"/> 0 rear drive, 1 front drive, 2 all wheels; <paramref name="hands"/> 0 keys, 1 pad,
-        /// 2 touch, 3 a wheel with a RESET button, 4 one without.</summary>
+        /// 2 touch, 3 a wheel with a RESET button, 4 one without. For somebody who has never seen a live grid: what each pedal
+        /// does and what it is good for (all wheels cannot burn: a line less).</summary>
         public static string Words(int s, int layout, int hands)
         {
             string gas = hands == 1 ? "RT" : "GAS", stop = layout == 0 ? (hands == 1 ? "LT" : "BRAKE") : (hands == 1 ? "B" : "HANDBRAKE");
-            return "STAGING  " + s + "\n" + gas + ": REV" + (layout == 2 ? "" : "    " + gas + " + " + stop + ": BURNOUT") + "\n" +
-                   (hands == 2 ? "TAP THE ROAD: READY" : hands == 1 ? "A: READY" : hands == 3 ? "RESET BUTTON: READY" : "ENTER: READY");
+            return "WARM UP  " + s + "\n" + gas + ": REV. NEEDLE IN THE GREEN = BEST START\n" +
+                   (layout == 2 ? "" : gas + " + " + stop + ": BURNOUT = WARM TIRES\n") +
+                   (hands == 2 ? "TAP THE ROAD" : hands == 1 ? "A" : hands == 3 ? "RESET BUTTON" : "ENTER") + ": START THE COUNTDOWN";
         }
 
         // ---- the mark on the rev counter ---------------------------------------------------------------------------
