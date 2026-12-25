@@ -1922,6 +1922,13 @@ namespace PSXRacing
                 look = "SAVE TAPE after a race, the tape shelf at home and the VIDEO counter. OFF hides them; saved tapes stay.",
                 env = new[] { "PSX_TAPES" }, members = new[] { "Tapes.Enabled" },
             });
+            Register(new LabRow
+            {
+                id = "footage", group = LabGroup.Tapes, name = "RACE FOOTAGE ON THE COMPUTER", when = LabWhen.Now,
+                look = "Saved races are files in a folder on the home computer. Each goes one way, once: to CD for the video store, or to a magazine for rep. OLD: the tape shelf and the video counter.",
+                env = new[] { "PSX_FOOTAGE" }, members = new[] { "LifeSim.RaceFootage.On" },
+                def = () => false,
+            });
             // THE HOUSE MENU (owner, 2026-12-13): on the TAPES tab for want of a menus tab.
             Register(new LabRow
             {

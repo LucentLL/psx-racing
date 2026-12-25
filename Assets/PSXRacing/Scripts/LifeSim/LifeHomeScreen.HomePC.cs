@@ -291,7 +291,7 @@ namespace PSXRacing.LifeSim
             Door("STORED WHEELS (" + S.wheelRack.Count + ")", "wheels",
                 () => { wheelTargetId = S.activeCar; wheelsFromInspect = false; });
             Door("TOOLBOX (" + tools + " OF " + Toolbox.All.Length + " TOOLS)", "toolbox", () => garageCarId = S.activeCar);
-            if (Tapes.Enabled) Door("TAPE SHELF", "tapes", null);
+            if (Tapes.Enabled && !FootageUp) Door("TAPE SHELF", "tapes", null);
             if (PcSites.On) Door("PRINTED PAGES (" + (S.prints != null ? S.prints.Count : 0) + ")", "prints", () => { printListPage = 0; printOpen = -1; });
 
             // What is there, at a glance: the first few of each, the rest behind the doors.

@@ -169,7 +169,7 @@ namespace PSXRacing
             string title = venue != null && !string.IsNullOrEmpty(venue.name) ? venue.name.ToUpperInvariant() : "RACE";
             int field = 0;
             foreach (var c in rm.allCars) if (c != null && c.gameObject.activeInHierarchy) field++;
-            string sub = tape ? "TAPE" : RaceHandoff.Delivery ? "DELIVERY" : field > 1 ? field + " CARS" : "TIME ATTACK";
+            string sub = tape ? (LifeSim.RaceFootage.Up ? "FOOTAGE" : "TAPE") : RaceHandoff.Delivery ? "DELIVERY" : field > 1 ? field + " CARS" : "TIME ATTACK";
             loadCanvas = BuildLoadScreen(transform, title, sub, out fill, out status);
             SoundMaxWhileUp = 0f; SourcesBehind = 0; TreesAtLift = 0; LiftAt = RacingCameraAt = -1f;
             if (Round2)

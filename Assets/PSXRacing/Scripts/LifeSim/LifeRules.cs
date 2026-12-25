@@ -3210,6 +3210,7 @@ namespace PSXRacing.LifeSim
             {
                 day = Mathf.Max(1, startDay),
                 playerName = string.IsNullOrEmpty(name) ? "DRIVER" : name,
+                careerId = RaceFootage.NewMark(),
                 age = Mathf.Clamp(age, 21, 60),
                 money = debug ? DebugMoney : Random.Range(job.saveMin, job.saveMax + 1),
                 debugMode = debug,

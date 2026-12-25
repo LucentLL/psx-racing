@@ -306,6 +306,7 @@ namespace PSXRacing.LifeSim
             // Coming back in from somewhere that asked for a particular screen.
             // Read once and cleared, so it is a hand-off and not a preference.
             if (!string.IsNullOrEmpty(PendingTab)) { tab = PendingTab; PendingTab = null; }
+            if (tab == "tapes") ToRecordings();   // footage144: a recording was watched; its folder is on the computer
 
             // A TOWN ERRAND'S WAY BACK ONLY SURVIVES THE HOP THAT ARMED IT.
             // TownReturn is a static, so without this a shop visit three
@@ -1805,7 +1806,7 @@ namespace PSXRacing.LifeSim
                 // reached from the shelf (LifeHomeScreen.Tapes.cs).
                 case "tapes": return "garage";
                 case "videostore":
-                case "montage": return "tapes";
+                case "montage": return FootageUp ? "computer" : "tapes";
                 default: return "main";
             }
         }
