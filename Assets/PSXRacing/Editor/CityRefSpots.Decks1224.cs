@@ -36,7 +36,7 @@ namespace PSXRacing.EditorTools
         public static void RunDeckPictures()
         {
             var I = CultureInfo.InvariantCulture; int code = 0, shots = 0; var log = new StringBuilder();
-            string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "decks"); Directory.CreateDirectory(dir);
+            string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "decks"); Directory.CreateDirectory(dir); Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(dir), "bldg"));
             string tag = System.Environment.GetEnvironmentVariable("PSX_DK_TAG") ?? "new"; bool pc = System.Environment.GetEnvironmentVariable("PSX_DK_PC") != "0";   // (as the PC player's window: HmPcShot, Screenshots/bldg/deck_*.jpg)
             try
             {
