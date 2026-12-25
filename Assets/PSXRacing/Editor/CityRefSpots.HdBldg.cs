@@ -29,6 +29,8 @@ namespace PSXRacing.EditorTools
     ///   PSX_HB_SWITCH=relief   OLD / NEW is the LAB row "hdrelief" (HDRelief.On), the buildings as PSX_BLDGMAT says; a SPOT then also has
     ///                    "down" (the road from the driver's eye, 7 m ahead) and "curb" (the curb and the walk beside the car)
     ///   PSX_HB_BRICK = "id|lat|lon|brickold, bricknew or paint[|radius];..."  the front wall of the nearest such house that faces southeast: w03 w10 w30
+    ///   PSX_HB_TREE = "id|lat|lon|normal map of its bark"   the nearest such tree, from 5 m and 2.3 m: t05 t02
+    ///   relief: ids that start with "grn_" wear a green-down map (turned for ON), "ctl_" are controls; a SPOT's sixth field = its poses (down+curb)
     ///   "bar" in PSX_HB_POSE: a SPOT's nearest concrete barrier from 4 m; hours also "morning" (sun 24 degrees up) and "sunset" (7)
     ///   PSX_HB_DUMP=1   the building sets as Unity imported and compressed them, back as PNG (Screenshots/hdbldg/imported)
     /// Output Screenshots/hdbldg/&lt;id&gt;_&lt;pose&gt;_&lt;hour&gt;_&lt;OLD|NEW&gt;.png and hdbldg_log.txt.
@@ -119,18 +121,26 @@ namespace PSXRacing.EditorTools
                 }
 
                 // (the first hour at every place, then the later hours: a run cut short still has seen every wall by day)
-                // (relief: OFF as the last player had it, ON with the green-down maps turned, as a build with the row on has them; the first hour
-                // OFF, ON, the later hours ON, OFF: whole pairs early, and the maps imported again only twice)
-                int hp = allHours.Length > 1 ? 2 : 1;
-                for (int pass = 0; pass < hp * (relief ? 2 : 1); pass++)
+                // (relief: hour by hour, and in each hour 0 the places nothing is imported for, OFF | ON at each; 1 and 2 the "grn_" ones, whose maps
+                // have green down: all OFF as drawn, then all ON turned; 3 the "ctl_" ones, which the row must not change. A run cut short has pairs.)
+                bool up = false; double turnS = 0;
+                void Want(bool to) { if (to == up) return; var tw = System.Diagnostics.Stopwatch.StartNew(); Say(HDReliefMaps.Turn(to)); up = to; turnS = tw.Elapsed.TotalSeconds; Say($"the green maps imported again in {turnS:0} s"); }
+                int steps = relief ? 4 : 1, groups = relief ? allHours.Length : allHours.Length > 1 ? 2 : 1;
+                for (int pass = 0; pass < groups * steps; pass++)
                 {
-                hours = (relief ? pass < 2 : pass == 0) ? allHours.Take(1).ToArray() : allHours.Skip(1).ToArray();
-                if (relief) { bool on = pass == 1 || pass == 2; if (pass != 2) Say(HDReliefMaps.Turn(on)); sides = new[] { on }; }
+                int step = pass % steps, grp = pass / steps;
+                hours = relief ? new[] { allHours[grp] } : grp == 0 ? allHours.Take(1).ToArray() : allHours.Skip(1).ToArray();
+                if (relief)
+                {
+                    if (step == 1 || step == 2) { bool on = step == 2; Want(on); sides = new[] { on }; }
+                    else { sides = new[] { false, true }; if (turnS < 120) Want(false); }
+                }
+                bool Mine(string id) => !relief || step == (id.StartsWith("ctl_") ? 3 : id.StartsWith("grn_") ? (step == 2 ? 2 : 1) : 0);
                 // ---- a row of houses from the lane: one house at 10, 20 and 40 m (the nearest the street allows), and the row behind it
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_STREET") ?? "").Split(';'))
                 {
                     var p = item.Split('|');
-                    if (p.Length < 3) continue;
+                    if (p.Length < 3 || !Mine(p[0])) continue;
                     Vector2 near = LL(double.Parse(p[1], I), double.Parse(p[2], I));
                     if (!map.NearestRoadPoint(near, 250f, true, out int ei, out float s0, out _)) { Say($"{p[0]}: no road"); continue; }
                     var e = map.edges[ei]; var mid = e.PointAt(s0);
@@ -174,7 +184,7 @@ namespace PSXRacing.EditorTools
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_SPOT") ?? "").Split(';'))
                 {
                     var p = item.Split('|');
-                    if (p.Length < 4) continue;
+                    if (p.Length < 4 || !Mine(p[0])) continue;
                     Vector2 at = LL(double.Parse(p[1], I), double.Parse(p[2], I));
                     if (!map.NearestRoadPoint(at, 200f, true, out int ei, out float s, out _)) { Say($"{p[0]}: no road"); continue; }
                     var e = map.edges[ei]; s = Mathf.Clamp(s + (p.Length > 4 ? float.Parse(p[4], I) : 0f), 1f, e.length - 1f);
@@ -186,7 +196,7 @@ namespace PSXRacing.EditorTools
                     Say($"{p[0]}: '{e.name}' cls {e.cls} {CityMeshes.SurfaceOf(e, false)} heading {Mathf.Repeat(Mathf.Atan2(fw.x, fw.z) * Mathf.Rad2Deg, 360f):0} eye ({eye.x:0.0}, {eye.y:0.0}, {eye.z:0.0}) {LatLonOf(eye.x, eye.z)}");
                     var seat = new List<(string, Vector3, Quaternion)> { ("ahead", eye, Turn(0f, 1.2f)), ("right", eye, Turn(38f, 2f)), ("left", eye, Turn(-38f, 2f)),
                         ("down", eye, Quaternion.LookRotation(fw * 7f - Vector3.up * 1.2f)), ("curb", eye, Quaternion.LookRotation(Quaternion.AngleAxis(52f, Vector3.up) * fw * (e.width * .25f + 1.5f) - Vector3.up * 1.1f)) };
-                    if (Has(only, "bar"))
+                    if (Has(only, "bar") && (p.Length < 6 || p[5].Contains("bar")))
                     {
                         // "bar": the nearest concrete barrier, the eye 4 m from it, looking along it a little
                         world.EnsureRing(eye, ring); float bd = 60f * 60f; Vector3 bv = Vector3.zero;
@@ -195,14 +205,15 @@ namespace PSXRacing.EditorTools
                         if (bd < 60f * 60f) { var d = bv - eye; d.y = 0f; float far = d.magnitude; d /= Mathf.Max(far, .01f); var be = new Vector3(bv.x, eye.y, bv.z) - d * Mathf.Min(4f, far); seat.Add(("bar", be, Quaternion.LookRotation(Quaternion.AngleAxis(40f, Vector3.up) * d * 5f - Vector3.up * .8f))); Say($"{p[0]}: a barrier {far:0.0} m from the eye"); }
                         else Say($"{p[0]}: no barrier within 60 m");
                     }
-                    Place(p[0], eye, seat, first);
+                    if (p.Length > 5) seat = seat.Where(z => System.Array.IndexOf(p[5].Split('+'), z.Item1) >= 0).ToList();
+                    if (seat.Count > 0) Place(p[0], eye, seat, first);
                     first = false;
                 }
                 // ---- a brick house's front wall, facing where the sun comes from in the morning and at noon (relief is seen in raking light)
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_BRICK") ?? "").Split(';'))
                 {
                     var p = item.Split('|');
-                    if (p.Length < 4) continue;
+                    if (p.Length < 4 || !Mine(p[0])) continue;
                     var used = new HashSet<Vector2>(); var sunSide = new Vector2(Mathf.Sin(2.36f), Mathf.Cos(2.36f)); Vector2 hc = Vector2.zero, fn = Vector2.zero, ft = Vector2.zero; float hd = 0f, hw = 0f; string kind = ""; bool ok = false;
                     for (int k = 0; k < 60 && !ok; k++)
                     {
@@ -220,11 +231,36 @@ namespace PSXRacing.EditorTools
                     Say($"{p[0]}: {p[3]} house, {kind}, {LatLonOf(hc.x, hc.y)}, its front faces {Mathf.Repeat(Mathf.Atan2(fn.x, fn.y) * Mathf.Rad2Deg, 360f):0} deg, {hw * 2f:0.0} m wide, the {used.Count}. looked at");
                     Place(p[0], poses[1].Item2, poses, false);
                 }
+                // ---- a tree's bark: the nearest drawn tree whose trunk wears that normal map, from its sunny side
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_TREE") ?? "").Split(';'))
+                {
+                    var p = item.Split('|');
+                    if (p.Length < 4 || !Mine(p[0])) continue;
+                    var kit = CityTreeKit.Get(); var at = LL(double.Parse(p[1], I), double.Parse(p[2], I));
+                    if (mt == null || kit == null) { Say($"{p[0]}: no trees as models"); continue; }
+                    world.EnsureRing(new Vector3(at.x, CityElevation.GroundY(map, at.x, at.y), at.y), ring); Physics.SyncTransforms(); mt.Flush();
+                    int BarkOf(int v) { var ms = kit.variants[v].mats; for (int k = 0; ms != null && k < ms.Length; k++) if (ms[k] != null && ms[k].HasProperty("_HDNormal") && ms[k].GetTexture("_HDNormal") is Texture nt && nt != null && nt.name == p[3]) return k; return -1; }
+                    var f = mt.Forest; float bd = 1e9f; Vector3 foot = Vector3.zero, eye5 = Vector3.zero; int bv = -1, seen = 0;
+                    for (int k = 0; f != null && f.inst != null && k < f.inst.Length; k++)
+                    {
+                        var q = f.inst[k]; int v = (int)f.instScaleVar[k].y; if (f.instScaleVar[k].y < 0f || v >= kit.variants.Length || BarkOf(v) < 0) continue;
+                        var w = f.transform.TransformPoint(new Vector3(q.x, q.y, q.z)); if (w.y < -500f) continue;
+                        float d = Vector2.Distance(new Vector2(w.x, w.z), at); if (d > 700f) continue; seen++; if (d >= bd) continue;
+                        // (the eye 5 m off, 55 degrees round from the morning sun, nothing between)
+                        float az = (110f + 55f) * Mathf.Deg2Rad; var o = w + new Vector3(Mathf.Sin(az), 0f, Mathf.Cos(az)) * 5f; o.y = CityElevation.GroundY(map, o.x, o.z) + 1.5f;
+                        if (Mathf.Abs(o.y - 1.5f - w.y) > 1.2f || Physics.CheckSphere(o, .5f) || Physics.Raycast(o, (w + Vector3.up * 1.5f - o).normalized, 4f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                        bd = d; foot = w; eye5 = o; bv = v;
+                    }
+                    if (bv < 0) { Say($"{p[0]}: no tree with {p[3]} stands free ({seen} within 700 m)"); world.DropAll(); continue; }
+                    var bm = kit.variants[bv].mats[BarkOf(bv)]; var near = Vector3.Lerp(foot + Vector3.up * 1.5f, eye5, .45f);
+                    Say($"{p[0]}: {kit.names[bv]}, {bm.name} ({bm.shader.name}, PSX_HD {bm.IsKeywordEnabled("PSX_HD")}), {bd:0} m from the point, {seen} such trees; {LatLonOf(foot.x, foot.z)}");
+                    Place(p[0], eye5, new List<(string, Vector3, Quaternion)> { ("t05", eye5, Quaternion.LookRotation(foot + Vector3.up * 2f - eye5)), ("t02", near, Quaternion.LookRotation(foot + Vector3.up * 1.5f - near)) }, false);
+                }
                 // ---- a church, from the nearest street
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_CHURCH") ?? "").Split(';'))
                 {
                     var p = item.Split('|');
-                    if (p.Length < 3) continue;
+                    if (p.Length < 3 || !Mine(p[0])) continue;
                     if (!CityMeshes.Sb2ChurchNear(map, LL(double.Parse(p[1], I), double.Parse(p[2], I)), 1500f, out var f)) { Say($"{p[0]}: no church"); continue; }
                     HbFront(map, f.centre, Mathf.Max(f.hu, f.hv), out var poses, out string note);
                     Say($"{p[0]}: church {f.hu * 2f:0} x {f.hv * 2f:0} m {LatLonOf(f.centre.x, f.centre.y)} {note}");
@@ -234,7 +270,7 @@ namespace PSXRacing.EditorTools
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_LOOK") ?? "").Split(';'))
                 {
                     var p = item.Split('|');
-                    if (p.Length < 4) continue;
+                    if (p.Length < 4 || !Mine(p[0])) continue;
                     int look = int.Parse(p[3], I);
                     if (!CityMeshes.HbLookNear(map, LL(double.Parse(p[1], I), double.Parse(p[2], I)), p.Length > 4 ? float.Parse(p[4], I) : 1500f, look, out var f)) { Say($"{p[0]}: no building of column {look}"); continue; }
                     HbFront(map, f.centre, Mathf.Max(f.hu, f.hv), out var poses, out string note);
