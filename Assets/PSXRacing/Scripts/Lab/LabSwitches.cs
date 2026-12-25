@@ -1459,7 +1459,8 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "carparts", group = LabGroup.Cars, name = "OPEN HOOD, TRUNK AND DOORS", when = LabWhen.Now,
-                look = "Parked or walking pace: O / D-pad down / OPEN opens the hood, trunk and doors; the engine shows under the hood.",
+                option = true, def = () => false,
+                look = "So far the hood of one car, the 1996 pop-up fastback: parked, O / D-pad down / OPEN. The engine is a stand-in, not its own.",
                 env = new[] { "PSX_CARPARTS" }, members = new[] { "CarParts.On" },
                 apply = CarParts.ApplyLab,
             });

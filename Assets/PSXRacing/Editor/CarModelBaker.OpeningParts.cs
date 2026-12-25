@@ -94,16 +94,16 @@ namespace PSXRacing.EditorTools
 
         static void BakeOpeningParts(CarModelDef d, string dir, string key, Mesh bodyMesh)
         {
-            d.bodyOpenMesh = null; d.openingParts = null; d.coverOpenMesh = null;
+            d.bodyOpenMesh = null; d.lampsUpOpenMesh = null; d.openingParts = null; d.coverOpenMesh = null;
             d.hasEngineMount = false; d.engineMountPos = Vector3.zero; d.engineMountRot = Quaternion.identity;
             d.engineLayout = EngineLayout.Unknown; d.engineClearBox = null; d.engineDownpipe = Vector3.zero;
             d.engineDownpipeSide = 0; d.kitMounts = null;
             string jp = dir + "/" + key + "_parts.json";
             if (!File.Exists(jp)) return;
-            // refused this round (carparts decision 13)
-            if (d.lampsUpMesh != null || d.lensBodyMesh != null)
+            // refused (carparts decision 13): the lens variant. A pop-up shell needs its open body with the lamps raised too
+            if (d.lensBodyMesh != null || (d.lampsUpMesh != null && !File.Exists(dir + "/" + key + "_lampsup_open.obj")))
             {
-                log.Add($"REFUSED {key}: opening parts on a pop-up / lens-variant shell are not baked this round");
+                log.Add($"REFUSED {key}: opening parts on a lens-variant shell, or on a pop-up shell without {key}_lampsup_open.obj, are not baked");
                 return;
             }
             var j = JsonUtility.FromJson<PartsJson>(File.ReadAllText(jp));
@@ -133,6 +133,11 @@ namespace PSXRacing.EditorTools
                 });
             }
             d.bodyOpenMesh = open;
+            if (d.lampsUpMesh != null)
+            {
+                d.lampsUpOpenMesh = Obj(key + "_lampsup_open");
+                if (d.lampsUpOpenMesh == null) throw new Exception(key + ": " + key + "_lampsup_open.obj did not import");
+            }
             d.openingParts = parts.ToArray();
             d.coverOpenMesh = Obj(key + "_covers_open");
             if (j.hasMount && j.mount != null && j.mount.origin != null && j.mount.origin.Length == 3)

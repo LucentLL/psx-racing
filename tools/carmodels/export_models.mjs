@@ -416,6 +416,9 @@ const MODELS = [
   { key: 'fastback_96', exhaust: { box: { x: [0.36, 0.67], y: [0.12, 0.26], z: [1.45, 2.31] }, inside: 0.067, y: 0.225 },
     obj: `${here}/converted/fastback_96_v20/fastback_96_v20.obj`,
     lampsUp: `${here}/converted/fastback_96_v20/fastback_96_v20_up.obj`,
+    // the hood opens (483 tris outside, 1,109 inside, the bay 1,861): the first pop-up shell with parts, so both poses bring their sets
+    opening: `${here}/converted/fastback_96_v20/fastback_96_v20_parts.json`, openingUp: `${here}/converted/fastback_96_v20/fastback_96_v20_up_parts.json`,
+    closedCap: 16000,
     tex: `${here}/converted/fastback_96_v20`, skins: /^fastback_96_white_512x256$/,
     // the arm's outer end came through the mirror glass (12 mm before it, 16 % of the picture hidden from the seat): bent behind the glass
     // black faces thinner than a pixel, a row of dots on the white paint: the lamp wells behind the lids' shut line (closed car only) and the
@@ -429,9 +432,7 @@ const MODELS = [
       [[0.80861, 0.82079, -0.39094], [0.80861, 0.82079, -0.41144]], [[0.79568, 0.85521, -0.39293], [0.79568, 0.85521, -0.41343]],
       [[0.78882, 0.81476, -0.39389], [0.78882, 0.81476, -0.41639]], [[0.78438, 0.85130, -0.39504], [0.78438, 0.85130, -0.41554]],
       [[0.75147, 0.84940, -0.40554], [0.75147, 0.84940, -0.41854]], [[0.74870, 0.81268, -0.40579], [0.74870, 0.81268, -0.41979]]] }],
-    gt4LengthM: 4.520, parts: ['Body', 'BumperShoulders', 'ExteriorTint', 'FogBezel_L', 'FogBezel_R', 'Hood', 'Lens_L', 'Lens_R', 'MirrorGlass_L',
-      'MirrorGlass_R', 'MirrorHousing_L', 'MirrorHousing_R', 'Popup_L', 'Popup_R', 'RearOptics', 'Rocker_L', 'Rocker_R', 'SideMarkers_L',
-      'SideMarkers_R', 'TubReturns', 'TwinOutlets', 'Wiper_Driver', 'Wiper_Hatch', 'Wiper_Passenger'] },
+    gt4LengthM: 4.520 },
 
   // THE OWNER'S 2026-11-16 SET ("Please add these updated car models to the
   // game. Some of them are WIP, but they can be updated again later."), five
@@ -1383,7 +1384,8 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   // an opaque mesh (the OBJ path would paint them opaque).
   let opening = null;
   if (m.opening) {
-    if (m.lampsUp || m.lens) throw new Error(`${m.key}: opening parts are refused on a pop-up (lampsUp) or lens-variant shell this round`);
+    if (m.lens) throw new Error(`${m.key}: opening parts are refused on a lens-variant shell`);
+    if (m.lampsUp && !m.openingUp) throw new Error(`${m.key}: a pop-up shell with opening parts needs openingUp, the raised pose's own parts file`);
     const pj = JSON.parse(fs.readFileSync(m.opening, 'utf8'));
     if (pj.problems && pj.problems.length) throw new Error(`${m.key}: ${m.opening} carries glb2parts problems: ${pj.problems.join('; ')}`);
     const panelNames = new Set(pj.panels.map(p => p.name));
@@ -1397,6 +1399,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     }
     const objFaces = new Map();
     for (const o of src.objects) {
+      if (wheelSlot(o.name)) continue;   // (a wheel made of rim and tyre carries another name in the parts file)
       if (!setOf.has(o.name)) throw new Error(`${m.key}: OBJ object ${o.name} is not in ${path.basename(m.opening)}`);
       objFaces.set(o.name, o.faces);
     }
@@ -1422,9 +1425,10 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     const openTris = perObj.filter(o => o.set === 'open').reduce((a, o) => a + o.tris, 0);
     const doors = pj.panels.some(p => p.name === 'Door_RL' || p.name === 'Door_RR') ? 4 : 2;
     const openCap = doors === 4 ? OPEN_CAP_4DOOR : OPEN_CAP_2DOOR;
-    report.push(`${m.key.padEnd(14)} 5A ${doors}-door: closed set ${closedTris} tris (cap ${CLOSED_CAP}), open-only set ${openTris} tris (cap ${openCap})`);
+    const closedCap = m.closedCap || CLOSED_CAP;   // an HD race car's body has 10,000 to 15,000 (his vehicle prompt, revision 85)
+    report.push(`${m.key.padEnd(14)} 5A ${doors}-door: closed set ${closedTris} tris (cap ${closedCap}), open-only set ${openTris} tris (cap ${openCap})`);
     for (const o of perObj) report.push(`    ${o.name.padEnd(18)} ${o.set.padEnd(6)} ${String(o.tris).padStart(5)} tris  ${o.carrier ? 'on ' + o.carrier : 'on Body'}`);
-    if (closedTris > CLOSED_CAP) throw new Error(`${m.key}: closed set ${closedTris} tris over the cap ${CLOSED_CAP}`);
+    if (closedTris > closedCap) throw new Error(`${m.key}: closed set ${closedTris} tris over the cap ${closedCap}`);
     if (openTris > openCap) throw new Error(`${m.key}: open-only set ${openTris} tris over the ${doors}-door cap ${openCap}`);
     // the hinge data in the vertices' frame: scaled by the body's factor s
     const S = v => v.map(x => x * s);
@@ -1543,9 +1547,31 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     turnMirrors(m, up, 'lamps up');
     seatExhaust(m, up, 'lamps up');
     openPlateSeat(m, up, 'lamps up');
+    // (an opening car: the raised pose has the same sets. Its closed body goes on as before, its open one is a file of its own; the
+    // panels must be the same meshes in both poses, or a hood would jump when the lamps turn)
+    let upSet = null, upCarried = null;
+    if (opening) {
+      const uj = JSON.parse(fs.readFileSync(m.openingUp, 'utf8')), names = new Set(uj.panels.map(p => p.name)), par = new Map();
+      if (uj.problems && uj.problems.length) throw new Error(`${m.key}: ${m.openingUp} carries glb2parts problems: ${uj.problems.join('; ')}`);
+      upSet = new Map(uj.panels.map(p => [p.name, 'closed']));
+      for (const p of uj.panels) par.set(p.name, p.parent);
+      for (const o of uj.objects) { upSet.set(o.name, o.set); par.set(o.name, o.parent); }
+      upCarried = n => { for (let c = n, i = 0; c && i < 64; c = par.get(c), i++) if (names.has(c)) return true; return false; };
+      const cloud = (from, test) => [...new Set(from.objects.filter(o => !wheelSlot(o.name) && test(o.name)).flatMap(o => o.faces.flatMap(f => f.map(c => from.v[c.v - 1].map(x => x.toFixed(4)).join(' ')))))].sort().join('|');
+      const pj = JSON.parse(fs.readFileSync(m.opening, 'utf8'));
+      if (JSON.stringify(pj.panels.map(p => [p.name, p.origin, p.axis, p.open_deg])) !== JSON.stringify(uj.panels.map(p => [p.name, p.origin, p.axis, p.open_deg])))
+        throw new Error(`${m.key}: the two poses do not have the same hinges`);
+      if (cloud(src, upCarried) !== cloud(up, upCarried)) throw new Error(`${m.key}: a panel is not the same mesh in both lamp poses`);
+    }
     const upFaces = [];
     for (const o of up.objects)
-      if (!wheelSlot(o.name) && (!m.parts || m.parts.includes(o.name))) upFaces.push(...o.faces.filter(f => keepFace(m, f)));
+      if (!wheelSlot(o.name) && (!m.parts || m.parts.includes(o.name)) && (!upSet || upSet.get(o.name) === 'closed')) upFaces.push(...o.faces.filter(f => keepFace(m, f)));
+    if (opening) {
+      const f = up.objects.filter(o => !wheelSlot(o.name) && !upCarried(o.name)).flatMap(o => o.faces.filter(q => keepFace(m, q) && !isCover(m, q.mtl))), mtl = m.key + '_lampsup_open';
+      stats[mtl] = writeObj(path.join(dir, mtl + '.obj'), up, [{ name: mtl, faces: f }], mtl);
+      fs.writeFileSync(path.join(dir, mtl + '.mtl'), `# PSX Racing car model\nnewmtl ${mtl}\nKa 1 1 1\nKd 1 1 1\nillum 1\nmap_Kd textures/${first}.png\n`);
+      report.push(`${m.key.padEnd(14)} 5A lamps-up open body=${stats[mtl].faces}f`);
+    }
     if (upFaces.length === 0) throw new Error(`${m.key}: no lamps-up body faces`);
     const mtl = m.key + '_lampsup';
     stats[mtl] = writeObj(path.join(dir, mtl + '.obj'), up, [{ name: mtl, faces: upFaces }], mtl);
