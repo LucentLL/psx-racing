@@ -52,8 +52,9 @@ $env:PSX_RACE_FIELD = "8"
 # as in the PC game: a city race stands its whole course before the countdown (the editor takes the web profile, which does not:
 # at 3 times speed the cars drove off the end of the tiles and fell through, 12-25)
 if (-not $env:PSX_PROFILE) { $env:PSX_PROFILE = "PC" }
+if (-not $env:PSX_RACE_HOLD) { $env:PSX_RACE_HOLD = "900" }   # the editor builds the course tile by tile: some minutes before the green
 $env:PSX_RACE_SKILL = $Skill   # an easy, a middle, a hard field: 0.84, 0.92, 1.00 (empty: the grid's own mix, 0.82 to 1.00)
-foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK", "PSX_AI_REJOIN") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
+foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK", "PSX_AI_REJOIN", "PSX_AI_CARRY", "PSX_AI_CITY", "PSX_CAR_RUB") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
 . "$PSScriptRoot\sandbox-lock.ps1"
 $stamp = Enter-SandboxLock -Project $proj -Me "airace2"
 try {
