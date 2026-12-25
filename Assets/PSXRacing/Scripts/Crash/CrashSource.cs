@@ -159,6 +159,15 @@ namespace PSXRacing
                 lo[c] = Vector3.Min(lo[c], WP[i]); hi[c] = Vector3.Max(hi[c], WP[i]); mid[c] += WP[i]; cnt[c]++;
                 WC.Add(c);
             }
+            // how much of a shell is one sheet that looks up (a pop-up lamp's lid, a hood vent): the sum of its faces against their area
+            var looks = new Vector3[lo.Count]; var area = new float[lo.Count];
+            foreach (var s in sub)
+                for (int i = 0; i + 2 < s.Length; i += 3)
+                {
+                    int a = W[s[i]];
+                    Vector3 f = Vector3.Cross(WP[W[s[i + 1]]] - WP[a], WP[W[s[i + 2]]] - WP[a]) * 0.5f;
+                    looks[WC[a]] += f; area[WC[a]] += f.magnitude;
+                }
             stiff = new bool[lo.Count]; anchor = new Vector3[lo.Count]; wide = new float[lo.Count];
             Vector3 whole = bounds.size;
             for (int c = 0; c < lo.Count; c++)
@@ -167,6 +176,8 @@ namespace PSXRacing
                 anchor[c] = mid[c] / Mathf.Max(1, cnt[c]);
                 // a mirror, a tip, a lamp; a wing is wide but thin and short; the body itself and a floor pan are neither
                 stiff[c] = Mathf.Max(e.y, e.z) < 0.45f && cnt[c] < 3000;
+                // a lid lies IN the skin: it bends with the metal round it (as one stiff piece it stood in the air over a sunk nose, 12-25)
+                if (stiff[c] && e.x * e.z > 0.03f && e.y < 0.16f && looks[c].y > 0.7f * area[c]) stiff[c] = false;
                 if (stiff[c] && e.x > 0.45f) { wide[c] = e.x * 0.5f; anchor[c].x = (lo[c].x + hi[c].x) * 0.5f; }
             }
             // ---- long triangles halved

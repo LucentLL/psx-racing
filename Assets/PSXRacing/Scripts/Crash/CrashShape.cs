@@ -298,7 +298,9 @@ namespace PSXRacing
                     if (n0 == Vector3.zero) return;
                     var f0 = book.BookFrame(out Vector3 c0);
                     t = new Touch { id = id, nL = f0.InverseTransformDirection(n0), what = c.collider != null ? c.collider.name : "?" };
+                    CrashCost.Mark("whose touch");
                     t.first = Read(c, f0, c0, t.nL, false);
+                    CrashCost.Mark("where, and what color");
                     t.born = now;
                     // (the thing came against the push it gives: that settles which way the measured speed counts)
                     Vector3 rel = c.relativeVelocity;
@@ -375,11 +377,13 @@ namespace PSXRacing
                     // (rubbed along its side: that side's row, whichever corner touched first)
                     if (zone == DamageModel.ZCorner && Mathf.Abs(t.nL.x) > 0.7f) { zone = DamageModel.ZSide; corner = -1; side = t.nL.x > 0f ? -1 : 1; }
                     t.inc = book.BookOpen(zone, side, corner, now, false, true, t.what);
+                    CrashCost.Mark("incident opened");
                     if (t.inc == null) { t.over = true; return; }
                 }
                 bool grew = !t.inc.rubbed;
                 t.inc.rubbed = true;
                 book.BookHit(t.inc, grew ? Mathf.Max(dv, t.inc.dv + 0.01f) : dv, now);      // (at least once more: its row)
+                CrashCost.Mark("hit booked");
                 if (t.inc.band <= 0) return;
                 if (grew || dv > t.dv + 0.3f)
                 {
@@ -390,7 +394,9 @@ namespace PSXRacing
                 var frame = book.BookFrame(out Vector3 centre);
                 grew |= Drag(c, frame, centre, book.BookShell.half, t.inc, t.first);
                 if (t.path >= DentRules.GrazeFrom) grew |= Along(t, book.BookShell.half);
+                CrashCost.Mark("dents");
                 if (grew) book.BookShape();
+                CrashCost.Mark("shape asked");
             }
 
             /// <summary>A graze's groove: from where the two met, along the way the other one went, as far as it got.</summary>
