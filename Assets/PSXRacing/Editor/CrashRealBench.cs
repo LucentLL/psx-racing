@@ -347,11 +347,16 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>From a place beside the car, in its own (level) frame.</summary>
+        bool told;
         void Picture(string name, Transform t, Vector3 eye, Vector3 at, float fov, params GameObject[] away)
         {
             if (Blind) return;
             var hid = new List<Renderer>();
             foreach (var g in away) if (g != null) foreach (var r in g.GetComponentsInChildren<Renderer>()) if (r.enabled) { r.enabled = false; hid.Add(r); }
+            // (the damage, not the tires: the Viper's rear half stood in its own smoke, on the undamaged car as well)
+            float smoke = 0f; foreach (var w in car.wheelContacts) smoke = Mathf.Max(smoke, w.slide);
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                if (r.enabled && r.name.EndsWith(" Smoke")) { if (smoke > 0.5f && !told) { told = true; Say($"  (smoke hidden: {string.Join(" ", car.wheelContacts.Select(w => $"slide {w.slide:0.0}/{w.longSlide:0.0}"))} at {rb.linearVelocity.magnitude:0.00} m/s, throttle {car.throttleInput:0.0}, brake {car.brakeInput:0.0}, gear {car.currentGear}, {car.currentRPM:0} rpm)"); } r.enabled = false; hid.Add(r); }
             Vector3 f = t.forward; f.y = 0f;
             var q = Quaternion.LookRotation(f.normalized, Vector3.up);
             Vector3 o = Road(t.position), e = o + q * eye, a = o + q * at;
