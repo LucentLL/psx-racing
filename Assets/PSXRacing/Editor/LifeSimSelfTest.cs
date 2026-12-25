@@ -131,7 +131,8 @@ namespace PSXRacing.EditorTools
         static void TestCockpitArms() => CockpitArmsShots.SelfTest(Check);
 
         /// <summary>PSX_SELFTEST_FIRST=TestTracks,TestEditions: these groups run before the rest of the suite (a run in a
-        /// short slot, cut off, still tells what it was made for). Every group runs once either way.</summary>
+        /// short slot, cut off, still tells what it was made for). Every group runs once either way; PSX_SELFTEST_REST=0
+        /// leaves the rest out, and the log says so.</summary>
         static HashSet<string> firstOnly, ran;
         static int guardDepth;
         static readonly List<string> slow = new List<string>();
@@ -149,7 +150,8 @@ namespace PSXRacing.EditorTools
                 foreach (string g in first.Split(',')) if (!ran.Contains(g)) { failures++; Line("  FAIL PSX_SELFTEST_FIRST names no group of the suite: " + g); }
                 Line("--- the groups asked for first are done, " + failures + " failures so far");
             }
-            RunGroups();
+            if (System.Environment.GetEnvironmentVariable("PSX_SELFTEST_REST") != "0") RunGroups();
+            else Line("    (PSX_SELFTEST_REST=0: the rest of the suite was NOT run)");
             ran = null;
 
             Line("    (the slowest groups: " + string.Join(", ", slow) + ")");
