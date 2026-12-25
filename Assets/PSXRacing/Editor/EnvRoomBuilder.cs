@@ -371,7 +371,7 @@ namespace PSXRacing.EditorTools
             var set = new LightingSettings
             {
                 name = "RoomBake", bakedGI = true, realtimeGI = false, lightmapper = LightingSettings.Lightmapper.ProgressiveCPU,
-                lightmapResolution = Draft ? 12f : plan.texelsPerMetre * (Fine ? 1f : 0.7f), lightmapPadding = 4, lightmapMaxSize = Draft ? 1024 : 2048,
+                lightmapResolution = Draft ? Mathf.Min(12f, plan.texelsPerMetre * 0.6f) : plan.texelsPerMetre * (Fine ? 1f : 0.7f), lightmapPadding = 4, lightmapMaxSize = Draft ? 1024 : 2048,
                 directSampleCount = Draft ? 16 : Fine ? 64 : 32, indirectSampleCount = Draft ? 96 : Fine ? 512 : 256, environmentSampleCount = Draft ? 96 : Fine ? 768 : 256,
                 maxBounces = 5, minBounces = 2, directionalityMode = LightmapsMode.NonDirectional, prioritizeView = false,
                 filteringMode = LightingSettings.FilterMode.Auto, ao = false, lightmapCompression = LightmapCompression.None,
@@ -383,7 +383,12 @@ namespace PSXRacing.EditorTools
 
             RenderSettings.ambientLight = Color.white;
             foreach (var l in plan.lamps) l.enabled = plan.dayLamps.Contains(l);
+            // (a room without a window gets nothing from the sky: that bake only has to lay the pieces out like the next one)
+            bool shut = plan.room.wins == null || plan.room.wins.Length == 0;
+            var fine = (set.directSampleCount, set.indirectSampleCount, set.environmentSampleCount, set.maxBounces);
+            if (shut) { set.directSampleCount = 1; set.indirectSampleCount = 8; set.environmentSampleCount = 8; set.minBounces = 1; set.maxBounces = 1; }
             var day = Bake(rs, dir, "day", out var dayAt);
+            if (shut) { (set.directSampleCount, set.indirectSampleCount, set.environmentSampleCount, set.maxBounces) = fine; set.minBounces = 2; }
             RenderSettings.ambientLight = Color.black;
             foreach (var l in plan.lamps) l.enabled = !plan.dayLamps.Contains(l);
             var lamp = Bake(rs, dir, "lamp", out var lampAt);
