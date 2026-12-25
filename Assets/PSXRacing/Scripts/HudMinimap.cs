@@ -395,7 +395,7 @@ namespace PSXRacing
             if (stale && due && !urgent && dt > 0f && SendStreets()) nextBuild = Time.unscaledTime + RefreshS;   // (perf3-1225)
             else if (stale && (due || urgent))
             {
-                streetsReady = false; if (street != null && street.state == 2) street.state = 0;   // (the main thread's own build: a worker's older one is let go)
+                OwnBuild();
                 CapturePose();
                 nextBuild = Time.unscaledTime + RefreshS;
                 SetVerticesDirty();

@@ -144,6 +144,16 @@ namespace PSXRacing
         StreetJob street;
         /// <summary>The next road mesh takes its streets from <see cref="street"/> (set for one build).</summary>
         bool streetsReady;
+        /// <summary>The main thread has built a newer mesh by itself: what the worker brings is let go.</summary>
+        bool streetsOld;
+
+        void OwnBuild()
+        {
+            streetsReady = false;
+            if (street == null) return;
+            int s = Volatile.Read(ref street.state);
+            if (s == 2) street.state = 0; else if (s == 1) streetsOld = true;
+        }
 
         bool WorkerNow => Worker && !workerFailed && Application.isPlaying && streets != null && CityWorker.Threaded;
 
@@ -165,6 +175,7 @@ namespace PSXRacing
                 centreW = lc + new Vector2(lsn, lcs) * (half * ArrowDrop / Mathf.Max(1e-6f, lScale)),
                 version = dataVersion,
             };
+            streetsOld = false;
             street.state = 1;
             if (!ThreadPool.UnsafeQueueUserWorkItem(street.call, null)) { street.state = 0; return false; }
             return true;
@@ -175,8 +186,9 @@ namespace PSXRacing
         void TakeStreets()
         {
             if (street == null || streetsReady || Volatile.Read(ref street.state) != 2) return;   // (streetsReady: taken, the canvas has not asked for it yet)
-            if (street.error != null || !WorkerNow || street.streets != streets)
+            if (street.error != null || !WorkerNow || street.streets != streets || streetsOld)
             {
+                streetsOld = false;
                 if (street.error != null)
                 {
                     workerFailed = true;   // the old way from here on
