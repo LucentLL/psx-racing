@@ -33,6 +33,34 @@ namespace PSXRacing.LifeSim
         public int width = 320, height = 200;
 
         RenderTexture rt;
+        /// <summary>The pinned views' own picture (the wheels page, the inspection): two pixels to one of the panel, shown
+        /// bilinear. The turntable's 320 x 200 stood there in blocks at his window's size (desktop2-1224).</summary>
+        RenderTexture sharp;
+        RenderTexture Target => pose != ViewPose.Showroom && sharp != null ? sharp : rt;
+
+        /// <summary>The pinned view's picture for the panel it hangs in (its size in screen pixels, PanelPixels).</summary>
+        void EnsureSharp(RawImage image)
+        {
+            if (!Showroom.On || width != 320) return;   // (the picture tools choose a size of their own)
+            Vector2 px = PanelPixels(image, new Vector2(960f, 600f));
+            float k = Mathf.Min(Supersample, 2560f / Mathf.Max(px.x, px.y, 1f));
+            int w = Mathf.Max(320, Mathf.RoundToInt(px.x * k)), h = Mathf.Max(200, Mathf.RoundToInt(px.y * k));
+            if (sharp != null && sharp.width == w && sharp.height == h) return;
+            ReleaseSharp();
+            sharp = new RenderTexture(w, h, 24, RenderTextureFormat.Default)
+            {
+                name = "CarViewerSharp", filterMode = FilterMode.Bilinear, antiAliasing = 1, wrapMode = TextureWrapMode.Clamp,
+            };
+            sharp.Create();
+        }
+
+        void ReleaseSharp()
+        {
+            if (sharp == null) return;
+            sharp.Release();
+            if (Application.isPlaying) Destroy(sharp); else DestroyImmediate(sharp);
+            sharp = null;
+        }
         Camera cam;
         Transform rig;      // yawed by the player
         Transform bodyRoot;
@@ -318,6 +346,7 @@ namespace PSXRacing.LifeSim
         void OnDestroy()
         {
             ReleaseStudioTargets();
+            ReleaseSharp();
             if (cam != null) cam.targetTexture = null;
             if (rt == null) return;
             rt.Release();
@@ -454,11 +483,15 @@ namespace PSXRacing.LifeSim
             if (globals != null) globals.SendMessage("Apply", SendMessageOptions.DontRequireReceiver);
 
             ApplyWater();
-            var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+            var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = Target };
             if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, req))
                 UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req);
             else
+            {
+                cam.targetTexture = Target;
                 cam.Render();
+                cam.targetTexture = rt;
+            }
         }
 
         /// <summary>Put a car on the turntable, in the livery it would turn up
@@ -745,7 +778,7 @@ namespace PSXRacing.LifeSim
                 name = "CarSnapshot", filterMode = FilterMode.Point, antiAliasing = 1,
             };
             copy.Create();
-            Graphics.Blit(rt, copy);
+            Graphics.Blit(Target, copy);
             SetVisible(false);
             return copy;
         }
@@ -771,10 +804,11 @@ namespace PSXRacing.LifeSim
             var go = new GameObject("CarView");
             go.transform.SetParent(panel, false);
             var raw = go.AddComponent<RawImage>();
-            raw.texture = rt;
             var rrt = raw.rectTransform;
             rrt.anchorMin = Vector2.zero; rrt.anchorMax = Vector2.one;
             rrt.offsetMin = Vector2.zero; rrt.offsetMax = Vector2.zero;
+            if (pose != ViewPose.Showroom) EnsureSharp(raw);
+            raw.texture = Target;
             go.AddComponent<CarViewerDrag>().viewer = this;
             SetVisible(true);
             // Draw one frame immediately so the panel is never shown empty for
