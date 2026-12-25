@@ -489,6 +489,10 @@ namespace PSXRacing.City
         /// other map they are the map's own.</summary>
         public uint listHash; public int listEdges, listNodes;
         const uint ListsHash = 0xb2aa3453u; const int ListsEdges = 25560, ListsNodes = 20567;
+        /// <summary>The same first 25,560 streets in the file with 25,574 (12-25): each has its own number and its own two nodes, but eight dead ends that go on now
+        /// (25121, 25204, 25279, 25402, 25411, 25421, 25422, 25454) end up to 0.85 m elsewhere, and the hash counts their lengths. One list names one of them (the strip on 25421, 24 m along it, which checks its own place).
+        /// Without this second number every list was dead on that file: refuges, medians, street mouths, forks, race tracks.</summary>
+        const uint ListsHashOn = 0xaa75d3b5u;
         /// <summary>False when the recomputed hash disagreed with GHSH (logged
         /// as an error at parse; CityAudit fails on it).</summary>
         public bool GraphHashMatches { get; private set; }
@@ -1299,7 +1303,9 @@ namespace PSXRacing.City
         static void ListsOf(CityMap map)
         {
             map.listHash = map.graphHash; map.listEdges = map.edges.Length; map.listNodes = map.nodes.Length;
-            if (map.edges.Length > ListsEdges && map.nodes.Length >= ListsNodes && GraphHashOf(map.edges, ListsEdges) == ListsHash) { map.listHash = ListsHash; map.listEdges = ListsEdges; map.listNodes = ListsNodes; }
+            if (map.edges.Length <= ListsEdges || map.nodes.Length < ListsNodes) return; uint h = GraphHashOf(map.edges, ListsEdges);
+            if (h != ListsHash && h != ListsHashOn) Debug.LogError($"[City] the first {ListsEdges} streets of this file hash to {h:x8}: NO list with street or node numbers holds for it (refuges, medians, mouths, forks, race tracks)");
+            else { map.listHash = ListsHash; map.listEdges = ListsEdges; map.listNodes = ListsNodes; }
         }
 
         /// <summary>The whole load of a map from its bytes, in parts: a frame of a loading screen may go between any two.</summary>
