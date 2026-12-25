@@ -393,8 +393,11 @@ namespace PSXRacing.EditorTools
             yield return Stand(P + R * 0.6f - R * (box.size.x * 0.5f + sedan.colliderSize.x * 0.5f + 0.75f) - F * 4.2f, go);
             Say("SCRAPE: the R33 at 16 m/s (36 mph), 7 degrees off, along the standing saloon's left side");
             Picture("scrape_r33_1before", car.transform, FR, At, 34f, other); Picture("scrape_saloon_1before", other.transform, SL, Mid, 38f, car.gameObject);
+            CrashShape.Press.Told = new List<string>();
             rb.linearVelocity = go * 16f;
             yield return Run(2.5f, 16f, go);
+            foreach (var t in CrashShape.Press.Told.Take(40)) Say("    " + t);
+            CrashShape.Press.Told = null;
             Report("scrape");
             Check(Rubbed(resp.Damage != null ? resp.Damage.incidents : null, false) && Rubbed(other.GetComponent<CrashTraffic>() != null ? other.GetComponent<CrashTraffic>().Incidents : null, true),
                   "scrape: both are booked as rubbed, a light panel row each, and the saloon has a groove");
@@ -467,8 +470,11 @@ namespace PSXRacing.EditorTools
             {
                 orb.linearVelocity = -F * (k == 0 ? 11f : 20f);
                 CrashCost.Reset();
+                CarParts.Told = new List<string>();
                 yield return Run(k == 0 ? 2.0f : 2.6f, 0f, F);
                 Report("panels " + (k + 1), false);
+                foreach (var t in CarParts.Told.Distinct()) Say("    " + t);
+                CarParts.Told = null;
                 var cp = CarParts.Find(body.bodyFilter);
                 string N(int m) => m == 0 ? "none" : string.Join(", ", CrashReal.cut.openingParts.Concat(CrashReal.cut.looseParts).Where(p => (CarParts.BitOf(p.name) & m) != 0).Select(p => p.name));
                 int hang = cp != null ? cp.Hanging : 0, off = cp != null ? cp.Gone : 0;

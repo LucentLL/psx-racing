@@ -81,7 +81,9 @@ namespace PSXRacing
                 if (now && !s.ready && s.failed == null)
                 {
                     var wait = System.Diagnostics.Stopwatch.StartNew();
+                    CrashWorker.Hurry(true);
                     while (!s.ready && s.failed == null) System.Threading.Thread.Sleep(0);
+                    CrashWorker.Hurry(false);
                     CrashCost.Wait(wait.Elapsed.TotalMilliseconds);
                 }
                 return s.failed == null ? s : null;
@@ -95,7 +97,7 @@ namespace PSXRacing
             s.readMs = sw.Elapsed.TotalMilliseconds;
             made[m] = s;
             if (now) s.Build(sub);
-            else System.Threading.ThreadPool.QueueUserWorkItem(_ => s.Build(sub));
+            else CrashWorker.Do(() => s.Build(sub));
             return s.failed == null ? s : null;
         }
 

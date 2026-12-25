@@ -213,6 +213,8 @@ namespace PSXRacing
             Vector3 axis;
             const float Memory = 0.10f;
 
+            /// <summary>A bench's: every rubbing contact step in words (null in the game).</summary>
+            public static List<string> Told;
             /// <summary>Crushes found (tests, the census).</summary>
             public int Count;
 
@@ -280,6 +282,7 @@ namespace PSXRacing
                 if (t.over || Mathf.Abs(t.n.y) > 0.6f) return;        // (the road under it; its roof on the road)
                 Vector3 v = c.relativeVelocity;
                 float slip = (v - t.n * Vector3.Dot(v, t.n)).magnitude;
+                Told?.Add($"{(book is CrashTraffic ? "saloon" : "player")} on {t.what}: push {jj / m:0.000} m/s, slip {slip:0.0}, rub {t.rub + (slip < DentRules.RubSlip ? 0f : jj / m * slip):0.0}, from ({t.nL.x:0.0},{t.nL.y:0.0},{t.nL.z:0.0})");
                 if (slip < DentRules.RubSlip) return;
                 t.rub += jj / m * slip;
                 float dv = DentRules.RubDv(t.rub);

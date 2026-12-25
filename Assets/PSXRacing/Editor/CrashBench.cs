@@ -260,13 +260,15 @@ namespace PSXRacing.EditorTools
         public static void Run()
         {
             var scenes = EditorBuildSettings.scenes;
-            int s = TrackCatalog.SceneIndex(TrackCatalog.CheckVenue);
+            // (the strip is its own, 4 km up: any venue the sandbox has will do)
+            if (!TrackCatalog.TryIndexOf(Env("PSX_CB_VENUE", "EmeraldIsle"), out int venue)) venue = TrackCatalog.CheckVenue;
+            int s = TrackCatalog.SceneIndex(venue);
             if (s < 0 || s >= scenes.Length || !File.Exists(scenes[s].path)) { Debug.LogError("[CrashBench] no check venue"); EditorApplication.Exit(1); return; }
             LifeSimManager.UseScratchSave("crashbenchplay");
             UnityEditor.SceneManagement.EditorSceneManager.OpenScene(scenes[s].path);
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;
-            RaceHandoff.TrackIndex = TrackCatalog.CheckVenue;
+            RaceHandoff.TrackIndex = venue;
             RaceHandoff.CalendarDay = 0;
             RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
             RaceHandoff.Solo = true;

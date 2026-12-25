@@ -23,6 +23,8 @@ namespace PSXRacing
         /// <summary>How long the main thread stood waiting for a worker of the crash code, ms.</summary>
         public static double Waited;
         public static void Wait(double ms) => Waited += ms;
+        /// <summary>A bench's: what the visit under way spent its time on, written beside it when it was slow.</summary>
+        public static string Part;
         /// <summary>With <see cref="Cpu"/> set: every visit over 0.5 ms, by its door.</summary>
         public static readonly System.Collections.Generic.List<string> Slow = new System.Collections.Generic.List<string>();
 
@@ -52,9 +54,59 @@ namespace PSXRacing
             if (inFrame > Worst) Worst = inFrame;
             if (Cpu == null) return;
             double cpu = Cpu() - c0;
+            string note = Part; Part = null;
             cpuFrame += cpu;
             if (cpuFrame > WorstCpu) WorstCpu = cpuFrame;
-            if (ms > 0.5 && Slow.Count < 40) Slow.Add($"{door} {ms:0.00} ms (own {cpu:0.00}, waited for the worker {Waited - wait0:0.00}{(System.GC.CollectionCount(0) > gc0 ? ", garbage run" : "")}) in frame {f}");
+            if (ms > 0.5 && Slow.Count < 40) Slow.Add((note != null ? "[" + note + "] " : "") + $"{door} {ms:0.00} ms (own {cpu:0.00}, waited for the worker {Waited - wait0:0.00}{(System.GC.CollectionCount(0) > gc0 ? ", garbage run" : "")}) in frame {f}");
+        }
+    }
+
+    /// <summary>
+    /// THE CRASH CODE'S OWN WORKERS: two threads BELOW the game's priority. (12-25, real crashes on a full machine: handing a
+    /// shape to the thread pool cost the main thread 7 to 15 ms by the clock and 0.02 ms of its own time. The pool's threads
+    /// have the main thread's own priority, so a woken one can take its core for a whole time slice.)
+    /// </summary>
+    static class CrashWorker
+    {
+        static readonly System.Collections.Generic.Queue<System.Action> jobs = new System.Collections.Generic.Queue<System.Action>();
+        static readonly System.Threading.Semaphore some = new System.Threading.Semaphore(0, int.MaxValue);
+        static System.Threading.Thread[] hands;
+
+        /// <summary>Main thread. The job catches its own errors.</summary>
+        public static void Do(System.Action job)
+        {
+            lock (jobs) jobs.Enqueue(job);
+            if (hands == null)
+            {
+                hands = new System.Threading.Thread[2];
+                for (int i = 0; i < hands.Length; i++)
+                {
+                    hands[i] = new System.Threading.Thread(Run) { IsBackground = true, Name = "Crash worker " + i, Priority = System.Threading.ThreadPriority.BelowNormal };
+                    hands[i].Start();
+                }
+            }
+            some.Release();
+        }
+
+        /// <summary>The main thread stands waiting: then they run at its own priority, or a full machine would let it wait on
+        /// for whoever else is at work.</summary>
+        public static void Hurry(bool on)
+        {
+            if (hands == null) return;
+            foreach (var h in hands) h.Priority = on ? System.Threading.ThreadPriority.Normal : System.Threading.ThreadPriority.BelowNormal;
+        }
+
+        static void Run()
+        {
+            while (true)
+            {
+                some.WaitOne();
+                System.Action job = null;
+                lock (jobs) if (jobs.Count > 0) job = jobs.Dequeue();
+                try { job?.Invoke(); }
+                catch (System.Threading.ThreadAbortException) { throw; }
+                catch (System.Exception e) { UnityEngine.Debug.LogWarning("[CrashWorker] " + e); }
+            }
         }
     }
 }

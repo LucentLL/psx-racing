@@ -26,6 +26,8 @@ namespace PSXRacing
 
         // ---- the numbers: metres the metal moved at a fastening -------------
         /// <summary>A bumper's or fender's mount tears out / both are out / one end went far enough to take it along.</summary>
+        /// <summary>A bench's: how far each panel's mounts went (null in the game).</summary>
+        public static List<string> Told;
         public static float MountLets = 0.10f, MountsOut = 0.22f, EndOut = 0.36f;
         /// <summary>A lid's latch gives; its hinges go.</summary>
         public static float LidPops = 0.06f, LidOff = 0.20f;
@@ -104,6 +106,7 @@ namespace PSXRacing
                     }
                     a = Mathf.Max(a, Moved(f, toBox, op.mountA) * 1.5f);
                     c = Mathf.Max(c, Moved(f, toBox, op.mountB) * 1.5f);
+                    Told?.Add($"{op.name}: its ends moved {a:0.000} and {c:0.000} m");
                     if (Mathf.Min(a, c) > MountsOut || Mathf.Max(a, c) > EndOut) off |= bit;
                     else if (Mathf.Max(a, c) > MountLets) { hang |= bit; if (a > c) fromB |= bit; }
                 }

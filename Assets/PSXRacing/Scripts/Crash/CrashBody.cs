@@ -246,7 +246,7 @@ namespace PSXRacing
             if (!src.ready || whole != null && !whole.ready) return;
             Begin();
             var s = src; var m = toBox; var d = sent;
-            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            CrashWorker.Do(() =>
             {
                 try { work.Run(s, m, d, whole); job = 2; }
                 catch (System.Exception e) { Debug.LogWarning("[CrashBody] " + e); job = 3; }
@@ -259,7 +259,9 @@ namespace PSXRacing
         {
             if (job != 1) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
+            CrashWorker.Hurry(true);
             while (job == 1) System.Threading.Thread.Sleep(0);
+            CrashWorker.Hurry(false);
             CrashCost.Wait(sw.Elapsed.TotalMilliseconds);
         }
 
@@ -310,19 +312,24 @@ namespace PSXRacing
         {
             if (src == null || !src.ready || next != null && nextFrom == rest) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
+            double T() => sw.Elapsed.TotalMilliseconds;
             Kill(ref next);
+            double t1 = T();
             int vc = src.VertexCount, n = src.tris.Length;
             var b = src.bounds; b.Expand(0.25f);
             next = new Mesh { name = rest.name + "_bent", hideFlags = HideFlags.DontSave };
             nextFrom = rest;
+            double t2 = T();
             next.SetVertexBufferParams(vc, layout);
+            double t3 = T();
             if (src.tris16 != null) { next.SetIndexBufferParams(n, IndexFormat.UInt16); next.SetIndexBufferData(src.tris16, 0, 0, n, Quiet); }
             else { next.SetIndexBufferParams(n, IndexFormat.UInt32); next.SetIndexBufferData(src.tris, 0, 0, n, Quiet); }
             next.subMeshCount = src.subStart.Length;
             for (int i = 0; i < src.subStart.Length; i++)
                 next.SetSubMesh(i, new SubMeshDescriptor(src.subStart[i], src.subCount[i]) { firstVertex = 0, vertexCount = vc, bounds = b }, Quiet);
             next.bounds = b;
-            LastSteps[0] = sw.Elapsed.TotalMilliseconds;
+            LastSteps[0] = T();
+            if (CrashCost.Cpu != null) CrashCost.Part = $"{rest.name}, {vc} points, {n / 3} triangles: old one away {t1:0.00}, new {t2 - t1:0.00}, room for the points {t3 - t2:0.00}, triangles {T() - t3:0.00}";
         }
 
         /// <summary>One step of handing a finished shape to the car (job 2; 0 when it is done): a crash must not stop the
