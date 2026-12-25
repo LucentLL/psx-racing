@@ -38,6 +38,21 @@ namespace PSXRacing.City
         static Vector2 DUV(CityDecks.Deck d, float x, float z) { var p = d.W(x, z); return new Vector2(p.x * 0.25f, p.y * 0.25f); }
         static Vector2 DirW(CityDecks.Deck d, float lx, float lz) => d.U * lx + d.V * lz;
 
+        /// <summary>(decks3-1224) Is plan point <paramref name="p"/> in the driveway of a deck one drives into (its opening's width and
+        /// <paramref name="pad"/> each way, from the wall to the street)? A lamp post stood in 120628264's. With the kit alone: without it the city stays as it was.</summary>
+        static bool InDeckDrive(Vector2 p, float pad)
+        {
+            if (!DeckKitOn || !CityDecks.Enabled) return false;
+            foreach (var d in CityDecks.All)
+            {
+                if (!d.ok || (p - d.c).sqrMagnitude > 160f * 160f) continue;
+                var q = p - d.W(d.EntryP.x, d.EntryP.y); var n = d.U * d.EntryN.x + d.V * d.EntryN.y;
+                float outM = Vector2.Dot(q, n), along = q.x * -n.y + q.y * n.x;
+                if (outM > -0.5f && outM < d.driveLen + 1f && Mathf.Abs(along) < CityDecks.OpeningM * 0.5f + pad) return true;
+            }
+            return false;
+        }
+
         /// <summary>A solved deck's rectangle keeps off the drawn pavement: else its building stands there instead (EmitDeck), with a deck's front (DfApply).</summary>
         static bool DeckOffPavement(CityMap map, Trims trims, CityDecks.Deck d)
         {
