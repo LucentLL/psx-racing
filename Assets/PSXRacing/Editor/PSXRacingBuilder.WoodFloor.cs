@@ -38,7 +38,7 @@ namespace PSXRacing.EditorTools
             }
             s.tex = new[] { oak, old, old, oak };
             // (nearly neutral: the packs' leaves are brown already, a warm tint made them orange under the film grade)
-            s.tint = new[] { new Color(0.96f, 1.00f, 1.06f), new Color(1.24f, 1.22f, 1.14f), new Color(1.22f, 1.18f, 1.12f), new Color(1.12f, 1.02f, 0.93f) };
+            s.tint = new[] { new Color(0.96f, 1.00f, 1.06f), new Color(1.24f, 1.22f, 1.14f), new Color(1.22f, 1.18f, 1.12f), new Color(1.03f, 1.01f, 0.97f) };
             s.repeatM = WoodFloorRepeatM;
             if (fresh) AssetDatabase.CreateAsset(s, WoodFloorPath);
             EditorUtility.SetDirty(s); AssetDatabase.SaveAssetIfDirty(s);

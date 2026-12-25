@@ -49,8 +49,8 @@ namespace PSXRacing
         static readonly byte[] seen = new byte[W * W];
         static readonly int[] stack = new int[W * W], at = new int[W * W];
         static readonly HashSet<int> segs = new HashSet<int>();
-        /// <summary>Milliseconds the floors have taken, and how many (tools).</summary>
-        public static double BuildMs; public static int Built;
+        /// <summary>Milliseconds the floors have taken, how many, and the longest one step and one frame's share (tools; written by who drives the steps).</summary>
+        public static double BuildMs, StepMsMax, FrameMsMax; public static int Built;
 
         static float KernelOf(in CityTrees.Tree t)
         {
@@ -60,12 +60,16 @@ namespace PSXRacing
             return s == CityTrees.StemCard ? DeepM : -1f;
         }
 
-        /// <summary>The floor of tile (tx, tz) from the trees that stand on it, in the tile's own frame. The triangles it holds; 0: none.
-        /// <paramref name="groundOf"/>: the "Ground" that stands on a tile (null: none yet).</summary>
-        public static int Build(CityMap map, int tx, int tz, System.Func<int, int, MeshRenderer> groundOf, List<CityTrees.Tree> trees, List<CityTrees.Tree> more,
+        /// <summary>After a floor's last step: the triangles it holds (0: none), and which neighbour tiles its rim reaches that did not stand yet
+        /// (bit 3 (gz + 1) + gx + 1): it is made again when one of them does.</summary>
+        public static int Tris, Missing;
+
+        /// <summary>The floor of tile (tx, tz) from the trees that stand on it, in the tile's own frame, in small steps (a tenth of a millisecond
+        /// or so each; only one floor at a time: the fields are shared). <paramref name="groundOf"/>: the "Ground" that stands on a tile (null: none yet).</summary>
+        public static IEnumerator<int> Steps(CityMap map, int tx, int tz, System.Func<int, int, MeshRenderer> groundOf, List<CityTrees.Tree> trees, List<CityTrees.Tree> more,
                                 List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<Color32> c, List<int> t)
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Tris = Missing = 0; int work = 0;
             v.Clear(); n.Clear(); uv.Clear(); c.Clear(); t.Clear();
             float x0 = tx * CityMeshes.TileSize - Over * Step, z0 = tz * CityMeshes.TileSize - Over * Step;
             System.Array.Clear(f, 0, f.Length);
@@ -78,7 +82,7 @@ namespace PSXRacing
                 {
                     float r = KernelOf(tr);
                     if (r < 0f) continue;
-                    planted++;
+                    if ((++planted & 63) == 0) yield return 0;
                     float reach = r + 3.5f * SoftM, fx = (tr.foot.x - x0) / Step, fz = (tr.foot.z - z0) / Step, fr = reach / Step;
                     int ia = Mathf.Max(0, Mathf.CeilToInt(fx - fr)), ib = Mathf.Min(N, Mathf.FloorToInt(fx + fr));
                     int ja = Mathf.Max(0, Mathf.CeilToInt(fz - fr)), jb = Mathf.Min(N, Mathf.FloorToInt(fz + fr));
@@ -90,12 +94,15 @@ namespace PSXRacing
                         }
                 }
             }
-            if (planted == 0) return 0;
+            if (planted == 0) yield break;
+            yield return 1;
             const float Out = -SpanM * 0.5f;
             for (int k = 0; k < f.Length; k++) f[k] = f[k] > 1e-3f ? Mathf.Clamp(SoftM * Mathf.Log(f[k]), Out, -Out) : Out;
-            KeepOffRoads(map, x0, z0);
+            yield return 1;
+            segs.Clear(); map.EdgeSegsInRect(new Vector2(x0 - 20f, z0 - 20f), new Vector2(x0 + N * Step + 20f, z0 + N * Step + 20f), segs);
+            foreach (int packed in segs) { KeepOffRoad(map, x0, z0, packed); if ((++work & 15) == 0) yield return 2; }
             // holes first (a gap between two trees is no clearing), then islands
-            Tidy(false, HoleM2); Tidy(true, IslandM2);
+            yield return 2; Tidy(false, HoleM2); yield return 3; Tidy(true, IslandM2); yield return 3;
             // where it cannot be seen it is not drawn: the shader's edge wanders by less than this
             const float Full = 2.4f;
             for (int k = 0; k < at.Length; k++) at[k] = -1;
@@ -105,13 +112,28 @@ namespace PSXRacing
             System.Array.Clear(cell, 0, cell.Length);
             for (int j = 0; j < N; j += 2) for (int i = 0; i < N; i += 2)
                 for (int q = 0; q < 9; q++) if (f[(j + q / 3) * W + i + q % 3] >= Seen) { cell[(j >> 1) * L + (i >> 1)] = 1; break; }
-            for (int gz = -1; gz <= 1 && groundOf != null; gz++) for (int gx = -1; gx <= 1; gx++)
-                tris += OnLawn(map, x0, z0, tx, tz, gx, gz, groundOf, v, n, uv, c, t);
+            for (int g = 0; g < 9 && groundOf != null; g++)
+            {
+                if (!Window(g % 3 - 1, g / 3 - 1)) continue;
+                yield return 4;
+                if (!TakeLawn(tx + g % 3 - 1, tz + g / 3 - 1, groundOf, out bool stands)) { if (!stands) Missing |= 1 << g; continue; }
+                yield return 5;
+                for (int pass = 0; pass < 2; pass++) for (int s = 0; s < gM.Count; s++)
+                {
+                    if (!IsLawn(gM[s]) || s >= gMesh.subMeshCount) continue;
+                    gMesh.GetTriangles(gT, s);
+                    for (int k = 0; k + 2 < gT.Count; k += 3 * 1024) { tris += OnLawn(map, x0, z0, tx, tz, pass, k, Mathf.Min(k + 3 * 1024, gT.Count), v, n, uv, c, t); yield return 5; if (gMesh == null) yield break; }
+                }
+                // (a cell the lawn does not reach is a lot, a slab or a pavement: no litter)
+                for (int r = ra; r < rb; r++) for (int q = ca; q < cb; q++) if (cell[r * L + q] == 1) cell[r * L + q] = 4;
+            }
+            gMesh = null;
             for (int j = 0; j < N; j += 2)
                 for (int i = 0; i < N; i += 2)
                 {
                     int cl = cell[(j >> 1) * L + (i >> 1)];
                     if (cl == 0 || cl >= 3) continue;
+                    if ((++work & 31) == 0) yield return 6;
                     // a whole lattice cell inside the wood is the ground's own two triangles
                     bool full = true;
                     for (int q = 0; q < 9 && full; q++) full = f[(j + q / 3) * W + i + q % 3] >= Full;
@@ -123,8 +145,7 @@ namespace PSXRacing
                         Quad(a, b, 1, map, x0, z0, tx, tz, v, n, uv, c, t); tris += 2;
                     }
                 }
-            BuildMs += clock.Elapsed.TotalMilliseconds; Built++;
-            return tris;
+            Tris = tris;
         }
 
         const int L = N / 2;
@@ -141,49 +162,50 @@ namespace PSXRacing
                 var ck = CityKit.Get(); var g = ck != null ? ck.MaterialFor(CityMeshes.Slot.Ground) : null; if (g != null) lawnMats.Add(g);
                 var set = CityLawnSet.Get(); if (set != null && set.mats != null) foreach (var x in set.mats) if (x != null) lawnMats.Add(x);
             }
-            return m != null && lawnMats.Contains(m);
+            return m != null && (lawnMats.Contains(m) || lawnMats.Contains(SeasonDress.BaseOf(m)));   // (in snow the lawn wears another material)
         }
 
-        /// <summary>The cells of neighbour tile (gx, gz) (0, 0: its own) looked up in the lawn that is drawn there: marked, and where that lawn
-        /// is not the plain lattice the floor wears the lawn's own triangles (near a road it is banked up to 40 cm over the lattice).</summary>
-        static int OnLawn(CityMap map, float x0, float z0, int tx, int tz, int gx, int gz, System.Func<int, int, MeshRenderer> groundOf,
-                          List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<Color32> c, List<int> t)
+        // the neighbour (gx, gz) (0, 0: the tile itself) looked at now: its cells, and the ground mesh that stands there
+        static int ca, cb, ra, rb; static Mesh gMesh; static Vector3 gOrg; static bool gNorm;
+        static bool Window(int gx, int gz)
         {
             const int Rim = Over / 2, In = L - 2 * Rim;
-            int ca = gx < 0 ? 0 : gx == 0 ? Rim : Rim + In, cb = gx < 0 ? Rim : gx == 0 ? Rim + In : L, ra = gz < 0 ? 0 : gz == 0 ? Rim : Rim + In, rb = gz < 0 ? Rim : gz == 0 ? Rim + In : L;
-            bool any = false;
-            for (int r = ra; r < rb && !any; r++) for (int q = ca; q < cb; q++) if (cell[r * L + q] != 0) { any = true; break; }
-            if (!any) return 0;
-            var mr = groundOf(tx + gx, tz + gz); var mf = mr != null ? mr.GetComponent<MeshFilter>() : null; var mesh = mf != null ? mf.sharedMesh : null;
-            if (mesh == null || !mesh.isReadable) return 0;
-            var org = mr.transform.position; mesh.GetVertices(gV); mesh.GetNormals(gN); mr.GetSharedMaterials(gM);
-            bool norm = gN.Count == gV.Count; int tris = 0; const float Cell = 2f * Step;
-            bool known = false; for (int s = 0; s < mesh.subMeshCount && s < gM.Count && !known; s++) known = IsLawn(gM[s]);
-            if (!known) return 0;   // (no lawn told apart on it: the plain lattice, as on a tile that is not there yet)
-            for (int pass = 0; pass < 2; pass++)
-                for (int s = 0; s < mesh.subMeshCount; s++)
+            ca = gx < 0 ? 0 : gx == 0 ? Rim : Rim + In; cb = gx < 0 ? Rim : gx == 0 ? Rim + In : L; ra = gz < 0 ? 0 : gz == 0 ? Rim : Rim + In; rb = gz < 0 ? Rim : gz == 0 ? Rim + In : L;
+            for (int r = ra; r < rb; r++) for (int q = ca; q < cb; q++) if (cell[r * L + q] != 0) return true;
+            return false;
+        }
+
+        static bool TakeLawn(int tx, int tz, System.Func<int, int, MeshRenderer> groundOf, out bool stands)
+        {
+            var mr = groundOf(tx, tz); var mf = mr != null ? mr.GetComponent<MeshFilter>() : null; gMesh = mf != null ? mf.sharedMesh : null; stands = gMesh != null;
+            if (gMesh == null || !gMesh.isReadable) return false;
+            mr.GetSharedMaterials(gM); bool known = false; for (int s = 0; s < gMesh.subMeshCount && s < gM.Count && !known; s++) known = IsLawn(gM[s]);
+            if (!known) return false;   // (no lawn told apart on it: the plain lattice, as on a tile that is not there yet)
+            gOrg = mr.transform.position; gMesh.GetVertices(gV); gMesh.GetNormals(gN); gNorm = gN.Count == gV.Count;
+            return true;
+        }
+
+        /// <summary>Some triangles of the lawn that is drawn on the neighbour in the window: first its cells are marked, then, where that lawn
+        /// is not the plain lattice, the floor wears the lawn's own triangles (near a road it is banked up to 40 cm over the lattice).</summary>
+        static int OnLawn(CityMap map, float x0, float z0, int tx, int tz, int pass, int from, int to, List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<Color32> c, List<int> t)
+        {
+            const float Cell = 2f * Step; int tris = 0;
+            for (int k = from; k + 2 < to; k += 3)
+            {
+                Vector3 a = gV[gT[k]] + gOrg, b = gV[gT[k + 1]] + gOrg, d = gV[gT[k + 2]] + gOrg;
+                int q = Mathf.FloorToInt(((a.x + b.x + d.x) / 3f - x0) / Cell), r = Mathf.FloorToInt(((a.z + b.z + d.z) / 3f - z0) / Cell);
+                if (q < ca || q >= cb || r < ra || r >= rb) continue;
+                ref byte cl = ref cell[r * L + q];
+                if (cl == 0) continue;
+                if (pass == 0)
                 {
-                    if (s >= gM.Count || !IsLawn(gM[s])) continue;
-                    mesh.GetTriangles(gT, s);
-                    for (int k = 0; k + 2 < gT.Count; k += 3)
-                    {
-                        Vector3 a = gV[gT[k]] + org, b = gV[gT[k + 1]] + org, d = gV[gT[k + 2]] + org;
-                        int q = Mathf.FloorToInt(((a.x + b.x + d.x) / 3f - x0) / Cell), r = Mathf.FloorToInt(((a.z + b.z + d.z) / 3f - z0) / Cell);
-                        if (q < ca || q >= cb || r < ra || r >= rb) continue;
-                        ref byte cl = ref cell[r * L + q];
-                        if (cl == 0) continue;
-                        if (pass == 0)
-                        {
-                            if (cl == 1) cl = 2;
-                            if (cl == 2 && (!Plain(map, a, x0, z0) || !Plain(map, b, x0, z0) || !Plain(map, d, x0, z0))) cl = 3;
-                        }
-                        else if (cl == 3)
-                            tris += norm ? Lay(a, b, d, gN[gT[k]], gN[gT[k + 1]], gN[gT[k + 2]], 0, x0, z0, tx, tz, v, n, uv, c, t)
-                                         : Lay(a, b, d, Vector3.up, Vector3.up, Vector3.up, 0, x0, z0, tx, tz, v, n, uv, c, t);
-                    }
+                    if (cl == 1) cl = 2;
+                    if (cl == 2 && (!Plain(map, a, x0, z0) || !Plain(map, b, x0, z0) || !Plain(map, d, x0, z0))) cl = 3;
                 }
-            // (a cell the lawn does not reach is a lot, a slab or a pavement: no litter)
-            for (int r = ra; r < rb; r++) for (int q = ca; q < cb; q++) if (cell[r * L + q] == 1) cell[r * L + q] = 4;
+                else if (cl == 3)
+                    tris += gNorm ? Lay(a, b, d, gN[gT[k]], gN[gT[k + 1]], gN[gT[k + 2]], 0, x0, z0, tx, tz, v, n, uv, c, t)
+                                  : Lay(a, b, d, Vector3.up, Vector3.up, Vector3.up, 0, x0, z0, tx, tz, v, n, uv, c, t);
+            }
             return tris;
         }
 
@@ -247,15 +269,11 @@ namespace PSXRacing
         }
 
         /// <summary>No litter on a pavement or its mown edge: the field falls to nothing <see cref="RoadM"/> off it.</summary>
-        static void KeepOffRoads(CityMap map, float x0, float z0)
+        static void KeepOffRoad(CityMap map, float x0, float z0, int packed)
         {
-            segs.Clear();
-            var lo = new Vector2(x0, z0); float side = N * Step;
-            map.EdgeSegsInRect(lo - Vector2.one * 20f, lo + Vector2.one * (side + 20f), segs);
-            foreach (int packed in segs)
             {
                 var e = map.edges[packed >> 12]; int si = packed & 0xFFF;
-                if (e.tunnel) continue;
+                if (e.tunnel) return;
                 Vector2 a = e.pts[si], b = e.pts[si + 1], d = b - a;
                 float L2 = d.sqrMagnitude, hw = e.width * 0.5f + RoadM, r = hw + SpanM * 0.5f;
                 int ia = Mathf.Max(0, Mathf.CeilToInt((Mathf.Min(a.x, b.x) - r - x0) / Step)), ib = Mathf.Min(N, Mathf.FloorToInt((Mathf.Max(a.x, b.x) + r - x0) / Step));

@@ -50,7 +50,13 @@ namespace PSXRacing.EditorTools
                 if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new Exception("Charlotte.unity did not open");
                 var world = UnityEngine.Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get();
                 if (world == null || map == null) throw new Exception("no CityWorld / city data");
-                var sun = NightLookShots.FindSun(); var dressing = UnityEngine.Object.FindAnyObjectByType<SeasonDress>();
+                var sun = NightLookShots.FindSun(); var dressing = UnityEngine.Object.FindAnyObjectByType<SeasonDress>(FindObjectsInactive.Include);
+                if (dressing == null || dressing.entries == null || dressing.entries.Length == 0)
+                {
+                    log.AppendLine("the scene has no dresser: made as the city's build does");
+                    dressing = new GameObject("~floorDress").AddComponent<SeasonDress>(); dressing.entries = PSXRacingBuilder.CitySeasonEntries();
+                    typeof(SeasonDress).GetMethod("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.Invoke(dressing, null);
+                }
                 player.SetActive(false);
                 foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (c.renderMode != RenderMode.WorldSpace) c.enabled = false;
                 cam.nearClipPlane = Mathf.Min(cam.nearClipPlane, 0.2f);
@@ -87,6 +93,14 @@ namespace PSXRacing.EditorTools
                             }
                             continue;
                         }
+                        // "!x": the place looked at; the eye stands on the nearest road, column 4 metres back along it
+                        if (q[1].StartsWith("!"))
+                        {
+                            var at = new Vector2(float.Parse(q[1].Substring(1), inv), F(2, 0)); if (!map.NearestRoadPoint(at, 90f, false, out int en, out float sn, out _)) { log.AppendLine(q[0] + ": no road near"); continue; }
+                            var e = map.edges[en]; float back = F(3, 14f); var ea = e.PointAt(Mathf.Clamp(sn - back, 0f, e.length)); var eb = e.PointAt(Mathf.Clamp(sn + back, 0f, e.length)); var ey = (ea - at).sqrMagnitude > (eb - at).sqrMagnitude ? ea : eb; var to = at - ey;
+                            spots.Add(new FlSpot { id = q[0], x = ey.x, z = ey.y, yaw = Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg, up = F(4, 2f), pitch = F(5, -6f), hour = (int)F(6, -1), dress = (int)F(7, -1), note = $"looks at {at} from '{e.name}', {to.magnitude:0} m" });
+                            continue;
+                        }
                         spots.Add(new FlSpot { id = q[0], x = F(1, 0), z = F(2, 0), yaw = F(3, 0), up = F(4, 1.6f), pitch = F(5, -2f), hour = (int)F(6, -1), dress = (int)F(7, -1) });
                     }
                 bool first = true, asked = false;
@@ -103,26 +117,39 @@ namespace PSXRacing.EditorTools
                     var globals = UnityEngine.Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
                     // (the forest listens first: a tile that stands up before it has its trees as cards for good)
                     if (first) { Environment.SetEnvironmentVariable("PSX_HD", "1"); Environment.SetEnvironmentVariable("PSX_CAR_HD", "1"); Environment.SetEnvironmentVariable("PSX_TEX", "enhanced"); PCLook.HookTrees(world, eye); }
-                    world.EnsureRing(eye, 2);
+                    world.EnsureRing(eye, 2); flWorld = world;
                     if (first) { first = false; if (!PCLook.On(log)) log.AppendLine("  NOT THE PC PICTURE: read the line above"); }
                     if (patchy && dressing != null) dressing.Apply((int)Season.Winter, (int)Season.Winter, true); else SetDress(dressing, world, dress);
                     NightGlow.PreviewAll(false); CarLights.PushGlobals();
-                    if (!asked) { asked = true; FlGate(dir, tag, log); Save(); }
-                    if (RaEnv("PSX_FL_COST") == "1")
+                    if (!asked)
                     {
-                        // the frame at this eye with the old squares, the new floor and none, turn about (render and read-back, 1920 x 1080)
+                        asked = true; if (RaEnv("PSX_FL_SLICE", "1") == "1" && CityMeshTrees.Instance != null) { CityMeshTrees.Instance.Flush(); for (int i = 0; i < 3; i++) log.AppendLine(CityMeshTrees.Instance.FloorSliceTest()); Save(); }
+                        FlGate(dir, tag, log); Save();
+                    }
+                    if (("," + RaEnv("PSX_FL_COST", "") + ",").Contains("," + s.id + ","))
+                    {
+                        // the frame at this eye with the floors drawn and not drawn, frame about (render and read-back, 1920 x 1080), for the old squares and the new floor
                         var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var was = cam.targetTexture; float fov0 = cam.fieldOfView;
-                        cam.fieldOfView = 60f; cam.transform.SetPositionAndRotation(eye, rot); var ms = new Dictionary<string, List<double>> { { "none", new List<double>() }, { "old", new List<double>() }, { "new", new List<double>() } };
-                        for (int turn = 0; turn < 4; turn++) foreach (var st in new[] { "none", "old", "new" })
+                        cam.fieldOfView = 60f; cam.transform.SetPositionAndRotation(eye, rot);
+                        // (only the ground and the floors drawn: a frame of a few milliseconds, in which a tenth can be read; nothing hides a floor here, so it is the most they can cost)
+                        var others = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(q => q.name != CityMeshTrees.FloorName && q.name != "Ground" && !q.forceRenderingOff).ToArray();
+                        foreach (var q in others) q.forceRenderingOff = true;
+                        foreach (var st in new[] { "old", "new", "old", "new" })
                         {
-                            FlState(st == "old" ? "old" : "new"); PCLook.Trees(cam, world, eye, 2); SunShadows.RenderFor(cam); cam.targetTexture = rt;
-                            foreach (var mr in world.GetComponentsInChildren<MeshRenderer>(true)) if (mr.name == CityMeshTrees.FloorName) mr.enabled = st != "none";
+                            FlState(st); PCLook.Trees(cam, world, eye, 2); SunShadows.RenderFor(cam); cam.targetTexture = rt;
+                            var floors = world.GetComponentsInChildren<MeshRenderer>(true).Where(q => q.name == CityMeshTrees.FloorName).ToArray(); var with = new List<double>(); var none = new List<double>(); var both = new List<double>();
                             var sw = new System.Diagnostics.Stopwatch();
-                            for (int i = 0; i < 26; i++) { if (i == 6) sw.Start(); CityMeshTrees.Instance.Forest.DrawNow(cam); cam.Render(); RenderTexture.active = rt; px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); px.Apply(); RenderTexture.active = null; }
-                            ms[st].Add(sw.Elapsed.TotalMilliseconds / 20.0); cam.targetTexture = was;
+                            for (int i = 0; i < 420; i++)
+                            {
+                                bool on = (i & 1) == 0; foreach (var mr in floors) mr.enabled = on;
+                                sw.Restart(); cam.Render(); RenderTexture.active = rt; px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); px.Apply(); RenderTexture.active = null; double ms = sw.Elapsed.TotalMilliseconds;
+                                if (i >= 20) (on ? with : none).Add(ms); if (i >= 21 && !on) both.Add(with[with.Count - 1] - none[none.Count - 1]);
+                            }
+                            foreach (var mr in floors) mr.enabled = true; cam.targetTexture = was; with.Sort(); none.Sort(); both.Sort();
+                            log.AppendLine(string.Format(inv, "{0} COST {1}: {2} floors, a frame {3:0.000} ms with, {4:0.000} without (ground and floors alone, middle of 200 each); the pair's difference: middle {5:0.000}, quarter {6:0.000} to {7:0.000} ms", s.id, st, floors.Length, with[with.Count / 2], none[none.Count / 2], both[both.Count / 2], both[both.Count / 4], both[both.Count * 3 / 4])); Save();
                         }
-                        log.AppendLine($"{s.id} COST ms a frame: " + string.Join("; ", ms.Select(k => $"{k.Key} {string.Join(" ", k.Value.Select(v => v.ToString("0.00", inv)))} (least {k.Value.Min():0.00})")));
-                        cam.fieldOfView = fov0; UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(px); Save();
+                        foreach (var q in others) if (q != null) q.forceRenderingOff = false;
+                        cam.fieldOfView = fov0; UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(px);
                     }
                     foreach (string state in RaEnv("PSX_FL_STATES", "old,new").Split(','))
                     {
@@ -146,7 +173,7 @@ namespace PSXRacing.EditorTools
                             FlShowFloorsOnly(false);
                             cam.orthographic = false; cam.fieldOfView = fov; cam.cullingMask = mask; cam.nearClipPlane = near;
                         }
-                        log.AppendLine($"{s.id} {state} {DateTime.Now:HH:mm:ss}: {FlCount()} {s.note}"); Save();
+                        log.AppendLine($"{s.id} {state} {DateTime.Now:HH:mm:ss}: {FlCount()}; worn: plants {SeasonDress.AppliedDress}, ground {SeasonDress.AppliedGround}{(SeasonDress.AppliedPatchy ? " patchy" : "")} {s.note}"); Save();
                     }
                 }
             }
@@ -165,11 +192,13 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>What the live tiles' wood floors cost: renderers, triangles, vertices, and the ground they cover.</summary>
+        static CityWorld flWorld;
         static string FlCount()
         {
             int n = 0; long tris = 0, verts = 0; double m2 = 0;
             // (objects that are not saved are not found by type: ask the city)
-            foreach (var mf in CityWorld.Active.GetComponentsInChildren<MeshFilter>(true))
+            if (flWorld == null) return "no city to count in";
+            foreach (var mf in flWorld.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf.name != CityMeshTrees.FloorName || mf.sharedMesh == null) continue;
                 var m = mf.sharedMesh; n++; tris += m.GetIndexCount(0) / 3; verts += m.vertexCount;
@@ -183,7 +212,7 @@ namespace PSXRacing.EditorTools
         static void FlShowFloorsOnly(bool only)
         {
             if (!only) { foreach (var r in flHidden) if (r != null) r.enabled = true; flHidden.Clear(); return; }
-            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            foreach (var r in flWorld.GetComponentsInChildren<Renderer>())
                 if (r.enabled && r.gameObject.layer == CityTrees.FoliageLayer && r.name != CityMeshTrees.FloorName) { r.enabled = false; flHidden.Add(r); }
         }
 
