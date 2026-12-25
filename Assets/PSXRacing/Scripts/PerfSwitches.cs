@@ -160,7 +160,7 @@ namespace PSXRacing
         /// showed it.) ON: the depth variant, which AOVariantKeep now leaves in the exe. OLD, the default until it is judged in the
         /// game: the variant every exe has drawn so far. PSX_AOTRUE=1.
         /// </summary>
-        public const bool AOTrueDefault = false;   // (one word; a row never touched has no saved key, so it follows this)
+        public const bool AOTrueDefault = true;   // (one word; a row never touched has no saved key, so it follows this)
         public static bool AOTrue = Env("PSX_AOTRUE", AOTrueDefault);
         /// <summary>
         /// THE OCCLUSION'S STRENGTH WITH THE TRUE NORMALS. PlatformProfile.AOIntensity (0.85) stands for the wrong variant, which spread its
