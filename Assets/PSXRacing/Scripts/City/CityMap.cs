@@ -476,6 +476,10 @@ namespace PSXRacing.City
             /// not there at all - no prism, no lot pad, no wall to keep clear
             /// of, no window lit after dark.</summary>
             public bool replaced;
+            /// <summary>THE MISSING BUILDINGS (CityMeshes.NewBuildings.cs, PSX_CITY_NEWBLD): the atlas column its data names (-1: picked as
+            /// ever), and the kind of a building the atlas cannot say - silos, an air-held hall (0: none).</summary>
+            public sbyte wallLook = -1;
+            public byte shape;
         }
 
         public string attribution;
@@ -1304,6 +1308,7 @@ namespace PSXRacing.City
             // elevation solve read the lines (the graph hash above is the file's own)
             if (bld != null) map.ParseFootprints(bld);
             if (bld != null) map.footprints = CityMeshes.FlatsAppend(map.footprints);   // SMALL BUILDINGS 11 (letter a): the blocks of flats the export leaves out
+            if (bld != null) map.footprints = CityMeshes.NewBldAppend(map.footprints);   // bldg144-1225 (PSX_CITY_NEWBLD): the buildings Uptown lacks
             if (MergeFix.On) CityMeshes.MergeAlign(map);
             parseClock.Stop(); CityHeights.Say(0.2f, "READING THE MAP"); yield return null; parseClock.Start();
             map.BuildHashes();

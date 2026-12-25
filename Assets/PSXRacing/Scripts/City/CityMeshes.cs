@@ -12958,6 +12958,10 @@ namespace PSXRacing.City
                 if (DeckKitOn && gf.deck > 0 && hero < 0 && f.minH <= 0.05f && DfEmit(map, trims, tm, fi, f, fitPoly, y0, floorP, top))
                 { AuditFoot(fi, 0, fitPoly, floorP, floorP, top, false); EndFacade(); tm.footprintCount++; return; }
 
+                // THE MISSING BUILDINGS (CityMeshes.NewBuildings.cs, PSX_CITY_NEWBLD): silos, an air-held hall, equipment floors
+                if (f.shape != 0 && NbEmit(map, tm, f, fitPoly, y0, floorP, top))
+                { AuditFoot(fi, 0, fitPoly, floorP, f.minH > 0.05f ? floorP + f.minH : floorP, top, false); EndFacade(); tm.footprintCount++; return; }
+
                 // Uptown B1: towers, midrises and brick blocks all wear the
                 // facade atlas (one material), each in its own look and tint
                 // (shops: the shopfront strip on the street wall, the atlas
@@ -12977,6 +12981,7 @@ namespace PSXRacing.City
                     if (block) PickFacade(gf.centre, 2, 2, pfMat == 5 ? (byte)0 : pfMat, pfCol, floorP, pfH, pfRh);
                     else PickFacade(gf.centre, (byte)(f.style == 4 ? 2 : f.style), f.use, pfMat, pfCol, floorP, pfH, pfRh);
                     if (!block && hero < 0) LowRiseLook(map, fi, f, gf.centre, floorP, pfH, pfMat);   // LOW-RISE CLASSES: apartments, mills, schools, halls
+                    if (gf.wallLook >= 0) NbLook(gf, pfH);   // THE MISSING BUILDINGS (CityMeshes.NewBuildings.cs)
                     if (hero >= 0) StadiumPartLook(hero, f, fi);
                     // the tower's floodlit crown: its top band, whichever part reaches it
                     // (none on a tower whose light is on its frame - NightCrowns: the
