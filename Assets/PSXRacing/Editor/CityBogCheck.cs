@@ -43,7 +43,7 @@ namespace PSXRacing.EditorTools
             try { Stages(); } catch (Exception e) { Say("FAIL the stages' colliders stopped: " + e); }
             // the bake is another build's: taken as this one's, for the time it takes to open it (as RaceStartCheck does)
             System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
-            CityMeshes.PlayerViewForTools = true; CityPlayerLines.Off();   // (as in the player: it has no patch plan, and these two rules ask for it)
+            CityMeshes.PlayerViewForTools = true; typeof(CityWorld).Assembly.GetType("PSXRacing.CityPlayerLines")?.GetMethod("Off")?.Invoke(null, null);   // (as in the player: it has no patch plan, and two rules ask for it; PC143 has no such class, its rules ask first)
             string dir = RaceStartCheck.Env("PSX_TILECACHE_DIR"), own = CityTileCache.EditorFingerprint != null ? CityTileCache.EditorFingerprint() : null;
             var m = dir.Length > 0 ? CityTileCache.Manifest.Load(dir) : null;
             if (m != null) { CityTileCache.EditorFingerprint = () => m.fingerprint; CityTileCache.Reset(); bool on = CityTileCache.On; Say((on ? "tiles: " : "FAIL no tiles: ") + CityTileCache.Why); }

@@ -36,7 +36,7 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder(); failures = 0;
             venue = Env("PSX_RACESTART_VENUE"); if (venue.Length == 0) venue = "UptownLoop";
             System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
-            CityMeshes.PlayerViewForTools = true; CityPlayerLines.Off();   // (as in the player: it has no patch plan, and these two rules ask for it)
+            CityMeshes.PlayerViewForTools = true; typeof(CityWorld).Assembly.GetType("PSXRacing.CityPlayerLines")?.GetMethod("Off")?.Invoke(null, null);   // (as in the player: it has no patch plan, and two rules ask for it; PC143 has no such class, its rules ask first)
             // the bake is another build's: taken as this one's, for the time it takes to open it. The heights file the same way.
             string dir = Env("PSX_TILECACHE_DIR"), own = CityTileCache.EditorFingerprint != null ? CityTileCache.EditorFingerprint() : null;
             var m = dir.Length > 0 ? CityTileCache.Manifest.Load(dir) : null;
