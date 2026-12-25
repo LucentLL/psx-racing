@@ -24,7 +24,7 @@ class Floor:
         self.rng = np.random.default_rng(seed); self.ppm = N / w
         r = self.rng
         dirt = 0.014 * noise(r, 5) + 0.012 * noise(r, 17) + 0.012 * noise(r, 43) + 0.014 * noise(r, 130) + 0.012 * noise(r, 420)
-        self.c = np.clip(0.94 + dirt, 0.7, 1.0); self.polish = np.clip(0.92 + 0.10 * noise(r, 14), 0.55, 1.0); self.oil = np.zeros((N, N), np.float32)
+        self.c = np.clip(0.94 + dirt, 0.7, 1.0); self.polish = np.clip(0.92 + 0.10 * noise(r, 14), 0.55, 1.0); self.oil = np.zeros((N, N), np.float32); self.shade = np.zeros((N, N), np.float32)
         self.grain = noise(r, 700)
     def px(self, x, z): return (x - self.x0) / self.w * N, (1 - (z - self.z0) / self.d) * N
     def mask(self, draw, blur):
@@ -76,6 +76,17 @@ class Floor:
                 X, Y = self.px(x + r.normal(0, sx), z + r.normal(0, sz)); q = max(1.0, abs(r.normal(0, 0.016)) * self.ppm)
                 d.ellipse([X - q, Y - q * r.uniform(.7, 1), X + q, Y + q], fill=int(r.uniform(110, 235)))
         self.oil = np.maximum(self.oil, 0.55 * self.mask(f, 0.006))
+    def contact(self, feet, k=0.86, near=0.010, far=0.045, grow=0.011):
+        """the dark line where a thing stands: no lamp gets under a foot, and the baked light is too coarse to know it.
+        feet: (x, z, width, depth, yaw as in Unity) of what touches the floor; a round one has depth 0 (width = across)"""
+        def f(d):
+            for x, z, w, dp, yaw in feet:
+                w += 2 * grow; dp += 2 * grow if dp else 0
+                if dp == 0: a, b = self.px(x - w / 2, z + w / 2), self.px(x + w / 2, z - w / 2); d.ellipse([*a, *b], fill=255); continue
+                s, c = np.sin(np.radians(yaw)), np.cos(np.radians(yaw))
+                d.polygon([self.px(x + i * w / 2 * c + j * dp / 2 * s, z - i * w / 2 * s + j * dp / 2 * c) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], fill=255)
+        m = 1 - (1 - k * np.clip(2.0 * self.mask(f, near), 0, 1)) * (1 - 0.55 * np.clip(1.6 * self.mask(f, far), 0, 1))
+        self.shade = 1 - (1 - self.shade) * (1 - m)
     def edge(self, along, reach, k):
         """nobody sweeps along a wall"""
         g = np.arange(N, dtype=np.float32) + 0.5; x = self.x0 + g / N * self.w; z = self.z0 + (1 - g / N) * self.d
@@ -87,6 +98,7 @@ class Floor:
         rgb = np.clip(self.c, 0, 1)[..., None] * np.array([1.0, 0.985, 0.96], np.float32) ** (4 * (1 - np.clip(self.c, 0, 1)[..., None]))
         rgb = rgb * (1 - o * (1 - np.array([0.40, 0.37, 0.34], np.float32)))
         a = np.clip(self.polish, 0.35, 1)[..., None] * (1 - o) + o
+        s = self.shade[..., None]; rgb = rgb * (1 - s); a = a * (1 - 0.7 * s)   # (nothing is mirrored under a foot either)
         Image.fromarray((np.concatenate([rgb, a], 2) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, self.name + ".png"))
 
 # DELMAR AUTO: three bays in from the street at x -7, the middle one the car's; the lift stands in the bay at z 6
@@ -118,5 +130,17 @@ f.spills([(0.15, 1.1, 0.17, .85), (-0.3, 0.55, 0.08, .8), (1.0, 3.3, 0.12, .7)])
 # (the old car stood a little further out: what it lost shows past the bumper of the one that stands there now)
 f.spills([(1.55, -1.95, 0.21, .85), (1.98, -1.55, 0.07, .8), (-1.85, -1.75, 0.13, .75)]); f.drips(1.5, -1.6, 0.22, 0.4, 34); f.drips(-1.8, -1.2, 0.15, 0.5, 18)
 f.drips(0.05, 1.0, 0.25, 0.25, 40); f.drips(0.0, 3.4, 0.7, 0.2, 40)
-f.edge([("z", 4.1), ("x", -4.2), ("x", 4.2)], 0.5, 0.16); f.save()
+f.edge([("z", 4.1), ("x", -4.2), ("x", 4.2)], 0.5, 0.16)
+# what stands on it (EnvRoomPlans.cs, Home): jack, axle stands, bench, freezer, heater, step
+def stand(x, z, yaw):
+    s, c = np.sin(np.radians(yaw)), np.cos(np.radians(yaw)); return [(x + a * 0.105 * c, z - a * 0.105 * s, 0.034, 0.216, yaw) for a in (-1, 1)]
+JX, JZ = 1.36, 3.42
+f.contact(stand(0.70, 3.60, 12) + stand(1.76, 3.52, -20) + [(JX + a * 0.147, JZ - 0.25, 0.05, 0.05, 0) for a in (-1, 1)] + [(JX + a * 0.105, JZ + 0.25, 0.035, 0.04, 0) for a in (-1, 1)])
+f.contact([(JX, JZ, 0.27, 0.62, 0)], k=0.0, far=0.05)
+f.contact([(JX + 0.10, JZ, 0.24, 0.56, 0), (0.70 + 0.09, 3.60, 0.24, 0.22, 12), (1.76 + 0.09, 3.52, 0.24, 0.22, -20)], k=0.0, far=0.055)   # their shade falls to the right
+f.contact([(-0.65 + a * 1.08, 3.74 + b * 0.28, 0.056, 0.056, 0) for a in (-1, 1) for b in (-1, 1)] + [(-3.84, -0.35, 0.67, 1.23, 0), (2.55, 3.86, 1.21, 0.47, 0), (-3.76, 3.64, 0.51, 0, 0)])
+f.contact([(-0.65, 3.76, 2.2, 0.6, 0)], k=0.0, far=0.16)
+f.contact([(x, z, 0.05, 0.05, 0) for x in (3.53, 4.13) for z in (0.62, 3.06)] + [(x, z, 0.045, 0.045, 0) for x in (-4.11, -3.63) for z in (1.09, 3.05)])   # both racks' posts
+f.contact([(3.85, 3.80, 0.46, 0.46, 0)], k=0.5, far=0.06)                                                                                              # the bin
+f.save()
 print("env-rooms-floors: ok, 3 floors in " + OUT)

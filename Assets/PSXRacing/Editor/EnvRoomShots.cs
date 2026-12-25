@@ -29,6 +29,12 @@ namespace PSXRacing.EditorTools
             const string One = "Assets/PSXRacing/Scripts/Rooms/EnvRoom.cs"; var one = AssetDatabase.LoadAssetAtPath<MonoScript>(One);
             Debug.Log($"[EnvRooms] scripts {when}: {files} files, {assets} assets, {classes} with a class, first without {first}; EnvRoom.cs guid {AssetDatabase.AssetPathToGUID(One)} "
                 + $"type {AssetDatabase.GetMainAssetTypeAtPath(One)} asset {one != null} class {(one != null ? one.GetClass() : null)}");
+            // (what the import wrote down of it: a script that is filed under no assembly, or a wrong one, finds no class)
+            if (one != null)
+            {
+                var so = new SerializedObject(one); string P(string k) { var q = so.FindProperty(k); return q != null ? "'" + q.stringValue + "'" : "-"; }
+                Debug.Log($"[EnvRooms] filed as class {P("m_ClassName")} in {P("m_Namespace")} of {P("m_AssemblyName")}; the compiler puts it into '{UnityEditor.Compilation.CompilationPipeline.GetAssemblyNameFromScriptPath(One)}'");
+            }
             // (one type that cannot be loaded hides all the others of its assembly)
             var asm = typeof(EnvRoom).Assembly; string at2; try { at2 = asm.Location; } catch (System.Exception e) { at2 = e.Message; }
             try { Debug.Log($"[EnvRooms] assembly {asm.FullName} from {at2}: {asm.GetTypes().Length} types"); }
@@ -177,7 +183,7 @@ namespace PSXRacing.EditorTools
                     var ms = new System.Collections.Generic.List<double>();
                     for (int i = 0; i < 60; i++) { sw.Restart(); v.TurnBy(1f); v.Tick(i * 0.016f, 0.016f); v.RenderNow(); Sync(v); ms.Add(sw.Elapsed.TotalMilliseconds); }
                     ms.Sort();
-                    line.Append($" {room} {ms[30]:F2} ms (middle of 60; worst {ms[59]:F2}), brought in {load:F0} ms, first picture {first:F0} ms, picture {v.StudioTexture.width}x{v.StudioTexture.height};");
+                    line.Append($" {room} {ms[30]:F2} ms (middle of 60; fastest {ms[0]:F2}, a tenth under {ms[6]:F2}, worst {ms[59]:F2}), brought in {load:F0} ms, first picture {first:F0} ms, picture {v.StudioTexture.width}x{v.StudioTexture.height};");
                     if (v.Room != null)
                     {
                         // the room twice: as the camera sees it, and once more without its floors for the floor's mirror
