@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 using PSXRacing;
@@ -10,13 +11,15 @@ namespace PSXRacing.EditorTools
     /// <summary>
     /// EVERY CAR HE CAN OWN, CRASHED FOR REAL (DAMAGE-1224, coordinator 12-25 09:06). Each one bought, dressed and driven by the
     /// game's own way; only the place it starts from is set by hand:
-    ///   fleet    PSX_CB_KEYS (shell keys) at PSX_CB_SPEEDS (n30 = nose into a wall at 30 mph, t30 = the saloon into its tail);
+    ///   fleet    PSX_CB_KEYS (shell keys) at PSX_CB_SPEEDS (n30 = nose into a wall at 30 mph, t30 = the saloon into its tail,
+    ///            l30 = only its left 40 percent meets the block, p30 = a tree in its middle, d30 = the saloon into its left door);
     ///            from the front corner, from the chase camera's place, from behind
     ///   saloon   the traffic saloon's nose into the wall at 20, 30, 45 mph
     ///   night    PSX_CB_KEYS at n30 and t30, then the hour goes to night with the lamps on
     ///   seat     the driver's own view after one hit at 45 mph and after a second
     ///   wall60   60 mph, 8 degrees off, along a long wall
     ///   keep     n45, towed (the car is built anew from the save), then every row repaired by the shop's own routine
+    ///   home     l45 and t30, then as MY CARS and the showroom stage draw it (CarViewer), then the garage scene itself (last: the race is gone)
     /// Each says what it cost the main thread and how much memory the bent bodies hold.
     /// </summary>
     public partial class CrashRealRunner
@@ -25,7 +28,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator FleetCases()
         {
-            if (!new[] { "fleet", "saloon", "night", "seat", "wall60", "keep" }.Any(WantOff)) yield break;
+            if (!new[] { "fleet", "saloon", "night", "seat", "wall60", "keep", "home" }.Any(WantOff)) yield break;
             if (WantOff("saloon")) yield return SaloonNose();
             var keys = EnvOr("PSX_CB_KEYS", "viper_gts,coupe_88,fastback_96,gtr_97").Split(',');
             foreach (var key in keys)
@@ -37,6 +40,7 @@ namespace PSXRacing.EditorTools
                 if (WantOff("seat")) yield return Seat(key);
                 if (WantOff("wall60")) yield return Wall60(key);
                 if (WantOff("keep")) yield return Keep(key);
+                if (WantOff("home")) yield return Home(key, key == keys[keys.Length - 1]);
             }
         }
 
@@ -60,30 +64,47 @@ namespace PSXRacing.EditorTools
         }
 
         static readonly Vector3 F1 = new Vector3(2.35f, 1.35f, 4.7f), F1At = new Vector3(0.15f, 0.62f, 1.1f), C1 = new Vector3(0f, 1.95f, -6.4f), C1At = new Vector3(0f, 0.85f, 0f), B1 = new Vector3(-2.35f, 1.45f, -4.7f), B1At = new Vector3(-0.1f, 0.68f, -1.0f), S1 = new Vector3(4.6f, 1.2f, 0.6f), S1At = new Vector3(0f, 0.65f, 0.3f);
+        static Vector3 M(Vector3 v) => new Vector3(-v.x, v.y, v.z);
         readonly HashSet<string> seenWhole = new HashSet<string>();
 
         IEnumerator Hit(string key, string how, bool shots)
         {
             Clear();
-            bool tail = how[0] == 't'; float v = float.Parse(how.Substring(1)) * 0.44704f;
-            if (tail) { yield return Stand(P, F); Saloon(P - F * 9.5f + R * 0.25f, F); for (int i = 0; i < 10; i++) yield return null; }
+            bool tail = how[0] == 't', left = how[0] == 'l', pole = how[0] == 'p', door = how[0] == 'd', saloon = tail || door; float v = float.Parse(how.Substring(1)) * 0.44704f;
+            if (door)
+            {
+                // (it comes level, square on, its nose at the middle of the door)
+                yield return Stand(P, F); Saloon(P - R * ((sedan.colliderSize.z + box.size.x) * 0.5f + 6f) + F * 0.1f, R); for (int i = 0; i < 10; i++) yield return null;
+            }
+            else if (left || pole)
+            {
+                yield return Stand(P - F * 14f, F);
+                Block(P + F * 0.3f - R * (left ? 0.10f * box.size.x + 1.2f : 0f), R, left ? 2.4f : 0.34f);
+                if (pole) block.transform.localScale = new Vector3(0.34f, 3f, 0.34f);
+            }
+            else if (tail) { yield return Stand(P, F); Saloon(P - F * 9.5f + R * 0.25f, F); for (int i = 0; i < 10; i++) yield return null; }
             else { Block(P + F * 0.3f, R); yield return Stand(P - F * 14f, F); }
             if (shots && seenWhole.Add(key))
             {
                 Picture(key + "_none_front", car.transform, F1, F1At, 38f, block, other); Picture(key + "_none_back", car.transform, B1, B1At, 38f, block, other);
                 Picture(key + "_none_chase", car.transform, C1, C1At, 50f, block, other);
             }
-            if (tail) orb.linearVelocity = F * v; else rb.linearVelocity = F * v;
+            if (door) orb.linearVelocity = R * v; else if (tail) orb.linearVelocity = F * v; else rb.linearVelocity = F * v;
             CarParts.Told = new List<string>();
-            yield return Run(tail ? 2.4f : 2.0f, tail ? 0f : v, F);
+            yield return Run(saloon ? 2.4f : 2.0f, saloon ? 0f : v, F);
             CarParts.Told = null;
             Say($"{key} {how}:");
-            Report(key + " " + how, tail);
+            Report(key + " " + how, saloon);
             Memory();
             for (int i = 0; i < 30; i++) yield return null;
             if (!shots) yield break;
             string to = key + "_" + how;
-            if (!tail) { Picture(to + "_front", car.transform, F1, F1At, 38f, block); Picture(to + "_side", car.transform, S1, S1At, 40f, block); }
+            if (left || door)
+            {
+                Picture(to + "_front", car.transform, M(F1), M(F1At), 38f, block, other); Picture(to + "_side", car.transform, M(S1), M(S1At), 40f, block, other);
+                Picture(to + "_far", car.transform, F1, F1At, 38f, block, other);
+            }
+            else if (!tail) { Picture(to + "_front", car.transform, F1, F1At, 38f, block); Picture(to + "_side", car.transform, S1, S1At, 40f, block); }
             else Picture(to + "_back", car.transform, B1, B1At, 38f, other);
             Picture(to + "_chase", car.transform, C1, C1At, 50f, block, other);
         }
@@ -177,6 +198,55 @@ namespace PSXRacing.EditorTools
             Picture(key + "_wall60_corner", car.transform, new Vector3(3.4f, 1.35f, 4.2f), new Vector3(0.3f, 0.62f, 0.9f), 38f);
             Picture(key + "_wall60_flank", car.transform, new Vector3(4.6f, 1.1f, 0f), new Vector3(0f, 0.65f, 0f), 44f);
             Picture(key + "_wall60_chase", car.transform, C1, C1At, 50f);
+        }
+
+        IEnumerator Home(string key, bool garage)
+        {
+            yield return Hit(key, "l45", false);
+            var s = LifeSimManager.State; var own = s.cars.First(c => c.id == RaceHandoff.CarId); var spec = CarCatalog.Get(own.specId);
+            if (resp.Damage != null) DamageLedger.FoldNow(resp.Damage);
+            Clear();
+            var ui = new GameObject("HomeCanvas", typeof(Canvas)); ui.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var panel = new GameObject("Panel", typeof(RectTransform)).GetComponent<RectTransform>(); panel.SetParent(ui.transform, false); panel.sizeDelta = new Vector2(1600f, 900f);
+            var viewer = ui.AddComponent<CarViewer>();
+            viewer.AttachStudio(panel); viewer.ShowOwned(own, spec);
+            for (int turn = 0; turn < 2; turn++)
+            {
+                for (int i = 0; i < 40; i++) yield return null;
+                viewer.RenderNow();
+                Save(viewer.StudioTexture, key + "_home_showroom" + (turn == 0 ? "" : "_turned"));
+                viewer.TurnBy(180f);
+            }
+            DestroyImmediate(ui);
+            if (!garage) yield break;
+            LifeSimManager.Save();
+            UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode("Assets/PSXRacing/Scenes/Garage.unity", new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+            for (int i = 0; i < 240; i++) yield return null;
+            var eye = Camera.main;
+            Check(eye != null, "the garage has a camera"); if (eye == null) yield break;
+            Save2(eye, key + "_home_garage_walk");
+            int n = 0;
+            foreach (var cb in FindObjectsByType<CrashBody>(FindObjectsSortMode.None))
+            {
+                if (!cb.Showing) continue;
+                var t = cb.transform.parent != null ? cb.transform.parent : cb.transform; var q = Quaternion.LookRotation(Vector3.ProjectOnPlane(t.forward, Vector3.up).normalized, Vector3.up);
+                Vector3 at = cb.GetComponent<Renderer>().bounds.center;
+                foreach (var (name, off) in new[] { ("corner", new Vector3(-2.2f, 0.9f, 4.0f)), ("far", new Vector3(2.2f, 0.9f, 4.0f)) })
+                {
+                    eye.transform.SetPositionAndRotation(at + q * off, Quaternion.LookRotation(at + q * new Vector3(0f, 0f, 0.9f) - (at + q * off), Vector3.up)); eye.fieldOfView = 50f;
+                    Save2(eye, key + "_home_garage_" + name);
+                }
+                n++; break;
+            }
+            Check(n > 0, "the car in the garage is bent");
+        }
+        void Save2(Camera c, string name) { if (Blind) return; var tex = PCLook.Shot(c, W, H); File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG()); DestroyImmediate(tex); }
+        void Save(RenderTexture rt, string name)
+        {
+            if (Blind || rt == null) { Say("  (no stage picture for " + name + ")"); return; }
+            var had = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); tex.Apply();
+            RenderTexture.active = had; File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG()); DestroyImmediate(tex);
         }
 
         IEnumerator Keep(string key)
