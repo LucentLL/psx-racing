@@ -67,6 +67,43 @@ namespace PSXRacing
         static readonly int GbId = Shader.PropertyToID("_PSXHalGB");
         const int PrefilterPass = 0, BlurPass = 1;
 
+        /// <summary>
+        /// (clouds-1224, LAB "glowround") THE GLOW RUNS OUT SOFTLY. The blocks stop at 4 pixels, so above 480 lines the Gaussians
+        /// here and in the lens' grime (SpeedBlurFeature's LensPass) grew wider than their taps reach: at 2054 lines the grime's
+        /// was cut 48 pixels out with 82 % of its strength left, and stood round the moon as a square (PC143). On: more taps, and
+        /// a width that leaves the middle and the sum as they were (<see cref="Even"/>); half floats, for eight bits drew
+        /// red and yellow edges. Up to 480 lines nothing is cut and nothing changes. PSX_GLOWROUND=0 / 1.
+        /// </summary>
+        public const bool RoundDefault = false;   // until its pictures are seen
+        public static bool Round { get => round; set => round = value && !Application.isMobilePlatform; }
+        static bool round = !Application.isMobilePlatform &&
+            (System.Environment.GetEnvironmentVariable("PSX_GLOWROUND") is string v && v.Length > 0 ? v == "1" : RoundDefault);
+        /// <summary>What the rounding to eight bits took from the faintest light, taken softly instead (many far lamps would add up to a haze).</summary>
+        public const float RoundToe = 0.0005f;
+
+        /// <summary>The lens' grime round a light, 0..1. 0: as much light in all as the square had, so its ring at 4 % of the picture's
+        /// height is a fifth weaker. 1: the old glow where the square was, and it runs out beyond (more light in all).</summary>
+        public static float RoundWide = 0f;
+        /// <summary>For the grime's blur: sigma (taps), taps each way, and the gain that keeps the middle.</summary>
+        public static void RoundBlur(ref float taps, out int reach, out float gain)
+        {
+            float even = Even(taps, 6);
+            taps = Mathf.Lerp(even, taps, RoundWide);
+            reach = Mathf.Max(12, Mathf.CeilToInt(2.6f * taps)); gain = taps * taps / (even * even);
+        }
+
+        /// <summary>The Gaussian (sigma in taps) whose middle is as bright as that of one of <paramref name="sigma"/> cut after
+        /// <paramref name="taps"/> taps each way: as much weight in all, in a bell instead of a block.</summary>
+        public static float Even(float sigma, int taps)
+        {
+            float sum = 0f;
+            for (int k = -taps; k <= taps; k++) sum += Mathf.Exp(-0.5f * k * k / (sigma * sigma));
+            return sum / Mathf.Sqrt(2f * Mathf.PI);
+        }
+
+        static RenderTextureFormat Format =>
+            Round && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
+
         static Shader shader;
         static Material material;
         static UnityEngine.Profiling.CustomSampler sampler;
@@ -92,9 +129,9 @@ namespace PSXRacing
         {
             int f = Factor(sourceHeight);
             int w = Mathf.Max(1, (sourceWidth + f - 1) / f), h = Mathf.Max(1, (sourceHeight + f - 1) / f);
-            if (glow != null && glow.width == w && glow.height == h && glow.IsCreated()) return false;
+            if (glow != null && glow.width == w && glow.height == h && glow.format == Format && glow.IsCreated()) return false;
             Release(ref glow);
-            glow = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
+            glow = new RenderTexture(w, h, 0, Format, RenderTextureReadWrite.Linear)
             {
                 name = "PSXHalation",
                 filterMode = FilterMode.Bilinear,
@@ -156,12 +193,15 @@ namespace PSXRacing
             float s1 = InnerRing * H / Mathf.Sqrt(2f), s2 = OuterRing * H / Mathf.Sqrt(2f);
             float sa = Mathf.Sqrt(Mathf.Max(s1 * s1 - f * f / 4f, 0.09f * f * f)) / f;
             float sb = Mathf.Sqrt(Mathf.Max(s2 * s2 - 7f * f * f / 6f, 0.36f * f * f)) / (2f * f);
+            int n = 4;
+            if (Round) { sa = Even(sa, n); sb = Even(sb, n); n = 6; }
+            var fmt = Format;
 
             cmd.BeginSample(Profile);
-            cmd.GetTemporaryRT(EId, aw, ah, 0, FilterMode.Bilinear, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            cmd.GetTemporaryRT(TaId, aw, ah, 0, FilterMode.Bilinear, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            cmd.GetTemporaryRT(TbId, bw, bh, 0, FilterMode.Bilinear, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            cmd.GetTemporaryRT(GbId, bw, bh, 0, FilterMode.Bilinear, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+            cmd.GetTemporaryRT(EId, aw, ah, 0, FilterMode.Bilinear, fmt, RenderTextureReadWrite.Linear);
+            cmd.GetTemporaryRT(TaId, aw, ah, 0, FilterMode.Bilinear, fmt, RenderTextureReadWrite.Linear);
+            cmd.GetTemporaryRT(TbId, bw, bh, 0, FilterMode.Bilinear, fmt, RenderTextureReadWrite.Linear);
+            cmd.GetTemporaryRT(GbId, bw, bh, 0, FilterMode.Bilinear, fmt, RenderTextureReadWrite.Linear);
 
             // The excess, block-averaged.
             cmd.SetGlobalFloat(FactorId, f);
@@ -170,16 +210,16 @@ namespace PSXRacing
             cmd.SetGlobalVector(MixId, new Vector4(1f, 0f, 0f, 0f));
             // The outer ring's level: across (reading the inner level two
             // texels a step, which also halves it), then down.
-            cmd.SetGlobalVector(StepId, new Vector4(1f / bw, 0f, sb, 0f));
+            cmd.SetGlobalVector(StepId, new Vector4(1f / bw, 0f, sb, n));
             cmd.Blit(EId, TbId, material, BlurPass);
-            cmd.SetGlobalVector(StepId, new Vector4(0f, 1f / bh, sb, 0f));
+            cmd.SetGlobalVector(StepId, new Vector4(0f, 1f / bh, sb, n));
             cmd.Blit(TbId, GbId, material, BlurPass);
             // The inner ring's level: across, then down with the outer added.
-            cmd.SetGlobalVector(StepId, new Vector4(1f / aw, 0f, sa, 0f));
+            cmd.SetGlobalVector(StepId, new Vector4(1f / aw, 0f, sa, n));
             cmd.Blit(EId, TaId, material, BlurPass);
             cmd.SetGlobalTexture(AuxId, GbId);
-            cmd.SetGlobalVector(MixId, new Vector4(InnerShare, 1f - InnerShare, 0f, 0f));
-            cmd.SetGlobalVector(StepId, new Vector4(0f, 1f / ah, sa, 0f));
+            cmd.SetGlobalVector(MixId, new Vector4(InnerShare, 1f - InnerShare, Round ? RoundToe : 0f, 0f));
+            cmd.SetGlobalVector(StepId, new Vector4(0f, 1f / ah, sa, n));
             cmd.Blit(TaId, glow, material, BlurPass);
 
             cmd.ReleaseTemporaryRT(EId);

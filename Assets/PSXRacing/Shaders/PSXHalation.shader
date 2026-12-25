@@ -47,9 +47,9 @@ Shader "Hidden/PSX/Halation"
         float4 _PSXHalSrc;
         // The coarser level, added in by the last blur.
         sampler2D _PSXHalAux;
-        // xy: one tap's step in the source's uv; z: the Gaussian's sigma, in taps
+        // xy: one tap's step in the source's uv; z: the Gaussian's sigma, in taps; w: taps each way (4; 6 with Halation.Round, no phone)
         float4 _PSXHalStep;
-        // x: the weight of this blur; y: the weight of _PSXHalAux
+        // x: the weight of this blur; y: the weight of _PSXHalAux; z: the toe (Halation.RoundToe), 0 = none
         float4 _PSXHalMix;
         // the prefilter's block: source pixels per glow pixel, 1..4
         float _PSXHalFactor;
@@ -149,7 +149,12 @@ Shader "Hidden/PSX/Halation"
                 float k2 = -0.5 / (sigma * sigma);
                 float3 sum = 0;
                 float wsum = 0;
+                #ifdef SHADER_API_MOBILE
                 for (int k = -4; k <= 4; k++)
+                #else
+                int n = (int)(_PSXHalStep.w + 0.5);
+                [loop] for (int k = -n; k <= n; k++)
+                #endif
                 {
                     float w = exp(k * k * k2);
                     sum += tex2Dlod(_MainTex, float4(i.uv + k * _PSXHalStep.xy, 0, 0)).rgb * w;
@@ -157,6 +162,9 @@ Shader "Hidden/PSX/Halation"
                 }
                 float3 c = sum / wsum * _PSXHalMix.x;
                 if (_PSXHalMix.y > 0.0) c += tex2Dlod(_PSXHalAux, float4(i.uv, 0, 0)).rgb * _PSXHalMix.y;
+                #ifndef SHADER_API_MOBILE
+                if (_PSXHalMix.z > 0.0) { float m = max(c.r, max(c.g, c.b)); c *= m / (m + _PSXHalMix.z); }
+                #endif
                 return float4(c, 1);
             }
             ENDCG
