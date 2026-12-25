@@ -83,6 +83,28 @@ namespace PSXRacing.LifeSim
         static TextGenerator evGen;
 
         /// <summary>How wide a line will be drawn, before it is made (so chips can be laid out).</summary>
+        /// <summary>A line of facts with dots between them, wider than its place: turned at a dot, which goes. (Left to
+        /// the wrap, "· RHD" stood on a line of its own and "cond" at the end of one with its number on the next.)</summary>
+        internal static string BreakAtDots(string text, int size, float w)
+        {
+            const string Dot = "  ·  ";
+            if (string.IsNullOrEmpty(text) || text.IndexOf(Dot, System.StringComparison.Ordinal) < 0) return text;
+            var outLines = new System.Collections.Generic.List<string>();
+            foreach (string line in text.Split('\n'))
+            {
+                if (EvTextW(line, size, false) <= w) { outLines.Add(line); continue; }
+                string now = "";
+                foreach (string part in line.Split(new[] { Dot }, System.StringSplitOptions.None))
+                {
+                    string longer = now.Length > 0 ? now + Dot + part : part;
+                    if (now.Length > 0 && EvTextW(longer, size, false) > w) { outLines.Add(now); now = part; }
+                    else now = longer;
+                }
+                outLines.Add(now);
+            }
+            return string.Join("\n", outLines);
+        }
+
         static float EvTextW(string s, int size, bool bold)
         {
             if (evGen == null) evGen = new TextGenerator();

@@ -637,7 +637,7 @@ namespace PSXRacing.LifeSim
             // Width 380 is the budget on the NARROWEST canvas — a 4:3 desktop
             // puts the age stepper at about x=416 — so it must not grow.
             MenuKit.Label(idRow, "NAME   (TEST = DEBUG CAREER)", MenuKit.Small,
-                new Vector2(0f, 1f), new Vector2(0f, 0f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 20f), TextAnchor.MiddleLeft,   // (level with AGE: at 0 it stood on the box's edge)
                 MenuKit.Dim, 380f);
             var fieldRect = MenuKit.Stretch(idRow, "NameField",
                 new Vector2(0f, 0f), new Vector2(0.45f, 0f), 0f, 20f, 0f, 60f,
@@ -1090,9 +1090,10 @@ namespace PSXRacing.LifeSim
             var spec = lane.spec;
             // As wide as the canvas allows: 1100 on a 16:9 monitor, less on a
             // 4:3 canvas (960 units), where a fixed 1100 ran off both edges.
-            const float H = 590f;
+            // As high as it allows too: a phone's is 560, and 590 put the title through the screen's upper edge.
+            float H = Mathf.Min(590f, MenuKit.DesignHeight - 12f);
             float W = Mathf.Min(1100f, MenuKit.HalfWidth * 2f - 32f);
-            float ViewW = Mathf.Round(W * 0.545f), ViewH = Mathf.Round(ViewW * 0.625f);
+            float ViewW = Mathf.Round(W * 0.545f), ViewH = Mathf.Min(Mathf.Round(ViewW * 0.625f), H - 86f - 80f - 28f);
             var root = MenuKit.Rect(canvas.transform, "CarConfirm",
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(W, H), WizardBg);
@@ -1129,7 +1130,7 @@ namespace PSXRacing.LifeSim
                 ("TORQUE", lbft > 0 ? lbft + " lb-ft" : "-"),
                 ("WEIGHT", lb > 0 ? lb.ToString("N0") + " lb" : "-"),
                 ("DRIVE", spec.drv + "  ·  " + DriveSide.Label(spec.id)),
-                ("TRANSMISSION", spec.gears + "-speed " + (spec.defaultManual ? "manual" : "automatic")),
+                ("GEARS", spec.gears + "-speed " + (spec.defaultManual ? "manual" : "automatic")),
                 ("TOP SPEED", mph > 0 ? mph + " mph" : "-"),
                 ("MILEAGE", lane.odoMiles.ToString("N0") + " mi"),
                 ("CONDITION", lane.cond + " / 100"),
@@ -8401,14 +8402,33 @@ namespace PSXRacing.LifeSim
             // clear of every control. And a toast never takes a click, on any page.
             // MENUS-1222: every page of the house fills its height now, so it stands there on all of them (INSPECT keeps its own).
             bool toastUp = HomeMenu.On && tab != "inspect";
+            // As wide as its words, between the header's title and the money; two lines when one does not fit there (4:3); and when
+            // two do not either, the whole width, so it stands on neither half read (780 wide always: on 4:3 "AT HOME" and
+            // the money showed half through it).
+            float boxW = 780f, solid = 0.92f;
+            if (toastUp)
+            {
+                float words = EvTextW(msg, 18, true);
+                float beside = Mathf.Max(headerTitle != null ? headerTitle.preferredWidth : 200f, moneyText != null ? moneyText.preferredWidth : 160f) + 30f + 14f;
+                float free = Mathf.Min(780f, 2f * (MenuKit.HalfWidth - beside));
+                boxW = Mathf.Max(260f, words + 48f);
+                if (boxW > free)
+                {
+                    if (free >= 260f && words * 0.58f + 48f <= free) boxW = free;
+                    else { boxW = MenuKit.HalfWidth * 2f; solid = 1f; }
+                }
+            }
             var box = MenuKit.Rect(canvas.transform, "Toast",
                 new Vector2(0.5f, toastUp ? 1f : 0f), new Vector2(0.5f, toastUp ? 1f : 0f),
-                new Vector2(0f, toastUp ? -3f : 24f), new Vector2(780f, toastUp ? 45f : 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));   // (45: the header's second line stays whole under it)
+                new Vector2(0f, toastUp ? -3f : 24f), new Vector2(boxW, toastUp ? 45f : 52f), new Color(0f, 0f, 0f, toastUp ? solid : 0.78f));   // (45: the header's second line stays whole under it)
             box.GetComponent<Image>().raycastTarget = false;
             FpsOverlay.MayStandAtTop(box);
             statusText = MenuKit.Label(box, msg, 18, new Vector2(0.5f, 0.5f),
-                Vector2.zero, TextAnchor.MiddleCenter, MenuKit.Accent, 760f, bold: true);
+                Vector2.zero, TextAnchor.MiddleCenter, MenuKit.Accent, boxW - 20f, bold: true);
             statusText.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            // (a label does not wrap by itself: a long message ran out of the strip on both sides)
+            statusText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            while (statusText.fontSize > 14 && statusText.preferredHeight > (toastUp ? 45f : 52f)) statusText.fontSize--;
             // Unscaled, because these menus run with no expectation about
             // Time.timeScale and a paused clock would pin the toast forever -
             // the exact bug being fixed, in a second costume.

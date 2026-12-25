@@ -451,6 +451,7 @@ namespace PSXRacing.Devices
                 if (!word && side < bw) need = Mathf.Max(need, tanH * h / Mathf.Max(1f, w - 2f * bw));
             }
             useFov = Mathf.Clamp(2f * Mathf.Atan(need) * Mathf.Rad2Deg, 6f, 80f);
+            if (roomOn) room.Fit(usePos, useRot, need * aspect);
             if (!Moving) Snap();
         }
 

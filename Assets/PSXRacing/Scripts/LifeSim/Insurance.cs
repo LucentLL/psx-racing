@@ -403,7 +403,7 @@ namespace PSXRacing.LifeSim
         public static string PlanTerms(Plan p) =>
             p == null ? "No plan: you pay every hospital bill yourself."
                       : MenuKit.Money(p.premium) + " a paycheck, " + MenuKit.Money(p.deductible) + " deductible, " +
-                        Mathf.RoundToInt(p.copay * 100f) + "% co-pay after it, at most " + MenuKit.Money(p.cap) +
+                        "then " + Mathf.RoundToInt(p.copay * 100f) + "%, at most " + MenuKit.Money(p.cap) +
                         " a stay.";
 
         /// <summary>A hospital bill through the plan; with <paramref name="file"/>
