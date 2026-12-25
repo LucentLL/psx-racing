@@ -170,7 +170,7 @@ namespace PSXRacing.LifeSim
             if (!TrackCatalog.Offered(r.trackIndex)) return "nowhere to run it";
             var track = TrackCatalog.At(r.trackIndex);
             if (car.fuel <= LifeRules.RequiredFuelPct(track, car))
-                return "not enough fuel for " + track.name.ToLowerInvariant() + " — fill up first";
+                return "not enough fuel for " + PhoneTalk.Sentence(track.name) + " — fill up first";
             return null;
         }
 

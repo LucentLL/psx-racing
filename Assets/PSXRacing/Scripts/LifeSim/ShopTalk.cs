@@ -322,12 +322,12 @@ namespace PSXRacing.LifeSim
             string name = p != null ? p.name : "the shop";
             int jobs = 0;
             foreach (var l in c.bill) if (l != null && l.price > 0 && l.what != LookedAt && l.what != LookedNow && l.what != PutAhead) jobs++;
-            int owed = Insurance.Charge(s, total, name.ToLowerInvariant() + "'s bill");
+            int owed = Insurance.Charge(s, total, PhoneTalk.Sentence(name) + "'s bill");
             CountPaid(s, c.place, jobs, total, owed <= 0);
             if (owed > 0) Relations.Knock(s, c.place, LatePoints);
             lastBill = owed <= 0 ? name + " PAID " + MenuKit.Money(total)
                                  : name + ": " + MenuKit.Money(total) + " BILL, " + MenuKit.Money(owed) + " OF IT ON A PAYMENT PLAN";
-            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": paid " + name.ToLowerInvariant() + " " + MenuKit.Money(total - owed) +
+            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": paid " + PhoneTalk.Sentence(name) + " " + MenuKit.Money(total - owed) +
                               (owed > 0 ? " of " + MenuKit.Money(total) + ", the rest on a payment plan" : ""));
             c.bill.Clear();
         }

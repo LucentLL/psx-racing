@@ -109,7 +109,7 @@ namespace PSXRacing.LifeSim
                 ny += hh + 4f;
                 CdPanel("Problem", rx, ny, rw, hh, new Color(0.30f, 0.10f, 0.09f, 1f));
                 EvLine("THE SELLER SAYS: " + listing.problem.ToUpperInvariant(), 20, rx + 14f, ny - 4f, rw - 28f, 26f, Color.white);
-                EvLine("PRICED 45% UNDER BOOK, YOU MEND IT", 20, rx + 14f, ny - 29f, rw - 28f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+                EvLine("PRICED 45% UNDER BOOK, YOU FIX IT", 20, rx + 14f, ny - 29f, rw - 28f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
             }
 
             // ---- the figures ----
@@ -124,7 +124,14 @@ namespace PSXRacing.LifeSim
                 facts.Add(("ENGINE", ((spec.dispCc > 0 ? spec.dispCc + "CC  " : "") + (spec.eType ?? "") + "  " + boost).ToUpperInvariant()));
                 facts.Add(("YEAR", spec.modelYear.ToString()));
             }
-            float fh = ry - ny - G, lh = Mathf.Min((fh - 10f) / facts.Count, 38f);
+            float fh = ry - ny - G;
+            if ((fh - 10f) / facts.Count < 24f)   // a phone or a 21:9 screen with both notices under the table: the rows touched each other
+            {
+                facts.RemoveAll(f => f.k == "YEAR");   // (it is in the name over the picture)
+                facts.RemoveAt(1);
+                facts[0] = ("MILES", listing.odoMiles.ToString("N0") + "  ·  CONDITION " + listing.cond + " OF 100");
+            }
+            float lh = Mathf.Min((fh - 10f) / facts.Count, 38f);
             CdPanel("Facts", rx, ry, rw, lh * facts.Count + 10f);
             ry -= 5f;
             for (int i = 0; i < facts.Count; i++, ry -= lh)

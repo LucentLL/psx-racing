@@ -144,7 +144,7 @@ namespace PSXRacing.LifeSim
             if (Appraised(s, car)) return QuoteToday(s, car);
             int q = AppraisalValue(car);
             quotes[car.id] = new KeyValuePair<int, int>(s.day, q);
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + CarWhere.DealerName.ToLowerInvariant() +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + PhoneTalk.Sentence(CarWhere.DealerName) +
                               " offered " + MenuKit.Money(q) + " for the " + car.displayName);
             return q;
         }
@@ -178,7 +178,7 @@ namespace PSXRacing.LifeSim
             int net = TradeInNet(s, car);
             s.money += net;
             LeaveCareer(s, car, "traded the " + car.displayName + " in at " +
-                                CarWhere.DealerName.ToLowerInvariant() + " — " + MenuKit.Money(net));
+                                PhoneTalk.Sentence(CarWhere.DealerName) + " — " + MenuKit.Money(net));
             return null;
         }
 
@@ -244,7 +244,7 @@ namespace PSXRacing.LifeSim
             if (!JunkOn) return "not offered";
             if (s == null || car == null || !s.cars.Contains(car)) return "no car";
             if (s.cars.Count <= 1) return "it is your only car";
-            if (CarWhere.Away(s, car)) return "car is at " + CarWhere.ShopName(CarWhere.PlaceOf(s, car)).ToLowerInvariant();
+            if (CarWhere.Away(s, car)) return "car is at " + PhoneTalk.Sentence(CarWhere.ShopName(CarWhere.PlaceOf(s, car)));
             if (LifeRules.CarInShop(s, car)) return "car has work booked on it";
             int net = ScrapValue(car) - CarMarket.LoanPayoff(s, car.id);
             if (net < 0 && s.money < -net) return "upside down by " + MenuKit.Money(-net);

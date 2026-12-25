@@ -96,7 +96,7 @@ namespace PSXRacing.LifeSim
             new ServiceKind("USED ALTERNATOR",      "engine", 14,  55, 1, "spins free"),
             new ServiceKind("COIL + LEADS",         "engine", 10,  34, 1, "untested"),
             new ServiceKind("PART-WORN PAIR",       "tires",  18,  60, 1, "6/32 left"),
-            new ServiceKind("SINGLE STEEL WHEEL",   "tires",   8,  30, 1, "true, no buckle"),
+            new ServiceKind("SINGLE STEEL WHEEL",   "tires",   8,  30, 1, "true, not bent"),
             new ServiceKind("MIRROR + WIPERS",      "hp",      5,  10, 1, "color-matched, nearly"),
             new ServiceKind("RATTLE CAN + PRIMER",  "paint",  12,  16, 1, "close enough at night"),
             new ServiceKind("TAIL LIGHT + TRIM",    "hp",      7,  22, 1, "one lens crazed"),

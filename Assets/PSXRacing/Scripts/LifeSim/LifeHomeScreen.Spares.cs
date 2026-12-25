@@ -301,7 +301,7 @@ namespace PSXRacing.LifeSim
                         LifeSimManager.Save();
                         tab = "parts";
                         Rebuild();
-                        Toast(err ?? (label.ToLowerInvariant() + " going onto " + LifeRules.ShortName(captured).ToLowerInvariant() +
+                        Toast(err ?? (label.ToLowerInvariant() + " going onto " + PhoneTalk.CarWord(captured) +
                                       ", " + days + "d"));
                     }) : null, 16, plan.ok ? (Color?)new Color(0.20f, 0.30f, 0.24f, 1f) : MenuKit.BtnBgDisabled);
                 b.gameObject.name = "Btn_pick_" + car.id;

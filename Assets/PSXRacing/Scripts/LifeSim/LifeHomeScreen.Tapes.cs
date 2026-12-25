@@ -208,7 +208,7 @@ namespace PSXRacing.LifeSim
             PageHeader(ref y, "VIDEO STORE");
             MenuKit.Para(body, "RENTALS  ·  NEW RELEASES  ·  WE BUY TAPES OF LOCAL RACING. The clerk keeps a shelf " +
                 "of street racing tapes behind the counter, and pays for what is on them: a win, a close finish, " +
-                "a near miss, a crash, a big number on the speedo.",
+                "a near miss, a crash, a big number on the speedometer.",
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float ih, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
             y -= ih + 14f;
 

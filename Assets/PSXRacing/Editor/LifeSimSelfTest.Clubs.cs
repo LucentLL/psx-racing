@@ -399,7 +399,7 @@ namespace PSXRacing.EditorTools
                   "damaged: not impressed either, and it can be tried again", dmg);
             string good = Clubs.JudgeMeetDelivery(s, am.id, 70f, 100f, 1f, 1f, false);
             Check(good != null && good.Contains("INVITATION") && Clubs.StandingOf(s, am).invited &&
-                  s.mail.Exists(m => m.subject == "AN INVITATION FROM THE AMERICAN CLUB" && m.body.Contains("american-built cars")),
+                  s.mail.Exists(m => m.subject == "AN INVITATION FROM THE AMERICAN CLUB" && m.body.Contains("American-built cars")),
                   "fast and in one piece: an invitation by mail, saying what cars the club takes", good);
             int mails = s.mail.Count(m => m.subject.StartsWith("AN INVITATION"));
             Check(Clubs.JudgeMeetDelivery(s, am.id, 70f, 100f, 1f, 1f, false) == null &&

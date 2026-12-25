@@ -726,15 +726,15 @@ namespace PSXRacing.LifeSim
             if (st != null && st.readmitDay > 0 && s.day < st.readmitDay)
                 return "they will have you back from " + LifeRules.DateLabel(st.readmitDay);
             if (st != null && st.invited)
-                return OwnsQualifying(s, c) ? null : "you own no " + c.rule.ToLowerInvariant() + " car";
+                return OwnsQualifying(s, c) ? null : "you own no " + RuleCarsWords(c);
             if (c.elite) return "invitation only";
             if (!c.MeetOn(s.day) || s.slotIndex != c.meetSlot)
                 return "you join at their meet - " + c.MeetWhen;
             var car = s.ActiveCar;
             if (car == null) return "you came on foot";
             if (!Fits(c, car))
-                return "your " + LifeRules.ShortName(car).ToLowerInvariant() + " is not " +
-                       (c.rule.StartsWith("1") ? "a " + c.rule.ToLowerInvariant() + " car" : c.rule.ToLowerInvariant());
+                return "your " + PhoneTalk.CarWord(car) + " is not " +
+                       (c.rule.EndsWith("MODELS") ? "a " + c.rule.Substring(0, c.rule.Length - 1).ToLowerInvariant() : c.rule.StartsWith("1") ? "a " + c.rule.ToLowerInvariant() + " car" : PhoneTalk.Sentence(c.rule));
             return null;
         }
 
@@ -779,7 +779,7 @@ namespace PSXRacing.LifeSim
         public static string Leave(LifeState s, ClubDef c)
         {
             if (!IsMember(s, c)) return null;
-            Out(s, c, "You handed your " + c.name.ToLowerInvariant() + " card back.");
+            Out(s, c, "You handed your " + PhoneTalk.Sentence(c.name) + " card back.");
             return "OUT OF THE " + c.name;
         }
 
@@ -815,7 +815,7 @@ namespace PSXRacing.LifeSim
             int n = MissesInWindow(s, c, rec.day);
             string what = rec.kind == Duty.KindMeet ? "the club meet" : "the club race";
             string why = rec.outcome == Duty.WrongCar ? " in the wrong car"
-                       : rec.outcome == Duty.NoCar ? " (you own no " + c.rule.ToLowerInvariant() + " car)" : "";
+                       : rec.outcome == Duty.NoCar ? " (you own no " + RuleCarsWords(c) + ")" : "";
             if (n >= MissesToDrop)
             {
                 Out(s, c, "Dropped: " + n + " misses in " + MissWindowDays + " days, the last " + what + why + ".");
@@ -1028,7 +1028,7 @@ namespace PSXRacing.LifeSim
             string line = c.shortName + " " + us + " - " + them + " " + other.shortName +
                           (playerWon ? " (YOU WON YOUR PAIR)" : " (YOU LOST YOUR PAIR)");
             Post(s, day, line);
-            s.calendarLog.Add(LifeRules.LogDate(day) + ": club match " + line.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(day) + ": club match " + PhoneTalk.Sentence(line));
             return (us, them);
         }
 
@@ -1059,7 +1059,7 @@ namespace PSXRacing.LifeSim
                 var st = StandingOf(s, c);
                 if (st != null && (st.invited || (st.readmitDay > 0 && s.day < st.readmitDay))) continue;
                 if (EliteInviteRefusal(s) != null) continue;
-                Invite(s, c, "Word got round. The " + c.name.ToLowerInvariant() + " meets " + c.MeetWhen +
+                Invite(s, c, "Word got round. The " + PhoneTalk.Sentence(c.name) + " meets " + c.MeetWhen +
                              " and races " + c.RaceWhen + ". Accept on the CLUBS page.");
             }
         }
@@ -1146,13 +1146,13 @@ namespace PSXRacing.LifeSim
             }
             string why = refused || condition < MeetOrderMinCondition || (consumable >= 0f && consumable < 0.999f)
                 ? "the pizza was damaged" : "it was late";
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": the " + c.shortName.ToLowerInvariant() +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": the " + PhoneTalk.Sentence(c.shortName) +
                               " club was not impressed - " + why);
             return "THE " + c.shortName + " CLUB WAS NOT IMPRESSED - " + why.ToUpperInvariant();
         }
 
-        static string RuleCarsWords(ClubDef c) =>
-            c.rule.EndsWith("MODELS") ? c.rule.ToLowerInvariant() : c.rule.ToLowerInvariant() + " cars";
+        internal static string RuleCarsWords(ClubDef c) =>
+            c.rule.EndsWith("MODELS") ? c.rule.ToLowerInvariant() : PhoneTalk.Sentence(c.rule) + " cars";
 
         /// <summary>A line on the club news strip, dated by the day it happened.</summary>
         public static void Post(LifeState s, int day, string line)
@@ -1278,7 +1278,7 @@ namespace PSXRacing.LifeSim
             s.dutyLog.Add(rec);
             if (rec.IsMiss)
             {
-                s.calendarLog.Add(LifeRules.LogDate(o.day) + ": " + MissLine(rec).ToLowerInvariant());
+                s.calendarLog.Add(LifeRules.LogDate(o.day) + ": " + PhoneTalk.Sentence(MissLine(rec)));
                 if (o.kind == KindShift) WorkSchedule.OnShiftMissed(s, rec);
                 else Clubs.OnClubMiss(s, rec);
             }
@@ -1304,8 +1304,8 @@ namespace PSXRacing.LifeSim
                 var c = Clubs.ById(o.club);
                 bool ok = Clubs.Fits(c, s.ActiveCar);
                 return Record(s, o, ok ? Done : WrongCar,
-                    ok ? "" : "came in a " + LifeRules.ShortName(s.ActiveCar).ToLowerInvariant() +
-                              " - the club runs " + c.rule.ToLowerInvariant());
+                    ok ? "" : "came in the " + PhoneTalk.CarWord(s.ActiveCar) +
+                              " - the club runs " + PhoneTalk.Sentence(c.rule));
             }
             return null;
         }
@@ -1348,7 +1348,7 @@ namespace PSXRacing.LifeSim
                     var c = Clubs.ById(o.club);
                     bool owns = Clubs.OwnsQualifying(s, c);
                     Record(s, o, CrashFates.ExcusedOn(s, o.day) ? Medical : owns ? Missed : NoCar,
-                        owns ? "" : "you own no " + c.rule.ToLowerInvariant() + " car");
+                        owns ? "" : "you own no " + Clubs.RuleCarsWords(c));
                 }
             }
             if (s.dutyLog != null)
@@ -1402,7 +1402,7 @@ namespace PSXRacing.LifeSim
                 if (m == null || m.expiresDay != 0 || !IsNotice(m.subject)) continue;
                 if (++notices > 12) s.mail.RemoveAt(i);
             }
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + subject.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + PhoneTalk.Sentence(subject));
             lastNotice = string.IsNullOrEmpty(lastNotice) ? subject : lastNotice + "  ·  " + subject;
         }
 

@@ -522,7 +522,7 @@ namespace PSXRacing.LifeSim
         {
             if (s.mail == null) s.mail = new List<MailItem>();
             s.mail.Add(new MailItem { day = s.day, subject = subject, body = body, read = false, expiresDay = s.day + 14 });
-            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + subject.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + PhoneTalk.Sentence(subject));
             Duty.lastNotice = string.IsNullOrEmpty(Duty.lastNotice) ? subject : Duty.lastNotice + "  ·  " + subject;
         }
 
