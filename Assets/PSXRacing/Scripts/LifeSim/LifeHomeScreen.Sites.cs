@@ -335,7 +335,7 @@ namespace PSXRacing.LifeSim
             pl > 0 ? (pl == 1 ? "1ST" : pl == 2 ? "2ND" : pl == 3 ? "3RD" : pl + "TH")
             : pl == Events.NoShow ? "NO-SHOW" : pl == Events.Dnf ? "DNF" : pl == Events.WrongCar ? "WRONG CAR" : "-";
 
-        string WeekLine() => "WEEK OF " + LifeRules.DateLabel(LifeRules.WeekStart(S.day)).ToUpperInvariant();
+        string WeekLine() => "WEEK OF " + LifeRules.DateLabel(Mathf.Max(1, LifeRules.WeekStart(S.day))).ToUpperInvariant();   // (the first week began before the game did)
 
         /// <summary>The page's text as lines: what the site shows and what PRINT puts on paper.</summary>
         List<string> RankLines(string page, out string title)
