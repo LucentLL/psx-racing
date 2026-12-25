@@ -128,6 +128,7 @@ namespace PSXRacing.City
         static float MsNoseBack(CityMap map, Trims trims, CityMap.Edge e, int n)
         {
             if (!MedianPlanLoaded(map)) return DotIslandBack(map, trims, e, n); if (!DotNoseOn || e.a == e.b || map.nodeEdges[n].Count < 3) return 0f;
+            if (NwNose(map, trims, e, n, out float nw)) return Mathf.Clamp(nw - SpMedianTrim(trims, e, e.a == n), 0f, 24f);
             float best = CrossPlanOn ? Mathf.Max(0f, CitySignals.CpFar(e, n) - SpMedianTrim(trims, e, e.a == n)) : CitySignals.DotCrosswalkReach(e, n); if (string.IsNullOrEmpty(e.name)) return best; var c = map.nodes[n]; dotNear.Clear(); map.EdgeSegsInRect(c - new Vector2(30f, 30f), c + new Vector2(30f, 30f), dotNear); var P = e.PointAt(e.a == n ? 0f : e.length); var T = e.TangentAt(e.a == n ? 0f : e.length); if (e.b == n) T = -T;
             foreach (int pk in dotNear)
             {
