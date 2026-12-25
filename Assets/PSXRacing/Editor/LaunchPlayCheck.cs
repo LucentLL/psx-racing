@@ -314,11 +314,11 @@ namespace PSXRacing.EditorTools
 
         // ---- the strip ---------------------------------------------------------------------------------------------
 
-        bool hold; float pedal = 1f, brake;
+        bool hold, lever; float pedal = 1f, brake;
         void FixedUpdate()
         {
             if (!hold || car == null) return;
-            car.throttleInput = pedal; car.brakeInput = brake; car.steerInput = 0f; car.handbrakeInput = false;
+            car.throttleInput = pedal; car.brakeInput = brake; car.steerInput = 0f; car.handbrakeInput = lever;
             car.heatAccelMult = 1f;
             var tank = car.GetComponent<FuelTank>(); if (tank != null) tank.percent = 100f;
         }
@@ -365,9 +365,9 @@ namespace PSXRacing.EditorTools
                         for (int f = 0; f < 30; f++) { yield return new WaitForFixedUpdate(); car.GridMarkStep(); }
                         if (k == 5)
                         {   // three seconds of burnout, then half a second for the revs to settle
-                            pedal = 1f; brake = 1f;
+                            pedal = 1f; lever = car.frontDriveShare > 0.999f; brake = lever ? 0f : 1f;
                             for (int f = 0; f < 180; f++) yield return new WaitForFixedUpdate();
-                            pedal = 0f; brake = 0f;
+                            pedal = 0f; brake = 0f; lever = false;
                             for (int f = 0; f < 30; f++) { yield return new WaitForFixedUpdate(); car.GridMarkStep(); }
                         }
                         from = k == 1 ? car.idleRPM : k == 2 ? Mathf.Lerp(car.idleRPM, car.redlineRPM, 0.2f) : k == 4 ? car.revLimitRPM - 60f : car.LaunchBest;
