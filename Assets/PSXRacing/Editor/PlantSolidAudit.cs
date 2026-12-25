@@ -34,6 +34,7 @@ namespace PSXRacing.EditorTools
     public static class PlantSolidAudit
     {
         const float EnvelopeH = 4.5f;
+        const float FringeTop = 0.55f;   // the kit's fringe is 0.45 m at most, on ground that may stand a little over the tarmac
         /// <summary>The envelope's width past the tarmac edge: the 0.9 m verge
         /// strip and the 0.2 m paved shoulder (PSXRacingBuilder.StageVerge's
         /// shoulder), where a car on its wheels can be.</summary>
@@ -84,6 +85,10 @@ namespace PSXRacing.EditorTools
             if (n.Contains("stones") || n.Contains("dead_log") || n.Contains("stump")) return "debris";
             if (n.Contains("cliff")) return "cliff";
             if (n.Contains("fence")) return "fence";
+            // the roadside kit (Assets/RoadsidePlants, 12-17)
+            if (n.Contains("pavementfringe")) return "fringe";
+            if (n.Contains("redmaple") || n.Contains("sourwood") || n.Contains("dogwood")) return "small tree";
+            if (n.Contains("rosebay") || n.Contains("laurel") || n.Contains("blackberry")) return "bush";
             return "other";
         }
 
@@ -336,7 +341,7 @@ namespace PSXRacing.EditorTools
         static void TestPlant(Result r, string cls, Matrix4x4 M, Vector3[] pts, float height,
                               Dictionary<int, float> gapBy, bool envCheck)
         {
-            string what = ProbePlant(M, pts, height, cls == "litter", envCheck, gapBy, out float depth, out Vector3 at, out int atSt);
+            string what = ProbePlant(M, pts, height, cls == "litter", envCheck, gapBy, out float depth, out Vector3 at, out int atSt, cls == "fringe");
             if (what != null)
             {
                 r.hits[cls] = r.hits.TryGetValue(cls, out int hc) ? hc + 1 : 1;
@@ -418,7 +423,7 @@ namespace PSXRacing.EditorTools
         }
 
         static string ProbePlant(Matrix4x4 M, Vector3[] pts, float height, bool litter, bool envCheck, Dictionary<int, float> gapBy,
-                            out float oDepth, out Vector3 oAt, out int oSt)
+                            out float oDepth, out Vector3 oAt, out int oSt, bool fringe = false)
         {
             var cats = PlantSolidAudit.cats;
             const int mask = SolidMask;
@@ -429,8 +434,10 @@ namespace PSXRacing.EditorTools
             {
                 var w = M.MultiplyPoint3x4(lp);
                 if (!RoadFrame(w, roadHalf + EnvelopeShoulder + 4f, out float lat, out float top, out int st)) continue;
-                float over = lat - (roadHalf + EnvelopeShoulder);
                 float dy = w.y - top;
+                // the pavement fringe stands at the paved strip's outer edge by design (PSXRacingBuilder.StageFringe): low, it may lean
+                // over the strip but never over the tarmac; anything of it above FringeTop is judged like every other plant
+                float over = lat - (fringe && dy < FringeTop ? roadHalf : roadHalf + EnvelopeShoulder);
                 // flat litter (a leaf carpet a car drives over) from 0.3 m up, the rest from 2 cm
                 if (dy > (litter ? 0.3f : 0.02f) && dy < EnvelopeH)
                 {
