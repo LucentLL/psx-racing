@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
     /// car: the highest its body origin came over the ground under it, its fastest climb, its largest tilt, and which
     /// collider gave the hardest upward shove.
     /// Run: -executeMethod PSXRacing.EditorTools.CurbFlipCheck.Run (writes PSXRacing_curb_flip.txt; exit 1 on a FAIL).
-    /// PSX_CURBFLIP_ONLY=text runs the groups whose name holds it.
+    /// PSX_CURBFLIP_ONLY=text runs the groups whose name holds it, PSX_CURBFLIP_SKIP=text all but those.
     /// </summary>
     public static class CurbFlipCheck
     {
@@ -59,6 +59,7 @@ namespace PSXRacing.EditorTools
         public Rigidbody rb; public CarController car;
         public float peak, vyMax, tilt, shove, dvMax; public string shoveBy = "-"; public Vector3 shoveN; public float shoveAt = -1f;
         public float low, airS, slowest = 1e9f; public int touches; public System.Func<Vector3, float> groundY; public float startY; public bool on; public float t;
+        public float[] load = new float[2]; public float v0 = -1f; public System.Func<CurbFlipProbe, bool> through; public bool went; public float over = -100f, wallZ = float.NaN;
         public float wallX = float.NaN, reach = -100f; public float sink, vyBack, dropV; public BoxCollider box; readonly List<string> trace = new List<string>(); public string fell; float shoveNow; string shoveNowBy = "-";
         public float penMax; float vyWas; Vector3 vWas; public Vector3 endV;
         float vyMaxAt;
@@ -96,6 +97,9 @@ namespace PSXRacing.EditorTools
                 }
             // a landing: the hardest fall, and the climb after it
             dropV = Mathf.Max(dropV, -vWas.y); if (dropV > 1.5f && rb.linearVelocity.y > 0f) vyBack = Mathf.Max(vyBack, rb.linearVelocity.y);
+            if (v0 < 0f) v0 = rb.linearVelocity.magnitude;
+            for (int i = 0; i < 4; i++) if (car.wheelContacts[i].grounded) load[i / 2] = Mathf.Max(load[i / 2], car.wheelContacts[i].load / (rb.mass * 9.81f * 0.25f));
+            if (!went && through != null && through(this)) went = true;
             if (rb.linearVelocity.y >= vyMax) vyMaxAt = t;
             {
                 Vector3 e = transform.eulerAngles, vv = rb.linearVelocity;
@@ -109,7 +113,7 @@ namespace PSXRacing.EditorTools
         }
     }
 
-    public class CurbFlipRunner : MonoBehaviour
+    public partial class CurbFlipRunner : MonoBehaviour
     {
         static StringBuilder L => CurbFlipCheck.log;
         static string F(float v, string f = "0.0") => v.ToString(f, CultureInfo.InvariantCulture);
@@ -128,7 +132,8 @@ namespace PSXRacing.EditorTools
             CarController.StaticGripOn = CarController.StaticGripOn;
             carPhys = Mat(0.06f, 0.05f); wallPhys = Mat(0.05f, 0.05f); slide = Mat(0.04f, 0f);
             string only = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ONLY");
-            bool On(string g) => string.IsNullOrEmpty(only) || g.Contains(only);
+            string skip = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_SKIP");
+            bool On(string g) => (string.IsNullOrEmpty(only) || g.Contains(only)) && (string.IsNullOrEmpty(skip) || !g.Contains(skip));
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var g1 = new (string, IEnumerator)[]
             {
@@ -145,7 +150,10 @@ namespace PSXRacing.EditorTools
                 ("hard steering", Steering()),
                 ("barrier", Barriers()),
                 ("put back", PutBack()),
-                ("cost", Cost()),
+                ("r2 scrape", R2Scrape()),
+                ("r2 through", R2Through()),
+                ("r2 cost", R2Cost()),
+                ("r2 curb feel", R2Feel()),
             };
             foreach (var (name, run) in g1)
             {
@@ -467,20 +475,6 @@ namespace PSXRacing.EditorTools
             Row(worst < 3f, $"put back after falling at {F(fell)} m/s: hardest hit booked {F(worst)} m/s (his log had 44.8)");
             float landed = 0f; foreach (var i in B.incidents) landed = Mathf.Max(landed, i.dv);
             Row(landed > 6f, $"a real fall of 12 m is still booked: {F(landed)} m/s");
-            Clear(); yield return null;
-        }
-
-        /// <summary>What the sweep costs: 8 rivals at speed among 60 traffic cars, wall time per step.</summary>
-        IEnumerator Cost()
-        {
-            Sheet("Roads", new[] { -60f, -30f, -10f, 0f, 10f, 30f, 60f }, -60f, 900f, 5f, (x, z) => 0f, 8, slide);
-            Sheet("Ground", new[] { -60f, -40f, -20f, 0f, 20f, 40f, 60f }, -60f, 900f, 4f, (x, z) => -0.05f, 0, slide);
-            for (int i = 0; i < 8; i++) jobs.Add(new Job { what = "rival", p = Car("rival", new Vector3(-3.5f + (i & 1) * 3.5f, 0f, i * 7f), 0f, 54f, true, 0.22f, q => 0f), mph = 120f, rival = true, hold = 0.25f });
-            for (int i = 0; i < 60; i++) Traffic(new Vector3(8f + (i % 4) * 3.6f, 0f, (i / 4) * 14f), i % 4 < 2 ? 0f : 180f, 22f);
-            yield return Drive(0.5f);
-            var w = System.Diagnostics.Stopwatch.StartNew(); int f0 = Time.frameCount; float t0 = Time.fixedTime;
-            yield return Drive(5f);
-            L.AppendLine($"  8 rivals, 60 traffic cars, sweep {CarController.RivalSweep}: {F((float)w.Elapsed.TotalMilliseconds / Mathf.Max(1f, (Time.fixedTime - t0) * 60f), "0.000")} ms a step (whole frame, no picture)");
             Clear(); yield return null;
         }
 
