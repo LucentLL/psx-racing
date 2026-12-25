@@ -1,0 +1,166 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    // ======================================================================
+    //  A MEDIAN RUNS ON OVER A BRIDGE'S JOINT (MEDIANS-144). The owner, 12-24: "Why do some bridge medians not extend fully across bridge?"
+    //
+    //  Two builders meet at the joint. The strip on the deck (CityMeshes.DeckStrip.cs) ends where the first of the two decks ends. The island of the approach
+    //  (CityMeshes.MedianSolid.cs) is read off the drawn pavement on the ground: a metre or three before the joint a carriageway is deck already, the reading stops,
+    //  the island takes its rounded nose there, and what lies between nose and joint is the open country's grass (Blair Road, Rea Road, Harrisburg Road...). Where a
+    //  street parts into its halves just before a bridge there is no island at all, and the whole wedge was grass (West Tyvola Road).
+    //
+    //  THE RULE   over the last metres the strip is read off the map (the two mapped edges facing each other): the approach's island runs on to the very arc where
+    //             the deck's strip begins and ends there square, without a nose; painted or bare decks get pavement there instead, never grass.
+    //  TOP        concrete within DjConcM of the joint, and on the whole island where it is no longer than DjSplitM (between a split and a deck).
+    //  SKEW       the deck's strip runs on beside the longer of two decks that do not end square, up to DjSkewM.
+    //  PSX_CITY_DECKJOINT=1 on (OFF by default until seen at the places).
+    // ======================================================================
+    public static partial class CityMeshes
+    {
+        public static bool DeckJointOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKJOINT") == "1";
+        const float DjConcM = 6f, DjSplitM = 60f, DjSkewM = 25f, DjGapMaxM = 12f, DjGapMinM = 0.3f; const int DjFillN = 14;
+        public static int DjJoints, DjPaved; public static float DjIslandM, DjPavedM;
+
+        /// <summary>Is station i of the run the joint itself (the island goes on over it: no nose)?</summary>
+        static bool MsJoint(MsRun R, int i) => R.joint != null && i >= 0 && i < R.n && R.joint[i];
+
+        /// <summary>The strip a bridge carries between carriageway e and the road on its left at arc s: 0 none drawn here, 1 pavement (a painted or a bare deck), 2 a
+        /// median that stands (raised, or a Jersey).</summary>
+        static int DjDeckStripAt(CityMap map, Trims t, CityMap.Edge e, float s)
+        {
+            var l = t.unions != null ? t.unions[e.index] : null; if (l == null) return 0; var p = e.PointAt(s);
+            foreach (var r in l)
+            {
+                if (r.side != 1 || r.median == DeckPairs.Median.None || s < r.s0 - 1e-3f || s > r.s1 + 1e-3f) continue; var own = r.owner || r.mirror == null ? r : r.mirror;
+                if (!e.ElevatedAt(s)) { if (r.across == null || !FootOn(map, r.across, p, 0.5f, out var y, out float ys, out _) || !y.ElevatedAt(ys)) continue; }
+                DrawnRange(map, r, out float lo, out float hi); if (s < lo - 1e-3f || s > hi + 1e-3f) continue;
+                var mid = e.PointAt(s); return !DjPaintAt(mid) && UnionDrawsSolid(own) && own.edge >= 0 && !DeckListed(map.edges[own.edge], own, deckBare) ? 2 : 1;
+            }
+            return 0;
+        }
+
+        /// <summary>The other half across from e at P, whatever it is made of there: a bridge's piece counts too (MsTwinAt knows only the ground's).</summary>
+        static bool DjTwinAt(CityMap map, CityMap.Edge e, Vector2 P, Vector2 T, Vector2 N, out CityMap.Edge tw, out float sTw, out float D)
+        {
+            tw = null; sTw = 0f; D = 26f; msSegs2.Clear(); var Q = P + N * D; map.EdgeSegsInRect(Vector2.Min(P, Q) - Vector2.one, Vector2.Max(P, Q) + Vector2.one, msSegs2);
+            foreach (int pk in msSegs2)
+            {
+                var o = map.edges[pk >> 12]; if (o == e || !o.oneway || o.link || o.tunnel || o.name != e.name) continue; int k = pk & 0xFFF; if (k + 1 >= o.pts.Length) continue;
+                Vector2 a = o.pts[k], d = o.pts[k + 1] - a; float den = N.x * d.y - N.y * d.x; if (Mathf.Abs(den) < 1e-6f) continue; var ap = a - P; float r = (ap.x * d.y - ap.y * d.x) / den, u = (ap.x * N.y - ap.y * N.x) / den;
+                if (r < 0.3f || r >= D || u < -1e-3f || u > 1.001f || Vector2.Dot(d.normalized, T) > -0.6f) continue; D = r; tw = o; sTw = o.s[k] + (o.s[k + 1] - o.s[k]) * Mathf.Clamp01(u);
+            }
+            return tw != null;
+        }
+
+        /// <summary>The deck's strip beside arc S of the chain, on past its end over the node onto the bridge's own piece too (S under 0, or over the length).</summary>
+        static int DjStripAt(CityMap map, Trims t, MsChain c, float S)
+        {
+            if (S >= 0f && S <= c.len) { var e = MsEdgeAt(map, c, S, out float s); return DjDeckStripAt(map, t, e, s); }
+            bool end = S > c.len; var l = map.edges[end ? c.e[c.e.Length - 1] : c.e[0]]; int node = end ? l.b : l.a; var ne = map.nodeEdges[node]; if (ne == null) return 0; float over = end ? S - c.len : -S;
+            foreach (int i in ne) { var o = map.edges[i]; if (o == l || !o.oneway || o.link || !o.bridge || (end ? o.a : o.b) != node || Vector2.Dot(o.TangentAt(end ? 0f : o.length), l.TangentAt(end ? l.length : 0f)) < 0.7f) continue; float at = Mathf.Min(over, o.length); return DjDeckStripAt(map, t, o, end ? at : o.length - at); }
+            return 0;
+        }
+
+        /// <summary>
+        /// After the stations are read, before they become islands: from every joint back over the unread stations to the first one that is read. The station at the
+        /// joint is moved onto it.
+        /// </summary>
+        static void DjReach(CityMap map, Trims t, MsRun R, string[] why)
+        {
+            if (!DeckJointOn || t.unions == null) return; var c = R.c; int n = R.n;
+            for (int d = -1; d <= 1; d += 2)
+                for (int k = 0; k < n; k++)
+                {
+                    // k: the last station read on the way to the joint (d: which way that is), or the chain's own start with nothing read behind it
+                    bool read = R.st[k] != MsNone; if (read ? k + d >= 0 && k + d < n && R.st[k + d] != MsNone : !(k - d < 0 || k - d >= n) || !DjChainEnd(R, k, -d)) continue;
+                    if (!read && (!DjTwinAt(map, map.edges[R.e[k]], R.P[k], new Vector2(R.N[k].y, -R.N[k].x), R.N[k], out var t0, out _, out _) || (msOf[t0.index] != null && msOf[t0.index].id < c.id))) continue;   // (one owner a pair)
+                    int j = read ? k + d : k, last = -1, kind = 0; float at = 0f; for (int m = 0; m < DjFillN; m++, j += d)
+                    {
+                        float S = R.i0 + j; if (j < 0 || j >= n) { if (S > 0f && S < c.len) break; }   // (the tile's own window ends here, not the street)
+                        kind = DjStripAt(map, t, c, S); if (kind == 0) { if (j < 0 || j >= n) { if (S < -1.5f || S > c.len + 1.5f) break; continue; } if (R.st[j] != MsNone) break; last = j; continue; }
+                        // (the boundary itself, to the centimetre)
+                        float lo = S - d, hi = S; for (int h = 0; h < 7; h++) { float x = 0.5f * (lo + hi); if (DjStripAt(map, t, c, x) != 0) hi = x; else lo = x; } at = Mathf.Clamp(hi, 0f, c.len); last = j; break;
+                    }
+                    if (kind == 0 || last < 0) continue; last = Mathf.Clamp(last, 0, n - 1); if (R.st[last] != MsNone) { if (R.st[last] == MsIsland) DjMark(R, last); continue; }   // (the island is read up to the node: only its nose goes)
+                    bool isle = kind == 2 && read && R.st[k] == MsIsland, shut = read && R.st[k] == MsShut; float liftA = read && !shut ? R.ya[k] - R.yP[k] : 0.08f, liftB = read && !shut ? R.yb[k] - R.yQ[k] : 0.08f; int laid = 0; bool ok = true;
+                    for (int i = read ? k + d : k; ok; i += d)
+                    {
+                        ok = DjStation(map, R, c, i, i == last ? at : R.i0 + i, liftA, liftB, isle ? MsIsland : MsOpen); if (!ok) break; laid++; if (why != null) why[i] = i == last ? "the bridge's joint" : "on to the bridge's joint"; if (i == last) break;
+                    }
+                    if (laid == 0) continue; float m2 = Mathf.Abs(R.S[last] - (read ? R.S[k] : R.i0 + k)); if (isle) { DjIslandM += m2; DjJoints++; } else { DjPavedM += m2; DjPaved++; } if (ok) DjMark(R, last);
+                }
+        }
+        static void DjMark(MsRun R, int i) => (R.joint ??= new bool[R.n])[i] = true;
+        /// <summary>Does the chain itself begin (or end) at this station, on the side away from the bridge?</summary>
+        static bool DjChainEnd(MsRun R, int k, int d) => d < 0 ? R.i0 + k <= 0 : R.i0 + k >= R.c.len;
+
+        static bool DjStation(CityMap map, MsRun R, MsChain c, int i, float S, float liftA, float liftB, byte st)
+        {
+            S = Mathf.Clamp(S, 0f, c.len); var e = MsEdgeAt(map, c, S, out float s); var ea = MsEdgeAt(map, c, Mathf.Max(0f, S - 3f), out float sa); var eb = MsEdgeAt(map, c, Mathf.Min(c.len, S + 3f), out float sb); var T = (eb.PointAt(sb) - ea.PointAt(sa)).normalized;
+            var P = e.PointAt(s); var N = new Vector2(-T.y, T.x); if (!DjTwinAt(map, e, P, T, N, out var tw, out float sTw, out float D)) return false; LineModel.Extents(e, s, out _, out float ep); LineModel.Extents(tw, sTw, out _, out float tp); float g = D - tp - ep;
+            if (g < DjGapMinM || g > DjGapMaxM || Mathf.Abs(e.YAt(s) - tw.YAt(sTw)) > UnionSplitDyM) return false;
+            R.S[i] = S; R.s[i] = s; R.e[i] = e.index; R.tw[i] = tw.index; R.ts[i] = sTw; R.P[i] = P; R.N[i] = N; R.D[i] = D; R.yP[i] = e.YAt(s); R.yQ[i] = tw.YAt(sTw); R.ra[i] = ep; R.rb[i] = D - tp; R.ya[i] = R.yP[i] + liftA; R.yb[i] = R.yQ[i] + liftB;
+            R.own[i] = e.index; R.fan[i] = -1; R.st[i] = st; R.wide[i] = false; if (R.meet != null) R.meet[i] = false; return true;
+        }
+
+        // ------------------------------------------------ the deck's median as the photo has it
+        /// <summary>Stretches of a bridge parted by paint alone, end to end down the middle of the street (x, z, x, z), read from the overhead photos of 2023: the
+        /// raised median of the deck stops at them with a round end.</summary>
+        static readonly Vector4[] djPaint = { };
+        const float DjPaintW = 16f;
+        /// <summary>How far p lies inside a painted stretch, along the street (under 0: outside by so much; -99 nowhere near one).</summary>
+        static float DjPaintIn(Vector2 p)
+        {
+            float best = -99f;
+            foreach (var q in djPaint)
+            {
+                Vector2 a = new Vector2(q.x, q.y), d = new Vector2(q.z, q.w) - a; float L = d.magnitude; if (L < 0.1f) continue; d /= L; var v = p - a; float x = Vector2.Dot(v, d);
+                if (Mathf.Abs(v.x * d.y - v.y * d.x) > DjPaintW) continue; best = Mathf.Max(best, Mathf.Min(x, L - x));
+            }
+            return best;
+        }
+        static bool DjPaintAt(Vector2 p) => DeckJointOn && djPaint.Length > 0 && DjPaintIn(p) > 0f;
+        static bool DjPainted(Vector3 a0, Vector3 b0, Vector3 a1, Vector3 b1, Vector3 org)
+        {
+            if (!DeckJointOn || djPaint.Length == 0) return false; Vector3 m0 = 0.5f * (a0 + b0) + org, m1 = 0.5f * (a1 + b1) + org; float w = 0.5f * Mathf.Max(Vector3.Distance(a0, b0), Vector3.Distance(a1, b1));
+            return Mathf.Max(DjPaintIn(new Vector2(m0.x, m0.z)), DjPaintIn(new Vector2(m1.x, m1.z))) > -w;
+        }
+
+        /// <summary>One piece of the deck's strip with a painted stretch in it or just past it: the deck lies through under all of it, and the island on it as far as
+        /// it goes, drawn in to its round end.</summary>
+        static void DjPiece(Bucket bk, Bucket con, Vector3 a0, Vector3 b0, Vector3 a1, Vector3 b1, float v0, float v1, float gA, float gB, Vector3 org, float dk, bool deck)
+        {
+            Profile(DeckPairs.Median.Flush, a0, b0, prof0, out int n0); Profile(DeckPairs.Median.Flush, a1, b1, prof1, out int n1);
+            for (int j = 0; j + 1 < Mathf.Min(n0, n1); j++) { float u0 = Mathf.Lerp(gA, gB, Mathf.Clamp01(profU[j])), u1 = Mathf.Lerp(gA, gB, Mathf.Clamp01(profU[j + 1])); bk.Up(prof0[j], prof1[j], prof1[j + 1], prof0[j + 1], new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0)); }
+            if (deck) con.Down(a0 + Vector3.down * dk, b0 + Vector3.down * dk, b1 + Vector3.down * dk, a1 + Vector3.down * dk, new Vector2(0f, v0), new Vector2(1f, v0), new Vector2(1f, v1), new Vector2(0f, v1));
+            int N = Mathf.Clamp(Mathf.CeilToInt(Vector3.Distance(0.5f * (a0 + b0), 0.5f * (a1 + b1)) / 0.12f), 1, 64); var P = new Vector3[4]; var Q = new Vector3[4]; bool have = false;
+            for (int i = 0; i <= N; i++)
+            {
+                float t = (float)i / N; Vector3 a = Vector3.Lerp(a0, a1, t), b = Vector3.Lerp(b0, b1, t); float w = new Vector2(b.x - a.x, b.z - a.z).magnitude; var m = 0.5f * (a + b) + org; float into = -DjPaintIn(new Vector2(m.x, m.z)), r = 0.5f * w; bool on = into >= 0f && w > 0.3f;
+                if (on)
+                {
+                    float ins = into < r ? r - Mathf.Sqrt(Mathf.Max(0f, r * r - (r - into) * (r - into))) : 0f, bat = Mathf.Min(RaisedBatterM, r - ins), up = RaisedCurbM * Mathf.Clamp01(into / RaisedBatterM); var d = (b - a) / w; d.y = 0f; var dn = Vector3.down * RoadsideRules.EdgeDropM;
+                    float ya(float x) => Mathf.Lerp(a.y, b.y, x / w); Vector3 At(float x, float y) { var p = a + d * x; p.y = ya(x) + y; return p; }
+                    Q[0] = At(ins, 0f) + dn; Q[1] = At(ins + bat, up); Q[2] = At(w - ins - bat, up); Q[3] = At(w - ins, 0f) + dn;
+                    if (have) for (int j = 0; j < 3; j++) DeckIsleQuad(con, P[j], Q[j], Q[j + 1], P[j + 1], org);
+                    (P, Q) = (Q, P);
+                }
+                have = on;
+            }
+        }
+
+        /// <summary>The tops at a joint: concrete, and all of a short island between a split and a deck.</summary>
+        static void DjTops(MsRun R)
+        {
+            if (R.joint == null) return;
+            for (int q = 0; q < R.n; q++)
+            {
+                if (!R.joint[q] || R.st[q] != MsIsland) continue; int a = q, b = q; while (a > 0 && R.st[a - 1] == MsIsland) a--; while (b < R.n - 1 && R.st[b + 1] == MsIsland) b++;
+                bool all = R.S[b] - R.S[a] <= DjSplitM && a > 0 && b < R.n - 1 && !R.wide[a - 1] && !R.wide[b + 1]; for (int i = a; i <= b; i++) if (all || Mathf.Abs(R.S[i] - R.S[q]) <= DjConcM) R.top[i] = MedianTopConcrete;
+                R.k[q] = Mathf.Min(R.k[q], (RaisedCurbM + RoadsideRules.EdgeDropM) / (CurbH + RoadsideRules.EdgeDropM));   // (down to the height of the strip on the deck)
+            }
+        }
+    }
+}

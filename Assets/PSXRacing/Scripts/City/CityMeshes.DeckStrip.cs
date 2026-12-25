@@ -32,11 +32,11 @@ namespace PSXRacing.City
         }
 
         /// <summary>The strip beside arc <paramref name="x"/> of X: both roads on the deck, at one level, apart, and nothing laid there yet.</summary>
-        static bool StripOpenAt(CityMap map, Trims t, UnionRun r, CityMap.Edge X, int side, int[] across, float x)
+        static bool StripOpenAt(CityMap map, Trims t, UnionRun r, CityMap.Edge X, int side, int[] across, float x, bool one = false)
         {
-            if (x < 0f || x > X.length || !X.ElevatedAt(x)) return false;
+            if (x < 0f || x > X.length || (!one && !X.ElevatedAt(x))) return false;
             var p = X.PointAt(x);
-            if (!FootOn(map, across, p, 0.5f, out var Y, out float y, out float d) || Y == X || !Y.ElevatedAt(y)) return false;
+            if (!FootOn(map, across, p, 0.5f, out var Y, out float y, out float d) || Y == X || (one ? !X.ElevatedAt(x) && !Y.ElevatedAt(y) : !Y.ElevatedAt(y))) return false;
             if (SideToward(X, x, Y.PointAt(y)) != side || Mathf.Abs(X.YAt(x) - Y.YAt(y)) > UnionSplitDyM) return false;
             LineModel.Extents(X, x, out float xm, out float xp); LineModel.Extents(Y, y, out float ym, out float yp);
             float gap = d - (side > 0 ? xp : xm) - (SideToward(Y, y, p) > 0 ? yp : ym);
@@ -51,14 +51,14 @@ namespace PSXRacing.City
         }
 
         /// <summary>How far on from arc s the strip stays open, to the centimetre, at most <paramref name="max"/>.</summary>
-        static float StripReach(CityMap map, Trims t, UnionRun r, CityMap.Edge X, int side, int[] across, float s, int dir, float max)
+        static float StripReach(CityMap map, Trims t, UnionRun r, CityMap.Edge X, int side, int[] across, float s, int dir, float max, bool one = false)
         {
             const float step = 0.25f; float at = s, end = dir > 0 ? X.length : 0f;
             for (float d = step; d <= max + 1e-3f; d += step)
             {
                 float x = s + dir * d; bool last = (end - x) * dir <= 0f; if (last) x = end;
-                if (StripOpenAt(map, t, r, X, side, across, Mathf.Clamp(x - dir * 0.01f, 0f, X.length))) { at = x; if (last) break; continue; }
-                float lo = at, hi = x; for (int k = 0; k < 6; k++) { float m = 0.5f * (lo + hi); if (StripOpenAt(map, t, r, X, side, across, m)) lo = m; else hi = m; }
+                if (StripOpenAt(map, t, r, X, side, across, Mathf.Clamp(x - dir * 0.01f, 0f, X.length), one)) { at = x; if (last) break; continue; }
+                float lo = at, hi = x; for (int k = 0; k < 6; k++) { float m = 0.5f * (lo + hi); if (StripOpenAt(map, t, r, X, side, across, m, one)) lo = m; else hi = m; }
                 at = lo; break;
             }
             return at;
@@ -75,7 +75,9 @@ namespace PSXRacing.City
                     var X = E[r.edge]; int dir = end == 0 ? -1 : 1; float s = Mathf.Clamp(end == 0 ? r.s0 : r.s1, 0f, X.length);
                     if (!X.ElevatedAt(Mathf.Clamp(s - dir * 0.3f, 0f, X.length))) continue;
                     var across = WithContinuations(map, t, r.across);
-                    float reach = StripReach(map, t, r, X, r.side, across, s, dir, DeckStripMaxM), went = Mathf.Abs(reach - s);
+                    float reach = StripReach(map, t, r, X, r.side, across, s, dir, DeckStripMaxM);
+                    if (DeckJointOn && r.median == DeckPairs.Median.Raised) { float on = StripReach(map, t, r, X, r.side, across, reach, dir, DjSkewM, true); if (Mathf.Abs(on - reach) > 0.3f) { reach = on; r.skew = true; } }   // (MEDIANS-144) beside the longer of two decks
+                    float went = Mathf.Abs(reach - s);
                     if (r.median == DeckPairs.Median.Flush && went < DeckStripFlushM) continue;   // (a painted strip: only a real slot, South Boulevard's 10 m; a gore lies in the short ones)
                     if (went > 0.05f)
                     {

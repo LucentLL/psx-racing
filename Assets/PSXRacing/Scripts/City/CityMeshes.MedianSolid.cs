@@ -206,7 +206,7 @@ namespace PSXRacing.City
         sealed class MsRun
         {
             public List<Vector3[]> gores; public List<int> goreE;   // (the wedge in front of the node a divided street parts at: MsSplitGore)
-            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan, own; public byte[] st, top; public bool[] wide, keep, meet, seam; public bool sub;   // (meet: here the junction's own corner builders lay the land: MsRead)
+            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan, own; public byte[] st, top; public bool[] wide, keep, meet, seam, joint; public bool sub;   // (meet: here the junction's own corner builders lay the land: MsRead)
              public int inner;   // (inner: which side is a track's bed, 1 = A, 2 = B)
             public byte[] pk, pd, track; public float[] pa, pb;   // (the median plan's word: CityMeshes.MedianPlan.cs)
             public float[] t0, t1, h0, h1; public bool[] bed; public List<MsCap> caps;   // a track's bed in it: from t0 to t1, the stone's top at either side
@@ -490,6 +490,7 @@ namespace PSXRacing.City
             if (R.meet != null) for (int i = 0; i < n;) { if (!R.meet[i]) { i++; continue; } int a = i; while (i < n && R.meet[i]) i++; bool Isl(int j) => j < 0 || j >= n || R.st[j] == MsIsland || (r2 != null && r2[j] == MsIsland); if (Isl(a - 1) || Isl(i)) continue; for (int j = a; j < i; j++) { R.meet[j] = false; R.st[j] = MsOpen; } }
             // (a metre or two of a junction's row between two stretches of wide land is land as well: a paved strip lay across the grass there)
             for (int i = 0; i < n;) { if (R.st[i] != MsOpen) { i++; continue; } int a = i; while (i < n && R.st[i] == MsOpen) i++; bool Land(int j) => j >= 0 && j < n && R.st[j] == MsNone && (R.wide[j] || MsMeets(R, j) || (r2 != null && r2[j] != 0)); if (i - a <= 4 && Land(a - 1) && Land(i)) for (int j = a; j < i; j++) { R.st[j] = MsNone; R.wide[j] = true; } }
+            if (DeckJointOn) { DjReach(map, trims, R, why); any |= R.joint != null; }   // (MEDIANS-144) on over the last metres to a bridge's joint: CityMeshes.DeckJoint.cs
             if (!any && why == null) return; if (gp != null && r2 == null) { MsBeside(map, trims, R, gp); if (why != null) MsSay(R, why); return; }
             if (gp != null) for (int i = 0; i < n; i++) if (gp[i] != null) R.st[i] = MsOpen;
             R.track = r2; MsPlan(map, R, false); MsShape(map, R); MsRoundEnds(map, trims, R); MsSplitGore(map, R, 1); MsSplitGore(map, R, -1);
@@ -549,7 +550,7 @@ namespace PSXRacing.City
             }
             for (int id = 0; id < runs; id++)
             {
-                var Q = new MsRun { seam = R.seam, c = R.c, i0 = R.i0, n = n, S = R.S, s = R.s, D = R.D, yP = R.yP, yQ = R.yQ, P = R.P, N = R.N, e = R.e, tw = R.tw, fan = R.fan, own = R.own, ts = R.ts, ra = (float[])R.ra.Clone(), rb = (float[])R.rb.Clone(), ya = (float[])R.ya.Clone(), yb = (float[])R.yb.Clone(), eA = new float[n], eB = new float[n], k = new float[n], st = new byte[n], top = new byte[n], wide = R.wide, keep = new bool[n] };
+                var Q = new MsRun { seam = R.seam, joint = R.joint, c = R.c, i0 = R.i0, n = n, S = R.S, s = R.s, D = R.D, yP = R.yP, yQ = R.yQ, P = R.P, N = R.N, e = R.e, tw = R.tw, fan = R.fan, own = R.own, ts = R.ts, ra = (float[])R.ra.Clone(), rb = (float[])R.rb.Clone(), ya = (float[])R.ya.Clone(), yb = (float[])R.yb.Clone(), eA = new float[n], eB = new float[n], k = new float[n], st = new byte[n], top = new byte[n], wide = R.wide, keep = new bool[n] };
                 for (int i = 0; i < n; i++) { int q = run[i] == null ? -1 : run[i].IndexOf(id); if (q < 0) continue; var g = gp[i][q]; Q.st[i] = R.st[i]; Q.ra[i] = g.x; Q.rb[i] = g.y; Q.ya[i] = g.z; Q.yb[i] = g.w; }
                 // (where the lane's blunt end parts one strip in two, or two run together: the row before belongs to both, or a metre stays unlaid)
                 for (int i = 0; i < n; i++)
@@ -681,6 +682,7 @@ namespace PSXRacing.City
                 for (int j = a; j <= b; j++) { int q = j; while (q <= b && R.top[q] == R.top[a]) q++; if (q <= b && q - a < 8) for (int m = a; m < q; m++) R.top[m] = R.top[q]; break; }
                 if (R.pk != null) MsPlanTop(map, R, a, b, openA, openB);
             }
+            DjTops(R);
             // the stations the solid is drawn with: every fourth, and every one where an edge, a height or the dress changes
             for (int i = 0; i < n; i++)
             {
@@ -802,7 +804,7 @@ namespace PSXRacing.City
 
         /// <summary>Does the island end in a nose here? Not where it only goes on wider, and not where a grass median without a kerb runs up to a
         /// bridge: the ground goes on there.</summary>
-        static bool MsRounded(MsRun R, int i, int d) { int j = i + d; return j >= 0 && j < R.n && !R.wide[j] && !MsMeets(R, j) && !(R.st[j] == MsNone && R.k[i] <= 0f); }
+        static bool MsRounded(MsRun R, int i, int d) { int j = i + d; return !MsJoint(R, i) && j >= 0 && j < R.n && !R.wide[j] && !MsMeets(R, j) && !(R.st[j] == MsNone && R.k[i] <= 0f); }
 
         static void MsLay(CityMap map, Trims trims, TileMeshes tm, MsRun R, Vector2 min, Vector2 max)
         {
@@ -836,8 +838,8 @@ namespace PSXRacing.City
             {
                 bool drew = false;
                 for (int j = r0; j + 1 < r1; j++) { var p = msRow[j]; var q = msRow[j + 1]; if (!Mine(0.25f * (p.a0 + p.b0 + q.a0 + q.b0))) continue; drew = true; MsSpan(p, q, o, sheet); MsIslandM += Mathf.Abs(q.S - p.S); }
-                if (Mine(0.5f * (msRow[r0].a0 + msRow[r0].b0))) { MsIslands++; if (msRow[r0].nose || MsMeets(R, a - 1)) MsEnd(msRow[r0], msRow[r0 + 1], o); }
-                if ((msRow[r1 - 1].nose || MsMeets(R, b + 1)) && Mine(0.5f * (msRow[r1 - 1].a0 + msRow[r1 - 1].b0))) MsEnd(msRow[r1 - 1], msRow[r1 - 2], o);
+                if (Mine(0.5f * (msRow[r0].a0 + msRow[r0].b0))) { MsIslands++; if (msRow[r0].nose || MsMeets(R, a - 1) || MsJoint(R, a)) MsEnd(msRow[r0], msRow[r0 + 1], o); }
+                if ((msRow[r1 - 1].nose || MsMeets(R, b + 1) || MsJoint(R, b)) && Mine(0.5f * (msRow[r1 - 1].a0 + msRow[r1 - 1].b0))) MsEnd(msRow[r1 - 1], msRow[r1 - 2], o);
                 if (drew) MsPlants(map, R, a, b, min, max, o);
             }
             if (R.gores != null) for (int i = 0; i < R.gores.Count; i++)
@@ -916,7 +918,7 @@ namespace PSXRacing.City
             {
                 float off = ring == 0 ? 0f : ring == 1 ? CurbFaceOut : CurbNoseOut, S1 = S, ins = off; if (nose != 0) { float q = Mathf.Max(0.02f, r - off); S1 = S + nose * (r - q * c); ins = r - q * s; }
                 // between the two stations round S1
-                float x = Mathf.Clamp(S1 - R.S[0], 0f, R.n - 1); int i = Mathf.Clamp(Mathf.FloorToInt(x), a, Mathf.Max(a, b - 1)); int j = Mathf.Min(i + 1, b); float t = R.S[j] > R.S[i] ? Mathf.Clamp01((S1 - R.S[i]) / (R.S[j] - R.S[i])) : 0f;
+                float x = Mathf.Clamp(S1 - (DeckJointOn ? R.i0 : R.S[0]), 0f, R.n - 1); int i = Mathf.Clamp(Mathf.FloorToInt(x), a, Mathf.Max(a, b - 1)); int j = Mathf.Min(i + 1, b); float t = R.S[j] > R.S[i] ? Mathf.Clamp01((S1 - R.S[i]) / (R.S[j] - R.S[i])) : 0f;
                 Vector3 A = Vector3.Lerp(R.V(i, R.eA[i], 0f), R.V(j, R.eA[j], 0f), t), B = Vector3.Lerp(R.V(i, R.eB[i], 0f), R.V(j, R.eB[j], 0f), t); float w = Mathf.Max(0.1f, new Vector2(B.x - A.x, B.z - A.z).magnitude), k = Mathf.Lerp(R.k[i], R.k[j], t);
                 ins = Mathf.Min(ins, 0.49f * w); float up = ring == 0 ? -RoadsideRules.EdgeDropM : Mathf.Lerp(-RoadsideRules.EdgeDropM, ring == 1 ? CurbFaceH : CurbH, k); var pa = Vector3.Lerp(A, B, ins / w); var pb = Vector3.Lerp(B, A, ins / w); pa.y += up; pb.y += up;
                 if (ring == 0) { row.a0 = pa; row.b0 = pb; row.k = k; row.i = t < 0.5f ? i : j; row.top = R.top[i]; if (nose == 0) { row.a = Vector3.LerpUnclamped(A, B, -0.10f / w); row.b = Vector3.LerpUnclamped(B, A, -0.10f / w); row.a.y = A.y - 0.05f; row.b.y = B.y - 0.05f; } else { row.a = pa; row.b = pb; row.a.y -= 0.025f; row.b.y -= 0.025f; } }

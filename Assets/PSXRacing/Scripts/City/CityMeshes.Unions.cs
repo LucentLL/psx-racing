@@ -136,6 +136,8 @@ namespace PSXRacing.City
             public int pair;
             /// <summary>Over an approach, on the ground (C21).</summary>
             public bool approach;
+            /// <summary>(MEDIANS-144) Runs on beside the longer of two decks: its part over the ground is a deck's island too.</summary>
+            public bool skew;
             /// <summary>Nothing carries the median on past s0 / s1: the end
             /// is closed (an end face and rail on a deck, a curb or cap on the
             /// ground).</summary>
@@ -1563,12 +1565,14 @@ namespace PSXRacing.City
             // flush strip: no isolated block between two roads
             bool solid = UnionDrawsSolid(run);
             var shape = solid && !(deck && DeckListed(e, run, deckBare)) ? run.median : DeckPairs.Median.Flush;
-            bool isle = deck && shape == DeckPairs.Median.Raised && DeckMedianOn;
+            bool isle = (deck || run.skew) && shape == DeckPairs.Median.Raised && DeckMedianOn;
             for (int k = 0; k < pieces; k++)
             {
                 if (!uOk[k] || !uOk[k + 1]) continue;
                 if (deck && PlateFloors(uA[k] + org, uB[k] + org, uA[k + 1] + org, uB[k + 1] + org)) continue;   // (PC143) the plate's floor lies there
                 bool stand = uOut[k] && uOut[k + 1];
+                // (MEDIANS-144) a stretch of the deck the photo shows with paint only: its flush strip, and the island's round end on this piece
+                if (isle && stand && DjPainted(uA[k], uB[k], uA[k + 1], uB[k + 1], org)) { DjPiece(bk, con, uA[k], uB[k], uA[k + 1], uB[k + 1], uV[k], uV[k + 1], gA, gB, org, dk, deck); continue; }
                 Profile(stand ? shape : DeckPairs.Median.Flush, uA[k], uB[k], prof0, out int n0);
                 Profile(stand ? shape : DeckPairs.Median.Flush, uA[k + 1], uB[k + 1], prof1, out int n1);
                 if (n0 != n1) { Profile(DeckPairs.Median.Flush, uA[k], uB[k], prof0, out n0); Profile(DeckPairs.Median.Flush, uA[k + 1], uB[k + 1], prof1, out n1); }
