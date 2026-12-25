@@ -88,6 +88,9 @@ namespace PSXRacing
         /// <summary>What the retire line is held against (a planted hit has no pushes: its delta-V).</summary>
         public static float Lost(Incident inc) => inc.lost >= 0f ? inc.lost : inc.dv;
         static bool AtTheLine(Incident inc) => RealStopOn ? Lost(inc) >= FailMps : inc.dv >= FailMps || inc.closing >= FailMps;
+        /// <summary>The band the knuckle and the subframe are held against: with the row on, that of the speed really lost, by the same
+        /// table (coordinator, 12-25: a broken front end is a real reason to stop, but by the same measure; thresholds and odds as they were).</summary>
+        static int DieBand(Incident inc) => RealStopOn && inc.lost >= 0f ? DamageModel.Band(inc.zone, inc.lost, default, inc.narrow, inc.glancing, inc.barGone) : inc.band;
         public const float KnuckleP = 0.20f, SubframeP = 0.50f;
         /// <summary>The FAIL rolls on the water die: hits never read it.</summary>
         public const int FailDie = 11;
@@ -109,8 +112,8 @@ namespace PSXRacing
             if (inc.kind == DamageModel.KRoll && inc.band >= 3) return FailRoof;
             if (inc.kind != DamageModel.KHit) return FailNone;
             float die = inc.draws != null && inc.draws.Length > FailDie ? inc.draws[FailDie] : 1f;
-            if (inc.zone == DamageModel.ZCorner && inc.band >= 4 && die < KnuckleP) return FailKnuckle;
-            if (inc.zone == DamageModel.ZFront && inc.band >= 5 && die < SubframeP) return FailSubframe;
+            if (inc.zone == DamageModel.ZCorner && DieBand(inc) >= 4 && die < KnuckleP) return FailKnuckle;
+            if (inc.zone == DamageModel.ZFront && DieBand(inc) >= 5 && die < SubframeP) return FailSubframe;
             return FailNone;
         }
 

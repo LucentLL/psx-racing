@@ -288,7 +288,7 @@ namespace PSXRacing.EditorTools
         }
 
         // ================= the real stop =================
-        struct Row { public string what, before, after, chance; public float mph, deg, lost, dv, closing, v1; }
+        struct Row { public string what, before, after; public float mph, deg, lost, dv, closing, v1, sub0, sub1, knu0, knu1; }
 
         IEnumerator One(string what, float mph, float deg, System.Action<Vector3> build, List<Row> table, bool rowOn = false)
         {
@@ -308,12 +308,24 @@ namespace PSXRacing.EditorTools
             r.lost = most0; r.v1 = rb.linearVelocity.magnitude;
             var hits = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit).ToList() : new List<Incident>();
             foreach (var i in hits) { r.dv = Mathf.Max(r.dv, i.dv); r.closing = Mathf.Max(r.closing, i.closing); }
-            DamageRules.RealStopOn = false; r.before = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on";
-            DamageRules.RealStopOn = true; r.after = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on";
-            r.chance = hits.Any(i => i.zone == DamageModel.ZFront && i.band >= 5) ? "1 in 2 by the subframe" : hits.Any(i => i.zone == DamageModel.ZCorner && i.band >= 4) ? "1 in 5 by a wheel" : "-";
+            DamageRules.RealStopOn = false; r.before = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on"; Odds(hits, out r.sub0, out r.knu0);
+            DamageRules.RealStopOn = true; r.after = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on"; Odds(hits, out r.sub1, out r.knu1);
             table.Add(r);
             for (int i = n0; i < props.Count; i++) if (props[i] != null) Destroy(props[i]);
             yield return null;
+        }
+
+        /// <summary>Of 100 such hits, how many end it by the subframe and by the knuckle (each hit in the ledger rolls its own die).</summary>
+        static void Odds(List<Incident> hits, out float sub, out float knu)
+        {
+            float s = 1f, k = 1f;
+            foreach (var i in hits)
+            {
+                var was = i.draws; var d = High(); d[DamageRules.FailDie] = 0f; i.draws = d;
+                int f = DamageRules.FailOf(i); i.draws = was;
+                if (f == DamageRules.FailSubframe) s *= 1f - DamageRules.SubframeP; else if (f == DamageRules.FailKnuckle) k *= 1f - DamageRules.KnuckleP;
+            }
+            sub = 100f * (1f - s); knu = 100f * (1f - k);
         }
 
         /// <summary>A wall along the road (its face at x = 0 of the object, towards -x): smooth, or rough like the rock faces.</summary>
@@ -368,10 +380,11 @@ namespace PSXRacing.EditorTools
                                     post.size = new Vector3(0.16f, 0.8f, 0.15f); post.sharedMaterial = slick;      // (6 cm proud of the rail)
                                 }
                         }, T);
-            Note("hit                                       | mph | deg | lost (mph) | delta-V | closing | after (mph) | before  | after   | other ends");
+            Note("hit                                       | mph | deg | lost (mph) | delta-V | closing | after (mph) | stop: before | after   | subframe per 100: before | after | knuckle per 100: before | after");
             foreach (var r in T)
-                Note($"{r.what,-41} | {r.mph,3:0} | {r.deg,3:0} | {r.lost,4:0.0} ({r.lost / Mph,3:0}) | {r.dv,7:0.0} | {r.closing,7:0.0} | {r.v1 / Mph,11:0} | {r.before,-7} | {r.after,-7} | {r.chance}");
+                Note($"{r.what,-41} | {r.mph,3:0} | {r.deg,3:0} | {r.lost,4:0.0} ({r.lost / Mph,3:0}) | {r.dv,7:0.0} | {r.closing,7:0.0} | {r.v1 / Mph,11:0} | {r.before,-12} | {r.after,-7} | {r.sub0,24:0} | {r.sub1,5:0} | {r.knu0,23:0} | {r.knu1,5:0}");
             Check(T.Where(r => (r.what == "square, wall" || r.what == "square, tree") && r.mph >= 40f).All(r => r.after == "ENDS"), "no square hit into a wall or a tree at 40 mph or more slips through");
+            Check(T.Where(r => r.what.StartsWith("head-on") && r.mph >= 40f).All(r => r.after == "ENDS"), "nor another car coming at us, both at 40 mph or more");
             Check(T.All(r => r.after == "goes on" || r.before == "ENDS"), "the new rule ends no race that the old one did not");
 
             // the dents: the same hit with the row OFF and ON

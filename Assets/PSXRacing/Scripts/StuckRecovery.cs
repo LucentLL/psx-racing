@@ -314,7 +314,7 @@ namespace PSXRacing
             }
             if (gone && !strict)
             {
-                DriveSession.Respawn(car, "the timer, lost off the road");
+                DriveSession.Respawn(car, transform.position.y < floorY ? "fell out of the world" : underFor > 0f || UnderWater(SeaDepthM) ? "under water" : "fell below the road");   // (no timer: at once)
                 strandedBy = StrandNone;
                 stuckTimer = 0f;
                 Prompt = null;

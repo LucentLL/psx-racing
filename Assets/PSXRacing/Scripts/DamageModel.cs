@@ -502,6 +502,8 @@ namespace PSXRacing
         public float dv, closing, t0, tLast;
         /// <summary>12-25 (DamageRules.RealStopOn): the most speed the car lost within 0.3 s while this hit was on, every push counted (CarHits); -1: not measured.</summary>
         public float lost = -1f;
+        /// <summary>A bar crushed by an earlier hit stood behind it (its band was read with BarCrushMult).</summary>
+        public bool barGone;
         public Vector3 pos;
         public bool narrow, glancing, running, reported;
         public string what = "";
@@ -869,8 +871,11 @@ namespace PSXRacing
             else if (inc.kind == DamageModel.KDrop) band = DamageModel.DropBand(inc.dv);
             else if (inc.kind == DamageModel.KRoll) band = DamageModel.RollBand(inc.dv, inc.quarters);
             else if (inc.kind == DamageModel.KWater) band = 1;
-            else band = DamageModel.Band(inc.zone, inc.dv, bumper, inc.narrow, inc.glancing,
-                                         inc.zone == DamageModel.ZFront || inc.zone == DamageModel.ZRear ? barCrushed[inc.zone] && !BarThisIncident(inc) : false);
+            else
+            {
+                inc.barGone = (inc.zone == DamageModel.ZFront || inc.zone == DamageModel.ZRear) && barCrushed[inc.zone] && !BarThisIncident(inc);
+                band = DamageModel.Band(inc.zone, inc.dv, bumper, inc.narrow, inc.glancing, inc.barGone);
+            }
             if (band < inc.band) band = inc.band;
             inc.band = band;
             if (Banks && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State))

@@ -135,7 +135,13 @@ namespace PSXRacing.EditorTools
             Check(DamageRules.FailOf(brushed) == DamageRules.FailNone && DamageRules.FailOf(spread) == DamageRules.FailHit &&
                   DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 41.2f, 41.2f, 0.9f)) == DamageRules.FailHit,
                   "ONLY A REAL STOP: 79 mph of closing that took 25 mph (the owner's PC142 race) goes on; 38 mph lost over several steps ends it; the tree ends it");
+            var front = DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 12f, 16f, 0.3f); var wheel = DmgFailInc(DamageModel.KHit, DamageModel.ZCorner, 4, 9f, 14f, 0.1f);
+            int FrontAt(float lost) { front.lost = lost; return DamageRules.FailOf(front); }
+            int WheelAt(float lost) { wheel.lost = lost; return DamageRules.FailOf(wheel); }
+            Check(FrontAt(9.9f) == DamageRules.FailNone && FrontAt(10.1f) == DamageRules.FailSubframe && WheelAt(7.9f) == DamageRules.FailNone && WheelAt(8.1f) == DamageRules.FailKnuckle,
+                  "  the subframe and the knuckle by the same measure: from 10 and 8 m/s really lost, the odds as they were");
             DamageRules.RealStopOn = false;
+            Check(FrontAt(9.9f) == DamageRules.FailSubframe && WheelAt(7.9f) == DamageRules.FailKnuckle, "  switched off: by the pulse's band, as in PC143");
             Check(DamageRules.FailOf(brushed) == DamageRules.FailHit, "  switched off: the closing speed alone ends it, as in PC143");
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZSide, 4, 9f, 17.5f, 0.9f)) == DamageRules.FailHit,
                   "17.5 m/s closing at the AI's retire line (delta-V capped lower by the other car's mass): FAIL");
