@@ -14,12 +14,12 @@ namespace PSXRacing.City
     ///   ISLAND  where the roads also meet at a node within GoreReach the painted gore of that node took the strip, from both ends of
     ///           the bridge (Blair Road: two gores within 5 mm of each other over 74 m, and no median). A raised median or a Jersey
     ///           between two roads on one deck stands before a gore.
-    /// PSX_CITY_DECKSTRIP=1 on.
+    /// PSX_CITY_DECKSTRIP=1 on (off until the last recount of the bridges is in).
     /// </summary>
     public static partial class CityMeshes
     {
         public static bool DeckStripOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKSTRIP") == "1";
-        const float DeckStripMaxM = 80f, DeckStripGapMaxM = 9f, DeckStripGapMinM = 0.25f;
+        const float DeckStripMaxM = 80f, DeckStripGapMaxM = 9f, DeckStripGapMinM = 0.25f, DeckStripFlushM = 4f;
         static int deckStripEnds, deckStripCuts, deckStripDrops; static float deckStripM;
         static string DeckStripReport() => DeckStripOn ? $"; bridge strips: {deckStripEnds} ends on to the joint ({deckStripM:0} m), {deckStripCuts} cut and {deckStripDrops} dropped where another lies" : "";
 
@@ -68,7 +68,7 @@ namespace PSXRacing.City
         {
             var E = map.edges; var add = new List<(UnionRun r, CityMap.Edge X, int side, int[] across, float a, float b)>();
             var owners = new List<UnionRun>();
-            foreach (var l in t.unions) if (l != null) foreach (var r in l) if (r.owner && r.median == DeckPairs.Median.Raised && r.pair >= 0 && r.across != null) owners.Add(r);
+            foreach (var l in t.unions) if (l != null) foreach (var r in l) if (r.owner && (r.median == DeckPairs.Median.Raised || r.median == DeckPairs.Median.Flush) && r.pair >= 0 && r.across != null) owners.Add(r);
             foreach (var r in owners)
                 for (int end = 0; end < 2; end++)
                 {
@@ -76,6 +76,7 @@ namespace PSXRacing.City
                     if (!X.ElevatedAt(Mathf.Clamp(s - dir * 0.3f, 0f, X.length))) continue;
                     var across = WithContinuations(map, t, r.across);
                     float reach = StripReach(map, t, r, X, r.side, across, s, dir, DeckStripMaxM), went = Mathf.Abs(reach - s);
+                    if (r.median == DeckPairs.Median.Flush && went < DeckStripFlushM) continue;   // (a painted strip: only a real slot, South Boulevard's 10 m; a gore lies in the short ones)
                     if (went > 0.05f)
                     {
                         r.across = across; if (end == 0) r.s0 = reach; else r.s1 = reach;

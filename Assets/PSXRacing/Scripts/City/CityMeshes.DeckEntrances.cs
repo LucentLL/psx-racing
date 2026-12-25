@@ -9,11 +9,11 @@ namespace PSXRacing.City
     /// after the planting: nothing told a lamp or a tree that a car turns in there. Each such entrance has its lane kept clear here,
     /// 4.1 m either side of the door's middle from the wall to the curb: a lamp looks for the next free place along its street
     /// (TryLamp), a tree is not planted. A signal pole and a power pole stay where they are (two entrances).
-    /// PSX_CITY_DECKENTRY=1 on.
+    /// On; PSX_CITY_DECKENTRY=0: as before.
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool DeckEntryOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKENTRY") == "1";
+        public static bool DeckEntryOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKENTRY") != "0";
         const float DeckEntryHalfM = 4.1f;
         /// <summary>The door's middle on the wall (x, z), metres from the wall to the curb.</summary>
         static readonly float[] deckEntryAt =

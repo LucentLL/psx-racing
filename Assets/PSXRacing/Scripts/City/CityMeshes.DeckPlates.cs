@@ -21,11 +21,11 @@ namespace PSXRacing.City
     ///   WALLS  the plate is pavement for the concrete gate (ConPaveAt): a wall with pavement or plate on
     ///          both sides is not built; a wall with open air outside stays;
     ///   RIM    an outline side marked 1 carries a parapet of its own.
-    /// The union strips and the gores that lie in it are the plate's floor too. PSX_CITY_DECKPLATE=1 on.
+    /// The union strips and the gores that lie in it are the plate's floor too. On; PSX_CITY_DECKPLATE=0: as before.
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool DeckPlateOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKPLATE") == "1";
+        public static bool DeckPlateOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKPLATE") != "0";
 
         /// <summary>name, level (m), "bare" = no floor of its own, only no wall in it; then x, z, 1 = a parapet from this corner to the next.</summary>
         const string DeckPlateTable = @"
