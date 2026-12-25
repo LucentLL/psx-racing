@@ -171,6 +171,7 @@ namespace PSXRacing.EditorTools
             City.LineEase.On = street || (one && a.Contains("L"));
             AIDriver.RejoinOn = street || (one && a.Contains("R"));
             CollisionResponder.RubOn = street || (one && a.Contains("D"));   // door to door
+            AIDriver.DropInOn = one && a.Contains("I");      // giving up a pass: a little slower than the car beside it, not to a stop
             AIDriver.KeepRightOn = one && a.Contains("K");   // right of an oncoming car, and a way out of nose to nose
             AIDriver.CarryOn = one && a.Contains("C");   // the ground that is not there yet (PSX_CITY_COURSE=0 and PSX_RACE_TILES=0 to see it)
             AIDriver.ErrorLookOn = one && a.Contains("M");   // the planned error only: never part of "street"
@@ -958,7 +959,7 @@ namespace PSXRacing.EditorTools
             RacePlayCheck.Note(TilesLine());
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
-            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIDriver.KeepRightOn ? "K" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(CollisionResponder.RubOn ? "D" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
+            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIDriver.KeepRightOn ? "K" : "")}{(AIDriver.DropInOn ? "I" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(CollisionResponder.RubOn ? "D" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
             RacePlayCheck.Summary(line);
         }
         float SideSum(int what)

@@ -1856,6 +1856,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "rivaldropin", group = LabGroup.Traffic, name = "RIVALS DROP IN WITHOUT STOPPING", when = LabWhen.Now, def = () => false,
+                look = "A rival giving up a pass slows a little below the car beside it and slips in behind. OFF: it brakes almost to a stop.",
+                env = new[] { "PSX_AI_DROPIN" }, members = new[] { "AIDriver.DropInOn" },
+            });
+            Register(new LabRow
+            {
                 id = "playerrejoin", group = LabGroup.Traffic, name = "YOUR RESET WAITS FOR A GAP", when = LabWhen.Now, def = () => false,
                 look = "Your own reset waits up to 2.5 s while a car is coming, so nobody runs into you. The screen says WAIT.",
                 env = new[] { "PSX_PLAYER_REJOIN" }, members = new[] { "AIDriver.PlayerRejoinOn" },

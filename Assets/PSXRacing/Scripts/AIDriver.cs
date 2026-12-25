@@ -2409,8 +2409,7 @@ namespace PSXRacing
                             if (lo.x > 0.5f && lo.x < 3.2f && Mathf.Abs(lo.z) < 5f) { squeezed = true; break; }
                         }
                     FilingIn = true;
-                    throttleLift = 1f;
-                    trafficBrake = Mathf.Max(trafficBrake, squeezed ? 0.5f : 0.25f);
+                    DropIn(squeezed ? 0.5f : 0.25f, ref throttleLift, ref trafficBrake);
                     FileInBand++;
                     Why("file in", throttleLift, trafficBrake);
                 }
@@ -3102,8 +3101,7 @@ namespace PSXRacing
                 // is the shorter way out of the other lane (the brake from there left it level for longer)
                 if (!(PassWindowOn && alongsideZ < -PassCarLenM * 0.5f))
                 {
-                    throttleLift = 1f;
-                    trafficBrake = Mathf.Max(trafficBrake, 0.9f);
+                    DropIn(0.9f, ref throttleLift, ref trafficBrake);
                     Why("abort", throttleLift, trafficBrake);
                 }
                 else Why("complete", 0f, 0f);
@@ -3124,8 +3122,7 @@ namespace PSXRacing
                             if (lo.x > 0.5f && lo.x < 4f && lo.z > -5f && lo.z < 6f &&
                                 car.forwardSpeed > DropBehindMinMps)
                             {
-                                throttleLift = 1f;
-                                trafficBrake = Mathf.Max(trafficBrake, 0.5f);
+                                DropIn(0.5f, ref throttleLift, ref trafficBrake);
                                 Why("abort", throttleLift, trafficBrake);
                             }
                         }

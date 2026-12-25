@@ -514,5 +514,81 @@ namespace PSXRacing
             Vector3 lo = transform.InverseTransformPoint(p.transform.position);
             return lo.z < -0.5f && lo.z > -(NosePlayerBehindM + 2f * CarHalfLenM) && Mathf.Abs(lo.x) < 3f;
         }
+
+        // ---- DROPPING IN WITHOUT STOPPING (airace2, 2026-12-25; "drivers slow") ----
+        /// <summary>
+        /// Out near or over the centre line with somebody oncoming within 130 m, a rival gives its place up and drops in behind the car
+        /// on its right. Three rules did that, all with the brake alone and no word on how slow is slow enough: they braked down to
+        /// the 14 km/h under which they are off, let go, and braked again for the next car coming by. Little Switzerland at MEDIUM:
+        /// 129 s of it in one race, 27 times from over 40 to under 25 km/h, once from 100 to 14 with the road ahead empty; and
+        /// whoever came behind stood too. To get in behind a car it takes to be a little slower than THAT car: 4 m/s, or 10 when the
+        /// oncoming one is there within <see cref="DropInSoonS"/>. With nobody on its right it only steers back in, and half past
+        /// that car and no slower it goes on, in front of it. In the last <see cref="DropInLastS"/> all the brake there is, as before.
+        /// </summary>
+        public static bool DropInOn = AIRoadGrip.Switch("PSX_AI_DROPIN", false);
+        /// <summary>For the harness: seconds these rules held back the brake.</summary>
+        public static float DropInSpared;
+        const float DropInSlowerMps = 4f, DropInSoonMps = 10f, DropInSoonS = 3.5f, DropInLastS = 1.5f, DropInPerMps = 0.2f, DropInFrontM = 2.4f;
+
+        void DropIn(float ask, ref float lift, ref float brake)
+        {
+            float l = 1f, b = ask;
+            var ts = TrafficSystem.Instance;
+            if (DropInOn && !OldRules && ts != null && !MeetsOncomingIn(ts, DropInLastS))
+            {
+                float v = Mathf.Max(car.forwardSpeed, 0f);
+                if (!BesideOnRight(v, out float z, out float theirs) || (z < -DropInFrontM && v > theirs - 1f)) l = b = 0f;
+                else
+                {
+                    float over = v - Mathf.Max(theirs - (MeetsOncomingIn(ts, DropInSoonS) ? DropInSoonMps : DropInSlowerMps), 0f);
+                    if (over <= 0f) l = b = 0f; else b = Mathf.Min(b, over * DropInPerMps);
+                }
+                if (b < ask) DropInSpared += Time.fixedDeltaTime;
+            }
+            lift = Mathf.Max(lift, l);
+            brake = Mathf.Max(brake, b);
+        }
+
+        /// <summary>The car level with this one on its right, the nearest to level: a racer, or traffic going our way (last tick's list
+        /// where the rule stands above it).</summary>
+        bool BesideOnRight(float v, out float z, out float theirs)
+        {
+            z = 0f; theirs = 0f; float best = float.PositiveInfinity;
+            var rm = RaceManager.Instance;
+            if (rm != null)
+                foreach (var o in rm.allCars)
+                {
+                    if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
+                    Vector3 lo = transform.InverseTransformPoint(o.transform.position);
+                    if (lo.x < 0.5f || lo.x > 4f || lo.z < -5f || lo.z > 6f || Mathf.Abs(lo.y) > 3f || Mathf.Abs(lo.z) >= best) continue;
+                    best = Mathf.Abs(lo.z); z = lo.z; theirs = o.forwardSpeed;
+                }
+            float at = Vector3.Dot(transform.position - path.GetPoint(nearestIdx), RightAt(nearestIdx));
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (o.oncoming || o.lat - at < 0.5f || o.lat - at > 4f || o.z < -5f || o.z > 6f || Mathf.Abs(o.z) >= best) continue;
+                best = Mathf.Abs(o.z); z = o.z; theirs = Mathf.Max(v - o.closing, 0f);
+            }
+            return best < 99f;
+        }
+
+        /// <summary>An oncoming car, moving or standing, met within this many seconds.</summary>
+        bool MeetsOncomingIn(TrafficSystem ts, float seconds)
+        {
+            var bodies = ts.Obstacles;
+            if (path == null || ts.ObstacleS.Count != bodies.Count) return true;   // not known: as before
+            float mine = Mathf.Max(car.forwardSpeed, 0f), total = path.TotalLength;
+            float myS = nearestIdx * path.spacing + Vector3.Dot(transform.position - path.GetPoint(nearestIdx), path.GetTangent(nearestIdx));
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                var rb = bodies[i];
+                if (rb == null || i >= ts.ObstacleDir.Count || ts.ObstacleDir[i] >= 0) continue;
+                float ahead = AheadOnRoad(ts, i, myS);
+                if (!path.HasEnds) { if (ahead > total * 0.5f) ahead -= total; else if (ahead < -total * 0.5f) ahead += total; }
+                if (ahead > -3f && ahead < (mine + new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude) * seconds + 4.6f) return true;
+            }
+            return false;
+        }
     }
 }

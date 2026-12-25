@@ -64,7 +64,7 @@ namespace PSXRacing.EditorTools
         const float LiftMinS = 0.33f, OffMinS = 0.1f, OffFromMps = 6f, AirMinS = 0.45f, ClearAheadM = 60f;
 
         /// <summary>(step8Ms in the report: what eight drivers cost a physics step, in the editor - compare rules, not games)</summary>
-        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; AIDriver.KeptRight = 0; AIDriver.NoseBackUps = 0; System.Array.Clear(AIDriver.DriveHist, 0, AIDriver.DriveHist.Length); }
+        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; AIDriver.KeptRight = 0; AIDriver.NoseBackUps = 0; AIDriver.DropInSpared = 0f; System.Array.Clear(AIDriver.DriveHist, 0, AIDriver.DriveHist.Length); }
 
         public void Tick()
         {
@@ -282,6 +282,7 @@ namespace PSXRacing.EditorTools
             }
             int home = 0; foreach (var c in rm.allCars) { var p = c != null && c != player ? rm.GetProgress(c) : null; if (p != null && p.finished) home++; }
             if (AIDriver.KeepRightOn) RacePlayCheck.Note($"  KEEP RIGHT FOR ONCOMING CARS: {AIDriver.KeptRight} oncoming cars met on the lane's own limit, {AIDriver.NoseBackUps} back-ups nose to nose");
+            if (AIDriver.DropInOn) RacePlayCheck.Note($"  DROP IN WITHOUT STOPPING: the brake held back for {AIDriver.DropInSpared:0} s");
             var inv = CultureInfo.InvariantCulture;
             return $"standS={sum.ToString("0", inv)} standN={n} standMaxS={longest.ToString("0.0", inv)} standHimS={him.ToString("0", inv)} home={home}";
         }
