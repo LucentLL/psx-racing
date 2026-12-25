@@ -9,7 +9,7 @@ using PSXRacing.LifeSim;
 namespace PSXRacing.Devices
 {
     /// <summary>
-    /// THE DESK AROUND THE HOME COMPUTER (LAB "pcroom", default OFF until the owner has seen it; desktop2-1224). In his slides 1
+    /// THE DESK AROUND THE HOME COMPUTER (LAB "pcroom", ON from PC143; desktop2-1224). In his slides 1
     /// and 2 of 2026-12-24 the monitor stands in a room, with notes stuck to it; ours stood in the dark. Here: a paneled
     /// wall with a poster, two small speakers, a city directory, camcorder tapes, and
     ///  - NOTES STUCK TO THE MONITOR, which are the player's own: the bills' day, the next race in the diary, what is known to
@@ -21,7 +21,7 @@ namespace PSXRacing.Devices
     public sealed class PcRoom
     {
         /// <summary>LAB row "pcroom" (live).</summary>
-        public static bool On = Environment.GetEnvironmentVariable("PSX_PCROOM") == "1";
+        public static bool On = Environment.GetEnvironmentVariable("PSX_PCROOM") != "0";
 
         /// <summary>Metres of room kept round the glass: the note's width beside it on a window of 1080 lines and more, less on a lower one.</summary>
         public static float MarginFor(int windowRows) => Mathf.Lerp(0.007f, 0.022f, Mathf.InverseLerp(700f, 1080f, windowRows));
