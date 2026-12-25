@@ -21,8 +21,10 @@ namespace PSXRacing.EditorTools
             Line("CARPARTS STAGE 4: the engine in the bay (STAND-IN engines and kit)");
             var anchor = new GameObject("CP_Test4");
             int keepOverride = CarPartsStandIn.Override;
+            bool keepOn = CarParts.On;
             try
             {
+                CarParts.On = true;
                 // ---- the library ------------------------------------------------
                 var cars = CarCatalog.All;
                 var byKey = new Dictionary<string, int>();
@@ -140,6 +142,7 @@ namespace PSXRacing.EditorTools
             {
                 CarEngineBay.NoReflect = false;
                 CarParts.ShutAllNow();
+                CarParts.On = keepOn;
                 CarPartsStandIn.Override = keepOverride;
                 CarPartsStandIn.Forget();
                 Object.DestroyImmediate(anchor);

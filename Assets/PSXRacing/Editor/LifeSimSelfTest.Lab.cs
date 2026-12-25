@@ -31,13 +31,13 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>How wide a menu row's text stands (MenuKit.Font, Small, bold), in the panel's units.</summary>
-        static float MenuWidth(string s)
+        static float MenuWidth(string s, int size = LifeSim.MenuKit.Small)
         {
             if (string.IsNullOrEmpty(s)) return 0f;
             var f = LifeSim.MenuKit.Font;
-            f.RequestCharactersInTexture(s, LifeSim.MenuKit.Small, FontStyle.Bold);
+            f.RequestCharactersInTexture(s, size, FontStyle.Bold);
             float w = 0f;
-            foreach (char c in s) if (f.GetCharacterInfo(c, out var ci, LifeSim.MenuKit.Small, FontStyle.Bold)) w += ci.advance;
+            foreach (char c in s) if (f.GetCharacterInfo(c, out var ci, size, FontStyle.Bold)) w += ci.advance;
             return w;
         }
 

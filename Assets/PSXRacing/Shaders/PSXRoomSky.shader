@@ -67,6 +67,7 @@ Shader "PSX/RoomSky"
                 {
                     float2 q = float2(frac(az - _StreetAt.x + 0.5) - 0.5, el);
                     q = float2(q.x * _StreetAt.y + 0.5, (q.y - _StreetAt.z) * _StreetAt.w);
+                    q.x = 1.0 - abs(1.0 - 2.0 * frac(q.x * 0.5));   // past its ends the street comes back mirrored
                     float4 s = tex2Dlod(_StreetTex, float4(saturate(q), 0, 0));
                     return float4(lerp(c, s.rgb * _StreetMul.rgb, s.a * step(q.y, 1.0)), 1);
                 }

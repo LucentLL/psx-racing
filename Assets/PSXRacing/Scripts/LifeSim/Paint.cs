@@ -207,7 +207,7 @@ namespace PSXRacing.LifeSim
             {
                 carId = car.id,
                 faultId = "",
-                label = "RESPRAY — " + LabelOf(def, skin),
+                label = "REPAINT — " + LabelOf(def, skin),
                 stat = "paint",
                 add = 0,
                 readyDay = s.day + ResprayDays,
@@ -216,7 +216,7 @@ namespace PSXRacing.LifeSim
                 paintSkin = mix ? PaintMix.SaveName(skin) : def.skinNames != null && skin < def.skinNames.Length
                     ? def.skinNames[skin] : "",
             });
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked a respray, " +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked a repaint, " +
                               LabelOf(def, skin).ToLowerInvariant() + " — " +
                               MenuKit.Money(price));
             LifeRules.DropOff(s, car, CarWhere.VenuePaint);
