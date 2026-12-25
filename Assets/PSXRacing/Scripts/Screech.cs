@@ -18,9 +18,9 @@ namespace PSXRacing
     {
         public const float OnsetStreet = 0.70f, OnsetSlick = 0.80f;
         public const float ScrubFrom = -36f, ScrubFull = -20f;
-        public const float SlideFrom = -21f, SlideFull = -12.5f, SlideAt = 7f;
-        public const float LockFrom = -21f, LockFull = -12f, LockAt = 16f;
-        public const float SpinFrom = -22f, SpinFull = -12.5f, SpinAt = 9f;
+        public const float SlideFrom = -23f, SlideFull = -13f, SlideAt = 7f;
+        public const float LockFrom = -20f, LockFull = -10.5f, LockAt = 16f;
+        public const float SpinFrom = -22f, SpinFull = -10f, SpinAt = 9f;
         /// <summary>A wet road keeps this much of it.</summary>
         public const float WetDb = -13f;
 
@@ -65,7 +65,7 @@ namespace PSXRacing
             float goes = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, 6.5f, speed));
             if (!t.hard) return s;
             float all = Lin(Mathf.Clamp(6f * Mathf.Log10(Mathf.Max(t.load, 0.05f)), -9f, 2f)
-                            + Mathf.Clamp(7f * Mathf.Log10(Mathf.Max(speed, 1f) / 20f), -5f, 2f) + WetDb * Mathf.Clamp01(t.wet));
+                            + Mathf.Clamp(7f * Mathf.Log10(Mathf.Max(t.spins ? Mathf.Max(speed, Mathf.Abs(t.along)) : speed, 1f) / 20f), -5f, 2f) + WetDb * Mathf.Clamp01(t.wet));
             float q = Mathf.Clamp01((t.use - onset) / (1f - onset));
             if (q > 0f)
             {

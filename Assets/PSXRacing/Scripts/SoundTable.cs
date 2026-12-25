@@ -32,9 +32,9 @@ namespace PSXRacing
         static readonly float[] Db =
         {
             //               COCKPIT  HOOD  BUMPER  ROOF   CLOSE  CHASE   TOP   WORLD (a replay's lens, on foot: by distance)
-            /* Engine  */      3.0f,  -2.0f, -2.0f, -2.0f,  0.5f, -1.0f, -2.0f,  0.0f,
-            /* Exhaust */      1.0f, -12.0f,-12.0f, -3.0f,  4.0f,  2.5f,  0.0f,  2.0f,
-            /* Intake  */      1.0f,   0.0f, -2.0f, -8.0f,-14.0f,-17.0f,-14.0f,  0.0f,
+            /* Engine  */      1.0f,  -1.5f, -1.5f, -1.5f, -0.5f, -1.0f, -1.5f,  0.0f,
+            /* Exhaust */      0.0f, -12.0f,-12.0f, -3.0f,  4.0f,  2.5f,  0.0f,  2.0f,
+            /* Intake  */      0.0f,   4.0f,  2.0f, -8.0f,-14.0f,-17.0f,-14.0f,  0.0f,
             /* Turbo   */     -2.0f,   1.0f,  0.0f, -2.0f, -1.0f, -3.0f, -3.0f,  0.0f,
             /* Screech */     -3.0f,  -3.0f,  1.0f, -3.0f,  0.0f, -2.0f, -3.0f,  0.0f,
             /* Roll    */     -1.0f,  -2.0f,  2.0f, -2.0f,  0.0f, -3.0f, -4.0f,  0.0f,
@@ -60,11 +60,11 @@ namespace PSXRacing
         static readonly float[] Gut =
         {
             //              1 STRIPPED  3 GLASS  4 PANELS
-            /* Engine  */       1.0f,     0.0f,    1.0f,
-            /* Exhaust */       5.0f,     0.0f,    2.0f,
-            /* Intake  */       2.0f,     0.0f,    1.0f,
+            /* Engine  */      -1.0f,     0.0f,    0.0f,
+            /* Exhaust */       5.0f,     0.0f,    1.0f,
+            /* Intake  */       1.0f,     0.0f,    0.5f,
             /* Turbo   */       4.0f,     0.0f,    2.0f,
-            /* Screech */       5.0f,     0.5f,    2.0f,
+            /* Screech */       3.0f,     0.5f,    1.0f,
             /* Roll    */       5.0f,     0.0f,    2.0f,
             /* Dirt    */       5.0f,     0.0f,    2.0f,
             /* Stones  */       6.0f,     0.0f,    2.0f,
@@ -102,10 +102,10 @@ namespace PSXRacing
 
         // ---- the rule of the road and the engine ----------------------------------------------------------------
         /// <summary>dB the road and the ground stay below engine and exhaust: with the foot down, and off the throttle.</summary>
-        public const float UnderThrottle = 9f, UnderCoast = 2f;
-        /// <summary>A level (LUFS, table included) held under the engine's.</summary>
-        public static float Under(float level, float engine, float throttle) =>
-            Mathf.Min(level, engine - Mathf.Lerp(UnderCoast, UnderThrottle, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.35f, throttle))));
+        public const float UnderThrottle = 11f, UnderCoast = 3f, UnderBare = 8f;
+        /// <summary>A level (LUFS, table included) held under the engine's (a gutted cabin lets it come closer).</summary>
+        public static float Under(float level, float engine, float throttle, int weight) =>
+            Mathf.Min(level, engine - Mathf.Lerp(UnderCoast, weight > 0 ? UnderBare : UnderThrottle, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.35f, throttle))));
 
         /// <summary>How loud a family's recordings are, LUFS: outside and in the seat (measured from the files, the mean of
         /// the takes with the foot down). With the volumes the engine plays them at this tells how loud it is now.</summary>

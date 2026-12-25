@@ -53,8 +53,8 @@ namespace PSXRacing
         public static float DirtLevel(float mps) => Mathf.Min(-20f + 16f * Mathf.Log10(Mathf.Max(mps, 0.3f) / 13.9f), -15f);
         // SOUND MIX 2 (12-25: "regular tire road noise and offroad sounds drowned out the engine and exhaust"): lower, and held
         // under the engine as it is now (SoundTable.Under)
-        public static float RoadLevel2(float mps) => Mathf.Min(-30f + 20f * Mathf.Log10(Mathf.Max(mps, 0.3f) / 27.8f), -21f);
-        public static float DirtLevel2(float mps) => Mathf.Min(-26f + 14f * Mathf.Log10(Mathf.Max(mps, 0.3f) / 13.9f), -19f);
+        public static float RoadLevel2(float mps) => Mathf.Min(-28f + 20f * Mathf.Log10(Mathf.Max(mps, 0.3f) / 27.8f), -19f);
+        public static float DirtLevel2(float mps) => Mathf.Min(-23.5f + 14f * Mathf.Log10(Mathf.Max(mps, 0.3f) / 13.9f), -17f);
         /// <summary>0 = the slow loop, 1 = the fast one: crossed between 45 and 120 km/h.</summary>
         public static float Fast(float mps) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(12.5f, 33f, mps));
         static float Lin(float db) => Mathf.Pow(10f, db * 0.05f);
@@ -134,9 +134,9 @@ namespace PSXRacing
             {
                 if (gBoom < 0.001f) return;
                 boom = Voice("roll_low", true); boom.spatialBlend = EngineAudio.CockpitBlend;
-                wBoom = boom.gameObject.AddComponent<AudioLowPassFilter>(); wBoom.cutoffFrequency = 170f; wBoom.lowpassResonanceQ = 1.4f;
+                wBoom = boom.gameObject.AddComponent<AudioLowPassFilter>(); wBoom.cutoffFrequency = 260f; wBoom.lowpassResonanceQ = 1.6f;
             }
-            Put(boom, Mathf.Min(1f, gBoom / Lin(LowIs) * 2.2f), Mathf.Clamp(0.45f + 0.2f * car.currentRPM / 2800f, 0.45f, 0.95f));
+            Put(boom, Mathf.Min(1f, gBoom / Lin(LowIs) * 4f), Mathf.Clamp(0.45f + 0.2f * car.currentRPM / 2800f, 0.45f, 0.95f));
             var wc = car.wheelContacts; float jolt = 0f, rest = Mathf.Max(200f, car.massKg * 2.45f);
             for (int i = 0; i < 4; i++) { if (wc[i].grounded && loadWas[i] > 0f) jolt = Mathf.Max(jolt, Mathf.Abs(wc[i].load - loadWas[i]) / rest); loadWas[i] = wc[i].load; }
             if (weight < 1 || !SoundTable.On || Time.time < shakeAt) return;
@@ -216,8 +216,8 @@ namespace PSXRacing
             if (table)
             {
                 float e = SoundTable.EngineNow;
-                roadDb = SoundTable.Under(RoadLevel2(v) + SoundTable.ToDb(SoundTable.Gain(SoundTable.Src.Roll)), e, foot);
-                dirtDb = SoundTable.Under(DirtLevel2(Mathf.Max(v, slide * 0.8f)) + 3f * Mathf.Clamp01(slide / 6f) + SoundTable.ToDb(SoundTable.Gain(SoundTable.Src.Dirt)), e, foot);
+                roadDb = SoundTable.Under(RoadLevel2(v) + SoundTable.ToDb(SoundTable.Gain(SoundTable.Src.Roll)), e, foot, SoundTable.Weight);
+                dirtDb = SoundTable.Under(DirtLevel2(Mathf.Max(v, slide * 0.8f)) + 3f * Mathf.Clamp01(slide / 6f) + SoundTable.ToDb(SoundTable.Gain(SoundTable.Src.Dirt)), e, foot, SoundTable.Weight);
             }
             float roadT = road == 0 ? 0f : Lin(roadDb) * Mathf.Sqrt(road * 0.25f) * soft * Mathf.Lerp(1f, 0.75f, wet) * mul;
             float dirtT = off == 0 ? 0f : Lin(dirtDb) * Mathf.Sqrt(off * 0.25f) * soft * mul;

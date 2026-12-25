@@ -31,6 +31,7 @@ namespace PSXRacing.EditorTools
                         var c = PackSounds.One(n);
                         Check(c != null && c.channels == 2 && c.length > 8f, n + " is there, long enough not to be heard turning", c != null ? c.length.ToString("0.0") + " s" : "none");
                     }
+                    foreach (var n in new[] { "scr_scrub", "scr_slide", "scr_lock", "scr_spin" }) Check(PackSounds.One(n) != null, n + " is there");
                     foreach (var n in new[] { "ui_move", "ui_click", "ui_back", "ui_no", "ui_money", "cooling" }) Check(PackSounds.One(n) != null, n + " is there");
                     foreach (var n in new[] { "thump", "stones", "wipe", "flap_open", "flap_shut" }) Check(PackSounds.Set(n).Length > 1, n + " has more than one take", PackSounds.Set(n).Length);
                     AudioClip was = null; bool twice = false;
@@ -50,7 +51,43 @@ namespace PSXRacing.EditorTools
             Check(RollAudio.Fast(8f) == 0f && RollAudio.Fast(40f) == 1f, "a town is the slow loop, a highway the fast one");
             foreach (var b in new[] { "BACK", "< BACK", "\u2190 BACK TO THE MAP", "CLOSE", "RESUME", "Cancel" }) Check(UiClick.IsBack(b), "\"" + b + "\" sounds like a way back");
             foreach (var b in new[] { "START", "BUY", "BACKFIRE KIT", "NOTES", "" }) Check(!UiClick.IsBack(b), "\"" + b + "\" does not");
+            TestSoundTable();
             TestPavedGround();
+        }
+
+        /// <summary>SOUND MIX 2 (12-25): what the owner heard wrong in PC141, as rules on the table, the tyres and the gutted cabin.</summary>
+        static void TestSoundTable()
+        {
+            Line("SOUND MIX 2: camera x sound (SoundTable), the tyre's voice by its slip (Screech)");
+            float L(SoundTable.Src s, SoundTable.Place p, int w = 0) => SoundTable.Level(s, p, w);
+            const SoundTable.Place seat = SoundTable.Place.Cockpit, close = SoundTable.Place.Close;
+            bool pipe = true, lever = true, outside = true;
+            for (var p = SoundTable.Place.Cockpit; p < SoundTable.Place.COUNT; p++)
+            {
+                pipe &= L(SoundTable.Src.Exhaust, p) <= L(SoundTable.Src.Exhaust, close);
+                lever &= p == seat || L(SoundTable.Src.Lever, p) <= L(SoundTable.Src.Lever, seat) - 10f;
+                for (var s = SoundTable.Src.Engine; s < SoundTable.Src.COUNT; s++) outside &= p == seat || L(s, p) == L(s, p, 4) && SoundTable.CutOff(s, p, 4) == SoundTable.Open;
+            }
+            Check(pipe && L(SoundTable.Src.Exhaust, SoundTable.Place.Hood) < L(SoundTable.Src.Exhaust, SoundTable.Place.Chase) - 6f, "the exhaust is loudest right behind the car, never from the hood");
+            Check(lever, "the handbrake's lever is a sound of the seat");
+            Check(L(SoundTable.Src.Screech, seat) < L(SoundTable.Src.Screech, close), "...and the slide it causes is louder outside");
+            Check(outside, "a gutted interior changes nothing outside the car");
+            Check(L(SoundTable.Src.Roll, seat, 1) >= L(SoundTable.Src.Roll, seat) + 3f && L(SoundTable.Src.Roll, seat, 2) == L(SoundTable.Src.Roll, seat, 1)
+                  && L(SoundTable.Src.Wind, seat, 3) > L(SoundTable.Src.Wind, seat, 2) && L(SoundTable.Src.Roll, seat, 4) > L(SoundTable.Src.Roll, seat, 3), "stripping it is the big step, wheels none, glass the wind, panels all of it");
+            Check(SoundTable.Under(-10f, -20f, 1f, 0) <= -28f && SoundTable.Under(-10f, -20f, 1f, 4) <= -28f && SoundTable.Under(-10f, -20f, 0f, 0) > SoundTable.Under(-10f, -20f, 1f, 0), "foot down: road and ground at least 8 dB under the engine; off it they come forward");
+            bool known = true; string which = "";
+            foreach (var s in CarCatalog.All) { var f = EngineVoiceLibrary.Resolve(s); if (f != EngineVoiceLibrary.DefaultFamily && SoundTable.TakesAre(f, false) == SoundTable.TakesAre("~", false)) { known = false; which = f; } }
+            Check(known, "every engine's loudness is known", which);
+
+            Screech.Tyre T(float use, float along = 0f, float across = 0f, bool spins = false, bool hard = true, float wet = 0f) => new Screech.Tyre { use = use, along = along, across = across, load = 1f, wet = wet, hard = hard, spins = spins };
+            float Of(Screech.Tyre t, float v = 25f, float turn = 1f) => Screech.Axle(t, t, v, turn, Screech.OnsetStreet).Sum;
+            Check(Of(T(0.5f)) == 0f, "cruising the tyres are silent");
+            Check(Of(T(0.8f)) > 0f && Of(T(0.8f)) < Of(T(0.95f)) && Of(T(0.95f)) < Of(T(1f, 0f, 2f)) && Of(T(1f, 0f, 2f)) < Of(T(1f, 0f, 7f)), "a corner: soft near the limit, louder at it, louder yet as it slides");
+            Check(Of(T(1f, 12f, 4f, false, false)) == 0f, "silent on grass and earth");
+            Check(Of(T(1f, 0f, 5f, false, true, 1f)) < 0.4f * Of(T(1f, 0f, 5f)), "far quieter in the wet");
+            var lk = Screech.Axle(T(1f, 15f), T(1f, 15f), 18f, 0f, 0.7f); var sp = Screech.Axle(T(1f, 9f, 0f, true), T(1f, 9f, 0f, true), 3f, 0f, 0.7f);
+            Check(lk.lockUp > 0.1f && lk.spin == 0f && lk.slide == 0f && sp.spin > 0.1f && sp.lockUp == 0f, "a locked wheel, a spinning one and a slide are three sounds");
+            Check(Mathf.Abs(Screech.Axle(T(1f, 0f, 3f), default, 25f, 1f, 0.7f).side + 1f) < 0.01f, "the tyre that slides is where it is heard");
         }
 
         // <paved>
