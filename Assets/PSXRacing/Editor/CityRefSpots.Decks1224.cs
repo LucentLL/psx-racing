@@ -25,6 +25,8 @@ namespace PSXRacing.EditorTools
                 var output = Object.FindFirstObjectByType<PSXCameraOutput>(); if (output != null) output.height = TexShotHeight;
                 TexturePrefs.Enhanced = true;
                 var world = Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); var sun = NightLookShots.FindSun(); var car = player.GetComponent<CarController>();
+                // (no car in these pictures: the paint shader's many forms need not be made for them)
+                foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
                 foreach (var spot in (System.Environment.GetEnvironmentVariable("PSX_DK_SPOTS") ?? "").Split(';'))
                 {
                     var q = spot.Split(' '); if (q.Length < 7) continue;
