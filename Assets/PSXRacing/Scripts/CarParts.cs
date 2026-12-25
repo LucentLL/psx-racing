@@ -34,10 +34,11 @@ namespace PSXRacing
     /// <see cref="DoorOpenSeconds"/> (the one door time the whole game uses),
     /// lids <see cref="LidOpenSeconds"/>, smoothstep in and out.
     ///
-    /// REFUSED this round: pop-up-lamp shells and a car wearing the lens
-    /// variant B (<see cref="Allowed(CarModelDef, MeshFilter)"/>).
+    /// REFUSED: a car wearing the lens variant B, and a pop-up-lamp shell
+    /// without an open body for both lamp poses (<see cref="Allowed(CarModelDef, MeshFilter)"/>;
+    /// the Type X v20 has them, 12-24).
     ///
-    /// LAB row "carparts" (<see cref="On"/>, PSX_CARPARTS=0 = the old game).
+    /// LAB row "carparts" (<see cref="On"/>, PSX_CARPARTS=1; off = the old game).
     /// </summary>
     public partial class CarParts : MonoBehaviour
     {
@@ -58,8 +59,9 @@ namespace PSXRacing
         public const int All = 63;
 
         /// <summary>LAB "carparts" (OPEN HOOD, TRUNK AND DOORS). Off = today's
-        /// game: nothing opens, every open part is shut at once.</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CARPARTS") != "0";
+        /// game: nothing opens, every open part is shut at once. Off by default
+        /// since the first car with parts (12-24): he switches it on and judges.</summary>
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CARPARTS") == "1";
 
         /// <summary>The LAB row's apply: switched off, every car shuts now.</summary>
         public static void ApplyLab()
@@ -102,10 +104,11 @@ namespace PSXRacing
         }
 
         /// <summary>May this shell open anything at all? False with the LAB row
-        /// off, for a shell without parts and for a pop-up-lamp shell.</summary>
+        /// off, for a shell without parts and for a pop-up-lamp shell whose open
+        /// body was not made with the lamps raised as well.</summary>
         public static bool Allowed(CarModelDef def)
         {
-            if (!On || def == null || def.HasPopUps) return false;
+            if (!On || def == null || (def.HasPopUps && def.lampsUpOpenMesh == null)) return false;
             var p = PartsDef(def);
             return p != null && p.HasParts;
         }
@@ -485,7 +488,8 @@ namespace PSXRacing
             // The open body while anything is open: the panels are then all
             // drawn as parts (the open body has none). The stand-in has no
             // open body: its boxes sit over the intact car.
-            var openMesh = pdef.bodyOpenMesh;
+            // (a pop-up shell has two, one a lamp pose: CarLights.PopUps trades them while the hood is up)
+            var openMesh = pdef.OpenBodyFor(filter.sharedMesh);
             if (openMesh != null && !wearsOpen) SwapBody(openMesh);
             foreach (var p in parts) if (p.r != null) p.r.enabled = true;
             if (cabinPanel != null) cabinPanel.enabled = (open & Doors) != 0;
@@ -494,7 +498,7 @@ namespace PSXRacing
         void SwapBody(Mesh m)
         {
             filter.sharedMesh = m;
-            wearsOpen = m == pdef.bodyOpenMesh && m != null;
+            wearsOpen = pdef.IsOpenBody(m);
             BodySwapped();
         }
 
@@ -520,7 +524,7 @@ namespace PSXRacing
             target = 0;
             if (filter != null && wearsOpen)
             {
-                filter.sharedMesh = def.bodyMesh;
+                filter.sharedMesh = def.ShutBodyFor(filter.sharedMesh);
                 wearsOpen = false;
                 BodySwapped();
             }
