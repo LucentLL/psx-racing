@@ -555,6 +555,8 @@ namespace PSXRacing.City
             public CityMeshes.TileMeshes tm;
             public Dictionary<long, float> lattice;
             internal readonly MeshArrays[] meshes = new MeshArrays[MeshCount];
+            /// <summary>(perf3-1225) How many of them ApplyPart has been through; 0: none made yet.</summary>
+            internal int made;
             /// <summary>Format 2: the tile's tree frame (null: none baked, or
             /// not read - the tile is planted live).</summary>
             public TreeArrays trees;
@@ -899,6 +901,29 @@ namespace PSXRacing.City
                 d.meshes[i] = null;
             }
             return tm;
+        }
+
+        /// <summary>(perf3-1225, CityStandUp.SmallSteps) <see cref="Apply"/> as far as a frame's share of
+        /// <paramref name="ms"/> goes, one whole mesh at least, each sent to the GPU as it is made
+        /// (<paramref name="upload"/>: CityWorld.MakeBaked's list, all but the collider's). True: the tile has them all.</summary>
+        public static bool ApplyPart(Decoded d, double ms, bool upload)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (d.made < MeshCount)
+            {
+                int i = d.made++;
+                var ma = d.meshes[i];
+                if (ma == null) continue;
+                var m = Make(ma);
+                SetMesh(d.tm, i, m);
+                ma.Release();
+                d.meshes[i] = null;
+                if (upload && i != 7) m.UploadMeshData(false);
+                if (clock.Elapsed.TotalMilliseconds < ms) continue;
+                for (int k = d.made; k < MeshCount; k++) if (d.meshes[k] != null) return false;
+                d.made = MeshCount;
+            }
+            return true;
         }
 
         static Mesh Make(MeshArrays a)

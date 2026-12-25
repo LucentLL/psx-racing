@@ -633,6 +633,35 @@ namespace PSXRacing
                 look = "A race in Charlotte: how long BUILDING THE COURSE takes on the loading screen. Several pieces of the course are made at once on more processor cores. OLD: one piece after another.",
                 env = new[] { "PSX_RACECOOK" }, members = new[] { "RaceStart.CookOnWorkers" },
             });
+            // perf3-1225: what the frame of a tile coming in does not have to do (Scripts/CityStandUp.cs); the picture is the same either way
+            Register(new LabRow
+            {
+                id = "cookonce", group = LabGroup.World, name = "CHARLOTTE: SMOOTHER TILES", when = LabWhen.Now, pcOnly = true,
+                def = () => CityStandUp.CookOnceStandard,
+                look = "Nothing to see but the frame rate: driving through Charlotte, fewer short bogs as new blocks come in ahead. Counts for the blocks that come in from now on. OLD: each block prepares its buildings' shape twice.",
+                env = new[] { "PSX_COOKONCE" }, members = new[] { "CityStandUp.CookOnce" },
+            });
+            Register(new LabRow
+            {
+                id = "roofreadonce", group = LabGroup.World, name = "UPTOWN: SMOOTHER TOWERS", when = LabWhen.Now, pcOnly = true,
+                def = () => CityStandUp.ReadOnceStandard,
+                look = "Nothing to see but the frame rate: driving into Uptown, fewer short bogs as the towers come in. The red lights on the roofs stay where they are. OLD: each tower looks through the whole block for its lights.",
+                env = new[] { "PSX_ROOFREADONCE" }, members = new[] { "CityStandUp.ReadOnce" },
+            });
+            Register(new LabRow
+            {
+                id = "smallsteps", group = LabGroup.World, name = "CHARLOTTE: SMALLER STEPS", when = LabWhen.Now, pcOnly = true,
+                def = () => CityStandUp.SmallStepsStandard,
+                look = "Nothing to see but the frame rate: driving through Charlotte, a new block ahead is put together over a few frames instead of one, and the far buildings wait while it is. OLD: all of it in the same frame.",
+                env = new[] { "PSX_SMALLSTEPS" }, members = new[] { "CityStandUp.SmallSteps" },
+            });
+            Register(new LabRow
+            {
+                id = "farroom", group = LabGroup.World, name = "CHARLOTTE: FAR CITY READY", when = LabWhen.NextLoad, pcOnly = true,
+                def = () => CityStandUp.FarRoomStandard,
+                look = "Nothing to see but the frame rate: the memory for the far buildings is set aside on the loading screen. OLD: it is made larger during the drive, a short bog each time.",
+                env = new[] { "PSX_FARROOM" }, members = new[] { "CityStandUp.FarRoom" },
+            });
             Register(new LabRow
             {
                 id = "fall2", group = LabGroup.World, name = "FALL COLORS 2", when = LabWhen.BuiltIn,

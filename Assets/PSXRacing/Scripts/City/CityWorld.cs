@@ -1062,8 +1062,11 @@ namespace PSXRacing.City
 
             // city-popin: the far buildings' share - small while a tile is
             // being built (smaller still when one next to a car is missing)
-            if (Proxies != null)
+            // (perf3-1225) a frame that made or stood a tile leaves them for the next one
+            if (built && Proxies != null && SmallStepsNow && farWaited < CityStandUp.FarWaitFrames) farWaited++;
+            else if (Proxies != null)
             {
+                farWaited = 0;
                 long pcp = PerfClock.On ? PerfClock.Now() : 0;
                 using (ProxyStepMarker.Auto()) Proxies.Step(job != null ? (hurry ? 0.4 : 1.0) : 2.0);
                 if (PerfClock.On) PerfClock.Add(PerfClock.Slot.ProxyStep, pcp);
@@ -1913,10 +1916,16 @@ namespace PSXRacing.City
                 // oriented boxes, and an L-shaped block's box reached into the
                 // street — an invisible wall across a lane, on the Solid layer.
                 var g = Child(root, "Buildings", SolidLayer);
-                Render(g, tm.buildings, tm.buildingSlots, matFor);
                 // (Uptown C: a landmark's crown and a stadium's stands are
                 // drawn but left out of the collider)
-                CookCollider(g, tm.buildingCollider != null ? tm.buildingCollider : tm.buildings);
+                // THE COLLIDER GOES ON FIRST (perf3-1225): a MeshCollider added to an object whose MeshFilter
+                // already has a mesh takes that one by itself - and cooks the DRAWN buildings here, on the main
+                // thread, to drop them a line later for the collider mesh a worker had cooked ahead (CityStandUp).
+                var solid = tm.buildingCollider != null ? tm.buildingCollider : tm.buildings;
+                bool first = CityStandUp.CookOnce;
+                if (first) CookCollider(g, solid);
+                Render(g, tm.buildings, tm.buildingSlots, matFor);
+                if (!first) CookCollider(g, solid);
                 meshes.Add(tm.buildings);
                 if (tm.buildingCollider != null) meshes.Add(tm.buildingCollider);
             }
