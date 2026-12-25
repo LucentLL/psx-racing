@@ -187,10 +187,21 @@ namespace PSXRacing.EditorTools
                     if (p.Length < 4 || !Mine(p[0])) continue;
                     Vector2 at = LL(double.Parse(p[1], I), double.Parse(p[2], I));
                     if (!map.NearestRoadPoint(at, 200f, true, out int ei, out float s, out _)) { Say($"{p[0]}: no road"); continue; }
+                    if (p[3] == "freeway")
+                    {
+                        // the nearest road that has a median barrier
+                        float bf = 1e9f;
+                        for (int k = 0; k < map.edges.Length; k++)
+                        {
+                            var ek = map.edges[k]; if (!CityMeshes.Barriered(ek)) continue;
+                            for (int q0 = 0; q0 < ek.pts.Length; q0++) { float d = Vector2.Distance(ek.pts[q0], at); if (d < bf) { bf = d; ei = k; s = ek.s[q0]; } }
+                        }
+                        if (bf > 2000f) { Say($"{p[0]}: no freeway"); continue; }
+                    }
                     var e = map.edges[ei]; s = Mathf.Clamp(s + (p.Length > 4 ? float.Parse(p[4], I) : 0f), 1f, e.length - 1f);
                     Vector2 q = e.PointAt(s); var tg = e.TangentAt(s).normalized;
                     Vector3 fw = new Vector3(tg.x, 0f, tg.y);
-                    if (p[3] != "road") { float br = float.Parse(p[3], I) * Mathf.Deg2Rad; var want = new Vector3(Mathf.Sin(br), 0f, Mathf.Cos(br)); if (Vector3.Dot(want, fw) < 0f) fw = -fw; }
+                    if (p[3] != "road" && p[3] != "freeway") { float br = float.Parse(p[3], I) * Mathf.Deg2Rad; var want = new Vector3(Mathf.Sin(br), 0f, Mathf.Cos(br)); if (Vector3.Dot(want, fw) < 0f) fw = -fw; }
                     Vector3 eye = new Vector3(q.x, e.YAt(s) + 1.2f, q.y) + Vector3.Cross(Vector3.up, fw) * (e.width * 0.25f);
                     Quaternion Turn(float deg, float up) => Quaternion.LookRotation(Quaternion.AngleAxis(deg, Vector3.up) * fw * 30f + Vector3.up * up);
                     Say($"{p[0]}: '{e.name}' cls {e.cls} {CityMeshes.SurfaceOf(e, false)} heading {Mathf.Repeat(Mathf.Atan2(fw.x, fw.z) * Mathf.Rad2Deg, 360f):0} eye ({eye.x:0.0}, {eye.y:0.0}, {eye.z:0.0}) {LatLonOf(eye.x, eye.z)}");
