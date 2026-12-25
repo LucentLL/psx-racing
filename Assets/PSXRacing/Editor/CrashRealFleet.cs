@@ -33,8 +33,11 @@ namespace PSXRacing.EditorTools
             var keys = EnvOr("PSX_CB_KEYS", "viper_gts,coupe_88,fastback_96,gtr_97").Split(',');
             foreach (var key in keys)
             {
-                yield return Own(key);
+                // (PSX_CB_FULL: these cars get every case asked for; the rest one straight hit at 30, in white, where dark splinters show)
+                bool full = EnvOr("PSX_CB_FULL", string.Join(",", keys)).Split(',').Contains(key);
+                yield return Own(key, full ? null : "#ECECEA");
                 if (body.Def.key != key) continue;
+                if (!full) { yield return Hit(key, "n30", true); continue; }
                 if (WantOff("fleet")) foreach (var how in EnvOr("PSX_CB_SPEEDS", "n20,n30,n45,t30,t40").Split(',')) yield return Hit(key, how, true);
                 if (WantOff("night")) yield return Night(key);
                 if (WantOff("seat")) yield return Seat(key);
@@ -45,7 +48,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>He owns this car and drives it.</summary>
-        IEnumerator Own(string key)
+        IEnumerator Own(string key, string paint = null)
         {
             Clear();
             var s = LifeSimManager.State;
@@ -53,6 +56,7 @@ namespace PSXRacing.EditorTools
             if (spec == null) { Check(false, key + ": no car wears this shell"); yield break; }
             var owned = CarMarket.MakeOwnedCar(s, spec, 92, 40000f, spec.price);
             owned.id = "fleet#" + key + System.DateTime.Now.ToString("HHmmss"); owned.faults.Clear();
+            if (paint != null) owned.paintSkin = paint;
             s.activeCar = owned.id;
             RaceHandoff.CarSpecId = spec.id; RaceHandoff.CarId = owned.id;
             DebugCarOps.LiveApplier().SwapCar();
@@ -150,14 +154,16 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Night(string key)
         {
-            yield return Hit(key, "t30", false);
+            string[] todo = EnvOr("PSX_CB_NIGHT", "t30,n30,l30").Split(',');
+            if (todo.Contains("t30")) yield return Hit(key, "t30", false);
             var had = RaceHandoff.TimeOfDayIndex;
             RaceHandoff.TimeOfDayIndex = TimeOfDay.Night;
             DebugCarOps.LiveApplier().ReapplyWorld();
             for (int i = 0; i < 60; i++) yield return null;
-            Picture(key + "_night_t30_back", car.transform, B1, B1At, 38f, other); Picture(key + "_night_t30_chase", car.transform, C1, C1At, 50f, other);
-            yield return Hit(key, "n30", false);
-            Picture(key + "_night_n30_front", car.transform, F1, F1At, 38f, block); Picture(key + "_night_n30_chase", car.transform, C1, C1At, 50f, block);
+            if (todo.Contains("t30")) { Picture(key + "_night_t30_back", car.transform, B1, B1At, 38f, other); Picture(key + "_night_t30_chase", car.transform, C1, C1At, 50f, other); }
+            if (todo.Contains("n30")) { yield return Hit(key, "n30", false); Picture(key + "_night_n30_front", car.transform, F1, F1At, 38f, block); Picture(key + "_night_n30_chase", car.transform, C1, C1At, 50f, block); }
+            // (a corner hit leaves the far lamp burning)
+            if (todo.Contains("l30")) { yield return Hit(key, "l30", false); Picture(key + "_night_l30_front", car.transform, M(F1), M(F1At), 38f, block); Picture(key + "_night_l30_chase", car.transform, C1, C1At, 50f, block); }
             RaceHandoff.TimeOfDayIndex = had;
             DebugCarOps.LiveApplier().ReapplyWorld();
             for (int i = 0; i < 60; i++) yield return null;
