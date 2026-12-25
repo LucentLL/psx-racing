@@ -26,7 +26,7 @@ namespace PSXRacing
         {
             "Which axis steers, how far the base turns, and how that reaches the road wheels.",
             "Throttle, brake and clutch: press each one to teach it.",
-            "Paddles and buttons for the gears, the handbrake, the camera and the rest.",
+            "Paddles and buttons for the gears, the e-brake, the camera and the rest.",
             "Force feedback through the browser, on a PC.",
             "Buttons for the rest: opening the car.",
         };
@@ -198,7 +198,7 @@ namespace PSXRacing
                     const string wait = " Press it again and wait to clear it.";
                     Capture("SHIFT UP", WheelCapture.Target.ShiftUp, () => ButtonLive(WheelConfig.Data.shiftUp), "Usually the right paddle." + wait);
                     Capture("SHIFT DOWN", WheelCapture.Target.ShiftDown, () => ButtonLive(WheelConfig.Data.shiftDown), "Usually the left paddle." + wait);
-                    Capture("HANDBRAKE", WheelCapture.Target.Handbrake, () => ButtonLive(WheelConfig.Data.handbrake), "A button, or pull a handbrake lever." + wait);
+                    Capture("E-BRAKE", WheelCapture.Target.Handbrake, () => ButtonLive(WheelConfig.Data.handbrake), "A button, or pull an e-brake lever." + wait);
                     Capture("LOOK BACK", WheelCapture.Target.LookBack, () => ButtonLive(WheelConfig.Data.lookBack), "Hold it to look behind the car." + wait);
                     Capture("RESET CAR", WheelCapture.Target.Reset, () => ButtonLive(WheelConfig.Data.reset), "Puts the car back on the road." + wait);
                     Capture("CAMERA", WheelCapture.Target.Camera, () => ButtonLive(WheelConfig.Data.camera), "Changes the view." + wait);

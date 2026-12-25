@@ -266,8 +266,17 @@ namespace PSXRacing.LifeSim
                                               : first[pages.Count - 1] - bands[i].bottom <= viewH - TopPad);
                 if (!fits)
                 {
+                    // (a table's name and its dark head line go over to the next screen with its first row: neither stands
+                    // alone at a screen's foot)
+                    int from = i;
+                    if (pages.Count > 0)
+                    {
+                        var last = pages[pages.Count - 1];
+                        while (last.Count > 1 && from == last[last.Count - 1] + 1 && HeadOfWhatFollows(bands, from - 1)) { from--; last.RemoveAt(last.Count - 1); }
+                    }
                     pages.Add(new List<int>());
-                    first.Add(pages.Count == 1 ? 0f : bands[i].top);
+                    first.Add(pages.Count == 1 ? 0f : bands[from].top);
+                    for (int k = from; k < i; k++) pages[pages.Count - 1].Add(k);
                 }
                 pages[pages.Count - 1].Add(i);
             }
@@ -286,6 +295,18 @@ namespace PSXRacing.LifeSim
             PagerItemsShown = pages[page].Count;
             return pages.Count;
         }
+        /// <summary>A row that belongs to the one under it: a table's head line (PcTh), the one line of text right over it, or a
+        /// heading in bold over a plain line ("CARS - the clubs" ended the paper's first screen on a phone, its news on the next).</summary>
+        static bool HeadOfWhatFollows(List<PagerBand> bands, int i)
+        {
+            if (i < 0 || i + 1 >= bands.Count) return false;
+            if (bands[i].items.Exists(r => r.name == "PcTh")) return true;
+            if (bands[i].top - bands[i].bottom > 44f || !bands[i].items.TrueForAll(r => r.GetComponent<Text>() != null)) return false;
+            if (bands[i + 1].items.Exists(r => r.name == "PcTh")) return true;
+            bool Bold(RectTransform r) { var t = r.GetComponent<Text>(); return t != null && (t.fontStyle == FontStyle.Bold || t.fontStyle == FontStyle.BoldAndItalic); }
+            return bands[i].items.TrueForAll(Bold) && bands[i + 1].items.TrueForAll(r => r.GetComponent<Text>() != null && !Bold(r));
+        }
+
         void PagerTurn(int d)
         {
             pagerPage = Mathf.Clamp(pagerPage + d, 0, Mathf.Max(0, pagerPages - 1));

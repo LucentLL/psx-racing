@@ -69,13 +69,14 @@ namespace PSXRacing.LifeSim
         /// <summary>(preview tools) this hour instead of the career's: TimeOfDay index, or -1.</summary>
         public static int PreviewHour = -1;
         public static float PreviewCover = -1f;
+        public static int PreviewSeason = (int)Season.Winter;
 
         static int hourAt = -1;
         static EnvRoom.Hour hourNow;
 
         static EnvRoom.Hour RoomHour()
         {
-            var h = new EnvRoom.Hour { index = TimeOfDay.Noon };
+            var h = new EnvRoom.Hour { index = TimeOfDay.Noon, season = (int)Season.Fall };
             var s = LifeSimManager.State;
             if (s != null && PreviewHour < 0)
             {
@@ -83,13 +84,14 @@ namespace PSXRacing.LifeSim
                 int at = s.day * 16 + s.slotIndex;
                 if (at == hourAt) return hourNow;
                 h.index = TimeOfDay.ForSlot(s.slotIndex, s.day);
+                h.season = (int)Seasons.Of(s.day);
                 var w = Seasons.At(s.day, h.index, "Charlotte");
                 h.cover = w.precip != PrecipKind.None ? 1f : w.sky == SkyKind.Clear ? 0f : w.sky == SkyKind.Overcast ? 0.9f : 0.35f;
                 h.precip = w.precip != PrecipKind.None ? Mathf.Max(0.3f, w.precipRate) : 0f;
                 h.snow = w.snowDepthCm > 0.5f;
                 hourAt = at; hourNow = h;
             }
-            if (PreviewHour >= 0) { h.index = PreviewHour; h.cover = Mathf.Max(0f, PreviewCover); h.precip = 0f; h.snow = false; }
+            if (PreviewHour >= 0) { h.index = PreviewHour; h.cover = Mathf.Max(0f, PreviewCover); h.precip = 0f; h.snow = false; h.season = PreviewSeason; }
             return h;
         }
 
@@ -124,7 +126,7 @@ namespace PSXRacing.LifeSim
         {
             if (room == null) return false;
             var h = RoomHour();
-            int key = h.index * 100 + Mathf.RoundToInt(h.precip * 9f) * 2 + (h.snow ? 1 : 0);
+            int key = h.season * 1000 + h.index * 100 + Mathf.RoundToInt(h.precip * 9f) * 2 + (h.snow ? 1 : 0);
             if (key != roomHour || h.cover != roomCover) { room.SetHour(h); roomHour = key; roomCover = h.cover; }
             if (floorPool != null) floorPool.enabled = false;
             if (backGlow != null) backGlow.enabled = false;

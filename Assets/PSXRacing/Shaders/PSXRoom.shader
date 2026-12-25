@@ -43,7 +43,7 @@ Shader "PSX/Room"
         _LMOn ("Baked light present", Float) = 0
         _MirrorK ("Floor mirror (0 none)", Range(0,1)) = 0
         _MirrorBlur ("Floor mirror blur, mips", Range(0,6)) = 1.5
-        _Outside ("Ground outside: the lamps out there light it", Range(0,1)) = 0
+        _Outside ("Ground outside: only the bake sees it (PSX/RoomSky draws it)", Range(0,1)) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
     // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
@@ -83,7 +83,6 @@ Shader "PSX/Room"
             #include "UnityCG.cginc"
             #include "PSXTexDecode.cginc"
             #include "PSXTone.cginc"
-            #include "PSXRoomOut.cginc"
 
             sampler2D _MainTex, _BumpMap, _MetalTex, _AOTex, _EmitTex, _LMDay, _LMLamp, _WearTex;
 
@@ -194,6 +193,22 @@ Shader "PSX/Room"
                 return 1.0 - dark * saturate(N.y * 1.4 - 0.4) * saturate(1.0 - max(q.y, 0.0) * 4.0);
             }
 
+            // how far the mirrored line of sight goes from the floor: to the car if it meets it, else to the room's walls
+            float MirrorWay(float3 p, float3 R)
+            {
+                float3 inv = 1.0 / (abs(R) > 1e-4 ? R : 1e-4);
+                float3 a = max((_RoomBoxMax.xyz - p) * inv, (_RoomBoxMin.xyz - p) * inv);
+                float t = clamp(min(a.x, min(a.y, a.z)), 0.02, 30.0);
+                if (_RoomCarSize.w < 0.5) return t;
+                float s, c; sincos(_RoomCar.w, s, c);
+                float3 q = p - _RoomCar.xyz, d = float3(R.x * c - R.z * s, R.y, R.x * s + R.z * c), h = _RoomCarSize.xyz;
+                q = float3(q.x * c - q.z * s, q.y, q.x * s + q.z * c);
+                inv = 1.0 / (abs(d) > 1e-4 ? d : 1e-4);
+                float3 lo = float3(-h.x, 0.0, -h.z), hi = float3(h.x, h.y * 1.7, h.z), n = min((lo - q) * inv, (hi - q) * inv), f = max((lo - q) * inv, (hi - q) * inv);
+                float in0 = max(max(n.x, max(n.y, n.z)), 0.02), out0 = min(f.x, min(f.y, f.z));
+                return out0 > in0 ? min(in0, t) : t;
+            }
+
             float SunIn(float3 p, float3 N)
             {
                 if (_RoomSunCol.w < 0.5) return 0.0;
@@ -204,7 +219,7 @@ Shader "PSX/Room"
                 if (t < 0.0) return 0.0;
                 float3 q = p + L * t;
                 float2 w = float2(dot(q, _RoomWinU.xyz), q.y);
-                float soft = 0.01 + t * 0.006;                    // the sun is half a degree wide
+                float soft = 0.03 + t * 0.02;                     // the sun is half a degree wide, the bright sky round it a good deal more
                 float s = InWin(_RoomWin0, w, soft) + InWin(_RoomWin1, w, soft) + InWin(_RoomWin2, w, soft) + InWin(_RoomWin3, w, soft);
                 return saturate(s) * saturate(dot(N, L)) * CarShade(p, L);
             }
@@ -261,7 +276,6 @@ Shader "PSX/Room"
                 float3 fill = _Fill * (_RoomLamp.rgb + 0.3 * _RoomDay.rgb);
                 light += _LMOn * fill * fill / max(fill + light, 1e-4);
                 light *= ao * CarOver(i.wpos, Ng);
-                if (_Outside > 0.5) light += RoomOutside(i.wpos);
 
                 float3 albedo = tex.rgb * (1.0 - metal);
                 float3 F0 = lerp(0.04, tex.rgb, metal);
@@ -278,7 +292,12 @@ Shader "PSX/Room"
                     // the camera under the floor sees everything the other way round: u is flipped back here
                     float2 suv = i.spos.xy / i.spos.w;
                     suv = float2(1.0 - suv.x, suv.y) + tn.xy * 0.03;
-                    float4 m = tex2Dlod(_RoomMirror, float4(suv, 0, _MirrorBlur));
+                    // a floor that is not quite smooth: sharp where a thing stands on it, softer the longer the way from the floor to the thing
+                    float way = MirrorWay(i.wpos, R), off = length(_WorldSpaceCameraPos - i.wpos);
+                    float wide = (exp2(_MirrorBlur) - 1.0) * 2.4 * way / (way + off), lod = log2(1.0 + wide);
+                    float2 o = 0.5 * exp2(lod) * (_ScreenParams.zw - 1.0);
+                    float4 m = 0.25 * (tex2Dlod(_RoomMirror, float4(suv + float2(o.x, o.y * 0.4), 0, lod)) + tex2Dlod(_RoomMirror, float4(suv + float2(-o.x * 0.4, o.y), 0, lod))
+                                     + tex2Dlod(_RoomMirror, float4(suv + float2(-o.x, -o.y * 0.4), 0, lod)) + tex2Dlod(_RoomMirror, float4(suv + float2(o.x * 0.4, -o.y), 0, lod)));
                     spec = lerp(spec, m.rgb, _MirrorK * m.a);
                 }
                 float3 emit = _EmitColor.rgb * tex2D(_EmitTex, i.uv.xy).rgb * (_LMOn > 0.5 ? _RoomLamp.a : 1.0);

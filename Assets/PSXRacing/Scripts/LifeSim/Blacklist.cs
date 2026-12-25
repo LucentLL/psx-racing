@@ -570,6 +570,19 @@ namespace PSXRacing.LifeSim
             return true;
         }
 
+        /// <summary>The rival gives up his pick over the phone: the next road is the player's to name.</summary>
+        public static bool LetYouPick(LifeState s)
+        {
+            var ch = s != null ? s.blChallenge : null;
+            if (ch == null || !ch.Live || ch.legInFlight || ch.yourPick) return false;
+            ch.yourPick = true;
+            ch.trackIndex = -1;
+            return true;
+        }
+
+        /// <summary>What they will take as a side bet: half the purse, in fifties.</summary>
+        public static int SideBet(LifeState s) => Mathf.Max(100, Mathf.RoundToInt(Purse(Mathf.Max(1, StakeRank(s))) * 0.5f / 50f) * 50);
+
         /// <summary>Who names the next road, for the series card.</summary>
         public static string PickerLine(LifeState s)
         {
@@ -618,7 +631,7 @@ namespace PSXRacing.LifeSim
         static readonly string[] OvalVenues = { "BlowingRock", "LittleSwitzerland", "UptownLoop" };
         static readonly string[] CityVenues = { "TryonSprint", "UptownLoop", "IndependenceSprint" };
 
-        static string VenueName(int trackIndex) =>
+        public static string VenueName(int trackIndex) =>
             trackIndex >= 0 && trackIndex < TrackCatalog.Count
                 ? TrackCatalog.At(trackIndex).name : "wherever you like";
 
@@ -843,6 +856,15 @@ namespace PSXRacing.LifeSim
             {
                 headline = "#" + RankOf(s, alias) + " " + alias + " KEEPS THE SPOT (" + score + ")";
                 s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + headline);
+            }
+
+            // Money put on it over the phone changes hands with the result.
+            if (ch.bet > 0)
+            {
+                int n = youWon ? ch.bet : Mathf.Min(ch.bet, Mathf.Max(0, s.money));
+                s.money += youWon ? n : -n;
+                s.calendarLog.Add(LifeRules.LogDate(s.day) + ": the side bet with " + alias + " - " + (youWon ? "won " : "lost ") + MenuKit.Money(n));
+                ch.bet = 0;
             }
 
             // A name you could not beat is a name that will not take your call

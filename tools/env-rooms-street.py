@@ -1,7 +1,7 @@
 """The street outside the rooms' windows (envpacks-1224): stitches the pictures Editor/CityRefSpots.RoomView1224.cs took of our own city
 (three looks an hour, and the same against a green and a magenta sky) into one strip an hour with its sky cut out.
 
-    py tools/env-rooms-street.py <Screenshots/roomview> <place> <folder Own> [preview.jpg]
+    py tools/env-rooms-street.py <Screenshots/roomview> <place> <folder Own> <preview.jpg> <set: main, service> <season: winter, summer, fall>
 
 Strip: 180 degrees across, 14 under the horizon to 22 over it, 3072 x 612, a little soft (it stands behind the car and out of doors).
 """
@@ -9,6 +9,7 @@ import os, sys, math
 import numpy as np
 from PIL import Image, ImageFilter
 src, place, out = sys.argv[1:4]
+season = sys.argv[6].lower() if len(sys.argv) > 6 else "fall"
 W, H, AZ, LO, HI, LENS, SOFT = 3072, 612, 180.0, -14.0, 22.0, 70.0, 0.9
 
 # what is taken out of the finished strip, by place, in its own pixels (3072 x 612): x0, y0, x1, y1. Central Avenue: the signals that hang over the
@@ -17,7 +18,7 @@ OUT = {"central2": [(1600, 0, 1741, 152), (1741, 0, 1986, 191), (1986, 0, 2046, 
 # ... and what stands in front of a wall: covered with the wall beside it (x0, y0, x1, y1, shift)
 COVER = {"central2": [(1718, 150, 1742, 191, -26)]}
 
-def load(h, k, bg): return np.asarray(Image.open(os.path.join(src, f"{place}_{h}_{k}_{bg}.png")).convert("RGB"), np.float32) / 255
+def load(h, k, bg): return np.asarray(Image.open(os.path.join(src, f"{place}_{season}_{h}_{k}_{bg}.png")).convert("RGB"), np.float32) / 255
 def cut(h, k):
     s, g, m = load(h, k, "sky"), load(h, k, "green"), load(h, k, "magenta")
     full = np.array([-1.0, 1.0, -1.0]) * np.percentile(np.abs(g - m), 99.9, axis=(0, 1))
@@ -64,11 +65,11 @@ def strip(h):
     return (np.dstack([np.clip(rgb, 0, 1), np.clip(a[..., 3], 0, 1)]) * 255 + .5).astype(np.uint8)
 
 if __name__ == "__main__":
-    hours = [h for h in ("dawn", "noon", "sunset", "night") if os.path.exists(os.path.join(src, f"{place}_{h}_0_sky.png"))]
+    hours = [h for h in ("dawn", "noon", "sunset", "night") if os.path.exists(os.path.join(src, f"{place}_{season}_{h}_0_sky.png"))]
     os.makedirs(out, exist_ok=True); show = []
-    room = sys.argv[5].lower() + "_" if len(sys.argv) > 5 else ""      # (a room of its own: street_service_noon.png; none: every other room)
+    name = "_".join([sys.argv[5].lower() if len(sys.argv) > 5 else "main", season])   # street_service_winter_noon.png
     for h in hours:
-        im = Image.fromarray(strip(h), "RGBA"); im.save(os.path.join(out, f"street_{room}{h}.png"))
+        im = Image.fromarray(strip(h), "RGBA"); im.save(os.path.join(out, f"street_{name}_{h}.png"))
         bg = Image.new("RGBA", im.size, (120, 160, 205, 255) if h != "night" else (10, 12, 24, 255)); bg.alpha_composite(im); show.append(bg.convert("RGB"))
     if len(sys.argv) > 4 and show:
         s = Image.new("RGB", (W, H * len(show)))

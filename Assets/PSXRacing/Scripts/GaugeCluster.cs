@@ -1305,7 +1305,12 @@ namespace PSXRacing
             }
             float shown = SpeedUnits.FromKmh(Mathf.Abs(car.speedKmh));
 
-            if (tach != null) tach.SetValue(hideGauges ? 0f : rpm);
+            if (tach != null)
+            {
+                tach.SetValue(hideGauges ? 0f : rpm);
+                bool mark = LaunchGrid.Mark(out float lo, out float hi) && !hideGauges;
+                (tach as Dial)?.SetMark(mark, lo, hi);
+            }
             // No speedometer dial in the cockpit — the LCD below is the
             // speedometer there.
             if (speedo != null) speedo.SetValue(hideGauges ? 0f : shown);
@@ -1944,6 +1949,44 @@ namespace PSXRacing
                 // line. See AddLegibilityOutline.
                 if (translucent) AddLegibilityOutline(t);
                 return t;
+            }
+
+            Image[] mark;
+            float markLo = -1f, markHi = -1f;
+            /// <summary>The good launch revs on the grid (LaunchGrid.Mark): a row of short strokes outside the scale, in the
+            /// bulb's color, until GO.</summary>
+            public void SetMark(bool on, float lo, float hi)
+            {
+                if (!on) { if (mark != null && markLo >= 0f) { foreach (var m in mark) m.enabled = false; markLo = -1f; } return; }
+                if (lo == markLo && hi == markHi) return;
+                markLo = lo; markHi = hi;
+                float r = ((RectTransform)root.transform).sizeDelta.x * 0.5f;
+                if (mark == null)
+                {
+                    mark = new Image[9];
+                    for (int i = 0; i < mark.Length; i++)
+                    {
+                        var go = new GameObject("LaunchMark");
+                        go.transform.SetParent(root.transform, false);
+                        go.transform.SetSiblingIndex(needle.GetSiblingIndex());
+                        mark[i] = go.AddComponent<Image>();
+                        mark[i].raycastTarget = false;
+                        mark[i].color = ClusterBulbs.Lit;
+                        var rt = mark[i].rectTransform;
+                        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                    }
+                }
+                float step = SweepDeg * (hi - lo) / Mathf.Max(max, 1f) / (mark.Length - 1);
+                for (int i = 0; i < mark.Length; i++)
+                {
+                    float deg = 270f - StartDeg - SweepDeg * Mathf.Clamp01((lo + (hi - lo) * i / (mark.Length - 1)) / Mathf.Max(max, 1f));
+                    var rt = mark[i].rectTransform;
+                    var q = Quaternion.Euler(0f, 0f, deg);
+                    rt.localRotation = q;
+                    rt.anchoredPosition = q * new Vector3(0f, r * 0.80f, 0f);
+                    rt.sizeDelta = new Vector2(Mathf.Max(1f, r * 0.80f * step * Mathf.Deg2Rad * 1.15f), Mathf.Max(2f, r * 0.055f));
+                    mark[i].enabled = true;
+                }
             }
 
             public void SetValue(float v)

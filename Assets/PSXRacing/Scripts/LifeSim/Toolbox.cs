@@ -89,7 +89,7 @@ namespace PSXRacing.LifeSim
             if (!HomeMenu.On) return null;
             var here = CarWhere.HerePlace(s);
             return here != null && here.kind == PlaceKind.Mechanic ? null
-                 : "sold at " + CarWhere.MechanicName.ToLowerInvariant() + ", over the counter";
+                 : "sold at " + PhoneTalk.Sentence(CarWhere.MechanicName) + ", over the counter";
         }
 
         /// <summary>What the pages call: <see cref="Buy"/>, at the counter only.</summary>

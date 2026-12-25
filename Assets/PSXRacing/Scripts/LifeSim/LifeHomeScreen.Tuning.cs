@@ -33,7 +33,7 @@ namespace PSXRacing.LifeSim
         readonly List<System.Action> tuneCells = new List<System.Action>();
         System.Action tuneFacts, tuneHelp;
 
-        static readonly string[] TunePageNames = { "TIRES + BRAKES", "ALIGNMENT", "SUSPENSION", "DRIVETRAIN", "GEARBOX", "AERO" };
+        static readonly string[] TunePageNames = { "TIRES + BRAKES", "ALIGNMENT", "SUSPENSION", "DRIVETRAIN", "GEARING", "AERO" };
 
         /// <summary>One row of the table: a setting, or the same one at both ends of the car.</summary>
         struct TuneRow
@@ -303,11 +303,12 @@ namespace PSXRacing.LifeSim
         {
             if (p != SetupParam.RideHeight) return r.Text(t);
             int mm = TuneDrop(r, t);
-            return mm == 0 ? "0 mm (stock)" : TuneSigned(mm) + " mm";
+            return mm == 0 ? "0 in (stock)" : TuneSigned(mm) + " in";
         }
 
         static int TuneDrop(CarSetupRange r, float t) => Mathf.RoundToInt((r.Value(t) - CarController.DefaultRestLength) * 1000f);
-        static string TuneSigned(int mm) => (mm > 0 ? "+" : "") + mm;
+        /// <summary>Inches, to a tenth: +0.4.</summary>
+        static string TuneSigned(int mm) => mm == 0 ? "0" : (mm / 25.4f).ToString("+0.0;-0.0");
 
         void TuneSelect(SetupParam p)
         {
@@ -331,7 +332,7 @@ namespace PSXRacing.LifeSim
             PsIcon(t, "lock", X(12f), -(bh - 24f) * 0.5f, 24f, PsGrey);
             int g = CarSetupTable.GearIndex(p);
             var built = g >= 0 ? TunedRatios(new CarSetup(), basis) : null;
-            string at = range.absent ? "NONE"
+            string at = range.absent || ((p == SetupParam.AeroLevel || p == SetupParam.AeroBalance) && !Upgrades.AeroKitAllowed(spec)) ? "NONE"
                 : built != null && g < built.Length ? (built[g] * range.display).ToString("F" + range.decimals)
                 // A part on the way out (a weld over a set diff) leaves its old value unused: the car runs the factory one.
                 : TuneText(p, range, 0f);
@@ -507,7 +508,7 @@ namespace PSXRacing.LifeSim
                 case SetupPage.Gearing:
                 {
                     var g = TunedRatios(s, b);
-                    if (g == null || g.Length == 0) { F("GEARBOX", "NO DATA"); break; }
+                    if (g == null || g.Length == 0) { F("GEARS", "NO DATA"); break; }
                     float circ = 2f * Mathf.PI * b.wheelRadius;
                     float fd = V(SetupParam.FinalDrive);
                     float At(int i) => b.redlineRPM / Mathf.Max(1e-3f, g[i] * fd) * circ / 60f * 3.6f;
@@ -519,6 +520,12 @@ namespace PSXRacing.LifeSim
                 }
                 default:
                 {
+                    if (!Upgrades.AeroKitAllowed(spec))   // (the handling model's own number stood here: 1,287 lb of downforce on a stock Civic)
+                    {
+                        F("WINGS", "NONE");
+                        F("WHO CAN SET IT", "RACE CARS ONLY");
+                        break;
+                    }
                     float frac = V(SetupParam.AeroLevel);
                     F("AT " + Kmh(b.topSpeedMps * 3.6f), Upgrades.WeightText(Mathf.RoundToInt(frac * mass)).ToUpperInvariant() + " OF DOWNFORCE");
                     F("OF THE CAR'S WEIGHT", Mathf.RoundToInt(frac * 100f) + " %");

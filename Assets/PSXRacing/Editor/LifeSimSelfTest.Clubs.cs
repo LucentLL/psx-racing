@@ -42,8 +42,8 @@ namespace PSXRacing.EditorTools
             Check(WorkSchedule.ShiftStartOn(job, 1) < 0 && WorkSchedule.ShiftStartOn(job, 2) < 0 &&
                   WorkSchedule.ShiftStartOn(job, 3) < 0 && WorkSchedule.ShiftStartOn(job, 8) < 0,
                   "Friday, the weekend and the next Friday are free for the clubs");
-            Check(WorkSchedule.HoursLine(LifeRules.AfternoonSlot) == "16:00 - 22:00",
-                  "a shift is AFTERNOON + EVENING, 16:00 - 22:00", WorkSchedule.HoursLine(LifeRules.AfternoonSlot));
+            Check(WorkSchedule.HoursLine(LifeRules.AfternoonSlot) == "4 PM - 10 PM",
+                  "a shift is AFTERNOON + EVENING, 4 PM - 10 PM", WorkSchedule.HoursLine(LifeRules.AfternoonSlot));
             Check(WorkSchedule.HasSchedule(job) && !WorkSchedule.HasSchedule("FORKLIFT"),
                   "the roster table takes jobs by name (a future job is a row)");
 
@@ -399,7 +399,7 @@ namespace PSXRacing.EditorTools
                   "damaged: not impressed either, and it can be tried again", dmg);
             string good = Clubs.JudgeMeetDelivery(s, am.id, 70f, 100f, 1f, 1f, false);
             Check(good != null && good.Contains("INVITATION") && Clubs.StandingOf(s, am).invited &&
-                  s.mail.Exists(m => m.subject == "AN INVITATION FROM THE AMERICAN CLUB" && m.body.Contains("american-built cars")),
+                  s.mail.Exists(m => m.subject == "AN INVITATION FROM THE AMERICAN CLUB" && m.body.Contains("American-built cars")),
                   "fast and in one piece: an invitation by mail, saying what cars the club takes", good);
             int mails = s.mail.Count(m => m.subject.StartsWith("AN INVITATION"));
             Check(Clubs.JudgeMeetDelivery(s, am.id, 70f, 100f, 1f, 1f, false) == null &&

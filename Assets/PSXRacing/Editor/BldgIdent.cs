@@ -279,6 +279,7 @@ namespace PSXRacing.EditorTools
                             ulong h = 1469598103934665603UL; long t = 0;
                             foreach (var q in m.vertices) { Mix(ref h, q.x); Mix(ref h, q.y); Mix(ref h, q.z); }
                             foreach (var q in m.uv) { Mix(ref h, q.x); Mix(ref h, q.y); }
+                            if (Env("PSX_SIM_UV1", "0") == "1") { var u1 = new List<Vector4>(); m.GetUVs(1, u1); foreach (var q in u1) { Mix(ref h, q.x); Mix(ref h, q.y); Mix(ref h, q.z); Mix(ref h, q.w); } }   // (a wall's own numbers)
                             foreach (var c in m.colors32) Mix(ref h, c.r | c.g << 8 | c.b << 16 | c.a << 24);
                             for (int s = 0; s < m.subMeshCount; s++) { var ix = m.GetTriangles(s); foreach (int k in ix) Mix(ref h, k); t += ix.Length / 3; if (ix.Length > 0 && f.Name != "buildingCollider") draws++; }
                             if (f.Name != "buildingCollider") { all += t; if (f.Name == "buildings") bld += t; }

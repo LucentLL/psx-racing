@@ -358,6 +358,10 @@ namespace PSXRacing
         Material mirrorMat;
         CockpitReflection refl;
         CockpitModel.Part screenPart;
+        Transform screenAt;
+        /// <summary>The windscreen: its arrays as the model file gave them, and where it stands. Its mesh cannot be
+        /// asked for them (the player keeps no copy after the upload, CockpitModel.Read).</summary>
+        internal CockpitModel.Part ScreenPart(out Transform at) { at = screenAt; return screenPart; }
         BoxCollider box;
         CarBody body;
         GaugeCluster cluster; float nextClusterFind;
@@ -730,7 +734,7 @@ namespace PSXRacing
                 var g = lay.glass[i];
                 var r = Place(parts, g.part, model);
                 if (r != null) panes.Add(r);
-                if (g.key == "windshield" && r != null) { screen = r; parts.TryGetValue(g.part, out screenPart); }
+                if (g.key == "windshield" && r != null) { screen = r; screenAt = r.transform; parts.TryGetValue(g.part, out screenPart); }
                 if (r == null || glassShader == null) continue;
                 glassMats[i] = GlassMaterial(glassShader, g);
                 r.sharedMaterial = glassMats[i];

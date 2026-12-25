@@ -963,6 +963,7 @@ namespace PSXRacing.City
         /// post could stand in a lot's curb cut). PSX_CITY_LOTENT=0: as before.</summary>
         static bool LotEntOnWay(CityMap map, Vector2 p, float pad)
         {
+            if (AtDeckEntrance(map, p, pad)) return true;   // (PC143) nor in a parking deck's entrance
             if (!LotEntOn || !LotsOn || map.lots == null) return false;
             EnsureLots(map);
             if (apronsByTile == null || lotMapFor != map) return false;

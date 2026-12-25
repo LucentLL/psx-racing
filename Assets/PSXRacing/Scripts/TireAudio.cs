@@ -146,6 +146,7 @@ namespace PSXRacing
         Screech front, rear;
         int spinAxle;
         float onset = -1f;
+        float cornerDb, hand;   // what a corner adds from this camera (SoundTable.CornerUp), and the handbrake, both eased
         /// <summary>For the checks: the two axles as they are now (levels from close behind).</summary>
         public Screech Front => front;
         public Screech Rear => rear;
@@ -212,9 +213,13 @@ namespace PSXRacing
                 return;
             }
             all *= SoundTable.Gain(SoundTable.Src.Screech);
-            Put(voices[0], front.scrub * all, front.scrubP * 1.03f); Put(voices[1], front.slide * all, front.slideP * 1.03f); Put(voices[2], front.lockUp * all, front.lockP * 1.03f);
-            Put(voices[3], rear.scrub * all, rear.scrubP * 0.96f); Put(voices[4], rear.slide * all, rear.slideP * 0.97f); Put(voices[5], rear.lockUp * all, rear.lockP * 0.95f);
-            Put(voices[6], (spinAxle == 0 ? front.spin : rear.spin) * all, spinAxle == 0 ? front.spinP : rear.spinP);
+            // (the handbrake takes the corner's part away at once and gives it back slowly: its slide is loud enough)
+            hand = Mathf.MoveTowards(hand, car.handbrakeInput ? 1f : 0f, dt / (car.handbrakeInput ? 0.08f : 0.8f));
+            cornerDb += (SoundTable.CornerUp(SoundTable.Now, turn, hand) - cornerDb) * (1f - Mathf.Exp(-dt / 0.08f));
+            float turning = all * SoundTable.Lin(cornerDb);
+            Put(voices[0], front.scrub * turning, front.scrubP * 1.03f); Put(voices[1], front.slide * turning, front.slideP * 1.03f); Put(voices[2], front.lockUp * all, front.lockP * 1.03f);
+            Put(voices[3], rear.scrub * turning, rear.scrubP * 0.96f); Put(voices[4], rear.slide * turning, rear.slideP * 0.97f); Put(voices[5], rear.lockUp * all, rear.lockP * 0.95f);
+            Put(voices[6], (spinAxle == 0 ? front.spin : rear.spin) * turning, spinAxle == 0 ? front.spinP : rear.spinP);
         }
 
         /// <summary>A wheel as <see cref="Screech"/> wants it.</summary>
@@ -237,7 +242,8 @@ namespace PSXRacing
                 t.use = c.slide > 0.3f ? 1f : Mathf.Clamp01(slip / 0.15f);
             }
             t.load = c.load / Mathf.Max(200f, car.massKg * 4.905f * (ahead ? car.weightDistFront : 1f - car.weightDistFront));
-            t.spins = car.throttleInput > 0.2f && car.brakeInput < 0.3f && !car.WheelLocked(i) && !(car.handbrakeInput && !ahead)
+            // (a burnout before GO is gas AND brake, or the lever: LaunchGrid)
+            t.spins = car.throttleInput > 0.2f && (car.GridBurning || car.brakeInput < 0.3f && !car.WheelLocked(i) && !(car.handbrakeInput && !ahead))
                       && (ahead ? car.frontDriveShare > 0.01f : car.frontDriveShare < 0.99f);
             return t;
         }
@@ -274,6 +280,8 @@ namespace PSXRacing
 
             float speed = body.linearVelocity.magnitude;
             UpdateGripUse(dt, speed);
+            // wheels spinning on the spot, or away from the line, are heard at any road speed (CarController.Launch)
+            if (car.GridSlip > SlideScreechStart) speed = Mathf.Max(speed, minSpeed + 0.1f);
 
             float target = 0f;
             float pitchTarget = 1f;

@@ -245,9 +245,10 @@ namespace PSXRacing
             int hour = HourIndex();
             int weather = System.Enum.TryParse(weatherArg, true, out Weather w) ? (int)w : -1;
             bool spawnFirst = ShotLink.Query(Request() ?? "", "spawnpic") == "first";   // free roam's start, then the stages
-            if (!string.IsNullOrEmpty(stageArg) && !spawnFirst)
+            string home = ShotLink.Query(Request() ?? "", "home") ?? "";   // the menus' car and the driveway (PerfTour.Home.cs)
+            if ((home.Length > 0 || !string.IsNullOrEmpty(stageArg)) && !spawnFirst)
             {
-                yield return StageTour(hour, weather);
+                if (home.Length > 0) yield return HomeTour(home, hour, weather); else yield return StageTour(hour, weather);
                 // (STARTSIDE 12-22) stage=...&gridpic=only&spawnpic=1: the race grids, then free roam's start, on one load of the city
                 if (ShotLink.Query(Request() ?? "", "spawnpic") == "1") { ArcadeMode.Simulate(false); RaceHandoff.ClearAll(); Time.timeScale = 1f; goto freeRoam; }
                 Post("done.txt", "DONE " + tag);

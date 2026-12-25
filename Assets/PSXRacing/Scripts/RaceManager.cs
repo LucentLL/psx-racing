@@ -228,13 +228,14 @@ namespace PSXRacing
         /// Cleared with the race.</summary>
         public static System.Func<bool> HoldCountdown;
 
-        void OnDestroy() { HoldCountdown = null; }
+        void OnDestroy() { HoldCountdown = null; LaunchGrid.Drop(this); }
 
         void Update()
         {
             // A tape is not a race: no countdown, no laps, no continue keys.
             if (TapePlayback.Active) return;
             if (State == RaceState.Countdown && HoldCountdown != null && HoldCountdown()) return;
+            if (State == RaceState.Countdown && LaunchGrid.Tick(this)) return;   // staging: the pedals are alive, the count waits
             CountdownRemaining -= Time.deltaTime;
             if (State == RaceState.Countdown)
             {
@@ -242,6 +243,7 @@ namespace PSXRacing
                 {
                     State = RaceState.Racing;
                     foreach (var car in allCars) SetCarInputEnabled(car, true);
+                    LaunchGrid.Go(this);
                     foreach (var p in progressMap.Values) p.lapStartTime = Time.time;
                     PlanIncident();
                 }
@@ -462,6 +464,7 @@ namespace PSXRacing
                 if (checkpoints != null && CheckpointFile.On("PSX_CP_ODOMETER"))
                     RaceHandoff.MetersDriven = checkpoints.Odometer(playerCar);
                 RaceHandoff.DriftSeconds = playerDriftSeconds;
+                RaceHandoff.BurnoutSeconds = playerCar != null ? playerCar.GridBurnSeconds : 0f;
                 // DamageScore, HardHits, the bump stops and (R0a) the located
                 // hardest hit and what was rolled at it - one writer for both exits.
                 CrashStopGap.StampHandoff(playerCar.GetComponent<CollisionResponder>());
@@ -558,7 +561,17 @@ namespace PSXRacing
 
         /// <summary>1-based race position of a car, from this frame's cache.</summary>
         public int GetPosition(CarController car) =>
-            positionCache.TryGetValue(car, out int pos) ? pos : 1;
+            positionCache.TryGetValue(car, out int pos) ? pos : GridPlace(car);
+
+        /// <summary>Before GO nothing has been counted yet, and everybody read POS 1: a place on the grid is the cars standing ahead.</summary>
+        int GridPlace(CarController car)
+        {
+            int n = 1;
+            if (car != null)
+                foreach (var c in allCars)
+                    if (c != null && c != car && c.isActiveAndEnabled && Vector3.Dot(c.transform.position - car.transform.position, car.transform.forward) > 0.3f) n++;
+            return n;
+        }
 
         /// <summary>
         /// A racer out of the race: "one serious crash can take a car out of

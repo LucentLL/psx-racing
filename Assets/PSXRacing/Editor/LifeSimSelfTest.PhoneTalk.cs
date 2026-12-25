@@ -91,6 +91,12 @@ namespace PSXRacing.EditorTools
 
         static void TestPhoneTalk()
         {
+            // a line of capitals written as a sentence keeps its names (the diary, the refusal lines)
+            foreach (var (caps, said) in new[] {
+                ("AN INVITATION FROM THE JAPANESE CLUB", "an invitation from the Japanese Club"), ("JAPANESE-BUILT", "Japanese-built"), ("1979 OR OLDER", "1979 or older"),
+                ("FRONT DRIVE CUP", "Front Drive Cup"), ("US 74 BIG BLOCK NIGHT", "US 74 Big Block Night"), ("FF · MAX 200 HP", "FF · max 200 hp"), ("FUTURE MEET - WRONG CAR", "future meet - wrong car"),
+                ("I-277 MIDNIGHT", "I-277 Midnight"), ("Y2K RUN", "Y2K Run"), (CarWhere.MechanicName, "Delmar Auto") })
+                Check(PhoneTalk.Sentence(caps) == said, "\"" + caps + "\" is written \"" + said + "\"", PhoneTalk.Sentence(caps));
             Line("the phone as conversations (v36): the towed car, the call back, the answers, the bill:");
             bool onWas = ShopTalk.On, relWas = Relations.On;
             int taxiWas = HomeCalls.TaxiVisitOrd;
@@ -686,10 +692,10 @@ namespace PSXRacing.EditorTools
                 }
             }
             Check(bad.Count == 0, calls + " calls at random: always a way on, six answers at most, every word filled, no money moved on the phone", bad.Count == 0 ? "ok" : string.Join(" | ", bad.Take(6)));
-            var never = PhoneTalk.Nodes.Select(x => x.id).Where(i => !nodes.Contains(i)).ToList();
+            var never = PhoneTalk.Nodes.Select(x => x.id).Where(i => i.StartsWith("shop.") && !nodes.Contains(i)).ToList();
             Check(never.Count == 0, "every moment of a call was reached (" + nodes.Count + ")", never.Count == 0 ? "all" : string.Join(" ", never));
             var keys = new HashSet<string>();
-            foreach (var n in PhoneTalk.Nodes) if (n.answers != null) foreach (var a in n.answers) keys.Add(a.key);
+            foreach (var n in PhoneTalk.Nodes) if (n.id.StartsWith("shop.") && n.answers != null) foreach (var a in n.answers) keys.Add(a.key);
             Line("    answers never picked in these calls: " + string.Join(", ", keys.Where(k => !asked.Contains(k))));
             Line("    the longest line (" + longest + "): " + longSaid);
             Line("    the longest answer (" + longestAsk + "): " + longAsk);

@@ -249,21 +249,20 @@ namespace PSXRacing.LifeSim
         /// <summary>The panel's size in screen pixels: its resolved rect where
         /// the layout has run, else the size it was given (the frame it was
         /// built in), times the canvas scale.</summary>
+        static Vector2 PanelPixels(RawImage image, Vector2 px)
+        {
+            if (image == null) return px;
+            var c = image.canvas;
+            float s = c != null ? c.rootCanvas.scaleFactor : 1f;
+            var r = image.rectTransform.rect;
+            if (r.width > 4f && r.height > 4f) return r.size * s;
+            var p = image.rectTransform.parent as RectTransform;
+            return p != null && p.sizeDelta.x > 4f && p.sizeDelta.y > 4f ? p.sizeDelta * s : px;
+        }
+
         void EnsureStudioTargets()
         {
-            Vector2 px = new Vector2(1280f, 520f);
-            if (studioImage != null)
-            {
-                var c = studioImage.canvas;
-                float s = c != null ? c.rootCanvas.scaleFactor : 1f;
-                var r = studioImage.rectTransform.rect;
-                if (r.width > 4f && r.height > 4f) px = r.size * s;
-                else
-                {
-                    var p = studioImage.rectTransform.parent as RectTransform;
-                    if (p != null && p.sizeDelta.x > 4f && p.sizeDelta.y > 4f) px = p.sizeDelta * s;
-                }
-            }
+            Vector2 px = PanelPixels(studioImage, new Vector2(1280f, 520f));
             float k = px.x > MaxStudioW ? MaxStudioW / px.x : 1f;
             int w = Mathf.Max(64, Mathf.RoundToInt(px.x * k));
             int h = Mathf.Max(32, Mathf.RoundToInt(px.y * k));

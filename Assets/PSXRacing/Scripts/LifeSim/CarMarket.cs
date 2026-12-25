@@ -166,7 +166,7 @@ namespace PSXRacing.LifeSim
         public static void RefreshListings(LifeState s)
         {
             if (!CarCatalog.Ready) return;
-            s.newspaper.RemoveAll(l => l.expiresDay < s.day);
+            s.newspaper.RemoveAll(l => l.LastDay < s.day);
             // Race and rally cars leave the paper (owner, 2026-11-12, answer 9):
             // nothing that is not road legal is advertised, and an advert an
             // older build placed is withdrawn. A car already owned is kept.
@@ -610,7 +610,9 @@ namespace PSXRacing.LifeSim
             if (beater != null)
             {
                 int cond = Random.Range(15, 40);
-                float odo = Random.Range(100000f, 220000f);
+                // (no more than 30,000 miles for each year it has been about: a one-year-old Civic stood here with 159,173)
+                float most = 30000f * (Mathf.Max(0, gameYear - beater.modelYear) + 1);
+                float odo = Random.Range(Mathf.Min(100000f, most * 0.6f), Mathf.Min(220000f, most));
                 lanes.Add(new StartingLane
                 {
                     label = "BEATER",
@@ -628,7 +630,8 @@ namespace PSXRacing.LifeSim
             if (used != null)
             {
                 int cond = Random.Range(55, 75);
-                float odo = Random.Range(30000f, 90000f);
+                float most = 20000f * (Mathf.Max(0, gameYear - used.modelYear) + 1);
+                float odo = Random.Range(Mathf.Min(30000f, most * 0.6f), Mathf.Min(90000f, most));
                 int price = DepreciatedPrice(used.price, used.modelYear, gameYear, cond, odo);
                 int down = Mathf.RoundToInt(price * 0.15f);
                 lanes.Add(new StartingLane

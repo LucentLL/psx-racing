@@ -369,7 +369,7 @@ namespace PSXRacing.LifeSim
                 }
             }
             if (job != null) { ink = MenuKit.Good; return "READY " + CarWhere.WhenLabel(S, job.readyDay, job.readySlot).ToUpperInvariant(); }
-            if (fitted > 0) { ink = MenuKit.Accent; return fitted == 1 ? words : fitted + " PARTS FITTED"; }
+            if (fitted > 0) { ink = MenuKit.Accent; return fitted == 1 ? words : fitted + " PARTS INSTALLED"; }
             if (shut != null) return shut;
             return g == PartShop.Group.Drivetrain && Upgrades.FactoryFitted(car, Upgrades.Mod.LimitedSlip) ? "FACTORY LSD" : "STOCK";
         }
@@ -469,7 +469,7 @@ namespace PSXRacing.LifeSim
             if (l.IsLadder)
             {
                 string no = PartShop.PathRefusal(S, car, spec, l);
-                if (no != null) { state = no; chip = "SHUT"; return; }
+                if (no != null) { state = no; chip = "CLOSED"; return; }
                 chip = "STAGE " + st + " / " + Upgrades.MaxStage;
                 if (st > 0) chipBg = MenuKit.Accent;
                 if (st >= Upgrades.MaxStage) { state = "FULLY BUILT  ·  " + PartShop.StageName(spec, l, st); ink = MenuKit.Good; return; }
@@ -480,8 +480,8 @@ namespace PSXRacing.LifeSim
             }
             var o = Upgrades.OfferFor(S, car, spec, l.mod.Value);
             state = o.effect.ToUpperInvariant();
-            if (o.owned) { ink = MenuKit.Good; chip = "FITTED"; chipBg = MenuKit.Accent; return; }
-            if (!o.available) { state = o.blockedReason; chip = "SHUT"; return; }
+            if (o.owned) { ink = MenuKit.Good; chip = "INSTALLED"; chipBg = MenuKit.Accent; return; }
+            if (!o.available) { state = o.blockedReason; chip = "CLOSED"; return; }
             chip = MenuKit.Money(o.price);
         }
 

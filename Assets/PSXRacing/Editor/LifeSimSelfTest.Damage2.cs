@@ -117,6 +117,8 @@ namespace PSXRacing.EditorTools
                       "a crack never heals: nose, brush, roll, nose on its other side, roof - each leaves the earlier ones standing", h1 + " | " + h2 + " | " + h3 + " | " + h4 + " | " + h5);
                 var back = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car));
                 Check(Marks(DamageLook.Read(back.faults, null)) == h5, "  and through a save", Marks(DamageLook.Read(back.faults, null)));
+                foreach (var f in back.faults) Workbench.LeaveUnfixed(s, back, f);
+                Check(Marks(DamageLook.Read(back.faults, null)) == "", "  put right by his own hand, badly: no mark tells of it", Marks(DamageLook.Read(back.faults, null)));
                 car.faults.Clear();
                 Check(Marks(DamageLook.Read(car.faults, null)) == "", "  repaired, the glass is whole");
                 CrashShape.On = false;

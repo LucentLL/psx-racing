@@ -98,7 +98,7 @@ namespace PSXRacing.LifeSim
             float dh = Mathf.Clamp((y - CdFloor) * 0.14f, 54f, 68f), dw = (ColW - (doors - 1) * G) / doors;
             CdAction("Btn_REPAIRS", "REPAIR WHAT IS WRONG", known > 0 ? known + (known == 1 ? " KNOWN FAULT" : " KNOWN FAULTS") + ", WITH THE PRICES" : "NOTHING KNOWN YET", ColL, y, dw, dh,
                 known > 0 ? MenuKit.Accent : CdPressBg, () => OpenRepairs(car, "service"), "wrench", 24);
-            CdAction("Btn_parts_door", "PARTS + TUNING", "FITTED HERE, FOR THIS CAR", ColL + dw + G, y, dw, dh, CdAmberBg, () => OpenParts(car, "service"), "rules", 24);
+            CdAction("Btn_parts_door", "PARTS + TUNING", "INSTALLED HERE, FOR THIS CAR", ColL + dw + G, y, dw, dh, CdAmberBg, () => OpenParts(car, "service"), "rules", 24);
             if (atCounter) CdAction("Btn_tools_door", "TOOLS FOR SALE", toBuy == 0 ? "YOU OWN THEM ALL" : toBuy + " YOU DO NOT HAVE", ColL + 2f * (dw + G), y, dw, dh, CdPressBg,
                 () => { serviceView = "tools"; Rebuild(); }, "cash", 24);
             y -= dh + G;
@@ -154,7 +154,7 @@ namespace PSXRacing.LifeSim
                     });
             }
             if (own > 0)   // off the player's own shelf, for labour only (v24)
-                Card("Btn_JOB_OWN_PART", "FIT YOUR OWN PART", own + (own == 1 ? " FITS, LABOR ONLY" : " FIT, LABOR ONLY"), -1, true, () => { serviceView = "spares"; Rebuild(); });
+                Card("Btn_JOB_OWN_PART", "INSTALL YOUR PART", own + (own == 1 ? " FITS, LABOR ONLY" : " FIT, LABOR ONLY"), -1, true, () => { serviceView = "spares"; Rebuild(); });
 
             // The cooling system: PARTS, each one named thing. The price, not its condition (R0b); one just fitted says so.
             if (!tight) y -= 3f;
@@ -164,11 +164,11 @@ namespace PSXRacing.LifeSim
                 var svc = LifeRules.CoolingServices[i];
                 int price = Clubs.MechanicPrice(S, car, LifeRules.ServiceCost(car, svc.cost)), idx = i;
                 bool fresh = LifeRules.CoolPartCond(car, svc.part) >= 99.5f;
-                Card("Btn_JOB_" + svc.name, svc.name, "FITTED TODAY", price, S.money >= price && elsewhere == null && !fresh, () =>
+                Card("Btn_JOB_" + svc.name, svc.name, "INSTALLED TODAY", price, S.money >= price && elsewhere == null && !fresh, () =>
                 {
                     string err = LifeRules.BuyCoolingService(S, car, idx);
                     LifeSimManager.Save(); Rebuild();
-                    Toast(err ?? (LifeRules.CoolingServices[idx].name + " fitted"));
+                    Toast(err ?? (LifeRules.CoolingServices[idx].name + " installed"));
                 }, fresh ? "NEW" : null);
             }
 
@@ -207,7 +207,7 @@ namespace PSXRacing.LifeSim
             }
             CdName("FOR SALE  ·  " + LifeRules.DateLabel(S.day), ColL, y, lw);
             CdName(S.cars.Count > 0 ? "YOUR CARS' WORTH" : "YOUR CARS", rx, y, rw * 0.4f);
-            EvLine("ROOM FOR " + Mathf.Max(0, Room.GarageSlots(S) - S.cars.Count) + " MORE  ·  CREDIT " + S.creditScore, 20, rx + rw * 0.4f, y, rw * 0.6f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
+            EvLine(RoomWords() + "  ·  CREDIT " + S.creditScore, 20, rx + rw * 0.4f, y, rw * 0.6f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
             y -= 28f;
 
             // ---- the paper ----
@@ -230,7 +230,7 @@ namespace PSXRacing.LifeSim
                 CdChevron(b.transform, l + lw - 10f, 0f, h);
                 float tw = lw - pw - 64f;
                 EvLine((listing.isNew ? "NEW  " : "") + listing.displayName, 24, l + 16f, cy, tw, 30f, listing.isNew ? MenuKit.Good : Color.white, TextAnchor.MiddleLeft, true, b.transform);
-                int left = Mathf.Max(0, listing.expiresDay - S.day);
+                int left = Mathf.Max(0, listing.LastDay - S.day);
                 EvLine((listing.problem.Length > 0 ? listing.problem.ToUpperInvariant() + "  ·  " : "") + listing.odoMiles.ToString("N0") + " MI  ·  CONDITION " + listing.cond + "  ·  " +
                        (left == 0 ? "LAST DAY" : left + (left == 1 ? " DAY LEFT" : " DAYS LEFT")), 20, l + 16f, cy - 30f, tw, 24f, listing.problem.Length > 0 ? MenuKit.Bad : EvSilver,
                     TextAnchor.MiddleLeft, false, b.transform, 0.86f);
@@ -246,7 +246,7 @@ namespace PSXRacing.LifeSim
                 float ry = y - i * (rh + 6f);
                 if (car.id == garageCarId) CdFrame("Mine_" + i, rx, ry, rw, rh, MenuKit.Accent, CdPanelBg);
                 else CdPanel("Mine_" + i, rx, ry, rw, rh);
-                EvRound(body, "CarPaint", rx + 12f, ry - (rh - 22f) * 0.5f, 32f, 22f, PaintOf(CarCatalog.Get(car.specId), car), 5f);
+                CarSwatch(body, "CarPaint", rx + 12f, ry - (rh - 22f) * 0.5f, 32f, 22f, PaintOf(CarCatalog.Get(car.specId), car), 5f);
                 float bw = Mathf.Min(two ? 170f : 140f, rw * 0.34f), bh = Mathf.Min(rh - 8f, 46f), bx = rx + rw - bw - 6f, by = ry - (rh - bh) * 0.5f, tx = rx + 54f, tw = rw - bw - 72f;
                 int owes = CarMarket.LoanPayoff(S, car.id);
                 string worth = "WORTH " + MenuKit.Money(CarMarket.CarValue(car)) + (owes > 0 ? ", OWES " + MenuKit.Money(owes) : "");

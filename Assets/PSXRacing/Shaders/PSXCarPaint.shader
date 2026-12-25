@@ -220,6 +220,11 @@ Shader "PSX/CarPaint"
         // <shell>_matmask_hd.png or the per-shell fallback baked in the editor; set at runtime, never saved.
         [HideInInspector][NoScaleOffset] _CarMatMask ("Material mask (R glass, G metal, B trim, A paint)", 2D) = "black" {}
         [HideInInspector] _CarMatMaskOn ("Material mask present 0/1", Float) = 0
+        // PAINT MIX (paint-1224, PaintMix.cs): any colour from three sliders, no sheet of its own; keyword PSX_PAINT_MIX.
+        // rgb the mixed colour (linear); and the base sheet's own paint colour (linear) with w = how hard its shade reads
+        // (1 as drawn, less where the sheet carries baked light). Numbers of the MATERIAL (SRP batcher), never a property block.
+        [HideInInspector] _PSXTint ("Mixed paint rgb, on", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _PSXTintFrom ("The sheet's own paint rgb, shade power", Vector) = (1, 1, 1, 1)
         // THE SHELL'S INSIDE, DARK (2026-11-11, owner: from the seat "I can see
         // the road ahead under my hood ... I should [not] be able to see
         // through the front bumper area"). A second renderer of the player's
@@ -276,6 +281,8 @@ Shader "PSX/CarPaint"
         float _PSXCabinOwn;
         float4 _PSXCarRun;
         float _MainTexRaw;
+        float4 _PSXTint;      // (paint mix) at the END: every other number keeps its place, and the program without the mix its bytes
+        float4 _PSXTintFrom;
     CBUFFER_END
     ENDCG
     // ==== END OF THE MATERIAL'S OWN BUFFER ====
@@ -303,6 +310,9 @@ Shader "PSX/CarPaint"
             // its normal map and its AO/roughness on the PC profile. Stripped
             // from every non-Windows build (Editor/CarHDTool.cs).
             #pragma multi_compile_local __ PSX_CAR_HD
+            // PAINT MIX (paint-1224): a program of its own for a car in a mixed colour. Every other car runs the program it ran
+            // before, instruction for instruction: nothing it can change, nothing it costs.
+            #pragma multi_compile_local_fragment __ PSX_PAINT_MIX
             #include "UnityCG.cginc"
             // Colour texels of the 16-bit set arrive undecoded: PSXMainTex decodes them.
             #include "PSXTexDecode.cginc"
@@ -613,6 +623,8 @@ Shader "PSX/CarPaint"
             // same door with reflections off; black paint shows the world as a black car did, as paint).
             // _PSXPaintProbe 1 (tools only) = every reflection and glint off, for the "never darker" measure.
             sampler2D _CarMatMask;
+            #define TINT_HUE_LO 0.45   // paint mix: how far a texel's hue stands from the sheet's paint before it is a stripe
+            #define TINT_HUE_HI 0.75
             float _PSXPaintRefl;
             float _PSXPaintProbe;
             float _PSXCoatR1;      // (tools only) 1 = PAINT-1217 round 1 (gates kept, PR_GIVE 0.8), for the OLD | R1 | NEW sheet
@@ -826,6 +838,26 @@ Shader "PSX/CarPaint"
             #endif
                 clip(tex.a - _Cutoff);
 
+            #ifdef PSX_PAINT_MIX
+                // PAINT MIX (paint-1224): the sheet's paint in another colour. What tools/carmodels/recolour.py bakes into a
+                // sheet, done here: the mixed colour times the texel's shade over the sheet's own paint, by the mask's paint
+                // channel - so the shut lines and the wear drawn in the sheet stay, and glass, lamps, trim, plates and
+                // tyres (outside that channel) never change. A wheel (_Dull) never does. BEFORE the damage: bare metal,
+                // scratches, rust and dirt lie over the new paint in their own colours.
+                float tintA = 0.0;
+                {
+                    const float3 LW = float3(0.30, 0.59, 0.11);
+                    float fromL = max(dot(_PSXTintFrom.rgb, LW), 1e-4), texL = max(dot(tex.rgb, LW), 1e-5);
+                    float shade = texL / fromL;
+                    // a stripe or badge painted in another HUE keeps its own colour (a dark seam does not count: too dark to have one)
+                    float3 hueFrom = _PSXTintFrom.rgb / fromL, hueOff = abs(tex.rgb / texL - hueFrom);
+                    float off = max(hueOff.r, max(hueOff.g, hueOff.b)) / max(1.0, max(hueFrom.r, max(hueFrom.g, hueFrom.b)) / 1.5);
+                    float keep = smoothstep(TINT_HUE_LO, TINT_HUE_HI, off) * smoothstep(0.25, 0.45, shade);
+                    tintA = tex2D(_CarMatMask, i.uvw.xy / i.uvw.z).a * step(0.5, _PSXTint.w) * (1.0 - _Dull) * (1.0 - keep);
+                    tex.rgb = lerp(tex.rgb, _PSXTint.rgb * pow(shade, _PSXTintFrom.w), tintA);
+                }
+            #endif
+
                 float3 N = normalize(i.wnrm);
                 // THE HD CAR TIER: the groove's shape, off the artist's normal map
                 // (tangent space, +Y = +V, the convention Unity unpacks), its AO
@@ -932,6 +964,9 @@ Shader "PSX/CarPaint"
                 float matte = step(abs(tex.a - 0.5), 0.1);
                 glass *= 1.0 - matte;
                 glass *= 1.0 - glsFlat;   // a crack, crazed glass, a hole: no mirror
+            #ifdef PSX_PAINT_MIX
+                glass *= 1.0 - tintA;     // mixed paint is paint, however dark
+            #endif
                 // (paintrefl) the material classes: the shell's mask when it has one, the sheet rule's glass otherwise
                 float4 mClass = float4(0, 0, 0, 0);
                 if (_CarMatMaskOn > 0.5) mClass = tex2D(_CarMatMask, uvD);
@@ -1393,13 +1428,17 @@ Shader "PSX/CarPaint"
                         float ext0 = max(extB.x, extB.y);
                         float w1 = smoothstep(0.65, 0.85, ext0) * (1.0 - oneB);
                         float wAvg = oneB > 0.5 ? smoothstep(0.7, 2.0, pxLen / CB_CELL) : smoothstep(1.10, 1.70, ext0);
+                        // (dots-1225, NO DOTS in PSXCarBeads.cginc) a bead too small to see: its rim is the mean; so are its spark and
+                        // mirror on light paint, and on any paint with no rain falling (there the lamps' and beams' stay)
+                        float lightB = smoothstep(CB_LIGHT_LO, CB_LIGHT_HI, dot(tex.rgb, float3(0.30, 0.59, 0.11))) * (1.0 - oneB);
+                        float3 seeB = float3(1.0, max(lightB, dryB), lightB) * (step(0.5, _PSXCarBeads.z) * (1.0 - oneB));
                         float2 bd0 = float2(0.0, 0.0), bd1 = float2(0.0, 0.0);
                         float4 sp0 = float4(0.0, 0.0, 0.0, 0.0), sp1 = float4(0.0, 0.0, 0.0, 0.0);
                         float4 best0 = float4(0.0, 0.0, 0.0, 0.0), best1 = float4(0.0, 0.0, 0.0, 0.0);
                         if (w1 < 0.999 && wAvg < 0.999)
-                            CBLevel(qb, CB_CELL, 1.7, densB, dryB, 1.0, oneB, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, bd0, sp0, best0);
+                            CBLevel(qb, CB_CELL, 1.7, densB, dryB, 1.0, oneB, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, seeB, bd0, sp0, best0);
                         if (w1 > 0.001 && wAvg < 0.999)
-                            CBLevel(qb, CB_CELL * 2.0, 5.3, densB, dryB, 0.0, 0.0, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, bd1, sp1, best1);
+                            CBLevel(qb, CB_CELL * 2.0, 5.3, densB, dryB, 0.0, 0.0, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, seeB, bd1, sp1, best1);
                         float2 bdR = lerp(bd0, bd1, w1) * keepB;   // (an energy: a splat may hold over a pixel's worth)
                         float2 bdB = saturate(bdR);
                         float4 spB = lerp(sp0, sp1, w1) * keepB;
@@ -1428,27 +1467,28 @@ Shader "PSX/CarPaint"
                         // goes on top; past 1.7 cells the cells' mean (the same light per square metre)
                         float rMean = CB_CELL * 0.5 * (CD2_RS_MIN + CD2_RS_MAX);
                         float areaB = saturate(densB * (1.0 - cd2Wipe)) * whereB * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
+                        // (dots-1225) the share of that mean the beads left out above owe the panel, as seeB
+                        float3 oweB = seeB * (1.0 - smoothstep(CB_SEE_LO, CB_SEE_HI, rMean / pxLen));
                         float3 colNew = col;
                         float3 mirB = colIn * (1.0 - FB) + envB * FB;
                         colNew = lerp(colNew, max(colNew, mirB), covB * resB);
-                        colNew += envB * (CB_AVG_REFL * bdR.x * (1.0 - resB));
+                        colNew += envB * (CB_AVG_REFL * (bdR.x * (1.0 - resB) + areaB * oweB.y));
                         colNew = lerp(colNew, col + envB * (CB_AVG_REFL * areaB), wAvg);
                         // THE RIM, on light paint (a spark cannot read on white): the steep dome mirrors the dark street and
                         // traps the light it lets in; dark and saturated paint keep the never-darker look (the first round's).
                         // Laid on the PICTURE, after the shoulder and the coat's dry floor below: a white car sits on the
                         // shoulder, where a darker radiance barely moves the picture, and the floor (the coat never under
                         // the bare paint) would lift it back - the rim is the water's, not the coat's
-                        float lightB = smoothstep(CB_LIGHT_LO, CB_LIGHT_HI, dot(tex.rgb, float3(0.30, 0.59, 0.11))) * (1.0 - oneB);
                         // THE SPARKS: each bead's, through the tent (steady under motion), or their mean
                         float3 spark = sunI * (sS.z * spB.x) + lampI * (sL.z * spB.y) + headI * (sH.z * spB.z) + skyI * (sK.z * spB.w);
                         float areaS = areaB * CB_SPARK * CB_SPARK, areaK = areaB * CB_SPARK_SKY * CB_SPARK_SKY;
-                        float3 sparkAvg = (sunI * sS.z + lampI * sL.z + headI * sH.z) * areaS + skyI * (sK.z * areaK);
-                        spark = lerp(spark, sparkAvg, wAvg);
+                        float3 avgDay = sunI * (sS.z * areaS) + skyI * (sK.z * areaK), avgLamp = (lampI * sL.z + headI * sH.z) * areaS;
+                        spark = lerp(spark + avgDay * oweB.y + avgLamp * oweB.z, avgDay + avgLamp, wAvg);
                         colNew += spark;
                         // the glass keeps its own beads (the block above)
                         col = lerp(colNew, col, glass);
                         cbSpark = spark * (1.0 - glass);
-                        cbRim = saturate(CB_RING * lightB * lerp(bdB.y, areaB * CB_RING_MEAN, wAvg)) * (1.0 - glass);
+                        cbRim = saturate(CB_RING * lightB * lerp(saturate(bdB.y + areaB * CB_RING_MEAN * oweB.x), areaB * CB_RING_MEAN, wAvg)) * (1.0 - glass);
                         cbDbg = float3(lerp(bdB.x, areaB, wAvg) * (1.0 - glass), dot(cbSpark, float3(0.30, 0.59, 0.11)), skyK);
                         }
                     }

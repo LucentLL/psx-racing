@@ -39,6 +39,11 @@ namespace PSXRacing
 
         public Pair[] pairs = new Pair[0];
 
+        /// <summary>STREET5 (2026-12-25): a second Enhanced picture for some originals, shown in place of the pair's (or of the
+        /// original, where it has none) while the LAB row "bldgmat" says NEW (<see cref="TextureTier"/>). Staged by
+        /// tools/street5-kit.ps1, never in the repository: empty without that kit.</summary>
+        public Pair[] alts = new Pair[0];
+
         /// <summary>The bundle's content hash, written by the bundle build
         /// right before each player build (TextureTierTool.BuildBundle) and
         /// sent as ?v= so a browser never reuses an older bundle. Empty =

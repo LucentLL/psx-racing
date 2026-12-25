@@ -132,7 +132,7 @@ namespace PSXRacing.EditorTools
                                 Object.DestroyImmediate(m);
                             }
                             w.Write("PROPS"); w.Write(tm.props.Count);
-                            foreach (var o in tm.props) { w.Write(o.kind); w.Write(o.pos.x + tm.origin.x); w.Write(o.pos.y + tm.origin.y); w.Write(o.pos.z + tm.origin.z); w.Write(o.yaw); w.Write(o.length); w.Write(o.tint.b); }
+                            foreach (var o in tm.props) { w.Write(o.kind); w.Write(o.pos.x + tm.origin.x); w.Write(o.pos.y + tm.origin.y); w.Write(o.pos.z + tm.origin.z); w.Write(o.yaw); w.Write(o.length); w.Write(o.tint.r); w.Write(o.tint.g); w.Write(o.tint.b); w.Write(o.tint.a); }
                             System.Console.WriteLine($"{q[0]} {tag} tile {cx + dx},{cz + dz}: {all} triangles ({bld} buildings, {room} rooms) {draws} submeshes; decks {CityMeshes.DeckKitStats.decks} walls {CityMeshes.DeckKitStats.walls} plain {CityMeshes.DeckKitStats.plain} mouths {CityMeshes.DeckKitStats.mouths} poles {CityMeshes.DeckKitStats.poles} cars {CityMeshes.DeckKitStats.cars}");
                         }
                     w.Write("END");
@@ -175,6 +175,7 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(dir); CityPropKit.BldgAssume = true;
             var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
             var decks = CityMeshes.DeckRows(map).Where(r => r.bld >= 0 && !r.drivable && map.footprints[r.bld].deck > 0).ToList();
+            if (Env("PSX_SIM_ROWS", "").Length > 0) { var only = new HashSet<string>(Env("PSX_SIM_ROWS", "").Split(',')); decks = decks.Where(r => only.Contains(r.row.ToString())).ToList(); }   // some rows only
             if (Env("PSX_SIM_ALL", "").Length > 0) decks = decks.Where(r => r.row.ToString() == Env("PSX_SIM_ALL", "")).ToList();
             var tiles = decks.Select(r => map.footprints[r.bld].centre).Select(c => (x: Mathf.FloorToInt(c.x / CityMeshes.TileSize), z: Mathf.FloorToInt(c.y / CityMeshes.TileSize))).Distinct().OrderBy(t => t.x).ThenBy(t => t.z).ToList();
             var fields = typeof(CityMeshes.TileMeshes).GetFields().Where(f => f.FieldType == typeof(Mesh)).ToArray();

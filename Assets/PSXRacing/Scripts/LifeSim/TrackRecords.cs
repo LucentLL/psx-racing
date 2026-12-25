@@ -61,7 +61,7 @@ namespace PSXRacing.LifeSim
     ///   * THE TRACK RECORD: a rival's from before the career began, until it is beaten; then the player's, with his car
     ///     and the date, and nobody takes it back.
     ///
-    /// THREE CLASSES by pounds per horsepower AS BUILT, because one open board would only ever ask for the most
+    /// FOUR CLASSES by pounds per horsepower AS BUILT, because one open board would only ever ask for the most
     /// powerful car. Tires, brakes, suspension and gearing do not move a car's class, power and weight do: so a car is
     /// tuned FOR the track inside its class.
     ///
@@ -74,19 +74,25 @@ namespace PSXRacing.LifeSim
         public static bool On = Environment.GetEnvironmentVariable("PSX_RECORDS") != "0";
 
         // ================= classes =================
-        public const int Street = 0, Sport = 1, Open = 2, Classes = 3;
-        public static readonly string[] ClassNames = { "STREET", "SPORT", "OPEN" };
-        /// <summary>Pounds per horsepower: this much and over is STREET; this much and over (to STREET) is SPORT;
-        /// under it, and every race car, is OPEN. The same two numbers are in tools/bake_track_pars.py.</summary>
-        public const float StreetLbPerHp = 13f, SportLbPerHp = 9f;
-        public static readonly string[] ClassRules = { "13 LB PER HP AND UP", "9 TO 13 LB PER HP", "UNDER 9 LB PER HP" };
+        /// <summary>THE NUMBERS ARE IN THE SAVE ("trackId|2"): never renumber, a new class goes on the end. OPEN has been 2 since
+        /// v35, so SUPER, which came later, is 3; on the screen they stand in <see cref="ClassOrder"/>.</summary>
+        public const int Street = 0, Sport = 1, Open = 2, Super = 3, Classes = 4;
+        /// <summary>The classes from the slowest to the quickest: the tabs, and anything else that lists them.</summary>
+        public static readonly int[] ClassOrder = { Street, Sport, Super, Open };
+        public static readonly string[] ClassNames = { "STREET", "SPORT", "OPEN", "SUPER" };
+        /// <summary>Pounds per horsepower: this much and over is STREET, then SPORT, then SUPER down to the last of them;
+        /// under that, and every race car, is OPEN. The same numbers are in tools/bake_track_pars.py. (Until
+        /// 12-25 OPEN was everything under 9: a fully built car at 3 to 5 lb/hp ran 8 to 19 % under its rivals. A time
+        /// from then stays on the OPEN board, whatever its car: nothing in a save is renamed.)</summary>
+        public const float StreetLbPerHp = 13f, SportLbPerHp = 9f, SuperLbPerHp = 6f;
+        public static readonly string[] ClassRules = { "13 LB PER HP AND UP", "9 TO 13 LB PER HP", "UNDER 6 LB PER HP", "6 TO 9 LB PER HP" };
         /// <summary>The same for a narrow button.</summary>
-        public static readonly string[] ClassRulesShort = { "13+ LB/HP", "9-13 LB/HP", "UNDER 9 LB/HP" };
+        public static readonly string[] ClassRulesShort = { "13+ LB/HP", "9-13 LB/HP", "UNDER 6", "6-9 LB/HP" };
         /// <summary>A blower is not in the car's quoted power (it adds 30 % low down, 15 % at the top).</summary>
         const float BlowerHp = 1.15f;
 
         public static float LbPerHp(int hp, int kg) => hp > 0 ? kg * 2.20462f / hp : 99f;
-        public static int ClassOf(float lbPerHp) => lbPerHp >= StreetLbPerHp ? Street : lbPerHp >= SportLbPerHp ? Sport : Open;
+        public static int ClassOf(float lbPerHp) => lbPerHp >= StreetLbPerHp ? Street : lbPerHp >= SportLbPerHp ? Sport : lbPerHp >= SuperLbPerHp ? Super : Open;
 
         public static int HpOf(OwnedCar car, CarSpec spec)
         {
@@ -192,6 +198,9 @@ namespace PSXRacing.LifeSim
         // first days, and a better one later in the month.
         const double EarlyOver = 0.030, EarlySpread = 0.015, LateOver = 0.012, LateSpread = 0.020;
         const double Shows = 0.75, ComesBack = 0.80;
+        /// <summary>Somebody this near the class's quickest car here runs every month: a strip is not left to the one car
+        /// that cannot put its power down, a second and a half slower than last month's leader.</summary>
+        const double NearBest = 1.04;
         const int EarlyFrom = 2, EarlyTo = 12, LateFrom = 13, LateTo = 27;
 
         /// <summary>
@@ -212,6 +221,10 @@ namespace PSXRacing.LifeSim
             var order = new List<double>(luck);
             order.Sort();
             double cut = Math.Max(Shows, order.Count > 1 ? order[1] : 1.0);
+            int quick = int.MaxValue, sure = -1;
+            foreach (int i in who) quick = Math.Min(quick, PaceMs(trackId, i));
+            for (int i = 0; i < who.Count; i++)
+                if (PaceMs(trackId, who[i]) <= quick * NearBest && (sure < 0 || luck[i] < luck[sure])) sure = i;
             for (int i = 0; i < who.Count; i++)
             {
                 // (the same draws whether he comes or not, so one rival's month never moves another's)
@@ -219,7 +232,7 @@ namespace PSXRacing.LifeSim
                 double a = EarlyOver + EarlySpread * rng.NextDouble(), b = LateOver + LateSpread * rng.NextDouble();
                 bool back = rng.NextDouble() < ComesBack;
                 int c1 = rng.Next(100), c2 = rng.Next(100);
-                if (luck[i] > cut) continue;
+                if (luck[i] > cut && i != sure) continue;
                 int pace = PaceMs(trackId, who[i]);
                 int early = (int)(pace * (1.0 + a)) + c1, late = (int)(pace * (1.0 + b)) + c2;
                 void Post(int dom, int ms) =>
@@ -249,12 +262,14 @@ namespace PSXRacing.LifeSim
                              splits = SplitsAt(row, cls, ms) };
         }
 
-        /// <summary>"14 APR 199X" - a seeded record's day is negative (the year before).</summary>
-        public static string DateWord(int day)
+        /// <summary>When a record was set, seen from today: "APR 14", "APR 14 LAST YEAR", "APR 14, 2 YEARS AGO". (Every year
+        /// is written 199X, so the date alone read as one still to come.) A seeded record's day is negative: the year before
+        /// the career.</summary>
+        public static string DateWord(int day, int today)
         {
-            if (day > 0) return LifeRules.LogDate(day) + " " + LifeRules.YearText;
-            var d = new DateTime(1998, 1, 1).AddDays(-day);
-            return d.Day + " " + LifeRules.MonthShort[d.Month - 1] + " " + LifeRules.YearText;
+            var d = day > 0 ? LifeRules.DateOf(day) : new DateTime(LifeRules.YearOf(1) - 1, 1, 1).AddDays(-day);
+            int ago = LifeRules.YearOf(today) - d.Year;
+            return LifeRules.MonthShort[d.Month - 1] + " " + d.Day + (ago <= 0 ? "" : ago == 1 ? " LAST YEAR" : ", " + ago + " YEARS AGO");
         }
 
         // ================= the boards =================
@@ -316,7 +331,7 @@ namespace PSXRacing.LifeSim
 
         // ================= money =================
         /// <summary>At the month's end only the player's best-paying boards pay, this many of them: there are
-        /// 62 tracks and three classes, and the rest are for the name.</summary>
+        /// 62 tracks and four classes, and the rest are for the name.</summary>
         public const int PaidBoards = 5;
         public const int MonthRep = 2, RecordRep = 3;
 
@@ -400,14 +415,13 @@ namespace PSXRacing.LifeSim
                     if (before.player) o.bettered = true;
                     else
                     {
+                        // from here on it is his, so this pays once - and once more only if a new version of the
+                        // game brought a quicker rival, whose record it then was again
                         o.record = true;
-                        if (!b.bonusPaid)
-                        {
-                            b.bonusPaid = true;
-                            o.bonus = BonusFor(trackId);
-                            s.money += o.bonus;
-                            s.streetRep = Mathf.Min(100f, s.streetRep + RecordRep);
-                        }
+                        b.bonusPaid = true;
+                        o.bonus = BonusFor(trackId);
+                        s.money += o.bonus;
+                        s.streetRep = Mathf.Min(100f, s.streetRep + RecordRep);
                     }
                 }
             }
@@ -417,6 +431,22 @@ namespace PSXRacing.LifeSim
             var other = at > 0 ? board[0] : board.Count > 1 ? board[1] : null;
             if (other != null) { o.other = other.name; o.gapMs = board[at].ms - other.ms; }
             return o;
+        }
+
+        /// <summary>What a clean time of today would be on this board, in the words of the finish sheet. Read only:
+        /// <see cref="Submit"/> puts it there once the car is home.</summary>
+        public static string Verdict(LifeState s, string trackId, int cls, int ms)
+        {
+            if (s == null || ms <= 0 || !HasBoard(trackId)) return "";
+            var rec = Record(s, trackId, cls);
+            if (rec != null && ms < rec.ms) return rec.player ? "YOUR RECORD, FASTER" : "TRACK RECORD";
+            int faster = 0;
+            foreach (var r in Board(s, trackId, cls))
+            {
+                if (r.player) { if (r.ms <= ms) return "NOT YOUR BEST THIS MONTH"; }
+                else if (r.ms <= ms) faster++;
+            }
+            return Ordinal(faster + 1).ToUpperInvariant() + " THIS MONTH";
         }
 
         static RecTime Copy(RecTime t) => new RecTime { ms = t.ms, s1 = t.s1, s2 = t.s2, s3 = t.s3, day = t.day, car = t.car, hp = t.hp, road = t.road };
@@ -454,6 +484,7 @@ namespace PSXRacing.LifeSim
             if (!On || s == null) return;
             Ensure(s);
             int now = MonthKey(s.day);
+            Tell(s, now);
             if (s.recMonth == 0) { s.recMonth = now; s.recDay = s.day; return; }
             if (now > s.recMonth)
             {
@@ -464,11 +495,38 @@ namespace PSXRacing.LifeSim
             s.recDay = s.day;
         }
 
+        /// <summary>
+        /// The boards are said once in a career: the morning after his first race, or on the first 1st of a month,
+        /// to somebody who has no time on any. (recResultsMonth, 0 until a month has been settled for him, is the
+        /// mark that it was said: no field of its own, so no save step.)
+        /// </summary>
+        static void Tell(LifeState s, int now)
+        {
+            if (s.recResultsMonth != 0 || s.recBoards.Count > 0) return;
+            if (s.lastAnyRaceDay <= 0 && s.lastRaceDay <= 0 && (s.recMonth == 0 || s.recMonth == now)) return;
+            s.recResultsMonth = now;
+            int low = int.MaxValue, high = 0;
+            foreach (var r in TrackPars.All) { int p = PrizeFor(r.id); low = Math.Min(low, p); high = Math.Max(high, p); }
+            Notice(s, "TRACK TIMES: RUN ALONE, BE FASTEST, GET PAID",
+                   "Every track can be run alone against the clock. Pick a track on the race page, then SOLO RUN FOR A TIME.\n" +
+                   "Each track keeps a board for each class of car. Whoever is fastest when the month ends is paid on the 1st: " +
+                   MenuKit.Money(low) + " for a quarter mile, up to " + MenuKit.Money(high) + " for a long mountain road.\n" +
+                   "The track record stands until somebody beats it. Take it once and it pays too.\n" +
+                   "A time counts when you drive the whole road with no crash and no reset. A run takes the block, like a race.");
+        }
+
         static void Settle(LifeState s, int month)
         {
             var list = Standing(s, month, LastDay(month));
             foreach (var b in s.recBoards) if (b != null && b.month == month) { b.month = 0; b.best = new RecTime(); }
-            if (list.Count == 0) return;   // he ran nothing: nothing to tell
+            if (list.Count == 0)
+            {
+                // he ran nothing this month: a line in the diary for somebody who has times, no letter and no page
+                if (s.recBoards.Exists(b => b != null && b.all != null && b.all.Has))
+                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, FirstDay(month + 1))) + ": " + MonthName(month).Substring(0, 1) +
+                                      MonthName(month).Substring(1).ToLowerInvariant() + "'s track times are closed, none of them yours. The boards are empty again.");
+                return;
+            }
             int held = 0, paid = 0, sum = 0;
             foreach (var r in list) { if (r.place == 1) held++; if (r.prize > 0) { paid++; sum += r.prize; } }
             s.money += sum;
@@ -522,8 +580,18 @@ namespace PSXRacing.LifeSim
         {
             if (s.mail == null) s.mail = new List<MailItem>();
             s.mail.Add(new MailItem { day = s.day, subject = subject, body = body, read = false, expiresDay = s.day + 14 });
-            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + subject.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + PhoneTalk.Sentence(subject));
             Duty.lastNotice = string.IsNullOrEmpty(Duty.lastNotice) ? subject : Duty.lastNotice + "  ·  " + subject;
+        }
+
+        /// <summary>The calendar's line on a 1st still to come: what the boards of the month before it would pay as they stand.
+        /// Null on any other day, and with nothing led.</summary>
+        public static string CalendarNote(LifeState s, int day)
+        {
+            if (!On || s == null || s.recBoards == null || s.recBoards.Count == 0 || day != LastDay(MonthKey(s.day)) + 1) return null;
+            int held = 0, sum = 0;
+            foreach (var r in Standing(s, MonthKey(s.day), s.day)) { if (r.place == 1) held++; sum += r.prize; }
+            return held == 0 ? null : "TRACK TIMES PAY: " + held + (held == 1 ? " BOARD, " : " BOARDS, ") + MenuKit.Money(sum);
         }
 
         /// <summary>A month's result the player has not been shown.</summary>
