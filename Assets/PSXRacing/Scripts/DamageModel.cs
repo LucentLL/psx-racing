@@ -1207,7 +1207,7 @@ namespace PSXRacing
             else if (LifeSim.DebugCarOps.LiveOn)
             {
                 // fix pass 1: the bench took every row this drive wrote - its file goes too
-                try { LifeSim.DamageBank.Settle(); var path = LifeSim.DamageBank.PathFor(CarId, DriveTag); if (System.IO.File.Exists(path)) System.IO.File.Delete(path); }
+                try { LifeSim.DamageBank.Settle("the drive's file goes"); var path = LifeSim.DamageBank.PathFor(CarId, DriveTag); if (System.IO.File.Exists(path)) System.IO.File.Delete(path); }
                 catch (System.Exception e) { Debug.LogWarning("[Damage] could not drop the emptied damage file: " + e.Message); }
             }
         }
