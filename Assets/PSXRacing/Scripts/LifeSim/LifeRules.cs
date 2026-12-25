@@ -2215,13 +2215,7 @@ namespace PSXRacing.LifeSim
                         // faults gone, because it is a refinish as well as a
                         // colour change (see Paint.Respray).
                         car.paintSkin = p.paintSkin ?? "";
-                        car.paint = 100f;
-                        car.dirt = 0f;   // paint-1225: no shop sprays over dirt - it comes back washed, in the price
-                        // R0b: the FINISH rows (the clear coat) - no row was
-                        // ever on the "paint" lane, so this cleared nothing.
-                        // Rust under fresh paint stays. PSX_FAULT_BYCLASS=0: the lane.
-                        if (FaultLeaks.ByClassOn) car.faults.RemoveAll(FaultClass.ClearedByRespray);
-                        else car.faults.RemoveAll(x => x.stat == "paint");
+                        Paint.Finish(car);   // paint-1225: fresh panels, washed, the finish's faults gone; rust stays
                         s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " finished");
                     }
                     else if (p.IsEngineJob)

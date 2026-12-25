@@ -558,6 +558,13 @@ namespace PSXRacing.EditorTools
                 PaintMix.On = true;
                 LifeHomePreview.Shoot(outDir, "paint_ON_opened", "paint", garageCar: red.id, sizes: sizes);
                 LifeHomePreview.Shoot(outDir, "paint_ON_purple", "paint", garageCar: red.id, sizes: sizes, fields: F(mix), probe: Drag);
+                // a dirty car on the live page: today's state, the first slider step, and back by the tile of its own paint
+                float keepDirt = red.dirt; red.dirt = 1f;
+                LifeHomePreview.Shoot(outDir, "paint_ON_dirty_today", "paint", garageCar: red.id, sizes: new[] { sizes[1] });
+                LifeHomePreview.Shoot(outDir, "paint_ON_dirty_picked", "paint", garageCar: red.id, sizes: new[] { sizes[1] }, probe: Picked);
+                string keepSkin = red.paintSkin; red.paintSkin = PaintMix.SaveName(mix);
+                LifeHomePreview.Shoot(outDir, "paint_ON_dirty_mixworn", "paint", garageCar: red.id, sizes: sizes, probe: Picked);
+                red.dirt = keepDirt; red.paintSkin = keepSkin;
                 LifeHomePreview.Shoot(outDir, "paint_ON_onecolour", "paint", garageCar: one.id, sizes: sizes, fields: F(PaintMix.FromSliders(28f, 90f, 86f)));
                 // the car standing at the shop: the button takes the money
                 HomeCalls.TaxiVisitOrd = Duty.NowOrd(s);
@@ -583,6 +590,23 @@ namespace PSXRacing.EditorTools
         {
             if (text.StartsWith("[HomePreview]") && (text.Contains("SCROLLS") || text.Contains("fits") || text.Contains("nav") || text.Contains("CLIP") || type == LogType.Error)
                 || type == LogType.Exception) Line("  " + text.Replace("[HomePreview] ", ""));
+        }
+
+        /// <summary>The page of a dirty car: dull as it stands, shining from the first slider step on, dull again on its own paint's tile
+        /// (its press builds the page anew, so the car is asked, not the picture); left with the slider's colour.</summary>
+        static void Picked(LifeHomeScreen screen, string where)
+        {
+            var v = Object.FindFirstObjectByType<CarViewer>();
+            var sl = Object.FindObjectsByType<PaintSlider>(FindObjectsSortMode.None).OrderByDescending(x => x.transform.position.y).ToArray();
+            if (v == null || sl.Length != 3) { Line($"  picked {where}: FAILED, {sl.Length} sliders"); return; }
+            float Shine() { var b = new MaterialPropertyBlock(); v.BodyRenderer.GetPropertyBlock(b); return b.HasFloat(PaintGloss.GlossId) ? b.GetFloat(PaintGloss.GlossId) : 1f; }
+            float h0 = sl[0].value, today = Shine();
+            sl[0].value = h0 > 180f ? h0 - 120f : h0 + 120f; float picked = Shine();
+            sl[0].value = h0; float same = Shine();   // the slider back where it stood: today's paint only if that was a mixed one
+            sl[0].value = h0 > 180f ? h0 - 120f : h0 + 120f; float again = Shine();
+            var tiles = Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Where(b => b.name.StartsWith("Btn_COLOUR_")).Select(b => b.name).OrderBy(n => n).ToArray();
+            bool ok = today < 0.2f && picked > 0.99f && again > 0.99f;
+            Line($"  picked {where}: shine {today:0.00} as it stands, {picked:0.00} after a slider step, {same:0.00} with the slider back, {again:0.00} moved again; tiles {string.Join(" ", tiles)}: {(ok ? "OK" : "FAILED")}");
         }
 
         /// <summary>What a mouse button, a finger, a key and a stick send to this page (the input module turns the first two into pointer

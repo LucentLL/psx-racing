@@ -3476,7 +3476,7 @@ namespace PSXRacing.LifeSim
 
             float w = SideW - 24f, left = -w * 0.5f, y = -10f, h = w / 1.6f;
             viewParent = carSide;
-            var view = CarViewPanel(spec, 0f, y, w, h, CarModelLibrary.Default, car, sideSkin);
+            var view = CarViewPanel(spec, 0f, y, w, h, CarModelLibrary.Default, Paint.Previewed(car, spec, sideSkin), sideSkin);   // paint-1225: another colour is shown as the shop hands it back
             viewParent = null;
             if (view != null)
             {
