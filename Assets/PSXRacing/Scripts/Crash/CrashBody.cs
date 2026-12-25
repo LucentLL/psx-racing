@@ -129,16 +129,16 @@ namespace PSXRacing
             DestroyImmediate(m);
         }
 
-        /// <summary>false: a blow into a door or a side panel bends nothing, that side keeps the dents of the old way (a scrape's
-        /// groove and a squeeze stay). The one line to change if a door hit does not look right.</summary>
-        public static bool SidesBend = true;
-        static readonly List<Dent> fewer = new List<Dent>();
+        /// <summary>false: a car with nothing but blows into its doors and side panels keeps the dents of the old way. The paint draws
+        /// those for the whole car or, on a bent body, not at all (PSXCarDamage.cginc): one that is also bent at an end, scraped or
+        /// squeezed bends at the door too, or that hit would show as nothing. The one line to change once a dark door looks right.</summary>
+        public static bool SidesBend = false;
+        static readonly List<Dent> none = new List<Dent>();
         static List<Dent> NoSides(List<Dent> l)
         {
             if (l == null) return null;
-            fewer.Clear();
-            foreach (var d in l) if (d.kind != 0 || Mathf.Abs(d.d.x) <= 0.7f) fewer.Add(d);
-            return fewer.Count == l.Count ? l : fewer;
+            foreach (var d in l) if (d.kind != 0 || Mathf.Abs(d.d.x) <= 0.7f) return l;
+            return none;
         }
 
         static bool Give(MeshFilter f, Matrix4x4 meshToBox, List<Dent> dents, bool mine, bool now, CarModelDef def, bool part)
