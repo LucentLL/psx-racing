@@ -384,6 +384,8 @@ namespace PSXRacing.City
                         }
                 }
 
+            if (MsTrace != null && DeckJointOn)
+                for (int ei = 0; ei < ne; ei++) if (t.unions[ei] != null && E[ei].cls < 4) foreach (var r in t.unions[ei]) if (r.owner && r.pair >= 0) MsTrace(string.Format(System.Globalization.CultureInfo.InvariantCulture, "RUN e{0} '{1}' side {2} {3:0.0}..{4:0.0} of {5:0.0} {6} pair e{7} e{8}{9}", ei, E[ei].name, r.side, r.s0, r.s1, E[ei].length, r.median, pairs[r.pair].a, pairs[r.pair].b, r.approach ? " approach" : ""));
             // 4. which ends are open
             int open = 0;
             for (int ei = 0; ei < ne; ei++)
@@ -1601,7 +1603,7 @@ namespace PSXRacing.City
                 ConCtx(deck ? "union-median-deck" : run.pair < 0 ? "union-median-ground-twin" : "union-median-ground", e.index, side, -1, deck);
                 if (deck && (uEnd[k] < 1f || uEnd[k + 1] < 1f))
                 {
-                    if (isle && DjLands(map, e, run, uS[k] - run.s0 < run.s1 - uS[k + 1] ? 0 : 1)) continue;   // (MEDIANS-144) the median runs on over the ground there: nothing to guard
+                    if (isle && DjLands(map, e, run, open0 && (!open1 || uS[k] - run.s0 < run.s1 - uS[k + 1]) ? 0 : 1)) continue;   // (MEDIANS-144) the median runs on over the ground there: nothing to guard
                     EmitUnionLegs(uA[k], uB[k], uA[k + 1], uB[k + 1], uEnd[k], uEnd[k + 1], uV[k], uV[k + 1]);
                 }
                 else if (shape == DeckPairs.Median.Barrier)

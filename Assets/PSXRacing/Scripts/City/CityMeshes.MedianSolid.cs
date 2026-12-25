@@ -438,7 +438,7 @@ namespace PSXRacing.City
                 var ea = MsEdgeAt(map, c, Mathf.Max(0f, S - 3f), out float sa); var eb = MsEdgeAt(map, c, Mathf.Min(c.len, S + 3f), out float sb); var T = (eb.PointAt(sb) - ea.PointAt(sa)).normalized; R.N[i] = new Vector2(-T.y, T.x);
                 if (e.ElevatedAt(s) || !MsTwinAt(map, c, S, e, R.P[i], T, R.N[i], out var tw, out float sTw, out float D)) { if (why != null) why[i] = "no twin"; continue; }
                 var tc = msOf[tw.index]; if (tc.id < c.id || (tc == c && msAt[tw.index] + sTw < S)) { if (why != null) why[i] = "the twin's"; continue; }   // one owner a pair
-                if (tw.ElevatedAt(sTw)) { if (why != null) why[i] = "deck"; continue; }
+                if (tw.ElevatedAt(sTw)) { if (why != null) why[i] = "deck"; continue; } if (RingSplitter(map, e, tw)) { if (why != null) why[i] = "a ring's splitter island"; continue; }   // (CityMeshes.RingSplit.cs)
                 R.tw[i] = tw.index; R.ts[i] = sTw; R.D[i] = D; R.yP[i] = e.YAt(s); R.yQ[i] = tw.YAt(sTw); if (Mathf.Abs(R.yP[i] - R.yQ[i]) > 5f) { R.tw[i] = -1; continue; }
                 var Q = R.P[i] + R.N[i] * D; if ((i & 7) == 0 || i == 0 || R.tw[i - 1] < 0) { var q0 = R.P[i]; var q1 = R.P[i] + T * 8f; var q2 = Q + T * 8f; MsGather(map, trims, Vector2.Min(Vector2.Min(q0, q1), Vector2.Min(Q, q2)) - Vector2.one * 2f, Vector2.Max(Vector2.Max(q0, q1), Vector2.Max(Q, q2)) + Vector2.one * 2f); }
                 LineModel.Extents(e, s, out float em, out float ep); LineModel.Extents(tw, sTw, out float tm, out float tp); float cA = 0.5f * (ep - em), cB = D - 0.5f * (tp - tm);
@@ -774,7 +774,7 @@ namespace PSXRacing.City
             // 2. the islands, and the asphalt round them
             foreach (var R in msRuns) { MsLay(map, trims, tm, R, min, max); MsTroughs(R, o, min, max); }
             AsHoles(map, trims, tm, min, max, false);
-            if (KerbReturnOn) CiSweep(map, trims, o, min, max); CiLay(map, o, min, max); MsWeldLay(o); MsTrees(tm, o);
+            if (KerbReturnOn) CiSweep(map, trims, o, min, max); CiLay(map, o, min, max); DjClearDecks(map); MsWeldLay(o); MsTrees(tm, o);
             MsMs += clock.Elapsed.TotalMilliseconds;
         }
 
@@ -899,15 +899,33 @@ namespace PSXRacing.City
             if (!cut) return; msA.Clear(); msA.AddRange(msB);
         }
 
+        /// <summary>A median's end slopes down (PHYSICS, 12-25: a car that met the blunt end of the median on Old Statesville Road flew 35 ft up; the end stood as a steep face
+        /// of the full 15 cm across the whole width): over the last SlopeNoseM the island comes down from its full height to a lip of about 2 cm at the tip, on its own
+        /// rounded outline. Only a true end of an island; a street's crossing, a joint with a bridge or with other land keeps its height. PSX_CITY_SLOPENOSE=1; OFF: the tiles as before.</summary>
+        static readonly bool SlopeNoseOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SLOPENOSE") == "1";
+        const float SlopeNoseM = 1.8f, SlopeTipK = 0.25f, SlopeMaxW = 3.05f, SlopeLookM = 10f; static float snA, snB, snT;
+        /// <summary>Which ends slope, by the street photos of 2018 and 2019: a narrow island of bare concrete comes down to the pavement (East Woodlawn Road, Stonewall Street at Davidson);
+        /// a planted median keeps its full kerb round the end (Stonewall Street at Caldwell). Ten feet wide at the most, concrete over its last 33 ft.</summary>
+        static bool SnSlopes(MsRun R, int end, int d)
+        {
+            for (int i = end; i >= 0 && i < R.n && Mathf.Abs(R.S[i] - R.S[end]) <= SlopeLookM; i += d) { if (R.st[i] != MsIsland) break; if (R.top[i] != MedianTopConcrete || R.eB[i] - R.eA[i] > SlopeMaxW) return false; }
+            return true;
+        }
         /// <summary>The rows across one island from end to end: at each the kerb's foot, face top and nose on both sides.</summary>
         static void MsRows(MsRun R, int a, int b, bool noseA, bool noseB)
         {
             float L = R.S[b] - R.S[a], wa = R.eB[a] - R.eA[a], wb = R.eB[b] - R.eA[b];
-            float ra = noseA ? Mathf.Min(0.5f * wa, MsNoseM) : 0f, rb = noseB ? Mathf.Min(0.5f * wb, MsNoseM) : 0f; float f = ra + rb > 0.9f * L ? 0.9f * L / (ra + rb) : 1f; ra *= f; rb *= f; const int N = 7;
+            float ra = noseA ? Mathf.Min(0.5f * wa, MsNoseM) : 0f, rb = noseB ? Mathf.Min(0.5f * wb, MsNoseM) : 0f; float f = ra + rb > 0.9f * L ? 0.9f * L / (ra + rb) : 1f; ra *= f; rb *= f; const int N = 7; snT = Mathf.Min(SlopeNoseM, 0.35f * L); bool slA = noseA && SnSlopes(R, a, 1), slB = noseB && SnSlopes(R, b, -1); snA = slA ? R.S[a] + snT : float.MinValue; snB = slB ? R.S[b] - snT : float.MaxValue;
             if (noseA) for (int k = 0; k < N; k++) msRow.Add(MsAt(R, a, b, R.S[a], +1, ra, 0.5f * Mathf.PI * k / N));
             float s0 = R.S[a] + ra, s1 = R.S[b] - rb;
             if (noseA) msRow.Add(MsAt(R, a, b, s0, 0, 0f, 0f)); else msRow.Add(MsAt(R, a, b, R.S[a], 0, 0f, 0f));
-            for (int i = a + 1; i < b; i++) if (R.keep[i] && R.S[i] > s0 + 0.3f && R.S[i] < s1 - 0.3f) msRow.Add(MsAt(R, a, b, R.S[i], 0, 0f, 0f));
+            if (!SlopeNoseOn) { for (int i = a + 1; i < b; i++) if (R.keep[i] && R.S[i] > s0 + 0.3f && R.S[i] < s1 - 0.3f) msRow.Add(MsAt(R, a, b, R.S[i], 0, 0f, 0f)); }
+            else
+            {
+                float last = s0; void Put(float S) { if (S > last + 0.15f && S < s1 - 0.15f) { msRow.Add(MsAt(R, a, b, S, 0, 0f, 0f)); last = S; } } bool pa = !slA, pb = !slB;
+                for (int i = a + 1; i < b; i++) { if (!pa && snA <= R.S[i]) { Put(snA); pa = true; } if (!pb && snB <= R.S[i]) { Put(snB); pb = true; } if (R.keep[i] && R.S[i] > s0 + 0.3f && R.S[i] < s1 - 0.3f) Put(R.S[i]); }
+                if (!pa) Put(snA); if (!pb) Put(snB);
+            }
             msRow.Add(MsAt(R, a, b, s1, 0, 0f, 0f));
             if (noseB) for (int k = N - 1; k >= 0; k--) msRow.Add(MsAt(R, a, b, R.S[b], -1, rb, 0.5f * Mathf.PI * k / N));
         }
@@ -920,7 +938,7 @@ namespace PSXRacing.City
                 float off = ring == 0 ? 0f : ring == 1 ? CurbFaceOut : CurbNoseOut, S1 = S, ins = off; if (nose != 0) { float q = Mathf.Max(0.02f, r - off); S1 = S + nose * (r - q * c); ins = r - q * s; }
                 // between the two stations round S1
                 float x = Mathf.Clamp(S1 - (DeckJointOn ? R.i0 : R.S[0]), 0f, R.n - 1); int i = Mathf.Clamp(Mathf.FloorToInt(x), a, Mathf.Max(a, b - 1)); int j = Mathf.Min(i + 1, b); float t = R.S[j] > R.S[i] ? Mathf.Clamp01((S1 - R.S[i]) / (R.S[j] - R.S[i])) : 0f;
-                Vector3 A = Vector3.Lerp(R.V(i, R.eA[i], 0f), R.V(j, R.eA[j], 0f), t), B = Vector3.Lerp(R.V(i, R.eB[i], 0f), R.V(j, R.eB[j], 0f), t); float w = Mathf.Max(0.1f, new Vector2(B.x - A.x, B.z - A.z).magnitude), k = Mathf.Lerp(R.k[i], R.k[j], t);
+                Vector3 A = Vector3.Lerp(R.V(i, R.eA[i], 0f), R.V(j, R.eA[j], 0f), t), B = Vector3.Lerp(R.V(i, R.eB[i], 0f), R.V(j, R.eB[j], 0f), t); float w = Mathf.Max(0.1f, new Vector2(B.x - A.x, B.z - A.z).magnitude), k = Mathf.Lerp(R.k[i], R.k[j], t); if (SlopeNoseOn && snT > 0.05f) k *= Mathf.Clamp(1f - Mathf.Max(snA - S1, S1 - snB) / snT * (1f - SlopeTipK), SlopeTipK, 1f);
                 ins = Mathf.Min(ins, 0.49f * w); float up = ring == 0 ? -RoadsideRules.EdgeDropM : Mathf.Lerp(-RoadsideRules.EdgeDropM, ring == 1 ? CurbFaceH : CurbH, k); var pa = Vector3.Lerp(A, B, ins / w); var pb = Vector3.Lerp(B, A, ins / w); pa.y += up; pb.y += up;
                 if (ring == 0) { row.a0 = pa; row.b0 = pb; row.k = k; row.i = t < 0.5f ? i : j; row.top = R.top[i]; if (nose == 0) { row.a = Vector3.LerpUnclamped(A, B, -0.10f / w); row.b = Vector3.LerpUnclamped(B, A, -0.10f / w); row.a.y = A.y - 0.05f; row.b.y = B.y - 0.05f; } else { row.a = pa; row.b = pb; row.a.y -= 0.025f; row.b.y -= 0.025f; } }
                 else if (ring == 1) { row.a1 = pa; row.b1 = pb; } else { row.a2 = pa; row.b2 = pb; }
@@ -947,10 +965,10 @@ namespace PSXRacing.City
             CurbFaceQuad(WalkBucket, p0 - o, p1 - o, q1 - o, q0 - o, u0, u1); MsDrawnKerb(p0, p2, q0, q2, u0, u1, o);
             WalkBucket.Up(p1 - o, p2 - o, q2 - o, q1 - o, new Vector2(u0, walkBandV[1]), new Vector2(u0, walkBandV[2]), new Vector2(u1, walkBandV[2]), new Vector2(u1, walkBandV[1]));
         }
-        /// <summary>The flat middle of a wide island's end: its kerb straight across.</summary>
+        /// <summary>The flat middle of a wide island's end: its kerb straight across. (A rounded tip of an island under 2.5 m left 3 to 5 cm of it out, a slit to the grass below: laid with the sloped nose.)</summary>
         static void MsEnd(in MsRow p, in MsRow next, Vector3 o)
         {
-            MsNoses++; if (p.k <= 0f) return; float w = Vector3.Distance(p.a0, p.b0); if (w < 0.05f) return; MsKerb(p.a0, p.a1, p.a2, p.b0, p.b1, p.b2, 0f, w / WalkTexM, o); MsSolidTris += 4;
+            MsNoses++; if (p.k <= 0f) return; float w = Vector3.Distance(p.a0, p.b0); if (w < (SlopeNoseOn ? 0.002f : 0.05f)) return; MsKerb(p.a0, p.a1, p.a2, p.b0, p.b1, p.b2, 0f, w / WalkTexM, o); MsSolidTris += 4;
         }
 
         /// <summary>The beds' plants (CityMeshes.MedianDress' own recipe: ornamental grass, low shrubs or bare mulch by the block), on both

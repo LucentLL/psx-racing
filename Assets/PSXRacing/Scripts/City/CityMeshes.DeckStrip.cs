@@ -59,7 +59,7 @@ namespace PSXRacing.City
                 float x = s + dir * d; bool last = (end - x) * dir <= 0f; if (last) x = end;
                 if (StripOpenAt(map, t, r, X, side, across, Mathf.Clamp(x - dir * 0.01f, 0f, X.length), one)) { at = x; if (last) break; continue; }
                 float lo = at, hi = x; for (int k = 0; k < 6; k++) { float m = 0.5f * (lo + hi); if (StripOpenAt(map, t, r, X, side, across, m, one)) lo = m; else hi = m; }
-                at = lo; break;
+                at = lo; if (MsTrace != null && DeckJointOn) DjStripStop(map, X, side, across, Mathf.Clamp(at + dir * 0.3f, 0f, X.length)); break;
             }
             return at;
         }
