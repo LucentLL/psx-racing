@@ -111,7 +111,7 @@ namespace PSXRacing.City
                 int b = GfBuildingAt(map, p, 0f);
                 if (b < 0) { yield return (i / DfRow, p, (int)DfDecks[i + 2], -1, false, false, false, "no building stands here in the game"); continue; }
                 var d = CityDecks.ForFootprint(b);
-                bool drive = d != null && CityDecks.Solve(map, d);
+                bool drive = d != null && CityDecks.Solve(map, d) && DeckOffPavement(map, dfTrimsFor == map ? dfTrims : NodeTrims(map), d);
                 bool loop = CityPoles.Uptown(map, map.footprints[b].centre);
                 bool front = map.footprints[b].deck > 0 || (loop && gfKindOf.TryGetValue(b, out byte k) && k == GfDeck);
                 yield return (i / DfRow, p, (int)DfDecks[i + 2], b, loop, front, drive, d != null ? d.why : DfDecks[i + 3] < 0.5f ? "not a deck on the photo" : "");

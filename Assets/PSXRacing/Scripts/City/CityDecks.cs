@@ -217,12 +217,13 @@ namespace PSXRacing.City
         }
 
         /// <summary>Doors of the listed decks whose nearest street does not reach them: OSM way, x, z on its wall (service ways of OSM into the deck, seen on
-        /// the county's overhead photos). PSX_CITY_DECKDOORS=0: the nearest street alone, as before.</summary>
+        /// the county's overhead photos). PSX_CITY_DECKDOORS=0, or the decks' kit off (PSX_CITY_DECKKIT=0: the city as it was): the nearest street alone.</summary>
         static readonly double[] OtherDoors =
         {
             394430321, -2117.9, 4562.7,    394430321, -2036.4, 4630.0,
+            120628264, -1931.0, 4757.5,    // (no way of OSM: the drive beside the south-west stair tower, on the photo)
         };
-        static readonly bool OtherDoorsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKDOORS") != "0";
+        static bool OtherDoorsOn => CityMeshes.DeckKitOn && System.Environment.GetEnvironmentVariable("PSX_CITY_DECKDOORS") != "0";
 
         /// <summary>The deck with its entrance towards <paramref name="target"/> (a street's point or a door).</summary>
         public static bool SolveAt(CityMap map, Deck d, Vector2 target)
