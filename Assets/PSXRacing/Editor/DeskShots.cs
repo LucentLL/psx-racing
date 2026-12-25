@@ -24,6 +24,7 @@ namespace PSXRacing.EditorTools
     /// cannot be on.
     ///   PSX_DESKSHOTS_OUT = folder   PSX_DESKSHOTS_ONLY = "tracks,desk" (parts of the labels; "=map" is that label alone)
     ///   PSX_DESKSHOTS_PLAY = 1: then DeskPlayCheck, in the same run   PSX_DESKSHOTS_SPARES = 1: SparesPreview as well (PSX_SPARES_OUT = folder)
+    ///   PSX_DESKSHOTS_PHONE = 1: HomePcPreview.CapturePhoneOver as well (PSX_PHONE_ONLY, PSX_PHONE_SIZES as there)
     ///   -executeMethod PSXRacing.EditorTools.DeskShots.Run   (no -quit)
     /// </summary>
     public static class DeskShots
@@ -284,6 +285,12 @@ namespace PSXRacing.EditorTools
             {
                 try { SparesPreview.Capture(); Say("SPARES PAGES: " + LifeHomePreview.clipCount + " cut texts  " + DateTime.Now.ToString("HH:mm:ss")); if (LifeHomePreview.clipCount > 0) Fault("spares pages: cut texts, see the log"); }
                 catch (Exception e) { Fault("spares pages THREW " + e); }
+                LifeSimManager.UseScratchSave("DeskShots");
+            }
+            if (Env("PSX_DESKSHOTS_PHONE", "0") == "1")   // the calls over the pages, in the same start (its own report: PSXRacing_phone1225*.txt)
+            {
+                try { HomePcPreview.CapturePhoneOver(); Say("CALLS OVER THE PAGES: see PSXRacing_phone1225.txt  " + DateTime.Now.ToString("HH:mm:ss")); }
+                catch (Exception e) { Fault("calls over the pages THREW " + e); }
                 LifeSimManager.UseScratchSave("DeskShots");
             }
             if (Env("PSX_DESKSHOTS_PLAY", "0") == "1") { DeskPlayCheck.Begin(); return; }

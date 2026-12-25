@@ -145,6 +145,7 @@ namespace PSXRacing.EditorTools
             bool was = PhoneLine.On;
             string only = System.Environment.GetEnvironmentVariable("PSX_PHONE_ONLY") ?? "";
             var sizesWas = surveySizes;
+            LifeSimManager.UseScratchSave("CapturePhoneOver");   // (Career deletes and starts a save: under its own key)
             try
             {
                 PhoneLine.On = true;

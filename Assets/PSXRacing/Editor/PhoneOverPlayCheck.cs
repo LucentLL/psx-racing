@@ -46,6 +46,7 @@ namespace PSXRacing.EditorTools
             ShopTalk.Ringing = null;
             PhoneLine.On = true;
             LifeHomeScreen.PcOnline = true;
+            LifeSimManager.UseScratchSave("PhoneOverPlayCheck");   // (a new game is started and saved: under its own key)
             LifeSimManager.StartNewGame("Call Check", 24, LifeRules.DefaultJobIndex);
             var S = LifeSimManager.State;
             S.day = 40; S.slotIndex = 1; S.money = 9000; S.health = 100f; S.jobFrom = Duty.Ord(400, 0); S.racingRep = 60f;
