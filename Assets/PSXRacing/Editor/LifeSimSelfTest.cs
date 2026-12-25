@@ -2228,8 +2228,6 @@ namespace PSXRacing.EditorTools
                 foreach (var ai in applier.aiCars)
                     if (ai != null) allOn &= OnRoad(path, ai.transform.position);
                 Check(allOn, def.id + ": baked grid is on the road");
-                TestLaunchRowsIn(path, applier, def.id);
-
                 // EVERY car is interpolated, and this is a BAKED value, so the
                 // scene is the only place it can be checked. Physics is pinned
                 // at 60 Hz (PSXBootstrap) and a browser draws at the display's
@@ -2270,6 +2268,7 @@ namespace PSXRacing.EditorTools
                     }
                     Check(ok, def.id + ": 1v1 restage stays on the road");
                 }
+                TestLaunchRowsIn(path, applier, def);   // last: it turns the road round for a venue driven the other way
             }
         }
 

@@ -287,11 +287,43 @@ namespace PSXRacing.EditorTools
         static void TestLaunchRows()
         {
             Line("the grid, the room between the rows:");
-            int last = RaceField.Row(RaceField.MaxCars - 1);
-            float back = LaunchRows.FrontM + last * LaunchRows.RowM, old = back + LaunchRows.Shift(last);
-            Check(Mathf.Abs(old - 28.5f) < 0.01f && Mathf.Abs(LaunchRows.Shift(0) - 5f) < 0.01f, "the shifts start from the grid as laid", old.ToString("0.0") + " m");
             Check(LaunchRows.RowM - 4.55f > 3.9f && LaunchRows.FrontM > 2.9f, "four meters of air, and every nose behind the line");
-            Check(back + 3f < 33.3f, "eight cars still fit the shortest road behind a start line", (back + 3f).ToString("0.0") + " of 33.3 m");
+            // roads as they are built: waypoints 4 m apart by name, closer on a bend, and an end not far behind the line
+            Try("a straight road", 8, 4f, 0f, 30, LaunchRows.RowM);
+            Try("waypoints of 3.7 m", 8, 3.7f, 0f, 30, LaunchRows.RowM);
+            Try("a bend of 66 degrees in 44 m", 8, 3.75f, 6f, 30, LaunchRows.RowM);
+            Try("the same to the left", 8, 3.75f, -6f, 30, LaunchRows.RowM);
+            Try("seven cars on it", 7, 3.75f, -6f, 30, LaunchRows.RowM);
+            Try("32 m behind the line", 8, 4f, 0f, 8, 8.1f);
+            Try("31 m, uneven", 8, 3.88f, 0f, 8, 8.1f);
+            Try("27 m: nobody is moved", 8, 3.4f, 0f, 8, 0f);
+
+            // rows: what the closest pair has at least (0: no room, the grid stays as laid)
+            void Try(string what, int cars, float step, float bend, int line, float rows)
+            {
+                var go = new GameObject("RowsProbe");
+                try
+                {
+                    var path = go.AddComponent<TrackPath>();
+                    var pts = new Vector3[60];
+                    for (int i = 1; i < pts.Length; i++) pts[i] = pts[i - 1] + Quaternion.Euler(0f, bend * i, 0f) * Vector3.forward * step;
+                    path.waypoints = pts; path.spacing = 4f; path.pointToPoint = true; path.roadWidth = 6.1f;
+                    var laid = new System.Collections.Generic.List<Vector3>();
+                    for (int slot = 0; slot < cars; slot++)   // the builder's own sums
+                    {
+                        float at = line - (9f + RaceField.Row(slot) * 6.5f) / path.spacing; int i0 = Mathf.FloorToInt(at);
+                        laid.Add(Vector3.Lerp(pts[i0], pts[i0 + 1], at - i0) + path.GetRotation(i0) * Vector3.right * (RaceField.Side(slot) * 1.525f) + Vector3.up * 0.35f);
+                    }
+                    var poses = LaunchRows.Poses(path, laid, false, out string why);
+                    if (poses == null) { Check(rows == 0f, "wide rows, " + what, why); return; }
+                    bool room = LaunchRows.Room(poses.ConvertAll(p => (p.pos, p.rot * Vector3.forward)), out float least), on = true;
+                    foreach (var p in poses) on &= OnRoad(path, p.pos);
+                    float nose = Vector3.Dot(pts[line] - 0.5f * (poses[0].pos + poses[1].pos), path.GetTangent(line)), tail = Vector3.Dot(poses[cars - 1].pos - pts[0], path.GetTangent(0));
+                    Check(rows > 0f && room && on && least > rows - 0.02f && least < rows + 0.6f && nose > 2.9f && nose < 4.3f && tail > 2.7f, "wide rows, " + what,
+                          least.ToString("0.00") + " m, the front row " + nose.ToString("0.0") + " m behind the line, the last " + tail.ToString("0.0") + " m from the road's end");
+                }
+                finally { Object.DestroyImmediate(go); }
+            }
         }
 
         static void TestLaunchVenues()
@@ -331,24 +363,29 @@ namespace PSXRacing.EditorTools
             Check(wide && abreast && !old, "and never where a car stands closer behind another than a wide row", w.ToString("0.0") + " m is room, " + o.ToString("0.0") + " m is not");
         }
 
-        /// <summary>TestGridStaging, one built scene: the wider rows stand on its road, behind its line, and the road is there.</summary>
-        static void TestLaunchRowsIn(TrackPath path, RaceHandoffApplier applier, string id)
+        /// <summary>TestGridStaging, one built scene, the last thing done with it: the grid as THIS venue lays it (turned round, or behind a
+        /// section's own line), spread into the wider rows, has live pedals - by the game's own measure - and stands on the road.</summary>
+        static void TestLaunchRowsIn(TrackPath path, RaceHandoffApplier applier, TrackCatalog.TrackDef def)
         {
             if (path.drag) return;
+            if (def.TurnedRound) applier.ApplyReversal(path, def);
+            if (def.IsSprintVariant) applier.ApplySprint(path, def);
             var laid = new System.Collections.Generic.List<Vector3>();
             foreach (var ai in applier.aiCars) if (ai != null) laid.Add(ai.transform.position);
             laid.Add(applier.playerCar.transform.position);
             var poses = LaunchRows.Poses(path, laid, false, out string why);
-            if (poses == null) { Check(false, id + ": the wider rows of a live grid find room", why); return; }
-            bool on = true, facing = true; float air = 99f, step = 0f;
+            if (poses == null) { Check(false, def.id + ": the wider rows of a live grid find room", why); return; }
+            bool room = LaunchRows.Room(poses.ConvertAll(p => (p.pos, p.rot * Vector3.forward)), out float least);
+            bool on = true, facing = true; float step = 0f, moved = 0f;
             for (int i = 0; i < poses.Count; i++)
             {
                 on &= OnRoad(path, poses[i].pos);
                 facing &= Vector3.Dot(poses[i].rot * Vector3.forward, path.GetTangent(path.NearestIndex(poses[i].pos))) > 0.95f;
-                if (i > 1) air = Mathf.Min(air, Vector3.Distance(poses[i].pos, poses[i - 2].pos));
                 step = Mathf.Max(step, Mathf.Abs(poses[i].pos.y - laid[i].y));
+                moved = Mathf.Max(moved, Vector3.Distance(poses[i].pos, laid[i]));
             }
-            Check(on && facing && air > 8f && step < 1f, id + ": the wider rows stand on the road", "rows " + air.ToString("0.0") + " m, up or down " + step.ToString("0.00") + " m");
+            Check(room && on && facing && step < 1f && moved < 7f, def.id + ": the wider rows stand on the road, and the pedals are live", poses.Count + " cars, " + least.ToString("0.00") +
+                  " m to the car ahead, moved " + moved.ToString("0.0") + " m, up or down " + step.ToString("0.00") + " m" + (room ? "" : ", TOO CLOSE") + (on ? "" : ", OFF THE ROAD") + (facing ? "" : ", CROOKED"));
         }
 
         static void TestLaunchWear()
