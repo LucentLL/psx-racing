@@ -257,6 +257,13 @@ namespace PSXRacing
                 look = "Charlotte's trees must look the same; the game no longer asks for tree lists that hold no tree.",
                 env = new[] { "PSX_FOREST_FINEREACH" }, members = new[] { "MeshForest.FineReach" }, def = () => false,
             });
+            // perfbox-1224: each view its own list of parked cars and building pieces (CityPropKit.View)
+            Register(new LabRow
+            {
+                id = "propview", group = LabGroup.World, name = "PARKED CARS: FEWER DRAWS", when = LabWhen.Now,
+                look = "Charlotte's car parks, porches, signs and steeples must look the same, in the paint and in the mirrors too; the game no longer draws the ones behind you.",
+                env = new[] { "PSX_PROPVIEW" }, members = new[] { "City.CityPropKit.PerView" }, def = () => false,
+            });
             // srpbatch-1221: where a tree list begins stands in its draw command, no property block a draw (MeshForest.BaseFromArgs)
             Register(new LabRow
             {
@@ -669,6 +676,21 @@ namespace PSXRacing
                 def = () => false,
                 look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim.",
                 env = new[] { "PSX_CLOUDEDGE" }, members = new[] { "VolumetricClouds.FineEdges" },
+            });
+            // clouds-1224: his PC140 slide 8 (VolumetricClouds.Calm, PSXVolClouds.cginc VOL_CALM)
+            Register(new LabRow
+            {
+                id = "cloudcalm", group = LabGroup.World, name = "CLOUDS: SLOW DRIFT", when = LabWhen.Now, pcOnly = true,
+                def = () => VolumetricClouds.CalmDefault,
+                look = "Partly cloudy: stand still and watch one cloud. It drifts across the sky as one piece, its outline another only after many minutes. OLD: it boils as you watch, more so at speed.",
+                env = new[] { "PSX_CLOUDCALM" }, members = new[] { "VolumetricClouds.Calm" },
+            });
+            Register(new LabRow
+            {
+                id = "cloudsoft", group = LabGroup.World, name = "CLOUDS: ONE SOFT LIGHT", when = LabWhen.Now, pcOnly = true,
+                def = () => VolumetricClouds.SoftDefault,
+                look = "Partly cloudy, noon or sunset (CLOUDS: SLOW DRIFT must be on): each cloud has one lit side, one shaded side and a darker, level base; its lumps show in the outline only. OLD: small dark patches and lumps all over it.",
+                env = new[] { "PSX_CLOUDSOFT" }, members = new[] { "VolumetricClouds.Soft" },
             });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
             Register(new LabRow
@@ -1389,6 +1411,7 @@ namespace PSXRacing
                 id = "lampmapmip0", group = LabGroup.Cars, name = "NO BRAKE GLOW ON POP-UPS", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps stay their paint; only the tail lamps glow red.",
                 env = new[] { "PSX_LAMPMAP_MIP0" }, members = new[] { "CarLights.LampMapMip0" },
+                def = () => false,   // as the game starts it (431abb5c): without it LAB called an untouched row changed
             });
             // CARS-1219 (owner 12-19, slide 2): read at every table push, so live
             Register(new LabRow
@@ -1396,6 +1419,7 @@ namespace PSXRacing
                 id = "taillampaim", group = LabGroup.Cars, name = "TAIL LAMPS LIGHT BEHIND", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps and the bonnet no longer glow red from the car's own tail lamps.",
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
+                def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
             });
             // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
             Register(new LabRow
