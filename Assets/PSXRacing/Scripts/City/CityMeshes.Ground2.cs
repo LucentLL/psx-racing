@@ -495,7 +495,7 @@ namespace PSXRacing.City
         static void G2CanopyContour(float cx0, float cz0, float cx1, float cz1)
         {
             float t = G2CanopyThr;
-            float a = CityCanopy.Fraction(cx0, cz0) - t, b = CityCanopy.Fraction(cx1, cz0) - t, cc = CityCanopy.Fraction(cx1, cz1) - t, d = CityCanopy.Fraction(cx0, cz1) - t;
+            float a = G4Canopy(cx0, cz0) - t, b = G4Canopy(cx1, cz0) - t, cc = G4Canopy(cx1, cz1) - t, d = G4Canopy(cx0, cz1) - t;
             int idx = (a >= 0 ? 1 : 0) | (b >= 0 ? 2 : 0) | (cc >= 0 ? 4 : 0) | (d >= 0 ? 8 : 0);
             if (idx == 0 || idx == 15) return;
             // the crossing on each edge (bottom, right, top, left)
@@ -522,7 +522,7 @@ namespace PSXRacing.City
                 dd = dd.normalized * 0.01f;
                 if (g2SegPoolN >= g2SegPool.Count) g2SegPool.Add(new Vector2[2]);
                 var sg = g2SegPool[g2SegPoolN++]; sg[0] = p0 - dd; sg[1] = p1 + dd;
-                if (G2SideParts(sg[0], sg[1], cx0, cz0, cx1, cz1)) g2CellRects.Add(sg);
+                if (Ground4On ? G4Parts(sg[0], sg[1]) : G2SideParts(sg[0], sg[1], cx0, cz0, cx1, cz1)) g2CellRects.Add(sg);
             }
         }
 

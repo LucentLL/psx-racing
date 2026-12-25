@@ -467,9 +467,13 @@ namespace PSXRacing.City
         public static CityHouses.Driveway SurveyDriveForTools(CityMap map, CityMeshes.Trims trims, int i) =>
             SurveyLotsOn && svMouths != null && surveyMapFor == map && i >= 0 && i < svMouths.Length ? SurveyDrive(map, trims, i) : null;
 
+        /// <summary>(GROUND-143) PSX_CITY_DRIVERULES = 1 / 0; the default is here. A mouth was judged by whoever asked first: the drawn junction (wider)
+        /// refused 1,216 driveways that the rules' junction lets stand, and which of the two asked hung on the order of the tiles.</summary>
+        public static bool DriveRulesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") == "1";
         static CityHouses.Driveway SurveyDrive(CityMap map, CityMeshes.Trims trims, int i)
         {
             if (svDriveState[i] != 0) return svDrive[i];
+            if (DriveRulesOn && trims != null && trims.control != null) trims = trims.control;   // (GROUND-143, TODO 171 A) the rules' junctions decide, so the answer is the same whoever asks first
             svDriveState[i] = 2;
             var m = svMouths[i];
             var e = map.edges[m.edge];

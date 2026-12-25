@@ -312,6 +312,7 @@ namespace PSXRacing.City
             EnsureLots(map);
             int tx = Mathf.FloorToInt((min.x + 1f) / TileSize), tz = Mathf.FloorToInt((min.y + 1f) / TileSize);
             if (Ground3On) G3LeadIn(map, fanFloorTrims, tx, tz, min, max);   // (GROUND-1224) (it may add to the list below)
+            if (Ground4On) G4LeadIn(map, tx, tz);   // (GROUND-143) a private walk goes on to the street's
             if (!lotsByTile.TryGetValue(LotTileKey(tx, tz), out var l)) return;
             foreach (int i in l)
             {
@@ -673,7 +674,8 @@ namespace PSXRacing.City
                 if (InRing(lot.holes[h], q)) return lot.holeKind[h] == 1 ? 2 : 0;
             }
             if (fans && (OnFan(q) || OnBand(q))) { LotStats.fanCutPieces++; return 0; }
-            if ((lot.survey & 1) != 0 && tileStrips.Count > 0 && OnRoadStrip(q)) return 0;   // (DRIVES-1221) the walk's and the signs' ground, not the lot's
+            if ((lot.survey & 1) != 0 && tileStrips.Count > 0 && !(Ground4On && lot.survey == 3) && OnRoadStrip(q)) return 0;   // (DRIVES-1221) the walk's and the signs' ground, not the lot's (GROUND-143: a private walk goes on to the street's walk)
+            if (Ground4On && G4Scrap(map, li, q)) return 0;   // (GROUND-143) a scrap cut off from the rest of the lot
             return 1;
         }
 

@@ -1359,7 +1359,9 @@ namespace PSXRacing.City
             public void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing,
                              Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
             {
-                if (Vector3.Dot(Vector3.Cross(c - a, b - a), facing) >= 0f) Quad(a, b, c, d, ua, ub, uc, ud);
+                // (GROUND-143) a wedge, whose first corner has no height (b on a), has no first triangle to ask: rounding chose its side, and one
+                // that turned toward the road stood as a brown wedge in the grass (I-77). Both diagonals always say it. PSX_CITY_WEDGEFACE = 1 / 0
+                if (Vector3.Dot(Vector3.Cross(c - a, WedgeFaceOn ? b - d : b - a), facing) >= 0f) Quad(a, b, c, d, ua, ub, uc, ud);
                 else Quad(a, d, c, b, ua, ud, uc, ub);
             }
 
@@ -1375,6 +1377,7 @@ namespace PSXRacing.City
             }
         }
 
+        public static bool WedgeFaceOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WEDGEFACE") == "1";
         static readonly Bucket[] buckets = NewBuckets();
         /// <summary>c7roads INVENTORY (editor instrument, null in the game): called after a bucket gains
         /// triangles, with the bucket, its triangle list and the first new index. Editor/CityC7Probe.cs
@@ -2586,6 +2589,7 @@ namespace PSXRacing.City
             if (MedianSolidOn) { MedianSolids(map, trims, buildings, tm, min, max); yield return 0; }   // (MEDIANS-1222) each median one closed solid, the asphalt round it whole (CityMeshes.MedianSolid.cs)
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             MendTile(tm, tx, tz);   // (ROADSALL, PSX_CITY_MEND) what the seat census still finds open is closed here (CityMeshes.Mend.cs)
+            if (SealOn) { yield return 0; SealGround(); yield return 0; }   // (GROUND-143) no hairline between a cut sheet and an uncut one (CityMeshes.GroundSeal.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
             yield return 0;

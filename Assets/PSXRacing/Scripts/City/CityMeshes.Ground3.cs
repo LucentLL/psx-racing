@@ -369,7 +369,7 @@ namespace PSXRacing.City
         /// <summary>1 open ground of a yard parcel: in its ring, no hole, no wood; 2 a road, a lot of the map's or the survey's; 3 a building; else 0.</summary>
         static int G3Open(CityMap map, Parcel pc, Vector2 p)
         {
-            if (!G2InPoly(pc.ring, p) || (G2YardRule[pc.kind] != 1 && CityCanopy.Fraction(p.x, p.y) >= G2CanopyThr)) return 0;
+            if (!G2InPoly(pc.ring, p) || (G2YardRule[pc.kind] != 1 && G4Canopy(p.x, p.y) >= G2CanopyThr)) return 0;
             if (map.NearestRoadPoint(p, 24f, false, out int ei, out float s, out float d) && ei >= 0 && d < map.edges[ei].width * 0.5f + 1f) return 2;
             int tx = Mathf.FloorToInt(p.x / TileSize), tz = Mathf.FloorToInt(p.y / TileSize);
             long key = ((long)tx << 32) ^ (uint)tz;
@@ -394,7 +394,16 @@ namespace PSXRacing.City
             var c = new Vector2((Mathf.Floor(p.x / LatticeCell) + 0.5f) * LatticeCell, (Mathf.Floor(p.y / LatticeCell) + 0.5f) * LatticeCell);
             bool road = map.NearestRoadPoint(c, 60f, true, out int ei, out float s, out float d) && ei >= 0;
             return $"({c.x:0},{c.y:0}): {(c - map.uptown).magnitude:0} m from the Square, cell {G2MedOverride(map, Mathf.FloorToInt(p.x / LatticeCell), Mathf.FloorToInt(p.y / LatticeCell))}, class {G2ClassAt(c)}, twin median {InTwinMedian(map, c)}, " +
-                   $"median kind {MedianCellKind(map, c)} accepted {MedCellAccepted()}, block {G3BlockNotMedian(map, c)}, nearest road {(road ? $"e{ei} '{map.edges[ei].name}' {d:0.0} m one-way {map.edges[ei].oneway}" : "none")}";
+                   $"median kind {MedianCellKind(map, c)} accepted {MedCellAccepted()}, block {G3BlockNotMedian(map, c)}, nearest road {(road ? $"e{ei} '{map.edges[ei].name}' {d:0.0} m one-way {map.edges[ei].oneway}" : "none")}{G3AskMore(map, c)}";
+        }
+
+        static string G3AskMore(CityMap map, Vector2 c)
+        {
+            var t = new System.Text.StringBuilder($", canopy {CityCanopy.Fraction(c.x, c.y):0.00}, surveyed {G3Cov(map, c):0.00}, yard {G2InYard(c)}, parcels");
+            long key = ((long)Mathf.FloorToInt(c.x / TileSize) << 32) ^ (uint)Mathf.FloorToInt(c.y / TileSize);
+            if (parcels != null && parcelTiles.TryGetValue(key, out var pl)) foreach (int k in pl) if (G2InPoly(parcels[k].ring, c)) t.Append($" {k}(kind {parcels[k].kind}{(parcels[k].hole ? ", hole" : "")})");
+            t.Append(", lots"); var ll = LotsInTile(map, Mathf.FloorToInt(c.x / TileSize), Mathf.FloorToInt(c.y / TileSize)); if (ll != null) foreach (int li in ll) if (InRing(map.lots[li].ring, c)) t.Append($" {li}(survey {map.lots[li].survey})");
+            return t.ToString();
         }
 
         // ---- 4. Uptown's frontage ----------------------------------------------
