@@ -49,6 +49,56 @@ namespace PSXRacing.EditorTools
             if (bad > 0 || n == 0) throw new System.Exception("UptownTiles: " + bad + " tiles differ");
         }
 
+        /// <summary>LAMP SIDES counted (12-25): every tile where a road's line lies off the middle of its pavement - nowhere else can the two rules
+        /// differ - its roads built and its lamps placed by both. PSX_UP_OUT = folder; PSX_UP_MINUTES; PSX_UP_TILELIST = these tiles only.
+        /// The tiles in a shuffled order, so that a run that ends early is a fair sample. lamps.tsv, edges.tsv, tiles.tsv.</summary>
+        public static void RunLampSides()
+        {
+            var I = CultureInfo.InvariantCulture; string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable("PSX_UP_" + k); return string.IsNullOrEmpty(v) ? d : v; }
+            string at = Env("OUT", ""); if (at.Length == 0) throw new System.Exception("PSX_UP_OUT is not set"); Directory.CreateDirectory(at);
+            if (Env("SIM", "0") == "1") typeof(CityPropKit).GetField("BldgAssume")?.SetValue(null, true);
+            var clock = System.Diagnostics.Stopwatch.StartNew(); double minutes = double.Parse(Env("MINUTES", "60"), I);
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            var tiles = new HashSet<Vector2Int>(); var et = new StringBuilder("edge\tcls\toneway\tlanes\tlength\twidth\toff\tplaced\tpatchA\tpatchB\tname\n"); int off = 0; float ts = CityMeshes.TileSize;
+            foreach (var e in map.edges)
+            {
+                float worst = 0f, L = 0f, P = 0f;
+                for (float s = 0f; ; s = Mathf.Min(s + 8f, e.length))
+                {
+                    LineModel.ExtentsAlongOsm(e, s, out float eM, out float eP); float d = Mathf.Abs(eP - eM); if (d > worst) { worst = d; L = eM; P = eP; }
+                    if (d > 0.02f) { var p = e.PointAt(s); for (int k = 0; k < 4; k++) tiles.Add(new Vector2Int(Mathf.FloorToInt((p.x + ((k & 1) == 0 ? -30f : 30f)) / ts), Mathf.FloorToInt((p.y + (k < 2 ? -30f : 30f)) / ts))); }
+                    if (s >= e.length) break;
+                }
+                bool lampy = !(e.link || e.tunnel || e.bridge); if (worst > 0.6f && lampy) off++;
+                et.Append(string.Format(I, "{0}\t{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7}\t{8}\t{9}\t{10}\n", e.index, e.cls, e.oneway ? 1 : 0, e.lanes, e.length, L + P, worst, lampy ? 1 : 0, trims.patch[e.a] ? 1 : 0, trims.patch[e.b] ? 1 : 0, e.name));
+            }
+            File.WriteAllText(Path.Combine(at, "edges.tsv"), et.ToString());
+            var list = tiles.OrderBy(t => (uint)((t.x * 73856093) ^ (t.y * 19349663)) * 2654435761u).ToList();
+            if (Env("TILELIST", "").Length > 0) list = Env("TILELIST", "").Split(';').Select(t => t.Split(',')).Select(q => new Vector2Int(int.Parse(q[0], I), int.Parse(q[1], I))).ToList();
+            System.Console.WriteLine($"[LampSides] {off} lamp streets of {map.edges.Length} edges lie more than 0.6 m off the middle; {tiles.Count} tiles can differ; {list.Count} to count; {clock.Elapsed.TotalSeconds:0} s");
+            int n = 0, before = 0, after = 0;
+            using (var lamps = new StreamWriter(Path.Combine(at, "lamps.tsv"))) using (var done = new StreamWriter(Path.Combine(at, "tiles.tsv")))
+            {
+                CityMeshes.LampPlaced = (e, s, side, kind, foot, bad) =>
+                {
+                    if (CityMeshes.LampSides) after++; else before++;
+                    lamps.WriteLine(string.Format(I, "{0}\t{1}\t{2:0.00}\t{3}\t{4}\t{5:0.00}\t{6:0.00}\t{7}", CityMeshes.LampSides ? "new" : "old", e, s, side, kind, foot.x, foot.y, bad));
+                };
+                bool was = CityMeshes.LampSides; CityMeshes.ToolsLampsOnly = CityMeshes.LampSides = true;
+                try
+                {
+                    foreach (var t in list)
+                    {
+                        if (clock.Elapsed.TotalMinutes > minutes) break;
+                        CityMeshes.Build(map, trims, proc, t.x, t.y); n++; done.WriteLine(t.x + "\t" + t.y);
+                        if (n % 250 == 0 || n == 20) { lamps.Flush(); done.Flush(); System.Console.WriteLine($"[LampSides] {n} of {list.Count} tiles, {clock.Elapsed.TotalSeconds:0} s, posts {before} -> {after}"); }
+                    }
+                }
+                finally { CityMeshes.LampPlaced = null; CityMeshes.ToolsLampsOnly = false; CityMeshes.LampSides = was; }
+            }
+            System.Console.WriteLine($"[LampSides] END {n} of {list.Count} tiles, {clock.Elapsed.TotalSeconds:0} s, posts {before} -> {after}");
+        }
+
         public static void RunUptown1224()
         {
             var I = CultureInfo.InvariantCulture; int code = 0; var log = new StringBuilder(); var clock = System.Diagnostics.Stopwatch.StartNew();

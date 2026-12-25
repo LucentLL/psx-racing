@@ -2530,6 +2530,9 @@ namespace PSXRacing.City
             if (MedianSolidOn) MsSolve(map, trims, min, max);   // (MEDIANS-1222) the median strips read once, before anything is laid in them (CityMeshes.MedianSolid.cs)
             foreach (var _ in BuildRoadsAndDecks(map, trims, tm, min, max)) yield return 0;
             Phase(2);
+#if UNITY_EDITOR
+            if (ToolsLampsOnly) yield break;
+#endif
             foreach (var _ in BuildJunctions(map, trims, tm, min, max)) yield return 0;
             BuildCentreMedians(map, trims, tm, min, max);
             RsMaskOn = false; RsPaintMaskOn = false;
@@ -5010,6 +5013,9 @@ namespace PSXRacing.City
                 // side the tile laid as a plain verge.
                 yield return 0;
                 stepPart = 3;
+#if UNITY_EDITOR
+                if (ToolsLampsOnly) { LampSides = false; PlaceLamps(map, trims, tm, e, min, max); LampSides = true; }   // (the count: both rules on the same road)
+#endif
                 PlaceLamps(map, trims, tm, e, min, max);
                 EmitStreetHardware(map, trims, tm, e, min, max);   // (curbs2, 11-11) inlets, manholes, lids: CityMeshes.Curbs2
             }
@@ -5510,8 +5516,36 @@ namespace PSXRacing.City
             tm.lamps.Add(new Lamp { foot = foot, head = head, height = height, kind = kind, breakaway = breakaway, mercury = MercuryStreet(e) });
             if (IsAcornKind(kind)) EmitAcorn(foot, head);
             else EmitLamp(foot, head, outw);
+#if UNITY_EDITOR
+            LampPlaced?.Invoke(e.index, s, side, kind, footP, LampPlaced == null ? 0 : LampFaults(map, trims, e, s, footP, ground));
+#endif
             return 0;
         }
+
+#if UNITY_EDITOR
+        /// <summary>Tools (CityRefSpots.RunLampSides): a tile ends after its roads and lamps, the lamps placed by both rules of <see cref="LampSides"/>.</summary>
+        public static bool ToolsLampsOnly;
+        /// <summary>Tools: every post as it is placed - edge, arc, side, kind, foot, its faults (<see cref="LampFaults"/>).</summary>
+        public static System.Action<int, float, int, byte, Vector2, int> LampPlaced;
+        /// <summary>What is wrong with a post here, asked for itself and not as the placement asks: 1 on a road's pavement, 2 inside a building,
+        /// 4 within 1.3 m of a wall (in the way of a door), 8 on a driveway or a lot's entrance, 16 in the four metres after a junction's mouth (the crosswalk).</summary>
+        static int LampFaults(CityMap map, Trims trims, CityMap.Edge e, float s, Vector2 foot, float y)
+        {
+            int bad = 0; var near = new HashSet<int>(); map.EdgeSegsInRect(foot - Vector2.one * 40f, foot + Vector2.one * 40f, near);
+            foreach (int packed in near)
+            {
+                var o = map.edges[packed >> 12]; int si = packed & 0xFFF; Vector2 a = o.pts[si], d = o.pts[si + 1] - a; float len = d.magnitude; if (len < 1e-3f || o.tunnel) continue;
+                float t = Vector2.Dot(foot - a, d) / (len * len); if (t < 0f || t > 1f) continue;
+                float at = o.s[si] + len * t; if (Mathf.Abs(o.YAt(at) - y) > 3f) continue;
+                LineModel.ExtentsAlongOsm(o, at, out float eM, out float eP); float lat = Vector2.Dot(foot - (a + d * t), new Vector2(-d.y, d.x) / len);
+                if (lat < eP && lat > -eM) { bad |= 1; break; }
+            }
+            if (!map.FootprintClear(foot, 0.02f)) bad |= 2; else if (!map.FootprintClear(foot, 1.3f)) bad |= 4;
+            if (OnDriveway(foot, 0f) || LotEntOnWay(map, foot, 0f) || SurveyPavedAt(map, foot, 0f)) bad |= 8;
+            if (trims.patch[e.a] && s < trims.TrimAt(e, e.a) + 4f || trims.patch[e.b] && s > e.length - trims.TrimAt(e, e.b) - 4f) bad |= 16;
+            return bad;
+        }
+#endif
 
         /// <summary>Is this side a plain verge over every span touching
         /// [s0, s1]? The same flags EmitSide drew it from.</summary>
