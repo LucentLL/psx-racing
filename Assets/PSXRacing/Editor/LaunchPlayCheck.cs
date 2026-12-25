@@ -305,9 +305,14 @@ namespace PSXRacing.EditorTools
             var words = new List<Camera>(); var sized = new List<(UnityEngine.UI.CanvasScaler s, float f)>();
             if (!side && t0 != null)
                 foreach (var c in FindObjectsByType<Camera>())
-                    if (c != cam && c.enabled && c.targetTexture == t0) { c.targetTexture = rt; words.Add(c); }
+                    if (c != cam && c.enabled && c.targetTexture == t0) words.Add(c);
+            var said = new List<(Canvas c, Camera cam, float plane)>();
             if (words.Count > 0)
             {
+                // (a stacked camera draws nothing when a picture is asked for by hand: the picture's own lens draws the words)
+                foreach (var c in FindObjectsByType<Canvas>())
+                    if (c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceCamera && c.worldCamera != null && words.Contains(c.worldCamera))
+                    { said.Add((c, c.worldCamera, c.planeDistance)); cam.cullingMask |= 1 << c.gameObject.layer; }
                 foreach (var s in FindObjectsByType<UnityEngine.UI.CanvasScaler>())
                 {
                     var cv = s.GetComponent<Canvas>();
@@ -315,8 +320,11 @@ namespace PSXRacing.EditorTools
                 }
                 Canvas.ForceUpdateCanvases();
             }
+            foreach (var (c, _, _) in said) { c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.03f; }
+            if (said.Count > 0) Canvas.ForceUpdateCanvases();
             cam.Render();
             cam.cullingMask = mask;
+            foreach (var (c, w, plane) in said) { c.worldCamera = w; c.planeDistance = plane; }
             var prev = RenderTexture.active; RenderTexture.active = rt;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
             tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
@@ -325,7 +333,6 @@ namespace PSXRacing.EditorTools
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
             Destroy(tex);
             foreach (var d in shown) d.enabled = true;
-            foreach (var c in words) c.targetTexture = t0;
             foreach (var (s, f) in sized) s.scaleFactor = f;
             foreach (var c in was) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
             cam.targetTexture = t0; cam.transform.SetPositionAndRotation(p0, q0);
