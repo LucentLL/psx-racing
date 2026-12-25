@@ -739,6 +739,8 @@ namespace PSXRacing
         /// still in front of it. Up to this long (s), then he goes back whatever comes: he pressed the key.</summary>
         const float PlayerRejoinHoldS = 2.5f;
         CarController rejoinCar; float rejoinUntil;
+        /// <summary>The reset was asked for and waits for a gap: the HUD says WAIT. With a free road it is done at once, as before.</summary>
+        public bool ResetWaits => rejoinCar != null;
 
         /// <summary>DriveSession.Respawn asks before it moves the player: true = not yet, it is done as soon as the road is free.</summary>
         internal bool HoldsReset(CarController car)
