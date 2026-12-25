@@ -10,7 +10,7 @@ namespace PSXRacing
     public static class CityStandUp
     {
         /// <summary>What each is when nobody says otherwise, and the default of its LAB row.</summary>
-        public static readonly bool CookOnceStandard = true, ReadOnceStandard = true, SmallStepsStandard = false, FarRoomStandard = false, FarStreamStandard = false;
+        public static readonly bool CookOnceStandard = false, ReadOnceStandard = false, SmallStepsStandard = false, FarRoomStandard = false, FarStreamStandard = false;
 
         static bool Pick(string name, bool standard)
         {
