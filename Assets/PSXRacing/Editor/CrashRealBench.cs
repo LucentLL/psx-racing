@@ -163,6 +163,7 @@ namespace PSXRacing.EditorTools
             // no loading screen, no look over the grid, no start: the cars stand where this puts them
             foreach (var rf in FindObjectsByType<RaceFlow>(FindObjectsSortMode.None)) DestroyImmediate(rf);
             RaceManager.HoldCountdown = () => true;
+            CrashFates.InjuryOn = false;      // (a driver hurt at 45 mph is taken home, and the car with him: 12-25)
             yield return null;
             foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
             foreach (var ts in FindObjectsByType<TrafficSystem>(FindObjectsSortMode.None)) ts.gameObject.SetActive(false);
