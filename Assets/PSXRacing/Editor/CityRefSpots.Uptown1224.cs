@@ -340,6 +340,28 @@ namespace PSXRacing.EditorTools
                 // (dockN: the N-th roll-up door from the middle of Tryon, whole in the frame; towerN: that tower from the nearest free stretch of Tryon)
                 for (int i = 1; i <= 3; i++) places.Add(("dock" + i, default, "", true, 0f, 0f, 62f));
                 for (int i = 1; i <= UptownFacades.Towers; i++) places.Add(("tower" + i, default, "Tryon", true, 0f, 0f, 70f));
+                // (wallC_D: a wall of atlas column C from D metres, square on, a driver's eye over the ground there; "walls" = every column at 10, 30 and 100 m)
+                foreach (int c in new[] { 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 }) foreach (int m in new[] { 10, 30, 100 }) places.Add(($"wall{c}_{m}", default, "", true, 0f, 0f, 62f));
+                only = only.SelectMany(id => id == "walls" ? places.Where(x => x.id.StartsWith("wall")).Select(x => x.id) : new[] { id }).ToArray();
+                var faces = new Dictionary<int, List<(Vector3 c, Vector3 n, float area)>>(); var stand = new Dictionary<int, (Vector3 c, Vector3 n)>();
+                void Faces(CityMeshes.TileMeshes tm)
+                {
+                    if (tm.buildings == null) return; var v = tm.buildings.vertices; var nn = tm.buildings.normals; var col = tm.buildings.colors32; var fac = new List<Vector4>(); tm.buildings.GetUVs(1, fac); if (col.Length != v.Length || fac.Count != v.Length) return;
+                    for (int i = 0; i + 3 < v.Length; i++)
+                    {
+                        // (a neighbor's wall: its row in the wall code; the towers have their own spots)
+                        if (Mathf.Abs(nn[i].y) > 0.1f || fac[i].w < 0f || fac[i].z < -1f || Mathf.Floor((fac[i].w + 0.5f) / 4096f) < 9.5f) continue;
+                        if ((nn[i + 1] - nn[i]).sqrMagnitude > 1e-4f || (nn[i + 2] - nn[i]).sqrMagnitude > 1e-4f || (nn[i + 3] - nn[i]).sqrMagnitude > 1e-4f) continue;
+                        var b = new Bounds(v[i], Vector3.zero); for (int k = 1; k < 4; k++) b.Encapsulate(v[i + k]); float wide = new Vector2(b.size.x, b.size.z).magnitude; if (wide < 8f || b.size.y < 9f) continue;
+                        int look = ((col[i].r & 1) << 3) | (col[i].a >> 5); if (!faces.TryGetValue(look, out var l)) faces[look] = l = new List<(Vector3, Vector3, float)>();
+                        l.Add((new Vector3(b.center.x, b.min.y, b.center.z) + tm.origin, nn[i].normalized, Mathf.Min(wide, 30f) * Mathf.Min(b.size.y, 30f))); i += 3;
+                    }
+                }
+                bool EyeAt((Vector3 c, Vector3 n) w, float m, out Vector3 at)
+                {
+                    at = w.c + w.n * m; var down = Physics.RaycastAll(new Vector3(at.x, w.c.y + 60f, at.z), Vector3.down, 120f); if (down.Length == 0) return false;
+                    at.y = down.Max(h => h.point.y); if (at.y > w.c.y + 2f || at.y < w.c.y - 12f) return false; at.y += 1.7f; return !Physics.Linecast(w.c + w.n * 0.4f + Vector3.up * 5f, at);
+                }
                 if (only.Length > 0) places = only.Select(id => places.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
                 var doors = new List<(Vector3 c, Vector3 n)>(); var mid = Vector2.Lerp(from, to, 0.4f);
                 void Doors(CityMeshes.TileMeshes tm)
@@ -370,13 +392,31 @@ namespace PSXRacing.EditorTools
                     {
                         var xz = Path.GetFileNameWithoutExtension(f).Substring(1).Split('_'); int x = int.Parse(xz[0], I), z = int.Parse(xz[1], I);
                         var d = CityTileCache.Read(folder, x, z, false); if (d == null || d.error != null) throw new System.Exception($"tile {x},{z}: {(d == null ? "not there" : d.error)}");
-                        var tm = CityTileCache.Apply(d); if (state == "new") Doors(tm); world.StandFile(x, z, tm); stood++;
+                        var tm = CityTileCache.Apply(d); if (state == "new") { Doors(tm); Faces(tm); } world.StandFile(x, z, tm); stood++;
                     }
                     if (state == "new") { doors.Sort((a, b) => (new Vector2(a.c.x, a.c.z) - mid).sqrMagnitude.CompareTo((new Vector2(b.c.x, b.c.z) - mid).sqrMagnitude)); Say($"{doors.Count} dock doors in these tiles"); }
                     Physics.SyncTransforms(); UptownFacades.Look = state == "new"; UptownFacades.Sync(); Say($"{state}: {stood} tiles stood up from {folder}");
+                    if (state == "new" && places.Any(x => x.id.StartsWith("wall")))
+                        foreach (var kv in faces.OrderBy(k => k.Key))
+                        {
+                            int most = 0; foreach (var w in kv.Value.OrderByDescending(x => x.area).Take(400)) { int n = 0; foreach (float m in new[] { 10f, 30f, 100f }) if (EyeAt((w.c, w.n), m, out _)) n++; if (n > most) { most = n; stand[kv.Key] = (w.c, w.n); if (n == 3) break; } }
+                            Say($"wall column {kv.Key}: {kv.Value.Count} faces, one with {most} of 3 distances free");
+                        }
                     foreach (var s in places)
                     {
                         if (s.id.StartsWith("ph") && state == "old") continue;
+                        if (s.id.StartsWith("wall"))
+                        {
+                            var cd = s.id.Substring(4).Split('_'); if (!stand.TryGetValue(int.Parse(cd[0], I), out var w)) { Say(s.id + ": no such wall in these tiles"); continue; }
+                            if (!EyeAt(w, float.Parse(cd[1], I), out var from1)) { Say(s.id + ": not free"); continue; }
+                            var look1 = Quaternion.LookRotation(w.c + Vector3.up * 6f - from1);
+                            foreach (var h in hours)
+                            {
+                                cam.fieldOfView = s.fov; cam.transform.SetPositionAndRotation(from1, look1); int hour = HourOf(h); At(hour); if (TimeOfDay.At(hour).lightsOn) StreetLights.N4PrepareNow(true, false);
+                                StreetLights.Push(from1, look1 * Vector3.forward); CarLights.PushGlobals(); HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", from1, look1, log); Save();
+                            }
+                            continue;
+                        }
                         Vector2 q, t; Vector3? aim = null;
                         if (s.id.StartsWith("dock"))
                         {
