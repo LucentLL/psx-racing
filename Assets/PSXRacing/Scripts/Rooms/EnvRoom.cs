@@ -48,7 +48,7 @@ namespace PSXRacing
         /// <summary>The lamps outside the door (place in the room, .w how strong), out by day; their colour; the colour of the ground they light
         /// (the lot's) and its height in .a. None: a room without an outside. PSXRoomOut.cginc.</summary>
         public Vector4[] outLamps;
-        public Color outLampCol = new Color(1f, 0.75f, 0.44f), outGround = new Color(0.115f, 0.115f, 0.12f, 0f);
+        public Color outLampCol = new Color(1f, 0.81f, 0.56f), outGround = new Color(0.115f, 0.115f, 0.12f, 0f);
         public float outGroundY = -0.02f;
         /// <summary>Mixes the two panoramas (held here so a build has it: nothing else names it).</summary>
         public Shader panoShader;

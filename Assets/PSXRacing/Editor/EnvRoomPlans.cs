@@ -368,7 +368,7 @@ namespace PSXRacing.EditorTools
             r.wins = new[] { new Vector4(-2.5f, 0f, 2.5f, 3.35f) };
             r.lampsByDay = 1f; r.streetTurn = 26f;
             // the lamp over the door outside and one on a pole towards the street
-            r.outLamps = new[] { new Vector4(-7.9f, 3.75f, 0f, 140f), new Vector4(-21f, 8f, 4f, 260f) };
+            r.outLamps = new[] { new Vector4(-7.9f, 3.75f, 0f, 140f), new Vector4(-36f, 9f, 16f, 520f) };
             p.repaint["Ceiling_01"] = "deck_service";
             p.Shell(new Vector3(-7.62f, -0.55f, -9.15f), new Vector3(11.65f, 4.54f, 9.65f), "-x");
             // the street side again round its open bay, a hand outside it
