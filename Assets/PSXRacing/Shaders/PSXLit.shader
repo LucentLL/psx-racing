@@ -2513,7 +2513,7 @@ Shader "PSX/Lit"
                 // faces away (the ring's far side keeps its depth).
                 float crownLead = 0.0;
             #ifdef PSX_FACADE
-                if (v.fac.w < -0.5)
+                if (v.fac.w < -0.5 && v.fac.z > -8000.0)   // (uptown-1224: not a wall's rib, whose w is a bearing too)
                 {
                     float3 mc = mul(unity_ObjectToWorld, v.vertex).xyz;
                     float3 mo = mul((float3x3)unity_ObjectToWorld, float3(v.fac.x, 0.0, v.fac.y));
@@ -4059,6 +4059,19 @@ Shader "PSX/Lit"
                 float eyeDist = length(toEye);
                 float3 V = toEye / max(eyeDist, 1e-4);
                 float3 Ngeo = N;   // (the face's own; N below may take the HD relief)
+              #ifdef UPTOWN_WALL
+                // THE STONE BASES (uptown-1224): level courses 0.76 m high with a joint 25 mm deep in its own shadow and a lit lip under
+                // it, each course a little its own tone. Box filtered: far off it is the mean and never shimmers. No texture read.
+                float stoneY = i.wpos.y/0.76, stoneFw = fwidth(stoneY);
+                float2 stoneAt = i.wpos.xz - float2(-2400.0,4650.0);
+                [branch] if (_UptownOn > 0.5 && facC7*(1.0-facMetal)*(1.0-facCrown)*step(hostID,0.5)*step(-3900.0,i.fac.z) > 0.5
+                             && abs(Ngeo.y) < 0.3 && facYF < 3.2 && dot(stoneAt,stoneAt) < 1562500.0)
+                {
+                    float joint = PSXPulseBox(stoneY,0.033,stoneFw), lip = PSXPulseBox(stoneY+0.022,0.022,stoneFw);
+                    float tone = (CltHash(float2(floor(stoneY),facKey))-0.5)*0.11*saturate(1.6-2.0*stoneFw);
+                    tex.rgb *= (1.0+tone)*(1.0-0.58*joint)*(1.0+0.16*lip);
+                }
+              #endif
             #ifdef PSX_HD
                 // THE HD NORMAL: the set's tangent-space normal in a frame built
                 // from the screen derivatives of position and uv (Schueler's
@@ -5515,7 +5528,11 @@ Shader "PSX/Lit"
               #ifdef UPTOWN_WALL
                 [branch] if (_UptownOn>0.5)
                 {
-                    if (district>0.5 && _PSXNight>0.001)
+                    // The stone PARTS of the district's buildings (a lobby's piers, sills, plinths: column 7) carry no row of their own.
+                    // They stood black between lit panes: the same soft light, and near the walk what the lit street throws back.
+                    float2 upc = i.wpos.xz - float2(-2400.0,4650.0);
+                    float part = facC7*(1.0-facMetal)*(1.0-facCrown)*step(hostID,0.5)*step(-3900.0,i.fac.z)*step(dot(upc,upc),1562500.0);
+                    if (district+part>0.5 && _PSXNight>0.001)
                     {
                         // Soft hemispheric sky on the unlit side. Preserve the dark panes.
                         float facingK=saturate(0.6+0.34*Ngeo.x-0.25*Ngeo.z);
@@ -5523,7 +5540,7 @@ Shader "PSX/Lit"
                         float fY=1.0-smoothstep(0.8,7.5,facYF);
                         float3 bounced=lerp(skylight,float3(0.017,0.013,0.011),fY);
                         float val=saturate(dot(tex.rgb,float3(0.49,1.42,0.35)));
-                        col += bounced*(0.29+val+0.19*facCurt)*_PSXNight*(1.0-i.fog)*(1.0-facCrown);
+                        col += bounced*(0.29+val+0.19*facCurt)*(1.0+0.9*part*fY)*_PSXNight*(1.0-i.fog)*(1.0-facCrown);
                     }
                     if (i.fac.z < -8000.0)
                     {

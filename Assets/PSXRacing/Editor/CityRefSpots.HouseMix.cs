@@ -234,8 +234,8 @@ namespace PSXRacing.EditorTools
             int forests = 0;
             if (noTrees) PCLook.NoTrees(); else forests = PCLook.Trees(cam, world);
             CityMeshes.Sb3PaintLamp();
-            CityPropKit.DrawBldg(cam);
-            PCLook.Also = CityPropKit.DrawBldg;
+            CityPropKit.DrawBldg(cam); CityPropKit.DrawProps(cam);
+            PCLook.Also = c => { CityPropKit.DrawBldg(c); CityPropKit.DrawProps(c); };
             var tex = PCLook.Shot(cam, w, hh);
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "bldg");
             File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(92));

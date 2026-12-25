@@ -2534,6 +2534,9 @@ namespace PSXRacing.City
             if (MedianSolidOn) MsSolve(map, trims, min, max);   // (MEDIANS-1222) the median strips read once, before anything is laid in them (CityMeshes.MedianSolid.cs)
             foreach (var _ in BuildRoadsAndDecks(map, trims, tm, min, max)) yield return 0;
             Phase(2);
+#if UNITY_EDITOR
+            if (ToolsLampsOnly) yield break;
+#endif
             foreach (var _ in BuildJunctions(map, trims, tm, min, max)) yield return 0;
             BuildCentreMedians(map, trims, tm, min, max);
             BuildDeckPlates(map, trims, tm, min, max);   // (PC143) the single-point interchanges' one deck (CityMeshes.DeckPlates.cs)
@@ -5023,6 +5026,9 @@ namespace PSXRacing.City
                 // side the tile laid as a plain verge.
                 yield return 0;
                 stepPart = 3;
+#if UNITY_EDITOR
+                if (ToolsLampsOnly) { LampSides = false; PlaceLamps(map, trims, tm, e, min, max); LampSides = true; }   // (the count: both rules on the same road)
+#endif
                 PlaceLamps(map, trims, tm, e, min, max);
                 EmitStreetHardware(map, trims, tm, e, min, max);   // (curbs2, 11-11) inlets, manholes, lids: CityMeshes.Curbs2
             }
@@ -5175,6 +5181,11 @@ namespace PSXRacing.City
         /// more than <see cref="LampNudgeShare"/> of the gap to its neighbour.</summary>
         static readonly float[] LampNudges = { 0f, 4f, -4f, 8f, -8f };
         const float LampNudgeShare = 0.3f;
+        /// <summary>LAMP SIDES (12-25, uptown-1224; PSX_CITY_LAMPSIDES=1, off until counted over the city): how near a post stands to a
+        /// pavement is measured to the edge on ITS side of the line. The wider side's reach stood for both, so on every street whose line
+        /// is more than <see cref="VergeShoulderM"/> off the middle of its pavement no post could ever stand on the narrow side - its own
+        /// street refused it - and the lamps all went to the other one (Tryon: 48 posts on the right, 1 on the left).</summary>
+        public static bool LampSides = System.Environment.GetEnvironmentVariable("PSX_CITY_LAMPSIDES") == "1";
         /// <summary>LAMPS 3 (the city-night round, 2026-11-23; PSX_CITY_LAMPS3=0: the placement as it was):
         /// a lamp at every junction mouth, the stations even between them, and a refused station tried
         /// further along (to 0.45 of the gap) before the street is left dark there. In the tile bake's
@@ -5518,8 +5529,36 @@ namespace PSXRacing.City
             tm.lamps.Add(new Lamp { foot = foot, head = head, height = height, kind = kind, breakaway = breakaway, mercury = MercuryStreet(e) });
             if (IsAcornKind(kind)) EmitAcorn(foot, head);
             else EmitLamp(foot, head, outw);
+#if UNITY_EDITOR
+            LampPlaced?.Invoke(e.index, s, side, kind, footP, LampPlaced == null ? 0 : LampFaults(map, trims, e, s, footP, ground));
+#endif
             return 0;
         }
+
+#if UNITY_EDITOR
+        /// <summary>Tools (CityRefSpots.RunLampSides): a tile ends after its roads and lamps, the lamps placed by both rules of <see cref="LampSides"/>.</summary>
+        public static bool ToolsLampsOnly;
+        /// <summary>Tools: every post as it is placed - edge, arc, side, kind, foot, its faults (<see cref="LampFaults"/>).</summary>
+        public static System.Action<int, float, int, byte, Vector2, int> LampPlaced;
+        /// <summary>What is wrong with a post here, asked for itself and not as the placement asks: 1 on a road's pavement, 2 inside a building,
+        /// 4 within 1.3 m of a wall (in the way of a door), 8 on a driveway or a lot's entrance, 16 in the four metres after a junction's mouth (the crosswalk).</summary>
+        static int LampFaults(CityMap map, Trims trims, CityMap.Edge e, float s, Vector2 foot, float y)
+        {
+            int bad = 0; var near = new HashSet<int>(); map.EdgeSegsInRect(foot - Vector2.one * 40f, foot + Vector2.one * 40f, near);
+            foreach (int packed in near)
+            {
+                var o = map.edges[packed >> 12]; int si = packed & 0xFFF; Vector2 a = o.pts[si], d = o.pts[si + 1] - a; float len = d.magnitude; if (len < 1e-3f || o.tunnel) continue;
+                float t = Vector2.Dot(foot - a, d) / (len * len); if (t < 0f || t > 1f) continue;
+                float at = o.s[si] + len * t; if (Mathf.Abs(o.YAt(at) - y) > 3f) continue;
+                LineModel.ExtentsAlongOsm(o, at, out float eM, out float eP); float lat = Vector2.Dot(foot - (a + d * t), new Vector2(-d.y, d.x) / len);
+                if (lat < eP && lat > -eM) { bad |= 1; break; }
+            }
+            if (!map.FootprintClear(foot, 0.02f)) bad |= 2; else if (!map.FootprintClear(foot, 1.3f)) bad |= 4;
+            if (OnDriveway(foot, 0f) || LotEntOnWay(map, foot, 0f) || SurveyPavedAt(map, foot, 0f)) bad |= 8;
+            if (trims.patch[e.a] && s < trims.TrimAt(e, e.a) + 4f || trims.patch[e.b] && s > e.length - trims.TrimAt(e, e.b) - 4f) bad |= 16;
+            return bad;
+        }
+#endif
 
         /// <summary>Is this side a plain verge over every span touching
         /// [s0, s1]? The same flags EmitSide drew it from.</summary>
@@ -5573,7 +5612,13 @@ namespace PSXRacing.City
                 // the other carriageway of a divided road, across the median
                 if (oi != e.index && side > 0 && e.oneway && o.oneway && Vector2.Dot(d / len, tanE) < -0.7f)
                     need = LampMedianClearM;
-                if (Vector2.Distance(foot, a + d * tf) - trims.ReachAt(o, atF) < need && yF > yRef - LampBandM)
+                float reachF = trims.ReachAt(o, atF);
+                if (LampSides && need == LampPavementClearM)
+                {
+                    LineModel.ExtentsAlongOsm(o, atF, out float eM, out float eP);
+                    reachF = Vector2.Dot(foot - (a + d * tf), new Vector2(-d.y, d.x)) >= 0f ? eP : eM;
+                }
+                if (Vector2.Distance(foot, a + d * tf) - reachF < need && yF > yRef - LampBandM)
                 {
                     LampClashWith = oi;   // (the spacing audit: which road a refused post met)
                     return yF > yRef + RoadsideRules.CarBandM ? LampRejectOverhead : LampRejectPavement;
