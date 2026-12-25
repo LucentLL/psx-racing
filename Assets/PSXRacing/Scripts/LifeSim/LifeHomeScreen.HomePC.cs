@@ -192,7 +192,7 @@ namespace PSXRacing.LifeSim
 
             if (PcDialling)
             {
-                if (pcDialStart < 0f) pcDialStart = Time.unscaledTime;
+                if (pcDialStart < 0f) { pcDialStart = Time.unscaledTime; PcSounds.Play(PcSounds.Cue.Modem); }
                 float t = Time.unscaledTime - pcDialStart;
                 bool skip = t > 0.35f && AnyPress();
                 int step = (int)(t / PcDialStepSeconds);
@@ -545,6 +545,8 @@ namespace PSXRacing.LifeSim
             PcOnline = true;
             pcDialStart = -1f;
             pcDialStep = 0;
+            PcSounds.HangUp();
+            PcSounds.Play(PcSounds.Cue.Online);
             Rebuild();
         }
 

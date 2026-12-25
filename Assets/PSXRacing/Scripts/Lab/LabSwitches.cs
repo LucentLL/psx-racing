@@ -1779,6 +1779,20 @@ namespace PSXRacing
                 look = "Several windows at once, dragged; task bar with the clock; My Machine, Scrap Bin; BOOK A RACE in Track Files. OLD: one page.",
                 env = new[] { "PSX_PCDESK" }, members = new[] { "LifeSim.PcWindows.On" },
             });
+            // THE COMPUTER'S OWN SOUNDS (desktop2-1224, after the owner's slides 1 and 2 of 12-24): OFF until he has heard them.
+            Register(new LabRow
+            {
+                id = "pcsounds", group = LabGroup.Tapes, name = "COMPUTER: ITS OWN SOUNDS", when = LabWhen.Now, option = true,
+                look = "Sit down at the computer: monitor, start-up, fan, disk, the modem dialing, notices, the printer. OFF: the menu's clicks only.",
+                env = new[] { "PSX_PCSOUNDS" }, members = new[] { "PcSounds.On" }, def = () => false,
+            });
+            // THE DESK AROUND THE COMPUTER (desktop2-1224, after the same two slides): OFF until he has seen it.
+            Register(new LabRow
+            {
+                id = "pcroom", group = LabGroup.Tapes, name = "COMPUTER: DESK AND NOTES", when = LabWhen.Now, option = true,
+                look = "Around the monitor: paneling, a poster, speakers, a wall calendar, and notes on the monitor with your own bills, races and repairs. OFF: dark.",
+                env = new[] { "PSX_PCROOM" }, members = new[] { "Devices.PcRoom.On" }, def = () => false,
+            });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow
             {

@@ -1804,6 +1804,7 @@ namespace PSXRacing.LifeSim
             TickToast();
             TickScreenWatch();
             TickDevice();   // round PCMODEL-1215: LAB "pcmodel" flipped under the computer's page
+            PcSounds.AtDesk(HomeMenu.On && (tab == "computer" || (tab == "popup" && popupReturn == "computer") || (tab == "phone" && phoneFrom == "computer")));
             // The setup screen's steppers do not rebuild the page, so they have
             // no natural place to save from. Flush after a short quiet spell
             // instead — a save per keypress writes PlayerPrefs thirty times

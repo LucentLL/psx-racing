@@ -110,6 +110,7 @@ namespace PSXRacing.LifeSim
                 w = new PcWin { key = key, born = ++pcBorn };
                 pcWins.Add(w);
                 PcWinsTrim(w);
+                PcSounds.Play(PcSounds.Cue.Disk);
             }
             PcRaise(w);
             pcLive = w;
@@ -357,7 +358,7 @@ namespace PSXRacing.LifeSim
         void PcNotice(string msg)
         {
             if (pcNoteUp == 1 && pcNotes.Count > 0) { pcNotes.RemoveAt(0); pcNoteUp = 0; }   // (it has been up: the new one takes its place)
-            if (!pcNotes.Contains(msg)) pcNotes.Add(msg);
+            if (!pcNotes.Contains(msg)) { pcNotes.Add(msg); PcSounds.Play(PcSounds.Cue.Notice); }
             while (pcNotes.Count > 3) pcNotes.RemoveAt(pcNoteUp > 0 ? 1 : 0);
             pcNoteDirty = true;
             if (!Application.isPlaying && pcDeskUp) Rebuild();   // (the preview tools have no next frame)
