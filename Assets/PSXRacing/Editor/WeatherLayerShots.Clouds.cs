@@ -142,15 +142,29 @@ namespace PSXRacing.EditorTools
                 if (line == "END") yield break;
                 var w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 foreach (var k in was) typeof(VolumetricClouds).GetField(k.Key, F).SetValue(null, k.Value);
-                bool calm = true, soft = true; float speed = -1f, ahead = 0f, each = 0f; int later = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
+                bool calm = true, soft = true, paint = false; float speed = -1f, ahead = 0f, each = 0f; int later = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
                 for (int i = 3; i < w.Length; i++)
                 {
                     var kv = w[i].Split('='); float v = float.Parse(kv[1], I);
-                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "s") later = (int)v; else if (kv[0] == "v") speed = v; else if (kv[0] == "for") ahead = v; else if (kv[0] == "each") each = v;
+                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "s") later = (int)v; else if (kv[0] == "v") speed = v; else if (kv[0] == "for") ahead = v; else if (kv[0] == "each") each = v; else if (kv[0] == "paint") paint = v > 0f;
                     else { var field = typeof(VolumetricClouds).GetField(kv[0], F); if (field == null) { Say("  no field " + kv[0]); continue; } if (!was.ContainsKey(kv[0])) was[kv[0]] = (float)field.GetValue(null); field.SetValue(null, v); }
                 }
                 VolumetricClouds.Calm = !calm; VolumetricClouds.Calm = calm; VolumetricClouds.Soft = soft; push.Invoke(null, null); SameSky();   // (off and on: a fresh map)
                 if (hour != last || sky != lastSky) { RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.Picks = new WeatherPicks(2, sky, 0, 0, 0); rig.on = false; RaceHandoffApplier.RefreshWorld(); last = hour; lastSky = sky; for (int k = 0; k < 40; k++) yield return null; PSXTexDecode.StampAll(); }
+                if (paint)   // the sky in the car's paint, and ten seconds on
+                {
+                    foreach (var c in car.GetComponentsInChildren<Renderer>(true)) c.forceRenderingOff = false;
+                    Vector3 r = Vector3.Cross(Vector3.up, f), bonnet = car.transform.position + f * 1.2f + Vector3.up * 0.7f, close = bonnet + f * 1.6f + r * 1.3f + Vector3.up * 0.9f; Time.timeScale = 0f;
+                    for (int k = 0; k < 90; k++) yield return null;
+                    foreach (int s in new[] { 0, 10 })
+                    {
+                        rig.pos = close; rig.rot = Quaternion.LookRotation(bonnet - close); rig.fov = 45f; rig.on = true; yield return null;
+                        VolumetricClouds.Drive(close, Vector3.zero, s == 0 ? 240 : 600, 1f / 60f);
+                        for (int k = 0; k < 6; k++) yield return null;
+                        late = () => Shot(place + "_paint_" + w[0] + "_" + s); lateWait = 0; for (int k = 0; k < 2; k++) yield return null;
+                    }
+                    rig.on = false; Time.timeScale = 1f; Say("  paint " + line); continue;
+                }
                 if (speed >= 0f) { yield return CloudSeries(place + "_run_" + w[0], f, calm, speed, ahead, each); Say("  run " + line); continue; }
                 for (int k = 0; k < 90; k++) yield return null;
                 Vector3 eye = car.transform.position + f * 6f + Vector3.up * 1.6f; Quaternion q = Quaternion.LookRotation(f + Vector3.up * 0.25f);

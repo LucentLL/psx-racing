@@ -711,7 +711,7 @@ namespace PSXRacing
             {
                 id = "cloudcalm", group = LabGroup.World, name = "CLOUDS: SLOW DRIFT", when = LabWhen.Now, pcOnly = true,
                 def = () => VolumetricClouds.CalmDefault,
-                look = "Partly cloudy: stand still and watch one cloud. It drifts across the sky as one piece, its outline another only after many minutes. OLD: it boils as you watch, more so at speed.",
+                look = "Partly cloudy, at 70 mph or more: watch one cloud. It passes slowly and in one piece, as if far off; standing still it barely changes. OLD: near clouds roll past and their lumps come and go.",
                 env = new[] { "PSX_CLOUDCALM" }, members = new[] { "VolumetricClouds.Calm" },
             });
             Register(new LabRow
