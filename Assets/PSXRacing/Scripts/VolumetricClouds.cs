@@ -547,7 +547,8 @@ namespace PSXRacing
         {
             if (!haveEye) { lastEye = eye; haveEye = true; reset = true; }
             if ((eye - lastEye).sqrMagnitude > 250f * 250f) reset = true;
-            wind += windVel * (CalmWind * dt);
+            // (under a shower's cloud the field goes at the wind's own pace too, as the cells do)
+            wind += windVel * (Mathf.Lerp(CalmWind, 1f, Mathf.InverseLerp(CalmPass, 1f, pass)) * dt);
             rise += CalmRise * dt;
             Slide(windVel * dt, CalmRise * dt, CalmSlide);
             Vector2 field = Field(eye, dt);
