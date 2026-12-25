@@ -652,7 +652,7 @@ namespace PSXRacing
                 var par = riders[i].t.parent;
                 p[i] = ft.InverseTransformPoint(par != null ? par.TransformPoint(riders[i].Asked) : riders[i].Asked);
             }
-            work.ridePoint = p;
+            work.ridePoint = p; work.rideBody = riders.FindIndex(r => !(r.bay is null));
         }
 
         void Ride()
