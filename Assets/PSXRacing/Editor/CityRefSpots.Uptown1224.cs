@@ -351,6 +351,9 @@ namespace PSXRacing.EditorTools
             const System.Reflection.BindingFlags NP = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance;
             try
             {
+                // (12-25: a sandbox whose scripts were not linked to its scenes drew pictures that meant nothing)
+                int scripts = 0, linked = 0; foreach (var g in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets/PSXRacing/Scripts" })) { var ms = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(g)); scripts++; if (ms != null && ms.GetClass() != null) linked++; }
+                Say($"{linked} of {scripts} scripts linked"); if (linked < scripts / 4) throw new System.Exception("the scripts are not linked: this box shows nothing true");
                 // the map as far as its footprints and road lines, and no further
                 CityMap map = null; System.Action<CityMap, string> stage = (m, what) => { if (what == "parsed") map = m; };
                 CityHeights.Stage += stage;
