@@ -1132,6 +1132,8 @@ namespace PSXRacing
         public float foldY, foldK;
         /// <summary>How much of the usual height it stands up after a hit (x: one fold, 30 mph; y: two, 45).</summary>
         public Vector2 lift = Vector2.one;
+        /// <summary>A thin bar of its own before a flat nose: it goes in as a whole (dented by itself it let the panel behind it through).</summary>
+        public bool bar;
         /// <summary>Under this it is bumper.</summary>
         public float BarY => foldY > 0f ? foldY : floor - 0.12f;
         /// <summary>On the bumper's skin, near that line.</summary>
@@ -1307,7 +1309,7 @@ namespace PSXRacing
             {
                 floor = 0.66f, foldY = 0.49f, foldK = 0.008f,
                 side = new[] { new Vector2(0.9f, 0.803f), new Vector2(1.1f, 0.797f), new Vector2(1.4f, 0.775f), new Vector2(1.6f, 0.752f), new Vector2(1.75f, 0.73f), new Vector2(1.9f, 0.7f) },
-                front = new[] { new Vector2(0f, 2.155f), new Vector2(0.2f, 2.135f), new Vector2(0.4f, 2.095f), new Vector2(0.52f, 2.052f), new Vector2(0.62f, 1.975f), new Vector2(0.7f, 1.915f), new Vector2(0.76f, 1.88f) },
+                front = new[] { new Vector2(0f, 2.155f), new Vector2(0.2f, 2.135f), new Vector2(0.4f, 2.095f), new Vector2(0.52f, 2.040f), new Vector2(0.62f, 1.975f), new Vector2(0.7f, 1.915f), new Vector2(0.76f, 1.88f) },
             },
             ["pony_coupe_67"] = new HoodLine
             {
@@ -1335,7 +1337,7 @@ namespace PSXRacing
             },
             ["hatch_76"] = new HoodLine
             {
-                floor = 0.71f, foldY = 0f, foldK = 0f,
+                bar = true, floor = 0.71f, foldY = 0f, foldK = 0f,
                 side = new[] { new Vector2(0.92f, 0.63f), new Vector2(1.2f, 0.63f), new Vector2(1.5f, 0.628f), new Vector2(1.7f, 0.622f) },
                 front = new[] { new Vector2(0f, 1.838f), new Vector2(0.3f, 1.836f), new Vector2(0.6f, 1.828f), new Vector2(0.68f, 1.82f) },
             },
@@ -1747,7 +1749,7 @@ namespace PSXRacing
             var F = new DentField[dents.Length];
             for (int k = 0; k < F.Length; k++) F[k] = DentField.Of(dents[k]);
             if (s.hoodLine != null)
-                for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Nose(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.BarY, 0f)).y, s.hoodLine.lift);
+                for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Nose(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.BarY, 0f)).y, s.hoodLine.lift, s.hoodLine.bar);
             for (int k = 0; k < F.Length; k++) if (F[k].tail) F[k].Rear(toBox.MultiplyPoint3x4(new Vector3(0f, s.bounds.min.y + 0.40f * s.bounds.size.y, 0f)).y, s.tailBar || s.trunkLine != null && s.trunkLine.bar);
             if (s.hoodLine != null && s.hoodLine.foldY > 0f)
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Break(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.foldY, 0f)).y, s.hoodLine.foldK * Mathf.Sign(toBox.m00));

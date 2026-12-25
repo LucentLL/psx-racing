@@ -235,12 +235,13 @@ namespace PSXRacing
         /// (box frame). <paramref name="lift"/>: how much of the usual height a bonnet as big as a car's whole nose stands up
         /// (x at one fold, y at two; 1: all).
         /// </summary>
-        public void Nose(float y, Vector2 lift)
+        public void Nose(float y, Vector2 lift, bool stiffBar = false)
         {
             nose = true; bY = y; liftK = lift;
             bX = Mathf.Abs(P.x) > 0.2f ? Mathf.Clamp(P.x, -0.40f, 0.40f) : Noise(seed * 6.7f, 0.5f, 11f) > 0.5f ? 0.17f : -0.17f;
             bD = 0.034f * Smooth(0.24f, 0.41f, d) + 0.062f * Smooth(0.41f, 0.54f, d);
             bS = 0.028f * Smooth(0.26f, 0.41f, d) + 0.042f * Smooth(0.41f, 0.54f, d);
+            if (stiffBar) bD = 0f;
         }
         /// <summary>...and of a tail (coordinator, 12-25: struck at 30 mph the Silvia, the FD looked as good as new, only shorter):
         /// the bar gives a hand's breadth where the chaser's nose came in, with an edge on either side.</summary>
