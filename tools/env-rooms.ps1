@@ -25,6 +25,7 @@ if ($Stage) {
     if (-not (Test-Path "$Stage\Assets\PSXRacing")) { Write-Host "FAILED no Unity project at $Stage"; exit 1 }
     if (-not (Test-Path $Unpacked)) { Write-Host "FAILED no unpacked packs at $Unpacked"; exit 1 }
     Copy-Tree $Unpacked "$Stage\Assets\StoreAssets\FANNC"
+    & $Python "$repo\tools\env-rooms-floors.py" "$Stage\Assets\StoreAssets\FANNC\Own"
     & $Python "$repo\tools\env-rooms-art.py" "$Stage\Assets\StoreAssets\FANNC\Own"
     if (Test-Path "$Kit\street") { Copy-Tree "$Kit\street" "$Stage\Assets\StoreAssets\FANNC\Own" } else { Write-Host "no street pictures in $Kit\street: a tree line stands outside" }
     Write-Host "staged the packs in $Stage"
