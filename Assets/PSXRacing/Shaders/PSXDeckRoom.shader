@@ -127,6 +127,9 @@ Shader "PSX/DeckRoom"
                 o.plan = float3(v.uv.x, v.deck.x, v.uv.y);
                 o.deck = float4(v.deck.yz, cos(v.deck.w), sin(v.deck.w));
                 o.kind = float4(2.5 + v.color.r * 1.5, floor(v.color.g * 255.0 + 0.5), v.color.b, floor(v.color.a * 255.0 + 0.5));
+                // a kind there is no such face of (a mesh whose colours were lost reads 255): plain concrete by the way it faces, a storey of
+                // CityDecks.FloorM. Until PC142 it fell through to the hazard bar, and a whole deck was striped yellow and black.
+                if (o.kind.w > 12.5) o.kind = float4(3.05, 8.0, 0.5, v.normal.y > 0.5 ? 4.0 : v.normal.y < -0.5 ? 5.0 : 7.0);
                 float dist = length(o.wpos - _WorldSpaceCameraPos);
                 float fogT = saturate((dist - _PSXFogNear) / max(_PSXFogFar - _PSXFogNear, 1.0));
                 o.fog = pow(fogT, max(_PSXFogCurve, 1.0));
@@ -184,6 +187,7 @@ Shader "PSX/DeckRoom"
                     else if (i.kind.w < 7.5) alb = float3(0.36, 0.355, 0.34) * (side ? DrLumG(_DrTex, p0.zy, 3.0, float4(1, 0, 0, 0), dpx.zy, dpy.zy) : DrLumG(_DrTex, p0.xy, 3.0, float4(1, 0, 0, 0), dpx.xy, dpy.xy));
                     else if (i.kind.w < 8.5) alb = float3(0.62, 0.62, 0.60);
                     else if (i.kind.w < 9.5) alb = float3(0.20, 0.205, 0.21) * DrLum(_DrTex, p0.xz + p0.yy, 3.0, float4(1, 0, 0, 0), w);
+                    else if (i.kind.w > 10.5) alb = float3(0.36, 0.355, 0.34) * DrLum(_DrTex, p0.xz + p0.yy, 3.0, float4(1, 0, 0, 0), w);
                     else alb = lerp(float3(0.58, 0.37, 0.035), float3(0.02, 0.02, 0.02), smoothstep(0.25 - w, 0.25 + w, abs(frac((p0.x + p0.z + p0.y) / 0.8) - 0.5)));
                     float3 light, spec = 0.0;
                     [branch] if (storey > k.levels - 1.5)
