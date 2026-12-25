@@ -133,8 +133,7 @@ namespace PSXRacing.EditorTools
             const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
             var was = new System.Collections.Generic.Dictionary<string, float>(); int done = 0; string last = "";
             var push = typeof(VolumetricClouds).GetMethod("PushCalm", F);
-            // (the sky's small picture that the paint, the wet road and the sea read is drawn every 3 s of the clock, which stands with the time held:
-            // the paint of three looks was one and the same picture in the run of 12-25, 04:43)
+            // (the sky's small picture that the wet road, the sea and the glass of the houses read is drawn every 3 s: drawn here before each picture)
             var mirror = typeof(DynamicSky).GetMethod("RenderPanorama", F);
             VolumetricClouds.FineEdges = true;
             while (true)
@@ -173,16 +172,16 @@ namespace PSXRacing.EditorTools
                 if (paint)   // the sky in the car's paint, and ten seconds on
                 {
                     foreach (var c in car.GetComponentsInChildren<Renderer>(true)) c.forceRenderingOff = false;
-                    Vector3 r = Vector3.Cross(Vector3.up, f), bonnet = car.transform.position + f * 1.2f + Vector3.up * 0.7f, close = bonnet + f * 1.6f + r * 1.3f + Vector3.up * 0.9f; Time.timeScale = 0f;
-                    for (int k = 0; k < 90; k++) yield return null;
+                    Vector3 r = Vector3.Cross(Vector3.up, f), bonnet = car.transform.position + f * 1.2f + Vector3.up * 0.7f, close = bonnet + f * 1.6f + r * 1.3f + Vector3.up * 0.9f;
+                    for (int k = 0; k < 90; k++) yield return null;      // (the time runs: the paint's six views round the car stand while it is held, CarReflections, and with them its sky)
                     foreach (int s in new[] { 0, 10 })
                     {
                         rig.pos = close; rig.rot = Quaternion.LookRotation(bonnet - close); rig.fov = 45f; rig.on = true; yield return null;
                         VolumetricClouds.Drive(close, Vector3.zero, s == 0 ? 240 : 600, 1f / 60f); mirror.Invoke(null, null);
-                        for (int k = 0; k < 6; k++) yield return null;
+                        for (int k = 0; k < 24; k++) yield return null;
                         late = () => Shot(place + "_paint_" + w[0] + "_" + s); lateWait = 0; for (int k = 0; k < 2; k++) yield return null;
                     }
-                    rig.on = false; Time.timeScale = 1f; Say("  paint " + line); continue;
+                    rig.on = false; Say("  paint " + line); continue;
                 }
                 if (speed >= 0f) { yield return CloudSeries(place + "_run_" + w[0], f, calm, speed, ahead, each, film); Say("  run " + line); continue; }
                 for (int k = 0; k < 90 + settle; k++) yield return null;

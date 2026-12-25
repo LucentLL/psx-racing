@@ -76,6 +76,7 @@ namespace PSXRacing.EditorTools
                 // (the city's materials too: made while playing in the run of 12-24, 19:33, and the sky read a grey stand-in for its clouds)
                 if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) { PSXRacingBuilder.EnsureCityTextures(); cityMaterials = PSXRacingBuilder.CityMaterials(); }
                 if (!Handoff(Ids[0].Trim(), out int scene)) { Finish(1); return; }
+                if (!Linked()) { Finish(9); return; }
                 EditorSceneManager.OpenScene(EditorBuildSettings.scenes[scene].path);
                 Say($"scene open {DateTime.Now:HH:mm:ss}");
                 Hold();
@@ -86,6 +87,17 @@ namespace PSXRacing.EditorTools
                 EditorApplication.EnterPlaymode();
             }
             catch (Exception e) { Say("FAILED before play: " + e); Finish(1); }
+        }
+
+        /// <summary>A sandbox lost the link from every script to its class (12-25): scenes open without their scripts and every picture lies.
+        /// Counted before the scene opens; none linked: the folder is imported anew and the run ends with 9, to be started once more.</summary>
+        static bool Linked()
+        {
+            int all = 0, with = 0;
+            foreach (var g in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets/PSXRacing/Scripts" }))
+            { all++; var m = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(g)); if (m != null && m.GetClass() != null) with++; }
+            Say($"LinkCount: {with} of {all} scripts have their class"); if (with > all / 2) return true;
+            AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ForceUpdate | ImportAssetOptions.ImportRecursive); Say("LinkCount: imported anew, start again"); return false;
         }
 
         /// <summary>For a picture run beside others, about the sky only. PSX_WLSHOTS_TILES=folder: the city out of that bake, whatever
