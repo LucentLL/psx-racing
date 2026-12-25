@@ -1456,7 +1456,7 @@ namespace PSXRacing.City
                 var heads = new List<Vector3>(job.tm.lamps.Count + signLamps + poleHeads + guideLamps);
                 var gains = new List<float>(heads.Capacity);
                 var mercs = new List<bool>(heads.Capacity);   // the 1990s city: mercury heads by street
-                foreach (var l in job.tm.lamps) { heads.Add(job.tm.origin + l.head); gains.Add(LampGain(l)); mercs.Add(l.mercury); }
+                foreach (var l in job.tm.lamps) { heads.Add(job.tm.origin + l.head); gains.Add(LampGain(l, job.tm.origin)); mercs.Add(l.mercury); }
                 foreach (var h in job.tm.mastHeads) { heads.Add(job.tm.origin + h); gains.Add(MastLightGain); mercs.Add(false); }
                 if (signLamps > 0) { heads.AddRange(st.lamps); for (int k = 0; k < signLamps; k++) { gains.Add(1f); mercs.Add(false); } }
                 if (poleHeads > 0) { heads.AddRange(pt.heads); for (int k = 0; k < poleHeads; k++) { gains.Add(1f); mercs.Add(k < pt.headMercury.Count && pt.headMercury[k]); } }
@@ -1718,7 +1718,7 @@ namespace PSXRacing.City
                 var heads = new Vector3[nl + tm.mastHeads.Count];
                 var gains = new float[heads.Length];
                 var mercs = new bool[heads.Length];
-                for (int i = 0; i < nl; i++) { heads[i] = tm.origin + tm.lamps[i].head; gains[i] = LampGain(tm.lamps[i]); mercs[i] = tm.lamps[i].mercury; }
+                for (int i = 0; i < nl; i++) { heads[i] = tm.origin + tm.lamps[i].head; gains[i] = LampGain(tm.lamps[i], tm.origin); mercs[i] = tm.lamps[i].mercury; }
                 // the bridges pass: a high mast's ring of sodium floods
                 for (int i = 0; i < tm.mastHeads.Count; i++) { heads[nl + i] = tm.origin + tm.mastHeads[i]; gains[nl + i] = MastLightGain; }
                 var lights = new GameObject("LampLights");
@@ -2263,6 +2263,10 @@ namespace PSXRacing.City
         /// fraction of the wattage, and there are twice as many of them.</summary>
         public const float AcornLightGain = 0.25f;
         static float LampGain(CityMeshes.Lamp l) => l.kind == CityMeshes.LampAcorn ? AcornLightGain : l.kind == CityMeshes.LampTwin ? AcornLightGain * 1.5f : l.kind == CityMeshes.LampDeck ? DeckLightGain : l.kind == CityMeshes.LampWall ? WallLightGain : 1f;
+        /// <summary>(uptown-1224) An office building's bronze lantern on every other pier: a row of plants' wall packs there made a sidewalk
+        /// brighter by night than by day.</summary>
+        const float LanternLightGain = 0.10f;
+        static float LampGain(CityMeshes.Lamp l, Vector3 origin) => l.kind == CityMeshes.LampWall && UptownFacades.Near(origin + l.head) ? LanternLightGain : LampGain(l);
         /// <summary>(uptown-1224) which of a tile's lamps - the first heads of its NightGlow - hang on a wall; null: none.</summary>
         static bool[] WallLanterns(CityMeshes.TileMeshes tm)
         {

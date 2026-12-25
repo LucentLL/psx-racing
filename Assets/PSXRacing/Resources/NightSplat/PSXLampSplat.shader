@@ -112,12 +112,12 @@ Shader "Hidden/PSX/LampSplat"
                     float2 axis = cohort > 0.52 ? float2(0.78,0.626) : float2(-0.626,0.78);
                     float2 off = d-axis*(seed.y-0.5)*2.8;
                     float2 uv = float2(dot(axis,off),dot(float2(-axis.y,axis.x),off));
-                    float q = dot(uv*uv,float2(0.72,1.15))*_SplatR.x*lerp(0.85,1.35,seed.x);
+                    float q = dot(uv*uv,float2(0.82,1.25))*_SplatR.x*lerp(0.90,1.45,seed.x);
                     float core = saturate(1.0-q);
                     float skirt = saturate(1.0-d2*_SplatR.y*lerp(0.94,1.22,seed.y));
-                    float power = lerp(0.80,1.30,seed.z)*lerp(0.95,1.05,cohort);
+                    float power = lerp(0.75,1.18,seed.z)*lerp(0.95,1.05,cohort);
                     p = lerp(p,max(p,core*core*power),district);
-                    g = lerp(g,max(g,skirt*skirt*lerp(0.90,1.14,seed.z)),district);
+                    g = lerp(g,max(g,skirt*skirt*lerp(0.88,1.10,seed.z)),district);
                 }
                 // lamp.z >= 0: this lamp's view is in the atlas (u of its first bearing, v its row)
                 if (i.lamp.z >= 0.0)

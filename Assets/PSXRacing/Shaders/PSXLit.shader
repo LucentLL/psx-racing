@@ -4110,7 +4110,7 @@ Shader "PSX/Lit"
                     tex.rgb = dot(tex.rgb,float3(0.2126,0.7152,0.0722))*float3(1.02,1.0,0.97)*(1.0+bow)*(1.0-0.55*gap);
                 }
                 // THE LOUVERS AND THE LOBBY DOORS (black by day, red-brown under a sodium lamp): gray metal before a dark hollow; and a piece as
-                // tall and wide as a pair of doors IS one: bronze stiles, a rail at the foot and at the head, a push bar, dark glass between.
+                // tall and wide as a pair of doors IS one: bronze stiles, a rail at the foot and at the head, dark glass between.
                 float2 doorGlass = 0.0;   // x: how much of the pixel is a door's glass, y: how far up the door
                 [branch] if (darkPart > 0.5)
                 {
@@ -4124,8 +4124,7 @@ Shader "PSX/Lit"
                         float2 at = saturate(q)*size, soft = max(stepM,0.004);
                         float leaf = size.x/(size.x > 2.6 ? 4.0 : 2.0);
                         float stile = abs(at.x-round(at.x/leaf)*leaf);
-                        float bar = max(saturate((0.055-stile)/soft.x+0.5),max(saturate((0.20-at.y)/soft.y+0.5),saturate((0.09-size.y+at.y)/soft.y+0.5)));
-                        bar = max(bar,saturate((0.022-abs(at.y-1.02))/soft.y+0.5)*saturate(0.044/soft.y));
+                        float bar = max(saturate((0.055-stile)/soft.x+0.5),max(saturate((0.20-at.y)/soft.y+0.5),saturate((0.09-size.y+at.y)/soft.y+0.5)));   // (no push bar: the quad's uv is too coarse for one)
                         doorGlass = float2(1.0-bar,at.y/size.y);
                         tex.rgb = lerp(float3(0.030,0.026,0.021),float3(0.125,0.104,0.080),bar);
                     }
@@ -5167,7 +5166,7 @@ Shader "PSX/Lit"
                         // the street in a lobby door's dark glass, and a hint of the lit lobby behind it
                         float3 dv = reflect(-V,Ngeo);
                         lit += doorGlass.x*(FacadeEnv(dv,PSXAdaptGain(),1.5)*(0.07+0.60*pow(1.0-saturate(dot(Ngeo,V)),5.0))
-                             + CLT_WARM*(0.35+0.9*doorGlass.y*doorGlass.y)*lerp(0.020,0.060,_PSXNight));
+                             + CLT_WARM*(0.15+1.0*doorGlass.y*doorGlass.y)*lerp(0.020,0.032,_PSXNight));
                     }
                   #endif
                 }
@@ -5176,7 +5175,9 @@ Shader "PSX/Lit"
                 float wallKeep = min(lerp(1.0, NIGHT_WALL_KEEP, smoothstep(NIGHT_WALL_FROM, NIGHT_WALL_FULL, facYN)),
                                      lerp(1.0, FAR_WALL_KEEP, smoothstep(FAR_DARK_NEAR, FAR_DARK_FAR, eyeDist)));
               #ifdef UPTOWN_WALL
-                wallKeep = lerp(wallKeep, _UptownBaseK > 0.05 ? _UptownBaseK : CLT_BASE_K, footPart);
+                // (a base's share of that light; a pier's sides and the underside of a head less than the faces on Tryon and its cross streets,
+                // or a row of piers seen along the street was one flat band. A far one still fades as its wall does.)
+                wallKeep *= lerp(1.0, (_UptownBaseK > 0.05 ? _UptownBaseK : CLT_BASE_K)*(0.62+0.38*abs(dot(Ngeo,float3(-0.645,0.0,0.764)))+0.30*saturate(Ngeo.y)), footPart);
               #endif
                 lit *= lerp(1.0, wallKeep, _PSXNight);
               #ifdef UPTOWN_WALL

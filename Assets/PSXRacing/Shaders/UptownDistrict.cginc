@@ -9,11 +9,12 @@ Texture2D<float4> _UptownMass;
 // (column 3, the tan brick apartment block, keeps its own wall: seen beside it on 12-25 the new one was flat and blurred)
 static const float CLT_COL[16] = {10,2,5,0,12,13,14,0,15,16,17,18,19,0,21,22};   // (13: the wide loft window; its new art hangs bulging drapes across 8 m of glass, the old wall is the better one)
 // WHO WEARS THE NEW ART (1): looked at beside today's wall in the game, 30 m, noon, 12-25; the rest keep today's art under the new
-// glass and light. Glass 0 to 2 yes (a checkerboard before), 9 tan and 10 pink brick, 12 red, 14 tan wide; granite 5 and precast 6
+// glass and light. Glass 0 to 2 yes (a checkerboard before), 10 pink brick, 12 red; the tan 9 and 14 no (at 10 m mustard, and 14's bricks like
+// scales along the wall); granite 5 and precast 6
 // lose their frames in the new art, 4, 8, 11 and 15 are no better.
-static const float CLT_BASE_K = 1.0;      // how much of the street lamps' light a modelled stone ground floor keeps at night (its wall there: all)
+static const float CLT_BASE_K = 0.50;     // how much of the street lamps' light a modelled stone ground floor keeps at night (with all of it the pale stone was the brightest thing on a dark block)
 static const float CLT_STONE_K = 0.40;   // how much of a pale stone base's tint above 0.80 is kept
-static const float CLT_NEW[16] = {1,1,1,0,0,0,0,0,0,1,1,0,1,0,1,0};
+static const float CLT_NEW[16] = {1,1,1,0,0,0,0,0,0,0,1,0,1,0,0,0};
 // the nine towers by number: the glass ones 2, 4, 5 and 7; the stone ones keep today's (6 and 8: not seen yet)
 static const float UPTOWN_NEW[10] = {0,0,1,0,1,1,0,1,0,0};
 float CltHash(float2 p)
