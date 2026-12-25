@@ -684,7 +684,7 @@ namespace PSXRacing.City
                                                          sFar = mouth + dir * (CrossInsetM + cwWide), sStop = mouth + dir * cwBack });
                         }
                         if (cpOut.Count > 0 && cpOut.Contains(ck)) continue;
-                        float stopBack = cw ? cwBack : StopBackM;
+                        float stopBack = cw ? cwBack : StopBackM; if (!cw && !warrant && OneMouthOn && CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn && !CityMeshes.CpPatched(map, n) && !CityMeshes.MpArmMeet(e, n, out _) && ScClearAt(map, trims, e, n, out float clearM)) { float mth = trims.TrimAt(e, n); stopBack = ScBarOutM(mth, clearM) + clearM - mth; if (ScBlind) ScBarAt(map, e, n, trims.TrimAt(e, n), stopBack); }
                         if (!cw && !warrant && CpPhotoBar(map, trims, e, n, out float photoBack) && MakeApproach(map, trims, e, n, out var apb, photoBack)) { j.approaches.Add(apb); cpBar[((long)ei << 1) | (e.b == n ? 1L : 0L)] = photoBack; continue; }   // (MEDIANS-1222)
                         if (round2 && !cw)
                         {
@@ -760,6 +760,7 @@ namespace PSXRacing.City
                 }
                 if (!seen.Add(((long)e.index << 1) | (e.b == at ? 1L : 0L))) return;
                 if (!MakeApproach(map, trims, e, at, out var a, stopBack)) return;
+                if (OneMouthOn && CityMeshes.CrossPlanOn && stopBack > StopBackM + 0.5f) cpBar[((long)e.index << 1) | (e.b == at ? 1L : 0L)] = stopBack;   // (LANES-144) the turn arrows stay behind a stop sign's line too (Idlewild Road)
                 a.ctl = ctl;
                 if (!stopAt.TryGetValue(n, out var j)) stopAt[n] = j = new Junction { signal = false, nodes = new[] { n }, warrant = warrant };
                 if (at != n && System.Array.IndexOf(j.nodes, at) < 0)

@@ -863,7 +863,7 @@ namespace PSXRacing.City
                                List<Vector3> steiner, List<int> fanTris, out int fanTriStart, out int fanTriCount)
         {
             fanTriStart = fanBk.t.Count;
-            int stripV0 = -1, stripT0 = -1; Bucket stripBk = null; int stripSlot = -1;
+            int stripV0 = -1, stripT0 = -1; Bucket stripBk = null; int stripSlot = -1; if (OneAsphaltOn && !cutWeld) BsStripSlots(fanBk);   // (LANES-144) a line across the junction lies on the junction's asphalt, not on a ribbon of its own road's
             for (int ti = 0; ti + 2 < fanTris.Count; ti += 3)
             {
                 Vector3 a = FanVertex(fanTris[ti], centre, corners, steiner);
@@ -900,7 +900,7 @@ namespace PSXRacing.City
                             if (cpB.Count >= 3 && PolyArea(cpB) > 1e-5f)
                             {
                                 if (cutWeld) weldPieces.Add(new WeldPiece { p = new List<Vector3>(cpB), bk = buckets[st.slot], st = st, qi = qi, c0 = c0, c1 = c1 });
-                                else EmitStripPiece(buckets[st.slot], cpB, st, qi, c0, c1);   // (road-surface stage 1: each strip in its own slot; a fan's strips share one)
+                                else EmitStripPiece(buckets[OneAsphaltOn && bsCuts.Count > 0 ? BsSlotAt(st.slot, 0.5f * (c0 + c1) + new Vector2(tm.origin.x, tm.origin.z)) : st.slot], cpB, st, qi, c0, c1);   // (road-surface stage 1: each strip in its own slot; a fan's strips share one)
                             }
                             else if (cpB.Count < 3 || PolyArea(cpB) <= 1e-5f)
                             { cutNext.Add(piece); continue; }

@@ -1349,6 +1349,7 @@ namespace PSXRacing.City
                     if (cw.k != 0f) { float k0 = cw.k * x0, k1 = cw.k * (x0 + bar); pieces.Add(new[] { new Vector2(x0, sLo + k0), new Vector2(x0 + bar, sLo + k1), new Vector2(x0 + bar, sHi + k1), new Vector2(x0, sHi + k0) }); continue; }
                     pieces.Add(new[] { new Vector2(x0, sLo), new Vector2(x0 + bar, sLo), new Vector2(x0 + bar, sHi), new Vector2(x0, sHi) });
                 }
+                if (!onTop && pieces.Count == 0) { MarkStats.crosswalksSkipped++; continue; }   // (LANES-144) the other half's bars lie on every one of these
                 // (MEDIANS-1222) a slanted crosswalk: its rows break at every bar's corners, its stretch reaches from the first to the last
                 float[] kb = null; if (cw.k != 0f && !onTop && !DotTwoLines(e)) { var q = new List<float>(); foreach (var pc in pieces) foreach (var v in pc) q.Add(v.y); q.Sort(); sLo = q[0]; sHi = q[q.Count - 1]; var o = new List<float>(); foreach (float v in q) if (o.Count == 0 || v - o[o.Count - 1] > 0.02f) o.Add(v); if (sHi - o[o.Count - 1] > 1e-4f) o.Add(sHi); kb = o.ToArray(); }
                 var tg = e.TangentAt(0.5f * (sLo + sHi));

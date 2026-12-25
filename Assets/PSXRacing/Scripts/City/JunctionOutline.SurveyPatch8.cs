@@ -808,7 +808,7 @@ namespace PSXRacing.City
             if (map.nodeEdges[jn].Count < 3) return; spWay.Clear(); int n = jn, ei = first; float len = 0f;
             for (int hop = 0; hop < 6; hop++)
             {
-                var e = map.edges[ei]; if (e.a == e.b || e.link || e.tunnel || (len += e.length) > 60f) return; spWay.Add(ei); n = e.a == n ? e.b : e.a; if (n == jn) return;
+                var e = map.edges[ei]; if (e.a == e.b || e.link && !(OneAsphaltOn && e.length <= 30f) || e.tunnel || (len += e.length) > 60f) return;   // (LANES-144: a short turn lane between two nodes of one signal is the junction's paving too: the dark specks in South Boulevard at Woodlawn) spWay.Add(ei); n = e.a == n ? e.b : e.a; if (n == jn) return;
                 if (map.nodeEdges[n].Count >= 3 && System.Array.IndexOf(ns, n) >= 0) { foreach (int w in spWay) spSeamIn[w] = new Vector2Int(jn, n); return; }
                 var ne = map.nodeEdges[n]; if (ne.Count != 2) return; ei = ne[0] == ei ? ne[1] : ne[0];
             }
@@ -818,7 +818,7 @@ namespace PSXRacing.City
         static bool SpInsideSignal(CityMap map, Trims t, CityMap.Edge e) { if (e.length > 60f || e.link || !SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn) return false; SpSeamAt(map, t, e, out _); return spSeamIn.ContainsKey(e.index) && !spSeamFar.ContainsKey((long)e.index << 1) && !spSeamFar.ContainsKey(((long)e.index << 1) | 1L); }
         static bool SpSeamAt(CityMap map, Trims t, CityMap.Edge e, out SpSeam q)
         {
-            q = default; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null || e.link) return false;
+            q = default; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null || e.link && !OneAsphaltOn) return false;
             if (!ReferenceEquals(spSeamFor, t))
             {
                 spSeamFor = t; spSeamFar.Clear(); spSeamOf.Clear(); spSeamIn.Clear(); SpSeams = 0;
@@ -841,6 +841,7 @@ namespace PSXRacing.City
                 if (MouthPlanOn && MpWatch != null) foreach (var j in CitySignals.All(map, t)) foreach (var w in MpWatch.Split(',')) if (j.nodes != null && int.TryParse(w, out int wn) && System.Array.IndexOf(j.nodes, wn) >= 0) { var sb = new System.Text.StringBuilder(); foreach (var kv in spSeamIn) if (System.Array.IndexOf(j.nodes, kv.Value.x) >= 0) sb.Append($" e{kv.Key} {map.edges[kv.Key].length:0} m {FanSurface(map, t, kv.Value.x)}/{FanSurface(map, t, kv.Value.y)} own {SurfaceOf(map.edges[kv.Key], false)} up {map.edges[kv.Key].ElevatedAt(map.edges[kv.Key].length * 0.5f)}"); Debug.Log($"[Mouths] signal {j.id} nodes {string.Join(",", j.nodes)} inside:{sb}"); }
                 if (MouthPlanOn) foreach (var j in CitySignals.All(map, t)) if (j.signal && j.approaches != null) foreach (var ap in j.approaches) { long key = ((long)ap.edge << 1) | (map.edges[ap.edge].b == ap.node ? 1L : 0L); if (!spSeamFar.ContainsKey(key)) spSeamFar[key] = map.edges[ap.edge].a == ap.node ? ap.sStop : map.edges[ap.edge].length - ap.sStop; }
             }
+            if (e.link && !spSeamIn.ContainsKey(e.index)) return false;
             if (!spSeamOf.TryGetValue(e.index, out q))
             {
                 q = new SpSeam { a = -1f, b = float.MaxValue }; var own = SurfaceOf(e, false);

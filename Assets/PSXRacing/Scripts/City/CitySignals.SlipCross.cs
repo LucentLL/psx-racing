@@ -20,12 +20,41 @@ namespace PSXRacing.City
         public static readonly bool CwAtPhotoOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CWATPHOTO") == "1";
         public static readonly bool SlipCrossOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SLIPCROSS") == "1";
         const float ScMaxM = 110f, ScRuleRoomM = 14f;
-        public struct ScTally { public int joints, moved, byPhoto, byRule, ownPhoto, noRoom, inside, slips, slipsNoRoom, apart; }
+        /// <summary>PSX_CITY_ONEMOUTH=1: an arm the photo has no record of stands its crosswalk and its stop line by the same place too: where our own roads leave each side of it clear, not at the far end of the corner's curve.
+        /// PSX_CITY_CWBLIND=1 (tools only): the photo's records are not used, only compared: how good the rule is where nobody read a photo.</summary>
+        public static readonly bool OneMouthOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEMOUTH") == "1";
+        static readonly bool ScBlind = System.Environment.GetEnvironmentVariable("PSX_CITY_CWBLIND") == "1"; static Dictionary<int, CpPlan> cpReal;
+        /// <summary>How far behind the crossing road's edge a crosswalk stands where nobody read a photo: the middle of the 1,230 the photo shows at junctions without a surveyed outline
+        /// (10 ft behind the edge where the corner's curve is long; 20 ft where the drawn mouth lies less than 10 ft behind the edge).</summary>
+        static float ScOutM(float mouth, float meet) => mouth - meet < 3f ? 6f : 3f;
+        static float ScBarOutM(float mouth, float meet) => Mathf.Min(mouth - meet + StopBackM, 9f);   // (the middle of the photo's 208 stop lines without a crosswalk: 32 ft behind the edge)
+        static void ScCorners(CityMap map, List<CpArm> L)
+        {
+            for (int i = 0; i < L.Count; i++)
+            {
+                var a = L[i]; if (CityMeshes.CpPatched(map, a.node) || CityMeshes.MouthPlanOn && CityMeshes.MpArmMeet(a.e, a.node, out _)) continue; if (cpPlan != null && cpPlan.TryGetValue((int)a.key, out var q) && q.state == 2) continue;
+                if (!ScMeet(map, a, out float l, out float r)) continue; float add = ScOutM(a.mouth, Mathf.Max(l, r)) - CrossInsetM; a.cl = l + add; a.cr = r + add; L[i] = a; Sc.corners++;
+            }
+        }
+        /// <summary>How far out from the node a road is clear of every other road of its signal, over its whole width.</summary>
+        static bool ScClearAt(CityMap map, CityMeshes.Trims trims, CityMap.Edge e, int n, out float clear)
+        {
+            clear = trims.TrimAt(e, n); if (scNs == null || clear < 1.5f || !scNs.Contains(n)) return false; bool atA = e.a == n; var a = new CpArm { e = e, node = n, atA = atA, arrives = true, mouth = clear, key = ((long)e.index << 1) | (atA ? 0L : 1L) };
+            float s3 = Mathf.Clamp(atA ? clear + 3f : e.length - clear - 3f, 0f, e.length); LineModel.Extents(e, s3, out float em, out float ep); a.el = atA ? ep : em; a.er = atA ? em : ep; if (!ScMeet(map, a, out float l, out float r)) return false; clear = Mathf.Max(l, r); return true;
+        }
+        /// <summary>(tools) every stop line the photo has without a crosswalk: edge, node, road, the photo's place, ours, the mouth.</summary>
+        public static readonly List<string> ScBars = new List<string>();
+        static void ScBarAt(CityMap map, CityMap.Edge e, int n, float m, float back)
+        {
+            var P = ScBlind ? cpReal : cpPlan; if (P == null || !P.TryGetValue(e.index << 1 | (e.b == n ? 1 : 0), out var q) || q.state != 1 || q.d0 <= 0f) return;
+            ScBars.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6}", e.index, n, e.name, q.d0, m + back, m, CityMeshes.CpPatched(map, n) ? "patch" : CityMeshes.MpArmMeet(e, n, out _) ? "mouth plan" : "rule"));
+        }
+        public struct ScTally { public int joints, moved, byPhoto, byRule, ownPhoto, noRoom, inside, slips, slipsNoRoom, apart, corners; }
         public static ScTally Sc; public static readonly List<string> ScLog = new List<string>();
         /// <summary>The pieces between a slip lane's joint and the crossing that carry the stop line or the crosswalk: they are roads, not the inside of the junction.</summary>
         static readonly HashSet<int> scCarry = new HashSet<int>();
         static readonly List<(int link, float s)> scSlip = new List<(int, float)>();
-        static void ScClear() { Sc = default; ScLog.Clear(); ScPlace.Clear(); scHeld.Clear(); scCarry.Clear(); }
+        static void ScClear() { Sc = default; ScLog.Clear(); ScPlace.Clear(); ScPairs.Clear(); ScBars.Clear(); scHeld.Clear(); scCarry.Clear(); }
         static void ScSay(string s) { if (ScLog.Count < 3000) ScLog.Add(s); }
 
         /// <summary>The road on from an arm's joint towards the crossing, inside the same junction (null: none).</summary>
@@ -106,7 +135,8 @@ namespace PSXRacing.City
             }
         }
         // ---- the nearest place of an arm's crosswalk on our own roads ----
-        const float ScApartM = 6f; static List<int> scNs;
+        const float ScApartM = 6f, ScOverM = 1f;   // (ScOverM: the end of a crosswalk the photo has may reach this far over the crossing road's edge as we draw it)
+        static List<int> scNs;
         /// <summary>The distance between two short lines on the ground (0: they cross).</summary>
         static float SegGap(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
         {
@@ -118,13 +148,13 @@ namespace PSXRacing.City
         /// <summary>(tools) how far in each side of an arm is clear, and which road ends it there (-1: none, it is clear down to the node).</summary>
         static readonly Dictionary<long, (float l, float r, int bl, int br)> scHeld = new Dictionary<long, (float, float, int, int)>();
         /// <summary>Does this point lie on the road as drawn there (its own edges at that place, 0.2 m to spare)?</summary>
-        internal static bool ScOn(CityMap.Edge o, Vector2 p)
+        internal static bool ScOn(CityMap.Edge o, Vector2 p, float over = 0f)
         {
             if (CityMeshes.CpDistTo(o, p) > o.HalfMax + 0.2f) return false; CityElevation.ProjectOn(o, p, out float s); var c = o.PointAt(s); var t = o.TangentAt(s); LineModel.Extents(o, s, out float em, out float ep);
-            return Vector2.Distance(p, c) < (Vector2.Dot(p - c, new Vector2(-t.y, t.x)) >= 0f ? ep : em) + 0.2f;
+            return Vector2.Distance(p, c) < (Vector2.Dot(p - c, new Vector2(-t.y, t.x)) >= 0f ? ep : em) + 0.2f - over;
         }
         /// <summary>How far in towards the node each side of the arm is still clear of every other road of the junction, metres out from the node; never farther out than its mouth.</summary>
-        static bool ScMeet(CityMap map, CpArm h, out float left, out float right)
+        static bool ScMeet(CityMap map, CpArm h, out float left, out float right, float over = 0f)
         {
             left = right = h.mouth; if (scNs == null) return false; int bL = -1, bR = -1;
             for (int side = 0; side < 2; side++)
@@ -141,7 +171,7 @@ namespace PSXRacing.City
                             if (o.link && o.oneway && o.length < 120f) continue;                                                                // (a slip lane runs behind its island)
                             float dot = Vector2.Dot(o.a == n ? o.TangentAt(0f) : -o.TangentAt(o.length), t); if (dot < -0.85f) continue;           // (the road straight on from here)
                             if (dot > 0.8f && o.name == h.e.name && !string.IsNullOrEmpty(o.name)) continue;                                  // (its own other half)
-                            if (ScOn(o, q) || ScOn(o, p)) { by = oi; break; }
+                            if (ScOn(o, q, over) || ScOn(o, p, over)) { by = oi; break; }
                         }
                         if (by >= 0) break;
                     }
@@ -156,11 +186,43 @@ namespace PSXRacing.City
         public static readonly List<string> ScPlace = new List<string>();
         static void ScPlaced(CityMap map, CityMeshes.Trims trims, List<CpArm> L)
         {
-            if (cpPlan == null) return; foreach (var a in L)
+            var P = ScBlind ? cpReal : cpPlan; if (P == null) return; foreach (var a in L)
             {
-                if (!cpPlan.TryGetValue((int)a.key, out var q) || q.state != 2) continue; bool has = cpOv.TryGetValue(a.key, out var w) && w.has;
+                if (!P.TryGetValue((int)a.key, out var q) || q.state != 2) continue; bool has = cpOv.TryGetValue(a.key, out var w) && w.has;
                 ScPlace.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6}\t{7}\t{8:0}\t{9:0}\t{10:0}\t{11}", a.e.index, a.node, a.e.name, q.d0, has ? w.d0 : -1f, a.mouth, CityMeshes.CpPatched(map, a.node) ? "patch" : CityMeshes.MpArmMeet(a.e, a.node, out _) ? "mouth plan" : "rule", a.arrives ? "in" : "out", a.e.length, a.P.x, a.P.y, scHeld.TryGetValue(a.key, out var hb) ? $"left {hb.l:0.0} by {hb.bl}, right {hb.r:0.0} by {hb.br}, half {a.el:0.0} {a.er:0.0}, k {q.k:0.00}" : ""));
             }
+        }
+        /// <summary>(tools) every divided road's two halves at a signal: edge, node, the photo's record (-9 none, -1 no crosswalk there), ours, mouth; the same for the other half; how far the two lines stand apart along the road, midway between the halves.</summary>
+        public static readonly List<string> ScPairs = new List<string>();
+        static void ScPaired(CpArm a, CpArm b)
+        {
+            string One(CpArm h, out CpWalk w) { bool has = cpOv.TryGetValue(h.key, out w) && w.has; if (!has) w = default; var P = ScBlind ? cpReal : cpPlan; float ph = P != null && P.TryGetValue((int)h.key, out var q) && q.state != 0 ? q.state == 2 ? q.d0 : q.state == 3 ? -3f : -1f : -9f; return string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.0}", h.e.index, h.node, ph, has ? w.d0 : -1f, h.mouth); }
+            string A = One(a, out var wa), B = One(b, out var wb); float gap = -1f, wide = Mathf.Abs(Vector2.Dot(b.P - a.P, a.r)) - 0.5f * (a.el + a.er + b.el + b.er);
+            if (wa.has && wb.has) { bool right = Vector2.Dot(b.P - a.P, a.r) > 0f; float xa = right ? a.er : -a.el, xb = right ? -b.el : b.er; var pa = CpAt(a, wa.d0 + wa.k * xa) + a.r * xa; var pb = CpAt(b, wb.d0 + wb.k * xb) + b.r * xb; gap = Mathf.Abs(Vector2.Dot(pb - pa, a.u)); }
+            ScPairs.Add(a.e.name + "\t" + A + "\t" + B + string.Format(System.Globalization.CultureInfo.InvariantCulture, "\t{0:0.0}\t{1:0.0}\t{2:0}\t{3:0}", gap, wide, a.P.x, a.P.y));
+        }
+        /// <summary>(tools) every arrow and word before a stop line: edge, node, road, what, from and to, how far its near end stands behind the stop bar (negative: on or past the bar), the least room to the lane lines on its left and right (negative: a line runs through it).</summary>
+        public static List<string> ArrowPlaces(CityMap map)
+        {
+            var L = new List<string>(); var inv = System.Globalization.CultureInfo.InvariantCulture; var at = new List<LineModel.LineAt>(16);
+            foreach (var j in junctions) foreach (var a in j.approaches)
+            {
+                var e = map.edges[a.edge]; var ms = CityMeshes.MarksOf(a.edge); if (ms == null) continue; bool toB = e.b == a.node;
+                foreach (var m in ms)
+                {
+                    if (m.style != CityMeshes.MkGlyph || m.pieces == null || m.pieces.Count == 0 || m.yellow || m.what == null || !(m.what.Contains("turn") || m.what.Contains("bay") || m.what.Contains("pocket") || m.what.Contains("lane-use"))) continue;
+                    float mid = 0.5f * (m.s0 + m.s1); if (Mathf.Abs(mid - a.sStop) > 90f) continue; var tg = e.TangentAt(mid); if (!toB) tg = -tg; float h = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f); if (m.hdg >= 0f && Mathf.Abs(Mathf.DeltaAngle(h, m.hdg)) > 60f) continue;
+                    float gap = toB ? a.sStop - 0.5f * BarM - m.s1 : m.s0 - a.sStop - 0.5f * BarM, ml = 99f, mr = 99f; bool cut = false;
+                    foreach (var pc in m.pieces)
+                    {
+                        float lo = float.MaxValue, hi = float.MinValue, s0 = float.MaxValue, s1 = float.MinValue; foreach (var v in pc) { lo = Mathf.Min(lo, v.x); hi = Mathf.Max(hi, v.x); s0 = Mathf.Min(s0, v.y); s1 = Mathf.Max(s1, v.y); }
+                        LineModel.LinesAt(e, Mathf.Clamp(0.5f * (s0 + s1), 0f, e.length), at); float c = 0.5f * (lo + hi);
+                        foreach (var l in at) { if (l.lat > lo + 0.02f && l.lat < hi - 0.02f) { cut = true; float o = -Mathf.Min(l.lat - lo, hi - l.lat); if (l.lat > c) ml = Mathf.Min(ml, o); else mr = Mathf.Min(mr, o); } else if (l.lat >= hi - 0.02f) ml = Mathf.Min(ml, l.lat - hi); else mr = Mathf.Min(mr, lo - l.lat); }
+                    }
+                    L.Add(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.00}\t{9}\t{10}\t{11:0}\t{12:0}", e.index, a.node, e.name, m.what, m.s0, m.s1, gap, ml, mr, cut ? "cut" : "clear", j.signal ? "signal" : "stop", a.at.x, a.at.y));
+                }
+            }
+            return L;
         }
         static readonly HashSet<int> crosswalkSlip = new HashSet<int>();
         /// <summary>One line for the tools' log.</summary>

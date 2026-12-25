@@ -3552,7 +3552,7 @@ namespace PSXRacing.City
                         void GoreQuad(bool conc, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float la, float lb, float arcA, float arcB)
                         {
                             bool own = conc && SurfaceJoinOn;
-                            int slot = own ? (int)RoadSlot(H, true) : (int)SlotOf(JunctionProfile, SurfaceOf(H, conc));
+                            int slot = own ? (int)RoadSlot(H, true) : (int)SlotOf(JunctionProfile, conc ? SurfaceOf(H, true) : OaOf(map, trims, H, new Vector2(0.25f * (a.x + b.x + c.x + d.x) + orgHv.x, 0.25f * (a.z + b.z + c.z + d.z) + orgHv.z)));
                             var gb = buckets[slot];
                             if (tm.tap != null)
                                 tm.tap.gores.Add(new RoadTap.Span { slot = slot, bucketV = gb.Count, edge = H.index, sA = arcA, sB = arcB });
@@ -4973,7 +4973,7 @@ namespace PSXRacing.City
                         if (OpBranchOn && !surfConc && (A.clippedIn || B.clippedIn))
                         {
                             int hb = (A.s + B.s) * 0.5f < e.length * 0.5f ? (trims.branchA != null ? trims.branchA[ei] : -1) : (trims.branchB != null ? trims.branchB[ei] : -1);
-                            if (hb >= 0 && hb < map.edges.Length) { opSurf = (int)SurfaceOf(map.edges[hb], false); OpBranchSpans++; }
+                            if (hb >= 0 && hb < map.edges.Length) { opSurf = (int)OaOf(map, trims, map.edges[hb], mid); OpBranchSpans++; }   // (LANES-144: what its host wears HERE, the junction's asphalt inside a signal)
                         }
                         opPlain = surfConc ? null : buckets[(int)SlotOf(JunctionProfile, (Surface)opSurf)];
                         opLapA = i >= 2 && (spanFlags[i - 1].skip || !OpMine(e, sections[i - 2].s, sections[i - 1].s, min, max));
@@ -11384,6 +11384,7 @@ namespace PSXRacing.City
                     bk.v.Add(sp);
                     bk.uv.Add(new Vector2((sp.x + tm.origin.x) / 12f, (sp.z + tm.origin.z) / 12f));
                 }
+                int bsT0 = bk.t.Count; if (BarSeamOn) BsArmsOf(map, trims, n, FanSurface(map, trims, n));
                 // anticlockwise in map view is clockwise seen from above: up
                 if (through)
                 {
@@ -11405,6 +11406,7 @@ namespace PSXRacing.City
                     }
                     ProvHook?.Invoke(bk, bk.t, pt0_);
                 }
+                if (BarSeamOn) { BsCutFan(tm, n, bk, bsT0, fanTapAt); bsCuts.Clear(); }   // (LANES-144) behind a stop line on this paving: the arm's own asphalt
                 tm.patchCount++;
 
                 bool onStructure = FanOnStructure(map, trims, n);
