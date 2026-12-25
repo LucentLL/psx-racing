@@ -4425,7 +4425,8 @@ namespace PSXRacing.City
             bool bendOk = w * (1f - Vector2.Dot(A.right, B.right)) * 0.5f <= 0.0125f;
             bool full = Full(A, eMA, ePA, latLA, latRA, thA) && Full(B, eMB, ePB, latLB, latRB, thB) && bendOk
                         // a relay (roads pass L4) moves the lines off the texture's columns
-                        && !LineModel.Relayed(e, A.s) && !LineModel.Relayed(e, B.s);
+                        && !LineModel.Relayed(e, A.s) && !LineModel.Relayed(e, B.s)
+                        && !(AppStripOn && AsMoves(e, A.s, B.s));   // (MEDIANS-143) a strip beside it moves its yellow line
             // (ROADS-1220, PSX_CITY_ONEPAVE) ONE SURFACE: an asphalt span's plain pavement is drawn from the plain slab's slot on
             // the world plane (the fans', the gores'); its lines are strips of their own from the profile's paint columns
             bool op = opPlain != null;
@@ -4795,6 +4796,7 @@ namespace PSXRacing.City
         {
             LineModel.LinesAt(e, c.s, into);
             if (IsJcl(e)) { into.Clear(); return; }   // Five Points round 4: no lines inside a junction complex
+            if (DeckPlateOn && DeckLevelOn) PlateLines(c, lay, into);   // (MEDIANS-143) one deck under an interchange: no edge or yellow line across it
             // (ROADS-1220, PSX_CITY_ONEPAVE) PAINT FROM THE LANES, first rule: a two-way side road clipped onto its host has no
             // lane of its own yet while its pavement lies against the host's; its lines begin at the first section clear of
             // it, square to itself (they ran into the host's edge line and ended in a sliver along the slanting clip)
@@ -8566,6 +8568,7 @@ namespace PSXRacing.City
             if (every > 0) { foreach (var _ in SamplePositionsSteps(map, e, trims, sMin, sMax, 2 * every)) yield return 0; }   // city-build-hitches
             else SamplePositions(map, e, trims, sMin, sMax);
             SpSeamStations(map, trims, e, sMin, sMax, sampleS);   // (ROADSALL)
+            if (AppStripOn) AsStations(map, trims, e, sMin, sMax, sampleS);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             for (int k = 0; k < sampleS.Count; k++)
             {
                 list.Add(SectionAt(map, trims, e, sampleS[k], true));
