@@ -78,9 +78,9 @@ namespace PSXRacing.EditorTools
             foreach (var e in map.edges)
                 if (CityMeshes.ToolsStandsLamps(map, e))
                     for (float s = 0f; ; s = Mathf.Min(s + 4f, e.length)) { var p = e.PointAt(s); lit.Add(new Vector2Int(Mathf.FloorToInt(p.x / ts), Mathf.FloorToInt(p.y / ts))); if (s >= e.length) break; }
-            tiles.IntersectWith(lit); int can = tiles.Count;
+            tiles = lit; int can = tiles.Count;   // (every one: a street on its own middle line can have two posts in one spot as well)
             if (Env("DONE", "").Length > 0) foreach (var l in File.ReadAllLines(Env("DONE", ""))) { var q = l.Split('\t'); if (q.Length == 2) tiles.Remove(new Vector2Int(int.Parse(q[0], I), int.Parse(q[1], I))); }
-            File.WriteAllText(Path.Combine(at, "count.txt"), $"{all} tiles touch an off-centre road, {can} of them have a street with posts of its own, {tiles.Count} left to count\n");
+            File.WriteAllText(Path.Combine(at, "count.txt"), $"{all} tiles touch an off-centre road; {can} tiles have a street with posts of its own, {tiles.Count} left to count\n");
             var list = tiles.OrderBy(t => t.x >= -13 && t.x <= -7 && t.y >= 14 && t.y <= 20 ? 0 : 1).ThenBy(t => unchecked((uint)((t.x * 73856093) ^ (t.y * 19349663)) * 2654435761u)).ToList();   // Uptown first
             if (Env("TILELIST", "").Length > 0) list = Env("TILELIST", "").Split(';').Select(t => t.Split(',')).Select(q => new Vector2Int(int.Parse(q[0], I), int.Parse(q[1], I))).ToList();
             System.Console.WriteLine($"[LampSides] {off} lamp streets of {map.edges.Length} edges lie more than 0.6 m off the middle; {tiles.Count} tiles can differ; {list.Count} to count; {clock.Elapsed.TotalSeconds:0} s");

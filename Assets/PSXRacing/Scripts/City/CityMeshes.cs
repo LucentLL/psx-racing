@@ -5514,6 +5514,12 @@ namespace PSXRacing.City
             // foot stays on the trees' mask as a ghost) but not built
             if (CityRail.On && CityRail.OnTrack(footP)) { CityRail.GhostLamp(footP, tileOrigin); return 0; }
             foot.y += CityRail.CutAt(footP);   // (RAIL-1217) in the track's cut the post goes down to the earth there
+            // (LampSides) stations of a dressed street that snap to the same gap between two trees stood up to five posts in ONE spot, a light each:
+            // where a street post already stands this station is lit
+            if (LampSides && e.cls < 5)
+                foreach (var l in tm.lamps)
+                    if ((l.kind <= 2 || IsAcornKind(l.kind)) && Mathf.Abs(l.foot.y - foot.y) < 3f &&
+                        (l.foot.x - foot.x) * (l.foot.x - foot.x) + (l.foot.z - foot.z) * (l.foot.z - foot.z) < LampSameSpotM * LampSameSpotM) return 0;
             tm.lamps.Add(new Lamp { foot = foot, head = head, height = height, kind = kind, breakaway = breakaway, mercury = MercuryStreet(e) });
             if (IsAcornKind(kind)) EmitAcorn(foot, head);
             else EmitLamp(foot, head, outw);
@@ -5526,6 +5532,7 @@ namespace PSXRacing.City
 #if UNITY_EDITOR
         /// <summary>Tools (CityRefSpots.RunLampSides): a tile ends after its roads and lamps, the lamps placed by both rules of <see cref="LampSides"/>.</summary>
         public static bool ToolsLampsOnly;
+        const float LampSameSpotM = 4f;   // (metres; under it two street posts are one)
         /// <summary>Tools: does this road stand posts of its own that <see cref="LampSides"/> can move (PlaceLamps' first lines; not a freeway)?</summary>
         public static bool ToolsStandsLamps(CityMap map, CityMap.Edge e) =>
             !(e.link || e.tunnel || e.bridge) && e.cls < 5 && !(CityPoles.Enabled && CityPoles.IsPoleEdge(map, e) && !(RouteLamps && RaceRunOff.OnRoute(map, e.index)));
