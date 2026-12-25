@@ -318,7 +318,7 @@
         /// <summary>One car against the clock: no rivals (<see cref="Solo"/>), no traffic, no purse. SoloRun watches it
         /// in the race scene; the apply-back puts the time on its boards.</summary>
         public static bool RecordRun;
-        /// <summary>The board's class (TrackRecords.Street / Sport / Open), from the car as it stood at the start.</summary>
+        /// <summary>The board's class (TrackRecords.Street / Sport / Super / Open), from the car as it stood at the start.</summary>
         public static int RunClass;
         /// <summary>The time to beat, ms (0 = none), who holds it, which board it stands on, and its clock at a quarter,
         /// half and three quarters of the distance.</summary>

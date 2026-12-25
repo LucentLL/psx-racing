@@ -159,11 +159,11 @@ namespace PSXRacing.LifeSim
             const float G = 8f;
             const int Tabs = TrackRecords.Classes + 1;   // the classes, and the player's own list
             float cw = (rw - (Tabs - 1) * G) / Tabs;
-            for (int c = 0; c < TrackRecords.Classes; c++)
+            for (int at = 0; at < TrackRecords.Classes; at++)
             {
-                int pick = c;
+                int c = TrackRecords.ClassOrder[at], pick = c;
                 bool on = c == cls;
-                float x = rx + c * (cw + G);
+                float x = rx + at * (cw + G);
                 var b = CdButton("Btn_rec_class_" + c, x, top, cw, head, on ? MenuKit.Accent : CdPressBg, () => { recCls = pick; recClsCar = S.activeCar; Rebuild(); }, 10f);
                 Color ink = on ? EvInk : Color.white;
                 float cy = -(head - 48f) * 0.5f;

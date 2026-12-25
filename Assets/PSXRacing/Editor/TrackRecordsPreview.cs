@@ -48,8 +48,8 @@ namespace PSXRacing.EditorTools
                 {
                     var t = TrackCatalog.At(i);
                     if (!TrackCatalog.Offered(i) || !TrackRecords.HasBoard(t.id)) continue;
-                    if (road == null && t.stage && !t.IsSprintVariant && !t.drag) { road = t.id; s.trackIndex = i; }
-                    if (strip == null && t.drag) strip = t.id;
+                    if (road == null && t.stage && !t.IsSprintVariant && !t.IsDragEvent) { road = t.id; s.trackIndex = i; }
+                    if (strip == null && t.IsDragEvent) strip = t.id;
                     if (sprint == null && t.IsSprintVariant) sprint = t.id;
                 }
                 (string, object)[] At(string track, int c = -1) => new (string, object)[] { ("recTrack", track), ("recCls", c), ("recClsCar", s.activeCar), ("recView", "") };
@@ -66,6 +66,7 @@ namespace PSXRacing.EditorTools
                 s.day = first + 16;
                 P("rec_mid_month", "records", null, At(road));
                 P("rec_other_class", "records", null, At(road, TrackRecords.Open));
+                P("rec_class_super", "records", null, At(road, TrackRecords.Super));
                 if (strip != null) P("rec_strip", "records", null, At(strip));
                 if (sprint != null) P("rec_sprint", "records", null, At(sprint));
                 Run(road, cls, 1.10f, "WET");
@@ -85,7 +86,7 @@ namespace PSXRacing.EditorTools
                 {
                     var t = TrackCatalog.At(i);
                     if (!TrackCatalog.Offered(i) || !TrackRecords.HasBoard(t.id) || t.id == road) continue;
-                    Run(t.id, n % 3 == 2 ? (cls + 1) % 3 : cls, n % 2 == 0 ? 1.002f : 1.05f);
+                    Run(t.id, n % 3 == 2 ? TrackRecords.ClassOrder[n % 2 == 0 ? 2 : 3] : cls, n % 2 == 0 ? 1.002f : 1.05f);
                     n++;
                 }
                 TrackRecords.Last = null;

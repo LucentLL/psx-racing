@@ -11,8 +11,9 @@ with the game's own physics constants:
               calibration, downforce, the yaw-rate ceiling (x1.8 on a free line: nobody comes the other way), the bank left out
   braking     AIGrip.BrakeDecel with the brake and tyre stages, the friction circle, the grade
   crests      AIDriver's 0.6 g rule
-A driver uses a share of those limits (SHARES). A deck run has no path outside the running game: its time is the
-distance over the speed measured in the game (DECK_MPS, from the time trials of 2026-10-06).
+A driver uses a share of those limits (SHARES). A parking deck's run is solved from the map: its course comes from
+tools/deck_courses.json (DeckCourseDump.cs writes it, without Unity), and how tight a deck is driven from the laps
+measured in the game (DECK_GAIN).
 
   python -I tools/bake_track_pars.py            writes Assets/PSXRacing/Scripts/LifeSim/TrackPars.cs
   python -I tools/bake_track_pars.py --table    prints the table only
@@ -33,8 +34,8 @@ G = 9.81
 
 # ---------------------------------------------------------------- the classes and the names
 # pounds per horsepower AS BUILT (Upgrades.EffectiveKg / EffectiveHp): TrackRecords.ClassOf
-STREET, SPORT, SUPER, OPEN = 0, 1, 2, 3
-CLASS_NAMES = ("STREET", "SPORT", "SUPER", "OPEN")
+STREET, SPORT, OPEN, SUPER = 0, 1, 2, 3      # the numbers are in the save (TrackRecords): a new class goes on the end
+CLASS_NAMES = ("STREET", "SPORT", "OPEN", "SUPER")
 LB_HP_SUPER, LB_HP_SPORT, LB_HP_STREET = 6.0, 9.0, 13.0      # under 6 = OPEN, 6 up to 9 = SUPER, 9 up to 13 = SPORT, 13 and over = STREET
 
 
@@ -71,7 +72,11 @@ SKILL_TOP_MPS = 68.0       # AIDriver.SkillTopSpeedMps: nobody holds more than t
 # six mountain stages 0.97-0.99 of it, the Charlotte circuit C7 0.95 (crowns, crests, the kinks between two streets).
 STAGE_FACTOR, CITY_FACTOR = 1.02, 1.05
 
-DECK_MPS = 9.6     # line to flag over the time, solo: 7 levels Tryon 1778 m in 202.7 s, Uptown 2483 m in 247 s
+# A deck's lane is 3 m between columns, walls and ramps nobody sees round. The game's own drivers take it as if every
+# bend were 2.5 x as tight (DeckRun.CurvGain), and with that number this model gives the five laps they were timed on
+# (deck-lap check, 2026-12-25: 232.2 s over 2430 m, 192.8 / 1718, 252.6 / 2076, 166.2 / 1561, 101.2 / 1092) within
+# 0, 1, 2, 2 and 6 %. A person who knows the deck is quicker than that: 2.0 is 12 to 15 % under those laps.
+DECK_GAIN = 2.0
 
 # ---------------------------------------------------------------- the car
 POWER_FRAC = (0, 0.45, 0.70, 0.88, 1.0)
@@ -244,7 +249,7 @@ def simulate(car, trk, skill, shares=None, cap=True):
 
 # ---------------------------------------------------------------- the road
 class Track:
-    def __init__(self, tid, xyz, start, finish, laps=1, loop=False, reverse=False, has_y=True, sigma=6.0):
+    def __init__(self, tid, xyz, start, finish, laps=1, loop=False, reverse=False, has_y=True, sigma=6.0, ds=4.0):
         self.id, self.laps, self.city = tid, laps, not has_y
         p = np.asarray(xyz, float).reshape(-1, 3)
         if reverse:
@@ -258,7 +263,6 @@ class Track:
         total = s[-1]
         if loop:
             p = np.vstack([p, p[:1]])
-        ds = 4.0
         if loop:
             run = (finish - start) % total
             if run < 1.0:
@@ -350,9 +354,21 @@ def tracks():
     return out
 
 
-def decks():
+def decks(gain=DECK_GAIN):
+    """The parking deck runs, line to flag (id, Track)."""
     src = open(os.path.join(ROOT, "Scripts", "TrackCatalog.cs"), encoding="utf-8").read()
-    return [(m.group(1), float(m.group(2))) for m in re.finditer(r'new DeckRunData \{ id = "(\w+)".*?runM = ([\d.]+)f', src, re.S)]
+    listed = {m.group(1): float(m.group(2)) for m in re.finditer(r'new DeckRunData \{ id = "(\w+)".*?runM = ([\d.]+)f', src, re.S)}
+    out = []
+    for r in json.load(open(os.path.join(HERE, "deck_courses.json"), encoding="utf-8"))["runs"]:
+        p = np.asarray(r["xyz"], float).reshape(-1, 3)
+        t = Track(r["id"], p, 0.0, float(arc(p, False)[-1]), sigma=2.5, ds=1.25)
+        t.k, t.kyaw = t.k * gain, t.kyaw * gain
+        out.append(t)
+    have = {t.id: t.length for t in out}
+    for tid, m in listed.items():
+        if tid not in have or abs(have[tid] / m - 1) > 0.02:
+            sys.exit("deck_courses.json: %s is %s m, the catalog says %.0f: run DeckCourseDump again" % (tid, "%.0f" % have[tid] if tid in have else "no", m))
+    return [t for t in out if t.id in listed]
 
 
 # ---------------------------------------------------------------- the table
@@ -365,8 +381,8 @@ def bake():
         cls = class_of(c.lbhp)
         if cls != r[1]:
             sys.exit("%s: %.2f lb/hp is %s, not %s" % (r[0], c.lbhp, CLASS_NAMES[cls], CLASS_NAMES[r[1]]))
-    rows, tight = [], None
-    for t in tracks():
+    rows = []
+    for t in tracks() + decks():
         f = CITY_FACTOR if t.city else STAGE_FACTOR
         secs, marks = [], []
         for r, c in drivers:
@@ -375,13 +391,6 @@ def bake():
             marks.append([float(tm[int(round((len(tm) - 1) * q))] / tm[-1]) for q in (0.25, 0.5, 0.75)])
         splits = [marks[min((i for i in range(len(RIVALS)) if RIVALS[i][1] == k), key=lambda i: secs[i])] for k in range(len(CLASS_NAMES))]
         rows.append((t.id, t.length, t.turns, secs, splits))
-        if t.id == "ChimneyRock":
-            tight = secs
-    known = [s for s, r in zip(tight, RIVALS) if r[1] != OPEN]      # the measured decks were driven in cars like these
-    mean = sum(known) / len(known)          # a deck is Chimney Rock's kind of road: the cars stand to each other as there
-    for tid, run in decks():
-        secs = [run / DECK_MPS * s / mean for s in tight]
-        rows.append((tid, run, run * 0.9, secs, [[0.25, 0.5, 0.75]] * len(CLASS_NAMES)))
     return rows, drivers
 
 
@@ -408,8 +417,8 @@ def source(rows):
            "namespace PSXRacing.LifeSim",
            "{",
            "    /// <summary>What each named rival's own car needs, alone, on each track (tenths of a second), simulated from the",
-           "    /// track's own road and the car's own sheet: see tools/bake_track_pars.py. A deck run is its distance over the",
-           "    /// speed measured in the game.</summary>",
+           "    /// track's own road and the car's own sheet: see tools/bake_track_pars.py. A deck run's road is",
+           "    /// tools/deck_courses.json, as the game solves it.</summary>",
            "    public static class TrackPars",
            "    {",
            "        public struct Row",
@@ -420,7 +429,7 @@ def source(rows):
            "            /// <summary>One per <see cref=\"TrackRecords.Rivals\"/>, tenths of a second.</summary>",
            "            public int[] tenths;",
            "            /// <summary>The share of the time gone at a quarter, half and three quarters of the distance, in",
-           "            /// thousandths: STREET, SPORT, SUPER, OPEN.</summary>",
+           "            /// thousandths: STREET, SPORT, OPEN, SUPER.</summary>",
            "            public int[] splits;",
            "            public Row(string id, int meters, int turnDeg, int[] tenths, int[] splits)",
            "            { this.id = id; this.meters = meters; this.turnDeg = turnDeg; this.tenths = tenths; this.splits = splits; }",

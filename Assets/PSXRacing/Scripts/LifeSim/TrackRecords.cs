@@ -74,15 +74,20 @@ namespace PSXRacing.LifeSim
         public static bool On = Environment.GetEnvironmentVariable("PSX_RECORDS") != "0";
 
         // ================= classes =================
-        public const int Street = 0, Sport = 1, Super = 2, Open = 3, Classes = 4;
-        public static readonly string[] ClassNames = { "STREET", "SPORT", "SUPER", "OPEN" };
+        /// <summary>THE NUMBERS ARE IN THE SAVE ("trackId|2"): never renumber, a new class goes on the end. OPEN has been 2 since
+        /// v35, so SUPER, which came later, is 3; on the screen they stand in <see cref="ClassOrder"/>.</summary>
+        public const int Street = 0, Sport = 1, Open = 2, Super = 3, Classes = 4;
+        /// <summary>The classes from the slowest to the quickest: the tabs, and anything else that lists them.</summary>
+        public static readonly int[] ClassOrder = { Street, Sport, Super, Open };
+        public static readonly string[] ClassNames = { "STREET", "SPORT", "OPEN", "SUPER" };
         /// <summary>Pounds per horsepower: this much and over is STREET, then SPORT, then SUPER down to the last of them;
         /// under that, and every race car, is OPEN. The same numbers are in tools/bake_track_pars.py. (Until
-        /// 12-25 OPEN was everything under 9: a fully built car at 3 to 5 lb/hp ran 8 to 19 % under its rivals.)</summary>
+        /// 12-25 OPEN was everything under 9: a fully built car at 3 to 5 lb/hp ran 8 to 19 % under its rivals. A time
+        /// from then stays on the OPEN board, whatever its car: nothing in a save is renamed.)</summary>
         public const float StreetLbPerHp = 13f, SportLbPerHp = 9f, SuperLbPerHp = 6f;
-        public static readonly string[] ClassRules = { "13 LB PER HP AND UP", "9 TO 13 LB PER HP", "6 TO 9 LB PER HP", "UNDER 6 LB PER HP" };
+        public static readonly string[] ClassRules = { "13 LB PER HP AND UP", "9 TO 13 LB PER HP", "UNDER 6 LB PER HP", "6 TO 9 LB PER HP" };
         /// <summary>The same for a narrow button.</summary>
-        public static readonly string[] ClassRulesShort = { "13+ LB/HP", "9-13 LB/HP", "6-9 LB/HP", "UNDER 6" };
+        public static readonly string[] ClassRulesShort = { "13+ LB/HP", "9-13 LB/HP", "UNDER 6", "6-9 LB/HP" };
         /// <summary>A blower is not in the car's quoted power (it adds 30 % low down, 15 % at the top).</summary>
         const float BlowerHp = 1.15f;
 
@@ -408,14 +413,13 @@ namespace PSXRacing.LifeSim
                     if (before.player) o.bettered = true;
                     else
                     {
+                        // from here on it is his, so this pays once - and once more only if a new version of the
+                        // game brought a quicker rival, whose record it then was again
                         o.record = true;
-                        if (!b.bonusPaid)
-                        {
-                            b.bonusPaid = true;
-                            o.bonus = BonusFor(trackId);
-                            s.money += o.bonus;
-                            s.streetRep = Mathf.Min(100f, s.streetRep + RecordRep);
-                        }
+                        b.bonusPaid = true;
+                        o.bonus = BonusFor(trackId);
+                        s.money += o.bonus;
+                        s.streetRep = Mathf.Min(100f, s.streetRep + RecordRep);
                     }
                 }
             }

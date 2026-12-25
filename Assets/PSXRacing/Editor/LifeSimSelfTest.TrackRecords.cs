@@ -62,9 +62,11 @@ namespace PSXRacing.EditorTools
                     if (mph < 18 || mph > 190) bad.Add(r.id + " " + TrackPars.Drivers[i].alias + " " + mph.ToString("0") + " mph");
                 }
                 int best(int cls) => Enumerable.Range(0, r.tenths.Length).Where(i => TrackPars.Drivers[i].cls == cls).Min(i => r.tenths[i]);
-                if (!(best(0) > best(1) && best(1) > best(2))) bad.Add(r.id + " class order");
+                double near = r.id.StartsWith("DeckRun") ? 1.01 : 1.0;   // a parking deck has no room for more power: OPEN may only be as quick as SUPER
+                for (int c = 1; c < TrackRecords.Classes; c++)
+                    if (best(TrackRecords.ClassOrder[c]) >= best(TrackRecords.ClassOrder[c - 1]) * (c == 3 ? near : 1.0)) bad.Add(r.id + " " + TrackRecords.ClassNames[TrackRecords.ClassOrder[c]] + " no quicker");
             }
-            Check(bad.Count == 0, TrackPars.All.Length + " tracks: 12 times each at a believable speed, splits in order, STREET slower than SPORT slower than OPEN",
+            Check(bad.Count == 0, TrackPars.All.Length + " tracks: " + TrackPars.Drivers.Length + " times each at a believable speed, splits in order, STREET, SPORT, SUPER, OPEN each quicker than the last (on a deck OPEN is level with SUPER)",
                   string.Join(", ", bad.Take(8)));
             for (int c = 0; c < TrackRecords.Classes; c++)
                 Check(TrackPars.Drivers.Count(d => d.cls == c) == 4, "four rivals run " + TrackRecords.ClassNames[c]);
@@ -95,7 +97,8 @@ namespace PSXRacing.EditorTools
             var b = RecCar(plain, 0, 0, 4, 4, 4);
             Check(Mathf.Approximately(TrackRecords.LbPerHp(a, plain), TrackRecords.LbPerHp(b, plain)), "tires, brakes and suspension never move a car's class");
             var c = RecCar(plain, 4, 4, 0, 0, 0);
-            Check(TrackRecords.ClassOf(c, plain) > TrackRecords.ClassOf(a, plain), "power and weight do", TrackRecords.LbPerHp(c, plain).ToString("0.0") + " lb/hp");
+            int Rung(OwnedCar x) => System.Array.IndexOf(TrackRecords.ClassOrder, TrackRecords.ClassOf(x, plain));
+            Check(Rung(c) > Rung(a), "power and weight do", TrackRecords.LbPerHp(c, plain).ToString("0.0") + " lb/hp");
             var blown = RecCar(plain, 0, 0, 0, 0, 0);
             blown.supercharged = true;
             Check(TrackRecords.HpOf(blown, plain) > TrackRecords.HpOf(a, plain), "a blower counts as power");
@@ -340,6 +343,21 @@ namespace PSXRacing.EditorTools
             LifeSimManager.MigrateToTrackRecords(old);
             Check(old.recBoards.Count == 1 && old.recBoards[0].best.ms == run, "a second run of the step keeps what is there");
             LifeSimManager.MigrateToTrackRecords(null);
+            // the three classes of v35 (PC138 to PC142) are in his save as numbers: 2 was OPEN, and is OPEN
+            var v35 = new LifeState { saveVersion = 35, day = old.day, recMonth = old.recMonth, recDay = old.day };
+            v35.recBoards.Add(new TrackBoard { key = RecT + "|2", month = old.recMonth, best = new RecTime { ms = 100000, day = old.day }, all = new RecTime { ms = 99000, day = old.day } });
+            Check(TrackRecords.ClassNames[TrackRecords.ClassIn(v35.recBoards[0].key)] == "OPEN" && TrackRecords.Record(v35, RecT, TrackRecords.Open).ms == 99000 &&
+                  TrackRecords.Record(v35, RecT, TrackRecords.Super).ms == TrackRecords.SeedRecord(RecT, TrackRecords.Super).ms &&
+                  TrackRecords.ClassOf(4f) == TrackRecords.Open && TrackRecords.ClassIn(TrackRecords.Key(RecT, TrackRecords.ClassOf(4f))) == 2,
+                  "an OPEN time from a v35 save is still OPEN, and SUPER starts empty", TrackRecords.ClassNames[2]);
+            int pay = v35.money;
+            v35.recBoards[0].bonusPaid = true;
+            v35.recBoards[0].all.ms = TrackRecords.SeedRecord(RecT, TrackRecords.Open).ms + 4000;   // his record from before the rivals got quicker
+            bool lost = !TrackRecords.Record(v35, RecT, TrackRecords.Open).player;
+            var again = TrackRecords.Submit(v35, RecT, TrackRecords.Open, RecRun(old.day, TrackRecords.SeedRecord(RecT, TrackRecords.Open).ms - 100), true, null);
+            Check(lost && again.record && v35.money == pay + TrackRecords.BonusFor(RecT), "a record a quicker rival took over in a new version pays again when he takes it back", MenuKit.Money(v35.money - pay));
+            Check(TrackRecords.ClassOrder.Length == TrackRecords.Classes && TrackRecords.ClassOrder.Distinct().Count() == TrackRecords.Classes && TrackRecords.ClassOrder[3] == TrackRecords.Open,
+                  "every class has its tab, OPEN last");
             Check(new LifeState().saveVersion >= 35, "a new career is born at the current version");
             // on the last day of a month, before the first tick
             var late = new LifeState { day = TrackRecords.LastDay(TrackRecords.MonthKey(RecJune)) };
