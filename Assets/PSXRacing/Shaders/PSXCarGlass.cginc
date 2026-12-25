@@ -33,6 +33,7 @@
 
 #include "PSXGlassBreak.cginc"
 
+float4 _PSXGlsO0, _PSXGlsO1, _PSXGlsO2;    // what earlier hits left on the windscreen (GlsOld)
 float4 _PSXGlsS, _PSXGlsW, _PSXGlsX, _PSXGlsL, _PSXGlsT, _PSXGlsF;   // (_PSXWheelRash, _PSXDmgSides: PSXCarDamage.cginc)
 // DAMAGE ROUND 3 (DamageCabin.cs, DamageGlass.cs; owner 11-17: "If shown, the cockpit model should be used"):
 //   _PSXGlsDark  global, 1 = a hole shows a DARK cabin here (the lining, the floor, the far glass; no seat
@@ -190,6 +191,35 @@ float GlsRoofCracks(float2 q, float to, float seed, float px)
         m = max(m, GlsCut(t - wob, lerp(0.0038, 0.0012, u), px) * step(0.0, s) * (1.0 - smoothstep(0.75, 1.0, u)));
     }
     return m;
+}
+
+// A STAR: the chip, and with crack its two cracks, a long one along to and a short one up.
+float GlsStar(float2 q, float to, bool crack, float seed, float px)
+{
+    float mk = GlsChip(q, seed, px);
+    if (crack)
+    {
+        float h = GlsH1(seed * 77.0 + 3.0);
+        mk = max(mk, GlsRunner(q, normalize(float2(to, 0.28 + 0.4 * h)), 0.55 + 0.35 * h, seed, px));
+        mk = max(mk, GlsRunner(q, normalize(float2(-to * 0.5, 0.9)), 0.14 + 0.12 * h, seed + 0.5, px));
+    }
+    return mk;
+}
+
+// A CRACK NEVER HEALS (DAMAGE-1224): a mark of an earlier hit, o as _PSXGlsW with w times 1 a chip, 2 a crack, 3 a crack
+// from the pane's edge (0 none); m the point (car frame, m from the box centre).
+float GlsOld(float4 o, float3 m, float kRake, float px)
+{
+    float kind = abs(o.w), to = o.w < 0.0 ? -1.0 : 1.0;
+    float mk = 0.0;
+    UNITY_BRANCH
+    if (kind > 0.5)
+    {
+        float2 q = float2(m.x - o.x, (m.y - o.y) * kRake);
+        if (kind > 2.5) mk = GlsEdgeCracks(q, to, step(_PSXGlsF.x + 0.15, o.y), o.z, px);
+        else mk = GlsStar(q, to, kind > 1.5, o.z, px);
+    }
+    return mk;
 }
 
 void GlsBox(float3 o, float3 d, float3 inv, float3 c, float3 h, float shade, inout float tBest, inout float3 col)
@@ -376,7 +406,7 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
         const float R = _PSXGlsEdge > 0.5 && state > 0.84 ? 0.34 : 0.24;
         float2 cell = float2(0, 0);
         float h = GlsH1(imp.z * 77.0 + 3.0);
-        float2 dir1 = normalize(float2(imp.w, 0.28 + 0.4 * h)), dir2 = normalize(float2(-imp.w * 0.5, 0.9));
+        float2 dir1 = normalize(float2(imp.w, 0.28 + 0.4 * h));
         float mk;
         if (_PSXGlsEdge > 0.5 && state > 0.45 && state < 0.55)
             mk = GlsEdgeCracks(q, imp.w, step(_PSXGlsF.x + 0.15, imp.y), imp.z, px);
@@ -395,17 +425,11 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
             mk = max(mk, 0.22 * inW * (1.0 - smoothstep(0.0, R, r)));           // the haze of fine breaks near it
         }
         else
-        {
-            mk = GlsChip(q, imp.z, px);
-            if (state > 0.5)
-            {
-                mk = max(mk, GlsRunner(q, dir1, 0.55 + 0.35 * h, imp.z, px));
-                mk = max(mk, GlsRunner(q, dir2, 0.14 + 0.12 * h, imp.z + 0.5, px));
-            }
-        }
+            mk = GlsStar(q, imp.w, state > 0.5, imp.z, px);
         mk *= inPane;
         if (_PSXGlsEdge > 0.5)
         {
+            mk = max(mk, max(GlsOld(_PSXGlsO0, m, kRake, px), max(GlsOld(_PSXGlsO1, m, kRake, px), GlsOld(_PSXGlsO2, m, kRake, px))) * inPane);
             // each stretch of a crack stands its own way: most of it is a faint grey line, some of it catches the sun
             float2 fc = float2(GlsN2(q * 8.0 + imp.z * 11.0), GlsN2(q.yx * 8.0 + imp.z * 23.0)) * 2.0 - 1.0;
             float3 fN = normalize(N + mul((float3x3)unity_ObjectToWorld, (a1 * fc.x + a2 * fc.y) * 1.3 / axisL));

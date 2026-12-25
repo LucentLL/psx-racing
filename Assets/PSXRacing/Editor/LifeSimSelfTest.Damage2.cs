@@ -92,6 +92,37 @@ namespace PSXRacing.EditorTools
                 float share = tex.GetPixels32().Count(c => c.a > 40) / (float)(tex.width * tex.height);
                 Check(share > 0.0004f && share < 0.02f, "the crack from the seat: a thin line, under 2% of its square", (share * 100f).ToString("0.00") + "%");
                 Object.DestroyImmediate(tex);
+
+                // a crack never heals (12-25): what a later, harder hit does comes on top - in the drive and booked onto the car
+                var spec = CarCatalog.Get("honda_civic_sir_ii__eg___91") ?? CrashSpec("jpn", 1990);
+                var s = LifeRules.SeedNewGame("DMGHEAL", 25, LifeRules.DefaultJobIndex);
+                const int F = DamageModel.ZFront, T = DamageModel.ZRoof;
+                string P = DamageModel.PanelId, B = DamageModel.BarId, G = DamageModel.GlassId;
+                string Marks(DamageLook.Look k)
+                {
+                    var m = new System.Collections.Generic.List<string>();
+                    if (DamageGlass.Level(k.panes.x) > 0) m.Add(DamageGlass.Level(k.panes.x) + "@" + k.hitW.x.ToString("0.00") + "," + k.hitW.y.ToString("0.00"));
+                    for (int i = 0; i < DamageGlass.OldMarks; i++)
+                    { var o = DamageGlass.Old(k, i); if (o.w != 0f) m.Add(DamageGlass.OldLevel(o) + "@" + o.x.ToString("0.00") + "," + o.y.ToString("0.00")); }
+                    m.Sort(string.CompareOrdinal);
+                    return string.Join(" ", m);
+                }
+                var car = DmgCar(s, spec, "heal#1");
+                string Hit(int id, int zone, int side, float dv, params (string id, int stage, int zone, int side)[] rows)
+                { DvCrash(s, car, id, zone, side, dv, rows); return Marks(DamageLook.Read(car.faults, null)); }
+                string h1 = Hit(7101, F, 1, 20f, (P, 3, F, 1), (B, 2, F, 0)), h2 = Hit(7102, T, 0, 3f, (G, 1, T, 0)), h3 = Hit(7103, T, 0, 6f, (P, 1, T, 0), (G, 2, T, 0)),
+                       h4 = Hit(7104, F, -1, 20f, (P, 3, F, -1), (B, 2, F, 0)), h5 = Hit(7105, T, 0, 9f, (P, 3, T, 0), (G, 3, T, 0));
+                bool Stays(string a, string b) => a.Split(' ').All(m => b.Split(' ').Contains(m));
+                Check(h1 == "4@1.00,0.00" && Stays(h1, h2) && Stays(h2, h3) && Stays(h3, h4) && Stays(h4, h5) && h5.Split(' ').Length == 4,
+                      "a crack never heals: nose, brush, roll, nose on its other side, roof - each leaves the earlier ones standing", h1 + " | " + h2 + " | " + h3 + " | " + h4 + " | " + h5);
+                var back = JsonUtility.FromJson<OwnedCar>(JsonUtility.ToJson(car));
+                Check(Marks(DamageLook.Read(back.faults, null)) == h5, "  and through a save", Marks(DamageLook.Read(back.faults, null)));
+                car.faults.Clear();
+                Check(Marks(DamageLook.Read(car.faults, null)) == "", "  repaired, the glass is whole");
+                CrashShape.On = false;
+                var off = DmgCar(s, spec, "heal#2");
+                DvCrash(s, off, 7201, T, 0, 3f, (G, 1, T, 0)); DvCrash(s, off, 7202, T, 0, 9f, (G, 3, T, 0));
+                Check(off.faults.All(f => f.glassWas.Count == 0) && DamageLook.Read(off.faults, null).old0 == Vector4.zero, "  with the row off nothing is kept, as before");
             }
             finally { CrashShape.On = was; }
         }

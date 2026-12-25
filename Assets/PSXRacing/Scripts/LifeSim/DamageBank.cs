@@ -400,6 +400,7 @@ namespace PSXRacing.LifeSim
                     var have = car.faults.Find(f => SameRow(f, row));
                     if (have != null)
                     {
+                        RememberGlass(have, row, r);
                         // DAMAGE-1219 (DamageSides): a nose (tail) struck on its other side as well shows across the end
                         if (DamageSides.On && row.id == DamageModel.PanelId && (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear) &&
                             have.hitSide != 0 && row.side != have.hitSide)
@@ -438,6 +439,33 @@ namespace PSXRacing.LifeSim
             });
             while (car.history.Count > HistoryMax) car.history.RemoveAt(0);
             return true;
+        }
+
+        /// <summary>
+        /// DAMAGE-1224 (a crack never heals): one row keeps one hit, the strongest, and the windscreen is drawn from the rows - so
+        /// what an earlier hit cracked would be whole again the moment a later one is booked. The one that gives way goes on the
+        /// row's list, three at most. For a crumpled end only the side it was struck on first: that corner's crack stands.
+        /// </summary>
+        static void RememberGlass(CarFault have, RowRec row, IncidentRec r)
+        {
+            if (!DamageGlass.ByTouch) return;
+            int stood = Mathf.RoundToInt(StageOf(have));
+            bool roof = row.id == DamageModel.GlassId || row.id == DamageModel.PanelId && row.zone == DamageModel.ZRoof;
+            bool end = row.id == DamageModel.PanelId && (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear) && stood >= 3 &&
+                       have.hitSide != 0 && row.side != have.hitSide;
+            if (!roof && !end) return;
+            if (have.glassWas == null) have.glassWas = new List<GlassWas>();
+            var g = end || row.stage > stood ? new GlassWas { stage = stood, side = have.hitSide, hitId = have.hitId, dv = have.hitMps }
+                                             : new GlassWas { stage = row.stage, side = row.side, hitId = r.hitId, dv = r.dv };
+            if (g.stage <= 0) return;
+            if (have.glassWas.Count >= DamageGlass.OldMarks)
+            {
+                int least = 0;
+                for (int i = 1; i < have.glassWas.Count; i++) if (have.glassWas[i].stage < have.glassWas[least].stage) least = i;
+                if (have.glassWas[least].stage >= g.stage) return;
+                have.glassWas.RemoveAt(least);
+            }
+            have.glassWas.Add(g);
         }
 
         /// <summary>The rest of a hit row's cause, after FaultCause.StampImpact:

@@ -783,6 +783,17 @@ namespace PSXRacing.LifeSim
         /// <summary>HIDDEN-1222: the player repaired it himself, called it done, and it is
         /// not (Workbench.LeaveUnfixed). ADDED, false in an old save. Never shown while hidden.</summary>
         public bool botched;
+        /// <summary>DAMAGE-1224: what earlier hits had already done to the windscreen when a later one raised this row (DamageGlass:
+        /// a crack never heals). ADDED, empty in an old save and with the LAB row "crashbody" off.</summary>
+        public List<GlassWas> glassWas = new List<GlassWas>();
+    }
+
+    /// <summary>One earlier hit on a windscreen: the stage its row stood at, its side, its delta-V and its incident.</summary>
+    [Serializable]
+    public class GlassWas
+    {
+        public int stage, side, hitId;
+        public float dv;
     }
 
     /// <summary>R1a (v26): one entry in a car's history - a hit, a bump-stop
