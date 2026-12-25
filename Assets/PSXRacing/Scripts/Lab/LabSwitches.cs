@@ -1484,7 +1484,7 @@ namespace PSXRacing
             // DAMAGE-1224 (owner, 12-24: damage "including getting crushed"): a prototype on two bodies, default OFF
             Register(new LabRow
             {
-                id = "crashbody", group = LabGroup.Cars, name = "BODY BENDS WHERE HIT", when = LabWhen.Now, option = true, def = () => false,
+                id = "crashbody", group = LabGroup.Cars, name = "BODY BENDS WHERE HIT", when = LabWhen.Now, option = true, def = () => true,
                 look = "Hit or scrape a wall, a pole, a car: the metal gives way there. Repair straightens it. 25 of the 35 car bodies you can own, and one sedan in traffic. A hit into the door alone still shows the old dents. These ten keep the old dents for now: S14, S2000, A70, FC, first roadster, NSX, Z16A, SN95, Hatch 83, Coupe 99.",
                 env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
             });
