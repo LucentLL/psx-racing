@@ -1732,7 +1732,6 @@ namespace PSXRacing.City
                 // which the key does not read) at entrances city-wide: a result kept for another drawing is not
                 // read (worked out at load until LotEntranceBake re-makes it). bfr and 0 keep their key.
                 if (LineModel.CityPhaseC || LineModel.TaperFloorOn) Mix(0x43495459 ^ (LineModel.CityPhaseC ? 2 : 0) ^ (LineModel.TaperFloorOn ? 1 : 0));
-                if (LineModel.SplitTaperOn) Mix(0x53504C54);   // (LANES 143) the same for the tapers at the splits: remake the kept result with LotEntranceBake
                 Mix(map.footprints != null ? map.footprints.Length : 0); Mix(map.edges.Length);
                 foreach (var e in map.edges) { MixF(e.length); MixF(e.width); Mix(e.cls); }
                 foreach (var L in map.lots)

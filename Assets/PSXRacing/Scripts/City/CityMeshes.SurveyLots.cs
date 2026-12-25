@@ -536,7 +536,7 @@ namespace PSXRacing.City
             float sideS = m.side > 0 ? 1f : -1f;
             float edgeOff = sideS > 0f ? eP : eM;
             var nrm = left * sideS;
-            float to = Mathf.Max(m.reach + SurveyMouthIntoM, edgeOff + 0.6f);
+            float to = Mathf.Max(m.reach + SurveyMouthIntoM + LineModel.SplitTaperAt(e, s, m.side > 0 ? 1 : -1), edgeOff + 0.6f);   // (LANES 143) the lot steps back with a split's taper: the slab reaches on to it
             if (to - edgeOff > SurveyMouthMaxM) { SurveyLotStats.mouthsFar++; return null; }
             var F = Q + nrm * edgeOff;
             var T = Q + nrm * to;

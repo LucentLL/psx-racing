@@ -701,6 +701,7 @@ namespace PSXRacing.City
             // any split's profile reads their lines
             if (SplitsOn && (CityPhaseC || TwinsEverywhere) && PhaseCTightOn) BuildTightTwins(map, add, partner, splitAt, splitNodeSet, refugeEndSet);
             PartTwinsMs = Lap();
+            ssOf.Clear(); SsHalves = 0;
             foreach (var sp in splitAt.Values)
             {
                 if (sp.u < 0 || sp.u >= map.edges.Length) continue;
@@ -736,6 +737,7 @@ namespace PSXRacing.City
                     // round-1 cap); any other split tapers exactly as live
                     if (refuge != null && refuge.ContainsKey(RefugeKey(sp.node, ci))) { RefugeTapers++; continue; }
                     if (framed != null && framed.Contains(ci)) continue;   // the splits round: drawn by its axis-frame profile
+                    if (!(SplitStraightOn && StraightShift(map, partner, sp.node, C, OtherHalf(map, sp, c), offC, c == 0 ? sp.offB : sp.offA, out1, shift0, len)))   // (LANES 143) only what the half's own line has not moved yet
                     PropagateShift(map, add, partner, C, sp.node, shift0, len, 0f, 0);
                     SplitTapers++;
                 }
@@ -766,6 +768,7 @@ namespace PSXRacing.City
                     PropagateShift(map, add, partner, e, t.end == 0 ? e.a : e.b, t.off, Mathf.Max(0.5f, shL), 0f, 0);
                     ReShifts++;
                 }
+            if (SplitStraightOn) StraightFlush(map, add);
             for (int i = 0; i < add.Length; i++) if (add[i] != null) map.edges[i].lmEase = add[i].ToArray();
             // (LANES-4, PSX_CITY_SURVEYLANES) the planned pavement edges and lane places, before everything that reads an extent
             if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyLanesFeed(map);
