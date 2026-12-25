@@ -158,7 +158,7 @@ Shader "PSX/CabinGauge2"
                 [branch] if (_Launch.z > 0.0)
                 {
                     // inside the numerals: from most seats the wheel's rim hides the top of the outer ring
-                    float arc = GArc(f, _Launch.xy, float2(0.2480, 0.2660), px) * _Launch.z;
+                    float arc = GArc(f, _Launch.xy, float2(0.2340, 0.2520), px) * _Launch.z;
                     face = lerp(face, _LaunchColor.rgb * lerp(_Day * 1.15, 0.95, _Lit), arc);
                 }
                 float3 col = lerp(face, _InkColor.rgb * print, ink);

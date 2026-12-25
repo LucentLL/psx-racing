@@ -43,6 +43,8 @@ namespace PSXRacing.EditorTools
                         if (j == "cabin") Cabin(false);
                         else if (j == "move") Cabin(true);
                         else if (j == "hud") Hud();
+                        else if (j == "his")
+                            foreach (var k in new[] { "gtr_99", "charger_70" }) { his = k; try { Cabin(false); Hud(); } finally { his = null; } }
                         else if (j == "cost") Cost();
                     }
                     catch (System.Exception e) { L(j + " FAILED: " + e); }
@@ -58,6 +60,19 @@ namespace PSXRacing.EditorTools
             }
             L("faces printed " + GaugeLook.Printed + " in " + GaugeLook.PrintedMs.ToString("0") + " ms");
             L("done");
+        }
+
+        /// <summary>The owner's own window (2572 x 1447), one body: cockpit and dials over the road, noon and night.</summary>
+        static string his;
+        const int HisW = 2572, HisH = 1447;
+
+        /// <summary>Another body on the player's car, with the scales that go with it.</summary>
+        static void Wear(string key, CarController car, CarBody body)
+        {
+            var shell = CarModelLibrary.Load(key);
+            if (shell == null || shell.key != key) { L("no shell " + key); return; }
+            body.Apply(shell, 0); Physics.SyncTransforms();
+            if (key == "charger_70") { car.revLimitRPM = 5600f; car.redlineRPM = 5100f; car.topSpeedMps = 52f; }
         }
 
         static TrackCatalog.TrackDef Venue()
@@ -124,6 +139,14 @@ namespace PSXRacing.EditorTools
             }
 
             if (moving) { Moving(cam, t, ci, Pose, Eye); return; }
+            if (his != null)
+            {
+                Wear(his, car, body);
+                ClusterBulbs.Current = ClusterBulb.Amber;
+                Read(car, 3100f, 41f, 3); Pair("his_" + his + "_day", TimeOfDay.Noon, HisW, HisH);
+                Read(car, 4300f, 74f, 4); Pair("his_" + his + "_night", TimeOfDay.Night, HisW, HisH);
+                return;
+            }
             const int W = 3840, H = 2160;
             ClusterBulbs.Current = ClusterBulb.Amber;
             Read(car, 3100f, 41f, 3); Pair("day", TimeOfDay.Noon, W, H);
@@ -234,6 +257,13 @@ namespace PSXRacing.EditorTools
             }
 
             ClusterBulbs.Current = ClusterBulb.Amber;
+            if (his != null)
+            {
+                Wear(his, car, player.GetComponent<CarBody>());
+                var pic = World(his + "_day", TimeOfDay.Noon, HisW, HisH); Over("his_" + his + "_day", pic, car, HisW, HisH, false, 0, 3100f, 41f, 3); Object.DestroyImmediate(pic);
+                pic = World(his + "_night", TimeOfDay.Night, HisW, HisH); Over("his_" + his + "_night", pic, car, HisW, HisH, false, 0, 4300f, 74f, 4); Object.DestroyImmediate(pic);
+                return;
+            }
             int some = (1 << (int)WarningLamps.Lamp.Temp) | (1 << (int)WarningLamps.Lamp.Brake) | (1 << (int)WarningLamps.Lamp.Fuel);
             var bg = World("day", TimeOfDay.Noon, 3840, 2160);
             Over("day", bg, car, 3840, 2160, false, 0, 3100f, 41f, 3);
