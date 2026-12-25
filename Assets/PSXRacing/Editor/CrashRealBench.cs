@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEditor;
+using UnityEditor.Profiling;
+using UnityEditorInternal;
 using UnityEngine;
 using PSXRacing;
 using PSXRacing.LifeSim;
@@ -373,6 +375,8 @@ namespace PSXRacing.EditorTools
             still = false;
             MachineLoad.Since();
             slowFrames.Clear();
+            bool prof = System.Environment.GetEnvironmentVariable("PSX_CB_PROFILE") == "1";
+            if (prof) { ProfilerDriver.ClearAllFrames(); ProfilerDriver.profileEditor = false; ProfilerDriver.enabled = true; }
             for (int i = 0; i < Mathf.RoundToInt(seconds * 60f); i++)
             {
                 double t0 = Time.realtimeSinceStartupAsDouble, c0 = CrashCost.Cpu != null ? CrashCost.Cpu() : 0.0, r0 = CrashCost.Total;
@@ -384,10 +388,42 @@ namespace PSXRacing.EditorTools
                 if (ms > 14.0) slowFrames.Add((ms, $"frame {i}: {ms:0} ms by the clock, {(CrashCost.Cpu != null ? CrashCost.Cpu() - c0 : 0.0):0.0} of the main thread's own, {CrashCost.Total - r0:0.00} of it the crash's; garbage {System.GC.CollectionCount(0) - g0}; {s0:0.0} -> {rb.linearVelocity.magnitude:0.0} m/s"));
             }
             load = MachineLoad.Since();
+            if (prof)
+            {
+                ProfilerDriver.enabled = false;
+                yield return null;
+                try { WhoHadIt(); } catch (System.Exception e) { Say("  the profile could not be read: " + e.Message); }
+                ProfilerDriver.ClearAllFrames();
+            }
             still = true;
             rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero;
             if (orb != null) { orb.linearVelocity = Vector3.zero; orb.angularVelocity = Vector3.zero; }
             for (int i = 0; i < 40; i++) yield return null;
+        }
+        /// <summary>PSX_CB_PROFILE=1: every frame over 40 ms, and all in it that took a twentieth of it (main thread).</summary>
+        void WhoHadIt()
+        {
+            for (int f = ProfilerDriver.firstFrameIndex; f <= ProfilerDriver.lastFrameIndex; f++)
+            {
+                using (var v = ProfilerDriver.GetHierarchyFrameDataView(f, 0, HierarchyFrameDataView.ViewModes.MergeSamplesWithTheSameName, HierarchyFrameDataView.columnTotalTime, false))
+                {
+                    if (v == null || !v.valid || v.frameTimeMs < 40f) continue;
+                    Say($"    PROFILE, a frame of {v.frameTimeMs:0} ms:");
+                    void Down(int id, int deep)
+                    {
+                        var kids = new List<int>();
+                        v.GetItemChildren(id, kids);
+                        foreach (int k in kids.OrderByDescending(q => v.GetItemColumnDataAsFloat(q, HierarchyFrameDataView.columnTotalTime)))
+                        {
+                            float t = v.GetItemColumnDataAsFloat(k, HierarchyFrameDataView.columnTotalTime), s = v.GetItemColumnDataAsFloat(k, HierarchyFrameDataView.columnSelfTime);
+                            if (t < v.frameTimeMs * 0.05f || deep > 24) break;
+                            Say($"      {new string(' ', deep * 2)}{v.GetItemName(k)}  {t:0.0} (itself {s:0.0}, {v.GetItemColumnDataAsFloat(k, HierarchyFrameDataView.columnCalls):0} calls)");
+                            Down(k, deep + 1);
+                        }
+                    }
+                    Down(v.GetRootItemID(), 0);
+                }
+            }
         }
         readonly List<double> frames = new List<double>();
         readonly List<(double ms, string what)> slowFrames = new List<(double, string)>();      // (the long frames, and who had them)
