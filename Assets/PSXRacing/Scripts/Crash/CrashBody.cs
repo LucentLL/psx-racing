@@ -623,7 +623,13 @@ namespace PSXRacing
                 if (c != null && c.filter != null && c.GetComponentInParent<CarLights>(true) == lights)
                 {
                     c.riders.Clear();
-                    if (!c.showing || c.job == 1) return;
+                    if (c.job == 1)
+                    {
+                        // (the shape under way knows the old riders: once more after it, or lamps and plate stay on the unbent skin)
+                        if (c.wantAny) { c.doneSig = 0; c.enabled = true; }
+                        return;
+                    }
+                    if (!c.showing) return;
                     c.Riders();
                     c.work.rideNear = System.Array.Empty<int>();
                     if (c.wantAny) { c.doneSig = 0; c.enabled = true; }
