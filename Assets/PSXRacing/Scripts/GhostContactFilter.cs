@@ -189,7 +189,7 @@ namespace PSXRacing
             public int clearStep;            // the step whose sweep found the path clear
             public int lateralL, lateralR;   // written by the callbacks
             // the chin rule (physics-1225): the plane the tyres stand on, and what one step may push
-            public bool wheelsCarry, landing; public float comY; public Vector3 wheelAt, wheelUp; public float chinImpulse;
+            public bool wheelsCarry, landing; public float comY; public Vector3 wheelAt, wheelUp; public float chinImpulse, outStep;
         }
 
         // ---- THE CHIN RULE (physics-1225; the owner, 2026-12-25: "my car launches unrealistically high ... like 40ft
@@ -225,14 +225,22 @@ namespace PSXRacing
         const float BankMinY = 0.12f, BankFromY = 0.82f, BankFullY = 0.57f, BankUpMps = 3f;
         public static int BankCount;
         const float ChinLandMps = 1.2f, ChinFlatDot = 0.97f;
-        const float ChinSideDot = 0.5f, ChinSideMps = 1.5f;
         const float ChinMinNormalY = 0.2f, ChinMaxDeepM = 0.25f, ChinMinUp = 0.866f, ChinPredictedM = 0.03f;
         /// <summary>What the body may rest on its chin with, x the car's weight.</summary>
         public const float ChinHoldG = 1.5f;
         /// <summary>Contacts the rule softened or dropped since <see cref="ResetStats"/>.</summary>
         public static int ChinCount;
 
-        /// <summary>MAIN THREAD, after <see cref="Publish"/>: do the tyres carry this car, and on which plane.</summary>
+        // ---- OUT OF THE GROUND, SLOWLY (physics-1225) ----
+        // PhysX pushes a body out of what it stands in at up to 10 m/s (Unity's default). Out of the ground that is a throw
+        // 17 ft high, so whatever pushes UP may do it at OutUpMps. Sideways it stays as it was: capped there too, a car
+        // that leaned on a guardrail was not pushed off it any more and climbed over it (measured: 100 mph at 10 degrees,
+        // onto its roof, where the old rules slid along).
+        public static bool OutOfSolidCap = System.Environment.GetEnvironmentVariable("PSX_OUTCAP") != "0";
+        const float OutUpMps = 3f, OutUpY = 0.35f;
+
+        /// <summary>MAIN THREAD, after <see cref="Publish"/>: do the tyres carry this car, and on which plane. The caller
+        /// says no while something taller than a curb stands at the car: the foot of a wall or a bank is no curb.</summary>
         public static void Stand(BoxCollider box, bool wheelsCarry, Vector3 at, Vector3 up, float mass)
         {
             if (ReferenceEquals(box, null)) return;
@@ -243,6 +251,21 @@ namespace PSXRacing
             e.wheelAt = at; e.wheelUp = up;
             e.landing = Vector3.Dot(e.velocity, up) < -ChinLandMps;
             e.chinImpulse = mass * 9.81f * ChinHoldG * Time.fixedDeltaTime;
+            e.outStep = OutUpMps * Time.fixedDeltaTime;
+        }
+
+        static readonly Collider[] tall = new Collider[1];
+        /// <summary>MAIN THREAD: does something reach higher than a curb (<see cref="ChinM"/> over the tyres' plane) where
+        /// the box is, or will be within two steps? Asked of a slab as wide and long as the car.</summary>
+        public static bool TallerThanACurb(BoxCollider box, Vector3 at, Vector3 up, Vector3 velocity)
+        {
+            int k = ReferenceEquals(box, null) ? -1 : IndexOf(box);
+            if (k < 0) return false;
+            ref Entry e = ref entries[k];
+            Quaternion rot = e.bodyRot * e.relRot; Vector3 go = Vector3.ProjectOnPlane(velocity, up) * Time.fixedDeltaTime;
+            Vector3 c = e.bodyPos + e.bodyRot * e.centreInBody; c -= up * (Vector3.Dot(c - at, up) - ChinM - 0.10f);
+            var half = new Vector3(e.half.x + 0.10f + Mathf.Abs(Vector3.Dot(go, rot * Vector3.right)), 0.06f, e.half.z + 0.10f + Mathf.Abs(Vector3.Dot(go, rot * Vector3.forward)));
+            return Physics.OverlapBoxNonAlloc(c + go, half, tall, rot, ~(1 << box.gameObject.layer), QueryTriggerInteraction.Ignore) > 0;
         }
 
         static Entry[] entries = new Entry[16];
@@ -548,10 +571,6 @@ namespace PSXRacing
                     if ((carFirst ? nrm.y : -nrm.y) < 0f) { pair.IgnoreContact(i); Interlocked.Increment(ref ChinCount); continue; }
                     float sep = pair.GetSeparation(i);
                     if (sep < -ChinMaxDeepM) continue;
-                    // the sloped foot of a barrier the car scrapes ALONG (beside it, hardly closing) is that barrier's
-                    // face, not a curb: it holds the car off as it always did
-                    if (Mathf.Abs(Vector3.Dot(nrm, e.bodyRot * Vector3.right)) > ChinSideDot &&
-                        Mathf.Abs(Vector3.Dot(nrm, e.velocity)) < ChinSideMps) continue;
                     if (sep > ChinPredictedM) pair.IgnoreContact(i);
                     else pair.SetMaxImpulse(i, e.chinImpulse / cc);
                     Interlocked.Increment(ref ChinCount);
@@ -586,6 +605,18 @@ namespace PSXRacing
                         Vector3 at = pair.GetPoint(i); at.y = Mathf.Max(at.y, e.comY); pair.SetPoint(i, at);
                         Interlocked.Increment(ref BankCount);
                     }
+                }
+
+            // OUT OF THE GROUND, SLOWLY (see above): last, on the normals as they are now.
+            if (OutOfSolidCap)
+                for (int p = 0; p < len; p++)
+                {
+                    ModifiableContactPair pair = pairs[p];
+                    int k = CarOf(ref pair, reg, n, out bool carFirst);
+                    if (k < 0) continue;
+                    float deepest = -reg[k].outStep; if (deepest >= 0f) continue;
+                    for (int i = 0, cc = pair.contactCount; i < cc; i++)
+                        if (pair.GetSeparation(i) < deepest && Mathf.Abs(pair.GetNormal(i).y) > OutUpY) pair.SetSeparation(i, deepest);
                 }
 
             // PASS 2 — the ghosts.

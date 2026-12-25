@@ -553,6 +553,9 @@ namespace PSXRacing
         bool exhaustApplied, dirty;
         float lastWrite = -100f;
 
+        /// <summary>PSX_DMG_LATEOPEN=0: only a contact's first step opens a hit, as before.</summary>
+        public static bool LateOpen = System.Environment.GetEnvironmentVariable("PSX_DMG_LATEOPEN") != "0";
+        readonly HashSet<int> blind = new HashSet<int>();
         sealed class Pulse
         {
             public int colliderId;
@@ -658,8 +661,11 @@ namespace PSXRacing
         {
             if (car == null || rb == null || c == null) return;
             int n = c.contactCount;
-            if (n == 0) return;
             int cid = c.collider != null ? c.collider.GetHashCode() : 0;
+            // (physics-1225) A contact may begin with a step that has no points (the contact filter dropped them): the hit
+            // opens with the first step that has some, or a car that stops dead at a wall was never hit at all.
+            if (n == 0) { if (enter && LateOpen) blind.Add(cid); return; }
+            if (LateOpen && blind.Count > 0 && blind.Remove(cid)) enter = true;
             if (!enter)
             {
                 lastContact = now;

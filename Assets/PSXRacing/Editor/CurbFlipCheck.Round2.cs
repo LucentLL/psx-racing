@@ -18,8 +18,8 @@ namespace PSXRacing.EditorTools
     {
         static void Rules(bool on)
         {
-            CarController.RivalSweep = CarController.OutOfSolidCap = CarController.StopFaces = on;
-            GhostContactFilter.ChinRule = GhostContactFilter.BankRule = CarFlight.NetOn = on;
+            CarController.RivalSweep = CarController.StopFaces = DamageLedger.LateOpen = on;
+            GhostContactFilter.OutOfSolidCap = GhostContactFilter.ChinRule = GhostContactFilter.BankRule = CarFlight.NetOn = on;
         }
 
         class Sum { public List<CurbFlipProbe> n = new List<CurbFlipProbe>(); }

@@ -1117,7 +1117,6 @@ namespace PSXRacing
             // THROWN OUT OF A SOLID (physics-1225): a box that got into something is pushed out at up to Unity's
             // default of 10 m/s, and keeps that speed: 5 m (17 ft) up from one touch. 3 m/s still clears a 5 cm overlap
             // in one step, and is a hop of 1.5 ft.
-            if (OutOfSolidCap) Body.maxDepenetrationVelocity = OutOfSolidMps;
 
             // Interpolation, unlike the mode above, is NOT a per-car choice:
             // every car is drawn, and a body left at None repeats its last pose
@@ -1167,10 +1166,6 @@ namespace PSXRacing
         /// <summary>What a traffic car's body has to be for a swept car to find it (see <see cref="RivalSweep"/>).</summary>
         public static CollisionDetectionMode TrafficSweep => RivalSweep ? CollisionDetectionMode.Continuous : CollisionDetectionMode.ContinuousSpeculative;
 
-        /// <summary>The fastest a car is pushed out of something it stands in, m/s (physics-1225; PSX_OUTCAP=0 = Unity's 10).</summary>
-        public const float OutOfSolidMps = 3f;
-        public static bool OutOfSolidCap = System.Environment.GetEnvironmentVariable("PSX_OUTCAP") != "0";
-
         /// <summary>The plane this car's tyres stand on (last step's contacts), for the filter's chin rule: a curb under
         /// one wheel must not lift it, so it is the LOWEST grounded contact seen along the car's own up.</summary>
         void PublishStand()
@@ -1183,7 +1178,8 @@ namespace PSXRacing
                 float h = Vector3.Dot(wheelContacts[i].point, up);
                 if (h < low) { low = h; at = wheelContacts[i].point; }
             }
-            GhostContactFilter.Stand(ghostBox, g >= 2, at, up, massKg);
+            // (a wall, a rail, the foot of a bank beside or before the car: what the chin meets there is no curb)
+            GhostContactFilter.Stand(ghostBox, g >= 2 && !GhostContactFilter.TallerThanACurb(ghostBox, at, up, Body.linearVelocity), at, up, massKg);
         }
 
         BoxCollider ghostBox;

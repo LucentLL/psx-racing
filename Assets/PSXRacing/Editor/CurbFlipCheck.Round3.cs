@@ -20,8 +20,9 @@ namespace PSXRacing.EditorTools
             if (a == "no chin") GhostContactFilter.ChinRule = false;
             if (a == "no bank") GhostContactFilter.BankRule = false;
             if (a == "no stop") CarController.StopFaces = false;
-            if (a == "no cap") CarController.OutOfSolidCap = false;
+            if (a == "no cap") GhostContactFilter.OutOfSolidCap = false;
             if (a == "no net") CarFlight.NetOn = false;
+            if (a == "no late") DamageLedger.LateOpen = false;
             if (a == "no sweep") CarController.RivalSweep = false;
             if (a.StartsWith("rise ")) CarController.StopRiseMps = float.Parse(a.Substring(5), System.Globalization.CultureInfo.InvariantCulture);
         }
@@ -49,7 +50,7 @@ namespace PSXRacing.EditorTools
                 {
                     var s = a.Value; var up = s.OrderByDescending(p => p.peak).First();
                     L.AppendLine($"      {a.Key,-9} up {F(s.Max(p => p.peak) * Ft),5} ft (median {F(Med(s.Select(p => p.peak)) * Ft),5})  climb {F(s.Max(p => p.vyMax) * Ft, "0"),3} ft/s  tilt {F(s.Max(p => p.tilt), "0"),3} deg  in the air {F(Med(s.Select(p => p.airS)), "0.00")} s  " +
-                                 $"lost in a step {F(s.Max(p => p.dvMax) / Mph, "0"),2} mph  bill {F(s.Max(p => p.bill)),4} ({s.Count(p => p.bill >= 28f)} dead)  after {F(Med(s.Select(p => p.endV.magnitude)) / Mph, "0"),3} mph  box in the ground {F(s.Max(p => p.sink) * 100f, "0"),3} cm  hardest touch up {F(up.shove * Ft)} ft/s by {up.shoveBy}{(s.Any(p => p.low < -1.2f) ? "  THROUGH THE GROUND " + s.Count(p => p.low < -1.2f) : "")}");
+                                 $"lost in a step {F(s.Max(p => p.dvMax) / Mph, "0"),2} mph  no hit {s.Count(p => p.touches == 0),2} blind {s.Count(p => p.blindEnters > 0),2}  bill {F(s.Min(p => p.bill)),4} to {F(s.Max(p => p.bill)),4} ({s.Count(p => p.bill >= 28f)} dead)  after {F(Med(s.Select(p => p.endV.magnitude)) / Mph, "0"),3} mph  box in the ground {F(s.Max(p => p.sink) * 100f, "0"),3} cm  hardest touch up {F(up.shove * Ft)} ft/s by {up.shoveBy}{(s.Any(p => p.low < -1.2f) ? "  THROUGH THE GROUND " + s.Count(p => p.low < -1.2f) : "")}");
                 }
                 if (r.Value.TryGetValue("NEW", out var nw))
                 {
@@ -64,7 +65,7 @@ namespace PSXRacing.EditorTools
         IEnumerator R3Which()
         {
             Physics.IgnoreLayerCollision(2, 2, true);
-            var arms = new[] { "OLD", "NEW", "no chin", "no bank", "no stop", "no cap", "no net" };
+            var arms = new[] { "OLD", "NEW", "no chin", "no bank", "no stop", "no cap", "no net", "no late" };
             // along and into: the wall's foot at x = 0, the cars of both kinds from the left
             void Into(string what, float mph, float deg, bool flat)
             {

@@ -71,15 +71,39 @@ namespace PSXRacing.EditorTools
             if (!on) return;
             if (c.contactCount == 0) return;
             if (c.impulse.sqrMagnitude > 1f) touches++;
-            // what the damage file would bill (DamageImpacts.Grow): the push over the mass, never more than the closing speed
-            { Vector3 nb = c.impulse.sqrMagnitude > 1e-4f ? c.impulse.normalized : c.GetContact(0).normal; bill = Mathf.Max(bill, Mathf.Min(c.impulse.magnitude / rb.mass, Mathf.Abs(Vector3.Dot(c.relativeVelocity, nb)) * DamageModel.CapFactor)); }
+
             float up = Mathf.Abs(c.impulse.y) / rb.mass * Mathf.Sign(Vector3.Dot(c.impulse, c.GetContact(0).normal)) * Mathf.Sign(c.GetContact(0).normal.y);
             for (int i = 0; i < c.contactCount; i++) penMax = Mathf.Max(penMax, -c.GetContact(i).separation);
             shoveNow = up; shoveNowBy = c.collider.name + " n(" + c.GetContact(0).normal.ToString("0.00") + ") sep " + (c.GetContact(0).separation * 100f).ToString("0.0") + " cm";
             if (up > shove) { shove = up; shoveBy = c.collider.name; shoveN = c.GetContact(0).normal; shoveAt = t; }
         }
-        void OnCollisionEnter(Collision c) => Upd(c);
-        void OnCollisionStay(Collision c) => Upd(c);
+        void OnCollisionEnter(Collision c) { Bill(c, true); Upd(c); }
+        void OnCollisionStay(Collision c) { Bill(c, false); Upd(c); }
+        // what the damage file bills, step by step as DamageLedger.OnContact does it: the first step of a contact opens the
+        // pulse (its closing speed, along what pushed), the next 0.15 s or so add their pushes, and the closing speed caps it
+        class Pulse { public float t0, jn, closing; public Vector3 n; }
+        readonly Dictionary<Collider, Pulse> pulses = new Dictionary<Collider, Pulse>(); readonly HashSet<Collider> blind = new HashSet<Collider>();
+        /// <summary>Contacts whose first step had no points (the damage file opens nothing for them).</summary>
+        public int blindEnters;
+        void Bill(Collision c, bool enter)
+        {
+            if (!on || c.collider == null) return;
+            if (enter && c.contactCount == 0) { blindEnters++; if (DamageLedger.LateOpen) blind.Add(c.collider); return; }
+            if (c.contactCount == 0) return;
+            if (!enter && blind.Remove(c.collider)) enter = true;
+            if (enter)
+            {
+                blind.Remove(c.collider);
+                Vector3 sum = Vector3.zero, all = Vector3.zero;
+                for (int i = 0; i < c.contactCount; i++) { var cp = c.GetContact(i); all += cp.normal; if (cp.impulse.sqrMagnitude > 1e-8f) sum += cp.normal; }
+                if (sum.sqrMagnitude < 1e-4f) sum = all; if (sum.sqrMagnitude < 1e-4f) return;
+                var p = new Pulse { t0 = t, n = sum.normalized }; p.closing = Mathf.Abs(Vector3.Dot(c.relativeVelocity, p.n)); p.jn = Mathf.Abs(Vector3.Dot(c.impulse, p.n));
+                if (p.closing * DamageModel.CapFactor < 1f) return;
+                pulses[c.collider] = p; bill = Mathf.Max(bill, Mathf.Min(p.jn / rb.mass, p.closing * DamageModel.CapFactor)); return;
+            }
+            if (!pulses.TryGetValue(c.collider, out var o) || t - o.t0 > DamageModel.PulseSeconds) return;
+            o.jn += Mathf.Abs(Vector3.Dot(c.impulse, o.n)); bill = Mathf.Max(bill, Mathf.Min(o.jn / rb.mass, o.closing * DamageModel.CapFactor));
+        }
         void FixedUpdate()
         {
             if (!on) return;
