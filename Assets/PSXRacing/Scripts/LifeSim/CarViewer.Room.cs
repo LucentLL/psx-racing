@@ -36,7 +36,13 @@ namespace PSXRacing.LifeSim
             if (string.IsNullOrEmpty(want)) return;
             room = EnvRoom.Load(want, rig.parent);
             roomHour = -1;
-            if (room == null) { roomName = null; return; }
+            if (room == null)
+            {
+                // a room this build does not have (PC141 brings only the showroom): the black stage, and the last room's sound goes with it
+                roomName = null;
+                if (tone != null) { tone.Leave(); tone = null; }
+                return;
+            }
             if (tone != null && tone.room != want) { tone.Leave(); tone = null; }
             if (tone != null) tone.Stay(); else tone = RoomTone.On(transform, want);
         }
