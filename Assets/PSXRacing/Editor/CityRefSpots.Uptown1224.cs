@@ -26,6 +26,29 @@ namespace PSXRacing.EditorTools
             UptownFacades.Look = state == "new"; UptownFacades.Sync();
         }
 
+        /// <summary>The wall numbers, ribs and lamps through a tile FILE and back, without a scene or a graphics card (CITYSIM or -nographics):
+        /// PSX_UP_TILES = a folder, PSX_UP_TILELIST = "x,z;..", PSX_UP_SIM=1 in CITYSIM. Prints a line a tile.</summary>
+        public static void RunUptownTiles()
+        {
+            var I = CultureInfo.InvariantCulture; string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable("PSX_UP_" + k); return string.IsNullOrEmpty(v) ? d : v; }
+            string at = Env("TILES", ""); if (at.Length == 0) throw new System.Exception("PSX_UP_TILES is not set"); Directory.CreateDirectory(at);
+            if (Env("SIM", "0") == "1") typeof(CityPropKit).GetField("BldgAssume")?.SetValue(null, true);
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map); int bad = 0, n = 0;
+            foreach (var p in Env("TILELIST", "-10,18;-9,18;-9,19;-13,15").Split(';').Select(t => t.Split(',')))
+            {
+                int x = int.Parse(p[0], I), z = int.Parse(p[1], I); CityMeshes.UptownBases = CityMeshes.UptownBaseLamps = 0;
+                var tm = CityMeshes.Build(map, trims, proc, x, z); var f = new List<Vector4>(); tm.buildings.GetUVs(1, f); string live = CityTileCache.DataHash(tm);
+                CityTileCache.Write(CityTileCache.PathOf(at, x, z), x, z, CityTileCache.Encode(tm), null, null);
+                var d = CityTileCache.Read(at, x, z, false); string why = d == null ? "no file" : d.error; var back = why == null ? CityTileCache.Apply(d) : null; var g = new List<Vector4>(); if (back != null) back.buildings.GetUVs(1, g);
+                int off = f.Count == g.Count ? 0 : -1; for (int i = 0; off >= 0 && i < f.Count; i++) if (f[i].x != g[i].x || f[i].y != g[i].y || f[i].z != g[i].z || f[i].w != g[i].w) off++;
+                bool same = back != null && off == 0 && live == CityTileCache.DataHash(back); if (!same) bad++; n++;
+                System.Console.WriteLine($"[UptownTiles] {x},{z}: {(same ? "SAME" : "DIFFERENT")} {why}; {f.Count} wall corners, {off} read back otherwise; of a row {f.Count(v => v.w >= 4096f)}, ribs {f.Count(v => v.z < -8000f)}, " +
+                                         $"room panes {f.Count(v => v.z < -3900f && v.z > -4100f)}; new bases {CityMeshes.UptownBases}, wall lamps {CityMeshes.UptownBaseLamps}; lamps {tm.lamps.Count} -> {(back == null ? -1 : back.lamps.Count)}");
+            }
+            System.Console.WriteLine($"[UptownTiles] {(bad == 0 && n > 0 ? "OK" : "FAILED")}: {n} tiles, {bad} differ");
+            if (bad > 0 || n == 0) throw new System.Exception("UptownTiles: " + bad + " tiles differ");
+        }
+
         public static void RunUptown1224()
         {
             var I = CultureInfo.InvariantCulture; int code = 0; var log = new StringBuilder(); var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -53,7 +76,7 @@ namespace PSXRacing.EditorTools
                 if (doing.Contains("tiles"))
                 {
                     string at = Env("TILES", ""); if (at.Length == 0) throw new System.Exception("PSX_UP_TILES is not set");
-                    var list = Env("TILELIST", "-19,36;-20,37;-18,37").Split(';').Select(t => t.Split(',')).Select(p => new Vector2Int(int.Parse(p[0], I), int.Parse(p[1], I))).ToList();
+                    var list = Env("TILELIST", "-10,18;-9,18;-9,19;-13,15").Split(';').Select(t => t.Split(',')).Select(p => new Vector2Int(int.Parse(p[0], I), int.Parse(p[1], I))).ToList();
                     if (!CityTileBake.Bake(at, list, out string rep)) throw new System.Exception("bake: " + rep);
                     foreach (var t in list)
                     {
