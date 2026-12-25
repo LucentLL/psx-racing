@@ -4878,15 +4878,21 @@ Shader "PSX/Lit"
                     glass = lerp(glass, 1.0, fstGlassW) * (1.0 - max(fstMetalW, fstStoneW));
                     metal = lerp(lerp(metal, 1.0, fstMetalW), 0.0, fstStoneW) * (1.0 - fstGlassW);
                     // ...and each pane its own tilt: its own piece of the sky
-                    float3 Np = N;
+                    float3 Nm = N;
+                  #ifdef PSX_HD
+                    // (street5 12-25) a pane is flat: at its rim the HD normal still leans with the frame's edge (60 degrees), and the sky in
+                    // that one texel was a jagged white line round every pane. The punched columns alone; the curtain walls as they were
+                    if (facArr > 0.5 && facCol > 2.5) Nm = Ngeo;
+                  #endif
+                    float3 Np = Nm;
                     {
-                        float3 tw = float3(N.z, 0.0, -N.x);
+                        float3 tw = float3(Nm.z, 0.0, -Nm.x);
                         float tl = dot(tw, tw);
                         tw = tl > 1e-6 ? tw * rsqrt(tl) : float3(1, 0, 0);
-                        Np = normalize(N + (tw * paneTilt.x + float3(0, paneTilt.y, 0)) * glass);
+                        Np = normalize(Nm + (tw * paneTilt.x + float3(0, paneTilt.y, 0)) * glass);
                     }
 
-                    float ndv = saturate(dot(N, V));
+                    float ndv = saturate(dot(Nm, V));
                     float fres = pow(1.0 - ndv, 5.0);
                     float3 Rf = reflect(-V, Np);
                     float3 env = FacadeEnv(Rf, PSXAdaptGain(), max(facYF, 0.0) * WIN_STOREY_M) * lerp(1.0, facAO, FST_AO_ENV);

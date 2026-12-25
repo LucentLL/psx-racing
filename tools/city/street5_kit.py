@@ -13,7 +13,7 @@ beige at 0.38, its metal 0.37, its brick redder and flatter than the brick the c
              as on the stone bases of Sixth Street)
   houses     siding, trim and shingles at today's mean color; the shingles with slots you can see and a shade of its own for
              every tab, so that the roof is not flat stripes from the road
-Normal, roughness, AO and glass maps are Codex's own (the closed joints aside). The Enhanced files are the graded HD ones averaged down
+Normal, roughness, AO and glass maps are Codex's own (the closed joints and the rims of the panes aside). The Enhanced files are the graded HD ones averaged down
 (columns 1024 x 2048 -> 256 x 512 into a copy of Core_cityatlas, houses 4096 -> 2048), so both tiers have one color.
 Needs numpy and Pillow."""
 import argparse, os, shutil, warnings
@@ -87,6 +87,13 @@ def soft(a, r):           # a box blur that ends at the edges (a window, not a t
         c = np.concatenate([np.zeros_like(np.take(a, [0], ax)), a.cumsum(ax)], ax); n = a.shape[ax]; i = np.arange(n)
         a = np.take(c, np.minimum(i + r + 1, n), ax) - np.take(c, np.maximum(i - r, 0), ax)
     return (a[r:h - r, r:w - r] / (2 * r + 1) ** 2).astype(np.float32)
+def flat_rims(n, glass):
+    """The outermost pixel of every pane leaned 60 degrees with the edge of its frame (a normal map is made by differences between neighbors):
+    in the game that one pixel mirrored another piece of the sky, a white line round the glass. A pane is flat to its edge."""
+    g = glass > 127; inner = g.copy()
+    for d in (1, 2):
+        for ax in (0, 1): inner &= np.roll(g, d, ax) & np.roll(g, -d, ax)
+    rim = g & ~inner; r = n.copy(); r[rim] = (127.5, 127.5, 255); return r
 def panels(maps, glass, xs, ys, seed, scar, P=None):
     """R5 drew column 3 and 15 over ONE 512 px piece of plaster: the same stains and the same half-moon scar on every floor. A precast panel ends at
     its joints, so each gets its own cut of that plaster and no seam can show. The plaster = the middle value of its eight copies."""
@@ -233,6 +240,7 @@ if __name__ == "__main__":
             maps = {"": r}; maps.update({m: np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32) for m in ("_normal", "_rough")})
             maps, plaster = panels(maps, grey(P(k, "_glass")), *PANELS[c], 5 * c, (405, 470, 225, 300), plaster); r = maps[""].astype(np.float32)
             Image.fromarray(np.uint8(np.clip(maps["_normal"] + .5, 0, 255))).save(O(k, "_normal"), compress_level=3); Image.fromarray(np.uint8(np.clip(maps["_rough"][..., 0] + .5, 0, 255))).save(O(k, "_rough"))
+        q = np.asarray(Image.open(O(k, "_normal")).convert("RGB")).astype(np.float32); Image.fromarray(np.uint8(flat_rims(q, grey(P(k, "_glass"))) + .5)).save(O(k, "_normal"), compress_level=3)
         wr(O(k), r); atlas[:, c * 256:c * 256 + 256] = cell(c, down(r, 4, 4))
     k = "city_facade_parts"; maps = {"": lin(rd(P(k)))}
     for m in ("_normal", "_rough", "_ao"): maps[m] = np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32)
