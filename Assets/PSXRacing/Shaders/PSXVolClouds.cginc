@@ -409,9 +409,6 @@ float VolHG(float c, float g)
 }
 
 #ifdef VOL_CALM
-#ifndef VOL_FAR_SOFT
-#define VOL_FAR_SOFT 0.8
-#endif
 /// CLOUDS THAT STAND: VolMarch with one wind and one slow climb for the field, the body and its billows; the same light.
 float4 VolMarchCalm(float3 dir, float jitter)
 {
@@ -454,16 +451,10 @@ float4 VolMarchCalm(float3 dir, float jitter)
         float2 qd = (xz + _PSXVolWind.xy + _PSXVolBits.xy) * (1.0 / VOL_DETAIL_TILE);
         float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolBits.z) * (1.0 / VOL_DETAIL_TILE), qd.y, max(log2(t * (1.0 / 9000.0)), 0.0))).r;
         float3 off = float3(0.55, 0.95, -0.35) * ((det - 0.5) * _PSXVolBody.w * (1.0 - saturate(_PSXVolCov.z)));
-        // (far rows softer: settled, their lumps stood there as thin bright lines)
-        float soft = _PSXVolBits.w + clamp(log2(t * (1.0 / 7000.0)), 0.0, 2.0) * VOL_FAR_SOFT;
+        // (THE FORM IS TODAY'S: its lumps are neither melted, nor softened in the distance, nor faded where they stand out of their
+        // heap. Each of the three made balloons of the heaps, the last one most: seen in the game, 12-25)
+        float soft = _PSXVolBits.w;
         float d = VolDensity(c, alt, VolShapeCalm(xz + off.xz, alt + off.y, soft, 1.0), hf);
-        [branch] if (d > 0.0 && _PSXVolCov.z < 1.0)
-        {
-            // a scrap with no cloud around it fades away: it stood there as a small bright square, the noise's own cell. The margin
-            // (0.08) leaves the thin walls of a real heap whole
-            float hs;
-            d *= lerp(smoothstep(0.0, 0.12, VolDensity(c, alt, VolShapeCalm(xz, alt, 3.5, 1.0) + 0.08, hs)), 1.0, saturate(_PSXVolCov.z));
-        }
         float detFade = 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / (VOL_DETAIL_FAR - VOL_DETAIL_NEAR)));
         if (d > 0.0 && detFade <= 0.0)
         {
