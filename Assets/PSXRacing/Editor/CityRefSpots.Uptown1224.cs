@@ -590,7 +590,8 @@ namespace PSXRacing.EditorTools
                             }
                             if (Priced(s.id))
                             {
-                                string cost = UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees"); System.Threading.Thread.Sleep(7000);
+                                string what = $"{s.id} {h} on {state} tiles, no trees", other = Env("COSTSHADER", "");
+                                string cost = other.Length > 0 ? UpShaderCost(cam, other, what, Path.Combine(dir, $"shader_{s.id}_{h}_{tag}_")) : UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), what); System.Threading.Thread.Sleep(7000);
                                 if (Held()) cost = "VOID (his game started in these seconds) " + cost; else File.WriteAllText(Path.Combine(dir, $"cost_{s.id}_{h}_{state}_{tag}.txt"), cost);
                                 log.Append(cost); UptownFacades.Look = fresh && !state.EndsWith("off"); UptownFacades.Sync(); Save();
                             }
@@ -604,6 +605,51 @@ namespace PSXRacing.EditorTools
             catch (System.Exception ex) { log.Append("UPTOWN FAILED " + ex + "\n"); Debug.LogException(ex); code = 1; }
             finally { RaceHandoff.WeatherOverride = -1; hmTreesHidden = false; Save(); Debug.Log("[Uptown]\n" + log); }
             if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>What everyone pays for the longer shader, the look OFF: every material of the scene with PSX/Lit and with another shader file
+        /// (PSX_UP_COSTSHADER, a copy from before the branch, only in the test project) in turns of twenty frames, the first three after a change left
+        /// out. Three pictures: the shader as it is, the other one, as it is again.</summary>
+        static string UpShaderCost(Camera cam, string other, string what, string pic)
+        {
+            var I = CultureInfo.InvariantCulture; string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable("PSX_UP_" + k); return string.IsNullOrEmpty(v) ? d : v; }
+            Shader now = Shader.Find("PSX/Lit"), before = Shader.Find(other); if (now == null || before == null) return $"COST {what}: no shader {other}\n";
+            UptownFacades.Look = false; UptownFacades.Sync(); StreetLights.Push(cam.transform.position, cam.transform.forward);
+            var mats = Resources.FindObjectsOfTypeAll<Material>().Where(m => m.shader == now).Select(m => (m, m.renderQueue)).ToArray();
+            void Use(Shader sh) { foreach (var (m, q) in mats) { m.shader = sh; m.renderQueue = q; } }
+            var size = Env("COSTSIZE", "2572x1447").Split('x'); int runs = Mathf.Max(1, int.Parse(Env("COSTRUNS", "1"), I)); var w = new System.Diagnostics.Stopwatch();
+            var rt = new RenderTexture(int.Parse(size[0], I), int.Parse(size[1], I), 32, RenderTextureFormat.ARGB32); rt.Create(); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            (double all, double card) Frame()
+            {
+                w.Restart(); var q = new RenderPipeline.StandardRequest { destination = rt }; RenderPipeline.SubmitRenderRequest(cam, q); double sent = w.Elapsed.TotalMilliseconds;
+                var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
+                return (w.Elapsed.TotalMilliseconds, w.Elapsed.TotalMilliseconds - sent);
+            }
+            var full = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            void Shot(string name) { for (int i = 0; i < 6; i++) Frame(); var act = RenderTexture.active; RenderTexture.active = rt; full.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); RenderTexture.active = act; File.WriteAllBytes(pic + name + ".png", full.EncodeToPNG()); }
+            var text = new System.Text.StringBuilder($"COST {what}: {mats.Length} materials change from PSX/Lit to {other} and back\n"); var d = new[] { new List<double>(), new List<double>(), new List<double>() };
+            double M(List<double> l) => l[l.Count / 2]; double T(List<double> l) => l[l.Count / 10];
+            try
+            {
+                Shot("now"); Use(before); Shot("before"); Use(now); Shot("again"); Object.DestroyImmediate(full);
+                for (int run = 1; run <= runs; run++)
+                {
+                    var all = new[] { new List<double>(), new List<double>() }; var card = new[] { new List<double>(), new List<double>() };
+                    for (int b = 0; b < 20; b++)
+                    {
+                        int k = (b + b / 2 + run) % 2; Use(k == 1 ? now : before);
+                        for (int i = -3; i < 20; i++) { var f = Frame(); if (i >= 0) { all[k].Add(f.all); card[k].Add(f.card); } }
+                    }
+                    foreach (var l in all.Concat(card)) l.Sort();
+                    d[0].Add(M(card[1]) - M(card[0])); d[1].Add(T(card[1]) - T(card[0])); d[2].Add(M(all[1]) - M(all[0]));
+                    text.AppendFormat(I, "COST {0} at {1}x{2}, run {3}, the look OFF: the card's part before the branch {4:0.00} ms, now {5:0.00} = {6:+0.00;-0.00}; its quickest tenth {7:0.00}, {8:0.00} = {9:+0.00;-0.00}; the whole frame {10:0.00}, {11:0.00} = {12:+0.00;-0.00}; {13} and {14} frames\n",
+                        what, rt.width, rt.height, run, M(card[0]), M(card[1]), d[0][run - 1], T(card[0]), T(card[1]), d[1][run - 1], M(all[0]), M(all[1]), d[2][run - 1], card[0].Count, card[1].Count);
+                }
+            }
+            finally { Use(now); rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(px); }
+            foreach (var l in d) l.Sort();
+            string Of(List<double> l) => string.Format(I, "{0:+0.00;-0.00} ({1:+0.00;-0.00} to {2:+0.00;-0.00})", l[runs / 2], l[0], l[runs - 1]);
+            return text + $"COST {what}, the look OFF, this shader against {other}: the middle of {runs} runs, the card's part {Of(d[0])} ms, its quickest tenth {Of(d[1])}, the whole frame {Of(d[2])}\n";
         }
 
         /// <summary>One view, the look off, off again and on in turn, a pixel read back each time (as the decks' price). PSX_UP_COSTSIZE
