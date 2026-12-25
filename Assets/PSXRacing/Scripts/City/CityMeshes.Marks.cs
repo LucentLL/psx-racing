@@ -1272,8 +1272,48 @@ namespace PSXRacing.City
         // centre is a TWLTL: a pair at the middle of a drawn piece of 24 m or more, every TwltlArrowStepM on
         // a long one, where the centre lane runs at full width (Group's own rule: no taper, relay or shift).
         public const float TwltlArrowStepM = 80f, TwltlArrowMinM = 24f, TwltlArrowGapM = 2.4f;
+        /// <summary>(LANES 144, 12-25) The rule above hung on ROADLINES, which is off: no middle turn lane in the city had an arrow. PSX_CITY_MIDARROWS lays them by the overhead photographs of ten roads.</summary>
+        public static bool MidArrowsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MIDARROWS") == "1";
+        // 83 pairs read in the photographs: the two arrows 5.5 m apart from middle to middle, tips toward each other, a driver meets his own first; a pair about every 97 m where the road is open (39 of 44 gaps 96 to 98), the
+        // first 25 to 30 m behind the start of the lane, none nearer than 20 m to its end, and one pair of its own between two side streets, however short the block (65 m)
+        const float MidArrowGapM = 5.5f - ArrowH, MidArrowEvery = 97f, MidArrowFirst = 27f, MidArrowLast = 20f;
+        static bool MidLane(CityMap.Edge e) => e.a != e.b && !e.oneway && !e.link && e.hasLset && (e.lsFlags & 1) != 0 && e.lsCentre == 2 && !e.lsHatch && CityTier.Of(e) <= 2;
+        static void MidArrows(CityMap map, Trims t)
+        {
+            var seen = new HashSet<int>(); var chain = new List<(CityMap.Edge e, bool fwd)>();
+            CityMap.Edge Next(CityMap.Edge e, int n) { var es = map.nodeEdges[n]; if (es == null || es.Count != 2) return null; var o = map.edges[es[0] == e.index ? es[1] : es[0]]; return o != e && MidLane(o) ? o : null; }
+            foreach (var first in map.edges)
+            {
+                if (!MidLane(first) || seen.Contains(first.index)) continue;
+                // the lane from side street to side street: over the plain joints of the map
+                var e = first; bool fwd = true; for (int guard = 0; guard < 200; guard++) { int n = fwd ? e.a : e.b; var o = Next(e, n); if (o == null || o == first) break; fwd = o.b == n; e = o; }
+                chain.Clear(); for (int guard = 0; guard < 400 && e != null && seen.Add(e.index); guard++) { chain.Add((e, fwd)); int n = fwd ? e.b : e.a; var o = Next(e, n); if (o == null) break; fwd = o.a == n; e = o; }
+                float len = 0f; foreach (var c in chain) len += c.e.length; var A = chain[0]; var Z = chain[chain.Count - 1];
+                float Out(CityMap.Edge x, bool atA) { float d = t.TrimAt(x, atA ? x.a : x.b) + 1f, pk = CentrePocketM(x, atA); return pk > 0f ? Mathf.Max(d, pk + 6f) : d; }   // (none where the lane is one direction's own turn lane)
+                float d0 = Out(A.e, A.fwd), d1 = len - Out(Z.e, !Z.fwd), room = d1 - d0; if (room < TwltlArrowMinM) continue;
+                if (room < 100f) { MidPair(map, t, chain, 0.5f * (d0 + d1), d0, d1); continue; }
+                for (float s = d0 + MidArrowFirst; s <= d1 - MidArrowLast; s += MidArrowEvery) MidPair(map, t, chain, s, d0, d1);
+            }
+        }
+        /// <summary>One pair at this place of the lane, or up to 12 m beside it where the lanes change there.</summary>
+        static void MidPair(CityMap map, Trims t, List<(CityMap.Edge e, bool fwd)> chain, float at, float d0, float d1)
+        {
+            foreach (float off in midTry)
+            {
+                float s = at + off; if (s < d0 + 6f || s > d1 - 6f) continue; foreach (var (e, fwd) in chain)
+                {
+                    if (s > e.length) { s -= e.length; continue; }
+                    float q = fwd ? s : e.length - s, lat = PlusOf(e) - (RoadProfiles.All[e.profile].shl + (e.lsNB + 0.5f) * RoadProfiles.LaneM); bool Lay() => Group(map, t, e, q - 0.5f * MidArrowGapM, true, lat, -1, 1f, "TWLTL arrow", false) && Group(map, t, e, q + 0.5f * MidArrowGapM, false, lat, -1, 1f, "TWLTL arrow", false);
+                    bool was = groupDryRun, ok; groupDryRun = true; try { ok = Lay(); } finally { groupDryRun = was; }
+                    if (!ok) break; if (Lay()) MarkStats.twltlPairs++; return;
+                }
+            }
+            MidMissed++;
+        }
+        static readonly float[] midTry = { 0f, 4f, -4f, 8f, -8f, 12f, -12f }; public static int MidMissed;
         static void TwltlArrows(CityMap map, Trims t)
         {
+            if (MidArrowsOn) { MidArrows(map, t); return; }
             if (!LineModel.RoadLinesOn) return;
             foreach (var e in map.edges)
             {
