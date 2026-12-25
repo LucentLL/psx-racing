@@ -70,6 +70,11 @@ def one(k, ref, hd, lamps, rgb_from):
     # A LAMP IS NEVER TAKEN ALONG. The lamp control map leaves out turn signals, side markers and reflectors, and those
     # can be near the paint's colour. What the old mask forgot is a thin line or a big panel; a lamp is a compact patch:
     # it goes out again unless it is the paint's colour exactly - and on a red car always, a reflector may be the same red.
+    # A marker too small for that rule: amber on a strong paint, told by how much more green stands beside its red than in the paint itself.
+    if sat > .6 and hue[0] == 0:
+        amber = (c[..., 1] / np.maximum(c[..., 0], 1e-5) > p[1] / p[0] + .10) & (c[..., 2] < .5 * c[..., 1]) & (shade > .30) if red else (c[..., 1] / np.maximum(c[..., 0], 1e-5) < .6 * p[1] / p[0]) & (shade > .20)
+        lab, n = nd.label(amber & ~on)
+        if n: new &= ~nd.binary_dilation(np.isin(lab, 1 + np.flatnonzero(nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1)) > 20)), iterations=2) | on
     add = new & ~on; disk = np.hypot(*np.mgrid[-5:6, -5:6]) <= 5.2
     lab, n = nd.label(nd.binary_opening(add, disk))
     if n:
@@ -84,6 +89,12 @@ def one(k, ref, hd, lamps, rgb_from):
     # the edge itself: half a texel of the new paint is soft, as the old mask's edge was
     out = np.maximum(a, nd.uniform_filter(new.astype(float), 3)); out[new] = 1
     out[shut & ~on] = np.minimum(out, a)[shut & ~on]
+    # The shipped mask can call a small amber marker paint (civic_eg's, 11 x 4 texels): on a red car it is cut out here.
+    if red:
+        lab, n = nd.label((c[..., 1] / np.maximum(c[..., 0], 1e-5) > p[1] / p[0] + .05) & (c[..., 2] < .5 * c[..., 1]) & (shade > .30) & ~lamp)
+        if n:
+            size = nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1))
+            out[nd.binary_dilation(np.isin(lab, 1 + np.flatnonzero((size > 20) & (size < 3000))), iterations=2)] = 0
     rgba = np.dstack([m[..., :3], out])
     small = np.dstack([np.asarray(Image.fromarray(np.uint8(np.round(rgba[..., i] * 255))).resize(SIZE, Image.BOX)) for i in range(4)])
     # what is left on the body itself: points of its surface in the sheet's own paint colour that a mix would not reach
