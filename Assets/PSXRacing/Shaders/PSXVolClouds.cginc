@@ -115,6 +115,7 @@ float4 _PSXVolThin;       // x how thin the rim of a heap is (0 a shell .. 1 a s
 float4 _PSXVolSoft;       // x how much further the light goes on into the heap (0 as it was .. 1), y the mips far away, z the light from above likewise, w the fine edge's gentleness
 float4 _PSXVolBody;       // xy how far the body has slid over its field (m), z how far it has climbed, w how far (m) the billows push the place where it is read; _PSXVolBits: the billows cut out of it, likewise, w how much of the body's smallest lumps is melted together (mips)
 float4 _PSXVolBits;
+float _PSXVolShade;       // 0 every lump has its shade (today), 1 a heap has one
 float4 _PSXVolHere;       // xyz how far the eye and the wind have come since the map's place (m)
 sampler2D _PSXVolRange;   // r the sum of weight / km, g the weight: how far the cloud in this direction is
 
@@ -489,7 +490,11 @@ float4 VolMarchCalm(float3 dir, float jitter)
                 float altq = length(q) - 6360e3;
                 float2 xzq = xz + L.xz * mid;
                 float hq;
-                tau += VolDensity(c, altq, VolShapeCalm(xzq + off.xz, altq + off.y, soft, 1.0), hq) * seg;
+                // (one shade to a heap, not one to every lump of it: the light sees the body three levels blurred, 0.10 fuller so
+                // that a heap stays a heap, and less deep: today's brightness and the sunset's warmth; under an even cover as it was)
+                float wide = (1.0 - saturate(_PSXVolCov.z)) * _PSXVolShade;
+                float deep = 1.0 - (1.0 - saturate(_PSXVolCov.z)) * (0.07 + _PSXVolShade * (0.33 + 0.3 * (1.0 - _PSXVolShade)));
+                tau += VolDensity(c, altq, VolShapeCalm(xzq + off.xz * (1.0 - wide), altq + off.y * (1.0 - wide), lerp(soft, 3.0, wide), 1.0) + 0.10 * wide, hq) * seg * deep;
             }
             tau *= sigma;
             float e = ph0 * exp(-tau) + 0.5 * ph1 * exp(-tau * 0.35) + 0.25 * ph2 * exp(-tau * 0.12);

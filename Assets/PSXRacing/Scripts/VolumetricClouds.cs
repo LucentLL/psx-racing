@@ -116,6 +116,9 @@ namespace PSXRacing
         /// stood there as ribs once the grain was gone (12-25: more light samples changed nothing, softening it alone made balloons).
         /// CalmMelt: how much of that finest layer is melted together (mips).</summary>
         static float CalmWarp = 200f, CalmMelt = 1.5f;
+        /// <summary>0: every lump of a heap throws its own shade, as today (his "individual shadows"); 1: a heap has one.</summary>
+        static float CalmShade = 0.5f;
+        static readonly int idShade = Shader.PropertyToID("_PSXVolShade");
         static Vector2 carry, anchor, hung; static float pass = -1f;   // -1: not hung on the car yet
         static readonly int idCells = Shader.PropertyToID("_PSXVolCells");
         /// <summary>The wind's way and what the field goes along with the car, for an eye there (m). No state but the anchor: a replay's
@@ -562,7 +565,7 @@ namespace PSXRacing
                 placeEye = eye; placeWind = field;
                 mat.SetVector(idWind, new Vector4(field.x, field.y, rise, turns));
                 mat.SetVector(idBody, new Vector4(body.x, body.z, body.y, CalmWarp));
-                mat.SetVector(idBits, new Vector4(bits.x, bits.z, bits.y, CalmMelt));
+                mat.SetVector(idBits, new Vector4(bits.x, bits.z, bits.y, CalmMelt)); mat.SetFloat(idShade, CalmShade);
                 Shader.SetGlobalVector(idEye, new Vector4(eye.x, eye.y, eye.z, 0f));
                 Graphics.ExecuteCommandBuffer(cbRange);
             }
