@@ -75,6 +75,8 @@ namespace PSXRacing
         /// is left behind, not carried — at 1 the cloud would travel with the
         /// car and never appear to come off the tyres at all.</summary>
         const float Inherit = 0.30f;
+        /// <summary>How far a standing burnout's puff keeps its middle off the road, in its own sizes: the picture's edge is clear by then.</summary>
+        const float StandLift = 0.45f;
 
         static readonly Color32 RoadSmoke = new Color32(0xE8, 0xE8, 0xEE, 0xFF);
         static readonly Color32 DirtSmoke = new Color32(0xC6, 0xAE, 0x84, 0xFF);
@@ -89,6 +91,9 @@ namespace PSXRacing
             /// the one thing smoke never looks like.</summary>
             public float scale;
             public Color32 tint;
+            /// <summary>Of a burnout on the spot: the road under it. Such a puff never sinks into the road as it grows (driving
+            /// leaves the cut edge behind; a car that stands shows it as a straight line across the lane).</summary>
+            public bool stand; public float floor;
         }
 
         Puff[] pool;
@@ -258,6 +263,11 @@ namespace PSXRacing
                 scale = Random.Range(0.68f, 1.35f),
                 tint = c.onRoad ? RoadSmoke : DirtSmoke,
             };
+            if (car.GridBurning)
+            {   // the wheel throws it back and it rolls out to the sides: nothing carries it away, so it must not pile up in one place
+                p.stand = true; p.floor = c.point.y;
+                p.vel = c.normal * (Rise * Random.Range(0.6f, 1.7f)) + side * Random.Range(-1.9f, 1.9f) - c.forward * Random.Range(0.1f, 2.4f);
+            }
 
             pool[cursor] = p;
             cursor = (cursor + 1) % capacity;
@@ -317,6 +327,7 @@ namespace PSXRacing
                 Vector3 ry = up * cs - right * sn;
 
                 Vector3 c0 = pool[i].pos;
+                if (pool[i].stand) c0.y = Mathf.Max(c0.y, pool[i].floor + StandLift * size);
                 verts[v] = c0 - rx - ry;
                 verts[v + 1] = c0 - rx + ry;
                 verts[v + 2] = c0 + rx + ry;

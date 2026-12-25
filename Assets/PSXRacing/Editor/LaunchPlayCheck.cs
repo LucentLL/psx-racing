@@ -342,7 +342,7 @@ namespace PSXRacing.EditorTools
             LaunchPlayCheck.Line("  rivals' revs at the first burnout picture: " + at1);
             LaunchPlayCheck.Line("  and at the second: " + at2);
             var row = new StringBuilder("  the most each rival revved before GO (idle): "); int revved = 0;
-            foreach (var c in rivals) { row.Append($"{most[c]:0} ({c.idleRPM:0}), burnout {c.GridBurnSeconds:0.0} s; "); if (most[c] > c.idleRPM + 1000f) revved++; }
+            foreach (var c in rivals) { row.Append($"{most[c]:0} ({c.idleRPM:0}, best {c.LaunchBest:0}), burnout {c.GridBurnSeconds:0.0} s; "); if (most[c] > Mathf.Min(c.idleRPM + 1000f, 0.5f * (c.idleRPM + c.LaunchBest))) revved++; }   // (a big V8 leaves best near 1800)
             LaunchPlayCheck.Line(row.ToString());
             LaunchPlayCheck.Check(revved == rivals.Count, "every rival revs on the grid", revved + " of " + rivals.Count);
             if (!rivalShot) LaunchPlayCheck.Line("  no rival rolled a burnout this time: no picture of one");
@@ -367,6 +367,7 @@ namespace PSXRacing.EditorTools
             LaunchPlayCheck.Line("");
             LaunchPlayCheck.Line("STANDING QUARTERS on a flat strip, pedal flat from GO (60 ft s / 0-60 mph s / quarter s @ mph)");
             var rm = RaceManager.Instance; car = rm.playerCar;
+            for (float w = Time.time; rm.State == RaceManager.RaceState.Countdown && Time.time - w < 20f;) yield return null;   // (the count holds the car)
             foreach (var c in rm.allCars) if (c != null && c != car) c.gameObject.SetActive(false);
             var input = car.GetComponent<PlayerCarInput>(); if (input != null) input.enabled = false;
             foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
@@ -432,7 +433,7 @@ namespace PSXRacing.EditorTools
                     LaunchPlayCheck.Line($"      {names[k],-9}{(k > 0 ? got[k].from.ToString("0") : ""),6}   {got[k].s60:0.00}   {got[k].t60:0.00}   {got[k].qt:0.00} @ {got[k].trap:0}   {(k > 0 ? (got[k].s60 - got[0].s60).ToString("+0.00;-0.00") : "")}" +
                                          (k == 5 ? $"   (heat {car.TireHeat:0.00} left at the end)" : ""));
                 LaunchPlayCheck.Check(got[3].s60 < got[1].s60 - 0.1f && got[3].s60 <= got[2].s60 && got[3].s60 <= got[4].s60 + 0.001f, "the right revs are the quickest");
-                LaunchPlayCheck.Check(got[4].s60 < got[0].s60 + 0.25f, "the pedal held flat stays near PC141's start", (got[4].s60 - got[0].s60).ToString("+0.00;-0.00"));
+                LaunchPlayCheck.Check(got[4].s60 < got[0].s60 + 0.035f, "the pedal held flat leaves no slower than PC141's start", (got[4].s60 - got[0].s60).ToString("+0.00;-0.00"));
             }
             Time.timeScale = 1f;
         }

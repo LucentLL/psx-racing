@@ -212,6 +212,17 @@ namespace PSXRacing.EditorTools
                 Check(best < idle - 0.12f && best < low - 0.03f && best <= high + 0.001f && at > c.idle + 0.15f * (c.redline - c.idle),
                       "drive " + strength.ToString("0.0") + " x grip: there are revs that leave quicker than idle, low and the limiter",
                       best.ToString("0.00") + " s at " + at.ToString("0") + "; idle " + idle.ToString("0.00") + ", low " + low.ToString("0.00") + ", limiter " + high.ToString("0.00"));
+                // the driving model's own start (PC141's), on the same paper
+                var c2 = c; c2.oldHold = 5200f;
+                float told = 0f, x = 0f, v = 0f, a = 0f; const float D = 1f / 60f;
+                while (x < LaunchModel.SixtyFeet && told < 9f)
+                {
+                    float f = Mathf.Min(grip(a), torque(LaunchModel.OldRpm(in c2, v)) * c2.gear * c2.eff / c2.radius);
+                    a = Mathf.Lerp(a, f / 1400f, 0.25f); v += f / 1400f * D; x += v * D; told += D;
+                }
+                float flat = LaunchModel.Estimate(in c2, torque, grip, 1400f, c.limit - 60f, 1f), right = LaunchModel.Estimate(in c2, torque, grip, 1400f, at, 1f);
+                Check(flat <= told + 0.02f && right < told - 0.02f && right <= flat + 0.001f, "the pedal held flat from before GO leaves no slower than in PC141, the right revs quicker",
+                      "PC141 " + told.ToString("0.00") + ", flat " + flat.ToString("0.00") + ", right " + right.ToString("0.00"));
                 Check(idle < best + 1.2f && high < best + 0.6f, "and no start is a disaster", (idle - best).ToString("0.00") + " / " + (high - best).ToString("0.00"));
             }
             Check(LaunchModel.Grip(0f, 5f) == 0f && LaunchModel.Grip(LaunchModel.PeakSlip, 0f) > LaunchModel.Grip(6f, 0f), "a tire holds most at a little slip, less when it spins");

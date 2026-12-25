@@ -118,6 +118,13 @@ namespace PSXRacing
             }
             return GetTorqueAtRPM(gridState.rpm) * mult * faultAccelMult * heatAccelMult;
         }
+        /// <summary>What the driving model's own start would have from the engine at this road speed.</summary>
+        float GridOldTorque(float pedal)
+        {
+            float r = LaunchModel.OldRpm(in gridCar, forwardSpeed);
+            float mult = HasTurbo ? turboOffBoost + (1f - turboOffBoost) * Boost : 1f;
+            return r >= revLimitRPM - 50f ? 0f : GetTorqueAtRPM(r) * pedal * mult * faultAccelMult * heatAccelMult;
+        }
         /// <summary>Share of its boost a turbo makes on an engine revving free.</summary>
         public const float GridFreeBoost = 0.3f;
 
@@ -165,6 +172,7 @@ namespace PSXRacing
                 GridBurning = false;
                 float nm = GridTorque(pedal, true, dt);
                 push = LaunchModel.Launch(in gridCar, ref gridState, pedal, nm, forwardSpeed, gridDriven, dt);
+                push = LaunchModel.NotLess(in gridCar, push, LaunchedAtRPM, GridOldTorque(pedal), gridDriven);
                 if (currentGear != gridGear || brakeInput > 0.1f || handbrakeInput || gridT > 10f ||
                     (gridQuietT > 0.35f && (forwardSpeed > 3.6f || gridQuietT > 2f)) ||
                     LaunchModel.Over(in gridCar, in gridState, forwardSpeed, nm, gridDriven))
@@ -238,8 +246,10 @@ namespace PSXRacing
             for (float r = 500f; r < revLimitRPM; r += 100f) peak = Mathf.Max(peak, GridSettledTorque(r));
             float a = 0f, top = GridSettledTorque(0.7f * redlineRPM) * gear * drivetrainEfficiency / wheelRadius;
             for (int k = 0; k < 4; k++) a = Mathf.Min(1.05f * GridCircle(a), top) / massKg;
-            return LaunchModel.Make(idleRPM, redlineRPM, revLimitRPM, GridInertia(), peak, gear, drivetrainEfficiency, wheelRadius,
-                                    frontDriveShare > 0.001f && frontDriveShare < 0.999f, GridSettledTorque, GridCircle(a));
+            var c = LaunchModel.Make(idleRPM, redlineRPM, revLimitRPM, GridInertia(), peak, gear, drivetrainEfficiency, wheelRadius,
+                                     frontDriveShare > 0.001f && frontDriveShare < 0.999f, GridSettledTorque, GridCircle(a));
+            c.oldHold = LaunchRPMFor(idleRPM, upshiftRPM, 1f);
+            return c;
         }
 
         /// <summary>Flywheel, crank and clutch off the sheet's displacement (a rotary's is one chamber's: "Rotor2 (Rotary)"
