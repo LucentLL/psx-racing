@@ -131,7 +131,9 @@ namespace PSXRacing.City
             if (slFrom != null) return slEdges == map.edges.Length;
             if (slTried) return false;
             slTried = true;
-            var ta = Resources.Load<TextAsset>("charlotte_laneplan");
+            var ta = LineModel.ReadLanesOn ? Resources.Load<TextAsset>("charlotte_laneplan_read") : null;
+            if (LineModel.ReadLanesOn) Debug.Log(ta != null ? "[SurveyLanes] READLANES: the plan with the roads read from photographs since" : "[SurveyLanes] READLANES: no charlotte_laneplan_read.bytes, today's plan");
+            if (ta == null) ta = Resources.Load<TextAsset>("charlotte_laneplan");
             if (ta == null) { Debug.LogWarning("[SurveyLanes] Resources/charlotte_laneplan.bytes missing (tools/county-pavement.ps1 -LanePlan): today's roads"); return false; }
             try
             {

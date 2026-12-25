@@ -65,6 +65,8 @@ namespace PSXRacing.EditorTools
                     File.WriteAllText(bays, sb.ToString()); log.AppendLine($"[LR] one-way pieces with a lane of the game beside their own: {nb}");
                 }
                 if (!string.IsNullOrEmpty(halves)) log.AppendLine(LrHalves(map, t, over, halves));
+                string strips = Environment.GetEnvironmentVariable("PSX_LR_STRIPS"); if (!string.IsNullOrEmpty(strips)) File.WriteAllText(strips, CityMeshes.SpStripList(map, t));   // (LANES 12-25) the lines on every surveyed patch
+                string parts = Environment.GetEnvironmentVariable("PSX_LR_PARTS"); if (!string.IsNullOrEmpty(parts)) File.WriteAllText(parts, CityMeshes.SfList(map, t));   // (LANES 12-25) every place where a road parts
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); code = 1; }
             finally { UnityEngine.Object.DestroyImmediate(go); }

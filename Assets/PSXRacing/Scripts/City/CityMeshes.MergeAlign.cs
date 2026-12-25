@@ -593,7 +593,7 @@ namespace PSXRacing.City
         /// <summary>After every zones build: the ramps that take their host's age.</summary>
         static void MergeAgesNow(CityMap map)
         {
-            mergeAgeHost.Clear(); MergeAgeLog.Clear();
+            mergeAgeHost.Clear(); MergeAgeLog.Clear(); if (LineModel.LinkAgeOn) LinkAges(map);
             if (!MergeFix.On || map.graphHash != MergeHeldGraph || MergeAgeNodes.Count == 0) return;
             foreach (var z in Zones)
             {

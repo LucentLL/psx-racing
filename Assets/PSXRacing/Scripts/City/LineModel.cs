@@ -701,7 +701,7 @@ namespace PSXRacing.City
             // any split's profile reads their lines
             if (SplitsOn && (CityPhaseC || TwinsEverywhere) && PhaseCTightOn) BuildTightTwins(map, add, partner, splitAt, splitNodeSet, refugeEndSet);
             PartTwinsMs = Lap();
-            ssOf.Clear(); SsHalves = 0;
+            ssOf.Clear(); SsHalves = 0; SsTell?.Clear();
             foreach (var sp in splitAt.Values)
             {
                 if (sp.u < 0 || sp.u >= map.edges.Length) continue;
@@ -735,8 +735,8 @@ namespace PSXRacing.City
                     // round 2: the island's own profile drew this carriageway end
                     // to end. Round 5: only accepted pairs are refuges at all (no
                     // round-1 cap); any other split tapers exactly as live
-                    if (refuge != null && refuge.ContainsKey(RefugeKey(sp.node, ci))) { RefugeTapers++; continue; }
-                    if (framed != null && framed.Contains(ci)) continue;   // the splits round: drawn by its axis-frame profile
+                    if (refuge != null && refuge.ContainsKey(RefugeKey(sp.node, ci))) { RefugeTapers++; SsTell?.Add($"{sp.node}\te{ci}\trefuge"); continue; }
+                    if (framed != null && framed.Contains(ci)) { SsTell?.Add($"{sp.node}\te{ci}\tframed"); continue; }   // the splits round: drawn by its axis-frame profile
                     if (!(SplitStraightOn && StraightShift(map, partner, sp.node, C, OtherHalf(map, sp, c), offC, c == 0 ? sp.offB : sp.offA, out1, shift0, len)))   // (LANES 143) only what the half's own line has not moved yet
                     PropagateShift(map, add, partner, C, sp.node, shift0, len, 0f, 0);
                     SplitTapers++;
