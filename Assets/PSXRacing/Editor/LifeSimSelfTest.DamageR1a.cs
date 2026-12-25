@@ -338,6 +338,17 @@ namespace PSXRacing.EditorTools
                 foreach (var inc in L.incidents) again.incidents.Add(DamageBank.Record(inc));
                 DamageBank.Write(again);
                 Check(DamageBank.FoldFiles(s) == 0 && JsonUtility.ToJson(owned) == once, "damage files merge once: the same file twice banks nothing more");
+                // DAMAGE-1224: ...not even onto a car whose history was wiped meanwhile (it then stood there bent by an old crash)
+                var kept = owned.history;
+                owned.history = new List<CarEvent>();
+                int n3 = DamageBank.FoldFiles(s);
+                Check(n3 == 0 && owned.history.Count == 0 && owned.faults.Count > 0, "nor with the car's history wiped: a hit is booked once under one id", n3 + " booked");
+                owned.history = kept;
+                // ...and a car that has just come into being gets no earlier car's file
+                DamageBank.Write(new DamageBank.DamageFile { carId = "r1anew#1", drive = "old", incidents = again.incidents });
+                int had = DamageBank.Files().Length;
+                DamageBank.NewCar(s, "r1anew#1");
+                Check(DamageBank.Files().Length == had - 1, "a new car takes no damage file that waits under its id", had + " -> " + DamageBank.Files().Length);
                 LifeSimManager.Save();
 
                 // QUIT keeps the damage (answer 1), banked once through the leg
