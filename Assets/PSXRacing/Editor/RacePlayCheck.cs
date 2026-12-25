@@ -440,6 +440,7 @@ namespace PSXRacing.EditorTools
             float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_TIMESCALE") ?? "1", out scale);
             Time.captureDeltaTime = 0f;
             Time.timeScale = Mathf.Clamp(scale, 0.25f, 8f);
+            Debug.Log("[RacePlay] ears " + (RaceEar.Works() ? "WORK" : "REFUSED"));
             if (Time.timeScale > 1f) Time.maximumDeltaTime = 0.1f * Time.timeScale;
             RacePlayCheck.Note($"  time scale x{Time.timeScale:0.#}");
             // NO GRAPHICS DEVICE (-nographics): nothing can be drawn, and URP

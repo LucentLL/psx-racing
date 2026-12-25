@@ -10,7 +10,17 @@ namespace PSXRacing.EditorTools
     /// and with the road or ground; the pushes that came across a gap (nothing was touched: the rivals' look-ahead collision
     /// mode); and whether the car's centre ever passed through a wall's face between two steps.
     /// </summary>
-    public class RaceEarOnCar : MonoBehaviour   // (not named after its file: Unity will not attach a class it knows as an editor script)
+    public static class RaceEar
+    {
+        /// <summary>Whether Unity lets the ear be attached at all: asked before the course is stood up, not at the green.</summary>
+        public static bool Works()
+        {
+            var g = new GameObject("RaceEarTest"); bool ok = g.AddComponent<RaceEarOnCar>() != null; Object.Destroy(g); return ok;
+        }
+    }
+
+    /// <summary>(Behind the class named after the file: Unity will not attach a class it takes for the file's own editor script.)</summary>
+    public class RaceEarOnCar : MonoBehaviour
     {
         CarController car; Rigidbody rb; Vector3 was; bool has; int skip;
         static readonly string[] Kinds = { "wall or rail", "car", "traffic", "road or ground" };
@@ -20,7 +30,7 @@ namespace PSXRacing.EditorTools
 
         public static void On(IEnumerable<CarController> cars)
         {
-            foreach (var c in cars) if (c != null && c.GetComponent<RaceEarOnCar>() == null) { var e = c.gameObject.AddComponent<RaceEarOnCar>(); e.car = c; e.rb = c.Body; }
+            foreach (var c in cars) if (c != null && c.GetComponent<RaceEarOnCar>() == null) { var e = c.gameObject.AddComponent<RaceEarOnCar>(); if (e == null) { RacePlayCheck.Note("  EARS: Unity would not attach them"); return; } e.car = c; e.rb = c.Body; }
         }
         static bool Ground(string s) => s.StartsWith("Road") || s.StartsWith("Ground") || s.StartsWith("Terrain") || s.Contains("Curb") || s.Contains("Walk") || s.Contains("Shoulder") || s.Contains("Verge");
         void OnCollisionEnter(Collision c) => Hear(c);
