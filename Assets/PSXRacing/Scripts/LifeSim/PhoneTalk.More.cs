@@ -203,7 +203,17 @@ namespace PSXRacing.LifeSim
             return q.available ? q.price : Junkyard.RackKeepPrice(part);
         }
 
-        static string PartName(YardPart part) => part == null ? "part" : Shown.Of(part.label).ToLowerInvariant().Replace(" + ", " and ");
+        /// <summary>The rack's tags the way somebody says them.</summary>
+        static readonly Dictionary<string, string> PartSaid = new Dictionary<string, string>
+        {
+            { "PART-WORN PAIR", "part-worn pair of tires" }, { "MATCHED SET + TYRES", "matched set of wheels and tires" },
+            { "EXHAUST, CAT BACK", "cat-back exhaust" }, { "BUMPER, UNCRACKED", "uncracked bumper" },
+            { "PANEL SET, RESPRAYED", "repainted panel set" }, { "DONOR ENGINE, RUNNING", "running engine" },
+            { "GEARBOX, LOW MILES", "low-mileage transmission" }, { "SHELL PANELS, WHOLE CAR", "full set of body panels" },
+            { "RATTLE CAN + PRIMER", "spray can and primer" }, { "COIL + LEADS", "coil and plug wires" },
+        };
+        public static string PartName(YardPart part) =>
+            part == null ? "part" : PartSaid.TryGetValue(part.label ?? "", out var said) ? said : Shown.Of(part.label).ToLowerInvariant().Replace(" + ", " and ");
 
         /// <summary>What is on the racks that goes on the car he drives, the most useful first.</summary>
         static List<YardPart> Fits(LifeState s)
@@ -232,7 +242,26 @@ namespace PSXRacing.LifeSim
             return Say(t, err != null ? "yard.gone" : "yard.hold.ok", "yard.hello");
         }
 
-        static string RoadName(int track) => Blacklist.VenueName(track);
+        /// <summary>"Blue Ridge Parkway", "Beech Gap, NC 215": a road the way somebody says it.</summary>
+        public static string RoadName(int track)
+        {
+            var words = Blacklist.VenueName(track).Replace(" \u2014 ", ", ").Split(' ');
+            for (int i = 0; i < words.Length; i++)
+            {
+                string bare = words[i].Trim(',');
+                if (bare == "NC" || bare == "US" || bare == "II" || bare == "III" || words[i].IndexOfAny("0123456789".ToCharArray()) >= 0) continue;
+                words[i] = Title(words[i]);
+            }
+            return string.Join(" ", words);
+        }
+
+        /// <summary>Why the sale cannot go through, as a sentence of the page's own.</summary>
+        static string WhyNoSale(LifeState s, CarAd ad, string err)
+        {
+            if (s.cars.Count <= 1) return "it's the only car you have";
+            int owed = ad != null ? CarMarket.LoanPayoff(s, ad.carId) - ad.offerAmount : 0;
+            return owed > 0 ? "you owe the bank " + MenuKit.Money(owed) + " more than that" : err;
+        }
 
         static PendingPart Booth(Talk t) => t.car == null || CarWhere.FirstAt(t.s, t.place) != t.car ? null : CarWhere.AwayJob(t.s, t.car);
 
@@ -291,7 +320,7 @@ namespace PSXRacing.LifeSim
                 case "where": return Title(CarMeets.PlaceName).Replace("The ", "the ");
                 case "rule": return club != null ? char.ToUpperInvariant(club.rule[0]) + club.rule.Substring(1).ToLowerInvariant() : "";
                 case "rank": return club != null ? Clubs.PlayerRank(s, club).ToString() : "";
-                case "clubroad":
+                case "clubroad":   // (said the same way as the list's roads)
                 {
                     int d = s.day;
                     while (club != null && d < s.day + 8 && (!club.RaceOn(d) || Duty.Ord(d, club.raceSlot) <= Duty.NowOrd(s))) d++;
@@ -585,7 +614,7 @@ namespace PSXRacing.LifeSim
                         go = t =>
                         {
                             string err = CarMarket.AcceptOffer(t.s, t.offer);
-                            if (err != null) { t.why = err; return "buyer.cant"; }
+                            if (err != null) { t.why = WhyNoSale(t.s, t.offer, err); return "buyer.cant"; }
                             t.offer = null; t.car = null;
                             return Say(t, "buyer.sold", "buyer.bye");
                         },

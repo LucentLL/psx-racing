@@ -361,7 +361,7 @@ namespace PSXRacing.EditorTools
             var seen = new HashSet<string>();
             int pages = 0;
             while (pages < 30) { foreach (var a in t.Answers()) if (a.key == "road") seen.Add(PhoneTalk.Words(t, a)); pages++; if (!Say(t, "rival.roads.more")) break; if (t.page > 12) break; }
-            var names = new HashSet<string>(Blacklist.RoadChoices(s).Select(Blacklist.VenueName));
+            var names = new HashSet<string>(Blacklist.RoadChoices(s).Select(PhoneTalk.RoadName));
             Check(seen.SetEquals(names), "every road there is can be named", seen.Count + " of " + names.Count);
             Say(t, "road");
             Check(!Blacklist.AwaitingYourPick(s) && t.node == "rival.live" && !Offered(t, "rival.mine"), "a road is named; the favor is not given twice", t.Said);
@@ -501,7 +501,7 @@ namespace PSXRacing.EditorTools
             t.Choose(t.Answers()[0]);
             Check(t.node == "yard.parts" && Say(t, "yard.part") && Junkyard.Held(s) != null, "a part goes behind the counter", t.Said);
             t = PmCall(yard.id);
-            Check(t.Said.ToLowerInvariant().Contains(Shown.Of(Junkyard.Held(s).label).ToLowerInvariant()), "and he knows it on the next call", t.Said);
+            Check(t.Said.Contains(PhoneTalk.PartName(Junkyard.Held(s))), "and he knows it on the next call", t.Said);
             var st0 = Junkyard.Held(s).heldUntil;
             Relations.Knock(s, yard.id, 0);
             var st = Relations.Find(s, yard.id) ;
