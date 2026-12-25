@@ -128,28 +128,7 @@ namespace PSXRacing.EditorTools
                     }
                     if (("," + RaEnv("PSX_FL_COST", "") + ",").Contains("," + s.id + ","))
                     {
-                        // the frame at this eye with the floors drawn and not drawn, frame about (render and read-back, 1920 x 1080), for the old squares and the new floor
-                        var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var was = cam.targetTexture; float fov0 = cam.fieldOfView;
-                        cam.fieldOfView = 60f; cam.transform.SetPositionAndRotation(eye, rot);
-                        // (only the ground and the floors drawn: a frame of a few milliseconds, in which a tenth can be read; nothing hides a floor here, so it is the most they can cost)
-                        var others = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(q => q.name != CityMeshTrees.FloorName && q.name != "Ground" && !q.forceRenderingOff).ToArray();
-                        foreach (var q in others) q.forceRenderingOff = true;
-                        foreach (var st in new[] { "old", "new", "old", "new" })
-                        {
-                            FlState(st); PCLook.Trees(cam, world, eye, 2); SunShadows.RenderFor(cam); cam.targetTexture = rt;
-                            var floors = world.GetComponentsInChildren<MeshRenderer>(true).Where(q => q.name == CityMeshTrees.FloorName).ToArray(); var with = new List<double>(); var none = new List<double>(); var both = new List<double>();
-                            var sw = new System.Diagnostics.Stopwatch();
-                            for (int i = 0; i < 420; i++)
-                            {
-                                bool on = (i & 1) == 0; foreach (var mr in floors) mr.enabled = on;
-                                sw.Restart(); cam.Render(); RenderTexture.active = rt; px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); px.Apply(); RenderTexture.active = null; double ms = sw.Elapsed.TotalMilliseconds;
-                                if (i >= 20) (on ? with : none).Add(ms); if (i >= 21 && !on) both.Add(with[with.Count - 1] - none[none.Count - 1]);
-                            }
-                            foreach (var mr in floors) mr.enabled = true; cam.targetTexture = was; with.Sort(); none.Sort(); both.Sort();
-                            log.AppendLine(string.Format(inv, "{0} COST {1}: {2} floors, a frame {3:0.000} ms with, {4:0.000} without (ground and floors alone, middle of 200 each); the pair's difference: middle {5:0.000}, quarter {6:0.000} to {7:0.000} ms", s.id, st, floors.Length, with[with.Count / 2], none[none.Count / 2], both[both.Count / 2], both[both.Count / 4], both[both.Count * 3 / 4])); Save();
-                        }
-                        foreach (var q in others) if (q != null) q.forceRenderingOff = false;
-                        cam.fieldOfView = fov0; UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(px);
+                        FlCost(s.id, cam, world, eye, rot, log); Save();
                     }
                     foreach (string state in RaEnv("PSX_FL_STATES", "old,new").Split(','))
                     {
@@ -280,6 +259,35 @@ namespace PSXRacing.EditorTools
             var keep = new List<FlSpot>();
             foreach (var r in res) { if (keep.Any(k => (new Vector2(k.x, k.z) - new Vector2(r.x, r.z)).sqrMagnitude < 3600f)) continue; r.id = "f" + keep.Count.ToString("00"); keep.Add(r); if (keep.Count >= 60) break; }
             return keep;
+        }
+
+        /// <summary>What the floors add to a frame at this eye. A tenth of a millisecond cannot be read out of a whole frame on a busy machine, so the
+        /// floors in view are drawn FlCostN times over the finished picture's own depth (1920 x 1080, no image effects) and the time divided by it.</summary>
+        const int FlCostN = 60;
+        static void FlCost(string id, Camera cam, CityWorld world, Vector3 eye, Quaternion rot, StringBuilder log)
+        {
+            var inv = CultureInfo.InvariantCulture; var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var go = new GameObject("~floorCost") { hideFlags = HideFlags.HideAndDontSave }; var bare = go.AddComponent<Camera>(); bare.CopyFrom(cam); bare.enabled = false; bare.targetTexture = rt; bare.allowHDR = false; bare.allowMSAA = false; bare.fieldOfView = 60f;
+            bare.transform.SetPositionAndRotation(eye, rot);
+            void Sync() { RenderTexture.active = rt; px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); px.Apply(); RenderTexture.active = null; }
+            foreach (var st in new[] { "old", "new", "old", "new" })
+            {
+                FlState(st); PCLook.Trees(bare, world, eye, 2); CityMeshTrees.Instance.Forest.DrawNow(bare); bare.Render(); Sync();
+                var pl = GeometryUtility.CalculateFrustumPlanes(bare); int tris = 0;
+                var floors = world.GetComponentsInChildren<MeshRenderer>(true).Where(q => q.name == CityMeshTrees.FloorName && q.enabled && GeometryUtility.TestPlanesAABB(pl, q.bounds)).ToArray();
+                foreach (var f in floors) tris += (int)f.GetComponent<MeshFilter>().sharedMesh.GetIndexCount(0) / 3;
+                UnityEngine.Rendering.CommandBuffer Many(int n)
+                {
+                    var c = new UnityEngine.Rendering.CommandBuffer { name = "floorCost" }; c.SetRenderTarget(rt); c.SetViewProjectionMatrices(bare.worldToCameraMatrix, bare.projectionMatrix);
+                    for (int k = 0; k < n; k++) foreach (var f in floors) c.DrawRenderer(f, f.sharedMaterial, 0, 0); return c;
+                }
+                var none = Many(0); var many = Many(FlCostN); var t0 = new List<double>(); var t1 = new List<double>(); var sw = new System.Diagnostics.Stopwatch();
+                for (int i = 0; i < 64; i++) { bool on = (i & 1) == 1; sw.Restart(); Graphics.ExecuteCommandBuffer(on ? many : none); Sync(); if (i >= 4) (on ? t1 : t0).Add(sw.Elapsed.TotalMilliseconds); }
+                none.Release(); many.Release(); t0.Sort(); t1.Sort();
+                log.AppendLine(string.Format(inv, "{0} COST {1}: {2} floors in view, {3} triangles: {4:0.000} ms a frame (the quickest of 30: {5:0.000}); {6} times over the picture took {7:0.0} ms, nothing {8:0.00} ms", id, st, floors.Length, tris,
+                    (t1[t1.Count / 2] - t0[t0.Count / 2]) / FlCostN, (t1[0] - t0[0]) / FlCostN, FlCostN, t1[t1.Count / 2], t0[t0.Count / 2]));
+            }
+            UnityEngine.Object.DestroyImmediate(go); UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(px);
         }
 
         static void FlPrepare(StringBuilder log) { var s = PSXRacingBuilder.EnsureWoodFloor(); log.AppendLine("floor set: " + (s != null ? s.tex[2].name : "mulch")); WoodFloor.BuildMs = 0; WoodFloor.Built = 0; }

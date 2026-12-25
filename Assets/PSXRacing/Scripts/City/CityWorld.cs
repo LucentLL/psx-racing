@@ -163,12 +163,14 @@ namespace PSXRacing.City
         /// <summary>Tiles each side of the route: the streaming ring's own
         /// reach, so the ring round a car on the course is all built.</summary>
         public const int CourseAround = 2;
-        /// <summary>Build time a loading frame may spend (ms).</summary>
+        /// <summary>Build time a loading frame may spend (ms; behind a race's opaque screen RaceStart.CourseMs, with its
+        /// colliders cooked on the workers: RaceStart.CookOnWorkers).</summary>
         const float CourseFrameMs = 60f;
         readonly HashSet<long> pinned = new HashSet<long>();
         readonly List<long> courseQueue = new List<long>();
-        int courseTotal, courseDone;
-        double courseMs;
+        int courseTotal, courseDone, courseFrames;
+        double courseMs, courseMadeMs, courseWaitMs, courseStoodMs, courseTreeMs, courseWorstMs;   // (the log's)
+        long courseWorst; float courseSince;
         /// <summary>The course is still being built (the countdown waits).</summary>
         public bool CourseLoading => courseQueue.Count > 0;
         /// <summary>0..1 of the course built.</summary>
@@ -196,8 +198,8 @@ namespace PSXRacing.City
                     }
             }
             courseTotal = courseQueue.Count;
-            courseDone = 0;
-            courseMs = 0.0;
+            courseDone = courseFrames = 0;
+            courseMs = courseMadeMs = courseWaitMs = courseStoodMs = courseTreeMs = courseWorstMs = 0.0;
             RaceManager.HoldCountdown = () => CourseLoading;
             Debug.Log($"[CityWorld] course preload: {courseTotal} tiles within {around} of the {path.Count * path.spacing / 1000f:0.0} km route");
             return courseTotal;
@@ -208,21 +210,42 @@ namespace PSXRacing.City
         void RunCourse()
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            if (courseFrames++ == 0) courseSince = Time.realtimeSinceStartup;
             // the baked city: the next tiles read on the workers meanwhile
             PrefetchCourse();
-            while (courseQueue.Count > 0 && clock.Elapsed.TotalMilliseconds < CourseFrameMs)
+            bool cook = RaceStart.CookOnWorkers && CityTileCache.On && CityWorker.Threaded && CityMeshes.BakeColliders;
+            float share = cook && RaceFlow.Covering ? RaceStart.CourseMs : CourseFrameMs;
+            while (courseQueue.Count > 0 && clock.Elapsed.TotalMilliseconds < share)
             {
                 long k = courseQueue[0];
-                if (CourseTileReading(k)) break;   // its worker hands it over next frame
+                double at = clock.Elapsed.TotalMilliseconds;
+                if (cook && MakeCourseAhead()) { courseMadeMs += clock.Elapsed.TotalMilliseconds - at; continue; }
+                if (CourseTileReading(k))
+                {
+                    if (!cook) break;   // its worker hands it over next frame
+                    // nothing to make and the next one still with a worker: a moment for it, inside this frame's share
+                    System.Threading.Thread.Sleep(1);
+                    CityWorker.Pump();
+                    PrefetchCourse();
+                    courseWaitMs += clock.Elapsed.TotalMilliseconds - at;
+                    continue;
+                }
                 courseQueue.RemoveAt(0);
                 int tx = (int)(k >> 24), tz = (int)((k << 40) >> 40);
                 EnsureTile(tx, tz);
+                double stood = clock.Elapsed.TotalMilliseconds;
                 if (live.ContainsKey(k)) PlantTrees(k);
+                double ms = clock.Elapsed.TotalMilliseconds;
+                courseStoodMs += stood - at; courseTreeMs += ms - stood;
+                if (ms - at > courseWorstMs) { courseWorstMs = ms - at; courseWorst = k; }
                 courseDone++;
+                if (cook) PrefetchCourse();
             }
             courseMs += clock.Elapsed.TotalMilliseconds;
             if (courseQueue.Count == 0)
-                Debug.Log($"[CityWorld] course preload done: {courseDone} tiles in {courseMs / 1000.0:0.0} s, {live.Count} live");
+                Debug.Log($"[CityWorld] course preload done: {courseDone} tiles in {courseMs / 1000.0:0.0} s, {live.Count} live; {Time.realtimeSinceStartup - courseSince:0.0} s by the clock, {courseFrames} frames; " +
+                          $"tiles stood up {courseStoodMs / 1000.0:0.0} s, their trees {courseTreeMs / 1000.0:0.0}, meshes made ahead {courseMadeMs / 1000.0:0.0}, waited for the workers {courseWaitMs / 1000.0:0.0}; " +
+                          $"the slowest {(int)(courseWorst >> 24)},{(int)((courseWorst << 40) >> 40)} {courseWorstMs:0} ms; colliders cooked {(cook ? "on the workers" : "on the main thread")}");
         }
 
         void OnGUI()

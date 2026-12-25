@@ -481,7 +481,7 @@ namespace PSXRacing.City
         static readonly bool SpSplitMarkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLITMARK") != "0"; public static int SpSplitMarks; const int SpSplitZone = -9;
         static void SplitLineMarks(CityMap map, Trims t)
         {
-            SpSplitMarks = 0; if (!SurveyPatchOn || !SpOwnSideOn || !SpSplitMarkOn || t.mitre == null) return; var ls = new List<LineModel.LineAt>(12);
+            SpSplitMarks = YcNodes = 0; if (!SurveyPatchOn || !SpOwnSideOn || !SpSplitMarkOn || t.mitre == null) return; var ls = new List<LineModel.LineAt>(12);
             for (int n = 0; n < map.nodes.Length; n++)
             {
                 var at = map.nodeEdges[n]; if (at == null || at.Count != 3 || !t.mitre[n] || CpPatched(map, n)) continue; CityMap.Edge T = null, O = null, I = null;
@@ -491,10 +491,11 @@ namespace PSXRacing.City
                 bool In(CityMap.Edge x, Vector2 q, out float s, out float lat) { CityElevation.ProjectOn(x, q, out s); var u = x.TangentAt(s); var d = q - x.PointAt(s); lat = d.x * -u.y + d.y * u.x; if (s < 0.02f || s > x.length - 0.02f) return false; LineModel.Extents(x, s, out float eM, out float eP); return lat < eP + 0.02f && lat > -eM - 0.02f; }
                 // where the branch's own line comes out from under the through road
                 float dV = -1f; Vector2 P1 = default, D1 = default; for (float d = 0.25f; d < Mathf.Min(25f, L.length - 1f); d += 0.25f) { if (!SpHalfAt(L, k, eA, d, out P1, out D1)) break; if (!In(H, P1, out _, out _) && !In(T, P1, out _, out _)) { dV = d; break; } }
-                if (dV < 0.5f) continue;
+                if (dV < 0.5f && !(LineModel.YellowCurveOn && dV > 0f)) continue;
                 // the pair's line on its side
                 var c = -OutDir(T, n); var side = eA ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x); float sT = tA ? 0f : T.length, most = float.MinValue; int kM = -1, yM = 0; float latM = 0f; var uT = T.TangentAt(sT); var lT = new Vector2(-uT.y, uT.x); var kt = LineModel.LayoutOf(T).kind; Vector2 M = default;
                 LineModel.LinesAt(T, sT, ls); foreach (var l in ls) { if (l.k >= kt.Length || (kt[l.k] != LineModel.KYellow && kt[l.k] != LineModel.KYellowDash)) continue; var q = T.PointAt(sT) + lT * l.lat; float v = Vector2.Dot(q, side); yM++; if (v > most) { most = v; M = q; kM = l.k; latM = l.lat; } }
+                if (dV < 0.5f) { if (kM >= 0) YcNode(map, t, n, T, L, H, k, kM, null, 0f); continue; }   // (LANES 12-24) seen from the node on
                 // (12-23) from as far back on the pair, and to as far out on the half's line, as it needs to turn easily: a kink of 20 to 26 degrees at n10511, n7605, n2122
                 float back = 0f, land = dV; if (most != float.MinValue && kM >= 0)
                 {
@@ -514,8 +515,11 @@ namespace PSXRacing.City
                 float half = LineModel.LayoutOf(L).half; int seg = Mathf.Max(2, Mathf.CeilToInt(Lc / 0.4f)); var byE = new Dictionary<CityMap.Edge, List<Vector2[]>>(); var way = new List<Vector2>(seg + 24);
                 for (int i = 0; i <= seg; i++) { float x = i / (float)seg, x2 = x * x, x3 = x2 * x; way.Add((2f * x3 - 3f * x2 + 1f) * M + (x3 - 2f * x2 + x) * Lc * c + (3f * x2 - 2f * x3) * P1 + (x3 - x2) * Lc * D1); }
                 // ...and on along the branch's own line as far as its ribbon draws it: from the first section whose whole edge is clear of the through road (sections stand up to 4 m apart)
-                float dC = land; for (float d = land; d < Mathf.Min(dV + 14f, L.length - 1f); d += 0.25f) { dC = d; float s = eA ? d : L.length - d; LineModel.Extents(L, s, out _, out float eP); var u = L.TangentAt(s); var q = L.PointAt(s) + new Vector2(-u.y, u.x) * eP; if (!In(H, q, out _, out _) && !In(T, q, out _, out _)) break; }
-                for (float d = land + 0.5f; d < Mathf.Min(dC + 4.25f, L.length - 1f); d += 0.5f) if (SpHalfAt(L, k, eA, d, out var q, out _)) way.Add(q);
+                float roomL = L.length - 1f; if (LineModel.PatchLinesOn) { float rw = YcRoom(map, L, eA ? L.b : L.a); if (rw < roomL && rw > land + 0.6f) roomL = rw; }   // (LANES 12-24) as far as the row of the patch beyond: that one draws the line itself (n17261: 0.7 m beside it)
+                float dC = land; for (float d = land; d < Mathf.Min(dV + 14f, roomL); d += 0.25f) { dC = d; float s = eA ? d : L.length - d; LineModel.Extents(L, s, out _, out float eP); var u = L.TangentAt(s); var q = L.PointAt(s) + new Vector2(-u.y, u.x) * eP; if (!In(H, q, out _, out _) && !In(T, q, out _, out _)) break; }
+                for (float d = land + 0.5f; d < Mathf.Min(dC + 4.25f, roomL); d += 0.5f) if (SpHalfAt(L, k, eA, d, out var q, out _)) way.Add(q);
+                if (roomL != L.length - 1f && dC + 4.25f >= roomL && SpHalfAt(L, k, eA, roomL, out var qR, out _)) way.Add(qR);
+                if (YcNode(map, t, n, T, L, H, k, kM, way, back)) { SpSplitMarks++; continue; }
                 for (int i = 0; i + 1 < way.Count; i++)
                 {
                     var a = way[i]; var b = way[i + 1]; var mid = 0.5f * (a + b);
@@ -532,7 +536,7 @@ namespace PSXRacing.City
                 foreach (var kv in byE)
                 {
                     var bp = new List<float>(); foreach (var pc in kv.Value) foreach (var v in pc) bp.Add(Mathf.Clamp(v.y, 0f, kv.Key.length)); bp.Sort(); var uq = new List<float>(bp.Count); foreach (float v in bp) if (uq.Count == 0 || v - uq[uq.Count - 1] > 0.02f) uq.Add(v); if (uq.Count < 2) continue;
-                    if (kv.Key == L) { float dE = Mathf.Min(dC + 4.25f, L.length - 1f); AddMark(new PaintMark { style = MkOff, edge = L.index, s0 = eA ? 0f : L.length - dE, s1 = eA ? dE : L.length, k = k, what = "split: drawn by the curve" }); }
+                    if (kv.Key == L) { float dE = Mathf.Min(dC + 4.25f, roomL); AddMark(new PaintMark { style = MkOff, edge = L.index, s0 = eA ? 0f : L.length - dE, s1 = eA ? dE : L.length, k = k, what = "split: drawn by the curve" }); }
                     if (kv.Key == T && back > 0.1f && yM > 1) AddMark(new PaintMark { style = MkOff, edge = T.index, s0 = tA ? 0f : T.length - back, s1 = tA ? back : T.length, k = kM, what = "split: drawn by the curve" });
                     AddMark(new PaintMark { style = MkGlyph, edge = kv.Key.index, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = kv.Value, bps = uq.ToArray(), side = 0, zone = SpSplitZone, what = "split: the half's yellow line", yellow = true });
                 }
