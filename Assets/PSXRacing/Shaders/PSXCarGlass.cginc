@@ -43,7 +43,7 @@ float _PSXGlsDark;
 float _PSXGlsThin;
 // DAMAGE-1224 (DamageGlass.ByTouch, LAB "crashbody"): 1 = thin, uneven lines that show where the light catches them, and
 // a windscreen state of 0.5 = cracked from its EDGE: one or two long cracks out of a corner, no star, nothing struck it
-float _PSXGlsEdge;
+// _PSXGlsEdge: PSXCarDamage.cginc
 
 // The same, repeating every per cells along x (round a wheel: no seam where the angle wraps).
 float GlsN2P(float2 p, float per)
@@ -82,6 +82,21 @@ float GlsCut(float d, float w, float px)
     w *= 0.4;
     float hw = max(w, px) * 0.5;
     return (1.0 - smoothstep(hw * 0.5, hw + px * 0.6, abs(d))) * clamp(w / max(px, 1e-5), 0.22, 1.0);
+}
+
+// A BROKEN LENS (DAMAGE-1224): one or two pieces of it are gone and the dark housing shows, the rest stands there in its own
+// color, bright along the broken edge, with a few fine cracks (a net of grey lines all over it was a giraffe's coat).
+float3 GlsLens(float3 lensC, float2 q, float seed, float front, float px, out float gone)
+{
+    float2 lc = GlsCells(q * 24.0 + seed * 3.0);
+    float v = GlsN2(q * 8.5 + float2(seed * 13.0, seed * 7.0)) + (lc.y - 0.5) * 0.34;
+    float w = max(0.006, px * 6.0);
+    gone = 1.0 - smoothstep(-w, w, v - 0.56);
+    float rim = saturate(1.0 - abs(v - 0.56) / 0.030) * (1.0 - gone) * saturate(0.004 / max(px, 1e-5));
+    float crack = GlsCut(lc.x / 48.0, 0.0022, px) * step(0.45, lc.y);
+    float3 c = lensC * (1.0 - 0.45 * crack) + rim * (lensC * 0.9 + 0.10);
+    float3 housing = 0.05 + (front > 0.5 ? 0.16 * GlsN2(q * 20.0) : lensC * 0.10);
+    return lerp(c, housing, gone);
 }
 
 // CRACKED FROM ITS EDGE: q from the pane's corner, to = which way the middle lies, dn = 1 from an upper corner. One long
@@ -263,12 +278,22 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
                 float2 lq = float2(m.x, m.y);
                 float lpx = max(length(float2(dot(dbx, _PSXDmgR.xyz), dot(dbx, _PSXDmgU.xyz))),
                                 length(float2(dot(dby, _PSXDmgR.xyz), dot(dby, _PSXDmgU.xyz))));
+                UNITY_BRANCH
+                if (_PSXGlsEdge > 0.5)
+                {
+                    float out1;
+                    albedo = lerp(albedo, GlsLens(albedo, lq, _PSXDmgB.w + (m.x < 0.0 ? 0.37 : 0.0), step(0.0, m.z), lpx, out1), lens);
+                    flat = lens * lerp(0.25, 1.0, out1);
+                }
+                else
+                {
                 float2 lc = GlsCells(lq * 36.0 + _PSXDmgB.w * 3.0);
                 float gone = step(lc.y, 0.42);
                 float3 shard = lerp(albedo * 1.6 + 0.04, float3(0.03, 0.03, 0.035), gone);
                 shard = lerp(shard, float3(0.70, 0.72, 0.74), GlsLine(lc.x / 72.0, 0.002, lpx) * 0.8);
                 albedo = lerp(albedo, shard, lens);
                 flat = lens * lerp(0.35, 1.0, gone);
+                }
             }
         }
     }

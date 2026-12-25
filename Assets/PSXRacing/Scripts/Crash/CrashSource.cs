@@ -1011,8 +1011,8 @@ namespace PSXRacing
                 if (m == 0) continue;
                 for (int i = 0; i < n; i++)
                 {
-                    int a = s.foldA[i], b = s.foldB[i], pa = s.part[a] == 3 ? 1 : s.part[a];
-                    if (pa != kind || (s.part[b] == 4) != (kind == 4)) continue;
+                    int a = s.foldA[i], b = s.foldB[i], pa = f.Kind(s.part[a] == 3 ? 1 : s.part[a], X[a]);
+                    if (pa != kind || (f.Kind(s.part[b], X[b]) == 4) != (kind == 4)) continue;
                     float la = lay[a], lb = lay[b];
                     if (float.IsNaN(la)) { la = lay[a] = f.Lay(X[a], kind); snapTo[a] = -1; snapT[a] = 1f; }
                     if (float.IsNaN(lb)) { lb = lay[b] = f.Lay(X[b], kind); snapTo[b] = -1; snapT[b] = 1f; }
@@ -1090,7 +1090,7 @@ namespace PSXRacing
                 if (F[k].ends || F[k].roof)
                 {
                     // this car's own lid: from its first metal to the foot of the window over it
-                    float foot = float.MaxValue, top = -10f, axle = 0f;
+                    float foot = float.MaxValue, top = -10f, axle = 0f, deck = 0f; int decks = 0;
                     foreach (var q in wheels) if (q.c.z * F[k].D.z < 0f) axle = Vector3.Dot(q.c - F[k].P, F[k].D) - F[k].s0;
                     for (int i = 0; i < xs; i++)
                     {
@@ -1098,7 +1098,18 @@ namespace PSXRacing
                         if (XS[i].y > top) top = XS[i].y;
                         if (F[k].roof || skin.calm[i] < 0.5f || XS[i].z * F[k].D.z > 0f || skin.wnrm[i].y > 0.93f || skin.wnrm[i].y < 0.2f) continue;
                         float d = Vector3.Dot(XS[i] - F[k].P, F[k].D) - F[k].s0;
+                        if (F[k].tail && d < 0.35f) continue;      // (the tail lamps are glass as well)
                         if (d < foot) foot = d;
+                    }
+                    if (F[k].tail)
+                    {
+                        for (int i = 0; i < xs; i++)
+                        {
+                            if (skin.stiff[skin.wcomp[i]] || Mathf.Abs(XS[i].x) > 0.40f || skin.wnrm[i].y < 0.8f || skin.calm[i] >= 0.5f) continue;
+                            float d = Vector3.Dot(XS[i] - F[k].P, F[k].D) - F[k].s0;
+                            if (d > 0.05f && d < (foot < 3f ? foot : 0.75f) - 0.05f && XS[i].y > top - 0.50f) { deck += XS[i].y; decks++; }
+                        }
+                        F[k].deck = decks > 0 ? deck / decks : top - 0.35f;
                     }
                     F[k].Fit(foot < 3f ? foot : F[k].D.z < 0f ? 1.2f : 0.75f, top, top - 0.335f * Mathf.Max(0.8f, skin.bounds.max.y), axle);
                 }
@@ -1161,7 +1172,7 @@ namespace PSXRacing
                     {
                         Vector3 was = m;
                         if (F[k].ends) F[k].tip = float.IsNaN(s.tipZ[i]) ? -10f : F[k].Lay(toBox.MultiplyPoint3x4(new Vector3(s.wpos[i].x, s.wpos[i].y, s.tipZ[i])));
-                        F[k].Push(X[i], n, own, still, ref m, ref w, s.part[i]);
+                        F[k].Push(X[i], n, own, still, ref m, ref w, F[k].Kind(s.part[i], X[i]));
                         if (F[k].ends || F[k].roof) { if (hard >= 0f && F[k].line > hard) { hard = F[k].line; } if (F[k].ends && F[k].line >= foldW) { foldW = F[k].line; bool on = F[k].line > 0.3f; sAt[i] = on ? F[k].lineS : F[k].sat; foldAt[i] = on ? F[k].lineS : float.NaN; } }
                         else if (m != was) hard = -1f;
                     }

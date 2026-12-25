@@ -14,6 +14,7 @@
 #define PSX_CAR_DAMAGE_INCLUDED
 
 float _PSXDmgOn;
+float _PSXGlsEdge;   // DAMAGE-1224, the row "crashbody": what a car's glass and lamps look like broken (PSXCarGlass.cginc)
 float _PSXGlsOn;   // damage round 2 (PSXCarGlass.cginc): 1 = the panes and the lenses break there, not here
 // DAMAGE ROUND 3 (owner, 11-17: "The wavy lines when glass breaks also appear on the car body. I don't
 // like them, but otherwise the deformation and cracked glass looks decent"). The wavy lines were two
@@ -179,7 +180,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
         float dead = c.z > 0.0 ? (c.x < 0.0 ? _PSXLampOut.x : _PSXLampOut.y)
                                : (c.x < 0.0 ? _PSXLampOut.z : _PSXLampOut.w);
         alive = 1.0 - dead;
-        if (dead > 0.0)
+        if (dead > 0.0 && _PSXGlsEdge * _PSXGlsOn < 0.5)      // (else its shards keep their own color, PSXCarGlass2)
         {
             float4 m = tex2D(_LightMask, uv);
             float lens = saturate(max(max(m.r, m.g), max(m.b, m.a)) * 2.5);

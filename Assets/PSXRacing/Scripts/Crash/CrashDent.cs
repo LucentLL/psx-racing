@@ -46,6 +46,16 @@ namespace PSXRacing
         public bool groove;
         /// <summary>A nose or tail hit (<see cref="Fold"/>) and a car on its roof (<see cref="Lean"/>).</summary>
         public bool ends, roof;
+        /// <summary>Struck from behind: the sheet that folds is the trunk's lid, whatever this car's mesh says of its bonnet.</summary>
+        public bool tail;
+        /// <summary>...how high that lid lies (box frame).</summary>
+        public float deck;
+        /// <summary>The kind of skin a place counts as in this blow (<see cref="CrashSource.part"/>).</summary>
+        public int Kind(int part, Vector3 x) => !tail ? part : TrunkLid(x) > 0.3f ? 0 : 2;
+        /// <summary>By PLACE, not by which way a face looks (that jumps from corner to corner, and the lid was crumpled paper): 1 on
+        /// the lid between the feet of a wing, 0 beside it and a hand below its edge: the lid stands up off the panel with the
+        /// lamps, which are hard plastic and do not stretch.</summary>
+        float TrunkLid(Vector3 x) => (1f - Mathf.Clamp01((Mathf.Abs(x.x) - 0.50f) / 0.16f)) * Mathf.Clamp01((x.y - deck + 0.10f) / 0.09f);
         /// <summary>Whether the point just pushed lies on a fold line (0..1).</summary>
         public float line;
         /// <summary>...how far behind the first metal it lies, and that line.</summary>
@@ -54,6 +64,8 @@ namespace PSXRacing
         // how far the car is shortened at the first, the middle and the last of it
         float sE, s1, sV, s2, sK, sH, hE, h1, hV, h2, dE, dK, sL, slantF, slantR, sB, hB, hL;
         float topY, beltY;
+        // a struck tail: how far one end of its bumper hangs, how much further the middle goes in than the ends
+        float sag, bow;
 
         public const float ReachPerDepth = 2.4f;
         /// <summary>One fold, metres of panel (rest shape): bonnets and wings buckle a hand or two apart.</summary>
@@ -77,6 +89,7 @@ namespace PSXRacing
             if (k.kind == 2) { f.groove = true; f.fold = 0f; f.fa = 0.22f; f.fb = 0.10f; f.wear = Mathf.Lerp(0.52f, 1f, (k.depth - DentRules.GrazeDepth) / 0.010f); }
             f.ends = Mathf.Abs(f.D.z) > 0.7f && k.kind == 0;
             f.roof = f.D.y < -0.7f && k.kind == 0;
+            f.tail = f.ends && f.D.z > 0f;
             f.Fit(f.D.z < 0f ? 1.20f : 0.75f, 0.55f, 0.10f);
             return f;
         }
@@ -93,13 +106,18 @@ namespace PSXRacing
         {
             topY = top; beltY = belt;
             sH = Mathf.Clamp(lid, 0.25f, 1.5f);
-            float q = sH / 1.2f, one = Smooth(0.25f, 0.37f, d); two = Smooth(0.42f, 0.52f, d);
+            // (a trunk's lid is thin and has nothing behind it: it buckles in a hit from behind at half the depth, 12-25: a car
+            // struck at 40 mph stood there with a straight tail)
+            float hit = tail ? 2.3f * d : d;
+            float q = sH / 1.2f, one = Smooth(0.25f, 0.37f, hit); two = Smooth(0.42f, 0.52f, hit);
+            if (tail) q = Mathf.Max(q, 0.62f);
             sE = 0.22f * q; s2 = Mathf.Lerp(0.64f, 0.88f, two) * q;
             s1 = 0.36f * s2; sV = 0.68f * s2;
             sL = Mathf.Max(sH, 2.2f * d); sK = Mathf.Lerp(s2, sV, two) * sL / sH;
             dE = d - Mathf.Min(0.75f * sE, 0.55f * d); dK = 0.36f * dE;
-            hE = 0.050f * q * Mathf.Clamp01((d - 0.05f) / 0.15f);
-            h2 = Mathf.Lerp(0.155f, 0.175f, two) * q * one;
+            hE = 0.050f * q * Mathf.Clamp01((hit - 0.05f) / 0.15f);
+            h2 = Mathf.Lerp(0.155f, 0.175f, two) * q * one * (tail ? 1.4f : 1f);
+            sag = tail ? 0.045f * one + 0.030f * two : 0f; bow = tail ? Mathf.Min(0.5f * d, 0.10f) * one : 0f;
             h1 = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.36f), 0.145f * q, two); hV = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.68f), 0.035f * q, two);
             sB = Mathf.Clamp(axle > 0f ? axle - 0.05f : 0.62f * sH, 0.35f, sH - 0.15f);
             hB = 0.050f * two; hL = 0.035f * Mathf.Clamp01((d - 0.12f) / 0.30f);
@@ -180,8 +198,9 @@ namespace PSXRacing
             // the lid is one stiff sheet: it folds over its whole width, and away beside what struck it
             // (part 1: this IS the bonnet, to its own cut line; 2: it is not, and does not rise with it. 0: a car whose line nobody knows)
             float beside = 1f - Mathf.Clamp01((Mathf.Abs(u) - a) / 0.55f), ax = Mathf.Abs(x.x), lid = 0f, wing = 0f, edge = 0f;
+            if (skin && tail) lid = beside * TrunkLid(x) * (1f - calm);
             if (skin && (part & 1) != 0) lid = beside * Smooth(0.10f, 0.35f, Mathf.Abs(n.y));
-            else if (skin && part == 2)
+            else if (skin && (part == 2 || tail))
             {
                 // (the buckle takes the turned-in edge of the arch along, whichever way that looks)
                 edge = beside * Smooth(0.60f, 0.68f, ax) * (1f - calm);
@@ -205,6 +224,8 @@ namespace PSXRacing
                 float rib = 0.5f + 0.5f * (0.6f * Tri(v * 1.5f + u * 0.25f + seed) + 0.4f * Tri(u * 0.8f - v * 0.7f + seed * 1.7f));
                 full -= Mathf.Min(0.18f * full, cover ? 0.006f : (part & 1) != 0 ? 0.008f : 0.011f) * (1f - rib) * nd * nd * (1f - calm);
             }
+            // (a tail's bumper is held by two short horns: between them it goes in further, and the chaser sees it from above)
+            if (bow > 0f) full += bow * w * Mathf.Max(0f, 1f - ax * ax / 0.62f) * (1f - Mathf.Clamp01(s / sK));
             // (behind the skin the two rails hold the ends of the crash bar and its middle goes further, the radiator with it: it bows)
             if (inner && d > 0.12f) full += Mathf.Min(0.95f * (d - 0.12f), 0.16f) * w * Mathf.Max(0f, 1f - ax * ax / 0.40f) * (1f - Mathf.Clamp01((s - sK) / (sL - sK)));
             float had = Mathf.Max(0f, Vector3.Dot(disp, D)), add = Mathf.Max(0f, full - had);
@@ -231,6 +252,12 @@ namespace PSXRacing
                 float flat = Smooth(s1 - 0.12f, s1 + 0.02f, tip) * two;
                 if (flat > 0f) high = Mathf.Lerp(high, hV - 0.25f * (h1 - hV) * (sV - on) / (sV - s1), 0.9f * flat);
             }
+            if (sag > 0f && !inner)
+            {
+                // one end of the bumper knocked off its clips: its lines slant
+                float sd = Noise(seed * 7.7f, 0.5f, 5f) > 0.5f ? 1f : -1f;
+                disp.y -= sag * w * Mathf.Clamp01((deck - 0.30f - x.y) / 0.07f) * Mathf.Clamp01((x.x * sd + 0.45f) / 1.1f) * (1f - Mathf.Clamp01(s / (0.75f * sB)));
+            }
             if (lid > 0f) { float up = high * lid, have = Mathf.Max(0f, disp.y); if (up > have) disp.y += up - have; }
             if (wing > 0f || edge > 0f)
             {
@@ -240,7 +267,7 @@ namespace PSXRacing
                     // pushed back with the nose, a little out beside the lamp; a hard hit buckles it over the wheel
                     float bump = hB * Mathf.Max(0f, 1f - Mathf.Abs(on - sB) / 0.24f);
                     o = (hL * (1f - Mathf.Clamp01(on / (0.55f * sH))) * wing + bump * edge) * w;
-                    float up = 0.6f * bump * edge * w, got = Mathf.Max(0f, disp.y);
+                    float up = tail ? 0f : 0.6f * bump * edge * w, got = Mathf.Max(0f, disp.y);      // (not at the tail: its lamps sit there)
                     if (up > got) disp.y += up - got;
                 }
                 else o = 0.32f * high * wing * w;      // (the wings give along the same lines, out past the wheel)
