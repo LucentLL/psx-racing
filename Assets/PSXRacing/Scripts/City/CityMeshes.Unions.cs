@@ -1600,7 +1600,10 @@ namespace PSXRacing.City
                 if (!stand) continue;
                 ConCtx(deck ? "union-median-deck" : run.pair < 0 ? "union-median-ground-twin" : "union-median-ground", e.index, side, -1, deck);
                 if (deck && (uEnd[k] < 1f || uEnd[k + 1] < 1f))
+                {
+                    if (isle && DjLands(map, e, run, uS[k] - run.s0 < run.s1 - uS[k + 1] ? 0 : 1)) continue;   // (MEDIANS-144) the median runs on over the ground there: nothing to guard
                     EmitUnionLegs(uA[k], uB[k], uA[k + 1], uB[k + 1], uEnd[k], uEnd[k + 1], uV[k], uV[k + 1]);
+                }
                 else if (shape == DeckPairs.Median.Barrier)
                 {
                     bool inV0 = uLeg0[k] < 1f || uLeg0[k + 1] < 1f, inV1 = uLeg1[k] < 1f || uLeg1[k + 1] < 1f;

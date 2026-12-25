@@ -419,7 +419,7 @@ namespace PSXRacing.City
             tw = null; sTw = 0f; D = 42f; msSegs2.Clear(); var Q = P + N * D; map.EdgeSegsInRect(Vector2.Min(P, Q) - Vector2.one, Vector2.Max(P, Q) + Vector2.one, msSegs2);
             foreach (int pk in msSegs2)
             {
-                var o = map.edges[pk >> 12]; var oc = msOf[o.index]; if (oc == null || o.name != e.name) continue; int k = pk & 0xFFF; if (k + 1 >= o.pts.Length) continue; if (oc == c && (c.loop || Mathf.Abs(msAt[o.index] + o.s[k] - S) < MsSelfM)) continue;
+                var o = map.edges[pk >> 12]; var oc = msOf[o.index]; if (oc == null || (o.name != e.name && !DjOneStreet(o, e))) continue; int k = pk & 0xFFF; if (k + 1 >= o.pts.Length) continue; if (oc == c && (c.loop || Mathf.Abs(msAt[o.index] + o.s[k] - S) < MsSelfM)) continue;
                 Vector2 a = o.pts[k], d = o.pts[k + 1] - a; float den = N.x * d.y - N.y * d.x; if (Mathf.Abs(den) < 1e-6f) continue; var ap = a - P; float r = (ap.x * d.y - ap.y * d.x) / den, u = (ap.x * N.y - ap.y * N.x) / den;
                 if (r < 0.3f || r >= D || u < -1e-3f || u > 1.001f || Vector2.Dot(d.normalized, T) > -0.6f) continue; D = r; tw = o; sTw = o.s[k] + (o.s[k + 1] - o.s[k]) * Mathf.Clamp01(u);
             }
