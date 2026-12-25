@@ -18,7 +18,7 @@ namespace PSXRacing.EditorTools
             foreach (var d in dir.Split(';')) if (File.Exists(CityTileCache.PathOf(d, tx, tz))) { dir = d; goto Found; } return null; Found: var a = CityTileCache.Apply(CityTileCache.Read(dir, tx, tz, false)); if (a == null) return null; var o = a.origin; var V = new List<Vector3>(); var I = new List<int>(); var K = new List<byte>(); var S = new List<byte>(); byte k = 0;
             foreach (var m in new[] { a.ground, a.roads, a.kerbs, a.barriers, a.banks })
             {
-                if (m != null) { int b = V.Count; foreach (var p in m.vertices) V.Add(p + o); for (int s = 0; s < m.subMeshCount; s++) { var ix = m.GetTriangles(s); for (int i = 0; i + 2 < ix.Length; i += 3) { Vector3 p = V[b + ix[i]], q = V[b + ix[i + 1]], r = V[b + ix[i + 2]]; if (Vector3.Cross(q - p, r - p).normalized.y < 0.2f) continue; I.Add(b + ix[i]); I.Add(b + ix[i + 1]); I.Add(b + ix[i + 2]); K.Add(k); S.Add((byte)s); } } }
+                if (m != null) { var sl = k == 0 ? a.groundSlots : k == 1 ? a.roadSlots : null; int b = V.Count; foreach (var p in m.vertices) V.Add(p + o); for (int s = 0; s < m.subMeshCount; s++) { var ix = m.GetTriangles(s); for (int i = 0; i + 2 < ix.Length; i += 3) { Vector3 p = V[b + ix[i]], q = V[b + ix[i + 1]], r = V[b + ix[i + 2]]; if (Vector3.Cross(q - p, r - p).normalized.y < 0.2f) continue; I.Add(b + ix[i]); I.Add(b + ix[i + 1]); I.Add(b + ix[i + 2]); K.Add(k); S.Add((byte)Mathf.Min(255, sl != null && s < sl.Length ? (int)sl[s] : 255)); } } }
                 k++;
             }
             foreach (var m in new[] { a.ground, a.roads, a.barriers, a.kerbs, a.water, a.banks, a.buildings, a.buildingCollider, a.lampPosts }) if (m != null) UnityEngine.Object.DestroyImmediate(m);
@@ -45,10 +45,10 @@ namespace PSXRacing.EditorTools
                 if (part != null) { var q = part.Split('/'); int k = int.Parse(q[0], inv), m = int.Parse(q[1], inv); Q.RemoveAll(n => ((Mathf.FloorToInt(map.nodes[n].y / T) + 4096) / 4) % m != k); }
                 Q.Sort((a, b) => { var A = map.nodes[a]; var B = map.nodes[b]; int az = Mathf.FloorToInt(A.y / T), bz = Mathf.FloorToInt(B.y / T); return az != bz ? az.CompareTo(bz) : A.x != B.x ? A.x.CompareTo(B.x) : a.CompareTo(b); });
                 var cache = new Dictionary<long, HrTile>(); HrTile TileAt(int tx, int tz) { long key = ((long)tx << 32) ^ (uint)tz; if (!cache.TryGetValue(key, out var t)) cache[key] = t = HrRead(tiles, tx, tz); return t; }
-                var top = new float[N * N]; var kind = new byte[N * N]; var sub = new byte[N * N]; var seen = new byte[N * N]; var st = new int[N * N]; var told = new HashSet<long>(); var segs = new HashSet<int>(); int holes = 0, done = 0, rowNow = int.MinValue; double area = 0; var C = new List<int>(); var parts = new int[32];
+                var top = new float[N * N]; var kind = new byte[N * N]; var sub = new byte[N * N]; var seen = new byte[N * N]; var st = new int[N * N]; var told = new HashSet<long>(); var segs = new HashSet<int>(); int holes = 0, done = 0, rowNow = int.MinValue; double area = 0; var C = new List<int>(); var parts = new int[256];
                 using (var w = new StreamWriter(Path.Combine(dir, $"real_{tag}{(part != null ? "_" + part.Replace("/", "of") : "")}.tsv")))
                 {
-                    w.NewLine = "\n"; w.WriteLine("m2\tx\tz\tmiddle_over_road_m\tlowest_m\thighest_m\tpart\tlong_m\tnode\tsignal\tfrom_node_m\tedge\tcls\tfrom_line_m\tname");
+                    w.NewLine = "\n"; w.WriteLine("m2\tx\tz\tmiddle_over_road_m\tlowest_m\thighest_m\tpart\tlot_rim\tlong_m\tnode\tsignal\tfrom_node_m\tedge\tcls\tfrom_line_m\tname");
                     foreach (int n in Q)
                     {
                         var c = map.nodes[n]; var ec = map.edges[map.nodeEdges[n][0]]; float yc = ec.YAt(ec.a == n ? 0f : ec.length), x0 = c.x - half, z0 = c.y - half; int rz = Mathf.FloorToInt(c.y / T);
@@ -66,11 +66,11 @@ namespace PSXRacing.EditorTools
                         }
                         for (int s0 = 0; s0 < N * N; s0++)
                         {
-                            if (kind[s0] != 0 || seen[s0] != 0) continue; int sp = 0; st[sp++] = s0; seen[s0] = 1; C.Clear(); bool rim = false; int mi = N, mj = N, xi = 0, xj = 0; double sx = 0, sz = 0, sy = 0; float lo = 1e9f, hi = -1e9f; int nr = 0; Array.Clear(parts, 0, 32);
+                            if (kind[s0] != 0 || seen[s0] != 0) continue; int sp = 0; st[sp++] = s0; seen[s0] = 1; C.Clear(); bool rim = false; int mi = N, mj = N, xi = 0, xj = 0; double sx = 0, sz = 0, sy = 0; float lo = 1e9f, hi = -1e9f; int nr = 0; Array.Clear(parts, 0, 256); int lotRim = 0;
                             while (sp > 0)
                             {
-                                int q = st[--sp], i = q % N, j = q / N; C.Add(q); sx += i; sz += j; mi = Math.Min(mi, i); mj = Math.Min(mj, j); xi = Math.Max(xi, i); xj = Math.Max(xj, j); parts[Math.Min(31, (int)sub[q])]++; if (i == 0 || j == 0 || i == N - 1 || j == N - 1) rim = true;
-                                for (int d = 0; d < 4; d++) { int ni = i + (d == 0 ? 1 : d == 1 ? -1 : 0), nj = j + (d == 2 ? 1 : d == 3 ? -1 : 0); if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue; int m = nj * N + ni; if (kind[m] == 0) { if (seen[m] == 0) { seen[m] = 1; st[sp++] = m; } } else if (kind[m] == 1) { sy += top[m]; nr++; lo = Mathf.Min(lo, top[q] - top[m]); hi = Mathf.Max(hi, top[q] - top[m]); } }
+                                int q = st[--sp], i = q % N, j = q / N; C.Add(q); sx += i; sz += j; mi = Math.Min(mi, i); mj = Math.Min(mj, j); xi = Math.Max(xi, i); xj = Math.Max(xj, j); parts[sub[q]]++; if (i == 0 || j == 0 || i == N - 1 || j == N - 1) rim = true;
+                                for (int d = 0; d < 4; d++) { int ni = i + (d == 0 ? 1 : d == 1 ? -1 : 0), nj = j + (d == 2 ? 1 : d == 3 ? -1 : 0); if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue; int m = nj * N + ni; if (kind[m] == 0) { if (seen[m] == 0) { seen[m] = 1; st[sp++] = m; } } else if (kind[m] == 1) { sy += top[m]; nr++; if (sub[m] == (int)CityMeshes.Slot.Pavement) lotRim++; lo = Mathf.Min(lo, top[q] - top[m]); hi = Mathf.Max(hi, top[q] - top[m]); } }
                             }
                             float m2 = C.Count * cell * cell; if (rim || m2 < 0.25f || nr < 4) continue;
                             // the middle of the piece (the upper half of its cells by height, a kerb's foot lies at the asphalt) against the asphalt nearest to it
@@ -79,8 +79,8 @@ namespace PSXRacing.EditorTools
                             bool dup = false; for (int i = -1; i <= 1 && !dup; i++) for (int j = -1; j <= 1; j++) if (told.Contains(((long)(Mathf.RoundToInt(px) + i) << 32) ^ (uint)(Mathf.RoundToInt(pz) + j))) { dup = true; break; } if (dup) continue; told.Add(((long)Mathf.RoundToInt(px) << 32) ^ (uint)Mathf.RoundToInt(pz));
                             int best = -1; float bd = 1e9f; segs.Clear(); map.EdgeSegsNear(new Vector2(px - 20f, pz - 20f), new Vector2(px + 20f, pz + 20f), segs); var hp = new Vector2(px, pz);
                             foreach (int pk in segs) { int ei = pk >> 12, k0 = pk & 0xFFF; var pp = map.edges[ei].pts; if (k0 + 1 >= pp.Length) continue; Vector2 pa = pp[k0], pd = pp[k0 + 1] - pa; float dd = (hp - pa - pd * Mathf.Clamp01(Vector2.Dot(hp - pa, pd) / Mathf.Max(1e-6f, pd.sqrMagnitude))).magnitude; if (dd < bd) { bd = dd; best = ei; } }
-                            int pt = 0; for (int i = 1; i < 32; i++) if (parts[i] > parts[pt]) pt = i; holes++; area += m2;
-                            w.WriteLine(string.Format(inv, "{0:0.0}\t{1:0.0}\t{2:0.0}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6}\t{7:0.0}\t{8}\t{9}\t{10:0}\t{11}\t{12}\t{13:0.0}\t{14}", m2, px, pz, over, lo, hi, pt, Mathf.Max(xi - mi + 1, xj - mj + 1) * cell, n, sig.Contains(n) ? 1 : 0, (hp - c).magnitude, best, best >= 0 ? map.edges[best].cls : -1, bd, best >= 0 ? map.edges[best].name : "-"));
+                            int pt = 0; for (int i = 1; i < 256; i++) if (parts[i] > parts[pt]) pt = i; holes++; area += m2;
+                            w.WriteLine(string.Format(inv, "{0:0.0}\t{1:0.0}\t{2:0.0}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6}\t{15:0.00}\t{7:0.0}\t{8}\t{9}\t{10:0}\t{11}\t{12}\t{13:0.0}\t{14}", m2, px, pz, over, lo, hi, pt, Mathf.Max(xi - mi + 1, xj - mj + 1) * cell, n, sig.Contains(n) ? 1 : 0, (hp - c).magnitude, best, best >= 0 ? map.edges[best].cls : -1, bd, best >= 0 ? map.edges[best].name : "-", lotRim / (float)nr));
                         }
                         done++; if (done % 200 == 0) { w.Flush(); Debug.Log($"[holes] {done} of {Q.Count} junctions, {holes} pieces, {clock.Elapsed.TotalSeconds:0} s"); }
                     }

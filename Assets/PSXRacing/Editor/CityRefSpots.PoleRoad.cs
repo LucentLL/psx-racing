@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using PSXRacing.City;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>(MEDIANS-1225) THE GUARD: no solid post stands in the open road. Reads FINISHED tiles (the files a build ships), takes the foot of everything thin that carries a collider - signal
+    /// poles and pedestals, sign posts, utility poles, street lamps that do not break away, bridge columns - and asks what a car would meet there: drawn asphalt at the foot's height with no kerb,
+    /// walk, island or wall on it. depth_m: how far from the foot the nearest place is that is not open road (16 ways, 10 cm steps).
+    /// PSX_PR_TILES (folders with ; between, the first that has the tile), PSX_PR_DIR, PSX_PR_TAG, PSX_PR_PLACES=x,z;x,z (only the tiles round these), PSX_PR_MIN (0.15 m: what is written) -> poles_TAG.tsv.
+    /// Exit 3 when a post stands deeper than PSX_PR_MAX (0.6 m) in the road.</summary>
+    public static partial class CityRefSpots
+    {
+        sealed class PrPost { public string kind; public Vector3 foot; public float top, half; }
+        sealed class PrTile { public Vector3[] v; public int[] t; public byte[] k; public Dictionary<int, List<int>> at = new Dictionary<int, List<int>>(); public List<PrPost> posts = new List<PrPost>(); public Vector3 o; }
+        const float PrCell = 8f;
+        static PrTile PrRead(string dirs, int tx, int tz)
+        {
+            string dir = null; foreach (var d in dirs.Split(';')) if (File.Exists(CityTileCache.PathOf(d, tx, tz))) { dir = d; break; } if (dir == null) return null;
+            var dec = CityTileCache.Read(dir, tx, tz, true); var ta = dec.trees; var a = CityTileCache.Apply(dec); if (a == null) return null; var R = new PrTile { o = a.origin }; var o = a.origin; var V = new List<Vector3>(); var I = new List<int>(); var K = new List<byte>(); byte k = 0;
+            foreach (var m in new[] { a.roads, a.ground, a.kerbs, a.barriers, a.banks })
+            {
+                if (m != null) { int b = V.Count; foreach (var p in m.vertices) V.Add(p + o); for (int s = 0; s < m.subMeshCount; s++) { var ix = m.GetTriangles(s); for (int i = 0; i + 2 < ix.Length; i += 3) { Vector3 p = V[b + ix[i]], q = V[b + ix[i + 1]], r = V[b + ix[i + 2]]; if (Vector3.Cross(q - p, r - p).normalized.y < 0.2f) continue; I.Add(b + ix[i]); I.Add(b + ix[i + 1]); I.Add(b + ix[i + 2]); K.Add(k); } } }
+                k++;
+            }
+            foreach (var m in new[] { a.ground, a.roads, a.barriers, a.kerbs, a.water, a.banks, a.buildings, a.buildingCollider, a.lampPosts }) if (m != null) UnityEngine.Object.DestroyImmediate(m);
+            R.v = V.ToArray(); R.t = I.ToArray(); R.k = K.ToArray();
+            for (int f = 0, i = 0; i + 2 < R.t.Length; i += 3, f++)
+            {
+                Vector3 p = R.v[R.t[i]], q = R.v[R.t[i + 1]], r = R.v[R.t[i + 2]]; int x0 = Mathf.FloorToInt((Mathf.Min(p.x, Mathf.Min(q.x, r.x)) - o.x) / PrCell), x1 = Mathf.FloorToInt((Mathf.Max(p.x, Mathf.Max(q.x, r.x)) - o.x) / PrCell), z0 = Mathf.FloorToInt((Mathf.Min(p.z, Mathf.Min(q.z, r.z)) - o.z) / PrCell), z1 = Mathf.FloorToInt((Mathf.Max(p.z, Mathf.Max(q.z, r.z)) - o.z) / PrCell);
+                for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) { int key = (x + 512) * 4096 + z + 512; if (!R.at.TryGetValue(key, out var l)) R.at[key] = l = new List<int>(); l.Add(f); }
+            }
+            void Post(string kind, Vector3 foot, float top, float half) => R.posts.Add(new PrPost { kind = kind, foot = foot, top = top, half = half });
+            foreach (var l in a.lamps) if (!l.breakaway) Post("street lamp", l.foot + o, l.foot.y + o.y + l.height, 0.13f);
+            foreach (var b in a.solids) { float w = b.round ? 2f * b.radius : Mathf.Max(b.size.x, b.size.z); if (w > 2.6f || b.size.y < 1f) continue; Post(b.round ? "column" : "block", b.center + o - Vector3.up * (0.5f * b.size.y), b.center.y + o.y + 0.5f * b.size.y, 0.5f * w); }
+            var tt = ta != null ? CityTileCache.MakeTrees(ta) : null;
+            if (tt != null)
+            {
+                var sg = tt.signals; if (sg != null) { for (int i = 0; i < sg.poles.Count; i++) Post(sg.postPoles.Contains(i) ? "signal pedestal" : "signal pole", sg.poles[i].foot, sg.poles[i].top, sg.postPoles.Contains(i) ? 0.17f : 0.18f); foreach (var m in new[] { sg.mesh, sg.lamps, sg.halos }) if (m != null) UnityEngine.Object.DestroyImmediate(m); }
+                if (tt.signs != null) { foreach (var p in tt.signs.posts) if (Mathf.Max(p.size.x, p.size.z) < 2.6f) Post("sign post", p.centre - Vector3.up * (0.5f * p.size.y), p.centre.y + 0.5f * p.size.y, 0.5f * Mathf.Max(p.size.x, p.size.z)); foreach (var m in new[] { tt.signs.mesh, tt.signs.guideMesh }) if (m != null) UnityEngine.Object.DestroyImmediate(m); }
+                if (tt.poles != null) { foreach (var p in tt.poles.poles) { var (c, s) = CityPoles.ColliderOf(p); Post("utility pole", c - Vector3.up * (0.5f * s.y), c.y + 0.5f * s.y, 0.5f * s.x); } if (tt.poles.mesh != null) UnityEngine.Object.DestroyImmediate(tt.poles.mesh); }
+            }
+            return R;
+        }
+
+        public static void RunPoleRoad()
+        {
+            var inv = CultureInfo.InvariantCulture; int code = 0; string dir = FcEnv("PSX_PR_DIR") ?? "pr", tag = FcEnv("PSX_PR_TAG") ?? "x", tiles = FcEnv("PSX_PR_TILES"), places = FcEnv("PSX_PR_PLACES"); Directory.CreateDirectory(dir);
+            float least = float.Parse(FcEnv("PSX_PR_MIN") ?? "0.15", inv), most = float.Parse(FcEnv("PSX_PR_MAX") ?? "0.6", inv); var clock = System.Diagnostics.Stopwatch.StartNew(); float T = CityMeshes.TileSize;
+            try
+            {
+                var map = CityMap.Get(); var want = new HashSet<long>(); long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+                if (places != null) foreach (var q in places.Split(';')) { var s = q.Split(','); want.Add(Key(Mathf.FloorToInt(float.Parse(s[0], inv) / T), Mathf.FloorToInt(float.Parse(s[1], inv) / T))); }
+                else foreach (var e in map.edges) if (!e.tunnel) for (float s = 0f; ; s += 40f) { var p = e.PointAt(Mathf.Min(s, e.length)); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) want.Add(Key(Mathf.FloorToInt((p.x + i * 30f) / T), Mathf.FloorToInt((p.y + j * 30f) / T))); if (s >= e.length) break; }
+                // the roads by place (for the names)
+                var by = new Dictionary<long, List<int>>(); for (int ei = 0; ei < map.edges.Length; ei++) { var e = map.edges[ei]; if (e.tunnel) continue; long last = long.MinValue; for (float s = 0f; ; s += 8f) { var p = e.PointAt(Mathf.Min(s, e.length)); long key = Key(Mathf.FloorToInt(p.x / 32f), Mathf.FloorToInt(p.y / 32f)); if (key != last) { if (!by.TryGetValue(key, out var l)) by[key] = l = new List<int>(); if (l.Count == 0 || l[l.Count - 1] != ei) l.Add(ei); last = key; } if (s >= e.length) break; } }
+                var cache = new Dictionary<long, PrTile>(); PrTile At(int x, int z) { long key = Key(x, z); if (!cache.TryGetValue(key, out var t)) cache[key] = t = PrRead(tiles, x, z); return t; }
+                // open road at (x,z) near the height y: the asphalt's height, or NaN where there is none or something a hand's breadth higher lies on it
+                float Open(float x, float z, float y)
+                {
+                    float road = float.NaN, cover = float.MinValue; int tx = Mathf.FloorToInt(x / T), tz = Mathf.FloorToInt(z / T); float fx = x - tx * T, fz = z - tz * T;
+                    for (int i = fx < 24f ? -1 : 0; i <= (fx > T - 24f ? 1 : 0); i++) for (int j = fz < 24f ? -1 : 0; j <= (fz > T - 24f ? 1 : 0); j++)
+                    {
+                        var t = At(tx + i, tz + j); if (t == null || !t.at.TryGetValue((Mathf.FloorToInt((x - t.o.x) / PrCell) + 512) * 4096 + Mathf.FloorToInt((z - t.o.z) / PrCell) + 512, out var l)) continue;
+                        foreach (int f in l)
+                        {
+                            Vector3 a = t.v[t.t[3 * f]], b = t.v[t.t[3 * f + 1]], c = t.v[t.t[3 * f + 2]]; float d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(d) < 1e-7f) continue;
+                            float u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / d, w = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / d; if (u < -1e-4f || w < -1e-4f || u + w > 1.0001f) continue; float h = a.y + u * (b.y - a.y) + w * (c.y - a.y); if (Mathf.Abs(h - y) > 1.7f) continue;
+                            if (t.k[f] == 0) { if (Mathf.Abs(h - y) < 1.1f && (float.IsNaN(road) || h > road)) road = h; } else if (h > cover) cover = h;
+                        }
+                    }
+                    return !float.IsNaN(road) && cover > road + 0.07f ? float.NaN : road;
+                }
+                var L = new List<long>(want); L.Sort((p, q) => { int pz = (int)(uint)(p & 0xffffffffL), qz = (int)(uint)(q & 0xffffffffL), px = (int)(p >> 32), qx = (int)(q >> 32); int c = (pz >> 3).CompareTo(qz >> 3); if (c != 0) return c; c = (px >> 3).CompareTo(qx >> 3); if (c != 0) return c; c = pz.CompareTo(qz); return c != 0 ? c : px.CompareTo(qx); });
+                int posts = 0, inRoad = 0, deep = 0, nt = 0; long block = long.MinValue; var kinds = new SortedDictionary<string, int[]>();
+                using (var w = new StreamWriter(Path.Combine(dir, $"poles_{tag}.tsv")))
+                {
+                    w.NewLine = "\n"; w.WriteLine("depth_m\tkind\tx\tz\troad_y\tfoot_under_road_m\ttop_over_road_m\tedge\tarc_m\tright_of_line_m\twidth_m\toneway\tcls\tfrom_junction_m\tnode\trace_route\tname\ttile");
+                    foreach (long key in L)
+                    {
+                        int tx = (int)(key >> 32), tz = (int)(uint)(key & 0xffffffffL); long bk = Key(tx >> 3, tz >> 3);
+                        if (bk != block) { block = bk; var old = new List<long>(); foreach (var c in cache.Keys) { int cx = (int)(c >> 32), cz = (int)(uint)(c & 0xffffffffL); if (cx < ((tx >> 3) << 3) - 1 || cx > ((tx >> 3) << 3) + 8 || cz < ((tz >> 3) << 3) - 1 || cz > ((tz >> 3) << 3) + 8) old.Add(c); } foreach (long c in old) cache.Remove(c); w.Flush(); if (nt % 640 < 64) Debug.Log($"[PoleRoad] {nt} of {L.Count} tiles, {posts} posts, {inRoad} in the road, {clock.Elapsed.TotalSeconds:0} s"); }
+                        nt++; var t = At(tx, tz); if (t == null) continue;
+                        foreach (var P in t.posts)
+                        {
+                            posts++; if (!kinds.TryGetValue(P.kind, out var kn)) kinds[P.kind] = kn = new int[3]; kn[0]++;
+                            // the asphalt a car would be on when it meets the post: the foot sunk up to a metre in it, half a metre of the post over it
+                            float y = float.NaN; for (float up = 0.3f; up <= Mathf.Min(P.top - P.foot.y, 60f) + 0.3f && float.IsNaN(y); up += P.kind == "column" || P.kind == "block" ? 2f : 100f) y = Open(P.foot.x, P.foot.z, P.foot.y + up); if (float.IsNaN(y) || P.top < y + 0.5f) continue;
+                            float depth = 12f; for (int d = 0; d < 16; d++) { float an = d * Mathf.PI / 8f, cs = Mathf.Cos(an), sn = Mathf.Sin(an); for (float r = 0.1f; r < depth; r += 0.1f) { float h = Open(P.foot.x + r * cs, P.foot.z + r * sn, y); if (float.IsNaN(h)) { depth = r; break; } } }
+                            if (depth < least) continue; inRoad++; kn[1]++; if (depth > most) { deep++; kn[2]++; }
+                            // the road it stands in
+                            int be = -1; float bs = 0f, bl = 0f, bd = 1e9f; var fp = new Vector2(P.foot.x, P.foot.z); int cx0 = Mathf.FloorToInt(fp.x / 32f), cz0 = Mathf.FloorToInt(fp.y / 32f);
+                            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (by.TryGetValue(Key(cx0 + i, cz0 + j), out var el)) foreach (int ei in el) { var e = map.edges[ei]; for (float s = 0f; ; s += 1f) { s = Mathf.Min(s, e.length); var p = e.PointAt(s); float d = (p - fp).magnitude; if (d < bd && Mathf.Abs(e.YAt(s) - y) < 3f) { bd = d; be = ei; bs = s; var tn = e.TangentAt(s); bl = Vector2.Dot(fp - p, new Vector2(tn.y, -tn.x)); } if (s >= e.length) break; } }
+                            var E = be >= 0 ? map.edges[be] : null; float na = E != null ? (map.nodes[E.a] - fp).magnitude : 0f, nb = E != null ? (map.nodes[E.b] - fp).magnitude : 0f;
+                            w.WriteLine(string.Format(inv, "{0:0.0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.00}\t{5:0.00}\t{6:0.0}\t{7}\t{8:0.0}\t{9:0.0}\t{10:0.0}\t{11}\t{12}\t{13:0}\t{14}\t{15}\t{16}\t{17},{18}", depth, P.kind, P.foot.x, P.foot.z, y, y - P.foot.y, P.top - y, be, bs, bl, E != null ? E.width : 0f, E != null && E.oneway ? 1 : 0, E != null ? E.cls : -1, Mathf.Min(na, nb), E == null ? -1 : na < nb ? E.a : E.b, be >= 0 && RaceRunOff.OnRoute(map, be) ? "yes" : "no", E != null ? E.name : "", tx, tz));
+                        }
+                    }
+                }
+                foreach (var q in kinds) Debug.Log($"[PoleRoad] {tag} {q.Key}: {q.Value[0]}, in the road {q.Value[1]}, deeper than {most.ToString("0.0", inv)} m {q.Value[2]}");
+                Debug.Log($"[PoleRoad] {tag}: {nt} tiles, {posts} solid posts, {inRoad} on open asphalt by {least.ToString("0.00", inv)} m or more, {deep} deeper than {most.ToString("0.0", inv)} m; {clock.Elapsed.TotalSeconds:0} s"); if (deep > 0) code = 3;
+            }
+            catch (Exception ex) { Debug.LogError("[PoleRoad] " + ex); code = 1; }
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+    }
+}
