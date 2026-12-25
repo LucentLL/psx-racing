@@ -68,6 +68,8 @@ namespace PSXRacing.EditorTools
         /// <summary>A stand-in cut out of a real pop-up body (tools/carmodels/test/cut_standin.mjs): every panel name, two
         /// lamp states. Its files are made when a test wants them and are not in the repository.</summary>
         public const string CutKey = "test5a_popup";
+        /// <summary>The Type X with its front cover and fenders cut along the gaps it draws (test/cut_typex.mjs); same rules.</summary>
+        public const string NoseKey = "test5b_nose";
 
         /// <summary>Bake the synthetic test cars (batch).</summary>
         public static void BakeTestCars() => BakeTestCars(TestKeys);

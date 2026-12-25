@@ -169,6 +169,10 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 /Assets/PSXRacing/Art/Car/Models/test5a_popup/
 /Assets/PSXRacing/Art/Car/Models/test5a_popup.meta
 /Assets/PSXRacing/Generated/**/test5a_popup*
+/tools/carmodels/test/out/test5b_nose/
+/Assets/PSXRacing/Art/Car/Models/test5b_nose/
+/Assets/PSXRacing/Art/Car/Models/test5b_nose.meta
+/Assets/PSXRacing/Generated/**/test5b_nose*
 
 # The rooms built from the bought environment packs (tools/env-rooms.ps1, Editor/EnvRoomBuilder.cs): their meshes and maps are the pack's.
 /Assets/PSXRacing/EnvRoomsBuilt/

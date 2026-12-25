@@ -47,6 +47,7 @@ namespace PSXRacing
             var t = car.GetComponent<CrashTraffic>();
             if (t == null)
             {
+                CrashShape.Press.Told?.Add($"{Time.time:0.00} s, the saloon's first: impulse {c.impulse.magnitude:0}, gap {c.GetContact(0).separation:0.000}, {c.relativeVelocity.magnitude:0.0} m/s, grazes {CrashShape.Press.Grazes(c)}");
                 // 0.35 m/s of a 1,400 kg car; another car that brushes past at speed, whatever it pushes
                 float j2 = c.impulse.sqrMagnitude;
                 if (j2 < 500f * 500f && (c.rigidbody == null || !CrashShape.Press.Grazes(c))) return;

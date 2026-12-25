@@ -12,6 +12,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { X, Y, Z, unit, read, mix, split, key, write, tris } from './cut_lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const from = path.join(here, '..', 'converted', 'fastback_96_v13');
@@ -20,7 +21,6 @@ fs.mkdirSync(path.join(out, 'textures'), { recursive: true });
 fs.copyFileSync(path.join(from, 'fastback_96_white_512x256.png'), path.join(out, 'textures', 'test5a_popup_512x256.png'));
 
 // ---- the panels: each a list of convex rooms {planes: [a, b, c, d] keeps a x + b y + c z + d > 0, skin: which faces}
-const X = (s, at) => [s, 0, 0, -s * at], Y = (s, at) => [0, s, 0, -s * at], Z = (s, at) => [0, 0, s, -s * at];
 const outward = (n, x) => n[0] * Math.sign(x) > 0.15 || n[1] > 0.2;
 const side = s => (n, c) => outward(n, c[0]) && c[0] * s > 0;
 const any = () => true;
@@ -61,47 +61,8 @@ const mounts = {
   Bumper_F: [[-0.80, 0.37, -1.62], [0.80, 0.37, -1.62]], Bumper_R: [[-0.80, 0.37, 1.62], [0.80, 0.37, 1.62]],
   Fender_L: [[-0.74, 0.79, -0.72], [-0.74, 0.60, -1.82]], Fender_R: [[0.74, 0.79, -0.72], [0.74, 0.60, -1.82]],
 };
-const unit = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
 
-function read(file) {
-  const v = [], vt = [], vn = [], objs = [];
-  let mtl = '';
-  for (const l of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const p = l.trim().split(/\s+/);
-    if (p[0] === 'v') v.push(p.slice(1, 4).map(Number));
-    else if (p[0] === 'vt') vt.push(p.slice(1, 3).map(Number));
-    else if (p[0] === 'vn') vn.push(p.slice(1, 4).map(Number));
-    else if (p[0] === 'o') objs.push({ name: p[1], tris: [] });
-    else if (p[0] === 'usemtl') mtl = p[1];
-    else if (p[0] === 'f') {
-      const c = p.slice(1).map(q => q.split('/').map(Number));
-      for (let k = 1; k + 1 < c.length; k++) objs.at(-1).tris.push({ mtl, c: [c[0], c[k], c[k + 1]] });
-    }
-  }
-  // (a face may name a normal that stands further down the file)
-  for (const o of objs) for (const t of o.tris) t.c = t.c.map(i => ({ p: v[i[0] - 1], t: vt[i[1] - 1], n: vn[i[2] - 1] }));
-  return objs;
-}
-const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
-/// The polygon either side of a plane.
-function split(poly, P) {
-  const d = poly.map(q => { const e = P[0] * q.p[0] + P[1] * q.p[1] + P[2] * q.p[2] + P[3]; return Math.abs(e) < 1e-5 ? 0 : e; });
-  const a = [], b = [];
-  poly.forEach((q, i) => {
-    const r = poly[(i + 1) % poly.length], x = d[i], y = d[(i + 1) % poly.length];
-    if (x >= 0) a.push(q);
-    if (x <= 0) b.push(q);
-    if (x * y < 0) {
-      // the same cut whichever way round the neighbour has this edge
-      const swap = String(q.p) > String(r.p), [u, w, du, dw] = swap ? [r, q, y, x] : [q, r, x, y], k = du / (du - dw);
-      const c = { p: mix(u.p, w.p, k), t: mix(u.t, w.t, k), n: unit(mix(u.n, w.n, k)) };
-      a.push(c); b.push(c);
-    }
-  });
-  return [d.some(x => x > 0) ? a : [], d.some(x => x < 0) ? b : []];
-}
 // a face that is not the same in both lamp states belongs to the lamps: it stays on Body
-const key = t => t.c.map(q => q.p.map(x => x.toFixed(4)).join(',')).sort().join('|');
 function cut(objs, other) {
   const twin = new Set(other.find(o => o.name === 'Body').tris.map(key));
   const got = Object.fromEntries(order.map(n => [n, []])), body = [];
@@ -168,21 +129,6 @@ function behind(got) {
   o.push({ name: 'Crash_R', parent: null, polys: box([-0.62, 0.36, 2.10], [0.62, 0.46, 2.16], UVGREY).concat(box([-0.70, 0.24, 1.96], [0.70, 0.58, 2.00], UVDARK)) });
   return o;
 }
-function write(file, list) {
-  const pool = [new Map(), new Map(), new Map()], lines = [[], [], []], tag = ['v', 'vt', 'vn'], body = [];
-  const id = (k, x) => { const s = x.map(q => q.toFixed(6)).join(' '); if (!pool[k].has(s)) { lines[k].push(`${tag[k]} ${s}`); pool[k].set(s, lines[k].length); } return pool[k].get(s); };
-  for (const o of list) {
-    body.push('o ' + o.name);
-    let was = '';
-    for (const q of o.polys) {
-      if (q.mtl !== was) body.push('usemtl ' + (was = q.mtl));
-      body.push('f ' + q.c.map(c => `${id(0, c.p)}/${id(1, c.t)}/${id(2, c.n)}`).join(' '));
-    }
-  }
-  fs.writeFileSync(file, lines.flat().concat(body).join('\n') + '\n');
-}
-const tris = polys => polys.reduce((a, q) => a + q.c.length - 2, 0);
-
 let doc = null;
 const down = read(path.join(from, 'fastback_96_v13.obj')), up = read(path.join(from, 'fastback_96_v13_up.obj'));
 for (const [objs, other, name] of [[down, up, 'test5a_popup.obj'], [up, down, 'test5a_popup_up.obj']]) {

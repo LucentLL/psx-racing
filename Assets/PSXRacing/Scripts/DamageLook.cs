@@ -81,6 +81,8 @@ namespace PSXRacing
             /// RL, RR: 1/3, 2/3, 1) and its seed.</summary>
             public Vector4 rash, rashSeed;
             public bool frontGlass, rearGlass;
+            /// <summary>DAMAGE-1224: where the windscreen would crack from its edge, where the rear glass would go (DamageGlass.Bars).</summary>
+            public Vector4 edgeW, edgeX;
             /// <summary>DAMAGE-1219 (DamageSides): the side the roof and glass were struck on
             /// (-1 left, 1 right, 0 both or square from above; the roof dent leans to it).</summary>
             public float roofSide;
@@ -118,6 +120,7 @@ namespace PSXRacing
             ledger = L;
             body = c.GetComponent<CarBody>();
             if (body != null) CrashBody.Warm(body.Def);   // DAMAGE-1224
+            CrashGlass.Warm();
             lights = c.GetComponentInChildren<CarLights>(true);
             temp = c.GetComponent<EngineTemp>();
             carId = L != null ? L.CarId : "";
@@ -274,6 +277,7 @@ namespace PSXRacing
             if (inReplay || now >= nextRead)
             {
                 nextRead = now + 0.2f;
+                Vector4 had = Now.panes;
                 Now = Read(carried, ledger, upTo);
                 if (!LampsOn) Now.lampOut = 0;
                 if (!BodyOn) { Now.zones = Vector4.zero; Now.roof = 0f; Now.panes = Vector4.zero; }
@@ -281,6 +285,7 @@ namespace PSXRacing
                 if (bodyOnly) { Now.lampOut = 0; Now.bags = 0; Now.radStage = 0; }
                 bool changed = !pushedOnce || !Same(Now, pushed);
                 if (Bend(upTo)) changed = true;
+                if (DamageGlass.ByTouch && pushedOnce && !inReplay && Now.panes != had) CrashGlass.Gone(car, had, Now.panes);
                 if (changed || now >= nextPush) { Push(); nextPush = now + 2f; }
                 if (Now.bags > 0 && bagsPlaced == 0) PlaceBags();
                 else if (inReplay && Now.bags == 0 && bagsPlaced > 0) TakeBagsBack();
@@ -652,13 +657,24 @@ namespace PSXRacing
             }
             float fy = Mathf.Clamp(Now.hitW.y, 0.12f, 0.88f);
             Vector3 at = centre + n * 0.012f + right * (Mathf.Clamp(Now.hitW.x, -1f, 1f) * 0.75f * maxR) + up * Mathf.Lerp(minU, maxU, fy);
+            float H = DamageGlass.QuadMetres(level) * 0.5f;
+            // DAMAGE-1224: a crack from an edge - the square stands with one corner in the pane's own, turned to it below
+            bool edge = level == 4, over = edge && Now.hitW.y > 0.5f;
+            float to = Now.hitW.x > 0f ? -1f : 1f;
+            if (edge) at = centre + n * 0.012f - right * (to * maxR * (over ? 0.80f : 0.97f)) + up * (over ? maxU - 0.01f : minU + 0.01f) + right * (to * H) + up * (over ? -H : H);
             crack = new GameObject("GlassCrack") { layer = ci.gameObject.layer };
             crack.transform.SetPositionAndRotation(at, Quaternion.LookRotation(-n, up));
             crack.transform.SetParent(ci.transform, true);
             var m = new Mesh { name = "GlassCrack" };
-            float H = DamageGlass.QuadMetres(level) * 0.5f;
             m.vertices = new[] { new Vector3(-H, -H, 0f), new Vector3(-H, H, 0f), new Vector3(H, H, 0f), new Vector3(H, -H, 0f) };
             m.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
+            if (edge)
+            {
+                bool turn = Vector3.Dot(crack.transform.right, right) * to < 0f;
+                var uv = m.uv;
+                for (int i = 0; i < 4; i++) { if (turn) uv[i].x = 1f - uv[i].x; if (over) uv[i].y = 1f - uv[i].y; }
+                m.uv = uv;
+            }
             m.colors = new[] { Color.white, Color.white, Color.white, Color.white };
             m.triangles = new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
             m.RecalculateBounds();

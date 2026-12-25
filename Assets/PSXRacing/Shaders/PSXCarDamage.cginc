@@ -84,8 +84,8 @@ void DentScuffs(inout float3 albedo, inout float matte, float t, float y0, float
     float B = T + 0.13 + 0.16 * (1.0 - smoothstep(0.45, 0.85, a));
     float bare = smoothstep(B - s, B + s, A) * smoothstep(0.35, 0.60, a);
     albedo = lerp(albedo, albedo * 0.78 + 0.05, fine * 0.6);
-    albedo = lerp(albedo, _PSXDentRub.rgb * (0.85 + 0.3 * A), dust * (0.45 + 0.45 * smoothstep(T, T + 0.22, A)) * _PSXDentRub.w);
-    float3 metal = lerp(float3(0.42, 0.42, 0.40), float3(0.70, 0.71, 0.72), smoothstep(B + 0.05, B + 0.16, A));
+    albedo = lerp(albedo, _PSXDentRub.rgb * (0.68 + 0.24 * A), dust * (0.45 + 0.45 * smoothstep(T, T + 0.22, A)) * _PSXDentRub.w);
+    float3 metal = lerp(float3(0.20, 0.20, 0.19), float3(0.44, 0.45, 0.46), smoothstep(B + 0.05, B + 0.16, A));
     albedo = lerp(albedo, metal, bare * 0.9);
     matte = max(matte, max(fine * 0.35, max(dust * 0.75, bare * 0.5)));
 }
