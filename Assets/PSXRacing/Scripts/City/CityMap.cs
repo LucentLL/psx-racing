@@ -462,6 +462,8 @@ namespace PSXRacing.City
             public float feetH0;
             public byte propGround;
             public bool GroundProp => propKind != 0 || propGround != 0;
+            /// <summary>A parking deck's covered storeys (CityMeshes.DfApply, PSX_CITY_DECKKIT); 0: not one, or drawn as before.</summary>
+            public byte deck;
             public Vector2 centre;     // OBB centre
             public Vector2 u;          // OBB long axis, unit
             public float hu, hv;       // OBB half extents along u and across it

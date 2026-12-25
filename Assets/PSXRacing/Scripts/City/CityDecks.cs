@@ -82,6 +82,8 @@ namespace PSXRacing.City
             /// (<see cref="OwnerDrivewayM"/>, <see cref="OwnerDriveGrade"/>).</summary>
             public bool OwnerDeck => (flags & 8) != 0;
             public bool solved, ok, built; public string why = "";
+            /// <summary>The kit's stair core stands in it (CityMeshes.DeckInside.cs), or why not.</summary>
+            public bool stair; public string stairWhy = "";
             /// <summary>Local axes: U along the long side toward the far
             /// turning bay, V = U turned left (the +z side, bay B).</summary>
             public Vector2 U, V;
