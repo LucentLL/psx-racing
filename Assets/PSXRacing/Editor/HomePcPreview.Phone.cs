@@ -131,10 +131,10 @@ namespace PSXRacing.EditorTools
 
         public static void CapturePhone()
         {
-            string root = Directory.GetParent(Application.dataPath).FullName, outDir = Path.Combine(root, "Screenshots", "phone1224");
+            string root = Directory.GetParent(Application.dataPath).FullName, outDir = Path.Combine(ShotsRoot, "phone1224");
             Directory.CreateDirectory(outDir);
             string only = System.Environment.GetEnvironmentVariable("PSX_PHONE_SHOTS") ?? "", sz = System.Environment.GetEnvironmentVariable("PSX_PHONE_SIZES") ?? "";
-            var sizes = PhoneSizes.Where(x => sz == "" || sz.Split(',').Contains(x.name)).ToArray();
+            var sizes = surveySizes ?? PhoneSizes.Where(x => sz == "" || sz.Split(',').Contains(x.name)).ToArray();
             var log = new System.Text.StringBuilder();
             int heard = 0;   // (every complaint counts: "0 failures" stood over two overlaps in the list, 2026-12-24)
             void Hear(string msg, string stack, LogType type)
@@ -390,7 +390,7 @@ namespace PSXRacing.EditorTools
                 RaceHandoff.ClearAll();
                 log.Insert(0, "THE PHONE'S PICTURES: " + shots + " drawn, " + heard + " complaints, " + fails + " failures\n");
                 log.AppendLine("DONE");
-                File.WriteAllText(Path.Combine(root, "PSXRacing_phone1224.txt"), log.ToString());
+                File.WriteAllText(Path.Combine(shotsRoot ?? root, "PSXRacing_phone1224.txt"), log.ToString());
                 Debug.Log(log.ToString());
             }
         }

@@ -30,7 +30,7 @@ namespace PSXRacing.EditorTools
         {
             m1222.AppendLine(s);
             Debug.Log("[Menus1222] " + s);
-            File.WriteAllText(Path.Combine(Directory.GetParent(Application.dataPath).FullName, "PSXRacing_menus1222.txt"), m1222.ToString());
+            File.WriteAllText(Path.Combine(shotsRoot ?? Directory.GetParent(Application.dataPath).FullName, "PSXRacing_menus1222.txt"), m1222.ToString());
         }
 
         public static void CaptureMenus1222()
@@ -307,6 +307,7 @@ namespace PSXRacing.EditorTools
             string skip = System.Environment.GetEnvironmentVariable("PSX_MENU_SKIP");
             var sizes = M1222Sizes;
             if (System.Environment.GetEnvironmentVariable("PSX_MENU_SMALL") == "1") sizes = M1222Sweep;
+            if (surveySizes != null) sizes = surveySizes;
             bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline;
             HomeMenu.On = true;
             LifeHomeScreen.PcOnline = true;
@@ -427,7 +428,7 @@ namespace PSXRacing.EditorTools
                     bool modelWas = PcModel.On, layoutWas = PcModel.LayoutOnly;
                     PcModel.On = true; PcModel.LayoutOnly = true;
                     try { sizes = CrtSizes; P(label + "_crt", "computer", f); }
-                    finally { PcModel.On = modelWas; PcModel.LayoutOnly = layoutWas; sizes = System.Environment.GetEnvironmentVariable("PSX_MENU_SMALL") == "1" ? M1222Sweep : M1222Sizes; }
+                    finally { PcModel.On = modelWas; PcModel.LayoutOnly = layoutWas; sizes = surveySizes ?? (System.Environment.GetEnvironmentVariable("PSX_MENU_SMALL") == "1" ? M1222Sweep : M1222Sizes); }
                 }
                 Site("event_site_open", "event:rookie");
                 Site("event_site_three", "event:frcup");
