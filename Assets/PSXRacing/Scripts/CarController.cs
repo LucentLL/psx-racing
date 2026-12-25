@@ -1146,6 +1146,10 @@ namespace PSXRacing
             ghostBox = GetComponent<BoxCollider>();
         }
 
+        /// <summary>How a traffic car's body is swept (City/CityTraffic.cs reads it). Today's mode; physics-1225 replaces this line. It
+        /// stands here because every file in Scripts/City counts in the city tiles' number.</summary>
+        public static CollisionDetectionMode TrafficSweep => CollisionDetectionMode.ContinuousSpeculative;
+
         BoxCollider ghostBox;
 
         // In the filter only while this component RUNS, not from Awake to

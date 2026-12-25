@@ -15,7 +15,7 @@
 param([string]$Source = "", [string]$Project = 'D:\Claude Code\sandboxes\carsbox', [Parameter(Mandatory)][string]$Data,
       [string]$Out = 'D:\Claude Code\scratch_1224\playerstate', [int]$Tiles = 250, [switch]$NoBuild, [string]$Editor = 'C:\Program Files\Unity\Hub\Editor\6000.5.5f1\Editor')
 $ErrorActionPreference = "Stop"; if (-not $Source) { $Source = Split-Path (Split-Path $PSScriptRoot) }
-$me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'BelowNormal'; try { $me.ProcessorAffinity = [IntPtr]0xFFF } catch { }
+$me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'Idle'; try { $me.ProcessorAffinity = [IntPtr]0xFFF } catch { }
 $bin = "$Out\bin"; $res = "$Out\result"; Remove-Item $res -Recurse -Force -ErrorAction SilentlyContinue
 foreach ($d in $bin, $res, "$Out\cache", "$Out\player\Assets", "$Out\bake\Assets", "$Out\bake\CityPlan") { New-Item -ItemType Directory -Force $d | Out-Null }
 if (Test-Path "$Out\player\CityPlan") { Write-Host "FAIL $Out\player holds a CityPlan: a player has none"; exit 2 }
@@ -40,7 +40,7 @@ foreach ($j in $jobs) {
             CITYSIM_ROOTS = "$Out\$(if ($j.player) { 'player' } else { 'bake' });$Data;$Source;$Project" } + $j.e
     if ($j.player) { $e.PSX_CITY_PLAYERVIEW = '1' }
     foreach ($k in $e.Keys) { $si.EnvironmentVariables[$k] = $e[$k] }
-    $p = [Diagnostics.Process]::Start($si); try { $p.PriorityClass = 'BelowNormal'; $p.ProcessorAffinity = [IntPtr]0xFFF } catch { }
+    $p = [Diagnostics.Process]::Start($si); try { $p.PriorityClass = 'Idle'; $p.ProcessorAffinity = [IntPtr]0xFFF } catch { }
     $run += @{ n = $j.n; p = $p; o = $p.StandardOutput.ReadToEndAsync(); r = $p.StandardError.ReadToEndAsync() }
 }
 $bad = 0
