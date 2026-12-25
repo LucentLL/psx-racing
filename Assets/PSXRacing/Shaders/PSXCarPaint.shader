@@ -690,6 +690,8 @@ Shader "PSX/CarPaint"
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
                 float2 uv : TEXCOORD0;
+                float4 rest : TEXCOORD3;    // DAMAGE-1224: a bent body's rest place, scrape (read only under _PSXDentOn)
+                float crease : TEXCOORD4;   // ...and how far its metal turned
             #ifdef PSX_CAR_HD
                 float4 tangent : TANGENT;   // the OBJ importer's MikkTSpace (tangentImportMode 3), as Blender bakes
             #endif
@@ -708,12 +710,16 @@ Shader "PSX/CarPaint"
             #ifdef PSX_CAR_HD
                 float4 wtan : TEXCOORD7;    // world tangent, w = the bitangent's sign (mirror and scale folded in)
             #endif
+                float2 scrape : TEXCOORD8;  // DAMAGE-1224: x scraped, y turned
+                float3 dpos : TEXCOORD9;    // ...and where the metal is now (car frame, metres: a facet's own normal)
             };
 
             v2f vert (appdata v)
             {
                 v2f o;
-                o.hgt.yzw = v.vertex.xyz;
+                bool bent = _PSXDentOn > 0.5;   // DAMAGE-1224
+                o.hgt.yzw = bent ? v.rest.xyz : v.vertex.xyz;
+                o.scrape = bent ? float2(v.rest.w, v.crease) : float2(0.0, 0.0);
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);   // borrowed shell, bigger tyre (ArchFlare.cs)
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);   // R1a part 2a: a dent pushes the skin in
                 v.vertex.xyz = PSXWheelBend(v.vertex.xyz);       // DAMAGE-1219: a gouged wheel is bent
@@ -751,7 +757,8 @@ Shader "PSX/CarPaint"
                 o.hgt.x = v.vertex.y * length(float3(unity_ObjectToWorld._m01, unity_ObjectToWorld._m11, unity_ObjectToWorld._m21));
                 float3 axisLen = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21),
                                         length(unity_ObjectToWorld._m02_m12_m22));
-                o.bpos = v.vertex.xyz * axisLen;
+                o.bpos = (bent ? v.rest.xyz : v.vertex.xyz) * axisLen;
+                o.dpos = v.vertex.xyz * axisLen;
                 o.bnrm = v.normal;
 
                 float dist = length(mul(UNITY_MATRIX_MV, v.vertex).xyz);
@@ -868,9 +875,24 @@ Shader "PSX/CarPaint"
                 float2 uvD = i.uvw.xy / i.uvw.z;
                 float3 dbx = ddx(i.bpos), dby = ddy(i.bpos);
                 float2 uvDx = ddx(uvD), uvDy = ddy(uvD);
+                float3 dentF = cross(ddy(i.dpos), ddx(i.dpos));
+                if (_PSXDentOn > 0.5 && i.scrape.y > 0.004)
+                {
+                    // DAMAGE-1224: creased steel is flats and edges, not a smooth cloth
+                    float3 axisD = max(DmgAxes(), 1e-5);
+                    float3 fW = mul((float3x3)unity_ObjectToWorld, dentF / axisD);
+                    float fl = dot(fW, fW);
+                    if (fl > 1e-20)
+                    {
+                        fW *= rsqrt(fl);
+                        if (dot(fW, N) < 0.0) fW = -fW;
+                        N = normalize(lerp(N, fW, DENT_FACET * i.scrape.y * step(i.scrape.y, 1.5)));
+                    }
+                }
                 if (_PSXDmgOn > 0.5)
                 {
                     float3 dmgCol = tex.rgb;
+                    psxDentScrape = i.scrape.x;
                     dmgAlive = PSXCarDamage(dmgCol, N, dmgMatte, i.bpos, i.bnrm, i.uvw.xy / i.uvw.z, _Dull);
                     if (_PSXGlsOn > 0.5)
                         PSXCarGlass2(dmgCol, N, glsFlat, glsCave, i.bpos, i.bnrm, uvD, dbx, dby, uvDx, uvDy,
@@ -1052,6 +1074,8 @@ Shader "PSX/CarPaint"
                 paintLod += PR_LIGHT_LOD * lightW;
                 paintLod = lerp(paintLod, PR_METAL_LOD, mMetal);
                 paintLod += PR_TRIM_LOD * mTrim;
+                float dentC = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.2) * (1.0 - glass) : 0.0;     // DAMAGE-1224
+                paintLod += DENT_MIRROR_LOD * dentC;
                 float glassF0 = lerp(GLASS_F0, ENV_GLASS_F0, envOn), glassFMax = lerp(GLASS_FMAX, ENV_GLASS_FMAX, envOn);
                 float3 R = reflect(-V, N);
                 float kCoat = coatF0 + (coatFMax - coatF0) * fres;
@@ -1087,7 +1111,7 @@ Shader "PSX/CarPaint"
                 {
                     float3 env = PSXEnvIn(Renv, max(lerp(paintLod, ENV_GLASS_LOD, glass), envPix));
                     float em = max(env.r, max(env.g, env.b));
-                    upW = smoothstep(PAINT_UP_LO, PAINT_UP_HI, R.y);
+                    upW = smoothstep(PAINT_UP_LO - DENT_HORIZON * dentC, PAINT_UP_HI + DENT_HORIZON * dentC, R.y);
                     // (wet-look-1217 r3, PAINT KEEPS ITS COAT: the bonnet view) the world between the horizon and
                     // R.y 0.25 was read as "ground", grey and dimmed (PAINT_LOW_WORLD) - and a bonnet seen from its
                     // own lens a hand over the cowl mirrors exactly that band: the tree line and the bright gap of
@@ -1095,7 +1119,7 @@ Shader "PSX/CarPaint"
                     // reached the sky (slides 2, 12, 13), while the roof and boot in the chase view (rays well up)
                     // mirrored the trees. A clean or wet coat now mirrors the world down to the horizon; only below
                     // it does the ground's grey take over.
-                    if (coatAll > 0.5) upW = lerp(upW, smoothstep(-0.10, 0.02, R.y), clearC * (1.0 - glass));
+                    if (coatAll > 0.5) upW = lerp(upW, smoothstep(-0.10 - DENT_HORIZON * dentC, 0.02 + DENT_HORIZON * dentC, R.y), clearC * (1.0 - glass));
                     float hdrRise = ENV_HDR * smoothstep(ENV_HDR_LO, 1.0, em) * upW;
                     float hdr = 1.0 + hdrRise;
                     float hdrP = 1.0 + hdrRise * lerp(1.0, CLEAR_HDR, clearC);   // (the paint's: CLEAR_HDR)
@@ -1147,7 +1171,7 @@ Shader "PSX/CarPaint"
                 k = lerp(k, max(k, PR_METAL_K * dullR), mMetal * (1.0 - glass));
                 k *= lerp(1.0, PR_TRIM_K, mTrim);
                 // (HD: a rough texel - a groove's floor, rubber, a seal - loses its lacquer)
-                k *= hdRoughK;
+                k *= hdRoughK * (1.0 - 0.25 * dentC);
                 // ...except by day (2026-10-01): the paint under it is exposed
                 // (0.55 at a clear noon) and a full-brightness sky over an
                 // exposed panel is the white wash on every roof and boot.
@@ -1503,6 +1527,12 @@ Shader "PSX/CarPaint"
                     emit *= 1.0 - snowA;
                 }
 
+                // DAMAGE-1224: what a folded bonnet opens on (its underside, the bay: CrashSource marks them 2 to 3, by the light that
+                // falls in there) is a dark gray, whatever the lacquer shows
+                float dentShut = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.0 - 6.0) : 0.0;
+                col = lerp(col, lit * lerp(0.012, 0.10, saturate(i.scrape.y - 2.0)), dentShut);
+                emit *= 1.0 - dentShut;
+
                 // THE LAMP CONTROL MAP (the LAMP_* block above). Skipped by one
                 // uniform branch unless CarLights has lit something on THIS
                 // renderer: a car with no map never gets a property block, so
@@ -1615,13 +1645,13 @@ Shader "PSX/CarPaint"
             #define MARK_PULL_M 0.002
             #define MARK_PULL_K 0.0005
 
-            struct appdata { float4 vertex : POSITION; };
+            struct appdata { float4 vertex : POSITION; float4 rest : TEXCOORD3; };
             struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; float3 mpos : TEXCOORD1; };
 
             v2f vert (appdata v)
             {
                 v2f o;
-                o.mpos = v.vertex.xyz;
+                o.mpos = _PSXDentOn > 0.5 ? v.rest.xyz : v.vertex.xyz;   // DAMAGE-1224
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);
                 v.vertex.xyz = PSXWheelBend(v.vertex.xyz);

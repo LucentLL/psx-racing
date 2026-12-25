@@ -169,6 +169,8 @@ namespace PSXRacing
         }
 
         readonly Transform root, owner, car, body;
+        MeshFilter shell;                       // DAMAGE-1224: the body the glass sits in (a bent mirror takes its glass along)
+        int bentSeen;
         readonly float halfW;
         readonly Side[] sides;
         readonly Plane[] planes = new Plane[6];
@@ -221,7 +223,7 @@ namespace PSXRacing
                 s.rend.sharedMaterial = s.mat;
                 list.Add(s);
             }
-            var rig = new DoorMirrorRig(owner, car, body, list.ToArray(), root, halfWidth);
+            var rig = new DoorMirrorRig(owner, car, body, list.ToArray(), root, halfWidth) { shell = carBody.bodyFilter };
             rig.Outlines();
             rig.Pose();
             return rig;
@@ -377,6 +379,10 @@ namespace PSXRacing
             root.SetPositionAndRotation(body.position, body.rotation);
             Vector3 ps = owner.lossyScale, bs = body.lossyScale;
             root.localScale = new Vector3(bs.x / Mathf.Max(1e-4f, ps.x), bs.y / Mathf.Max(1e-4f, ps.y), bs.z / Mathf.Max(1e-4f, ps.z));
+            int bent = CrashBody.VersionOf(shell);
+            if (bent == bentSeen) return;
+            bentSeen = bent;
+            foreach (var s in sides) if (s.rend != null) s.rend.transform.localPosition = CrashBody.MoveAt(shell, s.g.centre);
         }
 
         /// <summary>Each mirror's box in the CUT's frame as the body stands

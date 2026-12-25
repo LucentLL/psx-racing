@@ -113,6 +113,8 @@ namespace PSXRacing
                          && EngineAudio.EarFor(car) != EngineAudio.Ear.Outside;
             float open = WeatherFx.Covered ? CoveredMul : 1f;
 
+            // SOUND MIX 2: a gutted car's bare steel and thin glass let more of it in
+            if (cabin && SoundTable.On) mul *= SoundTable.Gain(SoundTable.Src.Rain);
             float roadT = rain * (cabin ? RoadInCabin : RoadOutside) * open * mul;
             float roofT = cabin ? rain * RoofInCabin * (WeatherFx.Covered ? 0f : 1f) * mul : 0f;
             float hissT = 0f;

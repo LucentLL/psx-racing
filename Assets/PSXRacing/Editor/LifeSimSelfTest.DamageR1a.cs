@@ -46,6 +46,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestDamageTables), TestDamageTables);
                 Guard(nameof(TestDamageLive), TestDamageLive);
                 Guard(nameof(TestDamageBank), TestDamageBank);
+                Guard(nameof(TestDamageWriter), TestDamageWriter);
                 Guard(nameof(TestDamageMigration), TestDamageMigration);
                 RunDamageR1a2Tests();   // R1a part 2b: LifeSimSelfTest.DamageR1a2.cs
             }
@@ -338,6 +339,17 @@ namespace PSXRacing.EditorTools
                 foreach (var inc in L.incidents) again.incidents.Add(DamageBank.Record(inc));
                 DamageBank.Write(again);
                 Check(DamageBank.FoldFiles(s) == 0 && JsonUtility.ToJson(owned) == once, "damage files merge once: the same file twice banks nothing more");
+                // DAMAGE-1224: ...not even onto a car whose history was wiped meanwhile (it then stood there bent by an old crash)
+                var kept = owned.history;
+                owned.history = new List<CarEvent>();
+                int n3 = DamageBank.FoldFiles(s);
+                Check(n3 == 0 && owned.history.Count == 0 && owned.faults.Count > 0, "nor with the car's history wiped: a hit is booked once under one id", n3 + " booked");
+                owned.history = kept;
+                // ...and a car that has just come into being gets no earlier car's file
+                DamageBank.Write(new DamageBank.DamageFile { carId = "r1anew#1", drive = "old", incidents = again.incidents });
+                int had = DamageBank.Files().Length;
+                DamageBank.NewCar(s, "r1anew#1");
+                Check(DamageBank.Files().Length == had - 1, "a new car takes no damage file that waits under its id", had + " -> " + DamageBank.Files().Length);
                 LifeSimManager.Save();
 
                 // QUIT keeps the damage (answer 1), banked once through the leg
@@ -390,6 +402,106 @@ namespace PSXRacing.EditorTools
             {
                 foreach (var p in DamageBank.Files()) try { System.IO.File.Delete(p); } catch { }
                 TuneDrop(car);
+                RaceHandoff.ClearAll();
+                DmgUseState(null);
+            }
+        }
+
+        // ---------------------------------------------------------------
+        /// <summary>DAMAGE-1224: the file is written beside the game. Whole or not at all, the newest last, waited for by whoever
+        /// needs it and never without end, from a copy; and a file as PC142 left it is still read.</summary>
+        static void TestDamageWriter()
+        {
+            Line("DAMAGE-1224 - TestDamageWriter: the damage file is written beside the game:");
+            var spec = CrashSpec("jpn", 1990);
+            if (spec == null) { Check(false, "a Japanese road car to crash"); return; }
+            var s = LifeRules.SeedNewGame("DMGWRITER", 25, LifeRules.DefaultJobIndex);
+            var owned = DmgCar(s, spec, spec.id + "#dmgwriter");
+            s.activeCar = owned.id;
+            var said = new List<string>();
+            Application.LogCallback hear = (m, t, k) => { if (m.StartsWith("[DamageBank]")) lock (said) said.Add(m); };
+            bool Said(string what) { lock (said) return said.Exists(m => m.Contains(what)); }
+            DamageBank.DamageFile With(params int[] ids)
+            {
+                var f = new DamageBank.DamageFile { carId = owned.id, drive = "writer" };
+                foreach (int id in ids) f.incidents.Add(new DamageBank.IncidentRec { hitId = id, kind = DamageModel.KHit, zone = DamageModel.ZRear, dv = 4f, paint = 1f });
+                return f;
+            }
+            string p = null;
+            string Now() => System.IO.File.Exists(p) ? System.IO.File.ReadAllText(p) : "(none)";
+            Application.logMessageReceivedThreaded += hear;
+            try
+            {
+                DmgUseState(s);
+                foreach (var q in DamageBank.Files()) System.IO.File.Delete(q);
+                p = DamageBank.PathFor(owned.id, "writer");
+
+                // 1. whole or not at all
+                Check(DamageBank.Write(With(1)) && Now().Contains("\"hitId\":1,"), "a write that is waited for is on the disk when it returns");
+                string first = Now(), seen = null;
+                DamageBank.BeforeReplace = t => { seen = System.IO.File.ReadAllText(p); throw new System.IO.IOException("the disk is full (simulated)"); };
+                bool wrote = DamageBank.Write(With(1, 2));
+                DamageBank.BeforeReplace = null;
+                Check(seen == first, "until the new file is whole the old one is untouched");
+                Check(!wrote && Now() == first && !System.IO.File.Exists(p + ".tmp") && Said("the one before it stays"),
+                      "a write that fails: the old file stays, no half file is left, the log says so");
+                System.IO.File.WriteAllText(p + ".tmp", "{\"v\":1,\"carId\":\"" + owned.id);      // (what a power cut in the middle leaves)
+                Check(DamageBank.Files().Length == 1 && DamageBank.Write(With(1, 2)) && Now().Contains("\"hitId\":2,"), "a half .tmp left by a power cut is no damage file, and is written over");
+
+                // 2. beside the game, waited for by who needs it
+                var slow = new System.Threading.ManualResetEventSlim(false);
+                DamageBank.BeforeReplace = t => slow.Wait(700);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var live = With(1, 2, 3);
+                DamageBank.Write(live, true);
+                long took = sw.ElapsedMilliseconds;
+                Check(took < 200 && !Now().Contains("\"hitId\":3,"), "in a drive the write is not waited for", took + " ms");
+                // 3. a copy, not the live book
+                live.incidents.Clear();
+                live.carId = "somebody else";
+                int files = DamageBank.Files().Length;
+                Check(files == 1 && Now().Contains("\"hitId\":3,") && Now().Contains(owned.id), "whoever reads the files waits for it, and it holds what the book held when it was given");
+                DamageBank.Write(With(1, 2, 3, 4), true);
+                LifeSimManager.Save();
+                Check(Now().Contains("\"hitId\":4,"), "a career save waits for it");
+                DamageBank.Write(With(1, 2, 3, 4, 5), true);
+                int n = DamageBank.FoldFiles(s);
+                Check(n == 5 && owned.history.Exists(e => e.hitId == 5), "leaving the drive (the fold) waits for it", n + " booked");
+                // two crashes on end: the newest wins, however slow the disk
+                for (int i = 6; i <= 12; i++) DamageBank.Write(With(i), true);
+                bool ok = DamageBank.Write(With(13));
+                Check(ok && Now().Contains("\"hitId\":13,"), "many on end: the newest is the one that stays");
+                // never without end
+                DamageBank.BeforeReplace = t => slow.Wait(5000);
+                DamageBank.LimitForTest = 150;
+                DamageBank.Write(With(14), true);
+                sw.Restart();
+                bool settled = DamageBank.Settle("a self-test");
+                took = sw.ElapsedMilliseconds;
+                Check(!settled && took >= 100 && took < 1500 && Said("not waited for any longer"), "a disk that does not answer is waited for so long and no longer, the log says so", took + " ms");
+                DamageBank.LimitForTest = 0;
+                slow.Set();
+                Check(DamageBank.Settle() && Now().Contains("\"hitId\":14,"), "and it is written all the same when the disk answers");
+                DamageBank.BeforeReplace = null;
+                Check(DamageBank.LimitMs == 3000, "the limit in the game is 3 s", DamageBank.LimitMs + " ms");
+
+                // 4. a file as PC142 and before wrote it (no dents, its field order): read and booked
+                foreach (var q in DamageBank.Files()) System.IO.File.Delete(q);
+                System.IO.File.WriteAllText(DamageBank.PathFor(owned.id, "e52c8e0d"),
+                    "{\"v\":1,\"carId\":\"" + owned.id + "\",\"drive\":\"e52c8e0d\",\"day\":1,\"odo\":208544.234375,\"incidents\":[{\"hitId\":1359386387,\"kind\":3,\"zone\":4,\"side\":0,\"corner\":-1,\"band\":4,\"alignSide\":0,\"alignSeverity\":0,\"quarters\":0," +
+                    "\"dv\":29.001314163208009,\"paint\":0.0,\"body\":28.352678298950197,\"radiator\":0.0,\"leak\":0.0,\"flood\":false,\"hydrolock\":false,\"narrow\":false,\"fail\":0,\"inj\":0,\"injScore\":0.0,\"what\":\"drop\"," +
+                    "\"rows\":[{\"id\":\"exhaust_damage\",\"stage\":2,\"zone\":4,\"side\":0,\"corner\":-1,\"mag\":4.0}]}]}");
+                LifeSimManager.Save();
+                var re = LifeSimManager.Reload();
+                var car = re != null ? re.FindCar(owned.id) : null;
+                Check(car != null && car.history.Exists(e => e.hitId == 1359386387) && car.faults.Exists(f => f.id == "exhaust_damage" && f.hitId == 1359386387) && DamageBank.Files().Length == 0,
+                      "a damage file PC142 left behind is read and booked at the next start, then goes");
+            }
+            finally
+            {
+                DamageBank.BeforeReplace = null; DamageBank.LimitForTest = 0;
+                Application.logMessageReceivedThreaded -= hear;
+                foreach (var q in DamageBank.Files()) try { System.IO.File.Delete(q); } catch { }
                 RaceHandoff.ClearAll();
                 DmgUseState(null);
             }

@@ -1367,6 +1367,14 @@ namespace PSXRacing
                 look = "The road and the curb close to the car: smooth shade. OLD: fine black dots in it, plainest at dusk and on crosswalk paint.",
                 env = new[] { "PSX_AOSMOOTH" }, members = new[] { "PerfSwitches.AOSmooth" },
             });
+            // dots-1225: the cause of the dots in shade (PerfSwitches.AOTrue, AOVariantKeep.cs)
+            Register(new LabRow
+            {
+                id = "aotrue", group = LabGroup.World, name = "SHADE WITHOUT DOTS", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "Any car, the road and walls close by, in shade: no black dots anywhere, soft dark only in corners and under things. OLD: fine dots, and everything close to the camera darker than it should be.",
+                env = new[] { "PSX_AOTRUE" }, members = new[] { "PerfSwitches.AOTrue" },
+            });
             Register(new LabRow
             {
                 id = "mirrorsharp", group = LabGroup.Cars, name = "MIRRORS: SHARP", when = LabWhen.Now, pcOnly = true,
@@ -1388,6 +1396,13 @@ namespace PSXRacing
                 look = "Hit a wing or a wheel: that wing dents and that rim scrapes. Glass breaks on the side struck.",
                 env = new[] { "PSX_DMG_SIDES" }, members = new[] { "DamageSides.On" },
                 apply = DamageSides.PushGlobal,
+            });
+            // DAMAGE-1224 (owner, 12-24: damage "including getting crushed"): a prototype on two bodies, default OFF
+            Register(new LabRow
+            {
+                id = "crashbody", group = LabGroup.Cars, name = "BODY BENDS WHERE HIT", when = LabWhen.Now, option = true, def = () => false,
+                look = "Prototype: the R33 GT-R and one sedan in traffic. Hit or scrape a wall, a pole, a car: the metal gives way there. Repair straightens it.",
+                env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
             });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
             Register(new LabRow
@@ -1523,6 +1538,12 @@ namespace PSXRacing
                 id = "packsounds", group = LabGroup.Cars, name = "SOUND: TIRES, DOORS, LEVER", when = LabWhen.Now,
                 look = "Lift off the throttle at 50 mph: the tires roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a curb or land a jump: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the handbrake lever and the wipers. OLD: as before.",
                 env = new[] { "PSX_PACKSOUNDS" }, members = new[] { "PackSounds.On" },
+            });
+            Register(new LabRow
+            {
+                id = "soundmix2", group = LabGroup.Cars, name = "SOUND MIX 2", when = LabWhen.Now,
+                look = "Drive hard into a corner: the tires begin softly near their limit and rise as they slide; front and rear, a spinning wheel, a locked brake and the handbrake each have their own recording. With the foot down the engine and exhaust stay over the road and the grass. Change the camera: exhaust loudest right behind the car, intake on the hood, lever and glass in the seat; a gutted car is loud inside. OLD: PC141's mix.",
+                env = new[] { "PSX_SOUNDMIX2" }, members = new[] { "SoundTable.On" },
             });
             Register(new LabRow
             {
