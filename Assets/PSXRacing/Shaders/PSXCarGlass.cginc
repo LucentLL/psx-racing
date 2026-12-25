@@ -137,6 +137,7 @@ float GlsWeb(float2 q, float seed, float px, float R, out float2 cell)
     float h = GlsH1(kh * 5.17 + seed * 29.0);
     float len = R * (h > 0.78 ? lerp(1.7, 3.4, GlsH1(kh + seed * 3.0)) : lerp(0.7, 1.1, h / 0.78));
     float wig = (GlsN1(r * 18.0 + kh * 9.1 + seed * 13.0) - 0.5) * 0.10;
+    if (_PSXGlsEdge > 0.5) wig *= 0.12 / max(r, 0.12);       // (a long crack runs on, it does not zigzag wider and wider)
     float m = GlsCut(r * (da + wig * saturate(r * 8.0)), 0.0032, px) * step(r, len);
     float ringK = log(max(r, 1e-4) / 0.028) / log(1.42);
     float ri = floor(ringK);
@@ -153,6 +154,28 @@ float GlsWeb(float2 q, float seed, float px, float R, out float2 cell)
 }
 
 
+
+// THE ROOF COME DOWN ONTO IT (DAMAGE-1224, 12-25: "web starting at the bent roof edge"): q from the pane's upper corner on
+// the struck side, to = which way the middle lies. Four long cracks fan out of the corner, from steep to flat; five shorter
+// ones start farther along the bent edge.
+float GlsRoofCracks(float2 q, float to, float seed, float px)
+{
+    float m = 0.0;
+    float2 p = float2(q.x * to, -q.y);
+    for (int i = 0; i < 9; i++)
+    {
+        float h = GlsH1(seed * 61.0 + i * 7.3), g = GlsH1(seed * 37.0 + i * 3.1);
+        float2 o = i < 4 ? float2(0.0, 0.0) : float2(0.13 * (i - 3) + 0.07 * h, -0.12);      // (the roof's edge stands higher in the middle)
+        float a = i < 4 ? lerp(1.38, 0.16, saturate((i + 0.7 * h - 0.2) / 3.4)) : lerp(1.75, 1.05, g);
+        float len = i < 4 ? lerp(0.45, 1.15, g) : lerp(0.24, 0.52, h);
+        float2 d = float2(cos(a), sin(a)), e = p - o;
+        float s = dot(e, d), t = dot(e, float2(-d.y, d.x)), u = saturate(s / len);
+        float wob = (GlsN1(s * 2.6 + seed * 31.0 + i * 5.0) - 0.5) * 0.11 * saturate(s * 2.5)
+                  + (GlsN1(s * 23.0 + seed * 7.0 + i * 11.0) - 0.5) * 0.010 * saturate(s * 20.0);
+        m = max(m, GlsCut(t - wob, lerp(0.0038, 0.0012, u), px) * step(0.0, s) * (1.0 - smoothstep(0.75, 1.0, u)));
+    }
+    return m;
+}
 
 void GlsBox(float3 o, float3 d, float3 inv, float3 c, float3 h, float shade, inout float tBest, inout float3 col)
 {
@@ -323,8 +346,8 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
     float3 axisL = max(DmgAxes(), 1e-5);
     if (lam > 0.5)
     {
-        // (a roof come down on it: the web spreads from high on the pane, wider than a head or a stone leaves it)
-        const float R = _PSXGlsEdge > 0.5 && state > 0.84 ? 0.38 : 0.24;
+        // (a roof come down on it: the web spreads from the pane's upper corner, wider than a head or a stone leaves it)
+        const float R = _PSXGlsEdge > 0.5 && state > 0.84 ? 0.34 : 0.24;
         float2 cell = float2(0, 0);
         float h = GlsH1(imp.z * 77.0 + 3.0);
         float2 dir1 = normalize(float2(imp.w, 0.28 + 0.4 * h)), dir2 = normalize(float2(-imp.w * 0.5, 0.9));
@@ -334,7 +357,8 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
         else if (state > 0.84)
         {
             mk = GlsWeb(q, imp.z, px, R, cell);
-            mk = max(mk, GlsRunner(q, dir1, 0.55 + 0.35 * h, imp.z, px));
+            if (_PSXGlsEdge > 0.5) mk = max(mk, GlsRoofCracks(q, imp.w, imp.z, px));
+            else mk = max(mk, GlsRunner(q, dir1, 0.55 + 0.35 * h, imp.z, px));
             float r = length(q);
             float inW = 1.0 - smoothstep(R * 0.8, R * 1.3, r);
             // each shard tilts its own way, and the web is dished in toward the strike

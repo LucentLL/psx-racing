@@ -35,7 +35,7 @@ float _PSXDmgSides;
 float _PSXDentOn;
 static float psxDentScrape = 0.0;   // the pixel's w, set by the paint's frag
 // how far a turned face is drawn by its own facet: creased steel, not a smooth cloth
-#define DENT_FACET 0.30
+#define DENT_FACET 0.90
 // Buckled lacquer is no clear mirror: on creased metal the picture in it is this many mips softer, its horizon this much
 // wider (12-25: the hard edge between road and sky ran along the mesh's triangles and read as torn paper).
 #define DENT_MIRROR_LOD 2.6

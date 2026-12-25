@@ -1109,7 +1109,7 @@ Shader "PSX/CarPaint"
                 paintLod += PR_LIGHT_LOD * lightW;
                 paintLod = lerp(paintLod, PR_METAL_LOD, mMetal);
                 paintLod += PR_TRIM_LOD * mTrim;
-                float dentC = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 1.4) * (1.0 - glass) : 0.0;     // DAMAGE-1224
+                float dentC = _PSXDentOn > 0.5 ? saturate(i.scrape.y * 4.2) * (1.0 - glass) : 0.0;     // DAMAGE-1224
                 paintLod += DENT_MIRROR_LOD * dentC;
                 float glassF0 = lerp(GLASS_F0, ENV_GLASS_F0, envOn), glassFMax = lerp(GLASS_FMAX, ENV_GLASS_FMAX, envOn);
                 float3 R = reflect(-V, N);
