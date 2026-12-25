@@ -170,7 +170,10 @@ namespace PSXRacing.EditorTools
             Directory.Delete(dir, true);
         }
 
-        public static readonly (string name, int w, int h)[] Sizes = { ("1080", 1920, 1080), ("4k", 3840, 2160), ("phone", 2400, 1080) };
+        /// <summary>PSX_ENV_PAGESIZES: which of them (1080, tablet, phone when not said; 4k).</summary>
+        public static (string name, int w, int h)[] Sizes => System.Array.FindAll(
+            new[] { ("1080", 1920, 1080), ("4k", 3840, 2160), ("tablet", 1440, 1080), ("phone", 2400, 1080) },
+            z => System.Array.IndexOf(Env("PSX_ENV_PAGESIZES", "1080,tablet,phone").Split(','), z.Item1) >= 0);
 
         /// <summary>A day with an open sky at noon and at night.</summary>
         static bool Fair(int day)
