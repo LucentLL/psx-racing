@@ -161,14 +161,14 @@ namespace PSXRacing.LifeSim
                 if (car != null)
                 {
                     int list = LifeRules.ServiceListCost(car, Paint.RespraySpend);
-                    rows.Add(new[] { "FULL RESPRAY, ANY COLOUR ON THE CHART", MenuKit.Money(Relations.Price(S, "paint", list)), MenuKit.Money(Relations.Price(S, p.id, list)) });
+                    rows.Add(new[] { "FULL REPAINT, ANY COLOR ON THE CHART", MenuKit.Money(Relations.Price(S, "paint", list)), MenuKit.Money(Relations.Price(S, p.id, list)) });
                 }
                 MenuKit.FitOneLine(PcText(car != null ? "THE BOOTH - QUOTED FOR YOUR " + car.displayName.ToUpperInvariant() : "THE BOOTH",
                     20, px, y, pw, 26f, PcInk, bold: true), pw);
                 y -= 28f;
                 PcTable(ref y, px, pw, new[] { "JOB", CarWhere.PaintName, "HERE" }, new[] { 0.54f, 0.23f, 0.23f },
                     rows, PcDark, "No car on file. Call with a car.");
-                PcPara("The same chart of colours, the same night in the booth. Cash when the car is done.", 20, px, ref y, pw, PcInk);
+                PcPara("The same chart of colors, the same night in the booth. Cash when the car is done.", 20, px, ref y, pw, PcInk);
             }
             // integrate1: no forecourt in the town - the car comes on the truck, the player by cab.
             // round MENU-OPEN: once known it is driven to - a door in town at the address its orders go to.

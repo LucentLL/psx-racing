@@ -75,6 +75,56 @@ namespace PSXRacing.EditorTools
             Debug.Log($"[CityHeightsProof] {seen.Count} tiles, {bytes} bytes; heights {(CityHeights.FromFile ? "FROM THE FILE" : "SOLVED")}");
         }
 
+        /// <summary>The skyline's mesh in numbers and hashes: the same text is the same mesh.</summary>
+        static string SkyText(CityMeshes.SkylineMesh s, System.Collections.Generic.List<int> elems)
+        {
+            ulong H<T>(System.Collections.Generic.IEnumerable<T> a, Func<T, ulong> f) { ulong h = 14695981039346656037UL; foreach (var x in a) h = (h ^ f(x)) * 1099511628211UL; return h; }
+            ulong F(float x) => (uint)BitConverter.SingleToInt32Bits(x);
+            ulong V3(Vector3 v) => F(v.x) * 31 + F(v.y) * 1000003 + (F(v.z) << 21);
+            ulong V4(Vector4 v) => F(v.x) * 31 + F(v.y) * 1000003 + (F(v.z) << 21) + (F(v.w) << 9);
+            var sb = new StringBuilder($"{elems.Count} elements {H(elems, x => (ulong)x):x16}\n{s.mesh.vertexCount} corners, {s.triangles} triangles, {s.slots.Length} parts\n");
+            sb.AppendLine($"at {H(s.mesh.vertices, V3):x16} normals {H(s.mesh.normals, V3):x16} colours {H(s.mesh.colors32, c => (ulong)(c.r << 24 | c.g << 16 | c.b << 8 | c.a)):x16}");
+            for (int c = 0; c < 3; c++) { var uv = new System.Collections.Generic.List<Vector4>(); s.mesh.GetUVs(c, uv); sb.AppendLine($"uv{c} {uv.Count} {H(uv, V4):x16}"); }
+            foreach (var x in s.indices) sb.AppendLine($"indices {x.Length} {H(x, i => (ulong)i):x16}");
+            foreach (var x in s.ranges) sb.AppendLine($"ranges {x.Length} {H(x, i => (ulong)i):x16}");
+            sb.AppendLine($"bounds {H(s.bounds, b => V3(b.center) * 7 + V3(b.extents)):x16}");
+            return sb.ToString();
+        }
+
+        /// <summary>The load as the loading screen's gate walks it (CityWorld.Prepare): every part between two frames with its
+        /// line and its milliseconds, the longest first in the summary. What the bar stands still for.</summary>
+        public static void RunSteps()
+        {
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
+            CityMeshes.PlayerViewForTools = Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_EDITORVIEW") != "1";
+            var parts = (System.Collections.IEnumerator)typeof(CityWorld).GetMethod("Prepare").Invoke(null, new object[] { true });
+            var all = System.Diagnostics.Stopwatch.StartNew(); var rows = new System.Collections.Generic.List<(double ms, string what)>();
+            while (true)
+            {
+                string was = CityHeights.Doing; double t = all.Elapsed.TotalMilliseconds;
+                bool more = parts.MoveNext();
+                rows.Add((all.Elapsed.TotalMilliseconds - t, $"{was} -> {CityHeights.Doing} {CityHeights.Progress * 100f:0} %"));
+                if (!more) break;
+            }
+            var sb = new StringBuilder($"{all.Elapsed.TotalMilliseconds:0} ms in {rows.Count} parts; heights {(CityHeights.FromFile ? "from the file" : "solved (" + CityHeights.Why + ")")}\n");
+            var by = new System.Collections.Generic.List<(double ms, string what)>(rows); by.Sort((a, b) => b.ms.CompareTo(a.ms));
+            for (int i = 0; i < Mathf.Min(12, by.Count); i++) sb.AppendLine($"{by[i].ms,7:0} ms  {by[i].what}");
+            sb.AppendLine("in order:"); foreach (var (ms, what) in rows) if (ms >= 5) sb.AppendLine($"{ms,7:0} ms  {what}");
+            // the skyline made in parts against one made in one go, on the same map
+            var F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+            var made = typeof(CitySkyline).GetField("made", F).GetValue(null);
+            if (made == null) sb.AppendLine("NO SKYLINE WAS MADE AHEAD");
+            else
+            {
+                var map = CityMap.Get(); var trims = CityWorld.TrimsFor(map);
+                var elems = (System.Collections.Generic.List<int>)made.GetType().GetField("elems").GetValue(made);
+                string x = SkyText((CityMeshes.SkylineMesh)made.GetType().GetField("sm").GetValue(made), elems), y = SkyText(CityMeshes.BuildSkyline(map, trims, elems), elems);
+                sb.AppendLine(x == y ? "skyline in parts = in one go: EQUAL" : "SKYLINE IN PARTS DIFFERS FROM ONE GO:\n" + x + y);
+            }
+            File.WriteAllText(Out + "_steps.txt", sb.ToString());
+            Debug.Log("[CityHeightsProof] " + sb);
+        }
+
         public static void RunLoad()
         {
             var sb = new StringBuilder();
@@ -110,6 +160,15 @@ namespace PSXRacing.EditorTools
             CitySignals.AnyIn(map, trims, 0, 0);
             Lap("CitySignals.AnyIn");
             File.WriteAllLines(Out + "_2world.txt", CityStateHash.Dump(map));
+            Lap("(state written)");
+            // the skyline as a world makes it next (its first building reads the lane paint: worked out there, or here already)
+            var pa = new object[] { map, 0, 0, 0, new System.Collections.Generic.HashSet<int>(), new System.Collections.Generic.List<bool>() };
+            var elems = (System.Collections.Generic.List<int>)typeof(CitySkyline).GetMethod("Pick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, pa);
+            Lap("CitySkyline.Pick");
+            var sky = CityMeshes.BuildSkyline(map, trims, elems);
+            Lap("CityMeshes.BuildSkyline");
+            File.WriteAllLines(Out + "_5sky.txt", CityStateHash.Dump(map));
+            File.WriteAllText(Out + "_6skymesh.txt", SkyText(sky, elems));
             Lap("(state written)");
             File.WriteAllText(Out + "_times.txt", sb.ToString());
             // the texts with clock readings in them, to be compared with the readings struck out

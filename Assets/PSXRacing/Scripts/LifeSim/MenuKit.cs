@@ -96,10 +96,14 @@ namespace PSXRacing.LifeSim
         /// backstop for a phone that reports as desktop, since a landscape
         /// window past 1.85:1 is a handheld far more often than it is a monitor.
         /// </summary>
+        /// <summary>With <see cref="ScreenSizeOverride"/>: a device's screen with a column of its own (the home PC's glass). 0 = none.</summary>
+        public static float DesignHeightOverride;
+
         public static float DesignHeight
         {
             get
             {
+                if (DesignHeightOverride > 0f && ScreenSizeOverride.y > 0f) return DesignHeightOverride;
                 // Under an override the caller is explicitly describing a device,
                 // so the platform flag must not out-vote it — the editor is never
                 // a mobile platform, and that is exactly the case the preview

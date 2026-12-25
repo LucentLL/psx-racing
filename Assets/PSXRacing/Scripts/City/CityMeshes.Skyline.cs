@@ -76,6 +76,18 @@ namespace PSXRacing.City
         /// </summary>
         public static SkylineMesh BuildSkyline(CityMap map, Trims trims, List<int> elems)
         {
+            var sm = new SkylineMesh[1];
+            var parts = BuildSkylineSteps(map, trims, elems, sm);
+            while (parts.MoveNext()) { }
+            return sm[0];
+        }
+
+        /// <summary>(skyline 12-24) <see cref="BuildSkyline"/> in parts, for a loading screen: the same work in the same order.
+        /// The builder's scratch is one build's: if another build ran in between two parts, <paramref name="result"/> stays
+        /// null, and whoever wants the mesh builds it in one go.</summary>
+        public static System.Collections.IEnumerator BuildSkylineSteps(CityMap map, Trims trims, List<int> elems, SkylineMesh[] result)
+        {
+            result[0] = null;
             if (activeJob != null) activeJob.Finish();
             foreach (var b in buckets) b.Clear();
             var tm = new TileMeshes { origin = Vector3.zero };
@@ -91,11 +103,22 @@ namespace PSXRacing.City
             var vr = new int[n * 2];
             var vc = new int[n * 2];
             skylineBuild = true;
-            skylineElemSet = new HashSet<int>(elems);
+            var elemSet = skylineElemSet = new HashSet<int>(elems);
+            var slice = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 for (int e = 0; e < n; e++)
                 {
+                    if (slice.ElapsedMilliseconds > SkylineSliceMs)
+                    {
+                        int nf = fac.Count, nr = roof.Count, nc = crown.Count;
+                        skylineBuild = false; skylineElemSet = null;
+                        CityHeights.Say(0.86f + 0.04f * e / n, CityHeights.Doing);
+                        yield return null;
+                        if (activeJob != null || fac.Count != nf || roof.Count != nr || crown.Count != nc) yield break;   // (another build took the scratch)
+                        skylineBuild = true; skylineElemSet = elemSet;
+                        slice.Restart();
+                    }
                     int t0 = fac.t.Count, t1 = roof.t.Count, v0 = fac.Count, v1 = roof.Count;
                     int t2 = crown.t.Count, v2 = crown.Count;
                     EmitFootprint(map, trims, tm, elems[e]);
@@ -197,7 +220,9 @@ namespace PSXRacing.City
             }
             if (stray > 0) Debug.LogWarning($"[CitySkyline] {stray} vertices landed in other slots and are not drawn");
             foreach (var b in buckets) b.Clear();
-            return sm;
+            result[0] = sm;
         }
+        /// <summary>The longest one part of <see cref="BuildSkylineSteps"/> runs before a frame may be drawn (one building more).</summary>
+        const int SkylineSliceMs = 150;
     }
 }

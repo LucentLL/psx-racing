@@ -226,22 +226,89 @@ namespace PSXRacing.City
                                      ICollection<int> skylineOutlines, Dictionary<long, List<CityBuildings.B>> boxes)
         {
             if (map == null) return null;
-            var go = new GameObject("CityFar") { hideFlags = HideFlags.DontSave };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var cf = made; made = null;
+            if (cf != null && !cf.MadeFor(map, skylineOutlines, boxes)) { Kill(cf.gameObject); cf = null; }
+            bool early = cf != null;
+            if (early && CityHeights.Verifying) cf.Compare(skylineOutlines, boxes);
+            var go = early ? cf.gameObject : new GameObject("CityFar") { hideFlags = HideFlags.DontSave };
             go.transform.SetParent(parent, false);
             go.transform.position = Vector3.zero;
             go.transform.rotation = Quaternion.identity;
             go.transform.localScale = Vector3.one;
-            var cf = go.AddComponent<CityFar>();
-            cf.map = map;
+            if (!early) cf = go.AddComponent<CityFar>();
             cf.matFor = matFor;
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            cf.BuildLights(skylineOutlines, boxes);
-            int quads = cf.BuildRoads();
-            cf.lotBoxes = boxes;   // city perf round 1 (THE FAR LAND'S COVER)
-            cf.BuildClearance();
+            if (!early) { var tables = cf.TableSteps(map, skylineOutlines, boxes); while (tables.MoveNext()) { } }
+            int quads = cf.madeQuads;
             cf.CreateRenderers();
-            Debug.Log($"[CityFar] {cf.LampCount} far lamps + {cf.WindowCount} far windows in {cf.lights.Count} chunks, {quads} far road quads ({sw.ElapsedMilliseconds} ms); land {CellM:0} m cells to {RadiusM / 1000f:0.#} km");
+            if (early) go.SetActive(true);
+            Debug.Log($"[CityFar] {cf.LampCount} far lamps + {cf.WindowCount} far windows in {cf.lights.Count} chunks, {quads} far road quads ({sw.ElapsedMilliseconds} ms{(early ? $", its tables before the scene: {cf.madeMs:0} ms" : "")}); land {CellM:0} m cells to {RadiusM / 1000f:0.#} km");
             return cf;
+        }
+
+        // ---- the tables, made before the scene (skyline 12-24) ----
+        static CityFar made;
+        ICollection<int> madeOutlines; int madeQuads; double madeMs;
+
+        System.Collections.IEnumerator TableSteps(CityMap map, ICollection<int> skylineOutlines, Dictionary<long, List<CityBuildings.B>> boxes)
+        {
+            this.map = map;
+            BuildLights(skylineOutlines, boxes);
+            yield return null;
+            madeQuads = BuildRoads();
+            yield return null;
+            lotBoxes = boxes;   // city perf round 1 (THE FAR LAND'S COVER)
+            BuildClearance();
+        }
+
+        /// <summary>The far city's tables (its lamps, windows, roads and the cells its land reads) made behind the loading
+        /// screen for the world that stands up next: on a sleeping object of its own, which <see cref="Create"/> takes in.
+        /// Nothing made, or made for another city: Create makes them itself, as before.</summary>
+        public static System.Collections.IEnumerator PrepareSteps(CityMap map, ICollection<int> skylineOutlines, Dictionary<long, List<CityBuildings.B>> boxes)
+        {
+            if (made != null) { Kill(made.gameObject); made = null; }
+            if (!CitySkyline.EarlyOn || map == null || !Application.isPlaying) yield break;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var go = new GameObject("CityFar") { hideFlags = HideFlags.DontSave };
+            go.SetActive(false);
+            DontDestroyOnLoad(go);
+            var cf = go.AddComponent<CityFar>();
+            cf.madeOutlines = skylineOutlines;
+            var parts = cf.TableSteps(map, skylineOutlines, boxes);
+            while (parts.MoveNext()) { clock.Stop(); yield return null; clock.Start(); }
+            cf.madeMs = clock.Elapsed.TotalMilliseconds;
+            made = cf;
+        }
+        bool MadeFor(CityMap m, ICollection<int> outlines, Dictionary<long, List<CityBuildings.B>> boxes)
+        {
+            if (map != m || !ReferenceEquals(lotBoxes, boxes) || (outlines == null) != (madeOutlines == null)) return false;
+            if (outlines == null) return true;
+            if (outlines.Count != madeOutlines.Count) return false;
+            foreach (int i in outlines) if (!madeOutlines.Contains(i)) return false;
+            return true;
+        }
+        /// <summary>PSX_ROADHEIGHTS=verify: the tables made before the scene against the same made here, entry by entry.</summary>
+        void Compare(ICollection<int> outlines, Dictionary<long, List<CityBuildings.B>> boxes)
+        {
+            var go = new GameObject("CityFar (verify)") { hideFlags = HideFlags.DontSave }; go.SetActive(false);
+            var b = go.AddComponent<CityFar>();
+            var parts = b.TableSteps(map, outlines, boxes); while (parts.MoveNext()) { }
+            string x = TableText(), y = b.TableText();
+            if (x == y) Debug.Log("[CityFar] verify: the tables made before the scene are the scene's own: " + x + ": EQUAL"); else Debug.LogError("[CityFar] verify: DIFFERENT: " + x + " / " + y);
+            Kill(go);
+        }
+        string TableText()
+        {
+            ulong n = 0;
+            ulong H<T>(Dictionary<long, List<T>> d)
+            {
+                ulong h = 14695981039346656037UL;
+                foreach (var kv in d) { h = (h ^ (ulong)kv.Key) * 1099511628211UL; foreach (var v in kv.Value) { h = (h ^ (uint)v.GetHashCode()) * 1099511628211UL; n++; } }
+                return h;
+            }
+            ulong L = 14695981039346656037UL;
+            foreach (var kv in lights) { L = (L ^ (ulong)kv.Key) * 1099511628211UL; foreach (var l in kv.Value) { n++; foreach (uint v in new[] { (uint)l.p.GetHashCode(), (uint)(l.c.r << 24 | l.c.g << 16 | l.c.b << 8 | l.c.a), (uint)l.size.GetHashCode(), (uint)l.mode.GetHashCode(), (uint)l.rank.GetHashCode() }) L = (L ^ v) * 1099511628211UL; } }
+            return $"lights {L:x16} road cells {H(roadCells):x16} quads {H(roadQuads):x16} clear {H(anyRoadCells):x16} plots {H(lotCells):x16} parking {H(parkCells):x16}, {LampCount} lamps, {WindowCount} windows, {madeQuads} quads, {lotBoxCells.Count} lot cells, {n} entries";
         }
 
         void CreateRenderers()
