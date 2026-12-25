@@ -25,7 +25,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool Ground3On = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUND3") == "1";
+        public static bool Ground3On = System.Environment.GetEnvironmentVariable("PSX_CITY_GROUND3") != "0";
 
         public static class G3Stats
         {
