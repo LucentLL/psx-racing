@@ -43,7 +43,7 @@ namespace PSXRacing
     {
         public Vector3 P, D, U, V;
         public float d, a, b, fa, fb, L, s0, seed, fold, foldM, wear;
-        public bool groove;
+        public bool groove, crush;
         /// <summary>A nose or tail hit (<see cref="Fold"/>) and a car on its roof (<see cref="Lean"/>).</summary>
         public bool ends, roof;
         /// <summary>Struck from behind: the sheet that folds is the trunk's lid, whatever this car's mesh says of its bonnet.</summary>
@@ -96,6 +96,7 @@ namespace PSXRacing
             f.L = k.reach > 0f ? Mathf.Max(k.reach, 1.3f * k.depth) : ReachPerDepth * k.depth;
             f.fa = 0.14f + 1.1f * k.depth;
             f.fb = 0.12f + 0.9f * k.depth;
+            f.crush = k.kind == 1;
             f.fold = Mathf.Clamp01((k.depth - 0.015f) / 0.10f) * (k.kind == 1 ? 0.85f : 1f);
             f.foldM = k.kind == 1 ? 2.1f * FoldM : FoldM;      // a squeezed roof bows in one or two long humps, not in scallops
             // (pressed, not dragged: it scuffs less than a scrape does, and the deeper the more)
@@ -235,12 +236,13 @@ namespace PSXRacing
         /// (box frame). <paramref name="lift"/>: how much of the usual height a bonnet as big as a car's whole nose stands up
         /// (x at one fold, y at two; 1: all).
         /// </summary>
-        public void Nose(float y, Vector2 lift)
+        public void Nose(float y, Vector2 lift, bool stiffBar = false)
         {
             nose = true; bY = y; liftK = lift;
             bX = Mathf.Abs(P.x) > 0.2f ? Mathf.Clamp(P.x, -0.40f, 0.40f) : Noise(seed * 6.7f, 0.5f, 11f) > 0.5f ? 0.17f : -0.17f;
             bD = 0.034f * Smooth(0.24f, 0.41f, d) + 0.062f * Smooth(0.41f, 0.54f, d);
             bS = 0.028f * Smooth(0.26f, 0.41f, d) + 0.042f * Smooth(0.41f, 0.54f, d);
+            if (stiffBar) bD = 0f;
         }
         /// <summary>...and of a tail (coordinator, 12-25: struck at 30 mph the Silvia, the FD looked as good as new, only shorter):
         /// the bar gives a hand's breadth where the chaser's nose came in, with an edge on either side.</summary>
@@ -560,6 +562,8 @@ namespace PSXRacing
         /// which about a quarter bends this car, given as the hit that does as much. A touch at walking pace is nothing; a
         /// car's side brushed at 2 m/s while it slides past at 16 is scuffed and creased.</summary>
         public static float RubDv(float rub) => Mathf.Min(RubMax, 0.474f * Mathf.Sqrt(Mathf.Max(0f, rub)));
+        /// <summary>0 a brush, 1 a car leaning on a wall at speed.</summary>
+        public static float RubHard(float rub) => Mathf.InverseLerp(RubFrom, RubMax, RubDv(rub));
         /// <summary>From here it is damage; and a scrape alone is never more than the lightest band (3 m/s).</summary>
         public const float RubFrom = 1.5f, RubMax = 2.9f, RubSlip = 3f;
 

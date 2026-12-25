@@ -454,12 +454,12 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
                     + left.y * (1.0 - smoothstep(0.0, 0.12, m.y - _PSXGlsF.x + 0.05));
         if (_PSXGlsEdge > 0.5)
         {
-            // small pointed teeth, each its own length, most of the frame clean
-            float along = dot(q, float2(31.0, 23.0)) + imp.z * 17.0, tri = abs(frac(along) - 0.5) * 2.0, own = GlsH2(float2(floor(along), imp.z * 91.0));
-            teeth = 0.004 + 0.030 * tri * saturate(own * 2.4 - 1.5) + left.y * (1.0 - smoothstep(0.0, 0.12, m.y - _PSXGlsF.x + 0.05));
+            // (tempered glass keeps no teeth: a few millimetres of crumbs in the seal, uneven, half of the frame clean; the
+            // pointed ones of this morning stood across the opening as white hairs)
+            teeth = 0.013 * saturate(GlsN2(q * 9.0 + imp.z * 17.0) * 2.0 - 0.75) * (0.6 + 0.8 * GlsN2(q * 70.0 + imp.z * 31.0)) + left.y * (1.0 - smoothstep(0.0, 0.12, m.y - _PSXGlsF.x + 0.05));
         }
         float rem = 1.0 - smoothstep(teeth, teeth + max(px, 0.003), dEst);
-        cz = lerp(cz, float3(0.95, 0.99, 0.98), rem * (1.0 - smoothstep(0.0, 0.008, teeth - dEst)));   // the broken edge
+        cz = lerp(cz, float3(0.95, 0.99, 0.98), rem * (1.0 - smoothstep(0.0, 0.008, teeth - dEst)) * (_PSXGlsEdge > 0.5 ? 0.25 : 1.0));   // the broken edge
         float3 vB = mul((float3x3)unity_WorldToObject, wview) * axisL;
         float3 d = normalize(float3(dot(vB, _PSXDmgR.xyz), dot(vB, _PSXDmgU.xyz), dot(vB, _PSXDmgF.xyz)));
         float3 cab = GlsCabin(m, d);

@@ -424,6 +424,7 @@ namespace PSXRacing
                 var frame = book.BookFrame(out Vector3 centre);
                 grew |= Drag(c, frame, centre, book.BookShell.half, t.inc, t.first);
                 if (t.path >= DentRules.GrazeFrom) grew |= Along(t, book.BookShell.half);
+                grew |= Deeper(t);
                 CrashCost.Mark("dents");
                 if (grew) book.BookShape();
                 CrashCost.Mark("shape asked");
@@ -456,6 +457,19 @@ namespace PSXRacing
                 g.a = (a1 - a0) * 0.5f;
                 if (at >= 0) l[at] = g; else l.Add(g);
                 if (Application.isPlaying) LastBlow = Time.time;
+                return true;
+            }
+
+            /// <summary>Pressed on as it slid: the groove a mere brush began goes deeper and wider, down to bare metal (a door along
+            /// a wall at 60 mph showed no more than two cars that touched mirrors, 12-25).</summary>
+            static bool Deeper(Touch t)
+            {
+                if (t.inc.dents == null) return false;
+                int at = t.inc.dents.FindIndex(e => e.kind == Groove);
+                if (at < 0) return false;
+                var g = t.inc.dents[at]; float hard = DentRules.RubHard(t.rub), depth = Mathf.Lerp(DentRules.GrazeDepth, 0.021f, hard);
+                if (depth < g.depth + 0.003f) return false;       // (a step at a time: each bends the body once more)
+                g.depth = depth; g.b = Mathf.Max(g.b, Mathf.Lerp(0.12f, 0.22f, hard)); t.inc.dents[at] = g;
                 return true;
             }
 
