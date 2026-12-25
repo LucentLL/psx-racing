@@ -175,6 +175,8 @@ namespace PSXRacing.EditorTools
                 string which = leg.Trim().TrimEnd('!'); bool cook = which == "new" || which == "cook", ends = which == "new" || which == "far";
                 SunShadows.GovernorCountsCovered = leg.Trim().EndsWith("!");
                 RaceStart.CookOnWorkers = cook; RaceStart.FinishFar = ends;
+                // (through their LAB rows too: a row writes its own choice at every load. 12-24: three starts called new ran as old ones)
+                LabSwitches.Set(LabSwitches.Find("racestartcook"), cook, false); LabSwitches.Set(LabSwitches.Find("racestartfar"), ends, false);
                 RaceStartCheck.log.AppendLine($"== {++n} {leg} (colliders on the workers {(cook ? "on" : "off")}, far buildings in full {(ends ? "on" : "off")}, {slow} ms added to a frame)");
                 if (!CityFrontEnd.FillRace(track, car, 14, 0, out int s) || !TrackCatalog.TryLoadScene(s, "race start check")) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL the race did not open"); break; }
                 float t0 = Time.realtimeSinceStartup, up = -1f, lift = -1f, worst = 0f; int frames = 0; Now begun = default, before = default;
@@ -191,6 +193,7 @@ namespace PSXRacing.EditorTools
                 }
                 if (lift < 0f) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine($"  FAIL no lift in 420 s (screen up: {(up >= 0f ? "yes" : "no")})"); break; }
                 var w = CityWorld.Active;
+                if (RaceStart.CookOnWorkers != cook || RaceStart.FinishFar != ends) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine($"  FAIL this start did not run as {leg}: colliders on the workers {RaceStart.CookOnWorkers}, far buildings in full {RaceStart.FinishFar}"); }
                 RaceStartCheck.log.AppendLine($"  {leg}: the race's screen stood {lift - up:0.0} s, {frames} frames, the longest {worst * 1000f:0} ms; {w.LiveColliders} colliders, {CityWorld.BakedStood} tiles from the bake so far, {CityWorld.BakedFailed} failed; " +
                                               $"{(w.Proxies != null ? w.Proxies.Summary : "no far buildings")}; fades on {CityTileFade.On}; sun shadows level {SunShadows.Level} at the lift, strength {SunShadows.Strength:0.00}");
                 var first = new Dictionary<MeshRenderer, string>(); var then = new Dictionary<MeshRenderer, string>();
