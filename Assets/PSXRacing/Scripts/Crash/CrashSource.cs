@@ -79,6 +79,12 @@ namespace PSXRacing
         const float GridM = 0.09f;
         public float[] calm;             // per place: 1 = in the windows' band, where nothing folds
         public bool[] stiff;             // per loose shell
+        /// <summary>
+        /// Per stiff shell on the tail (a plate, a lamp, a badge): the places of the skin round it. It goes where THEY went and
+        /// tilts with them; pushed by its own middle it sank into the panel between two corners of the mesh (the Viper's plate with
+        /// a bite out of it, 12-25). null: by its own middle.
+        /// </summary>
+        public int[][] ride;
         public Vector3[] anchor;
         /// <summary>...a lamp's own unit.</summary>
         public bool[] lens, corner;
@@ -122,6 +128,8 @@ namespace PSXRacing
             "gtr_97", "sedan_98", "coupe_88", "fastback_96", "viper_gts",
             "charger_70", "gt_liftback_97", "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "civic_eg", "gtr_89", "gtr_99", "coupe_97",
             "rally_coupe_98", "rally_sedan_99", "liftback_95", "flatsix_coupe", "flatsix_coupe_87",
+            "fixed_roof_99", "roadster_99", "gt_liftback_88", "rotary_coupe_87", "coupe_03", "pony_fastback_69", "gt_hardtop_73",
+            "lux_coupe_97", "pony_coupe_67", "coupe_99", "longnose_71", "hatch_76",
             "test5a_popup", "test5b_nose",      // (the converter's own test bodies, in no catalog)
         };
         static readonly bool allFit = Environment.GetEnvironmentVariable("PSX_CRASH_FITS") == "all";
@@ -906,6 +914,30 @@ namespace PSXRacing
                 }
                 for (int i = 0; i < trunk.Length; i++) if (trunk[i] == 0 && parentOf[i] == -1 && onTrunk[wcomp[i]]) trunk[i] = 2;
             }
+            ride = new int[stiff.Length][];
+            {
+                var near = new List<KeyValuePair<float, int>>();
+                for (int c = 0; c < ride.Length; c++)
+                {
+                    float up01 = ((lo[c].y + hi[c].y) * 0.5f - bounds.min.y) / bounds.size.y;
+                    // (the nose as well: a fog lamp, a marker, a badge; not a headlamp, which has a place of its own to go to)
+                    bool rear = hi[c].z > bounds.max.z - 0.45f, fore = lo[c].z < bounds.min.z + 0.45f && !lens[c] && !corner[c] && (inner == null || !inner[c]);
+                    if (!stiff[c] || onTrunk[c] || !rear && !fore || up01 < 0.22f || up01 > 0.75f) continue;
+                    near.Clear();
+                    for (int i = 0; i < wpos.Length; i++)
+                    {
+                        if (stiff[wcomp[i]] || parentOf[i] != -1 || (rear ? wnrm[i].z : -wnrm[i].z) < 0.25f) continue;
+                        Vector3 p = wpos[i];
+                        float dx = Mathf.Max(0f, Mathf.Max(lo[c].x - p.x, p.x - hi[c].x)), dy = Mathf.Max(0f, Mathf.Max(lo[c].y - p.y, p.y - hi[c].y));
+                        if (dx > 0.16f || dy > 0.16f || p.z < lo[c].z - 0.12f || p.z > hi[c].z + 0.12f) continue;
+                        near.Add(new KeyValuePair<float, int>(dx * dx + dy * dy, i));
+                    }
+                    if (near.Count < 6) continue;
+                    near.Sort((p, q) => p.Key != q.Key ? p.Key.CompareTo(q.Key) : p.Value.CompareTo(q.Value));
+                    ride[c] = new int[Mathf.Min(near.Count, 48)];
+                    for (int i = 0; i < ride[c].Length; i++) ride[c][i] = near[i].Value;
+                }
+            }
             housing = new int[wpos.Length]; housed = new float[wpos.Length];
             lampLo = lo.ToArray(); lampHi = hi.ToArray(); under = new bool[lens.Length];
             for (int c = 0; c < lens.Length; c++)
@@ -1474,6 +1506,44 @@ namespace PSXRacing
             return m;
         }
 
+        /// <summary>The stiff pieces of the tail go where the skin round them went (<see cref="CrashSource.ride"/>): the flat that lies
+        /// best through it, a hair in front.</summary>
+        void Ride(CrashSource s, Vector3[] stiffMove, Vector3[] stiffEnd, Matrix4x4 toBox)
+        {
+            if (rideA == null || rideA.Length < s.ride.Length) { rideA = new Vector3[s.ride.Length]; rideS = new Vector2[s.ride.Length]; rides = new bool[s.ride.Length]; }
+            bool any = false;
+            for (int c = 0; c < s.ride.Length; c++)
+            {
+                rides[c] = false;
+                var l = s.ride[c]; if (l == null) continue;
+                Vector3 at = (s.lampLo[c] + s.lampHi[c]) * 0.5f, sum = Vector3.zero; float W0 = 0f; int on = 0;
+                double xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, mx = 0, my = 0;
+                foreach (int i in l)
+                {
+                    float dx = s.wpos[i].x - at.x, dy = s.wpos[i].y - at.y, w = 1f / (dx * dx + dy * dy + 0.004f); Vector3 u = wnew[i] - s.wpos[i];
+                    if (moved[i]) on++;
+                    W0 += w; sum += u * w; mx += w * dx; my += w * dy; xx += w * dx * dx; xy += w * dx * dy; yy += w * dy * dy; xz += w * dx * u.z; yz += w * dy * u.z;
+                }
+                if (on == 0) continue;
+                sum /= W0; mx /= W0; my /= W0;
+                xx = xx / W0 - mx * mx + 1e-4; yy = yy / W0 - my * my + 1e-4; xy = xy / W0 - mx * my; xz = xz / W0 - mx * sum.z; yz = yz / W0 - my * sum.z;
+                double det = xx * yy - xy * xy; float bx = 0f, by = 0f;
+                if (det > 1e-10) { bx = Mathf.Clamp((float)((xz * yy - yz * xy) / det), -0.6f, 0.6f); by = Mathf.Clamp((float)((yz * xx - xz * xy) / det), -0.6f, 0.6f); }
+                sum.z += -bx * (float)mx - by * (float)my + (at.z > s.bounds.center.z ? 0.005f : -0.005f);
+                rideA[c] = sum; rideS[c] = new Vector2(bx, by); rides[c] = true; any = true;
+                stiffMove[c] = stiffEnd[c] = toBox.MultiplyVector(sum);
+            }
+            if (!any) return;
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                int c = s.wcomp[i]; if (!rides[c]) continue;
+                Vector3 at = (s.lampLo[c] + s.lampHi[c]) * 0.5f, m = rideA[c];
+                m.z += rideS[c].x * (s.wpos[i].x - at.x) + rideS[c].y * (s.wpos[i].y - at.y);
+                wnew[i] = s.wpos[i] + m; moved[i] = true;
+            }
+        }
+        Vector3[] rideA; Vector2[] rideS; bool[] rides;
+
         float[] lay, snapT; int[] snapTo;
         readonly float[] at4 = new float[4];
         /// <summary>
@@ -1750,6 +1820,7 @@ namespace PSXRacing
                 }
                 else wnew[i] = s.wpos[i];
             }
+            if (s.ride != null) Ride(s, stiffMove, stiffEnd, toBox);
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
             // ---- the faces round the moved places: how far has each shading group turned

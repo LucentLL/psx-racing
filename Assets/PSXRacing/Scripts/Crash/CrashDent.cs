@@ -51,7 +51,7 @@ namespace PSXRacing
         /// <summary>...how high that lid lies (box frame).</summary>
         public float deck;
         /// <summary>The kind of skin a place counts as in this blow (<see cref="CrashSource.part"/>).</summary>
-        public int Kind(int part, Vector3 x, int trunk = 0) => !tail ? part : trunk == 1 ? 1 : !cutLid && TrunkLid(x) > 0.3f ? 0 : 2;
+        public int Kind(int part, Vector3 x, int trunk = 0) => !tail ? part : trunk == 1 ? 1 : 2;
         /// <summary>The trunk's lid is a sheet of its own here (<see cref="TrunkLine"/>); a hatch: its glass keeps it straight, it springs open in one piece.</summary>
         public bool cutLid, hatch;
         /// <summary>How much of the last push was the lid's own way, off the body under it.</summary>
@@ -115,11 +115,14 @@ namespace PSXRacing
             float q = sH / 1.2f, one = Smooth(0.25f, 0.37f, d); two = Smooth(0.42f, 0.52f, d);
             float raw = d;
             if (tail && cutLid && !hatch) d = Mathf.Min(d, 0.62f * sH);      // (a short trunk: past that its lid would lie on itself)
+            // (no lid to spring open: past 30 mph the frame horns take the rest, the glass behind stays where it was)
+            if (tail && !cutLid && d > 0.30f) d = 0.30f + 0.35f * (d - 0.30f);
             if (tail) { one = Smooth(0.14f, 0.28f, d); two = 0f; }      // (one fold across a trunk's lid, there is no room for a second)
             if (tail) q = Mathf.Max(q, 0.62f);
             sE = 0.22f * q; s2 = Mathf.Lerp(0.64f, 0.88f, two) * q;
             s1 = 0.36f * s2; sV = 0.68f * s2;
-            sL = Mathf.Max(sH, 2.2f * d); sK = Mathf.Lerp(s2, sV, two) * sL / sH;
+            // (never past its own end: on a car with a short tail the push broke off to nothing there and tore the hatch open, 12-25)
+            sL = Mathf.Max(sH, 2.2f * d); sK = Mathf.Min(Mathf.Lerp(s2, sV, two) * sL / sH, 0.70f * sL);
             dE = d - Mathf.Min(0.75f * sE, 0.55f * d); dK = 0.36f * dE;
             hE = 0.050f * q * Mathf.Clamp01((d - 0.05f) / 0.15f);
             h2 = Mathf.Lerp(0.155f, 0.175f, two) * q * one;
@@ -133,6 +136,9 @@ namespace PSXRacing
                 sag = 0.060f * one + 0.045f * hard; bow = Mathf.Min(0.3f * d, 0.10f) * one;
                 roll = (Noise(seed * 9.1f, 0.5f, 5f) > 0.5f ? 0.55f : -0.55f) * one;
                 if (hatch) { hE = 0.075f * one + 0.060f * hard; h2 = hE * (1f - s2 / sH); }
+                // (a lid nobody has cut out of this car's body is held all round: it bulges a little, it does not stand up. 12-25:
+                // the Charger's deck was a rubber hump, the Civic's roof tore along the hatch)
+                if (!cutLid) { hE *= 0.16f; h2 *= 0.16f; }
             }
             h1 = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.36f), 0.145f * q, two); hV = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.68f), 0.035f * q, two);
             if (tail) { h1 = Mathf.Lerp(hE, h2, 0.36f); hV = Mathf.Lerp(hE, h2, 0.68f); }
@@ -315,7 +321,7 @@ namespace PSXRacing
             if (bow > 0f) full += bow * w * Mathf.Max(0f, 1f - ax * ax / 0.62f) * (1f - Mathf.Clamp01(s / sK));
             if (nose && !tail && (part & 1) == 0) full += bD * BarIn(x) * w * (1f - Mathf.Clamp01(s / sK));
             // (behind the skin the two rails hold the ends of the crash bar and its middle goes further, the radiator with it: it bows)
-            if (inner && d > 0.12f) full += Mathf.Min(0.95f * (d - 0.12f), 0.16f) * w * Mathf.Max(0f, 1f - ax * ax / 0.40f) * (1f - Mathf.Clamp01((s - sK) / (sL - sK)));
+            if (inner && d > 0.12f && !tail) full += Mathf.Min(0.95f * (d - 0.12f), 0.16f) * w * Mathf.Max(0f, 1f - ax * ax / 0.40f) * (1f - Mathf.Clamp01((s - sK) / (sL - sK)));
             if (treadS > 0f && !tail && (part & 1) == 0 && s < treadS)
             {
                 float room = 0.88f * (treadS - s), k = Smooth(0.34f, 0.66f, ax) * Mathf.Clamp01((treadY + 0.10f - x.y) / 0.15f);
