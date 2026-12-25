@@ -1927,12 +1927,12 @@ namespace PSXRacing
                 look = "Sit down at the computer: monitor, start-up, fan, disk, the modem dialing, notices, the printer. OFF: the menu's clicks only.",
                 env = new[] { "PSX_PCSOUNDS" }, members = new[] { "PcSounds.On" }, def = () => false,
             });
-            // THE DESK AROUND THE COMPUTER (desktop2-1224, after the same two slides): OFF until he has seen it.
+            // THE DESK AROUND THE COMPUTER (desktop2-1224, after the same two slides): ON from PC143.
             Register(new LabRow
             {
                 id = "pcroom", group = LabGroup.Tapes, name = "COMPUTER: DESK AND NOTES", when = LabWhen.Now, option = true,
                 look = "Around the monitor: paneling, a poster, speakers, a wall calendar, and notes on the monitor with your own bills, races and repairs. OFF: dark.",
-                env = new[] { "PSX_PCROOM" }, members = new[] { "Devices.PcRoom.On" }, def = () => false,
+                env = new[] { "PSX_PCROOM" }, members = new[] { "Devices.PcRoom.On" },
             });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow

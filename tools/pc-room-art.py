@@ -1,4 +1,4 @@
-"""The pictures of the desk around the home computer (LAB "pcroom", Scripts/Devices/PcRoom.cs): paneling, desk top, poster,
+"""The pictures of the desk around the home computer (LAB "pcroom", Scripts/Devices/PcRoom.cs): paneling, desk top, two posters,
 and one sheet with the speaker's front, the tapes' spines and the directory's back. All drawn here; nothing taken from anywhere.
     python tools/pc-room-art.py            -> Assets/PSXRacing/Resources/Devices/PcRoom/*.png (their .meta files are kept)
 The paneling and the desk top repeat: their noise is made from whole waves, so they run on over every edge."""
@@ -44,52 +44,57 @@ g = grain(512, 1024, 44, 5, 7); f = grain(512, 1024, 200, 16, 8); c = grain(512,
 v = 1 + 0.10 * g + 0.05 * f + 0.05 * c - 0.22 * np.clip(grain(512, 1024, 230, 9, 10) - 1.75, 0, 1)
 save(np.array([121, 80, 48.0]) * v[..., None], "desk.png")
 
-# ---- the poster: a mountain road at night, own drawing ----
-W, H = 640, 900; S = 2
-im = Image.new("RGB", (W * S, H * S)); d = ImageDraw.Draw(im)
-for y in range(H * S):
-    t = y / (H * S); k = min(1, t / .62)
-    d.line([(0, y), (W * S, y)], fill=tuple(int(p + (q - p) * k) for p, q in zip((18, 20, 58), (232, 104, 64))))
-cx, cy, r = 400 * S, 395 * S, 150 * S
-for y in range(cy - r, cy + r):   # the sun, cut by bands that widen downward
-    t = (y - cy + r) / (2 * r); band = (t * 11) % 1
-    if t > .45 and band < (t - .40) * .9: continue
-    h = int((r * r - (y - cy) ** 2) ** .5); c0 = tuple(int(p + (q - p) * t) for p, q in zip((255, 226, 120), (246, 92, 92)))
-    d.line([(cx - h, y), (cx + h, y)], fill=c0)
-def ridge(base, amp, seed, fill):
-    r2 = np.random.default_rng(seed); xs = np.arange(0, W * S + 1, 4); y = np.zeros(len(xs))
-    for n in range(1, 9): y += np.sin(xs / (W * S) * np.pi * n * 1.7 + r2.random() * 7) / n
-    d.polygon([(0, H * S)] + [(int(x), int((base + amp * v) * S)) for x, v in zip(xs, y)] + [(W * S, H * S)], fill=fill)
-ridge(470, 26, 3, (96, 58, 110)); ridge(520, 30, 5, (62, 42, 92)); ridge(585, 22, 9, (34, 28, 66))
-d.polygon([(0, H * S), (0, 690 * S), (200 * S, 640 * S), (W * S, 660 * S), (W * S, H * S)], fill=(20, 18, 40))
-# the road comes at the reader in one long bend
-road = [(330, 612), (352, 612), (470, 650), (560, 710), (600, 790), (590, 900), (120, 900), (250, 800), (330, 720), (352, 660)]
-d.polygon([(x * S, y * S) for x, y in road], fill=(44, 42, 58))
-for q in ([(345, 622), (349, 622), (414, 662), (408, 662)], [(424, 672), (432, 670), (452, 706), (438, 708)], [(446, 726), (464, 722), (458, 772), (434, 772)], [(428, 792), (458, 792), (424, 850), (384, 850)]):
-    d.polygon([(x * S, y * S) for x, y in q], fill=(236, 190, 90))
-# a low wedge of a car (no real one's), lamps on
-car = [(250, 786), (262, 752), (300, 738), (328, 712), (398, 712), (430, 740), (462, 756), (470, 786), (464, 806), (256, 806)]
-d.polygon([(x * S, y * S) for x, y in car], fill=(196, 40, 48))
-d.polygon([(x * S, y * S) for x, y in [(308, 738), (334, 717), (393, 717), (418, 739)]], fill=(28, 30, 54))
-d.rectangle([252 * S, 786 * S, 468 * S, 796 * S], fill=(120, 20, 34))
-for x in (272, 428):
-    d.rounded_rectangle([x * S, 762 * S, (x + 26) * S, 776 * S], 3 * S, fill=(255, 244, 196))
-for x in (264, 432): d.rounded_rectangle([x * S, 800 * S, (x + 28) * S, 826 * S], 5 * S, fill=(12, 12, 18))
-glow = Image.new("RGB", im.size); gd = ImageDraw.Draw(glow)
-for x in (285, 441): gd.ellipse([(x - 42) * S, 730 * S, (x + 42) * S, 808 * S], fill=(120, 104, 60))
+# ---- the poster: a mountain road at night, own drawing. Twice: 640 wide for a window with wall enough, and 400 wide, all of
+# it inside the strip a 16:9 window shows beside the monitor (PcRoom.Fit takes the one that hangs whole) ----
 from PIL import ImageChops
-im = ImageChops.screen(im, glow.filter(ImageFilter.GaussianBlur(16 * S)))
-d = ImageDraw.Draw(im)
 def font(n, s):
     return ImageFont.truetype(os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", n), s)
-big, small = font("ariblk.ttf", 74 * S), font("arialbd.ttf", 27 * S)
-for k, line in enumerate(("NIGHT", "ON THE", "RIDGE")):
-    d.text((34 * S, (34 + 74 * k) * S), line, font=big, fill=(255, 214, 120) if k != 1 else (255, 240, 214))
-d.text((36 * S, 848 * S), "TWO LANES.  NO SHOULDER.", font=small, fill=(255, 226, 170))
-im = im.resize((W, H), Image.LANCZOS)
-p = np.asarray(im).astype(float); p *= (1 + 0.02 * grain(H, W, 260, 260, 77))[..., None]   # paper
-e = Image.fromarray(np.clip(p, 0, 255).astype("uint8")); d = ImageDraw.Draw(e); d.rectangle([0, 0, W - 1, H - 1], outline=(236, 228, 208), width=12)
-save(e, "poster.png")
+def poster(name, W, sun, road_dx, car_at, grow):
+    """W x 900 units, drawn `grow` times as large. sun: middle and radius; road_dx: the road's shift; car_at: (x, foot, size) of the car."""
+    H = 900; S = 2 * grow; I = lambda v: int(round(v * S))
+    im = Image.new("RGB", (I(W), I(H))); d = ImageDraw.Draw(im)
+    for y in range(I(H)):
+        k = min(1, y / I(H) / .62)
+        d.line([(0, y), (I(W), y)], fill=tuple(int(p + (q - p) * k) for p, q in zip((18, 20, 58), (232, 104, 64))))
+    cx, cy, r = I(sun[0]), I(395), I(sun[1])
+    for y in range(cy - r, cy + r):   # the sun, cut by bands that widen downward
+        t = (y - cy + r) / (2 * r); band = (t * 11) % 1
+        if t > .45 and band < (t - .40) * .9: continue
+        h = int((r * r - (y - cy) ** 2) ** .5); c0 = tuple(int(p + (q - p) * t) for p, q in zip((255, 226, 120), (246, 92, 92)))
+        d.line([(cx - h, y), (cx + h, y)], fill=c0)
+    def ridge(base, amp, seed, fill):
+        r2 = np.random.default_rng(seed); xs = np.arange(0, W * 2 + 1, 4); y = np.zeros(len(xs))
+        for n in range(1, 9): y += np.sin(xs / 1280 * np.pi * n * 1.7 + r2.random() * 7) / n
+        d.polygon([(0, I(H))] + [(int(x * grow), I(base + amp * v)) for x, v in zip(xs, y)] + [(I(W), I(H))], fill=fill)
+    ridge(470, 26, 3, (96, 58, 110)); ridge(520, 30, 5, (62, 42, 92)); ridge(585, 22, 9, (34, 28, 66))
+    d.polygon([(0, I(H)), (0, I(690)), (I(200), I(640)), (I(W), I(660)), (I(W), I(H))], fill=(20, 18, 40))
+    # the road comes at the reader in one long bend
+    R = lambda pts: [(I(x + road_dx), I(y)) for x, y in pts]
+    d.polygon(R([(330, 612), (352, 612), (470, 650), (560, 710), (600, 790), (590, 900), (120, 900), (250, 800), (330, 720), (352, 660)]), fill=(44, 42, 58))
+    for q in ([(345, 622), (349, 622), (414, 662), (408, 662)], [(424, 672), (432, 670), (452, 706), (438, 708)], [(446, 726), (464, 722), (458, 772), (434, 772)], [(428, 792), (458, 792), (433, 834), (399, 834)]):
+        d.polygon(R(q), fill=(236, 190, 90))
+    # a low wedge of a car (no real one's), lamps on
+    X = lambda x: I(car_at[0] + (x - 360) * car_at[2]); Y = lambda y: I(car_at[1] + (y - 826) * car_at[2])
+    d.polygon([(X(x), Y(y)) for x, y in [(250, 786), (262, 752), (300, 738), (328, 712), (398, 712), (430, 740), (462, 756), (470, 786), (464, 806), (256, 806)]], fill=(196, 40, 48))
+    d.polygon([(X(x), Y(y)) for x, y in [(308, 738), (334, 717), (393, 717), (418, 739)]], fill=(28, 30, 54))
+    d.rectangle([X(252), Y(786), X(468), Y(796)], fill=(120, 20, 34))
+    for x in (272, 428): d.rounded_rectangle([X(x), Y(762), X(x + 26), Y(776)], I(3), fill=(255, 244, 196))
+    for x in (264, 432): d.rounded_rectangle([X(x), Y(800), X(x + 28), Y(826)], I(5), fill=(12, 12, 18))
+    glow = Image.new("RGB", im.size); gd = ImageDraw.Draw(glow)
+    for x in (285, 441): gd.ellipse([X(x - 42), Y(730), X(x + 42), Y(808)], fill=(120, 104, 60))
+    im = ImageChops.screen(im, glow.filter(ImageFilter.GaussianBlur(16 * S)))
+    d = ImageDraw.Draw(im)
+    big, small = font("ariblk.ttf", I(74)), font("arialbd.ttf", I(28))
+    for k, line in enumerate(("NIGHT", "ON THE", "RIDGE")):
+        d.text((I(34), I(34 + 74 * k)), line, font=big, fill=(255, 214, 120) if k != 1 else (255, 240, 214))
+    for k, line in enumerate(("TWO LANES.", "NO SHOULDER.")): d.text((I(36), I(813 + 31 * k)), line, font=small, fill=(247, 226, 170))
+    w, h = int(W * grow), int(H * grow)
+    im = im.resize((w, h), Image.LANCZOS)
+    p = np.asarray(im).astype(float); p *= (1 + 0.02 * grain(h, w, 260, 260, 77))[..., None]   # paper
+    e = Image.fromarray(np.clip(p, 0, 255).astype("uint8")); d = ImageDraw.Draw(e); d.rectangle([0, 0, w - 1, h - 1], outline=(236, 228, 208), width=int(12 * grow))
+    save(e, name)
+poster("poster.png", 640, (400, 150), 0, (360, 826, 1.0), 1)
+poster("poster_tall.png", 400, (236, 122), -172, (184, 800, 0.90), 1.5)
 
 # ---- the sheet: speaker front (left half), tape spines (top right), the directory's back (below them) ----
 im = Image.new("RGB", (1024, 1024), (196, 188, 166)); d = ImageDraw.Draw(im)

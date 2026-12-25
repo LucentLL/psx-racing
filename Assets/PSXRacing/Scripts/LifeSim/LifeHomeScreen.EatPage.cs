@@ -148,7 +148,7 @@ namespace PSXRacing.LifeSim
                 }));
             var spec = CarCatalog.Get(car.specId);
             float l = -w * 0.5f, cy = -(h - 58f) * 0.5f;
-            EvRound(b.transform, "CarPaint", l + 14f, -(h - 30f) * 0.5f, 46f, 30f, PaintOf(spec, car), 7f);
+            CarSwatch(b.transform, "CarPaint", l + 14f, -(h - 30f) * 0.5f, 46f, 30f, PaintOf(spec, car), 7f);
             string word = away ? CarWhere.ReadyLabel(S, car).ToUpperInvariant() : no ?? (mine ? open != null ? "YOU DRIVE THIS" : "LAST DRIVEN" : null);
             float right = l + w - 14f, tx = l + 74f;
             float pw = 0f;
