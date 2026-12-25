@@ -327,13 +327,13 @@ namespace PSXRacing.City
         {
             foreach (var I in ciNow) for (int q = 0; q + 2 < I.rimTri.Length; q += 3) { Vector3 dn = Vector3.down * RoadsideRules.EdgeDropM; MsMask3(I.rim[I.rimTri[q]] + dn, I.rim[I.rimTri[q + 1]] + dn, I.rim[I.rimTri[q + 2]] + dn); }
         }
-        static void CiLay(CityMap map, Vector3 o, Vector2 min, Vector2 max)
+        static void CiLay(CityMap map, Trims trims, Vector3 o, Vector2 min, Vector2 max)
         {
             bool Mine(Vector3 p) => p.x >= min.x && p.x < max.x && p.z >= min.y && p.z < max.y; msIsl.Clear(); msIslAt.Clear();
             foreach (var I in ciNow)
             {
                 var sheet = buckets[(int)SlotOf(JunctionProfile, SurfaceOf(map.edges[I.edge], false))]; Vector3 dn = Vector3.down * MsDrop;
-                var sv = I.band ?? I.rim; var si = I.bandTri ?? I.rimTri; for (int q = 0; q + 2 < si.Length; q += 3) { Vector3 a = sv[si[q]], b = sv[si[q + 1]], c = sv[si[q + 2]]; if (Mine((a + b + c) / 3f)) MsSheet(sheet, o, a + dn, b + dn, c + dn, 0f, 0f); }
+                var sv = I.band ?? I.rim; var si = I.bandTri ?? I.rimTri; for (int q = 0; q + 2 < si.Length; q += 3) { Vector3 a = sv[si[q]], b = sv[si[q + 1]], c = sv[si[q + 2]]; if (Mine((a + b + c) / 3f)) MsSheet(OneAsphaltOn ? buckets[(int)SlotOf(JunctionProfile, SgOr(map, trims, map.edges[I.edge], (a + b + c) / 3f, SurfaceOf(map.edges[I.edge], false)))] : sheet, o, a + dn, b + dn, c + dn, 0f, 0f); }
                 if (I.p == null) { if (Mine(I.rim[0])) CiPaved++; continue; }
                 int n = I.p.Length; var p1 = new Vector3[n]; var p2 = new Vector3[n]; float s = 0f; var tb = MedianTopBucket(I.top); if (Mine(0.5f * (I.p[0] + I.p[n / 2]))) { CiCount++; CiAreaM2 += I.area; }
                 for (int k = 0; k < n; k++)
