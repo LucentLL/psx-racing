@@ -215,6 +215,8 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
+            // hidden runs have no graphics device any more (12-25): nothing may be drawn then
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) gameObject.AddComponent<LaunchPlayCheckRunner.NoDraw>();
             for (int i = 0; i < 25; i++) yield return null;
             step = Time.fixedDeltaTime;
 
