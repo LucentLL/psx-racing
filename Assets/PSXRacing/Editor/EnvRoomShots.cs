@@ -16,6 +16,26 @@ namespace PSXRacing.EditorTools
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
         static string Out => Env("PSX_ENV_OUT", "Screenshots/envrooms");
 
+        /// <summary>What the project knows of its scripts: how many files, how many of them are a script asset, how many of those have a class.</summary>
+        static void Scripts(string when)
+        {
+            int files = 0, assets = 0, classes = 0; string first = null;
+            foreach (var g in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets/PSXRacing/Scripts" }))
+            {
+                files++; string at = AssetDatabase.GUIDToAssetPath(g); var ms = AssetDatabase.LoadAssetAtPath<MonoScript>(at);
+                if (ms == null) { first ??= at; continue; }
+                assets++; if (ms.GetClass() != null) classes++;
+            }
+            const string One = "Assets/PSXRacing/Scripts/Rooms/EnvRoom.cs"; var one = AssetDatabase.LoadAssetAtPath<MonoScript>(One);
+            Debug.Log($"[EnvRooms] scripts {when}: {files} files, {assets} assets, {classes} with a class, first without {first}; EnvRoom.cs guid {AssetDatabase.AssetPathToGUID(One)} "
+                + $"type {AssetDatabase.GetMainAssetTypeAtPath(One)} asset {one != null} class {(one != null ? one.GetClass() : null)}");
+            // (one type that cannot be loaded hides all the others of its assembly)
+            var asm = typeof(EnvRoom).Assembly; string at2; try { at2 = asm.Location; } catch (System.Exception e) { at2 = e.Message; }
+            try { Debug.Log($"[EnvRooms] assembly {asm.FullName} from {at2}: {asm.GetTypes().Length} types"); }
+            catch (System.Reflection.ReflectionTypeLoadException e) { foreach (var x in e.LoaderExceptions) Debug.LogError("[EnvRooms] type not loaded: " + x.Message); }
+            foreach (var x in System.AppDomain.CurrentDomain.GetAssemblies()) if (x.GetName().Name == asm.GetName().Name) Debug.Log("[EnvRooms] loaded: " + x.FullName + " same " + (x == asm));
+        }
+
         static bool Linked()
         {
             var go = new GameObject("link test");
@@ -26,9 +46,20 @@ namespace PSXRacing.EditorTools
         /// <summary>One sitting at the card: PSX_ENV_STEPS = build,look,pages,survey in that order of the list.</summary>
         public static void Steps()
         {
-            // (the first editor after a change of code can come up with no script linked to its file: every prefab it saves then has lost its
-            // component and every room and car is missing. Said at once and not after a bake; the next start is well.)
-            if (!Linked()) { Debug.LogError("[EnvRooms] FAIL scripts not linked in this session, start again"); if (Application.isBatchMode) EditorApplication.Exit(7); return; }
+            // (a Library can lose the link between a script and its file: every prefab saved then has lost its component, and every room and
+            // car is missing. Said at once and not after a bake. PSX_ENV_RELINK=1 reads the scripts in again; it changes the project's Library.)
+            Scripts("at the start");
+            if (!Linked())
+            {
+                if (Env("PSX_ENV_RELINK", "0") == "1")
+                {
+                    AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                    Scripts("read in again");
+                }
+                Debug.LogError("[EnvRooms] FAIL scripts not linked in this session");
+                if (Application.isBatchMode) EditorApplication.Exit(7);
+                return;
+            }
             foreach (var step in Env("PSX_ENV_STEPS", "build,look").Split(','))
             {
                 // ("look@Showroom": this step, and those after it, for that room)
