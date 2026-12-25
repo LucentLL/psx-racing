@@ -451,7 +451,12 @@ namespace PSXRacing.City
             /// way), four surfaces each. Last, so no slot moves; empty with the lane plan off, and until the kit is rebuilt such a
             /// road wears the four-lane material (CityWorld.MatFor).</summary>
             RoadYFirst,
-            COUNT = RoadYFirst + (RoadProfiles.ProfileCount - RoadProfiles.SecondCount) * SurfaceCount,
+            /// <summary>THE PARKING DECKS (decks2-1224, CityMeshes.DeckFronts.cs; PSX_CITY_DECKKIT): what stands behind a deck's openings
+            /// and on its open top, PSX/DeckRoom. Its vertices carry their place in the deck's plan, not a texture's.</summary>
+            DeckRoom = RoadYFirst + (RoadProfiles.ProfileCount - RoadProfiles.SecondCount) * SurfaceCount,
+            /// <summary>A drivable deck's inside (CityMeshes.DeckInside.cs): the same shader, in the roads' mesh, so its floors are what the wheels read.</summary>
+            DeckFloor,
+            COUNT,
         }
 
         /// <summary>A driving surface's slot. The first RoadProfiles.BaseCount profiles and the junction slab
@@ -483,7 +488,7 @@ namespace PSXRacing.City
                 return true;
             }
             int ry = slot - (int)Slot.RoadYFirst;
-            if (ry >= 0 && slot < (int)Slot.COUNT)
+            if (ry >= 0 && slot < (int)Slot.DeckRoom)
             {
                 profile = RoadProfiles.SecondCount + ry / SurfaceCount; surf = ry % SurfaceCount;
                 return true;
@@ -1413,6 +1418,10 @@ namespace PSXRacing.City
             if (HouseRoofTintOn) b[(int)Slot.RoofTiles].col = new List<Color32>(512);   // HOUSES ROUND 3: shingle tones (alpha 255 = a house roof)
             b[(int)Slot.HouseDetail].col = new List<Color32>(512);
             b[(int)Slot.HouseShingle].col = new List<Color32>(512);   // SMALL BUILDINGS 2: the shingle tones (as RoofTiles)   // SMALL BUILDINGS 2: siding / trim / door colour (PSX/Lit _HouseTint)
+            b[(int)Slot.DeckRoom].col = new List<Color32>(64);   // THE PARKING DECKS (PSX/DeckRoom's vertex data)
+            b[(int)Slot.DeckRoom].fac = new List<Vector4>(64);
+            b[(int)Slot.DeckFloor].col = new List<Color32>(64);
+            b[(int)Slot.DeckFloor].fac = new List<Vector4>(64);
             return b;
         }
 
@@ -2586,6 +2595,7 @@ namespace PSXRacing.City
             yield return 0;
             stepItem = 1;
             if (OnePaveOn) OnePaveGrain();   // (ROADS-1220) the plain asphalt's texels square (CityMeshes.OnePave.cs)
+            if (DeckKitOn) DkFinish(tm);   // (the road slab's own faces under a deck's floors: their place in the plan)
             tm.roads = MeshFrom("roads", RoadAndStructureSlots, out var roadSlots, false);
             tm.roadSlots = roadSlots;
             if (tm.tap != null) tm.tap.slotBase = tapSlotBase;
@@ -2669,6 +2679,7 @@ namespace PSXRacing.City
             Slot.FacadeTower, Slot.FacadeMid, Slot.FacadeBrick, Slot.Shops,
             Slot.FacadeGlass, Slot.FacadeHouse, Slot.RoofTiles, Slot.RoofFlat,
             Slot.Crown, Slot.HousePaint, Slot.HouseDetail, Slot.HouseShingle,
+            Slot.DeckRoom,
         };
 
         /// <summary>Every driving surface plus the structural concrete, in slot
@@ -2679,14 +2690,15 @@ namespace PSXRacing.City
         {
             // (the scene-baked block in its own order - the first profiles, the junction slab - then the
             // later profiles' block, then the concrete)
-            var list = new Slot[RoadClassCount * SurfaceCount + 1];
+            var list = new Slot[RoadClassCount * SurfaceCount + 2];
             int q = 0;
             for (int p = 0; p < RoadProfiles.BaseCount; p++)
                 for (int s = 0; s < SurfaceCount; s++) list[q++] = SlotOf(p, (Surface)s);
             for (int s = 0; s < SurfaceCount; s++) list[q++] = SlotOf(JunctionProfile, (Surface)s);
             for (int p = RoadProfiles.BaseCount; p < RoadProfiles.ProfileCount; p++)
                 for (int s = 0; s < SurfaceCount; s++) list[q++] = SlotOf(p, (Surface)s);
-            list[list.Length - 1] = Slot.Concrete;
+            list[list.Length - 2] = Slot.Concrete;
+            list[list.Length - 1] = Slot.DeckFloor;
             return list;
         }
 
@@ -2738,7 +2750,9 @@ namespace PSXRacing.City
                 // the facade atlas's tint + column (Uptown B1); every other
                 // slot's material never reads the colour
                 var cols = meshCol; cols.Clear(); if (cols.Capacity < totalV) cols.Capacity = totalV;
-                var white = new Color32(128, 128, 128, 0);
+                // (the roads' mesh has colours only where a drivable deck stands (DeckFloor): its other slots keep what a mesh without
+                // colours reads, white and opaque - PSX/Lit takes a road's vertex colour with alpha under a half for its strip number)
+                var white = wanted == RoadAndStructureSlots ? new Color32(255, 255, 255, 255) : new Color32(128, 128, 128, 0);
                 foreach (var s in used)
                 {
                     var bk = buckets[(int)s];
@@ -12860,6 +12874,9 @@ namespace PSXRacing.City
                 // ground - the land between the eye and uptown is not drawn
                 // out there, and its base must never hang over the horizon
                 if (skylineBuild) y0 -= proxyBuild ? ProxySkirtM : SkylineSkirtM;
+                // THE PARKING DECKS (CityMeshes.DeckFronts.cs, PSX_CITY_DECKKIT): a room behind its openings and an open top
+                if (DeckKitOn && gf.deck > 0 && hero < 0 && f.minH <= 0.05f && DfEmit(map, trims, tm, fi, f, fitPoly, y0, floorP, top))
+                { AuditFoot(fi, 0, fitPoly, floorP, floorP, top, false); EndFacade(); tm.footprintCount++; return; }
 
                 // Uptown B1: towers, midrises and brick blocks all wear the
                 // facade atlas (one material), each in its own look and tint

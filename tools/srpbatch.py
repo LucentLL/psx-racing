@@ -43,7 +43,7 @@ END = "    // ==== END OF THE MATERIAL'S OWN BUFFER ===="
 # shaders that draw the world, its cars and its lights: these must be compatible
 WORLD = ["PSXLit.shader", "PSXLitTransparent.shader", "PSXWater.shader", "PSXCarPaint.shader", "PSXCarLens.shader",
          "PSXGlow.shader", "PSXHalo.shader", "PSXDecal.shader", "PSXShadow.shader", "PSXZoneLine.shader",
-         "PSXPropEmit.shader", "PSXBeam.shader"]
+         "PSXPropEmit.shader", "PSXBeam.shader", "PSXDeckRoom.shader"]
 # left on the old path on purpose: PSX/Cabin (the player's own cockpit, a dozen draws; its trim takes arrays from a
 # script), PSX/Rain (one draw), the full-screen and sky shaders (one draw each)
 

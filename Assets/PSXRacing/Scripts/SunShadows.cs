@@ -469,7 +469,7 @@ namespace PSXRacing
             foreach (var m in r.sharedMaterials)
             {
                 string n = m != null && m.shader != null ? m.shader.name : null;
-                if (n == "PSX/Lit" || n == "PSX/CarPaint") { any = true; break; }
+                if (n == "PSX/Lit" || n == "PSX/CarPaint" || n == "PSX/DeckRoom") { any = true; break; }
             }
             if (!any) return false;
             return r.GetComponentInParent<Rigidbody>() != null || r.bounds.extents.magnitude * 2f >= MinCasterM;
@@ -896,7 +896,7 @@ namespace PSXRacing
             Material made = null;
             var sh = src.shader;
             string name = sh != null ? sh.name : null;
-            if (name == "PSX/Lit" || name == "PSX/CarPaint")
+            if (name == "PSX/Lit" || name == "PSX/CarPaint" || name == "PSX/DeckRoom")
             {
                 float cutoff = src.HasProperty("_Cutoff") ? src.GetFloat("_Cutoff") : 0f;
                 if (cutoff <= 0.001f) made = opaque;
