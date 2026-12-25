@@ -18,6 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const from = path.join(here, '..', 'converted', 'fastback_96_v20'), out = path.join(here, 'out', 'test5b_nose');
 fs.mkdirSync(path.join(out, 'textures'), { recursive: true });
 fs.copyFileSync(path.join(from, 'fastback_96_white_512x256.png'), path.join(out, 'textures', 'test5b_nose_512x256.png'));
+fs.copyFileSync(path.join(from, 'wheel.png'), path.join(out, 'textures', 'wheel.png'));
 
 // ---- the gaps as v20 draws them (its side view)
 const GAP = -1.855, STRIP = 0.390, ARCH = -1.587;
@@ -160,12 +161,12 @@ for (const [objs, other, file] of [[down, up, 'test5b_nose.obj'], [up, down, 'te
     for (const t of o.tris) { const r = rider(o.name, midOf(t.c)); if (r) got[r].push(t); else mine.push(t); }
     if (mine.length) rest.push({ name: o.name, polys: mine });
   }
-  // the air box between the grille and the radiator is the cover's (v20 has it in its bay): it leaves with it
+  // v20's box between the grille and the radiator: gone (on the cover it was a white shelf with a latch, 12-25); Crash_F fills the place
   const bay = objs.find(o => o.name === 'Bay').tris, guide = t => { const m = midOf(t.c); return m[2] < -1.82 && Math.abs(m[0]) < 0.40; };
   const well = objs.find(o => o.name === 'Body').tris.filter(t => stays.has(key(t)));
   const whole = n => ({ name: n, polys: objs.find(o => o.name === n).tris });
   const list = [{ name: 'Body', polys: keep }, ...order.map(n => ({ name: n, polys: got[n] })), whole('Hood'), ...rest, whole('Hood_Inner'), { name: 'Bay', polys: bay.filter(t => !guide(t)) },
-    ...order.map(n => ({ name: n + '_Inner', polys: back(got[n]).concat(n === 'Bumper_F' ? bay.filter(guide) : []) })), { name: 'Crash_F', polys: crash(well) }];
+    ...order.map(n => ({ name: n + '_Inner', polys: back(got[n]) })), { name: 'Crash_F', polys: crash(well) }];
   write(path.join(out, file), list);
   console.log(file + ': ' + order.map(n => `${n} ${tris(got[n])}`).join(', ') + `, Body ${tris(keep)}, scraps ${scraps}, Crash_F ${tris(crash(well))}`);
   if (doc) continue;

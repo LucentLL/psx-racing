@@ -50,6 +50,8 @@ namespace PSXRacing
         public static bool OldRule;
         /// <summary>The windscreen cracked from its edge, nothing struck it. hitW: x -1 / 1 which corner, y 0 the lower or 1 the upper.</summary>
         public const float Edge = 0.5f;
+        /// <summary>From here a nose hit reaches the cowl and the pillars' feet (34 mph into something solid).</summary>
+        public const float CowlMps = 15f;
         static bool IsEdge(float state) => state > 0.45f && state < 0.55f;
         /// <summary>A brush of the glass under this is a stone-chip-sized mark.</summary>
         public const float ChipBelowMps = 4.5f;
@@ -108,6 +110,7 @@ namespace PSXRacing
                 if (stage < 3) return;
                 if (z == DamageModel.ZFront)
                 {
+                    if (dv > 0f && dv < CowlMps) return;        // the nose took it all: the cowl stands where it stood
                     float c = side != 0 ? side : seed < 0.5f ? -1f : 1f;
                     if (!k.frontGlass) k.edgeW = new Vector4(c, 0f, seed, -c);      // (Bars says whether the cowl went with it)
                     k.frontGlass = true;
@@ -150,7 +153,8 @@ namespace PSXRacing
             {
                 // it rolled or came down on its roof: a star where it met the ground, a web with the roof crushed onto it;
                 // the side it rolled over has lost its window, the others with the roof
-                at.y = Mathf.Lerp(0.72f, 0.9f, Frac(seed * 7.3f));
+                // (high on the pane but on it: the roof's edge stands at about 0.75 of this height, 12-25)
+                at.y = Mathf.Lerp(0.48f, 0.62f, Frac(seed * 7.3f));
                 Pane(ref k, 0, stage >= 3 ? Web : dv > 0f && dv < ChipBelowMps && stage < 2 ? Chip : Crack, at);
                 var top = new Vector4(Mathf.Lerp(-0.5f, 0.5f, Frac(seed * 3.1f)), 0.62f, seed, 0f);
                 if (stage >= 3 || stage == 2 && x <= 0f) Pane(ref k, 2, Shattered, top);
@@ -176,7 +180,7 @@ namespace PSXRacing
             if (ByTouch)
             {
                 // (a brush touched the glass there; harder, it is the pillar and the roof's edge that were struck)
-                var near = new Vector4(x, Mathf.Lerp(0.6f, 0.8f, Frac(seed * 7.3f)), seed, side > 0 ? -1f : 1f);
+                var near = new Vector4(x, Mathf.Lerp(0.48f, 0.62f, Frac(seed * 7.3f)), seed, side > 0 ? -1f : 1f);
                 if (stage >= 3) Pane(ref k, 0, Web, near);
                 else if (stage == 2) Pane(ref k, 0, Edge, new Vector4(side > 0 ? 1f : -1f, 1f, seed, side > 0 ? -1f : 1f));
                 else Pane(ref k, 0, dv > 0f && dv < ChipBelowMps ? Chip : Crack, near);

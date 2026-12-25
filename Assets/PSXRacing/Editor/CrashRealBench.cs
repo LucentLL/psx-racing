@@ -193,8 +193,8 @@ namespace PSXRacing.EditorTools
             Say($"{spec.name} {rb.mass:0} kg and a {sedan.key} of 1400 kg; both can bend {CrashBody.Rest(body.bodyFilter.sharedMesh).isReadable}/{sedan.bodyMesh.isReadable}");
 
             if (Want("corner")) yield return Corner(17.9f, true, "corner");
-            if (Want("glass")) yield return Glass();
             if (Want("scrape")) yield return Scrape();
+            if (Want("glass")) yield return Glass();
             if (Want("rail")) yield return Rail();
             if (Want("wallr33")) yield return Wall(true);
             if (Want("wallsaloon")) yield return Wall(false);
@@ -462,7 +462,7 @@ namespace PSXRacing.EditorTools
             Clear();
             Saloon(P + R * 0.6f, F);
             var go = Quaternion.AngleAxis(7f, Vector3.up) * F;
-            yield return Stand(P + R * 0.6f - R * (box.size.x * 0.5f + sedan.colliderSize.x * 0.5f + 0.75f) - F * 4.2f, go);
+            yield return Stand(P + R * 0.6f - R * (box.size.x * 0.5f + sedan.colliderSize.x * 0.5f + 0.75f) - F * 6.6f, go);      // (meets it at its doors, not at its nose)
             Say("SCRAPE: the R33 at 16 m/s (36 mph), 7 degrees off, along the standing saloon's left side");
             Picture("scrape_r33_1before", car.transform, FR, At, 34f, other); Picture("scrape_saloon_1before", other.transform, SL, Mid, 38f, car.gameObject);
             CrashShape.Press.Told = new List<string>();
@@ -570,7 +570,7 @@ namespace PSXRacing.EditorTools
                 if (lies != null)
                 {
                     // from behind the lost panel to the car it came off
-                    var own = CrashBody.Rest(lies.GetComponent<MeshFilter>().sharedMesh).bounds;
+                    var own = new Bounds(lies.middle, lies.size);
                     Vector3 mid = lies.transform.TransformPoint(own.center), low = mid;
                     for (int q = 0; q < 8; q++)
                     {

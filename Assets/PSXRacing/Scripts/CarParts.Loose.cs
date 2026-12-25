@@ -68,7 +68,16 @@ namespace PSXRacing
                     if ((hang | off) == 0) return;
                     cp = body.gameObject.AddComponent<CarParts>();
                     if (!cp.Init(body, def)) { Kill(cp); return; }
+                    if (Application.isPlaying && Time.time - CrashShape.LastBlow < 1.5f)
+                    {
+                        // (in a crash one thing per frame: the panels are made now, let go in the next frame, and the engine
+                        // under the hood comes a frame after that; the bent body stays on the car till all of it is there)
+                        foreach (var p in cp.parts) { if (p.r != null) p.r.enabled = false; if (p.cover != null) p.cover.enabled = false; }
+                        cp.later = true; cp.laterHang = hang; cp.laterOff = off; cp.laterB = fromB;
+                        return;
+                    }
                 }
+                cp.later = false;
                 cp.Loosen(hang, off, fromB);
                 cp.Dress();
             }
@@ -126,6 +135,28 @@ namespace PSXRacing
             }
         }
 
+        bool later, bayLater;
+        int laterHang, laterOff, laterB;
+
+        /// <summary>What a crash left for this frame.</summary>
+        void Later()
+        {
+            if (later)
+            {
+                later = false;
+                CrashCost.In("panels let go");
+                Loosen(laterHang, laterOff, laterB);
+                CrashCost.Out();
+            }
+            else if (bayLater)
+            {
+                bayLater = false;
+                CrashCost.In("engine under the hood");
+                BayReady();
+                CrashCost.Out();
+            }
+        }
+
         void Loosen(int hang, int off, int fromB)
         {
             if (hang == hanging && off == gone) return;
@@ -144,7 +175,7 @@ namespace PSXRacing
                 p.swingV = 0f;
                 p.swingDeg = p.Loose || h != Hold.Hanging ? 0f : Ajar(p.bit);
                 TakePlates(p);
-                if (p.bit == Hood && h != Hold.Tight) BayReady();      // (what one sees with the bonnet up)
+                if (p.bit == Hood && h != Hold.Tight) { if (Application.isPlaying && !snapping) bayLater = true; else BayReady(); }      // (what one sees with the bonnet up)
             }
             Solve();
         }

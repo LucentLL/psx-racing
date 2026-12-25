@@ -458,6 +458,7 @@ namespace PSXRacing
         {
             if (filter == null) { Kill(this); return; }
             if (filter.transform.localScale != solvedScale) Solve();
+            Later();
             Rules();
             foreach (var p in parts)
             {
@@ -521,7 +522,7 @@ namespace PSXRacing
             // drawn as parts (the open body has none). The stand-in has no
             // open body: its boxes sit over the intact car.
             // (on a dented car the panels take their dents first, then the body changes)
-            CrashCost.Mark("to the panels");
+            CrashCost.Mark("engine shown");
             var openMesh = pdef.OpenBodyFor(LampsUp);
             bool bent = BendParts();
             CrashCost.Mark("panels bent");
