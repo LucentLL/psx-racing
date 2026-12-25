@@ -1121,10 +1121,10 @@ namespace PSXRacing.LifeSim
                              (string.IsNullOrEmpty(spec.eType) ? "" : spec.eType + " ") +
                              (string.IsNullOrEmpty(spec.asp) ? "" : spec.asp)).Trim();
             // The cam type is what gives way: TURBO matters more, and the value column is narrow on 4:3.
-            if (engine.Length > 22) engine = engine.Replace(" (DOHC)", "").Replace(" (SOHC)", "");
+            if (engine.Length > (MenuKit.HalfWidth < 560f ? 19 : 22)) engine = engine.Replace(" (DOHC)", "").Replace(" (SOHC)", "");
             var rows = new System.Collections.Generic.List<(string k, string v)>
             {
-                ("YEAR", spec.modelYear + "  (" + age + " yr old)"),
+                ("YEAR", spec.modelYear + (lane.odoMiles < 200f ? "  (new)" : "  (" + age + " yr old)")),
                 ("ENGINE", engine.Length > 0 ? engine : "-"),
                 ("POWER", CarSpec.ToHp(spec.hp) + " hp"),
                 ("TORQUE", lbft > 0 ? lbft + " lb-ft" : "-"),
