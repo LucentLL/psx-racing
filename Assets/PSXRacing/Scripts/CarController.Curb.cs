@@ -21,7 +21,7 @@ namespace PSXRacing
         /// <summary>LAB row MY CAR: NO LAUNCH OFF CURBS. For every car with this controller; can be flipped in a race.</summary>
         public static bool NoLaunchOn = System.Environment.GetEnvironmentVariable("PSX_NO_LAUNCH") == "1";
 
-        const float FaceKinkDeg = 8f, FaceFollowDegPerS = 90f, FaceRiseMps = 1.5f;
+        const float FaceKinkDeg = 8f, FaceFollowDegPerS = 90f, FaceRiseMps = 1.5f, WallMps = 4f;
         /// <summary>How often the first rule acted since the program began (the checks read it).</summary>
         public static int FaceCount;
         /// <summary>The plane each wheel has been riding on (world).</summary>
@@ -54,7 +54,22 @@ namespace PSXRacing
                     g++; float h = Vector3.Dot(wheelContacts[i].point, up);
                     if (h < low) { low = h; at = wheelContacts[i].point; }
                 }
-            GhostContactFilter.Stand(ghostBox, g >= 2, at, up, Body.mass);
+            GhostContactFilter.Stand(ghostBox, g >= 2, at, up, Body.mass, g >= 2 && NoLaunchOn && WallNext(at, up));
+        }
+
+        static readonly RaycastHit[] wallHits = new RaycastHit[4];
+        /// <summary>Will the body meet something taller than a curb in the step to come (a barrier, a rail, a wall, a trunk)?
+        /// PhysX sweeps a body once a step: a weak push at the barrier's foot, or at a curb with a wall right behind it, would
+        /// use that sweep up and the car could stand behind the wall (8 of 100 at 150 mph, 30 degrees). One box cast, 0.3 to
+        /// 0.7 m over the tyres' plane, along the way of one step and a half; not below WallMps.</summary>
+        bool WallNext(Vector3 at, Vector3 up)
+        {
+            Vector3 v = Body.linearVelocity; float speed = v.magnitude; if (speed < WallMps || ghostBox == null) return false;
+            Vector3 c = Body.position + Body.rotation * ghostBox.center;
+            c += up * (0.5f - Vector3.Dot(c - at, up)); Vector3 half = ghostBox.size * 0.5f; half = new Vector3(half.x - 0.05f, 0.2f, half.z - 0.05f);
+            int n = Physics.BoxCastNonAlloc(c, half, v / speed, wallHits, Body.rotation, speed * Time.fixedDeltaTime * 1.5f + 0.05f, 1 << TreeTrunks.SolidLayer, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (-Vector3.Dot(v, wallHits[i].normal) > WallMps) return true;
+            return false;
         }
 
         void ForgetGround(Quaternion rotation) { for (int i = 0; i < 4; i++) ridePlane[i] = rotation * Vector3.up; }

@@ -11,7 +11,8 @@ namespace PSXRacing
     /// 37 ft, 144 mph at 33 degrees). A real bumper scrapes over the one and folds up on the other. So where a standing thing
     /// would give the car more than ThrowMps of climb, beyond stopping its fall, in one step:
     ///   - a LOW face (up to LowM over the plane the tyres stand on, a curb's height) may carry the car and scrape along it,
-    ///     with HoldG of its weight, not throw it: the wheels climb it by themselves;
+    ///     with HoldG of its weight, not throw it: the wheels climb it by themselves; not where a wall is met in the same step
+    ///     (CarController.WallNext), there it counts as part of the wall;
     ///   - a STEEP one (more than about 44 degrees) pushes level, as the wall it is, at the height of the car's middle, and up
     ///     with ThrowMps at most.
     /// Everything else stays as the solver made it: all slower touches, everything flat under the car, slopes, landings,
@@ -26,10 +27,10 @@ namespace PSXRacing
         public static int CurbCount, SteepCount;
 
         /// <summary>MAIN THREAD, after <see cref="Publish"/>: do the tyres carry this car, and on which plane.</summary>
-        public static void Stand(BoxCollider box, bool carried, Vector3 at, Vector3 up, float mass)
+        public static void Stand(BoxCollider box, bool carried, Vector3 at, Vector3 up, float mass, bool wallNext)
         {
             int k = ReferenceEquals(box, null) ? -1 : IndexOf(box); if (k < 0) return;
-            ref Entry e = ref entries[k]; e.carried = carried; e.standAt = at; e.standUp = up;
+            ref Entry e = ref entries[k]; e.carried = carried; e.standAt = at; e.standUp = up; e.wallNext = wallNext;
             e.hold = mass * 9.81f * HoldG * Time.fixedDeltaTime;
         }
 
@@ -49,7 +50,7 @@ namespace PSXRacing
                     Vector3 push = toCar ? pair.GetNormal(i) : -pair.GetNormal(i);
                     if (push.y <= UprightY || -Vector3.Dot(v, push) * push.y - fall <= ThrowMps) continue;
                     Vector3 at = pair.GetPoint(i);
-                    if (e.carried && push.y >= LowMinY && Vector3.Dot(push, e.standUp) < FlatDot && Vector3.Dot(at - e.standAt, e.standUp) <= LowM)
+                    if (e.carried && !e.wallNext && push.y >= LowMinY && Vector3.Dot(push, e.standUp) < FlatDot && Vector3.Dot(at - e.standAt, e.standUp) <= LowM)
                     {
                         pair.SetMaxImpulse(i, e.hold / cc);
                         Interlocked.Increment(ref CurbCount);
