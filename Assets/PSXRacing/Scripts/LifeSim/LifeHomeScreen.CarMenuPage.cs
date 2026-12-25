@@ -153,6 +153,19 @@ namespace PSXRacing.LifeSim
         /// <summary>What the dealer's stage leaves under itself: a row for the trade-in where the column beside it is too short.</summary>
         float TradeInReserve() => TradeInHere && (CdTight || !Showroom.BandBeside(ColW, BodyH)) ? 70f : 10f;
 
+        /// <summary>A line as it is, or broken at the space that leaves the shorter longest half, where it is wider than the room for it.</summary>
+        static string[] TwoLines(string s, int size, bool bold, float w)
+        {
+            if (string.IsNullOrEmpty(s) || EvTextW(s, size, bold) <= w) return new[] { s };
+            int cut = -1; float best = float.MaxValue;
+            for (int i = s.IndexOf(' '); i > 0; i = s.IndexOf(' ', i + 1))
+            {
+                float m = Mathf.Max(EvTextW(s.Substring(0, i), size, bold), EvTextW(s.Substring(i + 1), size, bold));
+                if (m < best) { best = m; cut = i; }
+            }
+            return cut < 0 ? new[] { s } : new[] { s.Substring(0, cut), s.Substring(cut + 1) };
+        }
+
         /// <summary>The trade-in as a card in the free side column, or as one row under the stage. False: the house menu is off.</summary>
         bool TradeInCard(ref float y)
         {
@@ -163,7 +176,7 @@ namespace PSXRacing.LifeSim
             bool side = free.width >= 240f && free.height >= 150f;
             bool asked = Room.Appraised(S, car);
             int owed = CarMarket.LoanPayoff(S, car.id);
-            string says = !asked ? "THE APPRAISER TAKES IT ROUND THE BLOCK"
+            string says = !asked ? "THE APPRAISER TAKES IT AROUND THE BLOCK"
                 : "CRESTLINE OFFERS " + MenuKit.Money(Room.QuoteToday(S, car)) + (owed > 0 ? ", YOU OWE " + MenuKit.Money(owed) : "") + ", TODAY";
             string label, name;
             System.Action act;
@@ -190,7 +203,15 @@ namespace PSXRacing.LifeSim
                     Toast(err ?? ("sold the " + sold + " to Crestline"));
                 };
             }
-            float h = side ? 150f : 58f, x = side ? free.x : ColL, w = side ? free.width : ColW, top = side ? free.y - free.height + h : y;
+            // beside the stage: the letters at their own width, on two lines where one is too short, if the column has the room
+            string[] nameL = { car.displayName }, saysL = { says };
+            bool roomy = false;
+            if (side)
+            {
+                nameL = TwoLines(car.displayName, 22, true, free.width - 72f); saysL = TwoLines(says, 20, false, free.width - 28f);
+                roomy = 102f + nameL.Length * 26f + saysL.Length * 24f <= free.height;
+            }
+            float h = side ? (roomy ? 102f + nameL.Length * 26f + saysL.Length * 24f : 150f) : 58f, x = side ? free.x : ColL, w = side ? free.width : ColW, top = side ? free.y - free.height + h : y;
             CdPanel("TradeIn", x, top, w, h);
             var ink = asked ? MenuKit.Good : EvSilver;
             float bx, bw, by, bh, tx = x + 58f;
@@ -198,8 +219,18 @@ namespace PSXRacing.LifeSim
             if (side)
             {
                 CdName("TRADE-IN", x + 14f, top - 8f, w - 28f);
-                EvLine(car.displayName, 22, tx, top - 36f, w - 72f, 30f, Color.white);
-                EvLine(says, 20, x + 14f, top - 68f, w - 28f, 24f, ink, TextAnchor.MiddleLeft, false, null, 0.86f);
+                if (roomy)
+                {
+                    float ly = top - 36f;
+                    foreach (var l in nameL) { EvLine(l, 22, tx, ly, w - 72f, 28f, Color.white, squeeze: 1f); ly -= 26f; }
+                    ly -= 4f;
+                    foreach (var l in saysL) { EvLine(l, 20, x + 14f, ly, w - 28f, 24f, ink, TextAnchor.MiddleLeft, false, null, 1f); ly -= 24f; }
+                }
+                else
+                {
+                    EvLine(car.displayName, 22, tx, top - 36f, w - 72f, 30f, Color.white);
+                    EvLine(says, 20, x + 14f, top - 68f, w - 28f, 24f, ink, TextAnchor.MiddleLeft, false, null, 0.86f);
+                }
                 bx = x + 8f; bw = w - 16f; bh = 46f; by = top - h + bh + 8f;
             }
             else

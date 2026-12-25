@@ -250,6 +250,14 @@ Shader "PSX/Lit"
         // ground, and its repeats a metre (0: nothing shows through)
         [HideInInspector] _SnowEarth ("Ground under the snow", 2D) = "black" {}
         [HideInInspector] _SnowEarthS ("Its repeats a metre", Float) = 0
+        // (ground-1224, WoodFloor.cs) the floor of a city wood: x on (the mesh's vertex alpha is the field: metres inside the wood), z / w
+        // patchy snow lies on it (PatchySnow's size and share). It is the one thing here that is blended: One Zero (nothing blended) is
+        // every other material's.
+        [HideInInspector] _WoodFloor ("A city wood's floor", Vector) = (0,0,0,0)
+        [HideInInspector] _BlSrc ("Blend: source", Float) = 1
+        [HideInInspector] _BlDst ("Blend: what is there", Float) = 0
+        [HideInInspector] _BlSrcA ("Blend: source alpha", Float) = 1
+        [HideInInspector] _BlDstA ("Blend: the alpha there", Float) = 0
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -508,6 +516,7 @@ Shader "PSX/Lit"
         float _SnowEarthS;
         float4 _LawnRim;
         float _SkyShareOff; // (skybake-1223, GroundSky.cs, LAB "groundsky") 1: this material as if its meshes had no baked sky
+        float4 _WoodFloor;  // (ground-1224, WoodFloor.cs)
     CBUFFER_END
     ENDCG
     // ==== END OF THE MATERIAL'S OWN BUFFER ====
@@ -517,6 +526,7 @@ Shader "PSX/Lit"
         Pass
         {
             Cull [_Cull]
+            Blend [_BlSrc] [_BlDst], [_BlSrcA] [_BlDstA]
             ZWrite [_SkyZWrite]
             ZTest [_SkyZTest]
             ColorMask [_SkyColorMask]
@@ -888,6 +898,14 @@ Shader "PSX/Lit"
                     }
                 }
                 return lawn;
+            }
+            // (ground-1224) THE FLOOR OF A CITY WOOD (WoodFloor.cs): how much of the ground here is litter, 0 to 1. a = the mesh's field,
+            // metres inside the wood over 12 (0.5 the edge). The edge wanders by a metre and more: nothing of the mesh's 4 m grid is
+            // left in it. PSX/LawnField has the same lines: no blade of grass stands where the litter lies.
+            float PSXWoodShare(float2 p, float a)
+            {
+                float d = (a - 0.5) * 12.0 + (PSXCheapNoise(p / 4.3 + 23.0) - 0.5) * 2.6 + (PSXCheapNoise(p / 1.1 + 5.0) - 0.5) * 1.4 + (PSXCheapNoise(p / 0.37 + 11.0) - 0.5) * 0.9;
+                return smoothstep(-1.5, 1.3, d);
             }
             // (bldgmtn 12-23) A TOWN LAWN'S EDGE: no line. The edge itself wanders by half a metre and more, and over the last metre the turf goes
             // over into the leaves in tufts: a share of it stands, less and less. Returns the turf's share here, 0 to 1 (under 0: nothing drawn).
@@ -2828,6 +2846,7 @@ Shader "PSX/Lit"
                 // luminaires' light rides in tileUV.z (a guide draw is never a
                 // proxy, the only reader of z): no new interpolator
                 if (_NightVtx > 0.5) o.tileUV.z = v.uv2.x;
+                if (_WoodFloor.x > 0.5) o.tileUV.z = v.color.a;   // (ground-1224: metres inside the wood; no proxy, no sign)
                 if (_LawnRim.x > 0.5 || _NightVtx > 1.5) o.tileUV.x = v.uv2.y;   // (a town's lawn: how far out of it; a town's sash: its own number)
                 // THE GUIDE LEGENDS LEAD (signs round 2, the glyph fix): a legend
                 // mosaic's vertex (UV2.y 1) is pulled GUIDE_LEAD_STEPS steps of a
@@ -3446,6 +3465,31 @@ Shader "PSX/Lit"
                 {
                     float lawnS, lawnLow = PSXLawnLow(i.wpos, i.wnrm, lawnS);
                     [branch] if (lawnLow > 0.004) tex.rgb = lerp(tex.rgb, PSXLawnTips(i.wpos, i.wnrm, i.pos.xy, lawnS) * _Color.rgb, lawnLow);
+                }
+            #endif
+                // (ground-1224) THE FLOOR OF A CITY WOOD: leaf litter and straw that thins out into the grass
+                float woodA = 1.0;
+            #ifndef PSX_FACADE
+                [branch] if (_WoodFloor.x > 0.5)
+                {
+                    float2 wp = i.wpos.xz, wuv = i.uvw.xy / i.uvw.z;
+                    float wpm = length(i.wpos - _WorldSpaceCameraPos) * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);   // a pixel, m
+                    float share = PSXWoodShare(wp, i.tileUV.z);
+                    // leaf by leaf near the eye; where a leaf is under two pixels, its mean
+                    float leaf = PSXCheapNoise(wp / 0.16 + 3.0) * 0.55 + PSXCheapNoise(wp / 0.055 + 19.0) * 0.45;
+                    leaf = saturate((leaf - 0.5) * 1.5 + 0.5);
+                    woodA = lerp(smoothstep(leaf - 0.13, leaf + 0.13, share * 1.26 - 0.13), share, smoothstep(0.02, 0.08, wpm));
+                    [branch] if (_WoodFloor.z > 0.0)   // (patchy snow: the lawn's own patches run on over the litter)
+                    {
+                        float2 sq = wp / _WoodFloor.z;
+                        float sn = PSXLitNoise(sq) * 0.65 + PSXLitNoise(sq * 2.7 + 17.3) * 0.35;
+                        woodA *= 1.0 - smoothstep(1.0 - _WoodFloor.w - 0.12, 1.0 - _WoodFloor.w + 0.12, sn);
+                    }
+                    clip(woodA - 0.012);
+                    // the one picture at two sizes and two ways round, in patches: no repeat; straw here, old leaves there
+                    float wn = PSXCheapNoise(wp / 3.7 + 9.0), wn2 = PSXCheapNoise(wp / 13.0 + 2.0);
+                    tex.rgb = lerp(tex.rgb, PSXMainTex(_MainTex, float2(wuv.y, -wuv.x) * 0.61 + 0.37).rgb * _Color.rgb, smoothstep(0.38, 0.62, wn));
+                    tex.rgb *= lerp(float3(0.82, 0.83, 0.86), float3(1.14, 1.05, 0.94), smoothstep(0.25, 0.75, wn2 * 0.6 + wn * 0.4));
                 }
             #endif
                 // THE LAND AT DISTANCE (see _HorizonMacro): the floor turns into
@@ -5321,6 +5365,7 @@ Shader "PSX/Lit"
                 if (_PSXFF2Debug > 0.5)
                     return fixed4(_Horizon > 0.5 ? (_HorizonFringe > 0.5 ? float3(1, 1, 0) : float3(1, 0, 1))
                                 : _PSXFarGrow.z > 1.0 ? float3(0, 1, 1) : _Cutoff > 0.001 ? float3(0, 1, 0) : float3(0, 0, 0), 1.0);
+                if (_WoodFloor.x > 0.5) return fixed4(col, woodA);   // (blended; the picture's own alpha stays what lies under it)
                 return fixed4(col, _PSXEmitWrite > 0.5 ? emit : tex.a);
             }
             ENDCG

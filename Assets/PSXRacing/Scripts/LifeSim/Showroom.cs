@@ -369,7 +369,9 @@ namespace PSXRacing.LifeSim
                 if (img != null) img.raycastTarget = false;
             }
             MenuKit.Label(stage, "DRAG TO TURN", 14, new Vector2(0f, 1f), new Vector2(16f, -6f), TextAnchor.MiddleLeft,
-                new Color(0.50f, 0.50f, 0.53f), width * 0.3f, height: 26f).raycastTarget = false;
+                // (over a lit room the grey of the black stage cannot be read)
+                viewer != null && EnvRoom.On && viewer.RoomFor?.Invoke() != null ? new Color(0.92f, 0.92f, 0.94f) : new Color(0.50f, 0.50f, 0.53f),
+                width * 0.3f, height: 26f).raycastTarget = false;
             // (a phone's low stage: the paint's name comes down under the arrow; with no room there, beside it)
             float arrowFoot = stageH * 0.5f - Mathf.Min(104f, stageH * 0.42f) * 0.5f;
             float nameY = browse != null ? Mathf.Min(36f, arrowFoot - 30f) : 36f;

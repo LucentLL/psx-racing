@@ -527,9 +527,51 @@ namespace PSXRacing.City
         {
             if (!WantedOn() || Instance != null || mode == null || mode.IsRace || mode.player == null ||
                 mode.world == null || mode.world.Map == null) return;
-            var go = new GameObject("CityTraffic");
-            Instance = go.AddComponent<CityTraffic>();
+            var ready = made; made = null;
+            if (ready != null && (ready.map != mode.world.Map || !ReferenceEquals(ready.trims, mode.world.NodeTrims ?? CityWorld.SharedTrims))) { Destroy(ready.gameObject); ready = null; }
+            if (ready != null)
+            {
+                if (CityHeights.Verifying) ready.Compare();
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(ready.gameObject, mode.gameObject.scene);
+                Instance = ready; ready.gameObject.SetActive(true);
+            }
+            else Instance = new GameObject("CityTraffic").AddComponent<CityTraffic>();
             Instance.Init(mode);
+        }
+
+        // ---- the tables, made before the scene (skyline 12-24) ----
+        static CityTraffic made;
+        bool prepared;
+
+        /// <summary>The traffic's tables (lanes, limits, controls, set-back stop lines: the map's alone) made behind the
+        /// loading screen, on a sleeping object <see cref="Attach"/> wakes. Nothing made: Init makes them, as before.</summary>
+        public static System.Collections.IEnumerator PrepareAhead(CityMap map, CityMeshes.Trims trims)
+        {
+            if (made != null) { Destroy(made.gameObject); made = null; }
+            if (!CitySkyline.EarlyOn || map == null || trims == null || !Application.isPlaying || !WantedOn()) yield break;
+            var go = new GameObject("CityTraffic"); go.SetActive(false); DontDestroyOnLoad(go);
+            var t = go.AddComponent<CityTraffic>();
+            t.map = map; t.trims = trims;
+            var parts = t.PrepareSteps();
+            while (parts.MoveNext()) yield return null;
+            t.prepared = true; made = t;
+        }
+        /// <summary>PSX_ROADHEIGHTS=verify: the tables made before the scene against the same made here.</summary>
+        void Compare()
+        {
+            var b = ForAudit(map, trims);
+            string x = TableText(), y = b.TableText();
+            if (x == y) Debug.Log("[CityTraffic] verify: the tables made before the scene are the scene's own: " + x + ": EQUAL"); else Debug.LogError("[CityTraffic] verify: DIFFERENT: " + x + " / " + y);
+            Destroy(b.gameObject);
+        }
+        string TableText()
+        {
+            ulong h = 14695981039346656037UL; long n = 0;
+            void M<T>(IEnumerable<T> a) { foreach (var v in a) { h = (h ^ (uint)(v == null ? 0 : v.GetHashCode())) * 1099511628211UL; n++; } }
+            M(lanesF); M(lanesB); M(slots); M(offF); M(limitMps); M(spawnW); M(routable); M(degree); M(noWayOn); M(majorA); M(majorB);
+            M(nodeJunction); M(junctionSignal); M(splitNode); M(tightSplit); M(holdS); M(approachOf.Keys); M(approachOf.Values); M(tightWhy.Keys); M(tightWhy.Values);
+            foreach (var a in apps) M(new object[] { a.junction, a.signal, a.allWay, a.sStop, a.group, a.channel, a.yield, a.warrant, a.noRtor });
+            return $"{h:x16}, {n} values, {apps.Count} controls, {TightSplits} tight splits, {StopBacks} lines set back";
         }
 
         void OnDestroy() { if (Instance == this) Instance = null; }
@@ -543,14 +585,15 @@ namespace PSXRacing.City
             roadMask = 1 << CityWorld.RoadLayer;
             cap = CapOverride > 0 ? CapOverride : Application.isMobilePlatform ? CapPhone
                 : PlatformProfile.MaxTraffic ? PlatformProfile.CityTrafficCap : CapDesktop;
-            Prepare();
+            if (!prepared) Prepare();
             firstFillUntil = Time.time + 3f;
             driftAt = Time.time;
         }
 
         /// <summary>The per-edge tables (lanes, limits, weights) and the
         /// junction controls, once.</summary>
-        void Prepare()
+        void Prepare() { var parts = PrepareSteps(); while (parts.MoveNext()) { } }
+        System.Collections.IEnumerator PrepareSteps()
         {
             int ne = map.edges.Length, nn = map.nodes.Length;
             lanesF = new byte[ne]; lanesB = new byte[ne]; slots = new byte[ne]; offF = new byte[ne];
@@ -631,6 +674,7 @@ namespace PSXRacing.City
                                            yield = !j.signal && a.ctl == 1, warrant = j.warrant, noRtor = j.NoTurnOnRed });
                     }
                 }
+            yield return null;
             PrepareJunctions();
         }
 

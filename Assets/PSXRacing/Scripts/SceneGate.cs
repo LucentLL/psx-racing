@@ -75,6 +75,31 @@ namespace PSXRacing
             Text status;
             Camera cam;
             float shown;
+            /// <summary>PSX_GATE_ASYNC=0: the scene and the trees are read in one frame, as before.</summary>
+            static readonly bool AsyncOn = System.Environment.GetEnvironmentVariable("PSX_GATE_ASYNC") != "0";
+            ThreadPriority priorityWas; bool priorityMine;
+
+            // what each line of the screen took, and its longest frame, for the log
+            readonly System.Collections.Generic.List<string> order = new System.Collections.Generic.List<string>();
+            readonly System.Collections.Generic.Dictionary<string, (float sum, float worst)> took = new System.Collections.Generic.Dictionary<string, (float, float)>();
+            string line = "", lineThen = ""; float then = -1f;
+            void Update()
+            {
+                // a frame's time belongs to the line that stood on the screen when it began
+                float now = Time.realtimeSinceStartup;
+                if (then >= 0f && lineThen != "")
+                {
+                    if (!took.TryGetValue(lineThen, out var t)) order.Add(lineThen);
+                    took[lineThen] = (t.sum + now - then, Mathf.Max(t.worst, now - then));
+                }
+                then = now; lineThen = line;
+            }
+            string Took()
+            {
+                var sb = new System.Text.StringBuilder();
+                foreach (var l in order) sb.Append(sb.Length > 0 ? "; " : "").Append($"{l} {took[l].sum:0.0} s (longest frame {took[l].worst:0.00})");
+                return sb.ToString();
+            }
 
             public void Begin(int scene)
             {
@@ -105,6 +130,7 @@ namespace PSXRacing
 
             void Show(float done, string line)
             {
+                this.line = line;
                 shown = Mathf.Max(shown, Mathf.Clamp01(done));   // it never runs back
                 if (fill != null) fill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.004f, shown), 1f);
                 if (status != null) status.text = line;
@@ -116,13 +142,21 @@ namespace PSXRacing
                 yield return null;
                 yield return null;
                 float tScreen = Time.realtimeSinceStartup - t0;
+                if (AsyncOn)
+                {
+                    // the trees' kit comes in on the loading thread while the map is read here
+                    priorityWas = Application.backgroundLoadingPriority; priorityMine = true;
+                    Application.backgroundLoadingPriority = ThreadPriority.High;
+                    CityMeshTrees.RequestKit();
+                }
                 CharlotteData.Request();
                 while (!CharlotteData.Ready && !CharlotteData.Failed)
                 {
                     Show(0.02f * CharlotteData.Progress, $"FETCHING THE CITY  {Mathf.RoundToInt(CharlotteData.Progress * 100f)}%");
                     yield return null;
                 }
-                var parts = CityWorld.Prepare();
+                // (the city's own traffic drives in free roam's scene, not in the races' - CityTraffic.Attach)
+                var parts = CityWorld.Prepare(System.IO.Path.GetFileNameWithoutExtension(SceneUtility.GetScenePathByBuildIndex(idx)) == "Charlotte");
                 int n = 0; float worst = 0f;
                 while (true)
                 {
@@ -137,20 +171,31 @@ namespace PSXRacing
                     yield return null;
                 }
                 float tMap = Time.realtimeSinceStartup - t0;
-                Show(0.9f, "BUILDING THE SKYLINE");
+                while (CityTreeKit.Arriving) { Show(0.9f, "BRINGING IN THE TREES"); yield return null; }
+                Show(0.91f, "SETTING OUT THE CITY");
                 yield return null;
-                SceneManager.LoadScene(idx);
+                // the scene's own files are read beside the screen; it is let in once they are here
+                var op = AsyncOn ? SceneManager.LoadSceneAsync(idx) : null;
+                if (op != null)
+                {
+                    op.allowSceneActivation = false;
+                    while (op.progress < 0.9f) { Show(0.91f + 0.04f * op.progress / 0.9f, "SETTING OUT THE CITY"); yield return null; }
+                    Show(0.95f, "OPENING THE ROADS");
+                    yield return null;
+                    op.allowSceneActivation = true;
+                }
+                else SceneManager.LoadScene(idx);
                 yield return null;
                 while (SceneManager.GetActiveScene().buildIndex != idx) yield return null;
                 float tScene = Time.realtimeSinceStartup - t0;
                 if (cam != null) cam.enabled = false;   // the scene has its own
                 Show(1f, "READY");
                 for (int i = 0; i < FramesBehind && !RaceFlow.Covering; i++) yield return null;
-                Debug.Log($"[SceneGate] Charlotte behind its loading screen: screen up after {tScreen:0.00} s, the map ready at {tMap:0.0} s ({n} parts, the longest {worst:0.0} s), the scene at {tScene:0.0} s; road heights {(CityHeights.FromFile ? "from the file" : "worked out: " + CityHeights.Why)}");
+                Debug.Log($"[SceneGate] Charlotte behind its loading screen: screen up after {tScreen:0.00} s, the map ready at {tMap:0.0} s ({n} parts, the longest {worst:0.0} s), the scene at {tScene:0.0} s; road heights {(CityHeights.FromFile ? "from the file" : "worked out: " + CityHeights.Why)}. {Took()}");
                 Destroy(gameObject);
             }
 
-            void OnDestroy() { Waiting = false; }
+            void OnDestroy() { Waiting = false; if (priorityMine) Application.backgroundLoadingPriority = priorityWas; }
         }
     }
 }
