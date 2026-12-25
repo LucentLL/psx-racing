@@ -20,10 +20,11 @@ namespace PSXRacing
     public static class LaunchGrid
     {
         static string Env(string k) => System.Environment.GetEnvironmentVariable(k);
-        /// <summary>LAB row "launchrevs". OFF until the coordinator has seen its pictures (12-25); then != "0".</summary>
+        /// <summary>LAB row "launchrevs". PSX_LAUNCHREVS=0: the start as PC141 had it.</summary>
         public static bool On = Env("PSX_LAUNCHREVS") == "1" || (OnByDefault && Env("PSX_LAUNCHREVS") != "0");
-        /// <summary>The LAB row's default, the one place to turn when the owner likes it: OLD until then.</summary>
-        public const bool OnByDefault = false;
+        /// <summary>The LAB row's default, the one place to turn it. ON since PC143 (12-25): in the real run full gas leaves within 0.02 s of
+        /// PC141's start with all six cars, the rivals get away as before and nobody creeps before GO.</summary>
+        public const bool OnByDefault = true;
         /// <summary>A tool's own choice for its run; null in the game.</summary>
         public static bool? ForTools;
         public static bool Enabled =>
