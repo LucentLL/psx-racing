@@ -5014,7 +5014,7 @@ namespace PSXRacing.City
                 yield return 0;
                 stepPart = 3;
 #if UNITY_EDITOR
-                if (ToolsLampsOnly) { LampSides = false; PlaceLamps(map, trims, tm, e, min, max); LampSides = true; }   // (the count: both rules on the same road)
+                if (ToolsLampsOnly) { int had = tm.lamps.Count; LampSides = false; PlaceLamps(map, trims, tm, e, min, max); LampSides = true; tm.lamps.RemoveRange(had, tm.lamps.Count - had); }   // (the count: both rules on the same road, the old one's posts gone before the new one looks for them)
 #endif
                 PlaceLamps(map, trims, tm, e, min, max);
                 EmitStreetHardware(map, trims, tm, e, min, max);   // (curbs2, 11-11) inlets, manholes, lids: CityMeshes.Curbs2
