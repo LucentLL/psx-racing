@@ -2768,6 +2768,7 @@ namespace PSXRacing
                     bool rightOk = Clear(right);
                     string whyR = clearWhy;
                     if (rightOk && rightOnVerge && !(!bo.oncoming && ShoulderClear(right, passEnd))) { rightOk = false; whyR = "verge-shoulder"; }
+                    if (bo.oncoming && bo.lat + bo.half + air + myHalf - lineOffset < leftLimit) CountKeepRight(bo.rb, rightOk);
                     // CROSSING ITS NOSE: a line on the far side of the car
                     // from where this racer is, taken only if the move across
                     // is done well before the car is reached.

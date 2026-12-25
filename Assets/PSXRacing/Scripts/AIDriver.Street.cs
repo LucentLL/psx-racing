@@ -463,14 +463,15 @@ namespace PSXRacing
         /// its right. Not with the player's car behind it: then it waits.
         /// </summary>
         public static bool KeepRightOn = AIRoadGrip.Switch("PSX_AI_KEEPRIGHT", false);
-        /// <summary>For the harness: oncoming cars met on the limit's line, and back-ups nose to nose.</summary>
-        public static int KeptRight, NoseBackUps;
+        /// <summary>For the harness: oncoming cars whose right-hand line lay left of the lane's limit (counted with the row off too: each
+        /// was a refusal), those of them this car then had a line for, and back-ups nose to nose.</summary>
+        public static int LimitMet, KeptRight, NoseBackUps;
         /// <summary>Both under this (m/s, 3 mph) for this long (s), this near (m, centre to centre).</summary>
         const float NoseStandMps = 1.34f, NoseStandS = 2f, NoseNearM = 11f;
         /// <summary>It backs up this far (m, 15 ft), stops this short of a car behind, and starts with a metre and a half less than
         /// the whole way clear (10 ft); the player's car this near behind (m): it waits.</summary>
         const float NoseBackM = 4.6f, NoseBehindStopM = 1f, NoseBackSpareM = 1.6f, NosePlayerBehindM = 12f;
-        float noseStand; bool backNose; Rigidbody keptRightOf;
+        float noseStand; bool backNose, keptThis; Rigidbody keptRightOf;
 
         /// <summary>The line right of an oncoming car: the step that clears it, or the lane's own limit where that is further right;
         /// and clear of the cars queued behind it (in the hairpin two stood there, nearer the middle than the first: Clear()
@@ -486,9 +487,13 @@ namespace PSXRacing
                 if (i == block || !o.oncoming || o.z < -3f || o.z > passEnd + 25f || o.lat > line) continue;
                 line = Mathf.Max(line, Mathf.Min(o.lat + o.half + MyHalfW + air + 0.01f, tarmacEdge));
             }
-            if (line <= right) return right;
-            if (obs[block].rb != keptRightOf) { keptRightOf = obs[block].rb; KeptRight++; }
             return line;
+        }
+
+        void CountKeepRight(Rigidbody rb, bool ok)
+        {
+            if (rb != keptRightOf) { keptRightOf = rb; keptThis = false; LimitMet++; }
+            if (ok && !keptThis) { keptThis = true; KeptRight++; }
         }
 
         /// <summary>Nose to nose with an oncoming car that stands, long enough.</summary>
@@ -526,8 +531,8 @@ namespace PSXRacing
         /// that car and no slower it goes on, in front of it. In the last <see cref="DropInLastS"/> all the brake there is, as before.
         /// </summary>
         public static bool DropInOn = AIRoadGrip.Switch("PSX_AI_DROPIN", false);
-        /// <summary>For the harness: seconds these rules held back the brake.</summary>
-        public static float DropInSpared;
+        /// <summary>For the harness: seconds these rules held back the brake, and of those, on past a car that was braking.</summary>
+        public static float DropInSpared, DropInFront;
         const float DropInSlowerMps = 4f, DropInSoonMps = 10f, DropInSoonS = 3.5f, DropInLastS = 1.5f, DropInPerMps = 0.2f, DropInFrontM = 2.4f;
 
         void DropIn(float ask, ref float lift, ref float brake)
@@ -537,11 +542,14 @@ namespace PSXRacing
             if (DropInOn && !OldRules && ts != null && !MeetsOncomingIn(ts, DropInLastS))
             {
                 float v = Mathf.Max(car.forwardSpeed, 0f);
-                if (!BesideOnRight(v, out float z, out float theirs) || (z < -DropInFrontM && v > theirs - 1f)) l = b = 0f;
+                if (!BesideOnRight(v, out float z, out float lat, out float theirs, out bool braking) || (z < -DropInFrontM && v > theirs - 1f)) l = b = 0f;
+                // not in behind a car that is itself braking: it falls back by itself, so on and in front of it where its lane is free
+                else if (braking && v > theirs - 1f && LaneFreeAhead(lat, v)) { l = b = 0f; DropInFront += Time.fixedDeltaTime; }
                 else
                 {
-                    float over = v - Mathf.Max(theirs - (MeetsOncomingIn(ts, DropInSoonS) ? DropInSoonMps : DropInSlowerMps), 0f);
-                    if (over <= 0f) l = b = 0f; else b = Mathf.Min(b, over * DropInPerMps);
+                    // ...and where it brakes for something ahead: well below it, on all of the rule's brake
+                    float over = v - Mathf.Max(theirs - (braking || MeetsOncomingIn(ts, DropInSoonS) ? DropInSoonMps : DropInSlowerMps), 0f);
+                    if (over <= 0f) l = b = 0f; else if (!braking) b = Mathf.Min(b, over * DropInPerMps);
                 }
                 if (b < ask) DropInSpared += Time.fixedDeltaTime;
             }
@@ -551,9 +559,10 @@ namespace PSXRacing
 
         /// <summary>The car level with this one on its right, the nearest to level: a racer, or traffic going our way (last tick's list
         /// where the rule stands above it).</summary>
-        bool BesideOnRight(float v, out float z, out float theirs)
+        bool BesideOnRight(float v, out float z, out float lat, out float theirs, out bool braking)
         {
-            z = 0f; theirs = 0f; float best = float.PositiveInfinity;
+            z = lat = theirs = 0f; braking = false; float best = float.PositiveInfinity; Rigidbody who = null;
+            float at = Vector3.Dot(transform.position - path.GetPoint(nearestIdx), RightAt(nearestIdx));
             var rm = RaceManager.Instance;
             if (rm != null)
                 foreach (var o in rm.allCars)
@@ -561,16 +570,47 @@ namespace PSXRacing
                     if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
                     Vector3 lo = transform.InverseTransformPoint(o.transform.position);
                     if (lo.x < 0.5f || lo.x > 4f || lo.z < -5f || lo.z > 6f || Mathf.Abs(lo.y) > 3f || Mathf.Abs(lo.z) >= best) continue;
-                    best = Mathf.Abs(lo.z); z = lo.z; theirs = o.forwardSpeed;
+                    best = Mathf.Abs(lo.z); z = lo.z; lat = at + lo.x; theirs = o.forwardSpeed; braking = o.brakeInput > 0.15f && theirs > 2f; who = null;
                 }
-            float at = Vector3.Dot(transform.position - path.GetPoint(nearestIdx), RightAt(nearestIdx));
             for (int i = 0; i < obs.Count; i++)
             {
                 var o = obs[i];
                 if (o.oncoming || o.lat - at < 0.5f || o.lat - at > 4f || o.z < -5f || o.z > 6f || Mathf.Abs(o.z) >= best) continue;
-                best = Mathf.Abs(o.z); z = o.z; theirs = Mathf.Max(v - o.closing, 0f);
+                best = Mathf.Abs(o.z); z = o.z; lat = o.lat; theirs = Mathf.Max(v - o.closing, 0f); braking = false; who = o.rb;
+            }
+            // (a traffic car has no pedal to look at: its speed over the last quarter of a second)
+            if (who != null)
+            {
+                if (who != dropSeen || Time.time - dropSeenAt > 0.5f) { dropSeen = who; dropSeenAt = Time.time; dropSeenV = theirs; dropBrakes = false; }
+                else if (Time.time - dropSeenAt > 0.25f) { dropBrakes = dropSeenV - theirs > 2f * (Time.time - dropSeenAt); dropSeenAt = Time.time; dropSeenV = theirs; }
+                braking = dropBrakes;
             }
             return best < 99f;
+        }
+        Rigidbody dropSeen; float dropSeenAt, dropSeenV; bool dropBrakes;
+
+        /// <summary>Room to go in ahead of the car on the right: nothing slower in its lane that this car would have to brake for, and a gap to go into.</summary>
+        bool LaneFreeAhead(float lat, float v)
+        {
+            float Need(float u) => 2f * CarHalfLenM + 8f + Mathf.Max(0f, v * v - u * u) / 12f;
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (o.oncoming || o.z < 2f || Mathf.Abs(o.lat - lat) > o.half + MyHalfW + 0.2f) continue;
+                if (o.z < Need(Mathf.Max(v - o.closing, 0f))) return false;
+            }
+            var rm = RaceManager.Instance;
+            if (rm != null)
+                foreach (var o in rm.allCars)
+                {
+                    if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
+                    Vector3 lo = transform.InverseTransformPoint(o.transform.position);
+                    if (lo.z < 2f || lo.z > 80f || Mathf.Abs(lo.y) > 6f) continue;
+                    int oi = path.NearestIndex(o.transform.position, nearestIdx);
+                    if (Mathf.Abs(Vector3.Dot(o.transform.position - path.GetPoint(oi), RightAt(oi)) - lat) > 2f * MyHalfW + 0.2f) continue;
+                    if (lo.z < Need(Mathf.Max(o.forwardSpeed, 0f))) return false;
+                }
+            return true;
         }
 
         /// <summary>An oncoming car, moving or standing, met within this many seconds.</summary>
