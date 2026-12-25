@@ -236,7 +236,7 @@ Shader "PSX/Halo"
             // grows a glare with thin rays (N3_RAY_*: the camera's own star), never a soft orb
             // floating half a mile out. Continuous in distance: nothing appears at a range.
             float4 _PSXNight3;
-            float _UptownLamps;   // (uptown-1224) on: a wall lantern (uv1.y 0.25, NightGlow.LanternMark) throws no star
+            float _UptownLamps;   // (uptown-1224) on: no lamp throws the camera's star, its soft glow stays (the wall lanterns, uv1.y 0.25, and the street posts)
             #define N3_HALO_REF  55.0
             #define N3_RAY_REF   40.0    // the rays are whole inside this, then fall as 1/d^2
             #define N3_RAY_LEN   5.0     // the rays' reach, in halo half-sizes, when whole
@@ -372,7 +372,7 @@ Shader "PSX/Halo"
                     float dd = max(realDist, 1.0);
                     float nearH = saturate((N3_HALO_REF / dd) * (N3_HALO_REF / dd));
                     o.halo *= nearH;
-                    float ray = (own || v.uv1.y > (_UptownLamps > 0.5 ? 0.1 : 0.5)) ? 0.0 : saturate((N3_RAY_REF / dd) * (N3_RAY_REF / dd));
+                    float ray = (own || v.uv1.y > 0.5 || _UptownLamps > 0.5) ? 0.0 : saturate((N3_RAY_REF / dd) * (N3_RAY_REF / dd));
                     o.n3 = float2(1.0 + N3_RAY_LEN * sqrt(ray), ray * N3_RAY_AMT);
                 }
                 vc.xy += q * size * o.n3.x;

@@ -4071,6 +4071,15 @@ Shader "PSX/Lit"
                     float tone = (CltHash(float2(floor(stoneY),facKey))-0.5)*0.11*saturate(1.6-2.0*stoneFw);
                     tex.rgb *= (1.0+tone)*(1.0-0.58*joint)*(1.0+0.16*lip);
                 }
+                // THE ROLL-UP DOOR (it carries the kit's DarkDoor tint and the empty descriptor): gray steel in slats of 0.10 m, each round
+                // at its top and in shade at its foot, filtered as the courses are.
+                [branch] if (_UptownOn > 0.5 && abs(facCol-4.0) < 0.5 && hostID < 0.5 && abs(Ngeo.y) < 0.3 && dot(stoneAt,stoneAt) < 1562500.0
+                             && all(abs(i.facade.rgb-float3(0.80,1.60,1.99)) < 0.03))
+                {
+                    float slatY = i.wpos.y/0.10, slatFw = fwidth(slatY), slatK = saturate(1.5-2.0*slatFw);
+                    float gap = PSXPulseBox(slatY,0.14,slatFw), bow = (frac(slatY)-0.45)*0.30*slatK;
+                    tex.rgb = dot(tex.rgb,float3(0.2126,0.7152,0.0722))*float3(1.02,1.0,0.97)*(1.0+bow)*(1.0-0.55*gap);
+                }
               #endif
             #ifdef PSX_HD
                 // THE HD NORMAL: the set's tangent-space normal in a frame built

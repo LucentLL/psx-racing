@@ -1,8 +1,12 @@
-"""UPTOWN KIT, the walls tuned (uptown-1224): the brick slices of the wall arrays (Codex's art) in the hue, the brightness and the contrast
-of the brick the city had before, windows and stone frames left as Codex drew them; a pale block with depth in their windows. It rewrites those slices INSIDE THE KIT
-(D:\\Claude Code\\uptownkit, made by tools/uptown-kit.ps1 -Make; run this after every -Make), never the art package. Nothing changes at run time.
+"""UPTOWN KIT, the walls tuned (uptown-1224): Codex's wall art given the depth it lost beside the city's old walls - by day the glass at
+about a third of its light in punched windows and two thirds in curtain walls, every pane and floor its own value, blinds, a thin shade under
+the head. Walls, bricks and stone frames stay as Codex drew them, except the charcoal brick (its gray) and the pale block (column 15). It
+rewrites the colour slices INSIDE THE KIT (made by tools/uptown-kit.ps1 -Make; run this after every -Make), never the art package.
 
-  python tools/uptown_kit_tune.py -art <art folder> -atlas <Core_cityatlas.png> [-kit <kit>] [-preview <folder>] [-write]
+PSX/Lit mirrors the sky in a pane by 0.5 + 6 x the painted pane's luminance, held between 0.6 and 1.4: panes painted lighter than 0.15 all
+mirror alike, which is why the art as delivered looked flat in the game. The panes' values here lie inside that range.
+
+  python tools/uptown_kit_tune.py -art <art folder> -atlas <Core_cityatlas.png> [-kit <kit>] [-preview <folder>] [-only slice,..] [-write]
 
 Needs numpy and Pillow. Without -write it only draws the previews. The arrays are BC7 (GraphicsFormat 108), a slice after the other, each
 with its mips, the bottom row first; the slices are written as BC7 mode 6 and read back with Pillow's decoder as a check."""
@@ -10,7 +14,33 @@ import argparse, io, os, struct, sys
 import numpy as np
 from PIL import Image
 
-BRICK = {4: 11, 8: 14, 9: 15, 10: 16, 11: 17, 12: 18, 13: 19, 14: 20}   # the atlas column -> its slice
+# every slice's picture, under Environment_HD\\Candidates of the art folder (UptownFacades' order: the nine towers, the silver wall, columns 3-6 and 8-15)
+SLICES = (
+    "Uptown_1224/Default/HD_4x/city_facade_c05_overhaul1_hd.png",
+    "Uptown_1224/Default/HD_4x/city_facade_c01_overhaul1_hd.png",
+    "Uptown_1224/Variants/Truist_Piers/HD_4x/city_facade_c05_overhaul1_hd.png",
+    "Uptown_1224/Variants/Legacy_Corners/HD_4x/city_facade_c01_overhaul1_hd.png",
+    "Uptown_1224/Default/HD_4x/city_facade_c02_overhaul1_hd.png",
+    "Uptown_1224/Variants/College_Rose/HD_4x/city_facade_c05_overhaul1_hd.png",
+    "Uptown_1224/Variants/Vue_Balconies/HD_4x/city_facade_c02_overhaul1_hd.png",
+    "Uptown_1224/Default/HD_4x/city_facade_c15_overhaul1_hd.png",
+    "Uptown_1224/Default/HD_4x/city_facade_c06_overhaul1_hd.png",
+    "Uptown_1224/Default/HD_4x/city_facade_c00_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c03_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c04_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c05_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c06_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c08_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c09_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c10_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c11_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c12_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c13_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c14_overhaul1_hd.png",
+    "Buildings_1221/Charlotte/city_facade_c15_overhaul1_hd.png",
+)
+BRICK = {11: 17}          # the atlas column -> its slice: the walls whose brick is recolored (the red and tan ones keep Codex's hue)
+DOOR = (4, 11)            # the column and slice whose one texel paints the dock doors
 PALE = {15: 21}   # the pale block whose windows had lost their depth (column 3 keeps the city's own wall: UptownDistrict.cginc CLT_COL)
 SRC = r"Environment_HD\Candidates\Buildings_1221\Charlotte\city_facade_c%02d_overhaul1_hd.png"
 lin = lambda a: np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
@@ -136,10 +166,15 @@ def panes(g, q=4):        # every window of its own: connected glass, over the t
             e = np.roll(big, by, ax); big = np.where((big == 0) & g, e, big)
     return np.where(g, big, 0), n
 
+CURTAIN = (1, 3, 4, 6, 9)   # the slices that are all glass
+BASE = {1: .68, 3: .66, 4: .74, 6: .66, 9: .70}   # (halfway back to the art as delivered: a third was too dark for a wall of glass)
 def depth(k, l, g, curtain, base=.36):   # day depth: glass at about a third of its light, every pane its own value, blinds and curtains dimmer than the frames, a thin shade under the head
     lab, n = panes(g); y = l @ LUM; rnd = np.random.RandomState(1000 + k); r = l.copy()
     kind, val = rnd.rand(n + 1), rnd.rand(n + 1)
     f = np.where(kind < .62, .70 + .45 * val, np.where(kind < .84, 1.20 + .50 * val, np.where(kind < .92, 1.9 + .7 * val, .45 + .15 * val)))   # dark | half | the sky in it | nearly black
+    if curtain:           # floor to floor: the rows of panes, found by each pane's middle
+        yy = np.repeat(np.arange(g.shape[0])[:, None], g.shape[1], 1); top = np.array([np.median(yy[lab == i]) if i else 0 for i in range(n + 1)])
+        f *= (.80 + .40 * np.random.RandomState(2000 + k).rand(64))[(top / g.shape[0] * 32).astype(int) % 64]
     f *= base / max((f[1:]).mean(), 1e-3); low = np.ones(n + 1)
     order = np.argsort(lab[g], kind="stable"); ids = lab[g][order]; ys = y[g][order]; cut = np.searchsorted(ids, np.arange(n + 2))
     for i in range(1, n + 1):
@@ -147,7 +182,7 @@ def depth(k, l, g, curtain, base=.36):   # day depth: glass at about a third of 
     sat = (l.max(-1) - l.min(-1)) / np.maximum(l.max(-1), 1e-4)
     blind = g & (y > 1.75 * low[lab]) & (y > .09) & (sat < .55) if not curtain else np.zeros_like(g)
     blind = g & (box(blind[..., None].astype(float), 2)[..., 0] > .5)
-    grey = y[..., None] * np.array([.93, 1.0, 1.10]); glass = l * .60 + grey * .40       # (less of the poster blue)
+    grey = y[..., None] * np.array([.93, 1.0, 1.10]); own = .92 if curtain and k != 9 else .75 if curtain else .60; glass = l * own + grey * (1 - own)       # (less of the poster blue; a curtain wall keeps its tint)
     r[g] = (glass * f[lab][..., None])[g]; r[blind] = (l * (.50 + .28 * val)[lab][..., None])[blind]
     sh = np.ones(g.shape)
     for ax, wide, a in (((0, 5, .35),) if curtain else ((0, 15, .55), (1, 6, .30))):
@@ -182,21 +217,17 @@ def head(path):
     assert g(b"m_Format") == 108; return g(b"m_Width"), g(b"m_Height"), g(b"m_Depth"), g(b"m_MipCount"), g(b"m_DataSize"), i
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("-art", required=True); ap.add_argument("-atlas", required=True); ap.add_argument("-kit", default=r"D:\Claude Code\uptownkit"); ap.add_argument("-preview", default=""); ap.add_argument("-only", type=int, default=-1); ap.add_argument("-write", action="store_true"); a = ap.parse_args()
-    for col, k in sorted({**BRICK, **PALE}.items()):
-        if a.only >= 0 and col != a.only: continue
-        new, old, m, r = (tune if col in BRICK else deepen)(col, a.art, a.atlas)
-        if col == 4: door(r, old)
+    ap = argparse.ArgumentParser(); ap.add_argument("-art", required=True); ap.add_argument("-atlas", required=True); ap.add_argument("-kit", default=r"D:\Claude Code\uptownkit"); ap.add_argument("-preview", default=""); ap.add_argument("-only", default=""); ap.add_argument("-write", action="store_true"); a = ap.parse_args()
+    inv = {k: c for c, k in {**BRICK, **PALE}.items()}; only = [int(x) for x in a.only.split(",") if x]
+    for k, f in enumerate(SLICES):
+        if only and k not in only: continue
+        p = os.path.join(a.art, "Environment_HD", "Candidates", f); new = np.asarray(Image.open(p).convert("RGB")).astype(float) / 255; g = np.asarray(Image.open(p.replace("_hd.png", "_hd_glass.png")).convert("L")) > 100
+        base = lin(new) if k not in inv else (tune if inv[k] in BRICK else deepen)(inv[k], a.art, a.atlas)[3]
+        r = depth(k, base, g, k in CURTAIN, .95 if inv.get(k) in PALE else BASE.get(k, .36))
+        if k == DOOR[1]:
+            A = Image.open(a.atlas).convert("RGB"); w = A.width // 16; door(r, np.asarray(A.crop((DOOR[0] * w, 0, DOOR[0] * w + w, A.height))).astype(float) / 255)
         if a.preview:
-            os.makedirs(a.preview, exist_ok=True); s = Image.fromarray(np.uint8(srgb(r) * 255 + .5)); s.save(os.path.join(a.preview, f"c{col:02d}_tuned.png")); Image.fromarray(np.uint8(m * 255)).save(os.path.join(a.preview, f"c{col:02d}_mask.png"))
-            o = Image.new("RGB", (3 * 768 + 32, 900), (20, 20, 20))
-            for i, im in enumerate((Image.fromarray(np.uint8(old * 255)).resize((1024, 2048), 0), Image.fromarray(np.uint8(new * 255)), s)):
-                o.paste(im.crop((0, 0, 768, 900)), (i * 784, 0))
-            o.save(os.path.join(a.preview, f"c{col:02d}_near.png"))
-            o = Image.new("RGB", (3 * 512 + 32, 512), (20, 20, 20))         # 2 x 2 repeats at a quarter: the street's distance
-            for i, im in enumerate((Image.fromarray(np.uint8(old * 255)), Image.fromarray(np.uint8(srgb(half(half(lin(new)))) * 255 + .5)), Image.fromarray(np.uint8(srgb(half(half(r))) * 255 + .5)))):
-                for x in (0, 1): o.paste(im.crop((0, 0, 256, 512)), (i * 528 + x * 256, 0))
-            o.resize((o.width * 3 // 2, 768), 0).save(os.path.join(a.preview, f"c{col:02d}_far.png"))
+            os.makedirs(a.preview, exist_ok=True); Image.fromarray(np.uint8(srgb(r) * 255 + .5)).save(os.path.join(a.preview, f"s{k:02d}.png")); Image.fromarray(np.uint8(new * 255 + .5)).save(os.path.join(a.preview, f"s{k:02d}_codex.png"))
         if a.write:
             for name, src in (("Colour", r),):                             # (the Enhanced tier has artwork of its own, left alone)
                 p = os.path.join(a.kit, name + ".asset"); W, H, D, M, size, at = head(p); assert src.shape[:2] == (H, W) and size % D == 0
