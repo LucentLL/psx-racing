@@ -614,13 +614,13 @@ namespace PSXRacing.EditorTools
 
         /// <summary>What a view costs in several ways, each against the first, in turns of twenty frames (the first three after a change left out).
         /// PSX_UP_COSTWAYS, "none,long,on": none = the plain shader, the look off (what everyone has without the look: ALWAYS the first);
-        /// long = the look's shader worn with the look off; on = the look; farold = as none, before the far skyline's own cure (whole city only); a:Hidden/Name, b:Hidden/Name = as on, as long, with another shader file;
+        /// long = the look's shader worn with the look off; on = the look; farold, farwalls = as none, the far skyline before its cure, with the towers' cure alone (whole city only); a:Hidden/Name, b:Hidden/Name = as on, as long, with another shader file;
         /// c:Hidden/Name = as none, every wall of the city with another shader file (PSX/Lit of an older build).
         /// PSX_UP_COSTSIZE, "3840x2160,480x270": what is left at the small size is not the pixels but the corners and the processor.
         /// PSX_UP_ROUNDS frames a way, PSX_UP_COSTRUNS times over. Two clocks: from the last command to the finished picture (the card's part, with
         /// the render thread's in it: an edit-mode call has no GPU timer), and the whole frame. With <paramref name="pic"/> a picture of each way.</summary>
-        // (RunUptownWhole: the far skyline as it was, or as its tiles are, where the branch has both)
-        static System.Action<bool> upSky;
+        // (RunUptownWhole: the far skyline as it is now = 0, as it was = 1, with the towers cured and the blocks of flats as they were = 2)
+        static System.Action<int> upSky;
         static string UpCost(Camera cam, string what, string pic = null)
         {
             var I = CultureInfo.InvariantCulture; string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable("PSX_UP_" + k); return string.IsNullOrEmpty(v) ? d : v; }
@@ -634,7 +634,7 @@ namespace PSXRacing.EditorTools
             void Put(IEnumerable<Material> on, Shader sh) { foreach (var m in on) if (m != null && m.shader != sh) { int q = m.renderQueue; m.shader = sh; m.renderQueue = q; } }
             void Use(string way)
             {
-                bool other = way.Contains(':'), all = way.StartsWith("c:"), off = way == "long" || way.StartsWith("b:"), none = way == "none" || way == "farold" || all; upSky?.Invoke(way == "farold"); var sh = other ? Shader.Find(way.Substring(2)) : lit;
+                bool other = way.Contains(':'), all = way.StartsWith("c:"), off = way == "long" || way.StartsWith("b:"), none = way == "none" || way == "farold" || way == "farwalls" || all; upSky?.Invoke(way == "farold" ? 1 : way == "farwalls" ? 2 : 0); var sh = other ? Shader.Find(way.Substring(2)) : lit;
                 Put(walls, all ? sh : lit); UptownFacades.Look = !none; UpLook(); Put(UptownWear.Copies, all ? lit : sh);
                 if (off) { Shader.SetGlobalFloat("_UptownOn", 0f); Shader.SetGlobalFloat("_UptownLamps", 0f); }
                 else if (!none) { Shader.SetGlobalFloat("_UptownOn", 2f); Shader.SetGlobalFloat("_UptownLamps", 1f); }

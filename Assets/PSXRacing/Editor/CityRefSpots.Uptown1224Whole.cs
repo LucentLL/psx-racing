@@ -126,17 +126,25 @@ namespace PSXRacing.EditorTools
                 typeof(CityWorld).GetMethod("EnsureInit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(world, null);   // (it waits for the first tile it builds itself)
                 if (world.Skyline == null || world.Proxies == null || world.Far == null) throw new System.Exception("the far copies are not there");
                 // the far skyline before its cure stands ready beside the new one (farcopies-1225; a branch without it has one skyline only)
-                var skyNew = world.Skyline; CitySkyline skyOld = null; var cures = new[] { "SameWalls", "SameFlats" }.Select(x => typeof(CitySkyline).GetField(x)).Where(x => x != null).ToArray();
+                var skies = new[] { world.Skyline, null, null }; var cures = new[] { "SameWalls", "SameFlats" }.Select(x => typeof(CitySkyline).GetField(x)).Where(x => x != null).ToArray();
                 if (cures.Length > 0)
                 {
-                    var matFor = typeof(CityWorld).GetMethod("MatFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic); foreach (var x in cures) x.SetValue(null, false);
-                    try { skyOld = CitySkyline.Create(world.transform, map, CityWorld.SharedTrims, slot => (Material)matFor.Invoke(world, new object[] { slot })); } finally { foreach (var x in cures) x.SetValue(null, true); }
-                    skyOld.gameObject.SetActive(false); Say($"the far skyline: {skyOld.Triangles} triangles before its cure, {skyNew.Triangles} now");
+                    var matFor = typeof(CityWorld).GetMethod("MatFor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    try
+                    {
+                        for (int k = 1; k <= cures.Length; k++)
+                        {
+                            for (int c = 0; c < cures.Length; c++) cures[c].SetValue(null, k == 2 && c == 0);
+                            skies[k] = CitySkyline.Create(world.transform, map, CityWorld.SharedTrims, slot => (Material)matFor.Invoke(world, new object[] { slot })); skies[k].gameObject.SetActive(false);
+                        }
+                    }
+                    finally { foreach (var x in cures) x.SetValue(null, true); }
+                    Say("the far skyline, triangles: now " + skies[0].Triangles + ", before its cure " + skies[1].Triangles + (skies[2] != null ? ", towers cured only " + skies[2].Triangles : ""));
                 }
-                void Sky(bool old)
+                void Sky(int k)
                 {
-                    var s = old && skyOld != null ? skyOld : skyNew; if (world.Skyline == s) return; typeof(CityWorld).GetProperty("Skyline").SetValue(world, s);
-                    skyNew.gameObject.SetActive(s == skyNew); skyOld.gameObject.SetActive(s == skyOld); s.LiveVersion++; UpLook(); world.RefreshSkyline(cam);
+                    var s = skies[k] != null ? skies[k] : skies[0]; if (world.Skyline == s) return; typeof(CityWorld).GetProperty("Skyline").SetValue(world, s);
+                    foreach (var o in skies) if (o != null) o.gameObject.SetActive(o == s); s.LiveVersion++; UpLook(); world.RefreshSkyline(cam);
                 }
                 upSky = Sky;
                 CarLights.OccAsync = false; CarLights.ToolOccSnap = true; StreetLights.N4ToolEdit = true; wasFar = cam.farClipPlane;
@@ -230,20 +238,21 @@ namespace PSXRacing.EditorTools
                         }
                         bool There(Vector2 p) { int x = Mathf.FloorToInt(p.x / CityMeshes.TileSize), z = Mathf.FloorToInt(p.y / CityMeshes.TileSize); return few != null ? few.Contains(new Vector2Int(x, z)) : File.Exists(CityTileCache.PathOf(bake, x, z)); }
                         var tried = new List<(float cos, CityMap.Footprint f, int tower, Vector2 p, Vector2 t, string road)>();
+                        var blocks = Env("BLOCKS", "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(q => map.footprints[int.Parse(q, I)]).ToList();   // PSX_UP_BLOCKS = lower buildings by number, 101, 102 ..: the first two of them with a view
                         foreach (var f in map.footprints)
                         {
-                            int n = f.part && f.outline >= 0 ? 0 : UptownFacades.Tower(f); if (n == 0) continue;
+                            int block = blocks.IndexOf(f), n = block >= 0 ? 101 + block : f.part && f.outline >= 0 ? 0 : UptownFacades.Tower(f); if (n == 0) continue;
                             foreach (var e in map.edges)
                             {
                                 if (string.IsNullOrEmpty(e.name) || e.link || e.tunnel) continue;
                                 for (float a = 5f; a < e.length; a += 8f)
                                 {
                                     var p = e.PointAt(a); float d = (f.centre - p).magnitude; if (d < line + 10f || d > line + 20f) continue;
-                                    var t = e.TangentAt(a).normalized; var dirTo = (f.centre - p) / d; if (Vector2.Dot(t, dirTo) < 0f) t = -t; float cos = Vector2.Dot(t, dirTo); if (cos > 0.80f && There(p) && There(f.centre)) tried.Add((cos, f, n, p, t, e.name));
+                                    var t = e.TangentAt(a).normalized; var dirTo = (f.centre - p) / d; if (Vector2.Dot(t, dirTo) < 0f) t = -t; float cos = Vector2.Dot(t, dirTo); if (cos > (block >= 0 ? 0.72f : 0.80f) && There(p) && There(f.centre)) tried.Add((cos, f, n, p, t, e.name));
                                 }
                             }
                         }
-                        Say($"{tried.Count} places on a road with a tower {line + 10f:0} to {line + 20f:0} m ahead"); int views = int.Parse(job[1], I), v = 0, looked = 0; var had = new HashSet<string>(); var hadTower = new HashSet<int>(); var asked = new HashSet<string>();
+                        Say($"{tried.Count} places on a road with a tower {line + 10f:0} to {line + 20f:0} m ahead"); int views = int.Parse(job[1], I), v = 0, looked = 0; var had = new HashSet<string>(); var hadTower = new HashSet<int>(); int blocksIn = 0; var per = new Dictionary<int, int>(); var asked = new HashSet<string>();
                         // how much of the tower is in sight from there: rays to seven heights and five places across it
                         float Seen(Vector3 eye, CityMap.Footprint f, float foot)
                         {
@@ -256,44 +265,44 @@ namespace PSXRacing.EditorTools
                             return n / 35f;
                         }
                         var good = new List<(float seen, float cos, CityMap.Footprint f, int tower, Vector2 q, Vector2 t, string road, Vector3 eye, Vector3 near, float foot)>();
-                        var wish = Env("TOWERS", "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(q => int.Parse(q, I)).ToList(); int Rank(int tower) { int k = wish.IndexOf(tower); return k < 0 ? 99 : k; }   // PSX_UP_TOWERS=8,5,1: these first
-                        foreach (var x in tried.OrderBy(x => wish.Count == 0 || Rank(x.tower) < 99 ? 0 : 1).ThenByDescending(x => x.cos))
+                        var wish = Env("TOWERS", "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(q => int.Parse(q, I)).ToList(); int Rank(int tower) { int k = wish.IndexOf(tower); return k >= 0 ? k : tower > 100 ? 50 : 99; }   // PSX_UP_TOWERS=8,5,1: these first
+                        foreach (var x in tried.OrderBy(x => wish.Count == 0 || Rank(x.tower) < 99 ? 0 : x.tower > 100 ? 1 : 2).ThenByDescending(x => x.cos))
                         {
-                            if (looked >= (few != null ? 600 : 12)) break; if (few == null && !asked.Add(x.road + x.tower)) continue; looked++;
+                            if (few == null && looked >= 12) break; if (few == null && !asked.Add(x.road + x.tower)) continue; per.TryGetValue(x.tower, out int tries); if (tries >= 150) continue; per[x.tower] = tries + 1; looked++;
                             var q = x.p + new Vector2(x.t.y, -x.t.x) * 3f; Stand(new Vector3(q.x, 0f, q.y)); if (!Ground(q, out float y) || !Ground(x.f.centre + (x.p - x.f.centre).normalized * 60f, out float foot)) continue;
                             var eye = new Vector3(q.x, y + 1.6f, q.y); var near = eye + new Vector3(x.t.x, 0f, x.t.y) * 85f; if (Ground(new Vector2(near.x, near.z), out float yn) && Mathf.Abs(yn - y) < 12f) near.y = yn + 1.6f;
                             if (Physics.Linecast(eye, near) || Physics.Raycast(near, Vector3.up, 60f) || Physics.Raycast(eye, Vector3.up, 60f)) continue;
-                            float seen = Mathf.Min(Seen(eye, x.f, foot), Seen(near, x.f, foot)); if (seen > 0.25f) good.Add((seen, x.cos, x.f, x.tower, q, x.t, x.road, eye, near, foot));
+                            float seen = Mathf.Min(Seen(eye, x.f, foot), Seen(near, x.f, foot)); if (seen > (x.tower > 100 ? 0.12f : 0.25f)) good.Add((seen, x.cos, x.f, x.tower, q, x.t, x.road, eye, near, foot));
                         }
                         Say($"{looked} places looked at, {good.Count} with a free road and a tower in sight");
                         foreach (var x in good.OrderBy(x => Rank(x.tower)).ThenByDescending(x => x.seen + 0.5f * x.cos))
                         {
-                            if (v >= views) break; if (had.Contains(x.road) || hadTower.Contains(x.tower)) continue; Stand(new Vector3(x.q.x, 0f, x.q.y)); var q = x.q; var eye = x.eye; var near = x.near; float foot = x.foot;
+                            if (v >= views) break; bool low = x.tower > 100; if (hadTower.Contains(x.tower) || (low ? blocksIn >= 2 : had.Contains(x.road))) continue; if (low) blocksIn++; Stand(new Vector3(x.q.x, 0f, x.q.y)); var q = x.q; var eye = x.eye; var near = x.near; float foot = x.foot;
                             had.Add(x.road); hadTower.Add(x.tower); v++; var go3 = new Vector3(x.t.x, 0f, x.t.y); var rot = Quaternion.LookRotation(new Vector3(x.t.x, 0.10f, x.t.y));
                             var tile = new Vector2Int(Mathf.FloorToInt(x.f.centre.x / CityMeshes.TileSize), Mathf.FloorToInt(x.f.centre.y / CityMeshes.TileSize)); var walls = world.transform.Find($"Tile_{tile.x}_{tile.y}/Buildings").GetComponent<Renderer>();
-                            Say($"VIEW arr{v}: tower {x.tower} (tile {tile.x},{tile.y}) from {x.road}, {(x.f.centre - q).magnitude:0} m ahead at the first of the ten frames, {x.seen * 100f:0} % of it in sight, {Mathf.Acos(x.cos) * Mathf.Rad2Deg:0} degrees beside the road");
+                            Say($"VIEW arr{v}: tower {x.tower} (tile {tile.x},{tile.y}) from {x.road}, {(x.f.centre - q).magnitude:0} m ahead at the first of the ten frames, {x.f.h:0} m high, {x.seen * 100f:0} % of it in sight, {Mathf.Acos(x.cos) * Mathf.Rad2Deg:0} degrees beside the road");
                             void Share(float s, bool own) { CityTileFade.Set(tile.x, tile.y, CityTileFade.R, s); CityTileFade.Set(tile.x, tile.y, CityTileFade.G, own ? s : 1f); CityTileFade.Tick(); world.Skyline.LiveVersion++; }
                             foreach (var h in hours)
                             {
                                 int hour = HourOf(h); bool night = TimeOfDay.At(hour).lightsOn;
                                 foreach (var state in new[] { "on", "off" })
                                 {
-                                    Sky(false); UptownFacades.Look = state == "on"; At(hour);
+                                    Sky(0); UptownFacades.Look = state == "on"; At(hour);
                                     // one place, 70 m past the line: all of the tower is the tile's; then its tile's walls away, and the far copy stands there
                                     Eye(near, rot, hour, true); Shot($"arr{v}_{h}_{state}_tile", near, rot);
-                                    float x0 = 1f, x1 = 0f, y0 = 1f, y1 = 0f; foreach (var c in x.f.pts) foreach (float hy in new[] { foot + 10f, foot + x.f.h }) { var s = cam.WorldToViewportPoint(new Vector3(c.x, hy, c.y)); x0 = Mathf.Min(x0, s.x); x1 = Mathf.Max(x1, s.x); y0 = Mathf.Min(y0, s.y); y1 = Mathf.Max(y1, s.y); }
+                                    float x0 = 1f, x1 = 0f, y0 = 1f, y1 = 0f; foreach (var c in x.f.pts) foreach (float hy in new[] { foot + Mathf.Min(10f, x.f.h * 0.2f), foot + x.f.h }) { var s = cam.WorldToViewportPoint(new Vector3(c.x, hy, c.y)); x0 = Mathf.Min(x0, s.x); x1 = Mathf.Max(x1, s.x); y0 = Mathf.Min(y0, s.y); y1 = Mathf.Max(y1, s.y); }
                                     if (state == "on") Say(string.Format(I, "BOX arr{0}_{1} {2:0.0000} {3:0.0000} {4:0.0000} {5:0.0000}", v, h, x0, 1f - y1, x1, 1f - y0));
                                     walls.enabled = false; Share(0f, false); world.RefreshSkyline(cam); Shot($"arr{v}_{h}_{state}_far", near, rot);
-                                    if (skyOld != null) { Sky(true); world.Skyline.LiveVersion++; world.RefreshSkyline(cam); Shot($"arr{v}_{h}_{state}_farold", near, rot); Sky(false); }
+                                    if (skies[1] != null) { Sky(1); world.Skyline.LiveVersion++; world.RefreshSkyline(cam); Shot($"arr{v}_{h}_{state}_farold", near, rot); Sky(0); }
                                     walls.enabled = true; Share(1f, true); world.RefreshSkyline(cam);
                                     if (!night) continue;
-                                    foreach (bool old in skyOld != null ? new[] { false, true } : new[] { false })
+                                    foreach (bool old in skies[1] != null ? new[] { false, true } : new[] { false })
                                     {
-                                        if (state == "off" && !old && skyOld != null) continue;   // (without the look: the game as it is)
-                                        Sky(old); for (int n = 0; n < 10; n++) { var at = eye + go3 * (2.6822f * n); Eye(at, rot, hour, n == 0); Shot($"arr{v}_{h}_{state}{(old ? "old" : "")}f{n}", at, rot); }
+                                        if (state == "off" && !old && skies[1] != null) continue;   // (without the look: the game as it is)
+                                        Sky(old ? 1 : 0); for (int n = 0; n < 10; n++) { var at = eye + go3 * (2.6822f * n); Eye(at, rot, hour, n == 0); Shot($"arr{v}_{h}_{state}{(old ? "old" : "")}f{n}", at, rot); }
                                     }
-                                    Sky(false);
-                                    if (state != "on") continue;
+                                    Sky(0);
+                                    if (state != "on" || low) continue;
                                     // ...and a tile that comes late: the far copy alone, the tile up in frame 3, whole half a second later
                                     for (int n = 0; n < 10; n++) { var at = near + go3 * (2.6822f * n); Share(Mathf.Clamp01((n - 3) * 0.2f), true); Eye(at, rot, hour, n == 0); Shot($"arr{v}_{h}_latef{n}", at, rot); }
                                     Share(1f, true);
