@@ -15,7 +15,7 @@ namespace PSXRacing.OnFoot
         FootScreen screen;
         CarController car;
         LifeHomeScreen menu;
-        bool talking, looked;
+        bool talking, looked, sat;
 
         public static PhoneInHand Give(GameObject on, FirstPersonWalk walk, FootInteractor interactor, FootScreen screen, FootTouchPanel panel, CarController car)
         {
@@ -27,8 +27,14 @@ namespace PSXRacing.OnFoot
             return p;
         }
 
+        /// <summary>A page of the scene's own is up that a call may stand over (the pizza shop's computer): he sits, nobody walks.</summary>
+        static bool desk;
+        public static void Desk(bool up) => desk = up;
+        void OnDestroy() => desk = false;
+
         public string Refusal()
         {
+            if (desk) return PauseMenu.IsOpen ? "Not now." : null;
             var s = LifeSimManager.State;
             if (s == null || s.cars == null || s.cars.Count == 0) return "There is no phone here yet.";
             // in the car, or at a counter, a wreck, a rival: another page has him
@@ -43,6 +49,8 @@ namespace PSXRacing.OnFoot
         {
             if (onPhone == talking) return;
             talking = onPhone;
+            if (onPhone) sat = desk;
+            if (sat) return;   // (the page has him already)
             if (onPhone) looked = walk.MouseCaptured;
             interactor.enabled = !onPhone;
             screen.show = !onPhone;

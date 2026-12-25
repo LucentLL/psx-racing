@@ -249,7 +249,7 @@ namespace PSXRacing.LifeSim
             if (machineList.Count == 0)
             {
                 rows.Add(new TalkRow { text = PhoneTexts.Get(null, "ask.done", 0), act = PhoneHangUp, name = "talk_1" });
-                TalkPage(null, PhoneTexts.Get(null, "machine.none", 0), null, rows, null, null, true);
+                TalkPage(null, PhoneTexts.Get(null, OverOn ? "machine.none.cell" : "machine.none", 0), null, rows, null, null, true);
                 return;
             }
             machineAt = Mathf.Clamp(machineAt, 0, machineList.Count - 1);
@@ -721,7 +721,7 @@ namespace PSXRacing.LifeSim
             var tape = CdButton("Btn_phone_machine", L, top, W, mh, news > 0 ? CdAmberBg : new Color(0.12f, 0.12f, 0.13f, 1f),
                 news > 0 ? (UnityEngine.Events.UnityAction)(() => { TalkDrop(); phonePlace = MachineId; phoneFrom = ""; Rebuild(); }) : null);
             CdGlyph(tape.transform, "tape", -W * 0.5f + 14f, -(mh - 36f) * 0.5f, 36f, news > 0 ? MenuKit.Accent : MenuKit.Dim);
-            EvLine("ANSWERING MACHINE", 24, -W * 0.5f + 64f, 0f, W * 0.4f, mh, news > 0 ? Color.white : MenuKit.Dim, TextAnchor.MiddleLeft, true, tape.transform);
+            EvLine(ShopTalk.MachineName, 24, -W * 0.5f + 64f, 0f, W * 0.4f, mh, news > 0 ? Color.white : MenuKit.Dim, TextAnchor.MiddleLeft, true, tape.transform);
             EvLine(news == 0 ? "NO MESSAGES" : news == 1 ? "1 NEW MESSAGE  ·  " + (Places.ById(first.place)?.name ?? "") : news + " NEW MESSAGES", 22, -W * 0.5f + W * 0.45f, 0f, W * 0.55f - 44f, mh,
                 news > 0 ? MenuKit.Accent : MenuKit.Dim, TextAnchor.MiddleRight, true, tape.transform);
             if (news > 0) CdChevron(tape.transform, W * 0.5f - 14f, 0f, mh);
