@@ -790,13 +790,29 @@ namespace PSXRacing
             if (samePlace) skip = Mathf.Min(repeats + 1, 8) * 3;
             // (cityai round 6) a car held behind a standing one: from past that car (AIDriver.RecoveryAheadM)
             if (ai != null && ai.RecoveryAheadM > 0f) skip = Mathf.Max(skip, Mathf.CeilToInt(ai.RecoveryAheadM / Mathf.Max(path.spacing, 0.5f)));
+            // (airace2) A RIVAL GOES BACK WHERE NOBODY IS COMING (AIDriver.Rejoin): round 0 wants a station every racer and
+            // every traffic car behind it could still stop for, round 1 only the racers, round 2 is the walk as it was. While
+            // round 0 finds none, the rival waits where it is for a few seconds and asks again.
+            bool look = ai != null && AIDriver.RejoinOn;
+            if (look) AIDriver.RejoinLook(car, path);
+            bool heldBefore = lastRespawn.TryGetValue(car, out var before);
+            lastRespawnAt.TryGetValue(car, out var beforeAt);
             lastRespawn[car] = (start, Time.time, skip / 3);
             lastRespawnAt[car] = path.GetPoint(start);
+            for (int round = look ? 0 : 2; round <= 2; round++)
+            {
+            if (round == 1 && ai.RejoinWait())
+            {
+                if (heldBefore) { lastRespawn[car] = before; lastRespawnAt[car] = beforeAt; }
+                else { lastRespawn.Remove(car); lastRespawnAt.Remove(car); }
+                return;
+            }
             for (int step = skip; step <= Search + skip; step++)
             {
                 int raw = start + step;
                 int idx = path.Wrap(raw);
                 Vector3 at = path.GetPoint(idx) + Vector3.Cross(Vector3.up, path.GetTangent(idx)).normalized * lat;
+                if (round < 2 && AIDriver.RejoinDanger(car, path, idx, at) > round) continue;
                 if (!DriveSession.TryPlace(car, at, path.GetRotation(idx))) continue;
                 // Nor on top of another racer: the clearance box is shrunk for
                 // kerbs, and two cars recovered together landed 4 m apart,
@@ -818,9 +834,12 @@ namespace PSXRacing
                     }
                     if (own) p.nearestIdx = idx;
                 }
+                if (look) ai.Rejoined();
                 Respawned?.Invoke(car, step, lat);
                 return;
             }
+            }
+            if (look) ai.Rejoined();
 
             // Seated on the waypoint itself — the road datum, RoadLift under the
             // tarmac, so the car lands 0.28 m over it. ResetTo's own probe from

@@ -3480,9 +3480,10 @@ namespace PSXRacing
             if (RoundStandingOn && speed < 1f) standHeld += dt; else standHeld = 0f;
             bool heldOut = RoundStandingOn && standHeld > RoundHeldMaxS;
             if (Retired) return;
-            if (stuckTimer > limit || wrongWayTimer > WrongWaySeconds || crawlTimer > CrawlSeconds || heldOut)
+            bool again = RejoinDue(speed, alignment, flipped);   // (AIDriver.Rejoin) it waits for a gap in what comes up the road
+            if (stuckTimer > limit || wrongWayTimer > WrongWaySeconds || crawlTimer > CrawlSeconds || heldOut || again)
             {
-                LastRecoveryWhy = stuckTimer > limit ? (pinned ? "pinned" : "stuck")
+                if (!again) LastRecoveryWhy = stuckTimer > limit ? (pinned ? "pinned" : "stuck")
                                 : wrongWayTimer > WrongWaySeconds ? "wrong way" : heldOut ? "held" : "crawling";
                 if (heldOut && LastRecoveryWhy == "held") RoundHeldRecoveries++;
                 standHeld = 0f;

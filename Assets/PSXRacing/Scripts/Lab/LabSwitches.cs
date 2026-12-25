@@ -1718,6 +1718,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "rivalrejoin", group = LabGroup.Traffic, name = "RIVALS PUT BACK WHEN CLEAR", when = LabWhen.Now, def = () => false,
+                look = "A rival that spun goes back on the road only where nobody is coming; it waits up to 6 s for the gap.",
+                env = new[] { "PSX_AI_REJOIN" }, members = new[] { "AIDriver.RejoinOn" },
+            });
+            Register(new LabRow
+            {
                 id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => false,
                 look = "Two rivals level with each other keep both cars' width; where the road has no room for two, the one behind files in.",
                 env = new[] { "PSX_AI_SIDE" }, members = new[] { "AIDriver.SideBySideOn" },

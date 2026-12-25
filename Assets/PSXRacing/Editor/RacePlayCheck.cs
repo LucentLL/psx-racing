@@ -120,10 +120,30 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The arm's switches (airace2: street = street racers, the edge of the road and side by side together; W and E
         /// are the first two alone). Set before play and again in it: a saved LAB choice must not turn one back.</summary>
+        static bool skillFromArm;
+        internal static string FlipNote = "";
+        static readonly string[] FlipRules = { "RivalSweep", "AirMode", "StopFaces", "NetOn", "LateOpen", "FailNeedsPush", "NeedsPush", "ChinRule", "BankRule", "OutOfSolidCap", "BuiltRule", "FloorRule" };
         internal static void ApplyArm()
         {
             string a = current.arm;
             if (a == null) return;
+            // "street@0.84": that arm with a field of that skill (an easy, a middle, a hard race in one session)
+            int skAt = a.IndexOf('@');
+            if (skAt > 0) { System.Environment.SetEnvironmentVariable("PSX_RACE_SKILL", a.Substring(skAt + 1)); a = a.Substring(0, skAt); }
+            else if (skillFromArm) System.Environment.SetEnvironmentVariable("PSX_RACE_SKILL", "");
+            skillFromArm = skAt > 0;
+            // "street+F": the curb and flip rules of the physics branch as well, where this tree has them; without it they are off
+            bool flip = a.EndsWith("+F"); if (flip) a = a.Substring(0, a.Length - 2);
+            int found = 0;
+            foreach (var t in typeof(AIDriver).Assembly.GetTypes())
+                foreach (var name in FlipRules)
+                {
+                    var f = t.GetField(name, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly);
+                    if (f == null || f.IsLiteral || f.IsInitOnly) continue;
+                    if (f.FieldType == typeof(bool)) { f.SetValue(null, flip); found++; }
+                    else if (f.FieldType == typeof(int) && name == "AirMode") { f.SetValue(null, flip ? 1 : 0); found++; }
+                }
+            FlipNote = flip ? $"physics rules ON ({found} switches)" : $"physics rules off ({found} switches)";
             bool all = a == "new", street = a == "street", one = a != "old" && !all && !street;
             AIRoadGrip.On = all || (one && a.Contains("P"));
             AIDriver.SideBySideOn = all || street || (one && a.Contains("S"));
@@ -131,9 +151,15 @@ namespace PSXRacing.EditorTools
             AIDriver.StreetOn = street || (one && a.Contains("W"));
             AIDriver.EdgeOn = street || (one && a.Contains("E"));
             City.LineEase.On = street || (one && a.Contains("L"));
+            AIDriver.RejoinOn = street || (one && a.Contains("R"));
             AIDriver.ErrorLookOn = one && a.Contains("M");   // the planned error only: never part of "street"
             // the race's line is built at its load, before the runner sets the arm again: play mode's own statics read it here
             System.Environment.SetEnvironmentVariable("PSX_LINE_EASE", City.LineEase.On ? "1" : "0");
+            // ...and with the statics kept from race to race (no domain reload) the LAB page put the row's old choice back when
+            // the next scene opened (ApplyPending): the choice goes with the arm (Uptown, 12-25: the new line was never raced)
+            var row = PSXRacing.LabSwitches.Find("lineease");
+            var chosen = typeof(PSXRacing.LabRow).GetField("chosen", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (row != null && chosen != null) chosen.SetValue(row, City.LineEase.On);
         }
 
         static void StartNext()
@@ -175,7 +201,7 @@ namespace PSXRacing.EditorTools
             if (current.arm != null)
             {
                 ApplyArm();
-                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}, street racers {AIDriver.StreetOn}, edge {AIDriver.EdgeOn}, line eased {City.LineEase.On}, errors as errors {AIDriver.ErrorLookOn}");
+                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}, street racers {AIDriver.StreetOn}, edge {AIDriver.EdgeOn}, line eased {City.LineEase.On}, errors as errors {AIDriver.ErrorLookOn}, put back when clear {AIDriver.RejoinOn}, {FlipNote}");
             }
             Seasons.Invalidate();
             string sky = HandlingPlayCheck.ApplyEnvWeather();
@@ -615,6 +641,7 @@ namespace PSXRacing.EditorTools
                     var who = c.GetComponent<AIDriver>();
                     bool planned = who != null && who.MistakeRecent;
                     if (!planned) unplanned++;
+                    RacePlayCheck.Note($"OUT {c.name}: {causes.Out(c)}");
                     RacePlayCheck.Note($"RETIRED {(planned ? "(planned) " : "")}{c.name} at {Time.time - t0:0}s, wp {rm.path.NearestIndex(c.transform.position)} " +
                                        $"({rm.path.NearestIndex(c.transform.position) * rm.path.spacing:0} m): worst hit " +
                                        $"{(r != null ? r.WorstHit.ToString("0.0") : "?")} m/s into {(r != null ? r.WorstHitWhat : "?")}, " +
@@ -792,7 +819,7 @@ namespace PSXRacing.EditorTools
             }
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
-            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}-";
+            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
             RacePlayCheck.Summary(line);
         }
         float SideSum(int what)
@@ -802,6 +829,7 @@ namespace PSXRacing.EditorTools
             return s;
         }
         int respawnsN;
+        readonly CrashCauses causes = new CrashCauses();
 
         // ---- DECK RUNS (parking decks part 2) -------------------------------
         int deckFalls, deckLine;
@@ -1232,6 +1260,7 @@ namespace PSXRacing.EditorTools
             aiStats?.Tick();
             if (t0 > 0f) streetStats?.Tick();
             if (rm == null || rm.path == null || t0 <= 0f) return;
+            causes.Step(rm.allCars);
             LaneUseWatch.Step(Time.fixedDeltaTime);
             CheckpointTurnTrace.Step();
             if (Time.fixedTime - lastPassSample >= 0.1f) SamplePasses();
@@ -1297,6 +1326,7 @@ namespace PSXRacing.EditorTools
         {
             if (rm == null || c == null) return;
             if (c != rm.playerCar) respawnsN++;
+            causes.PutBack(c);
             var ai = c.GetComponent<AIDriver>();
             RacePlayCheck.Note($"  recover {c.name} at {Time.time - t0:0}s ({(ai != null ? ai.LastRecoveryWhy : "?")}), " +
                                $"wp {rm.path.NearestIndex(c.transform.position)}: " +
@@ -1356,6 +1386,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             if (speed < 10f) return;
+            causes.Hit(who.GetComponentInParent<CarController>(), speed, kind, what, lastHitOther != null ? lastHitOther.GetComponentInParent<CarController>() : null);
             // The three seconds before a hard hit, for the car that took it.
             if (speed >= 15f && trail.TryGetValue(who.name, out var tr))
                 RacePlayCheck.Note($"    before {who.name}'s hit: " + string.Join(" | ", tr));

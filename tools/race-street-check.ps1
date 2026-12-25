@@ -3,7 +3,7 @@
 #
 #   $env:PSX_SANDBOX = "<a free sandbox>"; powershell -NoProfile -ExecutionPolicy Bypass -File tools\race-street-check.ps1
 #   ... -Read "<folder>"     only the table again, from the folder of a run
-#   ... -Arms old,W,E,S,L    one switch at a time (W street racers, E the edge of the road, S side by side, L the race line without its jogs; street = all four)
+#   ... -Arms old,W,E,S,L    one switch at a time (W street racers, E the edge of the road, S side by side, L the race line without its jogs, R put back when clear; street = all five; ...+F the curb and flip rules too, ...@0.84 a field of that skill)
 #   ... -Races "TryonSprint:HEAVY:1;MtMitchell:MEDIUM:4"   other races (venue:traffic:seed)
 #
 # Each race is run old then new in ONE hidden editor (tools\race-play-check.ps1 -NoWatch), a field of eight, a clear sky, the
@@ -50,7 +50,7 @@ $matrix = @(foreach ($r in ($Races -split ";")) { if ($r.Trim()) { foreach ($a i
 $env:PSX_RACE_NOPLAN = if ($Errors) { "" } else { "1" }
 $env:PSX_RACE_FIELD = "8"
 $env:PSX_RACE_SKILL = $Skill   # an easy, a middle, a hard field: 0.84, 0.92, 1.00 (empty: the grid's own mix, 0.82 to 1.00)
-foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
+foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK", "PSX_AI_REJOIN") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
 . "$PSScriptRoot\sandbox-lock.ps1"
 $stamp = Enter-SandboxLock -Project $proj -Me "airace2"
 try {
