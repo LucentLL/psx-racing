@@ -105,6 +105,12 @@ namespace PSXRacing.EditorTools
 
         static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
         T Get<T>(string name) => (T)typeof(LifeHomeScreen).GetField(name, Any).GetValue(screen);
+        void Page(string tab)
+        {
+            typeof(LifeHomeScreen).GetField("tab", Any).SetValue(screen, tab);
+            typeof(LifeHomeScreen).GetField("phonePlace", Any).SetValue(screen, "");
+            Rebuild();
+        }
         void Rebuild() => typeof(LifeHomeScreen).GetMethod("Rebuild", Any).Invoke(screen, null);
         Talk Now => Get<Talk>("talk");
         static string Sel() { var go = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null; return go != null ? go.name : ""; }
@@ -271,6 +277,42 @@ namespace PSXRacing.EditorTools
             yield return Click("Btn_counter_collect");
             Check(S.money == cash - bill && !CarWhere.Away(S, car) && ShopTalk.CaseOf(S, car) == null, "paid, and the car is home", MenuKit.Money(cash - S.money));
             Check(car.faults.Count == 0, "with nothing wrong with it", car.faults.Count);
+
+            // ---- the other people: Tony with the pad, the paper and its seller with a pointer, the insurer with the digits ----
+            S.jobFrom = Duty.Ord(S.day, 0);
+            S.laidOff = false;
+            S.dutyLog.Clear();
+            while (!ShopTalk.AnswersNow(S, Places.ById(PhoneTalk.BossId)) || !WorkSchedule.NextShift(S, out _, out _)) LifeRules.SpendActivitySlot(S, LifeRules.ActErrand);
+            CarMarket.RefreshListings(S);
+            Page("phone");
+            yield return Frames(8);
+            yield return PadTo("Btn_phone_" + PhoneTalk.BossId);
+            yield return Press(GamepadButton.South);
+            Check(Now != null && Now.node == "boss.hello", "TONY picks up", Now?.Said);
+            OnScreen("Tony");
+            yield return PadTo(Row("boss.off"));
+            yield return Press(GamepadButton.South);
+            Check(WorkSchedule.DaysOff(S) == 1, "A: a day off", Now?.Said);
+            yield return Press(GamepadButton.East);
+            yield return Click("Btn_phone_herald");
+            Check(Now != null && Now.node == "paper.hello", "THE PAPER", Now?.Said);
+            OnScreen("the paper");
+            yield return Click(Row("ad"));
+            Check(Now != null && Now.node == "seller.hello" && Get<string>("phonePlace") == PhoneTalk.SellerId, "a click on an ad: its seller", Now?.Said);
+            OnScreen("the seller");
+            var ad = Now != null ? Now.ad : null;
+            yield return Click(Row("seller.hold"));
+            Check(ad != null && ad.heldUntil > S.day, "he holds the car", Now?.Said);
+            yield return Digit(0);
+            Check(Get<string>("phonePlace") == "" && FindObjectsByType<Text>().Any(x => x.text != null && x.text.Contains("HELD FOR YOU")), "0: hung up, and the paper's card says a car is held");
+            yield return Click("Btn_phone_insurer");
+            at = Now != null ? Now.Answers().FindIndex(x => x.key == "ins.about") + 1 : 0;
+            yield return Digit(at);
+            Check(Now != null && Now.node == "ins.car", at + ": about this car", Now?.Said);
+            OnScreen("the insurer");
+            yield return Digit(0);
+            var kept = LifeSimManager.Loaded;
+            Check(kept != null && WorkSchedule.DaysOff(kept) == 1 && kept.newspaper.Exists(x => x.heldUntil > 0), "all of it is in the save");
             Done();
         }
 
