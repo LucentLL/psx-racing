@@ -30,6 +30,7 @@ namespace PSXRacing.EditorTools
             string jobs = System.Environment.GetEnvironmentVariable("PSX_GAUGE_JOBS");
             if (string.IsNullOrEmpty(jobs)) jobs = "cabin,hud,move,cost";
             L("GAUGE SHOTS " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " " + SystemInfo.graphicsDeviceName + " (EDITOR, outside play mode) " + jobs);
+            if (!Turn()) { L("no turn on the card: nothing drawn"); return; }
             bool keepOn = GaugeLook.On, keepMph = SpeedUnits.Mph;
             var keepBulb = ClusterBulbs.Current;
             var keepView = ChaseCamera.Current;
@@ -73,6 +74,29 @@ namespace PSXRacing.EditorTools
             if (shell == null || shell.key != key) { L("no shell " + key); return; }
             body.Apply(shell, 0); Physics.SyncTransforms();
             if (key == "charger_70") { car.revLimitRPM = 5600f; car.redlineRPM = 5100f; car.topSpeedMps = 52f; }
+        }
+
+        /// <summary>PSX_SHOT_TURN = file|word|minutes: the editor stands compiled and draws nothing until the file's first line
+        /// begins with "next: word" (one graphics card, several editors).</summary>
+        static bool Turn()
+        {
+            string t = System.Environment.GetEnvironmentVariable("PSX_SHOT_TURN");
+            if (string.IsNullOrEmpty(t)) return true;
+            var p = t.Split('|');
+            var end = System.DateTime.Now.AddMinutes(int.Parse(p[2]));
+            L("waiting for the card: " + p[1]);
+            while (System.DateTime.Now < end)
+            {
+                try
+                {
+                    using var r = new StreamReader(new FileStream(p[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+                    string first = (r.ReadLine() ?? "").Trim();
+                    if (first.StartsWith("next: " + p[1])) { L("turn " + System.DateTime.Now.ToString("HH:mm:ss")); return true; }
+                }
+                catch (IOException) { }
+                System.Threading.Thread.Sleep(2000);
+            }
+            return false;
         }
 
         static TrackCatalog.TrackDef Venue()
