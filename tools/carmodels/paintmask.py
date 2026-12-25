@@ -23,10 +23,10 @@ from scipy import ndimage as nd
 from paintref import P, W, lin, surface, tap
 
 # The cars it is made for: those where the old colour showed at an edge, a rib or a sill (looked at one by one, 12-24), and
-# coupe_88, which has no shipped mask, and the two white cars whose windows and bumper strips kept a light line in black and
-# dark blue (hatch_83_popup, sedan_98), and the Type X (fastback_96, white too: the body of pc140-build since 08f3fda5). Every other car mixes through its shipped mask: a finer one gained nothing to see there
+# coupe_88, which has no shipped mask, and the white cars whose windows, bumper strips or sills kept a light line in black and
+# dark blue (hatch_83_popup, sedan_98; hatch_76 at its sill stripes and the vent before the windshield), and the Type X (fastback_96, white too: the body of pc140-build since 08f3fda5). Every other car mixes through its shipped mask: a finer one gained nothing to see there
 # and could take a turn signal or a side marker along (roadster_na_popup, longnose_71, rx7_fd_93 did).
-FINER = "midship_coupe flatsix_coupe flatsix_coupe_87 rotary_coupe_87 rally_coupe_98 coupe_99 pony_coupe_67 civic_eg coupe_88 hatch_83_popup sedan_98 fastback_96".split()
+FINER = "midship_coupe flatsix_coupe flatsix_coupe_87 rotary_coupe_87 rally_coupe_98 coupe_99 pony_coupe_67 civic_eg coupe_88 hatch_83_popup hatch_76 sedan_98 fastback_96".split()
 # Painted parts a delivered mask leaves out, as boxes of the 2048x1024 sheet (x0 y0 x1 y1). By name only: on a white sheet a
 # plate or a lens has the paint's colour too. fastback_96 (Type X v20): the top of the rear bumper, a white line on a black car.
 PATCH = {'fastback_96': [(22, 967, 482, 1016)]}
