@@ -1,0 +1,284 @@
+using System;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing.Devices
+{
+    /// <summary>
+    /// THE PHONE OVER THE SCREEN (owner, 2026-12-25: "dialogue prompts from phone menu should overlay computer ... (or any other
+    /// screen"). A canvas of its own over whatever is up, which stays where it is, a little darker: the handset at the right, as
+    /// it is held, and an empty layer (<see cref="Body"/>) where the menu writes the talk. It knows nothing about calls: who holds
+    /// it (LifeHomeScreen.PhoneOver.cs) says what the small screen shows, which key goes down and when it rings.
+    ///
+    /// The handset is a model in front of a camera of its own, drawn into a picture only when something on it has changed.
+    /// </summary>
+    public sealed class PhoneOver : MonoBehaviour
+    {
+        /// <summary>Over every menu (10) and the screens on foot (90 to 150), under the pause menu (200).</summary>
+        public const int Order = 160;
+        const int Layer = DeviceStage.Layer;
+        /// <summary>24 m under the computer's stage: neither camera sees the other's set.</summary>
+        static readonly Vector3 Set = new Vector3(0f, 40f, 0f);
+        const float Fov = 17f, SlideSeconds = 0.26f;
+        /// <summary>The picture's height by the handset's, and its shape: room to turn it a little.</summary>
+        const float Room = 1.13f, Shape = 0.60f;
+
+        public Canvas Canvas { get; private set; }
+        /// <summary>Where the words go: the whole window, its top middle is 0, 0.</summary>
+        public RectTransform Body { get; private set; }
+        public PhoneHandset Handset { get; private set; }
+        public bool Up { get; private set; }
+        /// <summary>A key of the handset was pressed with the pointer ('0'..'9', '*', '#', 'T' talk, 'E' end), or ' ' beside the panel.</summary>
+        public Action<char> Tapped;
+
+        Image dim;
+        RawImage picture;
+        PhoneLcd lcd;
+        GameObject set;
+        Transform hand;
+        Camera cam;
+        RenderTexture rt;
+        float slide, dimTo;
+        bool leaving, ringing;
+        int fresh;
+
+        public static PhoneOver Make(Transform parent)
+        {
+            var go = new GameObject("PhoneOver");
+            go.transform.SetParent(parent, false);
+            var o = go.AddComponent<PhoneOver>();
+            o.Build();
+            return o;
+        }
+
+        void Build()
+        {
+            Canvas = MenuKit.Canvas(transform, "PhoneOverCanvas", Order);
+            var d = MenuKit.Stretch(Canvas.transform, "PhoneDim", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f, Color.clear);
+            dim = d.GetComponent<Image>();
+            dim.raycastTarget = true;   // the page under it hears nothing
+            d.gameObject.AddComponent<PhoneTap>().act = _ => Tapped?.Invoke(' ');
+            var pic = new GameObject("PhonePicture", typeof(RectTransform));
+            pic.transform.SetParent(Canvas.transform, false);
+            picture = pic.AddComponent<RawImage>();
+            picture.rectTransform.anchorMin = picture.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            picture.rectTransform.pivot = new Vector2(0.5f, 1f);
+            pic.AddComponent<PhoneTap>().act = TapPicture;
+            NewBody();
+
+            set = new GameObject("PhoneSet");
+            set.transform.SetParent(transform, false);
+            set.transform.position = Set;
+            set.transform.rotation = Quaternion.identity;
+            hand = new GameObject("Hand").transform;
+            hand.SetParent(set.transform, false);
+            Handset = PhoneHandset.Make(hand);
+            Handset.transform.localPosition = new Vector3(0f, -Handset.Height * 0.5f, 0f);
+            // as it is held: turned a little toward the words, its head leaning away
+            hand.localRotation = Quaternion.Euler(9f, 11f, -5f);
+            lcd = new PhoneLcd();
+            Handset.SetScreen(lcd.Picture);
+
+            var c = new GameObject("PhoneCamera");
+            c.transform.SetParent(set.transform, false);
+            cam = c.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.028f, 0.031f, 0.038f, 0f);   // (the plastic's own dark: no pale edge where the picture ends)
+            cam.cullingMask = 1 << Layer;
+            cam.fieldOfView = Fov;
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 2f;
+            cam.allowHDR = false;
+            cam.allowMSAA = false;
+            cam.useOcclusionCulling = false;
+            cam.enabled = false;
+            c.transform.localPosition = new Vector3(0f, 0f, -Handset.Height * Room * 0.5f / Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad));
+            var data = cam.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = false;
+            data.renderShadows = false;
+            data.requiresColorOption = CameraOverrideOption.Off;
+            data.requiresDepthOption = CameraOverrideOption.Off;
+            foreach (var t in set.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
+
+            Canvas.gameObject.SetActive(false);
+            set.SetActive(false);
+        }
+
+        void NewBody()
+        {
+            if (Body != null) { if (Application.isPlaying) { Body.gameObject.SetActive(false); Destroy(Body.gameObject); } else DestroyImmediate(Body.gameObject); }
+            Body = new GameObject("PhoneWords", typeof(RectTransform)).GetComponent<RectTransform>();
+            Body.SetParent(Canvas.transform, false);
+            Body.anchorMin = Vector2.zero; Body.anchorMax = Vector2.one;
+            Body.offsetMin = Body.offsetMax = Vector2.zero;
+            Body.SetSiblingIndex(1);   // between the dark and the handset
+        }
+
+        /// <summary>The words of a moment ago go.</summary>
+        public void Clear() => NewBody();
+
+        // ------------------------------------------------------------------
+        //  where things stand
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// For the window as it is, in the menu's own units (x from the middle, y down from the top, a y below 0): the room for the
+        /// words and the handset's picture. The two stand together in the middle of a very wide window.
+        /// </summary>
+        public static void Frame(out Rect words, out Rect phone)
+        {
+            float H = MenuKit.DesignHeight, W = MenuKit.HalfWidth * 2f;
+            bool low = H < 640f;
+            float m = low ? 12f : 24f;
+            float ph = Mathf.Min(H * (low ? 0.72f : 0.70f), W * 0.235f / Shape), pw = ph * Shape;
+            float ww = Mathf.Min(W - pw - 2f * m, 1120f), left = -(ww + pw) * 0.5f;
+            words = new Rect(left, -H + m, ww, H - 2f * m);   // (y: its lower edge)
+            phone = new Rect(left + ww, -H + ph + m * 0.5f, pw, ph);   // (y: its upper edge)
+        }
+
+        // ------------------------------------------------------------------
+        //  up and away
+        // ------------------------------------------------------------------
+
+        public void Show()
+        {
+            Up = true; leaving = false;
+            if (!Canvas.gameObject.activeSelf) slide = 0f;
+            Canvas.gameObject.SetActive(true);
+            set.SetActive(true);
+            Handset.Lamp(false);
+            Handset.Backlight(true);
+            ringing = false;
+            dimTo = 0.46f;
+            Place();
+            if (!Application.isPlaying) { slide = 1f; Pose(); }
+        }
+
+        /// <summary>The words go at once and the page has the player's hands again; the handset sinks out of the picture.</summary>
+        public void Hide()
+        {
+            Up = false; leaving = true; ringing = false;
+            Clear();
+            dim.raycastTarget = false;
+            picture.raycastTarget = false;
+            if (!Application.isPlaying) Gone();
+        }
+
+        void Gone()
+        {
+            leaving = false; slide = 0f;
+            if (cam != null) cam.enabled = false;
+            Canvas.gameObject.SetActive(false);
+            set.SetActive(false);
+            DropPicture();
+        }
+
+        void DropPicture()
+        {
+            if (rt == null) return;
+            if (picture != null) picture.texture = null;
+            if (cam != null) cam.targetTexture = null;
+            rt.Release();
+            if (Application.isPlaying) Destroy(rt); else DestroyImmediate(rt);
+            rt = null;
+        }
+
+        /// <summary>The picture at its place and size for this window.</summary>
+        public void Place()
+        {
+            dim.raycastTarget = picture.raycastTarget = true;
+            Frame(out _, out var p);
+            picture.rectTransform.sizeDelta = new Vector2(p.width, p.height);
+            // Twice as fine as it is shown, and shown through its half-size copy: edges without steps.
+            float scale = (MenuKit.ScreenSizeOverride.y > 0f ? MenuKit.ScreenSizeOverride.y : UnityEngine.Screen.height) / MenuKit.DesignHeight;
+            int h = Mathf.Clamp(Mathf.RoundToInt(p.height * scale * 2f), 256, 3200), w = Mathf.RoundToInt(h * Shape);
+            if (rt == null || rt.width != w || rt.height != h)
+            {
+                DropPicture();
+                rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { name = "PhonePicture", useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
+                cam.targetTexture = rt;
+                cam.aspect = Shape;
+                picture.texture = rt;
+            }
+            Pose();
+            Touch();
+        }
+
+        void Pose()
+        {
+            Frame(out _, out var p);
+            float k = 1f - (1f - slide) * (1f - slide) * (1f - slide);
+            float shake = ringing && Time.unscaledTime % PhoneSounds.BellSeconds < 1.1f ? Mathf.Sin(Time.unscaledTime * 75f) * 2.2f : 0f;
+            picture.rectTransform.anchoredPosition = new Vector2(p.center.x + shake, p.y - (1f - k) * (p.height + 40f));
+            dim.color = new Color(0f, 0f, 0f, dimTo * k);
+        }
+
+        void Update()
+        {
+            if (!Up && !leaving) return;
+            float s = Mathf.MoveTowards(slide, leaving ? 0f : 1f, Mathf.Min(Time.unscaledDeltaTime, 0.05f) / SlideSeconds);
+            if (s != slide || ringing) { slide = s; Pose(); }
+            if (leaving && slide <= 0f) Gone();
+        }
+
+        void LateUpdate()
+        {
+            if (cam == null || !set.activeSelf) return;
+            if (Handset.Moving) Touch();
+            cam.enabled = fresh > 0 && rt != null;
+            if (fresh > 0) fresh--;
+        }
+
+        /// <summary>Something on it has changed: draw it again (two frames, the second with every texture there).</summary>
+        void Touch() { fresh = 2; if (!Application.isPlaying) cam.enabled = true; }
+
+        // ------------------------------------------------------------------
+        //  what is on it
+        // ------------------------------------------------------------------
+
+        public void Lcd(string top, string[] middle, string foot, bool bars = false, bool lit = true)
+        {
+            if (lcd.Show(top ?? "", middle, foot ?? "", bars, lit)) Touch();
+        }
+
+        public void Key(char c) { Handset.Press(c); Touch(); }
+
+        /// <summary>It rings: the lamp, the shaking.</summary>
+        public void Ring(bool on)
+        {
+            ringing = on;
+            dimTo = on ? 0.30f : 0.46f;
+            Handset.Lamp(on);
+            Touch();
+            Pose();
+        }
+
+        /// <summary>The lamp blinks with the bell.</summary>
+        public void Blink(bool on) { if (Handset.LampOn != on) { Handset.Lamp(on); Touch(); } }
+
+        void TapPicture(PointerEventData e)
+        {
+            var r = picture.rectTransform;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(r, e.position, e.pressEventCamera, out var at)) return;
+            float u = at.x / r.rect.width + r.pivot.x, v = at.y / r.rect.height + r.pivot.y;
+            char k = Handset.KeyAt(cam.ViewportPointToRay(new Vector3(u, v, 0f)));
+            Tapped?.Invoke(k == '\0' ? ' ' : k);
+        }
+
+        void OnDestroy()
+        {
+            DropPicture();
+            lcd?.Free();
+        }
+    }
+
+    /// <summary>A press with the pointer, told to whoever asks.</summary>
+    public sealed class PhoneTap : MonoBehaviour, IPointerClickHandler
+    {
+        public Action<PointerEventData> act;
+        public void OnPointerClick(PointerEventData e) => act?.Invoke(e);
+    }
+}

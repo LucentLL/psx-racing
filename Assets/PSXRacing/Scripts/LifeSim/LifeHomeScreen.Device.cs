@@ -201,7 +201,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Every frame: the LAB row flipped under the page.</summary>
         void TickDevice()
         {
-            if (canvas == null || wizard || tabButtons.Count == 0) return;
+            if (canvas == null || wizard || tabButtons.Count == 0 || OverUp) return;
             if (DeviceWanted() != deviceUp) Rebuild();
         }
     }
