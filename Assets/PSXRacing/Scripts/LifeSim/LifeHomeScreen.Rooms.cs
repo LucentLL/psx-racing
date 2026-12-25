@@ -32,6 +32,8 @@ namespace PSXRacing.LifeSim
                 case "garage":
                 case "carmenu":
                     return RoomOf(roomCar);
+                // a call about a car: it stands where it is while they talk about it (LifeHomeScreen.PhoneTalk.cs)
+                case "phone": return RoomOf(talkCar);
                 // the ladder's rival waits where they all meet at night
                 case "rivals": return "Garage";
             }

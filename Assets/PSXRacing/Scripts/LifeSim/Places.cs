@@ -161,7 +161,9 @@ namespace PSXRacing.LifeSim
             if (insured) { UseRoadside(s); payLine = "on the insurer"; }
             else { int fee = TowFee; s.money -= fee; payLine = MenuKit.Money(fee); }
             var p = Places.ById(dest);
+            ShopTalk.Leaving(s, car);   // v36: its shop is paid before the truck pulls out
             car.standAt = p != null ? p.id : "";
+            ShopTalk.Arrived(s, car);   // v36: the shop it comes to knows it is there
             if (p != null) CarWhere.HandOver(s, car);
             else if (s.ActiveCar == null || CarWhere.Away(s, s.ActiveCar)) s.activeCar = car.id;
             if (s.calendarLog != null)
@@ -275,8 +277,10 @@ namespace PSXRacing.LifeSim
         {
             string no = SwapRefusal(s, waiting, driven, here);
             if (no != null) return no;
+            ShopTalk.Leaving(s, waiting);   // v36: the bill
             driven.standAt = here.id;
             waiting.standAt = "";
+            ShopTalk.Arrived(s, driven);
             s.activeCar = waiting.id;
             Town.TownReturn.Clear();
             LifeRules.SpendActivitySlot(s, LifeRules.ActDrive);
@@ -296,6 +300,7 @@ namespace PSXRacing.LifeSim
             if (s.money < TaxiOneWayFare) return "the cab home is " + MenuKit.Money(TaxiOneWayFare);
             s.money -= TaxiOneWayFare;
             car.standAt = here.id;
+            ShopTalk.Arrived(s, car);   // v36
             CarWhere.HandOver(s, car);
             Town.TownReturn.Clear();
             LifeRules.SpendActivitySlot(s, LifeRules.ActDrive);
@@ -314,6 +319,7 @@ namespace PSXRacing.LifeSim
             var here = CarWhere.HerePlace(s);
             if (here == null || !CarWhere.CarAt(s, car, here)) return "you are not at " + CarWhere.WhereName(s, car).ToLowerInvariant();
             if (CrashFates.Undrivable(car)) return "it won't drive: call the tow truck";
+            ShopTalk.Leaving(s, car);   // v36: the bill is paid when the car is collected
             car.standAt = "";
             s.activeCar = car.id;
             TaxiVisitOrd = -1;
@@ -510,7 +516,7 @@ namespace PSXRacing.LifeSim
                 list.Add(new Place { id = Relations.SprayId, kind = PlaceKind.Paint, name = Relations.SprayName, site = "unit-9",
                     blurb = "An unmarked unit with a spray booth in it. By word of mouth only.", at = new Vector2(0.16f, 0.44f) });
                 // 555-01xx: the block of numbers kept for fiction.
-                for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + (12 + i * 3).ToString("00");
+                for (int i = 0; i < list.Count; i++) list[i].phone = "555-01" + ((12 + i * 3) % 100).ToString("00");
                 all = list.ToArray();
                 return all;
             }

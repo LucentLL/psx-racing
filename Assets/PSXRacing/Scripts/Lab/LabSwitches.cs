@@ -1782,6 +1782,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "phonetalk", group = LabGroup.Tapes, name = "PHONE: CONVERSATIONS", when = LabWhen.Now,
+                look = "The shop knows your car is there, looks at it, calls back, takes orders by phone. OLD: the option list.",
+                env = new[] { "PSX_PHONETALK" }, members = new[] { "LifeSim.ShopTalk.On" },
+            });
+            Register(new LabRow
+            {
                 id = "tapeflex", group = LabGroup.Tapes, name = "TAPES: PRICE BY CLIPS", when = LabWhen.Now,
                 look = "A tape is worth what its clips show plus the result. OLD: round 1's price, by the result alone.",
                 env = new[] { "PSX_TAPE_FLEX" }, members = new[] { "Tapes.FlexOn" },
