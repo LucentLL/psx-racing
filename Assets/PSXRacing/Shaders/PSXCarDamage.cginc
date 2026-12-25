@@ -62,29 +62,32 @@ float DmgNoise(float3 x)
     return lerp(lerp(a, b, f.y), lerp(c, d, f.y), f.z);
 }
 
-float DentLines(float t, float y, float pitch, float runs, float lo, float hi, float mean, float px, float seed)
+float DentLines(float t, float y, float pitch, float runs, float px, float seed)
 {
-    float n = DmgNoise(float3(t / runs, y / pitch, seed));
-    return lerp(mean, smoothstep(lo, hi, n), saturate(1.35 - px / (0.55 * pitch)));
+    return (DmgNoise(float3(t / runs, y / pitch, seed)) - 0.5) * saturate(1.5 - px / (0.5 * pitch));
 }
 
 void DentScuffs(inout float3 albedo, inout float matte, float t, float y0, float amount, float seed)
 {
     // the hand that drew them was not steady: a slow wander, and a slant of its own
-    float y = y0 + 0.018 * (DmgNoise(float3(t * 1.1, y0 * 1.7, seed)) - 0.5) + t * 0.05 * (frac(seed * 7.31) - 0.5);
+    float y = y0 + 0.014 * (DmgNoise(float3(t * 1.3, y0 * 1.7, seed)) - 0.5) + t * 0.045 * (frac(seed * 7.31) - 0.5);
     float px = max(fwidth(y), 1e-5);
-    // it pressed on the high places, not everywhere
-    float high = DmgNoise(float3(t * 1.6, y0 * 5.0, seed + 3.7));
-    float a = saturate(amount * (0.35 + 1.15 * high));
-    float fine = DentLines(t, y, 0.0045, 0.55, 0.52, 0.70, 0.40, px, seed + 11.0) * smoothstep(0.04, 0.30, a);
-    float dust = DentLines(t, y, 0.0130, 0.70, 0.60 - 0.14 * a, 0.70 - 0.14 * a, 0.22 + 0.2 * a, px, seed + 23.0) * smoothstep(0.22, 0.60, a);
-    float core = smoothstep(0.58, 0.95, a);
-    float bare = DentLines(t, y, 0.0085, 0.38, 0.66 - 0.10 * core, 0.73 - 0.10 * core, 0.20, px, seed + 37.0) * core;
-    albedo = lerp(albedo, albedo * 0.82 + 0.055, fine * 0.65);
-    albedo = lerp(albedo, _PSXDentRub.rgb, dust * 0.72 * _PSXDentRub.w);
-    float3 metal = lerp(float3(0.40, 0.40, 0.385), float3(0.66, 0.67, 0.68), smoothstep(0.80, 1.0, a) * high);
-    albedo = lerp(albedo, metal, bare * 0.85);
-    matte = max(matte, max(fine * 0.35, max(dust * 0.75, bare * 0.55)));
+    // one field of lines, from bundles a hand wide down to hairs of two millimetres
+    float A = 0.5 + 1.55 * (0.27 * DentLines(t, y, 0.0340, 0.75, px, seed + 11.0) + 0.40 * DentLines(t, y, 0.0115, 0.55, px, seed + 19.0) +
+                            0.50 * DentLines(t, y, 0.0048, 0.40, px, seed + 29.0) + 0.46 * DentLines(t, y, 0.0021, 0.30, px, seed + 41.0));
+    // the harder it pressed, the more of them bit; where it eases off they thin out one by one
+    float a = saturate(amount * (0.55 + 0.75 * DmgNoise(float3(t * 1.9, y0 * 6.0, seed + 3.7))));
+    float s = 0.035 + 0.06 * saturate(px / 0.012);
+    float T = lerp(0.98, 0.45, a);
+    float dust = smoothstep(T - s, T + s, A) * smoothstep(0.02, 0.10, a);
+    float fine = smoothstep(T - 0.24 - s, T - 0.10 + s, A) * smoothstep(0.02, 0.12, a);
+    float B = T + 0.13 + 0.16 * (1.0 - smoothstep(0.45, 0.85, a));
+    float bare = smoothstep(B - s, B + s, A) * smoothstep(0.35, 0.60, a);
+    albedo = lerp(albedo, albedo * 0.78 + 0.05, fine * 0.6);
+    albedo = lerp(albedo, _PSXDentRub.rgb * (0.85 + 0.3 * A), dust * (0.45 + 0.45 * smoothstep(T, T + 0.22, A)) * _PSXDentRub.w);
+    float3 metal = lerp(float3(0.42, 0.42, 0.40), float3(0.70, 0.71, 0.72), smoothstep(B + 0.05, B + 0.16, A));
+    albedo = lerp(albedo, metal, bare * 0.9);
+    matte = max(matte, max(fine * 0.35, max(dust * 0.75, bare * 0.5)));
 }
 
 float3 DmgAxes()
