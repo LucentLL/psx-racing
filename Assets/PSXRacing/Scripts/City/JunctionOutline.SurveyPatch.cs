@@ -1092,7 +1092,7 @@ namespace PSXRacing.City
         static void SpCarryLines(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             int cc0 = throughStrips.Count;
-            SpCarryLinesCore(map, trims, js, origin); if (js.survey && spBendSide.Count > 0) SpForkDots(map, js, origin);
+            SpCarryLinesCore(map, trims, js, origin); if (js.survey && spBendSide.Count > 0) SpForkDots(map, js, origin); if (LineModel.PatchLinesOn && js.survey) SpUnderLines(map, js, origin);
             if (!SpLaneOn) return;
             int host7a = -1, host7b = -1; if (SpOneLinesOn) SpHostPair(map, trims, js, out host7a, out host7b);
             bool end9 = SpSplitEnd(map, js, out int e9t, out int e9a, out int e9b); bool Of9(int a) => a == e9t || a == e9a || a == e9b;   // (ROADSALL) a divided road's end: its three arms' lines meet, none ends the other

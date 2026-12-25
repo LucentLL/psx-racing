@@ -201,11 +201,14 @@ namespace PSXRacing.City
         }
 
         static readonly List<Vector2> extPts = new List<Vector2>(64);
+        static readonly HashSet<int> extSeenNone = new HashSet<int> { 10924 };
 
         /// <summary>DOT-1 item 5 for one junction: emits (emit) or only counts its dotted extension lines.</summary>
         static void DotExtensions(CityMap map, CityMeshes.Trims trims, Junction j, bool emit)
         {
             if (!CityMeshes.DotMarksOn || j.approaches.Count < 2) return;
+            // (LANES 12-24) seen on the overhead photo: no dotted line for the traffic going straight on in the box (North Tryon at Sugar Creek)
+            if (LineModel.NoDotsSeenOn) foreach (int n0 in j.nodes) if (extSeenNone.Contains(n0) && map.graphHash == 0xb2aa3453u) { Dot.extSkippedNarrow++; return; }
             DotArmsOut(map, trims, j);
             CityMeshes.DotFans(map, trims, j.nodes, dotFans);
             bool OnPave(Vector2 q, float yy) => DotOnPave(map, q, yy) || CityMeshes.DotInFans(dotFans, q);
