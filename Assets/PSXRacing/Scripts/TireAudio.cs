@@ -218,7 +218,7 @@ namespace PSXRacing
             // tyres (CarController.wetT, per wheel from RoadSurface).
             target *= Mathf.Lerp(1f, Seasons.WetScreechKeep, car.wetT);
             // (sounds-1224) earth and grass do not squeal: a sliding wheel out there is RollAudio's
-            if (PackSounds.Live && !spatial) target *= RollAudio.RoadShare(car.wheelContacts);
+            if (PackSounds.Live && !spatial) target *= RollAudio.RoadShare(car);
             Level = target;
             gain = Smooth(gain, target * masterVolume * AudioPrefs.Effects, GainTau, dt);
             pitch = Smooth(pitch, pitchTarget, 0.05f, dt);

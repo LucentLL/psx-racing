@@ -1,3 +1,13 @@
+# SELFTEST 12-24 (`selftest-1224`): the 159 failed lines of the game's own test, sorted
+- **Real, cured in code (PC141):** LAB rows `lampmapmip0` and `taillampaim` start OLD (431abb5c) but had no `def`: LAB counted two untouched rows as changed, forgot a chosen NEW at the next start, and RESET ALL switched them on. A row whose static does not start at NEW needs `def`.
+- `CarEngineBay` and `SignalHeads` take their prefabs through `PSXTexDecode.LoadPrefab`; `CityPropKit.cs:110` still does not (no visible effect found: its textures are sRGB).
+- **Real, art (Codex):** Charger 70 has no headlamp in its light mask (doors modelled shut), Supra v49 and S2000 v17 deliver the mask's alpha (lens scatter) empty. These lines stay FAILED until the art is in.
+- **The test was wrong:** parking-deck runs (10 mph, TryonSprint's scene), LAB names (measured in the menu's type now, not 26 letters), lamp maps against the HD car sheet, editions since charlotte.bundle, beach verges with the dunes pack, the facade mask, the beam's line, lamps without a post (`LampDeck`, `LampWall`), one of the two trunk tables only (`Forest` + `ForestFill`).
+- **Trees on a stage are judged as drawn:** `FoliageAudit` runs `PlantSolidAudit` (every model near the road against road space, decks, walls, rails, rock) and keeps the card rule for trees without a model.
+- **Web only:** the 16-bit labels are judged in a WebGL project; elsewhere one skipped line with the number that wait.
+- One lens of big faces is one lamp (`CarLampMapCheck`: faces that meet at a corner); a lamp may have 1 % of its area on a bevel that looks away.
+- City lamps alone, without Unity: citysim `run -method PSXRacing.EditorTools.LifeSimSelfTest.RunCityLamps` (216 posts round uptown, nearest 1.01 m off the pavement).
+
 # TRAFFICWHEELS 12-23 (`trafficwheels-1223`): traffic on four wheels, near and far (owner on PC138B: "driving on two wheels, then the drop on four wheels as I approach")
 - `TrafficStance.cs`: a car stands on the road under its own four tyres (a ray each), on the plane through them, every wheel's remainder on its spring; only the body leans, never the wheels. Both axles every step up to 120 m from the player, one axle a step beyond, one every second step past 260 m; the pose is worked out every step at any distance.
 - What it replaces, all in `TrafficSystem.Place`: the car stood level across a banked road; `LaneTangent` drew a fifth of the climb in a tight bend; the spin a touch left in the body was never taken out (every step ended turned off its pose by a step of it). The spin is taken out of a car that DRIVES only: a wreck keeps all of it.

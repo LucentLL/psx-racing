@@ -1388,6 +1388,7 @@ namespace PSXRacing
                 id = "lampmapmip0", group = LabGroup.Cars, name = "NO BRAKE GLOW ON POP-UPS", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps stay their paint; only the tail lamps glow red.",
                 env = new[] { "PSX_LAMPMAP_MIP0" }, members = new[] { "CarLights.LampMapMip0" },
+                def = () => false,   // as the game starts it (431abb5c): without it LAB called an untouched row changed
             });
             // CARS-1219 (owner 12-19, slide 2): read at every table push, so live
             Register(new LabRow
@@ -1395,6 +1396,7 @@ namespace PSXRacing
                 id = "taillampaim", group = LabGroup.Cars, name = "TAIL LAMPS LIGHT BEHIND", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps and the bonnet no longer glow red from the car's own tail lamps.",
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
+                def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
             });
             // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
             Register(new LabRow
