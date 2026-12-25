@@ -41,7 +41,7 @@ namespace PSXRacing
             (LabGroup.Cars, "COCKPIT, ROOMS", "carrooms mirrorsfast mirrorsharp gauges dashlamps cockpitblur cockpithud cabindots cabprint pizzacamfoot"),
             (LabGroup.Cars, "LAMPS", "brakelamphold lampmapmip0 taillampaim platelamps"),
             (LabGroup.Cars, "RAIN, SNOW", "cardrops2 carbeads carsnow carsnowlamp"),
-            (LabGroup.Cars, "DRIVING, SOUND", "freeroamkeeps tyresqueal tyresmoke bodyweight launchrevs soundnative packsounds menusounds"),
+            (LabGroup.Cars, "DRIVING, SOUND", "nolaunch freeroamkeeps tyresqueal tyresmoke bodyweight launchrevs soundnative packsounds menusounds"),
 
             (LabGroup.Traffic, "LANES", "onewayhold trafficlanesfit trafficlanedrop trafficnosein trafficbends trafficlanecorners traffickerb trafficservocap trafficstance"),
             (LabGroup.Traffic, "STOPS, KNOCKS", "trafficgapstanding trafficseestanding trafficroundwreck trafficknockbytouch trafficsoftknock hitsunderroad trafficsweep"),
