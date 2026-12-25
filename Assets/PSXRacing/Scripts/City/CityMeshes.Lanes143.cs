@@ -12,8 +12,10 @@ namespace PSXRacing.City
         /// <summary>The yellow line runs on into a lane that opens on the left, and back out of one that joins there (CityMeshes.YcTurnLanes).</summary>
         public static bool TurnYellowOn = Part143("PSX_CITY_TURNYELLOW", false);
         /// <summary>A junction's lines begin where the road's own lines end on its row (CityMeshes.SpRowTie).</summary>
-        /// Only at North Tryon Street / Atando Avenue (n6252, looked at) unless PSX_CITY_ROWTIEALL=1: 30 more junctions with such a line nobody has looked at yet.
+        /// Only at the junctions of rowTieNodes unless PSX_CITY_ROWTIEALL=1: all 31 with such a line were looked at before and after (12-25); at 9 of the others the rule made a new step (n7198, n484, n2600, n4570, n7719, n8032, n735, n7013, n331), the rest stayed as they were or gained one line and lost another.
         public static bool RowTieAll = Part143("PSX_CITY_ROWTIEALL", false);
+        /// <summary>North Tryon at Atando (slide 20), Dalton Avenue, East 3rd Street, The Plaza (three), South Kings Drive.</summary>
+        public static readonly HashSet<int> rowTieNodes = new HashSet<int> { 6252, 6352, 2140, 6172, 6173, 6175, 7717 };
         public static bool RowTieOn = Part143("PSX_CITY_ROWTIE", true);
         /// <summary>No gore strip over a surveyed junction's own pavement (CityMeshes.SpGoreUnder).</summary>
         public static bool GorePatchOn = Part143("PSX_CITY_GOREPATCH", false);
@@ -21,6 +23,8 @@ namespace PSXRacing.City
         public static bool DotsSeenOn = Part143("PSX_CITY_DOTSSEEN", true);
         /// <summary>The curve of 12-24 at the splits that stayed as they were (CityMeshes.ycStay), now that a broken line no longer hides part of it.</summary>
         public static bool CurveMoreOn = Part143("PSX_CITY_CURVEMORE", false);
+        /// <summary>A yellow curve's first and last half metre lie on the road's own line (CityMeshes.YcHairEnds).</summary>
+        public static bool HairEndOn = Part143("PSX_CITY_HAIREND", false);
         /// <summary>A turn lane that opens in the short bay taper of its photograph.</summary>
         public static bool LaneOpenSeenOn = Part143("PSX_CITY_LANEOPENSEEN", false);
         /// <summary>2 x edge + end (0 a, 1 b) -> metres from there to the full lane. North Tryon Street before Atando Avenue (slide 20 of 12-22): the photograph has the turn lane complete, with a solid line, from
@@ -32,6 +36,12 @@ namespace PSXRacing.City
 
     public static partial class CityMeshes
     {
+        /// <summary>The road's own line runs on to its next section, up to half a metre into a curve, and the curve has already turned a centimetre away there: a dark hair 1 cm wide between the two
+        /// (n7445, n6115, n10035, n17376: the thin lines of the count). Over that half metre the curve now lies on the road's own line.</summary>
+        static void YcHairEnds(YcRun r, int i0, int i1)
+        {
+            if (i1 - i0 < 12) return; foreach (int j in new[] { i0, i0 + 1, i1 - 1, i1 }) if (j >= 0 && j < r.q.Length && j < r.p.Count && (r.p[j] - r.q[j]).sqrMagnitude < 0.03f * 0.03f) r.q[j] = r.p[j];
+        }
         // ------------------------------------------------------------------ 1. a broken line under the curve
         public static int YcDashEnds;
         /// <summary>
@@ -256,7 +266,7 @@ namespace PSXRacing.City
         public static readonly int[] SpTieWhy = new int[10];
         static void SpRowTie(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
-            if (!LineModel.RowTieAll && !js.nodes.Contains(6252)) return; var o = new Vector2(origin.x, origin.z); var road = new List<(float lat, int col)>(8); var ends = new List<TieEnd>(12);
+            if (!LineModel.RowTieAll) { bool named = false; foreach (int nd in js.nodes) if (LineModel.rowTieNodes.Contains(nd)) named = true; if (!named) return; } var o = new Vector2(origin.x, origin.z); var road = new List<(float lat, int col)>(8); var ends = new List<TieEnd>(12);
             foreach (var kv in js.rowOf)
             {
                 var e = map.edges[kv.Key]; bool fromA = js.nodes.Contains(e.a); float row = kv.Value, sR = fromA ? row : e.length - row, sOut = fromA ? sR + 0.35f : sR - 0.35f; SpTieWhy[0]++; if (sR < 0.01f || sR > e.length - 0.01f || sOut < 0f || sOut > e.length) { SpTieWhy[1]++; continue; } if (JunctionMeasures.Fits.ContainsKey(e.index)) { SpTieWhy[2]++; continue; }
