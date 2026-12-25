@@ -260,7 +260,7 @@ namespace PSXRacing.EditorTools
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             MenuKit.ScreenSizeOverride = new Vector2(w, h);
             PcModel.On = crt; PcModel.EditStage = crt; PcModel.LayoutOnly = false;
-            RetroPcDevice.FillRows = h > 1200 ? 1920 : 1280;   // (as a window of this height has it)
+            RetroPcDevice.FillRows = h > 1200 ? 1728 : 1152;   // (as a window of this height has it)
             Camera flat = null;
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
             if (!crt)
@@ -301,7 +301,7 @@ namespace PSXRacing.EditorTools
                 if (stage.PictureOnWindow(out float pw, out float ph, out Rect seen))
                 {
                     var corner = stage.BackButtonOnWindow();
-                    Say("        the picture " + pw.ToString("0") + " x " + ph.ToString("0") + " px of " + w + " x " + h + ", a unit is " + (ph / 800f).ToString("0.00") + " px, the corner button " + corner.width.ToString("0") + " px wide");
+                    Say("        the picture " + pw.ToString("0") + " x " + ph.ToString("0") + " px of " + w + " x " + h + ", a unit is " + (ph / RetroPcDevice.FillUnitsH).ToString("0.00") + " px, the corner button " + corner.width.ToString("0") + " px wide");
                     if (seen.xMin < 0f || seen.yMin < 0f || seen.xMax > w || seen.yMax > h) Fault(pg.label + " " + name + ": the picture runs off the window " + seen);
                     if (corner.width > 1f && corner.Overlaps(seen)) Fault(pg.label + " " + name + ": the corner button stands on the picture " + corner + " / " + seen);
                 }

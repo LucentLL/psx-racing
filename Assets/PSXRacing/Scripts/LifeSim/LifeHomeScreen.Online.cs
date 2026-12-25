@@ -451,6 +451,7 @@ namespace PSXRacing.LifeSim
                 Rebuild();
                 return true;
             }
+            if (PcLeaned && t >= BootLean) PcLean(false);   // (the desk first, then he bends to the screen)
             if (pcBootPart == 0 && t >= BootCheck) { pcBootPart = 1; Rebuild(); return true; }
             PcBootShow(t);
             return false;

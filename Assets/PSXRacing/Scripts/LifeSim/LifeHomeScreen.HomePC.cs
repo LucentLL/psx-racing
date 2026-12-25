@@ -126,6 +126,8 @@ namespace PSXRacing.LifeSim
             if (!HomeMenu.On) return null;
             if (!string.IsNullOrEmpty(phoneDoor) && t == phoneDoor) return "phone";
             if (!string.IsNullOrEmpty(invDoor) && t == invDoor) return "inventory";
+            if (t == "mail") return mailFrom;
+            if (mailDoor != "" && t == mailDoor) return "mail";
             // The paper's two pages: the paper is on the computer, its desks on the phone.
             if (t == "market" || t == "junkyard") return "phone";
             if (t == "wheels" || t == "parts") return "inventory";

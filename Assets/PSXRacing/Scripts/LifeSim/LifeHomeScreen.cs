@@ -1550,6 +1550,7 @@ namespace PSXRacing.LifeSim
                 // The house menu (2026-12-13): LifeHomeScreen.HomePC.cs
                 case "inventory": BuildInventory(); break;
                 case "prints": BuildPrints(); break;   // round MENUS-1217: LifeHomeScreen.Sites.cs
+                case "mail": BuildMail(); break;   // desk144-1225: LifeHomeScreen.Mail.cs
                 case "print": BuildPrintSheet(); break;
                 case "computer": BuildComputer(); break;
                 case "phone": BuildPhone(); break;
@@ -1609,7 +1610,7 @@ namespace PSXRacing.LifeSim
             PcNavFresh();
             // The computer's START, which stands on the taskbar outside the body (slide 12, 2026-12-19): a pad
             // reaches it like an icon, at the bottom left where it is.
-            if (pcStartBtn != null && pcStartBtn.isActiveAndEnabled) rows.Add(pcStartBtn);
+            if (pcStartBtn != null && pcStartBtn.isActiveAndEnabled && !PcLeaned) rows.Add(pcStartBtn);
             // Creation order first, so the page is navigable on the frame it
             // appears; the watchdog swaps in a graph built from the resolved
             // rects one frame later, which is the only way a row of three

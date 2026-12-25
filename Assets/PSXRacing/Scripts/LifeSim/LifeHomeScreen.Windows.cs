@@ -252,12 +252,12 @@ namespace PSXRacing.LifeSim
         /// <summary>B / ESC on the desk. False = nothing is open: the way out to the house.</summary>
         bool PcDeskBack()
         {
-            if (PcBooting) return false;
+            if (PcBooting || PcLeaned) return false;
             if (pcAddrOpen) { pcAddrOpen = false; Rebuild(); return true; }
             if (pcStart) { pcStart = false; Rebuild(); return true; }
             if (PcDialling) { PcDialStop(); return true; }
             bool took = false; FootageBack(ref took); if (took) return true;
-            if (pcLive == null) return false;
+            if (pcLive == null) return PcLeanBack();   // the bare desktop: he leans back in his chair, and the next B is the house
             if (PcHasBack()) { PcSiteBack(); return true; }
             if (pcView == "ranks" && pcRankPage != "ladder") { PcGoRanks("ladder"); return true; }
             if (PcSetOn && PcTrailBack()) return true;
@@ -733,6 +733,7 @@ namespace PSXRacing.LifeSim
             }
             if (!PcDeskOn || tab != "computer") { pcBootAt = -1f; pcBootPart = 0; PcNoteLeave(); return false; }
             if (PcBooting) return PcBootTick();
+            if (PcLeaned) return ShoulderPressed();
             if (PcDialling) return false;
             if (PcNoteTick()) return true;
             TrackTick();
@@ -797,6 +798,7 @@ namespace PSXRacing.LifeSim
         /// bar, the task bar. With no window in front, the icons.</summary>
         List<Selectable> NavRows()
         {
+            if (PcLeaned) return deviceStage.Keys();   // (what stands on the desk)
             if (!pcDeskUp) return MenuNav.Collect(body);
             if (PcBooting) return new List<Selectable>();
             if (pcAddrOpen && pcAddrRoot != null) return MenuNav.Collect(pcAddrRoot);
@@ -818,7 +820,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Another window came to the front: the cursor starts at its first control, not where it was in the last one.</summary>
         void PcNavFresh()
         {
-            string now = !pcDeskUp ? "" : pcAddrOpen ? "addr" + pcAddrPage : pcStart ? "start" : pcLive != null ? (pcLive.group != "" ? pcLive.group : pcLive.key) + "|" + pcLive.place : "desk";
+            string now = PcLeaned ? "lean" : !pcDeskUp ? "" : pcAddrOpen ? "addr" + pcAddrPage : pcStart ? "start" : pcLive != null ? (pcLive.group != "" ? pcLive.group : pcLive.key) + "|" + pcLive.place : "desk";
             if (pcDeskUp && now != pcNavKey) { navName = null; navIndex = -1; }
             pcNavKey = now;
         }

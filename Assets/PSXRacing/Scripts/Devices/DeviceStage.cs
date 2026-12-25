@@ -33,7 +33,7 @@ namespace PSXRacing.Devices
     /// too, where a tool renders it by hand (<see cref="RenderNow"/>).
     /// </summary>
     [DefaultExecutionOrder(-50)]
-    public sealed class DeviceStage : MonoBehaviour
+    public sealed partial class DeviceStage : MonoBehaviour
     {
         /// <summary>The stage's own layer (unnamed in the project: no other camera is asked to draw it).</summary>
         public const int Layer = 29;
@@ -165,6 +165,13 @@ namespace PSXRacing.Devices
         void SetRoom()
         {
             bool want = PcRoom.On && device != null && device.Id == "pc";
+            if (room != null && room.Set != DeskSet.On)   // LAB "deskset" flipped: another desk
+            {
+                room.Dispose();
+                room = null;
+                roomTried = roomOn = false;
+                ClearSpots();
+            }
             if (want && room == null && !roomTried) { roomTried = true; room = PcRoom.Build(transform, device.PlainLit); }
             want &= room != null;
             if (want != roomOn)
@@ -256,7 +263,7 @@ namespace PSXRacing.Devices
         /// <paramref name="moveIn"/>: the short move from the rest pose (play mode only).
         /// <paramref name="backLabel"/> / <paramref name="back"/>: the corner button, the way back that is not on the screen.
         /// </summary>
-        public void Enter(Canvas canvas, float designHeight, bool moveIn, string backLabel, Action back)
+        public void Enter(Canvas canvas, float designHeight, bool moveIn, string backLabel, Action back, bool leaned = false)
         {
             if (device == null || canvas == null) return;
             // The scene's light is read BEFORE the stage's lamps are lit: with no sun named, the scene's
@@ -272,15 +279,20 @@ namespace PSXRacing.Devices
             up = true;
             framedFor = Vector2Int.zero;
             SetRoom();
+            desk = leaned && CanLean;
             Frame();
-            if (moveIn && Application.isPlaying)
+            if (moveIn && !desk && Application.isPlaying)
             {
                 // The clock starts with the move's first frame (the model's first load is a long frame before it),
                 // and a slow frame moves the camera a twentieth of a second at most.
                 moveStart = 0f;
                 moveClock = 0f;
-                cam.transform.SetPositionAndRotation(restPos, restRot);
-                cam.fieldOfView = restFov;
+                fromPos = CanLean ? deskPos : restPos;
+                fromRot = CanLean ? deskRot : restRot;
+                fromFov = CanLean ? deskFov : restFov;
+                cam.transform.SetPositionAndRotation(fromPos, fromRot);
+                cam.fieldOfView = fromFov;
+                PlaceSpots();
             }
             else Snap();
         }
@@ -291,6 +303,7 @@ namespace PSXRacing.Devices
             if (device != null) device.Disconnect();
             GiveBack();
             up = false;
+            desk = false;
             moveStart = -1f;
             if (cam != null) cam.enabled = false;
             if (chrome != null) chrome.gameObject.SetActive(false);
@@ -452,20 +465,23 @@ namespace PSXRacing.Devices
             }
             useFov = Mathf.Clamp(2f * Mathf.Atan(need) * Mathf.Rad2Deg, 6f, 80f);
             if (roomOn) room.Fit(usePos, useRot, need * aspect);
+            FrameDesk(aspect);
             if (!Moving) Snap();
         }
 
         void Snap()
         {
             moveStart = -1f;
-            cam.transform.SetPositionAndRotation(usePos, useRot);
-            cam.fieldOfView = useFov;
+            cam.transform.SetPositionAndRotation(desk ? deskPos : usePos, desk ? deskRot : useRot);
+            cam.fieldOfView = desk ? deskFov : useFov;
+            PlaceSpots();
         }
 
         void Update()
         {
             if (!up || cam == null) return;
-            if (PcRoom.On != roomOn) SetRoom();
+            if (PcRoom.On != roomOn || room != null && room.Set != DeskSet.On) SetRoom();
+            if (roomOn) { room.Tick(); TickSpots(); }
             if (cam.pixelWidth != framedFor.x || cam.pixelHeight != framedFor.y) Frame();
             if (moveStart < 0f) return;
             if (moveStart == 0f) moveStart = Time.unscaledTime;
@@ -473,8 +489,8 @@ namespace PSXRacing.Devices
             float t = moveClock / MoveSeconds;
             if (t >= 1f || Time.unscaledTime - moveStart >= MoveLimit || (moveClock > 0.04f && AnyInput())) { Snap(); return; }
             float e = t * t * (3f - 2f * t);
-            cam.transform.SetPositionAndRotation(Vector3.Lerp(restPos, usePos, e), Quaternion.Slerp(restRot, useRot, e));
-            cam.fieldOfView = Mathf.Lerp(restFov, useFov, e);
+            cam.transform.SetPositionAndRotation(Vector3.Lerp(fromPos, desk ? deskPos : usePos, e), Quaternion.Slerp(fromRot, desk ? deskRot : useRot, e));
+            cam.fieldOfView = Mathf.Lerp(fromFov, desk ? deskFov : useFov, e);
         }
 
         static bool AnyInput()

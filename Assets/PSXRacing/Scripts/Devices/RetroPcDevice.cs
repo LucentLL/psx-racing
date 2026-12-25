@@ -6,7 +6,7 @@ using PSXRacing.Props;
 namespace PSXRacing.Devices
 {
     /// <summary>
-    /// The owner's late-90s desktop PC (Props/RetroPC_v02, 2026-12-15) as a
+    /// The owner's late-90s desktop PC (Props/RetroPC_v02, 2026-12-15; its monitor v03 from 2026-12-25) as a
     /// <see cref="IScreenDevice"/>. The prefab and its three scripts are the
     /// delivery's own, unchanged (Resources/Devices/RetroPC, Scripts/Props);
     /// this class only speaks to them: RetroPcDisplay.Connect puts a canvas on
@@ -18,25 +18,25 @@ namespace PSXRacing.Devices
         public const string ResourcePath = "Devices/RetroPC/RetroPC";
         /// <summary>
         /// The picture. With the desk of several windows (LAB "pcdesk") it fills the glass to three millimetres
-        /// of its edge and is laid out 960 x 800; without it, the delivery's own 4:3 picture, 960 x 720, with
+        /// of its edge and is laid out 960 x 723 (v03's glass: 330 x 250 mm); without it, the delivery's own 4:3 picture, 960 x 720, with
         /// the dark band above and below (the coordinator, 12-24: "The desktop does not fill the glass").
         /// </summary>
         public static bool Fill => LifeSim.PcWindows.On;
-        public const float FillUnitsW = 960f, FillUnitsH = 800f;
-        /// <summary>Rows of the filled picture's feed; 0 = by the window: 1280, and 1920 on a window over 1200 lines high.</summary>
+        public const float FillUnitsW = 960f, FillUnitsH = 723f;
+        /// <summary>Rows of the filled picture's feed; 0 = by the window: 1152, and 1728 on a window over 1200 lines high.</summary>
         public static int FillRows;
         public static Vector2Int Feed
         {
             get
             {
                 if (!Fill) return new Vector2Int(1280, 960);
-                int rows = FillRows > 0 ? FillRows : Screen.height > 1200 ? 1920 : 1280;
+                int rows = FillRows > 0 ? FillRows : Screen.height > 1200 ? 1728 : 1152;
                 return new Vector2Int(Mathf.RoundToInt(rows * FillUnitsW / FillUnitsH), rows);
             }
         }
         /// <summary>The canvas's height in units on this picture; 0 = the menu's own for the feed's shape.</summary>
         public static float DesignHeight => Fill ? FillUnitsH : 0f;
-        static readonly Vector2 FillAperture = new Vector2(330f / 336f, 284f / 290f);
+        static readonly Vector2 FillAperture = new Vector2(324f / 336f, 244f / 290f);   // (the glass keeps v02's texture places: a full glass would be 330 / 336, 250 / 290)
         Vector2Int fed;
         bool filled;
 
