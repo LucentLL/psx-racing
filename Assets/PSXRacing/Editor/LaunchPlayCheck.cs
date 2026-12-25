@@ -24,7 +24,7 @@ namespace PSXRacing.EditorTools
     {
         internal static StringBuilder log;
         internal static int fails;
-        internal static bool gridOnly, stripOnly;
+        internal static bool gridOnly, stripOnly, pics;
         internal static void Line(string s) { log.AppendLine(s); Debug.Log("[LaunchCheck] " + s); }
         internal static void Check(bool ok, string what, object got = null)
         {
@@ -39,7 +39,7 @@ namespace PSXRacing.EditorTools
         {
             log = new StringBuilder(); fails = 0;
             string part = System.Environment.GetEnvironmentVariable("PSX_LAUNCH_PART") ?? "";
-            gridOnly = part == "grid"; stripOnly = part == "strip";
+            gridOnly = part == "grid"; stripOnly = part == "strip"; pics = part == "pics";
             EditorSceneManager.OpenScene(ScenePath);
             Handoff();
             EditorSettings.enterPlayModeOptionsEnabled = true;
@@ -99,7 +99,8 @@ namespace PSXRacing.EditorTools
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             LaunchPlayCheck.Line("sound: " + (AudioListener.volume <= 0f || Application.isBatchMode ? "batch run, the master is muted (MasterOut)" : "volume " + AudioListener.volume));
             CollisionResponder.HitReported += OnHit;
-            if (!LaunchPlayCheck.stripOnly)
+            if (LaunchPlayCheck.pics) yield return Pictures();
+            else if (!LaunchPlayCheck.stripOnly)
             {
                 yield return Grid(true);
                 LaunchPlayCheck.Handoff();
@@ -107,7 +108,7 @@ namespace PSXRacing.EditorTools
                 yield return EditorSceneManager.LoadSceneAsyncInPlayMode(LaunchPlayCheck.ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
                 yield return Grid(false);
             }
-            if (!LaunchPlayCheck.gridOnly) yield return Strip();
+            if (!LaunchPlayCheck.gridOnly && !LaunchPlayCheck.pics) yield return Strip();
             CollisionResponder.HitReported -= OnHit;
             if (kb != null) InputSystem.RemoveDevice(kb);
             LaunchPlayCheck.Finish();
@@ -225,6 +226,81 @@ namespace PSXRacing.EditorTools
             foreach (var c in field) if (c != car) { Vector3 o = from[c] - from[car]; row.Append($"{c.name} {Vector3.Dot(o, fwd):0.0} {Vector3.Dot(o, Vector3.Cross(Vector3.up, fwd)):0.0}; "); }
             LaunchPlayCheck.Line(row.ToString());
             Keys();
+        }
+
+        // ---- pictures (PSX_LAUNCH_PART=pics, into PSX_SHOT_DIR; a drawing device, a software one will do) ----------
+
+        /// <summary>The race's own lens with everything the HUD draws, or the same moment from beside the car.</summary>
+        void Shot(string name, bool side = false)
+        {
+            var cam = Camera.main;
+            string dir = System.Environment.GetEnvironmentVariable("PSX_SHOT_DIR");
+            if (cam == null || string.IsNullOrEmpty(dir)) { LaunchPlayCheck.Line("  no picture " + name); return; }
+            const int W = 1600, H = 900;
+            Vector3 p0 = cam.transform.position; Quaternion q0 = cam.transform.rotation; var t0 = cam.targetTexture;
+            var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
+            cam.targetTexture = rt;
+            var was = new List<Canvas>();
+            if (side)
+            {
+                var t = car.transform;
+                cam.transform.position = t.position - t.forward * 4.6f + t.right * 3.4f + Vector3.up * 1.3f;
+                cam.transform.LookAt(t.position - t.forward * 1.2f + Vector3.up * 0.4f);
+            }
+            else
+                foreach (var c in FindObjectsByType<Canvas>())
+                {
+                    if (!c.isRootCanvas || c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+                    c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.02f;
+                    was.Add(c);
+                }
+            Canvas.ForceUpdateCanvases();
+            int mask = cam.cullingMask; if (!side) cam.cullingMask |= 1 << 5;
+            cam.Render();
+            cam.cullingMask = mask;
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
+            RenderTexture.active = prev;
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+            Destroy(tex);
+            foreach (var c in was) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
+            cam.targetTexture = t0; cam.transform.SetPositionAndRotation(p0, q0);
+            rt.Release();
+            LaunchPlayCheck.Line($"  {name}: {car.currentRPM:0} rpm, slip {car.GridSlip:0.0} m/s, heat {car.TireHeat:0.00}, band {car.LaunchLo:0}-{car.LaunchHi:0}, {LaunchGrid.Banner?.Replace('\n', '/')}");
+        }
+
+        IEnumerator Pictures()
+        {
+            LaunchPlayCheck.Line("PICTURES of the grid");
+            Time.captureFramerate = 30;
+            for (int i = 0; i < 3; i++) yield return null;
+            var rm = RaceManager.Instance; car = rm.playerCar;
+            kb = InputSystem.AddDevice<Keyboard>("LaunchKeys");
+            float from = Time.time, real = Time.realtimeSinceStartup; int next = 0; bool entered = false;
+            while (rm.State == RaceManager.RaceState.Countdown && Time.time - from < 20f && Time.realtimeSinceStartup - real < 1500f)
+            {
+                float t = Time.time - from;
+                if (t < 1.3f) Keys(Key.W); else if (t < 1.8f) Keys(); else if (t < 4.6f) Keys(Key.W, Key.S);
+                else if (!entered) { Keys(Key.Enter); entered = true; }
+                else if (car.currentRPM < 0.5f * (car.LaunchLo + car.LaunchHi)) Keys(Key.W); else Keys();
+                yield return null;
+                if (next == 0 && t > 1.2f) { Shot("1_revs"); next++; }
+                if (next == 1 && t > 3.2f) { Shot("2_burnout"); Shot("2_burnout_side", true); next++; }
+                if (next == 2 && t > 4.4f) { Shot("3_burnout_late"); Shot("3_burnout_late_side", true); next++; }
+                if (next == 3 && entered && rm.CountdownRemaining < 1.6f) { Shot("4_count"); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); next++; }
+                if (next == 4 && rm.CountdownRemaining < 0.5f) { Shot("5_cockpit"); ChaseCamera.PreviewView(ChaseCamera.View.Chase); next++; }
+            }
+            Keys(Key.W);
+            float go = Time.time;
+            while (Time.time - go < 1.0f)
+            {
+                yield return null;
+                if (next == 5 && Time.time - go > 0.35f) { Shot("6_go"); Shot("6_go_side", true); next++; }
+            }
+            Shot("7_one_second"); Keys();
+            Time.captureFramerate = 0;
         }
 
         // ---- the strip ---------------------------------------------------------------------------------------------
