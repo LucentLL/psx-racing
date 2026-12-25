@@ -112,8 +112,10 @@ namespace PSXRacing
         /// it that is seen, CalmWind the share of the wind. Under a shower's cloud all of it is, faded in over ten seconds: its rain
         /// stands on the ground.</summary>
         static float CalmPass = 0.25f, CalmWind = 0.4f;
-        /// <summary>How much of the body's smallest lumps (58 m) a settled march melts together: they stood in it as ribs.</summary>
-        static float CalmMelt = 0.7f;
+        /// <summary>CalmWarp: how far (m) the billows push the place where the body is read: its finest layer is regular in places and
+        /// stood there as ribs once the grain was gone (12-25: more light samples changed nothing, softening it made balloons).
+        /// CalmRough: how strongly the edge's billows draw on the heap itself.</summary>
+        static float CalmWarp = 380f, CalmRough = 0f;
         static Vector2 carry, anchor; static float pass = -1f;   // -1: not hung on the car yet
         static readonly int idCells = Shader.PropertyToID("_PSXVolCells");
         /// <summary>The wind's way and what the field goes along with the car, for an eye there (m). No state but the anchor: a replay's
@@ -557,8 +559,9 @@ namespace PSXRacing
                 if (!reset) move = new Vector3(eye.x - placeEye.x + field.x - placeWind.x, 0f, eye.z - placeEye.z + field.y - placeWind.y);
                 placeEye = eye; placeWind = field;
                 mat.SetVector(idWind, new Vector4(field.x, field.y, rise, turns));
-                mat.SetVector(idBody, new Vector4(body.x, body.z, body.y, CalmMelt));
+                mat.SetVector(idBody, new Vector4(body.x, body.z, body.y, CalmWarp));
                 mat.SetVector(idBits, new Vector4(bits.x, bits.z, bits.y, 0f));
+                Shader.SetGlobalVector(idBits, new Vector4(0f, 0f, 0f, CalmRough));   // (the sky's own: only w)
                 Shader.SetGlobalVector(idEye, new Vector4(eye.x, eye.y, eye.z, 0f));
                 Graphics.ExecuteCommandBuffer(cbRange);
             }
