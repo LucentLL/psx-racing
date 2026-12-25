@@ -32,8 +32,8 @@ namespace PSXRacing.EditorTools
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
         static void Line(string s) { log.AppendLine(s); Debug.Log("[PaintMix] " + s); File.WriteAllText(Path.Combine(outDir, "paintmix.txt"), log.ToString()); }
 
-        /// <summary>PM_END (HH:mm): no new picture after it, the run ends by itself (the card has another user then).</summary>
-        static bool Late => System.TimeSpan.TryParse(Env("PM_END", ""), out var end) && System.DateTime.Now.TimeOfDay > end;
+        /// <summary>PM_END (HH:mm), or the file PM_STOP: no new picture after it, the run ends by itself (the card has another user then).</summary>
+        static bool Late => File.Exists(Env("PM_STOP", "?")) || System.TimeSpan.TryParse(Env("PM_END", ""), out var end) && System.DateTime.Now.TimeOfDay > end;
 
         public static void Run()
         {
