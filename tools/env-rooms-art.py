@@ -289,7 +289,7 @@ def yard(name):
         d.line([p, q], fill=(166, 164, 153), width=K)
     o = 0.45; m = (a + b) / 2
     for s, e in ((a - o, m), (b + o, m)): d.line([at(s, 5.6 - o * 0.5, L), at(e, 8.45, L)], fill=(222, 221, 214), width=int(0.24 * 11.91 / L * PPM * K)); d.line([at(s, 5.85 - o * 0.5, L), at(e, 8.72, L)], fill=(74, 72, 72), width=int(0.30 * 11.91 / L * PPM * K))
-    wins = [(a + 2.3, 3.55), (b - 2.3, 3.55)]
+    wins = [(a + 3.1, 4.7), (b - 3.1, 4.7)]
     for x, h in wins:
         d.rectangle([*at(x - 0.68, h + 1.55, L), *at(x + 0.68, h - 0.12, L)], fill=(224, 223, 216)); d.rectangle([*at(x - 0.52, h + 1.40, L), *at(x + 0.52, h, L)], fill=(58, 66, 76))
         d.line([at(x - 0.52, h + 0.7, L), at(x + 0.52, h + 0.7, L)], fill=(214, 213, 206), width=2 * K)

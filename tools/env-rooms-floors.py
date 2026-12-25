@@ -130,17 +130,13 @@ f.spills([(0.15, 1.1, 0.17, .85), (-0.3, 0.55, 0.08, .8), (1.0, 3.3, 0.12, .7)])
 f.spills([(1.55, -1.95, 0.21, .85), (1.98, -1.55, 0.07, .8), (-1.85, -1.75, 0.13, .75)]); f.drips(1.5, -1.6, 0.22, 0.4, 34); f.drips(-1.8, -1.2, 0.15, 0.5, 18)
 f.drips(0.05, 1.0, 0.25, 0.25, 40); f.drips(0.0, 3.4, 0.7, 0.2, 40)
 f.edge([("z", 4.1), ("x", -4.2), ("x", 4.2)], 0.5, 0.16)
-# what stands on it (EnvRoomPlans.cs, Home): jack, axle stands, bench, freezer, heater, step, creeper
+# what stands on it (EnvRoomPlans.cs, Home): jack, axle stands, bench, freezer, heater, step
 def stand(x, z, yaw):
     s, c = np.sin(np.radians(yaw)), np.cos(np.radians(yaw)); return [(x + a * 0.105 * c, z - a * 0.105 * s, 0.034, 0.216, yaw) for a in (-1, 1)]
-def turned(x, z, yaw, at):
-    s, c = np.sin(np.radians(yaw)), np.cos(np.radians(yaw)); return [(x + a * c + b * s, z - a * s + b * c, w, d, yaw) for a, b, w, d in at]
 JX, JZ = 1.36, 3.42
 f.contact(stand(0.70, 3.60, 12) + stand(1.76, 3.52, -20) + [(JX + a * 0.147, JZ - 0.25, 0.05, 0.05, 0) for a in (-1, 1)] + [(JX + a * 0.105, JZ + 0.25, 0.035, 0.04, 0) for a in (-1, 1)])
 f.contact([(JX, JZ, 0.27, 0.62, 0)], k=0.0, far=0.05)
 f.contact([(-0.65 + a * 1.08, 3.74 + b * 0.28, 0.056, 0.056, 0) for a in (-1, 1) for b in (-1, 1)] + [(-3.84, -0.35, 0.67, 1.23, 0), (2.55, 3.86, 1.21, 0.47, 0), (-3.76, 3.64, 0.51, 0, 0)])
 f.contact([(-0.65, 3.76, 2.2, 0.6, 0)], k=0.0, far=0.16)
-CR = (1.80, 2.42, -58)
-f.contact(turned(*CR, [(a * 0.17, b * 0.36, 0.045, 0.055) for a in (-1, 1) for b in (-1, 1)]), k=0.7); f.contact(turned(*CR, [(0, 0, 0.40, 0.92)]), k=0.0, far=0.05)
 f.save()
 print("env-rooms-floors: ok, 3 floors in " + OUT)
