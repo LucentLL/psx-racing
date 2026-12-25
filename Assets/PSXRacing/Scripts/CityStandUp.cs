@@ -18,11 +18,13 @@ namespace PSXRacing
             return e == "1" || e != "0" && standard;
         }
 
-        /// <summary>THE BUILDINGS' COLLIDER IS COOKED ONCE. The tile's drawn buildings and their collider are two meshes; a
-        /// worker cooks the collider ahead. But the drawn mesh was put on the object first, and Unity hands a new
-        /// MeshCollider the mesh its object draws: it cooked the drawn buildings on the main thread, inside the frame, and
-        /// threw them away for the collider one line later (CityWorld.Attach). On: the collider goes on first. The same
-        /// collider, mesh, layer and options stand afterwards. PSX_COOKONCE=1 / 0, LAB "cookonce".</summary>
+        /// <summary>A TILE'S COLLIDERS ARE COOKED ONCE, NOT THREE TIMES. Unity hands a new MeshCollider the mesh its object
+        /// draws and cooks it at once, on the main thread, and again when the cooking options are set. A tile's drawn
+        /// buildings and their collider are two meshes, and only the collider is cooked ahead by a worker: the drawn ones
+        /// were cooked twice inside the tile's frame and thrown away. Where nothing is cooked ahead (a race's course, a
+        /// tile under a car) the ground and the roads were cooked twice as well. On: the collider is put together on an
+        /// object that is switched off (CityWorld.CookCollider) and cooks once at most. The same mesh, layer, options and
+        /// hits stand afterwards. PSX_COOKONCE=1 / 0, LAB "cookonce".</summary>
         public static bool CookOnce = Pick("PSX_COOKONCE", CookOnceStandard);
 
         /// <summary>THE TOWERS' ROOF LIGHTS READ A TILE ONCE. When a tile comes in, every tower on it looks for its roof

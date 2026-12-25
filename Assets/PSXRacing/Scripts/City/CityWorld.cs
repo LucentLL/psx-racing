@@ -348,10 +348,17 @@ namespace PSXRacing.City
         static void CookCollider(GameObject g, Mesh m)
         {
             cookClock.Restart();
+            // ONE COOK (perf3-1225, CityStandUp.CookOnce): Unity hands a new MeshCollider the mesh its object draws and
+            // cooks it at once, again when the options below are set, and again for a mesh of its own: a tile's DRAWN
+            // buildings were cooked twice in its stand-up frame and thrown away for the collider a worker had cooked
+            // ahead. An object switched off cooks nothing: it is switched on again with the mesh and the options it keeps.
+            bool once = CityStandUp.CookOnce && g.activeSelf;
+            if (once) g.SetActive(false);
             var mc = g.AddComponent<MeshCollider>();
             // city perf round 1: the options its mesh was cooked ahead with (CityMeshes.FastCook)
             if (CityMeshes.FastCook) mc.cookingOptions = CityMeshes.CookOptions;
             mc.sharedMesh = m;
+            if (once) g.SetActive(true);
             cookClock.Stop();
             cookTicks += cookClock.ElapsedTicks;
         }
@@ -1916,16 +1923,10 @@ namespace PSXRacing.City
                 // oriented boxes, and an L-shaped block's box reached into the
                 // street — an invisible wall across a lane, on the Solid layer.
                 var g = Child(root, "Buildings", SolidLayer);
+                Render(g, tm.buildings, tm.buildingSlots, matFor);
                 // (Uptown C: a landmark's crown and a stadium's stands are
                 // drawn but left out of the collider)
-                // THE COLLIDER GOES ON FIRST (perf3-1225): a MeshCollider added to an object whose MeshFilter
-                // already has a mesh takes that one by itself - and cooks the DRAWN buildings here, on the main
-                // thread, to drop them a line later for the collider mesh a worker had cooked ahead (CityStandUp).
-                var solid = tm.buildingCollider != null ? tm.buildingCollider : tm.buildings;
-                bool first = CityStandUp.CookOnce;
-                if (first) CookCollider(g, solid);
-                Render(g, tm.buildings, tm.buildingSlots, matFor);
-                if (!first) CookCollider(g, solid);
+                CookCollider(g, tm.buildingCollider != null ? tm.buildingCollider : tm.buildings);
                 meshes.Add(tm.buildings);
                 if (tm.buildingCollider != null) meshes.Add(tm.buildingCollider);
             }
