@@ -96,6 +96,20 @@ namespace PSXRacing.EditorTools
         }
     }
 
+    /// <summary>How busy the whole machine is, 0..100, since the last asking: a time measured on a full machine says little by itself.</summary>
+    static class MachineLoad
+    {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+        static long i0, k0, u0;
+        public static float Since()
+        {
+            if (!GetSystemTimes(out long i, out long k, out long u)) return -1f;
+            long all = k - k0 + (u - u0), idle = i - i0;      // (kernel time has the idle time in it)
+            i0 = i; k0 = k; u0 = u;
+            return all > 0 ? 100f * (all - idle) / all : -1f;
+        }
+    }
+
     /// <summary>What TrafficSystem.Wreck does to a car at its first real blow: gravity, and the box down to the tyres.</summary>
     public class CrashRealWreck : MonoBehaviour
     {
@@ -355,18 +369,27 @@ namespace PSXRacing.EditorTools
             CrashCost.Reset();
             frames.Clear();
             still = false;
+            MachineLoad.Since();
+            slowFrames.Clear();
             for (int i = 0; i < Mathf.RoundToInt(seconds * 60f); i++)
             {
-                double t0 = Time.realtimeSinceStartupAsDouble;
+                double t0 = Time.realtimeSinceStartupAsDouble, c0 = CrashCost.Cpu != null ? CrashCost.Cpu() : 0.0, r0 = CrashCost.Total;
+                int g0 = System.GC.CollectionCount(0);
+                float s0 = rb.linearVelocity.magnitude;
                 yield return null;
-                frames.Add((Time.realtimeSinceStartupAsDouble - t0) * 1000.0);
+                double ms = (Time.realtimeSinceStartupAsDouble - t0) * 1000.0;
+                frames.Add(ms);
+                if (ms > 14.0) slowFrames.Add((ms, $"frame {i}: {ms:0} ms by the clock, {(CrashCost.Cpu != null ? CrashCost.Cpu() - c0 : 0.0):0.0} of the main thread's own, {CrashCost.Total - r0:0.00} of it the crash's; garbage {System.GC.CollectionCount(0) - g0}; {s0:0.0} -> {rb.linearVelocity.magnitude:0.0} m/s"));
             }
+            load = MachineLoad.Since();
             still = true;
             rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero;
             if (orb != null) { orb.linearVelocity = Vector3.zero; orb.angularVelocity = Vector3.zero; }
             for (int i = 0; i < 40; i++) yield return null;
         }
         readonly List<double> frames = new List<double>();
+        readonly List<(double ms, string what)> slowFrames = new List<(double, string)>();      // (the long frames, and who had them)
+        float load;      // (the whole machine's, over the last run)
 
         static string Show(Incident i) =>
             (i.kind == DamageModel.KWheel ? "wheel " : "") + DamageModel.ZoneName(i.zone) + (i.corner >= 0 ? " " + DamageModel.CornerNames[i.corner] : i.side < 0 ? " L" : i.side > 0 ? " R" : "") +
@@ -487,24 +510,40 @@ namespace PSXRacing.EditorTools
             string id = x ? "nosex" : "nose";
             Vector3 eye = new Vector3(1.5f, 1.75f, 3.1f), at = new Vector3(0.05f, 0.85f, 1.35f), eye2 = new Vector3(-2.4f, 1.35f, 2.9f), at2 = new Vector3(-0.75f, 0.65f, 1.45f), eye3 = new Vector3(1.0f, 0.95f, 3.9f), at3 = new Vector3(0.45f, 0.55f, 1.7f);
             Block(P + F * 0.3f, R);
+            // (each speed several times: on a full machine one time says little, coordinator 12-25; 1 for a run that only wants pictures)
+            int times = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_CB_REPEAT"), out int r0) && r0 > 0 ? r0 : 5;
+            bool on = System.Environment.GetEnvironmentVariable("PSX_CB_ROW") != "off";      // (off: what a crash costs without any of this)
+            CrashShape.On = on;
+            var own = new List<double>(); var clock = new List<double>(); var frame = new List<double>(); var loads = new List<double>();
+            double Mid2(List<double> l) { var q = l.OrderBy(z => z).ToList(); return q[q.Count / 2]; }
+            string All(List<double> l, string f) => string.Join(" ", l.Select(z => z.ToString(f)));
             foreach (float mph in new[] { 20f, 30f, 45f })
+            for (int k = 1; k <= times; k++)
             {
+                if (k == 1) { own.Clear(); clock.Clear(); frame.Clear(); loads.Clear(); }
                 float v = mph * 0.44704f;
                 yield return Stand(P - F * 14f, F);
                 var cp = CarParts.Find(body.bodyFilter);
                 if (x) Check(cp == null || cp.Gone == 0 && cp.Hanging == 0, "every panel is on it");
-                if (mph == 20f) { Picture(id + "_0whole_hood", car.transform, eye, at, 36f, block); Picture(id + "_0whole_side", car.transform, eye2, at2, 30f, block); }
-                Say($"NOSE: the {body.Def.key} square into a concrete wall at {v:0.0} m/s ({mph:0} mph)");
+                if (mph == 20f && k == 1) { Picture(id + "_0whole_hood", car.transform, eye, at, 36f, block); Picture(id + "_0whole_side", car.transform, eye2, at2, 30f, block); }
+                Say($"NOSE: the {body.Def.key} square into a concrete wall at {v:0.0} m/s ({mph:0} mph), {k} of {times}, the row {(on ? "ON" : "OFF")}");
                 rb.linearVelocity = F * v;
                 yield return Run(2.0f, v, F);
-                Report(id + " " + mph, false);
+                if (on) Report(id + " " + mph, false);
                 var sorted = frames.OrderBy(q => q).ToList();
                 Say($"  frames: median {sorted[sorted.Count / 2]:0.0} ms, the three worst {string.Join(", ", sorted.AsEnumerable().Reverse().Take(3).Select(q => q.ToString("0.0")))} ms");
-                Check(CrashCost.WorstCpu < 2.0, $"{id} {mph:0}: no frame gives 2 ms of the main thread's own time to the crash: {CrashCost.WorstCpu:0.00} ms");
+                foreach (var z in slowFrames.OrderByDescending(z => z.ms).Take(4).OrderBy(z => z.what.Length)) Say("    long: " + z.what);
+                Say($"  the crash's worst frame {CrashCost.WorstCpu:0.00} ms of its own, {CrashCost.Waited:0.00} ms standing for a worker; the machine {load:0} % busy");
+                own.Add(CrashCost.WorstCpu); clock.Add(CrashCost.Worst); frame.Add(sorted[sorted.Count - 1]); loads.Add(load);
+                if (k < times) continue;
+                Say($"  {id} {mph:0} mph, {times} crashes, medians: {Mid2(own):0.00} ms own time in the crash's worst frame ({All(own, "0.00")}), {Mid2(clock):0.00} by the clock ({All(clock, "0.00")}); the longest whole frame {Mid2(frame):0} ms ({All(frame, "0")}); the machine {Mid2(loads):0} % busy ({All(loads, "0")})");
+                if (on) Check(Mid2(own) < 2.0, $"{id} {mph:0}: the crash takes less than 2 ms of the main thread's own time in its worst frame, median of {times}: {Mid2(own):0.00} ms");
+                if (!on) continue;
                 for (int i = 0; i < 30; i++) yield return null;
                 string to = id + "_" + mph;
                 Picture(to + "_hood", car.transform, eye, at, 36f, block); Picture(to + "_side", car.transform, eye2, at2, 30f, block); Picture(to + "_front", car.transform, eye3, at3, 32f, block);
             }
+            CrashShape.On = true;
             Clear();
             if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
         }

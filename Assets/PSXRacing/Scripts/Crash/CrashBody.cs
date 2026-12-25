@@ -179,10 +179,16 @@ namespace PSXRacing
             var c = restOf.Count > 0 ? f.GetComponent<CrashBody>() : null;
             if (c != null && c.showing && c.wantAny && to.isReadable)
             {
-                c.Await();
-                c.job = 0; c.stage = 0;
-                c.rest = to; c.src = null; c.doneSig = 0; c.def = def; c.enabled = true;
-                if (now) c.Finish(true); else c.Step();
+                // (a shape under way for the other body is not waited for: the pop-up lamps of a car go down in the middle of
+                // its crash, and that stopped the picture for 35 ms. Without a source it is dropped when it is done, Hand.)
+                if (c.job != 1) { c.job = 0; c.stage = 0; }
+                CrashCost.In("another body");
+                try
+                {
+                    c.rest = to; c.src = null; c.doneSig = 0; c.def = def; c.enabled = true;
+                    if (now) c.Finish(true); else c.Step();
+                }
+                finally { CrashCost.Out(); }
                 return;
             }
             f.sharedMesh = to;
@@ -529,8 +535,7 @@ namespace PSXRacing
 
         void OnDestroy()
         {
-            Await();
-            job = 0;
+            // (a worker still at it is not waited for: it has arrays only, and nobody reads them any more)
             Drop();
         }
 
