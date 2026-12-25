@@ -50,9 +50,9 @@ namespace PSXRacing.LifeSim
             // Asked on every page: it also puts today's name on the number of whoever stands next on the list. Somebody whose
             // number goes with the deal, like the buyer of a car just sold, still says his last words.
             bool known = p != null && Places.IsKnown(S, p);
-            if (p == null || !known && (talk == null || talk.place != p) || !p.HasPhone) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
+            if (p == null || !known && (talk == null || talk.place != p) || !p.HasPhone && talk == null) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
             var rows = new List<TalkRow>();
-            if (PhoneTalk.Has(p))
+            if (PhoneTalk.Has(p) || talk != null && talk.call != null && talk.place == p)
             {
                 if (talk == null || talk.place != p || talk.s != S) { talk = PhoneTalk.Call(S, p); LifeSimManager.Save(); }
                 foreach (var a in talk.Answers())

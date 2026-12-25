@@ -40,6 +40,8 @@ namespace PSXRacing.LifeSim
     public sealed class Talk
     {
         public LifeState s;
+        /// <summary>The call this is said on (what it is about, and what comes of it), or null for a talk without a phone line.</summary>
+        public PhoneCall call;
         public Place place;
         public OwnedCar car;
         /// <summary>The block the call is made in: a call does not outlive it.</summary>
@@ -605,6 +607,7 @@ namespace PSXRacing.LifeSim
             nodes = new Dictionary<string, TalkNode>();
             void N(TalkNode n) => nodes[n.id] = n;
             BuildMore(N);
+            BuildMatters(N);
 
             var never = new TalkAnswer { key = "never", go = t => null, spare = 1 };
             var other = new TalkAnswer { key = "other", spare = 4, when = t => Other(t) != null, go = t => { t.car = Other(t); return StartNode(t); } };
