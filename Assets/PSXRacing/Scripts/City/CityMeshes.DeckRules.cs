@@ -256,6 +256,8 @@ namespace PSXRacing.City
         //  deck changed from new concrete to old across the gore. Every edge of one structure
         //  (edges on structure at a node they share) wears the age of the structure's first edge.
         // ------------------------------------------------------------------
+        /// <summary>PSX_CITY_DECKONE=1: every edge of a structure wears one concrete, its first edge too (OFF until seen).</summary>
+        public static bool DeckOneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKONE") == "1";
         static CityMap deckAgeMap; static sbyte[] deckAge;   // 0: its own age, 1: new, 2: old
         static readonly object deckAgeLock = new object();
 
@@ -299,7 +301,10 @@ namespace PSXRacing.City
                             int r = Root(i);
                             if (r == i) continue;
                             var x = map.edges[r];
-                            age[i] = (sbyte)(IsFresh(x.hasAgeSeed ? x.ageSeed : x.pts[0]) ? 1 : 2);
+                            age[i] = (sbyte)(IsFresh(DeckOneOn ? AgeSeedOf(x) : x.hasAgeSeed ? x.ageSeed : x.pts[0]) ? 1 : 2);
+                            // (MEDIANS-144) ...and the first edge itself: it kept its own age, which LINEFIX reads from another seed (AgeSeedOf) and a junction beside
+                            // the bridge may set anew: one carriageway tan, the other near white (North Sharon Amity Road, North Graham Street, Remount Road)
+                            if (DeckOneOn) age[r] = age[i];
                         }
                         deckAge = age; deckAgeMap = map;
                     }

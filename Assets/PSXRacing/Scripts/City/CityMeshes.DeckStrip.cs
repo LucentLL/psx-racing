@@ -88,9 +88,11 @@ namespace PSXRacing.City
                     if (Mathf.Abs(reach - (dir > 0 ? X.length : 0f)) > 0.05f) continue;
                     int node = dir > 0 ? X.b : X.a; var N = MitredNext(map, t, X, node); if (N == null) continue;
                     bool at0 = N.a == node; float n0 = at0 ? 0f : N.length; int nd = at0 ? 1 : -1, ns = (at0 ? 1 : -1) == dir ? r.side : -r.side;
-                    float nr = StripReach(map, t, null, N, ns, across, n0, nd, DeckStripMaxM - went); if (Mathf.Abs(nr - n0) < 0.5f) continue;
+                    float nr = StripReach(map, t, null, N, ns, across, n0, nd, DeckStripMaxM - went); bool sk = false;
+                    if (DeckJointOn && r.median == DeckPairs.Median.Raised) { float on = StripReach(map, t, null, N, ns, across, nr, nd, DjSkewM, true); if (Mathf.Abs(on - nr) > 0.3f) { nr = on; sk = true; } }   // (MEDIANS-144) this deck ends at the node, the one across goes on
+                    if (Mathf.Abs(nr - n0) < 0.5f) continue;
                     float a = Mathf.Min(n0, nr), b = Mathf.Max(n0, nr);
-                    var rn = new UnionRun { edge = N.index, nb = r.nb, side = ns, s0 = a, s1 = b, median = r.median, owner = true, pair = r.pair, approach = true, across = across };
+                    var rn = new UnionRun { edge = N.index, nb = r.nb, side = ns, s0 = a, s1 = b, median = r.median, owner = true, pair = r.pair, approach = true, across = across, skew = sk };
                     AddRun(t, rn); add.Add((rn, N, ns, across, a, b)); deckStripEnds++; deckStripM += b - a;
                 }
             // the edges across stand down beside the new slab

@@ -644,7 +644,7 @@ namespace PSXRacing.City
                     for (int dj = -1; dj <= 1; dj += 2)
                         for (int j = i + dj; j >= 0 && j < n && Mathf.Abs(j - i) <= 14 && st[j] == MsIsland; j += dj) { float k = MsSlope * Mathf.Abs(j - i); R.eA[i] = Mathf.Max(R.eA[i], InA(j) - k); R.eB[i] = Mathf.Min(R.eB[i], InB(j) + k); }
                 }
-                for (int i = 0; i < n; i++) if (st[i] == MsIsland && R.eB[i] - R.eA[i] < ((Has(i) && R.pk[i] == MpConcrete) || (R.seam != null && R.seam[i]) ? MpMinM - 0.01f : MsMinM)) st[i] = MsOpen;
+                for (int i = 0; i < n; i++) if (st[i] == MsIsland && R.eB[i] - R.eA[i] < ((Has(i) && R.pk[i] == MpConcrete) || (R.seam != null && R.seam[i]) || DjNear(R, i) ? MpMinM - 0.01f : MsMinM)) st[i] = MsOpen;
                 for (int i = 0; i < n;)
                 {
                     if (st[i] != MsIsland) { i++; continue; } int a = i; while (i < n && st[i] == MsIsland) i++; int b = i - 1;
@@ -830,9 +830,10 @@ namespace PSXRacing.City
                 if (!need) continue; MsOpenM += R.S[i + 1] - R.S[i];
                 int sf = R.fan[i] >= 0 ? -1 - R.fan[i] : R.fan[i + 1] >= 0 ? -1 - R.fan[i + 1] : R.st[i] == MsOpen ? R.own[i] : R.e[i]; if (sheetFor != sf || sf >= 0 || MouthPlanOn) { sheetFor = sf; var ow = map.edges[R.e[i]]; bool seam = sf < 0 && MouthPlanOn && SpSeamAt(map, trims, ow, out _);   // (the strip changes its asphalt where the road beside it does: under the stop bar)
                     sheet = buckets[(int)SlotOf(JunctionProfile, seam ? MsSeamSurf(map, trims, R, i, FanSurface(map, trims, -1 - sf)) : sf < 0 ? FanSurface(map, trims, -1 - sf) : (sf != R.e[i] ? SurfaceOf(map.edges[sf], false) : SpSurfaceAt(map, trims, map.edges[sf], R.e[i] == R.e[i + 1] ? 0.5f * (R.s[i] + R.s[i + 1]) : R.s[i])))]; }
-                float dA = Mathf.Min(R.ra[i], R.ra[i + 1]) - 0.3f, dB = Mathf.Max(R.rb[i], R.rb[i + 1]) + 0.3f; Vector3 v0 = R.V(i, R.inner == 1 ? R.ra[i] : dA, -MsDrop), v1 = R.V(i, R.inner == 2 ? R.rb[i] : dB, -MsDrop), v2 = R.V(i + 1, R.inner == 2 ? R.rb[i + 1] : dB, -MsDrop), v3 = R.V(i + 1, R.inner == 1 ? R.ra[i + 1] : dA, -MsDrop);
+                float dA = Mathf.Min(R.ra[i], R.ra[i + 1]) - 0.3f, dB = Mathf.Max(R.rb[i], R.rb[i + 1]) + 0.3f; if (DeckJointOn) { if (DjOnDeck(map, R.e, R.s, i)) dA += 0.3f; if (DjOnDeck(map, R.tw, R.ts, i)) dB -= 0.3f; } Vector3 v0 = R.V(i, R.inner == 1 ? R.ra[i] : dA, -MsDrop), v1 = R.V(i, R.inner == 2 ? R.rb[i] : dB, -MsDrop), v2 = R.V(i + 1, R.inner == 2 ? R.rb[i + 1] : dB, -MsDrop), v3 = R.V(i + 1, R.inner == 1 ? R.ra[i + 1] : dA, -MsDrop);
                 MsSheet(sheet, o, v0, v1, v2, R.S[i], R.S[i + 1]); MsSheet(sheet, o, v0, v2, v3, R.S[i], R.S[i + 1]);
             }
+            DjFloor(R, sheet, o, min, max);
             // the solid
             foreach (var (a, b, r0, r1) in from)
             {

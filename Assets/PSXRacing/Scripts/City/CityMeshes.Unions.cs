@@ -1565,7 +1565,7 @@ namespace PSXRacing.City
             // flush strip: no isolated block between two roads
             bool solid = UnionDrawsSolid(run);
             var shape = solid && !(deck && DeckListed(e, run, deckBare)) ? run.median : DeckPairs.Median.Flush;
-            bool isle = (deck || run.skew) && shape == DeckPairs.Median.Raised && DeckMedianOn;
+            bool isle = (deck || run.skew || DjAtDeck(map, e, run, A.s, B.s)) && shape == DeckPairs.Median.Raised && DeckMedianOn;
             for (int k = 0; k < pieces; k++)
             {
                 if (!uOk[k] || !uOk[k + 1]) continue;

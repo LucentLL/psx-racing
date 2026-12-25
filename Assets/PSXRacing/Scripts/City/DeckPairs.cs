@@ -478,6 +478,7 @@ namespace PSXRacing.City
         static Median MedianOf(Pair pr, CityMap.Edge A, CityMap.Edge B)
         {
             if (!pr.union) return Median.None;
+            if (pr.kind == Kind.Dual && CityMeshes.DeckKerbByPhoto(A)) return Median.Raised;   // (MEDIANS-144)
             if (pr.gap < 1.2f) return Median.Flush;
             bool fwy = pr.cls >= 4 || pr.kind == Kind.RampMainline || pr.kind == Kind.RampRamp;
             if (fwy || Mathf.Max(A.speedKmh, B.speedKmh) > 80) return Median.Barrier;

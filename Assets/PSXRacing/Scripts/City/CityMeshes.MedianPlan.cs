@@ -93,6 +93,7 @@ namespace PSXRacing.City
                 byte pk = R.pk[i]; if (pk != MpConcrete && pk != MpPlanted) continue; int r = 0; while (r < 4 && i - r - 1 >= 0 && i + r + 1 < n && R.pk[i - r - 1] == pk && R.pk[i + r + 1] == pk) r++;
                 float sa = 0f, sb = 0f; for (int j = i - r; j <= i + r; j++) { sa += ua[j]; sb += ub[j]; } R.pa[i] = Mathf.Max(R.ra[i], sa / (2 * r + 1)); R.pb[i] = Mathf.Min(R.rb[i], sb / (2 * r + 1));
             }
+            DjWiden(R);
             // (where the halves part and the strip goes on as wide land, the island opens out to it: a 2 m island stood in front of a 14 m block of grass with a square end)
             if (MouthPlanOn) for (int i = 0; i < n; i++)
             {
