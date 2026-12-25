@@ -152,7 +152,7 @@ namespace PSXRacing.City
         /// </summary>
         static bool YcHalfOpen(CityMap map, int n, CityMap.Edge T, CityMap.Edge L, CityMap.Edge H)
         {
-            if (!LineModel.HalfOpenOn || n == 7605 || !YcDrawn(T) || !YcDrawn(L) || !YcDrawn(H) || T.oneway || (L.a == n) == (H.a == n)) return false; Vector2 c = -OutDir(T, n); if (Vector2.Dot(c, OutDir(L, n)) < 0.5f || Vector2.Dot(c, OutDir(H, n)) < 0.5f) return false;
+            if (!LineModel.HalfOpenOn || n == 7605 || YcPlanless(map) || !YcDrawn(T) || !YcDrawn(L) || !YcDrawn(H) || T.oneway || (L.a == n) == (H.a == n)) return false; Vector2 c = -OutDir(T, n); if (Vector2.Dot(c, OutDir(L, n)) < 0.5f || Vector2.Dot(c, OutDir(H, n)) < 0.5f) return false;
             float sT = T.a == n ? 0.1f : T.length - 0.1f; var nT = LineModel.LineNormal(T, sT); var kt = LineModel.LayoutOf(T).kind; var ys = new List<(int k, Vector2 p)>(4); LineModel.LinesAt(T, sT, ycTmp); foreach (var l in ycTmp) if (kt[l.k] == LineModel.KYellow) ys.Add((l.k, T.PointAt(sT) + nT * l.lat)); if (ys.Count == 0) return false;
             var half = new[] { H, L }; var run = new YcRun[2]; var kT = new int[2]; float worst = 0f; Vector2 Side(CityMap.Edge x) => x.a == n ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x);
             void Say(string res, string how = "") => YcTell?.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}\t{1:0.0}\t{2:0.0}\topens: {3}\t{4}\t{5}", n, map.nodes[n].x, map.nodes[n].y, res, how, T.name));
