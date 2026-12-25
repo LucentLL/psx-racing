@@ -86,7 +86,7 @@ namespace PSXRacing.EditorTools
             }
             Check(LaunchModel.Grip(0f, 5f) == 0f && LaunchModel.Grip(LaunchModel.PeakSlip, 0f) > LaunchModel.Grip(6f, 0f), "a tire holds most at a little slip, less when it spins");
             Check(Mathf.Abs(LaunchModel.Grip(6f, 40f) - 1f) < 1e-4f, "and at speed it is the driving model's own circle");
-            Check(LaunchGrid.Reaction(1f) < LaunchGrid.Reaction(0f) && LaunchGrid.RevError(1f) < LaunchGrid.RevError(0f) && LaunchGrid.Reaction(1f) >= 0.05f,
+            Check(LaunchGrid.Reaction(1f) < LaunchGrid.Reaction(0f) && LaunchGrid.RevError(1f) < LaunchGrid.RevError(0f) && LaunchGrid.Reaction(1f) > 0f,
                   "a better driver sees GO sooner and sits nearer his best revs");
         }
 

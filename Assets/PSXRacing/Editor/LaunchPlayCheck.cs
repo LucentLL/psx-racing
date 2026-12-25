@@ -138,6 +138,7 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 20; i++) yield return new WaitForFixedUpdate();
             var from = new Dictionary<CarController, Vector3>();
             foreach (var c in field) from[c] = c.transform.position;
+            var face = new Dictionary<CarController, Vector3>(); foreach (var c in field) face[c] = c.transform.forward;
             float t0 = Time.time, staged = -1f, moved = 0f, slipMax = 0f, revMax = 0f, holdLo = 1e9f, holdHi = 0f, brakeRev = 0f;
             bool reverse = false, entered = false, bannerSeen = false, seenHi = false; string mover = "-";
             var seen = new Queue<float>(); bool key = false; float sw = 0f; int marks = 0;
@@ -171,7 +172,7 @@ namespace PSXRacing.EditorTools
                 else Keys(Key.W);
                 foreach (var c in field)
                 {
-                    float d = Vector3.Distance(from[c], c.transform.position);
+                    float d = Mathf.Abs(Vector3.Dot(c.transform.position - from[c], face[c]));   // along the road: the springs may work
                     if (d > moved) { moved = d; mover = c.name; }
                     reverse |= c.currentGear < 1;
                 }

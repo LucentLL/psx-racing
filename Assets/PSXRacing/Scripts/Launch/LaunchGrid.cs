@@ -184,7 +184,7 @@ namespace PSXRacing
         /// <summary>How far off the best revs a driver of this skill leaves, as a share of the redline (one side or the other),
         /// and how long after GO.</summary>
         public static float RevError(float skill01) => Mathf.Lerp(0.26f, 0.05f, skill01);
-        public static float Reaction(float skill01) => Mathf.Lerp(0.34f, 0.10f, skill01);
+        public static float Reaction(float skill01) => Mathf.Lerp(0.10f, 0.02f, skill01);   // short: the driver behind him has two meters
 
         static R For(AIDriver ai, CarController car)
         {
@@ -192,7 +192,7 @@ namespace PSXRacing
             r = new R { dice = new System.Random(unchecked((rivals.Count + 1) * 7919 ^ (int)(Time.realtimeSinceStartup * 1000f))) };
             r.skill = Mathf.InverseLerp(0.8f, 1.05f, ai.skill);
             r.error = r.Roll(-1f, 1f) * RevError(r.skill);
-            r.react = Reaction(r.skill) + r.Roll(0f, 0.10f);
+            r.react = Reaction(r.skill) + r.Roll(0f, 0.04f);
             r.settle = r.Roll(1.1f, 2.6f);
             // a burnout now and then: rear drives mostly, all wheel drives never
             float share = car.frontDriveShare;
