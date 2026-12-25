@@ -614,7 +614,8 @@ namespace PSXRacing.EditorTools
 
         /// <summary>What a view costs in several ways, each against the first, in turns of twenty frames (the first three after a change left out).
         /// PSX_UP_COSTWAYS, "none,long,on": none = the plain shader, the look off (what everyone has without the look: ALWAYS the first);
-        /// long = the look's shader worn with the look off; on = the look; a:Hidden/Name, b:Hidden/Name = as on, as long, with another shader file.
+        /// long = the look's shader worn with the look off; on = the look; a:Hidden/Name, b:Hidden/Name = as on, as long, with another shader file;
+        /// c:Hidden/Name = as none, every wall of the city with another shader file (PSX/Lit of an older build).
         /// PSX_UP_COSTSIZE, "3840x2160,480x270": what is left at the small size is not the pixels but the corners and the processor.
         /// PSX_UP_ROUNDS frames a way, PSX_UP_COSTRUNS times over. Two clocks: from the last command to the finished picture (the card's part, with
         /// the render thread's in it: an edit-mode call has no GPU timer), and the whole frame. With <paramref name="pic"/> a picture of each way.</summary>
@@ -626,13 +627,14 @@ namespace PSXRacing.EditorTools
             var sizes = Env("COSTSIZE", "2572x1447").Split(',').Select(z => z.Split('x')).Select(q => (w: int.Parse(q[0], I), h: int.Parse(q[1], I))).ToArray();
             var lit = Shader.Find("PSX/Lit"); var text = new System.Text.StringBuilder(); var w = new System.Diagnostics.Stopwatch();
             foreach (var way in ways) if (way.Contains(':') && Shader.Find(way.Substring(2)) == null) return $"COST {what}: no shader {way}\n";
+            var walls = Resources.FindObjectsOfTypeAll<Material>().Where(m => m.shader == lit && m.IsKeywordEnabled("PSX_FACADE") && !m.IsKeywordEnabled(UptownWear.Keyword)).ToArray();
+            void Put(IEnumerable<Material> on, Shader sh) { foreach (var m in on) if (m != null && m.shader != sh) { int q = m.renderQueue; m.shader = sh; m.renderQueue = q; } }
             void Use(string way)
             {
-                bool other = way.Contains(':'), off = way == "long" || way.StartsWith("b:"); var sh = other ? Shader.Find(way.Substring(2)) : lit;
-                foreach (var m in UptownWear.Copies) if (m != null && m.shader != sh) { int q = m.renderQueue; m.shader = sh; m.renderQueue = q; }
-                UptownFacades.Look = way != "none"; UpLook();
+                bool other = way.Contains(':'), all = way.StartsWith("c:"), off = way == "long" || way.StartsWith("b:"), none = way == "none" || all; var sh = other ? Shader.Find(way.Substring(2)) : lit;
+                Put(walls, all ? sh : lit); UptownFacades.Look = !none; UpLook(); Put(UptownWear.Copies, all ? lit : sh);
                 if (off) { Shader.SetGlobalFloat("_UptownOn", 0f); Shader.SetGlobalFloat("_UptownLamps", 0f); }
-                else if (way != "none") { Shader.SetGlobalFloat("_UptownOn", 2f); Shader.SetGlobalFloat("_UptownLamps", 1f); }
+                else if (!none) { Shader.SetGlobalFloat("_UptownOn", 2f); Shader.SetGlobalFloat("_UptownLamps", 1f); }
                 StreetLights.Push(cam.transform.position, cam.transform.forward);
             }
             var rts = sizes.Select(z => { var rt = new RenderTexture(z.w, z.h, 32, RenderTextureFormat.ARGB32); rt.Create(); return rt; }).ToArray(); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
