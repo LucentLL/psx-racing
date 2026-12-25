@@ -204,6 +204,104 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
+        /// <summary>A FEW BLOCKS WITHOUT THE CITY: the tiles out of files (RunUptownTiles, built offline: PSX_UP_TILES = the new ones,
+        /// PSX_UP_OLDTILES = those before), the map only parsed - no heights solved, no skyline, trees, signs or signals. For walls, bases
+        /// and lamps, not for a whole street view. PSX_UP_SPOTS, HOURS, STATES, TAG, COSTAT, ROUNDS as above; EXTRA is not read.</summary>
+        public static void RunUptownSmall()
+        {
+            var I = CultureInfo.InvariantCulture; int code = 0; var log = new StringBuilder(); var clock = System.Diagnostics.Stopwatch.StartNew();
+            string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable("PSX_UP_" + k); return string.IsNullOrEmpty(v) ? d : v; }
+            string root = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots"), dir = Path.Combine(root, "uptown"), tag = Env("TAG", "s");
+            Directory.CreateDirectory(dir); Directory.CreateDirectory(Path.Combine(root, "bldg"));
+            void Save() => File.WriteAllText(Path.Combine(dir, $"log_{tag}.txt"), log.ToString());
+            void Say(string t) { log.Append($"{clock.Elapsed.TotalSeconds:0} s: {t}\n"); Save(); }
+            const System.Reflection.BindingFlags NP = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance;
+            try
+            {
+                // the map as far as its footprints and road lines, and no further
+                CityMap map = null; System.Action<CityMap, string> stage = (m, what) => { if (what == "parsed") map = m; };
+                CityHeights.Stage += stage;
+                try { while (map == null && !CityMap.Step()) { } }
+                finally { CityHeights.Stage -= stage; }
+                if (map == null) throw new System.Exception("the map did not parse");
+                typeof(CityMap).GetField("loading", NP).SetValue(null, null); typeof(CityMap).GetField("loaded", NP).SetValue(null, map);
+                Say($"map parsed, {map.footprints.Length} footprints, no heights");
+
+                UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/Charlotte.unity");
+                var cam = GameObject.Find("PSXCamera").GetComponent<Camera>(); var player = GameObject.Find("RX-7 Player");
+                foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude)) c.enabled = false;
+                foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                foreach (var c in player.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                foreach (var cv in Object.FindObjectsByType<CockpitView>(FindObjectsInactive.Exclude)) cv.PreviewShow(false);
+                var output = Object.FindAnyObjectByType<PSXCameraOutput>(); if (output != null) output.height = TexShotHeight;
+                TexturePrefs.Enhanced = true; hmTreesHidden = true;
+                var world = Object.FindAnyObjectByType<CityWorld>(); var sun = NightLookShots.FindSun();
+                typeof(CityWorld).GetMethod("OnEnable", NP).Invoke(world, null);
+                CarLights.OccAsync = false; CarLights.ToolOccSnap = true; StreetLights.N4ToolEdit = true; cam.farClipPlane = Mathf.Max(cam.farClipPlane, 1500f);
+                CityPropKit.Prime(); UptownFacades.Look = true; UptownFacades.Sync();
+                Say($"scene open; tier {UptownFacades.Tier} on {SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}; HD wanted {TextureHD.Want}");
+                if (UptownFacades.Tier != 2) throw new System.Exception("the HD wall arrays are not on (kit staged? PSX_HD=1?)");
+
+                // the places: a road and a side of it, the eye over the road surface that stands there
+                var places = new List<(string id, Vector2 at, string road, bool east, float yaw, float up, float fov)>();
+                var from = LL(35.22235, -80.85016); var to = LL(35.22862, -80.84100);
+                for (int i = 0; i < 9; i++)
+                {
+                    var at = Vector2.Lerp(from, to, 0.015f + 0.97f * i / 8f); places.Add(("drive" + i, at, "Tryon", true, 0f, 0.09f, 62f));
+                    if (i % 2 == 1) { places.Add(("block" + i + "l", at, "Tryon", true, -54f, 0.16f, 62f)); places.Add(("block" + i + "r", at, "Tryon", true, 54f, 0.16f, 62f)); }
+                }
+                void Ph(string id, double la, double lo, string road, float up) => places.Add((id, LL(la, lo), road, false, 0f, up, 50f));
+                Ph("ph03", 35.217904, -80.842297, "Brooklyn Village", 0f); Ph("ph06", 35.219688, -80.844254, "Brooklyn Village", 0f); Ph("ph10", 35.221104, -80.845834, "Brooklyn Village", 0f);
+                Ph("ph12", 35.221797, -80.846609, "Brooklyn Village", 0f); Ph("ph17", 35.223352, -80.848370, "Brooklyn Village", 0f);
+                Ph("phn1", 35.2252, -80.8466, "Tryon", 0.18f); Ph("phn3", 35.2274, -80.8427, "Tryon", 0.10f);
+                string[] only = Env("SPOTS", "").Split(',').Where(x => x.Length > 0).ToArray(), hours = Env("HOURS", "noon,night").Split(',');
+                if (only.Length > 0) places.RemoveAll(x => !only.Contains(x.id));
+
+                void At(int hour)
+                {
+                    RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = (int)Weather.Clear; TimeOfDay.Apply(hour, sun);
+                    var g = Object.FindAnyObjectByType<PSXGlobals>(); if (g != null) g.Apply();
+                    NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UptownFacades.Sync();
+                }
+                foreach (var state in Env("STATES", "new,old").Split(','))
+                {
+                    string folder = Env(state == "old" ? "OLDTILES" : "TILES", ""); if (!Directory.Exists(folder)) throw new System.Exception("no tiles: " + folder);
+                    world.DropFiles(); int stood = 0;
+                    foreach (var f in Directory.GetFiles(folder, "t*_*.bin"))
+                    {
+                        var xz = Path.GetFileNameWithoutExtension(f).Substring(1).Split('_'); int x = int.Parse(xz[0], I), z = int.Parse(xz[1], I);
+                        var d = CityTileCache.Read(folder, x, z, false); if (d == null || d.error != null) throw new System.Exception($"tile {x},{z}: {(d == null ? "not there" : d.error)}");
+                        world.StandFile(x, z, CityTileCache.Apply(d)); stood++;
+                    }
+                    Physics.SyncTransforms(); UptownFacades.Look = state == "new"; UptownFacades.Sync(); Say($"{state}: {stood} tiles stood up from {folder}");
+                    foreach (var s in places)
+                    {
+                        if (s.id.StartsWith("ph") && state == "old") continue;
+                        if (!Snap(map, s.at, s.road, out var e, out float arc, out bool named) || !named) { Say(s.id + ": no " + s.road); continue; }
+                        var p = e.PointAt(arc); var t = e.TangentAt(arc).normalized; if (t.x >= 0f != s.east) t = -t;
+                        var q = p + new Vector2(t.y, -t.x) * 4f; var hits = Physics.RaycastAll(new Vector3(q.x, 400f, q.y), Vector3.down, 600f);
+                        if (hits.Length == 0) { Say(s.id + ": no ground under it"); continue; }
+                        float low = hits.Min(h => h.point.y), y = hits.Where(h => h.point.y < low + 0.8f).Max(h => h.point.y);
+                        var eye = new Vector3(q.x, y + 1.25f, q.y); var fwd = Quaternion.AngleAxis(s.yaw, Vector3.up) * new Vector3(t.x, 0f, t.y); var rot = Quaternion.LookRotation(fwd + Vector3.up * s.up);
+                        foreach (var h in hours)
+                        {
+                            if (s.id.StartsWith("ph") && (h == "noon") == s.id.StartsWith("phn")) continue;
+                            cam.fieldOfView = s.fov; cam.transform.SetPositionAndRotation(eye, rot); int hour = HourOf(h); At(hour);
+                            if (TimeOfDay.At(hour).lightsOn) StreetLights.N4PrepareNow(true, false);
+                            StreetLights.Push(eye, rot * Vector3.forward); CarLights.PushGlobals();
+                            HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", eye, rot, log); Save();
+                            if (Env("COSTAT", "").Split(',').Contains(s.id)) { log.Append(UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees")); UptownFacades.Look = state == "new"; UptownFacades.Sync(); }
+                        }
+                        Say(string.Format(I, "{0} {1}: eye ({2:0.0}, {3:0.0}, {4:0.0})", s.id, state, eye.x, eye.y, eye.z));
+                    }
+                }
+                Say("UPTOWN OK");
+            }
+            catch (System.Exception ex) { log.Append("UPTOWN FAILED " + ex + "\n"); Debug.LogException(ex); code = 1; }
+            finally { RaceHandoff.WeatherOverride = -1; hmTreesHidden = false; Save(); Debug.Log("[Uptown]\n" + log); }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
         /// <summary>One view at the owner's window, the look off, off again and on in turn, a pixel read back each time (as the decks' price).</summary>
         static string UpCost(Camera cam, int rounds, string what)
         {

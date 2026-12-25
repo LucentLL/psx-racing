@@ -1679,22 +1679,7 @@ namespace PSXRacing.City
             // tiles up without play) AddComponent runs no Awake at all. It
             // registers every head with StreetLights and builds the halos;
             // dropping the tile destroys it, which takes both back.
-            if (tm.lamps.Count > 0 || tm.mastHeads.Count > 0)
-            {
-                int nl = tm.lamps.Count;
-                var heads = new Vector3[nl + tm.mastHeads.Count];
-                var gains = new float[heads.Length];
-                var mercs = new bool[heads.Length];
-                for (int i = 0; i < nl; i++) { heads[i] = tm.origin + tm.lamps[i].head; gains[i] = LampGain(tm.lamps[i]); mercs[i] = tm.lamps[i].mercury; }
-                // the bridges pass: a high mast's ring of sodium floods
-                for (int i = 0; i < tm.mastHeads.Count; i++) { heads[nl + i] = tm.origin + tm.mastHeads[i]; gains[nl + i] = MastLightGain; }
-                var lights = new GameObject("LampLights");
-                lights.transform.SetParent(root.transform, false);
-                var glow = lights.AddComponent<NightGlow>();
-                glow.cityField = true;
-                glow.lanterns = WallLanterns(tm);
-                glow.Init(heads, gains, mercs);
-            }
+            LightTile(root, tm);
 
             int colliders = root.GetComponentsInChildren<Collider>(true).Length;
             // city-popin: every renderer of the tile reads its fade (its
@@ -1723,6 +1708,41 @@ namespace PSXRacing.City
             if (recentBuilds.Count > 256) recentBuilds.RemoveAt(0);
             TileBuilt?.Invoke(timing);
         }
+
+        /// <summary>A tile's street lamps lit: the night's glow over <paramref name="tm"/>'s heads, under a child of its own.</summary>
+        static void LightTile(GameObject root, CityMeshes.TileMeshes tm)
+        {
+            if (tm.lamps.Count > 0 || tm.mastHeads.Count > 0)
+            {
+                int nl = tm.lamps.Count;
+                var heads = new Vector3[nl + tm.mastHeads.Count];
+                var gains = new float[heads.Length];
+                var mercs = new bool[heads.Length];
+                for (int i = 0; i < nl; i++) { heads[i] = tm.origin + tm.lamps[i].head; gains[i] = LampGain(tm.lamps[i]); mercs[i] = tm.lamps[i].mercury; }
+                // the bridges pass: a high mast's ring of sodium floods
+                for (int i = 0; i < tm.mastHeads.Count; i++) { heads[nl + i] = tm.origin + tm.mastHeads[i]; gains[nl + i] = MastLightGain; }
+                var lights = new GameObject("LampLights");
+                lights.transform.SetParent(root.transform, false);
+                var glow = lights.AddComponent<NightGlow>();
+                glow.cityField = true;
+                glow.lanterns = WallLanterns(tm);
+                glow.Init(heads, gains, mercs);
+            }
+        }
+
+#if UNITY_EDITOR
+        /// <summary>(uptown-1224) Tools, edit mode: a tile out of a FILE stood up with no city behind it - no map solved, no trees, signs or
+        /// lots' models - for a picture of a few blocks in minutes. The same meshes, colliders, materials and lamps as in play.</summary>
+        public void StandFile(int tx, int tz, CityMeshes.TileMeshes tm)
+        {
+            long key = Key(tx, tz); if (live.ContainsKey(key)) return;
+            var root = new GameObject($"Tile_{tx}_{tz}"); root.transform.SetParent(transform, false); root.transform.position = tm.origin;
+            var meshes = Attach(root, tm, MatFor); CityPropKit.Attach(root, tm.props, SolidLayer); LightTile(root, tm);
+            live[key] = new Tile { go = root, meshes = meshes }; SunShadows.Register(root);
+        }
+        /// <summary>Its other half: every tile of <see cref="StandFile"/> away.</summary>
+        public void DropFiles() { foreach (var t in live.Values) { Kill(t.go); foreach (var m in t.meshes) Kill(m); } live.Clear(); }
+#endif
 
         /// <summary>
         /// Stand a built tile up under a root: renderers AND colliders, the
