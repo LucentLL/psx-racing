@@ -11,7 +11,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class LineModel
     {
-        public static bool SplitTaperOn = Part143("PSX_CITY_SPLITTAPER", true);
+        public static bool SplitTaperOn = Part143("PSX_CITY_SPLITTAPER", false);
         /// <summary>The audit's list (node, x, z, half, corner before, after, metres before the node, past it, widest, street); null: not kept.</summary>
         public static List<string> StTell;
         /// <summary>
@@ -41,6 +41,7 @@ namespace PSXRacing.City
         public static bool SplitTaperAll = System.Environment.GetEnvironmentVariable("PSX_CITY_SPLITTAPERALL") == "1";
         public const float StCorner = 8f;   // a corner over this many degrees is cured
         const float StReach = 62f, StFar = 11f;
+        public static float SplitTaperMs;
         sealed class StW { public float[] p, m; }
         static Dictionary<int, StW> stW;
 
@@ -100,12 +101,13 @@ namespace PSXRacing.City
 
         internal static void BuildSplitTapers(CityMap map)
         {
-            stW = null; if (!SplitTaperOn && StTell == null) return; var W = new Dictionary<int, StW>(); var inv = System.Globalization.CultureInfo.InvariantCulture;
+            stW = null; if (!SplitTaperOn && StTell == null) return; var clock = System.Diagnostics.Stopwatch.StartNew(); var W = new Dictionary<int, StW>(); var inv = System.Globalization.CultureInfo.InvariantCulture;
             Vector2 Out(CityMap.Edge e, int n) => e.a == n ? e.TangentAt(0f) : -e.TangentAt(e.length);
             for (int n = 0; n < map.nodes.Length; n++)
             {
                 var es = map.nodeEdges[n]; if (es == null || es.Count != 3) continue; CityMap.Edge T = null; var h = new CityMap.Edge[2]; int nh = 0; bool ok = true;
                 foreach (int i in es) { var e = map.edges[i]; if (e.a == e.b || e.link || e.roundabout || e.bridge && e.length < 1f) ok = false; else if (!e.oneway) { if (T != null) ok = false; T = e; } else if (nh < 2) h[nh++] = e; else ok = false; }
+                if (StTell == null && !SplitTaperAll && !stGo.Contains(n)) continue;
                 if (!ok || T == null || nh != 2 || (h[0].a == n) == (h[1].a == n) || (h[0].name != T.name && h[1].name != T.name)) continue;
                 var c = -Out(T, n); if (Vector2.Dot(c, Out(h[0], n)) < 0.5f || Vector2.Dot(c, Out(h[1], n)) < 0.5f) continue;
                 for (int q = 0; q < 2; q++)
@@ -118,10 +120,20 @@ namespace PSXRacing.City
                         foreach (int b in new[] { 8, 12, 18, 25, 32, 40, 50 }) foreach (int f in new[] { 4, 8, 12, 18, 25, 32, 40 })
                         {
                             if (b + 5 >= t0.Count || f + 5 >= x0.Count) continue; Vector2 p0 = tq[b], p1 = xq[f], d0 = (tq[b] - tq[b + 4]).normalized, d1 = (xq[f + 4] - xq[f]).normalized; float D = (p1 - p0).magnitude; int m = Mathf.Max(6, Mathf.CeilToInt(D));
-                            var cu = new List<Vector2>(m + 1); for (int i = 0; i <= m; i++) { float v = i / (float)m, v2 = v * v, v3 = v2 * v; cu.Add((2f * v3 - 3f * v2 + 1f) * p0 + (v3 - 2f * v2 + v) * D * d0 + (3f * v2 - 2f * v3) * p1 + (v3 - v2) * D * d1); }
+                            int cn = m + 1; var cu = new Vector2[cn]; for (int i = 0; i <= m; i++) { float v = i / (float)m, v2 = v * v, v3 = v2 * v; cu[i] = (2f * v3 - 3f * v2 + 1f) * p0 + (v3 - 2f * v2 + v) * D * d0 + (3f * v2 - 2f * v3) * p1 + (v3 - v2) * D * d1; }
                             float cut = 0f, wide = 0f, area = 0f; var a0 = new float[t0.Count]; var a1 = new float[x0.Count];
-                            void Fill(List<StAt> st, float[] a, int upTo) { for (int i = 0; i < upTo; i++) { float v = float.NaN; for (int k = 0; k + 1 < cu.Count; k++) if (StCross(cu[k], cu[k + 1], st[i].c, st[i].c + st[i].o * (st[i].ext + 9f), out var hit)) { v = Vector2.Dot(hit - st[i].c, st[i].o) - st[i].ext; break; } if (float.IsNaN(v)) v = 0f; cut = Mathf.Max(cut, -v); a[i] = Mathf.Max(0f, v); wide = Mathf.Max(wide, a[i]); area += a[i]; } }
-                            Fill(t0, a0, b); Fill(x0, a1, f); if (cut > 0.35f || wide > 5.5f) continue;
+                            // (the boxes 10 cm wide apart cannot cross; a curve that cuts in or lies too far out is thrown away below, so nothing more of it is worked out: the result is the same, a city load has no second for it)
+                            bool Fill(List<StAt> st, float[] a, int upTo)
+                            {
+                                for (int i = 0; i < upTo; i++)
+                                {
+                                    float v = float.NaN; Vector2 c0 = st[i].c, c1 = c0 + st[i].o * (st[i].ext + 9f); float bx0 = Mathf.Min(c0.x, c1.x) - 0.1f, bx1 = Mathf.Max(c0.x, c1.x) + 0.1f, by0 = Mathf.Min(c0.y, c1.y) - 0.1f, by1 = Mathf.Max(c0.y, c1.y) + 0.1f;
+                                    for (int k = 0; k + 1 < cn; k++) { Vector2 g = cu[k], h1 = cu[k + 1]; if (g.x < bx0 && h1.x < bx0 || g.x > bx1 && h1.x > bx1 || g.y < by0 && h1.y < by0 || g.y > by1 && h1.y > by1) continue; if (StCross(g, h1, c0, c1, out var hit)) { v = Vector2.Dot(hit - c0, st[i].o) - st[i].ext; break; } }
+                                    if (float.IsNaN(v)) v = 0f; cut = Mathf.Max(cut, -v); a[i] = Mathf.Max(0f, v); wide = Mathf.Max(wide, a[i]); area += a[i]; if (cut > 0.35f || wide > 5.5f) return false;
+                                }
+                                return true;
+                            }
+                            if (!Fill(t0, a0, b) || !Fill(x0, a1, f)) continue;
                             var tn = new List<Vector2>(t0.Count); for (int i = 0; i < t0.Count; i++) tn.Add(t0[i].Q + t0[i].o * a0[i]); var xn = new List<Vector2>(x0.Count); for (int i = 0; i < x0.Count; i++) xn.Add(x0[i].Q + x0[i].o * a1[i]);
                             float turn = StTurn(StSeen(tn, xn, out int at1), at1, Mathf.Max(12f, Mathf.Max(b, f) + 3f)); if (turn > was - 3f) continue;
                             float cost = 40f * Mathf.Max(0f, turn - 5f) + area; if (cost < best) { best = cost; now = turn; bB = b; bF = f; most = wide; wt = a0; wx = a1; }
@@ -130,7 +142,7 @@ namespace PSXRacing.City
                     StTell?.Add(string.Format(inv, "{0}\t{1:0.0}\t{2:0.0}\te{3}\t{4:0.0}\t{5:0.0}\t{6:0}\t{7:0}\t{8:0.00}\t{9}", n, map.nodes[n].x, map.nodes[n].y, x.index, was, now, bB, bF, most, T.name));
                 }
             }
-            if (SplitTaperOn && W.Count > 0) stW = W;
+            if (SplitTaperOn && W.Count > 0) stW = W; SplitTaperMs = (float)clock.Elapsed.TotalMilliseconds; Debug.Log("[City] LANES 143: the tapers at the splits, " + W.Count + " roads, " + SplitTaperMs.ToString("0", inv) + " ms");
         }
         static void StPut(Dictionary<int, StW> W, List<StAt> st, float[] a)
         {

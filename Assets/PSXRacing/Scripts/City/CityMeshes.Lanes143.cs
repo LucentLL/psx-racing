@@ -343,7 +343,7 @@ namespace PSXRacing.City
         static readonly Dictionary<int, (Vector2[] was, Vector2[] now)> leTaperQuads = new Dictionary<int, (Vector2[], Vector2[])>();
         /// <summary>
         /// A DRIVEWAY'S CONCRETE GOES WITH THE SPLIT'S TAPER (12-25). The corridor of a derived lot entrance (LotEntCorridor) is worked out at load, from the edges before the tapers, and ends at the
-        /// lot; the lot keeps off the road by its strip, so where the road was made wider the lot stepped back and grass lay between it and the walk (n12856). There the corridor's outer end moves out
+        /// lot; the lot keeps off the road by its strip, so where the road was made wider the lot stepped back and grass lay between it and the walk (n12856). There the corridor's far end, and the strip along the lot's own edge (LeThroat), move out
         /// by the taper's width. The surveyed mouths do the same in SurveyDrive (n12593).
         /// </summary>
         static void LotEntFollowTaper(CityMap map)
@@ -355,7 +355,7 @@ namespace PSXRacing.City
                 var segs = new HashSet<int>();
                 for (int i = 0; i < lotEntQuads.Count; i++)
                 {
-                    if (lotEntThroatQuads.Contains(i)) continue; var Q = lotEntQuads[i]; if (Q == null || Q.Length != 4) continue; Vector2 m = (Q[0] + Q[1]) * 0.5f, n = ((Q[2] + Q[3]) * 0.5f - m).normalized; float most = 0f;
+                    bool throat = lotEntThroatQuads.Contains(i); var Q = lotEntQuads[i]; if (Q == null || Q.Length != 4) continue; Vector2 m = (Q[0] + Q[1]) * 0.5f, n = ((Q[2] + Q[3]) * 0.5f - m).normalized; if (throat) n = -n; float most = 0f;   // n: from the road to the lot (a throat's quad runs from the lot to the road)
                     segs.Clear(); map.EdgeSegsInRect(m - Vector2.one * 20f, m + Vector2.one * 20f, segs);
                     foreach (int packed in segs)
                     {
@@ -364,9 +364,9 @@ namespace PSXRacing.City
                         // the corridor begins at this road's edge as it was (its eases came after it: a lane either way)
                         LineModel.Extents(e, s, out float mi, out float pl); var foot = e.PointAt(s) + LineModel.SectionLeft(e, s) * side * ((side > 0 ? pl : mi) - w);
                         var of = foot - m; float outBy = Vector2.Dot(of, n), along = Mathf.Abs(of.x * n.y - of.y * n.x);
-                        if (along < 4f && outBy > -4f && outBy < 9f && Mathf.Abs(Vector2.Dot(LineModel.SectionLeft(e, s), n)) > 0.8f) most = Mathf.Max(most, w);   // (a half begins shifted up to 5.5 m out)
+                        if (along < 4f && outBy > (throat ? -9f : -4f) && outBy < (throat ? 4f : 9f) && Mathf.Abs(Vector2.Dot(LineModel.SectionLeft(e, s), n)) > 0.8f) most = Mathf.Max(most, w);   // (a half begins shifted up to 5.5 m out)
                     }
-                    if (most <= 0f) continue; var N = new[] { Q[0], Q[1], Q[2] + n * most, Q[3] + n * most }; leTaperQuads[i] = (Q, N); lotEntQuads[i] = N;
+                    if (most <= 0f) continue; var N = throat ? new[] { Q[0] + n * most, Q[1] + n * most, Q[2], Q[3] } : new[] { Q[0], Q[1], Q[2] + n * most, Q[3] + n * most }; leTaperQuads[i] = (Q, N); lotEntQuads[i] = N;
                 }
             }
             if (had || leTaperQuads.Count > 0) lotMapFor = null;   // the lots' tile index is made again with them
