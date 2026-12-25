@@ -19,6 +19,10 @@ namespace PSXRacing.EditorTools
     ///   PSX_HB_LOOK   = "id|lat|lon|look[|radius];..." the building of that facade column with the widest wall near the
     ///                    point, seen from the street in front of it (a driver's eye turned to it)
     ///   PSX_HB_HOURS (noon,night), PSX_HB_TAG, PSX_HB_IMPORT=0 (the sets are in already)
+    ///   PSX_HB_TILES = a baked city's folder (a build's StreamingAssets/CityTiles; only read): its tiles stand in seconds where building
+    ///                    them takes minutes each. For a change of materials only: its fingerprint is taken as this code's.
+    ///   PSX_HB_DIST = "10,25,50"   for CHURCH and LOOK: also the eye so many metres in front of the wall
+    ///   PSX_HB_DUMP=1   the building sets as Unity imported and compressed them, back as PNG (Screenshots/hdbldg/imported)
     /// Output Screenshots/hdbldg/&lt;id&gt;_&lt;pose&gt;_&lt;hour&gt;_&lt;OLD|NEW&gt;.png and hdbldg_log.txt.
     ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunHdBldg   (PSX_PROFILE=PC, PSX_HD=1, PSX_TEX=enhanced)
     /// </summary>
@@ -41,6 +45,14 @@ namespace PSXRacing.EditorTools
                 System.Environment.SetEnvironmentVariable("PSX_CAR_HD", "1");
                 System.Environment.SetEnvironmentVariable("PSX_TEX", "enhanced");
                 TexturePrefs.Enhanced = true;
+                string bakedCity = System.Environment.GetEnvironmentVariable("PSX_HB_TILES");
+                if (!string.IsNullOrEmpty(bakedCity))
+                {
+                    var bm = CityTileCache.Manifest.Load(bakedCity) ?? throw new System.Exception("no baked city at " + bakedCity);
+                    System.Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", bakedCity);
+                    CityTileCache.EditorFingerprint = () => bm.fingerprint; CityTileCache.Enabled = CityTileCache.Force = true; CityTileCache.Reset();
+                    Say($"tiles: {(CityTileCache.On ? "BAKED" : "live")}, {CityTileCache.Why}");
+                }
                 if (System.Environment.GetEnvironmentVariable("PSX_HB_KIT") != "0" && !PSXRacingBuilder.HouseMixKitBuild()) Say("the city kit did not build (housemix_kit_log.txt)");
                 if (System.Environment.GetEnvironmentVariable("PSX_HB_IMPORT") != "0")
                 {
@@ -59,14 +71,20 @@ namespace PSXRacing.EditorTools
                 TextureHD.BuildingsHD = true; PSXTexDecode.StampAll();
                 Say($"[PCLook] profile {(PlatformProfile.PC ? "PC" : "NOT PC")}, HD {TextureHD.SetCount} sets + {TextureHD.RoadCount} roads, buildings {TextureHD.BuildingSetCount()}, live on {TextureHD.Applied} materials, enhanced {TextureTier.WantEnhanced}, HD car {CarHD.Want}, mesh trees {(mt != null ? "on" : "OFF")}, SMALLBLDG2 {CityMeshes.SmallBldg2On} SB2BRICK {CityMeshes.SmallBldg2BrickOn}, target {EditorUserBuildSettings.activeBuildTarget}");
                 HbMemory(Say);
+                if (System.Environment.GetEnvironmentVariable("PSX_HB_DUMP") == "1") HbDump(Path.Combine(dir, "imported"), Say);
+                // the night as play has it: the world active, every lamp's view found in the push (as Night4ProdShots)
+                typeof(CityWorld).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(world, null);
+                CarLights.OccAsync = false; CarLights.ToolOccSnap = true; StreetLights.N4ToolEdit = true;
+                foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                int ring = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_HB_RING"), out int rg) ? rg : 2;
                 var hours = Pick("PSX_HB_HOURS", "noon,night");
                 bool costDone = false;
 
                 void Place(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
                 {
-                    world.EnsureRing(at, 2);
+                    world.EnsureRing(at, ring); Physics.SyncTransforms();
                     if (mt != null) mt.Flush();
-                    if (car != null) car.TeleportTo(at + Vector3.down * 300f, Quaternion.identity);   // no car in the frame: the walls are the subject
+                    if (car != null) car.TeleportTo(at - Vector3.up * 0.8f, Quaternion.identity);   // (its own body is not drawn)
                     foreach (var h in hours)
                     {
                         int hour = HourOf(h);
@@ -79,7 +97,7 @@ namespace PSXRacing.EditorTools
                         {
                             TextureHD.BuildingsHD = on;
                             PSXTexDecode.StampAll();
-                            foreach (var ps in poses) { HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : "OLD")}.png"), ps.eye, ps.r); shots++; }
+                            foreach (var ps in poses) { if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : "OLD")}.png"), ps.eye, ps.r); shots++; }
                         }
                         if (cost && !costDone && h == "noon") { costDone = true; HbCost(cam, mt, id, poses[0].eye, poses[0].r, Say); }
                     }
@@ -159,6 +177,17 @@ namespace PSXRacing.EditorTools
             poses.Add(("front", e1, Quaternion.LookRotation(aim - e1)));
             var e23 = (e2 - e1).sqrMagnitude > (e3 - e1).sqrMagnitude ? e2 : e3;
             poses.Add(("coming", e23, Quaternion.LookRotation(aim - e23)));
+            // so many metres in front of the wall, toward the street, turned a little along it as a driver's look is
+            Vector3 to = e1 - aim; to.y = 0f; float whole = to.magnitude; to /= Mathf.Max(whole, .1f);
+            foreach (var t in (System.Environment.GetEnvironmentVariable("PSX_HB_DIST") ?? "").Split(','))
+            {
+                if (!float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out float m)) continue;
+                var from = new Vector3(centre.x, 0f, centre.y) + to * 200f; var skin = new Vector3(centre.x, 0f, centre.y);
+                float face = half; foreach (var hh in Physics.RaycastAll(new Vector3(from.x, gc + 3f, from.z), -to, 200f, ~0, QueryTriggerInteraction.Ignore)) { float f = 200f - hh.distance; if (f < half * 1.6f + 2f && f > 1f) face = Mathf.Max(f, face == half ? f : face); }
+                var eye = skin + to * (face + m); eye.y = Mathf.Max(CityElevation.GroundY(map, eye.x, eye.z), Mathf.Min(gc, e1.y)) + 1.2f;
+                var wallAt = skin + to * face; wallAt.y = eye.y + Mathf.Clamp(m * .12f, .6f, 4f);
+                poses.Add(($"d{m:00}", eye, Quaternion.LookRotation(wallAt - eye) * Quaternion.AngleAxis(12f, Vector3.up)));
+            }
             note = $"from '{e.name}' {Vector3.Distance(e1, aim):0} m";
         }
 
@@ -182,6 +211,36 @@ namespace PSXRacing.EditorTools
             }
             finally { CarDotsShots.PlayerAO.Restore(); CarDotsShots.W = w0; CarDotsShots.H = h0; cam.aspect = a0; cam.fieldOfView = f0; }
         }
+
+        /// <summary>The sets as the game reads them: Unity's import, compression and size, decoded by the card at mip 0, in the source's own
+        /// encoding (color sRGB, the rest linear; a normal map's two channels with the third made from them).</summary>
+        static void HbDump(string to, System.Action<string> say)
+        {
+            Directory.CreateDirectory(to); int n = 0; var sb = new StringBuilder("imported: ");
+            var names = new List<string>();
+            foreach (var k in TextureHDMap.BuildingKeys) foreach (var x in new[] { "", TextureHD.NormalSuffix, TextureHD.RoughSuffix, TextureHD.AOSuffix }) names.Add(k + x);
+            foreach (int c in new[] { 3, 4, 8, 15 }) foreach (var x in new[] { "", TextureHD.NormalSuffix, "_mask" }) names.Add(TextureHDMap.FacadeColPrefix + c.ToString("00") + x);
+            foreach (var name in names)
+            {
+                var t = AssetDatabase.LoadAssetAtPath<Texture2D>(TextureHD.EditorSrcRoot + name + ".png");
+                if (t == null) { say("not imported: " + name); continue; }
+                bool colour = GraphicsFormatUtilityIsSRGB(t), normal = name.EndsWith(TextureHD.NormalSuffix);
+                var rt = RenderTexture.GetTemporary(t.width, t.height, 0, RenderTextureFormat.ARGB32, colour ? RenderTextureReadWrite.sRGB : RenderTextureReadWrite.Linear);
+                float bias = t.mipMapBias; t.mipMapBias = -8f; Graphics.Blit(t, rt); t.mipMapBias = bias;
+                var keep = RenderTexture.active; RenderTexture.active = rt; var o = new Texture2D(t.width, t.height, TextureFormat.RGB24, false, !colour);
+                o.ReadPixels(new Rect(0, 0, t.width, t.height), 0, 0); RenderTexture.active = keep; RenderTexture.ReleaseTemporary(rt);
+                if (normal)
+                {
+                    var px = o.GetPixels32();
+                    for (int i = 0; i < px.Length; i++) { float a = px[i].r / 127.5f - 1f, b = px[i].g / 127.5f - 1f; px[i].b = (byte)Mathf.RoundToInt((Mathf.Sqrt(Mathf.Clamp01(1f - a * a - b * b)) + 1f) * 127.5f); }
+                    o.SetPixels32(px);
+                }
+                File.WriteAllBytes(Path.Combine(to, name + ".png"), o.EncodeToPNG()); Object.DestroyImmediate(o);
+                sb.Append($"{name} {t.width}x{t.height} {t.format} {t.mipmapCount} mips; "); n++;
+            }
+            say(sb + $"{n} written to {to}");
+        }
+        static bool GraphicsFormatUtilityIsSRGB(Texture2D t) => UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsSRGBFormat(t.graphicsFormat);
 
         /// <summary>What the building sets weigh (the textures the table loads, GPU bytes of every mip).</summary>
         static void HbMemory(System.Action<string> say)
