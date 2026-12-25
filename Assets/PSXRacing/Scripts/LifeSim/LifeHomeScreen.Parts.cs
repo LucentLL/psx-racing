@@ -159,7 +159,7 @@ namespace PSXRacing.LifeSim
         {
             if (spec != null) return false;
             float y = PsTitle(icon, title, "", car) - 10f;
-            MenuKit.Para(body, "This car is not in the parts catalogue, so there is nothing to sell for it and nothing to tune on it.", 22,
+            MenuKit.Para(body, "This car is not in the parts catalog, so there is nothing to sell for it and nothing to tune on it.", 22,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), out float h, TextAnchor.UpperLeft, Color.white, ColW);
             y -= h + 16f;
             PsBig("BACK TO THE CAR", "", ColL, y, Mathf.Min(420f, ColW), 58f, () => { tab = "carmenu"; Rebuild(); }, false);

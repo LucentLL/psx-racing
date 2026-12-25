@@ -428,6 +428,7 @@ namespace PSXRacing
         Transform lampRoot;
         CarBody body;
         Mesh fittedMesh;
+        CarModelDef fittedDef;   // the body whose lamp places the lenses have (ShellChanged)
         Vector3 fitCenter, fitSize;
         bool braking;
         float brakeOnAt = -10f;
@@ -900,6 +901,12 @@ namespace PSXRacing
             if (body != null && body.bodyFilter != null)
             {
                 var m = body.bodyFilter.sharedMesh;
+                // THE BODY, not only its mesh (owner 12-19, slide 2: two red glows beside the raised pods and a third in the
+                // bonnet). The scene's own car (rx7_fd, yaw 0) was fitted first, then his C5 came (yaw 180) and the intro
+                // switched the lamps on before this was asked: PopUps raised the C5's pods and called that mesh fitted. The
+                // lamps kept the other body's places, turned with the shell: tail lamps at the nose, beams out of the tail,
+                // and the lens points of a body without a lamp map. Every pop-up body is a yaw-180 one.
+                if (Def != fittedDef) return true;
                 if (m == fittedMesh) return false;
                 // CarParts' open body and the closed one are the same shell:
                 // the swap is not a new shell (as PopUps' swap is not)
@@ -1070,7 +1077,8 @@ namespace PSXRacing
             // ...and its clear covers with it (CarCovers: the raised lamps' own)
             CarCovers.Dress(f, def);
             // The swap is not a new shell: ShellChanged must not re-fit on it.
-            if (body != null) fittedMesh = want;
+            // (of the body the lamps ARE fitted to: another one's still has to be fitted)
+            if (body != null && def == fittedDef) fittedMesh = want;
         }
 
         MeshFilter shellFilter;
@@ -1099,6 +1107,7 @@ namespace PSXRacing
                                 : new Bounds(new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f));
             }
             fittedMesh = body != null && body.bodyFilter != null ? body.bodyFilter.sharedMesh : null;
+            fittedDef = Def;
             if (box != null) { fitCenter = box.center; fitSize = box.size; }
             // A new shell may bring (or drop) a lamp control map.
             ResolveLampMap();

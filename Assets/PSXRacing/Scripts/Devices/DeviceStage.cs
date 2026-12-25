@@ -347,7 +347,20 @@ namespace PSXRacing.Devices
                 var t = backButton.GetComponentInChildren<Text>();
                 if (t != null) t.text = backLabel;
             }
+            backWord = backLabel;
             chrome.gameObject.SetActive(true);
+        }
+
+        string backWord = "";
+
+        /// <summary>The corner button with its word, or as an arrow alone.</summary>
+        void SetBack(bool word)
+        {
+            var rt = (RectTransform)backButton.transform;
+            float bw = word ? 150f : 48f;
+            if (Mathf.Abs(rt.sizeDelta.x - bw) > 0.5f) rt.sizeDelta = new Vector2(bw, rt.sizeDelta.y);
+            var t = backButton.GetComponentInChildren<Text>();
+            if (t != null) t.text = word ? backWord : "<";
         }
 
         // ------------------------------------------------------------------
@@ -402,7 +415,20 @@ namespace PSXRacing.Devices
                 }
             }
             useRot = rot;
-            useFov = Mathf.Clamp(2f * Mathf.Atan(Mathf.Max(tanV, tanH / aspect)) * Mathf.Rad2Deg, 6f, 80f);
+            float need = Mathf.Max(tanV, tanH / aspect);
+            // The corner button stands beside the screen's face: with its word where there is room, as an arrow on a
+            // squarer window, and there the face gives way until the arrow is clear of it (or the button has the
+            // strip above the face, on a window higher than wide).
+            if (backButton != null)
+            {
+                // (pixels of the chrome per unit; the chrome is laid out for the window)
+                float px = h / MenuKit.DesignHeight, side = (w - h * tanH / need) * 0.5f, above = (h - h * tanV / need) * 0.5f;
+                bool word = side >= (14f + 150f + 6f) * px || above >= (10f + 44f + 6f) * px;
+                SetBack(word);
+                float bw = (14f + 48f + 6f) * px;
+                if (!word && side < bw) need = Mathf.Max(need, tanH * h / Mathf.Max(1f, w - 2f * bw));
+            }
+            useFov = Mathf.Clamp(2f * Mathf.Atan(need) * Mathf.Rad2Deg, 6f, 80f);
             if (!Moving) Snap();
         }
 
@@ -503,7 +529,10 @@ namespace PSXRacing.Devices
                 Vector2 jx = (ux - u0) / H, jy = (uy - u0) / H;
                 float det = jx.x * jy.y - jy.x * jx.y;
                 if (Mathf.Abs(det) < 1e-12f) return false;
-                p += new Vector2((err.x * jy.y - jy.x * err.y) / det, (jx.x * err.y - err.x * jx.y) / det);
+                var step = new Vector2((err.x * jy.y - jy.x * err.y) / det, (jx.x * err.y - err.x * jx.y) / det);
+                // (a picture that fills the glass has its edge next to the glass's: a step past it is halved till it lands)
+                for (int half = 0; half < 8 && (!UvUnder(p + step, out _) || !UvUnder(p + step + new Vector2(H, H), out _)); half++) step *= 0.5f;
+                p += step;
             }
             px = p;
             return UvUnder(p, out var uf) && (uv - uf).sqrMagnitude < 4e-6f;

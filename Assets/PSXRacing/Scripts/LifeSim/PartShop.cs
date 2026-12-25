@@ -332,7 +332,7 @@ namespace PSXRacing.LifeSim
                 case "suspension3": return "Threaded coilovers. Spring rate and ride height are yours now, and the rear wheels can be aligned too. Set too low, the car runs out of travel on rough roads.";
                 case "suspension4": return "Race coilovers with solid bushings: the sharpest answer to the wheel this car can have. It sits lowest of all, with the least travel left for bumps.";
                 case "sway_bars": return "Thicker bars that tie the left wheel to the right and hold the body flat. A stiff bar takes grip from its own end, so front against rear is your balance. They arrive at the factory rate.";
-                case "steering_rack": return "Fewer turns from lock to lock. You choose how far the wheels turn, how fast they get there and how hard the wheel comes back to centre. It arrives at the factory settings.";
+                case "steering_rack": return "Fewer turns from lock to lock. You choose how far the wheels turn, how fast they get there and how hard the wheel comes back to center. It arrives at the factory settings.";
                 case "brakes1": return "Harder pads and fresh fluid. The car stops sooner, and the pressure is yours to set. There is no ABS: a harder pedal also locks a wheel sooner.";
                 case "brakes2": return "Slotted rotors clear the gas and dust from under the pad and bite harder. Squeeze the pedal: with no ABS, a stamp on it locks the wheels.";
                 case "brakes3": return "Bigger rotors and four-piston calipers, with a valve that sets how the force is split front to rear. The tires have the last word on how hard the car can stop.";
@@ -344,7 +344,7 @@ namespace PSXRacing.LifeSim
                 case "weight1": return "The rear trim, the carpets and the sound deadening come out, and a small battery goes in. A lighter car speeds up, stops and turns more easily. It adds no power.";
                 case "weight2": return "Lighter wheels, and lighter hubs behind them. Less mass for the engine to push and for the springs to follow. Each step costs more per kilo than the last.";
                 case "weight3": return "Thin glass and race seats in place of the heavy ones. The weight comes off high in the car. It adds no power, but a small engine feels it most.";
-                case "weight4": return "Hood, trunk lid and doors in carbon. This is as light as the car gets and still wears plates. It is the dearest kilo you will ever remove.";
+                case "weight4": return "Hood, trunk lid and doors in carbon. This is as light as the car gets and still wears plates. It is the most expensive pound you will ever remove.";
                 case "seat1": return "For the pizza, not the driver. A little side support and a grippier cloth keep a box in place through a normal corner. A hard one still slides it.";
                 case "seat2": return "Real side bolsters. A box leans on them instead of sliding to the door. Deliveries can be driven faster.";
                 case "seat3": return "A race bucket in grippy suede. The boxes sit between tall bolsters and stay flat through most of what the car can do.";
