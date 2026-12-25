@@ -1492,6 +1492,7 @@ namespace PSXRacing.City
         static void EmitUnionMedian(CityMap map, Trims trims, TileMeshes tm, CityMap.Edge e, int i, int side, float v0, float v1, bool deck, UnionRun run)
         {
             var A = sections[i - 1]; var B = sections[i];
+            if (!deck && DjYields(map, trims, e, run, side, 0.5f * (A.s + B.s))) return;   // (MEDIANS-144)
             int pieces = Mathf.Clamp(Mathf.CeilToInt((B.s - A.s) / UnionPieceM), 1, uA.Length - 1);
             var org = tm.origin;
             // a run "carried on" across a node into a road whose drawn edge on

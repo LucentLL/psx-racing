@@ -6474,6 +6474,7 @@ namespace PSXRacing.City
                         if (wanted && f.elev && DeckRailOnOtherPavement(map, e, A, B, side, tm.origin)) wanted = false;
                         if (wanted && approach && !f.elev && RailInPaintedMedian(map, e, A, B, side, tm.origin)) wanted = false;   // (MEDIANS-1222)
                         if (wanted && (approach || f.elev) && DeckJointOn && DjNoRail(map, trims, e, 0.5f * (A.s + B.s), side, f.elev ? DjStubM : ApproachRailM + 6f)) wanted = false;   // (MEDIANS-144) nor beside the median that runs on over the bridge's joint
+                        if (DeckJointOn && wanted && (approach || f.elev)) DjWallLeft(map, trims, e, A.s, B.s, side, f.elev);
                         sf.rail = wanted;
                         // on a retaining face only where the verge cannot grade
                         // the land (DropFrom); an approach rail over land a verge
