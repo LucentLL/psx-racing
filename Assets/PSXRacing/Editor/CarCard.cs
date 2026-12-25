@@ -171,6 +171,7 @@ namespace PSXRacing.EditorTools
             void Same(string key, float want) { string v = Value(card, "CarController." + key); if (v == null || !float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) || Mathf.Abs(f - want) > 0.0005f) bad.Add($"{key} {v ?? "missing"}, the game has {N(want)}"); }
             Same("lateralDampGrip", CarController.DefaultLateralDampGrip); Same("lateralDampMaxG", CarController.DefaultLateralDampMaxG);
             Same("downforceWeightFractionAtVmax", CarController.DefaultDownforceWeightFraction); Same("brakeFrontShare", CarController.DefaultBrakeFrontShare);
+            string scrape = Value(card, "CollisionResponder.maxScrapeDecel"); if (scrape != "4") bad.Add($"maxScrapeDecel {scrape ?? "missing"}, the game has 4 (CollisionResponder)");   // (the August stages carry 6.5: seen only when a new race's cards were laid beside them)
             if (Value(card, "card.from") == null) bad.Add("no word of the stage it was read from");
             string why = System.Environment.GetEnvironmentVariable("PSX_CARD_REASON");
             if (bad.Count > 0 && string.IsNullOrEmpty(why)) throw new System.InvalidOperationException($"CARD REFUSED, {Path.GetFileName(file)}: {string.Join("; ", bad)}. (PSX_CARD_REASON names why, if it is meant so)");
