@@ -25,7 +25,7 @@ namespace PSXRacing.City
         public static bool DotsSeenOn = Part143("PSX_CITY_DOTSSEEN", true);
         /// <summary>The curve of 12-24 at the splits that stayed as they were (CityMeshes.ycStay), now that a broken line no longer hides part of it.</summary>
         public static bool CurveMoreOn = Part143("PSX_CITY_CURVEMORE", false);
-        /// <summary>A yellow curve's first and last half metre lie on the road's own line (CityMeshes.YcHairEnds).</summary>
+        /// <summary>A yellow curve's first and last half metre lie on the road's own line (CityMeshes.YcHairEnds). OFF: the count of 12-25 has the same thin lines (52 cm long, about 1 cm wide) with it and without it.</summary>
         public static bool HairEndOn = Part143("PSX_CITY_HAIREND", false);
         /// <summary>The audit's list of lane openings with a photographed length (node, road, end, side, width, the rule's metres, the photograph's, 1: at most that, street); null: not kept.</summary>
         public static List<string> LoTell;
@@ -47,6 +47,8 @@ namespace PSXRacing.City
             if (i1 - i0 < 12) return; foreach (int j in new[] { i0, i0 + 1, i1 - 1, i1 }) if (j >= 0 && j < r.q.Length && j < r.p.Count && (r.p[j] - r.q[j]).sqrMagnitude < 0.03f * 0.03f) r.q[j] = r.p[j];
         }
         // ------------------------------------------------------------------ 1. a broken line under the curve
+        /// <summary>Three splits stay as they were: the count of 12-25 found a corner of 26 degrees (n6528) and a thin line (n5959, n12614) there that were not there before.</summary>
+        static readonly HashSet<int> dashUnderNot = new HashSet<int> { 5959, 6528, 12614 };
         public static int YcDashEnds;
         /// <summary>
         /// THE HAIR AT n13512 (South Boulevard, 12-24). A ribbon paints a curve's pieces into the pavement BETWEEN its own lines; a broken line has a strip of its own, and nothing else is painted
@@ -58,7 +60,7 @@ namespace PSXRacing.City
             YcDashEnds = 0; if (!LineModel.DashUnderOn) return;
             foreach (int ei in new List<int>(Marks.Keys))
             {
-                var ms = Marks[ei]; var e = map.edges[ei]; var lay = LineModel.LayoutOf(e); Dictionary<int, Vector2> off = null;
+                var ms = Marks[ei]; var e = map.edges[ei]; if (dashUnderNot.Contains(e.a) || dashUnderNot.Contains(e.b)) continue; var lay = LineModel.LayoutOf(e); Dictionary<int, Vector2> off = null;
                 foreach (var m in ms)
                 {
                     if (m.style != MkGlyph || m.zone != SpSplitZone || !m.yellow) continue;
@@ -144,6 +146,8 @@ namespace PSXRacing.City
 
         // ------------------------------------------------------------------ 2b. a road that opens into halves with more lanes than it has
         public static int YcOpens; static float ycReachNow = YcReach;
+        /// <summary>Where the seat census found something new after it and nothing gone (12-25, 145 places counted before and after): there the lines stay as they were.</summary>
+        static readonly HashSet<int> halfOpenNot = new HashSet<int> { 1893, 4477, 5959, 6115, 6528, 7445, 7605, 8519, 10534, 11424, 12614, 15029 };
         /// <summary>
         /// BOTH HALVES' YELLOW LINES GROW OUT OF THE ROAD'S (12-24: 90 splits). A two-lane road opens into two halves of two lanes each: every half begins with its outer edge on the road's outer
         /// edge, so its yellow line begins a lane's width on the WRONG side of the road's middle and comes over to its own within 20 to 50 m. A driver saw the two yellow lines cross (Bellhaven Boulevard,
@@ -152,7 +156,7 @@ namespace PSXRacing.City
         /// </summary>
         static bool YcHalfOpen(CityMap map, int n, CityMap.Edge T, CityMap.Edge L, CityMap.Edge H)
         {
-            if (!LineModel.HalfOpenOn || n == 7605 || YcPlanless(map) || !YcDrawn(T) || !YcDrawn(L) || !YcDrawn(H) || T.oneway || (L.a == n) == (H.a == n)) return false; Vector2 c = -OutDir(T, n); if (Vector2.Dot(c, OutDir(L, n)) < 0.5f || Vector2.Dot(c, OutDir(H, n)) < 0.5f) return false;
+            if (!LineModel.HalfOpenOn || halfOpenNot.Contains(n) || YcPlanless(map) || !YcDrawn(T) || !YcDrawn(L) || !YcDrawn(H) || T.oneway || (L.a == n) == (H.a == n)) return false; Vector2 c = -OutDir(T, n); if (Vector2.Dot(c, OutDir(L, n)) < 0.5f || Vector2.Dot(c, OutDir(H, n)) < 0.5f) return false;
             float sT = T.a == n ? 0.1f : T.length - 0.1f; var nT = LineModel.LineNormal(T, sT); var kt = LineModel.LayoutOf(T).kind; var ys = new List<(int k, Vector2 p)>(4); LineModel.LinesAt(T, sT, ycTmp); foreach (var l in ycTmp) if (kt[l.k] == LineModel.KYellow) ys.Add((l.k, T.PointAt(sT) + nT * l.lat)); if (ys.Count == 0) return false;
             var half = new[] { H, L }; var run = new YcRun[2]; var kT = new int[2]; float worst = 0f; Vector2 Side(CityMap.Edge x) => x.a == n ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x);
             void Say(string res, string how = "") => YcTell?.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}\t{1:0.0}\t{2:0.0}\topens: {3}\t{4}\t{5}", n, map.nodes[n].x, map.nodes[n].y, res, how, T.name));
@@ -335,6 +339,38 @@ namespace PSXRacing.City
         {
             if (!LineModel.GorePatchOn || !SurveyPatchOn) return false; var m = (a + b + c + d) * 0.25f; foreach (var v in new[] { a, b, c, d }) { var w = Vector3.Lerp(v, m, 0.08f); if (!SpOnPatch(new Vector2(w.x + origin.x, w.z + origin.z))) return false; }
             SpGoreLess++; return true;
+        }
+        static readonly Dictionary<int, (Vector2[] was, Vector2[] now)> leTaperQuads = new Dictionary<int, (Vector2[], Vector2[])>();
+        /// <summary>
+        /// A DRIVEWAY'S CONCRETE GOES WITH THE SPLIT'S TAPER (12-25). The corridor of a derived lot entrance (LotEntCorridor) is worked out at load, from the edges before the tapers, and ends at the
+        /// lot; the lot keeps off the road by its strip, so where the road was made wider the lot stepped back and grass lay between it and the walk (n12856). There the corridor's outer end moves out
+        /// by the taper's width. The surveyed mouths do the same in SurveyDrive (n12593).
+        /// </summary>
+        static void LotEntFollowTaper(CityMap map)
+        {
+            foreach (var kv in leTaperQuads) if (kv.Key < lotEntQuads.Count && ReferenceEquals(lotEntQuads[kv.Key], kv.Value.now)) lotEntQuads[kv.Key] = kv.Value.was;
+            bool had = leTaperQuads.Count > 0; leTaperQuads.Clear();
+            if (LineModel.SplitTaperOn && LotsOn && LotEntOn && lotEntMapFor == map)
+            {
+                var segs = new HashSet<int>();
+                for (int i = 0; i < lotEntQuads.Count; i++)
+                {
+                    if (lotEntThroatQuads.Contains(i)) continue; var Q = lotEntQuads[i]; if (Q == null || Q.Length != 4) continue; Vector2 m = (Q[0] + Q[1]) * 0.5f, n = ((Q[2] + Q[3]) * 0.5f - m).normalized; float most = 0f;
+                    segs.Clear(); map.EdgeSegsInRect(m - Vector2.one * 20f, m + Vector2.one * 20f, segs);
+                    foreach (int packed in segs)
+                    {
+                        var e = map.edges[packed >> 12]; int si = packed & 0xFFF; if (si + 1 >= e.pts.Length) continue; Vector2 a = e.pts[si], ab = e.pts[si + 1] - a; float u = Mathf.Clamp01(Vector2.Dot(m - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
+                        float s = Mathf.Lerp(e.s[si], e.s[si + 1], u); int side = Vector2.Dot(LineModel.SectionLeft(e, s), n) > 0f ? 1 : -1; float w = LineModel.SplitTaperAt(e, s, side); if (w < 0.02f) continue;
+                        // the corridor begins at this road's edge as it was (its eases came after it: a lane either way)
+                        LineModel.Extents(e, s, out float mi, out float pl); var foot = e.PointAt(s) + LineModel.SectionLeft(e, s) * side * ((side > 0 ? pl : mi) - w);
+                        var of = foot - m; float outBy = Vector2.Dot(of, n), along = Mathf.Abs(of.x * n.y - of.y * n.x);
+                        if (along < 4f && outBy > -4f && outBy < 9f && Mathf.Abs(Vector2.Dot(LineModel.SectionLeft(e, s), n)) > 0.8f) most = Mathf.Max(most, w);   // (a half begins shifted up to 5.5 m out)
+                    }
+                    if (most <= 0f) continue; var N = new[] { Q[0], Q[1], Q[2] + n * most, Q[3] + n * most }; leTaperQuads[i] = (Q, N); lotEntQuads[i] = N;
+                }
+            }
+            if (had || leTaperQuads.Count > 0) lotMapFor = null;   // the lots' tile index is made again with them
+            if (leTaperQuads.Count > 0) Debug.Log($"[City] LANES 143: the concrete of {leTaperQuads.Count} lot entrances reaches out to the lot again beside a split's taper");
         }
     }
 }
