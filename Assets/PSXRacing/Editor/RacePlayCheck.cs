@@ -535,6 +535,7 @@ namespace PSXRacing.EditorTools
             float seconds = 150f;
             float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_SECONDS") ?? "150", out seconds);
             t0 = Time.time;
+            roadHits.Begin(rm.path, t0);
             // How hard the AI drives, against what its car can do (AI at the limit).
             aiStats = new AIRaceStats();
             aiStats.Begin(rm, car, this);
@@ -822,6 +823,7 @@ namespace PSXRacing.EditorTools
             }
             RacePlayCheck.Note(causes.Summary());
             RacePlayCheck.Note(causes.Flights());
+            RacePlayCheck.Note(roadHits.Summary()); roadHits.End();
             RacePlayCheck.Note(TilesLine());
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
@@ -836,6 +838,7 @@ namespace PSXRacing.EditorTools
         }
         int respawnsN;
         readonly CrashCauses causes = new CrashCauses();
+        readonly RoadHits roadHits = new RoadHits();
 
         // THE CITY'S TILES UNDER THE CARS (airace2, 12-25). At 3 times speed on a busy machine the streaming, which gets some ms a
         // FRAME, fell behind the field: cars drove off the end of the tiles that stood and fell 400 ft (all 14 take-offs of one
@@ -1300,6 +1303,7 @@ namespace PSXRacing.EditorTools
             if (rm == null || rm.path == null || t0 <= 0f) return;
             StepTiles();
             causes.Step(rm.allCars);
+            roadHits.Step(rm.allCars);
             LaneUseWatch.Step(Time.fixedDeltaTime);
             CheckpointTurnTrace.Step();
             if (Time.fixedTime - lastPassSample >= 0.1f) SamplePasses();
