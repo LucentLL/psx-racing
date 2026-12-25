@@ -1488,6 +1488,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "launchrevs", group = LabGroup.Cars, name = "LIVE THROTTLE ON THE GRID", when = LabWhen.Now,
+                def = () => LaunchGrid.OnByDefault,
                 look = "Rev, burn out, leave at your own rpm; a mark on the tach shows the good revs. OLD: pedals dead until GO.",
                 env = new[] { "PSX_LAUNCHREVS" }, members = new[] { "LaunchGrid.On" },
             });

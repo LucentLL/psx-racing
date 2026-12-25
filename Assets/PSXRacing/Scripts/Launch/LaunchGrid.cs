@@ -21,7 +21,9 @@ namespace PSXRacing
     {
         static string Env(string k) => System.Environment.GetEnvironmentVariable(k);
         /// <summary>LAB row "launchrevs". OFF until the coordinator has seen its pictures (12-25); then != "0".</summary>
-        public static bool On = Env("PSX_LAUNCHREVS") == "1";
+        public static bool On = Env("PSX_LAUNCHREVS") == "1" || (OnByDefault && Env("PSX_LAUNCHREVS") != "0");
+        /// <summary>The LAB row's default, the one place to turn when the owner likes it: OLD until then.</summary>
+        public const bool OnByDefault = false;
         /// <summary>A tool's own choice for its run; null in the game.</summary>
         public static bool? ForTools;
         public static bool Enabled =>
