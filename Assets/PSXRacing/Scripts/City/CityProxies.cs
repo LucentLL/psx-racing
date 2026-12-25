@@ -180,6 +180,13 @@ namespace PSXRacing.City
             cp.front = new Mesh { name = "CityProxies A", hideFlags = HideFlags.DontSave };
             cp.back = new Mesh { name = "CityProxies B", hideFlags = HideFlags.DontSave };
             cp.front.MarkDynamic(); cp.back.MarkDynamic();
+            // (perf3-1225) room for the largest view at once, here behind the loading screen, instead of each buffer
+            // made anew, twice as large, in a frame of the drive (CityStandUp.FarRoom; 0: as they need it)
+            if (CityStandUp.FarRoom && Application.isPlaying && CityStandUp.FarRoomVerts > 0)
+            {
+                Room(cp.front, CityStandUp.FarRoomVerts, CityStandUp.FarRoomIndices, ref cp.frontCapV, ref cp.frontCapI);
+                Room(cp.back, CityStandUp.FarRoomVerts, CityStandUp.FarRoomIndices, ref cp.backCapV, ref cp.backCapI);
+            }
             CityTileFade.Ensure();
             cp.fadeGen = CityTileFade.Generation;   // (FLICKER-1214) its world's stamp: CityWorld began the table before it made this
             Debug.Log($"[CityProxies] {cp.Footprints} footprints ({houses} houses) + {cp.Lots} lots in {cp.byChunk.Count} chunks of {ChunkM:0} m to {RadiusM:0} m; left out: {sky} the skyline draws, {models} model lots");
@@ -431,11 +438,22 @@ namespace PSXRacing.City
             {
                 // the submeshes cover only what this rebuild writes; a
                 // buffer's tail past it is never drawn
-                if (V > backCapV) { backCapV = Mathf.NextPowerOfTwo(V); back.SetVertexBufferParams(backCapV, CityMeshes.ProxyLayout); }
-                if (I > backCapI) { backCapI = Mathf.NextPowerOfTwo(I); back.SetIndexBufferParams(backCapI, IndexFormat.UInt32); }
+                Room(back, V, I, ref backCapV, ref backCapI);
             }
             if (V == 0 || I == 0) { nextAt = want.Count; }
             return true;
+        }
+
+        /// <summary>A mesh's buffers made large enough, to a power of two (they only grow). In play the log keeps how large
+        /// and how long: that is the number <see cref="CityStandUp.FarRoomVerts"/> is set from.</summary>
+        static void Room(Mesh m, int v, int i, ref int capV, ref int capI)
+        {
+            if (v <= capV && i <= capI) return;
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            if (v > capV) { capV = Mathf.NextPowerOfTwo(v); m.SetVertexBufferParams(capV, CityMeshes.ProxyLayout); }
+            if (i > capI) { capI = Mathf.NextPowerOfTwo(i); m.SetIndexBufferParams(capI, IndexFormat.UInt32); }
+            if (Application.isPlaying)
+                Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[CityProxies] {0}: room for {1} vertices and {2} indices (needed {3} and {4}), {5:0.0} ms", m.name, capV, capI, v, i, w.Elapsed.TotalMilliseconds);
         }
 
         void UploadStep(int maxVerts)

@@ -628,6 +628,27 @@ namespace PSXRacing.City
             fixR.enabled = shown > 0;
         }
 
+        /// <summary>(perf3-1225) What one look over the live tiles has read of their buildings, in the world: a tile that
+        /// brings eight towers was copied whole, vertices and triangles, eight times in its stand-up frame. Null: as
+        /// before (CityStandUp.ReadOnce off), and between two looks.</summary>
+        Dictionary<long, List<(Vector3[] w, int[] t)>> sweep;
+
+        List<(Vector3[] w, int[] t)> Read(long key, Transform bt)
+        {
+            if (sweep.TryGetValue(key, out var have)) return have;
+            var got = new List<(Vector3[] w, int[] t)>(1);
+            foreach (var mf in bt.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var m = mf.sharedMesh;
+                if (m == null || !m.isReadable) continue;
+                var w = m.vertices; var l2w = mf.transform.localToWorldMatrix;
+                for (int i = 0; i < w.Length; i++) w[i] = l2w.MultiplyPoint3x4(w[i]);
+                got.Add((w, m.triangles));
+            }
+            sweep[key] = got;
+            return got;
+        }
+
         /// <summary>(Round 3) the light of tower t, light k's near-tile offset:
         /// the drawn vertex of the tile's buildings mesh nearest the far anchor
         /// (within 4 m) with nothing of the tile drawn over it - the same rule as
@@ -639,6 +660,13 @@ namespace PSXRacing.City
             var res = new Vector3[ln];
             var near = new List<Vector3>(4096);
             bool any = false;
+            // (perf3-1225) the square its lights stand in: a triangle that starts outside it is near none of them
+            float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+            for (int i = 0; i < ln; i++)
+            {
+                var an = Lights[l0 + i].anchor;
+                x0 = Mathf.Min(x0, an.x - 8f); x1 = Mathf.Max(x1, an.x + 8f); z0 = Mathf.Min(z0, an.z - 8f); z1 = Mathf.Max(z1, an.z + 8f);
+            }
             foreach (long key in b.tiles[t])
             {
                 int tx = (int)(key >> 24), tz = (int)((key << 40) >> 40);
@@ -646,6 +674,26 @@ namespace PSXRacing.City
                 if (root == null) return null;   // a tile not stood up yet
                 var bt = root.Find("Buildings");
                 if (bt == null) continue;
+                if (sweep != null)
+                {
+                    foreach (var (w, tr) in Read(key, bt))
+                        for (int k = 0; k + 2 < tr.Length; k += 3)
+                        {
+                            Vector3 a = w[tr[k]];
+                            if (a.x < x0 || a.x > x1 || a.z < z0 || a.z > z1) continue;
+                            bool keep = false;
+                            for (int i = 0; i < ln && !keep; i++)
+                            {
+                                var an = Lights[l0 + i].anchor;
+                                if (Mathf.Abs(a.x - an.x) < 8f && Mathf.Abs(a.z - an.z) < 8f) keep = true;
+                            }
+                            if (!keep) continue;
+                            Vector3 c1 = w[tr[k + 1]], c2 = w[tr[k + 2]];
+                            if (Vector3.Cross(c1 - a, c2 - a).sqrMagnitude < 1e-6f) continue;
+                            near.Add(a); near.Add(c1); near.Add(c2); any = true;
+                        }
+                    continue;
+                }
                 foreach (var mf in bt.GetComponentsInChildren<MeshFilter>(true))
                 {
                     var m = mf.sharedMesh;
@@ -725,6 +773,7 @@ namespace PSXRacing.City
             {
                 snapVersion = liveVersion;
                 int n = 0;
+                sweep = CityStandUp.ReadOnce ? new Dictionary<long, List<(Vector3[] w, int[] t)>>() : null;
                 for (int t = 0; t < towerDelta.Length; t++)
                 {
                     // probed once while its tiles stand (a tile gone: back to the far points)
@@ -733,6 +782,7 @@ namespace PSXRacing.City
                     if (towerDelta[t] != null) foreach (var d in towerDelta[t]) if (d != Vector3.zero) { n++; break; }
                 }
                 SnapTowers = n;
+                sweep = null;
             }
             bool haloDirty = false, fixDirty = false;
             var eye = cam.transform.position;

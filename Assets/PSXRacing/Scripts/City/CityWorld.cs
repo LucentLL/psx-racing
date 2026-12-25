@@ -348,10 +348,17 @@ namespace PSXRacing.City
         static void CookCollider(GameObject g, Mesh m)
         {
             cookClock.Restart();
+            // ONE COOK (perf3-1225, CityStandUp.CookOnce): Unity hands a new MeshCollider the mesh its object draws and
+            // cooks it at once, again when the options below are set, and again for a mesh of its own: a tile's DRAWN
+            // buildings were cooked twice in its stand-up frame and thrown away for the collider a worker had cooked
+            // ahead. An object switched off cooks nothing: it is switched on again with the mesh and the options it keeps.
+            bool once = CityStandUp.CookOnce && g.activeSelf;
+            if (once) g.SetActive(false);
             var mc = g.AddComponent<MeshCollider>();
             // city perf round 1: the options its mesh was cooked ahead with (CityMeshes.FastCook)
             if (CityMeshes.FastCook) mc.cookingOptions = CityMeshes.CookOptions;
             mc.sharedMesh = m;
+            if (once) g.SetActive(true);
             cookClock.Stop();
             cookTicks += cookClock.ElapsedTicks;
         }
@@ -1065,8 +1072,11 @@ namespace PSXRacing.City
 
             // city-popin: the far buildings' share - small while a tile is
             // being built (smaller still when one next to a car is missing)
-            if (Proxies != null)
+            // (perf3-1225) a frame that made or stood a tile leaves them for the next one
+            if (built && Proxies != null && SmallStepsNow && farWaited < CityStandUp.FarWaitFrames) farWaited++;
+            else if (Proxies != null)
             {
+                farWaited = 0;
                 long pcp = PerfClock.On ? PerfClock.Now() : 0;
                 using (ProxyStepMarker.Auto()) Proxies.Step(job != null ? (hurry ? 0.4 : 1.0) : 2.0);
                 if (PerfClock.On) PerfClock.Add(PerfClock.Slot.ProxyStep, pcp);
