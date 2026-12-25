@@ -19,6 +19,7 @@ namespace PSXRacing
     ///           (all of them: how long a frame of that page takes, the card waited for: a HOMECOST line)
     /// driveway  the street scene as DRIVE opens it, the car where it is parked, through the frame probe with the clock stopped
     ///           (tag_driveway_probe_base.png and one picture and the cost per variant)
+    /// crash     the street again, but the car is driven into a wall there, towed home: PerfTour.Crash.cs
     /// pv takes the frame probe's switches (PerfTour.Probe.cs); the menus take only those that need no view (set:, g:, fs:).
     /// The career is the tour's own (UseScratchSave).
     /// </summary>
@@ -32,6 +33,7 @@ namespace PSXRacing
             {
                 string id = raw.Trim();
                 if (id == "driveway") yield return HomeDrive(hour, weather);
+                else if (id == "crash") yield return HomeCrash(hour, weather);   // (PerfTour.Crash.cs)
                 else if (id == "pick" || id == "garage" || id.StartsWith("tab-")) yield return HomeViewer(id.StartsWith("tab-") ? id.Substring(4) : id);
                 else if (id.Length > 0) Say("SKIP home " + id + ": no such place");
             }
@@ -123,7 +125,7 @@ namespace PSXRacing
             return l;
         }
 
-        IEnumerator HomeDrive(int hour, int weather)
+        IEnumerator HomeDrive(int hour, int weather, bool probe = true)
         {
             LifeHomeScreen.PendingTab = "drivehome";
             LifeSimManager.Save();
@@ -152,7 +154,7 @@ namespace PSXRacing
             if (!string.IsNullOrEmpty(viewArg) && System.Enum.TryParse(viewArg, true, out ChaseCamera.View v)) ChaseCamera.PreviewView(v);
             for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 5f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
             Say("HOME driveway: the car stands at " + car.transform.position.ToString("0.0") + ", hour " + RaceHandoff.TimeOfDayIndex);
-            yield return Probe("driveway");
+            if (probe) yield return Probe("driveway");
         }
     }
 }
