@@ -279,6 +279,9 @@ namespace PSXRacing
     /// </summary>
     public static class CarSetupRanges
     {
+        /// <summary>The sheets read in US units: a rate in N/m as lb/in (and N s/m as lb-s/in), a force in newtons as pounds.</summary>
+        const float LbPerInch = 0.00571015f, PoundPerNewton = 0.224809f;
+
         public static CarSetupRange Of(in CarSetupBasis b, SetupParam p)
         {
             int g = CarSetupTable.GearIndex(p);
@@ -339,27 +342,27 @@ namespace PSXRacing
                 case SetupParam.SpringFront:
                     return b.springMaxFront > 0f
                         ? R(Mathf.Min(b.springMinFront, b.springRateFront), b.springRateFront,
-                            Mathf.Max(b.springMaxFront, b.springRateFront), 0.001f, 1, "N/mm")
+                            Mathf.Max(b.springMaxFront, b.springRateFront), LbPerInch, 0, "lb/in")
                         : R(b.springRateFront * 0.70f, b.springRateFront,
-                            b.springRateFront * 1.45f, 0.001f, 1, "N/mm");
+                            b.springRateFront * 1.45f, LbPerInch, 0, "lb/in");
                 case SetupParam.SpringRear:
                     return b.springMaxRear > 0f
                         ? R(Mathf.Min(b.springMinRear, b.springRateRear), b.springRateRear,
-                            Mathf.Max(b.springMaxRear, b.springRateRear), 0.001f, 1, "N/mm")
+                            Mathf.Max(b.springMaxRear, b.springRateRear), LbPerInch, 0, "lb/in")
                         : R(b.springRateRear * 0.70f, b.springRateRear,
-                            b.springRateRear * 1.45f, 0.001f, 1, "N/mm");
+                            b.springRateRear * 1.45f, LbPerInch, 0, "lb/in");
                 case SetupParam.DamperFront:
                     return R(b.damperFront * 0.65f, b.damperFront,
-                             b.damperFront * 1.55f, 0.001f, 2, "Ns/mm");
+                             b.damperFront * 1.55f, LbPerInch, 1, "lb-s/in");
                 case SetupParam.DamperRear:
                     return R(b.damperRear * 0.65f, b.damperRear,
-                             b.damperRear * 1.55f, 0.001f, 2, "Ns/mm");
+                             b.damperRear * 1.55f, LbPerInch, 1, "lb-s/in");
                 case SetupParam.ArbFront:
                     return R(b.antiRollFront * 0.25f, b.antiRollFront,
-                             b.antiRollFront * 2.5f, 0.001f, 1, "N/mm");
+                             b.antiRollFront * 2.5f, LbPerInch, 0, "lb/in");
                 case SetupParam.ArbRear:
                     return R(b.antiRollRear * 0.25f, b.antiRollRear,
-                             b.antiRollRear * 2.5f, 0.001f, 1, "N/mm");
+                             b.antiRollRear * 2.5f, LbPerInch, 0, "lb/in");
                 case SetupParam.RideHeight:
                 {
                     // Floored so the spring can still carry the car statically:
@@ -405,7 +408,7 @@ namespace PSXRacing
                     // A fraction of what this car can actually put down in
                     // first, so "60 N of preload" is the same amount of car on
                     // a Civic and on a Group C prototype.
-                    return R(0f, b.welded ? 0f : b.factoryDiffPreloadN, 0.03f * b.firstGearForceN, 1f, 0, "N");
+                    return R(0f, b.welded ? 0f : b.factoryDiffPreloadN, 0.03f * b.firstGearForceN, PoundPerNewton, 0, "lb");
                 case SetupParam.DriveSplit:
                 {
                     var r = R(0.15f, b.frontDriveShare, 0.65f, 100f, 0, "% F");

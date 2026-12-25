@@ -312,12 +312,14 @@ namespace PSXRacing.City
             EnsureLots(map);
             int tx = Mathf.FloorToInt((min.x + 1f) / TileSize), tz = Mathf.FloorToInt((min.y + 1f) / TileSize);
             if (Ground3On) G3LeadIn(map, fanFloorTrims, tx, tz, min, max);   // (GROUND-1224) (it may add to the list below)
+            if (Ground4On && G4WalkLeadOn) G4LeadIn(map, tx, tz);   // (GROUND-143) a private walk goes on to the street's
             if (!lotsByTile.TryGetValue(LotTileKey(tx, tz), out var l)) return;
             foreach (int i in l)
             {
                 var b = map.lots[i].box;
                 if (b.z < min.x || b.x > max.x || b.w < min.y || b.y > max.y) continue;
-                if (OverPropLot(map.lots[i])) { continue; }
+                if (OverPropLot(map.lots[i])) { if (MouthLog != null) MouthLog.AppendLine($"lot {i} survey {map.lots[i].survey} at {0.5f * (b.x + b.z):0},{0.5f * (b.y + b.w):0} in {tx},{tz}: over a prop's lot"); continue; }
+                if (MouthLog != null && map.lots[i].survey == 2) MouthLog.AppendLine($"lot {i} driveway at {0.5f * (b.x + b.z):0},{0.5f * (b.y + b.w):0} in {tx},{tz}: {(Ground3On && G3LooseDrive(map, fanFloorTrims, i) ? "loose" : "laid")} {G3Why(map, i)}");
                 if (Ground3On && G3LooseDrive(map, fanFloorTrims, i)) continue;   // (GROUND-1224) a driveway that meets nothing
                 tileLots.Add(i);
             }
@@ -443,6 +445,7 @@ namespace PSXRacing.City
                     foreach (var pb in list)
                     {
                         if (pb.kind == 0) continue;
+                        if (DriveRulesOn && lot.survey != 0 && !CityProps.IsFood(pb.kind)) continue;   // (GROUND-143) a house is no restaurant: its surveyed driveway, right beside it, is its own
                         float r = 0.5f * Mathf.Max(pb.w, pb.d) + RoadsideOccupancy.LotMarginOf(pb.kind);
                         float ox = Mathf.Max(0f, Mathf.Min(b.z, pb.pos.x + r) - Mathf.Max(b.x, pb.pos.x - r));
                         float oz = Mathf.Max(0f, Mathf.Min(b.w, pb.pos.y + r) - Mathf.Max(b.y, pb.pos.y - r));
@@ -516,6 +519,7 @@ namespace PSXRacing.City
                     var lot = map.lots[li];
                     var b = lot.box;
                     if (b.z < cx0 || b.x > cx1 || b.w < cz0 || b.y > cz1) continue;
+                    if (lot.filler && g2CutNow) G2CutLotOut(cx0, cz0, cx1, cz1, o2);   // (GROUND-143) the aprons part the pieces first: a filler takes grass only
                     var ring = lot.ring;
                     lotAcc.Clear();
                     // the ring's edges through the cell cut its pieces along
@@ -673,7 +677,9 @@ namespace PSXRacing.City
                 if (InRing(lot.holes[h], q)) return lot.holeKind[h] == 1 ? 2 : 0;
             }
             if (fans && (OnFan(q) || OnBand(q))) { LotStats.fanCutPieces++; return 0; }
-            if ((lot.survey & 1) != 0 && tileStrips.Count > 0 && OnRoadStrip(q)) return 0;   // (DRIVES-1221) the walk's and the signs' ground, not the lot's
+            if ((lot.survey & 1) != 0 && tileStrips.Count > 0 && !(Ground4On && G4WalkLeadOn && lot.survey == 3) && OnRoadStrip(q)) return 0;   // (DRIVES-1221) the walk's and the signs' ground, not the lot's (GROUND-143: a private walk goes on to the street's walk)
+            if (lot.filler) return OnFan(q) || OnBand(q) || OnRoadStrip(q) || G2ClassAt(q) != 0 || G4Hangs(map, li) ? 0 : 1;   // (GROUND-143) grass only, and only where it joins what is laid
+            if (Ground4On && G4Scrap(map, li, q)) return 0;   // (GROUND-143) a scrap cut off from the rest of the lot
             return 1;
         }
 

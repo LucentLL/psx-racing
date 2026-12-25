@@ -58,7 +58,7 @@ namespace PSXRacing.City
 
         static bool StraightShift(CityMap map, System.Func<CityMap.Edge, int, int> partner, int node, CityMap.Edge C, CityMap.Edge O, float offC, float offO, float out1, float shift0, float len)
         {
-            float S = Mathf.Abs(shift0); if (O == null || S < SsMinM || Mathf.Sign(shift0) != out1 || !SplitStraightAll && !ssGo.Contains(node * 100000L + C.index)) return false;   // (a half pulled in at a narrow road: as it was)
+            float S = Mathf.Abs(shift0); if (O == null || S < SsMinM || Mathf.Sign(shift0) != out1 || !SplitStraightAll && !(map.listHash == 0xb2aa3453u && ssGo.Contains(node * 100000L + C.index))) return false;   // (a half pulled in at a narrow road: as it was)
             if (CityMeshes.SurveyLanesOn && CityMeshes.SurveyJoinShift(C, node, shift0)) { ReShiftsPlanned++; SsTell?.Add($"{node}\te{C.index}\tplanned"); return true; }
             float lenT = Mathf.Max(0.5f, Mathf.Min(len, ShiftRunOn ? RoomAlongShift(map, partner, C, node) : RoomAlongFloor(map, partner, C, node, 1, true, len)));
             List<(CityMap.Edge e, bool fwd, float d0)> Chain(CityMap.Edge e, float upTo)

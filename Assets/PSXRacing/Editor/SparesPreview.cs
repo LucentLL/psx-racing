@@ -305,8 +305,6 @@ namespace PSXRacing.EditorTools
         {
             var panel = typeof(PSXRacing.OnFoot.WreckScreen).GetField("panel", BindingFlags.NonPublic | BindingFlags.Instance)
                 ?.GetValue(screen) as RectTransform;
-            var snap = typeof(PSXRacing.OnFoot.WreckScreen).GetField("rowsSnap", BindingFlags.NonPublic | BindingFlags.Instance)
-                ?.GetValue(screen) as BlockSnap;
             if (panel == null) { Debug.Log("[Spares] pad " + where + ": no panel"); return; }
             var rows = MenuNav.Collect(panel);
             if (!MenuNav.RectsResolved(rows)) { Debug.Log("[Spares] pad " + where + ": rects unresolved"); return; }
@@ -345,22 +343,6 @@ namespace PSXRacing.EditorTools
                           " U " + (n.selectOnUp ? n.selectOnUp.name : "-") + " D " + (n.selectOnDown ? n.selectOnDown.name : "-") +
                           " lines " + MenuNav.Lines(rows).Count);
             }
-
-            if (snap == null) return;
-            Selectable last = null;
-            foreach (var r in rows) if (r.name.StartsWith("Btn_keep_") || r.name.StartsWith("Btn_fit_")) last = r;
-            if (last == null) return;
-            snap.ShowBlockOf(last.gameObject);
-            int bi = snap.BlockIndexOf(last.gameObject);
-            string focus = "[Spares] focus " + where + ": cursor on block " + bi + " of " + snap.count +
-                           " (" + snap.shown + " shown) -> list at y " + snap.content.anchoredPosition.y.ToString("0") +
-                           ", block fully shown " + snap.BlockFullyShown(bi) +
-                           ", on a block edge " + (Mathf.Abs(snap.content.anchoredPosition.y % snap.step) < 0.5f) +
-                           ", cues '" + (snap.above != null ? snap.above.text : "") + "' / '" +
-                           (snap.below != null ? snap.below.text : "") + "'";
-            if (!snap.BlockFullyShown(bi)) Debug.LogError(focus); else Debug.Log(focus);
-            snap.content.anchoredPosition = Vector2.zero;
-            snap.Cues();
         }
 
         static void SetText(object o, string field, string value)

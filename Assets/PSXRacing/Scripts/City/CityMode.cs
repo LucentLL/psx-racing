@@ -819,6 +819,7 @@ namespace PSXRacing.City
                 float y = Mathf.LerpUnclamped(ys[seg], ys[seg + 1], t);
                 wps[i] = new Vector3(p.x, y, p.y);
             }
+            LineEase.Route(map, route, wps);   // the sideways steps where the lane count changes, eased (Scripts/LineEase.cs; off by default: returns at once)
 
             // curvature, flattened and lightly smoothed — the builder's own
             // recipe, so the AI brakes for corners and not for hills

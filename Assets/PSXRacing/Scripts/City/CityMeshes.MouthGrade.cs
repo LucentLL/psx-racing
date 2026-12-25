@@ -36,8 +36,15 @@ namespace PSXRacing.City
         static readonly List<MouthGrade.Tri> mgWork = new List<MouthGrade.Tri>(4096), mgNext = new List<MouthGrade.Tri>(4096), mgIn = new List<MouthGrade.Tri>(2048), mgRoad = new List<MouthGrade.Tri>(2048);
         static readonly List<int> mgKeepT = new List<int>(4096);
         static readonly MouthGrade mouthGrader = new MouthGrade();
+        /// <summary>(tools) Set: every mouth graded is written here.</summary>
+        public static System.Text.StringBuilder MouthLog;
         static CityMap entIdxFor; static CityMap.LotEntrance[] entIdxOf; static Dictionary<long, List<int>> entByTile;
-        const float MouthReachM = MouthGrade.MaxDepthM + 6f;
+        /// <summary>(GROUND-143) PSX_CITY_MOUTHTOE = 1 / 0; the default is here. A mouth's grade runs on to where the slope behind the walk meets the land,
+        /// and a steep one is laid as a straight grade, up to <see cref="MouthFarM"/> long (a throat is up to 17 m deep: no stall stands in it).</summary>
+        public static bool MouthToeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHTOE") != "0";
+        const float MouthFarM = 17f;
+        static float MouthMaxM => MouthToeOn ? MouthFarM : MouthGrade.MaxDepthM;
+        static float MouthReachM => MouthMaxM + 6f;
         /// <summary>The bucket index the grade gives the render-only trim (the drawn curbs, structBucket).</summary>
         const int MgStruct = 100001;
 
@@ -65,7 +72,7 @@ namespace PSXRacing.City
                 var e = map.edges[edge]; if (hw < 0.5f || e.ElevatedAt(s)) return;
                 // its rectangle against the tile
                 var t = new Vector2(-n.y, n.x); float w = hw + MouthGrade.WingM + 0.2f; float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
-                for (int k = 0; k < 4; k++) { var q = F + n * (k < 2 ? -1f : MouthGrade.MaxDepthM) + t * ((k & 1) == 0 ? -w : w); x0 = Mathf.Min(x0, q.x); x1 = Mathf.Max(x1, q.x); z0 = Mathf.Min(z0, q.y); z1 = Mathf.Max(z1, q.y); }
+                for (int k = 0; k < 4; k++) { var q = F + n * (k < 2 ? -1f : MouthMaxM) + t * ((k & 1) == 0 ? -w : w); x0 = Mathf.Min(x0, q.x); x1 = Mathf.Max(x1, q.x); z0 = Mathf.Min(z0, q.y); z1 = Mathf.Max(z1, q.y); }
                 if (x1 < min.x || x0 > max.x || z1 < min.y || z0 > max.y) return;
                 foreach (var m in mouthRecs) if (m.edge == edge && Mathf.Abs(m.s - s) < 1.0f && Vector2.Dot(m.n, n) > 0.5f && Mathf.Abs(m.hw - hw) < 1.5f) return;   // the same mouth from two lists
                 int side = Vector2.Dot(n, LineModel.SectionLeft(e, s)) > 0f ? 1 : -1;
@@ -89,6 +96,25 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>(GROUND-143) How far out the slope laid behind the walk meets the land: a lot entrance's throat by its own rule (LotEntRamp), a
+        /// driveway's bank at the fill's slope, down or up. Of the line model and the land alone: every tile gets the same.</summary>
+        static float MouthToe(CityMap map, CityMap.Edge e, in MouthRec r, MouthGrade.Mouth m)
+        {
+            float toe = 0f, v0 = m.walkBack > 0f ? m.walkBack : 0.3f;
+            for (int q = -1; q <= 1; q++)
+            {
+                float a = q * r.hw; MouthGrade.ModelEdge(m, a, out double ev, out double ey); var s0 = r.F + r.t * a + r.n * ((float)ev + v0); float y0 = (float)ey + (m.walkBack > 0f ? 0.02f * m.walkBack : 0f);
+                float sh = 0f, cf = 0f, sl = RoadsideRules.CityFillSlope; bool up = LatticeY(map, s0.x, s0.y) > y0;
+                if (r.lot) { float want = float.NaN; LotEntRamp(map, s0, r.n, y0, LotEntRampMaxM, ref sh, ref cf, ref want); if (!float.IsNaN(want)) sl = Mathf.Abs(want); }
+                for (float d = 0.25f; d <= LotEntRampMaxM; d += 0.25f)
+                {
+                    float fall = sh > 0f ? 0.5f * sl * Mathf.Min(d, sh) + sl * Mathf.Max(0f, d - sh) : sl * d, land = LatticeY(map, s0.x + r.n.x * d, s0.y + r.n.y * d);
+                    if (up ? y0 + fall >= land : y0 - fall <= land) { if (d > 0.3f) toe = Mathf.Max(toe, v0 + d + 0.25f); break; }
+                }
+            }
+            return toe;
+        }
+
         /// <summary>Is the bucket one of the ground's (the grade moves it)? The road's own slots are read; a lot's asphalt
         /// lies in one of them, on the lattice.</summary>
         static bool MouthGroundSlot(int s) => s == (int)Slot.Ground || s == (int)Slot.Pavement || s == (int)Slot.Sidewalk || s == (int)Slot.WalkPaver || s == (int)Slot.MedianBed;
@@ -107,7 +133,7 @@ namespace PSXRacing.City
             foreach (var m in mouthRecs)
             {
                 float w = m.hw + MouthGrade.WingM + 0.2f; float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
-                for (int k = 0; k < 4; k++) { var q = m.F - o2 + m.n * (k < 2 ? -3.5f : MouthGrade.MaxDepthM) + m.t * ((k & 1) == 0 ? -w : w); x0 = Mathf.Min(x0, q.x); x1 = Mathf.Max(x1, q.x); z0 = Mathf.Min(z0, q.y); z1 = Mathf.Max(z1, q.y); }
+                for (int k = 0; k < 4; k++) { var q = m.F - o2 + m.n * (k < 2 ? -3.5f : MouthMaxM) + m.t * ((k & 1) == 0 ? -w : w); x0 = Mathf.Min(x0, q.x); x1 = Mathf.Max(x1, q.x); z0 = Mathf.Min(z0, q.y); z1 = Mathf.Max(z1, q.y); }
                 for (int gz = Mathf.Max(0, Mathf.FloorToInt(z0 / Cell) + Mg); gz <= Mathf.Min(N - 1, Mathf.FloorToInt(z1 / Cell) + Mg); gz++)
                     for (int gx = Mathf.Max(0, Mathf.FloorToInt(x0 / Cell) + Mg); gx <= Mathf.Min(N - 1, Mathf.FloorToInt(x1 / Cell) + Mg); gx++) hit[gz * N + gx] = true;
             }
@@ -128,22 +154,25 @@ namespace PSXRacing.City
                     MouthEdge(e, r, m, o2);
                     m.land = (a, v) => { var q = r.F + r.n * v + r.t * a; return LatticeY(map, q.x, q.y); };
                     // a building in the way: the grade ends short of it
-                    float md = MouthGrade.MaxDepthM;
-                    for (float v = MouthGrade.MinDepthM; v <= MouthGrade.MaxDepthM; v += 1f)
+                    float md = MouthMaxM;
+                    for (float v = MouthGrade.MinDepthM; v <= MouthMaxM; v += 1f)
                         if (!map.FootprintClear(r.F + r.n * v, 0.8f + 0.5f * r.hw) || CityHouses.ProcBuildingNear(map, r.F + r.n * v, 0.8f)) { md = v - 0.5f; break; }
                     // another road's pavement in the way: short of its verge
                     float yR = e.YAt(r.s); for (float v = MouthGrade.MinDepthM; v <= md; v += 1f) if (OnPavement(map, trims, r.F + r.n * v, yR, r.edge, r.edge)) { md = v - 2f; break; }
                     m.maxDepth = md;
+                    if (MouthToeOn) { m.limit = MouthFarM; m.steepOn = true; m.toe = MouthToe(map, e, r, m); }
                     float w = r.hw + MouthGrade.WingM + 0.1f;
                     for (int k = 0; k < 4; k++) { var q = m.F + r.n * (k < 2 ? -0.2f : 9f) + r.t * ((k & 1) == 0 ? -w : w); if (q.x < 0f || q.y < 0f || q.x > max.x || q.y > max.y) m.crossTile = true; }
                     // what reaches its rectangle, and the road beside it
-                    mgIn.Clear(); mgNext.Clear(); var c = m.F + r.n * (0.5f * MouthGrade.MaxDepthM); float rr = 0.5f * MouthGrade.MaxDepthM + w + 1f;
+                    mgIn.Clear(); mgNext.Clear(); var c = m.F + r.n * (0.5f * MouthMaxM); float rr = 0.5f * MouthMaxM + w + 1f;
                     foreach (var T in mgWork) if (MouthNear(T, c, rr)) mgIn.Add(T); else mgNext.Add(T);
                     if (mgIn.Count == 0) continue;
                     int nIn = mgIn.Count; float rw = w + 4f;
                     foreach (var T in mgRoad) if (MouthNear(T, m.F, rw)) mgIn.Add(T);
                     int n0 = mgNext.Count;
+                    mouthGrader.trace = MouthLog != null; mouthGrader.traced = "";
                     bool done = mouthGrader.Grade(m, mgIn, mgNext);
+                    if (MouthLog != null) MouthLog.AppendLine($"mouth at {r.F.x:0.0},{r.F.y:0.0} out {r.n.x:0.00},{r.n.y:0.00} half {r.hw:0.0} e{r.edge} s {r.s:0.0} {(r.lot ? "lot" : "drive")}: graded {done}, depth {mouthGrader.depth:0.0} of {md:0.0}, walk back {m.walkBack:0.0}, over a tile's edge {m.crossTile}, {mouthGrader.note}{mouthGrader.traced}");
                     if (!done) { MouthStats.notGraded++; continue; }
                     // the road was read, not changed: its triangles come back out of the list
                     int wr = n0; for (int k = n0; k < mgNext.Count; k++) if (mgNext[k].kind != 3) mgNext[wr++] = mgNext[k];
@@ -234,7 +263,7 @@ namespace PSXRacing.City
         /// in the lots' slot over the lattice, not the road's pavement - read as road it stayed a 7 cm step at the walk's back.</summary>
         static bool MouthThroat(CityMap map, Vector3 w)
         {
-            Bucket none = null; if (!LotEntThroatBucket(map, w, ref none)) return false;
+            Bucket none = null; if (!LotEntThroatBucket(map, w, ref none) && !(SoftEdgeOn && StripLotAt(map, new Vector2(w.x, w.z)) == 1)) return false;
             var q = new Vector2(w.x, w.z);
             foreach (var rec in fanFloors) if (rec.ring != null && q.x >= rec.x0 && q.x <= rec.x1 && q.y >= rec.z0 && q.y <= rec.z1 && InRing(rec.ring, q)) return false;   // a junction's own
             return true;

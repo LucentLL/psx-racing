@@ -354,6 +354,7 @@ namespace PSXRacing.City
                 if ((q - fan.centre).sqrMagnitude > fan.reach * fan.reach) continue;
                 if (OnFan(fan, q, out float yf) && (loose ? Mathf.Abs(yf - y) <= ConcreteLooseDyM : RailStandsIn(y, yf))) { who = -1 - nf; yLane = yf; return true; }
             }
+            if (DeckPlateOn) { var plP = PlateAt(q, y); if (plP != null && (loose || RailStandsIn(y, plP.y + 1f) || RailStandsIn(y, plP.y - 1f) || RailStandsIn(y, plP.y))) { who = ConPlate; yLane = y; return true; } }   // (PC143) CityMeshes.DeckPlates.cs
             if (drawnOnly) return false;
             // pavement drawn by neither a ribbon nor a fan (a deck plate laid over the openings between
             // the ramps of an interchange on structure): whoever draws it answers here, from the map alone

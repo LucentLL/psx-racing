@@ -39,7 +39,7 @@ namespace PSXRacing.City
         /// lane from island to island and swung a yellow line round each nose and back; the photograph has two straight yellow lines, the turn lane's broken ones inside, and the
         /// island between them. At these eight ends no hatch and no curve: the lines of the halves lie on the two-way road's own already.</summary>
         static readonly HashSet<int> islandLineNodes = new HashSet<int> { 10229, 10230, 10231, 10232, 10233, 10234, 10236, 10238 };
-        static bool IslandLineAt(CityMap map, int n) => LineModel.IslandLinesOn && map.graphHash == 0xb2aa3453u && islandLineNodes.Contains(n);
+        static bool IslandLineAt(CityMap map, int n) => LineModel.IslandLinesOn && map.listHash == 0xb2aa3453u && islandLineNodes.Contains(n);
         public static float PanCurbM;   // (tools) metres of gutter along a curb alone
         const float SfMinLane = 2.75f;   // 9 ft: narrower than that and the line between two lanes is not begun yet
         struct SfEnd { public CityMap.Edge e; public float s; public int k; public byte kind; public Vector2 p; public float q; }

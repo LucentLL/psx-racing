@@ -1,5 +1,5 @@
 # sounds-1224: stage the clips of the owner's sound packs for a Unity project (tools\sound-packs.py says what and why).
-# Needs Python with numpy. For a build to go by: exit 0 "SOUNDS OK: 118 clips ...", 1 "SOUNDS FAILED ..." (a bad clip),
+# Needs Python with numpy. For a build to go by: exit 0 "SOUNDS OK: 122 clips ...", 1 "SOUNDS FAILED ..." (a bad clip),
 # 3 "SOUNDS NOT STAGED: reason" (no Python, no packs, clips missing): built like that the game has only its old sounds.
 # Pure ASCII. Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\sound-packs.ps1 -Dest <project>
 param([Parameter(Mandatory = $true)][string]$Dest)

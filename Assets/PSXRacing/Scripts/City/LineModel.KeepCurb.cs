@@ -74,7 +74,7 @@ namespace PSXRacing.City
         internal static void BuildKeepCurbs(CityMap map)
         {
             kcSq = null; KcHalves = 0; if (!KeepCurbOn) return; var clock = System.Diagnostics.Stopwatch.StartNew(); var inv = System.Globalization.CultureInfo.InvariantCulture; var tell = string.IsNullOrEmpty(KcTellTo) ? null : new List<string>();
-            var go = kcGo; { string t = System.Environment.GetEnvironmentVariable("PSX_KC_NODES"); if (!string.IsNullOrEmpty(t)) { go = new HashSet<int>(); foreach (var x in t.Split(',')) if (int.TryParse(x, out int v)) go.Add(v); } }
+            var go = kcGo; { string t = System.Environment.GetEnvironmentVariable("PSX_KC_NODES"); if (!string.IsNullOrEmpty(t)) { go = new HashSet<int>(); foreach (var x in t.Split(',')) if (int.TryParse(x, out int v)) go.Add(v); } else if (map.listHash != 0xb2aa3453u) return; }
             var at = new Dictionary<int, KcHalf[]>(); Vector2 Out(CityMap.Edge e, int n) => e.a == n ? e.TangentAt(0f) : -e.TangentAt(e.length);
             foreach (int n in go)
             {

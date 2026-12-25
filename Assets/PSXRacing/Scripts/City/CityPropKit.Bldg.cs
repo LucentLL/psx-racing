@@ -73,9 +73,9 @@ namespace PSXRacing.City
 
         /// <summary>Record a building piece (the caller has asked Has(kind)): <paramref name="length"/> stretches it along its front
         /// (a rail to its bay, a canopy to its share of the wall; a steeple in plan), <paramref name="code"/> HeightCode or PitchCode.</summary>
-        public static void Piece(List<Placement> into, byte kind, Vector3 localFoot, Vector2 front, float length = 0f, byte code = 0, bool noCollide = false)
+        public static void Piece(List<Placement> into, byte kind, Vector3 localFoot, Vector2 front, float length = 0f, byte code = 0, bool noCollide = false, Color32 tint = default)
         {
-            into.Add(new Placement { kind = kind, pos = localFoot, yaw = YawOf(front), length = length, tint = default, flags = (byte)((noCollide ? NoCollide : 0) | (code & 0xFC)) });
+            into.Add(new Placement { kind = kind, pos = localFoot, yaw = YawOf(front), length = length, tint = tint, flags = (byte)((noCollide ? NoCollide : 0) | (code & 0xFC)) });
         }
 
         static Matrix4x4 BldgMatrix(Vector3 origin, in Placement q, float width)
@@ -87,6 +87,12 @@ namespace PSXRacing.City
             if (q.kind == RoofVent) r = r * Quaternion.Euler(code, 0f, 0f);
             else sy = HeightOf(code);
             if (q.kind == SteepleSmall || q.kind == SteepleMedium || q.kind == ChurchPortico) sz = sx;
+            // a deck's piece carries the light at its place (CityMeshes.DkPiece) in the third decimal of its scale: the drawers hand over matrices alone (PSX/DeckPiece)
+            if (q.kind >= DeckLight && q.kind <= DeckCabinet && q.tint.a == 255)
+            {
+                const float S = 0.01f / 263f;
+                sx *= 1f + (q.tint.r + 8) * S; sy *= 1f + (q.tint.g + 8) * S; sz *= 1f + (q.tint.b + 8) * S;
+            }
             return Matrix4x4.TRS(origin + q.pos, r, new Vector3(sx, sy, sz));
         }
 

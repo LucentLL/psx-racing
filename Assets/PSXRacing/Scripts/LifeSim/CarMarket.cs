@@ -166,7 +166,7 @@ namespace PSXRacing.LifeSim
         public static void RefreshListings(LifeState s)
         {
             if (!CarCatalog.Ready) return;
-            s.newspaper.RemoveAll(l => l.expiresDay < s.day);
+            s.newspaper.RemoveAll(l => l.LastDay < s.day);
             // Race and rally cars leave the paper (owner, 2026-11-12, answer 9):
             // nothing that is not road legal is advertised, and an advert an
             // older build placed is withdrawn. A car already owned is kept.
@@ -473,6 +473,7 @@ namespace PSXRacing.LifeSim
             // a car comes through calls this; a car that skipped it would have
             // a radiator off the showroom floor with 150,000 miles under it.
             CoolingModel.Seed(car, cond);
+            DamageBank.NewCar(s, car.id);   // DAMAGE-1224
             s.cars.Add(car);
             if (string.IsNullOrEmpty(s.activeCar)) s.activeCar = car.id;
             return car;

@@ -390,6 +390,8 @@ namespace PSXRacing
             /// <summary>Seconds a racer has sat close behind this car
             /// (TailedNearM), leaking away once it has gone.</summary>
             public float tailed;
+            /// <summary>A street racer behind it flashed its lamps (AIDriver.StreetHeld): until then it makes what room it can.</summary>
+            public float flashedUntil = -1f;
             public float spin;
             public int hint = -1;
             public float wreckedAt;
@@ -1395,7 +1397,7 @@ namespace PSXRacing
             // There it holds its lane and eases off. And only where pulling
             // over makes the room (PullOverMakesRoom).
             bool narrow = path.roadWidth * 0.5f - (Mathf.Abs(c.lat) + c.halfW) < RoomToPassM;
-            bool pullOver = letBy && narrow && PullOverMakesRoom(c);
+            bool pullOver = letBy && narrow && (PullOverMakesRoom(c) || Time.time < c.flashedUntil);
             if (letBy && !narrow) v = Mathf.Min(v, c.cruise * 0.8f);
             T("let-by");
             switch (pullOver ? Temper.Yielder : c.temper)
@@ -1705,6 +1707,25 @@ namespace PSXRacing
             }
             // Bumper to bumper, roughly.
             return best - 4.5f;
+        }
+
+        /// <summary>
+        /// A STREET RACER HELD BEHIND THIS CAR FLASHES (airace2, 2026-12-25). An ordinary driver takes it as he takes a
+        /// racer sat on his bumper (TailedYieldS), at once; one who moves over anyway does so even where the road is so
+        /// narrow that a racer still needs a little of the other lane to get by (PullOverMakesRoom says no there, so on a
+        /// 6.4 m mountain road nobody ever moved over). A braker and an oblivious driver do as they always do.
+        /// </summary>
+        public void FlashFrom(Rigidbody rb)
+        {
+            if (rb == null) return;
+            foreach (var c in live)
+            {
+                if (c.rb != rb) continue;
+                if (c.wrecked || c.temper == Temper.Braker || c.temper == Temper.Oblivious) return;
+                c.flashedUntil = Time.time + 6f;
+                c.tailed = Mathf.Max(c.tailed, TailedYieldS + 1f);
+                return;
+            }
         }
 
         static Temper RollTemper()

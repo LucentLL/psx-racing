@@ -23,6 +23,24 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class CityRefSpots
     {
+        /// <summary>The junction furniture the game stands up itself (signals, stop lines, crosswalks), as triangles beside the tile file: the pictures
+        /// drawn without Unity need them. PSX_GM_SIGNALS=1 (12-25).</summary>
+        static void GmSignals(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, CityMeshes.TileMeshes tm, int tx, int tz, string path, StringBuilder log)
+        {
+            var occ = RoadsideOccupancy.Build(map, trims, bld, tm, tx, tz); var st = CitySignals.Build(map, trims, bld, tm, occ, tx, tz); var o = tm.origin;
+            log.AppendLine($"signals {tx},{tz}: {st.junctions} junctions, {st.signalJunctions} with signals, {st.stopBars} stop lines, {st.heads.Count} heads, {st.poles.Count} poles, {st.stops.Count} stop signs");
+            foreach (var j in CitySignals.All(map, trims)) if (Mathf.FloorToInt(j.centre.x / CityMeshes.TileSize) == tx && Mathf.FloorToInt(j.centre.y / CityMeshes.TileSize) == tz && j.approaches.Count > 0)
+                log.AppendLine($"  junction n{string.Join("/", j.nodes)} at ({j.centre.x:0.0},{j.centre.y:0.0}) signal {j.signal}: " + string.Join("; ", j.approaches.Select(a => $"e{a.edge} {map.edges[a.edge].name} stop at ({a.at.x:0.0},{a.at.y:0.0})")));
+            using (var w = new BinaryWriter(File.Create(path)))
+                foreach (var m in new[] { st.mesh, st.lamps })
+                {
+                    if (m == null) { w.Write(0); w.Write(0); continue; }
+                    var v = m.vertices; var uv = m.uv; var t = m.triangles; w.Write(v.Length); w.Write(t.Length);
+                    foreach (var q in v) { var r = Mathf.Abs(q.x) + Mathf.Abs(q.z) < 1200f && o.sqrMagnitude > 1e6f ? q + o : q; w.Write(r.x); w.Write(r.y); w.Write(r.z); }
+                    for (int i = 0; i < v.Length; i++) { var q = i < uv.Length ? uv[i] : Vector2.zero; w.Write(q.x); w.Write(q.y); } foreach (int q in t) w.Write(q);
+                }
+        }
+
         public static void RunGroundMap()
         {
             int code = 0; var log = new StringBuilder("GROUND MAP " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n"); var inv = CultureInfo.InvariantCulture;
@@ -55,11 +73,13 @@ namespace PSXRacing.EditorTools
                     for (int i = tiles.Count * k / n; i < tiles.Count * (k + 1) / n; i++)
                     {
                         var (tx, tz) = tiles[i]; CityMeshes.TileMeshes tm = null;
+                        CityMeshes.MouthLog = RaEnv("PSX_GM_MOUTHS") != null ? log : null;
                         try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message}"); }
                         if (tm == null) continue;
                         if (bins != null) CityTileCache.Write(CityTileCache.PathOf(bins, tx, tz), tx, tz, CityTileCache.Encode(tm), CityMeshes.TakeLattice(), null);
+                        if (bins != null && RaEnv("PSX_GM_SIGNALS") == "1") GmSignals(map, trims, bld, tm, tx, tz, Path.Combine(bins, $"s{tx}_{tz}.bin"), log);
                         string ask = RaEnv("PSX_GM_ASK");   // "x,z;x,z": why the cell there is what it is
-                        if (ask != null) foreach (var l in ask.Split(';')) { var q = l.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); if (Mathf.FloorToInt(p.x / T) == tx && Mathf.FloorToInt(p.y / T) == tz) log.AppendLine("ask " + CityMeshes.G3Ask(map, p)); }
+                        if (ask != null) foreach (var l in ask.Split(';')) { var q = l.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); if (Mathf.FloorToInt(p.x / T) == tx && Mathf.FloorToInt(p.y / T) == tz) log.AppendLine("ask " + CityMeshes.G3Ask(map, p) + CityMeshes.G4Why(map, p)); }
                         Array.Clear(cls, 0, cls.Length); for (int q = 0; q < top.Length; q++) top[q] = float.NegativeInfinity;
                         GmMesh(tm.ground, tm.groundSlots, false, cls, top, W, c, Out * c); GmMesh(tm.roads, tm.roadSlots, true, cls, top, W, c, Out * c); GmMesh(tm.water, null, false, cls, top, W, c, Out * c);
                         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
@@ -74,7 +94,7 @@ namespace PSXRacing.EditorTools
                         if (done % 50 == 0) File.WriteAllText(Path.Combine(dir, $"gm_{tag}_{k}.txt"), log + $"{done} tiles after {clock.Elapsed.TotalSeconds:0} s\n");
                     }
                 }
-                log.AppendLine(CityMeshes.G3Stats.Line());
+                log.AppendLine(CityMeshes.G3Stats.Line()); log.AppendLine(CityMeshes.G4Stats.Line()); log.AppendLine($"seal {(CityMeshes.SealOn ? "ON" : "off")}: {CityMeshes.sealCorners} corners on {CityMeshes.sealSides} sides; lawn off walks {(CityMeshes.LawnWalkOn ? "ON" : "off")}: {CityMeshes.lawnWalkCut} lawn faces cut, {CityMeshes.lawnWalkM2:0} m2"); { double tk = 1.0 / System.Diagnostics.Stopwatch.Frequency; log.AppendLine($"time: scraps {CityMeshes.G4Stats.ticks * tk:0.0} s, lawn off walks {CityMeshes.lawnWalkTicks * tk:0.0} s, seal {CityMeshes.sealTicks * tk:0.0} s"); }
                 log.AppendLine($"DONE {done} tiles after {clock.Elapsed.TotalSeconds:0} s");
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }

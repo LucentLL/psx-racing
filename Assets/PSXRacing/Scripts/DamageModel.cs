@@ -331,6 +331,9 @@ namespace PSXRacing
                 return;
             }
             if (b <= 0) return;
+            // DAMAGE-1224 (LAB "crashbody"; never set while it is off): a scrape is a light panel row, so it has a price and a repair
+            if (inc.rubbed && z != ZUnder && z != ZRoof)
+                AddRow(o, PanelId, 1, Mathf.Lerp(1f, 2f, d[DMag]), z, z == ZCorner && inc.corner >= 0 ? (inc.corner % 2 == 0 ? -1 : 1) : s, z == ZCorner ? inc.corner : -1);
             switch (z)
             {
                 case ZFront:
@@ -512,13 +515,17 @@ namespace PSXRacing
         /// <summary>Fix pass 1 (the race census): another car's nose struck this
         /// one, and this car's nose did not strike it - not this driver's doing.</summary>
         public bool struck;
+        /// <summary>DAMAGE-1224 (CrashShape, LAB "crashbody"): the shape of its blows on the body; null while the row is off.</summary>
+        public List<Dent> dents;
+        /// <summary>DAMAGE-1224 (the same row): its metal was dragged along something, long and hard enough to have to be put right.</summary>
+        public bool rubbed;
     }
 
     /// <summary>
     /// One drive's damage on one car (the career car: Banks; or a census
     /// car: resolves and reports, writes nothing). Fed by CollisionResponder.
     /// </summary>
-    public sealed class DamageLedger
+    public sealed partial class DamageLedger : ICrashBook
     {
         readonly CarController car;
         readonly CollisionResponder resp;
@@ -561,6 +568,8 @@ namespace PSXRacing
             public Incident inc, inc2;   // inc2: the panel under the glass (DamageRules.SpanZone)
             public float tSeen;
             public bool roll;
+            public CrashShape.Blow blow;         // DAMAGE-1224: this pulse's dent (off: none)
+            public bool narrow, glancing;
         }
         readonly List<Pulse> pulses = new List<Pulse>();
         readonly DamageModel.Shell shell = new DamageModel.Shell();
@@ -660,6 +669,7 @@ namespace PSXRacing
             int n = c.contactCount;
             if (n == 0) return;
             int cid = c.collider != null ? c.collider.GetHashCode() : 0;
+            if (CrashShape.On) press.Feel(c, now, this);   // DAMAGE-1224: dragged along something? crushed between two things?
             if (!enter)
             {
                 lastContact = now;
@@ -717,6 +727,8 @@ namespace PSXRacing
             p.inc = null;
             p.inc2 = null;
             p.tSeen = now;
+            p.blow = default;
+            if (p.roll && CrashShape.On) { p.blow = CrashShape.Read(c, frame, centre, nL, false); p.blow.d = nL; }      // DAMAGE-1224: where the roof met the ground (square to it: leaned, the push reached the fender before the roof)
             if (!p.roll)
             {
                 bool glancing = zone != DamageModel.ZUnder && zone != DamageModel.ZRoof &&
@@ -727,6 +739,8 @@ namespace PSXRacing
                 if (p.inc == null)
                     p.inc = JoinOrOpen(DamageModel.KHit, zone, side, corner, now, narrow, glancing,
                                        c.collider != null ? c.collider.name : "?");
+                p.narrow = narrow; p.glancing = glancing;
+                if (CrashShape.On && zone != DamageModel.ZUnder) p.blow = CrashShape.Read(c, frame, centre, nL, narrow);   // DAMAGE-1224: where, which way, how wide
                 if (p.inc != null) p.inc.frontCos = Mathf.Max(p.inc.frontCos, SrsBag.FrontCos(nL));   // R1a part 2a
                 if (p.inc != null && p.inc.t0 == now && orb != null) p.inc.struck = StruckBy(orb, c, zone, corner);
                 // R1a part 2 (DamageRules.SpanZone): a push above the belt at the
@@ -743,9 +757,14 @@ namespace PSXRacing
         void Grow(Pulse p, float now)
         {
             float dv = Mathf.Min(p.jn / Mathf.Max(1f, rb.mass), p.closing * p.ratio * DamageModel.CapFactor);
-            if (p.roll) { rollRoofDv = Mathf.Max(rollRoofDv, dv); return; }
+            if (p.roll)
+            {
+                if (dv > rollRoofDv) { rollRoofDv = dv; if (p.blow.on) rollBlow = p.blow; }
+                return;
+            }
             GrowInc(p.inc, dv, p.closing, now);
             GrowInc(p.inc2, dv, p.closing, now);
+            if (p.blow.on && CrashShape.Grow(p.inc, ref p.blow, dv, p.narrow, p.glancing)) ShapeVersion++;   // DAMAGE-1224: ...and how deep
         }
 
         void GrowInc(Incident inc, float dv, float closing, float now)
@@ -872,6 +891,7 @@ namespace PSXRacing
 
         bool rolling, rollConfirmed, rollLatched, airborne, waterDone;
         float rollAngle, rollRoofDv, restT, rollStart, peakY, vDown, airStart, dropUntil, lastContact = -100f;
+        CrashShape.Blow rollBlow;
         Vector3 prevUp = Vector3.up;
         Incident dropInc;
 
@@ -883,7 +903,7 @@ namespace PSXRacing
             float upDot = Vector3.Dot(up, Vector3.up);
             // ROLL: from the first big tilt to rest (or back on the wheels)
             if (rollLatched && upDot > 0.9f) rollLatched = false;   // back on its wheels: the next roll is a new one
-            if (!rolling && !rollLatched && upDot < 0.9f) { rolling = true; rollConfirmed = false; rollAngle = 0f; rollRoofDv = 0f; restT = 0f; rollStart = now; }
+            if (!rolling && !rollLatched && upDot < 0.9f) { rolling = true; rollConfirmed = false; rollAngle = 0f; rollRoofDv = 0f; rollBlow = default; restT = 0f; rollStart = now; }
             if (rolling)
             {
                 rollAngle += Vector3.Angle(prevUp, up);
@@ -989,6 +1009,13 @@ namespace PSXRacing
             inc.tLast = now;
             inc.dv = Mathf.Max(inc.dv, roofDv);
             Reresolve(inc);
+            // DAMAGE-1224: the roof goes in where it met the ground
+            if (CrashShape.On && rollBlow.on && inc.band > 0)
+            {
+                float depth = DentRules.Depth(DamageModel.ZRoof, inc.dv, false, false);
+                if (depth >= 0.006f && CrashShape.Put(inc, ref rollBlow, depth, 0f, 0)) ShapeVersion++;
+            }
+            rollBlow = default;
             return inc;
         }
 

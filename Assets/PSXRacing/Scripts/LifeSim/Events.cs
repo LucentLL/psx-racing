@@ -394,12 +394,12 @@ namespace PSXRacing.LifeSim
         public static int HourFor(EventDef ev, int edition, int r) =>
             TimeOfDay.ForSlot(RaceSlot(ev, r), RaceDay(ev, edition, r));
 
-        /// <summary>"SAT 21 NOV · MORNING".</summary>
+        /// <summary>"SAT NOV 21 · MORNING".</summary>
         public static string WhenLine(EventDef ev, int edition, int r)
         {
             int d = RaceDay(ev, edition, r);
-            return LifeRules.WeekDayNames[LifeRules.WeekCol(d)] + " " + LifeRules.DayOfMonth(d) + " " +
-                   LifeRules.MonthShort[LifeRules.MonthOf(d) - 1] + " · " + LifeRules.SlotNames[RaceSlot(ev, r)];
+            return LifeRules.WeekDayNames[LifeRules.WeekCol(d)] + " " + LifeRules.MonthShort[LifeRules.MonthOf(d) - 1] + " " +
+                   LifeRules.DayOfMonth(d) + " · " + LifeRules.SlotNames[RaceSlot(ev, r)];
         }
 
         /// <summary>Every race of a running, for a notice.</summary>
@@ -650,7 +650,7 @@ namespace PSXRacing.LifeSim
                     if (PlaceOf(other, i) != Pending) continue;
                     for (int r = 0; r < ev.races.Length; r++)
                         if (RaceOrd(od, other.edition, i) == RaceOrd(ev, edition, r))
-                            return "clashes with your " + od.shortName.ToLowerInvariant() + " race, " +
+                            return "clashes with your " + PhoneTalk.Sentence(od.shortName) + " race, " +
                                    WhenLine(ev, edition, r).ToLowerInvariant();
                 }
             }
@@ -672,7 +672,7 @@ namespace PSXRacing.LifeSim
             // requirements, but a pop-up would be nice." So no car is no refusal
             // (SignUpNeedsCar brings the old rule back); the screen that signs
             // up says NoEligibleCarLine first.
-            if (SignUpNeedsCar && !OwnsQualifying(s, ev)) return "you own no car it takes (" + RuleWords(ev).ToLowerInvariant() + ")";
+            if (SignUpNeedsCar && !OwnsQualifying(s, ev)) return "you own no car it takes (" + PhoneTalk.Sentence(RuleWords(ev)) + ")";
             int n = OpenEdition(ev, Duty.NowOrd(s));
             if (EntryFor(s, ev, n) != null) return "you withdrew from this running - the next one opens after it";
             if (s.money < ev.fee) return "the entry is " + MenuKit.Money(ev.fee);
@@ -734,7 +734,7 @@ namespace PSXRacing.LifeSim
                 lostCarNotices.Add("You no longer have an eligible car for the " + ev.name + " on " + WhenLine(ev, e.edition, r) +
                                    ". It takes: " + RuleWords(ev) + ". The entry stands: without a car it takes that day, it is a no-show.");
                 if (s.calendarLog != null)
-                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": no eligible car now for the " + ev.name.ToLowerInvariant());
+                    s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": no eligible car now for the " + PhoneTalk.Sentence(ev.name));
                 queued++;
             }
             return queued;
@@ -754,7 +754,7 @@ namespace PSXRacing.LifeSim
             s.money -= ev.fee;
             Notice(s, "SIGNED UP: " + ev.name,
                    ScheduleWords(ev, n) + ". Entry " + MenuKit.Money(ev.fee) + " paid. Drive out in a car it takes (" +
-                   RuleWords(ev).ToLowerInvariant() + ") on each race's day.");
+                   PhoneTalk.Sentence(RuleWords(ev)) + ") on each race's day.");
             line = "SIGNED UP - " + ev.name + " IS IN THE CALENDAR";
             return true;
         }
@@ -779,7 +779,7 @@ namespace PSXRacing.LifeSim
             for (int r = 0; r < ev.races.Length; r++) if (PlaceOf(e, r) == Pending) e.place[r] = Withdrawn;
             e.withdrawn = true;
             e.closed = true;
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": withdrew from the " + ev.name.ToLowerInvariant() +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": withdrew from the " + PhoneTalk.Sentence(ev.name) +
                               " - the " + MenuKit.Money(e.fee) + " entry is gone");
             line = "WITHDRAWN FROM THE " + ev.name + " - NOTHING BACK";
             return true;
@@ -840,8 +840,8 @@ namespace PSXRacing.LifeSim
         {
             if (!d.Valid) return "";
             int v = VenueOf(d.ev, d.race);
-            return (v >= 0 ? TrackCatalog.At(v).name : "NO ROAD") + "  ·  " + d.ev.name.ToLowerInvariant() + ", race " +
-                   (d.race + 1) + " of " + d.ev.races.Length + " - in a car it takes (" + RuleWords(d.ev).ToLowerInvariant() + ").";
+            return (v >= 0 ? TrackCatalog.At(v).name : "NO ROAD") + "  ·  " + PhoneTalk.Sentence(d.ev.name) + ", race " +
+                   (d.race + 1) + " of " + d.ev.races.Length + " - in a car it takes (" + PhoneTalk.Sentence(RuleWords(d.ev)) + ").";
         }
 
         /// <summary>Committed at the start line: a race that never reports
@@ -864,7 +864,7 @@ namespace PSXRacing.LifeSim
             CloseIfDone(d.entry, d.ev);
             string line = d.ev.shortName + " R" + (d.race + 1) + ": WRONG CAR (" + why + ") - A NO-SHOW";
             Post(s, s.day, line);
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + line.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + PhoneTalk.Sentence(line));
             return line;
         }
 
@@ -930,7 +930,7 @@ namespace PSXRacing.LifeSim
                 CloseIfDone(e, ev);
                 line = ev.shortName + " R" + (r + 1) + ": DID NOT FINISH";
                 Post(s, s.day, line);
-                s.calendarLog.Add(LifeRules.LogDate(s.day) + ": walked out of the " + ev.name.ToLowerInvariant() +
+                s.calendarLog.Add(LifeRules.LogDate(s.day) + ": walked out of the " + PhoneTalk.Sentence(ev.name) +
                                   " race - a DNF");
             }
             return line;
@@ -1049,7 +1049,7 @@ namespace PSXRacing.LifeSim
                     AddRep(s, ev, -(ev.street ? NoShowStreetRep : NoShowRacingRep));
                     Notice(s, "NO-SHOW: " + ev.name + " RACE " + (r + 1),
                            "You were signed up for " + WhenLine(ev, e.edition, r).ToLowerInvariant() +
-                           " and did not turn up. No prize, the entry is kept, and people noticed.");
+                           " and did not show up. No prize, the entry is kept, and people noticed.");
                 }
                 CloseIfDone(e, ev);
             }
@@ -1128,7 +1128,7 @@ namespace PSXRacing.LifeSim
         {
             if (!On || s == null) return;
             foreach (var c in Clubs.MeetingAt(s.day, s.slotIndex))
-                if (Clubs.IsMember(s, c)) Hear(s, NextUnheard(s, c), "the " + c.name.ToLowerInvariant() + " meet");
+                if (Clubs.IsMember(s, c)) Hear(s, NextUnheard(s, c), "the " + PhoneTalk.Sentence(c.name) + " meet");
             if (CarMeets.OnNow(s)) Hear(s, NextUnheard(s, null), "the car meet");
         }
 
@@ -1164,7 +1164,7 @@ namespace PSXRacing.LifeSim
         {
             if (s.mail == null) s.mail = new List<MailItem>();
             s.mail.Add(new MailItem { day = s.day, subject = subject, body = body, read = false, expiresDay = s.day + 14 });
-            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + subject.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + PhoneTalk.Sentence(subject));
             Duty.lastNotice = string.IsNullOrEmpty(Duty.lastNotice) ? subject : Duty.lastNotice + "  ·  " + subject;
         }
 

@@ -62,7 +62,9 @@ namespace PSXRacing.LifeSim
         /// Display only — the clock itself is the six slots, and
         /// <see cref="TimeOfDay.ForSlot"/> picks an hour inside each band.</summary>
         public static readonly string[] SlotHours =
-            { "4:00 – 8:00", "8:00 – 12:00", "12:00 – 16:00", "16:00 – 19:00", "19:00 – 22:00", "22:00 – 4:00" };
+            { "4 AM – 8 AM", "8 AM – NOON", "NOON – 4 PM", "4 PM – 7 PM", "7 PM – 10 PM", "10 PM – 4 AM" };
+        /// <summary>The hour each block starts at, in words (a shift's hours: WorkSchedule.HoursLine).</summary>
+        public static readonly string[] SlotStarts = { "4 AM", "8 AM", "NOON", "4 PM", "7 PM", "10 PM" };
         public const int DawnSlot = 0, MorningSlot = 1, NoonSlot = 2, AfternoonSlot = 3,
                          EveningSlot = 4, NightSlot = 5;
         public static int SlotCount => SlotNames.Length;
@@ -157,12 +159,12 @@ namespace PSXRacing.LifeSim
         /// still start on day 1 unless they ask for this.</summary>
         public static readonly int NewGameDay = DayNumber(new System.DateTime(1999, 6, 1));
 
-        /// <summary>"FRI 1 JAN 199X" — short enough for the header line, which
+        /// <summary>"FRI JAN 1 199X" (the American order) — short enough for the header line, which
         /// also carries the slot and the debug flag.</summary>
         public static string DateLabel(int day)
         {
             var d = DateOf(day);
-            return DowNames[Dow(day)] + " " + d.Day + " " + MonthShort[d.Month - 1] + " " + YearOnScreen(d);
+            return DowNames[Dow(day)] + " " + MonthShort[d.Month - 1] + " " + d.Day + " " + YearOnScreen(d);
         }
 
         /// <summary>"JANUARY 199X", for the calendar's own header.</summary>
@@ -172,14 +174,14 @@ namespace PSXRacing.LifeSim
             return MonthNames[d.Month - 1] + " " + YearOnScreen(d);
         }
 
-        /// <summary>Date stamp for a diary line: "1 JAN". Deliberately as short
+        /// <summary>Date stamp for a diary line: "JAN 1". Deliberately as short
         /// as the "Day 1" it replaces — the RECENTLY list on MAIN is one line
         /// per entry with no room to spare, and the entry itself is the
         /// interesting half. The year is said once, in the header.</summary>
         public static string LogDate(int day)
         {
             var d = DateOf(day);
-            return d.Day + " " + MonthShort[d.Month - 1];
+            return MonthShort[d.Month - 1] + " " + d.Day;
         }
 
         // ================= the diary =================
@@ -446,6 +448,7 @@ namespace PSXRacing.LifeSim
             var acts = SlotActs(s);
             slot = Mathf.Clamp(slot, 0, SlotNames.Length - 1);
             acts[slot] = string.IsNullOrEmpty(what) ? ActErrand : what;
+            ShopTalk.LastAct = acts[slot];   // v36: was anybody home to pick the phone up?
         }
 
         /// <summary>What a block of ANY day was spent on: today's from
@@ -1434,7 +1437,7 @@ namespace PSXRacing.LifeSim
                 // 4. wear: per-meter factors x mileage ramp, plus drift wear
                 float wearMult = (1f + car.odoMiles / 100000f) * RaceWearScale;
                 car.tires = Mathf.Max(0f, car.tires - TireWearPerM * meters * wearMult
-                                              - 0.01f * RaceHandoff.DriftSeconds);
+                                              - 0.01f * (RaceHandoff.DriftSeconds + RaceHandoff.BurnoutSeconds));
                 car.engine = Mathf.Max(0f, car.engine - EngineWearPerM * meters * wearMult);
                 car.carHP = Mathf.Max(0f, car.carHP - 0.005f * RaceHandoff.DriftSeconds);
                 car.paint = Mathf.Max(0f, car.paint - PaintWearPerM * meters * wearMult
@@ -2028,7 +2031,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>The way out for a car with its wheels in storage, for the
         /// same reason <see cref="BlownLine"/> names one.</summary>
-        public const string NoWheelsLine = "NO WHEELS ON IT - FIT A SET FROM STORED WHEELS";
+        public const string NoWheelsLine = "NO WHEELS ON IT - PUT ON A SET FROM STORED WHEELS";
 
         /// <summary>What every screen says about a destroyed engine. One
         /// string, because it is going to be read on a page the player did not
@@ -2066,9 +2069,8 @@ namespace PSXRacing.LifeSim
             // it yourself would still file a claim and put points on the record.)
             if (venue != FaultCatalog.Venue.Diy)
                 q.price += CrashFates.TowIn(car);
-            if (s.money < q.price) return "need " + MenuKit.Money(q.price);
-
-            s.money -= q.price;
+            string unpaid = ShopTalk.Pay(s, car, (int)venue, q.price, Shown.Of(f.label).ToUpperInvariant());   // v36: cash, or the bill of a job ordered by phone
+            if (unpaid != null) return unpaid;
             if (venue == FaultCatalog.Venue.Diy)
                 s.mechSkill = Mathf.Min(100f, s.mechSkill +
                                         FaultCatalog.DiySkillGain(s.mechSkill, q.difficulty));
@@ -2088,6 +2090,7 @@ namespace PSXRacing.LifeSim
                 readyDay = readyDay,
                 readySlot = readySlot,
                 venue = (int)venue,
+                paid = venue == FaultCatalog.Venue.Diy ? 0 : q.price,
             });
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked " + f.label +
                               " (" + MenuKit.Money(q.price) + ", " +
@@ -2113,6 +2116,7 @@ namespace PSXRacing.LifeSim
                 var here = CarWhere.HerePlace(s);
                 car.standAt = here != null && CarWhere.VenueOfKind(here.kind) == venue ? here.id : CarWhere.DefaultPlaceId(venue);
             }
+            ShopTalk.Booked(s, car);   // v36
             var next = CarWhere.HandOver(s, car);
             lastDropOff = ShortName(car) + " LEFT AT " + CarWhere.ShopNameOf(venue) + " — " +
                           CarWhere.ReadyLabel(s, car) +
@@ -2273,7 +2277,7 @@ namespace PSXRacing.LifeSim
                         // was, which is the shape of a bug a player would
                         // describe as "I paid $400 and nothing happened".
                         if (p.faultId == "cooling_fail") CoolingModel.RenewNamedParts(car);
-                        s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " repaired");
+                        s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + (string.IsNullOrEmpty(p.faultId) ? " done" : " repaired"));
                     }
 
                     // A used part off the salvage yard can bring something with
@@ -2307,8 +2311,8 @@ namespace PSXRacing.LifeSim
                     // v32, house menu on: the work is done and the car waits at
                     // the shop to be collected (a cab there, or the tow truck).
                     string at = CarWhere.WhereName(s, c);
-                    s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + c.displayName + " is ready to collect at " + at);
-                    lastCarBack = ShortName(c) + " IS READY TO COLLECT AT " + at;
+                    s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + c.displayName + " is ready for pickup at " + at);
+                    lastCarBack = ShortName(c) + " IS READY FOR PICKUP AT " + at;
                     continue;
                 }
                 if (CarWhere.Away(s, c)) continue;
@@ -2321,6 +2325,7 @@ namespace PSXRacing.LifeSim
                 // car keeps that one — walking into the garage and finding the
                 // game had switched cars overnight would be the game driving.
             }
+            ShopTalk.Tick(s);   // v36: the shops look, finish and call
         }
 
         // ================= mechanic services (MECHANIC_SERVICES) =================
@@ -2364,8 +2369,14 @@ namespace PSXRacing.LifeSim
             var svc = MechanicServices[serviceIdx];
             // A club MECHANIC perk (Clubs.Perks): cheaper, and more work done.
             int price = Clubs.MechanicPrice(s, car, ServiceCost(car, svc.cost));
-            if (s.money < price) return "need " + MenuKit.Money(price);
-            s.money -= price;
+            // A repair booked here that this service makes pointless comes off its price: a tune-up is plugs, and plugs
+            // already paid for are not sold twice.
+            if (FaultLeaks.ByClassOn)
+                foreach (var p in s.pendingParts)
+                    if (p.carId == car.id && !p.IsUpgrade && !p.IsYardPart && !p.IsEngineJob && FaultClass.ServiceClears(svc.name, p.faultId))
+                        price = Mathf.Max(0, price - p.paid);
+            string unpaid = ShopTalk.Pay(s, car, CarWhere.VenueMechanic, price, svc.name);   // v36
+            if (unpaid != null) return unpaid;
             AddToStat(car, svc.stat, Mathf.RoundToInt(svc.add * Clubs.MechanicWork(s, car)));
             // R0b: SERVICES WORK ON PARTS. Each clears only the faults whose
             // part it replaces (FaultClass.ServiceClears) - an oil change used
@@ -2466,8 +2477,8 @@ namespace PSXRacing.LifeSim
             if (elsewhere != null) return elsewhere;
             var svc = CoolingServices[idx];
             int price = Clubs.MechanicPrice(s, car, ServiceCost(car, svc.cost));
-            if (s.money < price) return "need " + MenuKit.Money(price);
-            s.money -= price;
+            string unpaid = ShopTalk.Pay(s, car, CarWhere.VenueMechanic, price, svc.name);   // v36
+            if (unpaid != null) return unpaid;
             SetCoolPart(car, svc.part, 100f);
             // Anything that opens the system fills it back up. Only the coolant
             // job does it alone.
@@ -2600,10 +2611,10 @@ namespace PSXRacing.LifeSim
             if (elsewhere != null) return elsewhere;
 
             int price = EngineJobPrice(car, job);
-            if (s.money < price) return "need " + MenuKit.Money(price);
-            s.money -= price;
-
             bool swap = job == JobSwap;
+            string unpaid = ShopTalk.Pay(s, car, CarWhere.VenueMechanic, price, swap ? "ENGINE SWAP" : "ENGINE REBUILD");   // v36
+            if (unpaid != null) return unpaid;
+
             s.pendingParts.Add(new PendingPart
             {
                 carId = car.id,

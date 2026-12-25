@@ -155,9 +155,20 @@ namespace PSXRacing.City
             }
             foreach (var kv in baked)
                 if (kv.Value.stage == 1 && (best == null || kv.Value.need < best.need)) { best = kv.Value; bestK = kv.Key; }
-            if (best != null) { MakeBaked(best, true); return true; }
+            // (perf3-1225) while he drives, a tile's meshes a share a frame: the begun one is finished first
+            bool steps = SmallStepsNow;
+            if (steps && best != null)
+                foreach (var kv in baked)
+                    if (kv.Value.stage == 1 && kv.Value.dec.made > 0) { best = kv.Value; bestK = kv.Key; break; }
+            if (best != null) { MakeBaked(best, true, steps ? CityStandUp.MakeMs : double.MaxValue); return true; }
             return false;
         }
+
+        /// <summary>(perf3-1225, CityStandUp.SmallSteps) While he drives: a new tile's work in a frame's share, and the far
+        /// buildings' step not on such a frame. Behind a loading screen, and while a course is laid, all of it at once.</summary>
+        bool SmallStepsNow => CityStandUp.SmallSteps && Application.isPlaying && !RaceFlow.Covering && !CourseLoading;
+        /// <summary>Frames the far buildings have waited in a row; they never wait longer than <see cref="CityStandUp.FarWaitFrames"/>.</summary>
+        int farWaited;
 
         void StartBaked(long k, int tx, int tz, float need)
         {
@@ -184,16 +195,24 @@ namespace PSXRacing.City
         /// <summary>A read tile's meshes made (main thread), and its colliders
         /// cooked on a worker (<paramref name="cookOnWorker"/>) or left to the
         /// stand-up's MeshColliders (a tile under a car cannot wait a frame).</summary>
-        void MakeBaked(BakedLoad bl, bool cookOnWorker)
+        void MakeBaked(BakedLoad bl, bool cookOnWorker, double shareMs = double.MaxValue)
         {
             long pc = PerfClock.On ? PerfClock.Now() : 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            bl.tm = CityTileCache.Apply(bl.dec);
+            // (perf3-1225) in parts, or the rest of a tile begun in parts: the same meshes in the same order
+            bool parts = bl.dec != null && bl.dec.tm != null && (shareMs < double.MaxValue || bl.dec.made > 0);
+            if (parts)
+            {
+                bool all = CityTileCache.ApplyPart(bl.dec, shareMs, CityMeshes.PreUpload && Application.isPlaying);
+                if (all) bl.tm = bl.dec.tm;
+                else { bl.makeMs += clock.Elapsed.TotalMilliseconds; if (PerfClock.On) PerfClock.Add(PerfClock.Slot.TileBaked, pc); return; }   // (stage 1 still: the next frame goes on)
+            }
+            else bl.tm = CityTileCache.Apply(bl.dec);
             // city perf round 1: each mesh sent to the GPU ahead, as a build sends them
-            if (CityMeshes.PreUpload && Application.isPlaying && bl.tm != null)
+            if (!parts && CityMeshes.PreUpload && Application.isPlaying && bl.tm != null)
                 foreach (var m in new[] { bl.tm.ground, bl.tm.roads, bl.tm.buildings, bl.tm.water, bl.tm.structure, bl.tm.barriers, bl.tm.guardrails, bl.tm.kerbs, bl.tm.lampPosts, bl.tm.banks, bl.tm.medianPlants, bl.tm.noiseWalls, bl.tm.rail })
                     if (m != null) m.UploadMeshData(false);
-            bl.makeMs = clock.Elapsed.TotalMilliseconds;
+            bl.makeMs += clock.Elapsed.TotalMilliseconds;
             if (PerfClock.On) PerfClock.Add(PerfClock.Slot.TileBaked, pc);
             if (bl.tm == null) { bl.stage = -1; BakedFailed++; return; }
             if (!cookOnWorker || !CityMeshes.BakeColliders || !CityWorker.Threaded) { bl.stage = 3; return; }
@@ -407,7 +426,7 @@ namespace PSXRacing.City
             // a worker still holds stage 0 (its apply hands the arrays back) and
             // stage 2 (its apply destroys the meshes); the tree frame's arrays
             // go back with the tile's
-            if (bl.stage == 1) bl.dec?.Release();
+            if (bl.stage == 1) { if (bl.dec != null && bl.dec.made > 0) KillMeshes(bl.dec.tm); bl.dec?.Release(); }   // (perf3-1225: some of its meshes may be made)
             else if (bl.stage == 3) { KillMeshes(bl.tm); bl.dec?.Release(); }
         }
 

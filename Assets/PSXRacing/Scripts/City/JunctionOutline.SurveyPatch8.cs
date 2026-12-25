@@ -679,7 +679,7 @@ namespace PSXRacing.City
             Back(was); SpCrossCut = cut; SpCrossTidyCore(map, js, origin, false); if (mine > Painted() + 0.5f) { Back(hold); SpCrossCut = cutMine; SpRowRight++; }
         }
         /// <summary>A patch where the seat census (12-24) finds one kind of fault more than before with these repairs (n13140: a corner in a white line): it stays as it is.</summary>
-        static bool SpStays(CityMap map, JunctionSurfaces.Built js) => map.graphHash == 0xb2aa3453u && js.nodes.Contains(13140);
+        static bool SpStays(CityMap map, JunctionSurfaces.Built js) => map.listHash == 0xb2aa3453u && js.nodes.Contains(13140);
         /// <summary>Patches where the right rows left more of a line (counter for the tools).</summary>
         public static int SpRowRight;
         static void SpCrossTidyCore(CityMap map, JunctionSurfaces.Built js, Vector3 origin, bool rows)

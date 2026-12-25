@@ -249,12 +249,12 @@ namespace PSXRacing.LifeSim
                              splits = SplitsAt(row, cls, ms) };
         }
 
-        /// <summary>"14 APR 199X" - a seeded record's day is negative (the year before).</summary>
+        /// <summary>"APR 14 199X" - a seeded record's day is negative (the year before).</summary>
         public static string DateWord(int day)
         {
             if (day > 0) return LifeRules.LogDate(day) + " " + LifeRules.YearText;
             var d = new DateTime(1998, 1, 1).AddDays(-day);
-            return d.Day + " " + LifeRules.MonthShort[d.Month - 1] + " " + LifeRules.YearText;
+            return LifeRules.MonthShort[d.Month - 1] + " " + d.Day + " " + LifeRules.YearText;
         }
 
         // ================= the boards =================
@@ -522,7 +522,7 @@ namespace PSXRacing.LifeSim
         {
             if (s.mail == null) s.mail = new List<MailItem>();
             s.mail.Add(new MailItem { day = s.day, subject = subject, body = body, read = false, expiresDay = s.day + 14 });
-            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + subject.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + PhoneTalk.Sentence(subject));
             Duty.lastNotice = string.IsNullOrEmpty(Duty.lastNotice) ? subject : Duty.lastNotice + "  ·  " + subject;
         }
 

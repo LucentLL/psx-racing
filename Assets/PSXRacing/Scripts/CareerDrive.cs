@@ -201,6 +201,7 @@ namespace PSXRacing
             RaceHandoff.FreeRoamPlace = venue;
             RaceHandoff.MetersDriven = meters;
             RaceHandoff.DriftSeconds = driftSeconds;
+            RaceHandoff.BurnoutSeconds = player != null ? player.GridBurnSeconds : 0f;
             CrashStopGap.StampHandoff(player.GetComponent<CollisionResponder>());
             var tank = player.GetComponent<FuelTank>();
             if (tank != null)

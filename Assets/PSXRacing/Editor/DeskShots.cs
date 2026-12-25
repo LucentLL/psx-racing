@@ -186,8 +186,12 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>Called from another tool (HomePcPreview.CaptureSurvey): the editor stays.</summary>
+        internal static bool stay;
+
         public static void Run()
         {
+            faults = 0;
             Directory.CreateDirectory(OutDir);
             foreach (var f in Directory.GetFiles(OutDir, "*.png")) File.Delete(f);
             if (Env("PSX_DESKSHOTS_SELF", Env("PSX_DESKSHOTS_PLAY", "0")) == "1") SelfTests();
@@ -235,7 +239,7 @@ namespace PSXRacing.EditorTools
             }
             if (Env("PSX_DESKSHOTS_PLAY", "0") == "1") { DeskPlayCheck.Begin(); return; }
             Say("DONE " + DateTime.Now.ToString("HH:mm:ss"));
-            EditorApplication.Exit(faults == 0 ? 0 : 1);
+            if (!stay) EditorApplication.Exit(faults == 0 ? 0 : 1);
         }
 
         static void One(Page pg, string name, int w, int h, bool crt)

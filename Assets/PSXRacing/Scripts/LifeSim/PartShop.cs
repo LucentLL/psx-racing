@@ -148,7 +148,7 @@ namespace PSXRacing.LifeSim
             !l.IsLadder || OtherPath(car, spec, l) ? null : Upgrades.PendingFor(s, car, l.kind);
 
         public static string StageName(CarSpec spec, Line l, int stage) =>
-            l.mod.HasValue ? (stage > 0 ? l.name : "NOT FITTED")
+            l.mod.HasValue ? (stage > 0 ? l.name : "NOT INSTALLED")
             : l.kind == Upgrades.Kind.Power ? Upgrades.PowerStageName(spec, l.kit, stage)
             : Upgrades.StageName(null, spec, l.kind, stage);
 
@@ -163,7 +163,7 @@ namespace PSXRacing.LifeSim
             if (l.kit)
             {
                 if (car.turbo) return null;
-                if (car.supercharged) return "THE BLOWER IS FITTED";
+                if (car.supercharged) return "THE BLOWER IS INSTALLED";
                 if (Upgrades.GetStage(car, Upgrades.Kind.Power) > 0) return "THE ENGINE HAS AN NA BUILD";
                 if (Upgrades.PendingFor(s, car, Upgrades.Kind.Power) != null) return "AN NA STAGE IS BOOKED";
                 return null;

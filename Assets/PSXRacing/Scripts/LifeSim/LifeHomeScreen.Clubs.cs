@@ -41,7 +41,7 @@ namespace PSXRacing.LifeSim
         (string, Color) ShiftStatus(int day, int startSlot)
         {
             var rec = Duty.RecordFor(S, day, startSlot, Duty.KindShift);
-            if (rec != null) return rec.IsMiss ? ("MISSED", MenuKit.Bad) : rec.outcome == Duty.Medical ? ("MEDICAL", MenuKit.Dim) : ("WORKED", MenuKit.Good);
+            if (rec != null) return rec.IsMiss ? ("MISSED", MenuKit.Bad) : rec.outcome == Duty.Medical ? ("MEDICAL", MenuKit.Dim) : rec.outcome == Duty.DayOff ? ("DAY OFF", MenuKit.Dim) : ("WORKED", MenuKit.Good);
             if (S.laidOff) return ("LAID OFF", MenuKit.Dim);
             if (Duty.Ord(day, startSlot) < S.jobFrom || Duty.Ord(day, startSlot) < S.dutyFrom)
                 return ("BEFORE THE SCHEDULE", MenuKit.Dim);
@@ -72,7 +72,7 @@ namespace PSXRacing.LifeSim
                 if (o.meetCol == c.raceCol && o.meetSlot == c.raceSlot) bits.Add(o.shortName + " MEET (" + c.RaceWhen + ")");
                 if (o.raceCol == c.raceCol && o.raceSlot == c.raceSlot) bits.Add(o.shortName + " RACE (" + c.RaceWhen + ")");
             }
-            return bits.Count == 0 ? null : "CLASHES WITH " + string.Join(", ", bits.ToArray());
+            return bits.Count == 0 ? null : "CONFLICTS WITH " + string.Join(", ", bits.ToArray());
         }
 
         /// <summary>"JAPANESE-BUILT CARS", "1999 MODELS", "ANY CAR".</summary>
@@ -114,7 +114,7 @@ namespace PSXRacing.LifeSim
             bool fixture = Clubs.IsFixtureWeek(S.day);
 
             float y = -14f;
-            PageHeader(ref y, c.shortName + (fixture ? " CLUB FIXTURE" : " CLUB RACE"));
+            PageHeader(ref y, c.shortName + (fixture ? " CLUB MATCH" : " CLUB RACE"));
             float vw = Mathf.Min(ColW, 760f);
             float vx = -vw * 0.5f;
             float mapSize = Mathf.Clamp(vw * 0.31f, 180f, 236f);

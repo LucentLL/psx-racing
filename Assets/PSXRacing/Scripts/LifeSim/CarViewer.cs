@@ -33,6 +33,34 @@ namespace PSXRacing.LifeSim
         public int width = 320, height = 200;
 
         RenderTexture rt;
+        /// <summary>The pinned views' own picture (the wheels page, the inspection): two pixels to one of the panel, shown
+        /// bilinear. The turntable's 320 x 200 stood there in blocks at his window's size (desktop2-1224).</summary>
+        RenderTexture sharp;
+        RenderTexture Target => pose != ViewPose.Showroom && sharp != null ? sharp : rt;
+
+        /// <summary>The pinned view's picture for the panel it hangs in (its size in screen pixels, PanelPixels).</summary>
+        void EnsureSharp(RawImage image)
+        {
+            if (!Showroom.On || width != 320) return;   // (the picture tools choose a size of their own)
+            Vector2 px = PanelPixels(image, new Vector2(960f, 600f));
+            float k = Mathf.Min(Supersample, 2560f / Mathf.Max(px.x, px.y, 1f));
+            int w = Mathf.Max(320, Mathf.RoundToInt(px.x * k)), h = Mathf.Max(200, Mathf.RoundToInt(px.y * k));
+            if (sharp != null && sharp.width == w && sharp.height == h) return;
+            ReleaseSharp();
+            sharp = new RenderTexture(w, h, 24, RenderTextureFormat.Default)
+            {
+                name = "CarViewerSharp", filterMode = FilterMode.Bilinear, antiAliasing = 1, wrapMode = TextureWrapMode.Clamp,
+            };
+            sharp.Create();
+        }
+
+        void ReleaseSharp()
+        {
+            if (sharp == null) return;
+            sharp.Release();
+            if (Application.isPlaying) Destroy(sharp); else DestroyImmediate(sharp);
+            sharp = null;
+        }
         Camera cam;
         Transform rig;      // yawed by the player
         Transform bodyRoot;
@@ -247,6 +275,7 @@ namespace PSXRacing.LifeSim
             tex.SetPixels32(new[] { new Color32(150, 152, 156, 255), new Color32(120, 30, 26, 255) });
             tex.Apply(false);
             brakeMaterial.mainTexture = tex;
+            PaintMix.Clear(brakeMaterial);
             PSXTexDecode.Stamp(brakeMaterial);
             return brakeMaterial;
         }
@@ -317,7 +346,9 @@ namespace PSXRacing.LifeSim
 
         void OnDestroy()
         {
+            ReleaseSharp();
             ReleaseStudioTargets();
+            if (mixMat != null) { if (Application.isPlaying) Destroy(mixMat); else DestroyImmediate(mixMat); }
             if (cam != null) cam.targetTexture = null;
             if (rt == null) return;
             rt.Release();
@@ -454,11 +485,15 @@ namespace PSXRacing.LifeSim
             if (globals != null) globals.SendMessage("Apply", SendMessageOptions.DontRequireReceiver);
 
             ApplyWater();
-            var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+            var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = Target };
             if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, req))
                 UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req);
             else
+            {
+                cam.targetTexture = Target;
                 cam.Render();
+                cam.targetTexture = rt;
+            }
         }
 
         /// <summary>Put a car on the turntable, in the livery it would turn up
@@ -569,8 +604,7 @@ namespace PSXRacing.LifeSim
             shownSkin = skin;
             Shown = def;
 
-            var mat = def.SkinCount > 0
-                ? def.skinMaterials[Mathf.Clamp(skin, 0, def.SkinCount - 1)] : null;
+            var mat = PaintMix.Live(def, skin, ref mixMat);   // a baked livery, or a mixed colour (paint-1224)
             var wheelMat = def.wheelMaterial != null ? def.wheelMaterial : mat;
             var donor = string.IsNullOrEmpty(wheelKey) || wheelKey == def.key ? null : CarModelLibrary.Load(wheelKey);
             if (donor != null && donor.wheelMesh == null) donor = null;
@@ -650,6 +684,18 @@ namespace PSXRacing.LifeSim
 
         /// <summary>The turntable's body (tests and the picture tools).</summary>
         public Renderer BodyRenderer => bodyRenderer;
+
+        Material mixMat;
+        /// <summary>PAINT MIX (paint-1224): the car on the turntable in another mixed colour, at once: a slider being dragged
+        /// changes two numbers of the one material its body and its panels wear. False: it wears a baked livery (or
+        /// nothing) and has to be dressed first (<see cref="ShowOwned"/>).</summary>
+        public bool Repaint(int skin)
+        {
+            if (Shown == null || mixMat == null || !PaintMix.IsMix(skin) || !PaintMix.IsMix(shownSkin) || !PaintMix.Can(Shown)) return false;
+            shownSkin = skin;
+            PaintMix.Live(Shown, skin, ref mixMat);
+            return true;
+        }
         /// <summary>The turntable's wheels, FL FR RL RR (tests and the picture tools).</summary>
         public Renderer WheelRenderer(int i) => wheelRenderers[Mathf.Clamp(i, 0, 3)];
         /// <summary>The turntable's own 320 x 200 frame (the picture tools).</summary>
@@ -745,7 +791,7 @@ namespace PSXRacing.LifeSim
                 name = "CarSnapshot", filterMode = FilterMode.Point, antiAliasing = 1,
             };
             copy.Create();
-            Graphics.Blit(rt, copy);
+            Graphics.Blit(Target, copy);
             SetVisible(false);
             return copy;
         }
@@ -771,10 +817,11 @@ namespace PSXRacing.LifeSim
             var go = new GameObject("CarView");
             go.transform.SetParent(panel, false);
             var raw = go.AddComponent<RawImage>();
-            raw.texture = rt;
             var rrt = raw.rectTransform;
             rrt.anchorMin = Vector2.zero; rrt.anchorMax = Vector2.one;
             rrt.offsetMin = Vector2.zero; rrt.offsetMax = Vector2.zero;
+            if (pose != ViewPose.Showroom) EnsureSharp(raw);
+            raw.texture = Target;
             go.AddComponent<CarViewerDrag>().viewer = this;
             SetVisible(true);
             // Draw one frame immediately so the panel is never shown empty for

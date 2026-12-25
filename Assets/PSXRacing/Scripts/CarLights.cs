@@ -645,6 +645,7 @@ namespace PSXRacing
 
         void OnEnable()
         {
+            if (CrashShape.On && shellDef != null) CrashContact.For(this);   // DAMAGE-1224 (LAB "crashbody"): a traffic car reads its own hits
             if (!all.Contains(this)) all.Add(this);
             bornAt = PictureClock.Arrivals;
             Refresh();
@@ -900,7 +901,7 @@ namespace PSXRacing
         {
             if (body != null && body.bodyFilter != null)
             {
-                var m = body.bodyFilter.sharedMesh;
+                var m = CrashBody.Rest(body.bodyFilter.sharedMesh);   // DAMAGE-1224: a dent is not a new shell
                 // THE BODY, not only its mesh (owner 12-19, slide 2: two red glows beside the raised pods and a third in the
                 // bonnet). The scene's own car (rx7_fd, yaw 0) was fitted first, then his C5 came (yaw 180) and the intro
                 // switched the lamps on before this was asked: PopUps raised the C5's pods and called that mesh fitted. The
@@ -911,9 +912,10 @@ namespace PSXRacing
                 // CarParts' open body and the closed one are the same shell:
                 // the swap is not a new shell (as PopUps' swap is not)
                 var d = Def;
-                if (d != null && d.bodyOpenMesh != null && d.IsBodyOf(m) && d.IsBodyOf(fittedMesh))
+                if (d != null && (d.IsOpenBody(m) || d.IsOpenBody(fittedMesh)) && d.IsBodyOf(m) && d.IsBodyOf(fittedMesh))
                 {
                     fittedMesh = m;
+                    PopUps();   // (a re-dress that shut the parts put the lamps-down body on)
                     return false;
                 }
                 return true;
@@ -1068,17 +1070,23 @@ namespace PSXRacing
             if (def == null || def.lampsUpMesh == null) return;
             var f = ShellFilter(def);
             if (f == null) return;
-            // refused (CarParts.Allowed): a pop-up shell never has a part open, unless it has its open body in both lamp poses
-            Debug.Assert(CarParts.Find(f) == null || def.lampsUpOpenMesh != null, "[CarParts] a pop-up shell with parts open");
-            var want = def.IsOpenBody(f.sharedMesh) ? (LitNow ? def.lampsUpOpenMesh : def.bodyOpenMesh) : def.BodyMeshFor(LitNow);
-            // Only ever trade one of this shell's two bodies for the other (the open ones likewise).
-            if (want == null || f.sharedMesh == want || !def.IsBodyOf(f.sharedMesh)) return;
-            f.sharedMesh = want;
+            // a car with a part open or loose wears its OPEN body: the same trade between the two of those
+            // (CarParts dresses its covers and tells its readers)
+            var worn = CrashBody.Wears(f);   // (DAMAGE-1224: a bent body counts as the shell's own, and is bent again)
+            if (def.IsOpenBody(worn))
+            {
+                var open = CarParts.Find(f);
+                if (open != null) open.LampsTurned();
+                return;
+            }
+            var want = def.BodyMeshFor(LitNow);
+            // Only ever trade one of this shell's two bodies for the other.
+            if (worn == want || (worn != def.bodyMesh && worn != def.lampsUpMesh)) return;
             // ...and its clear covers with it (CarCovers: the raised lamps' own)
-            CarCovers.Dress(f, def);
+            CrashBody.Swap(f, want, def);
             // The swap is not a new shell: ShellChanged must not re-fit on it.
             // (of the body the lamps ARE fitted to: another one's still has to be fitted)
-            if (body != null && def == fittedDef) fittedMesh = want;
+            if (body != null && def == fittedDef) fittedMesh = CrashBody.Rest(f.sharedMesh);
         }
 
         MeshFilter shellFilter;
@@ -1097,7 +1105,34 @@ namespace PSXRacing
             return shellFilter;
         }
 
+        /// <summary>DAMAGE-1224: the quads that sit on the body's skin (a dent takes them with it, CrashBody).</summary>
+        internal void OnTheSkin(List<Transform> into)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (headLens[i] != null) into.Add(headLens[i].transform);
+                if (tailLens[i] != null) into.Add(tailLens[i].transform);
+            }
+            if (plateHolder != null) into.Add(plateHolder.transform);
+            if (plateFace != null) into.Add(plateFace.transform);
+            if (plateLens != null) into.Add(plateLens.transform);
+        }
+
+        /// <summary>DAMAGE-1224: the plate, its frame and its lamp: they go with the panel they are screwed to (CarParts).</summary>
+        internal void PlateOnTheSkin(List<Transform> into)
+        {
+            if (plateHolder != null) into.Add(plateHolder.transform);
+            if (plateFace != null) into.Add(plateFace.transform);
+            if (plateLens != null) into.Add(plateLens.transform);
+        }
+
         void Fit()
+        {
+            FitOnShell();
+            CrashBody.LampsPlaced(this);
+        }
+
+        void FitOnShell()
         {
             Bounds b;
             if (!MeasureShell(out b))
@@ -1106,7 +1141,7 @@ namespace PSXRacing
                 b = box != null ? new Bounds(box.center, box.size)
                                 : new Bounds(new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f));
             }
-            fittedMesh = body != null && body.bodyFilter != null ? body.bodyFilter.sharedMesh : null;
+            fittedMesh = body != null && body.bodyFilter != null ? CrashBody.Rest(body.bodyFilter.sharedMesh) : null;
             fittedDef = Def;
             if (box != null) { fitCenter = box.center; fitSize = box.size; }
             // A new shell may bring (or drop) a lamp control map.

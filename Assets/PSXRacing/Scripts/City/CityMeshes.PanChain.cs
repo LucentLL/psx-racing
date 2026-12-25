@@ -38,6 +38,24 @@ namespace PSXRacing.City
         {
             if (e.link) return false; var d = OutDir(e, node); foreach (int ai in map.nodeEdges[node]) { var o = map.edges[ai]; if (o.index == e.index || o.a == o.b || o.link || o.oneway == e.oneway || Vector2.Dot(OutDir(o, node), d) > -0.94f) continue; if (WalkSide(map, o, (e.b == node) == (o.a == node) ? side : -side)) return true; } return false;
         }
+        /// <summary>(CROSSING144) A street cut in two where a tile ends: the last span of one half lies in this tile, the first of the other in the next. PanOn only looks along
+        /// its own half, so both pans ran out over their last three metres and left a notch six metres long in a straight gutter (West 6th Street before North Poplar Street).
+        /// The kerb goes straight on past such a joint, and so does its pan. PSX_CITY_PANJOINT=0: as before.</summary>
+        public static bool PanJointOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PANJOINT") != "0"; public static int PanJointsOn;
+        static bool PanOverJoint(CityMap map, CityMap.Edge e, int node, int side)
+        {
+            if (!PanJointOn || side == 0) return false; var l = map.nodeEdges[node]; if (l.Count != 2) return false; var o = map.edges[l[0] == e.index ? l[1] : l[0]]; if (o.index == e.index || o.a == o.b || !SpWalkRunsOn(map, e, node, side)) return false;
+            foreach (float m in PanJointAt) { float s = Mathf.Min(m, 0.5f * o.length); var p = o.PointAt(o.a == node ? s : o.length - s); if (p.x < panMin.x || p.x >= panMax.x || p.y < panMin.y || p.y >= panMax.y) { PanJointsOn++; return true; } }
+            return false;
+        }
+        static readonly float[] PanJointAt = { 1f, 3f, 6f };
+        /// <summary>(tools) Every joint of the city the rule above speaks for: street, joint, side.</summary>
+        public static List<(int e, int node, int side)> PanJointList(CityMap map)
+        {
+            var r = new List<(int, int, int)>(); bool on = PanJointOn; PanJointOn = true; int n0 = PanJointsOn;
+            for (int n = 0; n < map.nodes.Length; n++) { var l = map.nodeEdges[n]; if (l.Count != 2) continue; foreach (int ei in l) { var e = map.edges[ei]; if (e.a == e.b || e.length < 1f) continue; var p = e.PointAt(e.a == n ? 0.5f : e.length - 0.5f); panMin = new Vector2(Mathf.Floor(p.x / TileSize) * TileSize, Mathf.Floor(p.y / TileSize) * TileSize); panMax = panMin + new Vector2(TileSize, TileSize); if (StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) continue; foreach (int side in new[] { -1, 1 }) if (WalkSide(map, e, side) && PanOverJoint(map, e, n, side)) r.Add((ei, n, side)); } }
+            PanJointOn = on; PanJointsOn = n0; return r;
+        }
         static bool PanPatchAt(int node) { var j = JunctionSurfaces.AtNode(node); return j != null && j.survey; }
 
         static readonly List<(Vector3 a, Vector3 ia, Vector3 ib, Vector3 b)> panQuads = new List<(Vector3, Vector3, Vector3, Vector3)>(512);

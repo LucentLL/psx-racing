@@ -1,0 +1,353 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// DAMAGE-1224 (owner, slide deck 12-24: "code handling damage for vehicles, including getting crushed").
+    /// ONE BLOW'S SHAPE, carried by the Incident that made it (DamageLedger): where it met the body, which way it
+    /// pushed, how deep, how wide. Box frame: the body box's centre is the origin, x right, y up, z to the nose,
+    /// metres. The same list gives the same body on every machine and in every view (the garage, the replay, the
+    /// drive), and it is saved with the incident; nothing else about the shape is.
+    /// </summary>
+    [Serializable]
+    public struct Dent
+    {
+        /// <summary>The contact patch's middle, and the push into the car (unit).</summary>
+        public Vector3 p, d;
+        /// <summary>How far the metal went back; the patch's half width and half height.</summary>
+        public float depth, a, b;
+        /// <summary>How far into the body the crush runs (0: 2.4 x the depth). A squeeze runs to the middle.</summary>
+        public float reach;
+        /// <summary>The folds' own numbers.</summary>
+        public float seed;
+        /// <summary>1 = one side of a squeeze (its folds run deeper); 2 = the groove of a scrape (none, bare metal all along).</summary>
+        public int kind;
+        /// <summary>The colour of what it was struck by, 0x1RRGGBB; 0 = not known (a save from before 12-25).</summary>
+        public int tint;
+
+        public bool Solid => depth > 0.004f;
+    }
+
+    /// <summary>
+    /// What a blow does to a point of the body. Pure arithmetic on the rest shape, safe off the main thread.
+    ///
+    /// Metal in front of the contact goes back to it; behind it the panel is compressed over 2.4 x the depth
+    /// (u = depth x (1 - s/L)^2: at s = 0 the face lies flat against what it met, at s = L it has not moved).
+    /// Sheet metal does not shorten: the length it lost stands up in folds across the push - more of them where the
+    /// compression is higher, out of the panel rather than into it (the bonnet rises, the wings spread). A panel the
+    /// push meets square on (a door) has no length to lose: it goes in as a dish with creases.
+    /// </summary>
+    public struct DentField
+    {
+        public Vector3 P, D, U, V;
+        public float d, a, b, fa, fb, L, s0, seed, fold, foldM, wear;
+        public bool groove;
+        /// <summary>A nose or tail hit (<see cref="Fold"/>) and a car on its roof (<see cref="Lean"/>).</summary>
+        public bool ends, roof;
+        /// <summary>Whether the point just pushed lies on a fold line (0..1).</summary>
+        public float line;
+        // the fold lines, metres behind the first metal: the end of the bumper's own depth, first ridge, valley, second ridge; how high each stands;
+        // how far the car is shortened at the first, the middle and the last of it
+        float sE, s1, sV, s2, sK, sH, hE, h1, hV, h2, dE, dK, sL, slantF, slantR;
+        float topY, beltY;
+
+        public const float ReachPerDepth = 2.4f;
+        /// <summary>One fold, metres of panel (rest shape): bonnets and wings buckle a hand or two apart.</summary>
+        public const float FoldM = 0.31f;
+
+        public static DentField Of(Dent k)
+        {
+            var f = new DentField { P = k.p, D = k.d.normalized, d = k.depth, a = k.a, b = k.b, seed = k.seed };
+            // across = level where the push is level; a push from above has the car's own sides
+            Vector3 up = Mathf.Abs(f.D.y) < 0.8f ? Vector3.up : Vector3.forward;
+            f.U = Vector3.Cross(up, f.D).normalized;
+            f.V = Vector3.Cross(f.D, f.U);
+            f.L = k.reach > 0f ? Mathf.Max(k.reach, 1.3f * k.depth) : ReachPerDepth * k.depth;
+            f.fa = 0.14f + 1.1f * k.depth;
+            f.fb = 0.12f + 0.9f * k.depth;
+            f.fold = Mathf.Clamp01((k.depth - 0.015f) / 0.10f) * (k.kind == 1 ? 0.85f : 1f);
+            f.foldM = k.kind == 1 ? 2.1f * FoldM : FoldM;      // a squeezed roof bows in one or two long humps, not in scallops
+            // (pressed, not dragged: it scuffs less than a scrape does, and the deeper the more)
+            f.wear = Mathf.Clamp(k.depth / 0.40f + 0.18f, 0f, 0.58f);
+            // (two cars that only brushed leave each other's paint in a few lines; bare metal takes the push of a wall)
+            if (k.kind == 2) { f.groove = true; f.fold = 0f; f.fa = 0.22f; f.fb = 0.10f; f.wear = Mathf.Lerp(0.52f, 1f, (k.depth - DentRules.GrazeDepth) / 0.010f); }
+            f.ends = Mathf.Abs(f.D.z) > 0.7f && k.kind == 0;
+            f.roof = f.D.y < -0.7f && k.kind == 0;
+            f.Fit(f.D.z < 0f ? 1.20f : 0.75f, 0.55f, 0.10f);
+            return f;
+        }
+
+        /// <summary>
+        /// STEEL BUCKLES, IT DOES NOT CRUMPLE LIKE CLOTH (coordinator, 12-25: 30 mph looked almost as bad as 45, both in soft waves).
+        /// A bonnet is a flat sheet held at its far edge: pushed on its near edge it stays flat until it gives along ONE line
+        /// straight across, and only a much harder hit makes a second. By depth: up to 0.24 m (20 mph into a wall) the edge alone
+        /// goes back and up; at 0.4 m (30) one fold stands across the lid; at 0.54 m (45) two with a valley between them.
+        /// <paramref name="lid"/>: from the first metal to the window's foot, measured on this car; <paramref name="top"/> and
+        /// <paramref name="belt"/>: the roof's and the belt line's height (box frame).
+        /// </summary>
+        public void Fit(float lid, float top, float belt)
+        {
+            topY = top; beltY = belt;
+            sH = Mathf.Clamp(lid, 0.25f, 1.5f);
+            float q = sH / 1.2f, one = Smooth(0.25f, 0.37f, d), two = Smooth(0.42f, 0.52f, d);
+            sE = 0.22f * q; s2 = Mathf.Lerp(0.64f, 0.88f, two) * q;
+            s1 = 0.36f * s2; sV = 0.68f * s2;
+            sL = Mathf.Max(sH, 2.2f * d); sK = Mathf.Lerp(s2, sV, two) * sL / sH;
+            dE = d - Mathf.Min(0.75f * sE, 0.55f * d); dK = 0.36f * dE;
+            hE = 0.050f * q * Mathf.Clamp01((d - 0.05f) / 0.15f);
+            h2 = Mathf.Lerp(0.155f, 0.175f, two) * q * one;
+            h1 = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.36f), 0.145f * q, two); hV = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.68f), 0.035f * q, two);
+            slantF = 0.10f * (Noise(seed * 3.1f, 0.5f, 7f) - 0.5f); slantR = -slantF + 0.08f * (Noise(seed * 5.3f, 0.5f, 3f) - 0.5f);
+        }
+
+        static float Smooth(float a, float b, float x) { x = Mathf.Clamp01((x - a) / (b - a)); return x * x * (3f - 2f * x); }
+        static float Leg(float x, float x0, float x1, float y0, float y1) => x1 - x0 < 1e-5f ? y1 : y0 + (y1 - y0) * Mathf.Clamp01((x - x0) / (x1 - x0));
+
+        /// <summary>How far back the car goes at this distance from the first metal: most of it in front of the axle.</summary>
+        float Back(float s) => s < sE ? Leg(s, 0f, sE, d, dE) : s < sK ? Leg(s, sE, sK, dE, dK) : Leg(s, sK, sL, dK, 0f);
+        /// <summary>How high the lid stands there: straight from line to line.</summary>
+        float High(float s) => s < s1 ? Leg(s, 0f, s1, hE, h1) : s < sV ? Leg(s, s1, sV, h1, hV)
+                             : s < s2 ? Leg(s, sV, s2, hV, h2) : Leg(s, s2, sH, h2, 0f);
+
+        /// <summary>The fold line this point belongs to. A corner of the mesh every 7 cm draws a line across as a saw's edge, the
+        /// torn paper of 12-25: whatever lies within half an edge of a line is moved onto it, and the fold is hard and straight.</summary>
+        float OnLine(float s, out float hard)
+        {
+            // (not to the last millimetre: a triangle squeezed to nothing has no face, and drew a dark dash)
+            float r = 0.52f * CrashSource.EdgeM;
+            float To(float l) => l + (s - l) * 0.05f;
+            hard = 1f;
+            if (h2 > 0.02f && Mathf.Abs(s - s2) < r) return To(s2);
+            if (h1 - Mathf.Lerp(hE, h2, 0.36f) > 0.01f) { if (Mathf.Abs(s - s1) < r) return To(s1); if (Mathf.Abs(s - sV) < r) return To(sV); }
+            hard = 0f;
+            return Mathf.Abs(s - sE) < r ? To(sE) : s;      // (where the nose's own depth ends: no fold, but no saw's edge either)
+        }
+
+        void Fold(Vector3 x, Vector3 n, Vector3 own, float calm, ref Vector3 disp, ref float scrape)
+        {
+            Vector3 r = x - P;
+            float s = Vector3.Dot(r, D) - s0;
+            line = 0f;
+            if (s >= sL || s < -1.2f) return;
+            float w = Across(x), u = Vector3.Dot(r, U);
+            bool inner = calm < 0f;
+            calm = Mathf.Max(0f, calm);
+            // the lid is one stiff sheet: it folds over its whole width, and away beside what struck it
+            float beside = 1f - Mathf.Clamp01((Mathf.Abs(u) - a) / 0.55f), ax = Mathf.Abs(x.x);
+            float lid = n == Vector3.zero ? 0f : beside * Smooth(0.45f, 0.75f, n.y) * (1f - Mathf.Clamp01((ax - 0.56f) / 0.18f));
+            float wing = n == Vector3.zero ? 0f : beside * Smooth(0.45f, 0.75f, Mathf.Abs(n.x)) * (1f - calm);
+            if (w <= 0f && lid <= 0f) return;
+            float sc = s - Mathf.Lerp(slantF, slantR, s / sH) * x.x, on = OnLine(sc, out float hard);
+            float hold = Mathf.Clamp01(4f * Mathf.Max(lid, wing)) * Mathf.Clamp01(4f * w);
+            line = hard * hold;
+            on = Mathf.Lerp(sc, on, hold);
+            float full = Back(on) * w;
+            {
+                // the face that met it: flat, a rib or two behind it hold a little (a lamp or a badge that moves as one piece
+                // goes exactly as far as the skin it sits on)
+                float nd = n == Vector3.zero ? 0.7f * calm : Vector3.Dot(n, D), v = Vector3.Dot(r, V);
+                if (n == Vector3.zero) calm = 0f;
+                float rib = 0.5f + 0.5f * (0.6f * Tri(v * 1.5f + u * 0.25f + seed) + 0.4f * Tri(u * 0.8f - v * 0.7f + seed * 1.7f));
+                full -= Mathf.Min(0.18f * full, 0.022f) * (1f - rib) * nd * nd * (1f - calm);
+            }
+            // (behind the skin the two rails hold the ends of the crash bar and its middle goes further, the radiator with it: it bows)
+            if (inner && d > 0.12f) full += Mathf.Min(0.95f * (d - 0.12f), 0.16f) * w * Mathf.Max(0f, 1f - ax * ax / 0.40f) * (1f - Mathf.Clamp01((s - sK) / (sL - sK)));
+            float had = Mathf.Max(0f, Vector3.Dot(disp, D)), add = Mathf.Max(0f, full - had);
+            float before = Vector3.Dot(x, D);
+            if (before < 0f) add = Mathf.Min(add, Mathf.Max(0f, -0.10f - before - had));
+            float share = full > 1e-5f ? add / full : 0f;
+            disp += D * (add + (on - sc) * share);
+            float high = High(on);
+            if (lid > 0f) { float up = high * lid, have = Mathf.Max(0f, disp.y); if (up > have) disp.y += up - have; }
+            // the wings give along the same lines, out past the wheel
+            if (wing > 0f) { float o = 0.32f * high * wing * w, have = Mathf.Max(0f, disp.x * Mathf.Sign(x.x)); if (o > have) disp.x += (o - have) * Mathf.Sign(x.x); }
+            float near = 1f - Mathf.Clamp01((s - 0.4f * d) / (0.08f + 0.5f * d));
+            scrape = Mathf.Max(scrape, w * near * Mathf.Clamp01(-Vector3.Dot(own, D) * 1.7f - 0.15f) * wear);
+        }
+
+        /// <summary>
+        /// ON ITS ROOF: the roof's edge that came down goes in and the pillars under it lean, everything straight from the belt line
+        /// up (glass stays flat, nothing ripples); the far edge holds. The skin between the two buckles along one line.
+        /// </summary>
+        void Lean(Vector3 x, Vector3 n, Vector3 own, float calm, ref Vector3 disp, ref float scrape)
+        {
+            float t = Mathf.Clamp01((x.y - beltY) / Mathf.Max(0.1f, topY - beltY));
+            line = 0f;
+            if (t <= 0f) return;
+            float sd = Mathf.Abs(P.x) > 0.25f ? Mathf.Sign(P.x) : 0f;
+            float q = sd == 0f ? 0f : 0.55f - x.x * sd;      // 0 at the struck edge of the roof, 1.1 at the far one
+            float wide = sd == 0f ? 1f - 0.5f * Mathf.Clamp01(Mathf.Abs(x.x) / 0.55f) : 1f - Mathf.Clamp01(q / 1.15f);
+            float along = Mathf.Clamp(0.86f + 0.24f * (x.z - Mathf.Clamp(P.z, -0.5f, 0.5f)), 0.45f, 1f);
+            float full = d * t * wide * along;
+            float had = Mathf.Max(0f, -disp.y), add = Mathf.Max(0f, full - had);
+            float share = full > 1e-5f ? add / full : 0f;
+            disp += new Vector3(-0.42f * sd, -1f, 0f) * add;
+            if (n != Vector3.zero && n.y > 0.75f && calm < 0.5f && t > 0.9f)
+            {
+                // the skin: a hand's breadth inside the edge it lies in a crease as long as the roof
+                float off = q - (0.42f + 0.10f * (Noise(seed * 2.3f, 0.5f, 1f) - 0.5f) + 0.10f * x.z);
+                if (Mathf.Abs(off) < 0.52f * CrashSource.EdgeM) { disp.x += off * 0.95f * sd * share; off *= 0.05f; line = share; }
+                float sag = 0.36f * d * Mathf.Max(0f, 1f - Mathf.Abs(off) / (off < 0f ? 0.34f : 0.55f)) * along * Smooth(0.75f, 0.92f, n.y);
+                disp.y -= sag * share;
+            }
+            float face = Mathf.Clamp01(own.y * 1.7f - 0.15f), near = 1f - Mathf.Clamp01(q / 0.5f);
+            if (sd == 0f) near = 0.6f;
+            scrape = Mathf.Max(scrape, t * near * face * wear);
+        }
+
+        /// <summary>How much of the blow reaches here across the push: 1 in the patch, 0 past its skirt.</summary>
+        public float Across(Vector3 x)
+        {
+            Vector3 r = x - P;
+            float ou = Mathf.Max(Mathf.Abs(Vector3.Dot(r, U)) - a, 0f) / fa, ov = Mathf.Max(Mathf.Abs(Vector3.Dot(r, V)) - b, 0f) / fb;
+            float q = ou * ou + ov * ov;
+            if (q >= 1f) return 0f;
+            float w = 1f - Mathf.Sqrt(q);
+            return Mathf.Lerp(w, w * w, 0.35f);
+        }
+
+        /// <summary>Move one rest point (<paramref name="n"/>: which way the skin faces round it, <paramref name="own"/>: its own face; zero for a loose
+        /// shell that moves as one piece; <paramref name="calm"/> 1: a window, which breaks but does not fold, -1: a shell behind the skin). Adds to <paramref name="disp"/> what earlier blows have not already done.</summary>
+        public void Push(Vector3 x, Vector3 n, Vector3 own, float calm, ref Vector3 disp, ref float scrape)
+        {
+            if (ends) { Fold(x, n, own, calm, ref disp, ref scrape); return; }
+            if (roof) { Lean(x, n, own, calm, ref disp, ref scrape); return; }
+            Vector3 r = x - P;
+            float s = Vector3.Dot(r, D) - s0;
+            if (groove)
+            {
+                // it follows the side as it curves: whatever faces the thing it rubbed, a few centimetres in, in long streaks
+                if (s > 0.20f || own == Vector3.zero) return;      // (not the wheel wells behind it)
+                float meets = Mathf.Clamp01((-Vector3.Dot(own, D) - 0.35f) * 2.2f), on = meets * Across(x);
+                if (on <= 0f) return;
+                float gu = Vector3.Dot(r, U), gv = Vector3.Dot(r, V);
+                float deep = d * on * (0.55f + 0.45f * (0.5f + 0.5f * Tri(gv * 3.1f + 0.22f * gu + seed + Noise(gu * 1.3f, seed, 0.5f))));
+                disp += D * Mathf.Max(0f, deep - Mathf.Max(0f, Vector3.Dot(disp, D)));
+                // (how hard, in long soft stretches; the lines themselves are the paint shader's, a corner of the mesh is far too coarse)
+                scrape = Mathf.Max(scrape, on * wear * Mathf.Clamp01(0.55f + 0.45f * Noise(gu * 0.9f + seed, gv * 2.5f, seed * 2.1f)));
+                return;
+            }
+            if (s >= L || s < -1.2f) return;
+            float w = Across(x);
+            if (w <= 0f) return;
+            float u = Vector3.Dot(r, U), v = Vector3.Dot(r, V);
+            float t = Mathf.Clamp01(s / L), q = 1f - t;
+            float full = d * w * q * q;
+            float nd = Vector3.Dot(n, D), par = n == Vector3.zero ? 0f : 1f - nd * nd;
+            if (n != Vector3.zero)
+            {
+                // struck metal is not even: ribs behind it hold, the skin between them gives
+                // (a sheet gives in flats and creases, never in bubbles: long ones along the car, a few slanting)
+                float dr = Noise(u * 0.9f + seed, v * 0.9f, seed) * 1.7f, dr2 = Noise(u * 1.9f, v * 1.7f + seed, seed * 1.3f);
+                float rib = 0.5f + 0.5f * (0.58f * Tri(v * 1.7f + u * 0.45f + dr + seed) + 0.42f * Tri(u * 1.15f - v * 1.1f - dr + seed * 1.7f));
+                // (a few centimetres whatever the depth: what met it was flat)
+                full -= Mathf.Min(0.30f * full, 0.050f) * (1f - rib) * (0.35f + dr2) * (1f - calm);
+            }
+            // what an earlier blow has already pushed this way is not pushed twice
+            float had = Mathf.Max(0f, Vector3.Dot(disp, D));
+            float add = Mathf.Max(0f, full - had);
+            // the crush cannot pass the car's own middle
+            float before = Vector3.Dot(x, D);
+            if (before < 0f) add = Mathf.Min(add, Mathf.Max(0f, -0.10f - before - had));
+            if (add > 0f) disp += D * add;
+            float share = full > 1e-5f ? add / full : 0f;
+            if (fold > 0f && par > 0.02f && share > 0.05f && calm < 0.95f)
+            {
+                float c = 2f * d * w / L * q;                                    // the compression along the push
+                float amp = FoldM * 0.21f * Mathf.Sqrt(Mathf.Min(c, 0.9f)) * fold * par * (1f - calm);
+                float drift = Noise(u * 1.3f + seed, v * 1.5f, seed) * 1.5f + 0.16f * Tri(u * 1.6f + v * 1.1f + seed);
+                float ph = s / foldM + drift + seed;
+                float tri = Tri(ph);                                             // a sheet folds to an edge, not to a wave
+                float some = 0.6f + 0.8f * Noise(u * 1.4f, s * 1.9f + seed, v * 1.4f);
+                // (no smaller creases between them: a hand's width is two edges of the mesh, and read as torn paper)
+                disp += n * ((tri * 0.64f + 0.30f) * amp * some * share * Mathf.Min(1f, w * 1.6f));
+            }
+            // SCRAPED where it rubbed: the faces that met it, near the contact
+            float near = 1f - Mathf.Clamp01((s - 0.4f * d) / (0.08f + 0.5f * d));
+            float face = Mathf.Clamp01(-Vector3.Dot(own, D) * 1.7f - 0.15f);
+            scrape = Mathf.Max(scrape, w * near * face * wear);
+        }
+
+        /// <summary>A crease line: -1 .. 1 .. -1 in straight flanks, once per unit.</summary>
+        static float Tri(float x) => 1f - 4f * Mathf.Abs(x - Mathf.Floor(x) - 0.5f);
+
+        static float Hash(int x, int y, int z)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + z * 1274126177);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return ((h ^ (h >> 16)) & 0xffffff) / 16777215f;
+            }
+        }
+
+        /// <summary>Value noise, 0..1.</summary>
+        public static float Noise(float x, float y, float z)
+        {
+            int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y), iz = Mathf.FloorToInt(z);
+            float fx = x - ix, fy = y - iy, fz = z - iz;
+            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy); fz = fz * fz * (3f - 2f * fz);
+            float a = Mathf.Lerp(Hash(ix, iy, iz), Hash(ix + 1, iy, iz), fx), b = Mathf.Lerp(Hash(ix, iy + 1, iz), Hash(ix + 1, iy + 1, iz), fx);
+            float c = Mathf.Lerp(Hash(ix, iy, iz + 1), Hash(ix + 1, iy, iz + 1), fx), e = Mathf.Lerp(Hash(ix, iy + 1, iz + 1), Hash(ix + 1, iy + 1, iz + 1), fx);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fy), Mathf.Lerp(c, e, fy), fz);
+        }
+    }
+
+    /// <summary>Force into depth. Crash tests put residual crush at about 2.5 cm per mph over the speed the bumper
+    /// takes; the game's delta-V is read the same way, a little softer so that a race is not over at every touch.</summary>
+    public static class DentRules
+    {
+        public const float FrontPerMps = 0.037f, FrontFrom = 2.0f, FrontMax = 0.54f;
+        public const float SidePerMps = 0.027f, SideFrom = 1.2f, SideMax = 0.34f;
+        public const float RoofPerMps = 0.045f, RoofFrom = 1.2f, RoofMax = 0.40f;
+
+        public static float Depth(int zone, float dv, bool narrow, bool glancing)
+        {
+            float d = zone == DamageModel.ZFront || zone == DamageModel.ZRear ? Mathf.Min(FrontMax, FrontPerMps * (dv - FrontFrom))
+                    : zone == DamageModel.ZRoof ? Mathf.Min(RoofMax, RoofPerMps * (dv - RoofFrom))
+                    : zone == DamageModel.ZSide || zone == DamageModel.ZCorner ? Mathf.Min(SideMax, SidePerMps * (dv - SideFrom)) : 0f;
+            if (narrow) d *= 1.35f;
+            if (glancing) d *= 0.45f;
+            return Mathf.Max(0f, d);
+        }
+
+        /// <summary>RUBBED ALONG something (a car's side, a wall, a rail): <paramref name="rub"/> = the push of each contact step
+        /// (m/s of this car's mass) times how fast the two slid past each other, added up. Friction's work on the metal, of
+        /// which about a quarter bends this car, given as the hit that does as much. A touch at walking pace is nothing; a
+        /// car's side brushed at 2 m/s while it slides past at 16 is scuffed and creased.</summary>
+        public static float RubDv(float rub) => Mathf.Min(RubMax, 0.474f * Mathf.Sqrt(Mathf.Max(0f, rub)));
+        /// <summary>From here it is damage; and a scrape alone is never more than the lightest band (3 m/s).</summary>
+        public const float RubFrom = 1.5f, RubMax = 2.9f, RubSlip = 3f;
+
+        /// <summary>
+        /// A GRAZE (12-25, measured: two cars met at 36 mph and 7 degrees, touched for ONE step with a push of 0.15 m/s and
+        /// were apart again; nothing by push alone, and in life a door's length of paint). Two boxes part at once, two bodies
+        /// give a little and stay together some hundredths of a second: how far one went along the other in that time is what
+        /// it marks. Under 11 mph along the surface, or a hand's length, it is nothing.
+        /// </summary>
+        public const float GrazeSlip = 5f, GrazeStays = 0.06f, GrazeFrom = 0.28f, GrazeDepth = 0.009f;
+        public static float GrazePath(float slip, float seconds) => slip * (GrazeStays + seconds);
+        public static float GrazeDv(float path) => path < GrazeFrom ? 0f : Mathf.Min(RubMax, RubFrom + 0.02f + 0.35f * (path - GrazeFrom));
+
+        /// <summary>A squeeze: <paramref name="sq"/> = the smaller of the two pushes (m/s of this car's mass),
+        /// <paramref name="held"/> = seconds it has been held.</summary>
+        public static float SqueezeDepth(float along, float sq, float held)
+        {
+            float max = along > 2.6f ? 0.60f : along > 1.5f ? 0.42f : 0.38f;    // end to end, side to side, roof to floor
+            // (the work done on the metal grows with the square of the push it took, the depth with its root: a car's nose
+            // at 13 m/s makes about 0.3 m, a truck goes to the limit)
+            return Mathf.Clamp(0.085f * Mathf.Sqrt(Mathf.Max(0f, sq - SqueezeFrom)) + 0.08f * held, 0f, max);
+        }
+        /// <summary>The hit that would have gone as deep, m/s: what a squeeze is booked and priced as. (Its impulse is no
+        /// delta-V: a truck leaning on a car that cannot move passes 40 m/s of its mass through it.)</summary>
+        public static float DvFor(int zone, float depth) =>
+            zone == DamageModel.ZFront || zone == DamageModel.ZRear ? FrontFrom + depth / FrontPerMps
+            : zone == DamageModel.ZRoof ? RoofFrom + depth / RoofPerMps : SideFrom + depth / SidePerMps;
+        /// <summary>The side against a wall: flat and wide, it gives less than the side the other thing came in at.</summary>
+        public const float AgainstWall = 0.72f;
+        /// <summary>Under this both pushes together are a bump, not a crush.</summary>
+        public const float SqueezeFrom = 1.4f;
+    }
+}

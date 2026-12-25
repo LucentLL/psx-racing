@@ -1048,6 +1048,7 @@ namespace PSXRacing.City
             // CITY RAIL (12-04 follow-up): the trees planted as if no track were there; those standing on a drawn bed leave,
             // every other tree keeps its place, species and size; then the bed joins the mask for the understory
             if (CityRail.On) { CityRail.DropTrees(map, trims, buildings, tt.trees, tx, tz); CityRail.MarkOccupancy(map, trims, buildings, occ, tx, tz); }
+            CityMeshes.DropAtDeckEntrances(map, tt.trees);   // (PC143)
             if (WoodsOn && WoodsStyle >= 2) CapModels(tt);
             clock.Stop(); yield return 0; clock.Start();
             BuildMesh(tt);

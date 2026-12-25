@@ -62,6 +62,9 @@ namespace PSXRacing.City
         /// <summary>What the last DfApply did (the census, the bake's log).</summary>
         public static string DeckFrontReport = "";
 
+        /// <summary>The last junction trims (NodeTrims): made before the buildings, which ask them here.</summary>
+        static Trims dfTrims; static CityMap dfTrimsFor;
+
         /// <summary>Once a map, after the corrected heights and before anything reads a class (CityBuildings.Precompute): a listed deck
         /// stops being a shop or an office - its height from its storeys, no pack tower on its lot. The ground round it (walks, kerbs, lots)
         /// goes on reading the building as it was: a class never moves a road.</summary>
@@ -78,7 +81,9 @@ namespace PSXRacing.City
                 var f = fs[b];
                 if (DfDecks[r + 3] < 0.5f) { no++; continue; }
                 var d = CityDecks.ForFootprint(b);
-                if (d != null && CityDecks.Solve(map, d)) { drive++; continue; }
+                // (decks3-1224) a solved deck that EmitDeck then refuses, its rectangle on the drawn pavement, is a deck seen from the street like any other:
+                // counted as drivable it kept the brick block it was
+                if (d != null && CityDecks.Solve(map, d) && DeckOffPavement(map, dfTrimsFor == map ? dfTrims : NodeTrims(map), d)) { drive++; continue; }
                 bool inLoop = CityPoles.Uptown(map, f.centre);
                 if (!inLoop && !DeckKitOutside) continue;
                 if (f.landmark != 0 || f.replaced) { no++; continue; }
@@ -106,7 +111,7 @@ namespace PSXRacing.City
                 int b = GfBuildingAt(map, p, 0f);
                 if (b < 0) { yield return (i / DfRow, p, (int)DfDecks[i + 2], -1, false, false, false, "no building stands here in the game"); continue; }
                 var d = CityDecks.ForFootprint(b);
-                bool drive = d != null && CityDecks.Solve(map, d);
+                bool drive = d != null && CityDecks.Solve(map, d) && DeckOffPavement(map, dfTrimsFor == map ? dfTrims : NodeTrims(map), d);
                 bool loop = CityPoles.Uptown(map, map.footprints[b].centre);
                 bool front = map.footprints[b].deck > 0 || (loop && gfKindOf.TryGetValue(b, out byte k) && k == GfDeck);
                 yield return (i / DfRow, p, (int)DfDecks[i + 2], b, loop, front, drive, d != null ? d.why : DfDecks[i + 3] < 0.5f ? "not a deck on the photo" : "");
