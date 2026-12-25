@@ -1359,8 +1359,8 @@ namespace PSXRacing.City
             public void Face(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing,
                              Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
             {
-                // (GROUND-143) a wedge, whose first corner has no height (b on a), has no first triangle to ask: rounding chose its side, and one
-                // that turned toward the road stood as a brown wedge in the grass (I-77). Both diagonals always say it. PSX_CITY_WEDGEFACE = 1 / 0
+                // (GROUND-143) a face whose first corner has no height (b on a) has no first triangle to ask: rounding chose its side. Both diagonals
+                // always say it. PSX_CITY_WEDGEFACE = 1 / 0 (with CityMeshes.Skirts.cs, OpenEdges: the foot of an upright face)
                 if (Vector3.Dot(Vector3.Cross(c - a, WedgeFaceOn ? b - d : b - a), facing) >= 0f) Quad(a, b, c, d, ua, ub, uc, ud);
                 else Quad(a, d, c, b, ua, ud, uc, ub);
             }
@@ -2564,6 +2564,7 @@ namespace PSXRacing.City
             lfMap = map; lfTrims = trims;
             SpWeldRows(map, trims);   // (PATCH-7) a survey patch and the roads that end on it meet in the same points, across a tile border too (JunctionOutline.SurveyWeld.cs)
             if (OnePaveOn || LineFixWeldOn) { OnePaveWeld(); yield return 0; }   // (LINEFIX-1221: the same weld on today's roads, CityMeshes.LineFix.cs) (ROADS-1220) the driving sheets as ONE surface: shared vertices on every seam (CityMeshes.OnePave.cs)
+            if (LawnWalkOn) { LawnOffWalks(); yield return 0; }   // (GROUND-143) no road's lawn over another's walk (CityMeshes.LawnWalk.cs)
             foreach (var _ in CloseOpenGround(map, trims, tm)) yield return 0;
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) the late road pieces too (corner pans, island solids)
             RsPaintMaskOn = true;
@@ -2574,6 +2575,7 @@ namespace PSXRacing.City
             RsMaskOn = false; RsPaintMaskOn = false;
             FlushLotIslands(map, tm, min);   // leftover item 4: the lots' islands, tops and curbs
             EmitLotCurbs(map, tm, min);      // streets pass 4: the lots' own curbs
+            if (LawnWalkOn) LawnOffWalks();  // (GROUND-143) nor a road's bank over a car park's curb
 #if UNITY_EDITOR
             if (MouthDumpTo != null) MouthDumpTile(map, tm, min);   // (tools) the mouths' geometry before the grade
 #endif

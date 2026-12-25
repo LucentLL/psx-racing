@@ -55,6 +55,7 @@ namespace PSXRacing.EditorTools
                     for (int i = tiles.Count * k / n; i < tiles.Count * (k + 1) / n; i++)
                     {
                         var (tx, tz) = tiles[i]; CityMeshes.TileMeshes tm = null;
+                        CityMeshes.MouthLog = RaEnv("PSX_GM_MOUTHS") != null ? log : null;
                         try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message}"); }
                         if (tm == null) continue;
                         if (bins != null) CityTileCache.Write(CityTileCache.PathOf(bins, tx, tz), tx, tz, CityTileCache.Encode(tm), CityMeshes.TakeLattice(), null);
@@ -74,7 +75,7 @@ namespace PSXRacing.EditorTools
                         if (done % 50 == 0) File.WriteAllText(Path.Combine(dir, $"gm_{tag}_{k}.txt"), log + $"{done} tiles after {clock.Elapsed.TotalSeconds:0} s\n");
                     }
                 }
-                log.AppendLine(CityMeshes.G3Stats.Line()); log.AppendLine(CityMeshes.G4Stats.Line());
+                log.AppendLine(CityMeshes.G3Stats.Line()); log.AppendLine(CityMeshes.G4Stats.Line()); log.AppendLine($"seal {(CityMeshes.SealOn ? "ON" : "off")}: {CityMeshes.sealCorners} corners on {CityMeshes.sealSides} sides; lawn off walks {(CityMeshes.LawnWalkOn ? "ON" : "off")}: {CityMeshes.lawnWalkCut} lawn faces cut, {CityMeshes.lawnWalkM2:0} m2");
                 log.AppendLine($"DONE {done} tiles after {clock.Elapsed.TotalSeconds:0} s");
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }
