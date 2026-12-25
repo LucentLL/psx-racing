@@ -87,10 +87,32 @@ namespace PSXRacing.EditorTools
                     case "held": return "Transmission for the " + car + ", $1,250, till tomorrow night.";
                     case "racks": return "5 in the bin (gone tomorrow), 4 in this week's pulls, 3 in the back lot";
                     case "symptom": case "system": return "power steering";
+                    // ---- the other people ----
+                    case "ad": case "rcar": case "mycar": return car;
+                    case "arcar": case "acar": return "an " + car;
+                    case "rival": return PhoneTalk.Title(Blacklist.Rivals.OrderByDescending(r => r.alias.Length).First().alias);
+                    case "road": case "clubroad": return Enumerable.Range(0, TrackCatalog.Count).Where(TrackCatalog.Offered).Select(Blacklist.VenueName).OrderByDescending(n => n.Length).First();
+                    case "askclub": return PhoneTalk.Title(Clubs.All.OrderByDescending(c => c.name.Length).First().name);
+                    case "rule": return Clubs.All.OrderByDescending(c => c.rule.Length).First().rule.ToLowerInvariant();
+                    case "event": return PhoneTalk.Title(Events.All.OrderByDescending(e => e.name.Length).First().name);
+                    case "eventrule": return Events.All.Select(e => Events.RuleWords(e).ToLowerInvariant()).OrderByDescending(w => w.Length).First();
+                    case "eventno": return "nobody has told you where it runs";
+                    case "part": case "dropped": return "the transmission rebuild and the wheel bearing";
+                    case "dropwhy": return "they are not done with the car";
+                    case "problem": return "transmission slips in third";
+                    case "sellersymptom": return FaultCatalog.AllIds().Select(FaultSymptoms.StarterSymptom).Where(w => !string.IsNullOrEmpty(w)).OrderByDescending(w => w.Length).First();
+                    case "shift": case "that": case "extra": case "until": case "deadline": case "duty": case "eventwhen": case "helduntil": case "clear": case "rematch": return "next Wednesday afternoon";
+                    case "mycars": case "ads": return "12 cars";
+                    case "free": return "2 free trucks";
+                    case "points": case "miles": return "112,850";
+                    case "run": case "rank": case "rrank": case "myrank": case "parts": return "12";
+                    case "leg": return "three";
+                    case "why": return "can't sell your only car";
+                    case "days": return "a couple of days";
                     default: return "$11,850";
                 }
             });
-            var all = PhoneTexts.Keys.Where(k => !k.StartsWith("ask.") && !k.StartsWith("note.") && !k.StartsWith("find.") && !k.StartsWith("say.") && !k.StartsWith("noun.")).SelectMany(k => PhoneTexts.All(k)).Select(Worst).ToList();
+            var all = PhoneTexts.Keys.Where(k => !k.Contains("ask.") && !k.StartsWith("note.") && !k.StartsWith("find.") && !k.StartsWith("say.") && !k.StartsWith("noun.")).SelectMany(k => PhoneTexts.All(k)).Select(Worst).ToList();
             string note = PhoneTexts.Keys.Where(k => k.StartsWith("note.")).SelectMany(k => PhoneTexts.All(k)).Select(Worst).OrderByDescending(l => l.Length).First();
             var body = typeof(LifeHomeScreen).GetField("body", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(screen) as RectTransform;
             var build = typeof(LifeHomeScreen).GetMethod("BuildPhoneTalk", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -100,7 +122,7 @@ namespace PSXRacing.EditorTools
             var kept = new List<GameObject>();
             foreach (Transform t in body) if (t.gameObject.activeSelf) kept.Add(t.gameObject);
             foreach (var g in kept) g.SetActive(false);
-            foreach (var line in all.Distinct().OrderByDescending(l => l.Length).Take(12))
+            foreach (var line in all.Distinct().OrderByDescending(l => l.Length).Take(16))
                 foreach (var n in new[] { note, null })
                 {
                     F("talkProof").SetValue(screen, line);
@@ -371,14 +393,154 @@ namespace PSXRacing.EditorTools
                 Towed();
                 Number("53_tow_done", "tow", ("towStep", 0), ("towDoneCar", car.id), ("phoneSaid", "\"It's on the hook. They'll have it at Delmar Auto before you find your shoes.\""));
                 Number("54_taxi", "taxi");
-                Number("55_insurer", "insurer", ("towStep", 0));
-                Number("56_yard", "junkyard");
-                Number("57_yard_hold", "junkyard", ("phoneHoldShelf", 0));
-                Number("58_paint", "paint");
-                Number("59_paper", "herald");
-                Clubs.Invite(s, Clubs.ById("japanese"), "preview");
-                Number("60_club", "club:japanese");
                 Number("61_dealer", "dealer");
+
+                // ---- Tony ----
+                void Hired()
+                {
+                    Career(3200);
+                    while (LifeRules.WeekCol(s.day) != WorkSchedule.Tue) s.day++;
+                    s.slotIndex = 2; s.jobFrom = 0; s.dutyLog.Clear(); s.laidOff = false; s.extraShiftDay = 0;
+                    Relations.Knock(s, "mechanic", 0);
+                    CarMarket.RefreshListings(s);
+                    Junkyard.RefreshStock(s);
+                }
+                Talk Boss() => PhoneTalk.Call(s, P(PhoneTalk.BossId));
+                Hired();
+                s.relations.goodRun = 11;
+                Call("80_boss", Boss());
+                t1 = Boss();
+                Pick(t1, "boss.extra");
+                Call("80_boss_extra", t1);
+                t1 = Boss();
+                Pick(t1, "boss.off");
+                Call("80_boss_off", t1);
+                for (int i = 0; i < 6; i++) s.dutyLog.Add(new DutyRecord { day = s.day - 20 - i, slot = 3, kind = Duty.KindShift, outcome = Duty.Done, club = "" });
+                t1 = Boss();
+                Pick(t1, "boss.off");
+                Call("81_boss_second_day_off", t1);
+                Hired();
+                s.relations.goodRun = 11;
+                s.laidOff = true; s.layoffDay = s.day - 3; s.callBackDay = s.day + 4;
+                Call("82_boss_laid_off", Boss());
+                s.callBackOffered = true;
+                Call("83_boss_opening", Boss());
+
+                // ---- the paper and a seller ----
+                Hired();
+                s.money = 60000; s.mechSkill = 60f;
+                Call("84_paper", PhoneTalk.Call(s, P("herald")));
+                t1 = PhoneTalk.Call(s, P("herald"));
+                t1.Choose(t1.Answers()[0]);
+                Call("85_seller", t1);
+                Pick(t1, "seller.wrong");
+                Call("85_seller_wrong", t1);
+                Pick(t1, "seller.cash");
+                Call("85_seller_cash", t1);
+                Pick(t1, "seller.hold");
+                Call("85_seller_hold", t1);
+
+                // ---- the buyer ----
+                Hired();
+                s.mechSkill = 60f; s.streetRep = 60f;
+                CarMarket.ListForSale(s, car);
+                s.carAds[0].offerAmount = Mathf.RoundToInt(s.carAds[0].askPrice * 0.7f / 10f) * 10; s.carAds[0].offerDay = s.day;
+                t1 = PhoneTalk.Call(s, P(PhoneTalk.BuyerId));
+                Call("86_buyer", t1);
+                Pick(t1, "buyer.mech");
+                Call("86_buyer_up", t1);
+                Pick(t1, "buyer.yes");
+                Call("86_buyer_sure", t1);
+
+                // ---- the name above you ----
+                Hired();
+                s.streetRep = 60f; s.blInvited = true; Blacklist.SeedBoard(s);
+                t1 = PhoneTalk.Call(s, P(PhoneTalk.RivalId));
+                Call("87_rival", t1);
+                Pick(t1, "rival.call.street");
+                Call("87_rival_called", t1);
+                Pick(t1, "rival.where");
+                Call("87_rival_roads", t1);
+                Pick(t1, "road");
+                Call("87_rival_road", t1);
+                Pick(t1, "rival.quit");
+                Call("87_rival_sure", t1);
+
+                // ---- a club ----
+                Hired();
+                s.streetRep = 60f; s.racingRep = 60f; s.playerJob = "";
+                var club = Clubs.All.First(c => !c.elite && Clubs.OwnsQualifying(s, c));
+                t1 = PhoneTalk.Call(s, P("club:" + club.id));
+                Call("88_club", t1);
+                Pick(t1, "club.street");
+                Call("88_club_asked", t1);
+                Pick(t1, "club.yes");
+                Call("88_club_joined", t1);
+                LifeRules.SpendActivitySlot(s, LifeRules.ActErrand);
+                s.streetRep = 95f; s.racingRep = 95f;
+                t1 = PhoneTalk.Call(s, P("club:" + club.id));
+                Pick(t1, "club.where");
+                Call("88_club_where", t1);
+                Pick(t1, "club.skip");
+                Call("88_club_skip", t1);
+                if (t1.Answers().Any(a => a.key == "club.word")) { Pick(t1, "club.word"); Call("88_club_event", t1); }
+
+                // ---- the insurer ----
+                Hired();
+                car.insCover = Insurance.Liability; other.insCover = Insurance.Full; car.fuel = 20f; other.fuel = 20f;
+                t1 = PhoneTalk.Call(s, P("insurer"));
+                Call("89_insurer", t1);
+                t1.Choose(t1.Answers()[0]);
+                Call("89_insurer_liability", t1);
+                t1 = PhoneTalk.Call(s, P("insurer"));
+                t1.Choose(t1.Answers()[1]);
+                Call("89_insurer_full", t1);
+                Pick(t1, "ins.truck");
+                Call("89_insurer_where", t1);
+                t1.Choose(t1.Answers()[1]);
+                Call("89_insurer_sent", t1);
+
+                // ---- the yard and the paint shop ----
+                Hired();
+                var yard = Places.Listed(s).First(p => p.kind == PlaceKind.Junkyard);
+                Friend(yard.id, 8, 6, 0);
+                t1 = PhoneTalk.Call(s, yard);
+                Call("90_yard", t1);
+                Pick(t1, "yard.racks");
+                Call("90_yard_shelf", t1);
+                t1.Choose(t1.Answers()[0]);
+                Call("90_yard_parts", t1);
+                Pick(t1, "yard.part");
+                Call("90_yard_held", t1);
+                Hired();
+                Friend("paint", 8, 6, 0);
+                Call("91_paint", PhoneTalk.Call(s, P("paint")));
+                Towed("paint");
+                Call("91_paint_here", PhoneTalk.Call(s, P("paint")));
+                s.pendingParts.Add(new PendingPart { carId = car.id, label = "Paint", stat = "paint", readyDay = s.day + 2, readySlot = 1, venue = CarWhere.VenuePaint, paintSkin = "x" });
+                Call("91_paint_booth", PhoneTalk.Call(s, P("paint")));
+
+                // ---- everybody with news at once ----
+                Hired();
+                s.streetRep = 60f; s.blInvited = true; Blacklist.SeedBoard(s);
+                Blacklist.ChallengeUp(s); Blacklist.LetYouPick(s);
+                CarMarket.ListForSale(s, other);
+                s.carAds[0].offerAmount = s.carAds[0].askPrice; s.carAds[0].offerDay = s.day;
+                Towed();
+                if (s.newspaper.Count > 0) s.newspaper[0].heldUntil = s.day + 2;
+                if (s.junkyard.Count > 0) Junkyard.Hold(s, s.junkyard[0]);
+                Clubs.Invite(s, Clubs.ById("japanese"), "preview");
+                s.laidOff = true; s.callBackOffered = true;
+                Shot("92_contacts_news", "phone");
+
+                // ---- the longest words again, in a page without a work order ----
+                Hired();
+                s.relations.goodRun = 11;
+                s.streetRep = 60f; s.mechSkill = 60f;
+                CarMarket.ListForSale(s, car);
+                s.carAds[0].offerAmount = s.carAds[0].askPrice / 2; s.carAds[0].offerDay = s.day;
+                Call("93_words_buyer", PhoneTalk.Call(s, P(PhoneTalk.BuyerId)));
+                Call("94_words_boss", Boss());
             }
             finally
             {

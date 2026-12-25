@@ -301,12 +301,15 @@ namespace PSXRacing.LifeSim
             var q = FaultCatalog.GetQuote(s, car, f, v);
             if (!q.available) return q.blockedReason;
             var pay = RepairPay(s, car, q.price, f.hitId);
-            if (s.money < pay.playerOwes) return "need " + MenuKit.Money(pay.playerOwes);
+            // a job ordered by phone is on the bill, not in cash: who may order on it was asked before (ShopTalk.GoodForIt)
+            if (!ShopTalk.OnAccount(car) && s.money < pay.playerOwes) return "need " + MenuKit.Money(pay.playerOwes);
             // The insurer's cheque goes to the shop with the player's share, so
             // OrderRepair takes the whole quote and books the job as ever.
             s.money += pay.insurerPaid;
             string err = LifeRules.OrderRepair(s, car, f, v);
             if (err != null) { s.money -= pay.insurerPaid; return err; }
+            var job = s.pendingParts.Find(p => p != null && p.carId == car.id && p.faultId == f.id);
+            if (job != null) job.paid = pay.playerOwes;   // his own share: what he gets back if a service makes the job pointless
             if (pay.insurerPaid > 0) Record(s, car, f.hitId, pay.insurerPaid, f.label);
             return null;
         }

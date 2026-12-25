@@ -2088,6 +2088,7 @@ namespace PSXRacing.LifeSim
                 readyDay = readyDay,
                 readySlot = readySlot,
                 venue = (int)venue,
+                paid = venue == FaultCatalog.Venue.Diy ? 0 : q.price,
             });
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked " + f.label +
                               " (" + MenuKit.Money(q.price) + ", " +
@@ -2366,6 +2367,12 @@ namespace PSXRacing.LifeSim
             var svc = MechanicServices[serviceIdx];
             // A club MECHANIC perk (Clubs.Perks): cheaper, and more work done.
             int price = Clubs.MechanicPrice(s, car, ServiceCost(car, svc.cost));
+            // A repair booked here that this service makes pointless comes off its price: a tune-up is plugs, and plugs
+            // already paid for are not sold twice.
+            if (FaultLeaks.ByClassOn)
+                foreach (var p in s.pendingParts)
+                    if (p.carId == car.id && !p.IsUpgrade && !p.IsYardPart && !p.IsEngineJob && FaultClass.ServiceClears(svc.name, p.faultId))
+                        price = Mathf.Max(0, price - p.paid);
             string unpaid = ShopTalk.Pay(s, car, CarWhere.VenueMechanic, price, svc.name);   // v36
             if (unpaid != null) return unpaid;
             AddToStat(car, svc.stat, Mathf.RoundToInt(svc.add * Clubs.MechanicWork(s, car)));

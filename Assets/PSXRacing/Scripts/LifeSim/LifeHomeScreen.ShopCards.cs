@@ -230,7 +230,7 @@ namespace PSXRacing.LifeSim
                 CdChevron(b.transform, l + lw - 10f, 0f, h);
                 float tw = lw - pw - 64f;
                 EvLine((listing.isNew ? "NEW  " : "") + listing.displayName, 24, l + 16f, cy, tw, 30f, listing.isNew ? MenuKit.Good : Color.white, TextAnchor.MiddleLeft, true, b.transform);
-                int left = Mathf.Max(0, listing.expiresDay - S.day);
+                int left = Mathf.Max(0, listing.LastDay - S.day);
                 EvLine((listing.problem.Length > 0 ? listing.problem.ToUpperInvariant() + "  ·  " : "") + listing.odoMiles.ToString("N0") + " MI  ·  CONDITION " + listing.cond + "  ·  " +
                        (left == 0 ? "LAST DAY" : left + (left == 1 ? " DAY LEFT" : " DAYS LEFT")), 20, l + 16f, cy - 30f, tw, 24f, listing.problem.Length > 0 ? MenuKit.Bad : EvSilver,
                     TextAnchor.MiddleLeft, false, b.transform, 0.86f);

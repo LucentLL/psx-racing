@@ -377,6 +377,31 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>One more day for the part he is holding.</summary>
+        public static void HoldLonger(LifeState s)
+        {
+            var held = Held(s);
+            if (held != null) held.heldUntil++;
+        }
+
+        /// <summary>A favor on the phone: a good one comes off a wreck, goes on the week's rack and is held at once. The part.</summary>
+        public static YardPart PullGood(LifeState s)
+        {
+            if (s == null || s.junkyard == null || Held(s) != null) return null;
+            YardPart part = null;
+            for (int i = 0; i < 40; i++)
+            {
+                part = Roll(s, Shelf.Week);
+                if (!part.IsUpgrade && !s.junkyard.Exists(x => x != null && x.label == part.label)) break;
+            }
+            part.grade = Mathf.Max(part.grade, PullGoodGrade);
+            s.junkyard.Add(part);
+            Hold(s, part);
+            HoldLonger(s);
+            return part;
+        }
+        public const int PullGoodGrade = 85;
+
         /// <summary>The player rings to let the hold go, in time: no knock.</summary>
         public static bool DropHold(LifeState s)
         {
