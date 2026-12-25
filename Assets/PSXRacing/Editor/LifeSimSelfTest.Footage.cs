@@ -260,13 +260,14 @@ namespace PSXRacing.EditorTools
         static void TestFootageCuts()
         {
             Line("race footage - what is cut from a race goes with it:");
-            bool was = RaceFootage.On, flex = Tapes.FlexOn, desk = DeskSet.On;
+            bool was = RaceFootage.On, flex = Tapes.FlexOn, desk = DeskSet.On, wins = PcWindows.On, sites = PcSites.On, menu = HomeMenu.On;
             FootDir(() =>
             {
                 try
                 {
                     RaceFootage.On = true; DeskSet.On = true;
-                    if (!RaceFootage.Up) { Line("    (the computer's windows are off here: not run)"); return; }
+                    PcWindows.On = true; PcSites.On = true; HomeMenu.On = true;   // (the suite runs with the house menu off)
+                    if (!RaceFootage.Up) { Check(false, "the folder is on for this group"); return; }
                     Tapes.Header Cut(string id, params string[] from)
                     {
                         var h = FootHead(id, 2, 4, 0.4f); h.montage = true; h.basePrice = 200;
@@ -285,7 +286,7 @@ namespace PSXRacing.EditorTools
                     Check(RaceFootage.Publish(s, FootRead("bc"), out gain, out why) != null, "that one is sent in", why);
                     Check(RaceFootage.Burn(s, FootRead("b"), out why) == null && RaceFootage.Burn(s, FootRead("c"), out why) == null && s.discs.Count == 1, "and with it both races it came from are used", why);
                 }
-                finally { RaceFootage.On = was; DeskSet.On = desk; Tapes.FlexOn = flex; }
+                finally { RaceFootage.On = was; DeskSet.On = desk; PcWindows.On = wins; PcSites.On = sites; HomeMenu.On = menu; Tapes.FlexOn = flex; }
             });
         }
 
