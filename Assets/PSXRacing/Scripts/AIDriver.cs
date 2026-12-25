@@ -3182,6 +3182,7 @@ namespace PSXRacing
             float reach = 2f * CarHalfLenM + SideLevelM;
             // least and most this car's line may be, and the rival that says so
             float lo = float.NegativeInfinity, hi = float.PositiveInfinity, loZ = 0f, hiZ = 0f, loGap = 9f, hiGap = 9f;
+            CarController loCar = null, hiCar = null;
             var others = rm.allCars;
             for (int i = 0; i < others.Count; i++)
             {
@@ -3203,15 +3204,16 @@ namespace PSXRacing
                 if (side >= 0f)
                 {
                     float at = lat + Mathf.Clamp(drift, 0f, 1f) + h + air;
-                    if (at > lo) { lo = at; loZ = l.z; loGap = side - h; }
+                    if (at > lo) { lo = at; loZ = l.z; loGap = side - h; loCar = o; }
                 }
                 else
                 {
                     float at = lat + Mathf.Clamp(drift, -1f, 0f) - h - air;
-                    if (at < hi) { hi = at; hiZ = l.z; hiGap = -side - h; }
+                    if (at < hi) { hi = at; hiZ = l.z; hiGap = -side - h; hiCar = o; }
                 }
             }
             bool left = !float.IsNegativeInfinity(lo), right = !float.IsPositiveInfinity(hi);   // a rival on its left / right
+            Leaning(left && loGap < hiGap ? loCar : hiCar, Mathf.Min(loGap, hiGap), loGap < hiGap ? loZ : hiZ, right && hiGap <= loGap, v, ref throttleLift, ref trafficBrake);
             if (!left && !right) return;
             float room = Mathf.Max(roadHalf - TarmacKeepM, 0.3f);
             float line = lineOffset + wanted, to;
@@ -3243,6 +3245,34 @@ namespace PSXRacing
                 SideGaveS += Time.fixedDeltaTime;
             }
         }
+        /// <summary>DOOR TO DOOR (12-25): the rule above lets the car in front keep its foot in, for the other one gives way - but the
+        /// player's car follows no rule, and a Supra leaned on it for 25 s at 90 mph, both noses level, until the scraping had it
+        /// out of the race. So a touch that lasts ends: between two rivals the one behind drops back after LeanS; beside a car
+        /// that does not give way this one does, nose ahead or not, after LeanPlayerS - off the gas, no more: it stays in the race
+        /// for the place and comes back at him.</summary>
+        const float LeanGapM = 0.15f, LeanS = 0.8f, LeanPlayerS = 1.6f, LeanGiveS = 1.4f;
+        float leanT, leanGive;
+        /// <summary>For the harness: touches that lasted and were ended this way.</summary>
+        public int LeansEnded { get; private set; }
+        void Leaning(CarController o, float gap, float z, bool onRight, float v, ref float throttleLift, ref float trafficBrake)
+        {
+            float dt = Time.fixedDeltaTime;
+            bool touch = o != null && gap < LeanGapM && Mathf.Abs(z) < 2f * CarHalfLenM && v > DropBehindMinMps;
+            leanT = touch ? leanT + dt : Mathf.Max(0f, leanT - 2f * dt);
+            if (touch && leanGive <= 0f && leanT > LeanS)
+            {
+                var oa = o.GetComponent<AIDriver>();
+                bool itGives = oa != null && oa.enabled && oa.driving && !oa.Retired && !oa.OldRules;
+                bool behind = z > 0.3f || (z > -0.3f && onRight);   // (level: the one on the left, as above)
+                if (itGives ? behind : behind || leanT > LeanPlayerS) { leanGive = LeanGiveS; leanT = 0f; LeansEnded++; }
+            }
+            if (leanGive <= 0f) return;
+            leanGive -= dt;
+            throttleLift = 1f;
+            if (z > 0f) trafficBrake = Mathf.Max(trafficBrake, 0.15f);
+            SideGaveS += dt;
+        }
+
         float passLostT;
         Rigidbody candPass, lastDone; int candSide; bool candHeld, candOncoming;
         bool candOver, countedOver; int countedSide;

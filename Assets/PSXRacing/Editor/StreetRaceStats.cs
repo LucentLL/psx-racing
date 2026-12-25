@@ -172,9 +172,9 @@ namespace PSXRacing.EditorTools
                 who.Append($"{(who.Length > 0 ? "; " : "")}{kv.Key.name} {(ai.StreetName.Length > 0 ? ai.StreetName : "-")} off {s.offs} lifts {s.lifts} gathered {ai.GatherS:0.0}s flashed {ai.Flashes} far {ai.FarLines}");
             }
             RacePlayCheck.Note("STREET RACE, rival by rival: " + who);
-            int waits = 0, carries = 0; float waited = 0f, carriedS = 0f;
-            foreach (var c in rm.allCars) { var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai != null) { waits += ai.RejoinWaits; waited += ai.RejoinWaitedS; carries += ai.Carries; carriedS += ai.CarriedS; } }
-            RacePlayCheck.Note($"  put back on the road: {waits} waited for a gap, {waited:0.0} s in all; carried over missing ground {carries} times, {carriedS:0.0} s");
+            int waits = 0, carries = 0, leans = 0; float waited = 0f, carriedS = 0f;
+            foreach (var c in rm.allCars) { var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai != null) { waits += ai.RejoinWaits; waited += ai.RejoinWaitedS; carries += ai.Carries; leans += ai.LeansEnded; carriedS += ai.CarriedS; } }
+            RacePlayCheck.Note($"  put back on the road: {waits} waited for a gap, {waited:0.0} s in all; carried over missing ground {carries} times, {carriedS:0.0} s; door to door ended by giving way {leans} times");
             RacePlayCheck.Note($"  contacts with the player's car: {playerContacts}, from behind him {playerRammed}, worst {playerWorst:0.0} m/s{(contactLines.Count > 0 ? ": " + string.Join(" | ", contactLines) : "")}");
             try
             {

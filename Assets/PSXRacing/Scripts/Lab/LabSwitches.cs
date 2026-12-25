@@ -1740,6 +1740,12 @@ namespace PSXRacing
                 look = "Two rivals level with each other keep both cars' width; where the road has no room for two, the one behind files in.",
                 env = new[] { "PSX_AI_SIDE" }, members = new[] { "AIDriver.SideBySideOn" },
             });
+            Register(new LabRow
+            {
+                id = "carrub", group = LabGroup.Traffic, name = "DOOR TO DOOR IS NO CRASH", when = LabWhen.Now, def = () => false,
+                look = "Leaning on another car at the same speed costs what the two slide on each other, not what a wall would at that speed.",
+                env = new[] { "PSX_CAR_RUB" }, members = new[] { "CollisionResponder.RubOn" },
+            });
             // ---- TAPES (the replayfx round, 2026-11-26: the camcorder's switches were environment-only) ----
             Register(new LabRow
             {

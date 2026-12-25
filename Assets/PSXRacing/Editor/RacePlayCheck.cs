@@ -152,6 +152,7 @@ namespace PSXRacing.EditorTools
             AIDriver.EdgeOn = street || (one && a.Contains("E"));
             City.LineEase.On = street || (one && a.Contains("L"));
             AIDriver.RejoinOn = street || (one && a.Contains("R"));
+            CollisionResponder.RubOn = street || (one && a.Contains("D"));   // door to door
             AIDriver.CarryOn = one && a.Contains("C");   // the ground that is not there yet (PSX_CITY_COURSE=0 and PSX_RACE_TILES=0 to see it)
             AIDriver.ErrorLookOn = one && a.Contains("M");   // the planned error only: never part of "street"
             AIDriver.CityToo = true;                         // (an arm's rules count wherever it is raced)
@@ -824,7 +825,7 @@ namespace PSXRacing.EditorTools
             RacePlayCheck.Note(TilesLine());
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
-            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
+            line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(AIDriver.CarryOn ? "C" : "")}{(CollisionResponder.RubOn ? "D" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";
             RacePlayCheck.Summary(line);
         }
         float SideSum(int what)
