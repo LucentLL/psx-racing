@@ -434,7 +434,7 @@ namespace PSXRacing.City
             if (!lrActive) return y0;
             float len = Vector2.Distance(a, c);
             if (len < 0.05f || y1 - y0 < 0.3f) return y0;
-            gfTm = tm; gfMap = map; gfA = a; gfD = (c - a) / len; gfN = n; gfLen = len; gfDarkUv = false;
+            gfTm = tm; gfMap = map; gfA = a; gfD = (c - a) / len; gfN = n; gfLen = len; gfDarkUv = false; gfUvFoot = lrFloor;
             var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide; int keepLook = facLook;
             try
             {
@@ -504,7 +504,7 @@ namespace PSXRacing.City
             }
             finally
             {
-                Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; gfDarkUv = false;
+                Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; gfDarkUv = false; gfUvFoot = float.NaN;
             }
             return y1;
         }
@@ -761,7 +761,7 @@ namespace PSXRacing.City
                 gfA = endA; gfD = (endC - endA) / Mathf.Max(0.01f, len); gfN = endN; gfLen = len;
                 if (Vector2.Dot(new Vector2(gfD.y, -gfD.x), gfN) < 0f) { gfA = endC; gfD = -gfD; }
                 float dm = len * 0.5f;
-                bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
+                bool nc = Bucket.NoCollide; Bucket.NoCollide = true; gfUvFoot = floor;
                 PartsTint(white, false);
                 GfBox(dm - 1.55f, dm + 1.55f, 0f, 0.12f, floor - 0.1f, floor + 3.6f, 1 | 4 | 8 | 16);
                 gfDarkUv = true; GfDark(DarkRed * 0.7f);
@@ -769,7 +769,7 @@ namespace PSXRacing.City
                 gfDarkUv = false;
                 GfStone(new Vector3(1.10f, 1.08f, 1.02f));
                 GfBox(dm - 1.8f, dm + 1.8f, 0.12f, 1.4f, floor - 0.35f, floor + 0.05f, 1 | 4 | 8 | 16);
-                Bucket.NoCollide = nc;
+                Bucket.NoCollide = nc; gfUvFoot = float.NaN;
             }
             EndFacade();
             sb4ChurchWalls = false;

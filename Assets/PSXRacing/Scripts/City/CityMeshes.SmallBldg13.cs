@@ -234,8 +234,8 @@ namespace PSXRacing.City
             {
                 Vector2 a = poly[best], c = poly[(best + 1) % poly.Count], d = c - a; float L = d.magnitude;
                 var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide; int keepLook = facLook;
-                try { lgTopNow = top; lgEntr = 0; Bucket.NoCollide = true; LgFrame(tm, map, a, c, new Vector2(d.y, -d.x) / L); LgEntrance(map, L * 0.5f, floor, 0f); KdDoors++; }
-                finally { Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; gfDarkUv = false; }
+                try { gfUvFoot = floor; lgTopNow = top; lgEntr = 0; Bucket.NoCollide = true; LgFrame(tm, map, a, c, new Vector2(d.y, -d.x) / L); LgEntrance(map, L * 0.5f, floor, 0f); KdDoors++; }
+                finally { Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; gfDarkUv = false; gfUvFoot = float.NaN; }
             }
         }
     }

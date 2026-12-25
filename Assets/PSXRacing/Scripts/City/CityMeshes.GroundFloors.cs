@@ -380,14 +380,14 @@ namespace PSXRacing.City
         static void GfFront(float s0, float s1, float o, float y0, float y1, bool back = false)
         {
             if (s1 - s0 < 0.02f || y1 - y0 < 0.02f) return;
-            GfUv(s0, s1, y0, y1, out float u0, out float u1, out float v0, out float v1);
+            GfUvUp(s0, s1, y0, y1, out float u0, out float u1, out float v0, out float v1);
             GfBk.Wall(GP(s0, o, 0f), GP(s1, o, 0f), y0, y1, back ? -gfN : gfN, u0, u1, v0, v1);
         }
         /// <summary>A vertical quad square to the wall at <paramref name="s"/>, from o0 to o1, facing along the wall (+1) or back along it (-1).</summary>
         static void GfSide(float s, float o0, float o1, float y0, float y1, int facing)
         {
             if (Mathf.Abs(o1 - o0) < 0.02f || y1 - y0 < 0.02f) return;
-            GfUv(o0, o1, y0, y1, out float u0, out float u1, out float v0, out float v1);
+            GfUvUp(o0, o1, y0, y1, out float u0, out float u1, out float v0, out float v1);
             GfBk.Wall(GP(s, o0, 0f), GP(s, o1, 0f), y0, y1, gfD * facing, u0, u1, v0, v1);
         }
         /// <summary>A level quad at y over [s0,s1] x [o0,o1], facing up or down.</summary>
@@ -408,6 +408,27 @@ namespace PSXRacing.City
             if (gfDarkUv && Bucket.UptownWall != 0) { u0 = 0.4822f; u1 = 0.4826f; v0 = 0.7723f; v1 = 0.7726f; return; }
             if (gfDarkUv) { u0 = GfDarkU0; u1 = GfDarkU1; v0 = GfDarkV0; v1 = GfDarkV1; return; }
             u0 = a0 * 0.5f * gfGrain; u1 = a1 * 0.5f * gfGrain; v0 = (b0 - gfV0) / 8f * gfGrain; v1 = (b1 - gfV0) / 8f * gfGrain;
+        }
+        /// <summary>(bldg144-1225) PART FOOT, a bake-time switch, OFF: an upright part counts its v from its BUILDING'S FOOT, as the wall it
+        /// sits on does, not from the sea. PSXLit reads v as storeys (facYF, column 7: 2.1 a repeat of 8 m): at 220 m over the sea a lobby's
+        /// pier stood in the 58th floor, kept NIGHT_WALL_KEEP (18 %) of its lamps' light and none of the street's bounce - the black ground
+        /// floors all over town. Level faces keep their v (it is a depth, not a height); a caller with its own gfV0 keeps that. The foot is
+        /// set where a building's wall begins (GroundBand, LowRiseWall, LongWall, the church's door, KdEntrance) and taken back at its
+        /// end; a thing without a building (a bench, a planter on the square) stands on its own lower edge.
+        /// PSX_CITY_PARTFOOT = 1 (part of the city's number: other tiles).</summary>
+        public static bool PartFootOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PARTFOOT") == "1";
+        /// <summary>How many upright parts got a building's foot, how many their own lower edge.</summary>
+        public static int PartFeet, PartFeetOwn;
+        static float gfUvFoot = float.NaN;
+        static void GfUvUp(float a0, float a1, float y0, float y1, out float u0, out float u1, out float v0, out float v1)
+        {
+            float keep = gfV0;
+            if (PartFootOn && keep == 0f && !gfDarkUv)
+            {
+                if (float.IsNaN(gfUvFoot)) { gfV0 = y0; PartFeetOwn++; } else { gfV0 = gfUvFoot; PartFeet++; }
+            }
+            GfUv(a0, a1, y0, y1, out u0, out u1, out v0, out v1);
+            gfV0 = keep;
         }
         /// <summary>A box in the wall's frame: faces 1 front, 2 back, 4 start side, 8 end side, 16 top, 32 underside.</summary>
         static void GfBox(float s0, float s1, float o0, float o1, float y0, float y1, int faces)
@@ -469,7 +490,7 @@ namespace PSXRacing.City
             if (!gfActive) return y0;
             float len = Vector2.Distance(a, c);
             if (len < 0.3f) return y0;
-            gfTm = tm; gfA = a; gfD = (c - a) / len; gfN = n; gfLen = len;
+            gfTm = tm; gfA = a; gfD = (c - a) / len; gfN = n; gfLen = len; gfUvFoot = facBase;
             var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide; int keepLook = facLook;
             float start = y0;
             try
@@ -505,7 +526,7 @@ namespace PSXRacing.City
             }
             finally
             {
-                Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; gfDarkUv = false;
+                Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; gfDarkUv = false; gfUvFoot = float.NaN;
             }
         }
 

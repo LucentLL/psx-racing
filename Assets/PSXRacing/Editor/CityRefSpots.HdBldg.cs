@@ -28,6 +28,7 @@ namespace PSXRacing.EditorTools
     ///   PSX_HB_POSE = names of the poses to take (all when empty), PSX_HB_LATE = those also taken at the hours after the first; PSX_HB_COST=0: no price
     ///   PSX_HB_SWITCH=relief   OLD / NEW is the LAB row "hdrelief" (HDRelief.On), the buildings as PSX_BLDGMAT says; a SPOT then also has
     ///                    "down" (the road from the driver's eye, 7 m ahead) and "curb" (the curb and the walk beside the car)
+    ///   PSX_HB_SWITCH=partfoot   OLD / NEW is CityMeshes.PartFootOn: the tiles are built live, once with each (no PSX_HB_TILES, no PSX_HB_IMPORT needed)
     ///   PSX_HB_BRICK = "id|lat|lon|brickold, bricknew or paint[|radius];..."  the front wall of the nearest such house that faces southeast: w03 w10 w30
     ///   PSX_HB_TREE = "id|lat|lon|normal map of its bark"   the nearest such tree, from 5 m and 2.3 m: t05 t02 (PSX_HB_TREESTAND=1: as an object, for a run without the card)
     ///   relief: ids that start with "grn_" wear a green-down map (turned for ON), "ctl_" are controls; a SPOT's sixth field = its poses (down+curb)
@@ -94,7 +95,20 @@ namespace PSXRacing.EditorTools
                 bool relief = System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "relief";
                 bool Has(string list, string name) => list.Length == 0 || System.Array.IndexOf(list.Split(','), name) >= 0;
 
+                bool partFoot = System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "partfoot";
                 void Place(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
+                {
+                    if (!partFoot) { PlaceOnce(id, at, poses, cost); return; }
+                    // (the tiles themselves differ: built live, once with each, in this one process)
+                    foreach (var on in new[] { false, true })
+                    {
+                        world.DropAll(); CityMeshes.PartFootOn = on; CityMeshes.PartFeet = CityMeshes.PartFeetOwn = 0; sides = new[] { on };
+                        PlaceOnce(id, at, poses, false);
+                        if (on) Say($"{id}: {CityMeshes.PartFeet} upright parts on their building's foot, {CityMeshes.PartFeetOwn} on their own");
+                    }
+                    CityMeshes.PartFootOn = false;
+                }
+                void PlaceOnce(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
                 {
                     world.EnsureRing(at, ring); Physics.SyncTransforms();
                     if (mt != null) mt.Flush();
@@ -109,7 +123,7 @@ namespace PSXRacing.EditorTools
                         NightGlow.PreviewAll(hd.lightsOn);
                         foreach (var on in sides)
                         {
-                            TextureHD.BuildingsHD = relief ? TextureHD.BuildingsHDDefault : on;
+                            TextureHD.BuildingsHD = relief || partFoot ? TextureHD.BuildingsHDDefault : on;
                             if (relief) HDRelief.On = on; else HDRelief.Push();
                             PSXTexDecode.StampAll();
                             foreach (var ps in poses) { if (!Has(only, ps.name) || (h != allHours[0] && !Has(late, ps.name))) continue; if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : relief && up ? "MIX" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }

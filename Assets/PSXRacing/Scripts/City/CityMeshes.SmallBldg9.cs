@@ -318,6 +318,7 @@ namespace PSXRacing.City
             var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide; int keepLook = facLook, keepScheme = facScheme;
             try
             {
+                gfUvFoot = facBase;
                 if (lgKind == LgPlant) { LgPlantWall(tm, map, e, a, c, y0, top, n, floor); return; }
                 bool flats = lgKind == LgApart, street = e.role == 1 || e.role == 3;
                 if (flats) { gfPartsBits = FacadeHomeBit; gfV0 = facBase; }   // (its stone and metal take the night's wash with the brick they sit on)
@@ -348,7 +349,7 @@ namespace PSXRacing.City
                 LgLook(e.part);
                 if (flats) { LgBalconyStacks(L, nb, bm, bw, e.door ? s : float.NaN, floor, top, tower); lgBayRun += nb; }
             }
-            finally { Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; facScheme = keepScheme; gfDarkUv = false; gfPartsBits = 0; gfV0 = 0f; }
+            finally { Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; facScheme = keepScheme; gfDarkUv = false; gfPartsBits = 0; gfV0 = 0f; gfUvFoot = float.NaN; }
         }
 
         /// <summary>The wall colour being drawn, as column 7's stone.</summary>
