@@ -66,6 +66,13 @@ namespace PSXRacing
         // variant (a second Apply) is recognised and re-dressed.
         static readonly Dictionary<Material, Entry> known = new Dictionary<Material, Entry>();
 
+        /// <summary>The material as the scene was built with it, whatever the season, patchy or HD snow has put in its place (ground-1224).</summary>
+        public static Material BaseOf(Material m)
+        {
+            m = SnowHD.Original(PatchySnow.Original(m));
+            return m != null && known.TryGetValue(m, out var e) && e.baseMat != null ? e.baseMat : m;
+        }
+
         static SeasonDress current;
         void Awake()
         {

@@ -804,14 +804,14 @@ namespace PSXRacing.City
         /// <summary>What the floors may take of one frame (ms).</summary>
         public static float FloorMs = 0.5f;
         sealed class FloorJob { public long key; public int tx, tz; public List<CityTrees.Tree> models, cards; }
-        readonly List<FloorJob> floorJobs = new List<FloorJob>(); IEnumerator<int> floorRun; FloorJob floorNow;
+        readonly List<FloorJob> floorJobs = new List<FloorJob>(); IEnumerator<int> floorRun; FloorJob floorNow; bool floorWhole;
         readonly Dictionary<long, (FloorJob job, int missing)> floorMissed = new Dictionary<long, (FloorJob, int)>(); int floorAsk;
         static readonly List<Vector3> flV = new List<Vector3>(4096), flN = new List<Vector3>(4096); static readonly List<Vector2> flUv = new List<Vector2>(4096);
         static readonly List<Color32> flC = new List<Color32>(4096); static readonly List<int> flT = new List<int>(6144);
 
         void DropFloorJob(long key)
         {
-            if (floorNow != null && floorNow.key == key) { floorRun = null; floorNow = null; }
+            if (floorNow != null && floorNow.key == key) { floorRun = null; floorNow = null; floorWhole = false; }
             for (int i = floorJobs.Count - 1; i >= 0; i--) if (floorJobs[i].key == key) floorJobs.RemoveAt(i);
         }
 
@@ -821,24 +821,26 @@ namespace PSXRacing.City
             return g != null ? g.GetComponent<MeshRenderer>() : null;
         }
 
-        /// <summary>Floors made for up to <paramref name="budgetMs"/>: the last step may run over it by its own tenth.</summary>
+        /// <summary>Floors made for up to <paramref name="budgetMs"/>: no step begins past half of it, and a whole floor's mesh (the longest step)
+        /// only in the first fifth, else in the next frame.</summary>
         void FloorWork(float budgetMs)
         {
             if (world == null || world.Map == null) return;
             if (floorJobs.Count == 0) { if (Application.isPlaying && Time.frameCount % 8 == 0) FloorMissing(1); return; }
             var clock = System.Diagnostics.Stopwatch.StartNew(); double last = 0;
-            while (floorJobs.Count > 0 && clock.Elapsed.TotalMilliseconds < budgetMs * 0.8f)
+            while (floorJobs.Count > 0 && clock.Elapsed.TotalMilliseconds < budgetMs * 0.5f)
             {
                 var j = floorJobs[0];
                 if (floorNow != j)
                 {
                     if (!TileAlive(j.key)) { floorJobs.RemoveAt(0); continue; }
-                    floorNow = j; floorRun = WoodFloor.Steps(world.Map, j.tx, j.tz, GroundOf, j.models, j.cards, flV, flN, flUv, flC, flT);
+                    floorNow = j; floorWhole = false; floorRun = WoodFloor.Steps(world.Map, j.tx, j.tz, GroundOf, j.models, j.cards, flV, flN, flUv, flC, flT);
                 }
-                bool more = floorRun.MoveNext();
+                if (!floorWhole) floorWhole = !floorRun.MoveNext();
                 double now = clock.Elapsed.TotalMilliseconds; if (now - last > WoodFloor.StepMsMax) WoodFloor.StepMsMax = now - last; last = now;
-                if (more) continue;
-                floorRun = null; floorNow = null; floorJobs.RemoveAt(0); WoodFloor.Built++;
+                if (!floorWhole) continue;
+                if (now > System.Math.Max(budgetMs * 0.2f, budgetMs - 0.4f)) break;
+                floorRun = null; floorNow = null; floorWhole = false; floorJobs.RemoveAt(0); WoodFloor.Built++;
                 DropFloor(j.key);
                 var tile = world.transform.Find("Tile_" + j.tx + "_" + j.tz);
                 if (tile != null && WoodFloor.Tris > 0) StandExtra(j.key, tile, j.tx, j.tz, FloorName, 3, WoodFloor.Tris / 2, flV, flN, flUv, flC, flT);
@@ -930,7 +932,7 @@ namespace PSXRacing.City
         public void FloorsAgain()
         {
             if (world == null) return;
-            floorJobs.Clear(); floorMissed.Clear(); floorRun = null; floorNow = null;
+            floorJobs.Clear(); floorMissed.Clear(); floorRun = null; floorNow = null; floorWhole = false;
             foreach (long key in new List<long>(extrasOf.Keys)) DropFloor(key);
             foreach (var kv in frames)
             {

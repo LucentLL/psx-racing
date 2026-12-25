@@ -162,7 +162,7 @@ namespace PSXRacing
                 var ck = CityKit.Get(); var g = ck != null ? ck.MaterialFor(CityMeshes.Slot.Ground) : null; if (g != null) lawnMats.Add(g);
                 var set = CityLawnSet.Get(); if (set != null && set.mats != null) foreach (var x in set.mats) if (x != null) lawnMats.Add(x);
             }
-            return m != null && lawnMats.Contains(m);
+            return m != null && (lawnMats.Contains(m) || lawnMats.Contains(SeasonDress.BaseOf(m)));   // (in snow the lawn wears another material)
         }
 
         // the neighbour (gx, gz) (0, 0: the tile itself) looked at now: its cells, and the ground mesh that stands there
