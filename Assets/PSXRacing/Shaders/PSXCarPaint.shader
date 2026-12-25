@@ -824,6 +824,7 @@ Shader "PSX/CarPaint"
                 {
                     float3 cp = mul(_PSXCabinW2L, float4(i.wpos, 1.0)).xyz;
                     if (_PSXCabinOn * _PSXCabinOwn < 0.5 || cp.z < _PSXCabinBox.x) discard;
+                    if (_PSXDentOn > 0.5 && i.scrape.y > 1.99 && i.scrape.y < 2.99) discard;   // DAMAGE-1224: a bent body's own dark bay is an inside already
                     return fixed4(0.018, 0.018, 0.02, _PSXEmitWrite > 0.5 ? 0.0 : 1.0);
                 }
                 // round 3: the hole's depth (ColorMask 0; the stencil picks the pixels)
@@ -1112,6 +1113,7 @@ Shader "PSX/CarPaint"
                 paintLod += PR_TRIM_LOD * mTrim;
                 float dentC = _PSXDentOn > 0.5 ? saturate(abs(i.scrape.y) * 4.2) * (1.0 - glass) : 0.0;     // DAMAGE-1224 (under 0: a hollow in a side, soft and without facets)
                 paintLod += DENT_MIRROR_LOD * dentC;
+                lightW = max(lightW, dentC);     // (dark paint's contrast cut the trees in a dent into hard islands: a dent mirrors as light paint does, one soft shape)
                 float glassF0 = lerp(GLASS_F0, ENV_GLASS_F0, envOn), glassFMax = lerp(GLASS_FMAX, ENV_GLASS_FMAX, envOn);
                 float3 R = reflect(-V, N);
                 float kCoat = coatF0 + (coatFMax - coatF0) * fres;
