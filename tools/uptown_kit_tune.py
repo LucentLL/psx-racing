@@ -10,7 +10,7 @@ import argparse, io, os, struct, sys
 import numpy as np
 from PIL import Image
 
-BRICK = {4: 11, 8: 14, 9: 15, 10: 16, 12: 18, 13: 19, 14: 20}   # the atlas column -> its slice
+BRICK = {4: 11, 8: 14, 9: 15, 10: 16, 11: 17, 12: 18, 13: 19, 14: 20}   # the atlas column -> its slice
 PALE = {15: 21}   # the pale block whose windows had lost their depth (column 3 keeps the city's own wall: UptownDistrict.cginc CLT_COL)
 SRC = r"Environment_HD\Candidates\Buildings_1221\Charlotte\city_facade_c%02d_overhaul1_hd.png"
 lin = lambda a: np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
@@ -38,23 +38,35 @@ def wall(s, r):           # brick and its mortar: red over blue on the whole nei
     m = box(m[..., None].astype(float), r)[..., 0] > .02      # ...and out to it again
     return m & ~((s.min(-1) > .55) & (s.max(-1) - s.min(-1) < .20))
 
+GREY = {11}               # the charcoal brick: no red to find it by
+def greywall(new, old, glass):   # the new wall: all that is no opening and no pale frame; the old one: the rows of brick between its windows
+    g = box((glass > 100).astype(float)[..., None], 9)[..., 0] > .001; l = lin(new); y = l @ LUM; m = ~g & (y < np.quantile(y[~g], .5) * 2.6)
+    m = box(m[..., None].astype(float), 5)[..., 0] > .98; m = box(m[..., None].astype(float), 5)[..., 0] > .02
+    o = lin(old) @ LUM; rows = (np.convolve((o > .45).mean(1), np.ones(7) / 7, "same") < .002); mo = np.repeat(rows[:, None], old.shape[1], 1)
+    return m & ~((new.min(-1) > .55) & (new.max(-1) - new.min(-1) < .20)), mo
+
 def stats(l, m): q = l[m]; return q.mean(0), (q @ LUM).std()
 
 def tune(col, art, atlas):
     new = np.asarray(Image.open(os.path.join(art, SRC % col)).convert("RGB")).astype(float) / 255
     A = Image.open(atlas).convert("RGB"); w = A.width // 16
     old = np.asarray(A.crop((col * w, 0, col * w + w, A.height))).astype(float) / 255
-    ln, lo = lin(new), lin(old); m = wall(new, 5); mo = wall(old, 1)
+    ln, lo = lin(new), lin(old)
+    if col in GREY: m, mo = greywall(new, old, np.asarray(Image.open(os.path.join(art, SRC % col).replace("_hd.png", "_hd_glass.png")).convert("L")))
+    else: m, mo = wall(new, 5), wall(old, 1)
     q = half(half(ln)); mq = half(half(np.repeat(m[..., None], 3, -1).astype(float)))[..., 0] > .99
     mn, sn = stats(q, mq); mold, so = stats(lo, mo)
+    if col in GREY: mold = np.median(lo[mo], 0)                            # (stains and window edges are in its rows)
     # each pixel's distance from the wall's mean, grown until bricks and mortar stand apart as far as the old wall's at the old wall's size
-    k = float(np.clip(so / max(sn, 1e-5) * (mn @ LUM) / (mold @ LUM), 1.0, 3.2))
+    k = float(np.clip(so / max(sn, 1e-5) * (mn @ LUM) / (mold @ LUM), 1.0, 1.7 if col in GREY else 3.2))
     mean = ln[m].mean(0); d = ln / mean; g = (ln @ LUM) / (mean @ LUM)
     hue = d / np.maximum(g[..., None], 1e-4)                              # a brick's own hue against the wall's
-    out = mold * np.clip(hue, .5, 2) ** 1.25 * np.clip(1 + k * (g[..., None] - 1), .16, 2.6)
+    out = mold * np.clip(hue, .5, 2) ** (.45 if col in GREY else 1.25) * np.clip(1 + k * (g[..., None] - 1), .16, 2.6)
     r = ln.copy(); r[m] = np.clip(out, .004, .9)[m]
     for _ in range(6):                                                     # (the clip's own shift taken out; mortar a warm grey, never green or blue)
-        x = r[m] * (mold / r[m].mean(0)); x[:, 1] = np.minimum(x[:, 1], .93 * x[:, 0]); x[:, 2] = np.minimum(x[:, 2], .84 * x[:, 0]); r[m] = x
+        x = r[m] * (mold / r[m].mean(0))
+        if col in GREY: r[m] = x; continue
+        x[:, 1] = np.minimum(x[:, 1], .93 * x[:, 0]); x[:, 2] = np.minimum(x[:, 2], .84 * x[:, 0]); r[m] = x
     print(f"column {col}: wall {m.mean():.0%} of the tile (old {mo.mean():.0%}); mean sRGB new {np.round(srgb(mn)*255)} -> {np.round(srgb(r[m].mean(0))*255)} (old {np.round(srgb(mold)*255)}); "
           f"contrast at the old size: new {sn/(mn@LUM):.3f}, old {so/(mold@LUM):.3f}, tuned {stats(half(half(r)), mq)[1]/(mold@LUM):.3f} (gain {k:.2f})")
     return new, old, m, np.clip(r, 0, 1)
@@ -130,8 +142,9 @@ def head(path):
     assert g(b"m_Format") == 108; return g(b"m_Width"), g(b"m_Height"), g(b"m_Depth"), g(b"m_MipCount"), g(b"m_DataSize"), i
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("-art", required=True); ap.add_argument("-atlas", required=True); ap.add_argument("-kit", default=r"D:\Claude Code\uptownkit"); ap.add_argument("-preview", default=""); ap.add_argument("-write", action="store_true"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("-art", required=True); ap.add_argument("-atlas", required=True); ap.add_argument("-kit", default=r"D:\Claude Code\uptownkit"); ap.add_argument("-preview", default=""); ap.add_argument("-only", type=int, default=-1); ap.add_argument("-write", action="store_true"); a = ap.parse_args()
     for col, k in sorted({**BRICK, **PALE}.items()):
+        if a.only >= 0 and col != a.only: continue
         new, old, m, r = (tune if col in BRICK else deepen)(col, a.art, a.atlas)
         if col == 4: door(r, old)
         if a.preview:

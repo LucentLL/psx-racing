@@ -5028,7 +5028,7 @@ namespace PSXRacing.City
                 yield return 0;
                 stepPart = 3;
 #if UNITY_EDITOR
-                if (ToolsLampsOnly) { LampSides = false; PlaceLamps(map, trims, tm, e, min, max); LampSides = true; }   // (the count: both rules on the same road)
+                if (ToolsLampsOnly) { int had = tm.lamps.Count; LampSides = false; PlaceLamps(map, trims, tm, e, min, max); LampSides = true; tm.lamps.RemoveRange(had, tm.lamps.Count - had); }   // (the count: both rules on the same road, the old one's posts gone before the new one looks for them)
 #endif
                 PlaceLamps(map, trims, tm, e, min, max);
                 EmitStreetHardware(map, trims, tm, e, min, max);   // (curbs2, 11-11) inlets, manholes, lids: CityMeshes.Curbs2
@@ -5185,8 +5185,10 @@ namespace PSXRacing.City
         /// <summary>LAMP SIDES (12-25, uptown-1224; PSX_CITY_LAMPSIDES=1, off until counted over the city): how near a post stands to a
         /// pavement is measured to the edge on ITS side of the line. The wider side's reach stood for both, so on every street whose line
         /// is more than <see cref="VergeShoulderM"/> off the middle of its pavement no post could ever stand on the narrow side - its own
-        /// street refused it - and the lamps all went to the other one (Tryon: 48 posts on the right, 1 on the left).</summary>
+        /// street refused it - and the lamps all went to the other one (Tryon: 48 posts on the right, 1 on the left). Freeways keep the
+        /// old rule, post for post: there the stations came out no better and two roads lost posts.</summary>
         public static bool LampSides = System.Environment.GetEnvironmentVariable("PSX_CITY_LAMPSIDES") == "1";
+        const float LampSameSpotM = 4f;   // (metres; under it two street posts are one)
         /// <summary>LAMPS 3 (the city-night round, 2026-11-23; PSX_CITY_LAMPS3=0: the placement as it was):
         /// a lamp at every junction mouth, the stations even between them, and a refused station tried
         /// further along (to 0.45 of the gap) before the street is left dark there. In the tile bake's
@@ -5527,6 +5529,12 @@ namespace PSXRacing.City
             // foot stays on the trees' mask as a ghost) but not built
             if (CityRail.On && CityRail.OnTrack(footP)) { CityRail.GhostLamp(footP, tileOrigin); return 0; }
             foot.y += CityRail.CutAt(footP);   // (RAIL-1217) in the track's cut the post goes down to the earth there
+            // (LampSides) stations of a dressed street that snap to the same gap between two trees stood up to five posts in ONE spot, a light each:
+            // where a street post already stands this station is lit
+            if (LampSides && e.cls < 5)
+                foreach (var l in tm.lamps)
+                    if ((l.kind <= 2 || IsAcornKind(l.kind)) && Mathf.Abs(l.foot.y - foot.y) < 3f &&
+                        (l.foot.x - foot.x) * (l.foot.x - foot.x) + (l.foot.z - foot.z) * (l.foot.z - foot.z) < LampSameSpotM * LampSameSpotM) return 0;
             tm.lamps.Add(new Lamp { foot = foot, head = head, height = height, kind = kind, breakaway = breakaway, mercury = MercuryStreet(e) });
             if (IsAcornKind(kind)) EmitAcorn(foot, head);
             else EmitLamp(foot, head, outw);
@@ -5539,6 +5547,9 @@ namespace PSXRacing.City
 #if UNITY_EDITOR
         /// <summary>Tools (CityRefSpots.RunLampSides): a tile ends after its roads and lamps, the lamps placed by both rules of <see cref="LampSides"/>.</summary>
         public static bool ToolsLampsOnly;
+        /// <summary>Tools: does this road stand posts of its own that <see cref="LampSides"/> can move (PlaceLamps' first lines; not a freeway)?</summary>
+        public static bool ToolsStandsLamps(CityMap map, CityMap.Edge e) =>
+            !(e.link || e.tunnel || e.bridge) && e.cls < 5 && !(CityPoles.Enabled && CityPoles.IsPoleEdge(map, e) && !(RouteLamps && RaceRunOff.OnRoute(map, e.index)));
         /// <summary>Tools: every post as it is placed - edge, arc, side, kind, foot, its faults (<see cref="LampFaults"/>).</summary>
         public static System.Action<int, float, int, byte, Vector2, int> LampPlaced;
         /// <summary>What is wrong with a post here, asked for itself and not as the placement asks: 1 on a road's pavement, 2 inside a building,
@@ -5614,7 +5625,7 @@ namespace PSXRacing.City
                 if (oi != e.index && side > 0 && e.oneway && o.oneway && Vector2.Dot(d / len, tanE) < -0.7f)
                     need = LampMedianClearM;
                 float reachF = trims.ReachAt(o, atF);
-                if (LampSides && need == LampPavementClearM)
+                if (LampSides && e.cls < 5 && need == LampPavementClearM)
                 {
                     LineModel.ExtentsAlongOsm(o, atF, out float eM, out float eP);
                     reachF = Vector2.Dot(foot - (a + d * tf), new Vector2(-d.y, d.x)) >= 0f ? eP : eM;
