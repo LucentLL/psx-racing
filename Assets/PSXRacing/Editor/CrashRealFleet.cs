@@ -19,6 +19,9 @@ namespace PSXRacing.EditorTools
     ///   seat     the driver's own view after one hit at 45 mph and after a second
     ///   wall60   60 mph, 8 degrees off, along a long wall
     ///   keep     n45, towed (the car is built anew from the save), then every row repaired by the shop's own routine
+    ///   door     d30 with the door bending the new way (CrashBody.SidesBend on, whatever the game's setting is)
+    ///   mix      SidesBend off: d30 alone (the old dents), loaded again, then n30 on the same car, saved and loaded, repaired; and
+    ///            the other way round: no dent may be gone, none drawn twice
     ///   home     l45 and t30, then as MY CARS and the showroom stage draw it (CarViewer), then the garage scene itself (last: the race is gone)
     /// Each says what it cost the main thread and how much memory the bent bodies hold.
     /// </summary>
@@ -28,7 +31,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator FleetCases()
         {
-            if (!new[] { "fleet", "saloon", "night", "seat", "wall60", "keep", "home" }.Any(WantOff)) yield break;
+            if (!new[] { "fleet", "saloon", "night", "seat", "wall60", "keep", "door", "mix", "home" }.Any(WantOff)) yield break;
             if (WantOff("saloon")) yield return SaloonNose();
             var keys = EnvOr("PSX_CB_KEYS", "viper_gts,coupe_88,fastback_96,gtr_97").Split(',');
             foreach (var key in keys)
@@ -43,6 +46,8 @@ namespace PSXRacing.EditorTools
                 if (WantOff("seat")) yield return Seat(key);
                 if (WantOff("wall60")) yield return Wall60(key);
                 if (WantOff("keep")) yield return Keep(key);
+                if (WantOff("door")) { bool had = CrashBody.SidesBend; CrashBody.SidesBend = true; yield return Hit(key, "d30", true); CrashBody.SidesBend = had; }
+                if (WantOff("mix") && key == keys[keys.Length - 1]) yield return Mix(key);
                 if (WantOff("home")) yield return Home(key, key == keys[keys.Length - 1]);
             }
         }
@@ -71,14 +76,14 @@ namespace PSXRacing.EditorTools
         static Vector3 M(Vector3 v) => new Vector3(-v.x, v.y, v.z);
         readonly HashSet<string> seenWhole = new HashSet<string>();
 
-        IEnumerator Hit(string key, string how, bool shots)
+        IEnumerator Hit(string key, string how, bool shots, bool whole = true)
         {
             Clear();
             bool tail = how[0] == 't', left = how[0] == 'l', pole = how[0] == 'p', door = how[0] == 'd', saloon = tail || door; float v = float.Parse(how.Substring(1)) * 0.44704f;
             if (door)
             {
                 // (it comes level, square on, its nose at the middle of the door)
-                yield return Stand(P, F); Saloon(P - R * ((sedan.colliderSize.z + box.size.x) * 0.5f + 6f) + F * 0.1f, R); for (int i = 0; i < 10; i++) yield return null;
+                yield return Stand(P, F, whole); Saloon(P - R * ((sedan.colliderSize.z + box.size.x) * 0.5f + 6f) + F * 0.1f, R); for (int i = 0; i < 10; i++) yield return null;
             }
             else if (left || pole)
             {
@@ -87,7 +92,7 @@ namespace PSXRacing.EditorTools
                 if (pole) block.transform.localScale = new Vector3(0.34f, 3f, 0.34f);
             }
             else if (tail) { yield return Stand(P, F); Saloon(P - F * 9.5f + R * 0.25f, F); for (int i = 0; i < 10; i++) yield return null; }
-            else { Block(P + F * 0.3f, R); yield return Stand(P - F * 14f, F); }
+            else { Block(P + F * 0.3f, R); yield return Stand(P - F * 14f, F, whole); }
             if (shots && seenWhole.Add(key))
             {
                 Picture(key + "_none_front", car.transform, F1, F1At, 38f, block, other); Picture(key + "_none_back", car.transform, B1, B1At, 38f, block, other);
@@ -111,6 +116,74 @@ namespace PSXRacing.EditorTools
             else if (!tail) { Picture(to + "_front", car.transform, F1, F1At, 38f, block); Picture(to + "_side", car.transform, S1, S1At, 40f, block); }
             else Picture(to + "_back", car.transform, B1, B1At, 38f, other);
             Picture(to + "_chase", car.transform, C1, C1At, 50f, block, other);
+        }
+
+        /// <summary>What this car shows at its left door and its nose, and which way of drawing shows it: exactly one of the two.</summary>
+        void Shows(string id, bool? door, bool nose, bool bentWay)
+        {
+            var f = body.bodyFilter; var r = f.GetComponent<Renderer>(); var cb = f.GetComponent<CrashBody>();
+            var b = new MaterialPropertyBlock(); r.GetPropertyBlock(b);
+            bool mesh = cb != null && cb.Showing, told = b.GetFloat("_PSXDentOn") > 0.5f, old = b.GetFloat("_PSXDmgOn") > 0.5f && !told;
+            var z = car.GetComponent<DamageLook>().Now.zones;
+            CrashBody.On(f, out var toBox, out _); var fromBox = toBox.inverse;   // (the places are the dents' own, in the box's frame)
+            float atDoor = mesh ? CrashBody.MoveAt(f, fromBox.MultiplyPoint3x4(doorAt)).magnitude : 0f, atNose = mesh ? CrashBody.MoveAt(f, fromBox.MultiplyPoint3x4(noseAt)).magnitude : 0f;
+            Say($"  {id}: bent mesh {mesh}, the paint knows it {told}, old dents drawn {old}; zones front {z.x:0.00} rear {z.y:0.00} left {z.z:0.00} right {z.w:0.00}; moved at the door {atDoor:0.00} m, at the nose {atNose:0.00} m; {CrashBody.Tell(f)}");
+            Check(mesh == told, id + ": drawn one way, not two (a bent mesh and the paint's word for it go together)");
+            Check(mesh == bentWay, id + (bentWay ? ": the body bends" : ": the old dents"));
+            bool seenDoor = mesh ? atDoor > 0.08f : old && z.z > 0.05f, seenNose = mesh ? atNose > 0.05f : old && z.x > 0.05f;
+            if (door != null) Check(seenDoor == door, id + (door == true ? ": the door's dent is there" : ": nothing at the door"));
+            Check(seenNose == nose, id + (nose ? ": the nose's dent is there" : ": nothing at the nose"));
+        }
+        Vector3 doorAt, noseAt;
+
+        IEnumerator Mix(string key)
+        {
+            bool had = CrashBody.SidesBend; CrashBody.SidesBend = false;
+            var s = LifeSimManager.State; string carId = RaceHandoff.CarId;
+            IEnumerator Again(bool repaired)
+            {
+                Clear();
+                if (resp.Damage != null) DamageLedger.FoldNow(resp.Damage);
+                int at = s.cars.FindIndex(c => c.id == carId);
+                if (repaired) { foreach (var f in s.cars[at].faults.ToList()) LifeRules.FinishFaultRepair(s, s.cars[at], f); CrashShape.Prune(s.cars[at]); }
+                // (through the save's own text and back; written nowhere)
+                s.cars[at] = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(s)).cars[at];
+                DebugCarOps.LiveApplier().SwapCar();
+                for (int i = 0; i < 6; i++) yield return null;
+                Bind();
+                if (resp.Damage == null) CrashStopGap.Arm(car);
+                if (resp.Damage != null) resp.Damage.DrawOverride = () => { var d = new float[DamageModel.Dice]; for (int i = 0; i < d.Length; i++) d[i] = 0.1f; return d; };
+                yield return Stand(P, F, false);
+                for (int i = 0; i < 60; i++) yield return null;
+            }
+            void Shot(string n) { Picture(key + "_mix_" + n, car.transform, M(F1), M(F1At), 38f, block, other); Picture(key + "_mix_" + n + "_side", car.transform, M(S1), M(S1At), 40f, block, other); }
+            Vector3 PlaceOf(bool side) { foreach (var i in resp.Damage.incidents) if (i.dents != null) foreach (var d in i.dents) if (d.kind == 0 && Mathf.Abs(d.d.x) > 0.7f == side) return d.p; return Vector3.zero; }
+
+            yield return Hit(key, "d30", false);
+            doorAt = PlaceOf(true); noseAt = new Vector3(0f, -0.1f, box.size.z * 0.5f);
+            Shows("door alone", true, false, false); Shot("a1_door");
+            yield return Again(false);
+            Shows("door alone, loaded again", true, false, false); Shot("a2_door_loaded");
+            yield return Hit(key, "n30", false, false);
+            noseAt = PlaceOf(false);
+            Shows("then the nose", true, true, true); Shot("a3_door_nose");
+            yield return Again(false);
+            Shows("both, loaded again", true, true, true); Shot("a4_both_loaded");
+            yield return Again(true);
+            Shows("repaired", false, false, false); Shot("a5_repaired");
+            Check(CrashBody.VersionOf(body.bodyFilter) == 0, "repaired: the body is the shell's own again");
+
+            yield return Hit(key, "n30", false);
+            noseAt = PlaceOf(false);
+            Shows("nose alone", null, true, true);   // (a nose crushed this far reaches the door's front edge) Shot("b1_nose");
+            yield return Hit(key, "d30", false, false);
+            doorAt = PlaceOf(true);
+            Shows("then the door", true, true, true); Shot("b2_nose_door");
+            yield return Again(false);
+            Shows("nose and door, loaded again", true, true, true); Shot("b3_both_loaded");
+            yield return Again(true);
+            Shows("repaired again", false, false, false); Shot("b4_repaired");
+            CrashBody.SidesBend = had;
         }
 
         /// <summary>What the bent copies hold on the graphics card and beside it.</summary>
