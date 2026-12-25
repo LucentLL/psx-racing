@@ -10,7 +10,7 @@ namespace PSXRacing.City
         /// <summary>The yellow lines where a road parts into its halves: one curve through the node (CityMeshes.YcNode).</summary>
         public static bool YellowCurveOn = Part1224("PSX_CITY_YELLOWCURVE", false);
         /// <summary>The yellow lines at a surveyed patch: whole up to its row, under its pavement and beside it (SpUnderLines, SpCrossTidy, SplitLineMarks).</summary>
-        public static bool PatchLinesOn = Part1224("PSX_CITY_PATCHLINES", false);
+        public static bool PatchLinesOn = Part1224("PSX_CITY_PATCHLINES", true);
         /// <summary>No dotted lines straight on over a junction whose photo shows none (CityMeshes.JunctionMarks, extSeenNone).</summary>
         public static bool NoDotsSeenOn = Part1224("PSX_CITY_NODOTSSEEN", true);
         internal static Vector2 LineNormal(CityMap.Edge e, float s) => YaNormal(e, s);
