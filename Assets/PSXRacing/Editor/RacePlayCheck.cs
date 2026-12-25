@@ -534,7 +534,15 @@ namespace PSXRacing.EditorTools
             // PSX_RACE_MISTAKE=0.3: hand every rival a driver error at that
             // fraction of the race (AIDriver.PlanMistake), to see what one does.
             var forced = System.Environment.GetEnvironmentVariable("PSX_RACE_MISTAKE");
-            if (!string.IsNullOrEmpty(forced) && float.TryParse(forced, out float mf))
+            // "one@0.3": one rival only, the same one in every arm of a start value - as a real race has it - and nobody else's
+            if (!string.IsNullOrEmpty(forced) && forced.StartsWith("one@") && float.TryParse(forced.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float mo))
+            {
+                var riv = new List<AIDriver>();
+                foreach (var c in rm.allCars) { var ai = c != null && c != car ? c.GetComponent<AIDriver>() : null; if (ai != null) { ai.PlanMistake(-1f); riv.Add(ai); } }
+                riv.Sort((x, y) => string.CompareOrdinal(x.name, y.name));
+                if (riv.Count > 0) { var who = riv[RacePlayCheck.current.seed % riv.Count]; who.PlanMistake(mo); RacePlayCheck.Note($"  ONE PLANNED ERROR in this race: {who.name}, from {mo * 100f:0} % of it on, {(AIDriver.ErrorLookOn ? "the new one (brakes too late)" : "today's")}"); }
+            }
+            else if (!string.IsNullOrEmpty(forced) && float.TryParse(forced, out float mf))
                 foreach (var c in rm.allCars)
                 {
                     var ai = c != null && c != car ? c.GetComponent<AIDriver>() : null;

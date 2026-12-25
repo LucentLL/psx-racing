@@ -14,6 +14,7 @@
 # The owner's own races stand first, old and new side by side: a run cut off in the middle still answers for them.
 # The planned driver error, the old one against the new (PSX_AI_ERRLOOK): every rival makes one, 35 % into the race:
 #   ... -Races "BlowingRock:LIGHT:1;LittleSwitzerland:LIGHT:2;TryonSprint:LIGHT:3" -Arms old,M -Errors 0.35
+# ... -Errors one@0.3 : one rival makes one, as in a real race, the same car in every arm
 # Sixteen races of 240 s: about 60 to 90 minutes. The sandbox needs its scenes built. It takes the sandbox's lock.
 param([string]$Races = "UptownLoop:HEAVY:1;BlowingRock:HEAVY:2;LittleSwitzerland:MEDIUM:1;TryonSprint:MEDIUM:2;GillespieGap:MEDIUM:3;IndependenceSprint:HEAVY:3;BlueRidge:MEDIUM:4;LakeLure:LIGHT:5",
       [string]$Arms = "old,street", [int]$Seconds = 240, [double]$TimeScale = 1, [int]$MaxMinutes = 0, [string]$Out = "", [string]$Read = "", [string]$Errors = "", [string]$Skill = "")
