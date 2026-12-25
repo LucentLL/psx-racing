@@ -102,7 +102,7 @@ namespace PSXRacing.Town
                 case Kind.Pizzeria: return "TONY'S — SLICE HOUSE";
                 case Kind.Dealer: return "CRESTLINE MOTORS";
                 case Kind.Mechanic: return "DELMAR AUTO";
-                case Kind.PaintShop: return "COLOURWORKS";
+                case Kind.PaintShop: return LifeSim.CarWhere.PaintName;
                 default: return "THE SALVAGE YARD";
             }
         }

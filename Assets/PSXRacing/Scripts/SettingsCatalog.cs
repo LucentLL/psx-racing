@@ -288,7 +288,7 @@ namespace PSXRacing
                  "What the speedometer counts in. MPH by default - it is 199X in North Carolina.",
                  () => SpeedUnits.Toggle());
             Step(SettingsTab.Gameplay, "CLUSTER BULB", () => ClusterBulbs.Name,
-                 "The colour behind the dials after dark.",
+                 "The color behind the dials after dark.",
                  () => ClusterBulbs.Cycle(1));
             // The arcade's crash damage (ArcadeDamage): a career always takes
             // its damage, so the row is the arcade's alone.
@@ -307,7 +307,7 @@ namespace PSXRacing
             // A pad's rumble, and the WHEEL SETUP page (WheelSetupCatalog),
             // which the panel opens over itself.
             Step(SettingsTab.Controls, "RUMBLE", () => RumblePrefs.Label,
-                 "The pad shakes with the engine, the kerbs, slides, hits and gear changes.",
+                 "The pad shakes with the engine, the curbs, slides, hits and gear changes.",
                  () => RumblePrefs.Toggle());
             Slide(SettingsTab.Controls, "RUMBLE LEVEL", 0, 100 / RumblePrefs.StepPercent,
                   () => RumblePrefs.Level / RumblePrefs.StepPercent,
@@ -399,7 +399,7 @@ namespace PSXRacing
                       v => (v * AudioPrefs.StepPercent) + "%", blurb);
             Volume(AudioPrefs.Channel.Master, "MASTER", "Everything the game plays.");
             Volume(AudioPrefs.Channel.Engine, "ENGINE", "Every engine on the road, with its turbo or blower.");
-            Volume(AudioPrefs.Channel.Effects, "EFFECTS", "Tyres, wind, impacts, bridge joints, doors and the fuel nozzle.");
+            Volume(AudioPrefs.Channel.Effects, "EFFECTS", "Tires, wind, impacts, bridge joints, doors and the fuel nozzle.");
             if (MusicPlayer.Enabled)
             {
                 Slide(SettingsTab.Audio, "MUSIC", 0, 100 / MusicPrefs.StepPercent,

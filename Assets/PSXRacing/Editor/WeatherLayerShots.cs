@@ -72,9 +72,13 @@ namespace PSXRacing.EditorTools
                 // shower that was laid at the start line when the scene loaded)
                 ListScenes();
                 // (before the play: it imports, and an import takes the shaders' global textures away)
-                if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) PSXRacingBuilder.EnsureCityTextures();
+                // (the city's materials too: made while playing in the run of 12-24, 19:33, and the sky read a grey stand-in for its clouds)
+                if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) { PSXRacingBuilder.EnsureCityTextures(); PSXRacingBuilder.CityMaterials(); }
                 if (!Handoff(Ids[0].Trim(), out int scene)) { Finish(1); return; }
                 EditorSceneManager.OpenScene(EditorBuildSettings.scenes[scene].path);
+                Say($"scene open {DateTime.Now:HH:mm:ss}");
+                Hold();
+                hardUntil = EditorApplication.timeSinceStartup + 60.0 * float.Parse(Env("PSX_WLSHOTS_MAXMIN", "40"), CultureInfo.InvariantCulture);
                 EditorSettings.enterPlayModeOptionsEnabled = true;
                 EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
                 EditorApplication.playModeStateChanged += OnState;
@@ -94,9 +98,21 @@ namespace PSXRacing.EditorTools
                 Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", bake); CityTileCache.EditorFingerprint = () => m.fingerprint;
                 Say($"the city's tiles from {bake}: {m.tiles.Count}, {m.note}");
             }
-            if (Env("PSX_WLSHOTS_NOWARM", "") == "1") CityShaderWarm.Enabled = false;
+            if (Env("PSX_WLSHOTS_NOWARM", "") == "1") { CityShaderWarm.Enabled = false; ShaderUtil.allowAsyncCompilation = true; }   // (from the first frame on)
+            if (NoCars) CityTraffic.Forced = false;
             Mips();
-            // PSX_WLSHOTS_HOLD=file|pattern: the editor stands ready and draws nothing until the file's first line says so
+        }
+
+        /// <summary>The part of a city run that imports, without the graphics card and ahead of its turn (-nographics).</summary>
+        public static void Prepare()
+        {
+            try { PSXRacingBuilder.EnsureCityTextures(); PSXRacingBuilder.CityMaterials(); AssetDatabase.SaveAssets(); Debug.Log("[WLShots] PREPARED"); EditorApplication.Exit(0); }
+            catch (Exception e) { Debug.LogError("[WLShots] PREPARE FAILED: " + e); EditorApplication.Exit(1); }
+        }
+
+        /// <summary>PSX_WLSHOTS_HOLD=file|pattern: the editor stands ready, its scene open, and draws nothing until the file's first line says so.</summary>
+        static void Hold()
+        {
             string hold = Env("PSX_WLSHOTS_HOLD", "");
             if (hold.Contains("|"))
             {
@@ -110,6 +126,14 @@ namespace PSXRacing.EditorTools
             }
         }
         /// <summary>PSX_WLSHOTS_WARMONLY=1: a run without the card (software drawing) that only gets the shaders in view compiled.</summary>
+        /// <summary>PSX_WLSHOTS_NOCARS=1: no traffic and the player's car unseen (the car paint is the slowest shader to compile).</summary>
+        internal static bool NoCars => Env("PSX_WLSHOTS_NOCARS", "") == "1";
+        internal static void HideCars()
+        {
+            if (!NoCars) return;
+            foreach (var c in UnityEngine.Object.FindObjectsByType<CarController>(FindObjectsInactive.Include))
+                foreach (var r in c.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
+        }
         internal static bool WarmOnly => Env("PSX_WLSHOTS_WARMONLY", "") == "1";
         static int mipsWere = -1;
         internal static void Mips()
@@ -216,7 +240,7 @@ namespace PSXRacing.EditorTools
             // (while a city loads and stands for the first time, every compiler works at once: after a change to a shared include one
             // alone needs a quarter of an hour; Warm() waits for the last of them and turns it off before the first picture)
             bool async0 = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = WeatherLayerShots.Ids[0].Trim() == "Charlotte";
-            var ids = WeatherLayerShots.Ids;
+            var ids = WeatherLayerShots.Ids; WeatherLayerShots.HideCars();
             for (int k = 0; k < ids.Length; k++)
             {
                 string id = ids[k].Trim();
@@ -302,14 +326,33 @@ namespace PSXRacing.EditorTools
             {
                 string n = raw.Trim();
                 Vector2 at = n == "dilworth" ? CityRefSpots.LL(35.205589, -80.858297) : n == "uptown" ? CityRefSpots.LL(35.2271, -80.8431) : n == "i77" ? CityRefSpots.LL(35.2790, -80.8482) : n == "i77b" ? CityRefSpots.LL(35.2470, -80.8500) : CityRefSpots.LL(35.244547, -80.800925);
-                if (!map.NearestRoadPoint(at, 120f, true, out int ei, out float s, out _)) { Say("  " + n + ": no road"); continue; }
+                int ei; float s;
+                if (n.StartsWith("i77"))
+                {
+                    // the motorway itself: the nearest road to the point was Madison Avenue beside it (the pictures of 12-24, 19:57)
+                    ei = -1; s = 0f; float best = 1500f;
+                    foreach (var c in map.edges)
+                    {
+                        if (c.name != "I-77" || c.link || !c.oneway || c.length < 60f) continue;
+                        for (float u = 20f; u < c.length - 20f; u += 20f)
+                        {
+                            float d = Vector2.Distance(c.PointAt(u), at);
+                            if (d < best && !c.ElevatedAt(u)) { best = d; ei = c.index; s = u; }
+                        }
+                    }
+                    if (ei < 0) { Say("  " + n + ": no carriageway of I-77 within 1500 m"); continue; }
+                    Vector2 w = map.edges[ei].TangentAt(s).normalized;
+                    Say($"  {n}: I-77, {best:0} m from the point asked for, heading {(Mathf.Atan2(w.x, w.y) * Mathf.Rad2Deg + 360f) % 360f:0} degrees");
+                }
+                else if (!map.NearestRoadPoint(at, 120f, true, out ei, out s, out _)) { Say("  " + n + ": no road"); continue; }
                 var e = map.edges[ei]; Vector2 q = e.PointAt(s), t = e.TangentAt(s).normalized;
                 var fwd = new Vector3(t.x, 0f, t.y); var pos = new Vector3(q.x, e.YAt(s), q.y) + Vector3.Cross(Vector3.up, fwd) * (e.oneway ? 0f : e.width * 0.25f);
                 float t0 = Time.realtimeSinceStartup;
                 car.TeleportTo(pos + Vector3.up * 0.6f, Quaternion.LookRotation(fwd));
                 world.EnsureRing(pos, 2);
                 yield return Stand(pos, fwd, 0f);
-                while (Time.realtimeSinceStartup - t0 < 150f && (CityMeshTrees.Instance == null || CityMeshTrees.Instance.JobsPending > 0)) yield return null;
+                float trees = float.Parse(WeatherLayerShots.Env("PSX_WLSHOTS_TREES", "150"), I);   // how long the trees are waited for at most
+                while (Time.realtimeSinceStartup - t0 < trees && (CityMeshTrees.Instance == null || CityMeshTrees.Instance.JobsPending > 0)) yield return null;
                 PSXTexDecode.StampAll();
                 yield return Stand(pos, fwd, 0f);
                 if (WeatherLayerShots.WarmOnly) { yield return WarmAll(n); yield break; }

@@ -469,7 +469,7 @@ namespace PSXRacing.LifeSim
                     new Place { id = "mechanic", kind = PlaceKind.Mechanic, name = CarWhere.MechanicName, site = "delmar-auto",
                         blurb = "Service, repairs and inspections.",
                         at = new Vector2(0.455f, 0.44f), isPublic = true },
-                    new Place { id = "paint", kind = PlaceKind.Paint, name = CarWhere.PaintName, site = "colourworks",
+                    new Place { id = "paint", kind = PlaceKind.Paint, name = CarWhere.PaintName, site = "colorworks",
                         blurb = "Repaints, in the booth.",
                         at = new Vector2(0.59f, 0.58f), isPublic = true },
                     new Place { id = BoardId, kind = PlaceKind.EventBoard, name = "CAROLINA EVENTS BOARD", site = "carolina-events",

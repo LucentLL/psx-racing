@@ -2289,7 +2289,7 @@ namespace PSXRacing.LifeSim
                         AddFault(s, car, FaultCause.Stamp(FaultCatalog.RollWearFault(
                             car, p.stat, false, "wear", spec != null ? spec.origin : "jpn"),
                             FaultCause.PreviousOwner, s.day, car.odoMiles,
-                            p.IsEngineJob ? "the swapped-in engine" : "a used part: " + p.label));
+                            p.IsEngineJob ? "the swapped-in engine" : "a used part: " + Shown.Of(p.label)));
                     }
                 }
                 s.pendingParts.RemoveAt(i);
