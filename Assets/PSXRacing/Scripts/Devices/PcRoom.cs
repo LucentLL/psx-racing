@@ -215,7 +215,7 @@ namespace PSXRacing.Devices
             const float CalW = 0.16f, Beside = 0.542f;
             float wall = seenWall - WallFrom;
             if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, 0.445f, 0.652f), 1f);
-            else if (wall > 0.10f) Calendar(s, new Vector3(WallFrom + wall * 0.5f, 0.304f, 0.652f), Mathf.Min(0.72f, (wall - 0.036f) / CalW));
+            else if (wall > 0.12f) Calendar(s, new Vector3(WallFrom + wall * 0.5f, 0.304f, 0.652f), Mathf.Min(0.72f, (wall - 0.036f) / CalW));
             foreach (var p in papers) Mark(p);
         }
         string written = "";
