@@ -9,6 +9,7 @@ with the game's own physics constants:
               (CarController.DeriveDrag), drivetrain 0.88, 0.18 s a shift
   cornering   AIGrip.CornerSpeed: road grip 1.25 x the weaker axle's tyre x the tyre stage, the measured lateral
               calibration, downforce, the yaw-rate ceiling (x1.8 on a free line: nobody comes the other way), the bank left out
+  the line    the least-curved one inside the road's width (race_line), as a person drives an empty road
   braking     AIGrip.BrakeDecel with the brake and tyre stages, the friction circle, the grade
   crests      AIDriver's 0.6 g rule
 A driver uses a share of those limits (SHARES). A parking deck's run is solved from the map: its course comes from
@@ -24,6 +25,7 @@ lengths baked here with the catalog's.
 """
 import json, math, os, re, sys
 
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")     # small matrices: one thread is many times quicker on a busy machine
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -66,17 +68,22 @@ RIVALS = [
 # A skill of 0.90 .. 1.05 -> the share of the car's limit its driver uses, in the bends and on the brakes. The AI plans
 # on 0.88-1.00 / 0.82-0.96 and the logs show it getting there; a posted time is a PERSON's good clean run, a step under
 # that, so that a good player in an equal car has something left to find.
-SHARES = dict(lat=(0.76, 0.84), brake=(0.68, 0.80), gas=0.98, react=0.25, launch=0.7)
+# (12-25: lat 0.76-0.84 / brake 0.68-0.80 on the middle of the road before. The owner's own first solo runs of 12-24, Mount
+# Mitchell 182.6 s with a hit in it (by the odometer the stock '95 GT-R N1) and the uptown loop in 173.4 s (a Silvia built up
+# on the way), were 5 to 10 % under what that called a good driver. On the racing line, with the whole downforce, lat 0.95 /
+# brake 0.92 gives 185 and 170: he drives like that. Two runs are not many: the game logs every one now, "[SoloRun]".)
+SHARES = dict(lat=(0.86, 0.94), brake=(0.82, 0.90), gas=0.98, react=0.25, launch=0.7)
 SKILL_TOP_MPS = 68.0       # AIDriver.SkillTopSpeedMps: nobody holds more than this x skill on a public road
 # What the logs say the model leaves out (the best clean car of the exe's field traces against this model, 120 s each):
 # six mountain stages 0.97-0.99 of it, the Charlotte circuit C7 0.95 (crowns, crests, the kinks between two streets).
 STAGE_FACTOR, CITY_FACTOR = 1.02, 1.05
 
 # A deck's lane is 3 m between columns, walls and ramps nobody sees round. The game's own drivers take it as if every
-# bend were 2.5 x as tight (DeckRun.CurvGain), and with that number this model gives the five laps they were timed on
-# (deck-lap check, 2026-12-25: 232.2 s over 2430 m, 192.8 / 1718, 252.6 / 2076, 166.2 / 1561, 101.2 / 1092) within
-# 0, 1, 2, 2 and 6 %. A person who knows the deck is quicker than that: 2.0 is 12 to 15 % under those laps.
-DECK_GAIN = 2.0
+# bend were 2.5 x as tight (DeckRun.CurvGain); with that number and a careful driver (lat 0.80, brake 0.74) this model gave
+# the five laps they were timed on (deck-lap check, 2026-12-25: 232.2 s over 2430 m, 192.8 / 1718, 252.6 / 2076,
+# 166.2 / 1561, 101.2 / 1092) within 0, 1, 2, 2 and 6 %. A person who knows the deck is quicker: with 2.25 and SHARES the
+# rivals are 8 to 13 % over the speed of those laps. No person's time on a deck is known yet.
+DECK_GAIN = 2.25
 
 # ---------------------------------------------------------------- the car
 POWER_FRAC = (0, 0.45, 0.70, 0.88, 1.0)
@@ -167,6 +174,7 @@ class Car:
 
 
 THRUST, TRACTION = 0.92, 0.75      # fitted to the standing quarter miles tools/drag-play-check.ps1 measured (15.42 s @ 95, 14.12 s @ 106; this: 15.31 @ 94, 14.16 @ 106)
+AERO_CAP = 45.0  # the downforce a driver counts on in a bend is that of 100 mph (the game's own drivers stop at 60: AIDriver.PlanAeroCap)
 AERO = 0.70      # CarController.DefaultDownforceWeightFraction: 70 % of the weight at the top speed
 
 
@@ -181,7 +189,7 @@ def corner_speed(car, k, kyaw, lat):
     mu = car.mu * lat * G
     v = 20.0
     for _ in range(4):
-        va = min(v, 27.0)
+        va = min(v, AERO_CAP)
         v = math.sqrt(mu * lat_cal(v) * (1 + car.aero * va * va) / k)
     if kyaw > 1e-5:
         v = min(v, 0.92 * lat * 1.8 / kyaw)
@@ -214,7 +222,7 @@ def simulate(car, trk, skill, shares=None, cap=True):
     vc = np.minimum(vc, min(car.vmax, SKILL_TOP_MPS * skill) if cap else car.vmax)
 
     def circle(v, i):
-        used = v * v * k[i] / (car.mu * lat_cal(v) * (1 + car.aero * min(v, 27) ** 2) * G)
+        used = v * v * k[i] / (car.mu * lat_cal(v) * (1 + car.aero * min(v, AERO_CAP) ** 2) * G)
         return math.sqrt(max(0.0, 1 - min(1.0, used) ** 2))
 
     v = vc.copy()
@@ -249,7 +257,8 @@ def simulate(car, trk, skill, shares=None, cap=True):
 
 # ---------------------------------------------------------------- the road
 class Track:
-    def __init__(self, tid, xyz, start, finish, laps=1, loop=False, reverse=False, has_y=True, sigma=6.0, ds=4.0):
+    def __init__(self, tid, xyz, start, finish, laps=1, loop=False, reverse=False, has_y=True, sigma=6.0, ds=4.0, room=0.0):
+        """room: metres either side of the middle a car's own middle may use (0: it stays on it)"""
         self.id, self.laps, self.city = tid, laps, not has_y
         p = np.asarray(xyz, float).reshape(-1, 3)
         if reverse:
@@ -278,6 +287,9 @@ class Track:
         at = at % total if loop else np.clip(at, 0, total)
         q = np.stack([np.interp(at, s, p[:, c]) for c in range(3)], 1)
         q = smooth(q, sigma / self.ds)
+        if room > 0:
+            q = race_line(q, room, self.ds)
+            self.ds *= arc(q[pad:-pad], False)[-1] / length      # (the length stays the road's: the catalog's)
         d1 = np.gradient(q, axis=0)
         head = np.unwrap(np.arctan2(d1[:, 0], d1[:, 2]))
         seg = np.hypot(d1[:, 0], d1[:, 2])
@@ -298,6 +310,56 @@ def arc(p, loop):
     return np.concatenate([[0], np.cumsum(d)])
 
 
+def race_line(q, room, step):
+    """The least-curved line within room of the middle: least sum of (k + k2 e + e'')^2 with |e| <= room, e metres to the
+    right (ADMM on every second point)."""
+    full = q
+    moving = np.hypot(np.diff(q[:, 0]), np.diff(q[:, 2])) > 0.3 * step       # a road with ends stands still in the padding
+    a, b = int(np.argmax(moving)), len(moving) - int(np.argmax(moving[::-1]))
+    q = full[a:b + 1]
+    p, h = q[::2], step * 2
+    d = np.gradient(p[:, [0, 2]], axis=0)
+    k = np.gradient(np.unwrap(np.arctan2(d[:, 0], d[:, 1]))) / np.hypot(d[:, 0], d[:, 1])
+    n = len(p)
+    D, i = np.zeros((n - 2, n)), np.arange(n - 2)
+    D[i, i] = D[i, i + 2] = 1 / h ** 2
+    D[i, i + 1] = -2 / h ** 2 + k[1:-1] ** 2
+    H, g = D.T @ D, D.T @ k[1:-1]
+    rho = np.trace(H) / n * 0.02
+    M = np.linalg.inv(H + (rho + 1e-9) * np.eye(n))
+    z, u = np.zeros(n), np.zeros(n)
+    for _ in range(400):
+        x = 1.6 * (M @ (rho * (z - u) - g)) - 0.6 * z
+        z = np.clip(x + u, -room, room)
+        u += x - z
+    e = smooth(np.interp(np.arange(len(q)), np.arange(n) * 2, z)[:, None], 1.0)[:, 0]
+    d = np.gradient(q[:, [0, 2]], axis=0)
+    d /= np.hypot(d[:, 0], d[:, 1])[:, None]
+    r = q.copy()
+    r[:, 0] += e * d[:, 1]
+    r[:, 2] -= e * d[:, 0]
+    out = full.copy()
+    out[a:b + 1] = r
+    out[:a], out[b + 1:] = r[0], r[-1]
+    return out
+
+
+def room_of(width, two_way_street=False):
+    """What a road this wide leaves a car either side of the middle: half of it, less half a car and a foot. On a city
+    street with two directions half of the street, for its medians and parked rows."""
+    return min(4.5, max(0.0, width / (4 if two_way_street else 2) - 1.15))
+
+
+def catalog_widths():
+    """TrackCatalog's roadWidth of the stages, metres."""
+    src = open(os.path.join(ROOT, "Scripts", "TrackCatalog.cs"), encoding="utf-8").read()
+    out = {}
+    for m in re.finditer(r'\bid = "(\w+)",(.*?)roadWidth = ([\d.]+)f', src, re.S):
+        if not re.search(r'\bid = "', m.group(2)):
+            out.setdefault(m.group(1), float(m.group(3)))
+    return out
+
+
 def smooth(a, sig):
     r = int(max(1, math.ceil(sig * 3)))
     w = np.exp(-0.5 * (np.arange(-r, r + 1) / sig) ** 2)
@@ -308,7 +370,7 @@ def smooth(a, sig):
 
 def tracks():
     """Every career race venue with a road to simulate, in the catalog's words (TrackCatalog.cs). (id, Track)."""
-    out = []
+    out, wide = [], catalog_widths()
 
     def stage(name):
         d = json.load(open(os.path.join(RES, name + ".json"), encoding="utf-8"))
@@ -319,26 +381,29 @@ def tracks():
                         ("BlowingRock", "brock_stage", 1), ("LittleSwitzerland", "swiss_stage", 1), ("SwissNC226A", "swa_stage", 1),
                         ("GillespieGap", "gap_stage", 1), ("ChimneyRock", "chimney_stage", 1), ("LakeLure", "lure_stage", 1)):
         xyz, a, b, loop = stage(f)
-        out.append(Track(tid, xyz, a, b, loop=loop))
+        room = room_of(wide[tid])
+        out.append(Track(tid, xyz, a, b, loop=loop, room=room))
         if rev:
             # the twin starts at the forward finish and ends at the forward start
-            out.append(Track(tid + "Rev", xyz, b if not loop else a, a, loop=loop, reverse=True))
+            out.append(Track(tid + "Rev", xyz, b if not loop else a, a, loop=loop, reverse=True, room=room))
     for tid, f, a, b, loop in (("BlowingRockSprint", "brock_stage", 0.0, 6328.0, True), ("SwissNC226AUpper", "swa_stage", 33.0, 3688.0, False),
                                ("SwissNC226AMiddle", "swa_stage", 3688.0, 7832.0, False), ("SwissNC226ALower", "swa_stage", 7832.0, 11721.0, False),
                                ("LakeLureShore", "lure_stage", 54.0, 6200.0, False), ("LakeLureGorge", "lure_stage", 6200.0, 11670.0, False)):
         xyz = stage(f)[0]
-        out.append(Track(tid, xyz, a, b, loop=loop))
-        out.append(Track(tid + "Rev", xyz, b, a, loop=loop, reverse=True))
+        room = room_of(wide[[w for w in wide if tid.startswith(w)][0]])
+        out.append(Track(tid, xyz, a, b, loop=loop, room=room))
+        out.append(Track(tid + "Rev", xyz, b, a, loop=loop, reverse=True, room=room))
 
     def route(r, tid, laps=1, rev=False):
         p = np.asarray(r["pts"], float).reshape(-1, 2)
         xyz = np.stack([p[:, 0], np.zeros(len(p)), p[:, 1]], 1)
         loop = bool(r.get("loop"))
         a, b = r["startM"], r["finishM"]
+        room = room_of(r["roadWidth"], not r.get("oneway"))
         # a route's points are 20 m apart: a street corner is a kink in them, the car's line round it is not
         if rev:
-            return Track(tid, xyz, b, a, loop=loop, reverse=True, has_y=False, sigma=8.0)
-        return Track(tid, xyz, a % r["lengthM"] if loop else a, a % r["lengthM"] if loop else b, laps=laps, loop=loop, has_y=False, sigma=8.0)
+            return Track(tid, xyz, b, a, loop=loop, reverse=True, has_y=False, sigma=8.0, room=room)
+        return Track(tid, xyz, a % r["lengthM"] if loop else a, a % r["lengthM"] if loop else b, laps=laps, loop=loop, has_y=False, sigma=8.0, room=room)
 
     rj = {r["id"]: r for r in json.load(open(os.path.join(RES, "charlotte_routes.json"), encoding="utf-8"))["routes"]}
     out.append(route(rj["uptown"], "UptownLoop"))

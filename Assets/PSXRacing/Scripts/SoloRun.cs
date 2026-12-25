@@ -188,6 +188,15 @@ namespace PSXRacing
             RaceHandoff.RunSplits = run != null ? (int[])run.splits.Clone() : null;
             // A shower can come during the run: what the road is NOW, and only a road that costs grip is worth a mark.
             RaceHandoff.RunRoad = RoadMark(Seasons.RoadWord(Seasons.Now.road));
+            // One line with everything the rivals' times are set by (tools/bake_track_pars.py): a person's real runs are the
+            // only proof of how quick they ought to be.
+            var track = TrackCatalog.At(RaceHandoff.TrackIndex);
+            var s = RaceHandoff.RunSplits;
+            Debug.Log("[SoloRun] " + (track != null ? track.id : "?") + " " + LifeSim.TrackRecords.ClassNames[Mathf.Clamp(RaceHandoff.RunClass, 0, LifeSim.TrackRecords.Classes - 1)] + " " +
+                      LifeSim.TrackRecords.Clock(Mathf.RoundToInt(p.finishTime * 1000f)) + (s != null && s.Length > 2 ? " (" + s[0] + " " + s[1] + " " + s[2] + ")" : "") + ", " +
+                      (RaceHandoff.RunClean ? "counts" : "does not count: " + RaceHandoff.RunWhy) + "; " + RaceHandoff.CarSpecId + " power " + RaceHandoff.UpPower + " weight " + RaceHandoff.UpWeight +
+                      " brakes " + RaceHandoff.UpBrakes + " suspension " + RaceHandoff.UpSuspension + " tires " + RaceHandoff.UpTires + (RaceHandoff.Supercharged ? " blower" : "") + (RaceHandoff.TurboKit ? " turbo" : "") +
+                      "; road " + Seasons.RoadWord(Seasons.Now.road) + "; to beat " + LifeSim.TrackRecords.Clock(RaceHandoff.RunTargetMs) + " " + RaceHandoff.RunTargetName);
         }
 
         /// <summary>The mark beside a time: nothing for a dry, damp or patchy road.</summary>
