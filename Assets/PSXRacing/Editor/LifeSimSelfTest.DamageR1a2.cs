@@ -127,8 +127,19 @@ namespace PSXRacing.EditorTools
             Line("R1a part 2 - the structural FAIL: the car cannot go on, the tow, banked once:");
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 41.2f, 41.2f, 0.9f)) == DamageRules.FailHit,
                   "the owner's tree (one 41 m/s FRONT pulse, PC33): FAIL whatever the dice");
+            // 12-25 (LAB "realstop"): held against what the car really lost
+            bool stopWas = DamageRules.RealStopOn;
+            DamageRules.RealStopOn = true;
+            var brushed = DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 11f, 35.4f, 0.9f); brushed.lost = 11f;
+            var spread = DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 12f, 18f, 0.9f); spread.lost = 17.2f;
+            Check(DamageRules.FailOf(brushed) == DamageRules.FailNone && DamageRules.FailOf(spread) == DamageRules.FailHit &&
+                  DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 41.2f, 41.2f, 0.9f)) == DamageRules.FailHit,
+                  "ONLY A REAL STOP: 79 mph of closing that took 25 mph (the owner's PC142 race) goes on; 38 mph lost over several steps ends it; the tree ends it");
+            DamageRules.RealStopOn = false;
+            Check(DamageRules.FailOf(brushed) == DamageRules.FailHit, "  switched off: the closing speed alone ends it, as in PC143");
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZSide, 4, 9f, 17.5f, 0.9f)) == DamageRules.FailHit,
                   "17.5 m/s closing at the AI's retire line (delta-V capped lower by the other car's mass): FAIL");
+            DamageRules.RealStopOn = stopWas;
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 4, 9.9f, 9.9f, 0f)) == DamageRules.FailNone,
                   "a 9.9 m/s nose hit is not a FAIL, whatever the dice");
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 12f, 12f, 0.9f)) == DamageRules.FailNone &&

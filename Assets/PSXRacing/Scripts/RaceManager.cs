@@ -597,6 +597,7 @@ namespace PSXRacing
             // (traffic faults 11-30) and on what: the hardest hit (speed, into what) and the damage total, at race time
             Debug.Log("[Race] " + car.name + " retired after a serious crash at wp " + wpAt + (ai != null && ai.MistakeRecent ? " (its planned mistake)" : " (not planned)") +
                       (resp != null ? $" | worst hit {resp.WorstHit:0.0} m/s into {resp.WorstHitWhat ?? "-"}, damage {resp.DamageScore:0.0}, race time {p.raceTime:0.0} s" +
+                                        (resp.Hits != null ? $", really lost at most {resp.Hits.LostMost:0.0} m/s at once" : "") +
                                         (CollisionResponder.TraceStayOn ? " | scrape damage from " + resp.StayDamageTop() : "") : ""));
         }
 
@@ -776,7 +777,7 @@ namespace PSXRacing
             if (rejoinCar == null) return;
             if (State == RaceState.Racing && Time.time < rejoinUntil && SomebodyComing(rejoinCar)) return;
             var c = rejoinCar; rejoinCar = null;
-            if (State == RaceState.Racing) DriveSession.RespawnNow(c);
+            if (State == RaceState.Racing && !CarOut.Is(c)) DriveSession.RespawnNow(c);   // (wrecked while it waited: it stays, CarOut)
         }
 
         bool RacerNear(CarController car, Vector3 at, float r)
@@ -809,7 +810,12 @@ namespace PSXRacing
         {
             if (car == null || path == null || path.Count == 0) return;
             // A checkpoint race: the car's own road (an AI) or the graph under it (the player)
-            if (checkpoints != null && checkpoints.HandlesRespawn) { checkpoints.Respawn(car); return; }
+            if (checkpoints != null && checkpoints.HandlesRespawn)
+            {
+                if (car == playerCar) Debug.Log("[Race] " + car.name + " put back on the road (" + DriveSession.Why + ")");
+                checkpoints.Respawn(car);
+                return;
+            }
             int start = path.NearestIndex(car.transform.position,
                 progressMap.TryGetValue(car, out var p0) ? p0.nearestIdx : -1);
             RespawnOn(car, path, start);
@@ -898,7 +904,7 @@ namespace PSXRacing
                 }
                 bool coming = look && round == 2 && AIDriver.RejoinDanger(car, path, idx, at) > 0;
                 if (look) ai.Rejoined(coming);
-                SayPutBack(car, idx, (ai != null ? ai.LastRecoveryWhy : "reset") + (look && ai.RejoinLastS > 0.05f ? $", waited {ai.RejoinLastS:0.0} s" : "") + (coming ? ", no gap" : ""));
+                SayPutBack(car, idx, (ai != null ? ai.LastRecoveryWhy : DriveSession.Why) + (look && ai.RejoinLastS > 0.05f ? $", waited {ai.RejoinLastS:0.0} s" : "") + (coming ? ", no gap" : ""));
                 Respawned?.Invoke(car, step, lat);
                 return true;
             }
@@ -911,7 +917,7 @@ namespace PSXRacing
             // crossing overhead, or the hillside over a tunnel.
             car.ResetTo(path.GetPoint(start), path.GetRotation(start), seated: true);
             if (p != null && own) p.nearestIdx = start;
-            SayPutBack(car, start, (ai != null ? ai.LastRecoveryWhy : "reset") + ", no room anywhere near");
+            SayPutBack(car, start, (ai != null ? ai.LastRecoveryWhy : DriveSession.Why) + ", no room anywhere near");
             Respawned?.Invoke(car, -1, lat);
             return true;
         }

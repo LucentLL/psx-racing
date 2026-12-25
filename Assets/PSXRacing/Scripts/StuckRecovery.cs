@@ -314,7 +314,7 @@ namespace PSXRacing
             }
             if (gone && !strict)
             {
-                DriveSession.Respawn(car);
+                DriveSession.Respawn(car, "the timer, lost off the road");
                 strandedBy = StrandNone;
                 stuckTimer = 0f;
                 Prompt = null;
@@ -390,6 +390,10 @@ namespace PSXRacing
             // watching it go.
             if (OnFoot.ForecourtMode.OnFoot) live = false;
 
+            // Nor a car that is out: it stands because it is wrecked, and back on
+            // the road it would stand there (12-25). The way home is the notice's (CarOut).
+            if (live && CarOut.Is(car)) { live = false; strandedBy = StrandNone; offTrackTimer = 0f; }
+
             if (!live || car == null)
             {
                 stuckTimer = 0f;
@@ -442,7 +446,7 @@ namespace PSXRacing
             float untilReset = limit + warningSeconds - stuckTimer;
             if (untilReset <= 0f)
             {
-                DriveSession.Respawn(car);
+                DriveSession.Respawn(car, rolled ? "the timer, on its roof" : "the timer, stuck");
                 stuckTimer = 0f;
                 Prompt = null;
                 return;
@@ -497,6 +501,8 @@ namespace PSXRacing
         bool LeftTheRoad()
         {
             float y = transform.position.y;
+            // A car that is out stays where it came to rest, down the bank too: only out of the world is it caught (CarOut, 12-25)
+            if (CarOut.Is(car)) return y < floorY || NothingBelow();
             if (y < floorY || underFor > UnderGraceS || !WaterBodies.PhysicsOn && UnderWater(SeaDepthM)) return true;
             // FREE ROAM (owner, 2026-12-19, slide 5): only a car that is truly LOST - under the world's floor, in the
             // sea, or falling with nothing at all beneath it. Wherever it can stand, it stays: the grass down the bank

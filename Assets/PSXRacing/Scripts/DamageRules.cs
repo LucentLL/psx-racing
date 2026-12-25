@@ -80,6 +80,14 @@ namespace PSXRacing
         static string Env(string k) => System.Environment.GetEnvironmentVariable(k);
 
         public const float FailMps = AIDriver.RetireHitMps;
+        /// <summary>LAB "realstop" (12-25; PSX_REALSTOP=1 / 0): a hit is the retire line's when the car really LOST that much speed -
+        /// every push on it within 0.3 s, as directions (CarHits.LostNow) - and no longer when it only closed that fast on something
+        /// that gave way or slid off: the owner's race of PC142 at 08:53 on 12-25 ended at 79 mph "closing" on a hit that took 25 mph.
+        /// Only this verdict reads it; the dents, the parts and the injury read the pulse's delta-V as before.</summary>
+        public static bool RealStopOn = Env("PSX_REALSTOP") == "1";
+        /// <summary>What the retire line is held against (a planted hit has no pushes: its delta-V).</summary>
+        public static float Lost(Incident inc) => inc.lost >= 0f ? inc.lost : inc.dv;
+        static bool AtTheLine(Incident inc) => RealStopOn ? Lost(inc) >= FailMps : inc.dv >= FailMps || inc.closing >= FailMps;
         public const float KnuckleP = 0.20f, SubframeP = 0.50f;
         /// <summary>The FAIL rolls on the water die: hits never read it.</summary>
         public const int FailDie = 11;
@@ -96,7 +104,7 @@ namespace PSXRacing
         public static int FailOf(Incident inc)
         {
             if (!FailOn || inc == null) return FailNone;
-            if (inc.kind == DamageModel.KHit && (inc.dv >= FailMps || inc.closing >= FailMps)) return FailHit;
+            if (inc.kind == DamageModel.KHit && AtTheLine(inc)) return FailHit;
             if (inc.kind == DamageModel.KDrop && inc.dv >= FailMps) return FailHit;
             if (inc.kind == DamageModel.KRoll && inc.band >= 3) return FailRoof;
             if (inc.kind != DamageModel.KHit) return FailNone;
@@ -111,7 +119,7 @@ namespace PSXRacing
         {
             Debug.Log("[Damage] structural FAIL (" + FailName(fail) + "): " + DamageModel.KindName(inc.kind) + " " +
                       DamageModel.ZoneName(inc.zone) + ", delta-V " + inc.dv.ToString("0.0") + ", closing " +
-                      inc.closing.ToString("0.0") + " m/s - the car cannot go on");
+                      inc.closing.ToString("0.0") + ", really lost " + Lost(inc).ToString("0.0") + " m/s - the car cannot go on");
             if (car == null) return;
             car.faultAccelMult = 0f;
             var rm = RaceManager.Instance;

@@ -1,0 +1,387 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using PSXRacing;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// 12-25, after the owner's first race of PC143 (run through CrashPlayCheck.Run):
+    ///   PSX_CAR_OUT_CHECK=1    THE CAR IS OUT (CarOut): a wrecked car is not set back by the key nor by the timer; the notice
+    ///                          and the pause menu say so and lead to the tow; the log's [Hit] line; what a step of the book costs.
+    ///   PSX_CAR_OUT_CHECK=stop THE RACE ENDS ONLY AFTER A REAL STOP (DamageRules.RealStopOn): square into a wall, a tree, a
+    ///                          loose car, another car head-on; at an angle along a smooth rail, a rail with posts and rock.
+    ///                          One line per hit: ends the race before | after. (coordinator, 12-25 15:4x)
+    /// With a graphics device it also takes pictures of the screen as he sees it (Screenshots/carout).
+    /// </summary>
+    public class CarOutPlayCheckRunner : MonoBehaviour
+    {
+        const float Mph = 0.44704f;
+        CarController car; CollisionResponder resp; Rigidbody rb; StuckRecovery stuck;
+        float surfaceY, zNext = -14000f, brake;
+        Vector3 half = new Vector3(0.88f, 0.65f, 2.15f);
+        readonly List<GameObject> props = new List<GameObject>();
+        readonly List<string> told = new List<string>();
+        string shots;
+
+        static void Check(bool ok, string what, object got = null) => CrashPlayCheck.Check(ok, what, got);
+        static void Note(string what) => CrashPlayCheck.Note(what);
+        /// <summary>The FAILs that hang on a die (the subframe, the knuckle) stay out: only the line itself is judged.</summary>
+        static float[] High() { var d = new float[DamageModel.Dice]; for (int i = 0; i < d.Length; i++) d[i] = 0.95f; return d; }
+
+        void FixedUpdate()
+        {
+            if (car == null || rb == null) return;
+            car.throttleInput = 0f; car.brakeInput = brake; car.steerInput = 0f; car.handbrakeInput = false;
+        }
+
+        IEnumerator Start()
+        {
+            DontDestroyOnLoad(gameObject);
+            shots = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "carout");
+            Directory.CreateDirectory(shots);
+            bool stopWas = DamageRules.RealStopOn, outWas = CarOut.On, hurtWas = CrashFates.InjuryOn;
+            CrashFates.InjuryOn = false;   // (the car is judged here, not the driver: out cold he presses nothing)
+            CarHits.Told += told.Add;
+            Application.logMessageReceived += Heard;
+            yield return Guarded(Body());
+            CarHits.Told -= told.Add;
+            Application.logMessageReceived -= Heard;
+            DamageRules.RealStopOn = stopWas; CarOut.On = outWas; CrashFates.InjuryOn = hurtWas;
+            foreach (var p in props) if (p != null) Destroy(p);
+            Time.timeScale = 1f;
+            RaceHandoff.ClearAll();
+            CrashPlayCheck.Finish();
+            EditorApplication.Exit(CrashPlayCheck.failures == 0 ? 0 : 1);
+        }
+
+        readonly List<string> backs = new List<string>();
+        void Heard(string s, string stack, LogType t) { if (s.Contains("put back on the road")) backs.Add(s); }
+
+        IEnumerator Guarded(IEnumerator body)
+        {
+            while (true)
+            {
+                object cur = null; bool more;
+                try { more = body.MoveNext(); if (more) cur = body.Current; }
+                catch (System.Exception e) { more = false; Check(false, "THREW: " + e.GetType().Name + " - " + e.Message); Debug.LogException(e); }
+                if (!more) yield break;
+                if (cur is IEnumerator nested) yield return Guarded(nested); else yield return cur;
+            }
+        }
+
+        IEnumerator Fixed(float seconds)
+        {
+            int n = Mathf.CeilToInt(seconds / Time.fixedDeltaTime);
+            for (int i = 0; i < n; i++) yield return new WaitForFixedUpdate();
+        }
+
+        Vector3 NextStart() { var at = new Vector3(-600f, surfaceY + 0.6f, zNext); zNext += 400f; return at; }
+
+        GameObject Prop(string name, Vector3 at, Quaternion rot) { var go = new GameObject(name); go.transform.SetPositionAndRotation(at, rot); props.Add(go); return go; }
+
+        DamageLedger Fresh()
+        {
+            if (resp.Damage != null) resp.Damage.Flush();
+            resp.Damage = null; resp.Ledger = null;
+            resp.ResetDamage();
+            car.faultAccelMult = 1f;
+            RaceManager.Instance.ReinstatePlayer();
+            CrashStopGap.Arm(car);
+            var L = resp.Damage;
+            if (L != null) L.DrawOverride = High;
+            return L;
+        }
+
+        IEnumerator Body()
+        {
+            for (int i = 0; i < 25; i++) yield return null;
+            var rm = RaceManager.Instance;
+            car = rm != null ? rm.playerCar : null;
+            Check(car != null, "there is a player car");
+            if (car == null) yield break;
+            resp = car.GetComponent<CollisionResponder>(); rb = car.GetComponent<Rigidbody>(); stuck = car.GetComponentInChildren<StuckRecovery>(true);
+            var box = car.GetComponent<BoxCollider>(); if (box != null) half = box.size * 0.5f;
+            var input = car.GetComponent<PlayerCarInput>(); if (input != null) input.enabled = false;
+            car.manualMode = false;
+            var strip = Prop("Strip", new Vector3(0f, 4000f, 0f), Quaternion.identity);
+            strip.layer = car.roadLayer; strip.AddComponent<BoxCollider>().size = new Vector3(3000f, 2f, 30000f);
+            surfaceY = 4001f;
+            var s = LifeSimManager.State;
+            var spec = CarCatalog.Get(RaceHandoff.CarSpecId) ?? CarCatalog.All[0];
+            var owned = CarMarket.MakeOwnedCar(s, spec, 80, 40000f, spec.price);
+            owned.id = "carout#play"; owned.faults.Clear(); owned.carHP = owned.paint = owned.radiator = 80f;
+            s.activeCar = owned.id; RaceHandoff.CarId = owned.id;
+            foreach (var p in DamageBank.Files()) File.Delete(p);
+            float w = 0f; while (rm.State != RaceManager.RaceState.Racing && w < 15f) { w += Time.deltaTime; yield return null; }
+            Note("car " + spec.name + ", " + rb.mass.ToString("0") + " kg, " + (half.x * 2f).ToString("0.00") + " x " + (half.z * 2f).ToString("0.00") + " m; race " + rm.State + "; step " + Time.fixedDeltaTime.ToString("0.0000") + " s");
+            Check(resp.Hits != null, "the car keeps its book of hits");
+            if (System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK") == "stop") { yield return StopTable(); yield break; }
+            yield return Out();
+        }
+
+        // ================= the car is out =================
+        IEnumerator Into(string name, float mps, float ahead)
+        {
+            var at = NextStart();
+            var wall = Prop(name, at + new Vector3(0f, 0.6f, ahead), Quaternion.identity);
+            wall.transform.SetParent(Prop("Set_" + name, at, Quaternion.identity).transform, true);
+            wall.AddComponent<BoxCollider>().size = new Vector3(6f, 2.4f, 1f);
+            car.TeleportTo(at, Quaternion.identity);
+            yield return Fixed(0.3f);
+            car.SetRolling(mps);
+            yield return Fixed((ahead - half.z) / mps + 1.2f);
+        }
+
+        static string Center() { var h = Object.FindAnyObjectByType<RaceHUD>(); return h != null && h.centerText != null ? h.centerText.text : null; }
+
+        IEnumerator Out()
+        {
+            var s = LifeSimManager.State; s.debugMode = true;
+            var rm = RaceManager.Instance;
+            var pm = Object.FindAnyObjectByType<PauseMenu>();
+            Check(pm != null, "the race has its pause menu");
+            DamageRules.RealStopOn = true;
+            foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = true;
+            Fresh();
+            Check(!CarOut.Is(car) && CarOut.Notice(car) == null && !CarOut.Ask(car) && !PauseMenu.IsOpen, "a sound car is not out: the reset is an ordinary one");
+
+            told.Clear();
+            yield return Into("WallOut", 50f * Mph + 12f, 40f);
+            var L = resp.Damage;
+            Check(L != null && L.Failed == DamageRules.FailHit && CarOut.Is(car) && rm.PlayerOut, "square into a wall: the car is out, the race goes on without it",
+                  L != null ? DamageRules.FailName(L.Failed) + ", lost at most " + resp.Hits.LostMost.ToString("0.0") + " m/s" : "no ledger");
+            for (int i = 0; i < 5; i++) yield return null;
+            Check(told.Count == 0, "nothing written in the moment of the hit", told.Count);
+            string say = Center();
+            Check(say != null && say.StartsWith("RACE OVER, THE CAR IS WRECKED") && say.Contains("TOWED HOME") && !say.Contains("STUCK") && !say.Contains("ESC"), "the notice says it, and what to press", say?.Replace('\n', '/'));
+            Shoot("notice");
+
+            // the timer: a dead car against the wall, foot on the brake, for longer than any of the watchdog's limits
+            int tp = car.TeleportCount;
+            Vector3 stood = car.transform.position;
+            brake = 0.5f; yield return Fixed(14f); brake = 0f;
+            Check(car.TeleportCount == tp && (car.transform.position - stood).magnitude < 3f && (stuck == null || stuck.Prompt == null),
+                  "14 s against the wall: the timer leaves it there and says nothing", "teleports " + (car.TeleportCount - tp) + ", prompt " + (stuck != null ? stuck.Prompt : "-"));
+            for (float w = 0f; told.Count == 0 && w < 10f; w += 0.5f) { brake = 0.5f; yield return Fixed(0.5f); } brake = 0f;   // (still leaning on the wall: 20 s at the latest)
+            Check(told.Any(l => l.StartsWith("[Hit] player") && l.Contains("'WallOut' of 'Set_WallOut'") && l.Contains("race over: yes")), "the log names the wall and its parent, and that it ended the race",
+                  told.Count > 0 ? string.Join(" || ", told) : "nothing written");
+
+            // the key
+            Check(CarOut.Ask(car) && PauseMenu.IsOpen && car.TeleportCount == tp, "the reset key brings up the menu and moves nothing");
+            for (int i = 0; i < 4; i++) yield return null;
+            Rows(pm, out var on, out string title);
+            var sel = EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null ? EventSystem.current.currentSelectedGameObject.GetComponentInChildren<Text>() : null;
+            Check(title == "RACE OVER, THE CAR IS WRECKED", "its title says it", title);
+            Check(!on.Any(r => r.text.Contains("RESET CAR")) && on.Any(r => r.text == "TOW CAR HOME"), "it offers the tow and no reset", string.Join(" | ", on.Select(r => r.text)));
+            Check(sel != null && sel.text == "TOW CAR HOME", "the cursor stands on the tow", sel != null ? sel.text : "nothing selected");
+            Walk(on);
+            Even(on, "with the reset row away the rows stand evenly");
+            Shoot("menu");
+            pm.ToolOpen(false);
+            yield return null;
+
+            // the bench puts the car right: everything as before
+            Fresh();
+            pm.ToolOpen(true);
+            for (int i = 0; i < 4; i++) yield return null;
+            Rows(pm, out on, out title);
+            Check(!CarOut.Is(car) && title == "PAUSED" && on.Any(r => r.text.Contains("RESET CAR")), "put right again: PAUSED, and the reset is back", title + ": " + string.Join(" | ", on.Select(r => r.text)));
+            Even(on, "and the rows stand where they stood");
+            Walk(on);
+            pm.ToolOpen(false);
+            yield return null;
+
+            // a career that is no debug one: the truck; and a seized engine
+            s.debugMode = false;
+            yield return Into("WallStrict", 25f, 40f);
+            string strict = CarOut.Notice(car);
+            Check(CarOut.Is(car) && strict != null && strict.Contains("TO CALL A TOW TRUCK") && CareerDrive.NeedsTow(car), "a career: the notice sends for the truck", strict?.Replace('\n', '/'));
+            s.debugMode = true;
+            Fresh();
+            var temp = car.GetComponent<EngineTemp>();
+            if (temp != null)
+            {
+                temp.Seize("the check");
+                string eng = CarOut.Notice(car);
+                Check(CarOut.Is(car) && eng != null && eng.StartsWith("THE ENGINE HAS LET GO"), "a seized engine is out too, and the race is not called over: it may roll home", eng?.Replace('\n', '/'));
+                temp.StartCold(20f);
+            }
+
+            // PSX_CAR_OUT=0: today's
+            CarOut.On = false;
+            Fresh();
+            yield return Into("WallOld", 25f, 40f);
+            tp = car.TeleportCount; backs.Clear();
+            brake = 0.5f; yield return Fixed(14f); brake = 0f;
+            Check(car.TeleportCount > tp && backs.Any(b => b.Contains("the timer")), "switched off: the timer sets the dead car back, and the log says it was the timer", backs.Count > 0 ? backs[0] : "not set back");
+            CarOut.On = true;
+
+            // the flight
+            Fresh(); told.Clear();
+            car.TeleportTo(NextStart() + Vector3.up * 3f, Quaternion.identity);
+            yield return Fixed(3f);
+            CarHits.WriteAll();
+            Check(told.Any(l => l.StartsWith("[CarAir]")), "a 3 m fall is a flight in the log", told.Count > 0 ? string.Join(" || ", told) : "nothing written");
+
+            // what it costs: a step of a car on its wheels, nothing booked
+            car.TeleportTo(NextStart(), Quaternion.identity); yield return Fixed(1f);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 100000; i++) resp.Hits.Step();
+            double ns = sw.Elapsed.TotalMilliseconds * 10.0;
+            sw.Restart(); for (int i = 0; i < 100000; i++) CarHits.Late(); double late = sw.Elapsed.TotalMilliseconds * 10.0;
+            sw.Restart(); for (int i = 0; i < 100000; i++) CarOut.Notice(car); double notice = sw.Elapsed.TotalMilliseconds * 10.0;
+            Note("cost in the editor: a step " + ns.ToString("0") + " ns a car, a frame " + late.ToString("0") + " ns, the notice's question " + notice.ToString("0") + " ns");
+            Check(ns < 5000 && late < 1000 && notice < 5000, "no cost in normal driving (under 5 microseconds)");
+        }
+
+        static void Rows(PauseMenu pm, out List<Text> on, out string title)
+        {
+            on = new List<Text>(); title = null;
+            foreach (var t in pm.GetComponentsInChildren<Text>(false)) if (t.name == "Title") title = t.text;
+            foreach (var b in pm.GetComponentsInChildren<Button>(false)) if (b.transform.parent.name == "Panel") { var t = b.GetComponentInChildren<Text>(); if (t != null) on.Add(t); }
+        }
+
+        /// <summary>DOWN from every row reaches every row and nothing else (a pad's way round).</summary>
+        static void Walk(List<Text> on)
+        {
+            var all = on.Select(t => t.GetComponentInParent<Selectable>()).ToList();
+            var cur = all[0]; var seen = new HashSet<Selectable>();
+            for (int i = 0; i < 20 && cur != null && seen.Add(cur); i++) cur = cur.navigation.mode == Navigation.Mode.Explicit ? cur.navigation.selectOnDown : cur.FindSelectableOnDown();
+            Check(all.All(seen.Contains) && seen.All(b => b.gameObject.activeInHierarchy), "a pad walks every row and no hidden one", seen.Count + " of " + all.Count);
+        }
+
+        static void Even(List<Text> on, string what)
+        {
+            var y = on.Select(t => ((RectTransform)t.GetComponentInParent<Button>().transform).anchoredPosition.y).OrderByDescending(v => v).ToList();
+            var gaps = Enumerable.Range(1, y.Count - 1).Select(i => y[i - 1] - y[i]).ToList();
+            Check(gaps.All(g => Mathf.Abs(g - 52f) < 0.5f), what, string.Join(" ", y.Select(v => v.ToString("0"))));
+        }
+
+        /// <summary>The whole screen as he sees it, every canvas in it.</summary>
+        void Shoot(string name)
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var cam = Camera.main; if (cam == null) return;
+            const int W = 1920, H = 1080;
+            var rt = new RenderTexture(W, H, 24); var was = cam.targetTexture;
+            var moved = new List<(Canvas c, RenderMode m, Camera w, float d)>();
+            cam.targetTexture = rt;
+            foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude).Where(c => c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay))
+            { moved.Add((c, c.renderMode, c.worldCamera, c.planeDistance)); c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f; }
+            Canvas.ForceUpdateCanvases();
+            cam.Render();
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
+            RenderTexture.active = prev; cam.targetTexture = was;
+            foreach (var (c, m, w, d) in moved) { c.renderMode = m; c.worldCamera = w; c.planeDistance = d; }
+            string path = Path.Combine(shots, "carout_" + name + ".png");
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Note("picture " + path);
+            Destroy(tex); rt.Release(); Destroy(rt);
+        }
+
+        // ================= the real stop =================
+        struct Row { public string what, before, after, chance; public float mph, deg, lost, dv, closing, v1; }
+
+        IEnumerator One(string what, float mph, float deg, System.Action<Vector3> build, List<Row> table, bool rowOn = false)
+        {
+            float v = mph * Mph;
+            var at = NextStart();
+            int n0 = props.Count;
+            build(at);
+            Physics.SyncTransforms();
+            DamageRules.RealStopOn = rowOn;
+            var L = Fresh();
+            car.TeleportTo(at, Quaternion.Euler(0f, deg, 0f));
+            yield return Fixed(0.1f);
+            car.TeleportTo(at, Quaternion.Euler(0f, deg, 0f));
+            car.SetRolling(v);
+            float most0 = 0f; var r = new Row { what = what, mph = mph, deg = deg };
+            for (float t = 0f; t < 1.6f; t += Time.fixedDeltaTime) { yield return new WaitForFixedUpdate(); most0 = Mathf.Max(most0, resp.Hits.LostNow); }
+            r.lost = most0; r.v1 = rb.linearVelocity.magnitude;
+            var hits = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit).ToList() : new List<Incident>();
+            foreach (var i in hits) { r.dv = Mathf.Max(r.dv, i.dv); r.closing = Mathf.Max(r.closing, i.closing); }
+            DamageRules.RealStopOn = false; r.before = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on";
+            DamageRules.RealStopOn = true; r.after = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on";
+            r.chance = hits.Any(i => i.zone == DamageModel.ZFront && i.band >= 5) ? "1 in 2 by the subframe" : hits.Any(i => i.zone == DamageModel.ZCorner && i.band >= 4) ? "1 in 5 by a wheel" : "-";
+            table.Add(r);
+            for (int i = n0; i < props.Count; i++) if (props[i] != null) Destroy(props[i]);
+            yield return null;
+        }
+
+        /// <summary>A wall along the road (its face at x = 0 of the object, towards -x): smooth, or rough like the rock faces.</summary>
+        static Mesh Face(float length, float rough)
+        {
+            var rng = new System.Random(7); float N() => (float)rng.NextDouble() * 2f - 1f;
+            int cols = Mathf.CeilToInt(length / 1.25f) + 1; float[] ys = { -0.5f, 0.3f, 0.8f, 1.4f, 2.4f };
+            if (rough <= 0f) ys = new[] { -0.2f, 0.35f, 0.75f, 1.1f };
+            var v = new List<Vector3>(); var tr = new List<int>();
+            for (int i = 0; i < cols; i++) for (int k = 0; k < ys.Length; k++) v.Add(new Vector3(rough * N(), ys[k], i * 1.25f));
+            for (int i = 0; i + 1 < cols; i++) for (int k = 0; k + 1 < ys.Length; k++)
+            {
+                int a = i * ys.Length + k, b = a + 1, c = a + ys.Length, d = c + 1;
+                tr.AddRange(new[] { a, c, b, b, c, d });
+            }
+            var m = new Mesh { vertices = v.ToArray(), triangles = tr.ToArray() };
+            m.RecalculateNormals();
+            if (m.normals[0].x > 0f) { tr.Reverse(); m.triangles = tr.ToArray(); m.RecalculateNormals(); }
+            return m;
+        }
+
+        IEnumerator StopTable()
+        {
+            foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
+            var temp = car.GetComponent<EngineTemp>(); if (temp != null) temp.enabled = false;
+            var slick = new PhysicsMaterial("WallPhys") { dynamicFriction = 0.05f, staticFriction = 0.05f, frictionCombine = PhysicsMaterialCombine.Minimum };   // (the builder's, for walls and rails)
+            var T = new List<Row>();
+            float[] sp = { 30f, 40f, 60f, 115f };
+            void Loose(Vector3 at, float ahead, float mps, float kg)
+            {
+                var go = Prop("LooseCar", at + new Vector3(0f, 0.1f, ahead), Quaternion.identity);
+                var b = go.AddComponent<BoxCollider>(); b.size = new Vector3(1.75f, 1.3f, 4.4f);
+                var r = go.AddComponent<Rigidbody>(); r.mass = kg; r.linearVelocity = new Vector3(0f, 0f, -mps);
+            }
+            foreach (float m in sp) yield return One("square, wall", m, 0f, at => Prop("Wall", at + new Vector3(0f, 0.6f, half.z + 3f), Quaternion.identity).AddComponent<BoxCollider>().size = new Vector3(8f, 2.4f, 1f), T);
+            foreach (float m in sp) yield return One("square, tree", m, 0f, at => { var c = Prop("Trunks", at + new Vector3(0f, 2f, half.z + 3f), Quaternion.identity).AddComponent<CapsuleCollider>(); c.radius = 0.3f; c.height = 6f; }, T);
+            foreach (float m in sp) yield return One("tree at the corner of the nose", m, 0f, at => { var c = Prop("Trunks", at + new Vector3(half.x * 0.85f, 2f, half.z + 3f), Quaternion.identity).AddComponent<CapsuleCollider>(); c.radius = 0.3f; c.height = 6f; }, T);
+            foreach (float m in sp) yield return One("square, parked car (1400 kg, loose)", m, 0f, at => Loose(at, half.z + 5.2f, 0f, 1400f), T);
+            foreach (float m in new[] { 20f, 30f, 40f, 60f }) yield return One("head-on, another car, both at this speed", m, 0f, at => Loose(at, half.z + 8f + m * Mph * 0.4f, m * Mph, rb.mass), T);
+            foreach (float m in new[] { 60f, 115f })
+                foreach (string kind in new[] { "smooth rail", "rail with posts", "rock" })
+                    foreach (float deg in new[] { 10f, 16f, 20f, 30f })
+                        yield return One(kind, m, deg, at =>
+                        {
+                            float a = deg * Mathf.Deg2Rad, reach = half.x * Mathf.Cos(a) + half.z * Mathf.Sin(a) + 1.2f;      // (its near front corner 1.2 m off the face)
+                            var go = Prop(kind == "rock" ? "Rock" : "Rail", new Vector3(at.x + reach, surfaceY, at.z - 10f), Quaternion.identity);
+                            var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = Face(140f, kind == "rock" ? 0.22f : 0f); mc.sharedMaterial = slick;
+                            if (kind == "rail with posts")
+                                for (int k = 0; k < 36; k++)
+                                {
+                                    var post = Prop("RailPost", new Vector3(at.x + reach + 0.02f, surfaceY + 0.4f, at.z - 10f + k * 3.81f), Quaternion.identity).AddComponent<BoxCollider>();
+                                    post.size = new Vector3(0.16f, 0.8f, 0.15f); post.sharedMaterial = slick;      // (6 cm proud of the rail)
+                                }
+                        }, T);
+            Note("hit                                       | mph | deg | lost (mph) | delta-V | closing | after (mph) | before  | after   | other ends");
+            foreach (var r in T)
+                Note($"{r.what,-41} | {r.mph,3:0} | {r.deg,3:0} | {r.lost,4:0.0} ({r.lost / Mph,3:0}) | {r.dv,7:0.0} | {r.closing,7:0.0} | {r.v1 / Mph,11:0} | {r.before,-7} | {r.after,-7} | {r.chance}");
+            Check(T.Where(r => (r.what == "square, wall" || r.what == "square, tree") && r.mph >= 40f).All(r => r.after == "ENDS"), "no square hit into a wall or a tree at 40 mph or more slips through");
+            Check(T.All(r => r.after == "goes on" || r.before == "ENDS"), "the new rule ends no race that the old one did not");
+
+            // the dents: the same hit with the row OFF and ON
+            var D = new List<Row>(); var show = new List<string>();
+            foreach (bool on in new[] { false, true })
+            {
+                yield return One("dents", 60f, 0f, at => Prop("Wall", at + new Vector3(0f, 0.6f, half.z + 3f), Quaternion.identity).AddComponent<BoxCollider>().size = new Vector3(8f, 2.4f, 1f), D, on);
+                show.Add(string.Join(" | ", resp.Damage.incidents.Select(i => DamageModel.ZoneName(i.zone) + " b" + i.band + " " + i.outcome + " " + (i.dents != null ? string.Join(",", i.dents.Select(d => d.depth.ToString("0.000"))) : "no dents"))));
+            }
+            Check(show[0] == show[1], "the same hit with the row OFF and ON: the same dents and the same parts", show[0] + (show[0] == show[1] ? "" : "   <>   " + show[1]));
+        }
+    }
+}
