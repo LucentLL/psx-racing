@@ -237,6 +237,14 @@ namespace PSXRacing
                 look = "By day on a red, orange or blue car, and on any car in the shade of trees: clouds and trees in the roof and boot fade into the colour. OLD: patches with a hard edge. Black cars and the night are the same in both.",
                 env = new[] { "PSX_PAINTEDGE" }, members = new[] { "PaintEdge.On" }, def = () => false,
             });
+            // envpacks-1224 (owner 12-24: "Added some new modular environments that will be important")
+            Register(new LabRow
+            {
+                id = "carrooms", group = LabGroup.Cars, name = "CARS IN ROOMS", when = LabWhen.Now, pcOnly = true,
+                look = "Go to CRESTLINE MOTORS, or to its website on the computer: the car stands in the showroom, lit by the hour and the weather. OLD: the black stage.",
+                env = new[] { "PSX_ROOMS" }, members = new[] { "EnvRoom.On" },
+                builtValue = () => EnvRoom.InBuild ? null : "NOT IN THIS BUILD",
+            });
             // (12-23, owner: "hud jiggles" in a pause)
             Register(new LabRow
             {
@@ -256,6 +264,13 @@ namespace PSXRacing
                 id = "forestreach", group = LabGroup.World, name = "CITY TREES: NO EMPTY DRAWS", when = LabWhen.Now, pcOnly = true,
                 look = "Charlotte's trees must look the same; the game no longer asks for tree lists that hold no tree.",
                 env = new[] { "PSX_FOREST_FINEREACH" }, members = new[] { "MeshForest.FineReach" }, def = () => false,
+            });
+            // perfbox-1224: each view its own list of parked cars and building pieces (CityPropKit.View)
+            Register(new LabRow
+            {
+                id = "propview", group = LabGroup.World, name = "PARKED CARS: FEWER DRAWS", when = LabWhen.Now,
+                look = "Charlotte's car parks, porches, signs and steeples must look the same, in the paint and in the mirrors too; the game no longer draws the ones behind you.",
+                env = new[] { "PSX_PROPVIEW" }, members = new[] { "City.CityPropKit.PerView" }, def = () => false,
             });
             // srpbatch-1221: where a tree list begins stands in its draw command, no property block a draw (MeshForest.BaseFromArgs)
             Register(new LabRow
@@ -1163,6 +1178,14 @@ namespace PSXRacing
                 env = new[] { "PSX_LAWN_LOW" }, members = new[] { "CityLawnSet.Low" },
                 builtValue = () => CityLawnSet.Built,
             });
+            // ground-1224: the owner's slide 6 of 12-24 (WoodFloor.cs)
+            Register(new LabRow
+            {
+                id = "woodfloor", group = LabGroup.World, name = "WOODS FLOOR: SOFT EDGE", when = LabWhen.Now, pcOnly = true,
+                def = () => WoodFloor.Default,
+                look = "Any wood beside a road in Charlotte. NEW: leaf litter under the trees that thins out into the grass, no straight sides and no patches. OLD: a brown square under every tree.",
+                env = new[] { "PSX_WOODFLOOR" }, members = new[] { "WoodFloor.On" },
+            });
             // grass 12-22: real blades on the mown lawn near the car (LawnBlades.cs)
             Register(new LabRow
             {
@@ -1396,6 +1419,7 @@ namespace PSXRacing
                 id = "lampmapmip0", group = LabGroup.Cars, name = "NO BRAKE GLOW ON POP-UPS", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps stay their paint; only the tail lamps glow red.",
                 env = new[] { "PSX_LAMPMAP_MIP0" }, members = new[] { "CarLights.LampMapMip0" },
+                def = () => false,   // as the game starts it (431abb5c): without it LAB called an untouched row changed
             });
             // CARS-1219 (owner 12-19, slide 2): read at every table push, so live
             Register(new LabRow
@@ -1403,6 +1427,7 @@ namespace PSXRacing
                 id = "taillampaim", group = LabGroup.Cars, name = "TAIL LAMPS LIGHT BEHIND", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps and the bonnet no longer glow red from the car's own tail lamps.",
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
+                def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
             });
             // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
             Register(new LabRow
@@ -1462,6 +1487,19 @@ namespace PSXRacing
                 def = () => AudioToneChain.NativeDefault,
                 look = "The engines must sound the same with both. NEW, once the game was started with it: music and engines no longer drop out in a load or a long frame. A full grid with music no longer crackles. The camcorder records in stereo.",
                 env = new[] { "PSX_SOUND_NATIVE" }, members = new[] { "AudioToneChain.Native" },
+            });
+            // SOUNDS-1224: the owner's sound packs (tools/sound-packs.py stages the clips; a build without them has no difference to hear)
+            Register(new LabRow
+            {
+                id = "packsounds", group = LabGroup.Cars, name = "SOUND: TYRES, DOORS, LEVER", when = LabWhen.Now,
+                look = "Lift off the throttle at 50 mph: the tyres roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a kerb or land a jump: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the handbrake lever and the wipers. OLD: as before.",
+                env = new[] { "PSX_PACKSOUNDS" }, members = new[] { "PackSounds.On" },
+            });
+            Register(new LabRow
+            {
+                id = "menusounds", group = LabGroup.Cars, name = "SOUND: MENUS", when = LabWhen.Now,
+                look = "Every menu, with mouse, keys, controller or touch: a tick as the cursor moves, a click, a lower click for BACK, coins when money changes hands, a low buzz on a button that is off. OLD: silent menus.",
+                env = new[] { "PSX_MENUSOUNDS" }, members = new[] { "UiSounds.On" },
             });
             // ---- TRAFFIC --------------------------------------------------------
             Register(new LabRow
@@ -1704,6 +1742,13 @@ namespace PSXRacing
                 id = "pcsites", group = LabGroup.Tapes, name = "COMPUTER: RANKINGS + ICONS", when = LabWhen.Now,
                 look = "Desktop: pixel icons, a new logo, one home per job; the RANKINGS site with PRINT. OLD: tiles, RIVALS tab.",
                 env = new[] { "PSX_PCSITES" }, members = new[] { "LifeSim.PcSites.On" },
+            });
+            // THE DESKTOP WITH WINDOWS (owner, 2026-12-24, slides 1 and 2; desktop-1224).
+            Register(new LabRow
+            {
+                id = "pcdesk", group = LabGroup.Tapes, name = "COMPUTER: SEVERAL WINDOWS", when = LabWhen.Now,
+                look = "Several windows at once, dragged; task bar with the clock; My Machine, Scrap Bin; BOOK A RACE in Track Files. OLD: one page.",
+                env = new[] { "PSX_PCDESK" }, members = new[] { "LifeSim.PcWindows.On" },
             });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow

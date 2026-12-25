@@ -177,5 +177,36 @@ for key,a in rows.items():
         if key not in CRACK_KNOWN: top=max(top,(v,key+" "+side))
         if v>CRACK_MAX: print('%s %-18s %s  slit beside the picture, %.1f mm2 from the driver\'s eye'%("FAIL " if v>lim else "known",key,side,v))
 print("MIRROR EDGE FROM THE SEAT: %d mirrors, widest slit %.1f mm2 (%s), limit %.1f mm2"%(crk,top[0],top[1],CRACK_MAX))
+# ---- GATE 4 (12-24, a white zigzag across the R33's mirror glass, seen from outside: the road's edge line, mirrored by 16 faces whose normals did not agree).
+# The glass is flat or evenly curved: its normals turn linearly across it. More than EVEN_MAX degrees off that = the mirrored world kinks. Cure: `evenGlass` in tools/carmodels/export_models.mjs.
+EVEN_MAX=0.5
+EVEN_KNOWN={"flatsix_turbo_96":0.9}   # a dome of four faces on its right mirror (12-24)
+def even(key,a):
+    n=[];F=[];V=[]
+    for l in open(f"{R}/Art/Car/Models/{key}/{key}.obj",encoding='utf-8',errors='ignore'):
+        if l.startswith('v '): V.append([float(x) for x in l.split()[1:4]])
+        elif l.startswith('vn '): n.append([float(x) for x in l.split()[1:4]])
+        elif l.startswith('f '):
+            c=[x.split('/') for x in l.split()[1:]]
+            if len(c[0])>2 and c[0][2]: F+=[[(int(x[0])-1,int(x[2])-1) for x in (c[0],c[i],c[i+1])] for i in range(1,len(c)-1)]
+    if not F or not n: return []
+    V=np.array(V)*[-1,1,1]; n=np.array(n)*[-1,1,1]; F=np.array(F); T=V[F[:,:,0]]; res=[]
+    for s in range(0,len(a)-1,2):
+        f,t=a[s],a[s+1].reshape(-1,3,3); C,N=f[:3],f[9:12]/np.linalg.norm(f[9:12]); A,B=[x/np.linalg.norm(x) for x in(f[3:6],f[6:9])]; gc=t.mean(1); own=[]
+        for i in np.nonzero((np.abs(T.mean(1)-C)<.16).all(1))[0]:
+            d=gc-T[i].mean(0); g=np.linalg.norm(d-np.outer(d@N,N),axis=1).argmin()   # the row's own triangle over it, STAND before it: glass, not the housing's face 0.4 mm behind it
+            if np.linalg.norm(d[g]-(d[g]@N)*N)<.0015 and abs(d[g]@N-STAND)<.0002: own.append(i)
+        if not own: continue
+        P=T[own].reshape(-1,3)-C; q=n[F[own][:,:,1]].reshape(-1,3); q=q/np.linalg.norm(q,axis=1)[:,None]; X=np.stack([np.ones(len(P)),P@A,P@B],1); Y=np.stack([q@A,q@B],1)
+        res.append((math.degrees(np.linalg.norm(Y-X@np.linalg.lstsq(X,Y,rcond=None)[0],axis=1).max()),'L' if s==0 else 'R'))
+    return res
+evn=0; most=(0,'')
+for key,a in rows.items():
+    if not os.path.exists(f"{R}/Art/Car/Models/{key}/{key}.obj"): continue
+    for v,side in even(key,a):
+        lim=EVEN_KNOWN.get(key,EVEN_MAX); evn+=1; bad+=v>lim
+        if key not in EVEN_KNOWN: most=max(most,(v,key+" "+side))
+        if v>EVEN_MAX: print('%s %-18s %s  uneven glass: its normals are %.1f degrees off an even curve, a mirrored line kinks'%("FAIL " if v>lim else "known",key,side,v))
+print("MIRROR GLASS EVEN: %d mirrors, most uneven %.2f degrees (%s), limit %.1f"%(evn,most[0],most[1],EVEN_MAX))
 miss=[o[0] for o in out if o[1] is None]
 print("MIRROR FIT %s: %d mirrors measured, %d fail; no mesh of that name: %s"%("FAILED" if bad else "OK",len([o for o in out if o[1]]),bad,miss)); sys.exit(1 if bad else 0)

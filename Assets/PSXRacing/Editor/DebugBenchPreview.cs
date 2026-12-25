@@ -287,6 +287,35 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>(loadheights 12-24) Charlotte's own loading screen (SceneGate) as it stands in the first frame, while
+        /// the road heights are read, while they are worked out (no file) and while the scene comes up. Writes
+        /// Screenshots/cityload/.</summary>
+        public static void CaptureCityLoad()
+        {
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "cityload");
+            Directory.CreateDirectory(outDir);
+            var states = new[] { ("1_first_frame", 0.01f, "READING THE MAP"), ("2_heights_read", 0.42f, "READING THE ROAD HEIGHTS"),
+                ("2_heights_solved", 0.36f, "WORKING OUT THE ROAD HEIGHTS"), ("3_lanes", 0.72f, "PAINTING THE LANES"),
+                ("4_skyline", 0.87f, "BUILDING THE SKYLINE"), ("5_traffic", 0.895f, "SENDING OUT THE TRAFFIC"), ("6_scene", 0.95f, "OPENING THE ROADS") };
+            foreach (var size in OwnerSizes)
+                foreach (var (name, done, line) in states)
+                {
+                    var cam = NewStage(size.w, size.h, out var rt);
+                    MenuKit.ScreenSizeOverride = new Vector2(size.w, size.h);
+                    var host = new GameObject("CityLoadPreview");
+                    RaceFlow.BuildLoadScreen(host.transform, "CHARLOTTE", "FREE ROAM", out var fill, out var status);
+                    fill.rectTransform.anchorMax = new Vector2(done, 1f);
+                    status.text = line;
+                    Repoint(cam, size.w, size.h);
+                    string where = "cityload_" + name + "/" + size.name;
+                    CheckOverflow(host.transform, where);
+                    LifeHomePreview.ReportClippedText(cam, where, size.w, size.h);
+                    Snap(cam, rt, size.w, size.h, Path.Combine(outDir, name + "_" + size.name + ".png"));
+                }
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            Debug.Log("[BenchPreview] city load done");
+        }
+
         /// <summary>The PARTS page's DRIVE SIDE row (2026-10-16) at the
         /// bench's aspects: an EG Civic in a debug career, flipped to LHD by
         /// the bench's own rule (two switch cells, LHD marked), and an R32,

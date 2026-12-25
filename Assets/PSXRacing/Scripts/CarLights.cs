@@ -428,6 +428,7 @@ namespace PSXRacing
         Transform lampRoot;
         CarBody body;
         Mesh fittedMesh;
+        CarModelDef fittedDef;   // the body whose lamp places the lenses have (ShellChanged)
         Vector3 fitCenter, fitSize;
         bool braking;
         float brakeOnAt = -10f;
@@ -481,6 +482,7 @@ namespace PSXRacing
         static readonly int LensLayerId = Shader.PropertyToID("_LensLayer");
         static readonly Dictionary<string, Texture2D> lampMaps = new Dictionary<string, Texture2D>();
         static readonly HashSet<string> headMaps = new HashSet<string>();
+        Renderer lampFar;
         static MaterialPropertyBlock lampBlock;
         Texture2D lampMap;
         bool lampHead;
@@ -574,6 +576,9 @@ namespace PSXRacing
                 WriteLampBlock(lampRenderer, Texture2D.blackTexture, 0f, 0f, 0f, 0f);
             lampMap = r != null ? map : null;
             lampRenderer = lampMap != null ? r : null;
+            // a traffic model's far level (TrafficModels.Dress) is on the same sheet and lights the same lamps
+            var far = lampRenderer != null && r.transform.parent != null ? r.transform.parent.Find(TrafficModels.FarName) : null;
+            lampFar = far != null ? far.GetComponent<Renderer>() : null;
             lampHead = lampMap != null && LampMapHasHead(def.key);
             // B: the covers CarBody shows now (none on A, or without a map).
             for (int i = 0; i < 2; i++)
@@ -598,6 +603,7 @@ namespace PSXRacing
             float head = lampHead ? run : 0f;
             float layer = lensCovers[0] != null ? 1f : 0f;
             WriteLampBlock(lampRenderer, lampMap, run, brake, head, layer);
+            if (lampFar != null) WriteLampBlock(lampFar, lampMap, run, brake, head, 0f);
             for (int i = 0; i < 2; i++)
                 if (lensCovers[i] != null) WriteLampBlock(lensCovers[i], lampMap, run, brake, head, 0f);
             pushedRun = run;
@@ -717,6 +723,9 @@ namespace PSXRacing
             bool lit = !OwnSpillOff && LitNow && enabled && gameObject.activeInHierarchy && tailLens[0] != null && tailLens[1] != null;
             if (!lit && !spillOn) return;
             WriteSpill(r, lit);
+            // his traffic models past 80 m are one far mesh, a renderer of its own: without this the glow round the lamps went out at the
+            // change. Written while that mesh is the one shown (and once to put it out)
+            if (lampFar != null && (lampFar.isVisible || !lit || !Application.isPlaying)) WriteSpill(lampFar, lit);
         }
 
         void UpdateGloss()
@@ -892,6 +901,12 @@ namespace PSXRacing
             if (body != null && body.bodyFilter != null)
             {
                 var m = body.bodyFilter.sharedMesh;
+                // THE BODY, not only its mesh (owner 12-19, slide 2: two red glows beside the raised pods and a third in the
+                // bonnet). The scene's own car (rx7_fd, yaw 0) was fitted first, then his C5 came (yaw 180) and the intro
+                // switched the lamps on before this was asked: PopUps raised the C5's pods and called that mesh fitted. The
+                // lamps kept the other body's places, turned with the shell: tail lamps at the nose, beams out of the tail,
+                // and the lens points of a body without a lamp map. Every pop-up body is a yaw-180 one.
+                if (Def != fittedDef) return true;
                 if (m == fittedMesh) return false;
                 // CarParts' open body and the closed one are the same shell:
                 // the swap is not a new shell (as PopUps' swap is not)
@@ -1062,7 +1077,8 @@ namespace PSXRacing
             // ...and its clear covers with it (CarCovers: the raised lamps' own)
             CarCovers.Dress(f, def);
             // The swap is not a new shell: ShellChanged must not re-fit on it.
-            if (body != null) fittedMesh = want;
+            // (of the body the lamps ARE fitted to: another one's still has to be fitted)
+            if (body != null && def == fittedDef) fittedMesh = want;
         }
 
         MeshFilter shellFilter;
@@ -1091,6 +1107,7 @@ namespace PSXRacing
                                 : new Bounds(new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f));
             }
             fittedMesh = body != null && body.bodyFilter != null ? body.bodyFilter.sharedMesh : null;
+            fittedDef = Def;
             if (box != null) { fitCenter = box.center; fitSize = box.size; }
             // A new shell may bring (or drop) a lamp control map.
             ResolveLampMap();

@@ -5,7 +5,6 @@ Writes Resources/CarMatMask/<shell>_matmask.png; the baker leaves these alone (C
   py -I tools/carmodels/matmask.py [shell ...]     reads the HD stage (PSX_CAR_HD_SRC, default the live one), never writes there
 
 rally_coupe_98  the packed ORM names every material by its own numbers
-fastback_96     the ORM does not know glass: windows = colourless dark faces above the belt; the rest from the ORM
 bmw_e30         a 128x128 pack sheet, no HD set: dark in every livery = glass above the belt, else trim
 NOT coupe_88: whole, the car looks better with a mask (a black pillar), but its rear window is drawn as one mirrored half with
 another panel straight above it in the sheet, and a BROKEN pane would then show a column of false shards down the middle.
@@ -68,5 +67,5 @@ def make(key):
     return m
 
 if __name__ == '__main__':
-    for key in sys.argv[1:] or ('rally_coupe_98', 'fastback_96', 'bmw_e30'):
+    for key in sys.argv[1:] or ('rally_coupe_98', 'bmw_e30'):
         m = (make(key) * 255 + .5).astype('u1'); Image.fromarray(m).save(os.path.join(OUT, key + '_matmask.png')); print(f'{key}: {m.shape[1]}x{m.shape[0]}, share glass / metal / trim / paint', (m > 127).mean((0, 1)).round(3))

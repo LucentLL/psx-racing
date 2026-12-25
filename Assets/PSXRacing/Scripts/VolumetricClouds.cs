@@ -137,6 +137,7 @@ namespace PSXRacing
         static int turns;
 
         static Material mat;
+        static bool bound;
         static Texture3D shape, detail;
         static Texture2D weather;
         static RenderTexture mapA, mapB, compact;
@@ -185,9 +186,11 @@ namespace PSXRacing
                 var sh = Shader.Find(ShaderName);
                 if (sh == null || !sh.isSupported) { failed = true; Debug.LogWarning("VolumetricClouds: " + ShaderName + " missing or unsupported - the old clouds"); return false; }
                 mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
+                bound = false;
             }
-            if (shape == null)
+            if (shape == null || detail == null || weather == null)
             {
+                bound = false;
                 shape = Load3D("Clouds/CloudShape", 128, "VolCloudShape");
                 detail = Load3D("Clouds/CloudDetail", 64, "VolCloudDetail");
                 var ta = Resources.Load<TextAsset>("Clouds/CloudWeather");
@@ -200,9 +203,14 @@ namespace PSXRacing
                 weather.SetPixelData(ta.GetData<byte>(), 0);
                 weather.Apply(true, true);
                 Resources.UnloadAsset(ta);
+            }
+            if (!bound)   // (a new material has none of them, whoever took the old one: an empty sky)
+            {
                 mat.SetTexture("_PSXVolShape", shape);
                 mat.SetTexture("_PSXVolDetail", detail);
                 mat.SetTexture("_PSXVolWeather", weather);
+                Release();   // the buffers were recorded with the old one
+                bound = true;
             }
             if (mapA == null || !mapA.IsCreated() || mapB == null || !mapB.IsCreated() || compact == null || !compact.IsCreated())
             {
@@ -386,6 +394,16 @@ namespace PSXRacing
             Release();
         }
 
+        /// <summary>
+        /// The finished map for everyone who draws the sky, said outside the recorded buffers too: in a picture run of 12-24 the
+        /// sky read Unity's grey stand-in in its place, an even layer of small mottles from edge to edge and a flat overcast.
+        /// </summary>
+        static void Show()
+        {
+            var now = aCurrent ? mapA : mapB;
+            if (now != null) Shader.SetGlobalTexture(idMap, now);
+        }
+
         static double lastScene; static bool haveScene;
 
         static Vector3 EyeNow()
@@ -399,7 +417,7 @@ namespace PSXRacing
         {
             if (!Active || Paused) return;
             // a pause: the wind stands, and marching on would only turn the jitter over (its grain crawled)
-            if (PictureClock.Standing && PictureClock.HoldClouds && !reset && sinceReset >= (calm ? 96 : 32)) return;
+            if (PictureClock.Standing && PictureClock.HoldClouds && !reset && sinceReset >= (calm ? 96 : 32)) { Show(); return; }
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!Ensure()) { Off(); return; }
             // the wind by the race's clock: a replay goes back to the sky the moment had (a jump marches it afresh)
@@ -501,6 +519,7 @@ namespace PSXRacing
             if (fineEdges) Shader.SetGlobalVector(idDrift, new Vector4(placeEye.x + placeWind.x, rise, placeEye.z + placeWind.y, 0f));
             Graphics.ExecuteCommandBuffer(aCurrent ? cbIntoB : cbIntoA);
             aCurrent = !aCurrent;
+            Show();
             sinceReset = reset ? 0 : sinceReset + 1;
             reset = false;
             lastEye = eye;
@@ -533,6 +552,7 @@ namespace PSXRacing
             if (fineEdges) Shader.SetGlobalVector(idDrift, new Vector4(eye.x + wind.x, rise, eye.z + wind.y, 0f));
             Graphics.ExecuteCommandBuffer(aCurrent ? cbIntoB : cbIntoA);
             aCurrent = !aCurrent;
+            Show();
             sinceReset = reset ? 0 : sinceReset + 1;
             reset = false;
             lastEye = eye;

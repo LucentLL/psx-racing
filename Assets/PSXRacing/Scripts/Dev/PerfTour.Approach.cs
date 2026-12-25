@@ -102,7 +102,7 @@ namespace PSXRacing
             }
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1, name = "ApproachFull" };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1, name = "ApproachScreen" };
-            rt.Create(); screen.Create(); apCam = cam; apRT = rt;
+            rt.Create(); screen.Create(); BeginView(cam, rt);
             var outp = cam.GetComponent<PSXCameraOutput>();
             Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -178,7 +178,7 @@ namespace PSXRacing
                 Say("APPROACH " + tg.name + " done");
             }
             if (chase != null) chase.enabled = true;
-            if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            yield return EndView(rt, screen); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         /// <summary>(weatherlayers-1223) "name:season.sky.ambient.road.ground" (-1: AUTO; the numbers are the layers' own, e.g.
@@ -218,7 +218,7 @@ namespace PSXRacing
             int W = 3832, H = 2054;
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
-            rt.Create(); screen.Create(); apCam = cam; apRT = rt;
+            rt.Create(); screen.Create(); BeginView(cam, rt);
             // (grass 12-22) the view is drawn at the END of the frame's LateUpdates: drawn from this coroutine it came before
             // MeshForest had queued its plants, and every place picture stood without trees and plants (only their shadows)
             late = gameObject.AddComponent<LateView>(); late.tour = this;
@@ -274,8 +274,7 @@ namespace PSXRacing
                 if (int.TryParse(ShotLink.Query(url, "pairs") ?? "", NumberStyles.Integer, ci, out int pairs) && pairs > 0)
                     yield return Pairs(f[0], pairs, ShotLink.Query(url, "pairop") ?? "set:LawnBlades.On:1", pos, rot, cam, rt);
             }
-            Destroy(late); late = null;
-            if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            yield return EndView(rt, screen); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         /// <summary>&amp;pairs=N[&amp;pairop=OP]: what one switch costs on a machine that is busy with other things: the view drawn off, off,
@@ -339,7 +338,7 @@ namespace PSXRacing
             int W = 1920, H = 1030;
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
-            rt.Create(); screen.Create(); apCam = cam; apRT = rt;
+            rt.Create(); screen.Create(); BeginView(cam, rt);
             var outp = cam.GetComponent<PSXCameraOutput>();
             Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -378,15 +377,68 @@ namespace PSXRacing
                 Say("CLIP " + tg.name + " " + pv.name + " " + frames + " frames");
             }
             if (chase != null) chase.enabled = true;
-            Destroy(late); late = null;
             if (tg.carGo != null) Destroy(tg.carGo);
-            if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            yield return EndView(rt, screen); Destroy(tex); if (blit != null) Destroy(blit);
+        }
+
+        /// <summary>(closing-1224) The end of a view drawn into the tool's own textures: first nobody draws into them, then the card
+        /// has done the last picture, then they go. NightShots and Clip freed them in the frame that destroyed LateView; Destroy waits
+        /// for that frame's end, so by reading its LateUpdate drew the city once more into the freed texture. Four "places" runs of
+        /// PC140 (12-24) crashed 36 to 335 ms after it, before Application.Quit was called ("Failed to process DXGI messages",
+        /// 80070057: ID3D12GraphicsCommandList::Close refused the list), so they read as crashes on closing; the same run also ended
+        /// clean once (it is a matter of time, not of a LAB row). The tours that wait a frame between the two never did it. Not
+        /// proven which command was refused.</summary>
+        IEnumerator EndView(RenderTexture rt, RenderTexture screen)
+        {
+            if (late != null) { late.tour = null; late.then = null; late.enabled = false; Destroy(late); late = null; }
+            if (apCam != null) apCam.targetTexture = apWas;   // the game's own framebuffer again, as the other tours leave it
+            apCam = null; apRT = null; apWas = null;
+            yield return CloseTargets(rt, screen);
+        }
+
+        void BeginView(Camera cam, RenderTexture rt)
+        {
+            if (apCam != cam) apWas = cam.targetTexture;
+            apCam = cam; apRT = rt;
+        }
+
+        /// <summary>Textures the tools drew the view into, let go in order (see EndView). Whoever drew into them must be disabled or
+        /// destroyed before; its last LateUpdate is waited out here.</summary>
+        internal static IEnumerator CloseTargets(params RenderTexture[] targets)
+        {
+            LetGo(targets);
+            yield return null;
+            LetGo(targets);
+            float t0 = Time.realtimeSinceStartup; int frames = 0, waited = 0;
+            foreach (var t in targets)
+            {
+                if (t == null || !t.IsCreated()) continue;
+                var req = UnityEngine.Rendering.AsyncGPUReadback.Request(t, 0, 0, 1, 0, 1, 0, 1, TextureFormat.RGBA32, null);
+                while (!req.done && Time.realtimeSinceStartup - t0 < 5f) { frames++; yield return null; }
+                if (req.done && !req.hasError) waited++;
+            }
+            for (int i = 0; i < 3; i++) yield return null;
+            int freed = 0;
+            foreach (var t in targets) if (t != null) { t.Release(); Destroy(t); freed++; }
+            Debug.Log("[PerfTour] VIEW CLOSED: " + freed + " targets freed, " + waited + " seen back from the card first (" + frames + " frames)");
+        }
+
+        /// <summary>No camera draws into them (the HUD's camera copies the game camera's target) and none is the active target.</summary>
+        static void LetGo(params RenderTexture[] targets)
+        {
+            var cams = FindObjectsByType<Camera>(FindObjectsInactive.Include);
+            foreach (var t in targets)
+            {
+                if (t == null) continue;
+                foreach (var c in cams) if (c != null && c.targetTexture == t) c.targetTexture = null;
+                if (RenderTexture.active == t) RenderTexture.active = null;
+            }
         }
 
         // A batch-mode player draws nothing by itself: the game's view is rendered here every frame
         // (as PerfTour.Probe's view does), so every per-frame system that runs at render time - the lamp
         // tables, the fields, the dark-night measure, the clouds' history - runs as it does in play.
-        Camera apCam; RenderTexture apRT;
+        Camera apCam; RenderTexture apRT, apWas;
         void Pump() { if (late == null) PumpNow(); }
         LateView late;
         [DefaultExecutionOrder(20000)]

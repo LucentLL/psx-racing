@@ -19,10 +19,15 @@ namespace PSXRacing.City
         /// <summary>Ordinary cars a Charlotte lot held; a key that is not in this build falls back to the owner's saloon.</summary>
         static readonly string[] ParkedKeys =
         {
-            // (none of the heavy shells: a lot holds a hundred, and these are 200 to 260 faces a body; one sedan_98 of 3,200 in twelve)
-            "sedan_98", "camry_2001", "volvo_estate", "jdm_pickup", "audi_saloon", "euro_hatch", "landrover", "camry_2001",
+            // (a lot holds a hundred: 200 to 260 faces a body, and his own saloons, three in twelve, in their far level beyond 28 m)
+            // (12-24, his slide 5: the two camry_2001 gave way to his newer cars. The PLACE in this list is what a tile keeps: change a
+            // name, never the order or the count, and no city has to be baked again)
+            "sedan_98", "crown_victoria", "volvo_estate", "jdm_pickup", "audi_saloon", "euro_hatch", "landrover", "sedan_98",
             "audi_saloon", "volvo_estate", "classic_van", "bmw_e30",
         };
+        static string ParkedKey(int car) => TrafficModels.Current(ParkedKeys[car]);
+        /// <summary>The twelve places as they stand today, for the self-test.</summary>
+        public static string[] ParkedNow => TrafficModels.Current(ParkedKeys);
         const float ParkedNearM = 60f, ParkedFarM = 320f, ParkedPaintM = 28f, ParkedWheelM = 140f;
         /// <summary>Liveries a model in the lots: each is a draw of its own.</summary>
         const int ParkedPaints = 4;
@@ -31,6 +36,8 @@ namespace PSXRacing.City
         /// here has one livery.</summary>
         static readonly Dictionary<string, string[]> ParkedLiveries = new Dictionary<string, string[]>
         {
+            { "sedan_98", new[] { "sedan_98_white_512x256", "sedan_98_silver_512x256", "sedan_98_512x256", "sedan_98_blue_512x256" } },
+            { "crown_victoria", new[] { "fullsize_01_512x256", "fullsize_01_charcoal_512x256", "fullsize_01_cream_512x256", "fullsize_01_dark_red_512x256" } },
             { "volvo_estate", new[] { "polar_white", "silver_grey", "onyx_black", "ocean_night" } },
             { "jdm_pickup", new[] { "white", "misty_grey", "sand", "white" } },
             { "audi_saloon", new[] { "glacier_white", "graphite", "gomera", "indigo" } },
@@ -52,7 +59,7 @@ namespace PSXRacing.City
         static Matrix4x4 ParkedMatrix(Vector3 origin, in Placement q) =>
             Matrix4x4.TRS(origin + q.pos, Quaternion.Euler(0f, q.yaw, 0f) * Quaternion.Euler((q.tint.r - 128) / 8f, 0f, (q.tint.g - 128) / 8f), Vector3.one);
 
-        sealed class ParkedPart { public Mesh mesh; public Material[] mats; public Matrix4x4 m; public MaterialPropertyBlock mpb; public bool body, wheel; }
+        sealed class ParkedPart { public Mesh mesh; public Material[] mats; public Matrix4x4 m; public MaterialPropertyBlock mpb; public bool body, wheel, far; }
         static readonly Dictionary<int, List<ParkedPart>> parkedModels = new Dictionary<int, List<ParkedPart>>();
 
         /// <summary>The car's meshes and where they stand, read off a shell built once and thrown away.</summary>
@@ -61,10 +68,10 @@ namespace PSXRacing.City
             int key = car * 256 + paint;
             if (parkedModels.TryGetValue(key, out var l)) return l;
             l = new List<ParkedPart>(); parkedModels[key] = l;
-            var def = CarModelLibrary.Load(ParkedKeys[car]) ?? CarModelLibrary.Load(CarModelLibrary.Default);
+            var def = CarModelLibrary.Load(ParkedKey(car)) ?? CarModelLibrary.Load(CarModelLibrary.Default);
             if (def == null) return l;
             int skins = Mathf.Max(1, def.SkinCount), skin = paint;
-            if (def.skinNames != null && ParkedLiveries.TryGetValue(ParkedKeys[car], out var named))
+            if (def.skinNames != null && ParkedLiveries.TryGetValue(ParkedKey(car), out var named))
             {
                 skin = System.Array.IndexOf(def.skinNames, named[paint % named.Length]);
                 if (skin < 0 || skin >= skins) skin = paint % skins;
@@ -84,6 +91,9 @@ namespace PSXRacing.City
                     if (r.HasPropertyBlock()) { mpb = new MaterialPropertyBlock(); r.GetPropertyBlock(mpb); }
                     l.Add(new ParkedPart { mesh = mf.sharedMesh, mats = r.sharedMaterials, m = go.transform.worldToLocalMatrix * r.transform.localToWorldMatrix, mpb = mpb, body = r.gameObject.name == "Body", wheel = r.gameObject.name.StartsWith("Wheel") });
                 }
+            // the model's far level, body and wheels in one, where it has one: what a car beyond ParkedPaintM is drawn as
+            var b = shell != null && def.farMesh != null ? shell.Find("Body") : null;
+            if (b != null) l.Add(new ParkedPart { mesh = def.farMesh, mats = b.GetComponent<MeshRenderer>().sharedMaterials, m = go.transform.worldToLocalMatrix * b.localToWorldMatrix, far = true });
             if (Application.isPlaying) Object.Destroy(go); else Object.DestroyImmediate(go);
             return l;
         }
@@ -93,7 +103,7 @@ namespace PSXRacing.City
         {
             for (int c = 0; c < ParkedKeys.Length; c++)
             {
-                var def = CarModelLibrary.Load(ParkedKeys[c]);
+                var def = CarModelLibrary.Load(ParkedKey(c));
                 for (int p = 0; p < (def != null ? Mathf.Clamp(def.SkinCount, 1, ParkedPaints) : 1); p++) ParkedModel(c, p);
             }
         }
@@ -153,9 +163,10 @@ namespace PSXRacing.City
                     foreach (var p in model) if (flat && p.body && p.mats.Length > 0 && ParkedFlat(p.mats[0]) == null) flat = false;
                     if (!flat) { parkedClose.Add(i); continue; }
                     parkedFarCars++;
+                    bool one = false; foreach (var p in model) one |= p.far;
                     foreach (var p in model)
                     {
-                        if (!p.body && !(p.wheel && dd < ParkedWheelM * ParkedWheelM)) continue;
+                        if (one ? !p.far : !p.body && !(p.wheel && dd < ParkedWheelM * ParkedWheelM)) continue;
                         for (int s = 0; s < p.mesh.subMeshCount && s < p.mats.Length; s++)
                         {
                             var mat = ParkedFlat(p.mats[s]);
@@ -178,7 +189,7 @@ namespace PSXRacing.City
                 var b = new Bounds(i.at + Vector3.up * 0.8f, new Vector3(6.5f, 3.5f, 6.5f));
                 foreach (var p in ParkedModel(i.car, i.paint))
                 {
-                    if (!near && !p.body) continue;
+                    if (p.far || !near && !p.body) continue;
                     for (int s = 0; s < p.mesh.subMeshCount && s < p.mats.Length; s++)
                     {
                         if (p.mats[s] == null) continue;
