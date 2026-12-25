@@ -213,7 +213,7 @@ namespace PSXRacing
             Vector3 axis;
             const float Memory = 0.10f;
 
-            /// <summary>A bench's: every rubbing contact step in words (null in the game).</summary>
+            /// <summary>A bench's: every contact step in words, before any rule has looked at it (null in the game).</summary>
             public static List<string> Told;
             /// <summary>Crushes found (tests, the census).</summary>
             public int Count;
@@ -228,6 +228,11 @@ namespace PSXRacing
             void Weigh(Collision c, float now, ICrashBook book)
             {
                 float jj = c.impulse.magnitude, m = book.BookMass;
+                if (Told != null)
+                {
+                    Vector3 nn = Normal(c), vv = c.relativeVelocity;
+                    Told.Add($"{now:0.00} s, {(book is CrashTraffic ? "saloon" : "player")} on {(c.collider != null ? c.collider.name : "?")}: {c.contactCount} points, push {jj / m:0.000} m/s, from ({nn.x:0.0},{nn.y:0.0},{nn.z:0.0}), closing {Mathf.Abs(Vector3.Dot(vv, nn)):0.0}, slip {(vv - nn * Vector3.Dot(vv, nn)).magnitude:0.0}");
+                }
                 int id = c.collider != null ? c.collider.GetHashCode() : 0;
                 Touch t = null;
                 for (int i = touches.Count - 1; i >= 0; i--)
@@ -282,7 +287,6 @@ namespace PSXRacing
                 if (t.over || Mathf.Abs(t.n.y) > 0.6f) return;        // (the road under it; its roof on the road)
                 Vector3 v = c.relativeVelocity;
                 float slip = (v - t.n * Vector3.Dot(v, t.n)).magnitude;
-                Told?.Add($"{(book is CrashTraffic ? "saloon" : "player")} on {t.what}: push {jj / m:0.000} m/s, slip {slip:0.0}, rub {t.rub + (slip < DentRules.RubSlip ? 0f : jj / m * slip):0.0}, from ({t.nL.x:0.0},{t.nL.y:0.0},{t.nL.z:0.0})");
                 if (slip < DentRules.RubSlip) return;
                 t.rub += jj / m * slip;
                 float dv = DentRules.RubDv(t.rub);

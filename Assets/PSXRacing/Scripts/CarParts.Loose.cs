@@ -28,7 +28,7 @@ namespace PSXRacing
         /// <summary>A bumper's or fender's mount tears out / both are out / one end went far enough to take it along.</summary>
         /// <summary>A bench's: how far each panel's mounts went (null in the game).</summary>
         public static List<string> Told;
-        public static float MountLets = 0.10f, MountsOut = 0.22f, EndOut = 0.36f;
+        public static float MountLets = 0.10f, MountsOut = 0.18f, EndOut = 0.36f;
         /// <summary>A lid's latch gives; its hinges go.</summary>
         public static float LidPops = 0.06f, LidOff = 0.20f;
         /// <summary>A door's latch gives; its hinges go.</summary>

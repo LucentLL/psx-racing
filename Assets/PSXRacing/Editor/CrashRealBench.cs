@@ -396,7 +396,7 @@ namespace PSXRacing.EditorTools
             CrashShape.Press.Told = new List<string>();
             rb.linearVelocity = go * 16f;
             yield return Run(2.5f, 16f, go);
-            foreach (var t in CrashShape.Press.Told.Take(40)) Say("    " + t);
+            foreach (var t in CrashShape.Press.Told.Where(x => !x.Contains("from (0.0,1.0,0.0)")).Take(50)) Say("    " + t);      // (not the road under them)
             CrashShape.Press.Told = null;
             Report("scrape");
             Check(Rubbed(resp.Damage != null ? resp.Damage.incidents : null, false) && Rubbed(other.GetComponent<CrashTraffic>() != null ? other.GetComponent<CrashTraffic>().Incidents : null, true),
