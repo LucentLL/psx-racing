@@ -213,6 +213,21 @@ namespace PSXRacing.EditorTools
 
         internal static void Line(string s) => log.AppendLine(s);
 
+        // DOOR TO DOOR IS NO CRASH (PSX_CAR_RUB, airace2 12-25) must leave a wall's and a rail's price alone: every drive's scrape,
+        // billed by the old and by the new rule at once, and what the car's damage total really took, wall by wall
+        static float billOld, billNew, billS, billTook; static readonly Dictionary<string, float> billBy = new Dictionary<string, float>();
+        internal static void Billed(CollisionResponder r, Dictionary<string, float> before, float took, float old, float now, float secs)
+        {
+            billOld += old; billNew += now; billS += secs; billTook += took;
+            if (r.StayDamageBy != null) foreach (var kv in r.StayDamageBy) { before.TryGetValue(kv.Key, out float b); billBy.TryGetValue(kv.Key, out float n); billBy[kv.Key] = n + kv.Value - b; }
+        }
+        static string Bill()
+        {
+            var s = new StringBuilder($"SCRAPE BILL, all drives (DOOR TO DOOR IS NO CRASH {(CollisionResponder.RubOn ? "ON" : "off")}): {billS:0.0} s on walls and rails, old rule {billOld:0.00}, new rule {billNew:0.00}; the car's damage total took {billTook:0.00}; by wall:");
+            foreach (var kv in billBy) s.Append($" {kv.Key} {kv.Value:0.00};");
+            return s.ToString();
+        }
+
         internal static void Check(bool ok, string what, object got = null)
         {
             if (!ok) failures++;
@@ -221,6 +236,7 @@ namespace PSXRacing.EditorTools
 
         internal static void Finish()
         {
+            log.AppendLine(Bill());
             log.AppendLine(failures == 0 ? "WALLS SMOOTH." : failures + " FAILURE(S).");
             System.IO.File.WriteAllText(
                 System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath),
@@ -833,7 +849,8 @@ namespace PSXRacing.EditorTools
             if (!d.placed) yield break;
 
             int hits0 = cx.responder.HardHits;
-            float damage0 = cx.responder.DamageScore;
+            float damage0 = cx.responder.DamageScore, wOld0 = cx.responder.RubWallOld, wNew0 = cx.responder.RubWallNew, wS0 = cx.responder.RubWallS;
+            var by0 = cx.responder.StayDamageBy != null ? new Dictionary<string, float>(cx.responder.StayDamageBy) : new Dictionary<string, float>();
             int ghosts0 = GhostContactFilter.IgnoredCount;
             var hist = new float[SnagWindowSteps];
             int histCount = 0, histAt = 0, sincePlaced = 0;
@@ -911,6 +928,7 @@ namespace PSXRacing.EditorTools
             }
             d.hardHits = cx.responder.HardHits - hits0;
             d.damage = cx.responder.DamageScore - damage0;
+            WallScrapePlayCheck.Billed(cx.responder, by0, d.damage, cx.responder.RubWallOld - wOld0, cx.responder.RubWallNew - wNew0, cx.responder.RubWallS - wS0);
             d.ghosts = GhostContactFilter.IgnoredCount - ghosts0;
             if (d.entry < 0f) d.entry = Speed;
             car.throttleInput = 0f;
