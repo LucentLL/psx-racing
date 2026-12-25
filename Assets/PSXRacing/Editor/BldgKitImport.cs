@@ -20,14 +20,14 @@ namespace PSXRacing.EditorTools
     public static class BldgKitImport
     {
         const string DefaultSrc = @"C:\Users\mcgee\PSXWork\dd\bldgkit";
-        const string Dir = "Assets/PSXRacing/Art/CityProps/bldg";
-        const string PrefabDir = "Assets/PSXRacing/Resources/CityProps";
+        internal const string Dir = "Assets/PSXRacing/Art/CityProps/bldg";
+        internal const string PrefabDir = "Assets/PSXRacing/Resources/CityProps";
 
-        [System.Serializable] class Sub { public string mat; public int at, n; }
-        [System.Serializable] class Lod { public int verts, at; public Sub[] subs; }
-        [System.Serializable] class Mat { public string key, tex, wrap; public bool mask, emit; }
-        [System.Serializable] class Box { public float[] c, s; }
-        [System.Serializable] class Kit { public string name; public Lod[] lods; public Mat[] mats; public Box[] boxes; }
+        [System.Serializable] internal class Sub { public string mat; public int at, n; }
+        [System.Serializable] internal class Lod { public int verts, at; public Sub[] subs; }
+        [System.Serializable] internal class Mat { public string key, tex, wrap; public bool mask, emit; }
+        [System.Serializable] internal class Box { public float[] c, s; }
+        [System.Serializable] internal class Kit { public string name; public Lod[] lods; public Mat[] mats; public Box[] boxes; }
 
         [MenuItem("PSX Racing/City/Import building pieces")]
         public static void ImportAll() { Import(out _); }
@@ -188,7 +188,7 @@ namespace PSXRacing.EditorTools
             return ok;
         }
 
-        static string One(Kit k, byte[] bin, Dictionary<string, Material> mats)
+        internal static string One(Kit k, byte[] bin, Dictionary<string, Material> mats)
         {
             var root = new GameObject(k.name);
             var tris = new List<int>();
