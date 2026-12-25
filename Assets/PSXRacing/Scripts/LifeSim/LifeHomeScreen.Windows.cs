@@ -10,7 +10,7 @@ namespace PSXRacing.LifeSim
     /// game's clock, MY MACHINE, the SCRAP BIN and TRACK FILES. OFF = one page at a time, as PC140 had it.</summary>
     public static class PcWindows
     {
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_PCDESK") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_PCDESK") != "0";
     }
 
     /// <summary>
