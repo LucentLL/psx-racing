@@ -24,6 +24,9 @@ namespace PSXRacing.EditorTools
         [MenuItem("PSX Racing/City/Import parking deck pieces")]
         public static void ImportAll() { Import(out _); }
 
+        /// <summary>Batch: the city kit alone, with the decks' two slots (a project without the stage).</summary>
+        public static void KitSlots() { var kit = PSXRacingBuilder.EnsureCityKit(); AssetDatabase.SaveAssets(); Debug.Log($"[DeckKit] city kit: {(kit != null && kit.slots != null ? kit.slots.Length : 0)} slots"); }
+
         /// <summary>The kit's pictures as the shaders want them (also after a scene build's own sweep over the art).</summary>
         internal static void TextureSettings()
         {
@@ -70,6 +73,9 @@ namespace PSXRacing.EditorTools
                 }
                 if (done != City.CityPropKit.DeckPieces) throw new System.Exception($"{done} of {City.CityPropKit.DeckPieces} pieces in {src}");
                 PSXRacingBuilder.CityDeckMat();
+                // (the city kit has two slots more than before the decks: rebuilt here, so a project is ready after this one command)
+                var kit = PSXRacingBuilder.EnsureCityKit();
+                log.AppendLine($"city kit: {(kit != null && kit.slots != null ? kit.slots.Length : 0)} slots");
                 AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
             }
             catch (System.Exception e) { log.AppendLine("FAILED " + e.Message); ok = false; Debug.LogException(e); }

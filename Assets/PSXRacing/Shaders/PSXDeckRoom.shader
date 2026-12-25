@@ -171,7 +171,7 @@ Shader "PSX/DeckRoom"
                     float3 q = float3(p0.x, clamp(p0.y, 0.02, k.hc - 0.02), p0.z), alb;
                     float key = storey * 7.0 + k.seed * 613.0, x0 = 0.8 - k.h.x;
                     if (i.kind.w < 4.5) alb = DrAlbFloor(k, _DrTex, q, w, key, x0);
-                    else if (i.kind.w < 5.5) alb = float3(0.34, 0.335, 0.32) * DrLum(_DrTex, abs(nf.x) > 0.5 ? p0.zy : p0.xz, 3.0, float4(0, 1, 0, 0), w);
+                    else if (i.kind.w < 5.5) alb = float3(0.38, 0.375, 0.36) * lerp(1.0, DrLum(_DrTex, abs(nf.x) > 0.5 ? p0.zy : p0.xz, 3.0, float4(0, 1, 0, 0), w), 0.5);
                     else if (i.kind.w < 6.5) alb = DrAlbColumn(_DrTex, p0, nf, w);
                     else if (i.kind.w < 7.5) alb = DrAlbWall(_DrTex, p0, nf, w);
                     else if (i.kind.w < 8.5) alb = float3(0.62, 0.62, 0.60);
@@ -217,10 +217,10 @@ Shader "PSX/DeckRoom"
                     float w = px * eyeDist / max(abs(dot(N, V)), 0.05);
                     bool top = i.kind.w < 1.5, soffit = N.y < -0.5;
                     float l = DrLum(_DrTex, i.plan.xz, 3.0, soffit ? float4(0, 1, 0, 0) : float4(0, 0, 1, 0), w);
-                    float3 alb = soffit ? float3(0.34, 0.335, 0.32) : top ? float3(0.300, 0.293, 0.278) : float3(0.235, 0.230, 0.220);
+                    float3 alb = soffit ? float3(0.38, 0.375, 0.36) : top ? float3(0.300, 0.293, 0.278) : float3(0.235, 0.230, 0.220);
                     // the weather's broad stains, the tees' joints
                     float big = DrLum(_DrTex, i.plan.xz + 7.7, 23.0, float4(0, 0, 1, 0), w);
-                    alb *= lerp(1.0, l, 0.85) * lerp(1.0, big, top ? 0.55 : 0.25);
+                    alb *= lerp(1.0, l, soffit ? 0.45 : 0.85) * lerp(1.0, big, top ? 0.55 : 0.25);
                     if (top && k.tees > 0.5)
                     {
                         float j = abs(frac(i.plan.x / (2.0 * DR_TEE_PITCH) + 0.5) - 0.5) * 2.0 * DR_TEE_PITCH;

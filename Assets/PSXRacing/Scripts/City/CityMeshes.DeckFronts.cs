@@ -338,13 +338,29 @@ namespace PSXRacing.City
             float head = dfFloor + dfLh - DfDrop;
             if (wantDoor && len >= DeckDoorW + 1.6f)
             {
-                dm = Mathf.Clamp(doorAt, DeckDoorW * 0.5f + 0.7f, len - DeckDoorW * 0.5f - 0.7f);
-                if (GfStreet(gfA, gfA + gfD * len, gfN, out int ei, out float arc, out gfOff, out gfDress)) gfRoadYm = gfMap.edges[ei].YAt(arc);
-                else { var p = GW(dm, 1.5f); gfRoadYm = CityElevation.GroundY(gfMap, p.x, p.y) - 0.30f; gfOff = 6f; gfDress = DressNone; }
-                gfRoadY0 = gfRoadY1 = gfRoadYm;
-                door = head - GfFloorAt(dm, 1f) > 2.25f && GfInside(dm, -3.3f);
+                bool street = GfStreet(gfA, gfA + gfD * len, gfN, out int ei, out float arc, out gfOff, out gfDress);
+                if (!street) { gfOff = 6f; gfDress = DressNone; }
+                float mid = street ? gfMap.edges[ei].YAt(arc) : 0f;
+                // (where the driveway or the wall's middle has no room for a car, another place along the wall)
+                for (int q = 0; q < 6 && !door; q++)
+                {
+                    dm = Mathf.Clamp(q == 0 ? doorAt : len * (q == 1 ? 0.5f : q == 2 ? 0.32f : q == 3 ? 0.68f : q == 4 ? 0.14f : 0.86f), DeckDoorW * 0.5f + 0.7f, len - DeckDoorW * 0.5f - 0.7f);
+                    // the street's height AT the entrance: on a sloping street the wall's middle may lie metres higher or lower
+                    var p = GW(dm, 1.5f); float g = CityElevation.GroundY(gfMap, p.x, p.y);
+                    gfRoadYm = street ? GfRoadY(GW(dm, 2f), mid) : g - 0.30f;
+                    if (gfRoadYm > g + 0.6f) gfRoadYm = g - 0.10f;
+                    gfRoadY0 = gfRoadY1 = gfRoadYm;
+                    door = head - GfFloorAt(dm, 1f) > 2.25f && GfInside(dm, -3.3f);
+                }
             }
             float d0 = dm - DeckDoorW * 0.5f, d1 = dm + DeckDoorW * 0.5f;
+            // (where the street lies a storey under the deck's floor the ground band runs on over the entrance: a way in under it, no hole two storeys high)
+            float band0 = Mathf.Min(GfDeckSill(len) + DeckParapetM, dfFloor + dfLh - DfDrop - 0.5f); bool lintel = false;
+            if (door)
+            {
+                float gd = GfFloorAt(dm, 1f);
+                if (band0 - 0.35f > gd + 2.5f) { lintel = true; head = Mathf.Min(band0 - 0.35f, gd + 3.2f); }
+            }
             // the rooms behind the openings
             bool deep = GfInside(len * 0.5f, -DfVoidIn - 0.3f);
             float vin = deep ? DfVoidIn : 0.05f;
@@ -373,7 +389,11 @@ namespace PSXRacing.City
                 float ya = k == 0 ? y0 : fy - DfDrop, yb = k == dfLevels ? top : (k == 0 ? GfDeckSill(len) : fy) + DeckParapetM;
                 if (k == 0) yb = Mathf.Min(yb, dfFloor + dfLh - DfDrop - 0.5f);
                 bool sill = k < dfLevels;
-                if (door && k == 0) { DfSpandrel(0f, d0, ya, yb, false, false, sill); DfSpandrel(d1, len, ya, yb, convexB, false, sill); }
+                if (door && k == 0)
+                {
+                    DfSpandrel(0f, d0, ya, yb, false, false, sill); DfSpandrel(d1, len, ya, yb, convexB, false, sill);
+                    if (lintel) DfSpandrel(d0, d1, head, yb, false, true, sill);
+                }
                 else DfSpandrel(0f, len, ya, yb, convexB, k > 0, sill);
             }
             // the top's parapet: its back and its cap
@@ -383,7 +403,7 @@ namespace PSXRacing.City
             if (door)
             {
                 // the ground band's ends at the entrance
-                float yb = Mathf.Min(GfDeckSill(len) + DeckParapetM, dfFloor + dfLh - DfDrop - 0.5f);
+                float yb = lintel ? head : band0;
                 GfStone(dfType == DfBrick ? DfBrickStone : dfStone);
                 GfSide(d0, DfProud, 0f, y0, yb, 1); GfSide(d1, DfProud, 0f, y0, yb, -1);
                 DfMouth(d0, d1, dm, head);
@@ -400,7 +420,13 @@ namespace PSXRacing.City
             float yb = gy;
             for (float o = 0.5f; o <= deep; o += 0.5f)
                 for (int q = 0; q < 3; q++) { var p = GW(q == 0 ? d0 : q == 1 ? dm : d1, -o); yb = Mathf.Max(yb, gy + (CityElevation.GroundY(gfMap, p.x, p.y) + 0.07f - gy) * deep / o); }
-            yb = Mathf.Min(yb, gy + 0.14f * deep, yHead - 2.1f); yb = Mathf.Max(yb, gy);
+            // (and where the street lies lower than the deck's own floor it is the ramp up to it)
+            yb = Mathf.Min(Mathf.Max(yb, dfFloor), gy + 0.16f * deep, yHead - 2.1f); yb = Mathf.Max(yb, gy);
+            {
+                var pf = GW(dm, 1.5f); float gf = CityElevation.GroundY(gfMap, pf.x, pf.y);
+                if (DfDrawn.TryGetValue(gfBid, out var said) && said.IndexOf("entrance", System.StringComparison.Ordinal) < 0)
+                    DfDrawn[gfBid] = said + $", entrance {gy - Mathf.Max(gf, gfRoadYm + 0.13f):+0.00;-0.00} m over the ground, {yHead - gy:0.0} m high, room {dfFloor - yb:+0.00;-0.00}";
+            }
             {
                 int v0 = DfBk.v.Count; var z = Vector2.zero;
                 DfBk.Up(GP(d0, 0f, gy), GP(d1, 0f, gy), GP(d1, -deep, yb), GP(d0, -deep, yb), z, z, z, z);

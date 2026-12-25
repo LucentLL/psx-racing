@@ -270,7 +270,7 @@ DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float 
         r.alb = DrAlbFloor(k, tex, p, w, key, DR_STALL_M * 0.5);
         r.alb = lerp(r.alb, float3(0.52, 0.52, 0.49), DrStalls(k, p.xz, w) * 0.75);
     }
-    else if (kind < 1.5 || kind > 6.5) r.alb = float3(0.34, 0.335, 0.32) * DrLum(tex, kind > 6.5 && abs(n.x) > 0.5 ? p.zy : p.xz, 3.0, float4(0, 1, 0, 0), w) * (kind > 6.5 && n.y < -0.5 ? 1.06 : 1.0);
+    else if (kind < 1.5 || kind > 6.5) r.alb = float3(0.38, 0.375, 0.36) * lerp(1.0, DrLum(tex, kind > 6.5 && abs(n.x) > 0.5 ? p.zy : p.xz, 3.0, float4(0, 1, 0, 0), w), 0.5) * (kind > 6.5 && n.y < -0.5 ? 1.06 : 1.0);
     else if (kind < 2.5)
         r.alb = DrAlbColumn(tex, p, n, w);
     else if (kind < 3.5)
