@@ -170,9 +170,28 @@ namespace PSXRacing
             }
         }
         bool splitFront;
-        /// <summary>Its place on an unhurt car (node frame), and how far back it can go before it stands against the engine.</summary>
+        /// <summary>Its place on an unhurt car (node frame), the middle of its front face, and how far back its rear face can go
+        /// before it stands against the engine.</summary>
         public Vector3 FrontSeat { get; private set; }
+        public Vector3 FrontFace { get; private set; }
         public float FrontRoom { get; private set; } = 0.02f;
+        /// <summary>Its rear face from its seat along the car, how deep it is, and which way is ahead (node frame).</summary>
+        public float FrontRear { get; private set; }
+        public float FrontDepth { get; private set; } = 0.1f;
+        public float FrontAhead { get; private set; } = 1f;
+
+        /// <summary>The nose came back by this much at the front face (node frame): the stack goes back with it until it stands
+        /// against the engine, then it is pressed flat between the two, and last it is driven a little way into it.</summary>
+        public void Pressed(Vector3 move, Transform f)
+        {
+            float w = Mathf.Max(0f, -FrontAhead * move.z);
+            float slide = Mathf.Min(w, FrontRoom);
+            float flat = Mathf.Max(0.3f, 1f - (w - slide) / FrontDepth);
+            slide += Mathf.Min(0.12f, w - slide - (1f - flat) * FrontDepth);
+            f.localScale = new Vector3(1f, 1f, flat);
+            f.localPosition = new Vector3(FrontSeat.x + Mathf.Clamp(move.x, -0.08f, 0.08f), FrontSeat.y + Mathf.Clamp(move.y, -0.06f, 0.06f),
+                                          FrontSeat.z + FrontAhead * (FrontRear * (1f - flat) - slide));
+        }
         static bool AtTheFront(string piece) => piece == "Bay_Radiator" || piece == "Bay_Fan" || piece == "Bay_Intercooler";
         Vector3 solvedS = new Vector3(float.NaN, 0f, 0f);
         EngineKitDef engine, kit;
@@ -403,7 +422,11 @@ namespace PSXRacing
             var eb = engineF.sharedMesh.bounds; var em = Matrix4x4.TRS(et.localPosition, et.localRotation, et.localScale);
             for (int i = 0; i < 8; i++)
                 reach = Mathf.Max(reach, ahd * em.MultiplyPoint3x4(eb.center + Vector3.Scale(eb.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f))).z);
-            FrontRoom = Mathf.Max(0.02f, ahd * seat.z - reach - 0.03f);
+            var fb = frontF.sharedMesh.bounds;
+            FrontAhead = ahd;
+            FrontRear = ahd * fb.center.z - fb.extents.z; FrontDepth = Mathf.Max(0.05f, 2f * fb.extents.z);
+            FrontFace = seat + new Vector3(0f, 0f, ahd * (FrontRear + FrontDepth));
+            FrontRoom = Mathf.Max(0.005f, ahd * seat.z + FrontRear - reach - 0.01f);
             CrashBody.BayPlaced(body);
         }
 

@@ -568,8 +568,9 @@ namespace PSXRacing
             public Transform t;
             public Vector3 pos;
             public Quaternion rot;
-            public float room;       // the bay's radiator: goes along, does not turn, and no further than this (0: a quad on the skin)
-            public void Back() { if (t != null) { t.localPosition = pos; t.localRotation = rot; } }
+            public CarEngineBay bay;       // the bay's radiator: goes along as the bay says, asked at its front face (null: a quad on the skin)
+            public Vector3 Asked => bay != null ? bay.FrontFace : pos;
+            public void Back() { if (t != null) { t.localPosition = pos; t.localRotation = rot; if (bay != null) t.localScale = Vector3.one; } }
         }
         readonly List<Rider> riders = new List<Rider>();
         static readonly List<Transform> found = new List<Transform>();
@@ -603,7 +604,7 @@ namespace PSXRacing
         {
             if (part) return;
             Radiator();
-            foreach (var r in riders) if (r.room <= 0f) return;
+            foreach (var r in riders) if (r.bay is null) return;
             var lights = GetComponentInParent<CarLights>(true);
             if (lights == null) return;
             found.Clear();
@@ -618,10 +619,10 @@ namespace PSXRacing
         {
             var bay = GetComponent<CarEngineBay>();
             var front = bay != null ? bay.Front : null;
-            int at = riders.FindIndex(r => r.room > 0f);
+            int at = riders.FindIndex(r => !(r.bay is null));
             if (at < 0 ? front == null : riders[at].t == front) return;
             if (at >= 0) riders.RemoveAt(at);
-            if (front != null) riders.Add(new Rider { t = front, pos = bay.FrontSeat, rot = Quaternion.identity, room = bay.FrontRoom });
+            if (front != null) riders.Add(new Rider { t = front, pos = bay.FrontSeat, rot = Quaternion.identity, bay = bay });
             RidePoints();
             work.rideNear = System.Array.Empty<int>();
         }
@@ -640,7 +641,7 @@ namespace PSXRacing
             for (int i = 0; i < p.Length; i++)
             {
                 var par = riders[i].t.parent;
-                p[i] = ft.InverseTransformPoint(par != null ? par.TransformPoint(riders[i].pos) : riders[i].pos);
+                p[i] = ft.InverseTransformPoint(par != null ? par.TransformPoint(riders[i].Asked) : riders[i].Asked);
             }
             work.ridePoint = p;
         }
@@ -653,13 +654,7 @@ namespace PSXRacing
             {
                 var r = riders[i];
                 if (r.t == null || r.t.parent == null) continue;
-                if (r.room > 0f)
-                {
-                    var m = r.t.parent.InverseTransformVector(ft.TransformVector(work.rideMove[i]));
-                    m.z = Mathf.Clamp(m.z, -r.room, r.room);
-                    r.t.localPosition = r.pos + m;
-                    continue;
-                }
+                if (r.bay != null) { r.bay.Pressed(r.t.parent.InverseTransformVector(ft.TransformVector(work.rideMove[i])), r.t); continue; }
                 if (r.t.parent == ft) { r.t.localPosition = r.pos + work.rideMove[i]; r.t.localRotation = work.rideTurn[i] * r.rot; }
                 else
                 {
