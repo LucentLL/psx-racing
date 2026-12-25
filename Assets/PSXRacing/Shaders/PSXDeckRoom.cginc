@@ -197,13 +197,17 @@ float3 DrFloorReal(DrDeck k, sampler2D sheet, float3 p, float2 dx, float2 dy, fl
     {
         // where an engine stands, nose in or (one in five) backed in
         float2 q = float2((n - st - 0.5) * DR_STALL_M + (h2 - 0.5) * 0.7, head - (h3 < 0.8 ? 1.25 : 2.55) + (h3 * 7.0 - floor(h3 * 7.0) - 0.5) * 0.5);
-        oil = DrStain(sheet, h2 < 0.5 ? q : q.yx * float2(1.0, -1.0), h, h2 < 0.5 ? dx : dx.yx, h2 < 0.5 ? dy : dy.yx) * (h > 0.30 ? 0.95 : 0.35);
+        // (the sheet's drips are a hand wide: 1.7 times as large here, in the soft patch years of them soaked into the slab)
+        float2 q2 = q / 1.7, dx2 = dx / 1.7, dy2 = dy / 1.7;
+        oil = DrStain(sheet, h2 < 0.5 ? q2 : q2.yx * float2(1.0, -1.0), h, h2 < 0.5 ? dx2 : dx2.yx, h2 < 0.5 ? dy2 : dy2.yx) * (h > 0.22 ? 0.95 : 0.40);
+        float soak = saturate(1.0 - length(q / float2(0.62 + 0.30 * h2, 0.80 + 0.45 * h3)) + (l - 1.0) * 0.9);
+        oil = max(oil, soak * soak * (3.0 - 2.0 * soak) * (0.16 + 0.34 * h));
     }
     else
     {
         // and here and there where one waited
         float2 cell = floor(o / 4.3); float e = DrHash(cell + k.seed * 71.0), e2 = frac(e * 91.7);
-        if (e < 0.30) oil = DrStain(sheet, o - (cell + 0.5) * 4.3 - (float2(e2, frac(e2 * 37.0)) - 0.5) * 2.6, frac(e * 531.1), dx, dy) * 0.70;
+        if (e < 0.30) oil = DrStain(sheet, o - (cell + 0.5) * 4.3 - (float2(e2, frac(e2 * 37.0)) - 0.5) * 2.6, frac(e * 531.1), dx, dy) * 0.80;
     }
     // the edge by the parapet: where the rain comes in
     l *= 1.0 - 0.20 * smoothstep(1.5, 0.0, min(inB, k.h.x - DR_REAL_WALL - ax)) * saturate(b * 1.6 - 0.6);

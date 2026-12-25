@@ -195,7 +195,7 @@ namespace PSXRacing.EditorTools
             car.TeleportTo(at + Vector3.up * 0.6f, rot);
             float t0 = Time.realtimeSinceStartup;
             var c = d.W3(0f, 0f, 0f);
-            while (Time.realtimeSinceStartup - t0 < 120f)
+            while (Time.realtimeSinceStartup - t0 < (fast ? 300f : 120f))
             {
                 yield return null;
                 if (d.built && Physics.Raycast(new Vector3(at.x, at.y + 3f, at.z), Vector3.down, 6f, (1 << 8)) &&
