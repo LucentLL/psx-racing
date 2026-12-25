@@ -1905,6 +1905,8 @@ namespace PSXRacing
             for (int pass = 0; pass < 6; pass++)
             {
                 float gapMax = PassQueueGapM + PassQueueGapS * mine + PassCarLenM;
+                // (to START one only: out already, a gap that was long enough does not become a queue as the closing speed grows)
+                if (StreetRace && !(passRb == target && passSide < 0)) gapMax = Mathf.Max(gapMax, StreetSlot(mine, headSpeed, headZ, wantRel));
                 float bestZ = float.PositiveInfinity, bestV = 0f, bestLat = headLat;
                 int n = ts != null ? ts.Obstacles.Count : 0;
                 int m = rm != null ? rm.allCars.Count : 0;
@@ -2872,7 +2874,7 @@ namespace PSXRacing
                         // Nowhere to go: follow it.
                         DebugShutL = whyL; DebugShutR = whyR; DebugShutAt = Time.time; DebugShutOncoming = bo.oncoming;
                         wanted = Mathf.Clamp(myLat - lineOffset, -edge - lineOffset, edge - lineOffset);
-                        trafficBrake = Mathf.Max(trafficBrake, StreetRace ? StreetStopBrake(stopBrake) : stopBrake);
+                        trafficBrake = Mathf.Max(trafficBrake, StreetRace ? StreetStopBrake(stopBrake, gap, need, bo.closing) : stopBrake);
                         if (StreetRace)
                         {
                             throttleLift = Mathf.Max(throttleLift, StreetFollowLift(gap, need, bo.closing));
