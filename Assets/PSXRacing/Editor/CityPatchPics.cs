@@ -14,7 +14,7 @@ namespace PSXRacing.EditorTools
     /// curbs) with their own textures, drawn by a small software rasteriser - so the no-Unity city program (tools\citysim) can show a
     /// junction OFF and ON in seconds. Geometry and paint are the game's; light is flat, no trees, no buildings, no HD tier: for LOOKING at
     /// the road's shape between Unity runs, never the owner's picture. PSXRacing.EditorTools.CityPatchPics.Run
-    ///   P7P_DIR out; P7P_NODES comma list (a node, or a place x:z: from above only); P7P_TOPM how wide the view from above (96 m); P7P_EYES=0 no driver's eyes; P7P_PLAN the patch plan; P7P_STATES off,on; P7P_EYE metres out of the driver's eye (22).
+    ///   P7P_DIR out; P7P_NODES comma list (a node, or a place x:z: from above only); P7P_TOPM how wide the view from above (96 m); P7P_EYES=0 no driver's eyes; P7P_PLAN the patch plan; P7P_STATES off,on; P7P_EYE metres out of the driver's eye (22); P7P_TILES a build's CityTiles folder: its baked tiles are drawn, nothing is built.
     /// Out: n(node)_(off|on)_top.ppm (96 x 54 m, 6 cm a pixel, north up) and _eye(k).ppm (1.15 m up, in the inbound lane of arm k).
     /// </summary>
     public static class CityPatchPics
@@ -175,6 +175,7 @@ namespace PSXRacing.EditorTools
                 string pf = Environment.GetEnvironmentVariable("P7P_PLAN"); if (!string.IsNullOrEmpty(pf)) CityMeshes.SpPlanSet(File.ReadAllBytes(pf));
                 float back = float.TryParse(Environment.GetEnvironmentVariable("P7P_EYE"), NumberStyles.Float, inv, out float bk) ? bk : 22f;
                 var map = CityMap.Get(); var go = new GameObject("~p7p"); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var trims = world.NodeTrims; var kit = CityKit.Get(); var none = new Dictionary<long, List<CityBuildings.B>>();
+                string tilesDir = Environment.GetEnvironmentVariable("P7P_TILES"); if (string.IsNullOrEmpty(tilesDir)) tilesDir = null;   // (LANES 12-25) what the player has, not what this code would build
                 Material Mat(int slot) => kit != null && kit.slots != null && slot >= 0 && slot < kit.slots.Length ? kit.slots[slot] : null;
                 // P7P_NOSES=<file>: every median row at the patched junctions, as the medians' builder reads it (P7P_PART=k/n: a share of the tiles)
                 string nf = Environment.GetEnvironmentVariable("P7P_NOSES");
@@ -195,7 +196,7 @@ namespace PSXRacing.EditorTools
                     bool on = stS.Trim() == "on"; CityMeshes.SurveyPatchOn = on; CityMeshes.OnePaveReset(); var cache = new Dictionary<long, List<Tr>>();
                     List<Tr> Tile(int tx, int tz)
                     {
-                        long key = ((long)tx << 32) ^ (uint)tz; if (cache.TryGetValue(key, out var l)) return l; l = new List<Tr>(); if (atPts.Count > 0) CityMeshes.ProvHook = AtHook; var tm = CityMeshes.Build(map, trims, none, tx, tz); CityMeshes.ProvHook = null;
+                        long key = ((long)tx << 32) ^ (uint)tz; if (cache.TryGetValue(key, out var l)) return l; l = new List<Tr>(); if (atPts.Count > 0) CityMeshes.ProvHook = AtHook; var tm = tilesDir != null ? CityTileCache.Apply(CityTileCache.Read(tilesDir, tx, tz, false)) : CityMeshes.Build(map, trims, none, tx, tz); CityMeshes.ProvHook = null;
                         if (tm != null)
                         {
                             if (tm.ground != null) for (int s = 0; s < tm.ground.subMeshCount && s < tm.groundSlots.Length; s++) Take(l, tm.ground, s, tm.origin, TexOf(Mat((int)tm.groundSlots[s])), tm.groundSlots[s] == CityMeshes.Slot.Ground ? new Color32(92, 112, 60, 255) : new Color32(150, 145, 130, 255), "ground " + tm.groundSlots[s]);

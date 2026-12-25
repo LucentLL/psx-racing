@@ -94,6 +94,7 @@ namespace PSXRacing.City
         {
             ReleaseStrips();
             if (!ThroughPaintOn || !trims.patch[n]) return false;
+            if (LineModel.SplitFanOn && SfLines(map, trims, n, origin)) return true;   // (LANES 12-25) a road that parts round its median
             // leftover item 3: a junction where a road crosses another at a skew
             // carries its main road's lines across (CrossingLines)
             if (!count && CrossingsOn && CrossingFan(trims, n)) return CrossingLines(map, trims, n, origin);
