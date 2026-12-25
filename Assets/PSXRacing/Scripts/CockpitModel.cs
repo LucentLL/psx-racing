@@ -183,6 +183,10 @@ namespace PSXRacing
         //  The parts
         // ------------------------------------------------------------------
 
+        /// <summary>The meshes keep a readable copy in the editor only, where the shot tools measure them; the player drops
+        /// it after the upload. PSX_MESH_BLIND=1 drops it in the editor too: a test then sees what the player sees.</summary>
+        public static readonly bool KeepCopy = Application.isEditor && System.Environment.GetEnvironmentVariable("PSX_MESH_BLIND") != "1";
+
         public class Part
         {
             public string name;
@@ -196,6 +200,8 @@ namespace PSXRacing
             public Vector3 planePoint, planeNormal;
             /// <summary>A glass part's vertices (model space), for framing.</summary>
             public Vector3[] points;
+            /// <summary>A glass part's triangles over <see cref="points"/> (DamageLook lays a crack on the pane).</summary>
+            public int[] tris;
             /// <summary>(cockpit-1219) The cabin for an RHD car: its modelled white labels turned back (LabelsTurned); null for other parts.</summary>
             public Mesh rhdMesh;
         }
@@ -479,11 +485,10 @@ namespace PSXRacing
                     mesh.RecalculateBounds();
                     // UV channel 0 is the UV each material's normal map uses.
                     mesh.RecalculateTangents();
-                    // Kept readable in the editor, where the shot tool measures it.
-                    mesh.UploadMeshData(!Application.isEditor);
+                    mesh.UploadMeshData(!KeepCopy);
                     var part = new Part { name = name, mesh = mesh, mats = mats };
                     if (name == "cabin") part.rhdMesh = LabelsTurned(mesh.name + "_RHD", pos, nrm, uv, col, mats, subs);
-                    if (name.StartsWith("glass_")) { FitPlane(pos, out part.planePoint, out part.planeNormal); part.points = pos; }
+                    if (name.StartsWith("glass_")) { FitPlane(pos, out part.planePoint, out part.planeNormal); part.points = pos; part.tris = ns == 1 ? subs[0] : System.Linq.Enumerable.ToArray(System.Linq.Enumerable.SelectMany(subs, x => x)); }
                     into[name] = part;
                 }
             }
@@ -612,7 +617,7 @@ namespace PSXRacing
             for (int s = 0; s < subs.Length; s++) mesh.SetTriangles(s == solid ? tri2 : subs[s], s, false);
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();
-            mesh.UploadMeshData(!Application.isEditor);
+            mesh.UploadMeshData(!KeepCopy);
             return mesh;
         }
 
