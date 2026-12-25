@@ -1705,6 +1705,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "lineease", group = LabGroup.Traffic, name = "STRAIGHT RACE LINES", when = LabWhen.NextLoad, def = () => false,
+                look = "City races: rivals and traffic no longer brake or twitch where a road's lane count changes. From the next race.",
+                env = new[] { "PSX_LINE_EASE" }, members = new[] { "City.LineEase.On" },
+            });
+            Register(new LabRow
+            {
                 id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => false,
                 look = "Two rivals level with each other keep both cars' width; where the road has no room for two, the one behind files in.",
                 env = new[] { "PSX_AI_SIDE" }, members = new[] { "AIDriver.SideBySideOn" },

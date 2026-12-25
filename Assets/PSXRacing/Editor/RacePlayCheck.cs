@@ -130,6 +130,9 @@ namespace PSXRacing.EditorTools
             AIDriver.TractionOn = all || (one && a.Contains("T"));
             AIDriver.StreetOn = street || (one && a.Contains("W"));
             AIDriver.EdgeOn = street || (one && a.Contains("E"));
+            City.LineEase.On = street || (one && a.Contains("L"));
+            // the race's line is built at its load, before the runner sets the arm again: play mode's own statics read it here
+            System.Environment.SetEnvironmentVariable("PSX_LINE_EASE", City.LineEase.On ? "1" : "0");
         }
 
         static void StartNext()
@@ -171,7 +174,7 @@ namespace PSXRacing.EditorTools
             if (current.arm != null)
             {
                 ApplyArm();
-                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}, street racers {AIDriver.StreetOn}, edge {AIDriver.EdgeOn}");
+                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}, street racers {AIDriver.StreetOn}, edge {AIDriver.EdgeOn}, line eased {City.LineEase.On}");
             }
             Seasons.Invalidate();
             string sky = HandlingPlayCheck.ApplyEnvWeather();

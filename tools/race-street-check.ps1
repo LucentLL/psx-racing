@@ -3,12 +3,13 @@
 #
 #   $env:PSX_SANDBOX = "<a free sandbox>"; powershell -NoProfile -ExecutionPolicy Bypass -File tools\race-street-check.ps1
 #   ... -Read "<folder>"     only the table again, from the folder of a run
-#   ... -Arms old,W,E,S      one switch at a time (W street racers, E the edge of the road, S side by side; street = all three)
+#   ... -Arms old,W,E,S,L    one switch at a time (W street racers, E the edge of the road, S side by side, L the race line without its jogs; street = all four)
 #   ... -Races "TryonSprint:HEAVY:1;MtMitchell:MEDIUM:4"   other races (venue:traffic:seed)
 #
 # Each race is run old then new in ONE hidden editor (tools\race-play-check.ps1 -NoWatch), a field of eight, a clear sky, the
 # planned driver error OFF (so every retirement is one nobody planned). Then the table: per race and in all, seconds the
-# rivals were held behind traffic, seconds off the gas for traffic (give; follow = with no line round the car), lifts with a free road, times every wheel was off the pavement, unplanned retirements -
+# rivals were held behind traffic, seconds off the gas for traffic (give; follow = with no line round the car),
+# lifts with a free road, times every wheel was off the pavement, unplanned retirements -
 # and what those must not be bought with: metres driven, contacts, damage.
 # Sixteen races of 240 s: about 60 to 90 minutes. The sandbox needs its scenes built. It takes the sandbox's lock.
 param([string]$Races = "LittleSwitzerland:MEDIUM:1;BlowingRock:HEAVY:2;GillespieGap:MEDIUM:3;MtMitchell:MEDIUM:4;BeechGap:LIGHT:5;UptownLoop:HEAVY:1;TryonSprint:MEDIUM:2;IndependenceSprint:HEAVY:3",
@@ -45,7 +46,7 @@ if (-not $Out) { $Out = Join-Path $proj ("race-street-" + (Get-Date -Format "MMd
 $matrix = @(foreach ($r in ($Races -split ";")) { if ($r.Trim()) { foreach ($a in ($Arms -split ",")) { "$($r.Trim()):clear:$($a.Trim())" } } }) -join ";"
 $env:PSX_RACE_NOPLAN = "1"
 $env:PSX_RACE_FIELD = "8"
-foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
+foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
 . "$PSScriptRoot\sandbox-lock.ps1"
 $stamp = Enter-SandboxLock -Project $proj -Me "airace2"
 try {
