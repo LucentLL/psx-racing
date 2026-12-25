@@ -24,7 +24,9 @@ namespace PSXRacing
     /// cells round the pixel, a 14 mm level past that, then the mean - steady under sub-pixel motion.
     /// DEFAULT OLD: the GPU cost (~0.5 ms per million sky-facing wet paint pixels, measured over the roof) is not
     /// proven inside the 0.1 ms budget for a field of wet cars. PSX_CARBEADS=1 or the LAB row: NEW.
-    /// Pushed as the global _PSXCarBeads.x (1 NEW); an unset global is the OLD look.
+    /// NO DOTS (dots-1225): a bead under 2 pixels across is the panel's mean, no longer one dark pixel (Fade, on with the
+    /// row; PSX_BEADFADE=0 or a probe's set:CarBeads.Fade:0 shows the dots again).
+    /// Pushed as the global _PSXCarBeads.x (1 NEW), z (1 NO DOTS); an unset global is the OLD look.
     /// </summary>
     public static class CarBeads
     {
@@ -36,10 +38,14 @@ namespace PSXRacing
 
         public static bool On { get => on; set { on = value; Push(); } }
 
+        static bool fade = System.Environment.GetEnvironmentVariable("PSX_BEADFADE") != "0";
+        /// <summary>A bead too small to see is not drawn as a dot (see above): part of the row, off only for a comparison.</summary>
+        public static bool Fade { get => fade; set { fade = value; Push(); } }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
 #if UNITY_EDITOR
         [UnityEditor.InitializeOnLoadMethod]
 #endif
-        public static void Push() => Shader.SetGlobalVector(Id, new Vector4(on ? 1f : 0f, 0f, 0f, 0f));
+        public static void Push() => Shader.SetGlobalVector(Id, new Vector4(on ? 1f : 0f, 0f, fade ? 1f : 0f, 0f));
     }
 }

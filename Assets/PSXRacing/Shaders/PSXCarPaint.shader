@@ -1368,13 +1368,17 @@ Shader "PSX/CarPaint"
                         float ext0 = max(extB.x, extB.y);
                         float w1 = smoothstep(0.65, 0.85, ext0) * (1.0 - oneB);
                         float wAvg = oneB > 0.5 ? smoothstep(0.7, 2.0, pxLen / CB_CELL) : smoothstep(1.10, 1.70, ext0);
+                        // (dots-1225, NO DOTS in PSXCarBeads.cginc) a bead too small to see: its rim is the mean on every paint,
+                        // its spark and mirror on light paint as well (dark paint keeps them)
+                        float lightB = smoothstep(CB_LIGHT_LO, CB_LIGHT_HI, dot(tex.rgb, float3(0.30, 0.59, 0.11))) * (1.0 - oneB);
+                        float2 seeB = float2(1.0, lightB) * (step(0.5, _PSXCarBeads.z) * (1.0 - oneB));
                         float2 bd0 = float2(0.0, 0.0), bd1 = float2(0.0, 0.0);
                         float4 sp0 = float4(0.0, 0.0, 0.0, 0.0), sp1 = float4(0.0, 0.0, 0.0, 0.0);
                         float4 best0 = float4(0.0, 0.0, 0.0, 0.0), best1 = float4(0.0, 0.0, 0.0, 0.0);
                         if (w1 < 0.999 && wAvg < 0.999)
-                            CBLevel(qb, CB_CELL, 1.7, densB, dryB, 1.0, oneB, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, bd0, sp0, best0);
+                            CBLevel(qb, CB_CELL, 1.7, densB, dryB, 1.0, oneB, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, seeB, bd0, sp0, best0);
                         if (w1 > 0.001 && wAvg < 0.999)
-                            CBLevel(qb, CB_CELL * 2.0, 5.3, densB, dryB, 0.0, 0.0, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, bd1, sp1, best1);
+                            CBLevel(qb, CB_CELL * 2.0, 5.3, densB, dryB, 0.0, 0.0, Jinv, pxLen, sS.xy, sL.xy, sH.xy, sK.xy, seeB, bd1, sp1, best1);
                         float2 bdR = lerp(bd0, bd1, w1) * keepB;   // (an energy: a splat may hold over a pixel's worth)
                         float2 bdB = saturate(bdR);
                         float4 spB = lerp(sp0, sp1, w1) * keepB;
@@ -1403,27 +1407,28 @@ Shader "PSX/CarPaint"
                         // goes on top; past 1.7 cells the cells' mean (the same light per square metre)
                         float rMean = CB_CELL * 0.5 * (CD2_RS_MIN + CD2_RS_MAX);
                         float areaB = saturate(densB * (1.0 - cd2Wipe)) * whereB * 0.75 * 3.14159 * rMean * rMean / (CB_CELL * CB_CELL);
+                        // (dots-1225) the share of that mean the beads left out above owe the panel: x rims, y the rest
+                        float2 oweB = seeB * (1.0 - smoothstep(CB_SEE_LO, CB_SEE_HI, rMean / pxLen));
                         float3 colNew = col;
                         float3 mirB = colIn * (1.0 - FB) + envB * FB;
                         colNew = lerp(colNew, max(colNew, mirB), covB * resB);
-                        colNew += envB * (CB_AVG_REFL * bdR.x * (1.0 - resB));
+                        colNew += envB * (CB_AVG_REFL * (bdR.x * (1.0 - resB) + areaB * oweB.y));
                         colNew = lerp(colNew, col + envB * (CB_AVG_REFL * areaB), wAvg);
                         // THE RIM, on light paint (a spark cannot read on white): the steep dome mirrors the dark street and
                         // traps the light it lets in; dark and saturated paint keep the never-darker look (the first round's).
                         // Laid on the PICTURE, after the shoulder and the coat's dry floor below: a white car sits on the
                         // shoulder, where a darker radiance barely moves the picture, and the floor (the coat never under
                         // the bare paint) would lift it back - the rim is the water's, not the coat's
-                        float lightB = smoothstep(CB_LIGHT_LO, CB_LIGHT_HI, dot(tex.rgb, float3(0.30, 0.59, 0.11))) * (1.0 - oneB);
                         // THE SPARKS: each bead's, through the tent (steady under motion), or their mean
                         float3 spark = sunI * (sS.z * spB.x) + lampI * (sL.z * spB.y) + headI * (sH.z * spB.z) + skyI * (sK.z * spB.w);
                         float areaS = areaB * CB_SPARK * CB_SPARK, areaK = areaB * CB_SPARK_SKY * CB_SPARK_SKY;
                         float3 sparkAvg = (sunI * sS.z + lampI * sL.z + headI * sH.z) * areaS + skyI * (sK.z * areaK);
-                        spark = lerp(spark, sparkAvg, wAvg);
+                        spark = lerp(spark + sparkAvg * oweB.y, sparkAvg, wAvg);
                         colNew += spark;
                         // the glass keeps its own beads (the block above)
                         col = lerp(colNew, col, glass);
                         cbSpark = spark * (1.0 - glass);
-                        cbRim = saturate(CB_RING * lightB * lerp(bdB.y, areaB * CB_RING_MEAN, wAvg)) * (1.0 - glass);
+                        cbRim = saturate(CB_RING * lightB * lerp(saturate(bdB.y + areaB * CB_RING_MEAN * oweB.x), areaB * CB_RING_MEAN, wAvg)) * (1.0 - glass);
                         cbDbg = float3(lerp(bdB.x, areaB, wAvg) * (1.0 - glass), dot(cbSpark, float3(0.30, 0.59, 0.11)), skyK);
                         }
                     }
