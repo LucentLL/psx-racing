@@ -2508,6 +2508,7 @@ namespace PSXRacing
             UpdateGearbox(dt);
             SuspensionAndLoads(dt);
             TireForces(dt);               // recomputes slip for the force integration
+            if (gridEven) GridEvenShow(dt);   // (the first moments after an even start: CarController.Launch)
             ApplyLateralStabilizer();
             ApplyYawLayer(dt);
             AeroForces();

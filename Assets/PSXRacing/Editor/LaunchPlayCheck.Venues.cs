@@ -24,7 +24,8 @@ namespace PSXRacing.EditorTools
     ///   PSX_LAUNCH_VENUES=id,id,...   PSX_LAUNCH_WAYS=career,quick (both, if not given)
     ///   for a city venue as RaceStartCheck: PSX_PROFILE=PC PSX_TILECACHE=1 PSX_TILECACHE_DIR=a bake's folder  PSX_RACESTART_HEIGHTS=its heights
     ///   Unity -batchmode -nographics -projectPath P -executeMethod PSXRacing.EditorTools.LaunchPlayCheck.Run   (no -quit)
-    /// -> PSXRacing_launch_play_check.txt, one line a race: ok, FAIL or "by design" (a venue that keeps the old start on purpose).
+    /// -> PSXRacing_launch_play_check.txt, one line a race: ok or FAIL. Where the grid has no room for a jump (most deck runs:
+    /// LaunchGrid.Even) the career's race is run once more with the row OFF, the same field: he must leave as he does there.
     /// Whether the pedals live is left to the game: the LAB row's default and LaunchGrid.LiveStart. Only the one thing a tool's run cannot
     /// be, a run that is no batch run, is taken out (<see cref="LaunchVenueRunner.AsInTheGame"/>). Do not set PSX_LAUNCHREVS.
     /// </summary>
@@ -130,6 +131,11 @@ namespace PSXRacing.EditorTools
         Keyboard kb;
         bool noCard;
         readonly List<string> said = new List<string>();   // this race's own lines of the log
+        bool rowOff;                                       // this race is the old start's, to compare
+        int seed;
+        CarController me; float touchedAt = -1f, goAt = -1f; string touchedWhat = "";
+        /// <summary>How far the player was after GO, tick by tick, and the air to the car ahead.</summary>
+        sealed class Curve { public readonly List<float> d = new List<float>(); public float air0 = -1f, airLeast = 99f, touch = -1f; public string what = ""; }
         int thrown; readonly List<string> thrownList = new List<string>();
         Action govern;
 
@@ -137,7 +143,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>Both gates ask "On, and not a tool's batch run". On is what the row (its default, or whatever a load writes) says, and
         /// that alone is passed on.</summary>
-        static void AsInTheGame() { LaunchGrid.ForTools = LaunchGrid.On; RaceFlow.ForTools = RaceFlow.On; }
+        void AsInTheGame() { LaunchGrid.ForTools = LaunchGrid.On && !rowOff; RaceFlow.ForTools = RaceFlow.On; }
 
         void Update() => AsInTheGame();
 
@@ -145,11 +151,17 @@ namespace PSXRacing.EditorTools
         {
             noCard = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
             Application.logMessageReceived += Heard;
+            CollisionResponder.HitReported += Hit;
             if (noCard) UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += Blind;
             var g = typeof(SunShadows).GetMethod("Govern", BindingFlags.NonPublic | BindingFlags.Static);
             if (g != null) govern = (Action)Delegate.CreateDelegate(typeof(Action), g, false);
         }
-        void OnDisable() { Application.logMessageReceived -= Heard; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= Blind; }
+        void Hit(CollisionResponder who, float speed, bool hard, string what)
+        {
+            if (goAt < 0f || me == null || touchedAt >= 0f || speed < 0.3f || who.GetComponentInParent<CarController>() != me) return;
+            touchedAt = Time.time - goAt; touchedWhat = $"{what}, {speed:0.0} m/s";
+        }
+        void OnDisable() { CollisionResponder.HitReported -= Hit; Application.logMessageReceived -= Heard; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= Blind; }
         static void Blind(UnityEngine.Rendering.ScriptableRenderContext ctx, List<Camera> cams) { foreach (var c in cams) if (c != null) c.cullingMask = 0; }
 
         void Heard(string what, string stack, LogType type)
@@ -193,9 +205,11 @@ namespace PSXRacing.EditorTools
             foreach (var id in LaunchPlayCheck.venues)
                 foreach (var way in LaunchPlayCheck.ways)
                 {
+                    seed = 4 + races; oldWay = null;
+                    if (way == "career" && TrackCatalog.TryIndexOf(id, out int v) && LaunchRows.OldRows(TrackCatalog.At(v)))
+                    { rowOff = true; yield return One(id, way); rowOff = false; }
                     yield return One(id, way);
                     LaunchPlayCheck.SoFar(++races);
-                    if (TrackCatalog.TryIndexOf(id, out int v) && LaunchRows.OldStart(TrackCatalog.At(v))) break;   // said once
                 }
             foreach (var t in thrownList) LaunchPlayCheck.Line("  thrown: " + t);
             if (thrown > thrownList.Count) LaunchPlayCheck.Line("  thrown: " + thrown + " in all");
@@ -211,19 +225,15 @@ namespace PSXRacing.EditorTools
             foreach (var s in said) LaunchPlayCheck.Line("              " + s);
         }
 
+        Curve oldWay;   // the same race with the row OFF, if it was run
+
         /// <summary>One race from its page to 60 ft.</summary>
         IEnumerator One(string id, string way)
         {
-            string what = id + ", " + way + " race";
+            string what = id + ", " + way + " race" + (rowOff ? ", row OFF" : "");
             said.Clear();
             if (!TrackCatalog.TryIndexOf(id, out int venue)) { Bad(what, "there is no such venue"); yield break; }
             var def = TrackCatalog.At(venue);
-            if (LaunchRows.OldStart(def))
-            {
-                Say("by design", id, "the old start, pedals dead until GO: " + (def.deckLeg == DeckRun.Down
-                    ? "it starts on the deck's roof, in rows of 5.6 m with a wall behind them" : "its street has no room for the wide rows (a crosswalk, a corner or a junction behind the line)"));
-                yield break;
-            }
             if (!TrackCatalog.Offered(venue)) { Bad(what, "this build does not offer it"); yield break; }
             if (!TrackCatalog.SceneShipped(TrackCatalog.SceneIndex(venue))) { Bad(what, "its scene is not here: Assets/PSXRacing/Scenes/" + TrackCatalog.SceneIdOf(venue) + ".unity"); yield break; }
             if (noCard && def.city) { var nd = GetComponent<LaunchPlayCheckRunner.NoDraw>(); if (nd != null) Destroy(nd); }
@@ -236,6 +246,8 @@ namespace PSXRacing.EditorTools
             if (quick) { ArcadeFrontEnd.PendingPage = "course:" + id + ":race"; ArcadeMode.Enter(); }
             else { ArcadeMode.Simulate(false); SceneManager.LoadScene(0); }
             for (int i = 0; i < 40; i++) yield return null;
+            AsInTheGame();
+            UnityEngine.Random.InitState(seed);   // (the same field for the race with the row OFF)
             string no = quick ? Arcade(venue) : Career(venue);
             if (no != null) { Bad(what, no); yield break; }
 
@@ -249,12 +261,13 @@ namespace PSXRacing.EditorTools
                 if (rm == null || rm.playerCar == null) continue;
                 covered |= RaceFlow.Covering;
                 if (LaunchGrid.Staging || rm.State != RaceManager.RaceState.Countdown) break;
+                if (rowOff && !RaceFlow.Covering && RaceFlow.Active != null && RaceFlow.Active.Now == RaceFlow.Phase.Done) break;
             }
             float waited = Time.realtimeSinceStartup - asked;
             var car = rm.playerCar; var hud = FindAnyObjectByType<RaceHUD>();
             var field = new List<CarController>(); foreach (var c in rm.allCars) if (c != null && c.isActiveAndEnabled) field.Add(c);
             var why = new List<string>();
-            if (!LaunchGrid.Staging)
+            if (!LaunchGrid.Staging && !rowOff)
             {
                 bool live = LaunchGrid.LiveStart(TrackCatalog.At(RaceHandoff.TrackIndex), rm.RollingStart);
                 Bad(what, $"THE PEDALS ARE DEAD UNTIL GO ({field.Count} cars, grid after {waited:0} s; the row {(LaunchGrid.On ? "ON" : "OFF")}, this kind of start {(live ? "is live, so somebody stands too close" : "is not live")}, rolling {rm.RollingStart})");
@@ -267,12 +280,17 @@ namespace PSXRacing.EditorTools
             var grid = new List<(Vector3, Vector3)>();
             foreach (var c in field) { from[c] = c.transform.position; face[c] = c.transform.forward; grid.Add((c.transform.position, c.transform.forward)); }
             LaunchRows.Room(grid, out float room);
+            bool even = LaunchGrid.Even;
+            if (!rowOff && even != LaunchRows.OldRows(def)) why.Add(even ? "HIS REVS WIN NOTHING HERE: somebody stands too close" : "a jump on a grid without the room");
+            if (even && LaunchGrid.Mark(out _, out _)) why.Add("a green mark that wins nothing");
+            var ahead = Ahead(car, field);
             bool front = car.frontDriveShare > 0.999f, burns = car.frontDriveShare < 0.001f || front;
             float t0 = Time.time, rev0 = 0f, revMax = 0f, revOff = 1e9f, slip = 0f, heat = 0f, moved = 0f; int hint = 0; bool reverse = false; string mover = "-", hintText = "";
             while (rm != null && rm.State == RaceManager.RaceState.Countdown && Time.time - t0 < 30f)
             {
                 float t = Time.time - t0;
-                if (t < 0.5f) { Keys(); rev0 = car.currentRPM; }
+                if (rowOff) Keys(Key.W);   // (dead until GO: he may lean on the gas)
+                else if (t < 0.5f) { Keys(); rev0 = car.currentRPM; }
                 else if (t < 1.7f) { Keys(Key.W); revMax = Mathf.Max(revMax, car.currentRPM); }
                 else if (t < 2.4f) { Keys(); revOff = car.currentRPM; }
                 else if (t < 4.6f && burns) { if (front) Keys(Key.W, Key.Space); else Keys(Key.W, Key.S); slip = Mathf.Max(slip, car.GridSlip); heat = Mathf.Max(heat, car.TireHeat); }
@@ -287,8 +305,9 @@ namespace PSXRacing.EditorTools
                 yield return null;
             }
             float go = Time.time, rpmGo = car.currentRPM, away = -1f, sixty = -1f; bool went = rm != null && rm.State == RaceManager.RaceState.Racing;
-            int left = 0;
-            while (went && Time.time - go < 7f)
+            int left = 0; var curve = new Curve { air0 = Air(car, ahead) };
+            me = car; goAt = go; touchedAt = -1f; touchedWhat = "";
+            while (went && Time.time - go < (even || rowOff ? 4f : 7f))
             {
                 Keys(Key.W);
                 yield return new WaitForFixedUpdate();
@@ -296,9 +315,19 @@ namespace PSXRacing.EditorTools
                 if (away < 0f && d > 0.1f) away = t;
                 if (sixty < 0f && d > LaunchModel.SixtyFeet) sixty = t;
                 left = 0; foreach (var c in field) if (Vector3.Distance(from[c], c.transform.position) > 1f) left++;
-                if (sixty >= 0f && left == field.Count) break;
+                curve.d.Add(d);
+                if (touchedAt < 0f) curve.airLeast = Mathf.Min(curve.airLeast, Air(car, ahead));
+                if (sixty >= 0f && left == field.Count && !even && !rowOff) break;
             }
+            curve.touch = touchedAt; curve.what = touchedWhat; goAt = -1f;
             Keys();
+            if (rowOff)
+            {
+                oldWay = curve;
+                LaunchPlayCheck.Line($"            {what}, to compare: 10 cm after {away:0.00} s, {Told(curve)}  [{(car.activeSpec != null ? car.activeSpec.name : car.name)} behind {(ahead != null && ahead.activeSpec != null ? ahead.activeSpec.name : "nobody")}]");
+                if (!went) { LaunchPlayCheck.fails++; LaunchPlayCheck.Line("  FAIL      the race with the row OFF never went live"); }
+                yield return Leave(); yield break;
+            }
 
             // ---- one line ----
             if (hint < 30) why.Add("THE HINT IS NOT ON THE SCREEN");
@@ -310,16 +339,59 @@ namespace PSXRacing.EditorTools
             if (!went) why.Add("THE RACE NEVER WENT LIVE");
             else
             {
-                if (away < 0f || away > AwayLimit || sixty < 0f || sixty > SixtyLimit) why.Add($"HE DOES NOT GET AWAY (10 cm within {AwayLimit:0.0} s, 60 ft within {SixtyLimit:0.0} s)");
+                if (away < 0f || away > AwayLimit || !even && (sixty < 0f || sixty > SixtyLimit)) why.Add($"HE DOES NOT GET AWAY (10 cm within {AwayLimit:0.0} s, 60 ft within {SixtyLimit:0.0} s)");
                 if (left < field.Count) why.Add((field.Count - left) + " cars still stand on their marks");
-                if (car.Grid != CarController.GridPhase.Off && Time.time - go > 5f) why.Add("the start never hands the car back");
+                if (car.Grid != CarController.GridPhase.Off && (even || Time.time - go > 5f)) why.Add("the start never hands the car back");
+                if (even && (hintText.Contains("BEST") || hintText.Contains("GREEN"))) why.Add("THE HINT PROMISES A BETTER START");
+            }
+            string likeOld = "";
+            if (even)
+            {
+                likeOld = "; everybody leaves alike: " + Told(curve);
+                if (oldWay != null)
+                {   // until somebody is touched, or 60 ft: from there on the warm tires count
+                    float apart = 0f; int n = Mathf.Min(curve.d.Count, oldWay.d.Count), until = 0;
+                    for (; until < n; until++)
+                    {
+                        float at = until * Time.fixedDeltaTime;
+                        if (curve.touch >= 0f && at > curve.touch || oldWay.touch >= 0f && at > oldWay.touch || oldWay.d[until] > LaunchModel.SixtyFeet) break;
+                        apart = Mathf.Max(apart, curve.d[until] - oldWay.d[until]);
+                    }
+                    likeOld += $"; ahead of the row OFF by {apart:0.00} m at most in {until * Time.fixedDeltaTime:0.0} s";
+                    if (apart > 0.35f) why.Add("HE GAINS IN THE JUMP");
+                    if (curve.touch >= 0f && (oldWay.touch < 0f || curve.touch < oldWay.touch - 0.15f)) why.Add("HE TOUCHES THE CAR AHEAD SOONER THAN WITH THE ROW OFF");
+                }
             }
             string numbers = $"hint {hint} frames (\"{hintText.Split('\n')[0]}\" and {Mathf.Max(0, hintText.Split('\n').Length - 1)} lines); gas {rev0:0} -> {revMax:0} rpm, lifted {revOff:0}; " +
                              (burns ? $"gas + {(front ? "handbrake" : "brake")}: wheels {slip:0.0} m/s on the spot, heat {heat:0.00}; " : "all wheel drive: no burnout; ") +
-                             $"most anybody crept {moved * 100f:0.0} cm ({mover}); GO at {rpmGo:0} rpm: 10 cm after {away:0.00} s, 60 ft after {sixty:0.00} s; {left} of {field.Count} away" +
+                             $"most anybody crept {moved * 100f:0.0} cm ({mover}); GO at {rpmGo:0} rpm: 10 cm after {away:0.00} s, 60 ft after {sixty:0.00} s; {left} of {field.Count} away{likeOld}" +
                              $"  [{(car.activeSpec != null ? car.activeSpec.name : car.name)}; next car in a lane {room:0.0} m; grid {waited:0} s after the button]";
             if (why.Count == 0) Say("ok", what, numbers); else Bad(what, string.Join(", ", why) + "  <-  " + numbers);
             yield return Leave();
+        }
+
+        static string Told(Curve c) => $"{At(c, 1f):0.0} m after 1 s, {At(c, 2f):0.0} after 2, {At(c, 3f):0.0} after 3; air to the car ahead {(c.air0 > 90f ? "none ahead" : $"{c.air0:0.0} m before GO, {c.airLeast:0.0} at the least")}, {(c.touch < 0f ? "touched nothing" : $"touched after {c.touch:0.0} s ({c.what})")}";
+        static float At(Curve c, float t) { int i = Mathf.RoundToInt(t / Time.fixedDeltaTime) - 1; return i >= 0 && i < c.d.Count ? c.d[i] : -1f; }
+
+        /// <summary>The next car in his own lane, or nobody.</summary>
+        static CarController Ahead(CarController car, List<CarController> field)
+        {
+            CarController best = null; float near = 99f; Vector3 f = car.transform.forward;
+            foreach (var c in field)
+            {
+                if (c == car) continue;
+                Vector3 o = c.transform.position - car.transform.position; float ahead = Vector3.Dot(o, f);
+                if (ahead > 1f && ahead < near && Mathf.Abs(Vector3.Dot(o, Vector3.Cross(Vector3.up, f))) < 1.6f) { near = ahead; best = c; }
+            }
+            return best;
+        }
+        /// <summary>From his nose to the tail of the car ahead, by their boxes; 99 with nobody there.</summary>
+        static float Air(CarController car, CarController ahead)
+        {
+            if (ahead == null) return 99f;
+            Vector3 f = car.transform.forward;
+            float End(CarController c, float way) { var b = c.GetComponent<BoxCollider>(); return Vector3.Dot(c.transform.TransformPoint(b != null ? b.center + new Vector3(0f, 0f, way * 0.5f * b.size.z) : new Vector3(0f, 0f, way * 2.3f)), f); }
+            return End(ahead, -1f) - End(car, 1f);
         }
 
         static bool Shown(RaceHUD hud, string words)
