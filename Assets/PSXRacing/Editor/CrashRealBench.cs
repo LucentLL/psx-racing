@@ -164,8 +164,11 @@ namespace PSXRacing.EditorTools
             var s = LifeSimManager.State;
             var spec = CarCatalog.All.First(x => CarModelLibrary.KeyFor(x) == "gtr_97");
             var owned = CarMarket.MakeOwnedCar(s, spec, 92, 40000f, spec.price);
-            owned.id = "crashreal#1"; owned.faults.Clear();
-            s.cars.Add(owned); s.activeCar = owned.id;
+            // (an id of its own each run: the damage files of an earlier run wait in the sandbox for the car of that name, and
+            // were booked onto this one, 12-25: it stood there with last run's nose)
+            DamageBank.DropFiles("crashreal#1");
+            owned.id = "crashreal#" + System.DateTime.Now.ToString("HHmmss"); owned.faults.Clear();
+            s.activeCar = owned.id;
             RaceHandoff.CarSpecId = spec.id; RaceHandoff.CarId = owned.id;
             applier.SwapCar();
             for (int f = 0; f < 4; f++) yield return null;
@@ -285,6 +288,7 @@ namespace PSXRacing.EditorTools
             if (whole)
             {
                 if (resp.Damage != null) DamageLedger.FoldNow(resp.Damage);
+                DamageBank.DropFiles(RaceHandoff.CarId);      // (its history goes below, and with it the guard against booking a file twice)
                 resp.Damage = null; resp.Ledger = null;
                 resp.ResetDamage();
                 car.faultAccelMult = 1f;
@@ -410,7 +414,10 @@ namespace PSXRacing.EditorTools
             Check(Rubbed(resp.Damage != null ? resp.Damage.incidents : null, false) && Rubbed(other.GetComponent<CrashTraffic>() != null ? other.GetComponent<CrashTraffic>().Incidents : null, true),
                   "scrape: both are booked as rubbed, a light panel row each, and the saloon has a groove");
             Picture("scrape_r33_2after", car.transform, FR, At, 34f, other); Picture("scrape_saloon_2after", other.transform, SL, Mid, 38f, car.gameObject);
+            yield return Stand(P + R * 0.6f - R * (box.size.x * 0.5f + sedan.colliderSize.x * 0.5f + 0.9f), F, false);
             Wide("scrape_3both");
+            Picture("scrape_r33_3close", car.transform, new Vector3(2.6f, 1.15f, 1.6f), new Vector3(0.7f, 0.55f, 0.1f), 36f, other);
+            Picture("scrape_saloon_3close", other.transform, new Vector3(-2.6f, 1.15f, 1.6f), new Vector3(-0.7f, 0.55f, 0.1f), 36f, car.gameObject);
         }
 
         /// <summary>A rubbed incident with its light panel row (and a groove).</summary>
@@ -434,7 +441,12 @@ namespace PSXRacing.EditorTools
                 Say($"  the row on the main thread: worst frame {CrashCost.Worst:0.00} ms by the clock, {CrashCost.WorstCpu:0.00} ms of its own");
                 foreach (var slow in CrashCost.Slow) Say("    over 0.5: " + slow);
                 bool r = L != null && Rubbed(L.incidents, false);
-                if (v > 10f) Check(r, "rail at speed: rubbed, with a light panel row");
+                if (v > 10f)
+                {
+                    Check(r, "rail at speed: rubbed, with a light panel row");
+                    Picture("rail_r33_2after", car.transform, FR, At, 34f, block);
+                    Picture("rail_r33_3close", car.transform, new Vector3(2.6f, 1.15f, 1.6f), new Vector3(0.7f, 0.55f, 0.1f), 36f, block);
+                }
                 else Check(L != null && !L.incidents.Any(i => i.rubbed), "rail at walking pace: no scrape row");
             }
         }

@@ -24,6 +24,8 @@ namespace PSXRacing
         public float seed;
         /// <summary>1 = one side of a squeeze (its folds run deeper); 2 = the groove of a scrape (none, bare metal all along).</summary>
         public int kind;
+        /// <summary>The colour of what it was struck by, 0x1RRGGBB; 0 = not known (a save from before 12-25).</summary>
+        public int tint;
 
         public bool Solid => depth > 0.004f;
     }
@@ -203,6 +205,16 @@ namespace PSXRacing
         public static float RubDv(float rub) => Mathf.Min(RubMax, 0.474f * Mathf.Sqrt(Mathf.Max(0f, rub)));
         /// <summary>From here it is damage; and a scrape alone is never more than the lightest band (3 m/s).</summary>
         public const float RubFrom = 1.5f, RubMax = 2.9f, RubSlip = 3f;
+
+        /// <summary>
+        /// A GRAZE (12-25, measured: two cars met at 36 mph and 7 degrees, touched for ONE step with a push of 0.15 m/s and
+        /// were apart again; nothing by push alone, and in life a door's length of paint). Two boxes part at once, two bodies
+        /// give a little and stay together some hundredths of a second: how far one went along the other in that time is what
+        /// it marks. Under 11 mph along the surface, or a hand's length, it is nothing.
+        /// </summary>
+        public const float GrazeSlip = 5f, GrazeStays = 0.06f, GrazeFrom = 0.28f, GrazeDepth = 0.009f;
+        public static float GrazePath(float slip, float seconds) => slip * (GrazeStays + seconds);
+        public static float GrazeDv(float path) => path < GrazeFrom ? 0f : Mathf.Min(RubMax, RubFrom + 0.02f + 0.35f * (path - GrazeFrom));
 
         /// <summary>A squeeze: <paramref name="sq"/> = the smaller of the two pushes (m/s of this car's mass),
         /// <paramref name="held"/> = seconds it has been held.</summary>

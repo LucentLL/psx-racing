@@ -50,7 +50,7 @@ namespace PSXRacing
             public bool on;
             public Vector3 p, d;
             public float a, b;
-            public int ix;
+            public int ix, tint;
         }
 
         static readonly Vector3[] pt = new Vector3[16];
@@ -66,7 +66,7 @@ namespace PSXRacing
 
         static Blow Patch(Collision c, Transform frame, Vector3 centre, Vector3 nL, bool narrow)
         {
-            var k = new Blow { on = true, ix = -1 };
+            var k = new Blow { on = true, ix = -1, tint = TintOf(c) };
             int n = Mathf.Min(c.contactCount, pt.Length);
             Vector3 mid = Vector3.zero;
             for (int i = 0; i < n; i++) { pt[i] = frame.InverseTransformPoint(c.GetContact(i).point) - centre; mid += pt[i]; }
@@ -91,6 +91,38 @@ namespace PSXRacing
             k.a = narrow ? 0.11f : Mathf.Max(0.24f, a + 0.06f);
             k.b = Mathf.Max(narrow ? 0.55f : 0.26f, b + 0.08f);
             return k;
+        }
+
+        /// <summary>What colour rubs off the thing that was hit: a car's paint, a rail's zinc, a tree's bark, else concrete.</summary>
+        public static int TintOf(Collision c)
+        {
+            Color t = new Color(0.62f, 0.60f, 0.56f);
+            if (c != null && c.collider != null)
+            {
+                var lights = c.rigidbody != null ? c.rigidbody.GetComponentInChildren<CarLights>() : null;
+                var def = lights != null ? lights.shellDef : null;
+                if (def != null) t = PaintOn(c.rigidbody, def);
+                else
+                {
+                    string n = c.collider.name.ToLowerInvariant();
+                    if (n.Contains("rail") || n.Contains("guard") || n.Contains("cable") || n.Contains("lamp") || n.Contains("sign")) t = new Color(0.56f, 0.58f, 0.59f);
+                    else if (n.Contains("tree") || n.Contains("trunk") || n.Contains("wood") || n.Contains("fence")) t = new Color(0.33f, 0.25f, 0.18f);
+                }
+            }
+            return 0x1000000 | (Mathf.RoundToInt(Mathf.Clamp01(t.r) * 255f) << 16) | (Mathf.RoundToInt(Mathf.Clamp01(t.g) * 255f) << 8) | Mathf.RoundToInt(Mathf.Clamp01(t.b) * 255f);
+        }
+
+        static Color PaintOn(Rigidbody car, CarModelDef def)
+        {
+            var mats = def.skinMaterials;
+            if (mats == null || mats.Length == 0) return new Color(0.55f, 0.55f, 0.55f);
+            int skin = 0;
+            foreach (var r in car.GetComponentsInChildren<MeshRenderer>())
+            {
+                int i = System.Array.IndexOf(mats, r.sharedMaterial);
+                if (i >= 0) { skin = i; break; }
+            }
+            return LifeSim.Paint.SwatchOf(def, skin);
         }
 
         /// <summary>The pulse grew: so does its dent. True when the shape changed.</summary>
@@ -131,6 +163,7 @@ namespace PSXRacing
             var o = l[k.ix];
             bool more = depth > o.depth + 0.004f;
             if (more) o.depth = depth;
+            if (o.tint == 0) o.tint = k.tint;
             if (k.a > o.a + 0.02f) { o.a = k.a; more = true; }
             if (k.b > o.b + 0.02f) { o.b = k.b; more = true; }
             if (reach > o.reach) o.reach = reach;
@@ -166,7 +199,7 @@ namespace PSXRacing
                 float u0 = Vector3.Dot(k.p, U);
                 if (Mathf.Max(hi - u0, u0 - lo) < k.a + 0.12f || l.Count >= DentsPerIncident) return false;      // still where it first touched
                 l.Add(new Dent { p = k.p, d = D, a = 0.06f, b = Mathf.Min(k.b, 0.30f), depth = Mathf.Min(0.034f, 0.016f + 0.0018f * inc.dv), reach = 0.13f,
-                                 kind = Groove, seed = (inc.hitId * 17 & 0xffff) / 4096f });
+                                 kind = Groove, tint = k.tint, seed = (inc.hitId * 17 & 0xffff) / 4096f });
                 at = l.Count - 1;
             }
             var g = l[at];
@@ -203,7 +236,8 @@ namespace PSXRacing
                 // rubbing: where it first touched, how much so far, and the incident it is booked in
                 public Blow first;
                 public Vector3 nL;
-                public float rub, dv;
+                public float rub, dv, path, born;
+                public Vector3 slide;      // the way the other thing goes along this body, body frame, unit
                 public Incident inc;
                 public bool over;
             }
@@ -248,6 +282,11 @@ namespace PSXRacing
                     var f0 = book.BookFrame(out Vector3 c0);
                     t = new Touch { id = id, nL = f0.InverseTransformDirection(n0), what = c.collider != null ? c.collider.name : "?" };
                     t.first = Read(c, f0, c0, t.nL, false);
+                    t.born = now;
+                    // (the thing came against the push it gives: that settles which way the measured speed counts)
+                    Vector3 rel = c.relativeVelocity;
+                    if (Vector3.Dot(rel, n0) < 0f) rel = -rel;
+                    t.slide = f0.InverseTransformDirection(rel - n0 * Vector3.Dot(rel, n0)).normalized;
                     touches.Add(t);
                 }
                 t.j = t.j * Mathf.Exp(-(now - t.t) / Memory) + jj;
@@ -289,7 +328,9 @@ namespace PSXRacing
                 float slip = (v - t.n * Vector3.Dot(v, t.n)).magnitude;
                 if (slip < DentRules.RubSlip) return;
                 t.rub += jj / m * slip;
-                float dv = DentRules.RubDv(t.rub);
+                // a push that is only just there leaves its mark by the way it goes, a hard one by its work
+                if (slip >= DentRules.GrazeSlip && Mathf.Abs(t.nL.y) < 0.5f) t.path = Mathf.Max(t.path, DentRules.GrazePath(slip, now - t.born));
+                float dv = Mathf.Max(DentRules.RubDv(t.rub), DentRules.GrazeDv(t.path));
                 if (dv < DentRules.RubFrom) return;
                 if (t.inc == null || now - t.inc.tLast > DamageModel.MergeSeconds)
                 {
@@ -312,7 +353,38 @@ namespace PSXRacing
                 }
                 var frame = book.BookFrame(out Vector3 centre);
                 grew |= Drag(c, frame, centre, book.BookShell.half, t.inc, t.first);
+                if (t.path >= DentRules.GrazeFrom) grew |= Along(t, book.BookShell.half);
                 if (grew) book.BookShape();
+            }
+
+            /// <summary>A graze's groove: from where the two met, along the way the other one went, as far as it got.</summary>
+            static bool Along(Touch t, Vector3 half)
+            {
+                if (!t.first.on || t.inc.dents == null && t.inc.band <= 0) return false;
+                Vector3 n = t.nL;
+                Vector3 D = Mathf.Abs(n.x) * half.z > Mathf.Abs(n.z) * half.x ? new Vector3(Mathf.Sign(n.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(n.z));
+                Vector3 U = Vector3.Cross(Vector3.up, D);
+                float way = Vector3.Dot(t.slide, U);
+                if (Mathf.Abs(way) < 0.3f) return false;
+                if (t.inc.dents == null) t.inc.dents = new List<Dent>(2);
+                var l = t.inc.dents;
+                float end = Mathf.Abs(U.x) * half.x + Mathf.Abs(U.z) * half.z - 0.08f, from = Mathf.Clamp(Vector3.Dot(t.first.p, U), -end, end);
+                float to = Mathf.Clamp(from + Mathf.Sign(way) * t.path, -end, end);
+                float a0 = Mathf.Min(from, to) - 0.05f, a1 = Mathf.Max(from, to) + 0.05f;
+                int at = l.FindIndex(e => e.kind == Groove);
+                if (at >= 0)
+                {
+                    float m0 = Vector3.Dot(l[at].p, U);
+                    a0 = Mathf.Min(a0, m0 - l[at].a); a1 = Mathf.Max(a1, m0 + l[at].a);
+                    if (a1 - a0 < 2f * l[at].a + 0.16f) return false;
+                }
+                else if (l.Count >= DentsPerIncident || a1 - a0 < 0.2f) return false;
+                var g = at >= 0 ? l[at] : new Dent { p = t.first.p, d = D, b = 0.12f, depth = DentRules.GrazeDepth, reach = 0.13f, kind = Groove, tint = t.first.tint, seed = (t.inc.hitId * 17 & 0xffff) / 4096f };
+                g.p += U * ((a0 + a1) * 0.5f - Vector3.Dot(g.p, U));
+                g.a = (a1 - a0) * 0.5f;
+                if (at >= 0) l[at] = g; else l.Add(g);
+                if (Application.isPlaying) LastBlow = Time.time;
+                return true;
             }
 
             void Squeeze(Touch t, Touch o, float now, ICrashBook book, Transform frame)

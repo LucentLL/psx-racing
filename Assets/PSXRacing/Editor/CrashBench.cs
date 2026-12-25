@@ -367,7 +367,8 @@ namespace PSXRacing.EditorTools
             var s = LifeSimManager.State;
             var spec = CarCatalog.All.FirstOrDefault(x => CarModelLibrary.KeyFor(x) == "gtr_97");
             var owned = CarMarket.MakeOwnedCar(s, spec, 80, 40000f, spec.price);
-            owned.id = "crashbench#1"; owned.faults.Clear();
+            DamageBank.DropFiles("crashbench#1");
+            owned.id = "crashbench#" + System.DateTime.Now.ToString("HHmmss"); owned.faults.Clear();   // (not the car an earlier run's damage files wait for)
             s.cars.Add(owned); s.activeCar = owned.id;
             RaceHandoff.CarSpecId = spec.id; RaceHandoff.CarId = owned.id;
             applier.SwapCar();

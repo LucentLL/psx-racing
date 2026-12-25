@@ -244,7 +244,12 @@ namespace PSXRacing
             if (leaving != 0 && ready)
             {
                 var body = filter.GetComponentInParent<Rigidbody>();
-                foreach (var p in parts) if ((leaving & p.bit) != 0) CrashDebris.Throw(p.part, body, filter.transform);
+                foreach (var p in parts)
+                    if ((leaving & p.bit) != 0)
+                    {
+                        CrashDebris.Throw(p.part, body, filter.transform);
+                        p.hinge.gameObject.SetActive(p.hold != Hold.Gone);
+                    }
                 leaving = 0;
             }
             return ready;
@@ -257,7 +262,8 @@ namespace PSXRacing
 
         void TakePlates(Part p)
         {
-            p.hinge.gameObject.SetActive(p.hold != Hold.Gone);
+            // (one on its way off stays till it is thrown: switched off, its bent shape would never be put on, and it never thrown)
+            p.hinge.gameObject.SetActive(p.hold != Hold.Gone || (leaving & p.bit) != 0);
             if ((p.bit & (BumperF | BumperR | Trunk)) == 0) return;
             if (p.hold == Hold.Tight) { GiveBackPlates(p.bit); return; }
             foreach (var q in plates) if (q.bit == p.bit) return;

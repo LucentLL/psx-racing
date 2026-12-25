@@ -109,4 +109,32 @@ namespace PSXRacing
             }
         }
     }
+
+    /// <summary>THE FIRST CRASH COSTS NO MORE THAN THE SECOND: where the code is compiled as it is first used (the editor, a
+    /// Mono build), that happens beside the loading screen and not at the first blow. Nothing to do in an IL2CPP build.</summary>
+    static class CrashWarm
+    {
+        static bool done;
+        public static void Once()
+        {
+            if (done) return;
+            done = true;
+#if ENABLE_MONO
+            CrashWorker.Do(() =>
+            {
+                const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public |
+                                                           System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+                void Ready(System.Type t)
+                {
+                    foreach (var m in t.GetMethods(all))
+                        if (!m.IsAbstract && !m.ContainsGenericParameters)
+                            try { System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle); } catch (System.Exception) { }
+                    foreach (var n in t.GetNestedTypes(all)) if (!n.ContainsGenericParameters) Ready(n);
+                }
+                foreach (var t in new[] { typeof(CrashShape), typeof(CrashTraffic), typeof(CrashContact), typeof(CrashBody), typeof(CrashWork), typeof(DentField), typeof(DentRules),
+                                          typeof(CrashDebris), typeof(CrashCost), typeof(CarParts), typeof(DamageLedger), typeof(DamageModel), typeof(DamageLook) }) Ready(t);
+            });
+#endif
+        }
+    }
 }

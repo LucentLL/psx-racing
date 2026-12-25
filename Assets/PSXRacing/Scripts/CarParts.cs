@@ -526,7 +526,7 @@ namespace PSXRacing
             bool shown = openMesh == null || pdef.IsOpenBody(filter.sharedMesh);
             foreach (var p in parts)
             {
-                bool draw = shown && p.hold != Hold.Gone;
+                bool draw = shown && (p.hold != Hold.Gone || (leaving & p.bit) != 0);
                 if (p.r != null) p.r.enabled = draw;
                 if (p.cover != null) p.cover.enabled = draw;
             }

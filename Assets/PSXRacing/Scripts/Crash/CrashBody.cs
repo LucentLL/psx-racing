@@ -98,6 +98,7 @@ namespace PSXRacing
         public static void Warm(CarModelDef def)
         {
             if (!CrashShape.On || def == null || def.bodyMesh == null || !Application.isPlaying) return;
+            CrashWarm.Once();
             if (CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), false) == null) return;
             void Body(Mesh m, Mesh whole) { if (m != null) CrashSource.Of(m, CarCovers.For(def, m), false, whole); }
             Body(def.lampsUpMesh, null);
@@ -280,7 +281,28 @@ namespace PSXRacing
             sent = want.ToArray();
             doneSig = wantSig;
             Riders();
+            work.wheels = WheelsOf(def, toBox);
             job = 1;
+        }
+
+        /// <summary>The four wheels where the model was drawn round them, in the box frame (a car fitted to its spec carries
+        /// them along).</summary>
+        static CrashWork.Wheel[] WheelsOf(CarModelDef def, Matrix4x4 toBox)
+        {
+            if (def == null || def.wheelRadius <= 0f) return System.Array.Empty<CrashWork.Wheel>();
+            var w = new CrashWork.Wheel[4];
+            var back = Quaternion.Inverse(Quaternion.Euler(0f, def.bodyYaw, 0f));
+            float wide = def.wheelMesh != null ? def.wheelMesh.bounds.extents.x * def.wheelMeshScale : 0.1f;
+            for (int i = 0; i < 4; i++)
+            {
+                bool rear = i > 1;
+                float t = (rear && def.trackRear > 0f ? def.trackRear : def.trackWidth) * 0.5f;
+                Vector3 hub = new Vector3(i % 2 == 0 ? -t : t, def.wheelRadius - def.bodyYOffset, (rear ? -0.5f : 0.5f) * def.wheelbase - def.bodyZOffset);
+                w[i].c = toBox.MultiplyPoint3x4(back * hub);
+                w[i].r = rear && def.tyreRadiusRear > 0f ? Mathf.Max(def.wheelRadius, def.tyreRadiusRear * def.wheelMeshScale) : def.wheelRadius;
+                w[i].half = Mathf.Clamp(rear && def.tyreWidthRear > 0f ? def.tyreWidthRear * 0.5f : wide, 0.07f, 0.18f);
+            }
+            return w;
         }
 
         void Finish(bool all)
@@ -417,12 +439,27 @@ namespace PSXRacing
             Mark(1f);
         }
 
+        static readonly int RubId = Shader.PropertyToID("_PSXDentRub");
+        /// <summary>The paint or dust the scuffs took from what was hit: of a scrape first, else of the deepest dent.</summary>
+        static Color RubOf(List<Dent> l)
+        {
+            int c = 0; float best = -1f;
+            foreach (var d in l)
+            {
+                if (d.tint == 0) continue;
+                float v = d.depth + (d.kind == CrashShape.Groove ? 1f : 0f);
+                if (v > best) { best = v; c = d.tint; }
+            }
+            return c == 0 ? Color.clear : new Color(((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f, 1f);
+        }
+
         void Mark(float on)
         {
             if (rend == null) return;
             if (block == null) block = new MaterialPropertyBlock();
             rend.GetPropertyBlock(block);
             block.SetFloat(DentOnId, on);
+            block.SetColor(RubId, RubOf(want));
             rend.SetPropertyBlock(block);
             DamageLook.BlockVersion++;
         }

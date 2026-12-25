@@ -405,6 +405,41 @@ namespace PSXRacing
         /// <summary>The blows as last worked out, each with the place where it met the skin (CarParts asks how far a mount moved).</summary>
         public DentField[] fields = Array.Empty<DentField>();
 
+        /// <summary>A wheel where the model has it, box frame: hub, tyre radius, half its width.</summary>
+        public struct Wheel { public Vector3 c; public float r, half; }
+        public Wheel[] wheels = Array.Empty<Wheel>();
+
+        /// <summary>
+        /// THE WHEELS STOP THE METAL (coordinator, 12-25: a car crushed from the side had its wheels standing out of the doors).
+        /// Tyre, hub and suspension are the hardest thing in a car's side: the skin over a tyre goes in no further than the
+        /// tyre's face, the arch round it a little, and a tyre's width and a bit away the door gives as before. What a nose's
+        /// crush pushes back into a wheel piles up in front of its tread.
+        /// </summary>
+        static Vector3 Hold(Wheel[] W, Vector3 x, Vector3 m)
+        {
+            for (int i = 0; i < W.Length; i++)
+            {
+                var w = W[i];
+                if (x.x * w.c.x <= 0f) continue;
+                float s = Mathf.Sign(x.x), cx = Mathf.Abs(w.c.x), inner = cx - w.half, outer = cx + w.half, ax = x.x * s;
+                if (ax < inner) continue;
+                float r0 = Mathf.Sqrt((x.y - w.c.y) * (x.y - w.c.y) + (x.z - w.c.z) * (x.z - w.c.z));
+                if (r0 > 2.3f * w.r) continue;
+                Vector3 q = x + m;
+                float far = Mathf.Clamp01((r0 / w.r - 1.10f) / 1.20f);
+                float least = Mathf.Min(ax, outer + 0.012f) - 0.62f * far * far * (3f - 2f * far);
+                if (q.x * s < least) q.x = s * least;
+                float tread = 1.05f * w.r, qy = q.y - w.c.y, qz = q.z - w.c.z, r1 = Mathf.Sqrt(qy * qy + qz * qz);
+                if (q.x * s < outer + 0.08f && r0 >= tread && r1 < tread && r1 > 1e-4f)
+                {
+                    q.y = w.c.y + qy * (tread / r1);
+                    q.z = w.c.z + qz * (tread / r1);
+                }
+                m = q - x;
+            }
+            return m;
+        }
+
         /// <param name="whole">The closed body, when <paramref name="s"/> is only a piece of it: a blow starts at the car's
         /// skin, not at the panel's, so both sides of a cut bend alike.</param>
         public void Run(CrashSource s, Matrix4x4 toBox, Dent[] dents, CrashSource whole = null)
@@ -476,6 +511,7 @@ namespace PSXRacing
                 {
                     Vector3 n = toBox.MultiplyVector(s.wskin[i]).normalized, own = toBox.MultiplyVector(s.wnrm[i]).normalized;
                     for (int k = 0; k < F.Length; k++) F[k].Push(X[i], n, own, s.calm[i], ref m, ref w);
+                    if (wheels.Length > 0 && m != Vector3.zero) m = Hold(wheels, X[i], m);
                 }
                 float len = m.sqrMagnitude;
                 wear[i] = w;
