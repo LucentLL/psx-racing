@@ -254,7 +254,7 @@ namespace PSXRacing
         /// <summary>What an Uptown lantern throws, against a cobra-head: CityWorld gives every wall lamp the 0.32 of a plant's wall pack, and
         /// a row of those on every other pier made a sidewalk brighter by night than by day. (Here and not in Scripts/City: a changed
         /// source in that folder makes every baked tile stale.)</summary>
-        const float LanternGain = 0.10f;
+        const float LanternGain = 0.045f;
         /// <summary>Uptown as PSX/Lit's stone bases know it: 1250 m round (-2400, 4650).</summary>
         static bool InUptown(Vector3 at) => (new Vector2(at.x, at.z) - new Vector2(-2400f, 4650f)).sqrMagnitude < 1562500f;
         /// <summary>(lightlook) every lamp of this set in one colour (sRGB; the

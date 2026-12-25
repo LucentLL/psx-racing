@@ -492,7 +492,7 @@ namespace PSXRacing.EditorTools
                     if (Env("RELIEF", "") != "") Shader.SetGlobalFloat("_PSXHDFrame", Env("RELIEF", "") == "1" ? 1f : 0f);   // (street5-1225's cure of the mirrored relief, where the shader has it)
                     if (mass != null) Shader.SetGlobalTexture("_UptownMass", noMirror ? Texture2D.blackTexture : mass);   // (no box in it: every pane keeps its own look)
                 }
-                // PSX_UP_PASSES = "spots@hours@states;.." one after the other in one start; a state "nomirror" = new without the traced neighbors in the panes, "rooms" = new with a ceiling line in the lit offices, "keep" = new light and glass over today's wall art, "all" = the new art on every wall, "sun" and "albedo" = the light taken apart (PSX/Lit _PSXIdMask 5 and 6)
+                // PSX_UP_PASSES = "spots@hours@states;.." one after the other in one start; a state "off" = the new tiles with the LAB row off, "nomirror" = new without the traced neighbors in the panes, "rooms" = new with a ceiling line in the lit offices, "keep" = new light and glass over today's wall art, "all" = the new art on every wall, "sun" and "albedo" = the light taken apart (PSX/Lit _PSXIdMask 5 and 6)
                 string passes = Env("PASSES", ""); if (passes.Length == 0) passes = Env("SPOTS", "") + "@" + Env("HOURS", "noon,night") + "@" + Env("STATES", "new,old"); string stoodUp = "";
                 foreach (var (pass, state) in passes.Split(';').SelectMany(x => { var q = x.Split('@'); return q[2].Split(',').Select(st => (q, st)); }))
                 {
@@ -511,7 +511,7 @@ namespace PSXRacing.EditorTools
                         var tm = CityTileCache.Apply(d); if (fresh) { Doors(tm); Faces(tm); } world.StandFile(x, z, tm); stood++;
                     }
                     stoodUp = folder; if (fresh && again) { doors.Sort((a, b) => (new Vector2(a.c.x, a.c.z) - mid).sqrMagnitude.CompareTo((new Vector2(b.c.x, b.c.z) - mid).sqrMagnitude)); Say($"{doors.Count} dock doors in these tiles"); }
-                    Physics.SyncTransforms(); UptownFacades.Look = fresh && state != "outoff"; UptownFacades.Sync(); Say($"{state}: {stood} tiles stood up from {folder}");
+                    Physics.SyncTransforms(); UptownFacades.Look = fresh && !state.EndsWith("off"); UptownFacades.Sync(); Say($"{state}: {stood} tiles stood up from {folder}");
                     if (fresh && stand.Count == 0 && places.Any(x => x.id.StartsWith("wall")))
                         foreach (var kv in faces.OrderBy(k => k.Key))
                         {
@@ -585,7 +585,7 @@ namespace PSXRacing.EditorTools
                             {
                                 string cost = UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees"); System.Threading.Thread.Sleep(7000);
                                 if (Held()) cost = "VOID (his game started in these seconds) " + cost; else File.WriteAllText(Path.Combine(dir, $"cost_{s.id}_{h}_{state}_{tag}.txt"), cost);
-                                log.Append(cost); UptownFacades.Look = fresh && state != "outoff"; UptownFacades.Sync(); Save();
+                                log.Append(cost); UptownFacades.Look = fresh && !state.EndsWith("off"); UptownFacades.Sync(); Save();
                             }
                         }
                         Say(string.Format(I, "{0} {1}: eye ({2:0.0}, {3:0.0}, {4:0.0})", s.id, state, eye.x, eye.y, eye.z));
