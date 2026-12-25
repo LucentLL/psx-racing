@@ -12,7 +12,9 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder();
             failures = 0;
             Guard(nameof(TestPaintMix), TestPaintMix);
+            bool menu = HomeMenu.On; HomeMenu.On = false;   // as RunAll has it: this one books from the house, the old path
             Guard(nameof(TestPaintShop), TestPaintShop);
+            HomeMenu.On = menu;
             Guard(nameof(TestPaintPreview), TestPaintPreview);
             Line(failures == 0 ? "PAINT MIX SELF-TEST OK" : "PAINT MIX SELF-TEST FAILED (" + failures + ")");
             text = log.ToString();
@@ -45,6 +47,7 @@ namespace PSXRacing.EditorTools
                 car.paint = 45f; car.dirt = 0.9f;
                 var def = Paint.DefFor(spec);
                 int worn = Paint.SkinFor(car, spec, def), mix = PaintMix.FromSliders(268f, 62f, 38f), other = (worn + 1) % def.SkinCount;
+                PlateLamps.PlateOf(car);   // the first look at any car, on any page, writes its number into the save: not this page's doing
                 string before = JsonUtility.ToJson(car);
                 var v = go.AddComponent<CarViewer>();
                 float Shown(int skin, out Vector4 dents, out float lamps) { v.ShowOwned(Paint.Previewed(car, spec, skin), spec, skin); dents = DvVec(v.BodyRenderer, DamageLook.AId); lamps = DvVec(v.BodyRenderer, DamageLook.LampOutId).x; return Shine(v.BodyRenderer); }
