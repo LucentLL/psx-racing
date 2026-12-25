@@ -7,10 +7,10 @@ WHY A GRADE. The city tints every wall and roof by its vertex color OVER the mea
 facade_atlas.py: column 7 is a neutral grey of 0.5 linear, so a building's ground floor takes the building's own stone). R5's stone is
 beige at 0.38, its metal 0.37, its brick redder and flatter than the brick the city was tuned on. So:
   c04, c08   the brick in today's hue, brightness and course contrast (the cure of tools/uptown_kit_tune.py), windows as Codex drew them
-  c03, c15   the wall in today's wall color, windows as they are
+  c15        the render's wall graded until the whole tile has the mean the tints are made for; c03 (precast) as Codex drew it
   parts      stone, metal and louvers each a neutral grey, linear mean 0.5; every second stone joint closed (0.5 m tiles -> 1 m panels,
              as on the stone bases of Sixth Street)
-  houses     siding, trim and shingles at today's mean color
+  houses     siding, trim and shingles at today's mean color; the shingles' tab-to-tab shades as far apart as today's from the road
 Normal, roughness, AO and glass maps are Codex's own (the closed joints aside). The Enhanced files are the graded HD ones averaged down
 (columns 1024 x 2048 -> 256 x 512 into a copy of Core_cityatlas, houses 4096 -> 2048), so both tiers have one color.
 Needs numpy and Pillow."""
@@ -48,36 +48,37 @@ def brick(c, l, n):
     o = old(c); lo = lin(o); m = brickmask(n, 5); mo = brickmask(o, 1)
     q = down(l, 4, 4); mq = down(m[..., None].astype(np.float32), 4, 4)[..., 0] > .99
     con = lambda a, k: (a[k] @ LUM).std() / (a[k] @ LUM).mean()
-    # (the old column is 256 px over the same metres: both contrasts at that size)
-    k = float(np.clip(con(lo, mo) / max(con(q, mq), 1e-5), 1.0, 3.2)); want = lo[mo].mean(0); mean = l[m].mean(0)
+    # (the old column is 256 px over the same metres: both contrasts at that size; never more than 1.3 times Codex's own: at the full
+    # size a stronger one turned c04's dark bricks into black holes from 10 to 20 ft)
+    k = float(np.clip(con(lo, mo) / max(con(q, mq), 1e-5), 1.0, 1.3)); want = lo[mo].mean(0); mean = l[m].mean(0)
     d = l[m] / mean; g = (l[m] @ LUM) / (mean @ LUM); hue = d / np.maximum(g[:, None], 1e-4)
-    x = np.clip(want * np.clip(hue, .5, 2) ** 1.25 * np.clip(1 + k * (g[:, None] - 1), .16, 2.6), .004, .9)
+    x = np.clip(want * np.clip(hue, .5, 2) ** 1.25 * np.clip(1 + k * (g[:, None] - 1), .30, 2.2), .004, .9)
     for _ in range(6):    # (mortar a warm grey, never green or blue)
         x = x * (want / x.mean(0)); x[:, 1] = np.minimum(x[:, 1], .93 * x[:, 0]); x[:, 2] = np.minimum(x[:, 2], .84 * x[:, 0])
     r = l.copy(); r[m] = x
     print(f"  c{c:02d}: brick {m.mean():.0%} of the tile; mean sRGB {say8(mean)} -> {say8(r[m].mean(0))} (today {say8(want)}); contrast at 256 px {con(q, mq):.2f} -> {con(down(r, 4, 4), mq):.2f} (today {con(lo, mo):.2f})")
     return r
-def wall(c, l, glass):
-    o = old(c); lo = lin(o); y = lo @ LUM
-    ow = (y > np.quantile(y, .55)) if c == 15 else ((o[..., 0] - o[..., 2] > .14) & (y > .15))
-    far = box((glass > 100)[..., None].astype(float), 14)[..., 0] < .002       # clear of the opening, its frame and its sill
-    k = np.clip(lo[ow].mean(0) / l[far].mean(0), .5, 1.9)
-    w = box((box((glass > 100)[..., None].astype(float), 9)[..., 0] < .002)[..., None].astype(float), 4).astype(np.float32)   # (a soft edge at the frame)
+def wall(c, l, glass):    # the wall graded until the whole tile has the mean the city's tints are made for (CityMeshes.FacadeLooks)
+    want = lin(old(c)).reshape(-1, 3).mean(0)
+    w = box((box((glass > 100)[..., None].astype(float), 9)[..., 0] < .002)[..., None].astype(float), 4).astype(np.float32); far = w[..., 0] > .99
+    a0, a1 = (l * (1 - w)).reshape(-1, 3).mean(0), (l * w).reshape(-1, 3).mean(0); k = np.clip((want - a0) / a1, .6, 1.6)
     r = np.clip(l * (1 + (k - 1) * w), 0, .92)
-    print(f"  c{c:02d}: wall mean sRGB {say8(l[far].mean(0))} -> {say8(r[far].mean(0))} (today {say8(lo[ow].mean(0))})"); return r
+    print(f"  c{c:02d}: wall mean sRGB {say8(l[far].mean(0))} -> {say8(r[far].mean(0))}; whole tile linear {np.round(l.reshape(-1, 3).mean(0), 3)} -> {np.round(r.reshape(-1, 3).mean(0), 3)} (the city's table {np.round(want, 3)})"); return r
 def close_joints(maps):
     """Every second joint of the stone half filled from the stone beside it: rows on a 128 px pitch, two columns 128 px apart."""
-    y = maps[""][:, :256] @ LUM; row = y.mean(1); c = y.mean(0); R = 7
+    y = maps[""][:, :256] @ LUM; row = y.mean(1); c = y.mean(0)
     p0 = int(np.argmin([row[i::128].mean() for i in range(128)])); hits = list(range(p0, len(y), 128)); u0 = int(np.argmin([c[i::128].mean() for i in range(128)])); cols = [u0, u0 + 128]
     assert len(hits) == 16 and row[hits].max() < .75 * row.mean() and c[cols].max() < .75 * c.mean(), (row[hits] / row.mean(), c[cols] / c.mean())
+    i = np.arange(-20, 21); t = np.clip((20 - np.abs(i)) / 10., 0, 1); t = t * t * (3 - 2 * t)      # (a soft edge; the middle all new)
     for k, a in maps.items():
         s = a[:, :256]
         for ax, at in [(0, y0) for y0 in hits[1::2]] + [(1, cols[1])]:
-            n = s.shape[ax]; b = np.take(s, np.arange(at - R - 24, at - R) % n, ax); e = np.take(s, np.arange(at + R + 1, at + R + 25) % n, ax)
-            for i in range(-R, R + 1):          # mirrored stone from both sides, crossfaded: its own grain, no smear
-                t = (i + R + .5) / (2 * R + 1); va = np.take(b, 23 - (i + R) % 24, ax); vb = np.take(e, (R - i) % 24, ax)
-                if ax == 0: s[(at + i) % n] = va * (1 - t) + vb * t
-                else: s[:, (at + i) % n] = va * (1 - t) + vb * t
+            n = s.shape[ax]; put = (at + i) % n; mid = np.take(s, (at + 64 + i) % n, ax)              # the middle of the next stone, 25 cm on
+            edge = np.take(s, np.concatenate([np.arange(at - 34, at - 20), np.arange(at + 21, at + 35)]) % n, ax)
+            if k == "": mid = mid * (edge.reshape(-1, 3).mean(0) / mid.reshape(-1, 3).mean(0))
+            w = t[:, None, None] if ax == 0 else t[None, :, None]; was = np.take(s, put, ax); v = was * (1 - w) + mid * w
+            if ax == 0: s[put] = v
+            else: s[:, put] = v
     return f"rows {hits[0]} + 128 n, columns {cols}: every second one closed"
 
 if __name__ == "__main__":
@@ -87,7 +88,7 @@ if __name__ == "__main__":
     atlas = np.asarray(Image.open(ATLAS).convert("RGB")).copy(); cell = lambda c, l: np.uint8(np.clip(srgb(l), 0, 1) * 255 + .5)
     for c in (3, 4, 8, 15):
         k = f"city_facade_c{c:02d}"; n = rd(P(k)); l = lin(n)
-        r = brick(c, l, n) if c in (4, 8) else wall(c, l, grey(P(k, "_glass")))
+        r = brick(c, l, n) if c in (4, 8) else wall(c, l, grey(P(k, "_glass"))) if c == 15 else l     # (c03: Codex's grey precast is 12 % off in red only; graded to the old tan brick it was pink plaster)
         wr(O(k), r); atlas[:, c * 256:c * 256 + 256] = cell(c, down(r, 4, 4))
         for m in ("_normal", "_rough", "_ao", "_glass"): shutil.copyfile(P(k, m), O(k, m))
     k = "city_facade_parts"; maps = {"": lin(rd(P(k)))}
@@ -106,6 +107,13 @@ if __name__ == "__main__":
         for nm, y0, y1, g0, g1 in ((("siding", 0, .5, 0, .5), ("trim", .523, .537, .5, .58)) if "detail" in k else (("shingles", 0, 1, 0, 1),)):
             w = o[int(y0 * h):int(y1 * h)].reshape(-1, 3).mean(0); m = l[int(y0 * H):int(y1 * H)].reshape(-1, 3).mean(0); l[int(g0 * H):int(g1 * H)] *= w / m
             print(f"  {k} {nm}: mean sRGB {say8(m)} -> {say8(w)}, today's")
+        if "shingle" in k:    # R5's roof has half of today's contrast at 128 px a tile (0.18 | 0.35): flat from the road. Its own shades, wider apart
+            tone = lambda x: down(x, len(x) // 128, len(x) // 128) @ LUM; con = lambda x: tone(x).std() / tone(x).mean(); m = l.reshape(-1, 3).mean(0); c0 = con(l)
+            low = box((l @ LUM)[..., None], 18); low = (low / low.mean()).astype(np.float32); r = l
+            for e in np.arange(.1, 1.6, .1):
+                r = l * low ** e; r *= m / r.reshape(-1, 3).mean(0)
+                if con(r) >= .28: break
+            print(f"  {k}: contrast at 128 px {c0:.3f} -> {con(r):.3f} (today {con(o):.3f}), exponent {e:.1f}"); l = r
         l = np.clip(l, 0, 1); wr(O(k), l); wr(os.path.join(en, k + ".png"), down(l, 2, 2))
         for m in ("_normal", "_rough", "_ao"): shutil.copyfile(P(k, m), O(k, m))
     print("STREET5 KIT OK", a.kit)
