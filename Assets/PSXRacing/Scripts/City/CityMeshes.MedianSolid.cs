@@ -49,8 +49,12 @@ namespace PSXRacing.City
         sealed class MsChain { public bool loop; public int id; public int[] e; public float[] s0; public float len; public List<Vector2> open; public object openFor; }
         static CityMap msMap; static MsChain[] msOf; static float[] msAt;
 
+        /// <summary>A big arterial (class 4) has an island by a rule of its own, TrunkIsland, but <see cref="DividerAt"/> gives that answer only once the dividers' plan
+        /// is made, and the approach strips (PC143) ask for the chains before it. Without this the list held none of them and Albemarle Road, Brookshire Boulevard, Billy Graham,
+        /// Johnston and University City Boulevard fell back to the old builder: grass in the turning path at a median's end.</summary>
+        static bool MsTrunk(CityMap.Edge e) => divEdges == null && DividersOn && TrunkIsland(e) && !e.bridge && !e.tunnel && LineModel.RefugeOf(e.index) == null;
         /// <summary>A carriageway with a median of this pass: CurbMedian's own, and the refuge pairs (a short island between two split nodes).</summary>
-        static bool MsClass(CityMap.Edge e) => CurbMedianClass(e) || (LineModel.RefugeOf(e.index) != null && e.oneway && !e.link && !e.bridge && !e.tunnel && e.cls <= 4 && e.a != e.b && !string.IsNullOrEmpty(e.name));
+        static bool MsClass(CityMap.Edge e) => CurbMedianClass(e) || MsTrunk(e) || (LineModel.RefugeOf(e.index) != null && e.oneway && !e.link && !e.bridge && !e.tunnel && e.cls <= 4 && e.a != e.b && !string.IsNullOrEmpty(e.name));
 
         /// <summary>A small one-way loop round a green (the end of a court): its island is the loop's own inner outline, no strip between two
         /// carriageways.</summary>
