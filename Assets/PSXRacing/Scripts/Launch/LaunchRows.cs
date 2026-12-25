@@ -22,7 +22,7 @@ namespace PSXRacing
     {
         public const float FrontM = 4f, RowM = 8.5f;
         const float OldFrontM = 9f, OldRowM = 6.5f;   // the grid as laid: the builder, StageReversedGrid, CityMode
-        const float HalfCarM = 3f;                    // half of the longest car, and a little
+        const float HalfCarM = 2.9f;                  // half of the longest car, and a little
 
         public static bool Wide => LaunchGrid.Enabled && RaceHandoff.RollingStartKmh <= 0f && !RaceHandoff.Delivery &&
                                    !RaceHandoff.TitleScreen && !RaceHandoff.Solo && !Duel;

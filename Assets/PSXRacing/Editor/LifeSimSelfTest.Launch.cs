@@ -73,12 +73,16 @@ namespace PSXRacing.EditorTools
                 var path = go.AddComponent<TrackPath>();
                 var own = PSXRacing.City.DeckRun.Find(t.deckWay);
                 if (!PSXRacing.City.DeckRun.BuildPath(map, own, path, out int line, t.deckLeg)) { Check(false, t.id + ": the run can be laid"); Object.DestroyImmediate(go); continue; }
-                Vector2 At(float back, out Vector2 fwd)
+                Vector2 At(float back, out Vector2 fwd)   // so many meters of road behind the line (minus: past it), not of waypoints
                 {
-                    float f = Mathf.Max(0f, line - back / path.spacing); int i = Mathf.Min(Mathf.FloorToInt(f), path.Count - 2);
-                    Vector3 a = path.waypoints[i], b = path.waypoints[i + 1], c = Vector3.Lerp(a, b, f - i);
-                    fwd = new Vector2(b.x - a.x, b.z - a.z).normalized;
-                    return new Vector2(c.x, c.z);
+                    for (int i = back < 0f ? line + 1 : line; ; i += back < 0f ? 1 : -1)
+                    {
+                        Vector2 a = new Vector2(path.waypoints[i - 1].x, path.waypoints[i - 1].z), b = new Vector2(path.waypoints[i].x, path.waypoints[i].z);
+                        float step = Vector2.Distance(a, b);
+                        fwd = (b - a) / step;
+                        if (back < 0f) { if (-back <= step || i >= path.Count - 1) return a - fwd * back; back += step; }
+                        else { if (back <= step || i <= 1) return b - fwd * Mathf.Min(back, step); back -= step; }
+                    }
                 }
                 const float Tail = 32f;
                 var bad = new System.Collections.Generic.List<string>(); var far = new System.Collections.Generic.List<string>();
