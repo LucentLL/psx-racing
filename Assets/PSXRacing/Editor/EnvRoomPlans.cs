@@ -589,7 +589,7 @@ namespace PSXRacing.EditorTools
             r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 7.2f; r.lookUp = 0.16f;
             r.winN = Vector3.forward; r.winU = Vector3.right; r.winD = -4.45f;
             r.wins = new[] { new Vector4(-3.9f, 0f, 3.9f, 2.3f) };
-            r.lampsByDay = 0.6f; r.expose = 0.86f; r.dayGain = 2.2f;
+            r.lampsByDay = 0.5f; r.expose = 1.6f; r.dayGain = 2.6f; r.carGain = 0.85f; r.carDay = 0.15f;   // (white walls and two tubes: the room is bright, the car is not burnt out)
             // the houses across from him stand in the door; a bulb over it outside
             r.streetTurn = -27f; r.outLamp = new Vector4(0f, 2.65f, -4.95f, 4.5f);
             r.outLampCol = new Color(1f, 0.80f, 0.55f); r.outGround = new Color(0.54f, 0.53f, 0.505f, 0f); r.outGroundY = -0.03f;
@@ -601,7 +601,7 @@ namespace PSXRacing.EditorTools
             p.Card("Ceiling board", paint, new Vector3(0f, 2.75f, -0.15f), new Vector2(8.4f, 8.5f), 0f, -90f);
             // walls: the back, both sides, and the frame of the big door
             // (painted board, one piece a wall: the pack's wall panels met with a step in the light)
-            var wall = Own("WallPaint", "wall_home", new Color(0.97f, 0.97f, 0.96f), 0.14f); var trimW = Own("TrimWhite", null, new Color(0.70f, 0.69f, 0.65f), 0.3f);
+            var wall = Own("WallPaint", "wall_home", new Color(1.05f, 1.05f, 1.06f), 0.14f); var trimW = Own("TrimWhite", null, new Color(0.70f, 0.69f, 0.65f), 0.3f);
             // the back wall and its one window: the neighbour's trees in it, a deep sill, a sash bar
             var w0 = new Vector2(-3.28f, 1.34f); var w1 = new Vector2(-2.28f, 2.16f);
             Holed(p, "Wall back", wall, new Vector3(0f, 1.375f, 4.1f), new Vector2(8.4f, 2.75f), w0 - Vector2.up * 1.375f, w1 - Vector2.up * 1.375f);
@@ -663,7 +663,7 @@ namespace PSXRacing.EditorTools
             // where the breakers are
             p.Box("Breaker box", tin, new Vector3(-4.17f, 1.45f, 3.05f), new Vector3(0.06f, 0.56f, 0.36f));
             // two shop lights over the car, a third over the bench
-            var tube = new Color(0.98f, 1f, 0.90f);
+            var tube = new Color(0.99f, 1f, 0.945f);
             foreach (float x in new[] { -1.8f, 1.8f }) Tubes(p, x, 2.75f, 0.2f, 2.44f, false, 0.10f, tube, 9f, 6f);
             Tubes(p, -0.65f, 2.75f, 3.35f, 1.22f, true, 0.10f, tube, 9f, 6f);
             var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
