@@ -60,6 +60,8 @@ namespace PSXRacing.City
             finally { Resources.UnloadAsset(ta); }
             return spNodes != null;
         }
+        /// <summary>Does the list of this map name a stored surface on the junction? (also while the plan is being written, unlike SpNodeListed)</summary>
+        static bool SpHasSurface(CityMap map, int n) => SurveyPatchOn && SpNodesPresent() && spNodesEdges == map.edges.Length && spNodesNodes == map.nodes.Length && spNodes.Contains(n);
         static bool SpNodeListed(CityMap map, int n)
         {
             if (SpSolveFromSurvey || !SpNodesPresent()) return false;

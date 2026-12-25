@@ -2500,7 +2500,7 @@ namespace PSXRacing.City
             MedianPlantsClear();
             lampBuildings = buildings;
             goreGaps.Clear();
-            goreQuads.Clear(); goreGroups.Clear(); lfGhost.Clear(); lfDot.Clear();
+            goreQuads.Clear(); goreLips.Clear(); goreGroups.Clear(); lfGhost.Clear(); lfDot.Clear();
             clips.Clear();
             latticeCache.Clear();
             LatticeWindow(min);
@@ -3536,6 +3536,7 @@ namespace PSXRacing.City
                     // every quad, drawn here or by the next tile: a seam strip
                     // beside the gap has to lie under all of them (SeamCeiling)
                     goreQuads.Add((prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin));
+                    goreLips.Add((prevMOut + tm.origin, mOut + tm.origin, mIn + tm.origin, (prevOk ? prevMIn : prevMOut) + tm.origin));   // (GORELIP) the same strip's points on the two edges
                     if (PlateFloors(prevOut + tm.origin, vOut + tm.origin, vIn + tm.origin, pIn + tm.origin)) { }   // (PC143) the plate's floor lies there
                     else if (mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y && !SpGoreUnder(tm.origin, prevOut, vOut, vIn, pIn))
                     {
@@ -9011,11 +9012,13 @@ namespace PSXRacing.City
                         var (ga, gb, gc, gd) = goreQuads[g];
                         if (vw.x < Mathf.Min(Mathf.Min(ga.x, gb.x), Mathf.Min(gc.x, gd.x)) - MeetReachM || vw.x > Mathf.Max(Mathf.Max(ga.x, gb.x), Mathf.Max(gc.x, gd.x)) + MeetReachM ||
                             vw.y < Mathf.Min(Mathf.Min(ga.z, gb.z), Mathf.Min(gc.z, gd.z)) - MeetReachM || vw.y > Mathf.Max(Mathf.Max(ga.z, gb.z), Mathf.Max(gc.z, gd.z)) + MeetReachM) continue;
-                        for (int tri = 0; tri < 2; tri++)
+                        // (GORELIP: the strip as it is drawn, in three. Read as the old sunk strip, the road beside it stepped down to that and the strip then stood over the road)
+                        for (int tri = 0; tri < (GoreLipOn ? 6 : 2); tri++)
                         {
                             Vector3 A = ga, B = tri == 0 ? gb : gc, C = tri == 0 ? gc : gd;
+                            if (GoreLipOn) GoreLipTri(g, tri, out A, out B, out C);
                             if (!TriInterval(A, B, C, vw, outw, MeetReachM, out float t0, out _)) continue;
-                            float h = TriHeight(A, B, C, vw + outw * t0) + RoadsideRules.EdgeDropM;
+                            float h = TriHeight(A, B, C, vw + outw * t0) + (GoreLipOn ? GoreLipM : RoadsideRules.EdgeDropM);
                             if (h > v.y + MeetDyM) continue;
                             if (h >= v.y - RoadsideRules.EdgeDropM) { flush = true; break; }
                             if (h >= v.y - MeetDyM) best = Mathf.Max(best, h);

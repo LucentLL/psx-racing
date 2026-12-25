@@ -41,6 +41,27 @@ namespace PSXRacing.EditorTools
                 }
         }
 
+        /// <summary>PSX_GM_WHO "x,z;x,z": who lays each triangle over the point, by the names of the methods (12-25).</summary>
+        static void GmWho(string ask, int tx, int tz, StringBuilder log)
+        {
+            CityMeshes.ProvHook = null; if (ask == null) return; var inv = CultureInfo.InvariantCulture; float T = CityMeshes.TileSize;
+            var pts = ask.Split(';').Select(l => l.Split(',')).Select(q => new Vector2(float.Parse(q[0], inv) - tx * T, float.Parse(q[1], inv) - tz * T)).ToArray(); System.Reflection.FieldInfo vf = null;
+            CityMeshes.ProvHook = (bk, t, from) =>
+            {
+                vf ??= bk.GetType().GetField("v"); var v = (List<Vector3>)vf.GetValue(bk);
+                for (int i = from; i + 2 < t.Count; i += 3)
+                {
+                    Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]]; float d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(d) < 1e-7f) continue;
+                    foreach (var p in pts)
+                    {
+                        float x = ((p.x - a.x) * (c.z - a.z) - (c.x - a.x) * (p.y - a.z)) / d, y = ((b.x - a.x) * (p.y - a.z) - (p.x - a.x) * (b.z - a.z)) / d; if (x < -1e-4f || y < -1e-4f || x + y > 1.0001f) continue;
+                        var by = new System.Diagnostics.StackTrace(false).GetFrames().Select(f => f.GetMethod()?.Name).Where(m => m != null && m != "Quad" && m != "Tri" && m != "Up" && !m.Contains("GmWho")).Take(5);
+                        log.AppendLine($"who {p.x + tx * T:0.0},{p.y + tz * T:0.0} tile {tx},{tz}: y {a.y + x * (b.y - a.y) + y * (c.y - a.y):0.000} by {string.Join(" < ", by)} | ({a.x + tx * T:0.0},{a.z + tz * T:0.0}) ({b.x + tx * T:0.0},{b.z + tz * T:0.0}) ({c.x + tx * T:0.0},{c.z + tz * T:0.0})");
+                    }
+                }
+            };
+        }
+
         public static void RunGroundMap()
         {
             int code = 0; var log = new StringBuilder("GROUND MAP " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n"); var inv = CultureInfo.InvariantCulture;
@@ -75,6 +96,7 @@ namespace PSXRacing.EditorTools
                     {
                         var (tx, tz) = tiles[i]; CityMeshes.TileMeshes tm = null;
                         CityMeshes.MouthLog = RaEnv("PSX_GM_MOUTHS") != null ? log : null;
+                        GmWho(RaEnv("PSX_GM_WHO"), tx, tz, log);
                         try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message}"); }
                         if (tm == null) continue;
                         if (bins != null) CityTileCache.Write(CityTileCache.PathOf(bins, tx, tz), tx, tz, CityTileCache.Encode(tm), CityMeshes.TakeLattice(), null);
