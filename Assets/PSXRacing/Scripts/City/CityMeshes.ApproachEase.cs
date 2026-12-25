@@ -17,6 +17,8 @@ namespace PSXRacing.City
         /// <summary>edge -> (s, the line's lateral, what it was) a point a metre, where a strip moves it.</summary>
         static readonly Dictionary<int, List<Vector3>> asProf = new Dictionary<int, List<Vector3>>();
         const float AeNearM = 0.08f, AeLaneM = 3.02f, AeJoinM = 16f, AeLongM = 24f, AeRunM = 10f, AePull = 0.03f; const int AePasses = 60;
+        /// <summary>Tools: the rows are read anew (another table, another switch).</summary>
+        public static void AsForget(CityMap map, Trims trims) { asMap = null; AsSolve(map, trims); }
         static void AsEase(CityMap map)
         {
             asProf.Clear(); if (!AppEaseOn || asSeam.Count == 0) return; var by = new Dictionary<MsChain, List<Vector2>>();
@@ -63,6 +65,13 @@ namespace PSXRacing.City
                 }
                 var t = y; y = z; z = t;
             }
+            // the corner at a nose, where the line is held hardest, is rounded; what then comes too near the curb is taken off over a longer stretch
+            float Mean(float[] v, int i, int r) { float sum = 0f, ws = 0f; for (int j = Mathf.Max(0, i - r); j <= Mathf.Min(n - 1, i + r); j++) { if (float.IsNaN(v[j])) continue; float w = r + 1 - Mathf.Abs(j - i); sum += w * v[j]; ws += w; } return ws > 0f ? sum / ws : float.NaN; }
+            var free = new float[n]; for (int i = 0, d = 99; i < n; i++) { d = pin[i] ? 0 : d + 1; free[i] = d; } for (int i = n - 1, d = 99; i >= 0; i--) { d = pin[i] ? 0 : d + 1; free[i] = Mathf.Clamp01(Mathf.Min(free[i], d) / 6f); }
+            for (int i = 0; i < n; i++) z[i] = float.IsNaN(y[i]) ? y[i] : Mathf.Lerp(y[i], Mean(y, i, 6), free[i]);
+            var over = new float[n]; var wide = new float[n]; for (int i = 0; i < n; i++) over[i] = float.IsNaN(U[i]) || float.IsNaN(z[i]) ? 0f : Mathf.Max(0f, z[i] - U[i] - AeNearM);
+            for (int i = 0; i < n; i++) { float m = 0f; for (int j = Mathf.Max(0, i - 5); j <= Mathf.Min(n - 1, i + 5); j++) m = Mathf.Max(m, over[j]); wide[i] = m; }
+            for (int i = 0; i < n; i++) y[i] = z[i] - Mean(wide, i, 5) * free[i];
             for (int i = 0; i < n; i++)
             {
                 if (float.IsNaN(y[i]) || pin[i]) continue; float S = i0 + i; for (int q = 0; q < c.e.Length; q++)
