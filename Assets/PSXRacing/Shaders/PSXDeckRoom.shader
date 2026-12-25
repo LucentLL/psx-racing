@@ -190,7 +190,7 @@ Shader "PSX/DeckRoom"
                     else
                     {
                         // under a slab: the day by the openings, a low sun's patches, the storey's own tubes (they burn by day too, seen only where it is dim)
-                        float on = max(tubes, 0.35), open = DrOpen(k, q);
+                        float on = max(tubes, 0.80), open = DrOpen(k, q);
                         light = skyA * (open * (nf.y < -0.5 ? 0.62 : nf.y > 0.5 ? 1.0 : 0.85)) + _PSXLightColor.rgb * (saturate(L.y) * open * (nf.y < -0.5 ? 0.20 : 0.05));
                         float nl = dot(nf, lf);
                         [branch] if (nl > 0.0 && lf.y > 0.02 && lf.y < 0.80)

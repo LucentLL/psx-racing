@@ -142,6 +142,31 @@ namespace PSXRacing.EditorTools
             System.Console.WriteLine(CityMeshes.DeckFrontReport);
         }
 
+        /// <summary>The far copies of every deck, the skyline's and the proxies': triangles, what landed in slots they do not draw, and a mesh a kind to look at.</summary>
+        public static void Far()
+        {
+            string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "new"); Directory.CreateDirectory(dir); CityPropKit.BldgAssume = true;
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); CityBuildings.Precompute(map);
+            var el = new List<int>(); var rows = new HashSet<int>(CityMeshes.DeckRows(map).Where(r => r.bld >= 0).Select(r => r.bld));
+            for (int i = 0; i < map.footprints.Length; i++) { var f = map.footprints[i]; if (f.hidden || f.pts == null || f.pts.Length < 3) continue; if (rows.Contains(i) || f.part && rows.Contains(f.outline)) el.Add(i); }
+            var sm = CityMeshes.BuildSkyline(map, trims, el);
+            var o = new CityMeshes.ProxyOut(); int none = 0, most = 0;
+            foreach (int i in el) { int t0 = o.t.Sum(l => l == null ? 0 : l.Count); CityMeshes.EmitProxy(map, trims, i, o, Vector2.zero); int n = o.t.Sum(l => l == null ? 0 : l.Count) - t0; if (n == 0) none++; most = Mathf.Max(most, n / 3); }
+            System.Console.WriteLine($"{tag}: {el.Count} shapes; skyline {sm.triangles} triangles; proxies {o.t.Sum(l => l == null ? 0 : l.Count) / 3} triangles, the heaviest {most}, {none} empty; slots " + string.Join(" ", o.t.Select((l, k) => l == null || l.Count == 0 ? null : (CityMeshes.Slot)k + "=" + l.Count / 3).Where(x => x != null)));
+            using (var w = new BinaryWriter(File.Create(Path.Combine(dir, $"far_{tag}.bin"))))
+            {
+                w.Write(0f); w.Write(0f);
+                var v = sm.mesh.vertices; var uv = sm.mesh.uv; var col = sm.mesh.colors32; var fac = new List<Vector4>(); sm.mesh.GetUVs(1, fac);
+                for (int s = 0; s < sm.slots.Length; s++)
+                {
+                    var ix = sm.indices[s]; if (ix.Length == 0) continue; w.Write(sm.slots[s].ToString()); w.Write(v.Length); w.Write(ix.Length);
+                    for (int i = 0; i < v.Length; i++) { w.Write(v[i].x); w.Write(v[i].y); w.Write(v[i].z); w.Write(uv[i].x); w.Write(uv[i].y); w.Write(fac[i].x); w.Write(fac[i].y); w.Write(fac[i].z); w.Write(fac[i].w); w.Write(col[i].r); w.Write(col[i].g); w.Write(col[i].b); w.Write(col[i].a); }
+                    foreach (int i in ix) w.Write(i);
+                }
+                w.Write("END");
+            }
+        }
+
         /// <summary>Every deck of the city as it is built: its tile's meshes made with the switch as it stands -> deck_all_TAG_part.tsv, a line a
         /// deck (what was drawn, its entrance, how far its walls stand off the ground outside), and a line a tile with triangles and submeshes.</summary>
         public static void All()
