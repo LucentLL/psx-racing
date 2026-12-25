@@ -387,6 +387,7 @@ namespace PSXRacing.EditorTools
                 Ph("ph03", 35.217904, -80.842297, "Brooklyn Village", 0f); Ph("ph06", 35.219688, -80.844254, "Brooklyn Village", 0f); Ph("ph10", 35.221104, -80.845834, "Brooklyn Village", 0f);
                 Ph("ph12", 35.221797, -80.846609, "Brooklyn Village", 0f); Ph("ph17", 35.223352, -80.848370, "Brooklyn Village", 0f);
                 Ph("phn1", 35.2252, -80.8466, "Tryon", 0.18f); Ph("phn3", 35.2274, -80.8427, "Tryon", 0.10f);
+                Ph("out1", 35.22035, -80.81230, "Central", 0.05f);   // outside Uptown (state "out": the look on, tiles from PSX_UP_OUTTILES): what it costs where it draws nothing
                 string[] only = Env("SPOTS", "").Split(',').Where(x => x.Length > 0).ToArray(), hours = Env("HOURS", "noon,night").Split(',');
                 // (dockN: the N-th roll-up door from the middle of Tryon, whole in the frame; towerN: that tower from the nearest free stretch of Tryon)
                 for (int i = 1; i <= 3; i++) places.Add(("dock" + i, default, "", true, 0f, 0f, 62f));
@@ -426,22 +427,22 @@ namespace PSXRacing.EditorTools
                     }
                 }
 
-                bool noMirror = false; Texture mass = null;
+                bool noMirror = false, rooms = false; Texture mass = null;
                 void At(int hour)
                 {
                     RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = (int)Weather.Clear; TimeOfDay.Apply(hour, sun);
                     var g = Object.FindAnyObjectByType<PSXGlobals>(); if (g != null) g.Apply();
                     NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UptownFacades.Sync();
-                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass");
+                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f);
                     if (mass != null) Shader.SetGlobalTexture("_UptownMass", noMirror ? Texture2D.blackTexture : mass);   // (no box in it: every pane keeps its own look)
                 }
-                // PSX_UP_PASSES = "spots@hours@states;.." one after the other in one start; a state "nomirror" = new without the traced neighbors in the panes
+                // PSX_UP_PASSES = "spots@hours@states;.." one after the other in one start; a state "nomirror" = new without the traced neighbors in the panes, "rooms" = new with a ceiling line in the lit offices
                 string passes = Env("PASSES", ""); if (passes.Length == 0) passes = Env("SPOTS", "") + "@" + Env("HOURS", "noon,night") + "@" + Env("STATES", "new,old"); string stoodUp = "";
                 foreach (var (pass, state) in passes.Split(';').SelectMany(x => { var q = x.Split('@'); return q[2].Split(',').Select(st => (q, st)); }))
                 {
                     only = pass[0].Split(',').Where(x => x.Length > 0).ToArray(); hours = pass[1].Split(','); Say($"pass {string.Join("@", pass)}: {state}");
                     places = only.Length == 0 ? every : only.SelectMany(Ids).Select(id => every.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
-                    bool fresh = state != "old"; noMirror = state == "nomirror"; string folder = Env(fresh ? "TILES" : "OLDTILES", ""); int all = int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
+                    bool fresh = state != "old"; noMirror = state == "nomirror"; rooms = state == "rooms"; string folder = Env(state == "out" ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state == "out" ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
                     int Have() => folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "t*_*.bin").Length : 0;
                     while (Have() < all && wait.Elapsed.TotalMinutes < 12) System.Threading.Thread.Sleep(2000);   // (they may still be building beside this run)
                     if (Have() < all) throw new System.Exception($"{Have()} of {all} tiles in {folder}"); if (wait.Elapsed.TotalSeconds > 1) System.Threading.Thread.Sleep(3000);

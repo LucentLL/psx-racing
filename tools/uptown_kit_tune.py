@@ -173,9 +173,10 @@ def depth(k, l, g, curtain, base=.36):   # day depth: glass at about a third of 
     lab, n = panes(g); y = l @ LUM; rnd = np.random.RandomState(1000 + k); r = l.copy()
     kind, val = rnd.rand(n + 1), rnd.rand(n + 1)
     f = np.where(kind < .62, .70 + .45 * val, np.where(kind < .84, 1.20 + .50 * val, np.where(kind < .92, 1.9 + .7 * val, .45 + .15 * val)))   # dark | half | the sky in it | nearly black
-    if curtain:           # floor to floor: the rows of panes, found by each pane's middle
+    if curtain:           # floor to floor: the rows of panes, found by each pane's middle; small steps and no loud pane, or eight floors on they come back as bands and dots
+        f = np.where(kind < .62, .74 + .36 * val, np.where(kind < .92, 1.12 + .34 * val, .58 + .12 * val))
         yy = np.repeat(np.arange(g.shape[0])[:, None], g.shape[1], 1); top = np.array([np.median(yy[lab == i]) if i else 0 for i in range(n + 1)])
-        f *= (.80 + .40 * np.random.RandomState(2000 + k).rand(64))[(top / g.shape[0] * 32).astype(int) % 64]
+        f *= (.91 + .18 * np.random.RandomState(2000 + k).rand(64))[(top / g.shape[0] * 32).astype(int) % 64]
     f *= base / max((f[1:]).mean(), 1e-3)
     # blinds, curtains and bars are warm or neutral, Codex's glass is blue: told apart by color, never by brightness (his panes have a bright sky painted in them)
     warm = np.zeros(g.shape) if curtain else box((g & (l[..., 0] > .93 * l[..., 2]) & (y > .035)).astype(float)[..., None], 1)[..., 0] * g

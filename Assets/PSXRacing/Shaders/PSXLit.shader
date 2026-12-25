@@ -604,6 +604,7 @@ Shader "PSX/Lit"
                     #define UPTOWN_SAMPLER sampler_UptownColour
                 #endif
                 float _UptownOn;
+                float _UptownRooms;   // (0: the lit panes as Codex drew them; 1: a ceiling line over a dim room, each pane its own)
                 #include "UptownDistrict.cginc"
                 // the nine towers' columns, by tower
                 static const float UPTOWN_COL[10] = {0,5,1,5,1,2,5,2,15,6};
@@ -5432,6 +5433,12 @@ Shader "PSX/Lit"
                         float ceiling = 1.0-smoothstep(0.02,0.068+sFw,abs(localRoom.y-0.73));
                         float screen = smoothstep(0.12,0.52,localRoom.y);
                         float roomShape = 0.36+0.53*screen+0.55*ceiling;
+                        // (uptown-1224) a lit office behind a glass wall, seen from the street at night: the thin bright line of its ceiling lights over a dim room, and
+                        // every pane for itself (they came on in pairs, and a lit pane filled its whole storey)
+                        float curtR = facCurt*_UptownRooms;
+                        float tubes = 1.0-smoothstep(0.012,0.040+sFw,abs(localRoom.y-0.80));
+                        roomShape = lerp(roomShape,0.15+0.34*screen+1.30*tubes,curtR);
+                        shadeK *= lerp(1.0,lerp(0.28,1.0,step(0.36,CltHash(float2(floor(bX)+hostID*3.0,storey+bk*7.0)))),curtR);
                         float textureK = (0.54+0.46*wall)*roomShape*(0.70+0.50*ph2);
                         unitGlow=lerp(unitGlow,changed*shadeK*lerp(1.0,textureK,visibleK),visibleK);
                     }
