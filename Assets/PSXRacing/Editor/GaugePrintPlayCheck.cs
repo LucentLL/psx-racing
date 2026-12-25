@@ -23,12 +23,16 @@ namespace PSXRacing.EditorTools
         {
             log = new StringBuilder(); failures = 0;
             var scenes = EditorBuildSettings.scenes;
-            int s = TrackCatalog.SceneIndex(TrackCatalog.CheckVenue);
-            if (s < 0 || s >= scenes.Length || !File.Exists(scenes[s].path)) { Check(false, "the venue is built"); Finish(); return; }
-            EditorSceneManager.OpenScene(scenes[s].path);
+            int venue = TrackCatalog.CheckVenue;
+            string only = System.Environment.GetEnvironmentVariable("PSX_SHOT_VENUE");
+            for (int i = 0; i < TrackCatalog.All.Length && !string.IsNullOrEmpty(only); i++) if (TrackCatalog.All[i].id == only) venue = i;
+            int s = TrackCatalog.SceneIndex(venue);
+            string scene = s >= 0 && s < scenes.Length ? scenes[s].path : "Assets/PSXRacing/Scenes/" + TrackCatalog.At(venue).id + ".unity";
+            if (!File.Exists(scene)) { Check(false, "the venue is built", scene); Finish(); return; }
+            EditorSceneManager.OpenScene(scene);
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;
-            RaceHandoff.TrackIndex = TrackCatalog.CheckVenue;
+            RaceHandoff.TrackIndex = venue;
             RaceHandoff.CalendarDay = 0;
             RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
             RaceHandoff.Solo = true;
