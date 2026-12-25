@@ -36,6 +36,7 @@ namespace PSXRacing.EditorTools
             if (!quiet && date != null && health != null)
             {
                 float room = ((RectTransform)date.transform.parent).rect.width - 60f;
+                if (!health.text.Contains("(") && date.preferredWidth + health.preferredWidth + 260f < room) Fail(where + " the header left its words out with room to spare: " + health.text);
                 if (date.preferredWidth + health.preferredWidth > room) Fail(where + " the header's date runs into its health line by " + (date.preferredWidth + health.preferredWidth - room).ToString("0"));
             }
             var things = new List<(string name, Rect r)>();
