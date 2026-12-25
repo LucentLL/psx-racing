@@ -1714,13 +1714,13 @@ namespace PSXRacing
             // airace2 (12-25): off until tools/race-street-check.ps1 has raced old against new
             Register(new LabRow
             {
-                id = "streetracers", group = LabGroup.Traffic, name = "STREET RACERS", when = LabWhen.Now, def = () => false,
+                id = "streetracers", group = LabGroup.Traffic, name = "STREET RACERS", when = LabWhen.Now, def = () => true,
                 look = "Street races with traffic: rivals tuck in close, flash, and take the first fair gap; one careful, one keen, one wild.",
                 env = new[] { "PSX_AI_STREET" }, members = new[] { "AIDriver.StreetOn" },
             });
             Register(new LabRow
             {
-                id = "rivalsonroad", group = LabGroup.Traffic, name = "RIVALS STAY ON THE ROAD", when = LabWhen.Now, def = () => false,
+                id = "rivalsonroad", group = LabGroup.Traffic, name = "RIVALS STAY ON THE ROAD", when = LabWhen.Now, def = () => true,
                 look = "Rivals see a bend that tightens and a brow in time, and lift when they run wide, before the edge and not after it.",
                 env = new[] { "PSX_AI_EDGE" }, members = new[] { "AIDriver.EdgeOn" },
             });
@@ -1739,15 +1739,21 @@ namespace PSXRacing
             // the owner's wish of 09-27 (about half the races one rival drops out): he decides which of the two he wants
             Register(new LabRow
             {
-                id = "rivalerrors", group = LabGroup.Traffic, name = "RIVAL ERRORS: BRAKES TOO LATE", when = LabWhen.Now, def = () => false,
+                id = "rivalerrors", group = LabGroup.Traffic, name = "RIVAL ERRORS: BRAKES TOO LATE", when = LabWhen.Now, def = () => true,
                 look = "The race's one planned error: the rival brakes too late, slides wide, loses 2 to 5 s and drives on; out only after a hard hit.",
                 env = new[] { "PSX_AI_ERRLOOK" }, members = new[] { "AIDriver.ErrorLookOn" },
             });
             Register(new LabRow
             {
-                id = "rivalrejoin", group = LabGroup.Traffic, name = "PUT BACK WHEN THE ROAD IS CLEAR", when = LabWhen.Now, def = () => false,
-                look = "A car that spun goes back on the road only when nobody is coming: a rival waits up to 6 s, your own reset 2.5 s.",
+                id = "rivalrejoin", group = LabGroup.Traffic, name = "PUT BACK WHEN THE ROAD IS CLEAR", when = LabWhen.Now, def = () => true,
+                look = "A rival that spun goes back on the road only when nobody is coming. It waits up to 12 s for a gap.",
                 env = new[] { "PSX_AI_REJOIN" }, members = new[] { "AIDriver.RejoinOn" },
+            });
+            Register(new LabRow
+            {
+                id = "playerrejoin", group = LabGroup.Traffic, name = "YOUR RESET WAITS FOR A GAP", when = LabWhen.Now, def = () => false,
+                look = "Your own reset waits up to 2.5 s while a car is coming, so nobody runs into you. The screen says WAIT.",
+                env = new[] { "PSX_PLAYER_REJOIN" }, members = new[] { "AIDriver.PlayerRejoinOn" },
             });
             Register(new LabRow
             {
@@ -1757,7 +1763,7 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => false,
+                id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => true,
                 look = "Two rivals level with each other keep both cars' width; where the road has no room for two, the one behind files in.",
                 env = new[] { "PSX_AI_SIDE" }, members = new[] { "AIDriver.SideBySideOn" },
             });

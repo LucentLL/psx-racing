@@ -745,7 +745,7 @@ namespace PSXRacing
         /// <summary>DriveSession.Respawn asks before it moves the player: true = not yet, it is done as soon as the road is free.</summary>
         internal bool HoldsReset(CarController car)
         {
-            if (!AIDriver.RejoinOn || car == null || car != playerCar || path == null || path.Count == 0 || State != RaceState.Racing) return false;
+            if (!AIDriver.PlayerRejoinOn || car == null || car != playerCar || path == null || path.Count == 0 || State != RaceState.Racing) return false;
             if (!SomebodyComing(car)) return false;
             if (rejoinCar != car) { rejoinCar = car; rejoinUntil = Time.time + PlayerRejoinHoldS; }
             return true;
