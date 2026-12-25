@@ -7,13 +7,14 @@ WHY A GRADE. The city tints every wall and roof by its vertex color OVER the mea
 facade_atlas.py: column 7 is a neutral grey of 0.5 linear, so a building's ground floor takes the building's own stone). R5's stone is
 beige at 0.38, its metal 0.37, its brick redder and flatter than the brick the city was tuned on. So:
   c04, c08   the brick in today's hue, brightness and course contrast (the cure of tools/uptown_kit_tune.py), windows as Codex drew them
+  c04 also   its window frames dark gray as today, and the one texel the city's dark metal is made of as dark as today
   c15        the render's wall graded until the whole tile has the mean the tints are made for
   c03        NOT in the kit: today's is tan brick with air conditioners and lamps, R5's grey concrete - another building. It is only
              read here, for the clean piece of plaster that c15 is drawn on
   parts      stone, metal and louvers each a neutral grey, linear mean 0.5, the stains out that repeated every 2 m; every second stone joint closed (0.5 m tiles -> 1 m panels,
              as on the stone bases of Sixth Street)
   houses     siding, trim and shingles at today's mean color; the shingles with slots you can see and a shade of its own for
-             every tab, so that the roof is not flat stripes from the road
+             every tab, so that the roof is not flat stripes from the road; the sash bars as wide as today and the panes as light
 Normal, roughness, AO and glass maps are Codex's own (the closed joints and the rims of the panes aside). The Enhanced files are the graded HD ones averaged down
 (columns 1024 x 2048 -> 256 x 512 into a copy of Core_cityatlas, houses 4096 -> 2048), so both tiers have one color.
 Needs numpy and Pillow."""
@@ -23,6 +24,7 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 HERE = os.path.dirname(os.path.abspath(__file__)); GAME = os.path.normpath(os.path.join(HERE, "..", "..", "Assets", "PSXRacing"))
 ATLAS = os.path.join(GAME, "EnhancedSrc", "TexEnhanced", "City", "Facade", "Core_cityatlas.png")
+NIGHT = os.path.join(GAME, "Art", "City", "Night", "city_house_detail_night.png")      # its red = glass
 S = "_overhaul1_hd"; LUM = np.array([.2126, .7152, .0722], np.float32)
 lin = lambda a: np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4).astype(np.float32)
 srgb = lambda a: np.where(a <= .0031308, a * 12.92, 1.055 * np.clip(a, 0, None) ** (1 / 2.4) - .055)
@@ -207,6 +209,78 @@ def tabs(maps):
     maps["_ao"] = maps["_ao"] * (1 - .55 * slot[..., None])
     return f"slots at {at[0]} / {at[1]} + 409.6 n in {len(butt)} courses, {slot.mean():.1%} of the roof"
 
+PIER = {4: (.290, .390), 8: (.268, .412), 15: (.220, .288)}      # CityMeshes.LookPier: the strip of each column the city draws its plain wall with
+def piers(c, l, glass, files):
+    """(12-25) R5's sills and frames reach 2 to 6 px further than today's, into the strip between two windows that the city uses as plain wall:
+    every bay of a blank wall had a tan tick. Those columns, in the rows of the windows, are drawn again from the wall next to them."""
+    W = l.shape[1]; a, z = int(np.floor(PIER[c][0] * W - .5)), int(np.ceil(PIER[c][1] * W - .5)); N = 6; rows = np.zeros(len(l), bool); y = np.nonzero((glass > 127).any(1))[0]
+    for r in np.split(y, np.nonzero(np.diff(y) > 40)[0] + 1): rows[max(0, r[0] - 40):r[-1] + 40] = True
+    if rows.mean() > .95: rows[:] = True      # (then over the sheet's edge as well: it stays a tile)
+    T = 0      # brick: from one brick further on, so that the bond goes on; plaster: mirrored
+    if c != 15:
+        q = l[rows] @ LUM; e = [float(np.abs(q[:, a + N:z - N - 30] - q[:, a + N + t:z - N - 30 + t]).mean()) for t in range(15, 31)]; T = 15 + int(np.argmin(e))      # (not half a brick)
+    def do(q, flip=False):
+        for i in range(N):
+            for x, s in (((a + i, a + 2 * N - 1 - i), (z - i, z - 2 * N + 1 + i)) if T == 0 else ((a + i, a + i + T), (z - i, z - i - T))):
+                v = q[rows, s].copy()
+                if flip: v[:, 0] = 255 - v[:, 0]
+                q[rows, x] = v
+    do(l)
+    for m, f in files.items():
+        q = np.asarray(Image.open(f)).copy(); do(q, m == "_normal" and T == 0); Image.fromarray(q).save(f, compress_level=3)
+    print(f"  c{c:02d}: the plain wall's strip, columns {a} to {z}: {N} on each side drawn from the wall{f" {T} px on" if T else ""}, in {rows.mean():.0%} of the rows")
+def dark_frames(l, glass):
+    """(12-25) c04's window frames dark gray as today, not R5's tan: from a car at 40 mph the dark frames are what makes the wall a
+    building. Twelve windows, 3 x 4: everything between 7 px left and right of the panes, 5 px over them and their lower edge (there the
+    stone sill begins) that is not a pane. Light and dark within the frame stay, so its lip still catches the light."""
+    g = glass > 127; m = np.zeros(g.shape, bool)
+    for x0, x1 in ((0, 345), (345, 690), (690, 1024)):
+        for y0, y1 in ((0, 500), (500, 1000), (1000, 1490), (1490, 2048)):
+            ys, xs = np.nonzero(g[y0:y1, x0:x1]); a, b, c, d = y0 + ys.min() - 5, y0 + ys.max() + 1, x0 + xs.min() - 7, x0 + xs.max() + 8; m[a:b, c:d] |= ~g[a:b, c:d]
+    mean = l[m].mean(0); q = (l[m] @ LUM) / (mean @ LUM); want = lin(np.array([52, 55, 53]) / 255.); r = l.copy(); r[m] = want * np.clip(q, .3, 2.5)[:, None] ** .8
+    print(f"  c04: frames, {m.mean():.1%} of the tile: {say8(mean)} -> {say8(r[m].mean(0))}"); return r
+def dark_brick(l, u=.4824, v=.77245, L=(1024, 2048)):
+    """(12-25) Uptown's dark metal (louvers, lamps, the strip under a shop's glass, doors) is not a texture of its own: it is ONE texel of
+    this column under a dark tint (CityMeshes.GfUv). Today's is a dark brick, R5's a bright one: the metal came out brown and 1.6 times
+    as light. The one brick there gets today's color."""
+    o = lin(old(4)); want = o[int((1 - v) * o.shape[0]), int(u * o.shape[1])]; x, y = int(u * L[0]), int((1 - v) * L[1]); s = srgb(l[y - 20:y + 21, x - 24:x + 25])
+    k = s.max(-1) - s.min(-1) > .43 * s.max(-1); g = np.zeros_like(k); g[20, 24] = k[20, 24]      # (grown from the texel to the mortar)
+    for _ in range(60):
+        n = g.copy(); n[1:] |= g[:-1]; n[:-1] |= g[1:]; n[:, 1:] |= g[:, :-1]; n[:, :-1] |= g[:, 1:]; g = n & k
+    q = l[y - 20:y + 21, x - 24:x + 25].copy(); had = q[20, 24].copy(); lum = q[g] @ LUM; q[g] = want * (1 + .25 * (lum / lum.mean() - 1))[:, None]; r = l.copy(); r[y - 20:y + 21, x - 24:x + 25] = q
+    print(f"  c04: the texel of the dark metal {say8(had)} -> {say8(r[y, x])} (today {say8(want)}), one brick of {int(g.sum())} px"); assert 60 < g.sum() < 500; return r
+def sashes(maps, o, night):
+    """(12-25) The houses' windows. BARS: R5 drew them 4 px wide, today's are 12: from 20 m the 3-over-1 of the old streets was a bare
+    pane. They are drawn where the night mask has them (so the lit window has the same bars), with a light and a shaded edge and their
+    shadow on the glass. PANES: R5's lower halves are half as light as today's by day (0.05 | 0.10), and the night light takes its
+    share from the same texel: every half gets today's mean, as the sky's reflection over the dark room (more of it at the top)."""
+    l = maps[""]; H = len(l); f = H // len(night); n = night > 127
+    def grow(a, r):
+        for _ in range(r): b = a.copy(); b[1:] |= a[:-1]; b[:-1] |= a[1:]; b[:, 1:] |= a[:, :-1]; b[:, :-1] |= a[:, 1:]; a = b
+        return a
+    full = ~grow(~grow(n, 5), 5) | n; say = []
+    ys = np.nonzero(full.any(1))[0]; yy = np.split(ys, np.nonzero(np.diff(ys) > 1)[0] + 1); cells = []
+    xs = np.nonzero(full.any(0))[0]; xx = np.split(xs, np.nonzero(np.diff(xs) > 1)[0] + 1)
+    for c in xx:
+        col = full[:, c[len(c) // 2]]; e = np.nonzero(col)[0]
+        for r in np.split(e, np.nonzero(np.diff(e) > 1)[0] + 1): cells.append((r[0], r[-1] + 1, c[0], c[-1] + 1))
+    for y0, y1, x0, x1 in cells: full[y0:y1, x0:x1] = True      # (the closing leaves the bars' ends open)
+    bar = full & ~n; lo = down(l, f, f); mo = o if len(o) == len(night) else down(o, len(o) // len(night), len(o) // len(night))
+    for y0, y1, x0, x1 in cells:
+        q = n[y0:y1, x0:x1]; want = mo[y0:y1, x0:x1][q].mean(0); have = lo[y0:y1, x0:x1][q].mean(0); floor = want * .45; t = np.linspace(1.5, .5, (y1 - y0) * f, dtype=np.float32)[:, None, None]
+        k = float(np.clip(((want - floor) @ LUM) / (have @ LUM), .25, 1.8)); p = l[y0 * f:y1 * f, x0 * f:x1 * f]; r = p * k + floor * t; r *= (want @ LUM) / (r.reshape(-1, 3).mean(0) @ LUM); l[y0 * f:y1 * f, x0 * f:x1 * f] = r
+        say.append(f"{have @ LUM:.3f}>{r.reshape(-1, 3).mean(0) @ LUM:.3f}|{want @ LUM:.3f}")
+    B = np.kron(bar, np.ones((f, f), bool)); F = np.kron(full, np.ones((f, f), bool)); rail = np.s_[int(.592 * H):int(.598 * H), int(.03 * H):int(.17 * H)]; paint = np.median(l[rail].reshape(-1, 3), 0)      # (the head rail over the first window's panes)
+    sh = np.zeros(B.shape, np.float32)      # the bar's shadow on the glass right of it and below, 6 px
+    for i in range(1, 7): sh = np.maximum(sh, np.maximum(np.roll(B, i, 0), np.roll(B, i, 1)) * (1 - i / 7.5))
+    sh *= F & ~B; l *= 1 - .55 * sh[..., None]
+    litL = B & ~(np.roll(B, 2, 0) & np.roll(B, 2, 1)); dimR = B & ~(np.roll(B, -2, 0) & np.roll(B, -2, 1)); tone = np.where(litL, 1.06, np.where(dimR, .72, .94)); l[B] = np.minimum(paint * tone[B][:, None], .93)
+    nm = maps["_normal"]; nx = np.zeros(B.shape, np.float32); ny = nx.copy()
+    nx[B & ~np.roll(B, 2, 1)] = -.5; nx[B & ~np.roll(B, -2, 1)] = .5; ny[B & ~np.roll(B, 2, 0)] = .5; ny[B & ~np.roll(B, -2, 0)] = -.5
+    z = 1 / np.sqrt(1 + nx ** 2 + ny ** 2); nm[B] = np.stack([(nx * z + 1) * 127.5, (ny * z + 1) * 127.5, (z + 1) * 127.5], -1)[B]
+    maps["_rough"][B] = np.median(maps["_rough"][rail]); maps["_ao"][B] = 250; maps["_ao"][F & ~B] *= (1 - .3 * sh)[F & ~B][:, None]
+    print(f"  sashes: bars {bar.sum() / full.sum():.1%} of the panes, frame color {say8(paint)}; panes, linear, R5 > kit | today: {', '.join(say)}")
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("-art", required=True); ap.add_argument("-kit", default=r"D:\Claude Code\street5kit"); a = ap.parse_args()
     src = os.path.join(a.art, "Default", "HD"); hd = os.path.join(a.kit, "hd"); en = os.path.join(a.kit, "enh"); os.makedirs(hd, exist_ok=True); os.makedirs(en, exist_ok=True)
@@ -219,12 +293,14 @@ if __name__ == "__main__":
             maps = {"": l}; maps.update({m: np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32) for m in ("_normal", "_rough")})
             plaster = panels(maps, grey(P(k, "_glass")), *PANELS[c], 5 * c, (405, 470, 225, 300))[1]; continue
         r = brick(c, l, n) if c in (4, 8) else wall(c, l, grey(P(k, "_glass")))
+        if c == 4: r = dark_brick(dark_frames(r, grey(P(k, "_glass"))))
         for m in ("_normal", "_rough", "_ao", "_glass"): shutil.copyfile(P(k, m), O(k, m))
         if c in PANELS:
             maps = {"": r}; maps.update({m: np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32) for m in ("_normal", "_rough")})
             maps, plaster = panels(maps, grey(P(k, "_glass")), *PANELS[c], 5 * c, (405, 470, 225, 300), plaster); r = maps[""].astype(np.float32)
             Image.fromarray(np.uint8(np.clip(maps["_normal"] + .5, 0, 255))).save(O(k, "_normal"), compress_level=3); Image.fromarray(np.uint8(np.clip(maps["_rough"][..., 0] + .5, 0, 255))).save(O(k, "_rough"))
         q = np.asarray(Image.open(O(k, "_normal")).convert("RGB")).astype(np.float32); Image.fromarray(np.uint8(flat_rims(q, grey(P(k, "_glass"))) + .5)).save(O(k, "_normal"), compress_level=3)
+        piers(c, r, grey(P(k, "_glass")), {m: O(k, m) for m in ("_normal", "_rough", "_ao")})
         wr(O(k), r); atlas[:, c * 256:c * 256 + 256] = cell(c, down(r, 4, 4))
     k = "city_facade_parts"; maps = {"": lin(rd(P(k)))}
     for m in ("_normal", "_rough", "_ao"): maps[m] = np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32)
@@ -254,8 +330,12 @@ if __name__ == "__main__":
             lump = lambda x: (lambda q: q.std() / q.mean())(box((down(x, len(x) // 64, len(x) // 64) @ LUM)[..., None], 6))
             print(f"  {k}: patches of 70 cm (what makes a repeat show): {lump(rd_l0):.4f} -> {lump(r):.4f} (today {lump(o):.4f})")
             print(f"  {k}: contrast at 128 px {c0:.3f} -> {con(r):.3f} (today {con(o):.3f}), shades spread by {e:.1f}"); l = r
-        l = np.clip(l, 0, 1); wr(O(k), l); wr(os.path.join(en, k + ".png"), down(l, 2, 2))
         for m in ("_normal", "_rough", "_ao"): shutil.copyfile(P(k, m), O(k, m))
+        if "detail" in k:
+            maps = {"": l}; maps.update({m: np.asarray(Image.open(P(k, m)).convert("RGB")).astype(np.float32) for m in ("_normal", "_rough", "_ao")})
+            sashes(maps, o, np.asarray(Image.open(NIGHT).convert("RGB"))[..., 0]); Image.fromarray(np.uint8(np.clip(maps["_normal"] + .5, 0, 255))).save(O(k, "_normal"), compress_level=3)
+            for m in ("_rough", "_ao"): Image.fromarray(np.uint8(np.clip(maps[m][..., 0] + .5, 0, 255))).save(O(k, m))
+        l = np.clip(l, 0, 1); wr(O(k), l); wr(os.path.join(en, k + ".png"), down(l, 2, 2))
         if "shingle" in k:
             Image.fromarray(np.uint8(np.clip(maps["_normal"] + .5, 0, 255))).save(O(k, "_normal"), compress_level=3); Image.fromarray(np.uint8(np.clip(maps["_ao"][..., 0] + .5, 0, 255))).save(O(k, "_ao"))
     print("STREET5 KIT OK", a.kit)
