@@ -37,6 +37,7 @@ namespace PSXRacing
         public Vector2[] uv;
         public int[] weld, smooth;       // vertex -> its place; vertex -> its place and shading group
         public int[] tris;
+        public ushort[] tris16;          // the same as the index buffer wants them (null: over 65,535 points)
         public int[] subStart, subCount;
         public Vector3[] wpos, wnrm, n0; // per place; the resting face normal per shading group
         public int[] wcomp;
@@ -244,6 +245,7 @@ namespace PSXRacing
             for (int i = 0; i < subs.Length; i++) { subStart[i] = total; subCount[i] = subs[i].Count; total += subs[i].Count; }
             tris = new int[total];
             for (int i = 0; i < subs.Length; i++) subs[i].CopyTo(tris, subStart[i]);
+            if (pos.Length <= 65535) { tris16 = new ushort[total]; for (int i = 0; i < total; i++) tris16[i] = (ushort)tris[i]; }
             // ---- the shading groups: one place, one authored normal
             smooth = new int[pos.Length];
             var first = new int[wpos.Length]; for (int i = 0; i < first.Length; i++) first[i] = -1;

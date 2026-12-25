@@ -324,7 +324,7 @@ namespace PSXRacing.EditorTools
             var ct = other != null ? other.GetComponent<CrashTraffic>() : null;
             var ob = ct != null && ct.Body != null ? ct.Body.GetComponent<CrashBody>() : null;
             Say("  the saloon:   " + (ct != null ? string.Join("; ", ct.Incidents.Select(Show)) : "no book") + $"; bent {(ob != null && ob.Showing ? ob.Work.deepest : 0f):0.00} m");
-            Say($"  the row on the main thread: {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, the worst frame {CrashCost.Worst:0.00} ms (last send {CrashBody.LastSendMs:0.00}, mesh read {CrashBody.LastReadMs:0.0}); beside it: work {CrashBody.LastJobMs:0.0} ms, once per model {CrashBody.LastPrepMs:0} ms");
+            Say($"  the row on the main thread: {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, the worst frame {CrashCost.Worst:0.00} ms (the last shape handed over in {CrashBody.LastSendMs:0.00} = {CrashBody.Steps}; mesh read {CrashBody.LastReadMs:0.0}); beside it: work {CrashBody.LastJobMs:0.0} ms, once per model {CrashBody.LastPrepMs:0} ms");
             Check(cb != null && cb.Showing && (!needOther || ob != null && ob.Showing), id + ": the crash bent " + (needOther ? "both bodies" : "the player's body"));
             return cb != null && cb.Showing ? cb.Work.deepest : 0f;
         }
@@ -429,7 +429,7 @@ namespace PSXRacing.EditorTools
         {
             Say("COST: the corner crash again, each frame drawn at 1920 x 1080 (editor; frame times from 0.2 s before the hit to 0.8 s after)");
             var rt = new RenderTexture(1920, 1080, 24);
-            var offs = new List<double>(); var ons = new List<double>(); double wOff = 0, wOn = 0;
+            var offs = new List<double>(); var ons = new List<double>(); double wOff = 0, wOn = 0, rowWorst = 0;
             for (int k = 0; k < 6; k++)
             {
                 bool on = k % 2 == 1;
@@ -459,12 +459,14 @@ namespace PSXRacing.EditorTools
                 Say($"  row {(on ? "ON " : "off")}: median {sorted[sorted.Count / 2]:0.0} ms, worst {worst:0.0} ms (frame {part.IndexOf(worst) - 12} after the hit), garbage runs {System.GC.CollectionCount(0) - gc}" +
                     (on ? $"; the row itself {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, worst {CrashCost.Worst:0.00} ms" : ""));
                 (on ? ons : offs).AddRange(part);
+                if (on) rowWorst = System.Math.Max(rowWorst, CrashCost.Worst);
                 if (on) wOn = System.Math.Max(wOn, worst); else wOff = System.Math.Max(wOff, worst);
             }
             CrashShape.On = true;
             DestroyImmediate(rt);
             double M(List<double> x) { x.Sort(); return x[x.Count / 2]; }
             Say($"  over three crashes each: median {M(offs):0.0} off, {M(ons):0.0} on; worst {wOff:0.0} off, {wOn:0.0} on");
+            Check(rowWorst <= 1.0, $"no frame gives more than 1 ms to the crash: the worst of three was {rowWorst:0.00} ms");
             still = true;
             for (int i = 0; i < 30; i++) yield return null;
         }

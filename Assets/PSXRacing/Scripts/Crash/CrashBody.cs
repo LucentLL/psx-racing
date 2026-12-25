@@ -24,6 +24,8 @@ namespace PSXRacing
         MeshFilter coverF;
         CrashSource src;
         Mesh bentFrom;             // the model mesh `bent` was made from (another one while a swap is under way)
+        Mesh next, nextFrom;       // the mesh of a first dent, made while the worker still bends (no points in it yet)
+        int stage;                 // how far a finished shape has been handed over (Hand)
         CarModelDef def;
         bool part;                 // one panel of a car, drawn on its own (CarParts)
         readonly CrashWork work = new CrashWork();
@@ -38,7 +40,14 @@ namespace PSXRacing
 
         // ---- the numbers (the bench and the log)
         public static double LastJobMs, LastSendMs, LastPrepMs, LastReadMs;
+        /// <summary>The last hand-over's steps, ms: the mesh made, its points sent, put on, what follows.</summary>
+        public static readonly double[] LastSteps = new double[4];
+        /// <summary>No frame gives more than about this to crashes, however many cars met in it (ms): the next step waits for
+        /// the next frame. (One step is at most a few tenths.)</summary>
+        public static double FrameMs = 0.45;
         public static int Sends;
+        /// <summary>"0.10 + 0.21 + 0.12 + 0.01" (the benches).</summary>
+        public static string Steps => string.Join(" + ", System.Array.ConvertAll(LastSteps, x => x.ToString("0.00")));
         public CrashSource Source => src;
         public CrashWork Work => work;
         public bool Showing => showing;
@@ -144,7 +153,7 @@ namespace PSXRacing
             if (c != null && c.showing && c.wantAny && to.isReadable)
             {
                 while (c.job == 1) System.Threading.Thread.Sleep(0);
-                c.job = 0;
+                c.job = 0; c.stage = 0;
                 c.rest = to; c.src = null; c.doneSig = 0; c.def = def; c.enabled = true;
                 if (now) c.Finish(true); else c.Step();
                 return;
@@ -211,9 +220,19 @@ namespace PSXRacing
 
         void Step()
         {
-            if (job == 2) Send();
-            if (job == 1) return;
-            if (!wantAny || doneSig == wantSig || put) { enabled = false; return; }
+            if (job == 1)
+            {
+                if (bent == null || bentFrom != rest) Shell();      // (beside the worker: it is there when the shape is)
+                return;
+            }
+            if (!wantAny || put) { job = 0; stage = 0; enabled = false; return; }
+            while (job == 2)
+            {
+                if (CrashCost.Spent > FrameMs) return;
+                Hand();
+            }
+            if (doneSig == wantSig) { enabled = false; return; }
+            if (CrashCost.Spent > FrameMs) return;
             var whole = Whole(false);
             if (src == null) src = CrashSource.Of(rest, CoverMesh(), false, whole != null ? def.bodyMesh : null);
             if (src == null) { enabled = false; return; }
@@ -245,7 +264,8 @@ namespace PSXRacing
             if (src == null || !src.ready) { enabled = false; return; }
             Begin();
             work.Run(src, toBox, sent, whole);
-            Send();
+            job = 2; stage = 0;
+            while (job == 2) Hand();
             enabled = false;
         }
 
@@ -266,56 +286,94 @@ namespace PSXRacing
             return coverRest;
         }
 
-        void Send()
+        const MeshUpdateFlags Quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds |
+                                      MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
+
+        /// <summary>The mesh a first dent goes into: its triangles are known before its points are.</summary>
+        void Shell()
         {
-            job = 0;
-            if (filter == null || src == null) return;
+            if (src == null || !src.ready || next != null && nextFrom == rest) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            const MeshUpdateFlags quiet = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds |
-                                          MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
-            int vc = work.verts.Length;
-            Mesh was = null, wasCover = null;
-            if (bent != null && bentFrom != rest) { was = bent; wasCover = coverBent; bent = null; coverBent = null; }
-            bentFrom = rest;
-            if (bent == null)
+            Kill(ref next);
+            int vc = src.VertexCount, n = src.tris.Length;
+            var b = src.bounds; b.Expand(0.25f);
+            next = new Mesh { name = rest.name + "_bent", hideFlags = HideFlags.DontSave };
+            nextFrom = rest;
+            next.SetVertexBufferParams(vc, layout);
+            if (src.tris16 != null) { next.SetIndexBufferParams(n, IndexFormat.UInt16); next.SetIndexBufferData(src.tris16, 0, 0, n, Quiet); }
+            else { next.SetIndexBufferParams(n, IndexFormat.UInt32); next.SetIndexBufferData(src.tris, 0, 0, n, Quiet); }
+            next.subMeshCount = src.subStart.Length;
+            for (int i = 0; i < src.subStart.Length; i++)
+                next.SetSubMesh(i, new SubMeshDescriptor(src.subStart[i], src.subCount[i]) { firstVertex = 0, vertexCount = vc, bounds = b }, Quiet);
+            next.bounds = b;
+            LastSteps[0] = sw.Elapsed.TotalMilliseconds;
+        }
+
+        /// <summary>One step of handing a finished shape to the car (job 2; 0 when it is done): a crash must not stop the
+        /// picture, so <see cref="Step"/> takes as many a frame as <see cref="FrameMs"/> has room for. Nothing of it is seen
+        /// before the third step puts it on.</summary>
+        void Hand()
+        {
+            if (filter == null || src == null) { job = 0; stage = 0; return; }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            bool first = bent == null || bentFrom != rest;
+            if (stage == 0)
             {
-                bent = new Mesh { name = rest.name + "_bent", hideFlags = HideFlags.DontSave };
-                bent.SetVertexBufferParams(vc, layout);
-                bent.SetVertexBufferData(work.verts, 0, 0, vc, 0, quiet);
-                bent.indexFormat = vc > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-                bent.subMeshCount = src.subStart.Length;
-                for (int i = 0; i < src.subStart.Length; i++) bent.SetTriangles(src.tris, src.subStart[i], src.subCount[i], i, false);
-                var b = src.bounds; b.Expand(0.25f);
-                bent.bounds = b;
-                restOf[bent] = rest;
-                if (!live.Contains(this)) live.Add(this);
-                if (was != null)
-                {
-                    // the other body of the shell, and its own covers
-                    filter.sharedMesh = bent;
-                    CarCovers.Dress(filter, def);
-                    CoverMesh();
-                }
+                LastSendMs = 0;
+                stage = 1;
+                if (first && (next == null || nextFrom != rest)) { Shell(); LastSendMs = LastSteps[0]; return; }
             }
-            else bent.SetVertexBufferData(work.verts, 0, 0, vc, 0, quiet);
-            if (work.cover != null && coverF != null && coverRest == src.coverRest)
+            if (stage == 1)
             {
-                if (coverBent == null)
-                {
-                    coverBent = Instantiate(coverRest);
-                    coverBent.name = coverRest.name + "_bent";
-                    coverBent.hideFlags = HideFlags.DontSave;
-                    restOf[coverBent] = coverRest;
-                }
-                coverBent.SetVertices(work.cover);
+                int vc = work.verts.Length;
+                (first ? next : bent).SetVertexBufferData(work.verts, 0, 0, vc, 0, Quiet);
+                stage = 2;
+                LastSteps[1] = sw.Elapsed.TotalMilliseconds;
             }
-            Wear();
-            Kill(ref was); Kill(ref wasCover);
-            Ride();
-            LastSendMs = sw.Elapsed.TotalMilliseconds; LastJobMs = work.ms; LastPrepMs = src.prepMs; LastReadMs = src.readMs;
-            Sends++;
-            Limit();
-            if (!part && def != null) CarParts.Struck(filter, def, work.fields, toBox);
+            else if (stage == 2)
+            {
+                Mesh was = null, wasCover = null;
+                if (first)
+                {
+                    was = bent; wasCover = coverBent; coverBent = null;
+                    bent = next; next = null; nextFrom = null; bentFrom = rest;
+                    restOf[bent] = rest;
+                    if (!live.Contains(this)) live.Add(this);
+                    if (was != null)
+                    {
+                        // the other body of the shell, and its own covers
+                        filter.sharedMesh = bent;
+                        CarCovers.Dress(filter, def);
+                        CoverMesh();
+                    }
+                }
+                if (work.cover != null && coverF != null && coverRest == src.coverRest)
+                {
+                    if (coverBent == null)
+                    {
+                        coverBent = Instantiate(coverRest);
+                        coverBent.name = coverRest.name + "_bent";
+                        coverBent.hideFlags = HideFlags.DontSave;
+                        restOf[coverBent] = coverRest;
+                    }
+                    coverBent.SetVertices(work.cover);
+                }
+                Wear();
+                Kill(ref was); Kill(ref wasCover);
+                Ride();
+                stage = 3;
+                LastSteps[2] = sw.Elapsed.TotalMilliseconds;
+            }
+            else
+            {
+                job = 0; stage = 0;
+                LastJobMs = work.ms; LastPrepMs = src.prepMs; LastReadMs = src.readMs;
+                Sends++;
+                Limit();
+                if (!part && def != null) CarParts.Struck(filter, def, work.fields, toBox);
+                LastSteps[3] = sw.Elapsed.TotalMilliseconds;
+            }
+            LastSendMs += sw.Elapsed.TotalMilliseconds;
         }
 
         void Wear()
@@ -343,7 +401,7 @@ namespace PSXRacing
             wantAny = false; wantSig = 0;
             if (!showing) return;
             while (job == 1) System.Threading.Thread.Sleep(0);
-            job = 0; doneSig = 0;
+            job = 0; stage = 0; doneSig = 0;
             bool swapping = bentFrom != rest;
             Unwear();
             Drop();
@@ -365,9 +423,10 @@ namespace PSXRacing
 
         void Drop()
         {
-            showing = false; doneSig = 0; bentFrom = null;
+            showing = false; doneSig = 0; bentFrom = null; nextFrom = null;
+            if (job != 1) { job = 0; stage = 0; }
             live.Remove(this);
-            Kill(ref bent); Kill(ref coverBent);
+            Kill(ref bent); Kill(ref next); Kill(ref coverBent);
         }
 
         static void Kill(ref Mesh m)

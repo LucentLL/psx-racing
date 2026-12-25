@@ -58,6 +58,14 @@ namespace PSXRacing
         /// <summary>The patch and the push of a contact, in the box frame. <paramref name="nL"/>: the push on the car.</summary>
         public static Blow Read(Collision c, Transform frame, Vector3 centre, Vector3 nL, bool narrow)
         {
+            CrashCost.In();
+            var k = Patch(c, frame, centre, nL, narrow);
+            CrashCost.Out();
+            return k;
+        }
+
+        static Blow Patch(Collision c, Transform frame, Vector3 centre, Vector3 nL, bool narrow)
+        {
             var k = new Blow { on = true, ix = -1 };
             int n = Mathf.Min(c.contactCount, pt.Length);
             Vector3 mid = Vector3.zero;
@@ -137,6 +145,14 @@ namespace PSXRacing
         /// </summary>
         public static bool Slide(Collision c, Transform frame, Vector3 centre, Vector3 half, Incident inc, in Blow k)
         {
+            CrashCost.In();
+            bool grew = Drag(c, frame, centre, half, inc, k);
+            CrashCost.Out();
+            return grew;
+        }
+
+        static bool Drag(Collision c, Transform frame, Vector3 centre, Vector3 half, Incident inc, in Blow k)
+        {
             if (!k.on || inc == null || inc.kind != DamageModel.KHit || inc.band <= 0 || Mathf.Abs(k.d.y) > 0.6f) return false;
             if (c.contactCount == 0 || c.impulse.sqrMagnitude < 100f || c.relativeVelocity.sqrMagnitude < 9f) return false;
             // square to the side it runs along, whichever way the first blow leaned
@@ -203,6 +219,13 @@ namespace PSXRacing
             public int Count;
 
             public void Feel(Collision c, float now, ICrashBook book)
+            {
+                CrashCost.In();
+                Weigh(c, now, book);
+                CrashCost.Out();
+            }
+
+            void Weigh(Collision c, float now, ICrashBook book)
             {
                 float jj = c.impulse.magnitude, m = book.BookMass;
                 int id = c.collider != null ? c.collider.GetHashCode() : 0;
