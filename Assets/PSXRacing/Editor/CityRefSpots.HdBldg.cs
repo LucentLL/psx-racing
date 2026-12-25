@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
     ///   PSX_HB_SWITCH=relief   OLD / NEW is the LAB row "hdrelief" (HDRelief.On), the buildings as PSX_BLDGMAT says; a SPOT then also has
     ///                    "down" (the road from the driver's eye, 7 m ahead) and "curb" (the curb and the walk beside the car)
     ///   PSX_HB_BRICK = "id|lat|lon|brickold, bricknew or paint[|radius];..."  the front wall of the nearest such house that faces southeast: w03 w10 w30
-    ///   PSX_HB_TREE = "id|lat|lon|normal map of its bark"   the nearest such tree, from 5 m and 2.3 m: t05 t02
+    ///   PSX_HB_TREE = "id|lat|lon|normal map of its bark"   the nearest such tree, from 5 m and 2.3 m: t05 t02 (PSX_HB_TREESTAND=1: as an object, for a run without the card)
     ///   relief: ids that start with "grn_" wear a green-down map (turned for ON), "ctl_" are controls; a SPOT's sixth field = its poses (down+curb)
     ///   "bar" in PSX_HB_POSE: a SPOT's nearest concrete barrier from 4 m; hours also "morning" (sun 24 degrees up) and "sunset" (7)
     ///   PSX_HB_DUMP=1   the building sets as Unity imported and compressed them, back as PNG (Screenshots/hdbldg/imported)
@@ -265,7 +265,18 @@ namespace PSXRacing.EditorTools
                     if (bv < 0) { Say($"{p[0]}: no tree with {p[3]} stands free ({seen} within 700 m)"); world.DropAll(); continue; }
                     var bm = kit.variants[bv].mats[BarkOf(bv)]; var near = Vector3.Lerp(foot + Vector3.up * 1.5f, eye5, .45f);
                     Say($"{p[0]}: {kit.names[bv]}, {bm.name} ({bm.shader.name}, PSX_HD {bm.IsKeywordEnabled("PSX_HD")}), {bd:0} m from the point, {seen} such trees; {LatLonOf(foot.x, foot.z)}");
+                    // (a run drawn by the processor has no forest: its trees are GPU instances. The same model with the same materials stands there as an object.)
+                    GameObject stand = null;
+                    if (System.Environment.GetEnvironmentVariable("PSX_HB_TREESTAND") == "1")
+                    {
+                        var vr = kit.variants[bv]; stand = new GameObject("bark stand"); stand.transform.SetPositionAndRotation(foot, Quaternion.identity);
+                        var qm = new GameObject("mesh"); qm.transform.SetParent(stand.transform, false);
+                        qm.transform.localPosition = vr.pre.GetColumn(3); qm.transform.localRotation = vr.pre.rotation; qm.transform.localScale = vr.pre.lossyScale;
+                        qm.AddComponent<MeshFilter>().sharedMesh = vr.lods[0]; qm.AddComponent<MeshRenderer>().sharedMaterials = vr.mats;
+                        Say($"{p[0]}: the tree stands as an object, {vr.lods[0].vertexCount} corners");
+                    }
                     Place(p[0], eye5, new List<(string, Vector3, Quaternion)> { ("t05", eye5, Quaternion.LookRotation(foot + Vector3.up * 2f - eye5)), ("t02", near, Quaternion.LookRotation(foot + Vector3.up * 1.5f - near)) }, false);
+                    if (stand != null) Object.DestroyImmediate(stand);
                 }
                 // ---- a church, from the nearest street
                 foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_CHURCH") ?? "").Split(';'))
