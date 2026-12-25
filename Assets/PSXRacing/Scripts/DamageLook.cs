@@ -528,7 +528,9 @@ namespace PSXRacing
             if (Time.time < nextBagTry) return;
             nextBagTry = Time.time + 0.5f;
             var ci = car.GetComponentInChildren<CockpitInterior>(true);
-            if (ci == null || ci.WheelTransform == null) return;
+            // not before the first look from the seat: the cabin is built early (chase view) but fitted only then, and a bag
+            // placed before that stands from the car's zero point - the passenger's 26 cm before the driver's eyes (12-25)
+            if (ci == null || ci.WheelTransform == null || !ci.Shown || ci.Current.scale <= 0f) return;
             var vinyl = CockpitModel.Mat("vinyl");
             if (vinyl == null) return;
             if (bagMat == null)

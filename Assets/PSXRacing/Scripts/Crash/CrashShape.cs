@@ -21,14 +21,14 @@ namespace PSXRacing
     }
 
     /// <summary>
-    /// THE BODY GIVES WAY WHERE IT WAS STRUCK (DAMAGE-1224; LAB row "crashbody", PSX_CRASHBODY=1; default OFF).
+    /// THE BODY GIVES WAY WHERE IT WAS STRUCK (DAMAGE-1224; LAB row "crashbody", ON since PC143; PSX_CRASHBODY=0: the old dents).
     /// Turns the contacts the damage ledger already reads into the shape of its incidents (<see cref="Incident.dents"/>),
     /// finds a car being CRUSHED between two things, and answers what a car's dents are in any view: those of its
     /// banked history whose row still stands (a repaired row takes its dents with it), then this drive's.
     /// </summary>
     public static class CrashShape
     {
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CRASHBODY") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CRASHBODY") != "0";
         /// <summary>Moves when the switch does: every view reads its car again.</summary>
         public static int Flips;
         public static void Flip()

@@ -2448,6 +2448,7 @@ namespace PSXRacing
             // contacts against the pose the solver is about to use and the
             // box's size as CarBody last set it.
             GhostContactFilter.Publish(ghostBox);
+            TellStand();
             KeepSwept();
             float dt = Time.fixedDeltaTime;
             Vector3 vel = Body.linearVelocity;
@@ -2508,6 +2509,7 @@ namespace PSXRacing
             UpdateGearbox(dt);
             SuspensionAndLoads(dt);
             TireForces(dt);               // recomputes slip for the force integration
+            if (gridEven) GridEvenShow(dt);   // (the first moments after an even start: CarController.Launch)
             ApplyLateralStabilizer();
             ApplyYawLayer(dt);
             AeroForces();
@@ -3664,6 +3666,7 @@ namespace PSXRacing
             {
                 bumpHitClock[i] += dt;
                 if (!wheelGrounded[i]) bumpInRubber[i] = false;
+                FollowGround(i, dt);
                 float gap = bumpLimit[i] - suspensionCompression[i];
                 bumpOnStop[i] = wheelGrounded[i] && gap <= 0f;
                 if (!wheelGrounded[i] || float.IsPositiveInfinity(gap)) continue;
@@ -3682,6 +3685,7 @@ namespace PSXRacing
                 stopFalling[n] = falling;
                 // Past the stop: walk back out. Short of it: close no faster than the gap allows.
                 stopBias[n] = gap <= 0f ? Mathf.Min(-gap * BumpBiasRate, BumpBiasMax) : -gap / dt;
+                if (NoLaunchOn) stopBias[n] = FaceBias(i, stopBias[n], falling, v + Vector3.Cross(w, arm), nrm);
                 n++;
             }
             if (n == 0) return;
@@ -4763,6 +4767,7 @@ namespace PSXRacing
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
             TeleportCount++;
+            ForgetGround(rotation);
 #if UNITY_EDITOR
             Teleported?.Invoke(this, transform.position, position);
 #endif

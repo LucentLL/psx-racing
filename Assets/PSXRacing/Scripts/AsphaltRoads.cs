@@ -34,8 +34,8 @@ namespace PSXRacing
         public static double WorstMs { get; private set; }
 
         /// <summary>
-        /// WHERE THE FOUR BYTES GO (GPUCRASH, 12-24). True: into the tile's own road mesh, as its vertex colours, which no road mesh has of its
-        /// own; the renderer draws one mesh as every other. Until PC139 they hung on the renderer as a second mesh (MeshRenderer.
+        /// WHERE THE FOUR BYTES GO (GPUCRASH, 12-24). True: into the tile's own road mesh, as its vertex colours, which no road has of its
+        /// own (a drivable deck's faces in that mesh do: they keep theirs, <see cref="Own"/>); the renderer draws one mesh as every other. Until PC139 they hung on the renderer as a second mesh (MeshRenderer.
         /// additionalVertexStreams, the one use of it in the game). PC139 froze the card in Charlotte with his older rows on and did not
         /// with them off (sep139: K and H froze, R clean over twelve places), Windows' recorder said "page fault" among the first
         /// opaque draws of the frame's first pass, and this row is the only one that hangs a resource of its own on what every pass draws first.
@@ -46,6 +46,9 @@ namespace PSXRacing
         /// <summary>The longest the main thread took to put one tile's numbers in (ms), and tiles let go because they changed meanwhile.</summary>
         public static double WorstPutMs { get; private set; }
         public static int Changed { get; private set; }
+
+        /// <summary>The colours a road mesh came with stay on every face that is no lane (<see cref="Own"/>). PSX_ASPHALT_KEEP=0: written over, as until PC142.</summary>
+        public static bool KeepOwn = System.Environment.GetEnvironmentVariable("PSX_ASPHALT_KEEP") != "0";
 
         static bool wired;
 
@@ -332,12 +335,32 @@ namespace PSXRacing
         // ------------------------------------------------------------------
         //  the vertices
         // ------------------------------------------------------------------
+        /// <summary>What the mesh has, white where a road's number may come (12-25, the owner's picture of 7 LEVELS: every ceiling, wall and floor of a
+        /// drivable deck striped yellow and black). A tile with such a deck carries its faces in the roads' mesh (the slot DeckFloor), and
+        /// PSX/DeckRoom reads from their colours what each face is; they were written white here with everything else, and white read as the
+        /// hazard bar. The numbers go on the lanes' own triangles alone, whichever way they reach the card.</summary>
+        static Color32[] Own(Mesh.MeshData d, List<Sub> subs, int n)
+        {
+            var col = new Color32[n];
+            var white = new Color32(255, 255, 255, 255);
+            if (!KeepOwn || !d.HasVertexAttribute(VertexAttribute.Color)) { for (int i = 0; i < n; i++) col[i] = white; return col; }
+            using (var had = new NativeArray<Color32>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory)) { d.GetColors(had); had.CopyTo(col); }
+            foreach (var sb in subs)
+            {
+                int ni = d.GetSubMesh(sb.index).indexCount;
+                if (ni < 3) continue;
+                using var ix = new NativeArray<int>(ni, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                d.GetIndices(ix, sb.index);
+                for (int k = 0; k < ni; k++) col[ix[k]] = white;
+            }
+            return col;
+        }
+
         static Color32[] Colours(City.CityMap map, Roads road, Mesh.MeshData d, List<Sub> subs, Vector2 org, int n, out long hit, out long miss)
         {
             hit = miss = 0;
-            var col = new Color32[n];
+            var col = Own(d, subs, n);
             var white = new Color32(255, 255, 255, 255);
-            for (int i = 0; i < n; i++) col[i] = white;
             using var pos = new NativeArray<Vector3>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             using var uv = new NativeArray<Vector2>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             d.GetVertices(pos); d.GetUVs(0, uv);

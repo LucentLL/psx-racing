@@ -57,6 +57,14 @@ namespace PSXRacing
         public static void Respawn(CarController car)
         {
             if (car == null) return;
+            var rm = RaceManager.Instance;
+            if (rm != null && rm.HoldsReset(car)) return;   // somebody comes at speed: a moment later (RaceManager.StepHeldReset)
+            RespawnNow(car);
+        }
+
+        internal static void RespawnNow(CarController car)
+        {
+            if (car == null) return;
             var city = City.CityMode.Instance;
             if (city != null) { city.Respawn(car); return; }
             RaceManager.Instance?.RespawnCar(car);

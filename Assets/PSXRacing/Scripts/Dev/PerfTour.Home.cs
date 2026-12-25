@@ -15,8 +15,11 @@ namespace PSXRacing
     /// pick      a new career without a car: the page where the first car is chosen
     /// garage    MY CARS with the tour's car
     ///           (both: the car viewer's own picture, turned by nobody, once per variant: tag_NAME_VARIANT.png)
+    /// tab-NAME  any other page of the home screen with a car on the stage: tab-service (the shop), tab-dealer (the showroom)
+    ///           (all of them: how long a frame of that page takes, the card waited for: a HOMECOST line)
     /// driveway  the street scene as DRIVE opens it, the car where it is parked, through the frame probe with the clock stopped
     ///           (tag_driveway_probe_base.png and one picture and the cost per variant)
+    /// crash     the street again, but the car is driven into a wall there, towed home: PerfTour.Crash.cs
     /// pv takes the frame probe's switches (PerfTour.Probe.cs); the menus take only those that need no view (set:, g:, fs:).
     /// The career is the tour's own (UseScratchSave).
     /// </summary>
@@ -30,7 +33,8 @@ namespace PSXRacing
             {
                 string id = raw.Trim();
                 if (id == "driveway") yield return HomeDrive(hour, weather);
-                else if (id == "pick" || id == "garage") yield return HomeViewer(id);
+                else if (id == "crash") yield return HomeCrash(hour, weather);   // (PerfTour.Crash.cs)
+                else if (id == "pick" || id == "garage" || id.StartsWith("tab-")) yield return HomeViewer(id.StartsWith("tab-") ? id.Substring(4) : id);
                 else if (id.Length > 0) Say("SKIP home " + id + ": no such place");
             }
         }
@@ -67,9 +71,37 @@ namespace PSXRacing
                     for (int i = pv.ops.Count - 1; i >= 0; i--) pv.ops[i].off();
                     Say("HOME " + id + " " + pv.name + " " + rt.width + "x" + rt.height + ", " + v.Shown.name + (v.Studio ? ", showroom" : ", turntable"));
                 }
+                yield return HomeCost(id, v);
                 if (v.Studio) v.EndTurn();
             }
             if (id == "pick") { S.cars.Clear(); S.cars.AddRange(cars); S.activeCar = active; LifeSimManager.Save(); }
+        }
+
+        /// <summary>What a frame of this page costs (REVIEW 12-25: nobody had measured the rooms): six seconds without a cap, one pixel
+        /// of the car's picture read back each frame, so the card's work is in it.</summary>
+        IEnumerator HomeCost(string id, CarViewer v)
+        {
+            int cap = Application.targetFrameRate, vs = QualitySettings.vSyncCount;
+            var ms = new List<float>();
+            for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 7f;)
+            {
+                QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
+                yield return new WaitForEndOfFrame();
+                var rt = v.Studio && v.StudioTexture != null ? v.StudioTexture : v.Picture;
+                if (rt == null) break;
+                if (stillTex == null) stillTex = new Texture2D(4, 4, TextureFormat.RGB24, false);
+                var was = RenderTexture.active; RenderTexture.active = rt;
+                stillTex.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0, false);
+                RenderTexture.active = was;
+                if (Time.realtimeSinceStartup - t0 > 1f) ms.Add(Time.unscaledDeltaTime * 1000f);
+            }
+            Application.targetFrameRate = cap; QualitySettings.vSyncCount = vs;
+            ms.Sort();
+            if (ms.Count < 10) { Say("HOMECOST " + id + ": too few frames (" + ms.Count + ")"); yield break; }
+            var pic = v.Studio && v.StudioTexture != null ? v.StudioTexture : v.Picture;
+            Say("HOMECOST " + id + ", room " + (v.Room != null ? v.Room.name : "none") + ": middle " + ms[ms.Count / 2].ToString("0.00", SCI) + " ms, slowest twentieth " +
+                ms[ms.Count * 19 / 20].ToString("0.00", SCI) + " ms, quickest " + ms[0].ToString("0.00", SCI) + " ms, " + ms.Count + " frames, picture " + pic.width + "x" + pic.height +
+                ", screen " + Screen.width + "x" + Screen.height);
         }
 
         List<ProbeVariant> HomeVariants()
@@ -93,7 +125,7 @@ namespace PSXRacing
             return l;
         }
 
-        IEnumerator HomeDrive(int hour, int weather)
+        IEnumerator HomeDrive(int hour, int weather, bool probe = true)
         {
             LifeHomeScreen.PendingTab = "drivehome";
             LifeSimManager.Save();
@@ -122,7 +154,7 @@ namespace PSXRacing
             if (!string.IsNullOrEmpty(viewArg) && System.Enum.TryParse(viewArg, true, out ChaseCamera.View v)) ChaseCamera.PreviewView(v);
             for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 5f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
             Say("HOME driveway: the car stands at " + car.transform.position.ToString("0.0") + ", hour " + RaceHandoff.TimeOfDayIndex);
-            yield return Probe("driveway");
+            if (probe) yield return Probe("driveway");
         }
     }
 }

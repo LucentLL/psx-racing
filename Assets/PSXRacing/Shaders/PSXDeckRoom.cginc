@@ -274,7 +274,7 @@ float3 DrColumnPaint(float l, float3 p, float w)
 {
     // the worn yellow band round a column's foot
     float band = smoothstep(0.02 + w, 0.02 - w, abs(p.y - 0.72) - 0.52);
-    return lerp(float3(0.37, 0.365, 0.35) * l, float3(0.58, 0.37, 0.035) * l, band * saturate(l * 2.6 - 1.15));
+    return lerp(float3(0.37, 0.365, 0.35) * l, float3(0.47, 0.325, 0.07) * l, band * (0.12 + 0.80 * smoothstep(0.80, 1.02, l)));
 }
 
 float3 DrAlbColumn(sampler2D tex, float3 p, float3 n, float w)

@@ -106,6 +106,7 @@ namespace PSXRacing
         // =====================================================================
         //  THE ROWS. One Register call per decision; a row is retired by deleting its line.
         // =====================================================================
+        static bool uptownOff;
         static void RegisterAll()
         {
             all.Clear();
@@ -1397,12 +1398,9 @@ namespace PSXRacing
                 env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
             });
             // uptown-1224 (Codex's Uptown pass): materials, windows, ribs and lamps live; the blank ground floors' new base is in the tiles
-            Register(new LabRow
-            {
-                id = "uptownr2", group = LabGroup.World, name = "UPTOWN LOOK", when = LabWhen.Now, pcOnly = true,
-                look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, street lamps that differ. OLD: the walls and even lamps of before. The new ground floors on blank walls are baked in and stay.",
-                env = new[] { City.UptownFacades.Env }, members = new[] { "UptownFacades.Look" }, apply = () => City.UptownFacades.Sync(),
-            });
+            // (PC143, the coordinator 12-25 10:20: OFF until its cost is measured. Said here and not in UptownFacades.cs, whose own default is ON:
+            // one changed letter in Scripts/City makes every baked tile stale. ON again = this commit taken back)
+            if (!uptownOff) { uptownOff = true; if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(City.UptownFacades.Env))) City.UptownFacades.Look = false; }
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
             {
@@ -1480,7 +1478,7 @@ namespace PSXRacing
             // DAMAGE-1224 (owner, 12-24: damage "including getting crushed"): a prototype on two bodies, default OFF
             Register(new LabRow
             {
-                id = "crashbody", group = LabGroup.Cars, name = "BODY BENDS WHERE HIT", when = LabWhen.Now, option = true, def = () => false,
+                id = "crashbody", group = LabGroup.Cars, name = "BODY BENDS WHERE HIT", when = LabWhen.Now, option = true, def = () => true,
                 look = "Hit or scrape a wall, a pole, a car: the metal gives way there. Repair straightens it. 25 of the 35 car bodies you can own, and one sedan in traffic. A hit into the door alone still shows the old dents. These ten keep the old dents for now: S14, S2000, A70, FC, first roadster, NSX, Z16A, SN95, Hatch 83, Coupe 99.",
                 env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
             });
@@ -1809,39 +1807,82 @@ namespace PSXRacing
             // airace2 (12-25): off until tools/race-street-check.ps1 has raced old against new
             Register(new LabRow
             {
-                id = "streetracers", group = LabGroup.Traffic, name = "STREET RACERS", when = LabWhen.Now, def = () => false,
+                id = "streetracers", group = LabGroup.Traffic, name = "STREET RACERS", when = LabWhen.Now, def = () => true,
                 look = "Street races with traffic: rivals tuck in close, flash, and take the first fair gap; one careful, one keen, one wild.",
                 env = new[] { "PSX_AI_STREET" }, members = new[] { "AIDriver.StreetOn" },
             });
             Register(new LabRow
             {
-                id = "rivalsonroad", group = LabGroup.Traffic, name = "RIVALS STAY ON THE ROAD", when = LabWhen.Now, def = () => false,
+                id = "rivalsonroad", group = LabGroup.Traffic, name = "RIVALS STAY ON THE ROAD", when = LabWhen.Now, def = () => true,
                 look = "Rivals see a bend that tightens and a brow in time, and lift when they run wide, before the edge and not after it.",
                 env = new[] { "PSX_AI_EDGE" }, members = new[] { "AIDriver.EdgeOn" },
             });
             Register(new LabRow
             {
-                id = "lineease", group = LabGroup.Traffic, name = "STRAIGHT RACE LINES", when = LabWhen.NextLoad, def = () => false,
-                look = "City races: rivals and traffic no longer brake or twitch where a road's lane count changes. From the next race.",
-                env = new[] { "PSX_LINE_EASE" }, members = new[] { "City.LineEase.On" },
+                id = "rivalscity", group = LabGroup.Traffic, name = "NEW RIVALS IN CHARLOTTE TOO", when = LabWhen.Now, def = () => true,
+                look = "Off: street racers, stay on the road and leave room count on the mountain and coast stages. On: in the city as well.",
+                env = new[] { "PSX_AI_CITY" }, members = new[] { "AIDriver.CityToo" },
             });
             Register(new LabRow
             {
-                id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => false,
+                id = "lineease", group = LabGroup.Traffic, name = "STRAIGHT RACE LINES", when = LabWhen.NextLoad, def = () => true,
+                look = "City races: rivals and traffic no longer brake or twitch where a road's lane count changes. From the next race.",
+                env = new[] { "PSX_LINE_EASE" }, members = new[] { "City.LineEase.On" },
+            });
+            // the owner's wish of 09-27 (about half the races one rival drops out): he decides which of the two he wants
+            Register(new LabRow
+            {
+                id = "rivalerrors", group = LabGroup.Traffic, name = "RIVAL ERRORS: BRAKES TOO LATE", when = LabWhen.Now, def = () => true,
+                look = "The race's one planned error: the rival brakes too late, slides wide, loses 2 to 5 s and drives on; out only after a hard hit.",
+                env = new[] { "PSX_AI_ERRLOOK" }, members = new[] { "AIDriver.ErrorLookOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalrejoin", group = LabGroup.Traffic, name = "PUT BACK WHEN THE ROAD IS CLEAR", when = LabWhen.Now, def = () => true,
+                look = "A rival that spun goes back on the road only when nobody is coming. It waits up to 12 s for a gap.",
+                env = new[] { "PSX_AI_REJOIN" }, members = new[] { "AIDriver.RejoinOn" },
+            });
+            Register(new LabRow
+            {
+                id = "playerrejoin", group = LabGroup.Traffic, name = "YOUR RESET WAITS FOR A GAP", when = LabWhen.Now, def = () => false,
+                look = "Your own reset waits up to 2.5 s while a car is coming, so nobody runs into you. The screen says WAIT.",
+                env = new[] { "PSX_PLAYER_REJOIN" }, members = new[] { "AIDriver.PlayerRejoinOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalcarry", group = LabGroup.Traffic, name = "RIVALS CROSS MISSING GROUND", when = LabWhen.Now, def = () => false,
+                look = "In the city a rival whose road is not built yet is carried along it until it is, instead of falling through.",
+                env = new[] { "PSX_AI_CARRY" }, members = new[] { "AIDriver.CarryOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => true,
                 look = "Two rivals level with each other keep both cars' width; where the road has no room for two, the one behind files in.",
                 env = new[] { "PSX_AI_SIDE" }, members = new[] { "AIDriver.SideBySideOn" },
             });
             Register(new LabRow
             {
-                id = "rivalsweep", group = LabGroup.Traffic, name = "RIVALS: NO GHOST BUMPS", when = LabWhen.Now, def = () => false,
+                id = "rivalsweep", group = LabGroup.Traffic, name = "RIVALS: NO GHOST BUMPS", when = LabWhen.Now, def = () => true,
                 look = "Rivals are no longer stopped, thrown up or turned over on open road by an edge or a car they never touched.",
                 env = new[] { "PSX_RIVAL_SWEEP" }, members = new[] { "CarController.RivalSweepOn" },
             });
             Register(new LabRow
             {
-                id = "trafficsweep", group = LabGroup.Traffic, name = "TRAFFIC: NO GHOST BUMPS", when = LabWhen.NextLoad, def = () => false,
+                id = "trafficsweep", group = LabGroup.Traffic, name = "TRAFFIC: NO GHOST BUMPS", when = LabWhen.NextLoad, def = () => true,
                 look = "Traffic no longer shoves a car that only passes close by. From the next race.",
                 env = new[] { "PSX_TRAFFIC_SWEEP" }, members = new[] { "CarController.TrafficSweepOn" },
+            });
+            Register(new LabRow
+            {
+                id = "nolaunch", group = LabGroup.Cars, name = "MY CAR: NO LAUNCH OFF CURBS", when = LabWhen.Now, def = () => true,
+                look = "A curb or the sloped foot of a concrete barrier bumps the car and scrapes along it; it no longer throws it into the air.",
+                env = new[] { "PSX_NO_LAUNCH" }, members = new[] { "CarController.NoLaunchOn" },
+            });
+            Register(new LabRow
+            {
+                id = "carrub", group = LabGroup.Traffic, name = "DOOR TO DOOR IS NO CRASH", when = LabWhen.Now, def = () => true,
+                look = "Leaning on another car at the same speed costs what the two slide on each other, not what a wall would at that speed.",
+                env = new[] { "PSX_CAR_RUB" }, members = new[] { "CollisionResponder.RubOn" },
             });
             // ---- TAPES (the replayfx round, 2026-11-26: the camcorder's switches were environment-only) ----
             Register(new LabRow

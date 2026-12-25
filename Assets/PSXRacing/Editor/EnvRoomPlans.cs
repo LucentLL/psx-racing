@@ -241,20 +241,6 @@ namespace PSXRacing.EditorTools
             p.Box("Stand saddle", tin, at + Vector3.up * 0.37f, new Vector3(0.10f, 0.022f, 0.04f), yaw);
         }
 
-        /// <summary>The board he lies on under the car, pushed aside: slats, a padded end, four casters. Its length along z.</summary>
-        static void Creeper(Plan p, float x, float z)
-        {
-            var wood = Own("BenchWood", null, new Color(0.27f, 0.185f, 0.11f), 0.18f); var dark = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f); var red = Own("JackRed", null, new Color(0.46f, 0.05f, 0.04f), 0.4f);
-            const float Yaw = 7f; var turn = Quaternion.Euler(0f, Yaw, 0f); var at = new Vector3(x, 0f, z);
-            for (int i = 0; i < 4; i++) p.Box("Creeper slat", wood, at + turn * new Vector3(-0.15f + i * 0.10f, 0.082f, 0f), new Vector3(0.088f, 0.016f, 0.92f), Yaw);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                p.Box("Creeper rail", dark, at + turn * new Vector3(0f, 0.064f, s * 0.36f), new Vector3(0.42f, 0.022f, 0.045f), Yaw);
-                foreach (float a in new[] { -1f, 1f }) Cyl(p, "Creeper caster", dark, at + turn * new Vector3(a * 0.17f - 0.01f, 0.027f, s * 0.36f), 0.027f, 0.02f, turn * Vector3.right);
-            }
-            p.Box("Creeper pad", red, at + turn * new Vector3(0f, 0.108f, 0.35f), new Vector3(0.34f, 0.038f, 0.17f), Yaw);
-        }
-
         static readonly Dictionary<string, Mesh> lit = new Dictionary<string, Mesh>();
 
         /// <summary>
@@ -637,7 +623,7 @@ namespace PSXRacing.EditorTools
             r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 7.2f; r.lookUp = 0.16f;
             r.winN = Vector3.forward; r.winU = Vector3.right; r.winD = -4.45f;
             r.wins = new[] { new Vector4(-3.9f, 0f, 3.9f, 2.3f) };
-            r.lampsByDay = 0.5f; r.expose = 1.6f; r.dayGain = 2.6f; r.carGain = 0.95f; r.carDay = 0.2f;   // (white walls and two tubes: the room is bright, the car is not burnt out)
+            r.lampsByDay = 0.5f; r.expose = 1.55f; r.dayGain = 2.25f; r.carGain = 1.05f; r.carDay = 0.3f;   // (white walls and two tubes: the room is bright, the car is not burnt out)
             // the houses across from him stand in the door; a bulb over it outside
             r.streetTurn = -27f; r.outLamp = new Vector4(0f, 2.65f, -4.95f, 4.5f);
             r.outLampCol = new Color(1f, 0.80f, 0.55f); r.outGround = new Color(0.54f, 0.53f, 0.505f, 0f); r.outGroundY = -0.03f;
@@ -649,7 +635,7 @@ namespace PSXRacing.EditorTools
             p.Card("Ceiling board", paint, new Vector3(0f, 2.75f, -0.15f), new Vector2(8.4f, 8.5f), 0f, -90f);
             // walls: the back, both sides, and the frame of the big door
             // (painted board, one piece a wall: the pack's wall panels met with a step in the light)
-            var wall = Own("WallPaint", "wall_home", new Color(1.05f, 1.05f, 1.06f), 0.14f); var trimW = Own("TrimWhite", null, new Color(0.88f, 0.87f, 0.84f), 0.3f);
+            var wall = Own("WallPaint", "wall_home", new Color(0.93f, 0.93f, 0.935f), 0.14f); var trimW = Own("TrimWhite", null, new Color(0.88f, 0.87f, 0.84f), 0.3f);
             // the back wall and its one window: the neighbour's trees in it, a deep sill, a sash bar
             var w0 = new Vector2(-3.28f, 1.34f); var w1 = new Vector2(-2.28f, 2.16f);
             Holed(p, "Wall back", wall, new Vector3(0f, 1.375f, 4.1f), new Vector2(8.4f, 2.75f), w0 - Vector2.up * 1.375f, w1 - Vector2.up * 1.375f);
@@ -665,6 +651,12 @@ namespace PSXRacing.EditorTools
                 p.Box("Window sash", trimW, new Vector3(c.x, c.y, 4.165f), new Vector3(s.x, 0.035f, 0.035f)); p.Box("Window sash", trimW, new Vector3(c.x, c.y, 4.17f), new Vector3(0.018f, s.y, 0.02f));
                 p.Lamp(new Vector3(c.x, c.y, 4.07f), s - Vector2.one * 0.08f, new Color(0.90f, 0.96f, 1f), 3.2f, Vector3.back); p.dayLamps.Add(p.lamps[p.lamps.Count - 1]);
             }
+            // what stands behind that window (the street's picture is taken for the big door and far too coarse for a pane): his fence, a house, pines;
+            // by night it is dark but for one window upstairs across the way
+            {
+                var yard = Own("YardHome", "yard_home", new Color(0.50f, 0.50f, 0.52f), 0f); yard.SetTexture("_EmitTex", OwnPicture("yard_home_lit", false)); yard.SetVector("_EmitColor", new Vector4(0.5f, 0.5f, 0.5f, 2f));   // (2: only after dark)
+                Light(p.Card("Yard", yard, new Vector3(-4.9f, 1.95f, 7.1f), new Vector2(5f, 3.4f), 0f), 0.1f);
+            }
             p.Card("Wall left", wall, new Vector3(-4.2f, 1.375f, -0.15f), new Vector2(8.5f, 2.75f), -90f, 0f, new Vector2(-1f, 1f));   // (turned round: the back wall's scuffs do not come again beside it)
             p.Card("Wall right", wall, new Vector3(4.2f, 1.375f, -0.15f), new Vector2(8.5f, 2.75f), 90f);
             foreach (var (y, h) in new[] { (0.055f, 0.11f), (2.715f, 0.07f) })
@@ -678,11 +670,10 @@ namespace PSXRacing.EditorTools
             // along the back wall: the bench end, the drawers, tires; shelves on the left
             P(p, "Drawer_01", -2.55f, 0f, 4.05f, 180f);
             Bench(p, -0.65f, 3.74f, 2.3f);
-            Jack(p, 1.22f, 3.42f); Stand(p, 0.80f, 3.50f, 12f); Stand(p, 1.66f, 3.62f, -20f);   // (his tires have their rack; here stands what he lifts the car with)
-            Creeper(p, -3.12f, 1.62f);
+            Jack(p, 1.36f, 3.42f); Stand(p, 0.70f, 3.60f, 12f); Stand(p, 1.76f, 3.52f, -20f);   // (his tires have their rack; here stands what he lifts the car with. tools/env-rooms-floors.py paints where they touch the floor: move both)
             P(p, "Tirerack_01", -4.13f, 0f, 3.06f, 180f, 0.8f, 0.8f, 0.8f);   // (clear of the freezer and of the shelf over it)
             P(p, "Tirerack_02", 4.15f, 0f, 0.6f, 0f, 1f, 0.85f, 1f);
-            P(p, "Props__03", 3.7f, 0f, 3.6f, 180f, 0.9f, 0.9f, 0.9f);
+            P(p, "Props__03", 3.66f, 0f, 3.6f, 180f, 0.9f, 0.9f, 0.9f);
             // the water heater in the corner: the tank, its jacket's seams, the draft hood and flue, the two pipes
             var enamel = Own("Enamel", null, new Color(0.66f, 0.65f, 0.61f), 0.42f); var tin = Own("Tin", null, new Color(0.36f, 0.37f, 0.38f), 0.5f); var copper = Own("Copper", null, new Color(0.42f, 0.20f, 0.10f), 0.45f);
             Cyl(p, "Heater foot", tin, new Vector3(-3.76f, 0f, 3.64f), 0.25f, 0.08f); Cyl(p, "Heater", enamel, new Vector3(-3.76f, 0.08f, 3.64f), 0.27f, 1.44f);
@@ -701,6 +692,11 @@ namespace PSXRacing.EditorTools
             p.Box("Carton", card, new Vector3(-4.0f, 1.85f, 0.14f), new Vector3(0.30f, 0.22f, 0.40f), 4f);
             var can = Own("BottleWhite", null, new Color(0.62f, 0.62f, 0.58f), 0.3f);
             for (int i = 0; i < 3; i++) Cyl(p, "Paint can", i == 1 ? tin : can, new Vector3(-4.0f, 1.738f, 0.46f + i * 0.17f), 0.078f, 0.18f);
+            // the rack on the right is two tubes a shelf: boards on it, and what a garage keeps
+            foreach (float y in new[] { 0.870f, 1.597f }) p.Box("Rack board", plank, new Vector3(3.83f, y + 0.009f, 1.84f), new Vector3(0.62f, 0.018f, 2.34f));
+            p.Box("Carton", card, new Vector3(3.80f, 1.043f, 1.12f), new Vector3(0.44f, 0.31f, 0.42f), 6f); p.Box("Carton", card, new Vector3(3.84f, 1.003f, 1.74f), new Vector3(0.40f, 0.23f, 0.56f), -4f);
+            p.Box("Carton", card, new Vector3(3.82f, 1.785f, 1.30f), new Vector3(0.46f, 0.34f, 0.60f), -3f); p.Box("Carton", xmas, new Vector3(3.83f, 1.760f, 2.62f), new Vector3(0.42f, 0.29f, 0.32f), 93f);
+            for (int i = 0; i < 3; i++) Cyl(p, "Paint can", i == 1 ? tin : can, new Vector3(3.72f, 0.888f, 2.28f + i * 0.19f), 0.078f, 0.18f);
             // the stepladder on its hooks, over the tire rack
             var alu = Own("LadderYellow", null, new Color(0.62f, 0.44f, 0.07f), 0.3f);
             foreach (float y in new[] { 2.25f, 2.59f }) p.Box("Ladder rail", alu, new Vector3(-4.165f, y, 1.95f), new Vector3(0.03f, 0.07f, 1.75f));
@@ -709,12 +705,23 @@ namespace PSXRacing.EditorTools
             p.Box("House door frame", trimW, new Vector3(2.55f, 1.17f, 4.085f), new Vector3(1.02f, 2.14f, 0.035f)); p.Card("House door", Own("HouseDoor", "door_home", Color.white, 0.35f), new Vector3(2.55f, 1.165f, 4.062f), new Vector2(0.86f, 2.03f), 0f);
             Cyl(p, "Knob", Own("Brass", null, new Color(0.45f, 0.31f, 0.10f), 0.6f), new Vector3(2.90f, 1.10f, 4.06f), 0.032f, 0.06f, Vector3.back);
             p.Box("House step", Own("StepConcrete", null, new Color(0.34f, 0.335f, 0.32f), 0.15f), new Vector3(2.55f, 0.075f, 3.86f), new Vector3(1.2f, 0.15f, 0.46f));
+            // a socket by the bench, the switch by the door into the house, the opener of the big door on its rail
+            {
+                var plate = Own("PlateIvory", null, new Color(0.70f, 0.66f, 0.55f), 0.45f); var slot = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f); var shell = Own("OpenerGrey", null, new Color(0.52f, 0.52f, 0.50f), 0.3f);
+                p.Box("Socket", plate, new Vector3(1.03f, 0.42f, 4.096f), new Vector3(0.075f, 0.118f, 0.010f));
+                foreach (float y in new[] { 0.395f, 0.445f }) p.Box("Socket face", slot, new Vector3(1.03f, y, 4.0895f), new Vector3(0.030f, 0.024f, 0.004f));
+                p.Box("Switch", plate, new Vector3(1.90f, 1.20f, 4.096f), new Vector3(0.075f, 0.118f, 0.010f)); p.Box("Switch lever", plate, new Vector3(1.90f, 1.207f, 4.085f), new Vector3(0.010f, 0.026f, 0.016f));
+                const float Z = 0.62f;
+                p.Box("Opener", shell, new Vector3(0f, 2.475f, Z), new Vector3(0.30f, 0.17f, 0.42f)); p.Box("Opener lens", Own("LampWhite", null, new Color(0.88f, 0.88f, 0.86f), 0.3f), new Vector3(0f, 2.475f, Z - 0.225f), new Vector3(0.24f, 0.13f, 0.03f));
+                p.Box("Opener rail", tin, new Vector3(0f, 2.545f, (Z - 0.21f - 4.38f) * 0.5f), new Vector3(0.035f, 0.045f, Z - 0.21f + 4.38f));
+                foreach (float x in new[] { -0.13f, 0.13f }) p.Box("Opener strap", tin, new Vector3(x, 2.655f, Z + 0.05f), new Vector3(0.025f, 0.19f, 0.004f));
+            }
             // where the breakers are
             p.Box("Breaker box", tin, new Vector3(-4.17f, 1.27f, 0.66f), new Vector3(0.06f, 0.56f, 0.36f));
             // two shop lights over the car, a third over the bench
             var tube = new Color(0.99f, 1f, 0.945f);
             foreach (float x in new[] { -1.8f, 1.8f }) Tubes(p, x, 2.75f, 0.2f, 2.44f, false, 0.10f, tube, 9f, 6f);
-            Tubes(p, -0.65f, 2.75f, 3.35f, 1.22f, true, 0.10f, tube, 9f, 6f);
+            Tubes(p, -0.65f, 2.75f, 3.20f, 1.22f, true, 0.10f, tube, 8f, 2.8f);   // (less to its sides: the wall is near)
             var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
             p.Box("Pegboard back", frame, new Vector3(-0.65f, 1.80f, 4.08f), new Vector3(2.44f, 1.24f, 0.02f));
             p.Card("Sign pegboard", Own("PegboardHome", "pegboard_home", Color.white, 0.15f), new Vector3(-0.65f, 1.80f, 4.06f), new Vector2(2.4f, 1.2f), 0f);

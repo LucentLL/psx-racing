@@ -17,10 +17,10 @@ namespace PSXRacing
     public partial class CarController
     {
         /// <summary>LAB row RIVALS: NO GHOST BUMPS. Looked at every step, so it can be flipped in a race.</summary>
-        public static bool RivalSweepOn = System.Environment.GetEnvironmentVariable("PSX_RIVAL_SWEEP") == "1";
+        public static bool RivalSweepOn = System.Environment.GetEnvironmentVariable("PSX_RIVAL_SWEEP") != "0";
 
         /// <summary>LAB row TRAFFIC: NO GHOST BUMPS. Traffic takes its mode when it is built: from the next race.</summary>
-        public static bool TrafficSweepOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SWEEP") == "1";
+        public static bool TrafficSweepOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SWEEP") != "0";
 
         /// <summary>How a traffic car's body is swept (TrafficSystem.cs and City/CityTraffic.cs read it). It stands here because
         /// every file in Scripts/City counts in the city tiles' number. Continuous, not ContinuousDynamic: a swept racer finds
