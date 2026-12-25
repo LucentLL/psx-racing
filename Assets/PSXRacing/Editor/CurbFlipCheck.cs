@@ -66,7 +66,7 @@ namespace PSXRacing.EditorTools
         float vyMaxAt;
         /// <summary>The steps round the hardest climb.</summary>
         /// <summary>The steps around the largest change of speed in one step.</summary>
-        public float dvMaxAt; public string Jolt() { var o = new StringBuilder("      the largest loss in a step:\n"); int a = Mathf.RoundToInt(dvMaxAt * 60f); for (int i = Mathf.Max(0, a - 6); i < trace.Count && i < a + 3; i++) o.AppendLine(trace[i]); return o.ToString(); }
+        public int jolts; public float dvMaxAt; public string Jolt() { var o = new StringBuilder("      the largest loss in a step:\n"); int a = Mathf.RoundToInt(dvMaxAt * 60f); for (int i = Mathf.Max(0, a - 6); i < trace.Count && i < a + 3; i++) o.AppendLine(trace[i]); return o.ToString(); }
         public string Climb() { var o = new StringBuilder(); int a = Mathf.RoundToInt(vyMaxAt * 60f); for (int i = Mathf.Max(0, a - 14); i < trace.Count && i < a + 2; i++) o.AppendLine(trace[i]); return o.ToString(); }
         void Upd(Collision c)
         {
@@ -76,7 +76,8 @@ namespace PSXRacing.EditorTools
 
             float up = Mathf.Abs(c.impulse.y) / rb.mass * Mathf.Sign(Vector3.Dot(c.impulse, c.GetContact(0).normal)) * Mathf.Sign(c.GetContact(0).normal.y);
             for (int i = 0; i < c.contactCount; i++) penMax = Mathf.Max(penMax, -c.GetContact(i).separation);
-            shoveNow = up; shoveNowBy = c.collider.name + " n(" + c.GetContact(0).normal.ToString("0.00") + ") sep " + (c.GetContact(0).separation * 100f).ToString("0.0") + " cm";
+            shoveNow = up; { var worst = c.GetContact(0); for (int i = 1; i < c.contactCount; i++) if (c.GetContact(i).impulse.sqrMagnitude > worst.impulse.sqrMagnitude) worst = c.GetContact(i);
+              shoveNowBy = c.collider.name + " x" + c.contactCount + " n(" + worst.normal.ToString("0.00") + ") sep " + (worst.separation * 100f).ToString("0.0") + " cm, at " + transform.InverseTransformPoint(worst.point).ToString("0.00") + " in the car, push " + (c.impulse / rb.mass).ToString("0.0"); }
             if (up > shove) { shove = up; shoveBy = c.collider.name; shoveN = c.GetContact(0).normal; shoveAt = t; }
         }
         void OnCollisionEnter(Collision c) { Bill(c, true); Upd(c); }
@@ -93,13 +94,14 @@ namespace PSXRacing.EditorTools
             if (enter && c.contactCount == 0) { blindEnters++; if (DamageLedger.LateOpen) blind.Add(c.collider); return; }
             if (c.contactCount == 0) return;
             if (!enter && blind.Remove(c.collider)) enter = true;
+            if (!enter && DamageLedger.LateOpen && c.impulse.magnitude > DamageLedger.TurnHitMps * rb.mass && (!pulses.TryGetValue(c.collider, out var was) || Mathf.Abs(Vector3.Dot(c.impulse, was.n)) < 0.6f * c.impulse.magnitude)) enter = true;
             if (enter)
             {
                 blind.Remove(c.collider);
                 Vector3 sum = Vector3.zero, all = Vector3.zero;
                 for (int i = 0; i < c.contactCount; i++) { var cp = c.GetContact(i); all += cp.normal; if (cp.impulse.sqrMagnitude > 1e-8f) sum += cp.normal; }
                 if (sum.sqrMagnitude < 1e-4f) sum = all; if (sum.sqrMagnitude < 1e-4f) return;
-                var p = new Pulse { t0 = t, n = sum.normalized }; p.closing = Mathf.Abs(Vector3.Dot(c.relativeVelocity, p.n)); p.jn = Mathf.Abs(Vector3.Dot(c.impulse, p.n));
+                var p = new Pulse { t0 = t, n = sum.normalized }; p.closing = Mathf.Abs(Vector3.Dot(c.relativeVelocity, p.n)); if (DamageLedger.LateOpen && c.rigidbody == null) p.closing = Mathf.Max(p.closing, Mathf.Abs(Vector3.Dot(car.StepVelocity, p.n))); p.jn = Mathf.Abs(Vector3.Dot(c.impulse, p.n));
                 if (p.closing * DamageModel.CapFactor < 1f) return;
                 pulses[c.collider] = p; bill = Mathf.Max(bill, Mathf.Min(p.jn / rb.mass, p.closing * DamageModel.CapFactor)); return;
             }
@@ -118,6 +120,7 @@ namespace PSXRacing.EditorTools
             bool under = p.y - g < -1.5f; if (under && wasUnder && !thru) { thru = true; thruAt = p; } wasUnder = under;
             vyMax = Mathf.Max(vyMax, rb.linearVelocity.y);
             tilt = Mathf.Max(tilt, Vector3.Angle(transform.up, Vector3.up));
+            if (t > 0.04f && (rb.linearVelocity - vWas).magnitude > 10f) jolts++;
             if (t > 0.04f && (rb.linearVelocity - vWas).magnitude > dvMax) { dvMax = (rb.linearVelocity - vWas).magnitude; dvMaxAt = t; }
             vWas = rb.linearVelocity;
             // how deep the lowest corner of the box is under the ground there
@@ -191,6 +194,7 @@ namespace PSXRacing.EditorTools
                 ("r2 slope", R2Slope()),
                 ("r3 which rule", R3Which()),
                 ("r3 banks", R3Banks()),
+                ("r3 solids", R3Solids()),
                 ("r3 hills", R3Hills()),
                 ("r2 cost", R2Cost()),
                 ("r2 curb feel", R2Feel()),

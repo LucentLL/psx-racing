@@ -19,6 +19,10 @@ namespace PSXRacing.EditorTools
             Rules(a != "OLD"); CarController.StopRiseMps = 1.5f;
             if (a == "no chin") GhostContactFilter.ChinRule = false;
             if (a == "no bank") GhostContactFilter.BankRule = false;
+            GhostContactFilter.BankFromY = 0.927f; GhostContactFilter.BankFullY = 0.819f;   // 22 to 35 degrees
+            if (a.StartsWith("from ")) { float d = float.Parse(a.Substring(5)); GhostContactFilter.BankFromY = Mathf.Cos(d * Mathf.Deg2Rad); GhostContactFilter.BankFullY = Mathf.Cos((d + 13f) * Mathf.Deg2Rad); }
+            if (a == "no floor") GhostContactFilter.FloorRule = false;
+            if (a == "22-42") GhostContactFilter.BankFullY = 0.743f;
             if (a == "no built") GhostContactFilter.BuiltRule = false;
             GhostContactFilter.BuiltUpMps = a.StartsWith("built ") ? float.Parse(a.Substring(6), System.Globalization.CultureInfo.InvariantCulture) : 1f;
             if (a == "no stop") CarController.StopFaces = false;
@@ -28,6 +32,9 @@ namespace PSXRacing.EditorTools
             if (a == "no sweep") CarController.RivalSweep = false;
             if (a.StartsWith("rise ")) CarController.StopRiseMps = float.Parse(a.Substring(5), System.Globalization.CultureInfo.InvariantCulture);
         }
+
+        /// <summary>It lost more than 22 mph in one step and the damage file bills less than half of that.</summary>
+        static bool Free(CurbFlipProbe p) => p.dvMax > 10f && p.bill < 0.5f * p.dvMax;
 
         /// <summary>Builds and drives one scene per arm; the rows are the cars' names, a line per arm under each.</summary>
         IEnumerator Arms(string[] arms, float seconds, System.Action build)
@@ -52,13 +59,14 @@ namespace PSXRacing.EditorTools
                 {
                     var s = a.Value; var up = s.OrderByDescending(p => p.peak).First();
                     L.AppendLine($"      {a.Key,-9} up {F(s.Max(p => p.peak) * Ft),5} ft (median {F(Med(s.Select(p => p.peak)) * Ft),5})  climb {F(s.Max(p => p.vyMax) * Ft, "0"),3} ft/s  tilt {F(s.Max(p => p.tilt), "0"),3} deg  in the air {F(Med(s.Select(p => p.airS)), "0.00")} s  " +
-                                 $"lost in a step {F(s.Max(p => p.dvMax) / Mph, "0"),2} mph  no hit {s.Count(p => p.touches == 0),2} blind {s.Count(p => p.blindEnters > 0),2}  bill {F(s.Min(p => p.bill)),4} to {F(s.Max(p => p.bill)),4} ({s.Count(p => p.bill >= 28f)} dead)  after {F(Med(s.Select(p => p.endV.magnitude)) / Mph, "0"),3} mph  box in the ground {F(s.Max(p => p.sink) * 100f, "0"),3} cm  hardest touch up {F(up.shove * Ft)} ft/s by {up.shoveBy}{(s.Any(p => p.low < -1.2f) ? "  THROUGH THE GROUND " + s.Count(p => p.low < -1.2f) : "")}");
+                                 $"lost in a step {F(s.Max(p => p.dvMax) / Mph, "0"),2} mph ({s.Count(p => p.jolts > 0)} over 22, {s.Count(Free)} not billed)  no hit {s.Count(p => p.touches == 0),2} blind {s.Count(p => p.blindEnters > 0),2}  bill {F(s.Min(p => p.bill)),4} to {F(s.Max(p => p.bill)),4} ({s.Count(p => p.bill >= 28f)} dead)  after {F(Med(s.Select(p => p.endV.magnitude)) / Mph, "0"),3} mph  box in the ground {F(s.Max(p => p.sink) * 100f, "0"),3} cm  hardest touch up {F(up.shove * Ft)} ft/s by {up.shoveBy}{(s.Any(p => p.low < -1.2f) ? "  THROUGH THE GROUND " + s.Count(p => p.low < -1.2f) : "")}");
                 }
                 if (r.Value.TryGetValue("NEW", out var nw))
                 {
+                    if (nw.Count(Free) > 0) { L.Append("      a loss of speed the damage file never sees:\n" + nw.First(Free).Jolt()); if (!r.Value.TryGetValue("OLD", out var ow) || nw.Count(Free) > ow.Count(Free)) CurbFlipCheck.failures++; }
                     if (nw.Any(p => p.low < -1.2f)) CurbFlipCheck.failures++;
                     var w = nw.OrderByDescending(p => p.peak).First(); if (w.peak * Ft > 6f) L.Append(w.Climb());
-                    if (r.Value.TryGetValue("OLD", out var od)) { var j = nw.OrderByDescending(p => p.dvMax).First(); if (j.dvMax > od.Max(p => p.dvMax) * 1.3f + 4f) L.Append(j.Jolt()); }
+                    if (r.Value.TryGetValue("OLD", out var od)) { var j = nw.OrderByDescending(p => p.dvMax).First(); if (j.dvMax > od.Max(p => p.dvMax) * 1.3f + 4f || (j.dvMax > 15f && (r.Key.Contains("curb") || r.Key.Contains("ramp")))) L.Append(j.Jolt()); }
                 }
             }
             foreach (var g in keep) if (g != null) Destroy(g);
@@ -68,7 +76,7 @@ namespace PSXRacing.EditorTools
         IEnumerator R3Which()
         {
             Physics.IgnoreLayerCollision(2, 2, true);
-            var arms = new[] { "OLD", "NEW", "no built", "no cap", "no chin" };
+            var arms = new[] { "OLD", "NEW", "no floor", "no late" };
             // along and into: the wall's foot at x = 0, the cars of both kinds from the left
             void Into(string what, float mph, float deg, bool flat)
             {
@@ -114,12 +122,13 @@ namespace PSXRacing.EditorTools
         IEnumerator R3Banks()
         {
             Physics.IgnoreLayerCollision(2, 2, true);
-            foreach (float high in new[] { 1f, 4f })
+            string row = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ROW") ?? "";   // "1" or "4": that height only (a run is short)
+            foreach (float high in new[] { 1f, 4f }.Where(h => row == "" || row == h.ToString("0")))
                 foreach (float deg in new[] { 15f, 20f, 25f, 30f, 35f, 45f })
                     foreach (var (mph, a) in new[] { (60f, 90f), (90f, 90f), (90f, 30f) })
                     {
                         if (high > 2f && a < 80f) continue;
-                        yield return Arms(new[] { "OLD", "rise 100", "rise 2.5", "NEW", "rise 0.8" }, 3f, () => Bank(high, deg, mph, a));
+                        yield return Arms(new[] { "OLD", "NEW", "22-42" }, 3f, () => Bank(high, deg, mph, a));
                     }
             Physics.IgnoreLayerCollision(2, 2, false);
         }

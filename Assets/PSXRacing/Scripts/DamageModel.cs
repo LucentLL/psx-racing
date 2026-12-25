@@ -556,6 +556,8 @@ namespace PSXRacing
         /// <summary>PSX_DMG_LATEOPEN=0: only a contact's first step opens a hit, as before.</summary>
         public static bool LateOpen = System.Environment.GetEnvironmentVariable("PSX_DMG_LATEOPEN") != "0";
         readonly HashSet<int> blind = new HashSet<int>();
+        /// <summary>What a contact that lasts must take off the car in one step, in a new direction, to be a hit of its own, m/s.</summary>
+        public const float TurnHitMps = 3f;
         sealed class Pulse
         {
             public int colliderId;
@@ -670,6 +672,13 @@ namespace PSXRacing
             {
                 lastContact = now;
                 var open = Find(cid);
+                // (physics-1225) The ground of a whole city tile, or a mile of wall, is ONE collider: a car that slides on it
+                // and then runs into a bank or a corner of it gets no new Enter, and that push counted along the old
+                // contact's direction, as nothing. A step that takes TurnHitMps off the car in another direction is a hit.
+                float push = c.impulse.magnitude;
+                if (LateOpen && push > TurnHitMps * rb.mass && (open == null || Mathf.Abs(Vector3.Dot(c.impulse, open.normal)) < 0.6f * push)) enter = true;
+                if (!enter)
+                {
                 if (open == null) return;
                 open.tSeen = now;
                 if (now - open.t0 > DamageModel.PulseSeconds)
@@ -682,6 +691,7 @@ namespace PSXRacing
                 open.jn += Mathf.Abs(Vector3.Dot(c.impulse, open.normal));
                 Grow(open, now);
                 return;
+                }
             }
             // the push on the car: the contacts that pushed (as Measure does)
             Vector3 sum = Vector3.zero, all = Vector3.zero;
@@ -701,6 +711,8 @@ namespace PSXRacing
             Vector3 nW = sum.normalized;
             Vector3 rel = c.relativeVelocity;
             float closing = Mathf.Abs(Vector3.Dot(rel, nW));
+            // (a message after the first step may carry the speeds AFTER the push: then the speed the car came with stands)
+            if (LateOpen && c.rigidbody == null) closing = Mathf.Max(closing, Mathf.Abs(Vector3.Dot(car.StepVelocity, nW)));
             if (closing * DamageModel.CapFactor < 1f) return;     // under every band
             float vMag = rel.magnitude;
             Hubs(frame, centre);

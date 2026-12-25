@@ -189,9 +189,12 @@ namespace PSXRacing
             public int clearStep;            // the step whose sweep found the path clear
             public int lateralL, lateralR;   // written by the callbacks
             // the chin rule (physics-1225): the plane the tyres stand on, and what one step may push
+            public bool floorClear;          // nothing stands in the way of the box in this step, its floor aside
             public bool wheelsCarry, landing; public float comY; public Vector3 wheelAt, wheelUp; public float chinImpulse, outStep;
             // the built things (rails, barriers, walls, posts) at the car in this step
             public EntityId built0, built1, built2; public int builtN; public Face wallR, wallL, wallF;
+            // the steep ground face ahead of the car in this step (step = e.step when there is one)
+            public Face bank;
             /// <summary>The wall face this contact point lies at.</summary>
             public bool WallAt(Vector3 p, out Face w)
             {
@@ -232,12 +235,15 @@ namespace PSXRacing
         // BankMinY and BankMaxY that the car closes on fast enough to be thrown at more than BankUpMps is given a normal
         // that throws it at just that, through the car's middle instead of under it: the rest of the hit stops the car or
         // turns it along the bank, as a wall would. Slower than that a bank is the slope it always was.
-        // Only what is steep: the changed normal takes the whole LEVEL speed out at once, which is a wall's hit. On a slope
-        // of 20 degrees at 90 mph that is (computed, REVIEW 12-25) some 85 mph in one step, the slope itself takes 10 - a death without a
-        // cause. So up to 35 degrees (BankFromY) the slope keeps its own hit and CarFlight's net holds the hop, and from
-        // there to 55 degrees (BankFullY) the rule fades in. A landing on a slope is never touched: its fall must stop.
+        // Only a real face: a level ray ahead of the car finds it, the contact has to lie on it and be nearer to its normal
+        // than to straight up. (The contact's own normal alone is not enough: a car on its side on a flat road touches it
+        // along an edge, with any normal, and lost 96 mph in one step to this rule; measured at a jump, 130 mph.)
+        // And only what is steep: the changed normal takes the LEVEL speed out, which is a wall's hit and is billed as one.
+        // So up to BankFromY (22 degrees; the steepest road here is 11) the slope stays the ramp it is, and from there to
+        // 35 degrees (BankFullY) the rule fades in. A landing on a slope is never touched: its fall must stop.
         public static bool BankRule = System.Environment.GetEnvironmentVariable("PSX_BANKRULE") != "0";
-        const float BankMinY = 0.12f, BankFromY = 0.82f, BankFullY = 0.57f, BankUpMps = 3f;
+        public static float BankFromY = 0.927f, BankFullY = 0.819f;
+        const float BankUpMps = 3f, SlopeIsGroundY = 0.82f, BankNearM = 0.5f, BankLookMps = 6f;
         public static int BankCount;
         const float ChinLandMps = 1.2f, ChinFlatDot = 0.97f;
         const float ChinMinNormalY = 0.2f, ChinMaxDeepM = 0.25f, ChinMinUp = 0.866f, ChinPredictedM = 0.03f;
@@ -300,7 +306,7 @@ namespace PSXRacing
             int n = Physics.OverlapBoxNonAlloc(c + go, half, builtHits, rot, 1 << BuiltLayer, QueryTriggerInteraction.Ignore);
             if (n == 0) return;
             Vector3 level = e.velocity; level.y = 0f; float v = level.magnitude; Collider slope = null;
-            if (v > 2f && Physics.Raycast(c, level / v, out var hit, e.half.z + 2f * v * Time.fixedDeltaTime, 1 << BuiltLayer, QueryTriggerInteraction.Ignore) && hit.normal.y > BankFromY) slope = hit.collider;
+            if (v > 2f && Physics.Raycast(c, level / v, out var hit, e.half.z + 2f * v * Time.fixedDeltaTime, 1 << BuiltLayer, QueryTriggerInteraction.Ignore) && hit.normal.y > SlopeIsGroundY) slope = hit.collider;
             // the faces: to the right, to the left, and where it is going
             Vector3 r = rot * Vector3.right, f = rot * Vector3.forward, u = rot * Vector3.up;
             float low = c.y - Mathf.Abs(r.y) * e.half.x - Mathf.Abs(u.y) * e.half.y - Mathf.Abs(f.y) * e.half.z;
@@ -314,6 +320,21 @@ namespace PSXRacing
                 if (e.builtN == 0) e.built0 = b.GetEntityId(); else if (e.builtN == 1) e.built1 = b.GetEntityId(); else e.built2 = b.GetEntityId();
                 e.builtN++;
             }
+        }
+
+        /// <summary>MAIN THREAD, after <see cref="Publish"/>: is there a steep face of the ground ahead (see the bank rule).</summary>
+        public static void LookForBank(BoxCollider box)
+        {
+            int k = ReferenceEquals(box, null) ? -1 : IndexOf(box);
+            if (k < 0) return;
+            ref Entry e = ref entries[k];
+            Vector3 level = e.velocity; level.y = 0f; float v = level.magnitude;
+            if (!BankRule || v < BankLookMps) return;
+            Quaternion rot = e.bodyRot * e.relRot; Vector3 r = rot * Vector3.right, u = rot * Vector3.up, f = rot * Vector3.forward, c = e.bodyPos + e.bodyRot * e.centreInBody;
+            float low = c.y - Mathf.Abs(r.y) * e.half.x - Mathf.Abs(u.y) * e.half.y - Mathf.Abs(f.y) * e.half.z, reach = e.half.z + 2f * e.half.x + 2f * v * Time.fixedDeltaTime;
+            for (int i = 0; i < 2; i++)
+                if (Physics.Raycast(new Vector3(c.x, low + (i == 0 ? WallLowM : WallHighM), c.z), level / v, out var hit, reach, Physics.AllLayers ^ ((1 << BuiltLayer) | (1 << box.gameObject.layer)), QueryTriggerInteraction.Ignore) &&
+                    hit.normal.y >= 0f && hit.normal.y < BankFromY) { e.bank.n = hit.normal; e.bank.at = hit.point; e.bank.step = e.step; return; }
         }
 
         /// <summary>The nearest steep face of a built thing along <paramref name="dir"/>, at two heights. A face seen from
@@ -434,6 +455,7 @@ namespace PSXRacing
             e.step++;
             bool warm = e.step - Mathf.Max(e.lateralL, e.lateralR) <= CastWarmSteps;
             e.clearStep = Enabled && warm && PathClear(ref e, box) ? e.step : Never;
+            e.floorClear = FloorRule && FloorIsClear(ref e, box);
         }
 
         /// <summary>
@@ -565,6 +587,35 @@ namespace PSXRacing
             return true;
         }
 
+        // ---- THE FLOOR ON A SEAM (physics-1225) ----
+        // A car that slides on its floor (after a jump, over a crest, at the top of a curb) meets the edges between the
+        // ground's triangles with its lower front edge, and PhysX may answer with a push straight back out of a smooth
+        // slope: 66 mph lost in one step on a 15 degree bank, 88 on a jump's ramp, 84 at a 6 in curb (measured, with the old
+        // rules too). It is the wall seams' ghost on the floor. So: a contact with the ground, at the lower edge (up to
+        // FloorSeamM over the floor), pushing against the travel, is dropped when a sweep of the box over the next step and
+        // a half, its floor lifted by that much, finds nothing that faces the car by more than 20 degrees.
+        public static bool FloorRule = System.Environment.GetEnvironmentVariable("PSX_FLOORRULE") != "0";
+        const float FloorSeamM = 0.06f, FloorSeamMps = 8f, FloorFaceDot = 0.35f;
+        public static int FloorCount;
+        static bool FloorIsClear(ref Entry e, BoxCollider box)
+        {
+            float speed = e.velocity.magnitude; if (speed < FloorSeamMps) return false;
+            Vector3 dir = e.velocity / speed; Quaternion rot = e.bodyRot * e.relRot; Vector3 h = e.half;
+            var half = new Vector3(h.x - 0.05f, h.y - FloorSeamM * 0.5f - 0.05f, h.z);
+            float pull = Mathf.Min(ClearPullBackM, h.z);
+            Vector3 from = e.bodyPos + e.bodyRot * e.centreInBody + rot * new Vector3(0f, FloorSeamM * 0.5f - 0.05f, 0f) - dir * pull;
+            int n = Physics.BoxCastNonAlloc(from, half, dir, castHits, rot, pull + speed * Time.fixedDeltaTime * ClearStepsAhead + 0.1f, CastMask(ref e, box), QueryTriggerInteraction.Ignore);
+            Rigidbody rb = box.attachedRigidbody;
+            for (int i = 0; i < n; i++)
+            {
+                Collider c = castHits[i].collider;
+                if (c == null || c == box || (rb != null && c.attachedRigidbody == rb)) continue;
+                if (Vector3.Dot(castHits[i].normal, dir) > -FloorFaceDot) continue;
+                return false;
+            }
+            return true;
+        }
+
         /// <summary>The layers this box can actually touch: the collision
         /// matrix for its layer, then the body's and the collider's own
         /// include/exclude overrides — an audit probe excludes everything but
@@ -653,6 +704,26 @@ namespace PSXRacing
                 }
             }
 
+            // THE FLOOR ON A SEAM (see above).
+            for (int p = 0; p < len; p++)
+            {
+                ModifiableContactPair pair = pairs[p];
+                int k = CarOf(ref pair, reg, n, out bool carFirst);
+                if (k < 0 || !reg[k].floorClear) continue;
+                ref Entry e = ref reg[k];
+                if (e.Built(carFirst ? pair.otherColliderEntityId : pair.colliderEntityId)) continue;
+                Frame(ref pair, ref e, carFirst, ccd, out Vector3 centre, out _);
+                Vector3 up = e.bodyRot * e.relRot * Vector3.up, go = e.velocity.normalized;
+                for (int i = 0, cc = pair.contactCount; i < cc; i++)
+                {
+                    Vector3 push = carFirst ? pair.GetNormal(i) : -pair.GetNormal(i);
+                    if (Vector3.Dot(push, go) > -0.5f || Mathf.Abs(push.y) > MaxNormalY || pair.GetSeparation(i) < -MaxGhostPenetrationM) continue;
+                    if (Vector3.Dot(pair.GetPoint(i) - centre, up) + e.half.y > FloorSeamM + 0.02f) continue;
+                    pair.IgnoreContact(i);
+                    Interlocked.Increment(ref FloorCount);
+                }
+            }
+
             // A WALL IS A WALL (see above).
             for (int p = 0; p < len; p++)
             {
@@ -702,25 +773,24 @@ namespace PSXRacing
                     int k = CarOf(ref pair, reg, n, out bool carFirst);
                     if (k < 0) continue;
                     ref Entry e = ref reg[k];
-                    if (e.Built(carFirst ? pair.otherColliderEntityId : pair.colliderEntityId)) continue;
+                    if (e.bank.step != e.step || e.bank.n == Vector3.zero || e.Built(carFirst ? pair.otherColliderEntityId : pair.colliderEntityId)) continue;
+                    Vector3 outOf = e.bank.n; float ay = outOf.y;
+                    float closing = -Vector3.Dot(e.velocity, outOf), level = -(e.velocity.x * outOf.x + e.velocity.z * outOf.z);
+                    // (falling onto it is not running into it: a level normal would not stop the fall, and the car would go
+                    // into the ground. Not e.landing: that is measured on the car's own up, and a nose two degrees high at
+                    // 90 mph "falls" by it)
+                    if (closing * ay <= BankUpMps || level <= 4f * Mathf.Max(0f, -e.velocity.y) * ay) continue;
                     int cc = pair.contactCount;
                     for (int i = 0; i < cc; i++)
                     {
-                        Vector3 nrm = pair.GetNormal(i); float ay = Mathf.Abs(nrm.y);
-                        if (ay < BankMinY || ay > BankFromY) continue;
-                        // out of the ground, whichever way PhysX has it
-                        Vector3 outOf = nrm.y < 0f ? -nrm : nrm;
-                        float closing = -Vector3.Dot(e.velocity, outOf);
-                        // (falling onto it is not running into it: a level normal would not stop the fall, and the car
-                        // would go into the ground. Not e.landing: that is measured on the car's own up, and a nose two
-                        // degrees high at 90 mph "falls" by it)
-                        float level = -(e.velocity.x * outOf.x + e.velocity.z * outOf.z);
-                        if (closing * ay <= BankUpMps || level <= 4f * Mathf.Max(0f, -e.velocity.y) * ay) continue;
+                        Vector3 nrm = pair.GetNormal(i), push = carFirst ? nrm : -nrm, at = pair.GetPoint(i);
+                        float on = Vector3.Dot(push, outOf);
+                        if (on < 0.7f || on < push.y || Mathf.Abs(Vector3.Dot(at - e.bank.at, outOf)) > BankNearM) continue;
                         float up = Mathf.Lerp(closing * ay, BankUpMps, Mathf.InverseLerp(BankFromY, BankFullY, ay));
-                        float y = Mathf.Max(up / closing, 0.02f), h = Mathf.Sqrt(nrm.x * nrm.x + nrm.z * nrm.z), s = Mathf.Sqrt(1f - y * y) / h;
+                        float y = Mathf.Max(up / closing, 0.02f), h = Mathf.Sqrt(outOf.x * outOf.x + outOf.z * outOf.z), s = Mathf.Sqrt(1f - y * y) / h;
                         var flat = new Vector3(outOf.x * s, y, outOf.z * s);
-                        pair.SetNormal(i, nrm.y < 0f ? -flat : flat);
-                        Vector3 at = pair.GetPoint(i); at.y = Mathf.Max(at.y, e.comY); pair.SetPoint(i, at);
+                        pair.SetNormal(i, carFirst ? flat : -flat);
+                        at.y = Mathf.Max(at.y, e.comY); pair.SetPoint(i, at);
                         Interlocked.Increment(ref BankCount);
                     }
                 }

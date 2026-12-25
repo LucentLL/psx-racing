@@ -1166,6 +1166,9 @@ namespace PSXRacing
         /// <summary>What a traffic car's body has to be for a swept car to find it (see <see cref="RivalSweep"/>).</summary>
         public static CollisionDetectionMode TrafficSweep => RivalSweep ? CollisionDetectionMode.Continuous : CollisionDetectionMode.ContinuousSpeculative;
 
+        /// <summary>The speed this car went into the running step with (the damage file asks it: a collision message comes after the solver).</summary>
+        public Vector3 StepVelocity { get; private set; }
+
         /// <summary>The plane this car's tyres stand on (last step's contacts), for the filter's chin rule: a curb under
         /// one wheel must not lift it, so it is the LOWEST grounded contact seen along the car's own up.</summary>
         void PublishStand()
@@ -1179,6 +1182,7 @@ namespace PSXRacing
                 if (h < low) { low = h; at = wheelContacts[i].point; }
             }
             GhostContactFilter.LookForBuilt(ghostBox);
+            GhostContactFilter.LookForBank(ghostBox);
             // (a wall, a rail, the foot of a bank beside or before the car: what the chin meets there is no curb)
             GhostContactFilter.Stand(ghostBox, g >= 2 && !GhostContactFilter.TallerThanACurb(ghostBox, at, up, Body.linearVelocity), at, up, massKg);
         }
@@ -2484,6 +2488,7 @@ namespace PSXRacing
             // contacts against the pose the solver is about to use and the
             // box's size as CarBody last set it.
             GhostContactFilter.Publish(ghostBox);
+            StepVelocity = Body.linearVelocity;
             PublishStand();
             float dt = Time.fixedDeltaTime;
             Vector3 vel = Body.linearVelocity;
