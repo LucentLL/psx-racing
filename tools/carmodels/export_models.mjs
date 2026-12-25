@@ -414,9 +414,12 @@ const MODELS = [
   // exhaust: the twin tips hung 31 mm free under the bumper and stood past it; on the reference Type X their middle is 0.225 up, 9 mm
   // under the edge, and they end 67 mm before the bumper's line
   { key: 'fastback_96', exhaust: { box: { x: [0.36, 0.67], y: [0.12, 0.26], z: [1.45, 2.31] }, inside: 0.067, y: 0.225 },
-    obj: `${here}/converted/fastback_96_v19/fastback_96_v19.obj`,
-    lampsUp: `${here}/converted/fastback_96_v19/fastback_96_v19_up.obj`,
-    tex: `${here}/converted/fastback_96_v19`, skins: /^fastback_96_white_512x256$/,
+    obj: `${here}/converted/fastback_96_v20/fastback_96_v20.obj`,
+    lampsUp: `${here}/converted/fastback_96_v20/fastback_96_v20_up.obj`,
+    // the hood opens (483 tris outside, 1,109 inside, the bay 1,861): the first real pop-up shell with parts; the raised pose has the same sets
+    opening: `${here}/converted/fastback_96_v20/fastback_96_v20_parts.json`,
+    closedCap: 16000,
+    tex: `${here}/converted/fastback_96_v20`, skins: /^fastback_96_white_512x256$/,
     // the arm's outer end came through the mirror glass (12 mm before it, 16 % of the picture hidden from the seat): bent behind the glass
     // black faces thinner than a pixel, a row of dots on the white paint: the lamp wells behind the lids' shut line (closed car only) and the
     // walls of the high brake lamp, 1.5 mm: the top one stands on paint and takes it, the others touch the lens and take its red, each lit as its neighbour. The drawn
@@ -429,9 +432,7 @@ const MODELS = [
       [[0.80861, 0.82079, -0.39094], [0.80861, 0.82079, -0.41144]], [[0.79568, 0.85521, -0.39293], [0.79568, 0.85521, -0.41343]],
       [[0.78882, 0.81476, -0.39389], [0.78882, 0.81476, -0.41639]], [[0.78438, 0.85130, -0.39504], [0.78438, 0.85130, -0.41554]],
       [[0.75147, 0.84940, -0.40554], [0.75147, 0.84940, -0.41854]], [[0.74870, 0.81268, -0.40579], [0.74870, 0.81268, -0.41979]]] }],
-    gt4LengthM: 4.520, parts: ['Body', 'BumperShoulders', 'ExteriorTint', 'FogBezel_L', 'FogBezel_R', 'Lens_L', 'Lens_R', 'MirrorGlass_L',
-      'MirrorGlass_R', 'MirrorHousing_L', 'MirrorHousing_R', 'Popup_L', 'Popup_R', 'RearOptics', 'Rocker_L', 'Rocker_R', 'SideMarkers_L',
-      'SideMarkers_R', 'TubReturns', 'TwinOutlets', 'Wiper_Driver', 'Wiper_Hatch', 'Wiper_Passenger'] },
+    gt4LengthM: 4.520 },
 
   // THE OWNER'S 2026-11-16 SET ("Please add these updated car models to the
   // game. Some of them are WIP, but they can be updated again later."), five
@@ -1415,6 +1416,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     const facesOf = (from, what) => {
       const map = new Map();
       for (const o of from.objects) {
+        if (wheelSlot(o.name)) continue;   // (a wheel made of rim and tyre carries another name in the parts file)
         if (!setOf.has(o.name)) throw new Error(`${m.key}: ${what} object ${o.name} is not in ${path.basename(m.opening)}`);
         map.set(o.name, o.faces);
       }

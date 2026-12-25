@@ -190,7 +190,7 @@ namespace PSXRacing.EditorTools
                 body.SetLensCovers(false);
 
                 // ---- a pop-up shell opens and still changes its lamps; lens B is refused
-                var popKey = CarModelLibrary.Models.Select(m => m.key).FirstOrDefault(k => { var d = CarModelLibrary.Load(k); return d != null && d.HasPopUps; });
+                var popKey = CarModelLibrary.Models.Select(m => m.key).FirstOrDefault(k => { var d = CarModelLibrary.Load(k); return d != null && d.HasPopUps && !d.HasParts; });   // (one with parts of its own: TestOpenPopUps)
                 if (popKey != null)
                 {
                     CarPartsStandIn.KeyOverride = popKey;
@@ -242,6 +242,7 @@ namespace PSXRacing.EditorTools
                 else Check(true, "no shell carries a lens variant: lens B has nothing to refuse (the refusal is tested when one does)");
                 CarPartsStandIn.KeyOverride = null;
                 CarPartsStandIn.Forget();
+                TestOpenPopUps();
             }
             finally
             {
