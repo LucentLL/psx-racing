@@ -128,6 +128,15 @@ namespace PSXRacing
         static float Leg(float x, float x0, float x1, float y0, float y1) => x1 - x0 < 1e-5f ? y1 : y0 + (y1 - y0) * Mathf.Clamp01((x - x0) / (x1 - x0));
 
         /// <summary>How far back the car goes at this distance from the first metal: most of it in front of the axle.</summary>
+        /// <paramref name="soft"/>: rounded where it bends (a bumper's skin is plastic over foam: with a hard corner there its edge
+        /// was a row of teeth, one for each triangle the corner cut through).
+        float Back(float s, bool soft)
+        {
+            float h = soft ? Mathf.Min(0.75f * sE, 0.8f * (sK - sE)) : 0f, at = s - sE + h;
+            if (at <= 0f || at >= 2f * h) return Back(s);
+            float m1 = (dE - d) / sE, m2 = (dK - dE) / (sK - sE);
+            return d + m1 * s + (m2 - m1) * at * at / (4f * h);
+        }
         float Back(float s) => s < sE ? Leg(s, 0f, sE, d, dE) : s < sK ? Leg(s, sE, sK, dE, dK) : Leg(s, sK, sL, dK, 0f);
         /// <summary>How high the lid stands there: straight from line to line.</summary>
         float High(float s) => s < s1 ? Leg(s, 0f, s1, hE, h1) : s < sV ? Leg(s, s1, sV, h1, hV)
@@ -215,7 +224,7 @@ namespace PSXRacing
             float on = s - Mathf.Lerp(slantF, slantR, s / sH) * x.x, hard = OnLine(on, part);
             float hold = Mathf.Clamp01(4f * Mathf.Max(lid, wing)) * ((part & 1) != 0 ? 1f : Mathf.Clamp01(4f * w));
             line = hard * hold; sat = on;
-            float full = Back(on) * w;
+            float full = Back(on, (part & 1) == 0) * w;
             {
                 // the face that met it: flat, a rib or two behind it hold a little (a lamp or a badge that moves as one piece
                 // goes exactly as far as the skin it sits on)

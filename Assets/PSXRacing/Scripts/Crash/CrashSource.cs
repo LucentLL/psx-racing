@@ -1041,6 +1041,45 @@ namespace PSXRacing
 
         /// <param name="whole">The closed body, when <paramref name="s"/> is only a piece of it: a blow starts at the car's
         /// skin, not at the panel's, so both sides of a cut bend alike.</param>
+        // How far each shading group of the bumper and the nose turned (axis x the tangent of half the angle), and out of how many.
+        Vector3[] turn = System.Array.Empty<Vector3>(), turnTo = System.Array.Empty<Vector3>(); int[] turnN = System.Array.Empty<int>();
+
+        /// <summary>
+        /// PLASTIC BENDS ROUND. Where a bumper's top is squeezed to a quarter of its length the skin turns within one triangle, and
+        /// what each corner made of its own few triangles was a row of teeth in the light, like the edge of a pie (12-25). There a
+        /// corner shares how far it turned with its neighbors, twice over. Not the bonnet, and nothing along a fold: steel, hard lines.
+        /// </summary>
+        void Even(CrashSource s, bool folds)
+        {
+            var T = s.tris; var W = s.weld; var S = s.smooth;
+            if (turn.Length != n1.Length) { turn = new Vector3[n1.Length]; turnTo = new Vector3[n1.Length]; turnN = new int[n1.Length]; }
+            Array.Clear(turnN, 0, turnN.Length);
+            bool Round(int w) => (s.part[w] == 2 || s.part[w] == 4) && (!folds || float.IsNaN(foldAt[w]));
+            bool any = false;
+            for (int i = 0; i < W.Length; i++)
+            {
+                int g = S[i];
+                if (turnN[g] != 0 || !moved[W[i]] || !Round(W[i]) || s.n0[g] == Vector3.zero) continue;
+                float l = n1[g].magnitude; if (l < 1e-12f) continue;
+                float cs = Vector3.Dot(s.n0[g], n1[g]) / l;
+                if (cs < -0.5f) continue;
+                turn[g] = Vector3.Cross(s.n0[g], n1[g]) / (l * (1f + cs)); turnN[g] = 1; any = true;
+            }
+            for (int pass = 0; pass < 2 && any; pass++)
+            {
+                for (int g = 0; g < turn.Length; g++) if (turnN[g] != 0) { turnN[g] = 1; turnTo[g] = Vector3.zero; }
+                for (int i = 0; i + 2 < T.Length; i += 3)
+                {
+                    int a = S[T[i]], b = S[T[i + 1]], c = S[T[i + 2]];
+                    if (turnN[a] == 0 || turnN[b] == 0 || turnN[c] == 0) continue;
+                    Vector3 sum = turn[a] + turn[b] + turn[c];
+                    turnTo[a] += sum - turn[a]; turnTo[b] += sum - turn[b]; turnTo[c] += sum - turn[c];
+                    turnN[a] += 2; turnN[b] += 2; turnN[c] += 2;
+                }
+                for (int g = 0; g < turn.Length; g++) if (turnN[g] > 1) turn[g] = 0.4f * turn[g] + turnTo[g] * (0.6f / (turnN[g] - 1));
+            }
+        }
+
         public void Run(CrashSource s, Matrix4x4 toBox, Dent[] dents, CrashSource whole = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -1225,6 +1264,7 @@ namespace PSXRacing
                     }
                 }
             }
+            Even(s, sides);
             var V = verts;
             for (int i = 0; i < V.Length; i++)
             {
@@ -1250,7 +1290,15 @@ namespace PSXRacing
                     // (a panel that turned as a whole is flat and bright; hard is where its faces no longer agree: the fold)
                     crease = two ? 0f : line[w] >= 0f ? line[w] * Mathf.Clamp01((s.even[S[i]] - l / Mathf.Max(area1[S[i]], 1e-12f) - 0.004f) / 0.030f)
                                            : 0.33f * Mathf.Clamp01((1f - cs - 0.008f) / 0.10f);
-                    if (cs < 0.99999f && cs > -0.999f)
+                    if (!two && turnN[S[i]] > 0)
+                    {
+                        Vector3 q = turn[S[i]]; float k = 2f / (1f + q.sqrMagnitude);
+                        n = (n + Vector3.Cross(q, n + Vector3.Cross(q, n)) * k).normalized;
+                        Vector3 t3 = t;
+                        t3 = (t3 + Vector3.Cross(q, t3 + Vector3.Cross(q, t3)) * k).normalized;
+                        t = new Vector4(t3.x, t3.y, t3.z, t.w);
+                    }
+                    else if (cs < 0.99999f && cs > -0.999f)
                     {
                         Vector3 ax = Vector3.Cross(g0, g1);
                         float k = 1f / (1f + cs);
