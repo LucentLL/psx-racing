@@ -364,7 +364,7 @@ namespace PSXRacing
                      : "CALL TOW TRUCK — " + LifeSim.MenuKit.Money(CareerDrive.TowFeeHere());
             var engine = playerCar != null ? playerCar.GetComponent<EngineTemp>() : null;
             if ((engine != null && engine.Seized) || DamageRules.Wrecked(playerCar)) return "TOW CAR HOME";
-            return City.CityMode.Instance != null ? "END DRIVE (GO HOME)" : "QUIT RACE (GO HOME)";
+            return City.CityMode.Instance != null ? "END DRIVE (GO HOME)" : RaceHandoff.RecordRun ? "QUIT RUN (GO HOME)" : "QUIT RACE (GO HOME)";
         }
         /// <summary>The weather's layers right now and, under them, the air,
         /// the road and the bridges (filled when the menu opens).</summary>

@@ -520,7 +520,7 @@ namespace PSXRacing.EditorTools
                     if (door != null) { EventSystem.current.SetSelectedGameObject(door.gameObject); yield return Pad(GamepadButton.South); }
                     Check(Tab == "records/", on + ": pad A on it opens the page", Tab);
                     PageHolds(on + ", the track");
-                    foreach (int c in new[] { 1, 2, 0 })
+                    foreach (int c in new[] { TrackRecords.Sport, TrackRecords.Super, TrackRecords.Open, TrackRecords.Street })
                     {
                         var tabB = Find("Btn_rec_class_" + c);
                         if (tabB != null) tabB.onClick.Invoke();

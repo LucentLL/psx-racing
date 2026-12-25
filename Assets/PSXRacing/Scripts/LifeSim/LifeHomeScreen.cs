@@ -2889,6 +2889,8 @@ namespace PSXRacing.LifeSim
                 Note((day == callout.deadlineDay ? "LAST DAY — " : "CALL-OUT — ") + callout.alias +
                      ", " + Blacklist.SeriesLine(S),
                      day == callout.deadlineDay ? MenuKit.Bad : MenuKit.Accent);
+            string recNote = when != BlockWhen.Past ? TrackRecords.CalendarNote(S, day) : null;   // the boards he leads pay on the 1st
+            if (recNote != null) Note(recNote, MenuKit.Good);
             if (LifeRules.DayOfMonth(day) == 1) Note("BILLS DUE", MenuKit.Bad);
             else if (LifeRules.IsPayday(day)) Note("PAYDAY — whatever the week banked", MenuKit.Good);
             // What comes back in THIS block. A car at a shop is one line
