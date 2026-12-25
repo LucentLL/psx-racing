@@ -22,8 +22,8 @@ namespace PSXRacing.EditorTools
     /// written). Each picture is measured as well: a text outside its window, cut, shortened or printed over another, a
     /// control outside its window or over another, a window off the desk, type under 17 units, a control the pad's cursor
     /// cannot be on.
-    ///   PSX_DESKSHOTS_OUT = folder   PSX_DESKSHOTS_ONLY = "tracks,desk" (parts of the labels)
-    ///   PSX_DESKSHOTS_PLAY = 1: then DeskPlayCheck, in the same run
+    ///   PSX_DESKSHOTS_OUT = folder   PSX_DESKSHOTS_ONLY = "tracks,desk" (parts of the labels; "=map" is that label alone)
+    ///   PSX_DESKSHOTS_PLAY = 1: then DeskPlayCheck, in the same run   PSX_DESKSHOTS_SPARES = 1: SparesPreview as well (PSX_SPARES_OUT = folder)
     ///   -executeMethod PSXRacing.EditorTools.DeskShots.Run   (no -quit)
     /// </summary>
     public static class DeskShots
@@ -203,7 +203,7 @@ namespace PSXRacing.EditorTools
                 string clean = JsonUtility.ToJson(LifeSimManager.State);
                 foreach (var pg in FirstThings(Pages()))
                 {
-                    if (pick.Length > 0 && !Array.Exists(pick.Split(','), k => pg.label.Contains(k))) continue;
+                    if (pick.Length > 0 && !Array.Exists(pick.Split(','), k => k.StartsWith("=") ? pg.label == k.Substring(1) : pg.label.Contains(k))) continue;
                     foreach (var (name, w, h, crt) in new[] { ("crt2572", 2572, 1447, true), ("crt720", 1280, 720, true), ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crtphone", 2400, 1080, true), ("crttablet", 1440, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false) })
                     {
                         // (the modelled PC at the other two window sizes shows the same page: once a kind is enough)
@@ -226,6 +226,12 @@ namespace PSXRacing.EditorTools
                 HomeMenu.On = home; LifeHomeScreen.PcOnline = online; LifeHomeScreen.PcNight = night; DealerPics.On = pics; PcModel.On = model; PcModel.EditStage = stage; PcModel.LayoutOnly = only;
                 PcWindows.On = desk;
                 MenuKit.ScreenSizeOverride = Vector2.zero;
+            }
+            if (Env("PSX_DESKSHOTS_SPARES", "0") == "1")   // the wreck page and the shelf pages too, in the same start of the editor (their own save key)
+            {
+                try { SparesPreview.Capture(); Say("SPARES PAGES: " + LifeHomePreview.clipCount + " cut texts  " + DateTime.Now.ToString("HH:mm:ss")); if (LifeHomePreview.clipCount > 0) Fault("spares pages: cut texts, see the log"); }
+                catch (Exception e) { Fault("spares pages THREW " + e); }
+                LifeSimManager.UseScratchSave("DeskShots");
             }
             if (Env("PSX_DESKSHOTS_PLAY", "0") == "1") { DeskPlayCheck.Begin(); return; }
             Say("DONE " + DateTime.Now.ToString("HH:mm:ss"));

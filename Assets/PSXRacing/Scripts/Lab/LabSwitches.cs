@@ -612,6 +612,21 @@ namespace PSXRacing
                 look = "A race or a tape: a loading screen until the course, the roadside and the rivals' route are all built, then a few seconds over the cars on the grid (any button skips), then the racing camera and the countdown. OLD: the cars on the road while the city builds round them.",
                 env = new[] { "PSX_RACEFLOW" }, members = new[] { "RaceFlow.On" },
             });
+            // racestart (12-24): his Uptown Loop stood 25.8 s behind that screen (RaceStart.cs)
+            Register(new LabRow
+            {
+                id = "racestartfar", group = LabGroup.World, name = "RACE START: FAR BUILDINGS READY", when = LabWhen.NextLoad, pcOnly = true,
+                def = () => RaceStart.FinishFarStandard,
+                look = "A race in Charlotte: the far buildings are finished while the loading screen is up, so it lifts sooner and none arrive afterwards. OLD: the screen waits for them several seconds longer, and some still come once it has lifted.",
+                env = new[] { "PSX_RACECOVER" }, members = new[] { "RaceStart.FinishFar" },
+            });
+            Register(new LabRow
+            {
+                id = "racestartcook", group = LabGroup.World, name = "RACE START: COURSE ON MORE CORES", when = LabWhen.NextLoad, pcOnly = true,
+                def = () => RaceStart.CookStandard,
+                look = "A race in Charlotte: how long BUILDING THE COURSE takes on the loading screen. Several pieces of the course are made at once on more processor cores. OLD: one piece after another.",
+                env = new[] { "PSX_RACECOOK" }, members = new[] { "RaceStart.CookOnWorkers" },
+            });
             Register(new LabRow
             {
                 id = "fall2", group = LabGroup.World, name = "FALL COLORS 2", when = LabWhen.BuiltIn,
