@@ -382,6 +382,10 @@ namespace PSXRacing.EditorTools
             var bodyF = car.GetComponent<CarBody>().bodyFilter;
             Say($"the player's {spec.name}, {rb.mass:0} kg, shell {car.GetComponent<CarBody>().Def.key}, mesh readable {CrashBody.Rest(bodyF.sharedMesh).isReadable}");
 
+            // (a new game tows a car crushed to a wreck home: the home was loaded in the middle of the checks and the car
+            // they ask about was gone, 12-25)
+            foreach (var cd in FindObjectsByType<NewGameIntro>(FindObjectsSortMode.None)) cd.enabled = false;
+            yield return new WaitForSecondsRealtime(4f);      // (its body is prepared beside the game, as behind a loading screen)
             // ---- blows
             yield return Blow("a 1,400 kg block at 6 m/s, nose", 1400f, new Vector3(1.7f, 0.9f, 4.2f), Vector3.forward, 0f, 6f, 1, 0.02f, 0.25f, bodyF);
             yield return Blow("the same at 14 m/s", 1400f, new Vector3(1.7f, 0.9f, 4.2f), Vector3.forward, 0f, 14f, 1, 0.10f, 0.54f, bodyF);
