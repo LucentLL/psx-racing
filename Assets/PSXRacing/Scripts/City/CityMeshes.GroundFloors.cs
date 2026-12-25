@@ -427,7 +427,7 @@ namespace PSXRacing.City
             float bays = Mathf.Max(1f, Mathf.Round((s1 - s0) / bayM));
             float ub = bays / 8f, fl = 1f / lk.floors;
             // (uptown-1224) in Uptown a lobby's or a shop's pane says which room it shows: PSX/Lit draws it behind the glass
-            if (Bucket.UptownWall != 0 && gfGlassBits == 0) Bucket.UptownPiece = new Vector4(Bucket.UptownWall + Mathf.Floor(s0) * 0.01f, rows, -4096f, 0f);
+            if (Bucket.UptownWall != 0 && gfGlassBits == 0) Bucket.UptownPiece = new Vector4(Bucket.UptownWall + Mathf.Floor(s0) * 0.01f, rows, -4096f, gfShopPane ? 1f : 0f);
             GfBk.Wall(GP(s0, o, 0f), GP(s1, o, 0f), y0, y1, gfN, 0f, ub, fl, fl * (1f + rows));
             Bucket.UptownPiece = Vector4.zero;
             Bucket.Tint = keep;
@@ -752,7 +752,9 @@ namespace PSXRacing.City
                 GfFront(s1, e1, -recess, gy, gy + riser);
                 gfDarkUv = false;
                 bool bright = ((hb >> 5) & 3u) != 0u;
+                gfShopPane = true;
                 GfGlass(s1, e1, -recess, gy + riser, yH, bright ? LookSilver : LookBlue, bright ? new Vector3(0.80f, 0.84f, 0.88f) : new Vector3(1.30f, 1.40f, 1.55f), 1f, 1.9f);
+                gfShopPane = false;
                 Bucket.NoCollide = true;
                 GfStone(new Vector3(1.20f, 1.18f, 1.12f));
                 GfFlat(s1, e1, 0f, -recess, yH, false);

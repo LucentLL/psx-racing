@@ -9,6 +9,8 @@ namespace PSXRacing.City
         // every other pier; between the piers high windows, louvres or stone panels, a service door here and there. A hall, a civic
         // building or a place seen in a photograph keeps its closed wall: panels and louvres only. A church keeps the plain stone.
         const float UbBayM = 5.8f, UbPierM = 0.84f, UbPlinthM = 0.80f;
+        /// <summary>The pane drawn is a shop's (GfShops): it goes dark when the shop shuts.</summary>
+        static bool gfShopPane;
         /// <summary>Runs of blank wall drawn this way, and their wall lamps (the checks print it).</summary>
         public static int UptownBases, UptownBaseLamps;
 

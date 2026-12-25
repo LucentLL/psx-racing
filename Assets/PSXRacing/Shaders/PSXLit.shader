@@ -5546,6 +5546,8 @@ Shader "PSX/Lit"
                         float lightK=(baseK*(0.10+0.22*paneK)+0.86*lamps+0.02)*(0.22+0.78*mull);
                         float3 tone=lerp(CLT_WARM,FAC_WIN_TUBE,smoothstep(0.55,0.81,key));
                         float3 lobbyLight=tone*lightK*(0.12+0.88*smoothstep(0.22,0.37,key));
+                        // (a lobby is lit all night, a shop while it is open: the clock of its fellows above)
+                        lobbyLight*=1.0-0.93*step(0.5,i.fac.w)*(1.0-step(frac(key*61.3+0.29),_PSXWinOccupancy.z));
                         lobbyLight*=frame*(1.0-smoothstep(0.16,0.54,fp))*(1.0-i.fog)*(0.25+0.75*_PSXNight);
                         col=col*(1.0-_PSXNight*0.65)+lobbyLight;
                         emit=max(emit,PSXEmitShare(lobbyLight,col)*_PSXNight*0.57);

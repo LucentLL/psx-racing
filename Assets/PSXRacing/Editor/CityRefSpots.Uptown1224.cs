@@ -97,10 +97,10 @@ namespace PSXRacing.EditorTools
                     }
                     catch (System.Exception ex) { log.Append($"{id}: {ex.Message}\n"); }
                 }
-                Far("sky277s", 35.2178, -80.8505, "277", 1.4f, 60f);
-                Far("sky77s", 35.2085, -80.8795, "77", 1.4f, 45f);
-                Far("skynoda", 35.2385, -80.8230, "Davidson", 1.4f, 45f);
-                Far("skysouth", 35.2125, -80.8590, "South", 1.4f, 50f);
+                Far("sky277", 35.23363, -80.83582, "277", 1.4f, 60f);      // the inner loop, north side
+                Far("sky77", 35.22700, -80.86208, "77", 1.4f, 60f);        // the freeway west of the center
+                Far("skyfifth", 35.23801, -80.85467, "West 5th", 1.4f, 40f);
+                Far("skynorth", 35.2391, -80.8273, "Tryon", 1.4f, 45f);
                 foreach (var x in Env("EXTRA", "").Split(';'))
                 {
                     var q = x.Split(' '); if (q.Length < 8) continue; float F(int k) => float.Parse(q[k], I);
