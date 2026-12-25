@@ -3502,8 +3502,9 @@ namespace PSXRacing
                 // (the standing car is not the block on every tick: at the follow gap it flickers off, and a recovery on such
                 // a tick landed 8 m on, still behind it; the last one seen within 1.5 s counts)
                 float zb = !float.IsPositiveInfinity(standBlockZ) ? standBlockZ : Time.time - standSeenAt < 1.5f ? standSeenZ : float.PositiveInfinity;
-                RecoveryAheadM = RoundStandingOn && (heldOut || LastRecoveryWhy == "stuck" || LastRecoveryWhy == "crawling")
-                    ? (float.IsPositiveInfinity(zb) ? (heldOut ? 8f : 0f) : zb + 5f) : 0f;
+                bool held = heldOut || LastRecoveryWhy == "held";   // (also when it asks again after waiting for a gap: the clock is at 0 then)
+                RecoveryAheadM = RoundStandingOn && (held || LastRecoveryWhy == "stuck" || LastRecoveryWhy == "crawling")
+                    ? (float.IsPositiveInfinity(zb) ? (held ? 8f : 0f) : zb + 5f) : 0f;
                 RaceManager.Instance?.RespawnCar(car);
                 RecoveryAheadM = 0f;
             }
