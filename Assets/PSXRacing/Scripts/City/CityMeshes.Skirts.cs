@@ -310,7 +310,8 @@ namespace PSXRacing.City
             // standing concrete faces' edges in plan: a fascia already along a deck edge
             skirtConEdges.Clear();
             var cb = buckets[(int)Slot.Concrete];
-            foreach (var sb in new[] { cb, barrierBucket })   // the deck's concrete and the parapets standing on its edges
+            foreach (var sb in new[] { cb, barrierBucket, buckets[(int)Slot.DeckFloor] })   // (a drivable deck's inner faces: CityMeshes.DeckInside.cs)
+                // the deck's concrete and the parapets standing on its edges
                 for (int i = 0, tEnd = sb == cb ? cb.passT : sb.t.Count; i + 2 < tEnd; i += 3)
                 {
                     Vector3 c0 = sb.v[sb.t[i]], c1 = sb.v[sb.t[i + 1]], c2 = sb.v[sb.t[i + 2]];
