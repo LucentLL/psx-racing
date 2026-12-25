@@ -77,7 +77,9 @@ namespace PSXRacing.EditorTools
         internal static void Check(bool ok, string what, object got = null)
         {
             if (!ok) failures++;
-            log.AppendLine("  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : ""));
+            string line = "  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : "");
+            log.AppendLine(line);
+            Debug.Log("[phone check]" + line);
         }
 
         internal static void Finish()
@@ -97,6 +99,9 @@ namespace PSXRacing.EditorTools
         Keyboard keys;
         LifeHomeScreen screen;
         float stopAt;
+        // (a keyboard is only heard in a window in front, unless these say otherwise: put back at the end)
+        InputSettings.BackgroundBehavior backgroundWas;
+        InputSettings.EditorInputBehaviorInPlayMode behaviourWas;
 
         static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
         T Get<T>(string name) => (T)typeof(LifeHomeScreen).GetField(name, Any).GetValue(screen);
@@ -161,6 +166,7 @@ namespace PSXRacing.EditorTools
         /// <summary>The button of the page that says this answer.</summary>
         string Row(string key)
         {
+            if (Now == null) return "(no call, so no " + key + ")";
             var l = Now.Answers();
             int i = l.FindIndex(a => a.key == key);
             return i < 0 ? "(no " + key + ")" : "Btn_talk_" + (i + 1);
@@ -193,6 +199,10 @@ namespace PSXRacing.EditorTools
             screen = FindFirstObjectByType<LifeHomeScreen>();
             Check(screen != null, "the home screen is up");
             if (screen == null) { Done(); yield break; }
+            backgroundWas = InputSystem.settings.backgroundBehavior;
+            behaviourWas = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             pad = InputSystem.AddDevice<Gamepad>();
             keys = InputSystem.AddDevice<Keyboard>();
             yield return Frames(5);
@@ -268,7 +278,12 @@ namespace PSXRacing.EditorTools
         {
             stopAt = 0f;
             if (pad != null) { try { InputSystem.RemoveDevice(pad); } catch { } }
-            if (keys != null) { try { InputSystem.RemoveDevice(keys); } catch { } }
+            if (keys != null)
+            {
+                try { InputSystem.RemoveDevice(keys); } catch { }
+                InputSystem.settings.backgroundBehavior = backgroundWas;
+                InputSystem.settings.editorInputBehaviorInPlayMode = behaviourWas;
+            }
             ShopTalk.FullDayOverride = -1;
             PhonePlayCheck.Finish();
             EditorApplication.Exit(PhonePlayCheck.failures == 0 ? 0 : 1);
