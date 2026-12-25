@@ -90,7 +90,7 @@ namespace PSXRacing.EditorTools
                 string[] allHours = Pick("PSX_HB_HOURS", "noon,night"), hours = allHours;
                 bool costDone = System.Environment.GetEnvironmentVariable("PSX_HB_COST") == "0";
                 string only = System.Environment.GetEnvironmentVariable("PSX_HB_POSE") ?? "", late = System.Environment.GetEnvironmentVariable("PSX_HB_LATE") ?? "";
-                bool[] sides = { false, true };
+                bool[] sides = { false, true }; bool up = false;   // (up: the green-down maps are turned)
                 bool relief = System.Environment.GetEnvironmentVariable("PSX_HB_SWITCH") == "relief";
                 bool Has(string list, string name) => list.Length == 0 || System.Array.IndexOf(list.Split(','), name) >= 0;
 
@@ -112,7 +112,7 @@ namespace PSXRacing.EditorTools
                             TextureHD.BuildingsHD = relief ? TextureHD.BuildingsHDDefault : on;
                             if (relief) HDRelief.On = on; else HDRelief.Push();
                             PSXTexDecode.StampAll();
-                            foreach (var ps in poses) { if (!Has(only, ps.name) || (h != allHours[0] && !Has(late, ps.name))) continue; if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
+                            foreach (var ps in poses) { if (!Has(only, ps.name) || (h != allHours[0] && !Has(late, ps.name))) continue; if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : relief && up ? "MIX" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
                         }
                         if (cost && !costDone && h == "noon") { costDone = true; HbCost(cam, mt, id, poses[0].eye, poses[0].r, Say); }
                     }
@@ -122,8 +122,8 @@ namespace PSXRacing.EditorTools
 
                 // (the first hour at every place, then the later hours: a run cut short still has seen every wall by day)
                 // (relief: hour by hour, and in each hour 0 the places nothing is imported for, OFF | ON at each; 1 and 2 the "grn_" ones, whose maps
-                // have green down: all OFF as drawn, then all ON turned; 3 the "ctl_" ones, which the row must not change. A run cut short has pairs.)
-                bool up = false; double turnS = 0;
+                // have green down: all OFF as drawn, then all ON turned, and MIX: turned, but the row switched OFF; 3 the "ctl_" ones, which the row must not change. A run cut short has pairs.)
+                double turnS = 0;
                 void Want(bool to) { if (to == up) return; var tw = System.Diagnostics.Stopwatch.StartNew(); Say(HDReliefMaps.Turn(to)); up = to; turnS = tw.Elapsed.TotalSeconds; Say($"the green maps imported again in {turnS:0} s"); }
                 int steps = relief ? 4 : 1, groups = relief ? allHours.Length : allHours.Length > 1 ? 2 : 1;
                 for (int pass = 0; pass < groups * steps; pass++)
@@ -132,7 +132,7 @@ namespace PSXRacing.EditorTools
                 hours = relief ? new[] { allHours[grp] } : grp == 0 ? allHours.Take(1).ToArray() : allHours.Skip(1).ToArray();
                 if (relief)
                 {
-                    if (step == 1 || step == 2) { bool on = step == 2; Want(on); sides = new[] { on }; }
+                    if (step == 1 || step == 2) { bool on = step == 2; Want(on); sides = on ? new[] { true, false } : new[] { false }; }
                     else { sides = new[] { false, true }; if (turnS < 120) Want(false); }
                 }
                 bool Mine(string id) => !relief || step == (id.StartsWith("ctl_") ? 3 : id.StartsWith("grn_") ? (step == 2 ? 2 : 1) : 0);
