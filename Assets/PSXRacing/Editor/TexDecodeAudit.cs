@@ -45,7 +45,8 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static class TexDecodeAudit
     {
-        public struct Row { public bool ok; public string what; public string got; }
+        /// <summary><see cref="skip"/>: not judged here, and why (null: judged).</summary>
+        public struct Row { public bool ok; public string what; public string got; public string skip; }
 
         internal static StringBuilder log;
         internal static int failures;
@@ -88,8 +89,14 @@ namespace PSXRacing.EditorTools
                 labelledSrgb.Count == 0 ? linearLabelled + " linear" : labelledSrgb.Count + " still sRGB, e.g. " + labelledSrgb[0]);
             Add(srgb565.Count == 0, "NO RGB565 WebGL override on an sRGB-flagged texture (WebGL2 has no sRGB 565: the 09-27 bug)",
                 srgb565.Count == 0 ? set565 + " RGB565, all linear" : srgb565.Count + ", e.g. " + srgb565[0]);
-            Add(notApplied.Count == 0, "the release budget's set and the labels agree (ReleaseBudget.Apply has run)",
-                notApplied.Count == 0 ? null : notApplied.Count + ", e.g. " + notApplied[0]);
+            // THE LABELS ARE THE WEB BUILD'S: PSXBuildWebGL runs ReleaseBudget.Apply in its own project just before it builds,
+            // and nothing else does. A picture made since then has no label until the next web build (frozen since 11-10) and
+            // looks right on the PC (PSXTexDecode asks the texture itself), so the PC's project is not judged on them.
+            const string SetAndLabels = "the release budget's set and the labels agree (ReleaseBudget.Apply has run)";
+            if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.WebGL)
+                Add(notApplied.Count == 0, SetAndLabels, notApplied.Count == 0 ? null : notApplied.Count + ", e.g. " + notApplied[0]);
+            else
+                rows.Add(new Row { ok = true, what = SetAndLabels, skip = "only a WebGL project must hold it: the web build applies the budget itself; " + notApplied.Count + " pictures wait for the next one" });
 
             // THE MATERIALS ON DISK.
             int psxMats = 0, onSet = 0;
@@ -109,6 +116,10 @@ namespace PSXRacing.EditorTools
                     string tp = AssetDatabase.GetAssetPath(t);
                     if (!(AssetImporter.GetAtPath(tp) is TextureImporter ti)) continue;
                     bool lab = ReleaseBudget.HasPsx16Label(AssetDatabase.AssetPathToGUID(tp));
+                    // a side road's blacktop is cut out of the race road's picture by the scene build and takes its
+                    // import settings (PSXRacingBuilder.SidePlainTex): it is of the set when that one is
+                    if (!lab && tp.Contains("/city_road_track_side_"))
+                        lab = ReleaseBudget.HasPsx16Label(AssetDatabase.AssetPathToGUID(tp.Replace("/city_road_track_side_", "/city_road_track_")));
                     if (lab) onSet++;
                     else if (!ti.sRGBTexture) strayLinear.Add(path + " " + prop + " = " + tp);
                 }
