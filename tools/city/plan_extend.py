@@ -125,8 +125,21 @@ def walks_between(rec, Eo, En):
         rec[e['i']] = rec[e['i']][:6] + bytes((side[0] > 0, side[1] > 0, side[0], side[1])) + bytes(side) * n
 
 
+ROUNDED_M = 1.0   # an old street's last meters may be rounded off into the piece that now goes on from them
+
+
 def keeps(Eo, En):
-    if len(En) < len(Eo) or any(a['a'] != b['a'] or a['b'] != b['b'] or a['pts'] != b['pts'] for a, b in zip(Eo, En)): raise SystemExit('the new road file does not keep every old street: make the plans anew')
+    """Every old street keeps its number and its two nodes; its line may only be rounded at an end where a new piece goes on (the road file rounds the bend that was a dead end)."""
+    no = ' '.join(['the new road file does not keep every old street:', '%s', 'make the plans anew'])
+    if len(En) < len(Eo): raise SystemExit(no % 'fewer streets;')
+    new = {n for e in En[len(Eo):] for n in (e['a'], e['b'])}
+    for i, (a, b) in enumerate(zip(Eo, En)):
+        if a['a'] != b['a'] or a['b'] != b['b']: raise SystemExit(no % ('street %d has other nodes;' % i))
+        if a['pts'] == b['pts']: continue
+        from shapely.geometry import LineString
+        d = LineString(a['pts']).hausdorff_distance(LineString(b['pts']))
+        if d > ROUNDED_M or not {a['a'], a['b']} & new: raise SystemExit(no % ('street %d (%s) moved by %.2f m;' % (i, a['name'], d)))
+        print('  old street %d %s: end rounded by %.2f m, length %.2f -> %.2f m' % (i, a['name'], d, a['length'], b['length']))
 
 
 def main():

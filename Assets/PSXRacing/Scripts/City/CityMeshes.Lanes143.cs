@@ -350,7 +350,7 @@ namespace PSXRacing.City
         {
             foreach (var kv in leTaperQuads) if (kv.Key < lotEntQuads.Count && ReferenceEquals(lotEntQuads[kv.Key], kv.Value.now)) lotEntQuads[kv.Key] = kv.Value.was;
             bool had = leTaperQuads.Count > 0; leTaperQuads.Clear();
-            if (LineModel.SplitTaperOn && LotsOn && LotEntOn && lotEntMapFor == map)
+            if ((LineModel.SplitTaperOn || LineModel.BeWidened > 0) && LotsOn && LotEntOn && lotEntMapFor == map)
             {
                 var segs = new HashSet<int>();
                 for (int i = 0; i < lotEntQuads.Count; i++)

@@ -2119,7 +2119,7 @@ namespace PSXRacing.City
             if (SurveyWidthOn) SurveyWidthFeed(map);   // (ROADS-2D) the kerb on the surveyed edge of pavement (CityMeshes.SurveyWidth.cs)
             // leftover item 4: the bulbs' necks, on the street's final extents
             BulbNecks(map, t);
-            LineModel.BuildSplitTapers(map); LotEntFollowTaper(map);   // (LANES 143, PSX_CITY_SPLITTAPER) after everything that widens a road: it smooths the edge that is drawn
+            BranchEnds(map, t, 1); LineModel.BuildSplitTapers(map); BranchEnds(map, t, 2); LotEntFollowTaper(map);   // (LANES 143, PSX_CITY_SPLITTAPER) after everything that widens a road: it smooths the edge that is drawn
             // plan A2: which parallel decks are drawn as one structure, where
             BuildDeckUnions(map, t);
             if (SurveyLanesOn) LineModel.YellowApart(map);   // (LANES-23) the two yellows of a divided road never cross
@@ -2594,6 +2594,7 @@ namespace PSXRacing.City
             if (GradeMouths(map, trims, tm, min) && MouthWeldOn && (OnePaveOn || LineFixWeldOn)) { yield return 0; OnePaveWeld(); yield return 0; }   // (DRIVES-1221, PSX_CITY_SURVEYLOTS) every driveway's and lot entrance's mouth one surface, level with the road's edge (CityMeshes.MouthGrade.cs)
             RaStitchRows();   // (ROADSALL-14) a survey patch's row on a tile border: closed on the points both tiles know (CityMeshes.RoadsAll.cs)
             LaneClip(map, trims, min, max);   // (c7roads r3, R2) nothing raised or laid inside a lane (CityMeshes.LaneClip.cs)
+            StreetMouths(map, trims, tm, min, max);   // (12-25) a street that stops a few feet before the next one runs on into it (CityMeshes.StreetMouth.cs)
             stepItem = 6;
             yield return 0;
             stepItem = 0;
@@ -8409,7 +8410,7 @@ namespace PSXRacing.City
                 anyMeet |= meets && (d.x < -1e-3f || d.y < -1e-3f);
                 meetD.Add(d);
                 if (split && !sec.elev) MitreSnap(map, trims, e, ref sec);
-                if (poke && !sec.elev) R11MitrePoke(map, trims, e, ref sec);
+                if (poke && !sec.elev && !LineModel.BranchEndNormal(e, sec.s, out _)) R11MitrePoke(map, trims, e, ref sec);
                 sec.L -= o; sec.R -= o;
                 sections.Add(sec);
                 if (every > 0 && (k + 1) % every == 0) yield return 0;   // city-build-hitches
