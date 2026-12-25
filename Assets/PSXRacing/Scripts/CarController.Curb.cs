@@ -43,32 +43,41 @@ namespace PSXRacing
         }
 
         /// <summary>Top of every physics step: tells the contact filter on what plane the tyres stand (last step's contacts;
-        /// the lowest of them, so a curb under one wheel does not lift it).</summary>
+        /// the lowest of them, so a curb under one wheel does not lift it). It is the plane the wheels ride on, not the car's
+        /// own: a car that brakes hard has its nose 3 degrees down, 7 in at the bumper.</summary>
         void TellStand()
         {
-            int g = 0; float low = float.PositiveInfinity; Vector3 at = Vector3.zero, up = transform.up;
+            int g = 0; float low = float.PositiveInfinity; Vector3 at = Vector3.zero, up = Vector3.zero;
             if (NoLaunchOn)
+            {
+                for (int i = 0; i < 4; i++) if (wheelContacts[i].grounded) { g++; up += ridePlane[i]; }
+                up = g > 0 ? up.normalized : Vector3.up;
                 for (int i = 0; i < 4; i++)
                 {
                     if (!wheelContacts[i].grounded) continue;
-                    g++; float h = Vector3.Dot(wheelContacts[i].point, up);
+                    float h = Vector3.Dot(wheelContacts[i].point, up);
                     if (h < low) { low = h; at = wheelContacts[i].point; }
                 }
-            GhostContactFilter.Stand(ghostBox, g >= 2, at, up, Body.mass, g >= 2 && NoLaunchOn && WallNext(at, up));
+            }
+            GhostContactFilter.Stand(ghostBox, g >= 2, at, up, Body.mass, g >= 2 && WallNext(at, up));
         }
 
-        static readonly RaycastHit[] wallHits = new RaycastHit[4];
-        /// <summary>Will the body meet something taller than a curb in the step to come (a barrier, a rail, a wall, a trunk)?
-        /// PhysX sweeps a body once a step: a weak push at the barrier's foot, or at a curb with a wall right behind it, would
-        /// use that sweep up and the car could stand behind the wall (8 of 100 at 150 mph, 30 degrees). One box cast, 0.3 to
-        /// 0.7 m over the tyres' plane, along the way of one step and a half; not below WallMps.</summary>
+        const int GroundAndSolids = 1 << TreeTrunks.SolidLayer | 1 << 8 | 1;
+        static readonly RaycastHit[] wallHits = new RaycastHit[8];
+        /// <summary>Will the body meet something taller than a curb in the step to come: a barrier, a rail, a wall, a trunk, or
+        /// a bank steeper than 26 degrees (it is not a curb, and stays what it was)? PhysX sweeps a body once a step: a weak
+        /// push at the barrier's foot, or at a curb with a wall right behind it, would use that sweep up and the car could
+        /// stand behind the wall (8 of 100 at 150 mph, 30 degrees). One box cast, 0.3 to 0.7 m over the plane the tyres ride
+        /// on, along the way of one step and a half; not below WallMps.</summary>
         bool WallNext(Vector3 at, Vector3 up)
         {
             Vector3 v = Body.linearVelocity; float speed = v.magnitude; if (speed < WallMps || ghostBox == null) return false;
+            Vector3 ahead = Vector3.ProjectOnPlane(Body.rotation * Vector3.forward, up); if (ahead.sqrMagnitude < 0.01f) return false;
             Vector3 c = Body.position + Body.rotation * ghostBox.center;
             c += up * (0.5f - Vector3.Dot(c - at, up)); Vector3 half = ghostBox.size * 0.5f; half = new Vector3(half.x - 0.05f, 0.2f, half.z - 0.05f);
-            int n = Physics.BoxCastNonAlloc(c, half, v / speed, wallHits, Body.rotation, speed * Time.fixedDeltaTime * 1.5f + 0.05f, 1 << TreeTrunks.SolidLayer, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < n; i++) if (-Vector3.Dot(v, wallHits[i].normal) > WallMps) return true;
+            int n = Physics.BoxCastNonAlloc(c, half, v / speed, wallHits, Quaternion.LookRotation(ahead, up), speed * Time.fixedDeltaTime * 1.5f + 0.05f, GroundAndSolids, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (-Vector3.Dot(v, wallHits[i].normal) > WallMps && (wallHits[i].collider.gameObject.layer == TreeTrunks.SolidLayer || Vector3.Dot(wallHits[i].normal, up) < 0.9f)) return true;
             return false;
         }
 
