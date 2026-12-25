@@ -8,7 +8,7 @@ namespace PSXRacing.City
         // THE ROUND LANES 12-24, three parts, each with its own default (one line each) and its own switch; PSX_CITY_LANES1224=1 / 0 turns all three on / off. A part that is off changes nothing.
         static bool Part1224(string name, bool on) { string v = System.Environment.GetEnvironmentVariable(name); if (string.IsNullOrEmpty(v)) v = System.Environment.GetEnvironmentVariable("PSX_CITY_LANES1224"); return string.IsNullOrEmpty(v) ? on : v != "0"; }
         /// <summary>The yellow lines where a road parts into its halves: one curve through the node (CityMeshes.YcNode).</summary>
-        public static bool YellowCurveOn = Part1224("PSX_CITY_YELLOWCURVE", false);
+        public static bool YellowCurveOn = Part1224("PSX_CITY_YELLOWCURVE", true);
         /// <summary>The yellow lines at a surveyed patch: whole up to its row, under its pavement and beside it (SpUnderLines, SpCrossTidy, SplitLineMarks).</summary>
         public static bool PatchLinesOn = Part1224("PSX_CITY_PATCHLINES", true);
         /// <summary>No dotted lines straight on over a junction whose photo shows none (CityMeshes.JunctionMarks, extSeenNone).</summary>
