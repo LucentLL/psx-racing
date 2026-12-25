@@ -143,6 +143,9 @@ namespace PSXRacing.EditorTools
             else if (skillFromArm) System.Environment.SetEnvironmentVariable("PSX_RACE_SKILL", "");
             skillFromArm = skAt > 0;
             // "street+F": the curb and flip rules of the physics branch as well, where this tree has them; without it they are off
+            // "...+X" (last): the put-back check, the leading rival on its roof 40 s after the green (FlipOne)
+            bool flipOne = a.EndsWith("+X"); if (flipOne) a = a.Substring(0, a.Length - 2);
+            System.Environment.SetEnvironmentVariable("PSX_RACE_FLIPONE", flipOne ? "40" : "");
             // "street+V": PHYSICS' row RIVALS: NO GHOST BUMPS on in that race (rivals swept as the player's car is), where the tree has it
             bool sweep = a.EndsWith("+V"); if (sweep) a = a.Substring(0, a.Length - 2);
             var sw = typeof(CarController).GetField("RivalSweepOn", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public);
