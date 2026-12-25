@@ -1022,6 +1022,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "dragtree", group = LabGroup.World, name = "DRAG STRIP: THE TREE AND A RUN", when = LabWhen.NextLoad, pcOnly = true, option = true,
+                def = () => false, requires = "DragStrip.On",
+                look = "With the drag strip on: drive into a lane, warm the tires, roll into the beams, hold the brake; the tree comes down and the car in the other lane goes. Time slip at the booth.",
+                env = new[] { "PSX_DRAGTREE" }, members = new[] { "DragRun.On" },
+            });
+            Register(new LabRow
+            {
                 id = "lurevideo", group = LabGroup.World, name = "LAKE LURE: THE 2022 VIDEO", when = LabWhen.BuiltIn,
                 look = "Built into the Lake Lure scene: the pale sun-bleached road, the inn's open lawn, the shops at street level, the video's signs and lake views. =0 on a switch at the scene build = round 2's look. A scene build.",
                 env = new[] { "PSX_LURE_PALEROAD", "PSX_LURE_VIDEOLOOK", "PSX_LURE_VIDEOSIGNS", "PSX_LURE_VIDEOVIEWS" }, requires = "TunnelHeadlights.On",

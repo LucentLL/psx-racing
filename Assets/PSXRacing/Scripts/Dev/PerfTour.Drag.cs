@@ -10,13 +10,14 @@ namespace PSXRacing
 {
     /// <summary>
     /// THE DRAG STRIP, SEEN AND DRIVEN IN ONE RUN (dragstrip-1225; DragStrip.cs). A measuring run only:
-    /// <c>-perftour "drag=pics,cost,drive&amp;offscreen=1920x1080&amp;traffic=0&amp;tag=x"</c> with PSX_DRAGSTRIP=1 (or 0: the same
+    /// <c>-perftour "drag=pics,cost,drive,race&amp;offscreen=1920x1080&amp;traffic=0&amp;tag=x"</c> with PSX_DRAGSTRIP=1 (or 0: the same
     /// places in the city without it). In the order they are named:
     ///   pics   every stop from the seat (the player's own car standing there, his view, the HUD), at noon and at night, and two from
     ///          the air; a second pit picture in the city's asphalt
-    ///   cost   8 s at the start line in each hour: frame, render call, wait for the graphics card; the strip's own pieces shown and not
+    ///   cost   6 s at the start line and on the boulevard outside, in each hour: frame, render call, wait for the graphics card; the strip's own pieces shown and not
     ///   drive  a car driven by a plain point-chasing driver over both entrances, through the line, down both lanes on full throttle and
     ///          home by the return road: what its wheels stood on, every contact, the worst jolt, the quarter mile's time
+    ///   race   four whole runs against the other lane (PSX_DRAGTREE=1): the slips, the tree, the board, a red light, the other car's way home
     /// </summary>
     public partial class PerfTour
     {
@@ -62,6 +63,7 @@ namespace PSXRacing
                 {
                     case "pics": yield return DragPics(world, off, rig); break;
                     case "cost": yield return DragCost(world, off); break;
+                    case "race": yield return DragRace(world, off, true); break;
                     case "drive": off.enabled = false; yield return DragDrives(world); off.enabled = true; break;
                 }
             Destroy(holder); yield return null; rt.Release();
@@ -130,22 +132,26 @@ namespace PSXRacing
             {
                 DebugWorldOps.SetHour(hi);
                 ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
-                yield return DragStand(world, -2.5f, -4.68f, 0f, 6f);
-                // on, off, on, off: the machine's own drift shows as the difference between the two of a kind
-                for (int k = 0; k < 4; k++)
+                // at the start line, and on the boulevard outside the entrance, the site in view but far: free roam passes there
+                foreach (var (where, cs, ct, cy) in new[] { ("at the start line", -2.5f, -4.68f, 0f), ("on the boulevard, looking in", -586.5f, 42f, -50f) })
                 {
-                    bool show = k % 2 == 0; if (DragStrip.Root != null) DragStrip.Root.SetActive(show); else if (!show) continue;
-                    for (int i = 0; i < 30; i++) yield return null;
-                    var ms = new List<float>(); double call = 0, wait = 0; float t1 = Time.realtimeSinceStartup;
-                    for (float t0 = t1; t1 - t0 < 8f;)
+                    yield return DragStand(world, cs, ct, cy, 6f);
+                    // on, off, on, off: the machine's own drift shows as the difference between the two of a kind
+                    for (int k = 0; k < 4; k++)
                     {
-                        PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu] = 0; PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu] = 0;
-                        yield return null;
-                        float n = Time.realtimeSinceStartup; ms.Add((n - t1) * 1000f); t1 = n;
-                        call += PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu]; wait += PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu];
+                        bool show = k % 2 == 0; if (DragStrip.Root != null) DragStrip.Root.SetActive(show); else if (!show) continue;
+                        for (int i = 0; i < 30; i++) yield return null;
+                        var ms = new List<float>(); double call = 0, wait = 0; float t1 = Time.realtimeSinceStartup;
+                        for (float t0 = t1; t1 - t0 < 6f;)
+                        {
+                            PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu] = 0; PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu] = 0;
+                            yield return null;
+                            float n = Time.realtimeSinceStartup; ms.Add((n - t1) * 1000f); t1 = n;
+                            call += PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu]; wait += PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu];
+                        }
+                        ms.Sort(); int c = Mathf.Max(1, ms.Count);
+                        DragSay($"COST {hn} {where}, strip {(DragStrip.Root == null ? "not in the city" : show ? "SHOWN" : "hidden")}: {c} frames, median {DN(ms[c / 2], "0.00")} ms, p95 {DN(ms[(int)(c * 0.95f)], "0.00")}, worst {DN(ms[c - 1], "0.0")}; render call {DN((float)(call / c), "0.00")}, card {DN((float)(wait / c), "0.00")} ms");
                     }
-                    ms.Sort(); int c = Mathf.Max(1, ms.Count);
-                    DragSay($"COST {hn} at the start line, strip {(DragStrip.Root == null ? "not in the city" : show ? "SHOWN" : "hidden")}: {c} frames, median {DN(ms[c / 2], "0.00")} ms, p95 {DN(ms[(int)(c * 0.95f)], "0.00")}, worst {DN(ms[c - 1], "0.0")}; render call {DN((float)(call / c), "0.00")}, card {DN((float)(wait / c), "0.00")} ms");
                 }
                 if (DragStrip.Root != null) DragStrip.Root.SetActive(true);
             }
@@ -169,6 +175,65 @@ namespace PSXRacing
             yield return DragDrive(world, "right lane, full throttle", right, 0f, true);
             yield return DragDrive(world, "return road, pits, back to the line", DragPath("back"), 13f, false);
             CollisionResponder.HitDetail -= DragHit;
+        }
+
+        // ---- a whole run against the other lane (dragtree) ---------------------------------------------------------------
+        /// <summary>A plain hand on the player's pedals: warms the tires, rolls in, holds the brake with the revs up, leaves a moment after
+        /// green, brakes past the finish. Pictures of the tree, the start, the board and the slip; the run's figures; the other car's way home.</summary>
+        IEnumerator DragRace(CityWorld world, OffscreenView off, bool pics)
+        {
+            var run = DragRun.Active; if (run == null || run.tree == null) { DragSay("RACE no tree: the row dragtree is off, or the strip is closed"); yield break; }
+            DebugWorldOps.SetHour(2); yield return DragStand(world, -34f, -4.68f, 0f, 3f);
+            if (run.rival == null) { DragSay("RACE no other car"); yield break; }
+            CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit;
+            // (his hand goes in where the player's does, ahead of the staging aid: what the coroutine wrote straight to the car would pass it by)
+            float gas = 0f, brk = 1f, wheel = 0f; bool lever = false; run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = lever; };
+            var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); var step = new WaitForFixedUpdate();
+            for (int k = 0; k < 4; k++)
+            {
+                bool night = k == 1; int into = k == 2 ? 2 : k == 3 ? 0 : 1; bool pic = pics && k < 2; DebugWorldOps.SetHour(night ? 6 : 2);
+                dragHits = ""; dragHitN = 0; run.ToolRun(into); yield return null; while (run.Cutting) yield return null;
+                float t0 = Time.time, burn = 0f; double greenAt = double.NaN; bool ambers = false, lit = false, half = false, done = false; string end = "TIME OUT"; float hold = -1f; var last = run.Last;
+                float worstMs = 0f, tm = Time.realtimeSinceStartup; string rolled = "never staged";
+                while (Time.time - t0 < 150f)
+                {
+                    yield return null; float n = Time.realtimeSinceStartup; if (run.phase != DragRun.Phase.Done) worstMs = Mathf.Max(worstMs, (n - tm) * 1000f); tm = n;
+                    var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); float x = (float)DragRival.FrontAxle(dragSite, car), v = car.forwardSpeed; lever = false;
+                    float aim = Mathf.Clamp(0.55f * v, 6f, 40f); var f = car.transform.forward; wheel = Mathf.Clamp((Mathf.Atan2(DragSite.Lanes[into] - q.y, aim) - Mathf.Atan2(Vector3.Dot(f, dragSite.Right), Vector3.Dot(f, dragSite.Down))) * 1.6f, -1f, 1f);
+                    if (run.phase == DragRun.Phase.Called)
+                    {
+                        if (x < -4.2f && burn < 2.5f && x > -15f) { gas = 1f; bool fd = car.frontDriveShare > 0.999f; brk = fd ? 0f : 1f; lever = fd; if (Mathf.Abs(v) < 0.6f) burn += Time.deltaTime; }
+                        else if (car.OnMark && car.GridNoBurn)
+                        {
+                            if (hold < 0f) { hold = Time.time; rolled = $"staged {DN(Time.time - t0)} s after the cut, front axle {DN(x * 100f, "0")} cm from the beam"; if (pic) DragShot(off, "drag_race" + k + "_a_staged"); }
+                            brk = 1f; Revs();
+                        }
+                        else { gas = v < (x < -8f ? 4f : 9f) ? 0.5f : 0f; brk = 0f; }
+                    }
+                    else if (run.phase == DragRun.Phase.Tree || run.phase == DragRun.Phase.Run)
+                    {
+                        if (!ambers && pic && run.clock.Running && Time.timeAsDouble > run.clock.FirstAmber + 0.7) { ambers = true; DragShot(off, "drag_race" + k + "_b_ambers"); }
+                        if (!lit && Time.timeAsDouble > run.clock.Green + 0.1) { lit = true; greenAt = run.clock.Green; if (pic || pics && k == 3) DragShot(off, "drag_race" + k + "_c_green"); }
+                        if (x < 0.15f && (!lit && k != 3 || k == 3 && Time.timeAsDouble < run.clock.Green - 0.7)) { brk = 1f; Revs(); }   // (the fourth run leaves early: a red light)
+                        else { brk = 0f; gas = 1f; }
+                        if (!half && pic && q.x > 150f) { half = true; DragShot(off, "drag_race" + k + "_d_run"); }
+                    }
+                    else { if (!done) { done = true; if (pic) DragShot(off, "drag_race" + k + "_e_finish"); } gas = 0f; brk = v > 12f ? 0.5f : 0.9f; if (v < 0.5f) { end = "stopped at s " + DN(q.x); break; } }
+                }
+                brk = 1f; gas = 0f;
+                var sheet = run.Last; bool fresh = !ReferenceEquals(sheet, last);
+                DragSay($"RACE {k + 1}, lane {into}{(night ? ", night" : "")}: {rolled}; {end}; {(fresh ? sheet.OneLine : "NO SLIP, phase " + run.phase)}; launched at {DN(car.LaunchedAtRPM, "0")} rpm, tires {DN(car.TireHeat, "0.00")}; {dragHitN} contacts; longest frame {DN(worstMs)} ms{dragHits}");
+                if (fresh && pic) { run.OpenSlip(); for (int i = 0; i < 12; i++) yield return null; DragShot(off, "drag_race" + k + "_f_slip"); run.GetComponent<DragSlip>()?.ToolClose(); yield return null; }
+                // his way home, once on each side (the ground under him is there as long as the player stays near)
+                if (k == 0 || k == 2)
+                {
+                    float h0 = Time.time; float far = 0f, sLast = 0f; while (Time.time - h0 < 220f && !(run.rival.Waiting)) { yield return new WaitForSeconds(0.5f); var r = dragSite.Strip(run.rival.car.transform.position.x, run.rival.car.transform.position.z); if (dragSite.Dist(r.x, r.y) > far) { far = dragSite.Dist(r.x, r.y); sLast = r.x; } }
+                    var e = dragSite.Strip(run.rival.car.transform.position.x, run.rival.car.transform.position.z);
+                    DragSay($"      home: {(run.rival.Waiting ? "back at the line" : "STILL ON HIS WAY, " + run.rival.job)} after {DN(Time.time - h0, "0")} s at s {DN(e.x)} t {DN(e.y)}; farthest off the paving {DN(Mathf.Max(0f, far))} m at s {DN(sLast)}");
+                }
+            }
+            CollisionResponder.HitDetail -= DragHit; run.Tool = null; ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
+            void Revs() { float want = car.LaunchKnown ? car.LaunchBest : 0.55f * car.redlineRPM; gas = Mathf.Clamp(0.27f + (want - car.currentRPM) / 900f, 0.06f, 1f); }
         }
 
         void DragHit(CollisionResponder r, Collision c, float mps, bool hard, Vector3 n)

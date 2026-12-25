@@ -163,6 +163,7 @@ namespace PSXRacing
             SunShadows.Register(root);   // (it takes what is switched on)
             foreach (var go in stood) go.SetActive(false);
             Show(w);
+            DragRun.Begin(site, root.transform, mats[(int)DragSite.Mat.Lens], mats[(int)DragSite.Mat.Black]);
             Debug.Log($"[DragStrip] stands: {P.Length} pieces, {site.Lamps.Length} lamps in {clock.Elapsed.TotalMilliseconds:0.0} ms ({madeMs:0} ms of meshes made ahead, {P.Length - made} of them only now, {late:0.0} ms); "
                       + $"tiles cut so far {DragCut.Cuts}, the longest {DragCut.WorstMs:0.0} ms on its worker");
         }
