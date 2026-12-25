@@ -285,16 +285,16 @@ namespace PSXRacing.EditorTools
                 rb.linearVelocity = fwd * v + Vector3.up * 1f;
                 rb.angularVelocity = fwd * -4f;
             }
-            float t = 0f, told = 0f;
+            float t = 0f, told = 0f;      // (24 s: a car on its side slides at 0.06 of its weight since 09-08, CarSlideFriction: 14 s from 60 km/h; 12 s were too short)
             var way = new List<string>();      // how it went, for a roll that is never banked
-            while (t < 12f && (L == null || !L.incidents.Any(i => i.kind == DamageModel.KRoll)))
+            while (t < 24f && (L == null || !L.incidents.Any(i => i.kind == DamageModel.KRoll)))
             {
                 if (t >= told) { told += 0.5f; way.Add($"{t:0.0} s: up {car.transform.up.y:0.00}, {rb.position.y - surfaceY:0.00} m high, {rb.linearVelocity.magnitude:0.00} m/s, {rb.angularVelocity.magnitude:0.00} rad/s"); }
                 t += Time.fixedDeltaTime; yield return new WaitForFixedUpdate();
             }
             yield return Fixed(0.5f);
             if (L == null) { Check(false, "roll: no ledger armed"); yield break; }
-            if (t >= 12f || System.Environment.GetEnvironmentVariable("PSX_CRASH_ONLY") == "roll") foreach (var w in way) Note("  " + w);
+            if (t >= 24f || System.Environment.GetEnvironmentVariable("PSX_CRASH_ONLY") == "roll") foreach (var w in way) Note("  " + w);
             var roll = L.incidents.FirstOrDefault(i => i.kind == DamageModel.KRoll);
             Check(roll != null && roll.quarters >= 2 && roll.zone == DamageModel.ZRoof && roll.outcome.Any,
                   "a 60 km/h roll: ONE ROLL incident, banked when it came to rest (no respawn), two or more quarter-turns, it costs",
