@@ -228,7 +228,9 @@ namespace PSXRacing.EditorTools
                 foreach (var m in rs.Select(r => r.sharedMaterial).Where(m => m != null && m.shader.name == "PSX/Room").Distinct())
                 {
                     string keep = m.name;
+                    // (a finished room's materials are "<room> <plan's name>", then "floor" for what the mirror leaves out and the light map's number)
                     if (keep.StartsWith(name + " ")) m.name = keep.Substring(name.Length + 1);
+                    m.name = System.Text.RegularExpressions.Regex.Replace(m.name, @"( floor)?( \d+)?$", "");
                     plan.tune?.Invoke(m);
                     m.name = keep; EditorUtility.SetDirty(m); tuned++;
                 }

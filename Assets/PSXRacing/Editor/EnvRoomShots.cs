@@ -19,8 +19,11 @@ namespace PSXRacing.EditorTools
         /// <summary>One sitting at the card: PSX_ENV_STEPS = build,look,pages,survey in that order of the list.</summary>
         public static void Steps()
         {
-            foreach (var s in Env("PSX_ENV_STEPS", "build,look").Split(','))
+            foreach (var step in Env("PSX_ENV_STEPS", "build,look").Split(','))
             {
+                // ("look@Showroom": this step, and those after it, for that room)
+                string s = step; int at = s.IndexOf('@');
+                if (at > 0) { System.Environment.SetEnvironmentVariable("PSX_ENV_ROOMS", s.Substring(at + 1).Replace('+', ',')); s = s.Substring(0, at); }
                 var t0 = System.DateTime.Now;
                 try
                 {
