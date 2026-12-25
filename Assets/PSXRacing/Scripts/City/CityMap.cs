@@ -1007,6 +1007,7 @@ namespace PSXRacing.City
                 Open("GHSH");
                 map.graphHash = r.ReadUInt32();
                 Close("GHSH");
+                ListsOf(map);   // (LANES-144) here and not at the end: the line model (LineModel.Init below) already asks its lists. At the end, Beatties Ford Road's 18 pieces had been drawn without theirs
 
                 // TAPR (WP-10; read by the line model, WP-11b): every lane-count
                 // change, then every edge's ribbon offset off its OSM line.
@@ -1290,9 +1291,14 @@ namespace PSXRacing.City
             map.GraphHashMatches = computed == map.graphHash;
             if (!map.GraphHashMatches)
                 Debug.LogError($"[City] charlotte_city.bytes: GHSH says {map.graphHash:x8}, the graph hashes to {computed:x8} - the file is damaged or was written by a different exporter");
+            { uint h0 = map.listHash; ListsOf(map); if (h0 != map.listHash) Debug.LogError($"[City] the lists' hash was {h0:x8} while the line model was built and is {map.listHash:x8} now"); }
+            done(map);
+        }
+
+        static void ListsOf(CityMap map)
+        {
             map.listHash = map.graphHash; map.listEdges = map.edges.Length; map.listNodes = map.nodes.Length;
             if (map.edges.Length > ListsEdges && map.nodes.Length >= ListsNodes && GraphHashOf(map.edges, ListsEdges) == ListsHash) { map.listHash = ListsHash; map.listEdges = ListsEdges; map.listNodes = ListsNodes; }
-            done(map);
         }
 
         /// <summary>The whole load of a map from its bytes, in parts: a frame of a loading screen may go between any two.</summary>

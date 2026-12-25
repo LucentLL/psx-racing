@@ -35,6 +35,8 @@ namespace PSXRacing.City
         public static bool SurveyLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLANES") != "0";
         public static int SlTwoSided, SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored, SlPlanned, SlSeen, SlHatched, SlPainted; public static double SlMs;
 
+        /// <summary>Were this road's lanes read from a photograph (and not only its width from the survey)?</summary>
+        internal static bool SurveySeenLanes(CityMap.Edge e) => slHasSet != null && e.index < slHasSet.Length && slHasSet[e.index];
         static byte[] slFrom, slTo, slSet; static bool[] slHasSet; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
         static int slEdges = -1; static bool slTried;

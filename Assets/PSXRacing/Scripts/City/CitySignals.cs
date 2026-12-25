@@ -634,6 +634,7 @@ namespace PSXRacing.City
                         return false;
                     }
                 }
+                if (warrant && CpPhotoWalks(map, ns, inCluster, root)) { warrant = false; Sc.guessed++; }   // (LANES-144) the photo has a crosswalk at this signal of the rule's: it is a real one, its records count
                 var j = new Junction { signal = true, nodes = ns.ToArray(), warrant = warrant };
                 int arms = 0;
                 // roads pass L7 (Q5 a): a tier-1 signalised junction (its best
@@ -684,7 +685,8 @@ namespace PSXRacing.City
                                                          sFar = mouth + dir * (CrossInsetM + cwWide), sStop = mouth + dir * cwBack });
                         }
                         if (cpOut.Count > 0 && cpOut.Contains(ck)) continue;
-                        float stopBack = cw ? cwBack : StopBackM;
+                        float stopBack = cw ? cwBack : StopBackM; if (!cw && !warrant && OneMouthOn && CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn && !CityMeshes.CpPatched(map, n) && !CityMeshes.MpArmMeet(e, n, out _) && ScClearAt(map, trims, e, n, out float clearM)) { float mth = trims.TrimAt(e, n); stopBack = ScBarOutM(mth, clearM) + clearM - mth; if (ScBlind) ScBarAt(map, e, n, trims.TrimAt(e, n), stopBack); }
+                        if (!cw && !warrant && !ScLinkBar(map, trims, e, n, ref stopBack)) continue;   // (LANES-144) no stop line between the crosswalks
                         if (!cw && !warrant && CpPhotoBar(map, trims, e, n, out float photoBack) && MakeApproach(map, trims, e, n, out var apb, photoBack)) { j.approaches.Add(apb); cpBar[((long)ei << 1) | (e.b == n ? 1L : 0L)] = photoBack; continue; }   // (MEDIANS-1222)
                         if (round2 && !cw)
                         {
@@ -760,6 +762,7 @@ namespace PSXRacing.City
                 }
                 if (!seen.Add(((long)e.index << 1) | (e.b == at ? 1L : 0L))) return;
                 if (!MakeApproach(map, trims, e, at, out var a, stopBack)) return;
+                if (OneMouthOn && CityMeshes.CrossPlanOn && stopBack > StopBackM + 0.5f) cpBar[((long)e.index << 1) | (e.b == at ? 1L : 0L)] = stopBack;   // (LANES-144) the turn arrows stay behind a stop sign's line too (Idlewild Road)
                 a.ctl = ctl;
                 if (!stopAt.TryGetValue(n, out var j)) stopAt[n] = j = new Junction { signal = false, nodes = new[] { n }, warrant = warrant };
                 if (at != n && System.Array.IndexOf(j.nodes, at) < 0)
@@ -1228,7 +1231,7 @@ namespace PSXRacing.City
             // DOT-1 (PSX_CITY_DOTMARKS=1): a STOP approach's bar only where its sign stands (below)
             bool dot = CityMeshes.DotMarksOn;
             foreach (var a in j.approaches) { if (measured || (!j.signal && a.ctl != 2) || (dot && !j.signal)) continue; StopBar(a); st.stopBars++; }
-            if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) { DotCrosswalkPaint(mapNow, j); CpGapPaint(mapNow, j); CpFanPaint(mapNow, trimsNow, j); } }
+            if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) { DotCrosswalkPaint(mapNow, j); CpGapPaint(mapNow, j); CpFanPaint(mapNow, trimsNow, j); } FanArrowPaint(mapNow, trimsNow, j); }
             if (TurnGuideOn && !measured) DotTurnGuides(mapNow, trimsNow, j, true);
             if (CityMeshes.TurnLanesOn && !measured) DotSignalLanes(mapNow, trimsNow, j);   // DOT-3 round 3: an unmarked multi-lane signal approach's lines and arrows   // DOT-3 item 4 (PSX_CITY_TURNGUIDE=1): dual lefts only
             if (!j.signal)

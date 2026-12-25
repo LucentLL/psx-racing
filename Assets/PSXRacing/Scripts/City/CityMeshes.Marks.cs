@@ -152,6 +152,7 @@ namespace PSXRacing.City
                         if (DotMarksOn) { int k0 = sl.Count; sl.RemoveAll(m => m.what != "crosswalk"); StripMarksDropped += k0 - sl.Count; DotStripCrosswalksKept += sl.Count > 0 ? 1 : 0; if (sl.Count == 0) Marks.Remove(i); }
                         else { StripMarksDropped += sl.Count; Marks.Remove(i); }
                     }
+            FanArrowMarks(map, t);   // (LANES-144) CityMeshes.FanArrows.cs
             if (AppStripOn) AsCentreMarks(map, true);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
@@ -1214,6 +1215,7 @@ namespace PSXRacing.City
                 // Read as today's roads are (the pavement's tapers without the survey's part), not in the traffic's frame, where a
                 // centre-only ease counts as a narrowing: 47 planned roads lost arrows that way
                 if (e.plan != null) { LineModel.ExtentsNoAux(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
+                LineModel.SqueezeAt(e, sc, out float sqM, out float sqP); eM += sqM; eP += sqP;   // (LANES-144) lanes drawn closer together before a split are full lanes: Oakdale Road lost its first arrow to the narrow median
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > (e.plan != null ? 0.12f : 1e-3f) || Mathf.Abs(eP - pkW - e.lmPlus) > (e.plan != null ? 0.12f : 1e-3f)))   // (LANES-7) a planned lane 12 cm short of full is full: the last metre of an opening cost its arrows
                 { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "width", eM - e.lmMinus, eP - pkW - e.lmPlus); return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || !auxBeside && (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, LineModel.Relayed(e, sc) ? "relayed" : Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f ? "shift" : "aux lane", LineModel.ShiftAt(e, sc) - shMid, plSh - plMid); return false; }
@@ -1242,6 +1244,7 @@ namespace PSXRacing.City
                     float s = forward ? sRef - back : sRef + back;
                     float lat = forward ? laneLat - p[i].x : laneLat + p[i].x;
                     if (SurveyLanesOn) lat += LineModel.PlanShift(e, s) - plMid;   // (ROADSALL) the glyph lies in its lane along the plan's slow shift
+                    lat = LineModel.SqueezeLat(e, s, lat);
                     q[i] = new Vector2(lat, s);
                     bps.Add(s);
                 }
@@ -1349,6 +1352,7 @@ namespace PSXRacing.City
                     if (cw.k != 0f) { float k0 = cw.k * x0, k1 = cw.k * (x0 + bar); pieces.Add(new[] { new Vector2(x0, sLo + k0), new Vector2(x0 + bar, sLo + k1), new Vector2(x0 + bar, sHi + k1), new Vector2(x0, sHi + k0) }); continue; }
                     pieces.Add(new[] { new Vector2(x0, sLo), new Vector2(x0 + bar, sLo), new Vector2(x0 + bar, sHi), new Vector2(x0, sHi) });
                 }
+                if (!onTop && pieces.Count == 0) { MarkStats.crosswalksSkipped++; continue; }   // (LANES-144) the other half's bars lie on every one of these
                 // (MEDIANS-1222) a slanted crosswalk: its rows break at every bar's corners, its stretch reaches from the first to the last
                 float[] kb = null; if (cw.k != 0f && !onTop && !DotTwoLines(e)) { var q = new List<float>(); foreach (var pc in pieces) foreach (var v in pc) q.Add(v.y); q.Sort(); sLo = q[0]; sHi = q[q.Count - 1]; var o = new List<float>(); foreach (float v in q) if (o.Count == 0 || v - o[o.Count - 1] > 0.02f) o.Add(v); if (sHi - o[o.Count - 1] > 1e-4f) o.Add(sHi); kb = o.ToArray(); }
                 var tg = e.TangentAt(0.5f * (sLo + sHi));

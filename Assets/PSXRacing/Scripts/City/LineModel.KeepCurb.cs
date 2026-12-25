@@ -34,6 +34,16 @@ namespace PSXRacing.City
             void Do(List<LineAt> l) { if (l != null) for (int i = 0; i < l.Count; i++) { var x = l[i]; x.lat = o + (x.lat - o) * f; l[i] = x; } }
             Do(into); Do(hid);
         }
+        /// <summary>What KEEPCURB and TIGHTLANES take off the pavement on each side here (0 with both off): the arrows ask for a lane's full width before that.</summary>
+        internal static void SqueezeAt(CityMap.Edge e, float s, out float minus, out float plus)
+        {
+            minus = plus = 0f; if (kcSq != null) { float q = KcSqueezeAt(e, s, out int side); if (side > 0) plus += q; else minus += q; } if (tlSq != null && tlSq.TryGetValue(e.index, out var t)) { plus += StLerp(e, t.p, s); minus += StLerp(e, t.m, s); }
+        }
+        /// <summary>Where a place across the road lies once the lanes have been drawn closer together, as the lines' (KcLines, TlLines).</summary>
+        internal static float SqueezeLat(CityMap.Edge e, float s, float lat)
+        {
+            if (kcSq == null && tlSq == null) return lat; SqueezeAt(e, s, out float a, out float b); if (Mathf.Abs(a) + Mathf.Abs(b) < 1e-3f) return lat; Extents(e, s, out float eM, out float eP); float w = eM + eP; return -eM + (lat + eM + a) * w / Mathf.Max(1f, w + a + b);
+        }
         static void KcSamples(CityMap.Edge e, float sMin, float sMax, List<float> into)
         {
             if (!kcSq.TryGetValue(e.index, out var q)) return; int n = Mathf.CeilToInt(e.length / 4f);
