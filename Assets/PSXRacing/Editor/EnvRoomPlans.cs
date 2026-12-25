@@ -589,7 +589,7 @@ namespace PSXRacing.EditorTools
             r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 7.2f; r.lookUp = 0.16f;
             r.winN = Vector3.forward; r.winU = Vector3.right; r.winD = -4.45f;
             r.wins = new[] { new Vector4(-3.9f, 0f, 3.9f, 2.3f) };
-            r.lampsByDay = 0.6f; r.expose = 0.86f;
+            r.lampsByDay = 0.6f; r.expose = 0.86f; r.dayGain = 2.2f;
             // the houses across from him stand in the door; a bulb over it outside
             r.streetTurn = -27f; r.outLamp = new Vector4(0f, 2.65f, -4.95f, 4.5f);
             r.outLampCol = new Color(1f, 0.80f, 0.55f); r.outGround = new Color(0.54f, 0.53f, 0.505f, 0f); r.outGroundY = -0.03f;
