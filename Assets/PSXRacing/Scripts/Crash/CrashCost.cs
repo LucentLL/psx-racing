@@ -11,14 +11,26 @@ namespace PSXRacing
         static double inFrame;
         public static double Total, Worst;
         public static int Frames;
+        /// <summary>A bench's clock of the main thread's OWN processor time, ms (null in the game: nothing asks). On a full
+        /// machine the wall clock also counts the time in which Windows ran somebody else.</summary>
+        public static System.Func<double> Cpu;
+        static double c0, cpuFrame;
+        /// <summary>The worst frame by <see cref="Cpu"/>.</summary>
+        public static double WorstCpu;
+        static string door;
+        static int gc0;
+        /// <summary>With <see cref="Cpu"/> set: every visit over 0.5 ms, by its door.</summary>
+        public static readonly System.Collections.Generic.List<string> Slow = new System.Collections.Generic.List<string>();
 
-        public static void Reset() { Total = Worst = inFrame = 0; Frames = 0; frame = -1; depth = 0; }
+        public static void Reset() { Total = Worst = WorstCpu = inFrame = cpuFrame = 0; Frames = 0; frame = -1; depth = 0; Slow.Clear(); }
 
-        public static void In()
+        public static void In(string what = null)
         {
             int f = UnityEngine.Time.frameCount;
             if (f != at) { at = f; depth = 0; }      // (a door left open by an error does not count on)
-            if (depth++ == 0) t0 = Stopwatch.GetTimestamp();
+            if (depth++ > 0) return;
+            if (Cpu != null) { door = what; gc0 = System.GC.CollectionCount(0); c0 = Cpu(); }
+            t0 = Stopwatch.GetTimestamp();
         }
 
         /// <summary>What this frame has already given to crashes, ms (every car's together).</summary>
@@ -31,9 +43,14 @@ namespace PSXRacing
             double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
             Total += ms;
             int f = UnityEngine.Time.frameCount;
-            if (f != frame) { frame = f; inFrame = 0; Frames++; }
+            if (f != frame) { frame = f; inFrame = cpuFrame = 0; Frames++; }
             inFrame += ms;
             if (inFrame > Worst) Worst = inFrame;
+            if (Cpu == null) return;
+            double cpu = Cpu() - c0;
+            cpuFrame += cpu;
+            if (cpuFrame > WorstCpu) WorstCpu = cpuFrame;
+            if (ms > 0.5 && Slow.Count < 40) Slow.Add($"{door} {ms:0.00} ms (own {cpu:0.00}{(System.GC.CollectionCount(0) > gc0 ? ", garbage run" : "")}) in frame {f}");
         }
     }
 }

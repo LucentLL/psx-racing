@@ -58,7 +58,7 @@ namespace PSXRacing
         /// <summary>The patch and the push of a contact, in the box frame. <paramref name="nL"/>: the push on the car.</summary>
         public static Blow Read(Collision c, Transform frame, Vector3 centre, Vector3 nL, bool narrow)
         {
-            CrashCost.In();
+            CrashCost.In("patch");
             var k = Patch(c, frame, centre, nL, narrow);
             CrashCost.Out();
             return k;
@@ -141,16 +141,8 @@ namespace PSXRacing
         /// <summary>
         /// DRAGGED ALONG a car, a wall, a rail: the contact slides on over this body after its first moment. The paint and a
         /// few centimetres go for as long as the two rubbed - one long shallow groove beside the first dent, in the same
-        /// incident (so its row's price and repair are its own). Called for a contact that stays; true when it grew.
+        /// incident (so its row's price and repair are its own). Called by <see cref="Press"/> while the two rub; true when it grew.
         /// </summary>
-        public static bool Slide(Collision c, Transform frame, Vector3 centre, Vector3 half, Incident inc, in Blow k)
-        {
-            CrashCost.In();
-            bool grew = Drag(c, frame, centre, half, inc, k);
-            CrashCost.Out();
-            return grew;
-        }
-
         static bool Drag(Collision c, Transform frame, Vector3 centre, Vector3 half, Incident inc, in Blow k)
         {
             if (!k.on || inc == null || inc.kind != DamageModel.KHit || inc.band <= 0 || Mathf.Abs(k.d.y) > 0.6f) return false;
@@ -208,6 +200,12 @@ namespace PSXRacing
                 public Blow k;
                 public string what;
                 public bool narrow, wall;
+                // rubbing: where it first touched, how much so far, and the incident it is booked in
+                public Blow first;
+                public Vector3 nL;
+                public float rub, dv;
+                public Incident inc;
+                public bool over;
             }
             readonly List<Touch> touches = new List<Touch>();
             Blow ka, kb;
@@ -220,7 +218,7 @@ namespace PSXRacing
 
             public void Feel(Collision c, float now, ICrashBook book)
             {
-                CrashCost.In();
+                CrashCost.In("press");
                 Weigh(c, now, book);
                 CrashCost.Out();
             }
@@ -238,16 +236,20 @@ namespace PSXRacing
                 if (t == null)
                 {
                     if (jj < 0.05f * m) return;            // a brush
-                    t = new Touch { id = id };
+                    Vector3 n0 = Normal(c);
+                    if (n0 == Vector3.zero) return;
+                    var f0 = book.BookFrame(out Vector3 c0);
+                    t = new Touch { id = id, nL = f0.InverseTransformDirection(n0), what = c.collider != null ? c.collider.name : "?" };
+                    t.first = Read(c, f0, c0, t.nL, false);
                     touches.Add(t);
                 }
                 t.j = t.j * Mathf.Exp(-(now - t.t) / Memory) + jj;
                 t.t = now;
                 if (jj < 0.02f * m) return;
-                Vector3 n = Vector3.zero;
-                for (int i = 0; i < c.contactCount; i++) n += c.GetContact(i).normal;
-                if (n.sqrMagnitude < 1e-6f) return;
-                t.n = n.normalized;
+                Vector3 n = Normal(c);
+                if (n == Vector3.zero) return;
+                t.n = n;
+                Rub(t, c, jj, m, now, book);
                 if (t.j < DentRules.SqueezeFrom * m) return;
                 Touch o = null;
                 foreach (var x in touches)
@@ -255,10 +257,55 @@ namespace PSXRacing
                 var frame = book.BookFrame(out Vector3 centre);
                 t.narrow = DamageModel.IsNarrow(c.collider);
                 t.wall = c.rigidbody == null;
-                t.what = c.collider != null ? c.collider.name : "?";
                 t.k = Read(c, frame, centre, frame.InverseTransformDirection(t.n), t.narrow);
                 if (o == null || !o.k.on) return;
                 Squeeze(t, o, now, book, frame);
+            }
+
+            static Vector3 Normal(Collision c)
+            {
+                Vector3 n = Vector3.zero;
+                for (int i = 0; i < c.contactCount; i++) n += c.GetContact(i).normal;
+                return n.sqrMagnitude < 1e-6f ? Vector3.zero : n.normalized;
+            }
+
+            /// <summary>
+            /// A SCRAPE. The ledger reads a contact's first 0.2 s and its closing speed, and a car that brushes another at 2 m/s
+            /// sideways while passing it at 16 is under every band there. What marks the metal is the rubbing: it adds up here
+            /// for as long as the two touch, and once it is worth a light hit it is booked as one (glancing, its own light
+            /// panel row), with a shallow dent where they met and the groove along the way (<see cref="Drag"/>).
+            /// </summary>
+            static void Rub(Touch t, Collision c, float jj, float m, float now, ICrashBook book)
+            {
+                if (t.over || Mathf.Abs(t.n.y) > 0.6f) return;        // (the road under it; its roof on the road)
+                Vector3 v = c.relativeVelocity;
+                float slip = (v - t.n * Vector3.Dot(v, t.n)).magnitude;
+                if (slip < DentRules.RubSlip) return;
+                t.rub += jj / m * slip;
+                float dv = DentRules.RubDv(t.rub);
+                if (dv < DentRules.RubFrom) return;
+                if (t.inc == null || now - t.inc.tLast > DamageModel.MergeSeconds)
+                {
+                    if (!DamageModel.Classify(book.BookShell, t.first.p, t.nL, book.BookUpright, out int zone, out int side, out int corner, t.first.p.y - t.first.b, t.n.y) ||
+                        zone == DamageModel.ZUnder || zone == DamageModel.ZRoof) { t.over = true; return; }
+                    // (rubbed along its side: that side's row, whichever corner touched first)
+                    if (zone == DamageModel.ZCorner && Mathf.Abs(t.nL.x) > 0.7f) { zone = DamageModel.ZSide; corner = -1; side = t.nL.x > 0f ? -1 : 1; }
+                    t.inc = book.BookOpen(zone, side, corner, now, false, true, t.what);
+                    if (t.inc == null) { t.over = true; return; }
+                }
+                bool grew = !t.inc.rubbed;
+                t.inc.rubbed = true;
+                book.BookHit(t.inc, grew ? Mathf.Max(dv, t.inc.dv + 0.01f) : dv, now);      // (at least once more: its row)
+                if (t.inc.band <= 0) return;
+                if (grew || dv > t.dv + 0.3f)
+                {
+                    t.dv = dv;
+                    float depth = DentRules.Depth(t.inc.zone, dv, false, true);
+                    if (t.first.on && depth >= 0.006f) grew |= Put(t.inc, ref t.first, depth, 0f, 0);
+                }
+                var frame = book.BookFrame(out Vector3 centre);
+                grew |= Drag(c, frame, centre, book.BookShell.half, t.inc, t.first);
+                if (grew) book.BookShape();
             }
 
             void Squeeze(Touch t, Touch o, float now, ICrashBook book, Transform frame)

@@ -196,6 +196,14 @@ namespace PSXRacing
             return Mathf.Max(0f, d);
         }
 
+        /// <summary>RUBBED ALONG something (a car's side, a wall, a rail): <paramref name="rub"/> = the push of each contact step
+        /// (m/s of this car's mass) times how fast the two slid past each other, added up. Friction's work on the metal, of
+        /// which about a quarter bends this car, given as the hit that does as much. A touch at walking pace is nothing; a
+        /// car's side brushed at 2 m/s while it slides past at 16 is scuffed and creased.</summary>
+        public static float RubDv(float rub) => Mathf.Min(RubMax, 0.474f * Mathf.Sqrt(Mathf.Max(0f, rub)));
+        /// <summary>From here it is damage; and a scrape alone is never more than the lightest band (3 m/s).</summary>
+        public const float RubFrom = 1.5f, RubMax = 2.9f, RubSlip = 3f;
+
         /// <summary>A squeeze: <paramref name="sq"/> = the smaller of the two pushes (m/s of this car's mass),
         /// <paramref name="held"/> = seconds it has been held.</summary>
         public static float SqueezeDepth(float along, float sq, float held)

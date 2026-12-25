@@ -80,7 +80,7 @@ namespace PSXRacing
         public static bool Apply(MeshFilter f, Matrix4x4 meshToBox, List<Dent> dents, bool mine = false, bool now = false,
                                  CarModelDef def = null, bool part = false)
         {
-            CrashCost.In();
+            CrashCost.In("dents given");
             try { return Give(f, meshToBox, dents, mine, now, def, part); }
             finally { CrashCost.Out(); }
         }
@@ -213,7 +213,7 @@ namespace PSXRacing
 
         void Update()
         {
-            CrashCost.In();
+            CrashCost.In(job == 2 ? stage == 0 ? "mesh" : stage == 1 ? "points sent" : stage == 2 ? "put on" : "what follows" : job == 1 ? "beside the worker" : "start");
             try { Step(); }
             finally { CrashCost.Out(); }
         }

@@ -37,7 +37,7 @@ namespace PSXRacing
         public static void Feel(MonoBehaviour car, Collision c, bool enter)
         {
             if (!CrashShape.On || c == null || c.contactCount == 0) return;
-            CrashCost.In();
+            CrashCost.In("traffic contact");
             try { Take(car, c, enter); }
             finally { CrashCost.Out(); }
         }
@@ -82,7 +82,6 @@ namespace PSXRacing
             foreach (var x in pulses) if (x.id == id) p = x;
             if (!enter)
             {
-                if (p != null && CrashShape.Slide(c, transform, centre, shell.half, p.inc, p.k)) BookShape();
                 if (p == null || now - p.t0 > DamageModel.PulseSeconds) return;
                 p.jn += Mathf.Abs(Vector3.Dot(c.impulse, p.n));
                 Grow(p, now);
@@ -163,7 +162,7 @@ namespace PSXRacing
         {
             if (!dirty) { enabled = false; return; }
             dirty = false;
-            CrashCost.In();
+            CrashCost.In("traffic look");
             try { Show(false); }
             finally { CrashCost.Out(); }
         }

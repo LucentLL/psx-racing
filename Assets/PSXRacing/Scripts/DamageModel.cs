@@ -331,6 +331,9 @@ namespace PSXRacing
                 return;
             }
             if (b <= 0) return;
+            // DAMAGE-1224 (LAB "crashbody"; never set while it is off): a scrape is a light panel row, so it has a price and a repair
+            if (inc.rubbed && z != ZUnder && z != ZRoof)
+                AddRow(o, PanelId, 1, Mathf.Lerp(1f, 2f, d[DMag]), z, z == ZCorner && inc.corner >= 0 ? (inc.corner % 2 == 0 ? -1 : 1) : s, z == ZCorner ? inc.corner : -1);
             switch (z)
             {
                 case ZFront:
@@ -514,6 +517,8 @@ namespace PSXRacing
         public bool struck;
         /// <summary>DAMAGE-1224 (CrashShape, LAB "crashbody"): the shape of its blows on the body; null while the row is off.</summary>
         public List<Dent> dents;
+        /// <summary>DAMAGE-1224 (the same row): its metal was dragged along something, long and hard enough to have to be put right.</summary>
+        public bool rubbed;
     }
 
     /// <summary>
@@ -664,14 +669,13 @@ namespace PSXRacing
             int n = c.contactCount;
             if (n == 0) return;
             int cid = c.collider != null ? c.collider.GetHashCode() : 0;
-            if (CrashShape.On) press.Feel(c, now, this);   // DAMAGE-1224: crushed between two things?
+            if (CrashShape.On) press.Feel(c, now, this);   // DAMAGE-1224: dragged along something? crushed between two things?
             if (!enter)
             {
                 lastContact = now;
                 var open = Find(cid);
                 if (open == null) return;
                 open.tSeen = now;
-                if (CrashShape.On && open.blow.on && CrashShape.Slide(c, Frame(out Vector3 mid), mid, shell.half, open.inc, open.blow)) ShapeVersion++;   // DAMAGE-1224: dragged along
                 if (now - open.t0 > DamageModel.PulseSeconds)
                 {
                     // R1a part 2 (DamageRules.ScrapeOn): a held scrape adds no
