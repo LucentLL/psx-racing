@@ -42,6 +42,9 @@ namespace PSXRacing.EditorTools
                 TexturePrefs.Enhanced = true;
                 var world = Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); var sun = NightLookShots.FindSun(); var car = player.GetComponent<CarController>();
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                // the night as play has it: the world active, every lamp's view found in the push (as Night4ProdShots)
+                typeof(CityWorld).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(world, null);
+                CarLights.OccAsync = false; CarLights.ToolOccSnap = true; StreetLights.N4ToolEdit = true; cam.farClipPlane = Mathf.Max(cam.farClipPlane, 1500f);
                 UptownFacades.Look = true; UptownFacades.Sync();
                 log.Append($"tier {UptownFacades.Tier} on {SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}; HD wanted {TextureHD.Want}\n"); Save();
                 if (UptownFacades.Tier != 2) throw new System.Exception("the HD wall arrays are not on (kit staged? PSX_HD=1?)");
@@ -121,6 +124,8 @@ namespace PSXRacing.EditorTools
                     var fl = Vector3.ProjectOnPlane(s.rot * Vector3.forward, Vector3.up).normalized;
                     if (car != null) car.TeleportTo(s.eye - Vector3.up * 0.8f - fl * 2.2f, Quaternion.LookRotation(fl));
                     cam.fieldOfView = s.fov; cam.transform.SetPositionAndRotation(s.eye, s.rot);
+                    if (TimeOfDay.At(TimeOfDay.Current).lightsOn) StreetLights.N4PrepareNow(true, false);
+                    StreetLights.Push(s.eye, s.rot * Vector3.forward); CarLights.PushGlobals();
                 }
                 string[] hours = Env("HOURS", "noon,night,nightrain").Split(',');
                 if (doing.Contains("pics"))
