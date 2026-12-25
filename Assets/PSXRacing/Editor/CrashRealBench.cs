@@ -503,6 +503,18 @@ namespace PSXRacing.EditorTools
                 else Check((off & CarParts.BumperF) != 0 && CrashDebris.Count > 0, "struck again, harder: the front bumper is gone and lies on the road");
                 Picture(k == 0 ? "panels_2hanging" : "panels_3gone", car.transform, FL, At, 34f, other);
                 Wide(k == 0 ? "panels_2hanging_wide" : "panels_3gone_wide");
+                var lies = k == 1 ? FindObjectsByType<CrashDebris>(FindObjectsSortMode.None).FirstOrDefault() : null;
+                if (lies != null)
+                {
+                    // from behind the lost panel to the car it came off
+                    var r = lies.GetComponent<MeshRenderer>().bounds;
+                    Vector3 to = car.transform.position - r.center; to.y = 0f;
+                    Say($"    {lies.name} lies {to.magnitude:0.0} m from the car, {r.center.y - Road(r.center).y:0.00} m over the road, size {r.size.x:0.0} x {r.size.y:0.0} x {r.size.z:0.0}");
+                    var t = new GameObject("eye").transform;
+                    t.SetPositionAndRotation(r.center, Quaternion.LookRotation(to.normalized, Vector3.up));
+                    Picture("panels_4on_the_road", t, new Vector3(-1.6f, 1.5f, -3.0f), new Vector3(0f, 0.25f, 0.9f), 46f, other);
+                    DestroyImmediate(t.gameObject);
+                }
                 if (k == 0)
                 {
                     Say("  again at 20 m/s (45 mph), over the whole nose");
