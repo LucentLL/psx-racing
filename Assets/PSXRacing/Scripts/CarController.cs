@@ -3687,11 +3687,21 @@ namespace PSXRacing
         // of the car in that tick - straight up. Measured (CurbFlipCheck): 29 ft up with hardly a touch of the body; the
         // next run, a foot further on, hopped by inches. Now the stop asks the ground where the wheel is one tick later:
         // on the same plane still (every road, crest, dip and landing) it works as it always did; past the face it is
-        // judged by the surface the wheel stands on THEN. A face that goes on and is steeper than a road can be (the foot
-        // of a bank) may turn no more than StopBankMps in one tick.
+        // judged by the surface the wheel stands on THEN.
+        // THE FOOT OF A BANK. A face that goes on is a ramp to the stop: at 90 mph square on into a bank 3 ft high and 20
+        // degrees steep it gave the car the whole climb, 45 ft/s, in one tick (measured: 43 ft up). A real suspension and
+        // the structure behind it take some g for the few hundredths of a second such a bank lasts. So where the ground
+        // turns up ABRUPTLY - more than StopKinkDeg against the plane this wheel has been riding on, which follows the
+        // ground at RideDegPerS, so that every hill, dip and long ramp is ridden as before - the stop takes the car's
+        // fall out whole, as ever, and of the climb no more than StopRiseMps a tick. The body meets the rest.
         public static bool StopFaces = System.Environment.GetEnvironmentVariable("PSX_STOPFACES") != "0";
         const float StopSamePlaneDot = 0.9990f /* 2.6 deg */, StopSamePlaneM = 0.03f;
-        const float StopBankY = 0.90f /* 26 deg */, StopBankMps = 3f;
+        /// <summary>(static, not const: the check drives several values in one run)</summary>
+        public static float StopRiseMps = 1.5f, StopKinkDeg = 12f;
+        const float RideDegPerS = 90f;
+        /// <summary>A surface this far over the wheel's stop is a solid beside the car, not ground under it.</summary>
+        const float StopTooHighM = 0.35f;
+        readonly Vector3[] ridePlane = { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
         /// <summary>Stops judged by the surface ahead since the scene began (the checks read it).</summary>
         public static int StopFaceCount;
 
@@ -3703,6 +3713,7 @@ namespace PSXRacing
             if (!Physics.Raycast(mount + mountVel * dt + up, -up, out RaycastHit h, ray + 1f, suspensionMask, QueryTriggerInteraction.Ignore)) return true;   // (nothing there: no stop)
             if (Vector3.Dot(h.normal, normal) > StopSamePlaneDot && Mathf.Abs(Vector3.Dot(h.point - wheelContacts[i].point, normal)) < StopSamePlaneM) return false;
             normal = h.normal; compression = ray + 1f - h.distance;
+            if (compression > bumpLimit[i] + StopTooHighM) compression = 0f;   // (the ray starts a metre over the mount: the top of a rock or a wall is no ground)
             return true;
         }
 
@@ -3728,6 +3739,7 @@ namespace PSXRacing
             {
                 bumpHitClock[i] += dt;
                 if (!wheelGrounded[i]) bumpInRubber[i] = false;
+                else ridePlane[i] = Vector3.RotateTowards(ridePlane[i], wheelContacts[i].normal, RideDegPerS * Mathf.Deg2Rad * dt, 0f);
                 float gap = bumpLimit[i] - suspensionCompression[i];
                 bumpOnStop[i] = wheelGrounded[i] && gap <= 0f;
                 if (!wheelGrounded[i] || float.IsPositiveInfinity(gap)) continue;
@@ -3735,15 +3747,14 @@ namespace PSXRacing
                 // is stopped this tick, not one tick late and centimetres deep (a
                 // 4 m/s landing covers 6.7 cm per 60 Hz step).
                 Vector3 mount = transform.TransformPoint(wheelLocalPos[i]);
-                Vector3 nrm = SpringDirection(wheelContacts[i].normal);
+                Vector3 nrm = SpringDirection(wheelContacts[i].normal), face = wheelContacts[i].normal;
                 Vector3 arm = mount - com;
                 float falling = -Vector3.Dot(v + Vector3.Cross(w, arm), nrm);
                 if (gap > 0f && gap >= falling * dt) continue;
                 // (a face that ends under the wheel within the tick: see StopFaces)
-                bool ends = false;
                 if (StopFaces && FaceEnds(i, mount, v + Vector3.Cross(w, arm), dt, out Vector3 nextN, out float nextC))
                 {
-                    StopFaceCount++; ends = true;
+                    StopFaceCount++; face = nextN;
                     gap = bumpLimit[i] - nextC;
                     if (nextC <= 0f || gap > 0f) continue;
                     nrm = SpringDirection(nextN);
@@ -3756,7 +3767,12 @@ namespace PSXRacing
                 stopFalling[n] = falling;
                 // Past the stop: walk back out. Short of it: close no faster than the gap allows.
                 stopBias[n] = gap <= 0f ? Mathf.Min(-gap * BumpBiasRate, BumpBiasMax) : -gap / dt;
-                if (StopFaces && nrm.y < StopBankY && (ends || wheelContacts[i].normal.y < StopBankY)) stopBias[n] = Mathf.Min(stopBias[n], StopBankMps - falling);
+                if (StopFaces && Vector3.Angle(face, ridePlane[i]) > StopKinkDeg)
+                {
+                    Vector3 mv = v + Vector3.Cross(w, arm);
+                    float fall = Mathf.Max(0f, -mv.y) * Mathf.Max(0f, nrm.y);
+                    if (falling > fall) stopBias[n] = Mathf.Min(stopBias[n], fall + StopRiseMps - falling);
+                }
                 n++;
             }
             if (n == 0) return;
@@ -4830,6 +4846,7 @@ namespace PSXRacing
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
             TeleportCount++;
+            for (int i = 0; i < 4; i++) ridePlane[i] = rotation * Vector3.up;
 #if UNITY_EDITOR
             Teleported?.Invoke(this, transform.position, position);
 #endif

@@ -77,10 +77,8 @@ namespace PSXRacing.EditorTools
                                         jobs.Add(new Job { what = key, p = p, mph = mph, ang = a, rival = rival, hold = 0.25f });
                                     }
                     yield return Drive(2.4f);
-                    foreach (var j in jobs) j.p.on = false;
-                    foreach (var j in jobs) { j.p.rb.isKinematic = true; j.p.car.enabled = false; }
+                    foreach (var j in jobs) { j.p.on = false; j.p.gameObject.SetActive(false); }
                     jobs.Clear(); foreach (var g in made) if (g != null && g.GetComponent<CurbFlipProbe>() == null) Destroy(g);
-                    foreach (var g in made) if (g != null && g.GetComponent<CurbFlipProbe>() != null) g.transform.position += Vector3.down * 500f;
                     yield return null; yield return null;
                 }
                 L.AppendLine($"  -- {what}: 12 cars a row; worst height | worst tilt | speed kept (median) | slowest (lowest) | deepest past the foot, cm");
@@ -146,7 +144,7 @@ namespace PSXRacing.EditorTools
                         yield return Drive(1.6f);
                         int n = list.Count(p => p.went), none = list.Count(p => p.touches == 0);
                         bool bad = n > 0; if (bad && neu) CurbFlipCheck.failures++;
-                        L.AppendLine($"  {(bad ? (neu ? "FAIL" : "(old)") : "ok  ")} {tag} {(rival ? "rival " : "player")} 150 mph into {what,-22}: through {n,2} of {list.Count}, no touch {none,2}, highest {F(list.Max(p => p.peak) * Ft)} ft, tilt {F(list.Max(p => p.tilt), "0")} deg, end speed {F(Med(list.Select(p => p.endV.magnitude)) / Mph, "0")} mph (fastest {F(list.Max(p => p.endV.magnitude) / Mph, "0")})");
+                        L.AppendLine($"  {(bad ? (neu ? "FAIL" : "(old)") : "ok  ")} {tag} {(rival ? "rival " : "player")} 150 mph into {what,-22}: through {n,2} of {list.Count}, no touch {none,2}, bill {F(list.Min(p => p.bill))} to {F(list.Max(p => p.bill))}, highest {F(list.Max(p => p.peak) * Ft)} ft, tilt {F(list.Max(p => p.tilt), "0")} deg, end speed {F(Med(list.Select(p => p.endV.magnitude)) / Mph, "0")} mph (fastest {F(list.Max(p => p.endV.magnitude) / Mph, "0")})");
                         foreach (var p in list) if (p.went && neu) { L.AppendLine(p.Climb()); break; }
                         Physics.IgnoreLayerCollision(2, 2, false); Clear(); yield return null; yield return null;
                     }
@@ -210,7 +208,7 @@ namespace PSXRacing.EditorTools
                                     jobs.Add(new Job { what = key, p = p, mph = 0f, ang = a, rival = rival, hold = how == "falling" ? 0f : 0.25f });
                                 }
                         yield return Drive(2.4f);
-                        foreach (var j in jobs) { j.p.on = false; j.p.rb.isKinematic = true; j.p.car.enabled = false; j.p.transform.position += Vector3.down * 500f; }
+                        foreach (var j in jobs) { j.p.on = false; j.p.gameObject.SetActive(false); }
                         jobs.Clear(); foreach (var g in made) if (g != null && g.GetComponent<CurbFlipProbe>() == null) Destroy(g);
                         yield return null; yield return null;
                     }
@@ -286,7 +284,7 @@ namespace PSXRacing.EditorTools
                                         jobs.Add(new Job { what = key, p = p, mph = 0f, ang = a, rival = rival, hold = 0.25f });
                                     }
                     yield return Drive(2.4f);
-                    foreach (var j in jobs) { j.p.on = false; j.p.rb.isKinematic = true; j.p.car.enabled = false; j.p.transform.position += Vector3.down * 500f; }
+                    foreach (var j in jobs) { j.p.on = false; j.p.gameObject.SetActive(false); }
                     jobs.Clear(); foreach (var g in made) if (g != null && g.GetComponent<CurbFlipProbe>() == null) Destroy(g);
                     yield return null; yield return null;
                 }

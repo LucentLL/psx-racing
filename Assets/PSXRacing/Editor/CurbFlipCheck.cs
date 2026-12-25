@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
     /// car: the highest its body origin came over the ground under it, its fastest climb, its largest tilt, and which
     /// collider gave the hardest upward shove.
     /// Run: -executeMethod PSXRacing.EditorTools.CurbFlipCheck.Run (writes PSXRacing_curb_flip.txt; exit 1 on a FAIL).
-    /// PSX_CURBFLIP_ONLY=text runs the groups whose name holds it, PSX_CURBFLIP_SKIP=text all but those.
+    /// PSX_CURBFLIP_ONLY=text runs the groups whose name holds it, PSX_CURBFLIP_SKIP=a;b all but those whose name begins so.
     /// </summary>
     public static class CurbFlipCheck
     {
@@ -140,7 +140,7 @@ namespace PSXRacing.EditorTools
             carPhys = Mat(0.06f, 0.05f); wallPhys = Mat(0.05f, 0.05f); slide = Mat(0.04f, 0f);
             string only = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ONLY");
             string skip = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_SKIP");
-            bool On(string g) => (string.IsNullOrEmpty(only) || g.Contains(only)) && (string.IsNullOrEmpty(skip) || !g.Contains(skip));
+            bool On(string g) => (string.IsNullOrEmpty(only) || g.Contains(only)) && (string.IsNullOrEmpty(skip) || !System.Array.Exists(skip.Split(';'), s => g.StartsWith(s)));
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var g1 = new (string, IEnumerator)[]
             {
@@ -163,6 +163,9 @@ namespace PSXRacing.EditorTools
                 ("r2 scrape", R2Scrape()),
                 ("r2 through", R2Through()),
                 ("r2 slope", R2Slope()),
+                ("r3 which rule", R3Which()),
+                ("r3 banks", R3Banks()),
+                ("r3 hills", R3Hills()),
                 ("r2 cost", R2Cost()),
                 ("r2 curb feel", R2Feel()),
             };
