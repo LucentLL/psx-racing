@@ -98,7 +98,7 @@ namespace PSXRacing.LifeSim
             float dh = Mathf.Clamp((y - CdFloor) * 0.14f, 54f, 68f), dw = (ColW - (doors - 1) * G) / doors;
             CdAction("Btn_REPAIRS", "REPAIR WHAT IS WRONG", known > 0 ? known + (known == 1 ? " KNOWN FAULT" : " KNOWN FAULTS") + ", WITH THE PRICES" : "NOTHING KNOWN YET", ColL, y, dw, dh,
                 known > 0 ? MenuKit.Accent : CdPressBg, () => OpenRepairs(car, "service"), "wrench", 24);
-            CdAction("Btn_parts_door", "PARTS + TUNING", "FITTED HERE, FOR THIS CAR", ColL + dw + G, y, dw, dh, CdAmberBg, () => OpenParts(car, "service"), "rules", 24);
+            CdAction("Btn_parts_door", "PARTS + TUNING", "INSTALLED HERE, FOR THIS CAR", ColL + dw + G, y, dw, dh, CdAmberBg, () => OpenParts(car, "service"), "rules", 24);
             if (atCounter) CdAction("Btn_tools_door", "TOOLS FOR SALE", toBuy == 0 ? "YOU OWN THEM ALL" : toBuy + " YOU DO NOT HAVE", ColL + 2f * (dw + G), y, dw, dh, CdPressBg,
                 () => { serviceView = "tools"; Rebuild(); }, "cash", 24);
             y -= dh + G;
@@ -164,11 +164,11 @@ namespace PSXRacing.LifeSim
                 var svc = LifeRules.CoolingServices[i];
                 int price = Clubs.MechanicPrice(S, car, LifeRules.ServiceCost(car, svc.cost)), idx = i;
                 bool fresh = LifeRules.CoolPartCond(car, svc.part) >= 99.5f;
-                Card("Btn_JOB_" + svc.name, svc.name, "FITTED TODAY", price, S.money >= price && elsewhere == null && !fresh, () =>
+                Card("Btn_JOB_" + svc.name, svc.name, "INSTALLED TODAY", price, S.money >= price && elsewhere == null && !fresh, () =>
                 {
                     string err = LifeRules.BuyCoolingService(S, car, idx);
                     LifeSimManager.Save(); Rebuild();
-                    Toast(err ?? (LifeRules.CoolingServices[idx].name + " fitted"));
+                    Toast(err ?? (LifeRules.CoolingServices[idx].name + " installed"));
                 }, fresh ? "NEW" : null);
             }
 
@@ -230,7 +230,7 @@ namespace PSXRacing.LifeSim
                 CdChevron(b.transform, l + lw - 10f, 0f, h);
                 float tw = lw - pw - 64f;
                 EvLine((listing.isNew ? "NEW  " : "") + listing.displayName, 24, l + 16f, cy, tw, 30f, listing.isNew ? MenuKit.Good : Color.white, TextAnchor.MiddleLeft, true, b.transform);
-                int left = Mathf.Max(0, listing.expiresDay - S.day);
+                int left = Mathf.Max(0, listing.LastDay - S.day);
                 EvLine((listing.problem.Length > 0 ? listing.problem.ToUpperInvariant() + "  ·  " : "") + listing.odoMiles.ToString("N0") + " MI  ·  CONDITION " + listing.cond + "  ·  " +
                        (left == 0 ? "LAST DAY" : left + (left == 1 ? " DAY LEFT" : " DAYS LEFT")), 20, l + 16f, cy - 30f, tw, 24f, listing.problem.Length > 0 ? MenuKit.Bad : EvSilver,
                     TextAnchor.MiddleLeft, false, b.transform, 0.86f);

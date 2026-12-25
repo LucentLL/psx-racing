@@ -42,8 +42,8 @@ namespace PSXRacing.EditorTools
             Check(WorkSchedule.ShiftStartOn(job, 1) < 0 && WorkSchedule.ShiftStartOn(job, 2) < 0 &&
                   WorkSchedule.ShiftStartOn(job, 3) < 0 && WorkSchedule.ShiftStartOn(job, 8) < 0,
                   "Friday, the weekend and the next Friday are free for the clubs");
-            Check(WorkSchedule.HoursLine(LifeRules.AfternoonSlot) == "16:00 - 22:00",
-                  "a shift is AFTERNOON + EVENING, 16:00 - 22:00", WorkSchedule.HoursLine(LifeRules.AfternoonSlot));
+            Check(WorkSchedule.HoursLine(LifeRules.AfternoonSlot) == "4 PM - 10 PM",
+                  "a shift is AFTERNOON + EVENING, 4 PM - 10 PM", WorkSchedule.HoursLine(LifeRules.AfternoonSlot));
             Check(WorkSchedule.HasSchedule(job) && !WorkSchedule.HasSchedule("FORKLIFT"),
                   "the roster table takes jobs by name (a future job is a row)");
 

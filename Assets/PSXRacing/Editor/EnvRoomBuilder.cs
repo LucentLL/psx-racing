@@ -235,7 +235,12 @@ namespace PSXRacing.EditorTools
                     m.name = keep; EditorUtility.SetDirty(m); tuned++;
                 }
                 var was = go.GetComponent<EnvRoom>();
-                was.streetTurn = plan.room.streetTurn; was.outLamps = plan.room.outLamps; was.outLampCol = plan.room.outLampCol; was.outGround = plan.room.outGround; was.outGroundY = plan.room.outGroundY;
+                was.streetTurn = plan.room.streetTurn; was.streetBack = plan.room.streetBack; was.outLamp = plan.room.outLamp; was.outRow = plan.room.outRow;
+                was.outLampCol = plan.room.outLampCol; was.outGround = plan.room.outGround; was.outGroundY = plan.room.outGroundY;
+                was.streetSet = Streets(plan.street ?? name.ToLowerInvariant()); was.street = null;
+                // (the lot is the street's own now: PSX/RoomSky)
+                foreach (var r in rs.Where(r => IsOutside(r.sharedMaterial)).ToArray()) { was.floors = was.floors.Where(f => f != r).ToArray(); Object.DestroyImmediate(r.gameObject); }
+                rs = go.GetComponentsInChildren<MeshRenderer>(true);
                 int bars = 0;
                 if (name == "Showroom")
                 {
@@ -302,6 +307,8 @@ namespace PSXRacing.EditorTools
                 string at = AssetDatabase.GUIDToAssetPath(g);
                 var all = new SortedSet<string>(AssetDatabase.GetDependencies(at, true).Where(d =>
                     d.StartsWith("Assets/StoreAssets/") || d.StartsWith(Built + "/") || d.StartsWith(Res + "/")).Where(d => !d.EndsWith(".cs") && !d.EndsWith(".shader")));
+                // (its street is read by name)
+                foreach (var f in Directory.GetFiles(Res, $"street_{AssetDatabase.LoadAssetAtPath<GameObject>(at).GetComponent<EnvRoom>().streetSet}_*.png")) all.Add(f.Replace('\\', '/'));
                 File.WriteAllLines($"{Built}/needs_{Path.GetFileNameWithoutExtension(at)}.txt", all);
             }
         }
@@ -328,9 +335,7 @@ namespace PSXRacing.EditorTools
             plan.room = plan.root.AddComponent<EnvRoom>();
             plan.room.room = name;
             plan.room.panoShader = Shader.Find("Hidden/PSX/RoomPano");
-            plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street($"street_{plan.street ?? name.ToLowerInvariant()}_{h}")).ToArray();
-            if (plan.room.street.Any(t => t == null)) plan.room.street = new[] { "dawn", "noon", "sunset", "night" }.Select(h => Street("street_" + h)).ToArray();
-            if (plan.room.street.Any(t => t == null)) { Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside"); plan.room.street = null; }
+            plan.room.streetSet = Streets(plan.street ?? name.ToLowerInvariant());
             Fill(plan);
             Imports(plan);
             Dress(plan);
@@ -397,20 +402,30 @@ namespace PSXRacing.EditorTools
             Debug.Log($"[EnvRooms] {name} BUILT in {(System.DateTime.Now - t0).TotalMinutes:F1} min");
         }
 
-        static Texture2D Street(string png)
+        /// <summary>The street's pictures as a build reads them (Resources/EnvRooms/street_[set]_[season]_[hour]), from the ones staged in Own: a
+        /// set of the room's own, or "main", every other room's.</summary>
+        static string Streets(string set)
         {
-            string path = $"{OwnArt}/{png}.png";
-            if (!(AssetImporter.GetAtPath(path) is TextureImporter ti)) return null;
-            if (ti.maxTextureSize != 4096 || ti.wrapMode != TextureWrapMode.Clamp || !ti.alphaIsTransparency)
+            if (!File.Exists($"{OwnArt}/street_{set}_fall_noon.png")) set = "main";
+            Folder(Res);
+            int n = 0;
+            foreach (var from in Directory.GetFiles(OwnArt, $"street_{set}_*.png"))
             {
+                string to = $"{Res}/{Path.GetFileName(from)}";
+                if (!File.Exists(to) || !File.ReadAllBytes(to).SequenceEqual(File.ReadAllBytes(from))) { File.Copy(from, to, true); AssetDatabase.ImportAsset(to); }
+                n++;
+                if (!(AssetImporter.GetAtPath(to) is TextureImporter ti) || (ti.maxTextureSize == 4096 && ti.wrapMode == TextureWrapMode.Clamp && ti.alphaIsTransparency && !ti.mipmapEnabled)) continue;
                 ti.maxTextureSize = 4096; ti.wrapMode = TextureWrapMode.Clamp; ti.alphaIsTransparency = true; ti.mipmapEnabled = false;
                 var phone = ti.GetPlatformTextureSettings("Android"); phone.overridden = true; phone.maxTextureSize = 1024; phone.format = TextureImporterFormat.ASTC_6x6; ti.SetPlatformTextureSettings(phone);
                 ti.npotScale = TextureImporterNPOTScale.None; ti.textureCompression = TextureImporterCompression.Compressed;
                 ti.SaveAndReimport();
             }
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (n == 0) Debug.LogWarning("[EnvRooms] no street pictures (tools/env-rooms-street.py): a tree line stands outside");
+            else Debug.Log($"[EnvRooms] street '{set}': {n} pictures");
+            return set;
         }
 
+        static bool IsOutside(Material m) => m != null && m.HasProperty("_Outside") && m.GetFloat("_Outside") > 0.5f;
         static bool IsGlass(Material m) => m != null && (m.name.StartsWith("Glass") || m.shader.name == "PSX/RoomGlass");
         static bool IsSky(Material m) => m != null && m.shader.name == "PSX/RoomSky";
         static bool Skip(MeshRenderer r) => r.sharedMaterials.All(m => IsGlass(m) || IsSky(m));
@@ -608,7 +623,7 @@ namespace PSXRacing.EditorTools
                 for (int s = 0; s < mesh.subMeshCount; s++)
                 {
                     var mat = r.sharedMaterials[Mathf.Min(s, r.sharedMaterials.Length - 1)];
-                    if (mat == null) continue;
+                    if (mat == null || IsOutside(mat)) continue;   // (the lot gave the bake its light; PSX/RoomSky draws it)
                     bool glass = IsGlass(mat), sky = IsSky(mat);
                     int map = glass || sky || seat.index < 0 || seat.index >= day.Count ? -1 : seat.index;
                     var key = (mat, map, isFloor);
@@ -701,10 +716,11 @@ namespace PSXRacing.EditorTools
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             Material sky = room.sky != null ? room.sky.sharedMaterial : null;
             if (sky != null) { sky.SetFloat("_SkyOn", 0f); sky.SetColor("_SkyTop", Color.white); sky.SetColor("_SkyHor", Color.white); sky.SetVector("_SkyMul", Vector4.one); sky.SetColor("_Trees", new Color(0.12f, 0.12f, 0.12f)); sky.SetFloat("_Lights", 0f); }
-            bool street = sky != null && room.street != null && room.street.Length == 4 && room.street[1] != null;
+            var noon = sky != null ? room.StreetPic(1, (int)Season.Summer) : null;
+            bool street = noon != null;
             if (street)
             {
-                sky.SetTexture("_StreetTex", room.street[1]);
+                sky.SetTexture("_StreetTex", noon);
                 sky.SetVector("_StreetAt", new Vector4(room.StreetMiddle, 360f / room.streetSpan.x, room.streetSpan.y / 180f, 180f / (room.streetSpan.z - room.streetSpan.y)));
             }
             Shader.SetGlobalFloat("_PSXEnvOn", 0f); Shader.SetGlobalFloat("_PSXEmitWrite", 0f); Shader.SetGlobalFloat("_PSXToneOn", 0f);
@@ -762,7 +778,7 @@ namespace PSXRacing.EditorTools
                 px[which] = o;
             }
             Object.DestroyImmediate(cgo);
-            if (street) sky.SetVector("_StreetMul", Vector4.zero);
+            if (street) { sky.SetVector("_StreetMul", Vector4.zero); sky.SetTexture("_StreetTex", null); }
             foreach (var back in plain) back();
             Shader.SetGlobalFloat("_RoomRaw", 0f);
 

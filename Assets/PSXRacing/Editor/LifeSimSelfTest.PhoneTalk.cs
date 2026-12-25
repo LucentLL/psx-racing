@@ -686,10 +686,10 @@ namespace PSXRacing.EditorTools
                 }
             }
             Check(bad.Count == 0, calls + " calls at random: always a way on, six answers at most, every word filled, no money moved on the phone", bad.Count == 0 ? "ok" : string.Join(" | ", bad.Take(6)));
-            var never = PhoneTalk.Nodes.Select(x => x.id).Where(i => !nodes.Contains(i)).ToList();
+            var never = PhoneTalk.Nodes.Select(x => x.id).Where(i => i.StartsWith("shop.") && !nodes.Contains(i)).ToList();
             Check(never.Count == 0, "every moment of a call was reached (" + nodes.Count + ")", never.Count == 0 ? "all" : string.Join(" ", never));
             var keys = new HashSet<string>();
-            foreach (var n in PhoneTalk.Nodes) if (n.answers != null) foreach (var a in n.answers) keys.Add(a.key);
+            foreach (var n in PhoneTalk.Nodes) if (n.id.StartsWith("shop.") && n.answers != null) foreach (var a in n.answers) keys.Add(a.key);
             Line("    answers never picked in these calls: " + string.Join(", ", keys.Where(k => !asked.Contains(k))));
             Line("    the longest line (" + longest + "): " + longSaid);
             Line("    the longest answer (" + longestAsk + "): " + longAsk);

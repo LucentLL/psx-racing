@@ -23,8 +23,9 @@ if ($Make) {
     New-Item -ItemType Directory -Force $Kit | Out-Null
     & $Python "$repo\tools\deck_kit_pieces.py" $Dump "$Pack\Textures" $Kit
     & $Python "$repo\tools\deck_kit_art.py" "$Pack\Textures" $Kit
+    & $Python "$repo\tools\deck_floor_art.py" $Kit
 }
-$need = @("deck_room.png", "bk_deck.png") + @("light", "light_dead", "stop", "riser", "door", "exit", "cabinet" | ForEach-Object { "deck_$_.kit.json"; "deck_$_.kit.bin" })
+$need = @("deck_room.png", "deck_floor.png", "bk_deck.png") + @("light", "light_dead", "stop", "riser", "door", "exit", "cabinet" | ForEach-Object { "deck_$_.kit.json"; "deck_$_.kit.bin" })
 $gone = @($need | Where-Object { -not (Test-Path "$Kit\$_") })
 if ($gone.Count) { Write-Host "FAILED the kit at $Kit is incomplete: $($gone -join ', ')"; exit 1 }
 Write-Host "kit: $($need.Count) files in $Kit"

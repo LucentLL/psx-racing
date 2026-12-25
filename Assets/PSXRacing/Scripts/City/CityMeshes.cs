@@ -819,7 +819,7 @@ namespace PSXRacing.City
         static void EndFacade()
         {
             Bucket.Tint = new Color32(128, 128, 128, 0); facCrownY = float.MaxValue; facLed = 0;
-            Bucket.FacOn = false; facCornerA = facCornerB = 1; facWallTop = float.NegativeInfinity;
+            Bucket.UptownWall = 0; Bucket.FacOn = false; facCornerA = facCornerB = 1; facWallTop = float.NegativeInfinity;
             gfActive = false;   // the ground floors: the building is done
             lrActive = false;   // the low-rise shed (CityMeshes.LowRise.cs)
         }
@@ -829,7 +829,7 @@ namespace PSXRacing.City
         /// matte light under an albedo-tinted reflection and a sun highlight
         /// - whatever its column: crowns, roof shapes, OSM metal. Set round
         /// the emit, then cleared.</summary>
-        const int FacadeMetalBit = 16;
+        internal const int FacadeMetalBit = 16;
         static void FacadeMetal(bool on)
         {
             var t = Bucket.Tint;
@@ -1233,6 +1233,10 @@ namespace PSXRacing.City
             /// stamp it from the wall frame below while <see cref="FacOn"/>.</summary>
             public List<Vector4> fac;
             public static bool FacOn;
+            /// <summary>The Uptown walls (UptownFacades.cs): the building's row (0: none), and UV1 of the pieces that are no wall of the facade frame.</summary>
+            public static int UptownWall;
+            public static Vector4 UptownPiece;
+            public static bool UptownTrimOn;
             public static Vector2 FacA, FacDir;
             public static float FacLen, FacZ, FacW;
             /// <summary>A hero's CROWN MEMBER (a fin, the needle; 2026-10-16,
@@ -1247,9 +1251,10 @@ namespace PSXRacing.City
             static Vector4 FacAt(Vector3 p)
             {
                 if (MemberOn) return new Vector4(p.x - MemberA.x, p.z - MemberA.y, MemberDir, MemberW);
-                if (!FacOn) return Vector4.zero;
+                if (UptownTrimOn) return UptownTrimFac(p);
+                if (!FacOn) return UptownPiece;
                 float s = (p.x - FacA.x) * FacDir.x + (p.z - FacA.y) * FacDir.y;
-                return new Vector4(s, FacLen - s, FacZ, FacW);
+                return UptownWall == 0 ? new Vector4(s, FacLen - s, FacZ, FacW) : UptownFacades.Fac(s, FacLen - s, FacZ, FacW, Tint, UptownWall);
             }
             /// <summary>CloseOpenGround: the counts when the pass began (it never welds its own faces).</summary>
             public int passV, passT;
@@ -1588,13 +1593,13 @@ namespace PSXRacing.City
 
         /// <summary>Kept for callers that only ever wanted a per-node
         /// "is there a patch here" — the full table is <see cref="ComputeTrims"/>.</summary>
-        public static Trims NodeTrims(CityMap map) { var t = ComputeTrims(map); SpTwinMouths(map, t); return t; }
+        public static Trims NodeTrims(CityMap map) { var t = ComputeTrims(map); SpTwinMouths(map, t); dfTrims = t; dfTrimsFor = map; return t; }
         /// <summary>(loadheights 12-24) <see cref="NodeTrims"/> in parts, for a loading screen.</summary>
         public static System.Collections.IEnumerator NodeTrimsSteps(CityMap map, Trims[] result)
         {
             var parts = ComputeTrimsSteps(map, result);
             while (parts.MoveNext()) yield return null;
-            SpTwinMouths(map, result[0]);
+            SpTwinMouths(map, result[0]); dfTrims = result[0]; dfTrimsFor = map;
         }
 
         /// <summary>
@@ -12611,6 +12616,7 @@ namespace PSXRacing.City
                     Bucket.FacZ = (Mathf.Max(y1, facWallTop) - facBase) / facFloorH;
                     Bucket.FacW = FacadeStructPack(facCornerA, facCornerB);
                 }
+                if (Bucket.UptownWall != 0 && wallM > 0.05f) UptownTrim(tm, a, c, y0, y1, outward);
                 // a tall tower's floodlit top storeys: the wall split where
                 // the band starts, the crown bit on above it
                 float cy = facCrownY;
@@ -12996,6 +13002,7 @@ namespace PSXRacing.City
                         AuditFloor(AuditKindOf(f), aa, cc, new Vector2(dd.y, -dd.x).normalized, 0f, 1f, floorP, wallY0);
                     }
                 }
+                Bucket.UptownWall = wallSlot == Slot.FacadeGlass ? UptownFacades.Host(map, gf) : 0;   // THE UPTOWN WALLS: before a podium tower and a hero are drawn (EndFacade ends it)
                 // Uptown B3: a tower with no parts of its own stands as a
                 // podium, a shaft set back from it and a roof treatment
                 if (wallSlot == Slot.FacadeGlass && !retail && !floating && f.roof == 0 && !f.part &&
@@ -13054,6 +13061,7 @@ namespace PSXRacing.City
                     if (sb3One) Sb3StripWall(tm, c, a, top, top + parapet, -outward, fi, floorP);
                     else if (parapet > 0f && !sb3Far) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
                 }
+                Bucket.UptownWall = 0;
                 if (sb9Poly) Sb9PolyDoor(tm, y0, floorP, eaveY);
                 if (SmallBldg3Kinds && wallSlot == Slot.FacadeGlass && !retail && !floating && !lgOn && !lrShed) KdEntrance(tm, map, fi, fitPoly, floorP, eaveY);
                 houseFloorY = float.NaN; houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM; HouseBlockEnd();

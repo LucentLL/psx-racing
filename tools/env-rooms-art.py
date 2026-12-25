@@ -192,3 +192,60 @@ def painted_deck(src, name, keep=0.34, to=(168, 170, 166)):
     a = np.asarray(Image.open(p).convert("RGB"), np.float32); g = a.mean(axis=2, keepdims=True)
     Image.fromarray(np.clip(np.array(to, np.float32) + (g - g.mean()) * keep, 0, 236).astype(np.uint8)).save(os.path.join(OUT, name + ".png"))
 painted_deck("Ceiling_01/Ceiling_01_Diffuse.png", "deck_service")
+
+# ---- his garage at home: painted board, a six-panel door, a carton off the attic shelf ----
+def soft(a, s):
+    """a gaussian blur of plain numbers (Pillow blurs only bytes); it wraps round, which noise does not mind"""
+    import numpy as np
+    fy, fx = np.fft.fftfreq(a.shape[0])[:, None], np.fft.rfftfreq(a.shape[1])[None, :]
+    return np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (np.pi * s) ** 2 * (fy ** 2 + fx ** 2)), a.shape).astype(np.float32)
+def board_wall(name, w_m=8.4, h_m=2.75, seed=11):
+    """one wall of plasterboard, taped, rolled once and lived with: the seams a hand's breadth of shine, screws under the paint, a dirty foot"""
+    import numpy as np
+    W, H = 2048, 672; px = W / w_m; rng = np.random.default_rng(seed)
+    blur = soft
+    x = (np.arange(W) + .5) / px; y = h_m - (np.arange(H) + .5) / px   # metres from the left, from the floor
+    v = np.zeros((H, W), np.float32)
+    n = rng.normal(0, 1, (H, W)); v += blur(n, 1.2) * 6.0 + blur(n, 40) * 90 + blur(rng.normal(0, 1, (H, W)), 9) * 14
+    for sx in np.arange(1.22, w_m, 1.22): d = (x - sx) / 0.045; v += (2.6 * np.exp(-d ** 2) - 1.8 * np.exp(-((x - sx - 0.07) / 0.03) ** 2))[None, :]
+    d = (y - 1.22) / 0.05; v += (2.2 * np.exp(-d ** 2) - 1.4 * np.exp(-((y - 1.15) / 0.03) ** 2))[:, None]
+    dots = np.zeros((H, W), np.float32)
+    for sx in np.arange(0.2, w_m, 0.406):
+        for sy in np.arange(0.15, h_m, 0.3):
+            i, j = int((h_m - sy) * px), int(sx * px)
+            if 0 <= i < H and 0 <= j < W and rng.random() < 0.8: dots[i, j] = 1
+    v -= blur(dots, 2.2) * 34
+    foot = np.exp(-np.clip(y, 0, None) / 0.22)[:, None] * (0.6 + 0.8 * np.clip(blur(rng.normal(0, 1, (H, W)), 26) * 26 + .5, 0, 1.4)); v -= foot * 26
+    im = Image.new("L", (W, H), 0); dr = ImageDraw.Draw(im)
+    for _ in range(46):   # scuffs: what leaned here, what was carried past
+        cx, cy, l, a = rng.uniform(0, W), H - rng.gamma(2.2, 0.26) * px, rng.uniform(6, 70), rng.uniform(-0.5, 0.5)
+        dr.line([(cx, cy), (cx + l * math.cos(a), cy + l * math.sin(a))], fill=int(rng.uniform(40, 130)), width=int(rng.integers(1, 3)))
+    v -= np.asarray(im.filter(ImageFilter.GaussianBlur(1.0)), np.float32) * 0.16
+    for _ in range(3):    # a hole filled and never painted over
+        cx, cy = rng.uniform(1, w_m - 1), rng.uniform(1.0, 2.0); r = np.hypot(x[None, :] - cx, (y[:, None] - cy) * 1.3); v += 5 * np.clip((0.055 - r) / 0.02, 0, 1)
+    a = np.array([203, 197, 183], np.float32) + v[..., None] * np.array([1.0, 1.0, 1.06], np.float32)
+    Image.fromarray(np.clip(a, 0, 238).astype(np.uint8)).save(os.path.join(OUT, name + ".png"))
+def panel_door(name):
+    import numpy as np
+    W, H = 432, 1024; a = np.full((H, W), 208, np.float32); m = W / 0.86
+    cols = [(0.11, 0.40), (0.46, 0.75)]; rows = [(0.13, 0.36), (0.46, 1.12), (1.24, 1.80)]
+    X, Y = np.meshgrid((np.arange(W) + .5) / m, (np.arange(H) + .5) / H * 2.03)
+    for x0, x1 in cols:
+        for y0, y1 in rows:
+            for k, (b, s) in enumerate([(0.0, 1), (0.045, -1)]):   # the moulding in, the field out again: lit from above
+                l, r, t, f = X - x0 - b, x1 - b - X, Y - y0 - b, y1 - b - Y; d = np.minimum(np.minimum(l, r), np.minimum(t, f)); on = (d > 0) & (d < 0.018)
+                a += np.where(on, s * np.where(d == t, -34, np.where(d == f, 22, np.where(d == l, -14, 8))), 0)
+    rng = np.random.default_rng(4); n = soft(rng.normal(0, 1, (H, W)), 14)
+    a += n * 60 - 30 * np.exp(-((X - 0.79) ** 2 + (Y - 1.03) ** 2) / 0.012) * (0.5 + n * 6)   # hands, round the knob
+    c = np.clip(a, 0, 240)[..., None] * np.array([1.0, 0.985, 0.94], np.float32)
+    im = Image.fromarray(np.clip(c, 0, 240).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8)); im.save(os.path.join(OUT, name + ".png"))
+def carton(name, word):
+    import numpy as np
+    W, H = 512, 384; rng = np.random.default_rng(9); n = rng.normal(0, 1, (H, W)).astype(np.float32)
+    g = soft(n, 20) * 120 + n * 2.0 + 3.0 * np.sin(np.arange(W) / 512 * 2 * np.pi * 64)[None, :]
+    im = Image.fromarray(np.clip(np.array([164, 122, 78], np.float32) + g[..., None], 0, 235).astype(np.uint8)); d = ImageDraw.Draw(im, "RGBA")
+    d.rectangle([0, 0, W, 44], fill=(196, 166, 116, 120)); d.line([(0, 45), (W, 45)], fill=(110, 78, 46, 170), width=2)
+    f = font("comicbd.ttf" if os.path.exists(os.path.join(F, "comicbd.ttf")) else "arialbd.ttf", 104)
+    t = Image.new("RGBA", (W, H), (0, 0, 0, 0)); mid(ImageDraw.Draw(t), (W // 2, 214), word, f, (28, 26, 30, 225)); t = t.rotate(4, Image.BICUBIC, center=(W // 2, 214)).filter(ImageFilter.GaussianBlur(0.9))
+    im.paste(t, (0, 0), t); im.save(os.path.join(OUT, name + ".png"))
+board_wall("wall_home"); panel_door("door_home"); carton("carton_xmas", "XMAS")

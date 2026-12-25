@@ -89,7 +89,7 @@ namespace PSXRacing.LifeSim
                             Toast(err ?? ("sold the " + name + " to Crestline"));
                         }, w, ref y);
                 }
-                else RoomLine("It is your only car: pick one off the lot and it goes in part exchange.",
+                else RoomLine("It is your only car: pick one off the lot and it goes as a trade-in.",
                               MenuKit.Dim, ref y);
             }
             y -= 8f;
@@ -103,7 +103,7 @@ namespace PSXRacing.LifeSim
             if (trade == null || !Room.Appraised(S, trade)) return;
             int net = Room.TradeInNet(S, trade);
             MenuKit.Label(body, "OR WITH YOUR " + Clip(trade.displayName.ToUpperInvariant(), 24) +
-                    " IN PART EXCHANGE (" + MenuKit.Money(net) + ")", 15, RoomTop, new Vector2(bx - bw * 0.5f, y),
+                    " AS A TRADE-IN (" + MenuKit.Money(net) + ")", 15, RoomTop, new Vector2(bx - bw * 0.5f, y),
                 TextAnchor.MiddleLeft, MenuKit.Accent, bw, height: 24f).raycastTarget = false;
             y -= 28f;
             foreach (var opt in Viewings.FinanceFor(S, v))
@@ -122,7 +122,7 @@ namespace PSXRacing.LifeSim
                         LifeSimManager.Save();
                         if (err == null) { S.activeViewing = ""; tab = "garage"; }
                         Rebuild();
-                        Toast(err ?? ("bought the " + v.car.displayName + " — yours went in part exchange"));
+                        Toast(err ?? ("bought the " + v.car.displayName + " — yours went as a trade-in"));
                     }) : null, 16, why == null ? (Color?)null : MenuKit.BtnBgDisabled);
                 y -= 52f;
             }

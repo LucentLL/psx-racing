@@ -514,8 +514,8 @@ namespace PSXRacing.LifeSim
     /// </summary>
     public static class Shown
     {
-        static readonly string[] From = { "TYRE", "RESPRAY", "Tyre", "tyre", "Respray", "respray" },
-                                 To = { "TIRE", "REPAINT", "Tire", "tire", "Repaint", "repaint" };
+        static readonly string[] From = { "TYRE", "RESPRAY", "Tyre", "tyre", "Respray", "respray", "PART-WORN PAIR", "part-worn pair", "5mm left" },
+                                 To = { "TIRE", "REPAINT", "Tire", "tire", "Repaint", "repaint", "USED TIRES, PAIR", "used tires, pair", "6/32 left" };
 
         public static string Of(string saved)
         {

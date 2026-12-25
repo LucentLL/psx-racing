@@ -185,3 +185,7 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 # ground-1224: points at store files, made before every Windows build
 /Assets/PSXRacing/Resources/WoodFloorSet.asset
 /Assets/PSXRacing/Resources/WoodFloorSet.asset.meta
+
+# uptown-1224: the Uptown walls' texture arrays (heavy; staged by tools/uptown-kit.ps1)
+/Assets/PSXRacing/Resources/UptownR2/
+/Assets/PSXRacing/Resources/UptownR2.meta

@@ -26,8 +26,7 @@ namespace PSXRacing.EditorTools
     {
         public static void CaptureNoScroll3()
         {
-            string root = Directory.GetParent(Application.dataPath).FullName;
-            string outDir = Path.Combine(root, "Screenshots", "noscroll3");
+            string outDir = Path.Combine(ShotsRoot, "noscroll3");
             Directory.CreateDirectory(outDir);
             foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
             fails = 0;

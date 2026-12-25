@@ -275,7 +275,7 @@ namespace PSXRacing.EditorTools
             Check(Upgrades.GetStage(Car, Upgrades.Kind.Brakes) == 1 && Upgrades.GetStage(Car, Upgrades.Kind.Tires) == 1 && CarWhere.WaitingAt(S, Car), "both are on the car, and it waits at the shop");
             SetTab("tune");
             yield return Frames(5);
-            Check(Has("READY TO COLLECT"), "the shop page says where the car is and that it is ready");
+            Check(Has("READY FOR PICKUP"), "the shop page says where the car is and that it is ready");
             // The way back, as the player does it: the PHONE tab at home, the cab, the counter, DRIVE IT HOME.
             SetTab("main");
             yield return Frames(5);
@@ -289,7 +289,7 @@ namespace PSXRacing.EditorTools
             yield return Click(ride);
             Check(Tab == "service" && Get<string>("garageCarId") == Car.id && S.money == money - HomeCalls.TaxiReturnFare, "the cab: at the counter, the fare paid", Tab + ", " + (money - S.money) + " paid");
             Page("the counter");
-            Check(Has("DRIVE IT HOME") && Live("Btn_counter_collect"), "the counter: READY TO COLLECT - DRIVE IT HOME");
+            Check(Has("DRIVE IT HOME") && Live("Btn_counter_collect"), "the counter: READY FOR PICKUP - DRIVE IT HOME");
             money = S.money;
             yield return Click("Btn_counter_collect");
             Check(!CarWhere.Away(S, Car) && S.activeCar == Car.id && Tab == "garage", "a press on it: the car is home and is the one he drives", Tab + ", " + CarWhere.PlaceOf(S, Car));

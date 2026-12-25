@@ -38,15 +38,21 @@ namespace PSXRacing.City
         static Vector2 DUV(CityDecks.Deck d, float x, float z) { var p = d.W(x, z); return new Vector2(p.x * 0.25f, p.y * 0.25f); }
         static Vector2 DirW(CityDecks.Deck d, float lx, float lz) => d.U * lx + d.V * lz;
 
+        /// <summary>A solved deck's rectangle keeps off the drawn pavement: else its building stands there instead (EmitDeck), with a deck's front (DfApply).</summary>
+        static bool DeckOffPavement(CityMap map, Trims trims, CityDecks.Deck d)
+        {
+            fitPoly.Clear();
+            fitPoly.Add(d.W(-d.hu, -d.hv)); fitPoly.Add(d.W(d.hu, -d.hv)); fitPoly.Add(d.W(d.hu, d.hv)); fitPoly.Add(d.W(-d.hu, d.hv));
+            return FitFootprint(map, trims, fitPoly, d.y0 - 1f, d.y0 + d.levels * CityDecks.FloorM) == 0;
+        }
+
         /// <summary>One deck, or false (the caller draws the solid building).</summary>
         static bool EmitDeck(CityMap map, Trims trims, TileMeshes tm, int fi)
         {
             var d = CityDecks.ForFootprint(fi);
             if (d == null || !CityDecks.Solve(map, d)) return false;
             // the rectangle must not reach the drawn pavement (no deck in a lane)
-            fitPoly.Clear();
-            fitPoly.Add(d.W(-d.hu, -d.hv)); fitPoly.Add(d.W(d.hu, -d.hv)); fitPoly.Add(d.W(d.hu, d.hv)); fitPoly.Add(d.W(-d.hu, d.hv));
-            if (FitFootprint(map, trims, fitPoly, d.y0 - 1f, d.y0 + d.levels * CityDecks.FloorM) != 0)
+            if (!DeckOffPavement(map, trims, d))
             {
                 if (!d.built) { d.why = "its rectangle meets the drawn pavement"; DecksRefused++; }
                 return false;
@@ -263,7 +269,8 @@ namespace PSXRacing.City
             // On the slab (leftovers-b) the lines are the lots' WHITE, as a
             // real deck paints them on its sealed floor: the column's middle,
             // its full width (both texels) clear of the asphalt either side.
-            if (paint != null)
+            // (with the kit PSX/DeckRoom draws them itself, in the floor's own light: DrFloorReal. The streets' paint takes no light under a slab.)
+            if (paint != null && dkBk == null)
             {
                 var uw = new Vector2(0.5f * (stallU0 + stallU1), 0.2f);
                 var lay = LineModel.LayoutOf(stallSlot);
@@ -417,7 +424,7 @@ namespace PSXRacing.City
                 int v0 = dkBk != null ? dkBk.v.Count : 0;
                 (dkBk ?? deckSlab).Up(DP(d, a, ya, za, tm), DP(d, b, yb, za, tm), DP(d, b, yb, zb, tm), DP(d, a, ya, zb, tm),
                        FUV(d, a, za, con), FUV(d, b, za, con), FUV(d, b, zb, con), FUV(d, a, zb, con));
-                if (dkBk != null) DkStamp(v0, DkFloor);
+                if (dkBk != null) DkStamp(v0, DkSlab);
                 if (soffit)
                 {
                     // the ceiling is the slab's underside: the same pack

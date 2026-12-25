@@ -24,6 +24,8 @@ namespace PSXRacing.EditorTools
             Vector3 f = car.transform.forward; f.y = 0f; f.Normalize();
             Vector3 r = Vector3.Cross(Vector3.up, f), stood = car.transform.position;
             float speed = float.Parse(WeatherLayerShots.Env("PSX_WLCLOUD_SPEED", "45"), I);
+            string list = WeatherLayerShots.Env("PSX_WLCLOUD_TUNE", "");
+            if (list != "") { yield return CloudTune(place, f, list); VolumetricClouds.Calm = calm0; VolumetricClouds.Soft = soft0; VolumetricClouds.FineEdges = fine0; yield break; }
             if (place.EndsWith("i77b"))   // the pictures that matter most, before anything else
             {
                 foreach (bool on in new[] { true, false })
@@ -35,22 +37,22 @@ namespace PSXRacing.EditorTools
                     yield return At(default, default, 0f, false, () => Shot(place + "_clouds_first_" + (on ? "new" : "old")), 0);
                     if (!good) { Say("  STOPPED: the sky does not read the clouds' own map"); yield break; }
                 }
-                yield return CloudTour(place, f, "overcast_noon,night");
-                RaceHandoff.Picks = new WeatherPicks(2, 1, 0, 0, 0);
             }
             foreach (var raw in WeatherLayerShots.Env("PSX_WLCLOUD_LOOKS", "old,new").Split(','))
             {
                 string look = raw.Trim(); bool slide8 = place.EndsWith("i77b");
                 if (slide8 && look == "drift") continue;
+                bool drives = !slide8 || look.EndsWith("drive");
+                if (look == "tour") { if (slide8) yield return CloudTour(place, f, "sunset,overcast_noon,night"); RaceHandoff.Picks = new WeatherPicks(2, 1, 0, 0, 0); continue; }
                 VolumetricClouds.Calm = !look.StartsWith("old"); VolumetricClouds.Soft = look.StartsWith("new"); VolumetricClouds.FineEdges = !look.EndsWith("plain");   // "drift": slow, under the old light
                 rig.on = false; SameSky();
                 RaceHandoffApplier.RefreshWorld();
                 for (int k = 0; k < (slide8 ? 40 : 150); k++) yield return null;
                 VolumetricClouds.CloudsFor(Seasons.Now, out var cov, out var slab, out var wind);
                 Say($"  clouds {look}: calm {VolumetricClouds.Calm}, soft {VolumetricClouds.Soft}, edges {VolumetricClouds.FineEdges}, running {VolumetricClouds.Active}; cover {cov.x:0.00}, kind {cov.y:0.00}, base {slab.x:0} m, tallest {slab.y:0} m, wind {wind.magnitude:0.0} m/s; sky {Seasons.Now.sky}");
-                string tag = place + "_clouds_" + look;
+                string tag = place + "_clouds_" + look.Replace("drive", "");
                 float driven = 0f, t0 = Time.time, cpu0 = (float)VolumetricClouds.TickMsTotal; int n0 = VolumetricClouds.TickCount;
-                foreach (int s in slide8 ? new[] { 0, 2, 10, 60 } : new[] { 0, 10 })
+                foreach (int s in slide8 ? drives ? new int[0] : new[] { 0, 2, 10, 60 } : new[] { 0, 10 })
                 {
                     // (the clouds' own steps at 60 a second, without drawing the frames between: a minute was 1800 pictures of a city)
                     if (slide8) { float to = s - (Time.time - t0) - driven; int n = Mathf.RoundToInt(to * 60f); if (n > 0) { VolumetricClouds.Drive(Camera.main.transform.position, Vector3.zero, n, 1f / 60f); driven += n / 60f; } }
@@ -77,6 +79,7 @@ namespace PSXRacing.EditorTools
                     for (int k = 0; k < 170; k++) yield return null;
                 }
                 }
+                if (!drives) continue;
                 // on the road: the camera alone goes (the sky is what is looked at)
                 float d0 = Time.time; Vector3 from = stood + Vector3.up * 1.6f; Quaternion up = Quaternion.LookRotation(f + Vector3.up * 0.22f);
                 rig.rot = up; rig.fov = 62f; rig.on = true; int shot = 0; float[] when = { 3f, 3.5f, 4f, 5f };
@@ -89,7 +92,7 @@ namespace PSXRacing.EditorTools
                 }
                 rig.on = false;
             }
-            if (place.EndsWith("i77b")) yield return CloudTour(place, f, "noon,storm_noon,wet_sunset,dawn,afternoon,overcast_sunset");
+            if (place.EndsWith("i77b")) yield return CloudTour(place, f, "wet_sunset,storm_noon,dawn,noon,overcast_sunset");
             VolumetricClouds.Calm = calm0; VolumetricClouds.Soft = soft0; VolumetricClouds.FineEdges = fine0;
         }
 
@@ -99,7 +102,7 @@ namespace PSXRacing.EditorTools
             int hour0 = RaceHandoff.TimeOfDayIndex;
             VolumetricClouds.FineEdges = true;
             foreach (var (id, hour, sky, road) in new[] { ("noon", TimeOfDay.Noon, 1, 0), ("overcast_noon", TimeOfDay.Noon, 2, 0), ("storm_noon", TimeOfDay.Noon, 3, 0), ("night", TimeOfDay.Night, 1, 0),
-                         ("wet_sunset", TimeOfDay.Sunset, 1, 2), ("dawn", TimeOfDay.Dawn, 1, 0), ("afternoon", TimeOfDay.Afternoon, 1, 0), ("overcast_sunset", TimeOfDay.Sunset, 2, 0) })
+                         ("sunset", TimeOfDay.Sunset, 1, 0), ("wet_sunset", TimeOfDay.Sunset, 1, 2), ("dawn", TimeOfDay.Dawn, 1, 0), ("afternoon", TimeOfDay.Afternoon, 1, 0), ("overcast_sunset", TimeOfDay.Sunset, 2, 0) })
             {
                 if (Array.IndexOf(ids.Split(','), id) < 0) continue;
                 RaceHandoff.TimeOfDayIndex = hour;
@@ -121,18 +124,94 @@ namespace PSXRacing.EditorTools
             RaceHandoff.TimeOfDayIndex = hour0; rig.on = false;
         }
 
+        /// <summary>
+        /// PSX_WLCLOUD_TUNE=file: one picture for each line "name hour sky Field=1.0 ..." (fields of VolumetricClouds; calm, soft; s=10 for a
+        /// second picture ten seconds on). Lines added while it runs are taken too, until one says END: a city is loaded once.
+        /// </summary>
+        IEnumerator CloudTune(string place, Vector3 f, string file)
+        {
+            const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            var was = new System.Collections.Generic.Dictionary<string, float>(); int done = 0; int last = -1, lastSky = -1;
+            var push = typeof(VolumetricClouds).GetMethod("PushCalm", F);
+            VolumetricClouds.FineEdges = true;
+            while (true)
+            {
+                string[] lines; try { lines = System.IO.File.ReadAllLines(file); } catch (Exception) { lines = new string[0]; }
+                if (done >= lines.Length) { yield return new WaitForSecondsRealtime(0.5f); continue; }
+                string line = lines[done++].Trim(); if (line == "" || line[0] == '#') continue;
+                if (line == "END") yield break;
+                var w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (var k in was) typeof(VolumetricClouds).GetField(k.Key, F).SetValue(null, k.Value);
+                bool calm = true, soft = true; float speed = -1f, ahead = 0f, each = 0f; int later = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
+                for (int i = 3; i < w.Length; i++)
+                {
+                    var kv = w[i].Split('='); float v = float.Parse(kv[1], I);
+                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "s") later = (int)v; else if (kv[0] == "v") speed = v; else if (kv[0] == "for") ahead = v; else if (kv[0] == "each") each = v;
+                    else { var field = typeof(VolumetricClouds).GetField(kv[0], F); if (field == null) { Say("  no field " + kv[0]); continue; } if (!was.ContainsKey(kv[0])) was[kv[0]] = (float)field.GetValue(null); field.SetValue(null, v); }
+                }
+                VolumetricClouds.Calm = !calm; VolumetricClouds.Calm = calm; VolumetricClouds.Soft = soft; push.Invoke(null, null); SameSky();   // (off and on: a fresh map)
+                if (hour != last || sky != lastSky) { RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.Picks = new WeatherPicks(2, sky, 0, 0, 0); rig.on = false; RaceHandoffApplier.RefreshWorld(); last = hour; lastSky = sky; for (int k = 0; k < 40; k++) yield return null; PSXTexDecode.StampAll(); }
+                if (speed >= 0f) { yield return CloudSeries(place + "_run_" + w[0], f, calm, speed, ahead, each); Say("  run " + line); continue; }
+                for (int k = 0; k < 90; k++) yield return null;
+                Vector3 eye = car.transform.position + f * 6f + Vector3.up * 1.6f; Quaternion q = Quaternion.LookRotation(f + Vector3.up * 0.25f);
+                yield return At(eye, q, 62f, true, () => Shot(place + "_tune_" + w[0]), 6);
+                if (later > 0) { VolumetricClouds.Drive(eye, Vector3.zero, later * 60, 1f / 60f); yield return At(eye, q, 62f, true, () => Shot(place + "_tune_" + w[0] + "_later"), 6); }
+                Say("  tune " + line);
+            }
+        }
+
+        /// <summary>
+        /// The sky at speed (v=MPS for=SECONDS each=SECONDS in the list; each 0: at 0, 0.5, 2 and 10 s): the clouds' own steps, sixty a
+        /// second, four seconds of them before the first picture, the eye going up the road; the picture's clock stands meanwhile.
+        /// Old and new have the same clouds over the same place at 0 s.
+        /// </summary>
+        IEnumerator CloudSeries(string tag, Vector3 f, bool calm, float speed, float seconds, float each)
+        {
+            const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            void Put(string n, object v) => typeof(VolumetricClouds).GetField(n, F).SetValue(null, v);
+            T Get<T>(string n) => (T)typeof(VolumetricClouds).GetField(n, F).GetValue(null);
+            var times = new System.Collections.Generic.List<float>();
+            if (each > 0f) for (int k = 0; k * each <= seconds + 0.001f; k++) times.Add(k * each); else times.AddRange(new[] { 0f, 0.5f, 2f, 10f });
+            Vector3 go = f * speed + Vector3.up * (speed > 0f ? 1.5f : 0f), eye = car.transform.position + f * 6f + Vector3.up * (speed > 0f ? 4f : 1.6f); Quaternion q = Quaternion.LookRotation(f + Vector3.up * 0.25f);
+            Time.timeScale = 0f; rig.pos = eye; rig.rot = q; rig.fov = 62f; rig.on = true;
+            for (int k = 0; k < 40; k++) yield return null;
+            Vector2 w0 = new Vector2(4000f, 2500f), wv = Get<Vector2>("windVel"); float four = 4f, slide = calm ? Get<float>("CalmSlide") : 1f, up = calm ? Get<float>("CalmRise") : 0.7f;
+            Vector2 at = w0 - wv * (four * (calm ? Get<float>("CalmWind") : 1f)), s0 = w0 - wv * (four * slide);
+            if (calm) at += new Vector2(go.x, go.z) * (four * (1f - Get<float>("CalmPass")));
+            Put("wind", at); Put("rise", -four * up); Put("body", new Vector3(s0.x * 0.06f, -four * up, s0.y * 0.06f)); Put("bits", new Vector3(s0.x * 0.12f, -four * up * 1.6f, s0.y * 0.12f));
+            Put("carry", Vector2.zero); Put("anchor", Vector2.zero); Put("pass", -1f); Put("reset", true);
+            eye = VolumetricClouds.Drive(eye - go * four, go, 240, 1f / 60f); float t = 0f;
+            foreach (float to in times)
+            {
+                int n = Mathf.RoundToInt((to - t) * 60f); if (n > 0) eye = VolumetricClouds.Drive(eye, go, n, 1f / 60f); t = to;
+                rig.pos = eye; string name = tag + "_" + to.ToString("00.0", I);
+                for (int k = 0; k < 2; k++) yield return null;
+                late = () => Shot(name); lateWait = 0;
+                for (int k = 0; k < 2; k++) yield return null;
+            }
+            rig.on = false; Time.timeScale = 1f; VolumetricClouds.Calm = !calm;   // (the next one begins afresh)
+        }
+
         /// <summary>Old and new under the same field of clouds: the wind's way so far is put to one place.</summary>
         static void SameSky()
         {
             const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
             typeof(VolumetricClouds).GetField("wind", F)?.SetValue(null, new Vector2(4000f, 2500f));
             typeof(VolumetricClouds).GetField("rise", F)?.SetValue(null, 0f);
+            typeof(VolumetricClouds).GetField("body", F)?.SetValue(null, new Vector3(240f, 0f, 150f)); typeof(VolumetricClouds).GetField("bits", F)?.SetValue(null, new Vector3(480f, 0f, 300f));
         }
 
         /// <summary>What the sky really reads: the finished map by name, each target's least and most, the clock, the values.
         /// False: it is not the clouds' own map, and no picture is worth taking.</summary>
         bool CloudState(string when)
         {
+            var bind = typeof(VolumetricClouds).GetMethod("Bind", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            if (bind != null)
+            {
+                var go = (Action)Delegate.CreateDelegate(typeof(Action), bind); go();
+                var sw = System.Diagnostics.Stopwatch.StartNew(); for (int k = 0; k < 10000; k++) go();
+                Say($"  the inputs said again: {sw.Elapsed.TotalMilliseconds / 10.0:0.00} microseconds a step");
+            }
             const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
             object Get(string n) => typeof(VolumetricClouds).GetField(n, F)?.GetValue(null);
             var g = Shader.GetGlobalTexture("_PSXVolMap"); var a = Get("mapA") as RenderTexture; var b = Get("mapB") as RenderTexture;

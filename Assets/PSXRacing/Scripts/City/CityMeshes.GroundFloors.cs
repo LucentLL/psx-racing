@@ -401,6 +401,8 @@ namespace PSXRacing.City
         static void GfUv(float a0, float a1, float b0, float b1, out float u0, out float u1, out float v0, out float v1)
         {
             // (a few texels inside one brick of the strip: a flat dark colour, no courses showing on a bollard)
+            // (uptown-1224: stretched over a dock's door those 4 x 5 texels were blocks of brown and teal; in Uptown it is ONE texel, the one the dark tints turn grey)
+            if (gfDarkUv && Bucket.UptownWall != 0) { u0 = 0.4822f; u1 = 0.4826f; v0 = 0.7723f; v1 = 0.7726f; return; }
             if (gfDarkUv) { u0 = GfDarkU0; u1 = GfDarkU1; v0 = GfDarkV0; v1 = GfDarkV1; return; }
             u0 = a0 * 0.5f * gfGrain; u1 = a1 * 0.5f * gfGrain; v0 = (b0 - gfV0) / 8f * gfGrain; v1 = (b1 - gfV0) / 8f * gfGrain;
         }
@@ -426,7 +428,10 @@ namespace PSXRacing.City
             // whole mullion bays across the pane (the column's 8 bays a repeat)
             float bays = Mathf.Max(1f, Mathf.Round((s1 - s0) / bayM));
             float ub = bays / 8f, fl = 1f / lk.floors;
+            // (uptown-1224) in Uptown a lobby's or a shop's pane says which room it shows: PSX/Lit draws it behind the glass
+            if (Bucket.UptownWall != 0 && gfGlassBits == 0) Bucket.UptownPiece = new Vector4(Bucket.UptownWall + Mathf.Floor(s0) * 0.01f, rows, -4096f, gfShopPane ? 1f : 0f);
             GfBk.Wall(GP(s0, o, 0f), GP(s1, o, 0f), y0, y1, gfN, 0f, ub, fl, fl * (1f + rows));
+            Bucket.UptownPiece = Vector4.zero;
             Bucket.Tint = keep;
         }
 
@@ -749,7 +754,9 @@ namespace PSXRacing.City
                 GfFront(s1, e1, -recess, gy, gy + riser);
                 gfDarkUv = false;
                 bool bright = ((hb >> 5) & 3u) != 0u;
+                gfShopPane = true;
                 GfGlass(s1, e1, -recess, gy + riser, yH, bright ? LookSilver : LookBlue, bright ? new Vector3(0.80f, 0.84f, 0.88f) : new Vector3(1.30f, 1.40f, 1.55f), 1f, 1.9f);
+                gfShopPane = false;
                 Bucket.NoCollide = true;
                 GfStone(new Vector3(1.20f, 1.18f, 1.12f));
                 GfFlat(s1, e1, 0f, -recess, yH, false);
@@ -845,7 +852,7 @@ namespace PSXRacing.City
                 float dh = Mathf.Min(3.7f, gfSplit - gy - 0.45f);
                 if (dh < 2.4f) continue;
                 GfStone(stone);
-                GfFront(cursor, d0, 0f, y0, gfSplit);
+                if (!UptownBase(cursor, d0, y0, stone, h)) GfFront(cursor, d0, 0f, y0, gfSplit);
                 GfFront(d0, d1, 0f, gy + dh, gfSplit);
                 GfFront(d0, d1, 0f, y0, gy);
                 GfSide(d0, 0f, -dockIn, gy, gy + dh, 1);
@@ -863,7 +870,7 @@ namespace PSXRacing.City
                 GroundStats.docks++;
             }
             GfStone(stone);
-            GfFront(cursor, len, 0f, y0, gfSplit);
+            if (!UptownBase(cursor, len, y0, stone, h)) GfFront(cursor, len, 0f, y0, gfSplit);
             // the string course at the band's top, proud of the wall
             Bucket.NoCollide = true;
             GfStone(stone * 1.12f);

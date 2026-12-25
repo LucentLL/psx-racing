@@ -326,7 +326,14 @@ namespace PSXRacing
         public static string Label(int index)
         {
             var p = At(index);
-            return p.name + " " + p.clock;
+            return p.name + " " + ClockWords(index);
+        }
+
+        /// <summary>The clock as the menus print it: "5:40 AM", "11:15 PM".</summary>
+        public static string ClockWords(int index)
+        {
+            int m = Mathf.RoundToInt(ClockHours(index) * 60f) % 1440, h = m / 60;
+            return (h % 12 == 0 ? 12 : h % 12) + ":" + (m % 60).ToString("00") + (h < 12 ? " AM" : " PM");
         }
 
         /// <summary>The hour currently applied. Read by lights that spawn after

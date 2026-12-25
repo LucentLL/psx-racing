@@ -54,6 +54,18 @@ namespace PSXRacing.LifeSim
         // what the player has said about a car that is not there yet
         public string hint = "";
         public bool blank;
+        // ---- the people who are not a shop (PhoneTalk.More.cs) ----
+        /// <summary>The ad the call is about, and the visit that holds the car itself (its faults, what the seller will take).</summary>
+        public CarListing ad;
+        public Viewing visit;
+        /// <summary>The player's own ad somebody calls about.</summary>
+        public CarAd offer;
+        public YardPart part;
+        public EventDef ev;
+        /// <summary>The block a shift or a meet was let go of; which rack is read out (-1: what fits the car).</summary>
+        public int day, shelf = -1;
+        /// <summary>A narrator's line that belongs to what was just said, until the talk moves on; the reason somebody gave.</summary>
+        public string note, why = "";
         public ShopCase c => ShopTalk.CaseOf(s, car);
         /// <summary>The case, when it is this place's.</summary>
         public ShopCase Case { get { var x = c; return x != null && place != null && x.place == place.id ? x : null; } }
@@ -69,7 +81,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Go to a node and say its line once.</summary>
         public void Enter(string id)
         {
-            if (node != id) page = 0;
+            if (node != id) { page = 0; note = null; }
             ord = Duty.NowOrd(s);
             node = id;
             turn = s.day * 3 + s.slotIndex + place.id.Length;
@@ -83,7 +95,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>Is there still something to talk about: the same block, the same car, its case where the call needs one?</summary>
-        public bool Live => ord == Duty.NowOrd(s) && (car == null || s.FindCar(car.id) == car) && !(Case == null && PhoneTalk.Node(node).sheet);
+        public bool Live => ord == Duty.NowOrd(s) && (car == null || s.FindCar(car.id) == car) && (ad == null || s.newspaper.Contains(ad)) && (offer == null || s.carAds.Contains(offer)) && !(Case == null && PhoneTalk.Node(node).sheet);
 
         public List<TalkAnswer> Answers() => PhoneTalk.AnswersFor(this);
 
@@ -102,12 +114,12 @@ namespace PSXRacing.LifeSim
     /// THE CALLS AS DATA (owner, 2026-12-24: a dialogue tree whose special options come from "Pizza relationship, business
     /// relationship (repeat or good paying customer), Street Cred (Legal or Illegal), Mechanical knowledge, Money"). A node says a
     /// line and offers answers; an answer has its condition and its effect. The words are in Resources/PhoneTexts.txt, the
-    /// effects are ShopTalk's. A rival or a club can be given nodes the same way.
+    /// effects are ShopTalk's. Everybody who is not a shop: PhoneTalk.More.cs.
     ///
     /// ONE FAVOR A VISIT: PIZZA buys time, REGULAR money, TRACK thoroughness, STREET a word or a late night; the player picks one.
     /// CASH and MECHANIC are not favors and always count.
     /// </summary>
-    public static class PhoneTalk
+    public static partial class PhoneTalk
     {
         public const int MaxAnswers = 6;
         public const string Pizza = "PIZZA", Regular = "REGULAR", Street = "STREET", Track = "TRACK", Mechanic = "MECHANIC", Cash = "CASH";
@@ -123,13 +135,13 @@ namespace PSXRacing.LifeSim
         // =================== opening a call ===================
 
         /// <summary>Does a call to this place run on nodes (or on the page's own list of options)?</summary>
-        public static bool Has(Place p) => ShopTalk.Talks(p);
+        public static bool Has(Place p) => p != null && (ShopTalk.Talks(p) || HasMore(p.kind));
 
         /// <summary>The player dials. <paramref name="about"/>: the car the call is about, or null for the most pressing one.</summary>
         public static Talk Call(LifeState s, Place p, OwnedCar about = null)
         {
             var t = new Talk { s = s, place = p, machine = !ShopTalk.AnswersNow(s, p) };
-            if (about == null) ShopTalk.CardState(s, p, out _, out about);
+            if (about == null && ShopTalk.Talks(p)) ShopTalk.CardState(s, p, out _, out about);
             t.car = about;
             if (t.machine) t.say = "shop.closed";
             t.Enter(StartNode(t));
@@ -156,7 +168,7 @@ namespace PSXRacing.LifeSim
             switch (m.kind)
             {
                 case ShopTalk.MsgEstimate: return t.Case != null && ShopTalk.Listed(t.Case).Count == 0 ? "shop.called.none" : "shop.called.estimate";
-                case ShopTalk.MsgBlank: return "shop.called.blank";
+                case ShopTalk.MsgBlank: return t.Case != null && t.Case.dropped.Count > 0 ? "shop.called.blank.but" : "shop.called.blank";
                 case ShopTalk.MsgReady: return ShopTalk.BillOf(t.Case) > 0 ? "shop.called.ready" : "shop.called.ready.free";
                 case ShopTalk.MsgMore: return "shop.called.more";
                 default: return "shop.called.orders";
@@ -173,6 +185,8 @@ namespace PSXRacing.LifeSim
         /// <summary>Where a call about this car begins.</summary>
         static string StartNode(Talk t)
         {
+            string more = MoreStart(t);
+            if (more != null) return more;
             var c = t.Case;
             if (t.car == null) return "shop.hello";
             if (c != null)
@@ -277,10 +291,14 @@ namespace PSXRacing.LifeSim
         {
             var s = t.s;
             var c = t.Case;
+            string more = MoreWord(t, w);
+            if (more != null) return more;
             switch (w)
             {
+                case "why": return t.why;
                 case "place": return Title(t.place.name);
                 case "car": return CarWord(t.car);
+                case "acar": return An(CarWord(t.car));
                 case "other": return CarWord(Other(t));
                 case "dealer": return Title(CarWhere.DealerName);
                 case "insurer": return Title(HomeCalls.InsurerName);
@@ -296,6 +314,12 @@ namespace PSXRacing.LifeSim
                 }
                 case "bill": return MenuKit.Money(ShopTalk.BillOf(c));
                 case "total": return MenuKit.Money(c == null ? 0 : ShopTalk.Total(s, c, ShopTalk.Listed(c)));
+                case "dropped":
+                {
+                    if (c == null || c.dropped.Count == 0) return "nothing";
+                    return c.dropped.Count == 1 ? NounThe(c.dropped[0]) : NounThe(c.dropped[0]) + " and " + (c.dropped.Count == 2 ? NounThe(c.dropped[1]) : (c.dropped.Count - 1) + " more");
+                }
+                case "dropwhy": return c == null ? "" : c.dropWhy;
                 case "find": return c == null ? "" : FindSay(t, c);
                 case "prices": return c == null ? "" : PricesSay(t, c);
                 case "rebuild": return MenuKit.Money(LifeRules.EngineJobPrice(t.car, LifeRules.JobRebuild));
@@ -330,8 +354,13 @@ namespace PSXRacing.LifeSim
         /// <summary>A car the way people say it: the first two words of its name.</summary>
         public static string CarWord(OwnedCar car)
         {
-            if (car == null || string.IsNullOrEmpty(car.displayName)) return "car";
-            var parts = car.displayName.Split(' ');
+            return CarWord(car != null ? car.displayName : null);
+        }
+
+        public static string CarWord(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "car";
+            var parts = name.Split(' ');
             string w = "";
             for (int i = 0; i < parts.Length && i < 2; i++) w += (i > 0 ? " " : "") + (Spoken(parts[i]) ? parts[i][0] + parts[i].Substring(1).ToLowerInvariant() : parts[i]);
             return w;
@@ -470,7 +499,7 @@ namespace PSXRacing.LifeSim
             string err = codes.Count == 0 ? "nothing" : ShopTalk.Order(t.s, c, codes);
             if (err != null) { t.say = "shop.pick.none"; return t.node; }
             ShopTalk.Heard(t.s, c);
-            t.say = t.machine ? "shop.tape" : line;
+            t.say = t.machine ? "shop.tape" : c.dropped.Count > 0 ? "shop.ordered.but" : line;
             return "shop.ordered";
         }
 
@@ -482,7 +511,7 @@ namespace PSXRacing.LifeSim
             if (ShopTalk.Order(t.s, c, pick) != null) { t.say = "shop.whatever.nothing"; return EstimateNode(t); }
             ShopTalk.Heard(t.s, c);
             int lv = Relations.On ? Relations.Level(t.s, t.place.id) : 2;
-            t.say = t.machine ? "shop.tape" : lv >= 3 ? "shop.whatever.friend" : lv <= 1 ? "shop.whatever.cold" : "shop.whatever.ok";
+            t.say = t.machine ? "shop.tape" : c.dropped.Count > 0 ? "shop.ordered.but" : lv >= 3 ? "shop.whatever.friend" : lv <= 1 ? "shop.whatever.cold" : "shop.whatever.ok";
             return "shop.ordered";
         }
 
@@ -526,6 +555,7 @@ namespace PSXRacing.LifeSim
         {
             nodes = new Dictionary<string, TalkNode>();
             void N(TalkNode n) => nodes[n.id] = n;
+            BuildMore(N);
 
             var never = new TalkAnswer { key = "never", go = t => null, spare = 1 };
             var other = new TalkAnswer { key = "other", spare = 4, when = t => Other(t) != null, go = t => { t.car = Other(t); return StartNode(t); } };
@@ -814,15 +844,18 @@ namespace PSXRacing.LifeSim
                 foreach (var a in AnswersFor(t)) if (a.tag != null && a.tag != Cash && a.tag != Mechanic) n++;
                 return n > 1 ? "note.favor" : null;
             }
-            N(new TalkNode { id = "shop.ordered", sheet = true, line = t => "shop.ordered", note = t => FavorNote(t) ?? "note.bill", answers = new[] { rushPizza, rushStreet, rushCash, price, track, thanks } });
-            N(new TalkNode { id = "shop.working", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.working" : "shop.working.paid", note = FavorNote, answers = new[] { rushPizza, rushStreet, rushCash, price, track, thanks, other } });
+            N(new TalkNode { id = "shop.ordered", sheet = true, line = t => "shop.ordered", note = t => Left(t) ?? FavorNote(t) ?? "note.bill", answers = new[] { rushPizza, rushStreet, rushCash, price, track, thanks } });
+            N(new TalkNode { id = "shop.working", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.working" : "shop.working.paid", note = t => Left(t) ?? FavorNote(t), answers = new[] { rushPizza, rushStreet, rushCash, price, track, thanks, other } });
             N(new TalkNode
             {
                 id = "shop.ready", sheet = true, line = t => ShopTalk.BillOf(t.Case) > 0 ? "shop.ready" : "shop.ready.free",
-                note = t => CrashFates.Undrivable(t.car) ? "note.dead" : ShopTalk.BillOf(t.Case) > t.s.money ? "note.plan" : null,
+                note = t => Left(t) ?? (CrashFates.Undrivable(t.car) ? "note.dead" : ShopTalk.BillOf(t.Case) > t.s.money ? "note.plan" : null),
                 answers = new[] { cab, towHome, price, later, other },
             });
         }
+
+        /// <summary>A job that was asked for and is not being done is never kept quiet.</summary>
+        static string Left(Talk t) => t.Case != null && t.Case.dropped.Count > 0 ? "note.dropped" : null;
 
         static string HintLate(Talk t) { t.say = t.machine ? "shop.tape" : "shop.look.hint"; return "shop.bye"; }
 

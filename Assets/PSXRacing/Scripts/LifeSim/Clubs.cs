@@ -88,6 +88,75 @@ namespace PSXRacing.LifeSim
         public static int SpanFrom(int startSlot) =>
             Mathf.Max(1, Mathf.Min(LifeRules.ShiftBlocks, LifeRules.SlotCount - startSlot));
 
+        // ---------------- what Tony gives on the phone ----------------
+
+        /// <summary>The block this player's shift starts in on this day, an extra one asked for included, or -1.</summary>
+        public static int StartOn(LifeState s, int day)
+        {
+            if (s == null || string.IsNullOrEmpty(s.playerJob)) return -1;
+            int st = ShiftStartOn(s.playerJob, day);
+            return st >= 0 || day < 1 || s.extraShiftDay != day ? st : LifeRules.AfternoonSlot;
+        }
+
+        public static int StartAt(LifeState s, int day, int slot)
+        {
+            int st = StartOn(s, day);
+            return st >= 0 && slot >= st && slot < st + SpanFrom(st) ? st : -1;
+        }
+
+        /// <summary>Did Tony give this shift off?</summary>
+        public static bool IsOff(LifeState s, int day)
+        {
+            int st = StartOn(s, day);
+            var r = st < 0 ? null : Duty.RecordFor(s, day, st, Duty.KindShift);
+            return r != null && r.outcome == Duty.DayOff;
+        }
+
+        /// <summary>The next shift still to be begun or worked, or false when there is none in eight days.</summary>
+        public static bool NextShift(LifeState s, out int day, out int slot)
+        {
+            for (day = s.day; day < s.day + 8; day++)
+            {
+                slot = StartOn(s, day);
+                if (slot < 0 || IsOff(s, day) || Duty.Ord(day, slot) < s.jobFrom) continue;
+                if (day == s.day && (s.workedToday || s.slotIndex >= slot + SpanFrom(slot))) continue;
+                return true;
+            }
+            slot = -1;
+            return false;
+        }
+
+        /// <summary>Shifts given off inside the window: one is anybody's, the second has to be earned.</summary>
+        public static int DaysOff(LifeState s)
+        {
+            int n = 0;
+            if (s != null && s.dutyLog != null)
+                foreach (var r in s.dutyLog)
+                    if (r != null && r.kind == Duty.KindShift && r.outcome == Duty.DayOff && r.day > s.day - LayoffWindowDays) n++;
+            return n;
+        }
+
+        /// <summary>The next Friday or Saturday he could use another driver, or 0.</summary>
+        public static int ExtraDay(LifeState s)
+        {
+            if (!OnRoster(s) || s.extraShiftDay >= s.day) return 0;
+            for (int d = s.day; d < s.day + 7; d++)
+            {
+                int col = LifeRules.WeekCol(d);
+                if ((col == Fri || col == Sat) && ShiftStartOn(s.playerJob, d) < 0 && Duty.Ord(d, LifeRules.AfternoonSlot) > Duty.NowOrd(s)) return d;
+            }
+            return 0;
+        }
+
+        /// <summary>Is it an extra shift that has not begun yet?</summary>
+        public static bool ExtraAhead(LifeState s) => s != null && s.extraShiftDay > 0 && Duty.Ord(s.extraShiftDay, LifeRules.AfternoonSlot) > Duty.NowOrd(s);
+
+        public static void BookExtra(LifeState s, int day)
+        {
+            s.extraShiftDay = day;
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": asked Tony's for an extra shift - " + LifeRules.DateLabel(day).ToLowerInvariant());
+        }
+
         /// <summary>The start block of the scheduled shift that covers this
         /// block, or -1.</summary>
         public static int ShiftStartAt(string job, int day, int slot)
@@ -113,10 +182,11 @@ namespace PSXRacing.LifeSim
             if (s.laidOff)
                 return s.callBackOffered ? "there is an opening - take it on the JOB page"
                                          : "you are laid off - wait for the call-back";
-            if (!LifeRules.ShopOpen(s)) return "the shop is shut - your shifts are " + RosterShort(s.playerJob);
-            if (ShiftStartAt(s.playerJob, s.day, s.slotIndex) < 0)
+            if (!LifeRules.ShopOpen(s)) return "the shop is closed - your shifts are " + RosterShort(s.playerJob);
+            if (IsOff(s, s.day)) return "you have the day off";
+            if (StartAt(s, s.day, s.slotIndex) < 0)
             {
-                int st = ShiftStartOn(s.playerJob, s.day);
+                int st = StartOn(s, s.day);
                 return st > s.slotIndex
                     ? "your shift today starts in the " + LifeRules.SlotNames[st]
                     : st >= 0 ? "today's shift is over" : "no shift today - you work " + RosterShort(s.playerJob);
@@ -131,7 +201,7 @@ namespace PSXRacing.LifeSim
         public static int BlocksToSpend(LifeState s)
         {
             if (s == null) return LifeRules.ShiftBlocks;
-            int st = ShiftStartAt(s.playerJob, s.day, s.slotIndex);
+            int st = StartAt(s, s.day, s.slotIndex);
             return st < 0 ? LifeRules.ShiftBlocks : st + SpanFrom(st) - s.slotIndex;
         }
 
@@ -176,13 +246,11 @@ namespace PSXRacing.LifeSim
             return DaysLine(job) + (same ? " " + BlocksLine(sh[0].slot) : "");
         }
 
-        /// <summary>The hours of a shift starting in this block: "16:00 - 22:00".</summary>
+        /// <summary>The hours of a shift starting in this block: "4 PM - 10 PM".</summary>
         public static string HoursLine(int startSlot)
         {
             int last = startSlot + SpanFrom(startSlot) - 1;
-            string a = LifeRules.SlotHours[startSlot], b = LifeRules.SlotHours[last];
-            int ia = a.IndexOf(' '), ib = b.LastIndexOf(' ');
-            return (ia > 0 ? a.Substring(0, ia) : a) + " - " + (ib > 0 ? b.Substring(ib + 1) : b);
+            return LifeRules.SlotStarts[startSlot] + " - " + LifeRules.SlotStarts[(last + 1) % LifeRules.SlotStarts.Length];
         }
 
         // ---------------- misses, lay-off and the call-back ----------------
@@ -944,7 +1012,7 @@ namespace PSXRacing.LifeSim
             {
                 var other = FixtureOpponent(c, day);
                 return (won ? "BEAT " : "LOST TO ") + alias + " (" + (other != null ? other.shortName : "") +
-                       ") - FIXTURE POINT " + (won ? "FOR" : "AGAINST") + " THE " + c.shortName + "S";
+                       ") - CLUB POINT " + (won ? "FOR" : "AGAINST") + " THE " + c.shortName + "S";
             }
             var b = Board(s, c);
             int me = PlayerRank(s, c), them = RankOf(s, c, alias);
@@ -1030,7 +1098,7 @@ namespace PSXRacing.LifeSim
             string line = c.shortName + " " + us + " - " + them + " " + other.shortName +
                           (playerWon ? " (YOU WON YOUR PAIR)" : " (YOU LOST YOUR PAIR)");
             Post(s, day, line);
-            s.calendarLog.Add(LifeRules.LogDate(day) + ": club fixture " + line.ToLowerInvariant());
+            s.calendarLog.Add(LifeRules.LogDate(day) + ": club match " + line.ToLowerInvariant());
             return (us, them);
         }
 
@@ -1176,7 +1244,18 @@ namespace PSXRacing.LifeSim
     {
         public const string KindShift = "SHIFT", KindMeet = "CLUB MEET", KindRace = "CLUB RACE";
         public const string Done = "DONE", Missed = "MISSED", WrongCar = "WRONG CAR", NoCar = "NO CAR",
-                            Medical = "MEDICAL LEAVE";   // R1c-A: hurt in a crash - unpaid, never a miss
+                            Medical = "MEDICAL LEAVE",   // R1c-A: hurt in a crash - unpaid, never a miss
+                            DayOff = "DAY OFF";          // asked for on the phone and given: unpaid, never a miss, owed no more
+
+        static bool Excused(LifeState s, Obligation o) { var r = RecordFor(s, o); return r != null && r.outcome == DayOff; }
+
+        /// <summary>They said yes on the phone: this shift, meet or race is not owed any more.</summary>
+        public static void Excuse(LifeState s, Obligation o)
+        {
+            if (RecordFor(s, o) != null) return;
+            Record(s, o, DayOff, "asked for on the phone");
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + Word(o).ToLowerInvariant() + " on " + LifeRules.DateLabel(o.day).ToLowerInvariant() + " - excused");
+        }
 
         public struct Obligation
         {
@@ -1202,7 +1281,7 @@ namespace PSXRacing.LifeSim
             if (s == null || day < 1) return list;
             if (WorkSchedule.OnRoster(s))
             {
-                int st = WorkSchedule.ShiftStartOn(s.playerJob, day);
+                int st = WorkSchedule.StartOn(s, day);
                 if (st >= 0 && Ord(day, st) >= s.jobFrom)
                     list.Add(new Obligation { kind = KindShift, day = day, slot = st, span = WorkSchedule.SpanFrom(st), club = "" });
             }
@@ -1214,7 +1293,7 @@ namespace PSXRacing.LifeSim
                 if (c.RaceOn(day) && Ord(day, c.raceSlot) >= from)
                     list.Add(new Obligation { kind = KindRace, day = day, slot = c.raceSlot, span = 1, club = c.id });
             }
-            list.RemoveAll(o => Ord(o.day, o.slot) < s.dutyFrom);
+            list.RemoveAll(o => Ord(o.day, o.slot) < s.dutyFrom || Excused(s, o));
             list.Sort((a, b) => a.slot.CompareTo(b.slot));
             return list;
         }

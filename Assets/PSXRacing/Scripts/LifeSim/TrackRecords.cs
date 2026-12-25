@@ -249,12 +249,12 @@ namespace PSXRacing.LifeSim
                              splits = SplitsAt(row, cls, ms) };
         }
 
-        /// <summary>"14 APR 199X" - a seeded record's day is negative (the year before).</summary>
+        /// <summary>"APR 14 199X" - a seeded record's day is negative (the year before).</summary>
         public static string DateWord(int day)
         {
             if (day > 0) return LifeRules.LogDate(day) + " " + LifeRules.YearText;
             var d = new DateTime(1998, 1, 1).AddDays(-day);
-            return d.Day + " " + LifeRules.MonthShort[d.Month - 1] + " " + LifeRules.YearText;
+            return LifeRules.MonthShort[d.Month - 1] + " " + d.Day + " " + LifeRules.YearText;
         }
 
         // ================= the boards =================

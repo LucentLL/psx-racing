@@ -55,6 +55,10 @@ namespace PSXRacing.Devices
         Cubemap studio;
         Material deskMat;
         Mesh deskMesh;
+        GameObject deskTop;
+        /// <summary>LAB "pcroom": the desk around the computer (PcRoom), in place of the plain desk top in the dark.</summary>
+        PcRoom room;
+        bool roomOn, roomTried;
         bool up;
         float moveStart = -1f, moveClock;
         Vector3 usePos, restPos;
@@ -114,7 +118,7 @@ namespace PSXRacing.Devices
             device.Root.transform.localRotation = Quaternion.identity;
 
             // The desk top: plain, dark, a little sheen. Its top face is the device's table plane (y = 0).
-            var desk = new GameObject("DeskTop");
+            var desk = deskTop = new GameObject("DeskTop");
             desk.transform.SetParent(transform, false);
             deskMesh = Slab(new Vector3(-0.78f, -0.036f, -0.50f), new Vector3(0.86f, 0f, 0.62f));
             desk.AddComponent<MeshFilter>().sharedMesh = deskMesh;
@@ -155,6 +159,22 @@ namespace PSXRacing.Devices
             foreach (var r in GetComponentsInChildren<Renderer>(true)) r.renderingLayerMask = LightLayer;
 
             studio = StudioCube();
+        }
+
+        /// <summary>The room as its LAB row says: built the first time it is wanted, hidden when it is not.</summary>
+        void SetRoom()
+        {
+            bool want = PcRoom.On && device != null && device.Id == "pc";
+            if (want && room == null && !roomTried) { roomTried = true; room = PcRoom.Build(transform, device.PlainLit); }
+            want &= room != null;
+            if (want != roomOn)
+            {
+                roomOn = want;
+                framedFor = Vector2Int.zero;
+                room?.Show(want);
+                if (deskTop != null) deskTop.SetActive(!want);
+            }
+            if (roomOn) room.Write();
         }
 
         Light Lamp(string name, Quaternion rot, Color c, float intensity, bool shadows)
@@ -251,6 +271,7 @@ namespace PSXRacing.Devices
             if (!device.Connected) device.Connect(canvas, cam, designHeight);
             up = true;
             framedFor = Vector2Int.zero;
+            SetRoom();
             Frame();
             if (moveIn && Application.isPlaying)
             {
@@ -323,6 +344,7 @@ namespace PSXRacing.Devices
 
         void OnDestroy()
         {
+            room?.Dispose();
             Kill(studio);
             Kill(deskMat);
             Kill(deskMesh);
@@ -409,7 +431,7 @@ namespace PSXRacing.Devices
                 }
                 else
                 {
-                    float m = device.BezelMargin / Mathf.Max(0.05f, zSum / n);
+                    float m = (roomOn ? PcRoom.MarginFor(h) : device.BezelMargin) / Mathf.Max(0.05f, zSum / n);
                     tanH = (maxX - minX) * 0.5f + m;
                     tanV = (maxY - minY) * 0.5f + m;
                 }
@@ -442,6 +464,7 @@ namespace PSXRacing.Devices
         void Update()
         {
             if (!up || cam == null) return;
+            if (PcRoom.On != roomOn) SetRoom();
             if (cam.pixelWidth != framedFor.x || cam.pixelHeight != framedFor.y) Frame();
             if (moveStart < 0f) return;
             if (moveStart == 0f) moveStart = Time.unscaledTime;

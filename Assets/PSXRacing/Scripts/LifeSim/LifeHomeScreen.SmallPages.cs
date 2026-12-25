@@ -91,7 +91,7 @@ namespace PSXRacing.LifeSim
             float pw = Mathf.Ceil(EvTextW(MenuKit.Money(listing.price), 34, true) * EvSq) + 6f;
             EvLine(MenuKit.Money(listing.price), 34, rx + rw - 16f - pw, ry, pw, ph, Color.white, TextAnchor.MiddleRight, true, null, 0.9f);
             EvLine("ASKING", 22, rx + 16f, ry, 120f, ph, MenuKit.Accent);
-            int left = Mathf.Max(0, listing.expiresDay - S.day);
+            int left = Mathf.Max(0, listing.LastDay - S.day);
             CdPill(null, left == 0 ? "LAST DAY" : left + (left == 1 ? " DAY LEFT" : " DAYS LEFT"), rx + rw - pw - 30f, ry - (ph - 28f) * 0.5f, left <= 1 ? StBadBg : StWaitBg);
             ry -= ph + G;
 

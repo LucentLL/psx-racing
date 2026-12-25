@@ -1323,6 +1323,13 @@ namespace PSXRacing
                 look = "Parking decks from the street: floors, columns, tube lights and parked cars behind the openings. OLD: a dark band.",
                 env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
             });
+            // uptown-1224 (Codex's Uptown pass): materials, windows, ribs and lamps live; the blank ground floors' new base is in the tiles
+            Register(new LabRow
+            {
+                id = "uptownr2", group = LabGroup.World, name = "UPTOWN LOOK", when = LabWhen.Now, pcOnly = true,
+                look = "Uptown's towers and the buildings round them: new stone, glass and metal, ribs and slab edges, uneven rooms, lit lobbies, street lamps that differ. OLD: the walls and even lamps of before. The new ground floors on blank walls are baked in and stay.",
+                env = new[] { City.UptownFacades.Env }, members = new[] { "UptownFacades.Look" }, apply = () => City.UptownFacades.Sync(),
+            });
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
             {
@@ -1536,6 +1543,12 @@ namespace PSXRacing
                 id = "packsounds", group = LabGroup.Cars, name = "SOUND: TIRES, DOORS, LEVER", when = LabWhen.Now,
                 look = "Lift off the throttle at 50 mph: the tires roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a curb or land a jump: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the handbrake lever and the wipers. OLD: as before.",
                 env = new[] { "PSX_PACKSOUNDS" }, members = new[] { "PackSounds.On" },
+            });
+            Register(new LabRow
+            {
+                id = "soundmix2", group = LabGroup.Cars, name = "SOUND MIX 2", when = LabWhen.Now,
+                look = "Drive hard into a corner: the tires begin softly near their limit and rise as they slide; front and rear, a spinning wheel, a locked brake and the handbrake each have their own recording. With the foot down the engine and exhaust stay over the road and the grass. Change the camera: exhaust loudest right behind the car, intake on the hood, lever and glass in the seat; a gutted car is loud inside. OLD: PC141's mix.",
+                env = new[] { "PSX_SOUNDMIX2" }, members = new[] { "SoundTable.On" },
             });
             Register(new LabRow
             {
@@ -1791,6 +1804,20 @@ namespace PSXRacing
                 id = "pcdesk", group = LabGroup.Tapes, name = "COMPUTER: SEVERAL WINDOWS", when = LabWhen.Now,
                 look = "Several windows at once, dragged; task bar with the clock; My Machine, Scrap Bin; BOOK A RACE in Track Files. OLD: one page.",
                 env = new[] { "PSX_PCDESK" }, members = new[] { "LifeSim.PcWindows.On" },
+            });
+            // THE COMPUTER'S OWN SOUNDS (desktop2-1224, after the owner's slides 1 and 2 of 12-24): OFF until he has heard them.
+            Register(new LabRow
+            {
+                id = "pcsounds", group = LabGroup.Tapes, name = "COMPUTER: ITS OWN SOUNDS", when = LabWhen.Now, option = true,
+                look = "Sit down at the computer: monitor, start-up, fan, disk, the modem dialing, notices, the printer. OFF: the menu's clicks only.",
+                env = new[] { "PSX_PCSOUNDS" }, members = new[] { "PcSounds.On" }, def = () => false,
+            });
+            // THE DESK AROUND THE COMPUTER (desktop2-1224, after the same two slides): OFF until he has seen it.
+            Register(new LabRow
+            {
+                id = "pcroom", group = LabGroup.Tapes, name = "COMPUTER: DESK AND NOTES", when = LabWhen.Now, option = true,
+                look = "Around the monitor: paneling, a poster, speakers, a wall calendar, and notes on the monitor with your own bills, races and repairs. OFF: dark.",
+                env = new[] { "PSX_PCROOM" }, members = new[] { "Devices.PcRoom.On" }, def = () => false,
             });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow

@@ -166,7 +166,7 @@ namespace PSXRacing.LifeSim
         public static void RefreshListings(LifeState s)
         {
             if (!CarCatalog.Ready) return;
-            s.newspaper.RemoveAll(l => l.expiresDay < s.day);
+            s.newspaper.RemoveAll(l => l.LastDay < s.day);
             // Race and rally cars leave the paper (owner, 2026-11-12, answer 9):
             // nothing that is not road legal is advertised, and an advert an
             // older build placed is withdrawn. A car already owned is kept.

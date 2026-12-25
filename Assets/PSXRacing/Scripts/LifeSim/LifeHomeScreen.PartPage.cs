@@ -71,9 +71,9 @@ namespace PSXRacing.LifeSim
             if (line.IsLadder) ry = PsChain(stage, fitted, pend, shut, x, ry, w);
 
             bool coming = pend != null && pend.upgradeStage == stage;
-            string badge = stage <= fitted ? "FITTED" : coming ? "ON ITS WAY" : shut != null ? "SHUT"
-                         : !line.IsLadder ? "NOT FITTED" : stage == fitted + 1 ? "NEXT" : "LOCKED";
-            Color badgeBg = badge == "FITTED" ? MenuKit.Accent : coming ? MenuKit.Good : badge == "NEXT" || badge == "NOT FITTED" ? Color.white : PsSlot;
+            string badge = stage <= fitted ? "INSTALLED" : coming ? "ON ITS WAY" : shut != null ? "CLOSED"
+                         : !line.IsLadder ? "NOT INSTALLED" : stage == fitted + 1 ? "NEXT" : "LOCKED";
+            Color badgeBg = badge == "INSTALLED" ? MenuKit.Accent : coming ? MenuKit.Good : badge == "NEXT" || badge == "NOT INSTALLED" ? Color.white : PsSlot;
             float bw = EvChipW(badge);
             EvLine(PartShop.StageName(spec, line, stage), 30, x, ry, w - bw - 12f, 36f, Color.white, TextAnchor.MiddleLeft, true, null, PsSq);
             EvChip(body, badge, x + w - bw, ry - 5f, badgeBg, badgeBg == PsSlot ? Color.white : PsInk, 27f);
@@ -334,7 +334,7 @@ namespace PSXRacing.LifeSim
                         string err = Upgrades.OrderMod(S, car, spec, mod);
                         LifeSimManager.Save();
                         Rebuild();
-                        Toast(err ?? o.name.ToLowerInvariant() + " fitted");
+                        Toast(err ?? o.name.ToLowerInvariant() + " installed");
                     },
                 },
             };

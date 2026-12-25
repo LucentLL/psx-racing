@@ -134,6 +134,107 @@ float DrStalls(DrDeck k, float2 p, float w)
     return a * step(12.0, k.mod);
 }
 
+// ---- A DRIVABLE DECK'S REAL FACES (decks3-1224) ----------------------------------------------------------------------------------
+// They have derivatives of their own, so a floor seen flat across the bonnet keeps its grain (the traced room's one width a pixel took the
+// long side of the pixel for both: that was the soft floor).
+float DrLumG(sampler2D tex, float2 q, float m, float4 ch, float2 dx, float2 dy)
+{
+    return dot(tex2Dgrad(tex, q / m, dx / m, dy / m), ch) * 2.0;
+}
+
+// CityMeshes.Decks.cs: a bay's stalls and its aisle, metres
+#define DR_REAL_STALL_L   5.49
+#define DR_REAL_WALL      0.30
+#define DR_REAL_SPINE     0.15
+#define DR_REAL_COL       8.22
+#define DR_REAL_FIRST     0.80
+#define DR_LANE_M         2.7
+#define DR_LANE_LEN       9.0
+
+// One of the sheet's sixteen oil stains, 1 m across, its middle at q = 0; h picks it.
+float DrStain(sampler2D sheet, float2 q, float h, float2 dx, float2 dy)
+{
+    if (max(abs(q.x), abs(q.y)) > 0.49) return 0.0;
+    float c = floor(h * 15.99);
+    float2 cell = float2(c - 4.0 * floor(c * 0.25), floor(c * 0.25));
+    return tex2Dgrad(sheet, (q + 0.5 + cell) * 0.25, dx * 0.25, dy * 0.25).g;
+}
+
+// THE FLOOR of a drivable deck: the slab at 512 texels a metre with its joints, oil where the engines stand, the rubber of the lanes round
+// the ramps, the stalls' white lines (coverage, not faces: they lie in the floor's own light and cost no triangle).
+// p the deck's plan, dx and dy a pixel's steps on it. shine: how polished it is there.
+float3 DrFloorReal(DrDeck k, sampler2D sheet, float3 p, float2 dx, float2 dy, float storey, out float shine)
+{
+    float turn = k.h.y * 0.5 + 3.2, ax = abs(p.x), az = abs(p.z), sx = p.x < 0.0 ? -1.0 : 1.0, sz = p.z < 0.0 ? -1.0 : 1.0;
+    float wx = max(length(float2(dx.x, dy.x)), 0.002), wz = max(length(float2(dx.y, dy.y)), 0.002);
+    float2 o = p.xz + storey * float2(1.37, 2.11);
+    float4 s = tex2Dgrad(sheet, o / 4.0, dx / 4.0, dy / 4.0);
+    // the slab again, turned and broader: no repeat shows down a long bay
+    float2 t0 = float2(0.8, -0.6), t1 = float2(0.6, 0.8);
+    float b = tex2Dgrad(sheet, float2(dot(o, t0), dot(o, t1)) / 13.3, float2(dot(dx, t0), dot(dx, t1)) / 13.3, float2(dot(dy, t0), dot(dy, t1)) / 13.3).r * 2.0;
+    float l = s.r * 2.0 * lerp(1.0, b, 0.85);
+    // the joints at the column lines and down each bay's middle
+    float jx = abs(frac((p.x + k.h.x - DR_REAL_FIRST) / DR_REAL_COL + 0.5) - 0.5) * DR_REAL_COL, mid = k.h.y * 0.5 - 0.075, jz = abs(az - mid);
+    float joint = max(saturate((0.007 - jx) / wx + 0.5) * min(1.0, 0.014 / wx), saturate((0.007 - jz) / wz + 0.5) * min(1.0, 0.014 / wz));
+    // the lanes: down both aisles and half round about the ends of the ramps' wall, up on the outer side and down on the inner (CityDecks.BuildLap)
+    float x1 = k.h.x - turn;
+    float2 c = float2(max(ax - x1, 0.0), az);
+    float ring = length(c) - mid, side = ring < 0.0 ? -1.0 : 1.0;
+    float2 g = c / max(length(c), 1e-3);
+    float quarter = x1 + mid * 1.5708, way = c.x > 0.0 ? x1 + mid * atan2(c.x, c.y) : ax;
+    way = sx * (sz > 0.0 ? way : 2.0 * quarter - way);
+    float rl = max(floor(4.0 * quarter / DR_LANE_LEN + 0.5), 1.0) / (4.0 * quarter);
+    float2 gw = float2(g.x * sx, g.y * sz), tw = float2(-gw.y, gw.x);
+    float rub = abs(ring) < DR_LANE_M ? tex2Dgrad(sheet, float2(way * rl + side * 0.29 + storey * 0.37, (abs(ring) - DR_LANE_M * 0.5) / DR_LANE_M),
+                                                  float2(dot(dx, tw) * rl, dot(dx, gw) / DR_LANE_M), float2(dot(dy, tw) * rl, dot(dy, gw) / DR_LANE_M)).b : 0.0;
+    rub *= c.x > 0.0 ? 0.95 : 0.70;
+    // the stalls: numbered from the first column line; the lines stand at whole numbers between the turning bays
+    float n = (p.x + k.h.x - DR_REAL_FIRST) / DR_STALL_M, n0 = ceil((turn + 1.5 - DR_REAL_FIRST) / DR_STALL_M - 1e-3), n1 = floor((2.0 * k.h.x - turn - 1.5 - DR_REAL_FIRST) / DR_STALL_M + 1e-3);
+    float inA = az - DR_REAL_SPINE, inB = k.h.y - DR_REAL_WALL - az, head = min(inA, inB), st = floor(n), row = (inA < inB ? 1.0 : 2.0) * sz;
+    float h = DrHash(float2(st + 5.0, storey * 7.0 + row * 1.9 + k.seed * 613.0)), h2 = frac(h * 57.31), h3 = frac(h * 913.7);
+    float oil = 0.0;
+    if (st > n0 - 0.5 && st < n1 - 0.5 && head < 3.2)
+    {
+        // where an engine stands, nose in or (one in five) backed in
+        float2 q = float2((n - st - 0.5) * DR_STALL_M + (h2 - 0.5) * 0.7, head - (h3 < 0.8 ? 1.25 : 2.55) + (h3 * 7.0 - floor(h3 * 7.0) - 0.5) * 0.5);
+        oil = DrStain(sheet, h2 < 0.5 ? q : q.yx * float2(1.0, -1.0), h, h2 < 0.5 ? dx : dx.yx, h2 < 0.5 ? dy : dy.yx) * (h > 0.30 ? 0.95 : 0.35);
+    }
+    else
+    {
+        // and here and there where one waited
+        float2 cell = floor(o / 4.3); float e = DrHash(cell + k.seed * 71.0), e2 = frac(e * 91.7);
+        if (e < 0.30) oil = DrStain(sheet, o - (cell + 0.5) * 4.3 - (float2(e2, frac(e2 * 37.0)) - 0.5) * 2.6, frac(e * 531.1), dx, dy) * 0.70;
+    }
+    // the edge by the parapet: where the rain comes in
+    l *= 1.0 - 0.20 * smoothstep(1.5, 0.0, min(inB, k.h.x - DR_REAL_WALL - ax)) * saturate(b * 1.6 - 0.6);
+    float ln = abs(n - floor(n + 0.5)) * DR_STALL_M, ni = floor(n + 0.5), hw = 0.075;   // (six inches: four fell under a pixel a few stalls on)
+    float line_ = ni > n0 - 0.5 && ni < n1 + 0.5 ? saturate((hw - ln) / wx + 0.5) * min(1.0, 2.0 * hw / wx) * saturate((DR_REAL_STALL_L - head) / wz + 0.5) : 0.0;
+    // paint worn through on the slab's high grain, more so where the wheels cross its end
+    line_ *= 0.68 + 0.32 * saturate((s.r * 2.0 - lerp(0.93, 1.02, saturate(head / DR_REAL_STALL_L))) * 9.0 + 0.9);
+    float3 alb = lerp(float3(0.242, 0.236, 0.224) * l, float3(0.60, 0.60, 0.565) * lerp(1.0, l, 0.6), line_);
+    alb *= 1.0 - 0.55 * joint;
+    alb *= 1.0 - 0.74 * rub;
+    alb *= 1.0 - 0.86 * oil * float3(0.94, 0.98, 1.0);
+    shine = saturate(lerp(s.a, 1.0, saturate(oil * 1.3)) * (1.0 - 0.6 * line_) * (1.0 - 0.7 * joint) + rub * 0.12);
+    return alb;
+}
+
+// THE TUBES IN A POLISHED SLAB: the way the eye's ray is thrown back meets the tubes' height; how near a tube it comes there. d the eye's ray.
+float DrTubeShine(DrDeck k, float3 p, float3 n, float3 d, float storey, float shine)
+{
+    float3 v = reflect(d, n);
+    if (v.y < 0.04) return 0.0;
+    float t = (k.hc - 0.50 - p.y) / v.y;
+    float2 at = p.xz + v.xz * t;
+    float m = clamp(floor((at.y + k.h.y) / k.mod), 0.0, k.nm - 1.0), b = floor((at.x + k.h.x) / k.bay);
+    float2 e = float2(at.x - (-k.h.x + (b + 0.5) * k.bay), at.y - (-k.h.y + (m + 0.5) * k.mod));
+    e.x -= clamp(e.x, -0.61, 0.61);
+    float2 a = v.xz / max(length(v.xz), 1e-3);
+    float al = dot(e, a) * v.y, ac = dot(e, float2(-a.y, a.x)), s = lerp(0.34, 0.13, shine) * t;
+    float f = 1.0 - saturate(-dot(d, n)); f = 0.035 + 0.965 * f * f * f * f * f;
+    return DrTubeOn(k, b, m, storey) * f * min(0.06 / (3.14 * s * s), 1.0) * exp(-(al * al + ac * ac) / (s * s)) * shine * step(abs(at.x), k.h.x) * step(abs(at.y), k.h.y);
+}
+
 struct DrHit
 {
     float3 alb;      // its colour, linear
@@ -164,13 +265,16 @@ float3 DrAlbFloor(DrDeck k, sampler2D tex, float3 p, float w, float key, float x
     return float3(0.235, 0.230, 0.220) * (l * worn);
 }
 
-float3 DrAlbColumn(sampler2D tex, float3 p, float3 n, float w)
+float3 DrColumnPaint(float l, float3 p, float w)
 {
-    float2 q = abs(n.x) > 0.5 ? p.zy : p.xy;
-    float l = DrLum(tex, q, 2.0, float4(0, 0, 0, 1), w);
     // the worn yellow band round a column's foot
     float band = smoothstep(0.02 + w, 0.02 - w, abs(p.y - 0.72) - 0.52);
     return lerp(float3(0.37, 0.365, 0.35) * l, float3(0.58, 0.37, 0.035) * l, band * saturate(l * 2.6 - 1.15));
+}
+
+float3 DrAlbColumn(sampler2D tex, float3 p, float3 n, float w)
+{
+    return DrColumnPaint(DrLum(tex, abs(n.x) > 0.5 ? p.zy : p.xy, 2.0, float4(0, 0, 0, 1), w), p, w);
 }
 
 float3 DrAlbWall(sampler2D tex, float3 p, float3 n, float w)

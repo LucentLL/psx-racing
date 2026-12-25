@@ -59,8 +59,8 @@ namespace PSXRacing.LifeSim
         {
             for (day = S.day; day < S.day + 8; day++)
             {
-                slot = WorkSchedule.ShiftStartOn(S.playerJob, day);
-                if (slot < 0) continue;
+                slot = WorkSchedule.StartOn(S, day);
+                if (slot < 0 || WorkSchedule.IsOff(S, day)) continue;
                 if (day == S.day && (S.workedToday || S.slotIndex >= slot + WorkSchedule.SpanFrom(slot))) continue;
                 if (Duty.Ord(day, slot) < S.jobFrom) continue;
                 return true;
@@ -98,9 +98,9 @@ namespace PSXRacing.LifeSim
             bool anyCar = S.cars.Exists(c => CarStays(c) == null);
             if (onNow && anyCar)
             {
-                int st = WorkSchedule.ShiftStartAt(S.playerJob, S.day, S.slotIndex);
+                int st = WorkSchedule.StartAt(S, S.day, S.slotIndex);
                 string until = WorkSchedule.HoursLine(Mathf.Max(0, st));
-                until = until.Substring(until.LastIndexOf(' ') + 1);
+                until = until.Substring(until.LastIndexOf(" - ", System.StringComparison.Ordinal) + 3);
                 NowCard(new NowThing
                 {
                     key = "work",
@@ -163,7 +163,7 @@ namespace PSXRacing.LifeSim
             // ---- the week ----
             CdName("THIS WEEK", x, y, 200f);
             bool open = LifeRules.ShopOpen(S);
-            CdPill(null, open ? "TONY'S IS OPEN NOW" : "TONY'S IS SHUT NOW", x + w, y + 1f, open ? StGoodBg : StNoneBg, 26f);
+            CdPill(null, open ? "TONY'S IS OPEN NOW" : "TONY'S IS CLOSED NOW", x + w, y + 1f, open ? StGoodBg : StNoneBg, 26f);
             y -= 32f;
             float fh = 54f + spare * 0.08f, bh = y - (CdFloor + fh + CdGap);
             const float Bg = 8f;
@@ -174,7 +174,7 @@ namespace PSXRacing.LifeSim
                 int d = start + i;
                 float bx = x + i * (bw + Bg);
                 bool today = d == S.day;
-                int st = d >= 1 ? WorkSchedule.ShiftStartOn(S.playerJob, d) : -1;
+                int st = d >= 1 ? WorkSchedule.StartOn(S, d) : -1;
                 string word = "OFF";
                 Color bg = CdPanelBg, ink = MenuKit.Dim;
                 if (st >= 0)
@@ -317,7 +317,7 @@ namespace PSXRacing.LifeSim
                 if (mine) CdFrame("Plan_" + i, cx, y, cw, h, MenuKit.Good, CdPanelBg);
                 else CdPanel("Plan_" + i, cx, y, cw, h);
                 float px = cx + 16f, pw = cw - 32f, cy = y - 12f;
-                EvLine(p != null ? p.name : "NO PLAN", 26, px, cy, pw * 0.66f, 32f, mine ? MenuKit.Good : Color.white);
+                EvLine(p != null ? p.name : "NO PLAN", 26, px, cy, mine ? pw - CdPillW("YOURS") - 8f : pw, 32f, mine ? MenuKit.Good : Color.white);
                 cy -= 34f;
                 EvLine(MenuKit.Money(Insurance.PaycheckPremium(S, p)), 38, px, cy, pw, 46f, MenuKit.Accent);
                 cy -= 46f;

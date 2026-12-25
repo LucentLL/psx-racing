@@ -66,7 +66,11 @@ Shader "PSX/ShadowCaster"
     {
         float4 vertex : POSITION;
         float2 uv : TEXCOORD0;
+    #if defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)
+        float4 fac : TEXCOORD1;   // (uptown-1224) an Uptown wall's rib or slab edge: z under -8000 (CityMeshes.UptownTrim.cs); 0 without the channel
+    #endif
     };
+    float _UptownOn;
 
     struct v2f
     {
@@ -82,6 +86,9 @@ Shader "PSX/ShadowCaster"
         o.uv = TRANSFORM_TEX(v.uv, _MainTex);
         float4 w = mul(unity_ObjectToWorld, v.vertex);
         o.depth = mul(_PSXCasterMatrix, float4(w.xyz, 1.0)).z;
+    #if defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)
+        if (v.fac.z < -8000.0 && _UptownOn < 0.5) o.pos = float4(0.0, 0.0, 0.0, 1.0);   // not drawn, so no shadow
+    #endif
         return o;
     }
 
