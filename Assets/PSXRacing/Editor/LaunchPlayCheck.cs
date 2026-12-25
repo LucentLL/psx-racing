@@ -83,7 +83,6 @@ namespace PSXRacing.EditorTools
         }
     }
 
-    [DefaultExecutionOrder(32000)]
     public class LaunchPlayCheckRunner : MonoBehaviour
     {
         Keyboard kb;
@@ -94,6 +93,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) gameObject.AddComponent<NoDraw>();
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -123,11 +123,14 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>-nographics: nothing may be drawn (RacePlayCheck's lesson: URP throws every frame, and once took the editor down).</summary>
-        void LateUpdate()
+        [DefaultExecutionOrder(32000)]
+        class NoDraw : MonoBehaviour
         {
-            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) return;
-            foreach (var c in Camera.allCameras) if (c != null) c.enabled = false;
-            foreach (var cr in FindObjectsByType<CarReflections>()) if (cr != null) cr.enabled = false;
+            void LateUpdate()
+            {
+                foreach (var c in Camera.allCameras) if (c != null) c.enabled = false;
+                foreach (var cr in FindObjectsByType<CarReflections>()) if (cr != null) cr.enabled = false;
+            }
         }
 
         // ---- the grid ----------------------------------------------------------------------------------------------
