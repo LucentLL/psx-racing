@@ -24,6 +24,8 @@ namespace PSXRacing.EditorTools
             Vector3 f = car.transform.forward; f.y = 0f; f.Normalize();
             Vector3 r = Vector3.Cross(Vector3.up, f), stood = car.transform.position;
             float speed = float.Parse(WeatherLayerShots.Env("PSX_WLCLOUD_SPEED", "45"), I);
+            string list = WeatherLayerShots.Env("PSX_WLCLOUD_TUNE", "");
+            if (list != "") { yield return CloudTune(place, f, list); VolumetricClouds.Calm = calm0; VolumetricClouds.Soft = soft0; VolumetricClouds.FineEdges = fine0; yield break; }
             if (place.EndsWith("i77b"))   // the pictures that matter most, before anything else
             {
                 foreach (bool on in new[] { true, false })
@@ -120,6 +122,41 @@ namespace PSXRacing.EditorTools
                 Say($"     tour {id}: {Seasons.FiveLine(Seasons.Now, Seasons.Current)}, sky {Seasons.Now.sky}, clouds running {VolumetricClouds.Active}");
             }
             RaceHandoff.TimeOfDayIndex = hour0; rig.on = false;
+        }
+
+        /// <summary>
+        /// PSX_WLCLOUD_TUNE=file: one picture for each line "name hour sky Field=1.0 ..." (fields of VolumetricClouds; calm, soft; s=10 for a
+        /// second picture ten seconds on). Lines added while it runs are taken too, until one says END: a city is loaded once.
+        /// </summary>
+        IEnumerator CloudTune(string place, Vector3 f, string file)
+        {
+            const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            var was = new System.Collections.Generic.Dictionary<string, float>(); int done = 0; int last = -1, lastSky = -1;
+            var push = typeof(VolumetricClouds).GetMethod("PushCalm", F);
+            VolumetricClouds.FineEdges = true;
+            while (true)
+            {
+                string[] lines; try { lines = System.IO.File.ReadAllLines(file); } catch (Exception) { lines = new string[0]; }
+                if (done >= lines.Length) { yield return new WaitForSecondsRealtime(0.5f); continue; }
+                string line = lines[done++].Trim(); if (line == "" || line[0] == '#') continue;
+                if (line == "END") yield break;
+                var w = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (var k in was) typeof(VolumetricClouds).GetField(k.Key, F).SetValue(null, k.Value);
+                bool calm = true, soft = true; int later = 0, hour = int.Parse(w[1], I), sky = int.Parse(w[2], I);
+                for (int i = 3; i < w.Length; i++)
+                {
+                    var kv = w[i].Split('='); float v = float.Parse(kv[1], I);
+                    if (kv[0] == "calm") calm = v > 0f; else if (kv[0] == "soft") soft = v > 0f; else if (kv[0] == "s") later = (int)v;
+                    else { var field = typeof(VolumetricClouds).GetField(kv[0], F); if (field == null) { Say("  no field " + kv[0]); continue; } if (!was.ContainsKey(kv[0])) was[kv[0]] = (float)field.GetValue(null); field.SetValue(null, v); }
+                }
+                VolumetricClouds.Calm = !calm; VolumetricClouds.Calm = calm; VolumetricClouds.Soft = soft; push.Invoke(null, null); SameSky();   // (off and on: a fresh map)
+                if (hour != last || sky != lastSky) { RaceHandoff.TimeOfDayIndex = hour; RaceHandoff.Picks = new WeatherPicks(2, sky, 0, 0, 0); rig.on = false; RaceHandoffApplier.RefreshWorld(); last = hour; lastSky = sky; for (int k = 0; k < 40; k++) yield return null; PSXTexDecode.StampAll(); }
+                for (int k = 0; k < 90; k++) yield return null;
+                Vector3 eye = car.transform.position + f * 6f + Vector3.up * 1.6f; Quaternion q = Quaternion.LookRotation(f + Vector3.up * 0.25f);
+                yield return At(eye, q, 62f, true, () => Shot(place + "_tune_" + w[0]), 6);
+                if (later > 0) { VolumetricClouds.Drive(eye, Vector3.zero, later * 60, 1f / 60f); yield return At(eye, q, 62f, true, () => Shot(place + "_tune_" + w[0] + "_later"), 6); }
+                Say("  tune " + line);
+            }
         }
 
         /// <summary>Old and new under the same field of clouds: the wind's way so far is put to one place.</summary>
