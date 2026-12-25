@@ -295,6 +295,14 @@ namespace PSXRacing.EditorTools
             }
             for (int i = 0; i < 40; i++) yield return new WaitForFixedUpdate();
             for (int i = 0; i < 20; i++) yield return null;
+            if (whole)
+            {
+                var own = LifeSimManager.State.cars.FirstOrDefault(c => c.id == RaceHandoff.CarId);
+                bool bent = CrashBody.VersionOf(body.bodyFilter) != 0;
+                Check(!bent, "it stands there whole" + (bent ? "" : "."));
+                if (bent) Say($"    its body: {CrashBody.Tell(body.bodyFilter)}; the book is {resp.Damage?.CarId} ({string.Join("; ", resp.Damage != null ? resp.Damage.incidents.Select(Show) : new string[0])}); the car {own?.id}: rows " +
+                              (own == null ? "NO CAR" : string.Join(", ", own.faults.Select(f => f.id + " s" + f.stage + " z" + f.zone1 + " side " + f.hitSide)) + $", history {(own.history != null ? own.history.Count : 0)}; cars " + string.Join(", ", LifeSimManager.State.cars.Select(c => c.id + ":" + (c.faults != null ? c.faults.Count : 0)))));
+            }
         }
 
         /// <summary>From a place beside the car, in its own (level) frame.</summary>

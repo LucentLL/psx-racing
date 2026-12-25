@@ -168,6 +168,16 @@ namespace PSXRacing
             CarCovers.Dress(f, def);
         }
 
+        /// <summary>For a bench's report: what this body is doing and which dents it wears.</summary>
+        public static string Tell(MeshFilter f)
+        {
+            var c = f != null ? f.GetComponent<CrashBody>() : null;
+            if (c == null) return "never bent";
+            string s = $"showing {c.showing}, on {c.enabled}, wants {c.wantAny}, job {c.job}.{c.stage}, shape {(c.doneSig == c.wantSig ? "as wanted" : "older")}, put {c.put}, source {(c.src == null ? "none" : c.src.ready ? "ready" : c.src.failed ?? "not ready")}, dents";
+            foreach (var d in c.want) s += $" [{d.kind}: {d.depth:0.00} m at ({d.p.x:0.00},{d.p.y:0.00},{d.p.z:0.00}) {d.a:0.00}x{d.b:0.00}]";
+            return s;
+        }
+
         int version;
         static int versions;
         /// <summary>Changes with every new shape of this body; 0 = straight.</summary>

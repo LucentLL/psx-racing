@@ -399,7 +399,7 @@ namespace PSXRacing.EditorTools
             string s0 = Shape();
             for (int i = 0; i < 100; i++) yield return new WaitForFixedUpdate();
             Check(cb != null && !cb.enabled && CrashBody.Sends == sends, $"after the hit: the component is switched off ({cb != null && !cb.enabled}), sent in two seconds: {CrashBody.Sends - sends}" +
-                  (Shape() != s0 ? "; THE SHAPE CHANGED from " + s0 + " TO " + Shape() : "; the shape is the same"));
+                  $"; {CrashBody.Tell(bodyF)}" + (Shape() != s0 ? "; THE SHAPE CHANGED from " + s0 + " TO " + Shape() : "; the shape is the same"));
             // ---- the bank and the next look
             var led = resp.Damage;
             int inc = led.incidents.Count(x => x.dents != null && x.dents.Count > 0);
