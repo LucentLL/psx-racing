@@ -12,9 +12,10 @@ namespace PSXRacing
     ///                DamageModel ledger, the DamageLook (body, glass, lamps,
     ///                steam, bags), the steering pull, the power loss and the
     ///                radiator, and a structural FAIL ends the player's race DNF.
-    ///   VISUAL ONLY  the same ledger read for its LOOK alone: dented panels and
-    ///                cracked glass. No lamps out, steam or bags, no pull, no
-    ///                power loss, no radiator, no FAIL.
+    ///   VISUAL ONLY  the same ledger read for its LOOK alone (VisualOnly, the
+    ///                career's too): dented panels, broken glass, lamps that
+    ///                are broken but lit. No steam or bags, no pull, no power
+    ///                loss, no radiator, no FAIL.
     ///   OFF          as before this: nothing.
     ///
     /// Never a career: the ledger does not bank (nothing is written to a save,
@@ -88,6 +89,7 @@ namespace PSXRacing
             {
                 bumper = CrashStopGap.LiveBumper(),
                 LiveFx = mode == Full,
+                LookOnly = mode == Visual,
             };
             resp.Damage = L;
             resp.Ledger = null;

@@ -451,6 +451,8 @@ namespace PSXRacing
         /// power % (exhaust), the x1.3 (bar).</summary>
         public float mag;
         public int zone, side, corner;
+        /// <summary>VisualOnly: how far the bumper bar behind this cover went (1 crushed, 2 pushed back, 3 torn away), for its picture.</summary>
+        public int bar;
     }
 
     /// <summary>What one incident does to the car.</summary>
@@ -516,6 +518,8 @@ namespace PSXRacing
         /// <summary>Fix pass 1 (the race census): another car's nose struck this
         /// one, and this car's nose did not strike it - not this driver's doing.</summary>
         public bool struck;
+        /// <summary>VisualOnly: it was booked for its look alone.</summary>
+        public bool look;
         /// <summary>DAMAGE-1224 (CrashShape, LAB "crashbody"): the shape of its blows on the body; null while the row is off.</summary>
         public List<Dent> dents;
         /// <summary>DAMAGE-1224 (the same row): its metal was dragged along something, long and hard enough to have to be put right.</summary>
@@ -539,9 +543,12 @@ namespace PSXRacing
         /// car happens on this drive - the pull, the power, the radiator, the
         /// bags, the FAIL - without banking (no save, no injury).</summary>
         public bool LiveFx;
+        /// <summary>DAMAGE: VISUAL ONLY (VisualOnly; the career's row or the arcade's), as the drive was armed: a hit leaves
+        /// what can be seen and nothing else.</summary>
+        public bool LookOnly;
         /// <summary>The drive's damage acts on the car: a career car's, or the
         /// arcade's FULL.</summary>
-        public bool Acts => Banks || LiveFx;
+        public bool Acts => (Banks || LiveFx) && !LookOnly;
         public string CarId = "";
         public int Day;
         public float Odo;
@@ -613,8 +620,9 @@ namespace PSXRacing
             if (owned == null) return false;
             var L = new DamageLedger(car, resp, true, System.Guid.NewGuid().GetHashCode())
             {
-                CarId = id, Day = s.day, Odo = owned.odoMiles, bumper = CrashStopGap.LiveBumper(),
+                CarId = id, Day = s.day, Odo = owned.odoMiles, bumper = CrashStopGap.LiveBumper(), LookOnly = VisualOnly.In(s),
             };
+            if (L.LookOnly) Debug.Log("[Damage] this drive: VISUAL ONLY");
             if (owned.faults != null)
                 foreach (var f in owned.faults)
                 {
@@ -790,7 +798,7 @@ namespace PSXRacing
         /// <summary>R1a part 2: the structural FAIL (DamageRules), acted on once a drive.</summary>
         void CheckFail(Incident inc)
         {
-            if (inc == null || inc.fail != DamageRules.FailNone) return;
+            if (inc == null || inc.fail != DamageRules.FailNone || LookOnly) return;
             int f = DamageRules.FailOf(inc);
             if (f == DamageRules.FailNone) return;
             inc.fail = f;
@@ -863,14 +871,15 @@ namespace PSXRacing
                 // TEST RULE (owner 2026-12-13, the bench's RULES page: VEHICLE DAMAGE off, a debug career
                 // only): the car takes nothing from this - no rows, no bags, no structural FAIL. The
                 // driver is still read (DEATH and CONCUSSION are their own switches).
-                LifeSim.CrashFates.OnIncident(car, inc, Banks);
+                if (!LookOnly) LifeSim.CrashFates.OnIncident(car, inc, Banks);
                 dirty = true;
                 return;
             }
             DamageModel.Resolve(inc, bumper);
             SrsBag.AfterResolve(inc, Acts);   // R1a part 2a: crush order + bags (+ the arcade's FULL)
+            if (LookOnly) VisualOnly.Strip(inc);
             CheckFail(inc);
-            LifeSim.CrashFates.OnIncident(car, inc, Banks);   // R1c-A: the driver
+            if (!LookOnly) LifeSim.CrashFates.OnIncident(car, inc, Banks);   // R1c-A: the driver
             ApplyLive();
         }
 

@@ -424,8 +424,10 @@ namespace PSXRacing
             float limit = rolled ? rolledSeconds : pinned ? pinnedSeconds : beachedSeconds;
             if (stuckTimer < limit) { Prompt = null; return; }
 
-            // Answer 8: in a career it stays put, and the menu sends for a truck.
-            if (CareerDrive.Strict)
+            // Answer 8: in a career it stays put, and the menu sends for a truck. Not off its roof with DAMAGE: VISUAL ONLY
+            // (VisualOnly): no crash ends that drive, so it is set back on its wheels.
+            bool turn = rolled && CareerDrive.Strict && VisualOnly.Drives(responder);
+            if (CareerDrive.Strict && !turn)
             {
                 strandedBy = StrandStuck;
                 Prompt = (rolled ? "ON ITS ROOF" : "STUCK") + "\n" + TowControlName();
@@ -433,7 +435,7 @@ namespace PSXRacing
             }
 
             // Free roam (slide 5): said, never done. The player's own reset is named; the car stays where it is.
-            if (FreeRoamKeepsCar && FreeRoam)
+            if (FreeRoamKeepsCar && FreeRoam && !turn)
             {
                 Prompt = (rolled ? "ON ITS ROOF" : "STUCK") + " — " + ResetControlName();
                 return;
@@ -448,7 +450,7 @@ namespace PSXRacing
                 return;
             }
 
-            Prompt = "STUCK — " + ResetControlName() + "\nAUTO-RESET IN " +
+            Prompt = (turn ? "ON ITS ROOF" : "STUCK — " + ResetControlName()) + (turn ? "\nBACK ON ITS WHEELS IN " : "\nAUTO-RESET IN ") +
                      Mathf.CeilToInt(untilReset);
         }
 
