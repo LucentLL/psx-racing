@@ -97,8 +97,12 @@ MonoBehaviour:
     pivot: {x: -0, y: 0.7623629, z: -0.7106098}
     axis: {x: 1, y: -0, z: -0}
     openDeg: 54
+    mountA: {x: 0, y: 0, z: 0}
+    mountB: {x: 0, y: 0, z: 0}
     coverMesh: {fileID: 0}
+  looseParts: []
   coverOpenMesh: {fileID: 0}
+  coverOpenUpMesh: {fileID: 0}
   hasEngineMount: 1
   engineMountPos: {x: -0, y: 0.27568477, z: -0.9016982}
   engineMountRot: {x: -0.7071068, y: -0, z: 0, w: 0.7071068}
