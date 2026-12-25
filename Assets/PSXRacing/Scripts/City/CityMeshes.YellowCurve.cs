@@ -260,7 +260,7 @@ namespace PSXRacing.City
         }
         static void YcLay(CityMap map, YcRun r, List<CityMap.Edge> roads, int clear, bool pairStays = false)
         {
-            YcRange(r, clear, out int i0, out int i1); if (i1 <= i0) return;
+            YcRange(r, clear, out int i0, out int i1); if (i1 <= i0) return; if (LineModel.HairEndOn) YcHairEnds(r, i0, i1);
             // a patch begins right after the curve (or before it): the curve goes on to its row, a road's last half metre takes no paint of its own (n17261: 35 cm without a line)
             bool tailA = YcTail(r, 0, i0, out int j0, out Vector2 pA), tailB = YcTail(r, r.q.Length - 1, i1, out int j1, out Vector2 pB); if (tailA) i0 = j0; if (tailB) i1 = j1; float half = LineModel.LayoutOf(r.arm[i1].e).half;
             // the roads' own lines are left out there (32 cm less than the curve goes: a section may stand 30 cm beside the mark's end, and where the two lie on each other a hair of the road's own line shows): first in the list, a mark before them would hold; a dotted mouth of one of these roads goes
