@@ -2210,7 +2210,7 @@ namespace PSXRacing.EditorTools
                 var def = TrackCatalog.At(t);
                 if (def.city) continue;
                 int sceneIdx = TrackCatalog.SceneIndex(t);
-                if (sceneIdx >= scenes.Length || !System.IO.File.Exists(scenes[sceneIdx].path))
+                if (sceneIdx < 0 || sceneIdx >= scenes.Length || !System.IO.File.Exists(scenes[sceneIdx].path))
                 {
                     Check(false, def.id + ": scene not built yet");
                     continue;
