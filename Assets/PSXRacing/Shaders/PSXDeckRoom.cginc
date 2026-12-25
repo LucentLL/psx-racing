@@ -171,7 +171,8 @@ float3 DrFloorReal(DrDeck k, sampler2D sheet, float3 p, float2 dx, float2 dy, fl
     float4 s = tex2Dgrad(sheet, o / 4.0, dx / 4.0, dy / 4.0);
     // the slab again, turned and broader: no repeat shows down a long bay
     float2 t0 = float2(0.8, -0.6), t1 = float2(0.6, 0.8);
-    float b = tex2Dgrad(sheet, float2(dot(o, t0), dot(o, t1)) / 13.3, float2(dot(dx, t0), dot(dx, t1)) / 13.3, float2(dot(dy, t0), dot(dy, t1)) / 13.3).r * 2.0;
+    float4 bs = tex2Dgrad(sheet, float2(dot(o, t0), dot(o, t1)) / 13.3, float2(dot(dx, t0), dot(dx, t1)) / 13.3, float2(dot(dy, t0), dot(dy, t1)) / 13.3);
+    float b = bs.r * 2.0, pol = lerp(s.a, bs.a, 0.6);   // (the polish has a patch one would see come back every 4 m)
     float l = s.r * 2.0 * lerp(1.0, b, 0.85);
     // the joints at the column lines and down each bay's middle
     float jx = abs(frac((p.x + k.h.x - DR_REAL_FIRST) / DR_REAL_COL + 0.5) - 0.5) * DR_REAL_COL, mid = k.h.y * 0.5 - 0.075, jz = abs(az - mid);
@@ -199,7 +200,7 @@ float3 DrFloorReal(DrDeck k, sampler2D sheet, float3 p, float2 dx, float2 dy, fl
         float2 q = float2((n - st - 0.5) * DR_STALL_M + (h2 - 0.5) * 0.7, head - (h3 < 0.8 ? 1.75 : 3.55) + (h3 * 7.0 - floor(h3 * 7.0) - 0.5) * 0.5);
         // (the sheet's drips are a hand wide: 1.7 times as large here, in the soft patch years of them soaked into the slab)
         float2 q2 = q / 1.7, dx2 = dx / 1.7, dy2 = dy / 1.7;
-        oil = DrStain(sheet, h2 < 0.5 ? q2 : q2.yx * float2(1.0, -1.0), h, h2 < 0.5 ? dx2 : dx2.yx, h2 < 0.5 ? dy2 : dy2.yx) * (h > 0.22 ? 0.95 : 0.40);
+        oil = DrStain(sheet, h2 < 0.5 ? q2 : q2.yx * float2(1.0, -1.0), h, h2 < 0.5 ? dx2 : dx2.yx * float2(1.0, -1.0), h2 < 0.5 ? dy2 : dy2.yx * float2(1.0, -1.0)) * (h > 0.22 ? 0.95 : 0.40);
         float soak = saturate(1.25 - length(float2(q.x, q.y > 0.0 == (h3 < 0.8) ? q.y * 0.55 : q.y) / float2(0.66 + 0.26 * h2, 0.95 + 0.45 * h3)) + (l - 1.0) * 0.8);
         oil = max(oil, soak * soak * (3.0 - 2.0 * soak) * (0.28 + 0.46 * h));
     }
@@ -219,7 +220,7 @@ float3 DrFloorReal(DrDeck k, sampler2D sheet, float3 p, float2 dx, float2 dy, fl
     alb *= 1.0 - 0.55 * joint;
     alb *= 1.0 - 0.74 * rub;
     alb *= 1.0 - 0.86 * oil * float3(0.94, 0.98, 1.0);
-    shine = saturate(lerp(s.a, 1.0, saturate(oil * 1.3)) * (1.0 - 0.6 * line_) * (1.0 - 0.7 * joint) + rub * 0.12);
+    shine = saturate(lerp(pol, 1.0, saturate(oil * 1.3)) * (1.0 - 0.6 * line_) * (1.0 - 0.7 * joint) + rub * 0.12);
     return alb;
 }
 

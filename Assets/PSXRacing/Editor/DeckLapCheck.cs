@@ -24,9 +24,10 @@ namespace PSXRacing.EditorTools
     /// at night (inside + roof only). PSX_DECK_LAPS=0 photographs only.
     /// Writes PSXRacing_deck_lap.txt; exit 1 on any failure.
     ///
-    /// FAST (decks3-1224; a run with no photographs, unless PSX_DECK_FAST=0): nothing is drawn - no paint faces, no mirrors, no render
-    /// pipeline, a camera that sees no layer - and the clock runs PSX_DECK_SPEED (12) times as fast; the physics keeps its step, so the car
-    /// drives the same lap. tools/deck-lap.ps1 runs all of them with no graphics (the pipeline alone filled a gigabyte of log there).
+    /// FAST (decks3-1224; a run with no photographs, unless PSX_DECK_FAST=0): nothing is drawn - no paint faces, no mirrors, a
+    /// camera that sees no layer and draws no frame - and the clock runs PSX_DECK_SPEED (12) times as fast; the physics keeps its step, so the car
+    /// drives the same lap. tools/deck-lap.ps1 runs all of them with no graphics (the paint faces alone filled a gigabyte of log there).
+    /// The render pipeline itself stays: taken away in play, the editor stood still for good (12-25).
     /// </summary>
     public static class DeckLapCheck
     {
@@ -65,6 +66,8 @@ namespace PSXRacing.EditorTools
             bool night = System.Environment.GetEnvironmentVariable("PSX_DECK_HOUR") == "night";
             bool ok = PSXRacing.LifeSim.CityFrontEnd.FillFreeRoam(PSXRacing.LifeSim.CityFrontEnd.DefaultCarId(),
                                                                   night ? TimeOfDay.Night : TimeOfDay.Noon, 0, out int scene);
+            // (a message a line: what the renderer says without a card came with twenty lines of stack each time)
+            foreach (var lt in new[] { LogType.Log, LogType.Warning, LogType.Error, LogType.Assert }) Application.SetStackTraceLogType(lt, StackTraceLogType.None);
             Line("free roam handoff " + (ok ? "filled" : "NOT FILLED") + ", hour " + (night ? "night" : "noon"));
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -81,7 +84,7 @@ namespace PSXRacing.EditorTools
 
         internal static void Line(string s) { log.AppendLine(s); Debug.Log("[DeckLap] " + s); }
         internal static void Fail(string s) { failures++; Line("  FAIL " + s); }
-        /// <summary>Puts the project's render pipeline back before the editor exits (Exit runs no OnDestroy, and the setting is an asset's).</summary>
+        /// <summary>What a fast run changed for the whole editor, put back before it exits (Exit runs no OnDestroy).</summary>
         internal static System.Action restore;
         internal static void Finish()
         {
@@ -96,7 +99,7 @@ namespace PSXRacing.EditorTools
     {
         const float HangSeconds = 2400f, LapTimeout = 900f;
         float bornAt; bool finished;
-        bool fast; UnityEngine.Rendering.RenderPipelineAsset keepA, keepB; float nextQuiet, keepMax;
+        bool fast; float nextQuiet, keepMax;
         /// <summary>What draws by its own hand: taken off the cars and cameras while the laps are only driven.</summary>
         static readonly HashSet<string> Drawers = new HashSet<string> { "CarReflections", "CarReflectionsTurn", "DoorMirrors", "CockpitInterior" };
         void Awake()
@@ -105,12 +108,13 @@ namespace PSXRacing.EditorTools
             string f = System.Environment.GetEnvironmentVariable("PSX_DECK_FAST");
             fast = f != "0" && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_DECK_SHOTS"));
             if (!fast) return;
-            keepA = UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline; keepB = QualitySettings.renderPipeline; keepMax = Time.maximumDeltaTime;
+            keepMax = Time.maximumDeltaTime;
             Quiet(); DeckLapCheck.restore = Loud;
-            UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = null; QualitySettings.renderPipeline = null;
+            UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 10000;
+            DeckLapCheck.Line("fast: nothing is drawn");
         }
         void OnDestroy() { DeckLapCheck.restore?.Invoke(); DeckLapCheck.restore = null; }
-        void Loud() { UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = keepA; QualitySettings.renderPipeline = keepB; Time.timeScale = 1f; Time.maximumDeltaTime = keepMax; }
+        void Loud() { UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 1; Time.timeScale = 1f; Time.maximumDeltaTime = keepMax; }
         void Quiet()
         {
             foreach (var c in Camera.allCameras) { c.cullingMask = 0; c.clearFlags = CameraClearFlags.Nothing; }
