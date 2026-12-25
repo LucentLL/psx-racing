@@ -8,7 +8,7 @@ namespace PSXRacing
     ///
     ///  - rolling: two loops of tarmac, a town's pace and a highway's, crossed over by speed; the level follows the
     ///    speed's logarithm as measured road noise does. In the seat it carries more than from behind. Dull in snow.
-    ///  - off the road: earth and small stones, by how many wheels are out there; louder and higher when they slide;
+    ///  - off the road (a city's lots and sidewalks are road to the ear): earth and small stones, by how many wheels are out there; louder and higher when they slide;
     ///    a spinning wheel throws a handful.
     ///  - a knock where the suspension runs out: a stop struck (a kerb, a hole; CarController.Bottomed) or a hard landing.
     ///    Never in the air, never twice within a third of a second.
@@ -52,11 +52,12 @@ namespace PSXRacing
         public static float Fast(float mps) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(12.5f, 33f, mps));
         static float Lin(float db) => Mathf.Pow(10f, db * 0.05f);
 
-        /// <summary>The share of the wheels on the ground that stand on the road (1 in the air): the squeal is the road's.</summary>
-        public static float RoadShare(CarController.WheelContact[] wc)
+        /// <summary>The share of the wheels on the ground that stand on something hard, the road or the city's paving
+        /// (<see cref="PavedGround"/>; 1 in the air): the squeal is the road's.</summary>
+        public static float RoadShare(CarController car)
         {
-            int on = 0, all = 0;
-            for (int i = 0; i < wc.Length; i++) if (wc[i].grounded) { all++; if (wc[i].onRoad) on++; }
+            int on = 0, all = 0, hard = PavedGround.Wheels(car); var wc = car.wheelContacts;
+            for (int i = 0; i < wc.Length; i++) if (wc[i].grounded) { all++; if ((hard & 1 << i) != 0) on++; }
             return all == 0 ? 1f : on / (float)all;
         }
 
@@ -151,14 +152,14 @@ namespace PSXRacing
 
             // what the wheels stand on
             float v = Mathf.Abs(car.speedKmh) / 3.6f, slide = 0f, spin = 0f, wet = 0f, snow = 0f;
-            int road = 0, off = 0;
+            int road = 0, off = 0, hard = PavedGround.Wheels(car);
             var wc = car.wheelContacts;
             for (int i = 0; i < wc.Length; i++)
             {
                 if (!wc[i].grounded) continue;
                 bool white = wc[i].surface >= SurfaceKind.Slush && wc[i].surface != SurfaceKind.Ice;
                 if (white) snow += 0.25f;
-                if (wc[i].onRoad) { road++; wet += 0.25f * wc[i].wetT; }
+                if ((hard & 1 << i) != 0) { road++; wet += 0.25f * wc[i].wetT; }
                 else { off++; slide = Mathf.Max(slide, wc[i].slide); spin = Mathf.Max(spin, wc[i].longSlide); }
             }
             snow = Mathf.Clamp01(snow); wet = Mathf.Clamp01(wet);

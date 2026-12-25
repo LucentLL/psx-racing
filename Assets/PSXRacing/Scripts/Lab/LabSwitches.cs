@@ -257,6 +257,13 @@ namespace PSXRacing
                 look = "Charlotte's trees must look the same; the game no longer asks for tree lists that hold no tree.",
                 env = new[] { "PSX_FOREST_FINEREACH" }, members = new[] { "MeshForest.FineReach" }, def = () => false,
             });
+            // perfbox-1224: each view its own list of parked cars and building pieces (CityPropKit.View)
+            Register(new LabRow
+            {
+                id = "propview", group = LabGroup.World, name = "PARKED CARS: FEWER DRAWS", when = LabWhen.Now,
+                look = "Charlotte's car parks, porches, signs and steeples must look the same, in the paint and in the mirrors too; the game no longer draws the ones behind you.",
+                env = new[] { "PSX_PROPVIEW" }, members = new[] { "City.CityPropKit.PerView" }, def = () => false,
+            });
             // srpbatch-1221: where a tree list begins stands in its draw command, no property block a draw (MeshForest.BaseFromArgs)
             Register(new LabRow
             {
@@ -1381,6 +1388,7 @@ namespace PSXRacing
                 id = "lampmapmip0", group = LabGroup.Cars, name = "NO BRAKE GLOW ON POP-UPS", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps stay their paint; only the tail lamps glow red.",
                 env = new[] { "PSX_LAMPMAP_MIP0" }, members = new[] { "CarLights.LampMapMip0" },
+                def = () => false,   // as the game starts it (431abb5c): without it LAB called an untouched row changed
             });
             // CARS-1219 (owner 12-19, slide 2): read at every table push, so live
             Register(new LabRow
@@ -1388,6 +1396,7 @@ namespace PSXRacing
                 id = "taillampaim", group = LabGroup.Cars, name = "TAIL LAMPS LIGHT BEHIND", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps and the bonnet no longer glow red from the car's own tail lamps.",
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
+                def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
             });
             // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
             Register(new LabRow
