@@ -60,9 +60,10 @@ namespace PSXRacing.EditorTools
             if (CityMap.Loaded != null || !string.IsNullOrEmpty(CityElevation.LastSolvePhases)) { report = "this process has loaded the city already: run CityHeightsBake.Run on its own"; return false; }
             bool was = CityMeshes.PlayerViewForTools;
             CityMeshes.PlayerViewForTools = true;
+            var lines = CityPlayerLines.Off();   // (PC142) as in the player these heights are for
             try { return Make(FilePath, out report); }
             catch (Exception e) { report = "no heights file: " + e; return false; }
-            finally { CityMeshes.PlayerViewForTools = was; CityHeights.Stage = null; }
+            finally { CityMeshes.PlayerViewForTools = was; CityPlayerLines.Back(lines); CityHeights.Stage = null; }
         }
 
         public static bool Make(string path, out string report)
