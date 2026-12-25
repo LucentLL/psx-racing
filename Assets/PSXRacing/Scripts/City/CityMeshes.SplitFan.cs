@@ -56,6 +56,20 @@ namespace PSXRacing.City
             if (T == null || O == null || I == null) return false; var d = OutDir(T, n); return Vector2.Dot(OutDir(O, n), d) < -0.5f && Vector2.Dot(OutDir(I, n), d) < -0.5f;
         }
 
+        static readonly List<int> sfOver = new List<int>(4);   // the nodes stepped over (the last split asked)
+        /// <summary>A half whose first piece lies inside the junction's own pavement (a turn lane joins 15 m on: Sharon Road n7377) goes on in the next one straight ahead. The node its drawn part begins at.</summary>
+        static int SfOut(CityMap map, Trims trims, ref CityMap.Edge H, int n)
+        {
+            if (H.a == n) sfOver.Clear(); int at = n; bool goes = H.a == n;   // (the leaving half is asked first)
+            for (int step = 0; step < 3 && trims.Internal(H.index); step++)
+            {
+                int far = goes ? H.b : H.a; var d = goes ? H.TangentAt(H.length) : -H.TangentAt(0f); CityMap.Edge on = null; float best = 0.9f;
+                foreach (int xi in map.nodeEdges[far]) { var x = map.edges[xi]; if (x.index == H.index || !x.oneway || x.link || x.a == x.b || (goes ? x.a : x.b) != far) continue; float f = Vector2.Dot(goes ? x.TangentAt(0f) : -x.TangentAt(x.length), d); if (f > best) { best = f; on = x; } }
+                if (on == null) return at; H = on; at = far; sfOver.Add(far);
+            }
+            return at;
+        }
+
         static Vector2 SfCurve(Vector2 a, Vector2 da, Vector2 b, Vector2 db, float u)
         {
             float L = (b - a).magnitude, u2 = u * u, u3 = u2 * u; return (2f * u3 - 3f * u2 + 1f) * a + (u3 - 2f * u2 + u) * L * da + (3f * u2 - 2f * u3) * b + (u3 - u2) * L * db;
@@ -65,7 +79,8 @@ namespace PSXRacing.City
         /// <summary>The lines over the slab where a road parts, into <see cref="throughStrips"/>. False: not such a place, or nothing to paint.</summary>
         static bool SfLines(CityMap map, Trims trims, int n, Vector3 origin, System.Text.StringBuilder tell = null)
         {
-            if (!SfArms(map, n, out var T, out var O, out var I) || CpPatched(map, n) || trims.ClusterOfNode(n) != null) return false;   // (on a bridge too: the lines lie on the slab whatever carries it, West Tyvola Road n10743)
+            if (!SfArms(map, n, out var T, out var O, out var I) || CpPatched(map, n)) return false; int nO = SfOut(map, trims, ref O, n), nI = SfOut(map, trims, ref I, n); if (trims.Internal(T.index) || trims.Internal(O.index) || trims.Internal(I.index)) return false;
+            var cl = trims.ClusterOfNode(n); if (cl != null) foreach (int q in cl.nodes) if (q != n && !sfOver.Contains(q)) return false;   // (on a bridge too: the lines lie on the slab whatever carries it, West Tyvola Road n10743)
             int ctl = CitySignals.ControlAt(map, trims, n, T.index, O.index, out bool stops); if (ctl == 4 || ctl == 3 || stops) return false;
             bool tA = T.a == n; float sT = tA ? trims.atA[T.index] : T.length - trims.atB[T.index]; var layT = LineModel.LayoutOf(T); SpRibbonLines(T, sT, sfT); if (sfT.Count == 0) return false;
             // travel: out of the two-way road, into the halves; "left" of it is + in every number below
@@ -75,7 +90,7 @@ namespace PSXRacing.City
             if (kl < 0 || kr < 0) return false; int before = throughStrips.Count; LineModel.Extents(T, sT, out float tM, out float tP);
             for (int side = 0; side < 2; side++)
             {
-                bool right = side == 0; var H = right ? O : I; bool hA = H.a == n; float sH = hA ? trims.atA[H.index] : H.length - trims.atB[H.index], sgH = hA ? 1f : -1f, lr = right ? -1f : 1f;
+                bool right = side == 0; var H = right ? O : I; bool hA = H.a == (right ? nO : nI); float sH = hA ? trims.atA[H.index] : H.length - trims.atB[H.index], sgH = hA ? 1f : -1f, lr = right ? -1f : 1f;
                 var layH = LineModel.LayoutOf(H); var dH = H.TangentAt(sH) * sgH; var pH = H.PointAt(sH); var rH = RightAt(map, trims, H, sH, out _); if (Vector2.Dot(dT, dH) < 0.5f) continue;
                 int ky = LineOfKind(layH, LineModel.KEdgeP); if (ky < 0) continue; float yH = float.NaN; LineModel.LinesAt(H, sH, sfH); foreach (var l in sfH) if (l.k == ky) yH = l.lat; if (float.IsNaN(yH)) continue; SpRibbonLines(H, sH, sfH);
                 // the outer kerb of both, and each line's distance from it
