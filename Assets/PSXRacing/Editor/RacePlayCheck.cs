@@ -352,6 +352,10 @@ namespace PSXRacing.EditorTools
         [DefaultExecutionOrder(32000)]
         class NoDraw : MonoBehaviour
         {
+            // ...and before the LateUpdates of the same frame: the reflections' one frame compiled the car paint for a picture
+            // nobody sees, 5 to 9 minutes on a busy machine (airace2 12-25)
+            void Awake() => LateUpdate();
+            void Update() => LateUpdate();
             void LateUpdate()
             {
                 foreach (var c in Camera.allCameras) if (c != null) c.enabled = false;
@@ -506,6 +510,22 @@ namespace PSXRacing.EditorTools
             aiStats = new AIRaceStats();
             aiStats.Begin(rm, car, this);
             RacePlayCheck.ApplyArm();
+            // the car in the player's place drives by the old rules in every arm: one yardstick (AIDriver.OldRules)
+            auto.OldRules = true;
+            // PSX_RACE_SKILL=0.84: a field of that skill, spread like a real one (+0.04 to -0.04), for an easy, a middle, a hard race
+            if (float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_SKILL") ?? "", System.Globalization.NumberStyles.Float,
+                               System.Globalization.CultureInfo.InvariantCulture, out float fieldSkill) && fieldSkill > 0.1f)
+            {
+                int nR = 0; foreach (var c in rm.allCars) if (c != null && c != car) nR++;
+                int iR = 0;
+                foreach (var c in rm.allCars)
+                {
+                    var ai = c != null && c != car ? c.GetComponent<AIDriver>() : null;
+                    if (ai == null) continue;
+                    ai.skill = Mathf.Clamp(fieldSkill + 0.04f - iR++ * (0.08f / Mathf.Max(1, nR - 1)), 0.75f, 1.1f);
+                }
+                RacePlayCheck.Note($"  the field's skill {fieldSkill:0.00} (PSX_RACE_SKILL), the player's autopilot {auto.skill:0.00}");
+            }
             streetStats = new StreetRaceStats();
             streetStats.Begin(rm, car);
             // PSX_RACE_SUSP=1 (SuspensionRideCheck): every car's suspension tallied.
@@ -1304,6 +1324,8 @@ namespace PSXRacing.EditorTools
 
         void OnHit(CollisionResponder who, float speed, bool hard, string what)
         {
+            if (rm != null && rm.playerCar != null && what == rm.playerCar.name && streetStats != null)
+                streetStats.PlayerContact(who.GetComponentInParent<CarController>(), speed);
             if (speed < 6f || rm == null) return;
             if (what == PSXRacing.City.CityTrees.TrunkName) { trunkHits++; if (hard) trunkHard++; }
             if (what == PSXRacing.City.CitySigns.PostName) { postHits++; if (hard) postHard++; }

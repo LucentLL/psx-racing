@@ -1108,7 +1108,7 @@ namespace PSXRacing
                 float fullW = AIGrip.BrakeDecel(car, speed, worst / Mathf.Max(car.SurfaceGripAhead, 0.05f));
                 scanDecel = Mathf.Min(planDecel, Mathf.Max(fullW * brakeShare + 9.81f * slope, fullW * 0.4f));
             }
-            var facts = EdgeOn ? FactsOf(path) : null;   // (AIDriver.Street.cs)
+            var facts = EdgeHere ? FactsOf(path) : null;   // (AIDriver.Street.cs)
             float scan = Mathf.Min(speed * speed / (2f * scanDecel) * (facts != null ? EdgeScan(speed) : 1f) + speed + 25f, PlanScanMaxM);
             int n = Mathf.CeilToInt(scan / path.spacing);
             n = path.HasEnds ? Mathf.Min(n, path.Count - 1 - nearestIdx) : Mathf.Min(n, path.Count / 3);
@@ -1237,7 +1237,7 @@ namespace PSXRacing
                 latUse = Mathf.Clamp01(Mathf.Max(vNext * vNext * k / (9.81f * Mathf.Max(AIGrip.LateralG(car, PlanAeroCap ? Mathf.Min(vNext, PlanAeroMaxMps) : vNext) * limitShare * gripShare, 0.2f)),
                                                  vNext * k / (AIGrip.YawRateMax * yawShareNow)));
             float avail = decel * Mathf.Max(MinBrakeInTurn, Mathf.Sqrt(1f - latUse * latUse));
-            if (EdgeOn && k > 1e-4f) avail = EdgeBrakeAvail(Mathf.Sqrt(vNext * vNext + 2f * avail * ds), k, decel, gripShare);
+            if (EdgeHere && k > 1e-4f) avail = EdgeBrakeAvail(Mathf.Sqrt(vNext * vNext + 2f * avail * ds), k, decel, gripShare);
             return Mathf.Sqrt(vNext * vNext + 2f * avail * ds);
         }
 
@@ -3037,7 +3037,7 @@ namespace PSXRacing
             }
 
             // SIDE BY SIDE (STARTSIDE 12-22): a rival level with this car keeps its room (SideBySide).
-            if (SideBySideOn && rm != null && !OnDeck)
+            if (SideBySideOn && !OldRules && rm != null && !OnDeck)
                 SideBySide(rm, roadHalf, ref wanted, ref slew, ref throttleLift, ref trafficBrake, ref alongsideHold, ref alongsideZ);
             // And whatever asked for it, never over the line with something
             // coming: a pass already out there comes back at the traffic slew.

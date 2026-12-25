@@ -16,7 +16,7 @@
 #   ... -Races "BlowingRock:LIGHT:1;LittleSwitzerland:LIGHT:2;TryonSprint:LIGHT:3" -Arms old,M -Errors 0.35
 # Sixteen races of 240 s: about 60 to 90 minutes. The sandbox needs its scenes built. It takes the sandbox's lock.
 param([string]$Races = "UptownLoop:HEAVY:1;BlowingRock:HEAVY:2;LittleSwitzerland:MEDIUM:1;TryonSprint:MEDIUM:2;GillespieGap:MEDIUM:3;IndependenceSprint:HEAVY:3;BlueRidge:MEDIUM:4;LakeLure:LIGHT:5",
-      [string]$Arms = "old,street", [int]$Seconds = 240, [double]$TimeScale = 1, [int]$MaxMinutes = 0, [string]$Out = "", [string]$Read = "", [string]$Errors = "")
+      [string]$Arms = "old,street", [int]$Seconds = 240, [double]$TimeScale = 1, [int]$MaxMinutes = 0, [string]$Out = "", [string]$Read = "", [string]$Errors = "", [string]$Skill = "")
 $ErrorActionPreference = "Stop"
 $inv = [Globalization.CultureInfo]::InvariantCulture
 
@@ -26,9 +26,9 @@ function Show-Table([string]$file) {
         foreach ($m in [regex]::Matches($_, "(\w+)=(\S+)")) { $h[$m.Groups[1].Value] = $m.Groups[2].Value }
         $h })
     if ($rows.Count -eq 0) { "no STREET line in $file"; return }
-    $cols = @("heldS", "giveS", "followS", "freeLifts", "offRoad", "unplanned", "meanM", "leadM", "trafficHits", "hardTrafficHits", "headOns", "carHits", "damage", "airborne", "gatheredS", "flashes", "farLines", "step8Ms")
-    $fmt = "{0,-20}{1,-8}{2,4} {3,-7}" + (-join (4..21 | ForEach-Object { "{$_,11}" }))
-    $fmt -f (@("race", "traffic", "seed", "rules") + @("held s", "give s", "follow s", "free lifts", "off road", "unplanned", "metres", "best m", "traf hits", "...hard", "head-ons", "car hits", "damage", "airborne", "gathered", "flashes", "far lines", "ms/step 8"))
+    $cols = @("heldS", "giveS", "followS", "freeLifts", "offRoad", "unplanned", "meanM", "leadM", "trafficHits", "hardTrafficHits", "headOns", "carHits", "playerHits", "playerRammed", "damage", "airborne", "gatheredS", "flashes", "farLines", "step8Ms")
+    $fmt = "{0,-20}{1,-8}{2,4} {3,-7}" + (-join (4..23 | ForEach-Object { "{$_,11}" }))
+    $fmt -f (@("race", "traffic", "seed", "rules") + @("held s", "give s", "follow s", "free lifts", "off road", "unplanned", "metres", "best m", "traf hits", "...hard", "head-ons", "car hits", "hits him", "..rammed", "damage", "airborne", "gathered", "flashes", "far lines", "ms/step 8"))
     foreach ($r in $rows) { $fmt -f (@($r.venue, $r.traffic, $r.seed, $r.arm) + @($cols | ForEach-Object { $r[$_] })) }
     ""
     # a sum over the races every arm finished: a race one arm lost would count for nothing
@@ -49,16 +49,19 @@ if (-not $Out) { $Out = Join-Path $proj ("race-street-" + (Get-Date -Format "MMd
 $matrix = @(foreach ($r in ($Races -split ";")) { if ($r.Trim()) { foreach ($a in ($Arms -split ",")) { "$($r.Trim()):clear:$($a.Trim())" } } }) -join ";"
 $env:PSX_RACE_NOPLAN = if ($Errors) { "" } else { "1" }
 $env:PSX_RACE_FIELD = "8"
+$env:PSX_RACE_SKILL = $Skill   # an easy, a middle, a hard field: 0.84, 0.92, 1.00 (empty: the grid's own mix, 0.82 to 1.00)
 foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
 . "$PSScriptRoot\sandbox-lock.ps1"
 $stamp = Enter-SandboxLock -Project $proj -Me "airace2"
 try {
     "the races: $matrix"
+    Remove-Item "$proj\street_trace" -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
     & "$PSScriptRoot\race-play-check.ps1" -Matrix $matrix -Mistake $Errors -Seconds $Seconds -TimeScale $TimeScale -NoWatch -MaxMinutes $MaxMinutes | Select-Object -Last 40
 }
 finally {
     New-Item -ItemType Directory -Force -Path $Out | Out-Null
     foreach ($f in "PSXRacing_race_matrix.txt", "PSXRacing_race_play_check.txt") { if (Test-Path "$proj\$f") { Copy-Item "$proj\$f" $Out -Force } }
+    if (Test-Path "$proj\street_trace") { Copy-Item "$proj\street_trace" $Out -Recurse -Force }
     if (Test-Path "$proj\raceplay.log") {   # the log can run to gigabytes: its end is enough
         Get-Content "$proj\raceplay.log" -Tail 400 | Set-Content "$Out\raceplay_end.log" -Encoding utf8
         if ((Get-Item "$proj\raceplay.log").Length -gt 50MB) { Remove-Item "$proj\raceplay.log" -ErrorAction SilentlyContinue }

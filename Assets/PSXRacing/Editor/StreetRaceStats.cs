@@ -35,6 +35,30 @@ namespace PSXRacing.EditorTools
         CarController player;
         float t0;
 
+        // ---- the pace, traced: every car four times a second (street_trace\<race>.csv in the project's folder; pace.py in the scratch
+        // folder, or a spreadsheet: speed on a free road, time to the same place, the gap to the player's car) ----
+        readonly StringBuilder trace = new StringBuilder("t,car,player,skill,style,s,kmh,free\n");
+        float traceAt;
+        const float TraceEveryS = 0.25f;
+        /// <summary>Contacts of a rival with the player's car (one a second for the same rival), the ones from behind him, and the
+        /// hardest; from 1.5 m/s.</summary>
+        int playerContacts, playerRammed; float playerWorst;
+        readonly Dictionary<CarController, float> contactAt = new Dictionary<CarController, float>();
+        readonly List<string> contactLines = new List<string>();
+        public void PlayerContact(CarController rival, float speed)
+        {
+            if (rival == null || rival == player || player == null || speed < 1.5f) return;
+            if (contactAt.TryGetValue(rival, out float at) && Time.time - at < 1f) { contactAt[rival] = Time.time; playerWorst = Mathf.Max(playerWorst, speed); return; }
+            contactAt[rival] = Time.time; playerContacts++; playerWorst = Mathf.Max(playerWorst, speed);
+            Vector3 lo = player.transform.InverseTransformPoint(rival.transform.position);
+            bool ram = lo.z < -1.5f && rival.forwardSpeed > player.forwardSpeed;
+            if (ram) playerRammed++;
+            var ai = rival.GetComponent<AIDriver>();
+            if (contactLines.Count < 24)
+                contactLines.Add($"{rival.name} at {Time.time - t0:0}s wp {(ai != null ? ai.PathIndex : -1)}, {speed:0.0} m/s, it was {lo.z:+0.0;-0.0} m along and {lo.x:+0.0;-0.0} across from him, " +
+                                 $"{rival.forwardSpeed * 3.6f:0} against his {player.forwardSpeed * 3.6f:0} km/h{(ram ? " - FROM BEHIND" : "")}");
+        }
+
         const float LiftMinS = 0.33f, OffMinS = 0.1f, OffFromMps = 6f, AirMinS = 0.45f, ClearAheadM = 60f;
 
         /// <summary>(step8Ms in the report: what eight drivers cost a physics step, in the editor - compare rules, not games)</summary>
@@ -44,6 +68,21 @@ namespace PSXRacing.EditorTools
         {
             if (rm == null || rm.path == null) return;
             float dt = Time.fixedDeltaTime;
+            if (Time.time >= traceAt)
+            {
+                traceAt = Time.time + TraceEveryS;
+                var inv = CultureInfo.InvariantCulture;
+                foreach (var c in rm.allCars)
+                {
+                    if (c == null || c.Body == null) continue;
+                    var ai = c.GetComponent<AIDriver>(); var p = rm.GetProgress(c);
+                    if (ai == null || p == null || p.finished || p.retired) continue;
+                    bool free = ai.DebugLift <= 0.05f && ai.DebugTrafficBrake <= 0f && !AnythingAhead(c);
+                    trace.Append((Time.time - t0).ToString("0.00", inv)).Append(',').Append(c.name.Replace(',', ' ')).Append(',').Append(c == player ? 1 : 0).Append(',')
+                         .Append(ai.skill.ToString("0.00", inv)).Append(',').Append(ai.StreetName).Append(',').Append(p.progress.ToString("0.0", inv)).Append(',')
+                         .Append((c.forwardSpeed * 3.6f).ToString("0.0", inv)).Append(',').Append(free ? 1 : 0).Append('\n');
+                }
+            }
             foreach (var c in rm.allCars)
             {
                 if (c == null || c == player || c.Body == null) continue;
@@ -133,6 +172,15 @@ namespace PSXRacing.EditorTools
                 who.Append($"{(who.Length > 0 ? "; " : "")}{kv.Key.name} {(ai.StreetName.Length > 0 ? ai.StreetName : "-")} off {s.offs} lifts {s.lifts} gathered {ai.GatherS:0.0}s flashed {ai.Flashes} far {ai.FarLines}");
             }
             RacePlayCheck.Note("STREET RACE, rival by rival: " + who);
+            RacePlayCheck.Note($"  contacts with the player's car: {playerContacts}, from behind him {playerRammed}, worst {playerWorst:0.0} m/s{(contactLines.Count > 0 ? ": " + string.Join(" | ", contactLines) : "")}");
+            try
+            {
+                string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "street_trace");
+                System.IO.Directory.CreateDirectory(dir);
+                string sk = System.Environment.GetEnvironmentVariable("PSX_RACE_SKILL");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, $"{TrackCatalog.At(RaceHandoff.TrackIndex).id}_{RacePlayCheck.current.traffic}_{RacePlayCheck.current.seed}{(string.IsNullOrEmpty(sk) ? "" : "_k" + sk)}_{RacePlayCheck.current.arm ?? "-"}.csv"), trace.ToString());
+            }
+            catch (System.Exception e) { RacePlayCheck.Note("  no trace written: " + e.Message); }
             if (offAt.Count > 0) RacePlayCheck.Note("  off the pavement: " + string.Join(" | ", offAt));
             if (liftAt.Count > 0) RacePlayCheck.Note("  lifts with a free road: " + string.Join(" | ", liftAt));
             var why = new List<string>(); foreach (var kv in liftWhy) why.Add(kv.Key + " " + kv.Value);
@@ -146,7 +194,7 @@ namespace PSXRacing.EditorTools
             return $"STREET venue={TrackCatalog.At(RaceHandoff.TrackIndex).id} traffic={(string.IsNullOrEmpty(RacePlayCheck.current.traffic) ? "HOUR" : RacePlayCheck.current.traffic)} " +
                    $"seed={RacePlayCheck.current.seed} arm={RacePlayCheck.current.arm ?? "-"} raced={F(raced)} rivals={rivals} heldS={F(heldS)} giveS={F(giveS)} followS={F(follow)} freeLifts={F(lifts)} freeLiftSecs={F(liftS, "0.0")} " +
                    $"offRoad={F(offs)} offRoadSecs={F(offS, "0.0")} unplanned={unplanned} retired={retired} meanM={F(fieldMeanM)} leadM={F(leadM)} trafficHits={trafficHits} hardTrafficHits={hardTrafficHits} " +
-                   $"headOns={headOns} carHits={carHits} damage={F(damage)} airborne={F(airs)} gatheredS={F(wide, "0.0")} flashes={flashes} farLines={far} step8Ms={F(AIDriver.DriveSteps > 0 ? (float)(AIDriver.DriveMs / AIDriver.DriveSteps * 8.0) : 0f, "0.000")}";
+                   $"headOns={headOns} carHits={carHits} playerHits={playerContacts} playerRammed={playerRammed} damage={F(damage)} airborne={F(airs)} gatheredS={F(wide, "0.0")} flashes={flashes} farLines={far} step8Ms={F(AIDriver.DriveSteps > 0 ? (float)(AIDriver.DriveMs / AIDriver.DriveSteps * 8.0) : 0f, "0.000")}";
         }
     }
 }

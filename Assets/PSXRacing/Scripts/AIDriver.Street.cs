@@ -72,12 +72,17 @@ namespace PSXRacing
         /// <summary>For the harness: which street racer this is ("" when this race is not a street race).</summary>
         public string StreetName => StreetRace && style != null ? style.name : "";
 
+        /// <summary>For the harness: this one driver keeps the rules of before (street racer, edge, side by side) while the field
+        /// has the new ones - the autopilot in the player's car, the same yardstick for both.</summary>
+        public bool OldRules;
+        bool EdgeHere => EdgeOn && !OldRules;
+
         /// <summary>Is this a street race, and the switch on? Asked again once a second.</summary>
         bool StreetRace
         {
             get
             {
-                if (!StreetOn) return false;
+                if (!StreetOn || OldRules) return false;
                 if (Time.time < streetAt && Time.time > streetAt - 1.5f) return streetNow;
                 streetAt = Time.time + 1f;
                 var ts = TrafficSystem.Instance;
@@ -391,7 +396,7 @@ namespace PSXRacing
         {
             DebugWide = 0f;
             var rb = car.Body;
-            if (!EdgeOn || rb == null || speed < GatherMinMps || OnDeck || InJunctionZone || path.Count < 8) return;
+            if (!EdgeHere || rb == null || speed < GatherMinMps || OnDeck || InJunctionZone || path.Count < 8) return;
             // the road's direction and curve where the car is, between waypoints
             Vector3 p0 = path.GetPoint(nearestIdx - 1), p1 = path.GetPoint(nearestIdx), p2 = path.GetPoint(nearestIdx + 1);
             Vector3 u = p1 - p0, w = p2 - p1; u.y = 0f; w.y = 0f;
@@ -431,7 +436,7 @@ namespace PSXRacing
         /// </summary>
         float BendThrottle(float speed)
         {
-            if (!EdgeOn || speed < BendThrottleFromMps || car.Body == null) return 1f;
+            if (!EdgeHere || speed < BendThrottleFromMps || car.Body == null) return 1f;
             float mu = 9.81f * AIGrip.LateralG(car, Mathf.Min(speed, PlanAeroMaxMps));
             float use = Mathf.Clamp01(Mathf.Abs(car.Body.angularVelocity.y * speed) / Mathf.Max(mu, 1f));
             float rear = 1f - car.frontDriveShare;
