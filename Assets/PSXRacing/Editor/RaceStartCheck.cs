@@ -19,6 +19,7 @@ namespace PSXRacing.EditorTools
     /// anything of the graphics card (none is there; the trees stay cards), and the editor is slower than the game.
     ///   PSX_PROFILE=PC PSX_RACEFLOW=1 PSX_TILECACHE=1 PSX_TILECACHE_DIR=a bake's folder  PSX_RACESTART_LEGS=old,new,old,new
     ///   (cook / far: only the one switch; old! / new!: with the sun shadows' governor counting the loading screen's frames, as before 12-24)
+    ///   (new+twice: as new, but a tile's colliders cooked as before 12-25, up to three times: CityStandUp.CookOnce off)
     ///   PSX_RACESTART_SLOW=ms added to every frame behind the screen (a slow start's frames: his took 90 ms)
     ///   Unity -batchmode -nographics -projectPath P -executeMethod PSXRacing.EditorTools.RaceStartCheck.Run   (no -quit)
     /// -> PSXRacing_racestart_check.txt
@@ -172,12 +173,13 @@ namespace PSXRacing.EditorTools
             int n = 0;
             foreach (string leg in legs.Split(','))
             {
-                string which = leg.Trim().TrimEnd('!'); bool cook = which == "new" || which == "cook", ends = which == "new" || which == "far";
+                string which = leg.Trim().TrimEnd('!'); bool once = !which.EndsWith("+twice"); if (!once) which = which.Substring(0, which.Length - 6); bool cook = which == "new" || which == "cook", ends = which == "new" || which == "far";
                 SunShadows.GovernorCountsCovered = leg.Trim().EndsWith("!");
                 RaceStart.CookOnWorkers = cook; RaceStart.FinishFar = ends;
                 // (through their LAB rows too: a row writes its own choice at every load. 12-24: two starts called new ran as old ones)
                 LabSwitches.Set(LabSwitches.Find("racestartcook"), cook, false); LabSwitches.Set(LabSwitches.Find("racestartfar"), ends, false);
-                RaceStartCheck.log.AppendLine($"== {++n} {leg} (colliders on the workers {(cook ? "on" : "off")}, far buildings in full {(ends ? "on" : "off")}, {slow} ms added to a frame)");
+                CityStandUp.CookOnce = once; LabSwitches.Set(LabSwitches.Find("cookonce"), once, false);   // (perf3-1225: +twice, a tile's colliders cooked as before)
+                RaceStartCheck.log.AppendLine($"== {++n} {leg} (colliders on the workers {(cook ? "on" : "off")}, far buildings in full {(ends ? "on" : "off")}, colliders cooked once {(once ? "on" : "off")}, {slow} ms added to a frame)");
                 if (!CityFrontEnd.FillRace(track, car, 14, 0, out int s) || !TrackCatalog.TryLoadScene(s, "race start check")) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL the race did not open"); break; }
                 float t0 = Time.realtimeSinceStartup, up = -1f, lift = -1f, worst = 0f; int frames = 0; Now begun = default, before = default;
                 while (Time.realtimeSinceStartup - t0 < 420f)
@@ -193,7 +195,7 @@ namespace PSXRacing.EditorTools
                 }
                 if (lift < 0f) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine($"  FAIL no lift in 420 s (screen up: {(up >= 0f ? "yes" : "no")})"); break; }
                 var w = CityWorld.Active;
-                if (RaceStart.CookOnWorkers != cook || RaceStart.FinishFar != ends) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine($"  FAIL this start did not run as {leg}: colliders on the workers {RaceStart.CookOnWorkers}, far buildings in full {RaceStart.FinishFar}"); }
+                if (RaceStart.CookOnWorkers != cook || RaceStart.FinishFar != ends || CityStandUp.CookOnce != once) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine($"  FAIL this start did not run as {leg}: colliders on the workers {RaceStart.CookOnWorkers}, far buildings in full {RaceStart.FinishFar}"); }
                 RaceStartCheck.log.AppendLine($"  {leg}: the race's screen stood {lift - up:0.0} s, {frames} frames, the longest {worst * 1000f:0} ms; {w.LiveColliders} colliders, {CityWorld.BakedStood} tiles from the bake so far, {CityWorld.BakedFailed} failed; " +
                                               $"{(w.Proxies != null ? w.Proxies.Summary : "no far buildings")}; fades on {CityTileFade.On}; sun shadows level {SunShadows.Level} at the lift, strength {SunShadows.Strength:0.00}");
                 var first = new Dictionary<MeshRenderer, string>(); var then = new Dictionary<MeshRenderer, string>();
