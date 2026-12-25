@@ -10,8 +10,8 @@ namespace PSXRacing.City
     /// </summary>
     public static class CityDeckLook
     {
-        /// <summary>The rooms behind the openings (PSX_DECKROOMS=0: the flat band).</summary>
-        public static bool Rooms = System.Environment.GetEnvironmentVariable("PSX_DECKROOMS") != "0";
+        /// <summary>The rooms behind the openings (PSX_DECKROOMS=1; OFF by default, the dark band, until their price is measured).</summary>
+        public static bool Rooms = System.Environment.GetEnvironmentVariable("PSX_DECKROOMS") == "1";
 
         static readonly int RoomId = Shader.PropertyToID("_PSXDeckRoom");
         static Material made;
