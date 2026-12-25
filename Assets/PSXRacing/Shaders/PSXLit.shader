@@ -4059,6 +4059,19 @@ Shader "PSX/Lit"
                 float eyeDist = length(toEye);
                 float3 V = toEye / max(eyeDist, 1e-4);
                 float3 Ngeo = N;   // (the face's own; N below may take the HD relief)
+              #ifdef UPTOWN_WALL
+                // THE STONE BASES (uptown-1224): level courses 0.76 m high with a joint 25 mm deep in its own shadow and a lit lip under
+                // it, each course a little its own tone. Box filtered: far off it is the mean and never shimmers. No texture read.
+                float stoneY = i.wpos.y/0.76, stoneFw = fwidth(stoneY);
+                float2 stoneAt = i.wpos.xz - float2(-2400.0,4650.0);
+                [branch] if (_UptownOn > 0.5 && facC7*(1.0-facMetal)*(1.0-facCrown)*step(hostID,0.5)*step(-3900.0,i.fac.z) > 0.5
+                             && abs(Ngeo.y) < 0.3 && facYF < 3.2 && dot(stoneAt,stoneAt) < 1562500.0)
+                {
+                    float joint = PSXPulseBox(stoneY,0.033,stoneFw), lip = PSXPulseBox(stoneY+0.022,0.022,stoneFw);
+                    float tone = (CltHash(float2(floor(stoneY),facKey))-0.5)*0.11*saturate(1.6-2.0*stoneFw);
+                    tex.rgb *= (1.0+tone)*(1.0-0.58*joint)*(1.0+0.16*lip);
+                }
+              #endif
             #ifdef PSX_HD
                 // THE HD NORMAL: the set's tangent-space normal in a frame built
                 // from the screen derivatives of position and uv (Schueler's
