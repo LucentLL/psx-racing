@@ -430,22 +430,22 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static readonly ClubPerk[] Perks =
         {
-            new ClubPerk("american", 7, PerkPaint, 0.15f, "15% OFF RESPRAYS"),
+            new ClubPerk("american", 7, PerkPaint, 0.15f, "15% OFF REPAINTS"),
             new ClubPerk("american", 4, PerkMechanic, 0.20f, "CLUB MECHANIC: 20% OFF, +25% WORK"),
             new ClubPerk("american", 1, PerkLoaner, 0f, "A LOANER WHILE YOURS IS IN THE SHOP", live: false),
-            new ClubPerk("japanese", 7, PerkPaint, 0.15f, "15% OFF RESPRAYS"),
+            new ClubPerk("japanese", 7, PerkPaint, 0.15f, "15% OFF REPAINTS"),
             new ClubPerk("japanese", 4, PerkMechanic, 0.20f, "CLUB MECHANIC: 20% OFF, +25% WORK"),
             new ClubPerk("japanese", 1, PerkLoaner, 0f, "A LOANER WHILE YOURS IS IN THE SHOP", live: false),
-            new ClubPerk("euro", 7, PerkPaint, 0.15f, "15% OFF RESPRAYS"),
+            new ClubPerk("euro", 7, PerkPaint, 0.15f, "15% OFF REPAINTS"),
             new ClubPerk("euro", 4, PerkMechanic, 0.20f, "CLUB MECHANIC: 20% OFF, +25% WORK"),
             new ClubPerk("euro", 1, PerkLoaner, 0f, "A LOANER WHILE YOURS IS IN THE SHOP", live: false),
-            new ClubPerk("vintage", 7, PerkPaint, 0.20f, "20% OFF RESPRAYS"),
+            new ClubPerk("vintage", 7, PerkPaint, 0.20f, "20% OFF REPAINTS"),
             new ClubPerk("vintage", 4, PerkMechanic, 0.25f, "CLUB MECHANIC: 25% OFF, +25% WORK"),
             new ClubPerk("vintage", 1, PerkLoaner, 0f, "A LOANER WHILE YOURS IS IN THE SHOP", live: false),
-            new ClubPerk("future", 7, PerkPaint, 0.15f, "15% OFF RESPRAYS"),
+            new ClubPerk("future", 7, PerkPaint, 0.15f, "15% OFF REPAINTS"),
             new ClubPerk("future", 4, PerkMechanic, 0.20f, "CLUB MECHANIC: 20% OFF, +25% WORK"),
             new ClubPerk("future", 1, PerkLoaner, 0f, "A LOANER WHILE YOURS IS IN THE SHOP", live: false),
-            new ClubPerk("elite", 10, PerkPaint, 0.25f, "25% OFF RESPRAYS"),
+            new ClubPerk("elite", 10, PerkPaint, 0.25f, "25% OFF REPAINTS"),
             new ClubPerk("elite", 5, PerkMechanic, 0.30f, "CLUB MECHANIC: 30% OFF, +25% WORK"),
             new ClubPerk("elite", 1, PerkLoaner, 0f, "A LOANER WHILE YOURS IS IN THE SHOP", live: false),
         };

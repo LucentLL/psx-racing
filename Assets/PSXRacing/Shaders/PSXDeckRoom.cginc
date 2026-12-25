@@ -118,7 +118,7 @@ float DrTubeLight(DrDeck k, float3 p, float3 n, float storey)
         float c = max(dot(v, n) * rsqrt(r2), 0.0);
         e += DrTubeOn(k, b, m, storey) * (c * 0.92 + 0.10) / (1.0 + r2 * 0.16);
     }
-    return e * 0.95 + 0.030;
+    return e * 0.95 + 0.120;   // (and what the other surfaces give back: a deck is dim between its tubes, never black)
 }
 
 // The stalls' lines on a floor (and on the open top): 0..1. p in the deck's plan, w the width of a pixel on it, metres.

@@ -152,6 +152,32 @@ namespace PSXRacing.EditorTools
             public int count, tris, oneSidedTris, plants, flat, trunked, cardColliders, mixed;
         }
 
+        internal const string KindsMark = "plants through:";
+
+        /// <summary>The deepest of each kind first, a few of them.</summary>
+        static List<(float depth, string cls, string what, Vector3 at, int station)> Few(PlantSolidAudit.Result r, int most)
+        {
+            var left = new List<(float depth, string cls, string what, Vector3 at, int station)>(r.worst);
+            left.Sort((a, b) => b.depth.CompareTo(a.depth));
+            var few = new List<(float depth, string cls, string what, Vector3 at, int station)>();
+            var per = new Dictionary<string, int>();
+            foreach (var w in left)
+            {
+                per.TryGetValue(w.cls + w.what, out int n);
+                if (n >= 2 || few.Count >= most) continue;
+                per[w.cls + w.what] = n + 1; few.Add(w);
+            }
+            return few;
+        }
+
+        /// <summary>Which plants went through what: "fringe/envelope 12".</summary>
+        static string ByKind(PlantSolidAudit.Result r)
+        {
+            var sb = new StringBuilder();
+            foreach (var kv in r.byClassWhat) sb.Append(" " + kv.Key + " " + kv.Value);
+            return sb.ToString();
+        }
+
         /// <summary>
         /// Trees in a merged forest chunk whose two cards are not the SAME
         /// species: the second quad's UV rectangle differs from the first's,
@@ -257,9 +283,14 @@ namespace PSXRacing.EditorTools
                                canopy + " reach over it from above that: the canopy; " + asModel + " drawn as models, judged below)" +
                                (acrossLane > 0 ? "  " + acrossLane + " ACROSS THE LANE, worst: " + worstLane : ""));
             if (plants != null)
+            {
+                // (the failed line keeps its words from build to build, whatever goes through: the builds compare them)
                 log.AppendLine("  " + (plants.total == 0 && plants.checkedNear > 0 ? "ok  " : "FAIL") + " no tree or plant model in the road's space or through a deck, wall, rail or rock (" +
-                               plants.checkedNear + " near the road, " + plants.total + " through)" +
-                               (plants.worst.Count > 0 ? "  first: " + plants.worst[0].cls + " / " + plants.worst[0].what + " at " + plants.worst[0].at : ""));
+                               plants.checkedNear + " near the road, " + plants.total + " through)");
+                if (plants.total > 0) log.AppendLine("  " + KindsMark + ByKind(plants));
+                foreach (var w in Few(plants, 6))
+                    log.AppendLine("  " + KindsMark + " " + w.cls + " / " + w.what + " at " + w.at + ", station " + w.station + ", " + w.depth.ToString("0.00") + " m in");
+            }
 
             // THE OTHER FOUR SEASONS. SeasonDress swaps the forest's material
             // for a variant at load, so a variant that culls its backs puts

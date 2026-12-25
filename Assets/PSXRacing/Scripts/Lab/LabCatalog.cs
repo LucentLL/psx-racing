@@ -10,6 +10,8 @@ namespace PSXRacing
     /// (<see cref="LabSwitches"/>):
     ///   name      NEW / OLD (ON / OFF for an option) and, after it, DEFAULT, CHANGED, NEXT LOAD or LOCKED;
     ///   help line WHEN it shows (AT ONCE / NEXT LOAD / BUILT IN), what to look at, and the variable small.
+    /// A tab longer than the screen turns by page (SettingsPaging): one theme a page (<see cref="LabThemes"/>), the
+    /// rows off their default first on a page of their own, CHANGED; tab and page are remembered.
     /// Every tab ends with RESET ALL TO DEFAULT; in a drive that can be restarted, with a row waiting for a load,
     /// RELOAD (pressed twice: it restarts the drive).
     /// </summary>
@@ -41,7 +43,7 @@ namespace PSXRacing
         public static void OpenFromSettings()
         {
             foreach (var p in Object.FindObjectsByType<SettingsPanel>(FindObjectsInactive.Exclude))
-                if (p != null && p.IsOpen && p.pages == null) { p.OpenSub(Pages, 0); return; }
+                if (p != null && p.IsOpen && p.pages == null) { p.OpenSub(Pages, Pages.lastTab); return; }
         }
 
         /// <summary>The SETTINGS row's value: how many rows are off their default.</summary>
@@ -81,15 +83,16 @@ namespace PSXRacing
         {
             var list = new List<SettingItem>();
             var g = (LabGroup)Mathf.Clamp(tab, 0, TabNames.Length - 1);
-            foreach (var row in LabSwitches.Rows(g))
+            foreach (var row in LabThemes.Order(g, LabSwitches.Rows(g)))
             {
-                var r = row;
+                var r = row.Key;
                 list.Add(new SettingItem
                 {
                     tab = SettingsTab.System, name = r.name,
                     value = () => Value(r), blurb = Help(r),
                     apply = r.when == LabWhen.BuiltIn || r.EnvHeld ? (System.Action)null : () => LabSwitches.Flip(r),
                     dim = r.when == LabWhen.BuiltIn || r.EnvHeld,
+                    page = row.Value, changed = () => r.Changed,
                 });
             }
             // RELOAD: only where the game restarts a drive itself (the pause menu's RESTART), and only on a second
@@ -98,7 +101,7 @@ namespace PSXRacing
             if (pause != null && CareerDrive.RestartOffered)
                 list.Add(new SettingItem
                 {
-                    tab = SettingsTab.System, name = "RELOAD",
+                    tab = SettingsTab.System, name = "RELOAD", foot = true,
                     value = () => !LabSwitches.AnyPending ? "NOTHING WAITING"
                                   : Armed ? "PRESS AGAIN" : "RELOAD DRIVE",
                     blurb = "Rows marked NEXT LOAD show after a load. This restarts the drive now (press twice).",
@@ -112,7 +115,7 @@ namespace PSXRacing
                 });
             list.Add(new SettingItem
             {
-                tab = SettingsTab.System, name = "RESET ALL TO DEFAULT",
+                tab = SettingsTab.System, name = "RESET ALL TO DEFAULT", foot = true,
                 value = () => LabSwitches.ChangedCount == 0 ? "ALL DEFAULT" : LabSwitches.ChangedCount + " CHANGED",
                 blurb = "Every row on every tab back to its default. Rows set by a launch file stay as it says.",
                 apply = () => LabSwitches.ResetAll(!LabSwitches.TestRun && !PerfTour.Active),

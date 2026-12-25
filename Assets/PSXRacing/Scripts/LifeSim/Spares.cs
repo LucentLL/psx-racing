@@ -217,7 +217,7 @@ namespace PSXRacing.LifeSim
             if (s == null || p == null || s.partsShelf == null || !s.partsShelf.Remove(p)) return 0;
             int v = ScrapValue(p);
             s.money += v;
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": sold a spare " + p.label + " for scrap (" +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": sold a spare " + Shown.Of(p.label) + " for scrap (" +
                               MenuKit.Money(v) + ")");
             return v;
         }
@@ -386,7 +386,7 @@ namespace PSXRacing.LifeSim
                 }
                 if (mechanic && s.money < f.labour)
                 {
-                    f.reason = "labour is " + MenuKit.Money(f.labour);
+                    f.reason = "labor is " + MenuKit.Money(f.labour);
                     return f;
                 }
             }
@@ -431,8 +431,8 @@ namespace PSXRacing.LifeSim
             // fitting it at the yard always did.
             if (f.use == Use.Upgrade && p.IsTurbo) car.turbo = true;
             s.partsShelf.Remove(p);
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": spare " + p.label + " onto " + car.displayName +
-                              (mechanic ? " at the mechanic (labour " + MenuKit.Money(f.labour) + ")" : " (DIY)") +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": spare " + Shown.Of(p.label) + " onto " + car.displayName +
+                              (mechanic ? " at the mechanic (labor " + MenuKit.Money(f.labour) + ")" : " (DIY)") +
                               ", " + f.days + "d");
             if (mechanic) LifeRules.DropOff(s, car, CarWhere.VenueMechanic);
             return null;
@@ -457,7 +457,7 @@ namespace PSXRacing.LifeSim
                 if (s.partsShelf.Exists(p => p != null && p.id == j.spare.id)) continue;
                 s.partsShelf.Add(j.spare);
                 n++;
-                s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + j.spare.label + " came off the " +
+                s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + Shown.Of(j.spare.label) + " came off the " +
                                   car.displayName + " before it went - back on the shelf");
             }
             return n;
@@ -505,6 +505,24 @@ namespace PSXRacing.LifeSim
                 if (best == null || p.grade > best.grade) best = p;
             }
             return best;
+        }
+    }
+
+    /// <summary>
+    /// What the player READS for a saved name. The yard's labels are keys (Spares.LabelFaults, the shelf and the jobs in a
+    /// save), so they stay as they were first written; every page and note shows them through here, in American words.
+    /// </summary>
+    public static class Shown
+    {
+        static readonly string[] From = { "TYRE", "RESPRAY", "Tyre", "tyre", "Respray", "respray" },
+                                 To = { "TIRE", "REPAINT", "Tire", "tire", "Repaint", "repaint" };
+
+        public static string Of(string saved)
+        {
+            if (string.IsNullOrEmpty(saved)) return saved ?? "";
+            for (int i = 0; i < From.Length; i++)
+                if (saved.IndexOf(From[i], StringComparison.Ordinal) >= 0) saved = saved.Replace(From[i], To[i]);
+            return saved;
         }
     }
 }

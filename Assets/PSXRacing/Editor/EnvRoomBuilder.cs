@@ -696,7 +696,7 @@ namespace PSXRacing.EditorTools
             if (street)
             {
                 sky.SetTexture("_StreetTex", room.street[1]);
-                sky.SetVector("_StreetAt", new Vector4(Mathf.Atan2(-room.winN.x, -room.winN.z) / (2f * Mathf.PI) + 0.5f, 360f / room.streetSpan.x, room.streetSpan.y / 180f, 180f / (room.streetSpan.z - room.streetSpan.y)));
+                sky.SetVector("_StreetAt", new Vector4(room.StreetMiddle, 360f / room.streetSpan.x, room.streetSpan.y / 180f, 180f / (room.streetSpan.z - room.streetSpan.y)));
             }
             Shader.SetGlobalFloat("_PSXEnvOn", 0f); Shader.SetGlobalFloat("_PSXEmitWrite", 0f); Shader.SetGlobalFloat("_PSXToneOn", 0f);
             room.Push(0f, Vector3.zero);

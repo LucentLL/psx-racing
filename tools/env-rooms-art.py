@@ -183,3 +183,12 @@ def repaint(src, name, gain, warm=(1.0, 0.985, 0.95), grey=0.0):
 repaint("Wall_INT/Wall_INT_01_03_Diffuse.png", "wall_int", 2.12)
 repaint("Roof_Floor/Roof_Floor_Diffuse.png", "roof_floor", 2.12, (1, 1, 0.985), 0.85)
 repaint("Wall_INT_Door_Window/Wall_INT_Door_Window_Diffuse.png", "wall_int_door_window", 1.9)
+
+def painted_deck(src, name, keep=0.34, to=(168, 170, 166)):
+    """the shop's roof deck, sprayed white once: the ribs stay, but faint; as they came they drew rings like wood grain in every hood and windshield"""
+    p = os.path.dirname(OUT.rstrip("/\\")) + "/Service/Textures/" + src
+    if not os.path.exists(p): print("no", p); return
+    import numpy as np
+    a = np.asarray(Image.open(p).convert("RGB"), np.float32); g = a.mean(axis=2, keepdims=True)
+    Image.fromarray(np.clip(np.array(to, np.float32) + (g - g.mean()) * keep, 0, 236).astype(np.uint8)).save(os.path.join(OUT, name + ".png"))
+painted_deck("Ceiling_01/Ceiling_01_Diffuse.png", "deck_service")

@@ -39,7 +39,7 @@ namespace PSXRacing.LifeSim
                     if (plan.ok) fit.Add((p, plan));
                 }
             CdName("YOUR OWN PARTS", ColL, y, ColW * 0.4f);
-            EvLine("OFF YOUR SHELF, FOR LABOUR ONLY  ·  THE CAR STAYS UNTIL IT IS DONE", 20, ColL + ColW * 0.4f, y, ColW * 0.6f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
+            EvLine("OFF YOUR SHELF, FOR LABOR ONLY  ·  THE CAR STAYS UNTIL IT IS DONE", 20, ColL + ColW * 0.4f, y, ColW * 0.6f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
             y -= 30f;
             if (fit.Count == 0)
             {
@@ -59,10 +59,10 @@ namespace PSXRacing.LifeSim
                 bool can = now.ok && elsewhere == null;
                 string does = !can && elsewhere == null && !string.IsNullOrEmpty(now.reason) ? now.reason.ToUpperInvariant()
                     : (plan.what ?? "") + "  ·  " + plan.days + (plan.days == 1 ? " DAY" : " DAYS");
-                JobCard("Btn_OWN_" + part.id, part.label, does, MenuKit.Money(plan.labour), ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h, can, () =>
+                JobCard("Btn_OWN_" + part.id, Shown.Of(part.label), does, MenuKit.Money(plan.labour), ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h, can, () =>
                 {
                     string err = Spares.Fit(S, car, part, true);
-                    Booked(err, part.label + " (spare) booked in");
+                    Booked(err, Shown.Of(part.label) + " (spare) booked in");
                 });
             }
         }
@@ -154,7 +154,7 @@ namespace PSXRacing.LifeSim
                     });
             }
             if (own > 0)   // off the player's own shelf, for labour only (v24)
-                Card("Btn_JOB_OWN_PART", "FIT YOUR OWN PART", own + (own == 1 ? " FITS, LABOUR ONLY" : " FIT, LABOUR ONLY"), -1, true, () => { serviceView = "spares"; Rebuild(); });
+                Card("Btn_JOB_OWN_PART", "FIT YOUR OWN PART", own + (own == 1 ? " FITS, LABOR ONLY" : " FIT, LABOR ONLY"), -1, true, () => { serviceView = "spares"; Rebuild(); });
 
             // The cooling system: PARTS, each one named thing. The price, not its condition (R0b); one just fitted says so.
             if (!tight) y -= 3f;

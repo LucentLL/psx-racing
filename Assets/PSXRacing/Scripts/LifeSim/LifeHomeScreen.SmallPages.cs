@@ -282,14 +282,14 @@ namespace PSXRacing.LifeSim
                 float pw = CdPillW(says), l = -w * 0.5f;
                 CdPill(b.transform, says, l + w - 10f, -(h - 26f) * 0.5f, takers > 0 ? StGoodBg : StNoneBg, 26f);
                 EvRound(b.transform, "Grade", l + 10f, -(h - 26f) * 0.5f, 8f, 26f, GradeInk(p.grade), 4f);
-                EvLine(p.label, 22, l + 28f, 0f, w - pw - 50f, h, Color.white, TextAnchor.MiddleLeft, true, b.transform);
+                EvLine(Shown.Of(p.label), 22, l + 28f, 0f, w - pw - 50f, h, Color.white, TextAnchor.MiddleLeft, true, b.transform);
             }
 
             // ---- the chosen one ----
             float ph = y - CdFloor;
             CdPanel("Spare", rx, y, rw, ph);
             float ty = y - 14f, tx = rx + 18f, tw = rw - 36f, bh = CdTight ? 52f : 60f;
-            EvLine(pick.label, 28, tx, ty, tw, 36f, Color.white);
+            EvLine(Shown.Of(pick.label), 28, tx, ty, tw, 36f, Color.white);
             ty -= 42f;
             string grade = Junkyard.GradeWord(pick.grade);
             float gw = CdPillW(grade);
@@ -328,7 +328,7 @@ namespace PSXRacing.LifeSim
                     int got = Spares.SellForScrap(S, pick);
                     LifeSimManager.Save();
                     Rebuild();
-                    Toast("scrapped " + pick.label.ToLowerInvariant() + " for " + MenuKit.Money(got));
+                    Toast("scrapped " + Shown.Of(pick.label).ToLowerInvariant() + " for " + MenuKit.Money(got));
                 }, null, 22);
         }
     }
