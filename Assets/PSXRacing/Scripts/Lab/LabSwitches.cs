@@ -1315,7 +1315,7 @@ namespace PSXRacing
             {
                 id = "deckrooms", group = LabGroup.World, name = "DECK INTERIORS", when = LabWhen.Now, pcOnly = true,
                 look = "Parking decks from the street: floors, columns, tube lights and parked cars behind the openings. OLD: a dark band.",
-                env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, def = () => false, apply = () => City.CityDeckLook.Push(),
+                env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
             });
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
