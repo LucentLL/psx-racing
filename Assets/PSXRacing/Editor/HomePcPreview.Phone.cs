@@ -89,6 +89,7 @@ namespace PSXRacing.EditorTools
                     case "symptom": case "system": return "power steering";
                     // ---- the other people ----
                     case "ad": case "rcar": case "mycar": return car;
+                    case "arcar": case "acar": return "an " + car;
                     case "rival": return PhoneTalk.Title(Blacklist.Rivals.OrderByDescending(r => r.alias.Length).First().alias);
                     case "road": case "clubroad": return Enumerable.Range(0, TrackCatalog.Count).Where(TrackCatalog.Offered).Select(Blacklist.VenueName).OrderByDescending(n => n.Length).First();
                     case "askclub": return PhoneTalk.Title(Clubs.All.OrderByDescending(c => c.name.Length).First().name);

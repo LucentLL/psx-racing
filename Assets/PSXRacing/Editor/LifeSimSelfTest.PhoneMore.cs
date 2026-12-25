@@ -22,8 +22,8 @@ namespace PSXRacing.EditorTools
             PtCareer(money);
             var s = ptS;
             while (LifeRules.WeekCol(s.day) != WorkSchedule.Mon) s.day++;
-            s.slotIndex = LifeRules.MorningSlot;
-            s.jobFrom = 0;
+            s.slotIndex = LifeRules.NoonSlot;
+            s.jobFrom = Duty.Ord(s.day, 0);
             s.dutyLog.Clear();
             s.laidOff = false;
             s.workedToday = false;
@@ -567,7 +567,7 @@ namespace PSXRacing.EditorTools
             var bad = new List<string>();
             int calls = 0, longest = 0, longestAsk = 0, longestNote = 0, under = 0;
             string longSaid = "", longAsk = "", longNote = "", longUnder = "";
-            var money = new HashSet<string> { "buyer.sell", "club.sign" };
+            var money = new HashSet<string> { "buyer.sell", "club.sign", "rival.out" };   // (giving up a series with a bet on it costs the bet)
             for (int g = 0; g < 220 && bad.Count < 8; g++)
             {
                 PtCareer(Random.Range(0, 4) == 0 ? Random.Range(60, 500) : Random.Range(500, 12000), Random.value < 0.5f ? new[] { "ball_joint" } : new string[0]);
@@ -587,7 +587,8 @@ namespace PSXRacing.EditorTools
                 Places.Learn(s, Relations.NightShiftId, "test");
                 if (s.streetRep > 30f) { s.blInvited = true; Blacklist.SeedBoard(s); }
                 if (Random.value < 0.5f) { CarMarket.ListForSale(s, ptCar); if (s.carAds.Count > 0) { s.carAds[0].offerAmount = Mathf.RoundToInt(s.carAds[0].askPrice * Random.Range(0.5f, 1.1f)); s.carAds[0].offerDay = s.day; } }
-                foreach (var c in Clubs.All) { float r = Random.value; if (r < 0.6f) Clubs.Invite(s, c, "test"); if (r < 0.35f && Clubs.JoinRefusal(s, c) == null) Clubs.Join(s, c); }
+                if (Random.value < 0.15f) s.cars.Remove(ptOther);
+                foreach (var c in Clubs.All) { float r = Random.value; if (Random.value < 0.5f) Places.Learn(s, "club:" + c.id, "test"); if (r < 0.6f) Clubs.Invite(s, c, "test"); if (r < 0.35f && Clubs.JoinRefusal(s, c) == null) Clubs.Join(s, c); }
                 foreach (var p in Places.OnPhone(s)) { Relations.Knock(s, p.id, 1); var st = Relations.Find(s, p.id); if (st != null) { st.points = Random.Range(-10, 11); st.good = Random.Range(0, 7); } }
                 for (int c = 0; c < 26 && bad.Count < 8; c++)
                 {
@@ -633,7 +634,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             Check(bad.Count == 0, calls + " calls at random to everybody: always a way on, six answers at most, every word filled", bad.Count == 0 ? "ok" : string.Join(" | ", bad.Take(6)));
-            var mine = PhoneTalk.Nodes.Select(x => x.id).Where(i => !i.StartsWith("shop.")).ToList();
+            var mine = PhoneTalk.Nodes.Select(x => x.id).Where(i => !i.StartsWith("shop.") && i != "boss.nojob" && i != "buyer.gone").ToList();   // (those two answer a number that is out of the list by then)
             var never = mine.Where(i => !nodes.Contains(i)).ToList();
             Check(never.Count == 0, "every moment of these calls was reached (" + mine.Count + ")", never.Count == 0 ? "all" : string.Join(" ", never));
             var keys = new HashSet<string>();

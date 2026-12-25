@@ -80,6 +80,16 @@ namespace PSXRacing.LifeSim
         // ---------------- small questions ----------------
 
         static string Say(Talk t, string line, string node) { t.say = line; return node; }
+        /// <summary>"a Skyline", "an Integra", "an RX-7", "a 240SX".</summary>
+        public static string An(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "a car";
+            string w = name.Split(' ', '-')[0];
+            bool spelled = w == w.ToUpperInvariant() && char.IsLetter(w[0]) && (w.Length <= 3 || w.IndexOfAny("0123456789".ToCharArray()) >= 0);
+            bool an = spelled ? "AEFHILMNORSX".IndexOf(w[0]) >= 0 : "AEIO".IndexOf(char.ToUpperInvariant(w[0])) >= 0 && !w.StartsWith("Eu", StringComparison.Ordinal) || w[0] == '8';
+            return (an ? "an " : "a ") + name;
+        }
+
         static bool Noted(Talk t, string key) => ShopTalk.FactDay(t.s, key) > 0;
         static bool NotedWithin(Talk t, string key, int days) { int d = ShopTalk.FactDay(t.s, key); return d > 0 && t.s.day - d < days; }
         static int GoodRun(LifeState s) => Relations.On && s.relations != null ? s.relations.goodRun : 0;
@@ -193,7 +203,7 @@ namespace PSXRacing.LifeSim
             return q.available ? q.price : Junkyard.RackKeepPrice(part);
         }
 
-        static string PartName(YardPart part) => part == null ? "part" : Shown.Of(part.label).ToLowerInvariant();
+        static string PartName(YardPart part) => part == null ? "part" : Shown.Of(part.label).ToLowerInvariant().Replace(" + ", " and ");
 
         /// <summary>What is on the racks that goes on the car he drives, the most useful first.</summary>
         static List<YardPart> Fits(LifeState s)
@@ -267,6 +277,7 @@ namespace PSXRacing.LifeSim
                 case "rrank": return riv != null ? Blacklist.RankOf(s, riv.alias).ToString() : "1";
                 case "myrank": return Blacklist.PlayerRank(s).ToString();
                 case "rcar": return CarWord(Blacklist.CarName(riv));
+                case "arcar": return An(CarWord(Blacklist.CarName(riv)));
                 case "rhp": { var spec = Blacklist.ResolveCar(riv); return spec != null ? spec.hp.ToString() : "enough"; }
                 case "road": return ch != null && ch.trackIndex >= 0 ? RoadName(ch.trackIndex) : "wherever you say";
                 case "deadline": return ch != null ? DaySay(s, ch.deadlineDay) : "";
@@ -587,6 +598,7 @@ namespace PSXRacing.LifeSim
             N(new TalkNode { id = "buyer.gone", line = t => "buyer.gone", answers = new[] { thanks } });
 
             // ------------------------------------------------ THE NAME ABOVE YOU
+            string Bet(Talk t) => t.s.blChallenge != null && t.s.blChallenge.bet > 0 ? "AND THE " + MenuKit.Money(t.s.blChallenge.bet) + " BET" : null;
             var rcar = new TalkAnswer { key = "rival.car", spare = 1, when = t => !Noted(t, "rcar:" + TheRival(t.s)?.alias), go = t => { ShopTalk.Note(t.s, "rcar:" + TheRival(t.s).alias); return Say(t, "rival.car", t.node); } };
             N(new TalkNode
             {
@@ -622,7 +634,7 @@ namespace PSXRacing.LifeSim
                         go = t => { t.s.blChallenge.bet = Blacklist.SideBet(t.s); return Say(t, "rival.bet.ok", t.node); },
                     },
                     rcar,
-                    new TalkAnswer { key = "rival.quit", go = t => "rival.sure" },
+                    new TalkAnswer { key = "rival.quit", under = Bet, go = t => "rival.sure" },
                     new TalkAnswer { key = "rival.there", go = t => null },
                 },
             });
@@ -648,7 +660,7 @@ namespace PSXRacing.LifeSim
                 id = "rival.sure", line = t => "rival.sure",
                 answers = new[]
                 {
-                    new TalkAnswer { key = "rival.out", go = t => { Blacklist.Decline(t.s); return Say(t, "rival.quit", "rival.bye"); } },
+                    new TalkAnswer { key = "rival.out", under = Bet, go = t => { Blacklist.Decline(t.s); return Say(t, "rival.quit", "rival.bye"); } },
                     new TalkAnswer { key = "rival.stay", go = t => "rival.live" },
                 },
             });

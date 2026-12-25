@@ -298,6 +298,7 @@ namespace PSXRacing.LifeSim
                 case "why": return t.why;
                 case "place": return Title(t.place.name);
                 case "car": return CarWord(t.car);
+                case "acar": return An(CarWord(t.car));
                 case "other": return CarWord(Other(t));
                 case "dealer": return Title(CarWhere.DealerName);
                 case "insurer": return Title(HomeCalls.InsurerName);

@@ -26,7 +26,7 @@ shop.what = The {car}. Got it. What's it need?
 shop.how = Fine. How's it getting here?
 shop.expect.drive = I'll keep a bay open. Leave the keys at the counter and I'll call you.
 shop.expect.truck = Good. As soon as it's off the hook I'll look at it and call you.
-shop.expected = I thought you were bringing me a {car}. I've got a bay sitting empty here.
+shop.expected = I thought you were bringing me {acar}. I've got a bay sitting empty here.
 shop.notcoming = No problem. I had a sandwich to finish anyway.
 dealer/shop.notcoming = Of course. We will be here when you need us.
 
@@ -91,7 +91,7 @@ shop.called.blank = It's {place}. You said do whatever it needs, so I did. Your 
 shop.called.blank.but = It's {place}. I got going on your {car}, but not on {dropped}: {dropwhy}. It's {bill}, ready {when}.
 shop.called.ready = It's {place}. Your {car} is done. {bill}, and it's parked out front.
 shop.called.ready.free = It's {place}. Your {car} is done, and there's nothing left to pay. It's parked out front.
-shop.called.orders = It's {place}. There's a {car} in my lot with your name on it. What do you want me to do with it?
+shop.called.orders = It's {place}. There's {acar} in my lot with your name on it. What do you want me to do with it?
 shop.called.more = It's {place}. I went over every bolt of your {car}. {find}
 
 # ---------------------------------------------------------------- NOBODY IS IN
@@ -240,7 +240,7 @@ rival.cooling = I just beat you. Call me {rematch}. Bring something faster.
 rival.nobody = (It rings and rings. There is nobody above you.)
 rival.called = About time. {road}. You've got until {deadline}. Bring a tow truck.
 rival.called.pick = I've heard about you. Fine, you name the road. It won't help.
-rival.car = A {rcar}. {rhp} horsepower. It looks best from behind, and you'll see a lot of that.
+rival.car = It's {arcar}. {rhp} horsepower. It looks best from behind, and you'll see a lot of that.
 rival.live = Race {leg} is {road}. Be there by {deadline}, or I win it sitting down.
 rival.pick = It's your road to name. You've got until {deadline}. I've got all day.
 rival.incoming = I want your spot. Best of three, by {deadline}. You name the first road, that's the rule.
@@ -317,13 +317,13 @@ ask.ins.through = Put me through to them.
 # ---------------------------------------------------------------- THE YARD
 yard.hello = {place}. I've got {parts} parts pulled today. Cash at the counter, no returns, no whining.
 yard.empty = {place}. Nothing pulled today. Come walk the rows and bring your own tools.
-yard.held = {place}. Yeah, your {part} is behind the counter. {partprice}, and I'm keeping it until {helduntil}.
+yard.held = {place}. Yeah, I've got your {part} behind the counter. {partprice}, until {helduntil}.
 yard.fits = For your {mycar}? Let me look. Yeah, these go right on.
 yard.shelf = Which shelf do you want me to look on?
 yard.which = Which one? It goes behind the counter with your name on it.
 yard.hold.ok = The {part}. Got it. {partprice}, cash, and I keep it until {helduntil}. Then it goes back on the shelf.
 yard.gone = Sold it while you were talking. Pick something else.
-yard.pull.ok = For the kid with the pizza? I pulled you a {part}, almost new. {partprice}, and it's here until {helduntil}.
+yard.pull.ok = For the kid with the pizza? I pulled you something good. {part}, almost new. {partprice}, here until {helduntil}.
 yard.longer.ok = One more day, because it's you. {helduntil}, and that's it.
 yard.drop.ok = Back on the shelf it goes. No harm done.
 
@@ -515,7 +515,7 @@ note.paper = The sellers pick up day and night. You pay at the house, not on the
 note.seller = {price} in the ad, {miles} miles. The ad runs until {until}.
 note.seller.pause = He took a second too long to say that.
 note.buyer = Your ad says {ask}.
-note.rival = {rival} drives a {rcar}.
+note.rival = {rival} drives {arcar}.
 note.rival.live = First to win two takes it. The winner gets {purse}.
 note.why = Not now: {why}.
 club.when = They meet {meet} at {where} and race {race}. The cars they take: {rule}.
