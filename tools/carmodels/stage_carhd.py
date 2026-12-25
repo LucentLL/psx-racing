@@ -34,7 +34,7 @@ EG = 'EG_Independent_Textured_v31/'   # cars-props-1217 r2: v31 (the v30 folder 
 S2K = 'S2000_HD_v17/'   # cars-props-1217 r2: the AP1 HD v17 (was Independent v12)
 M69 = 'Mustang_HD_v09/'   # cars-props-1217 r2: the first HD set of pony_fastback_69
 NSX = 'NSX_Yellow_HD_v41/'   # cars2-1221: v41 (was v31)
-TYPEX = 'TypeX_White_HD_v13/'
+TYPEX = 'TypeX_White_HD_v19/'   # fastback_96 (v13 before cars6-1224)
 # 2026-11-27 (cars-1127): S13 v07, Impreza 22B v12 (first HD set for rally_coupe_98), SN95 v10 (new).
 S13 = 'Silvia_S13_HD_v07/'
 IMP = 'Impreza_22B_HD_v12/'
@@ -61,8 +61,8 @@ ITR = 'Integra_HD_v23/'   # cars-props-1217 r2: v23 (was v20)
 FC = 'FC_1987_Bronze_HD_v06/'   # cars-1221: v06 (was v03); lamp map + mask at the folder root
 SC = 'Soarer_1998_HD_v13/'   # cars2-1222: v13 (was v03)
 GTO = 'GTO_HD_v11/'   # cars2-1222: gt_coupe_92, a new shell
-R33 = 'R33_HD_v05/'   # cars5-1223: gtr_97, a new shell
-S14 = 'S14_HD_v05/'   # cars5-1223: coupe_97, a new shell
+R33 = 'R33_HD_v10/'   # gtr_97 (v05 of cars5-1223, v10 of cars6-1224)
+S14 = 'S14_HD_v06/'   # coupe_97 (v05 of cars5-1223, v06 of cars6-1224)
 ACS = 'Accord_Sedan_Traffic_v11/Maps/'   # cars2-1221: the traffic sedan's first HD set
 MA70 = 'MA70_TurboA_HD_v06/'   # cars2-1221: v06 (maps byte-identical to v05's); lamp map + mask at the folder root
 CAM = 'Camaro67_SS350_HD_v04/'   # cars-props-1217 r2: v04 (the v02 folder is gone)
@@ -122,7 +122,7 @@ LAMPMAPS = {
     'roadster_99': S2K + 'S2000_AP1_lightmask_hd.png',
     'pony_fastback_69': M69 + 'Mustang69_lightmask_hd.png',
     'midship_coupe': NSX + 'NSX_lightmask_hd.png',
-    'fastback_96': TYPEX + 'Lighting/TypeX_LightMask_RGBA.png',
+    'fastback_96': TYPEX + 'TypeX_lightmask_hd.png',
     'coupe_88': S13 + 'Lighting/Silvia_S13_LightMask_RGBA.png',
     'rotary_coupe_87': FC + 'FC_lightmask_hd.png',
     'lux_coupe_97': SC + 'Lighting/Soarer_LightMask_RGB.png',
@@ -188,6 +188,7 @@ MATMASKS = {
     'gt_coupe_92': GTO + 'GTO_matmask_hd.png',
     'gtr_97': R33 + 'R33_matmask_hd.png',
     'coupe_97': S14 + 'S14_matmask_hd.png',
+    'fastback_96': TYPEX + 'TypeX_matmask_hd.png',
     'midship_coupe': NSX + 'NSX_matmask_hd.png',
     'flatsix_coupe': CTRB + 'ctr_blue_matmask_hd.png',
     'flatsix_coupe_87': CTRY + 'ctr_yellowbird_matmask_hd.png',

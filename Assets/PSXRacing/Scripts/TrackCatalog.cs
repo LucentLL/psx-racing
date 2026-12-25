@@ -1744,7 +1744,7 @@ namespace PSXRacing
                                  Edition.Name(Edition.Current) + ", index " + buildIndex + ")");
                 return false;
             }
-            UnityEngine.SceneManagement.SceneManager.LoadScene(buildIndex);
+            SceneGate.Load(buildIndex);   // (loadheights 12-24) a Charlotte scene behind its loading screen; any other at once, as before
             return true;
         }
 

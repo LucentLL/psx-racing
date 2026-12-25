@@ -251,6 +251,6 @@ namespace UnityEngine
         public MotionVectorGenerationMode motionVectorGenerationMode { get; set; }
         public Bounds localBounds { get; set; }
     }
-    public class MeshRenderer : Renderer { }
-    public class SkinnedMeshRenderer : Renderer { public Mesh sharedMesh { get; set; } public Transform[] bones { get; set; } = new Transform[0]; }
+    public class MeshRenderer : Renderer { uint simUser; public uint GetShaderUserValue() => simUser; public void SetShaderUserValue(uint v) => simUser = v; }
+    public class SkinnedMeshRenderer : Renderer { uint simUser; public uint GetShaderUserValue() => simUser; public void SetShaderUserValue(uint v) => simUser = v; public Mesh sharedMesh { get; set; } public Transform[] bones { get; set; } = new Transform[0]; }
 }

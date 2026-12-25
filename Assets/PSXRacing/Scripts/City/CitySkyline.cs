@@ -163,13 +163,18 @@ namespace PSXRacing.City
         public static CitySkyline Create(Transform parent, CityMap map, CityMeshes.Trims trims,
                                          System.Func<CityMeshes.Slot, Material> matFor)
         {
-            var outlines = new HashSet<int>();
-            var midOf = new List<bool>();
             var pickClock = System.Diagnostics.Stopwatch.StartNew();
-            var elems = Pick(map, out int towers, out int pack, out int mids, outlines, midOf);
+            var got = made; made = null;
+            if (got != null && (got.map != map || !ReferenceEquals(got.trims, trims) || got.sm.mesh == null)) { got.Drop(); got = null; }
+            if (got != null && CityHeights.Verifying) Compare(map, trims, got);
+            bool early = got != null;
+            if (got == null) { got = new Made(map, trims); if (got.elems.Count > 0) got.sm = CityMeshes.BuildSkyline(map, trims, got.elems); }
+            var outlines = got.outlines; var midOf = got.midOf; var elems = got.elems;
+            int towers = got.towers, pack = got.pack, mids = got.mids;
             if (elems.Count == 0) return null;
-            var sm = CityMeshes.BuildSkyline(map, trims, elems);
+            var sm = got.sm;
             if (sm == null) return null;
+            sm.mesh.hideFlags = HideFlags.None;
             // one source material per submesh: the facade atlas, the flat
             // roofs and (2026-11-01) the landmark crowns when the mesh has them
             int ns = sm.slots.Length;
@@ -240,8 +245,69 @@ namespace PSXRacing.City
             // the uptown night pass: the towers' aviation beacons and crown strips
             // (2026-11-11: on the skyline's DRAWN tops, with fixtures on the structure atlas's material)
             sk.beacons = CityBeacons.Create(go.transform, map, elems, sm.bounds, sm, matFor(CityMeshes.Slot.Structure));
-            Debug.Log($"[CitySkyline] {towers} towers + {mids} mid-rise ({n} buildings and parts), {sm.triangles} triangles, 2 materials x 3 draws, built in {pickClock.ElapsedMilliseconds} ms; {pack} pack towers among the tallest left to their tiles");
+            Debug.Log($"[CitySkyline] {towers} towers + {mids} mid-rise ({n} buildings and parts), {sm.triangles} triangles, 2 materials x 3 draws, built in {pickClock.ElapsedMilliseconds} ms{(early ? $" (its mesh before the scene: {got.ms:0} ms)" : "")}; {pack} pack towers among the tallest left to their tiles");
             return sk;
+        }
+
+        // ---- made before the scene (skyline 12-24) ----
+        /// <summary>What <see cref="Create"/> draws, before it has materials and a place in a scene: which buildings, and
+        /// their one mesh.</summary>
+        sealed class Made
+        {
+            public readonly CityMap map; public readonly CityMeshes.Trims trims;
+            public readonly HashSet<int> outlines = new HashSet<int>(); public readonly List<bool> midOf = new List<bool>();
+            public readonly List<int> elems; public readonly int towers, pack, mids;
+            public CityMeshes.SkylineMesh sm; public double ms;
+            public Made(CityMap map, CityMeshes.Trims trims) { this.map = map; this.trims = trims; elems = Pick(map, out towers, out pack, out mids, outlines, midOf); }
+            public void Drop() { if (sm != null && sm.mesh != null) Kill(sm.mesh); sm = null; }
+        }
+        static Made made;
+        /// <summary>PSX_SKYLINE_EARLY=0: the skyline's mesh is made inside the scene's first frame, as before.</summary>
+        public static readonly bool EarlyOn = System.Environment.GetEnvironmentVariable("PSX_SKYLINE_EARLY") != "0";
+
+        /// <summary>(skyline 12-24) The skyline's mesh made behind the loading screen, a part at a time, for the world that
+        /// stands up next on this map and these trims. Nothing made (switched off, disturbed, another map): <see cref="Create"/>
+        /// makes it itself, as before.</summary>
+        public static System.Collections.IEnumerator PrepareSteps(CityMap map, CityMeshes.Trims trims)
+        {
+            if (made != null) { made.Drop(); made = null; }
+            if (!EarlyOn || map == null || trims == null) yield break;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var m = new Made(map, trims);
+            if (m.elems.Count == 0) yield break;
+            var sm = new CityMeshes.SkylineMesh[1];
+            var parts = CityMeshes.BuildSkylineSteps(map, trims, m.elems, sm);
+            while (parts.MoveNext()) { clock.Stop(); yield return null; clock.Start(); }
+            if (sm[0] == null) yield break;
+            m.sm = sm[0]; m.ms = clock.Elapsed.TotalMilliseconds;
+            m.sm.mesh.hideFlags = HideFlags.DontUnloadUnusedAsset;   // (no scene holds it yet)
+            made = m;
+        }
+        /// <summary>The buildings the mesh made ahead draws (null: none was made); CityFar's windows leave them out.</summary>
+        public static HashSet<int> MadeOutlines => made != null ? made.outlines : null;
+
+        /// <summary>PSX_ROADHEIGHTS=verify: the mesh made before the scene against the one made here, value by value.</summary>
+        static void Compare(CityMap map, CityMeshes.Trims trims, Made a)
+        {
+            var b = new Made(map, trims);
+            if (b.elems.Count > 0) b.sm = CityMeshes.BuildSkyline(map, trims, b.elems);
+            bool pick = Hash(a.elems) == Hash(b.elems) && Hash(new List<bool>(a.midOf)) == Hash(new List<bool>(b.midOf)) && a.outlines.SetEquals(b.outlines) && a.towers == b.towers && a.pack == b.pack && a.mids == b.mids;
+            ulong ha = Hash(a.sm), hb = Hash(b.sm);
+            string l = $"[CitySkyline] verify: made before the scene {ha:x16}, made in the scene {hb:x16} ({a.sm.mesh.vertexCount} corners, {a.sm.triangles} triangles, {a.elems.Count} buildings and parts)";
+            if (pick && ha == hb) Debug.Log(l + ": EQUAL"); else Debug.LogError(l + ": DIFFERENT" + (pick ? "" : " (not the same buildings)"));
+            b.Drop();
+        }
+        static ulong Hash<T>(IEnumerable<T> a) { ulong h = 14695981039346656037UL; foreach (var x in a) h = (h ^ (uint)x.GetHashCode()) * 1099511628211UL; return h; }
+        /// <summary>Everything a skyline mesh holds: corners, normals, colours, the three texture channels, the triangles, each
+        /// building's ranges and bounds.</summary>
+        public static ulong Hash(CityMeshes.SkylineMesh s)
+        {
+            if (s == null || s.mesh == null) return 0;
+            ulong h = 14695981039346656037UL; void Mix(ulong x) { h = (h ^ x) * 1099511628211UL; }
+            Mix(Hash(s.mesh.vertices)); Mix(Hash(s.mesh.normals)); Mix(Hash(s.mesh.colors32));
+            var uv = new List<Vector4>(); for (int c = 0; c < 3; c++) { s.mesh.GetUVs(c, uv); Mix(Hash(uv)); }
+            foreach (var x in s.indices) Mix(Hash(x)); foreach (var x in s.ranges) Mix(Hash(x)); Mix(Hash(s.bounds)); Mix(Hash(s.slots));
+            return h;
         }
 
         /// <summary>The tallest <see cref="Towers"/> buildings within

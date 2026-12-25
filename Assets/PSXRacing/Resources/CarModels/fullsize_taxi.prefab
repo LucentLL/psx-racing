@@ -52,9 +52,10 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 45d7e644aba26dd4ea607333533e0b49, type: 2}
   skinNames:
   - fullsize_taxi_512x256
+  farMesh: {fileID: -2432090755550338912, guid: 67adb5776a57d514c98da4d901b2fe37, type: 3}
   wheelMaterial: {fileID: 0}
   skinColors:
-  - {r: 0.73612577, g: 0.55494267, b: 0.12891354, a: 1}
+  - {r: 0.73714507, g: 0.55566823, b: 0.1289481, a: 1}
   bodyYaw: 180
   bodyYOffset: -0.024079999
   bodyZOffset: 0

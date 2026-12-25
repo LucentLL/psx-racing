@@ -50,11 +50,27 @@ MonoBehaviour:
   wheelMesh: {fileID: 4300000, guid: 7318819ebdebc3d43b89ffc98188ca39, type: 2}
   skinMaterials:
   - {fileID: 2100000, guid: b0ee7368075cec94a8716c8a1f0948ca, type: 2}
+  - {fileID: 2100000, guid: 047174567e15005448a1858d2b48f83e, type: 2}
+  - {fileID: 2100000, guid: 1a708c31f8cdfaf468dd0b849148186f, type: 2}
+  - {fileID: 2100000, guid: 68d7464d6db454d4ba60ff103ad1c95e, type: 2}
+  - {fileID: 2100000, guid: 204ef0cc27dac2e4a9d1b4bdffb18b4a, type: 2}
+  - {fileID: 2100000, guid: 362413231ab0d2342b1f549c6f89a424, type: 2}
   skinNames:
   - fullsize_01_512x256
+  - fullsize_01_blue_512x256
+  - fullsize_01_charcoal_512x256
+  - fullsize_01_cream_512x256
+  - fullsize_01_dark_red_512x256
+  - fullsize_01_green_512x256
+  farMesh: {fileID: -2432090755550338912, guid: 2a986c4c24b4ab7479c8fa9ccfdb94f2, type: 3}
   wheelMaterial: {fileID: 0}
   skinColors:
-  - {r: 0.52107364, g: 0.55807406, b: 0.58889395, a: 1}
+  - {r: 0.6431373, g: 0.7058824, b: 0.75686276, a: 1}
+  - {r: 0.18039216, g: 0.25490198, b: 0.3647059, a: 1}
+  - {r: 0.18431373, g: 0.2, b: 0.22745098, a: 1}
+  - {r: 0.85882354, g: 0.8352941, b: 0.76862746, a: 1}
+  - {r: 0.47843137, g: 0.19215687, b: 0.23921569, a: 1}
+  - {r: 0.15294118, g: 0.31764707, b: 0.29803923, a: 1}
   bodyYaw: 180
   bodyYOffset: -0.024079999
   bodyZOffset: 0
@@ -70,9 +86,9 @@ MonoBehaviour:
   cowlY: 1.0102844
   noseZ: 2.545
   roofY: 1.4978988
-  headLamp: {x: 0.651962, y: 0.70287204, z: 2.3585463}
-  headLampNormal: {x: 0.24915722, y: 0.26293743, z: 0.93208617}
-  headLampSize: {x: 0.37212878, y: 0.13043797}
+  headLamp: {x: 0.6071129, y: 0.698739, z: 2.3714075}
+  headLampNormal: {x: 0.24260788, y: 0.094272755, z: 0.9655331}
+  headLampSize: {x: 0.42369163, y: 0.17222378}
   tailLamp: {x: 0.76341546, y: 0.8267342, z: -2.5534625}
   tailLampNormal: {x: 0.64177465, y: 0.31551605, z: -0.6989814}
   tailLampSize: {x: 0.20902044, y: 0.19190237}

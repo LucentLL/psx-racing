@@ -241,6 +241,10 @@ namespace PSXRacing.EditorTools
             d.displayName = model.name;
             d.bodyMesh = bodyMesh;
             d.lampsUpMesh = lampsUpMesh;
+            // THE FAR LEVEL of a traffic model (export_models.mjs `far`), in the body's own frame and scale.
+            var farSrc = AssetDatabase.LoadAssetAtPath<GameObject>(dir + "/" + model.key + "_far.obj");
+            d.farMesh = farSrc != null ? farSrc.GetComponentInChildren<MeshFilter>()?.sharedMesh : null;
+            if (d.farMesh != null) log.Add($"{model.key,-13} far level: {d.farMesh.triangles.Length / 3} tris, ends off the body's by {Mathf.Abs(d.farMesh.bounds.size.z - bodyMesh.bounds.size.z) * 1000f:0.0} mm");
             if (lampsUpMesh != null)
             {
                 // The two bodies must coincide: same box to the millimetre
@@ -760,6 +764,12 @@ namespace PSXRacing.EditorTools
             { "sedan_98_blue_512x256", new Color32(24, 44, 104, 255) },
             { "sedan_98_dark_red_512x256", new Color32(104, 14, 26, 255) },
             { "sedan_98_green_512x256", new Color32(20, 58, 40, 255) },
+            { "fullsize_01_512x256", new Color32(164, 180, 193, 255) },
+            { "fullsize_01_blue_512x256", new Color32(46, 65, 93, 255) },
+            { "fullsize_01_charcoal_512x256", new Color32(47, 51, 58, 255) },
+            { "fullsize_01_cream_512x256", new Color32(219, 213, 196, 255) },
+            { "fullsize_01_dark_red_512x256", new Color32(122, 49, 61, 255) },
+            { "fullsize_01_green_512x256", new Color32(39, 81, 76, 255) },
         };
 
         static void BakeSkins(CarModelDef d, string texDir, string key, Shader shader)

@@ -18,7 +18,7 @@ LIVERIES = {
         'gt_coupe_92_white_512x256': (226, 227, 223),
     }),
     # cars5-1223: his 1997 twin-turbo coupe on ten rows (eight R33, two NISMO cars), most of which would be the same silver car
-    'gtr_97': ('gtr_97_silver_512x256', 'R33_HD_v05/R33_matmask_hd.png', {
+    'gtr_97': ('gtr_97_silver_512x256', 'R33_HD_v10/R33_matmask_hd.png', {
         'gtr_97_black_512x256': (17, 18, 20),
         'gtr_97_blue_512x256': (24, 50, 124),
         'gtr_97_purple_512x256': (44, 30, 70),
@@ -27,7 +27,7 @@ LIVERIES = {
         'gtr_97_yellow_512x256': (228, 176, 20),
     }),
     # cars5-1223, 12-24: his 1997 coupe of the later S14 series on the five rows of that body
-    'coupe_97': ('coupe_97_red_512x256', 'S14_HD_v05/S14_matmask_hd.png', {
+    'coupe_97': ('coupe_97_red_512x256', 'S14_HD_v06/S14_matmask_hd.png', {
         'coupe_97_black_512x256': (17, 18, 20),
         'coupe_97_blue_512x256': (34, 66, 132),
         'coupe_97_green_512x256': (34, 92, 52),
@@ -47,6 +47,15 @@ OWN = {
         'sedan_98_blue_512x256': (24, 44, 104),
         'sedan_98_dark_red_512x256': (104, 14, 26),
         'sedan_98_green_512x256': (20, 58, 40),
+    }),
+    # 12-24 (cars6-1224): his full-size saloon stands in for three bodies of the bought pack, seven or more on a road at once, all
+    # of them the one silver blue. The five other paints his own delivery offers (Crown_Victoria_Traffic_v11/README.md).
+    'crown_victoria': ('fullsize_01_512x256', {
+        'fullsize_01_blue_512x256': (46, 65, 93),
+        'fullsize_01_charcoal_512x256': (47, 51, 58),
+        'fullsize_01_cream_512x256': (219, 213, 196),
+        'fullsize_01_dark_red_512x256': (122, 49, 61),
+        'fullsize_01_green_512x256': (39, 81, 76),
     }),
 }
 SPREAD, HUE = 52, .06
