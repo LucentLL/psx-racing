@@ -98,7 +98,7 @@ namespace PSXRacing
         /// and clouds actively bubbling. It is rare to see on real clouds, and much slower/subtler." A heap drifts as one
         /// piece and changes over a quarter of an hour (PSXVolClouds.cginc VOL_CALM says what boiled). PSX_CLOUDCALM=0 / 1.
         /// </summary>
-        public const bool CalmDefault = false;   // until its game pictures are seen
+        public const bool CalmDefault = true;   // seen in the game 12-25
         public static bool Calm { get => calm; set { if (calm == value) return; calm = value; PushCalm(); PushFine(); reset = true; } }
         static bool calm = System.Environment.GetEnvironmentVariable("PSX_CLOUDCALM") is string c && c.Length > 0 ? c == "1" : CalmDefault;
         /// <summary>How fast a calm cloud climbs through its noise (m/s).</summary>
@@ -147,7 +147,7 @@ namespace PSXRacing
         /// the owner's photographs are white nearly all over, gray at the base only, and fray out into the blue
         /// (PSXVolClouds.cginc _PSXVolWhite has the numbers). PSX_CLOUDWHITE=0 / 1.
         /// </summary>
-        public const bool WhiteDefault = false;   // until its game pictures are seen
+        public const bool WhiteDefault = true;   // seen in the game 12-25
         public static bool White { get => white; set { if (white == value) return; white = value; PushCalm(); PushFine(); reset = true; } }
         static bool white = System.Environment.GetEnvironmentVariable("PSX_CLOUDWHITE") is string v && v.Length > 0 ? v == "1" : WhiteDefault;
         static readonly int idWhite = Shader.PropertyToID("_PSXVolWhite");
