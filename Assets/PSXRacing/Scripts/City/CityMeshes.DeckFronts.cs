@@ -28,7 +28,7 @@ namespace PSXRacing.City
     {
         /// <summary>PSX_CITY_DECKKIT: "1" on, "0" off, unset <see cref="DeckKitDefault"/>. The bake and the player must agree
         /// (CityTileCache.Settings), so the build that ships it turns the default on.</summary>
-        const bool DeckKitDefault = false;
+        const bool DeckKitDefault = true;
         static bool DfEnv(string k, bool def) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? def : v == "1"; }
         public static bool DeckKitOn = DfEnv("PSX_CITY_DECKKIT", DeckKitDefault);
         /// <summary>For comparing only: "0" leaves the decks outside the freeway loop as they were.</summary>
