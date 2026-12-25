@@ -31,13 +31,13 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>How wide a menu row's text stands (MenuKit.Font, Small, bold), in the panel's units.</summary>
-        static float MenuWidth(string s)
+        static float MenuWidth(string s, int size = LifeSim.MenuKit.Small)
         {
             if (string.IsNullOrEmpty(s)) return 0f;
             var f = LifeSim.MenuKit.Font;
-            f.RequestCharactersInTexture(s, LifeSim.MenuKit.Small, FontStyle.Bold);
+            f.RequestCharactersInTexture(s, size, FontStyle.Bold);
             float w = 0f;
-            foreach (char c in s) if (f.GetCharacterInfo(c, out var ci, LifeSim.MenuKit.Small, FontStyle.Bold)) w += ci.advance;
+            foreach (char c in s) if (f.GetCharacterInfo(c, out var ci, size, FontStyle.Bold)) w += ci.advance;
             return w;
         }
 
@@ -47,6 +47,8 @@ namespace PSXRacing.EditorTools
             string prefixWas = LabSwitches.KeyPrefix;
             const string Scratch = "psx.lab.selftest.";
             LabSwitches.KeyPrefix = Scratch;
+            // as the game starts, where this comes before Boot (no start-up method runs in edit mode)
+            DeckRoomsStart.Set();
             LabSwitches.Boot(true);
             var rows = LabSwitches.Rows();
             var snap = rows.ToDictionary(r => r.id, r => LabSwitches.MemberValues(r));

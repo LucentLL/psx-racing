@@ -130,7 +130,39 @@ namespace PSXRacing.EditorTools
         /// RHD - CockpitArmsShots.SelfTest, which the arms' shot job runs too.</summary>
         static void TestCockpitArms() => CockpitArmsShots.SelfTest(Check);
 
+        /// <summary>PSX_SELFTEST_FIRST=TestTracks,TestEditions: these groups run before the rest of the suite (a run in a
+        /// short slot, cut off, still tells what it was made for). Every group runs once either way; PSX_SELFTEST_REST=0
+        /// leaves the rest out, and the log says so.</summary>
+        static HashSet<string> firstOnly, ran;
+        static int guardDepth;
+        static readonly List<string> slow = new List<string>();
+
         static void RunAll()
+        {
+            ran = new HashSet<string>();
+            slow.Clear();
+            string first = System.Environment.GetEnvironmentVariable("PSX_SELFTEST_FIRST");
+            if (!string.IsNullOrEmpty(first))
+            {
+                firstOnly = new HashSet<string>(first.Split(','));
+                try { RunGroups(); }
+                finally { firstOnly = null; }
+                foreach (string g in first.Split(',')) if (!ran.Contains(g)) { failures++; Line("  FAIL PSX_SELFTEST_FIRST names no group of the suite: " + g); }
+                Line("--- the groups asked for first are done, " + failures + " failures so far");
+            }
+            if (System.Environment.GetEnvironmentVariable("PSX_SELFTEST_REST") != "0") RunGroups();
+            else Line("    (PSX_SELFTEST_REST=0: the rest of the suite was NOT run)");
+            ran = null;
+
+            Line("    (the slowest groups: " + string.Join(", ", slow) + ")");
+            Line(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (" + failures + ")");
+            Debug.Log(log.ToString());
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_log.txt"),
+                log.ToString());
+        }
+
+        static void RunGroups()
         {
 
             // EACH ONE IN ITS OWN NET.
@@ -196,6 +228,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestShops), () => { HomeMenu.On = true; try { TestShops(); } finally { HomeMenu.On = false; } });   // the shops (v32): LifeSimSelfTest.Shops.cs
             Guard(nameof(TestRelations), () => { HomeMenu.On = true; try { TestRelations(); } finally { HomeMenu.On = false; } });   // round RELATIONS: LifeSimSelfTest.Relations.cs
             Guard(nameof(TestMenuOpen), () => { HomeMenu.On = true; try { TestMenuOpen(); } finally { HomeMenu.On = false; } });   // round MENU-OPEN: LifeSimSelfTest.MenuOpen.cs
+            Guard(nameof(TestPhoneTalk), () => { HomeMenu.On = true; try { TestPhoneTalk(); } finally { HomeMenu.On = false; } });   // the phone as conversations (v36): LifeSimSelfTest.PhoneTalk.cs
             Guard(nameof(TestPcModel), TestPcModel);   // round PCMODEL-1215, the computer on the modelled PC: LifeSimSelfTest.PcModel.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs
             Guard(nameof(TestCamcorderHands), TestCamcorderHands);   // replayfx: LifeSimSelfTest.ReplayFx.cs
@@ -230,6 +263,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestGridStaging), TestGridStaging);
             Guard(nameof(TestHomeLot), TestHomeLot);
             Guard(nameof(TestMenuNavigation), TestMenuNavigation);
+            Guard(nameof(TestSettingsPages), TestSettingsPages);   // every settings and LAB row reachable, nothing scrolls: LifeSimSelfTest.SettingsPages.cs
             Guard(nameof(TestSleepBlocks), TestSleepBlocks);
             Guard(nameof(TestSenseOfSpeed), TestSenseOfSpeed);
             Guard(nameof(TestNightLook), TestNightLook);
@@ -248,20 +282,17 @@ namespace PSXRacing.EditorTools
             // them should inherit what that leaves behind.
             HomeMenu.On = homeMenuWas;
             RunLeaksR0bTests();
-            RunBenchTests();   // HIDDEN-1222: the bench never tells whether a check passed: LifeSimSelfTest.Bench.cs
-
-            Line(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (" + failures + ")");
-            Debug.Log(log.ToString());
-            System.IO.File.WriteAllText(
-                System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_log.txt"),
-                log.ToString());
+            if (firstOnly == null) RunBenchTests();   // it ends on the career save: last, once (PSX_BENCH_ONLY picks among its parts). HIDDEN-1222: the bench never tells whether a check passed: LifeSimSelfTest.Bench.cs
         }
 
         /// <summary>Run one test; turn anything it throws into a named failure
         /// rather than into the loss of the entire run.</summary>
         static void Guard(string name, System.Action test)
         {
+            bool top = guardDepth == 0 && ran != null;   // a group inside a group goes with it
+            if (top && (firstOnly != null && !firstOnly.Contains(name) || !ran.Add(name))) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            guardDepth++;
             try { test(); }
             catch (System.Exception e)
             {
@@ -270,6 +301,8 @@ namespace PSXRacing.EditorTools
                 foreach (var l in (e.StackTrace ?? "").Split('\n'))
                     if (l.Contains("LifeSimSelfTest")) Line("         " + l.Trim());
             }
+            finally { guardDepth--; }
+            if (top && clock.Elapsed.TotalSeconds >= 20) slow.Add(name + " " + clock.Elapsed.TotalSeconds.ToString("0") + " s");
             // A run that is cut off (the machine is wanted) keeps what it had.
             try
             {
@@ -1380,10 +1413,7 @@ namespace PSXRacing.EditorTools
                   driveOpts.Any(o => o.name == "CREDITS" && o.tab == SettingsTab.System) &&
                   !mainOpts.Any(o => o.name == "CAMERA"),
                   "a drive adds CAMERA, DEBUG INFO, DEBUG BENCH and CREDITS; the front end has no camera row");
-            int tallest = 0;
-            for (int ti = 0; ti < SettingsCatalog.TabNames.Length; ti++)
-                tallest = Mathf.Max(tallest, driveOpts.Count(o => (int)o.tab == ti));
-            Check(tallest <= 6, "no page holds more than six rows (the phone's 560-unit column)", tallest);
+            // (how many rows a screen shows, and that all of them come up: TestSettingsPages)
 
             // ================= CITY =================
             Edition.Simulate(EditionKind.City);
@@ -5769,7 +5799,7 @@ namespace PSXRacing.EditorTools
                 return;
             }
             foreach (var l in log.ToString().Split('\n'))
-                if (l.Contains("FAIL") || l.Contains("MISSING")) Line("    " + l.TrimEnd());
+                if (l.Contains("FAIL") || l.Contains("MISSING") || l.Contains(FoliageAudit.KindsMark)) Line("    " + l.TrimEnd());
             Check(problems == 0,
                   "every tree is a model clear of the road and of walls, or two crossing cards drawn from both sides; on a trunk, with no collider across its crown",
                   problems + " problem row(s)");
@@ -12231,6 +12261,7 @@ namespace PSXRacing.EditorTools
                 Check(Shader.Find("PSX/Cabin") != null && Shader.Find("PSX/CabinGauge") != null && Shader.Find("PSX/CabinGlass") != null
                       && CockpitModel.Mat("vinyl") != null && CockpitModel.Mat("solid") != null,
                       "cockpit v08: PSX/Cabin, PSX/CabinGauge and PSX/CabinGlass exist and the shared materials build", null);
+                GaugeLookChecks();
                 {
                     // The windscreen's reflection rides its own renderer and
                     // shader: with it off (a phone, or REFLECTIONS off) that
@@ -15125,7 +15156,36 @@ namespace PSXRacing.EditorTools
         {
             const int radius = 108;
             const float redFrac = 0.8f;
-            var tex = GaugeCluster.BakeTachFaceForCheck(radius, redFrac);
+            GaugeRedBandsOf(GaugeCluster.BakeTachFaceForCheck(radius, redFrac), redFrac);
+            Line("    the same rules on the new dials' print (GaugeLook):");
+            GaugeRedBandsOf(GaugeCluster.NewTachFaceForCheck(radius, redFrac), redFrac);
+        }
+
+        /// <summary>The new gauges (GaugeLook, 2026-12-24): their shaders are there, every character they print is drawn, no
+        /// warning lamp stands on another, every gear is its own figure on the LCD, and the print is there and only at its
+        /// place: the redline starts at the redline.</summary>
+        static void GaugeLookChecks()
+        {
+            Check(Shader.Find("PSX/CabinGauge2") != null && Shader.Find("PSX/HudGauge") != null, "new gauges: PSX/CabinGauge2 and PSX/HudGauge exist", null);
+            string lost = "";
+            foreach (var s in new[] { "0123456789", "x1000 r/min", "x1000", "MPH", "km/h", "KM/H", SpeedUnits.Label, "CHEF", "MT", "AT", "ABS" })
+                if (!GaugeLook.Has(s)) lost += " " + s;
+            Check(lost.Length == 0, "new gauges: every character on a face is drawn", lost);
+            float a = GaugeLook.LampsClear(GaugeLook.CabinLamp, GaugeLook.CabinLampSize), b = GaugeLook.LampsClear(GaugeLook.PlateLamp, GaugeLook.PlateLampSize);
+            Check(a > 0f && b > 0f, "new gauges: no warning lamp stands on another", "cockpit " + a.ToString("0.000") + ", over the road " + b.ToString("0.000"));
+            var seen = new System.Collections.Generic.HashSet<float>();
+            for (int g = -1; g <= 6; g++) seen.Add(GaugeLook.GearBits(g));
+            Check(seen.Count == 8 && !seen.Contains(0f), "new gauges: R, N and 1 to 6 are eight different figures on the LCD", seen.Count);
+            var ink = new GaugeLook.FaceInk(256);
+            GaugeLook.Tach(ink, 9000f, 7000f / 9000f, false);
+            int Red(float deg) { float q = deg * Mathf.Deg2Rad, r = 0.462f * 0.962f; return ink.Pixels[(int)((0.5f + Mathf.Cos(q) * r) * 256) * 256 + (int)((0.5f + Mathf.Sin(q) * r) * 256)].g; }
+            float at = Mathf.Lerp(GaugeLook.From, GaugeLook.To, 7f / 9f);
+            Check(Red(at + 3f) > 200 && Red(GaugeLook.To - 3f) > 200 && Red(at - 4f) == 0 && Red(0f) == 0, "new gauges: the cockpit's red band starts at the redline and ends with the scale",
+                  Red(at - 4f) + " " + Red(at + 3f) + " " + Red(GaugeLook.To - 3f));
+        }
+
+        static void GaugeRedBandsOf(Texture2D tex, float redFrac)
+        {
             try
             {
                 int size = tex.width;

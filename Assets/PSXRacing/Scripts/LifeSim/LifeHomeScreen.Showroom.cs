@@ -96,7 +96,7 @@ namespace PSXRacing.LifeSim
             var place = CarWhere.PlaceOf(S, car);
             bool driving = car.id == S.activeCar;
             string tag = CarWhere.Label(place) + (away
-                ? "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                ? AwayWords(car)
                 : driving ? "  ·  YOU ARE DRIVING THIS ONE"
                 : car.noWheels ? "  ·  NO WHEELS ON IT" : "  ·  READY TO DRIVE");
             Color tagColor = away || car.noWheels ? MenuKit.Bad : driving ? MenuKit.Good : PlaceColor(place);

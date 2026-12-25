@@ -182,7 +182,7 @@ namespace PSXRacing.OnFoot
             if (streetHook != null)
             {
                 streetHook.title = "THE STREET";
-                streetHook.detail = "Your own car is at the kerb.";
+                streetHook.detail = "Your own car is at the curb.";
                 streetHook.action = "DRIVE OFF";
                 streetHook.verb = "DRIVE";
             }

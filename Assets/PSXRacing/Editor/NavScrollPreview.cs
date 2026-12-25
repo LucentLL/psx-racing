@@ -279,6 +279,14 @@ namespace PSXRacing.EditorTools
         // ---------------- the settings menu ----------------
         internal static void SettingsProbe(Transform host, string where, float scrollTo, bool padWalk)
         {
+            if (SettingsPaging.On)
+            {
+                // The list turns by page (12-24): to its last one for the picture; TestSettingsPages walks it.
+                var panel = host.GetComponentInChildren<SettingsPanel>();
+                while (panel != null && panel.TurnPage(1, SettingsPanel.PageCursor.Last)) { }
+                if (ReportControlOverlap(host, where) > 0) Fail(where + " a control or text over a control");
+                return;
+            }
             ScrollRect scroll = null;
             foreach (var s in host.GetComponentsInChildren<ScrollRect>(false)) { scroll = s; break; }
             if (scroll == null) { Fail(where + " the settings rows have no scroll list"); return; }

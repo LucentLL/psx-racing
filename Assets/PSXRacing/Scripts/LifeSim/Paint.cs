@@ -187,9 +187,8 @@ namespace PSXRacing.LifeSim
 
             // A club PAINT perk (Clubs.Perks) on a car that club takes.
             int price = Clubs.PaintPrice(s, car, Cost(car));
-            if (s.money < price) return "need " + MenuKit.Money(price);
-
-            s.money -= price;
+            string unpaid = ShopTalk.Pay(s, car, CarWhere.VenuePaint, price, "REPAINT");   // v36
+            if (unpaid != null) return unpaid;
             // Same sweep BuyService does on the paint lane, and with the same
             // two exemptions: an upgrade build and a salvage part are things
             // the player has already paid for, not appointments to cancel.
@@ -199,7 +198,7 @@ namespace PSXRacing.LifeSim
             {
                 carId = car.id,
                 faultId = "",
-                label = "RESPRAY — " + LabelOf(def, skin),
+                label = "REPAINT — " + LabelOf(def, skin),
                 stat = "paint",
                 add = 0,
                 readyDay = s.day + ResprayDays,
@@ -208,7 +207,7 @@ namespace PSXRacing.LifeSim
                 paintSkin = def.skinNames != null && skin < def.skinNames.Length
                     ? def.skinNames[skin] : "",
             });
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked a respray, " +
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked a repaint, " +
                               LabelOf(def, skin).ToLowerInvariant() + " — " +
                               MenuKit.Money(price));
             LifeRules.DropOff(s, car, CarWhere.VenuePaint);

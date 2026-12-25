@@ -41,6 +41,15 @@ namespace PSXRacing
         public Texture2D[] street;
         /// <summary>Its picture: degrees across, the foot and the top over the horizon.</summary>
         public Vector3 streetSpan = new Vector3(180f, -14f, 22f);
+        /// <summary>Degrees the street is turned, so that its best stretch stands in the door; past its ends it comes back mirrored.</summary>
+        public float streetTurn = 0f;
+        /// <summary>Where the middle of the street stands, in turns.</summary>
+        public float StreetMiddle => Mathf.Atan2(-winN.x, -winN.z) / (2f * Mathf.PI) + 0.5f + streetTurn / 360f;
+        /// <summary>The lamps outside the door (place in the room, .w how strong), out by day; their colour; the colour of the ground they light
+        /// (the lot's) and its height in .a. None: a room without an outside. PSXRoomOut.cginc.</summary>
+        public Vector4[] outLamps;
+        public Color outLampCol = new Color(1f, 0.81f, 0.56f), outGround = new Color(0.115f, 0.115f, 0.12f, 0f);
+        public float outGroundY = -0.02f;
         /// <summary>Mixes the two panoramas (held here so a build has it: nothing else names it).</summary>
         public Shader panoShader;
         public float ceiling = 4f;
@@ -59,7 +68,7 @@ namespace PSXRacing
         public static EnvRoom Load(string name, Transform parent, int layer = 0)
         {
             if (!On || string.IsNullOrEmpty(name)) return null;
-            var p = Resources.Load<GameObject>("EnvRooms/" + name);
+            var p = PSXTexDecode.LoadPrefab("EnvRooms/" + name);
             if (p == null) return null;
             var go = Instantiate(p, parent, false);
             go.name = "Room " + name;
@@ -67,7 +76,7 @@ namespace PSXRacing
         }
 
         /// <summary>Did this build get the rooms (the LAB row says so)?</summary>
-        public static bool InBuild => Resources.Load<GameObject>("EnvRooms/Showroom") != null || Resources.Load<GameObject>("EnvRooms/Service") != null;
+        public static bool InBuild => PSXTexDecode.LoadPrefab("EnvRooms/Showroom") != null || PSXTexDecode.LoadPrefab("EnvRooms/Service") != null;
 
         // ------------------------------------------------------------------
         //  The hour
@@ -97,7 +106,7 @@ namespace PSXRacing
         Material panoMat, skyMat;
         int panoKey = -1;
         Hour now;
-        float exposure = 1f;
+        float exposure = 1f, outGlow;
 
         public Texture Pano => pano;
         public Color CarKey => carKey; public Color CarSide => carSide; public Color CarUp => carUp; public Vector3 CarDir => carDir;
@@ -124,6 +133,8 @@ namespace PSXRacing
             day = s * exposure;
             lamp = Color.white * burn * exposure;
             lamp.a = burn * Mathf.Lerp(1f, Mathf.Clamp(exposure, 0.6f, 1.6f), 0.5f);
+            // a photocell: full at night, half at dusk and dawn, out by day
+            outGlow = i == 6 ? 1f : dark ? 0.5f : 0f;
             sun = SunLight[i] * exposure * Mathf.Clamp01(1f - h.cover * 1.5f) * (h.precip > 0f ? 0f : 1f);
             float el = SunEl[i] * Mathf.Deg2Rad, az = SunAz[i];
             var outward = Quaternion.AngleAxis(az, Vector3.up) * -winN;
@@ -166,8 +177,7 @@ namespace PSXRacing
             var st = street != null && street.Length == 4 ? street[of[i]] : null;
             if (st == null) { skyMat.SetVector(StreetMulId, Vector4.zero); return; }
             skyMat.SetTexture(StreetTexId, st);
-            float turn = Mathf.Atan2(-winN.x, -winN.z) / (2f * Mathf.PI) + 0.5f;
-            skyMat.SetVector("_StreetAt", new Vector4(turn, 360f / streetSpan.x, streetSpan.y / 180f, 180f / (streetSpan.z - streetSpan.y)));
+            skyMat.SetVector("_StreetAt", new Vector4(StreetMiddle, 360f / streetSpan.x, streetSpan.y / 180f, 180f / (streetSpan.z - streetSpan.y)));
             // (a photograph of its own hour: as bright as it was taken, less what a closed sky takes and what the eye in here gives up)
             float m = (i == 1 ? 0.92f : i == 3 ? 0.95f : 1f) * (1f - 0.40f * h.cover) * (i >= 5 || i == 0 ? 0.8f : 1.12f);
             var c = i == 1 ? new Color(1f, 0.97f, 0.92f) : i == 3 ? new Color(1f, 0.95f, 0.86f) : i == 5 ? new Color(0.9f, 0.92f, 1f) : Color.white;
@@ -204,6 +214,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(BoxMinId, V(o + boxMin, 1f)); Shader.SetGlobalVector(BoxMaxId, V(o + boxMax, 1f));
             Shader.SetGlobalVector(EyeId, V(o + eye, 0f));
             Shader.SetGlobalFloat(PanoGainId, 1f / Mathf.Max(0.1f, paintHolds.x));
+            Outside(outGlow);
             bool shines = wins != null && wins.Length > 0 && Lum(sun) > 0.01f;
             Shader.SetGlobalVector(SunDirId, sunDir);
             Shader.SetGlobalVector(SunColId, new Vector4(sun.r, sun.g, sun.b, shines ? 1f : 0f));
@@ -220,6 +231,23 @@ namespace PSXRacing
             Shader.SetGlobalVector(CarId, new Vector4(o.x, o.y, o.z, a));
             Shader.SetGlobalVector(CarSizeId, V(carSize * 0.5f, carSize.sqrMagnitude > 0.1f ? 1f : 0f));
         }
+
+        /// <summary>The lamps outside at a share of their strength (0: out).</summary>
+        public void Outside(float glow)
+        {
+            var o = transform.position;
+            Vector4 At(int i)
+            {
+                if (outLamps == null || i >= outLamps.Length) return new Vector4(0f, 1f, 0f, 0f);
+                var l = outLamps[i]; return new Vector4(o.x + l.x, o.y + l.y, o.z + l.z, l.w);
+            }
+            Shader.SetGlobalVector(Out0Id, At(0)); Shader.SetGlobalVector(Out1Id, At(1));
+            var c = outLampCol.linear * glow; var g = outGround.linear;
+            Shader.SetGlobalVector(OutColId, new Vector4(c.r, c.g, c.b, glow > 0f && outLamps != null && outLamps.Length > 0 ? 1f : 0f));
+            Shader.SetGlobalVector(OutGroundId, new Vector4(g.r, g.g, g.b, o.y + outGroundY));
+        }
+        static readonly int Out0Id = Shader.PropertyToID("_RoomOut0"), Out1Id = Shader.PropertyToID("_RoomOut1"),
+            OutColId = Shader.PropertyToID("_RoomOutCol"), OutGroundId = Shader.PropertyToID("_RoomOutGround");
 
         public static void MirrorOn(RenderTexture rt)
         {

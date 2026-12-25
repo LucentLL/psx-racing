@@ -39,8 +39,10 @@ namespace PSXRacing.EditorTools
         {
             Line("CARPARTS STAGE 2: the converter and the baker, on the synthetic 5A TEST CARS");
             var anchor = new GameObject("CP_Test2");
+            bool keepOn = CarParts.On;
             try
             {
+                CarParts.On = true;
                 foreach (var key in CarModelBaker.TestKeys)
                 {
                     string dir = "Assets/PSXRacing/Art/Car/Models/" + key + "/";
@@ -140,6 +142,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 CarParts.ShutAllNow();
+                CarParts.On = keepOn;
                 Object.DestroyImmediate(anchor);
             }
         }

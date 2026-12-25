@@ -32,7 +32,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>"Radiator (fair), $120, until the end of 14 DEC."</summary>
         string YardHoldLine(YardPart part) =>
-            part.label + " (" + Junkyard.GradeWord(part.grade).ToLowerInvariant() + "), " + YardPriceWords(part) +
+            Shown.Of(part.label) + " (" + Junkyard.GradeWord(part.grade).ToLowerInvariant() + "), " + YardPriceWords(part) +
             ", until the end of " + LifeRules.LogDate(part.heldUntil) + ".";
 
         /// <summary>The yard's own rows on its number: the hold.</summary>
@@ -80,7 +80,7 @@ namespace PSXRacing.LifeSim
                 for (int i = 0; i < parts.Count && i < 5; i++)
                 {
                     var part = parts[i];
-                    o.Add(new PhoneOption("HOLD: " + part.label.ToUpperInvariant(), () =>
+                    o.Add(new PhoneOption("HOLD: " + Shown.Of(part.label).ToUpperInvariant(), () =>
                     {
                         string err = Junkyard.Hold(S, part);
                         LifeSimManager.Save();
@@ -120,7 +120,7 @@ namespace PSXRacing.LifeSim
             MenuKit.FitOneLine(MenuKit.Label(b.transform, "DRIVE " + ShortCarName(waiting).ToUpperInvariant() + " HOME", 20,
                 new Vector2(0.5f, 0.5f), new Vector2(0f, 13f), TextAnchor.MiddleCenter, Color.white, bw - 24f, 26f, bold: true), bw - 24f);
             MenuKit.FitOneLine(MenuKit.Label(b.transform,
-                no == null ? "LEAVE " + ShortCarName(driven).ToUpperInvariant() + " HERE" : no.ToUpperInvariant(), MenuKit.Tiny,
+                no == null ? (ShopTalk.BillOf(S, waiting) > 0 ? "PAY " + MenuKit.Money(ShopTalk.BillOf(S, waiting)) + ", LEAVE " : "LEAVE ") + ShortCarName(driven).ToUpperInvariant() + " HERE" : no.ToUpperInvariant(), MenuKit.Tiny,
                 new Vector2(0.5f, 0.5f), new Vector2(0f, -14f), TextAnchor.MiddleCenter, MenuKit.Accent, bw - 24f, 24f), bw - 24f);
             y -= 70f;
         }

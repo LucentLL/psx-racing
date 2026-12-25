@@ -45,7 +45,7 @@ namespace PSXRacing.LifeSim
         /// DELMAR AUTO and the building that says DELMAR AUTO agree.</summary>
         public const string MechanicName = "DELMAR AUTO";
         public const string DealerName = "CRESTLINE MOTORS";
-        public const string PaintName = "COLOURWORKS";
+        public const string PaintName = "COLORWORKS";
 
         /// <summary>How the home lot fills up: one car in the garage (the
         /// starting rung is "SMALL HOUSE — 1-CAR GARAGE") and everything after
@@ -181,6 +181,7 @@ namespace PSXRacing.LifeSim
         public static string CounterRefusal(LifeState s, OwnedCar car, int venue)
         {
             if (!HomeMenu.On || car == null || venue <= VenueDiy) return null;
+            if (ShopTalk.OnAccount(car) && StandVenue(s, car) == venue) return null;   // v36: it stands there, and its work is ordered by phone
             var here = HerePlace(s);
             if (here == null || VenueOfKind(here.kind) != venue)
             {
@@ -298,7 +299,7 @@ namespace PSXRacing.LifeSim
         public static string ReadyLabel(LifeState s, OwnedCar car)
         {
             var job = AwayJob(s, car);
-            if (job == null) return WaitingAt(s, car) ? "READY TO COLLECT" : "";
+            if (job == null) return WaitingAt(s, car) ? ShopTalk.WaitLabel(s, car) ?? "READY TO COLLECT" : "";   // v36
             return "READY " + WhenLabel(s, job.readyDay, job.readySlot);
         }
 

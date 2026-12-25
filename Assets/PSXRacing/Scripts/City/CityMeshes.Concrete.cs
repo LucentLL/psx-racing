@@ -413,6 +413,8 @@ namespace PSXRacing.City
             if (!ConPaveAt(q - perp * off, y, out int w1, out var t1, out _)) return false;
             if (w0 >= 0 && w1 >= 0 && !conMap.edges[w0].link && !conMap.edges[w1].link &&
                 Vector2.Dot(t0, t1) < -0.5f && Mathf.Abs(Vector2.Dot(t0, dir)) > 0.7f) return false;
+            // (MEDIANS-1224) two bridges side by side (CityMeshes.BridgeWall.cs): each parapet runs to the joint, also where the decks close up
+            if (conElev && w0 >= 0 && w1 >= 0 && w0 != w1 && bridgeOwnPairs.Contains(PairKey(w0, w1))) return false;
             // ...and pavement UNDER it: a piece on a strip between two pavements (a verge, a floored seam) stands on
             // none, and stays (the bridges audit read one such strip, bare, as RAIL-FLUSH: North Davidson Street beside
             // the ramp e2364). Two ribbons that meet on a line under it count.

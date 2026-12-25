@@ -446,6 +446,7 @@ namespace PSXRacing.LifeSim
             var acts = SlotActs(s);
             slot = Mathf.Clamp(slot, 0, SlotNames.Length - 1);
             acts[slot] = string.IsNullOrEmpty(what) ? ActErrand : what;
+            ShopTalk.LastAct = acts[slot];   // v36: was anybody home to pick the phone up?
         }
 
         /// <summary>What a block of ANY day was spent on: today's from
@@ -2066,9 +2067,8 @@ namespace PSXRacing.LifeSim
             // it yourself would still file a claim and put points on the record.)
             if (venue != FaultCatalog.Venue.Diy)
                 q.price += CrashFates.TowIn(car);
-            if (s.money < q.price) return "need " + MenuKit.Money(q.price);
-
-            s.money -= q.price;
+            string unpaid = ShopTalk.Pay(s, car, (int)venue, q.price, Shown.Of(f.label).ToUpperInvariant());   // v36: cash, or the bill of a job ordered by phone
+            if (unpaid != null) return unpaid;
             if (venue == FaultCatalog.Venue.Diy)
                 s.mechSkill = Mathf.Min(100f, s.mechSkill +
                                         FaultCatalog.DiySkillGain(s.mechSkill, q.difficulty));
@@ -2113,6 +2113,7 @@ namespace PSXRacing.LifeSim
                 var here = CarWhere.HerePlace(s);
                 car.standAt = here != null && CarWhere.VenueOfKind(here.kind) == venue ? here.id : CarWhere.DefaultPlaceId(venue);
             }
+            ShopTalk.Booked(s, car);   // v36
             var next = CarWhere.HandOver(s, car);
             lastDropOff = ShortName(car) + " LEFT AT " + CarWhere.ShopNameOf(venue) + " — " +
                           CarWhere.ReadyLabel(s, car) +
@@ -2273,7 +2274,7 @@ namespace PSXRacing.LifeSim
                         // was, which is the shape of a bug a player would
                         // describe as "I paid $400 and nothing happened".
                         if (p.faultId == "cooling_fail") CoolingModel.RenewNamedParts(car);
-                        s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " repaired");
+                        s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + (string.IsNullOrEmpty(p.faultId) ? " done" : " repaired"));
                     }
 
                     // A used part off the salvage yard can bring something with
@@ -2289,7 +2290,7 @@ namespace PSXRacing.LifeSim
                         AddFault(s, car, FaultCause.Stamp(FaultCatalog.RollWearFault(
                             car, p.stat, false, "wear", spec != null ? spec.origin : "jpn"),
                             FaultCause.PreviousOwner, s.day, car.odoMiles,
-                            p.IsEngineJob ? "the swapped-in engine" : "a used part: " + p.label));
+                            p.IsEngineJob ? "the swapped-in engine" : "a used part: " + Shown.Of(p.label)));
                     }
                 }
                 s.pendingParts.RemoveAt(i);
@@ -2321,6 +2322,7 @@ namespace PSXRacing.LifeSim
                 // car keeps that one — walking into the garage and finding the
                 // game had switched cars overnight would be the game driving.
             }
+            ShopTalk.Tick(s);   // v36: the shops look, finish and call
         }
 
         // ================= mechanic services (MECHANIC_SERVICES) =================
@@ -2364,8 +2366,8 @@ namespace PSXRacing.LifeSim
             var svc = MechanicServices[serviceIdx];
             // A club MECHANIC perk (Clubs.Perks): cheaper, and more work done.
             int price = Clubs.MechanicPrice(s, car, ServiceCost(car, svc.cost));
-            if (s.money < price) return "need " + MenuKit.Money(price);
-            s.money -= price;
+            string unpaid = ShopTalk.Pay(s, car, CarWhere.VenueMechanic, price, svc.name);   // v36
+            if (unpaid != null) return unpaid;
             AddToStat(car, svc.stat, Mathf.RoundToInt(svc.add * Clubs.MechanicWork(s, car)));
             // R0b: SERVICES WORK ON PARTS. Each clears only the faults whose
             // part it replaces (FaultClass.ServiceClears) - an oil change used
@@ -2466,8 +2468,8 @@ namespace PSXRacing.LifeSim
             if (elsewhere != null) return elsewhere;
             var svc = CoolingServices[idx];
             int price = Clubs.MechanicPrice(s, car, ServiceCost(car, svc.cost));
-            if (s.money < price) return "need " + MenuKit.Money(price);
-            s.money -= price;
+            string unpaid = ShopTalk.Pay(s, car, CarWhere.VenueMechanic, price, svc.name);   // v36
+            if (unpaid != null) return unpaid;
             SetCoolPart(car, svc.part, 100f);
             // Anything that opens the system fills it back up. Only the coolant
             // job does it alone.
@@ -2600,10 +2602,10 @@ namespace PSXRacing.LifeSim
             if (elsewhere != null) return elsewhere;
 
             int price = EngineJobPrice(car, job);
-            if (s.money < price) return "need " + MenuKit.Money(price);
-            s.money -= price;
-
             bool swap = job == JobSwap;
+            string unpaid = ShopTalk.Pay(s, car, CarWhere.VenueMechanic, price, swap ? "ENGINE SWAP" : "ENGINE REBUILD");   // v36
+            if (unpaid != null) return unpaid;
+
             s.pendingParts.Add(new PendingPart
             {
                 carId = car.id,

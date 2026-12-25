@@ -1550,6 +1550,7 @@ namespace PSXRacing.LifeSim
             if (HomeMenu.On) LockScroll();
             DealerPicsStart();   // (part B) the page's car pictures still to come, one a frame
             MarkActiveTab();
+            PhoneStripMark();   // v36: how many messages wait on the machine
             WireNavigation();
         }
 
@@ -2769,7 +2770,7 @@ namespace PSXRacing.LifeSim
                 y -= LogHead;
                 for (int i = S.calendarLog.Count - take; i < S.calendarLog.Count; i++)
                 {
-                    EvLine(S.calendarLog[i], 20, x, y, w, LogRow, Color.white, TextAnchor.MiddleLeft, false, null, 0.90f);   // whole, never cut
+                    EvLine(Shown.Of(S.calendarLog[i]), 20, x, y, w, LogRow, Color.white, TextAnchor.MiddleLeft, false, null, 0.90f);   // whole, never cut
                     y -= LogRow;
                 }
             }
@@ -2889,7 +2890,7 @@ namespace PSXRacing.LifeSim
                 foreach (var p in S.pendingParts)
                     if (p != null && p.venue <= CarWhere.VenueDiy && p.readyDay == day &&
                         Mathf.Clamp(p.readySlot, 0, LifeRules.SlotCount - 1) == slot)
-                        Note("GARAGE — " + Clip(p.label, 22) + " fitted", MenuKit.Good);
+                        Note("GARAGE — " + Clip(Shown.Of(p.label), 22) + " fitted", MenuKit.Good);
             if (S.mail != null)
                 foreach (var m in S.mail)
                     if (m != null && m.expiresDay == day)
@@ -3724,7 +3725,7 @@ namespace PSXRacing.LifeSim
             // this block that changes what the rest of the game will let them
             // do, so it is bold and it is the colour of its news.
             MenuKit.Label(body, away
-                    ? CarWhere.Label(place) + "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                    ? CarWhere.Label(place) + AwayWords(car)
                     : CarWhere.Label(place) + (car.noWheels ? "  ·  NO WHEELS ON IT" : "  ·  READY TO DRIVE"),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 away || car.noWheels ? MenuKit.Bad : PlaceColor(place), tw, height: 24f, bold: true);
@@ -3732,7 +3733,7 @@ namespace PSXRacing.LifeSim
             if (away)
             {
                 var job = CarWhere.AwayJob(S, car);
-                MenuKit.Label(body, Clip("AT " + CarWhere.ShopName(place) + " FOR: " + job.label,
+                MenuKit.Label(body, Clip("AT " + CarWhere.ShopName(place) + " FOR: " + Shown.Of(job.label),
                                          Mathf.FloorToInt(tw / 11f)),
                     MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                     MenuKit.Accent, tw, height: 24f);
@@ -3836,7 +3837,7 @@ namespace PSXRacing.LifeSim
                 ty -= 26f;
             }
             MenuKit.Label(body, away
-                    ? CarWhere.Label(place) + "  ·  UNAVAILABLE  ·  " + CarWhere.ReadyLabel(S, car)
+                    ? CarWhere.Label(place) + AwayWords(car)
                     : CarWhere.Label(place) + (driving ? "  ·  YOU ARE DRIVING THIS ONE" : "  ·  PARKED"),
                 14, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 away ? MenuKit.Bad : driving ? MenuKit.Good : PlaceColor(place), tw,
@@ -3998,7 +3999,7 @@ namespace PSXRacing.LifeSim
                 if (p == null || p.carId != car.id) continue;
                 string whose = p.venue > CarWhere.VenueDiy
                     ? "AT " + CarWhere.ShopNameOf(p.venue) : "IN YOUR GARAGE";
-                MenuKit.Label(body, Clip(whose + ": " + p.label, 52) + " — ready " +
+                MenuKit.Label(body, Clip(whose + ": " + Shown.Of(p.label), 52) + " — ready " +
                     CarWhere.WhenLabel(S, p.readyDay, p.readySlot).ToLowerInvariant(), 15,
                     new Vector2(0.5f, 1f), new Vector2(ColL, y),
                     TextAnchor.MiddleLeft, p.venue > CarWhere.VenueDiy ? MenuKit.Accent : MenuKit.Good,
@@ -5144,7 +5145,7 @@ namespace PSXRacing.LifeSim
                     LifeRules.SpendActivitySlot(S, LifeRules.ActErrand);
                     LifeRules.lastCarBack = null;
                     // v32: waited for, so collected - it is outside, not left there.
-                    if (CarWhere.AwayJob(S, there) == null) there.standAt = "";
+                    if (CarWhere.AwayJob(S, there) == null) { ShopTalk.Leaving(S, there); there.standAt = ""; }
                     if (!CarWhere.Away(S, there)) S.activeCar = there.id;
                     left = LifeRules.ShortName(there) + " — DONE WHILE YOU WAITED, ONE BLOCK";
                 }
@@ -5817,7 +5818,7 @@ namespace PSXRacing.LifeSim
             // second line and the row is that much taller. Never cut.
             string riskWords = q.risk > 0 ? "  ·  " + q.risk + "% it brings something with it" : "";
             string detail = (keepOnly ? "not for this car (" + (q.blockedReason ?? "no car") + ") - a spare for the shelf"
-                                      : (q.effect ?? part.label) + "  ·  " + q.days + "d to fit") + riskWords +
+                                      : (q.effect ?? Shown.Of(part.label)) + "  ·  " + q.days + "d to fit") + riskWords +
                             "  ·  " + part.donorHint + "  ·  " + daysLeft + "d left";
             float detailW = ColW - 28f;
             bool detailWraps = EvTextW(detail, MenuKit.MinLabelSize, false) > detailW - 4f;
@@ -5832,7 +5833,7 @@ namespace PSXRacing.LifeSim
                             S.ActiveCar != null ? CarCatalog.Get(S.ActiveCar.specId) : null, captured);
                     LifeSimManager.Save();
                     Rebuild();
-                    Toast(err ?? (captured.label + (keepOnly ? " — on your shelf at home" : " — home in the boot")));
+                    Toast(err ?? (Shown.Of(captured.label) + (keepOnly ? " — on your shelf at home" : " — home in the trunk")));
                 }) : null, 14,
                 usable ? (Color?)null : MenuKit.BtnBgDisabled);
             // Named after the PART, because the caption is empty and MenuKit
@@ -5848,7 +5849,7 @@ namespace PSXRacing.LifeSim
             // 40 — two of those in a 56-unit row put the detail line ten units
             // into the row underneath, which reads as a tight page rather than
             // as the overlap it is.
-            MenuKit.Label(body, part.label + "   [" + grade + "]", 16, new Vector2(0.5f, 1f),
+            MenuKit.Label(body, Shown.Of(part.label) + "   [" + grade + "]", 16, new Vector2(0.5f, 1f),
                 new Vector2(ColL + 14f, y - 8f), TextAnchor.MiddleLeft,
                 part.grade >= 70 ? MenuKit.Good : part.grade >= 40 ? Color.white : MenuKit.Bad,
                 ColW * 0.62f, height: 26f).raycastTarget = false;
@@ -6905,7 +6906,7 @@ namespace PSXRacing.LifeSim
 
             float y = -20f;
             if (!HomeMenu.On || !CarSidePage(tab) || def == null || def.SkinCount == 0)
-            MenuKit.Label(body, "COLOURWORKS — " + Clip(car.displayName, 30), 20,
+            MenuKit.Label(body, CarWhere.PaintName + " — " + Clip(car.displayName, 30), 20,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Accent, 800f, bold: true);
             y -= 36f;
@@ -8357,6 +8358,17 @@ namespace PSXRacing.LifeSim
             {
                 msg = LifeRules.lastCarBack + "  ·  " + msg;
                 LifeRules.lastCarBack = null;
+            }
+            // v36: the answering machine, and a shop's bill that has just been paid (ShopTalk).
+            if (!string.IsNullOrEmpty(ShopTalk.lastNews))
+            {
+                if (PhoneTalkOn && ShopTalk.Unheard(S) > 0) msg = ShopTalk.lastNews + "  ·  " + msg;
+                ShopTalk.lastNews = null;
+            }
+            if (!string.IsNullOrEmpty(ShopTalk.lastBill))
+            {
+                msg = ShopTalk.lastBill + "  ·  " + msg;
+                ShopTalk.lastBill = null;
             }
             // And a bottom end that went back in. Ahead of the "back from the
             // mechanic" line it rides beside, because a career that has spent a

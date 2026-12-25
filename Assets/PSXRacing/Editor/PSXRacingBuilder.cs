@@ -1621,7 +1621,7 @@ namespace PSXRacing.EditorTools
         /// <summary>Under a roof: <c>TownShopFloor</c> (the workshop's floor,
         /// the drive's photograph) and <c>TownShopFit</c> (its bench and the
         /// rolled shutter boxes under the lintel, the kerb's grey), in both
-        /// workshops BuildTownUnit makes (Delmar Auto, Colourworks). Written
+        /// workshops BuildTownUnit makes (Delmar Auto, Colorworks). Written
         /// as an explicit 0, not left to MakeMat's default, so the next
         /// person to wet the town reads WHY these two stay dry. Grip is
         /// untouched here as everywhere: the floor is still RoadLayer.</summary>

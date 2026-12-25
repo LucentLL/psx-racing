@@ -1068,11 +1068,11 @@ namespace PSXRacing
             if (def == null || def.lampsUpMesh == null) return;
             var f = ShellFilter(def);
             if (f == null) return;
-            // refused (CarParts.Allowed): a pop-up shell never has a part open
-            Debug.Assert(CarParts.Find(f) == null, "[CarParts] a pop-up shell with parts open");
-            var want = def.BodyMeshFor(LitNow);
-            // Only ever trade one of this shell's two bodies for the other.
-            if (f.sharedMesh == want || (f.sharedMesh != def.bodyMesh && f.sharedMesh != def.lampsUpMesh)) return;
+            // refused (CarParts.Allowed): a pop-up shell never has a part open, unless it has its open body in both lamp poses
+            Debug.Assert(CarParts.Find(f) == null || def.lampsUpOpenMesh != null, "[CarParts] a pop-up shell with parts open");
+            var want = def.IsOpenBody(f.sharedMesh) ? (LitNow ? def.lampsUpOpenMesh : def.bodyOpenMesh) : def.BodyMeshFor(LitNow);
+            // Only ever trade one of this shell's two bodies for the other (the open ones likewise).
+            if (want == null || f.sharedMesh == want || !def.IsBodyOf(f.sharedMesh)) return;
             f.sharedMesh = want;
             // ...and its clear covers with it (CarCovers: the raised lamps' own)
             CarCovers.Dress(f, def);

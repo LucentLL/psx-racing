@@ -39,7 +39,8 @@ namespace PSXRacing.EditorTools
 
         static string OutDir()
         {
-            string d = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "spares");
+            string d = System.Environment.GetEnvironmentVariable("PSX_SPARES_OUT");   // (a folder outside the project)
+            if (string.IsNullOrEmpty(d)) d = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "spares");
             Directory.CreateDirectory(d);
             return d;
         }
@@ -70,6 +71,8 @@ namespace PSXRacing.EditorTools
             s.mechSkill = 7.5f;
 
             int wreck = FindOwnersWreck(s);
+            LifeSimManager.Save();
+            ShootWreck(outDir, "wreck_first", wreck);   // the page before the walk-round
             Junkyard.LookOverWreck(s, wreck);
             s.mechSkill = 7.5f;
             LifeSimManager.Save();

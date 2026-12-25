@@ -35,12 +35,15 @@ Shader "PSX/Room"
         _EmitDown ("Only its underside glows (a lamp's housing does not)", Range(0,1)) = 0
         _Fill ("Least light: what a recess gets back from the room", Range(0,1)) = 0
         _Cutoff ("Cut out under this alpha (0 = solid)", Range(0,1)) = 0
+        _WearTex ("A floor's wear over the whole room: colour, polish left (A)", 2D) = "white" {}
+        _WearMap ("Its place in the room: x0, z0, 1 / width, 1 / depth (0 = none)", Vector) = (0,0,0,0)
         _LMDay ("Baked daylight", 2D) = "black" {}
         _LMLamp ("Baked lamps", 2D) = "black" {}
         _LMRange ("x day range, y lamp range", Vector) = (1,1,0,0)
         _LMOn ("Baked light present", Float) = 0
         _MirrorK ("Floor mirror (0 none)", Range(0,1)) = 0
         _MirrorBlur ("Floor mirror blur, mips", Range(0,6)) = 1.5
+        _Outside ("Ground outside: the lamps out there light it", Range(0,1)) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
     // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
@@ -51,6 +54,7 @@ Shader "PSX/Room"
         fixed4 _Color;
         float4 _EmitColor;
         float4 _LMRange;
+        float4 _WearMap;
         float _BumpScale;
         float _EmitDown;
         float _Fill;
@@ -61,6 +65,7 @@ Shader "PSX/Room"
         float _LMOn;
         float _MirrorK;
         float _MirrorBlur;
+        float _Outside;
         float _MainTexRaw;
     CBUFFER_END
     ENDCG
@@ -78,8 +83,9 @@ Shader "PSX/Room"
             #include "UnityCG.cginc"
             #include "PSXTexDecode.cginc"
             #include "PSXTone.cginc"
+            #include "PSXRoomOut.cginc"
 
-            sampler2D _MainTex, _BumpMap, _MetalTex, _AOTex, _EmitTex, _LMDay, _LMLamp;
+            sampler2D _MainTex, _BumpMap, _MetalTex, _AOTex, _EmitTex, _LMDay, _LMLamp, _WearTex;
 
             float4 _PSXLightDir, _PSXLightColor, _PSXAmbient, _PSXSkyAmbient;
             sampler2D _PSXEnvPano;
@@ -112,6 +118,7 @@ Shader "PSX/Room"
                 float3 n : TEXCOORD2;
                 float4 t : TEXCOORD3;
                 float4 spos : TEXCOORD4;
+                float2 at : TEXCOORD5;      // where in the room (its meshes are welded in the room's own space)
             };
 
             v2f vert (appdata v)
@@ -120,6 +127,7 @@ Shader "PSX/Room"
                 o.wpos = mul(unity_ObjectToWorld, float4(v.vertex.xyz, 1.0)).xyz;
                 o.pos = mul(UNITY_MATRIX_VP, float4(o.wpos, 1.0));
                 o.uv = float4(TRANSFORM_TEX(v.uv, _MainTex), v.uv2);
+                o.at = v.vertex.xz;
                 o.n = UnityObjectToWorldNormal(v.normal);
                 o.t = float4(UnityObjectToWorldDir(v.tangent.xyz), v.tangent.w * unity_WorldTransformParams.w);
                 o.spos = ComputeScreenPos(o.pos);
@@ -225,6 +233,12 @@ Shader "PSX/Room"
                 float4 mt = tex2D(_MetalTex, i.uv.xy);
                 float metal = lerp(_Metallic, mt.r, _MetalOn), smooth = _Gloss * lerp(1.0, mt.a, _MetalOn);
                 float ao = tex2D(_AOTex, i.uv.xy).g;
+                if (_WearMap.z > 0.0)
+                {
+                    // tyre tracks, oil and saw joints: they lie once in the room, not once a tile
+                    float4 wear = tex2D(_WearTex, (i.at - _WearMap.xy) * _WearMap.zw);
+                    tex.rgb *= wear.rgb; smooth *= wear.a;
+                }
                 float3 V = normalize(_WorldSpaceCameraPos - i.wpos);
                 float3 light, lampL = 0;
                 if (_LMOn > 0.5)
@@ -247,6 +261,7 @@ Shader "PSX/Room"
                 float3 fill = _Fill * (_RoomLamp.rgb + 0.3 * _RoomDay.rgb);
                 light += _LMOn * fill * fill / max(fill + light, 1e-4);
                 light *= ao * CarOver(i.wpos, Ng);
+                if (_Outside > 0.5) light += RoomOutside(i.wpos);
 
                 float3 albedo = tex.rgb * (1.0 - metal);
                 float3 F0 = lerp(0.04, tex.rgb, metal);

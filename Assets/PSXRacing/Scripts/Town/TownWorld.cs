@@ -570,8 +570,8 @@ namespace PSXRacing.Town
             if (paintDoor != null)
             {
                 var t = MakeDoor(paintDoor, "PaintDoorTarget", 5f);
-                t.title = "COLOURWORKS — PAINT + BODY";
-                t.detail = "Respray, panel work, and a book of colours.";
+                t.title = LifeSim.CarWhere.PaintName + " — PAINT + BODY";
+                t.detail = "Repaints, panel work, and a book of colors.";
                 t.action = "TALK PAINT";
                 t.verb = "ENTER";
                 t.onUse = () => TownExit.GoToShop(player, "paint", t.title);
@@ -1655,7 +1655,7 @@ namespace PSXRacing.Town
             {
                 // Nothing is named before the walk-round. The yard does not
                 // hand you an inventory through the windscreen.
-                t.detail = "Nobody has been over this one. Bonnet down, wheels on.";
+                t.detail = "Nobody has been over this one. Hood down, wheels on.";
                 t.action = "GET UNDER IT";
                 // LOOK, not GET UNDER: the button is about what the press
                 // opens (the wreck screen, a search) and the sentence says how.
