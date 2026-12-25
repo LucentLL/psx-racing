@@ -97,8 +97,8 @@ Shader "PSX/RoomSky"
                         float near = ground ? RoomDoorLamp(p) : 0.0;
                         float2 side; sincos(clamp(turn, -1.3, 1.3), side.x, side.y);
                         float row = ground ? RoomRowGround(far * side) : 0.35 * RoomRowFront(19.0 * side.x / side.y, 1.7 + 19.0 / side.y * tan(el * UNITY_PI), 3.5);
-                        st += noon * (near + row) * _RoomOutCol.rgb;
-                        mine += _RoomOutGround.rgb * (near + (ground ? row : 0.0)) * _RoomOutCol.rgb;
+                        st += noon * (near + row + 0.022) * _RoomOutCol.rgb;   // (0.022: the city's glow off the sky, or the ground between two lamps is a black band)
+                        mine += _RoomOutGround.rgb * (near + (ground ? row : 0.0) + 0.022) * _RoomOutCol.rgb;
                     }
                     if (lot > 0.0)
                     {
