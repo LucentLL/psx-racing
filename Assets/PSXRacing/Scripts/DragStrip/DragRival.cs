@@ -108,7 +108,7 @@ namespace PSXRacing
             {
                 float t = DragSite.Lanes[lane];
                 way.AddRange(new[] { P(-2f, t), P(700f, t), P(785f, lane == 1 ? -5f : -12.5f), P(806f, lane == 1 ? -8f : -11.8f), P(816f, lane == 1 ? -12f : -13f), P(821.5f, -16.5f), P(823.6f, -21f), P(823.2f, -27f), P(820f, -33f), P(813f, -37.5f), P(700f, -38f), P(438f, -38f), P(300f, -38f),
-                    P(284f, -40.5f), P(273f, -49f), P(268.5f, -61f), P(268f, -75f), P(268f, -118f), P(258f, -128f), P(44f, -128f), P(14f, -106f), P(-20f, -101f), P(-46f, -98f), P(-55f, -90f), P(-56.4f, -78f), WaitAt });
+                    P(284f, -40.5f), P(273f, -49f), P(268.5f, -61f), P(268f, -75f), P(268f, -108f), P(259f, -119.5f), P(50f, -120.5f), P(14f, -109f), P(-20f, -102f), P(-46f, -98f), P(-55f, -90f), P(-56.4f, -78f), WaitAt });
             }
             else
             {

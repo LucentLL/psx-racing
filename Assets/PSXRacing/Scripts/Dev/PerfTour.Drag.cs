@@ -12,12 +12,13 @@ namespace PSXRacing
     /// THE DRAG STRIP, SEEN AND DRIVEN IN ONE RUN (dragstrip-1225; DragStrip.cs). A measuring run only:
     /// <c>-perftour "drag=pics,cost,drive,race&amp;offscreen=1920x1080&amp;traffic=0&amp;tag=x"</c> with PSX_DRAGSTRIP=1 (or 0: the same
     /// places in the city without it). In the order they are named:
+    ///   check  first of all: does it work (PerfTour.DragCheck.cs); PASS or FAIL in 90 s, no card needed, a FAIL stops the rest
     ///   pics   every stop from the seat (the player's own car standing there, his view, the HUD), at noon and at night, and two from
     ///          the air; a second pit picture in the city's asphalt
     ///   cost   6 s at the start line and on the boulevard outside, in each hour: frame, render call, wait for the graphics card; the strip's own pieces shown and not
     ///   drive  a car driven by a plain point-chasing driver over both entrances, through the line, down both lanes on full throttle and
     ///          home by the return road: what its wheels stood on, every contact, the worst jolt, the quarter mile's time
-    ///   race   four whole runs against the other lane (PSX_DRAGTREE=1): the slips, the tree, the board, a red light, the other car's way home
+    ///   race   six whole runs against the other lane (PSX_DRAGTREE=1): the slips, the tree, the board, a red light, the other car's way home
     ///   line   the waiting line (PSX_DRAGLINE=1 too): joins it, moves up, is called and drives in, by day and night; pictures of a pair at the
     ///          tires, the tree and the start; a push into the last car; frame cost with the line and without
     /// </summary>
@@ -26,7 +27,7 @@ namespace PSXRacing
         static readonly CultureInfo DragCI = CultureInfo.InvariantCulture;
         DragSite dragSite; StringBuilder dragLog; string dragHits; int dragHitN;
         static string DN(float v, string f = "0.0") => v.ToString(f, DragCI);
-        void DragSay(string s) { dragLog.AppendLine(s); Say("drag: " + s); }
+        void DragSay(string s) { dragLog.AppendLine(s); Say("drag: " + s); Post("drag.txt", dragLog.ToString()); }   // (the file is there after every line: a run that hangs has told what it knew)
 
         struct DragStop { public string name; public float s, t, yaw; public DragStop(string n, float a, float b, float y) { name = n; s = a; t = b; yaw = y; } }
         // yaw: degrees to the right of down the track. The boulevard's lane beside the site runs toward -t, its far lane toward +t
@@ -49,28 +50,37 @@ namespace PSXRacing
             var ai = car.GetComponent<AIDriver>(); if (ai != null) Destroy(ai);
             car.allowReverse = false;
             var file = Resources.Load<TextAsset>(DragSite.ResourcePath);
-            if (file == null || cam == null) { DragSay("FAIL no site file or no camera"); Post("drag.txt", dragLog.ToString()); yield break; }
+            if (file == null || cam == null) { DragSay("FAIL no site file or no camera"); yield break; }
             dragSite = DragSite.Read(file.bytes); dragSite.ReadPieces();
-            DragSay($"strip {(DragStrip.Open ? "OPEN" : "closed: " + DragStrip.Why)}; tiles: {CityTileCache.Why}; HD sets {TextureHD.SetCount}, live on {TextureHD.Applied} materials");
+            bool blind = NoCard; dragT0 = Time.realtimeSinceStartup; dragGo = true; dragThrown = 0; dragThrew = ""; if (!float.TryParse(ShotLink.Query(Request() ?? "", "dragmax") ?? "", NumberStyles.Float, DragCI, out dragMax)) dragMax = blind ? 240f : 0f;
+            Application.logMessageReceived -= DragThrew; Application.logMessageReceived += DragThrew;
+            DragSay($"strip {(DragStrip.Open ? "OPEN" : "closed: " + DragStrip.Why)}; tiles: {CityTileCache.Why}; HD sets {TextureHD.SetCount}, live on {TextureHD.Applied} materials; rows: tree {DragRun.Active != null}, line {DragLine.Active != null}, by hand {DragRun.ByHand}{(blind ? "; NO GRAPHICS CARD: no pictures, no frame times" : "")}");
             int w = 1920, h = 1080; var wh = (offscreenArg ?? "").ToLowerInvariant().Split('x');
             if (wh.Length == 2 && int.TryParse(wh[0], out int ow) && int.TryParse(wh[1], out int oh) && ow >= 16 && oh >= 16) { w = ow; h = oh; }
-            var rt = new RenderTexture(w, h, 32, RenderTextureFormat.Default) { antiAliasing = 1, name = "PerfTourDrag" }; rt.Create();
-            var holder = new GameObject("PerfTourDrag"); holder.SetActive(false);
-            var off = holder.AddComponent<OffscreenView>(); off.cam = cam; off.rt = rt; off.mirrors = true;
-            var rig = holder.AddComponent<PopRig>(); rig.cam = cam; rig.on = false;
-            holder.SetActive(true);
-            QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
-            foreach (var part in what.Split(','))
-                switch (part.Trim())
-                {
-                    case "pics": yield return DragPics(world, off, rig); break;
-                    case "cost": yield return DragCost(world, off); break;
-                    case "race": yield return DragRace(world, off, true); break;
-                    case "line": yield return DragLines(world, off, rig); break;
-                    case "drive": off.enabled = false; yield return DragDrives(world); off.enabled = true; break;
-                }
-            Destroy(holder); yield return null; rt.Release();
-            Post("drag.txt", dragLog.ToString());
+            RenderTexture rt = null; GameObject holder = null; OffscreenView off = null; PopRig rig = null; QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
+            void View()   // (made for the first part that takes a picture or a time)
+            {
+                if (blind || off != null) return;
+                rt = new RenderTexture(w, h, 32, RenderTextureFormat.Default) { antiAliasing = 1, name = "PerfTourDrag" }; rt.Create();
+                holder = new GameObject("PerfTourDrag"); holder.SetActive(false);
+                off = holder.AddComponent<OffscreenView>(); off.cam = cam; off.rt = rt; off.mirrors = true;
+                rig = holder.AddComponent<PopRig>(); rig.cam = cam; rig.on = false;
+                holder.SetActive(true);
+            }
+            foreach (var one in what.Split(','))
+            {
+                string part = one.Trim(); bool look = part == "pics" || part == "cost"; if (!dragGo) { DragSay("STOP: " + part + " not run"); continue; }
+                if (blind && look) { DragSay(part + " left out: no graphics card"); continue; }
+                if (part != "check" && DragLate(part)) continue;
+                // (without a card, and in the check always, game time goes on one physics step a frame, as fast as frames come)
+                bool plain = part == "check" || part == "drive"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; Time.captureDeltaTime = blind || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain;
+                IEnumerator it = part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "cost" ? DragCost(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : null;
+                if (it == null) DragSay("no such part: " + part); else yield return DragSafe(part, it);
+                Time.captureDeltaTime = 0f;
+            }
+            dragWatching = false; Application.logMessageReceived -= DragThrew; if (dragThrown > 0) DragSay(dragThrown + " errors in this run" + dragThrew);
+            if (holder != null) { Destroy(holder); yield return null; rt.Release(); }
+            DragSay($"END after {DN(DragSecs, "0")} s");
         }
 
         /// <summary>The car set down on whatever is there, facing yaw degrees right of down the track, once the city round it stands.</summary>
@@ -85,10 +95,10 @@ namespace PSXRacing
             float t0 = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - t0 < 90f && !(CityUp(world, at) && Time.realtimeSinceStartup - t0 > 2f)) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
             Put();
-            for (t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < settle;) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
+            for (t0 = Time.time; Time.time - t0 < settle;) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
         }
 
-        void DragShot(OffscreenView off, string name) { var png = off.Snap(true); PSXPerfTour_Post(tag + "_" + name + ".png", png, png.Length); }
+        void DragShot(OffscreenView off, string name) { if (off == null) return; var png = off.Snap(true); PSXPerfTour_Post(tag + "_" + name + ".png", png, png.Length); }
 
         IEnumerator DragPics(CityWorld world, OffscreenView off, PopRig rig)
         {
@@ -170,13 +180,11 @@ namespace PSXRacing
             DebugWorldOps.SetHour(2);
             CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit;
             var service = DragWay(-586.5f, -90f, -586.5f, -128f, -584f, -140f, -577f, -147f, -560f, -148.5f); foreach (var q in DragPath("enter")) if (q.x > -500f) service.Add(q + new Vector2(0f, 3f));
-            yield return DragDrive(world, "boulevard, service drive, to the line", service, 13f, false);
-            yield return DragDrive(world, "boulevard, main drive, roundabout", DragWay(-586.5f, 60f, -586.5f, 22f, -585f, 8f, -579f, -1f, -568f, -4.5f, -400f, -4.5f, -230f, -4.5f, -207f, -1f, -194f, 5f, -178f, 8f, -164f, 3f, -157f, -6f, -140f, -8f, -114f, -7f), 13f, false);
-            yield return DragDrive(world, "from the line to the start", DragPath("stage"), 7f, false);
-            yield return DragDrive(world, "left lane, full throttle", DragPath("run"), 0f, true);
-            var right = new List<Vector2>(); foreach (var q in DragPath("run")) right.Add(new Vector2(q.x, Mathf.Abs(q.y)));
-            yield return DragDrive(world, "right lane, full throttle", right, 0f, true);
-            yield return DragDrive(world, "return road, pits, back to the line", DragPath("back"), 13f, false);
+            var runs = new List<(string name, List<Vector2> way, float top, bool race)> { ("left lane, full throttle", DragPath("run"), 0f, true) };
+            var right = new List<Vector2>(); foreach (var q in DragPath("run")) right.Add(new Vector2(q.x, Mathf.Abs(q.y))); runs.Add(("right lane, full throttle", right, 0f, true));
+            runs.Add(("boulevard, service drive, to the line", service, 13f, false)); runs.Add(("return road, pits, back to the line", DragPath("back"), 13f, false)); runs.Add(("from the line to the start", DragPath("stage"), 7f, false));
+            runs.Add(("boulevard, main drive, roundabout", DragWay(-586.5f, 60f, -586.5f, 22f, -585f, 8f, -579f, -1f, -568f, -4.5f, -400f, -4.5f, -230f, -4.5f, -207f, -1f, -194f, 5f, -178f, 8f, -164f, 3f, -157f, -6f, -140f, -8f, -114f, -7f), 13f, false));
+            foreach (var (name, way, top, race) in runs) { if (DragLate("drive " + name)) break; yield return DragDrive(world, name, way, top, race); }
             CollisionResponder.HitDetail -= DragHit;
         }
 
@@ -194,6 +202,7 @@ namespace PSXRacing
             }
             foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
             {
+                if (off == null && hi != 2) continue;
                 DebugWorldOps.SetHour(hi); ChaseCamera.PreviewView(ChaseCamera.View.Cockpit); gas = 0f; brk = 1f; wheel = 0f;
                 yield return DragStand(world, -53.25f, -100f, 90f, 2f); for (float w0 = Time.time; Time.time - w0 < 30f && line.Cars.Count < DragLine.Pairs;) yield return null;
                 dragHits = ""; dragHitN = 0; float t0 = Time.time, worst = 0f, tm = Time.realtimeSinceStartup; int seen = -2, runs = line.Runs; Vector2[] way = null; int into = -1; string end = "NEVER CALLED"; float called = -1f;
@@ -215,6 +224,7 @@ namespace PSXRacing
                 }
                 DragSay($"LINE {hn}: called after {DN(called, "0")} s into lane {into}, {end}; {line.Runs - runs} runs of others meanwhile; {dragHitN} contacts; longest frame {DN(worst)} ms{dragHits}");
                 if (hn == "noon") foreach (var d in line.Cars) DragSay($"      {d.step} side {d.side}: {d.car[0].spec.id} {DN(d.car[0].Left, "0")} m to go, {d.car[1].spec.id} {DN(d.car[1].Left, "0")} m to go");
+                if (off == null) continue;   // (no card: nothing to photograph, no frame to time)
                 // a pair at the tires, at the tree and leaving, seen from behind the box
                 yield return DragStand(world, -53.25f, -100f, 90f, 1f); ChaseCamera.PreviewView(was); var chase = rig.cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>(); bool on = chase != null && chase.enabled; if (on) chase.enabled = false; float fov = rig.cam.fieldOfView;
                 int shot = 0; DragLine.Duo who = null; for (float w0 = Time.time; Time.time - w0 < 90f && shot < 3;)
@@ -257,10 +267,10 @@ namespace PSXRacing
         // ---- a whole run against the other lane (dragtree) ---------------------------------------------------------------
         /// <summary>A plain hand on the player's pedals: warms the tires, rolls in, holds the brake with the revs up, leaves a moment after
         /// green, brakes past the finish. Pictures of the tree, the start, the board and the slip; the run's figures; the other car's way home.</summary>
-        IEnumerator DragRace(CityWorld world, OffscreenView off, bool pics)
+        IEnumerator DragRace(CityWorld world, OffscreenView off, bool pics, bool quick = false)
         {
             var run = DragRun.Active; if (run == null || run.tree == null) { DragSay("RACE no tree: the row dragtree is off, or the strip is closed"); yield break; }
-            DebugWorldOps.SetHour(2); yield return DragStand(world, -34f, -4.68f, 0f, 3f);
+            DebugWorldOps.SetHour(2); yield return DragStand(world, -34f, -4.68f, 0f, quick ? 0.2f : 3f);
             if (run.rival == null) { DragSay("RACE no other car"); yield break; }
             CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit;
             // (his hand goes in where the player's does, ahead of the staging aid: what the coroutine wrote straight to the car would pass it by)
@@ -270,14 +280,15 @@ namespace PSXRacing
             var field = new List<CarSpec>(); foreach (var c in CarCatalog.All) if (c != null && c.hp > 0 && c.kg > 0 && c.price > 0 && c.raceSusp == 0) field.Add(c);
             field.Sort((a, b) => (a.hp / (float)a.kg).CompareTo(b.hp / (float)b.kg)); CarSpec rear = null; foreach (var c in field) if (c.drv == "FR") rear = c;
             bool byHand = DragRun.ByHand;
-            for (int k = 0; k < 6; k++)
+            for (int k = quick ? 1 : 0; k < (quick ? 2 : 6); k++)   // (quick: one plain run by day, the check's)
             {
-                bool night = k == 1; int into = k == 2 ? 2 : k == 3 ? 0 : k == 5 ? 3 : 1; bool pic = pics && k < 2; DebugWorldOps.SetHour(night ? 6 : 2);
+                if (!quick && DragLate("race from run " + (k + 1) + " on")) break;
+                bool night = k == 1 && !quick; int into = k == 2 ? 2 : k == 3 ? 0 : k == 5 ? 3 : 1; bool pic = pics && k < 2; DebugWorldOps.SetHour(night ? 6 : 2);
                 run.ToolSpec = k == 4 && rear != null ? rear : field.Count > 0 ? field[(int)((k == 0 ? 0.04f : k == 1 ? 0.35f : k == 2 ? 0.65f : k == 3 ? 0.9f : 0.5f) * (field.Count - 1))] : null;
-                run.rival.ToolRevs = k == 4 ? 99999f : 0f; run.rival.ToolReaction = k == 5 ? -0.08f : float.NaN; DragRun.ByHand = k == 2; bool past = false, backed = false;
+                run.rival.ToolRevs = k == 4 ? 99999f : 0f; run.rival.ToolReaction = k == 5 ? -0.08f : float.NaN; DragRun.ByHand = car.allowReverse = k == 2; bool past = false, backed = false;
                 dragHits = ""; dragHitN = 0; run.ToolRun(into); yield return null; while (run.Cutting) yield return null;
                 float t0 = Time.time, burn = 0f; double greenAt = double.NaN; bool ambers = false, lit = false, half = false, done = false; string end = "TIME OUT"; float hold = -1f; var last = run.Last;
-                float worstMs = 0f, tm = Time.realtimeSinceStartup; string rolled = "never staged";
+                float worstMs = 0f, tm = Time.realtimeSinceStartup; string rolled = "never staged"; var found = new DragRan { end = "TIME OUT" };
                 while (Time.time - t0 < 150f)
                 {
                     yield return null; float n = Time.realtimeSinceStartup; if (run.phase != DragRun.Phase.Done) worstMs = Mathf.Max(worstMs, (n - tm) * 1000f); tm = n;
@@ -288,7 +299,7 @@ namespace PSXRacing
                         if (x < -4.2f && burn < 2.5f && x > -15f) { gas = 1f; bool fd = car.frontDriveShare > 0.999f; brk = fd ? 0f : 1f; lever = fd; if (Mathf.Abs(v) < 0.6f) burn += Time.deltaTime; }
                         else if (car.OnMark && car.GridNoBurn)
                         {
-                            if (hold < 0f) { hold = Time.time; rolled = $"{(k == 2 ? $"by hand, {(backed ? "past the beam and back, " : "never went past, ")}lamps {run.clock.lane[into & 1].Pre}/{run.clock.lane[into & 1].Staged}, " : "")}staged {DN(Time.time - t0)} s after the cut, front axle {DN(x * 100f, "0")} cm from the beam"; if (pic) DragShot(off, "drag_race" + k + "_a_staged"); }
+                            if (hold < 0f) { hold = Time.time; found.staged = true; found.inLamps = run.clock.lane[into & 1].Pre && run.clock.lane[into & 1].Staged; found.cm = x * 100f; found.after = Time.time - t0; rolled = $"{(k == 2 ? $"by hand, {(backed ? "past the beam and back, " : "never went past, ")}lamps {run.clock.lane[into & 1].Pre}/{run.clock.lane[into & 1].Staged}, " : "")}staged {DN(Time.time - t0)} s after the cut, front axle {DN(x * 100f, "0")} cm from the beam"; if (pic) DragShot(off, "drag_race" + k + "_a_staged"); }
                             brk = 1f; Revs();
                         }
                         else if (k == 2 && x > -6f)   // staged by hand: a light foot, two feet too far, back up, stop in the beam
@@ -315,16 +326,19 @@ namespace PSXRacing
                 DragSay($"RACE {k + 1}, lane {into}{(night ? ", night" : "")}: {rolled}; {end}; {(fresh ? sheet.OneLine : "NO SLIP, phase " + run.phase)}; launched at {DN(car.LaunchedAtRPM, "0")} rpm, tires {DN(car.TireHeat, "0.00")}; off the middle of the lane {DN(run.Wander[into & 1])} m; {dragHitN} contacts; longest frame {DN(worstMs)} ms{dragHits}");
                 var other = run.clock.lane[(into ^ 1) & 1]; var his = run.rival.spec; float lbHp = his != null ? his.kg * 2.2046f / Mathf.Max(1, his.hp) : 0f;
                 DragSay($"      other lane: {(his != null ? $"{his.id} {his.hp} hp {his.kg} kg {his.drv}" : "?")}, reaction {DN((float)run.clock.Reaction((into ^ 1) & 1), "0.000")}, {(other.Red ? "RED, " : "")}{(other.Finished ? $"{DN((float)other.Et(DragClock.B1320), "0.000")} s at {DN((float)other.QuarterMph)} mph" : "no time: " + (other.Out ?? "not finished"))} (rule of thumb {DN(5.825f * Mathf.Pow(lbHp, 1f / 3f), "0.0")} s, {DN(lbHp > 0f ? 234f * Mathf.Pow(1f / lbHp, 1f / 3f) : 0f, "0")} mph); launched at {DN(run.rival.car.LaunchedAtRPM, "0")} rpm; off the middle of his lane {DN(run.Wander[(into ^ 1) & 1])} m{(run.Wander[0] > 3.7f || run.Wander[1] > 3.7f ? " A TIRE OVER THE LINE" : "")}");
+                found.end = end; found.his = his != null ? his.id : "?"; found.et = other.Finished && !other.Red ? (float)other.Et(DragClock.B1320) : 0f; found.rule = lbHp > 0f ? 5.825f * Mathf.Pow(lbHp, 1f / 3f) : 0f; found.wander = run.Wander[(into ^ 1) & 1]; var my = run.clock.lane[into & 1]; found.mine = my.Finished ? (float)my.Et(DragClock.B1320) : 0f; found.mineWander = run.Wander[into & 1]; found.hits = dragHitN;
+                if (quick) for (float h0 = Time.time; Time.time - h0 < 60f && !found.home;) { yield return null; var r = dragSite.Strip(run.rival.car.transform.position.x, run.rival.car.transform.position.z); found.home = run.rival.job == DragRival.Job.Home && Mathf.Abs(r.y) > 19.5f && r.x > 380f; }
+                dragRan = found;
                 if (fresh && pic) { run.OpenSlip(); for (int i = 0; i < 12; i++) yield return null; DragShot(off, "drag_race" + k + "_f_slip"); run.GetComponent<DragSlip>()?.ToolClose(); yield return null; }
                 // his way home, once on each side (the ground under him is there as long as the player stays near)
-                if (k == 0 || k == 2)
+                if (!quick && (k == 0 || k == 2))
                 {
                     float h0 = Time.time; float far = 0f, sLast = 0f; while (Time.time - h0 < 220f && !(run.rival.Waiting)) { yield return new WaitForSeconds(0.5f); var r = dragSite.Strip(run.rival.car.transform.position.x, run.rival.car.transform.position.z); if (dragSite.Dist(r.x, r.y) > far) { far = dragSite.Dist(r.x, r.y); sLast = r.x; } }
                     var e = dragSite.Strip(run.rival.car.transform.position.x, run.rival.car.transform.position.z);
                     DragSay($"      home: {(run.rival.Waiting ? "back at the line" : "STILL ON HIS WAY, " + run.rival.job)} after {DN(Time.time - h0, "0")} s at s {DN(e.x)} t {DN(e.y)}; farthest off the paving {DN(Mathf.Max(0f, far))} m at s {DN(sLast)}");
                 }
             }
-            CollisionResponder.HitDetail -= DragHit; run.Tool = null; run.ToolSpec = null; run.rival.ToolRevs = 0f; run.rival.ToolReaction = float.NaN; DragRun.ByHand = byHand; ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
+            CollisionResponder.HitDetail -= DragHit; run.Tool = null; run.ToolSpec = null; run.rival.ToolRevs = 0f; run.rival.ToolReaction = float.NaN; DragRun.ByHand = byHand; car.allowReverse = false; ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
             void Revs() { float want = car.LaunchKnown ? car.LaunchBest : 0.55f * car.redlineRPM; gas = Mathf.Clamp(0.27f + (want - car.currentRPM) / 900f, 0.06f, 1f); }
         }
 
@@ -375,7 +389,7 @@ namespace PSXRacing
             }
             var at = dragSite.Strip(car.transform.position.x, car.transform.position.z);
             car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f;
-            jolts.Sort(); var where = new StringBuilder(); foreach (var kv in stood) where.Append(' ').Append(kv.Key).Append(' ').Append(kv.Value);
+            dragDrove = new DragDrove { end = end, hits = dragHitN, air = air, ticks = ticks, jolt = worst, off = off, tilt = tilt }; jolts.Sort(); var where = new StringBuilder(); foreach (var kv in stood) where.Append(' ').Append(kv.Key).Append(' ').Append(kv.Value);
             DragSay($"DRIVE {name}: {end} at s {DN(at.x)} t {DN(at.y)}, {DN(m0, "0")} of {DN(len, "0")} m; {dragHitN} contacts; fewer than 3 wheels down {air} of {ticks} steps; up-and-down jolt p99 {DN(jolts.Count > 0 ? jolts[(int)(jolts.Count * 0.99f)] : 0f)}, worst {DN(worst)} m/s2 at s {DN(worstS)} t {DN(worstT)}; most tilt {DN(tilt)} deg; {DN(off)} m off its way at the most (s {DN(offS)})"
                     + (race ? $"; 60 ft {DN(t60 - tGo, "0.00")} s, quarter mile {DN(tEt - tGo, "0.00")} s at {DN(vEt * 2.23694f)} mph" : "") + "; wheels on:" + where + dragHits);
         }

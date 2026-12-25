@@ -249,6 +249,10 @@ for t0 in (-126., -190.):
             if t0 + sg * 13.2 < -205 or (t0 == -126. and sg > 0 and s < 275): continue
             line(WHITE, (s, t0 + sg * 1.), (s, t0 + sg * 13.2), .1)
 for k in range(0, 100): line(WHITE, (60 + k * 3.66, 92), (60 + k * 3.66, 104.2), .1)
+# the lanes' numbers ahead of the burnout box, and arrows along the ways (L.ARROWS: where, and toward where)
+for i, c in enumerate(L.LANE): digit(WHITE, str(i + 1), -24.2, c, 2.6, (1, 0))
+for s, t, a, b in L.ARROWS:
+    d = math.hypot(a, b); arrow(WHITE, s, t, (a / d, b / d))
 say(painted, 'pieces of paint')
 
 # ==== walls and things ============================================================

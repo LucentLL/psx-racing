@@ -107,6 +107,7 @@ namespace PSXRacing
             string url = Request();
             if (url == null) return;
             Active = true;
+            if (NoCard && ShotLink.Query(url, "drag") != null) { UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= DragBlind; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += DragBlind; }   // (dragstrip-1225: the strip's check runs without a card)
             LifeSimManager.UseScratchSave("perftour");
             var go = new GameObject("PerfTour");
             DontDestroyOnLoad(go);
