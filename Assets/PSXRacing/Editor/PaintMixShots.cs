@@ -43,6 +43,7 @@ namespace PSXRacing.EditorTools
                     PaintMix.On = true;
                     if (part == "test") { LifeSimSelfTest.RunPaintMix(out string text); Line(text); }
                     else if (part == "cost") Cost();
+                    else if (part == "warm") Warm();
                     else if (part == "road") Road(false, Env("PM_CARS", "coupe_97:red"));
                     else if (part == "road2") Road(false, Env("PM_CARS2", "gtr_97:silver,coupe_88:green"));
                     else if (part == "all") Road(true, null);
@@ -101,6 +102,21 @@ namespace PSXRacing.EditorTools
                 }
             }
             return ops + " instructions, " + reads + " texture reads";
+        }
+
+        /// <summary>Compile the paint shader's programs of these pictures ahead (the editor keeps them): a run on the software driver
+        /// can do it, so that the turn on the card is for pictures.</summary>
+        static void Warm()
+        {
+            foreach (var (name, kws) in new[] { ("PSX/CarPaint", new[] { "PSX_CAR_HD" }), ("PSX/CarPaint", new[] { "PSX_CAR_HD", PaintMix.Keyword }), ("Hidden/PSXCarPaintPM0", new[] { "PSX_CAR_HD" }) })
+            {
+                var sh = Shader.Find(name); if (sh == null) { Line("warm: no shader " + name); continue; }
+                var m = new Material(sh); foreach (var k in kws) m.EnableKeyword(k);
+                var t = System.DateTime.Now;
+                for (int p = 0; p < m.passCount; p++) ShaderUtil.CompilePass(m, p, true);
+                Line($"warm: {name} [{string.Join(" ", kws)}] {m.passCount} passes in {(System.DateTime.Now - t).TotalSeconds:0} s on {SystemInfo.graphicsDeviceName}");
+                Object.DestroyImmediate(m);
+            }
         }
 
         // ---- the cars -------------------------------------------------------------------------------------------
