@@ -118,6 +118,22 @@ namespace PSXRacing.City
             return pl != null && !pl.bare && pl.Has(new Vector2(a.x, a.z)) && pl.Has(new Vector2(b.x, b.z)) && pl.Has(new Vector2(c.x, c.z)) && pl.Has(new Vector2(d.x, d.z));
         }
 
+        /// <summary>The paint on the plate: past the joint (PlatePaintM from the outline) no edge line and no yellow line runs across the crossing, in the photos
+        /// the white dashes only; a line beside the outline's own parapet stays.</summary>
+        const float PlatePaintM = 2.5f;
+        static void PlateLines(in Section c, LineModel.Layout lay, List<LineModel.LineAt> into)
+        {
+            for (int i = into.Count - 1; i >= 0; i--)
+            {
+                if (lay.kind[into[i].k] == LineModel.KWhiteDash) continue; var q = c.P + c.right * into[i].lat; float y = 0.5f * (c.L.y + c.R.y);
+                foreach (var pl in DeckPlates())
+                {
+                    if (Mathf.Abs(y - pl.y) >= PlateLevelM || !pl.Has(q)) continue;
+                    if (PlateEdgeM(pl, q) > PlatePaintM) { into.RemoveAt(i); break; }
+                }
+            }
+        }
+
         static float plateFloorM2, plateWallM;
         /// <summary>The plates' floors and rims in this tile (a cell belongs to the tile its centre is in, a rim piece to the one its middle is in).</summary>
         static void BuildDeckPlates(CityMap map, Trims trims, TileMeshes tm, Vector2 min, Vector2 max)
@@ -179,6 +195,7 @@ namespace PSXRacing.City
                 }
                 if (worst < 2e-4f) break;
             }
+            if (DeckLevelOn) PlateLevel(pl, h, st, nx, nz, x0, z0, tm.origin);   // one level first, then the floor under it
             float At(Vector2 q)
             {
                 float fx = Mathf.Clamp(q.x - x0, 0f, nx - 1.001f), fz = Mathf.Clamp(q.y - z0, 0f, nz - 1.001f); int i = (int)fx, j = (int)fz; fx -= i; fz -= j; int k = j * nx + i;
@@ -283,6 +300,65 @@ namespace PSXRacing.City
                 }
             }
         }
+
+        // ---------------------------------------------------------------- one level
+        /// <summary>The ribbons and fans that cross on a plate were drawn each at its own height: where two overlap the upper one ended in a step up to a
+        /// hand high in the middle of the crossing. In life it is one slab. Past the outline (PlateLevelInM, blended over PlateLevelRampM) every pavement
+        /// there comes to the eased height of the whole, a tenth of its own difference kept, so that the order of two sheets stays and the step goes; paint
+        /// keeps its height over its road. PSX_CITY_DECKLEVEL=0: as before.</summary>
+        public static bool DeckLevelOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKLEVEL") == "1";
+        const float PlateKeep = 0.1f, PlateLevelInM = 1f, PlateLevelRampM = 3f;
+        static float PlateEdgeM(DeckPlate pl, Vector2 q)
+        {
+            float d = float.MaxValue;
+            for (int a = 0, b = pl.p.Length - 1; a < pl.p.Length; b = a++) { var v = pl.p[a] - pl.p[b]; float t = Mathf.Clamp01(Vector2.Dot(q - pl.p[b], v) / Mathf.Max(1e-6f, v.sqrMagnitude)); d = Mathf.Min(d, (pl.p[b] + v * t - q).magnitude); }
+            return d;
+        }
+        static void PlateLevel(DeckPlate pl, float[] h, byte[] st, int nx, int nz, int x0, int z0, Vector3 o)
+        {
+            var S = (float[])h.Clone(); var u = new float[S.Length];
+            for (int it = 0; it < 40; it++)
+            {
+                for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++)
+                {
+                    int k = j * nx + i; if (st[k] == 0) { u[k] = S[k]; continue; } float s = 0f; int n = 0;
+                    for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) { int a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= nz || st[b * nx + a] == 0) continue; s += S[b * nx + a]; n++; }
+                    u[k] = s / n;
+                }
+                (S, u) = (u, S);
+            }
+            float Sm(Vector2 q)
+            {
+                float fx = Mathf.Clamp(q.x - x0, 0f, nx - 1.001f), fz = Mathf.Clamp(q.y - z0, 0f, nz - 1.001f); int i = (int)fx, j = (int)fz; fx -= i; fz -= j; int k = j * nx + i; float s = 0f, w = 0f;
+                void Add(int c, float g) { if (st[c] != 0) { s += g * S[c]; w += g; } }
+                Add(k, (1f - fx) * (1f - fz)); Add(k + 1, fx * (1f - fz)); Add(k + nx, (1f - fx) * fz); Add(k + nx + 1, fx * fz); return w > 1e-4f ? s / w : pl.y;
+            }
+            float Keep(Vector2 q) { float t = Mathf.Clamp01((PlateEdgeM(pl, q) - PlateLevelInM) / PlateLevelRampM); return Mathf.Lerp(1f, PlateKeep, t * t * (3f - 2f * t)); }
+            for (int b = 0; b < (int)Slot.COUNT; b++)
+            {
+                if (b != (int)Slot.Concrete && !RoadSlot(b, out _, out _)) continue; var bk = buckets[b]; if (bk == null) continue;
+                for (int v = 0; v < bk.v.Count; v++)
+                {
+                    var p = bk.v[v]; var q = new Vector2(p.x + o.x, p.z + o.z); float y = p.y + o.y; if (Mathf.Abs(y - pl.y) > PlateLevelM || !pl.Has(q)) continue; float s = Sm(q); if (Mathf.Abs(y - s) > 0.6f) continue;
+                    // the sheet it belongs to (paint lies a few mm over it)
+                    float own = y, best = 0.012f;
+                    foreach (int ei in conEdges) { var ol = OutlineOf(conMap, conTrims, ei); if (ol.L == null || q.x < ol.minX || q.x > ol.maxX || q.y < ol.minZ || q.y > ol.maxZ || !OnOutline(ol, q, out float yl)) continue; float d = Mathf.Abs(yl - y); if (d < best) { best = d; own = yl; } }
+                    foreach (int nf in conFans) { var fan = fanPolys[nf]; if ((q - fan.centre).sqrMagnitude > fan.reach * fan.reach || !OnFan(fan, q, out float yf)) continue; float d = Mathf.Abs(yf - y); if (d < best) { best = d; own = yf; } }
+                    p.y = s + Keep(q) * (own - s) + (y - own) - o.y; bk.v[v] = p;
+                }
+            }
+            for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++) { int k = j * nx + i; if (st[k] == 0) continue; var q = new Vector2(x0 + i, z0 + j); if (pl.Has(q)) h[k] = S[k] + Keep(q) * (h[k] - S[k]); }
+        }
+        /// <summary>(tools) The pavements at a point of a plate: every ribbon and fan with its height.</summary>
+        public static string PlateLayers(CityMap map, Trims trims, Vector2 q)
+        {
+            conMap = map; conTrims = trims; ConGather(q - Vector2.one, q + Vector2.one); var w = new System.Text.StringBuilder(); var inv = CultureInfo.InvariantCulture;
+            foreach (int ei in conEdges) { var ol = OutlineOf(map, trims, ei); if (ol.L != null && OnOutline(ol, q, out float y)) w.Append(string.Format(inv, " e{0} {1:0.000}", ei, y)); }
+            foreach (int nf in conFans) if (OnFan(fanPolys[nf], q, out float y)) w.Append(string.Format(inv, " n{0} {1:0.000}", nf, y));
+            return w.ToString();
+        }
+        /// <summary>(tools) The plates that have a floor: name, level, corners.</summary>
+        public static IEnumerable<(string name, float y, Vector2 mn, Vector2 mx, System.Func<Vector2, bool> has)> Plates() { foreach (var pl in DeckPlates()) if (!pl.bare) yield return (pl.name, pl.y, pl.mn, pl.mx, pl.Has); }
 
         /// <summary>The pavement the ribbons and fans gathered by <see cref="ConGather"/> draw at the point, at the plate's level.</summary>
         static bool PlatePave(Vector2 q, float y, out float yPave)

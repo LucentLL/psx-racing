@@ -10,11 +10,11 @@ namespace PSXRacing.City
     //  concrete beside the left-turn lane and runs on to the crosswalk. Each strip here was seen in NC OneMap's photo.
     //  A strip starts inside the median's own end, follows the middle between the halves to the node and the street's middle line from there,
     //  and stops before the junction. It lies ON the pavement (nothing is cut); the yellow lines stand off it, one on either side.
-    //  PSX_CITY_APPSTRIP=1 on.
+    //  PSX_CITY_APPSTRIP=0 off.
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool AppStripOn = System.Environment.GetEnvironmentVariable("PSX_CITY_APPSTRIP") == "1";
+        public static bool AppStripOn = System.Environment.GetEnvironmentVariable("PSX_CITY_APPSTRIP") != "0";
         /// <summary>node where the halves join, the two-way edges from it to the junction, the strip's width, how far before the junction's node it ends.</summary>
         const string AsData =
             "";
@@ -23,7 +23,7 @@ namespace PSXRacing.City
         const float AsStartM = 14.5f, AsLineOut = 0.22f;
         static void AsSolve(CityMap map, Trims trims)
         {
-            if (ReferenceEquals(asMap, map)) return; asMap = map; asBusy = true; try { AsSolve2(map, trims); } finally { asBusy = false; }
+            if (ReferenceEquals(asMap, map)) return; asMap = map; asBusy = true; try { AsSolve2(map, trims); } finally { asBusy = false; } AsCentreMarks(map, false);
         }
         static void AsSolve2(CityMap map, Trims trims)
         {
@@ -84,9 +84,12 @@ namespace PSXRacing.City
         internal static void AsYellow(CityMap.Edge e, float s, List<LineModel.LineAt> into)
         {
             if (!AppStripOn || asBusy || (!asSeam.ContainsKey(e.index) && !asOf.ContainsKey(e.index))) return; var tq = e.TangentAt(s); var c = (s: s, right: new Vector2(-tq.y, tq.x), P: e.PointAt(s)); var lay = LineModel.LayoutOf(e);
-            if (e.oneway && AsSeamAt(e.index, c.s, out float sw, out float gap))
+            if (e.oneway && AsSeamBeside(e.index, c.s, out float sw, out float gap, out float past))
             {
-                LineModel.Extents(e, c.s, out _, out float ep); float most = ep + 0.5f * gap - 0.5f * Mathf.Max(sw, gap) - AsLineOut; for (int i = 0; i < into.Count; i++) if (AsIsYellow(e, lay, into[i].k) && into[i].lat > most) { var ln = into[i]; ln.lat = most; into[i] = ln; }
+                // the median-side yellow line stands off the strip's curb all along it, also where it had wandered off across its own lane; past the nose it eases back over AsTaperM
+                LineModel.Extents(e, c.s, out _, out float ep); float most = ep + AsShiftAt(e.index, c.s) + 0.5f * gap - 0.5f * Mathf.Max(AsWideAt(e.index, c.s, sw), gap) - AsLineOut; int top = -1; for (int i = 0; i < into.Count; i++) if (AsIsYellow(e, lay, into[i].k) && (top < 0 || into[i].lat > into[top].lat)) top = i;
+                if (top >= 0 && marksMap != null) { byte ov = OverrideAt(e, into[top].k, c.s); if (ov == MkLS || ov == MkDW || ov == MkCH) top = -1; }   // (painted white there: the line of a turn bay beside it)
+                if (top >= 0) { var ln = into[top]; float to = Mathf.Lerp(most, ln.lat, past * past * (3f - 2f * past)); ln.lat = to; into[top] = ln; for (int i = 0; i < into.Count; i++) if (i != top && AsIsYellow(e, lay, into[i].k) && into[i].lat > to) { ln = into[i]; ln.lat = to; into[i] = ln; } }
             }
             if (!asOf.TryGetValue(e.index, out var l)) return;
             foreach (var S in l)
@@ -136,25 +139,81 @@ namespace PSXRacing.City
         // (read off NC OneMap's photos on 12-25; width 0: the photo has no island there, only the yellow lines.
         // 31 more places have the strip in the photo and are left out: the map's two halves overlap there by 0.7 to 14 m, a strip would stand in a lane)
         const string AsSeamData =
-            "11715 8 75 1.0; 7493 100 119.5 1.0; 12704 88 117.5 1.0; 10849 1 52 0; 7011 54.0 68.0 1.0; 5948 10.0 34.0 1.0; 5948 45.0 52.9 1.0; 7321 11.0 72.0 1.0; 13509 40.0 65.0 1.0; " +
-            "11851 34.0 52.0 1.0; 1456 43.0 51.0 1.0; 12460 21.6 44.0 1.0; 3828 725.0 761.0 1.0; 10690 55.0 88.0 1.0; 10840 15.0 40.0 1.0; 11580 17.0 110.0 1.0; 7001 83.0 102.0 1.0; 7199 47.0 52.0 1.0; " +
-            "7340 22.0 36.0 1.0; 12140 162.0 174.0 1.0; 4838 38.0 43.0 1.0; 10302 32.0 67.0 1.0; 6697 71.0 107.0 1.0; 3722 233.0 240.0 1.0; 15560 5.0 61.0 1.0; 2051 31.0 113.0 1.0; 4858 176.0 257.0 1.0; " +
-            "4859 211.0 271.0 1.0; 15953 25.0 40.0 1.0; 7001 122.0 255.0 1.0; 7220 4.0 49.0 1.0; 11017 21.0 32.5 1.0; 12873 1.0 32.0 1.0; 12873 61.0 78.4 1.0; 13449 6.1 23.0 1.0; 13449 49.0 60.0 1.0; " +
-            "15090 16.4 24.0 1.0; 18296 13.1 23.0 1.0; 18296 63.0 77.7 1.0; 20158 14.1 20.0 1.0; 8074 45.0 65.2 1.0";
-        struct AsKnot { public float s, w, gap; }
+            "11715 8 62.2 1 640.4 7457.4; 7493 100 113 1 701.0 7501.7; 2028 338 363.5 1 -10553.7 -11314.2; 2045 78 154.7 1 -11478.3 5633.7 108.3; 2051 30.7 106 1 9639.0 16839.1; 2763 8.8 32 1 -6884.9 2805.6; " +
+            "2763 109 121 1 -6878.1 2899.9; 3286 147 159 1 6760.2 4977.9; 3447 154 200 1 -851.4 11389.9; 3722 233 257 1 -10281.6 5429.2; 4756 30.2 64.2 1 7014.4 4871.1; 4858 215 258 1 10034.4 16977.9 214.0; " +
+            "4859 211 271 1 10208.1 17118.9 223.7; 5787 94 98 1 -4552.5 18887.8; 5948 11 52.5 1 -14107.3 6151.9; 5948 45 52.5 1 -14090.7 6148.5; 6697 71 107 1 -10685.1 5506.9; 7001 83 102 1 -6728.6 -691.4; " +
+            "7001 122 255 1 -6786.6 -767.9; 7011 54 68 1 11744.3 -6520.5; 8947 35.2 48.7 1 -6393.3 4396.3; 8947 44 48.5 1 -6389.0 4396.1; 8947 70.5 90.5 1 -6354.8 4394.7; 10302 33 68 1 -12471.9 5717.2; " +
+            "10437 2 10.5 1 -19042.1 8317.9; 10690 55 99 1 6904.7 20103.7; 10847 119 123 1 -609.5 6313.2; 10897 34.3 55.8 1 -5514.8 -3501.9; 11017 21 30 1 -3482.2 10459.2; 11851 34 66 1 -13927.9 -2747.3; " +
+            "12006 142 204 1 -8613.5 8183.5 146.7; 12422 49 52.5 1 2447.4 -4050.7; 12873 9.2 32 1 3413.7 4077.7; 12873 61 78 1 3394.3 4033.2; 13449 5 23 1 -17150.1 -9753.3; 13449 49 60.5 1 -17163.5 -9719.4 50.5; " +
+            "13509 40 64.5 1 -5562.4 4347.9; 14331 343 348 1 -13262.2 -7379.3; 14637 82 95 1 -3380.8 5385.1; 14927 8 23 1 9419.0 -13278.3; 15090 16.2 24 1 9581.1 -3478.1; 15090 68 72.2 1 9574.4 -3428.5; " +
+            "15560 5 61 1 -6019.7 5994.1 18.7; 15953 25 40 1 -15573.7 -9424.1; 16411 186 210.9 1 2446.6 1413.9 185.4; 16420 68 82 1 7358.0 7526.2; 16868 37.8 43 1 -5498.1 -2114.0; 20158 66 70.8 1 1752.5 19237.4; " +
+            "20681 219 253 1 17058.5 22785.4; 424 32.5 44 0.9 -4659.6 19083.1; 607 10 18 0.9 -5338.3 897.6; 1456 51.5 61.5 0.9 -2904.9 18261.0; 2028 326 337.5 0.9 -10557.0 -11332.9; 2045 66 77.5 0.9 -11514.8 5635.9; " +
+            "2763 32.5 44 0.9 -6883.5 2823.4; 2763 97 108.5 0.9 -6878.9 2887.7; 3286 135 146.5 0.9 6749.3 4972.4; 3286 159.5 169.5 0.9 6770.4 4983.3; 3447 128 139.5 0.9 -812.7 11409.2; 3714 53.5 65 0.9 4964.3 13703.5; " +
+            "3714 191 194 0.9 4962.6 13836.7; 3722 221 232.5 0.9 -10299.5 5432.5; 3897 4 13.5 0.9 2570.2 20449.1; 4102 21.5 30 0.9 -19025.1 7843.5 25.2; 4158 3 12.5 0.9 3419.8 20374.6; 4168 23.5 35 0.9 2888.1 21859.3; " +
+            "4201 19.5 29 0.9 -5180.9 5792.1; 4296 11 20 0.9 -11733.2 4843.2; 4529 19.5 29 0.9 3414.4 20205.8; 4541 29.5 41 0.9 3395.5 20179.6; 4769 65.5 70 0.9 -1592.1 6099.2; 4838 44.5 55 0.9 11098.6 17859.2; " +
+            "4858 164 175.5 0.9 9997.5 16953.5; 4859 199 210.5 0.9 10193.5 17106.7; 5017 8.5 18 0.9 -8701.6 16859.4; 5022 44 53 0.9 -8541.1 16326.2; 5023 16 26.5 0.9 -8610.3 16536.1; 5024 23 34.5 0.9 -8563.4 16426.3; " +
+            "5280 20.5 25 0.9 -4777.1 19133.0; 5617 18 28 0.9 5858.7 -13848.4; 5688 9.5 20 0.9 -13796.3 9930.6; 5787 82 93.5 0.9 -4546.6 18882.1; 5811 119 128.5 0.9 15144.3 -12022.4; 5948 -2 8.5 0.9 -14135.2 6157.6; " +
+            "6697 59 70.5 0.9 -10708.9 5511.5; 7001 71 82.5 0.9 -6718.9 -679.0; 7001 102.5 114 0.9 -6738.3 -703.8; 7001 110 121.5 0.9 -6742.9 -709.8; 7011 42 53.5 0.9 11736.4 -6531.2; 7011 68.5 80 0.9 11752.2 -6509.9; " +
+            "7016 15 25 0.9 -5690.6 -7252.6; 7053 61 68 0.9 -5797.2 -11026.8; 7186 36.5 40.5 0.9 6260.8 4386.9; 7203 23 28 0.9 14384.4 -1423.2; 7286 18 27 0.9 2503.8 1284.6; 7340 36.5 48 0.9 2115.8 -3294.4; " +
+            "7631 140 151.5 0.9 2282.6 1248.7; 9312 76 82.5 0.9 11739.7 348.9; 9504 20.5 30 0.9 8213.4 -13516.6; 9506 10.5 20 0.9 8239.6 -13562.3; 9508 11.5 21 0.9 8246.3 -13527.7; 9518 14.5 24 0.9 3264.0 986.5; " +
+            "10302 20 31.5 0.9 -12495.7 5724.1; 10437 -10 1.5 0.9 -19041.6 8311.7 0.0; 10462 74.5 86 0.9 -17037.2 -10123.6; 10690 32.5 44 0.9 6940.4 20118.8; 10690 43 54.5 0.9 6930.6 20114.8; 10825 -4 6 0.9 1027.1 10570.1; " +
+            "10847 48.5 53.5 0.9 -561.3 6363.7; 10847 123.5 133 0.9 -614.8 6308.4; 11017 9 20.5 0.9 -3484.9 10469.6; 11851 22 33.5 0.9 -13929.4 -2725.1; 12006 139 141.5 0.9 -8607.9 8180.3; 12066 14 25.5 0.9 6086.8 16640.8; " +
+            "12138 13 23.5 0.9 8095.6 6.2; 12422 37 48.5 0.9 2451.8 -4057.4; 12558 18 25 0.9 709.7 10076.0; 12574 17 27 0.9 16692.9 -13505.6; 12873 32.5 44 0.9 3405.1 4062.3; 12873 49 60.5 0.9 3398.3 4047.4; " +
+            "12876 13.5 22 0.9 -1714.1 6587.9; 13354 21 30 0.9 12689.5 -9841.1; 13449 23.5 35 0.9 -17155.6 -9739.1; 13449 37 48.5 0.9 -17160.6 -9726.6; 13509 28 39.5 0.9 -5580.8 4349.1; 13804 30 39 0.9 17845.9 -12530.2; " +
+            "13806 29.5 41 0.9 17851.2 -12587.3; 13977 14.5 25 0.9 -3870.0 2631.7; 14258 157 168.5 0.9 -4463.1 -7370.9; 14331 331 342.5 0.9 -13259.9 -7387.7; 14637 70 81.5 0.9 -3393.5 5386.4; 14637 95.5 107 0.9 -3368.1 5383.8; " +
+            "14927 23.5 35 0.9 9429.9 -13269.9; 15090 24.5 36 0.9 9579.9 -3468.0; 15090 56 67.5 0.9 9575.7 -3436.8; 15560 -7 4.5 0.9 -6005.9 5981.4 0.0; 15708 11 20 0.9 -2001.8 14331.5; 15953 13 24.5 0.9 -15566.2 -9412.5; " +
+            "16411 128 139.5 0.9 2478.3 1454.7; 16420 56 67.5 0.9 7360.0 7539.3; 16420 82.5 94 0.9 7356.0 7513.2; 16868 43.5 55 0.9 -5506.8 -2112.3; 20158 54 65.5 0.9 1748.8 19245.2; 20384 35.5 47 0.9 13738.0 25311.1; " +
+            "20554 14 25.5 0.9 11831.2 -6403.7; 20681 207 218.5 0.9 17036.6 22777.6; 20681 253.5 265 0.9 17080.4 22793.3; 23718 20.5 27 0.9 -1805.8 7685.8; 24135 19 22.5 0.9 1887.6 661.8; 24482 30.5 32 0.9 1816.7 3011.0; " +
+            "25280 17 21.5 0.9 2616.3 7110.7; 25421 24 28.5 0.9 4544.7 11268.0; 2051 113 138.9 0 9693.3 16852.2 124.2; 8947 51.3 68.5 0 -6375.4 4395.5; 8947 93 101.5 0 -6338.1 4394.0; 10847 58 79 0 -571.9 6349.8; " +
+            "10847 79 116 0 -592.1 6329.1";
+        struct AsKnot { public float s, w, gap, d, W; }   // w: the photo's class, W: as wide as it is built, d: aside of the seam
         static readonly Dictionary<int, List<AsKnot>> asSeam = new Dictionary<int, List<AsKnot>>();
+        /// <summary>One row: edge, from, to, width and a place on it (x z: its middle, or the station that follows). The edge numbers are those of the map it was read on: where the numbered
+        /// edge does not pass the place, the one that does is taken (edge -1: none within a metre).</summary>
+        static bool AsRow(CityMap map, string row, out int ei, out float s0, out float s1, out float w)
+        {
+            ei = -1; s0 = s1 = w = 0f; var inv = System.Globalization.CultureInfo.InvariantCulture; var q = row.Trim().Split(' '); if (q.Length < 4 || q[0].StartsWith("#")) return false;
+            ei = int.Parse(q[0], inv); s0 = float.Parse(q[1], inv); s1 = float.Parse(q[2], inv); w = float.Parse(q[3], inv); if (q.Length < 6) { if (ei >= map.edges.Length) ei = -1; return true; }
+            var at = new Vector2(float.Parse(q[4], inv), float.Parse(q[5], inv)); float mid = q.Length > 6 ? float.Parse(q[6], inv) : 0.5f * (s0 + s1); if (ei < map.edges.Length) { var e = map.edges[ei]; if ((e.PointAt(Mathf.Clamp(mid, 0f, e.length)) - at).magnitude < 0.6f) return true; }
+            float best = 1f; int to = -1; float t = 0f; foreach (var e in map.edges) { if (!e.oneway || (e.PointAt(0.5f * e.length) - at).magnitude > 0.5f * e.length + 2f) continue; CityElevation.ProjectOn(e, at, out float s); float d = (e.PointAt(s) - at).magnitude; if (d < best) { best = d; to = e.index; t = s; } }
+            ei = to; if (to >= 0) { s0 += t - mid; s1 += t - mid; } return true;
+        }
+        static readonly List<(int e, float s, int tw, float ts, float gap, float d, float W)> asRow = new List<(int, float, int, float, float, float, float)>(); static readonly List<LineModel.LineAt> asA = new List<LineModel.LineAt>(12), asB = new List<LineModel.LineAt>(12);
+        const float AsLaneM = 3.08f, AsLeastM = 0.62f;
+        /// <summary>How far the strip stands off the seam toward the twin (minus: toward e) so that the lane on either side keeps AsLaneM: a turn lane is narrower
+        /// than the lane across. A lane that only opens there keeps what it has.</summary>
+        static float AsShift(CityMap.Edge e, float s, CityMap.Edge tw, float ts, float gap, float w, out float W)
+        {
+            W = w;
+            bool Lane(CityMap.Edge q, float at, List<LineModel.LineAt> l, out float wide, out float left, out float off)
+            {
+                l.Clear(); LineModel.LinesAt(q, at, l); float y = float.MinValue, n = float.MinValue; wide = left = off = 0f; var lay = LineModel.LayoutOf(q); foreach (var a in l) if (AsIsYellow(q, lay, a.k)) y = Mathf.Max(y, a.lat); if (y == float.MinValue) return false; foreach (var a in l) if (a.lat < y - 0.6f) n = Mathf.Max(n, a.lat); if (n == float.MinValue) return false;
+                LineModel.Extents(q, at, out _, out float ep); off = ep - y; wide = y - n; left = Mathf.Min(ep + 0.5f * gap - 0.5f * w - AsLineOut, y) - n; return true;
+            }
+            if (!Lane(e, s, asA, out float wa, out float la, out float oa) | !Lane(tw, ts, asB, out float wb, out float lb, out float ob)) return 0f;
+            // the two yellow lines stand further apart than a strip needs (a widened half, a bay that ended): the island fills the room between them and no line moves
+            float room = gap + oa + ob - 2f * AsLineOut; if (room > w + 0.1f && oa > -0.5f && ob > -0.5f) { W = Mathf.Min(room, 6f); return 0.5f * (ob - oa); }
+            if (gap >= w) return 0f; float na = Mathf.Min(wa, AsLaneM) - la, nb = Mathf.Min(wb, AsLaneM) - lb;   // (what each lacks; minus: to spare)
+            // narrower where the two lanes have no room for the whole metre, AsLeastM at least; then aside only as far as a lane needs it
+            W = Mathf.Clamp(w - Mathf.Max(0f, na + nb), AsLeastM, w); float x = 0.5f * (w - W), lo = na - x, hi = x - nb; return lo <= hi ? Mathf.Clamp(0f, lo, hi) : 0.5f * (lo + hi);
+        }
         static void AsSeams(CityMap map)
         {
-            asSeam.Clear(); var inv = System.Globalization.CultureInfo.InvariantCulture; string t = AsSeamData;
+            asSeam.Clear(); string t = AsSeamData;
 #if UNITY_EDITOR
             string f = System.Environment.GetEnvironmentVariable("PSX_APPSEAM_FILE"); if (!string.IsNullOrEmpty(f)) t = System.IO.File.ReadAllText(f);
 #endif
             MsChains(map); int rows = 0;
             foreach (var row in t.Split('\n', ';'))
             {
-                var q = row.Trim().Split(' '); if (q.Length < 4 || q[0].StartsWith("#")) continue; int ei = int.Parse(q[0], inv); float s0 = float.Parse(q[1], inv), s1 = float.Parse(q[2], inv), w = float.Parse(q[3], inv); if (ei >= map.edges.Length || msOf[ei] == null) { Debug.LogWarning($"[Medians] seam strip e{ei}: the map changed, left out"); continue; }
-                var c = msOf[ei]; rows++;
-                for (float S = msAt[ei] + s0; S <= msAt[ei] + s1; S += 1f) if (AsPairAt(map, c, S, out var e, out float s, out var tw, out float sTw, out float gap) && (w <= 0f || gap > -0.6f)) { AsPut(e.index, s, w, gap); AsPut(tw.index, sTw, w, gap); }   // (overlapping halves: no room)
+                if (!AsRow(map, row, out int ei, out float s0, out float s1, out float w)) continue; if (ei < 0 || msOf[ei] == null) { Debug.LogWarning($"[Medians] seam strip {row.Trim()}: the map changed, left out"); continue; }
+                var c = msOf[ei]; rows++; asRow.Clear();
+                for (float S = msAt[ei] + s0; S <= msAt[ei] + s1; S += 1f) if (AsPairAt(map, c, S, out var e, out float s, out var tw, out float sTw, out float gap) && (w <= 0f || gap > -0.6f)) { float W = w, d = w > 0f && gap < 6f ? AsShift(e, s, tw, sTw, gap, w, out W) : 0f; asRow.Add((e.index, s, tw.index, sTw, gap, d, W)); }   // (overlapping halves: no room)
+                for (int i = 0; i < asRow.Count; i++)
+                {
+                    float d = 0f, W = 0f; int k = 0; for (int j = Mathf.Max(0, i - 4); j <= Mathf.Min(asRow.Count - 1, i + 4); j++) { d += asRow[j].d; W += asRow[j].W; k++; } W /= k; var q = asRow[i]; float room = Mathf.Max(0f, 0.5f * (W - q.gap)); d = Mathf.Clamp(d / k, -room, room);   // (none where the island fills the gap itself)
+                    AsPut(q.e, q.s, w, q.gap, d, W); AsPut(q.tw, q.ts, w, q.gap, -d, W);
+                }
             }
             foreach (var l in asSeam.Values) l.Sort((a, b) => a.s.CompareTo(b.s)); if (rows > 0) Debug.Log($"[Medians] {rows} seam strips on {asSeam.Count} edges");
         }
@@ -169,7 +228,7 @@ namespace PSXRacing.City
             foreach (var row in AsHoleData.Split(';'))
             {
                 var q = row.Trim().Split(' '); if (q.Length < 4) continue; int n = int.Parse(q[0], inv); float x = float.Parse(q[1], inv), z = float.Parse(q[2], inv), h = float.Parse(q[3], inv); if (n >= map.nodes.Length || (map.nodes[n] - new Vector2(x, z)).magnitude > 40f || x + h < min.x || x - h > max.x || z + h < min.y || z - h > max.y) continue;
-                if (mask) MsGather(map, trims, new Vector2(x - h - 2f, z - h - 2f), new Vector2(x + h + 2f, z + h + 2f)); MsNear(x - h, z - h, x + h, z + h); var ids = new List<int>(msCand); float y0 = 0f; int c = 0; foreach (int i in ids) if (msPieces[i].own == -1 - n) { y0 += msPieces[i].a.y; c++; } if (c == 0) continue; y0 /= c;
+                if (mask) MsGather(map, trims, new Vector2(x - h - 2f, z - h - 2f), new Vector2(x + h + 2f, z + h + 2f)); MsNear(x - h, z - h, x + h, z + h); var ids = new List<int>(msCand); float y0 = 0f; int c = 0; foreach (int i in ids) if (msPieces[i].own < 0) { y0 += msPieces[i].a.y; c++; } if (c == 0) continue; y0 /= c;
                 Vector3 At(float dx, float dz)
                 {
                     float px = x + dx * h, pz = z + dz * h, y = y0, best = 1e9f;
@@ -181,18 +240,18 @@ namespace PSXRacing.City
             }
         }
         /// <summary>Tools: every metre of the table's rows as it is taken: row, edge, s, its place, the way across, the twin's distance, width, the gap by the map.</summary>
-        public static void SeamStations(CityMap map, System.Action<int, int, float, Vector2, Vector2, float, float, float> at)
+        public static void SeamStations(CityMap map, System.Action<int, int, float, Vector2, Vector2, float, float, float, int, float> at, float step = 1f, float more = 0f)
         {
-            var inv = System.Globalization.CultureInfo.InvariantCulture; string t = AsSeamData; string f = System.Environment.GetEnvironmentVariable("PSX_APPSEAM_FILE"); if (!string.IsNullOrEmpty(f)) t = System.IO.File.ReadAllText(f); MsChains(map); int r = -1;
+            string t = AsSeamData; string f = System.Environment.GetEnvironmentVariable("PSX_APPSEAM_FILE"); if (!string.IsNullOrEmpty(f)) t = System.IO.File.ReadAllText(f); MsChains(map); int r = -1;
             foreach (var row in t.Split('\n', ';'))
             {
-                var q = row.Trim().Split(' '); if (q.Length < 4 || q[0].StartsWith("#")) continue; r++; int ei = int.Parse(q[0], inv); if (ei >= map.edges.Length || msOf[ei] == null) continue; float s0 = float.Parse(q[1], inv), s1 = float.Parse(q[2], inv), w = float.Parse(q[3], inv); var c = msOf[ei];
-                for (float S = msAt[ei] + s0; S <= msAt[ei] + s1; S += 1f) if (AsPairAt(map, c, S, out var e, out float s, out var tw, out float sTw, out float gap)) { var T = e.TangentAt(s); var N = new Vector2(-T.y, T.x); var P = e.PointAt(s); at(r, e.index, s, P, N, Vector2.Dot(tw.PointAt(sTw) - P, N), w, gap); }
+                if (!AsRow(map, row, out int ei, out float s0, out float s1, out float w)) continue; r++; if (ei < 0 || msOf[ei] == null) continue; var c = msOf[ei];
+                for (float S = msAt[ei] + s0 - more; S <= msAt[ei] + s1 + more; S += step) if (AsPairAt(map, c, S, out var e, out float s, out var tw, out float sTw, out float gap)) { var T = e.TangentAt(s); var N = new Vector2(-T.y, T.x); var P = e.PointAt(s); at(r, e.index, s, P, N, Vector2.Dot(tw.PointAt(sTw) - P, N), w, gap, tw.index, sTw); }
             }
         }
         /// <summary>Tools: PSX_MS_TRACE=file: every median station as it is read, with the reason.</summary>
         static System.Action<string> MsTraceTo(string file) { if (string.IsNullOrEmpty(file)) return null; var w = new System.IO.StreamWriter(file) { AutoFlush = true }; return q => { lock (w) w.WriteLine(q); }; }
-        static void AsPut(int e, float s, float w, float gap) { if (!asSeam.TryGetValue(e, out var l)) asSeam[e] = l = new List<AsKnot>(); l.Add(new AsKnot { s = s, w = w, gap = gap }); }
+        static void AsPut(int e, float s, float w, float gap, float d, float W) { if (!asSeam.TryGetValue(e, out var l)) asSeam[e] = l = new List<AsKnot>(); l.Add(new AsKnot { s = s, w = w, gap = gap, d = d, W = W }); }
         static bool AsPairAt(CityMap map, MsChain c, float S, out CityMap.Edge e, out float s, out CityMap.Edge tw, out float sTw, out float gap)
         {
             tw = null; sTw = gap = s = 0f; e = null; if (S < 0f || S > c.len) return false; e = MsEdgeAt(map, c, S, out s); var ea = MsEdgeAt(map, c, Mathf.Max(0f, S - 3f), out float sa); var eb = MsEdgeAt(map, c, Mathf.Min(c.len, S + 3f), out float sb); var T = (eb.PointAt(sb) - ea.PointAt(sa)).normalized;
@@ -202,6 +261,58 @@ namespace PSXRacing.City
         {
             w = gap = 0f; if (!AppStripOn || !asSeam.TryGetValue(e, out var l)) return false; int b = -1; float bd = 1.1f; for (int i = 0; i < l.Count; i++) { float d = Mathf.Abs(l[i].s - s); if (d < bd) { bd = d; b = i; } } if (b < 0) return false; w = l[b].w; gap = l[b].gap;
             int o = s > l[b].s ? b + 1 : b - 1; if (o >= 0 && o < l.Count && Mathf.Abs(l[o].s - l[b].s) < 2.5f && l[o].s != l[b].s) gap = Mathf.Lerp(l[b].gap, l[o].gap, Mathf.Clamp01((s - l[b].s) / (l[o].s - l[b].s))); return true;
+        }
+        const float AsTaperM = 8f;
+        /// <summary>Does a strip move this span's yellow line? (Then the span draws its lines, not its texture's.)</summary>
+        static bool AsMoves(CityMap.Edge e, float a, float b)
+        {
+            if (!e.oneway || asBusy || !asSeam.TryGetValue(e.index, out var l)) return false; if (a > b) { float t = a; a = b; b = t; } foreach (var q in l) if (q.w > 0f && q.s > a - AsTaperM && q.s < b + AsTaperM) return true; return false;
+        }
+        /// <summary>A cross-section every 2 m beside a strip and along its yellow line's taper: between two sections a line is drawn straight.</summary>
+        static void AsStations(CityMap map, Trims t, CityMap.Edge e, float sMin, float sMax, List<float> S)
+        {
+            if (!e.oneway || asBusy) return; if (!ReferenceEquals(asMap, map)) AsSolve(map, t); if (!asSeam.TryGetValue(e.index, out var l)) return;
+            for (float s = Mathf.Ceil((sMin + 0.3f) / 2f) * 2f; s < sMax - 0.3f; s += 2f)
+            {
+                bool on = false; foreach (var q in l) if (q.w > 0f && Mathf.Abs(q.s - s) < AsTaperM) { on = true; break; } if (!on) continue;
+                int k = 0; while (k < S.Count && S[k] < s) k++; if ((k < S.Count && S[k] - s < 0.5f) || (k > 0 && s - S[k - 1] < 0.5f)) continue; S.Insert(k, s);
+            }
+        }
+        static float AsWideAt(int e, float s, float w) { AsNear2(e, s, out int a, out int b, out float t); if (a < 0) return w; var l = asSeam[e]; return Mathf.Lerp(l[a].W, l[b].W, t); }
+        static void AsNear2(int e, float s, out int a, out int b, out float t)
+        {
+            a = b = -1; t = 0f; if (!asSeam.TryGetValue(e, out var l)) return; float bd = AsTaperM; for (int i = 0; i < l.Count; i++) { if (l[i].w <= 0f) continue; float d = Mathf.Abs(l[i].s - s); if (d < bd) { bd = d; a = i; } } if (a < 0) return;
+            b = a; int o = s > l[a].s ? a + 1 : a - 1; if (o >= 0 && o < l.Count && l[o].w > 0f && Mathf.Abs(l[o].s - l[a].s) < 2.5f && l[o].s != l[a].s) { b = o; t = Mathf.Clamp01((s - l[a].s) / (l[o].s - l[a].s)); }
+        }
+        static float AsShiftAt(int e, float s)
+        {
+            if (!asSeam.TryGetValue(e, out var l)) return 0f; int b = -1; float bd = AsTaperM; for (int i = 0; i < l.Count; i++) { if (l[i].w <= 0f) continue; float d = Mathf.Abs(l[i].s - s); if (d < bd) { bd = d; b = i; } } if (b < 0) return 0f;
+            int o = s > l[b].s ? b + 1 : b - 1; return o >= 0 && o < l.Count && l[o].w > 0f && Mathf.Abs(l[o].s - l[b].s) < 2.5f && l[o].s != l[b].s ? Mathf.Lerp(l[b].d, l[o].d, Mathf.Clamp01((s - l[b].s) / (l[o].s - l[b].s))) : l[b].d;
+        }
+        /// <summary>The strip beside a station, or the end of one up to AsTaperM away (past: 0 beside it, 1 at AsTaperM).</summary>
+        static bool AsSeamBeside(int e, float s, out float w, out float gap, out float past)
+        {
+            past = 0f; w = gap = 0f; if (!asSeam.TryGetValue(e, out var l)) return false; int b = -1; float bd = AsTaperM; for (int i = 0; i < l.Count; i++) { if (l[i].w <= 0f) continue; float d = Mathf.Abs(l[i].s - s); if (d < bd) { bd = d; b = i; } } if (b < 0) return false;
+            w = l[b].w; gap = l[b].gap; past = Mathf.Clamp01((bd - 0.5f) / (AsTaperM - 0.5f)); int o = s > l[b].s ? b + 1 : b - 1; if (o >= 0 && o < l.Count && l[o].w > 0f && Mathf.Abs(l[o].s - l[b].s) < 2.5f && l[o].s != l[b].s) { gap = Mathf.Lerp(l[b].gap, l[o].gap, Mathf.Clamp01((s - l[b].s) / (l[o].s - l[b].s))); past = 0f; }
+            return true;
+        }
+        static readonly HashSet<PaintMark> asMoved = new HashSet<PaintMark>();
+        /// <summary>The arrows and words of a lane that a strip narrows or widens: in the middle between its yellow line and its white one again.</summary>
+        static void AsCentreMarks(CityMap map, bool fresh)
+        {
+            if (fresh) asMoved.Clear(); if (!AppStripOn || asBusy || asSeam.Count == 0 || marksMap != map || !ReferenceEquals(asMap, map)) return; int n = 0; var ls = new List<LineModel.LineAt>(12);
+            foreach (int ei in asSeam.Keys)
+            {
+                var e = map.edges[ei]; if (!e.oneway || !Marks.TryGetValue(ei, out var ms)) continue; var lay = LineModel.LayoutOf(e);
+                foreach (var m in ms)
+                {
+                    if (m.style != MkGlyph || m.pieces == null || m.pieces.Count == 0 || m.yellow || m.what == null || m.s1 - m.s0 > 9f || !(m.what.Contains("turn") || m.what.Contains("arrow") || m.what.Contains("lane-use") || m.what.Contains("pocket")) || asMoved.Contains(m)) continue; float sm = 0.5f * (m.s0 + m.s1); if (!AsSeamBeside(ei, sm, out _, out _, out _)) continue;
+                    float lo = float.MaxValue, hi = float.MinValue; foreach (var q in m.pieces) foreach (var v in q) { lo = Mathf.Min(lo, v.x); hi = Mathf.Max(hi, v.x); } float c = 0.5f * (lo + hi), y = float.MinValue, w = float.MinValue; ls.Clear(); LineModel.LinesAt(e, sm, ls);
+                    foreach (var l in ls) if (AsIsYellow(e, lay, l.k)) y = Mathf.Max(y, l.lat); foreach (var l in ls) if (l.lat < y - 1.5f) w = Mathf.Max(w, l.lat); if (y == float.MinValue || w == float.MinValue || y - w > 5.5f || c < w || c > y + 0.6f) continue;   // (the lane beside the strip, no other)
+                    float by = 0.5f * (y + w) - c; asMoved.Add(m); if (Mathf.Abs(by) < 0.02f || Mathf.Abs(by) > 1.2f) continue; foreach (var q in m.pieces) for (int i = 0; i < q.Length; i++) q[i].x += by; n++;
+                }
+            }
+            if (n > 0) Debug.Log($"[Medians] {n} arrows and words centred beside the seam strips");
         }
         /// <summary>Tools: every stretch where the two halves' drawn pavements leave less than half a metre between them, outside the junctions' own openings.</summary>
         public static string SeamTable(CityMap map, Trims trims)
