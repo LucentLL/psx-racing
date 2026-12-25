@@ -59,6 +59,9 @@ namespace PSXRacing
         public float ceiling = 4f;
         /// <summary>How much of the lamps burns by day (a windowless room: all of it).</summary>
         public float lampsByDay = 0.75f;
+        /// <summary>How much more daylight comes in than the bake's plain white sky gives: a small room behind one wide open door is lit by
+        /// a sunny drive as well as by the sky. The street outside keeps its own brightness.</summary>
+        public float dayGain = 1f;
         /// <summary>The light on the car's spot the picture is exposed for.</summary>
         public float expose = 0.68f;
         /// <summary>The spots over the car's place: its own light beside the room's (a dealer lights the car, not the floor).</summary>
@@ -110,6 +113,7 @@ namespace PSXRacing
         Material panoMat, skyMat;
         int panoKey = -1;
         Hour now;
+        Color dayOut;
         float exposure = 1f, outGlow;
 
         public Texture Pano => pano;
@@ -129,12 +133,13 @@ namespace PSXRacing
             // a closed sky is grey and about half as bright; rain takes a little more
             s = Color.Lerp(s, new Color(g, g, g * 1.04f), k) * (1f - 0.45f * h.cover) * (1f - 0.2f * h.precip);
             bool dark = i == 0 || i >= 5;
+            var plain = s; s *= dark ? 1f : dayGain;
             float burn = dark ? 1f : Mathf.Lerp(lampsByDay, 1f, h.cover * 0.6f);
             // the eye settles on the car's spot: most of the way, so a night still reads darker than a noon
             float at = Lum(Mul(dayAt.key + dayAt.side, s)) + Lum(Mul(dayAt.up, s)) * 0.5f
                      + (Lum(Mul(lampAt.key + lampAt.side, Color.white)) + Lum(Mul(lampAt.up, Color.white)) * 0.5f) * burn;
             exposure = Mathf.Pow(expose / Mathf.Max(at, 0.02f), 0.86f);
-            day = s * exposure;
+            day = s * exposure; dayOut = plain * exposure;
             lamp = Color.white * burn * exposure;
             lamp.a = burn * Mathf.Lerp(1f, Mathf.Clamp(exposure, 0.6f, 1.6f), 0.5f);
             // a photocell: full at night, half at dusk and dawn, out by day
@@ -170,10 +175,10 @@ namespace PSXRacing
             // the sun of the photograph stands where ours does
             float az = Mathf.Atan2(sunDir.x, sunDir.z) * Mathf.Rad2Deg;
             skyMat.SetFloat("_SkyTurn", (p.skyTexAzimuth - az) / 360f);
-            float b = Mathf.Clamp(Lum(day) * 0.55f, 0.012f, 1.35f);   // outside is brighter than in by day, black by night
+            float b = Mathf.Clamp(Lum(dayOut) * 0.55f, 0.012f, 1.35f);   // outside is brighter than in by day, black by night
             skyMat.SetVector("_SkyMul", new Vector4(b, b, b, 1f));
             skyMat.SetColor("_SkyTop", p.skyTop); skyMat.SetColor("_SkyHor", p.skyHorizon);
-            skyMat.SetColor("_Trees", (h.snow ? new Color(0.35f, 0.37f, 0.40f) : new Color(0.055f, 0.075f, 0.04f)) * (day * 0.5f) + new Color(0.002f, 0.002f, 0.003f));
+            skyMat.SetColor("_Trees", (h.snow ? new Color(0.35f, 0.37f, 0.40f) : new Color(0.055f, 0.075f, 0.04f)) * (dayOut * 0.5f) + new Color(0.002f, 0.002f, 0.003f));
             skyMat.SetFloat("_Lights", i == 0 || i >= 5 ? 1f : 0f);
 
             // the street at the nearest hour it was taken at: a morning and an afternoon are the noon's, the dusk is the dawn's
