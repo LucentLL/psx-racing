@@ -561,7 +561,17 @@ namespace PSXRacing
 
         /// <summary>1-based race position of a car, from this frame's cache.</summary>
         public int GetPosition(CarController car) =>
-            positionCache.TryGetValue(car, out int pos) ? pos : 1;
+            positionCache.TryGetValue(car, out int pos) ? pos : GridPlace(car);
+
+        /// <summary>Before GO nothing has been counted yet, and everybody read POS 1: a place on the grid is the cars standing ahead.</summary>
+        int GridPlace(CarController car)
+        {
+            int n = 1;
+            if (car != null)
+                foreach (var c in allCars)
+                    if (c != null && c != car && c.isActiveAndEnabled && Vector3.Dot(c.transform.position - car.transform.position, car.transform.forward) > 0.3f) n++;
+            return n;
+        }
 
         /// <summary>
         /// A racer out of the race: "one serious crash can take a car out of
