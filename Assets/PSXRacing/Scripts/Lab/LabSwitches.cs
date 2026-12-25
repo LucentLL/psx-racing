@@ -1371,7 +1371,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "aotrue", group = LabGroup.World, name = "SHADE WITHOUT DOTS", when = LabWhen.Now, pcOnly = true,
-                def = () => false,
+                def = () => PerfSwitches.AOTrueDefault,
                 look = "Any car, the road and walls close by, in shade: no black dots anywhere, soft dark only in corners and under things. OLD: fine dots, and everything close to the camera darker than it should be.",
                 env = new[] { "PSX_AOTRUE" }, members = new[] { "PerfSwitches.AOTrue" },
             });
