@@ -145,10 +145,10 @@ namespace PSXRacing.City
             int most = Mathf.Min(run[0].p.Count - run[0].nx, run[1].p.Count - run[1].nx) - 4, part = -1, free = -1;
             for (int i = 0; i < most; i++)
             {
-                int a = run[0].nx + i, b = run[1].nx + i; float sep = Vector2.Dot(run[0].p[a] - run[1].p[b], Side(H)); if (sep < 0.35f) { part = free = -1; continue; } if (part < 0) part = i;
+                int a = run[0].nx + i, b = run[1].nx + i; float sep = Vector2.Dot(run[0].p[a] - run[1].p[b], Side(H)); if (sep < 0.35f) { if (part >= 0 && i - part >= 16) break; part = free = -1; continue; }   /* (parted for 8 m: a short island's other end is that split's own) */ if (part < 0) part = i;
                 bool on = false; for (int h = 0; h < 2; h++) { int j = h == 0 ? a : b; var e = run[h].arm[j].e; LineModel.Extents(e, run[h].s[j], out _, out float eP); var q = e.PointAt(run[h].s[j]) + LineModel.LineNormal(e, run[h].s[j]) * eP; if (YcInside(run[1 - h].arm[h == 0 ? b : a].e, q)) on = true; } if (on) free = -1; else if (free < 0) free = i;
             }
-            if (part < 0) { Say("the halves' lines never part"); return false; } if (free < 0) free = most - 1;
+            if (part < 0) { Say("the halves' lines never part"); return false; } if (free < 0) free = Mathf.Min(most - 1, part + 24);
             // every way over for each half: from 0.5 to 15 m before the node to where the lines have parted, or up to 15 m further; then the best pair that keeps a double yellow's gap
             var made = new YcRun[2]; var land = new int[2]; string how = ""; var ways = new[] { new List<(float cost, int i0, int i1, Vector2[] w)>(25), new List<(float cost, int i0, int i1, Vector2[] w)>(25) }; bool shared = kT[0] == kT[1];
             for (int h = 0; h < 2; h++)
@@ -306,9 +306,9 @@ namespace PSXRacing.City
             }
             return false;
         }
-        /// <summary>A gore strip's corner on a surveyed junction's pavement goes 2.5 cm under it: what is left of the strip beyond the junction still joins on.</summary>
-        static Vector3 SpGoreSink(Vector3 origin, Vector3 v) { if (SurveyPatchOn && SpOnPatch(new Vector2(v.x + origin.x, v.z + origin.z))) v.y -= 0.025f; return v; }
-        /// <summary>Does a gore strip's quad lie wholly on a surveyed junction's pavement? (University City Boulevard at Shopping Center Drive, n11023: a pale shard of it stood 6 mm out of the junction.)</summary>
+        /// <summary>A gore strip's corner on a surveyed junction's pavement goes 2.5 cm under it: what is left of the strip beyond the junction still joins on. Beside a junction's plain fan (within 8 m of its edge) 1.5 cm: the fan sags between its arms, and a shard of the gore stood 8 mm out of it (University City Boulevard at Shopping Center Drive, n11023).</summary>
+        static Vector3 SpGoreSink(Vector3 origin, Vector3 v, float lower) { v.y -= SurveyPatchOn && SpOnPatch(new Vector2(v.x + origin.x, v.z + origin.z)) ? 0.025f : lower; return v; }
+        /// <summary>Does a gore strip's quad lie wholly on a surveyed junction's pavement?</summary>
         static bool SpGoreUnder(Vector3 origin, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {
             if (!LineModel.GorePatchOn || !SurveyPatchOn) return false; var m = (a + b + c + d) * 0.25f; foreach (var v in new[] { a, b, c, d }) { var w = Vector3.Lerp(v, m, 0.08f); if (!SpOnPatch(new Vector2(w.x + origin.x, w.z + origin.z))) return false; }

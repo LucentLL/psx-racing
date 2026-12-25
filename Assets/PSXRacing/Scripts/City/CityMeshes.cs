@@ -3497,7 +3497,7 @@ namespace PSXRacing.City
                 if (yOutG > yInG) yInG -= sink; else yOutG -= sink;
                 var vIn = new Vector3(innerX.x - tm.origin.x, yInG - RoadsideRules.EdgeDropM, innerX.y - tm.origin.z);
                 var vOut = new Vector3(outerX.x - tm.origin.x, yOutG - RoadsideRules.EdgeDropM, outerX.y - tm.origin.z);
-                if (LineModel.GorePatchOn) { vIn = SpGoreSink(tm.origin, vIn); vOut = SpGoreSink(tm.origin, vOut); }   // (LANES 143)
+                if (LineModel.GorePatchOn) { float lower = trims.patch[node] && smp.hostArc < trims.TrimAt(M, node) + 8f ? 0.015f : 0f; vIn = SpGoreSink(tm.origin, vIn, lower); vOut = SpGoreSink(tm.origin, vOut, lower); }   // (LANES 143)
                 // The first quad of every attachment was skipped (no previous
                 // painted sample), a sliver up to 6 m long with no floor: it
                 // is painted now from the host's edge where the gore opens.

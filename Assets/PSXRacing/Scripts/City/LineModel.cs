@@ -288,7 +288,11 @@ namespace PSXRacing.City
         /// ePlus to the left of a->b (CityMeshes' R vertex, p + right * ePlus),
         /// eMinus to the right (its L vertex, p - right * eMinus), tapers
         /// applied. An edge the model never saw is centred at half its width.</summary>
-        public static void Extents(CityMap.Edge e, float s, out float eMinus, out float ePlus) => Ext(e, s, true, out eMinus, out ePlus);
+        public static void Extents(CityMap.Edge e, float s, out float eMinus, out float ePlus)
+        {
+            Ext(e, s, true, out eMinus, out ePlus);
+            if (stW != null) { ePlus += SplitTaperAt(e, s, 1); eMinus += SplitTaperAt(e, s, -1); }   // (LANES 143) a split's outer edge as one taper
+        }
 
         /// <summary>pave: the PAVEMENT (aux lanes in, centre-only eases out);
         /// otherwise the LANES' frame the centre is read from (aux lanes out,
@@ -489,7 +493,7 @@ namespace PSXRacing.City
         /// through. Clears and rebuilds every edge's eases.</summary>
         public static void BuildEases(CityMap map, List<(int node, int e, int o)> joins, System.Func<CityMap.Edge, int, int> partner)
         {
-            var add = new List<Ease>[map.edges.Length];
+            var add = new List<Ease>[map.edges.Length]; stW = null;
             foreach (var e in map.edges) e.lmEase = null;
             var lap = System.Diagnostics.Stopwatch.StartNew(); float lapAt = 0f;
             float Lap() { float now = (float)lap.Elapsed.TotalMilliseconds, d = now - lapAt; lapAt = now; return d; }
@@ -770,6 +774,7 @@ namespace PSXRacing.City
             // round J2 (12-07, PSX_CITY_JTHRU): a fan's straight-through pairs lined up at the box (LineModel.Through.cs)
             if (JunctionFix.ThruOn) BuildThroughShifts(map, partner);
             else { ThruPairs = ThruAligned = 0; ThruLog.Clear(); ThruTurnAdd.Clear(); }
+            BuildSplitTapers(map);   // (LANES 143, PSX_CITY_SPLITTAPER) last: it reads the finished pavement edges
         }
         public static int SplitTapers, HeldJoins, CrossedJoins, ReShiftsPlanned;
 
@@ -2675,6 +2680,7 @@ namespace PSXRacing.City
         public static void TaperSamples(CityMap.Edge e, float sMin, float sMax, List<float> into)
         {
             if (yaMove != null) YaSamples(e, sMin, sMax, into);
+            if (stW != null) StSamples(e, sMin, sMax, into);
             var ez = e.lmEase;
             if (ez == null) return;
             foreach (var z in ez)
@@ -2976,6 +2982,7 @@ namespace PSXRacing.City
             float auxP = AuxLineShift(e, s, 1), auxM = AuxLineShift(e, s, -1);
             // (forks2) a ramp's edge line rides its nose fillet
             if (NoseFilletOn && ez != null) { auxP += NoseFilletAt(e, s, 1); auxM += NoseFilletAt(e, s, -1); }
+            if (stW != null) { auxP += SplitTaperAt(e, s, 1); auxM += SplitTaperAt(e, s, -1); }   // (LANES 143) the edge line goes with a split's taper
             for (int k = n - 1; k >= 0; k--)   // m descending = lateral ascending
             {
                 float full = plus0 - lay.m[k];
