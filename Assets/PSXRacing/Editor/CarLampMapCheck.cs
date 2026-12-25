@@ -39,6 +39,7 @@ namespace PSXRacing.EditorTools
 
         public static void Run(System.Action<bool, string, object> check)
         {
+            LampsOnANewBody(check);
             string shader = File.Exists(ShaderPath) ? File.ReadAllText(ShaderPath) : "";
             check(Regex.IsMatch(shader, @"if \(_RunningLights > 0\.001 \|\| _Brake > 0\.001\)"),
                   "PSX/CarPaint lights the lamp map only when a lamp input is set (a car without a map is untouched)", null);
@@ -402,6 +403,47 @@ namespace PSXRacing.EditorTools
                 check(lamps.Count == want && left == right, $"{key}: the map lights its {want} tail lamps and nothing else", got);
             else
                 check(lamps.Count > 0 && left == right && onAxis <= 1, $"{key}: the map's lamps come in pairs (plus at most one centre stop lamp)", got);
+        }
+
+        /// <summary>THE INTRO'S ORDER (owner 12-19, slide 2: red glows at his car's nose): the lamps are fitted to the scene's
+        /// own car, his body comes, and the lamps are switched on BEFORE CarLights has looked at the shell again. A pop-up body
+        /// changes its mesh at that moment, and its lamps used to keep the other car's places, turned round with the shell.</summary>
+        static void LampsOnANewBody(System.Action<bool, string, object> check)
+        {
+            bool was = CarLights.AllOn;
+            var go = new GameObject("lamps on a new body") { hideFlags = HideFlags.HideAndDontSave };
+            var bad = new List<string>();
+            int popUps = 0;
+            try
+            {
+                var shell = new GameObject("body", typeof(MeshFilter), typeof(MeshRenderer));
+                shell.transform.SetParent(go.transform, false);
+                var body = go.AddComponent<CarBody>();
+                body.bodyRoot = shell.transform;
+                body.bodyFilter = shell.GetComponent<MeshFilter>();
+                body.bodyRenderer = shell.GetComponent<MeshRenderer>();
+                var lights = go.AddComponent<CarLights>();
+                foreach (var m in CarModelLibrary.Models)
+                {
+                    var def = CarModelLibrary.Load(m.key);
+                    if (def == null || def.lampsUpMesh == null) continue;
+                    popUps++;
+                    body.Apply(CarModelLibrary.Load(CarModelLibrary.Default), 0);
+                    lights.PreviewBuild(false);
+                    body.Apply(def, 0);
+                    CarLights.SetAll(true);
+                    lights.PreviewBuild(true);   // begins with LateUpdate's own line: a changed shell is fitted
+                    var p = lights.ProbeNow();
+                    if (p.head0.z < 0.5f || p.tail0.z > -0.5f) bad.Add($"{m.key} (head z {p.head0.z:0.00}, tail z {p.tail0.z:0.00})");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+                CarLights.SetAll(was);
+            }
+            check(popUps > 0 && bad.Count == 0, "a pop-up body put on a car whose lamps were fitted to another: head lamps ahead, tail lamps behind",
+                  $"{popUps} bodies" + (bad.Count > 0 ? ", wrong: " + string.Join(", ", bad) : ""));
         }
 
         /// <summary>How much of a lamp's lit area may look the other way: the bevel round a lens (the Evo VI: 0.1 % of its
