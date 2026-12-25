@@ -285,6 +285,29 @@ namespace PSXRacing.City
             }
         }
 
+        // ---- settled by a photo ------------------------------------------------
+        // Six places where the overhead photo (NC OneMap 2023) shows paving that neither the map nor the survey has, and the rules below would take
+        // away what is there today: they stay as they were. Yards: x, z, radius. Blocks: a point in the block, whose street sides keep their paved band.
+        static readonly Vector3[] g3SettledYards = { new Vector3(-2288f, 3475f, 40f), new Vector3(-3832f, 4363f, 32f), new Vector3(-2829f, 6278f, 50f) };
+        static readonly Vector2[] g3SettledBlocks = { new Vector2(-1843f, 4360f), new Vector2(-2374f, 5287f), new Vector2(-1989f, 4910f) };
+        /// <summary>A yard of today that a photo has confirmed (the survey's cells alone, no wandering line).</summary>
+        static bool G3SettledYard(CityMap map, Vector2 p)
+        {
+            foreach (var q in g3SettledYards) if ((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) < q.z * q.z) return !SurveyGroundAt(map, p);
+            return false;
+        }
+        /// <summary>Does a point behind a walk belong to a settled block (no road between them)?</summary>
+        static bool G3SettledBlock(CityMap map, Vector2 p)
+        {
+            foreach (var q in g3SettledBlocks)
+            {
+                var d = q - p; float m = d.magnitude; if (m > 130f) continue; d /= Mathf.Max(m, 0.01f); bool same = true;
+                for (float t = 0f; t < m && same; t += 2f) same = !map.NearestRoadPoint(p + d * t, 1.5f, false, out int e, out _, out _) || e < 0;
+                if (same) return true;
+            }
+            return false;
+        }
+
         sealed class G3Par { public int x0, z0, nx, nz; public int[] lab; public List<bool> yard; }
         static readonly Dictionary<int, G3Par> g3Par = new Dictionary<int, G3Par>(); static CityMap g3ParFor;
         public struct G3Patch { public Vector2 at; public float m2; public int parcel, kind; public bool yard; }
@@ -294,6 +317,7 @@ namespace PSXRacing.City
         {
             var g = G3ParcelOf(map, pi, null);
             if (g == null) return true;    // (no surveyed cell near it: all guessed, as ever)
+            if (G3SettledYard(map, p)) return true;
             if (G3Cov(map, p) >= 0.5f) return false;
             int i = Mathf.FloorToInt(p.x / G3Cell) - g.x0, j = Mathf.FloorToInt(p.y / G3Cell) - g.z0, best = 0; float bd = 9f;
             // (a point beside a wall or under a tree's edge lies in a blocked cell: the nearest patch's)
@@ -406,7 +430,7 @@ namespace PSXRacing.City
                 for (int i = 0; i < n; i++)
                 {
                     var o = a + u * ((i + 0.5f) * st) + nn * off; int tx = Mathf.FloorToInt(o.x / TileSize), tz = Mathf.FloorToInt(o.y / TileSize);
-                    dist[i] = G2RayToFootprint(map, -1, tx, tz, o, nn, reach); hit[i] = dist[i] < reach || G3Footprint(map, o, 0f); laid[i] = false;
+                    dist[i] = G2RayToFootprint(map, -1, tx, tz, o, nn, reach); hit[i] = dist[i] < reach || G3Footprint(map, o, 0f) || G3SettledBlock(map, o); laid[i] = false;
                 }
                 for (int i = 0; i < n; i++)
                 {

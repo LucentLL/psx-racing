@@ -32,8 +32,9 @@ namespace PSXRacing.EditorTools
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 var map = CityMap.Get(); if (map == null) throw new Exception("no city data");
-                var trims = CityWorld.TrimsFor(map); CityBuildings.Precompute(map);   // (as CityWorld.EnsureInit; no world, no scene)
-                var noBld = new Dictionary<long, List<CityBuildings.B>>();
+                var trims = CityWorld.TrimsFor(map); var bld = CityBuildings.Precompute(map);   // (as CityWorld.EnsureInit; no world, no scene)
+                string bins = RaEnv("PSX_GM_BINS"); if (bins != null) Directory.CreateDirectory(bins);   // also as tile files, to look at (no trees in them: the game plants them)
+                var noBld = bins != null ? bld : new Dictionary<long, List<CityBuildings.B>>();
                 float T = CityMeshes.TileSize; const int N = 512, Out = 96, W = N + 2 * Out; float c = T / N;   // (a road belongs to one tile and runs on into the next: 48 m past the edge too)
                 var tiles = new List<(int x, int z)>();
                 string list = RaEnv("PSX_GM_TILES"), near = RaEnv("PSX_GM_NEAR");
@@ -56,6 +57,7 @@ namespace PSXRacing.EditorTools
                         var (tx, tz) = tiles[i]; CityMeshes.TileMeshes tm = null;
                         try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message}"); }
                         if (tm == null) continue;
+                        if (bins != null) CityTileCache.Write(CityTileCache.PathOf(bins, tx, tz), tx, tz, CityTileCache.Encode(tm), CityMeshes.TakeLattice(), null);
                         string ask = RaEnv("PSX_GM_ASK");   // "x,z;x,z": why the cell there is what it is
                         if (ask != null) foreach (var l in ask.Split(';')) { var q = l.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); if (Mathf.FloorToInt(p.x / T) == tx && Mathf.FloorToInt(p.y / T) == tz) log.AppendLine("ask " + CityMeshes.G3Ask(map, p)); }
                         Array.Clear(cls, 0, cls.Length); for (int q = 0; q < top.Length; q++) top[q] = float.NegativeInfinity;
