@@ -489,7 +489,10 @@ float4 VolMarchCalm(float3 dir, float jitter)
                 float altq = length(q) - 6360e3;
                 float2 xzq = xz + L.xz * mid;
                 float hq;
-                tau += VolDensity(c, altq, VolShapeCalm(xzq + off.xz, altq + off.y, soft, 1.0), hq) * seg;
+                // (one shade to a heap, not one to every lump of it: the light sees the body three levels blurred, 0.10 fuller so
+                // that a heap stays a heap, and 0.6 as deep: today's brightness and the sunset's warmth; under an even cover as it was)
+                float wide = 1.0 - saturate(_PSXVolCov.z);
+                tau += VolDensity(c, altq, VolShapeCalm(xzq + off.xz * (1.0 - wide), altq + off.y * (1.0 - wide), lerp(soft, 3.0, wide), 1.0) + 0.10 * wide, hq) * seg * (1.0 - 0.4 * wide);
             }
             tau *= sigma;
             float e = ph0 * exp(-tau) + 0.5 * ph1 * exp(-tau * 0.35) + 0.25 * ph2 * exp(-tau * 0.12);
