@@ -87,7 +87,7 @@ namespace PSXRacing
                                  CarModelDef def = null, bool part = false)
         {
             CrashCost.In("dents given");
-            try { return Give(f, meshToBox, dents, mine, now, def, part); }
+            try { return Give(f, meshToBox, SidesBend ? dents : NoSides(dents), mine, now, def, part); }
             finally { CrashCost.Out(); }
         }
 
@@ -127,6 +127,18 @@ namespace PSXRacing
             m.SetIndexBufferParams(3, IndexFormat.UInt32);
             m.SetIndexBufferData(new[] { 0, 1, 2 }, 0, 0, 3, Quiet);
             DestroyImmediate(m);
+        }
+
+        /// <summary>false: a blow into a door or a side panel bends nothing, that side keeps the dents of the old way (a scrape's
+        /// groove and a squeeze stay). The one line to change if a door hit does not look right.</summary>
+        public static bool SidesBend = true;
+        static readonly List<Dent> fewer = new List<Dent>();
+        static List<Dent> NoSides(List<Dent> l)
+        {
+            if (l == null) return null;
+            fewer.Clear();
+            foreach (var d in l) if (d.kind != 0 || Mathf.Abs(d.d.x) <= 0.7f) fewer.Add(d);
+            return fewer.Count == l.Count ? l : fewer;
         }
 
         static bool Give(MeshFilter f, Matrix4x4 meshToBox, List<Dent> dents, bool mine, bool now, CarModelDef def, bool part)
