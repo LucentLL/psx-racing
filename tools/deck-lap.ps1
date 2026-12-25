@@ -11,6 +11,8 @@ if (-not $Log) { $Log = "$Project\deck_lap.log" }
 $env:PSX_DECK_SPEED = $Speed; $env:PSX_DECK_FAST = "1"; $env:PSX_DECK_SHOTS = ""; $env:PSX_DECK_LAPS = ""
 if ($Ids) { $env:PSX_DECK_IDS = $Ids } else { Remove-Item Env:PSX_DECK_IDS -ErrorAction SilentlyContinue }
 $out = "$Project\PSXRacing_deck_lap.txt"; Remove-Item $out -Force -Confirm:$false -ErrorAction SilentlyContinue
+$sets = "GraphicsSettings.asset", "QualitySettings.asset" | ForEach-Object { "$Project\ProjectSettings\$_" }
+$was = $sets | ForEach-Object { (Get-FileHash $_).Hash }
 $t0 = Get-Date
 $p = Start-Process -FilePath $Unity -PassThru -WindowStyle Hidden -ArgumentList "-batchmode -nographics -projectPath `"$Project`" -buildTarget StandaloneWindows64 -executeMethod PSXRacing.EditorTools.DeckLapCheck.Run -logFile `"$Log`" -job-worker-count 4 -psx-mute"
 try { $p.PriorityClass = 'Idle'; $p.ProcessorAffinity = [IntPtr]0x0FFF } catch { Write-Host "priority not set" }
@@ -19,6 +21,8 @@ while (-not $p.HasExited) {
     if (((Get-Date) - $t0).TotalMinutes -gt $MaxMin) { $p.Kill(); $p.WaitForExit(20000) | Out-Null; Write-Host "FAILED over $MaxMin minutes"; if (Test-Path $Log) { Get-Content $Log | Where-Object { $_ -like "[[]DeckLap]*" } }; exit 3 }
 }
 Write-Host ("{0:0.0} min, log {1:0} MB" -f ((Get-Date) - $t0).TotalMinutes, ((Get-Item $Log).Length / 1MB))
+$now = $sets | ForEach-Object { (Get-FileHash $_).Hash }
+if (($was -join ' ') -ne ($now -join ' ')) { Write-Host "WARNING the project's graphics or quality settings changed on disk: look at them before the next build" }
 if (-not (Test-Path $out)) { Write-Host "FAILED no result (log $Log)"; exit 2 }
 Get-Content $out | ForEach-Object { Write-Host $_ }
 exit $p.ExitCode

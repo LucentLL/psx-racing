@@ -81,8 +81,11 @@ namespace PSXRacing.EditorTools
 
         internal static void Line(string s) { log.AppendLine(s); Debug.Log("[DeckLap] " + s); }
         internal static void Fail(string s) { failures++; Line("  FAIL " + s); }
+        /// <summary>Puts the project's render pipeline back before the editor exits (Exit runs no OnDestroy, and the setting is an asset's).</summary>
+        internal static System.Action restore;
         internal static void Finish()
         {
+            restore?.Invoke(); restore = null;
             Line(failures == 0 ? "DECK LAP OK" : "DECK LAP FAILED: " + failures);
             System.IO.File.WriteAllText("PSXRacing_deck_lap.txt", log.ToString());
             EditorApplication.Exit(failures == 0 ? 0 : 1);
@@ -103,10 +106,10 @@ namespace PSXRacing.EditorTools
             fast = f != "0" && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_DECK_SHOTS"));
             if (!fast) return;
             keepA = UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline; keepB = QualitySettings.renderPipeline; keepMax = Time.maximumDeltaTime;
-            Quiet();
+            Quiet(); DeckLapCheck.restore = Loud;
             UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = null; QualitySettings.renderPipeline = null;
         }
-        void OnDestroy() { if (fast) Loud(); }
+        void OnDestroy() { DeckLapCheck.restore?.Invoke(); DeckLapCheck.restore = null; }
         void Loud() { UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = keepA; QualitySettings.renderPipeline = keepB; Time.timeScale = 1f; Time.maximumDeltaTime = keepMax; }
         void Quiet()
         {
