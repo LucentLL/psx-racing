@@ -62,7 +62,7 @@ namespace PSXRacing.EditorTools
         const float LiftMinS = 0.33f, OffMinS = 0.1f, OffFromMps = 6f, AirMinS = 0.45f, ClearAheadM = 60f;
 
         /// <summary>(step8Ms in the report: what eight drivers cost a physics step, in the editor - compare rules, not games)</summary>
-        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; }
+        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; System.Array.Clear(AIDriver.DriveHist, 0, AIDriver.DriveHist.Length); }
 
         public void Tick()
         {
@@ -197,7 +197,7 @@ namespace PSXRacing.EditorTools
             return $"STREET venue={TrackCatalog.At(RaceHandoff.TrackIndex).id} traffic={(string.IsNullOrEmpty(RacePlayCheck.current.traffic) ? "HOUR" : RacePlayCheck.current.traffic)} " +
                    $"seed={RacePlayCheck.current.seed} arm={RacePlayCheck.current.arm ?? "-"} raced={F(raced)} rivals={rivals} heldS={F(heldS)} giveS={F(giveS)} followS={F(follow)} freeLifts={F(lifts)} freeLiftSecs={F(liftS, "0.0")} " +
                    $"offRoad={F(offs)} offRoadSecs={F(offS, "0.0")} unplanned={unplanned} retired={retired} meanM={F(fieldMeanM)} leadM={F(leadM)} trafficHits={trafficHits} hardTrafficHits={hardTrafficHits} " +
-                   $"headOns={headOns} carHits={carHits} playerHits={playerContacts} playerRammed={playerRammed} damage={F(damage)} airborne={F(airs)} gatheredS={F(wide, "0.0")} flashes={flashes} farLines={far} step8Ms={F(AIDriver.DriveSteps > 0 ? (float)(AIDriver.DriveMs / AIDriver.DriveSteps * 8.0) : 0f, "0.000")}";
+                   $"headOns={headOns} carHits={carHits} playerHits={playerContacts} playerRammed={playerRammed} damage={F(damage)} airborne={F(airs)} gatheredS={F(wide, "0.0")} flashes={flashes} farLines={far} step8Cut={(AIDriver.DriveTrimmedMs() * 8).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)} step8Ms={F(AIDriver.DriveSteps > 0 ? (float)(AIDriver.DriveMs / AIDriver.DriveSteps * 8.0) : 0f, "0.000")}";
         }
     }
 }

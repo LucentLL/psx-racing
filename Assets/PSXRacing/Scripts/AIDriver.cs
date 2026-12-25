@@ -1396,12 +1396,23 @@ namespace PSXRacing
 
         /// <summary>For the harness (CostOn): milliseconds all the drivers' steps took, and how many.</summary>
         public static double DriveMs; public static long DriveSteps;
+        /// <summary>...and one count per 2 microseconds a step took: on a busy machine the mean holds the moments the processor was
+        /// somewhere else (the same code 0.5 and 1.3 ms); the mean without the slowest twentieth does not.</summary>
+        public static readonly int[] DriveHist = new int[2000];
+        public static double DriveTrimmedMs()
+        {
+            long n = 0, k = 0; double sum = 0; foreach (int c in DriveHist) n += c;
+            long keep = n * 95 / 100; if (keep <= 0) return 0;
+            for (int i = 0; i < DriveHist.Length && k < keep; i++) { long t = System.Math.Min(DriveHist[i], keep - k); sum += t * (i * 2 + 1); k += t; }
+            return sum / keep / 1000.0;
+        }
         void FixedUpdate()
         {
             if (!CostOn) { DriveStep(); return; }
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             DriveStep();
-            DriveMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; DriveSteps++;
+            double took = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            DriveMs += took; DriveSteps++; DriveHist[Mathf.Clamp((int)(took * 500.0), 0, DriveHist.Length - 1)]++;
         }
 
         void DriveStep()
