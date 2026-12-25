@@ -46,7 +46,7 @@ namespace PSXRacing
         /// Written here, consumed by RaceManager when it stamps RaceHandoff.</summary>
         public float DamageScore { get; private set; }
         /// <summary>Scraping along another car is billed by the speed between the two (airace2, 12-25; OFF = the car's own speed).</summary>
-        public static bool RubOn = AIRoadGrip.Switch("PSX_CAR_RUB", false);
+        public static bool RubOn = AIRoadGrip.Switch("PSX_CAR_RUB", true);
         /// <summary>Every counted hit (car, closing speed, hard?, what it hit):
         /// for the race harnesses that ask what the field is crashing into.</summary>
         public static event System.Action<CollisionResponder, float, bool, string> HitReported;

@@ -1763,7 +1763,7 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "carrub", group = LabGroup.Traffic, name = "DOOR TO DOOR IS NO CRASH", when = LabWhen.Now, def = () => false,
+                id = "carrub", group = LabGroup.Traffic, name = "DOOR TO DOOR IS NO CRASH", when = LabWhen.Now, def = () => true,
                 look = "Leaning on another car at the same speed costs what the two slide on each other, not what a wall would at that speed.",
                 env = new[] { "PSX_CAR_RUB" }, members = new[] { "CollisionResponder.RubOn" },
             });
