@@ -456,6 +456,13 @@ float4 VolMarchCalm(float3 dir, float jitter)
         // (far rows softer: settled, their lumps stood there as thin bright lines)
         float soft = _PSXVolBits.w + clamp(log2(t * (1.0 / 7000.0)), 0.0, 2.0) * VOL_FAR_SOFT;
         float d = VolDensity(c, alt, VolShapeCalm(xz + off.xz, alt + off.y, soft, 1.0), hf);
+        [branch] if (d > 0.0 && _PSXVolCov.z < 1.0)
+        {
+            // a scrap with no cloud around it fades away: it stood there as a small bright square, the noise's own cell. The margin
+            // (0.08) leaves the thin walls of a real heap whole
+            float hs;
+            d *= lerp(smoothstep(0.0, 0.12, VolDensity(c, alt, VolShapeCalm(xz, alt, 3.5, 1.0) + 0.08, hs)), 1.0, saturate(_PSXVolCov.z));
+        }
         float detFade = 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / (VOL_DETAIL_FAR - VOL_DETAIL_NEAR)));
         if (d > 0.0 && detFade <= 0.0)
         {
