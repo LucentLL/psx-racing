@@ -46,6 +46,15 @@ const CASES = {
   'grass 45 mph': [4, 1.5, make(4, () => ({ v: 45 * MPH, rpm: rpmAt(45 * MPH, 3), thr: 0.6, gear: 3, off: 4, w: roll(0.9).map((x) => ({ ...x, hard: 0 })) }))],
   'grass 45 mph, lifted': [4, 1.5, make(4, () => ({ v: 45 * MPH, rpm: rpmAt(45 * MPH, 3), thr: 0, gear: 3, off: 4, w: roll(0.5).map((x) => ({ ...x, hard: 0 })) }))],
 };
+// LIKE=<levels.csv of the drive in the game (Dev/SoundsRun.cs)>: only its steady cases, at the speed and revs it drove them with, and
+// the reckoned level beside the measured one for every sound
+const LIKE = process.env.LIKE ? fs.readFileSync(process.env.LIKE, 'utf8').split('\n').map((l) => l.trim().split(',')).filter((x) => x.length > 10) : null;
+if (LIKE) {
+  for (const k of Object.keys(CASES)) delete CASES[k];
+  for (const [n, thr, off] of [['full gas 110', 1, 0], ['cruise 97', 0.3, 0], ['dirt full gas 72', 1, 4], ['dirt light gas 72', 0.3, 4]]) {
+    const r = LIKE.find((x) => x[0] === n && x[2] === '0' && x[3] === 'new'); if (r) CASES[n] = [4, 1.5, make(4, () => ({ v: +r[4] / 3.6, rpm: +r[5], thr, gear: 4, off, w: roll(0.2).map((x) => ({ ...x, hard: off ? 0 : 1 })) }))];
+  }
+}
 const CAMS = process.env.CAMS?.split(',') ?? ['Cockpit', 'Hood', 'Bumper', 'Roof', 'Close', 'Chase', 'Top'];
 
 // ---- the game's C# ---------------------------------------------------------------------------------------------------------------
@@ -163,6 +172,17 @@ function mix(name, cam, isNew, { w = 0, c = C, sources = null } = {}) {
 }
 /** The loudest 100 ms (a lever, a knock). */
 function hit(x) { const y = each(each(Float32Array.from(x), kShelf), kHigh), n = Math.floor(SR * 0.1) * 2; let b = 0; for (let a = 0; a + n <= y.length; a += n / 2) { let s = 0; for (let i = a; i < a + n; i++) s += y[i] * y[i]; b = Math.max(b, s / (n / 2)); } return -0.691 + 10 * Math.log10(b + 1e-12); }
+
+if (LIKE) {
+  const H = LIKE[0], col = (x, k) => +x[H.indexOf(k)], KEY = { Engine: 'Engine', Exhaust: 'Exhaust', Intake: 'Intake', Road: 'Roll', Ground: 'Dirt', Drone: 'Boom', Wind: 'Wind' }, off = {}, t = (x) => x < -60 ? '-' : x.toFixed(1);
+  for (const x of LIKE.slice(1)) {
+    if (!CASES[x[0]]) continue; const m = mix(x[0], x[1], x[3] === 'new', { w: +x[2] }); let l = `LIKE ${x[0].padEnd(18)}${x[1].padEnd(8)} ${x[2]} ${x[3]} rpm ${x[5]}/${CASES[x[0]][2][0].rpm} `;
+    for (const k in KEY) { const g = col(x, k), w = m[KEY[k]]; if (g < -60 && w < -60) continue; l += ` ${k} ${t(w)}>${t(g)}`; if (g > -45 && w > -45) (off[k] ??= []).push(g - w); }
+    console.log(l + `  | road or ground under engine+exhaust: ${(10 * Math.log10(10 ** (m.Engine / 10) + 10 ** (m.Exhaust / 10)) - Math.max(m.Roll, m.Dirt)).toFixed(1)}>${(col(x, 'engine+exhaust') - Math.max(col(x, 'Road'), col(x, 'Ground'))).toFixed(1)}`);
+  }
+  for (const k in off) { const a = off[k].slice().sort((p, q) => p - q); console.log(`OFF ${k.padEnd(8)} game minus plan, dB: middle ${a[a.length >> 1].toFixed(1)}, from ${a[0].toFixed(1)} to ${a[a.length - 1].toFixed(1)} (${a.length} rows)`); }
+  process.exit(0);
+}
 
 // ---- the report ------------------------------------------------------------------------------------------------------------------------
 const N1 = (x) => x < -65 ? '-' : x.toFixed(1), rows = [], bad = [], all = {};
