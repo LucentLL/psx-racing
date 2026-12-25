@@ -484,6 +484,7 @@ namespace PSXRacing.EditorTools
             foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
             Saloon(P + F * 9f, -F);
             yield return Stand(P + R * 0.8f, F);
+            Say("  (warm-up: " + CrashWarm.Told + ")");
             Say("PANELS: the stand-in sawn from the fastback; the saloon rolls into its nose, over its left half, 11 m/s (25 mph)");
             Picture("panels_1before", car.transform, FL, At, 34f, other);
             for (int k = 0; k < 2; k++)

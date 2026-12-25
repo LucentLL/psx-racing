@@ -43,6 +43,17 @@ namespace PSXRacing
         public static double Spent =>
             (UnityEngine.Time.frameCount == frame ? inFrame : 0.0) + (depth > 0 ? (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency : 0.0);
 
+        /// <summary>For a bench: what has just been done inside this visit, and how long it took since the last mark.</summary>
+        public static void Mark(string what)
+        {
+            if (Cpu == null || depth == 0) return;
+            long t = Stopwatch.GetTimestamp();
+            double ms = (t - System.Math.Max(mark, t0)) * 1000.0 / Stopwatch.Frequency;
+            mark = t;
+            if (ms >= 0.2) Part = (Part != null ? Part + "; " : "") + what + " " + ms.ToString("0.0");
+        }
+        static long mark;
+
         public static void Out()
         {
             if (depth == 0 || --depth > 0) return;
@@ -112,9 +123,11 @@ namespace PSXRacing
 
     /// <summary>THE FIRST CRASH COSTS NO MORE THAN THE SECOND: where the code is compiled as it is first used (the editor, a
     /// Mono build), that happens beside the loading screen and not at the first blow. Nothing to do in an IL2CPP build.</summary>
-    static class CrashWarm
+    public static class CrashWarm
     {
         static bool done;
+        /// <summary>For a bench.</summary>
+        public static string Told = "not run";
         public static void Once()
         {
             if (done) return;
@@ -122,17 +135,20 @@ namespace PSXRacing
 #if ENABLE_MONO
             CrashWorker.Do(() =>
             {
+                int n = 0; long t0 = Stopwatch.GetTimestamp();
                 const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public |
                                                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
                 void Ready(System.Type t)
                 {
                     foreach (var m in t.GetMethods(all))
                         if (!m.IsAbstract && !m.ContainsGenericParameters)
-                            try { System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle); } catch (System.Exception) { }
-                    foreach (var n in t.GetNestedTypes(all)) if (!n.ContainsGenericParameters) Ready(n);
+                            try { m.MethodHandle.GetFunctionPointer(); n++; } catch (System.Exception) { }      // (this one compiles it; the run with RuntimeHelpers.PrepareMethod, 12-25, saved nothing)
+                    foreach (var q in t.GetNestedTypes(all)) if (!q.ContainsGenericParameters) Ready(q);
                 }
                 foreach (var t in new[] { typeof(CrashShape), typeof(CrashTraffic), typeof(CrashContact), typeof(CrashBody), typeof(CrashWork), typeof(DentField), typeof(DentRules),
-                                          typeof(CrashDebris), typeof(CrashCost), typeof(CarParts), typeof(DamageLedger), typeof(DamageModel), typeof(DamageLook) }) Ready(t);
+                                          typeof(CrashDebris), typeof(CrashCost), typeof(CarParts), typeof(DamageLedger), typeof(DamageModel), typeof(DamageRules), typeof(DamageGlass), typeof(DamageLook),
+                                          typeof(LifeSim.Paint), typeof(CarCovers) }) Ready(t);
+                Told = $"{n} methods compiled in {(Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency:0} ms";
             });
 #endif
         }
