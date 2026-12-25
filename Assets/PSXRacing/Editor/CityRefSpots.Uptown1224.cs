@@ -382,6 +382,7 @@ namespace PSXRacing.EditorTools
                 // (12-25: a sandbox whose scripts were not linked to its scenes drew pictures that meant nothing)
                 int scripts = 0, linked = 0; foreach (var g in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets/PSXRacing/Scripts" })) { var ms = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(g)); scripts++; if (ms != null && ms.GetClass() != null) linked++; }
                 Say($"{linked} of {scripts} scripts linked"); if (linked < scripts / 4) throw new System.Exception("the scripts are not linked: this box shows nothing true");
+                if (Env("HOLD", "") != "" && File.Exists(Env("HOLD", ""))) throw new System.OperationCanceledException("his game runs: not begun");
                 // the map as far as its footprints and road lines, and no further
                 CityMap map = null; System.Action<CityMap, string> stage = (m, what) => { if (what == "parsed") map = m; };
                 CityHeights.Stage += stage;
@@ -405,12 +406,6 @@ namespace PSXRacing.EditorTools
                 CityPropKit.Prime(); UptownFacades.Look = true; UptownFacades.Sync();
                 Say($"scene open; tier {UptownFacades.Tier} on {SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}; HD wanted {TextureHD.Want}");
                 if (UptownFacades.Tier != 2) throw new System.Exception("the HD wall arrays are not on (kit staged? PSX_HD=1?)");
-                // (a material whose column 7 parts are on with their texture gone draws every rib, pier and cornice at 0.43 of its light: no picture of it counts)
-                foreach (var m in Resources.FindObjectsOfTypeAll<Material>().Where(m => m.HasProperty("_FacadePartsOn") && m.IsKeywordEnabled("PSX_FACADE")))
-                {
-                    bool partsOn = m.GetFloat("_FacadePartsOn") > 0.5f, there = m.GetTexture("_FacadeParts") != null; Say($"PARTS {m.name}: {(partsOn ? "on" : "off")}, texture {(there ? "there" : "none")}, main {(m.mainTexture == null ? "none" : m.mainTexture.name)}");
-                    if (partsOn && !there) throw new System.Exception("column 7's parts are on without their texture in " + m.name);
-                }
 
                 // the places: a road and a side of it, the eye over the road surface that stands there
                 var places = new List<(string id, Vector2 at, string road, bool east, float yaw, float up, float fov)>();
@@ -469,7 +464,24 @@ namespace PSXRacing.EditorTools
                 bool noMirror = false, rooms = false; float art = 0f, light = 0f, stoneK = 0f; Texture mass = null;
                 // (the owner plays: the runner lays a file down, and nothing is drawn until it is gone)
                 bool Held() => Env("HOLD", "") != "" && File.Exists(Env("HOLD", ""));
-                void Free() { if (!Held()) return; Say("his game runs: waiting"); while (Held()) System.Threading.Thread.Sleep(2000); Say("going on"); }
+                // (the card's memory is his too: this editor ends itself in order, exit code 7; started again with PSX_UP_RESUME=1 it leaves out what is there)
+                void Free() { if (Held()) throw new System.OperationCanceledException("his game runs: this editor ends, the run goes on later"); }
+                bool Priced(string id) => Env("COSTAT", "").Split(',').Contains(id);
+                bool Done(string id, string h, string state) => Env("RESUME", "") == "1" && File.Exists(Path.Combine(root, "bldg", $"up_{id}_{h}_{state}_{tag}.jpg")) && (!Priced(id) || File.Exists(Path.Combine(dir, $"cost_{id}_{h}_{state}_{tag}.txt")));
+                bool partsSeen = false;
+                // (a material whose column 7 parts are on with their texture gone draws every rib, pier and cornice at 0.43 of its light: no picture
+                // of it counts. After the first picture: the HD look goes on with it)
+                void Parts()
+                {
+                    if (partsSeen) return; partsSeen = true; int n = 0;
+                    foreach (var m in Resources.FindObjectsOfTypeAll<Material>().Where(m => m.HasProperty("_FacadePartsOn") && m.name.StartsWith("CityFacadeGlass")))
+                    {
+                        bool partsOn = m.GetFloat("_FacadePartsOn") > 0.5f, there = m.GetTexture("_FacadeParts") != null; n++;
+                        Say($"PARTS {m.name}: {(partsOn ? "on" : "off")}, texture {(there ? "there" : "none")}, HD arrays {m.GetFloat("_FacadeHDArr"):0}, main {(m.mainTexture == null ? "none" : m.mainTexture.name)}");
+                        if (partsOn && !there) throw new System.Exception("column 7's parts are on without their texture in " + m.name);
+                    }
+                    if (n == 0) throw new System.Exception("no facade material found: the parts check saw nothing");
+                }
                 void At(int hour)
                 {
                     Free();
@@ -486,6 +498,7 @@ namespace PSXRacing.EditorTools
                 {
                     only = pass[0].Split(',').Where(x => x.Length > 0).ToArray(); hours = pass[1].Split(','); Say($"pass {string.Join("@", pass)}: {state}");
                     places = only.Length == 0 ? every : only.SelectMany(Ids).Select(id => every.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
+                    if (places.All(x => hours.All(h => Done(x.id, h, state)))) { Say("  all there already"); continue; }
                     bool fresh = state != "old"; noMirror = state == "nomirror"; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state == "out" ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state == "out" ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
                     int Have() => folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "t*_*.bin").Length : 0;
                     while (Have() < all && wait.Elapsed.TotalMinutes < 12) System.Threading.Thread.Sleep(2000);   // (they may still be building beside this run)
@@ -494,7 +507,7 @@ namespace PSXRacing.EditorTools
                     foreach (var f in again ? Directory.GetFiles(folder, "t*_*.bin") : new string[0])
                     {
                         var xz = Path.GetFileNameWithoutExtension(f).Substring(1).Split('_'); int x = int.Parse(xz[0], I), z = int.Parse(xz[1], I);
-                        var d = CityTileCache.Read(folder, x, z, false); if (d == null || d.error != null) throw new System.Exception($"tile {x},{z}: {(d == null ? "not there" : d.error)}");
+                        Free(); var d = CityTileCache.Read(folder, x, z, false); if (d == null || d.error != null) throw new System.Exception($"tile {x},{z}: {(d == null ? "not there" : d.error)}");
                         var tm = CityTileCache.Apply(d); if (fresh) { Doors(tm); Faces(tm); } world.StandFile(x, z, tm); stood++;
                     }
                     stoodUp = folder; if (fresh && again) { doors.Sort((a, b) => (new Vector2(a.c.x, a.c.z) - mid).sqrMagnitude.CompareTo((new Vector2(b.c.x, b.c.z) - mid).sqrMagnitude)); Say($"{doors.Count} dock doors in these tiles"); }
@@ -515,8 +528,9 @@ namespace PSXRacing.EditorTools
                             var look1 = Quaternion.LookRotation(w.c + Vector3.up * 6f - from1);
                             foreach (var h in hours)
                             {
+                                if (Done(s.id, h, state)) continue;
                                 cam.fieldOfView = s.fov; cam.transform.SetPositionAndRotation(from1, look1); int hour = HourOf(h); At(hour); if (TimeOfDay.At(hour).lightsOn) StreetLights.N4PrepareNow(true, false);
-                                StreetLights.Push(from1, look1 * Vector3.forward); CarLights.PushGlobals(); HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", from1, look1, log); Save();
+                                StreetLights.Push(from1, look1 * Vector3.forward); CarLights.PushGlobals(); HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", from1, look1, log); Save(); Parts();
                             }
                             continue;
                         }
@@ -562,17 +576,24 @@ namespace PSXRacing.EditorTools
                         foreach (var h in hours)
                         {
                             if (s.id.StartsWith("ph") && (h == "noon") == s.id.StartsWith("phn")) continue;
+                            if (Done(s.id, h, state)) continue;
                             cam.fieldOfView = s.fov; cam.transform.SetPositionAndRotation(eye, rot); int hour = HourOf(h); At(hour);
                             if (TimeOfDay.At(hour).lightsOn) StreetLights.N4PrepareNow(true, false);
                             StreetLights.Push(eye, rot * Vector3.forward); CarLights.PushGlobals();
-                            HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", eye, rot, log); Save();
-                            if (Env("COSTAT", "").Split(',').Contains(s.id)) { log.Append(UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees")); System.Threading.Thread.Sleep(7000); if (Held()) log.Append("  VOID: his game started in these seconds\n"); UptownFacades.Look = fresh; UptownFacades.Sync(); Save(); }
+                            HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", eye, rot, log); Save(); Parts();
+                            if (Priced(s.id))
+                            {
+                                string cost = UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees"); System.Threading.Thread.Sleep(7000);
+                                if (Held()) cost = "VOID (his game started in these seconds) " + cost; else File.WriteAllText(Path.Combine(dir, $"cost_{s.id}_{h}_{state}_{tag}.txt"), cost);
+                                log.Append(cost); UptownFacades.Look = fresh; UptownFacades.Sync(); Save();
+                            }
                         }
                         Say(string.Format(I, "{0} {1}: eye ({2:0.0}, {3:0.0}, {4:0.0})", s.id, state, eye.x, eye.y, eye.z));
                     }
                 }
                 Say("UPTOWN OK");
             }
+            catch (System.OperationCanceledException ex) { log.Append(ex.Message + "\n"); code = 7; }
             catch (System.Exception ex) { log.Append("UPTOWN FAILED " + ex + "\n"); Debug.LogException(ex); code = 1; }
             finally { RaceHandoff.WeatherOverride = -1; hmTreesHidden = false; Save(); Debug.Log("[Uptown]\n" + log); }
             if (Application.isBatchMode) EditorApplication.Exit(code);
