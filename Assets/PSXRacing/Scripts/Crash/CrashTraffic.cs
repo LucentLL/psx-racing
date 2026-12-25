@@ -47,9 +47,9 @@ namespace PSXRacing
             var t = car.GetComponent<CrashTraffic>();
             if (t == null)
             {
-                // 0.35 m/s of a 1,400 kg car; brushed past at speed, a tenth of that
+                // 0.35 m/s of a 1,400 kg car; another car that brushes past at speed, whatever it pushes
                 float j2 = c.impulse.sqrMagnitude;
-                if (j2 < 500f * 500f && (j2 < 60f * 60f || c.relativeVelocity.sqrMagnitude < DentRules.GrazeSlip * DentRules.GrazeSlip)) return;
+                if (j2 < 500f * 500f && (c.rigidbody == null || !CrashShape.Press.Grazes(c))) return;
                 t = car.gameObject.AddComponent<CrashTraffic>();
                 if (!t.Bind()) { t.enabled = false; return; }
             }
