@@ -30,6 +30,17 @@ namespace PSXRacing.EditorTools
                 System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_lab.txt"), log.ToString());
         }
 
+        /// <summary>How wide a menu row's text stands (MenuKit.Font, Small, bold), in the panel's units.</summary>
+        static float MenuWidth(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return 0f;
+            var f = LifeSim.MenuKit.Font;
+            f.RequestCharactersInTexture(s, LifeSim.MenuKit.Small, FontStyle.Bold);
+            float w = 0f;
+            foreach (char c in s) if (f.GetCharacterInfo(c, out var ci, LifeSim.MenuKit.Small, FontStyle.Bold)) w += ci.advance;
+            return w;
+        }
+
         static void TestLab()
         {
             Line("LAB: the test switches as in-game rows (LabSwitches, LabCatalog)");
@@ -46,12 +57,23 @@ namespace PSXRacing.EditorTools
                 // ---- the registry -------------------------------------------------
                 Check(rows.Count >= (PlatformProfile.PC ? 17 : 12), "the rows are registered (17 on the PC profile, 12 without its PC-only rows)", rows.Count);
                 Check(rows.Select(r => r.id).Distinct().Count() == rows.Count, "every row id is unique");
+                // NO NAME RUNS INTO ITS VALUE: measured in the menu's own type on SettingsPanel's row (760 wide, 18 in from
+                // either end), beside the longest thing the row can say. It was "26 letters at most", from the days of a
+                // name column 380 wide; the name may use what its value leaves.
+                const float RowW = 760f, PadX = 18f, GapX = 16f;
+                Check(MenuWidth("NEW · NEXT LOAD") > 60f, "the menu's type can be measured here", MenuWidth("NEW · NEXT LOAD"));
                 foreach (var r in rows)
                 {
                     bool fits = r.when == LabWhen.BuiltIn ? true : r.members.Length > 0 && r.env.Length > 0;
-                    Check(fits && !string.IsNullOrEmpty(r.look) && r.name == r.name.ToUpperInvariant() && r.name.Length <= 26,
-                          "row " + r.id + " (" + r.when + "): a plain upper-case name, a line to look at, its variables and statics",
-                          r.name + " / " + LabSwitches.MemberList(r));
+                    float value = MenuWidth(LabCatalog.Value(r));
+                    if (r.when != LabWhen.BuiltIn)
+                        foreach (bool on in new[] { false, true })
+                            foreach (var tail in new[] { " · DEFAULT", " · CHANGED", r.when == LabWhen.Now ? "" : " · NEXT LOAD" })
+                                value = Mathf.Max(value, MenuWidth(r.StateWord(on) + tail));
+                    float gap = RowW - PadX * 2f - MenuWidth(r.name) - value;
+                    Check(fits && !string.IsNullOrEmpty(r.look) && r.name == r.name.ToUpperInvariant() && gap >= GapX,
+                          "row " + r.id + " (" + r.when + "): an upper-case name that leaves its value room, a line to look at, its variables and statics",
+                          r.name + " / " + LabSwitches.MemberList(r) + " / " + gap.ToString("0") + " between name and value");
                 }
                 foreach (System.Enum g in System.Enum.GetValues(typeof(LabGroup)))
                     Check(LabSwitches.Rows((LabGroup)g).Count > 0, "the " + g + " tab has rows");

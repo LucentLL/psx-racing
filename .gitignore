@@ -80,6 +80,12 @@ __pycache__/
 /CityTiles_gate/
 Assets/PSXRacing/Resources/citytiles_stamp.txt
 Assets/PSXRacing/Resources/citytiles_stamp.txt.meta
+# Charlotte's road heights, worked out by the build (Editor/CityHeightsBake.cs): never committed
+/CityHeights/
+/PSXRacing_heights*.txt
+/PSXRacing_loadscreen_check.txt
+Assets/PSXRacing/Resources/cityheights_stamp.txt
+Assets/PSXRacing/Resources/cityheights_stamp.txt.meta
 /Assets/PSXRacing/Resources/CarHDMap.asset
 /Assets/PSXRacing/Resources/CarHDMap.asset.meta
 
@@ -158,6 +164,14 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 # made by BldgKeepGround.Bake from the staged roads at every city bake
 /Assets/PSXRacing/Resources/charlotte_keepground.bytes*
 
+# The rooms built from the bought environment packs (tools/env-rooms.ps1, Editor/EnvRoomBuilder.cs): their meshes and maps are the pack's.
+/Assets/PSXRacing/EnvRoomsBuilt/
+/Assets/PSXRacing/EnvRoomsBuilt.meta
+/Assets/PSXRacing/Resources/EnvRooms/
+/Assets/PSXRacing/Resources/EnvRooms.meta
+# sounds-1224: clips of the owner's bought sound packs (staged by tools/sound-packs.ps1; the licence allows no redistribution)
+/Assets/PSXRacing/Resources/SfxPack/
+/Assets/PSXRacing/Resources/SfxPack.meta
 # ground-1224: points at store files, made before every Windows build
 /Assets/PSXRacing/Resources/WoodFloorSet.asset
 /Assets/PSXRacing/Resources/WoodFloorSet.asset.meta

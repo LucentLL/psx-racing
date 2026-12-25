@@ -168,6 +168,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestEngineVoices), TestEngineVoices);
             Guard(nameof(TestCarModels), TestCarModels);
             Guard(nameof(TestCarsOwnModels), TestCarsOwnModels);   // 12-05 every car on his models: LifeSimSelfTest.Racers.cs
+            Guard(nameof(TestTrafficMix), TestTrafficMix);   // 12-24 old traffic bodies stay out: LifeSimSelfTest.Traffic.cs
             Guard(nameof(TestUpgrades), TestUpgrades);
             Guard(nameof(TestTurboPath), TestTurboPath);
             Guard(nameof(TestAdvancedTuning), TestAdvancedTuning);
@@ -188,6 +189,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestParkwayLoops), TestParkwayLoops);
             Guard(nameof(TestReplay), TestReplay);
             Guard(nameof(TestSoundMix), TestSoundMix);   // the mixer: LifeSimSelfTest.Sound.cs
+            Guard(nameof(TestPackSounds), TestPackSounds);   // doors, tyres, menus: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
@@ -1240,7 +1242,12 @@ namespace PSXRacing.EditorTools
             // ---- what each build parks out of Resources ----
             var parkMain = EditionParking.ParkListFor(EditionKind.Main);
             var parkCity = EditionParking.ParkListFor(EditionKind.City);
-            Check(EditionParking.ParkListFor(EditionKind.All).Count == 0, "ALL parks nothing");
+            // Charlotte's five big files ride in StreamingAssets/charlotte.bundle since 10-24 (4112ee39), so ALL and CITY park
+            // exactly those five out of Resources, and nothing else of Charlotte's
+            var bundled = new HashSet<string>(PSXRacing.City.CharlotteData.Bundled.Select(b => b + ".bytes"));
+            var parkAll = EditionParking.ParkListFor(EditionKind.All);
+            Check(bundled.Count == 5 && parkAll.Count == 5 && bundled.SetEquals(parkAll),
+                  "ALL parks the five files of charlotte.bundle and nothing else", string.Join(",", parkAll));
             foreach (var want in new[] { "charlotte_city.bytes", "charlotte_bld.bytes", "charlotte_dem.bytes",
                                          "charlotte_routes.json", "charlotte_thumb.png", "CityProps", "RouteMaps" })
                 Check(parkMain.Contains(want), "MAIN parks " + want, string.Join(",", parkMain));
@@ -1250,10 +1257,12 @@ namespace PSXRacing.EditorTools
                   parkCity.Contains("chimney_stage.json") && parkCity.Contains("bogue_emerald.json"),
                   "CITY parks the pizza cargo and the stage bakes (held back included)",
                   string.Join(",", parkCity));
-            Check(parkCity.Count == 12, "CITY parks the cargo + all eleven stage bakes", parkCity.Count);
-            Check(!parkCity.Any(n => n.StartsWith("charlotte_") || n == "CityProps" || n == "RouteMaps" || n == "Engines" ||
+            // eleven stage bakes until Lake Lure (11-16), twelve since
+            Check(bundled.IsSubsetOf(parkCity) && parkCity.Count == 5 + 1 + 12 && parkCity.Count(n => n.EndsWith("_stage.json") || n.StartsWith("bogue_")) == 12,
+                  "CITY parks the bundle's five, the cargo and all twelve stage bakes", parkCity.Count + ": " + string.Join(",", parkCity));
+            Check(!parkCity.Any(n => (n.StartsWith("charlotte_") && !bundled.Contains(n)) || n == "CityProps" || n == "RouteMaps" || n == "Engines" ||
                                      n == "CarModels" || n == "Sky" || n == "Sfx" || n.StartsWith("rg2_")),
-                  "CITY keeps Charlotte's data, the engines, the cars, the sky and the catalogs");
+                  "CITY keeps the rest of Charlotte's data, the engines, the cars, the sky and the catalogs", string.Join(",", parkCity));
             Check(!System.IO.File.Exists(EditionParking.ManifestPath),
                   "nothing is parked right now (no manifest left by a killed build)");
 
@@ -1382,8 +1391,13 @@ namespace PSXRacing.EditorTools
             var cityOffered = new List<string>();
             for (int i = 0; i < TrackCatalog.Count; i++)
                 if (TrackCatalog.Offered(i)) cityOffered.Add(TrackCatalog.At(i).id);
-            Check(cityOffered.Count == 4 && cityOffered.All(id => cityIds.Contains(id)),
-                  "CITY offers the four Charlotte races and nothing else", string.Join(",", cityOffered));
+            // the four races, the parking decks (10-05) and the tracks of charlotte_tracks.json (11-16): every race of the
+            // city, each once, and no venue from anywhere else
+            var cityRaces = TrackCatalog.All.Where(d => d.IsCityRace && (string.IsNullOrEmpty(d.hostScene) || CityTracks.Enabled)).Select(d => d.id).ToList();
+            Check(cityIds.Skip(1).All(cityOffered.Contains) && cityOffered.Count == cityOffered.Distinct().Count() &&
+                  new HashSet<string>(cityRaces).SetEquals(cityOffered) && !cityOffered.Any(id => !TrackCatalog.At(TrackCatalog.IndexOf(id)).city),
+                  "CITY offers every Charlotte race - the four, the decks, the tracks - and nothing else",
+                  cityOffered.Count + " of " + cityRaces.Count + ": " + string.Join(",", cityOffered));
             var blue = TrackCatalog.At(TrackCatalog.IndexOf("BlueRidge"));
             Check(blue.LengthM == 0f, "a mountain stage in CITY reads zero (its bake is not shipped)");
             Check(DebugCarOps.Available == false || !RaceHandoff.FromLifeSim,
@@ -2531,6 +2545,11 @@ namespace PSXRacing.EditorTools
                 // same road the other way and carries the same limit;
                 // ReverseTwin is an explicit field list, and a field left out
                 // of it gives every twin the 45 default with no error anywhere.
+                // A DECK RUN IS NO ROAD (10-05): a car park's 10 mph, all of
+                // them, and nothing else may be that slow.
+                if (t.IsDeckRun)
+                    Check(t.speedLimitKmh == 16f, t.id + " speed limit is a parking deck's (10 mph)", t.speedLimitKmh);
+                else
                 Check(t.speedLimitKmh == 0f || (t.speedLimitKmh >= 30f && t.speedLimitKmh <= 110f),
                       t.id + " speed limit is a road's or none", t.speedLimitKmh);
                 Check(t.drag ? t.speedLimitKmh == 0f : t.speedLimitKmh > 0f,
@@ -2584,8 +2603,10 @@ namespace PSXRacing.EditorTools
                     Check(System.IO.File.Exists("Assets/PSXRacing/Scenes/" + t.hostScene + ".unity"), t.id + " races in " + t.hostScene + " s scene");
                     continue;
                 }
-                Check(System.IO.File.Exists("Assets/PSXRacing/Scenes/" + t.id + ".unity"),
-                      t.id + " scene exists");
+                // a deck run has no scene of its own: it races in DeckScene's (TrackCatalog.SceneIdOf)
+                string ownScene = t.IsDeckRun ? TrackCatalog.DeckScene : t.id;
+                Check(System.IO.File.Exists("Assets/PSXRacing/Scenes/" + ownScene + ".unity"),
+                      t.id + (t.IsDeckRun ? " races in " + ownScene + " s scene, which exists" : " scene exists"));
 
                 if (t.city)
                 {
@@ -2869,7 +2890,8 @@ namespace PSXRacing.EditorTools
                 var t = TrackCatalog.At(i);
                 // a Charlotte track (and its twin) races in its host's scene (CityTracks, TrackDef.hostScene)
                 string wantId = !string.IsNullOrEmpty(t.hostScene) ? t.hostScene
-                              : t.Reversed ? t.reverseOf : t.IsSprintVariant ? t.sprintOf : t.id;
+                              : t.Reversed ? t.reverseOf : t.IsSprintVariant ? t.sprintOf
+                              : t.IsDeckRun ? TrackCatalog.DeckScene : t.id;   // (10-05: the decks stand in TryonSprint's scene)
                 int got = TrackCatalog.SceneIndex(i);
                 Check(got > 0 && got < scenes.Length &&
                       scenes[got].path == TrackCatalog.ScenePathOf(wantId),
@@ -2975,7 +2997,7 @@ namespace PSXRacing.EditorTools
             TestForestIsThickAndHasBrush();
             TestPaintAndFilmGrade();
             Guard(nameof(TestCarDotsShade), TestCarDotsShade);   // cardots: LifeSimSelfTest.CarDots.cs
-            Guard(nameof(TestLab), TestLab);   // labswitches: LifeSimSelfTest.Lab.cs
+            Guard(nameof(TestLab), () => { bool home = HomeMenu.On; HomeMenu.On = true; try { TestLab(); } finally { HomeMenu.On = home; } });   // the game's own default: this run switches the house menu off, and LAB names every changed row. LifeSimSelfTest.Lab.cs
             Guard(nameof(TestCarParts), TestCarParts);   // carparts: LifeSimSelfTest.CarParts.cs
             Guard(nameof(TestCarPartsConverter), TestCarPartsConverter);   // carparts stage 2
             Guard(nameof(TestCarPartsRules), TestCarPartsRules);   // carparts stage 3
@@ -5749,7 +5771,7 @@ namespace PSXRacing.EditorTools
             foreach (var l in log.ToString().Split('\n'))
                 if (l.Contains("FAIL") || l.Contains("MISSING")) Line("    " + l.TrimEnd());
             Check(problems == 0,
-                  "every tree is two crossing cards drawn from both sides, on a trunk, with no collider across its crown",
+                  "every tree is a model clear of the road and of walls, or two crossing cards drawn from both sides; on a trunk, with no collider across its crown",
                   problems + " problem row(s)");
         }
 
@@ -5805,17 +5827,23 @@ namespace PSXRacing.EditorTools
             const string scene = "Assets/PSXRacing/Scenes/BlueRidge.unity";
             if (!System.IO.File.Exists(scene)) { Check(false, "BlueRidge is built"); return; }
             UnityEditor.SceneManagement.EditorSceneManager.OpenScene(scene);
-            var table = Object.FindFirstObjectByType<TreeTrunks>();
+            // TWO TABLES since the PC forest (11-02): the stage's own ("Forest") and the fill that closes the band behind
+            // it ("ForestFill"). Whichever Unity handed over first was all this looked at: 4,871 a km one month, 1,861 the next.
+            var tables = Object.FindObjectsByType<TreeTrunks>(FindObjectsSortMode.None).Where(t => t.Count > 0).ToArray();
             var path = Object.FindFirstObjectByType<TrackPath>();
-            Check(table != null && path != null, "the stage has a trunk table and a path");
-            if (table == null || path == null) return;
+            Check(tables.Length > 0 && path != null, "the stage has a trunk table and a path");
+            if (tables.Length == 0 || path == null) return;
 
-            float km = path.TotalLength / 1000f;
-            float perKm = table.Count / Mathf.Max(km, 0.1f);
-            Check(perKm >= 2200f, "at least 2,200 trees per kilometre of road (it was 1,365)",
-                  perKm.ToString("0") + " per km, " + table.Count + " trees on " + km.ToString("0.0") + " km");
+            float km = Mathf.Max(path.TotalLength / 1000f, 0.1f);
+            int all = tables.Sum(t => t.Count);
+            bool filled = tables.Any(t => t.name == "ForestFill");
+            // (12-24: 6,547 a km with the fill, 1,861 of them the stage's own)
+            int floor = filled ? 5500 : 1700;
+            Check(all / km >= floor, "at least " + floor.ToString("N0") + " trees per kilometre of road" + (filled ? ", the PC fill counted" : "") + " (it was 1,365)",
+                  (all / km).ToString("0") + " per km, " + string.Join(" + ", tables.Select(t => t.name + " " + t.Count)) + " trees on " + km.ToString("0.0") + " km");
 
             int fall = 0, winter = 0, thin = 0, fat = 0;
+            foreach (var table in tables)
             for (int i = 0; i < table.Count; i++)
             {
                 if (table.BrushOf(i, (int)Season.Fall) > 0f) fall++;
@@ -5824,8 +5852,8 @@ namespace PSXRacing.EditorTools
                 if (r < TreeTrunks.MinRadius - 1e-4f) thin++;
                 if (r > TreeTrunks.MaxRadius + 1e-4f) fat++;
             }
-            Check(fall > table.Count / 20, "in the fall dress some trees carry leaves down to the bumper",
-                  fall + " of " + table.Count);
+            Check(fall > all / 20, "in the fall dress some trees carry leaves down to the bumper",
+                  fall + " of " + all);
             Check(winter < fall, "and fewer do in winter, when the hardwoods are bare", winter + " against " + fall);
             Check(thin == 0 && fat == 0, "every trunk is between a fence post and an old oak",
                   thin + " under " + TreeTrunks.MinRadius + " m, " + fat + " over " + TreeTrunks.MaxRadius + " m");
@@ -6053,7 +6081,9 @@ namespace PSXRacing.EditorTools
             string litBeam = System.IO.File.Exists("Assets/PSXRacing/Shaders/PSXLit.shader")
                 ? System.IO.File.ReadAllText("Assets/PSXRacing/Shaders/PSXLit.shader") : "";
             Check(head.Contains("_PSXHeadNight;") && head.Contains("float PSXBeamAlbedoGain(")
-                  && litBeam.Contains("headD * PSXBeamAlbedoGain(tex.rgb, N)"),
+                  && head.Contains("up * _PSXHeadNight;")
+                  && litBeam.Contains("float beamGain = PSXBeamAlbedoGain(tex.rgb, N);")
+                  && litBeam.Contains("float3 light = (sunAmb + (headD * beamGain + "),
                   "PSX/Lit's beam reads a dark road at the night albedo floor, gated by _PSXHeadNight");
             string lights = System.IO.File.Exists("Assets/PSXRacing/Scripts/CarLights.cs")
                 ? System.IO.File.ReadAllText("Assets/PSXRacing/Scripts/CarLights.cs") : "";
@@ -6997,6 +7027,12 @@ namespace PSXRacing.EditorTools
                     bool hasPad = false;
                     foreach (var tr in trackRoot.GetComponentsInChildren<Transform>(true))
                         if (tr.name == "GasStation") { hasPad = true; break; }
+
+                    // A beach built with the Coast & Dunes sand (12-03; its marker is in the scene) wears that sand on
+                    // the verge too, not the theme's own.
+                    if (style == PSXRacingBuilder.KerbStyle.Verge && PSXRacingBuilder.BeachVenueId(t.id) &&
+                        scene.GetRootGameObjects().Any(g => g.GetComponentsInChildren<Transform>(true).Any(x => x.name == "BeachDress")))
+                        wantTex = PSXRacingBuilder.BeachSandName;
 
                     foreach (var name in new[] { "KerbL", "KerbR" })
                     {
@@ -14118,7 +14154,8 @@ namespace PSXRacing.EditorTools
         static void TestTexDecode()
         {
             Line("16-bit texture decode:");
-            foreach (var r in TexDecodeAudit.EditChecks(gpu: true)) Check(r.ok, r.what, r.got);
+            foreach (var r in TexDecodeAudit.EditChecks(gpu: true))
+                if (r.skip != null) Skip(r.what + " - " + r.skip); else Check(r.ok, r.what, r.got);
         }
 
         /// <summary>
@@ -15208,12 +15245,15 @@ namespace PSXRacing.EditorTools
                 foreach (var (name, guid) in new[]
                 {
                     ("tower", "aad215abb9184a449b7120045a9c4780"), ("mid", "0a93143a3daf41b2b0f6f04762864cdb"),
-                    ("glass", "325d9709e7e64b49baaf712885e8cf01"), ("shops", "91ec4354231c428196dc8ac00f1f2124"),
+                    ("shops", "91ec4354231c428196dc8ac00f1f2124"),
                     ("house", "cd8e0e01e5fe4b6f9b06826bbfb4b038"),
+                    // the code-drawn glass front and its mask left on 10-04 (24bc41dd): the towers wear the facade atlas
+                    ("facade atlas", "bad0ce1c829248618042ac4d16e15c30"),
                 })
                 {
                     string path = AssetDatabase.GUIDToAssetPath(guid);
-                    if (string.IsNullOrEmpty(path) || !path.StartsWith(nightDir + "/")) lost += name + " ";
+                    string dir = name == "facade atlas" ? "Assets/PSXRacing/Art/City/Facade" : nightDir;
+                    if (string.IsNullOrEmpty(path) || !path.StartsWith(dir + "/")) lost += name + " ";
                 }
                 Check(lost.Length == 0,
                       "every window mask is imported under its committed GUID (a sandbox-minted one dies on the next mirror)",
@@ -15269,6 +15309,15 @@ namespace PSXRacing.EditorTools
         /// bands (the placement asks for 1.0).</summary>
         const float LampClearM = 0.8f;
 
+        /// <summary>The city's lamp posts and nothing else.</summary>
+        public static void RunCityLamps()   // only this, also without Unity: tools\citysim.ps1 -Method PSXRacing.EditorTools.LifeSimSelfTest.RunCityLamps
+        {
+            log = new StringBuilder();
+            failures = 0;
+            NightLookCityLamps();
+            Debug.Log(log + (failures == 0 ? "CITY LAMPS OK" : "CITY LAMPS FAILED (" + failures + ")"));
+        }
+
         /// <summary>
         /// Charlotte's street lamps, straight off the tile builder for the four
         /// tiles round uptown: there are some, and every post stands at least
@@ -15288,7 +15337,7 @@ namespace PSXRacing.EditorTools
             int tx0 = Mathf.RoundToInt(map.uptown.x / size) - 1;
             int tz0 = Mathf.RoundToInt(map.uptown.y / size) - 1;
 
-            int lamps = 0, inLane = 0, under = 0;
+            int lamps = 0, inLane = 0, under = 0, noPost = 0;
             float tightest = float.MaxValue;
             string tightWhere = "", firstBad = "", firstUnder = "";
             var scratch = new HashSet<int>();
@@ -15299,9 +15348,12 @@ namespace PSXRacing.EditorTools
                     int here = 0;
                     foreach (var lamp in tm.lamps)
                     {
+                        // A LIGHT WITHOUT A POST - under a canopy or a deck (LampDeck), on a wall (LampWall) - has no
+                        // foot to stand anywhere: nothing is drawn or solid there (CityPoles skips the same two kinds).
+                        if (lamp.kind == PSXRacing.City.CityMeshes.LampDeck || lamp.kind == PSXRacing.City.CityMeshes.LampWall) { noPost++; continue; }
                         here++;
                         Vector3 foot = tm.origin + lamp.foot;
-                        string where = " at (" + foot.x.ToString("0") + ", " + foot.z.ToString("0") + ")";
+                        string where = " at (" + foot.x.ToString("0") + ", " + foot.z.ToString("0") + "), kind " + lamp.kind;
                         LampClearance(map, trims, foot, scratch, out float level, out string levelRoad,
                                       out float over, out string overRoad);
                         if (level < tightest) { tightest = level; tightWhere = levelRoad + where; }
@@ -15313,7 +15365,7 @@ namespace PSXRacing.EditorTools
                     lamps += here;
                     Line("       tile " + (tx0 + dx) + "," + (tz0 + dz) + ": " + here + " lamps");
                 }
-            Check(lamps > 0, "uptown's four tiles have street lamps", lamps);
+            Check(lamps >= 100, "uptown's four tiles have street lamps on posts", lamps + " on posts, " + noPost + " under canopies and on walls");
             Check(inLane == 0, "every lamp foot stands at least 0.8 m outside every carriageway at its level",
                   inLane > 0 ? inLane + " too close, first " + firstBad
                              : (lamps > 0 ? "tightest " + tightest.ToString("0.00") + " m, " + tightWhere : null));

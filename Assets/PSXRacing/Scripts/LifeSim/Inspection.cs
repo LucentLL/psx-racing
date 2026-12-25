@@ -168,7 +168,7 @@ namespace PSXRacing.LifeSim
                     coolPart = LifeRules.CoolPart.Coolant,
                     ids = new[] { FaultIds.UsedFluidsLow },
                     found = "Fluids are low all round — the tank and the dipstick both read under the line.",
-                    clean = "Coolant sits at the line, the right colour." },
+                    clean = "Coolant sits at the line, the right color." },
             },
             [Comp.Steering] = new[]
             {
@@ -206,12 +206,12 @@ namespace PSXRacing.LifeSim
             [Comp.Wheels] = new[]
             {
                 new Sub { key = "tires", label = "TIRES", ids = new[] { "tire_wear" },
-                    found = "The tyres are worn to the bars — replace them.",
+                    found = "The tires are worn to the bars — replace them.",
                     clean = "Tread depth looks fine all round." },
                 // damage round 2: curb rash, a wheel at a time (WheelScuff)
                 new Sub { key = "rims", label = "RIMS",
                     ids = new[] { "wheel_rash_fl", "wheel_rash_fr", "wheel_rash_rl", "wheel_rash_rr" },
-                    found = "Curb rash: a rim's lip is scraped and its tyre scuffed.",
+                    found = "Curb rash: a rim's lip is scraped and its tire scuffed.",
                     clean = "The rims are unmarked." },
                 new Sub { key = "pads", label = "BRAKE PADS", wheelOff = true,
                     ids = new[] { "sport_brake_wear" },

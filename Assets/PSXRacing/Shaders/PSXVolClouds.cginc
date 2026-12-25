@@ -83,6 +83,48 @@ float VolCloudRange(float3 dir)
     return clamp(t, 300.0, VOL_MAX_T);
 }
 
+// ==== CLOUDS THAT STAND (clouds-1224; VolumetricClouds.Calm, LAB "cloudcalm"; _PSXVolCalm.x 0 = as it was) ====
+// The owner, 12-24: "Clouds are too...detailed? I see individual shadows and clouds actively bubbling. It is rare to see
+// on real clouds, and much slower/subtler." What boiled, measured with the eye carried along by the wind, where a cloud
+// that only drifts gives the same picture for ever:
+//   * the body, its billows and the field it stands in each went at a speed of its own (1.06, 1.12, 1 times the wind) and
+//     climbed at 0.7 and 1.1 m/s: the lumps slid through their cloud. NEW: one wind for all three, and a climb of a
+//     tenth of that - a heap drifts, and is another heap after a quarter of an hour, not after one minute.
+//   * the map's grain: every texel's march began at a new random depth each turn. NEW: each texel has a sequence of its
+//     own that fills the step evenly (the golden ratio's), so a few turns are the whole step and nothing is left to crawl.
+//   * the map was carried on to the eye's new place every frame, as if every cloud were at the base's own range: at speed
+//     the towers were dragged and pulled back. NEW: the map stands for the sixteen frames of a turn, the FETCH leans to
+//     where the eye has come (_PSXVolHere), and how far a cloud is comes out of a small march (_PSXVolRange).
+//   * the fine edge's billows lay on spheres up to twice as near or far as the cloud and slid over it: NEW: spheres of
+//     the cloud's own range, half as far apart, and a gentler cut.
+// THE LIGHT ON THEM is a second switch (VolumetricClouds.Soft, LAB "cloudsoft"; _PSXVolLook.x 0 = as it was): "too
+// detailed", "I see individual shadows". The body is noise with lumps 1.4 km across, and the light was marched through that
+// same noise: every lump had a lit side and a shadow of its own, so one cloud was a heap of pebbles with dark pits. NEW:
+//   * ONE LIGHT TO A CLOUD: the light goes 2.6 km through a body melted together over about a kilometre and a half. What
+//     is left is the cloud's own lit side, far side and base; the lumps show in the outline only.
+//   * fewer, wider forms on one common base; loose scraps with no cloud around them are not there at all.
+//   * A CLOUD HAS NO SKIN: its water rises slowly from the rim inward, so the outline is a feather.
+//   * its field is a grid 180 m a cell, which stood up as straight walls: a heap leans and narrows toward its crown.
+//   * a far heap lies deeper in the air and nearer to the sky's own colour.
+#ifndef SHADER_API_MOBILE
+#define VOL_CALM 1
+float4 _PSXVolCalm;       // x 1 = the clouds stand (drift as one piece), y how deep the billows cut the soft look's outline (VOL_EROSION as it was), z how much its lumps of 200 to 500 m push the outline about, w how far they bend the field's own edge (1 = 900 m a unit of noise)
+float4 _PSXVolLook;       // x how much wider the lumps are than VOL_SHAPE_TILE (0 = the old light), y the blur of the light's body (mips), z how far the air lets a cloud be seen (m, e-folding), w how much a heap narrows toward its crown
+float4 _PSXVolForm;       // x how solid a full field is (0.58 as it was), y the spread of the bases (m, 320), z how far a heap's side leans (1 = 250 m), w 1 = no loose scraps
+float4 _PSXVolThin;       // x how thin the rim of a heap is (0 a shell .. 1 a slow rise), y how thick its heart, z a crease between two billows is this much darker, w how thick the cloud is for the light
+float4 _PSXVolSoft;       // x how much further the light goes on into the heap (0 as it was .. 1), y the mips far away, z the light from above likewise, w the fine edge's gentleness
+float4 _PSXVolHere;       // xyz how far the eye and the wind have come since the map's place (m)
+sampler2D _PSXVolRange;   // r the sum of weight / km, g the weight: how far the cloud in this direction is
+
+/// How far the cloud along dir is, from the small march; the base layer's range where there is none.
+float VolSeenRange(float3 dir)
+{
+    float2 r = tex2Dlod(_PSXVolRange, float4(VolUV(dir), 0, 0)).rg;
+    float deck = VolCloudRange(dir);
+    return (r.g + 0.02) / (r.r * 0.001 + 0.02 / deck);
+}
+#endif
+
 // ==== THE EDGE OF A HEAP (eyes 12-21; VolumetricClouds.FineEdges, LAB "cloudedge"; _PSXVolFine.x 0 = as it was) ====
 // The map is 0.18 degrees a texel and the fetch below blurs three of them: on the owner's window a cumulus has no feature
 // under twelve pixels, and reads as a white soap blob with a soft rim (his PC128 slide 14, PC132 slide 5). The map knows
@@ -113,6 +155,24 @@ float VolBillows(float3 d, float r, float f)
     float n = lerp(VolBillow(d, r), VolBillow(d, r * 2.0), f);
     n = (n - 0.5) / sqrt(f * f + (1.0 - f) * (1.0 - f)) + 0.5;
     return saturate((n - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
+}
+
+// The same edge under CLOUDS THAT STAND: the spheres lie at the cloud's own range, a factor 1.41 apart, so what slides is
+// a sixth of the parallax at most; the ramp is longer and the billows only touch the light. (dir is the map's own.)
+float4 VolFineCalm(float3 dir, float range, float4 m)
+{
+    float top = exp(-range / _PSXVolLook.z);
+    float a = saturate((1.0 - m.a) / max(top, 0.05));
+    float k = (1.0 - saturate(_PSXVolCov.z)) * (1.0 - smoothstep(0.70, 0.95, a));   // the heart of a heap is left alone: no pale flecks on it
+    [branch] if (k <= 0.001 || a <= 0.004) return m;
+    float o = clamp(log2(range / 1060.0) * 2.0, 0.0, 9.999), oi = floor(o), of = smoothstep(0.0, 1.0, o - oi);
+    float r = 1060.0 * exp2(oi * 0.5);
+    float n = lerp(VolBillow(dir, r), VolBillow(dir, r * 1.41421), of);
+    n = (n - 0.5) / sqrt(of * of + (1.0 - of) * (1.0 - of)) + 0.5;
+    n = saturate((n - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
+    float e = saturate((a - lerp(lerp(0.55, 0.28, _PSXVolSoft.w), lerp(0.10, 0.06, _PSXVolSoft.w), n)) / lerp(0.45, 0.62, _PSXVolSoft.w));
+    e = lerp(a, e * e * (3.0 - 2.0 * e), k);
+    return float4(m.rgb * (e / a), 1.0 - (1.0 - m.a) * (e / a));
 }
 
 float4 VolFine(float3 dir, float4 m)
@@ -150,12 +210,23 @@ float4 VolFine(float3 dir, float4 m)
 /// far cumulus: three blind judges all chose this one.)
 float4 VolFetch(float3 dir)
 {
+#ifdef VOL_CALM
+    float range = 0.0;
+    [branch] if (_PSXVolCalm.x > 0.5)
+    {
+        range = VolSeenRange(dir);
+        dir = normalize(dir * range + _PSXVolHere.xyz);
+    }
+#endif
     float2 uv = VolUV(dir);
     float2 o = float2(0.5 / 2048.0, 0.5 / 512.0);   // the map: VolumetricClouds.MapW x MapH
     float4 m = 0.25 * (tex2D(_PSXVolMap, uv + float2( o.x,  o.y)) + tex2D(_PSXVolMap, uv + float2(-o.x,  o.y)) +
                        tex2D(_PSXVolMap, uv + float2( o.x, -o.y)) + tex2D(_PSXVolMap, uv + float2(-o.x, -o.y)));
 #ifndef SHADER_API_MOBILE
-    [branch] if (_PSXVolFine.x > 0.5) m = VolFine(dir, m);
+    [branch] if (_PSXVolFine.x > 0.5)
+    {
+        [branch] if (_PSXVolCalm.x > 0.5) m = VolFineCalm(dir, range, m); else m = VolFine(dir, m);
+    }
 #endif
     return m;
 }
@@ -215,14 +286,15 @@ float VolCell(float2 xz, float4 c)
     return k * k * (3.0 - 2.0 * k) * c.w;
 }
 
-VolColumn VolColumnAt(float2 xz)
+/// at: where its field is read (xz, or beside it where a heap leans); spread: how far apart the bases of two clouds are (m)
+VolColumn VolColumnFrom(float2 xz, float2 at, float spread, float mip)
 {
-    float4 wm = tex2Dlod(_PSXVolWeather, float4((xz + _PSXVolWind.xy) * (1.0 / VOL_WEATHER_TILE), 0, 0));
+    float4 wm = tex2Dlod(_PSXVolWeather, float4((at + _PSXVolWind.xy) * (1.0 / VOL_WEATHER_TILE), 0, mip));
     VolColumn c;
     float C = _PSXVolCov.x;
     c.cov = smoothstep(1.0 - C - 0.12, 1.0 - C + 0.16, wm.r);
     c.kind = saturate(wm.g * 0.6 + _PSXVolCov.y * 0.7 - 0.15);
-    c.baseAlt = _PSXVolSlab.x + (wm.b - 0.5) * 320.0;
+    c.baseAlt = _PSXVolSlab.x + (wm.b - 0.5) * spread;
     c.thick = lerp(400.0, max(_PSXVolSlab.y, 400.0), c.kind) * (0.6 + 0.4 * c.cov);
     c.fill = 0.0;
     [branch] if (_PSXVolCells.x > 0.5)
@@ -237,6 +309,29 @@ VolColumn VolColumnAt(float2 xz)
     }
     return c;
 }
+VolColumn VolColumnAt(float2 xz) { return VolColumnFrom(xz, xz, 320.0, 0.0); }
+
+#ifdef VOL_CALM
+/// The body for CLOUDS THAT STAND: it goes with its field. mip: how much of its smallest lumps is melted together; wide:
+/// how much wider than the noise's own tile.
+float VolShapeCalm(float2 xz, float alt, float mip, float wide)
+{
+    float2 q = xz + _PSXVolWind.xy;
+    q = float2(q.x * 0.917 - q.y * 0.399, q.x * 0.399 + q.y * 0.917);
+    float k = 1.0 / (VOL_SHAPE_TILE * wide);
+    return tex3Dlod(_PSXVolShape, float4(q.x * k, (alt + _PSXVolWind.z) * VOL_SHAPE_UP * k, q.y * k, mip)).r;
+}
+
+/// The column under a heap that leans: the field is read up to 380 m beside, by a slow wave of place and height, and by
+/// push (m), the body's own noise. mip: how blurred the field is read (its cells of 180 m: the light
+/// would show them; nor does it follow the short wave, which drew patches of light and shade inside a heap).
+VolColumn VolColumnSoft(float2 xz, float alt, float2 push, float mip)
+{
+    float2 p = xz + _PSXVolWind.xy;
+    float2 way = 250.0 * sin(p.yx * 0.0021 + alt * float2(0.0019, -0.0016)) + (mip > 0.0 ? 0.0 : 130.0) * sin(p * 0.0053 + alt * float2(-0.0035, 0.0041) + 1.7);
+    return VolColumnFrom(xz, xz + way * _PSXVolForm.z + push, _PSXVolForm.y, mip);
+}
+#endif
 
 float VolShapeAt(float2 xz, float alt)
 {
@@ -290,6 +385,270 @@ float VolHG(float c, float g)
     float g2 = g * g;
     return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5);
 }
+
+#ifdef VOL_CALM
+/// CLOUDS THAT STAND: VolMarch with one wind and one slow climb for the field, the body and its billows; the same light.
+float4 VolMarchCalm(float3 dir, float jitter)
+{
+    if (dir.y < 0.0) return float4(0, 0, 0, 1);
+    float3 o = float3(0.0, 6360e3 + VOL_EYE_ALT, 0.0);
+    float lo = _PSXVolSlab.x - 330.0;
+    float hi = max(_PSXVolSlab.x + 170.0 + _PSXVolSlab.y, _PSXVolSlab.x + _PSXVolSlab.z + 80.0);
+    if (_PSXVolCells.x > 0.5) { lo -= _PSXVolCells.y; hi = max(hi, _PSXVolSlab.x + 100.0 + _PSXVolCells.z); }
+    float t0 = AtmoRaySphere(o, dir, 6360e3 + lo).y;
+    float t1 = AtmoRaySphere(o, dir, 6360e3 + hi).y;
+    if (t0 > VOL_MAX_T) return float4(0, 0, 0, 1);
+    float steps = _PSXVolSteps.x;
+    float tEnd = min(min(t1, t0 + _PSXVolSteps.z), VOL_MAX_T);
+    float ds = max((tEnd - t0) / steps, _PSXVolSteps.y);
+    float t = t0 + ds * jitter;
+
+    float3 L = normalize(_PSXVolLightDir.xyz);
+    float cosT = dot(dir, L);
+    // Three octaves of scattering (Wrenninge): each dimmer, less peaked and
+    // reaching deeper - the soft bright body a single Beer term cannot give.
+    float ph0 = lerp(VolHG(cosT, 0.80), VolHG(cosT, -0.25), 0.25);
+    float ph1 = lerp(VolHG(cosT, 0.40), VolHG(cosT, -0.12), 0.25);
+    float ph2 = lerp(VolHG(cosT, 0.20), VolHG(cosT, -0.06), 0.25);
+    float sigma = VOL_SIGMA * (1.0 + _PSXVolCov.w * 0.8);
+
+    float T = 1.0;
+    float4 acc = 0.0;
+    [loop]
+    for (int i = 0; i < VOL_MAX_STEPS; i++)
+    {
+        if (i >= (int)steps || t > tEnd || T < 0.02) break;
+        float3 pw = o + dir * t;
+        float alt = length(pw) - 6360e3;
+        float2 xz = _PSXVolEye.xz + dir.xz * t;
+        VolColumn c = VolColumnAt(xz);
+        if (c.cov <= 0.0 && _PSXVolCov.z <= 0.0) { t += ds * 2.0; continue; }   // clear air: stride
+        float hf;
+        float d = VolDensity(c, alt, VolShapeCalm(xz, alt, 0.0, 1.0), hf);
+        float detFade = 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / (VOL_DETAIL_FAR - VOL_DETAIL_NEAR)));
+        if (d > 0.0 && detFade <= 0.0)
+        {
+            float m = 0.5 * VOL_EROSION;
+            d = saturate((d - m) / (1.0 - m));
+        }
+        else if (d > 0.0)
+        {
+            float2 qd = (xz + _PSXVolWind.xy) * (1.0 / VOL_DETAIL_TILE);
+            float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolWind.z) * (1.0 / VOL_DETAIL_TILE), qd.y, 0)).r;
+            // wisps under the base, billows over the crown
+            float m = lerp(0.5, lerp(det, 1.0 - det, saturate(hf * 5.0)), detFade) * VOL_EROSION;
+            d = saturate((d - m) / (1.0 - m));
+        }
+        if (d > 0.002)
+        {
+            float sig = d * sigma;
+            // Toward the light: five samples over 930 m, the body only.
+            float tau = 0.0;
+            [unroll]
+            for (int j = 0; j < 5; j++)
+            {
+                float seg = j == 0 ? 40.0 : j == 1 ? 70.0 : j == 2 ? 130.0 : j == 3 ? 240.0 : 450.0;
+                float mid = j == 0 ? 20.0 : j == 1 ? 75.0 : j == 2 ? 175.0 : j == 3 ? 360.0 : 705.0;
+                float3 q = pw + L * mid;
+                float altq = length(q) - 6360e3;
+                float2 xzq = xz + L.xz * mid;
+                float hq;
+                tau += VolDensity(c, altq, VolShapeCalm(xzq, altq, 0.0, 1.0), hq) * seg;
+            }
+            tau *= sigma;
+            float e = ph0 * exp(-tau) + 0.5 * ph1 * exp(-tau * 0.35) + 0.25 * ph2 * exp(-tau * 0.12);
+            // powder: a thin edge facing away from the light keeps less of it
+            float powder = 1.0 - exp(-sig * 300.0);
+            e *= lerp(powder, 1.0, saturate(cosT * 0.5 + 0.5));
+            float h = saturate(hf);
+            // The sky's light from above reaches in by diffusion, not by
+            // Beer: dimmer under more cloud, never black (the light march's
+            // depth stands in for the cloud over the sample).
+            float ambTop = lerp(0.32, 1.0, h) * (0.4 + 0.6 / (1.0 + tau * 0.12));
+            float ambBot = (1.0 - h) * (1.0 - h);
+            float dT = exp(-sig * ds);
+            float w = T * (1.0 - dT) * exp(-t * (1.0 / VOL_AERIAL));
+            acc += w * float4(e, ambTop, ambBot, 1.0);
+            T *= dT;
+        }
+        t += ds;
+    }
+    return float4(acc.rgb, 1.0 - acc.a);
+}
+
+/// How dense the soft look's cloud is at a height, from its column and its body there. blur: what the melting of the body
+/// took from its contrast; the edge of the carving is rounded off by it, so the melted cloud is as thick as the sharp one.
+float VolDensitySoft(VolColumn c, float alt, float shape, float blur, out float hf)
+{
+    hf = (alt - c.baseAlt) / c.thick;
+    float d = 0.0;
+    if (hf > 0.0 && hf < 1.0 && c.cov > 0.0)
+    {
+        float lo = 1.0 - c.cov * (1.0 - _PSXVolLook.w * smoothstep(0.1, 1.0, hf)) * _PSXVolForm.x;
+        float b = saturate(hf * 7.0);   // (12 in VolProfile: seen from below, the near base was a drawn line)
+        float p = b * (2.0 - b) * (1.0 - smoothstep(lerp(0.22, 0.6, c.kind), 1.0, hf)), x = shape * p - lo;
+        // (a smooth foot instead of the corner at 0, and nothing at all beyond it: clear air takes no light)
+        float f = max(x + blur, 0.0);
+        d = saturate((x >= blur ? x : f * f / (4.0 * max(blur, 1e-4))) / (1.0 - lo));
+        if (c.fill > 0.0) d = max(d, smoothstep(0.0, 1.0, (c.fill * 1.5 + shape - 1.0) * 1.3) * p * (0.30 + 0.45 * shape));
+    }
+    if (_PSXVolCov.z > 0.0)   // the overcast deck, as in VolDensity
+    {
+        float db = _PSXVolSlab.x - 120.0 + (shape - 0.5) * 300.0;
+        float dt = _PSXVolSlab.x + _PSXVolSlab.z;
+        float dd = smoothstep(db, db + 160.0, alt) * (1.0 - smoothstep(dt - 280.0, dt + 60.0, alt)) * _PSXVolCov.z * (0.22 + 0.5 * shape);
+        if (dd > d) { d = dd; hf = saturate((alt - db) / max(dt - db, 1.0)); }
+    }
+    return d;
+}
+/// a cloud has no skin: its water rises slowly from the rim inward (an overcast deck keeps its even body: that sky was calm)
+float VolThin(float d) { float q = saturate(d * 1.35); return lerp(d, q * q, _PSXVolThin.x * (1.0 - saturate(_PSXVolCov.z))); }
+float VolHeart(float v) { return lerp(v, 1.0, saturate(_PSXVolCov.z)); }
+
+/// How much cloud lies between a point and the light: 2.6 km through the melted body.
+float VolLightSoft(float3 pw, float2 xz, float3 L)
+{
+    float tau = 0.0;
+    [unroll]
+    for (int j = 0; j < 5; j++)
+    {
+        float seg = j == 0 ? 150.0 : j == 1 ? 250.0 : j == 2 ? 400.0 : j == 3 ? 700.0 : 1100.0;
+        float mid = j == 0 ? 75.0 : j == 1 ? 275.0 : j == 2 ? 600.0 : j == 3 ? 1150.0 : 2050.0;
+        float altq = length(pw + L * mid) - 6360e3, hq;
+        float2 xzq = xz + L.xz * mid;
+        tau += VolDensitySoft(VolColumnSoft(xzq, altq, 0.0, 2.5), altq, VolShapeCalm(xzq, altq, _PSXVolLook.y, _PSXVolLook.x), 0.22, hq) * seg;
+    }
+    return tau;
+}
+
+/// The same under an overcast deck: as VolMarch has it (a closed deck was calm already, and has its warm places at sunset).
+float VolLightDeck(float3 pw, float2 xz, float3 L, VolColumn c)
+{
+    float tau = 0.0;
+    [unroll]
+    for (int j = 0; j < 5; j++)
+    {
+        float seg = j == 0 ? 40.0 : j == 1 ? 70.0 : j == 2 ? 130.0 : j == 3 ? 240.0 : 450.0;
+        float mid = j == 0 ? 20.0 : j == 1 ? 75.0 : j == 2 ? 175.0 : j == 3 ? 360.0 : 705.0;
+        float altq = length(pw + L * mid) - 6360e3, hq;
+        float2 xzq = xz + L.xz * mid;
+        tau += VolDensitySoft(c, altq, VolShapeCalm(xzq, altq, 1.0, _PSXVolLook.x), 0.0, hq) * seg;
+    }
+    return tau;
+}
+
+/// VolMarch for the soft look: one light to a cloud.
+float4 VolMarchSoft(float3 dir, float jitter)
+{
+    if (dir.y < 0.0) return float4(0, 0, 0, 1);
+    float3 o = float3(0.0, 6360e3 + VOL_EYE_ALT, 0.0);
+    float lo = _PSXVolSlab.x - 330.0;
+    float hi = max(_PSXVolSlab.x + 170.0 + _PSXVolSlab.y, _PSXVolSlab.x + _PSXVolSlab.z + 80.0);
+    if (_PSXVolCells.x > 0.5) { lo -= _PSXVolCells.y; hi = max(hi, _PSXVolSlab.x + 100.0 + _PSXVolCells.z); }
+    float t0 = AtmoRaySphere(o, dir, 6360e3 + lo).y;
+    float t1 = AtmoRaySphere(o, dir, 6360e3 + hi).y;
+    if (t0 > VOL_MAX_T) return float4(0, 0, 0, 1);
+    float steps = _PSXVolSteps.x;
+    float tEnd = min(min(t1, t0 + _PSXVolSteps.z), VOL_MAX_T);
+    float ds = max((tEnd - t0) / steps, _PSXVolSteps.y);
+    float t = t0 + ds * jitter;
+
+    float3 L = normalize(_PSXVolLightDir.xyz);
+    float cosT = dot(dir, L);
+    float even = saturate(_PSXVolCov.z);
+    float in01 = _PSXVolSoft.x * (1.0 - even), above = _PSXVolSoft.z * (1.0 - even);
+    float3 oct = lerp(float3(1.0, 0.5, 0.25), float3(0.55, 0.65, 0.55), in01)
+               * float3(lerp(VolHG(cosT, 0.80), VolHG(cosT, -0.25), 0.25), lerp(VolHG(cosT, 0.40), VolHG(cosT, -0.12), 0.25), lerp(VolHG(cosT, 0.20), VolHG(cosT, -0.06), 0.25));
+    float2 deep = lerp(float2(0.35, 0.12), float2(0.25, 0.06), in01);
+    float sigma = VOL_SIGMA * (1.0 + _PSXVolCov.w * 0.8);
+
+    float T = 1.0;
+    float4 acc = 0.0;
+    [loop]
+    for (int i = 0; i < VOL_MAX_STEPS; i++)
+    {
+        if (i >= (int)steps || t > tEnd || T < 0.02) break;
+        float3 pw = o + dir * t;
+        float alt = length(pw) - 6360e3;
+        float2 xz = _PSXVolEye.xz + dir.xz * t;
+        VolColumn c = VolColumnSoft(xz, alt, 0.0, 0.0);
+        if (c.cov <= 0.0 && _PSXVolCov.z <= 0.0) { t += ds * 2.0; continue; }
+        // far away a lump no wider than a few texels of the map is a dot: melted into its neighbours
+        float body = VolShapeCalm(xz, alt, saturate(log2(max(t, 1.0) * (1.0 / 7000.0)) * 0.5) * _PSXVolSoft.y, _PSXVolLook.x);
+        [branch] if (even < 1.0)
+        {
+            // the outline's own lumps (the light never sees them), and the field's straight edge bent by the noise
+            float lumps = VolShapeCalm(xz + 911.0, alt, max(log2(t * (1.0 / 4000.0)), 0.0), 0.27) - 0.511;
+            c = VolColumnSoft(xz, alt, float2(body - 0.511, lumps * 0.6) * (900.0 * _PSXVolCalm.w * (1.0 - even)), 0.0);
+            body += lumps * _PSXVolCalm.z * (1.0 - even);
+        }
+        float hf;
+        float d = VolDensitySoft(c, alt, body, 0.0, hf);
+        float lump = 1.0;
+        if (d > 0.0)
+        {
+            // a scrap with no cloud around it is not there
+            float hs;
+            d *= lerp(1.0, smoothstep(0.04, 0.18, VolDensitySoft(c, alt, VolShapeCalm(xz, alt, 3.5, _PSXVolLook.x), 0.15, hs)), _PSXVolForm.w * (1.0 - even));
+            float2 qd = (xz + _PSXVolWind.xy) * (1.0 / VOL_DETAIL_TILE);
+            float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolWind.z) * (1.0 / VOL_DETAIL_TILE), qd.y, max(log2(t * (1.0 / 4500.0)), 0.0))).r;
+            float m = lerp(0.5, lerp(det, 1.0 - det, saturate(hf * 5.0)), 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / 60000.0)));
+            lump = saturate(1.0 + (0.5 - m) * _PSXVolThin.z * (1.0 - even));
+            m *= lerp(_PSXVolCalm.y, VOL_EROSION, even);
+            d = saturate((d - m) / (1.0 - m));
+        }
+        if (d > 0.002)
+        {
+            float sig = VolThin(d) * sigma * VolHeart(_PSXVolThin.y);
+            float tau = 0.0;
+            [branch] if (even < 1.0) tau += VolLightSoft(pw, xz, L) * _PSXVolThin.w * (1.0 - even);
+            [branch] if (even > 0.0) tau += VolLightDeck(pw, xz, L, c) * even;
+            tau *= sigma;
+            float e = oct.x * exp(-tau) + oct.y * exp(-tau * deep.x) + oct.z * exp(-tau * deep.y);
+            float h = saturate(hf);
+            float ambTop = lerp(lerp(0.32, 0.50, above), 1.0, h) * lerp(0.4 + 0.6 / (1.0 + tau * 0.12), 0.6 + 0.4 / (1.0 + tau * 0.12), above);
+            float ambBot = (1.0 - h) * (1.0 - h);
+            float dT = exp(-sig * ds);
+            acc += T * (1.0 - dT) * exp(-t / _PSXVolLook.z) * float4(e * lump, ambTop * lump, ambBot, 1.0);
+            T *= dT;
+        }
+        t += ds;
+    }
+    return float4(acc.rgb, 1.0 - acc.a);
+}
+
+/// How far the cloud along dir is (VolSeenRange): the same body at half the steps, no light, no billows.
+float2 VolMarchRange(float3 dir)
+{
+    float3 o = float3(0.0, 6360e3 + VOL_EYE_ALT, 0.0);
+    dir.y = max(dir.y, 0.0);
+    float lo = _PSXVolSlab.x - 330.0;
+    float hi = max(_PSXVolSlab.x + 170.0 + _PSXVolSlab.y, _PSXVolSlab.x + _PSXVolSlab.z + 80.0);
+    float t0 = AtmoRaySphere(o, dir, 6360e3 + lo).y;
+    float t1 = AtmoRaySphere(o, dir, 6360e3 + hi).y;
+    if (t0 > VOL_MAX_T) return 0.0;
+    float tEnd = min(min(t1, t0 + _PSXVolSteps.z), VOL_MAX_T);
+    float ds = (tEnd - t0) / 24.0;
+    float t = t0 + ds * 0.5, T = 1.0;
+    float2 acc = 0.0;
+    [loop]
+    for (int i = 0; i < 24; i++)
+    {
+        if (T < 0.02) break;
+        float alt = length(o + dir * t) - 6360e3;
+        float2 xz = _PSXVolEye.xz + dir.xz * t;
+        float hf, d;
+        [branch] if (_PSXVolLook.x > 0.0) d = VolThin(VolDensitySoft(VolColumnSoft(xz, alt, 0.0, 0.0), alt, VolShapeCalm(xz, alt, 1.5, _PSXVolLook.x), 0.0, hf)) * VolHeart(_PSXVolThin.y);
+        else d = VolDensity(VolColumnAt(xz), alt, VolShapeCalm(xz, alt, 1.5, 1.0), hf);
+        float dT = exp(-d * VOL_SIGMA * ds);
+        float w = T * (1.0 - dT);
+        acc += w * float2(1000.0 / t, 1.0);
+        T *= dT;
+        t += ds;
+    }
+    return acc;
+}
+#endif
 
 /// The cloud along dir: rgb = (light, sky above, ground below) responses,
 /// a = transmittance of what lies behind.

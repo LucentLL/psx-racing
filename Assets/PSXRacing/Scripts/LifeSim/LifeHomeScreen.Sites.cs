@@ -60,6 +60,7 @@ namespace PSXRacing.LifeSim
         /// Own art: no picture file, nobody's icon.</summary>
         static Texture2D PixArt(string id)
         {
+            if (PcDeskArt.Has(id)) return PcDeskArt.Tex(id);   // desktop-1224: the desk's newer pictures
             if (pixCache.TryGetValue(id, out var have) && have != null) return have;
             int N = id == "logo16" ? 16 : 48;
             var px = new Color32[N * N];   // row 0 = the TOP; flipped on upload
@@ -263,7 +264,7 @@ namespace PSXRacing.LifeSim
                 ic.highlightedColor = new Color(1f, 1f, 1f, 0.45f);
                 ic.selectedColor = new Color(1f, 1f, 1f, 1f);
                 ic.pressedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
-                ic.disabledColor = new Color(1f, 1f, 1f, 0f);
+                ic.disabledColor = new Color(1f, 1f, 1f, 0f); ic.fadeDuration = 0f;   // (a fade would flash the tile at every redraw)
                 b.colors = ic;
                 b.gameObject.name = "Btn_icon_" + pr.id;
                 var edge = b.transform.Find("Edge");
@@ -334,7 +335,7 @@ namespace PSXRacing.LifeSim
             pl > 0 ? (pl == 1 ? "1ST" : pl == 2 ? "2ND" : pl == 3 ? "3RD" : pl + "TH")
             : pl == Events.NoShow ? "NO-SHOW" : pl == Events.Dnf ? "DNF" : pl == Events.WrongCar ? "WRONG CAR" : "-";
 
-        string WeekLine() => "WEEK OF " + LifeRules.DateLabel(LifeRules.WeekStart(S.day)).ToUpperInvariant();
+        string WeekLine() => "WEEK OF " + LifeRules.DateLabel(Mathf.Max(1, LifeRules.WeekStart(S.day))).ToUpperInvariant();   // (the first week began before the game did)
 
         /// <summary>The page's text as lines: what the site shows and what PRINT puts on paper.</summary>
         List<string> RankLines(string page, out string title)
@@ -395,13 +396,12 @@ namespace PSXRacing.LifeSim
         {
             const string Site = "QUEEN CITY STREET LIST";
             PcDesktop("Street List");
-            float H = BodyH - PcTaskH;
-            float left = ColL, w = ColW, top = -4f, h = H - 8f;
+            PcBox(out float left, out float w, out float top, out float h);
             float y = PcBrowser(Site + " - LOL Navigator", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
             const float PageBtn = 158f;
             float barY = y;
-            float freeRight = PcToolbar(ref y, x0, cw, () => { if (pcRankPage != "ladder") PcGoRanks("ladder"); else PcGoDesktop(); }, false, null,
+            float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)(() => { if (pcRankPage != "ladder") PcGoRanks("ladder"); else PcGoDesktop(); }), false, null,
                 "lol://members.lol/~qcstreet/" + pcRankPage.Replace(':', '_') + ".html", PageBtn * 2f + 12f);
 
             // The site's own menu: two rows, every page one press away, PRINT at the end.
@@ -412,14 +412,18 @@ namespace PSXRacing.LifeSim
             foreach (var k in RaceKinds) row2.Add(new KeyValuePair<string, string>("type:" + k, KindWord(k)));
             void NavRow(List<KeyValuePair<string, string>> items, float extraW)
             {
-                float bw = (cw - extraW - gap * (items.Count - 1)) / items.Count, x = x0;
+                // (a tab is as wide as its word needs, so no word is cut)
+                float x = x0, sum = 0f, spare = cw - extraW - gap * (items.Count - 1);
+                foreach (var it in items) sum += EvTextW(it.Value, 20, true) + 10f;
                 foreach (var it in items)
                 {
+                    float bw = spare * (EvTextW(it.Value, 20, true) + 10f) / sum;
                     string pg = it.Key;
                     bool on = pcRankPage == pg;
-                    var nb = PcButton(it.Value, x, y, bw, bh, on ? null : (UnityEngine.Events.UnityAction)(() => PcGoRanks(pg)), 18,
+                    var nb = PcButton("", x, y, bw, bh, on ? null : (UnityEngine.Events.UnityAction)(() => PcGoRanks(pg)), 18,
                         on ? new Color(1f, 0.86f, 0.30f, 1f) : (Color?)null, on ? PcOnBright : (Color?)null);
                     nb.gameObject.name = "Btn_rank_" + pg;
+                    FitNoCut(PcText(it.Value, 20, -bw * 0.5f + 2f, 0f, bw - 4f, bh, on ? PcOnBright : PcInk, TextAnchor.MiddleCenter, true, nb.transform), bw - 4f);
                     if (on) PcChosen(nb);
                     x += bw + gap;
                 }
@@ -445,7 +449,7 @@ namespace PSXRacing.LifeSim
             var inner = MenuKit.ScrollBody(view);
             pcScroll = view.GetComponent<ScrollRect>();
             body = inner;
-            float px = x0 + 14f, pw = cw - 28f, cy = -8f;
+            float pw = cw - 28f, px = -pw * 0.5f, cy = -8f;   // (from the middle of its own box)
             var lines = RankLines(pcRankPage, out string title);
             FitNoCut(PcText(title + "   -   " + WeekLine(), 26, px, cy, pw, 36f, head, bold: true), pw);
             cy -= 40f;
@@ -549,7 +553,7 @@ namespace PSXRacing.LifeSim
         {
             if (S.prints == null) S.prints = new List<Printout>();
             S.prints.Add(p);
-            while (S.prints.Count > PrintsKept) S.prints.RemoveAt(0);
+            while (S.prints.Count > PrintsKept) { var old = S.prints[0]; S.prints.RemoveAt(0); if (PcDeskOn) PcToBin(old); }   // desktop-1224: into the scrap bin
         }
 
         void PrintRankPage()
@@ -625,6 +629,16 @@ namespace PSXRacing.LifeSim
             float w = ColW, x = ColL;
             var sheet = MenuKit.Rect(body, "PrintSheet", new Vector2(0.5f, 1f), new Vector2(0f, 1f), new Vector2(x, top), new Vector2(w, h), new Color(0.97f, 0.96f, 0.92f, 1f));
             sheet.GetComponent<Image>().raycastTarget = false;
+            PrintSheetInto(sheet, p, w, h);
+            float bw = Mathf.Min(300f, ColW * 0.3f);
+            MenuKit.Button(body, "BACK TO PRINTED PAGES", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), foot + footH), new Vector2(bw, footH),
+                () => { printOpen = -1; invDoor = "prints"; tab = "prints"; Rebuild(); }, 18);
+        }
+
+        /// <summary>What is printed on a sheet of <paramref name="w"/> by <paramref name="h"/> units (the house's full page, or a
+        /// window on the computer: desktop-1224).</summary>
+        void PrintSheetInto(RectTransform sheet, Printout p, float w, float h)
+        {
             Color ink = new Color(0.08f, 0.08f, 0.10f, 1f), soft = new Color(0.35f, 0.35f, 0.38f, 1f);
             Text T(string s, int size, float lx, float ty, float tw, float th, Color c, TextAnchor a = TextAnchor.MiddleLeft, bool bold = false)
             {
@@ -641,21 +655,36 @@ namespace PSXRacing.LifeSim
                 int vi = ev != null ? Events.VenueOf(ev, p.race) : -1;
                 float size = Mathf.Min(h - 32f, w * 0.55f);
                 float fx = m + size + 40f, fw = w - fx - m, fy = cy;
-                T(p.title, 24, fx, fy, fw, 34f, ink, bold: true); fy -= 36f;
-                T("Printed " + LifeRules.DateLabel(p.day), 18, fx, fy, fw, 24f, soft); fy -= 36f;
+                bool narrow = fw < 460f;   // desktop-1224: a window's sheet: each fact is its name over its words, and the words wrap
+                if (narrow)
+                {
+                    foreach (string s in p.title.Split(new[] { "  -  " }, System.StringSplitOptions.None)) { T(s, 24, fx, fy, fw, 30f, ink, bold: true); fy -= 30f; }
+                    fy -= 2f;
+                }
+                else { T(p.title, 24, fx, fy, fw, 34f, ink, bold: true); fy -= 36f; }
+                T("Printed " + LifeRules.DateLabel(p.day), 18, fx, fy, fw, 24f, soft); fy -= narrow ? 30f : 36f;
                 if (ev == null || vi < 0) T("This race's road is not in this build.", 20, fx, fy, fw, 28f, ink);
                 else
                 {
                     var def = TrackCatalog.At(vi);
                     int cpCount = PaperMap.Build(sheet, def, m, cy, size);
-                    void Fact(string k, string v) { T(k, 18, fx, fy, 190f, 32f, soft); T(v, 22, fx + 194f, fy, fw - 194f, 32f, ink, bold: true); fy -= 42f; }
+                    void Fact(string k, string v)
+                    {
+                        if (!narrow) { FactRow(k, v); return; }
+                        T(k, 18, fx, fy, fw, 20f, soft); fy -= 20f;
+                        var para = MenuKit.Para(sheet, v, 20, new Vector2(0f, 1f), new Vector2(fx, fy), out float used, TextAnchor.UpperLeft, ink, fw, true);
+                        var pol = para.GetComponent<Outline>();
+                        if (pol != null) pol.enabled = false;
+                        fy -= used + 4f;
+                    }
+                    void FactRow(string k, string v) { T(k, 18, fx, fy, 190f, 32f, soft); T(v, 22, fx + 194f, fy, fw - 194f, 32f, ink, bold: true); fy -= 42f; }
                     Fact("ROUTE", def.name.ToUpperInvariant() + "  -  " + RouteGeo.KindOf(def));
                     float km = def.LengthM / 1000f;
                     Fact("LENGTH", km > 0f ? (km * 0.621371f).ToString("0.0") + " MI  (" + km.ToString("0.0") + " KM)" + (def.loop && def.laps > 1 ? ", " + def.laps + " LAPS" : "") : "NOT MEASURED");
-                    Fact("CHECKPOINTS", cpCount > 0 ? cpCount + ", NUMBERED - ANY ROUTE BETWEEN" : "NONE - FOLLOW THE ROUTE");
-                    Fact("START / FINISH", def.loop ? "THE BLACK SQUARE, BOTH" : "BLACK SQUARE START, CHEQUERED FINISH");
+                    Fact("CHECKPOINTS", cpCount > 0 ? cpCount + (narrow ? ", ANY ROUTE BETWEEN" : ", NUMBERED - ANY ROUTE BETWEEN") : narrow ? "FOLLOW THE ROUTE" : "NONE - FOLLOW THE ROUTE");
+                    Fact("START / FINISH", def.loop ? (narrow ? "BLACK SQUARE" : "THE BLACK SQUARE, BOTH") : narrow ? "SQUARE / CHECKERS" : "BLACK SQUARE START, CHECKERED FINISH");
                     Fact("DATE", Events.WhenLine(ev, p.edition, p.race).ToUpperInvariant());
-                    Fact("ENTRY", MenuKit.Money(ev.fee) + " (PAID)" + (ev.street ? ", STREET, TRAFFIC ON" : ", SANCTIONED, ROADS CLOSED"));
+                    Fact("ENTRY", MenuKit.Money(ev.fee) + " (PAID)" + (narrow ? "" : ev.street ? ", STREET, TRAFFIC ON" : ", SANCTIONED, ROADS CLOSED"));
                 }
             }
             else
@@ -686,9 +715,6 @@ namespace PSXRacing.LifeSim
                     if (cy < -h + 16f) break;
                 }
             }
-            float bw = Mathf.Min(300f, ColW * 0.3f);
-            MenuKit.Button(body, "BACK TO PRINTED PAGES", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), foot + footH), new Vector2(bw, footH),
-                () => { printOpen = -1; invDoor = "prints"; tab = "prints"; Rebuild(); }, 18);
         }
     }
 }

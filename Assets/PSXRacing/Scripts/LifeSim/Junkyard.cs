@@ -97,7 +97,7 @@ namespace PSXRacing.LifeSim
             new ServiceKind("COIL + LEADS",         "engine", 10,  34, 1, "untested"),
             new ServiceKind("PART-WORN PAIR",       "tires",  18,  60, 1, "5mm left"),
             new ServiceKind("SINGLE STEEL WHEEL",   "tires",   8,  30, 1, "true, no buckle"),
-            new ServiceKind("MIRROR + WIPERS",      "hp",      5,  10, 1, "colour-matched, nearly"),
+            new ServiceKind("MIRROR + WIPERS",      "hp",      5,  10, 1, "color-matched, nearly"),
             new ServiceKind("RATTLE CAN + PRIMER",  "paint",  12,  16, 1, "close enough at night"),
             new ServiceKind("TAIL LIGHT + TRIM",    "hp",      7,  22, 1, "one lens crazed"),
         };
@@ -120,7 +120,7 @@ namespace PSXRacing.LifeSim
             new ServiceKind("DONOR ENGINE, RUNNING","engine", 60, 900, 5, "heard it run in the car"),
             new ServiceKind("GEARBOX, LOW MILES",   "engine", 40, 650, 4, "no crunch into second"),
             new ServiceKind("FRONT CLIP",           "hp",     55, 700, 4, "rails straight"),
-            new ServiceKind("SHELL PANELS, WHOLE CAR","paint", 50, 520, 3, "one owner, one colour"),
+            new ServiceKind("SHELL PANELS, WHOLE CAR","paint", 50, 520, 3, "one owner, one color"),
             new ServiceKind("REAR SUBFRAME + DIFF", "hp",     38, 480, 3, "no play in it"),
         };
 

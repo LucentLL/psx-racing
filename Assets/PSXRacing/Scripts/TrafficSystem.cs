@@ -226,16 +226,17 @@ namespace PSXRacing
 
         /// <summary>The owner's traffic cars twice (the taxi and the two
         /// police liveries once), then the pack's everyday shells for variety.
-        /// TODAY'S LIST WITHOUT THE OWNER'S VEHICLE PACK: with the kit in the
+        /// THE LIST WITHOUT THE OWNER'S VEHICLE PACK: with the kit in the
         /// build (TrafficKit, 2026-11-15) the pools are dealt by
-        /// <see cref="TrafficModels"/>, where the two placeholders here
-        /// (camry_2001, ford_transit) are replaced by the pack's vehicles.</summary>
+        /// <see cref="TrafficModels"/>, where the placeholder here
+        /// (ford_transit) is replaced by the pack's vehicles. camry_2001 left
+        /// for his sedan_98 on 2026-12-24 (TrafficModels.Current).</summary>
         internal static readonly string[] Keys =
         {
-            "crown_victoria", "sedan_98", "camry_2001", "ford_transit",
-            "crown_victoria", "sedan_98", "camry_2001", "ford_transit",
+            "crown_victoria", "sedan_98", "ford_transit", "volvo_estate",
+            "crown_victoria", "sedan_98", "ford_transit", "bmw_e30",
             "fullsize_taxi", "fullsize_police", "fullsize_trooper",
-            "volvo_estate", "bmw_e30", "audi_saloon", "euro_hatch",
+            "sedan_98", "audi_saloon", "euro_hatch", "sedan_98",
             "citroen_cx", "jdm_pickup", "landrover", "classic_van",
         };
 
@@ -801,7 +802,7 @@ namespace PSXRacing
             // Layer 2 like every car: the player's suspension rays skip it, so
             // a car alongside is a car to hit, not a ramp to climb.
             var shell = OnFoot.CarShell.Spawn(go.transform, def,
-                Random.Range(0, Mathf.Max(1, def.SkinCount)), out _, solid: false);
+                TrafficModels.NextPaint(def), out _, solid: false);
             TrafficModels.Dress(shell, def);   // the owner's pack: its far level (nothing on any other shell)
             // The box stops RideClear above the ground, whatever the bake says:
             // the car floats on its lane point, and a box that reaches the

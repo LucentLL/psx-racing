@@ -17,6 +17,13 @@ X0, Y0, W, H = -.95, .05, 950, 375                     # the picture: 1.90 m acr
 # where the pipe is one mesh with the floor: {shell: (|x| from, to, height from, to, z from, to, side)}; it is cut out there
 WELDED = {'liftback_95': (.27, .50, .15, .3185, 1.625, 2.2, 1), 'gt_liftback_97': (.40, .72, .10, .33, 1.9, 2.3, -1)}
 
+# A bumper with a cut-out for its pipes, as the real car has it: there the air over the pipe is MEASURED on a reference and held
+# from both sides, {shell: (free in mm, tolerance, what it was measured on)}. No free pass: out of that band the shell fails like
+# any other, and LIMIT stays what it is for everybody else.
+#   gtr_97 (12-24): the owner's reference model of the 1997 V-Spec, by this gate's own measure 56 and 52 mm (straight up 50 to 52);
+#   his R33_HD_v10 has 46 and 42. Lifted to our 12 mm the pipes were pushed up into the cut-out.
+MEASURED = {'gtr_97': (50., 10., "his reference model of the 1997 V-Spec: 56 and 52")}
+
 def load(p):
     v, F = [], []
     for l in open(p, encoding='utf-8'):
@@ -94,6 +101,6 @@ if __name__ == '__main__':
         for f in (k, k + '_lampsup'):
             if not os.path.exists(d + f + '.obj'): continue
             P = pipes(k, load(d + f + '.obj')); n += 1; none += not P
-            fail = any(p[1] > LIMIT or p[3] > OUT for p in P); bad += fail
-            print(f"{'FAIL ' if fail else 'ok   '} {f:26s} " + (' | '.join('x %+.2f: free %3.0f, foot %3.0f, out %4.0f, middle %.3f' % p for p in P) or 'no tailpipe seen from behind'))
-    print(f"EXHAUST CHECK {'FAILED' if bad else 'OK'}: {n} bodies measured, {bad} with a tailpipe that hangs free by more than {LIMIT:.0f} mm or stands out by more than {OUT:.0f}; {none} show none"); sys.exit(1 if bad else 0)
+            m = MEASURED.get(k); fail = any((abs(p[1] - m[0]) > m[1] if m else p[1] > LIMIT) or p[3] > OUT for p in P) or bool(m and not P); bad += fail
+            print(f"{'FAIL ' if fail else 'ok   '} {f:26s} " + (' | '.join('x %+.2f: free %3.0f, foot %3.0f, out %4.0f, middle %.3f' % p for p in P) or 'no tailpipe seen from behind') + (f'   (measured target: free {m[0]:.0f} +- {m[1]:.0f}, {m[2]})' if m else ''))
+    print(f"EXHAUST CHECK {'FAILED' if bad else 'OK'}: {n} bodies measured, {bad} with a tailpipe that hangs free by more than {LIMIT:.0f} mm (or off its measured target: {', '.join(MEASURED)}) or stands out by more than {OUT:.0f}; {none} show none"); sys.exit(1 if bad else 0)

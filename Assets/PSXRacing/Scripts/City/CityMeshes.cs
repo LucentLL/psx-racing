@@ -1577,6 +1577,13 @@ namespace PSXRacing.City
         /// <summary>Kept for callers that only ever wanted a per-node
         /// "is there a patch here" — the full table is <see cref="ComputeTrims"/>.</summary>
         public static Trims NodeTrims(CityMap map) { var t = ComputeTrims(map); SpTwinMouths(map, t); return t; }
+        /// <summary>(loadheights 12-24) <see cref="NodeTrims"/> in parts, for a loading screen.</summary>
+        public static System.Collections.IEnumerator NodeTrimsSteps(CityMap map, Trims[] result)
+        {
+            var parts = ComputeTrimsSteps(map, result);
+            while (parts.MoveNext()) yield return null;
+            SpTwinMouths(map, result[0]);
+        }
 
         /// <summary>
         /// A MITRE THAT A NEIGHBOUR'S FAN REACHES JOINS THAT FAN (road layers,
@@ -1681,6 +1688,16 @@ namespace PSXRacing.City
 
         public static Trims ComputeTrims(CityMap map)
         {
+            var t = new Trims[1];
+            var parts = ComputeTrimsSteps(map, t);
+            while (parts.MoveNext()) { }
+            return t[0];
+        }
+
+        /// <summary>(loadheights 12-24) The trims in two parts - the junctions, then again with the fans the first found -
+        /// for a loading screen: the same work in the same order. The trims are in <paramref name="result"/>[0].</summary>
+        public static System.Collections.IEnumerator ComputeTrimsSteps(CityMap map, Trims[] result)
+        {
             mitreFanEdge = null;
             MitreFanCount = 0; MitreFanAt.Clear(); MitreFanUnclipped = 0; CrossoverFans = 0;
             var t = ComputeTrimsCore(map, null);
@@ -1688,11 +1705,11 @@ namespace PSXRacing.City
             // across lies in one paved surface with the far carriageway (it was mitred: the link's ribbon lay over
             // the carriageway's lanes, spot 80's OVERLAY)
             var bayFar = BayLanesOn ? CrossoverFarNodes(map, t) : null;
-            if ((!MitreFanOn || !ClustersOn) && (bayFar == null || bayFar.Count == 0)) return t;
+            if ((!MitreFanOn || !ClustersOn) && (bayFar == null || bayFar.Count == 0)) { result[0] = t; yield break; }
             var force = new bool[map.nodes.Length];
             if (bayFar != null) foreach (int f in bayFar) force[f] = true;
             CrossoverFans = bayFar != null ? bayFar.Count : 0;
-            if (!MitreFanOn || !ClustersOn) return ComputeTrimsCore(map, force);
+            if (!MitreFanOn || !ClustersOn) { result[0] = ComputeTrimsCore(map, force); yield break; }
             var pairEdge = new bool[map.edges.Length];
             var buried = new HashSet<int>();
             var ringScratch = new List<FanCorner>(32);
@@ -1740,9 +1757,10 @@ namespace PSXRacing.City
                     break;
                 }
             }
-            if (MitreFanCount == 0 && CrossoverFans == 0) return t;
+            if (MitreFanCount == 0 && CrossoverFans == 0) { result[0] = t; yield break; }
             mitreFanEdge = pairEdge;
-            return ComputeTrimsCore(map, force);
+            yield return null;
+            result[0] = ComputeTrimsCore(map, force);
         }
 
         static Trims ComputeTrimsCore(CityMap map, bool[] forceFan)

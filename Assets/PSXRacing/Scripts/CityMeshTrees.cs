@@ -201,6 +201,13 @@ namespace PSXRacing.City
             Enabled && PlatformProfile.PC && !Application.isMobilePlatform && SystemInfo.supportsComputeShaders &&
             CityTreeKit.Get() != null;
 
+        /// <summary>(skyline 12-24) The kit asked for while the loading screen reads the map (<see cref="SceneGate"/>), where
+        /// this machine will draw it.</summary>
+        public static void RequestKit()
+        {
+            if (Enabled && PlatformProfile.PC && !Application.isMobilePlatform && SystemInfo.supportsComputeShaders) CityTreeKit.Request();
+        }
+
         /// <summary>For an edit-mode tool: hook up to this world now (play mode
         /// does it by itself on the first tree frame).</summary>
         public static CityMeshTrees EnsureFor(CityWorld w)
@@ -849,26 +856,16 @@ namespace PSXRacing.City
             double ms = clock.Elapsed.TotalMilliseconds; WoodFloor.BuildMs += ms; if (ms > WoodFloor.FrameMsMax) WoodFloor.FrameMsMax = ms;
         }
 
-#if UNITY_EDITOR_WIN
-        // (the slice test's own clock: the cycles this thread was given, so another program's turn on the core is not counted)
-        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr GetCurrentThread();
-        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(System.IntPtr thread, out ulong cycles);
-        static double ThreadCycles() => QueryThreadCycleTime(GetCurrentThread(), out ulong c) ? c : 0;
-#else
-        static double ThreadCycles() => 0;
-#endif
-
         /// <summary>(tools) Every live floor made again as a drive makes them, <see cref="FloorMs"/> a "frame": how many floors and frames, the
         /// longest frame and step, the mean; and whether they are the same as in one go.</summary>
         public string FloorSliceTest()
         {
             long Sum() { long s = 0; foreach (var kv in extrasOf) foreach (var x in kv.Value) if (x.kind == 3) { var c = x.mesh.colors32; var p = x.mesh.vertices; for (int i = 0; i < p.Length; i++) s = s * 31 + p[i].GetHashCode() + c[i].a; s += x.mesh.GetIndexCount(0); } return s; }
             FloorsAgain(); FloorWork(float.MaxValue); long whole = Sum(); WoodFloor.StepMsMax = WoodFloor.FrameMsMax = 0; double ms0 = WoodFloor.BuildMs; int n0 = WoodFloor.Built, frames = 0;
-            FloorsAgain(); var times = new List<double>(); var own = new List<double>(); var clock = new System.Diagnostics.Stopwatch();
-            clock.Start(); while (clock.Elapsed.TotalMilliseconds < 40) { } double perMs = 0; for (int k = 0; k < 20; k++) { clock.Restart(); double y1 = ThreadCycles(); while (clock.Elapsed.TotalMilliseconds < 2) { } perMs = System.Math.Max(perMs, (ThreadCycles() - y1) / clock.Elapsed.TotalMilliseconds); }
-            while (floorJobs.Count > 0 && frames < 100000) { clock.Restart(); double y1 = ThreadCycles(); FloorWork(FloorMs); own.Add(perMs > 0 ? (ThreadCycles() - y1) / perMs : 0); times.Add(clock.Elapsed.TotalMilliseconds); frames++; }
-            times.Sort(); own.Sort(); int n = WoodFloor.Built - n0; double all = WoodFloor.BuildMs - ms0;
-            return $"floors in slices: {n} floors, {all:0.0} ms in {frames} frames; a frame {all / System.Math.Max(1, frames):0.00} ms mean, {(times.Count > 0 ? times[(int)(times.Count * 0.99)] : 0):0.00} at 99 %, {WoodFloor.FrameMsMax:0.00} most; of its own work {(own.Count > 0 ? own[own.Count / 2] : 0):0.00} middle, {(own.Count > 0 ? own[(int)(own.Count * 0.99)] : 0):0.00} at 99 %, {(own.Count > 0 ? own[own.Count - 1] : 0):0.00} most; longest step {WoodFloor.StepMsMax:0.00} ms; a floor {all / System.Math.Max(1, n):0.00} ms; {(Sum() == whole ? "same meshes as in one go" : "NOT THE SAME MESHES")}; {floorMissed.Count} wait for a neighbour tile";
+            FloorsAgain(); var times = new List<double>(); var clock = new System.Diagnostics.Stopwatch();
+            while (floorJobs.Count > 0 && frames < 100000) { clock.Restart(); FloorWork(FloorMs); times.Add(clock.Elapsed.TotalMilliseconds); frames++; }
+            times.Sort(); int n = WoodFloor.Built - n0; double all = WoodFloor.BuildMs - ms0;
+            return $"floors in slices: {n} floors, {all:0.0} ms in {frames} frames; a frame {all / System.Math.Max(1, frames):0.00} ms mean, {(times.Count > 0 ? times[(int)(times.Count * 0.99)] : 0):0.00} at 99 %, {WoodFloor.FrameMsMax:0.00} most; longest step {WoodFloor.StepMsMax:0.00} ms; a floor {all / System.Math.Max(1, n):0.00} ms; {(Sum() == whole ? "same meshes as in one go" : "NOT THE SAME MESHES")}; {floorMissed.Count} wait for a neighbour tile";
         }
 
         /// <summary>Floors that reached over a tile that was not there: queued again once it is (<paramref name="most"/> asked in turn).</summary>

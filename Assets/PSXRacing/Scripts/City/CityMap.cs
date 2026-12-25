@@ -734,14 +734,35 @@ namespace PSXRacing.City
         /// project trusts on WebGL.</summary>
         public static CityMap Get()
         {
-            if (loaded != null) return loaded;
+            while (!Step()) { }
+            return loaded;
+        }
+
+        /// <summary>(loadheights 12-24) The load, a part at a time, for a loading screen (<see cref="SceneGate"/>): true once
+        /// the map is there (or its data is missing: <see cref="Loaded"/> is null then). <see cref="Get"/> runs whatever
+        /// is left of it at once, so a caller in between is served as before. The parts and their order are the same
+        /// either way, and so is every bit of the result.</summary>
+        public static bool Step()
+        {
+            if (loaded != null) return true;
+            if (loading == null) loading = LoadSteps();
+            bool more = false;
+            try { more = loading.MoveNext(); }
+            finally { if (!more) loading = null; }
+            return !more;
+        }
+        static System.Collections.IEnumerator loading;
+        static System.Collections.IEnumerator LoadSteps()
+        {
             var ta = CharlotteData.Load("charlotte_city");
-            if (ta == null) { Debug.LogError("charlotte_city.bytes missing from Resources — run tools/city/export_osm.mjs"); return null; }
+            if (ta == null) { Debug.LogError("charlotte_city.bytes missing from Resources — run tools/city/export_osm.mjs"); yield break; }
             var bld = CharlotteData.Load("charlotte_bld");
-            loaded = Parse(ta.bytes, bld != null ? bld.bytes : null);
+            CityMap map = null;
+            var parts = ParseSteps(ta.bytes, bld != null ? bld.bytes : null, m => map = m);
+            while (parts.MoveNext()) yield return null;
+            loaded = map;
             Resources.UnloadAsset(ta);
             if (bld != null) Resources.UnloadAsset(bld);
-            return loaded;
         }
 
         /// <summary>What the last <see cref="Parse"/> cost, milliseconds: the
@@ -752,7 +773,15 @@ namespace PSXRacing.City
 
         public static CityMap Parse(byte[] city, byte[] bld)
         {
-            var parseClock = System.Diagnostics.Stopwatch.StartNew();
+            CityMap map = null;
+            var parts = ParseSteps(city, bld, m => map = m);
+            while (parts.MoveNext()) { }
+            return map;
+        }
+
+        /// <summary>The graph out of its file: every section, and the graph's hash checked.</summary>
+        static System.Collections.IEnumerator ReadGraphSteps(byte[] city, Action<CityMap> done)
+        {
             var map = new CityMap();
             using (var r = new BinaryReader(new MemoryStream(city)))
             {
@@ -1100,14 +1129,17 @@ namespace PSXRacing.City
                 }
                 // the road-lines round (PSX_CITY_ROADLINES): the ways whose tags carry seven lanes take the
                 // seven-lane profile and their own line set (LineModel.LaneFit.cs) before the line model starts
+                yield return null;
                 LineModel.ApplyLaneFit(map);
                 // round D (12-08, PSX_CITY_JOINTFIX): a one-way chain's short lane-count dips and bumps taken out
                 // (LineModel.Joints.cs) before the line model reads the offsets
                 LineModel.ApplyJointFit(map, taprOff);
                 // (LANES-1, PSX_CITY_SURVEYLANES=1) the lane plan's lane drops (CityMeshes.SurveyLanes.cs)
                 if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyLanesParse(map, taprOff);   // (ROADSALL: the one switch, so a changed default turns both halves)
+                yield return null;   // (skyline 12-24: a frame of the loading screen, here and below)
                 LineModel.Init(map, taprOff);
-                if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyPlanEdges(map);   // (LANES-4) the planned pavement edges, before anything reads a width
+                yield return null;
+                if (CityMeshes.SurveyLanesOn) { var plan = CityMeshes.SurveyPlanEdges(map); while (plan.MoveNext()) yield return null; }   // (LANES-4) the planned pavement edges, before anything reads a width
                 // roads pass L8: the turning circles, the parking lots, their entrances
                 if (Has("TURN"))
                 {
@@ -1248,6 +1280,20 @@ namespace PSXRacing.City
             map.GraphHashMatches = computed == map.graphHash;
             if (!map.GraphHashMatches)
                 Debug.LogError($"[City] charlotte_city.bytes: GHSH says {map.graphHash:x8}, the graph hashes to {computed:x8} - the file is damaged or was written by a different exporter");
+            done(map);
+        }
+
+        /// <summary>The whole load of a map from its bytes, in parts: a frame of a loading screen may go between any two.</summary>
+        static System.Collections.IEnumerator ParseSteps(byte[] city, byte[] bld, Action<CityMap> done)
+        {
+            var parseClock = System.Diagnostics.Stopwatch.StartNew();
+            // (loadheights 12-24) the solved heights the build shipped are read beside the graph
+            CityHeights.Begin();
+            CityHeights.Say(0.02f, "READING THE MAP");
+            CityMap map = null; int gp = 0;
+            var graph = ReadGraphSteps(city, m => map = m);
+            while (graph.MoveNext()) { parseClock.Stop(); CityHeights.Say(0.115f - 0.09f / ++gp, "READING THE MAP"); yield return null; parseClock.Start(); }
+            parseClock.Stop(); CityHeights.Say(0.12f, "READING THE MAP"); yield return null; parseClock.Start();
 
             // round A (12-08, PSX_CITY_MERGEFIX): the legs of every merge and split of one-way roads laid tangent to
             // their trunk and beside each other (CityMeshes.MergeAlign.cs), before any index, the twin decks and the
@@ -1255,6 +1301,7 @@ namespace PSXRacing.City
             if (bld != null) map.ParseFootprints(bld);
             if (bld != null) map.footprints = CityMeshes.FlatsAppend(map.footprints);   // SMALL BUILDINGS 11 (letter a): the blocks of flats the export leaves out
             if (MergeFix.On) CityMeshes.MergeAlign(map);
+            parseClock.Stop(); CityHeights.Say(0.2f, "READING THE MAP"); yield return null; parseClock.Start();
             map.BuildHashes();
             // the twin-deck table (plan B1): from the graph, before the solve
             // that holds each pair to one height
@@ -1265,18 +1312,36 @@ namespace PSXRacing.City
             // the audits - sees them
             CityStations.Install(map);
             LastParseMs = (float)parseClock.Elapsed.TotalMilliseconds;
+            CityHeights.Stage?.Invoke(map, "parsed");
+            // (loadheights 12-24) everything from here to the junction trims is the same every load: the build worked it
+            // out and shipped it (Scripts/CityHeights.cs). No file, or not this build's: worked out here, as below.
+            CityHeights.Say(0.25f, "READING THE ROAD HEIGHTS");
+            yield return null;
+            var read = new bool[1];
+            var file = CityHeights.Load(map, read, 0.25f, 0.6f);
+            while (file.MoveNext()) yield return null;
+            if (read[0])
+            {
+                LastSolveMs = (float)CityHeights.ReadMs;
+                Debug.Log($"[City] parsed in {LastParseMs:0} ms, road heights and junctions read in {LastSolveMs:0} ms; twin decks: {DeckPairs.LastReport}; {CityElevation.TwinHoldReport}");
+                done(map);
+                yield break;
+            }
             // (dividers round 3b) the divider plan's methods compile on a worker beside the
             // solve, so the plan's first build after it carries no JIT (Mono only)
             CityMeshes.PrewarmDividers();
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            CityElevation.Solve(map);
+            var solve = CityElevation.SolveSteps(map);
+            while (solve.MoveNext()) { clock.Stop(); yield return null; clock.Start(); }
             LastSolveMs = (float)clock.Elapsed.TotalMilliseconds;
+            CityHeights.Stage?.Invoke(map, "solved");
             Debug.Log($"[City] parsed in {LastParseMs:0} ms, elevation solved in {clock.ElapsedMilliseconds} ms ({CityElevation.SeatedStationCount} ramp stations seated on their mainlines, found in {CityElevation.SeatPrepMs} ms); twin decks: {DeckPairs.LastReport}; {CityElevation.TwinHoldReport}");
             // (lot entrances, 11-15) every lot a way in: the data's entrances paved through to their lots, the rest derived
             CityMeshes.InstallLotEntrances(map);
             // (DRIVES-1221, PSX_CITY_SURVEYLOTS=1) the county's surveyed driveways and commercial paving join the lots
             CityMeshes.InstallSurveyLots(map);
-            return map;
+            CityHeights.Stage?.Invoke(map, "lots");
+            done(map);
         }
 
         // ---- the graph hash --------------------------------------------

@@ -50,7 +50,10 @@ namespace PSXRacing.EditorTools
         /// dune lift (m).</summary>
         static float[] beachOceanD, beachSoundD, beachRoadD, beachLift;
 
-        static bool BeachVenue => track != null && (track.id == "EmeraldIsle" || track.id == "LangstonBridge" || track.id == "AtlanticBeachBridge");
+        static bool BeachVenue => track != null && BeachVenueId(track.id);
+        internal static bool BeachVenueId(string id) => id == "EmeraldIsle" || id == "LangstonBridge" || id == "AtlanticBeachBridge";
+        /// <summary>The sand a beach built with the pack wears, by asset name (the self-test).</summary>
+        internal static string BeachSandName => System.IO.Path.GetFileNameWithoutExtension(BeachSandTex);
         static bool BeachDunesWanted => System.Environment.GetEnvironmentVariable("PSX_BEACH_DUNES") != "0";
 
         // The band, metres from the ocean's waterline.
