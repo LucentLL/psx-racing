@@ -773,6 +773,22 @@ namespace PSXRacing
             return false;
         }
 
+        int putBackLines;
+        /// <summary>A line per car put back (the first 80 of a race), with the nearest other racer and its speed: the logs of 12-24
+        /// show two rivals into each other at 95 mph 4 m apart, and could not say whether one had just been set down there.</summary>
+        void SayPutBack(CarController car, int wp, string why)
+        {
+            if (++putBackLines > 80) return;
+            float best = float.MaxValue, v = 0f; string who = "-";
+            foreach (var o in allCars)
+            {
+                if (o == null || o == car || o.Body == null) continue;
+                float d = (o.transform.position - car.transform.position).magnitude;
+                if (d < best) { best = d; who = o.name; v = o.Body.linearVelocity.magnitude * 3.6f; }
+            }
+            Debug.Log($"[Race] {car.name} put back on the road at wp {wp} ({why}); nearest racer {who} {(best < 1e6f ? best : 0f):0} m away at {v:0} km/h");
+        }
+
         /// <summary>For CheckpointRace's own respawns: the harness hears of every one.</summary>
         internal void RaiseRespawned(CarController car, int step, float lat) => Respawned?.Invoke(car, step, lat);
 
@@ -868,6 +884,7 @@ namespace PSXRacing
                     if (own) p.nearestIdx = idx;
                 }
                 if (look) ai.Rejoined();
+                SayPutBack(car, idx, ai != null ? ai.LastRecoveryWhy : "reset");
                 Respawned?.Invoke(car, step, lat);
                 return true;
             }

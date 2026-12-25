@@ -1724,6 +1724,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "rivalcarry", group = LabGroup.Traffic, name = "RIVALS CROSS MISSING GROUND", when = LabWhen.Now, def = () => false,
+                look = "In the city a rival whose road is not built yet is carried along it until it is, instead of falling through.",
+                env = new[] { "PSX_AI_CARRY" }, members = new[] { "AIDriver.CarryOn" },
+            });
+            Register(new LabRow
+            {
                 id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => false,
                 look = "Two rivals level with each other keep both cars' width; where the road has no room for two, the one behind files in.",
                 env = new[] { "PSX_AI_SIDE" }, members = new[] { "AIDriver.SideBySideOn" },

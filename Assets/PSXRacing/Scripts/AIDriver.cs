@@ -1409,6 +1409,7 @@ namespace PSXRacing
             if (path == null || path.Count == 0) return;
             float dt = Time.fixedDeltaTime;
             nearestIdx = path.NearestIndex(transform.position, nearestIdx);
+            if ((CarryOn || carried) && driving && !Retired && CarryStep(dt)) return;   // (AIDriver.Carry) no ground there yet
             if (driving) UpdateOpenLine(dt);
             if (flashMask != 0 && (!driving || Retired || !StreetRace)) FlashOff();   // (AIDriver.Street.cs)
             // THE LINE GLIDES (PASS WINDOW, aipass): on a routed road the line is per waypoint - the grid's offset on a
