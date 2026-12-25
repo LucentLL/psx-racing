@@ -171,7 +171,7 @@ namespace PSXRacing
                 edgeAt[i] = ei; sAtW[i] = es; dirAtW[i] = (sbyte)(ei == ea ? rawD[segO] : rawD[segO + 1]);
             }
             // the steps where the lane count changes, eased before the facts are read off the line (off by default)
-            LineEase.Leg(map, wps, edgeAt, sAtW, onArc);
+            LineEase.Leg(map, wps, edgeAt, sAtW, dirAtW, onArc);
             // the facts under each waypoint, in the travel direction
             for (int i = 0; i < count; i++)
             {
