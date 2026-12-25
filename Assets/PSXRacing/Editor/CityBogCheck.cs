@@ -22,6 +22,7 @@ namespace PSXRacing.EditorTools
     ///     Its _frames.csv hold the main thread's work of every frame; what the card does is not in them.
     ///  3. Between the legs: the far buildings' drawn mesh against the chunks it was made of, corner by corner (OFF only: a
     ///     mesh sent in parts keeps nothing in main memory, and without a card nothing is sent in parts).
+    ///  Beside it, PSX_BOG_STAGES=id,id: how long those stages' collider meshes take to cook.
     ///   PSX_PROFILE=PC PSX_TILECACHE=1 PSX_TILECACHE_DIR=a bake's folder PSX_PERFTOUR=... PSX_PERFOUT=...
     ///   Unity -batchmode -nographics -projectPath P -executeMethod PSXRacing.EditorTools.CityBogCheck.Run   (no -quit)
     /// -> PSXRacing_bog_check.txt, and PerfTour's files
@@ -37,6 +38,7 @@ namespace PSXRacing.EditorTools
         {
             Say($"{DateTime.Now:HH:mm:ss} {SystemInfo.graphicsDeviceType}, {SystemInfo.processorCount} processors");
             try { Map(); } catch (Exception e) { Say("FAIL the map's check stopped: " + e); }
+            try { Stages(); } catch (Exception e) { Say("FAIL the stages' colliders stopped: " + e); }
             // the bake is another build's: taken as this one's, for the time it takes to open it (as RaceStartCheck does)
             System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
             CityMeshes.PlayerViewForTools = true;
@@ -96,6 +98,24 @@ namespace PSXRacing.EditorTools
             Say($"{(differ == 0 && poses > 100 ? "OK" : "FAIL")} the map at {poses} poses, {corners / Mathf.Max(1, poses)} corners each, {most} at most: {differ} differ between the main thread's and the worker's");
             Say($"  ms, median: main thread as shipped {Q(tOld)}; on the worker {Q(tMade)}; what stays on the main thread {Q(tPut)}; the canvas' own copy, both ways {Q(tFill)}");
             foreach (var g in new[] { pgo, hud, car.gameObject }) UnityEngine.Object.DestroyImmediate(g);
+        }
+
+        // ---- what "Prebake Collision Meshes" would save: a stage's collider meshes cooked once each, as its load does ----
+        static void Stages()
+        {
+            foreach (string id in RaceStartCheck.Env("PSX_BOG_STAGES").Split(',').Where(x => x.Length > 0))
+            {
+                EditorSceneManager.OpenScene("Assets/PSXRacing/Scenes/" + id + ".unity");
+                var seen = new HashSet<(Mesh, bool, MeshColliderCookingOptions)>(); double ms = 0, worst = 0, bare = 0; long tris = 0; int colliders = 0; var w = new System.Diagnostics.Stopwatch();
+                foreach (var c in UnityEngine.Object.FindObjectsByType<MeshCollider>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    colliders++; if (c.sharedMesh == null || !seen.Add((c.sharedMesh, c.convex, c.cookingOptions))) continue;
+                    var copy = UnityEngine.Object.Instantiate(c.sharedMesh); w.Restart(); Physics.BakeMesh(copy.GetEntityId(), c.convex, c.cookingOptions); double one = w.Elapsed.TotalMilliseconds;   // (a copy: nobody has cooked it)
+                    ms += one; worst = Math.Max(worst, one); for (int k = 0; k < copy.subMeshCount; k++) tris += copy.GetIndexCount(k) / 3; UnityEngine.Object.DestroyImmediate(copy);
+                    copy = UnityEngine.Object.Instantiate(c.sharedMesh); w.Restart(); Physics.BakeMesh(copy.GetEntityId(), c.convex, c.cookingOptions & ~MeshColliderCookingOptions.CookForFasterSimulation); bare += w.Elapsed.TotalMilliseconds; UnityEngine.Object.DestroyImmediate(copy);
+                }
+                Say($"stage {id}: {colliders} mesh colliders of {seen.Count} meshes, {tris} triangles: cooked in {ms:0} ms (the longest {worst:0.0}); without 'cook for faster simulation' {bare:0} ms");
+            }
         }
 
         // ---- 3. the far buildings' mesh against its chunks ----
