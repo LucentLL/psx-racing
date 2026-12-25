@@ -311,7 +311,25 @@ namespace PSXRacing.EditorTools
             {
                 string n = raw.Trim();
                 Vector2 at = n == "dilworth" ? CityRefSpots.LL(35.205589, -80.858297) : n == "uptown" ? CityRefSpots.LL(35.2271, -80.8431) : n == "i77" ? CityRefSpots.LL(35.2790, -80.8482) : n == "i77b" ? CityRefSpots.LL(35.2470, -80.8500) : CityRefSpots.LL(35.244547, -80.800925);
-                if (!map.NearestRoadPoint(at, 120f, true, out int ei, out float s, out _)) { Say("  " + n + ": no road"); continue; }
+                int ei; float s;
+                if (n.StartsWith("i77"))
+                {
+                    // the motorway itself: the nearest road to the point was Madison Avenue beside it (the pictures of 12-24, 19:57)
+                    ei = -1; s = 0f; float best = 1500f;
+                    foreach (var c in map.edges)
+                    {
+                        if (c.name != "I-77" || c.link || !c.oneway || c.length < 60f) continue;
+                        for (float u = 20f; u < c.length - 20f; u += 20f)
+                        {
+                            float d = Vector2.Distance(c.PointAt(u), at);
+                            if (d < best && !c.ElevatedAt(u)) { best = d; ei = c.index; s = u; }
+                        }
+                    }
+                    if (ei < 0) { Say("  " + n + ": no carriageway of I-77 within 1500 m"); continue; }
+                    Vector2 w = map.edges[ei].TangentAt(s).normalized;
+                    Say($"  {n}: I-77, {best:0} m from the point asked for, heading {(Mathf.Atan2(w.x, w.y) * Mathf.Rad2Deg + 360f) % 360f:0} degrees");
+                }
+                else if (!map.NearestRoadPoint(at, 120f, true, out ei, out s, out _)) { Say("  " + n + ": no road"); continue; }
                 var e = map.edges[ei]; Vector2 q = e.PointAt(s), t = e.TangentAt(s).normalized;
                 var fwd = new Vector3(t.x, 0f, t.y); var pos = new Vector3(q.x, e.YAt(s), q.y) + Vector3.Cross(Vector3.up, fwd) * (e.oneway ? 0f : e.width * 0.25f);
                 float t0 = Time.realtimeSinceStartup;
