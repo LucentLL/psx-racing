@@ -92,7 +92,8 @@ namespace PSXRacing.EditorTools
         /// <summary>UPTOWN IN THE WHOLE CITY (uptown-1224, for PC144): the map with its heights, the far copies (CitySkyline, CityProxies) and a
         /// bake's own tiles four out each way, as the PC game stands. Edit mode on the card, silent, no trees.
         ///   PSX_UP_TILES = the bake (only read)   PSX_UP_TAG   PSX_UP_JOBS = jobs one after the other, "kind@..;kind@..":
-        ///   cost@spots@hours@ways@sizes      what UpCost measures, at drive5 (Tryon), shops (Independence Boulevard) or fwy (I-77 beside Uptown)
+        ///   wait@go@                         stands still until the file PSX_UP_GO is there
+        ///   cost@spots@hours@ways@sizes[@rounds]   what UpCost measures, at drive5 (Tryon), shops (Independence Boulevard) or fwy (I-77 beside Uptown)
         ///   arrive@views@hours               the drive toward Uptown where a tile takes a tower over from its far copy, night and day:
         ///     up_arrN_HOUR_STATE_WHAT_TAG    one place, one tower, drawn by its tile (WHAT = tile) and by its far copy (far). The difference is
         ///                                    what jumps in the drive. farold = the far copy before its cure. STATE on = the look, off = without it
@@ -156,6 +157,7 @@ namespace PSXRacing.EditorTools
 
                 var up = new HashSet<Vector2Int>(); var files = Directory.GetFiles(bake, "t*_*.bin");
                 var few = files.Length > 100 ? null : new HashSet<Vector2Int>(files.Select(x => Path.GetFileNameWithoutExtension(x).Substring(1).Split('_')).Select(q => new Vector2Int(int.Parse(q[0], I), int.Parse(q[1], I))));
+                var fewAll = few;
                 void Stand(Vector3 eye)
                 {
                     int cx = Mathf.FloorToInt(eye.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(eye.z / CityMeshes.TileSize); var want = new HashSet<Vector2Int>();
@@ -208,8 +210,14 @@ namespace PSXRacing.EditorTools
                 foreach (var job in Env("JOBS", "").Split(';').Where(j => j.Length > 0).Select(j => j.Split('@')))
                 {
                     Say("JOB " + string.Join("@", job)); var hours = job[2].Split(',');
-                    if (job[0] == "cost")
+                    if (job[0] == "wait")   // everything stands and nothing is drawn until the file is there (a measurement needs a quiet machine; the map takes minutes to load)
                     {
+                        string go = Env("GO", ""); Say("READY, waiting for " + go); while (!File.Exists(go)) { Free(); System.Threading.Thread.Sleep(1000); }
+                        Say("go");
+                    }
+                    else if (job[0] == "cost")
+                    {
+                        few = fewAll; if (job.Length > 5) System.Environment.SetEnvironmentVariable("PSX_UP_ROUNDS", job[5]);
                         System.Environment.SetEnvironmentVariable("PSX_UP_COSTWAYS", job[3]); System.Environment.SetEnvironmentVariable("PSX_UP_COSTSIZE", job[4]);
                         foreach (var id in job[1].Split(','))
                         {
