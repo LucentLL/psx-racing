@@ -50,14 +50,14 @@ namespace PSXRacing.City
         /// asphalt between gray lanes). A short link whose two ends lie on one named road takes that road's age, as a ramp takes its host's at a merge.</summary>
         static void LinkAges(CityMap map)
         {
-            int n = 0;
+            int n = 0, bad = 0; var who = new System.Text.StringBuilder();
             foreach (var e in map.edges)
             {
                 if (!e.link || e.cls > 3 || e.bridge || e.tunnel || e.a == e.b || e.length > 80f) continue; CityMap.Edge host = null;
                 foreach (int i in map.nodeEdges[e.a]) { var h = map.edges[i]; if (h.link || h.bridge || string.IsNullOrEmpty(h.name) || host != null && h.length <= host.length) continue; foreach (int k in map.nodeEdges[e.b]) if (!map.edges[k].link && map.edges[k].name == h.name) { host = h; break; } }
-                if (host != null) { mergeAgeHost[e.index] = host; n++; }
+                if (host == null) continue; if (IsFresh(AgeSeedOf(e)) != IsFresh(AgeSeedOf(host))) { bad++; who.Append(' ').Append(e.index); } mergeAgeHost[e.index] = host; n++;
             }
-            Debug.Log($"[City] LANES 143: {n} turn lanes through a median have their road's asphalt");
+            Debug.Log($"[City] LANES 143: {n} turn lanes through a median have their road's asphalt; {bad} of them had the other one:{who}");
         }
 
         /// <summary>The road's own line runs on to its next section, up to half a metre into a curve, and the curve has already turned a centimetre away there: a dark hair 1 cm wide between the two

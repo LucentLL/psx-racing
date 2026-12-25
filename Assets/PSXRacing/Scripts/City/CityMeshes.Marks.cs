@@ -1003,6 +1003,7 @@ namespace PSXRacing.City
                 if (sp.u < 0 || sp.u >= map.edges.Length) continue;
                 var U = map.edges[sp.u];
                 if (U.a == U.b || U.oneway || U.link || Barriered(U) || CityTier.Of(U) > 2 || U.lsHatch) continue;
+                if (IslandLineAt(map, sp.node)) continue;   // (LANES 12-25) the photograph has the center turn lane right up to the island
                 bool meeting = !noseNodes.Contains(sp.node);
                 if (meeting ? !SameNameArms(map, sp.node, U) : !PlainSplitNose(map, sp.node, U)) continue;
                 if (meeting) MarkStats.noseMeeting++;

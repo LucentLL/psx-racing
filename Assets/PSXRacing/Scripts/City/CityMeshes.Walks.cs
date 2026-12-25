@@ -1695,7 +1695,8 @@ namespace PSXRacing.City
                     LayWalk(WalkBucket, walkProfA, walkProfB, w0, w1, Mathf.Lerp(sA, sB, t0) / WalkTexM, Mathf.Lerp(sA, sB, t1) / WalkTexM);
                     backA = WalkBack(pA, oA, w0, cutC[j - 1], rl0); backB = WalkBack(pB, oB, w1, cutC[j], rl1);
                 }
-                if (Curbs2On && w0 >= wMin && w1 >= wMin)
+                bool panOnly = LineModel.PanCurbOn && Curbs2On && !(w0 >= wMin && w1 >= wMin) && w0 >= CurbOnlyMinM && w1 >= CurbOnlyMinM && !(e.oneway && side > 0);   // (LANES 12-25) a curb without a sidewalk has its gutter too, as at every corner it meets
+                if (panOnly || (Curbs2On && w0 >= wMin && w1 >= wMin))
                 {
                     // (not where a ramp end narrows the walk: it turns across the junction mouth)
                     // (curbs2) the gutter pan on the road under the vertical curb, and the tallies
@@ -1705,7 +1706,7 @@ namespace PSXRacing.City
                     if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t0), side) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t1), side))
                     {
                         if (PanChainNow) { bool nearA = map.nodeEdges[e.a].Count >= 3, nearB = map.nodeEdges[e.b].Count >= 3; bool Mouth(float s) => (nearA && s - sections[0].s < PanJunctionClearM + 0.6f) || (nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f); panCa = j == 1 && (PanOn(e, i, true) || Mouth(sA)); panCb = j == cutT.Count - 1 && (PanOn(e, i, false) || Mouth(sB)); }
-                        Cs2Gutter(i, pA, pB, oA, oB, Mathf.Lerp(sA, sB, t0) / 8f, Mathf.Lerp(sA, sB, t1) / 8f, rl0, rl1);
+                        Cs2Gutter(i, pA, pB, oA, oB, Mathf.Lerp(sA, sB, t0) / 8f, Mathf.Lerp(sA, sB, t1) / 8f, rl0, rl1); if (panOnly) PanCurbM += Vector2.Distance(new Vector2(pA.x, pA.z), new Vector2(pB.x, pB.z));
                     }
                     float lm = Vector2.Distance(new Vector2(pA.x, pA.z), new Vector2(pB.x, pB.z));
                     if (rl0 + rl1 > 1f && k0 + k1 <= 1f) Curbs2Stats.rolledM += lm; else Curbs2Stats.verticalM += lm;

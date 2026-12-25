@@ -7,6 +7,11 @@ namespace PSXRacing.City
     {
         /// <summary>The lane lines over the pavement where a road parts round its median (CityMeshes.SfLines). OFF until it is counted.</summary>
         public static bool SplitFanOn = Part143("PSX_CITY_SPLITFAN", false);
+        /// <summary>The concrete gutter goes on along a curb that has no sidewalk behind it (CityMeshes.Walks). The county has no walk on that side: the curb alone is laid, and only there
+        /// the 2 ft of gutter were missing, while each corner and each slab next to it has them: the curb line stepped by 2 ft at both ends (North Tryon n10922, West Sugar Creek n8087). OFF until it is looked at.</summary>
+        public static bool PanCurbOn = Part143("PSX_CITY_PANCURB", false);
+        /// <summary>The short islands on Beatties Ford Road stand in the center turn lane, as in the photograph (CityMeshes.IslandLineAt). OFF until it is looked at.</summary>
+        public static bool IslandLinesOn = Part143("PSX_CITY_ISLANDLINES", false);
     }
 
     // ======================================================================
@@ -28,6 +33,12 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
+        /// <summary>SHORT ISLANDS IN A CENTER TURN LANE (LANES, 12-25). Beatties Ford Road north of LaSalle Street: four islands of 34 to 56 m in one center turn lane. The game hatched the
+        /// lane from island to island and swung a yellow line round each nose and back; the photograph has two straight yellow lines, the turn lane's broken ones inside, and the
+        /// island between them. At these eight ends no hatch and no curve: the lines of the halves lie on the two-way road's own already.</summary>
+        static readonly HashSet<int> islandLineNodes = new HashSet<int> { 10229, 10230, 10231, 10232, 10233, 10234, 10236, 10238 };
+        static bool IslandLineAt(CityMap map, int n) => LineModel.IslandLinesOn && map.graphHash == 0xb2aa3453u && islandLineNodes.Contains(n);
+        public static float PanCurbM;   // (tools) metres of gutter along a curb alone
         const float SfMinLane = 2.75f;   // 9 ft: narrower than that and the line between two lanes is not begun yet
         struct SfEnd { public CityMap.Edge e; public float s; public int k; public byte kind; public Vector2 p; public float q; }
 
@@ -48,11 +59,11 @@ namespace PSXRacing.City
             float L = (b - a).magnitude, u2 = u * u, u3 = u2 * u; return (2f * u3 - 3f * u2 + 1f) * a + (u3 - 2f * u2 + u) * L * da + (3f * u2 - 2f * u3) * b + (u3 - u2) * L * db;
         }
 
-        static readonly List<LineModel.LineAt> sfT = new List<LineModel.LineAt>(12), sfH = new List<LineModel.LineAt>(12);
+        static readonly List<LineModel.LineAt> sfT = new List<LineModel.LineAt>(12), sfH = new List<LineModel.LineAt>(12), sfD = new List<LineModel.LineAt>(12); const float SfHeadM = 3f;
         /// <summary>The lines over the slab where a road parts, into <see cref="throughStrips"/>. False: not such a place, or nothing to paint.</summary>
         static bool SfLines(CityMap map, Trims trims, int n, Vector3 origin, System.Text.StringBuilder tell = null)
         {
-            if (!SfArms(map, n, out var T, out var O, out var I) || trims.ClusterOfNode(n) != null || FanOnStructure(map, trims, n)) return false;
+            if (!SfArms(map, n, out var T, out var O, out var I) || CpPatched(map, n) || trims.ClusterOfNode(n) != null || FanOnStructure(map, trims, n)) return false;
             int ctl = CitySignals.ControlAt(map, trims, n, T.index, O.index, out bool stops); if (ctl == 4 || ctl == 3 || stops) return false;
             bool tA = T.a == n; float sT = tA ? trims.atA[T.index] : T.length - trims.atB[T.index]; var layT = LineModel.LayoutOf(T); SpRibbonLines(T, sT, sfT); if (sfT.Count == 0) return false;
             // travel: out of the two-way road, into the halves; "left" of it is + in every number below
@@ -67,7 +78,14 @@ namespace PSXRacing.City
                 int ky = LineOfKind(layH, LineModel.KEdgeP); if (ky < 0) continue; float yH = float.NaN; LineModel.LinesAt(H, sH, sfH); foreach (var l in sfH) if (l.k == ky) yH = l.lat; if (float.IsNaN(yH)) continue; SpRibbonLines(H, sH, sfH);
                 // the outer kerb of both, and each line's distance from it
                 LineModel.Extents(H, sH, out float hM, out _); float eT = right ? (sgT > 0f ? -tM : tP) : (sgT > 0f ? tP : -tM), eH = -hM; Vector2 E0 = pT + rT * eT, E1 = pH + rH * eH, Y0 = pT + rT * ((right ? yr : yl) * sgT), Y1 = pH + rH * yH;
-                float chord = (Y1 - Y0).magnitude; if (chord < 0.5f) continue; var way = SfWay(E0, dT, E1, dH); var yel = SfWay(Y0, dT, Y1, dH);
+                float chord = (Y1 - Y0).magnitude; if (chord < 0.5f) continue; 
+                // (each line arrives as it runs there, not as the road's middle line does: the half swings out under its lines, and a yellow line that followed it jogged before the nose: North Tryon n10922, West Sugar Creek n8087)
+                Vector2 At(CityMap.Edge e, float s, float lat) => e.PointAt(s) + LineModel.LineNormal(e, s) * lat; float LatOf(CityMap.Edge e, float s, int k, float or) { LineModel.LinesAt(e, s, sfD); foreach (var l in sfD) if (l.k == k) return l.lat; return or; }
+                float KerbOf(CityMap.Edge e, float s, bool plus) { LineModel.Extents(e, s, out float m9, out float p9); return plus ? p9 : -m9; }
+                Vector2 Dir(CityMap.Edge e, float s0, float s1, float l0, float l1, Vector2 or) { var d = At(e, s1, l1) - At(e, s0, l0); return d.sqrMagnitude > 0.01f && Vector2.Dot(d.normalized, or) > 0.7f ? d.normalized : or; }
+                float bT = sT - sgT * SfHeadM, fH = sH + sgH * SfHeadM; int kT = right ? kr : kl; float yT = (right ? yr : yl) * sgT;
+                Vector2 yT0 = Dir(T, bT, sT, LatOf(T, bT, kT, yT), LatOf(T, sT, kT, yT), dT), yH1 = Dir(H, sH, fH, LatOf(H, sH, ky, yH), LatOf(H, fH, ky, yH), dH), eT0 = Dir(T, bT, sT, KerbOf(T, bT, eT > 0f), KerbOf(T, sT, eT > 0f), dT), eH1 = Dir(H, sH, fH, KerbOf(H, sH, eH > 0f), KerbOf(H, fH, eH > 0f), dH);
+                var way = SfWay(E0, eT0, E1, eH1); var yel = SfWay(Y0, yT0, Y1, yH1);
                 Vector2 Off(float u, float q) { var c = SfAt(way, u); var g = SfAt(way, Mathf.Min(1f, u + 0.01f)) - SfAt(way, Mathf.Max(0f, u - 0.01f)); g = g.sqrMagnitude > 1e-9f ? g.normalized : dT; return c + new Vector2(-g.y, g.x) * (-lr * q); }
                 float Room(Vector2 p) { float best = float.MaxValue; for (int i = 0; i + 1 < yel.Count; i++) { var a = yel[i]; var d = yel[i + 1] - a; float t = Mathf.Clamp01(Vector2.Dot(p - a, d) / Mathf.Max(1e-6f, d.sqrMagnitude)); best = Mathf.Min(best, (a + d * t - p).magnitude); } return best; }
                 // 1. the yellow line of this side
