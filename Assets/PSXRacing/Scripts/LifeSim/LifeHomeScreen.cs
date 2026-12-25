@@ -637,7 +637,7 @@ namespace PSXRacing.LifeSim
             // Width 380 is the budget on the NARROWEST canvas — a 4:3 desktop
             // puts the age stepper at about x=416 — so it must not grow.
             MenuKit.Label(idRow, "NAME   (TEST = DEBUG CAREER)", MenuKit.Small,
-                new Vector2(0f, 1f), new Vector2(0f, 0f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 20f), TextAnchor.MiddleLeft,   // (level with AGE: at 0 it stood on the box's edge)
                 MenuKit.Dim, 380f);
             var fieldRect = MenuKit.Stretch(idRow, "NameField",
                 new Vector2(0f, 0f), new Vector2(0.45f, 0f), 0f, 20f, 0f, 60f,
@@ -1090,9 +1090,10 @@ namespace PSXRacing.LifeSim
             var spec = lane.spec;
             // As wide as the canvas allows: 1100 on a 16:9 monitor, less on a
             // 4:3 canvas (960 units), where a fixed 1100 ran off both edges.
-            const float H = 590f;
+            // As high as it allows too: a phone's is 560, and 590 put the title through the screen's upper edge.
+            float H = Mathf.Min(590f, MenuKit.DesignHeight - 12f);
             float W = Mathf.Min(1100f, MenuKit.HalfWidth * 2f - 32f);
-            float ViewW = Mathf.Round(W * 0.545f), ViewH = Mathf.Round(ViewW * 0.625f);
+            float ViewW = Mathf.Round(W * 0.545f), ViewH = Mathf.Min(Mathf.Round(ViewW * 0.625f), H - 86f - 80f - 28f);
             var root = MenuKit.Rect(canvas.transform, "CarConfirm",
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(W, H), WizardBg);
@@ -1129,7 +1130,7 @@ namespace PSXRacing.LifeSim
                 ("TORQUE", lbft > 0 ? lbft + " lb-ft" : "-"),
                 ("WEIGHT", lb > 0 ? lb.ToString("N0") + " lb" : "-"),
                 ("DRIVE", spec.drv + "  ·  " + DriveSide.Label(spec.id)),
-                ("TRANSMISSION", spec.gears + "-speed " + (spec.defaultManual ? "manual" : "automatic")),
+                ("GEARS", spec.gears + "-speed " + (spec.defaultManual ? "manual" : "automatic")),
                 ("TOP SPEED", mph > 0 ? mph + " mph" : "-"),
                 ("MILEAGE", lane.odoMiles.ToString("N0") + " mi"),
                 ("CONDITION", lane.cond + " / 100"),

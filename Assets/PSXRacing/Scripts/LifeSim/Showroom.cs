@@ -459,7 +459,7 @@ namespace PSXRacing.LifeSim
             }
             if (!string.IsNullOrEmpty(card.note))
             {
-                MenuKit.Para(parent, card.note, 16, anchor, new Vector2(x, y), out float h,
+                MenuKit.Para(parent, LifeHomeScreen.BreakAtDots(card.note, 16, w), 16, anchor, new Vector2(x, y), out float h,
                     TextAnchor.UpperLeft, card.noteColor, w);
                 y -= h + 6f;
             }
