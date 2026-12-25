@@ -74,6 +74,7 @@ namespace PSXRacing.EditorTools
             {
                 traceAt = Time.time + TraceEveryS;
                 var inv = CultureInfo.InvariantCulture;
+                Pace();
                 LookRound();
                 foreach (var c in rm.allCars)
                 {
@@ -162,6 +163,22 @@ namespace PSXRacing.EditorTools
         readonly List<TrafficSystem.DebugCar> cars = new List<TrafficSystem.DebugCar>();
         /// <summary>The traffic within 60 m of a racer, four times a second (the file with _traffic behind its name): the racers alone could not say what stood first.</summary>
         readonly StringBuilder traffic = new StringBuilder("t,car,id,way,at,lat,kmh,gap,ahead_kmh,rule,temper\n");
+
+        // WAS THE RACE STARVED (12-25: ten programs on the same processors): race seconds a real second, and in the worst 10 s of it;
+        // and pictures a race second, for the rules that run once a picture. Under 1 the race is thrown away.
+        float realFrom = -1f, gameFrom, winReal, winGame, paceWorst = 99f; int framesFrom;
+        void Pace()
+        {
+            float real = Time.realtimeSinceStartup;
+            if (realFrom < 0f) { realFrom = winReal = real; gameFrom = winGame = Time.time; framesFrom = Time.frameCount; return; }
+            if (real - winReal < 10f) return;
+            paceWorst = Mathf.Min(paceWorst, (Time.time - winGame) / (real - winReal)); winReal = real; winGame = Time.time;
+        }
+        string PaceReport()
+        {
+            var inv = CultureInfo.InvariantCulture; float real = Mathf.Max(Time.realtimeSinceStartup - realFrom, 0.01f), game = Mathf.Max(Time.time - gameFrom, 0.01f);
+            return $"pace={(game / real).ToString("0.00", inv)} paceWorst={Mathf.Min(paceWorst, game / real).ToString("0.00", inv)} pics={((Time.frameCount - framesFrom) / game).ToString("0", inv)}";
+        }
 
         Place PlaceOf(Vector3 pos)
         {
@@ -286,7 +303,7 @@ namespace PSXRacing.EditorTools
             if (AIDriver.MakeRoomOn) RacePlayCheck.Note($"  LET EACH OTHER BACK IN: {AIDriver.RoomsMade} times, {AIDriver.RoomEased:0.0} s off the gas for it");
             if (AIDriver.SideLookOn) RacePlayCheck.Note($"  LEAVE ROOM did not push behind a slower car for {AIDriver.SidePushesHeld:0.0} s");
             var inv = CultureInfo.InvariantCulture;
-            return $"standS={sum.ToString("0", inv)} standN={n} standMaxS={longest.ToString("0.0", inv)} standHimS={him.ToString("0", inv)} home={home}";
+            return $"standS={sum.ToString("0", inv)} standN={n} standMaxS={longest.ToString("0.0", inv)} standHimS={him.ToString("0", inv)} home={home} {PaceReport()}";
         }
 
         /// <summary>A car of either stream or a rival in this car's line within 60 m up the road.</summary>
