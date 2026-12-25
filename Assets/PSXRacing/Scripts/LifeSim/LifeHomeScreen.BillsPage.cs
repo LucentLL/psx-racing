@@ -150,8 +150,8 @@ namespace PSXRacing.LifeSim
 
             float lx = bx + b + G;
             CdPanel("Last", lx, y, c, h);
-            CdName("LAST BILL", lx + 16f, cy, c * 0.5f);
-            CdPill(null, last > 0 ? "PAID" : last < 0 ? "MISSED" : "NONE YET", lx + c - 14f, cy, last > 0 ? StGoodBg : last < 0 ? StBadBg : StNoneBg);
+            float lastPill = CdPill(null, last > 0 ? "PAID" : last < 0 ? "MISSED" : "NONE YET", lx + c - 14f, cy, last > 0 ? StGoodBg : last < 0 ? StBadBg : StNoneBg, 28f, c * 0.5f);
+            CdName("LAST BILL", lx + 16f, cy, c - lastPill - 38f);
             EvLine(last == 0 ? "-" : lastAmount, 34, lx + 16f, cy - 30f, c - 32f, 42f, Color.white);
             EvLine(last == 0 ? "THE FIRST ONE IS AHEAD" : last > 0 ? "ON " + lastWhen + ", IN FULL" : "ON " + lastWhen + ": CREDIT -40", 20, lx + 16f, cy - 72f, c - 32f, 24f,
                 last < 0 ? MenuKit.Bad : MenuKit.Dim, TextAnchor.MiddleLeft, false);

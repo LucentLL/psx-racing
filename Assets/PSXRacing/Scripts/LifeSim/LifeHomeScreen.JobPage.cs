@@ -163,7 +163,7 @@ namespace PSXRacing.LifeSim
             // ---- the week ----
             CdName("THIS WEEK", x, y, 200f);
             bool open = LifeRules.ShopOpen(S);
-            CdPill(null, open ? "TONY'S IS OPEN NOW" : "TONY'S IS SHUT NOW", x + w, y + 1f, open ? StGoodBg : StNoneBg, 26f);
+            CdPill(null, open ? "TONY'S IS OPEN NOW" : "TONY'S IS CLOSED NOW", x + w, y + 1f, open ? StGoodBg : StNoneBg, 26f);
             y -= 32f;
             float fh = 54f + spare * 0.08f, bh = y - (CdFloor + fh + CdGap);
             const float Bg = 8f;

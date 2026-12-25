@@ -526,7 +526,7 @@ namespace PSXRacing.LifeSim
             if (code.StartsWith("svc:", StringComparison.Ordinal)) return LifeRules.MechanicServices[Mathf.Clamp(IndexOf(code), 0, LifeRules.MechanicServices.Length - 1)].name;
             if (code == "eng") return car != null && car.engineBlown ? "THE ENGINE IS GONE" : "THE ENGINE IS WORN OUT";
             if (code == "eng:" + LifeRules.JobRebuild) return "ENGINE REBUILD";
-            if (code == "eng:" + LifeRules.JobSwap) return "USED ENGINE, FITTED";
+            if (code == "eng:" + LifeRules.JobSwap) return "USED ENGINE, INSTALLED";
             var f = FaultOf(car, code);
             return f != null ? Shown.Of(f.label).ToUpperInvariant() : "";
         }
@@ -990,7 +990,7 @@ namespace PSXRacing.LifeSim
                 case Here: return "NO ORDERS YET";
                 case Looking: return "BEING LOOKED AT";
                 case Estimate: return "ESTIMATE READY, CALL THEM";
-                default: return BillOf(c) > 0 ? "READY TO COLLECT, " + MenuKit.Money(BillOf(c)) : null;
+                default: return BillOf(c) > 0 ? "READY FOR PICKUP, " + MenuKit.Money(BillOf(c)) : null;
             }
         }
 

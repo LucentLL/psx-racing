@@ -113,7 +113,7 @@ namespace PSXRacing.LifeSim
             if (s.laidOff)
                 return s.callBackOffered ? "there is an opening - take it on the JOB page"
                                          : "you are laid off - wait for the call-back";
-            if (!LifeRules.ShopOpen(s)) return "the shop is shut - your shifts are " + RosterShort(s.playerJob);
+            if (!LifeRules.ShopOpen(s)) return "the shop is closed - your shifts are " + RosterShort(s.playerJob);
             if (ShiftStartAt(s.playerJob, s.day, s.slotIndex) < 0)
             {
                 int st = ShiftStartOn(s.playerJob, s.day);
@@ -176,13 +176,11 @@ namespace PSXRacing.LifeSim
             return DaysLine(job) + (same ? " " + BlocksLine(sh[0].slot) : "");
         }
 
-        /// <summary>The hours of a shift starting in this block: "16:00 - 22:00".</summary>
+        /// <summary>The hours of a shift starting in this block: "4 PM - 10 PM".</summary>
         public static string HoursLine(int startSlot)
         {
             int last = startSlot + SpanFrom(startSlot) - 1;
-            string a = LifeRules.SlotHours[startSlot], b = LifeRules.SlotHours[last];
-            int ia = a.IndexOf(' '), ib = b.LastIndexOf(' ');
-            return (ia > 0 ? a.Substring(0, ia) : a) + " - " + (ib > 0 ? b.Substring(ib + 1) : b);
+            return LifeRules.SlotStarts[startSlot] + " - " + LifeRules.SlotStarts[(last + 1) % LifeRules.SlotStarts.Length];
         }
 
         // ---------------- misses, lay-off and the call-back ----------------

@@ -869,7 +869,7 @@ namespace PSXRacing.LifeSim
         {
             string d = LifeRules.DateLabel(S.day);
             int sp = d.LastIndexOf(' ');
-            return (sp > 0 ? d.Substring(0, sp) : d) + "   " + TimeOfDay.At(TimeOfDay.ForSlot(S.slotIndex, S.day)).clock;
+            return (sp > 0 ? d.Substring(0, sp) : d) + "   " + TimeOfDay.ClockWords(TimeOfDay.ForSlot(S.slotIndex, S.day));
         }
 
         void PcDeskChrome()
@@ -923,7 +923,7 @@ namespace PSXRacing.LifeSim
             // (more than four programs, on a phone's long bar more than six: the hour alone, so that every button has room for its word)
             var tasks = PcTasks();
             string clock = PcClock(), money = deviceLayout || pcCompact ? MenuKit.Money(S.money) : "";
-            if (tasks.Count > (pcCompact ? 6 : 4)) clock = TimeOfDay.At(TimeOfDay.ForSlot(S.slotIndex, S.day)).clock;
+            if (tasks.Count > (pcCompact ? 6 : 4)) clock = TimeOfDay.ClockWords(TimeOfDay.ForSlot(S.slotIndex, S.day));
             float cw = Mathf.Ceil(EvTextW(clock, 20, false)) + 6f, mw = money.Length > 0 ? Mathf.Ceil(EvTextW(money, 20, false)) + 6f : 0f;
             float trayW = 10f + (mw > 0f ? mw + 12f : 0f) + (PcOnline ? ic + 10f : 0f) + (pcNotes.Count > 0 ? ic + 20f : 0f) + cw + 6f;
             var tray = Cell("PcTray", full - 4f - trayW, trayW, false, null, out _);

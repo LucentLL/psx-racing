@@ -65,7 +65,7 @@ namespace PSXRacing.EditorTools
                       "towed to the mechanic: the hook-up paid to the driver", MenuKit.Money(m1 - s.money));
                 Check(CarWhere.Away(s, car) && CarWhere.PlaceOf(s, car) == CarPlace.Mechanic && !CarWhere.HomeOrder(s).Contains(car),
                       "the car is away: at the mechanic, not at home", CarWhere.BlockedReason(s, car));
-                Check(CarWhere.BlockedReason(s, car) == "AT " + CarWhere.MechanicName + " — " + (ShopTalk.On ? "NO ORDERS YET" : "READY TO COLLECT"),   // (v36: LifeSimSelfTest.PhoneTalk.cs)
+                Check(CarWhere.BlockedReason(s, car) == "AT " + CarWhere.MechanicName + " — " + (ShopTalk.On ? "NO ORDERS YET" : "READY FOR PICKUP"),   // (v36: LifeSimSelfTest.PhoneTalk.cs)
                       "MY CARS says where it is", CarWhere.BlockedReason(s, car));
                 Check(second == null || s.activeCar == second.id, "the keys go to the car still at home");
                 Check(HomeCalls.Tow(s, car, "mechanic") != null, "towing it there again is refused");

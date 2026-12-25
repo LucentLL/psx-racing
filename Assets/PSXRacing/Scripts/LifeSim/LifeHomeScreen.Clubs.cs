@@ -72,7 +72,7 @@ namespace PSXRacing.LifeSim
                 if (o.meetCol == c.raceCol && o.meetSlot == c.raceSlot) bits.Add(o.shortName + " MEET (" + c.RaceWhen + ")");
                 if (o.raceCol == c.raceCol && o.raceSlot == c.raceSlot) bits.Add(o.shortName + " RACE (" + c.RaceWhen + ")");
             }
-            return bits.Count == 0 ? null : "CLASHES WITH " + string.Join(", ", bits.ToArray());
+            return bits.Count == 0 ? null : "CONFLICTS WITH " + string.Join(", ", bits.ToArray());
         }
 
         /// <summary>"JAPANESE-BUILT CARS", "1999 MODELS", "ANY CAR".</summary>

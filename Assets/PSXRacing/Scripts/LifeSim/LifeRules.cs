@@ -62,7 +62,9 @@ namespace PSXRacing.LifeSim
         /// Display only — the clock itself is the six slots, and
         /// <see cref="TimeOfDay.ForSlot"/> picks an hour inside each band.</summary>
         public static readonly string[] SlotHours =
-            { "4:00 – 8:00", "8:00 – 12:00", "12:00 – 16:00", "16:00 – 19:00", "19:00 – 22:00", "22:00 – 4:00" };
+            { "4 AM – 8 AM", "8 AM – NOON", "NOON – 4 PM", "4 PM – 7 PM", "7 PM – 10 PM", "10 PM – 4 AM" };
+        /// <summary>The hour each block starts at, in words (a shift's hours: WorkSchedule.HoursLine).</summary>
+        public static readonly string[] SlotStarts = { "4 AM", "8 AM", "NOON", "4 PM", "7 PM", "10 PM" };
         public const int DawnSlot = 0, MorningSlot = 1, NoonSlot = 2, AfternoonSlot = 3,
                          EveningSlot = 4, NightSlot = 5;
         public static int SlotCount => SlotNames.Length;
@@ -157,12 +159,12 @@ namespace PSXRacing.LifeSim
         /// still start on day 1 unless they ask for this.</summary>
         public static readonly int NewGameDay = DayNumber(new System.DateTime(1999, 6, 1));
 
-        /// <summary>"FRI 1 JAN 199X" — short enough for the header line, which
+        /// <summary>"FRI JAN 1 199X" (the American order) — short enough for the header line, which
         /// also carries the slot and the debug flag.</summary>
         public static string DateLabel(int day)
         {
             var d = DateOf(day);
-            return DowNames[Dow(day)] + " " + d.Day + " " + MonthShort[d.Month - 1] + " " + YearOnScreen(d);
+            return DowNames[Dow(day)] + " " + MonthShort[d.Month - 1] + " " + d.Day + " " + YearOnScreen(d);
         }
 
         /// <summary>"JANUARY 199X", for the calendar's own header.</summary>
@@ -172,14 +174,14 @@ namespace PSXRacing.LifeSim
             return MonthNames[d.Month - 1] + " " + YearOnScreen(d);
         }
 
-        /// <summary>Date stamp for a diary line: "1 JAN". Deliberately as short
+        /// <summary>Date stamp for a diary line: "JAN 1". Deliberately as short
         /// as the "Day 1" it replaces — the RECENTLY list on MAIN is one line
         /// per entry with no room to spare, and the entry itself is the
         /// interesting half. The year is said once, in the header.</summary>
         public static string LogDate(int day)
         {
             var d = DateOf(day);
-            return d.Day + " " + MonthShort[d.Month - 1];
+            return MonthShort[d.Month - 1] + " " + d.Day;
         }
 
         // ================= the diary =================
@@ -2308,8 +2310,8 @@ namespace PSXRacing.LifeSim
                     // v32, house menu on: the work is done and the car waits at
                     // the shop to be collected (a cab there, or the tow truck).
                     string at = CarWhere.WhereName(s, c);
-                    s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + c.displayName + " is ready to collect at " + at);
-                    lastCarBack = ShortName(c) + " IS READY TO COLLECT AT " + at;
+                    s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + c.displayName + " is ready for pickup at " + at);
+                    lastCarBack = ShortName(c) + " IS READY FOR PICKUP AT " + at;
                     continue;
                 }
                 if (CarWhere.Away(s, c)) continue;

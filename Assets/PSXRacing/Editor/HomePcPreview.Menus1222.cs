@@ -168,7 +168,7 @@ namespace PSXRacing.EditorTools
             s.money = 6420;
             s.pendingSalary = 288;
             s.creditScore = 688;
-            s.calendarLog.Add("1 JAN: bills paid — $1,012");
+            s.calendarLog.Add("JAN 1: bills paid — $1,012");
             return s;
         }
 
@@ -349,7 +349,7 @@ namespace PSXRacing.EditorTools
                 int dayWas = s.day, moneyWas = s.money;
                 s.day += LifeRules.DaysInMonth(s.day) - LifeRules.DayOfMonth(s.day) - 2;   // three days before the 1st, and short
                 s.money = 640; s.missedPayments = 1; s.creditScore = 612;
-                s.calendarLog.Add("1 FEB: MISSED BILLS ($1,391) — strike 1");
+                s.calendarLog.Add("FEB 1: MISSED BILLS ($1,391) — strike 1");
                 P("bills_short", "bills");
                 P("bills_loans", "bills", ("billsView", "loans"));
                 P("bills_bank_short", "bills", ("billsView", "bank"));

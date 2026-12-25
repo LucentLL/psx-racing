@@ -1042,11 +1042,11 @@ namespace PSXRacing.OnFoot
                 int stages = car.upPower + car.upWeight + car.upBrakes + car.upSuspension + car.upTires;
                 sb.Append(stages == 0 ? "Nothing bolted to your car yet."
                                       : stages + " upgrade stage" + (stages == 1 ? "" : "s") +
-                                        " fitted to " + car.displayName + ".");
+                                        " installed on " + car.displayName + ".");
                 if (car.welded) sb.Append("  Welded diff.");
                 if (car.supercharged) sb.Append("  Blower.");
             }
-            else sb.Append("No car to fit anything to.");
+            else sb.Append("No car to put anything on.");
 
             int onOrder = S.pendingParts.Count;
             if (onOrder > 0)

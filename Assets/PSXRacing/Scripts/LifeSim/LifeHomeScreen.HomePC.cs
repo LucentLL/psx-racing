@@ -1109,7 +1109,7 @@ namespace PSXRacing.LifeSim
                         PhoneSay("\"At the counter. Drive in, or take a cab (" + cab + ") and we fetch the car.\"")));
                     // v32: no slot is needed - a slot would only cost clicks ("Realistic, but not fun").
                     o.Add(new PhoneOption("DO I NEED A SLOT?", () =>
-                        PhoneSay("\"No appointment. Bring the car in any block, or have it towed in, and order at the counter. A car left with us waits until you collect it.\"")));
+                        PhoneSay("\"No appointment. Bring the car in any block, or have it towed in, and order at the counter. A car left with us waits until you pick it up.\"")));
                     break;
                 }
                 case PlaceKind.Paint:

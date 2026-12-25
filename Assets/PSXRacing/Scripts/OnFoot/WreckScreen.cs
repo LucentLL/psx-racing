@@ -349,7 +349,7 @@ namespace PSXRacing.OnFoot
             if (offer.can)
                 OneLine(parent, bx0 - bw * 0.5f, ly, bw, MenuKit.Dim,
                     (offer.quote.isUpgrade ? "stage " + offer.quote.stage + " " + kind : offer.quote.effect) +
-                    "  ·  " + offer.quote.days + "d to fit",
+                    "  ·  " + offer.quote.days + "d to install",
                     offer.quote.isUpgrade ? "stage " + offer.quote.stage : offer.quote.effect);
             else
                 OneLine(parent, bx0 - bw * 0.5f, ly, bw, MenuKit.Bad,

@@ -114,6 +114,14 @@ namespace PSXRacing.LifeSim
             return t;
         }
 
+        /// <summary>The first of these wordings that goes into a width without being squeezed past reading (EvLine draws nothing
+        /// narrower than half); the last one if none does. The fullest first.</summary>
+        static string EvFit(float w, int size, bool bold, params string[] words)
+        {
+            foreach (string s in words) if (EvTextW(s, Mathf.Min(size, 20), bold) * 0.72f <= w) return s;
+            return words[words.Length - 1];
+        }
+
         /// <summary>A chip's width for its letters.</summary>
         static float EvChipW(string text) => Mathf.Ceil(EvTextW(text, 20, true) * EvSq) + 18f;
 
@@ -257,7 +265,7 @@ namespace PSXRacing.LifeSim
                 return r >= 0 ? "SIGNED UP  ·  NEXT " + Events.WhenLine(ev, e.edition, r) : "SIGNED UP";
             }
             string no = Events.SignUpRefusal(S, ev);
-            if (no != null) { ink = MenuKit.Bad; return "SHUT  ·  " + no.ToUpperInvariant(); }
+            if (no != null) { ink = MenuKit.Bad; return "CLOSED  ·  " + no.ToUpperInvariant(); }
             ink = MenuKit.Accent;
             return "OPEN  ·  RUNS " + Events.WhenLine(ev, Events.ShownEdition(S, ev), 0);
         }
@@ -486,7 +494,7 @@ namespace PSXRacing.LifeSim
             }
             // The start hour, the size of the field and the road, small, under the amounts.
             int hour = Events.HourFor(ev, edition, r);
-            string facts = TimeOfDay.At(hour).clock + "  ·  " + (fieldOf.cars != null ? fieldOf.cars.Count + 1 : 0) + " CARS" +
+            string facts = TimeOfDay.ClockWords(hour) + "  ·  " + (fieldOf.cars != null ? fieldOf.cars.Count + 1 : 0) + " CARS" +
                            (track != null ? "  ·  " + VenueNumbers(track).ToUpperInvariant() : "");
             EvLine(facts, 20, px + 6f, y, pw - 12f, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.86f);
             y -= half ? 28f : 24f + 12f;
@@ -508,7 +516,7 @@ namespace PSXRacing.LifeSim
             y -= 38f;
             var road = track != null ? VenueNumbers(track).ToUpperInvariant().Split('·') : new string[0];
             // (the road's nickname is on its page: here how long it is, and laps or point to point)
-            string facts = TimeOfDay.At(Events.HourFor(ev, edition, r)).clock + "  ·  " + (field.cars != null ? field.cars.Count + 1 : 0) + " CARS  ·  " +
+            string facts = TimeOfDay.ClockWords(Events.HourFor(ev, edition, r)) + "  ·  " + (field.cars != null ? field.cars.Count + 1 : 0) + " CARS  ·  " +
                            (field.roughHp > 0 ? "~" + field.roughHp + " HP" : "ANY POWER") +
                            (road.Length > 0 ? "  ·  " + road[0].Trim() : "") + (road.Length > 1 ? "  ·  " + road[road.Length - 1].Trim() : "");
             EvLine(facts, 20, px + 6f, y, w - 12f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
@@ -593,7 +601,7 @@ namespace PSXRacing.LifeSim
             Color youBg = new Color(0.13f, 0.13f, 0.14f, 1f);
             var you = new List<EvChipDef>();
             if (entry != null) { if (!dayShown) you.Add(new EvChipDef("IN YOUR CALENDAR", youBg, MenuKit.Good)); }
-            else if (shut != null) you.Add(new EvChipDef("SIGN-UP IS SHUT  ·  " + shut.ToUpperInvariant(), youBg, MenuKit.Bad));
+            else if (shut != null) you.Add(new EvChipDef("SIGN-UP IS CLOSED  ·  " + shut.ToUpperInvariant(), youBg, MenuKit.Bad));
             else if (Events.NoEligibleCarLine(S, ev) != null)
                 you.Add(new EvChipDef("NO CAR OF YOURS FITS TODAY  ·  YOU CAN STILL SIGN UP", youBg, MenuKit.Accent));
             var myCar = S.ActiveCar;

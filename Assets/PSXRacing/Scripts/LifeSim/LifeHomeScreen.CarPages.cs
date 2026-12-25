@@ -205,7 +205,7 @@ namespace PSXRacing.LifeSim
             CdPanel("WheelState", ColL, iy, lw, infoH);
             EvLine(car.noWheels ? "ON STANDS WITH NO WHEELS" : "WEARING " + WheelSets.Label(WheelSets.Current(car, spec)).ToUpperInvariant(), 20, ColL + 14f, iy - 6f, lw - 28f, 26f,
                 car.noWheels ? MenuKit.Bad : Color.white, TextAnchor.MiddleLeft, true, null, 0.9f);
-            EvLine(away ? "AT THE SHOP: SETS GO ON WHEN IT IS BACK" : can ? "READY: PRESS A SET TO FIT IT" : car.noWheels ? "TO FIT A SET: RAISE IT UNDER INSPECT"
+            EvLine(away ? "AT THE SHOP: SETS GO ON WHEN IT IS BACK" : can ? "READY: PRESS A SET TO PUT IT ON" : car.noWheels ? "TO PUT A SET ON: RAISE IT UNDER INSPECT"
                  : "NEEDS AN IMPACT WRENCH AND STANDS, OR A LIFT", 20, ColL + 14f, iy - 34f, lw - 28f, 26f, can && !away ? MenuKit.Good : MenuKit.Accent, TextAnchor.MiddleLeft, false, null, 0.86f);
             if (wheelsFromInspect)   // came from an inspection: back to that car, not to MAIN
                 CdAction("Btn_WHEELS_INSPECT", "BACK TO THE INSPECTION", null, ColL, iy - infoH - G, lw, backH, CdPressBg, () => { tab = "inspectfocus"; Rebuild(); }, null, 22);
@@ -233,7 +233,7 @@ namespace PSXRacing.LifeSim
                     if (car == InspectTarget) inspectWheelsOff = false;
                     LifeSimManager.Save();
                     Rebuild();
-                    Toast("fitted " + WheelSets.Label(k));
+                    Toast("installed " + WheelSets.Label(k));
                 }) : null, null, 22);
             }
         }
@@ -309,14 +309,18 @@ namespace PSXRacing.LifeSim
             }) : null);
             float l = -w * 0.5f, cy = -(h - 50f) * 0.5f;
             string money = MenuKit.Money(price), grade = Junkyard.GradeWord(part.grade).ToUpperInvariant();
-            float pw = Mathf.Ceil(EvTextW(money, 24, true) * EvSq) + 4f, gw = CdPillW(grade);
+            float pw = Mathf.Ceil(EvTextW(money, 24, true) * EvSq) + 4f;
+            // the grade's long word on a narrow card (4:3) pushed the part's name under it
+            if (grade == "SERVICEABLE" && EvTextW(Shown.Of(part.label), 20, true) * 0.62f > w - pw - CdPillW(grade) - 48f) grade = "USABLE";
+            float gw = CdPillW(grade);
             EvLine(money, 24, l + w - 12f - pw, cy, pw, 26f, usable ? MenuKit.Accent : MenuKit.Bad, TextAnchor.MiddleRight, true, b.transform, 0.9f);
             CdPill(b.transform, grade, l + w - 24f - pw, cy - 1f, part.grade >= 70 ? StGoodBg : part.grade >= 40 ? StWaitBg : StNoneBg, 24f);
             EvLine((held ? "HELD FOR YOU: " : "") + Shown.Of(part.label), 22, l + 12f, cy, w - pw - gw - 48f, 26f, held ? MenuKit.Good : usable ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, b.transform);
-            string what = full ? "YOUR SHELF IS FULL" : keep ? "A SPARE: " + (q.blockedReason ?? "no car") : (q.effect ?? Shown.Of(part.label)) + ", " + q.days + "D TO FIT";
+            string what = full ? "YOUR SHELF IS FULL" : keep ? "A SPARE: " + (q.blockedReason ?? "no car") : (q.effect ?? Shown.Of(part.label)) + ", " + q.days + "D TO INSTALL";
             string tail = (q.risk > 0 ? "RISK " + q.risk + "%  ·  " : "") + (left == 0 ? "LAST DAY" : left + "D LEFT");
             string donor = "  ·  " + part.donorHint;
             float tw = Mathf.Ceil(EvTextW(tail, 20, false) * 0.86f) + 4f, dw = w - 36f - tw;
+            what = EvFit(dw, 20, false, what, what.Replace("D TO INSTALL", "D WORK").Replace("A SPARE: needs ", "SPARE: ").Replace("A SPARE: NEEDS ", "SPARE: "));
             if (EvTextW(what + donor, 20, false) * 0.86f <= dw) what += donor;
             EvLine(what.ToUpperInvariant(), 20, l + 12f, cy - 26f, dw, 24f, usable ? EvSilver : MenuKit.Dim, TextAnchor.MiddleLeft, false, b.transform, 0.86f);
             EvLine(tail, 20, l + w - 12f - tw, cy - 26f, tw, 24f, q.risk >= 20 ? MenuKit.Bad : MenuKit.Dim, TextAnchor.MiddleRight, false, b.transform, 0.86f);

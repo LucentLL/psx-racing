@@ -394,12 +394,12 @@ namespace PSXRacing.LifeSim
         public static int HourFor(EventDef ev, int edition, int r) =>
             TimeOfDay.ForSlot(RaceSlot(ev, r), RaceDay(ev, edition, r));
 
-        /// <summary>"SAT 21 NOV · MORNING".</summary>
+        /// <summary>"SAT NOV 21 · MORNING".</summary>
         public static string WhenLine(EventDef ev, int edition, int r)
         {
             int d = RaceDay(ev, edition, r);
-            return LifeRules.WeekDayNames[LifeRules.WeekCol(d)] + " " + LifeRules.DayOfMonth(d) + " " +
-                   LifeRules.MonthShort[LifeRules.MonthOf(d) - 1] + " · " + LifeRules.SlotNames[RaceSlot(ev, r)];
+            return LifeRules.WeekDayNames[LifeRules.WeekCol(d)] + " " + LifeRules.MonthShort[LifeRules.MonthOf(d) - 1] + " " +
+                   LifeRules.DayOfMonth(d) + " · " + LifeRules.SlotNames[RaceSlot(ev, r)];
         }
 
         /// <summary>Every race of a running, for a notice.</summary>

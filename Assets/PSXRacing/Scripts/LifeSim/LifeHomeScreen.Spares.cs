@@ -275,12 +275,12 @@ namespace PSXRacing.LifeSim
                 SpareLine(content, x, by - 28f, tw, MenuKit.Dim, MenuKit.Tiny, false,
                     car.odoMiles.ToString("N0") + " mi   ·   " +
                     (car.id == S.activeCar ? "you are driving this one   ·   " : "") +
-                    Upgrades.TotalStages(car) + " stages fitted",
+                    Upgrades.TotalStages(car) + " stages installed",
                     car.odoMiles.ToString("N0") + " mi   ·   " + Upgrades.TotalStages(car) + " stages");
                 // ONE line, straight under the miles: what it does here, or why not.
                 if (plan.ok)
                     SpareLine(content, x, by - 50f, tw, MenuKit.Good, MenuKit.Tiny, false,
-                        plan.what.ToLowerInvariant() + "   ·   " + plan.days + "d to fit   ·   skill " + plan.skillReq,
+                        plan.what.ToLowerInvariant() + "   ·   " + plan.days + "d to install   ·   skill " + plan.skillReq,
                         plan.what.ToLowerInvariant() + "   ·   " + plan.days + "d",
                         plan.what.ToLowerInvariant());
                 else
@@ -385,7 +385,7 @@ namespace PSXRacing.LifeSim
                     MenuKit.Label(body, "FIT YOUR OWN PART", 15, new Vector2(0.5f, 1f),
                         new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, 400f, height: 26f, bold: true);
                     y -= 28f;
-                    Paragraph("Off your shelf, fitted here for labor only. The car stays until it is done.", ref y);
+                    Paragraph("Off your shelf, installed here for labor only. The car stays until it is done.", ref y);
                     any = true;
                 }
                 var plan = Spares.Plan(S, car, p, true);
