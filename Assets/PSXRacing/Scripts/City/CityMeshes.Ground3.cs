@@ -451,6 +451,7 @@ namespace PSXRacing.City
                 {
                     var o = a + u * ((i + 0.5f) * st) + nn * off; int tx = Mathf.FloorToInt(o.x / TileSize), tz = Mathf.FloorToInt(o.y / TileSize);
                     dist[i] = G2RayToFootprint(map, -1, tx, tz, o, nn, reach); hit[i] = dist[i] < reach || G3Footprint(map, o, 0f) || G3SettledBlock(map, o); laid[i] = false;
+                    if (hit[i] && GvPlanted(o, nn, u, st, G2FrontageUptownM)) { hit[i] = false; dist[i] = reach; }   // (GROUND-144) planted before the wall, says the photo
                 }
                 for (int i = 0; i < n; i++)
                 {
@@ -513,6 +514,7 @@ namespace PSXRacing.City
                 {
                     float s = e.s[seg] + (i + 0.5f) * st; var o = a + u * ((i + 0.5f) * st) + nn * (ext + WalkW);
                     float w = 0f; bool open = KeepStripsOn && !(ja && s < G3GrassCornerM) && !(jb && e.length - s < G3GrassCornerM) && !e.tunnel && !e.ElevatedAt(s) && G3GrassAt(map, ei, o, nn, out w) && w >= G3GrassMinW;
+                    if (!open && !e.tunnel && !e.ElevatedAt(s) && GvPlanted(o, nn, u, st, G2FrontageUptownM)) { open = true; w = G2FrontageUptownM; }   // (GROUND-144) the photo: a park, a churchyard, a cemetery
                     if (open) at.Add((seg, i, st, w)); else Close();
                 }
             }

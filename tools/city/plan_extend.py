@@ -11,7 +11,7 @@
 #   lane plan  the plan's own rule at a junction: kerbs and lanes stand still from the last steady place of the street they go on from
 #   the others (medians, mouths, crosswalks, patches, lots): nothing said about them, the game's own rules
 # Not here, because they are made from the whole city: charlotte_keepground.bytes and charlotte_lotent*.bytes (made at the bake).
-import os, struct, sys
+import json, os, struct, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lanes_census as LC
@@ -68,6 +68,24 @@ def ends_at(Eo):
     return at
 
 
+SIDES_BACK_M = 20.0   # (reopened_sides.json) the plan's own sides come back over this far past the photo's
+
+
+def sides_from_photo(rec, En):
+    """tools/city/reopened_sides.json over the records: left edge, right edge and lane middle at every knot inside its reach."""
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reopened_sides.json')
+    if os.environ.get('PSX_CITY_REOPENSIDES') == '0' or not os.path.exists(f): return
+    at = lambda q, s, k: next((a[k] + (b[k] - a[k]) * (s - a[0]) / (b[0] - a[0]) for a, b in zip(q, q[1:]) if a[0] <= s <= b[0]), q[0][k] if s < q[0][0] else q[-1][k])
+    for i, q in json.load(open(f, encoding='utf-8'))['streets'].items():
+        i = int(i); r = rec[i]; fl = r[2]; p = 3 + (5 if fl & 8 else 0) + (2 if fl & 32 else 0)
+        if not fl & 1: raise SystemExit('street %d has no sides in this plan' % i)
+        n, s0 = struct.unpack_from('<Hf', r, p); L = En[i]['length']; m = 0; out = b''
+        for j, s in enumerate([0.0] + [s0 + 10.0 * k for k in range(n)] + [L]):
+            was = struct.unpack_from('<hhh', r, p + 6 + 6 * j); w = max(0.0, 1.0 - max(q[0][0] - s, s - q[-1][0], 0.0) / SIDES_BACK_M); m += w > 0
+            out += struct.pack('<hhh', *(int(round(v * (1 - w) + 100 * at(q, s, k + 1) * w)) for k, v in enumerate(was)))
+        rec[i] = r[:p + 6] + out; print('  street %d %s: sides from the photo at %d of %d places' % (i, En[i]['name'], m, n + 2))
+
+
 def lanes(a, Eo, En):
     no, ne = len(Eo), len(En); rec, tail = lane_records(a)
     if len(rec) != no: raise SystemExit('lane plan: another number of streets')
@@ -81,6 +99,7 @@ def lanes(a, Eo, En):
             p = 3 + (5 if r[2] & 8 else 0) + (2 if r[2] & 32 else 0); n, s0 = struct.unpack_from('<Hf', r, p); at_m = [0.0] + [s0 + 10.0 * k for k in range(n)] + [e['length']]
             r = r[:p + 6] + b''.join(struct.pack('<hhh', *(int(round(x + (y - x) * m / e['length'])) for x, y in zip(va, vb))) for m in at_m)
         rec.append(r)
+    sides_from_photo(rec, En)
     return struct.pack('<4sii', b'PLNP', 3, ne) + b''.join(rec) + tail
 
 

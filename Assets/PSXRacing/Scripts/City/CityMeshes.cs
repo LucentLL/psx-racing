@@ -521,6 +521,7 @@ namespace PSXRacing.City
         /// is on the ground. A bridge deck IS poured concrete.</summary>
         public static Surface SurfaceOf(CityMap.Edge e, bool elevated)
         {
+            if (elevated && plainBridge.Count > 0 && plainBridge.ContainsKey(e.index)) elevated = false;   // (CROSSING144) asphalt across the bridge, as on the road
             bool fresh = IsFresh(AgeSeedOf(e));   // one age per chain (WP-11; LINEFIX: and on through every joint of two roads)
             // (road-surface round 2) the arms of a junction built as one surface take its main arm's age: one pavement
             var rf = rsFresh;
@@ -4259,12 +4260,13 @@ namespace PSXRacing.City
                 if (g.s0 > sMin + 0.6f && g.s0 < sMax - 0.6f) sampleS.Add(g.s0);
                 if (g.s1 > sMin + 0.6f && g.s1 < sMax - 0.6f) sampleS.Add(g.s1);
             }
-            StructureEnds(map, trims, e, endScratch);
+            StructureEnds(map, trims, e, endScratch); sampleReach = approachNow; samplePlain = plainNow;
             foreach (var se in endScratch)
                 for (int k = -1; k <= 1; k += 2)
                 {
-                    float sr = se + k * ApproachRailM;
+                    float sr = se + k * sampleReach;
                     if (sr > sMin + 0.6f && sr < sMax - 0.6f) sampleS.Add(sr);
+                    if (samplePlain) { sr = se + k * (sampleReach + PlainSlopeM); if (sr > sMin + 0.6f && sr < sMax - 0.6f) sampleS.Add(sr); }
                 }
             // plan A2: where a union run starts and ends, so its side flags
             // (no rail, the median) switch exactly there
@@ -4327,7 +4329,7 @@ namespace PSXRacing.City
             foreach (var g in goreGaps)
                 if (g.edge == e.index && (Mathf.Abs(g.s0 - s) < 1e-4f || Mathf.Abs(g.s1 - s) < 1e-4f)) return true;
             foreach (var se in endScratch)
-                if (Mathf.Abs(se - s) < 1e-4f || Mathf.Abs(Mathf.Abs(se - s) - ApproachRailM) < 1e-4f) return true;
+                if (Mathf.Abs(se - s) < 1e-4f || Mathf.Abs(Mathf.Abs(se - s) - sampleReach) < 1e-4f || (samplePlain && Mathf.Abs(Mathf.Abs(se - s) - sampleReach - PlainSlopeM) < 1e-4f)) return true;
             foreach (var su in unionEndScratch)
                 if (Mathf.Abs(su - s) < 1e-4f) return true;
             return false;
@@ -5921,7 +5923,7 @@ namespace PSXRacing.City
         static void StructureEnds(CityMap map, Trims trims, CityMap.Edge e, List<float> ends)
         {
             using var _hz = new HitchZone(HitchClock.Ends);   // city-build-hitches: the zone clock
-            ends.Clear();
+            ends.Clear(); plainNow = plainBridge.Count > 0 && plainBridge.TryGetValue(e.index, out approachNow); if (!plainNow) approachNow = ApproachRailM;
             if (e.stS.Length < 2) return;
             InternalStructureEnds(e, ends);
             for (int end = 0; end < 2; end++)
@@ -6369,7 +6371,7 @@ namespace PSXRacing.City
             w0 = Mathf.Max(0, w0 - 1); w1 = Mathf.Min(n - 1, w1 + 1);
 
             stepPart = 10;
-            StructureEnds(map, trims, e, endScratch);
+            StructureEnds(map, trims, e, endScratch); float approachHere = approachNow; bool plainHere = plainNow;
             DeckJoinRanges(map, e);   // (road decks 12-05, rule 1) the ground between two structures that close
             bool barriered = Barriered(e);
             yield return 0;
@@ -6396,7 +6398,7 @@ namespace PSXRacing.City
                 };
                 bool approach = false;
                 foreach (var se in endScratch)
-                    if (B.s > se - ApproachRailM + 0.01f && A.s < se + ApproachRailM - 0.01f) { approach = true; break; }
+                    if (B.s > se - approachHere + 0.01f && A.s < se + approachHere - 0.01f) { approach = true; break; }
                 // (road decks 12-05, rule 1) ...and all the ground between two structures less than DeckJoinM (60 m) apart
                 if (!approach && !f.elev && deckJoin.Count > 0 && DeckJoinSpan(A.s, B.s)) { approach = true; deckJoinedSpans++; deckJoinedM += B.s - A.s; }
                 f.approach = approach;
@@ -6816,6 +6818,7 @@ namespace PSXRacing.City
                     {
                         if (shared) room = 0.5f * room - 0.5f * RailEndClearM;
                         how = room >= WBeamLenM && wide >= WBeamLenM ? EndWBeam : room >= 0.5f * TaperLenM ? EndSloped : EndInside;
+                        if (plainHere && how == EndWBeam) how = EndSloped;   // (CROSSING144) no steel lead-in at a small bridge
                     }
                     endPlan.Add((k, dir, how, room, j));
                 }
@@ -6864,9 +6867,9 @@ namespace PSXRacing.City
                             float dn = Mathf.Abs(sections[qn].s - sections[k].s);
                             if (dn > room + 1e-3f) break;
                             jx = qn; ext = dn;
-                            if (dn >= TaperLenM) break;
+                            if (dn >= (plainHere ? PlainSlopeM - 0.1f : TaperLenM)) break;
                         }
-                    if (how != EndInside && ext < 0.5f * TaperLenM) how = EndInside;
+                    if (how != EndInside && ext < (plainHere ? ShortSlopeM : 0.5f * TaperLenM)) how = EndInside;
                     if (how == EndInside)
                     {
                         // A rail standing over a drop to its very end - on a
@@ -7037,6 +7040,7 @@ namespace PSXRacing.City
                     // a W-beam lead-in carries the line on from a sloped
                     // parapet end (leftover item 2): it flares, not the concrete
                     if (ending == KindRail && OnWBeam(side, k)) continue;
+                    if (ending == KindRail && plainBridge.Count > 0 && plainBridge.ContainsKey(e.index)) continue;   // (CROSSING144) a small bridge's rail ends straight
                     bool otherGap = otherSpan >= 1 && otherSpan < n && (spanFlags[otherSpan][side].gap || spanFlags[otherSpan][side].union || spanFlags[otherSpan].skip);
                     bool atNode = (k == 0 && !lineL) || (k == n - 1 && lineL);
                     if (otherGap || Fixed(k) || sections[k].Strip(side) >= 0f || (atNode && trims.mitre[k == 0 ? e.a : e.b])) continue;
