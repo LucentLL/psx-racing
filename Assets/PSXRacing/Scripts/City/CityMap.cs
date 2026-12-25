@@ -542,6 +542,8 @@ namespace PSXRacing.City
             /// <summary>(DRIVES-1221, PSX_CITY_SURVEYLOTS) 0 the game's own; 1 the county's surveyed commercial paving
             /// (the lots' asphalt), 2 a surveyed driveway (the ground's pavement concrete).</summary>
             public byte survey;
+            /// <summary>(GROUND-143) a filler of the lot plan (tools/city/soft_lots.py): the needle of grass between two pieces of paving; paved only where grass would lie.</summary>
+            public bool filler;
         }
         public Lot[] lots;
         /// <summary>(DRIVES-1221) The survey's paving polygons are <see cref="lots"/> from here on; -1 none.</summary>

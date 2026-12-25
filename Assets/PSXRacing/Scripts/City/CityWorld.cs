@@ -348,10 +348,17 @@ namespace PSXRacing.City
         static void CookCollider(GameObject g, Mesh m)
         {
             cookClock.Restart();
+            // ONE COOK (perf3-1225, CityStandUp.CookOnce): Unity hands a new MeshCollider the mesh its object draws and
+            // cooks it at once, again when the options below are set, and again for a mesh of its own: a tile's DRAWN
+            // buildings were cooked twice in its stand-up frame and thrown away for the collider a worker had cooked
+            // ahead. An object switched off cooks nothing: it is switched on again with the mesh and the options it keeps.
+            bool once = CityStandUp.CookOnce && g.activeSelf;
+            if (once) g.SetActive(false);
             var mc = g.AddComponent<MeshCollider>();
             // city perf round 1: the options its mesh was cooked ahead with (CityMeshes.FastCook)
             if (CityMeshes.FastCook) mc.cookingOptions = CityMeshes.CookOptions;
             mc.sharedMesh = m;
+            if (once) g.SetActive(true);
             cookClock.Stop();
             cookTicks += cookClock.ElapsedTicks;
         }
@@ -595,6 +602,7 @@ namespace PSXRacing.City
                 cachedFor = map; cachedHouses = CityMeshes.SmallBldg3On;
                 cachedBuildings = CityBuildings.Precompute(map);
             }
+            UptownFacades.Sync();   // (uptown-1224) its wall arrays start reading here
             CityHeights.Say(0.81f, "SIGNS AND SIGNALS"); yield return null;
             CityPoles.Warm(map);
             if (WarmAtLoad) { CitySigns.Warm(map); yield return null; CitySignals.AnyIn(map, cachedTrims, 0, 0); }
@@ -614,6 +622,7 @@ namespace PSXRacing.City
                 while (cars.MoveNext()) yield return null;
             }
             if (WarmAtLoad && Application.isPlaying) { yield return null; CityProps.WarmCity(cachedBuildings); }   // (the lots' models: EnsureInit finds them read)
+            for (int i = 0; i < 600 && UptownFacades.Loading; i++) { UptownFacades.Sync(); yield return null; }   // (bounded: a load never hangs on them)
         }
 
         /// <summary>The tile counts the last build produced, for the HUD's
@@ -882,6 +891,7 @@ namespace PSXRacing.City
 
         void Update()
         {
+            UptownFacades.Sync();   // (uptown-1224) the Uptown walls' and lamps' look, as the settings and LAB want it
             // city perf round 1: what the worker threads finished, into the world
             CityWorker.Pump();
             // the one clock every signal head in the city runs on
@@ -1062,8 +1072,11 @@ namespace PSXRacing.City
 
             // city-popin: the far buildings' share - small while a tile is
             // being built (smaller still when one next to a car is missing)
-            if (Proxies != null)
+            // (perf3-1225) a frame that made or stood a tile leaves them for the next one
+            if (built && Proxies != null && SmallStepsNow && farWaited < CityStandUp.FarWaitFrames) farWaited++;
+            else if (Proxies != null)
             {
+                farWaited = 0;
                 long pcp = PerfClock.On ? PerfClock.Now() : 0;
                 using (ProxyStepMarker.Auto()) Proxies.Step(job != null ? (hurry ? 0.4 : 1.0) : 2.0);
                 if (PerfClock.On) PerfClock.Add(PerfClock.Slot.ProxyStep, pcp);
@@ -1469,6 +1482,7 @@ namespace PSXRacing.City
                 var glow = lights.GetComponent<NightGlow>();
                 if (glow == null) glow = lights.AddComponent<NightGlow>();
                 glow.cityField = true;
+                glow.lanterns = WallLanterns(job.tm);
                 glow.Init(heads, gains, mercs, lampHeads);
             }
             // city-popin: the tree frame (trees, poles, signals, signs) fades in
@@ -1675,21 +1689,7 @@ namespace PSXRacing.City
             // tiles up without play) AddComponent runs no Awake at all. It
             // registers every head with StreetLights and builds the halos;
             // dropping the tile destroys it, which takes both back.
-            if (tm.lamps.Count > 0 || tm.mastHeads.Count > 0)
-            {
-                int nl = tm.lamps.Count;
-                var heads = new Vector3[nl + tm.mastHeads.Count];
-                var gains = new float[heads.Length];
-                var mercs = new bool[heads.Length];
-                for (int i = 0; i < nl; i++) { heads[i] = tm.origin + tm.lamps[i].head; gains[i] = LampGain(tm.lamps[i]); mercs[i] = tm.lamps[i].mercury; }
-                // the bridges pass: a high mast's ring of sodium floods
-                for (int i = 0; i < tm.mastHeads.Count; i++) { heads[nl + i] = tm.origin + tm.mastHeads[i]; gains[nl + i] = MastLightGain; }
-                var lights = new GameObject("LampLights");
-                lights.transform.SetParent(root.transform, false);
-                var glow = lights.AddComponent<NightGlow>();
-                glow.cityField = true;
-                glow.Init(heads, gains, mercs);
-            }
+            LightTile(root, tm);
 
             int colliders = root.GetComponentsInChildren<Collider>(true).Length;
             // city-popin: every renderer of the tile reads its fade (its
@@ -1718,6 +1718,41 @@ namespace PSXRacing.City
             if (recentBuilds.Count > 256) recentBuilds.RemoveAt(0);
             TileBuilt?.Invoke(timing);
         }
+
+        /// <summary>A tile's street lamps lit: the night's glow over <paramref name="tm"/>'s heads, under a child of its own.</summary>
+        static void LightTile(GameObject root, CityMeshes.TileMeshes tm)
+        {
+            if (tm.lamps.Count > 0 || tm.mastHeads.Count > 0)
+            {
+                int nl = tm.lamps.Count;
+                var heads = new Vector3[nl + tm.mastHeads.Count];
+                var gains = new float[heads.Length];
+                var mercs = new bool[heads.Length];
+                for (int i = 0; i < nl; i++) { heads[i] = tm.origin + tm.lamps[i].head; gains[i] = LampGain(tm.lamps[i]); mercs[i] = tm.lamps[i].mercury; }
+                // the bridges pass: a high mast's ring of sodium floods
+                for (int i = 0; i < tm.mastHeads.Count; i++) { heads[nl + i] = tm.origin + tm.mastHeads[i]; gains[nl + i] = MastLightGain; }
+                var lights = new GameObject("LampLights");
+                lights.transform.SetParent(root.transform, false);
+                var glow = lights.AddComponent<NightGlow>();
+                glow.cityField = true;
+                glow.lanterns = WallLanterns(tm);
+                glow.Init(heads, gains, mercs);
+            }
+        }
+
+#if UNITY_EDITOR
+        /// <summary>(uptown-1224) Tools, edit mode: a tile out of a FILE stood up with no city behind it - no map solved, no trees, signs or
+        /// lots' models - for a picture of a few blocks in minutes. The same meshes, colliders, materials and lamps as in play.</summary>
+        public void StandFile(int tx, int tz, CityMeshes.TileMeshes tm)
+        {
+            long key = Key(tx, tz); if (live.ContainsKey(key)) return;
+            var root = new GameObject($"Tile_{tx}_{tz}"); root.transform.SetParent(transform, false); root.transform.position = tm.origin;
+            var meshes = Attach(root, tm, MatFor); CityPropKit.Attach(root, tm.props, SolidLayer); LightTile(root, tm);
+            live[key] = new Tile { go = root, meshes = meshes }; SunShadows.Register(root);
+        }
+        /// <summary>Its other half: every tile of <see cref="StandFile"/> away.</summary>
+        public void DropFiles() { foreach (var t in live.Values) { Kill(t.go); foreach (var m in t.meshes) Kill(m); } live.Clear(); }
+#endif
 
         /// <summary>
         /// Stand a built tile up under a root: renderers AND colliders, the
@@ -2238,6 +2273,14 @@ namespace PSXRacing.City
         /// fraction of the wattage, and there are twice as many of them.</summary>
         public const float AcornLightGain = 0.25f;
         static float LampGain(CityMeshes.Lamp l) => l.kind == CityMeshes.LampAcorn ? AcornLightGain : l.kind == CityMeshes.LampTwin ? AcornLightGain * 1.5f : l.kind == CityMeshes.LampDeck ? DeckLightGain : l.kind == CityMeshes.LampWall ? WallLightGain : 1f;
+        /// <summary>(uptown-1224) which of a tile's lamps - the first heads of its NightGlow - hang on a wall; null: none.</summary>
+        static bool[] WallLanterns(CityMeshes.TileMeshes tm)
+        {
+            bool[] w = null;
+            for (int i = 0; i < tm.lamps.Count; i++)
+                if (tm.lamps[i].kind == CityMeshes.LampWall) { if (w == null) w = new bool[tm.lamps.Count]; w[i] = true; }
+            return w;
+        }
         /// <summary>A plant's wall pack (BLDGCLT 12-23): a 150 W sodium lamp at 4 m, a third of a cobra-head.</summary>
         const float WallLightGain = 0.32f;
         /// <summary>A parking deck's ceiling fixture or roof pole (2026-10-05):

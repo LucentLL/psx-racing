@@ -26,8 +26,7 @@ namespace PSXRacing.EditorTools
     {
         public static void CaptureNoScroll3()
         {
-            string root = Directory.GetParent(Application.dataPath).FullName;
-            string outDir = Path.Combine(root, "Screenshots", "noscroll3");
+            string outDir = Path.Combine(ShotsRoot, "noscroll3");
             Directory.CreateDirectory(outDir);
             foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
             fails = 0;
@@ -40,8 +39,11 @@ namespace PSXRacing.EditorTools
                 HomeMenu.On = true;
                 LifeHomeScreen.PcOnline = true;
                 LifeHomeScreen.PcNight = false;
+                // (PSX_SWEEP_ONLY = main,car_inspect: these pages alone, for a second look after a correction)
+                string only = System.Environment.GetEnvironmentVariable("PSX_SWEEP_ONLY");
                 void P(string label, string tab, (string, object)[] f = null, string calView = null, SetupPage? setup = null)
                 {
+                    if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), label) < 0) return;
                     pages++;
                     try
                     {
@@ -86,6 +88,7 @@ namespace PSXRacing.EditorTools
                 P("computer_dealer_car", "computer", F(("pcView", "site"), ("pcPlace", "dealer"), ("pcCarShow", 0)));
                 // ... and the paper's classifieds: the same cards in its own page, the same page for one car.
                 P("computer_paper_cards", "computer", F(("pcView", "site"), ("pcPlace", "herald")));
+                P("computer_paper_page2", "computer", F(("pcView", "site"), ("pcPlace", "herald"), ("pcPageScroll", 1f)));
                 if (s.newspaper.Count > 0) P("computer_paper_car", "computer", F(("pcView", "site"), ("pcPlace", "herald"), ("pcCarShow", 0)));
                 P("computer_events_board", "computer", F(("pcView", "site"), ("pcPlace", Places.BoardId)));
                 P("computer_event_page", "computer", F(("pcView", "site"), ("pcPlace", "event:rookie")));

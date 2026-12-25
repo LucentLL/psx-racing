@@ -687,6 +687,8 @@ namespace PSXRacing.EditorTools
             if (mat == null) { mat = new Material(shader); AssetDatabase.CreateAsset(mat, assetPath); }
             mat.shader = shader;
             mat.SetTexture("_DrTex", AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/Art/CityDeck/deck_room.png"));
+            var floor = AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/Art/CityDeck/deck_floor.png");
+            mat.SetTexture("_DrFloor", floor); mat.SetFloat("_DrFloorOn", floor != null ? 1f : 0f);
             mat.SetColor("_Color", Color.white);
             EditorUtility.SetDirty(mat);
             return mat;

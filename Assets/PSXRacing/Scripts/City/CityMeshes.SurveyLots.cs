@@ -64,7 +64,7 @@ namespace PSXRacing.City
         static byte[] svDriveState;                // 0 not yet, 1 built, 2 none
 
         /// <summary>The plan's path: <project>/CityPlan/charlotte_lotplan.bytes (editor and bake only).</summary>
-        public static string SurveyLotPlanPath() => Path.Combine(Path.GetDirectoryName(Application.dataPath), "CityPlan", SurveyLotPlanFile);
+        public static string SurveyLotPlanPath() => System.Environment.GetEnvironmentVariable("PSX_GM_LOTPLAN") is string pl0 && pl0.Length > 0 ? pl0 : Path.Combine(Path.GetDirectoryName(Application.dataPath), "CityPlan", SurveyLotPlanFile);
 
         /// <summary>The survey's paving and mouths join the map (CityMap.Parse, after the lot entrances). Off, or no plan:
         /// nothing changes.</summary>
@@ -202,6 +202,7 @@ namespace PSXRacing.City
                         }
                         lots.AddRange(extra);
                     }
+                    if (SoftEdgeOn) SvReadFillers(r, lots);   // (GROUND-143)
                 }
             }
             catch (System.Exception ex)
@@ -237,6 +238,26 @@ namespace PSXRacing.City
             lotMapFor = null;   // the lots' tile index and caches are rebuilt with them
             SurveyLotStats.report = $"{SurveyLotStats.com} commercial paving polygons ({SurveyLotStats.comM2 / 1e6f:0.00} km2), {SurveyLotStats.drv} driveways ({SurveyLotStats.drvM2 / 1e6f:0.00} km2), {svMouths.Length} mouths, {cov} surveyed 64 m cells, {SurveyLotStats.footprintHoles} map buildings cut out of the paving, {SurveyLotStats.trimmed} of the map's own lots trimmed to the survey";
             Debug.Log($"[SurveyLots] lot plan loaded in {clock.ElapsedMilliseconds} ms: {SurveyLotStats.report} (PSX_CITY_SURVEYLOTS on)");
+        }
+
+        /// <summary>(GROUND-143) The plan's last section, "FILL" (tools/city/soft_lots.py; a plan without it: none): the pointed ends of the grass between two
+        /// lots, or a lot and a wall. They come last of all lots, so every other surface goes first.</summary>
+        static void SvReadFillers(BinaryReader r, List<CityMap.Lot> lots)
+        {
+            var st = r.BaseStream; if (st.Position + 8 > st.Length || new string(r.ReadChars(4)) != "FILL") { Debug.LogWarning("[SurveyLots] the plan has no fillers (tools/city/soft_lots.py)"); return; }
+            int n = r.ReadInt32(), got = 0;
+            try
+            {
+            for (int i = 0; i < n; i++)
+            {
+                byte kind = r.ReadByte(); int nr = r.ReadUInt16(); Vector2[] ring = null; var hs = new List<Vector2[]>();
+                for (int j = 0; j < nr; j++) { var q = new Vector2[r.ReadUInt16()]; for (int v = 0; v < q.Length; v++) q[v] = new Vector2(r.ReadSingle(), r.ReadSingle()); if (j == 0) ring = q; else hs.Add(q); }
+                if (ring == null || ring.Length < 3) continue; got++;
+                lots.Add(new CityMap.Lot { ring = ring, box = CityStations.BoxOf(ring), u = Vector2.right, runFoot = System.Array.Empty<Vector2>(), runU = System.Array.Empty<Vector2>(), runN = System.Array.Empty<byte>(), holes = hs.ToArray(), holeKind = new byte[hs.Count], aisleOnly = kind >= 2, survey = kind, filler = true });
+            }
+            }
+            catch (System.Exception ex) { Debug.LogWarning($"[SurveyLots] the plan's fillers are cut off after {got} of {n}: {ex.Message}"); }   // (what was read stays; the surveyed lots do too)
+            Debug.Log($"[SurveyLots] {got} fillers between lots and walls");
         }
 
         static readonly HashSet<int> svHoleSeen = new HashSet<int>();
@@ -428,9 +449,11 @@ namespace PSXRacing.City
                         if (e.ElevatedAt(sm)) continue;
                         float corner = (ja && sm < StripCornerRunM) || (jb && e.length - sm < StripCornerRunM) ? StripCornerM : 0f;
                         float wP = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, 1, sm) + StripPastWalkM)), wM = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, -1, sm) + StripPastWalkM));
+                        float wP0 = wP, wP1 = wP, wM0 = wM, wM1 = wM;
+                        if (SoftEdgeOn) { wP0 = SoftStripW(map, e, 1, s0, ja, jb); wP1 = SoftStripW(map, e, 1, s1, ja, jb); wM0 = SoftStripW(map, e, -1, s0, ja, jb); wM1 = SoftStripW(map, e, -1, s1, ja, jb); }   // (GROUND-143) no step in the lot's edge
                         Vector2 p0 = e.PointAt(s0), p1 = e.PointAt(s1), l0 = LineModel.SectionLeft(e, s0), l1 = LineModel.SectionLeft(e, s1);
                         LineModel.Extents(e, s0, out float m0, out float q0); LineModel.Extents(e, s1, out float m1, out float q1);
-                        var poly = new[] { p0 - l0 * (m0 + wM), p1 - l1 * (m1 + wM), p1 + l1 * (q1 + wP), p0 + l0 * (q0 + wP) };
+                        var poly = new[] { p0 - l0 * (m0 + wM0), p1 - l1 * (m1 + wM1), p1 + l1 * (q1 + wP1), p0 + l0 * (q0 + wP0) };
                         float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
                         foreach (var v in poly) { x0 = Mathf.Min(x0, v.x); z0 = Mathf.Min(z0, v.y); x1 = Mathf.Max(x1, v.x); z1 = Mathf.Max(z1, v.y); }
                         if (!MeetsSurveyLot(map, x0, z0, x1, z1)) continue;
@@ -467,9 +490,23 @@ namespace PSXRacing.City
         public static CityHouses.Driveway SurveyDriveForTools(CityMap map, CityMeshes.Trims trims, int i) =>
             SurveyLotsOn && svMouths != null && surveyMapFor == map && i >= 0 && i < svMouths.Length ? SurveyDrive(map, trims, i) : null;
 
+        /// <summary>(GROUND-143, TODO 171) PSX_CITY_DRIVERULES = 1 / 0; the default is here. A mouth was judged by whoever asked first: the drawn junction
+        /// (wider) refused 1,216 driveways that the rules' junction lets stand, and which of the two asked hung on the order of the tiles. Now the answer
+        /// hangs on the driveway alone: a house's, or a lot's neck up to 12 m wide, is asked of the rules' junction (935 laid); a wider frontage or a
+        /// guessed mouth of the DRAWN one. Over the county's photos, 84 places all over the city, 51 of them clear: right at 46; the rules' junction for
+        /// all (= A) at 34, the drawn one for all (= B) at 17.</summary>
+        public static bool DriveRulesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") != "0";
+        static readonly bool driveRulesA = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") == "A", driveRulesB = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVERULES") == "B";
+        /// <summary>Is the mouth surely a driveway: a house's, or a neck of a lot no wider than a double lane (not a row of parking along the walk, not one placed by rule)?</summary>
+        static bool SurveyMouthSure(CityMap map, in SurveyMouth m) => driveRulesA || !driveRulesB && (map.lots[m.poly].survey == 2 || (m.flags & 1) == 0 && m.s1 - m.s0 <= 12f);
+        /// <summary>The drawn junctions' trims of the same city, once a tile build has made them (a player that builds no tiles never does: as asked).</summary>
+        static Trims DrawnTrims(Trims t) => t != null && t.control == null && surfTrims != null && surfTrims.atA.Length == t.atA.Length ? surfTrims : t;
+        /// <summary>The drawn junctions are made now: what was judged before them is judged again.</summary>
+        static void SurveyDrivesAgain() { if (!DriveRulesOn || svDriveState == null) return; System.Array.Clear(svDriveState, 0, svDriveState.Length); System.Array.Clear(svDrive, 0, svDrive.Length); }
         static CityHouses.Driveway SurveyDrive(CityMap map, CityMeshes.Trims trims, int i)
         {
             if (svDriveState[i] != 0) return svDrive[i];
+            if (DriveRulesOn) trims = !SurveyMouthSure(map, svMouths[i]) ? DrawnTrims(trims) : trims != null && trims.control != null ? trims.control : trims;   // (GROUND-143, TODO 171) the same answer whoever asks first
             svDriveState[i] = 2;
             var m = svMouths[i];
             var e = map.edges[m.edge];
@@ -499,7 +536,7 @@ namespace PSXRacing.City
             float sideS = m.side > 0 ? 1f : -1f;
             float edgeOff = sideS > 0f ? eP : eM;
             var nrm = left * sideS;
-            float to = Mathf.Max(m.reach + SurveyMouthIntoM, edgeOff + 0.6f);
+            float to = Mathf.Max(m.reach + SurveyMouthIntoM + LineModel.SplitTaperAt(e, s, m.side > 0 ? 1 : -1), edgeOff + 0.6f);   // (LANES 143) the lot steps back with a split's taper: the slab reaches on to it
             if (to - edgeOff > SurveyMouthMaxM) { SurveyLotStats.mouthsFar++; return null; }
             var F = Q + nrm * edgeOff;
             var T = Q + nrm * to;

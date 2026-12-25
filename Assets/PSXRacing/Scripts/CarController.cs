@@ -21,7 +21,7 @@ namespace PSXRacing
     /// so its speed gates (8, 12, 5 ...) are NOT metres per second. They are
     /// converted here — the source's 8 gu/s handbrake gate is 1.3 m/s.
     /// </summary>
-    public class CarController : MonoBehaviour
+    public partial class CarController : MonoBehaviour
     {
         // ---- GT4 spec: Mazda RX-7 Type RS (FD) '98 -------------------------
         [Header("Chassis (GT4)")]
@@ -1107,11 +1107,12 @@ namespace PSXRacing
             Body.centerOfMass = CenterOfMassLocal;
             // At 80 m/s the car covers 1.6 m per 50 Hz tick and the barriers are
             // 0.35 m thick, so discrete detection can step straight through one.
-            // Only raise the mode — the builder sets ContinuousDynamic on the
-            // player (car-vs-car sweeps too) and the cheaper ContinuousSpeculative
-            // on the AI, and Awake must not stomp that choice.
+            // The builder sets ContinuousDynamic on the player (car-vs-car sweeps
+            // too) and ContinuousSpeculative on the AI; CarController.Sweep says
+            // why the AI do not keep it.
             if (Body.collisionDetectionMode == CollisionDetectionMode.Discrete)
                 Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            SweepFromStart();
 
             // Interpolation, unlike the mode above, is NOT a per-car choice:
             // every car is drawn, and a body left at None repeats its last pose
@@ -2447,6 +2448,8 @@ namespace PSXRacing
             // contacts against the pose the solver is about to use and the
             // box's size as CarBody last set it.
             GhostContactFilter.Publish(ghostBox);
+            TellStand();
+            KeepSwept();
             float dt = Time.fixedDeltaTime;
             Vector3 vel = Body.linearVelocity;
             forwardSpeed = Vector3.Dot(vel, transform.forward);
@@ -2506,6 +2509,7 @@ namespace PSXRacing
             UpdateGearbox(dt);
             SuspensionAndLoads(dt);
             TireForces(dt);               // recomputes slip for the force integration
+            if (gridEven) GridEvenShow(dt);   // (the first moments after an even start: CarController.Launch)
             ApplyLateralStabilizer();
             ApplyYawLayer(dt);
             AeroForces();
@@ -2900,6 +2904,7 @@ namespace PSXRacing
         {
             if (shiftTimer > 0f) shiftTimer -= dt;
             if (gearJustChangedTimer > 0f) gearJustChangedTimer -= dt;
+            if (GridBox(dt)) return;   // on the grid the revs are the engine's own (CarController.Launch)
 
             float speed = Mathf.Abs(forwardSpeed);
 
@@ -3661,6 +3666,7 @@ namespace PSXRacing
             {
                 bumpHitClock[i] += dt;
                 if (!wheelGrounded[i]) bumpInRubber[i] = false;
+                FollowGround(i, dt);
                 float gap = bumpLimit[i] - suspensionCompression[i];
                 bumpOnStop[i] = wheelGrounded[i] && gap <= 0f;
                 if (!wheelGrounded[i] || float.IsPositiveInfinity(gap)) continue;
@@ -3679,6 +3685,7 @@ namespace PSXRacing
                 stopFalling[n] = falling;
                 // Past the stop: walk back out. Short of it: close no faster than the gap allows.
                 stopBias[n] = gap <= 0f ? Mathf.Min(-gap * BumpBiasRate, BumpBiasMax) : -gap / dt;
+                if (NoLaunchOn) stopBias[n] = FaceBias(i, stopBias[n], falling, v + Vector3.Cross(w, arm), nrm);
                 n++;
             }
             if (n == 0) return;
@@ -3750,6 +3757,7 @@ namespace PSXRacing
             float accelPedal = currentGear == -1 ? brakeInput : throttleInput;
             float brakePedal = currentGear == -1 ? throttleInput : brakeInput;
             float ratio = GearRatio();
+            if (OnMark) { accelPedal = 0f; brakePedal = 1f; }   // held as a parked car is, whatever the pedals do
 
             // Tractive effort and engine drag are tracked separately. They can
             // both be non-zero at part throttle, and only the tractive part may
@@ -3758,7 +3766,7 @@ namespace PSXRacing
             RevLimiterActive = false;
             // Every tick, pedal or not: the boost has to bleed off while the
             // throttle is shut, or a lift would cost nothing.
-            float turboMult = TurboTorqueMult(accelPedal, dt);
+            float turboMult = Grid != GridPhase.Off ? 1f : TurboTorqueMult(accelPedal, dt);
             if (accelPedal > 0.01f)
             {
                 float torque = GetTorqueAtRPM(currentRPM) * accelPedal * turboMult;
@@ -3785,6 +3793,7 @@ namespace PSXRacing
                 fBrake = Mathf.Min(fBrake, EngineBrakeRearCircleShare * rearCircleTotal);
                 driveForce -= fBrake * Mathf.Sign(forwardSpeed);
             }
+            if (Grid != GridPhase.Off) tractionForce = driveForce = GridDrive(dt);
 
             bool abs = Abs;
             float brakeForceTotal = brakePedal * brakeDemandG * massKg * 9.81f * faultBrakeMult *
@@ -3968,11 +3977,13 @@ namespace PSXRacing
                 float mu = wheelGrip[i] * gripBonus * faultGripMult *
                            (front ? tireMuFront : tireMuRear) * CamberMu(front);
                 if (!front) mu *= rearMuMult;
+                mu *= front ? gridMuFront : gridMuRear;   // a burnout's heat; exactly 1 without one
                 float circle = mu * FzGrip * TyreLoadGain;
                 // FULL circle, not the combined-slip reduced cap: using the
                 // reduced one inflates the wheelspin ratio during a slide and
                 // the yaw injector runs away.
                 if (front) frontCircleTotal += circle; else rearCircleTotal += circle;
+                if (Grid == GridPhase.Launch) circle = GridCap(front, circle);
 
                 float fLong = 0f;
                 float longCap = circle * CombinedSlipFactor(Mathf.Abs(slip));
@@ -4015,6 +4026,7 @@ namespace PSXRacing
                         driveForce >= 0f ? diffAccelLock : diffDecelLock);
 
                     driveDemand = driveForce * axleShare * DiffShare(loadShare, even, lockT);
+                    if (Grid == GridPhase.Launch) driveDemand = GridShare(driveForce, circle);
                     fLong = Mathf.Clamp(driveDemand, -longCap, longCap);
                 }
                 // Throttle on a car going the other way - see SpinAgainstShare.
@@ -4237,9 +4249,11 @@ namespace PSXRacing
                     }
                     else wheelRunsAhead[i] = -Mathf.Sign(vLong) * Mathf.Min(ahead, rollSpeed);   // engine braking past the grip drags it slower, never backwards
                 }
+                if (Grid != GridPhase.Off) GridWheel(i, front, vLong);
 
                 float fLat = TireCurve(slip, C);
                 float latCap = Mathf.Sqrt(Mathf.Max(circle * circle - fLong * fLong, 0f));
+                if (Grid == GridPhase.Launch && GridDrives(front)) latCap *= gridSide;
                 fLat = Mathf.Clamp(fLat, -latCap, latCap);
                 // Only fade lateral force right at a standstill, to stop solver
                 // jitter. Fading it out to 2 m/s made the tires let go at parking
@@ -4329,6 +4343,7 @@ namespace PSXRacing
             // not re-tune it.
             if (weldedDiff) wheelspinRatio *= WeldedSpinGain;
             wheelSpin = Mathf.MoveTowards(wheelSpin, Mathf.Clamp01(wheelspinRatio), dt * 4f);
+            if (Grid != GridPhase.Off) GridAfter(frontCircleTotal);
         }
 
         static float AxleSpin(float demand, float cap) =>
@@ -4752,6 +4767,7 @@ namespace PSXRacing
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
             TeleportCount++;
+            ForgetGround(rotation);
 #if UNITY_EDITOR
             Teleported?.Invoke(this, transform.position, position);
 #endif

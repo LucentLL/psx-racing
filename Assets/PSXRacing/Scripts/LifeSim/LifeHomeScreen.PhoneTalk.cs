@@ -46,7 +46,11 @@ namespace PSXRacing.LifeSim
             // he put the phone down, slept, and came back to this page: that call is over
             if (talk != null && (talk.s != S || !talk.Live)) { TalkDrop(); phonePlace = ""; }
             var p = Places.ById(phonePlace);
-            if (p == null || !Places.IsKnown(S, p) || !p.HasPhone) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
+            if (p != null && p.kind == PlaceKind.Seller && (talk == null || talk.ad == null)) p = null;   // (his number is in the ad, not in the book)
+            // Asked on every page: it also puts today's name on the number of whoever stands next on the list. Somebody whose
+            // number goes with the deal, like the buyer of a car just sold, still says his last words.
+            bool known = p != null && Places.IsKnown(S, p);
+            if (p == null || !known && (talk == null || talk.place != p) || !p.HasPhone) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
             var rows = new List<TalkRow>();
             if (PhoneTalk.Has(p))
             {
@@ -58,13 +62,13 @@ namespace PSXRacing.LifeSim
                     rows.Add(new TalkRow { tag = a.tag, text = PhoneTalk.Words(talk, a), under = under, name = "talk_" + (rows.Count + 1), act = () => TalkChoose(answer) });
                 }
                 var node = PhoneTalk.Node(talk.node);
-                TalkPage(p, talk.Said, talk.Note, rows, talk.car, node.sheet ? talk.Case : null, talk.machine);
+                TalkPage(p, talk.Said, talk.Note, rows, talk.car ?? (talk.visit != null ? talk.visit.car : null), node.sheet ? talk.Case : null, talk.machine);
                 return;
             }
             talk = null;
             // Everybody else, in the same form: they open with what one would ask anyway, and the answers are things to do.
-            if (p.kind != PlaceKind.Junkyard) phoneHoldShelf = HoldNotPicking;
-            var opts = OtherOptions(p, out string said, out string note, out OwnedCar shown);
+            string note = null;
+            var opts = OtherOptions(p, out string said);
             if (!string.IsNullOrEmpty(phoneSaid)) { said = phoneSaid; if (said.StartsWith("\"", System.StringComparison.Ordinal)) note = null; }
             int endQuote = said.Length > 1 && said[0] == '"' ? said.IndexOf('"', 1) : -1;
             if (endQuote > 0 && endQuote < said.Length - 1) note = said.Substring(endQuote + 1).Trim();   // (the insurer's cover, said by nobody)
@@ -77,7 +81,7 @@ namespace PSXRacing.LifeSim
             if (paged)
                 rows.Add(new TalkRow { text = "MORE", under = (phoneOptPage + 1) + " OF " + pages, act = () => { phoneOptPage++; Rebuild(); }, name = "phoneopt_more" });
             bool tow = p.kind == PlaceKind.Tow || p.kind == PlaceKind.Insurer;
-            TalkPage(p, said, note, rows, tow && towStep > 0 ? S.FindCar(towCarId) : shown, null, false);
+            TalkPage(p, said, note, rows, tow && towStep > 0 ? S.FindCar(towCarId) : null, null, false);
         }
 
         /// <summary>A car that is away: UNAVAILABLE while they work on it; what it waits for once it waits for you.</summary>
@@ -98,106 +102,8 @@ namespace PSXRacing.LifeSim
             return new TalkRow { text = text, under = under, act = o.act, name = "phoneopt_" + (i + 1) };
         }
 
-        /// <summary>A line of the table for a place without nodes; {words} from the pairs given, then the usual ones.</summary>
-        string Line(Place p, OwnedCar car, string key, params string[] pairs)
-        {
-            string t = PhoneTexts.Get(p, key, S.day);
-            for (int i = 0; i + 1 < pairs.Length; i += 2) t = t.Replace("{" + pairs[i] + "}", pairs[i + 1]);
-            return PhoneTalk.Fill(new Talk { s = S, place = p, car = car }, t);
-        }
-
-        /// <summary>A cab to this place's counter and home again, as the cab company sells it.</summary>
-        void CabOption(List<PhoneOption> o, Place p, string page)
-        {
-            string no = HomeCalls.TaxiRefusal(S);
-            o.Add(new PhoneOption(Line(p, null, "other.cab"), no != null ? null : (UnityEngine.Events.UnityAction)(() => TalkCab(p, page)),
-                no != null ? no.ToUpperInvariant() : MenuKit.Money(HomeCalls.TaxiReturnFare) + " FARE  ·  ONE BLOCK"));
-        }
-
-        /// <summary>The numbers without nodes. Nothing is asked whose answer never changes (HOW DO I PAY? DO I NEED A SLOT?): it
-        /// is in the line they open with, or it is gone.</summary>
-        List<PhoneOption> OtherOptions(Place p, out string said, out string note, out OwnedCar car)
-        {
-            note = null;
-            car = null;
-            var o = new List<PhoneOption>();
-            switch (p.kind)
-            {
-                case PlaceKind.Junkyard:
-                {
-                    said = Line(p, null, "yard.which");
-                    if (YardHoldPicking) return YardHoldPickOptions();
-                    var held = Junkyard.Held(S);
-                    int n = S.junkyard != null ? S.junkyard.Count : 0;
-                    said = held != null ? Line(p, null, "yard.held", "held", YardHoldLine(held)) : Line(p, null, n > 0 ? "yard.hello" : "yard.empty", "parts", n.ToString());
-                    if (n > 0 && held == null)
-                    {
-                        var bits = new List<string>();
-                        for (int sh = 0; sh < Junkyard.ShelfNames.Length; sh++) { int k = Junkyard.OnShelf(S, (Junkyard.Shelf)sh).Count; if (k > 0) bits.Add(k + " in " + Junkyard.ShelfNames[sh].ToLowerInvariant().Replace(" \u2014 gone tomorrow", " (gone tomorrow)")); }
-                        note = Line(p, null, "yard.racks", "racks", string.Join(", ", bits.ToArray()));
-                    }
-                    YardHoldOptions(o);
-                    if (held != null && o.Count > 1) o.RemoveAt(0);   // (what they are holding is what they open with)
-                    if (!ShopTalk.AnswersNow(S, p)) { said = Line(p, null, "shop.closed"); note = null; o.Clear(); }
-                    CabOption(o, p, "junkyard");
-                    return o;
-                }
-                case PlaceKind.Paint:
-                {
-                    car = CarWhere.FirstAt(S, p);
-                    bool here = car != null;
-                    var job = here ? CarWhere.AwayJob(S, car) : null;
-                    var about = car ?? S.ActiveCar;
-                    said = !ShopTalk.AnswersNow(S, p) ? Line(p, about, "shop.closed")
-                         : job != null ? Line(p, car, "paint.working")
-                         : here ? Line(p, car, "paint.here") : Line(p, about, "paint.hello", "paint", MenuKit.Money(Paint.Cost(about)));
-                    if (job == null)
-                    {
-                        CabOption(o, p, "paint");
-                        var on = here ? car : S.ActiveCar;
-                        if (on != null && HomeCalls.TowRefusal(S, on, here ? "" : p.id) == null)
-                            o.Add(new PhoneOption(Line(p, on, here ? "ask.towhome" : "paint.truck"), () => TalkTruck(on, here ? "" : p.id), HomeCalls.TowName + "  ·  " + MenuKit.Money(HomeCalls.TowFee)));
-                    }
-                    return o;
-                }
-                case PlaceKind.Paper:
-                {
-                    int n = S.newspaper != null ? S.newspaper.Count : 0;
-                    said = Line(p, null, n > 0 ? "paper.hello" : "paper.empty", "cars", n == 1 ? "one car" : n + " cars");
-                    o.Add(new PhoneOption(Line(p, null, "paper.desk"), () => { buyTarget = null; PhoneDoor("market"); }));
-                    for (int i = 0; i < n && o.Count < PhoneTalk.MaxAnswers; i++)
-                    {
-                        var ad = S.newspaper[i];
-                        o.Add(new PhoneOption(Line(p, null, "paper.see", "ad", ad.displayName), () => { buyTarget = ad; phoneDoor = "market"; tab = "buy"; Rebuild(); }, MenuKit.Money(ad.price)));
-                    }
-                    return o;
-                }
-                case PlaceKind.Club:
-                {
-                    var c = p.club;
-                    var st = Clubs.StandingOf(S, c);
-                    bool member = Clubs.IsMember(S, c), asked = st != null && st.invited;
-                    said = Line(p, null, member ? "club.member" : asked ? "club.invited" : c.elite ? "club.elite" : "club.hello", "rank", Clubs.PlayerRank(S, c).ToString());
-                    note = Line(p, null, "club.when", "meet", PhoneTalk.SayWhen(c.MeetWhen), "race", PhoneTalk.SayWhen(c.RaceWhen), "where", PhoneTalk.Title(CarMeets.PlaceName).Replace("The ", "the "), "rule", char.ToUpperInvariant(c.rule[0]) + c.rule.Substring(1).ToLowerInvariant());
-                    if (!member && asked)
-                    {
-                        string no = Clubs.JoinRefusal(S, c);
-                        o.Add(new PhoneOption(Line(p, null, "club.yes"), no != null ? null : (UnityEngine.Events.UnityAction)(() =>
-                        {
-                            string line = Clubs.Join(S, c);
-                            LifeSimManager.Save();
-                            Rebuild();
-                            Toast(line);
-                        }), no != null ? no.ToUpperInvariant() : null));
-                    }
-                    o.Add(new PhoneOption(Line(p, null, "club.page"), () => { clubView = c.id; confirmLeaveClub = false; PhoneDoor("club"); }));
-                    return o;
-                }
-                default:
-                    said = PhoneGreeting(p);
-                    return PhoneOptions(p);
-            }
-        }
+        /// <summary>The two numbers without nodes, the truck and the cab: a list of cars, a list of places, and it is sent.</summary>
+        List<PhoneOption> OtherOptions(Place p, out string said) { said = PhoneGreeting(p); return PhoneOptions(p); }
 
         /// <summary>The truck's own number, with the car and the place already said: one press sends it.</summary>
         void TalkTruck(OwnedCar car, string dest)
@@ -229,7 +135,11 @@ namespace PSXRacing.LifeSim
             LifeSimManager.Save();
             string door = t.door;
             t.door = null;
-            if (door == "cab") { TalkCab(t.place, CarWhere.PageOf(t.place)); return; }
+            if (phonePlace != t.place.id) { phonePlace = t.place.id; phoneFrom = ""; }   // the paper gave him the seller's number; the insurer put him through
+            if (door == "market") { buyTarget = null; PhoneDoor("market"); return; }
+            if (door == "club") { clubView = t.place.club.id; confirmLeaveClub = false; PhoneDoor("club"); return; }
+            if (door == "seller") { var ad = t.ad; TalkDrop(); phonePlace = ""; DriveToSeller(ad); return; }
+            if (door == "cab") { TalkCab(t.place, t.place.kind == PlaceKind.Junkyard ? "junkyard" : CarWhere.PageOf(t.place)); return; }
             if (door != null && door.StartsWith("tow", System.StringComparison.Ordinal))
             {
                 TalkTruck(t.car, door == "tow:home" ? "" : t.place.id);
@@ -381,6 +291,10 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Insurer: return "shield";
                 case PlaceKind.Club: return "people";
                 case PlaceKind.Event: return "flag";
+                case PlaceKind.Boss: return "pizza";
+                case PlaceKind.Rival: return "flag";
+                case PlaceKind.Seller: return "car";
+                case PlaceKind.Buyer: return "cash";
                 default: return "rules";
             }
         }
@@ -657,12 +571,14 @@ namespace PSXRacing.LifeSim
             if (h < 60f) return;
             CdPanel("TalkStanding", x, y, w, h);
             float px = x + 14f, pw = w - 28f, ry = y - 8f, foot = y - h + 6f;
-            bool counts = p == null || Relations.HasStanding(p) && Relations.On;
-            CdName(p == null ? "THE TAPE" : counts ? "WHAT THEY KNOW ABOUT YOU" : "WHO THEY ARE", px, ry, pw);
+            var l = new List<string[]>();
+            bool facts = PhoneTalk.Facts(S, p, talk, out string title, l);
+            bool counts = facts || p == null || Relations.HasStanding(p) && Relations.On;
+            CdName(facts ? title : p == null ? "THE TAPE" : counts ? "WHAT THEY KNOW ABOUT YOU" : "WHO THEY ARE", px, ry, pw);
             ry -= 28f;
             if (!counts) { if (!string.IsNullOrEmpty(p.blurb)) CdPara(null, p.blurb, px, ry, pw, EvSilver, 20); return; }
-            var l = new List<string[]>();
-            if (p == null) l.Add(new[] { "MESSAGES", machineList.Count.ToString() });
+            if (facts) { }
+            else if (p == null) l.Add(new[] { "MESSAGES", machineList.Count.ToString() });
             else if (Relations.HasStanding(p) && Relations.On)
             {
                 var st = Relations.Find(S, p.id);
@@ -703,8 +619,31 @@ namespace PSXRacing.LifeSim
             int rank = ShopTalk.CardState(S, p, out string line, out _);
             if (rank > 0) { k.rank = rank; k.line = line; return k; }
             bool closed = !ShopTalk.AnswersNow(S, p);
+            string Day(int d) => LifeRules.WeekDayNames[LifeRules.WeekCol(d)];
             switch (p.kind)
             {
+                case PlaceKind.Boss:
+                {
+                    if (S.laidOff && S.callBackOffered) { k.rank = 88; k.line = "THERE'S AN OPENING, CALL HIM BACK"; return k; }
+                    if (S.laidOff) { k.line = "YOU'RE LAID OFF"; break; }
+                    if (WorkSchedule.MissesInWindow(S, S.day) > 0) { k.rank = 52; k.line = "ONE MORE MISS AND YOU'RE OUT"; return k; }
+                    k.line = WorkSchedule.NextShift(S, out int sd, out int ss) ? "NEXT SHIFT: " + (sd == S.day ? "TODAY" : Day(sd)) + ", " + LifeRules.SlotNames[ss] : "YOUR JOB";
+                    break;
+                }
+                case PlaceKind.Rival:
+                {
+                    var ch = S.blChallenge;
+                    if (Blacklist.AwaitingYourPick(S)) { k.rank = 82; k.line = ch.incoming && ch.LegsRun == 0 ? "CALLED YOU OUT, NAME THE ROAD" : "YOUR TURN TO NAME THE ROAD"; return k; }
+                    if (Blacklist.Opponent(S) != null) { k.rank = 62; k.line = "RACE " + ch.LegNumber + " OF " + Blacklist.SeriesRaces + ", RUN IT BY " + Day(ch.deadlineDay); return k; }
+                    k.line = Blacklist.CanChallengeUp(S) ? "#" + Blacklist.RankOf(S, p.name) + ", THE NAME TO BEAT" : "NOT TAKING YOUR CALLS";
+                    break;
+                }
+                case PlaceKind.Buyer:
+                {
+                    var o = PhoneTalk.BestOffer(S);
+                    k.rank = 78; k.line = MenuKit.Money(o.offerAmount) + " FOR YOUR " + LifeRules.ShortName(S.FindCar(o.carId));
+                    return k;
+                }
                 case PlaceKind.Junkyard:
                 {
                     var held = Junkyard.Held(S);
@@ -731,6 +670,8 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paper:
                 {
                     int n = S.newspaper != null ? S.newspaper.Count : 0;
+                    var kept = n > 0 ? S.newspaper.Find(x => x != null && x.heldUntil >= S.day) : null;
+                    if (kept != null) { k.rank = 54; k.line = "A CAR HELD FOR YOU UNTIL " + Day(kept.LastDay); return k; }
                     k.line = n == 0 ? "NO CARS THIS WEEK" : n + (n == 1 ? " CAR" : " CARS") + " FOR SALE";
                     break;
                 }
@@ -740,6 +681,9 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Club:
                 {
                     var st = Clubs.StandingOf(S, p.club);
+                    if (Clubs.IsMember(S, p.club))
+                        foreach (var o in Duty.StartingOn(S, S.day))
+                            if (o.club == p.club.id && Duty.Ord(o.day, o.slot) >= Duty.NowOrd(S) && Duty.RecordFor(S, o) == null) { k.rank = 56; k.line = (o.kind == Duty.KindMeet ? "MEET TODAY, " : "RACE TODAY, ") + LifeRules.SlotNames[o.slot]; return k; }
                     if (Clubs.IsMember(S, p.club)) k.line = "MEMBER, #" + Clubs.PlayerRank(S, p.club);
                     else if (st != null && st.invited) { k.rank = 55; k.line = "THEY WANT YOU IN"; return k; }
                     else k.line = p.club.elite ? "BY INVITATION" : "NOT A MEMBER";
@@ -755,7 +699,7 @@ namespace PSXRacing.LifeSim
         {
             float top = CdTop, W = ColW, L = ColL;
             var cards = new List<PhoneCard>();
-            foreach (var k in Places.Listed(S)) if (k.HasPhone) cards.Add(CardOf(k));
+            foreach (var k in Places.OnPhone(S)) cards.Add(CardOf(k));
             // what is waiting for an answer first; the rest as the phone book has them
             var order = new List<PhoneCard>(cards);
             order.Sort((a, b) => a.rank != b.rank ? b.rank.CompareTo(a.rank) : cards.FindIndex(c => c.place == a.place).CompareTo(cards.FindIndex(c => c.place == b.place)));

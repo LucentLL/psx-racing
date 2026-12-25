@@ -60,7 +60,7 @@ namespace PSXRacing.LifeSim
                 CdPill(b.transform, says, l + 18f + CdPillW(says), ty - 80f, !afford ? StNoneBg : up > 0 ? StGoodBg : StBadBg, 28f, cw - 36f);
             }
             y -= ch + 8f;
-            CdPara(null, "Also sold out in the world: the " + PSXRacing.OnFoot.StationBrand.Name + " at the pumps, STACK BURGER drive-thrus and SLICE HOUSE pizzerias around Charlotte and Emerald Isle.",
+            CdPara(null, "You can eat out, too: the " + PSXRacing.OnFoot.StationBrand.Name + " at the pumps, STACK BURGER drive-thrus and SLICE HOUSE pizzerias around Charlotte and Emerald Isle.",
                 x, Mathf.Max(y, CdFloor + Foot - 2f), w, MenuKit.Dim);
         }
 
@@ -97,6 +97,13 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>ALL MY CARS as cards (two or three across, every car on one screen); a press opens the car's page.</summary>
+        /// <summary>"ROOM FOR 2 MORE", "NO ROOM FOR MORE".</summary>
+        string RoomWords()
+        {
+            int free = Room.GarageSlots(S) - S.cars.Count;
+            return free > 0 ? "ROOM FOR " + free + " MORE" : "NO ROOM FOR MORE";
+        }
+
         void BuildGarageCards()
         {
             const float G = 10f;
@@ -106,7 +113,7 @@ namespace PSXRacing.LifeSim
                 () => { garageList = false; Rebuild(); }, 17, GoBg).gameObject.name = "Btn_GARAGE_STAGE";
             int here = 0, faults = 0;
             foreach (var c in S.cars) { if (CarWhere.Available(S, c)) here++; faults += KnownFaults(c); }
-            EvLine(S.cars.Count + (S.cars.Count == 1 ? " CAR" : " CARS") + ", " + here + " AT HOME  ·  ROOM FOR " + Mathf.Max(0, Room.GarageSlots(S) - S.cars.Count) + " MORE" +
+            EvLine(S.cars.Count + (S.cars.Count == 1 ? " CAR" : " CARS") + ", " + here + " AT HOME  ·  " + RoomWords() +
                    (faults > 0 ? "  ·  " + faults + (faults == 1 ? " KNOWN FAULT" : " KNOWN FAULTS") : ""), 22, ColL + bw + 18f, y, ColW - bw - dw - 40f, 40f, EvSilver);
             if (S.debugMode)
                 MenuKit.Button(body, "DEBUG — ADD ANY CAR", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColRight(ColR, 300f), y), new Vector2(300f, 40f),
@@ -141,7 +148,7 @@ namespace PSXRacing.LifeSim
                 }));
             var spec = CarCatalog.Get(car.specId);
             float l = -w * 0.5f, cy = -(h - 58f) * 0.5f;
-            EvRound(b.transform, "CarPaint", l + 14f, -(h - 30f) * 0.5f, 46f, 30f, PaintOf(spec, car), 7f);
+            CarSwatch(b.transform, "CarPaint", l + 14f, -(h - 30f) * 0.5f, 46f, 30f, PaintOf(spec, car), 7f);
             string word = away ? CarWhere.ReadyLabel(S, car).ToUpperInvariant() : no ?? (mine ? open != null ? "YOU DRIVE THIS" : "LAST DRIVEN" : null);
             float right = l + w - 14f, tx = l + 74f;
             float pw = 0f;
@@ -153,9 +160,10 @@ namespace PSXRacing.LifeSim
             float condW = Mathf.Ceil(EvTextW(cond, 20, true) * EvSq) + 8f;
             EvLine(cond, 20, right - condW, cy, condW, 30f, known > 0 ? MenuKit.Bad : worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad, TextAnchor.MiddleRight, true, b.transform);
             EvLine(car.displayName, 24, tx, cy, right - condW - 10f - tx, 30f, no != null ? EvSilver : Color.white, TextAnchor.MiddleLeft, true, b.transform);
+            string at = open != null ? CarWhere.Label(CarWhere.PlaceOf(S, car)) + "  ·  " : "", tank = "FUEL " + Mathf.RoundToInt(car.fuel) + "%",
+                   hp = spec != null ? CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " HP  ·  " : "", odo = open != null ? car.odoMiles.ToString("N0") + " MI  ·  " : "";
             string facts = away ? "AT " + CarWhere.ShopName(CarWhere.PlaceOf(S, car))
-                : (open != null ? CarWhere.Label(CarWhere.PlaceOf(S, car)) + "  ·  " : "") + (spec != null ? DrvSide(spec, car) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " HP  ·  " : "") +
-                  (open != null ? car.odoMiles.ToString("N0") + " MI  ·  " : "") + "FUEL " + Mathf.RoundToInt(car.fuel) + "%";
+                : EvFit(right - pw - tx, 20, false, at + (spec != null ? DrvSide(spec, car) + "  ·  " : "") + hp + odo + tank, at + hp + tank, at + tank, tank);
             EvLine(facts, 20, tx, cy - 32f, right - pw - tx, 26f, car.fuel <= DriveFuelPct && !away ? MenuKit.Bad : EvSilver, TextAnchor.MiddleLeft, false, b.transform);
         }
     }

@@ -187,9 +187,9 @@ namespace PSXRacing.LifeSim
             {
                 var st = StandPlace(s, car);
                 string where = st != null && VenueOfKind(st.kind) == venue ? st.name : ShopNameOf(venue);
-                return "done at " + where.ToLowerInvariant() + ", at the counter";
+                return "done at " + PhoneTalk.Sentence(where) + ", at the counter";
             }
-            if (!CarAt(s, car, here)) return "the car is not at " + here.name.ToLowerInvariant();
+            if (!CarAt(s, car, here)) return "the car is not at " + PhoneTalk.Sentence(here.name);
             return null;
         }
 
@@ -279,7 +279,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>
         /// When a block is, said the way somebody would say it: "TODAY · NIGHT",
-        /// "TOMORROW · MORNING", "THU 4 FEB · MORNING". The block is always
+        /// "TOMORROW · MORNING", "THU FEB 4 · MORNING". The block is always
         /// named, because "tomorrow" on its own is a third of a day vague and
         /// the whole game is played in thirds of a day.
         /// </summary>
@@ -291,15 +291,15 @@ namespace PSXRacing.LifeSim
             if (d <= 0) return "TODAY · " + block;
             if (d == 1) return "TOMORROW · " + block;
             var date = LifeRules.DateOf(day);
-            return LifeRules.DowNames[LifeRules.Dow(day)] + " " + date.Day + " " +
-                   LifeRules.MonthShort[date.Month - 1] + " · " + block;
+            return LifeRules.DowNames[LifeRules.Dow(day)] + " " + LifeRules.MonthShort[date.Month - 1] + " " +
+                   date.Day + " · " + block;
         }
 
         /// <summary>"READY TOMORROW · MORNING", or empty for a car at home.</summary>
         public static string ReadyLabel(LifeState s, OwnedCar car)
         {
             var job = AwayJob(s, car);
-            if (job == null) return WaitingAt(s, car) ? ShopTalk.WaitLabel(s, car) ?? "READY TO COLLECT" : "";   // v36
+            if (job == null) return WaitingAt(s, car) ? ShopTalk.WaitLabel(s, car) ?? "READY FOR PICKUP" : "";   // v36
             return "READY " + WhenLabel(s, job.readyDay, job.readySlot);
         }
 
@@ -324,9 +324,9 @@ namespace PSXRacing.LifeSim
         public static string RefuseWork(LifeState s, OwnedCar car, int venue, bool counter = true)
         {
             var job = AwayJob(s, car);
-            if (job != null && job.venue != venue) return "car is at " + ShopNameOf(job.venue).ToLowerInvariant();
+            if (job != null && job.venue != venue) return "car is at " + PhoneTalk.Sentence(ShopNameOf(job.venue));
             int st = StandVenue(s, car);
-            if (st > VenueDiy && st != venue) return "car is at " + WhereName(s, car).ToLowerInvariant();
+            if (st > VenueDiy && st != venue) return "car is at " + PhoneTalk.Sentence(WhereName(s, car));
             // v32: a shop's own work is ordered at its counter (house menu on).
             // counter = false: a shop-fitted UPGRADE, left as it was by the
             // owner (parts, upgrades and tools are still bought from the house).

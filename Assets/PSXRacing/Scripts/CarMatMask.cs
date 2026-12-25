@@ -37,6 +37,17 @@ namespace PSXRacing
             return t;
         }
 
+        /// <summary>(paint-1224) The finer mask a MIXED colour is drawn through (&lt;shell&gt;_paintmask.png, tools/carmodels/paintmask.py),
+        /// or null. Loaded when a car first wears a mix, never for a baked livery.</summary>
+        public static Texture2D PaintOnly(string shell)
+        {
+            if (string.IsNullOrEmpty(shell)) return null;
+            if (byShell.TryGetValue(shell + "/paint", out var t)) return t;
+            t = Resources.Load<Texture2D>(ResourceDir + shell + "_paintmask");
+            byShell[shell + "/paint"] = t;
+            return t;
+        }
+
         /// <summary>Put the shell's mask on its liveries and wheel material (or mark them as having none).</summary>
         public static void Apply(CarModelDef def)
         {

@@ -79,8 +79,7 @@ namespace PSXRacing.OnFoot
                                                             : CarModelLibrary.SpecGeometry.WidthOnly(widthMm));
             float sx = fit.sx;
 
-            var mat = def.SkinCount > 0
-                ? def.skinMaterials[Mathf.Clamp(skin, 0, def.SkinCount - 1)] : null;
+            var mat = PaintMix.MaterialFor(def, skin);   // a baked livery, or a mixed colour (paint-1224)
             var wheelMat = def.wheelMaterial != null ? def.wheelMaterial : mat;
             float centre = fit.P(def.colliderCenter).z;
             var slide = new Vector3(0f, 0f, -centre);
@@ -233,6 +232,7 @@ namespace PSXRacing.OnFoot
             tex.SetPixels32(new[] { new Color32(165, 38, 30, 255) });
             tex.Apply(false);
             standMaterial.mainTexture = tex;
+            PaintMix.Clear(standMaterial);
             PSXTexDecode.Stamp(standMaterial);
             return standMaterial;
         }

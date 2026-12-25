@@ -119,6 +119,7 @@ namespace PSXRacing.LifeSim
         /// then prints nothing rather than inventing one.</summary>
         public static string PaintName(CarModelDef def, int skin)
         {
+            if (PaintMix.IsMix(skin)) return PaintMix.NameOf(skin);   // paint-1224
             if (def == null || def.skinNames == null || skin < 0 || skin >= def.skinNames.Length) return null;
             string raw = def.skinNames[skin];
             if (string.IsNullOrEmpty(raw)) return null;
@@ -459,7 +460,7 @@ namespace PSXRacing.LifeSim
             }
             if (!string.IsNullOrEmpty(card.note))
             {
-                MenuKit.Para(parent, card.note, 16, anchor, new Vector2(x, y), out float h,
+                MenuKit.Para(parent, LifeHomeScreen.BreakAtDots(card.note, 16, w), 16, anchor, new Vector2(x, y), out float h,
                     TextAnchor.UpperLeft, card.noteColor, w);
                 y -= h + 6f;
             }

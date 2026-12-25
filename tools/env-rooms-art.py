@@ -136,8 +136,8 @@ def troffer():
     for k in range(1, 6): d.rectangle([x0, y0 + (y1 - y0) * k / 6 - 3 * Q, x1, y0 + (y1 - y0) * k / 6 + 3 * Q], fill=(126, 132, 124))
     im.filter(ImageFilter.GaussianBlur(3)).resize((W, H), Image.LANCZOS).save(os.path.join(OUT, "troffer.png"))
 
-def pegboard():
-    """a garage wall board with its tools drawn round, as people did"""
+def pegboard(name="pegboard", lent=False):
+    """a garage wall board with its tools drawn round, as people did; lent: one hammer is gone, its outline and the hooks are left"""
     W, H = 1024, 512; Q = 2
     im = Image.new("RGB", (W * Q, H * Q), (150, 116, 78)); d = ImageDraw.Draw(im)
     for y in range(8, H, 12):
@@ -150,7 +150,11 @@ def pegboard():
         d.ellipse([(x - 13) * Q, (52 + l) * Q, (x + 13) * Q, (78 + l) * Q], fill=steel); d.polygon([((x - 6) * Q, (66 + l) * Q), ((x + 6) * Q, (66 + l) * Q), ((x + 9) * Q, (82 + l) * Q), ((x - 9) * Q, (82 + l) * Q)], fill=(150, 116, 78))
     for i in range(6):                                       # screwdrivers
         x = 400 + i * 36; bar(x, 64, x, 110, 17, (red, yel, dark)[i % 3]); bar(x, 118, x, 190 + (i % 2) * 24, 6, steel)
-    for x in (660, 724):                                     # hammers
+    if lent:                                                 # (the felt pen went round it once)
+        x, c = 733, (74, 52, 34)
+        d.line([(q * Q, r * Q) for q, r in ((x - 38, 52), (x + 34, 52), (x + 34, 90), (x + 10, 90), (x + 10, 256), (x - 10, 256), (x - 10, 90), (x - 38, 90), (x - 38, 52))], fill=c, width=3 * Q, joint="curve")
+        for q in (x - 14, x + 14): bar(q, 92, q, 104, 4, (150, 152, 154)); bar(q, 104, q + 5, 108, 4, (150, 152, 154))
+    for x in ((660,) if lent else (660, 724)):               # hammers
         bar(x, 80, x, 250, 12, wood); d.rectangle([(x - 34) * Q, 56 * Q, (x + 30) * Q, 86 * Q], fill=dark)
     for x in (800, 868):                                     # pliers
         bar(x - 4, 130, x - 16, 240, 12, red); bar(x + 4, 130, x + 16, 240, 12, red); d.polygon([((x - 12) * Q, 130 * Q), ((x + 12) * Q, 130 * Q), (x * Q + 5 * Q, 70 * Q), (x * Q - 5 * Q, 70 * Q)], fill=steel)
@@ -158,9 +162,9 @@ def pegboard():
     bar(610, 300, 880, 300, 12, steel); d.rectangle([600 * Q, 282 * Q, 628 * Q, 336 * Q], fill=steel); d.rectangle([700 * Q, 286 * Q, 730 * Q, 330 * Q], fill=dark)                          # a clamp
     bar(620, 390, 850, 390, 15, dark); bar(870, 390, 930, 390, 20, red)                                                                                                                       # a torque bar
     d.rectangle([60 * Q, 420 * Q, 330 * Q, 462 * Q], fill=(196, 198, 200)); d.polygon([(60 * Q, 420 * Q), (330 * Q, 420 * Q), (330 * Q, 452 * Q), (60 * Q, 440 * Q)], fill=(176, 178, 180)); d.rectangle([320 * Q, 408 * Q, 380 * Q, 470 * Q], fill=wood)
-    im.resize((W, H), Image.LANCZOS).save(os.path.join(OUT, "pegboard.png"))
+    im.resize((W, H), Image.LANCZOS).save(os.path.join(OUT, name + ".png"))
 
-troffer(); pegboard()
+troffer(); pegboard(); pegboard("pegboard_home", True)
 wall_sign()
 poster("poster_trade", ["WE TAKE TRADES"], ["Bring the car and the title.", "Leave in another one the same day."], [(126, 182, 196), (246, 214, 142), (92, 132, 148), (62, 98, 104), (38, 66, 60)], 3)
 poster("poster_drive", ["DRIVE IT FIRST"], ["Test drives every day we are open.", "The salesman rides along."], [(238, 176, 124), (252, 230, 178), (176, 104, 98), (120, 70, 92), (66, 48, 82)], 8)
@@ -192,3 +196,111 @@ def painted_deck(src, name, keep=0.34, to=(168, 170, 166)):
     a = np.asarray(Image.open(p).convert("RGB"), np.float32); g = a.mean(axis=2, keepdims=True)
     Image.fromarray(np.clip(np.array(to, np.float32) + (g - g.mean()) * keep, 0, 236).astype(np.uint8)).save(os.path.join(OUT, name + ".png"))
 painted_deck("Ceiling_01/Ceiling_01_Diffuse.png", "deck_service")
+
+# ---- his garage at home: painted board, a six-panel door, a carton off the attic shelf ----
+def soft(a, s):
+    """a gaussian blur of plain numbers (Pillow blurs only bytes); it wraps round, which noise does not mind"""
+    import numpy as np
+    fy, fx = np.fft.fftfreq(a.shape[0])[:, None], np.fft.rfftfreq(a.shape[1])[None, :]
+    return np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (np.pi * s) ** 2 * (fy ** 2 + fx ** 2)), a.shape).astype(np.float32)
+def board_wall(name, w_m=8.4, h_m=2.75, seed=11):
+    """one wall of plasterboard, taped, rolled once and lived with: the seams a hand's breadth of shine, screws under the paint, a dirty foot"""
+    import numpy as np
+    W, H = 2048, 672; px = W / w_m; rng = np.random.default_rng(seed)
+    blur = soft
+    x = (np.arange(W) + .5) / px; y = h_m - (np.arange(H) + .5) / px   # metres from the left, from the floor
+    v = np.zeros((H, W), np.float32)
+    n = rng.normal(0, 1, (H, W)); v += blur(n, 1.2) * 6.0 + blur(n, 40) * 90 + blur(rng.normal(0, 1, (H, W)), 9) * 14
+    for sx in np.arange(1.22, w_m, 1.22): d = (x - sx) / 0.045; v += (2.6 * np.exp(-d ** 2) - 1.8 * np.exp(-((x - sx - 0.07) / 0.03) ** 2))[None, :]
+    d = (y - 1.22) / 0.05; v += (2.2 * np.exp(-d ** 2) - 1.4 * np.exp(-((y - 1.15) / 0.03) ** 2))[:, None]
+    dots = np.zeros((H, W), np.float32)
+    for sx in np.arange(0.2, w_m, 0.406):
+        for sy in np.arange(0.15, h_m, 0.3):
+            i, j = int((h_m - sy) * px), int(sx * px)
+            if 0 <= i < H and 0 <= j < W and rng.random() < 0.8: dots[i, j] = 1
+    v -= blur(dots, 2.2) * 34
+    foot = np.exp(-np.clip(y, 0, None) / 0.22)[:, None] * (0.6 + 0.8 * np.clip(blur(rng.normal(0, 1, (H, W)), 26) * 26 + .5, 0, 1.4)); v -= foot * 26
+    im = Image.new("L", (W, H), 0); dr = ImageDraw.Draw(im)
+    for _ in range(46):   # scuffs: what leaned here, what was carried past
+        cx, cy, l, a = rng.uniform(0, W), H - rng.gamma(2.2, 0.26) * px, rng.uniform(6, 70), rng.uniform(-0.5, 0.5)
+        dr.line([(cx, cy), (cx + l * math.cos(a), cy + l * math.sin(a))], fill=int(rng.uniform(40, 130)), width=int(rng.integers(1, 3)))
+    v -= np.asarray(im.filter(ImageFilter.GaussianBlur(1.0)), np.float32) * 0.16
+    im = Image.new("L", (W, H), 0); dr = ImageDraw.Draw(im)
+    for _ in range(34):   # at the foot: shoes, a broom, the corner of what stood here
+        cx, cy, l = rng.uniform(0, W), H - (0.12 + rng.gamma(1.6, 0.09)) * px, rng.uniform(5, 34); a = rng.normal(0, 0.35)
+        dr.line([(cx, cy), (cx + l * math.cos(a), cy + l * math.sin(a))], fill=int(rng.uniform(70, 210)), width=int(rng.integers(2, 5)))
+    for cx, cy, l in ((2.35, 0.47, 0.62), (2.55, 0.53, 0.34), (6.9, 0.44, 0.5)):   # where a bumper touched
+        for k in range(5): q = rng.uniform(-0.05, 0.05); dr.line([((cx + q) * px, H - (cy + k * 0.012) * px), ((cx + l + q) * px, H - (cy + k * 0.012 + rng.normal(0, 0.008)) * px)], fill=int(rng.uniform(50, 150)), width=2)
+    v -= np.asarray(im.filter(ImageFilter.GaussianBlur(1.3)), np.float32) * 0.30
+    for _ in range(3):    # a hole filled and never painted over
+        cx, cy = rng.uniform(1, w_m - 1), rng.uniform(1.0, 2.0); r = np.hypot(x[None, :] - cx, (y[:, None] - cy) * 1.3); v += 5 * np.clip((0.055 - r) / 0.02, 0, 1)
+    a = np.array([203, 197, 183], np.float32) + v[..., None] * np.array([1.0, 1.0, 1.06], np.float32)
+    Image.fromarray(np.clip(a, 0, 238).astype(np.uint8)).save(os.path.join(OUT, name + ".png"))
+def panel_door(name):
+    import numpy as np
+    W, H = 432, 1024; a = np.full((H, W), 208, np.float32); m = W / 0.86
+    cols = [(0.11, 0.40), (0.46, 0.75)]; rows = [(0.13, 0.36), (0.46, 1.12), (1.24, 1.80)]
+    X, Y = np.meshgrid((np.arange(W) + .5) / m, (np.arange(H) + .5) / H * 2.03)
+    for x0, x1 in cols:
+        for y0, y1 in rows:
+            for k, (b, s) in enumerate([(0.0, 1), (0.045, -1)]):   # the moulding in, the field out again: lit from above
+                l, r, t, f = X - x0 - b, x1 - b - X, Y - y0 - b, y1 - b - Y; d = np.minimum(np.minimum(l, r), np.minimum(t, f)); on = (d > 0) & (d < 0.018)
+                a += np.where(on, s * np.where(d == t, -34, np.where(d == f, 22, np.where(d == l, -14, 8))), 0)
+    rng = np.random.default_rng(4); n = soft(rng.normal(0, 1, (H, W)), 14)
+    a += n * 60 - 30 * np.exp(-((X - 0.79) ** 2 + (Y - 1.03) ** 2) / 0.012) * (0.5 + n * 6)   # hands, round the knob
+    c = np.clip(a, 0, 240)[..., None] * np.array([1.0, 0.985, 0.94], np.float32)
+    im = Image.fromarray(np.clip(c, 0, 240).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8)); im.save(os.path.join(OUT, name + ".png"))
+def carton(name, word):
+    import numpy as np
+    W, H = 512, 384; rng = np.random.default_rng(9); n = rng.normal(0, 1, (H, W)).astype(np.float32)
+    g = soft(n, 20) * 120 + n * 2.0 + 3.0 * np.sin(np.arange(W) / 512 * 2 * np.pi * 64)[None, :]
+    im = Image.fromarray(np.clip(np.array([164, 122, 78], np.float32) + g[..., None], 0, 235).astype(np.uint8)); d = ImageDraw.Draw(im, "RGBA")
+    d.rectangle([0, 0, W, 44], fill=(196, 166, 116, 120)); d.line([(0, 45), (W, 45)], fill=(110, 78, 46, 170), width=2)
+    f = font("comicbd.ttf" if os.path.exists(os.path.join(F, "comicbd.ttf")) else "arialbd.ttf", 104)
+    t = Image.new("RGBA", (W, H), (0, 0, 0, 0)); mid(ImageDraw.Draw(t), (W // 2, 214), word, f, (28, 26, 30, 225)); t = t.rotate(4, Image.BICUBIC, center=(W // 2, 214)).filter(ImageFilter.GaussianBlur(0.9))
+    im.paste(t, (0, 0), t); im.save(os.path.join(OUT, name + ".png"))
+board_wall("wall_home"); panel_door("door_home"); carton("carton_xmas", "XMAS")
+def yard(name):
+    """What his garage window looks out on: his fence, the neighbour's house behind it, pines. Nothing in it knows the season (no bare crown,
+    no green lawn). Drawn as it stands from where the camera is, 11.9 m in front of the card, eye 1.28 m up; a little out of focus.
+    <name>.png by day, <name>_lit.png what burns at night: one window upstairs across the way."""
+    import numpy as np
+    W, H, PPM, X0, Y1 = 1024, 696, 204.8, -7.4, 3.65; K = 3; rng = np.random.default_rng(12)
+    def at(x, h, L): k = 11.91 / L; return ((3.37 + (x - 3.37) * k - X0) * PPM * K, (Y1 - (1.28 + (h - 1.28) * k)) * PPM * K)
+    y = np.linspace(0, 1, H * K)[:, None]; top, low = np.array([176, 196, 222], np.float32), np.array([226, 231, 234], np.float32)
+    sky = np.repeat((top + (low - top) * np.clip(y * 1.5, 0, 1))[:, None, :], W * K, 1)
+    im = Image.fromarray(sky.astype(np.uint8)); d = ImageDraw.Draw(im)
+    for row, (L, col) in enumerate((((170, (112, 124, 116)), (125, (70, 84, 66))))):          # pines: a trunk, a ragged crown of tufts
+        for x in np.arange(-190, 40, 3.4 if row else 4.2):
+            x = x + rng.uniform(-1.6, 1.6); h = rng.uniform(13, 21); w = rng.uniform(1.8, 2.8)
+            d.line([at(x, 0, L), at(x, h, L)], fill=tuple(int(c * 0.8) for c in col), width=max(2, int(0.35 * 11.91 / L * PPM * K)))
+            limbs = [(rng.uniform(0.40, 0.98), rng.uniform(-1, 1)) for _ in range(17)]
+            for t, s in limbs: reach = w * (1.18 - t) * 1.7 * s; d.line([at(x, h * t - 0.3, L), at(x + reach, h * t + 0.25, L)], fill=tuple(int(c * 0.72) for c in col), width=max(1, int(0.10 * 11.91 / L * PPM * K)))
+            for t, s in sorted(limbs):                                                             # needles in loose bunches along each limb, lit from above
+                for _ in range(26):
+                    reach = w * (1.18 - t) * 1.7 * s * rng.uniform(0.25, 1.1); up = rng.normal(0.1, 0.33); cx, cy = at(x + reach + rng.normal(0, 0.25), h * t + up, L); r = rng.uniform(0.12, 0.34) * 11.91 / L * PPM * K
+                    g = rng.uniform(0.82, 1.08) + 0.22 * up; d.ellipse([cx - r * 1.5, cy - r, cx + r * 1.5, cy + r], fill=tuple(int(np.clip(v * g, 0, 255)) for v in col))
+    L = 60.0; a, b = -39.6, -28.1                                                              # the house: gable toward us, clapboards, two windows upstairs
+    d.polygon([at(a, 0, L), at(a, 5.6, L), at((a + b) / 2, 8.3, L), at(b, 5.6, L), at(b, 0, L)], fill=(132, 143, 146))
+    for i in range(46):
+        h = i * 0.18
+        if h > 5.6: k = (h - 5.6) / 2.7 * (b - a) / 2; p, q = at(a + k, h, L), at(b - k, h, L)
+        else: p, q = at(a, h, L), at(b, h, L)
+        d.line([p, q], fill=(113, 123, 127), width=K)
+    o = 0.45; m = (a + b) / 2
+    for s, e in ((a - o, m), (b + o, m)): d.line([at(s, 5.6 - o * 0.5, L), at(e, 8.45, L)], fill=(222, 221, 214), width=int(0.24 * 11.91 / L * PPM * K)); d.line([at(s, 5.85 - o * 0.5, L), at(e, 8.72, L)], fill=(74, 72, 72), width=int(0.30 * 11.91 / L * PPM * K))
+    wins = [(a + 3.1, 4.7), (b - 3.1, 4.7)]
+    for x, h in wins:
+        d.rectangle([*at(x - 0.68, h + 1.55, L), *at(x + 0.68, h - 0.12, L)], fill=(224, 223, 216)); d.rectangle([*at(x - 0.52, h + 1.40, L), *at(x + 0.52, h, L)], fill=(58, 66, 76))
+        d.line([at(x - 0.52, h + 0.7, L), at(x + 0.52, h + 0.7, L)], fill=(214, 213, 206), width=2 * K)
+    d.rectangle([0, at(0, 0.9, 24.0)[1], W * K, H * K], fill=(128, 118, 90))                          # his lawn, asleep: only a low camera sees it
+    L = 20.0; x = -26.0                                                                        # his fence: grey boards, no two alike
+    while x < 6:
+        c = rng.uniform(0.86, 1.1); h = 1.82 + rng.uniform(-0.015, 0.015); d.rectangle([*at(x, h, L), *at(x + 0.137, 0, L)], fill=tuple(int(v * c) for v in (122, 112, 99))); d.line([at(x + 0.141, h, L), at(x + 0.141, 0, L)], fill=(62, 56, 50), width=K); x += 0.145
+    out = im.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(2.6)); out.save(os.path.join(OUT, name + ".png"))
+    im = Image.new("RGB", (W * K, H * K), (0, 0, 0)); d = ImageDraw.Draw(im); x, h = wins[0]; L = 60.0
+    d.rectangle([*at(x - 0.52, h + 1.40, L), *at(x + 0.52, h, L)], fill=(250, 186, 104)); d.rectangle([*at(x - 0.52, h + 1.40, L), *at(x - 0.26, h, L)], fill=(196, 126, 62)); d.rectangle([*at(x + 0.26, h + 1.40, L), *at(x + 0.52, h, L)], fill=(196, 126, 62))
+    d.line([at(x - 0.52, h + 0.7, L), at(x + 0.52, h + 0.7, L)], fill=(70, 45, 22), width=2 * K)
+    im = im.resize((W, H), Image.LANCZOS); g = np.asarray(im.filter(ImageFilter.GaussianBlur(2.6)), np.float32) + 0.35 * np.asarray(im.filter(ImageFilter.GaussianBlur(16)), np.float32)
+    Image.fromarray(np.clip(g, 0, 255).astype(np.uint8)).save(os.path.join(OUT, name + "_lit.png"))
+yard("yard_home")

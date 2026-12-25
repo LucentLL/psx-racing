@@ -1,3 +1,14 @@
+# UPTOWN 12-24 (`uptown-1224`, for PC143): Codex's Uptown pass - towers, the walls round them, uneven street light
+- Art and look by Codex (package `Environment_HD/Candidates/Uptown_Drive_R2`, read only). Twenty-two wall materials in arrays; nine towers have their own design, about every building of 5 m and more within 1.25 km of (-2400, 4650) wears the district's.
+- **Live**: LAB row `uptownr2` (UPTOWN LOOK, `PSX_UPTOWNR2`, default ON): `_UptownOn` 0 off / 1 Enhanced / 2 HD in PSX/Lit (walls, windows, lobbies, ribs), `_UptownLamps` in PSXLampSplat. Classic, a phone and a project without the arrays: 0, the old walls.
+- **Baked**: `PSX_CITY_UPTOWNR2` (default ON; 0 = the tiles of before). NEEDS A CITY BAKE. In UV1 of a facade wall: w + row x 4096 (towers 1..9, 10 = a neighbour), z + row x 128 for a neighbour, z -4096 a lobby pane, z under -8000 a rib. Every channel in the tile file is Float32, so nothing is rounded; no new format.
+- Ribs and slab edges (`CityMeshes.UptownTrim.cs`): near tiles only; the vertex shader draws a bar in as it falls under 1.3 pixels, gone at half a pixel, so nothing pops at the hand-over to the far copy.
+- Blank stone street walls of Uptown (`CityMeshes.UptownBase.cs`, was `GfBlank`'s one flat sheet, black at night): plinth, piers, windows or louvres or panels, service doors, bronze wall lamps (`LampWall`). Halls, civic buildings and the photographed places stay closed walls; churches stay as they were.
+- **The walls tuned** (`tools/uptown_kit_tune.py`, into the kit `D:\Claude Code\uptownkit_tuned`, never into the art package): the brick columns in the hue and course contrast of the old brick, columns 3 and 15 with dark frames and deeper windows. No cost at run time.
+- **Staging before a PC build**: `tools\uptown-kit.ps1 -Kit "D:\Claude Code\uptownkit_tuned" -Dest <project>` (Codex's own: `D:\Claude Code\uptownkit`, 370 MB of text assets, about 180 MB in the build). `-Remove` before an Android or web build: `Editor/UptownKitGuard.cs` stops one with the kit in.
+- PSX/Lit, PSXShadowCaster and PSXLampSplat changed: the next player build compiles PSX/Lit again (about 18 min). No new keyword.
+- Check: `CityRefSpots.RunUptown1224` (pictures old / off / new, tiles baked and read back, price).
+
 # SETTINGS PAGES 12-24 (`selftest-1224`, for PC142): VISUALS and LAB turn by page, nothing scrolls (owner 12-13, 12-14)
 - A tab that fits is one screen as before; a longer one is cut into pages of one theme (`SettingsPaging.Cut`), the pager's row stands in the last row's place. Title, tabs, help line, key hint and BACK are the same on every page.
 - Rows a screen holds: 7 on a phone (560 units), 10 on a monitor (720); the menu is only as tall as its longest tab wants. LAB > WORLD: page titles by theme from `LabThemes.cs`. A NEW LAB ROW NEEDS NO ENTRY THERE: it goes with the row registered before it.

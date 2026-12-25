@@ -174,7 +174,8 @@ namespace PSXRacing
             var best = new GridPlan { ahead = 0f, row = GridRowM, blocked = int.MaxValue };
             var tr = CityWorld.TrimsFor(map); if (tr != null && tr.control != null) tr = tr.control;
             float most = route.loop ? 5f : 24f;
-            foreach (float row in new[] { GridRowM, 6f, 5.6f })
+            // the wider rows of a live grid first (LaunchRows), where they find room
+            foreach (float row in LaunchRows.Wide && cars > 2 ? new[] { LaunchRows.RowM, GridRowM, 6f, 5.6f } : new[] { GridRowM, 6f, 5.6f })
                 for (float ahead = 0f; ahead <= most; ahead += 1f)
                 {
                     var p = new GridPlan { ahead = ahead, row = row };

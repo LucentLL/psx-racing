@@ -5,13 +5,14 @@ param(
     [string]$Project = "C:\Users\mcgee\PSXPerf",     # a Unity sandbox: its csproj files name the references
     [string]$Out = "",
     [string]$Editor = "C:\Program Files\Unity\Hub\Editor\6000.5.5f1\Editor",
+    [string]$Priority = "BelowNormal",               # Idle while the owner plays
     [switch]$Force
 )
 $ErrorActionPreference = "Stop"
 # (the machine is shared: the compiler runs below normal priority - a child takes it from this shell - and on 6 cores at most)
 $me = [Diagnostics.Process]::GetCurrentProcess(); $myPri = $me.PriorityClass; $myCount = $env:DOTNET_PROCESSOR_COUNT
 try {
-$me.PriorityClass = "BelowNormal"; if (-not $myCount) { $env:DOTNET_PROCESSOR_COUNT = "6" }
+$me.PriorityClass = $Priority; if (-not $myCount) { $env:DOTNET_PROCESSOR_COUNT = "6" }
 $D = Join-Path $Editor "Data"
 $dotnet = Join-Path $D "DotNetSdk\dotnet.exe"
 $csc = (Get-ChildItem (Join-Path $D "DotNetSdk\sdk") -Recurse -Filter csc.dll | Where-Object { $_.FullName -like "*Roslyn\bincore*" } | Select-Object -First 1).FullName

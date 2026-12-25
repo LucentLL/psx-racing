@@ -7,6 +7,7 @@ namespace UnityEngine
 {
     public sealed class Mesh : Object
     {
+        public struct MeshDataArray { }   // (a field of the game has this type: without it Assembly.GetTypes throws, and the heights file cannot be written)
         Vector3[] v = new Vector3[0], n = new Vector3[0]; Vector4[] tg = new Vector4[0]; readonly Vector4[][] uvs = new Vector4[8][]; Vector2[] uv0; readonly int[] uvDim = new int[8];
         Color32[] c32; Color[] cf; int[][] sub = { new int[0] }; MeshTopology[] topo = { MeshTopology.Triangles }; Bounds box;
         public IndexFormat indexFormat { get; set; }

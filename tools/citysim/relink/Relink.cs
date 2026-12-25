@@ -48,6 +48,8 @@ static class Relink
                 if (mr is MethodReference q && !Has(types, td, q)) missing[Path.GetFileName(f) + "\t" + q.FullName] = "";
                 else if (mr is FieldReference fr && !td.Fields.Any(x => x.Name == fr.Name)) missing[Path.GetFileName(f) + "\tFIELD " + fr.FullName] = "";
             }
+            // (UnityEngine.UI is not relinked: a raycaster's camera is another type there, so the class would not load and Assembly.GetTypes would throw; abstract, it loads, and no tool makes one)
+            foreach (var t in mod.GetTypes()) if (t.BaseType != null && t.BaseType.FullName.StartsWith("UnityEngine.EventSystems.") && t.BaseType.Name.EndsWith("Raycaster")) t.IsAbstract = true;
             foreach (var s in stubs)
             {
                 int k = s.LastIndexOf("::", StringComparison.Ordinal); var t = mod.GetType(s.Substring(0, k)); if (t == null) continue;

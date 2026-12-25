@@ -253,7 +253,7 @@ namespace PSXRacing.City
                 if (pc.yard && !(Ground3On && surveyMapFor != null && !G3YardAt(surveyMapFor, pc.index, p))) kind = pc.kind;
             }
             if (kind == 0 || (!Ground3On && SurveyGroundAt(surveyMapFor, p))) return false;
-            return G2YardRule[kind] == 1 || CityCanopy.Fraction(p.x, p.y) < G2CanopyThr;
+            return G2YardRule[kind] == 1 || G4Canopy(p.x, p.y) < G2CanopyThr;
         }
 
         /// <summary>Does the cell (world box) meet a yard parcel of the window?</summary>
@@ -279,7 +279,7 @@ namespace PSXRacing.City
             if (!Ground2On) return false;
             // a yard
             int yk = ParcelYardKindAt(map, p);
-            if (yk != 0 && (G2YardRule[yk] == 1 || CityCanopy.Fraction(p.x, p.y) < G2CanopyThr)) return true;
+            if (yk != 0 && (G2YardRule[yk] == 1 || G4Canopy(p.x, p.y) < G2CanopyThr)) return true;
             // an apron (to its wall, measured to every edge, the footprint inside too) - 0.5 m generous
             int tx = Mathf.FloorToInt(p.x / TileSize), tz = Mathf.FloorToInt(p.y / TileSize);
             for (int dx = -1; dx <= 1; dx++)

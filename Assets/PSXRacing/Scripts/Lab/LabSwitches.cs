@@ -106,6 +106,7 @@ namespace PSXRacing
         // =====================================================================
         //  THE ROWS. One Register call per decision; a row is retired by deleting its line.
         // =====================================================================
+        static bool uptownOff;
         static void RegisterAll()
         {
             all.Clear();
@@ -241,7 +242,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "carrooms", group = LabGroup.Cars, name = "CARS IN ROOMS", when = LabWhen.Now, pcOnly = true,
-                look = "Go to CRESTLINE MOTORS, or put your car in the shop: it stands in the showroom or in DELMAR AUTO, lit by the hour and the weather. OLD: the black stage.",
+                look = "Open MY CARS: your car stands in your garage at home, lit by the hour and the weather. At CRESTLINE MOTORS and in the shop it stands there. OLD: the black stage.",
                 env = new[] { "PSX_ROOMS" }, members = new[] { "EnvRoom.On" },
                 builtValue = () => EnvRoom.InBuild ? null : "NOT IN THIS BUILD",
             });
@@ -271,6 +272,25 @@ namespace PSXRacing
                 id = "propview", group = LabGroup.World, name = "PARKED CARS: FEWER DRAWS", when = LabWhen.Now,
                 look = "Charlotte's parking lots, porches, signs and steeples must look the same, in the paint and in the mirrors too; the game no longer draws the ones behind you.",
                 env = new[] { "PSX_PROPVIEW" }, members = new[] { "City.CityPropKit.PerView" }, def = () => false,
+            });
+            // perf3-1225 (owner 12-24: "Charlotte FPS bogged occasionally", "it ran very poorly"): the long frames, written down and cured
+            Register(new LabRow
+            {
+                id = "longframes", group = LabGroup.World, name = "WRITE LONG FRAMES DOWN", when = LabWhen.Now, option = true,
+                look = "Nothing to see. The game notes each stutter in its log: when, where on the map, how long, and what it was doing.",
+                env = new[] { "PSX_LONGFRAMES" }, members = new[] { "LongFrames.On" }, def = () => false, apply = () => LongFrames.Apply(),
+            });
+            Register(new LabRow
+            {
+                id = "mapworker", group = LabGroup.World, name = "MINIMAP: SMOOTHER FRAMES", when = LabWhen.Now,
+                look = "Charlotte's round map must look and turn the same, at speed and in sharp bends; the game no longer waits for its streets to be drawn.",
+                env = new[] { "PSX_MAPWORKER" }, members = new[] { "HudMinimap.Worker" }, def = () => false,
+            });
+            Register(new LabRow
+            {
+                id = "framepace", group = LabGroup.World, name = "CHARLOTTE: ONE JOB A FRAME", when = LabWhen.Now,
+                look = "Drive fast into Uptown: fewer stutters as new blocks come in. The skyline, the far buildings and the red roof lights must look the same.",
+                env = new[] { "PSX_FRAMEPACE" }, members = new[] { "CityFramePace.On" }, def = () => false,
             });
             // srpbatch-1221: where a tree list begins stands in its draw command, no property block a draw (MeshForest.BaseFromArgs)
             Register(new LabRow
@@ -633,6 +653,42 @@ namespace PSXRacing
                 look = "A race in Charlotte: how long BUILDING THE COURSE takes on the loading screen. Several pieces of the course are made at once on more processor cores. OLD: one piece after another.",
                 env = new[] { "PSX_RACECOOK" }, members = new[] { "RaceStart.CookOnWorkers" },
             });
+            // perf3-1225: what the frame of a tile coming in does not have to do (Scripts/CityStandUp.cs); the picture is the same either way
+            Register(new LabRow
+            {
+                id = "cookonce", group = LabGroup.World, name = "CHARLOTTE: SMOOTHER TILES", when = LabWhen.Now, pcOnly = true,
+                def = () => CityStandUp.CookOnceStandard,
+                look = "Nothing to see but the frame rate: driving through Charlotte, fewer short bogs as new blocks come in ahead. Counts for the blocks that come in from now on. OLD: each block prepares its buildings' shape twice.",
+                env = new[] { "PSX_COOKONCE" }, members = new[] { "CityStandUp.CookOnce" },
+            });
+            Register(new LabRow
+            {
+                id = "roofreadonce", group = LabGroup.World, name = "UPTOWN: SMOOTHER TOWERS", when = LabWhen.Now, pcOnly = true,
+                def = () => CityStandUp.ReadOnceStandard,
+                look = "Nothing to see but the frame rate: driving into Uptown, fewer short bogs as the towers come in. The red lights on the roofs stay where they are. OLD: each tower looks through the whole block for its lights.",
+                env = new[] { "PSX_ROOFREADONCE" }, members = new[] { "CityStandUp.ReadOnce" },
+            });
+            Register(new LabRow
+            {
+                id = "smallsteps", group = LabGroup.World, name = "CHARLOTTE: SMALLER STEPS", when = LabWhen.Now, pcOnly = true,
+                def = () => CityStandUp.SmallStepsStandard,
+                look = "Nothing to see but the frame rate: driving through Charlotte, a new block ahead is put together over a few frames instead of one, and the far buildings wait while it is. OLD: all of it in the same frame.",
+                env = new[] { "PSX_SMALLSTEPS" }, members = new[] { "CityStandUp.SmallSteps" },
+            });
+            Register(new LabRow
+            {
+                id = "farroom", group = LabGroup.World, name = "CHARLOTTE: FAR CITY READY", when = LabWhen.NextLoad, pcOnly = true,
+                def = () => CityStandUp.FarRoomStandard,
+                look = "Nothing to see but the frame rate: the memory for the far buildings is set aside on the loading screen. OLD: it is made larger during the drive, a short bog each time.",
+                env = new[] { "PSX_FARROOM" }, members = new[] { "CityStandUp.FarRoom" },
+            });
+            Register(new LabRow
+            {
+                id = "farstream", group = LabGroup.World, name = "CHARLOTTE: FAR CITY IN PARTS", when = LabWhen.NextLoad, pcOnly = true,
+                def = () => CityStandUp.FarStreamStandard,
+                look = "Drive fast through Uptown and feel for short bogs about every two seconds. NEW: the far buildings reach the graphics card a part each frame. OLD: all of them in one frame.",
+                env = new[] { "PSX_FARSTREAM" }, members = new[] { "CityStandUp.FarStream" },
+            });
             Register(new LabRow
             {
                 id = "fall2", group = LabGroup.World, name = "FALL COLORS 2", when = LabWhen.BuiltIn,
@@ -689,6 +745,24 @@ namespace PSXRacing
                 def = () => FoliageLook.Default,
                 look = "Mountain stages, spring to fall: every tree takes the same sun and shade (no neon tree beside a dull one), October colors muted gold, russet, burgundy and some green, the same near, far and on the mountains, and the far mountains stand full of trees to the skyline. OLD: each pack its own brightness, the mountains smooth.",
                 env = new[] { "PSX_FOLIAGELOOK" }, members = new[] { "FoliageLook.On" },
+            });
+            // street5-1225 (Codex's Charlotte_Street_R5): the shared walls and roofs of Charlotte's buildings (TextureHD.BuildingsHD)
+            Register(new LabRow
+            {
+                id = "bldgmat", group = LabGroup.World, name = "BUILDINGS: NEW MATERIALS", when = LabWhen.Now, pcOnly = true,
+                def = () => TextureHD.BuildingsHDDefault,
+                look = "Charlotte. Brick apartments and shops: real brick courses, light window frames and sills, ground floors of cut stone. Houses: a small change, best seen within 60 feet - a shadow line under every board, single tabs in the roof shingles, curtains behind the glass. The tan brick offices stay as they are. OLD: the walls and roofs of before. Look at North Davidson Street and East 7th Street.",
+                env = new[] { "PSX_BLDGMAT" }, members = new[] { "TextureHD.BuildingsHD" },
+                builtValue = () => TextureHD.BuildingsBuilt,
+            });
+            // relief 12-25 (HDRelief.cs): the HD normal maps' frame, mirrored since the HD tier was made
+            Register(new LabRow
+            {
+                id = "hdrelief", group = LabGroup.World, name = "SURFACE RELIEF THE RIGHT WAY ROUND", when = LabWhen.Now, pcOnly = true,
+                def = () => HDRelief.Default,
+                look = "Everywhere, best under a low sun: stones stand out of the road and joints lie in the wall, lit from the side the sun is on. OLD: the other way round, stones like pits and joints like ridges."
+                     + (HDRelief.Default ? "" : " Oaks, poplars, willows and the old brick houses are only half right until this is the default."),
+                env = new[] { "PSX_HDRELIEF" }, members = new[] { "HDRelief.On" },
             });
             // eyes 12-21 (owner PC128 slides 2 and 13): the city's HD asphalt on every other road (TextureHD.TrackRoads)
             Register(new LabRow
@@ -1323,6 +1397,10 @@ namespace PSXRacing
                 look = "Parking decks from the street: floors, columns, tube lights and parked cars behind the openings. OLD: a dark band.",
                 env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
             });
+            // uptown-1224 (Codex's Uptown pass): materials, windows, ribs and lamps live; the blank ground floors' new base is in the tiles
+            // (PC143, the coordinator 12-25 10:20: OFF until its cost is measured. Said here and not in UptownFacades.cs, whose own default is ON:
+            // one changed letter in Scripts/City makes every baked tile stale. ON again = this commit taken back)
+            if (!uptownOff) { uptownOff = true; if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(City.UptownFacades.Env))) City.UptownFacades.Look = false; }
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
             {
@@ -1356,7 +1434,7 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "platedots", group = LabGroup.Cars, name = "NUMBER PLATE: NO STATIC", when = LabWhen.Now, pcOnly = true,
+                id = "platedots", group = LabGroup.Cars, name = "LICENSE PLATE: NO STATIC", when = LabWhen.Now, pcOnly = true,
                 look = "Any car from behind: the plate is white and clean. OLD: black dots on it, and less than half as light.",
                 env = new[] { "PSX_PLATEDOTS" }, members = new[] { "CarDots.Plate" },
             });
@@ -1366,6 +1444,14 @@ namespace PSXRacing
                 def = () => false,
                 look = "The road and the curb close to the car: smooth shade. OLD: fine black dots in it, plainest at dusk and on crosswalk paint.",
                 env = new[] { "PSX_AOSMOOTH" }, members = new[] { "PerfSwitches.AOSmooth" },
+            });
+            // dots-1225: the cause of the dots in shade (PerfSwitches.AOTrue, AOVariantKeep.cs)
+            Register(new LabRow
+            {
+                id = "aotrue", group = LabGroup.World, name = "SHADE WITHOUT DOTS", when = LabWhen.Now, pcOnly = true,
+                def = () => PerfSwitches.AOTrueDefault,
+                look = "Any car, the road and walls close by, in shade: no black dots anywhere, soft dark only in corners and under things. OLD: fine dots, and everything close to the camera darker than it should be.",
+                env = new[] { "PSX_AOTRUE" }, members = new[] { "PerfSwitches.AOTrue" },
             });
             Register(new LabRow
             {
@@ -1389,6 +1475,13 @@ namespace PSXRacing
                 env = new[] { "PSX_DMG_SIDES" }, members = new[] { "DamageSides.On" },
                 apply = DamageSides.PushGlobal,
             });
+            // DAMAGE-1224 (owner, 12-24: damage "including getting crushed"): a prototype on two bodies, default OFF
+            Register(new LabRow
+            {
+                id = "crashbody", group = LabGroup.Cars, name = "BODY BENDS WHERE HIT", when = LabWhen.Now, option = true, def = () => true,
+                look = "Hit or scrape a wall, a pole, a car: the metal gives way there. Repair straightens it. 25 of the 35 car bodies you can own, and one sedan in traffic. A hit into the door alone still shows the old dents. These ten keep the old dents for now: S14, S2000, A70, FC, first roadster, NSX, Z16A, SN95, Hatch 83, Coupe 99.",
+                env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
+            });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
             Register(new LabRow
             {
@@ -1411,12 +1504,20 @@ namespace PSXRacing
                 look = "A clean white, red, yellow or blue car mirrors the sky and the street like the black one, never grayer; a black car is glossy paint (not a window) on the road and in the car viewer.",
                 env = new[] { "PSX_PAINTREFL" }, members = new[] { "PaintRefl.On" },
             });
+            // paint-1224 (12-24, the owner's slide 4): any colour from hue / saturation / brightness, one sheet a car
+            Register(new LabRow
+            {
+                id = "paintmix", group = LabGroup.Cars, name = "PAINT SLIDERS", when = LabWhen.Now, option = true,
+                def = () => PaintMix.Default,
+                look = "The paint shop: three sliders (hue, saturation, brightness) mix any color on the car beside the page.",
+                env = new[] { "PSX_PAINTMIX" }, members = new[] { "PaintMix.On" },
+            });
             // carbeads (12-07, afterdark round 1): beads on the sky-facing paint, sparks of the lamps and the sky
             Register(new LabRow
             {
                 id = "carbeads", group = LabGroup.Cars, name = "RAIN BEADS ON HOOD AND ROOF", when = LabWhen.Now,
                 def = () => CarBeads.Default,
-                look = "In rain and for a while after, beads on the hood, roof and trunk lid: sparks of the street lamps and the sky on dark paint, dark rims on white, silver and yellow, steady as the car moves; on the road and in the car viewer; none on a dry car.",
+                look = "In rain and for a while after, beads on the hood, roof and trunk lid: sparks of the street lamps and the sky on dark paint, dark rims on white, silver and yellow seen close, never single dots; steady as the car moves; on the road and in the car viewer; none on a dry car.",
                 env = new[] { "PSX_CARBEADS" }, members = new[] { "CarBeads.On" },
             });
             // snowcar-1222 (the owner 12-22, slide 2: "Snow on car and snow sliding over car both look very bad")
@@ -1479,6 +1580,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "launchrevs", group = LabGroup.Cars, name = "REV AND BURNOUT BEFORE GO", when = LabWhen.Now,
+                def = () => LaunchGrid.OnByDefault,
+                look = "The gas works while you wait for GO, and the car stays on its mark. Needle in the green at GO = best start; gas and brake together = burnout, warm tires grip better. OLD: pedals dead until GO.",
+                env = new[] { "PSX_LAUNCHREVS" }, members = new[] { "LaunchGrid.On" },
+            });
+            Register(new LabRow
+            {
                 id = "bodyweight", group = LabGroup.Cars, name = "BODY WEIGHT TRANSFER", when = LabWhen.Now,
                 look = "Bodies lean by their own springs, bars, dampers and height: soft saloons most, race cars barely.",
                 env = new[] { "PSX_BODYWEIGHT" }, members = new[] { "CarBodyLean.Weight" },
@@ -1521,8 +1629,14 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "packsounds", group = LabGroup.Cars, name = "SOUND: TIRES, DOORS, LEVER", when = LabWhen.Now,
-                look = "Lift off the throttle at 50 mph: the tires roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a curb or land a jump: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the handbrake lever and the wipers. OLD: as before.",
+                look = "Lift off the throttle at 50 mph: the tires roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a curb or land a jump: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the e-brake lever and the wipers. OLD: as before.",
                 env = new[] { "PSX_PACKSOUNDS" }, members = new[] { "PackSounds.On" },
+            });
+            Register(new LabRow
+            {
+                id = "soundmix2", group = LabGroup.Cars, name = "SOUND MIX 2", when = LabWhen.Now,
+                look = "Drive hard into a corner: the tires begin softly near their limit and rise as they slide; front and rear, a spinning wheel, a locked brake and the handbrake each have their own recording. With the foot down the engine and exhaust stay over the road and the grass. Change the camera: exhaust loudest right behind the car, intake on the hood, lever and glass in the seat; a gutted car is loud inside. OLD: PC141's mix.",
+                env = new[] { "PSX_SOUNDMIX2" }, members = new[] { "SoundTable.On" },
             });
             Register(new LabRow
             {
@@ -1690,6 +1804,86 @@ namespace PSXRacing
                 look = "Rivals plan fast bends by measured grip, so they stop running wide into trees. OLD: faster, wider.",
                 env = new[] { "PSX_AI_PLANCAP" }, members = new[] { "AIDriver.PlanAeroCap" },
             });
+            // airace2 (12-25): off until tools/race-street-check.ps1 has raced old against new
+            Register(new LabRow
+            {
+                id = "streetracers", group = LabGroup.Traffic, name = "STREET RACERS", when = LabWhen.Now, def = () => true,
+                look = "Street races with traffic: rivals tuck in close, flash, and take the first fair gap; one careful, one keen, one wild.",
+                env = new[] { "PSX_AI_STREET" }, members = new[] { "AIDriver.StreetOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalsonroad", group = LabGroup.Traffic, name = "RIVALS STAY ON THE ROAD", when = LabWhen.Now, def = () => true,
+                look = "Rivals see a bend that tightens and a brow in time, and lift when they run wide, before the edge and not after it.",
+                env = new[] { "PSX_AI_EDGE" }, members = new[] { "AIDriver.EdgeOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalscity", group = LabGroup.Traffic, name = "NEW RIVALS IN CHARLOTTE TOO", when = LabWhen.Now, def = () => true,
+                look = "Off: street racers, stay on the road and leave room count on the mountain and coast stages. On: in the city as well.",
+                env = new[] { "PSX_AI_CITY" }, members = new[] { "AIDriver.CityToo" },
+            });
+            Register(new LabRow
+            {
+                id = "lineease", group = LabGroup.Traffic, name = "STRAIGHT RACE LINES", when = LabWhen.NextLoad, def = () => true,
+                look = "City races: rivals and traffic no longer brake or twitch where a road's lane count changes. From the next race.",
+                env = new[] { "PSX_LINE_EASE" }, members = new[] { "City.LineEase.On" },
+            });
+            // the owner's wish of 09-27 (about half the races one rival drops out): he decides which of the two he wants
+            Register(new LabRow
+            {
+                id = "rivalerrors", group = LabGroup.Traffic, name = "RIVAL ERRORS: BRAKES TOO LATE", when = LabWhen.Now, def = () => true,
+                look = "The race's one planned error: the rival brakes too late, slides wide, loses 2 to 5 s and drives on; out only after a hard hit.",
+                env = new[] { "PSX_AI_ERRLOOK" }, members = new[] { "AIDriver.ErrorLookOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalrejoin", group = LabGroup.Traffic, name = "PUT BACK WHEN THE ROAD IS CLEAR", when = LabWhen.Now, def = () => true,
+                look = "A rival that spun goes back on the road only when nobody is coming. It waits up to 12 s for a gap.",
+                env = new[] { "PSX_AI_REJOIN" }, members = new[] { "AIDriver.RejoinOn" },
+            });
+            Register(new LabRow
+            {
+                id = "playerrejoin", group = LabGroup.Traffic, name = "YOUR RESET WAITS FOR A GAP", when = LabWhen.Now, def = () => false,
+                look = "Your own reset waits up to 2.5 s while a car is coming, so nobody runs into you. The screen says WAIT.",
+                env = new[] { "PSX_PLAYER_REJOIN" }, members = new[] { "AIDriver.PlayerRejoinOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalcarry", group = LabGroup.Traffic, name = "RIVALS CROSS MISSING GROUND", when = LabWhen.Now, def = () => false,
+                look = "In the city a rival whose road is not built yet is carried along it until it is, instead of falling through.",
+                env = new[] { "PSX_AI_CARRY" }, members = new[] { "AIDriver.CarryOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalssidebyside", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM", when = LabWhen.Now, def = () => true,
+                look = "Two rivals level with each other keep both cars' width; where the road has no room for two, the one behind files in.",
+                env = new[] { "PSX_AI_SIDE" }, members = new[] { "AIDriver.SideBySideOn" },
+            });
+            Register(new LabRow
+            {
+                id = "rivalsweep", group = LabGroup.Traffic, name = "RIVALS: NO GHOST BUMPS", when = LabWhen.Now, def = () => true,
+                look = "Rivals are no longer stopped, thrown up or turned over on open road by an edge or a car they never touched.",
+                env = new[] { "PSX_RIVAL_SWEEP" }, members = new[] { "CarController.RivalSweepOn" },
+            });
+            Register(new LabRow
+            {
+                id = "trafficsweep", group = LabGroup.Traffic, name = "TRAFFIC: NO GHOST BUMPS", when = LabWhen.NextLoad, def = () => true,
+                look = "Traffic no longer shoves a car that only passes close by. From the next race.",
+                env = new[] { "PSX_TRAFFIC_SWEEP" }, members = new[] { "CarController.TrafficSweepOn" },
+            });
+            Register(new LabRow
+            {
+                id = "nolaunch", group = LabGroup.Cars, name = "MY CAR: NO LAUNCH OFF CURBS", when = LabWhen.Now, def = () => true,
+                look = "A curb or the sloped foot of a concrete barrier bumps the car and scrapes along it; it no longer throws it into the air.",
+                env = new[] { "PSX_NO_LAUNCH" }, members = new[] { "CarController.NoLaunchOn" },
+            });
+            Register(new LabRow
+            {
+                id = "carrub", group = LabGroup.Traffic, name = "DOOR TO DOOR IS NO CRASH", when = LabWhen.Now, def = () => true,
+                look = "Leaning on another car at the same speed costs what the two slide on each other, not what a wall would at that speed.",
+                env = new[] { "PSX_CAR_RUB" }, members = new[] { "CollisionResponder.RubOn" },
+            });
             // ---- TAPES (the replayfx round, 2026-11-26: the camcorder's switches were environment-only) ----
             Register(new LabRow
             {
@@ -1778,6 +1972,20 @@ namespace PSXRacing
                 id = "pcdesk", group = LabGroup.Tapes, name = "COMPUTER: SEVERAL WINDOWS", when = LabWhen.Now,
                 look = "Several windows at once, dragged; task bar with the clock; My Machine, Scrap Bin; BOOK A RACE in Track Files. OLD: one page.",
                 env = new[] { "PSX_PCDESK" }, members = new[] { "LifeSim.PcWindows.On" },
+            });
+            // THE COMPUTER'S OWN SOUNDS (desktop2-1224, after the owner's slides 1 and 2 of 12-24): OFF until he has heard them.
+            Register(new LabRow
+            {
+                id = "pcsounds", group = LabGroup.Tapes, name = "COMPUTER: ITS OWN SOUNDS", when = LabWhen.Now, option = true,
+                look = "Sit down at the computer: monitor, start-up, fan, disk, the modem dialing, notices, the printer. OFF: the menu's clicks only.",
+                env = new[] { "PSX_PCSOUNDS" }, members = new[] { "PcSounds.On" }, def = () => false,
+            });
+            // THE DESK AROUND THE COMPUTER (desktop2-1224, after the same two slides): ON from PC143.
+            Register(new LabRow
+            {
+                id = "pcroom", group = LabGroup.Tapes, name = "COMPUTER: DESK AND NOTES", when = LabWhen.Now, option = true,
+                look = "Around the monitor: paneling, a poster, speakers, a wall calendar, and notes on the monitor with your own bills, races and repairs. OFF: dark.",
+                env = new[] { "PSX_PCROOM" }, members = new[] { "Devices.PcRoom.On" },
             });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow

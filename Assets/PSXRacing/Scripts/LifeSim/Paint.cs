@@ -79,9 +79,13 @@ namespace PSXRacing.LifeSim
             return SkinFor(car, spec, DefFor(spec));
         }
 
+        /// <summary>A saved colour as an index: a livery's name, or "#RRGGBB" for a mixed one (PaintMix) - which is the nearest
+        /// baked livery while the sliders are switched off or on a shell they do not work on.</summary>
         public static int IndexOf(CarModelDef def, string skinName)
         {
             if (def == null || def.skinNames == null || string.IsNullOrEmpty(skinName)) return -1;
+            if (PaintMix.TryParse(skinName, out int mix))
+                return PaintMix.On && PaintMix.Can(def) ? mix : def.SkinCount > 0 ? PaintMix.NearestBaked(def, mix) : -1;
             for (int i = 0; i < def.skinNames.Length; i++)
                 if (def.skinNames[i] == skinName) return i;
             return -1;
@@ -92,6 +96,7 @@ namespace PSXRacing.LifeSim
         /// with underscores in it reads as a debug dump.</summary>
         public static string LabelOf(CarModelDef def, int skin)
         {
+            if (PaintMix.IsMix(skin)) return PaintMix.NameOf(skin);
             if (def == null || def.skinNames == null ||
                 skin < 0 || skin >= def.skinNames.Length) return "FACTORY";
             string raw = def.skinNames[skin];
@@ -112,6 +117,7 @@ namespace PSXRacing.LifeSim
         /// that carries a whole car on it.</summary>
         public static Color ColorOf(CarModelDef def, int skin)
         {
+            if (PaintMix.IsMix(skin)) return PaintMix.ColorOf(skin);
             if (def == null || def.skinColors == null ||
                 skin < 0 || skin >= def.skinColors.Length)
                 return new Color(0.5f, 0.5f, 0.5f);
@@ -127,6 +133,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static Color SwatchOf(CarModelDef def, int skin)
         {
+            if (PaintMix.IsMix(skin)) return PaintMix.ColorOf(skin);
             var mean = ColorOf(def, skin);
             string word = Showroom.PaintName(def, skin) ?? "";
             bool Has(string w) => word.IndexOf(w, System.StringComparison.Ordinal) >= 0;
@@ -180,7 +187,8 @@ namespace PSXRacing.LifeSim
             var spec = CarCatalog.Get(car.specId);
             var def = DefFor(spec);
             if (def == null || def.SkinCount == 0) return "no colors for this shell";
-            if (skin < 0 || skin >= def.SkinCount) return "no such color";
+            bool mix = PaintMix.IsMix(skin);
+            if (mix ? !PaintMix.On || !PaintMix.Can(def) : skin < 0 || skin >= def.SkinCount) return "no such color";
             if (InBooth(s, car) != null) return "already in the booth";
             string elsewhere = CarWhere.RefuseWork(s, car, CarWhere.VenuePaint);
             if (elsewhere != null) return elsewhere;
@@ -204,7 +212,7 @@ namespace PSXRacing.LifeSim
                 readyDay = s.day + ResprayDays,
                 readySlot = LifeRules.MorningSlot,
                 venue = CarWhere.VenuePaint,
-                paintSkin = def.skinNames != null && skin < def.skinNames.Length
+                paintSkin = mix ? PaintMix.SaveName(skin) : def.skinNames != null && skin < def.skinNames.Length
                     ? def.skinNames[skin] : "",
             });
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": booked a repaint, " +

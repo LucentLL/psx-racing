@@ -21,7 +21,7 @@ namespace PSXRacing.LifeSim
     }
 
     /// <summary>What a place IS decides its web page and its phone options.</summary>
-    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer }
+    public enum PlaceKind { Paper, Dealer, Junkyard, Mechanic, Paint, Club, Event, Hidden, Tow, Taxi, EventBoard, Insurer, Boss, Rival, Seller, Buyer }
 
     /// <summary>
     /// THE TOW TRUCK AND THE TAXI ON THE PHONE (owner, 2026-12-13: "Useful
@@ -136,7 +136,7 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || car == null) return "no car";
             var job = CarWhere.AwayJob(s, car);
-            if (job != null) return "it is in the workshop - " + CarWhere.ReadyLabel(s, car).ToLowerInvariant();
+            if (job != null) return "it is in the shop - " + CarWhere.ReadyLabel(s, car).ToLowerInvariant();
             var st = CarWhere.StandPlace(s, car);
             if (string.IsNullOrEmpty(dest) && st == null) return "it is at home";
             if (st != null && st.id == dest) return "it is there already";
@@ -168,7 +168,7 @@ namespace PSXRacing.LifeSim
             else if (s.ActiveCar == null || CarWhere.Away(s, s.ActiveCar)) s.activeCar = car.id;
             if (s.calendarLog != null)
                 s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": " + car.displayName + " towed " +
-                                  (p != null ? "to " + p.name.ToLowerInvariant() : "home") + " - " + payLine);
+                                  (p != null ? "to " + PhoneTalk.Sentence(p.name) : "home") + " - " + payLine);
             return null;
         }
 
@@ -262,7 +262,7 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || waiting == null || driven == null || here == null || waiting == driven) return "no car";
             if (!Town.TownReturn.Pending || Town.TownReturn.CarId != driven.id) return "you did not drive in";
-            if (!CarWhere.WaitingAt(s, waiting) || !CarWhere.CarAt(s, waiting, here)) return "nothing to collect";
+            if (!CarWhere.WaitingAt(s, waiting) || !CarWhere.CarAt(s, waiting, here)) return "nothing to pick up";
             if (CarWhere.StandPlace(s, driven) != null || CarWhere.AwayJob(s, driven) != null) return "the car you came in is booked in";
             if (CrashFates.Undrivable(waiting)) return "it won't drive: call the tow truck";
             return null;
@@ -286,7 +286,7 @@ namespace PSXRacing.LifeSim
             LifeRules.SpendActivitySlot(s, LifeRules.ActDrive);
             if (s.calendarLog != null)
                 s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": drove " + driven.displayName + " to " +
-                                  here.name.ToLowerInvariant() + ", left it there and drove " + waiting.displayName + " home");
+                                  PhoneTalk.Sentence(here.name) + ", left it there and drove " + waiting.displayName + " home");
             return null;
         }
 
@@ -306,7 +306,7 @@ namespace PSXRacing.LifeSim
             LifeRules.SpendActivitySlot(s, LifeRules.ActDrive);
             if (s.calendarLog != null)
                 s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": left " + car.displayName + " at " +
-                                  here.name.ToLowerInvariant() + ", cab home - " + MenuKit.Money(TaxiOneWayFare));
+                                  PhoneTalk.Sentence(here.name) + ", cab home - " + MenuKit.Money(TaxiOneWayFare));
             return null;
         }
 
@@ -315,9 +315,9 @@ namespace PSXRacing.LifeSim
         public static string CollectAndDriveHome(LifeState s, OwnedCar car)
         {
             if (s == null || car == null) return "no car";
-            if (!CarWhere.WaitingAt(s, car)) return "nothing to collect";
+            if (!CarWhere.WaitingAt(s, car)) return "nothing to pick up";
             var here = CarWhere.HerePlace(s);
-            if (here == null || !CarWhere.CarAt(s, car, here)) return "you are not at " + CarWhere.WhereName(s, car).ToLowerInvariant();
+            if (here == null || !CarWhere.CarAt(s, car, here)) return "you are not at " + PhoneTalk.Sentence(CarWhere.WhereName(s, car));
             if (CrashFates.Undrivable(car)) return "it won't drive: call the tow truck";
             ShopTalk.Leaving(s, car);   // v36: the bill is paid when the car is collected
             car.standAt = "";
@@ -325,7 +325,7 @@ namespace PSXRacing.LifeSim
             TaxiVisitOrd = -1;
             if (s.calendarLog != null)
                 s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": collected " + car.displayName + " from " +
-                                  here.name.ToLowerInvariant() + " and drove it home");
+                                  PhoneTalk.Sentence(here.name) + " and drove it home");
             return null;
         }
 
@@ -345,7 +345,7 @@ namespace PSXRacing.LifeSim
             if (no != null) return no;
             s.money -= TaxiReturnFare;
             if (s.calendarLog != null)
-                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": cab to " + (venueName ?? "").ToLowerInvariant() +
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": cab to " + PhoneTalk.Sentence((venueName ?? "")) +
                                   " and back - " + MenuKit.Money(TaxiReturnFare));
             LifeRules.SpendActivitySlot(s, LifeRules.ActErrand);
             TaxiVisitOrd = Duty.NowOrd(s);
@@ -522,10 +522,50 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        // PEOPLE, not places: a number in the phone book and nothing on the map (the phone, 2026-12-24). Not in All: the map, the
+        // counters and the standings go through that.
+        static Place[] people;
+        static Place[] People => people ?? (people = new[]
+        {
+            new Place { id = PhoneTalk.BossId, kind = PlaceKind.Boss, name = "TONY'S PIZZA", phone = "555-0188", blurb = "Your boss." },
+            new Place { id = PhoneTalk.RivalId, kind = PlaceKind.Rival, name = "THE NEXT NAME UP", phone = "555-0143", blurb = "The name to beat on the list." },
+            new Place { id = PhoneTalk.SellerId, kind = PlaceKind.Seller, name = "THE SELLER", phone = "555-0161", blurb = "The number in the ad." },
+            new Place { id = PhoneTalk.BuyerId, kind = PlaceKind.Buyer, name = "A BUYER", phone = "555-0179", blurb = "Somebody saw your ad." },
+        });
+
+        /// <summary>Everybody with a number the player can call now: the places, then the people there is a reason to call.</summary>
+        public static List<Place> OnPhone(LifeState s)
+        {
+            var list = new List<Place>();
+            var boss = People[0];
+            if (IsKnown(s, boss)) list.Add(boss);
+            foreach (var p in Listed(s)) if (p.HasPhone && p.kind != PlaceKind.Hidden) list.Add(p);
+            foreach (var p in People) if (p != boss && p.kind != PlaceKind.Seller && IsKnown(s, p)) list.Add(p);
+            return list;
+        }
+
+        static bool PersonKnown(LifeState s, Place p)
+        {
+            if (!ShopTalk.On) return false;
+            switch (p.kind)
+            {
+                case PlaceKind.Boss: return WorkSchedule.Employed(s);
+                case PlaceKind.Rival:
+                {
+                    var r = PhoneTalk.TheRival(s);
+                    if (r != null) p.name = r.alias;
+                    return r != null;
+                }
+                case PlaceKind.Buyer: return PhoneTalk.BestOffer(s) != null;
+                default: return true;
+            }
+        }
+
         public static Place ById(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
             foreach (var p in All) if (p.id == id) return p;
+            foreach (var p in People) if (p.id == id) return p;
             return null;
         }
 
@@ -551,6 +591,7 @@ namespace PSXRacing.LifeSim
         public static bool IsKnown(LifeState s, Place p)
         {
             if (s == null || p == null) return false;
+            if (p.kind >= PlaceKind.Boss) return PersonKnown(s, p);
             // LAB "relations" OFF: the hidden shops stay hidden, learned or not.
             if (!Relations.On && Relations.IsHiddenShop(p.id)) return false;
             if (p.isPublic) return (p.kind != PlaceKind.Event && p.kind != PlaceKind.EventBoard) || Events.On;
@@ -592,7 +633,7 @@ namespace PSXRacing.LifeSim
             s.knownPlaces.Add(new KnownPlace { id = p.id, day = Mathf.Max(1, s.day), reason = reason ?? "" });
             if (quiet) return true;
             if (s.calendarLog != null)
-                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": heard about " + p.name.ToLowerInvariant() +
+                s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": heard about " + PhoneTalk.Sentence(p.name) +
                                   (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")"));
             string line = "YOU HEARD ABOUT " + p.name;
             lastHeard = string.IsNullOrEmpty(lastHeard) ? line : lastHeard + "  ·  " + line;
