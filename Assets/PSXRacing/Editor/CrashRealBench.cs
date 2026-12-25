@@ -867,9 +867,11 @@ namespace PSXRacing.EditorTools
         // ---- does the picture stop?
         IEnumerator Cost()
         {
-            Say("COST: the corner crash again, each frame drawn at 1920 x 1080 (editor; frame times from 0.2 s before the hit to 0.8 s after)");
+            Say("COST: the corner crash again, chase view at 1920 x 1080, no frame limit (editor; frame times on the clock)");
+            int vs = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
+            var ft = new FrameTiming[1];
             var rt = new RenderTexture(1920, 1080, 24);
-            var offs = new List<double>(); var ons = new List<double>(); double wOff = 0, wOn = 0, rowWorst = 0, rowCpu = 0;
+            var offs = new List<double>(); var ons = new List<double>(); var gOff = new List<double>(); var gOn = new List<double>(); double wOff = 0, wOn = 0, rowWorst = 0, rowCpu = 0;
             for (int k = 0; k < 6; k++)
             {
                 bool on = k % 2 == 1;
@@ -877,36 +879,42 @@ namespace PSXRacing.EditorTools
                 Clear();
                 Saloon(P, -F);
                 yield return Stand(P - F * 13f + R * (0.62f * box.size.x), F);
-                Vector3 e = P + new Vector3(0f, 1.5f, 0f) - R * 5f - F * 1.5f;
-                cam.fieldOfView = 50f; cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(P + Vector3.up * 0.5f - e, Vector3.up));
+                cam.fieldOfView = 50f;
                 rb.linearVelocity = F * 17.9f;
                 still = false;
                 CrashCost.Reset();
                 int gc = System.GC.CollectionCount(0);
-                var l = new List<double>(); int hit = -1;
+                var l = new List<double>(); var gp = new List<double>(); int hit = -1, held = 0;
                 if (!Blind) cam.targetTexture = rt;
-                for (int i = 0; i < 130; i++)
+                for (int i = 0; i < 6000 && (hit < 0 || i <= hit + 200); i++)
                 {
+                    if (QualitySettings.vSyncCount != 0 || Application.targetFrameRate != -1) { held++; QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; }
+                    cam.transform.position = car.transform.TransformPoint(new Vector3(0f, 1.95f, -6.4f)); cam.transform.LookAt(car.transform.TransformPoint(new Vector3(0f, 0.85f, 0f)));
                     double t0 = Time.realtimeSinceStartupAsDouble;
                     if (!Blind) cam.Render();
                     yield return null;
                     l.Add((Time.realtimeSinceStartupAsDouble - t0) * 1000.0);
+                    FrameTimingManager.CaptureFrameTimings();
+                    gp.Add(FrameTimingManager.GetLatestTimings(1, ft) > 0 ? ft[0].gpuFrameTime : 0.0);
                     if (hit < 0 && wreck.at >= 0f) hit = i;
                 }
                 cam.targetTexture = null;
-                var part = l.Skip(Mathf.Max(0, hit - 12)).Take(60).ToList();
-                double worst = part.Max(); var sorted = part.OrderBy(x => x).ToList();
-                Say($"  row {(on ? "ON " : "off")}: median {sorted[sorted.Count / 2]:0.0} ms, worst {worst:0.0} ms (frame {part.IndexOf(worst) - 12} after the hit), garbage runs {System.GC.CollectionCount(0) - gc}" +
+                double Mid(IEnumerable<double> x) { var s = x.Where(q => q > 0.0).OrderBy(q => q).ToList(); return s.Count == 0 ? 0.0 : s[s.Count / 2]; }
+                if (hit < 0) { Say("  row " + (on ? "ON" : "off") + ": no hit in " + l.Count + " frames"); continue; }
+                var part = l.Skip(hit).ToList(); var gpart = gp.Skip(hit).ToList();
+                (on ? gOn : gOff).AddRange(gpart.Where(q => q > 0.0));
+                double worst = part.Max();
+                Say($"  row {(on ? "ON " : "off")}: before the hit {Mid(l.Skip(Mathf.Max(0, hit - 60)).Take(Mathf.Min(60, hit))):0.00} ms (card {Mid(gp.Skip(Mathf.Max(0, hit - 60)).Take(Mathf.Min(60, hit))):0.00}); the hit's frame {part[0]:0.0}, then {string.Join(", ", part.Skip(1).Take(3).Select(q => q.ToString("0.0")))}; 200 after it: median {Mid(part):0.00} ms (card {Mid(gpart):0.00}), over 8 ms {part.Count(q => q > 8.0)} times; the limit came back {held} times; worst {worst:0.0} ms (frame {part.IndexOf(worst)} after the hit), garbage runs {System.GC.CollectionCount(0) - gc}" +
                     (on ? $"; the row itself {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, worst {CrashCost.Worst:0.00} ms by the clock, {CrashCost.WorstCpu:0.00} ms of its own" : ""));
                 if (on) foreach (var slow in CrashCost.Slow) Say("    over 0.5: " + slow);
                 (on ? ons : offs).AddRange(part);
                 if (on) { rowWorst = System.Math.Max(rowWorst, CrashCost.Worst); rowCpu = System.Math.Max(rowCpu, CrashCost.WorstCpu); }
                 if (on) wOn = System.Math.Max(wOn, worst); else wOff = System.Math.Max(wOff, worst);
             }
-            CrashShape.On = true;
+            CrashShape.On = true; QualitySettings.vSyncCount = vs; Application.targetFrameRate = cap;
             DestroyImmediate(rt);
-            double M(List<double> x) { x.Sort(); return x[x.Count / 2]; }
-            Say($"  over three crashes each: median {M(offs):0.0} off, {M(ons):0.0} on; worst {wOff:0.0} off, {wOn:0.0} on");
+            double M(List<double> x) { if (x.Count == 0) return 0.0; x.Sort(); return x[x.Count / 2]; }
+            Say($"  over three crashes each: median {M(offs):0.00} off, {M(ons):0.00} on; card {M(gOff):0.00} off, {M(gOn):0.00} on (0: not measured); worst {wOff:0.0} off, {wOn:0.0} on");
             Say($"  by the clock the worst frame of three gave {rowWorst:0.00} ms to the crash (other programs' time counts in it)");
             Check(rowCpu <= 1.0, $"no frame gives more than 1 ms of the main thread's own time to the crash: the worst of three was {rowCpu:0.00} ms");
             still = true;
