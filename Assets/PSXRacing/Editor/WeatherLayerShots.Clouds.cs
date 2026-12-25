@@ -35,7 +35,7 @@ namespace PSXRacing.EditorTools
                     yield return At(default, default, 0f, false, () => Shot(place + "_clouds_first_" + (on ? "new" : "old")), 0);
                     if (!good) { Say("  STOPPED: the sky does not read the clouds' own map"); yield break; }
                 }
-                yield return CloudTour(place, f, "overcast_noon,night");
+                yield return CloudTour(place, f, "afternoon,overcast_noon,night");
                 RaceHandoff.Picks = new WeatherPicks(2, 1, 0, 0, 0);
             }
             foreach (var raw in WeatherLayerShots.Env("PSX_WLCLOUD_LOOKS", "old,new").Split(','))
@@ -89,7 +89,7 @@ namespace PSXRacing.EditorTools
                 }
                 rig.on = false;
             }
-            if (place.EndsWith("i77b")) yield return CloudTour(place, f, "noon,storm_noon,wet_sunset,dawn,afternoon,overcast_sunset");
+            if (place.EndsWith("i77b")) yield return CloudTour(place, f, "noon,storm_noon,wet_sunset,dawn,overcast_sunset");
             VolumetricClouds.Calm = calm0; VolumetricClouds.Soft = soft0; VolumetricClouds.FineEdges = fine0;
         }
 
