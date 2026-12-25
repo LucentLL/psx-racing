@@ -249,13 +249,15 @@ namespace PSXRacing.EditorTools
         /// </summary>
         static void Parked(Plan p, string key, float x, float z, float yaw, string sheet = null)
         {
+            var rubber = Own("Parked tire", null, new Color(0.055f, 0.055f, 0.057f), 0.25f);
             foreach (var part in new[] { "", "_wheels_f", "_wheels_r" })
             {
                 string path = $"Assets/PSXRacing/Art/Car/Models/{key}/{key}{part}.obj";
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (model == null) throw new System.Exception("no car " + path);
-                string png = part != "" ? "wheel" : sheet;
                 var folder = $"Assets/PSXRacing/Art/Car/Models/{key}/textures";
+                // (not every car has a wheel sheet of its own: the others' wheels are on the car's)
+                string png = part != "" && File.Exists($"{folder}/wheel.png") ? "wheel" : sheet;
                 if (png == null) png = Path.GetFileNameWithoutExtension(Directory.GetFiles(folder, "*_512x256.png").OrderBy(f => f).First());
                 var m = Own("Parked " + key + (part != "" ? " wheel" : " " + png), null, Color.white, part != "" ? 0.25f : 0.72f);
                 m.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>($"{folder}/{png}.png"));
@@ -266,7 +268,9 @@ namespace PSXRacing.EditorTools
                     {
                         // a second uv set of its own for the light: the paint's shares its panels left and right
                         mesh = Object.Instantiate(f.sharedMesh); mesh.name = f.sharedMesh.name;
-                        Unwrapping.GenerateSecondaryUVSet(mesh); lit[id] = mesh;
+                        Unwrapping.GenerateSecondaryUVSet(mesh);
+                        if (part != "") TreadApart(mesh);
+                        lit[id] = mesh;
                     }
                     var go = new GameObject("Parked " + key + part);
                     go.transform.SetParent(p.root.transform, false);
@@ -274,9 +278,20 @@ namespace PSXRacing.EditorTools
                     go.transform.localPosition = new Vector3(x, 0f, z) + Quaternion.Euler(0f, yaw, 0f) * f.transform.localPosition;
                     go.transform.localScale = f.transform.lossyScale;
                     go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                    var r = go.AddComponent<MeshRenderer>(); r.sharedMaterials = Enumerable.Repeat(m, mesh.subMeshCount).ToArray(); r.scaleInLightmap = 0.5f;
+                    var r = go.AddComponent<MeshRenderer>(); r.sharedMaterials = part != "" ? new[] { m, rubber } : Enumerable.Repeat(m, mesh.subMeshCount).ToArray(); r.scaleInLightmap = 0.5f;
                 }
             }
+        }
+
+        /// <summary>The tread and the tire's wall as a second piece of the wheel, so that they can be rubber: on the sheets they are a few pixels
+        /// between light ones, and from across a garage every parked car stood on pale tires.</summary>
+        static void TreadApart(Mesh mesh)
+        {
+            var v = mesh.vertices; var b = mesh.bounds; float R = b.extents.y;
+            bool Out(int i) { float y = v[i].y - b.center.y, z = v[i].z - b.center.z; return y * y + z * z > 0.70f * 0.70f * R * R; }
+            var rim = new List<int>(); var tire = new List<int>(); var t = mesh.triangles;
+            for (int i = 0; i < t.Length; i += 3) (Out(t[i]) && Out(t[i + 1]) && Out(t[i + 2]) ? tire : rim).AddRange(new[] { t[i], t[i + 1], t[i + 2] });
+            mesh.subMeshCount = 2; mesh.SetTriangles(rim, 0); mesh.SetTriangles(tire, 1);
         }
 
         /// <summary>How finely the light is kept on this piece, beside the room's own texels a metre.</summary>

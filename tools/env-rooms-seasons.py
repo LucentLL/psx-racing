@@ -60,6 +60,18 @@ for place, spots in SPOTS.items():
     noon = np.asarray(Image.open(f).convert("RGBA")); m = leaves(noon, spots); b, t = boughs(m.shape, m, spots, 7)
     wide = soft((m > 0.4).astype(np.float32), 3.0); b = b * np.clip(wide * 3, 0, 1)
     lum0 = (rgb(noon) @ np.array([.3, .59, .11], np.float32)); t = t * np.clip(wide * 2 - 0.3, 0, 1); ref = max(20.0, float((lum0 * m).sum() / max(m.sum(), 1)))
+    # leaves the crown's mask left standing, at its rim and between the houses under it: as yellow as they are (brick is redder, a wall paler)
+    c1 = rgb(noon) / 255; box = np.zeros(m.shape, bool); mx, mn = c1.max(-1), c1.min(-1)
+    for x0, y0, x1, y1 in spots: box[y0:y1 + 46, max(0, x0 - 12):x1 + 12] = True
+    left = ((mx - mn) / np.maximum(mx, 1e-3) > 0.36) & (c1[..., 0] > c1[..., 1]) & (c1[..., 0] < c1[..., 1] * 1.55) & (c1[..., 1] > c1[..., 2] * 1.15) & box
+    left = np.clip(soft(left.astype(np.float32), 1.0) * 2.2, 0, 1) * (1 - m)
+    # how deep in its crown a spot lies (0 at its top, 1 at its foot), tree by tree: the foot stands before houses and other trees, never before the sky
+    deep = np.zeros(m.shape, np.float32)
+    for x0, y0, x1, y1 in spots:
+        on = m[y0:y1, x0:x1] > 0.4; some = on.any(0); hi = np.where(some, on.argmax(0), 0); lo = np.where(some, on.shape[0] - 1 - on[::-1].argmax(0), 1)
+        k = np.ones(31) / 31; w8 = np.maximum(np.convolve(some.astype(float), k, "same"), 1e-3); hi, lo = np.convolve(hi * some, k, "same") / w8, np.convolve(lo * some, k, "same") / w8
+        deep[y0:y1, x0:x1] = np.clip((np.arange(y1 - y0)[:, None] - hi) / np.maximum(lo - hi, 1), 0, 1)
+    foot = np.clip((deep - 0.66) / 0.30, 0, 1); foot = foot * foot * (3 - 2 * foot); edge = np.clip(soft((m > 0.4).astype(np.float32), 11) * 2.4 - 1.05, 0, 1)
     rng = np.random.default_rng(3); grain = soft(rng.random(m.shape).astype(np.float32), 5)
     grain = np.clip((grain - 0.5) * 12 + 0.5, 0, 1)
     # (lawns: warm-season grass sleeps from November to April, straw with a little green left at the roots; the firs keep theirs)
@@ -70,7 +82,7 @@ for place, spots in SPOTS.items():
         if not os.path.exists(p): continue
         a = np.asarray(Image.open(p).convert("RGBA")).astype(np.float32); lum = rgb(a) @ np.array([.3, .59, .11], np.float32)
         # (a lamp's glare over the leaves stays as it is: it has blue in it, the leaves have none)
-        mm = m * (1 - np.clip((a[..., :3].min(-1) - 70) / 50, 0, 1))
+        glare = 1 - np.clip((a[..., :3].min(-1) - 70) / 50, 0, 1); mm = m * glare
         # summer: the same light on green leaves
         s = a.copy(); s[..., :3] += (np.stack([lum * 0.74, lum * 1.06, lum * 0.42], -1) - s[..., :3]) * mm[..., None]
         Image.fromarray(np.clip(s, 0, 255).astype(np.uint8)).save(os.path.join(D, "street_%s_summer_%s.png" % (place, h)), optimize=False)
@@ -79,10 +91,14 @@ for place, spots in SPOTS.items():
         dim = 0.85 + 0.25 * grain
         w = a.copy()
         haze = np.stack([around * 80, around * 71, around * 65], -1) * dim[..., None]; bark = np.stack([around * 62, around * 54, around * 48], -1)
-        c = haze + (bark - haze) * b[..., None]; w[..., :3] += (c - w[..., :3]) * mm[..., None]
+        c = haze + (bark - haze) * b[..., None]; c = c * (1 - 0.42 * foot[..., None]); w[..., :3] += (c - w[..., :3]) * mm[..., None]
         w[..., :3] += (np.stack([lum * 1.17, lum * 1.03, lum * 0.70], -1) - w[..., :3]) * (lawn * (1 - mm))[..., None]
+        w[..., :3] += (np.stack([lum * 0.80, lum * 0.72, lum * 0.66], -1) - w[..., :3]) * (left * glare)[..., None]
         inner = np.clip(soft(m, 7) * 1.5 - 0.35, 0, 1)
-        cover = np.maximum(b, 0.10 + 0.22 * inner + 0.62 * t)
+        # (lit from below by a street lamp a crown is a few bright twigs on black, no ball)
+        dark = {"night": 0.50, "dawn": 0.80}.get(h, 1.0)
+        cover = np.maximum(b * (0.55 + 0.45 * edge), (0.03 + 0.24 * inner * edge + 0.62 * t * (0.30 + 0.70 * edge)) * dark)
+        cover = np.maximum(cover, foot * (0.80 + 0.20 * t))
         w[..., 3] = a[..., 3] * (1 - mm) + 255 * mm * np.clip(cover, 0, 1)
         Image.fromarray(np.clip(w, 0, 255).astype(np.uint8)).save(os.path.join(D, "street_%s_winter_%s.png" % (place, h)), optimize=False); n += 2
 print("env-rooms-seasons: ok,", n, "pictures"); sys.exit(0 if n else 1)
