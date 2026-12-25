@@ -24,12 +24,15 @@ from paintref import P, W, lin, surface, tap
 
 # The cars it is made for: those where the old colour showed at an edge, a rib or a sill (looked at one by one, 12-24), and
 # coupe_88, which has no shipped mask, and the two white cars whose windows and bumper strips kept a light line in black and
-# dark blue (hatch_83_popup, sedan_98), and the Type X (fastback_96 from v20 on, white too). Every other car mixes through its shipped mask: a finer one gained nothing to see there
+# dark blue (hatch_83_popup, sedan_98), and the Type X (fastback_96, white too: the body of pc140-build since 08f3fda5). Every other car mixes through its shipped mask: a finer one gained nothing to see there
 # and could take a turn signal or a side marker along (roadster_na_popup, longnose_71, rx7_fd_93 did).
 FINER = "midship_coupe flatsix_coupe flatsix_coupe_87 rotary_coupe_87 rally_coupe_98 coupe_99 pony_coupe_67 civic_eg coupe_88 hatch_83_popup sedan_98 fastback_96".split()
 # Painted parts a delivered mask leaves out, as boxes of the 2048x1024 sheet (x0 y0 x1 y1). By name only: on a white sheet a
 # plate or a lens has the paint's colour too. fastback_96 (Type X v20): the top of the rear bumper, a white line on a black car.
 PATCH = {'fastback_96': [(22, 967, 482, 1016)]}
+# Where a pane of glass is cut at the car's middle and a painted patch lies right beside the cut: nothing grows in here, or a
+# dark line runs down the middle of the glass (coupe_88 has no glass class in a mask that would stop it: windshield, rear window).
+CUT = {'coupe_88': [(150, 250, 274, 260), (538, 250, 710, 260)]}
 STEPS = 9, 40      # HD texels the paint may grow at an edge: a white, grey or black sheet; a strong colour (its border is clear)
 SIZE = (1024, 512)
 
@@ -71,6 +74,7 @@ def one(k, ref, hd, lamps, rgb_from, more=()):
     a = m[..., 3].copy()
     for x0, y0, x1, y1 in PATCH.get(k, ()):
         b = np.s_[y0 * h // 1024:y1 * h // 1024, x0 * w // 2048:x1 * w // 2048]; a[b] = np.where((off[b] < .30) & (shade[b] > .10), 1, a[b])
+    for x0, y0, x1, y1 in CUT.get(k, ()): shut[y0 * h // 1024:y1 * h // 1024, x0 * w // 2048:x1 * w // 2048] = True
     on = a > .5
     grown = nd.binary_dilation(on, iterations=STEPS[int(sat > .6)], mask=on | (colour & ~shut))
     # whole patches of the paint outside the mask: only where the paint's colour is no lamp's and no trim's (not red, orange, grey)
@@ -89,9 +93,14 @@ def one(k, ref, hd, lamps, rgb_from, more=()):
     # the last texels of an edge are half paint, half seal: under a strong colour they are taken along (a dark one stays dark in any mix)
     if sat > .6: new |= nd.binary_dilation(new, iterations=3) & ~lamp & (m[..., 1] <= .5) & (((off < .30) & colour & (not red)) | (shade < .30))
     # The same on a light sheet. The shipped edge fades over 4 to 8 HD texels, and a texel at .8 keeps a fifth of its WHITE: the
-    # light line round the windows of a black car. Full weight up to the seal and three texels into it (dark stays dark).
+    # light line round the windows of a black car. Full weight up to the seal and three texels into it (dark stays dark): a true
+    # shade of the paint, or black. An amber turn signal is dark too, by brightness: it has a colour, and stays out. So does grey trim beside a tinted paint.
     if light:
-        edge = nd.binary_dilation(new, iterations=3) & ~lamp & (m[..., 1] <= .5) & (shade < 1.1) & (((off < .30) & (shade >= .30) & ~(shut & (m[..., 0] <= .5))) | ((shade < .30) & ~shut))
+        own = (off < (.08 if sat > .1 else .30)) & (shade < 1.1) & ~(shut & (m[..., 0] <= .5)); seal = (shade < .12) & (c.max(2) - c.min(2) < .03) & ~shut
+        if sat > .1:                                         # a grey line up to 4 texels wide between paint and seal is their blend; wider, it is trim
+            grey = (off < .30) & (shade >= .08) & (shade < .60) & ~own & ~shut
+            seal |= grey & ~nd.binary_dilation(nd.binary_opening(grey, np.ones((5, 5), bool)), iterations=2)
+        edge = nd.binary_dilation(new, iterations=3 if sat <= .1 else 4) & ~lamp & (m[..., 1] <= .5) & ((own & (~shut | (shade >= .30))) | seal)
         new |= edge; shut &= ~edge
     # A LAMP IS NEVER TAKEN ALONG. The lamp control map leaves out turn signals, side markers and reflectors, and those
     # can be near the paint's colour. What the old mask forgot is a thin line or a big panel; a lamp is a compact patch:
