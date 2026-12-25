@@ -375,6 +375,7 @@ namespace PSXRacing.EditorTools
         RaceManager rm;
         float t0;
         bool headless;
+        bool steady; int frame0; float real0;   // (a fixed step of the race per frame, see Start)
 
         /// <summary>Every camera off, twice a second (the replay's and the
         /// HUD overlay's come and go).</summary>
@@ -554,9 +555,9 @@ namespace PSXRacing.EditorTools
             // A BUSY MACHINE MUST NOT CHANGE THE RACE (airace2, 12-25: the owner played beside it and a frame grew to 0.3 s of the
             // race: gates, routes and rulers, once a frame, came every 10 m). Without a screen every frame is 1/60 s of the race
             // from the green on, however long the machine takes for it. PSX_RACE_STEADY=0: paced by the clock, as before.
-            bool steady = headless && System.Environment.GetEnvironmentVariable("PSX_RACE_STEADY") != "0";
+            steady = headless && System.Environment.GetEnvironmentVariable("PSX_RACE_STEADY") != "0";
             if (steady) { Application.targetFrameRate = -1; Time.captureDeltaTime = 1f / 60f / Time.timeScale; }
-            int frame0 = Time.frameCount; float real0 = Time.realtimeSinceStartup;
+            frame0 = Time.frameCount; real0 = Time.realtimeSinceStartup;
             roadHits.Begin(rm.path, t0); RaceEarOnCar.On(rm.allCars);
             RacePlayCheck.Note("RIVALS: NO GHOST BUMPS " + RacePlayCheck.SweepNote + "; the rivals' collision mode at the green: " + string.Join(", ", rm.allCars.ConvertAll(c => c != null && c.Body != null ? c.Body.collisionDetectionMode.ToString() : "-")));
             // How hard the AI drives, against what its car can do (AI at the limit).
