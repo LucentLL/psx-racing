@@ -3047,6 +3047,7 @@ namespace PSXRacing.EditorTools
             TestPizzaCounter();
             TestPaintShop();
             TestPaintMix();   // paint-1224: LifeSimSelfTest.PaintMix.cs
+            TestPaintPreview();
             TestYardWrecks();
             TestDisclosedProblems();
         }
@@ -5082,7 +5083,12 @@ namespace PSXRacing.EditorTools
             int want = (factory + 1) % def.SkinCount;
             s.money = 500000;
             car.paint = 40f;
+            car.dirt = 0.9f;
+            car.faults.Clear();
+            foreach (var id in new[] { "panel_rust", "paint_fade" }) car.faults.Add(new CarFault { id = id, label = id, hidden = false, diagnosed = true });
+            int had = s.money, price = Clubs.PaintPrice(s, car, Paint.Cost(car));
             string err = Paint.Respray(s, car, want);
+            int paid = had - s.money;
             Check(err == null, "a respray goes through when the money is there", err);
             // IT TAKES THE CAR. The colour is on the JOB, not on the car, until
             // the booth is done with it.
@@ -5099,6 +5105,8 @@ namespace PSXRacing.EditorTools
                   Paint.LabelOf(def, Paint.SkinFor(car, spec, def)));
             Check(car.paint >= 99.9f,
                   "a respray is a refinish — the panels come back at 100", car.paint);
+            Check(car.dirt == 0f && paid == price && price > 0, "it comes back washed, at the price on the button", $"dirt {car.dirt}, paid ${paid} of ${price}");
+            Check(car.faults.Exists(f => f.id == "panel_rust") && !car.faults.Exists(f => f.id == "paint_fade"), "rust stays under the new paint, a faded finish does not");
 
             // Through a save. A string field survives JsonUtility; an int with a
             // -1 sentinel would not, which is the trap this avoids.
