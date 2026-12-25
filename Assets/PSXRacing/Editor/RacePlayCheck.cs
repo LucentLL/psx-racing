@@ -817,6 +817,8 @@ namespace PSXRacing.EditorTools
                 var p = rm.GetProgress(c); if (p != null) { sum += p.progress; lead = Mathf.Max(lead, p.progress); n++; }
                 var r = c.GetComponent<CollisionResponder>(); if (r != null) dmg += r.DamageScore;
             }
+            RacePlayCheck.Note(causes.Summary());
+            RacePlayCheck.Note(causes.Flights());
             string line = streetStats.Report(held, give, unplanned, retired, rivals, raced, n > 0 ? sum / n : 0f, lead, trafficHitsRivals, hardTrafficHitsRivals, headOns,
                                              kindCount.TryGetValue("car", out int cars) ? cars : 0, dmg);
             line += $" switches={(AIDriver.StreetOn ? "W" : "")}{(AIDriver.EdgeOn ? "E" : "")}{(AIDriver.SideBySideOn ? "S" : "")}{(AIRoadGrip.On ? "P" : "")}{(AIDriver.TractionOn ? "T" : "")}{(City.LineEase.On ? "L" : "")}{(AIDriver.RejoinOn ? "R" : "")}{(RacePlayCheck.FlipNote.Contains("ON") ? "+F" : "")}-";

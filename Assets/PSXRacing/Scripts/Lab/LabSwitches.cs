@@ -1718,8 +1718,8 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "rivalrejoin", group = LabGroup.Traffic, name = "RIVALS PUT BACK WHEN CLEAR", when = LabWhen.Now, def = () => false,
-                look = "A rival that spun goes back on the road only where nobody is coming; it waits up to 6 s for the gap.",
+                id = "rivalrejoin", group = LabGroup.Traffic, name = "PUT BACK WHEN THE ROAD IS CLEAR", when = LabWhen.Now, def = () => false,
+                look = "A car that spun goes back on the road only when nobody is coming: a rival waits up to 6 s, your own reset 2.5 s.",
                 env = new[] { "PSX_AI_REJOIN" }, members = new[] { "AIDriver.RejoinOn" },
             });
             Register(new LabRow

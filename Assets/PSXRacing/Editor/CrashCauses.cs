@@ -17,6 +17,9 @@ namespace PSXRacing.EditorTools
         readonly Dictionary<CarController, Queue<float>> speeds = new Dictionary<CarController, Queue<float>>();
         readonly Dictionary<CarController, (float speed, string cause)> worst = new Dictionary<CarController, (float, string)>();
         readonly Dictionary<string, int> hits = new Dictionary<string, int>(), outs = new Dictionary<string, int>();
+        readonly Dictionary<CarController, (Vector3 at, float v0, float vy)> offAt = new Dictionary<CarController, (Vector3, float, float)>();
+        readonly List<string> flights = new List<string>();
+        public string Flights() => $"FLIGHTS over 0.4 s ({flights.Count}), where each left the ground: {string.Join(" | ", flights)}";
         struct Later { public CarController c; public float at, v0; public string head; }
         readonly List<Later> later = new List<Later>();
 
@@ -25,13 +28,18 @@ namespace PSXRacing.EditorTools
         /// <summary>Every physics step.</summary>
         public void Step(IEnumerable<CarController> cars)
         {
+
             foreach (var c in cars)
             {
                 if (c == null || c.Body == null) continue;
                 if (!speeds.TryGetValue(c, out var q)) speeds[c] = q = new Queue<float>();
                 q.Enqueue(c.Body.linearVelocity.magnitude); while (q.Count > 6) q.Dequeue();
-                if (!c.anyWheelGrounded) { if (!airSince.ContainsKey(c)) airSince[c] = Time.time; }
-                else if (airSince.TryGetValue(c, out float t)) { flew[c] = Time.time - t; landed[c] = Time.time; airSince.Remove(c); }
+                if (!c.anyWheelGrounded) { if (!airSince.ContainsKey(c)) { airSince[c] = Time.time; offAt[c] = (c.transform.position, q.Peek(), c.Body.linearVelocity.y); } }
+                else if (airSince.TryGetValue(c, out float t)) {
+                    flew[c] = Time.time - t; landed[c] = Time.time; airSince.Remove(c);
+                    if (Time.time - t > 0.4f && offAt.TryGetValue(c, out var o))
+                        flights.Add($"{c.name} x {o.at.x:0} z {o.at.z:0} {o.v0 * 3.6f:0} km/h, up {o.vy:0.0} m/s, {Time.time - t:0.0} s, {(c.transform.position - o.at).magnitude:0} m");
+                }
             }
             for (int i = later.Count - 1; i >= 0; i--)
             {
