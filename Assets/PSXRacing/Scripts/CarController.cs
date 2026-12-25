@@ -1113,11 +1113,9 @@ namespace PSXRacing
             if (Body.collisionDetectionMode == CollisionDetectionMode.Discrete)
                 Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             else if (RivalSweep && Body.collisionDetectionMode == CollisionDetectionMode.ContinuousSpeculative)
-                Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            // THROWN OUT OF A SOLID (physics-1225): a box that got into something is pushed out at up to Unity's
-            // default of 10 m/s, and keeps that speed: 5 m (17 ft) up from one touch. 3 m/s still clears a 5 cm overlap
-            // in one step, and is a hop of 1.5 ft.
-
+            {
+                Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; sweptRival = true;
+            }
             // Interpolation, unlike the mode above, is NOT a per-car choice:
             // every car is drawn, and a body left at None repeats its last pose
             // on any rendered frame that lands inside a physics step already
@@ -1163,6 +1161,21 @@ namespace PSXRacing
         /// PSX_RIVAL_SWEEP=0 brings the old mode back.
         /// </summary>
         public static bool RivalSweep = System.Environment.GetEnvironmentVariable("PSX_RIVAL_SWEEP") != "0";
+        // IN THE AIR IT LOOKS AHEAD AS EVER (physics-1225). A sweep stops a falling car at the first corner that touches,
+        // and that corner spins it: of 198 rivals and players let fall on a real stage's road and verge 90 went over at 60
+        // mph with the rivals swept, 63 before. The shoves the sweep is there for come from cars and curbs beside a car
+        // that drives. So a rival that has left the ground goes back to the mode it always had until it has stood on its
+        // wheels again for LandedS. 0: swept in the air too, 1: this, 2: the player's car as well.
+        public static int AirMode = System.Environment.GetEnvironmentVariable("PSX_AIRMODE") is string am && int.TryParse(am, out int amv) ? amv : 1;
+        const float AirborneS = 0.04f, LandedS = 0.4f;
+        bool sweptRival; float airT, downT;
+        void SweepOrLook(float dt)
+        {
+            if (AirMode == 0 || !(sweptRival || AirMode == 2) || Body.isKinematic) return;
+            if (!anyWheelGrounded) { airT += dt; downT = 0f; } else if ((downT += dt) > LandedS) airT = 0f;
+            var mode = airT > AirborneS ? CollisionDetectionMode.ContinuousSpeculative : CollisionDetectionMode.ContinuousDynamic;
+            if (Body.collisionDetectionMode != mode) Body.collisionDetectionMode = mode;
+        }
         /// <summary>What a traffic car's body has to be for a swept car to find it (see <see cref="RivalSweep"/>).</summary>
         public static CollisionDetectionMode TrafficSweep => RivalSweep ? CollisionDetectionMode.Continuous : CollisionDetectionMode.ContinuousSpeculative;
 
@@ -2495,6 +2508,7 @@ namespace PSXRacing
             PublishStand();
             if (AskTimed) AskTicks += System.Diagnostics.Stopwatch.GetTimestamp() - asked;
             float dt = Time.fixedDeltaTime;
+            SweepOrLook(dt);
             Vector3 vel = Body.linearVelocity;
             forwardSpeed = Vector3.Dot(vel, transform.forward);
             speedKmh = vel.magnitude * 3.6f;

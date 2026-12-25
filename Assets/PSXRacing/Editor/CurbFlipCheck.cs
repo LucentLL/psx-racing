@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using UnityEditor;
@@ -88,6 +89,14 @@ namespace PSXRacing.EditorTools
         readonly Dictionary<Collider, Pulse> pulses = new Dictionary<Collider, Pulse>(); readonly HashSet<Collider> blind = new HashSet<Collider>();
         /// <summary>Contacts whose first step had no points (the damage file opens nothing for them).</summary>
         public int blindEnters;
+        /// <summary>The race would have ended (closing 17 m/s) by a contact that had not pushed yet; that never did.</summary>
+        public DamageLedger book;
+        /// <summary>Over by the ledger's closing speed or by what the hit took off, as the rule was on 12-24 (whatever pushed).</summary>
+        public bool OverThen => book != null && book.incidents.Exists(i => i.kind == DamageModel.KHit && (i.dv >= DamageRules.FailMps || i.closing >= DamageRules.FailMps));
+        public bool OverNow => book != null && book.incidents.Exists(i => i.kind == DamageModel.KHit && i.fail == DamageRules.FailHit);
+        /// <summary>The most a hit that was at the line took off it.</summary>
+        public float OverTook => book == null ? 0f : book.incidents.Where(i => i.kind == DamageModel.KHit && i.closing >= DamageRules.FailMps).Select(i => i.dv).DefaultIfEmpty(0f).Max();
+        public bool endedAtOnce; readonly List<Pulse> unfelt = new List<Pulse>(); public bool EndedForNothing => unfelt.Exists(u => u.jn < DamageRules.FailPushMps * rb.mass) && !(bill >= DamageRules.FailPushMps);
         void Bill(Collision c, bool enter)
         {
             if (!on || c.collider == null) return;
@@ -103,6 +112,8 @@ namespace PSXRacing.EditorTools
                 if (sum.sqrMagnitude < 1e-4f) sum = all; if (sum.sqrMagnitude < 1e-4f) return;
                 var p = new Pulse { t0 = t, n = sum.normalized }; p.closing = Mathf.Abs(Vector3.Dot(c.relativeVelocity, p.n)); if (DamageLedger.LateOpen && c.rigidbody == null) p.closing = Mathf.Max(p.closing, Mathf.Abs(Vector3.Dot(car.StepVelocity, p.n))); p.jn = Mathf.Abs(Vector3.Dot(c.impulse, p.n));
                 if (p.closing * DamageModel.CapFactor < 1f) return;
+                // the damage file ends the race on a closing speed of 17 m/s: here before the contact has pushed at all
+                if (p.closing >= AIDriver.RetireHitMps && p.jn < DamageRules.FailPushMps * rb.mass) { endedAtOnce = true; unfelt.Add(p); }
                 pulses[c.collider] = p; bill = Mathf.Max(bill, Mathf.Min(p.jn / rb.mass, p.closing * DamageModel.CapFactor)); return;
             }
             if (!pulses.TryGetValue(c.collider, out var o) || t - o.t0 > DamageModel.PulseSeconds) return;
@@ -197,6 +208,7 @@ namespace PSXRacing.EditorTools
                 ("r3 banks", R3Banks()),
                 ("r3 solids", R3Solids()),
                 ("r3 hills", R3Hills()),
+                ("r4 ended", R4Ended()),
                 ("r4 seams", R4Seams()),
                 ("r2 cost", R2Cost()),
                 ("r2 curb feel", R2Feel()),
@@ -252,8 +264,9 @@ namespace PSXRacing.EditorTools
             car.maxSteerHighSpeedDeg = CarController.DefaultMaxSteerHighSpeedDeg; car.steerSpeedFalloff = CarController.DefaultSteerSpeedFalloff;
             car.tireMuFront = CarController.DefaultTireMuFront; car.tireMuRear = CarController.DefaultTireMuRear;
             car.lateralDampGrip = CarController.DefaultLateralDampGrip; car.lateralDampDrift = CarController.DefaultLateralDampDrift; car.lateralDampMaxG = CarController.DefaultLateralDampMaxG;
-            go.AddComponent<CollisionResponder>();
-            var p = go.AddComponent<CurbFlipProbe>(); p.rb = rb; p.car = car; p.groundY = groundY; p.startY = 0f; p.box = box;
+            // (the game's own damage ledger, one that pays nothing: would this hit end the race?)
+            var resp = go.AddComponent<CollisionResponder>(); resp.Damage = new DamageLedger(car, resp, false, made.Count + 1);
+            var p = go.AddComponent<CurbFlipProbe>(); p.book = resp.Damage; p.rb = rb; p.car = car; p.groundY = groundY; p.startY = 0f; p.box = box;
             car.SetRolling(mps);
             made.Add(go);
             return p;

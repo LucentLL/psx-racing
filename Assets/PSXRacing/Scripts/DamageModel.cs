@@ -712,7 +712,7 @@ namespace PSXRacing
             Vector3 rel = c.relativeVelocity;
             float closing = Mathf.Abs(Vector3.Dot(rel, nW));
             // (a message after the first step may carry the speeds AFTER the push: then the speed the car came with stands)
-            if (LateOpen && c.rigidbody == null) closing = Mathf.Max(closing, Mathf.Abs(Vector3.Dot(car.StepVelocity, nW)));
+            if (LateOpen && car != null && c.rigidbody == null) closing = Mathf.Max(closing, Mathf.Abs(Vector3.Dot(car.StepVelocity, nW)));
             if (closing * DamageModel.CapFactor < 1f) return;     // under every band
             float vMag = rel.magnitude;
             Hubs(frame, centre);

@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
         /// <summary>Every step in which a car lost level speed, with the ground it lost it to.</summary>
         class SeamProbe : MonoBehaviour
         {
-            public Rigidbody rb; public CarController car; public CurbFlipProbe p; public float miles, bent; public bool on; public string what; public int seed;
+            public Rigidbody rb; public CarController car; public CurbFlipProbe p; public float miles, bent; public bool on, rival; public string what; public int seed;
             public readonly List<(float dv, string by, int layer, Vector3 n, Vector3 at, Vector3 push, float slope, float mph, float bill)> hits = new List<(float, string, int, Vector3, Vector3, Vector3, float, float, float)>();
             Vector3 was; bool has; float big; string by = "-"; int layer; Vector3 n, at, push;
             // hits the damage file (or a rival's book) opens at 17 m/s and more though the car never felt them: "structural
@@ -70,6 +70,43 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>Which hits end the race, by the game's own ledger: every real one still does ("race over ... now ..." in each
+        /// row), a contact that took nothing off the car does not. The owner's two of 2026-12-24: "hit side, delta-V 0.0,
+        /// closing 19.8" (I-85 University Ramps, 14:16) and "hit under, delta-V 0.0, closing 18.4" (Independence, Wendover
+        /// Ramps, 14:14): a car that scrapes along a wall of many pieces, one that rides over the edge of a ground sheet.</summary>
+        IEnumerator R4Ended()
+        {
+            Physics.IgnoreLayerCollision(2, 2, true);
+            void Floor(float X) => Sheet("Roads", new[] { X - 30f, X - 10f, X, X + 10f, X + 30f }, -80f, 320f, 4f, (x, z) => 0f, 8, slide);
+            CurbFlipProbe Put(string what, float X, float mph, float yaw, float dx, int k, float back)
+            { var p = Car("ended", new Vector3(X + dx, 0f, -back - k * 0.11f), yaw, mph * Mph, (k & 2) != 0, (k & 1) == 0 ? 0.22f : 0.14f, q => 0f); jobs.Add(new Job { what = what, p = p, mph = 0f, hold = 0.25f }); return p; }
+            var arms = new[] { "OLD", "NEW" };
+            foreach (float mph in new[] { 40f, 60f, 90f, 150f })
+                yield return Arms(arms, 2.4f, () =>
+                {
+                    float back = 12f + mph * Mph * 0.35f;
+                    { float X = laneX; laneX += 70f; Floor(X); Prism("WallColl", Jersey, new Vector3(X, 0f, 10f), Vector3.forward, Vector3.right, 25f, 9, wallPhys); for (int k = 0; k < 24; k++) Put($"square into a Jersey barrier, {mph:0} mph", X, mph, 0f, 0f, k, back); }
+                    { float X = laneX; laneX += 70f; Floor(X); Block("Trunk", new Vector3(X, 1.5f, 10f), new Vector3(0.5f, 3f, 0.5f), 0f); for (int k = 0; k < 24; k++) Put($"into a trunk, {mph:0} mph", X, mph, 0f, (k % 5 - 2) * 0.3f, k, back); }
+                    { float X = laneX; laneX += 70f; Floor(X); Block("Wall", new Vector3(X + 6f, 1.5f, 60f), new Vector3(1f, 3f, 200f), 0f); for (int k = 0; k < 24; k++) Put($"into a wall at 45 deg, {mph:0} mph", X, mph, 45f, -4f - mph * Mph * 0.2f, k, 0f); }
+                });
+            foreach (float mph in new[] { 60f, 90f, 120f })
+                yield return Arms(arms, 3f, () =>
+                {
+                    foreach (var (what, off, gap) in new[] { ("flush", 0f, 0f), ("3 cm out of line", 0.03f, 0.05f) })
+                        foreach (float deg in new[] { 2f, 6f })
+                        {
+                            float X = laneX; laneX += 70f; Floor(X); for (int i = 0; i < 60; i++) Block("Wall", new Vector3(X + 1.6f + (i % 2) * off, 0.6f, i * 4f), new Vector3(0.2f, 1.2f, 4f - gap), 0f);
+                            for (int k = 0; k < 16; k++) Put($"along a wall of pieces 4 m long, {what}, {deg:0} deg, {mph:0} mph", X, mph, deg, 0f, k, 4f);
+                        }
+                    {
+                        // the road ends 5 cm over the ground sheet beside it, and both are of many cells
+                        float X = laneX; laneX += 120f; Sheet("Roads", new[] { X - 30f, X - 10f, X }, -80f, 320f, 4f, (x, z) => 0f, 8, slide); Sheet("Ground", new[] { X - 0.4f, X + 6f, X + 14f, X + 60f }, -80f, 320f, 3f, (x, z) => (x < X + 1f ? -0.05f : -0.12f) + 0.10f * Mathf.Sin(z * 0.6f + x), 0, slide);
+                        for (int k = 0; k < 16; k++) Put($"off the road's edge onto rough ground, 10 deg, {mph:0} mph", X, mph, 10f, -3f, k, 4f);
+                    }
+                });
+            Physics.IgnoreLayerCollision(2, 2, false);
+        }
+
         static Vector3[] line; static Vector3[] LoadStage(string listFile, List<GameObject> made, PhysicsMaterial pm)
         {
             var pts = new List<Vector3>(); string name = Path.GetFileNameWithoutExtension(listFile); int miss = 0, n = 0;
@@ -90,6 +127,7 @@ namespace PSXRacing.EditorTools
         {
             string list = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_STAGE");
             if (string.IsNullOrEmpty(list) || !File.Exists(list)) { L.AppendLine("  no stage list: left out"); yield break; }
+            var watch = System.Diagnostics.Stopwatch.StartNew(); Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
             Physics.IgnoreLayerCollision(2, 2, true);
             var stage = new List<GameObject>(); line = LoadStage(list, stage, wallPhys); yield return null; yield return null;
             int ground = (1 << 0) | (1 << 8);
@@ -99,8 +137,9 @@ namespace PSXRacing.EditorTools
             // gone, sliding on its floor; verge = off the road at 12 degrees on its wheels; roll = lying on its roof
             var ways = new[] { "wheels", "landing", "floor", "verge", "verge landing", "roof" }.Where(w => row == "" || row.Split(',').Contains(w)).ToArray();
             var all = new Dictionary<string, List<SeamProbe>>();
-            int step = 6; int per = 48;
-            foreach (var arm in new[] { "OLD", "NEW", "no floor" })
+            int step = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_STEP"), out int st0) ? st0 : 12; int per = 60;
+            string arms = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ARMS");
+            foreach (var arm in string.IsNullOrEmpty(arms) ? new[] { "OLD", "NEW", "no floor" } : arms.Split(','))
                 foreach (var way in ways)
                     foreach (float mph in way == "wheels" ? new[] { 60f, 100f, 130f } : new[] { 60f, 100f })
                     {
@@ -120,7 +159,7 @@ namespace PSXRacing.EditorTools
                                 pr.transform.SetPositionAndRotation(at + Vector3.up * up, rot); pr.rb.position = at + Vector3.up * up; pr.rb.rotation = rot;
                                 pr.rb.linearVelocity = rot * Vector3.forward * mph * Mph + (way.Contains("landing") ? Vector3.down * 7f : Vector3.zero);
                                 if (way == "floor") { pr.car.restLength = 0.05f; pr.car.springRateFront = pr.car.springRateRear = 1f; }
-                                var sp = pr.gameObject.AddComponent<SeamProbe>(); sp.rb = pr.rb; sp.car = pr.car; sp.p = pr; sp.what = key; sp.seed = i; got.Add(sp);
+                                var sp = pr.gameObject.AddComponent<SeamProbe>(); sp.rb = pr.rb; sp.car = pr.car; sp.p = pr; sp.what = key; sp.rival = (i / step & 2) != 0; sp.seed = i; got.Add(sp);
                                 int at0 = i; bool steer = way == "wheels" || way == "landing";
                                 jobs.Add(new Job { what = key, p = pr, mph = steer ? mph : 0f, hold = 0.1f, hands = (c, t) =>
                                 {
@@ -135,13 +174,14 @@ namespace PSXRacing.EditorTools
                             jobs.Clear(); made.Clear(); yield return null;
                         }
                     }
+            L.AppendLine("  " + F((float)watch.Elapsed.TotalSeconds, "0") + " s of driving");
             foreach (var kv in all.OrderBy(k => k.Key.Split('|')[1]))
             {
                 var s = kv.Value; float mi = s.Sum(x => x.miles); var parts = kv.Key.Split('|');
                 // ground = the road, the kerbs, the verge, the bank's top; steep = the ground itself climbs over 20 degrees there
                 var gr = s.SelectMany(x => x.hits.Where(h => h.layer == 0 || h.layer == 8)).ToList(); var fl = gr.Where(h => h.slope < 20f).ToList(); var st = gr.Where(h => h.slope >= 20f).ToList(); var wl = s.SelectMany(x => x.hits.Where(h => h.layer == 9)).ToList(); var no = s.SelectMany(x => x.hits.Where(h => h.layer < 0)).ToList();
                 string C(List<(float dv, string by, int layer, Vector3 n, Vector3 at, Vector3 push, float slope, float mph, float bill)> l) => $"{l.Count,4} over 9 mph, {l.Count(h => h.dv > 10f),3} over 22, worst {(l.Count == 0 ? "0" : F(l.Max(h => h.dv) / Mph, "0")),3}";
-                L.AppendLine($"  {parts[1],-24} {parts[0],-9} {F(mi, "0.0"),5} miles | flat ground {C(fl)} = one car in {(fl.Count(h => h.dv > 10f) == 0 ? "-" : F(mi / fl.Count(h => h.dv > 10f), "0.00"))} miles | steep ground {C(st)} | walls {C(wl)} | no touch {no.Count} | tilt over 90: {s.Count(x => x.p.tilt > 90f)} of {s.Count}, up {F(s.Max(x => x.p.rise) * Ft)} ft, through the ground {s.Count(x => x.p.thru)} | hits of 38 mph and more nobody felt: {s.Sum(x => x.ghostLedger)} (a rival would be retired by {s.Sum(x => x.ghostRival)}){(s.Any(x => x.ghost != null) ? " e.g. " + s.First(x => x.ghost != null).ghost : "")}");
+                L.AppendLine($"  {parts[1],-24} {parts[0],-9} {F(mi, "0.0"),5} miles | flat ground {C(fl)} = one car in {(fl.Count(h => h.dv > 10f) == 0 ? "-" : F(mi / fl.Count(h => h.dv > 10f), "0.00"))} miles | steep ground {C(st)} | walls {C(wl)} | no touch {no.Count} | tilt over 90: {s.Count(x => x.p.tilt > 90f)} of {s.Count} (player's kind {s.Count(x => x.p.tilt > 90f && !x.rival)}, rivals {s.Count(x => x.p.tilt > 90f && x.rival)}, over 45: {s.Count(x => x.p.tilt > 45f)}), up {F(s.Max(x => x.p.rise) * Ft)} ft, through the ground {s.Count(x => x.p.thru)} | race over then {s.Count(x => x.p.OverThen)}, now {s.Count(x => x.p.OverNow)}{(s.Any(x => x.p.OverThen && !x.p.OverNow) ? " (let off: took at most " + F(s.Where(x => x.p.OverThen && !x.p.OverNow).Max(x => x.p.OverTook)) + ", lost at most " + F(s.Where(x => x.p.OverThen && !x.p.OverNow).Max(x => x.p.lostLevel)) + ")" : "")} | hits of 38 mph and more nobody felt: {s.Sum(x => x.ghostLedger)}{(s.Any(x => x.ghost != null) ? " e.g. " + s.First(x => x.ghost != null).ghost : "")}");
                 foreach (var h in fl.OrderByDescending(h => h.dv).Take(parts[0] == "OLD" ? 3 : 4)) L.AppendLine($"        {F(h.mph, "0")} mph, lost {F(h.dv / Mph, "0")} mph to {h.by} at {h.at.ToString("0.0")} n{h.n.ToString("0.00")} push {h.push.ToString("0.0")}, ground there climbs {F(h.slope, "0")} deg, bill {F(h.bill)}");
             }
             foreach (var l in all.Values) foreach (var s in l) if (s != null) Destroy(s.gameObject);

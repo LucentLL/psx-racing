@@ -30,6 +30,7 @@ namespace PSXRacing.EditorTools
             if (a == "no net") CarFlight.NetOn = false;
             if (a == "no late") DamageLedger.LateOpen = false;
             if (a == "no sweep") CarController.RivalSweep = false;
+            CarController.AirMode = a == "OLD" || a == "air swept" ? 0 : a == "air all" ? 2 : 1;
             if (a.StartsWith("rise ")) CarController.StopRiseMps = float.Parse(a.Substring(5), System.Globalization.CultureInfo.InvariantCulture);
         }
 
@@ -59,8 +60,9 @@ namespace PSXRacing.EditorTools
                 {
                     var s = a.Value; var up = s.OrderByDescending(p => p.peak).First();
                     L.AppendLine($"      {a.Key,-9} up {F(s.Max(p => p.peak) * Ft),5} ft (median {F(Med(s.Select(p => p.peak)) * Ft),5})  climb {F(s.Max(p => p.vyMax) * Ft, "0"),3} ft/s  tilt {F(s.Max(p => p.tilt), "0"),3} deg  in the air {F(Med(s.Select(p => p.airS)), "0.00")} s  " +
-                                 $"lost in a step {F(s.Max(p => p.dvMax) / Mph, "0"),2} mph ({s.Count(p => p.jolts > 0)} over 22, {s.Count(Free)} not billed)  no hit {s.Count(p => p.touches == 0),2} blind {s.Count(p => p.blindEnters > 0),2}  bill {F(s.Min(p => p.bill)),4} to {F(s.Max(p => p.bill)),4} ({s.Count(p => p.bill >= 28f)} dead)  after {F(Med(s.Select(p => p.endV.magnitude)) / Mph, "0"),3} mph  box in the ground {F(s.Max(p => p.sink) * 100f, "0"),3} cm  hardest touch up {F(up.shove * Ft)} ft/s by {up.shoveBy}{(s.Any(p => p.low < -1.2f) ? "  THROUGH THE GROUND " + s.Count(p => p.low < -1.2f) : "")}");
+                                 $"lost in a step {F(s.Max(p => p.dvMax) / Mph, "0"),2} mph ({s.Count(p => p.jolts > 0)} over 22, {s.Count(Free)} not billed)  no hit {s.Count(p => p.touches == 0),2} race over {s.Count(p => p.OverThen),2} now {s.Count(p => p.OverNow),2}{(s.Any(p => p.OverThen && !p.OverNow) ? " (let off: took at most " + F(s.Where(p => p.OverThen && !p.OverNow).Max(p => p.OverTook)) + ")" : "")} rolled {s.Count(p => p.tilt > 90f),2}  bill {F(s.Min(p => p.bill)),4} to {F(s.Max(p => p.bill)),4} ({s.Count(p => p.bill >= 28f)} dead)  after {F(Med(s.Select(p => p.endV.magnitude)) / Mph, "0"),3} mph  box in the ground {F(s.Max(p => p.sink) * 100f, "0"),3} cm  hardest touch up {F(up.shove * Ft)} ft/s by {up.shoveBy}{(s.Any(p => p.low < -1.2f) ? "  THROUGH THE GROUND " + s.Count(p => p.low < -1.2f) : "")}");
                 }
+                if (r.Value.Any(a => a.Value.Any(p => p.OverThen && !p.OverNow && (p.bill >= 5f || p.OverTook >= DamageRules.FailPushMps)))) { CurbFlipCheck.failures++; L.AppendLine("      FAIL: a real hit no longer ends the race"); }
                 if (r.Value.TryGetValue("NEW", out var nw))
                 {
                     if (nw.Count(Free) > 0) { L.Append("      a loss of speed the damage file never sees:\n" + nw.First(Free).Jolt()); if (!r.Value.TryGetValue("OLD", out var ow) || nw.Count(Free) > ow.Count(Free)) CurbFlipCheck.failures++; }
@@ -144,6 +146,7 @@ namespace PSXRacing.EditorTools
             return p;
         }
 
+        static string[] HillArms => (System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ARMS") ?? "") == "" ? new[] { "OLD", "NEW" } : System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ARMS").Split(',');
         IEnumerator R3Hills()
         {
             Physics.IgnoreLayerCollision(2, 2, true);
@@ -159,7 +162,7 @@ namespace PSXRacing.EditorTools
                 ("jump ramp 15 %, 20 m, then down 1.5 m", z => z < 60f ? 0f : z < 80f ? (z - 60f) * 0.15f : 1.5f),
             };
             foreach (var kind in kinds)
-                yield return Arms(new[] { "OLD", "NEW" }, 4.5f, () =>
+                yield return Arms(HillArms, 4.5f, () =>
                 {
                     foreach (float mph in new[] { 40f, 70f, 100f, 130f })
                     {
@@ -170,7 +173,7 @@ namespace PSXRacing.EditorTools
                 });
             // over a ledge onto flat ground, a down slope and an up slope, at speed (flat to z = 40, then drop metres lower)
             foreach (float slope in new[] { 0f, -0.25f, 0.25f })
-                yield return Arms(new[] { "OLD", "NEW" }, 3f, () =>
+                yield return Arms(HillArms, 3f, () =>
                 {
                     foreach (float drop in new[] { 0.5f, 1f, 2f, 3f })
                     {

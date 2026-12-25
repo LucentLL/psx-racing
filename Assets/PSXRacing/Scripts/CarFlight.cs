@@ -13,7 +13,7 @@ namespace PSXRacing
     ///      not. His next log says by itself what threw a car.
     ///   2. THE NET. A contact of the body may stop a fall, and it may lift the car by a hop
     ///      (<see cref="NetUpMps"/>, about 3 ft); what it gives beyond that is taken off again, and said ([CarNet]).
-    ///      The causes are cured where they are (GhostContactFilter's chin rule, the depenetration speed, the rivals'
+    ///      The causes are cured where they are (GhostContactFilter's chin rule and its cap on upward push-outs, the rivals'
     ///      sweep in CarController.Awake); this only has to act when something new turns up. Wheels are not contacts: a
     ///      jump over a crest, off a ramp or a bank the tyres climbed is never touched.
     /// PSX_CARNET=0 switches the net off, the log stays.
