@@ -62,6 +62,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestLaunchWear), TestLaunchWear);
             Guard(nameof(TestLaunchHands), TestLaunchHands);
             Guard(nameof(TestLaunchRows), TestLaunchRows);
+            Guard(nameof(TestLaunchVenues), TestLaunchVenues);
         }
 
         /// <summary>A rear drive with a flat curve, 1400 kg: weak at 0.5 (it cannot spin its wheels), strong at 1.4.</summary>
@@ -185,6 +186,31 @@ namespace PSXRacing.EditorTools
             Check(Mathf.Abs(old - 28.5f) < 0.01f && Mathf.Abs(LaunchRows.Shift(0) - 5f) < 0.01f, "the shifts start from the grid as laid", old.ToString("0.0") + " m");
             Check(LaunchRows.RowM - 4.55f > 3.9f && LaunchRows.FrontM > 2.9f, "four meters of air, and every nose behind the line");
             Check(back + 3f < 33.3f, "eight cars still fit the shortest road behind a start line", (back + 3f).ToString("0.0") + " of 33.3 m");
+        }
+
+        static void TestLaunchVenues()
+        {
+            Line("the grid, where the pedals are live:");
+            int roofs = 0, roofsLive = 0, others = 0, othersDead = 0, off = 0;
+            RaceHandoff.ClearAll();
+            try
+            {
+                foreach (var t in TrackCatalog.All)
+                {
+                    LaunchGrid.ForTools = true;
+                    bool live = LaunchGrid.LiveStart(t, false);
+                    if (t.IsDeckRun && t.deckLeg == PSXRacing.City.DeckRun.Down) { roofs++; if (live) roofsLive++; }
+                    else { others++; if (!live) othersDead++; }
+                    LaunchGrid.ForTools = false;
+                    if (LaunchGrid.LiveStart(t, false)) off++;
+                }
+                LaunchGrid.ForTools = true;
+                Check(roofs > 0 && roofsLive == 0, "a deck's roof keeps the old start: pedals dead until GO, no words, no mark", roofs + " roof starts");
+                Check(others > 0 && othersDead == 0, "every other standing start has them live", others + " venues");
+                Check(!LaunchGrid.LiveStart(TrackCatalog.At(TrackCatalog.CheckVenue), true), "a rolling start does not");
+                Check(off == 0, "and with the row OFF nowhere");
+            }
+            finally { LaunchGrid.ForTools = null; }
         }
 
         /// <summary>TestGridStaging, one built scene: the wider rows stand on its road, behind its line, and the road is there.</summary>
