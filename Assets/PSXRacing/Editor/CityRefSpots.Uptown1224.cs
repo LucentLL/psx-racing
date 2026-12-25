@@ -467,8 +467,12 @@ namespace PSXRacing.EditorTools
                 }
 
                 bool noMirror = false, rooms = false; float art = 0f, light = 0f, stoneK = 0f; Texture mass = null;
+                // (the owner plays: the runner lays a file down, and nothing is drawn until it is gone)
+                bool Held() => Env("HOLD", "") != "" && File.Exists(Env("HOLD", ""));
+                void Free() { if (!Held()) return; Say("his game runs: waiting"); while (Held()) System.Threading.Thread.Sleep(2000); Say("going on"); }
                 void At(int hour)
                 {
+                    Free();
                     RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = (int)Weather.Clear; TimeOfDay.Apply(hour, sun);
                     var g = Object.FindAnyObjectByType<PSXGlobals>(); if (g != null) g.Apply();
                     NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UptownFacades.Sync();
@@ -562,7 +566,7 @@ namespace PSXRacing.EditorTools
                             if (TimeOfDay.At(hour).lightsOn) StreetLights.N4PrepareNow(true, false);
                             StreetLights.Push(eye, rot * Vector3.forward); CarLights.PushGlobals();
                             HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", eye, rot, log); Save();
-                            if (Env("COSTAT", "").Split(',').Contains(s.id)) { log.Append(UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees")); UptownFacades.Look = fresh; UptownFacades.Sync(); }
+                            if (Env("COSTAT", "").Split(',').Contains(s.id)) { log.Append(UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees")); System.Threading.Thread.Sleep(7000); if (Held()) log.Append("  VOID: his game started in these seconds\n"); UptownFacades.Look = fresh; UptownFacades.Sync(); Save(); }
                         }
                         Say(string.Format(I, "{0} {1}: eye ({2:0.0}, {3:0.0}, {4:0.0})", s.id, state, eye.x, eye.y, eye.z));
                     }
