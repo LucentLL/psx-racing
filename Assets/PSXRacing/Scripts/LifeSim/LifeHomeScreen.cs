@@ -2733,18 +2733,30 @@ namespace PSXRacing.LifeSim
             const float TileGap = 6f;
             float tw = (w - TileGap * 4f) / 5f;
             float tileY = y;
+            // Five of one width where the longest word fits; on a 4:3 screen "OPTIONS" ran over its tile's edges
+            // (12-25), so there each tile is its word and the same room beside it.
+            string[] tileWords = { "EAT", "BILLS", "JOB", "OPTIONS", "HOUSE" };
+            var tileW = new float[5]; var tileX = new float[5];
+            float words = 0f, longest = 0f;
+            for (int i = 0; i < 5; i++) { tileW[i] = EvTextW(tileWords[i], 16, true); words += tileW[i]; longest = Mathf.Max(longest, tileW[i]); }
+            float tilePad = (w - TileGap * 4f - words) / 5f;
+            for (int i = 0; i < 5; i++)
+            {
+                tileW[i] = longest + 14f <= tw ? tw : tileW[i] + tilePad;
+                tileX[i] = i == 0 ? x : tileX[i - 1] + tileW[i - 1] + TileGap;
+            }
             void Tile(int i, string label, string page, Color? bg) =>
                 MenuKit.Button(body, label, new Vector2(0.5f, 1f),
-                    new Vector2(MenuKit.ColLeft(x + i * (tw + TileGap), tw), tileY),
-                    new Vector2(tw, 42f), () => { tab = page; Rebuild(); }, 16, bg);
+                    new Vector2(MenuKit.ColLeft(tileX[i], tileW[i]), tileY),
+                    new Vector2(tileW[i], 42f), () => { tab = page; Rebuild(); }, 16, bg);
             Tile(0, "EAT", "eat", S.ateToday ? (Color?)null : HungryBg);
             Tile(1, "BILLS", "bills", daysToBills <= 3 ? (Color?)DueSoonBg : null);
             Tile(2, "JOB", "jobs", null);
             Tile(3, "OPTIONS", "options", null);
             // The door to the house, moved here off MY CARS (owner, 2026-11-06).
             MenuKit.Button(body, "HOUSE", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(x + 4 * (tw + TileGap), tw), tileY),
-                new Vector2(tw, 42f), PSXRacing.OnFoot.HomeWalk.Enter, 16);
+                new Vector2(MenuKit.ColLeft(tileX[4], tileW[4]), tileY),
+                new Vector2(tileW[4], 42f), PSXRacing.OnFoot.HomeWalk.Enter, 16);
             y -= 48f;
 
             // ---- sleep ----
@@ -4990,6 +5002,7 @@ namespace PSXRacing.LifeSim
                         TextAnchor.MiddleLeft, Color.white, tw, 24f), tw);
                 var factT = MenuKit.Label(b.transform, DebugCarFacts(spec), 20, new Vector2(0.5f, 1f), new Vector2(tx, -46f),
                     TextAnchor.MiddleLeft, MenuKit.Dim, tw, 24f);
+                if (factT.preferredWidth > tw) factT.text = factT.text.Replace(" · ", "  ");   // (4:3, a car of six figures: ran over the card's edge)
                 LotFit(factT, tw);
             }
             for (int i = start; !cards && i < end; i++)

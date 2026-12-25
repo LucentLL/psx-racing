@@ -77,7 +77,7 @@ namespace PSXRacing.LifeSim
             {
                 string s = t.text;
                 int c = s.LastIndexOf(", RACE", System.StringComparison.Ordinal);
-                if (c > 0) { t.text = "MAP: " + s.Substring(c + 2); FitNoCut(t, tw); }
+                if (c > 0) { t.text = "MAP: " + s.Substring(c + 2); t.fontSize = Mathf.Max(20, MenuKit.MinLabelSize); FitNoCut(t, tw); }   // (as large as the other rows again)
             }
         }
 

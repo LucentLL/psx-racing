@@ -86,6 +86,7 @@ namespace PSXRacing.LifeSim
             float sysW = Mathf.Clamp(W * 0.23f, 196f, 260f), gap = 5f;
             float sysH = (carBandH - 3f * gap) / 4f;
             float carW = Mathf.Min(W - 2f * (sysW + 12f), carBandH * 2.6f);
+            sysW = (W - carW) * 0.5f - 12f;   // (out to the page's two edges, where the rows below begin and end)
             var panel = MenuKit.Rect(body, "Chassis", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, y), new Vector2(carW, carBandH), new Color(0f, 0f, 0f, 0.55f));
             DrawChassis(panel, carW, carBandH, inspectComp, car);
