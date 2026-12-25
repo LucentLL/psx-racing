@@ -64,6 +64,7 @@ namespace PSXRacing
             DamageCabin.ForCamera(cam);
             WaterLook.Push(cam);
             MeshForest.EmitMirror(cam);
+            City.CityPropKit.EmitView(cam, 0);
             if (FaceDrawer.Cull(ctx, cam, out var cull))
             {
                 FaceDrawer.Draw(ctx, mirrorCmd, cam, cull, rt, rt);
