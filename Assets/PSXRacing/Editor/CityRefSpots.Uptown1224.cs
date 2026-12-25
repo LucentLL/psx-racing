@@ -23,7 +23,7 @@ namespace PSXRacing.EditorTools
         {
             bool b = state != "old";
             if (b != baked) { baked = b; UptownFacades.Baked = b; world.DropAll(); }
-            UptownFacades.Look = state == "new"; UptownFacades.Sync();
+            UptownFacades.Look = state == "new"; UpLook();
         }
 
         /// <summary>The wall numbers, ribs and lamps through a tile FILE and back, without a scene or a graphics card (CITYSIM or -nographics):
@@ -229,7 +229,7 @@ namespace PSXRacing.EditorTools
                 // the night as play has it: the world active, every lamp's view found in the push (as Night4ProdShots)
                 typeof(CityWorld).GetMethod("OnEnable", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(world, null);
                 CarLights.OccAsync = false; CarLights.ToolOccSnap = true; StreetLights.N4ToolEdit = true; cam.farClipPlane = Mathf.Max(cam.farClipPlane, 1500f);
-                UptownFacades.Look = true; UptownFacades.Sync();
+                UptownFacades.Look = true; UpLook();
                 log.Append($"tier {UptownFacades.Tier} on {SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}; HD wanted {TextureHD.Want}\n"); Save();
                 if (UptownFacades.Tier != 2) throw new System.Exception("the HD wall arrays are not on (kit staged? PSX_HD=1?)");
 
@@ -311,7 +311,7 @@ namespace PSXRacing.EditorTools
                     var g = Object.FindAnyObjectByType<PSXGlobals>(); if (g != null) g.Apply();
                     var t = TimeOfDay.At(hour); NightGlow.PreviewAll(t.lightsOn);
                     foreach (var l in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Exclude)) l.PreviewBuild(t.lightsOn);
-                    PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UptownFacades.Sync();
+                    PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UpLook();
                 }
                 void Stand(UpSpot s)
                 {
@@ -338,14 +338,13 @@ namespace PSXRacing.EditorTools
                                 if (h.EndsWith("rain")) WeatherFx.Preview(Weather.Rain, cam, 2.5f);
                                 HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", s.eye, s.rot, log); Save();
                                 // (PSX_UP_COSTAT = ids: the price on this state's tiles, the city built once for both)
-                                if (Env("COSTAT", "").Split(',').Contains(s.id)) { log.Append(UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles")); UptownFacades.Look = state == "new"; UptownFacades.Sync(); Save(); }
+                                if (Env("COSTAT", "").Split(',').Contains(s.id)) { log.Append(UpCost(cam, $"{s.id} {h} on {state} tiles")); UptownFacades.Look = state == "new"; UpLook(); Save(); }
                             }
                             log.Append(string.Format(I, "{0} {1}: eye ({2:0.0}, {3:0.0}, {4:0.0}) after {5:0} s\n", s.id, state, s.eye.x, s.eye.y, s.eye.z, clock.Elapsed.TotalSeconds)); Save();
                         }
                     }
                 if (doing.Contains("cost"))
                 {
-                    int rounds = int.Parse(Env("ROUNDS", "60"), I);
                     foreach (var s in spots)
                         foreach (var h in hours)
                         {
@@ -353,7 +352,7 @@ namespace PSXRacing.EditorTools
                             {
                                 UpState(world, tiles, ref baked); Stand(s); At(h); Stand(s);
                                 HmPcShot(cam, $"up_cost_{s.id}_{h}_{tiles}_{tag}", s.eye, s.rot, log);
-                                log.Append(UpCost(cam, rounds, $"{s.id} {h} on {tiles} tiles"));
+                                log.Append(UpCost(cam, $"{s.id} {h} on {tiles} tiles"));
                                 Save();
                             }
                         }
@@ -403,7 +402,7 @@ namespace PSXRacing.EditorTools
                 var world = Object.FindAnyObjectByType<CityWorld>(); var sun = NightLookShots.FindSun();
                 typeof(CityWorld).GetMethod("OnEnable", NP).Invoke(world, null);
                 CarLights.OccAsync = false; CarLights.ToolOccSnap = true; StreetLights.N4ToolEdit = true; cam.farClipPlane = Mathf.Max(cam.farClipPlane, 1500f);
-                CityPropKit.Prime(); UptownFacades.Look = true; UptownFacades.Sync();
+                CityPropKit.Prime(); UptownFacades.Look = true; UpLook();
                 Say($"scene open; tier {UptownFacades.Tier} on {SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}; HD wanted {TextureHD.Want}");
                 if (UptownFacades.Tier != 2) throw new System.Exception("the HD wall arrays are not on (kit staged? PSX_HD=1?)");
 
@@ -489,7 +488,7 @@ namespace PSXRacing.EditorTools
                     Free();
                     RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = (int)Weather.Clear; TimeOfDay.Apply(hour, sun);
                     var g = Object.FindAnyObjectByType<PSXGlobals>(); if (g != null) g.Apply();
-                    NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UptownFacades.Sync();
+                    NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UpLook();
                     if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f); Shader.SetGlobalFloat("_UptownOldArt", art); Shader.SetGlobalFloat("_PSXIdMask", light); Shader.SetGlobalFloat("_UptownStoneK", stoneK); Shader.SetGlobalFloat("_UptownSteep", steep); Shader.SetGlobalFloat("_UptownBoxes", boxes);
                     if (Env("RELIEF", "") != "") Shader.SetGlobalFloat("_PSXHDFrame", Env("RELIEF", "") == "1" ? 1f : 0f);   // (street5-1225's cure of the mirrored relief, where the shader has it)
                     if (mass != null) Shader.SetGlobalTexture("_UptownMass", noMirror ? Texture2D.blackTexture : mass);   // (no box in it: every pane keeps its own look)
@@ -513,7 +512,7 @@ namespace PSXRacing.EditorTools
                         var tm = CityTileCache.Apply(d); if (fresh) { Doors(tm); Faces(tm); } world.StandFile(x, z, tm); stood++;
                     }
                     stoodUp = folder; if (fresh && again) { doors.Sort((a, b) => (new Vector2(a.c.x, a.c.z) - mid).sqrMagnitude.CompareTo((new Vector2(b.c.x, b.c.z) - mid).sqrMagnitude)); Say($"{doors.Count} dock doors in these tiles"); }
-                    Physics.SyncTransforms(); UptownFacades.Look = fresh && !state.EndsWith("off"); UptownFacades.Sync(); Say($"{state}: {stood} tiles stood up from {folder}");
+                    Physics.SyncTransforms(); UptownFacades.Look = fresh && !state.EndsWith("off"); UpLook(); Say($"{state}: {stood} tiles stood up from {folder}");
                     if (fresh && stand.Count == 0 && places.Any(x => x.id.StartsWith("wall")))
                         foreach (var kv in faces.OrderBy(k => k.Key))
                         {
@@ -590,10 +589,9 @@ namespace PSXRacing.EditorTools
                             }
                             if (Priced(s.id))
                             {
-                                string what = $"{s.id} {h} on {state} tiles, no trees", other = Env("COSTSHADER", "");
-                                string cost = other.Length > 0 ? UpShaderCost(cam, other, what, Path.Combine(dir, $"shader_{s.id}_{h}_{tag}_")) : UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), what); System.Threading.Thread.Sleep(7000);
+                                string cost = UpCost(cam, $"{s.id} {h} on {state} tiles, no trees", Path.Combine(dir, $"cost_{s.id}_{h}_{tag}_")); System.Threading.Thread.Sleep(7000);
                                 if (Held()) cost = "VOID (his game started in these seconds) " + cost; else File.WriteAllText(Path.Combine(dir, $"cost_{s.id}_{h}_{state}_{tag}.txt"), cost);
-                                log.Append(cost); UptownFacades.Look = fresh && !state.EndsWith("off"); UptownFacades.Sync(); Save();
+                                log.Append(cost); UptownFacades.Look = fresh && !state.EndsWith("off"); UpLook(); Save();
                             }
                         }
                         Say(string.Format(I, "{0} {1}: eye ({2:0.0}, {3:0.0}, {4:0.0})", s.id, state, eye.x, eye.y, eye.z));
@@ -607,84 +605,85 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
-        /// <summary>What everyone pays for the longer shader, the look OFF: every material of the scene with PSX/Lit and with another shader file
-        /// (PSX_UP_COSTSHADER, a copy from before the branch, only in the test project) in turns of twenty frames, the first three after a change left
-        /// out. Three pictures: the shader as it is, the other one, as it is again.</summary>
-        static string UpShaderCost(Camera cam, string other, string what, string pic)
+        /// <summary>The look as UptownFacades.Look wants it, and on the walls that wear it (UptownWear ticks in play only).</summary>
+        static void UpLook()
+        {
+            UptownFacades.Sync();
+            foreach (var w in Object.FindObjectsByType<CityWorld>(FindObjectsInactive.Include, FindObjectsSortMode.None)) UptownWear.DressAll(w.transform, UptownFacades.Tier > 0);
+        }
+
+        /// <summary>What a view costs in several ways, each against the first, in turns of twenty frames (the first three after a change left out).
+        /// PSX_UP_COSTWAYS, "none,long,on": none = the plain shader, the look off (what everyone has without the look: ALWAYS the first);
+        /// long = the look's shader worn with the look off; on = the look; a:Hidden/Name, b:Hidden/Name = as on, as long, with another shader file.
+        /// PSX_UP_COSTSIZE, "3840x2160,480x270": what is left at the small size is not the pixels but the corners and the processor.
+        /// PSX_UP_ROUNDS frames a way, PSX_UP_COSTRUNS times over. Two clocks: from the last command to the finished picture (the card's part, with
+        /// the render thread's in it: an edit-mode call has no GPU timer), and the whole frame. With <paramref name="pic"/> a picture of each way.</summary>
+        static string UpCost(Camera cam, string what, string pic = null)
         {
             var I = CultureInfo.InvariantCulture; string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable("PSX_UP_" + k); return string.IsNullOrEmpty(v) ? d : v; }
-            Shader now = Shader.Find("PSX/Lit"), before = Shader.Find(other); if (now == null || before == null) return $"COST {what}: no shader {other}\n";
-            UptownFacades.Look = false; UptownFacades.Sync(); StreetLights.Push(cam.transform.position, cam.transform.forward);
-            var mats = Resources.FindObjectsOfTypeAll<Material>().Where(m => m.shader == now).Select(m => (m, m.renderQueue)).ToArray();
-            void Use(Shader sh) { foreach (var (m, q) in mats) { m.shader = sh; m.renderQueue = q; } }
-            var size = Env("COSTSIZE", "2572x1447").Split('x'); int runs = Mathf.Max(1, int.Parse(Env("COSTRUNS", "1"), I)); var w = new System.Diagnostics.Stopwatch();
-            var rt = new RenderTexture(int.Parse(size[0], I), int.Parse(size[1], I), 32, RenderTextureFormat.ARGB32); rt.Create(); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            (double all, double card) Frame()
+            const int Turn = 20, Settle = 3;
+            string[] ways = Env("COSTWAYS", "none,long,on").Split(','); int runs = Mathf.Max(1, int.Parse(Env("COSTRUNS", "1"), I)), turns = Mathf.Max(1, int.Parse(Env("ROUNDS", "60"), I) / Turn);
+            var sizes = Env("COSTSIZE", "2572x1447").Split(',').Select(z => z.Split('x')).Select(q => (w: int.Parse(q[0], I), h: int.Parse(q[1], I))).ToArray();
+            var lit = Shader.Find("PSX/Lit"); var text = new System.Text.StringBuilder(); var w = new System.Diagnostics.Stopwatch();
+            foreach (var way in ways) if (way.Contains(':') && Shader.Find(way.Substring(2)) == null) return $"COST {what}: no shader {way}\n";
+            void Use(string way)
+            {
+                bool other = way.Contains(':'), off = way == "long" || way.StartsWith("b:"); var sh = other ? Shader.Find(way.Substring(2)) : lit;
+                foreach (var m in UptownWear.Copies) if (m != null && m.shader != sh) { int q = m.renderQueue; m.shader = sh; m.renderQueue = q; }
+                UptownFacades.Look = way != "none"; UpLook();
+                if (off) { Shader.SetGlobalFloat("_UptownOn", 0f); Shader.SetGlobalFloat("_UptownLamps", 0f); }
+                else if (way != "none") { Shader.SetGlobalFloat("_UptownOn", 2f); Shader.SetGlobalFloat("_UptownLamps", 1f); }
+                StreetLights.Push(cam.transform.position, cam.transform.forward);
+            }
+            var rts = sizes.Select(z => { var rt = new RenderTexture(z.w, z.h, 32, RenderTextureFormat.ARGB32); rt.Create(); return rt; }).ToArray(); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            (double all, double card) Frame(RenderTexture rt)
             {
                 w.Restart(); var q = new RenderPipeline.StandardRequest { destination = rt }; RenderPipeline.SubmitRenderRequest(cam, q); double sent = w.Elapsed.TotalMilliseconds;
                 var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
                 return (w.Elapsed.TotalMilliseconds, w.Elapsed.TotalMilliseconds - sent);
             }
-            var full = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
-            void Shot(string name) { for (int i = 0; i < 6; i++) Frame(); var act = RenderTexture.active; RenderTexture.active = rt; full.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); RenderTexture.active = act; File.WriteAllBytes(pic + name + ".png", full.EncodeToPNG()); }
-            var text = new System.Text.StringBuilder($"COST {what}: {mats.Length} materials change from PSX/Lit to {other} and back\n"); var d = new[] { new List<double>(), new List<double>(), new List<double>() };
-            double M(List<double> l) => l[l.Count / 2]; double T(List<double> l) => l[l.Count / 10];
+            double Mid(List<double> l) => l[l.Count / 2]; double Low(List<double> l) => l[l.Count / 10];
+            string Of(List<double> l) { l.Sort(); return string.Format(I, "{0:+0.00;-0.00} ({1:+0.00;-0.00} to {2:+0.00;-0.00})", l[l.Count / 2], l[0], l[l.Count - 1]); }
             try
             {
-                Shot("now"); Use(before); Shot("before"); Use(now); Shot("again"); Object.DestroyImmediate(full);
+                if (pic != null)
+                {
+                    var full = new Texture2D(rts[0].width, rts[0].height, TextureFormat.RGB24, false);
+                    foreach (var way in ways.Concat(new[] { ways[0] + "2" }))
+                    {
+                        Use(way.EndsWith("2") && !way.Contains(':') ? ways[0] : way); for (int i = 0; i < 6; i++) Frame(rts[0]);
+                        var act = RenderTexture.active; RenderTexture.active = rts[0]; full.ReadPixels(new Rect(0, 0, full.width, full.height), 0, 0); RenderTexture.active = act;
+                        File.WriteAllBytes(pic + way.Replace(':', '_').Replace('/', '_') + ".png", full.EncodeToPNG());
+                    }
+                    Object.DestroyImmediate(full);
+                }
+                // [size][way]: the differences of every run against the first way
+                List<double>[,] Table() { var t = new List<double>[sizes.Length, ways.Length]; for (int z = 0; z < sizes.Length; z++) for (int k = 0; k < ways.Length; k++) t[z, k] = new List<double>(); return t; }
+                var dMid = Table(); var dLow = Table(); var dAll = Table();
                 for (int run = 1; run <= runs; run++)
                 {
-                    var all = new[] { new List<double>(), new List<double>() }; var card = new[] { new List<double>(), new List<double>() };
-                    for (int b = 0; b < 20; b++)
-                    {
-                        int k = (b + b / 2 + run) % 2; Use(k == 1 ? now : before);
-                        for (int i = -3; i < 20; i++) { var f = Frame(); if (i >= 0) { all[k].Add(f.all); card[k].Add(f.card); } }
-                    }
-                    foreach (var l in all.Concat(card)) l.Sort();
-                    d[0].Add(M(card[1]) - M(card[0])); d[1].Add(T(card[1]) - T(card[0])); d[2].Add(M(all[1]) - M(all[0]));
-                    text.AppendFormat(I, "COST {0} at {1}x{2}, run {3}, the look OFF: the card's part before the branch {4:0.00} ms, now {5:0.00} = {6:+0.00;-0.00}; its quickest tenth {7:0.00}, {8:0.00} = {9:+0.00;-0.00}; the whole frame {10:0.00}, {11:0.00} = {12:+0.00;-0.00}; {13} and {14} frames\n",
-                        what, rt.width, rt.height, run, M(card[0]), M(card[1]), d[0][run - 1], T(card[0]), T(card[1]), d[1][run - 1], M(all[0]), M(all[1]), d[2][run - 1], card[0].Count, card[1].Count);
+                    var card = Table(); var all = Table();
+                    for (int b = 0; b < turns; b++)
+                        for (int o = 0; o < ways.Length; o++)
+                        {
+                            int k = (b % 2 == 0 ? o + b / 2 + run : ways.Length * 2 + b / 2 + run - o) % ways.Length; Use(ways[k]);
+                            for (int z = 0; z < sizes.Length; z++) for (int i = -Settle; i < Turn; i++) { var f = Frame(rts[z]); if (i >= 0) { all[z, k].Add(f.all); card[z, k].Add(f.card); } }
+                        }
+                    for (int z = 0; z < sizes.Length; z++)
+                        for (int k = 0; k < ways.Length; k++)
+                        {
+                            all[z, k].Sort(); card[z, k].Sort();
+                            dMid[z, k].Add(Mid(card[z, k]) - Mid(card[z, 0])); dLow[z, k].Add(Low(card[z, k]) - Low(card[z, 0])); dAll[z, k].Add(Mid(all[z, k]) - Mid(all[z, 0]));
+                            text.AppendFormat(I, "COST {0} at {1}x{2}, run {3}, {4}: the card's part {5:0.00} ms, its quickest tenth {6:0.00}, the whole frame {7:0.00}; {8} frames\n",
+                                what, sizes[z].w, sizes[z].h, run, ways[k], Mid(card[z, k]), Low(card[z, k]), Mid(all[z, k]), card[z, k].Count);
+                        }
                 }
+                for (int z = 0; z < sizes.Length; z++)
+                    for (int k = 1; k < ways.Length; k++)
+                        text.Append($"COST {what} at {sizes[z].w}x{sizes[z].h}, {ways[k]} against {ways[0]}: the middle of {runs} runs, the card's part {Of(dMid[z, k])} ms, its quickest tenth {Of(dLow[z, k])}, the whole frame {Of(dAll[z, k])}\n");
             }
-            finally { Use(now); rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(px); }
-            foreach (var l in d) l.Sort();
-            string Of(List<double> l) => string.Format(I, "{0:+0.00;-0.00} ({1:+0.00;-0.00} to {2:+0.00;-0.00})", l[runs / 2], l[0], l[runs - 1]);
-            return text + $"COST {what}, the look OFF, this shader against {other}: the middle of {runs} runs, the card's part {Of(d[0])} ms, its quickest tenth {Of(d[1])}, the whole frame {Of(d[2])}\n";
-        }
-
-        /// <summary>One view, the look off, off again and on in turn, a pixel read back each time (as the decks' price). PSX_UP_COSTSIZE
-        /// "3840x2160" (default: the owner's window), PSX_UP_COSTRUNS: so many times over, and the middle one of their differences.</summary>
-        static string UpCost(Camera cam, int rounds, string what)
-        {
-            var I = CultureInfo.InvariantCulture; var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var w = new System.Diagnostics.Stopwatch();
-            string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable("PSX_UP_" + k); return string.IsNullOrEmpty(v) ? d : v; }
-            var size = Env("COSTSIZE", "2572x1447").Split('x'); int runs = Mathf.Max(1, int.Parse(Env("COSTRUNS", "1"), I));
-            var rt = new RenderTexture(int.Parse(size[0], I), int.Parse(size[1], I), 32, RenderTextureFormat.ARGB32); rt.Create();
-            var text = new System.Text.StringBuilder(); var all = new[] { new List<double>(), new List<double>(), new List<double>() };
-            for (int run = 1; run <= runs; run++)
-            {
-                // the look off and on in turns. Two clocks: the whole frame, and from the last command to the finished picture - the card's own
-                // part (an edit-mode call has no frame of its own, so the engine's GPU timer never ticks here)
-                var ms = new[] { new List<double>(), new List<double>() }; var gp = new[] { new List<double>(), new List<double>() };
-                for (int i = -8; i < rounds * 2; i++)
-                {
-                    int round = (i + 8) / 2, k = ((i + 8) % 2 + round) % 2;
-                    UptownFacades.Look = k == 1; UptownFacades.Sync(); StreetLights.Push(cam.transform.position, cam.transform.forward);
-                    w.Restart();
-                    var q = new RenderPipeline.StandardRequest { destination = rt }; RenderPipeline.SubmitRenderRequest(cam, q); double sent = w.Elapsed.TotalMilliseconds;
-                    var act = RenderTexture.active; RenderTexture.active = rt; px.ReadPixels(new Rect(rt.width / 2, rt.height / 2, 1, 1), 0, 0); RenderTexture.active = act; w.Stop();
-                    if (i >= 0) { ms[k].Add(w.Elapsed.TotalMilliseconds); gp[k].Add(w.Elapsed.TotalMilliseconds - sent); }
-                }
-                foreach (var l in ms.Concat(gp)) l.Sort();
-                double M(List<double> l) => l[l.Count / 2]; double T(List<double> l) => l[l.Count / 10];
-                all[0].Add(M(gp[1]) - M(gp[0])); all[1].Add(T(gp[1]) - T(gp[0])); all[2].Add(M(ms[1]) - M(ms[0]));
-                text.AppendFormat(I, "COST {0} at {1}x{2}, run {3}: the card's part off {4:0.00} ms, on {5:0.00} = {6:+0.00;-0.00}; its quickest tenth {7:0.00}, {8:0.00} = {9:+0.00;-0.00}; the whole frame {10:0.00}, {11:0.00} = {12:+0.00;-0.00}; {13} frames each\n",
-                    what, rt.width, rt.height, run, M(gp[0]), M(gp[1]), all[0][run - 1], T(gp[0]), T(gp[1]), all[1][run - 1], M(ms[0]), M(ms[1]), all[2][run - 1], rounds);
-            }
-            rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(px);
-            foreach (var l in all) l.Sort();
-            string Of(List<double> l) => string.Format(I, "{0:+0.00;-0.00} ({1:+0.00;-0.00} to {2:+0.00;-0.00})", l[runs / 2], l[0], l[runs - 1]);
-            return text + $"COST {what}: the middle of {runs} runs, the card's part {Of(all[0])} ms, its quickest tenth {Of(all[1])}, the whole frame {Of(all[2])}\n";
+            finally { Use("on"); foreach (var rt in rts) { rt.Release(); Object.DestroyImmediate(rt); } Object.DestroyImmediate(px); }
+            return text.ToString();
         }
     }
 }
