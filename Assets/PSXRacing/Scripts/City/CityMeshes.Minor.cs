@@ -32,12 +32,12 @@ namespace PSXRacing.City
         /// do not (one count per reason, first reason wins).</summary>
         public static class ThroughStats
         {
-            public static int junctions, lines, nearEdgesDropped, synthLines;
+            public static int junctions, lines, nearEdgesDropped, synthLines, noPartner;
             public static float metres;
             public static int skipSignal, skipAllWay, skipStop, skipRank, skipAngle, skipNoLines, skipCluster, skipStructure, skipRoundabout;
             public static void Reset()
             {
-                junctions = lines = nearEdgesDropped = synthLines = 0; metres = 0f;
+                junctions = lines = nearEdgesDropped = synthLines = noPartner = 0; metres = 0f;
                 skipSignal = skipAllWay = skipStop = skipRank = skipAngle = skipNoLines = skipCluster = skipStructure = skipRoundabout = 0;
             }
         }
@@ -117,6 +117,7 @@ namespace PSXRacing.City
             var dA = OutDir(A, n);
             int thrCls = Mathf.Min(A.cls, B.cls);
             bool sideLeft = false, sideRight = false;
+            List<CityMap.Edge> bay = null;   // (LANES 12-25) a turn bay through the median: the yellow line is open only where the bay crosses it
             // travel: in along A, out along B; left of travel is +left of -dA
             var travel = -dA;
             for (int i = 0; i < list.Count; i++)
@@ -127,7 +128,7 @@ namespace PSXRacing.City
                 if (s.roundabout) { if (count) ThroughStats.skipRoundabout++; return false; }
                 var ds = OutDir(s, n);
                 // (ROADSALL, 12-23) a slip road at a slant on one side of a one-way road: the road's own lines run on past it, all but the edge line on that side
-                if (SpAwayOn && SurveyPatchOn && s.link && A.oneway && B.oneway && list.Count == 3) { var q9 = s.PointAt(s.a == n ? Mathf.Min(15f, s.length) : Mathf.Max(0f, s.length - 15f)) - map.nodes[n]; float x9 = travel.x * q9.y - travel.y * q9.x; if (Mathf.Abs(x9) > 1f) { if (x9 > 0f) sideLeft = true; else sideRight = true; SpAwayThrough++; continue; } }
+                if (SpAwayOn && SurveyPatchOn && s.link && A.oneway && B.oneway && list.Count == 3) { var q9 = s.PointAt(s.a == n ? Mathf.Min(15f, s.length) : Mathf.Max(0f, s.length - 15f)) - map.nodes[n]; float x9 = travel.x * q9.y - travel.y * q9.x; if (Mathf.Abs(x9) > 1f) { if (x9 > 0f && LineModel.CrossLineOn && MedianBay(map, s, n, A, travel)) (bay ??= new List<CityMap.Edge>(1)).Add(s); else if (x9 > 0f) sideLeft = true; else sideRight = true; SpAwayThrough++; continue; } }
                 if (Mathf.Abs(Vector2.Dot(ds, dA)) > 0.5f || Mathf.Abs(Vector2.Dot(ds, OutDir(B, n))) > 0.5f) { if (count) ThroughStats.skipAngle++; return false; }
                 if (s.cls > thrCls) { if (count) ThroughStats.skipRank++; return false; }
                 if (travel.x * ds.y - travel.y * ds.x > 0f) sideLeft = true; else sideRight = true;
@@ -139,7 +140,7 @@ namespace PSXRacing.City
             if (throughStops) { if (count) ThroughStats.skipStop++; return false; }
             if (FanOnStructure(map, trims, n)) { if (count) ThroughStats.skipStructure++; return false; }
 
-            int drawnN = ThroughPair(map, trims, A, n, B, n, sideLeft, sideRight, origin, count, null);
+            int drawnN = ThroughPair(map, trims, A, n, B, n, sideLeft, sideRight, origin, count, bay);
             if (drawnN > 0 && count) ThroughStats.junctions++;
             return drawnN > 0;
         }
@@ -176,6 +177,7 @@ namespace PSXRacing.City
                 if (Mathf.Abs(swA - swB) <= Mathf.Max(0.3f, Vector2.Distance(pA, pB) / 10f)) slSwing = swA - swB;
             }
             tpUsedB.Clear();
+            var order = gaps != null && LineModel.CrossLineOn && A.oneway && B.oneway && gaps.Count == 1 && gaps[0].link ? BayPartners(layA, layB, sgnA, sgnB, Vector2.Distance(pA, pB)) : null;   // (LANES 12-25)
             int drawn = 0;
             foreach (var la in tpLinesA)
             {
@@ -195,7 +197,8 @@ namespace PSXRacing.City
                     var tNA = A.TangentAt(sNA); var tNB = B.TangentAt(sNB);
                     expB = Vector2.Dot(A.PointAt(sNA) + new Vector2(-tNA.y, tNA.x) * la.lat - B.PointAt(sNB), new Vector2(-tNB.y, tNB.x));
                 }
-                for (int j = 0; j < tpLinesB.Count; j++)
+                if (order != null) match = order[tpLinesA.IndexOf(la)];
+                else for (int j = 0; j < tpLinesB.Count; j++)
                 {
                     if (tpUsedB.Contains(j)) continue;
                     var lb = tpLinesB[j];
@@ -207,7 +210,7 @@ namespace PSXRacing.City
                     if (edgeA && SpAwayOn && SurveyPatchOn && A.oneway && B.oneway && (A.plan != null || B.plan != null)) d *= 0.4f;   // (ROADSALL) a planned road's edge line may stand up to 0.75 m over past the joint: one line, eased
                     if (d < bestD) { bestD = d; match = j; }
                 }
-                if (match < 0) continue;
+                if (match < 0) { if (count) ThroughStats.noPartner++; continue; }
                 tpUsedB.Add(match);
                 var lbm = tpLinesB[match];
                 // the two ends on the lines' own laterals, plan, world

@@ -2118,6 +2118,7 @@ namespace PSXRacing.City
             if (SurveyWidthOn) SurveyWidthFeed(map);   // (ROADS-2D) the kerb on the surveyed edge of pavement (CityMeshes.SurveyWidth.cs)
             // leftover item 4: the bulbs' necks, on the street's final extents
             BulbNecks(map, t);
+            LineModel.BuildKeepCurbs(map);   // (LANES 144, PSX_CITY_KEEPCURB) a narrow median comes out of the lanes, the curbs run straight
             LineModel.BuildSplitTapers(map); LotEntFollowTaper(map);   // (LANES 143, PSX_CITY_SPLITTAPER) after everything that widens a road: it smooths the edge that is drawn
             // plan A2: which parallel decks are drawn as one structure, where
             BuildDeckUnions(map, t);
@@ -3931,7 +3932,7 @@ namespace PSXRacing.City
         {
             var result = new List<Seat>();
             BesideSeatAt.Clear();
-            if (!BesideSeatOn || !SeatIntoOnly || (!BesideSeatAll && map.graphHash != BesideSeatGraph)) return result;
+            if (!BesideSeatOn || !SeatIntoOnly || (!BesideSeatAll && map.listHash != BesideSeatGraph)) return result;
             float DistTo(CityMap.Edge M, Vector2 q)
             {
                 float best = float.MaxValue;

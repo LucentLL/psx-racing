@@ -173,7 +173,7 @@ namespace PSXRacing.City
         static readonly HashSet<int> ycStay = new HashSet<int> { 1114, 1456, 1643, 1783, 2372, 2642, 3143, 3325, 3358, 3962, 4215, 4230, 4882, 5100, 5394, 5593, 5632, 5860, 6098, 6144, 6371, 6400, 6528, 6624, 7174, 7686, 7969, 7983, 8804, 9157, 9429, 9639, 9715, 9992, 10035, 10230, 10231, 10232, 10233, 10236, 10238, 10327, 10329, 10487, 10514, 10529, 10534, 10723, 10736, 10789, 10887, 11033, 11559, 11637, 12028, 12619, 12735, 13044, 13150, 13153, 13171, 13194, 13438, 13512, 13571, 13981, 14057, 14165, 14167, 14479, 15673, 16028, 16265, 17344 };
         static bool YcNode(CityMap map, Trims t, int n, CityMap.Edge T, CityMap.Edge L, CityMap.Edge H, int kL, int tL, List<Vector2> way, float back)
         {
-            if (!LineModel.YellowCurveOn) return false; string say = "", res = "as it was"; bool laidL = false, laidH = false; if (!LineModel.CurveMoreOn && map.graphHash == 0xb2aa3453u && ycStay.Contains(n)) { YcSay(map, n, T, "stays", ""); return false; }
+            if (!LineModel.YellowCurveOn) return false; string say = "", res = "as it was"; bool laidL = false, laidH = false; if (!LineModel.CurveMoreOn && map.listHash == 0xb2aa3453u && ycStay.Contains(n)) { YcSay(map, n, T, "stays", ""); return false; }
             if (!YcDrawn(T) || !YcDrawn(L) || !YcDrawn(H)) { YcSay(map, n, T, "not drawn", ""); return false; }
             int kH = LineOfKind(LineModel.LayoutOf(H), LineModel.KEdgeP); Vector2 c = -OutDir(T, n); if (kH < 0 || tL < 0 || Vector2.Dot(c, OutDir(L, n)) < 0.5f || Vector2.Dot(c, OutDir(H, n)) < 0.5f) { YcSay(map, n, T, "turns off", ""); return false; }
             // the pair at the node, and which of its lines the other half's goes on from

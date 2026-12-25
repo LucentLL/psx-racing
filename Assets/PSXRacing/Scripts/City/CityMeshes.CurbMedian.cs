@@ -141,7 +141,7 @@ namespace PSXRacing.City
         {
             if (MedianSolidOn) return false;   // (MEDIANS-1222: the island is closed there too, its kerb half a metre back from the lane: MsKeepBack)
             var m = CityMap.Get();
-            return m != null && m.graphHash == CurbMedianGraph && CurbMedianSkipEdges.Contains(e.index);
+            return m != null && m.listHash == CurbMedianGraph && CurbMedianSkipEdges.Contains(e.index);
         }
 
         static sbyte[] cmTwinCache;
@@ -150,7 +150,7 @@ namespace PSXRacing.City
         static bool CurbMedianEdge(CityMap map, CityMap.Edge e)
         {
             if (!CurbMedianOn || !CurbMedianClass(e)) return false;
-            if (!CurbMedianAll && (map.graphHash != CurbMedianGraph || !CurbMedianEdges.Contains(e.index))) return false;
+            if (!CurbMedianAll && (map.listHash != CurbMedianGraph || !CurbMedianEdges.Contains(e.index))) return false;
             // its left side faces its twin (city-wide: with walks or without -
             // a suburban divided arterial's median is curbed as an urban one's)
             return CurbMedianTwin(map, e);

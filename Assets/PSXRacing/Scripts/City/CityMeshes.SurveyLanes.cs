@@ -168,6 +168,14 @@ namespace PSXRacing.City
                         }
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "KSTP")
                         for (int k = r.ReadInt32(); k > 0; k--) { int key = r.ReadInt32(); SlKerbSteps[key] = r.ReadSingle(); }
+                    LineModel.KcCurbs.Clear();   // (LANES 144) the surveyed curb past the splits of KEEPCURB, smoothed: centimetres off each piece's line, a station a metre
+                    if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "KCRB")
+                        for (int k = r.ReadInt32(); k > 0; k--)
+                        {
+                            int node = r.ReadInt32(), first = r.ReadInt32(); var c = new LineModel.KcCurb { atNode = r.ReadSingle() };
+                            for (int q = r.ReadInt32(); q > 0; q--) { int e = r.ReadInt32(); var v = new float[r.ReadUInt16()]; for (int i = 0; i < v.Length; i++) { short cm = r.ReadInt16(); v[i] = cm == 32767 ? float.NaN : cm * 0.01f; } c.of[e] = v; }
+                            LineModel.KcCurbs[((long)node << 32) | (uint)first] = c;
+                        }
                     slL = L.ToArray(); slR = R.ToArray(); slSh = S.ToArray();
                     slEdges = ne;
                 }

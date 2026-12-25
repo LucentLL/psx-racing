@@ -338,6 +338,28 @@ function trimHead(w, m) {
 const connFile = join(CACHE, 'layers', 'connectors.json');
 const rawConn = process.env.PSX_CITY_CONNECTORS !== '0' && existsSync(connFile)
   ? loadJson(connFile).elements.filter(e => e.type === 'way' && e.tags && e.geometry) : [];
+// REOPENED PIECES (2026-12-25, tools/city/reopened_ways.json): the fetch asks for
+// open streets, so a piece the public map marks closed for the moment is not in
+// the snapshot at all. North Poplar Street x West 6th Street, 0.4 km from the
+// Square, was four street ends round a lawn. Each entry names the snapshot's own
+// nodes; their places are read from the raw data here. Appended LAST (below), so
+// every other node and edge keeps its number. PSX_CITY_REOPEN=0 leaves them out.
+const reopenFile = join(HERE, 'reopened_ways.json');
+const rawOpen = [];
+if (process.env.PSX_CITY_REOPEN !== '0' && existsSync(reopenFile)) {
+  const list = loadJson(reopenFile).ways, want = new Set(list.flatMap(w => w.nodes)), at = new Map(), byId = new Map();
+  for (const n of rawNodes) if (want.has(n.id)) at.set(n.id, { lat: n.lat, lon: n.lon });
+  for (const w of [...rawWays, ...rawMinor, ...rawConn]) {
+    if (!byId.has(w.id)) byId.set(w.id, w);
+    if (w.nodes) w.nodes.forEach((id, k) => { if (want.has(id) && w.geometry[k]) at.set(id, w.geometry[k]); });
+  }
+  for (const w of list) {
+    const like = byId.get(w.like), miss = w.nodes.filter(id => !at.has(id));
+    if (!like || miss.length) throw new Error(`reopened_ways.json: ${w.id} (${w.why}): the snapshot has no ${like ? 'node ' + miss.join(', ') : 'way ' + w.like}`);
+    if (byId.has(w.id)) throw new Error(`reopened_ways.json: the snapshot has a way ${w.id} of its own`);
+    rawOpen.push({ type: 'way', id: w.id, tags: w.add ? { ...like.tags, ...w.add } : like.tags, nodes: w.nodes, geometry: w.nodes.map(id => at.get(id)) });
+  }
+}
 const bldFile = join(CACHE, 'buildings_core.json');
 const rawBld = existsSync(bldFile) ? loadJson(bldFile).elements : [];
 // Coverage (2026-10-06, fetch/fetch_coverage.mjs): the non-residential
@@ -477,6 +499,11 @@ for (const w of rawAccess) keepWay(w, false);   // named by id: kept without a n
   for (const w of rawConn) if (w.tags.access !== 'private' && w.tags.access !== 'no') keepWay(w, false);
   for (let i = before; i < ways.length; i++) ways[i].connector = true;
   if (rawConn.length) console.log(`connectors: ${ways.length - before} of ${rawConn.length} fetched ways kept (the rest already in, or private / not a road)`);
+  // the reopened pieces attach the way the connectors do: the network's lines are not re-fitted round them
+  const open = ways.length;
+  for (const w of rawOpen) keepWay(w, false);
+  for (let i = open; i < ways.length; i++) ways[i].connector = ways[i].reopened = true;
+  if (rawOpen.length) console.log(`reopened: ${ways.length - open} of ${rawOpen.length} street pieces put back (reopened_ways.json)`);
 }
 console.log(KEEP_TOLL ? `kept ${ways.length} ways (${tollKept} of them toll: the express lanes and the Monroe Expressway, kept - owner Q3)`
                       : `kept ${ways.length} ways (dropped ${tollDropped} toll ways: held back, see KEEP_TOLL)`);
@@ -680,6 +707,12 @@ function nearestOnEdge(e, x, z) {
     }
   }
   console.log(`dead ends ${deadEnds}, welded ${welded} onto host edges (${splitsByEdge.size} hosts split)`);
+  // the welds appended the second halves of the streets they cut: the reopened
+  // pieces go behind those too, so that every other street keeps its number
+  if (rawOpen.length) {
+    const order = [...edges.filter(e => !e.way.reopened), ...edges.filter(e => e.way.reopened)];
+    order.forEach((e, i) => { edges[i] = e; e.id = i; });
+  }
   hashSegs();
 }
 
@@ -2310,6 +2343,7 @@ function inputFiles() {
   add('tools/city/cache/bridges_mm.json', OUTLINES_FILE, 'overpass');
   add('tools/city/cache/layers/culverts.json', CULVERTS_FILE, 'overpass');
   if (rawConn.length) add('tools/city/cache/layers/connectors.json', connFile, 'overpass');   // the frontier's connectors
+  if (rawOpen.length) files.push({ label: 'tools/city/reopened_ways.json#ways', content: Buffer.from(JSON.stringify(loadJson(reopenFile).ways.map(w => [w.id, w.nodes, w.like, w.add || null])), 'utf8'), kind: 'registry' });
   // by its pairs only (the note is prose; a checkout's line endings are not data)
   files.push({ label: 'tools/city/deckpairs_overrides.json#pairs', content: Buffer.from(JSON.stringify(BRST.overrides), 'utf8'), kind: 'registry' });
   // SOURCES.md by its Credits only: the rest of the registry is prose that

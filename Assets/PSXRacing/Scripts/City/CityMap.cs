@@ -483,6 +483,12 @@ namespace PSXRacing.City
         /// against <see cref="GraphHashOf"/> at parse; see
         /// <see cref="GraphHashMatches"/>.</summary>
         public uint graphHash;
+        /// <summary>THE LISTS' NUMBERS (12-25). The hand lists of junctions and streets, the height order, the refuges and the track files name nodes
+        /// and edges by the numbers of ONE export. An export that only puts streets BEHIND those (tools/city/reopened_ways.json) keeps every number, and
+        /// the file proves it: the hash of its first <see cref="ListsEdges"/> edges is still that export's. Then these three are that export's; for any
+        /// other map they are the map's own.</summary>
+        public uint listHash; public int listEdges, listNodes;
+        const uint ListsHash = 0xb2aa3453u; const int ListsEdges = 25560, ListsNodes = 20567;
         /// <summary>False when the recomputed hash disagreed with GHSH (logged
         /// as an error at parse; CityAudit fails on it).</summary>
         public bool GraphHashMatches { get; private set; }
@@ -1284,6 +1290,8 @@ namespace PSXRacing.City
             map.GraphHashMatches = computed == map.graphHash;
             if (!map.GraphHashMatches)
                 Debug.LogError($"[City] charlotte_city.bytes: GHSH says {map.graphHash:x8}, the graph hashes to {computed:x8} - the file is damaged or was written by a different exporter");
+            map.listHash = map.graphHash; map.listEdges = map.edges.Length; map.listNodes = map.nodes.Length;
+            if (map.edges.Length > ListsEdges && map.nodes.Length >= ListsNodes && GraphHashOf(map.edges, ListsEdges) == ListsHash) { map.listHash = ListsHash; map.listEdges = ListsEdges; map.listNodes = ListsNodes; }
             done(map);
         }
 
@@ -1366,7 +1374,7 @@ namespace PSXRacing.City
         /// keyed by (edge, s) is stamped with it, so a graph whose edges,
         /// ends or lengths moved refuses data made for the old one.
         /// </summary>
-        public static uint GraphHashOf(Edge[] edges)
+        public static uint GraphHashOf(Edge[] edges, int first = -1)
         {
             if (crcTable == null)
             {
@@ -1380,9 +1388,10 @@ namespace PSXRacing.City
                 crcTable = t;
             }
             uint h = 0xFFFFFFFFu;
-            h = Crc(h, (uint)edges.Length);
-            foreach (var e in edges)
+            int count = first < 0 ? edges.Length : first; h = Crc(h, (uint)count);
+            for (int ei = 0; ei < count; ei++)
             {
+                var e = edges[ei];
                 double len = 0.0;
                 var P = e.pts;
                 for (int k = 1; k < P.Length; k++)

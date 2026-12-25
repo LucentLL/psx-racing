@@ -138,7 +138,7 @@ namespace PSXRacing.City
         /// <summary>The baked table as key -> live rank, or null where it is not this export's.</summary>
         static Dictionary<long, int> VsOrderRank(CityMap map)
         {
-            if (map.edges.Length != VsOrderEdges || map.nodes.Length != VsOrderNodes || VsOrderData.Length == 0) return null;
+            if (map.listEdges != VsOrderEdges || map.listNodes != VsOrderNodes || VsOrderData.Length == 0) return null;
             if (vsOrderRank == null)
             {
                 vsOrderRank = new Dictionary<long, int>(VsOrderData.Length);

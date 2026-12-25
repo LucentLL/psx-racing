@@ -67,6 +67,8 @@ namespace PSXRacing.EditorTools
                 if (!string.IsNullOrEmpty(halves)) log.AppendLine(LrHalves(map, t, over, halves));
                 string strips = Environment.GetEnvironmentVariable("PSX_LR_STRIPS"); if (!string.IsNullOrEmpty(strips)) File.WriteAllText(strips, CityMeshes.SpStripList(map, t));   // (LANES 12-25) the lines on every surveyed patch
                 string parts = Environment.GetEnvironmentVariable("PSX_LR_PARTS"); if (!string.IsNullOrEmpty(parts)) File.WriteAllText(parts, CityMeshes.SfList(map, t));   // (LANES 12-25) every place where a road parts
+                string cars = Environment.GetEnvironmentVariable("PSX_LR_TRAFFIC");   // (LANES 12-25) list;out: the traffic's lanes beside the painted ones, for the pieces of the list
+                if (!string.IsNullOrEmpty(cars)) { var q9 = cars.Split('|'); var es = new HashSet<int>(); foreach (var l9 in File.ReadLines(q9[0])) if (int.TryParse(l9.Split('\t', ' ')[0], out int e9)) es.Add(e9); var tr9 = CityTraffic.ForAudit(map, t); File.WriteAllLines(q9[1], tr9.LanesForAudit(es)); UnityEngine.Object.DestroyImmediate(tr9.gameObject); }
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); code = 1; }
             finally { UnityEngine.Object.DestroyImmediate(go); }

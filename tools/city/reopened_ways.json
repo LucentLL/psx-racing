@@ -1,0 +1,11 @@
+{
+  "note": "Street pieces the map snapshot lacks although the street is there. The fetch (fetch/fetch_ways.mjs, fetch_bld.mjs) asks for open streets only, so a piece the public map marks closed for the moment (construction) is simply not in the answer, and the graph had four street ends round a hole. Each entry names the snapshot's own nodes, in travel order; export_osm.mjs takes their places from the raw data (no coordinates here) and appends the pieces after every other street, so no existing node or edge changes its number. Tags are the neighbouring piece's. add: tags of its own on top. id: ours, above every id the public map uses. PSX_CITY_REOPEN=0 leaves them out.",
+  "ways": [
+    { "id": 4200000001, "nodes": [13803696095, 172269258], "like": 277192970, "why": "North Poplar Street into West 6th Street, from the south-west" },
+    { "id": 4200000002, "nodes": [172269258, 13803696096], "like": 863667836, "why": "North Poplar Street on to the north-east" },
+    { "id": 4200000003, "nodes": [9647851887, 172269258], "like": 1049851837, "why": "West 6th Street (one way north-west) up to North Poplar Street" },
+    { "id": 4200000004, "nodes": [172269258, 13803696094], "like": 863667835, "why": "West 6th Street on to the north-west; the signal 172269258 stands at the crossing in the snapshot" },
+    { "id": 4200000005, "nodes": [9934272385, 172681544], "like": 1456345570, "add": { "bridge": "yes", "layer": "1" }, "why": "Shopton Road over Coffey Creek: both halves carry the note 'Road closed because of bridge replacement at Coffey Creek'; the State photo shows the bridge" },
+    { "id": 4200000006, "nodes": [1352813786, 1352813871], "like": 648248509, "why": "LaSalle Street, straight on past a side street from the north (State photo)" }
+  ]
+}

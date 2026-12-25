@@ -717,6 +717,11 @@ namespace PSXRacing.City
         /// painted lanes. A median shift (L4) moves the whole band.</summary>
         float LaneBounds(CityMap.Edge e, int dir, int lane, float s, out float bl, out float br)
         {
+            if (LineModel.CarLinesOn && LineLane(e, dir, lane, s, out bl, out br)) return 0.5f * (bl + br);   // (LANES 12-25) between the painted lines, where the even lanes would run on one
+            return LaneBoundsEven(e, dir, lane, s, out bl, out br);
+        }
+        float LaneBoundsEven(CityMap.Edge e, int dir, int lane, float s, out float bl, out float br)
+        {
             LineModel.ExtentsBefore(e, s, out float eM, out float eP);
             float left = eP - e.shl, right = -(eM - e.shr);
             int i = e.index;

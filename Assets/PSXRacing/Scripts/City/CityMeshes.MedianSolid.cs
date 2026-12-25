@@ -626,7 +626,7 @@ namespace PSXRacing.City
 
         /// <summary>Where a lane's drawn line runs along the pavement's very edge (the launch spot at Idlewild Road, CurbMedianSkipEdges) the kerb
         /// stands half a metre back from it.</summary>
-        static float MsKeepBack(CityMap map, int e) => e >= 0 && map.graphHash == CurbMedianGraph && CurbMedianSkipEdges.Contains(e) ? 0.5f : 0f;
+        static float MsKeepBack(CityMap map, int e) => e >= 0 && map.listHash == CurbMedianGraph && CurbMedianSkipEdges.Contains(e) ? 0.5f : 0f;
 
         /// <summary>From the stations to islands: short breaks closed, the edges eased over steps, narrow strips and short islands opened, the
         /// kerb's height and the top's kind.</summary>
