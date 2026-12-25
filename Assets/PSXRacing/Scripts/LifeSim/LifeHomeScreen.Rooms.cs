@@ -36,8 +36,8 @@ namespace PSXRacing.LifeSim
                 case "partgroup":
                 case "partline":
                 case "partfit":
-                case "plate": return RoomOf(GarageCar);
-                case "main": return RoomOf(S.ActiveCar);
+                case "plate": return AtHome(RoomOf(GarageCar));
+                case "main": return AtHome(RoomOf(S.ActiveCar));
                 // MY CARS and a car's own page: at home, or on the mechanic's floor while it is there
                 case "garage":
                 case "carmenu":
@@ -49,6 +49,9 @@ namespace PSXRacing.LifeSim
             }
             return null;
         }
+
+        /// <summary>(fallback) The pages that have a room since PC143: only for a car at home. At the mechanic's they keep PC142's black stage.</summary>
+        static string AtHome(string where) => where == "Home" ? where : null;
 
         /// <summary>
         /// Where one of his cars is: at home, on DELMAR AUTO's floor (left or towed there, in the workshop, or he is at the counter with it), or

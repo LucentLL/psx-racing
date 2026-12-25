@@ -52,6 +52,10 @@ namespace PSXRacing
         /// <summary>The lamp on the lot (place in the room, .w how strong) and the street's row (metres across from the picture's place, apart,
         /// high; how strong), out by day; their colour; the lot's own colour and its height. PSXRoomOut.cginc.</summary>
         public Vector4 outLamp, outRow = new Vector4(15.5f, 34f, 8.5f, 95f);
+        /// <summary>(fallback) The two shops as PC142 had them: a kit whose rooms hold their four street pictures themselves. Their lamps outside
+        /// (place in the room, .w how strong) and PC142's own shaders (PSX/Room142, PSX/RoomSky142) come with them.</summary>
+        public Vector4[] outLamps;
+        public bool Of142 => street != null && street.Length == 4;
         public Color outLampCol = new Color(1f, 0.81f, 0.56f), outGround = new Color(0.28f, 0.28f, 0.285f, 0f);
         public float outGroundY = -0.02f;
         /// <summary>Mixes the two panoramas (held here so a build has it: nothing else names it).</summary>
@@ -198,6 +202,7 @@ namespace PSXRacing
         /// <summary>The street at one of its four hours (dawn, noon, sunset, night) in a season; one that was not taken: the fall's.</summary>
         public Texture2D StreetPic(int hour, int season)
         {
+            if (Of142) return street[hour];
             string at = "EnvRooms/street_" + streetSet + "_";
             var t = Resources.Load<Texture2D>(at + StreetSeasons[Mathf.Clamp(season, 0, 3)] + "_" + StreetHours[hour]);
             if (t == null) t = Resources.Load<Texture2D>(at + "fall_" + StreetHours[hour]);
@@ -259,6 +264,19 @@ namespace PSXRacing
         public void Outside(float glow)
         {
             var o = transform.position;
+            if (Of142)
+            {
+                Vector4 At(int i)
+                {
+                    if (outLamps == null || i >= outLamps.Length) return new Vector4(0f, 1f, 0f, 0f);
+                    var l = outLamps[i]; return new Vector4(o.x + l.x, o.y + l.y, o.z + l.z, l.w);
+                }
+                Shader.SetGlobalVector(Out0Id, At(0)); Shader.SetGlobalVector(Out1Id, At(1));
+                var c0 = outLampCol.linear * glow; var g0 = outGround.linear;
+                Shader.SetGlobalVector(OutColId, new Vector4(c0.r, c0.g, c0.b, glow > 0f && outLamps != null && outLamps.Length > 0 ? 1f : 0f));
+                Shader.SetGlobalVector(OutGroundId, new Vector4(g0.r, g0.g, g0.b, o.y + outGroundY));
+                return;
+            }
             Shader.SetGlobalVector(Out0Id, new Vector4(o.x + outLamp.x, o.y + outLamp.y, o.z + outLamp.z, outLamp.w));
             var c = outLampCol.linear * glow; var g = outGround.linear;
             Shader.SetGlobalVector(OutColId, new Vector4(c.r, c.g, c.b, glow > 0f ? 1f : 0f));
@@ -269,7 +287,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(StreetAtId, new Vector4(at.x, at.z, Mathf.Sin(a), Mathf.Cos(a)));
             Shader.SetGlobalVector(StreetRowId, outRow);
         }
-        static readonly int Out0Id = Shader.PropertyToID("_RoomOut0"), OutColId = Shader.PropertyToID("_RoomOutCol"), OutGroundId = Shader.PropertyToID("_RoomOutGround"),
+        static readonly int Out0Id = Shader.PropertyToID("_RoomOut0"), Out1Id = Shader.PropertyToID("_RoomOut1"), OutColId = Shader.PropertyToID("_RoomOutCol"), OutGroundId = Shader.PropertyToID("_RoomOutGround"),
             StreetAtId = Shader.PropertyToID("_RoomStreetAt"), StreetRowId = Shader.PropertyToID("_RoomStreetRow");
 
         public static void MirrorOn(RenderTexture rt)

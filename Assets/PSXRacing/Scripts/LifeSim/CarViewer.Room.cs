@@ -163,7 +163,7 @@ namespace PSXRacing.LifeSim
             var envEye = Shader.GetGlobalVector(EnvEyeId);
 
             var size = new Vector3(carWidth, carHeight, carLength);
-            room.Push(turned, size, WheelsOnFloor());
+            room.Push(turned, size, room.Of142 ? Vector4.zero : WheelsOnFloor());
             float inSun = room.CarInSun(turned, size);
             // the car's own light: the spot's baked light, and the sun over it as far as it stands in it
             // (the lamps and windows are in what the paint mirrors: the one light that stands for them all laid a second, wide spark over
@@ -183,7 +183,7 @@ namespace PSXRacing.LifeSim
             Shader.SetGlobalVector(AmbientId, room.CarSide + round);
             Shader.SetGlobalVector(SkyAmbientId, room.CarUp + round * 1.6f);
             // (a tire is as black as its own shadow: the light a pale floor throws back at it is what tells the two apart)
-            foreach (var r in wheelRenderers) if (r != null)
+            if (!room.Of142) foreach (var r in wheelRenderers) if (r != null)
             {
                 floorLight ??= new MaterialPropertyBlock(); r.GetPropertyBlock(floorLight);
                 floorLight.SetVector(AmbientId, (room.CarSide + round) * WheelFloorLight); floorLight.SetVector(SkyAmbientId, (room.CarUp + round * 1.6f) * Mathf.Sqrt(WheelFloorLight));
