@@ -96,7 +96,7 @@ namespace PSXRacing.EditorTools
         {
             if (what.StartsWith("[RaceFlow]") || what.StartsWith("[CityWorld] course") || what.StartsWith("SunShadows:") || what.StartsWith("[CityTileCache]"))
                 RaceStartCheck.log.AppendLine("    " + what);
-            if (type == LogType.Exception && thrown++ < 5) RaceStartCheck.log.AppendLine("  thrown: " + what + " " + (stack ?? "").Split('\n')[0]);
+            if (type == LogType.Exception && !(stack ?? "").Contains("UnityEditor.Search") && thrown++ < 5) RaceStartCheck.log.AppendLine("  thrown: " + what + " " + (stack ?? "").Split('\n')[0]);
         }
         // (without a card no camera draws, so nothing calls the shadows' governor: once a frame from here)
         readonly Action govern = (Action)Delegate.CreateDelegate(typeof(Action), typeof(SunShadows).GetMethod("Govern", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static));
@@ -138,6 +138,39 @@ namespace PSXRacing.EditorTools
                 foreach (var c in px) { fades = Mix(Mix(Mix(Mix(fades, c.r), c.g), c.b), c.a); if (c.r == 255) whole++; }
             parts = $"{live.Count} tiles, {renderers} renderers, {verts} far corners, {whole} tiles whole, {RaceFlow.WorldLoad.Fading} fading, {RaceFlow.WorldLoad.MeshTrees} with cards";
             return $"tiles {tiles:x16} drawn {drawn:x16} far {far:x16} fades {fades:x16}";
+        }
+
+        /// <summary>What a car stands on and hits: every tile collider's make, and rays from above and to both sides along the whole
+        /// course, each hit's distance and slope to the bit. Colliders cooked another way that are not the same show here.</summary>
+        static string Solid(CityWorld w)
+        {
+            ulong Mix(ulong h, ulong x) => (h ^ x) * 1099511628211UL;
+            ulong F(float x) => (uint)BitConverter.SingleToInt32Bits(x);
+            ulong made = 0, solid = 0; int n = 0, rays = 0, hits = 0, misses = 0; var mine = new HashSet<Collider>();
+            foreach (var c in w.GetComponentsInChildren<MeshCollider>(true))
+            {
+                n++; mine.Add(c); var m = c.sharedMesh; var p = c.transform.position; ulong h = Mix(Mix(Mix(14695981039346656037UL, F(p.x)), F(p.y)), F(p.z)); foreach (char q in c.name) h = Mix(h, q);
+                h = Mix(Mix(Mix(h, (ulong)c.cookingOptions), c.convex ? 1UL : 2UL), c.enabled && c.gameObject.activeInHierarchy ? 1UL : 2UL); if (m != null) { h = Mix(h, (ulong)m.vertexCount); for (int i = 0; i < m.subMeshCount; i++) h = Mix(h, m.GetIndexCount(i)); } else h = Mix(h, 7UL); made += h;
+            }
+            TrackPath path = null; foreach (var t in UnityEngine.Object.FindObjectsByType<TrackPath>(FindObjectsSortMode.None)) if (path == null || t.Count > path.Count) path = t;
+            if (path == null || path.Count < 10) return "NO COURSE to cast rays along";
+            void Cast(Vector3 from, Vector3 dir, float len)
+            {
+                rays++; bool any = false;
+                foreach (var h in Physics.RaycastAll(from, dir, len, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (!mine.Contains(h.collider)) continue; any = true; hits++; ulong x = Mix(Mix(Mix(Mix(Mix(14695981039346656037UL, (ulong)rays), F(h.distance)), F(h.normal.x)), F(h.normal.y)), F(h.normal.z)); foreach (char q in h.collider.name) x = Mix(x, q); solid += x;
+                }
+                if (!any) misses++;
+            }
+            int step = Mathf.Max(1, path.Count / 3000);
+            for (int i = 0; i < path.Count; i += step)
+            {
+                var p = path.GetPoint(i); var t = path.GetTangent(i); t.y = 0f; t.Normalize(); var side = new Vector3(t.z, 0f, -t.x);
+                for (int k = -10; k <= 10; k++) Cast(p + side * (k * 5f) + Vector3.up * 40f, Vector3.down, 90f);
+                Cast(p + Vector3.up * 0.6f, side, 80f); Cast(p + Vector3.up * 0.6f, -side, 80f);
+            }
+            return $"solid {solid:x16} made {made:x16} ({n} mesh colliders, {rays} rays, {hits} hits on them, {misses} rays without one)";
         }
 
         // ---- WHERE A COVERED FRAME'S TIME GOES: computed by the main thread, or waited for (a disk, a lock, a busier program)
@@ -202,7 +235,7 @@ namespace PSXRacing.EditorTools
                 RaceStartCheck.log.AppendLine("  at the lift: " + City(w, out string at, first) + " (" + at + ")");
                 // what arrives now arrives before his eyes: after 3 s, and until nothing has come for 5 s
                 for (float t = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t < 3f;) yield return null;
-                RaceStartCheck.log.AppendLine("  3 s later:   " + City(w, out at) + " (" + at + ")");
+                var mid = new Dictionary<MeshRenderer, string>(); RaceStartCheck.log.AppendLine("  3 s later:   " + City(w, out at, mid) + " (" + at + ")");
                 float from = lift, still = Time.realtimeSinceStartup; string last = "";
                 while (Time.realtimeSinceStartup - still < 5f && Time.realtimeSinceStartup - from < 60f)
                 {
@@ -211,10 +244,14 @@ namespace PSXRacing.EditorTools
                     yield return null;
                 }
                 RaceStartCheck.log.AppendLine($"  at rest {still - from:0.0} s after the lift: " + City(w, out at, then) + " (" + at + ")");
+                RaceStartCheck.log.AppendLine("  " + Solid(w));
                 int other = 0;
                 foreach (var kv in then) if (!first.TryGetValue(kv.Key, out string was) || was != kv.Value) { if (other++ < 6) RaceStartCheck.log.AppendLine("    not as at the lift: " + kv.Value + "   <- " + (was ?? "not there")); }
                 foreach (var kv in first) if (!then.ContainsKey(kv.Key)) { if (other++ < 6) RaceStartCheck.log.AppendLine("    gone since the lift: " + kv.Value); }
                 RaceStartCheck.log.AppendLine("    " + other + " of " + then.Count + " renderers not as at the lift");
+                int midway = 0; foreach (var kv in then) if (!mid.TryGetValue(kv.Key, out string was) || was != kv.Value) { if (midway++ < 6) RaceStartCheck.log.AppendLine("    not as 3 s after the lift: " + kv.Value + "   <- " + (was ?? "not there")); }
+                foreach (var kv in mid) if (!then.ContainsKey(kv.Key)) { if (midway++ < 6) RaceStartCheck.log.AppendLine("    gone since 3 s after the lift: " + kv.Value); }
+                RaceStartCheck.log.AppendLine("    " + midway + " of " + then.Count + " renderers not as 3 s after the lift");
                 Debug.Log("[RACESTART] " + leg + " done");
                 File.WriteAllText(RaceStartCheck.ReportFile, "NOT FINISHED, " + n + " starts so far\n" + RaceStartCheck.log);
                 RaceHandoff.ClearAll(); SceneManager.LoadScene(0);
