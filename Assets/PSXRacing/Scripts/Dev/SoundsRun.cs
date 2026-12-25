@@ -53,7 +53,7 @@ namespace PSXRacing
             {
                 yield return Part("the levels", Levels(Venues[0]));
                 yield return Part("the crowded race", Crowd(Venues[0]));
-                WriteForHim();
+                WriteForHim(); SayTwice();
                 // (the rest of an evening's checks, if there is time: 25 minutes are the whole run's)
                 if (Time.realtimeSinceStartup - began < 600f) yield return Part("the lap", MixTwo(Venues[0])); else Say("the lap with the race AI: left out, no time");
                 Say("exceptions in the whole run: the game's " + threw + ", the editor's own " + others); Check(threw == 0, "no exception in the game");
@@ -466,6 +466,33 @@ namespace PSXRacing
             go.AddComponent<BoxCollider>().size = new Vector3(400f, 1f, 460f); return go;
         }
 
+        // ---- does anything play twice? The same clip on two sources of one owner; "in step" = as loud, as fast and at the same place in it
+        readonly SortedDictionary<string, (int seen, int step, string at)> twice = new SortedDictionary<string, (int seen, int step, string at)>();
+        void Twice(IEnumerable<AudioSource> all, string where)
+        {
+            var by = new Dictionary<(string, AudioClip), List<AudioSource>>();
+            foreach (var a in all) if (a != null && a.isPlaying && a.clip != null && a.volume > 0.001f) { var c = a.GetComponentInParent<CarController>(); var k = (c == null ? "scene" : c == car ? "own car" : "rival " + c.name, a.clip); if (!by.TryGetValue(k, out var l)) by[k] = l = new List<AudioSource>(); l.Add(a); }
+            foreach (var g in by) for (int i = 1; i < g.Value.Count; i++)
+            {
+                AudioSource x = g.Value[0], y = g.Value[i]; bool step = Mathf.Abs(x.time - y.time) < 0.08f && Mathf.Abs(x.pitch - y.pitch) < 0.01f * Mathf.Abs(x.pitch) && Mathf.Abs(Db20(x.volume) - Db20(y.volume)) < 6f && Vector3.Distance(x.transform.position, y.transform.position) < 6f;
+                string k = g.Key.Item1 + ": " + g.Key.Item2.name + " on " + x.name + " and " + y.name; twice.TryGetValue(k, out var t); twice[k] = (t.seen + 1, t.step + (step ? 1 : 0), t.at ?? where);
+            }
+        }
+        static float Db20(float v) => 20f * Mathf.Log10(Mathf.Max(1e-4f, v));
+        void SayTwice()
+        {
+            int step = 0; Say("--- the same clip on two sources of one owner: " + twice.Count + " pairs"); foreach (var t in twice) { if (t.Value.step > 2) step++; Say($"    {(t.Value.step > 2 ? "IN STEP" : "apart  ")} {t.Key}: seen {t.Value.seen} times, in step {t.Value.step}, first at {t.Value.at}"); }
+            Check(step == 0, "no sound plays twice in step (" + step + " pairs)");
+        }
+        void Single(string where)
+        {
+            int ears = 0; foreach (var l in FindObjectsByType<AudioListener>()) if (l.isActiveAndEnabled) ears++;
+            var names = new Dictionary<string, int>(); foreach (var a in car.GetComponentsInChildren<AudioSource>(true)) { string n = (a.transform.parent != null ? a.transform.parent.name + "/" : "") + a.name; names[n] = names.TryGetValue(n, out int k) ? k + 1 : 1; }
+            var more = new StringBuilder(); foreach (var n in names) if (n.Value > 1) more.Append(n.Key + " x" + n.Value + ", ");
+            Check(ears == 1, where + ": one ear (" + ears + ")"); Check(car.GetComponentsInChildren<EngineAudio>(true).Length <= 1 && car.GetComponentsInChildren<RollAudio>(true).Length == 1 && car.GetComponentsInChildren<TireAudio>(true).Length == 1, where + ": one engine sound, one rolling, one tire sound on the car");
+            Say("    sources of the same name on the car: " + (more.Length > 0 ? more.ToString() : "none"));
+        }
+
         int weightNow;
         /// <summary>One line of the table: from the pad's end at a speed, 1.7 s to settle, then measured. "free" lets go of the car as it begins.</summary>
         IEnumerator Level(string what, GameObject pad, (string view, int weight, bool now) f, float kmh, float s, bool free, Action settle, Action drive)
@@ -483,6 +510,7 @@ namespace PSXRacing
                 drive(); yield return null; float dt = Time.deltaTime; time += dt; r.kmh += car.speedKmh * dt; r.rpm += car.currentRPM * dt; r.says += SoundTable.EngineNow * dt; r.brake = Mathf.Max(r.brake, car.brakeInput);
                 foreach (var c in car.wheelContacts) { r.use = Mathf.Max(r.use, c.use); r.slide = Mathf.Max(r.slide, c.slide); }
                 Array.Clear(one, 0, P); foreach (var a in loops) if (a != null && (a.loop || a.name == "snd_crackle")) one[(int)PartOf(a)] += Heard(a);
+                Twice(loops, what + ", " + f.view + (f.now ? "" : ", old"));
                 for (int i = 0; i < P; i++) { sum[i] += one[i] * dt; r.most[i] = Mathf.Max(r.most[i], one[i]); }
             }
             for (int i = 0; i < P; i++) r.mean[i] = (float)(sum[i] / time);
@@ -496,7 +524,7 @@ namespace PSXRacing
             for (float e = Time.realtimeSinceStartup + 120f; Time.realtimeSinceStartup < e && (PlayerCarInput.Active == null || !PlayerCarInput.Active.inputEnabled);) yield return null;
             var input = PlayerCarInput.Active; car = input != null ? input.Car : null; Check(car != null, "the player's car stands there"); if (car == null) yield break;
             input.inputEnabled = false; input.enabled = false; car.allowReverse = false; roll = car.GetComponent<RollAudio>(); tyres = car.GetComponent<TireAudio>(); var ai = car.GetComponent<AIDriver>(); if (ai != null) Destroy(ai);
-            Say($"    {car.activeSpec.name}, engine {EngineVoiceLibrary.Resolve(car.activeSpec)}"); Check(roll != null && tyres != null, "it has its tires' voices");
+            Say($"    {car.activeSpec.name}, engine {EngineVoiceLibrary.Resolve(car.activeSpec)}"); Check(roll != null && tyres != null, "it has its tires' voices"); if (roll != null && tyres != null) Single(what);
         }
 
         IEnumerator Levels(int venue)
@@ -545,8 +573,8 @@ namespace PSXRacing
             for (float t = 0f; t < 45f; t += Time.deltaTime)
             {
                 yield return null; if (t < next) continue; next = t + 0.25f; Listen();
-                var now = new List<SoundsJudge.Voice>();
-                foreach (var s in FindObjectsByType<AudioSource>())
+                var now = new List<SoundsJudge.Voice>(); var every = FindObjectsByType<AudioSource>(); Twice(every, "the crowded race");
+                foreach (var s in every)
                     if (s.isPlaying && s.clip != null && s.volume > 0.0005f) { float p = HeardOrGuessed(s); if (p > 1e-9f) now.Add(new SoundsJudge.Voice { who = Whose(s), name = s.name, priority = s.priority, loud = p }); }
                 if (now.Count > most) { most = now.Count; worst = now; at = t; }
             }
