@@ -71,10 +71,11 @@ const FAMS = fs.readdirSync(path.join(REPO, 'Assets/PSXRacing/EngineSrc')).filte
   fs.writeFileSync(path.join(WORK, 'dump.runtimeconfig.json'), JSON.stringify({ runtimeOptions: { framework: { name: 'Microsoft.NETCore.App', version: fs.readdirSync(fx)[0] } } }));
   execFileSync(dot, [path.join(WORK, 'dump.dll'), path.join(WORK, 'frames.txt'), path.join(WORK, 'fams.txt'), path.join(WORK, 'dump.txt')], { stdio: 'inherit' });
 }
-const T = {}, CUT = {}, ISO = {}, R = [], U = [], DRONE = {}, SCR = {};
+const T = {}, CUT = {}, ISO = {}, R = [], U = [], DRONE = {}, SCR = {}, CORNER = {};
 for (const l of fs.readFileSync(path.join(WORK, 'dump.txt'), 'utf8').split('\n')) {
   const x = l.split(' ');
   if (x[0] === 'T') { T[x[1] + x[2] + x[3]] = +x[4]; CUT[x[1] + x[2] + x[3]] = +x[5]; }
+  else if (x[0] === 'C') CORNER[x[1]] = +x[2];
   else if (x[0] === 'I') ISO[x[1]] = [+x[2], +x[3]];
   else if (x[0] === 'R') R[+x[1]] = x.slice(2).map(Number);
   else if (x[0] === 'U') U.push([+x[2], +x[3]]);
@@ -122,7 +123,7 @@ function mix(name, cam, isNew, { w = 0, c = C, sources = null } = {}) {
   const rig = fixedRig(c.engineFamily, c, { set: seat ? 'int' : 'ext', intakeMix: 1, crackle: 0 });
   const lowV = new V(pack('roll_low')), highV = new V(pack('roll_high'), 0.3), dirtV = new V(pack('roll_dirt')), boomV = new V(pack('roll_low'), 0.6), wl = new V(res('wind_low')), wh = new V(res('wind_high'));
   const old = new V(A('Audio/skid_loop.wav')), names = ['scr_scrub', 'scr_slide', 'scr_lock', 'scr_spin'], scr = [0, 1].map((ax) => names.map((n, i) => new V(pack(n), 0.37 * ax + 0.11 * i)));
-  const lever = { on: null, p: 0, b: null, g: 0 }; let was = 0, foot = 0, eng = -30, gl = 0, gh = 0, gd = 0, gb = 0, sg = 0, sp = 1, use = 0, engN = 0, engE = 0;
+  const lever = { on: null, p: 0, b: null, g: 0 }; let was = 0, foot = 0, eng = -30, gl = 0, gh = 0, gd = 0, gb = 0, sg = 0, sp = 1, use = 0, engN = 0, engE = 0, hand = 0, cdb = 0;
   const under0 = ISO[c.engineFamily]?.[seat ? 1 : 0] ?? (seat ? -6.3 : -5.7);
   frames.forEach((f, i) => {
     const o = i * PER * 2, S = SCR[name.replace(/ /g, '_')][i];
@@ -151,7 +152,9 @@ function mix(name, cam, isNew, { w = 0, c = C, sources = null } = {}) {
     // the wind
     const wg = isNew ? G('Wind') : seat ? 0.5 : 1; wl.add(out.Wind, o, at(v, 5) * wg, 1); wh.add(out.Wind, o, at(v, 6) * wg, at(v, 7));
     // the tyres
-    if (isNew) for (let ax = 0; ax < 2; ax++) for (let k = 0; k < 4; k++) scr[ax][k].add(out.Screech, o, S[ax * 8 + k * 2] * G('Screech') / lin(-10), S[ax * 8 + k * 2 + 1] * (ax ? [0.96, 0.97, 0.95, 1][k] : k === 3 ? 1 : 1.03));
+    // (TireAudio.BySlip: a corner lifts all but the locked wheel, the handbrake takes that away)
+    hand = clamp(hand + (f.lever ? DT / 0.08 : -DT / 0.8), 0, 1); cdb = smooth(cdb, CORNER[cam] * clamp(f.turn || 0, 0, 1) * (1 - hand), 0.08);
+    if (isNew) for (let ax = 0; ax < 2; ax++) for (let k = 0; k < 4; k++) scr[ax][k].add(out.Screech, o, S[ax * 8 + k * 2] * G('Screech') * (k === 2 ? 1 : lin(cdb)) / lin(-10), S[ax * 8 + k * 2 + 1] * (ax ? [0.96, 0.97, 0.95, 1][k] : k === 3 ? 1 : 1.03));
     else {
       const u = Math.max(...f.w.map((t) => t.use)), hard = f.w.some((t) => t.hard), sl = Math.max(...f.w.map((t) => Math.hypot(t.along, t.across))), lg = Math.max(...f.w.map((t) => t.along)); let tg = 0, pt = 1;
       use = smooth(use, v > 3 ? u : 0, 0.06);
