@@ -519,6 +519,7 @@ namespace PSXRacing.City
                     var lot = map.lots[li];
                     var b = lot.box;
                     if (b.z < cx0 || b.x > cx1 || b.w < cz0 || b.y > cz1) continue;
+                    if (lot.filler && g2CutNow) G2CutLotOut(cx0, cz0, cx1, cz1, o2);   // (GROUND-143) the aprons part the pieces first: a filler takes grass only
                     var ring = lot.ring;
                     lotAcc.Clear();
                     // the ring's edges through the cell cut its pieces along
@@ -677,6 +678,7 @@ namespace PSXRacing.City
             }
             if (fans && (OnFan(q) || OnBand(q))) { LotStats.fanCutPieces++; return 0; }
             if ((lot.survey & 1) != 0 && tileStrips.Count > 0 && !(Ground4On && lot.survey == 3) && OnRoadStrip(q)) return 0;   // (DRIVES-1221) the walk's and the signs' ground, not the lot's (GROUND-143: a private walk goes on to the street's walk)
+            if (lot.filler) return OnFan(q) || OnBand(q) || OnRoadStrip(q) || G2ClassAt(q) != 0 ? 0 : 1;   // (GROUND-143) grass only
             if (Ground4On && G4Scrap(map, li, q)) return 0;   // (GROUND-143) a scrap cut off from the rest of the lot
             return 1;
         }

@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
                         if (tm == null) continue;
                         if (bins != null) CityTileCache.Write(CityTileCache.PathOf(bins, tx, tz), tx, tz, CityTileCache.Encode(tm), CityMeshes.TakeLattice(), null);
                         string ask = RaEnv("PSX_GM_ASK");   // "x,z;x,z": why the cell there is what it is
-                        if (ask != null) foreach (var l in ask.Split(';')) { var q = l.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); if (Mathf.FloorToInt(p.x / T) == tx && Mathf.FloorToInt(p.y / T) == tz) log.AppendLine("ask " + CityMeshes.G3Ask(map, p)); }
+                        if (ask != null) foreach (var l in ask.Split(';')) { var q = l.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); if (Mathf.FloorToInt(p.x / T) == tx && Mathf.FloorToInt(p.y / T) == tz) log.AppendLine("ask " + CityMeshes.G3Ask(map, p) + CityMeshes.G4Why(map, p)); }
                         Array.Clear(cls, 0, cls.Length); for (int q = 0; q < top.Length; q++) top[q] = float.NegativeInfinity;
                         GmMesh(tm.ground, tm.groundSlots, false, cls, top, W, c, Out * c); GmMesh(tm.roads, tm.roadSlots, true, cls, top, W, c, Out * c); GmMesh(tm.water, null, false, cls, top, W, c, Out * c);
                         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)

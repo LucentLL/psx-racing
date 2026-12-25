@@ -22,6 +22,61 @@ namespace PSXRacing.City
         /// down its bank and shows from the road (-2937,6290).</summary>
         public static bool G4YardLineOn = System.Environment.GetEnvironmentVariable("PSX_CITY_YARDLINE") == "1";
 
+        /// <summary>PSX_CITY_SOFTEDGE = 1 / 0: the straight cuts that are left. The first two of the photo-confirmed yards end on the wandering line (they
+        /// ended as if ruled, 31 and 28 m, on the survey's 64 m cells); the ground a surveyed lot leaves beside a road narrows away from a junction
+        /// over 12 m instead of in one step.</summary>
+        public static bool SoftEdgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SOFTEDGE") == "1";
+        static bool G4YardLine(int k) => G4YardLineOn || SoftEdgeOn && k < 2;
+        static float SoftStripW(CityMap map, CityMap.Edge e, int side, float s, bool ja, bool jb)
+        {
+            float w = Mathf.Max(StripMinM, PlannedWalkW(map, e, side, s) + StripPastWalkM), d = Mathf.Min(ja ? s : 999f, jb ? e.length - s : 999f);
+            return Mathf.Lerp(w, Mathf.Max(w, StripCornerM), Mathf.Clamp01((24f - d) / 12f));
+        }
+        /// <summary>What a lot of this tile lays at a plan point: 0 nothing, 1 asphalt, 2 concrete (a driveway, a private walk).</summary>
+        static int StripLotAt(CityMap map, Vector2 q)
+        {
+            foreach (int li in tileLots) { var L = map.lots[li]; if (!L.filler && q.x >= L.box.x && q.x <= L.box.z && q.y >= L.box.y && q.y <= L.box.w && LotClass(map, li, q, true) == 1) return L.survey >= 2 ? 2 : 1; }
+            return 0;
+        }
+
+        /// <summary>One band of the slope behind a walk (LayStripQuad), over a lot's paving: laid in the paving's own material. Beside an entrance the slope
+        /// leads from the ramp's depth back to the walk's in one long quad, and in grass that was a spike of lawn on the asphalt, up to 40 cm over it.</summary>
+        static bool StripBandOnLot(CityMap map, Vector3 o, Vector3[] prof, int q, bool noFins)
+        {
+            Vector3 a = profPrev[q], b = profPrev[q + 1], c = prof[q + 1], d = prof[q]; var m = (a + b + c + d) * 0.25f;
+            int k = StripLotAt(map, new Vector2(m.x, m.z)); if (k == 0) return false;
+            var bk = k == 1 ? buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)] : GroundBucket(true); int at = bk.v.Count;
+            foreach (var p in new[] { a, b, c, d }) { bk.v.Add(p - o); bk.uv.Add(k == 1 ? new Vector2(p.x / 12f, p.z / 12f) : GroundUV(true, p.x, p.z)); }
+            StripTris(bk, at, at + 1, at + 2, at + 3, noFins); return true;
+        }
+
+        /// <summary>Does a filler lie along this piece of a lot's edge, on its land side?</summary>
+        static bool FillerAlong(CityMap map, Vector2 a, Vector2 b, Vector2 outw)
+        {
+            float x0 = Mathf.Min(a.x, b.x) - 0.3f, x1 = Mathf.Max(a.x, b.x) + 0.3f, z0 = Mathf.Min(a.y, b.y) - 0.3f, z1 = Mathf.Max(a.y, b.y) + 0.3f;
+            foreach (int li in tileLots) { var L = map.lots[li]; if (L.filler && L.box.z >= x0 && L.box.x <= x1 && L.box.w >= z0 && L.box.y <= z1) return true; }
+            return false;
+        }
+        static bool OnFiller(CityMap map, Vector2 q)
+        {
+            foreach (int li in tileLots) { var L = map.lots[li]; if (L.filler && q.x >= L.box.x && q.x <= L.box.z && q.y >= L.box.y && q.y <= L.box.w && LotClass(map, li, q, true) == 1) return true; }
+            return false;
+        }
+
+        /// <summary>(tools) Why a plan point of the tile just built is no lot, or which lot it is.</summary>
+        public static string G4Why(CityMap map, Vector2 p)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (int li in tileLots)
+            {
+                var L = map.lots[li]; if (p.x < L.box.x - 1f || p.x > L.box.z + 1f || p.y < L.box.y - 1f || p.y > L.box.w + 1f || !InRing(L.ring, p)) continue;
+                sb.Append($" lot {li} (survey {L.survey}): ").Append(LotClass(map, li, p, true) == 1 ? "laid" : "not laid"); for (int h = 0; h < L.holes.Length; h++) if (InRing(L.holes[h], p)) sb.Append($" hole {h}");
+            }
+            if (OnFan(p)) sb.Append(" junction fan"); if (OnBand(p)) sb.Append(" road band"); if (OnRoadStrip(p)) sb.Append(" road strip");
+            if (map.NearestRoadPoint(p, 30f, false, out int ei, out float s, out float d) && ei >= 0) { LineModel.Extents(map.edges[ei], s, out float m, out float q); sb.Append($" nearest road {ei} at {s:0.0} of {map.edges[ei].length:0.0}, {d:0.0} m off, half widths {m:0.0} {q:0.0}, ends {map.nodeEdges[map.edges[ei].a].Count} {map.nodeEdges[map.edges[ei].b].Count}"); }
+            return sb.ToString();
+        }
+
         public static class G4Stats
         {
             public static int scraps, pads, led; public static float scrapM2, padM2; public static long ticks;
@@ -50,7 +105,7 @@ namespace PSXRacing.City
             for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
             {
                 var l = LotsInTile(map, tx + dx, tz + dz); if (l == null) continue;
-                foreach (int li in l.ToArray()) if (map.lots[li].survey == 3 && g4Walked.Add(li)) G4LeadWalk(map, li);
+                foreach (int li in l.ToArray()) if (map.lots[li].survey == 3 && !map.lots[li].filler && g4Walked.Add(li)) G4LeadWalk(map, li);
             }
         }
 
@@ -112,7 +167,7 @@ namespace PSXRacing.City
             r = null; var L = map.lots[li];
             // (the driveways are GROUND3's; the fuel stations' forecourts are drawn by hand)
             bool station = map.stationLotsFrom >= 0 && li >= map.stationLotsFrom && (map.surveyLotsFrom < 0 || li < map.surveyLotsFrom);
-            long c0 = System.Diagnostics.Stopwatch.GetTimestamp(); if (L.survey != 2 && !station && L.ring != null && L.ring.Length >= 3) r = G4Find(map, li, L); G4Stats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - c0;
+            long c0 = System.Diagnostics.Stopwatch.GetTimestamp(); if (L.survey != 2 && !station && !L.filler && L.ring != null && L.ring.Length >= 3) r = G4Find(map, li, L); G4Stats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - c0;
             g4[li] = r; return r;
         }
 
@@ -135,7 +190,7 @@ namespace PSXRacing.City
                     if (L.survey == 1)
                     {
                         float corner = (ja && sm < StripCornerRunM) || (jb && e.length - sm < StripCornerRunM) ? StripCornerM : 0f;
-                        wP = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, 1, sm) + StripPastWalkM)); wM = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, -1, sm) + StripPastWalkM));
+                        wP = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, 1, sm) + StripPastWalkM)); wM = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, -1, sm) + StripPastWalkM)); if (SoftEdgeOn) { wP = SoftStripW(map, e, 1, sm, ja, jb); wM = SoftStripW(map, e, -1, sm, ja, jb); }
                     }
                     Vector2 p0 = e.PointAt(s0), p1 = e.PointAt(s1), l0 = LineModel.SectionLeft(e, s0), l1 = LineModel.SectionLeft(e, s1);
                     LineModel.Extents(e, s0, out float m0, out float q0); LineModel.Extents(e, s1, out float m1, out float q1);
@@ -190,7 +245,7 @@ namespace PSXRacing.City
                 var l = LotsInTile(map, tx, tz); if (l == null) continue;
                 foreach (int o in l)
                 {
-                    if (o == li) continue; var B = map.lots[o]; if (B.box.z < bx0 - 1.5f || B.box.x > bx1 + 1.5f || B.box.w < bz0 - 1.5f || B.box.y > bz1 + 1.5f) continue;
+                    if (o == li) continue; var B = map.lots[o]; if (B.filler || B.box.z < bx0 - 1.5f || B.box.x > bx1 + 1.5f || B.box.w < bz0 - 1.5f || B.box.y > bz1 + 1.5f) continue;
                     if (B.survey == 2 && Ground3On && G3LooseDrive(map, trims, o)) continue;
                     foreach (var p in rim) for (int a = 1; a < 9; a++)
                     {
