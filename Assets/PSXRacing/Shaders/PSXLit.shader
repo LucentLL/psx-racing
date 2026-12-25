@@ -4155,8 +4155,12 @@ Shader "PSX/Lit"
                     float hdInv = rsqrt(max(max(dot(hdT, hdT), dot(hdB, hdB)), 1e-20));
                     hdT *= hdInv; hdB *= hdInv;
                 }
-                float4 hdN4 = PSX_RB_GRAD(_HDNormal, hdUV, hdDx, hdDy);
-                float hdAOs = PSX_RB_GRAD(_HDAO, hdUV, hdDx, hdDy).r, hdRs = PSX_RB_GRAD(_HDRough, hdUV, hdDx, hdDy).r;
+                float4 hdN4 = float4(0.5, 0.5, 1.0, 1.0); float hdAOs = 1.0, hdRs = 1.0;
+                [branch] if (facArr < 0.5)   // (a wall out of the arrays reads its own three below: these were read and thrown away. facArr is 0 for good outside PSX_FACADE)
+                {
+                    hdN4 = PSX_RB_GRAD(_HDNormal, hdUV, hdDx, hdDy);
+                    hdAOs = PSX_RB_GRAD(_HDAO, hdUV, hdDx, hdDy).r; hdRs = PSX_RB_GRAD(_HDRough, hdUV, hdDx, hdDy).r;
+                }
               #if defined(PSX_FACADE) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
                 [branch] if (facArr > 0.5)
                 {
