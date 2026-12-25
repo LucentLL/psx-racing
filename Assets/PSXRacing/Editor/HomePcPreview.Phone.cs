@@ -505,6 +505,15 @@ namespace PSXRacing.EditorTools
                 Call("89_insurer_where", t1);
                 t1.Choose(t1.Answers()[1]);
                 Call("89_insurer_sent", t1);
+                Hired();
+                car.insCover = Insurance.Full; car.standAt = "mechanic";
+                ShopTalk.Arrived(s, car);
+                var sc = ShopTalk.CaseOf(s, car);
+                if (sc != null) { sc.bill.Add(new BillLine { what = "f:alternator", price = 419 }); sc.ordered = true; }
+                t1 = PhoneTalk.Call(s, P("insurer"));
+                t1.Choose(t1.Answers()[0]);
+                Pick(t1, "ins.truck");
+                Call("89_insurer_bill", t1);
 
                 // ---- the yard and the paint shop ----
                 Hired();

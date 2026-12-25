@@ -261,6 +261,15 @@ namespace PSXRacing.LifeSim
             return string.Join(" ", words) + (back ? ", the other way" : "");
         }
 
+        /// <summary>The policy pays the truck, not the shop the car is standing at: a car leaves a shop with its bill paid, and
+        /// the answer that sends it off says how much that is.</summary>
+        static string ShopFirst(Talk t)
+        {
+            int bill = ShopTalk.BillOf(t.s, t.car);
+            var at = CarWhere.StandPlace(t.s, t.car);
+            return bill > 0 && at != null ? "YOU PAY " + at.name + " " + MenuKit.Money(bill) : null;
+        }
+
         /// <summary>Sixty roads are too many to read down a phone line: four parts of the state, then the road, then which way.</summary>
         static readonly string[] RoadAreas = { "city", "mountains", "lake", "beach" };
         static string RoadArea(int track)
@@ -866,7 +875,7 @@ namespace PSXRacing.LifeSim
             });
             N(new TalkNode
             {
-                id = "ins.where", line = t => "ins.where",
+                id = "ins.where", line = t => "ins.where", note = t => ShopFirst(t) != null ? "note.ins.bill" : null,
                 more = t =>
                 {
                     var l = new List<TalkAnswer>();
@@ -875,7 +884,7 @@ namespace PSXRacing.LifeSim
                         if (l.Count >= MaxAnswers - 1 || HomeCalls.TowRefusal(t.s, t.car, dest, true) != null) return;
                         l.Add(new TalkAnswer
                         {
-                            key = "dest", words = _ => name,
+                            key = "dest", words = _ => name, under = ShopFirst,
                             go = tt =>
                             {
                                 if (HomeCalls.Tow(tt.s, tt.car, dest, true) != null) return Say(tt, "ins.cant", "ins.car");
