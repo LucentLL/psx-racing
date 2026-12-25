@@ -9,6 +9,10 @@ namespace PSXRacing
     /// </summary>
     public static class RaceStart
     {
+        /// <summary>What each is when nobody says otherwise, and the default of its LAB row (World, at the next load):
+        /// "racestartfar" and "racestartcook". On a phone both stay off: nothing was measured there.</summary>
+        public static readonly bool FinishFarStandard = false, CookStandard = false;
+
         static bool Pick(string name, bool standard)
         {
             string e = System.Environment.GetEnvironmentVariable(name);
@@ -19,13 +23,13 @@ namespace PSXRacing
         /// colliders to the stand-up, on the main thread, one tile after another, as a tile under a car needs it. A course
         /// waits for all of its tiles: the read ones are made ahead and cooked on the workers while the ones before them
         /// stand up, in the same order (CityWorld.RunCourse). PSX_RACECOOK=1 / 0.</summary>
-        public static bool CookOnWorkers = Pick("PSX_RACECOOK", false);
+        public static bool CookOnWorkers = Pick("PSX_RACECOOK", CookStandard && PlatformProfile.PC);
 
         /// <summary>NOBODY SEES THE FAR BUILDINGS ARRIVE behind the opaque screen: his start stood 9 s in the three hidden
         /// views, each to its limit. In play they get 2 ms a frame, one swap of their mesh a second and half a second of
         /// fade, all counted in frames and seconds that a slow start has few of. While the screen is up: <see cref="FarMs"/>
         /// a frame, the swap at once, no fades (RaceFlow.HurryFar, HoldFades). PSX_RACECOVER=1 / 0.</summary>
-        public static bool FinishFar = Pick("PSX_RACECOVER", false);
+        public static bool FinishFar = Pick("PSX_RACECOVER", FinishFarStandard && PlatformProfile.PC);
 
         /// <summary>The far buildings' share of a covered frame, ms.</summary>
         public static float FarMs = 120f;

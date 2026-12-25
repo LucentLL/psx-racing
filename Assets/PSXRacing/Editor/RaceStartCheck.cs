@@ -16,9 +16,9 @@ namespace PSXRacing.EditorTools
     /// HOW LONG A CHARLOTTE RACE STANDS BEHIND ITS LOADING SCREEN (12-24: 25.8 s of his Uptown Loop), headless: the same race
     /// loaded several times in one run, the old start and the new one in turn, on a real bake's tiles. What it can say: the
     /// course's main-thread work (meshes, colliders, stand-ups, trees), the waiting, the three hidden views. What it cannot:
-    /// anything of the graphics card (none is there), and the editor is slower than the game.
+    /// anything of the graphics card (none is there; the trees stay cards), and the editor is slower than the game.
     ///   PSX_PROFILE=PC PSX_RACEFLOW=1 PSX_TILECACHE=1 PSX_TILECACHE_DIR=a bake's folder  PSX_RACESTART_LEGS=old,new,old,new
-    ///   (old! / new!: with the sun shadows' governor counting the loading screen's frames, as before 12-24)
+    ///   (cook / far: only the one switch; old! / new!: with the sun shadows' governor counting the loading screen's frames, as before 12-24)
     ///   PSX_RACESTART_SLOW=ms added to every frame behind the screen (a slow start's frames: his took 90 ms)
     ///   Unity -batchmode -nographics -projectPath P -executeMethod PSXRacing.EditorTools.RaceStartCheck.Run   (no -quit)
     /// -> PSXRacing_racestart_check.txt
@@ -42,6 +42,13 @@ namespace PSXRacing.EditorTools
             if (m != null) { CityTileCache.EditorFingerprint = () => m.fingerprint; CityTileCache.Reset(); bool on = CityTileCache.On; log.AppendLine((on ? "tiles: " : "NO TILES: ") + CityTileCache.Why); }
             string heights = Env("PSX_RACESTART_HEIGHTS"); if (heights.Length == 0) heights = own;
             CityTileCache.EditorFingerprint = () => heights;
+            // without a card there is no forest: the trees' fitting would wait for one until the screen's own limit (300 s)
+            // (and every frame the engine complains of the missing card, a stack trace each: 120 MB of log in one run, and the frames' own time)
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                CityMeshTrees.Enabled = false;
+                foreach (LogType t in Enum.GetValues(typeof(LogType))) if (t != LogType.Exception) Application.SetStackTraceLogType(t, StackTraceLogType.None);
+            }
             LifeSimManager.UseScratchSave("racestart");
             LifeSimManager.StartNewGame("Start Check", 24, LifeRules.DefaultJobIndex);
             RaceHandoff.ClearAll();
@@ -100,7 +107,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>What the picture stands on, in numbers: the same text is the same city round the cars. The tiles, their
         /// renderers' meshes and places, the far buildings' drawn mesh, every fade share, the trees' cards left.</summary>
-        static string City(CityWorld w, out string parts)
+        static string City(CityWorld w, out string parts, Dictionary<MeshRenderer, string> each = null)
         {
             const System.Reflection.BindingFlags Inst = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, Stat = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
             ulong Mix(ulong h, ulong x) => (h ^ x) * 1099511628211UL;
@@ -112,14 +119,18 @@ namespace PSXRacing.EditorTools
             {
                 var f = r.GetComponent<MeshFilter>(); var m = f != null ? f.sharedMesh : null; var p = r.transform.position; renderers++;
                 ulong h = Mix(Mix(Mix(14695981039346656037UL, F(p.x)), F(p.y)), F(p.z)); foreach (char c in r.name) h = Mix(h, c);
-                drawn += Mix(Mix(h, m != null ? (ulong)m.vertexCount : 0UL), r.enabled && r.gameObject.activeInHierarchy ? 1UL : 2UL);
+                bool seen = r.enabled && r.gameObject.activeInHierarchy;
+                drawn += Mix(Mix(h, m != null ? (ulong)m.vertexCount : 0UL), seen ? 1UL : 2UL);
+                if (each != null) each[r] = $"{r.transform.parent?.name}/{r.name} at {p.x:0.00} {p.y:0.00} {p.z:0.00}, {(m != null ? m.vertexCount : 0)} corners, {(seen ? "drawn" : "off")}";
             }
-            ulong far = 14695981039346656037UL; int verts = 0;
+            // (the corners' places summed: the same buildings in another order are the same picture)
+            ulong far = 0; int verts = 0;
             if (w.Proxies != null && typeof(CityProxies).GetField("front", Inst).GetValue(w.Proxies) is Mesh fm)
                 using (var data = Mesh.AcquireReadOnlyMeshData(fm))
                 {
-                    verts = w.Proxies.ShownVerts; var raw = data[0].GetVertexData<byte>(0); int n = (int)((long)raw.Length * verts / Mathf.Max(1, data[0].vertexCount));
-                    for (int i = 0; i < n; i++) far = Mix(far, raw[i]);
+                    verts = w.Proxies.ShownVerts; var at = new Unity.Collections.NativeArray<Vector3>(data[0].vertexCount, Unity.Collections.Allocator.Temp); data[0].GetVertices(at);
+                    for (int i = 0; i < verts && i < at.Length; i++) far += Mix(Mix(Mix(14695981039346656037UL, F(at[i].x)), F(at[i].y)), F(at[i].z));
+                    at.Dispose();
                 }
             ulong fades = 14695981039346656037UL; int whole = 0;
             if (typeof(CityTileFade).GetField("px", Stat).GetValue(null) is Color32[] px)
@@ -127,6 +138,29 @@ namespace PSXRacing.EditorTools
             parts = $"{live.Count} tiles, {renderers} renderers, {verts} far corners, {whole} tiles whole, {RaceFlow.WorldLoad.Fading} fading, {RaceFlow.WorldLoad.MeshTrees} with cards";
             return $"tiles {tiles:x16} drawn {drawn:x16} far {far:x16} fades {fades:x16}";
         }
+
+        // ---- WHERE A COVERED FRAME'S TIME GOES: computed by the main thread, or waited for (a disk, a lock, a busier program)
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetThreadTimes(IntPtr t, out long made, out long gone, out long kernel, out long user);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr p, out long made, out long gone, out long kernel, out long user);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Io { public ulong rn, wn, on, rb, wb, ob; }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetProcessIoCounters(IntPtr p, out Io io);
+        struct Now { public double wall, main, all, course, waited; public ulong read; public int gc, left; }
+        static readonly System.Reflection.FieldInfo courseMs = typeof(CityWorld).GetField("courseMs", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic),
+                                                    courseWaitMs = typeof(CityWorld).GetField("courseWaitMs", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        static readonly System.Diagnostics.Stopwatch wall = System.Diagnostics.Stopwatch.StartNew();
+        static Now Read()
+        {
+            var n = new Now { wall = wall.Elapsed.TotalMilliseconds, gc = GC.CollectionCount(0) }; var w = CityWorld.Active;
+            if (GetThreadTimes(GetCurrentThread(), out _, out _, out long k, out long u)) n.main = (k + u) / 1e4;
+            if (GetProcessTimes(GetCurrentProcess(), out _, out _, out k, out u)) n.all = (k + u) / 1e4;
+            if (GetProcessIoCounters(GetCurrentProcess(), out var io)) n.read = io.rb;
+            if (w != null) { n.course = (double)courseMs.GetValue(w); n.waited = (double)courseWaitMs.GetValue(w); n.left = RaceFlow.WorldLoad.CourseLeft(w); }
+            return n;
+        }
+        static string Told(Now a, Now b) => $"{(b.wall - a.wall) / 1000.0:0.00} s: main thread computing {(b.main - a.main) / 1000.0:0.00}, the whole program {(b.all - a.all) / 1000.0:0.00}; " +
+            $"in the course's preload {Math.Max(0.0, b.course - a.course) / 1000.0:0.00} (of it waiting for the workers {Math.Max(0.0, b.waited - a.waited) / 1000.0:0.00}), course tiles to go {a.left} -> {b.left}; read {(b.read - a.read) / 1e6:0} MB, {b.gc - a.gc} collections";
 
         IEnumerator Start()
         {
@@ -138,27 +172,44 @@ namespace PSXRacing.EditorTools
             int n = 0;
             foreach (string leg in legs.Split(','))
             {
-                bool now = leg.Trim().TrimEnd('!') == "new";
+                string which = leg.Trim().TrimEnd('!'); bool cook = which == "new" || which == "cook", ends = which == "new" || which == "far";
                 SunShadows.GovernorCountsCovered = leg.Trim().EndsWith("!");
-                RaceStart.CookOnWorkers = now; RaceStart.FinishFar = now;
-                RaceStartCheck.log.AppendLine($"== {++n} {leg} (colliders on the workers {(now ? "on" : "off")}, far buildings in full {(now ? "on" : "off")}, {slow} ms added to a frame)");
+                RaceStart.CookOnWorkers = cook; RaceStart.FinishFar = ends;
+                RaceStartCheck.log.AppendLine($"== {++n} {leg} (colliders on the workers {(cook ? "on" : "off")}, far buildings in full {(ends ? "on" : "off")}, {slow} ms added to a frame)");
                 if (!CityFrontEnd.FillRace(track, car, 14, 0, out int s) || !TrackCatalog.TryLoadScene(s, "race start check")) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL the race did not open"); break; }
-                float t0 = Time.realtimeSinceStartup, up = -1f, lift = -1f, worst = 0f; int frames = 0;
+                float t0 = Time.realtimeSinceStartup, up = -1f, lift = -1f, worst = 0f; int frames = 0; Now begun = default, before = default;
                 while (Time.realtimeSinceStartup - t0 < 420f)
                 {
                     yield return null;
-                    if (up < 0f) { if (RaceFlow.Covering) up = Time.realtimeSinceStartup; continue; }
+                    if (up < 0f) { if (RaceFlow.Covering) { up = Time.realtimeSinceStartup; begun = before = Read(); } continue; }
+                    var here = Read();
+                    if (here.wall - before.wall > 400.0) RaceStartCheck.log.AppendLine($"    long frame {(before.wall - begun.wall) / 1000.0:0.0} s after the screen, " + Told(before, here));
+                    before = here;
                     if (RaceFlow.Covering) { frames++; worst = Mathf.Max(worst, Time.unscaledDeltaTime); continue; }
+                    RaceStartCheck.log.AppendLine("    all frames behind the screen, " + Told(begun, here));
                     lift = Time.realtimeSinceStartup; break;
                 }
                 if (lift < 0f) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine($"  FAIL no lift in 420 s (screen up: {(up >= 0f ? "yes" : "no")})"); break; }
                 var w = CityWorld.Active;
                 RaceStartCheck.log.AppendLine($"  {leg}: the race's screen stood {lift - up:0.0} s, {frames} frames, the longest {worst * 1000f:0} ms; {w.LiveColliders} colliders, {CityWorld.BakedStood} tiles from the bake so far, {CityWorld.BakedFailed} failed; " +
                                               $"{(w.Proxies != null ? w.Proxies.Summary : "no far buildings")}; fades on {CityTileFade.On}; sun shadows level {SunShadows.Level} at the lift, strength {SunShadows.Strength:0.00}");
-                RaceStartCheck.log.AppendLine("  at the lift: " + City(w, out string at) + " (" + at + ")");
-                // what arrives in the next 3 s arrives before his eyes
+                var first = new Dictionary<MeshRenderer, string>(); var then = new Dictionary<MeshRenderer, string>();
+                RaceStartCheck.log.AppendLine("  at the lift: " + City(w, out string at, first) + " (" + at + ")");
+                // what arrives now arrives before his eyes: after 3 s, and until nothing has come for 5 s
                 for (float t = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t < 3f;) yield return null;
                 RaceStartCheck.log.AppendLine("  3 s later:   " + City(w, out at) + " (" + at + ")");
+                float from = lift, still = Time.realtimeSinceStartup; string last = "";
+                while (Time.realtimeSinceStartup - still < 5f && Time.realtimeSinceStartup - from < 60f)
+                {
+                    string now3 = (w.Proxies != null ? w.Proxies.ShownVerts + " " + w.Proxies.BuiltChunks : "") + " " + RaceFlow.WorldLoad.Fading;
+                    if (now3 != last) { last = now3; still = Time.realtimeSinceStartup; }
+                    yield return null;
+                }
+                RaceStartCheck.log.AppendLine($"  at rest {still - from:0.0} s after the lift: " + City(w, out at, then) + " (" + at + ")");
+                int other = 0;
+                foreach (var kv in then) if (!first.TryGetValue(kv.Key, out string was) || was != kv.Value) { if (other++ < 6) RaceStartCheck.log.AppendLine("    not as at the lift: " + kv.Value + "   <- " + (was ?? "not there")); }
+                foreach (var kv in first) if (!then.ContainsKey(kv.Key)) { if (other++ < 6) RaceStartCheck.log.AppendLine("    gone since the lift: " + kv.Value); }
+                RaceStartCheck.log.AppendLine("    " + other + " of " + then.Count + " renderers not as at the lift");
                 Debug.Log("[RACESTART] " + leg + " done");
                 File.WriteAllText(RaceStartCheck.ReportFile, "NOT FINISHED, " + n + " starts so far\n" + RaceStartCheck.log);
                 RaceHandoff.ClearAll(); SceneManager.LoadScene(0);
