@@ -441,6 +441,9 @@ namespace PSXRacing
         static bool ApplyFacadeParts(Material m, bool on)
         {
             if (!m.HasProperty(PartsOnId)) return false;
+            // (uptown-1224) a material saved with the parts on whose textures are gone (a test box fed from other art) reads Unity's
+            // flat grey, 0.21 instead of 0.5: every rib, pier and cornice near black. Back to the atlas.
+            if (on && m.GetFloat(PartsOnId) > 0.5f && m.GetTexture(PartsId) == null) SetF(m, PartsOnId, 0f);
             if (on && (m.GetFloat(PartsOnId) > 0.5f || m.GetFloat(FacArrOnId) > 0.5f)) return false;
             HDSet s = default;
             bool parts = buildingsHD && Special(map.facadeParts, out s);   // (LAB "bldgmat": column 7 is a building set)
