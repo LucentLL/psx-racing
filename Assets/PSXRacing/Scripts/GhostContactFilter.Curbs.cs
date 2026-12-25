@@ -13,7 +13,7 @@ namespace PSXRacing
     ///   - a LOW face (up to LowM over the plane the tyres stand on, a curb's height) may carry the car and scrape along it,
     ///     with HoldG of its weight, not throw it: the wheels climb it by themselves; not where a wall is met in the same step
     ///     (CarController.WallNext), there it counts as part of the wall;
-    ///   - a STEEP one (more than about 44 degrees) pushes level, as the wall it is, at the height of the car's middle, and up
+    ///   - a STEEP one (more than 50 degrees: a barrier's foot has 63; a bank of 45 stays what it was) pushes level, as the wall it is, at the height of the car's middle, and up
     ///     with ThrowMps at most.
     /// Everything else stays as the solver made it: all slower touches, everything flat under the car, slopes, landings,
     /// upright faces, other cars and traffic.
@@ -22,7 +22,7 @@ namespace PSXRacing
     {
         /// <summary>A curb is 6 in, the tallest 9 in.</summary>
         const float LowM = 0.25f;
-        const float ThrowMps = 2f, HoldG = 1.5f, FlatDot = 0.97f, SteepY = 0.72f, UprightY = 0.1f, LowMinY = 0.2f;
+        const float ThrowMps = 2f, HoldG = 1.5f, FlatDot = 0.97f, SteepY = 0.64f, UprightY = 0.1f, LowMinY = 0.2f;
         /// <summary>How many contacts the rule changed since the program began (the checks read it).</summary>
         public static int CurbCount, SteepCount;
 
