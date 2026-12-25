@@ -66,8 +66,8 @@ namespace PSXRacing
             if (!DragStrip.Open || DragStrip.Root == null) { DragPass("the strip stands", false, "closed: " + DragStrip.Why); yield break; }
             var line = DragLine.Active; var run = DragRun.Active; dragWatching = line != null && run != null; if (dragWatching) StartCoroutine(DragWatch(line, run));
 
-            // 1. the ground, first at the start, then again at the entrances with the city round them
-            yield return DragStand(world, -34f, -4.68f, 0f, 0.2f);
+            // 1. the ground, first from the pits, a tile from the start, then again at the entrances with the city round them
+            yield return DragStand(world, 150f, -158f, 150f, 0.2f);
             bool ok = DragGround(world, out string said); DragPass("the ground at the start", ok, said);
             if (!ok) { dragWatching = false; yield break; }   // (nothing to drive on)
 

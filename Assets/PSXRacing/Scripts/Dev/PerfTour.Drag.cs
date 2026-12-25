@@ -91,7 +91,10 @@ namespace PSXRacing
             at.y = y; world.EnsureRing(at, 1);
             bool Down(out RaycastHit hit) => Physics.Raycast(new Vector3(at.x, y + 25f, at.z), Vector3.down, out hit, 60f, (1 << CityWorld.RoadLayer) | 1, QueryTriggerInteraction.Ignore);
             void Put() { Vector3 p = at, up = Vector3.up; if (Down(out var hit)) { p = hit.point; up = hit.normal; } car.TeleportTo(p + up * 0.12f, Quaternion.LookRotation(Vector3.ProjectOnPlane(f, up).normalized, up)); }
-            yield return null; Put();
+            // (never set down on a car of the line that is just passing there)
+            bool Taken() { foreach (var c in Physics.OverlapSphere(new Vector3(at.x, y + 1f, at.z), 4.5f, ~0, QueryTriggerInteraction.Ignore)) if (c.attachedRigidbody != null && c.attachedRigidbody != car.Body) return true; return false; }
+            yield return null; for (float w0 = Time.time; Taken() && Time.time - w0 < 20f;) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+            Put();
             float t0 = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - t0 < 90f && !(CityUp(world, at) && Time.realtimeSinceStartup - t0 > 2f)) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
             Put();
@@ -270,7 +273,7 @@ namespace PSXRacing
         IEnumerator DragRace(CityWorld world, OffscreenView off, bool pics, bool quick = false)
         {
             var run = DragRun.Active; if (run == null || run.tree == null) { DragSay("RACE no tree: the row dragtree is off, or the strip is closed"); yield break; }
-            DebugWorldOps.SetHour(2); yield return DragStand(world, -34f, -4.68f, 0f, quick ? 0.2f : 3f);
+            DebugWorldOps.SetHour(2); yield return DragStand(world, 150f, -158f, 150f, quick ? 0.2f : 3f);   // (in the pits: at the lanes he would call the other car before the run is asked for)
             if (run.rival == null) { DragSay("RACE no other car"); yield break; }
             CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit;
             // (his hand goes in where the player's does, ahead of the staging aid: what the coroutine wrote straight to the car would pass it by)
