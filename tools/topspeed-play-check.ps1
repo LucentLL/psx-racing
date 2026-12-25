@@ -29,7 +29,7 @@ Remove-Item "$proj\PSXRacing_topspeed_play_check.txt" -ErrorAction SilentlyConti
 # Watched by default: a visible editor plays the test in front of you.
 # -NoWatch (or $env:PSX_WATCH='0') runs it hidden; -MaxMinutes raises the
 # budget (a cold sandbox imports for an hour). See tools\unity-wait.ps1.
-Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\topspeedplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
+Invoke-UnityJob -Card none -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\topspeedplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
     "-batchmode","-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.TopSpeedPlayCheck.Run",
     "-logFile","$proj\topspeedplay.log","-accept-apiupdate") | Out-Null

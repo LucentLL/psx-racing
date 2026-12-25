@@ -25,6 +25,7 @@ $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXBuild" }
 $src  = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\unity-wait.ps1"
+Assert-PSXCard   # reads pixels: the card lock, or nothing starts (tools\card-lock.ps1)
 
 foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor")) {
     robocopy "$src\$d" "$proj\$d" /E /NFL /NDL /NJH /NJS /NP /MT:8 /R:1 /W:1 | Out-Null
@@ -37,7 +38,7 @@ $env:PSX_CAMPLAY_SHELL = $Shell
 # Watched by default: a visible editor plays the test in front of you.
 # -NoWatch (or $env:PSX_WATCH='0') runs it hidden; -MaxMinutes raises the
 # budget (a cold sandbox imports for an hour). See tools\unity-wait.ps1.
-Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\camframeplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
+Invoke-UnityJob -Card draws -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\camframeplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
     "-batchmode","-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.CamFramePlayCheck.Run",
     "-logFile","$proj\camframeplay.log","-accept-apiupdate") | Out-Null

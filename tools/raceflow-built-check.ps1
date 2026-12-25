@@ -39,6 +39,8 @@ function Wait-Clear {
 }
 $query = "stage=$Stage&field=1&rivals=$Rivals&traffic=1&hour=$Hour&weather=Clear&day=152&secs=20&view=chase"
 $runs = if ($AsBuilt) { @(@{ Tag = "asbuilt"; R2 = "" }) } else { @(@{ Tag = "old"; R2 = "0" }, @{ Tag = "new"; R2 = "" }) }
+. "$PSScriptRoot\card-lock.ps1"
+Assert-PSXCard   # a built game draws on the card even hidden: the card lock, or nothing starts
 $code = 0
 foreach ($r in $runs) {
     if (-not (Wait-Clear)) { P ("NOT RUN (" + $r.Tag + "): a PSXRacing.exe was still running after $WaitMin min"); exit 3 }
@@ -51,8 +53,11 @@ foreach ($r in $runs) {
     # the mesh trees' own per-frame trace (frame,time,dt_ms,fit_ms,fills,jobs,...,car_x,car_z,...): jobs after the lift = tiles still cards
     $env:PSX_CT_TRACE = "$Out\ctrees_trace_" + $r.Tag + ".csv"
     P ("PC$N " + $r.Tag + ": " + $query)
+    if (-not (Enter-PSXCard "raceflow-built-check" "PC$N")) { Assert-PSXCard; exit 2 }
+    try {
     $p = Start-Process -FilePath $exe -PassThru -ArgumentList @("-batchmode", "-perftour", ('"' + $query + "&tag=$tag" + '"'), "-perfout", ('"' + $Out + '"'), "-logFile", ('"' + $log + '"'))
     if (-not $p.WaitForExit($MaxMin * 60000)) { $p.Kill(); P ("KILLED " + $r.Tag + " after $MaxMin min"); $code = 5 }
+    } finally { Exit-PSXCard "raceflow-built-check" }
     $mute = @(Select-String -LiteralPath $log -Pattern "\[MasterOut\] test run: the sound is muted").Count
     $exc = @(Select-String -LiteralPath $log -Pattern "Exception").Count
     P ("PC$N " + $r.Tag + " done: muted line " + $mute + ", exceptions " + $exc)

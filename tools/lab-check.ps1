@@ -28,6 +28,11 @@ Get-ChildItem $Out -Filter "lab_*" -ErrorAction SilentlyContinue | Remove-Item -
 $owner = Get-CimInstance Win32_Process -Filter "Name='PSXRacing.exe'" | Where-Object { $_.CommandLine -notmatch "-batchmode" }
 if ($owner) { Write-Host "THE OWNER'S GAME IS RUNNING (pid $($owner.ProcessId)): not started"; exit 3 }
 
+. "$PSScriptRoot\card-lock.ps1"
+Assert-PSXCard   # a built game draws on the card even hidden: the card lock, or nothing starts
+if (-not (Enter-PSXCard "lab-check" (Split-Path -Leaf (Split-Path -Parent $Exe)))) { Assert-PSXCard; exit 2 }
+$left = 0        # a run that outlived its time still draws: then the lock stays taken
+try {
 $snap = if ($Snaps) { "&labsnaps=1" } else { "" }
 $runs = @(
     @{ tag = "lab_stage"; q = "stage=$Stage&from=$From&hour=night&weather=rain&view=$View&lab=1$snap&tag=lab_stage" },
@@ -37,7 +42,7 @@ $fail = 0
 foreach ($r in $runs) {
     $log = Join-Path $Out ($r.tag + "_player.log")
     $p = Start-Process -FilePath $Exe -PassThru -ArgumentList @("-batchmode", "-perftour", ('"' + $r.q + '"'), "-perfout", ('"' + $Out + '"'), "-logFile", ('"' + $log + '"'))
-    if (-not $p.WaitForExit($MaxMinutes * 60 * 1000)) { Write-Host ("TIMEOUT " + $r.tag + " (left running: pid " + $p.Id + ")"); $fail++; continue }
+    if (-not $p.WaitForExit($MaxMinutes * 60 * 1000)) { Write-Host ("TIMEOUT " + $r.tag + " (left running: pid " + $p.Id + ")"); $fail++; $left = $p.Id; continue }
     # (owner 2026-11-25: "please mute all testing. I constantly hear the game without ever seeing it") a hidden run must be
     # silent. The build says so in its log (MasterOut, mountain-nm 8a5737c0); an older exe is not to be run as a test.
     if (-not ((Test-Path $log) -and (Select-String -LiteralPath $log -Pattern "\[MasterOut\] test run: the sound is muted" -Quiet))) { Write-Host ("NOT SILENT " + $r.tag + ": this build did not mute its test run"); $fail++ }
@@ -47,6 +52,7 @@ foreach ($r in $runs) {
     Get-Content $txt.FullName | Where-Object { $_ -match "^LAB CHECK|^SUMMARY|NOT BACK|EXCEPTION|HALF STATE|NO CHANGE|PASS|PENDING" } | ForEach-Object { $_ }
     if (Select-String -Path $txt.FullName -Pattern "NOT BACK|EXCEPTION|HALF STATE" -Quiet) { $fail++ }
 }
+} finally { if ($left) { Write-Host "CARD LOCK stays taken: pid $left still draws, give it back when it is gone" } else { Exit-PSXCard "lab-check" } }
 if ($fail -gt 0) { Write-Host "LAB CHECK FAILED ($fail)"; exit 1 }
 Write-Host "LAB CHECK OK"
 exit 0

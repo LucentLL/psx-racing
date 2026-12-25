@@ -16,6 +16,7 @@ $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXLab" }
 $src  = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\unity-wait.ps1"
+Assert-PSXCard   # reads pixels: the card lock, or nothing starts (tools\card-lock.ps1)
 if (-not $env:PSX_BUILD_TARGET) { $env:PSX_BUILD_TARGET = "StandaloneWindows64" }
 
 $lock = Join-Path $proj "AGENT_LOCK.txt"
@@ -37,7 +38,7 @@ try {
     if ($Skip) { $env:PSX_INTRO_CHECK = "skip" } else { Remove-Item Env:PSX_INTRO_CHECK -ErrorAction SilentlyContinue }
     if ($View) { $env:PSX_INTRO_CHECK_VIEW = $View } else { Remove-Item Env:PSX_INTRO_CHECK_VIEW -ErrorAction SilentlyContinue }
 
-    Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\introcheck.log" -MaxMinutes $MaxMinutes -UnityArgs @(
+    Invoke-UnityJob -Card draws -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\introcheck.log" -MaxMinutes $MaxMinutes -UnityArgs @(
         "-batchmode","-projectPath",$proj,
         "-executeMethod","PSXRacing.EditorTools.IntroPlayCheck.Run",
         "-logFile","$proj\introcheck.log","-accept-apiupdate") | Out-Null

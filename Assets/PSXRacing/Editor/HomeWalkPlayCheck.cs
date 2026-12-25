@@ -263,6 +263,7 @@ namespace PSXRacing.EditorTools
         /// <summary>What the player's camera sees, to Screenshots/homewalk_*.png.</summary>
         static void Snap(string name)
         {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;   // -nographics: no picture (tools\card-lock.ps1)
             var cam = Camera.main;
             if (cam == null) return;
             var rt = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32);

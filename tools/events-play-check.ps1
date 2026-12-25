@@ -19,7 +19,7 @@ foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor")) {
 Remove-Item "$proj\PSXRacing_events_play_check.txt" -ErrorAction SilentlyContinue
 
 # NO -quit: it enters play mode and exits itself when it is done.
-Invoke-UnityJob -Watch:$Watch -Project $proj -Log "$proj\eventscheck.log" -MaxMinutes $MaxMinutes -UnityArgs @(
+Invoke-UnityJob -Card none -Watch:$Watch -Project $proj -Log "$proj\eventscheck.log" -MaxMinutes $MaxMinutes -UnityArgs @(
     "-batchmode","-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.EventsPlayCheck.Run",
     "-logFile","$proj\eventscheck.log","-accept-apiupdate") | Out-Null

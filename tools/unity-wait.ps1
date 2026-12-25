@@ -958,6 +958,9 @@ function Clear-WatchSceneBackups([string]$Project) {
     } catch { Write-Host "WATCH: could not clear ${bk}: $($_.Exception.Message)" }
 }
 
+# Who may use the graphics card, and the -Card parameter below.
+. "$PSScriptRoot\card-lock.ps1"
+
 function Invoke-UnityJob {
     param(
         [Parameter(Mandatory = $true)][string[]]$UnityArgs,
@@ -975,8 +978,15 @@ function Invoke-UnityJob {
         # default, -MaxMinutes + 60.
         [int]$HardMinutes = $(if ($env:PSX_WATCH_HARD_MINUTES) { [int]$env:PSX_WATCH_HARD_MINUTES } else { 0 }),
         # The park recovery's own job (Assert-EditionParkClear). Nothing else passes it.
-        [switch]$NoParkCheck
+        [switch]$NoParkCheck,
+        # What the job wants of the graphics card: none, pictures or draws (tools\card-lock.ps1).
+        # Left out = as before: the arguments decide, and nobody asks for the card lock.
+        [ValidateSet('', 'none', 'pictures', 'draws')][string]$Card = ""
     )
+    if ($Card) {
+        $job = @{}; foreach ($k in $PSBoundParameters.Keys) { if ($k -ne 'Card') { $job[$k] = $PSBoundParameters[$k] } }
+        return Invoke-PSXCardJob -Card $Card -Job $job
+    }
 
     $script:UnityJobExitCode = $null
     # The job's own -projectPath IS the project to watch. -Project defaults to

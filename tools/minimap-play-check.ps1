@@ -14,6 +14,7 @@ $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXCity" }
 $src  = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\unity-wait.ps1"
+Assert-PSXCard   # reads pixels: the card lock, or nothing starts (tools\card-lock.ps1)
 
 $lock = Join-Path $proj "AGENT_LOCK.txt"
 while ((Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalMinutes -lt 90) {
@@ -29,7 +30,7 @@ try {
     $report = Join-Path $proj "PSXRacing_minimap_play_check.txt"
     Remove-Item $report -ErrorAction SilentlyContinue
     $env:PSX_EDITION = "ALL"
-    Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\minimapplaycheck.log" -MaxMinutes $MaxMinutes -UnityArgs @(
+    Invoke-UnityJob -Card draws -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\minimapplaycheck.log" -MaxMinutes $MaxMinutes -UnityArgs @(
         "-batchmode","-projectPath",$proj,
         "-executeMethod","PSXRacing.EditorTools.MinimapPlayCheck.Run",
         "-logFile","$proj\minimapplaycheck.log","-accept-apiupdate") | Out-Null

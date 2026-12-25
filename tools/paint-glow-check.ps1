@@ -14,13 +14,14 @@ $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXBuild" }
 $src  = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\unity-wait.ps1"
+Assert-PSXCard   # reads pixels: the card lock, or nothing starts (tools\card-lock.ps1)
 
 foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor", "Assets\PSXRacing\Shaders")) {
     robocopy "$src\$d" "$proj\$d" /E /NFL /NDL /NJH /NJS /NP /MT:8 /R:1 /W:1 | Out-Null
 }
 Remove-Item "$proj\Screenshots\psx_glow.txt" -ErrorAction SilentlyContinue
 
-Invoke-UnityJob -Log "$proj\paintglow.log" -MaxMinutes 15 -UnityArgs @(
+Invoke-UnityJob -Card draws -Log "$proj\paintglow.log" -MaxMinutes 15 -UnityArgs @(
     "-quit","-batchmode","-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.PaintGlowCheck.Run",
     "-logFile","$proj\paintglow.log","-accept-apiupdate") | Out-Null

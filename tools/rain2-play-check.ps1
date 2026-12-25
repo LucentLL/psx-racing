@@ -25,6 +25,7 @@ $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXPerf" }
 $src = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\unity-wait.ps1"
+Assert-PSXCard   # reads pixels: the card lock, or nothing starts (tools\card-lock.ps1)
 foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor", "Assets\PSXRacing\Shaders")) {
     robocopy "$src\$d" "$proj\$d" /MIR /NFL /NDL /NJH /NJS /NP /MT:8 /R:1 /W:1 | Out-Null
 }
@@ -40,7 +41,7 @@ if (-not $env:PSX_BUILD_TARGET) { $env:PSX_BUILD_TARGET = "StandaloneWindows64" 
 $log = "$proj\rain2play_$tag.log"
 Remove-Item "$proj\PSXRacing_rain2_play.txt" -ErrorAction SilentlyContinue
 # no -nographics: the frames need a graphics device, hidden or not
-Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log $log -MaxMinutes $MaxMinutes -UnityArgs @(
+Invoke-UnityJob -Card draws -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log $log -MaxMinutes $MaxMinutes -UnityArgs @(
     "-batchmode", "-projectPath", $proj,
     "-executeMethod", "PSXRacing.EditorTools.Rain2PlayCheck.Run",
     "-logFile", $log, "-accept-apiupdate") | Out-Null

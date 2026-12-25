@@ -13,6 +13,7 @@ $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXRec" }
 $src  = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\unity-wait.ps1"
+Assert-PSXCard   # reads pixels: the card lock, or nothing starts (tools\card-lock.ps1)
 
 if (-not $NoCopy) {
     foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor", "Assets\PSXRacing\Shaders")) {
@@ -35,7 +36,7 @@ foreach ($a in $apis) {
               "-executeMethod", "PSXRacing.EditorTools.ReflectionMapCheck.Run",
               "-logFile", $log, "-accept-apiupdate")
     if ($a -eq "gl") { $uargs += "-force-glcore" } else { $uargs += "-force-d3d11" }
-    Invoke-UnityJob -Log $log -MaxMinutes 30 -UnityArgs $uargs | Out-Null
+    Invoke-UnityJob -Card draws -Log $log -MaxMinutes 30 -UnityArgs $uargs | Out-Null
     Write-Host "---- $a ----"
     Select-String -Path $log -Pattern "\[ReflMap\]|error CS|Shader error|Exception" |
         Select-Object -First 80 | ForEach-Object { $_.Line }

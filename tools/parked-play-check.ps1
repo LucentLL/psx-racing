@@ -36,7 +36,7 @@ $uargs = @("-batchmode","-projectPath",$proj,
     "-logFile","$proj\parkedcheck.log","-accept-apiupdate")
 if ($BuildTarget) { $uargs += @("-buildTarget", $BuildTarget) }
 # NO -quit: it enters play mode and exits itself when it is done.
-Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\parkedcheck.log" -MaxMinutes $MaxMinutes -UnityArgs $uargs | Out-Null
+Invoke-UnityJob -Card pictures -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\parkedcheck.log" -MaxMinutes $MaxMinutes -UnityArgs $uargs | Out-Null
 
 Select-String -Path "$proj\parkedcheck.log" -Pattern "error CS" | Select-Object -First 15 | ForEach-Object { $_.Line }
 if (-not (Test-Path "$proj\PSXRacing_parked_play_check.txt")) {
@@ -53,7 +53,7 @@ Remove-Item "$proj\PSXRacing_arch_sweep.txt" -ErrorAction SilentlyContinue
 $sargs = @("-quit","-batchmode","-projectPath",$proj,"-executeMethod","PSXRacing.EditorTools.ParkedPlayCheck.ArchSweep",
     "-logFile","$proj\archsweep.log","-accept-apiupdate")
 if ($BuildTarget) { $sargs += @("-buildTarget", $BuildTarget) }
-Invoke-UnityJob -Log "$proj\archsweep.log" -MaxMinutes 30 -UnityArgs $sargs | Out-Null
+Invoke-UnityJob -Card none -Log "$proj\archsweep.log" -MaxMinutes 30 -UnityArgs $sargs | Out-Null
 if (-not (Test-Path "$proj\PSXRacing_arch_sweep.txt")) { "ARCH SWEEP DID NOT RUN"; exit 1 }
 Get-Content "$proj\PSXRacing_arch_sweep.txt" -TotalCount 2
 if (Select-String -Path "$proj\PSXRacing_arch_sweep.txt" -Pattern "GATE FAIL" -Quiet) { $failed = $true }

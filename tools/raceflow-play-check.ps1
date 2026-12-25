@@ -22,6 +22,7 @@ $ErrorActionPreference = "Stop"
 $proj = if ($env:PSX_SANDBOX) { $env:PSX_SANDBOX } else { "C:\Users\mcgee\PSXPerf" }
 $from = if ($Src) { $Src } else { Split-Path -Parent $PSScriptRoot }
 . "$PSScriptRoot\unity-wait.ps1"
+Assert-PSXCard   # reads pixels: the card lock, or nothing starts (tools\card-lock.ps1)
 if (-not $env:PSX_BUILD_TARGET) { $env:PSX_BUILD_TARGET = "StandaloneWindows64" }
 
 function Get-OwnersGame { @(Get-CimInstance Win32_Process -Filter "Name='PSXRacing.exe'" -ErrorAction SilentlyContinue | Where-Object { -not ($_.CommandLine -match "-batchmode") }) }
@@ -61,7 +62,7 @@ try {
         Remove-Item $report -ErrorAction SilentlyContinue
         $log = "$proj\raceflow_$plan.log"
         # hidden, WITH a graphics device (it saves frames); no -quit: the check exits the editor itself
-        Invoke-UnityJob -Log $log -MaxMinutes $MaxMinutes -Project $proj -UnityArgs @(
+        Invoke-UnityJob -Card draws -Log $log -MaxMinutes $MaxMinutes -Project $proj -UnityArgs @(
             "-batchmode","-projectPath",$proj,
             "-executeMethod","PSXRacing.EditorTools.RaceFlowPlayCheck.Run",
             "-logFile",$log,"-accept-apiupdate","-psx-mute") | Out-Null

@@ -341,6 +341,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator SideShot(string name)
         {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) yield break;   // -nographics: no picture, and in a hidden editor the end of a frame never comes
             yield return new WaitForEndOfFrame();
             var cam = fm.raceCamera != null ? fm.raceCamera : Camera.main;
             if (cam == null) yield break;
@@ -584,6 +585,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Shot(string name)
         {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) yield break;   // -nographics: no picture, and in a hidden editor the end of a frame never comes
             yield return new WaitForEndOfFrame();
             var cam = fm.raceCamera != null ? fm.raceCamera : Camera.main;
             if (cam == null) yield break;

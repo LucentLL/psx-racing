@@ -22,7 +22,7 @@ Remove-Item "$proj\PSXRacing_drag_play_check.txt" -ErrorAction SilentlyContinue
 # Watched by default: a visible editor plays the test in front of you.
 # -NoWatch (or $env:PSX_WATCH='0') runs it hidden; -MaxMinutes raises the
 # budget (a cold sandbox imports for an hour). See tools\unity-wait.ps1.
-Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\dragplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
+Invoke-UnityJob -Card none -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\dragplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
     "-batchmode","-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.DragPlayCheck.Run",
     "-logFile","$proj\dragplay.log","-accept-apiupdate") | Out-Null

@@ -19,7 +19,7 @@ Remove-Item "$proj\PSXRacing_controls_check.txt" -ErrorAction SilentlyContinue
 if ($EditOnly) { $env:PSX_CONTROLS_EDIT_ONLY = "1" } else { Remove-Item Env:\PSX_CONTROLS_EDIT_ONLY -ErrorAction SilentlyContinue }
 
 $watch = if ($EditOnly) { $false } else { Test-PSXWatch -NoWatch:$NoWatch }
-Invoke-UnityJob -Watch:$watch -Log "$proj\controlscheck.log" -MaxMinutes $MaxMinutes -UnityArgs @(
+Invoke-UnityJob -Card none -Watch:$watch -Log "$proj\controlscheck.log" -MaxMinutes $MaxMinutes -UnityArgs @(
     "-batchmode","-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.ControlsCheck.Run",
     "-logFile","$proj\controlscheck.log","-accept-apiupdate") | Out-Null

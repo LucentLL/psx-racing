@@ -11,9 +11,11 @@ $src  = Split-Path -Parent $PSScriptRoot
 foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor")) { robocopy "$src\$d" "$proj\$d" /E /NFL /NDL /NJH /NJS /NP /MT:8 /R:1 /W:1 | Out-Null }
 Remove-Item "$proj\PSXRacing_traffic_wheels.txt" -ErrorAction SilentlyContinue
 $env:PSX_TWC_VENUES = $Venues; $env:PSX_TWC_ARMS = $Arms; $env:PSX_TWC_SECONDS = "$Seconds"; $env:PSX_TWC_OUT = $Out
-Invoke-UnityJob -Log "$proj\trafficwheels.log" -MaxMinutes $MaxMinutes -UnityArgs @(
+$env:PSX_NODRAW = '0'   # without the card this runner blinds the cameras itself (and measures from the camera, last of all)
+Invoke-UnityJob -Card pictures -Log "$proj\trafficwheels.log" -MaxMinutes $MaxMinutes -UnityArgs @(
     "-batchmode","-projectPath",$proj,"-executeMethod","PSXRacing.EditorTools.TrafficWheelCheck.Run",
     "-logFile","$proj\trafficwheels.log","-accept-apiupdate","-psx-mute") | Out-Null
+$env:PSX_NODRAW = $null
 Select-String -Path "$proj\trafficwheels.log" -Pattern "error CS" | Select-Object -First 15 | ForEach-Object { $_.Line }
 if (Test-Path "$proj\PSXRacing_traffic_wheels.txt") {
     $report = Get-Content "$proj\PSXRacing_traffic_wheels.txt"; $report

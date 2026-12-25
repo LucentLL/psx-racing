@@ -11,8 +11,9 @@
 #   powershell -ExecutionPolicy Bypass -File tools\crash-play-check.ps1
 #
 # Code only, on an already-built sandbox (Scripts and Editor over the top, no
-# mirror; PSX_SANDBOX, default PSXBuild). Watched by default: hidden batch
-# play mode crashes in RenderTexture::Create on the owner's PC. The self-test
+# mirror; PSX_SANDBOX, default PSXBuild). Watched by default; hidden it runs without
+# the graphics card (hidden WITH one it crashed in RenderTexture::Create on the
+# owner's PC; tools\card-lock.ps1). The self-test
 # half (table, sweep, apply-back) is LifeSimSelfTest.RunCrash.
 param([switch]$NoWatch, [int]$MaxMinutes = 30)
 $ErrorActionPreference = "Stop"
@@ -28,7 +29,7 @@ foreach ($d in @("Assets\PSXRacing\Scripts", "Assets\PSXRacing\Editor")) {
 Remove-Item "$proj\PSXRacing_crash_play_check.txt" -ErrorAction SilentlyContinue
 
 # NO -quit: it enters play mode and exits itself when it is done.
-Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\crashplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
+Invoke-UnityJob -Card none -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\crashplay.log" -MaxMinutes $MaxMinutes -UnityArgs @(
     "-batchmode","-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.CrashPlayCheck.Run",
     "-logFile","$proj\crashplay.log","-accept-apiupdate") | Out-Null
