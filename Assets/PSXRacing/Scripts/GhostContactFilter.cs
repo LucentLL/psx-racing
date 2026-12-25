@@ -221,6 +221,7 @@ namespace PSXRacing
         const float BankMinY = 0.12f, BankMaxY = 0.94f, BankUpMps = 3f;
         public static int BankCount;
         const float ChinLandMps = 1.2f, ChinFlatDot = 0.97f;
+        const float ChinSideDot = 0.5f, ChinSideMps = 1.5f;
         const float ChinMinNormalY = 0.2f, ChinMaxDeepM = 0.25f, ChinMinUp = 0.866f, ChinPredictedM = 0.03f;
         /// <summary>What the body may rest on its chin with, x the car's weight.</summary>
         public const float ChinHoldG = 1.5f;
@@ -528,7 +529,7 @@ namespace PSXRacing
             for (int p = 0; p < len; p++)
             {
                 ModifiableContactPair pair = pairs[p];
-                int k = CarOf(ref pair, reg, n, out _);
+                int k = CarOf(ref pair, reg, n, out bool carFirst);
                 if (k < 0 || !reg[k].wheelsCarry) continue;
                 ref Entry e = ref reg[k];
                 int cc = pair.contactCount;
@@ -538,8 +539,15 @@ namespace PSXRacing
                     if (Mathf.Abs(nrm.y) < ChinMinNormalY) continue;
                     if (e.landing && Mathf.Abs(Vector3.Dot(nrm, e.wheelUp)) > ChinFlatDot) continue;
                     if (Vector3.Dot(pair.GetPoint(i) - e.wheelAt, e.wheelUp) > ChinM) continue;
+                    // the ground under a standing car never pushes it DOWN: the box's floor edge caught under the lip of
+                    // a curb a finger higher (measured: 3 m/s down, then the springs throw the nose up)
+                    if ((carFirst ? nrm.y : -nrm.y) < 0f) { pair.IgnoreContact(i); Interlocked.Increment(ref ChinCount); continue; }
                     float sep = pair.GetSeparation(i);
                     if (sep < -ChinMaxDeepM) continue;
+                    // the sloped foot of a barrier the car scrapes ALONG (beside it, hardly closing) is that barrier's
+                    // face, not a curb: it holds the car off as it always did
+                    if (Mathf.Abs(Vector3.Dot(nrm, e.bodyRot * Vector3.right)) > ChinSideDot &&
+                        Mathf.Abs(Vector3.Dot(nrm, e.velocity)) < ChinSideMps) continue;
                     if (sep > ChinPredictedM) pair.IgnoreContact(i);
                     else pair.SetMaxImpulse(i, e.chinImpulse / cc);
                     Interlocked.Increment(ref ChinCount);

@@ -59,7 +59,7 @@ namespace PSXRacing.EditorTools
         public Rigidbody rb; public CarController car;
         public float peak, vyMax, tilt, shove, dvMax; public string shoveBy = "-"; public Vector3 shoveN; public float shoveAt = -1f;
         public float low, airS, slowest = 1e9f; public int touches; public System.Func<Vector3, float> groundY; public float startY; public bool on; public float t;
-        public float sink, vyBack, dropV; public BoxCollider box; readonly List<string> trace = new List<string>(); public string fell; float shoveNow; string shoveNowBy = "-";
+        public float wallX = float.NaN, reach = -100f; public float sink, vyBack, dropV; public BoxCollider box; readonly List<string> trace = new List<string>(); public string fell; float shoveNow; string shoveNowBy = "-";
         public float penMax; float vyWas; Vector3 vWas; public Vector3 endV;
         float vyMaxAt;
         /// <summary>The steps round the hardest climb.</summary>
@@ -92,6 +92,7 @@ namespace PSXRacing.EditorTools
                 {
                     Vector3 c = transform.TransformPoint(box.center + Vector3.Scale(box.size * 0.5f, new Vector3((i & 1) == 0 ? -1f : 1f, -1f, i < 2 ? -1f : 1f)));
                     sink = Mathf.Max(sink, groundY(c) - c.y);
+                    if (!float.IsNaN(wallX)) reach = Mathf.Max(reach, c.x - wallX);
                 }
             // a landing: the hardest fall, and the climb after it
             dropV = Mathf.Max(dropV, -vWas.y); if (dropV > 1.5f && rb.linearVelocity.y > 0f) vyBack = Mathf.Max(vyBack, rb.linearVelocity.y);
@@ -142,6 +143,9 @@ namespace PSXRacing.EditorTools
                 ("head on", HeadOn()),
                 ("dropped", Dropped()),
                 ("hard steering", Steering()),
+                ("barrier", Barriers()),
+                ("put back", PutBack()),
+                ("cost", Cost()),
             };
             foreach (var (name, run) in g1)
             {
@@ -246,7 +250,7 @@ namespace PSXRacing.EditorTools
             if (worst != null) { L.AppendLine($"  worst: {worst.what} {(worst.rival ? "rival" : "player")} {F(worst.mph, "0")} mph {F(worst.ang, "0")} deg"); L.Append(worst.p.Climb()); }
             foreach (var j in jobs)
             {
-                var p = j.p; bool bad = p.peak * Ft > failFt || p.tilt > 90f || p.low < -1.2f;
+                var p = j.p; bool bad = p.peak * Ft > failFt || (p.tilt > 90f && !j.what.StartsWith("on its side")) || p.low < -1.2f;
                 if (bad) CurbFlipCheck.failures++;
                 L.AppendLine($"  {(bad ? "FAIL" : "ok  ")}{(p.low < -1.2f ? " THROUGH THE GROUND" : "")} {j.what,-44} {(j.rival ? "rival " : "player")} {F(j.mph, "0"),3} mph {F(j.ang, "0"),3} deg: up {F(p.peak * Ft),5} ft, climb {F(p.vyMax * Ft),5} ft/s, tilt {F(p.tilt, "0"),3} deg, air {F(p.airS, "0.00")} s, " +
                              $"slowest {F(p.slowest / Mph, "0"),3} mph, end {F(p.endV.magnitude / Mph, "0"),3} mph, hardest shove up {F(p.shove * Ft)} ft/s by {p.shoveBy} n({F(p.shoveN.x, "0.00")},{F(p.shoveN.y, "0.00")},{F(p.shoveN.z, "0.00")}) at {F(p.shoveAt, "0.00")} s, deepest {F(p.penMax * 100f)} cm, touches {p.touches}, box under the ground {F(p.sink * 100f)} cm");
@@ -326,7 +330,7 @@ namespace PSXRacing.EditorTools
                             jobs.Add(new Job { what = k.what + " floor " + F(bottom * Ft * 12f, "0") + " in", p = p, mph = mph, rival = rival, hold = 0.25f });
                         }
                 yield return Drive(4.4f);
-                Table($"  -- body floor {F(bottom * 100f, "0")} cm over the car's own zero", 8f);
+                Table($"  -- body floor {F(bottom * 100f, "0")} cm over the car's own zero", 12f);   // (the 150 mph crest is a real jump of 9.5 ft)
                 Clear(); yield return null; yield return null;
             }
         }
@@ -401,6 +405,82 @@ namespace PSXRacing.EditorTools
             foreach (var j in jobs) j.p.low = 0f;
             foreach (var j in jobs) L.AppendLine($"  drop {j.what,-40} {F(j.mph, "0")} mph: came down {F(j.p.dropV * Ft)} ft/s, box under the road {F(j.p.sink * 100f)} cm, back up {F(j.p.vyBack * Ft)} ft/s, hardest step {F(j.p.dvMax * Ft)} ft/s");
             Table("  -- let go over a flat road", 12f);
+            Clear(); yield return null;
+        }
+
+        /// <summary>What the rules must leave alone: a Jersey barrier and a rock face, scraped along and driven into. Per
+        /// car: how far its lower edge gets in past the foot of the wall, and the speed it keeps.</summary>
+        IEnumerator Barriers()
+        {
+            foreach (var (what, prof) in new[]
+            {
+                ("jersey barrier", new[] { new Vector2(0f, 0f), new Vector2(0.004f, 0.075f), new Vector2(0.18f, 0.33f), new Vector2(0.23f, 0.81f), new Vector2(0.38f, 0.812f) }),
+                ("rock face 70 deg", new[] { new Vector2(0f, 0f), new Vector2(1.1f, 3f), new Vector2(4f, 3.2f) }),
+            })
+            {
+                foreach (float bottom in new[] { 0.22f, 0.14f })
+                    foreach (bool rival in new[] { false, true })
+                        foreach (float mph in new[] { 40f, 60f, 90f, 120f })
+                            foreach (float a in new[] { 1f, 3f, 8f, 20f, 45f })
+                            {
+                                float X = laneX; laneX += 90f;
+                                Sheet("Roads", new[] { X - 40f, X - 20f, X - 7f, X }, -80f, 330f, 6f, (x, z) => 0f, 8, slide);
+                                var xs = new float[prof.Length]; for (int i = 0; i < xs.Length; i++) xs[i] = X + prof[i].x;
+                                var pr = prof; Sheet("WallColl", xs, -80f, 330f, 6f, (x, z) => pr[System.Array.IndexOf(xs, x)].y, 9, wallPhys);
+                                Vector3 dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
+                                // its front corner reaches the wall 0.4 s after the start
+                                float need = mph * Mph * 0.4f * dir.x + 2.2f * dir.x + 0.86f * dir.z + 0.05f;
+                                var p = Car(what, new Vector3(X - need, 0f, 0f), a, mph * Mph, rival, bottom, q => 0f); p.wallX = X;
+                                jobs.Add(new Job { what = what + ", floor " + F(bottom * 39.37f, "0") + " in", p = p, mph = mph, ang = a, rival = rival, hold = 0.25f });
+                            }
+                yield return Drive(2.4f);
+                foreach (var j in jobs) L.AppendLine($"  wall {j.what,-32} {(j.rival ? "rival " : "player")} {F(j.mph, "0"),3} mph {F(j.ang, "0"),2} deg: in past the foot {F(j.p.reach * 100f, "0"),3} cm, keeps {F(j.p.endV.magnitude / Mph, "0"),3} mph, slowest {F(j.p.slowest / Mph, "0"),3} mph, hardest step {F(j.p.dvMax * Ft, "0")} ft/s");
+                Table("  -- " + what, 3f);
+                Clear(); yield return null; yield return null;
+            }
+        }
+
+        static void Row(bool ok, string what) { if (!ok) CurbFlipCheck.failures++; L.AppendLine("  " + (ok ? "ok   " : "FAIL ") + what); }
+
+        /// <summary>His "death" of 12-24: a car that falls 100 m and is put back on the road has not landed; and a car
+        /// under the ground is known for what it is, a car in a jump is not.</summary>
+        IEnumerator PutBack()
+        {
+            Sheet("Roads", new[] { -20f, -7f, 0f, 7f, 20f }, -60f, 60f, 6f, (x, z) => 0f, 8, slide);
+            var p = Car("faller", new Vector3(0f, -4f, 0f), 0f, 0f, false, 0.22f, q => 0f); p.rb.linearVelocity = Vector3.zero;
+            var real = Car("lander", new Vector3(10f, 12f, 0f), 0f, 0f, false, 0.22f, q => 0f); real.rb.linearVelocity = Vector3.zero;
+            var A = new DamageLedger(p.car, p.GetComponent<CollisionResponder>(), false, 1); p.GetComponent<CollisionResponder>().Damage = A;
+            var B = new DamageLedger(real.car, real.GetComponent<CollisionResponder>(), false, 1); real.GetComponent<CollisionResponder>().Damage = B;
+            var sr = new GameObject("Recovery"); made.Add(sr); sr.SetActive(false); var r = sr.AddComponent<StuckRecovery>();
+            var carF = typeof(StuckRecovery).GetField("car", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            var hole = typeof(StuckRecovery).GetMethod("ThroughTheGround", BindingFlags.Instance | BindingFlags.NonPublic);
+            bool found = false, jumpCalled = false; float at = -1f, t = 0f;
+            carF.SetValue(r, p.car);
+            while (t < 4.4f) { yield return new WaitForFixedUpdate(); t += Time.fixedDeltaTime; if (!found && (bool)hole.Invoke(r, null)) { found = true; at = t; } }
+            Row(found && at < 1.5f, $"a car under the road is found in {F(at, "0.00")} s, {F(-p.rb.position.y)} m down, falling at {F(-p.rb.linearVelocity.y)} m/s by now");
+            float fell = -p.rb.linearVelocity.y;
+            p.car.TeleportTo(new Vector3(0f, 0.05f, 0f), Quaternion.identity);
+            var jump = Car("jumper", new Vector3(-10f, 8f, 0f), 0f, 0f, false, 0.22f, q => 0f); carF.SetValue(r, jump.car);
+            for (t = 0f; t < 2f; t += Time.fixedDeltaTime) { yield return new WaitForFixedUpdate(); jumpCalled |= (bool)hole.Invoke(r, null); }
+            Row(!jumpCalled, "a car in a jump of 8 m is not taken for one under the ground");
+            float worst = 0f; foreach (var i in A.incidents) worst = Mathf.Max(worst, i.dv);
+            Row(worst < 3f, $"put back after falling at {F(fell)} m/s: hardest hit booked {F(worst)} m/s (his log had 44.8)");
+            float landed = 0f; foreach (var i in B.incidents) landed = Mathf.Max(landed, i.dv);
+            Row(landed > 6f, $"a real fall of 12 m is still booked: {F(landed)} m/s");
+            Clear(); yield return null;
+        }
+
+        /// <summary>What the sweep costs: 8 rivals at speed among 60 traffic cars, wall time per step.</summary>
+        IEnumerator Cost()
+        {
+            Sheet("Roads", new[] { -60f, -30f, -10f, 0f, 10f, 30f, 60f }, -60f, 900f, 5f, (x, z) => 0f, 8, slide);
+            Sheet("Ground", new[] { -60f, -40f, -20f, 0f, 20f, 40f, 60f }, -60f, 900f, 4f, (x, z) => -0.05f, 0, slide);
+            for (int i = 0; i < 8; i++) jobs.Add(new Job { what = "rival", p = Car("rival", new Vector3(-3.5f + (i & 1) * 3.5f, 0f, i * 7f), 0f, 54f, true, 0.22f, q => 0f), mph = 120f, rival = true, hold = 0.25f });
+            for (int i = 0; i < 60; i++) Traffic(new Vector3(8f + (i % 4) * 3.6f, 0f, (i / 4) * 14f), i % 4 < 2 ? 0f : 180f, 22f);
+            yield return Drive(0.5f);
+            var w = System.Diagnostics.Stopwatch.StartNew(); int f0 = Time.frameCount; float t0 = Time.fixedTime;
+            yield return Drive(5f);
+            L.AppendLine($"  8 rivals, 60 traffic cars, sweep {CarController.RivalSweep}: {F((float)w.Elapsed.TotalMilliseconds / Mathf.Max(1f, (Time.fixedTime - t0) * 60f), "0.000")} ms a step (whole frame, no picture)");
             Clear(); yield return null;
         }
 
