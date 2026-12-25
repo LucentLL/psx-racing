@@ -136,6 +136,7 @@ namespace PSXRacing
             }
             h1 = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.36f), 0.145f * q, two); hV = Mathf.Lerp(Mathf.Lerp(hE, h2, 0.68f), 0.035f * q, two);
             if (tail) { h1 = Mathf.Lerp(hE, h2, 0.36f); hV = Mathf.Lerp(hE, h2, 0.68f); }
+            if (nose && !tail) { float q2 = Mathf.Lerp(liftK.x, liftK.y, two); hE *= q2; h1 *= q2; hV *= q2; h2 *= q2; }
             sB = Mathf.Clamp(axle > 0f ? axle - 0.05f : 0.62f * sH, 0.35f, sH - 0.15f);
             hB = tail ? 0.055f * Smooth(0.24f, 0.44f, d) : 0.050f * two; hL = 0.035f * Mathf.Clamp01((d - 0.12f) / 0.30f);
             slantF = 0.10f * (Noise(seed * 3.1f, 0.5f, 7f) - 0.5f); slantR = -slantF + 0.08f * (Noise(seed * 5.3f, 0.5f, 3f) - 0.5f);
@@ -206,6 +207,33 @@ namespace PSXRacing
         /// middle, how much it climbs to the right).</summary>
         public void Break(float y, float climb) { cY = y; cK = climb; cD = 0.042f * Smooth(0.34f, 0.50f, d); }
         float cY, cK, cD, two, roll;
+
+        /// <summary>
+        /// THE BUMPER OF A NOSE (coordinator, 12-25: at 45 mph it was nearly as good as new while the hood stood open). The bar
+        /// behind it gives where it was struck: one broad flat-bottomed dent with an edge on either side, and one corner off its
+        /// clips, so its lower edge is two straight lines with a kink between them. <paramref name="y"/>: under this it is bumper
+        /// (box frame). <paramref name="lift"/>: how much of the usual height a bonnet as big as a car's whole nose stands up
+        /// (x at one fold, y at two; 1: all).
+        /// </summary>
+        public void Nose(float y, Vector2 lift)
+        {
+            nose = true; bY = y; liftK = lift;
+            bX = Mathf.Abs(P.x) > 0.2f ? Mathf.Clamp(P.x, -0.40f, 0.40f) : Noise(seed * 6.7f, 0.5f, 11f) > 0.5f ? 0.17f : -0.17f;
+            bD = 0.034f * Smooth(0.24f, 0.41f, d) + 0.062f * Smooth(0.41f, 0.54f, d);
+            bS = 0.028f * Smooth(0.26f, 0.41f, d) + 0.042f * Smooth(0.41f, 0.54f, d);
+        }
+        bool nose; float bY, bX, bD, bS; Vector2 liftK;
+        /// <summary>
+        /// THE FRONT WHEELS STOP THE CORNERS of the bumper (12-25: on a short nose a crush as deep as the car is long there wrapped
+        /// the corner round the tyre and tore it open): what lies before the tread piles up in front of it, closer the nearer it
+        /// was, and between the wheels the bar bows further back. How far behind the first metal the tread begins, and how high
+        /// it stands (box frame).
+        /// </summary>
+        public void Tread(float behind, float top) { treadS = behind; treadY = top; }
+        float treadS, treadY;
+        /// <summary>...how far in the bar gave there, and how far down its loose corner hangs (parts of the whole).</summary>
+        float BarIn(Vector3 x) => (1f - Mathf.Clamp01((Mathf.Abs(x.x - bX) - 0.17f) / 0.40f)) * Mathf.Lerp(1f, 0.30f, (x.y - bY - 0.02f) / 0.14f);
+        float BarDown(Vector3 x) { float q = (x.x * Mathf.Sign(bX) + 0.12f) / 0.95f; return Mathf.Clamp01(q) * Mathf.Clamp01((bY - x.y) / 0.10f); }
 
         /// <summary>How broken a headlamp there is, 0..1: the side that was struck more goes first.</summary>
         public float Shatter(Vector3 at)
@@ -285,8 +313,14 @@ namespace PSXRacing
             }
             // (a tail's bumper is held by two short horns: between them it goes in further, and the chaser sees it from above)
             if (bow > 0f) full += bow * w * Mathf.Max(0f, 1f - ax * ax / 0.62f) * (1f - Mathf.Clamp01(s / sK));
+            if (nose && !tail && (part & 1) == 0) full += bD * BarIn(x) * w * (1f - Mathf.Clamp01(s / sK));
             // (behind the skin the two rails hold the ends of the crash bar and its middle goes further, the radiator with it: it bows)
             if (inner && d > 0.12f) full += Mathf.Min(0.95f * (d - 0.12f), 0.16f) * w * Mathf.Max(0f, 1f - ax * ax / 0.40f) * (1f - Mathf.Clamp01((s - sK) / (sL - sK)));
+            if (treadS > 0f && !tail && (part & 1) == 0 && s < treadS)
+            {
+                float room = 0.88f * (treadS - s), k = Smooth(0.34f, 0.66f, ax) * Mathf.Clamp01((treadY + 0.10f - x.y) / 0.15f);
+                if (full > room) full = Mathf.Lerp(full, room, k);
+            }
             float had = Mathf.Max(0f, Vector3.Dot(disp, D)), add = Mathf.Max(0f, full - had);
             float before = Vector3.Dot(x, D);
             if (before < 0f) add = Mathf.Min(add, Mathf.Max(0f, -0.10f - before - had));
@@ -317,6 +351,7 @@ namespace PSXRacing
                 float sd = Noise(seed * 9.1f, 0.5f, 5f) > 0.5f ? -1f : 1f;
                 disp.y -= sag * w * Mathf.Clamp01((deck - 0.30f - x.y) / 0.07f) * Mathf.Clamp01((x.x * sd + 0.45f) / 1.1f) * (1f - Mathf.Clamp01(s / (0.75f * sB)));
             }
+            if (nose && !tail && bS > 0f && !inner && (part & 1) == 0) disp.y -= bS * share * BarDown(x) * w * (1f - Mathf.Clamp01(s / (0.75f * sB)));
             if (tail && part == 1)
             {
                 Vector3 l = Lift(x); float have = Mathf.Max(0f, disp.y);
