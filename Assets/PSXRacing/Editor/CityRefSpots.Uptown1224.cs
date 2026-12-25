@@ -43,7 +43,7 @@ namespace PSXRacing.EditorTools
                 int off = f.Count == g.Count ? 0 : -1; for (int i = 0; off >= 0 && i < f.Count; i++) if (f[i].x != g[i].x || f[i].y != g[i].y || f[i].z != g[i].z || f[i].w != g[i].w) off++;
                 bool same = back != null && off == 0 && live == CityTileCache.DataHash(back); if (!same) bad++; n++;
                 System.Console.WriteLine($"[UptownTiles] {x},{z}: {(same ? "SAME" : "DIFFERENT")} {why}; {f.Count} wall corners, {off} read back otherwise; of a row {f.Count(v => v.w >= 4096f)}, ribs {f.Count(v => v.z < -8000f)}, " +
-                                         $"room panes {f.Count(v => v.z < -3900f && v.z > -4100f)}; new bases {CityMeshes.UptownBases}, wall lamps {CityMeshes.UptownBaseLamps}; lamps {tm.lamps.Count} -> {(back == null ? -1 : back.lamps.Count)}");
+                                         $"room panes {f.Count(v => v.z < -3900f && v.z > -4100f)}; new bases {CityMeshes.UptownBases}, wall lamps {CityMeshes.UptownBaseLamps}; {UpPosts(tm)}; lamps {tm.lamps.Count} -> {(back == null ? -1 : back.lamps.Count)}");
             }
             System.Console.WriteLine($"[UptownTiles] {(bad == 0 && n > 0 ? "OK" : "FAILED")}: {n} tiles, {bad} differ");
             if (bad > 0 || n == 0) throw new System.Exception("UptownTiles: " + bad + " tiles differ");
@@ -73,6 +73,14 @@ namespace PSXRacing.EditorTools
                 et.Append(string.Format(I, "{0}\t{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7}\t{8}\t{9}\t{10}\n", e.index, e.cls, e.oneway ? 1 : 0, e.lanes, e.length, L + P, worst, lampy ? 1 : 0, trims.patch[e.a] ? 1 : 0, trims.patch[e.b] ? 1 : 0, e.name));
             }
             File.WriteAllText(Path.Combine(at, "edges.tsv"), et.ToString());
+            // (of those only the tiles a street with posts of its own runs through; less the ones an earlier run has done: PSX_UP_DONE = its tiles.tsv)
+            var lit = new HashSet<Vector2Int>(); int all = tiles.Count;
+            foreach (var e in map.edges)
+                if (CityMeshes.ToolsStandsLamps(map, e))
+                    for (float s = 0f; ; s = Mathf.Min(s + 4f, e.length)) { var p = e.PointAt(s); lit.Add(new Vector2Int(Mathf.FloorToInt(p.x / ts), Mathf.FloorToInt(p.y / ts))); if (s >= e.length) break; }
+            tiles.IntersectWith(lit); int can = tiles.Count;
+            if (Env("DONE", "").Length > 0) foreach (var l in File.ReadAllLines(Env("DONE", ""))) { var q = l.Split('\t'); if (q.Length == 2) tiles.Remove(new Vector2Int(int.Parse(q[0], I), int.Parse(q[1], I))); }
+            File.WriteAllText(Path.Combine(at, "count.txt"), $"{all} tiles touch an off-centre road, {can} of them have a street with posts of its own, {tiles.Count} left to count\n");
             var list = tiles.OrderBy(t => t.x >= -13 && t.x <= -7 && t.y >= 14 && t.y <= 20 ? 0 : 1).ThenBy(t => unchecked((uint)((t.x * 73856093) ^ (t.y * 19349663)) * 2654435761u)).ToList();   // Uptown first
             if (Env("TILELIST", "").Length > 0) list = Env("TILELIST", "").Split(';').Select(t => t.Split(',')).Select(q => new Vector2Int(int.Parse(q[0], I), int.Parse(q[1], I))).ToList();
             System.Console.WriteLine($"[LampSides] {off} lamp streets of {map.edges.Length} edges lie more than 0.6 m off the middle; {tiles.Count} tiles can differ; {list.Count} to count; {clock.Elapsed.TotalSeconds:0} s");
@@ -97,6 +105,30 @@ namespace PSXRacing.EditorTools
                 finally { CityMeshes.LampPlaced = null; CityMeshes.ToolsLampsOnly = false; CityMeshes.LampSides = was; }
             }
             System.Console.WriteLine($"[LampSides] END {n} of {list.Count} tiles, {clock.Elapsed.TotalSeconds:0} s, posts {before} -> {after}");
+        }
+
+        /// <summary>The street posts of a built tile against what is DRAWN, not against the road model they were placed by: how many stand on a triangle of
+        /// the road mesh (within half a metre of its height: pavement, paint and crosswalks), and how many within 0.8 m of a bench, bin, planter or statue.</summary>
+        static string UpPosts(CityMeshes.TileMeshes tm)
+        {
+            int posts = 0, on = 0, prop = 0; float near = 99f; var v = tm.roads != null ? tm.roads.vertices : new Vector3[0]; var tris = new List<int>();
+            for (int s = 0; tm.roads != null && s < tm.roads.subMeshCount; s++) tris.AddRange(tm.roads.GetTriangles(s));
+            foreach (var l in tm.lamps)
+            {
+                if (l.kind > 2 && !CityMeshes.IsAcornKind(l.kind)) continue; posts++;
+                float x = l.foot.x, z = l.foot.z; bool hit = false;
+                for (int i = 0; i < tris.Count && !hit; i += 3)
+                {
+                    Vector3 a = v[tris[i]], b = v[tris[i + 1]], c = v[tris[i + 2]];
+                    if (Mathf.Min(a.x, Mathf.Min(b.x, c.x)) > x || Mathf.Max(a.x, Mathf.Max(b.x, c.x)) < x || Mathf.Min(a.z, Mathf.Min(b.z, c.z)) > z || Mathf.Max(a.z, Mathf.Max(b.z, c.z)) < z) continue;
+                    float d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(d) < 1e-6f) continue;
+                    float u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / d, w = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / d; if (u < 0f || w < 0f || u + w > 1f) continue;
+                    hit = Mathf.Abs(a.y + u * (b.y - a.y) + w * (c.y - a.y) - l.foot.y) < 0.5f;
+                }
+                if (hit) on++;
+                foreach (var p in tm.props) { if (p.length > 0f) continue; float r = new Vector2(p.pos.x - x, p.pos.z - z).magnitude; if (Mathf.Abs(p.pos.y - l.foot.y) < 2f && r < near) near = r; if (r < 0.8f && Mathf.Abs(p.pos.y - l.foot.y) < 2f) prop++; }
+            }
+            return $"posts {posts}, on a drawn road {on}, against a prop {prop} (nearest {near:0.0} m)";
         }
 
         public static void RunUptown1224()
