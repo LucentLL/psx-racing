@@ -22,6 +22,7 @@ namespace PSXRacing.EditorTools
     ///   PSX_HB_TILES = a baked city's folder (a build's StreamingAssets/CityTiles; only read): its tiles stand in seconds where building
     ///                    them takes minutes each. For a change of materials only: its fingerprint is taken as this code's.
     ///   PSX_HB_DIST = "10,25,50"   for CHURCH and LOOK: also the eye so many metres in front of the wall
+    ///   PSX_HB_POSE = names of the poses to take (all when empty), PSX_HB_LATE = those also taken at the hours after the first; PSX_HB_COST=0: no price
     ///   PSX_HB_DUMP=1   the building sets as Unity imported and compressed them, back as PNG (Screenshots/hdbldg/imported)
     /// Output Screenshots/hdbldg/&lt;id&gt;_&lt;pose&gt;_&lt;hour&gt;_&lt;OLD|NEW&gt;.png and hdbldg_log.txt.
     ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunHdBldg   (PSX_PROFILE=PC, PSX_HD=1, PSX_TEX=enhanced)
@@ -78,7 +79,9 @@ namespace PSXRacing.EditorTools
                 foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
                 int ring = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_HB_RING"), out int rg) ? rg : 2;
                 var hours = Pick("PSX_HB_HOURS", "noon,night");
-                bool costDone = false;
+                bool costDone = System.Environment.GetEnvironmentVariable("PSX_HB_COST") == "0";
+                string only = System.Environment.GetEnvironmentVariable("PSX_HB_POSE") ?? "", late = System.Environment.GetEnvironmentVariable("PSX_HB_LATE") ?? "";
+                bool Has(string list, string name) => list.Length == 0 || System.Array.IndexOf(list.Split(','), name) >= 0;
 
                 void Place(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
                 {
@@ -97,7 +100,7 @@ namespace PSXRacing.EditorTools
                         {
                             TextureHD.BuildingsHD = on;
                             PSXTexDecode.StampAll();
-                            foreach (var ps in poses) { if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : "OLD")}.png"), ps.eye, ps.r); shots++; }
+                            foreach (var ps in poses) { if (!Has(only, ps.name) || (h != hours[0] && !Has(late, ps.name))) continue; if (hd.lightsOn) StreetLights.N4PrepareNow(true, false); StreetLights.Push(ps.eye, ps.r * Vector3.forward); HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : "OLD")}.png"), ps.eye, ps.r); shots++; Debug.Log($"[HdBldg] {id} {ps.name} {h} {on} at {t0.Elapsed.TotalSeconds:0} s"); }
                         }
                         if (cost && !costDone && h == "noon") { costDone = true; HbCost(cam, mt, id, poses[0].eye, poses[0].r, Say); }
                     }
