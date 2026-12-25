@@ -26,7 +26,7 @@ namespace PSXRacing
         static readonly StringBuilder log = new StringBuilder();
         static int failures;
 
-        static void Say(string s) { said = Time.realtimeSinceStartup; log.AppendLine(s); Debug.Log("[SoundsCheck] " + s); File.WriteAllText(Out + "/report.txt", log.ToString()); }
+        static void Say(string s) { quiet = 0f; log.AppendLine(s); Debug.Log("[SoundsCheck] " + s); File.WriteAllText(Out + "/report.txt", log.ToString()); }
         static void Check(bool ok, string what) { if (!ok) failures++; Say((ok ? "ok    " : "FAIL  ") + what); }
         static IEnumerator Secs(float s) { float e = Time.realtimeSinceStartup + s; while (Time.realtimeSinceStartup < e) yield return null; }
 
@@ -59,13 +59,13 @@ namespace PSXRacing
         }
 
         // an exception ends a coroutine without a word: said here, and the run ends by itself instead of standing there
-        static float said; static int threw;
-        void OnEnable() { said = Time.realtimeSinceStartup; Application.logMessageReceived += Threw; }
+        static float quiet; static int threw;
+        void OnEnable() { quiet = 0f; threw = 0; Application.logMessageReceived += Threw; }
         void OnDisable() { Application.logMessageReceived -= Threw; }
         static void Threw(string what, string stack, LogType t) { if (t == LogType.Exception && threw++ < 5) Check(false, "an exception: " + what); }
         void Update()
         {
-            if (Time.realtimeSinceStartup - said < 240f) return;
+            quiet += Mathf.Min(Time.unscaledDeltaTime, 2f); if (quiet < 240f) return;   // (a stage that loads for minutes is one frame)
             Check(false, "nothing more came for four minutes: it hangs, or an exception ended it"); Say("SOUNDS CHECK FAILED (" + failures + ")");
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.Exit(1);
