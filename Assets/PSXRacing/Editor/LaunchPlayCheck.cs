@@ -433,9 +433,9 @@ namespace PSXRacing.EditorTools
                 RaceHandoff.UpPower = RaceHandoff.UpWeight = RaceHandoff.UpBrakes = RaceHandoff.UpSuspension = RaceHandoff.UpTires = 0;
                 RaceHandoff.Supercharged = RaceHandoff.TurboKit = RaceHandoff.Welded = false; RaceHandoff.Setup = null;
                 applier.SwapCar();
-                var got = new Res[6];
-                string[] names = { "PC141", "idle", "low", "right", "too high", "warm" };
-                for (int k = 0; k < 6; k++)
+                var got = new Res[7]; var curve = new List<float>(); float apart = 0f;
+                string[] names = { "PC141", "idle", "low", "right", "too high", "warm", "even" };
+                for (int k = 0; k < 7; k++)
                 {
                     x += 100f;
                     car.GridRelease();
@@ -443,21 +443,23 @@ namespace PSXRacing.EditorTools
                     pedal = 0f; brake = 0f; hold = true;
                     for (int f = 0; f < 40; f++) yield return new WaitForFixedUpdate();
                     car.currentGear = 1;
+                    if (k == 0 || k == 6) for (int f = 0; f < 6000 && car.TireHeat > 0f; f++) yield return new WaitForFixedUpdate();   // (the car before left its tires warm)
                     float from = 0f;
                     if (k > 0)
                     {
                         car.GridHold();
                         for (int f = 0; f < 30; f++) { yield return new WaitForFixedUpdate(); car.GridMarkStep(); }
-                        if (k == 5)
+                        if (k >= 5)
                         {   // three seconds of burnout, then half a second for the revs to settle
                             pedal = 1f; lever = car.frontDriveShare > 0.999f; brake = lever ? 0f : 1f;
                             for (int f = 0; f < 180; f++) yield return new WaitForFixedUpdate();
                             pedal = 0f; brake = 0f; lever = false;
                             for (int f = 0; f < 30; f++) { yield return new WaitForFixedUpdate(); car.GridMarkStep(); }
                         }
-                        from = k == 1 ? car.idleRPM : k == 2 ? Mathf.Lerp(car.idleRPM, car.redlineRPM, 0.2f) : k == 4 ? car.revLimitRPM - 60f : car.LaunchBest;
+                        from = k == 1 ? car.idleRPM : k == 2 ? Mathf.Lerp(car.idleRPM, car.redlineRPM, 0.2f) : k == 4 || k == 6 ? car.revLimitRPM - 60f : car.LaunchBest;
                         car.GridSetRevs(from);
-                        car.GridGo();
+                        if (k == 6) { pedal = 1f; for (int f = 0; f < 6; f++) yield return new WaitForFixedUpdate(); car.GridEven(); }   // (a full grid without the room: LaunchGrid.Even)
+                        else car.GridGo();
                     }
                     Vector3 p0 = car.transform.position;
                     pedal = 1f;
@@ -468,6 +470,8 @@ namespace PSXRacing.EditorTools
                         t += Time.fixedDeltaTime;
                         v = car.Body.linearVelocity.magnitude;
                         float d = Vector3.Distance(p0, car.transform.position);
+                        if (k == 0) curve.Add(d);
+                        else if (k == 6 && d < LaunchModel.SixtyFeet) { int at = Mathf.RoundToInt(t / Time.fixedDeltaTime) - 1; if (at < curve.Count) apart = Mathf.Max(apart, Mathf.Abs(d - curve[at])); }
                         if (r.s60 < 0f && d >= LaunchModel.SixtyFeet) r.s60 = t;
                         if (r.t60 < 0f && v >= 26.8224f) r.t60 = t;
                         if (d >= 402.336f) break;
@@ -476,10 +480,11 @@ namespace PSXRacing.EditorTools
                 }
                 hold = false;
                 LaunchPlayCheck.Line($"  {car.activeSpec.name} ({car.activeSpec.drv} {car.activeSpec.hp} hp {Mathf.RoundToInt(car.massKg)} kg), band {car.LaunchLo:0}-{car.LaunchHi:0}");
-                for (int k = 0; k < 6; k++)
+                for (int k = 0; k < 7; k++)
                     LaunchPlayCheck.Line($"      {names[k],-9}{(k > 0 ? got[k].from.ToString("0") : ""),6}   {got[k].s60:0.00}   {got[k].t60:0.00}   {got[k].qt:0.00} @ {got[k].trap:0}   {(k > 0 ? (got[k].s60 - got[0].s60).ToString("+0.00;-0.00") : "")}" +
-                                         (k == 5 ? $"   (heat {car.TireHeat:0.00} left at the end)" : ""));
+                                         (k == 6 ? $"   (heat {car.TireHeat:0.00} left at the end)" : ""));
                 LaunchPlayCheck.Check(got[3].s60 < got[1].s60 - 0.1f && got[3].s60 <= got[2].s60 && got[3].s60 <= got[4].s60 + 0.001f, "the right revs are the quickest");
+                LaunchPlayCheck.Check(apart < 0.05f && got[6].s60 > 0f, "a grid without the room leaves as PC141 did, after a burnout and from the limiter", (apart * 100f).ToString("0.0") + " cm apart at most over 60 ft");
                 LaunchPlayCheck.Check(got[4].s60 < got[0].s60 + 0.035f, "the pedal held flat leaves no slower than PC141's start", (got[4].s60 - got[0].s60).ToString("+0.00;-0.00"));
             }
             Time.timeScale = 1f;

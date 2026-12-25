@@ -58,6 +58,7 @@ namespace PSXRacing
             gridGear = -9; gridTeleport = TeleportCount;
             gridT = gridQuietT = 0f; gridDriven = 0f;
             GridBurnSeconds = 0f; GridBurning = false; LaunchedAtRPM = -1f;
+            gridEven = false; gridEvenM = GridEvenWhole;
         }
 
         /// <summary>GO: from now on the first gas without a brake lets the clutch in.</summary>
@@ -66,6 +67,31 @@ namespace PSXRacing
             if (Grid != GridPhase.Held) return;
             Grid = GridPhase.Armed;
             gridT = gridQuietT = 0f;
+        }
+
+        // AN EVEN START (LaunchGrid.Even): a grid without the room for a jump leaves as every grid left before 12-25. The driving model
+        // starts from idle and without boost, as it always did, whatever the needle showed; the needle and the voice come down to its
+        // revs by the slew that model has, as when the clutch bites. Warm tires wait for the first 60 feet to be over.
+        bool gridEven;
+        float gridOldRpm, gridShownRpm, gridEvenM = GridEvenWhole;
+        const float GridEvenWhole = LaunchModel.SixtyFeet + 20f;
+
+        /// <summary>GO on such a grid: the car is the driving model's at once, exactly as if it had stood at idle.</summary>
+        public void GridEven()
+        {
+            if (Grid != GridPhase.Held) return;
+            GridRelease();
+            gridEven = true; gridEvenM = 0f; gridTeleport = TeleportCount;
+            gridShownRpm = currentRPM; gridOldRpm = idleRPM;
+            if (HasTurbo) Boost = 0f;
+        }
+
+        /// <summary>FixedUpdate, behind the forces: the model keeps its own revs, the rest of the game sees the needle on its way.</summary>
+        void GridEvenShow(float dt)
+        {
+            gridOldRpm = currentRPM;
+            gridShownRpm = Mathf.MoveTowards(gridShownRpm, gridOldRpm, 12000f * dt);
+            if (Mathf.Abs(gridShownRpm - gridOldRpm) < 1f) gridEven = false; else currentRPM = gridShownRpm;
         }
 
         /// <summary>The car is the driving model's again, at the revs it has.</summary>
@@ -92,8 +118,17 @@ namespace PSXRacing
                     if (TireHeat < 0.02f) TireHeat = 0f;
                 }
                 float g = LaunchModel.HeatGrip(TireHeat);
+                if (gridEvenM < GridEvenWhole)
+                {
+                    gridEvenM += Mathf.Abs(forwardSpeed) * dt;
+                    g = Mathf.Lerp(Mathf.Min(1f, g), g, (gridEvenM - LaunchModel.SixtyFeet) / 20f);
+                }
                 gridMuFront = GridDrives(true) ? g : 1f;
                 gridMuRear = GridDrives(false) ? g : 1f;
+            }
+            if (gridEven)
+            {
+                if (Body.isKinematic || TeleportCount != gridTeleport) gridEven = false; else currentRPM = gridOldRpm;
             }
             if (Grid == GridPhase.Off) return false;
             if (Body.isKinematic || (TeleportCount != gridTeleport && Grid != GridPhase.Held)) { GridRelease(); return false; }

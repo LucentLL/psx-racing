@@ -15,8 +15,9 @@ namespace PSXRacing
     /// Every car keeps its place, its side and its seat on the road and only moves along it, once, before anything steps.
     /// For the standing grid of three cars or more. Not for a drag strip, a duel side by side, a rolling start, a delivery; a
     /// city race finds the room itself, clear of junctions and crosswalks (RoadSide.PlanGrid). A deck run from the street
-    /// stands single file: wide rows where that street has the room (<see cref="StreetRoom"/>), else the old start, as on every roof.
-    /// Whatever the venue, pedals are live only where nobody stands closer behind another than these rows (<see cref="Room"/>).
+    /// stands single file: wide rows where that street has the room (<see cref="StreetRoom"/>), else the old rows, as on every roof.
+    /// Whatever the venue, a start is won by the revs only where nobody stands closer behind another than these rows
+    /// (<see cref="Room"/>); on any other grid everybody leaves alike (LaunchGrid.Even).
     /// </summary>
     public static class LaunchRows
     {
@@ -35,9 +36,9 @@ namespace PSXRacing
         static readonly uint[] StreetRoom = { 255159816u };
         public static bool HasStreetRoom(TrackCatalog.TrackDef venue) => venue != null && venue.IsDeckRun && System.Array.IndexOf(StreetRoom, venue.deckWay) >= 0;
 
-        /// <summary>A venue that keeps the old start, pedals dead until GO: a deck's roof (rows of 5.6 m, a wall behind them) and a deck's
-        /// street without the room.</summary>
-        public static bool OldStart(TrackCatalog.TrackDef venue) =>
+        /// <summary>A venue whose grid stays in the old rows, and so everybody leaves alike: a deck's roof (rows of 5.6 m, a wall behind
+        /// them) and a deck's street without the room.</summary>
+        public static bool OldRows(TrackCatalog.TrackDef venue) =>
             venue != null && venue.IsDeckRun && (venue.deckLeg == City.DeckRun.Down || !HasStreetRoom(venue));
 
         /// <summary>Does everybody on this grid have a wide row to the next car in his own lane? Measured along the heading halfway between
@@ -71,7 +72,7 @@ namespace PSXRacing
         /// Returns the cars moved.</summary>
         public static int Spread(TrackPath path, TrackCatalog.TrackDef venue, List<CarController> rivals, CarController player)
         {
-            if (!Wide || path == null || path.drag || path.Count < 20 || venue == null || (venue.IsCityRace && !venue.IsDeckRun) || OldStart(venue)) return 0;
+            if (!Wide || path == null || path.drag || path.Count < 20 || venue == null || (venue.IsCityRace && !venue.IsDeckRun) || OldRows(venue)) return 0;
             var field = new List<CarController>();
             if (rivals != null) foreach (var c in rivals) if (c != null && c.gameObject.activeSelf) field.Add(c);
             if (player != null) field.Add(player);
