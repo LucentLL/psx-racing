@@ -16,13 +16,63 @@ namespace PSXRacing.EditorTools
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
         static string Out => Env("PSX_ENV_OUT", "Screenshots/envrooms");
 
+        /// <summary>What the project knows of its scripts: how many files, how many of them are a script asset, how many of those have a class.</summary>
+        static void Scripts(string when)
+        {
+            int files = 0, assets = 0, classes = 0; string first = null;
+            foreach (var g in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets/PSXRacing/Scripts" }))
+            {
+                files++; string at = AssetDatabase.GUIDToAssetPath(g); var ms = AssetDatabase.LoadAssetAtPath<MonoScript>(at);
+                if (ms == null) { first ??= at; continue; }
+                assets++; if (ms.GetClass() != null) classes++;
+            }
+            const string One = "Assets/PSXRacing/Scripts/Rooms/EnvRoom.cs"; var one = AssetDatabase.LoadAssetAtPath<MonoScript>(One);
+            Debug.Log($"[EnvRooms] scripts {when}: {files} files, {assets} assets, {classes} with a class, first without {first}; EnvRoom.cs guid {AssetDatabase.AssetPathToGUID(One)} "
+                + $"type {AssetDatabase.GetMainAssetTypeAtPath(One)} asset {one != null} class {(one != null ? one.GetClass() : null)}");
+            // (what the import wrote down of it: a script that is filed under no assembly, or a wrong one, finds no class)
+            if (one != null)
+            {
+                var so = new SerializedObject(one); string P(string k) { var q = so.FindProperty(k); return q != null ? "'" + q.stringValue + "'" : "-"; }
+                Debug.Log($"[EnvRooms] filed as class {P("m_ClassName")} in {P("m_Namespace")} of {P("m_AssemblyName")}; the compiler puts it into '{UnityEditor.Compilation.CompilationPipeline.GetAssemblyNameFromScriptPath(One)}'");
+            }
+            // (one type that cannot be loaded hides all the others of its assembly)
+            var asm = typeof(EnvRoom).Assembly; string at2; try { at2 = asm.Location; } catch (System.Exception e) { at2 = e.Message; }
+            try { Debug.Log($"[EnvRooms] assembly {asm.FullName} from {at2}: {asm.GetTypes().Length} types"); }
+            catch (System.Reflection.ReflectionTypeLoadException e) { foreach (var x in e.LoaderExceptions) Debug.LogError("[EnvRooms] type not loaded: " + x.Message); }
+            foreach (var x in System.AppDomain.CurrentDomain.GetAssemblies()) if (x.GetName().Name == asm.GetName().Name) Debug.Log("[EnvRooms] loaded: " + x.FullName + " same " + (x == asm));
+        }
+
+        static bool Linked()
+        {
+            var go = new GameObject("link test");
+            try { var ms = MonoScript.FromMonoBehaviour(go.AddComponent<EnvRoom>()); return ms != null && !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(ms)); }
+            finally { Object.DestroyImmediate(go); }
+        }
+
         /// <summary>One sitting at the card: PSX_ENV_STEPS = build,look,pages,survey in that order of the list.</summary>
         public static void Steps()
         {
+            // (a Library can lose the link between a script and its file: every prefab saved then has lost its component, and every room and
+            // car is missing. Said at once and not after a bake. PSX_ENV_RELINK=1 reads the scripts in again; it changes the project's Library.)
+            Scripts("at the start");
+            if (!Linked())
+            {
+                if (Env("PSX_ENV_RELINK", "0") == "1")
+                {
+                    AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                    Scripts("read in again");
+                }
+                Debug.LogError("[EnvRooms] FAIL scripts not linked in this session");
+                if (Application.isBatchMode) EditorApplication.Exit(7);
+                return;
+            }
             foreach (var step in Env("PSX_ENV_STEPS", "build,look").Split(','))
             {
                 // ("look@Showroom": this step, and those after it, for that room)
-                string s = step; int at = s.IndexOf('@');
+                // ("PSX_ENV_HOURS=0+2+6": that setting from here on)
+                string s = step; int at = s.IndexOf('=');
+                if (at > 0) { System.Environment.SetEnvironmentVariable(s.Substring(0, at), s.Substring(at + 1).Replace('+', ',')); continue; }
+                at = s.IndexOf('@');
                 if (at > 0) { System.Environment.SetEnvironmentVariable("PSX_ENV_ROOMS", s.Substring(at + 1).Replace('+', ',')); s = s.Substring(0, at); }
                 var t0 = System.DateTime.Now;
                 try
@@ -85,10 +135,12 @@ namespace PSXRacing.EditorTools
                         }
                         foreach (var hs in Env("PSX_ENV_HOURS", "2,4,6").Split(','))
                         {
-                            CarViewer.PreviewHour = int.Parse(hs.TrimEnd('c')); CarViewer.PreviewCover = hs.EndsWith("c") ? 1f : 0f;
+                            CarViewer.PreviewSeason = (int)System.Enum.Parse(typeof(Season), Env("PSX_ENV_SEASON", "Winter")); CarViewer.PreviewHour = int.Parse(hs.TrimEnd('c')); CarViewer.PreviewCover = hs.EndsWith("c") ? 1f : 0f;
                             foreach (Transform c in panel) Object.DestroyImmediate(c.gameObject);
                             v.AttachStudio(panel);
                             v.RenderNow();
+                            // (a room that was asked for and is not there: no picture, or the black stage passes for it)
+                            if (v.Room == null && room != "none") { Debug.LogError($"[EnvRooms] FAIL look {room}: NO ROOM"); continue; }
                             Save(v.StudioTexture, $"{Out}/look_{room}_{hs}_{id}{(colour != null ? "_" + colour : "")}.png");
                         }
                         if (v.Room != null) Debug.Log($"[EnvRooms] look {room}: exposure {v.Room.Exposure:F2} key {v.Room.CarKey} side {v.Room.CarSide} up {v.Room.CarUp}");
@@ -131,7 +183,7 @@ namespace PSXRacing.EditorTools
                     var ms = new System.Collections.Generic.List<double>();
                     for (int i = 0; i < 60; i++) { sw.Restart(); v.TurnBy(1f); v.Tick(i * 0.016f, 0.016f); v.RenderNow(); Sync(v); ms.Add(sw.Elapsed.TotalMilliseconds); }
                     ms.Sort();
-                    line.Append($" {room} {ms[30]:F2} ms (middle of 60; worst {ms[59]:F2}), brought in {load:F0} ms, first picture {first:F0} ms, picture {v.StudioTexture.width}x{v.StudioTexture.height};");
+                    line.Append($" {room} {ms[30]:F2} ms (middle of 60; fastest {ms[0]:F2}, a tenth under {ms[6]:F2}, worst {ms[59]:F2}), brought in {load:F0} ms, first picture {first:F0} ms, picture {v.StudioTexture.width}x{v.StudioTexture.height};");
                     if (v.Room != null)
                     {
                         // the room twice: as the camera sees it, and once more without its floors for the floor's mirror
@@ -167,7 +219,10 @@ namespace PSXRacing.EditorTools
             Directory.Delete(dir, true);
         }
 
-        public static readonly (string name, int w, int h)[] Sizes = { ("1080", 1920, 1080), ("4k", 3840, 2160), ("phone", 2400, 1080) };
+        /// <summary>PSX_ENV_PAGESIZES: which of them (1080, tablet, phone when not said; 4k).</summary>
+        public static (string name, int w, int h)[] Sizes => System.Array.FindAll(
+            new[] { ("1080", 1920, 1080), ("4k", 3840, 2160), ("tablet", 1440, 1080), ("phone", 2400, 1080) },
+            z => System.Array.IndexOf(Env("PSX_ENV_PAGESIZES", "1080,tablet,phone").Split(','), z.Item1) >= 0);
 
         /// <summary>A day with an open sky at noon and at night.</summary>
         static bool Fair(int day)
@@ -197,6 +252,7 @@ namespace PSXRacing.EditorTools
                 }
                 st.activeCar = st.cars[0].id;
                 st.money = 24000;
+                st.blInvited = true;   // (the rivals' page has a stage)
                 CarMarket.RefreshLot(st);
                 var which = Env("PSX_ENV_PAGES", "dealer,viewing,service,site").Split(',');
                 foreach (var hs in Env("PSX_ENV_HOURS", "2,6").Split(','))

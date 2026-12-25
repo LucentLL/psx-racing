@@ -17,7 +17,7 @@ namespace PSXRacing
     {
         /// <summary>The three rival rules of STARTSIDE (PSX_AI_PATCHGRIP here; PSX_AI_SIDE and PSX_AI_TRACTION in AIDriver)
         /// where nothing is set: OFF until the race table says otherwise, rule by rule (coordinator, 12-22).</summary>
-        public const bool DefaultPatchGrip = false, DefaultSideBySide = false, DefaultTraction = false;
+        public const bool DefaultPatchGrip = false, DefaultSideBySide = true, DefaultTraction = false;
         internal static bool Switch(string name, bool dflt)
         {
             string s = System.Environment.GetEnvironmentVariable(name);

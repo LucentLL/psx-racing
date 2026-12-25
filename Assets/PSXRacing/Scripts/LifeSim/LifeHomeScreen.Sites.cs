@@ -553,6 +553,7 @@ namespace PSXRacing.LifeSim
         {
             if (S.prints == null) S.prints = new List<Printout>();
             S.prints.Add(p);
+            PcSounds.Play(PcSounds.Cue.Print);
             while (S.prints.Count > PrintsKept) { var old = S.prints[0]; S.prints.RemoveAt(0); if (PcDeskOn) PcToBin(old); }   // desktop-1224: into the scrap bin
         }
 

@@ -37,6 +37,9 @@ namespace PSXRacing.LifeSim
         public List<string> padding = new List<string>();
         /// <summary>What the player took off or left out when picking.</summary>
         public List<string> leftOut = new List<string>();
+        /// <summary>What was asked for and could not be ordered, and why: they always say so.</summary>
+        public List<string> dropped = new List<string>();
+        public string dropWhy = "";
         /// <summary>The favors asked on this visit (ShopTalk.Deal*).</summary>
         public List<string> deals = new List<string>();
         public List<BillLine> bill = new List<BillLine>();
@@ -63,9 +66,18 @@ namespace PSXRacing.LifeSim
         public bool heard;
     }
 
+    /// <summary>Something said on the phone that is not said twice: what, and the day.</summary>
+    [Serializable]
+    public class PhoneFact
+    {
+        public string key = "";
+        public int day;
+    }
+
     [Serializable]
     public class PhoneBook
     {
+        public List<PhoneFact> facts = new List<PhoneFact>();
         public List<ShopCase> cases = new List<ShopCase>();
         public List<ShopCount> counts = new List<ShopCount>();
         public List<PhoneMessage> messages = new List<PhoneMessage>();
@@ -143,7 +155,24 @@ namespace PSXRacing.LifeSim
             if (s.phone.cases == null) s.phone.cases = new List<ShopCase>();
             if (s.phone.counts == null) s.phone.counts = new List<ShopCount>();
             if (s.phone.messages == null) s.phone.messages = new List<PhoneMessage>();
+            if (s.phone.facts == null) s.phone.facts = new List<PhoneFact>();
             return s.phone;
+        }
+
+        const int FactsKept = 80;
+        /// <summary>The last day this was said yes (or no) to, or 0.</summary>
+        public static int FactDay(LifeState s, string key)
+        {
+            if (s == null || s.phone == null || s.phone.facts == null) return 0;
+            foreach (var f in s.phone.facts) if (f != null && f.key == key) return f.day;
+            return 0;
+        }
+        public static void Note(LifeState s, string key)
+        {
+            var l = Book(s).facts;
+            l.RemoveAll(f => f == null || f.key == key);
+            l.Add(new PhoneFact { key = key, day = Mathf.Max(1, s.day) });
+            while (l.Count > FactsKept) l.RemoveAt(0);
         }
 
         public static ShopCase CaseOf(LifeState s, OwnedCar car)
@@ -210,6 +239,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paint:
                 case PlaceKind.Junkyard:
                 case PlaceKind.Paper: return slot >= 1 && slot <= 4;                  // MORNING to EVENING
+                case PlaceKind.Boss: return LifeRules.ShiftSlot(slot);                // while the shop is open
                 default: return true;
             }
         }
@@ -322,12 +352,12 @@ namespace PSXRacing.LifeSim
             string name = p != null ? p.name : "the shop";
             int jobs = 0;
             foreach (var l in c.bill) if (l != null && l.price > 0 && l.what != LookedAt && l.what != LookedNow && l.what != PutAhead) jobs++;
-            int owed = Insurance.Charge(s, total, name.ToLowerInvariant() + "'s bill");
+            int owed = Insurance.Charge(s, total, PhoneTalk.Sentence(name) + "'s bill");
             CountPaid(s, c.place, jobs, total, owed <= 0);
             if (owed > 0) Relations.Knock(s, c.place, LatePoints);
             lastBill = owed <= 0 ? name + " PAID " + MenuKit.Money(total)
                                  : name + ": " + MenuKit.Money(total) + " BILL, " + MenuKit.Money(owed) + " OF IT ON A PAYMENT PLAN";
-            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": paid " + name.ToLowerInvariant() + " " + MenuKit.Money(total - owed) +
+            s.calendarLog.Add(LifeRules.LogDate(Mathf.Max(1, s.day)) + ": paid " + PhoneTalk.Sentence(name) + " " + MenuKit.Money(total - owed) +
                               (owed > 0 ? " of " + MenuKit.Money(total) + ", the rest on a payment plan" : ""));
             c.bill.Clear();
         }
@@ -426,6 +456,8 @@ namespace PSXRacing.LifeSim
             c.jobs.Clear();
             c.padding.Clear();
             c.leftOut.Clear();
+            c.dropped.Clear();
+            c.dropWhy = "";
             if (car == null || p == null) return;
             bool mech = p.kind == PlaceKind.Mechanic;
             bool engine = mech && LifeRules.EngineJobOffered(car) && !s.pendingParts.Exists(x => x.carId == car.id && x.IsEngineJob);
@@ -457,10 +489,18 @@ namespace PSXRacing.LifeSim
             if (mech && c.looked && string.IsNullOrEmpty(c.hint) && Relations.On && Relations.Level(s, p.id) <= 1)
             {
                 // What a car in good shape gets sold: real work at the real price that changes next to nothing.
-                if (!engine && car.engine >= 70f) Pad(c, "svc:" + ServiceIndex("ENGINE TUNE-UP"));
+                if (!engine && car.engine >= 70f && !Doubles(s, c, "ENGINE TUNE-UP")) Pad(c, "svc:" + ServiceIndex("ENGINE TUNE-UP"));
                 if (!engine && car.coolant >= 80f && !c.jobs.Contains("f:cooling_fail")) Pad(c, "cool:3");
                 if (c.padding.Count == 0 && car.tires >= 70f && !car.noWheels) Pad(c, "svc:" + ServiceIndex("TIRE ROTATION"));
             }
+        }
+
+        /// <summary>Is the part this service replaces on the list already, or booked? He may pad a bill, not bill one part twice.</summary>
+        static bool Doubles(LifeState s, ShopCase c, string service)
+        {
+            foreach (var id in FaultClass.ServiceClearsIds(service))
+                if (c.jobs.Contains("f:" + id) || s.pendingParts.Exists(x => x.carId == c.carId && x.faultId == id)) return true;
+            return false;
         }
 
         static void Pad(ShopCase c, string code) { c.jobs.Add(code); c.padding.Add(code); }
@@ -526,7 +566,7 @@ namespace PSXRacing.LifeSim
             if (code.StartsWith("svc:", StringComparison.Ordinal)) return LifeRules.MechanicServices[Mathf.Clamp(IndexOf(code), 0, LifeRules.MechanicServices.Length - 1)].name;
             if (code == "eng") return car != null && car.engineBlown ? "THE ENGINE IS GONE" : "THE ENGINE IS WORN OUT";
             if (code == "eng:" + LifeRules.JobRebuild) return "ENGINE REBUILD";
-            if (code == "eng:" + LifeRules.JobSwap) return "USED ENGINE, FITTED";
+            if (code == "eng:" + LifeRules.JobSwap) return "USED ENGINE, INSTALLED";
             var f = FaultOf(car, code);
             return f != null ? Shown.Of(f.label).ToUpperInvariant() : "";
         }
@@ -571,7 +611,7 @@ namespace PSXRacing.LifeSim
             return false;
         }
 
-        static bool OnClaim(LifeState s, ShopCase c, string code, bool asIf = false)
+        public static bool OnClaim(LifeState s, ShopCase c, string code, bool asIf = false)
         {
             if (!c.claim && !asIf) return false;
             var car = s.FindCar(c.carId);
@@ -637,14 +677,19 @@ namespace PSXRacing.LifeSim
             if (!CarWhere.WaitingAt(s, car) && CarWhere.AwayJob(s, car) == null) return "it is not here";
             string first = null;
             int done = 0;
+            c.dropped.Clear();
+            c.dropWhy = "";
             Tab = c;
             try
             {
                 foreach (var j in Ordered(s, c, codes))
                 {
                     string err = OrderOne(s, c, car, p, j);
-                    if (err == null) done++;
-                    else if (first == null) first = err;
+                    if (err == null) { done++; continue; }
+                    if (first == null) first = err;
+                    if (err == AlreadyDone) continue;   // another job on the list did it
+                    c.dropped.Add(j);
+                    if (c.dropWhy == "") c.dropWhy = err;
                 }
             }
             finally { Tab = null; }
@@ -655,6 +700,7 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        const string AlreadyDone = "it is done";
         static string OrderOne(LifeState s, ShopCase c, OwnedCar car, Place p, string code)
         {
             if (code == "eng") code = "eng:" + LifeRules.JobSwap;
@@ -674,7 +720,7 @@ namespace PSXRacing.LifeSim
                 return err;
             }
             var f = FaultOf(car, code);
-            if (f == null) return "it is done";
+            if (f == null) return AlreadyDone;
             if (!OnClaim(s, c, code)) return LifeRules.OrderRepair(s, car, f, FaultVenue(p));
             // The policy pays its part: Insurance's own rule puts the insurer's money in the player's hand for the counter to
             // take; here nobody pays yet, so it comes straight off the bill.
@@ -990,7 +1036,7 @@ namespace PSXRacing.LifeSim
                 case Here: return "NO ORDERS YET";
                 case Looking: return "BEING LOOKED AT";
                 case Estimate: return "ESTIMATE READY, CALL THEM";
-                default: return BillOf(c) > 0 ? "READY TO COLLECT, " + MenuKit.Money(BillOf(c)) : null;
+                default: return BillOf(c) > 0 ? "READY FOR PICKUP, " + MenuKit.Money(BillOf(c)) : null;
             }
         }
 

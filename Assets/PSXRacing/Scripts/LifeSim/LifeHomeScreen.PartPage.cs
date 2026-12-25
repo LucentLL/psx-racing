@@ -71,9 +71,9 @@ namespace PSXRacing.LifeSim
             if (line.IsLadder) ry = PsChain(stage, fitted, pend, shut, x, ry, w);
 
             bool coming = pend != null && pend.upgradeStage == stage;
-            string badge = stage <= fitted ? "FITTED" : coming ? "ON ITS WAY" : shut != null ? "SHUT"
-                         : !line.IsLadder ? "NOT FITTED" : stage == fitted + 1 ? "NEXT" : "LOCKED";
-            Color badgeBg = badge == "FITTED" ? MenuKit.Accent : coming ? MenuKit.Good : badge == "NEXT" || badge == "NOT FITTED" ? Color.white : PsSlot;
+            string badge = stage <= fitted ? "INSTALLED" : coming ? "ON ITS WAY" : shut != null ? "CLOSED"
+                         : !line.IsLadder ? "NOT INSTALLED" : stage == fitted + 1 ? "NEXT" : "LOCKED";
+            Color badgeBg = badge == "INSTALLED" ? MenuKit.Accent : coming ? MenuKit.Good : badge == "NEXT" || badge == "NOT INSTALLED" ? Color.white : PsSlot;
             float bw = EvChipW(badge);
             EvLine(PartShop.StageName(spec, line, stage), 30, x, ry, w - bw - 12f, 36f, Color.white, TextAnchor.MiddleLeft, true, null, PsSq);
             EvChip(body, badge, x + w - bw, ry - 5f, badgeBg, badgeBg == PsSlot ? Color.white : PsInk, 27f);
@@ -106,7 +106,7 @@ namespace PSXRacing.LifeSim
             else if (shut != null) PsShutPanel(car, spec, shut, x, ry, w);
             else if (pend != null || stage > fitted + 1)
             {
-                PsPanel(x, ry, w, ry - btnTop - 8f, "lock", PsGrey, pend != null ? PsJobLine(pend) : "FIT STAGE " + (stage - 1) + " FIRST",
+                PsPanel(x, ry, w, ry - btnTop - 8f, "lock", PsGrey, pend != null ? PsJobLine(pend) : "INSTALL STAGE " + (stage - 1) + " FIRST",
                     "One stage at a time: each is built on the one before it.");
                 int go = pend != null ? pend.upgradeStage : next;
                 PsBig("GO TO STAGE " + go, "", x, btnTop, w, Bh, () => { partStage = go; focusAfterRebuild = "stage" + go; Rebuild(); }, false, "gostage");
@@ -278,7 +278,7 @@ namespace PSXRacing.LifeSim
                     line1 = Junkyard.GradeWord(spare.grade).ToUpperInvariant() + ": " + Shown.Of(spare.label).ToUpperInvariant(),
                     line2 = days + "  ·  THE CAR STAYS HOME",
                     no = sp.ok ? null : PsUpper(sp.reason ?? "not now"),
-                    button = "FIT THE SPARE", under = "No charge. Ready in " + days.ToLowerInvariant() + ".",
+                    button = "INSTALL THE SPARE", under = "No charge. Ready in " + days.ToLowerInvariant() + ".",
                     go = () => PsOrdered(Spares.Fit(S, car, cap, false, Spares.Use.Upgrade), Shown.Of(cap.label) + " (spare) going on"),
                 });
             }
@@ -289,7 +289,7 @@ namespace PSXRacing.LifeSim
                 line2 = days + "  ·  THE CAR STAYS HOME",
                 no = noWheels ?? PsSkillNo(plan.canDiy, plan.skillReq) ??
                      PsUpper(CarWhere.RefuseWork(S, car, CarWhere.VenueDiy, counter: false)) ?? PsShort(plan.diyPrice),
-                button = "BUY + FIT IT MYSELF   " + MenuKit.Money(plan.diyPrice),
+                button = "BUY + INSTALL IT MYSELF   " + MenuKit.Money(plan.diyPrice),
                 under = "Ready in " + days.ToLowerInvariant() + ". You learn from the job.",
                 go = () => PsOrdered(Upgrades.Order(S, car, spec, kind, false, turboKit: startKit), plan.stageName + " ordered"),
             });
@@ -328,13 +328,13 @@ namespace PSXRacing.LifeSim
                     line2 = "ON THE CAR TODAY  ·  NO SHOP TAKES THIS JOB",
                     no = (o.available ? null : o.blockedReason ?? "NOT FOR THIS CAR") ?? PsSkillNo(o.canDiy, o.skillReq) ??
                          PsUpper(CarWhere.RefuseWork(S, car, CarWhere.VenueDiy)) ?? PsShort(o.price),
-                    button = "BUY + FIT IT MYSELF   " + MenuKit.Money(o.price), under = "On the car today. You learn from the job.",
+                    button = "BUY + INSTALL IT MYSELF   " + MenuKit.Money(o.price), under = "On the car today. You learn from the job.",
                     go = () =>
                     {
                         string err = Upgrades.OrderMod(S, car, spec, mod);
                         LifeSimManager.Save();
                         Rebuild();
-                        Toast(err ?? o.name.ToLowerInvariant() + " fitted");
+                        Toast(err ?? o.name.ToLowerInvariant() + " installed");
                     },
                 },
             };

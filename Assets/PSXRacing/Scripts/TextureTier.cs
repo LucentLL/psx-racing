@@ -153,7 +153,29 @@ namespace PSXRacing
             loaded = new Texture2D[map.pairs.Length];
             for (int i = 0; i < map.pairs.Length; i++)
                 if (map.pairs[i].original != null) byOriginal[map.pairs[i].original] = i;
+            altLoaded = new Texture2D[map.alts != null ? map.alts.Length : 0];
+            for (int i = 0; i < altLoaded.Length; i++)
+                if (map.alts[i].original != null) altByOriginal[map.alts[i].original] = i;
             return true;
+        }
+
+        // ---- STREET5 (2026-12-25; LAB "bldgmat"): the buildings' new Enhanced pictures (TextureTierMap.alts) ----
+        static readonly Dictionary<Texture, int> altByOriginal = new Dictionary<Texture, int>();
+        static readonly Dictionary<Texture, int> byAlt = new Dictionary<Texture, int>();
+        static Texture2D[] altLoaded = new Texture2D[0];
+        /// <summary>They show while the row says NEW - and not under the HD tier, whose sets cover them: they would only fill memory.</summary>
+        static bool AltOn => altByOriginal.Count > 0 && TextureHD.BuildingsHD && !TextureHD.Want;
+
+        /// <summary>What an original shows on ENHANCED: its new picture, its twin, or null (the original itself).</summary>
+        static Texture2D Shown(Texture original)
+        {
+            if (AltOn && altByOriginal.TryGetValue(original, out int a))
+            {
+                if (altLoaded[a] != null) return altLoaded[a];
+                var t = Load(map.alts[a].enhanced);
+                if (t != null) { altLoaded[a] = t; loadedCount++; byAlt[t] = a; return t; }
+            }
+            return byOriginal.TryGetValue(original, out int i) ? Twin(i) : null;
         }
 
         /// <summary>The Enhanced twin of pair i, loaded on first use; null
@@ -161,7 +183,16 @@ namespace PSXRacing
         static Texture2D Twin(int i)
         {
             if (loaded[i] != null) return loaded[i];
-            string key = map.pairs[i].enhanced;
+            var t = Load(map.pairs[i].enhanced);
+            if (t == null) return null;
+            loaded[i] = t;
+            loadedCount++;
+            byEnhanced[t] = i;
+            return t;
+        }
+
+        static Texture2D Load(string key)
+        {
             Texture2D t = null;
             if (UseBundle)
             {
@@ -171,10 +202,6 @@ namespace PSXRacing
 #if UNITY_EDITOR
             else t = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(EditorSrcRoot + key + ".png");
 #endif
-            if (t == null) return null;
-            loaded[i] = t;
-            loadedCount++;
-            byEnhanced[t] = i;
             return t;
         }
 
@@ -197,9 +224,16 @@ namespace PSXRacing
                 Texture put = null;
                 if (want)
                 {
-                    if (byOriginal.TryGetValue(t, out int i)) put = Twin(i);
+                    if (byOriginal.ContainsKey(t)) put = Shown(t);
+                    // (the buildings' new pictures: some of their originals have no twin, and the row turns both ways)
+                    else if (altByOriginal.Count > 0)
+                    {
+                        Texture o = byAlt.TryGetValue(t, out int a) ? map.alts[a].original : byEnhanced.TryGetValue(t, out int e) ? map.pairs[e].original : t;
+                        if (altByOriginal.ContainsKey(o)) { put = Shown(o); if (put == null) put = o; }
+                    }
                 }
                 else if (byEnhanced.TryGetValue(t, out int j)) put = map.pairs[j].original;
+                else if (byAlt.TryGetValue(t, out int b)) put = map.alts[b].original;
                 if (put == null || put == t) continue;
                 Set(m, ids[k], put);
                 changed = true;
@@ -215,8 +249,7 @@ namespace PSXRacing
         public static Texture2D ForTier(Texture2D original)
         {
             if (original == null || !WantEnhanced || !EnsureMap()) return original;
-            if (!byOriginal.TryGetValue(original, out int i)) return original;
-            var t = Twin(i);
+            var t = Shown(original);
             return t != null ? t : original;
         }
 
@@ -228,6 +261,7 @@ namespace PSXRacing
             // an HD colour map stands for its original too (TextureHD)
             if (TextureHD.OriginalOf(t, out var hdOriginal)) return hdOriginal;
             if (t != null && map != null && byEnhanced.TryGetValue(t, out int i)) return map.pairs[i].original;
+            if (t != null && map != null && byAlt.TryGetValue(t, out int a)) return map.alts[a].original;
             return t;
         }
 
@@ -389,6 +423,12 @@ namespace PSXRacing
                     loaded[i] = null;
                 }
             }
+            for (int i = 0; i < altLoaded.Length; i++)
+            {
+                if (altLoaded[i] != null && bundle == null) Resources.UnloadAsset(altLoaded[i]);
+                altLoaded[i] = null;
+            }
+            byAlt.Clear();
             byEnhanced.Clear();
             loadedCount = 0;
             // The bundle and every twin it gave. The materials already hold
@@ -411,6 +451,7 @@ namespace PSXRacing
             map = null;
             mapTried = false;
             byOriginal.Clear();
+            altByOriginal.Clear();
         }
     }
 }

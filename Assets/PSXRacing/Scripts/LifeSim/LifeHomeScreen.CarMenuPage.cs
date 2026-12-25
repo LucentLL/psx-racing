@@ -215,7 +215,7 @@ namespace PSXRacing.LifeSim
             CdPanel("TradeIn", x, top, w, h);
             var ink = asked ? MenuKit.Good : EvSilver;
             float bx, bw, by, bh, tx = x + 58f;
-            EvRound(body, "CarPaint", x + 14f, top - (side ? 40f : 17f), 34f, 24f, PaintOf(CarCatalog.Get(car.specId), car), 6f);
+            CarSwatch(body, "CarPaint", x + 14f, top - (side ? 40f : 17f), 34f, 24f, PaintOf(CarCatalog.Get(car.specId), car), 6f);
             if (side)
             {
                 CdName("TRADE-IN", x + 14f, top - 8f, w - 28f);

@@ -274,6 +274,7 @@ namespace PSXRacing.City
                 // clear of every wall, of a driveway or a lot's apron a car turns over, and of any
                 // other road's pavement or junction fan (the trunk and the grate's two ends)
                 if (!map.FootprintClear(footW, 0.9f) || LampInLot(footW)) { DressStats.building++; continue; }
+                if (AtDeckEntrance(map, footW, 0f)) { DressStats.drive++; continue; }   // (PC143)
                 var along = new Vector2(-outw.y, outw.x);
                 bool drive = OnDriveway(footW, 1.2f);
                 for (int q = -1; q <= 1 && !drive; q++) { var c = footW + along * (q * 1.4f); drive = ApronAt(map, c.x, c.y); }

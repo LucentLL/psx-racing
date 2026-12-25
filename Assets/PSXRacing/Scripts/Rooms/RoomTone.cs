@@ -22,12 +22,12 @@ namespace PSXRacing
             room.transform.SetParent(screen, false);
             var t = room.AddComponent<RoomTone>();
             t.room = name;
-            bool shop = name == "Service", under = name == "Garage";
+            bool shop = name == "Service", under = name == "Garage", home = name == "Home";   // (at home no fan runs: the shop lights and the yard)
             t.src = room.AddComponent<AudioSource>();
-            t.src.clip = Make(name, under ? 0.012f : shop ? 0.030f : 0.045f, under ? 1f : shop ? 0.55f : 0.16f);
+            t.src.clip = Make(name, under ? 0.012f : home ? 0.020f : shop ? 0.030f : 0.045f, under ? 1f : home ? 0.40f : shop ? 0.55f : 0.16f);
             t.src.loop = true; t.src.playOnAwake = false; t.src.spatialBlend = 0f; t.src.priority = 200;
             t.src.bypassListenerEffects = true; t.src.bypassReverbZones = true;
-            t.full = under ? 0.10f : shop ? 0.085f : 0.06f;
+            t.full = under ? 0.10f : home ? 0.045f : shop ? 0.085f : 0.06f;
             t.src.volume = 0f;
             SoundMix.Route(t.src);
             t.want = t.full;

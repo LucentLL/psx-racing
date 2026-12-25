@@ -351,7 +351,7 @@ namespace PSXRacing
                 case SetupParam.DiffAccel: return "ACCEL LOCK";
                 case SetupParam.DiffDecel: return "DECEL LOCK";
                 case SetupParam.DiffPreload: return "PRELOAD";
-                case SetupParam.DriveSplit: return "CENTRE SPLIT";
+                case SetupParam.DriveSplit: return "CENTER SPLIT";
                 case SetupParam.FinalDrive: return "FINAL DRIVE";
                 case SetupParam.AeroLevel: return "DOWNFORCE";
                 default: return "AERO BALANCE";
@@ -462,7 +462,7 @@ namespace PSXRacing
                 case SetupParam.ArbRear:
                     return "A stiffer bar at one end takes grip from that end. Front stiff understeers.";
                 case SetupParam.RideHeight:
-                    return "Lower drops the centre of gravity and the suspension travel with it.";
+                    return "Lower drops the center of gravity and the suspension travel with it.";
                 case SetupParam.DiffAccel:
                     return "How hard the diff locks under power. More lock puts the torque on the loaded wheel.";
                 case SetupParam.DiffDecel:
@@ -472,7 +472,7 @@ namespace PSXRacing
                 case SetupParam.DriveSplit:
                     return "How much torque goes forward. Rearward is livelier, forward is safer.";
                 case SetupParam.FinalDrive:
-                    return "The whole gearbox at once. Short accelerates; long runs on.";
+                    return "All the gears at once. Short accelerates; long runs on.";
                 case SetupParam.AeroLevel:
                     return "Downforce at speed, and the drag-free grip that comes with it.";
                 default:

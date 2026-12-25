@@ -143,6 +143,8 @@ namespace PSXRacing.EditorTools
         bool drive, hand;
         float throttle, brake, steer;
         AudioSource skid;
+        /// <summary>SOUND MIX 2's own loops of the player's tires (TireAudio: "snd_scr_..."); the old loop is silent beside them.</summary>
+        AudioSource[] screech = new AudioSource[0];
         ChaseCamera cam;
         float surfaceY;
         float step;
@@ -186,7 +188,12 @@ namespace PSXRacing.EditorTools
         static bool Want(string t) => string.IsNullOrEmpty(Only) || Only.ToUpperInvariant().Contains(t);
 
         float CamLag() => cam == null ? 0f : Mathf.Abs(Mathf.DeltaAngle(car.transform.eulerAngles.y, cam.transform.eulerAngles.y));
-        float Skid() => skid != null ? skid.volume : -1f;
+        float Skid()
+        {
+            float v = skid != null ? skid.volume : -1f;
+            foreach (var s in screech) if (s != null) v = Mathf.Max(v, s.volume);
+            return v;
+        }
         float VFwd() => Vector3.Dot(car.Body.linearVelocity, car.transform.forward);
         float Planar() { var v = car.Body.linearVelocity; v.y = 0f; return v.magnitude; }
         float BodySlipDeg()
@@ -215,6 +222,8 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
+            // hidden runs have no graphics device any more (12-25): nothing may be drawn then
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) gameObject.AddComponent<LaunchPlayCheckRunner.NoDraw>();
             for (int i = 0; i < 25; i++) yield return null;
             step = Time.fixedDeltaTime;
 
@@ -265,6 +274,7 @@ namespace PSXRacing.EditorTools
                 skid = null;
                 foreach (var a in car.GetComponentsInChildren<AudioSource>(true))
                     if (a.gameObject.name == "snd_skid") skid = a;
+                screech = System.Array.FindAll(car.GetComponentsInChildren<AudioSource>(true), a => a.gameObject.name.StartsWith("snd_scr_"));
                 cam = Object.FindFirstObjectByType<ChaseCamera>();
                 xLane += 400f;
                 string who = spec.name;

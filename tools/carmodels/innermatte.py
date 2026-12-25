@@ -6,6 +6,7 @@ underside stood in the clear coat's class and mirrored the wood like smoked glas
 The inner objects (Hood_Inner, Bay, ...) take their colour from single points of the sheet. For every point that NO
 outer face uses (at most 1 cm2 of the closed car may read a trace of it, measured here), the texels that a sample there reads (2 x 2) get the mask's B (unpainted trim: 12 % of a coat's mirror,
 CarMatMask.cs). A stays: body colour inside the bay still follows the car's paint. Nothing else of the mask changes.
+CarMatMaskBaker.InnerMatte holds the same points (printed at the end), or the next bake of the masks loses them.
 With the paint sliders' own mask (<shell>_paintmask.png, tools/carmodels/paintmask.py) run that tool again afterwards."""
 import sys, os, math
 import numpy as np
@@ -48,7 +49,7 @@ def seen(x0, y0):
     return cm2
 
 
-n = 0
+n, points = 0, []
 for (u, v), area in sorted(inner.items()):
     x, y = u * W - 0.5, (1 - v) * H - 0.5
     if (u, v) in outer: print('SHARED with an outer face, left alone: uv %.5f %.5f, %.3f m2' % (u, v, area)); continue
@@ -56,9 +57,11 @@ for (u, v), area in sorted(inner.items()):
     if was[0] or was[1]: print('glass or metal, left alone: uv %.5f %.5f %s' % (u, v, was)); continue
     cm2 = seen(math.floor(x), math.floor(y))
     if cm2 > 1: print('%.1f cm2 of outer faces would read it, left alone: uv %.5f %.5f, %.3f m2 inside' % (cm2, u, v, area)); continue
+    points += [math.floor(x), math.floor(y)]
     for yy in (math.floor(y), math.floor(y) + 1):
         for xx in (math.floor(x), math.floor(x) + 1):
             if m[yy % H, xx % W, 2] != 255: m[yy % H, xx % W, 2] = 255; n += 1
     print('uv %.5f %.5f: %.3f m2, class RGBA %s -> B 255 (outer faces %.1f cm2)' % (u, v, area, was, cm2))
 Image.fromarray(m, 'RGBA').save(path, optimize=True)
 print('%s: %d texels of %d changed; inner faces with a texture of their own: %d' % (os.path.basename(path), n, H * W, textured))
+print('CarMatMaskBaker.InnerMatte: { "%s", new[] { %s } }' % (key, ', '.join(map(str, points))))

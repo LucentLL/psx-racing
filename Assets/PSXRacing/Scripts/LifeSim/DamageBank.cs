@@ -38,6 +38,8 @@ namespace PSXRacing.LifeSim
             public float injScore;
             public string what = "";
             public List<RowRec> rows = new List<RowRec>();
+            /// <summary>DAMAGE-1224: the shape of its blows (CrashShape); empty in an older file.</summary>
+            public List<Dent> dents = new List<Dent>();
         }
 
         [Serializable] public class DamageFile
@@ -59,6 +61,12 @@ namespace PSXRacing.LifeSim
         static bool maybeFiles = true;
         static readonly List<string> folded = new List<string>();
         static LifeState foldedInto;
+        /// <summary>DAMAGE-1224: what this career has been given since it was loaded, "car/hit". The car's own history is the
+        /// rule; this holds where a history was wiped or is full (HistoryMax) while the file still waits for the next save.</summary>
+        static readonly HashSet<string> booked = new HashSet<string>();
+        static LifeState bookedIn;
+        static readonly HashSet<string> told = new HashSet<string>();
+        static void Dropped(string key, string why) { if (told.Add(key)) Debug.Log("[DamageBank] damage dropped: " + why); }
         static readonly Dictionary<string, float> legBody = new Dictionary<string, float>();
 
         static string Safe(string s)
@@ -84,33 +92,130 @@ namespace PSXRacing.LifeSim
             };
             foreach (var row in o.rows)
                 r.rows.Add(new RowRec { id = row.id, stage = row.stage, mag = row.mag, zone = row.zone, side = row.side, corner = row.corner });
+            if (inc.dents != null) foreach (var d in inc.dents) if (d.Solid) r.dents.Add(d);
             return r;
         }
 
         /// <summary>Write one drive's file (replaces its previous write). Never
-        /// throws; nothing in an edition with no career.</summary>
-        public static bool Write(DamageFile f)
+        /// throws; nothing in an edition with no career. <paramref name="beside"/>
+        /// (DAMAGE-1224): the disk is written beside the game - the step after
+        /// every first contact stood still for the disk and the virus scanner,
+        /// in the middle of the crash. The text is made here, on the caller's
+        /// thread: the writer has two strings and nothing alive. One writer,
+        /// and of a file only the newest text waits for it, so an older one can
+        /// never land on a newer one. Not beside: true = it is on the disk.</summary>
+        public static bool Write(DamageFile f, bool beside = false)
         {
             if (f == null || string.IsNullOrEmpty(f.carId) || !LifeSimManager.Persists) return false;
+            string p, json;
+            try { p = PathFor(f.carId, f.drive); json = JsonUtility.ToJson(f); }
+            catch (Exception e) { Debug.LogWarning("[DamageBank] could not write the damage file: " + e.Message); return false; }
+            maybeFiles = true;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return Put(p, json);      // (no threads there)
+#else
+            if (!quits) { quits = true; Application.quitting += () => Settle("the game closes"); }
+            lock (gate)
+            {
+                waiting[p] = json;
+                failed.Remove(p);
+                if (!running) { running = true; System.Threading.Tasks.Task.Run(Writer); }
+            }
+            if (beside) return true;
+            if (!Settle("a write that is waited for")) return false;
+            lock (gate) return !failed.Contains(p);
+#endif
+        }
+
+        static readonly object gate = new object();
+        static readonly Dictionary<string, string> waiting = new Dictionary<string, string>();      // file -> its newest text
+        static readonly HashSet<string> failed = new HashSet<string>();
+        static bool running, quits;
+        /// <summary>Nobody waits for the disk longer than this (ms).</summary>
+        public const int LimitMs = 3000;
+        /// <summary>For the self-tests: called on the writer's thread with the finished .tmp, before it becomes the file.</summary>
+        public static Action<string> BeforeReplace;
+        public static int LimitForTest;
+
+        static void Writer()
+        {
+            while (true)
+            {
+                string p = null, json = null;
+                lock (gate)
+                {
+                    foreach (var w in waiting) { p = w.Key; json = w.Value; break; }
+                    if (p == null) { running = false; System.Threading.Monitor.PulseAll(gate); return; }
+                    waiting.Remove(p);
+                }
+                bool ok = false;
+                try { ok = Put(p, json); }
+                catch (Exception e) { Debug.LogWarning("[DamageBank] " + e); }
+                if (!ok) lock (gate) failed.Add(p);
+            }
+        }
+
+        /// <summary>The whole text to a .tmp beside it, down to the disk, and only then in the old file's place: a power cut
+        /// leaves the old file or the new one, never a half. When it cannot be done the old file stays, and the log says so.</summary>
+        static bool Put(string p, string json)
+        {
+            string tmp = p + ".tmp";
             try
             {
-                string p = PathFor(f.carId, f.drive), tmp = p + ".tmp";
                 Directory.CreateDirectory(Path.GetDirectoryName(p));
-                File.WriteAllText(tmp, JsonUtility.ToJson(f));
-                if (File.Exists(p)) File.Delete(p);
-                File.Move(tmp, p);
-                maybeFiles = true;
-                return true;
+                var bytes = new System.Text.UTF8Encoding(false).GetBytes(json);
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    fs.Write(bytes, 0, bytes.Length);
+                    fs.Flush(true);
+                }
+                BeforeReplace?.Invoke(tmp);
+                for (int again = 0; ; again++)
+                    try
+                    {
+                        if (File.Exists(p)) File.Replace(tmp, p, null); else File.Move(tmp, p);
+                        return true;
+                    }
+                    // (a virus scanner has the old file open for a moment)
+                    catch (IOException) when (again < 4) { System.Threading.Thread.Sleep(40); }
+                    // (a system without the exchange in one step)
+                    catch (NotSupportedException) { File.Delete(p); File.Move(tmp, p); return true; }
+                    catch (NotImplementedException) { File.Delete(p); File.Move(tmp, p); return true; }
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[DamageBank] could not write the damage file: " + e.Message);
+                Debug.LogWarning("[DamageBank] could not write the damage file, the one before it stays: " + e.Message);
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                 return false;
             }
         }
 
+        /// <summary>Everything given to <see cref="Write"/> is on the disk when this returns true. It waits at most
+        /// <see cref="LimitMs"/>; then the log says so, the game goes on, and the writer goes on beside it.</summary>
+        public static bool Settle(string why = null)
+        {
+            lock (gate)
+            {
+                if (!running) return true;
+                int limit = LimitForTest > 0 ? LimitForTest : LimitMs;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (running)
+                {
+                    int left = limit - (int)sw.ElapsedMilliseconds;
+                    if (left <= 0 || !System.Threading.Monitor.Wait(gate, left))
+                    {
+                        if (!running) break;
+                        Debug.LogWarning($"[DamageBank] the damage file is still being written after {limit} ms ({why ?? "its reader"}): not waited for any longer");
+                        return false;
+                    }
+                }
+                if (sw.ElapsedMilliseconds >= 100) Debug.Log($"[DamageBank] waited {sw.ElapsedMilliseconds} ms for the damage file ({why ?? "its reader"})");
+                return true;
+            }
+        }
+
         /// <summary>The damage files of the career's key on disk.</summary>
-        public static string[] Files() => LifeSimManager.DamageFiles();
+        public static string[] Files() { Settle("the files are read"); return LifeSimManager.DamageFiles(); }
 
         /// <summary>Fix pass 1 (the debug bench's CLEAR ALL FAULTS): every damage
         /// file of this car not yet folded goes, so nothing folds back at the
@@ -193,12 +298,35 @@ namespace PSXRacing.LifeSim
                 catch (Exception e) { Debug.LogWarning("[DamageBank] unreadable damage file " + p + ": " + e.Message); }
                 if (f == null) continue;
                 var car = s.FindCar(f.carId);
-                if (car != null && f.incidents != null)
-                    foreach (var r in f.incidents) if (ApplyIncident(s, car, r)) merged++;
+                if (bookedIn != s) { booked.Clear(); bookedIn = s; }
+                if (car == null) Dropped(p, $"{f.carId} is no longer in this career ({(f.incidents != null ? f.incidents.Count : 0)} hits)");
+                else if (f.incidents != null)
+                    foreach (var r in f.incidents)
+                    {
+                        if (r == null) continue;
+                        string key = f.carId + "/" + r.hitId;
+                        if (booked.Contains(key))
+                        {
+                            if (car.history == null || !car.history.Exists(e => e != null && e.hitId == r.hitId))
+                                Dropped(key, $"hit {r.hitId} was already booked onto {f.carId}");
+                            continue;
+                        }
+                        if (ApplyIncident(s, car, r)) { merged++; booked.Add(key); }
+                    }
                 if (!folded.Contains(p)) folded.Add(p);
                 foldedInto = s;
             }
             return merged;
+        }
+
+        /// <summary>A car that has just come into being has no crash behind it: a damage file that waits under its id is an
+        /// earlier car's (another career's, a test run's) and goes, or the new car would stand there with that one's dents.</summary>
+        public static void NewCar(LifeState s, string id)
+        {
+            if (!maybeFiles || !LifeSimManager.Persists || string.IsNullOrEmpty(id) || s != null && s.FindCar(id) != null) return;
+            if (Files().Length == 0) { maybeFiles = false; return; }
+            int n = DropFiles(id);
+            if (n > 0) Dropped("new/" + id + "/" + n, $"{n} file(s) of an earlier car waited for the new {id}");
         }
 
         /// <summary>LifeSimManager.Save, once the career is on disk: the files
@@ -206,6 +334,7 @@ namespace PSXRacing.LifeSim
         public static void AfterSave(LifeState saved)
         {
             if (folded.Count == 0 || saved == null || saved != foldedInto) return;
+            Settle("the career was saved");
             foreach (var p in folded)
                 try { if (File.Exists(p)) File.Delete(p); } catch { }
             folded.Clear();
@@ -251,6 +380,7 @@ namespace PSXRacing.LifeSim
             if (car.history == null) car.history = new List<CarEvent>();
             if (car.faults == null) car.faults = new List<CarFault>();
             if (car.history.Exists(e => e != null && e.hitId == r.hitId)) return false;
+            CrashShape.Prune(car);   // DAMAGE-1224: what was repaired since stays straight
             int valueBefore = CrashFates.WriteOffOn ? CarMarket.CarValue(car) : 0;   // R1c-A: what it was worth before
             int day = s != null ? s.day : 0;
             float odo = car.odoMiles;
@@ -270,6 +400,7 @@ namespace PSXRacing.LifeSim
                     var have = car.faults.Find(f => SameRow(f, row));
                     if (have != null)
                     {
+                        RememberGlass(have, row, r);
                         // DAMAGE-1219 (DamageSides): a nose (tail) struck on its other side as well shows across the end
                         if (DamageSides.On && row.id == DamageModel.PanelId && (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear) &&
                             have.hitSide != 0 && row.side != have.hitSide)
@@ -304,9 +435,37 @@ namespace PSXRacing.LifeSim
             car.history.Add(new CarEvent
             {
                 day = day, odo = odo, kind = r.kind, zone1 = r.zone, corner1 = r.corner + 1, dv = r.dv, hitId = r.hitId,
+                dents = r.dents != null ? new List<Dent>(r.dents) : new List<Dent>(),
             });
             while (car.history.Count > HistoryMax) car.history.RemoveAt(0);
             return true;
+        }
+
+        /// <summary>
+        /// DAMAGE-1224 (a crack never heals): one row keeps one hit, the strongest, and the windscreen is drawn from the rows - so
+        /// what an earlier hit cracked would be whole again the moment a later one is booked. The one that gives way goes on the
+        /// row's list, three at most. For a crumpled end only the side it was struck on first: that corner's crack stands.
+        /// </summary>
+        static void RememberGlass(CarFault have, RowRec row, IncidentRec r)
+        {
+            if (!DamageGlass.ByTouch) return;
+            int stood = Mathf.RoundToInt(StageOf(have));
+            bool roof = row.id == DamageModel.GlassId || row.id == DamageModel.PanelId && row.zone == DamageModel.ZRoof;
+            bool end = row.id == DamageModel.PanelId && (row.zone == DamageModel.ZFront || row.zone == DamageModel.ZRear) && stood >= 3 &&
+                       have.hitSide != 0 && row.side != have.hitSide;
+            if (!roof && !end) return;
+            if (have.glassWas == null) have.glassWas = new List<GlassWas>();
+            var g = end || row.stage > stood ? new GlassWas { stage = stood, side = have.hitSide, hitId = have.hitId, dv = have.hitMps }
+                                             : new GlassWas { stage = row.stage, side = row.side, hitId = r.hitId, dv = r.dv };
+            if (g.stage <= 0) return;
+            if (have.glassWas.Count >= DamageGlass.OldMarks)
+            {
+                int least = 0;
+                for (int i = 1; i < have.glassWas.Count; i++) if (have.glassWas[i].stage < have.glassWas[least].stage) least = i;
+                if (have.glassWas[least].stage >= g.stage) return;
+                have.glassWas.RemoveAt(least);
+            }
+            have.glassWas.Add(g);
         }
 
         /// <summary>The rest of a hit row's cause, after FaultCause.StampImpact:

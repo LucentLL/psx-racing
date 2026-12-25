@@ -334,18 +334,20 @@ namespace PSXRacing.LifeSim
             }
             // Three lines down the card, whatever its height.
             float lp = (h - 24f - 3f) * 0.5f;
-            LotFit(LotText(model, 22, tx, -1f, tw, 24f, PcAccentInk, TextAnchor.MiddleLeft, true, b.transform), tw);
+            // (on a low card the second and third line are a size smaller: the tails of one touched the next)
+            int small = lp < 21f ? 17 : 20;
+            LotFit(LotText(model, lp < 21f ? 20 : 22, tx, -1f, tw, 24f, PcAccentInk, TextAnchor.MiddleLeft, true, b.transform), tw);
             int year = spec != null && spec.modelYear > 0 ? spec.modelYear : Showroom.YearOf(l.displayName);
             string line2 = grade + (year > 0 ? (grade.Length > 0 ? "    " : "") + year : "");
             if (line2.Length > 0)
-                LotFit(LotText(line2, 20, tx, -1f - lp, tw, 24f, PcInk, parent: b.transform), tw);
+                LotFit(LotText(line2, small, tx, -1f - lp, tw, 24f, PcInk, parent: b.transform), tw);
             var priceT = LotText(MenuKit.Money(LotPrice(l)), 22, tx, -1f - lp * 2f, tw, 24f, PcInk,
                 TextAnchor.MiddleRight, true, b.transform);
             float tagW = tw - priceT.preferredWidth - 12f;
             bool showNew = l.isNew && !lotIsPaper;   // (the paper prints every car's miles and condition, as its table did)
             string tag = showNew ? "NEW" : (lotIsPaper ? "" : "USED  ") + l.odoMiles.ToString("N0") + " mi  cond " + l.cond;
             if (PcDeskOn && !showNew && EvTextW(tag, 17, false) > tagW) tag = l.odoMiles.ToString("N0") + " mi  cond " + l.cond;   // (its miles say that it is used)
-            LotFit(LotText(tag, 20, tx, -1f - lp * 2f, tagW, 24f, showNew ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim, parent: b.transform), tagW);
+            LotFit(LotText(tag, small, tx, -1f - lp * 2f, tagW, 24f, showNew ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim, parent: b.transform), tagW);
         }
 
         // ---------------- one car ----------------

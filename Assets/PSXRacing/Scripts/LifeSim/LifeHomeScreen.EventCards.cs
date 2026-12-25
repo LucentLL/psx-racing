@@ -30,7 +30,7 @@ namespace PSXRacing.LifeSim
             float tx = l + Pad + Badge + 10f, tw = w - 2f * Pad - Badge - 10f;
             EvLine(ev.name, 26, tx, cy + 1f, tw, 30f, Color.white, TextAnchor.MiddleLeft, true, p);
             // (short: the page has the whole line; amber = open, green = signed up, red = shut and why)
-            string state = EvStateLine(ev, out Color ink).Replace("OPEN  ·  RUNS ", "").Replace("SHUT  ·  ", "").Replace("  ·  NEXT ", ": ");
+            string state = EvStateLine(ev, out Color ink).Replace("OPEN  ·  RUNS ", "").Replace("CLOSED  ·  ", "").Replace("  ·  NEXT ", ": ");
             int have = state.IndexOf(" - YOU HAVE ");
             if (have > 0) state = state.Substring(0, have);
             EvLine(state, 20, tx, cy - 27f, tw, 24f, ink, TextAnchor.MiddleLeft, true, p, 0.86f);
@@ -54,7 +54,7 @@ namespace PSXRacing.LifeSim
             string full = EvStateLine(ev, out Color ink), when;
             int r = e != null ? Events.NextPending(e, ev) : 0;
             if (e != null) when = "IN: " + (r >= 0 ? EvShortDate(Events.WhenLine(ev, e.edition, r)) : "DONE");
-            else if (full.StartsWith("SHUT")) when = RepShort(ev) ?? "SHUT";
+            else if (full.StartsWith("CLOSED")) when = RepShort(ev) ?? "CLOSED";
             else when = EvShortDate(Events.WhenLine(ev, Events.ShownEdition(S, ev), 0));
             float dw = Mathf.Ceil(EvTextW(when, 20, true) * EvSq) + 6f;
             EvLine(when, 20, right - dw, cy - 1f, dw, 28f, ink, TextAnchor.MiddleRight, true, p, EvSq);

@@ -145,6 +145,9 @@ namespace PSXRacing
         /// <summary>The middle of the city square and its side (metres): the view a card opens on.</summary>
         public static Vector2 CityCentre { get { Load(); return new Vector2(cityX, cityZ); } }
         public static float CitySpan { get { Load(); return citySpan; } }
+        /// <summary>The part of the city square's width that has land drawn on it (0 = its west side). Outside it only roads run
+        /// on over bare ground: a map that shows that has a dark strip down its side (measured on level 2, all heights are full).</summary>
+        public const float LandWest = 0.0295f, LandEast = 0.9410f;
 
         /// <summary>The tiles of one level that touch the square (<paramref name="coverCentre"/>,
         /// <paramref name="coverSpan"/>), anchored in the frame (<paramref name="centre"/>,

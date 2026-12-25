@@ -150,8 +150,8 @@ namespace PSXRacing.LifeSim
 
             float lx = bx + b + G;
             CdPanel("Last", lx, y, c, h);
-            CdName("LAST BILL", lx + 16f, cy, c * 0.5f);
-            CdPill(null, last > 0 ? "PAID" : last < 0 ? "MISSED" : "NONE YET", lx + c - 14f, cy, last > 0 ? StGoodBg : last < 0 ? StBadBg : StNoneBg);
+            float lastPill = CdPill(null, last > 0 ? "PAID" : last < 0 ? "MISSED" : "NONE YET", lx + c - 14f, cy, last > 0 ? StGoodBg : last < 0 ? StBadBg : StNoneBg, 28f, c * 0.5f);
+            CdName("LAST BILL", lx + 16f, cy, c - lastPill - 38f);
             EvLine(last == 0 ? "-" : lastAmount, 34, lx + 16f, cy - 30f, c - 32f, 42f, Color.white);
             EvLine(last == 0 ? "THE FIRST ONE IS AHEAD" : last > 0 ? "ON " + lastWhen + ", IN FULL" : "ON " + lastWhen + ": CREDIT -40", 20, lx + 16f, cy - 72f, c - 32f, 24f,
                 last < 0 ? MenuKit.Bad : MenuKit.Dim, TextAnchor.MiddleLeft, false);
@@ -211,7 +211,7 @@ namespace PSXRacing.LifeSim
                 bool loan = Insurance.HasLoan(S, c), full = Insurance.CoverOf(S, c) == Insurance.Full;
                 CdPanel("Policy_" + i, x, cy, w, h);
                 float top = cy - (h - 28f - 4f - Bh) * 0.5f, pw = w * 0.26f;
-                EvRound(body, "CarPaint", x + 14f, top - 4f, 30f, 20f, PaintOf(CarCatalog.Get(c.specId), c), 5f);
+                CarSwatch(body, "CarPaint", x + 14f, top - 4f, 30f, 20f, PaintOf(CarCatalog.Get(c.specId), c), 5f);
                 EvLine(c.displayName, 22, x + 52f, top, w - pw - 72f, 28f, Color.white);
                 EvLine(MenuKit.Money(Insurance.MonthlyPremium(S, c)) + " /MO", 22, x + w - pw - 14f, top, pw, 28f, MenuKit.Accent, TextAnchor.MiddleRight);
                 float bw = (w - 28f - 8f) * 0.58f, dw = w - 28f - 8f - bw, by = top - 32f;

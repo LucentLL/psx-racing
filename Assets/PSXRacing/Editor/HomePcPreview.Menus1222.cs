@@ -30,7 +30,7 @@ namespace PSXRacing.EditorTools
         {
             m1222.AppendLine(s);
             Debug.Log("[Menus1222] " + s);
-            File.WriteAllText(Path.Combine(Directory.GetParent(Application.dataPath).FullName, "PSXRacing_menus1222.txt"), m1222.ToString());
+            File.WriteAllText(Path.Combine(shotsRoot ?? Directory.GetParent(Application.dataPath).FullName, "PSXRacing_menus1222.txt"), m1222.ToString());
         }
 
         public static void CaptureMenus1222()
@@ -168,7 +168,7 @@ namespace PSXRacing.EditorTools
             s.money = 6420;
             s.pendingSalary = 288;
             s.creditScore = 688;
-            s.calendarLog.Add("1 JAN: bills paid — $1,012");
+            s.calendarLog.Add("JAN 1: bills paid — $1,012");
             return s;
         }
 
@@ -307,6 +307,7 @@ namespace PSXRacing.EditorTools
             string skip = System.Environment.GetEnvironmentVariable("PSX_MENU_SKIP");
             var sizes = M1222Sizes;
             if (System.Environment.GetEnvironmentVariable("PSX_MENU_SMALL") == "1") sizes = M1222Sweep;
+            if (surveySizes != null) sizes = surveySizes;
             bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline;
             HomeMenu.On = true;
             LifeHomeScreen.PcOnline = true;
@@ -348,7 +349,7 @@ namespace PSXRacing.EditorTools
                 int dayWas = s.day, moneyWas = s.money;
                 s.day += LifeRules.DaysInMonth(s.day) - LifeRules.DayOfMonth(s.day) - 2;   // three days before the 1st, and short
                 s.money = 640; s.missedPayments = 1; s.creditScore = 612;
-                s.calendarLog.Add("1 FEB: MISSED BILLS ($1,391) — strike 1");
+                s.calendarLog.Add("FEB 1: MISSED BILLS ($1,391) — strike 1");
                 P("bills_short", "bills");
                 P("bills_loans", "bills", ("billsView", "loans"));
                 P("bills_bank_short", "bills", ("billsView", "bank"));
@@ -427,7 +428,7 @@ namespace PSXRacing.EditorTools
                     bool modelWas = PcModel.On, layoutWas = PcModel.LayoutOnly;
                     PcModel.On = true; PcModel.LayoutOnly = true;
                     try { sizes = CrtSizes; P(label + "_crt", "computer", f); }
-                    finally { PcModel.On = modelWas; PcModel.LayoutOnly = layoutWas; sizes = System.Environment.GetEnvironmentVariable("PSX_MENU_SMALL") == "1" ? M1222Sweep : M1222Sizes; }
+                    finally { PcModel.On = modelWas; PcModel.LayoutOnly = layoutWas; sizes = surveySizes ?? (System.Environment.GetEnvironmentVariable("PSX_MENU_SMALL") == "1" ? M1222Sweep : M1222Sizes); }
                 }
                 Site("event_site_open", "event:rookie");
                 Site("event_site_three", "event:frcup");

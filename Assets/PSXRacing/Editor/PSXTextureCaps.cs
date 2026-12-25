@@ -12,7 +12,8 @@ namespace PSXRacing.EditorTools
         /// props since 12-21 (benches, lamps, awnings delivered at 1024 to 2048), the building pieces and the houses' siding and
         /// shingles on 12-23. ArtImportRepair puts them back and fails a player build that would ship one of them small.</summary>
         public static bool KeepsItsImport(string p) =>
-            p.Contains("/Art/CityProps/") || p.Contains("/Art/Tunnel/tunnel_sign") || p.EndsWith("/Art/LakeLure/lure_signs.png")
+            p.Contains("/Art/CityProps/") || p.Contains("/Art/CityDeck/")   // (12-25: the parking decks' two sheets went to 256, point, unmipped)
+            || p.Contains("/Art/Tunnel/tunnel_sign") || p.EndsWith("/Art/LakeLure/lure_signs.png")
             || p.EndsWith("/Art/City/city_house_detail.png") || p.EndsWith("/Art/City/city_house_shingle.png")
             || p.EndsWith("/Art/City/Night/city_house_detail_night.png");
 

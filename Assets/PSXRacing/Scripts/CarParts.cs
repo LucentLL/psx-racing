@@ -34,11 +34,15 @@ namespace PSXRacing
     /// <see cref="DoorOpenSeconds"/> (the one door time the whole game uses),
     /// lids <see cref="LidOpenSeconds"/>, smoothstep in and out.
     ///
-    /// REFUSED: a car wearing the lens variant B, and a pop-up-lamp shell
-    /// without an open body for both lamp poses (<see cref="Allowed(CarModelDef, MeshFilter)"/>;
-    /// the Type X v20 has them, 12-24).
+    /// POP-UP LAMPS (2026-12-24): a car with a part open still changes between
+    /// lamps down and lamps up; it has an open body for each
+    /// (<see cref="CarModelDef.bodyOpenUpMesh"/>), <see cref="LampsTurned"/>.
+    /// THE LOOSE PANELS (bumpers, fenders) and what a crash does to any panel:
+    /// CarParts.Loose.cs.
+    /// REFUSED: a car wearing the lens variant B
+    /// (<see cref="Allowed(CarModelDef, MeshFilter)"/>).
     ///
-    /// LAB row "carparts" (<see cref="On"/>, PSX_CARPARTS=1; off = the old game).
+    /// LAB row "carparts" (<see cref="On"/>, PSX_CARPARTS=1; off, the default = the old game).
     /// </summary>
     public partial class CarParts : MonoBehaviour
     {
@@ -59,8 +63,7 @@ namespace PSXRacing
         public const int All = 63;
 
         /// <summary>LAB "carparts" (OPEN HOOD, TRUNK AND DOORS). Off = today's
-        /// game: nothing opens, every open part is shut at once. Off by default
-        /// since the first car with parts (12-24): he switches it on and judges.</summary>
+        /// game: nothing opens, every open part is shut at once.</summary>
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_CARPARTS") == "1";
 
         /// <summary>The LAB row's apply: switched off, every car shuts now.</summary>
@@ -83,6 +86,10 @@ namespace PSXRacing
                 case "Door_R": return DoorR;
                 case "Door_RL": return DoorRL;
                 case "Door_RR": return DoorRR;
+                case "Bumper_F": return BumperF;
+                case "Bumper_R": return BumperR;
+                case "Fender_L": return FenderL;
+                case "Fender_R": return FenderR;
                 default: return 0;
             }
         }
@@ -99,16 +106,15 @@ namespace PSXRacing
         public static CarModelDef PartsDef(CarModelDef def)
         {
             if (def == null) return null;
-            if (def.HasParts) return def;
+            if (def.HasParts || def.HasLoose) return def;
             return CarPartsStandIn.For(def);
         }
 
         /// <summary>May this shell open anything at all? False with the LAB row
-        /// off, for a shell without parts and for a pop-up-lamp shell whose open
-        /// body was not made with the lamps raised as well.</summary>
+        /// off and for a shell without parts.</summary>
         public static bool Allowed(CarModelDef def)
         {
-            if (!On || def == null || (def.HasPopUps && def.lampsUpOpenMesh == null)) return false;
+            if (!On || def == null) return false;
             var p = PartsDef(def);
             return p != null && p.HasParts;
         }
@@ -175,7 +181,7 @@ namespace PSXRacing
                 TearDown(body);
                 return Set(body, def, mask, instant);
             }
-            cp.target = mask;
+            cp.target = mask & ~cp.gone;      // (what fell off cannot be opened)
             if (instant) cp.Snap();
             return cp != null && !cp.disposed ? cp : null;
         }
@@ -231,10 +237,26 @@ namespace PSXRacing
             public CarModelDef.OpeningPart src;
             public Transform hinge, swing, part;
             public MeshRenderer r, cover;
+            public MeshFilter filter;
             public float seconds;
             /// <summary>0 shut .. 1 open, linear in time; the angle is eased from it.</summary>
             public float t;
             public Vector3 axisFit;
+            public bool Loose => (bit & LoosePanels) != 0;
+            // ---- what a crash did to it (CarParts.Loose.cs)
+            /// <summary>Tight, hanging or gone.</summary>
+            public Hold hold;
+            /// <summary>It hangs from its second mount (B).</summary>
+            public bool fromB;
+            /// <summary>How it hangs at rest (loose panels), fitted frame.</summary>
+            public Quaternion hang = Quaternion.identity;
+            public Vector3 hangAxis;
+            /// <summary>The swing about that rest, or a sprung lid's or door's angle; degrees, and its speed.</summary>
+            public float swingDeg, swingV;
+            /// <summary>A bumper still on its mounts, one end knocked off its clips: 0 .. 1, a gap of an inch or two there.</summary>
+            public float knock;
+            /// <summary>It stands turned about one of its mounts.</summary>
+            public bool Askew => Loose && (hold == Hold.Hanging || hold == Hold.Tight && knock > 0f);
         }
 
         CarModelDef def, pdef;
@@ -312,7 +334,8 @@ namespace PSXRacing
             bodyR = body.GetComponent<MeshRenderer>();
             def = d;
             pdef = PartsDef(d);
-            if (pdef == null || !pdef.HasParts || bodyR == null) return false;
+            if (pdef == null || bodyR == null) return false;
+            wornUp = def.lampsUpMesh != null && CrashBody.Wears(body) == def.lampsUpMesh;
 
             var go = new GameObject("CarParts");
             go.layer = body.gameObject.layer;
@@ -322,7 +345,10 @@ namespace PSXRacing
 
             bool standIn = CarPartsStandIn.IsStandIn(pdef);
             var list = new List<Part>();
-            foreach (var op in pdef.openingParts)
+            var all = new List<CarModelDef.OpeningPart>();
+            if (pdef.openingParts != null) all.AddRange(pdef.openingParts);
+            if (pdef.looseParts != null) all.AddRange(pdef.looseParts);
+            foreach (var op in all)
             {
                 int bit = BitOf(op.name);
                 if (bit == 0 || op.mesh == null) continue;
@@ -366,9 +392,35 @@ namespace PSXRacing
                 cabinPanel.shadowCastingMode = ShadowCastingMode.Off;
                 cabinPanel.enabled = false;
             }
+            CrashCost.Mark("panels made");
             Solve();
             live.Add(this);
             return true;
+        }
+
+        /// <summary>For CrashWarm: this model's panels are made, one hangs, one goes, the open body is put on, all of it on an object
+        /// nobody sees and which is taken away after. False: a model without panels of its own.</summary>
+        internal static bool Rehearse(GameObject far, CarModelDef d)
+        {
+            var pd = On ? PartsDef(d) : null;
+            if (pd == null || CarPartsStandIn.IsStandIn(pd)) return false;
+            var mf = far.AddComponent<MeshFilter>(); mf.sharedMesh = d.bodyMesh;
+            var mr = far.AddComponent<MeshRenderer>(); mr.forceRenderingOff = true;
+            if (d.skinMaterials != null && d.skinMaterials.Length > 0) mr.sharedMaterial = d.skinMaterials[0];
+            striking = true;
+            try
+            {
+                var cp = far.AddComponent<CarParts>();
+                if (!cp.Init(mf, d)) return false;
+                cp.Loosen(BumperF | Hood | DoorL, FenderR, 0);
+                cp.bayLater = false;
+                cp.Dress();
+                cp.Swing(0.016f);
+                cp.Later();
+                cp.Dress();
+                return true;
+            }
+            finally { striking = false; }
         }
 
         static Transform NewNode(string name, Transform parent)
@@ -398,14 +450,16 @@ namespace PSXRacing
             var inv = new Vector3(SafeInv(s.x), SafeInv(s.y), SafeInv(s.z));
             foreach (var p in parts)
             {
-                p.hinge.localPosition = p.src.pivot;
+                Vector3 pivot = p.Askew ? (p.fromB ? p.src.mountB : p.src.mountA) : p.src.pivot;
+                p.hinge.localPosition = pivot;
                 p.hinge.localRotation = Quaternion.identity;
                 p.hinge.localScale = inv;
-                p.part.localPosition = -Vector3.Scale(s, p.src.pivot);
+                p.part.localPosition = -Vector3.Scale(s, pivot);
                 p.part.localRotation = Quaternion.identity;
                 p.part.localScale = s;
                 var a = Vector3.Scale(s, p.src.axis);
                 p.axisFit = a.sqrMagnitude > 1e-12f ? a.normalized : Vector3.right;
+                HangPose(p, s);
                 Pose(p);
             }
         }
@@ -414,7 +468,11 @@ namespace PSXRacing
 
         void Pose(Part p)
         {
-            p.swing.localRotation = Quaternion.AngleAxis(Ease(p.t) * p.src.openDeg, p.axisFit);
+            if (p.Loose)
+                p.swing.localRotation = p.hold == Hold.Hanging ? Quaternion.AngleAxis(p.swingDeg, p.hangAxis) * p.hang : p.Askew ? p.hang : Quaternion.identity;
+            else
+                p.swing.localRotation = Quaternion.AngleAxis(p.hold == Hold.Hanging ? Mathf.Max(Ease(p.t) * p.src.openDeg, p.swingDeg)
+                                                                                    : Ease(p.t) * p.src.openDeg, p.axisFit);
         }
 
         void Update()
@@ -429,6 +487,7 @@ namespace PSXRacing
         {
             if (filter == null) { Kill(this); return; }
             if (filter.transform.localScale != solvedScale) Solve();
+            Later();
             Rules();
             foreach (var p in parts)
             {
@@ -441,6 +500,7 @@ namespace PSXRacing
                     Pose(p);
                 }
             }
+            if (hanging != 0) Swing(dt);
             Dress();
         }
 
@@ -458,7 +518,7 @@ namespace PSXRacing
             var bay = CarEngineBay.Of(filter);
             if (bay == null) return;
             bool up = false;
-            foreach (var p in parts) if (p.bit == Hood && p.t > 0f) up = true;
+            foreach (var p in parts) if (p.bit == Hood && (p.t > 0f || p.hold != Hold.Tight)) up = true;
             if (bay.Shown != up) bay.Show(up);
         }
 
@@ -471,7 +531,9 @@ namespace PSXRacing
                 if (p.bit == Hood && p.t > 0f && !BayReady()) p.t = 0f;
                 Pose(p);
             }
+            snapping = true;
             Dress();
+            snapping = false;
         }
 
         /// <summary>The body and the renderers for the parts' state now; the
@@ -480,7 +542,7 @@ namespace PSXRacing
         {
             int open = OpenNow;
             ShowBay();
-            if (open == 0 && target == 0)
+            if (open == 0 && target == 0 && (hanging | gone) == 0 && knockF <= 0f && knockR <= 0f)
             {
                 TearDown(filter);
                 return;
@@ -488,18 +550,49 @@ namespace PSXRacing
             // The open body while anything is open: the panels are then all
             // drawn as parts (the open body has none). The stand-in has no
             // open body: its boxes sit over the intact car.
-            // (a pop-up shell has two, one a lamp pose: CarLights.PopUps trades them while the hood is up)
-            var openMesh = pdef.OpenBodyFor(filter.sharedMesh);
-            if (openMesh != null && !wearsOpen) SwapBody(openMesh);
-            foreach (var p in parts) if (p.r != null) p.r.enabled = true;
-            if (cabinPanel != null) cabinPanel.enabled = (open & Doors) != 0;
+            // (on a dented car the panels take their dents first, then the body changes)
+            CrashCost.Mark("engine shown");
+            var openMesh = pdef.OpenBodyFor(LampsUp);
+            bool bent = BendParts();
+            CrashCost.Mark("panels bent");
+            if (openMesh != null && !wearsOpen && bent) SwapBody(openMesh);
+            CrashCost.Mark("rest of the swap");
+            bool shown = openMesh == null || pdef.IsOpenBody(filter.sharedMesh);
+            foreach (var p in parts)
+            {
+                bool draw = shown && (p.hold != Hold.Gone || (leaving & p.bit) != 0);
+                if (p.r != null) p.r.enabled = draw;
+                if (p.cover != null) p.cover.enabled = draw;
+            }
+            if (cabinPanel != null) cabinPanel.enabled = shown && ((open | hanging | gone) & Doors) != 0;
         }
 
         void SwapBody(Mesh m)
         {
-            filter.sharedMesh = m;
-            wearsOpen = pdef.IsOpenBody(m);
+            CrashBody.Swap(filter, m, pdef, !Application.isPlaying || snapping);
+            CrashCost.Mark("open body");
+            wearsOpen = m != null && pdef.IsOpenBody(m);
             BodySwapped();
+        }
+
+        CarLights lights;
+        bool lightsLooked, wornUp, snapping;
+        /// <summary>This car's pop-up lamps are raised (a view without lamps of its own: as it was when its part opened).</summary>
+        bool LampsUp
+        {
+            get
+            {
+                if (!lightsLooked) { lights = filter.GetComponentInParent<CarLights>(); lightsLooked = true; }
+                return def.lampsUpMesh != null && (lights != null ? lights.LitNow : wornUp);
+            }
+        }
+
+        /// <summary>CarLights: the running lights went on or off on a car that wears its open body.</summary>
+        internal void LampsTurned()
+        {
+            if (disposed || !wearsOpen) return;
+            var m = pdef.OpenBodyFor(LampsUp);
+            if (m != null && CrashBody.Wears(filter) != m) SwapBody(m);
         }
 
         /// <summary>The readers that follow the body's filter, told of a swap:
@@ -512,7 +605,9 @@ namespace PSXRacing
             CarCovers.Dress(filter, pdef);   // (the parts def: the same covers, and it knows its open body)
             var car = filter.GetComponentInParent<CarController>();
             var ci = car != null ? car.GetComponentInChildren<CockpitInterior>(true) : null;
+            CrashCost.Mark("covers");
             if (ci != null) ci.BodyChanged();
+            CrashCost.Mark("cockpit");
         }
 
         void Dispose()
@@ -522,12 +617,14 @@ namespace PSXRacing
             if (bay != null) bay.Show(false);
             live.Remove(this);
             target = 0;
+            GiveBackPlates();
             if (filter != null && wearsOpen)
             {
-                filter.sharedMesh = def.ShutBodyFor(filter.sharedMesh);
+                CrashBody.Swap(filter, def.BodyMeshFor(LampsUp), def, true);
                 wearsOpen = false;
                 BodySwapped();
             }
+            hanging = gone = 0; knockF = knockR = 0f;
             if (root != null) Kill(root.gameObject);
             root = null;
             parts = new Part[0];
@@ -576,7 +673,7 @@ namespace PSXRacing
             var tri = new List<int>();
             var n = new List<Vector3>();
             float cx = p.bodyMesh != null ? p.bodyMesh.bounds.center.x : 0f;
-            foreach (var op in p.openingParts)
+            foreach (var op in p.openingParts ?? new CarModelDef.OpeningPart[0])
             {
                 if (!IsDoorBit(BitOf(op.name)) || op.mesh == null) continue;
                 var b = op.mesh.bounds;
