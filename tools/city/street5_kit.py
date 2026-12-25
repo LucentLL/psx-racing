@@ -10,7 +10,8 @@ beige at 0.38, its metal 0.37, its brick redder and flatter than the brick the c
   c15        the render's wall graded until the whole tile has the mean the tints are made for; c03 (precast) as Codex drew it
   parts      stone, metal and louvers each a neutral grey, linear mean 0.5; every second stone joint closed (0.5 m tiles -> 1 m panels,
              as on the stone bases of Sixth Street)
-  houses     siding, trim and shingles at today's mean color; the shingles' tab-to-tab shades as far apart as today's from the road
+  houses     siding, trim and shingles at today's mean color; the shingles with slots you can see and a shade of its own for
+             every tab, so that the roof is not flat stripes from the road
 Normal, roughness, AO and glass maps are Codex's own (the closed joints aside). The Enhanced files are the graded HD ones averaged down
 (columns 1024 x 2048 -> 256 x 512 into a copy of Core_cityatlas, houses 4096 -> 2048), so both tiers have one color.
 Needs numpy and Pillow."""
@@ -81,6 +82,33 @@ def close_joints(maps):
             else: s[:, put] = v
     return f"rows {hits[0]} + 128 n, columns {cols}: every second one closed"
 
+def tabs(maps):
+    """The roof's three-tab shingles, tab by tab. R5's slots are 2 to 3 px (2.6 mm) wide and 40 % of a course high: from the road the tabs
+    vanish and the roof reads as flat stripes. A three-tab slot is about a centimeter wide and as high as the course that shows. Drawn here
+    where Codex has them (28 courses, 10 tabs of 409.6 px, every other course half a tab on), 12 mm wide, three quarters of the course high
+    (the full height read as a brick wall), in shade,
+    with the step in the normal map and the AO; and each tab gets its own shade."""
+    l = maps[""]; H, W = l.shape[:2]; y = l @ LUM; row = y.mean(1); P = H / 28; T = W / 10; rng = np.random.default_rng(1225)
+    p0 = int(np.argmin([np.mean([row[int(p + k * P) % H] for k in range(28)]) for p in range(int(P))]))
+    butt = [int(w[row[w].argmin()]) for w in (np.arange(int(p0 + k * P) - 10, int(p0 + k * P) + 11) % H for k in range(28))]
+    prof = lambda k: y[np.arange(butt[k] - 52, butt[k] - 14) % H].mean(0)
+    def phase(ks): q = sum(prof(k) for k in ks); return int(np.argmin([np.mean([q[int(f + i * T) % W] for i in range(10)]) for f in range(int(T))]))
+    at = (phase(range(0, 28, 2)), phase(range(1, 28, 2))); assert abs(abs(at[0] - at[1]) - T / 2) < 6, at
+    x = np.arange(W); shade = np.ones((H, W), np.float32); slot = np.zeros((H, W), np.float32); slope = np.zeros((H, W), np.float32)
+    for k in range(28):
+        top = butt[k - 1] - (H if k == 0 else 0); rows = np.arange(butt[k] - int(.74 * P), butt[k] - 5) % H; body = np.arange(top + 7, butt[k] + 7) % H
+        line = np.zeros(W, np.float32); tilt = np.zeros(W, np.float32); tone = np.ones(W, np.float32)
+        for i in range(10):
+            c = at[k % 2] + i * T; w = 7 + rng.uniform(-1, 1); d = (x - c + W / 2) % W - W / 2
+            line = np.maximum(line, np.clip(w + 1 - np.abs(d), 0, 2) / 2)
+            tilt += np.where(np.abs(d + w) < 2.5, .55, 0) - np.where(np.abs(d - w) < 2.5, .55, 0)          # (down into it on the left, up on the right)
+            tone[((x - c) % W) < T] = np.clip(np.exp(rng.normal(0, .11)), .80, 1.25)
+        slot[rows] = line; slope[rows] = tilt; shade[body] = tone
+    m = l.reshape(-1, 3).mean(0); dark = l * .25 + .10 * m; l = l * shade[..., None]; maps[""] = l * (1 - slot[..., None]) + dark * slot[..., None]
+    n = maps["_normal"] / 127.5 - 1; n[..., 0] += slope; n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-4); maps["_normal"] = (n + 1) * 127.5
+    maps["_ao"] = maps["_ao"] * (1 - .55 * slot[..., None])
+    return f"slots at {at[0]} / {at[1]} + 409.6 n in {len(butt)} courses, {slot.mean():.1%} of the roof"
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("-art", required=True); ap.add_argument("-kit", default=r"D:\Claude Code\street5kit"); a = ap.parse_args()
     src = os.path.join(a.art, "Default", "HD"); hd = os.path.join(a.kit, "hd"); en = os.path.join(a.kit, "enh"); os.makedirs(hd, exist_ok=True); os.makedirs(en, exist_ok=True)
@@ -107,13 +135,16 @@ if __name__ == "__main__":
         for nm, y0, y1, g0, g1 in ((("siding", 0, .5, 0, .5), ("trim", .523, .537, .5, .58)) if "detail" in k else (("shingles", 0, 1, 0, 1),)):
             w = o[int(y0 * h):int(y1 * h)].reshape(-1, 3).mean(0); m = l[int(y0 * H):int(y1 * H)].reshape(-1, 3).mean(0); l[int(g0 * H):int(g1 * H)] *= w / m
             print(f"  {k} {nm}: mean sRGB {say8(m)} -> {say8(w)}, today's")
-        if "shingle" in k:    # R5's roof has half of today's contrast at 128 px a tile (0.18 | 0.35): flat from the road. Its own shades, wider apart
+        if "shingle" in k:    # R5's roof has half of today's contrast at 128 px a tile (0.18 | 0.35): flat from the road
             tone = lambda x: down(x, len(x) // 128, len(x) // 128) @ LUM; con = lambda x: tone(x).std() / tone(x).mean(); m = l.reshape(-1, 3).mean(0); c0 = con(l)
-            low = box((l @ LUM)[..., None], 18); low = (low / low.mean()).astype(np.float32); r = l
-            for e in np.arange(.1, 1.6, .1):
-                r = l * low ** e; r *= m / r.reshape(-1, 3).mean(0)
-                if con(r) >= .28: break
-            print(f"  {k}: contrast at 128 px {c0:.3f} -> {con(r):.3f} (today {con(o):.3f}), exponent {e:.1f}"); l = r
+            maps = {"": l}
+            for q in ("_normal", "_ao"): maps[q] = np.asarray(Image.open(P(k, q)).convert("RGB")).astype(np.float32)
+            print("  roof:", tabs(maps)); l = maps[""]; l *= m / l.reshape(-1, 3).mean(0)
+            low = box((l @ LUM)[..., None], 18); low = (low / low.mean()).astype(np.float32); r = l; e = 0
+            while con(r) < .31 and e < .8: e += .1; r = l * low ** e; r *= m / r.reshape(-1, 3).mean(0)
+            print(f"  {k}: contrast at 128 px {c0:.3f} -> {con(r):.3f} (today {con(o):.3f}), shades spread by {e:.1f}"); l = r
         l = np.clip(l, 0, 1); wr(O(k), l); wr(os.path.join(en, k + ".png"), down(l, 2, 2))
         for m in ("_normal", "_rough", "_ao"): shutil.copyfile(P(k, m), O(k, m))
+        if "shingle" in k:
+            Image.fromarray(np.uint8(np.clip(maps["_normal"] + .5, 0, 255))).save(O(k, "_normal"), compress_level=3); Image.fromarray(np.uint8(np.clip(maps["_ao"][..., 0] + .5, 0, 255))).save(O(k, "_ao"))
     print("STREET5 KIT OK", a.kit)
