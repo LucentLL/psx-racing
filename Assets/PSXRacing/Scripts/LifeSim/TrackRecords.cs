@@ -61,7 +61,7 @@ namespace PSXRacing.LifeSim
     ///   * THE TRACK RECORD: a rival's from before the career began, until it is beaten; then the player's, with his car
     ///     and the date, and nobody takes it back.
     ///
-    /// THREE CLASSES by pounds per horsepower AS BUILT, because one open board would only ever ask for the most
+    /// FOUR CLASSES by pounds per horsepower AS BUILT, because one open board would only ever ask for the most
     /// powerful car. Tires, brakes, suspension and gearing do not move a car's class, power and weight do: so a car is
     /// tuned FOR the track inside its class.
     ///
@@ -74,19 +74,20 @@ namespace PSXRacing.LifeSim
         public static bool On = Environment.GetEnvironmentVariable("PSX_RECORDS") != "0";
 
         // ================= classes =================
-        public const int Street = 0, Sport = 1, Open = 2, Classes = 3;
-        public static readonly string[] ClassNames = { "STREET", "SPORT", "OPEN" };
-        /// <summary>Pounds per horsepower: this much and over is STREET; this much and over (to STREET) is SPORT;
-        /// under it, and every race car, is OPEN. The same two numbers are in tools/bake_track_pars.py.</summary>
-        public const float StreetLbPerHp = 13f, SportLbPerHp = 9f;
-        public static readonly string[] ClassRules = { "13 LB PER HP AND UP", "9 TO 13 LB PER HP", "UNDER 9 LB PER HP" };
+        public const int Street = 0, Sport = 1, Super = 2, Open = 3, Classes = 4;
+        public static readonly string[] ClassNames = { "STREET", "SPORT", "SUPER", "OPEN" };
+        /// <summary>Pounds per horsepower: this much and over is STREET, then SPORT, then SUPER down to the last of them;
+        /// under that, and every race car, is OPEN. The same numbers are in tools/bake_track_pars.py. (Two classes up to
+        /// 12-25: a fully built car at 3 to 5 lb/hp ran 8 to 19 % under the rivals of the old "under 9".)</summary>
+        public const float StreetLbPerHp = 13f, SportLbPerHp = 9f, SuperLbPerHp = 6f;
+        public static readonly string[] ClassRules = { "13 LB PER HP AND UP", "9 TO 13 LB PER HP", "6 TO 9 LB PER HP", "UNDER 6 LB PER HP" };
         /// <summary>The same for a narrow button.</summary>
-        public static readonly string[] ClassRulesShort = { "13+ LB/HP", "9-13 LB/HP", "UNDER 9 LB/HP" };
+        public static readonly string[] ClassRulesShort = { "13+ LB/HP", "9-13 LB/HP", "6-9 LB/HP", "UNDER 6" };
         /// <summary>A blower is not in the car's quoted power (it adds 30 % low down, 15 % at the top).</summary>
         const float BlowerHp = 1.15f;
 
         public static float LbPerHp(int hp, int kg) => hp > 0 ? kg * 2.20462f / hp : 99f;
-        public static int ClassOf(float lbPerHp) => lbPerHp >= StreetLbPerHp ? Street : lbPerHp >= SportLbPerHp ? Sport : Open;
+        public static int ClassOf(float lbPerHp) => lbPerHp >= StreetLbPerHp ? Street : lbPerHp >= SportLbPerHp ? Sport : lbPerHp >= SuperLbPerHp ? Super : Open;
 
         public static int HpOf(OwnedCar car, CarSpec spec)
         {
@@ -192,6 +193,9 @@ namespace PSXRacing.LifeSim
         // first days, and a better one later in the month.
         const double EarlyOver = 0.030, EarlySpread = 0.015, LateOver = 0.012, LateSpread = 0.020;
         const double Shows = 0.75, ComesBack = 0.80;
+        /// <summary>Somebody this near the class's quickest car here runs every month: a strip is not left to the one car
+        /// that cannot put its power down, a second and a half slower than last month's leader.</summary>
+        const double NearBest = 1.04;
         const int EarlyFrom = 2, EarlyTo = 12, LateFrom = 13, LateTo = 27;
 
         /// <summary>
@@ -212,6 +216,10 @@ namespace PSXRacing.LifeSim
             var order = new List<double>(luck);
             order.Sort();
             double cut = Math.Max(Shows, order.Count > 1 ? order[1] : 1.0);
+            int quick = int.MaxValue, sure = -1;
+            foreach (int i in who) quick = Math.Min(quick, PaceMs(trackId, i));
+            for (int i = 0; i < who.Count; i++)
+                if (PaceMs(trackId, who[i]) <= quick * NearBest && (sure < 0 || luck[i] < luck[sure])) sure = i;
             for (int i = 0; i < who.Count; i++)
             {
                 // (the same draws whether he comes or not, so one rival's month never moves another's)
@@ -219,7 +227,7 @@ namespace PSXRacing.LifeSim
                 double a = EarlyOver + EarlySpread * rng.NextDouble(), b = LateOver + LateSpread * rng.NextDouble();
                 bool back = rng.NextDouble() < ComesBack;
                 int c1 = rng.Next(100), c2 = rng.Next(100);
-                if (luck[i] > cut) continue;
+                if (luck[i] > cut && i != sure) continue;
                 int pace = PaceMs(trackId, who[i]);
                 int early = (int)(pace * (1.0 + a)) + c1, late = (int)(pace * (1.0 + b)) + c2;
                 void Post(int dom, int ms) =>
@@ -316,7 +324,7 @@ namespace PSXRacing.LifeSim
 
         // ================= money =================
         /// <summary>At the month's end only the player's best-paying boards pay, this many of them: there are
-        /// 62 tracks and three classes, and the rest are for the name.</summary>
+        /// 62 tracks and four classes, and the rest are for the name.</summary>
         public const int PaidBoards = 5;
         public const int MonthRep = 2, RecordRep = 3;
 

@@ -33,9 +33,14 @@ G = 9.81
 
 # ---------------------------------------------------------------- the classes and the names
 # pounds per horsepower AS BUILT (Upgrades.EffectiveKg / EffectiveHp): TrackRecords.ClassOf
-STREET, SPORT, OPEN = 0, 1, 2
-CLASS_NAMES = ("STREET", "SPORT", "OPEN")
-LB_HP_SPORT, LB_HP_STREET = 9.0, 13.0      # under 9 = OPEN, 9 up to 13 = SPORT, 13 and over = STREET
+STREET, SPORT, SUPER, OPEN = 0, 1, 2, 3
+CLASS_NAMES = ("STREET", "SPORT", "SUPER", "OPEN")
+LB_HP_SUPER, LB_HP_SPORT, LB_HP_STREET = 6.0, 9.0, 13.0      # under 6 = OPEN, 6 up to 9 = SUPER, 9 up to 13 = SPORT, 13 and over = STREET
+
+
+def class_of(lbhp):
+    return OPEN if lbhp < LB_HP_SUPER else SUPER if lbhp < LB_HP_SPORT else SPORT if lbhp < LB_HP_STREET else STREET
+
 
 # alias, class, car id, stages (power, weight, brakes, suspension, tyres), the driver's skill (Blacklist's scale)
 RIVALS = [
@@ -47,16 +52,20 @@ RIVALS = [
     ("KAZE",     SPORT,  "mazda_rx_7_infini_iii__fc__j___90",         (1, 0, 3, 3, 3), 0.96),
     ("WRENCH",   SPORT,  "subaru_impreza_premium_sport_coupe_22b_sti_version__gc___98", (0, 1, 2, 3, 3), 0.98),
     ("DUCHESS",  SPORT,  "honda_s2000__99",                           (1, 1, 3, 3, 3), 1.00),
-    ("BIG SAL",  OPEN,   "plymouth_cuda_440_six_pack__71",            (3, 2, 4, 4, 4), 0.97),
-    ("PREACHER", OPEN,   "toyota_supra_rz__97",                       (2, 1, 3, 3, 3), 1.01),
-    ("GHOST",    OPEN,   "nismo_skyline_gt_r_r_tune__r34___99",       (0, 0, 3, 3, 3), 1.03),
-    ("CALLAHAN", OPEN,   "ruf_ctr2__96",                              (0, 0, 2, 2, 2), 1.05),
+    ("BIG SAL",  SUPER,  "plymouth_cuda_440_six_pack__71",            (3, 2, 4, 4, 4), 0.97),
+    ("REMY",     SUPER,  "lotus_esprit_v8_gt__98",                    (1, 1, 3, 3, 3), 0.98),
+    ("PREACHER", SUPER,  "toyota_supra_rz__97",                       (2, 1, 3, 3, 3), 1.01),
+    ("GHOST",    SUPER,  "nismo_skyline_gt_r_r_tune__r34___99",       (0, 0, 3, 3, 3), 1.03),
+    ("HOLLIS",   OPEN,   "shelby_cobra_427__67",                      (2, 2, 4, 4, 4), 1.00),
+    ("TALLY",    OPEN,   "mazda_rx_7_type_rz__fd__j___95",            (4, 3, 4, 4, 4), 1.02),
+    ("VESPER",   OPEN,   "nismo_400r__96",                            (4, 3, 4, 4, 4), 1.03),
+    ("CALLAHAN", OPEN,   "ruf_ctr2__96",                              (2, 1, 3, 3, 3), 1.05),
 ]
 
 # A skill of 0.90 .. 1.05 -> the share of the car's limit its driver uses, in the bends and on the brakes. The AI plans
 # on 0.88-1.00 / 0.82-0.96 and the logs show it getting there; a posted time is a PERSON's good clean run, a step under
 # that, so that a good player in an equal car has something left to find.
-SHARES = dict(lat=(0.76, 0.84), brake=(0.68, 0.80), gas=0.98, react=0.25)
+SHARES = dict(lat=(0.76, 0.84), brake=(0.68, 0.80), gas=0.98, react=0.25, launch=0.7)
 SKILL_TOP_MPS = 68.0       # AIDriver.SkillTopSpeedMps: nobody holds more than this x skill on a public road
 # What the logs say the model leaves out (the best clean car of the exe's field traces against this model, 120 s each):
 # six mountain stages 0.97-0.99 of it, the Charlotte circuit C7 0.95 (crowns, crests, the kinks between two streets).
@@ -141,6 +150,7 @@ class Car:
         self.mu = 1.25 * min(gf * lm(wf), gr * lm(1 - wf)) * grip * driver_grip
         self.aero = AERO / self.vmax ** 2
         self.brakeG = min(0.9 * (1 + 0.45 * BRAKE_FRAC[b]), 1.05 * grip) if not built else 0.9 * 1.45
+        self.drv = spec["drv"]
         self.driven = {"FF": wf, "4WD": 1.0}.get(spec["drv"], 1 - wf + 0.10)   # the squat puts load on driven rears
         if spec["drv"] == "FF":
             self.driven = wf - 0.05
@@ -173,6 +183,19 @@ def corner_speed(car, k, kyaw, lat):
     return max(v, 4.5)
 
 
+def launch_gain(car):
+    """The grid is live before GO (LaunchGrid, 12-24): what leaving at the right revs is worth against the clutch's own
+    start the model below was fitted to, seconds (tools/launch-play-check.ps1: Civic 0.03, Miata 0.08, RX-7 0.25,
+    Charger 0.27, Impreza 0.42, Cizeta 0.13)."""
+    if car.drv == "4WD":
+        return 0.42
+    if car.drv == "FF":
+        return 0.04
+    if car.drv != "FR":
+        return 0.13
+    return min(0.27, max(0.04, 0.08 + (car.hp / car.kg * 1000 - 119) * 0.0021))
+
+
 def simulate(car, trk, skill, shares=None, cap=True):
     sh = shares or SHARES
     q = min(1.0, max(0.0, (skill - 0.90) / 0.15))
@@ -199,7 +222,7 @@ def simulate(car, trk, skill, shares=None, cap=True):
     out[0] = 0.0
     vv = 0.5
     times = np.zeros(n)
-    t = sh["react"]
+    t = sh["react"] - sh.get("launch", 0.7) * launch_gain(car)
     times[0] = t
     gear = 0
     for i in range(n - 1):                  # the engine, from the line on
@@ -334,12 +357,12 @@ def decks():
 
 # ---------------------------------------------------------------- the table
 def bake():
-    """Rows (id, metres, turning degrees, [seconds per rival], [3 classes x 3 split shares])."""
+    """Rows (id, metres, turning degrees, [seconds per rival], [per class: 3 split shares])."""
     load_shapes()
     cars = load_cars()
     drivers = [(r, Car(cars[r[2]], r[3])) for r in RIVALS]
     for r, c in drivers:
-        cls = OPEN if c.lbhp < LB_HP_SPORT else SPORT if c.lbhp < LB_HP_STREET else STREET
+        cls = class_of(c.lbhp)
         if cls != r[1]:
             sys.exit("%s: %.2f lb/hp is %s, not %s" % (r[0], c.lbhp, CLASS_NAMES[cls], CLASS_NAMES[r[1]]))
     rows, tight = [], None
@@ -347,17 +370,18 @@ def bake():
         f = CITY_FACTOR if t.city else STAGE_FACTOR
         secs, marks = [], []
         for r, c in drivers:
-            tm = simulate(c, t, r[4])
+            tm = simulate(c, t, r[4], cap=False)     # the road is closed and he is alone: no public-road cap on his top speed
             secs.append(float(tm[-1]) * f)
             marks.append([float(tm[int(round((len(tm) - 1) * q))] / tm[-1]) for q in (0.25, 0.5, 0.75)])
-        splits = [marks[min((i for i in range(len(RIVALS)) if RIVALS[i][1] == k), key=lambda i: secs[i])] for k in range(3)]
+        splits = [marks[min((i for i in range(len(RIVALS)) if RIVALS[i][1] == k), key=lambda i: secs[i])] for k in range(len(CLASS_NAMES))]
         rows.append((t.id, t.length, t.turns, secs, splits))
         if t.id == "ChimneyRock":
             tight = secs
-    mean = sum(tight) / len(tight)          # a deck is Chimney Rock's kind of road: the cars stand to each other as there
+    known = [s for s, r in zip(tight, RIVALS) if r[1] != OPEN]      # the measured decks were driven in cars like these
+    mean = sum(known) / len(known)          # a deck is Chimney Rock's kind of road: the cars stand to each other as there
     for tid, run in decks():
         secs = [run / DECK_MPS * s / mean for s in tight]
-        rows.append((tid, run, run * 0.9, secs, [[0.25, 0.5, 0.75]] * 3))
+        rows.append((tid, run, run * 0.9, secs, [[0.25, 0.5, 0.75]] * len(CLASS_NAMES)))
     return rows, drivers
 
 
@@ -367,14 +391,14 @@ def clock(t):
 
 def table(rows, drivers):
     names = [r[0] for r in RIVALS]
-    print("%-22s %7s | %-38s | %-38s | %-38s" % (("track", "miles") + CLASS_NAMES))
+    print("%-22s %7s" % ("track", "miles") + "".join(" | %-32s" % n for n in CLASS_NAMES))
     for tid, m, turn, secs, _ in rows:
         cells = []
-        for k in range(3):
+        for k in range(len(CLASS_NAMES)):
             i = min((i for i in range(len(RIVALS)) if RIVALS[i][1] == k), key=lambda i: secs[i])
             best = secs[i] * 0.985
             cells.append("%9s %-9s %5.1f mph" % (clock(best), names[i], m / best * 2.23694))
-        print("%-22s %7.2f | %-38s | %-38s | %-38s" % (tid, m / 1609.344, *cells))
+        print("%-22s %7.2f" % (tid, m / 1609.344) + "".join(" | %-32s" % c for c in cells))
     for r, c in drivers:
         print("%-9s %-6s %4d hp %5d lb %5.2f lb/hp  %s" % (r[0], CLASS_NAMES[r[1]], c.hp, round(c.kg * 2.20462), c.lbhp, r[2]))
 
@@ -396,7 +420,7 @@ def source(rows):
            "            /// <summary>One per <see cref=\"TrackRecords.Rivals\"/>, tenths of a second.</summary>",
            "            public int[] tenths;",
            "            /// <summary>The share of the time gone at a quarter, half and three quarters of the distance, in",
-           "            /// thousandths: STREET, SPORT, OPEN.</summary>",
+           "            /// thousandths: STREET, SPORT, SUPER, OPEN.</summary>",
            "            public int[] splits;",
            "            public Row(string id, int meters, int turnDeg, int[] tenths, int[] splits)",
            "            { this.id = id; this.meters = meters; this.turnDeg = turnDeg; this.tenths = tenths; this.splits = splits; }",

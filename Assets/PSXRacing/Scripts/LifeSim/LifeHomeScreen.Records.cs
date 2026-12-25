@@ -157,7 +157,8 @@ namespace PSXRacing.LifeSim
 
             // ---- which class, and the player's own list ----
             const float G = 8f;
-            float cw = (rw - 3f * G) / 4f;
+            const int Tabs = TrackRecords.Classes + 1;   // the classes, and the player's own list
+            float cw = (rw - (Tabs - 1) * G) / Tabs;
             for (int c = 0; c < TrackRecords.Classes; c++)
             {
                 int pick = c;
@@ -174,7 +175,7 @@ namespace PSXRacing.LifeSim
             int held = 0, pay = 0;
             foreach (var r in standing) { if (r.place == 1) held++; pay += r.prize; }
             {
-                float x = rx + 3f * (cw + G);
+                float x = rx + (Tabs - 1) * (cw + G);
                 var b = CdButton("Btn_rec_mine", x, top, cw, head, CdPressBg, () => { recView = "mine"; recPage = 0; Rebuild(); }, 10f);
                 bool slim = cw < 150f;   // a narrow window: the money alone, and no arrow
                 float cy = -(head - 48f) * 0.5f, iw = cw - (slim ? 12f : 34f), il = -cw * 0.5f + (slim ? 6f : 8f);

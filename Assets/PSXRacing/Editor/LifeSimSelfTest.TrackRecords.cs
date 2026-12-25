@@ -53,8 +53,8 @@ namespace PSXRacing.EditorTools
             foreach (var r in TrackPars.All)
             {
                 if (r.tenths == null || r.tenths.Length != TrackPars.Drivers.Length) { bad.Add(r.id + " times"); continue; }
-                if (r.splits == null || r.splits.Length != 9) { bad.Add(r.id + " splits"); continue; }
-                for (int c = 0; c < 3; c++)
+                if (r.splits == null || r.splits.Length != TrackRecords.Classes * 3) { bad.Add(r.id + " splits"); continue; }
+                for (int c = 0; c < TrackRecords.Classes; c++)
                     if (!(0 < r.splits[c * 3] && r.splits[c * 3] < r.splits[c * 3 + 1] && r.splits[c * 3 + 1] < r.splits[c * 3 + 2] && r.splits[c * 3 + 2] < 1000)) bad.Add(r.id + " split order");
                 for (int i = 0; i < r.tenths.Length; i++)
                 {
@@ -78,7 +78,8 @@ namespace PSXRacing.EditorTools
         {
             Line("track records - the classes:");
             Check(TrackRecords.ClassOf(13.0f) == TrackRecords.Street && TrackRecords.ClassOf(12.99f) == TrackRecords.Sport &&
-                  TrackRecords.ClassOf(9.0f) == TrackRecords.Sport && TrackRecords.ClassOf(8.99f) == TrackRecords.Open, "13 and up is STREET, 9 to 13 SPORT, under 9 OPEN");
+                  TrackRecords.ClassOf(9.0f) == TrackRecords.Sport && TrackRecords.ClassOf(8.99f) == TrackRecords.Super &&
+                  TrackRecords.ClassOf(6.0f) == TrackRecords.Super && TrackRecords.ClassOf(5.99f) == TrackRecords.Open, "13 and up is STREET, 9 to 13 SPORT, 6 to 9 SUPER, under 6 OPEN");
             var bad = new List<string>();
             foreach (var d in TrackPars.Drivers)
             {
@@ -257,7 +258,7 @@ namespace PSXRacing.EditorTools
             rep = all.streetRep;
             RecDays(all, TrackRecords.LastDay(m) + 1);
             int top = TrackPars.All.Select(r => TrackRecords.PrizeFor(r.id)).OrderByDescending(p => p).Take(1).First() * TrackRecords.PaidBoards;
-            Check(all.money - money <= top && all.recResults.Count(r => r.prize > 0) == TrackRecords.PaidBoards && all.recResults.Count(r => r.place == 1) == TrackPars.All.Length * 3,
+            Check(all.money - money <= top && all.recResults.Count(r => r.prize > 0) == TrackRecords.PaidBoards && all.recResults.Count(r => r.place == 1) == TrackPars.All.Length * TrackRecords.Classes,
                   "holding every board there is pays the best five", MenuKit.Money(all.money - money) + " for " + all.recResults.Count + " boards");
             Check(all.streetRep - rep <= TrackRecords.PaidBoards * TrackRecords.MonthRep + 0.01f, "and the rep of five");
             Duty.lastNotice = null;
