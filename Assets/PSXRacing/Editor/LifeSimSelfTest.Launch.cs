@@ -149,7 +149,8 @@ namespace PSXRacing.EditorTools
         /// <summary>The deck runs whose grid stays in the old rows, where everybody leaves alike (LaunchGrid.Even): how close the four
         /// stand and how steep, as CityMode.SetupDeckRun lays them. Then the paper: two cars alike, one behind the other, both flat from GO,
         /// the one behind with warm tires (they count from 60 feet on, CarController.GridEven). He may not come nearer in the jump, and
-        /// not a car's air over the whole straight.</summary>
+        /// not a car's air over the whole straight. NOT the race itself: a rival in these rows holds back behind the one before him (in PC142
+        /// too), and full gas into him touches after a second (LaunchPlayCheck.Venues, DeckRunTryon, row ON and OFF).</summary>
         static void LaunchDeckGrids(PSXRacing.City.CityMap map)
         {
             Line("the deck runs where everybody leaves alike:");
@@ -201,7 +202,7 @@ namespace PSXRacing.EditorTools
                 bool wide = LaunchRows.Room(grid, out float least); float air = least - 4.6f;
                 leastAir = Mathf.Min(leastAir, air); steepest = Mathf.Max(steepest, slope);
                 Line($"  {t.id,-20} {grid.Count} cars, {least:0.00} m to the car ahead ({air:0.00} m of air behind a 4.6 m car), the road {slope:0.0} degrees" + (wall < 99f ? $", the wall {wall:0.0} m behind the last" : ""));
-                Check(!wide && air - straight > 0.4f, t.id + ": the one ahead stays untouched", (air - straight).ToString("0.00") + " m left at the driveway");
+                Check(!wide && air - straight > 0.4f, t.id + ": two cars alike, both flat from GO, keep apart", (air - straight).ToString("0.00") + " m left at the driveway");
             }
             Check(runs == 13 && sixty < 0.01f, "thirteen runs; nobody gains in the first 60 feet, whatever he did before GO", runs + " runs, " + sixty.ToString("0.000") + " m; to the driveway " + straight.ToString("0.00") +
                   " m (warm tires counting from GO: " + otherwise.ToString("0.00") + "); the least air " + leastAir.ToString("0.00") + " m, the steepest " + steepest.ToString("0.0") + " degrees");
