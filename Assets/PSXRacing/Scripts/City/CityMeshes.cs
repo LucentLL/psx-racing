@@ -4793,7 +4793,7 @@ namespace PSXRacing.City
         /// line or within 2 cm of a drawn edge.</summary>
         static void DrawnLines(CityMap.Edge e, LineModel.Layout lay, in Section c, float eM, float eP, float latL, float latR, List<LineModel.LineAt> into, int noEdge = 0)
         {
-            LineModel.LinesAt(e, c.s, into); if (AppStripOn) AsYellow(e, lay, c, into);   // (MEDIANS-143) beside an approach strip
+            LineModel.LinesAt(e, c.s, into);
             if (IsJcl(e)) { into.Clear(); return; }   // Five Points round 4: no lines inside a junction complex
             // (ROADS-1220, PSX_CITY_ONEPAVE) PAINT FROM THE LANES, first rule: a two-way side road clipped onto its host has no
             // lane of its own yet while its pavement lies against the host's; its lines begin at the first section clear of
