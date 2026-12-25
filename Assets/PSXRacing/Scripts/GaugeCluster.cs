@@ -155,7 +155,7 @@ namespace PSXRacing
     /// instrument, and this HUD is redrawn into a 240-line buffer every frame.
     /// Only the needle and the two digits move.
     /// </summary>
-    public class GaugeCluster : MonoBehaviour
+    public partial class GaugeCluster : MonoBehaviour
     {
         public CarController car;
 
@@ -321,7 +321,7 @@ namespace PSXRacing
         /// <summary>A failing tacho wanders. Same source as the old bar.</summary>
         public bool rpmFlutter;
 
-        Dial tach, speedo;
+        IDial tach, speedo;
         Text gearText, speedText;
         /// <summary>
         /// How far up the BOTTOM-LEFT CORNER this cluster reaches, in its own
@@ -375,6 +375,7 @@ namespace PSXRacing
         int builtBulb = -1;
         float builtRedline = -1f, builtSpeedMax = -1f;
         int builtHeight = -1, builtUnits = -1;
+        float builtLook = float.NaN;
         bool builtTouch;
         bool builtCockpit;
         /// <summary>The owner's 3D cabin with its own needles is up
@@ -512,6 +513,9 @@ namespace PSXRacing
             // speedMax: two scales can round to the same number and the CAP
             // under the needle would still be wrong.
             int units = SpeedUnits.Changed * 4 + (SpeedUnits.Mph ? 1 : 0) + (WarningLamps.On ? 2 : 0);
+            // The new dials (GaugeLook) are printed at the screen's own size, so the canvas's scale belongs to the
+            // token as well; -1 = the old look, which never read it. The box between them prints AT or MT.
+            float look = GaugeLook.On ? PixelsPerUnit * 2f + (car != null && car.manualMode ? 1000f : 0f) : -1f;
 
             // The smoked HUD faces add NOTHING to this token, and that has to
             // stay true: their alpha, halos and outlines are constants, and
@@ -519,14 +523,14 @@ namespace PSXRacing
             // is already in `bulb`. A tunable transparency (a user setting,
             // the weather, how bright the sky is) would need a term here, or
             // the dials would keep the face they were baked with.
-            if (hasLayout && bulb == builtBulb && frame == builtHeight && touch == builtTouch
+            if (hasLayout && look == builtLook && bulb == builtBulb && frame == builtHeight && touch == builtTouch
                 && cockpit == builtCockpit && cockpit3D == builtCockpit3D && units == builtUnits
                 && wheelC == builtWheelCentre && Mathf.Approximately(wheelR, builtWheelRadius)
                 && Mathf.Approximately(redline, builtRedline)
                 && Mathf.Approximately(speedMax, builtSpeedMax)) return;
 
             builtBulb = bulb; builtRedline = redline; builtSpeedMax = speedMax;
-            builtUnits = units;
+            builtUnits = units; builtLook = look;
             builtHeight = frame; builtTouch = touch; builtCockpit = cockpit;
             builtCockpit3D = cockpit3D; hasLayout = true;
             builtWheelCentre = wheelC; builtWheelRadius = wheelR;
@@ -536,6 +540,7 @@ namespace PSXRacing
             if (panelRoot != null) { KillTree(panelRoot); panelRoot = null; }
             // RawImages on shared icon textures: the GameObjects go, the icons stay (KillTree is for sprites)
             if (lamps != null) { Kill(lamps.root); lamps = null; }
+            if (panel != null) { panel.Destroy(); panel = null; }
             gearText = null; speedText = null;
             // Cleared before the layout runs, not after: only one branch below
             // puts anything in that corner, and a stale number left over from
@@ -674,13 +679,13 @@ namespace PSXRacing
             // are smoked glass (see HudFaceAlpha). The cockpit binnacle below
             // passes false and keeps the solid face it has always had.
             float tachMax = tachMaxRPM;
-            tach = new Dial(transform, font, "Tach", tachAnchor, tachPos, radius,
+            tach = MakeDial(font, "Tach", tachAnchor, tachPos, radius,
                             tachMax, 1000f, LabelStep(tachMax, 1000f, radius, 1f / 1000f), 1f / 1000f, "x1000",
-                            redFrac, "C", "H", subHighIsDanger: true, translucent: true);
+                            redFrac, "C", "H", subHighIsDanger: true);
             float sTick = SpeedTick(speedMax);
-            speedo = new Dial(transform, font, "Speedo", speedoAnchor, speedoPos, radius,
+            speedo = MakeDial(font, "Speedo", speedoAnchor, speedoPos, radius,
                               speedMax, sTick, LabelStep(speedMax, sTick, radius, 1f), 1f,
-                              SpeedUnits.Label, -1f, "E", "F", translucent: true);
+                              SpeedUnits.Label, -1f, "E", "F");
             // NOTHING IS PRINTED ON THE FACES. The speed and the gear used to
             // sit under their own needles, on the reasoning that a cluster with
             // a digital readout puts each number in the dial it belongs to.
@@ -695,12 +700,16 @@ namespace PSXRacing
             // moves OFF the face into its own small panel, the same one the
             // cockpit binnacle has always used, and only when nothing else on
             // screen is already showing it.
-            if (!touch)
+            if (GaugeLook.On) MakeHudPanel(tachAnchor, tachPos, radius, touch);   // the gear and the lamps in one
+            else
             {
-                // Inboard of the tach on its right, i.e. between the two dials.
-                MakeGearPanel(font, radius, margin, tachAnchor, tachPos);
+                if (!touch)
+                {
+                    // Inboard of the tach on its right, i.e. between the two dials.
+                    MakeGearPanel(font, radius, margin, tachAnchor, tachPos);
+                }
+                MakeHudLamps(radius, margin, touch, tachAnchor, tachPos, speedoPos);
             }
-            MakeHudLamps(radius, margin, touch, tachAnchor, tachPos, speedoPos);
             RightCornerTop = speedoPos.y + radius;
 
             // For the chase camera's lane (see TachCircle). Only on a touch
@@ -1314,6 +1323,8 @@ namespace PSXRacing
             // a dead cluster (the loom fault) darkens its lamps with its needles
             if (lamps != null) lamps.Set(hideGauges ? 0 : WarningLamps.Mask(car, Temp, Tank));
 
+            if (panel != null) panel.Set(hideGauges ? 0 : WarningLamps.Mask(car, Temp, Tank), hideGauges ? 99 : car.currentGear, Time.deltaTime);
+
             int gear = Mathf.Clamp(car.currentGear + 1, 0, GearNames.Length - 1);
             string g = hideGauges ? "-" : GearNames[gear];
             if (gearText != null && gearText.text != g) gearText.text = g;
@@ -1337,8 +1348,19 @@ namespace PSXRacing
         // ------------------------------------------------------------------
         //  One dial
         // ------------------------------------------------------------------
-        class Dial
+        class Dial : IDial
         {
+            /// <summary>This dial's numbers for the new look's printer (<see cref="GaugeLook"/>): one geometry, two hands.</summary>
+            internal static GaugeLook.HudDialScale NewScale(int radius, float max, float tickStep, float labelStep, float labelScale, string unit,
+                                                            float redlineFrac, string subLow, string subHigh, bool subHighIsDanger) => new GaugeLook.HudDialScale
+            {
+                max = max, tick = tickStep, label = labelStep, labelScale = labelScale, red = redlineFrac, unit = unit, low = subLow, high = subHigh,
+                sub = subLow != null && subHigh != null && radius >= SubMinRadius, highIsDanger = subHighIsDanger,
+                tickOut = TickOut, tickIn = TickIn, minorIn = MinorIn, redIn = RedIn, redOut = RedOut, labelR = LabelR,
+                subHubY = SubHubY, subHalfSweep = SubHalfSweep, subLabelDeg = SubLabelDeg, subLabelR = SubLabelR,
+            };
+            internal const float SubSweep = SubHalfSweep, SubLength = SubNeedleLen;
+
             readonly GameObject root;
             readonly RectTransform needle;
             readonly float max;

@@ -960,7 +960,7 @@ namespace PSXRacing
             if (gauges != null) gauges.Destroy();
             gauges = new CockpitGauges();
             for (int i = 0; i < 4; i++)
-                gauges.Add(f.rhd ? Swap(gaugeKeys[i]) : gaugeKeys[i], gaugeRends[i], f.rhd);
+                gauges.Add(f.rhd ? Swap(gaugeKeys[i]) : gaugeKeys[i], gaugeRends[i], f.rhd, lay.gauges[i]);
             gauges.Refresh(car);
             if (mirrorMat != null && lay.mirror != null)
                 mirrorMat.SetFloat("_FlipU", lay.mirror.uRight * (f.rhd ? -1 : 1) > 0 ? 1f : 0f);
