@@ -235,6 +235,29 @@ namespace PSXRacing.Devices
         /// <summary>Something on it has changed: draw it again (two frames, the second with every texture there).</summary>
         void Touch() { fresh = 2; if (!Application.isPlaying) cam.enabled = true; }
 
+        /// <summary>For the picture tools, where no frame ever ends: the handset as it is now.</summary>
+        public void RenderNow()
+        {
+            if (rt == null || !set.activeSelf) return;
+            cam.Render();
+            cam.enabled = false;
+        }
+
+        /// <summary>For the picture tools: the handset alone, as finely as it is drawn.</summary>
+        public void SaveHandset(string path)
+        {
+            RenderNow();
+            if (rt == null) return;
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            DestroyImmediate(tex);
+        }
+
         // ------------------------------------------------------------------
         //  what is on it
         // ------------------------------------------------------------------

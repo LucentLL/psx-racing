@@ -58,6 +58,7 @@ namespace PSXRacing.EditorTools
             foreach (var f in Directory.GetFiles(ShotDir, "*.png")) File.Delete(f);
 
             HomeMenu.On = true;
+            PhoneLine.On = false;   // (this check walks the PHONE page; a call over the page has PhoneOverPlayCheck)
             PcWindows.On = false;   // (this check walks the computer of one page at a time; the desk with windows has DeskPlayCheck)
             PcModel.On = false;   // (round PCMODEL-1215) the computer filling the window: this check's pointer speaks the window's pixels
             Relations.On = true;
