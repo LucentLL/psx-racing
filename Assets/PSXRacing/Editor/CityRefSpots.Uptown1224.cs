@@ -417,6 +417,8 @@ namespace PSXRacing.EditorTools
                     places.Add(("chase" + i, at, "Tryon", true, 0f, -0.10f, 62f));   // the chase camera's height, at the curb: the lamps' pools on the ground
                     if (i % 2 == 1) { places.Add(("block" + i + "l", at, "Tryon", true, -54f, 0.16f, 62f)); places.Add(("block" + i + "r", at, "Tryon", true, 54f, 0.16f, 62f)); }
                 }
+                // (eight frames in a row at 40 mph and 60 frames a second, at two places 200 m apart: does a window flicker from one to the next?)
+                for (int i = 0; i < 2; i++) places.Add(("roll" + (i + 1), Vector2.Lerp(from, to, 0.13625f) + (to - from).normalized * (200f * i), "Tryon", true, 0f, 0.09f, 62f));
                 void Ph(string id, double la, double lo, string road, float up) => places.Add((id, LL(la, lo), road, false, 0f, up, 50f));
                 Ph("ph03", 35.217904, -80.842297, "Brooklyn Village", 0f); Ph("ph06", 35.219688, -80.844254, "Brooklyn Village", 0f); Ph("ph10", 35.221104, -80.845834, "Brooklyn Village", 0f);
                 Ph("ph12", 35.221797, -80.846609, "Brooklyn Village", 0f); Ph("ph17", 35.223352, -80.848370, "Brooklyn Village", 0f);
@@ -461,7 +463,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
 
-                bool noMirror = false, rooms = false; float art = 0f, light = 0f, stoneK = 0f; Texture mass = null;
+                bool noMirror = false, rooms = false; float art = 0f, light = 0f, stoneK = 0f, steep = 0f; Texture mass = null;
                 // (the owner plays: the runner lays a file down, and nothing is drawn until it is gone)
                 bool Held() => Env("HOLD", "") != "" && File.Exists(Env("HOLD", ""));
                 // (the card's memory is his too: this editor ends itself in order, exit code 7; started again with PSX_UP_RESUME=1 it leaves out what is there)
@@ -488,7 +490,7 @@ namespace PSXRacing.EditorTools
                     RaceHandoff.CalendarDay = 0; RaceHandoff.WeatherOverride = (int)Weather.Clear; TimeOfDay.Apply(hour, sun);
                     var g = Object.FindAnyObjectByType<PSXGlobals>(); if (g != null) g.Apply();
                     NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); CarLights.PushGlobals(); CityDeckLook.Push(); UptownFacades.Sync();
-                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f); Shader.SetGlobalFloat("_UptownOldArt", art); Shader.SetGlobalFloat("_PSXIdMask", light); Shader.SetGlobalFloat("_UptownStoneK", stoneK);
+                    if (mass == null) mass = Shader.GetGlobalTexture("_UptownMass"); Shader.SetGlobalFloat("_UptownRooms", rooms ? 1f : 0f); Shader.SetGlobalFloat("_UptownOldArt", art); Shader.SetGlobalFloat("_PSXIdMask", light); Shader.SetGlobalFloat("_UptownStoneK", stoneK); Shader.SetGlobalFloat("_UptownSteep", steep);
                     if (Env("RELIEF", "") != "") Shader.SetGlobalFloat("_PSXHDFrame", Env("RELIEF", "") == "1" ? 1f : 0f);   // (street5-1225's cure of the mirrored relief, where the shader has it)
                     if (mass != null) Shader.SetGlobalTexture("_UptownMass", noMirror ? Texture2D.blackTexture : mass);   // (no box in it: every pane keeps its own look)
                 }
@@ -499,7 +501,7 @@ namespace PSXRacing.EditorTools
                     only = pass[0].Split(',').Where(x => x.Length > 0).ToArray(); hours = pass[1].Split(','); Say($"pass {string.Join("@", pass)}: {state}");
                     places = only.Length == 0 ? every : only.SelectMany(Ids).Select(id => every.FirstOrDefault(x => x.id == id)).Where(x => x.id != null).ToList();   // in the order asked for
                     if (places.All(x => hours.All(h => Done(x.id, h, state)))) { Say("  all there already"); continue; }
-                    bool fresh = !state.StartsWith("old"); noMirror = state == "nomirror"; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state.StartsWith("out") ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state.StartsWith("out") ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
+                    bool fresh = !state.StartsWith("old"); noMirror = state == "nomirror"; steep = state == "uncured" ? 1f : 0f; rooms = state == "rooms"; art = state == "keep" ? 1f : state == "all" ? 2f : 0f; stoneK = state.StartsWith("stone") ? int.Parse(state.Substring(5), I) / 100f : 0f; light = state == "sun" ? 5f : state == "albedo" ? 6f : state == "normal" ? 7f : 0f; string folder = Env(state.StartsWith("out") ? "OUTTILES" : fresh ? "TILES" : "OLDTILES", ""); int all = state.StartsWith("out") ? 1 : int.Parse(Env("TILECOUNT", "1"), I); var wait = System.Diagnostics.Stopwatch.StartNew();
                     int Have() => folder.Length > 0 && Directory.Exists(folder) ? Directory.GetFiles(folder, "t*_*.bin").Length : 0;
                     while (Have() < all && wait.Elapsed.TotalMinutes < 12) System.Threading.Thread.Sleep(2000);   // (they may still be building beside this run)
                     if (Have() < all) throw new System.Exception($"{Have()} of {all} tiles in {folder}"); if (wait.Elapsed.TotalSeconds > 1) System.Threading.Thread.Sleep(3000);
@@ -581,6 +583,11 @@ namespace PSXRacing.EditorTools
                             if (TimeOfDay.At(hour).lightsOn) StreetLights.N4PrepareNow(true, false);
                             StreetLights.Push(eye, rot * Vector3.forward); CarLights.PushGlobals();
                             HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", eye, rot, log); Save(); Parts();
+                            for (int n = 1; s.id.StartsWith("roll") && n < 8; n++)
+                            {
+                                var on = eye + new Vector3(t.x, 0f, t.y) * (n * 17.88f / 60f); StreetLights.Push(on, rot * Vector3.forward);
+                                HmPcShot(cam, $"up_{s.id}_{h}_{state}f{n}_{tag}", on, rot, log);
+                            }
                             if (Priced(s.id))
                             {
                                 string cost = UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles, no trees"); System.Threading.Thread.Sleep(7000);

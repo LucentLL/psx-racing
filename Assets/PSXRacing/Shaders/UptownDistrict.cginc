@@ -17,6 +17,9 @@ static const float CLT_STONE_K = 0.40;   // how much of a pale stone base's tint
 static const float CLT_NEW[16] = {1,1,1,0,0,0,0,0,0,0,1,0,1,0,0,0};
 // the nine towers by number: the glass ones 2, 4, 5 and 7; the stone ones keep today's (6 and 8: not seen yet)
 static const float UPTOWN_NEW[10] = {0,0,1,0,1,1,0,1,0,0};
+// the upright ribs of towers 1, 3, 4, 5 and 6 as CityMeshes.UptownTrim.cs builds them: every how many bays, half width and depth (metres), the art's repeat (metres)
+static const float RIB_STEP[7] = {0,2,0,1,3,3,2}, RIB_HALF[7] = {0,0.31,0,0.11,0.40,0.11,0.22}, RIB_DEEP[7] = {0,0.64,0,0.53,0.40,0.53,0.40};
+static const float RIB_REP_M[7] = {1,15.2,1,15.2,19.2,22.8,15.2};
 float CltHash(float2 p)
 {
     float3 q = frac(float3(p.xyx)*float3(0.1031,0.11369,0.13787));
