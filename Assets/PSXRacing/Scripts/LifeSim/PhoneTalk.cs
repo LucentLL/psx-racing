@@ -62,8 +62,11 @@ namespace PSXRacing.LifeSim
         public CarAd offer;
         public YardPart part;
         public EventDef ev;
+        /// <summary>The part of the state the roads are being read from; the seller has said himself what the car does.</summary>
+        public string area = "city";
+        public bool told;
         /// <summary>The block a shift or a meet was let go of; which rack is read out (-1: what fits the car).</summary>
-        public int day, shelf = -1;
+        public int day, road = -1, shelf = -1;
         /// <summary>A narrator's line that belongs to what was just said, until the talk moves on; the reason somebody gave.</summary>
         public string note, why = "";
         public ShopCase c => ShopTalk.CaseOf(s, car);

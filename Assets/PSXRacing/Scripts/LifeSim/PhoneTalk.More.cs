@@ -115,6 +115,8 @@ namespace PSXRacing.LifeSim
             return Say(t, t.machine ? "shop.tape" : line, "boss.bye");
         }
 
+        static int NextSaturday(LifeState s) { int d = s.day + 1; while (LifeRules.WeekCol(d) != WorkSchedule.Sat) d++; return d; }
+
         static ClubDef AskableClub(LifeState s) { foreach (var c in Clubs.All) if (Clubs.CanBeAskedIn(s, c)) return c; return null; }
 
         static bool Knowing(Talk t) => ShopTalk.Knows(t.s);
@@ -140,6 +142,7 @@ namespace PSXRacing.LifeSim
         {
             t.ad = ad;
             t.visit = Viewings.Open(t.s, ad, "paper");
+            t.told = false;
             t.place = Person(SellerId);
             t.machine = false;
         }
@@ -245,15 +248,38 @@ namespace PSXRacing.LifeSim
         /// <summary>"Blue Ridge Parkway", "Beech Gap, NC 215": a road the way somebody says it.</summary>
         public static string RoadName(int track)
         {
-            var words = Blacklist.VenueName(track).Replace(" \u2014 ", ", ").Split(' ');
+            string name = Blacklist.VenueName(track).Replace(" \u2014 ", ", ");
+            bool back = track >= 0 && track < TrackCatalog.Count && TrackCatalog.At(track).Reversed;
+            if (back && name.EndsWith(" II", StringComparison.Ordinal)) name = name.Substring(0, name.Length - 3);
+            var words = name.Split(' ');
             for (int i = 0; i < words.Length; i++)
             {
                 string bare = words[i].Trim(',');
                 if (bare == "NC" || bare == "US" || bare == "II" || bare == "III" || words[i].IndexOfAny("0123456789".ToCharArray()) >= 0) continue;
                 words[i] = Title(words[i]);
             }
-            return string.Join(" ", words);
+            return string.Join(" ", words) + (back ? ", the other way" : "");
         }
+
+        /// <summary>Sixty roads are too many to read down a phone line: four parts of the state, then the road, then which way.</summary>
+        static readonly string[] RoadAreas = { "city", "mountains", "lake", "beach" };
+        static string RoadArea(int track)
+        {
+            string n = Blacklist.VenueName(track);
+            bool At(params string[] heads) { foreach (var h in heads) if (n.StartsWith(h, StringComparison.Ordinal)) return true; return false; }
+            return At("LAKE LURE", "CHIMNEY ROCK") ? "lake" : At("EMERALD", "LANGSTON", "ATLANTIC") ? "beach" :
+                   At("BLUE RIDGE", "BLOWING", "LITTLE SWITZ", "MOUNT ", "BEECH", "GILLESPIE", "NC 226") ? "mountains" : "city";
+        }
+        /// <summary>The roads of one part that may still be named, each once: the way everybody runs it, or the other way where that is what is left.</summary>
+        static List<int> RoadsIn(LifeState s, string area)
+        {
+            var l = new List<int>();
+            var all = Blacklist.RoadChoices(s);
+            foreach (int i in all)
+                if (RoadArea(i) == area && !(TrackCatalog.At(i).Reversed && all.Contains(Blacklist.TwinOf(i)))) l.Add(i);
+            return l;
+        }
+        static string NameRoad(Talk t, int road) { Blacklist.PickRoad(t.s, road); return Say(t, "rival.road.ok", "rival.live"); }
 
         /// <summary>Why the sale cannot go through, as a sentence of the page's own.</summary>
         static string WhyNoSale(LifeState s, CarAd ad, string err)
@@ -308,6 +334,7 @@ namespace PSXRacing.LifeSim
                 case "rcar": return CarWord(Blacklist.CarName(riv));
                 case "arcar": return An(CarWord(Blacklist.CarName(riv)));
                 case "rhp": { var spec = Blacklist.ResolveCar(riv); return spec != null ? spec.hp.ToString() : "enough"; }
+                case "roadpick": return RoadName(t.road);
                 case "road": return ch != null && ch.trackIndex >= 0 ? RoadName(ch.trackIndex) : "wherever you say";
                 case "deadline": return ch != null ? DaySay(s, ch.deadlineDay) : "";
                 case "leg": return ch != null ? (ch.LegNumber == 1 ? "one" : ch.LegNumber == 2 ? "two" : "three") : "one";
@@ -486,14 +513,12 @@ namespace PSXRacing.LifeSim
                     new TalkAnswer
                     {
                         // the job back now, for the Saturday nobody wants: miss that and the first strike is already there
-                        key = "boss.back.sat", live = true, when = t => t.s.day >= t.s.layoffDay + SulkDays,
+                        key = "boss.back.sat", live = true, when = t => t.s.day >= t.s.layoffDay + SulkDays, under = t => WhenSay(t.s, Duty.Ord(NextSaturday(t.s), LifeRules.AfternoonSlot)).ToUpperInvariant(),
                         go = t =>
                         {
                             t.s.callBackOffered = true;
                             WorkSchedule.AcceptCallBack(t.s);
-                            int d = t.s.day + 1;
-                            while (LifeRules.WeekCol(d) != WorkSchedule.Sat) d++;
-                            WorkSchedule.BookExtra(t.s, d);
+                            WorkSchedule.BookExtra(t.s, NextSaturday(t.s));
                             return Say(t, "boss.back.sat.ok", "boss.bye");
                         },
                     },
@@ -547,6 +572,7 @@ namespace PSXRacing.LifeSim
                             ShopTalk.Note(t.s, "truth:" + t.visit.key);
                             bool honest = SellerDie(t, 2) == 0;
                             var f = Unsaid(t);
+                            t.told = f != null && honest && string.IsNullOrEmpty(t.ad.problem);
                             if (f != null && !honest && Knowing(t)) t.note = "note.seller.pause";
                             return Say(t, !string.IsNullOrEmpty(t.ad.problem) ? "seller.wrong.ad" : f == null ? "seller.wrong.none" : honest ? "seller.wrong.honest" : "seller.wrong.lie", t.node);
                         },
@@ -554,7 +580,7 @@ namespace PSXRacing.LifeSim
                     new TalkAnswer
                     {
                         // He asks what a car like that does by now. True: the seller owns up, and the price follows it (Viewings).
-                        key = "seller.mech", tag = Mechanic, when = t => Knowing(t) && Unsaid(t) != null && !Noted(t, "mech:" + t.visit.key),
+                        key = "seller.mech", tag = Mechanic, words = t => Fill(t, PhoneTexts.Get(t.place, t.told ? "ask.seller.mech.known" : "ask.seller.mech", 0)), when = t => Knowing(t) && Unsaid(t) != null && !Noted(t, "mech:" + t.visit.key),
                         go = t =>
                         {
                             ShopTalk.Note(t.s, "mech:" + t.visit.key);
@@ -673,15 +699,50 @@ namespace PSXRacing.LifeSim
                 more = t =>
                 {
                     var l = new List<TalkAnswer>();
-                    var roads = Blacklist.RoadChoices(t.s);
-                    int fit = roads.Count > MaxAnswers ? MaxAnswers - 1 : MaxAnswers, pages = Mathf.Max(1, (roads.Count + fit - 1) / fit), first = t.page % pages * fit;
+                    foreach (var where in RoadAreas)
+                    {
+                        string area = where;
+                        int n = RoadsIn(t.s, area).Count;
+                        if (n > 0) l.Add(new TalkAnswer { key = "rival.area." + area, under = _ => n + (n == 1 ? " ROAD" : " ROADS"), go = tt => { tt.area = area; return "rival.area"; } });
+                    }
+                    return l;
+                },
+            });
+            N(new TalkNode
+            {
+                id = "rival.area", line = t => "rival.which",
+                more = t =>
+                {
+                    var l = new List<TalkAnswer>();
+                    var roads = RoadsIn(t.s, t.area);
+                    int fit = roads.Count > MaxAnswers - 1 ? MaxAnswers - 2 : MaxAnswers - 1, pages = Mathf.Max(1, (roads.Count + fit - 1) / fit), first = t.page % pages * fit;
                     for (int i = first; i < roads.Count && l.Count < fit; i++)
                     {
                         int road = roads[i];
-                        l.Add(new TalkAnswer { key = "road", words = _ => RoadName(road), go = tt => { Blacklist.PickRoad(tt.s, road); return Say(tt, "rival.road.ok", "rival.live"); } });
+                        l.Add(new TalkAnswer
+                        {
+                            key = "road", words = _ => RoadName(road),
+                            go = tt =>
+                            {
+                                if (!Blacklist.RoadChoices(tt.s).Contains(Blacklist.TwinOf(road))) return NameRoad(tt, road);
+                                tt.road = road;
+                                return "rival.way";
+                            },
+                        });
                     }
                     if (pages > 1) l.Add(new TalkAnswer { key = "rival.roads.more", under = tt => (tt.page % pages + 1) + " OF " + pages, go = tt => { tt.page++; return tt.node; } });
+                    l.Add(new TalkAnswer { key = "rival.roads.back", go = tt => "rival.roads" });
                     return l;
+                },
+            });
+            N(new TalkNode
+            {
+                id = "rival.way", line = t => "rival.way",
+                answers = new[]
+                {
+                    new TalkAnswer { key = "rival.way.on", go = t => NameRoad(t, t.road) },
+                    new TalkAnswer { key = "rival.way.back", go = t => NameRoad(t, Blacklist.TwinOf(t.road)) },
+                    new TalkAnswer { key = "rival.roads.back", go = t => "rival.roads" },
                 },
             });
             N(new TalkNode
