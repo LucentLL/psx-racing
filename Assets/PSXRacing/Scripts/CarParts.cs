@@ -388,6 +388,7 @@ namespace PSXRacing
                 cabinPanel.shadowCastingMode = ShadowCastingMode.Off;
                 cabinPanel.enabled = false;
             }
+            CrashCost.Mark("panels made");
             Solve();
             live.Add(this);
             return true;
@@ -520,9 +521,12 @@ namespace PSXRacing
             // drawn as parts (the open body has none). The stand-in has no
             // open body: its boxes sit over the intact car.
             // (on a dented car the panels take their dents first, then the body changes)
+            CrashCost.Mark("to the panels");
             var openMesh = pdef.OpenBodyFor(LampsUp);
             bool bent = BendParts();
+            CrashCost.Mark("panels bent");
             if (openMesh != null && !wearsOpen && bent) SwapBody(openMesh);
+            CrashCost.Mark("rest of the swap");
             bool shown = openMesh == null || pdef.IsOpenBody(filter.sharedMesh);
             foreach (var p in parts)
             {
@@ -536,6 +540,7 @@ namespace PSXRacing
         void SwapBody(Mesh m)
         {
             CrashBody.Swap(filter, m, pdef, !Application.isPlaying || snapping);
+            CrashCost.Mark("open body");
             wearsOpen = m != null && pdef.IsOpenBody(m);
             BodySwapped();
         }
@@ -570,7 +575,9 @@ namespace PSXRacing
             CarCovers.Dress(filter, pdef);   // (the parts def: the same covers, and it knows its open body)
             var car = filter.GetComponentInParent<CarController>();
             var ci = car != null ? car.GetComponentInChildren<CockpitInterior>(true) : null;
+            CrashCost.Mark("covers");
             if (ci != null) ci.BodyChanged();
+            CrashCost.Mark("cockpit");
         }
 
         void Dispose()

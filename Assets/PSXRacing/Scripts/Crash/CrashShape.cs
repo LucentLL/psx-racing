@@ -293,7 +293,7 @@ namespace PSXRacing
                 }
                 if (t == null)
                 {
-                    if (jj < 0.05f * m) return;            // a brush
+                    if (jj < 0.05f * m && !Grazes(c)) return;            // a brush
                     Vector3 n0 = Normal(c);
                     if (n0 == Vector3.zero) return;
                     var f0 = book.BookFrame(out Vector3 c0);
@@ -308,11 +308,13 @@ namespace PSXRacing
                 }
                 t.j = t.j * Mathf.Exp(-(now - t.t) / Memory) + jj;
                 t.t = now;
-                if (jj < 0.02f * m) return;
+                bool only = jj < 0.02f * m;
+                if (only && (t.over || !Grazes(c))) return;
                 Vector3 n = Normal(c);
                 if (n == Vector3.zero) return;
                 t.n = n;
                 Rub(t, c, jj, m, now, book);
+                if (only) return;
                 if (t.j < DentRules.SqueezeFrom * m) return;
                 Touch o = null;
                 foreach (var x in touches)
@@ -323,6 +325,21 @@ namespace PSXRacing
                 t.k = Read(c, frame, centre, frame.InverseTransformDirection(t.n), t.narrow);
                 if (o == null || !o.k.on) return;
                 Squeeze(t, o, now, book, frame);
+            }
+
+            /// <summary>
+            /// Side by side at speed and skin on skin, though nothing pushes (12-25, measured: 17 steps in a row with a push of
+            /// 0.000 at 15.8 m/s, the wheels had taken it all): that scrapes too. The road under a car is no such thing.
+            /// </summary>
+            public static bool Grazes(Collision c)
+            {
+                if (c.relativeVelocity.sqrMagnitude < DentRules.GrazeSlip * DentRules.GrazeSlip) return false;
+                for (int i = 0; i < c.contactCount; i++)
+                {
+                    var p = c.GetContact(i);
+                    if (p.separation < 0.012f && Mathf.Abs(p.normal.y) < 0.5f) return true;
+                }
+                return false;
             }
 
             static Vector3 Normal(Collision c)

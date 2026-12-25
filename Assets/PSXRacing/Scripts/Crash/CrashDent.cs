@@ -62,7 +62,7 @@ namespace PSXRacing
             f.fold = Mathf.Clamp01((k.depth - 0.015f) / 0.10f) * (k.kind == 1 ? 0.85f : 1f);
             f.foldM = k.kind == 1 ? 2.1f * FoldM : FoldM;      // a squeezed roof bows in one or two long humps, not in scallops
             // (pressed, not dragged: it scuffs less than a scrape does, and the deeper the more)
-            f.wear = Mathf.Clamp(k.depth / 0.30f + 0.22f, 0f, 0.72f);
+            f.wear = Mathf.Clamp(k.depth / 0.40f + 0.18f, 0f, 0.58f);
             if (k.kind == 2) { f.groove = true; f.fold = 0f; f.fa = 0.22f; f.fb = 0.10f; }
             // A LID STRUCK ON ITS EDGE STANDS UP IN THE MIDDLE: bonnet (1.2 m) and boot (0.75 m) are held at their far edge,
             // so the length the nose lost becomes one ridge across them - an old crash photograph's roof shape
