@@ -33,6 +33,7 @@
 
 #include "PSXGlassBreak.cginc"
 
+float4 _PSXGlsO0, _PSXGlsO1, _PSXGlsO2;    // what earlier hits left on the windscreen (GlsOld)
 float4 _PSXGlsS, _PSXGlsW, _PSXGlsX, _PSXGlsL, _PSXGlsT, _PSXGlsF;   // (_PSXWheelRash, _PSXDmgSides: PSXCarDamage.cginc)
 // DAMAGE ROUND 3 (DamageCabin.cs, DamageGlass.cs; owner 11-17: "If shown, the cockpit model should be used"):
 //   _PSXGlsDark  global, 1 = a hole shows a DARK cabin here (the lining, the floor, the far glass; no seat
@@ -43,7 +44,7 @@ float _PSXGlsDark;
 float _PSXGlsThin;
 // DAMAGE-1224 (DamageGlass.ByTouch, LAB "crashbody"): 1 = thin, uneven lines that show where the light catches them, and
 // a windscreen state of 0.5 = cracked from its EDGE: one or two long cracks out of a corner, no star, nothing struck it
-float _PSXGlsEdge;
+// _PSXGlsEdge: PSXCarDamage.cginc
 
 // The same, repeating every per cells along x (round a wheel: no seam where the angle wraps).
 float GlsN2P(float2 p, float per)
@@ -82,6 +83,21 @@ float GlsCut(float d, float w, float px)
     w *= 0.4;
     float hw = max(w, px) * 0.5;
     return (1.0 - smoothstep(hw * 0.5, hw + px * 0.6, abs(d))) * clamp(w / max(px, 1e-5), 0.22, 1.0);
+}
+
+// A BROKEN LENS (DAMAGE-1224): one or two pieces of it are gone and the dark housing shows, the rest stands there in its own
+// color, bright along the broken edge, with a few fine cracks (a net of grey lines all over it was a giraffe's coat).
+float3 GlsLens(float3 lensC, float2 q, float seed, float front, float px, float much, out float gone)
+{
+    float2 lc = GlsCells(q * 24.0 + seed * 3.0);
+    float v = GlsN2(q * 8.5 + float2(seed * 13.0, seed * 7.0)) + (lc.y - 0.5) * (front > 0.5 ? 0.62 : 0.34);      // (clear glass breaks in angular pieces)
+    float w = max(0.006, px * 6.0);
+    gone = 1.0 - smoothstep(-w, w, v - much);
+    float rim = saturate(1.0 - abs(v - much) / 0.030) * (1.0 - gone) * saturate(0.004 / max(px, 1e-5));
+    float crack = GlsCut(lc.x / 48.0, 0.0022, px) * step(0.45, lc.y);
+    float3 c = lensC * (1.0 - 0.45 * crack) + rim * (lensC * 0.9 + 0.10);
+    float3 housing = front > 0.5 ? 0.018 + 0.05 * GlsN2(q * 26.0) : 0.05 + lensC * 0.10;
+    return lerp(c, housing, gone);
 }
 
 // CRACKED FROM ITS EDGE: q from the pane's corner, to = which way the middle lies, dn = 1 from an upper corner. One long
@@ -177,6 +193,35 @@ float GlsRoofCracks(float2 q, float to, float seed, float px)
     return m;
 }
 
+// A STAR: the chip, and with crack its two cracks, a long one along to and a short one up.
+float GlsStar(float2 q, float to, bool crack, float seed, float px)
+{
+    float mk = GlsChip(q, seed, px);
+    if (crack)
+    {
+        float h = GlsH1(seed * 77.0 + 3.0);
+        mk = max(mk, GlsRunner(q, normalize(float2(to, 0.28 + 0.4 * h)), 0.55 + 0.35 * h, seed, px));
+        mk = max(mk, GlsRunner(q, normalize(float2(-to * 0.5, 0.9)), 0.14 + 0.12 * h, seed + 0.5, px));
+    }
+    return mk;
+}
+
+// A CRACK NEVER HEALS (DAMAGE-1224): a mark of an earlier hit, o as _PSXGlsW with w times 1 a chip, 2 a crack, 3 a crack
+// from the pane's edge (0 none); m the point (car frame, m from the box centre).
+float GlsOld(float4 o, float3 m, float kRake, float px)
+{
+    float kind = abs(o.w), to = o.w < 0.0 ? -1.0 : 1.0;
+    float mk = 0.0;
+    UNITY_BRANCH
+    if (kind > 0.5)
+    {
+        float2 q = float2(m.x - o.x, (m.y - o.y) * kRake);
+        if (kind > 2.5) mk = GlsEdgeCracks(q, to, step(_PSXGlsF.x + 0.15, o.y), o.z, px);
+        else mk = GlsStar(q, to, kind > 1.5, o.z, px);
+    }
+    return mk;
+}
+
 void GlsBox(float3 o, float3 d, float3 inv, float3 c, float3 h, float shade, inout float tBest, inout float3 col)
 {
     float3 t0 = (c - h - o) * inv, t1 = (c + h - o) * inv;
@@ -257,18 +302,29 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
         if (dead > 0.0)
         {
             float4 lm = tex2Dgrad(_LightMask, uv, uvx, uvy);
-            float lens = saturate(max(max(lm.r, lm.g), max(lm.b, lm.a)) * 2.5);
+            float lens = saturate(max(max(lm.r, lm.g), max(lm.b, lm.a)) * 2.5), much = 0.56;
+            if (psxDentLens > 0.02) { lens = 1.0; much = lerp(0.40, 0.76, psxDentLens); }
             if (lens > 0.02)
             {
                 float2 lq = float2(m.x, m.y);
                 float lpx = max(length(float2(dot(dbx, _PSXDmgR.xyz), dot(dbx, _PSXDmgU.xyz))),
                                 length(float2(dot(dby, _PSXDmgR.xyz), dot(dby, _PSXDmgU.xyz))));
+                UNITY_BRANCH
+                if (_PSXGlsEdge > 0.5)
+                {
+                    float out1;
+                    albedo = lerp(albedo, GlsLens(albedo, lq, _PSXDmgB.w + (m.x < 0.0 ? 0.37 : 0.0), step(0.0, m.z), lpx, much, out1), lens);
+                    flat = lens * lerp(0.25, 1.0, out1);
+                }
+                else
+                {
                 float2 lc = GlsCells(lq * 36.0 + _PSXDmgB.w * 3.0);
                 float gone = step(lc.y, 0.42);
                 float3 shard = lerp(albedo * 1.6 + 0.04, float3(0.03, 0.03, 0.035), gone);
                 shard = lerp(shard, float3(0.70, 0.72, 0.74), GlsLine(lc.x / 72.0, 0.002, lpx) * 0.8);
                 albedo = lerp(albedo, shard, lens);
                 flat = lens * lerp(0.35, 1.0, gone);
+                }
             }
         }
     }
@@ -350,7 +406,7 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
         const float R = _PSXGlsEdge > 0.5 && state > 0.84 ? 0.34 : 0.24;
         float2 cell = float2(0, 0);
         float h = GlsH1(imp.z * 77.0 + 3.0);
-        float2 dir1 = normalize(float2(imp.w, 0.28 + 0.4 * h)), dir2 = normalize(float2(-imp.w * 0.5, 0.9));
+        float2 dir1 = normalize(float2(imp.w, 0.28 + 0.4 * h));
         float mk;
         if (_PSXGlsEdge > 0.5 && state > 0.45 && state < 0.55)
             mk = GlsEdgeCracks(q, imp.w, step(_PSXGlsF.x + 0.15, imp.y), imp.z, px);
@@ -369,17 +425,11 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
             mk = max(mk, 0.22 * inW * (1.0 - smoothstep(0.0, R, r)));           // the haze of fine breaks near it
         }
         else
-        {
-            mk = GlsChip(q, imp.z, px);
-            if (state > 0.5)
-            {
-                mk = max(mk, GlsRunner(q, dir1, 0.55 + 0.35 * h, imp.z, px));
-                mk = max(mk, GlsRunner(q, dir2, 0.14 + 0.12 * h, imp.z + 0.5, px));
-            }
-        }
+            mk = GlsStar(q, imp.w, state > 0.5, imp.z, px);
         mk *= inPane;
         if (_PSXGlsEdge > 0.5)
         {
+            mk = max(mk, max(GlsOld(_PSXGlsO0, m, kRake, px), max(GlsOld(_PSXGlsO1, m, kRake, px), GlsOld(_PSXGlsO2, m, kRake, px))) * inPane);
             // each stretch of a crack stands its own way: most of it is a faint grey line, some of it catches the sun
             float2 fc = float2(GlsN2(q * 8.0 + imp.z * 11.0), GlsN2(q.yx * 8.0 + imp.z * 23.0)) * 2.0 - 1.0;
             float3 fN = normalize(N + mul((float3x3)unity_ObjectToWorld, (a1 * fc.x + a2 * fc.y) * 1.3 / axisL));
@@ -398,11 +448,18 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
     {
         // what still hangs in the frame: jagged, more of it low in the channel
         // (tempered glass falls out whole: a rim of crumbs, a little more in the channel - row "crashbody", 12-25)
-        float2 left = _PSXGlsEdge > 0.5 ? float2(0.026, 0.020) : float2(0.085, 0.035);
+        // (12-25: from behind the car the rim was a row of white clouds along the roof: thinner, uneven, broken off in corners)
+        float2 left = _PSXGlsEdge > 0.5 ? float2(0.0, 0.009) : float2(0.085, 0.035);
         float teeth = lerp(0.012, 0.005, saturate(_PSXGlsEdge)) + left.x * pow(max(GlsN2(q * 13.0 + imp.z * 9.0), 1e-4), 1.6)
                     + left.y * (1.0 - smoothstep(0.0, 0.12, m.y - _PSXGlsF.x + 0.05));
+        if (_PSXGlsEdge > 0.5)
+        {
+            // (tempered glass keeps no teeth: a few millimetres of crumbs in the seal, uneven, half of the frame clean; the
+            // pointed ones of this morning stood across the opening as white hairs)
+            teeth = 0.013 * saturate(GlsN2(q * 9.0 + imp.z * 17.0) * 2.0 - 0.75) * (0.6 + 0.8 * GlsN2(q * 70.0 + imp.z * 31.0)) + left.y * (1.0 - smoothstep(0.0, 0.12, m.y - _PSXGlsF.x + 0.05));
+        }
         float rem = 1.0 - smoothstep(teeth, teeth + max(px, 0.003), dEst);
-        cz = lerp(cz, float3(0.95, 0.99, 0.98), rem * (1.0 - smoothstep(0.0, 0.008, teeth - dEst)));   // the broken edge
+        cz = lerp(cz, float3(0.95, 0.99, 0.98), rem * (1.0 - smoothstep(0.0, 0.008, teeth - dEst)) * (_PSXGlsEdge > 0.5 ? 0.25 : 1.0));   // the broken edge
         float3 vB = mul((float3x3)unity_WorldToObject, wview) * axisL;
         float3 d = normalize(float3(dot(vB, _PSXDmgR.xyz), dot(vB, _PSXDmgU.xyz), dot(vB, _PSXDmgF.xyz)));
         float3 cab = GlsCabin(m, d);

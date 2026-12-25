@@ -77,6 +77,7 @@ namespace PSXRacing.City
                     segs.Add(new PanSeg { a = Vector3.Lerp(g.a, g.b, ta), b = Vector3.Lerp(g.a, g.b, tb), ca = (from > 0 || g.ca) && !(from > 0 && No(Vector3.Lerp(g.a, g.b, ta))), cb = (q < k || g.cb) && !(q < k && No(Vector3.Lerp(g.a, g.b, tb))) }); from = -1;
                 }
             }
+            if (PanTell != null) foreach (var g in segs) PanTell($"seg {(g.corner ? "corner" : "street")}{(g.own ? " own" : "")} {g.a.x + tileOrigin.x:0.0},{g.a.z + tileOrigin.z:0.0} -> {g.b.x + tileOrigin.x:0.0},{g.b.z + tileOrigin.z:0.0} goes on {(g.ca ? 1 : 0)}{(g.cb ? 1 : 0)}");
             // 2. chained: end on start, then across the short gaps beside an inlet, a corner's first metre or a turned section
             int N = segs.Count; var next = new int[N]; var prev = new int[N]; for (int i = 0; i < N; i++) next[i] = prev[i] = -1; var at = new Dictionary<long, List<int>>(); long Key(float x, float z) => LKey(Mathf.FloorToInt(x / 2f), Mathf.FloorToInt(z / 2f));
             for (int i = 0; i < N; i++) { long k = Key(segs[i].a.x, segs[i].a.z); if (!at.TryGetValue(k, out var l)) at[k] = l = new List<int>(4); l.Add(i); }

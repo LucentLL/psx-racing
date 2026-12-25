@@ -9,10 +9,12 @@ with the game's own physics constants:
               (CarController.DeriveDrag), drivetrain 0.88, 0.18 s a shift
   cornering   AIGrip.CornerSpeed: road grip 1.25 x the weaker axle's tyre x the tyre stage, the measured lateral
               calibration, downforce, the yaw-rate ceiling (x1.8 on a free line: nobody comes the other way), the bank left out
+  the line    the least-curved one inside the road's width (race_line), as a person drives an empty road
   braking     AIGrip.BrakeDecel with the brake and tyre stages, the friction circle, the grade
   crests      AIDriver's 0.6 g rule
-A driver uses a share of those limits (SHARES). A deck run has no path outside the running game: its time is the
-distance over the speed measured in the game (DECK_MPS, from the time trials of 2026-10-06).
+A driver uses a share of those limits (SHARES). A parking deck's run is solved from the map: its course comes from
+tools/deck_courses.json (DeckCourseDump.cs writes it, without Unity), and how tight a deck is driven from the laps
+measured in the game (DECK_GAIN).
 
   python -I tools/bake_track_pars.py            writes Assets/PSXRacing/Scripts/LifeSim/TrackPars.cs
   python -I tools/bake_track_pars.py --table    prints the table only
@@ -23,6 +25,7 @@ lengths baked here with the catalog's.
 """
 import json, math, os, re, sys
 
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")     # small matrices: one thread is many times quicker on a busy machine
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,9 +36,14 @@ G = 9.81
 
 # ---------------------------------------------------------------- the classes and the names
 # pounds per horsepower AS BUILT (Upgrades.EffectiveKg / EffectiveHp): TrackRecords.ClassOf
-STREET, SPORT, OPEN = 0, 1, 2
-CLASS_NAMES = ("STREET", "SPORT", "OPEN")
-LB_HP_SPORT, LB_HP_STREET = 9.0, 13.0      # under 9 = OPEN, 9 up to 13 = SPORT, 13 and over = STREET
+STREET, SPORT, OPEN, SUPER = 0, 1, 2, 3      # the numbers are in the save (TrackRecords): a new class goes on the end
+CLASS_NAMES = ("STREET", "SPORT", "OPEN", "SUPER")
+LB_HP_SUPER, LB_HP_SPORT, LB_HP_STREET = 6.0, 9.0, 13.0      # under 6 = OPEN, 6 up to 9 = SUPER, 9 up to 13 = SPORT, 13 and over = STREET
+
+
+def class_of(lbhp):
+    return OPEN if lbhp < LB_HP_SUPER else SUPER if lbhp < LB_HP_SPORT else SPORT if lbhp < LB_HP_STREET else STREET
+
 
 # alias, class, car id, stages (power, weight, brakes, suspension, tyres), the driver's skill (Blacklist's scale)
 RIVALS = [
@@ -47,22 +55,35 @@ RIVALS = [
     ("KAZE",     SPORT,  "mazda_rx_7_infini_iii__fc__j___90",         (1, 0, 3, 3, 3), 0.96),
     ("WRENCH",   SPORT,  "subaru_impreza_premium_sport_coupe_22b_sti_version__gc___98", (0, 1, 2, 3, 3), 0.98),
     ("DUCHESS",  SPORT,  "honda_s2000__99",                           (1, 1, 3, 3, 3), 1.00),
-    ("BIG SAL",  OPEN,   "plymouth_cuda_440_six_pack__71",            (3, 2, 4, 4, 4), 0.97),
-    ("PREACHER", OPEN,   "toyota_supra_rz__97",                       (2, 1, 3, 3, 3), 1.01),
-    ("GHOST",    OPEN,   "nismo_skyline_gt_r_r_tune__r34___99",       (0, 0, 3, 3, 3), 1.03),
-    ("CALLAHAN", OPEN,   "ruf_ctr2__96",                              (0, 0, 2, 2, 2), 1.05),
+    ("BIG SAL",  SUPER,  "plymouth_cuda_440_six_pack__71",            (3, 2, 4, 4, 4), 0.97),
+    ("REMY",     SUPER,  "lotus_esprit_v8_gt__98",                    (1, 1, 3, 3, 3), 0.98),
+    ("PREACHER", SUPER,  "toyota_supra_rz__97",                       (2, 1, 3, 3, 3), 1.01),
+    ("GHOST",    SUPER,  "nismo_skyline_gt_r_r_tune__r34___99",       (0, 0, 3, 3, 3), 1.03),
+    ("HOLLIS",   OPEN,   "shelby_cobra_427__67",                      (2, 2, 4, 4, 4), 1.00),
+    ("TALLY",    OPEN,   "mazda_rx_7_type_rz__fd__j___95",            (4, 3, 4, 4, 4), 1.02),
+    ("VESPER",   OPEN,   "nismo_400r__96",                            (4, 3, 4, 4, 4), 1.03),
+    ("CALLAHAN", OPEN,   "ruf_ctr2__96",                              (2, 1, 3, 3, 3), 1.05),
 ]
 
 # A skill of 0.90 .. 1.05 -> the share of the car's limit its driver uses, in the bends and on the brakes. The AI plans
 # on 0.88-1.00 / 0.82-0.96 and the logs show it getting there; a posted time is a PERSON's good clean run, a step under
 # that, so that a good player in an equal car has something left to find.
-SHARES = dict(lat=(0.76, 0.84), brake=(0.68, 0.80), gas=0.98, react=0.25)
+# (12-25: lat 0.76-0.84 / brake 0.68-0.80 on the middle of the road before. The owner's own first solo runs of 12-24, Mount
+# Mitchell 182.6 s with a hit in it (by the odometer the stock '95 GT-R N1) and the uptown loop in 173.4 s (a Silvia built up
+# on the way), were 5 to 10 % under what that called a good driver. On the racing line, with the whole downforce, lat 0.95 /
+# brake 0.92 gives 185 and 170: he drives like that. Two runs are not many: the game logs every one now, "[SoloRun]".)
+SHARES = dict(lat=(0.86, 0.94), brake=(0.82, 0.90), gas=0.98, react=0.25, launch=0.7)
 SKILL_TOP_MPS = 68.0       # AIDriver.SkillTopSpeedMps: nobody holds more than this x skill on a public road
 # What the logs say the model leaves out (the best clean car of the exe's field traces against this model, 120 s each):
 # six mountain stages 0.97-0.99 of it, the Charlotte circuit C7 0.95 (crowns, crests, the kinks between two streets).
 STAGE_FACTOR, CITY_FACTOR = 1.02, 1.05
 
-DECK_MPS = 9.6     # line to flag over the time, solo: 7 levels Tryon 1778 m in 202.7 s, Uptown 2483 m in 247 s
+# A deck's lane is 3 m between columns, walls and ramps nobody sees round. The game's own drivers take it as if every
+# bend were 2.5 x as tight (DeckRun.CurvGain); with that number and a careful driver (lat 0.80, brake 0.74) this model gave
+# the five laps they were timed on (deck-lap check, 2026-12-25: 232.2 s over 2430 m, 192.8 / 1718, 252.6 / 2076,
+# 166.2 / 1561, 101.2 / 1092) within 0, 1, 2, 2 and 6 %. A person who knows the deck is quicker: with 2.25 and SHARES the
+# rivals are 8 to 13 % over the speed of those laps. No person's time on a deck is known yet.
+DECK_GAIN = 2.25
 
 # ---------------------------------------------------------------- the car
 POWER_FRAC = (0, 0.45, 0.70, 0.88, 1.0)
@@ -141,6 +162,7 @@ class Car:
         self.mu = 1.25 * min(gf * lm(wf), gr * lm(1 - wf)) * grip * driver_grip
         self.aero = AERO / self.vmax ** 2
         self.brakeG = min(0.9 * (1 + 0.45 * BRAKE_FRAC[b]), 1.05 * grip) if not built else 0.9 * 1.45
+        self.drv = spec["drv"]
         self.driven = {"FF": wf, "4WD": 1.0}.get(spec["drv"], 1 - wf + 0.10)   # the squat puts load on driven rears
         if spec["drv"] == "FF":
             self.driven = wf - 0.05
@@ -152,6 +174,7 @@ class Car:
 
 
 THRUST, TRACTION = 0.92, 0.75      # fitted to the standing quarter miles tools/drag-play-check.ps1 measured (15.42 s @ 95, 14.12 s @ 106; this: 15.31 @ 94, 14.16 @ 106)
+AERO_CAP = 45.0  # the downforce a driver counts on in a bend is that of 100 mph (the game's own drivers stop at 60: AIDriver.PlanAeroCap)
 AERO = 0.70      # CarController.DefaultDownforceWeightFraction: 70 % of the weight at the top speed
 
 
@@ -166,11 +189,24 @@ def corner_speed(car, k, kyaw, lat):
     mu = car.mu * lat * G
     v = 20.0
     for _ in range(4):
-        va = min(v, 27.0)
+        va = min(v, AERO_CAP)
         v = math.sqrt(mu * lat_cal(v) * (1 + car.aero * va * va) / k)
     if kyaw > 1e-5:
         v = min(v, 0.92 * lat * 1.8 / kyaw)
     return max(v, 4.5)
+
+
+def launch_gain(car):
+    """The grid is live before GO (LaunchGrid, 12-24): what leaving at the right revs is worth against the clutch's own
+    start the model below was fitted to, seconds (tools/launch-play-check.ps1: Civic 0.03, Miata 0.08, RX-7 0.25,
+    Charger 0.27, Impreza 0.42, Cizeta 0.13)."""
+    if car.drv == "4WD":
+        return 0.42
+    if car.drv == "FF":
+        return 0.04
+    if car.drv != "FR":
+        return 0.13
+    return min(0.27, max(0.04, 0.08 + (car.hp / car.kg * 1000 - 119) * 0.0021))
 
 
 def simulate(car, trk, skill, shares=None, cap=True):
@@ -186,7 +222,7 @@ def simulate(car, trk, skill, shares=None, cap=True):
     vc = np.minimum(vc, min(car.vmax, SKILL_TOP_MPS * skill) if cap else car.vmax)
 
     def circle(v, i):
-        used = v * v * k[i] / (car.mu * lat_cal(v) * (1 + car.aero * min(v, 27) ** 2) * G)
+        used = v * v * k[i] / (car.mu * lat_cal(v) * (1 + car.aero * min(v, AERO_CAP) ** 2) * G)
         return math.sqrt(max(0.0, 1 - min(1.0, used) ** 2))
 
     v = vc.copy()
@@ -199,7 +235,7 @@ def simulate(car, trk, skill, shares=None, cap=True):
     out[0] = 0.0
     vv = 0.5
     times = np.zeros(n)
-    t = sh["react"]
+    t = sh["react"] - sh.get("launch", 0.7) * launch_gain(car)
     times[0] = t
     gear = 0
     for i in range(n - 1):                  # the engine, from the line on
@@ -221,7 +257,8 @@ def simulate(car, trk, skill, shares=None, cap=True):
 
 # ---------------------------------------------------------------- the road
 class Track:
-    def __init__(self, tid, xyz, start, finish, laps=1, loop=False, reverse=False, has_y=True, sigma=6.0):
+    def __init__(self, tid, xyz, start, finish, laps=1, loop=False, reverse=False, has_y=True, sigma=6.0, ds=4.0, room=0.0):
+        """room: metres either side of the middle a car's own middle may use (0: it stays on it)"""
         self.id, self.laps, self.city = tid, laps, not has_y
         p = np.asarray(xyz, float).reshape(-1, 3)
         if reverse:
@@ -235,7 +272,6 @@ class Track:
         total = s[-1]
         if loop:
             p = np.vstack([p, p[:1]])
-        ds = 4.0
         if loop:
             run = (finish - start) % total
             if run < 1.0:
@@ -251,6 +287,9 @@ class Track:
         at = at % total if loop else np.clip(at, 0, total)
         q = np.stack([np.interp(at, s, p[:, c]) for c in range(3)], 1)
         q = smooth(q, sigma / self.ds)
+        if room > 0:
+            q = race_line(q, room, self.ds)
+            self.ds *= arc(q[pad:-pad], False)[-1] / length      # (the length stays the road's: the catalog's)
         d1 = np.gradient(q, axis=0)
         head = np.unwrap(np.arctan2(d1[:, 0], d1[:, 2]))
         seg = np.hypot(d1[:, 0], d1[:, 2])
@@ -271,6 +310,56 @@ def arc(p, loop):
     return np.concatenate([[0], np.cumsum(d)])
 
 
+def race_line(q, room, step):
+    """The least-curved line within room of the middle: least sum of (k + k2 e + e'')^2 with |e| <= room, e metres to the
+    right (ADMM on every second point)."""
+    full = q
+    moving = np.hypot(np.diff(q[:, 0]), np.diff(q[:, 2])) > 0.3 * step       # a road with ends stands still in the padding
+    a, b = int(np.argmax(moving)), len(moving) - int(np.argmax(moving[::-1]))
+    q = full[a:b + 1]
+    p, h = q[::2], step * 2
+    d = np.gradient(p[:, [0, 2]], axis=0)
+    k = np.gradient(np.unwrap(np.arctan2(d[:, 0], d[:, 1]))) / np.hypot(d[:, 0], d[:, 1])
+    n = len(p)
+    D, i = np.zeros((n - 2, n)), np.arange(n - 2)
+    D[i, i] = D[i, i + 2] = 1 / h ** 2
+    D[i, i + 1] = -2 / h ** 2 + k[1:-1] ** 2
+    H, g = D.T @ D, D.T @ k[1:-1]
+    rho = np.trace(H) / n * 0.02
+    M = np.linalg.inv(H + (rho + 1e-9) * np.eye(n))
+    z, u = np.zeros(n), np.zeros(n)
+    for _ in range(400):
+        x = 1.6 * (M @ (rho * (z - u) - g)) - 0.6 * z
+        z = np.clip(x + u, -room, room)
+        u += x - z
+    e = smooth(np.interp(np.arange(len(q)), np.arange(n) * 2, z)[:, None], 1.0)[:, 0]
+    d = np.gradient(q[:, [0, 2]], axis=0)
+    d /= np.hypot(d[:, 0], d[:, 1])[:, None]
+    r = q.copy()
+    r[:, 0] += e * d[:, 1]
+    r[:, 2] -= e * d[:, 0]
+    out = full.copy()
+    out[a:b + 1] = r
+    out[:a], out[b + 1:] = r[0], r[-1]
+    return out
+
+
+def room_of(width, two_way_street=False):
+    """What a road this wide leaves a car either side of the middle: half of it, less half a car and a foot. On a city
+    street with two directions half of the street, for its medians and parked rows."""
+    return min(4.5, max(0.0, width / (4 if two_way_street else 2) - 1.15))
+
+
+def catalog_widths():
+    """TrackCatalog's roadWidth of the stages, metres."""
+    src = open(os.path.join(ROOT, "Scripts", "TrackCatalog.cs"), encoding="utf-8").read()
+    out = {}
+    for m in re.finditer(r'\bid = "(\w+)",(.*?)roadWidth = ([\d.]+)f', src, re.S):
+        if not re.search(r'\bid = "', m.group(2)):
+            out.setdefault(m.group(1), float(m.group(3)))
+    return out
+
+
 def smooth(a, sig):
     r = int(max(1, math.ceil(sig * 3)))
     w = np.exp(-0.5 * (np.arange(-r, r + 1) / sig) ** 2)
@@ -281,7 +370,7 @@ def smooth(a, sig):
 
 def tracks():
     """Every career race venue with a road to simulate, in the catalog's words (TrackCatalog.cs). (id, Track)."""
-    out = []
+    out, wide = [], catalog_widths()
 
     def stage(name):
         d = json.load(open(os.path.join(RES, name + ".json"), encoding="utf-8"))
@@ -292,26 +381,29 @@ def tracks():
                         ("BlowingRock", "brock_stage", 1), ("LittleSwitzerland", "swiss_stage", 1), ("SwissNC226A", "swa_stage", 1),
                         ("GillespieGap", "gap_stage", 1), ("ChimneyRock", "chimney_stage", 1), ("LakeLure", "lure_stage", 1)):
         xyz, a, b, loop = stage(f)
-        out.append(Track(tid, xyz, a, b, loop=loop))
+        room = room_of(wide[tid])
+        out.append(Track(tid, xyz, a, b, loop=loop, room=room))
         if rev:
             # the twin starts at the forward finish and ends at the forward start
-            out.append(Track(tid + "Rev", xyz, b if not loop else a, a, loop=loop, reverse=True))
+            out.append(Track(tid + "Rev", xyz, b if not loop else a, a, loop=loop, reverse=True, room=room))
     for tid, f, a, b, loop in (("BlowingRockSprint", "brock_stage", 0.0, 6328.0, True), ("SwissNC226AUpper", "swa_stage", 33.0, 3688.0, False),
                                ("SwissNC226AMiddle", "swa_stage", 3688.0, 7832.0, False), ("SwissNC226ALower", "swa_stage", 7832.0, 11721.0, False),
                                ("LakeLureShore", "lure_stage", 54.0, 6200.0, False), ("LakeLureGorge", "lure_stage", 6200.0, 11670.0, False)):
         xyz = stage(f)[0]
-        out.append(Track(tid, xyz, a, b, loop=loop))
-        out.append(Track(tid + "Rev", xyz, b, a, loop=loop, reverse=True))
+        room = room_of(wide[[w for w in wide if tid.startswith(w)][0]])
+        out.append(Track(tid, xyz, a, b, loop=loop, room=room))
+        out.append(Track(tid + "Rev", xyz, b, a, loop=loop, reverse=True, room=room))
 
     def route(r, tid, laps=1, rev=False):
         p = np.asarray(r["pts"], float).reshape(-1, 2)
         xyz = np.stack([p[:, 0], np.zeros(len(p)), p[:, 1]], 1)
         loop = bool(r.get("loop"))
         a, b = r["startM"], r["finishM"]
+        room = room_of(r["roadWidth"], not r.get("oneway"))
         # a route's points are 20 m apart: a street corner is a kink in them, the car's line round it is not
         if rev:
-            return Track(tid, xyz, b, a, loop=loop, reverse=True, has_y=False, sigma=8.0)
-        return Track(tid, xyz, a % r["lengthM"] if loop else a, a % r["lengthM"] if loop else b, laps=laps, loop=loop, has_y=False, sigma=8.0)
+            return Track(tid, xyz, b, a, loop=loop, reverse=True, has_y=False, sigma=8.0, room=room)
+        return Track(tid, xyz, a % r["lengthM"] if loop else a, a % r["lengthM"] if loop else b, laps=laps, loop=loop, has_y=False, sigma=8.0, room=room)
 
     rj = {r["id"]: r for r in json.load(open(os.path.join(RES, "charlotte_routes.json"), encoding="utf-8"))["routes"]}
     out.append(route(rj["uptown"], "UptownLoop"))
@@ -327,37 +419,43 @@ def tracks():
     return out
 
 
-def decks():
+def decks(gain=DECK_GAIN):
+    """The parking deck runs, line to flag (id, Track)."""
     src = open(os.path.join(ROOT, "Scripts", "TrackCatalog.cs"), encoding="utf-8").read()
-    return [(m.group(1), float(m.group(2))) for m in re.finditer(r'new DeckRunData \{ id = "(\w+)".*?runM = ([\d.]+)f', src, re.S)]
+    listed = {m.group(1): float(m.group(2)) for m in re.finditer(r'new DeckRunData \{ id = "(\w+)".*?runM = ([\d.]+)f', src, re.S)}
+    out = []
+    for r in json.load(open(os.path.join(HERE, "deck_courses.json"), encoding="utf-8"))["runs"]:
+        p = np.asarray(r["xyz"], float).reshape(-1, 3)
+        t = Track(r["id"], p, 0.0, float(arc(p, False)[-1]), sigma=2.5, ds=1.25)
+        t.k, t.kyaw = t.k * gain, t.kyaw * gain
+        out.append(t)
+    have = {t.id: t.length for t in out}
+    for tid, m in listed.items():
+        if tid not in have or abs(have[tid] / m - 1) > 0.02:
+            sys.exit("deck_courses.json: %s is %s m, the catalog says %.0f: run DeckCourseDump again" % (tid, "%.0f" % have[tid] if tid in have else "no", m))
+    return [t for t in out if t.id in listed]
 
 
 # ---------------------------------------------------------------- the table
 def bake():
-    """Rows (id, metres, turning degrees, [seconds per rival], [3 classes x 3 split shares])."""
+    """Rows (id, metres, turning degrees, [seconds per rival], [per class: 3 split shares])."""
     load_shapes()
     cars = load_cars()
     drivers = [(r, Car(cars[r[2]], r[3])) for r in RIVALS]
     for r, c in drivers:
-        cls = OPEN if c.lbhp < LB_HP_SPORT else SPORT if c.lbhp < LB_HP_STREET else STREET
+        cls = class_of(c.lbhp)
         if cls != r[1]:
             sys.exit("%s: %.2f lb/hp is %s, not %s" % (r[0], c.lbhp, CLASS_NAMES[cls], CLASS_NAMES[r[1]]))
-    rows, tight = [], None
-    for t in tracks():
+    rows = []
+    for t in tracks() + decks():
         f = CITY_FACTOR if t.city else STAGE_FACTOR
         secs, marks = [], []
         for r, c in drivers:
-            tm = simulate(c, t, r[4])
+            tm = simulate(c, t, r[4], cap=False)     # the road is closed and he is alone: no public-road cap on his top speed
             secs.append(float(tm[-1]) * f)
             marks.append([float(tm[int(round((len(tm) - 1) * q))] / tm[-1]) for q in (0.25, 0.5, 0.75)])
-        splits = [marks[min((i for i in range(len(RIVALS)) if RIVALS[i][1] == k), key=lambda i: secs[i])] for k in range(3)]
+        splits = [marks[min((i for i in range(len(RIVALS)) if RIVALS[i][1] == k), key=lambda i: secs[i])] for k in range(len(CLASS_NAMES))]
         rows.append((t.id, t.length, t.turns, secs, splits))
-        if t.id == "ChimneyRock":
-            tight = secs
-    mean = sum(tight) / len(tight)          # a deck is Chimney Rock's kind of road: the cars stand to each other as there
-    for tid, run in decks():
-        secs = [run / DECK_MPS * s / mean for s in tight]
-        rows.append((tid, run, run * 0.9, secs, [[0.25, 0.5, 0.75]] * 3))
     return rows, drivers
 
 
@@ -367,14 +465,14 @@ def clock(t):
 
 def table(rows, drivers):
     names = [r[0] for r in RIVALS]
-    print("%-22s %7s | %-38s | %-38s | %-38s" % (("track", "miles") + CLASS_NAMES))
+    print("%-22s %7s" % ("track", "miles") + "".join(" | %-32s" % n for n in CLASS_NAMES))
     for tid, m, turn, secs, _ in rows:
         cells = []
-        for k in range(3):
+        for k in range(len(CLASS_NAMES)):
             i = min((i for i in range(len(RIVALS)) if RIVALS[i][1] == k), key=lambda i: secs[i])
             best = secs[i] * 0.985
             cells.append("%9s %-9s %5.1f mph" % (clock(best), names[i], m / best * 2.23694))
-        print("%-22s %7.2f | %-38s | %-38s | %-38s" % (tid, m / 1609.344, *cells))
+        print("%-22s %7.2f" % (tid, m / 1609.344) + "".join(" | %-32s" % c for c in cells))
     for r, c in drivers:
         print("%-9s %-6s %4d hp %5d lb %5.2f lb/hp  %s" % (r[0], CLASS_NAMES[r[1]], c.hp, round(c.kg * 2.20462), c.lbhp, r[2]))
 
@@ -384,8 +482,8 @@ def source(rows):
            "namespace PSXRacing.LifeSim",
            "{",
            "    /// <summary>What each named rival's own car needs, alone, on each track (tenths of a second), simulated from the",
-           "    /// track's own road and the car's own sheet: see tools/bake_track_pars.py. A deck run is its distance over the",
-           "    /// speed measured in the game.</summary>",
+           "    /// track's own road and the car's own sheet: see tools/bake_track_pars.py. A deck run's road is",
+           "    /// tools/deck_courses.json, as the game solves it.</summary>",
            "    public static class TrackPars",
            "    {",
            "        public struct Row",
@@ -396,7 +494,7 @@ def source(rows):
            "            /// <summary>One per <see cref=\"TrackRecords.Rivals\"/>, tenths of a second.</summary>",
            "            public int[] tenths;",
            "            /// <summary>The share of the time gone at a quarter, half and three quarters of the distance, in",
-           "            /// thousandths: STREET, SPORT, OPEN.</summary>",
+           "            /// thousandths: STREET, SPORT, OPEN, SUPER.</summary>",
            "            public int[] splits;",
            "            public Row(string id, int meters, int turnDeg, int[] tenths, int[] splits)",
            "            { this.id = id; this.meters = meters; this.turnDeg = turnDeg; this.tenths = tenths; this.splits = splits; }",

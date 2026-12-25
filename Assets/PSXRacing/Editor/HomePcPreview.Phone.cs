@@ -30,6 +30,15 @@ namespace PSXRacing.EditorTools
             var body = typeof(LifeHomeScreen).GetField("body", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(screen) as RectTransform;
             if (body == null) return 0;
             Canvas.ForceUpdateCanvases();
+            // the two lines of the header, each from its own edge
+            Text Head(string field) => typeof(LifeHomeScreen).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(screen) as Text;
+            var date = Head("dateText"); var health = Head("healthText");
+            if (!quiet && date != null && health != null)
+            {
+                float room = ((RectTransform)date.transform.parent).rect.width - 60f;
+                if (!health.text.Contains("(") && date.preferredWidth + health.preferredWidth + 260f < room) Fail(where + " the header left its words out with room to spare: " + health.text);
+                if (date.preferredWidth + health.preferredWidth > room) Fail(where + " the header's date runs into its health line by " + (date.preferredWidth + health.preferredWidth - room).ToString("0"));
+            }
             var things = new List<(string name, Rect r)>();
             Rect In(RectTransform t, Rect local)
             {
@@ -431,7 +440,9 @@ namespace PSXRacing.EditorTools
                 s.money = 60000; s.mechSkill = 60f;
                 Call("84_paper", PhoneTalk.Call(s, P("herald")));
                 t1 = PhoneTalk.Call(s, P("herald"));
-                t1.Choose(t1.Answers()[0]);
+                int cheap = 0;   // (the paper is new every run: the one he can pay cash for)
+                for (int i = 1; i < s.newspaper.Count && i < PhoneTalk.MaxAnswers - 1; i++) if (s.newspaper[i].price < s.newspaper[cheap].price) cheap = i;
+                t1.Choose(t1.Answers()[cheap]);
                 Call("85_seller", t1);
                 Pick(t1, "seller.wrong");
                 Call("85_seller_wrong", t1);

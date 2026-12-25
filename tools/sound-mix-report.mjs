@@ -46,6 +46,15 @@ const CASES = {
   'grass 45 mph': [4, 1.5, make(4, () => ({ v: 45 * MPH, rpm: rpmAt(45 * MPH, 3), thr: 0.6, gear: 3, off: 4, w: roll(0.9).map((x) => ({ ...x, hard: 0 })) }))],
   'grass 45 mph, lifted': [4, 1.5, make(4, () => ({ v: 45 * MPH, rpm: rpmAt(45 * MPH, 3), thr: 0, gear: 3, off: 4, w: roll(0.5).map((x) => ({ ...x, hard: 0 })) }))],
 };
+// LIKE=<levels.csv of the drive in the game (Dev/SoundsRun.cs)>: only its steady cases, at the speed and revs it drove them with, and
+// the reckoned level beside the measured one for every sound
+const LIKE = process.env.LIKE ? fs.readFileSync(process.env.LIKE, 'utf8').split('\n').map((l) => l.trim().split(',')).filter((x) => x.length > 10) : null;
+if (LIKE) {
+  for (const k of Object.keys(CASES)) delete CASES[k];
+  for (const [n, thr, off] of [['full gas 110', 1, 0], ['cruise 97', 0.3, 0], ['dirt full gas 72', 1, 4], ['dirt light gas 72', 0.3, 4]]) {
+    const r = LIKE.find((x) => x[0] === n && x[2] === '0' && x[3] === 'new'); if (r) CASES[n] = [4, 1.5, make(4, () => ({ v: +r[4] / 3.6, rpm: +r[5], thr, gear: 4, off, w: roll(0.2).map((x) => ({ ...x, hard: off ? 0 : 1 })) }))];
+  }
+}
 const CAMS = process.env.CAMS?.split(',') ?? ['Cockpit', 'Hood', 'Bumper', 'Roof', 'Close', 'Chase', 'Top'];
 
 // ---- the game's C# ---------------------------------------------------------------------------------------------------------------
@@ -62,10 +71,11 @@ const FAMS = fs.readdirSync(path.join(REPO, 'Assets/PSXRacing/EngineSrc')).filte
   fs.writeFileSync(path.join(WORK, 'dump.runtimeconfig.json'), JSON.stringify({ runtimeOptions: { framework: { name: 'Microsoft.NETCore.App', version: fs.readdirSync(fx)[0] } } }));
   execFileSync(dot, [path.join(WORK, 'dump.dll'), path.join(WORK, 'frames.txt'), path.join(WORK, 'fams.txt'), path.join(WORK, 'dump.txt')], { stdio: 'inherit' });
 }
-const T = {}, CUT = {}, ISO = {}, R = [], U = [], DRONE = {}, SCR = {};
+const T = {}, CUT = {}, ISO = {}, R = [], U = [], DRONE = {}, SCR = {}, CORNER = {};
 for (const l of fs.readFileSync(path.join(WORK, 'dump.txt'), 'utf8').split('\n')) {
   const x = l.split(' ');
   if (x[0] === 'T') { T[x[1] + x[2] + x[3]] = +x[4]; CUT[x[1] + x[2] + x[3]] = +x[5]; }
+  else if (x[0] === 'C') CORNER[x[1]] = +x[2];
   else if (x[0] === 'I') ISO[x[1]] = [+x[2], +x[3]];
   else if (x[0] === 'R') R[+x[1]] = x.slice(2).map(Number);
   else if (x[0] === 'U') U.push([+x[2], +x[3]]);
@@ -113,7 +123,7 @@ function mix(name, cam, isNew, { w = 0, c = C, sources = null } = {}) {
   const rig = fixedRig(c.engineFamily, c, { set: seat ? 'int' : 'ext', intakeMix: 1, crackle: 0 });
   const lowV = new V(pack('roll_low')), highV = new V(pack('roll_high'), 0.3), dirtV = new V(pack('roll_dirt')), boomV = new V(pack('roll_low'), 0.6), wl = new V(res('wind_low')), wh = new V(res('wind_high'));
   const old = new V(A('Audio/skid_loop.wav')), names = ['scr_scrub', 'scr_slide', 'scr_lock', 'scr_spin'], scr = [0, 1].map((ax) => names.map((n, i) => new V(pack(n), 0.37 * ax + 0.11 * i)));
-  const lever = { on: null, p: 0, b: null, g: 0 }; let was = 0, foot = 0, eng = -30, gl = 0, gh = 0, gd = 0, gb = 0, sg = 0, sp = 1, use = 0, engN = 0, engE = 0;
+  const lever = { on: null, p: 0, b: null, g: 0 }; let was = 0, foot = 0, eng = -30, gl = 0, gh = 0, gd = 0, gb = 0, sg = 0, sp = 1, use = 0, engN = 0, engE = 0, hand = 0, cdb = 0;
   const under0 = ISO[c.engineFamily]?.[seat ? 1 : 0] ?? (seat ? -6.3 : -5.7);
   frames.forEach((f, i) => {
     const o = i * PER * 2, S = SCR[name.replace(/ /g, '_')][i];
@@ -142,7 +152,9 @@ function mix(name, cam, isNew, { w = 0, c = C, sources = null } = {}) {
     // the wind
     const wg = isNew ? G('Wind') : seat ? 0.5 : 1; wl.add(out.Wind, o, at(v, 5) * wg, 1); wh.add(out.Wind, o, at(v, 6) * wg, at(v, 7));
     // the tyres
-    if (isNew) for (let ax = 0; ax < 2; ax++) for (let k = 0; k < 4; k++) scr[ax][k].add(out.Screech, o, S[ax * 8 + k * 2] * G('Screech') / lin(-10), S[ax * 8 + k * 2 + 1] * (ax ? [0.96, 0.97, 0.95, 1][k] : k === 3 ? 1 : 1.03));
+    // (TireAudio.BySlip: a corner lifts all but the locked wheel, the handbrake takes that away)
+    hand = clamp(hand + (f.lever ? DT / 0.08 : -DT / 0.8), 0, 1); cdb = smooth(cdb, CORNER[cam] * clamp(f.turn || 0, 0, 1) * (1 - hand), 0.08);
+    if (isNew) for (let ax = 0; ax < 2; ax++) for (let k = 0; k < 4; k++) scr[ax][k].add(out.Screech, o, S[ax * 8 + k * 2] * G('Screech') * (k === 2 ? 1 : lin(cdb)) / lin(-10), S[ax * 8 + k * 2 + 1] * (ax ? [0.96, 0.97, 0.95, 1][k] : k === 3 ? 1 : 1.03));
     else {
       const u = Math.max(...f.w.map((t) => t.use)), hard = f.w.some((t) => t.hard), sl = Math.max(...f.w.map((t) => Math.hypot(t.along, t.across))), lg = Math.max(...f.w.map((t) => t.along)); let tg = 0, pt = 1;
       use = smooth(use, v > 3 ? u : 0, 0.06);
@@ -163,6 +175,17 @@ function mix(name, cam, isNew, { w = 0, c = C, sources = null } = {}) {
 }
 /** The loudest 100 ms (a lever, a knock). */
 function hit(x) { const y = each(each(Float32Array.from(x), kShelf), kHigh), n = Math.floor(SR * 0.1) * 2; let b = 0; for (let a = 0; a + n <= y.length; a += n / 2) { let s = 0; for (let i = a; i < a + n; i++) s += y[i] * y[i]; b = Math.max(b, s / (n / 2)); } return -0.691 + 10 * Math.log10(b + 1e-12); }
+
+if (LIKE) {
+  const H = LIKE[0], col = (x, k) => +x[H.indexOf(k)], KEY = { Engine: 'Engine', Exhaust: 'Exhaust', Intake: 'Intake', Road: 'Roll', Ground: 'Dirt', Drone: 'Boom', Wind: 'Wind' }, off = {}, t = (x) => x < -60 ? '-' : x.toFixed(1);
+  for (const x of LIKE.slice(1)) {
+    if (!CASES[x[0]]) continue; const m = mix(x[0], x[1], x[3] === 'new', { w: +x[2] }); let l = `LIKE ${x[0].padEnd(18)}${x[1].padEnd(8)} ${x[2]} ${x[3]} rpm ${x[5]}/${CASES[x[0]][2][0].rpm} `;
+    for (const k in KEY) { const g = col(x, k), w = m[KEY[k]]; if (g < -60 && w < -60) continue; l += ` ${k} ${t(w)}>${t(g)}`; if (g > -45 && w > -45) (off[k] ??= []).push(g - w); }
+    console.log(l + `  | road or ground under engine+exhaust: ${(10 * Math.log10(10 ** (m.Engine / 10) + 10 ** (m.Exhaust / 10)) - Math.max(m.Roll, m.Dirt)).toFixed(1)}>${(col(x, 'engine+exhaust') - Math.max(col(x, 'Road'), col(x, 'Ground'))).toFixed(1)}`);
+  }
+  for (const k in off) { const a = off[k].slice().sort((p, q) => p - q); console.log(`OFF ${k.padEnd(8)} game minus plan, dB: middle ${a[a.length >> 1].toFixed(1)}, from ${a[0].toFixed(1)} to ${a[a.length - 1].toFixed(1)} (${a.length} rows)`); }
+  process.exit(0);
+}
 
 // ---- the report ------------------------------------------------------------------------------------------------------------------------
 const N1 = (x) => x < -65 ? '-' : x.toFixed(1), rows = [], bad = [], all = {};

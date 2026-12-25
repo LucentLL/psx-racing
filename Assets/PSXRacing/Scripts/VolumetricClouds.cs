@@ -86,10 +86,11 @@ namespace PSXRacing
         static readonly int idFine = Shader.PropertyToID("_PSXVolFine"), idFineTex = Shader.PropertyToID("_PSXVolFineTex"), idDrift = Shader.PropertyToID("_PSXVolDrift");
         static void PushFine()
         {
-            bool go = fineEdges && detail != null;
+            bool go = (fineEdges || calm && white) && detail != null;   // white heaps bring their thin edge with them (the row "cloudedge" is OFF for a new player)
             if (go) Shader.SetGlobalTexture(idFineTex, detail);
             // 26 tiles a unit: billows of 0.55, 0.28 and 0.14 degrees; 0.243 and 0.765 are the noise's own 4th and 96th percentiles
-            Shader.SetGlobalVector(idFine, go ? new Vector4(1f, 26f, 0.243f, 0.765f) : Vector4.zero);
+            // (twice as large on a rim that thins out: small ones drew a lace of dots on it)
+            Shader.SetGlobalVector(idFine, go ? new Vector4(1f, calm && white ? 11.7f : 26f, 0.243f, 0.765f) : Vector4.zero);
         }
 
         /// <summary>
@@ -97,21 +98,21 @@ namespace PSXRacing
         /// and clouds actively bubbling. It is rare to see on real clouds, and much slower/subtler." A heap drifts as one
         /// piece and changes over a quarter of an hour (PSXVolClouds.cginc VOL_CALM says what boiled). PSX_CLOUDCALM=0 / 1.
         /// </summary>
-        public const bool CalmDefault = false;   // until its game pictures are seen
-        public static bool Calm { get => calm; set { if (calm == value) return; calm = value; PushCalm(); reset = true; } }
+        public const bool CalmDefault = true;   // seen in the game 12-25
+        public static bool Calm { get => calm; set { if (calm == value) return; calm = value; PushCalm(); PushFine(); reset = true; } }
         static bool calm = System.Environment.GetEnvironmentVariable("PSX_CLOUDCALM") is string c && c.Length > 0 ? c == "1" : CalmDefault;
         /// <summary>How fast a calm cloud climbs through its noise (m/s).</summary>
-        static float CalmRise = 0.07f;
+        static float CalmRise = 0.035f;
         /// <summary>How far a cloud's body, and the billows cut out of it, have slid over its field (x, z) and climbed (y), m. Today's
         /// look: the body goes 1.06 and the billows 1.12 times the wind and climb at 0.7 and 1.1 m/s. A calm cloud: CalmSlide of that.</summary>
         static Vector3 body, bits;
-        static float CalmSlide = 0.1f;
+        static float CalmSlide = 0.05f;
         /// <summary>THE CLOUDS PASS SLOWLY. The base is 1.3 km up: at 100 mph, and in a fresh wind, even a cloud that never changed rolled
         /// past, its lumps covering and uncovering each other - 3.4 of the 4.1 levels a patch of sky changed in ten seconds (12-25, with
         /// evolution, edge and filter each measured alone). The field goes along with most of the car's way: CalmPass is the share of
         /// it that is seen, CalmWind the share of the wind. Under a shower's cloud all of it is, faded in over ten seconds: its rain
         /// stands on the ground.</summary>
-        static float CalmPass = 0.25f, CalmWind = 0.4f;
+        static float CalmPass = 0.25f, CalmWind = 0.25f;
         /// <summary>CalmWarp: how far (m) the billows push the place where the body is read: its finest layer is regular in places and
         /// stood there as ribs once the grain was gone. CalmMelt: how much of that finest layer is melted together (mips): 0.7 with a
         /// push of 200 m breaks the ribs and keeps today's lumps and outline; 1.5 and a fade of the lone puffs made balloons
@@ -142,6 +143,15 @@ namespace PSXRacing
         /// <summary>The share of a fresh march a texel takes once it has had its first turns (before: an even mean of them).</summary>
         static float CalmBlend = 0.10f;
         /// <summary>
+        /// (clouds-1224, LAB "cloudwhite"; works with Calm only) THE SECOND STRENGTH: WHITE HEAPS WITH THIN EDGES. Fair weather heaps in
+        /// the owner's photographs are white nearly all over, gray at the base only, and fray out into the blue
+        /// (PSXVolClouds.cginc _PSXVolWhite has the numbers). PSX_CLOUDWHITE=0 / 1.
+        /// </summary>
+        public const bool WhiteDefault = true;   // seen in the game 12-25
+        public static bool White { get => white; set { if (white == value) return; white = value; PushCalm(); PushFine(); reset = true; } }
+        static bool white = System.Environment.GetEnvironmentVariable("PSX_CLOUDWHITE") is string v && v.Length > 0 ? v == "1" : WhiteDefault;
+        static readonly int idWhite = Shader.PropertyToID("_PSXVolWhite");
+        /// <summary>
         /// (clouds-1224, LAB "cloudsoft"; works with Calm only) ONE SOFT LIGHT TO A CLOUD: "too detailed", "individual shadows".
         /// A heap has one lit side, one far side and a darker base; its lumps show in its outline only. PSX_CLOUDSOFT=0 / 1.
         /// </summary>
@@ -163,6 +173,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(idForm, new Vector4(FormFill, FormBase, FormLean, FormScraps));
             Shader.SetGlobalVector(idThin, new Vector4(ThinRim, ThinHeart, SoftLump, ThinShade));
             Shader.SetGlobalVector(idSoft, look ? new Vector4(SoftLight, SoftFar, SoftAbove, SoftEdge) : Vector4.zero);
+            Shader.SetGlobalFloat(idWhite, calm && white ? 1f : 0f);
             Shader.SetGlobalVector(idHere, Vector4.zero);
         }
         const int RangeW = 256, RangeH = 64;
@@ -257,10 +268,10 @@ namespace PSXRacing
                 mapA = MakeRT(MapW, MapH, "VolCloudMapA");
                 mapB = MakeRT(MapW, MapH, "VolCloudMapB");
                 compact = MakeRT(MapW / 4, MapH / 4, "VolCloudFresh");
-                range = MakeRT(RangeW, RangeH, "VolCloudRange", RenderTextureFormat.RGHalf);
+                range = MakeRT(RangeW, RangeH, "VolCloudRange", RenderTextureFormat.RGHalf, true);
                 Shader.SetGlobalTexture(idRange, range);
                 cbRange = new UnityEngine.Rendering.CommandBuffer { name = "VolClouds range" };
-                cbRange.Blit((Texture)null, range, mat, 2);
+                cbRange.Blit((Texture)null, range, mat, 2); cbRange.GenerateMips(range);   // (the mips: VolHeapRange)
                 Bind();
                 cbIntoB = Record(mapA, mapB, "VolClouds A->B");
                 cbIntoA = Record(mapB, mapA, "VolClouds B->A");
@@ -309,11 +320,11 @@ namespace PSXRacing
             return cb;
         }
 
-        static RenderTexture MakeRT(int w, int h, string name, RenderTextureFormat format = RenderTextureFormat.ARGBHalf)
+        static RenderTexture MakeRT(int w, int h, string name, RenderTextureFormat format = RenderTextureFormat.ARGBHalf, bool mips = false)
         {
             var rt = new RenderTexture(w, h, 0, format, RenderTextureReadWrite.Linear)
             {
-                useMipMap = false, autoGenerateMips = false, filterMode = FilterMode.Bilinear,
+                useMipMap = mips, autoGenerateMips = false, filterMode = mips ? FilterMode.Trilinear : FilterMode.Bilinear,
                 wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp,
                 hideFlags = HideFlags.HideAndDontSave, name = name,
             };

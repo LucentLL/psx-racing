@@ -832,7 +832,8 @@ namespace PSXRacing.City
                 if (MouthPlanOn) foreach (var cw in CitySignals.Crosswalks(map, t))
                 {
                     if (cw.twin < 0) continue; var ce = map.edges[cw.edge]; var te = map.edges[cw.twin >> 1]; bool atA = ce.a == cw.node, tA = (cw.twin & 1) == 0; if (!ce.oneway || !te.oneway || atA || !tA) continue;   // (ce arrives, te leaves)
-                    CityElevation.ProjectOn(te, ce.PointAt(cw.sStop), out float sT); if (!spSeamFar.TryGetValue(cw.twin, out float dT)) continue; if (sT < dT - 2f || sT > dT + 8f) continue;   // (a slanted crosswalk's outermost corner may stand a step past the line)
+                    CityElevation.ProjectOn(te, ce.PointAt(cw.sStop), out float sT); if (!spSeamFar.TryGetValue(cw.twin, out float dT)) continue; float lean = 2f; if (CitySignals.CwAtPhotoOn) foreach (var c2 in CitySignals.Crosswalks(map, t)) if (((long)c2.edge << 1 | (map.edges[c2.edge].a == c2.node ? 0L : 1L)) == cw.twin) lean = Mathf.Max(2f, 2f * CitySignals.CpLeanOf(map, c2) + 0.5f);   // (LANES-144) a slanted crosswalk's outermost corner is far out on one side only: the line is still the stop bar's
+                    if (sT < dT - lean || sT > dT + 8f) continue;   // (a slanted crosswalk's outermost corner may stand a step past the line)
                     spSeamFar[cw.twin] = sT;
                 }
                 // (MEDIANS-1222) a road between two nodes of one signal is the junction's own pavement: the crossing between a divided road's halves

@@ -766,7 +766,7 @@ namespace PSXRacing
             for (int s = 0; s < r.subs.Length; s++) { m.SetTriangles(r.subs[s], s, false); tris += r.subs[s].Length / 3; }
             m.RecalculateBounds();
             m.RecalculateTangents();
-            m.UploadMeshData(!Application.isEditor);
+            m.UploadMeshData(!CockpitModel.KeepCopy);
             return m;
         }
 

@@ -73,6 +73,7 @@ Shader "PSX/DeckPiece"
                 float3 wpos : TEXCOORD2;
                 float3 wnrm : TEXCOORD3;
                 nointerpolation float3 own : TEXCOORD4;
+                nointerpolation float block : TEXCOORD5;   // 1: a wheel stop, drawn as cast concrete
             };
 
             v2f vert (appdata v)
@@ -80,7 +81,13 @@ Shader "PSX/DeckPiece"
                 UNITY_SETUP_INSTANCE_ID(v);
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                // A WHEEL STOP is a block of cast concrete here, as in most American decks. The kit's own is black rubber with yellow pads, one at
+                // the head of nearly every stall; a deck keeps its yellow for the bar at the entrance and the columns' feet (12-25, the owner:
+                // "crazy with the yellow/black lines everywhere"). Its strip of the pieces' picture (tools/deck_kit_pieces.py, "stop") is laid on
+                // the plain grey of the unlit lamp's housing; nothing else lies at these heights of the picture.
+                o.block = v.uv.y > 0.375 && v.uv.y < 0.487 ? 1.0 : 0.0;
+                float2 uv = o.block > 0.5 ? float2(0.325 + 0.49 * v.uv.x, 0.557 + (v.uv.y - 0.388) * 0.55) : v.uv;
+                o.uv = TRANSFORM_TEX(uv, _MainTex);
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.wnrm = UnityObjectToWorldNormal(v.normal);
                 float3x3 m = (float3x3)unity_ObjectToWorld;
@@ -97,6 +104,7 @@ Shader "PSX/DeckPiece"
                 float3 V = toEye / max(eyeDist, 1e-4), N = normalize(i.wnrm);
                 if (_PSXIdOn > 0.5) return fixed4(_PSXIdCol.rgb, saturate(eyeDist / 2000.0));
                 float3 alb = tex2D(_MainTex, i.uv).rgb * _Color.rgb, L = normalize(_PSXLightDir.xyz), light;
+                if (i.block > 0.5) alb = float3(0.52, 0.51, 0.485) * lerp(1.0, saturate(dot(alb, float3(0.3, 0.59, 0.11)) * 7.5), 0.55);
                 [branch] if (i.own.z > 0.75)
                 {
                     // the open top: the sky, the sun, the poles' lamps

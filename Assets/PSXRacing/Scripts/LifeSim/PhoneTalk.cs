@@ -402,11 +402,18 @@ namespace PSXRacing.LifeSim
         public static string CarWord(string name)
         {
             if (string.IsNullOrEmpty(name)) return "car";
-            var parts = name.Split(' ');
+            var parts = new List<string>(name.Split(' '));
+            parts.RemoveAll(p => p.Length == 0 || p[0] == '`');                                  // the year is not said
+            if (parts.Count > 2 && string.Equals(parts[0], parts[1], StringComparison.OrdinalIgnoreCase)) parts.RemoveAt(0);   // "Mazda Mazda 323F"
+            if (parts.Count > 3 && parts[1] == "Motor" && parts[2] == "Sport") parts.RemoveRange(1, 2);
+            int say = parts.Count > 2 && Array.IndexOf(HalfNames, parts[1]) >= 0 ? 3 : 2;
             string w = "";
-            for (int i = 0; i < parts.Length && i < 2; i++) w += (i > 0 ? " " : "") + (Spoken(parts[i]) ? parts[i][0] + parts[i].Substring(1).ToLowerInvariant() : parts[i]);
+            for (int i = 0; i < parts.Count && i < say; i++) w += (i > 0 ? " " : "") + (Spoken(parts[i]) ? parts[i][0] + parts[i].Substring(1).ToLowerInvariant() : parts[i]);
             return w;
         }
+
+        /// <summary>Second words that are no name yet: "Alfa Romeo 156", "BMW M Coupe".</summary>
+        static readonly string[] HalfNames = { "Romeo", "Martin", "Cars", "Super", "Mercedes", "M", "A" };
 
         /// <summary>A name (CIVIC is said Civic), not letters and numbers (RX-7, GT-R, NSX stay).</summary>
         static bool Spoken(string w)

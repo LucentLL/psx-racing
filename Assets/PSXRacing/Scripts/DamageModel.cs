@@ -357,7 +357,8 @@ namespace PSXRacing
                     if (d[DCover] < 0.80f || d[DHood] < 0.30f)                                  // cover; hood / latch / fender
                         AddRow(o, PanelId, 2, Mathf.Lerp(3f, 5f, d[DMag]), z, s, -1);
                     if (bumper != CrashStopGap.Bumper.Chrome && d[DBar] < 0.60f) AddRow(o, BarId, 1, BarCrushMult, z, 0, -1);
-                    if (d[DLamp] < (front ? 0.40f : 0.50f))                                    // head lamp / pop-up, or a tail lamp
+                    // (DAMAGE-1224, LAB "crashbody": from about 30 mph a tail loses one for certain)
+                    if (d[DLamp] < (front ? 0.40f : 0.50f) || !front && b >= 3 && CrashShape.On)                                    // head lamp / pop-up, or a tail lamp
                     {
                         int ls = s != 0 ? s : (d[DLamp] < (front ? 0.20f : 0.25f) ? -1 : 1);
                         AddRow(o, LampId, 1, 0f, z, ls, -1);
@@ -644,7 +645,7 @@ namespace PSXRacing
                 var def = body.Def;
                 shell.beltY = DamageModel.BeltOf(def, shell.half.y);
             }
-            return box != null ? box.transform : car.transform;
+            return box != null ? box.transform : Own;
         }
 
         void Hubs(Transform frame, Vector3 centre)
@@ -665,7 +666,7 @@ namespace PSXRacing
         /// <see cref="DamageModel.PulseSeconds"/>; after that it is a scrape).</summary>
         public void OnContact(Collision c, bool enter, float now)
         {
-            if (car == null || rb == null || c == null) return;
+            if (car == null && !stands || rb == null || c == null) return;
             int n = c.contactCount;
             if (n == 0) return;
             int cid = c.collider != null ? c.collider.GetHashCode() : 0;
@@ -710,7 +711,7 @@ namespace PSXRacing
             Hubs(frame, centre);
             Vector3 local = CrashStopGap.PatchCentre(pts, n);
             Vector3 nL = frame.InverseTransformDirection(nW);
-            bool upright = Vector3.Dot(car.transform.up, Vector3.up) > 0.25f;
+            bool upright = Vector3.Dot(Own.up, Vector3.up) > 0.25f;
             if (!DamageModel.Classify(shell, local, nL, upright, out int zone, out int side, out int corner, minY, nW.y)) return;
 
             var orb = c.rigidbody;
@@ -1203,11 +1204,11 @@ namespace PSXRacing
                 // (12-13) VEHICLE DAMAGE off leaves an incident no rows: it is still banked when it hurt the driver
                 if (inc.outcome.Any || (inc.injury > LifeSim.CrashFates.None && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State)))
                     f.incidents.Add(LifeSim.DamageBank.Record(inc));
-            if (f.incidents.Count > 0) LifeSim.DamageBank.Write(f);
+            if (f.incidents.Count > 0) LifeSim.DamageBank.Write(f, now >= 0f);      // (in a drive: beside it, DAMAGE-1224)
             else if (LifeSim.DebugCarOps.LiveOn)
             {
                 // fix pass 1: the bench took every row this drive wrote - its file goes too
-                try { var path = LifeSim.DamageBank.PathFor(CarId, DriveTag); if (System.IO.File.Exists(path)) System.IO.File.Delete(path); }
+                try { LifeSim.DamageBank.Settle("the drive's file goes"); var path = LifeSim.DamageBank.PathFor(CarId, DriveTag); if (System.IO.File.Exists(path)) System.IO.File.Delete(path); }
                 catch (System.Exception e) { Debug.LogWarning("[Damage] could not drop the emptied damage file: " + e.Message); }
             }
         }

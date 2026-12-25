@@ -325,7 +325,7 @@ export function fixedRig(fam, c, opt = {}) {
   // The cockpit set (phase 2, item 4): the interior recordings under the
   // interior prefab's curves (only those that differ are baked, in F.int).
   const set = opt.set === 'int' ? 'int' : 'ext';
-  const inner = set === 'int' && F.int ? F.int : null;
+  const inner = set === 'int' ? F.interior ?? F.int ?? null : null;   // (the baked rig calls it "interior": until 12-25 it was looked for as "int" and never found)
   const cur = inner ? { ...ext, ...Object.fromEntries((inner.curves || []).map((x) => {
     const k = [], inf = (v) => (Math.abs(v) > 1e8 ? Math.sign(v) * Infinity : v);
     for (let i = 0; i < x.k.length; i += 4) k.push([x.k[i], x.k[i + 1], inf(x.k[i + 2]), inf(x.k[i + 3])]);

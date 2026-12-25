@@ -246,7 +246,7 @@ namespace PSXRacing.LifeSim
                 float ry = y - i * (rh + 6f);
                 if (car.id == garageCarId) CdFrame("Mine_" + i, rx, ry, rw, rh, MenuKit.Accent, CdPanelBg);
                 else CdPanel("Mine_" + i, rx, ry, rw, rh);
-                EvRound(body, "CarPaint", rx + 12f, ry - (rh - 22f) * 0.5f, 32f, 22f, PaintOf(CarCatalog.Get(car.specId), car), 5f);
+                CarSwatch(body, "CarPaint", rx + 12f, ry - (rh - 22f) * 0.5f, 32f, 22f, PaintOf(CarCatalog.Get(car.specId), car), 5f);
                 float bw = Mathf.Min(two ? 170f : 140f, rw * 0.34f), bh = Mathf.Min(rh - 8f, 46f), bx = rx + rw - bw - 6f, by = ry - (rh - bh) * 0.5f, tx = rx + 54f, tw = rw - bw - 72f;
                 int owes = CarMarket.LoanPayoff(S, car.id);
                 string worth = "WORTH " + MenuKit.Money(CarMarket.CarValue(car)) + (owes > 0 ? ", OWES " + MenuKit.Money(owes) : "");

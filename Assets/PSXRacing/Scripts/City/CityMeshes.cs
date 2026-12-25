@@ -2119,6 +2119,7 @@ namespace PSXRacing.City
             if (SurveyWidthOn) SurveyWidthFeed(map);   // (ROADS-2D) the kerb on the surveyed edge of pavement (CityMeshes.SurveyWidth.cs)
             // leftover item 4: the bulbs' necks, on the street's final extents
             BulbNecks(map, t);
+            LineModel.BuildKeepCurbs(map);   // (LANES 144, PSX_CITY_KEEPCURB) a narrow median comes out of the lanes, the curbs run straight
             BranchEnds(map, t, 1); LineModel.BuildSplitTapers(map); BranchEnds(map, t, 2); LotEntFollowTaper(map);   // (LANES 143, PSX_CITY_SPLITTAPER) after everything that widens a road: it smooths the edge that is drawn
             // plan A2: which parallel decks are drawn as one structure, where
             BuildDeckUnions(map, t);
@@ -3426,7 +3427,7 @@ namespace PSXRacing.City
             int side = 0;
             int quadsFrom = goreQuads.Count;
             bool prevOk = false, havePrev = false;
-            Vector3 prevIn = default, prevOut = default;
+            Vector3 prevIn = default, prevOut = default, prevMIn = default, prevMOut = default;
             float prevArc = 0f;
             CityMap.Edge prevH = null; float prevSM = 0f;   // (JUNCTION-1219) the last sample's host piece and its arc there
             int quads = 0;
@@ -3520,6 +3521,10 @@ namespace PSXRacing.City
                 var vIn = new Vector3(innerX.x - tm.origin.x, yInG - RoadsideRules.EdgeDropM, innerX.y - tm.origin.z);
                 var vOut = new Vector3(outerX.x - tm.origin.x, yOutG - RoadsideRules.EdgeDropM, outerX.y - tm.origin.z);
                 if (LineModel.GorePatchOn) { float lower = trims.patch[node] && smp.hostArc < trims.TrimAt(M, node) + 8f ? 0.03f : 0f; vIn = SpGoreSink(tm.origin, vIn, lower); vOut = SpGoreSink(tm.origin, vOut, lower); }   // (LANES 143)
+                // (CROSSING 144) the strip's own points ON the two pavements' edges, GoreLipM under them (CityMeshes.GoreLip.cs)
+                Vector3 mIn, mOut; { bool thin = smp.gap <= 0.1f; var eI = thin ? 0.5f * (smp.inner + smp.outer) : smp.inner; var eO = thin ? eI : smp.outer; float hI = thin ? Mathf.Min(smp.yIn, smp.yOut) : smp.yIn, hO = thin ? hI : smp.yOut;
+                    mIn = new Vector3(eI.x - tm.origin.x, hI - GoreLipM, eI.y - tm.origin.z); mOut = new Vector3(eO.x - tm.origin.x, hO - GoreLipM, eO.y - tm.origin.z);
+                    if (LineModel.GorePatchOn) { mIn = SpGoreSink(tm.origin, mIn, 0f); mOut = SpGoreSink(tm.origin, mOut, 0f); } }
                 // The first quad of every attachment was skipped (no previous
                 // painted sample), a sliver up to 6 m long with no floor: it
                 // is painted now from the host's edge where the gore opens.
@@ -3550,7 +3555,7 @@ namespace PSXRacing.City
                         if (LineFixOn) { float lfH = 0f, lfL = 0f; LfBand(texH.bandLo, texH.bandHi, texH.texW, ref lfH, ref lfL); gU0 = lfL * texH.texW; gUSpan = Mathf.Max(0f, (lfH - lfL) * texH.texW); }   // (LINEFIX)
                         var nHv = new Vector2(-tHv.y, tHv.x); float sgnHv = Vector2.Dot(smp.inner - smp.outer, nHv) >= 0f ? 1f : -1f;
                         float Gu(Vector3 p) => (gU0 + Mathf.Clamp(sgnHv * ((p.x + orgHv.x - oHv.x) * nHv.x + (p.z + orgHv.z - oHv.y) * nHv.y) * gUk, 0f, gUSpan)) / texH.texW;
-                        void GoreQuad(bool conc, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float la, float lb, float arcA, float arcB)
+                        void GoreQuad(bool conc, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float la, float lb, float arcA, float arcB, float ua = 0f, float ub = 0f, float uc = 1f, float ud = 1f)
                         {
                             bool own = conc && SurfaceJoinOn;
                             int slot = own ? (int)RoadSlot(H, true) : (int)SlotOf(JunctionProfile, SurfaceOf(H, conc));
@@ -3558,8 +3563,19 @@ namespace PSXRacing.City
                             if (tm.tap != null)
                                 tm.tap.gores.Add(new RoadTap.Span { slot = slot, bucketV = gb.Count, edge = H.index, sA = arcA, sB = arcB });
                             if (own) gb.Up(a, b, c, d, new Vector2(Gu(a), Hv(a)), new Vector2(Gu(b), Hv(b)), new Vector2(Gu(c), Hv(c)), new Vector2(Gu(d), Hv(d)));
-                            else gb.Up(a, b, c, d, new Vector2(0f, la), new Vector2(0f, lb), new Vector2(1f, lb), new Vector2(1f, la));
+                            else gb.Up(a, b, c, d, new Vector2(ua, la), new Vector2(ub, lb), new Vector2(uc, lb), new Vector2(ud, la));
                             quads++;
+                        }
+                        var pmIn = prevOk ? prevMIn : prevMOut;
+                        // host's edge to branch's edge: under the host's pavement, across the gore, under the branch's
+                        void GoreStrip(bool conc, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float la, float lb, float arcA, float arcB, Vector3 ma, Vector3 mb, Vector3 mc, Vector3 md)
+                        {
+                            if (!GoreLipOn) { GoreQuad(conc, a, b, c, d, la, lb, arcA, arcB); return; }
+                            float U(Vector3 p, Vector3 q0, Vector3 q1) { float w = Vector2.Distance(new Vector2(q0.x, q0.z), new Vector2(q1.x, q1.z)); return w < 0.01f ? 0f : Mathf.Clamp01(Vector2.Distance(new Vector2(q0.x, q0.z), new Vector2(p.x, p.z)) / w); }
+                            float uma = U(ma, a, d), umb = U(mb, b, c), umc = U(mc, b, c), umd = U(md, a, d); GoreLipStrips++;
+                            GoreQuad(conc, a, b, mb, ma, la, lb, arcA, arcB, 0f, 0f, umb, uma);
+                            GoreQuad(conc, ma, mb, mc, md, la, lb, arcA, arcB, uma, umb, umc, umd);
+                            GoreQuad(conc, md, mc, c, d, la, lb, arcA, arcB, umd, umc, 1f, 1f);
                         }
                         // ...and it changes surface ON its host's line, not at its own six-metre sample: a quad the line
                         // crosses is laid as two
@@ -3570,13 +3586,14 @@ namespace PSXRacing.City
                             var cOut = Vector3.Lerp(prevOut, vOut, tc); var cIn = Vector3.Lerp(pIn, vIn, tc);
                             float arcC = Mathf.Lerp(prevArc, smp.hostArc, tc);
                             bool elev0 = SurfaceConcreteAt(map, H, 0.5f * (prevSM + sCut));
-                            GoreQuad(elev0, prevOut, cOut, cIn, pIn, v0, vc, prevArc, arcC);
-                            GoreQuad(!elev0, cOut, vOut, vIn, cIn, vc, v1, arcC, smp.hostArc);
+                            var cmO = Vector3.Lerp(prevMOut, mOut, tc); var cmI = Vector3.Lerp(pmIn, mIn, tc);
+                            GoreStrip(elev0, prevOut, cOut, cIn, pIn, v0, vc, prevArc, arcC, prevMOut, cmO, cmI, pmIn);
+                            GoreStrip(!elev0, cOut, vOut, vIn, cIn, vc, v1, arcC, smp.hostArc, cmO, mOut, mIn, cmI);
                         }
-                        else GoreQuad(elev, prevOut, vOut, vIn, pIn, v0, v1, prevArc, smp.hostArc);
+                        else GoreStrip(elev, prevOut, vOut, vIn, pIn, v0, v1, prevArc, smp.hostArc, prevMOut, mOut, mIn, pmIn);
                     }
                 }
-                prevOk = ok; prevIn = vIn; prevOut = vOut; prevArc = smp.hostArc; havePrev = !inCut;
+                prevOk = ok; prevIn = vIn; prevOut = vOut; prevMIn = mIn; prevMOut = mOut; prevArc = smp.hostArc; havePrev = !inCut;
                 prevH = inCut ? null : H; prevSM = smp.sM;   // (JUNCTION-1219)
                 if (inCut && cutBy == zoneHere)
                 {
@@ -3584,7 +3601,7 @@ namespace PSXRacing.City
                     // ramp's end section's inner vertex (the host's edge at N)
                     var zi = zoneHere.endInner;
                     float zy = map.edges[zoneHere.endHost].YAt(zoneHere.endHostS) - RoadsideRules.EdgeDropM;
-                    prevIn = prevOut = new Vector3(zi.x - tm.origin.x, zy, zi.y - tm.origin.z);
+                    prevIn = prevOut = prevMIn = prevMOut = new Vector3(zi.x - tm.origin.x, zy, zi.y - tm.origin.z);
                     prevArc = zoneHere.D; prevOk = false; havePrev = true;
                 }
                 last = smp; lastOk = ok;
@@ -4428,7 +4445,8 @@ namespace PSXRacing.City
             bool bendOk = w * (1f - Vector2.Dot(A.right, B.right)) * 0.5f <= 0.0125f;
             bool full = Full(A, eMA, ePA, latLA, latRA, thA) && Full(B, eMB, ePB, latLB, latRB, thB) && bendOk
                         // a relay (roads pass L4) moves the lines off the texture's columns
-                        && !LineModel.Relayed(e, A.s) && !LineModel.Relayed(e, B.s);
+                        && !LineModel.Relayed(e, A.s) && !LineModel.Relayed(e, B.s)
+                        && !(AppStripOn && AsMoves(e, A.s, B.s));   // (MEDIANS-143) a strip beside it moves its yellow line
             // (ROADS-1220, PSX_CITY_ONEPAVE) ONE SURFACE: an asphalt span's plain pavement is drawn from the plain slab's slot on
             // the world plane (the fans', the gores'); its lines are strips of their own from the profile's paint columns
             bool op = opPlain != null;
@@ -4798,6 +4816,7 @@ namespace PSXRacing.City
         {
             LineModel.LinesAt(e, c.s, into);
             if (IsJcl(e)) { into.Clear(); return; }   // Five Points round 4: no lines inside a junction complex
+            if (DeckPlateOn && DeckLevelOn) PlateLines(c, lay, into);   // (MEDIANS-143) one deck under an interchange: no edge or yellow line across it
             // (ROADS-1220, PSX_CITY_ONEPAVE) PAINT FROM THE LANES, first rule: a two-way side road clipped onto its host has no
             // lane of its own yet while its pavement lies against the host's; its lines begin at the first section clear of
             // it, square to itself (they ran into the host's edge line and ended in a sliver along the slanting clip)
@@ -8571,6 +8590,7 @@ namespace PSXRacing.City
             if (every > 0) { foreach (var _ in SamplePositionsSteps(map, e, trims, sMin, sMax, 2 * every)) yield return 0; }   // city-build-hitches
             else SamplePositions(map, e, trims, sMin, sMax);
             SpSeamStations(map, trims, e, sMin, sMax, sampleS);   // (ROADSALL)
+            if (AppStripOn) AsStations(map, trims, e, sMin, sMax, sampleS);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             for (int k = 0; k < sampleS.Count; k++)
             {
                 list.Add(SectionAt(map, trims, e, sampleS[k], true));

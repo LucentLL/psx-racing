@@ -131,7 +131,9 @@ namespace PSXRacing.City
             if (slFrom != null) return slEdges == map.edges.Length;
             if (slTried) return false;
             slTried = true;
-            var ta = Resources.Load<TextAsset>("charlotte_laneplan");
+            var ta = LineModel.ReadLanesOn ? Resources.Load<TextAsset>("charlotte_laneplan_read") : null;
+            if (LineModel.ReadLanesOn) Debug.Log(ta != null ? "[SurveyLanes] READLANES: the plan with the roads read from photographs since" : "[SurveyLanes] READLANES: no charlotte_laneplan_read.bytes, today's plan");
+            if (ta == null) ta = Resources.Load<TextAsset>("charlotte_laneplan");
             if (ta == null) { Debug.LogWarning("[SurveyLanes] Resources/charlotte_laneplan.bytes missing (tools/county-pavement.ps1 -LanePlan): today's roads"); return false; }
             try
             {
@@ -166,6 +168,14 @@ namespace PSXRacing.City
                         }
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "KSTP")
                         for (int k = r.ReadInt32(); k > 0; k--) { int key = r.ReadInt32(); SlKerbSteps[key] = r.ReadSingle(); }
+                    LineModel.KcCurbs.Clear();   // (LANES 144) the surveyed curb past the splits of KEEPCURB, smoothed: centimetres off each piece's line, a station a metre
+                    if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "KCRB")
+                        for (int k = r.ReadInt32(); k > 0; k--)
+                        {
+                            int node = r.ReadInt32(), first = r.ReadInt32(); var c = new LineModel.KcCurb { atNode = r.ReadSingle() };
+                            for (int q = r.ReadInt32(); q > 0; q--) { int e = r.ReadInt32(); var v = new float[r.ReadUInt16()]; for (int i = 0; i < v.Length; i++) { short cm = r.ReadInt16(); v[i] = cm == 32767 ? float.NaN : cm * 0.01f; } c.of[e] = v; }
+                            LineModel.KcCurbs[((long)node << 32) | (uint)first] = c;
+                        }
                     slL = L.ToArray(); slR = R.ToArray(); slSh = S.ToArray();
                     slEdges = ne;
                 }

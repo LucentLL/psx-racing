@@ -157,8 +157,68 @@ namespace PSXRacing
         public bool Ready { get; private set; }
         public string Why { get; private set; } = "";
         Transform node;
-        MeshFilter engineF, kitF;
-        MeshRenderer engineR, kitR;
+        MeshFilter engineF, kitF, frontF;
+        MeshRenderer engineR, kitR, frontR;
+        /// <summary>DAMAGE-1224: radiator, fan and front intercooler on a node of their own while bodies bend (row
+        /// "crashbody"): a crushed nose takes them along (<see cref="CrashBody"/>). Else one mesh with the kit, as before.</summary>
+        public Transform Front
+        {
+            get
+            {
+                if (frontF == null && Ready && !disposed) { splitFront = true; Place(); }
+                return frontF != null ? frontF.transform : null;
+            }
+        }
+        bool splitFront;
+        /// <summary>Its place on an unhurt car (node frame), the middle of its front face, and how far back its rear face can go
+        /// before it stands against the engine.</summary>
+        public Vector3 FrontSeat { get; private set; }
+        public Vector3 FrontFace { get; private set; }
+        public float FrontRoom { get; private set; } = 0.02f;
+        /// <summary>Its rear face from its seat along the car, how deep it is, and which way is ahead (node frame).</summary>
+        public float FrontRear { get; private set; }
+        public float FrontDepth { get; private set; } = 0.1f;
+        public float FrontAhead { get; private set; } = 1f;
+
+        /// <summary>The nose came back by this much at the front face (node frame): the stack goes back with it until it stands
+        /// against the engine, then it is pressed flat between the two, and last it is driven a little way into it.</summary>
+        public void Pressed(Vector3 move, Transform f)
+        {
+            float w = Mathf.Max(0f, -FrontAhead * move.z);
+            float slide = Mathf.Min(w, FrontRoom);
+            float flat = Mathf.Max(0.3f, 1f - (w - slide) / FrontDepth);
+            slide += Mathf.Min(0.25f, w - slide - (1f - flat) * FrontDepth);
+            f.localScale = new Vector3(1f, 1f, flat);
+            f.localPosition = new Vector3(FrontSeat.x + Mathf.Clamp(move.x, -0.08f, 0.08f), FrontSeat.y + Mathf.Clamp(move.y, -0.06f, 0.06f),
+                                          FrontSeat.z + FrontAhead * (FrontRear * (1f - flat) - slide));
+        }
+        /// <summary>...and what else stands in the bay (battery, bottles, the air box), each on its own: the first Sileighty at 45 mph
+        /// carried its battery in front of its bumper (12-25). A piece goes back as far as the nose in front of it left it no room.</summary>
+        public int KitCount => kitParts.Count;
+        /// <summary>The place of the nose in front of this piece (node frame).</summary>
+        public Vector3 KitFace(int i) => new Vector3(kitParts[i].mid.x, FrontSeat.y, FrontFace.z);
+        public void KitPressed(int i, Vector3 move)
+        {
+            var k = kitParts[i];
+            float room = FrontAhead * (FrontFace.z - k.mid.z) - k.half.z, back = Mathf.Clamp(-FrontAhead * move.z - room, 0f, 0.60f);
+            if (Mathf.Abs(back - k.back) < 0.002f) return;
+            k.back = back; kitParts[i] = k; kitMoved = true;
+        }
+        /// <summary>After all of them: into the one mesh they share.</summary>
+        public void KitDone()
+        {
+            if (!kitMoved || kitF == null || kitF.sharedMesh == null) return;
+            kitMoved = false;
+            if (kitNow == null || kitNow.Length != kitRest.Length) kitNow = (Vector3[])kitRest.Clone();
+            foreach (var k in kitParts)
+                for (int v = k.from; v < k.from + k.count; v++) { var p = kitRest[v]; p.z -= FrontAhead * k.back; kitNow[v] = p; }
+            kitF.sharedMesh.vertices = kitNow;
+        }
+        struct KitPart { public int from, count; public Vector3 mid, half; public float back; }
+        readonly List<KitPart> kitParts = new List<KitPart>();
+        Vector3[] kitRest, kitNow; bool kitMoved;
+
+        static bool AtTheFront(string piece) => piece == "Bay_Radiator" || piece == "Bay_Fan" || piece == "Bay_Intercooler";
         Vector3 solvedS = new Vector3(float.NaN, 0f, 0f);
         EngineKitDef engine, kit;
         bool usedEngine, usedKit, disposed, shown;
@@ -349,8 +409,10 @@ namespace PSXRacing
             // the kit, in the node's (unscaled, body-aligned) frame
             bool hd = PlatformProfile.PC;
             var carRot = Quaternion.Inverse(Quaternion.Euler(0f, pdef.bodyYaw, 0f));   // car frame -> mesh frame
-            var parts = new List<CombineInstance>();
-            KitPieces.Clear();
+            var parts = new List<CombineInstance>(); var front = new List<CombineInstance>();
+            bool split = splitFront || CrashShape.On;
+            Vector3 seat = Vector3.zero;
+            KitPieces.Clear(); kitParts.Clear(); kitMoved = false; kitNow = null; int kitAt = 0;
             foreach (var p in kit.pieces)
             {
                 if (!Wanted(p)) continue;
@@ -368,11 +430,39 @@ namespace PSXRacing
                     pos = Vector3.Scale(S, pdef.engineMountPos + carRot * d);
                     rot = carRot;
                 }
-                parts.Add(new CombineInstance { mesh = m, transform = Matrix4x4.TRS(pos, rot, Vector3.one) });
+                bool ahead = split && AtTheFront(p.name);
+                if (ahead && (front.Count == 0 || p.name == "Bay_Radiator")) seat = pos + new Vector3(0f, 0.2f, 0f);
+                var how = Matrix4x4.TRS(pos, rot, Vector3.one);
+                (ahead ? front : parts).Add(new CombineInstance { mesh = m, transform = how });
+                if (split && !ahead)
+                {
+                    var mb = m.bounds; Vector3 lo = Vector3.one * 1e6f, hi = -lo;
+                    for (int c = 0; c < 8; c++) { var q = how.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((c & 1) == 0 ? -1f : 1f, (c & 2) == 0 ? -1f : 1f, (c & 4) == 0 ? -1f : 1f))); lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); }
+                    kitParts.Add(new KitPart { from = kitAt, count = m.vertexCount, mid = (lo + hi) * 0.5f, half = (hi - lo) * 0.5f });
+                    kitAt += m.vertexCount;
+                }
                 KitPieces.Add(p.name + (at >= 0 ? " @" + empty : " @default"));
             }
             if (kitF.sharedMesh != null) Kill(kitF.sharedMesh);
             kitF.sharedMesh = Combine(parts, "BayKit", false);
+            kitRest = split ? kitF.sharedMesh.vertices : null; if (kitRest == null || kitRest.Length != kitAt) kitParts.Clear();
+            if (front.Count == 0) return;
+            if (frontF == null) { frontF = NewRenderer("BayKitFront", kit.material, out frontR); frontR.enabled = shown; }
+            if (frontF.sharedMesh != null) Kill(frontF.sharedMesh);
+            for (int i = 0; i < front.Count; i++) { var c = front[i]; c.transform = Matrix4x4.Translate(-seat) * c.transform; front[i] = c; }
+            frontF.sharedMesh = Combine(front, "BayKitFront", false);
+            frontF.transform.localPosition = seat;
+            FrontSeat = seat;
+            float ahd = Mathf.Sign(seat.z - et.localPosition.z), reach = float.MinValue;
+            var eb = engineF.sharedMesh.bounds; var em = Matrix4x4.TRS(et.localPosition, et.localRotation, et.localScale);
+            for (int i = 0; i < 8; i++)
+                reach = Mathf.Max(reach, ahd * em.MultiplyPoint3x4(eb.center + Vector3.Scale(eb.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f))).z);
+            var fb = frontF.sharedMesh.bounds;
+            FrontAhead = ahd;
+            FrontRear = ahd * fb.center.z - fb.extents.z; FrontDepth = Mathf.Max(0.05f, 2f * fb.extents.z);
+            FrontFace = seat + new Vector3(0f, 0f, ahd * (FrontRear + FrontDepth));
+            FrontRoom = Mathf.Max(0.005f, ahd * seat.z + FrontRear - reach - 0.01f);
+            CrashBody.BayPlaced(body);
         }
 
         /// <summary>Draw or hide the engine and kit (CarParts: on as the hood
@@ -382,6 +472,7 @@ namespace PSXRacing
             shown = on;
             if (engineR != null) engineR.enabled = on;
             if (kitR != null) kitR.enabled = on;
+            if (frontR != null) frontR.enabled = on;
         }
 
         public bool Shown => shown && Ready;
@@ -399,6 +490,7 @@ namespace PSXRacing
             live.Remove(this);
             if (engineF != null) Kill(engineF.sharedMesh);
             if (kitF != null) Kill(kitF.sharedMesh);
+            if (frontF != null) Kill(frontF.sharedMesh);
             if (node != null) Kill(node.gameObject);
             if (usedEngine) EngineAssets.Use(Choice.key, -1);
             if (usedKit) EngineAssets.Use(EngineLibrary.BayKit, -1);

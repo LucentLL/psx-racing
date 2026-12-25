@@ -11,6 +11,7 @@ static class Dump
         var o = new StringBuilder();
         for (int w = 0; w <= 4; w++) for (int p = 0; p < (int)SoundTable.Place.COUNT; p++) for (int s = 0; s < (int)SoundTable.Src.COUNT; s++)
             o.Append($"T {w} {(SoundTable.Place)p} {(SoundTable.Src)s} {SoundTable.Level((SoundTable.Src)s, (SoundTable.Place)p, w):F2} {SoundTable.CutOff((SoundTable.Src)s, (SoundTable.Place)p, w):F0}\n");
+        for (int p = 0; p < (int)SoundTable.Place.COUNT; p++) o.Append($"C {(SoundTable.Place)p} {SoundTable.CornerUp((SoundTable.Place)p, 1f, 0f):F2}\n");
         foreach (var l in File.ReadLines(a[1])) if (l.StartsWith("F ")) o.Append($"I {l.Substring(2)} {SoundTable.TakesAre(l.Substring(2), false):F2} {SoundTable.TakesAre(l.Substring(2), true):F2}\n");
         for (int m = 0; m <= 80; m++) o.Append($"R {m} {RollAudio.RoadLevel(m):F2} {RollAudio.DirtLevel(m):F2} {RollAudio.RoadLevel2(m):F2} {RollAudio.DirtLevel2(m):F2} {RollAudio.Fast(m):F3} {WindAudio.LowGain(m):F4} {WindAudio.HighGain(m):F4} {WindAudio.HighPitch(m):F3}\n");
         for (int t = 0; t <= 20; t++) o.Append($"U {t / 20f:F2} {SoundTable.Under(0f, 0f, t / 20f, 0):F2} {SoundTable.Under(0f, 0f, t / 20f, 1):F2}\n");

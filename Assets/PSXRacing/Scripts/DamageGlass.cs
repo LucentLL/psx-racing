@@ -75,10 +75,44 @@ namespace PSXRacing
 
         static void Pane(ref DamageLook.Look k, int i, float state, Vector4 at)
         {
+            if (i == 0 && ByTouch && k.panes.x > 0f)
+            {
+                if (state > k.panes.x) Keep(ref k, k.panes.x, k.hitW, at.z); else Keep(ref k, state, at, k.hitW.z);
+            }
             if (state <= k.panes[i]) return;
             k.panes[i] = state;
             if (i == 0) k.hitW = at; else if (i == 1) k.hitX = at; else if (i == 2) k.hitL = at; else k.hitT = at;
         }
+
+        /// <summary>How many marks of earlier hits a windscreen shows beside its worst.</summary>
+        public const int OldMarks = 3;
+
+        /// <summary>
+        /// A CRACK NEVER HEALS (12-25): the pane has one state, its worst, and a second hit took its place - the crack from the
+        /// corner was gone when a stone, a brush or the roof left a star. Whichever of the two gives way stays beside it:
+        /// w the way it runs, times 1 a chip, 2 a crack, 3 a crack from the edge. Not two of one incident; a fourth pushes out a chip.
+        /// </summary>
+        static void Keep(ref DamageLook.Look k, float state, Vector4 at, float other)
+        {
+            int lv = Level(state);
+            if (lv == 0 || lv == 3 || at.z == other) return;
+            float kind = lv == 4 ? 3f : lv;
+            var m = new Vector4(at.x, at.y, at.z, at.w < 0f ? -kind : kind);
+            int put = -1;
+            for (int i = 0; i < OldMarks; i++)
+            {
+                var o = Old(k, i);
+                if (o.w == 0f) { put = i; break; }
+                if (o.z == m.z) { if (Mathf.Abs(o.w) >= kind) return; put = i; break; }
+            }
+            if (put < 0)
+                for (int i = 0; i < OldMarks && put < 0; i++) if (Mathf.Abs(Old(k, i).w) < 1.5f && kind > 1.5f) put = i;
+            if (put == 0) k.old0 = m; else if (put == 1) k.old1 = m; else if (put == 2) k.old2 = m;
+        }
+
+        public static Vector4 Old(in DamageLook.Look k, int i) => i == 0 ? k.old0 : i == 1 ? k.old1 : k.old2;
+        /// <summary>An old mark's level (Level's numbers).</summary>
+        public static int OldLevel(Vector4 m) => Mathf.Abs(m.w) > 2.5f ? 4 : Mathf.RoundToInt(Mathf.Abs(m.w));
 
         /// <summary>One row into the look's panes and wheels (DamageLook.Read,
         /// beside its own Fold). <paramref name="dv"/> the hit's delta-V (0
@@ -115,7 +149,7 @@ namespace PSXRacing
                     if (!k.frontGlass) k.edgeW = new Vector4(c, 0f, seed, -c);      // (Bars says whether the cowl went with it)
                     k.frontGlass = true;
                 }
-                else if (z == DamageModel.ZRear) { k.rearGlass = true; k.edgeX = new Vector4(side * 0.5f, 0.3f, seed, 0f); }
+                else if (z == DamageModel.ZRear) { if (!k.rearGlass) k.edgeX = new Vector4(side * 0.5f, 0.3f, seed, 0f); k.rearGlass = true; }
                 else if (z == DamageModel.ZSide)
                 {
                     var struck = new Vector4(Mathf.Lerp(-0.6f, 0.6f, seed), 0.32f, seed, 0f);
@@ -232,7 +266,8 @@ namespace PSXRacing
         }
 
         static readonly int DarkId = Shader.PropertyToID("_PSXGlsDark"), ThinId = Shader.PropertyToID("_PSXGlsThin"),
-            LinesId = Shader.PropertyToID("_PSXDmgLines"), EdgeId = Shader.PropertyToID("_PSXGlsEdge");
+            LinesId = Shader.PropertyToID("_PSXDmgLines"), EdgeId = Shader.PropertyToID("_PSXGlsEdge"),
+            O0Id = Shader.PropertyToID("_PSXGlsO0"), O1Id = Shader.PropertyToID("_PSXGlsO1"), O2Id = Shader.PropertyToID("_PSXGlsO2");
 
         /// <summary>
         /// Damage round 3 (owner, 11-17: "The wavy lines when glass breaks also
@@ -292,8 +327,13 @@ namespace PSXRacing
             float belt = cabin.x, seatZ = cabin.y, roof = cabin.z, gh = Mathf.Max(0.2f, roof - belt - 0.05f);
             b.SetVector(SId, now.panes);
             // (a crack from an edge starts just outside the glass: the shader shows it from where the pane begins)
-            b.SetVector(WId, IsEdge(now.panes.x) ? new Vector4(now.hitW.x * half.x * 0.80f, now.hitW.y < 0.5f ? belt - 0.03f : roof - 0.06f, now.hitW.z, now.hitW.w)
-                : new Vector4(now.hitW.x * half.x * 0.6f, belt + now.hitW.y * gh, now.hitW.z, now.hitW.w));
+            Vector4 At(Vector4 h, bool edge) => edge ? new Vector4(h.x * half.x * 0.80f, h.y < 0.5f ? belt - 0.03f : roof - 0.06f, h.z, h.w)
+                : new Vector4(h.x * half.x * 0.6f, belt + h.y * gh, h.z, h.w);
+            b.SetVector(WId, At(now.hitW, IsEdge(now.panes.x)));
+            // what earlier hits left on it
+            b.SetVector(O0Id, At(now.old0, OldLevel(now.old0) == 4));
+            b.SetVector(O1Id, At(now.old1, OldLevel(now.old1) == 4));
+            b.SetVector(O2Id, At(now.old2, OldLevel(now.old2) == 4));
             b.SetVector(XId, new Vector4(now.hitX.x * half.x * 0.6f, belt + now.hitX.y * gh, now.hitX.z, 0f));
             // a front door's glass: from the pillar by the cowl back to the seat backs
             b.SetVector(LId, new Vector4(seatZ + 0.55f + now.hitL.x * 0.3f, belt + now.hitL.y * gh, now.hitL.z, 0f));

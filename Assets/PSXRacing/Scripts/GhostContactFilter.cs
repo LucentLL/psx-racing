@@ -84,7 +84,7 @@ namespace PSXRacing
     /// callbacks write, through Volatile, and every thread writes the same
     /// value — the step number.
     /// </summary>
-    public static class GhostContactFilter
+    public static partial class GhostContactFilter
     {
         /// <summary>Global A/B switch. Harnesses flip it to measure a wall
         /// with and without the filter; off, the callbacks return at once
@@ -188,6 +188,7 @@ namespace PSXRacing
             public int step;
             public int clearStep;            // the step whose sweep found the path clear
             public int lateralL, lateralR;   // written by the callbacks
+            public bool carried, wallNext; public Vector3 standAt, standUp; public float hold, comY;   // GhostContactFilter.Curbs.cs
         }
 
         static Entry[] entries = new Entry[16];
@@ -334,6 +335,7 @@ namespace PSXRacing
             e.bodyPos = rb != null ? rb.position : bt.position;
             e.bodyRot = rb != null ? rb.rotation : bt.rotation;
             e.velocity = rb != null ? rb.linearVelocity : Vector3.zero;
+            e.comY = rb != null ? rb.worldCenterOfMass.y : bt.position.y;
             Vector3 scale = bt.lossyScale;
             Vector3 size = Vector3.Scale(box.size, scale);
             e.half = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) * 0.5f;
@@ -448,6 +450,7 @@ namespace PSXRacing
             if (n <= 0) return;
             if (n > reg.Length) n = reg.Length;
             int len = pairs.Length;
+            if (CarController.NoLaunchOn) SlopedFaces(pairs, reg, n, ccd);
 
             // PASS 1 — sliding evidence. A normal within 37 degrees of the
             // car's right axis, met within 30 cm of that side face, is the

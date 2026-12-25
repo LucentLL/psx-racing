@@ -47,8 +47,10 @@ namespace PSXRacing.LifeSim
             if (talk != null && (talk.s != S || !talk.Live)) { TalkDrop(); phonePlace = ""; }
             var p = Places.ById(phonePlace);
             if (p != null && p.kind == PlaceKind.Seller && (talk == null || talk.ad == null)) p = null;   // (his number is in the ad, not in the book)
-            // (somebody whose number goes with the deal, like the buyer of a car just sold, still says his last words)
-            if (p == null || (talk == null || talk.place != p) && !Places.IsKnown(S, p) || !p.HasPhone) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
+            // Asked on every page: it also puts today's name on the number of whoever stands next on the list. Somebody whose
+            // number goes with the deal, like the buyer of a car just sold, still says his last words.
+            bool known = p != null && Places.IsKnown(S, p);
+            if (p == null || !known && (talk == null || talk.place != p) || !p.HasPhone) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
             var rows = new List<TalkRow>();
             if (PhoneTalk.Has(p))
             {

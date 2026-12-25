@@ -112,6 +112,36 @@ namespace PSXRacing.EditorTools
                     Check(b2 != null && b2.EngineRenderer.enabled && b2.KitRenderer.enabled, $"{key}: hood open, the engine and kit drawn");
                     CarParts.Set(mf2, def, 0, true);
                     Check(b2 != null && !b2.EngineRenderer.enabled, $"{key}: hood shut, off again");
+                    // DAMAGE-1224, the row "crashbody": OFF the kit is one mesh as it always was; ON the same metal at the same
+                    // places, its radiator, fan and front intercooler on a node of their own
+                    {
+                        bool keepRow = CrashShape.On;
+                        List<Vector3> Metal(CarEngineBay bay)
+                        {
+                            var all = new List<Vector3>();
+                            foreach (var f in bay.Node.GetComponentsInChildren<MeshFilter>(true))
+                                if (f.name.StartsWith("BayKit")) foreach (var v in f.sharedMesh.vertices) all.Add(bay.Node.InverseTransformPoint(f.transform.TransformPoint(v)));
+                            return all.OrderBy(v => v.z).ThenBy(v => v.x).ThenBy(v => v.y).ToList();
+                        }
+                        CrashShape.On = false;
+                        CarEngineBay.Release(mf2);
+                        var bOff = CarEngineBay.Preload(mf2, def);
+                        int nOff = bOff.Node.childCount;
+                        var mOff = Metal(bOff);
+                        Vector3 kitOff = bOff.KitRenderer.transform.localPosition;
+                        int kitVerts = bOff.KitRenderer.GetComponent<MeshFilter>().sharedMesh.vertexCount;
+                        Check(nOff == 2 && kitOff == Vector3.zero && kitVerts == mOff.Count, $"{key}: the crash row OFF: the engine and one kit mesh, nothing else in the bay", $"{nOff} nodes, {kitVerts} of {mOff.Count} points in the kit");
+                        CrashShape.On = true;
+                        CarEngineBay.Release(mf2);
+                        var bOn = CarEngineBay.Preload(mf2, def);
+                        var mOn = Metal(bOn);
+                        float far = mOn.Count == mOff.Count ? 0f : float.MaxValue;
+                        for (int i = 0; i < mOff.Count && mOn.Count == mOff.Count; i++) far = Mathf.Max(far, (mOn[i] - mOff[i]).magnitude);
+                        Check(bOn.Node.childCount == 3 && far < 0.002f, $"{key}: the crash row ON: the same kit at the same places, its front on a node of its own", $"{bOn.Node.childCount} nodes, {mOn.Count} points, the farthest {far * 1000f:0.00} mm off");
+                        CrashShape.On = keepRow;
+                        CarEngineBay.Release(mf2);
+                        b2 = CarEngineBay.Preload(mf2, def);
+                    }
                     // ten open-shut cycles and ten load / release cycles
                     int me0 = Resources.FindObjectsOfTypeAll<Mesh>().Length, go0 = Resources.FindObjectsOfTypeAll<GameObject>().Length;
                     for (int i = 0; i < 10; i++)

@@ -18,7 +18,33 @@ namespace PSXRacing.City
         public static bool BranchEndOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRANCHEND") != "0";
         /// <summary>The audit's list (kind, node, x, z, third road, the road, angle or width, metres, height step it had, name); null: not kept.</summary>
         public static List<string> BeTell = System.Environment.GetEnvironmentVariable("PSX_BE_TELL") == "1" ? new List<string>() : null;
-        public static int BeTurned, BeWidened, BeFlared, BeNoRoom, BeShort;
+        public static int BeTurned, BeWidened, BeFlared, BeNoRoom, BeShort, BeKept;
+        /// <summary>SPLITS WHOSE HALVES CARRY ANOTHER NAME (CROSSING 144, 12-25; NC 51 n8626: "Pineville-Matthews Road" becomes two one-way halves called "NC 51"). The exporter's list of splits asks for one
+        /// name on all three roads, so 20 splits were no splits for the line model: the one-way half that runs on was taken for the whole road, and the two-way road lost its other half (35 ft of pavement began
+        /// square in the grass, and the creek bridge was two lanes wide in place of four). The same rule as tools/city/lib/splits.mjs without the name: three arms, one two-way road, one half leaving, one
+        /// arriving, both pointing away from it, no ramp. PSX_CITY_SPLITNAME=0: only the list.</summary>
+        /// <summary>The three roads of a split have one asphalt (CityMeshes.LfJointAges). PSX_CITY_SPLITAGE=0: each name its own.</summary>
+        public static bool SplitAgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SPLITAGE") != "0";
+        public static int SplitAges;
+        internal static bool BeDone(int n) => beNodes.Contains(n);
+        public static bool SplitNameOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SPLITNAME") != "0";
+        public static int SplitNamed;
+        public static void AddNamedSplits(CityMap map)
+        {
+            SplitNamed = 0; if (!SplitNameOn || map.splt == null) return;
+            var arms = new List<CityMap.Edge>[map.nodes.Length]; foreach (var e in map.edges) if (e.a != e.b) { (arms[e.a] ??= new List<CityMap.Edge>(4)).Add(e); (arms[e.b] ??= new List<CityMap.Edge>(4)).Add(e); }
+            var have = new HashSet<int>(); foreach (var sp in map.splt) have.Add(sp.node); var more = new List<Split>();
+            Vector2 Out(CityMap.Edge e, int n) => (e.a == n ? e.TangentAt(0f) : -e.TangentAt(e.length)).normalized;
+            for (int n = 0; n < arms.Length; n++)
+            {
+                var l = arms[n]; if (l == null || l.Count != 3 || have.Contains(n)) continue; CityMap.Edge U = null, A = null, B = null; bool ok = true;
+                foreach (var e in l) if (e.link) ok = false; else if (!e.oneway) { if (U != null) ok = false; U = e; } else if (e.a == n) { if (A != null) ok = false; A = e; } else { if (B != null) ok = false; B = e; }
+                if (!ok || U == null || A == null || B == null) continue; var du = Out(U, n); if (Vector2.Dot(du, Out(A, n)) > -0.5f || Vector2.Dot(du, Out(B, n)) > -0.5f) continue;
+                float wA = U.width * A.width / (A.width + B.width), wB = U.width - wA, mph = SpeedMph(U);
+                more.Add(new Split { node = n, u = U.index, a = A.index, b = B.index, offA = -U.width / 2f + wA / 2f, offB = U.width / 2f - wB / 2f, rate = Mathf.Max(10f, mph <= 40f ? mph * mph / 60f : mph) }); SplitNamed++;
+            }
+            if (more.Count == 0) return; var all = new List<Split>(map.splt); all.AddRange(more); map.splt = all.ToArray(); Debug.Log($"[City] CROSSING 144, splits whose halves carry another name: {SplitNamed} added to {have.Count}");
+        }
         sealed class BeEnd { public float turn, len, d0; public float[] p, m; }   // p, m: how much further out (m) along the turned section the edge lies on each side, node first; d0: this piece begins so far from the node (the bend runs on over plain joints)
         static readonly HashSet<int> beNodes = new HashSet<int>();   // the splits done here (LineModel.SplitTaper leaves them alone)
         static Dictionary<int, BeEnd[]> beOf;   // road -> what its a end and its b end are turned by
@@ -113,7 +139,8 @@ namespace PSXRacing.City
             if (!beOf.TryGetValue(e.index, out var b)) return;
             for (int k = 0; k < 2; k++) if (b[k] != null) { float ln = Mathf.Min(b[k].len - b[k].d0, e.length); int m = Mathf.Max(2, Mathf.CeilToInt(ln / 1.25f)); for (int i = 1; i <= m; i++) { float d = ln * i / m, s = k == 0 ? d : e.length - d; if (s > sMin + 0.5f && s < sMax - 0.5f) into.Add(s); } }
         }
-        internal static void BranchEndsClear() { beOf = null; beNodes.Clear(); BeTurned = BeWidened = BeFlared = BeNoRoom = BeShort = 0; BeTell?.Clear(); }
+        public static bool KeepIsleOn = System.Environment.GetEnvironmentVariable("PSX_CITY_KEEPISLE") != "0"; internal static int BeIsle;
+        internal static void BranchEndsClear() { BeIsle = 0; beOf = null; beNodes.Clear(); BeTurned = BeWidened = BeFlared = BeNoRoom = BeShort = BeKept = 0; BeTell?.Clear(); }
 
         /// <summary>One split (CityMeshes.BranchEnds finds them): K, the third road, at node n; endLine: the left normal of the end line the other two share (any sign). Part 1: the angle; part 2, after every other taper: the width.</summary>
         internal static void BranchEnd(CityMap map, int n, CityMap.Edge K, CityMap.Edge H, CityMap.Edge U, Vector2 endLine, int part, System.Func<Vector2, HashSet<int>, bool> free)
@@ -155,6 +182,7 @@ namespace PSXRacing.City
             // ---- the width ----
             var uw = BeWalk(map, U, n, line * side, 60f, false); var kw = BeWalk(map, K, n, line * side, 60f, false); if (uw.Count < 2 || kw.Count < 2) return; float wU = uw[0].ext, gap = kw[0].ext - wU;
             if (gap > 0.1f && Mathf.Abs(turn) > 0.14f && beNodes.Contains(n) && BeFlare(map, uw, kw, BeLine(BeWalk(map, K, n, own * side, 60f, true), 25f), free, out float corner, out float left, out float most2, out float back, out float on)) { BeFlared++; BeTell?.Add(string.Format(inv, "flared\t{0}\t{1:0.0}\t{2:0.0}\te{3}\te{4}\t{5:0.00}\t{6:0.0}\t{7:0.0}\t{8}\t{9:0} to {10:0} degrees", n, at.x, at.y, K.index, U.index, most2, back, on, K.name, corner, left)); return; }
+            if (KeepCurbOn && KcCurbs.ContainsKey(((long)n << 32) | (uint)K.index)) { BeKept++; return; }   // (LANES 144) there the outer curb follows the county's own edge
             if (Mathf.Abs(gap) < 0.25f || Mathf.Abs(gap) > 11f) return;
             var N = gap > 0f ? U : K; float w = Mathf.Abs(gap), rate = N.cls >= 4 ? 25f : 12f, want = Mathf.Clamp(w * rate, 6f, 180f);
             // out along the narrower road, a station every 2 m, over plain joints: how far is there room for the widening?
@@ -168,6 +196,16 @@ namespace PSXRacing.City
                     float x = w * (1f - q.d / L); if (x < 0.2f) break; Extents(q.e, q.s, out float eM, out float eP); var o = SectionLeft(q.e, q.s) * q.side; float ext = q.side > 0f ? eP : eM;
                     if (!free(q.e.PointAt(q.s) + o * (ext + x + 0.4f), mine) || !free(q.e.PointAt(q.s) + o * (ext + 0.5f * x), mine)) { L = q.d; break; }
                 }
+            // (12-25) an island of the split itself: where the widening would take over a quarter of the land up to the next road, that land is a surveyed island, not room. At Sam Wilson Road (n17414) half of it was
+            // paved over and the rest, too small for its curb, was a hole with grass in it. PSX_CITY_KEEPISLE=0: as before
+            float took = 0f, isle = 0f;
+            if (KeepIsleOn) foreach (var q in st)
+                {
+                    if (q.d >= L) break; float x = w * (1f - q.d / L); if (x < 0.4f) break; Extents(q.e, q.s, out float eM, out float eP); var o = SectionLeft(q.e, q.s) * q.side; var c = q.e.PointAt(q.s) + o * (q.side > 0f ? eP : eM);
+                    float land = 0f; for (float y = x + 0.5f; y <= 12f; y += 0.5f) if (!free(c + o * y, mine)) { land = y - 0.3f; break; } if (land > 0f && x / land > took) { took = x / land; isle = land; }
+                }
+            if (took > 0f) BeTell?.Add(string.Format(inv, "land\t{0}\t{1:0.0}\t{2:0.0}\te{3}\te{4}\t{5:0.00}\t{6:0.00}\t{7:0.0}\t{8}", n, at.x, at.y, K.index, U.index, gap, took, isle, N.name));
+            if (took > 0.25f) { BeIsle++; return; }
             if (L < Mathf.Max(4f, 3f * w)) { BeNoRoom++; BeTell?.Add(string.Format(inv, "no room\t{0}\t{1:0.0}\t{2:0.0}\te{3}\te{4}\t{5:0.00}\t{6:0.0}\t{7:0.0}\t{8}", n, at.x, at.y, K.index, U.index, gap, L, want, N.name)); return; }
             stW ??= new Dictionary<int, StW>(); BeWidened++;
             foreach (var g in st)
@@ -190,19 +228,31 @@ namespace PSXRacing.City
             Vector2 At(float d, out Vector2 dir) { int i = 0; while (i + 2 < run.Length && run[i + 1] < d) i++; dir = (seen[i + 1] - seen[i]).normalized; return Vector2.Lerp(seen[i], seen[i + 1], Mathf.InverseLerp(run[i], run[i + 1], d)); }
             // which way out is: from the road's middle to its edge
             var outw = uw[Mathf.Min(ui, uw.Count - 1)].o; var mine = new HashSet<int>(); foreach (var q in uw) mine.Add(q.e.index); foreach (var q in kw) mine.Add(q.e.index); List<Vector2> got = null; float best = corner - 1f + 0f;
+            // every pair of lengths by its corner first (cheap), then the best that adds pavement only and has room
+            var tries = new List<(float cost, float turn, float b, float f)>(36);
+            List<Vector2> Curve(float b, float f, out int from, out int to, out float c)
+            {
+                var A = At(run[x] - b, out var ta); var B = At(run[x] + f, out var tb); c = (B - A).magnitude; var line = new List<Vector2>(seen.Count + 40); int ia = 0; while (run[ia] < run[x] - b) line.Add(seen[ia++]); from = line.Count;
+                int m = Mathf.CeilToInt(c); for (int i = 0; i <= m; i++) { float u = i / (float)m, u2 = u * u, u3 = u2 * u; line.Add((2f * u3 - 3f * u2 + 1f) * A + (u3 - 2f * u2 + u) * c * ta + (3f * u2 - 2f * u3) * B + (u3 - u2) * c * tb); }
+                to = line.Count - 1; for (int i = 0; i < seen.Count; i++) if (run[i] > run[x] + f) line.Add(seen[i]); return line;
+            }
             foreach (float b in new[] { 5f, 8f, 12f, 17f, 23f, 30f })
                 foreach (float f in new[] { 4f, 7f, 11f, 16f, 22f, 30f })
                 {
-                    if (run[x] - b < 6f || run[x] + f > run[run.Length - 1] - 6f) continue; var A = At(run[x] - b, out var ta); var B = At(run[x] + f, out var tb); float c = (B - A).magnitude; var line = new List<Vector2>(); int ia = 0; while (run[ia] < run[x] - b) line.Add(seen[ia++]); int mid = line.Count; bool ok = true; float wide = 0f;
-                    int m = Mathf.CeilToInt(c); for (int i = 0; i <= m && ok; i++)
-                    {
-                        float u = i / (float)m, u2 = u * u, u3 = u2 * u; var p = (2f * u3 - 3f * u2 + 1f) * A + (u3 - 2f * u2 + u) * c * ta + (3f * u2 - 2f * u3) * B + (u3 - u2) * c * tb; line.Add(p);
-                        // never inside what is there; how far out?
-                        if (i == 0 || i == m) continue; float near = float.MaxValue, sg = 1f; for (int j = 0; j + 1 < seen.Count; j++) { var v = seen[j + 1] - seen[j]; float h = Mathf.Clamp01(Vector2.Dot(p - seen[j], v) / Mathf.Max(1e-6f, v.sqrMagnitude)); var w = p - seen[j] - v * h; if (w.magnitude < near) { near = w.magnitude; var o = new Vector2(-v.y, v.x); if (Vector2.Dot(o, outw) < 0f) o = -o; sg = Mathf.Sign(Vector2.Dot(w, o)); } }
-                        if (sg < 0f && near > 0.12f) ok = false; wide = Mathf.Max(wide, sg * near); if (ok && sg > 0f && near > 0.15f) ok = free(p, mine);
-                    }
-                    if (!ok) continue; mid += m / 2; for (int i = 0; i < seen.Count; i++) if (run[i] > run[x] + f) line.Add(seen[i]); float turn = StTurn(line, mid, 45f), cost = turn + 0.12f * (b + f) + wide; if (cost < best) { best = cost; got = line; left = turn; most = wide; back = b; on = f; }
+                    if (run[x] - b < 6f || run[x] + f > run[run.Length - 1] - 6f) continue; var line = Curve(b, f, out int from, out int to, out _); float turn = StTurn(line, (from + to) / 2, 45f), cost = turn + 0.12f * (b + f); if (cost < best) tries.Add((cost, turn, b, f));
                 }
+            tries.Sort((p, q) => p.cost.CompareTo(q.cost));
+            foreach (var y in tries)
+            {
+                if (y.cost >= best) break; var line = Curve(y.b, y.f, out int from, out int to, out _); bool ok = true; float wide = 0f; int j0 = 0, j1 = seen.Count - 2; while (j0 < j1 && run[j0 + 1] < run[x] - y.b - 2f) j0++; while (j1 > j0 && run[j1] > run[x] + y.f + 2f) j1--;
+                for (int i = from + 1; i < to && ok; i++)
+                {
+                    // never inside what is there; how far out?
+                    var p = line[i]; float near = float.MaxValue, sg = 1f; for (int j = j0; j <= j1; j++) { var v = seen[j + 1] - seen[j]; float h = Mathf.Clamp01(Vector2.Dot(p - seen[j], v) / Mathf.Max(1e-6f, v.sqrMagnitude)); var w = p - seen[j] - v * h; if (w.sqrMagnitude < near) { near = w.sqrMagnitude; var o = new Vector2(-v.y, v.x); if (Vector2.Dot(o, outw) < 0f) o = -o; sg = Mathf.Sign(Vector2.Dot(w, o)); } }
+                    near = Mathf.Sqrt(near); if (sg < 0f && near > 0.12f) ok = false; wide = Mathf.Max(wide, sg * near); if (ok && sg > 0f && near > 0.15f) ok = free(p, mine);
+                }
+                if (ok && y.cost + wide < best) { best = y.cost + wide; got = line; left = y.turn; most = wide; back = y.b; on = y.f; }
+            }
             if (got == null) return false; stW ??= new Dictionary<int, StW>();
             void Put(CityMap.Edge e, float s, float side, float v) { int m = Mathf.Max(1, Mathf.CeilToInt(e.length)); if (!stW.TryGetValue(e.index, out var W)) stW[e.index] = W = new StW(); ref float[] arr = ref (side > 0f ? ref W.p : ref W.m); arr ??= new float[m + 1]; int i = Mathf.Clamp(Mathf.RoundToInt(s / e.length * m), 0, m); arr[i] = Mathf.Max(arr[i], v); }
             foreach (var walk in new[] { uw, kw })
@@ -251,7 +301,7 @@ namespace PSXRacing.City
                     LineModel.BranchEnd(map, n, K, H, U, line, part, Free);
                 }
             }
-            if (part == 2) Debug.Log($"[City] CROSSING 144, the third road of a split: {LineModel.BeTurned} ends turned on to the road's end line ({LineModel.BeShort} too short for it), {LineModel.BeFlared} corners rounded, {LineModel.BeWidened} widenings ({LineModel.BeNoRoom} without room), {clock.ElapsedMilliseconds} ms for the second half");
+            if (part == 2) Debug.Log($"[City] CROSSING 144, the third road of a split: {LineModel.BeTurned} ends turned on to the road's end line ({LineModel.BeShort} too short for it), {LineModel.BeFlared} corners rounded, {LineModel.BeWidened} widenings ({LineModel.BeNoRoom} without room, {LineModel.BeKept} left to the surveyed curb, {LineModel.BeIsle} would have paved an island), {clock.ElapsedMilliseconds} ms for the second half");
         }
     }
 }

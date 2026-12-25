@@ -299,6 +299,10 @@ namespace PSXRacing.City
         /// centre-only eases in: traffic drives the through lanes as before).</summary>
         static void Ext(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus, bool nose = true, bool survey = true)
         {
+            Ext0(e, s, pave, out eMinus, out ePlus, nose, survey); if (kcSq != null) KcExt(e, s, ref eMinus, ref ePlus);   // (LANES 144) what a half gives to the median beside it
+        }
+        static void Ext0(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus, bool nose, bool survey)
+        {
             ePlus = e.lmPlus; eMinus = e.lmMinus;
             if (ePlus == 0f && eMinus == 0f) { ePlus = eMinus = e.width * 0.5f; return; }
             var ez = e.lmEase;
@@ -493,7 +497,7 @@ namespace PSXRacing.City
         /// through. Clears and rebuilds every edge's eases.</summary>
         public static void BuildEases(CityMap map, List<(int node, int e, int o)> joins, System.Func<CityMap.Edge, int, int> partner)
         {
-            var add = new List<Ease>[map.edges.Length]; stW = null; BranchEndsClear();
+            var add = new List<Ease>[map.edges.Length]; stW = null; kcSq = null; BranchEndsClear();
             foreach (var e in map.edges) e.lmEase = null;
             var lap = System.Diagnostics.Stopwatch.StartNew(); float lapAt = 0f;
             float Lap() { float now = (float)lap.Elapsed.TotalMilliseconds, d = now - lapAt; lapAt = now; return d; }
@@ -701,7 +705,7 @@ namespace PSXRacing.City
             // any split's profile reads their lines
             if (SplitsOn && (CityPhaseC || TwinsEverywhere) && PhaseCTightOn) BuildTightTwins(map, add, partner, splitAt, splitNodeSet, refugeEndSet);
             PartTwinsMs = Lap();
-            ssOf.Clear(); SsHalves = 0;
+            ssOf.Clear(); SsHalves = 0; SsTell?.Clear();
             foreach (var sp in splitAt.Values)
             {
                 if (sp.u < 0 || sp.u >= map.edges.Length) continue;
@@ -735,8 +739,8 @@ namespace PSXRacing.City
                     // round 2: the island's own profile drew this carriageway end
                     // to end. Round 5: only accepted pairs are refuges at all (no
                     // round-1 cap); any other split tapers exactly as live
-                    if (refuge != null && refuge.ContainsKey(RefugeKey(sp.node, ci))) { RefugeTapers++; continue; }
-                    if (framed != null && framed.Contains(ci)) continue;   // the splits round: drawn by its axis-frame profile
+                    if (refuge != null && refuge.ContainsKey(RefugeKey(sp.node, ci))) { RefugeTapers++; SsTell?.Add($"{sp.node}\te{ci}\trefuge"); continue; }
+                    if (framed != null && framed.Contains(ci)) { SsTell?.Add($"{sp.node}\te{ci}\tframed"); continue; }   // the splits round: drawn by its axis-frame profile
                     if (!(SplitStraightOn && StraightShift(map, partner, sp.node, C, OtherHalf(map, sp, c), offC, c == 0 ? sp.offB : sp.offA, out1, shift0, len)))   // (LANES 143) only what the half's own line has not moved yet
                     PropagateShift(map, add, partner, C, sp.node, shift0, len, 0f, 0);
                     SplitTapers++;
@@ -2688,6 +2692,7 @@ namespace PSXRacing.City
             if (yaMove != null) YaSamples(e, sMin, sMax, into);
             if (stW != null) StSamples(e, sMin, sMax, into);
             if (beOf != null) BeSamples(e, sMin, sMax, into);
+            if (kcSq != null) KcSamples(e, sMin, sMax, into);
             var ez = e.lmEase;
             if (ez == null) return;
             foreach (var z in ez)
@@ -2970,7 +2975,13 @@ namespace PSXRacing.City
         /// draws.</summary>
         public static void LinesAt(CityMap.Edge e, float s, List<LineAt> into)
         {
-            into.Clear();
+            if (!TaperLinesOn || e.lmEase == null) { LinesAt(e, s, into, null); return; }
+            var hid = tlHid ?? (tlHid = new List<LineAt>(8)); LinesAt(e, s, into, hid); if (hid.Count > 0) TaperLinesIn(LayoutOf(e), into, hid);
+        }
+        /// <summary>(LANES 12-25) ... and in <paramref name="hid"/> the lines that are not painted here (their lane is still opening, or closed already), at their own place.</summary>
+        public static void LinesAt(CityMap.Edge e, float s, List<LineAt> into, List<LineAt> hid)
+        {
+            into.Clear(); hid?.Clear();
             var lay = LayoutOf(e);
             int n = lay.m.Length;
             // the active taper each side: the largest reduction there
@@ -3013,8 +3024,9 @@ namespace PSXRacing.City
                 // roads pass L5: the edge line on an aux lane's side rides it
                 if (auxP > 0f && lay.kind[k] == KEdgeP) lat += auxP;
                 if (auxM > 0f && lay.kind[k] == KEdgeM) lat -= auxM;
-                if (ok) into.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
+                if (ok) into.Add(new LineAt { k = k, lat = lat + sh }); else hid?.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
             }
+            if (kcSq != null) KcLines(e, s, into, hid);   // (LANES 144) the lines of a half that gives width to the median
             if (yaMove != null) YaApply(e, lay, s, into);   // (LANES-23) the left edge line off the other carriageway's
             if (CityMeshes.SurveyLanesOn && e.plan != null && into.Count < n) TurnLineIn(e, lay, into);   // (LANES-6) the line of a turn lane that opens here
             // (road-surface round 2) a measured edge's lanes are FITTED into its clear pavement

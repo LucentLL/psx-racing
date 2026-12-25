@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEditor;
+using UnityEditor.Profiling;
+using UnityEditorInternal;
 using UnityEngine;
 using PSXRacing;
 using PSXRacing.LifeSim;
@@ -17,6 +19,10 @@ namespace PSXRacing.EditorTools
     ///   corner   the R33 at 40 mph into the front corner of the standing saloon
     ///   scrape   the R33 at 36 mph down the saloon's side
     ///   wallR33  the R33 between a concrete block and the saloon; wallsaloon the other way round
+    ///   nose     the R33 square into a concrete wall at 20, 30 and 45 mph; nosex the stand-in the same way. From where the
+    ///            shape was drawn while it was made (off the engine), with the frame times of each hit
+    ///   fast     100 mph, 25 degrees into a long wall, the race goes on (PHYSICS, 12-25); fastx the stand-in
+    ///   tail     the saloon at 30 mph into the standing R33's tail, and into its left door; tailx the stand-in
     ///   panels   the stand-in with every panel (CarModelBaker.CutKey): struck once, then again harder
     /// then what a crash costs: frames with the row off and on, and the row's own time on the main thread.
     /// PSX_CB_OUT = the pictures and the report (PSXRacing_crashbench_real.txt); PSX_CB_CASES narrows it.
@@ -94,6 +100,20 @@ namespace PSXRacing.EditorTools
         }
     }
 
+    /// <summary>How busy the whole machine is, 0..100, since the last asking: a time measured on a full machine says little by itself.</summary>
+    static class MachineLoad
+    {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+        static long i0, k0, u0;
+        public static float Since()
+        {
+            if (!GetSystemTimes(out long i, out long k, out long u)) return -1f;
+            long all = k - k0 + (u - u0), idle = i - i0;      // (kernel time has the idle time in it)
+            i0 = i; k0 = k; u0 = u;
+            return all > 0 ? 100f * (all - idle) / all : -1f;
+        }
+    }
+
     /// <summary>What TrafficSystem.Wreck does to a car at its first real blow: gravity, and the box down to the tyres.</summary>
     public class CrashRealWreck : MonoBehaviour
     {
@@ -110,7 +130,7 @@ namespace PSXRacing.EditorTools
         }
     }
 
-    public class CrashRealRunner : MonoBehaviour
+    public partial class CrashRealRunner : MonoBehaviour
     {
         const int W = 1916, H = 1027;
         /// <summary>-nographics: the crashes and their numbers, no pictures.</summary>
@@ -192,13 +212,23 @@ namespace PSXRacing.EditorTools
             Time.captureFramerate = 60;
             Say($"{spec.name} {rb.mass:0} kg and a {sedan.key} of 1400 kg; both can bend {CrashBody.Rest(body.bodyFilter.sharedMesh).isReadable}/{sedan.bodyMesh.isReadable}");
 
+            yield return FleetCases();
             if (Want("corner")) yield return Corner(17.9f, true, "corner");
             if (Want("scrape")) yield return Scrape();
             if (Want("glass")) yield return Glass();
             if (Want("rail")) yield return Rail();
             if (Want("wallr33")) yield return Wall(true);
             if (Want("wallsaloon")) yield return Wall(false);
+            Say($"  (warm-up: {CrashWarm.Told}; rehearsed: {CrashWarm.Rehearsed}; panels: {CrashWarm.PanelsTold})");
+            if (WantOff("noseoff")) yield return Nose(false, false);
+            if (Want("nose")) yield return Nose(false);
             if (Want("cost")) yield return Cost();
+            if (WantOff("nosexoff")) yield return Nose(true, false);
+            if (Want("nosex")) yield return Nose(true);
+            if (Want("fast")) yield return Fast(false);
+            if (Want("fastx")) yield return Fast(true);
+            if (Want("tail")) yield return Struck(false);
+            if (Want("tailx")) yield return Struck(true);
             if (Want("panels")) yield return Panels();
             Clear();
         }
@@ -276,12 +306,12 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>A concrete block beside the road, as long as a car and a half.</summary>
-        void Block(Vector3 middle, Vector3 along)
+        void Block(Vector3 middle, Vector3 along, float length = 7f)
         {
             block = GameObject.CreatePrimitive(PrimitiveType.Cube);
             block.name = "Block";
             block.transform.SetPositionAndRotation(Road(middle) + Vector3.up * 0.5f, Quaternion.LookRotation(along, Vector3.up));
-            block.transform.localScale = new Vector3(0.6f, 1.0f, 7f);
+            block.transform.localScale = new Vector3(0.6f, 1.0f, length);
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
                 if (m != null && m.name.ToLowerInvariant().Contains("concrete")) { block.GetComponent<MeshRenderer>().sharedMaterial = m; Say("  (the block wears " + m.name + ")"); break; }
         }
@@ -317,11 +347,16 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>From a place beside the car, in its own (level) frame.</summary>
+        bool told;
         void Picture(string name, Transform t, Vector3 eye, Vector3 at, float fov, params GameObject[] away)
         {
             if (Blind) return;
             var hid = new List<Renderer>();
             foreach (var g in away) if (g != null) foreach (var r in g.GetComponentsInChildren<Renderer>()) if (r.enabled) { r.enabled = false; hid.Add(r); }
+            // (the damage, not the tires: the Viper's rear half stood in its own smoke, on the undamaged car as well)
+            float smoke = 0f; foreach (var w in car.wheelContacts) smoke = Mathf.Max(smoke, w.slide);
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                if (r.enabled && r.name.EndsWith(" Smoke")) { if (smoke > 0.5f && !told) { told = true; Say($"  (smoke hidden: {string.Join(" ", car.wheelContacts.Select(w => $"slide {w.slide:0.0}/{w.longSlide:0.0}"))} at {rb.linearVelocity.magnitude:0.00} m/s, throttle {car.throttleInput:0.0}, brake {car.brakeInput:0.0}, gear {car.currentGear}, {car.currentRPM:0} rpm)"); } r.enabled = false; hid.Add(r); }
             Vector3 f = t.forward; f.y = 0f;
             var q = Quaternion.LookRotation(f.normalized, Vector3.up);
             Vector3 o = Road(t.position), e = o + q * eye, a = o + q * at;
@@ -350,18 +385,61 @@ namespace PSXRacing.EditorTools
             CrashCost.Reset();
             frames.Clear();
             still = false;
+            MachineLoad.Since();
+            slowFrames.Clear();
+            bool prof = System.Environment.GetEnvironmentVariable("PSX_CB_PROFILE") == "1";
+            if (prof) { ProfilerDriver.ClearAllFrames(); ProfilerDriver.profileEditor = false; ProfilerDriver.enabled = true; }
             for (int i = 0; i < Mathf.RoundToInt(seconds * 60f); i++)
             {
-                double t0 = Time.realtimeSinceStartupAsDouble;
+                double t0 = Time.realtimeSinceStartupAsDouble, c0 = CrashCost.Cpu != null ? CrashCost.Cpu() : 0.0, r0 = CrashCost.Total;
+                int g0 = System.GC.CollectionCount(0);
+                float s0 = rb.linearVelocity.magnitude;
                 yield return null;
-                frames.Add((Time.realtimeSinceStartupAsDouble - t0) * 1000.0);
+                double ms = (Time.realtimeSinceStartupAsDouble - t0) * 1000.0;
+                frames.Add(ms);
+                if (ms > 14.0) slowFrames.Add((ms, $"frame {i}: {ms:0} ms by the clock, {(CrashCost.Cpu != null ? CrashCost.Cpu() - c0 : 0.0):0.0} of the main thread's own, {CrashCost.Total - r0:0.00} of it the crash's; garbage {System.GC.CollectionCount(0) - g0}; {s0:0.0} -> {rb.linearVelocity.magnitude:0.0} m/s"));
+            }
+            load = MachineLoad.Since();
+            if (prof)
+            {
+                ProfilerDriver.enabled = false;
+                yield return null;
+                try { WhoHadIt(); } catch (System.Exception e) { Say("  the profile could not be read: " + e.Message); }
+                ProfilerDriver.ClearAllFrames();
             }
             still = true;
             rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero;
             if (orb != null) { orb.linearVelocity = Vector3.zero; orb.angularVelocity = Vector3.zero; }
             for (int i = 0; i < 40; i++) yield return null;
         }
+        /// <summary>PSX_CB_PROFILE=1: every frame over 40 ms, and all in it that took a twentieth of it (main thread).</summary>
+        void WhoHadIt()
+        {
+            for (int f = ProfilerDriver.firstFrameIndex; f <= ProfilerDriver.lastFrameIndex; f++)
+            {
+                using (var v = ProfilerDriver.GetHierarchyFrameDataView(f, 0, HierarchyFrameDataView.ViewModes.MergeSamplesWithTheSameName, HierarchyFrameDataView.columnTotalTime, false))
+                {
+                    if (v == null || !v.valid || v.frameTimeMs < 40f) continue;
+                    Say($"    PROFILE, a frame of {v.frameTimeMs:0} ms:");
+                    void Down(int id, int deep)
+                    {
+                        var kids = new List<int>();
+                        v.GetItemChildren(id, kids);
+                        foreach (int k in kids.OrderByDescending(q => v.GetItemColumnDataAsFloat(q, HierarchyFrameDataView.columnTotalTime)))
+                        {
+                            float t = v.GetItemColumnDataAsFloat(k, HierarchyFrameDataView.columnTotalTime), s = v.GetItemColumnDataAsFloat(k, HierarchyFrameDataView.columnSelfTime);
+                            if (t < v.frameTimeMs * 0.05f || deep > 24) break;
+                            Say($"      {new string(' ', deep * 2)}{v.GetItemName(k)}  {t:0.0} (itself {s:0.0}, {v.GetItemColumnDataAsFloat(k, HierarchyFrameDataView.columnCalls):0} calls)");
+                            Down(k, deep + 1);
+                        }
+                    }
+                    Down(v.GetRootItemID(), 0);
+                }
+            }
+        }
         readonly List<double> frames = new List<double>();
+        readonly List<(double ms, string what)> slowFrames = new List<(double, string)>();      // (the long frames, and who had them)
+        float load;      // (the whole machine's, over the last run)
 
         static string Show(Incident i) =>
             (i.kind == DamageModel.KWheel ? "wheel " : "") + DamageModel.ZoneName(i.zone) + (i.corner >= 0 ? " " + DamageModel.CornerNames[i.corner] : i.side < 0 ? " L" : i.side > 0 ? " R" : "") +
@@ -379,6 +457,9 @@ namespace PSXRacing.EditorTools
             Say("  the saloon:   " + (ct != null ? string.Join("; ", ct.Incidents.Select(Show)) : "no book") + $"; bent {(ob != null && ob.Showing ? ob.Work.deepest : 0f):0.00} m");
             Say($"  the row on the main thread: {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, the worst frame {CrashCost.Worst:0.00} ms by the clock, {CrashCost.WorstCpu:0.00} ms of its own processor time, {CrashCost.Waited:0.00} ms spent waiting for a worker (the last shape handed over in {CrashBody.LastSendMs:0.00} = {CrashBody.Steps}; mesh read {CrashBody.LastReadMs:0.0}); beside it: work {CrashBody.LastJobMs:0.0} ms, once per model {CrashBody.LastPrepMs:0} ms");
             foreach (var slow in CrashCost.Slow) Say("    over 0.5: " + slow);
+            Say("  bent after the blow: " + string.Join("; ", CrashCost.Shown) + $"; the workers were late {CrashCost.Late} times");
+            if (cb == null || !cb.Showing) Say("  NOT BENT, the player's: " + CrashBody.Tell(body.bodyFilter));
+            if (needOther && (ob == null || !ob.Showing)) Say("  NOT BENT, the saloon: " + (ct != null ? CrashBody.Tell(ct.Body) : "no book"));
             Check(cb != null && cb.Showing && (!needOther || ob != null && ob.Showing), id + ": the crash bent " + (needOther ? "both bodies" : "the player's body"));
             return cb != null && cb.Showing ? cb.Work.deepest : 0f;
         }
@@ -439,7 +520,193 @@ namespace PSXRacing.EditorTools
             yield return Stand(P, F, false);
             Report("glass roll", false);
             yield return Panes("glass_roll", eye, at);
+            yield return Driver("glass_roll_4driver");
             Check(DamageGlass.Level(car.GetComponent<DamageLook>().Now.panes.x) is 1 or 2 or 3, "glass: a roll leaves a star or a web in it " + car.GetComponent<DamageLook>().Now.panes);
+        }
+
+        /// <summary>What the driver sees, from his own seat, as the game places that view.</summary>
+        IEnumerator Driver(string id)
+        {
+            var ci = car.GetComponentInChildren<CockpitInterior>(true);
+            if (ci == null || Blind) yield break;
+            var had = ChaseCamera.Current;
+            ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+            ci.Show(true, true);
+            for (int i = 0; i < 20; i++) yield return null;
+            var t = car.transform;
+            Vector3 eye = ChaseCamera.MountOffset(ChaseCamera.View.Cockpit, box.center, box.size, body.Def, body.LengthScale, body.BodyLift, ci.RHD) + ci.EyeShift;
+            float near = cam.nearClipPlane;
+            cam.fieldOfView = ChaseCamera.FOVFor(ChaseCamera.View.Cockpit, 58f, 0f, 1f, 16f / 9f);
+            cam.nearClipPlane = CockpitInterior.NearClipFor(ci.Current.scale, 0f);
+            cam.transform.SetPositionAndRotation(t.TransformPoint(eye), t.rotation * Quaternion.Euler(ChaseCamera.MountPitch(ChaseCamera.View.Cockpit), 0f, 0f));
+            var tex = PCLook.Shot(cam, W, H);
+            File.WriteAllBytes(Path.Combine(dir, id + ".png"), tex.EncodeToPNG());
+            DestroyImmediate(tex);
+            cam.nearClipPlane = near;
+            ci.Show(false, false);
+            ChaseCamera.PreviewView(had);
+            for (int i = 0; i < 5; i++) yield return null;
+        }
+
+        // ---- square into a wall: how far each speed goes, and does the picture stop
+        static bool WantOff(string id) => ("," + System.Environment.GetEnvironmentVariable("PSX_CB_CASES") + ",").Contains("," + id + ",");      // (only when named)
+        IEnumerator Nose(bool x, bool on = true)      // (on false: what a crash costs without any of this)
+        {
+            Clear();
+            if (x && CrashReal.cut == null) { Say("NOSE: no stand-in here"); yield break; }
+            var was = body.Def;
+            if (x)
+            {
+                body.Apply(CrashReal.cut, 0);
+                if (lights != null) lights.shellDef = CrashReal.cut;
+                foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
+            }
+            string id = x ? "nosex" : "nose";
+            Vector3 eye = new Vector3(1.5f, 1.75f, 3.1f), at = new Vector3(0.05f, 0.85f, 1.35f), eye2 = new Vector3(-2.4f, 1.35f, 2.9f), at2 = new Vector3(-0.75f, 0.65f, 1.45f), eye3 = new Vector3(1.0f, 0.95f, 3.9f), at3 = new Vector3(0.45f, 0.55f, 1.7f), eye4 = new Vector3(-3.4f, 1.95f, 5.6f), at4 = new Vector3(0f, 0.7f, 0f);
+            Block(P + F * 0.3f, R);
+            // (each speed several times: on a full machine one time says little, coordinator 12-25; 1 for a run that only wants pictures)
+            int times = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_CB_REPEAT"), out int r0) && r0 > 0 ? r0 : 5;
+            CrashShape.On = on;
+            var own = new List<double>(); var clock = new List<double>(); var frame = new List<double>(); var loads = new List<double>();
+            double Mid2(List<double> l) { var q = l.OrderBy(z => z).ToList(); return q[q.Count / 2]; }
+            string All(List<double> l, string f) => string.Join(" ", l.Select(z => z.ToString(f)));
+            foreach (float mph in new[] { 20f, 30f, 45f })
+            for (int k = 1; k <= times; k++)
+            {
+                if (k == 1) { own.Clear(); clock.Clear(); frame.Clear(); loads.Clear(); }
+                float v = mph * 0.44704f;
+                yield return Stand(P - F * 14f, F);
+                var cp = CarParts.Find(body.bodyFilter);
+                if (x) Check(cp == null || cp.Gone == 0 && cp.Hanging == 0, "every panel is on it");
+                if (mph == 20f && k == 1) { Picture(id + "_0whole_far", car.transform, eye4, at4, 46f, block); Picture(id + "_0whole_hood", car.transform, eye, at, 36f, block); Picture(id + "_0whole_side", car.transform, eye2, at2, 30f, block); }
+                Say($"NOSE: the {body.Def.key} square into a concrete wall at {v:0.0} m/s ({mph:0} mph), {k} of {times}, the row {(on ? "ON" : "OFF")}");
+                CarParts.Told = new List<string>();
+                rb.linearVelocity = F * v;
+                yield return Run(2.0f, v, F);
+                var told = CarParts.Told; CarParts.Told = null;
+                if (on) Report(id + " " + mph, false);
+                var sorted = frames.OrderBy(q => q).ToList();
+                Say($"  frames: median {sorted[sorted.Count / 2]:0.0} ms, the three worst {string.Join(", ", sorted.AsEnumerable().Reverse().Take(3).Select(q => q.ToString("0.0")))} ms");
+                foreach (var z in slowFrames.OrderByDescending(z => z.ms).Take(4).OrderBy(z => z.what.Length)) Say("    long: " + z.what);
+                Say($"  the crash's worst frame {CrashCost.WorstCpu:0.00} ms of its own, {CrashCost.Waited:0.00} ms standing for a worker; the machine {load:0} % busy");
+                own.Add(CrashCost.WorstCpu); clock.Add(CrashCost.Worst); frame.Add(sorted[sorted.Count - 1]); loads.Add(load);
+                if (k < times) continue;
+                Say($"  {id} {mph:0} mph, {times} crashes, medians: {Mid2(own):0.00} ms own time in the crash's worst frame ({All(own, "0.00")}), {Mid2(clock):0.00} by the clock ({All(clock, "0.00")}); the longest whole frame {Mid2(frame):0} ms ({All(frame, "0")}); the machine {Mid2(loads):0} % busy ({All(loads, "0")})");
+                if (on) Check(Mid2(own) < 2.0, $"{id} {mph:0}: the crash takes less than 2 ms of the main thread's own time in its worst frame, median of {times}: {Mid2(own):0.00} ms");
+                if (!on) continue;
+                for (int i = 0; i < 30; i++) yield return null;
+                string to = id + "_" + mph;
+                if (x)
+                {
+                    // (coordinator, 12-25: at 20 everything stays on, at 30 the bumper hangs, from 35 to 40 it is gone, a fender from about 45)
+                    foreach (var t in told.Distinct()) Say("    " + t);
+                    cp = CarParts.Find(body.bodyFilter);
+                    int hang = cp != null ? cp.Hanging : 0, off = cp != null ? cp.Gone : 0, wings = CarParts.FenderL | CarParts.FenderR;
+                    Say($"  hanging {Names(hang)}; gone {Names(off)}");
+                    Check((hang & wings) == 0, $"{to}: no fender swings");
+                    if (mph == 20f) Check(off == 0 && (hang & CarParts.BumperF) == 0, to + ": everything is still on it");
+                    if (mph == 30f) Check(off == 0 && (hang & CarParts.BumperF) != 0, to + ": the bumper hangs, nothing is gone");
+                    if (mph == 45f) Check((off & CarParts.BumperF) != 0 && (off & wings) == wings, to + ": the bumper and the fenders are gone");
+                }
+                Picture(to + "_far", car.transform, eye4, at4, 46f, block);
+                if (mph == 45f) Picture(to + "_chase", car.transform, new Vector3(0f, 1.95f, -6.4f), new Vector3(0f, 0.85f, 0f), 50f, block);
+                Picture(to + "_hood", car.transform, eye, at, 36f, block); Picture(to + "_side", car.transform, eye2, at2, 30f, block); Picture(to + "_front", car.transform, eye3, at3, 32f, block);
+                Picture(to + "_square", car.transform, new Vector3(0f, 0.9f, 5.2f), new Vector3(0f, 0.6f, 1.6f), 32f, block);
+            }
+            CrashShape.On = true;
+            Clear();
+            if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
+        }
+
+        // ---- the hit he will see often: 100 mph, 25 degrees into the guardrail, and on
+        IEnumerator Fast(bool x)
+        {
+            Clear();
+            if (x && CrashReal.cut == null) { Say("FAST: no stand-in here"); yield break; }
+            var was = body.Def;
+            if (x)
+            {
+                body.Apply(CrashReal.cut, 0);
+                if (lights != null) lights.shellDef = CrashReal.cut;
+                foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
+            }
+            string id = x ? "fast_x" : "fast_r33";
+            Block(P + R * 0.9f + F * 8f, F, 28f);
+            var go = Quaternion.AngleAxis(25f, Vector3.up) * F; var rg = Vector3.Cross(Vector3.up, go);
+            yield return Stand(P + R * 0.6f - F * 2f - go * (box.size.z * 0.5f + 7f) - rg * (box.size.x * 0.5f), go);
+            Say($"FAST: the {body.Def.key} at 44.7 m/s (100 mph), 25 degrees into a long concrete wall");
+            CarParts.Told = new List<string>();
+            rb.linearVelocity = go * 44.7f;
+            yield return Run(1.6f, 44.7f, go);
+            Say($"  it goes on at {rb.linearVelocity.magnitude:0.0} m/s, its nose {Vector3.SignedAngle(F, Vector3.ProjectOnPlane(car.transform.forward, Vector3.up), Vector3.up):0} degrees off the wall's line, up {Vector3.Dot(car.transform.up, Vector3.up):0.00}");
+            Report(id, false);
+            Panels();
+            Clear();
+            yield return Stand(P - F * 3f, F, false);
+            for (int i = 0; i < 30; i++) yield return null;
+            Picture(id + "_far", car.transform, new Vector3(3.4f, 1.95f, 5.6f), new Vector3(0f, 0.7f, 0f), 46f);
+            Picture(id + "_corner", car.transform, new Vector3(2.4f, 1.35f, 2.9f), new Vector3(0.75f, 0.65f, 1.45f), 30f);
+            Picture(id + "_flank", car.transform, new Vector3(4.6f, 1.1f, 0f), new Vector3(0f, 0.65f, 0f), 44f);
+            Picture(id + "_chase", car.transform, new Vector3(0f, 1.95f, -6.4f), new Vector3(0f, 0.85f, 0f), 50f);
+            Picture(id + "_glass", car.transform, new Vector3(1.5f, 1.75f, 3.1f), new Vector3(0.05f, 0.95f, 0.9f), 36f);
+            Clear();
+            if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
+
+            void Panels()
+            {
+                foreach (var t in CarParts.Told.Distinct()) Say("    " + t);
+                CarParts.Told = null;
+                var cp = CarParts.Find(body.bodyFilter);
+                Say($"  hanging {Names(cp != null ? cp.Hanging : 0)}; gone {Names(cp != null ? cp.Gone : 0)}");
+            }
+        }
+
+        static string Names(int m) => m == 0 ? "none" : string.Join(", ", CrashReal.cut.openingParts.Concat(CrashReal.cut.looseParts).Where(p => (CarParts.BitOf(p.name) & m) != 0).Select(p => p.name));
+
+        // ---- struck from behind and in the door, by the saloon
+        IEnumerator Struck(bool x)
+        {
+            Clear();
+            if (x && CrashReal.cut == null) { Say("TAIL: no stand-in here"); yield break; }
+            var was = body.Def;
+            if (x)
+            {
+                body.Apply(CrashReal.cut, 0);
+                if (lights != null) lights.shellDef = CrashReal.cut;
+                foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
+            }
+            string id = x ? "x" : "r33";
+            for (int k = 0; k < 2; k++)
+            {
+                bool side = k == 1;
+                Clear();
+                Vector3 to = side ? R : F;
+                float v = 13.4f;
+                yield return Stand(P, F);
+                Saloon(P - to * (side ? 7f : 9.5f) + (side ? F * 0.2f : R * 0.25f), to);
+                for (int i = 0; i < 10; i++) yield return null;
+                Say($"{(side ? "SIDE" : "TAIL")}: the saloon at {v:0.0} m/s ({v * 2.237f:0} mph) into the standing {body.Def.key}'s {(side ? "left door" : "tail")}");
+                orb.linearVelocity = to * v;
+                yield return Run(2.4f, 0f, F);
+                Report((side ? "side " : "tail ") + id);
+                for (int i = 0; i < 30; i++) yield return null;
+                string n = (side ? "side_" : "tail_") + id;
+                if (side)
+                {
+                    Picture(n + "_close", car.transform, new Vector3(-3.2f, 1.45f, 1.7f), new Vector3(-0.6f, 0.65f, 0f), 42f, other);
+                    Picture(n + "_flat", car.transform, new Vector3(-4.6f, 1.1f, 0f), new Vector3(0f, 0.65f, 0f), 44f, other);
+                    Picture(n + "_far", car.transform, new Vector3(-4.6f, 2.0f, -5.0f), new Vector3(0f, 0.7f, 0f), 46f, other);
+                }
+                else
+                {
+                    Picture(n + "_close", car.transform, new Vector3(-1.8f, 1.45f, -4.0f), new Vector3(0f, 0.7f, -1.6f), 40f, other);
+                    Picture(n + "_flat", car.transform, new Vector3(0f, 0.95f, -5.0f), new Vector3(0f, 0.65f, -1.6f), 32f, other);
+                    Picture(n + "_far", car.transform, new Vector3(0f, 1.95f, -6.4f), new Vector3(0f, 0.85f, 0f), 50f, other);
+                }
+                Picture(n + "_saloon", other.transform, FL, At, 36f, car.gameObject);
+            }
+            Clear();
+            if (x) { body.Apply(was, 0); if (lights != null) lights.shellDef = was; }
         }
 
         IEnumerator Panes(string id, Vector3 eye, Vector3 at, params GameObject[] away)
@@ -544,7 +811,7 @@ namespace PSXRacing.EditorTools
             foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
             Saloon(P + F * 9f, -F);
             yield return Stand(P + R * 0.8f, F);
-            Say("  (warm-up: " + CrashWarm.Told + ")");
+            Say($"  (warm-up: {CrashWarm.Told}; rehearsed: {CrashWarm.Rehearsed}; panels: {CrashWarm.PanelsTold})");
             Say("PANELS: " + CrashReal.cut.key + "; the saloon rolls into its nose, over its left half, 11 m/s (25 mph)");
             Picture("panels_1before", car.transform, FL, At, 34f, other);
             Picture("panels_1before_nose", car.transform, new Vector3(-1.5f, 0.95f, 4.3f), new Vector3(0f, 0.45f, 1.6f), 34f, other);
@@ -558,10 +825,9 @@ namespace PSXRacing.EditorTools
                 foreach (var t in CarParts.Told.Distinct()) Say("    " + t);
                 CarParts.Told = null;
                 var cp = CarParts.Find(body.bodyFilter);
-                string N(int m) => m == 0 ? "none" : string.Join(", ", CrashReal.cut.openingParts.Concat(CrashReal.cut.looseParts).Where(p => (CarParts.BitOf(p.name) & m) != 0).Select(p => p.name));
                 int hang = cp != null ? cp.Hanging : 0, off = cp != null ? cp.Gone : 0;
-                Say($"  hanging {N(hang)}; gone {N(off)}; on the road {CrashDebris.Count}");
-                if (k == 0) Check((hang & CarParts.BumperF) != 0, "struck once: the front bumper hangs");
+                Say($"  hanging {Names(hang)}; gone {Names(off)}; on the road {CrashDebris.Count}");
+                if (k == 0) Check((off | hang & CarParts.LoosePanels) == 0, "struck once at 25 mph: dented, and everything is still on it");
                 else Check((off & CarParts.BumperF) != 0 && CrashDebris.Count > 0, "struck again, harder: the front bumper is gone and lies on the road");
                 Picture(k == 0 ? "panels_2hanging" : "panels_3gone", car.transform, FL, At, 34f, other);
                 Picture(k == 0 ? "panels_2hanging_nose" : "panels_3gone_nose", car.transform, new Vector3(-1.5f, 0.95f, 4.3f), new Vector3(0f, 0.45f, 1.6f), 34f, other);
@@ -601,46 +867,54 @@ namespace PSXRacing.EditorTools
         // ---- does the picture stop?
         IEnumerator Cost()
         {
-            Say("COST: the corner crash again, each frame drawn at 1920 x 1080 (editor; frame times from 0.2 s before the hit to 0.8 s after)");
+            Say("COST: the corner crash again, chase view at 1920 x 1080, no frame limit (editor; frame times on the clock)");
+            int vs = QualitySettings.vSyncCount, cap = Application.targetFrameRate;
+            var ft = new FrameTiming[1];
             var rt = new RenderTexture(1920, 1080, 24);
-            var offs = new List<double>(); var ons = new List<double>(); double wOff = 0, wOn = 0, rowWorst = 0, rowCpu = 0;
-            for (int k = 0; k < 6; k++)
+            var offs = new List<double>(); var ons = new List<double>(); var gOff = new List<double>(); var gOn = new List<double>(); double wOff = 0, wOn = 0, rowWorst = 0, rowCpu = 0;
+            for (int k = 0; k < 4; k++)
             {
                 bool on = k % 2 == 1;
                 CrashShape.On = on;
                 Clear();
                 Saloon(P, -F);
                 yield return Stand(P - F * 13f + R * (0.62f * box.size.x), F);
-                Vector3 e = P + new Vector3(0f, 1.5f, 0f) - R * 5f - F * 1.5f;
-                cam.fieldOfView = 50f; cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(P + Vector3.up * 0.5f - e, Vector3.up));
+                cam.fieldOfView = 50f;
                 rb.linearVelocity = F * 17.9f;
                 still = false;
                 CrashCost.Reset();
                 int gc = System.GC.CollectionCount(0);
-                var l = new List<double>(); int hit = -1;
+                var l = new List<double>(); var gp = new List<double>(); int hit = -1, held = 0;
                 if (!Blind) cam.targetTexture = rt;
-                for (int i = 0; i < 130; i++)
+                for (int i = 0; i < 6000 && (hit < 0 || i <= hit + 200); i++)
                 {
+                    if (QualitySettings.vSyncCount != 0 || Application.targetFrameRate != -1) { held++; QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; }
+                    cam.transform.position = car.transform.TransformPoint(new Vector3(0f, 1.95f, -6.4f)); cam.transform.LookAt(car.transform.TransformPoint(new Vector3(0f, 0.85f, 0f)));
                     double t0 = Time.realtimeSinceStartupAsDouble;
                     if (!Blind) cam.Render();
                     yield return null;
                     l.Add((Time.realtimeSinceStartupAsDouble - t0) * 1000.0);
+                    FrameTimingManager.CaptureFrameTimings();
+                    gp.Add(FrameTimingManager.GetLatestTimings(1, ft) > 0 ? ft[0].gpuFrameTime : 0.0);
                     if (hit < 0 && wreck.at >= 0f) hit = i;
                 }
                 cam.targetTexture = null;
-                var part = l.Skip(Mathf.Max(0, hit - 12)).Take(60).ToList();
-                double worst = part.Max(); var sorted = part.OrderBy(x => x).ToList();
-                Say($"  row {(on ? "ON " : "off")}: median {sorted[sorted.Count / 2]:0.0} ms, worst {worst:0.0} ms (frame {part.IndexOf(worst) - 12} after the hit), garbage runs {System.GC.CollectionCount(0) - gc}" +
+                double Mid(IEnumerable<double> x) { var s = x.Where(q => q > 0.0).OrderBy(q => q).ToList(); return s.Count == 0 ? 0.0 : s[s.Count / 2]; }
+                if (hit < 0) { Say("  row " + (on ? "ON" : "off") + ": no hit in " + l.Count + " frames"); continue; }
+                var part = l.Skip(hit).ToList(); var gpart = gp.Skip(hit).ToList();
+                (on ? gOn : gOff).AddRange(gpart.Where(q => q > 0.0));
+                double worst = part.Max();
+                Say($"  row {(on ? "ON " : "off")}: before the hit {Mid(l.Skip(Mathf.Max(0, hit - 60)).Take(Mathf.Min(60, hit))):0.00} ms (card {Mid(gp.Skip(Mathf.Max(0, hit - 60)).Take(Mathf.Min(60, hit))):0.00}); the hit's frame {part[0]:0.0}, then {string.Join(", ", part.Skip(1).Take(3).Select(q => q.ToString("0.0")))}; 200 after it: median {Mid(part):0.00} ms (card {Mid(gpart):0.00}), over 8 ms {part.Count(q => q > 8.0)} times; the limit came back {held} times; worst {worst:0.0} ms (frame {part.IndexOf(worst)} after the hit), garbage runs {System.GC.CollectionCount(0) - gc}" +
                     (on ? $"; the row itself {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, worst {CrashCost.Worst:0.00} ms by the clock, {CrashCost.WorstCpu:0.00} ms of its own" : ""));
                 if (on) foreach (var slow in CrashCost.Slow) Say("    over 0.5: " + slow);
                 (on ? ons : offs).AddRange(part);
                 if (on) { rowWorst = System.Math.Max(rowWorst, CrashCost.Worst); rowCpu = System.Math.Max(rowCpu, CrashCost.WorstCpu); }
                 if (on) wOn = System.Math.Max(wOn, worst); else wOff = System.Math.Max(wOff, worst);
             }
-            CrashShape.On = true;
+            CrashShape.On = true; QualitySettings.vSyncCount = vs; Application.targetFrameRate = cap;
             DestroyImmediate(rt);
-            double M(List<double> x) { x.Sort(); return x[x.Count / 2]; }
-            Say($"  over three crashes each: median {M(offs):0.0} off, {M(ons):0.0} on; worst {wOff:0.0} off, {wOn:0.0} on");
+            double M(List<double> x) { if (x.Count == 0) return 0.0; x.Sort(); return x[x.Count / 2]; }
+            Say($"  over two crashes each: median {M(offs):0.00} off, {M(ons):0.00} on; card {M(gOff):0.00} off, {M(gOn):0.00} on (0: not measured); worst {wOff:0.0} off, {wOn:0.0} on");
             Say($"  by the clock the worst frame of three gave {rowWorst:0.00} ms to the crash (other programs' time counts in it)");
             Check(rowCpu <= 1.0, $"no frame gives more than 1 ms of the main thread's own time to the crash: the worst of three was {rowCpu:0.00} ms");
             still = true;

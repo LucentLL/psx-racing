@@ -7,6 +7,12 @@ namespace PSXRacing.City
     {
         // LANES, the round for PC143 (12-24, night): each rule its own default and its own switch; PSX_CITY_LANES143=1 / 0 turns all of them on / off. A rule that is off changes nothing.
         static bool Part143(string name, bool on) { string v = System.Environment.GetEnvironmentVariable(name); if (string.IsNullOrEmpty(v)) v = System.Environment.GetEnvironmentVariable("PSX_CITY_LANES143"); return string.IsNullOrEmpty(v) ? on : v != "0"; }
+        /// <summary>(LANES, 12-25) THE NARROW ROADS BEFORE THE SPLITS. Providence Road and West Sugar Creek Road have five lanes in the photographs and were
+        /// drawn with two: the map carries no lane count for them, and a count is never taken from the width alone. The lanes come from the photographs, the
+        /// kerbs follow the survey with them. A second plan file of the same format, read in the first one's place. OFF until it is counted.</summary>
+        public static bool ReadLanesOn = Part143("PSX_CITY_READLANES", false);
+        /// <summary>A short turn lane through a median has its road's asphalt (CityMeshes.LinkAges). OFF until it is counted.</summary>
+        public static bool LinkAgeOn = Part143("PSX_CITY_LINKAGE", false);
         /// <summary>A broken line ends where a split's yellow curve runs over it (CityMeshes.YcDashUnder).</summary>
         public static bool DashUnderOn = Part143("PSX_CITY_DASHUNDER", true);
         /// <summary>The yellow line runs on into a lane that opens on the left, and back out of one that joins there (CityMeshes.YcTurnLanes).</summary>
@@ -40,6 +46,20 @@ namespace PSXRacing.City
 
     public static partial class CityMeshes
     {
+        /// <summary>A TURN LANE THROUGH THE MEDIAN IS THE SAME PAVEMENT AS ITS ROAD (LANES, 12-25; West Sugar Creek Road at n8087: a black square of new
+        /// asphalt between gray lanes). A short link whose two ends lie on one named road takes that road's age, as a ramp takes its host's at a merge.</summary>
+        static void LinkAges(CityMap map)
+        {
+            int n = 0, bad = 0; var who = new System.Text.StringBuilder();
+            foreach (var e in map.edges)
+            {
+                if (!e.link || e.cls > 3 || e.bridge || e.tunnel || e.a == e.b || e.length > 80f) continue; CityMap.Edge host = null;
+                foreach (int i in map.nodeEdges[e.a]) { var h = map.edges[i]; if (h.link || h.bridge || string.IsNullOrEmpty(h.name) || host != null && h.length <= host.length) continue; foreach (int k in map.nodeEdges[e.b]) if (!map.edges[k].link && map.edges[k].name == h.name) { host = h; break; } }
+                if (host == null) continue; if (IsFresh(AgeSeedOf(e)) != IsFresh(AgeSeedOf(host))) { bad++; who.Append(' ').Append(e.index); } mergeAgeHost[e.index] = host; n++;
+            }
+            Debug.Log($"[City] LANES 143: {n} turn lanes through a median have their road's asphalt; {bad} of them had the other one:{who}");
+        }
+
         /// <summary>The road's own line runs on to its next section, up to half a metre into a curve, and the curve has already turned a centimetre away there: a dark hair 1 cm wide between the two
         /// (n7445, n6115, n10035, n17376: the thin lines of the count). Over that half metre the curve now lies on the road's own line.</summary>
         static void YcHairEnds(YcRun r, int i0, int i1)

@@ -67,6 +67,8 @@ namespace PSXRacing
             public float floor;
             /// <summary>Everything the clutch can carry once it is fully home.</summary>
             public float clutchNm;
+            /// <summary>The revs the driving model's own start holds the clutch at (<see cref="NotLess"/>); 0: not asked.</summary>
+            public float oldHold;
         }
 
         public struct State
@@ -254,6 +256,21 @@ namespace PSXRacing
             return n;
         }
 
+        /// <summary>
+        /// NOBODY LEAVES SLOWER THAN IN PC141 (12-25): a start from the clutch's revs or more, the pedal held flat among them, never
+        /// pushes less than the driving model's own start would at this moment. From fewer revs it does: that is the bog.
+        /// </summary>
+        /// <param name="oldNm">Crank torque at <see cref="OldRpm"/>, boost and faults included.</param>
+        public static float NotLess(in Car c, float push, float fromRpm, float oldNm, float gripN) =>
+            c.oldHold > 0f && fromRpm >= c.hold ? Mathf.Max(push, Mathf.Min(gripN, oldNm * c.gear * c.eff / c.radius)) : push;
+        /// <summary>The revs that start has at a road speed (CarController.UpdateGearbox): the clutch's, handed over to the road's by
+        /// 3.5 m/s.</summary>
+        public static float OldRpm(in Car c, float roadMps)
+        {
+            float v = Mathf.Max(0f, roadMps), road = v * c.gear / c.radius / RadPerRpm;
+            return Mathf.Clamp(Mathf.Lerp(Mathf.Max(road, c.oldHold), road, v / 3.5f), c.idle, c.limit);
+        }
+
         /// <summary>Is the start over: the clutch home, the wheels gripping, the car rolling on its own revs.</summary>
         public static bool Over(in Car c, in State s, float roadMps, float fullNm, float gripN)
         {
@@ -336,7 +353,7 @@ namespace PSXRacing
                 if (!over)
                 {
                     float nm = torque(s.rpm);
-                    f = Launch(in c, ref s, 1f, nm, v, grip, dt);
+                    f = NotLess(in c, Launch(in c, ref s, 1f, nm, v, grip, dt), rpm, torque(OldRpm(in c, v)), grip);
                     over = Over(in c, in s, v, nm, grip);
                 }
                 else f = Mathf.Min(grip, torque(Mathf.Clamp(v * toCrank, c.idle, c.limit)) * push);

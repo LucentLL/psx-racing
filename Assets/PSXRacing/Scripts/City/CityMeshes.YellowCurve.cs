@@ -238,6 +238,28 @@ namespace PSXRacing.City
             for (int q = throughStrips.Count - 1; q >= 0; q--) if (throughStrips[q].armB == -4 && throughStrips[q].c.Count < 2) throughStrips.RemoveAt(q);
         }
         public static int SpUnder;
+        /// <summary>(tools) Every line painted on every surveyed patch: owner, kind (S: a road parting into its halves), the arms whose line it is, its length and the painted metres of it.</summary>
+        public static string SpStripList(CityMap map, Trims world)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture; var sb = new System.Text.StringBuilder("node\tkind\tarms\ta\tb\tslot\tuR\tmetres\tpainted\n"); var t = SurfaceTrims(map, world);
+            foreach (var js in JunctionSurfaces.All)
+            {
+                if (!js.survey || !js.Solved) continue; string arms = ""; foreach (var a in js.res.arms) arms += (arms.Length > 0 ? "," : "") + a.id; bool split = SpSplitEnd(map, js, out _, out _, out _);
+                try
+                {
+                    ReleaseStrips(); SpThroughLines(map, t, js, Vector3.zero); SpCarryLines(map, t, js, Vector3.zero); int n = 0;
+                    foreach (var st in throughStrips)
+                    {
+                        float all = 0f, on = 0f; for (int q = 0; q + 1 < st.c.Count; q++) { float d = (st.c[q + 1] - st.c[q]).magnitude; all += d; if (q < st.paint.Count && st.paint[q]) on += d; }
+                        sb.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6:0.000}\t{7:0.0}\t{8:0.0}\n", js.ownerNode, split ? "S" : "-", arms, st.armA, st.armB, st.slot, st.uR, all, on)); n++;
+                    }
+                    if (n == 0) sb.Append(string.Format(inv, "{0}\t{1}\t{2}\t-1\t-1\t0\t0\t0\t0\n", js.ownerNode, split ? "S" : "-", arms));
+                }
+                catch (System.Exception ex) { sb.Append($"{js.ownerNode}\tERROR {ex.Message}\n"); }
+                ReleaseStrips();
+            }
+            return sb.ToString();
+        }
         /// <summary>(tools) A number for the painted lines of every surveyed patch: two settings are the same picture where the numbers are.</summary>
         public static Dictionary<int, long> SpStripSums(CityMap map, Trims world)
         {

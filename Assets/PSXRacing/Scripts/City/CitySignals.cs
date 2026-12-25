@@ -502,7 +502,7 @@ namespace PSXRacing.City
             junctions = new List<Junction>();
             byTile = new Dictionary<long, List<Junction>>();
             crosswalks = new List<Crosswalk>();
-            crosswalkAt = new Dictionary<long, int>(); cpBar.Clear(); cpInside.Clear(); cpSig.Clear();
+            crosswalkAt = new Dictionary<long, int>(); cpBar.Clear(); cpInside.Clear(); cpSig.Clear(); ScClear(); crosswalkSlip.Clear();
             CrosswalkJunctions = 0; CrosswalkArmsSkipped = 0; Cp = default; CpLog.Clear();
             Counts = default;
             MitreReset();

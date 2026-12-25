@@ -41,7 +41,7 @@ namespace PSXRacing
             // the engine: loaded as the car slows where its lid may open, let go once it is away again
             float kmh = Mathf.Abs(car.speedKmh);
             if (kmh < CarParts.ShutAboveKmh && CarParts.PlaceAllows()) CarEngineBay.Preload(body.bodyFilter, def);
-            else if (kmh > ReleaseAboveKmh && CarParts.MaskOf(body.bodyFilter) == 0) CarEngineBay.Release(body.bodyFilter);
+            else if (kmh > ReleaseAboveKmh && CarParts.MaskOf(body.bodyFilter) == 0 && !CrashShape.On) CarEngineBay.Release(body.bodyFilter);
             bool cockpit = ChaseCamera.Current == ChaseCamera.View.Cockpit;
             int avail = CarParts.Available(def);
             int now = CarParts.MaskOf(body.bodyFilter);
