@@ -422,15 +422,20 @@ namespace PSXRacing
                 var w = W[i];
                 if (x.x * w.c.x <= 0f) continue;
                 float s = Mathf.Sign(x.x), cx = Mathf.Abs(w.c.x), inner = cx - w.half, outer = cx + w.half, ax = x.x * s;
-                if (ax < inner) continue;
+                float hold = Mathf.Clamp01((ax - inner + 0.03f) / 0.10f);
+                if (hold <= 0f) continue;
                 float r0 = Mathf.Sqrt((x.y - w.c.y) * (x.y - w.c.y) + (x.z - w.c.z) * (x.z - w.c.z));
-                if (r0 > 2.3f * w.r) continue;
+                if (r0 > 2.6f * w.r) continue;
                 Vector3 q = x + m;
-                float far = Mathf.Clamp01((r0 / w.r - 1.10f) / 1.20f);
+                float far = Mathf.Clamp01((r0 / w.r - 1.05f) / 1.55f);
                 float least = Mathf.Min(ax, outer + 0.012f) - 0.62f * far * far * (3f - 2f * far);
-                if (q.x * s < least) q.x = s * least;
+                // (metal draped over a tyre, no edge where it begins to hold)
+                const float soft = 0.09f;
+                float to = q.x * s, h = Mathf.Clamp01(0.5f + 0.5f * (to - least) / soft);
+                float held = Mathf.Min(Mathf.Lerp(least, to, h) + soft * h * (1f - h), Mathf.Max(ax, to));
+                q.x = s * Mathf.Lerp(to, held, hold * hold * (3f - 2f * hold));
                 float tread = 1.05f * w.r, qy = q.y - w.c.y, qz = q.z - w.c.z, r1 = Mathf.Sqrt(qy * qy + qz * qz);
-                if (q.x * s < outer + 0.08f && r0 >= tread && r1 < tread && r1 > 1e-4f)
+                if (ax >= inner && q.x * s < outer + 0.08f && r0 >= tread && r1 < tread && r1 > 1e-4f)
                 {
                     q.y = w.c.y + qy * (tread / r1);
                     q.z = w.c.z + qz * (tread / r1);

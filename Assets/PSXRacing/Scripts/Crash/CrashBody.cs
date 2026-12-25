@@ -172,7 +172,8 @@ namespace PSXRacing
         /// <summary>For a bench's report: what this body is doing and which dents it wears.</summary>
         public static string Tell(MeshFilter f)
         {
-            var c = f != null ? f.GetComponent<CrashBody>() : null;
+            if (f == null) return "THE CAR IS GONE";
+            var c = f.GetComponent<CrashBody>();
             if (c == null) return "never bent";
             string s = $"showing {c.showing}, on {c.enabled}, wants {c.wantAny}, job {c.job}.{c.stage}, shape {(c.doneSig == c.wantSig ? "as wanted" : "older")}, put {c.put}, source {(c.src == null ? "none" : c.src.ready ? "ready" : c.src.failed ?? "not ready")}, dents";
             foreach (var d in c.want) s += $" [{d.kind}: {d.depth:0.00} m at ({d.p.x:0.00},{d.p.y:0.00},{d.p.z:0.00}) {d.a:0.00}x{d.b:0.00}]";
