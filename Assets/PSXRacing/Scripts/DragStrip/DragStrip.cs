@@ -31,6 +31,8 @@ namespace PSXRacing
 
         /// <summary>The strip stands in this city.</summary>
         public static bool Open => armed && root != null;
+        /// <summary>What stands in the city, for the tools (null while the strip is not open).</summary>
+        public static GameObject Root => root;
         /// <summary>Its frame, heights and paths (null until it was first read).</summary>
         public static DragSite Site => site;
         /// <summary>Why the strip is not open (the log, the tools).</summary>
@@ -131,6 +133,7 @@ namespace PSXRacing
                 m.subMeshCount = p.subs.Length;
                 for (int i = 0; i < p.subs.Length; i++) m.SetIndices(p.idx, p.subs[i].start, p.subs[i].count, MeshTopology.Triangles, i, false);
                 m.RecalculateBounds();
+                if (p.kind == DragSite.Kind.Paint) { var white = new Color32[p.v.Length]; for (int i = 0; i < white.Length; i++) white[i] = new Color32(255, 255, 255, 255); m.colors32 = white; }   // (the rubber's shader reads it)
                 if (Collides(p.kind)) Physics.BakeMesh(m.GetEntityId(), false, CityMeshes.CookOptions);
                 if (p.kind != DragSite.Kind.Solid) m.UploadMeshData(false);
                 meshes[madeN++] = m;

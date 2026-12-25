@@ -23,7 +23,7 @@ namespace PSXRacing
         public static readonly float[] Lanes = { -13.95f, -4.68f, 4.68f, 13.95f };
 
         public enum Kind : byte { Paving, Unused, Thing, Solid, Paint }
-        public enum Mat : byte { Asphalt, Launch, Grip, Cast, Sand, Metal, Seat, Siding, Roof, Glass, Black, White, Yellow, Lens, Orange, COUNT }
+        public enum Mat : byte { Asphalt, Launch, Grip, Cast, Sand, Metal, Seat, Siding, Roof, Glass, Black, White, Yellow, Lens, Orange, Apron, Rubber, COUNT }
 
         public sealed class Piece
         {

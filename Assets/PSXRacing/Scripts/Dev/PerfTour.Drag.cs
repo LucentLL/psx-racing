@@ -1,0 +1,226 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using PSXRacing.City;
+using PSXRacing.LifeSim;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// THE DRAG STRIP, SEEN AND DRIVEN IN ONE RUN (dragstrip-1225; DragStrip.cs). A measuring run only:
+    /// <c>-perftour "drag=pics,cost,drive&amp;offscreen=1920x1080&amp;traffic=0&amp;tag=x"</c> with PSX_DRAGSTRIP=1 (or 0: the same
+    /// places in the city without it). In the order they are named:
+    ///   pics   every stop from the seat (the player's own car standing there, his view, the HUD), at noon and at night, and two from
+    ///          the air; a second pit picture in the city's asphalt
+    ///   cost   8 s at the start line in each hour: frame, render call, wait for the graphics card; the strip's own pieces shown and not
+    ///   drive  a car driven by a plain point-chasing driver over both entrances, through the line, down both lanes on full throttle and
+    ///          home by the return road: what its wheels stood on, every contact, the worst jolt, the quarter mile's time
+    /// </summary>
+    public partial class PerfTour
+    {
+        static readonly CultureInfo DragCI = CultureInfo.InvariantCulture;
+        DragSite dragSite; StringBuilder dragLog; string dragHits; int dragHitN;
+        static string DN(float v, string f = "0.0") => v.ToString(f, DragCI);
+        void DragSay(string s) { dragLog.AppendLine(s); Say("drag: " + s); }
+
+        struct DragStop { public string name; public float s, t, yaw; public DragStop(string n, float a, float b, float y) { name = n; s = a; t = b; yaw = y; } }
+        // yaw: degrees to the right of down the track. The boulevard's lane beside the site runs toward -t, its far lane toward +t
+        static readonly DragStop[] DragStops =
+        {
+            new DragStop("1_boulevard_to_main", -586.5f, 42f, -90f), new DragStop("2_boulevard_to_service", -586.5f, -104f, -90f),
+            new DragStop("3_main_drive_mouth", -583f, -4f, 0f), new DragStop("4_service_mouth", -583f, -147f, 0f),
+            new DragStop("5_in_line", -51.4f, -168f, 90f), new DragStop("6_front_of_the_line", -53f, -72f, 90f),
+            new DragStop("7_burnout_box", -14f, -4.68f, 0f), new DragStop("8_tree_left", -2.5f, -4.68f, 0f), new DragStop("9_tree_right", -2.5f, 4.68f, 0f),
+            new DragStop("10_half_track", 200f, -4.68f, 0f), new DragStop("11_finish", 385f, -4.68f, 0f), new DragStop("12_shutdown_exit", 790f, -7f, 8f),
+            new DragStop("13_return_road", 560f, -38f, 180f), new DragStop("14_pits", 150f, -158f, 150f),
+        };
+
+        IEnumerator DragTour(CityMode mode, string what)
+        {
+            dragLog = new StringBuilder();
+            car = mode.player;
+            var world = mode.world; var cam = Camera.main;
+            var input = car.GetComponent<PlayerCarInput>(); if (input != null) { input.inputEnabled = false; input.enabled = false; }
+            var ai = car.GetComponent<AIDriver>(); if (ai != null) Destroy(ai);
+            car.allowReverse = false;
+            var file = Resources.Load<TextAsset>(DragSite.ResourcePath);
+            if (file == null || cam == null) { DragSay("FAIL no site file or no camera"); Post("drag.txt", dragLog.ToString()); yield break; }
+            dragSite = DragSite.Read(file.bytes); dragSite.ReadPieces();
+            DragSay($"strip {(DragStrip.Open ? "OPEN" : "closed: " + DragStrip.Why)}; tiles: {CityTileCache.Why}; HD sets {TextureHD.SetCount}, live on {TextureHD.Applied} materials");
+            int w = 1920, h = 1080; var wh = (offscreenArg ?? "").ToLowerInvariant().Split('x');
+            if (wh.Length == 2 && int.TryParse(wh[0], out int ow) && int.TryParse(wh[1], out int oh) && ow >= 16 && oh >= 16) { w = ow; h = oh; }
+            var rt = new RenderTexture(w, h, 32, RenderTextureFormat.Default) { antiAliasing = 1, name = "PerfTourDrag" }; rt.Create();
+            var holder = new GameObject("PerfTourDrag"); holder.SetActive(false);
+            var off = holder.AddComponent<OffscreenView>(); off.cam = cam; off.rt = rt; off.mirrors = true;
+            var rig = holder.AddComponent<PopRig>(); rig.cam = cam; rig.on = false;
+            holder.SetActive(true);
+            QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
+            foreach (var part in what.Split(','))
+                switch (part.Trim())
+                {
+                    case "pics": yield return DragPics(world, off, rig); break;
+                    case "cost": yield return DragCost(world, off); break;
+                    case "drive": off.enabled = false; yield return DragDrives(world); off.enabled = true; break;
+                }
+            Destroy(holder); yield return null; rt.Release();
+            Post("drag.txt", dragLog.ToString());
+        }
+
+        /// <summary>The car set down on whatever is there, facing yaw degrees right of down the track, once the city round it stands.</summary>
+        IEnumerator DragStand(CityWorld world, float s, float t, float yaw, float settle)
+        {
+            var at = dragSite.World(s, t, 0f); var f = Quaternion.Euler(0f, yaw, 0f) * dragSite.Down;
+            float y = dragSite.Lawn(s, t);
+            at.y = y; world.EnsureRing(at, 1);
+            bool Down(out RaycastHit hit) => Physics.Raycast(new Vector3(at.x, y + 25f, at.z), Vector3.down, out hit, 60f, (1 << CityWorld.RoadLayer) | 1, QueryTriggerInteraction.Ignore);
+            void Put() { Vector3 p = at, up = Vector3.up; if (Down(out var hit)) { p = hit.point; up = hit.normal; } car.TeleportTo(p + up * 0.12f, Quaternion.LookRotation(Vector3.ProjectOnPlane(f, up).normalized, up)); }
+            yield return null; Put();
+            float t0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - t0 < 90f && !(CityUp(world, at) && Time.realtimeSinceStartup - t0 > 2f)) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
+            Put();
+            for (t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < settle;) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
+        }
+
+        void DragShot(OffscreenView off, string name) { var png = off.Snap(true); PSXPerfTour_Post(tag + "_" + name + ".png", png, png.Length); }
+
+        IEnumerator DragPics(CityWorld world, OffscreenView off, PopRig rig)
+        {
+            var hours = new[] { ("noon", 2), ("night", 6) }; var was = ChaseCamera.Current;
+            foreach (var (hn, hi) in hours)
+            {
+                DebugWorldOps.SetHour(hi);
+                for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 4f;) yield return null;
+                ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+                foreach (var stop in DragStops)
+                {
+                    yield return DragStand(world, stop.s, stop.t, stop.yaw, 4f);
+                    DragShot(off, "drag_" + hn + "_" + stop.name);
+                    if (stop.name.StartsWith("14") && hn == "noon" && DragStrip.Open)
+                    {
+                        DragStrip.KitPits = !DragStrip.KitPits; DragStrip.Redress(); for (int i = 0; i < 5; i++) yield return null;
+                        DragShot(off, "drag_noon_14b_pits_" + (DragStrip.KitPits ? "kit" : "city_asphalt"));
+                        DragStrip.KitPits = !DragStrip.KitPits; DragStrip.Redress(); yield return null;
+                    }
+                }
+                ChaseCamera.PreviewView(was);
+                yield return DragStand(world, 60f, -4.68f, 0f, 1f);
+                var chase = rig.cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>(); bool on = chase != null && chase.enabled; if (on) chase.enabled = false;
+                float fov = rig.cam.fieldOfView; rig.on = true;
+                void Eye(Vector3 p, Vector3 look, Vector3 up, float f) { rig.pos = p; rig.rot = Quaternion.LookRotation(look - p, up); rig.cam.fieldOfView = f; }
+                foreach (var (name, p, look, up, f) in new[]
+                {
+                    ("15_above_start", dragSite.World(60f, -60f, 520f), dragSite.World(60f, -60f, 90f), -dragSite.Right, 42f),
+                    ("16_above_line", dragSite.World(-140f, 95f, 150f), dragSite.World(-10f, -30f, 94f), Vector3.up, 50f),
+                    ("17_above_downtrack", dragSite.World(-120f, 0f, 135f), dragSite.World(160f, 0f, 92f), Vector3.up, 50f),
+                })
+                {
+                    Eye(p, look, up, f); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 3f;) yield return null;
+                    DragShot(off, "drag_" + hn + "_" + name);
+                }
+                rig.on = false; rig.cam.fieldOfView = fov; if (on) chase.enabled = true; yield return null;
+            }
+        }
+
+        IEnumerator DragCost(CityWorld world, OffscreenView off)
+        {
+            var was = ChaseCamera.Current;
+            foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
+            {
+                DebugWorldOps.SetHour(hi);
+                ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+                yield return DragStand(world, -2.5f, -4.68f, 0f, 6f);
+                // on, off, on, off: the machine's own drift shows as the difference between the two of a kind
+                for (int k = 0; k < 4; k++)
+                {
+                    bool show = k % 2 == 0; if (DragStrip.Root != null) DragStrip.Root.SetActive(show); else if (!show) continue;
+                    for (int i = 0; i < 30; i++) yield return null;
+                    var ms = new List<float>(); double call = 0, wait = 0; float t1 = Time.realtimeSinceStartup;
+                    for (float t0 = t1; t1 - t0 < 8f;)
+                    {
+                        PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu] = 0; PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu] = 0;
+                        yield return null;
+                        float n = Time.realtimeSinceStartup; ms.Add((n - t1) * 1000f); t1 = n;
+                        call += PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu]; wait += PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu];
+                    }
+                    ms.Sort(); int c = Mathf.Max(1, ms.Count);
+                    DragSay($"COST {hn} at the start line, strip {(DragStrip.Root == null ? "not in the city" : show ? "SHOWN" : "hidden")}: {c} frames, median {DN(ms[c / 2], "0.00")} ms, p95 {DN(ms[(int)(c * 0.95f)], "0.00")}, worst {DN(ms[c - 1], "0.0")}; render call {DN((float)(call / c), "0.00")}, card {DN((float)(wait / c), "0.00")} ms");
+                }
+                if (DragStrip.Root != null) DragStrip.Root.SetActive(true);
+            }
+            ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
+        }
+
+        // ---- the drives ------------------------------------------------------------------------------------------------
+        static List<Vector2> DragWay(params float[] st) { var l = new List<Vector2>(); for (int i = 0; i + 1 < st.Length; i += 2) l.Add(new Vector2(st[i], st[i + 1])); return l; }
+        List<Vector2> DragPath(string name) { var l = new List<Vector2>(); foreach (var p in dragSite.Paths) if (p.name == name) foreach (var q in p.stY) l.Add(new Vector2(q.x, q.y)); return l; }
+
+        IEnumerator DragDrives(CityWorld world)
+        {
+            DebugWorldOps.SetHour(2);
+            CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit;
+            var service = DragWay(-586.5f, -90f, -586.5f, -128f, -584f, -140f, -577f, -147f, -560f, -148.5f); foreach (var q in DragPath("enter")) if (q.x > -500f) service.Add(q + new Vector2(0f, 3f));
+            yield return DragDrive(world, "boulevard, service drive, to the line", service, 13f, false);
+            yield return DragDrive(world, "boulevard, main drive, roundabout", DragWay(-586.5f, 60f, -586.5f, 22f, -585f, 8f, -579f, -1f, -568f, -4.5f, -400f, -4.5f, -230f, -4.5f, -207f, -1f, -194f, 5f, -178f, 8f, -164f, 3f, -157f, -6f, -140f, -8f, -114f, -7f), 13f, false);
+            yield return DragDrive(world, "from the line to the start", DragPath("stage"), 7f, false);
+            yield return DragDrive(world, "left lane, full throttle", DragPath("run"), 0f, true);
+            var right = new List<Vector2>(); foreach (var q in DragPath("run")) right.Add(new Vector2(q.x, Mathf.Abs(q.y)));
+            yield return DragDrive(world, "right lane, full throttle", right, 0f, true);
+            yield return DragDrive(world, "return road, pits, back to the line", DragPath("back"), 13f, false);
+            CollisionResponder.HitDetail -= DragHit;
+        }
+
+        void DragHit(CollisionResponder r, Collision c, float mps, bool hard, Vector3 n)
+        {
+            if (r == null || r.GetComponent<CarController>() != car) return;
+            var q = dragSite.Strip(car.transform.position.x, car.transform.position.z); dragHitN++;
+            if (dragHitN <= 12) dragHits += $"\n      hit {(c.collider != null ? (c.collider.transform.parent != null ? c.collider.transform.parent.name + "/" : "") + c.collider.name : "?")} at {DN(mps)} m/s, s {DN(q.x)} t {DN(q.y)}, normal {n.ToString("0.00", DragCI)}";
+        }
+
+        /// <summary>Chase points along the way (s, t). topMps 0: full throttle to a quarter mile, then the brakes.</summary>
+        IEnumerator DragDrive(CityWorld world, string name, List<Vector2> way, float topMps, bool race)
+        {
+            if (way.Count < 2) { DragSay("DRIVE " + name + ": no way"); yield break; }
+            var d0 = way[1] - way[0]; yield return DragStand(world, way[0].x, way[0].y, Mathf.Atan2(d0.y, d0.x) * Mathf.Rad2Deg, 1.5f);
+            var cum = new float[way.Count]; for (int i = 1; i < way.Count; i++) cum[i] = cum[i - 1] + (way[i] - way[i - 1]).magnitude; float len = cum[way.Count - 1];
+            Vector2 At(float m) { int i = 1; while (i < way.Count - 1 && cum[i] < m) i++; return Vector2.LerpUnclamped(way[i - 1], way[i], Mathf.Clamp01((m - cum[i - 1]) / Mathf.Max(0.01f, cum[i] - cum[i - 1]))); }
+            dragHits = ""; dragHitN = 0; var stood = new Dictionary<string, int>(); int ticks = 0, air = 0, tick = 0; float vyWas = 0f, worst = 0f, worstS = 0f, worstT = 0f, off = 0f, offS = 0f, tilt = 0f; float m0 = 0f, tGo = -1f, tEt = -1f, vEt = 0f, t60 = -1f, stuck = 0f;
+            var jolts = new List<float>(); var step = new WaitForFixedUpdate(); var body = car.Body; car.handbrakeInput = false;
+            string end = "arrived";
+            for (float t0 = Time.fixedTime; ;)
+            {
+                yield return step;
+                if (Time.fixedTime - t0 > 240f) { end = "TIME OUT"; break; }
+                var p = car.transform.position; var q = dragSite.Strip(p.x, p.z); float v = Vector3.Dot(body.linearVelocity, car.transform.forward);
+                // the nearest point of the way, never backward
+                float best = float.MaxValue, bm = m0; for (float m = m0; m < Mathf.Min(len, m0 + 25f); m += 0.5f) { float e = (At(m) - q).sqrMagnitude; if (e < best) { best = e; bm = m; } }
+                m0 = bm; if (Mathf.Sqrt(best) > off) { off = Mathf.Sqrt(best); offS = q.x; }
+                if (m0 > len - 2.5f || race && tEt > 0f && v < 14f && q.x > 760f) break;
+                var aim = At(Mathf.Min(len, m0 + Mathf.Clamp(0.55f * v, 4.5f, 40f))) - q;
+                var f = car.transform.forward; var fs = new Vector2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right));
+                float turn = Mathf.Atan2(fs.x * aim.y - fs.y * aim.x, Vector2.Dot(fs, aim));   // (to the right: +)
+                float wheel = Mathf.Atan(2f * car.wheelbase * Mathf.Sin(turn) / Mathf.Max(3f, aim.magnitude)) * Mathf.Rad2Deg;
+                car.steerInput = Mathf.Clamp(wheel / 26f, -1f, 1f);
+                float want = topMps;
+                if (race) want = tEt < 0f ? 999f : q.x < 640f ? 38f : 12f;
+                else for (float a = 4f; a < 30f; a += 4f) { var u = At(m0 + a) - At(m0 + a - 3f); var u2 = At(m0 + a + 4f) - At(m0 + a + 1f); if (u.sqrMagnitude > 0.1f && u2.sqrMagnitude > 0.1f && Vector2.Angle(u, u2) > 14f) want = Mathf.Min(want, 5.5f); }
+                car.throttleInput = v < want ? race && tEt < 0f ? 1f : Mathf.Clamp01((want - v) * 0.25f + 0.1f) : 0f; car.brakeInput = v > want + 1f ? Mathf.Clamp01((v - want) * 0.12f) : 0f;
+                ticks++; int g = 0; for (int i = 0; i < 4; i++) if (car.wheelContacts[i].grounded) g++; if (g < 3) air++;
+                float vy = body.linearVelocity.y, j = Mathf.Abs(vy - vyWas) / Time.fixedDeltaTime; vyWas = vy; if (ticks > 20) { jolts.Add(j); if (j > worst) { worst = j; worstS = q.x; worstT = q.y; } }
+                tilt = Mathf.Max(tilt, Vector3.Angle(car.transform.up, Vector3.up));
+                if ((tick++ & 7) == 0)
+                    for (int i = 0; i < 4; i++)
+                        if (car.wheelContacts[i].grounded && Physics.Raycast(car.wheelContacts[i].point + Vector3.up * 0.3f, Vector3.down, out var hit, 0.6f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore))
+                        { string n = hit.collider.name; int k = n.IndexOf(' '); k = k > 0 ? n.IndexOf(' ', k + 1) : -1; if (k > 0) n = n.Substring(0, k); if (hit.collider.transform.parent != null && !n.StartsWith("Drag")) n = "city " + hit.collider.name; stood.TryGetValue(n, out int c); stood[n] = c + 1; }
+                if (race) { if (tGo < 0f && q.x > 0.3f) tGo = Time.fixedTime; if (t60 < 0f && q.x > 18.288f) t60 = Time.fixedTime; if (tEt < 0f && q.x > DragSite.QuarterMile) { tEt = Time.fixedTime; vEt = v; } }
+                stuck = v < 0.5f ? stuck + Time.fixedDeltaTime : 0f; if (stuck > 8f) { end = "STUCK"; break; }
+            }
+            var at = dragSite.Strip(car.transform.position.x, car.transform.position.z);
+            car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f;
+            jolts.Sort(); var where = new StringBuilder(); foreach (var kv in stood) where.Append(' ').Append(kv.Key).Append(' ').Append(kv.Value);
+            DragSay($"DRIVE {name}: {end} at s {DN(at.x)} t {DN(at.y)}, {DN(m0, "0")} of {DN(len, "0")} m; {dragHitN} contacts; fewer than 3 wheels down {air} of {ticks} steps; up-and-down jolt p99 {DN(jolts.Count > 0 ? jolts[(int)(jolts.Count * 0.99f)] : 0f)}, worst {DN(worst)} m/s2 at s {DN(worstS)} t {DN(worstT)}; most tilt {DN(tilt)} deg; {DN(off)} m off its way at the most (s {DN(offS)})"
+                    + (race ? $"; 60 ft {DN(t60 - tGo, "0.00")} s, quarter mile {DN(tEt - tGo, "0.00")} s at {DN(vEt * 2.23694f)} mph" : "") + "; wheels on:" + where + dragHits);
+        }
+    }
+}

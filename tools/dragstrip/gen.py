@@ -5,8 +5,8 @@ from collections import defaultdict
 import numpy as np
 import layout as L, arr, ground as g
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(g.HERE, '../../Assets/PSXRacing/Resources/DragStrip/site.bytes')
-ASPH, CONC, GRIP, CAST, SAND, METAL, SEAT, SIDING, ROOF, GLASS, BLACK, WHITE, YELLOW, LENS, ORANGE = range(15)
-TILE = {ASPH: 12., CONC: 12., GRIP: 3., CAST: 2., SAND: 5., SEAT: 2., METAL: 2., SIDING: 3., ROOF: 4., GLASS: 3., BLACK: 2., WHITE: 1., YELLOW: 1., LENS: 1., ORANGE: 1.}
+ASPH, CONC, GRIP, CAST, SAND, METAL, SEAT, SIDING, ROOF, GLASS, BLACK, WHITE, YELLOW, LENS, ORANGE, APRON, RUBBER = range(17)
+TILE = {ASPH: 12., CONC: 12., GRIP: 3., CAST: 2., SAND: 5., SEAT: 2., METAL: 2., SIDING: 3., ROOF: 4., GLASS: 3., BLACK: 2., WHITE: 1., YELLOW: 1., LENS: 1., ORANGE: 1., APRON: 12., RUBBER: 1.}
 CS, CT = 200., 140.                                     # a piece of the site: metres along, across
 PAVE, PAVECOL, UP, UPCOL, LINE = 0, 1, 2, 3, 4            # what a piece is: drawn paving, (unused), drawn things, their collision, paint
 t00 = time.time()
@@ -68,8 +68,9 @@ def rect(a, b, c, d): return [(a, c), (b, c), (b, d), (a, d)]
 GRIPS = [rect(-19, 411, t - 3.1, t + 3.1) for t in L.LANE]
 CONCP = rect(-25, 411, -18.5, 18.5)
 CASTP = [g.grow(P, 1.2) for name, P, h in L.BLD if not name.startswith(('board', 'slip'))] + [g.grow(P, 1.) for name, P, h in L.STAND]
+APRONP = rect(-94, 760, -260, -57)                      # the pits and the line: their own paving, a straight joint to the rest
 def in_paving(s, t): return sum(arr.inside(P, s, t) for P in LOOPS) % 2 == 1
-segs = [q for P in LOOPS for q in arr.segs_of(P)] + arr.segs_of(SANDP) + [q for P in GRIPS for q in arr.segs_of(P)] + arr.segs_of(CONCP) + [q for P in CASTP for q in arr.segs_of(P)]
+segs = [q for P in LOOPS for q in arr.segs_of(P)] + arr.segs_of(SANDP) + [q for P in GRIPS for q in arr.segs_of(P)] + arr.segs_of(CONCP) + [q for P in CASTP for q in arr.segs_of(P)] + arr.segs_of(APRONP)
 nearc = set()
 for a, b in segs:
     for k in range(int(math.dist(a, b) // 4) + 2):
@@ -89,7 +90,7 @@ for f in A.faces:
     if not T: continue
     s, t = arr.point_in(f, T); m = None
     if in_paving(s, t):
-        m = ASPH
+        m = APRON if arr.inside(APRONP, s, t) else ASPH
         if any(arr.inside(P, s, t) for P in CASTP): m = CAST
         if arr.inside(CONCP, s, t): m = CONC
         if any(arr.inside(P, s, t) for P in GRIPS): m = GRIP
@@ -101,7 +102,7 @@ for f in A.faces:
         q = [f[i] for i in tr]; tris.append((q, m)); I = []
         for a in q:
             x, y = a[0] / 1000, a[1] / 1000
-            w3 = P3(x, y, g.top(x, y)); uv = (w3[0] / 12., w3[2] / 12.) if m in (ASPH, CONC) else (y / k, x / k)      # (the city's lots lie so: one picture across the joint)
+            w3 = P3(x, y, g.top(x, y)); uv = (w3[0] / 12., w3[2] / 12.) if m in (ASPH, CONC, APRON) else (y / k, x / k)      # (the city's lots lie so: one picture across the joint)
             I.append(vert(p, w3, g.normal(x, y), uv, (a, m)))
         p.idx[m] += I
 bank = [(a, b, m) for (a, b), m in rim.items() if (b, a) not in rim]
@@ -173,8 +174,8 @@ def clip(P, a, b):
         if dq > 0: out.append(q)
     return out
 LIFT = .006; painted = 0
-def paint(m, poly):
-    """A convex polygon laid on the paving's own triangles."""
+def paint(m, poly, uv=None):
+    """A convex polygon laid on the paving's own triangles. uv: a point's place in the picture."""
     global painted
     if arr.area2(poly) < 0: poly = poly[::-1]
     xs = [p[0] for p in poly]; ys = [p[1] for p in poly]; S = set()
@@ -190,7 +191,7 @@ def paint(m, poly):
         def y(p):
             w1 = ((p[0] - a[0]) * (c[1] - a[1]) - (p[1] - a[1]) * (c[0] - a[0])) / den; w2 = ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / den
             return ya + (yb - ya) * w1 + (yc - ya) * w2
-        pc = piece(LINE, *np.mean(P, 0)); nn = g.normal(*np.mean(P, 0)); I = [vert(pc, P3(p[0], p[1], y(p) + LIFT), nn, p) for p in P]
+        pc = piece(LINE, *np.mean(P, 0)); nn = g.normal(*np.mean(P, 0)); I = [vert(pc, P3(p[0], p[1], y(p) + LIFT), nn, uv(*p) if uv else p) for p in P]
         for k in range(1, len(P) - 1): pc.idx[m] += [I[0], I[k], I[k + 1]]
         painted += 1
 def line(m, a, b, w=.1):
@@ -212,6 +213,9 @@ def digit(m, ch, s, t, h, fwd):
 def arrow(m, s, t, fwd, h=3.):
     r = (-fwd[1], fwd[0]); at = lambda x, y: (s + fwd[0] * y + r[0] * x, t + fwd[1] * y + r[1] * x)
     line(m, at(0, 0), at(0, h * .62), .18); paint(m, [at(-.45, h * .6), at(0, h), at(.45, h * .6)])
+# rubber: the wheel tracks, and its thinning edge over the concrete on both sides of a lane
+for c in L.LANE:
+    for k in range(-19, 411, 10): paint(RUBBER, rect(k, min(k + 10, 411), c - 4, c + 4), lambda s, t, c=c: ((t - c + 4) / 8, s / 8))
 Q = L.Q
 for t in (-9.315, 9.315): line(YELLOW, (13.5, t), (1150, t), .15)
 for t in (-17.95, -.65, .65, 17.95): line(WHITE, (0, t), (1150, t), .1)
@@ -276,7 +280,7 @@ def ring(o, i, y, at):
         a, b, c, d = o[k], o[(k + 1) % len(o)], i[(k + 1) % len(o)], i[k]; quad(UP, METAL, [(a[0], a[1], y), (b[0], b[1], y), (c[0], c[1], y), (d[0], d[1], y)], at=at)
 for name, P, h in L.BLD:
     if name.startswith('board'): continue
-    B = {'tower': ((4.3, 6.3), (8.2, 10.4), (12.2, 14.9)), 'tower wing': ((4.3, 6.3), (8.2, 10.8)), 'suites': ((15.2, 17.6), (18.9, 21.3)), 'ticket hall': ((1.1, 2.6),), 'office': ((1.1, 2.4),), 'tech shed': ()}.get(name, ())
+    B = {'tower': ((.5, 3.), (4.6, 6.6), (8.3, 10.5), (12.2, 14.9)), 'tower wing': ((.5, 3.), (4.6, 6.6), (8.3, 10.8)), 'suites': ((.5, 3.2), (4.6, 6.8), (8.2, 10.4), (11.8, 13.9), (15.2, 17.6), (18.9, 21.3)), 'ticket hall': ((1.1, 2.6),), 'office': ((1.1, 2.4),), 'tech shed': ()}.get(name, ())
     if name == 'slip booth':
         prism(P, 2.7, SIDING, ROOF, ((1.05, 2.05),)); continue
     if name == 'tech shed':      # an open steel roof on posts
@@ -288,51 +292,95 @@ for name, P, h in L.BLD:
         continue
     prism(P, h, SIDING if name != 'suites' else CAST, ROOF, B)
 def lerp(a, b, u): return a + (b - a) * u
-def stand(S, F, K, rows, h, sg):
-    """Bleachers: along S, their front at F, their back at K; sg: which way they rise in t."""
-    r = (h - 1.2) / rows
+def beam(m, p, q, w, h, at):
+    """A straight bar from p to q (s, t, y), w wide, h deep under the line."""
+    a, b = np.array(p, float), np.array(q, float); d = b - a; l = math.hypot(d[0], d[1])
+    r = np.array([-d[1] / l, d[0] / l, 0]) * w / 2 if l > .05 else np.array([w / 2, 0, 0]); dn = np.array([0, 0, -h]) if l > .05 else np.array([0, h, 0])
+    A, B = [a - r, a + r, a + r + dn, a - r + dn], [b - r, b + r, b + r + dn, b - r + dn]
+    for i in range(4):
+        j = (i + 1) % 4; c = [A[i], B[i], B[j], A[j]]; n = np.cross(P3(*c[1]) - P3(*c[0]), P3(*c[2]) - P3(*c[0])); o = P3(*((A[i] + A[j] + B[i] + B[j]) / 4)) - P3(*((A[0] + A[2] + B[0] + B[2]) / 4))
+        quad(UP, m, c if n @ o > 0 else c[::-1], at=at)
+def post(m, s, t, y0, y1, w, at): wall(UP, m, rect(s - w / 2, s + w / 2, t - w / 2, t + w / 2), y0, y1, at)
+def stand(S, F, K, rows, h, sg, open_):
+    """Bleachers: along S, their front at F, their back at K; sg: which way they rise in t. open_: aluminum on a steel frame you can
+    look into from behind; else concrete, with a wall and doors at the back."""
+    r = (h - 1.2) / rows; TOP = 1.2 + rows * r
     for (s0, s1), (f0, f1), (b0, b1) in zip(zip(S, S[1:]), zip(F, F[1:]), zip(K, K[1:])):
         n = max(1, round((s1 - s0) / 15.5))
         for q in range(n):
             u0, u1 = q / n, (q + 1) / n; a, b = lerp(s0, s1, u0), lerp(s0, s1, u1); fa, fb, ba, bb = lerp(f0, f1, u0), lerp(f0, f1, u1), lerp(b0, b1, u0), lerp(b0, b1, u1)
-            ya, yb = surf(a, fa), surf(b, fb); at = ((a + b) / 2, (fa + ba) / 2); ga = (1.1 / (b - a))
+            ya, yb = surf(a, fa), surf(b, fb); at = ((a + b) / 2, (fa + ba) / 2); ga = (1.1 / (b - a)); last = s1 == S[-1] and q == n - 1; first = s0 == S[0] and q == 0
             def T(u, k): return (lerp(a, b, u), lerp(lerp(fa, ba, k / rows), lerp(fb, bb, k / rows), u))
-            def Y(u, k): return lerp(ya, yb, u) + 1.2 + k * r
-            def face(m, u0, k0, y0, u1, k1, y1, up=0):
-                p, q_ = T(u0, k0), T(u1, k0); p2, q2 = T(u0, k1), T(u1, k1)
-                c = [(p[0], p[1], lerp(ya, yb, u0) + y0), (q_[0], q_[1], lerp(ya, yb, u1) + y0), (q2[0], q2[1], lerp(ya, yb, u1) + y1), (p2[0], p2[1], lerp(ya, yb, u0) + y1)]
+            def C(u, k, y): s, t = T(u, k); return (s, t, lerp(ya, yb, u) + y)
+            def G(u, k, d=0.): s, t = T(u, k); return (s, t, surf(s, t) + d)
+            def put(kinds, m, c):
                 if sg < 0: c = [c[1], c[0], c[3], c[2]]
-                quad(UP, m, c, at=at)
+                for z in kinds: quad(z, m, c, at=at)
+            def face(m, u0, k0, y0, u1, k1, y1): put((UP,), m, [C(u0, k0, y0), C(u1, k0, y0), C(u1, k1, y1), C(u0, k1, y1)])
+            deck = SEAT if open_ else CAST
             face(CAST, 0, 0, -.3, 1, 0, 1.2)
             for k in range(rows):
                 y = 1.2 + k * r
-                face(CAST, 0, k, y, 1, k + 1, y)                       # the walk
-                face(CAST, 0, k + 1, y, 1, k + 1, y + r)                # the riser
-                m1 = k + .62; g0, g1 = ga * .5, 1 - ga * .5              # the bench, an aisle each side
-                face(SEAT, g0, m1, y + .43, g1, k + .92, y + .43); face(SEAT, g0, m1, y + .36, g1, m1, y + .43); 
-            for m, y0, y1 in ((SIDING, -.3, 1.2 + rows * r + 1.1),):
-                p, q_ = T(0, rows), T(1, rows); c = [(q_[0], q_[1], surf(*q_) - .3), (p[0], p[1], surf(*p) - .3), (p[0], p[1], ya + y1), (q_[0], q_[1], yb + y1)]
-                if sg < 0: c = [c[1], c[0], c[3], c[2]]
-                quad(UP, m, c, at=at); quad(UPCOL, m, c, at=at)
-                c = [(p[0], p[1], ya + y1 - 1.1), (q_[0], q_[1], yb + y1 - 1.1), (q_[0], q_[1], yb + y1), (p[0], p[1], ya + y1)]
-                if sg < 0: c = [c[1], c[0], c[3], c[2]]
-                quad(UP, m, c, at=at)
+                face(deck, 0, k, y, 1, k + 1, y); face(deck, 0, k + 1, y, 1, k + 1, y + r)                    # the walk, the riser
+                m1 = k + .62; g0, g1 = ga * .5, 1 - ga * .5                                                  # the bench, an aisle each side
+                face(SEAT, g0, m1, y + .43, g1, k + .92, y + .43); face(SEAT, g0, m1, y + .36, g1, m1, y + .43)
+                for x0, x1 in ((0, g0 * .92), (1 - g0 * .92, 1)):                                            # the aisle's half steps
+                    face(CAST, x0, k + .66, y, x1, k + .66, y + r / 2); face(CAST, x0, k + .66, y + r / 2, x1, k + 1, y + r / 2)
+            if open_: put((UP,), CAST, [C(1, .02, -.3), C(0, .02, -.3), C(0, .02, 1.2), C(1, .02, 1.2)])
+            else:                                                                                            # the ways in from under the stand
+                k0 = 23; k1 = k0 + 2.2 / r; x0, x1 = .5 - .7 / (b - a), .5 + .7 / (b - a); y0 = 1.2 + k0 * r; y1 = y0 + 2.2
+                face(BLACK, x0, k0, y0, x1, k0, y1); face(CAST, x0 - .015, k0 - .3, y1, x1 + .015, k1, y1); face(CAST, x0 - .015, k0 - .3, y1 - .2, x1 + .015, k0 - .3, y1)
+                put((UP,), CAST, [C(x0, k1, y1), C(x0, k0, y1), C(x0, k0, y0), C(x0, k1, y0)]); put((UP,), CAST, [C(x1, k0, y1), C(x1, k1, y1), C(x1, k1, y0), C(x1, k0, y0)])
+            # the front rail, and one at the back
+            for k, y in ((.06, 1.2), (rows - .05, TOP)):
+                N = 6
+                for i in range(N + (1 if last else 0)): p = C(i / N, k, y); post(METAL, p[0], p[1], p[2], p[2] + 1.07, .05, at)
+                for z in (1.07, .6): beam(METAL, C(0, k, y + z), C(1, k, y + z), .05, .05, at)
             # its solid: a front wall and a ramp
-            p, q_, p2, q2 = T(0, 0), T(1, 0), T(0, rows), T(1, rows)
-            for c in ([(p[0], p[1], ya - .3), (q_[0], q_[1], yb - .3), (q_[0], q_[1], yb + 1.2), (p[0], p[1], ya + 1.2)], [(p[0], p[1], ya + 1.2), (q_[0], q_[1], yb + 1.2), (q2[0], q2[1], yb + 1.2 + rows * r), (p2[0], p2[1], ya + 1.2 + rows * r)]):
-                if sg < 0: c = [c[1], c[0], c[3], c[2]]
-                quad(UPCOL, CAST, c, at=at)
+            put((UPCOL,), CAST, [C(0, 0, -.3), C(1, 0, -.3), C(1, 0, 1.2), C(0, 0, 1.2)]); put((UPCOL,), CAST, [C(0, 0, 1.2), C(1, 0, 1.2), C(1, rows, TOP), C(0, rows, TOP)])
+            back = lambda y0, y1, m, kinds: put(kinds, m, [G(1, rows, -.3) if y0 is None else C(1, rows, y0), G(0, rows, -.3) if y0 is None else C(0, rows, y0), C(0, rows, y1), C(1, rows, y1)])
+            if open_:
+                back(None, TOP, CAST, (UPCOL,))
+                put((UP,), METAL, [C(1, 0, 1.15 - r), C(0, 0, 1.15 - r), C(0, rows, TOP - r - .05), C(1, rows, TOP - r - .05)])      # the deck from below
+                back(TOP - r - .05, TOP, METAL, (UP,))
+                p, q_ = T(0, rows), T(1, rows)                                                                    # a low wall keeps cars out from under it
+                for x, m in ((rows - .02, CAST), (rows - .3, CAST)):
+                    c = [G(1, x, -.3), G(0, x, -.3), G(0, x, 1.0), G(1, x, 1.0)]; put((UP,), m, c if x > rows - .1 else [c[1], c[0], c[3], c[2]])
+                put((UP,), CAST, [G(0, rows - .3, 1.), G(1, rows - .3, 1.), G(1, rows - .02, 1.), G(0, rows - .02, 1.)])
+                for u in (0,) + ((1,) if last else ()):
+                    beam(METAL, C(u, .3, .85), C(u, rows - .1, TOP - .4), .16, .32, at)
+                    for k in (rows * .3, rows * .64, rows - .5): p = G(u, k); post(METAL, p[0], p[1], p[2] - .2, lerp(ya, yb, u) + 1.2 + k * r - .6, .22, at); 
+                    beam(METAL, G(u, rows * .64, .3), C(u, rows - .5, TOP - 1.2), .1, .1, at)
+                if q % 2 == 0:
+                    beam(METAL, G(0, rows - .5, 1.1), C(1, rows - .5, TOP - 1.), .08, .08, at); beam(METAL, G(1, rows - .5, 1.1), C(0, rows - .5, TOP - 1.), .08, .08, at)
+                beam(METAL, C(0, rows - .5, TOP * .55), C(1, rows - .5, TOP * .55), .14, .2, at)
+            else:
+                back(None, TOP + 1.1, CAST, (UP, UPCOL)); put((UP,), CAST, [C(0, rows, TOP), C(1, rows, TOP), C(1, rows, TOP + 1.1), C(0, rows, TOP + 1.1)])
+                if a > 100:                                                                                      # (the suites stand before the rest of it)
+                    out = lambda u, d, y: (lerp(a, b, u), lerp(ba, bb, u) + sg * d, y); g0 = min(G(0, rows)[2], G(1, rows)[2]); w = b - a
+                    for u in (0,) + ((1,) if last else ()): s_, t_ = T(u, rows); wall(UP, CAST, rect(s_ - .45, s_ + .45, t_ - .35, t_ + .35), g0 - .3, ya + TOP + 1.1, at); flat(UP, CAST, rect(s_ - .45, s_ + .45, t_ - .35, t_ + .35), ya + TOP + 1.1, at=at)
+                    for y in (4.4, 8.6, TOP - .2): beam(CAST, out(0, .1, ya + y), out(1, .1, ya + y), .3, .35, at)
+                    for u in (.28, .72):                                                                          # doors to the space under the stand, and a window over each
+                        for (y0, y1, m, hw) in ((0., 2.7, BLACK, 1.6), (5.6, 7.6, GLASS, 2.2)):
+                            c = [out(u + hw / w, .05, g0 + y0), out(u - hw / w, .05, g0 + y0), out(u - hw / w, .05, g0 + y1), out(u + hw / w, .05, g0 + y1)]; put((UP,), m, c)
+                            beam(METAL, out(u - hw / w - .008, .08, g0 + y1 + .12), out(u + hw / w + .008, .08, g0 + y1 + .12), .16, .14, at)
     # the two ends
     for s, f, k, left in ((S[0], F[0], K[0], True), (S[-1], F[-1], K[-1], False)):
-        y = surf(s, f)
+        y = surf(s, f); at = ((S[0] + 20) if left else S[-1] - 20, f); d = -.06 if left else .06
         for i in range(rows):
-            a, b = lerp(f, k, i / rows), lerp(f, k, (i + 1) / rows); yy = y + 1.2 + i * r + .9
-            c = [(s, a, min(surf(s, a), y) - .3), (s, b, min(surf(s, b), y) - .3), (s, b, yy + r), (s, a, yy)]
-            if (sg > 0) == left: c = [c[1], c[0], c[3], c[2]]
-            for z in ((UP, UPCOL)): quad(z, SIDING, c, at=((S[0] + 20) if left else S[-1] - 20, f))
-            quad(UP, SIDING, [c[1], c[0], c[3], c[2]], at=((S[0] + 20) if left else S[-1] - 20, f))
-stand((-27, 52, 241), (-34.5, -42, -42), (-70, -78, -78), 34, 14.5, -1)
-stand((-26, 51, 241), (34.5, 41.8, 41.8), (59.5, 67, 67), 21, 9.5, 1)
+            a, b = lerp(f, k, i / rows), lerp(f, k, (i + 1) / rows); y0, y1 = (y + 1.2 + i * r, y + 1.2 + (i + 1) * r)
+            low = lambda t: min(surf(s, t), y) - .3
+            for z, m, c in ((UP, CAST, [(s, a, low(a)), (s, b, low(b)), (s, b, y0), (s, a, y0)] if not open_ else [(s, a, y0 - .45), (s, b, y1 - .45), (s, b, y0), (s, a, y0)]), (UPCOL, CAST, [(s, a, low(a)), (s, b, low(b)), (s, b, y1 + .9), (s, a, y0 + .9)])):
+                if (sg > 0) == left: c = [c[1], c[0], c[3], c[2]]
+                quad(z, m, c, at=at)
+                if open_ and z == UP: quad(z, m, c[::-1], at=at)
+        for z in (.92, .5): beam(METAL, (s + d, f, y + 1.2 + z), (s + d, k, y + TOP + z), .05, .05, at)
+        for i in range(0, rows + 1, 3): t = lerp(f, k, i / rows); post(METAL, s + d, t, y + 1.2 + i * r - .2, y + 1.2 + i * r + .92, .05, at)
+        if open_:
+            for q in range(4):
+                a, b = lerp(f, k, .12 + q * .22), lerp(f, k, .12 + (q + 1) * .22); P = rect(s - .15, s + .15, min(a, b), max(a, b)); wall(UP, CAST, P, lambda x, t: surf(x, t) - .3, lambda x, t: surf(x, t) + 1., at); flat(UP, CAST, P, lambda x, t: surf(x, t) + 1., at=at)
+stand((-27, 52, 241), (-34.5, -42, -42), (-70, -78, -78), 34, 14.5, -1, False)
+stand((-26, 51, 241), (34.5, 41.8, 41.8), (59.5, 67, 67), 21, 9.5, 1, True)
 say('stands and buildings')
 # score boards, facing the start
 for t in (-28., 26.):
