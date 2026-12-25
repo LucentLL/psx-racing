@@ -126,16 +126,17 @@ namespace PSXRacing.EditorTools
                         bool ok = true; for (int i = 20; i < line.Length - 12 && ok; i++) { Vector3 fwd = (line[i + 1] - line[i]).normalized, right = Vector3.Cross(Vector3.up, fwd).normalized; for (float o = -1.2f; o <= 1.2f && ok; o += 0.4f) ok = Physics.Raycast(line[i] + right * (lat + o) + Vector3.up * 1.5f, Vector3.down, out var h, 4f, Ground) && h.collider.gameObject.layer == 8; }
                         if (ok) free.Add(lat);
                     }
+                    if (Env("PSX_TILECATCH_LATS") != "") free = Env("PSX_TILECATCH_LATS").Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToList();   // (asked for: on the verge too)
                     log.AppendLine("    offsets from the lap line with road under the whole car all the way: " + string.Join(" ", free.Select(f => F(f)))); if (free.Count == 0) { Save(); continue; }
                     foreach (string kind in kinds) foreach (string way in ways)
                     {
                         bool rival = kind != "player";   // rival: as the game has it; swept: the same with the player's kind of collision; player: his car
                         if (only != "" && !only.Split(',').Contains(way)) continue; bool pair = way == "touched at the side" || way == "hit from behind"; Physics.IgnoreLayerCollision(2, 2, !pair);
                         var ears = new List<Ear>(); var all = new List<(BoxCollider b, int pairNo)>(); int no = 0;
-                        foreach (float mph in new[] { 60f, 70f, 80f, 88f, 95f })
+                        foreach (float mph in (Env("PSX_TILECATCH_MPH") == "" ? new[] { 60f, 70f, 80f, 88f, 95f } : Env("PSX_TILECATCH_MPH").Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray()))
                             for (int k = 0; k < per; k++)
                             {
-                                float v = mph * Mph, side = free[(k * 7 + 3) % free.Count], run = way.StartsWith("landing") ? v * (way.Contains("5 ft") ? 0.53f : way.Contains("3 ft") ? 0.40f : way.Contains("nose") ? 0.35f : 0.27f) + 2f - (k * 5 % 16) * v / 60f * 0.45f : way.StartsWith("sunk") ? v * 0.16f + 2f + (k % 8) * v / 60f / 8f : way.StartsWith("nose down") || way.StartsWith("sliding") ? v * 0.5f + 2f + k * v / 60f / per : 62f + k * v / 60f / per;
+                                float v = mph * Mph, side = Env("PSX_TILECATCH_LATS") != "" ? free[k % free.Count] : free[(k * 7 + 3) % free.Count], run = way.StartsWith("landing") ? v * (way.Contains("5 ft") ? 0.53f : way.Contains("3 ft") ? 0.40f : way.Contains("nose") ? 0.35f : 0.27f) + 2f - (k * 5 % 16) * v / 60f * 0.45f : way.StartsWith("sunk") ? v * 0.16f + 2f + (k % 8) * v / 60f / 8f : way.StartsWith("nose down") || way.StartsWith("sliding") ? v * 0.5f + 2f + k * v / 60f / per : 62f + k * v / 60f / per;
                                 Ear One(float back, float lat, float speed, int carNo, int pairNo)
                                 {
                                     int i = 60; float left = back; while (i > 1 && left > (line[i] - line[i - 1]).magnitude) { left -= (line[i] - line[i - 1]).magnitude; i--; } Vector3 fwd = (line[i] - line[i - 1]).normalized, right = Vector3.Cross(Vector3.up, fwd).normalized, at = line[i] - fwd * left + right * lat;

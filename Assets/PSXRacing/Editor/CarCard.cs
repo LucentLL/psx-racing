@@ -149,6 +149,9 @@ namespace PSXRacing.EditorTools
             // (its friction and bounce as the card has them; pm only for a card without)
             var f = solid.Substring(m + 10).Split(' '); box.sharedMaterial = f[0] == "none" ? pm : new PhysicsMaterial("CarPhys") { dynamicFriction = Many(f[0])[0], staticFriction = Many(f[1])[0], bounciness = Many(f[2])[0], frictionCombine = (PhysicsMaterialCombine)System.Enum.Parse(typeof(PhysicsMaterialCombine), f[3]), bounceCombine = (PhysicsMaterialCombine)System.Enum.Parse(typeof(PhysicsMaterialCombine), f[4]) };
             var car = go.AddComponent<CarController>(); Put(car, card);
+            // the card was taken on the grid, with a foot on the brake (0.3 to 0.4) and the player's handbrake up: every test car drove
+            // like that until 09:35 on 12-25. The pedals are the test's, not the card's.
+            car.throttleInput = car.brakeInput = car.steerInput = 0f; car.handbrakeInput = false;
             var hubs = new Transform[4]; for (int i = 0; i < 4; i++) { hubs[i] = new GameObject("Hub" + i).transform; hubs[i].SetParent(go.transform, false); hubs[i].localPosition = V3(Value(card, "hub." + i)); }
             car.wheelHubs = hubs; car.wheelMeshes = hubs.Select(h => { var t = new GameObject("Spin").transform; t.SetParent(h, false); return t; }).ToArray();
             var shell = go.AddComponent<CarBody>(); shell.car = car; shell.box = box; Put(shell, card); shell.applyGeometry = false;
