@@ -263,7 +263,8 @@ namespace PSXRacing.City
             // On the slab (leftovers-b) the lines are the lots' WHITE, as a
             // real deck paints them on its sealed floor: the column's middle,
             // its full width (both texels) clear of the asphalt either side.
-            if (paint != null)
+            // (with the kit PSX/DeckRoom draws them itself, in the floor's own light: DrFloorReal. The streets' paint takes no light under a slab.)
+            if (paint != null && dkBk == null)
             {
                 var uw = new Vector2(0.5f * (stallU0 + stallU1), 0.2f);
                 var lay = LineModel.LayoutOf(stallSlot);
@@ -417,7 +418,7 @@ namespace PSXRacing.City
                 int v0 = dkBk != null ? dkBk.v.Count : 0;
                 (dkBk ?? deckSlab).Up(DP(d, a, ya, za, tm), DP(d, b, yb, za, tm), DP(d, b, yb, zb, tm), DP(d, a, ya, zb, tm),
                        FUV(d, a, za, con), FUV(d, b, za, con), FUV(d, b, zb, con), FUV(d, a, zb, con));
-                if (dkBk != null) DkStamp(v0, DkFloor);
+                if (dkBk != null) DkStamp(v0, DkSlab);
                 if (soffit)
                 {
                     // the ceiling is the slab's underside: the same pack

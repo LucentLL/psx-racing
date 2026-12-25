@@ -132,7 +132,7 @@ namespace PSXRacing.EditorTools
                                 Object.DestroyImmediate(m);
                             }
                             w.Write("PROPS"); w.Write(tm.props.Count);
-                            foreach (var o in tm.props) { w.Write(o.kind); w.Write(o.pos.x + tm.origin.x); w.Write(o.pos.y + tm.origin.y); w.Write(o.pos.z + tm.origin.z); w.Write(o.yaw); w.Write(o.length); w.Write(o.tint.b); }
+                            foreach (var o in tm.props) { w.Write(o.kind); w.Write(o.pos.x + tm.origin.x); w.Write(o.pos.y + tm.origin.y); w.Write(o.pos.z + tm.origin.z); w.Write(o.yaw); w.Write(o.length); w.Write(o.tint.r); w.Write(o.tint.g); w.Write(o.tint.b); w.Write(o.tint.a); }
                             System.Console.WriteLine($"{q[0]} {tag} tile {cx + dx},{cz + dz}: {all} triangles ({bld} buildings, {room} rooms) {draws} submeshes; decks {CityMeshes.DeckKitStats.decks} walls {CityMeshes.DeckKitStats.walls} plain {CityMeshes.DeckKitStats.plain} mouths {CityMeshes.DeckKitStats.mouths} poles {CityMeshes.DeckKitStats.poles} cars {CityMeshes.DeckKitStats.cars}");
                         }
                     w.Write("END");
