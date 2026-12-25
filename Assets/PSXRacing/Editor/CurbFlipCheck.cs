@@ -192,6 +192,7 @@ namespace PSXRacing.EditorTools
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var g1 = new (string, IEnumerator)[]
             {
+                ("card", CardCheck()),
                 ("pl census", PlCensus()),
                 ("pl off road", PlOffRoad()),
                 ("pl ram", PlRam()),
@@ -259,30 +260,47 @@ namespace PSXRacing.EditorTools
 
         static readonly FieldInfo HubMaxF = typeof(CarBody).GetField("hubMax", BindingFlags.NonPublic | BindingFlags.Instance);
 
-        static readonly bool TwoControllers = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_TWOCONTROLLERS") == "1"; bool saidControllers;
+        static Dictionary<string, List<string>> cardsRead;
+        /// <summary>The game's cars (PSX_CURBFLIP_CARDS: the folder CarCard wrote in a running race): the player's or a rival's,
+        /// the one whose floor lies highest over its own zero or lowest.</summary>
+        static List<string> Cards(bool rival, bool high)
+        {
+            string key = (rival ? "rival" : "player") + (high ? " high" : " low"); cardsRead ??= new Dictionary<string, List<string>>(); if (cardsRead.TryGetValue(key, out var got)) return got;
+            string dir = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_CARDS"); if (string.IsNullOrEmpty(dir)) throw new System.InvalidOperationException("PSX_CURBFLIP_CARDS: no cards of the game's cars");
+            var all = Directory.GetFiles(dir, "game_*.txt").OrderBy(f => f).Select(f => File.ReadAllLines(f).ToList()).ToList();
+            float Floor(List<string> c) { string s = c.First(l => l.StartsWith("collider.BoxCollider=")); var n = s.Substring(s.IndexOf("centre ") + 7).Split(' '); return float.Parse(n[1], CultureInfo.InvariantCulture) - 0.5f * float.Parse(n[5], CultureInfo.InvariantCulture); }
+            // (any car of the field may be the player's or a rival's: the card gives the body, the seat gives the driver)
+            got = (high ? all.OrderByDescending(Floor) : all.OrderBy(Floor)).First().Where(l => !l.StartsWith("count.AIDriver")).ToList(); if (rival) got.Insert(0, "count.AIDriver=1");
+            L.AppendLine($"  the {key} car: floor {F(Floor(got) * 100f)} cm over its zero, mass {CarCard.Value(got, "rb.mass")} kg, springs {CarCard.Value(got, "CarController.springRateFront")} / {CarCard.Value(got, "CarController.springRateRear")} N/m, floor over the road on the grid {CarCard.Value(got, "stands.floorOverRoad")} m");
+            return cardsRead[key] = got;
+        }
+
+        /// <summary>The test car beside the card it was made from, standing on a flat road for four seconds.</summary>
+        IEnumerator CardCheck()
+        {
+            var kinds = new[] { (false, true), (false, false), (true, true), (true, false) }; var cars = new List<(string k, List<string> card, GameObject go)>();
+            foreach (var (rival, high) in kinds) { float X = laneX; laneX += 30f; Sheet("Roads", new[] { X - 10f, X, X + 10f }, -20f, 20f, 5f, (x, z) => 0f, 8, slide); var p = Car("card", new Vector3(X, 0f, 0f), 0f, 0f, rival, high ? 0.22f : 0.14f, q => 0f); cars.Add(((rival ? "rival" : "player") + (high ? " high" : " low"), Cards(rival, high), p.gameObject)); }
+            yield return new WaitForSeconds(4f);
+            foreach (var (k, card, go) in cars)
+            {
+                var d = CarCard.Differ(card, CarCard.Of(go)); var phys = d.Where(s => !s.StartsWith("count.") && !s.StartsWith("CarBody.")).ToList();
+                L.AppendLine($"  {k}: {card.Count} lines on the card, {d.Count} differ, {phys.Count} of them of the body, its controller and the physics"); foreach (var s in d) L.AppendLine("      " + (s.Length > 260 ? s.Substring(0, 260) + " ..." : s));
+                CarCard.Value(card, "x"); File.WriteAllLines(Path.Combine(Path.GetDirectoryName(Application.dataPath), $"card_test_{k.Replace(' ', '_')}.txt"), CarCard.Of(go));
+            }
+            foreach (var g in made) if (g != null) Destroy(g); made.Clear(); laneX = 0f; yield return null;
+        }
+
         /// <summary>One car as the builder makes it (BuildOneCar), without its paint: the physics is all here.</summary>
         CurbFlipProbe Car(string name, Vector3 at, float yaw, float mps, bool rival, float bottom, System.Func<Vector3, float> groundY)
         {
-            var go = new GameObject(name) { layer = 2 };
-            go.transform.SetPositionAndRotation(at + Vector3.up * 0.02f, Quaternion.Euler(0f, yaw, 0f));
-            var rb = go.AddComponent<Rigidbody>(); rb.mass = 1280f; rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = rival ? CollisionDetectionMode.ContinuousSpeculative : CollisionDetectionMode.ContinuousDynamic;
-            var box = go.AddComponent<BoxCollider>(); box.size = new Vector3(1.72f, 1.2f, 4.3f); box.center = new Vector3(0f, bottom + 0.6f, 0.02f); box.sharedMaterial = carPhys;
-            // the controller FIRST, as the builder does: CarBody requires one and Unity adds it, so the other order made a car
-            // with two of them (two sets of springs, stops and tyres in every row measured before 12-25 07:35)
-            CarController car = null; CarBody shell = null;
-            if (TwoControllers) shell = go.AddComponent<CarBody>();
-            car = go.AddComponent<CarController>(); if (shell == null) shell = go.AddComponent<CarBody>();
-            shell.applyGeometry = false; HubMaxF.SetValue(shell, new[] { 0.35f, 0.35f, 0.35f, 0.35f });
-            int controllers = go.GetComponents<CarController>().Length;
-            if (!saidControllers) { saidControllers = true; L.AppendLine($"  controllers on one test car: {controllers}" + (controllers == 1 ? "" : "   *** NOT THE GAME'S CAR")); if (controllers != 1) CurbFlipCheck.failures++; }
-            car.brakeFrontShare = CarController.DefaultBrakeFrontShare; car.brakeDemandG = CarController.DefaultBrakeDemandG;
-            car.steerRateDeg = CarController.DefaultSteerRateDeg; car.maxSteerLowSpeedDeg = CarController.DefaultMaxSteerLowSpeedDeg;
-            car.maxSteerHighSpeedDeg = CarController.DefaultMaxSteerHighSpeedDeg; car.steerSpeedFalloff = CarController.DefaultSteerSpeedFalloff;
-            car.tireMuFront = CarController.DefaultTireMuFront; car.tireMuRear = CarController.DefaultTireMuRear;
-            car.lateralDampGrip = CarController.DefaultLateralDampGrip; car.lateralDampDrift = CarController.DefaultLateralDampDrift; car.lateralDampMaxG = CarController.DefaultLateralDampMaxG;
+            // the game's own car: the card of one that stood on the grid of a running race (CarCard), the higher floor of them
+            // or the lower; the mode of its collisions is the player's or a rival's as asked
+            var card = Cards(rival, bottom > 0.18f);
+            var go = CarCard.Build(name, card, at + Vector3.up * 0.02f, Quaternion.Euler(0f, yaw, 0f), carPhys);
+            var rb = go.GetComponent<Rigidbody>(); var box = go.GetComponent<BoxCollider>(); var car = go.GetComponent<CarController>(); var resp = go.GetComponent<CollisionResponder>();
+            string twice = CarCard.Doubled(go); if (twice != null) { L.AppendLine("  *** THE TEST CAR IS NOT THE GAME'S: " + twice); CurbFlipCheck.failures++; File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_curb_flip.txt"), L.ToString()); CurbFlipCheck.Finish(); throw new System.InvalidOperationException(twice); }
             // (the game's own damage ledger, one that pays nothing: would this hit end the race?)
-            var resp = go.AddComponent<CollisionResponder>(); resp.Damage = new DamageLedger(car, resp, false, made.Count + 1);
+            resp.Damage = new DamageLedger(car, resp, false, made.Count + 1);
             var p = go.AddComponent<CurbFlipProbe>(); p.book = resp.Damage; p.resp = resp; p.rb = rb; p.car = car; p.groundY = groundY; p.startY = 0f; p.box = box;
             car.SetRolling(mps);
             made.Add(go);
