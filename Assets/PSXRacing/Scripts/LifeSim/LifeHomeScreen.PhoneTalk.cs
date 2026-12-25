@@ -139,6 +139,8 @@ namespace PSXRacing.LifeSim
             t.door = null;
             if (phonePlace != t.place.id) { phonePlace = t.place.id; phoneFrom = ""; }   // the paper gave him the seller's number; the insurer put him through
             if (door == "maps") { PrintEventMaps(t.ev); LifeSimManager.Save(); }   // signed up: the roads' maps come off the printer
+            if (ground != null && door == "seller" && !OverOut) { buyTarget = t.ad; tab = "buy"; Rebuild(); return; }   // (from the street: the ad's own page has the way there)
+            if ((door == "market" || door == "club" || door == "seller" || door == "cab") && OverOutSays()) { Rebuild(); return; }
             if (door == "market") { buyTarget = null; PhoneDoor("market"); return; }
             if (door == "club") { clubView = t.place.club.id; confirmLeaveClub = false; PhoneDoor("club"); return; }
             if (door == "seller") { var ad = t.ad; TalkDrop(); phonePlace = ""; DriveToSeller(ad); if (OverUp && tab == lineTab) PhoneLine.HangUp(); return; }

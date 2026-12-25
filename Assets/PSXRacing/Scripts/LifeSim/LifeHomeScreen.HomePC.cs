@@ -1037,6 +1037,7 @@ namespace PSXRacing.LifeSim
         /// BACK from it is the phone again, the number still dialled.</summary>
         void PhoneDoor(string page)
         {
+            if (OverOutSays()) return;
             phoneDoor = page;
             tab = page;
             Rebuild();
@@ -1146,7 +1147,7 @@ namespace PSXRacing.LifeSim
                             if (o.Count >= 7) break;
                             var captured = l;
                             o.Add(new PhoneOption("ARRANGE TO SEE A CAR - " + MenuKit.Money(l.price),
-                                () => { buyTarget = captured; phoneDoor = "market"; tab = "buy"; Rebuild(); }, l.displayName));
+                                () => { if (OverOutSays()) return; buyTarget = captured; phoneDoor = "market"; tab = "buy"; Rebuild(); }, l.displayName));
                         }
                     break;
                 }
@@ -1392,6 +1393,7 @@ namespace PSXRacing.LifeSim
                                       (no == null ? ", ONE BLOCK" : " (SHORT)"),
                     no == null ? (UnityEngine.Events.UnityAction)(() =>
                     {
+                        if (OverOutSays()) return;
                         string err = HomeCalls.TaxiTo(S, page, name);
                         if (err != null) { Toast(err); return; }
                         LifeSimManager.Save();

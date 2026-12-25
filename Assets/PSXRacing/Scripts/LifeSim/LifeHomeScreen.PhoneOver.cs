@@ -54,6 +54,7 @@ namespace PSXRacing.LifeSim
             var on = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             overFocus = on != null && on.name.StartsWith("Btn_", System.StringComparison.Ordinal) ? on.name.Substring(4) : null;
             if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; }
+            if (ground != null) GroundOpen();
             over.Show();
             OverEnter(call.step);
         }
@@ -77,10 +78,14 @@ namespace PSXRacing.LifeSim
             lineTab = null;
             OverForget();
             if (over == null) return;
+            // the car he came in has gone on the truck: no way back out to it
+            var gone = Town.TownReturn.Pending ? CarWhere.StandPlace(S, S.FindCar(Town.TownReturn.CarId)) : null;
+            if (gone != null && gone.name != Town.TownReturn.VenueName) Town.TownReturn.Clear();
             // what was being said at the top goes on over the page
             string say = statusText != null && statusText.transform.IsChildOf(over.Canvas.transform) ? statusText.text : null;
             if (say != null) { Destroy(statusText.transform.parent.gameObject); statusText = null; }
             over.Hide();
+            if (ground != null) { GroundClose(led, say); return; }
             if (led || lineGone) return;   // (the page it led to is being built by whoever led there)
             focusAfterRebuild = overFocus;
             Rebuild();
