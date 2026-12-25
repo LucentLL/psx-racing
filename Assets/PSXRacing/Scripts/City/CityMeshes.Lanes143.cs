@@ -8,19 +8,26 @@ namespace PSXRacing.City
         // LANES, the round for PC143 (12-24, night): each rule its own default and its own switch; PSX_CITY_LANES143=1 / 0 turns all of them on / off. A rule that is off changes nothing.
         static bool Part143(string name, bool on) { string v = System.Environment.GetEnvironmentVariable(name); if (string.IsNullOrEmpty(v)) v = System.Environment.GetEnvironmentVariable("PSX_CITY_LANES143"); return string.IsNullOrEmpty(v) ? on : v != "0"; }
         /// <summary>A broken line ends where a split's yellow curve runs over it (CityMeshes.YcDashUnder).</summary>
-        public static bool DashUnderOn = Part143("PSX_CITY_DASHUNDER", false);
+        public static bool DashUnderOn = Part143("PSX_CITY_DASHUNDER", true);
         /// <summary>The yellow line runs on into a lane that opens on the left, and back out of one that joins there (CityMeshes.YcTurnLanes).</summary>
         public static bool TurnYellowOn = Part143("PSX_CITY_TURNYELLOW", false);
         /// <summary>A junction's lines begin where the road's own lines end on its row (CityMeshes.SpRowTie).</summary>
-        public static bool RowTieOn = Part143("PSX_CITY_ROWTIE", false);
+        /// Only at North Tryon Street / Atando Avenue (n6252, looked at) unless PSX_CITY_ROWTIEALL=1: 30 more junctions with such a line nobody has looked at yet.
+        public static bool RowTieAll = Part143("PSX_CITY_ROWTIEALL", false);
+        public static bool RowTieOn = Part143("PSX_CITY_ROWTIE", true);
         /// <summary>No gore strip over a surveyed junction's own pavement (CityMeshes.SpGoreUnder).</summary>
         public static bool GorePatchOn = Part143("PSX_CITY_GOREPATCH", false);
         /// <summary>The dotted lane lines of the photographs (CityMeshes.YcDotsSeen).</summary>
-        public static bool DotsSeenOn = Part143("PSX_CITY_DOTSSEEN", false);
+        public static bool DotsSeenOn = Part143("PSX_CITY_DOTSSEEN", true);
         /// <summary>The curve of 12-24 at the splits that stayed as they were (CityMeshes.ycStay), now that a broken line no longer hides part of it.</summary>
         public static bool CurveMoreOn = Part143("PSX_CITY_CURVEMORE", false);
+        /// <summary>A turn lane that opens in the short bay taper of its photograph.</summary>
+        public static bool LaneOpenSeenOn = Part143("PSX_CITY_LANEOPENSEEN", false);
+        /// <summary>2 x edge + end (0 a, 1 b) -> metres from there to the full lane. North Tryon Street before Atando Avenue (slide 20 of 12-22): the photograph has the turn lane complete, with a solid line, from
+        /// this road's first metre; the 1:8 floor had it open over 28 m, dots beside the median's nose. 15 m (50 ft) is the shortest bay taper in use here.</summary>
+        static readonly Dictionary<int, float> laneOpenSeen = new Dictionary<int, float> { { 2 * 11715, 15f } };
         /// <summary>A road that opens into halves with more lanes than it has: both yellow lines grow out of its own (CityMeshes.YcHalfOpen).</summary>
-        public static bool HalfOpenOn = Part143("PSX_CITY_HALFOPEN", false);
+        public static bool HalfOpenOn = Part143("PSX_CITY_HALFOPEN", true);
     }
 
     public static partial class CityMeshes
@@ -130,7 +137,7 @@ namespace PSXRacing.City
         /// </summary>
         static bool YcHalfOpen(CityMap map, int n, CityMap.Edge T, CityMap.Edge L, CityMap.Edge H)
         {
-            if (!LineModel.HalfOpenOn || !YcDrawn(T) || !YcDrawn(L) || !YcDrawn(H) || T.oneway || (L.a == n) == (H.a == n)) return false; Vector2 c = -OutDir(T, n); if (Vector2.Dot(c, OutDir(L, n)) < 0.5f || Vector2.Dot(c, OutDir(H, n)) < 0.5f) return false;
+            if (!LineModel.HalfOpenOn || n == 7605 || !YcDrawn(T) || !YcDrawn(L) || !YcDrawn(H) || T.oneway || (L.a == n) == (H.a == n)) return false; Vector2 c = -OutDir(T, n); if (Vector2.Dot(c, OutDir(L, n)) < 0.5f || Vector2.Dot(c, OutDir(H, n)) < 0.5f) return false;
             float sT = T.a == n ? 0.1f : T.length - 0.1f; var nT = LineModel.LineNormal(T, sT); var kt = LineModel.LayoutOf(T).kind; var ys = new List<(int k, Vector2 p)>(4); LineModel.LinesAt(T, sT, ycTmp); foreach (var l in ycTmp) if (kt[l.k] == LineModel.KYellow) ys.Add((l.k, T.PointAt(sT) + nT * l.lat)); if (ys.Count == 0) return false;
             var half = new[] { H, L }; var run = new YcRun[2]; var kT = new int[2]; float worst = 0f; Vector2 Side(CityMap.Edge x) => x.a == n ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x);
             void Say(string res, string how = "") => YcTell?.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}\t{1:0.0}\t{2:0.0}\topens: {3}\t{4}\t{5}", n, map.nodes[n].x, map.nodes[n].y, res, how, T.name));
@@ -249,7 +256,7 @@ namespace PSXRacing.City
         public static readonly int[] SpTieWhy = new int[10];
         static void SpRowTie(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
-            var o = new Vector2(origin.x, origin.z); var road = new List<(float lat, int col)>(8); var ends = new List<TieEnd>(12);
+            if (!LineModel.RowTieAll && !js.nodes.Contains(6252)) return; var o = new Vector2(origin.x, origin.z); var road = new List<(float lat, int col)>(8); var ends = new List<TieEnd>(12);
             foreach (var kv in js.rowOf)
             {
                 var e = map.edges[kv.Key]; bool fromA = js.nodes.Contains(e.a); float row = kv.Value, sR = fromA ? row : e.length - row, sOut = fromA ? sR + 0.35f : sR - 0.35f; SpTieWhy[0]++; if (sR < 0.01f || sR > e.length - 0.01f || sOut < 0f || sOut > e.length) { SpTieWhy[1]++; continue; } if (JunctionMeasures.Fits.ContainsKey(e.index)) { SpTieWhy[2]++; continue; }
@@ -306,7 +313,7 @@ namespace PSXRacing.City
             }
             return false;
         }
-        /// <summary>A gore strip's corner on a surveyed junction's pavement goes 2.5 cm under it: what is left of the strip beyond the junction still joins on. Beside a junction's plain fan (within 8 m of its edge) 1.5 cm: the fan sags between its arms, and a shard of the gore stood 8 mm out of it (University City Boulevard at Shopping Center Drive, n11023).</summary>
+        /// <summary>A gore strip's corner on a surveyed junction's pavement goes 2.5 cm under it: what is left of the strip beyond the junction still joins on. Beside a junction's plain fan (within 8 m of its edge) 3 cm: the fan sags between its arms, and a shard of the gore stood 8 mm out of it (University City Boulevard at Shopping Center Drive, n11023).</summary>
         static Vector3 SpGoreSink(Vector3 origin, Vector3 v, float lower) { v.y -= SurveyPatchOn && SpOnPatch(new Vector2(v.x + origin.x, v.z + origin.z)) ? 0.025f : lower; return v; }
         /// <summary>Does a gore strip's quad lie wholly on a surveyed junction's pavement?</summary>
         static bool SpGoreUnder(Vector3 origin, Vector3 a, Vector3 b, Vector3 c, Vector3 d)

@@ -2545,6 +2545,7 @@ namespace PSXRacing.City
         static float LengthFor(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
         {
             float rule = LengthByRule(w, node, side, dw, out fromTapr);
+            if (LaneOpenSeenOn && laneOpenSeen.TryGetValue(w.index * 2 + (w.a == node ? 0 : 1), out float bay)) return Mathf.Min(rule, bay);   // (LANES 143) a photographed lane that opens in a short bay taper
             // (LANES-6) where a photograph shows the road's lanes complete sooner than the rule would have them: there (Harris Boulevard e6356:
             // four lanes 44 m past the joint, the rule opened two over the whole 170 m and drew no line between them); never steeper than a bay
             // at 30 mph (1:8) for it, and later than the rule only where the photograph itself shows it later
