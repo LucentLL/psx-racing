@@ -34,11 +34,12 @@ namespace PSXRacing.EditorTools
             CityTracks.Register(map);
             PSXRacing.City.CityWorld.TrimsFor(map);
             int races = 0, wide = 0, worse = 0;
+            Check(CityTracks.Files.Count > 0, "the races of Resources/CityTracks are among them", CityTracks.Files.Count + " files");
             foreach (var t in TrackCatalog.All)
             {
                 if (!t.IsCityRace || t.IsDeckRun) continue;
                 var route = map.RouteById(t.cityRoute);
-                if (route == null) continue;
+                if (route == null) { Check(false, t.id + ": its route is on the map"); continue; }
                 races++;
                 LaunchGrid.ForTools = false; var old = RoadSide.PlanGrid(map, route, t.TurnedRound, RaceField.MaxCars);
                 LaunchGrid.ForTools = true; var now = RoadSide.PlanGrid(map, route, t.TurnedRound, RaceField.MaxCars);
@@ -48,10 +49,103 @@ namespace PSXRacing.EditorTools
                 if (now.blocked > old.blocked) worse++;
                 Line($"  {t.id,-22} {Say(old),-34} -> {Say(now)}");
             }
+            LaunchDeckStreets(map);
             (PSXRacing.City.LineModel.PatchLinesOn, PSXRacing.City.LineModel.YellowCurveOn) = lines;
             Check(races > 0 && worse == 0, "no city grid stands worse for the wider rows", wide + " of " + races + " get them");
             System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_launch_city.txt"), log.ToString());
             Debug.Log(log.ToString());
+        }
+
+        /// <summary>The deck runs that start in the street: is the 32 m of its lane behind the line, where four cars stand in the wide
+        /// rows, clear of junctions, crosswalks and the mouths of driveways, lots, filling stations and other decks on that side? No car is
+        /// ever parked on a street (CityPropKit.ParkCar: stalls and roofs). LaunchRows.StreetRoom must be this answer. The surveyed
+        /// driveways count only where the project has them (CityPlan/charlotte_lotplan.bytes).</summary>
+        static void LaunchDeckStreets(PSXRacing.City.CityMap map)
+        {
+            Line("the deck runs that start in the street:");
+            var trims = PSXRacing.City.CityWorld.TrimsFor(map);
+            var houses = PSXRacing.City.CityBuildings.Precompute(map);
+            foreach (var deck in PSXRacing.City.CityDecks.All) PSXRacing.City.CityDecks.Solve(map, deck);
+            foreach (var t in TrackCatalog.All)
+            {
+                if (!t.IsDeckRun || t.deckLeg == PSXRacing.City.DeckRun.Down) continue;
+                var go = new GameObject("~deckStreet");
+                var path = go.AddComponent<TrackPath>();
+                var own = PSXRacing.City.DeckRun.Find(t.deckWay);
+                if (!PSXRacing.City.DeckRun.BuildPath(map, own, path, out int line, t.deckLeg)) { Check(false, t.id + ": the run can be laid"); Object.DestroyImmediate(go); continue; }
+                Vector2 At(float back, out Vector2 fwd)
+                {
+                    float f = Mathf.Max(0f, line - back / path.spacing); int i = Mathf.Min(Mathf.FloorToInt(f), path.Count - 2);
+                    Vector3 a = path.waypoints[i], b = path.waypoints[i + 1], c = Vector3.Lerp(a, b, f - i);
+                    fwd = new Vector2(b.x - a.x, b.z - a.z).normalized;
+                    return new Vector2(c.x, c.z);
+                }
+                const float Tail = 32f;
+                var bad = new System.Collections.Generic.List<string>(); var far = new System.Collections.Generic.List<string>();
+                // junctions and crosswalks, and the pavement, under every place of a car from the first to the last
+                string road = ""; float jFrom = -1f, jTo = -1f, off = 0f;
+                for (float back = LaunchRows.FrontM; back <= LaunchRows.FrontM + 3f * LaunchRows.RowM + 0.01f; back += 0.5f)
+                {
+                    var p = At(back, out var fwd);
+                    if (!map.NearestRoadPoint(p, 12f, false, out int ei, out float s, out float dist)) { bad.Add("no street at " + back.ToString("0") + " m"); continue; }
+                    var e = map.edges[ei];
+                    string n = e.name + " e" + ei + (e.oneway ? " one-way" : "") + " " + e.lanes + " lanes";
+                    if (!road.Contains(n)) road += (road == "" ? "" : ", ") + n;
+                    if (RoadSide.OnJunction(map, e, s, out _, out _)) { if (jFrom < 0f) jFrom = back; jTo = back; }
+                    var tan = e.TangentAt(s); if (Vector2.Dot(tan, fwd) < 0f) tan = -tan;
+                    off = Mathf.Max(off, Vector2.Angle(tan, fwd));
+                }
+                if (jFrom >= 0f) bad.Add("a junction or crosswalk under a car standing " + jFrom.ToString("0.0") + " to " + jTo.ToString("0.0") + " m behind the line");
+                if (off > 8f) bad.Add("the lane turns " + off.ToString("0") + " degrees off its street");
+                // mouths
+                var lo = At(0f, out _); var hi = lo;
+                for (float back = 0f; back <= Tail; back += 2f) { var p = At(back, out _); lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
+                lo -= Vector2.one * 15f; hi += Vector2.one * 15f;
+                bool oneWay = map.edges[own.streetEdge].oneway;
+                void Mouth(string what, Vector2 m, float half)
+                {
+                    if (m.x < lo.x || m.y < lo.y || m.x > hi.x || m.y > hi.y) return;
+                    float at = 0f, best = 1e9f, lat = 0f;
+                    for (float back = -6f; back <= Tail + 8f; back += 0.25f)
+                    {
+                        var p = At(back, out var fwd); float d = Vector2.Distance(p, m);
+                        if (d < best) { best = d; at = back; lat = Vector2.Dot(m - p, new Vector2(fwd.y, -fwd.x)); }
+                    }
+                    if (best > 14f) return;
+                    string say = what + " " + at.ToString("0") + " m behind the line, " + (lat > 0f ? "right" : "left") + ", " + (2f * half).ToString("0") + " m wide";
+                    (at + half > 1f && at - half < Tail && (lat > 0f || oneWay) ? bad : far).Add(say);
+                }
+                if (map.lotEntrances != null) for (int i = 0; i < map.lotEntrances.Length; i++) { PSXRacing.City.CityMeshes.LotEntranceFrame(map, i, out var m, out _, out _); Mouth("a lot's entrance", m, map.lotEntrances[i].half); }
+                if (map.stations != null) foreach (var st in map.stations) foreach (var d in st.drives) Mouth("a filling station's driveway", d.mouth, d.half);
+                foreach (var d in PSXRacing.City.CityDecks.All) if (d.ok) Mouth(d == own ? "its own driveway" : "another deck's driveway", d.roadEdge, PSXRacing.City.CityDecks.OpeningM * 0.5f);
+                var drives = new System.Collections.Generic.List<PSXRacing.City.CityHouses.Driveway>();
+                PSXRacing.City.CityHouses.DrivewaysNear(map, trims, houses, lo, hi, drives);
+                foreach (var d in drives) Mouth("a driveway", (d.quad[0] + d.quad[1]) * 0.5f, Vector2.Distance(d.quad[0], d.quad[1]) * 0.5f);
+                Line($"  {t.id,-20} {road}, line at waypoint {line}" + (bad.Count == 0 ? "; CLEAR" : "; NOT CLEAR: " + string.Join("; ", bad)) + (far.Count > 0 ? "  (does not count: " + string.Join("; ", far) + ")" : ""));
+                Check((bad.Count == 0) == LaunchRows.HasStreetRoom(t), t.id + (bad.Count == 0 ? ": its street has the room, wide rows" : ": no room, the old start"));
+                if (bad.Count == 0)
+                {
+                    // the four places as CityMode.SetupDeckRun lays them, and where the wide rows put them
+                    var laid = new System.Collections.Generic.List<Vector3>();
+                    for (int slot = 0; slot < RaceField.DragAndDeckCars; slot++)
+                    {
+                        float f = line - (9f + slot * 6.5f) / path.spacing; int i = Mathf.FloorToInt(f);
+                        laid.Add(Vector3.Lerp(path.GetPoint(i), path.GetPoint(i + 1), f - i) + Vector3.up * 0.35f);
+                    }
+                    var poses = LaunchRows.Poses(path, laid, true, out string why);
+                    float worst = 0f;
+                    if (poses != null) for (int slot = 0; slot < poses.Count; slot++) worst = Mathf.Max(worst, Vector2.Distance(new Vector2(poses[slot].pos.x, poses[slot].pos.z), At(LaunchRows.FrontM + slot * LaunchRows.RowM, out _)));
+                    Check(poses != null && worst < 0.4f, t.id + ": four cars in single file, 8.5 m apart, in their lane", why ?? worst.ToString("0.00") + " m off at most");
+                }
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        /// <summary>In the full suite, on the map it has loaded.</summary>
+        static void TestLaunchDeckStreets()
+        {
+            var map = PSXRacing.City.CityMap.Get();
+            if (map != null) LaunchDeckStreets(map);
         }
 
         internal static void RunLaunchTests()
@@ -191,7 +285,7 @@ namespace PSXRacing.EditorTools
         static void TestLaunchVenues()
         {
             Line("the grid, where the pedals are live:");
-            int roofs = 0, roofsLive = 0, others = 0, othersDead = 0, off = 0;
+            int roofs = 0, roofsLive = 0, streets = 0, streetsLive = 0, others = 0, othersDead = 0, off = 0;
             RaceHandoff.ClearAll();
             try
             {
@@ -200,17 +294,29 @@ namespace PSXRacing.EditorTools
                     LaunchGrid.ForTools = true;
                     bool live = LaunchGrid.LiveStart(t, false);
                     if (t.IsDeckRun && t.deckLeg == PSXRacing.City.DeckRun.Down) { roofs++; if (live) roofsLive++; }
+                    else if (t.IsDeckRun && !LaunchRows.HasStreetRoom(t)) { streets++; if (live) streetsLive++; }
                     else { others++; if (!live) othersDead++; }
                     LaunchGrid.ForTools = false;
                     if (LaunchGrid.LiveStart(t, false)) off++;
                 }
                 LaunchGrid.ForTools = true;
                 Check(roofs > 0 && roofsLive == 0, "a deck's roof keeps the old start: pedals dead until GO, no words, no mark", roofs + " roof starts");
+                Check(streets > 0 && streetsLive == 0, "so does a deck run whose street has no room for wide rows", streets + " runs");
                 Check(others > 0 && othersDead == 0, "every other standing start has them live", others + " venues");
                 Check(!LaunchGrid.LiveStart(TrackCatalog.At(TrackCatalog.CheckVenue), true), "a rolling start does not");
                 Check(off == 0, "and with the row OFF nowhere");
             }
             finally { LaunchGrid.ForTools = null; }
+            // the last word is the grid's own: nobody closer behind another than a wide row
+            bool Has(int cars, float row, bool single, out float least)
+            {
+                var g = new System.Collections.Generic.List<(Vector3, Vector3)>();
+                for (int i = 0; i < cars; i++) g.Add((new Vector3(single ? 0f : 1.6f * RaceField.Side(i), 0f, -row * (single ? i : RaceField.Row(i))), Vector3.forward));
+                return LaunchRows.Room(g, out least);
+            }
+            bool wide = Has(8, LaunchRows.RowM, false, out float w) && Has(4, LaunchRows.RowM, true, out _), abreast = Has(2, 6.5f, false, out _) && Has(1, 6.5f, true, out _);
+            bool old = Has(8, 6.5f, false, out float o) || Has(3, 6.5f, false, out _) || Has(4, 6.5f, true, out _) || Has(4, 5.6f, false, out _);
+            Check(wide && abreast && !old, "and never where a car stands closer behind another than a wide row", w.ToString("0.0") + " m is room, " + o.ToString("0.0") + " m is not");
         }
 
         /// <summary>TestGridStaging, one built scene: the wider rows stand on its road, behind its line, and the road is there.</summary>
@@ -220,7 +326,7 @@ namespace PSXRacing.EditorTools
             var laid = new System.Collections.Generic.List<Vector3>();
             foreach (var ai in applier.aiCars) if (ai != null) laid.Add(ai.transform.position);
             laid.Add(applier.playerCar.transform.position);
-            var poses = LaunchRows.Poses(path, laid, out string why);
+            var poses = LaunchRows.Poses(path, laid, false, out string why);
             if (poses == null) { Check(false, id + ": the wider rows of a live grid find room", why); return; }
             bool on = true, facing = true; float air = 99f, step = 0f;
             for (int i = 0; i < poses.Count; i++)
