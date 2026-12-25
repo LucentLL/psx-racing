@@ -113,7 +113,7 @@ namespace PSXRacing.LifeSim
             if (s.laidOff)
                 return s.callBackOffered ? "there is an opening - take it on the JOB page"
                                          : "you are laid off - wait for the call-back";
-            if (!LifeRules.ShopOpen(s)) return "the shop is closed - your shifts are " + RosterShort(s.playerJob);
+            if (!LifeRules.ShopOpen(s)) return "the shop is shut - your shifts are " + RosterShort(s.playerJob);
             if (ShiftStartAt(s.playerJob, s.day, s.slotIndex) < 0)
             {
                 int st = ShiftStartOn(s.playerJob, s.day);
