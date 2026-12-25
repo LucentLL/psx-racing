@@ -158,7 +158,7 @@ float4 _PSXVolDrift;      // xyz how far the eye and the wind have come through 
 
 float VolBillow(float3 d, float r)
 {
-    float3 p = (d * r + _PSXVolDrift.xyz) * (_PSXVolFine.y / max(r, 6000.0));
+    float3 p = (d * r + _PSXVolDrift.xyz) * (_PSXVolFine.y / max(r, _PSXVolWhite > 0.0 ? 2700.0 : 6000.0));   // (near ones 58 m either way)
     float3 q = float3(p.x * 0.80 - p.z * 0.60, p.y * 0.96 + p.x * 0.28, p.x * 0.60 + p.z * 0.80);
     return tex3Dlod(_PSXVolFineTex, float4(q, 0.0)).r * 0.6 + tex3Dlod(_PSXVolFineTex, float4(q.zxy * 0.37 + 0.31, 0.0)).r * 0.4;
 }
