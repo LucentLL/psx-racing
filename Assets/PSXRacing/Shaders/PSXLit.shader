@@ -2000,6 +2000,9 @@ Shader "PSX/Lit"
             // Shopfronts take it too: a lit shop window is the goods in it.
             #define WIN_DETAIL_LO      0.50   // glow over a black texel, as a share of the flat glow
             #define WIN_DETAIL_HI      1.50   // glow over a white texel
+            #define WIN_HD_C03         1.27   // (street5) a lit window of the HD column 3 against the old sheet's: 0.95 / 0.75 (panes.py's mean of
+            #define WIN_HD_C04         2.00   // "detail" over the lit panes), 1.10 / 0.54,
+            #define WIN_HD_C08         1.65   // 0.87 / 0.52; column 15 is brighter than the old one already (0.51, 0.36)
             // A LIT WINDOW IS A DIM LIGHT SOURCE (review, 2026-09-29): its
             // share of the emitter mask is scaled into the LOW band of the
             // alpha (0..WIN_EMIT). PSX/Lens's dirt only takes the band above
@@ -2916,7 +2919,7 @@ Shader "PSX/Lit"
                 // a facade column other than 7), and the gutter's own normal
                 float hdOff = 0.0, rbGutter = 0.0, gSide = 1.0, rbDayGain = 1.0;
                 // ROUND 3: a facade pixel on an HD column (its slice), and its glass mask
-                float facArr = 0.0, facGlassHD = 0.0, facSlice = 0.0;
+                float facArr = 0.0, facGlassHD = 0.0, facSlice = 0.0, facLitK = 1.0;
                 float2 gUV = float2(0.0, 0.0), gDx = float2(0.0, 0.0), gDy = float2(0.0, 0.0);
                 // (asphalt-1221) the road surface (PSXAsphalt.cginc); asphOn 0: everything as it was
                 float asphOn = 0.0;
@@ -3022,6 +3025,9 @@ Shader "PSX/Lit"
                     {
                         texF.rgb = _FacadeHDCol.SampleGrad(sampler_HDNormal, float3(hdUV, facSlice), hdDx, hdDy).rgb;
                         hdOff = 0.0;
+                        // (street5 12-25) the new sheets' glass is dark by day, as glass is, and the lit window takes its light from the
+                        // picture: brick flats would shine half as bright at night as today's. Their lit panes' mean over the old sheet's
+                        facLitK = facCol < 2.5 ? 1.0 : facCol < 3.5 ? WIN_HD_C03 : facCol < 4.5 ? WIN_HD_C04 : (facCol > 7.5 && facCol < 8.5) ? WIN_HD_C08 : 1.0;
                     }
                   #endif
                 }
@@ -5187,6 +5193,9 @@ Shader "PSX/Lit"
                                 * step(0.5, mPerU) * step(0.5, storeyM);
                     // (BLDGCLT 12-23) most flats have their curtains or blinds drawn: the picture's own, lit from behind
                     if (facHome > 0.5 && _PSXPaintLamp > 0.5) { roomK *= step(frac(hw * 53.7), 0.25); detail = 0.12 + 1.55 * sqrt(max(lumT, 0.0)); }
+                #ifdef PSX_HD
+                    detail *= facLitK;
+                #endif
                     float roomL = 1.0;
                     if (roomK > 0.001 && max(unitGlow.r, unitGlow.g) * cover > 1e-4)
                     {
