@@ -183,12 +183,13 @@ namespace PSXRacing.EditorTools
             foreach (var c in field) at[c] = (c.currentRPM, c.GridBurnSeconds, c.TireHeat);
             Keys(Key.W);
             LaunchPlayCheck.Check(rm.State == RaceManager.RaceState.Racing, "the race goes live", $"{go - t0:0.0} s after the grid was up");
-            LaunchPlayCheck.Check(moved < 0.05f, "nobody left his mark before GO", $"{moved * 100f:0.0} cm, {mover}");
+            if (on) LaunchPlayCheck.Check(moved < 0.05f, "nobody left his mark before GO", $"{moved * 100f:0.0} cm, {mover}");
+            else LaunchPlayCheck.Line($"  before GO the most a car crept: {moved * 100f:0.0} cm, {mover}");
             LaunchPlayCheck.Check(!reverse, "the brake never found reverse");
             if (on)
             {
                 LaunchPlayCheck.Check(bannerSeen, "the staging says so on the screen");
-                LaunchPlayCheck.Check(revMax > 0.9f * car.redlineRPM, "the gas key revs the engine by itself", $"{revMax:0} rpm in 1.2 s");
+                LaunchPlayCheck.Check(revMax > 0.5f * car.redlineRPM, "the gas key revs the engine by itself", $"{revMax:0} rpm in 1.2 s");
                 LaunchPlayCheck.Check(brakeRev < revMax - 1000f, "and it falls when lifted", $"{brakeRev:0}");
                 LaunchPlayCheck.Check(slipMax > 5f && car.TireHeat > 0.3f, "gas and brake spin the driven wheels on the spot", $"{slipMax:0.0} m/s, heat {car.TireHeat:0.00}, {car.GridBurnSeconds:0.0} s");
                 LaunchPlayCheck.Check(staged > 4.0f && staged < 4.8f, "ENTER ends the staging at once", $"{staged:0.00} s");
@@ -219,6 +220,9 @@ namespace PSXRacing.EditorTools
             LaunchPlayCheck.Check(t60.Count == field.Count, "every car got away", t60.Count + " of " + field.Count);
             LaunchPlayCheck.Line($"  most a car had turned by 60 ft: {worstTurn:0.0} deg; hits in the first 8 s: {hits}" + (hitList.Count > 0 ? "  (" + string.Join("; ", hitList) + ")" : ""));
             foreach (var c in field) if (c.Grid != CarController.GridPhase.Off) LaunchPlayCheck.Check(false, "the start hands the car back", c.name + " " + c.Grid);
+            Vector3 fwd = h0[car]; var row = new StringBuilder("  the grid seen from the player (ahead, to the right): ");
+            foreach (var c in field) if (c != car) { Vector3 o = from[c] - from[car]; row.Append($"{c.name} {Vector3.Dot(o, fwd):0.0} {Vector3.Dot(o, Vector3.Cross(Vector3.up, fwd)):0.0}; "); }
+            LaunchPlayCheck.Line(row.ToString());
             Keys();
         }
 

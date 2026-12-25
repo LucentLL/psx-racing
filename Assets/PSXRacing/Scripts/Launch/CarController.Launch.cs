@@ -86,8 +86,11 @@ namespace PSXRacing
         {
             if (TireHeat > 0f)
             {
-                if (!GridBurning) TireHeat = LaunchModel.Heat(TireHeat, 0f, dt);
-                if (TireHeat < 0.02f) TireHeat = 0f;
+                if (!GridBurning)   // (never while it burns: the first tick brings less than the floor)
+                {
+                    TireHeat = LaunchModel.Heat(TireHeat, 0f, dt);
+                    if (TireHeat < 0.02f) TireHeat = 0f;
+                }
                 float g = LaunchModel.HeatGrip(TireHeat);
                 gridMuFront = GridDrives(true) ? g : 1f;
                 gridMuRear = GridDrives(false) ? g : 1f;
