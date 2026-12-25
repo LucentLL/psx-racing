@@ -63,6 +63,7 @@ namespace PSXRacing.EditorTools
                 return;
             }
             HomeMenu.On = true;
+            ShopTalk.On = false;   // (the phone's old page is what this check walks; the conversations have PhonePlayCheck)
             PcWindows.On = false;   // (this check walks the computer of one page at a time; the desk with windows has DeskPlayCheck)
             // Round PCMODEL-1215: this check plays the computer filling the window (its pointer speaks the
             // window's own pixels); the computer on the modelled PC has its own check, PcModelPlayCheck.

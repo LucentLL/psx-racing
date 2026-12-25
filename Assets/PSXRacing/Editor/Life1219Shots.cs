@@ -32,12 +32,15 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder();
             Directory.CreateDirectory(Out);
             L("LIFE-1219 SHOTS " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " (EDITOR, outside play mode)");
+            bool newGauges = GaugeLook.On;
+            GaugeLook.On = false;   // these boxes and this painted face are the old dials' (GaugeShots has the new ones)
             try { Lamps(); } catch (System.Exception e) { L("LAMPS FAILED: " + e); }
             try { Cabin(); } catch (System.Exception e) { L("CABIN FAILED: " + e); }
             try { NewGame(); } catch (System.Exception e) { L("NEWGAME FAILED: " + e); }
             try { Desktop(); } catch (System.Exception e) { L("DESKTOP FAILED: " + e); }
             WarningLamps.ForceMask = -1;
             WarningLamps.On = true;
+            GaugeLook.On = newGauges;
             L("done");
         }
 

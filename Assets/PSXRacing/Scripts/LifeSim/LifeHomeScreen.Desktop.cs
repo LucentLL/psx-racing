@@ -826,6 +826,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildPhone()
         {
+            if (PhoneTalkOn) { BuildPhoneTalk(); return; }   // LAB phonetalk: LifeHomeScreen.PhoneTalk.cs
             var p = Places.ById(phonePlace);
             if (p != null && (!Places.IsKnown(S, p) || !p.HasPhone)) { p = null; phonePlace = ""; phoneFrom = ""; }
             // The page's foot, with the scroll page's own slack left free under it.

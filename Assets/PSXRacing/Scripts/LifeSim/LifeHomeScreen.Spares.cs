@@ -8,7 +8,7 @@ namespace PSXRacing.LifeSim
     /// (beside STORED WHEELS at the MY CARS base), the pick-a-car step a fit
     /// goes through, and the "you have this on the shelf" lines on a car's own
     /// pages - its faults, the parts page's next stages, and the mechanic's
-    /// BRING YOUR OWN PART rows (labour only).
+    /// FIT YOUR OWN PART rows (labour only).
     /// </summary>
     public partial class LifeHomeScreen
     {
@@ -245,7 +245,7 @@ namespace PSXRacing.LifeSim
             SpareLine(body, ColL, y, ColW, GradeInk(p.grade), 20, true, SpareHead(p), Shown.Of(p.label));
             y -= 30f;
             Paragraph("From " + p.donorName + ". At home: no charge (the part is paid for), just the days and " +
-                      "the skill. The mechanic fits it for labor only: BRING YOUR OWN PART on their page." +
+                      "the skill. The mechanic fits it for labor only: FIT YOUR OWN PART on their page." +
                       (Junkyard.FaultRisk(p.grade) > 0
                           ? " A " + Junkyard.GradeWord(p.grade).ToLowerInvariant() + " part: " +
                             Junkyard.FaultRisk(p.grade) + "% it brings something with it."
@@ -366,7 +366,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>
-        /// The mechanic's BRING YOUR OWN PART rows: every spare this car can
+        /// The mechanic's FIT YOUR OWN PART rows: every spare this car can
         /// take, fitted for LABOUR only (Spares.Plan's labour - the same 1.6x
         /// shop markup a stage is sold at, less the part; 60% of the new part
         /// on a service job), and the car stays for the days it takes.
@@ -382,7 +382,7 @@ namespace PSXRacing.LifeSim
                 if (!any)
                 {
                     y -= 4f;
-                    MenuKit.Label(body, "BRING YOUR OWN PART", 15, new Vector2(0.5f, 1f),
+                    MenuKit.Label(body, "FIT YOUR OWN PART", 15, new Vector2(0.5f, 1f),
                         new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, 400f, height: 26f, bold: true);
                     y -= 28f;
                     Paragraph("Off your shelf, fitted here for labor only. The car stays until it is done.", ref y);

@@ -20,9 +20,9 @@ namespace PSXRacing.EditorTools
             switch (name)
             {
                 case "Showroom": return new Plan { name = name, pack = "Showroom", texelsPerMetre = 30f, lampAtCar = 0.62f, big = { "Floor_01", "Floor_INT_02" } };
-                case "Service": return new Plan { name = name, pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.74f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
-                case "Garage": return new Plan { name = name, pack = "Underground", texelsPerMetre = 18f, lampAtCar = 0.55f, big = { "Floor", "Wall_02", "Pillar_04" } };
-                case "Home": return new Plan { name = name, pack = "Service", texelsPerMetre = 40f, lampAtCar = 0.42f, big = { "Floor" } };
+                case "Service": return new Plan { name = name, plainInMirror = "Ceiling_0", pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.74f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
+                case "Garage": return new Plan { name = name, plainInMirror = "Ceiling", pack = "Underground", texelsPerMetre = 18f, lampAtCar = 0.55f, big = { "Floor", "Wall_02", "Pillar_04" } };
+                case "Home": return new Plan { name = name, street = "service", pack = "Service", texelsPerMetre = 40f, lampAtCar = 0.42f, big = { "Floor" } };
             }
             return null;
         }
@@ -367,6 +367,8 @@ namespace PSXRacing.EditorTools
             r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -7.25f;
             r.wins = new[] { new Vector4(-2.5f, 0f, 2.5f, 3.35f) };
             r.lampsByDay = 1f; r.streetTurn = 26f;
+            // the lamp over the door outside and one on a pole towards the street
+            r.outLamps = new[] { new Vector4(-7.9f, 3.75f, 0f, 140f), new Vector4(-36f, 9f, 16f, 520f) };
             p.repaint["Ceiling_01"] = "deck_service";
             p.Shell(new Vector3(-7.62f, -0.55f, -9.15f), new Vector3(11.65f, 4.54f, 9.65f), "-x");
             // the street side again round its open bay, a hand outside it
@@ -452,8 +454,8 @@ namespace PSXRacing.EditorTools
 
             var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-12.6f, -0.02f, 0f), new Vector2(10f, 60f), 0f, 90f);
             Light(lot, 0.2f);
-            // over the door outside: the sodium lamp every shop had, or the night in the open door is a black hole
-            p.Lamp(new Vector3(-8.1f, 3.75f, 0f), new Vector2(0.3f, 0.5f), new Color(1f, 0.62f, 0.27f), 70f, new Vector3(-0.45f, -1f, 0f).normalized);
+            // (what comes in over the sill from the lamp outside; the lot itself takes it from r.outLamps)
+            p.Lamp(new Vector3(-8.1f, 3.75f, 0f), new Vector2(0.3f, 0.5f), new Color(1f, 0.62f, 0.27f), 16f, new Vector3(-0.45f, -1f, 0f).normalized);
 
             p.tune = m =>
             {
@@ -466,6 +468,7 @@ namespace PSXRacing.EditorTools
                 if (m.name.StartsWith("GarageDoor")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.35f); }
                 if (m.name.StartsWith("Tube_1M")) { m.SetFloat("_MetalOn", 0f); m.SetFloat("_Gloss", 0.4f); m.SetColor("_Color", new Color(0.82f, 0.84f, 0.85f)); m.SetFloat("_Fill", 0.14f); }
                 if (m.name == "RoofSteel") m.SetFloat("_Fill", 0.16f);
+                if (m.name == "LotAsphalt") m.SetFloat("_Outside", 1f);
                 if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.15f, 1.94f, 1f)); m.SetFloat("_EmitDown", 1f); }
             };
         }
@@ -517,7 +520,7 @@ namespace PSXRacing.EditorTools
 
             // tubes: a row over each lane, one in seven dead
             for (int i = 0; i < 5; i++) for (int k = 0; k < 4; k++) p.Put("Service/Lamp_01", -10.6f + i * 5.6f, 3.4f, -8f + k * 7.2f, 0f, 1f, new Vector3(0.8f, 0.35f, 1f), 0f, 0f);
-            var tube = new Color(0.90f, 1f, 0.86f);
+            var tube = new Color(0.94f, 1f, 0.95f);
             for (int i = 0; i < 5; i++)
                 for (int k = 0; k < 4; k++)
                     if ((i * 4 + k) % 7 != 5)
@@ -548,6 +551,9 @@ namespace PSXRacing.EditorTools
             r.winN = Vector3.forward; r.winU = Vector3.right; r.winD = -4.45f;
             r.wins = new[] { new Vector4(-3.9f, 0f, 3.9f, 2.3f) };
             r.lampsByDay = 0.6f;
+            // the houses across from him stand in the door; a bulb over it outside
+            r.streetTurn = -27f; r.outLamps = new[] { new Vector4(0f, 2.65f, -4.95f, 14f) };
+            r.outLampCol = new Color(1f, 0.80f, 0.55f); r.outGround = new Color(0.36f, 0.355f, 0.34f, 0f); r.outGroundY = -0.03f;
             p.Shell(new Vector3(-4.36f, -0.06f, -4.62f), new Vector3(4.36f, 2.765f, 4.26f), "-z");
 
             p.repaint["Wall_INT"] = "wall_int";
@@ -579,7 +585,7 @@ namespace PSXRacing.EditorTools
             P(p, "Props__03", -1.75f, 0f, 3.75f, 180f, 0.9f, 0.9f, 0.9f);
             P(p, "Lamp_01", -1.7f, 2.75f, 0.3f, 90f, 0.8f, 0.2f, 1f);
             P(p, "Lamp_01", 1.7f, 2.75f, 0.3f, 90f, 0.8f, 0.2f, 1f);
-            var tube = new Color(0.97f, 1f, 0.90f);
+            var tube = new Color(1f, 0.99f, 0.93f);
             p.Lamp(new Vector3(-1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
             p.Lamp(new Vector3(1.7f, 2.54f, 0.3f), new Vector2(0.2f, 2.3f), tube, 6f);
             foreach (float x in new[] { -1.7f, 1.7f }) p.Lamp(new Vector3(x, 2.63f, 0.3f), new Vector2(0.24f, 2.3f), tube, 1.6f, Vector3.up);
@@ -594,6 +600,7 @@ namespace PSXRacing.EditorTools
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.66f, 0.65f, 0.62f)); m.SetFloat("_MirrorK", 0.45f); m.SetFloat("_MirrorBlur", 3.8f); m.SetFloat("_Gloss", 0.38f); m.SetFloat("_MetalOn", 0f); Wear(m, "floor_home", -4.2f, -4.4f, 8.4f, 8.5f); }
                 if (m.name == "CeilingPaint") m.SetFloat("_Fill", 0.14f);
+                if (m.name == "DrivePaved") m.SetFloat("_Outside", 1f);
                 if (m.name.StartsWith("Lamp_01")) { m.SetVector("_EmitColor", new Vector4(2.0f, 2.12f, 1.88f, 1f)); m.SetFloat("_EmitDown", 1f); }
             };
         }

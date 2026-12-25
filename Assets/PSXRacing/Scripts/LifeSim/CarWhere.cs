@@ -181,6 +181,7 @@ namespace PSXRacing.LifeSim
         public static string CounterRefusal(LifeState s, OwnedCar car, int venue)
         {
             if (!HomeMenu.On || car == null || venue <= VenueDiy) return null;
+            if (ShopTalk.OnAccount(car) && StandVenue(s, car) == venue) return null;   // v36: it stands there, and its work is ordered by phone
             var here = HerePlace(s);
             if (here == null || VenueOfKind(here.kind) != venue)
             {
@@ -298,7 +299,7 @@ namespace PSXRacing.LifeSim
         public static string ReadyLabel(LifeState s, OwnedCar car)
         {
             var job = AwayJob(s, car);
-            if (job == null) return WaitingAt(s, car) ? "READY TO COLLECT" : "";
+            if (job == null) return WaitingAt(s, car) ? ShopTalk.WaitLabel(s, car) ?? "READY TO COLLECT" : "";   // v36
             return "READY " + WhenLabel(s, job.readyDay, job.readySlot);
         }
 
