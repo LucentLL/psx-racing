@@ -228,18 +228,22 @@ namespace PSXRacing
                 float eng = full;
                 if (hand > 0f)
                 {
+                    float at = PeakSlip + PeakSlipPerMps * v;
                     float held = s.home
-                        ? Grip(PeakSlip + PeakSlipPerMps * v, v) * gripN / push         // no more than the tires hold
-                        : can + c.inertia * (c.hold - s.rpm) * RadPerRpm / 0.15f;
+                        ? Grip(at, v) * gripN / push * (1f + 1.5f * (at - s.slip) / at)   // round the slip the tires hold best at
+                        : can + c.inertia * (Mathf.Max(c.hold, s.rpm - gap + 60f) - s.rpm) * RadPerRpm / 0.15f;
                     eng = Mathf.Lerp(full, Mathf.Clamp(held, -drag, full), hand);
                 }
                 // never under the floor: the clutch is let slip instead
                 float spare = eng + c.inertia * (s.rpm - c.floor) * RadPerRpm / 0.04f;
                 if (!s.home && s.rpm < c.hold * 0.97f) spare = Mathf.Min(spare, eng * BogShare);
                 can = Mathf.Clamp(can, 0f, Mathf.Max(0f, spare));
-                float nm = Mathf.Clamp(12f * gap * RadPerRpm * Mathf.Clamp01(c.inertia / 0.12f), -c.clutchNm * 0.5f, can);
-                if (!s.home && gap < 60f && v > 1f) s.home = true;
-                if (s.home && gap > 500f) s.home = false;
+                // the plates: what they carry is the smaller of what the foot allows and what the difference in speed drags
+                // through them; once that is the second, they turn together
+                float stick = 12f * gap * RadPerRpm * Mathf.Clamp01(c.inertia / 0.12f);
+                float nm = Mathf.Clamp(stick, -c.clutchNm * 0.5f, can);
+                if (!s.home) s.home = v > 1f && stick < can;
+                else if (stick > c.clutchNm) s.home = false;
                 float road = Grip(s.slip, v) * gripN;
                 s.slip = Mathf.Max(0f, s.slip + (nm * push - road) / c.wheelKg * h);
                 s.rpm = Mathf.Clamp(s.rpm + (eng - nm) / c.inertia / RadPerRpm * h, c.idle * 0.8f, c.limit);
