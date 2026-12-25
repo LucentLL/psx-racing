@@ -102,7 +102,7 @@ namespace PSXRacing.EditorTools
         {
             var size = Env("PSX_ENV_COSTSIZE", "2572x1447").Split('x');
             int w = int.Parse(size[0]), h = int.Parse(size[1]);
-            var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var px = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };   // (it outlives the scenes)
             void Sync(CarViewer v) { var keep = RenderTexture.active; RenderTexture.active = v.StudioTexture; px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); px.Apply(); RenderTexture.active = keep; }
             LifeSimManager.UseScratchSave("envrooms");
             try
@@ -129,6 +129,22 @@ namespace PSXRacing.EditorTools
                     for (int i = 0; i < 60; i++) { sw.Restart(); v.TurnBy(1f); v.Tick(i * 0.016f, 0.016f); v.RenderNow(); Sync(v); ms.Add(sw.Elapsed.TotalMilliseconds); }
                     ms.Sort();
                     line.Append($" {room} {ms[30]:F2} ms (middle of 60; worst {ms[59]:F2}), brought in {load:F0} ms, first picture {first:F0} ms, picture {v.StudioTexture.width}x{v.StudioTexture.height};");
+                    if (v.Room != null)
+                    {
+                        // the room twice: as the camera sees it, and once more without its floors for the floor's mirror
+                        int draws = 0, again = 0; long tris = 0, trisAgain = 0, mem = 0;
+                        var seen = new System.Collections.Generic.HashSet<Texture>();
+                        foreach (var r in v.Room.GetComponentsInChildren<MeshRenderer>())
+                        {
+                            var m = r.GetComponent<MeshFilter>().sharedMesh; long t = 0;
+                            for (int i = 0; i < m.subMeshCount; i++) t += m.GetIndexCount(i) / 3;
+                            draws += r.sharedMaterials.Length; tris += t;
+                            if (System.Array.IndexOf(v.Room.floors, r) < 0) { again += r.sharedMaterials.Length; trisAgain += t; }
+                            foreach (var mat in r.sharedMaterials) foreach (int id in mat.GetTexturePropertyNameIDs())
+                            { var tex = mat.GetTexture(id); if (tex != null && seen.Add(tex)) mem += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(tex); }
+                        }
+                        line.Append($" (room: {draws} draws and {tris} triangles, for the floor's mirror {again} and {trisAgain} more; {seen.Count} maps {mem / 1048576f:F1} MB in this editor);");
+                    }
                 }
                 Debug.Log(line.ToString());
             }

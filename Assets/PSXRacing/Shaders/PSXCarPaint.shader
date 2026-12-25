@@ -774,7 +774,6 @@ Shader "PSX/CarPaint"
             /// _PSXExposure x _PSXAdapt. At 0 this is the old lookup bit for bit.
             float4 _PSXPaintWorld;
             float4 _PSXPaintEdge;  // PaintEdge.cs: x on, y 0 the lit paint, 1 its own colour
-            float _PSXRoomSoft;    // CarViewer.Room.cs: a car in a room; how much of the one light's spark goes (the lamps are in the panorama already)
             float4 _PSXGlassSun;   // GlassSun.cs: x on, y the core's radius, z the halo's reach (radians), w its middle
             float4 _PSXGlassSky;   // GlassSky.cs: x on, y the curve, z the share of the white's lift, w the gain at luminance 1
 
@@ -1202,8 +1201,7 @@ Shader "PSX/CarPaint"
                         glint = lerp(glint, gsun * hdRoughK, gsW);
                     }
                 }
-                glint *= 1.0 - _PSXRoomSoft;
-                float sheen = pow(ndh, FLAKE_POW) * FLAKE_SHEEN * (1.0 - glass) * step(0.0001, ndl) * (1.0 - 0.6 * _PSXRoomSoft);
+                float sheen = pow(ndh, FLAKE_POW) * FLAKE_SHEEN * (1.0 - glass) * step(0.0001, ndl);
                 float dullSpec = lerp(1.0, DULL_SPEC, dull);
                 float3 hi = _PSXLightColor.rgb * ((glint + sheen * body) * dullSpec * sunVis);
                 // A glint is the sun's or a lamp's light: exposed like it.

@@ -228,16 +228,29 @@ namespace PSXRacing.EditorTools
                     m.name = keep; EditorUtility.SetDirty(m); tuned++;
                 }
                 int bars = 0;
-                if (name == "Showroom" && !rs.Any(r => r.name == "Bars"))
+                if (name == "Showroom")
                 {
+                    foreach (var old in rs.Where(r => r.name == "Bars").ToArray())
+                    {
+                        AssetDatabase.RemoveObjectFromAsset(old.GetComponent<MeshFilter>().sharedMesh);
+                        Object.DestroyImmediate(old.gameObject);
+                    }
+                    rs = go.GetComponentsInChildren<MeshRenderer>(true);
                     CoverBars(plan);
                     var mat = rs.Select(r => r.sharedMaterial).First(m => m.name.Contains("Mullion"));
-                    var from = new List<(Vector3 p, Vector3 n, Vector2 uv)>();
+                    // one light for the whole bar: the middle one of all the frame's corners that face the room (a corner next to a seam is black)
+                    var from = new List<(float l, Vector2 uv)>();
+                    var lit = new[] { "day", "lamp" }.Select(k => { var t = new Texture2D(2, 2); t.LoadImage(File.ReadAllBytes($"{dir}/{name}_{k}0.png")); return t; }).ToArray();
                     foreach (var r in rs.Where(r => r.sharedMaterial.shader.name == "PSX/Room" && r.sharedMaterial.GetTexture("_LMDay") == mat.GetTexture("_LMDay")))
                     {
                         var m = r.GetComponent<MeshFilter>().sharedMesh; var mv = m.vertices; var mn = m.normals; var mu = m.uv2;
-                        for (int i = 0; i < mv.Length; i++) if (Mathf.Abs(mv[i].x - plan.room.winD) < 0.25f && mv[i].y > 1f && mv[i].y < 3.6f) from.Add((mv[i], mn[i], mu[i]));
+                        for (int i = 0; i < mv.Length; i++) if (Mathf.Abs(mv[i].x - plan.room.winD) < 0.25f && mv[i].y > 1f && mv[i].y < 3.6f && mn[i].x > 0.7f)
+                                from.Add((lit.Sum(t => t.GetPixelBilinear(mu[i].x, mu[i].y).grayscale), mu[i]));
                     }
+                    from.Sort((a, b) => a.l.CompareTo(b.l));
+                    var one = from.Count > 0 ? from[from.Count * 3 / 5].uv : Vector2.zero;
+                    Debug.Log($"[EnvRooms] bars: light of {from.Count} corners, darkest {(from.Count > 0 ? from[0].l : 0f):F2}, brightest {(from.Count > 0 ? from[from.Count - 1].l : 0f):F2}, taken {(from.Count > 0 ? from[from.Count * 3 / 5].l : 0f):F2}");
+                    foreach (var t in lit) Object.DestroyImmediate(t);
                     var v = new List<Vector3>(); var nn = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var tri = new List<int>();
                     foreach (var b in plan.root.GetComponentsInChildren<MeshFilter>().Where(f => f.name == "Bar"))
                     {
@@ -245,9 +258,7 @@ namespace PSXRacing.EditorTools
                         for (int i = 0; i < mv.Length; i++)
                         {
                             var w = M.MultiplyPoint3x4(mv[i]); var wn = b.transform.rotation * mn[i];
-                            var near = Vector2.zero; float best = float.MaxValue;
-                            foreach (var f in from) if (Vector3.Dot(f.n, wn) > 0.7f && (f.p - w).sqrMagnitude < best) { best = (f.p - w).sqrMagnitude; near = f.uv; }
-                            v.Add(w); nn.Add(wn); uv.Add(Vector2.zero); uv2.Add(near);
+                            v.Add(w); nn.Add(wn); uv.Add(Vector2.zero); uv2.Add(one);
                         }
                         tri.AddRange(m.triangles.Select(i => i + at)); bars++;
                     }

@@ -70,8 +70,6 @@ namespace PSXRacing.LifeSim
         public static int PreviewHour = -1;
         public static float PreviewCover = -1f;
 
-        static readonly int RoomSoftId = Shader.PropertyToID("_PSXRoomSoft");
-
         static int hourAt = -1;
         static EnvRoom.Hour hourNow;
 
@@ -149,7 +147,11 @@ namespace PSXRacing.LifeSim
             room.Push(turned, size);
             float inSun = room.CarInSun(turned, size);
             // the car's own light: the spot's baked light, and the sun over it as far as it stands in it
-            var key1 = room.CarKey; var dir = room.CarDir;
+            // (the lamps and windows are in what the paint mirrors: the one light that stands for them all laid a second, wide spark over
+            // them, a pale blotch in the windscreen. Most of it comes from all round instead, as from rows of tubes; the sun keeps its own)
+            const float Round = 0.6f;
+            var key1 = room.CarKey * (1f - Round); var dir = room.CarDir;
+            var round = room.CarKey * (Round * 0.45f);
             if (inSun > 0f)
             {
                 var sc = room.SunColor * inSun;
@@ -159,13 +161,10 @@ namespace PSXRacing.LifeSim
             }
             Shader.SetGlobalVector(LightDirId, new Vector4(dir.x, dir.y, dir.z, 0f));
             Shader.SetGlobalVector(LightColorId, key1);
-            Shader.SetGlobalVector(AmbientId, room.CarSide);
-            Shader.SetGlobalVector(SkyAmbientId, room.CarUp);
+            Shader.SetGlobalVector(AmbientId, room.CarSide + round);
+            Shader.SetGlobalVector(SkyAmbientId, room.CarUp + round * 1.6f);
             Shader.SetGlobalColor(FogColorId, Color.black);
             Shader.SetGlobalVector(PaintWorldId, new Vector4(1f, 0f, 0f, 0f));
-            // the room's lamps and windows are in what the paint mirrors: the one light that stands for them all would lay a second, wide spark over
-            // them (a pale blotch in the windscreen). The sun, where the car stands in it, keeps its own.
-            Shader.SetGlobalFloat(RoomSoftId, 0.9f * (1f - 0.7f * Mathf.Clamp01(inSun)));
             var pano = room.MixPano();
             Shader.SetGlobalTexture(EnvPanoId, pano != null ? pano : StudioPano);
             Shader.SetGlobalFloat(EnvOnId, 1f);
@@ -183,7 +182,6 @@ namespace PSXRacing.LifeSim
             Shader.SetGlobalFloat(EnvOnId, envOn);
             Shader.SetGlobalFloat(EnvLodBiasId, envBias);
             Shader.SetGlobalVector(EnvEyeId, envEye);
-            Shader.SetGlobalFloat(RoomSoftId, 0f);
             if (globals != null) globals.Apply();
             if (studioImage != null && studioImage.texture != studioRt) studioImage.texture = studioRt;
             return true;
