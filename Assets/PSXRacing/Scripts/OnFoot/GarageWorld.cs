@@ -984,7 +984,7 @@ namespace PSXRacing.OnFoot
                 : now == Toolbox.Raise.Stands
                     ? name + " is up on stands. Room to get underneath."
                     : name + " is sat on its wheels.";
-            hook.action = up && st.car.noWheels ? "FIT WHEELS FIRST"
+            hook.action = up && st.car.noWheels ? "PUT WHEELS ON FIRST"
                              : up ? "SET IT BACK DOWN"
                              : best == Toolbox.Raise.Lift ? "RAISE IT ON THE LIFT"
                                                           : "PUT IT UP ON STANDS";

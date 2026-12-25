@@ -239,7 +239,7 @@ namespace PSXRacing.EditorTools
             Check(Tab == "partline" && Get<string>("partLine") == "brakes", "a group with one part goes straight to it", Tab);
             Page("the part");
             yield return Click("Btn_stage3");
-            Check(Get<int>("partStage") == 3 && Has("FIT STAGE 2 FIRST") && !Has("BUY + FIT"), "a later stage can be looked at, not bought");
+            Check(Get<int>("partStage") == 3 && Has("INSTALL STAGE 2 FIRST") && !Has("BUY + INSTALL"), "a later stage can be looked at, not bought");
             yield return Click("Btn_stage1");
             yield return Click("Btn_way_diy");
             int money = S.money;

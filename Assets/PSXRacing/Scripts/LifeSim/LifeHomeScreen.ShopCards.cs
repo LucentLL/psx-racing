@@ -154,7 +154,7 @@ namespace PSXRacing.LifeSim
                     });
             }
             if (own > 0)   // off the player's own shelf, for labour only (v24)
-                Card("Btn_JOB_OWN_PART", "FIT YOUR OWN PART", own + (own == 1 ? " FITS, LABOR ONLY" : " FIT, LABOR ONLY"), -1, true, () => { serviceView = "spares"; Rebuild(); });
+                Card("Btn_JOB_OWN_PART", "INSTALL YOUR PART", own + (own == 1 ? " FITS, LABOR ONLY" : " FIT, LABOR ONLY"), -1, true, () => { serviceView = "spares"; Rebuild(); });
 
             // The cooling system: PARTS, each one named thing. The price, not its condition (R0b); one just fitted says so.
             if (!tight) y -= 3f;

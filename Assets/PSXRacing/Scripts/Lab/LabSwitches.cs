@@ -1363,7 +1363,7 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "platedots", group = LabGroup.Cars, name = "NUMBER PLATE: NO STATIC", when = LabWhen.Now, pcOnly = true,
+                id = "platedots", group = LabGroup.Cars, name = "LICENSE PLATE: NO STATIC", when = LabWhen.Now, pcOnly = true,
                 look = "Any car from behind: the plate is white and clean. OLD: black dots on it, and less than half as light.",
                 env = new[] { "PSX_PLATEDOTS" }, members = new[] { "CarDots.Plate" },
             });
@@ -1549,7 +1549,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "packsounds", group = LabGroup.Cars, name = "SOUND: TIRES, DOORS, LEVER", when = LabWhen.Now,
-                look = "Lift off the throttle at 50 mph: the tires roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a curb or land a jump: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the handbrake lever and the wipers. OLD: as before.",
+                look = "Lift off the throttle at 50 mph: the tires roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a curb or land a jump: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the e-brake lever and the wipers. OLD: as before.",
                 env = new[] { "PSX_PACKSOUNDS" }, members = new[] { "PackSounds.On" },
             });
             Register(new LabRow

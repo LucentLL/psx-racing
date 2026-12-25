@@ -200,7 +200,7 @@ namespace PSXRacing.LifeSim
 
             var captured = p;
             float bx = ColW * 0.5f - 14f - bw * 0.5f;
-            MenuKit.Button(parent, "FIT TO A CAR", new Vector2(0.5f, 1f), new Vector2(bx, y - 8f), new Vector2(bw, 40f),
+            MenuKit.Button(parent, "INSTALL ON A CAR", new Vector2(0.5f, 1f), new Vector2(bx, y - 8f), new Vector2(bw, 40f),
                 () => { sparePickId = captured.id; spareSellArmed = ""; tab = "partfit"; Rebuild(); }, 16,
                 takers.Count > 0 ? (Color?)new Color(0.20f, 0.30f, 0.24f, 1f) : null)
                 .gameObject.name = "Btn_fit_" + p.id;
@@ -238,14 +238,15 @@ namespace PSXRacing.LifeSim
 
         void BuildPartFit()
         {
+            if (HomeMenu.On) { BuildPartFitCards(); return; }   // LifeHomeScreen.SmallPages.cs
             float y = -14f;
             var p = Spares.Find(S, sparePickId);
             if (p == null) { tab = "parts"; Rebuild(); return; }
-            PageHeader(ref y, "FIT A SPARE");
+            PageHeader(ref y, "INSTALL A SPARE");
             SpareLine(body, ColL, y, ColW, GradeInk(p.grade), 20, true, SpareHead(p), Shown.Of(p.label));
             y -= 30f;
             Paragraph("From " + p.donorName + ". At home: no charge (the part is paid for), just the days and " +
-                      "the skill. The mechanic fits it for labor only: FIT YOUR OWN PART on their page." +
+                      "the skill. The mechanic fits it for labor only: INSTALL YOUR PART on their page." +
                       (Junkyard.FaultRisk(p.grade) > 0
                           ? " A " + Junkyard.GradeWord(p.grade).ToLowerInvariant() + " part: " +
                             Junkyard.FaultRisk(p.grade) + "% it brings something with it."
@@ -290,7 +291,7 @@ namespace PSXRacing.LifeSim
                         "can't fit it here");
 
                 var captured = car;
-                var b = MenuKit.Button(content, plan.ok ? "FIT TO THIS ONE" : "CAN'T",
+                var b = MenuKit.Button(content, plan.ok ? "INSTALL ON THIS ONE" : "CAN'T",
                     new Vector2(0.5f, 1f), new Vector2(ColW * 0.5f - 14f - bw * 0.5f, by - 16f), new Vector2(bw, 44f),
                     plan.ok ? (UnityEngine.Events.UnityAction)(() =>
                     {
@@ -323,7 +324,7 @@ namespace PSXRacing.LifeSim
             var plan = Spares.Plan(S, car, p, false, Spares.Use.Replace, f.id);
             float w = Mathf.Min(ColW, 720f);
             var captured = p;
-            MenuKit.Button(body, "ON THE SHELF: " + Shown.Of(p.label) + " - FIT IT YOURSELF",
+            MenuKit.Button(body, "ON THE SHELF: " + Shown.Of(p.label) + " - INSTALL IT YOURSELF",
                 new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, w), y), new Vector2(w, 40f),
                 plan.ok ? (UnityEngine.Events.UnityAction)(() =>
                 {
@@ -382,7 +383,7 @@ namespace PSXRacing.LifeSim
                 if (!any)
                 {
                     y -= 4f;
-                    MenuKit.Label(body, "FIT YOUR OWN PART", 15, new Vector2(0.5f, 1f),
+                    MenuKit.Label(body, "INSTALL YOUR PART", 15, new Vector2(0.5f, 1f),
                         new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, 400f, height: 26f, bold: true);
                     y -= 28f;
                     Paragraph("Off your shelf, installed here for labor only. The car stays until it is done.", ref y);
