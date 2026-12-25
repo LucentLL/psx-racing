@@ -124,10 +124,10 @@ namespace PSXRacing.LifeSim
         string HomeParentOf(string t)
         {
             if (!HomeMenu.On) return null;
-            if (!string.IsNullOrEmpty(phoneDoor) && t == phoneDoor) return "phone";
+            if (!string.IsNullOrEmpty(phoneDoor) && t == phoneDoor) return !OverOn ? "phone" : string.IsNullOrEmpty(overDoorFrom) ? "main" : overDoorFrom;   // (the page the call was made from)
             if (!string.IsNullOrEmpty(invDoor) && t == invDoor) return "inventory";
             // The paper's two pages: the paper is on the computer, its desks on the phone.
-            if (t == "market" || t == "junkyard") return "phone";
+            if (t == "market" || t == "junkyard") return OverOn ? "computer" : "phone";
             if (t == "wheels" || t == "parts") return "inventory";
             return null;
         }
@@ -171,6 +171,12 @@ namespace PSXRacing.LifeSim
             {
                 if (tab == "news" || tab == "wheels" || tab == "inventory" || tab == "computer" || tab == "phone")
                     tab = "main";
+                Relayout();
+                return true;
+            }
+            if (overBuilt != OverOn)   // LAB "phoneover" or "phonetalk" flipped under the page
+            {
+                if (tab == "phone") tab = "main";
                 Relayout();
                 return true;
             }
@@ -683,6 +689,7 @@ namespace PSXRacing.LifeSim
 
         void PcCall(Place p)
         {
+            if (OverOn) { PhoneRing(p.id); return; }
             phonePlace = p.id;
             towStep = 0;
             phoneFrom = "computer";
@@ -975,6 +982,7 @@ namespace PSXRacing.LifeSim
         void EventSignUp(EventDef ev)
         {
             if (ev == null) return;
+            if (OverOn) { PhoneRing("event:" + ev.id, PhoneLine.AboutEvent, ev.id); return; }   // its organizer signs him up (PhoneTalk.Events.cs)
             UnityEngine.Events.UnityAction go = () =>
             {
                 bool ok = Events.SignUp(S, ev, out string line);
@@ -992,6 +1000,7 @@ namespace PSXRacing.LifeSim
 
         void PhoneHangUp()
         {
+            if (OverUp) { OverHang(); return; }
             if (PhoneLine.Now != null) { PhoneLine.HangUp(); return; }   // (the page he called from again: LifeHomeScreen.PhoneLine.cs)
             towStep = 0;
             towDest = null;
@@ -1217,7 +1226,7 @@ namespace PSXRacing.LifeSim
         bool TowStepBack()
         {
             var p = Places.ById(phonePlace);
-            if (tab != "phone" || p == null || (p.kind != PlaceKind.Tow && p.kind != PlaceKind.Insurer) || towStep <= 0) return false;
+            if (tab != "phone" && !OverUp || p == null || (p.kind != PlaceKind.Tow && p.kind != PlaceKind.Insurer) || towStep <= 0) return false;
             towStep--;
             phoneSaid = "";
             phoneOptPage = 0;

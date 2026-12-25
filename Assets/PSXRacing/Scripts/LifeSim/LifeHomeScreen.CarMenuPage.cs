@@ -275,7 +275,7 @@ namespace PSXRacing.LifeSim
                 }, MenuKit.MinLabelSize, GoBg);
             tabOutText = tabOut.GetComponentInChildren<UnityEngine.UI.Text>();
             tabOut.gameObject.name = "Btn_OUT_TO_THE_CAR";
-            stripTitle = MenuKit.Label(bar, "", 26, new Vector2(1f, 0.5f), new Vector2(-32f, 0f), TextAnchor.MiddleRight, MenuKit.Accent, 420f, height: 40f, bold: true);
+            stripTitle = MenuKit.Label(bar, "", 26, new Vector2(1f, 0.5f), new Vector2(OverOn ? -PhoneStripW - 14f : -32f, 0f), TextAnchor.MiddleRight, MenuKit.Accent, 420f, height: 40f, bold: true);
             tabOut.gameObject.SetActive(false);
         }
 

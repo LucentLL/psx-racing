@@ -102,6 +102,12 @@ namespace PSXRacing.LifeSim
                 var tow = MenuKit.Button(body, "CALL THE TOW TRUCK", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL + half + 12f, half), y),
                     new Vector2(half, 46f), () =>
                     {
+                        if (OverOn)
+                        {
+                            PhoneRing("tow", PhoneLine.AboutCar, car.id);
+                            if (OverUp) { towDest = CarWhere.DefaultPlaceId(venue); towStep = 2; }   // (what he will say, once they answer)
+                            return;
+                        }
                         towCarId = car.id;
                         towDest = CarWhere.DefaultPlaceId(venue);
                         phonePlace = "tow";
