@@ -85,6 +85,8 @@ namespace PSXRacing.EditorTools
             Check(Of(T(0.8f)) > 0f && Of(T(0.8f)) < Of(T(0.95f)) && Of(T(0.95f)) < Of(T(1f, 0f, 2f)) && Of(T(1f, 0f, 2f)) < Of(T(1f, 0f, 7f)), "a corner: soft near the limit, louder at it, louder yet as it slides");
             Check(Of(T(1f, 12f, 4f, false, false)) == 0f, "silent on grass and earth");
             Check(Of(T(1f, 0f, 5f, false, true, 1f)) < 0.4f * Of(T(1f, 0f, 5f)), "far quieter in the wet");
+            Check(TireAudio.OnsetBySlip(TireAudio.OnsetStreet) == Screech.OnsetStreet && TireAudio.OnsetBySlip(TireAudio.OnsetSlick) == Screech.OnsetSlick
+                  && Screech.Axle(T(0.78f), T(0.78f), 25f, 1f, Screech.OnsetSlick).Sum == 0f && Screech.Axle(T(0.9f), T(0.9f), 25f, 1f, Screech.OnsetSlick).Sum > 0f, "a slick begins later than a street tyre, and it does begin");
             var lk = Screech.Axle(T(1f, 15f), T(1f, 15f), 18f, 0f, 0.7f); var sp = Screech.Axle(T(1f, 9f, 0f, true), T(1f, 9f, 0f, true), 3f, 0f, 0.7f);
             Check(lk.lockUp > 0.1f && lk.spin == 0f && lk.slide == 0f && sp.spin > 0.1f && sp.lockUp == 0f, "a locked wheel, a spinning one and a slide are three sounds");
             Check(Mathf.Abs(Screech.Axle(T(1f, 0f, 3f), default, 25f, 1f, 0.7f).side + 1f) < 0.01f, "the tyre that slides is where it is heard");

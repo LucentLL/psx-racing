@@ -166,7 +166,8 @@ namespace PSXRacing
             bool first = at < 0;
             at = f;
             place = PlaceOf(mine);
-            weight = place == Place.Cockpit ? Mathf.Clamp(RaceHandoff.UpWeight, 0, 4) : 0;
+            // (what this car was built with, from CarController.ApplySpec: a borrowed, a test or a quick race's car has its own)
+            weight = place == Place.Cockpit ? Mathf.Clamp(mine.activeTune.weight, 0, 4) : 0;
             float k = first ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.07f);
             for (int i = 0; i < gain.Length; i++)
             {

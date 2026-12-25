@@ -346,7 +346,8 @@ namespace PSXRacing
                 if (use > 0.9f && car.speedKmh > 40f && RollAudio.RoadShare(car) > 0.9f) { limitS += Time.deltaTime; if (l > 0.02f) limitHeard += Time.deltaTime; }
                 if (t >= next) { next += 2f; Say($"{t,6:0.0} s {car.speedKmh,5:0} km/h  gas {car.throttleInput:0.0} brake {car.brakeInput:0.0}  use {use:0.00} slide {slide,4:0.0}  engine {SoundTable.EngineNow,6:0.0}  road {Db(roll.RoadGain)} dirt {Db(roll.DirtGain)}  front scrub, slide, lock, spin {K(tyres.Front)}  rear {K(tyres.Rear)}"); }
             }
-            most = (f, r, loudest); Say("    loudest: front " + K(f) + "  rear " + K(r) + "  all " + Db(loudest));
+            int real = 0, all = 0; foreach (var a in FindObjectsByType<AudioSource>()) if (a.isPlaying) { all++; if (a.volume > 0.0005f) real++; }
+            most = (f, r, loudest); Say($"    sources playing {all}, of them not at zero {real}"); Say("    loudest: front " + K(f) + "  rear " + K(r) + "  all " + Db(loudest));
         }
         (Screech f, Screech r, float all) most;
 
@@ -373,7 +374,7 @@ namespace PSXRacing
             for (float e = Time.realtimeSinceStartup + 90f; Time.realtimeSinceStartup < e && (PlayerCarInput.Active == null || !PlayerCarInput.Active.inputEnabled);) yield return null;
             var input = PlayerCarInput.Active; car = input != null ? input.Car : null; Check(car != null, "the player's car stands there"); if (car == null) yield break;
             input.inputEnabled = false; input.enabled = false; car.allowReverse = false; roll = car.GetComponent<RollAudio>(); tyres = car.GetComponent<TireAudio>();
-            Check(SoundTable.On, "the row is on by default"); Check(tyres != null && roll != null, "tyres and roll are there (" + car.activeSpec.name + ", " + EngineVoiceLibrary.Resolve(car.activeSpec) + ", weight stage " + RaceHandoff.UpWeight + ")");
+            Check(SoundTable.On, "the row is on by default"); Check(tyres != null && roll != null, "tyres and roll are there (" + car.activeSpec.name + ", " + EngineVoiceLibrary.Resolve(car.activeSpec) + ", weight stage " + car.activeTune.weight + ")");
             var path = FindAnyObjectByType<TrackPath>(); var old = car.GetComponent<AIDriver>(); if (old != null) Destroy(old); yield return null;
             yield return Hear("a burnout from the line", 3f, () => { car.throttleInput = 1f; car.brakeInput = 0f; });
             Say("    (spin heard: " + (most.f.spin + most.r.spin > 0.02f) + ")");
@@ -382,7 +383,7 @@ namespace PSXRacing
             yield return Hear("the race AI at its hardest", 60f, null);
             Say($"    {limitS:0.0} s near the limit on the road, heard in {limitHeard:0.0}; {cruiseS:0.0} s far from it, heard in {cruiseHeard:0.0}");
             Check(limitS < 1f || limitHeard > 0.85f * limitS, "near the limit the tyres are heard"); Check(cruiseHeard < 0.1f * cruiseS + 0.5f, "far from it they are not");
-            yield return Cameras("stock"); RaceHandoff.UpWeight = 1; yield return Cameras("gutted 1"); RaceHandoff.UpWeight = 4; yield return Cameras("gutted 4"); RaceHandoff.UpWeight = 0;
+            yield return Cameras("stock"); var spec = car.activeSpec; car.ApplySpec(spec, new CarTune.Stages { weight = 1 }); yield return Cameras("gutted 1"); car.ApplySpec(spec, new CarTune.Stages { weight = 4 }); yield return Cameras("gutted 4"); car.ApplySpec(spec, new CarTune.Stages());
             SoundTable.On = false; yield return Cameras("OLD"); float gone = 0f; foreach (var s in car.GetComponentsInChildren<AudioSource>(true)) if (s.name.StartsWith("snd_scr_")) gone = Mathf.Max(gone, s.volume); Check(gone == 0f, "OLD: the new screech is silent"); SoundTable.On = true;
             Destroy(ai); yield return null;
             int wp = Mathf.Min(40, path.Count - 2);

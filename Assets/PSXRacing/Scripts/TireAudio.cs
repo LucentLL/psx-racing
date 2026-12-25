@@ -171,7 +171,8 @@ namespace PSXRacing
             var s = go.AddComponent<AudioSource>();
             s.clip = clip != null ? clip : skidClip;
             s.loop = true; s.volume = 0f; s.playOnAwake = false;
-            if (spatial) { s.spatialBlend = 1f; s.rolloffMode = AudioRolloffMode.Linear; s.maxDistance = MaxDistance; s.minDistance = MinDistance; }
+            if (spatial) { s.priority = 200; s.spatialBlend = 1f;   // (when voices are short a rival's tyres go first)
+                s.rolloffMode = AudioRolloffMode.Linear; s.maxDistance = MaxDistance; s.minDistance = MinDistance; }
             else EngineAudio.ApplyPlayerSpatial(s, blendNow >= 0f ? blendNow : EngineAudio.ChaseBlend, ear, MinDistance, MaxDistance, 1f);
             SoundMix.Route(s);
             if (s.clip != null) AudioLoopStarter.PlayLoop(s);
@@ -181,10 +182,15 @@ namespace PSXRacing
 
         Vector3 Place(int axle, float side) => new Vector3(0.7f * side, -0.2f, (axle == 0 ? 0.5f : -0.5f) * car.wheelbase);
 
+        /// <summary>The slip voice's onset for a car whose old one was this: street 0.70, a slick 0.80, between them by the tyre.</summary>
+        public static float OnsetBySlip(float old) => Mathf.Lerp(Screech.OnsetStreet, Screech.OnsetSlick, Mathf.InverseLerp(OnsetStreet, OnsetSlick, old));
+        /// <summary>Rivals: a field sliding through the same corner stays under the player's own engine and tyres.</summary>
+        const float RivalCut = 0.67f;
+
         void BySlip(float dt, float speed)
         {
             if (voices == null || voicesPack != PackSounds.Live) BuildVoices();
-            if (onset < 0f || Time.frameCount % 64 == 0) onset = Mathf.Lerp(Screech.OnsetStreet, Screech.OnsetSlick, Mathf.InverseLerp(OnsetStreet, OnsetSlick, OnsetFor(car)));
+            if (onset < 0f || Time.frameCount % 64 == 0) onset = OnsetBySlip(OnsetFor(car));
             bool quiet = !spatial && RollAudio.Held && !RaceReplay.Playing;
             int hard = spatial ? 15 : PavedGround.Wheels(car);
             float turn = Mathf.Clamp01(speed * Mathf.Abs(body.angularVelocity.y) / 4f);
@@ -202,7 +208,7 @@ namespace PSXRacing
             {
                 float sum = Mathf.Sqrt(front.Sum * front.Sum + rear.Sum * rear.Sum);
                 ref Screech a = ref front.Sum > rear.Sum ? ref front : ref rear;
-                Put(voices[0], sum * all * SoundTable.Gain(SoundTable.Src.Others), a.spin + a.lockUp > a.slide + a.scrub ? (a.spin > a.lockUp ? a.spinP : a.lockP) : a.slideP);
+                Put(voices[0], sum * all * RivalCut * SoundTable.Gain(SoundTable.Src.Others), a.spin + a.lockUp > a.slide + a.scrub ? (a.spin > a.lockUp ? a.spinP : a.lockP) : a.slideP);
                 return;
             }
             all *= SoundTable.Gain(SoundTable.Src.Screech);
