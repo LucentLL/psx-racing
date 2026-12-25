@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PAINT MIX (paint-1224): the finer paint mask a MIXED colour is drawn through, one for each player shell.
+"""PAINT MIX (paint-1224): the finer paint mask a MIXED colour is drawn through, for the shells that need one.
 
     py tools/carmodels/paintmask.py --hd <folder of <shell>__<livery>_hd.png> --lamps <folder of <shell>_lightmask_hd.png>
                                     [--only shell,shell] [--sheet <png>]
@@ -8,8 +8,8 @@ The shipped material mask is 512x256 and its paint ends a texel or two short of 
 that while the sheet's own colour stands on both sides. In a mix the rest stays in the OLD colour: a yellow line round
 the window of a black car. This grows the paint channel, on the HD sheet, over the texels that carry the sheet's own
 paint colour: step by step from the paint that is there (so it never jumps a dark recess to a plate or a lamp), and for
-a paint no lamp or trim has (blue, green, yellow) over whole patches the mask forgot. Lamps (the lamp control map),
-glass and metal are never entered.
+a paint no lamp or trim has (blue, green, yellow) over whole patches the mask forgot. Lamps (the lamp control map,
+and every compact patch that is not the paint's colour), glass and metal are never entered.
 
 It writes Resources/CarMatMask/<shell>_paintmask.png, 1024x512: glass, metal and trim as in the shipped mask, the paint
 channel finer. Only a car in a MIXED colour loads it (PaintMix.cs): every other car reads what it read before.
@@ -19,8 +19,12 @@ import argparse, glob, os, re, uuid
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-from paintref import P, SHELLS, W, lin, surface, tap
+from paintref import P, W, lin, surface, tap
 
+# The cars it is made for: those where the old colour showed at an edge, a rib or a sill (looked at one by one, 12-24), and
+# coupe_88, which has no shipped mask. Every other car mixes through its shipped mask: a finer one gained nothing to see there
+# and could take a turn signal or a side marker along (roadster_na_popup, longnose_71, rx7_fd_93 did).
+FINER = "midship_coupe flatsix_coupe flatsix_coupe_87 rotary_coupe_87 rally_coupe_98 coupe_99 pony_coupe_67 civic_eg coupe_88".split()
 STEPS = 9, 40      # HD texels the paint may grow at an edge: a white, grey or black sheet; a strong colour (its border is clear)
 SIZE = (1024, 512)
 
@@ -36,23 +40,46 @@ def one(k, ref, hd, lamps, rgb_from):
     sat = 1 - p.min() / max(p.max(), 1e-6)                    # how strong the sheet's own colour is
     colour = (off < .45) & (shade > .10) & (shade < 2.5) if sat > .5 else (np.abs(c - p).max(2) < .45 * pl) & (off < .30)
     if sat <= .6 and pl < .05: colour[:] = False               # a black car's paint and its rubber are one colour: nothing to go by, the shipped edge stays
+    if sat > .6: colour &= (1 - c.min(2) / np.maximum(c.max(2), 1e-6) > .6 * sat) | (shade < .30)   # a pale texel is a lens or chrome, not strong paint
     lp = os.path.join(lamps, k + '_lightmask_hd.png')
     lamp = np.zeros((h, w), bool)
     if os.path.exists(lp):
         l = np.asarray(Image.open(lp).convert('RGBA').resize((w, h), Image.BILINEAR))
         lamp = l[..., :3].max(2) > 24
-    shut = lamp | (m[..., 0] > .5) | (m[..., 1] > .5)
+    # the glass channel is as coarse as the paint's and can lie over it: a texel in the full colour of a strong paint is paint
+    clear = (off < .30) & (shade > .20) & (1 - c.min(2) / np.maximum(c.max(2), 1e-6) > .75 * sat) & ~lamp if sat > .6 else np.zeros((h, w), bool)
+    shut = lamp | ((m[..., 0] > .5) & ~clear) | (m[..., 1] > .5)
     a = m[..., 3].copy(); on = a > .5
     grown = nd.binary_dilation(on, iterations=STEPS[int(sat > .6)], mask=on | (colour & ~shut))
     # whole patches of the paint outside the mask: only where the paint's colour is no lamp's and no trim's (not red, orange, grey)
     hue = np.argsort(-p)
     alone = sat > .6 and (hue[0] != 0 or p[1] > .35 * p[0])    # blue, green, yellow
+    red = sat > .6 and not alone                               # a lamp or a reflector may be as red: only well away from every lamp, and long (a sill, a rib)
     far = np.zeros_like(on)
-    if alone:
-        lab, n = nd.label(colour & (off < .30) & ~shut & ~grown)
+    if alone or red:
+        lab, n = nd.label((clear if alone else clear & ~nd.binary_dilation(lamp, iterations=12)) & ~shut & ~grown)
         if n:
-            size = nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1)); far = np.isin(lab, 1 + np.flatnonzero(size > 60))
+            size = nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1)); ok = size > 6
+            if red:
+                box = nd.find_objects(lab); ok = np.array([z > 6 and max(b[0].stop - b[0].start, b[1].stop - b[1].start) > 60 for z, b in zip(size, box)])
+            far = np.isin(lab, 1 + np.flatnonzero(ok))
     new = grown | far
+    # the last texels of an edge are half paint, half seal: under a strong colour they are taken along (a dark one stays dark in any mix)
+    if sat > .6: new |= nd.binary_dilation(new, iterations=3) & ~lamp & (m[..., 1] <= .5) & (((off < .30) & colour & (not red)) | (shade < .30))
+    # A LAMP IS NEVER TAKEN ALONG. The lamp control map leaves out turn signals, side markers and reflectors, and those
+    # can be near the paint's colour. What the old mask forgot is a thin line or a big panel; a lamp is a compact patch:
+    # it goes out again unless it is the paint's colour exactly - and on a red car always, a reflector may be the same red.
+    add = new & ~on; disk = np.hypot(*np.mgrid[-5:6, -5:6]) <= 5.2
+    lab, n = nd.label(nd.binary_opening(add, disk))
+    if n:
+        ids = np.arange(1, n + 1); size = nd.sum_labels(np.ones_like(lab), lab, ids); box = nd.find_objects(lab)
+        o50, s50 = nd.median(off, lab, ids), nd.median(shade, lab, ids); drop = []
+        for i in range(n):
+            a1, a2 = sorted((box[i][0].stop - box[i][0].start, box[i][1].stop - box[i][1].start))
+            same = o50[i] < .12 and .5 < s50[i] < 1.5
+            panel = size[i] > 24000 or (a2 > 160 and a2 > 5 * a1)
+            if not (same and (panel or not red)): drop.append(i + 1)
+        if drop: new &= ~(nd.binary_dilation(np.isin(lab, drop), iterations=6) & add)
     # the edge itself: half a texel of the new paint is soft, as the old mask's edge was
     out = np.maximum(a, nd.uniform_filter(new.astype(float), 3)); out[new] = 1
     out[shut & ~on] = np.minimum(out, a)[shut & ~on]
@@ -72,7 +99,7 @@ def main():
         q = l.split()
         if len(q) == 6 and q[0] != '#': refs.setdefault(q[0], (q[1], np.array([float(x) for x in q[2:5]]), float(q[5])))
     meta = open(os.path.join(d, 'coupe_88_paintmask.png.meta'), encoding='utf-8').read(); cells = []
-    for k in SHELLS:
+    for k in FINER:
         if a.only and k not in a.only.split(','): continue
         mp = os.path.join(d, k + '_matmask.png'); own = os.path.exists(mp)
         src = Image.open(mp if own else os.path.join(os.path.dirname(os.path.abspath(__file__)), k + '_paint_src.png')).convert('RGBA')   # (coupe_88: paintref.py --s13mask)
