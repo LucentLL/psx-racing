@@ -592,35 +592,21 @@ Shader "PSX/Lit"
             // a surface by the cornices and roof gear: 8 m a repeat up it).
             #define FACADE_COLS 16.0
             #if defined(PSX_FACADE) && (defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+                // THE UPTOWN WALLS (uptown-1224, look and art by Codex): City/UptownFacades.cs, UptownDistrict.cginc. A PC's facades
+                // only; _UptownOn 0 off, 1 the Enhanced slices, 2 the HD ones. No keyword; in HD no sampler of its own.
                 #define UPTOWN_WALL
                 Texture2DArray _UptownColour;
-                SamplerState sampler_UptownColour;
-                float _UptownOn, _UptownWear;
-                #include "UptownDistrict.cginc"
-                float4 _UptownBlocks[72];   // xz centre, effective half-width and height
-                float UptownShade(float id,float2 pos,float height,float3 reflected)
-                {
-                    float inv = rsqrt(max(1e-4,dot(reflected.xz,reflected.xz)));
-                    float2 d = reflected.xz * inv;
-                    float shade = 0.0;
-                    [loop] for (int l=0;l<8;l++)
-                    {
-                        float4 box = _UptownBlocks[((int)id-1)*8+l];
-                        float2 v = box.xy-pos;
-                        float dist = dot(v,d);
-                        float across = abs(dot(v,float2(d.y,-d.x)));
-                        float y = height + max(0.0,dist-box.z*0.6)*reflected.y*inv;
-                        float soft = max(1.5, 0.05*dist);
-                        float fill = smoothstep(-soft,soft,min(box.z-across,box.w-y));
-                        shade = max(shade,fill * step(1.0,box.z) * smoothstep(4,22,dist)
-                            * smoothstep(-1,5,y) * (1.0-smoothstep(140,350,dist)));
-                    }
-                    return shade;
-                }
-                static const float UPTOWN_COL[10] = {0,5,1,5,1,2,5,2,15,6};
                 #ifdef PSX_HD
                     Texture2DArray _UptownNormal, _UptownSurface;
+                    #define UPTOWN_SAMPLER sampler_HDNormal
+                #else
+                    SamplerState sampler_UptownColour;
+                    #define UPTOWN_SAMPLER sampler_UptownColour
                 #endif
+                float _UptownOn;
+                #include "UptownDistrict.cginc"
+                // the nine towers' columns, by tower
+                static const float UPTOWN_COL[10] = {0,5,1,5,1,2,5,2,15,6};
             #endif
             static const float FAC_T_FLOORS[16] = { 8.0, 8.0, 8.0, 4.0, 4.0, 8.0, 8.0, 2.105, 6.0, 4.0, 4.0, 4.0, 6.0, 4.0, 4.0, 8.0 };
             static const float FAC_T_BAYS[16]   = { 8.0, 8.0, 8.0, 4.0, 4.0, 8.0, 8.0, 1.0, 3.0, 3.0, 4.0, 6.0, 4.0, 4.0, 4.0, 4.0 };
@@ -2554,6 +2540,21 @@ Shader "PSX/Lit"
                     mc += mPush;
                     v.vertex = mul(unity_WorldToObject, float4(mc, 1.0));
                 }
+                // AN UPTOWN WALL'S RIB OR SLAB EDGE (CityMeshes.UptownTrim.cs): x across the bar from its middle line, y out of
+                // the wall, w the wall's bearing. Whole while it is over a pixel and a third thick, drawn in to nothing at half
+                // a pixel; nothing while the look is off.
+                if (v.fac.z < -8000.0)
+                {
+                    float barK = 0.0;
+                  #ifdef UPTOWN_WALL
+                    float barD = max(length(_WorldSpaceCameraPos - mul(unity_ObjectToWorld, v.vertex).xyz), 1e-3);
+                    barK = step(0.5, _UptownOn) * saturate((abs(v.fac.x) * abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y / barD - 0.5) * 1.2);
+                  #endif
+                    float2 barN = float2(cos(v.fac.w), sin(v.fac.w));
+                    float3 barA = v.fac.z < -8196.0 ? float3(0.0, 1.0, 0.0) : float3(-barN.y, 0.0, barN.x);
+                    // (gone: every corner on the bar's middle line, no area to draw)
+                    v.vertex.xyz -= (float3(barN.x, 0.0, barN.y) * v.fac.y + barA * v.fac.x) * (1.0 - barK);
+                }
             #endif
                 // THE FAR LAND'S WOODS (_FarBump, above): the crowns' height on
                 // a wooded vertex past the far trees' reach
@@ -2843,14 +2844,7 @@ Shader "PSX/Lit"
                 fcol += 8.0 * fmod(floor(v.color.r * 255.0 + 0.5), 2.0);
                 o.facade = float4(v.color.rgb * 2.0, fcol + 0.5 * fmet + 0.25 * fcrn + fled / 80.0);
                 o.fac = v.fac;
-                if (v.fac.z < -8000.0)
-                {
-                  #ifdef UPTOWN_WALL
-                    if (_CLTMode < 0.5 || _UptownOn < 0.5)
-                  #endif
-                        o.pos = float4(0,0,0,1);
-                    o.fac = float4(0,0,-8192,0);
-                }
+                if (v.fac.z < -8000.0) o.fac = float4(0.0, 0.0, -8192.0, 0.0);
             #endif
                 // CITY POP-IN: this draw's tile in the fade table - a tile's
                 // object by its origin (the tile root's corner; a prop at its
@@ -2979,11 +2973,13 @@ Shader "PSX/Lit"
                 // windows only) and a crown's FLOOD (0 by the tower's hash, 1
                 // warm, 2 metal halide, 3 dark: CityMeshes.NightCrowns)
                 float facHome = step(3.5, facLed);
-                // Restore the small wall code even on Classic / fallback. Fin & needle w < 0.
+                // (uptown-1224) the building's row, out of the wall code and the wall top: with the look off, and on every tier, the
+                // plain descriptor is what is left. (A crown member's w is under 0.)
                 float towerID = floor(max(0.0, i.fac.w + 0.5) / 4096.0);
                 float wallCode = i.fac.w - towerID * 4096.0;
                 float hostID = towerID > 9.5 ? floor((i.fac.z+0.25)/128.0) : towerID;
               #ifdef UPTOWN_WALL
+                // the nine towers (1..9; another column's art, its bays kept whole), and every wall of the district (0 or 1)
                 float tower = _UptownOn > 0.5 && towerID <= 9.0 && facMetal < 0.5 ? towerID : 0.0;
                 [branch] if (tower > 0.5)
                 {
@@ -3005,7 +3001,7 @@ Shader "PSX/Lit"
                     fdy *= ratio;
                     facHome = tower == 7.0 || tower == 8.0 ? 1.0 : 0.0;
                 }
-                float district = _CLTMode > 0.5 && _UptownOn > 0.5 && hostID > 0.5 && facMetal < 0.5 ? 1.0 : 0.0;
+                float district = _UptownOn > 0.5 && hostID > 0.5 && facMetal < 0.5 ? 1.0 : 0.0;
                 float wallSlice = tower > 0.5 ? tower : district*CLT_COL[(int)clamp(facCol,0.0,15.0)];
               #endif
                 float facFlood = facLed - 4.0 * step(3.5, facLed);
@@ -3086,7 +3082,7 @@ Shader "PSX/Lit"
                     float facOnV = PSXFacHDOn(clamp(floor(facCol + 0.5), 0.0, 15.0));
                     facSlice = max(facOnV - 1.0, 0.0);
                     facArr = (_FacadeHDArr > 0.5 && facPartsK < 0.5 && facC7 < 0.5) ? step(0.5, facOnV) : 0.0;
-                    #ifdef UPTOWN_WALL
+                  #ifdef UPTOWN_WALL
                     if (wallSlice > 0.5) facArr = 0.0;
                   #endif
                     [branch] if (facArr > 0.5)
@@ -3097,11 +3093,11 @@ Shader "PSX/Lit"
                   #endif
                 }
               #endif
-                #ifdef UPTOWN_WALL
+              #ifdef UPTOWN_WALL
                 [branch] if (wallSlice > 0.5)
                 {
                     float2 tu = float2(uv.x * FACADE_COLS - facCol, uv.y);
-                    texF.rgb = _UptownColour.SampleGrad(sampler_UptownColour, float3(tu,wallSlice-1.0),
+                    texF.rgb = _UptownColour.SampleGrad(UPTOWN_SAMPLER, float3(tu,wallSlice-1.0),
                         fdx * float2(FACADE_COLS,1.0)*(1.0+0.25*district),
                         fdy * float2(FACADE_COLS,1.0)*(1.0+0.25*district)).rgb;
                   #ifdef PSX_HD
@@ -3180,7 +3176,7 @@ Shader "PSX/Lit"
                 float aM = i.fac.x, eM = i.fac.y;                                        // metres from the start corner, to the end
                 float2 dAM = float2(ddx(i.fac.x), ddy(i.fac.x));
                 float mW = max(length(dAM), 1e-4);                                       // ...per pixel
-                float topS = i.fac.z < -3900.0 ? 0.0 : i.fac.z - (towerID>9.5 ? hostID*128.0 : 0.0);                                                    // the wall's top, in storeys
+                float topS = i.fac.z < -3900.0 ? 0.0 : i.fac.z - (towerID > 9.5 ? hostID * 128.0 : 0.0);   // the wall's top, in storeys
 
                 // PIERS at the convex corners, and the reveal's shadow beside them
                 float3 fstMix = float3(fstHorz, fstGrid, fstVert);
@@ -4085,8 +4081,8 @@ Shader "PSX/Lit"
                     [branch] if (wallSlice > 0.5 && _UptownOn > 1.5)
                     {
                         float3 tuv = float3(hdUV,wallSlice-1.0);
-                        hdN4 = _UptownNormal.SampleGrad(sampler_UptownColour,tuv,hdDx*(1.0+0.25*district),hdDy*(1.0+0.25*district));
-                        float3 packU = _UptownSurface.SampleGrad(sampler_UptownColour,tuv,hdDx*(1.0+0.25*district),hdDy*(1.0+0.25*district)).rgb;
+                        hdN4 = _UptownNormal.SampleGrad(UPTOWN_SAMPLER,tuv,hdDx*(1.0+0.25*district),hdDy*(1.0+0.25*district));
+                        float3 packU = _UptownSurface.SampleGrad(UPTOWN_SAMPLER,tuv,hdDx*(1.0+0.25*district),hdDy*(1.0+0.25*district)).rgb;
                         hdRs = packU.r; hdAOs = packU.g; facGlassHD = packU.b;
                     }
                     else
@@ -4990,14 +4986,6 @@ Shader "PSX/Lit"
                     // or a crown's concrete is no mirror (the first cut lit
                     // every white mullion and the open frame's crown grey)
                     float cityN = cityNight * _PSXNight * (1.0 - saturate(_PSXPaintWorld.x));
-                    #ifdef UPTOWN_WALL
-                    [branch] if (tower > 0.5 && district < 0.5 && _UptownWear > 0.0 && glass > 0.02)
-                    {
-                        // A soft silhouette in the reflected sky. The game still lights the street.
-                        float blocked = UptownShade(tower, i.wpos.xz, max(facYF,0.0)*WIN_STOREY_M,Rf);
-                        env *= 1.0 - blocked * float3(0.56,0.51,0.45) * FacDay() * saturate(_UptownWear);
-                    }
-                  #endif
                     float3 envN = cityN > 0.001 ? FacadeNightCity(Rf, eyeDist) * (cityN * PSXAdaptGain()) : float3(0, 0, 0);
                     float3 L = normalize(_PSXLightDir.xyz);
                     float ndh = saturate(dot(Np, normalize(L + V)));
@@ -5016,7 +5004,7 @@ Shader "PSX/Lit"
                     // each pane its own glass, and a few blinds down: the room's light, matte, behind the reflection
                     glassCol *= paneTint;
                   #ifdef UPTOWN_WALL
-                    [branch] if (tower > 0.5 && _UptownWear > 0.0)
+                    [branch] if (tower > 0.5)
                     {
                         // Residue below the head & at lower seals. Everything stays in bay space.
                         // Fade the fine variation with screen footprint to avoid distant sparkle.
@@ -5030,16 +5018,14 @@ Shader "PSX/Lit"
                         float unit = PSXLitHash(floor(paneC/float2(3,1))+float2(13.0*tower,facKey*17.0));
                         float film = 0.11 + nearK * (0.18*wash + 0.14*(ph2-0.5) + 0.19*(unit-0.5));
                         float3 dusty = min(lit * float3(1.10,1.03,0.93),glassCol*0.62);
-                        glassCol = lerp(glassCol,dusty,saturate(film)*saturate(_UptownWear));
+                        glassCol = lerp(glassCol,dusty,saturate(film));
                     }
-                  #endif
-                  #ifdef UPTOWN_WALL
                     [branch] if (district > 0.5 && glass > 0.02)
                     {
                         float dayK = FacDay();
                         float3 ray = reflect(-V,normalize(lerp(Ngeo,Np,0.14)));
                         float h = max(facYF,0.0)*WIN_STOREY_M;
-                        if(eyeDist<330.0) glassCol=CltMirror(glassCol,hostID,i.wpos.xz,h,ray,eyeDist,dayK,
+                        if(eyeDist<CLT_MIRROR_M) glassCol=CltMirror(glassCol,hostID,i.wpos.xz,h,ray,eyeDist,dayK,
                             saturate(_PSXWinOccupancy.x/WIN_OCC_NIGHT));
                         glassCol = CltPane(glassCol,hostID,float2(bX,sF),float2(bXw,sFw),h,dayK,facKey);
                     }
@@ -5079,7 +5065,7 @@ Shader "PSX/Lit"
                         float skyK = saturate(0.61+Ngeo.x*0.33-Ngeo.z*0.19);
                         float3 faceLit = lit*stoneTint*(1.07+patch) + tex.rgb*skyK*0.095*FacDay();
                         lit=lerp(faceLit,lit,glass);
-                        float3 amb = lerp(float3(0.003,0.005,0.009),float3(0.016,0.009,0.005),warm);
+                        float3 amb = lerp(float3(0.0045,0.0050,0.0060),float3(0.016,0.010,0.006),warm);
                         lit+=amb*(0.32+skyK)*(0.4+lumT)*_PSXNight;
                         // Illuminated security desks, ceiling strips and side returns in lobby glazing.
                         float suite = CltHash(float2(floor(bX/3.0),hostID+facKey));
@@ -5089,7 +5075,7 @@ Shader "PSX/Lit"
                         float mull = smoothstep(0.018,0.06+bXw,min(xy.x,1.0-xy.x));
                         float strip = 1.0-smoothstep(0.015,0.047+sFw,abs(xy.y-0.77));
                         float inside = (0.07+strip*0.41+0.08*smoothstep(0.6,0.8,xy.y))*mull;
-                        float3 foyer = lerp(float3(1.0,0.56,0.27),float3(0.77,0.88,1.0),step(0.73,suite));
+                        float3 foyer = lerp(CLT_WARM,FAC_WIN_TUBE,step(0.73,suite));
                         float openK = lerp(0.10,1.0,step(0.35,suite));
                         lit += mask*foyer*inside*openK*nearK*(0.16+0.84*_PSXNight);
                     }
@@ -5103,14 +5089,14 @@ Shader "PSX/Lit"
               #ifdef UPTOWN_WALL
                 // A low reflected sky and street fill, gated to the nine shafts. Preserve shading,
                 // floodlights, the black floor outside these materials, exposure and fog.
-                [branch] if (tower > 0.5 && _PSXNight > 0.001 && _UptownWear > 0.0)
+                [branch] if (tower > 0.5 && _PSXNight > 0.001)
                 {
                     float foot = 1.0 - smoothstep(1.5,11.5,facYF);
-                    float3 bounce = lerp(float3(0.0028,0.0035,0.0051),float3(0.0076,0.0057,0.0041),foot);
+                    float3 bounce = lerp(float3(0.0036,0.0036,0.0040),float3(0.0076,0.0057,0.0041),foot);
                     float val = saturate(dot(tex.rgb,float3(0.62,1.55,0.31)));
                     float shadeU = 0.68 + 0.32*saturate(0.5+0.38*N.x-0.31*N.z);
                     lit += bounce * ((0.39+val) * shadeU * lerp(1.0,facAO,0.55) *
-                        _PSXNight * (1.0-facCrown) * saturate(_UptownWear));
+                        _PSXNight * (1.0-facCrown));
                 }
               #endif
             #endif
@@ -5340,7 +5326,7 @@ Shader "PSX/Lit"
                     #ifdef UPTOWN_WALL
                     // Suites on otherwise dark floors and partly shaded rooms on a full floor.
                     // Reuse the clock, the game's room key and its aperture masks. No emission atlas.
-                    [branch] if (tower > 0.5 && _UptownWear > 0.0 && farOn < 0.5 && shop < 0.5)
+                    [branch] if (tower > 0.5 && farOn < 0.5 && shop < 0.5)
                     {
                         float tenant = PSXLitHash(float2(winKey+tower*241.0,storey+bk*173.0));
                         float after = lerp(saturate(_PSXWinOccupancy.x/WIN_OCC_NIGHT),
@@ -5350,7 +5336,7 @@ Shader "PSX/Lit"
                             (suite * (0.14+0.34*frac(hw*4.13)));
                         float dim = lerp(0.34,1.0,smoothstep(0.04,0.34,frac(hw*31.17)));
                         float fadeU = saturate(2.0-3.5*max(facFpF,facFpU*facBays));
-                        unitGlow = lerp(unitGlow,max(unitGlow*dim,quiet),saturate(_UptownWear)*fadeU);
+                        unitGlow = lerp(unitGlow,max(unitGlow*dim,quiet),fadeU);
                     }
                   #endif
                     if (facPlant > 0.5) unitGlow = lerp(FAC_WIN_GOLD, FAC_WIN_TUBE, step(0.35, frac(bk * 91.3))) * (WIN_GAIN * cityGain * WIN_PLANT_DIM * step(frac(bk * 37.7), WIN_PLANT_ON));
@@ -5412,7 +5398,7 @@ Shader "PSX/Lit"
                         float tenantK = CltHash(float2(floor(pairID/3.0)+hostID,storey+bk));
                         float activity = lerp(saturate(_PSXWinOccupancy.x/WIN_OCC_NIGHT),saturate(_PSXWinOccupancy.y),facHome);
                         float visibleK = 1.0-smoothstep(0.13,0.51,max(sFw,bXw));
-                        float3 bulb = lerp(float3(1.0,0.65,0.37),float3(0.70,0.86,1.0),step(0.52+0.33*facHome,tenantK));
+                        float3 bulb = lerp(CLT_WARM,FAC_WIN_TUBE,step(0.52+0.33*facHome,tenantK));
                         float empty = step(0.16,roomSeed);
                         float shadeK = 1.0-0.62*smoothstep(0.4,0.77,frac(sF))*step(0.67,roomSeed);
                         float lamp = step(roomSeed,activity*0.13)*step(0.30,tenantK);
@@ -5527,13 +5513,13 @@ Shader "PSX/Lit"
                 }
             #endif
               #ifdef UPTOWN_WALL
-                [branch] if (_CLTMode>0.5 && _UptownOn>0.5)
+                [branch] if (_UptownOn>0.5)
                 {
                     if (district>0.5 && _PSXNight>0.001)
                     {
                         // Soft hemispheric sky on the unlit side. Preserve the dark panes.
                         float facingK=saturate(0.6+0.34*Ngeo.x-0.25*Ngeo.z);
-                        float3 skylight=float3(0.008,0.012,0.020)*(0.58+facingK);
+                        float3 skylight=float3(0.011,0.012,0.014)*(0.58+facingK);
                         float fY=1.0-smoothstep(0.8,7.5,facYF);
                         float3 bounced=lerp(skylight,float3(0.017,0.013,0.011),fY);
                         float val=saturate(dot(tex.rgb,float3(0.49,1.42,0.35)));
@@ -5542,7 +5528,7 @@ Shader "PSX/Lit"
                     if (i.fac.z < -8000.0)
                     {
                         col *= lerp(1.0,0.48,_PSXNight);
-                        col += float3(0.006,0.009,0.013)*(1.0-i.fog)*_PSXNight;
+                        col += float3(0.009,0.009,0.010)*(1.0-i.fog)*_PSXNight;
                     }
                     else if (i.fac.z < -3900.0)
                     {
@@ -5558,7 +5544,7 @@ Shader "PSX/Lit"
                         float lamps=soffit*smoothstep(0.12,0.28,abs(frac(back.x*0.72)-0.5));
                         float baseK=smoothstep(0.12+0.18*paneK,0.35+0.11*paneK,back.y);
                         float lightK=(baseK*(0.10+0.22*paneK)+0.86*lamps+0.02)*(0.22+0.78*mull);
-                        float3 tone=lerp(float3(1.0,0.58,0.31),float3(0.79,0.88,1.0),smoothstep(0.55,0.81,key));
+                        float3 tone=lerp(CLT_WARM,FAC_WIN_TUBE,smoothstep(0.55,0.81,key));
                         float3 lobbyLight=tone*lightK*(0.12+0.88*smoothstep(0.22,0.37,key));
                         lobbyLight*=frame*(1.0-smoothstep(0.16,0.54,fp))*(1.0-i.fog)*(0.25+0.75*_PSXNight);
                         col=col*(1.0-_PSXNight*0.65)+lobbyLight;

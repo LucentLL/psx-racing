@@ -130,7 +130,7 @@ namespace PSXRacing
             // lamp views - the faces by the lamps were NOT BACK
             bool lampsChanged = n3MeshVersion != n3Version && (Time.unscaledTime - n3MeshAt > 0.5f || n3Mesh == null || !Application.isPlaying || n3ForceGather);
             n3ForceGather = false;
-            bool uptown = Shader.GetGlobalFloat("_CLTMode") > 1.5f;
+            bool uptown = City.UptownFacades.Lamps;   // (uptown-1224) the uneven street light, live
             if (lampsChanged || uptown != n3Uptown || shape != n3BuiltShape || n3BuiltOn != StreetOn || remade || origin != n3Origin)
             {
                 n3Uptown = uptown;

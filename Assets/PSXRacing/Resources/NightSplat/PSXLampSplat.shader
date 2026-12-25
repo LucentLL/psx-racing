@@ -90,15 +90,17 @@ Shader "Hidden/PSX/LampSplat"
                 o.w = v.vertex.xy; o.lamp = v.lamp; o.amt = v.amt;
                 return o;
             }
-            float _CLTMode;
+            // (uptown-1224, by Codex) no two street lamps of Uptown throw the same pool: its size, its shape across the street and its
+            // strength differ by the lamp's own place, and a little by the block. The skirt that lights the walls keeps nearly its
+            // whole reach (the first cut halved it, and every wall between two lamps went black), and each lamp its own colour.
+            float _UptownLamps;
             float4 frag(v2f i) : SV_Target
             {
                 float2 d = i.w - i.lamp.xy;
                 float d2 = dot(d, d);
                 float p = saturate(1.0 - d2 * _SplatR.x); p *= p;
                 float g = saturate(1.0 - d2 * _SplatR.y); g *= g;
-                float mercury = i.amt.w;
-                [branch] if (_CLTMode > 1.5)
+                [branch] if (_UptownLamps > 0.5)
                 {
                     float district = 1.0-smoothstep(1040.0,1380.0,distance(i.lamp.xy,float2(-2400,4650)));
                     float2 site = floor(i.lamp.xy*2.0);
@@ -110,14 +112,12 @@ Shader "Hidden/PSX/LampSplat"
                     float2 axis = cohort > 0.52 ? float2(0.78,0.626) : float2(-0.626,0.78);
                     float2 off = d-axis*(seed.y-0.5)*2.8;
                     float2 uv = float2(dot(axis,off),dot(float2(-axis.y,axis.x),off));
-                    float q = dot(uv*uv,float2(1.03,1.81))*_SplatR.x*lerp(1.12,2.02,seed.x);
+                    float q = dot(uv*uv,float2(0.94,1.50))*_SplatR.x*lerp(0.92,1.75,seed.x);
                     float core = saturate(1.0-q);
-                    float skirt = saturate(1.0-d2*_SplatR.y*lerp(1.6,3.0,seed.y));
-                    float power = lerp(0.50,1.23,seed.z)*lerp(0.91,1.10,cohort);
+                    float skirt = saturate(1.0-d2*_SplatR.y*lerp(0.94,1.22,seed.y));
+                    float power = lerp(0.56,1.26,seed.z)*lerp(0.92,1.10,cohort);
                     p = lerp(p,core*core*power,district);
-                    g = lerp(g,skirt*skirt*power*0.58,district);
-                    float cool = saturate(0.08+0.82*smoothstep(0.37,0.72,cohort)+0.25*(seed.x-0.5));
-                    mercury = lerp(mercury,lerp(cool,0.89,i.amt.w),district);
+                    g = lerp(g,skirt*skirt*lerp(0.78,1.14,seed.z),district);
                 }
                 // lamp.z >= 0: this lamp's view is in the atlas (u of its first bearing, v its row)
                 if (i.lamp.z >= 0.0)
@@ -141,7 +141,7 @@ Shader "Hidden/PSX/LampSplat"
                     p *= vis; g *= vis;
                 }
                 float pool = i.amt.x * p, glow = i.amt.y * g;
-                return float4(pool, glow, glow * i.amt.z, glow * mercury);
+                return float4(pool, glow, glow * i.amt.z, glow * i.amt.w);
             }
             ENDCG
         }

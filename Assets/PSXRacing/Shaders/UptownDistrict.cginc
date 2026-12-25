@@ -1,7 +1,11 @@
-// Windows PC only. Heights are metres from each footprint pad.
-// No scene-colour readback or extra cameras. Each wall sees up to eight OBBs.
-Texture2D<float4> _CLTMassing;
-float _CLTMode;
+// THE UPTOWN WALLS' GLASS (uptown-1224, by Codex): included by PSX/Lit's facade variants on a PC only. A pane mirrors up to eight
+// neighbours, each a box (_UptownMass, City/UptownFacades.cs Massing: heights in metres from the building's foot), traced: no
+// second camera and no read of the picture.
+Texture2D<float4> _UptownMass;
+// how far off a wall still mirrors its neighbours (faded over the last third): past it a pane is a few pixels
+#define CLT_MIRROR_M 330.0
+// an incandescent or warm white tube room seen through glass (linear); the cold one is the game's own FAC_WIN_TUBE
+#define CLT_WARM float3(1.0,0.60,0.30)
 static const float CLT_COL[16] = {10,2,5,11,12,13,14,0,15,16,17,18,19,20,21,22};
 float CltHash(float2 p)
 {
@@ -15,9 +19,9 @@ float3 CltMirror(float3 src, float host, float2 pos, float y, float3 ray,
     float hit = 325.0, u = 0.0, v = 0.0, sun = 0.0, key = 0.0;
     [loop] for(int k=0;k<8;k++)
     {
-        float4 box = _CLTMassing.Load(int3(k*2,(int)host,0));
+        float4 box = _UptownMass.Load(int3(k*2,(int)host,0));
         if (box.z < 1.0) continue;
-        float4 axis = _CLTMassing.Load(int3(k*2+1,(int)host,0));
+        float4 axis = _UptownMass.Load(int3(k*2+1,(int)host,0));
         float2 a = axis.xy, b = float2(-a.y,a.x), delta = box.xy-pos;
         float2 o = float2(dot(a,delta),dot(b,delta));
         float2 r = float2(dot(a,ray.xz),dot(b,ray.xz));
@@ -44,10 +48,10 @@ float3 CltMirror(float3 src, float host, float2 pos, float y, float3 ray,
     float3 blue = lerp(float3(0.08,0.15,0.23),float3(0.21,0.35,0.40),key);
     float3 face = lerp(blue,stone,lerp(0.28,pier,fade))*(0.035+0.29*sun);
     face *= 0.72+0.48*room*fade;
-    float3 reflection = face*day+float3(0.0016,0.0028,0.0052)*(1.0-day);
+    float3 reflection = face*day+float3(0.0026,0.0029,0.0036)*(1.0-day);
     reflection += (1.0-day)*active*step(0.80,room)*(1.0-pier)*fade*
-        lerp(float3(0.024,0.036,0.045),float3(0.066,0.040,0.021),frac(key*7.0));
-    return lerp(src,reflection,0.73-0.16*smoothstep(120.0,300.0,eye));
+        lerp(float3(0.038,0.042,0.030),float3(0.066,0.040,0.021),frac(key*7.0));
+    return lerp(src,reflection,(0.73-0.16*smoothstep(120.0,300.0,eye))*(1.0-smoothstep(CLT_MIRROR_M*0.66,CLT_MIRROR_M,eye)));
 }
 float3 CltPane(float3 col,float host,float2 bay,float2 fp,float h,float day,float face)
 {

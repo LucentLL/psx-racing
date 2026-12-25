@@ -426,15 +426,10 @@ namespace PSXRacing.City
             // whole mullion bays across the pane (the column's 8 bays a repeat)
             float bays = Mathf.Max(1f, Mathf.Round((s1 - s0) / bayM));
             float ub = bays / 8f, fl = 1f / lk.floors;
-            // Ground-band glazing has no tower-scale structure. Keep its own
-            // original UVs and pass an independent room key and pane height.
-            if (Bucket.UptownWall != 0)
-                Bucket.UptownLobby = new Vector4(Bucket.UptownWall+Mathf.Floor(s0)*0.01f,rows,-4096f,0f);
-            try
-            {
-                GfBk.Wall(GP(s0, o, 0f), GP(s1, o, 0f), y0, y1, gfN, 0f, ub, fl, fl * (1f + rows));
-            }
-            finally { Bucket.UptownLobby = Vector4.zero; }
+            // (uptown-1224) in Uptown a lobby's or a shop's pane says which room it shows: PSX/Lit draws it behind the glass
+            if (Bucket.UptownWall != 0 && gfGlassBits == 0) Bucket.UptownPiece = new Vector4(Bucket.UptownWall + Mathf.Floor(s0) * 0.01f, rows, -4096f, 0f);
+            GfBk.Wall(GP(s0, o, 0f), GP(s1, o, 0f), y0, y1, gfN, 0f, ub, fl, fl * (1f + rows));
+            Bucket.UptownPiece = Vector4.zero;
             Bucket.Tint = keep;
         }
 
@@ -853,7 +848,7 @@ namespace PSXRacing.City
                 float dh = Mathf.Min(3.7f, gfSplit - gy - 0.45f);
                 if (dh < 2.4f) continue;
                 GfStone(stone);
-                GfFront(cursor, d0, 0f, y0, gfSplit);
+                if (!UptownBase(cursor, d0, y0, stone, h)) GfFront(cursor, d0, 0f, y0, gfSplit);
                 GfFront(d0, d1, 0f, gy + dh, gfSplit);
                 GfFront(d0, d1, 0f, y0, gy);
                 GfSide(d0, 0f, -dockIn, gy, gy + dh, 1);
@@ -871,7 +866,7 @@ namespace PSXRacing.City
                 GroundStats.docks++;
             }
             GfStone(stone);
-            GfFront(cursor, len, 0f, y0, gfSplit);
+            if (!UptownBase(cursor, len, y0, stone, h)) GfFront(cursor, len, 0f, y0, gfSplit);
             // the string course at the band's top, proud of the wall
             Bucket.NoCollide = true;
             GfStone(stone * 1.12f);

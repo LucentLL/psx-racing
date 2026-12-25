@@ -595,6 +595,7 @@ namespace PSXRacing.City
                 cachedFor = map; cachedHouses = CityMeshes.SmallBldg3On;
                 cachedBuildings = CityBuildings.Precompute(map);
             }
+            UptownFacades.Sync();   // (uptown-1224) its wall arrays start reading here
             CityHeights.Say(0.81f, "SIGNS AND SIGNALS"); yield return null;
             CityPoles.Warm(map);
             if (WarmAtLoad) { CitySigns.Warm(map); yield return null; CitySignals.AnyIn(map, cachedTrims, 0, 0); }
@@ -614,6 +615,7 @@ namespace PSXRacing.City
                 while (cars.MoveNext()) yield return null;
             }
             if (WarmAtLoad && Application.isPlaying) { yield return null; CityProps.WarmCity(cachedBuildings); }   // (the lots' models: EnsureInit finds them read)
+            for (int i = 0; i < 600 && UptownFacades.Loading; i++) { UptownFacades.Sync(); yield return null; }   // (bounded: a load never hangs on them)
         }
 
         /// <summary>The tile counts the last build produced, for the HUD's
@@ -882,7 +884,7 @@ namespace PSXRacing.City
 
         void Update()
         {
-            UptownFacades.Sync();
+            UptownFacades.Sync();   // (uptown-1224) the Uptown walls' and lamps' look, as the settings and LAB want it
             // city perf round 1: what the worker threads finished, into the world
             CityWorker.Pump();
             // the one clock every signal head in the city runs on
