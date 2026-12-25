@@ -69,10 +69,14 @@ namespace PSXRacing
             return src;
         }
 
+        /// <summary>How many one-shots were asked for (the curb-and-flip check counts who hears a crash).</summary>
+        public int Impacts { get; private set; }
+
         /// <summary>Fire a one-shot sized to the hit. <paramref name="severity"/>
         /// is the velocity the impact removed, in m/s.</summary>
         public void PlayImpact(float severity)
         {
+            Impacts++;
             int tier = severity < 2.5f ? 0 : (severity < 7f ? 1 : 2);
             // Loudness inside a tier still tracks the hit, so a 3 m/s and a
             // 6.5 m/s scuff are not the same event with the same volume.

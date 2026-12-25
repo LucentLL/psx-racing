@@ -2614,6 +2614,9 @@ namespace PSXRacing
             if (rearCount > 0) rearSlipAngle = rearSum / rearCount;
         }
 
+        /// <summary>Real hits told to this car (read by the curb-and-flip check).</summary>
+        public int Impacts { get; private set; }
+
         /// <summary>
         /// Called by <see cref="CollisionResponder"/> on impact.
         /// <paramref name="severity01"/> 0..1 scales both how deep the stabilizer
@@ -2633,6 +2636,7 @@ namespace PSXRacing
             // that makes the car loose is refreshed by the consequences of being
             // loose. Only a real hit (~1.4 m/s into the surface) counts.
             if (severity01 <= 0.15f) return;
+            Impacts++;
             float window = impactGraceWindow * Mathf.Lerp(0.35f, 1f, severity01);
             if (window <= impactGraceTimer) return;
             impactGraceTimer = window;
@@ -3755,6 +3759,7 @@ namespace PSXRacing
             Vector3 com = body.worldCenterOfMass;
             Vector3 v = body.linearVelocity, w = body.angularVelocity;
             int n = 0;
+            float hardest = 0f; int hardestWheel = -1;
             for (int i = 0; i < 4; i++)
             {
                 bumpHitClock[i] += dt;
@@ -3775,6 +3780,14 @@ namespace PSXRacing
                 if (StopFaces && FaceEnds(i, mount, v + Vector3.Cross(w, arm), dt, out Vector3 nextN, out float nextC))
                 {
                     StopFaceCount++; face = nextN;
+                    // The tyre still struck that edge, though it does not throw the car: the thud, the wheel's damage and
+                    // the speed it costs are told as they always were (a curb at 60 mph had fallen silent).
+                    float edge = falling + bumpGroundRate[i];
+                    if (edge > BottomHitMps && bumpHitClock[i] >= BottomHitWindow)
+                    {
+                        bumpHitClock[i] = 0f;
+                        if (edge > hardest) { hardest = edge; hardestWheel = i; }
+                    }
                     gap = bumpLimit[i] - nextC;
                     if (nextC <= 0f || gap > 0f) continue;
                     nrm = SpringDirection(nextN);
@@ -3795,7 +3808,7 @@ namespace PSXRacing
                 }
                 n++;
             }
-            if (n == 0) return;
+            if (n == 0) { if (hardestWheel >= 0) Bottomed?.Invoke(hardest, hardestWheel); return; }
 
             Quaternion frame = body.rotation * body.inertiaTensorRotation;
             Vector3 it = body.inertiaTensor;
@@ -3820,7 +3833,6 @@ namespace PSXRacing
                 }
 
             float horiz = Vector3.ProjectOnPlane(body.linearVelocity, transform.up).magnitude;
-            float hardest = 0f; int hardestWheel = -1;
             for (int k = 0; k < n; k++)
             {
                 int i = stopIdx[k];

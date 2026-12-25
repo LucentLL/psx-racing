@@ -498,6 +498,8 @@ namespace PSXRacing
         public float dv, closing, t0, tLast;
         public Vector3 pos;
         public bool narrow, glancing, running, reported;
+        /// <summary>(physics-1225) What the driver feels of dv: 1, less where a steel rail lengthened the stop (DamageRules.RailDriverShare).</summary>
+        public float felt = 1f;
         public string what = "";
         public float[] draws;
         public readonly Outcome outcome = new Outcome();
@@ -561,7 +563,7 @@ namespace PSXRacing
         sealed class Pulse
         {
             public int colliderId;
-            public float t0, jn, closing, ratio;
+            public float t0, jn, closing, ratio, give;   // give: the share a rail leaves for the car (DamageRules.Take), else 1
             public Vector3 normal;
             public Incident inc, inc2;   // inc2: the panel under the glass (DamageRules.SpanZone)
             public float tSeen;
@@ -688,7 +690,8 @@ namespace PSXRacing
                     if (DamageRules.ScrapeOn) { Hold(open.inc, now); Hold(open.inc2, now); }
                     return;
                 }
-                open.jn += Mathf.Abs(Vector3.Dot(c.impulse, open.normal));
+                open.jn += Mathf.Abs(Vector3.Dot(c.impulse, open.normal)) * open.give;
+                feltNow = FeltOf(open);
                 Grow(open, now);
                 return;
                 }
@@ -730,7 +733,8 @@ namespace PSXRacing
             }
             var p = Find(cid);
             if (p == null) { p = new Pulse { colliderId = cid }; pulses.Add(p); }
-            p.t0 = now; p.jn = Mathf.Abs(Vector3.Dot(c.impulse, nW)); p.closing = closing; p.ratio = ratio; p.normal = nW;
+            p.give = DamageRules.Take(c.collider);
+            p.t0 = now; p.jn = Mathf.Abs(Vector3.Dot(c.impulse, nW)) * p.give; p.closing = closing * p.give; p.ratio = ratio; p.normal = nW;
             p.roll = rolling && zone == DamageModel.ZRoof;
             p.inc = null;
             p.inc2 = null;
@@ -755,6 +759,7 @@ namespace PSXRacing
                                         c.collider != null ? c.collider.name : "?");
             }
             lastContact = now;
+            feltNow = FeltOf(p);
             Grow(p, now);
         }
 
@@ -766,6 +771,10 @@ namespace PSXRacing
             GrowInc(p.inc2, dv, p.closing, now);
         }
 
+        /// <summary>(physics-1225) What the driver feels of the contact being read: less where a steel rail gives.</summary>
+        float feltNow = 1f;
+        float FeltOf(Pulse p) => p.give < 1f ? DamageRules.RailDriverShare / p.give : 1f;
+
         void GrowInc(Incident inc, float dv, float closing, float now)
         {
             if (inc == null) return;
@@ -773,7 +782,7 @@ namespace PSXRacing
             if (inc.kind == DamageModel.KDrop) return;     // the belly pulse of a DROP is the drop's (its landing speed)
             bool faster = closing > inc.closing;           // R1a part 2: the AI's retire line reads the closing speed
             if (faster) inc.closing = closing;
-            if (dv > inc.dv) { inc.dv = dv; Reresolve(inc); }
+            if (dv > inc.dv) { inc.dv = dv; inc.felt = feltNow; Reresolve(inc); }
             else if (faster) CheckFail(inc);
         }
 

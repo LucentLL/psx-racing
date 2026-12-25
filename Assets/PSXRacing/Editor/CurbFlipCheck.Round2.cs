@@ -18,7 +18,7 @@ namespace PSXRacing.EditorTools
     {
         static void Rules(bool on)
         {
-            CarController.RivalSweep = CarController.StopFaces = DamageLedger.LateOpen = on;
+            CarController.RivalSweep = CarController.StopFaces = DamageLedger.LateOpen = DamageRules.FailNeedsPush = DamageRules.RailOn = on;
             GhostContactFilter.OutOfSolidCap = GhostContactFilter.ChinRule = GhostContactFilter.BankRule = GhostContactFilter.BuiltRule = GhostContactFilter.FloorRule = CarFlight.NetOn = on;
         }
 

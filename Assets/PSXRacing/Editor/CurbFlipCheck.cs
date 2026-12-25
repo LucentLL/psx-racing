@@ -94,6 +94,13 @@ namespace PSXRacing.EditorTools
         /// <summary>Over by the ledger's closing speed or by what the hit took off, as the rule was on 12-24 (whatever pushed).</summary>
         public bool OverThen => book != null && book.incidents.Exists(i => i.kind == DamageModel.KHit && (i.dv >= DamageRules.FailMps || i.closing >= DamageRules.FailMps));
         public bool OverNow => book != null && book.incidents.Exists(i => i.kind == DamageModel.KHit && i.fail == DamageRules.FailHit);
+        /// <summary>The car cannot go on (any structural FAIL of its book, dice included), its belted driver goes to hospital or
+        /// worse, a rival in its place retires: by the game's own code, with the rules of the run.</summary>
+        public CollisionResponder resp; public bool rivalKind;
+        public bool CarOut => book != null && book.incidents.Exists(i => i.fail != DamageRules.FailNone);
+        public bool DriverOut => book != null && book.incidents.Exists(i => LifeSim.CrashFates.Score(i.kind, i.zone, i.corner, i.dv * i.felt, i.quarters, i.narrow, i.fail, new LifeSim.CrashFates.Occupant { belted = true, health = 70f }) >= LifeSim.CrashFates.HospitalAt);
+        public bool RivalOut => resp != null && (resp.WorstHit >= AIDriver.RetireHitMps || resp.DamageScore >= AIDriver.RetireDamage);
+        public float BookDv => book == null ? 0f : book.incidents.Select(i => i.dv).DefaultIfEmpty(0f).Max();
         /// <summary>The most a hit that was at the line took off it.</summary>
         public float OverTook => book == null ? 0f : book.incidents.Where(i => i.kind == DamageModel.KHit && i.closing >= DamageRules.FailMps).Select(i => i.dv).DefaultIfEmpty(0f).Max();
         public bool endedAtOnce; readonly List<Pulse> unfelt = new List<Pulse>(); public bool EndedForNothing => unfelt.Exists(u => u.jn < DamageRules.FailPushMps * rb.mass) && !(bill >= DamageRules.FailPushMps);
@@ -209,6 +216,9 @@ namespace PSXRacing.EditorTools
                 ("r3 solids", R3Solids()),
                 ("r3 hills", R3Hills()),
                 ("r4 ended", R4Ended()),
+                ("r4 rail", R4Rail()),
+                ("r4 listen", R4Listen()),
+                ("r4 tiles", R4Tiles()),
                 ("r4 seams", R4Seams()),
                 ("r2 cost", R2Cost()),
                 ("r2 curb feel", R2Feel()),
@@ -249,6 +259,7 @@ namespace PSXRacing.EditorTools
 
         static readonly FieldInfo HubMaxF = typeof(CarBody).GetField("hubMax", BindingFlags.NonPublic | BindingFlags.Instance);
 
+        static readonly bool TwoControllers = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_TWOCONTROLLERS") == "1"; bool saidControllers;
         /// <summary>One car as the builder makes it (BuildOneCar), without its paint: the physics is all here.</summary>
         CurbFlipProbe Car(string name, Vector3 at, float yaw, float mps, bool rival, float bottom, System.Func<Vector3, float> groundY)
         {
@@ -257,8 +268,14 @@ namespace PSXRacing.EditorTools
             var rb = go.AddComponent<Rigidbody>(); rb.mass = 1280f; rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = rival ? CollisionDetectionMode.ContinuousSpeculative : CollisionDetectionMode.ContinuousDynamic;
             var box = go.AddComponent<BoxCollider>(); box.size = new Vector3(1.72f, 1.2f, 4.3f); box.center = new Vector3(0f, bottom + 0.6f, 0.02f); box.sharedMaterial = carPhys;
-            var shell = go.AddComponent<CarBody>(); shell.applyGeometry = false; HubMaxF.SetValue(shell, new[] { 0.35f, 0.35f, 0.35f, 0.35f });
-            var car = go.AddComponent<CarController>();
+            // the controller FIRST, as the builder does: CarBody requires one and Unity adds it, so the other order made a car
+            // with two of them (two sets of springs, stops and tyres in every row measured before 12-25 07:35)
+            CarController car = null; CarBody shell = null;
+            if (TwoControllers) shell = go.AddComponent<CarBody>();
+            car = go.AddComponent<CarController>(); if (shell == null) shell = go.AddComponent<CarBody>();
+            shell.applyGeometry = false; HubMaxF.SetValue(shell, new[] { 0.35f, 0.35f, 0.35f, 0.35f });
+            int controllers = go.GetComponents<CarController>().Length;
+            if (!saidControllers) { saidControllers = true; L.AppendLine($"  controllers on one test car: {controllers}" + (controllers == 1 ? "" : "   *** NOT THE GAME'S CAR")); if (controllers != 1) CurbFlipCheck.failures++; }
             car.brakeFrontShare = CarController.DefaultBrakeFrontShare; car.brakeDemandG = CarController.DefaultBrakeDemandG;
             car.steerRateDeg = CarController.DefaultSteerRateDeg; car.maxSteerLowSpeedDeg = CarController.DefaultMaxSteerLowSpeedDeg;
             car.maxSteerHighSpeedDeg = CarController.DefaultMaxSteerHighSpeedDeg; car.steerSpeedFalloff = CarController.DefaultSteerSpeedFalloff;
@@ -266,7 +283,7 @@ namespace PSXRacing.EditorTools
             car.lateralDampGrip = CarController.DefaultLateralDampGrip; car.lateralDampDrift = CarController.DefaultLateralDampDrift; car.lateralDampMaxG = CarController.DefaultLateralDampMaxG;
             // (the game's own damage ledger, one that pays nothing: would this hit end the race?)
             var resp = go.AddComponent<CollisionResponder>(); resp.Damage = new DamageLedger(car, resp, false, made.Count + 1);
-            var p = go.AddComponent<CurbFlipProbe>(); p.book = resp.Damage; p.rb = rb; p.car = car; p.groundY = groundY; p.startY = 0f; p.box = box;
+            var p = go.AddComponent<CurbFlipProbe>(); p.book = resp.Damage; p.resp = resp; p.rb = rb; p.car = car; p.groundY = groundY; p.startY = 0f; p.box = box;
             car.SetRolling(mps);
             made.Add(go);
             return p;

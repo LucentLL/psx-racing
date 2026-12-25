@@ -107,6 +107,45 @@ namespace PSXRacing.EditorTools
             Physics.IgnoreLayerCollision(2, 2, false);
         }
 
+        /// <summary>A steel rail at 10 to 90 degrees and 60 to 130 mph: how many races end, by the car, by the driver and for a
+        /// rival, old rules and new, and what the hit costs. A rail gives (DamageRules.RailGiveM); concrete is beside it.</summary>
+        IEnumerator R4Rail()
+        {
+            // what is a rail: the city's W-beam, a stage run drawn as one; not a dry stone wall, not a retaining wall
+            var root = new GameObject("Walls"); bool Is(string solid, string mesh, int run, string mat)
+            {
+                var d = new GameObject("Wall" + run); d.transform.SetParent(root.transform); d.AddComponent<MeshRenderer>().sharedMaterials = new[] { new Material(Shader.Find("Unlit/Color")) { name = mat } };
+                var g = new GameObject(solid) { layer = 9 }; g.transform.SetParent(root.transform); var mc = g.AddComponent<MeshCollider>(); mc.sharedMesh = new Mesh { name = mesh }; return DamageRules.IsRail(mc);
+            }
+            bool ok = Is("WallColl", "Stage_CollGuard3_0", 3, "Stage_Guardrail") && Is("WallColl", "Stage_CollGuard14_2", 14, "Stage_TimberRail") && !Is("WallColl", "Stage_CollGuard4_0", 4, "Stage_Wall") &&
+                      !Is("WallColl", "Stage_CollGuard5_0", 5, "Stage_BridgeCurb") && !Is("WallColl", "Stage_RetainColl3_0", 6, "Stage_Guardrail") && !Is("Barriers", "Barriers", 7, "Concrete") && Is("Guardrail", "Guardrail", 8, "W");
+            L.AppendLine($"  a rail is known from a wall: {ok}; the share of a hit it leaves: {F(DamageRules.RailShare, "0.000")}"); if (!ok) CurbFlipCheck.failures++; Destroy(root);
+            Physics.IgnoreLayerCollision(2, 2, true);
+            string only = System.Environment.GetEnvironmentVariable("PSX_CURBFLIP_ROW") ?? "";   // "old", "new" or "concrete": that table only (8 minutes a run)
+            foreach (var arm in new[] { ("OLD", "Guardrail"), ("NEW", "Guardrail"), ("NEW", "Barriers"), ("OLD", "Barriers") })
+            {
+                if (only != "" && !only.Split(',').Contains(arm.Item2 == "Guardrail" ? (arm.Item1 == "OLD" ? "old" : "new") : arm.Item1 == "OLD" ? "old concrete" : "concrete")) continue;
+                Arm(arm.Item1); L.AppendLine($"  {(arm.Item1 == "OLD" ? "PC142, " + (arm.Item2 == "Guardrail" ? "steel rail" : "concrete barrier") : arm.Item2 == "Guardrail" ? "new, steel rail" : "new, concrete barrier")}: of 24 cars, the car is out / the driver is in hospital or worse / a rival retires; the hit in the book, m/s; thrown up; tilt; speed after");
+                foreach (float deg in new[] { 10f, 25f, 45f, 90f })
+                    foreach (float mph in new[] { 60f, 80f, 100f, 130f })
+                    {
+                        Sheet("Roads", Enumerable.Range(-9, 26).Select(i => i * 10f).ToArray(), -60f, 330f, 6f, (x, z) => 0f, 8, slide);
+                        if (arm.Item2 == "Guardrail") Prism("Guardrail", WBeam, new Vector3(0f, 0f, 135f), Vector3.right, Vector3.forward, 190f, 9, wallPhys); else Prism("Barriers", Jersey, new Vector3(0.25f, 0f, 135f), Vector3.right, Vector3.forward, 190f, 9, wallPhys);
+                        for (int k = 0; k < 24; k++)
+                        {
+                            float v = mph * Mph; Vector3 dir = Quaternion.Euler(0f, deg, 0f) * Vector3.forward;
+                            var p = Car("rail", new Vector3(-((v * (0.4f + (k / 2) / 720f) + 2.6f) * dir.x + 1f), 0f, 0f), deg, v, (k & 2) != 0, (k & 1) == 0 ? 0.22f : 0.14f, q => 0f); p.wallX = 0f;
+                            jobs.Add(new Job { what = "", p = p, mph = 0f, ang = deg, hold = 0.25f });
+                        }
+                        yield return Drive(2f);
+                        var s = jobs.Select(j => j.p).ToList(); int over = s.Count(p => p.CarOut || p.DriverOut);
+                        L.AppendLine($"      {deg,2:0} deg {mph,3:0} mph   races over {over,2} of 24   car {s.Count(p => p.CarOut),2} driver {s.Count(p => p.DriverOut),2} rival {s.Count(p => p.RivalOut),2}   book {F(s.Min(p => p.BookDv)),4} to {F(s.Max(p => p.BookDv)),4} (median {F(Med(s.Select(p => p.BookDv)))})   up {F(s.Max(p => p.peak) * Ft)} ft, tilt {F(s.Max(p => p.tilt), "0")}, after {F(Med(s.Select(p => p.endV.magnitude)) / Mph, "0")} mph, over the rail {s.Count(p => p.reach > 1f)}");
+                        foreach (var g in made) if (g != null) Destroy(g); made.Clear(); jobs.Clear(); laneX = 0f; yield return null; yield return null;
+                    }
+            }
+            Arm("NEW"); Physics.IgnoreLayerCollision(2, 2, false);
+        }
+
         static Vector3[] line; static Vector3[] LoadStage(string listFile, List<GameObject> made, PhysicsMaterial pm)
         {
             var pts = new List<Vector3>(); string name = Path.GetFileNameWithoutExtension(listFile); int miss = 0, n = 0;

@@ -185,7 +185,7 @@ namespace PSXRacing.LifeSim
             if (!InjuryOn || !banks || inc == null) return;
             var o = DriveOccupant();
             o.bagsFired = inc.outcome.HasRow(SrsBag.Id);
-            float sc = Score(inc.kind, inc.zone, inc.corner, inc.dv, inc.quarters, inc.narrow, inc.fail, o);
+            float sc = Score(inc.kind, inc.zone, inc.corner, inc.dv * inc.felt, inc.quarters, inc.narrow, inc.fail, o);
             if (sc <= inc.injScore) return;
             inc.injScore = sc;
             int was = inc.injury;

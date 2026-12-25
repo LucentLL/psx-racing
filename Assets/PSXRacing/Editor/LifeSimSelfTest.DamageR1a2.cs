@@ -133,6 +133,13 @@ namespace PSXRacing.EditorTools
                   DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZUnder, 1, 0f, 18.4f, 0.9f)) == DamageRules.FailNone &&
                   DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZSide, 1, 3.1f, 19.8f, 0.9f)) == DamageRules.FailHit,
                   "a contact that pushed nothing off the car (owner's log 12-24: delta-V 0.0, closing 19.8 and 18.4) is no FAIL; with 3 m/s taken it is");
+            // a steel rail gives (DamageRules.RailGiveM): 100 mph at 25 degrees is 18.9 m/s across it, at 45 degrees 31.6
+            float share = DamageRules.RailShare;
+            Check(share > 0.80f && share < 0.90f &&
+                  DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZSide, 4, 18.9f * share, 18.9f * share, 0.9f)) == DamageRules.FailNone &&
+                  DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZSide, 4, 20.5f * share, 20.5f * share, 0.9f)) == DamageRules.FailHit &&
+                  DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZSide, 4, 31.6f * share, 31.6f * share, 0.9f)) == DamageRules.FailHit,
+                  "a steel rail: 18.9 m/s into it is no FAIL (a retire-line hit into concrete), 20.5 and 31.6 are", "share " + share.ToString("0.000"));
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 4, 9.9f, 9.9f, 0f)) == DamageRules.FailNone,
                   "a 9.9 m/s nose hit is not a FAIL, whatever the dice");
             Check(DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 12f, 12f, 0.9f)) == DamageRules.FailNone &&

@@ -281,6 +281,15 @@ namespace PSXRacing
             LedgerOrCensus()?.OnContact(c, true, Time.time);
             if (!Measure(c, out float normalSpeed, out float incidence, out Vector3 n)) return;
 
+            // (physics-1225) this contact has been taken as a hit; one that has not yet is taken at its first push (LateHit)
+            if (heard.Count > 64) heard.Clear();
+            heard.Add(c.collider);
+            if (late)
+            {
+                BeforeTheStep(c, n, ref normalSpeed, ref incidence);
+                if (normalSpeed < DamageLedger.TurnHitMps) return;   // it leans on the wall, no more
+            }
+
             // THE CARGO IS TOLD BEFORE ANY OF THE AUDIO GATES RUN.
             //
             // PizzaCargo used to poll InWallContact, which is stamped below —
@@ -304,6 +313,10 @@ namespace PSXRacing
             // 39 m/s on a straight lost 15 m/s in 0.1 s and retired 19 s after the green "into Ground" (normal 0.66 up).
             // A rival takes no part of it; the player keeps its feel (scrub, voice, shake) and only the record skips it.
             bool underRoad = UnderRoadOn && c.rigidbody == null && UnderTheRoad(c);
+            // (physics-1225) what the race and the record count, apart from what is heard and felt: a steel rail takes its
+            // share (DamageRules.Take), and a hit that would end a race counts once it has pushed (Unproven)
+            float counted = normalSpeed * DamageRules.Take(c.collider);
+            bool counts = underRoad || !hard || !Unproven(c, counted, n);
             if (underRoad)
             {
                 UnderRoadSkipped++;
@@ -313,14 +326,14 @@ namespace PSXRacing
             {
             HitReportedOn?.Invoke(this, normalSpeed, hard, c.collider);
             HitReported?.Invoke(this, normalSpeed, hard, c.collider != null ? c.collider.name : "?");
-            DamageScore += normalSpeed * (hard ? 1.6f : 0.4f);
+            if (counts) DamageScore += counted * (hard ? 1.6f : 0.4f);
             }
-            if (hard && normalSpeed > WorstHit && !underRoad)
+            if (hard && counts && counted > WorstHit && !underRoad)
             {
                 // R0a: where it landed, in the car's own frame, and - on a
                 // career car - the stop-gap table rolled now, at the hit.
                 Vector3 local = LocateHit(c, out int zone, out int side);
-                RecordHit(normalSpeed, zone, side, local, c.collider != null ? c.collider.name : "?", Time.time);
+                RecordHit(counted, zone, side, local, c.collider != null ? c.collider.name : "?", Time.time);
             }
             StampContact(c);
 
@@ -408,9 +421,63 @@ namespace PSXRacing
         /// still a barrier as far as a box on a seat is concerned.</summary>
         const float CargoLandingDot = 0.9f;
 
+        // (physics-1225) A HIT THAT NEVER PUSHED RETIRES NOBODY, the rivals' side of DamageRules.FailNeedsPush. A contact begins
+        // a step before the bodies meet, and some never do (the end of the next piece of a wall the car runs along): a rival
+        // was out of the race on the closing speed alone. A hit at the retire line waits here until its contact has taken
+        // FailPushMps off the car; a real crash has done that in the same step or the next.
+        Collider waitFor; Vector3 waitN, waitLocal; float waitMps, waitJ, waitT; int waitZone, waitSide;
+        bool Unproven(Collision c, float mps, Vector3 n)
+        {
+            if (!DamageRules.FailNeedsPush || mps < AIDriver.RetireHitMps || rb == null) return false;
+            float j = Mathf.Abs(Vector3.Dot(c.impulse, n));
+            if (j >= DamageRules.FailPushMps * rb.mass) return false;
+            if (waitFor != null && Time.time - waitT <= DamageModel.PulseSeconds && waitMps >= mps) return true;
+            waitLocal = LocateHit(c, out waitZone, out waitSide);
+            waitFor = c.collider; waitN = n; waitMps = mps; waitJ = j; waitT = Time.time;
+            return true;
+        }
+        void Prove(Collision c)
+        {
+            if (Time.time - waitT > DamageModel.PulseSeconds) { waitFor = null; return; }
+            if (c.collider != waitFor) return;
+            waitJ += Mathf.Abs(Vector3.Dot(c.impulse, waitN));
+            if (waitJ < DamageRules.FailPushMps * rb.mass) return;
+            waitFor = null;
+            DamageScore += waitMps * 1.6f;
+            RecordHit(waitMps, waitZone, waitSide, waitLocal, c.collider.name, Time.time);
+        }
+
+        // (physics-1225) A CONTACT IS A HIT FROM ITS FIRST PUSH. Its first message can come without one: the contact filter had
+        // dropped the points, or the bodies met only in the next step. That first message was the only one read here, so a car
+        // that ran square into concrete at 80 mph made no sound, shook nobody and retired no rival (0 of 24; measured). The
+        // first message that carries a push is read in its place, with the speeds the bodies had before that step.
+        readonly System.Collections.Generic.HashSet<Collider> heard = new System.Collections.Generic.HashSet<Collider>();
+        bool late;
+        void OnCollisionExit(Collision c) { heard.Remove(c.collider); }
+        bool LateHit(Collision c)
+        {
+            if (!DamageLedger.LateOpen || c.impulse.sqrMagnitude < 1e-8f || heard.Contains(c.collider)) return false;
+            late = true;
+            try { OnCollisionEnter(c); } finally { late = false; }
+            return heard.Contains(c.collider);
+        }
+        void BeforeTheStep(Collision c, Vector3 n, ref float normalSpeed, ref float incidence)
+        {
+            if (car == null) return;
+            var other = c.rigidbody != null ? c.rigidbody.GetComponent<CarController>() : null;
+            if (c.rigidbody != null && other == null) return;
+            Vector3 was = car.StepVelocity - (other != null ? other.StepVelocity : Vector3.zero);
+            float into = Mathf.Abs(Vector3.Dot(was, n));
+            if (into <= normalSpeed) return;
+            normalSpeed = into;
+            incidence = into / Mathf.Max(0.01f, was.magnitude);
+        }
+
         void OnCollisionStay(Collision c)
         {
+            if (LateHit(c)) return;
             Damage?.OnContact(c, false, Time.time);
+            if (!ReferenceEquals(waitFor, null)) Prove(c);
             if (!Classify(c, out float normalSpeed, out float incidence, out Vector3 n)) return;
             // (traffic faults 11-30) the same rule for a contact that lasts: ground under the road is no scrape (a rival
             // takes no part of it; the player keeps its drag and only the damage total skips it)

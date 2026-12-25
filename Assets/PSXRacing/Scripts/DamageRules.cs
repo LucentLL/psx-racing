@@ -87,6 +87,46 @@ namespace PSXRacing
         // FailPushMps off the car; a real crash has done that in the same step or the next, and fails as before.
         public static bool FailNeedsPush = Env("PSX_FAIL_NEEDSPUSH") != "0";
         public const float FailPushMps = 3f;
+        // (physics-1225) A STEEL RAIL GIVES. A guardrail bends back about three feet under a car and holds it with some 80 kN
+        // (62 m/s2 on a car of 1.3 t) all the while; concrete, stone, trees and other cars do not. The energy of that bend
+        // is not left for the car: a hit into a rail counts as the hit into concrete that leaves the car as much, by one
+        // factor, taken at the speed that ends a race (17 m/s into concrete, 20 into a rail). It is taken off the hit
+        // itself (delta-V and closing speed), so the race's end, the damage, the bags and the driver all follow from it, and
+        // the rivals' record too. RailGiveM is the one number to change: 0 makes a rail as hard as concrete.
+        public static bool RailOn = Env("PSX_FAIL_RAIL") != "0";
+        public const float RailGiveM = 0.9f, RailHoldMps2 = 62f;
+        public static readonly float RailShare = FailMps / UnityEngine.Mathf.Sqrt(FailMps * FailMps + 2f * RailHoldMps2 * RailGiveM);
+        /// <summary>...and the driver: what hurts them is how short the stop is. The front of a car gives CarGiveM, the rail
+        /// RailGiveM more, so they take the hit as one that much softer (the same deceleration over the longer way).</summary>
+        public const float CarGiveM = 0.45f;
+        public static readonly float RailDriverShare = UnityEngine.Mathf.Sqrt(CarGiveM / (CarGiveM + RailGiveM));
+        /// <summary>The share of a hit into this collider that is left for the car: 1, or RailShare for a rail that gives.</summary>
+        public static float Take(UnityEngine.Collider c) => RailOn && IsRail(c) ? RailShare : 1f;
+
+        static readonly System.Collections.Generic.Dictionary<UnityEngine.Collider, bool> railKnown = new System.Collections.Generic.Dictionary<UnityEngine.Collider, bool>();
+        /// <summary>The city's W-beams ("Guardrail"; its concrete is "Barriers"), and a stage's guard run whose drawing is a rail on
+        /// posts: the solid is a "WallColl" with the mesh ..CollGuard&lt;run&gt;_&lt;part&gt;, the drawing "Wall&lt;run&gt;" beside it. A dry stone
+        /// wall, a retaining wall, a tunnel and a bridge's curb stay hard.</summary>
+        public static bool IsRail(UnityEngine.Collider c)
+        {
+            if (c == null || c.gameObject.layer != 9) return false;
+            if (railKnown.TryGetValue(c, out bool rail)) return rail;
+            if (railKnown.Count > 512) railKnown.Clear();
+            string nm = c.name;
+            if (nm == "Guardrail") rail = true;
+            else if (nm == "WallColl" && c is UnityEngine.MeshCollider mc && mc.sharedMesh != null && c.transform.parent != null)
+            {
+                const string Guard = "CollGuard";
+                string m = mc.sharedMesh.name; int a = m.IndexOf(Guard, System.StringComparison.Ordinal), b = a < 0 ? -1 : m.IndexOf('_', a);
+                var drawn = b > 0 ? c.transform.parent.Find("Wall" + m.Substring(a + Guard.Length, b - a - Guard.Length)) : null;
+                var mr = drawn != null ? drawn.GetComponent<UnityEngine.MeshRenderer>() : null;
+                if (mr != null)
+                    foreach (var mat in mr.sharedMaterials)
+                        if (mat != null && (mat.name.Contains("Guardrail") || mat.name.Contains("TimberRail") || mat.name.Contains("RusticRail"))) { rail = true; break; }
+            }
+            railKnown[c] = rail;
+            return rail;
+        }
         public const float KnuckleP = 0.20f, SubframeP = 0.50f;
         /// <summary>The FAIL rolls on the water die: hits never read it.</summary>
         public const int FailDie = 11;
