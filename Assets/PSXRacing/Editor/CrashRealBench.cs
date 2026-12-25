@@ -451,6 +451,9 @@ namespace PSXRacing.EditorTools
             Say("  the saloon:   " + (ct != null ? string.Join("; ", ct.Incidents.Select(Show)) : "no book") + $"; bent {(ob != null && ob.Showing ? ob.Work.deepest : 0f):0.00} m");
             Say($"  the row on the main thread: {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, the worst frame {CrashCost.Worst:0.00} ms by the clock, {CrashCost.WorstCpu:0.00} ms of its own processor time, {CrashCost.Waited:0.00} ms spent waiting for a worker (the last shape handed over in {CrashBody.LastSendMs:0.00} = {CrashBody.Steps}; mesh read {CrashBody.LastReadMs:0.0}); beside it: work {CrashBody.LastJobMs:0.0} ms, once per model {CrashBody.LastPrepMs:0} ms");
             foreach (var slow in CrashCost.Slow) Say("    over 0.5: " + slow);
+            Say("  bent after the blow: " + string.Join("; ", CrashCost.Shown) + $"; the workers were late {CrashCost.Late} times");
+            if (cb == null || !cb.Showing) Say("  NOT BENT, the player's: " + CrashBody.Tell(body.bodyFilter));
+            if (needOther && (ob == null || !ob.Showing)) Say("  NOT BENT, the saloon: " + (ct != null ? CrashBody.Tell(ct.Body) : "no book"));
             Check(cb != null && cb.Showing && (!needOther || ob != null && ob.Showing), id + ": the crash bent " + (needOther ? "both bodies" : "the player's body"));
             return cb != null && cb.Showing ? cb.Work.deepest : 0f;
         }

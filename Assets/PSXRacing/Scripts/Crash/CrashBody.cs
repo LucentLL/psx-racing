@@ -156,6 +156,7 @@ namespace PSXRacing
             if (c.showing && f.sharedMesh != c.bent) c.Wear();
             if (c.doneSig == c.wantSig && c.showing && c.bentFrom == c.rest) return true;
             c.enabled = true;
+            if (CrashCost.Cpu != null && c.asked == 0.0) { c.asked = Time.realtimeSinceStartupAsDouble; c.askedFrame = Time.frameCount; }
             if (now) c.Finish(true); else c.Step();
             return true;
         }
@@ -262,8 +263,11 @@ namespace PSXRacing
             finally { CrashCost.Out(); }
         }
 
+        double asked; int askedFrame;      // for a bench: when the shape under way was asked for (0: none)
+
         void Step()
         {
+            CrashWorker.Look();
             if (job == 1)
             {
                 Shell();      // (beside the worker: it is there when the shape is)
@@ -439,6 +443,11 @@ namespace PSXRacing
                     coverBent.SetVertices(work.cover);
                 }
                 Wear();
+                if (asked != 0.0)
+                {
+                    if (CrashCost.Shown.Count < 40) CrashCost.Shown.Add($"{rest.name} {(Time.realtimeSinceStartupAsDouble - asked) * 1000.0:0} ms, {Time.frameCount - askedFrame} frames (the work {work.ms:0})");
+                    asked = 0.0;
+                }
                 if (other) Kill(ref was); else { next = was; nextFrom = rest; }      // (the next dent goes into the one it wore)
                 Kill(ref wasCover);
                 Ride();
