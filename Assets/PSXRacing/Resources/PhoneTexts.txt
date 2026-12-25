@@ -534,6 +534,7 @@ note.club.nocar = They want you, but you don't own a car they take: {rule}.
 note.event = The cars they take: {eventrule}. The entry is paid now, and there's no refund.
 note.event.no = You can't sign up yet: {eventno}.
 note.event.nocar = You don't own a car they take ({eventrule}). You can still sign up.
+note.ins.bill = Your policy pays for the truck. The shop's bill is yours.
 note.ins.free = You have {free} left this month.
 note.ins.loan = The bank wants full coverage until the loan is paid off.
 note.yard.held = You pay when you pick it up.

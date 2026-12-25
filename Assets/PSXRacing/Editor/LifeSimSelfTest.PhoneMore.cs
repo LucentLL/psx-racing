@@ -223,6 +223,7 @@ namespace PSXRacing.EditorTools
             s.day = extra; s.slotIndex = LifeRules.AfternoonSlot;
             Check(WorkSchedule.ClockOnRefusal(s) == null && WorkSchedule.BlocksToSpend(s) == WorkSchedule.SpanFrom(LifeRules.AfternoonSlot), "and he can clock on that Friday", WorkSchedule.ClockOnRefusal(s) ?? "yes");
             s.dutyLog.Clear();
+            s.dutyFrom = Duty.Ord(extra, 0);   // (the test jumped over the days before it)
             day = s.day;
             while (s.day == day) LifeRules.SpendActivitySlot(s, LifeRules.ActSleep);
             Check(WorkSchedule.MissesInWindow(s, s.day) == 1, "slept through, it counts like any other", WorkSchedule.MissesInWindow(s, s.day));
@@ -376,9 +377,20 @@ namespace PSXRacing.EditorTools
             var names = new HashSet<string>(choices.Where(i => !(TrackCatalog.At(i).Reversed && choices.Contains(Blacklist.TwinOf(i)))).Select(PhoneTalk.RoadName));
             twoWays = choices.Count - names.Count;
             Check(seen.SetEquals(names) && names.Count > 10 && twoWays > 0, "every road there is can be named, and " + twoWays + " of them the other way", seen.Count + " of " + names.Count + ", " + most + " pages at most");
-            Say(t, t.Answers()[0].key);
-            Say(t, "road");
-            if (t.node == "rival.way") Say(t, "rival.way.back");
+            var both = new HashSet<string>(choices.Where(i => !TrackCatalog.At(i).Reversed && choices.Contains(Blacklist.TwinOf(i))).Select(PhoneTalk.RoadName));
+            foreach (var area in t.Answers().Select(a => a.key).ToList())
+            {
+                Say(t, area);
+                for (int page = 0; page < 20 && t.node == "rival.area"; page++)
+                {
+                    var road = t.Answers().FirstOrDefault(a => a.key == "road" && both.Contains(PhoneTalk.Words(t, a)));
+                    if (road != null) t.Choose(road);
+                    else if (!Say(t, "rival.roads.more")) break;
+                }
+                if (t.node == "rival.way") break;
+                Say(t, "rival.roads.back");
+            }
+            Check(t.node == "rival.way" && Say(t, "rival.way.back"), "a road that runs both ways is asked about", t.Said);
             Check(TrackCatalog.At(s.blChallenge.trackIndex).Reversed && t.Said.Contains("other way"), "the other way is the other way", t.Said);
             Check(!Blacklist.AwaitingYourPick(s) && t.node == "rival.live" && !Offered(t, "rival.mine"), "a road is named; the favor is not given twice", t.Said);
             string alias = s.blChallenge.alias;
@@ -496,6 +508,22 @@ namespace PSXRacing.EditorTools
                 Check(CarWhere.StandPlace(s, ptCar) != null && s.money == m0 && t.node == "ins.towed", "the policy's truck takes it to a shop for nothing", t.Said);
                 if (Say(t, "ins.through")) Check(ShopTalk.Talks(t.place) && (t.node.StartsWith("shop.")) && t.car == ptCar, "and they put him through: the shop knows about the car", t.place.name + " " + t.node);
                 else Check(!ShopTalk.Talks(CarWhere.StandPlace(s, ptCar)), "a shop that has no talk is not put through");
+                // out of a shop with an open bill: the answer says it, and that is what is paid
+                var shop = Places.Listed(s).First(ShopTalk.Talks);
+                ptCar.standAt = shop.id;
+                ShopTalk.Arrived(s, ptCar);
+                var sc = ShopTalk.CaseOf(s, ptCar);
+                sc.bill.Add(new BillLine { what = "f:alternator", price = 240 });
+                sc.ordered = true;
+                int owed = ShopTalk.BillOf(s, ptCar);
+                t = PmCall("insurer");
+                t.Choose(t.Answers().First(a => a.key == "ins.about" && PhoneTalk.Words(t, a).Contains(PhoneTalk.CarWord(ptCar))));
+                Say(t, "ins.truck");
+                var home = t.Answers().FirstOrDefault(a => a.key == "dest" && PhoneTalk.Words(t, a) == "Home.");
+                string says = home?.under?.Invoke(t) ?? "nothing", tells = t.Note ?? "";
+                if (home != null) t.Choose(home);
+                Check(owed >= 240 && says.EndsWith(MenuKit.Money(owed)) && tells.Contains("bill is yours") && s.money == m0 - owed && CarWhere.StandPlace(s, ptCar) == null, "THE INSURER'S TRUCK out of a shop says what the shop is paid", says + " / " + tells + " / " + MenuKit.Money(m0 - s.money));
+                m0 = s.money;
             }
             else Check(false, "a car with full coverage has its truck", Offers(t));
             t = PmCall("insurer");
@@ -637,11 +665,12 @@ namespace PSXRacing.EditorTools
                         if (l.Count == 0) break;
                         var ch = l[Random.Range(0, l.Count)];
                         asked.Add(ch.key);
-                        int cash = s.money;
+                        int cash = s.money, owes = ch.key == "dest" ? ShopTalk.BillOf(s, t.car) : 0;
+                        if (owes > 0 && !(ch.under?.Invoke(t) ?? "").EndsWith(MenuKit.Money(owes))) bad.Add(t.node + "/dest does not say the shop's bill of " + owes);
                         bool on;
                         try { on = t.Choose(ch); }
                         catch (System.Exception e) { bad.Add(t.node + "/" + ch.key + " threw " + e.GetType().Name + " " + e.Message + " " + (e.StackTrace ?? "").Split('\n')[0].Trim()); break; }
-                        if (s.money != cash && !money.Contains(ch.key)) bad.Add(t.node + "/" + ch.key + " moved money on the phone");
+                        if (s.money != cash && !money.Contains(ch.key) && !(owes > 0 && s.money >= cash - owes)) bad.Add(t.node + "/" + ch.key + " moved money on the phone");
                         if (t.door != null) { t.door = null; break; }
                         if (!on) break;
                     }

@@ -47,7 +47,8 @@ namespace PSXRacing.LifeSim
             if (talk != null && (talk.s != S || !talk.Live)) { TalkDrop(); phonePlace = ""; }
             var p = Places.ById(phonePlace);
             if (p != null && p.kind == PlaceKind.Seller && (talk == null || talk.ad == null)) p = null;   // (his number is in the ad, not in the book)
-            if (p == null || !Places.IsKnown(S, p) || !p.HasPhone) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
+            // (somebody whose number goes with the deal, like the buyer of a car just sold, still says his last words)
+            if (p == null || (talk == null || talk.place != p) && !Places.IsKnown(S, p) || !p.HasPhone) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
             var rows = new List<TalkRow>();
             if (PhoneTalk.Has(p))
             {

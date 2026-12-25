@@ -257,7 +257,7 @@ namespace PSXRacing.EditorTools
                 Shot("02_contacts_car_there", "phone");
                 Friend("mechanic", 3, 1, 1);
                 Call("03_mechanic_here", PhoneTalk.Call(s, P("mechanic")));
-                Friend("mechanic", 5, 4, 5);
+                Friend("mechanic", 5, 4, 4);   // (five jobs with the one above, as many as in 16)
                 s.mechSkill = 45f;
                 Call("04_mechanic_here_tags", PhoneTalk.Call(s, P("mechanic")));
                 var t0 = PhoneTalk.Call(s, P("mechanic"));
@@ -451,6 +451,8 @@ namespace PSXRacing.EditorTools
                 Call("86_buyer_up", t1);
                 Pick(t1, "buyer.yes");
                 Call("86_buyer_sure", t1);
+                Pick(t1, "buyer.sell");
+                Call("86_buyer_sold", t1);
 
                 // ---- the name above you ----
                 Hired();
@@ -505,6 +507,15 @@ namespace PSXRacing.EditorTools
                 Call("89_insurer_where", t1);
                 t1.Choose(t1.Answers()[1]);
                 Call("89_insurer_sent", t1);
+                Hired();
+                car.insCover = Insurance.Full; car.standAt = "mechanic";
+                ShopTalk.Arrived(s, car);
+                var sc = ShopTalk.CaseOf(s, car);
+                if (sc != null) { sc.bill.Add(new BillLine { what = "f:alternator", price = 419 }); sc.ordered = true; }
+                t1 = PhoneTalk.Call(s, P("insurer"));
+                t1.Choose(t1.Answers()[0]);
+                Pick(t1, "ins.truck");
+                Call("89_insurer_bill", t1);
 
                 // ---- the yard and the paint shop ----
                 Hired();
