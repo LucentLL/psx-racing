@@ -1880,7 +1880,7 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "nolaunch", group = LabGroup.Cars, name = "MY CAR: NO LAUNCH OFF CURBS", when = LabWhen.Now, def = () => false,
+                id = "nolaunch", group = LabGroup.Cars, name = "MY CAR: NO LAUNCH OFF CURBS", when = LabWhen.Now, def = () => true,
                 look = "A curb or the sloped foot of a concrete barrier bumps the car and scrapes along it; it no longer throws it into the air.",
                 env = new[] { "PSX_NO_LAUNCH" }, members = new[] { "CarController.NoLaunchOn" },
             });

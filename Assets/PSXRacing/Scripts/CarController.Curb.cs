@@ -19,7 +19,7 @@ namespace PSXRacing
     public partial class CarController
     {
         /// <summary>LAB row MY CAR: NO LAUNCH OFF CURBS. For every car with this controller; can be flipped in a race.</summary>
-        public static bool NoLaunchOn = System.Environment.GetEnvironmentVariable("PSX_NO_LAUNCH") == "1";
+        public static bool NoLaunchOn = System.Environment.GetEnvironmentVariable("PSX_NO_LAUNCH") != "0";
 
         const float FaceKinkDeg = 8f, FaceFollowDegPerS = 90f, FaceRiseMps = 1.5f, WallMps = 4f;
         /// <summary>How often the first rule acted since the program began (the checks read it).</summary>
