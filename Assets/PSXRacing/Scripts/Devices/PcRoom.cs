@@ -209,7 +209,7 @@ namespace PSXRacing.Devices
             if (car != null && car.faults != null) foreach (var f in car.faults) if (f != null && !f.hidden && (worst == null || f.cost > worst.cost)) worst = f;
             if (worst != null) list.Add("FIX THIS!\n" + worst.label.ToUpperInvariant());
             int first = LifeRules.DaysInMonth(s.day) - LifeRules.DayOfMonth(s.day) + 1;
-            list.Add(LifeRules.DayOfMonth(s.day) == 1 ? "BILLS\nDUE TODAY" : "BILLS DUE\n" + LifeRules.MonthShort[LifeRules.MonthOf(s.day + first) - 1] + " 1\n" + (first == 1 ? "TOMORROW!" : first + " DAYS"));
+            list.Add("BILLS DUE\n" + LifeRules.MonthShort[LifeRules.MonthOf(s.day + first) - 1] + " 1\n" + (first == 1 ? "TOMORROW!" : first + " DAYS"));
             if (car != null && car.fuel < 20f) list.Add("GET GAS\nBEFORE\nWORK");
             if (list.Count < 3) list.Add("CALL MOM");
             if (list.Count < 3) list.Add("MILK\nEGGS\nMOTOR OIL");

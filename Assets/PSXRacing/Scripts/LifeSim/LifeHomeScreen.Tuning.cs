@@ -332,7 +332,7 @@ namespace PSXRacing.LifeSim
             PsIcon(t, "lock", X(12f), -(bh - 24f) * 0.5f, 24f, PsGrey);
             int g = CarSetupTable.GearIndex(p);
             var built = g >= 0 ? TunedRatios(new CarSetup(), basis) : null;
-            string at = range.absent ? "NONE"
+            string at = range.absent || ((p == SetupParam.AeroLevel || p == SetupParam.AeroBalance) && !Upgrades.AeroKitAllowed(spec)) ? "NONE"
                 : built != null && g < built.Length ? (built[g] * range.display).ToString("F" + range.decimals)
                 // A part on the way out (a weld over a set diff) leaves its old value unused: the car runs the factory one.
                 : TuneText(p, range, 0f);
@@ -520,6 +520,12 @@ namespace PSXRacing.LifeSim
                 }
                 default:
                 {
+                    if (!Upgrades.AeroKitAllowed(spec))   // (the handling model's own number stood here: 1,287 lb of downforce on a stock Civic)
+                    {
+                        F("WINGS", "NONE");
+                        F("WHO CAN SET IT", "RACE CARS ONLY");
+                        break;
+                    }
                     float frac = V(SetupParam.AeroLevel);
                     F("AT " + Kmh(b.topSpeedMps * 3.6f), Upgrades.WeightText(Mathf.RoundToInt(frac * mass)).ToUpperInvariant() + " OF DOWNFORCE");
                     F("OF THE CAR'S WEIGHT", Mathf.RoundToInt(frac * 100f) + " %");
