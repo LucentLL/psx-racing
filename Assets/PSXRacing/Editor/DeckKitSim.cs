@@ -167,6 +167,64 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>What stands before the decks' entrances: every deck tile built and planted, each entrance found by its own light, and every tree, pole,
+        /// lamp, signal, sign and prop within the entrance's width + 0.5 m a side, from the wall to the pavement's edge -> deck_blocked_part.tsv.</summary>
+        public static void Blocked()
+        {
+            string dir = Env("PSX_SIM_OUT", "simdump"); var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
+            Directory.CreateDirectory(dir); CityPropKit.BldgAssume = true;
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            var decks = CityMeshes.DeckRows(map).Where(r => r.bld >= 0 && !r.drivable && map.footprints[r.bld].deck > 0).ToList();
+            if (Env("PSX_SIM_ALL", "").Length > 0) decks = decks.Where(r => r.row.ToString() == Env("PSX_SIM_ALL", "")).ToList();
+            var tiles = decks.Select(r => map.footprints[r.bld].centre).Select(c => (x: Mathf.FloorToInt(c.x / CityMeshes.TileSize), z: Mathf.FloorToInt(c.y / CityMeshes.TileSize))).Distinct().OrderBy(t => t.x).ThenBy(t => t.z).ToList();
+            var fields = typeof(CityMeshes.TileMeshes).GetFields().Where(f => f.FieldType == typeof(Mesh)).ToArray();
+            var had = new Dictionary<(int, int), (List<(string what, Vector2 p)> things, List<Vector2> lights)>();
+            (List<(string, Vector2)>, List<Vector2>) Tile(int x, int z)
+            {
+                if (had.TryGetValue((x, z), out var got)) return got;
+                var l = new List<(string, Vector2)>(); var li = new List<Vector2>();
+                var tm = CityMeshes.Build(map, trims, proc, x, z); Vector2 P(Vector3 v) => new Vector2(v.x + tm.origin.x, v.z + tm.origin.z);
+                foreach (var a in tm.lamps) if (a.kind == CityMeshes.LampDeck) li.Add(P(a.foot)); else l.Add(("lamp", P(a.foot)));
+                foreach (var a in tm.props) if (a.kind < CityPropKit.DeckLight) l.Add(("prop " + a.kind, P(a.pos)));
+                foreach (var a in tm.streetTrees) l.Add((a.dress == CityMeshes.DressMedian ? "median tree" : "street tree", P(a.foot)));
+                var tt = CityTrees.Build(map, trims, proc, tm, x, z);
+                foreach (var a in tt.trees) l.Add(("tree", new Vector2(a.foot.x, a.foot.z)));
+                if (tt.poles != null) { foreach (var a in tt.poles.poles) l.Add(("power pole", new Vector2(a.foot.x, a.foot.z))); }
+                if (tt.signals != null) foreach (var a in tt.signals.poles) l.Add(("signal pole", new Vector2(a.foot.x, a.foot.z)));
+                if (tt.signs != null) foreach (var a in tt.signs.posts) l.Add(("sign post", new Vector2(a.centre.x, a.centre.z)));
+                foreach (var f in fields) if (f.GetValue(tm) is Mesh m && m != null) Object.DestroyImmediate(m);
+                return had[(x, z)] = (l, li);
+            }
+            using (var w = new StreamWriter(Path.Combine(dir, $"deck_blocked_{pk}.tsv")))
+                for (int i = pk; i < tiles.Count; i += pn)
+                {
+                    int tx = tiles[i].x, tz = tiles[i].z; var (_, lights) = Tile(tx, tz);
+                    foreach (var r in decks)
+                    {
+                        var f = map.footprints[r.bld]; if (Mathf.FloorToInt(f.centre.x / CityMeshes.TileSize) != tx || Mathf.FloorToInt(f.centre.y / CityMeshes.TileSize) != tz) continue;
+                        int mouths = 0;
+                        foreach (var q in lights)
+                        {
+                            float best = 1.6f; Vector2 n = default;
+                            for (int k = 0; k < f.pts.Length; k++) { Vector2 a = f.pts[k], b = f.pts[(k + 1) % f.pts.Length]; float d = RoadsideOccupancy.DistToSeg(q, a, b); if (d < best && Vector2.Distance(a, b) > 7f) { best = d; n = new Vector2(b.y - a.y, a.x - b.x).normalized; } }
+                            if (n == default || best < 0.3f) continue;
+                            mouths++;
+                            Vector2 wall = q + n * 0.8f, side = new Vector2(-n.y, n.x);
+                            float curb = 12f; for (float o = 0.5f; o < 20f; o += 0.5f) if (map.NearestRoadPoint(wall + n * o, 12f, true, out int ei, out float arc, out _) && CityMeshes.OffRoadModel(map.edges[ei], trims, arc, wall + n * o) <= 0.05f) { curb = o; break; }
+                            var seen = new HashSet<(int, int)> { (tx, tz) };
+                            foreach (var c in new[] { wall + n * curb + side * 5f, wall + n * curb - side * 5f, wall + side * 5f, wall - side * 5f }) seen.Add((Mathf.FloorToInt(c.x / CityMeshes.TileSize), Mathf.FloorToInt(c.y / CityMeshes.TileSize)));
+                            var hit = new List<string>(); string all = Env("PSX_SIM_ALL", "");   // (a row: everything within 14 m of its entrance)
+                            if (all == r.row.ToString()) for (int ix = -1; ix < 2; ix++) for (int iz = -1; iz < 2; iz++) foreach (var (what, p) in Tile(tx + ix, tz + iz).Item1) if (Vector2.Distance(p, wall) < 26f) w.WriteLine(string.Format(I, "A\t{0}\t{1}\t{2:0.0}\t{3:0.0}\tout {4:0.0}\taside {5:0.0}", r.row, what, p.x, p.y, Vector2.Dot(p - wall, n), Vector2.Dot(p - wall, side)));
+                            foreach (var t in seen) foreach (var (what, p) in Tile(t.Item1, t.Item2).Item1) { float o = Vector2.Dot(p - wall, n), s = Vector2.Dot(p - wall, side); if (o > 0.1f && o < curb + 1f && Mathf.Abs(s) < 4.1f) hit.Add(string.Format(I, "{0} ({1:0.0} out, {2:0.0} aside)", what, o, s)); }
+                            w.WriteLine(string.Format(I, "M\t{0}\t{1:0.0}\t{2:0.0}\t{3}\tcurb {4:0.0}\t{5}", r.row, wall.x, wall.y, r.loop ? "loop" : "outside", curb, hit.Count == 0 ? "free" : string.Join("; ", hit)));
+                        }
+                        if (mouths == 0) w.WriteLine($"N\t{r.row}");
+                    }
+                    w.Flush(); had.Clear();
+                }
+            System.Console.WriteLine($"{pk}: done");
+        }
+
         /// <summary>Every deck of the city as it is built: its tile's meshes made with the switch as it stands -> deck_all_TAG_part.tsv, a line a
         /// deck (what was drawn, its entrance, how far its walls stand off the ground outside), and a line a tile with triangles and submeshes.</summary>
         public static void All()

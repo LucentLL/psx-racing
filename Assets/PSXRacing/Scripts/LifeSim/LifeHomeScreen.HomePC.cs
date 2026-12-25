@@ -711,7 +711,7 @@ namespace PSXRacing.LifeSim
                     int days = Mathf.Max(0, part.expiresDay - S.day);
                     rows.Add(new[]
                     {
-                        part.label, Junkyard.GradeWord(part.grade),
+                        Shown.Of(part.label), Junkyard.GradeWord(part.grade),
                         q.available ? MenuKit.Money(q.price) : MenuKit.Money(Junkyard.RackKeepPrice(part)) + " spare",
                         Junkyard.IsHeld(S, part) ? "HELD" : days + "d",   // round MENU-OPEN
                     });
@@ -803,7 +803,7 @@ namespace PSXRacing.LifeSim
                 {
                     if (j == null || j.venue != CarWhere.VenueMechanic) continue;
                     var jc = S.FindCar(j.carId);
-                    jobs.Add(new[] { j.label, jc != null ? jc.displayName : "", LifeRules.DateLabel(j.readyDay) });
+                    jobs.Add(new[] { Shown.Of(j.label), jc != null ? jc.displayName : "", LifeRules.DateLabel(j.readyDay) });
                 }
             MenuKit.FitOneLine(PcText("YOUR JOBS ON THE LIFT", 20, px, y, pw, 26f, PcInk, bold: true), pw);
             y -= 28f;
@@ -820,7 +820,7 @@ namespace PSXRacing.LifeSim
                 {
                     if (j == null || j.venue != CarWhere.VenuePaint) continue;
                     var jc = S.FindCar(j.carId);
-                    jobs.Add(new[] { j.label, jc != null ? jc.displayName : "", LifeRules.DateLabel(j.readyDay) });
+                    jobs.Add(new[] { Shown.Of(j.label), jc != null ? jc.displayName : "", LifeRules.DateLabel(j.readyDay) });
                 }
             MenuKit.FitOneLine(PcText("YOUR CARS IN THE BOOTH", 20, px, y, pw, 26f, PcInk, bold: true), pw);
             y -= 28f;
@@ -1109,7 +1109,7 @@ namespace PSXRacing.LifeSim
                 }
                 case PlaceKind.Paint:
                 {
-                    o.Add(new PhoneOption("HOW MUCH FOR A RESPRAY?", () =>
+                    o.Add(new PhoneOption("HOW MUCH FOR A REPAINT?", () =>
                         PhoneSay("\"It depends on the car and the color. The chart is at the counter, and so is the till: drive in, or take a cab (" + cab + ").\"")));
                     o.Add(new PhoneOption("DO I NEED TO BOOK THE BOOTH?", () =>
                         PhoneSay("\"No. Bring the car in, or have it towed in, and pick the color at the counter. It is back the next morning.\"")));

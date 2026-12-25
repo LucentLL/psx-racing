@@ -933,10 +933,10 @@ namespace PSXRacing.EditorTools
             // store files are in this checkout; the generic unit otherwise.
             float chipY = 6.7f, chipZ = -20f + 0.32f;
             var paint = BuildTownPaintBooth(parent, m, new Vector3(-92f, 0f, -26f),
-                "COLOURWORKS — PAINT + BODY", new Color(0.55f, 0.20f, 0.42f),
+                "COLORWORKS — PAINT + BODY", new Color(0.55f, 0.20f, 0.42f),
                 out townPaintDoor, ref chipY, ref chipZ)
                 ?? BuildTownUnit(parent, m, "PaintShop", new Vector3(-92f, 0f, -26f),
-                "COLOURWORKS — PAINT + BODY", new Color(0.55f, 0.20f, 0.42f),
+                "COLORWORKS — PAINT + BODY", new Color(0.55f, 0.20f, 0.42f),
                 out townPaintDoor);
             // A COLOUR CHART on the board. Nothing in this project can put
             // legible words on a wall, so two identical units 150 m apart would
@@ -1120,7 +1120,7 @@ namespace PSXRacing.EditorTools
         const float PaintBoothOpenHalf = 2.16f;
 
         /// <summary>
-        /// COLOURWORKS as the owner's spray booth (UAA - Business - Paint booth,
+        /// COLORWORKS as the owner's spray booth (UAA - Business - Paint booth,
         /// owner 2026-11-07: "Paint booth ... can replace the paint booth in
         /// town"). The model is a closed 8.8 x 10.5 x 3 m booth shell with a
         /// personnel double door on one short end and vents low on the other
