@@ -91,7 +91,7 @@ namespace PSXRacing.EditorTools
                     case "ad": case "rcar": case "mycar": return car;
                     case "arcar": case "acar": return "an " + car;
                     case "rival": return PhoneTalk.Title(Blacklist.Rivals.OrderByDescending(r => r.alias.Length).First().alias);
-                    case "road": case "clubroad": return Enumerable.Range(0, TrackCatalog.Count).Where(TrackCatalog.Offered).Select(PhoneTalk.RoadName).OrderByDescending(n => n.Length).First();
+                    case "road": case "clubroad": case "roadpick": return Enumerable.Range(0, TrackCatalog.Count).Where(TrackCatalog.Offered).Select(PhoneTalk.RoadName).OrderByDescending(n => n.Length).First();
                     case "askclub": return PhoneTalk.Title(Clubs.All.OrderByDescending(c => c.name.Length).First().name);
                     case "rule": return Clubs.All.OrderByDescending(c => c.rule.Length).First().rule.ToLowerInvariant();
                     case "event": return PhoneTalk.Title(Events.All.OrderByDescending(e => e.name.Length).First().name);
@@ -461,7 +461,11 @@ namespace PSXRacing.EditorTools
                 Call("87_rival_called", t1);
                 Pick(t1, "rival.where");
                 Call("87_rival_roads", t1);
+                Pick(t1, "rival.area.mountains");
+                Call("87_rival_mountains", t1);
                 Pick(t1, "road");
+                Call("87_rival_way", t1);
+                Pick(t1, "rival.way.on");
                 Call("87_rival_road", t1);
                 Pick(t1, "rival.quit");
                 Call("87_rival_sure", t1);
@@ -470,6 +474,8 @@ namespace PSXRacing.EditorTools
                 Hired();
                 s.streetRep = 60f; s.racingRep = 60f; s.playerJob = "";
                 var club = Clubs.All.First(c => !c.elite && Clubs.OwnsQualifying(s, c));
+                Places.Learn(s, "club:" + club.id, "preview");
+                Places.lastHeard = null;
                 t1 = PhoneTalk.Call(s, P("club:" + club.id));
                 Call("88_club", t1);
                 Pick(t1, "club.street");

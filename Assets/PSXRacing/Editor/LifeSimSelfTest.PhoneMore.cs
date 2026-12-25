@@ -359,11 +359,27 @@ namespace PSXRacing.EditorTools
             Check(Say(t, "rival.bet") && s.blChallenge.bet == bet && s.money == m0 && !Offered(t, "rival.bet"), "[CASH] a side bet stands and no money moves yet", MenuKit.Money(bet));
             Say(t, "rival.where");
             var seen = new HashSet<string>();
-            int pages = 0;
-            while (pages < 30) { foreach (var a in t.Answers()) if (a.key == "road") seen.Add(PhoneTalk.Words(t, a)); pages++; if (!Say(t, "rival.roads.more")) break; if (t.page > 12) break; }
-            var names = new HashSet<string>(Blacklist.RoadChoices(s).Select(PhoneTalk.RoadName));
-            Check(seen.SetEquals(names), "every road there is can be named", seen.Count + " of " + names.Count);
+            int twoWays = 0, most = 0;
+            foreach (var area in t.Answers().Select(a => a.key).ToList())
+            {
+                Say(t, area);
+                for (int page = 0; page < 20; page++)
+                {
+                    int had = seen.Count;
+                    foreach (var a in t.Answers()) if (a.key == "road") seen.Add(PhoneTalk.Words(t, a));
+                    most = Mathf.Max(most, page + 1);
+                    if (seen.Count == had || !Say(t, "rival.roads.more")) break;
+                }
+                Say(t, "rival.roads.back");
+            }
+            var choices = Blacklist.RoadChoices(s);
+            var names = new HashSet<string>(choices.Where(i => !(TrackCatalog.At(i).Reversed && choices.Contains(Blacklist.TwinOf(i)))).Select(PhoneTalk.RoadName));
+            twoWays = choices.Count - names.Count;
+            Check(seen.SetEquals(names) && names.Count > 10 && twoWays > 0, "every road there is can be named, and " + twoWays + " of them the other way", seen.Count + " of " + names.Count + ", " + most + " pages at most");
+            Say(t, t.Answers()[0].key);
             Say(t, "road");
+            if (t.node == "rival.way") Say(t, "rival.way.back");
+            Check(TrackCatalog.At(s.blChallenge.trackIndex).Reversed && t.Said.Contains("other way"), "the other way is the other way", t.Said);
             Check(!Blacklist.AwaitingYourPick(s) && t.node == "rival.live" && !Offered(t, "rival.mine"), "a road is named; the favor is not given twice", t.Said);
             string alias = s.blChallenge.alias;
             int purse = Blacklist.Purse(Mathf.Max(1, Blacklist.StakeRank(s)));
