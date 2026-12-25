@@ -5000,8 +5000,9 @@ namespace PSXRacing.LifeSim
                         TextAnchor.MiddleLeft, Color.white, tw, 24f), tw);
                 var factT = MenuKit.Label(b.transform, DebugCarFacts(spec), 20, new Vector2(0.5f, 1f), new Vector2(tx, -46f),
                     TextAnchor.MiddleLeft, MenuKit.Dim, tw, 24f);
-                if (factT.preferredWidth > tw) factT.text = factT.text.Replace(" · ", "  ");   // (4:3, a car of six figures: ran over the card's edge)
-                LotFit(factT, tw);
+                // (4:3, a car of six figures ran over the card's edge; the letters come out up to 3 % wider than measured there)
+                if (factT.preferredWidth > tw * 0.96f) factT.text = factT.text.Replace(" · ", "  ");
+                LotFit(factT, tw * 0.96f);
             }
             for (int i = start; !cards && i < end; i++)
             {
