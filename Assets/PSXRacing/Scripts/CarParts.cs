@@ -253,6 +253,10 @@ namespace PSXRacing
             public Vector3 hangAxis;
             /// <summary>The swing about that rest, or a sprung lid's or door's angle; degrees, and its speed.</summary>
             public float swingDeg, swingV;
+            /// <summary>A bumper still on its mounts, one end knocked off its clips: 0 .. 1, a gap of an inch or two there.</summary>
+            public float knock;
+            /// <summary>It stands turned about one of its mounts.</summary>
+            public bool Askew => Loose && (hold == Hold.Hanging || hold == Hold.Tight && knock > 0f);
         }
 
         CarModelDef def, pdef;
@@ -394,6 +398,31 @@ namespace PSXRacing
             return true;
         }
 
+        /// <summary>For CrashWarm: this model's panels are made, one hangs, one goes, the open body is put on, all of it on an object
+        /// nobody sees and which is taken away after. False: a model without panels of its own.</summary>
+        internal static bool Rehearse(GameObject far, CarModelDef d)
+        {
+            var pd = On ? PartsDef(d) : null;
+            if (pd == null || CarPartsStandIn.IsStandIn(pd)) return false;
+            var mf = far.AddComponent<MeshFilter>(); mf.sharedMesh = d.bodyMesh;
+            var mr = far.AddComponent<MeshRenderer>(); mr.forceRenderingOff = true;
+            if (d.skinMaterials != null && d.skinMaterials.Length > 0) mr.sharedMaterial = d.skinMaterials[0];
+            striking = true;
+            try
+            {
+                var cp = far.AddComponent<CarParts>();
+                if (!cp.Init(mf, d)) return false;
+                cp.Loosen(BumperF | Hood | DoorL, FenderR, 0);
+                cp.bayLater = false;
+                cp.Dress();
+                cp.Swing(0.016f);
+                cp.Later();
+                cp.Dress();
+                return true;
+            }
+            finally { striking = false; }
+        }
+
         static Transform NewNode(string name, Transform parent)
         {
             var go = new GameObject(name);
@@ -421,7 +450,7 @@ namespace PSXRacing
             var inv = new Vector3(SafeInv(s.x), SafeInv(s.y), SafeInv(s.z));
             foreach (var p in parts)
             {
-                Vector3 pivot = p.hold == Hold.Hanging && p.Loose ? (p.fromB ? p.src.mountB : p.src.mountA) : p.src.pivot;
+                Vector3 pivot = p.Askew ? (p.fromB ? p.src.mountB : p.src.mountA) : p.src.pivot;
                 p.hinge.localPosition = pivot;
                 p.hinge.localRotation = Quaternion.identity;
                 p.hinge.localScale = inv;
@@ -440,7 +469,7 @@ namespace PSXRacing
         void Pose(Part p)
         {
             if (p.Loose)
-                p.swing.localRotation = p.hold == Hold.Hanging ? Quaternion.AngleAxis(p.swingDeg, p.hangAxis) * p.hang : Quaternion.identity;
+                p.swing.localRotation = p.hold == Hold.Hanging ? Quaternion.AngleAxis(p.swingDeg, p.hangAxis) * p.hang : p.Askew ? p.hang : Quaternion.identity;
             else
                 p.swing.localRotation = Quaternion.AngleAxis(p.hold == Hold.Hanging ? Mathf.Max(Ease(p.t) * p.src.openDeg, p.swingDeg)
                                                                                     : Ease(p.t) * p.src.openDeg, p.axisFit);
@@ -513,7 +542,7 @@ namespace PSXRacing
         {
             int open = OpenNow;
             ShowBay();
-            if (open == 0 && target == 0 && (hanging | gone) == 0)
+            if (open == 0 && target == 0 && (hanging | gone) == 0 && knockF <= 0f && knockR <= 0f)
             {
                 TearDown(filter);
                 return;
@@ -595,7 +624,7 @@ namespace PSXRacing
                 wearsOpen = false;
                 BodySwapped();
             }
-            hanging = gone = 0;
+            hanging = gone = 0; knockF = knockR = 0f;
             if (root != null) Kill(root.gameObject);
             root = null;
             parts = new Part[0];

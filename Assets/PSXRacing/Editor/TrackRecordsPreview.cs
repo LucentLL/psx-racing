@@ -28,11 +28,24 @@ namespace PSXRacing.EditorTools
             fails = 0;
             m1222.Length = 0;
             m1222Pages.Clear();
-            void P(string label, string tab, System.Action before, params (string, object)[] f)
+            void P(string label, string tab, System.Action before, params (string, object)[] f) => Q(label, tab, before, null, 0, 0, null, f);
+            // (calView, calDay, calSlot: a page of the calendar; toast: what the house says as it opens, with the letters that wait)
+            void Q(string label, string tab, System.Action before, string calView, int calDay, int calSlot, string toast, params (string, object)[] f)
             {
                 if (!string.IsNullOrEmpty(only) && !System.Array.Exists(only.Split(','), o => label.Contains(o))) return;
+                string letter = toast != null ? Duty.lastNotice : null;
                 Duty.lastNotice = null; Places.lastHeard = null;
-                try { LifeHomePreview.Shoot(outDir, label, tab, sizes: RecSizes, fields: f, before: before, probe: (sc, w) => { Overlaps(sc, w); M1222Probe(sc, w); }); }
+                void Look(LifeHomeScreen sc, string w)
+                {
+                    if (toast != null)
+                    {
+                        Duty.lastNotice = letter;
+                        typeof(LifeHomeScreen).GetMethod("Toast", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(sc, new object[] { toast });
+                        Canvas.ForceUpdateCanvases();
+                    }
+                    Overlaps(sc, w); M1222Probe(sc, w);
+                }
+                try { LifeHomePreview.Shoot(outDir, label, tab, sizes: RecSizes, fields: f, before: before, calView: calView, calDay: calDay, calSlot: calSlot, probe: Look); }
                 catch (System.Exception ex) { Fail(label + " threw: " + (ex.InnerException ?? ex)); }
             }
             try
@@ -48,8 +61,8 @@ namespace PSXRacing.EditorTools
                 {
                     var t = TrackCatalog.At(i);
                     if (!TrackCatalog.Offered(i) || !TrackRecords.HasBoard(t.id)) continue;
-                    if (road == null && t.stage && !t.IsSprintVariant && !t.drag) { road = t.id; s.trackIndex = i; }
-                    if (strip == null && t.drag) strip = t.id;
+                    if (road == null && t.stage && !t.IsSprintVariant && !t.IsDragEvent) { road = t.id; s.trackIndex = i; }
+                    if (strip == null && t.IsDragEvent) strip = t.id;
                     if (sprint == null && t.IsSprintVariant) sprint = t.id;
                 }
                 (string, object)[] At(string track, int c = -1) => new (string, object)[] { ("recTrack", track), ("recCls", c), ("recClsCar", s.activeCar), ("recView", "") };
@@ -66,6 +79,7 @@ namespace PSXRacing.EditorTools
                 s.day = first + 16;
                 P("rec_mid_month", "records", null, At(road));
                 P("rec_other_class", "records", null, At(road, TrackRecords.Open));
+                P("rec_class_super", "records", null, At(road, TrackRecords.Super));
                 if (strip != null) P("rec_strip", "records", null, At(strip));
                 if (sprint != null) P("rec_sprint", "records", null, At(sprint));
                 Run(road, cls, 1.10f, "WET");
@@ -85,13 +99,23 @@ namespace PSXRacing.EditorTools
                 {
                     var t = TrackCatalog.At(i);
                     if (!TrackCatalog.Offered(i) || !TrackRecords.HasBoard(t.id) || t.id == road) continue;
-                    Run(t.id, n % 3 == 2 ? (cls + 1) % 3 : cls, n % 2 == 0 ? 1.002f : 1.05f);
+                    Run(t.id, n % 3 == 2 ? TrackRecords.ClassOrder[n % 2 == 0 ? 2 : 3] : cls, n % 2 == 0 ? 1.002f : 1.05f);
                     n++;
                 }
                 TrackRecords.Last = null;
                 P("rec_my_times", "records", null, ("recView", "mine"));
-                s.day = TrackRecords.FirstDay(TrackRecords.MonthKey(s.day) + 1);
+                // the calendar while he leads: the 1st to come, in the plan of that day, the week and the month
+                int pay = TrackRecords.LastDay(TrackRecords.MonthKey(s.day)) + 1;
+                Q("cal_plan_1st", "main", null, null, pay, LifeRules.MorningSlot, null);
+                Q("cal_week_1st", "main", null, "Week", 0, 0, null, ("calWeekDay", pay));
+                Q("cal_month", "main", null, "Month", 0, 0, null);
+                Q("cal_month_next", "main", null, "Month", 0, 0, null, ("calMonthDay", pay));
+                s.day = pay;
+                Duty.lastNotice = null;
                 TrackRecords.Tick(s);
+                s.recResultsSeen = true;
+                Q("letter_month", "main", null, null, 0, 0, "SLEPT THE NIGHT — " + LifeRules.DateLabel(s.day));   // (with the letter's line in RECENTLY)
+                Q("cal_month_after", "main", null, "Month", 0, 0, null);
                 P("rec_month_over", "main", () => s.recResultsSeen = false);   // it opens by itself
                 s.recResultsSeen = true;
                 P("rec_my_times_later", "records", null, ("recView", "mine"));
@@ -106,6 +130,19 @@ namespace PSXRacing.EditorTools
                 s.recResultsSeen = true;
                 s.recBoards.Clear();
                 P("rec_my_times_none", "records", null, ("recView", "mine"));
+
+                // ---- the other two letters: the boards said once in a career, and a time of his that was beaten ----
+                int lastAny = s.lastAnyRaceDay;
+                s.recResultsMonth = 0; s.lastAnyRaceDay = s.day - 1; Duty.lastNotice = null;
+                TrackRecords.Tick(s);
+                Q("letter_first", "main", null, null, 0, 0, "SLEPT THE NIGHT — " + LifeRules.DateLabel(s.day));
+                s.lastAnyRaceDay = lastAny;
+                s.day += 9;   // (nobody has run on the 1st)
+                Run(road, cls, TrackRecords.Board(s, road, cls)[0].ms * 0.9995f / TrackRecords.Record(s, road, cls).ms);
+                TrackRecords.Last = null; Duty.lastNotice = null;
+                for (int d = 0; d < 27 && Duty.lastNotice == null; d++) { s.day++; TrackRecords.Tick(s); }
+                if (Duty.lastNotice != null) Q("letter_beaten", "main", null, null, 0, 0, "SLEPT THE NIGHT — " + LifeRules.DateLabel(s.day));
+                s.recBoards.Clear();
 
                 // ---- the doors to it ----
                 s.day += 9; s.slotIndex = LifeRules.MorningSlot;

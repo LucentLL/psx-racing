@@ -203,6 +203,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestCarModels), TestCarModels);
             Guard(nameof(TestCarsOwnModels), TestCarsOwnModels);   // 12-05 every car on his models: LifeSimSelfTest.Racers.cs
             Guard(nameof(TestTrafficMix), TestTrafficMix);   // 12-24 old traffic bodies stay out: LifeSimSelfTest.Traffic.cs
+            Guard(nameof(TestTrafficStance), TestTrafficStance);   // 12-25 four wheels on the road at every distance: LifeSimSelfTest.TrafficStance.cs
             Guard(nameof(TestUpgrades), TestUpgrades);
             Guard(nameof(TestTurboPath), TestTurboPath);
             Guard(nameof(TestAdvancedTuning), TestAdvancedTuning);
@@ -2209,7 +2210,7 @@ namespace PSXRacing.EditorTools
                 var def = TrackCatalog.At(t);
                 if (def.city) continue;
                 int sceneIdx = TrackCatalog.SceneIndex(t);
-                if (sceneIdx >= scenes.Length || !System.IO.File.Exists(scenes[sceneIdx].path))
+                if (sceneIdx < 0 || sceneIdx >= scenes.Length || !System.IO.File.Exists(scenes[sceneIdx].path))
                 {
                     Check(false, def.id + ": scene not built yet");
                     continue;
@@ -2227,8 +2228,6 @@ namespace PSXRacing.EditorTools
                 foreach (var ai in applier.aiCars)
                     if (ai != null) allOn &= OnRoad(path, ai.transform.position);
                 Check(allOn, def.id + ": baked grid is on the road");
-                TestLaunchRowsIn(path, applier, def.id);
-
                 // EVERY car is interpolated, and this is a BAKED value, so the
                 // scene is the only place it can be checked. Physics is pinned
                 // at 60 Hz (PSXBootstrap) and a browser draws at the display's
@@ -2269,6 +2268,7 @@ namespace PSXRacing.EditorTools
                     }
                     Check(ok, def.id + ": 1v1 restage stays on the road");
                 }
+                TestLaunchRowsIn(path, applier, def);   // last: it turns the road round for a venue driven the other way
             }
         }
 
@@ -12266,6 +12266,29 @@ namespace PSXRacing.EditorTools
                 Check(have == need.Length && cabinTris > 20000 && lay != null,
                       "cockpit v08: every part of the owner's model loads (cabin, mirror, wheel, hands, 4 gauges, 4 panes)",
                       have + "/" + need.Length + " parts, cabin " + cabinTris + " tris");
+                {
+                    // crackglass143: a crack is laid on the pane from the part's own arrays - the player's meshes have no copy to read
+                    bool blind = parts != null, same = parts != null;
+                    float offM = 0f, offDeg = 0f;
+                    var toW = Matrix4x4.TRS(new Vector3(410f, 12f, -95f), Quaternion.Euler(4f, 131f, 2f), new Vector3(-0.83f, 0.9f, 0.86f));   // an RHD fit, out on a road
+                    Vector3 ahead = Quaternion.Euler(4f, 131f, 2f) * Vector3.forward;
+                    foreach (var n in new[] { "glass_windshield", "glass_door_l", "glass_door_r", "glass_rear" })
+                    {
+                        if (parts == null || !parts.TryGetValue(n, out var gp)) { same = false; continue; }
+                        var copy = Object.Instantiate(gp.mesh);
+                        bool read = DamageLook.PanePlane(copy.vertices, copy.triangles, toW, ahead, out var n0, out var c0);
+                        copy.UploadMeshData(true);
+                        blind &= !copy.isReadable;
+                        Object.DestroyImmediate(copy);
+                        same &= read && DamageLook.PanePlane(gp.points, gp.tris, toW, ahead, out var n1, out var c1);
+                        if (!same) break;
+                        DamageLook.PanePlane(gp.points, gp.tris, toW, ahead, out n1, out c1);
+                        offM = Mathf.Max(offM, (c1 - c0).magnitude); offDeg = Mathf.Max(offDeg, Vector3.Angle(n0, n1));
+                    }
+                    Check(blind && same && offM < 0.02f && offDeg < 2f && !DamageLook.PanePlane(new Vector3[0], new int[0], toW, ahead, out _, out _),
+                          "cockpit glass: a crack's pane is measured without the mesh (unreadable in the player), as its own corners give it; no corners = no pane",
+                          offM.ToString("0.0000") + " m, " + offDeg.ToString("0.00") + " deg off at most");
+                }
                 Check(Shader.Find("PSX/Cabin") != null && Shader.Find("PSX/CabinGauge") != null && Shader.Find("PSX/CabinGlass") != null
                       && CockpitModel.Mat("vinyl") != null && CockpitModel.Mat("solid") != null,
                       "cockpit v08: PSX/Cabin, PSX/CabinGauge and PSX/CabinGlass exist and the shared materials build", null);

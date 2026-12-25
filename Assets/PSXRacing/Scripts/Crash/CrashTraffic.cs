@@ -28,6 +28,7 @@ namespace PSXRacing
         Vector3 centre;
         bool dirty;
         float seed, nextShow;
+        int held;
 
         public List<Incident> Incidents => incidents;
         public MeshFilter Body => body;
@@ -75,6 +76,17 @@ namespace PSXRacing
             rng = new System.Random(gameObject.GetHashCode() ^ incidents.Count);
             seed = (gameObject.GetHashCode() & 1023) * 0.0137f;
             return true;
+        }
+
+        /// <summary>For CrashWarm: a box takes a blow as a car would.</summary>
+        internal void Rehearse(Collision c, bool enter, float now, Vector3 half)
+        {
+            if (body == null)
+            {
+                rb = GetComponent<Rigidbody>(); body = GetComponent<MeshFilter>();
+                shell.half = half; fit.sx = fit.sz = 1f; rng = new System.Random(1);
+            }
+            Contact(c, enter, now);
         }
 
         void Contact(Collision c, bool enter, float now)
@@ -164,7 +176,7 @@ namespace PSXRacing
         void Update()
         {
             if (!dirty) { enabled = false; return; }
-            if (Time.time < nextShow) return;
+            if (Time.time < nextShow || CrashCost.Full(ref held)) return;
             nextShow = Time.time + 0.05f;
             dirty = false;
             CrashCost.In("traffic look");

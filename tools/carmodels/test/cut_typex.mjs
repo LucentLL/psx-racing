@@ -55,13 +55,22 @@ function hits(o, d, far, faces) {
   }
   return false;
 }
+/// How wide a cut piece is across its longest line (a needle of 2 cm by 1 mm stood up at each corner of the cover, 12-25).
+function width(c) {
+  let far = 0, area = 0;
+  for (let i = 0; i < c.length; i++) for (let j = 0; j < i; j++) far = Math.max(far, Math.hypot(...sub(c[i].p, c[j].p)));
+  for (let k = 1; k + 1 < c.length; k++) area += Math.hypot(...cross(sub(c[k].p, c[0].p), sub(c[k + 1].p, c[0].p))) / 2;
+  return far > 0 ? 2 * area / far : 0;
+}
 /// The walls of the lamp wells: under a lid, and what they look at is another wall or the lid. They stay on the car.
 function wells(objs) {
   const near = objs.filter(o => /^(Body|Hood|Popup_.|Lens_.)$/.test(o.name)).flatMap(o => o.tris).filter(t => t.c.some(q => q.p[2] < -1.70));
   const set = new Set();
   for (const t of objs.find(o => o.name === 'Body').tris) {
     const m = midOf(t.c), n = normalOf(t.c), x = Math.abs(m[0]);
-    if (!n || x < LID.x[0] || x > LID.x[1] || m[2] < LID.z[0] || m[2] > LID.z[1] || m[1] < 0.42) continue;
+    // (its two side walls stand a finger outside the lid: on the cover they were two flaps, 12-25)
+    const w = n && Math.abs(n[0]) > 0.8 ? 0.022 : 0;
+    if (!n || x < LID.x[0] - w || x > LID.x[1] + w || m[2] < LID.z[0] || m[2] > LID.z[1] || m[1] < 0.42) continue;
     if (hits(m.map((q, i) => q + n[i] * 0.0005), n, 0.35, near)) set.add(key(t));
   }
   return set;
@@ -69,7 +78,8 @@ function wells(objs) {
 
 // ---- behind the cover. Dull places of v20's own sheet: its bay wears them, and its material mask knows them
 const DARK = [0.0256, 0.7104], STEEL = [0.5891, 0.0454], BAR = [0.1760, 0.0366];
-const PLASTIC = [0.5889, 0.1387];      // the cover's back: dull dark gray, so that its ribs can be read (nearly black before, 12-25)
+const APRON = [0.4207, 0.0708];           // the painted sheet of v20's own bay
+const PLASTIC = [0.5891, 0.0454];      // the cover's back: dull middle gray, so that its ribs can be read (nearly black before, 12-25)
 const face = (f, uv) => { const n = unit(cross(sub(f[1], f[0]), sub(f[2], f[0]))); return { mtl: 'StandIn', c: f.map(p => ({ p, t: uv, n })) }; };
 /// A box, or a slanted one: lo and hi in x and y at its front (z0) and at its back (z1).
 function beam([x0, x1, y0, y1, z0], [u0, u1, v0, v1, z1], uv, skip = '') {
@@ -149,6 +159,21 @@ function crash(well) {
     o.push(...beam([...x(0.375, 0.655), 0.205, 0.545, -1.830], [...x(0.375, 0.655), 0.205, 0.545, -1.820], DARK));     // the dark panel beside the radiator
     o.push(...beam([...x(0.60, 0.765), 0.16, 0.545, -1.700], [...x(0.60, 0.765), 0.16, 0.545, -1.690], DARK));             // the wheel tunnel's front wall
   }
+  // behind a wing that came off: the door's hinge pillar, the side of the bulkhead up to it, the cowl's end over both (a hole
+  // before, and through it the road and the far wheel, 12-25)
+  for (const s of [-1, 1]) {
+    // [x inside, x outside, z front, z back] at the foot, at the waist and under the windshield's corner
+    const at = [[0.140, 0.70, 0.800, -0.800, -0.600], [0.600, 0.70, 0.795, -0.800, -0.600], [0.768, 0.64, 0.735, -0.800, -0.560]];
+    const ring = ([y, a, b, f, k]) => [[s * a, y, f], [s * b, y, f], [s * b, y, k], [s * a, y, k]];
+    for (let i = 0; i < 2; i++) {
+      const A = ring(at[i]), B = ring(at[i + 1]);
+      for (let k = 0; k < 4; k++) { const f = [A[k], A[(k + 1) % 4], B[(k + 1) % 4], B[k]]; o.push(face(s > 0 ? f : f.reverse(), APRON)); }
+    }
+    const T = ring(at[2]); o.push(face(s > 0 ? T.reverse() : T, APRON));
+    const x = (a, b) => [Math.min(s * a, s * b), Math.max(s * a, s * b)];
+    o.push(...beam([...x(0.42, 0.71), 0.140, 0.768, -0.792], [...x(0.42, 0.71), 0.140, 0.768, -0.780], APRON));
+    for (const y of [0.300, 0.480, 0.660]) o.push(...beam([...x(0.735, 0.765), y, y + 0.030, -0.806], [...x(0.735, 0.765), y, y + 0.030, -0.800], STEEL));      // its bolts' plates
+  }
   o.push(...beam([-0.02, 0.02, 0.205, 0.545, -1.880], [-0.02, 0.02, 0.205, 0.545, -1.855], STEEL));      // the hood lock's post
   o.push(...beam([-0.69, 0.69, 0.545, 0.585, -1.900], [-0.69, 0.69, 0.545, 0.585, -1.845], STEEL));      // the upper tie bar
   o.push(...beam([-0.69, 0.69, 0.165, 0.205, -1.900], [-0.69, 0.69, 0.165, 0.205, -1.845], STEEL));      // the lower one
@@ -192,7 +217,7 @@ for (const [objs, other, file] of [[down, up, 'test5b_nose.obj'], [up, down, 'te
           let inside = poly;
           const off = [];
           for (const P of room.planes) { const [a, b] = split(inside, P); if (b.length > 2) off.push(b); inside = a; if (inside.length < 3) break; }
-          if (inside.length > 2) { got[name].push({ mtl: t.mtl, c: inside }); next.push(...off); } else next.push(poly);
+          if (inside.length > 2 && !(off.length && name === 'Bumper_F' && Math.abs(Math.abs(midOf(inside)[0]) - 0.686) < 0.006 && midOf(inside)[1] > 0.5 && width(inside) < 0.004)) { got[name].push({ mtl: t.mtl, c: inside }); next.push(...off); } else next.push(poly);
         }
         rest = next;
       }

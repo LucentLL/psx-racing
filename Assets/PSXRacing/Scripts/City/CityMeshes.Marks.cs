@@ -152,6 +152,7 @@ namespace PSXRacing.City
                         if (DotMarksOn) { int k0 = sl.Count; sl.RemoveAll(m => m.what != "crosswalk"); StripMarksDropped += k0 - sl.Count; DotStripCrosswalksKept += sl.Count > 0 ? 1 : 0; if (sl.Count == 0) Marks.Remove(i); }
                         else { StripMarksDropped += sl.Count; Marks.Remove(i); }
                     }
+            if (AppStripOn) AsCentreMarks(map, true);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
             Debug.Log($"[City] lane-use paint (L6): {MarkStats.auxZones} aux lanes dotted ({MarkStats.auxM:0} m), {MarkStats.goreZones} gores white to their nose, " +

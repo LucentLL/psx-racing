@@ -191,7 +191,7 @@ namespace PSXRacing.LifeSim
             var spec = CarCatalog.Get(car.specId);
             float sw = 36f, tx = px + 12f + sw + 10f, tw = pw - sw - 34f;
             float line = Mathf.Min(30f, h * 0.36f);
-            var sr = EvRound(body, "CarPaint", px + 12f, top - (h - 24f) * 0.5f, sw, 24f, PaintOf(spec, car), 6f);
+            var sr = CarSwatch(body, "CarPaint", px + 12f, top - (h - 24f) * 0.5f, sw, 24f, PaintOf(spec, car), 6f);
             sr.gameObject.name = "CarPaint";
             float block = line + 30f, cy = top - (h - block) * 0.5f;
             EvLine(car.displayName, 24, tx, cy, tw, line, Color.white);

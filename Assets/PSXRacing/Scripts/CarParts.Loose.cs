@@ -9,8 +9,12 @@ namespace PSXRacing
     /// far the metal went at its fastenings), so the same car looks the same in every view, a repaired row puts the
     /// panel back, and nothing more is saved.
     ///
-    ///   BUMPERS, FENDERS (<see cref="CarModelDef.looseParts"/>): one mount tears out and the panel hangs from the other,
-    ///   its free end down and out, shaking as the car drives; both tear out and it is gone.
+    ///   BUMPERS (<see cref="CarModelDef.looseParts"/>), by the speed into a wall: about 20 mph and it is dented and stays on,
+    ///   one end off its clips by an inch or two; about 30 and one mount tears out, it hangs from the other, its free end down
+    ///   and out, shaking as the car drives; from 35 to 40 both tear out and it is gone.
+    ///   FENDERS never swing: bolted along their whole length they crease and fold with the metal round them, the edge at the
+    ///   door where it was, until they are gone, from about 45 mph or in a second hit (coordinator, 12-25, after the first
+    ///   pictures: a bumper on the road and the fender out like a wing at 20 mph was "a 40 mph picture").
     ///   BONNET, LID, DOORS: the latch gives and the panel stands ajar and swings; the hinges go and it is gone.
     ///
     /// A panel that goes in a crash one can see flies off as one light piece (<see cref="CrashDebris"/>) that touches
@@ -25,10 +29,14 @@ namespace PSXRacing
         public enum Hold { Tight, Hanging, Gone }
 
         // ---- the numbers: metres the metal moved at a fastening -------------
-        /// <summary>A bumper's or fender's mount tears out / both are out / one end went far enough to take it along.</summary>
         /// <summary>A bench's: how far each panel's mounts went (null in the game).</summary>
         public static List<string> Told;
-        public static float MountLets = 0.10f, MountsOut = 0.18f, EndOut = 0.36f;
+        /// <summary>A bumper's end comes off its clips from here; one mount tears out; both are out; one end alone went far
+        /// enough to take it along. (A wall at 20, 30, 35, 40, 45 mph moves both ends by 0.21, 0.36, 0.41, 0.45, 0.49.)</summary>
+        public static float ClipsLet = 0.12f, MountLets = 0.31f, MountsOut = 0.39f, EndOut = 0.55f;
+        /// <summary>A fender's bolts: how far its worse end goes before they tear (the same walls: 0.13, 0.25, 0.31, 0.35, 0.40 at
+        /// its front end), and how much less it takes when it was hit hard before.</summary>
+        public static float FenderOut = 0.375f, Again = 0.70f, HardOnce = 0.17f;
         /// <summary>A lid's latch gives; its hinges go.</summary>
         public static float LidPops = 0.06f, LidOff = 0.20f;
         /// <summary>A door's latch gives; its hinges go.</summary>
@@ -43,6 +51,9 @@ namespace PSXRacing
         public int Gone => gone;
         static bool striking;
 
+        /// <summary>What a car's dents make of its panels.</summary>
+        struct Fate { public int hang, off, fromB; public float knockF, knockR, lid; }
+
         /// <summary>
         /// This car's body has taken its dents (CrashBody.Send), or lost them (<paramref name="fields"/> null). Free for
         /// a car whose shell has no panels of its own.
@@ -53,19 +64,19 @@ namespace PSXRacing
             var cp = Find(body);
             var pd = cp != null ? cp.pdef : On && CrashShape.On ? PartsDef(def) : null;
             if (pd == null || def.lensBodyMesh != null && body.sharedMesh == def.lensBodyMesh) return;
-            int hang = 0, off = 0, fromB = 0;
+            var fate = new Fate { lid = LidMost };
             // (the stand-in's slabs sit over an intact car: nothing under them to lose)
             if (On && CrashShape.On && fields != null && fields.Length > 0 && !CarPartsStandIn.IsStandIn(pd))
             {
-                Fates(pd.openingParts, fields, toBox, ref hang, ref off, ref fromB);
-                Fates(pd.looseParts, fields, toBox, ref hang, ref off, ref fromB);
+                Fates(pd.openingParts, fields, toBox, ref fate);
+                Fates(pd.looseParts, fields, toBox, ref fate);
             }
             striking = true;
             try
             {
                 if (cp == null)
                 {
-                    if ((hang | off) == 0) return;
+                    if ((fate.hang | fate.off) == 0 && fate.knockF <= 0f && fate.knockR <= 0f) return;
                     cp = body.gameObject.AddComponent<CarParts>();
                     if (!cp.Init(body, def)) { Kill(cp); return; }
                     if (Application.isPlaying && Time.time - CrashShape.LastBlow < 1.5f)
@@ -73,12 +84,12 @@ namespace PSXRacing
                         // (in a crash one thing per frame: the panels are made now, let go in the next frame, and the engine
                         // under the hood comes a frame after that; the bent body stays on the car till all of it is there)
                         foreach (var p in cp.parts) { if (p.r != null) p.r.enabled = false; if (p.cover != null) p.cover.enabled = false; }
-                        cp.later = true; cp.laterHang = hang; cp.laterOff = off; cp.laterB = fromB;
+                        cp.later = true; cp.laterFate = fate;
                         return;
                     }
                 }
                 cp.later = false;
-                cp.Loosen(hang, off, fromB);
+                cp.Loosen(fate);
                 cp.Dress();
             }
             finally { striking = false; }
@@ -92,7 +103,7 @@ namespace PSXRacing
             return m.magnitude;
         }
 
-        static void Fates(CarModelDef.OpeningPart[] list, DentField[] f, Matrix4x4 toBox, ref int hang, ref int off, ref int fromB)
+        static void Fates(CarModelDef.OpeningPart[] list, DentField[] f, Matrix4x4 toBox, ref Fate fate)
         {
             if (list == null) return;
             foreach (var op in list)
@@ -116,8 +127,26 @@ namespace PSXRacing
                     a = Mathf.Max(a, Moved(f, toBox, op.mountA) * 1.5f);
                     c = Mathf.Max(c, Moved(f, toBox, op.mountB) * 1.5f);
                     Told?.Add($"{op.name}: its ends moved {a:0.000} and {c:0.000} m");
-                    if (Mathf.Min(a, c) > MountsOut || Mathf.Max(a, c) > EndOut) off |= bit;
-                    else if (Mathf.Max(a, c) > MountLets) { hang |= bit; if (a > c) fromB |= bit; }
+                    float most = Mathf.Max(a, c);
+                    if ((bit & (FenderL | FenderR)) != 0)
+                    {
+                        int hard = 0;
+                        for (int i = 0; i < f.Length && most > FenderOut * Again; i++)
+                        {
+                            one[0] = f[i];
+                            if (Mathf.Max(Moved(one, toBox, op.mountA + skin), Moved(one, toBox, op.mountB + skin)) > HardOnce) hard++;
+                        }
+                        if (most > FenderOut * (hard > 1 ? Again : 1f)) fate.off |= bit;
+                        continue;
+                    }
+                    if (Mathf.Min(a, c) > MountsOut || most > EndOut) fate.off |= bit;
+                    else if (most > ClipsLet)
+                    {
+                        if (most > MountLets) fate.hang |= bit;
+                        float k = Mathf.Clamp01((most - ClipsLet) / 0.09f);
+                        if (bit == BumperF) fate.knockF = k; else fate.knockR = k;
+                        if (a > c) fate.fromB |= bit;
+                    }
                 }
                 else
                 {
@@ -129,14 +158,17 @@ namespace PSXRacing
                     float half = 0.8f * (Mathf.Abs(ax.x) * b.extents.x + Mathf.Abs(ax.y) * b.extents.y + Mathf.Abs(ax.z) * b.extents.z);
                     for (int s = -1; s <= 1; s++) hinge = Mathf.Max(hinge, Moved(f, toBox, line + ax * (half * s)));
                     bool door = IsDoorBit(bit);
-                    if (hinge > (door ? DoorOff : LidOff)) off |= bit;
-                    else if (Mathf.Max(latch, hinge) > (door ? DoorPops : LidPops)) hang |= bit;
+                    if (hinge > (door ? DoorOff : LidOff)) fate.off |= bit;
+                    else if (Mathf.Max(latch, hinge) > (door ? DoorPops : LidPops)) fate.hang |= bit;
+                    // (a light one leaves the hood's edge a finger up, a hard one leaves it standing)
+                    if (bit == Hood) { fate.lid = Mathf.Lerp(LidLeast, LidMost, Mathf.InverseLerp(0.20f, 0.36f, latch)); Told?.Add($"Hood: its latch moved {latch:0.000}, its hinges {hinge:0.000} m"); }
                 }
             }
         }
 
         bool later, bayLater;
-        int laterHang, laterOff, laterB;
+        Fate laterFate;
+        static readonly DentField[] one = new DentField[1];
 
         /// <summary>What a crash left for this frame.</summary>
         void Later()
@@ -145,7 +177,7 @@ namespace PSXRacing
             {
                 later = false;
                 CrashCost.In("panels let go");
-                Loosen(laterHang, laterOff, laterB);
+                Loosen(laterFate);
                 CrashCost.Out();
             }
             else if (bayLater)
@@ -157,9 +189,14 @@ namespace PSXRacing
             }
         }
 
-        void Loosen(int hang, int off, int fromB)
+        /// <summary>For the bench that only sets panels loose.</summary>
+        void Loosen(int hang, int off, int fromB) => Loosen(new Fate { hang = hang, off = off, fromB = fromB, lid = LidMost });
+
+        void Loosen(Fate fate)
         {
-            if (hang == hanging && off == gone) return;
+            int hang = fate.hang, off = fate.off, fromB = fate.fromB;
+            if (hang == hanging && off == gone && fate.knockF == knockF && fate.knockR == knockR && fate.lid == lid) return;
+            knockF = fate.knockF; knockR = fate.knockR; lid = fate.lid;
             bool seen = Application.isPlaying && Mathf.Abs(Time.time - CrashShape.LastBlow) < 1.5f;
             int was = gone;
             hanging = hang; gone = off;
@@ -168,7 +205,8 @@ namespace PSXRacing
             {
                 var h = (off & p.bit) != 0 ? Hold.Gone : (hang & p.bit) != 0 ? Hold.Hanging : Hold.Tight;
                 bool b = (fromB & p.bit) != 0;
-                if (p.hold == h && p.fromB == b) continue;
+                p.knock = p.bit == BumperF ? knockF : p.bit == BumperR ? knockR : 0f;
+                if (p.hold == h && p.fromB == b) { if (p.bit == Hood && h == Hold.Hanging) p.swingDeg = Ajar(p.bit); continue; }
                 if (h == Hold.Gone && seen && (was & p.bit) == 0) leaving |= p.bit;
                 p.hold = h;
                 p.fromB = b;
@@ -180,13 +218,18 @@ namespace PSXRacing
             Solve();
         }
 
+        float knockF, knockR, lid = LidMost;
+        /// <summary>How far a hood stands open after a light hit, and after a hard one, degrees.</summary>
+        const float LidLeast = 1.6f, LidMost = 6f;
+
         /// <summary>A sprung panel's angle at rest, degrees.</summary>
-        static float Ajar(int bit) => bit == Hood ? 6f : bit == Trunk ? 13f : 9f;
+        float Ajar(int bit) => bit == Hood ? lid : bit == Trunk ? 13f : 9f;
 
         /// <summary>How a torn-out end hangs: down until it all but scrapes, and out from the car; fitted frame.</summary>
         void HangPose(Part p, Vector3 s)
         {
-            if (!p.Loose || p.hold != Hold.Hanging) return;
+            p.hang = Quaternion.identity;
+            if (!p.Askew) return;
             Vector3 held = p.fromB ? p.src.mountB : p.src.mountA, free = p.fromB ? p.src.mountA : p.src.mountB;
             Vector3 d = Vector3.Scale(s, free - held);
             var b = p.src.mesh.bounds;
@@ -198,7 +241,8 @@ namespace PSXRacing
             Vector3 o = Vector3.Scale(s, b.center - (p.src.mountA + p.src.mountB) * 0.5f);
             o.y = 0f; o -= flat * Vector3.Dot(o, flat);
             Vector3 outward = o.sqrMagnitude > 1e-6f ? Vector3.Cross(flat, o.normalized).normalized : Vector3.up;
-            p.hang = Quaternion.AngleAxis(droop, down) * Quaternion.AngleAxis((p.bit & (FenderL | FenderR)) != 0 ? 10f : 7f, outward);
+            p.hang = p.hold == Hold.Hanging ? Quaternion.AngleAxis(droop, down) * Quaternion.AngleAxis(7f, outward)
+                                            : Quaternion.AngleAxis(0.6f * p.knock, down) * Quaternion.AngleAxis(1.6f * p.knock, outward);
             p.hangAxis = down;
         }
 

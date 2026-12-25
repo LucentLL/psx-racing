@@ -162,11 +162,36 @@ namespace PSXRacing.EditorTools
                 map.pairs = pairs.ToArray();
                 EditorUtility.SetDirty(map);
             }
+            map.alts = Street5Alts(log);
+            EditorUtility.SetDirty(map);
             AssetDatabase.SaveAssets();
             TextureTier.ResetMap();
             log.Insert(0, $"[TexTier] BUILD OK {pairs.Count} pairs, {configured.Count} Enhanced files, {reimported} reimported, {fallback} fallback\n");
             File.WriteAllText(BuildLogFile, log.ToString());
             Debug.Log(log.ToString());
+        }
+
+        // STREET5 (2026-12-25): the buildings' new Enhanced pictures (tools/street5-kit.ps1; gitignored), for the LAB row "bldgmat"
+        const string Street5Dir = Prefix + "TexEnhanced/StoreGen/Street5/";
+        static TextureTierMap.Pair[] Street5Alts(StringBuilder log)
+        {
+            var alts = new List<TextureTierMap.Pair>();
+            foreach (var (file, original) in new[] {
+                ("Core_cityatlas", "Assets/PSXRacing/Art/City/Facade/city_facade_atlas.png"),
+                ("city_house_detail", "Assets/PSXRacing/Art/City/city_house_detail.png"),
+                ("city_house_shingle", "Assets/PSXRacing/Art/City/city_house_shingle.png") })
+            {
+                string path = Street5Dir + file + ".png";
+                var orig = AssetDatabase.LoadAssetAtPath<Texture2D>(original);
+                if (!File.Exists(path) || orig == null) continue;
+                AssetDatabase.ImportAsset(path);
+                var oi = AssetImporter.GetAtPath(original) as TextureImporter; var ei = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (oi == null || ei == null) continue;
+                CopyImport(oi, ei, file == "Core_cityatlas" ? 4096 : 2048, path);
+                alts.Add(new TextureTierMap.Pair { original = orig, enhanced = ResPath(path), id = "street5" });
+                log.AppendLine("STREET5 " + original + " -> " + path);
+            }
+            return alts.ToArray();
         }
 
         /// <summary>Batch: the same frames under CLASSIC and then ENHANCED -
@@ -275,7 +300,7 @@ namespace PSXRacing.EditorTools
             var keys = new List<string>();
             var paths = new List<string>();
             var seen = new HashSet<string>();
-            foreach (var p in map.pairs)
+            foreach (var p in map.alts == null ? map.pairs : System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(map.pairs, map.alts)))
             {
                 if (string.IsNullOrEmpty(p.enhanced) || !seen.Add(p.enhanced)) continue;
                 string path = TextureTier.EditorSrcRoot + p.enhanced + ".png";

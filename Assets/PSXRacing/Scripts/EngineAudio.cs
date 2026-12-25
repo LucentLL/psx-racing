@@ -376,6 +376,11 @@ namespace PSXRacing
             s = null;
         }
 
+        /// <summary>Who keeps a real voice when there are more sounds than voices (72): the music (0), then the player's own
+        /// engine, then all the rest at Unity's 128 by how loud they are, rivals' tires last (200). With seven rivals in the rain
+        /// about ninety sounds ask, and a quiet take of the player's engine could be among those given up.</summary>
+        public static int PriorityOf(bool rival) => rival ? 128 : 16;
+
         AudioSource MakeLoop(VoiceSet s, AudioClip clip, string label)
         {
             if (clip == null) return null;
@@ -386,6 +391,7 @@ namespace PSXRacing
             src.loop = true;
             src.volume = 0f;
             src.playOnAwake = false;
+            src.priority = PriorityOf(spatial);
             if (s.set == Set.Interior)
             {
                 // The cabin is AT the listener: 2D, and created that way, so

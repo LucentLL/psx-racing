@@ -50,6 +50,7 @@ namespace PSXRacing.EditorTools
                 Line($"  {t.id,-22} {Say(old),-34} -> {Say(now)}");
             }
             LaunchDeckStreets(map);
+            LaunchDeckGrids(map);
             (PSXRacing.City.LineModel.PatchLinesOn, PSXRacing.City.LineModel.YellowCurveOn) = lines;
             Check(races > 0 && worse == 0, "no city grid stands worse for the wider rows", wide + " of " + races + " get them");
             System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_launch_city.txt"), log.ToString());
@@ -73,12 +74,16 @@ namespace PSXRacing.EditorTools
                 var path = go.AddComponent<TrackPath>();
                 var own = PSXRacing.City.DeckRun.Find(t.deckWay);
                 if (!PSXRacing.City.DeckRun.BuildPath(map, own, path, out int line, t.deckLeg)) { Check(false, t.id + ": the run can be laid"); Object.DestroyImmediate(go); continue; }
-                Vector2 At(float back, out Vector2 fwd)
+                Vector2 At(float back, out Vector2 fwd)   // so many meters of road behind the line (minus: past it), not of waypoints
                 {
-                    float f = Mathf.Max(0f, line - back / path.spacing); int i = Mathf.Min(Mathf.FloorToInt(f), path.Count - 2);
-                    Vector3 a = path.waypoints[i], b = path.waypoints[i + 1], c = Vector3.Lerp(a, b, f - i);
-                    fwd = new Vector2(b.x - a.x, b.z - a.z).normalized;
-                    return new Vector2(c.x, c.z);
+                    for (int i = back < 0f ? line + 1 : line; ; i += back < 0f ? 1 : -1)
+                    {
+                        Vector2 a = new Vector2(path.waypoints[i - 1].x, path.waypoints[i - 1].z), b = new Vector2(path.waypoints[i].x, path.waypoints[i].z);
+                        float step = Vector2.Distance(a, b);
+                        fwd = (b - a) / step;
+                        if (back < 0f) { if (-back <= step || i >= path.Count - 1) return a - fwd * back; back += step; }
+                        else { if (back <= step || i <= 1) return b - fwd * Mathf.Min(back, step); back -= step; }
+                    }
                 }
                 const float Tail = 32f;
                 var bad = new System.Collections.Generic.List<string>(); var far = new System.Collections.Generic.List<string>();
@@ -122,7 +127,7 @@ namespace PSXRacing.EditorTools
                 PSXRacing.City.CityHouses.DrivewaysNear(map, trims, houses, lo, hi, drives);
                 foreach (var d in drives) Mouth("a driveway", (d.quad[0] + d.quad[1]) * 0.5f, Vector2.Distance(d.quad[0], d.quad[1]) * 0.5f);
                 Line($"  {t.id,-20} {road}, line at waypoint {line}" + (bad.Count == 0 ? "; CLEAR" : "; NOT CLEAR: " + string.Join("; ", bad)) + (far.Count > 0 ? "  (does not count: " + string.Join("; ", far) + ")" : ""));
-                Check((bad.Count == 0) == LaunchRows.HasStreetRoom(t), t.id + (bad.Count == 0 ? ": its street has the room, wide rows" : ": no room, the old start"));
+                Check((bad.Count == 0) == LaunchRows.HasStreetRoom(t), t.id + (bad.Count == 0 ? ": its street has the room, wide rows" : ": no room, the old rows"));
                 if (bad.Count == 0)
                 {
                     // the four places as CityMode.SetupDeckRun lays them, and where the wide rows put them
@@ -141,11 +146,73 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>The deck runs whose grid stays in the old rows, where everybody leaves alike (LaunchGrid.Even): how close the four
+        /// stand and how steep, as CityMode.SetupDeckRun lays them. Then the paper: two cars alike, one behind the other, both flat from GO,
+        /// the one behind with warm tires (they count from 60 feet on, CarController.GridEven). He may not come nearer in the jump, and
+        /// not a car's air over the whole straight. NOT the race itself: a rival in these rows holds back behind the one before him (in PC142
+        /// too), and full gas into him touches after a second (LaunchPlayCheck.Venues, DeckRunTryon, row ON and OFF).</summary>
+        static void LaunchDeckGrids(PSXRacing.City.CityMap map)
+        {
+            Line("the deck runs where everybody leaves alike:");
+            float Gain(float over, bool jump)   // meters the car behind gains until he has done so many
+            {
+                float most = 0f; const float D = 1f / 60f;
+                foreach (float strength in new[] { 0.6f, 1.0f, 1.4f, 2.2f })
+                {
+                    var c = LaunchCar(strength, out var torque, out var grip); c.oldHold = 5200f;
+                    float xa = 0f, va = 0f, aa = 0f, xb = 0f, vb = 0f, ab = 0f;
+                    for (float t = 0f; xb < over && t < 20f; t += D)
+                    {
+                        float warm = jump ? 1.05f : Mathf.Lerp(1f, 1.05f, (xb - LaunchModel.SixtyFeet) / 20f);
+                        float fa = Mathf.Min(grip(aa), torque(LaunchModel.OldRpm(in c, va)) * c.gear * c.eff / c.radius), fb = Mathf.Min(warm * grip(ab), torque(LaunchModel.OldRpm(in c, vb)) * c.gear * c.eff / c.radius);
+                        aa = Mathf.Lerp(aa, fa / 1400f, 0.25f); va += fa / 1400f * D; xa += va * D;
+                        ab = Mathf.Lerp(ab, fb / 1400f, 0.25f); vb += fb / 1400f * D; xb += vb * D;
+                    }
+                    most = Mathf.Max(most, xb - xa);
+                }
+                return most;
+            }
+            float sixty = Gain(LaunchModel.SixtyFeet, false), straight = Gain(PSXRacing.City.DeckRun.LeadInM, false), otherwise = Gain(PSXRacing.City.DeckRun.LeadInM, true);
+            int runs = 0; float leastAir = 99f, steepest = 0f;
+            foreach (var deck in PSXRacing.City.CityDecks.All) PSXRacing.City.CityDecks.Solve(map, deck);
+            foreach (var t in TrackCatalog.All)
+            {
+                if (!t.IsDeckRun || !LaunchRows.OldRows(t)) continue;
+                runs++;
+                var go = new GameObject("~deckGrid"); var path = go.AddComponent<TrackPath>(); var own = PSXRacing.City.DeckRun.Find(t.deckWay);
+                var grid = new System.Collections.Generic.List<(Vector3 pos, Vector3 fwd)>(); float slope = 0f, wall = 99f;
+                bool laid = PSXRacing.City.DeckRun.BuildPath(map, own, path, out int line, t.deckLeg);
+                for (int slot = 0; laid && slot < RaceField.DragAndDeckCars; slot++)
+                {
+                    if (t.deckLeg == PSXRacing.City.DeckRun.Down)
+                    {
+                        PSXRacing.City.DeckRun.RoofGrid(own, slot, out var p, out var r, out float back);
+                        grid.Add((p, r * Vector3.forward)); wall = Mathf.Min(wall, back);
+                        slope = Mathf.Max(slope, Mathf.Asin(Mathf.Clamp(Mathf.Abs((r * Vector3.forward).y), 0f, 1f)) * Mathf.Rad2Deg);
+                    }
+                    else
+                    {
+                        float f = Mathf.Clamp(line - (9f + slot * 6.5f) / path.spacing, 0f, path.Count - 1.001f); int i = Mathf.FloorToInt(f);
+                        Vector3 way = path.GetTangent(i); slope = Mathf.Max(slope, Mathf.Asin(Mathf.Clamp(Mathf.Abs(way.normalized.y), 0f, 1f)) * Mathf.Rad2Deg);
+                        way.y = 0f; grid.Add((Vector3.Lerp(path.GetPoint(i), path.GetPoint(i + 1), f - i), way.normalized));
+                    }
+                }
+                Object.DestroyImmediate(go);
+                if (!laid) { Check(false, t.id + ": the run can be laid"); continue; }
+                bool wide = LaunchRows.Room(grid, out float least); float air = least - 4.6f;
+                leastAir = Mathf.Min(leastAir, air); steepest = Mathf.Max(steepest, slope);
+                Line($"  {t.id,-20} {grid.Count} cars, {least:0.00} m to the car ahead ({air:0.00} m of air behind a 4.6 m car), the road {slope:0.0} degrees" + (wall < 99f ? $", the wall {wall:0.0} m behind the last" : ""));
+                Check(!wide && air - straight > 0.4f, t.id + ": two cars alike, both flat from GO, keep apart", (air - straight).ToString("0.00") + " m left at the driveway");
+            }
+            Check(runs == 13 && sixty < 0.01f, "thirteen runs; nobody gains in the first 60 feet, whatever he did before GO", runs + " runs, " + sixty.ToString("0.000") + " m; to the driveway " + straight.ToString("0.00") +
+                  " m (warm tires counting from GO: " + otherwise.ToString("0.00") + "); the least air " + leastAir.ToString("0.00") + " m, the steepest " + steepest.ToString("0.0") + " degrees");
+        }
+
         /// <summary>In the full suite, on the map it has loaded.</summary>
         static void TestLaunchDeckStreets()
         {
             var map = PSXRacing.City.CityMap.Get();
-            if (map != null) LaunchDeckStreets(map);
+            if (map != null) { LaunchDeckStreets(map); LaunchDeckGrids(map); }
         }
 
         internal static void RunLaunchTests()
@@ -212,6 +279,17 @@ namespace PSXRacing.EditorTools
                 Check(best < idle - 0.12f && best < low - 0.03f && best <= high + 0.001f && at > c.idle + 0.15f * (c.redline - c.idle),
                       "drive " + strength.ToString("0.0") + " x grip: there are revs that leave quicker than idle, low and the limiter",
                       best.ToString("0.00") + " s at " + at.ToString("0") + "; idle " + idle.ToString("0.00") + ", low " + low.ToString("0.00") + ", limiter " + high.ToString("0.00"));
+                // the driving model's own start (PC141's), on the same paper
+                var c2 = c; c2.oldHold = 5200f;
+                float told = 0f, x = 0f, v = 0f, a = 0f; const float D = 1f / 60f;
+                while (x < LaunchModel.SixtyFeet && told < 9f)
+                {
+                    float f = Mathf.Min(grip(a), torque(LaunchModel.OldRpm(in c2, v)) * c2.gear * c2.eff / c2.radius);
+                    a = Mathf.Lerp(a, f / 1400f, 0.25f); v += f / 1400f * D; x += v * D; told += D;
+                }
+                float flat = LaunchModel.Estimate(in c2, torque, grip, 1400f, c.limit - 60f, 1f), right = LaunchModel.Estimate(in c2, torque, grip, 1400f, at, 1f);
+                Check(flat <= told + 0.02f && right < told - 0.02f && right <= flat + 0.001f, "the pedal held flat from before GO leaves no slower than in PC141, the right revs quicker",
+                      "PC141 " + told.ToString("0.00") + ", flat " + flat.ToString("0.00") + ", right " + right.ToString("0.00"));
                 Check(idle < best + 1.2f && high < best + 0.6f, "and no start is a disaster", (idle - best).ToString("0.00") + " / " + (high - best).ToString("0.00"));
             }
             Check(LaunchModel.Grip(0f, 5f) == 0f && LaunchModel.Grip(LaunchModel.PeakSlip, 0f) > LaunchModel.Grip(6f, 0f), "a tire holds most at a little slip, less when it spins");
@@ -266,26 +344,65 @@ namespace PSXRacing.EditorTools
                 for (int hands = 0; hands < 5; hands++)
                 {
                     var lines = LaunchGrid.Words(5, layout, hands).Split('\n');
-                    said &= lines.Length == 3 && lines[1].Contains("BURNOUT") == (layout != 2) && lines[2].EndsWith(": READY");
+                    said &= lines.Length == (layout == 2 ? 3 : 4) && lines[1].Contains("GREEN") && lines[2].Contains("BURNOUT") == (layout != 2) &&
+                            lines[lines.Length - 1].EndsWith(": START THE COUNTDOWN");
                     foreach (var l in lines) most = Mathf.Max(most, l.Length);
                 }
-            Check(said && most <= 44, "everybody is told his own pedals and his own READY, on lines that fit", most + " letters at most");
+            for (int layout = 0; layout < 3; layout++)
+                for (int hands = 0; hands < 5; hands++)
+                {
+                    string even = LaunchGrid.Words(5, layout, hands, true);
+                    said &= !even.Contains("GREEN") && !even.Contains("BEST") && even.Contains(": REV THE ENGINE\n") && even.Split('\n').Length == LaunchGrid.Words(5, layout, hands).Split('\n').Length;
+                }
+            Check(said && most <= 44, "everybody is told his own pedals, what they are good for and his own way on, on lines that fit", most + " letters at most");
         }
 
         static void TestLaunchRows()
         {
             Line("the grid, the room between the rows:");
-            int last = RaceField.Row(RaceField.MaxCars - 1);
-            float back = LaunchRows.FrontM + last * LaunchRows.RowM, old = back + LaunchRows.Shift(last);
-            Check(Mathf.Abs(old - 28.5f) < 0.01f && Mathf.Abs(LaunchRows.Shift(0) - 5f) < 0.01f, "the shifts start from the grid as laid", old.ToString("0.0") + " m");
             Check(LaunchRows.RowM - 4.55f > 3.9f && LaunchRows.FrontM > 2.9f, "four meters of air, and every nose behind the line");
-            Check(back + 3f < 33.3f, "eight cars still fit the shortest road behind a start line", (back + 3f).ToString("0.0") + " of 33.3 m");
+            // roads as they are built: waypoints 4 m apart by name, closer on a bend, and an end not far behind the line
+            Try("a straight road", 8, 4f, 0f, 30, LaunchRows.RowM);
+            Try("waypoints of 3.7 m", 8, 3.7f, 0f, 30, LaunchRows.RowM);
+            Try("a bend of 66 degrees in 44 m", 8, 3.75f, 6f, 30, LaunchRows.RowM);
+            Try("the same to the left", 8, 3.75f, -6f, 30, LaunchRows.RowM);
+            Try("seven cars on it", 7, 3.75f, -6f, 30, LaunchRows.RowM);
+            Try("32 m behind the line", 8, 4f, 0f, 8, 8.1f);
+            Try("31 m, uneven", 8, 3.88f, 0f, 8, 8.1f);
+            Try("27 m: nobody is moved", 8, 3.4f, 0f, 8, 0f);
+
+            // rows: what the closest pair has at least (0: no room, the grid stays as laid)
+            void Try(string what, int cars, float step, float bend, int line, float rows)
+            {
+                var go = new GameObject("RowsProbe");
+                try
+                {
+                    var path = go.AddComponent<TrackPath>();
+                    var pts = new Vector3[60];
+                    for (int i = 1; i < pts.Length; i++) pts[i] = pts[i - 1] + Quaternion.Euler(0f, bend * i, 0f) * Vector3.forward * step;
+                    path.waypoints = pts; path.spacing = 4f; path.pointToPoint = true; path.roadWidth = 6.1f;
+                    var laid = new System.Collections.Generic.List<Vector3>();
+                    for (int slot = 0; slot < cars; slot++)   // the builder's own sums
+                    {
+                        float at = line - (9f + RaceField.Row(slot) * 6.5f) / path.spacing; int i0 = Mathf.FloorToInt(at);
+                        laid.Add(Vector3.Lerp(pts[i0], pts[i0 + 1], at - i0) + path.GetRotation(i0) * Vector3.right * (RaceField.Side(slot) * 1.525f) + Vector3.up * 0.35f);
+                    }
+                    var poses = LaunchRows.Poses(path, laid, false, out string why);
+                    if (poses == null) { Check(rows == 0f, "wide rows, " + what, why); return; }
+                    bool room = LaunchRows.Room(poses.ConvertAll(p => (p.pos, p.rot * Vector3.forward)), out float least), on = true;
+                    foreach (var p in poses) on &= OnRoad(path, p.pos);
+                    float nose = Vector3.Dot(pts[line] - 0.5f * (poses[0].pos + poses[1].pos), path.GetTangent(line)), tail = Vector3.Dot(poses[cars - 1].pos - pts[0], path.GetTangent(0));
+                    Check(rows > 0f && room && on && least > rows - 0.02f && least < rows + 0.6f && nose > 2.9f && nose < 4.3f && tail > 2.7f, "wide rows, " + what,
+                          least.ToString("0.00") + " m, the front row " + nose.ToString("0.0") + " m behind the line, the last " + tail.ToString("0.0") + " m from the road's end");
+                }
+                finally { Object.DestroyImmediate(go); }
+            }
         }
 
         static void TestLaunchVenues()
         {
             Line("the grid, where the pedals are live:");
-            int roofs = 0, roofsLive = 0, streets = 0, streetsLive = 0, others = 0, othersDead = 0, off = 0;
+            int roofs = 0, roofsOld = 0, streets = 0, streetsOld = 0, others = 0, othersOld = 0, dead = 0, off = 0;
             RaceHandoff.ClearAll();
             try
             {
@@ -293,16 +410,19 @@ namespace PSXRacing.EditorTools
                 {
                     LaunchGrid.ForTools = true;
                     bool live = LaunchGrid.LiveStart(t, false);
-                    if (t.IsDeckRun && t.deckLeg == PSXRacing.City.DeckRun.Down) { roofs++; if (live) roofsLive++; }
-                    else if (t.IsDeckRun && !LaunchRows.HasStreetRoom(t)) { streets++; if (live) streetsLive++; }
-                    else { others++; if (!live) othersDead++; }
+                    if (!live) dead++;
+                    int stays = LaunchRows.OldRows(t) ? 1 : 0;
+                    if (t.IsDeckRun && t.deckLeg == PSXRacing.City.DeckRun.Down) { roofs++; roofsOld += stays; }
+                    else if (t.IsDeckRun && !LaunchRows.HasStreetRoom(t)) { streets++; streetsOld += stays; }
+                    else { others++; othersOld += stays; }
                     LaunchGrid.ForTools = false;
                     if (LaunchGrid.LiveStart(t, false)) off++;
                 }
                 LaunchGrid.ForTools = true;
-                Check(roofs > 0 && roofsLive == 0, "a deck's roof keeps the old start: pedals dead until GO, no words, no mark", roofs + " roof starts");
-                Check(streets > 0 && streetsLive == 0, "so does a deck run whose street has no room for wide rows", streets + " runs");
-                Check(others > 0 && othersDead == 0, "every other standing start has them live", others + " venues");
+                Check(dead == 0, "no race greets anybody with dead pedals", (roofs + streets + others) + " venues");
+                Check(roofs > 0 && roofsOld == roofs, "on a deck's roof everybody leaves alike", roofs + " roof starts");
+                Check(streets > 0 && streetsOld == streets, "so they do on a deck's street without the room for wide rows", streets + " runs");
+                Check(others > 0 && othersOld == 0, "everywhere else the right revs win the start", others + " venues");
                 Check(!LaunchGrid.LiveStart(TrackCatalog.At(TrackCatalog.CheckVenue), true), "a rolling start does not");
                 Check(off == 0, "and with the row OFF nowhere");
             }
@@ -316,27 +436,32 @@ namespace PSXRacing.EditorTools
             }
             bool wide = Has(8, LaunchRows.RowM, false, out float w) && Has(4, LaunchRows.RowM, true, out _), abreast = Has(2, 6.5f, false, out _) && Has(1, 6.5f, true, out _);
             bool old = Has(8, 6.5f, false, out float o) || Has(3, 6.5f, false, out _) || Has(4, 6.5f, true, out _) || Has(4, 5.6f, false, out _);
-            Check(wide && abreast && !old, "and never where a car stands closer behind another than a wide row", w.ToString("0.0") + " m is room, " + o.ToString("0.0") + " m is not");
+            Check(wide && abreast && !old, "and nowhere do they win where a car stands closer behind another than a wide row", w.ToString("0.0") + " m is room, " + o.ToString("0.0") + " m is not");
         }
 
-        /// <summary>TestGridStaging, one built scene: the wider rows stand on its road, behind its line, and the road is there.</summary>
-        static void TestLaunchRowsIn(TrackPath path, RaceHandoffApplier applier, string id)
+        /// <summary>TestGridStaging, one built scene, the last thing done with it: the grid as THIS venue lays it (turned round, or behind a
+        /// section's own line), spread into the wider rows, has live pedals - by the game's own measure - and stands on the road.</summary>
+        static void TestLaunchRowsIn(TrackPath path, RaceHandoffApplier applier, TrackCatalog.TrackDef def)
         {
             if (path.drag) return;
+            if (def.TurnedRound) applier.ApplyReversal(path, def);
+            if (def.IsSprintVariant) applier.ApplySprint(path, def);
             var laid = new System.Collections.Generic.List<Vector3>();
             foreach (var ai in applier.aiCars) if (ai != null) laid.Add(ai.transform.position);
             laid.Add(applier.playerCar.transform.position);
             var poses = LaunchRows.Poses(path, laid, false, out string why);
-            if (poses == null) { Check(false, id + ": the wider rows of a live grid find room", why); return; }
-            bool on = true, facing = true; float air = 99f, step = 0f;
+            if (poses == null) { Check(false, def.id + ": the wider rows of a live grid find room", why); return; }
+            bool room = LaunchRows.Room(poses.ConvertAll(p => (p.pos, p.rot * Vector3.forward)), out float least);
+            bool on = true, facing = true; float step = 0f, moved = 0f;
             for (int i = 0; i < poses.Count; i++)
             {
                 on &= OnRoad(path, poses[i].pos);
                 facing &= Vector3.Dot(poses[i].rot * Vector3.forward, path.GetTangent(path.NearestIndex(poses[i].pos))) > 0.95f;
-                if (i > 1) air = Mathf.Min(air, Vector3.Distance(poses[i].pos, poses[i - 2].pos));
                 step = Mathf.Max(step, Mathf.Abs(poses[i].pos.y - laid[i].y));
+                moved = Mathf.Max(moved, Vector3.Distance(poses[i].pos, laid[i]));
             }
-            Check(on && facing && air > 8f && step < 1f, id + ": the wider rows stand on the road", "rows " + air.ToString("0.0") + " m, up or down " + step.ToString("0.00") + " m");
+            Check(room && on && facing && step < 1f && moved < 7f, def.id + ": the wider rows stand on the road, and the pedals are live", poses.Count + " cars, " + least.ToString("0.00") +
+                  " m to the car ahead, moved " + moved.ToString("0.0") + " m, up or down " + step.ToString("0.00") + " m" + (room ? "" : ", TOO CLOSE") + (on ? "" : ", OFF THE ROAD") + (facing ? "" : ", CROOKED"));
         }
 
         static void TestLaunchWear()

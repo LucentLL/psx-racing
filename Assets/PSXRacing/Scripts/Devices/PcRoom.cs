@@ -9,7 +9,7 @@ using PSXRacing.LifeSim;
 namespace PSXRacing.Devices
 {
     /// <summary>
-    /// THE DESK AROUND THE HOME COMPUTER (LAB "pcroom", default OFF until the owner has seen it; desktop2-1224). In his slides 1
+    /// THE DESK AROUND THE HOME COMPUTER (LAB "pcroom", ON from PC143; desktop2-1224). In his slides 1
     /// and 2 of 2026-12-24 the monitor stands in a room, with notes stuck to it; ours stood in the dark. Here: a paneled
     /// wall with a poster, two small speakers, a city directory, camcorder tapes, and
     ///  - NOTES STUCK TO THE MONITOR, which are the player's own: the bills' day, the next race in the diary, what is known to
@@ -21,7 +21,7 @@ namespace PSXRacing.Devices
     public sealed class PcRoom
     {
         /// <summary>LAB row "pcroom" (live).</summary>
-        public static bool On = Environment.GetEnvironmentVariable("PSX_PCROOM") == "1";
+        public static bool On = Environment.GetEnvironmentVariable("PSX_PCROOM") != "0";
 
         /// <summary>Metres of room kept round the glass: the note's width beside it on a window of 1080 lines and more, less on a lower one.</summary>
         public static float MarginFor(int windowRows) => Mathf.Lerp(0.007f, 0.022f, Mathf.InverseLerp(700f, 1080f, windowRows));
@@ -32,7 +32,7 @@ namespace PSXRacing.Devices
         readonly List<GameObject> papers = new List<GameObject>();
         readonly Material lit;
         Material paper;
-        readonly GameObject poster;
+        readonly GameObject poster, posterTall;
         /// <summary>Half the width the window shows at the monitor's front and at the wall (Fit).</summary>
         float seenFront = 0.30f, seenWall = 0.70f;
 
@@ -55,8 +55,9 @@ namespace PSXRacing.Devices
             Quad(root.transform, "Wall", new Vector3(0f, 0.72f, 0.66f), new Vector2(5.4f, 1.8f), wall, new Rect(0f, 0f, 4.5f, 1.5f));
             var top = Quad(root.transform, "Desk", new Vector3(0f, 0f, -0.10f), new Vector2(5.4f, 1.52f), wood, new Rect(0f, 0f, 5.4f, 3f));
             top.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            poster = Quad(root.transform, "Poster", new Vector3(-PosterX, PosterY, 0.654f), new Vector2(PosterW, PosterW * 900f / 640f), print, new Rect(0f, 0f, 1f, 1f));
-            poster.transform.localRotation = Quaternion.Euler(0f, 0f, 0.7f);
+            poster = Quad(root.transform, "Poster", new Vector3(-PosterX, PosterTop, WallZ), new Vector2(WideW, WideH), print, new Rect(0f, 0f, 1f, 1f));
+            posterTall = Quad(root.transform, "PosterTall", new Vector3(-PosterX, PosterTop, WallZ), new Vector2(TallW, TallH), Mat("poster_tall", 0.30f), new Rect(0f, 0f, 1f, 1f));
+            poster.transform.localRotation = posterTall.transform.localRotation = Quaternion.Euler(0f, 0f, 0.7f);
 
             Rect beige = Px(3, 300, 7, 300), dark = Px(985, 880, 30, 130), pages = Px(514, 714, 500, 140), spine = Px(514, 522, 506, 176), front = Px(0, 0, 511, 1023);
             Box("Directory", new Vector3(-0.322f, 0.0275f, 0.205f), new Vector3(0.225f, 0.055f, 0.275f), 5f, things, spine, pages, Px(514, 526, 500, 14));
@@ -77,11 +78,15 @@ namespace PSXRacing.Devices
             Mark(root);
         }
 
-        /// <summary>The monitor's side hides the wall up to here; the poster's width, height on the wall and place on a wide window.</summary>
-        const float WallFrom = 0.398f, PosterW = 0.26f, PosterY = 0.340f, PosterX = 0.556f;
+        /// <summary>The monitor's side hides the wall up to here (at 0.40 m); the poster in its two shapes, its upper edge and its place on a wide window.</summary>
+        const float WallFrom = 0.398f, WallZ = 0.654f, WideW = 0.26f, WideH = 0.3656f, TallW = 0.1378f, TallH = 0.310f, PosterTop = 0.523f, PosterX = 0.556f;
+        /// <summary>The height of the first note on the monitor's left side: clear of the poster's title and of its car (Fit).</summary>
+        float leftNote = LeftNote;
+        const float LeftNote = 0.448f;
 
-        /// <summary>What hangs beside the monitor hangs where this window shows it: no calendar, note or line of the poster is
-        /// cut by the window's edge. The poster's left edge stays in the window, the monitor may stand before the rest of it.</summary>
+        /// <summary>What hangs beside the monitor hangs where this window shows it: no calendar, note or poster is cut by the
+        /// window's edge or the monitor's. The wide poster where all of it is seen, else the tall one, smaller on a squarer
+        /// window, else none.</summary>
         public void Fit(Vector3 eye, Quaternion look, float tanH)
         {
             // (the pose is the world's, the room stands inside the stage)
@@ -89,12 +94,41 @@ namespace PSXRacing.Devices
             var fwd = root.transform.InverseTransformDirection(look * Vector3.forward);
             seenFront = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.42f, BezelZ(0.42f)) - eye);
             seenWall = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.40f, 0.652f) - eye);
-            // (its words end at 0.55 of its width: a squarer window has a smaller poster rather than half a title)
-            float size = Mathf.Clamp01((seenWall - 0.012f - WallFrom) / (PosterW * 0.565f));
-            float x = Mathf.Min(PosterX, seenWall - 0.012f - PosterW * size * 0.5f);
-            poster.SetActive(size >= 0.5f);
-            poster.transform.localScale = Vector3.one * Mathf.Max(0.5f, size);
-            poster.transform.localPosition = new Vector3(-x, PosterY, 0.654f);
+            // The camera looks down as much as the monitor leans back: its side stands upright in the picture and hides the wall
+            // up to one angle, while an upright line on the wall leans inward as it goes down. So a poster is held by its upper
+            // left corner (the window's edge) and by its lower right one (the monitor's).
+            var from = eye;
+            float Deep(float y) => Vector3.Dot(fwd, new Vector3(0f, y, WallZ) - from);
+            float hidden = WallFrom / Deep(0.40f);
+            float Hang(GameObject p, float w, float h, float least)
+            {
+                for (float s = 1f; s >= least; s -= 0.01f)
+                {
+                    // (a small one hangs lower: the corner button is over it)
+                    float top = PosterTop - 0.04f * (1f - s), left = tanH * Deep(top) - 0.006f, right = hidden * Deep(top - h * s) + 0.005f;
+                    if (left - right < w * s) continue;
+                    p.transform.localScale = Vector3.one * s;
+                    p.transform.localPosition = new Vector3(-Mathf.Min(PosterX, left - w * s * 0.5f), top - h * s * 0.5f, WallZ);
+                    p.SetActive(true);
+                    return s;
+                }
+                p.SetActive(false);
+                return 0f;
+            }
+            leftNote = LeftNote;
+            if (Hang(poster, WideW, WideH, 0.95f) > 0f) posterTall.SetActive(false);
+            else
+            {
+                float s = Hang(posterTall, TallW, TallH, 0.5f);
+                if (s > 0f)
+                {
+                    // The note is stuck on the monitor, in front of the poster: its middle between the title and the car, and
+                    // under the whole poster where that is too small to leave it room.
+                    bool under = s < 0.75f;
+                    float at = PosterTop - 0.04f * (1f - s) - TallH * s * (under ? 1f : 0.53f);
+                    leftNote = from.y - (from.y - at) * (BezelZ(LeftNote) - from.z) / (WallZ - from.z) - (under ? 0.029f : 0f);
+                }
+            }
             Write();
         }
 
@@ -144,6 +178,16 @@ namespace PSXRacing.Devices
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = m;
+            // Its picture a second time, in a block of its own. The materials are one shader and one copy of the monitor's; drawn
+            // as one batch, the first frame of a run gave every one of them the picture set last (the wall and the speakers wore
+            // the poster, 12-25). A piece with a block is drawn by itself, with what the block says.
+            var its = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : null;
+            if (its != null)
+            {
+                var own = new MaterialPropertyBlock();
+                own.SetTexture("_BaseMap", its); own.SetTexture("_MainTex", its);
+                r.SetPropertyBlock(own);
+            }
             r.shadowCastingMode = ShadowCastingMode.On;
             r.receiveShadows = true;
             return go;
@@ -201,14 +245,14 @@ namespace PSXRacing.Devices
         public void Write()
         {
             var s = LifeSimManager.Loaded;
-            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Notes(s)) + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000");
+            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Notes(s)) + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");
             if (now == written && papers.Count > 0) return;
             written = now;
             foreach (var p in papers) Kill(p);
             papers.Clear();
             if (s == null) return;
             var notes = Notes(s);
-            (float x, float y, float roll)[] spots = { (0.1985f, 0.487f, -3.5f), (-0.1995f, 0.448f, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
+            (float x, float y, float roll)[] spots = { (0.1985f, 0.487f, -3.5f), (-0.1995f, leftNote, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
             var inks = new[] { new Color(0.96f, 0.86f, 0.36f), new Color(0.97f, 0.62f, 0.66f), new Color(0.64f, 0.86f, 0.58f), new Color(0.96f, 0.86f, 0.36f) };
             for (int i = 0; i < notes.Count && i < spots.Length; i++) Note(notes[i], spots[i].x, spots[i].y, spots[i].roll, inks[i]);
             // The calendar: beside the notes where there is wall enough, between them and smaller on 16:9, not at all on 4:3.

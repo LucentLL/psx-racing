@@ -1107,11 +1107,12 @@ namespace PSXRacing
             Body.centerOfMass = CenterOfMassLocal;
             // At 80 m/s the car covers 1.6 m per 50 Hz tick and the barriers are
             // 0.35 m thick, so discrete detection can step straight through one.
-            // Only raise the mode — the builder sets ContinuousDynamic on the
-            // player (car-vs-car sweeps too) and the cheaper ContinuousSpeculative
-            // on the AI, and Awake must not stomp that choice.
+            // The builder sets ContinuousDynamic on the player (car-vs-car sweeps
+            // too) and ContinuousSpeculative on the AI; CarController.Sweep says
+            // why the AI do not keep it.
             if (Body.collisionDetectionMode == CollisionDetectionMode.Discrete)
                 Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            SweepFromStart();
 
             // Interpolation, unlike the mode above, is NOT a per-car choice:
             // every car is drawn, and a body left at None repeats its last pose
@@ -1145,10 +1146,6 @@ namespace PSXRacing
             // resizes this box per model at runtime.
             ghostBox = GetComponent<BoxCollider>();
         }
-
-        /// <summary>How a traffic car's body is swept (City/CityTraffic.cs reads it). Today's mode; physics-1225 replaces this line. It
-        /// stands here because every file in Scripts/City counts in the city tiles' number.</summary>
-        public static CollisionDetectionMode TrafficSweep => CollisionDetectionMode.ContinuousSpeculative;
 
         BoxCollider ghostBox;
 
@@ -2451,6 +2448,8 @@ namespace PSXRacing
             // contacts against the pose the solver is about to use and the
             // box's size as CarBody last set it.
             GhostContactFilter.Publish(ghostBox);
+            TellStand();
+            KeepSwept();
             float dt = Time.fixedDeltaTime;
             Vector3 vel = Body.linearVelocity;
             forwardSpeed = Vector3.Dot(vel, transform.forward);
@@ -2510,6 +2509,7 @@ namespace PSXRacing
             UpdateGearbox(dt);
             SuspensionAndLoads(dt);
             TireForces(dt);               // recomputes slip for the force integration
+            if (gridEven) GridEvenShow(dt);   // (the first moments after an even start: CarController.Launch)
             ApplyLateralStabilizer();
             ApplyYawLayer(dt);
             AeroForces();
@@ -3666,6 +3666,7 @@ namespace PSXRacing
             {
                 bumpHitClock[i] += dt;
                 if (!wheelGrounded[i]) bumpInRubber[i] = false;
+                FollowGround(i, dt);
                 float gap = bumpLimit[i] - suspensionCompression[i];
                 bumpOnStop[i] = wheelGrounded[i] && gap <= 0f;
                 if (!wheelGrounded[i] || float.IsPositiveInfinity(gap)) continue;
@@ -3684,6 +3685,7 @@ namespace PSXRacing
                 stopFalling[n] = falling;
                 // Past the stop: walk back out. Short of it: close no faster than the gap allows.
                 stopBias[n] = gap <= 0f ? Mathf.Min(-gap * BumpBiasRate, BumpBiasMax) : -gap / dt;
+                if (NoLaunchOn) stopBias[n] = FaceBias(i, stopBias[n], falling, v + Vector3.Cross(w, arm), nrm);
                 n++;
             }
             if (n == 0) return;
@@ -4765,6 +4767,7 @@ namespace PSXRacing
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
             TeleportCount++;
+            ForgetGround(rotation);
 #if UNITY_EDITOR
             Teleported?.Invoke(this, transform.position, position);
 #endif

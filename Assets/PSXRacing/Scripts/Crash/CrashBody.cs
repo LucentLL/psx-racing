@@ -87,7 +87,7 @@ namespace PSXRacing
                                  CarModelDef def = null, bool part = false)
         {
             CrashCost.In("dents given");
-            try { return Give(f, meshToBox, dents, mine, now, def, part); }
+            try { return Give(f, meshToBox, SidesBend ? dents : NoSides(dents), mine, now, def, part); }
             finally { CrashCost.Out(); }
         }
 
@@ -98,15 +98,47 @@ namespace PSXRacing
         public static void Warm(CarModelDef def)
         {
             if (!CrashShape.On || def == null || def.bodyMesh == null || !Application.isPlaying) return;
+            if (CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), false, null, def) == null) return;
+            CrashWarm.Rehearse(def);
             CrashWarm.Once();
-            if (CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), false) == null) return;
-            void Body(Mesh m, Mesh whole) { if (m != null) CrashSource.Of(m, CarCovers.For(def, m), false, whole); }
+            void Body(Mesh m, Mesh whole) { if (m != null) CrashSource.Of(m, CarCovers.For(def, m), false, whole, def); }
             Body(def.lampsUpMesh, null);
             var pd = CarParts.On ? CarParts.PartsDef(def) : null;
             if (pd == null || CarPartsStandIn.IsStandIn(pd)) return;
             Body(pd.bodyOpenMesh, def.bodyMesh); Body(pd.bodyOpenUpMesh, def.bodyMesh);
-            if (pd.openingParts != null) foreach (var p in pd.openingParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh);
-            if (pd.looseParts != null) foreach (var p in pd.looseParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh);
+            CrashWarm.Panels(def);
+            if (pd.openingParts != null) foreach (var p in pd.openingParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh, def);
+            if (pd.looseParts != null) foreach (var p in pd.looseParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh, def);
+        }
+
+        /// <summary>For CrashWarm: a shape at once, a deeper one by the way it goes in a drive, and straight again.</summary>
+        internal static void Rehearse(MeshFilter f, List<Dent> dents)
+        {
+            Apply(f, Matrix4x4.identity, dents, false, true);
+            var d = dents[0]; d.depth += 0.05f; dents[0] = d;
+            Apply(f, Matrix4x4.identity, dents);
+            var c = f.GetComponent<CrashBody>();
+            if (c == null) return;
+            for (int i = 0; i < 6 && c.enabled; i++) { c.Update(); c.Await(); }
+            MoveAt(f, dents[0].p); On(f, out _, out _); Ready(f); VersionOf(f);
+            // (indices of either width: the box has the short ones, a car the long ones)
+            var m = new Mesh();
+            m.SetVertexBufferParams(3, layout);
+            m.SetIndexBufferParams(3, IndexFormat.UInt32);
+            m.SetIndexBufferData(new[] { 0, 1, 2 }, 0, 0, 3, Quiet);
+            DestroyImmediate(m);
+        }
+
+        /// <summary>false: a car with nothing but blows into its doors and side panels keeps the dents of the old way. The paint draws
+        /// those for the whole car or, on a bent body, not at all (PSXCarDamage.cginc): one that is also bent at an end, scraped or
+        /// squeezed bends at the door too, or that hit would show as nothing. The one line to change once a dark door looks right.</summary>
+        public static bool SidesBend = false;
+        static readonly List<Dent> none = new List<Dent>();
+        static List<Dent> NoSides(List<Dent> l)
+        {
+            if (l == null) return null;
+            foreach (var d in l) if (d.kind != 0 || Mathf.Abs(d.d.x) <= 0.7f) return l;
+            return none;
         }
 
         static bool Give(MeshFilter f, Matrix4x4 meshToBox, List<Dent> dents, bool mine, bool now, CarModelDef def, bool part)
@@ -120,7 +152,7 @@ namespace PSXRacing
                 return true;
             }
             var body = Wears(f);
-            if (body == null || !body.isReadable) { if (c != null) c.Straighten(); return false; }
+            if (body == null || !body.isReadable || def != null && !CrashSource.Fits(def.key)) { if (c != null) c.Straighten(); return false; }
             if (c == null) { c = f.gameObject.AddComponent<CrashBody>(); c.filter = f; c.rend = f.GetComponent<Renderer>(); }
             c.mine = mine;
             c.toBox = meshToBox;
@@ -136,6 +168,7 @@ namespace PSXRacing
             if (c.showing && f.sharedMesh != c.bent) c.Wear();
             if (c.doneSig == c.wantSig && c.showing && c.bentFrom == c.rest) return true;
             c.enabled = true;
+            if (CrashCost.Cpu != null && c.asked == 0.0) { c.asked = Time.realtimeSinceStartupAsDouble; c.askedFrame = Time.frameCount; }
             if (now) c.Finish(true); else c.Step();
             return true;
         }
@@ -159,10 +192,16 @@ namespace PSXRacing
             var c = restOf.Count > 0 ? f.GetComponent<CrashBody>() : null;
             if (c != null && c.showing && c.wantAny && to.isReadable)
             {
-                c.Await();
-                c.job = 0; c.stage = 0;
-                c.rest = to; c.src = null; c.doneSig = 0; c.def = def; c.enabled = true;
-                if (now) c.Finish(true); else c.Step();
+                // (a shape under way for the other body is not waited for: the pop-up lamps of a car go down in the middle of
+                // its crash, and that stopped the picture for 35 ms. Without a source it is dropped when it is done, Hand.)
+                if (c.job != 1) { c.job = 0; c.stage = 0; }
+                CrashCost.In("another body");
+                try
+                {
+                    c.rest = to; c.src = null; c.doneSig = 0; c.def = def; c.enabled = true;
+                    if (now) c.Finish(true); else c.Step();
+                }
+                finally { CrashCost.Out(); }
                 return;
             }
             f.sharedMesh = to;
@@ -236,8 +275,11 @@ namespace PSXRacing
             finally { CrashCost.Out(); }
         }
 
+        double asked; int askedFrame;      // for a bench: when the shape under way was asked for (0: none)
+
         void Step()
         {
+            CrashWorker.Look();
             if (job == 1)
             {
                 Shell();      // (beside the worker: it is there when the shape is)
@@ -252,7 +294,7 @@ namespace PSXRacing
             if (doneSig == wantSig) { enabled = false; return; }
             if (CrashCost.Spent > FrameMs || showing && Time.unscaledTime < again) return;
             var whole = Whole(false);
-            if (src == null) src = CrashSource.Of(rest, CoverMesh(), false, whole != null ? def.bodyMesh : null);
+            if (src == null) src = CrashSource.Of(rest, CoverMesh(), false, whole != null ? def.bodyMesh : null, def);
             if (src == null) { enabled = false; return; }
             if (src.failed != null) { enabled = false; return; }
             if (!src.ready || whole != null && !whole.ready) return;
@@ -311,7 +353,7 @@ namespace PSXRacing
             Await();
             job = 0;
             var whole = Whole(true);
-            src = CrashSource.Of(rest, CoverMesh(), true, whole != null ? def.bodyMesh : null);
+            src = CrashSource.Of(rest, CoverMesh(), true, whole != null ? def.bodyMesh : null, def);
             if (src == null || !src.ready) { enabled = false; return; }
             Begin();
             work.Run(src, toBox, sent, whole);
@@ -324,7 +366,7 @@ namespace PSXRacing
         CrashSource Whole(bool now)
         {
             if (def == null || def.bodyMesh == null || rest == def.bodyMesh || !part && !def.IsOpenBody(rest)) return null;
-            return CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), now);
+            return CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), now, null, def);
         }
 
         Mesh CoverMesh()
@@ -413,6 +455,11 @@ namespace PSXRacing
                     coverBent.SetVertices(work.cover);
                 }
                 Wear();
+                if (asked != 0.0)
+                {
+                    if (CrashCost.Shown.Count < 40) CrashCost.Shown.Add($"{rest.name} {(Time.realtimeSinceStartupAsDouble - asked) * 1000.0:0} ms, {Time.frameCount - askedFrame} frames (the work {work.ms:0})");
+                    asked = 0.0;
+                }
                 if (other) Kill(ref was); else { next = was; nextFrom = rest; }      // (the next dent goes into the one it wore)
                 Kill(ref wasCover);
                 Ride();
@@ -509,8 +556,7 @@ namespace PSXRacing
 
         void OnDestroy()
         {
-            Await();
-            job = 0;
+            // (a worker still at it is not waited for: it has arrays only, and nobody reads them any more)
             Drop();
         }
 
@@ -543,7 +589,10 @@ namespace PSXRacing
             public Transform t;
             public Vector3 pos;
             public Quaternion rot;
-            public void Back() { if (t != null) { t.localPosition = pos; t.localRotation = rot; } }
+            public CarEngineBay bay;       // the bay's radiator: goes along as the bay says, asked at its front face (null: a quad on the skin)
+            public int piece = -1;         // -1: the radiator's stack; else that piece of the bay's kit
+            public Vector3 Asked => bay == null ? pos : piece < 0 ? bay.FrontFace : piece < bay.KitCount ? bay.KitFace(piece) : bay.FrontFace;
+            public void Back() { if (piece >= 0) { if (bay != null && piece < bay.KitCount) { bay.KitPressed(piece, Vector3.zero); bay.KitDone(); } return; } if (t != null) { t.localPosition = pos; t.localRotation = rot; if (bay != null) t.localScale = Vector3.one; } }
         }
         readonly List<Rider> riders = new List<Rider>();
         static readonly List<Transform> found = new List<Transform>();
@@ -575,13 +624,41 @@ namespace PSXRacing
 
         void Riders()
         {
-            if (riders.Count > 0 || part) return;
+            if (part) return;
+            Radiator();
+            foreach (var r in riders) if (r.bay is null) return;
             var lights = GetComponentInParent<CarLights>(true);
             if (lights == null) return;
             found.Clear();
             lights.OnTheSkin(found);
             foreach (var t in found) if (t != null && t.GetComponentInParent<CarParts.Taken>(true) == null) riders.Add(new Rider { t = t, pos = t.localPosition, rot = t.localRotation });
             RidePoints();
+        }
+
+        /// <summary>The bay's own radiator (CarEngineBay) stood where it was while the nose went past it: a black slab in front of
+        /// the bent car (the first pictures from the engine, 12-25). It goes back with what stands round it.</summary>
+        void Radiator()
+        {
+            var bay = GetComponent<CarEngineBay>();
+            var front = bay != null ? bay.Front : null;
+            int at = riders.FindIndex(r => !(r.bay is null)), pieces = 0;
+            foreach (var r in riders) if (r.piece >= 0) pieces++;
+            if (at < 0 ? front == null : riders[at].t == front && pieces == bay.KitCount) return;
+            riders.RemoveAll(r => !(r.bay is null));
+            if (front != null)
+            {
+                riders.Add(new Rider { t = front, pos = bay.FrontSeat, rot = Quaternion.identity, bay = bay });
+                for (int i = 0; i < bay.KitCount; i++) riders.Add(new Rider { t = front, pos = bay.FrontSeat, rot = Quaternion.identity, bay = bay, piece = i });
+            }
+            RidePoints();
+            work.rideNear = System.Array.Empty<int>();
+        }
+
+        /// <summary>A bay was put together after its car was hit (the engine loads in the background): once more, with it.</summary>
+        internal static void BayPlaced(MeshFilter f)
+        {
+            var c = f != null && live.Count > 0 ? f.GetComponent<CrashBody>() : null;
+            if (c != null && c.wantAny && !c.part) { c.doneSig = 0; c.enabled = true; }
         }
 
         void RidePoints()
@@ -591,9 +668,9 @@ namespace PSXRacing
             for (int i = 0; i < p.Length; i++)
             {
                 var par = riders[i].t.parent;
-                p[i] = ft.InverseTransformPoint(par != null ? par.TransformPoint(riders[i].pos) : riders[i].pos);
+                p[i] = ft.InverseTransformPoint(par != null ? par.TransformPoint(riders[i].Asked) : riders[i].Asked);
             }
-            work.ridePoint = p;
+            work.ridePoint = p; work.rideBody = new bool[p.Length]; for (int i = 0; i < p.Length; i++) work.rideBody[i] = !(riders[i].bay is null);
         }
 
         void Ride()
@@ -604,6 +681,8 @@ namespace PSXRacing
             {
                 var r = riders[i];
                 if (r.t == null || r.t.parent == null) continue;
+                if (r.piece >= 0) { if (r.bay != null && r.piece < r.bay.KitCount) { r.bay.KitPressed(r.piece, r.t.parent.InverseTransformVector(ft.TransformVector(work.rideMove[i]))); if (i + 1 == riders.Count || riders[i + 1].piece < 0) r.bay.KitDone(); } continue; }
+                if (r.bay != null) { r.bay.Pressed(r.t.parent.InverseTransformVector(ft.TransformVector(work.rideMove[i])), r.t); continue; }
                 if (r.t.parent == ft) { r.t.localPosition = r.pos + work.rideMove[i]; r.t.localRotation = work.rideTurn[i] * r.rot; }
                 else
                 {

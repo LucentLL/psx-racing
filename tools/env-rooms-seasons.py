@@ -62,6 +62,9 @@ for place, spots in SPOTS.items():
     lum0 = (rgb(noon) @ np.array([.3, .59, .11], np.float32)); t = t * np.clip(wide * 2 - 0.3, 0, 1); ref = max(20.0, float((lum0 * m).sum() / max(m.sum(), 1)))
     rng = np.random.default_rng(3); grain = soft(rng.random(m.shape).astype(np.float32), 5)
     grain = np.clip((grain - 0.5) * 12 + 0.5, 0, 1)
+    # (lawns: warm-season grass sleeps from November to April, straw with a little green left at the roots; the firs keep theirs)
+    q = rgb(noon).astype(np.float32); lawn = np.clip(((q[..., 1] - np.maximum(q[..., 0], q[..., 2])) / (q[..., 1] + 1) - 0.10) / 0.12, 0, 1) * np.clip((lum0 - 52) / 20, 0, 1) * (1 - m)
+    lawn = np.clip(soft(lawn, 1.2) * 1.3 - 0.1, 0, 1) * (0.68 + 0.22 * grain)
     for h in HOURS:
         p = os.path.join(D, "street_%s_fall_%s.png" % (place, h))
         if not os.path.exists(p): continue
@@ -77,6 +80,7 @@ for place, spots in SPOTS.items():
         w = a.copy()
         haze = np.stack([around * 80, around * 71, around * 65], -1) * dim[..., None]; bark = np.stack([around * 62, around * 54, around * 48], -1)
         c = haze + (bark - haze) * b[..., None]; w[..., :3] += (c - w[..., :3]) * mm[..., None]
+        w[..., :3] += (np.stack([lum * 1.17, lum * 1.03, lum * 0.70], -1) - w[..., :3]) * (lawn * (1 - mm))[..., None]
         inner = np.clip(soft(m, 7) * 1.5 - 0.35, 0, 1)
         cover = np.maximum(b, 0.10 + 0.22 * inner + 0.62 * t)
         w[..., 3] = a[..., 3] * (1 - mm) + 255 * mm * np.clip(cover, 0, 1)
