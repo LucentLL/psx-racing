@@ -33,7 +33,7 @@ namespace PSXRacing
             }
             var a = c.lane[mine]; var b = c.lane[1 - mine]; int w = c.Winner; s.won = w == mine; s.et = a.Finished ? a.Et(DragClock.B1320) : double.NaN; s.mph = a.Finished ? a.QuarterMph : double.NaN; s.reaction = a.Gone ? c.Reaction(mine) : double.NaN;
             string mineTime = a.Finished ? N(s.et, "0.000") + " AT " + N(s.mph, "0.0") + " MPH" : null;
-            string why = a.Red ? "RED LIGHT" : a.Out ?? (b.Red ? "THE OTHER LANE WENT RED" : b.Out != null ? "THE OTHER LANE STOPPED" : null);
+            string why = a.Red ? "RED LIGHT" : a.Out ?? (b.Red ? "RED LIGHT IN THE OTHER LANE" : b.Out != null ? (b.Out.StartsWith("CROSSED") ? "THE OTHER CAR LEFT ITS LANE" : "THE OTHER CAR STOPPED") : null);
             string by = a.Finished && b.Finished && why == null ? " BY " + N(c.Margin, "0.000") + " SECONDS" : "";
             string end = w < 0 ? "NO WINNER" : s.won ? "YOU WIN" + by : "YOU LOSE" + by;
             s.Verdict = (mineTime != null ? mineTime + "\n" : "") + end + (why != null ? " - " + why : "");

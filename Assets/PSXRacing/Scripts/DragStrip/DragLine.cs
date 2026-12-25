@@ -1,0 +1,484 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using PSXRacing.City;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// THE LINE AT THE DRAG STRIP (dragline-1225; the owner, 2026-12-25: "waiting in line to race, then drag racing"). Four pairs of
+    /// cars that never stop going round: up the line, tires, tree, a quarter mile, the return road, the back of the line. Never more
+    /// than three pairs are ahead of the player, somebody runs about every twenty seconds, and he may skip all of it. LAB
+    /// "dragline", default OFF; it needs the tree ("dragtree").
+    ///
+    /// Nothing is locked: a player who drives past the line into a free lane is raced as before. In the line he counts as a pair with
+    /// the car that waits for him (<see cref="DragRival"/>), and the sign ahead of the line says which lanes are his.
+    ///
+    /// These are shown cars, not driven ones: each follows its way with the pull its own power, weight and drive give it. A knock
+    /// makes one loose for a moment, then it finds its way again.
+    /// </summary>
+    [DefaultExecutionOrder(-40)]
+    public sealed class DragLine : MonoBehaviour
+    {
+        /// <summary>LAB "dragline": the choice as of the last load.</summary>
+        [UnityEngine.Scripting.Preserve]
+        public static bool On = Environment.GetEnvironmentVariable("PSX_DRAGLINE") == "1";
+        public const string RowId = "dragline";
+        static bool Wanted { get { var r = LabSwitches.Find(RowId); return r != null && r.Present ? r.Chosen : On; } }
+        public static DragLine Active { get; private set; }
+
+        public const int Pairs = 4;
+        const float Front = -62f, Gap = 7f, Site = 420f;
+        /// <summary>The two rows they stand in, s: the right lane's car, then the left lane's (the inside of the turn onto the strip).</summary>
+        static readonly float[] Rows = { -50.15f, -53.25f };
+        static Vector2 P(float s, float t) => new Vector2(s, t);
+
+        // ---- the ways ------------------------------------------------------------------------------------------------------
+        /// <summary>From the front of the line into a lane.</summary>
+        public static Vector2[] WayIn(int lane)
+        {
+            switch (lane)
+            {
+                case 0: return Smooth(P(Rows[0], Front), P(-49.2f, -54f), P(-44.5f, -44f), P(-38.5f, -34f), P(-34.5f, -24f), P(-30f, -17f), P(-22f, -13.95f), P(-10f, -13.95f), P(0f, -13.95f));
+                case 1: return Smooth(P(Rows[1], Front), P(-52.4f, -54f), P(-47.5f, -44f), P(-42f, -34f), P(-38.5f, -22f), P(-34f, -10f), P(-26f, -4.68f), P(-12f, -4.68f), P(0f, -4.68f));
+                case 2: return Smooth(P(Rows[0], Front), P(-49.2f, -54f), P(-44.5f, -44f), P(-39f, -33f), P(-36.5f, -20f), P(-35f, -7f), P(-30.5f, 2f), P(-22f, 4.68f), P(-10f, 4.68f), P(0f, 4.68f));
+                default: return Smooth(P(Rows[1], Front), P(-52.4f, -54f), P(-47.5f, -44f), P(-42.4f, -33f), P(-40f, -18f), P(-39f, -3f), P(-36f, 7f), P(-29.5f, 13f), P(-21f, 13.95f), P(-10f, 13.95f), P(0f, 13.95f));
+            }
+        }
+        /// <summary>Down the track and round to the front of a row.</summary>
+        public static Vector2[] WayHome(int lane)
+        {
+            var all = DragRival.WayHome(lane); float row = Rows[lane & 1]; var w = new List<Vector2>();
+            for (int i = 0; i < all.Length - 5; i++) w.Add(all[i]);   // (the last five lead into the other car's row)
+            if (lane < 2) { w.Add(P(-20f, -102.5f)); w.Add(P(row + 12f, -102.5f)); w.Add(P(row + 4.5f, -99.5f)); w.Add(P(row + 0.6f, -94f)); }
+            else { w.Add(P(-92f, -116f)); w.Add(P(-76f, -114f)); w.Add(P(row - 10f, -107f)); w.Add(P(row - 2.5f, -99f)); w.Add(P(row - 0.3f, -93f)); }
+            w.Add(P(row, -88f)); w.Add(P(row, -75f)); w.Add(P(row, Front)); return Smooth(w.ToArray());
+        }
+        /// <summary>A line without corners through the points, a point a metre.</summary>
+        static Vector2[] Smooth(params Vector2[] p)
+        {
+            var fine = new List<Vector2> { p[0] };
+            for (int i = 0; i + 1 < p.Length; i++)
+            {
+                Vector2 a = p[Mathf.Max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Mathf.Min(p.Length - 1, i + 2)]; float l = (c - b).magnitude;
+                // (tangents no longer than the piece itself: a short piece between two long ones must not loop)
+                Vector2 T(Vector2 u, Vector2 at, Vector2 v) { var x = v - u; float m = x.magnitude; return m < 1e-3f ? Vector2.zero : x / m * l; }
+                Vector2 tb = i == 0 ? c - b : T(a, b, c), tc = i + 2 >= p.Length ? c - b : T(b, c, d);
+                int n = Mathf.Max(2, Mathf.CeilToInt(l / 0.5f));
+                for (int k = 1; k <= n; k++)
+                {
+                    float x = k / (float)n, x2 = x * x, x3 = x2 * x;
+                    fine.Add((2f * x3 - 3f * x2 + 1f) * b + (x3 - 2f * x2 + x) * tb + (3f * x2 - 2f * x3) * c + (x3 - x2) * tc);
+                }
+            }
+            var res = new List<Vector2> { fine[0] }; float left = 1f;
+            for (int i = 1; i < fine.Count; i++)
+            {
+                Vector2 a = fine[i - 1], b = fine[i]; float l = (b - a).magnitude, at = 0f;
+                while (l - at >= left) { at += left; left = 1f; res.Add(Vector2.Lerp(a, b, at / l)); }
+                left -= l - at;
+            }
+            return res.ToArray();
+        }
+
+        // ---- how one pulls -----------------------------------------------------------------------------------------------------
+        /// <summary>Metres per second squared at a speed, foot down: what the driven tires hold, then what the engine gives.</summary>
+        public static float Pull(CarSpec s, float v)
+        {
+            float kg = s.kg + 80f, w = s.hp * 745.7f, hold = s.drv == "4WD" || s.drv == "AWD" ? 0.80f : s.drv == "FF" ? 0.50f : s.drv == "FR" ? 0.58f : 0.66f;
+            float full = 0.76f * w / (kg * Mathf.Max(v, 4f));   // (what is lost in the gears, and by never standing at the best revs)
+            return Mathf.Min(hold * 9.81f, full) - 0.5f * 1.2f * 0.68f * v * v / kg - 0.15f;
+        }
+
+        // ---- one car -------------------------------------------------------------------------------------------------------------
+        public sealed class Shown
+        {
+            public CarSpec spec; public GameObject go; public float m, v, axle, halfL, radius; public bool loose;
+            internal Vector2[] way; internal float top = 4f, pitch, spin, burn, slack, stuck, reaction; internal Rigidbody rb; internal CarLights lights; internal Voice voice; internal float revs = 0.14f, foot;
+            Transform shell; Quaternion rest; Transform[] wheels; BoxCollider box; Vector3 c0, s0, c1, s1; CityTrafficContact touch; Vector3 told; float looseT; float yKeep = float.NaN;
+
+            public float Len => way.Length - 1; public float Left => Len - m;
+            public Vector2 At(float a)
+            {
+                if (a <= 0f) return way[0] + (way[1] - way[0]) * a; int i = (int)a; int n = way.Length - 1;
+                return i >= n ? way[n] + (way[n] - way[n - 1]) * (a - n) : Vector2.LerpUnclamped(way[i], way[i + 1], a - i);
+            }
+            public Vector2 Here => At(m);
+            public Vector2 Heading => (At(m + 1.5f) - At(m - 1.5f)).normalized;
+            public void Take(Vector2[] w, float from) { way = w; m = from; }
+
+            public static Shown Make(CarSpec spec, int skin, Transform under)
+            {
+                var def = CarModelLibrary.LoadFor(spec); if (def == null) return null;
+                var root = new GameObject("Drag line " + spec.id) { layer = 2 }; root.transform.SetParent(under, false);
+                var me = new Shown { spec = spec, go = root };
+                me.shell = OnFoot.CarShell.Spawn(root.transform, def, OnFoot.CarShell.SkinFor(def, spec, skin), out _, solid: false, widthMm: spec.widthMm, spec: spec); if (me.shell == null) { Destroy(root); return null; }
+                me.rest = me.shell.localRotation;
+                var fit = CarModelLibrary.Fit(def, CarModelLibrary.SpecGeometry.Of(spec)); float high = def.colliderCenter.y + def.colliderSize.y * 0.5f + fit.dy;
+                me.box = root.AddComponent<BoxCollider>(); float wide = def.colliderSize.x * fit.sx, lng = def.colliderSize.z * fit.sz;
+                me.c0 = new Vector3(0f, (high + 0.22f) * 0.5f, 0f); me.s0 = new Vector3(wide, high - 0.22f, lng); me.c1 = new Vector3(0f, (high + 0.01f) * 0.5f, 0f); me.s1 = new Vector3(wide, high - 0.01f, lng);
+                me.box.center = me.c0; me.box.size = me.s0; me.halfL = lng * 0.5f;
+                me.rb = root.AddComponent<Rigidbody>(); me.rb.mass = spec.kg > 500 ? spec.kg : 1300f; me.rb.useGravity = false; me.rb.interpolation = RigidbodyInterpolation.Interpolate; me.rb.collisionDetectionMode = CarController.TrafficSweep;
+                me.lights = root.AddComponent<CarLights>(); me.lights.box = me.box; me.lights.shellDef = def; me.lights.shellZ = -def.colliderCenter.z;
+                me.touch = root.AddComponent<CityTrafficContact>();
+                var w = new List<Transform>(); for (int i = 0; i < 4; i++) { var x = me.shell.Find("Wheel" + i); if (x != null) w.Add(x); } me.wheels = w.ToArray();
+                me.axle = w.Count > 0 ? w[0].localPosition.z : 1.25f; me.radius = Mathf.Max(0.25f, fit.Radius(0));
+                foreach (var x in root.GetComponentsInChildren<Transform>(true)) x.gameObject.layer = 2;
+                return me;
+            }
+
+            /// <summary>The place his way gives him now.</summary>
+            void Pose(DragSite site, bool near, out Vector3 at, out Quaternion rot)
+            {
+                Vector2 p = At(m), a = At(m + 1.25f), b = At(m - 1.25f);
+                float Y(Vector2 q)
+                {
+                    float y = DragTree.Foot(site, q.x, q.y); if (!near) return y;
+                    return Physics.Raycast(site.World(q.x, q.y, y + 1.5f), Vector3.down, out var hit, 3f, 1 << CityWorld.RoadLayer, QueryTriggerInteraction.Ignore) ? hit.point.y : y;
+                }
+                float ya = Y(a), yb = Y(b), mid = 0.5f * (ya + yb), rate = 0.25f + 0.05f * v; yKeep = float.IsNaN(yKeep) || Mathf.Abs(mid - yKeep) > 0.4f ? mid : Mathf.MoveTowards(yKeep, mid, rate * Time.fixedDeltaTime * 4f);
+                at = site.World(p.x, p.y, yKeep); var f = site.World(a.x, a.y, ya) - site.World(b.x, b.y, yb); rot = f.sqrMagnitude > 0.01f ? Quaternion.LookRotation(f) : rb.rotation;
+            }
+            /// <summary>There at once (out of sight, or behind a black screen).</summary>
+            public void Put(DragSite site, Vector2[] w, float from)
+            {
+                Take(w, from); v = 0f; loose = false; looseT = 0f; box.center = c0; box.size = s0; rb.useGravity = false; yKeep = float.NaN; Pose(site, true, out var at, out var rot);
+                go.transform.SetPositionAndRotation(at, rot); rb.position = at; rb.rotation = rot; rb.linearVelocity = rb.angularVelocity = told = Vector3.zero;
+            }
+            public void Step(DragSite site, float dt, bool near)
+            {
+                if (!loose && Time.time - touch.TouchAt < 0.1f && (rb.linearVelocity - told).magnitude > 0.8f) { loose = true; looseT = 0f; box.center = c1; box.size = s1; rb.useGravity = true; }
+                if (loose)
+                {
+                    looseT += dt; v = 0f; if (looseT < 1.2f || rb.linearVelocity.sqrMagnitude > 0.25f && looseT < 5f) return;
+                    if (rb.useGravity) { rb.useGravity = false; box.center = c0; box.size = s0; }
+                }
+                else m = Mathf.Min(m + v * dt, Len);
+                Pose(site, near, out var at, out var rot); var off = at - rb.position; var turn = rot * Quaternion.Inverse(rb.rotation); turn.ToAngleAxis(out float deg, out var axis); if (deg > 180f) deg -= 360f;
+                var spin3 = Mathf.Abs(deg) < 0.01f || float.IsInfinity(axis.x) ? Vector3.zero : axis * (deg * Mathf.Deg2Rad / dt); var go3 = off / dt;
+                if (loose)   // finding his way back, at walking pace
+                {
+                    go3 = Vector3.ClampMagnitude(off * 1.6f, 2.4f); spin3 = Vector3.ClampMagnitude(spin3 * dt * 2f, 1.2f);
+                    if (off.magnitude < 0.05f && Mathf.Abs(deg) < 1.5f) loose = false; else if (looseT > 30f) { Put(site, way, m); return; }
+                }
+                rb.linearVelocity = told = go3; rb.angularVelocity = spin3;
+            }
+            /// <summary>What is seen: wheels, the body's squat, the lamps, the voice.</summary>
+            public void Look(float dt, float pull, bool brake)
+            {
+                spin = Mathf.Repeat(spin + (v / radius * dt) * Mathf.Rad2Deg, 360f); burnSpin = Mathf.Repeat(burnSpin + ((v + burn) / radius * dt) * Mathf.Rad2Deg, 360f);
+                bool front = spec.drv == "FF", all = spec.drv == "4WD" || spec.drv == "AWD";
+                for (int i = 0; i < wheels.Length; i++)
+                {
+                    bool left = wheels[i].name.EndsWith("0") || wheels[i].name.EndsWith("2"), driven = all || front == (i < 2); float a = driven ? burnSpin : spin;
+                    wheels[i].localRotation = Quaternion.Euler(0f, left ? 180f : 0f, 0f) * Quaternion.Euler(left ? -a : a, 0f, 0f);
+                }
+                pitch = Mathf.Lerp(pitch, Mathf.Clamp(-pull * 0.32f, -2.4f, 1.8f), 1f - Mathf.Exp(-dt * 7f)); shell.localRotation = Quaternion.Euler(pitch, 0f, 0f) * rest;
+                if (lights != null) lights.externalBrake = brake;
+            }
+            float burnSpin;
+            public void Mute() { voice?.Off(); voice = null; }
+        }
+
+        // ---- a voice: the opponents' takes of the family, by hand (EngineAudio needs a driven car) -----------------------------------
+        internal sealed class Voice
+        {
+            readonly AudioSource[] src; readonly EngineVoiceLibrary.Take[] take; readonly EngineVoiceLibrary.Rig rig; readonly GameObject root; readonly string pack; float load, revs = 0.14f, gain;
+            Voice(Transform on, EngineVoiceLibrary.Rig r, string fam)
+            {
+                rig = r; var s = new List<AudioSource>(); var t = new List<EngineVoiceLibrary.Take>(); root = new GameObject("snd_" + fam); root.transform.SetParent(on, false);
+                foreach (var k in r.mq)
+                {
+                    var c = EngineVoiceLibrary.Clip(fam, k.onClip, EngineVoiceLibrary.Set.Exterior); if (c == null) continue;
+                    var a = root.AddComponent<AudioSource>(); a.clip = c; a.loop = true; a.playOnAwake = false; a.volume = 0f; a.priority = 140; a.spatialBlend = 1f; a.dopplerLevel = 0.6f; a.rolloffMode = AudioRolloffMode.Linear; a.minDistance = 8f; a.maxDistance = 240f;
+                    SoundMix.Route(a); AudioLoopStarter.PlayLoop(a); s.Add(a); t.Add(k);
+                }
+                src = s.ToArray(); take = t.ToArray(); if (fam != EngineVoiceLibrary.DefaultFamily) { pack = fam; EngineVoiceLibrary.Acquire(fam, EngineVoiceLibrary.Set.Exterior); }
+            }
+            /// <summary>Null while his recordings are on their way.</summary>
+            public static Voice Of(Shown c)
+            {
+                string fam = EngineVoiceLibrary.Canonical(c.spec.engineFamily); var ex = EngineVoiceLibrary.Set.Exterior; if (string.IsNullOrEmpty(fam) || !EngineVoiceLibrary.Exists(fam, ex)) fam = EngineVoiceLibrary.DefaultFamily;
+                if (!EngineVoiceLibrary.Ready(fam, ex)) { if (EngineVoiceLibrary.State(fam, ex) == EngineVoiceLibrary.Avail.None) EngineVoiceLibrary.Request(fam, ex); return null; }
+                var r = EngineVoiceLibrary.RigFor(fam); return r == null || r.mq == null || r.mq.Length == 0 ? null : new Voice(c.go.transform, r, fam);
+            }
+            public void Play(float to, float foot, bool last, float dt)
+            {
+                revs = Mathf.MoveTowards(revs, to, dt * (to > revs ? 1.6f : 2.4f)); load = Mathf.MoveTowards(load, foot, dt * 8f); gain = Mathf.MoveTowards(gain, last ? 0f : 1f, dt * 2.5f);
+                float level = 0.6f * gain * rig.level * Mathf.Lerp(0.55f, 1f, load) * (SoundTable.On ? SoundTable.Gain(SoundTable.Src.Others) : 1f), l = Mathf.Lerp(rig.mqOffLoad.Evaluate(revs), rig.mqOnLoad.Evaluate(revs), load);
+                for (int i = 0; i < src.Length; i++) { src[i].volume = Mathf.Clamp01(take[i].vol.Evaluate(revs) * level * l); src[i].pitch = Mathf.Clamp(take[i].pitch.Evaluate(revs) * rig.pitchMultiplier, 0.2f, 3f); }
+            }
+            public bool Silent => gain <= 0.001f;
+            public void Off() { if (root != null) Destroy(root); if (pack != null) EngineVoiceLibrary.Release(pack, EngineVoiceLibrary.Set.Exterior); }
+        }
+
+        // ---- a pair ----------------------------------------------------------------------------------------------------------------
+        public enum Step { Line, ToBox, Burn, ToBeam, Staged, Race, Home }
+        public sealed class Duo
+        {
+            public readonly Shown[] car = new Shown[2]; public Step step; public int side = -1; public float t; public readonly DragClock clock = new DragClock(); internal double[] go = new double[2]; internal bool posted, player; internal float asleep;
+            internal void Now(Step s) { step = s; t = 0f; }
+        }
+        readonly List<Duo> duos = new List<Duo>(), order = new List<Duo>(); readonly Duo his = new Duo { player = true };
+        readonly Vector2[][] ways = new Vector2[4][], home = new Vector2[4][];
+        DragSite site; DragRun run; CarController me; TireSmoke smoke; DragTree.Sign sign; System.Random dice = new System.Random();
+        List<CarSpec> specs; int made; float nextMake, sinceCall = 99f, signT, inT, outT; int lastSide = 1; double before; bool asleep, greeted; float[] pullNow = new float[8];
+
+        public static void Begin(DragSite site, DragRun run, Transform under, Material lens, Material black)
+        {
+            if (!Wanted || site == null || run == null) return;
+            var go = new GameObject("Drag line"); go.transform.SetParent(under, false); var l = go.AddComponent<DragLine>(); l.site = site; l.run = run; Active = l;
+            for (int i = 0; i < 4; i++) { l.ways[i] = WayIn(i); l.home[i] = WayHome(i); }
+            l.sign = new DragTree.Sign(site, go.transform, lens, black, -59.5f, -47.5f);
+        }
+        void OnDestroy() { if (Active == this) Active = null; foreach (var d in duos) foreach (var c in d.car) c?.Mute(); }
+
+        /// <summary>A car a call: all of them while the loading screen is up, or one now and then.</summary>
+        bool Made()
+        {
+            if (made >= Pairs * 2) return true;
+            if (run.rival == null) return false; if (me == null) { me = run.Player; smoke = run.rival.GetComponent<TireSmoke>(); }
+            if (specs == null)
+            {
+                var mine = me.activeSpec != null && !string.IsNullOrEmpty(me.activeSpec.id) ? me.activeSpec : CarCatalog.Get(RaceHandoff.CarSpecId); specs = new List<CarSpec>();
+                foreach (var s in RacerPool.BuiltInField(mine, 14, dice.Next(9999))) if (s != null && s.hp > 0 && s.kg > 0 && s != run.rival.spec && CarModelLibrary.RaceLegal(s)) specs.Add(s);
+                specs.Sort((a, b) => (a.hp / (float)a.kg).CompareTo(b.hp / (float)b.kg));   // (neighbours race each other)
+                if (specs.Count < 2) { Debug.LogWarning("[DragLine] no cars for the line"); enabled = false; return false; }
+            }
+            if (!SceneGate.Waiting) { if (Time.unscaledTime < nextMake) return false; nextMake = Time.unscaledTime + 0.4f; }
+            int k = made; var duo = k % 2 == 0 ? new Duo() : duos[duos.Count - 1]; if (k % 2 == 0) duos.Add(duo);
+            var spec = specs[Mathf.Min(specs.Count - 1, (int)((k + 0.5f) * specs.Count / (Pairs * 2f)))]; var c = Shown.Make(spec, k * 7 + 3, transform);
+            if (c == null) { specs.Remove(spec); if (k % 2 == 0) duos.RemoveAt(duos.Count - 1); if (specs.Count < 2) enabled = false; return false; }
+            duo.car[k % 2] = c; c.Put(site, home[k % 2], home[k % 2].Length - 1 - (k / 2) * Gap); EngineVoiceLibrary.Request(EngineVoiceLibrary.Canonical(spec.engineFamily), EngineVoiceLibrary.Set.Exterior); made++;
+            if (made < Pairs * 2) return false;
+            // (the last one is out on the return road when he comes: the first look already moves)
+            order.Clear(); for (int i = 0; i < Pairs - 1; i++) order.Add(duos[i]); var far = duos[Pairs - 1]; far.Now(Step.Home); far.side = 0; for (int i = 0; i < 2; i++) far.car[i].Put(site, home[i], 1000f + 14f * i);
+            Debug.Log($"[DragLine] {made} cars in the line: " + string.Join(", ", duos.ConvertAll(d => d.car[0].spec.id + " / " + d.car[1].spec.id)));
+            return true;
+        }
+
+        // ---- what the run asks ------------------------------------------------------------------------------------------------------
+        /// <summary>Nobody else is in the box or the beams of this side.</summary>
+        public static bool LaneOpen(int side) { var l = Active; return l == null || l.asleep || !l.Box(side); }
+        /// <summary>The track of this side is clear, and no other tree is running.</summary>
+        public static bool TreeFree(int side) { var l = Active; return l == null || l.asleep || !l.Track(side, null) && !l.Tree(null); }
+        /// <summary>For the car of the other lane: the nearest shown car in front of him that goes his way, metres between the bumpers.</summary>
+        public static float InFront(Vector2 q, Vector2 h, float half)
+        {
+            float gap = 1e9f; var l = Active; if (l == null || l.asleep) return gap;
+            foreach (var d in l.duos) foreach (var c in d.car)
+            {
+                if (c == null) continue; var x = c.Here - q; float ahead = Vector2.Dot(x, h); if (ahead < 1f || ahead > 60f || Mathf.Abs(h.x * x.y - h.y * x.x) > 2f || Vector2.Dot(h, c.Heading) < 0.8f) continue; gap = Mathf.Min(gap, ahead - half - c.halfL);
+            }
+            return gap;
+        }
+        /// <summary>He stands in the line (parked on purpose).</summary>
+        public static bool InLine => Active != null && Active.order.Contains(Active.his);
+        bool Box(int side) { foreach (var d in duos) if (d.side == side && d.step >= Step.ToBox && d.step <= Step.Staged) return true; return false; }
+        bool Track(int side, Duo but) { foreach (var d in duos) if (d != but && d.side == side && (d.step == Step.Race || d.step == Step.Home)) foreach (var c in d.car) { var q = c.Here; if (Mathf.Abs(q.y) < 19.5f && q.x > -30f && d.step == Step.Race || Mathf.Abs(q.y) < 19.5f && q.x > 300f) return true; } return false; }
+        bool Tree(Duo but) { foreach (var d in duos) if (d != but && d.clock.Running && Time.fixedTimeAsDouble < d.clock.Green + 2.0) return true; return false; }
+        bool HisTree => run.phase == DragRun.Phase.Tree || run.phase == DragRun.Phase.Run && Time.fixedTimeAsDouble < run.clock.Green + 2.0 || run.phase == DragRun.Phase.Called && run.lane >= 0 && run.clock.lane[run.lane & 1].Pre;
+        bool HisSide(int side) => run.lane >= 0 && run.lane >> 1 == side || run.lane < 0 && run.rival != null && run.rival.lane >> 1 == side && run.rival.job >= DragRival.Job.Race && run.rival.job != DragRival.Job.Home && run.rival.job != DragRival.Job.Wait;
+
+        /// <summary>He drives or stands on this side of the track without being called.</summary>
+        bool OnTrack(int side, Vector3 p) { var q = site.Strip(p.x, p.z); return q.x > -12f && q.x < 830f && Mathf.Abs(q.y) < 19f && (q.y < 0f ? 0 : 1) == side; }
+
+        /// <summary>His short way to the start: who is in the way there goes round again.</summary>
+        public static int MakeRoom(int lane)
+        {
+            var l = Active; if (l == null) return lane; int side = lane >> 1; if (l.Box(side) && !l.Box(1 - side) && !l.Track(1 - side, null)) return lane ^ 2;
+            foreach (var d in l.duos) if (d.side == side && d.step >= Step.ToBox && d.step <= Step.Race) l.Send(d, 500f);
+            l.order.Remove(l.his); return lane;
+        }
+        /// <summary>Out of the way, onto the return road.</summary>
+        void Send(Duo d, float from)
+        {
+            if (run.lane < 0 || run.lane >> 1 != d.side) run.tree.Dim(d.side);
+            d.clock.Reset(); d.Now(Step.Home); for (int i = 0; i < 2; i++) { var w = home[d.side * 2 + i]; d.car[i].Put(site, w, w.Length - 1 - from - 14f * i); d.car[i].Mute(); }
+        }
+
+        /// <summary>The line in the middle of the HUD while he waits; skip = he may press for the start.</summary>
+        public static string Words(out bool skip)
+        {
+            skip = false; var l = Active; if (l == null || !InLine) return null; int n = l.order.IndexOf(l.his); skip = true;
+            if (n > 0) return n == 1 ? "ONE PAIR AHEAD OF YOU" : n + " PAIRS AHEAD OF YOU";
+            if (!l.run.rival.Waiting) return "YOU ARE NEXT: THE OTHER CAR IS ON ITS WAY BACK";
+            int side = l.Next(); return side < 0 ? "YOU ARE NEXT" : side == 0 ? "YOUR TURN: LANE 1 OR 2, LEFT OF THE WALL" : "YOUR TURN: LANE 3 OR 4, RIGHT OF THE WALL";
+        }
+        /// <summary>The side the front of the line may drive into now, or -1.</summary>
+        int Next()
+        {
+            for (int k = 1; k >= 0; k--) { int side = k == 1 ? 1 - lastSide : lastSide; if (!Box(side) && !HisSide(side) && (k == 1 || sinceCall > 14f)) return side; }
+            return -1;
+        }
+
+        // ---- every physics step --------------------------------------------------------------------------------------------------------
+        void FixedUpdate()
+        {
+            if (!Made()) return;
+            float dt = Time.fixedDeltaTime; double now = Time.fixedTimeAsDouble, then = before > 0 && now - before < 0.2 ? before : now - dt; before = now;
+            var pp = me.transform.position; var q = site.Strip(pp.x, pp.z); bool away = q.x < -600f - Site || q.x > 1165f + Site || Mathf.Abs(q.y) > 240f + Site;
+            if (away != asleep) { asleep = away; foreach (var d in duos) foreach (var c in d.car) { if (away) c.Mute(); c.go.SetActive(!away); } if (away) { order.Remove(his); greeted = false; } }
+            if (asleep) return;
+            sinceCall += dt; Player(q, dt); Call();
+            for (int k = 0; k < duos.Count; k++) Drive(duos[k], k, then, now, dt, pp);
+        }
+
+        /// <summary>Is he in the line? He joins behind who is there, and leaves it by driving off.</summary>
+        void Player(Vector2 q, float dt)
+        {
+            if (!greeted && q.x > -560f && q.x < 900f && Mathf.Abs(q.y) < 170f) { greeted = true; run.Say(DragRun.Place + "\nGET IN LINE BY THE TOWER, OR TAKE A FREE LANE", 6f); }
+            var f = me.transform.forward; bool stands = q.x > -64f && q.x < -44f && q.y > -108f && q.y < -54f && Vector3.Dot(f, site.Right) > 0.6f; bool inside = order.Contains(his);
+            inT = stands ? inT + dt : 0f; outT = stands ? 0f : outT + dt;
+            if (!inside && inT > 0.4f && run.phase == DragRun.Phase.Open) order.Add(his);
+            if (inside && (run.lane >= 0 || outT > 25f)) { order.Remove(his); if (run.lane >= 0) { lastSide = run.lane >> 1; sinceCall = 0f; } }
+        }
+        /// <summary>The front of the line drives in.</summary>
+        void Call()
+        {
+            if (signT > 0f && (signT -= Time.fixedDeltaTime) <= 0f) sign.Post("");
+            if (order.Count == 0 || sinceCall < 7f) return; var d = order[0]; int side = Next();
+            if (d.player)
+            {
+                if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t += Time.fixedDeltaTime; } else his.t = 0f;
+                if ((his.t > 25f || !run.rival.Waiting && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps, or his other car is not back yet: the next pair goes round him)
+                return;
+            }
+            his.t = 0f; if (side < 0) return; foreach (var c in d.car) if (c.Left > 1.2f || c.loose) return;
+            order.RemoveAt(0); d.side = side; lastSide = side; sinceCall = 0f; d.clock.Reset(); d.posted = false; d.Now(Step.ToBox); for (int i = 0; i < 2; i++) d.car[i].Take(ways[side * 2 + i], 0f);
+            sign.Post(side == 0 ? "<12" : "34>"); signT = 7f;
+        }
+        /// <summary>His place in the row, counted from the front: a pair, or the player if he stands in these two rows.</summary>
+        int Slot(Duo d)
+        {
+            int n = 0; foreach (var o in order) { if (o == d) return n; if (!o.player || InRows()) n++; } return n;
+        }
+        bool InRows() { var p = me.transform.position; var q = site.Strip(p.x, p.z); return q.x > -55.2f && q.x < -48.2f && q.y < Front + 4f && q.y > -108f; }
+
+        float Roll(float a, float b) => a + (b - a) * (float)dice.NextDouble();
+
+        void Drive(Duo d, int k, double then, double now, float dt, Vector3 player)
+        {
+            d.t += dt; bool ready = true; float s0 = 0f;
+            for (int i = 0; i < 2; i++)
+            {
+                var c = d.car[i]; float want = 0f, pull = 0f; bool brake = false, race = false; c.burn = 0f; c.foot = 0f; c.revs = 0.14f; bool near = (player - c.go.transform.position).sqrMagnitude < 260f * 260f;
+                switch (d.step)
+                {
+                    case Step.Line: want = Mathf.Min(3.6f, DragRival.Creep(c.Left - Gap * Slot(d))); break;
+                    case Step.Home:
+                    {
+                        var q = c.Here; bool track = Mathf.Abs(q.y) < 19.5f, tail = c.Left < 90f; c.top = track ? (q.x < 620f ? 40f : 13f) : tail ? 5f : 14f;
+                        int slot = order.Contains(d) ? Slot(d) : order.Count; want = Mathf.Min(c.top, DragRival.Creep(c.Left - Gap * slot)); break;
+                    }
+                    case Step.ToBox: s0 = 13f + c.axle; want = Mathf.Min(6.5f, DragRival.Creep(c.Left - s0)); ready &= c.Left - s0 < 0.15f && c.v < 0.15f; break;
+                    case Step.Burn:
+                        if (d.t > 0.25f * i && d.t < 2.1f + 0.4f * i && c.spec.drv != "4WD" && c.spec.drv != "AWD") { c.burn = 13f; c.foot = 1f; c.revs = 0.78f; Smoke(c, dt, near); }
+                        ready &= d.t > 2.8f; break;
+                    case Step.ToBeam: s0 = c.axle + (d.t < 1.5f + 2f * i ? 0.29f : 0.05f); want = Mathf.Min(3f, DragRival.Creep(c.Left - s0)); ready &= d.t > 4f && c.Left - s0 < 0.06f && c.v < 0.12f; break;
+                    case Step.Staged:
+                        c.revs = Mathf.Lerp(0.2f, 0.62f, Mathf.Clamp01(d.t * 1.5f)); c.foot = 0.4f;
+                        if (d.clock.Running && now >= d.go[i]) race = true; else brake = true; break;
+                    case Step.Race: race = true; break;
+                }
+                if (race) { pull = Pull(c.spec, c.v); if (d.step == Step.Race && c.way[(int)c.m].x > DragSite.QuarterMile + 5f || c.v < 0f) race = false; }
+                if (d.step == Step.Staged && race && c.way != home[d.side * 2 + i]) c.Take(home[d.side * 2 + i], Mathf.Max(0f, 2f - c.Left));
+                if (race) { c.v += pull * dt; c.foot = 1f; c.revs = Gear(c.v, c.spec, d.t); }
+                else if (d.step != Step.Staged)
+                {
+                    if (d.step == Step.Race) want = c.Here.x < 620f ? 40f : 13f;
+                    want = Mathf.Min(want, Bend(c)); want = Clear(d, i, want, player); float from = c.v, up = d.step == Step.Home ? 1.8f : 1.4f; c.v = Mathf.MoveTowards(c.v, want, (want > c.v ? up : 3.4f) * dt); pull = (c.v - from) / dt; brake = pull < -0.4f || want < 0.05f && d.step != Step.Line;
+                    if (c.v > 1f) { c.revs = Mathf.Clamp(0.2f + 0.02f * c.v, 0.2f, 0.45f); c.foot = pull > 0.2f ? 0.35f : 0f; }
+                }
+                pullNow[k * 2 + i] = brake ? Mathf.Min(pull, 0f) - (pull < -0.4f ? 0f : 0.001f) : pull; c.Step(site, dt, near);
+                if (d.step == Step.Staged || d.step == Step.Race || d.step == Step.ToBeam) d.clock.Step(i, then, now, c.way == home[d.side * 2 + i] ? c.At(c.m).x + c.axle : -(c.Left - c.axle), c.radius);
+            }
+            switch (d.step)
+            {
+                case Step.ToBox: if (ready) d.Now(d.car[0].spec.drv == "4WD" && d.car[1].spec.drv == "4WD" ? Step.ToBeam : Step.Burn); break;
+                case Step.Burn: if (ready) d.Now(Step.ToBeam); break;
+                case Step.ToBeam: if (ready) d.Now(Step.Staged); break;
+                case Step.Staged:
+                    if (!d.clock.Running)
+                    {
+                        if (d.t < 0.9f || Track(d.side, d) || HisSide(d.side) || OnTrack(d.side, player) || Tree(d) || HisTree) break;
+                        d.clock.Drop(now); for (int i = 0; i < 2; i++) { d.car[i].reaction = Roll(0.05f, 0.5f) - (Roll(0f, 1f) < 0.03f ? 0.5f : 0f); d.go[i] = d.clock.Green + d.car[i].reaction - 0.29; }
+                        run.tree.Post(d.side, "", "", "", "");
+                    }
+                    else if (now >= Math.Max(d.go[0], d.go[1])) d.Now(Step.Race);
+                    break;
+                case Step.Race:
+                    if (!d.posted && d.clock.lane[0].Finished && d.clock.lane[1].Finished) { d.posted = true; DragRun.Board(run.tree, d.side, d.clock); LastRun = $"{d.car[0].spec.id} {d.clock.lane[0].Et(DragClock.B1320).ToString("0.000", CultureInfo.InvariantCulture)} s, {d.car[1].spec.id} {d.clock.lane[1].Et(DragClock.B1320).ToString("0.000", CultureInfo.InvariantCulture)} s"; Runs++; }
+                    if (d.posted && d.t > 6f || d.t > 40f) d.Now(Step.Home);
+                    break;
+                case Step.Home:
+                    if (!order.Contains(d) && d.car[0].Left < 80f && d.car[1].Left < 95f) order.Add(d);
+                    if (order.Contains(d) && d.car[0].Left < Gap * Slot(d) + 1f && d.car[1].Left < Gap * Slot(d) + 1f) { d.side = -1; d.Now(Step.Line); }
+                    break;
+            }
+        }
+        /// <summary>For the tools: runs made, and the last one's times.</summary>
+        public int Runs { get; private set; }
+        public string LastRun { get; private set; } = "";
+        public IReadOnlyList<Duo> Cars => duos;
+        public int Ahead => order.IndexOf(his);
+
+        static float Gear(float v, CarSpec s, float since)
+        {
+            float trap = 104.6f * Mathf.Pow(s.hp / (s.kg * 2.2046f), 1f / 3f) * 1.1f;   // m/s at the finish, and a little over it
+            float[] up = { 0.36f, 0.57f, 0.79f, 1.0f, 1.3f }; for (int g = 0; g < up.Length; g++) if (v < up[g] * trap) return Mathf.Clamp(v / (up[g] * trap) * 0.96f, since < 1.2f ? 0.55f : 0.3f, 0.97f);
+            return 0.9f;
+        }
+        /// <summary>What the bends ahead allow.</summary>
+        static float Bend(Shown c)
+        {
+            float want = 99f;
+            for (float a = 2f; a < 30f; a += 3f)
+            {
+                Vector2 u = c.At(c.m + a) - c.At(c.m + a - 3f), w = c.At(c.m + a + 3f) - c.At(c.m + a); if (u.sqrMagnitude < 0.1f || w.sqrMagnitude < 0.1f) continue;
+                float bend = Vector2.Angle(u, w) * Mathf.Deg2Rad; if (bend > 0.03f) want = Mathf.Min(want, Mathf.Sqrt(2.6f * 3f / bend + 2f * 2.6f * Mathf.Max(0f, a - 4f)));
+            }
+            return want;
+        }
+        /// <summary>Somebody in front of him: he waits.</summary>
+        float Clear(Duo d, int i, float want, Vector3 player)
+        {
+            var c = d.car[i]; var q = c.Here; var h = c.Heading; float v = c.v;
+            void One(Vector2 o, float half, bool beside)
+            {
+                var x = o - q; float ahead = Vector2.Dot(x, h), aside = Mathf.Abs(h.x * x.y - h.y * x.x); if (ahead < 1f || aside > (beside ? 1.2f : 2f)) return;
+                float gap = ahead - c.halfL - half - (d.step == Step.Line || d.step == Step.ToBox ? 1f : 2.2f); if (gap < 3f + v * v / 5f) want = Mathf.Min(want, Mathf.Max(0f, DragRival.Creep(gap)));
+            }
+            One(site.Strip(player.x, player.z), 2.3f, false); if (run.rival != null && run.rival.gameObject.activeSelf) { var r = run.rival.transform.position; One(site.Strip(r.x, r.z), 2.3f, false); }
+            int mine = duos.IndexOf(d); for (int j = 0; j < duos.Count; j++) for (int k = 0; k < 2; k++)
+            {
+                var o = duos[j]; if (o.car[k] == c || j > mine && Vector2.Dot(h, o.car[k].Heading) < 0.8f) continue;   // (where two ways cross, one of the two has the right of way)
+                One(o.car[k].Here, o.car[k].halfL, o == d && d.step != Step.Home);
+            }
+            // (two that wait for each other: the second gives way after a while)
+            c.stuck = want < 0.05f && v < 0.05f && d.step == Step.Home ? c.stuck + Time.fixedDeltaTime : 0f; if (c.stuck > 20f && (player - c.go.transform.position).sqrMagnitude > 120f * 120f) { c.stuck = 0f; c.Put(site, c.way, Mathf.Min(c.Len, c.m + 12f)); }
+            return want;
+        }
+        void Smoke(Shown c, float dt, bool near)
+        {
+            if (!near || smoke == null) return; bool front = c.spec.drv == "FF"; var tr = c.go.transform; float z = front ? c.axle : -c.axle;
+            for (int s = -1; s <= 1; s += 2) smoke.Stand(tr.position + tr.forward * z + tr.right * (0.72f * s), tr.forward, tr.up, dt);
+        }
+
+        // ---- every frame ------------------------------------------------------------------------------------------------------------
+        void Update()
+        {
+            if (asleep || made < Pairs * 2) return; float dt = Time.deltaTime; if (dt <= 0f) return; var ear = Camera.main != null ? Camera.main.transform.position : me.transform.position;
+            for (int k = 0; k < duos.Count; k++)
+            {
+                var d = duos[k]; if (d.step >= Step.ToBeam && d.step <= Step.Race) { double now = Time.timeAsDouble; bool over = d.clock.Running && now > d.clock.Green + 6.0; if (over) { if (d.step == Step.Race && d.t < 7f) run.tree.Dim(d.side); } else for (int i = 0; i < 2; i++) run.tree.Show(d.side, i, d.clock.Shown(i, now)); }
+                for (int i = 0; i < 2; i++)
+                {
+                    var c = d.car[i]; c.Look(dt, pullNow[k * 2 + i], pullNow[k * 2 + i] < 0f); bool loud = d.step != Step.Line && (d.step != Step.Home || d.t < 8f) && (ear - c.go.transform.position).sqrMagnitude < 260f * 260f;
+                    if (loud && c.voice == null) c.voice = Voice.Of(c); if (c.voice == null) continue; c.voice.Play(c.revs, c.foot, !loud, dt); if (!loud && c.voice.Silent) c.Mute();
+                }
+            }
+        }
+    }
+}

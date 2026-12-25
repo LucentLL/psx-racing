@@ -293,6 +293,20 @@ namespace PSXRacing
             cursor = (cursor + 1) % slots;
         }
 
+        /// <summary>A shown car's burnout (the drag strip's line): one wheel turning on the spot, in this pool while its own car stands.</summary>
+        public void Stand(Vector3 point, Vector3 forward, Vector3 normal, float dt)
+        {
+            if (pool == null || material == null) return; standBudget += 0.42f * capacity / (StandLifeMin + StandLifeMax) * 2f * dt; if (standBudget < 1f) return; standBudget = Mathf.Min(standBudget - 1f, 1f);
+            Vector3 side = Vector3.Cross(normal, forward); FinePuffs(true); if (cursor >= capacity) cursor = 0;
+            pool[cursor] = new Puff
+            {
+                stand = true, up = normal, floor = Vector3.Dot(normal, point), pos = point + normal * 0.08f + side * Random.Range(-0.12f, 0.12f) - forward * Random.Range(0.1f, 0.3f),
+                vel = normal * Random.Range(0.05f, 0.5f) + side * Random.Range(-2.3f, 2.3f) - forward * Random.Range(0.3f, 3.2f), life = Random.Range(StandLifeMin, StandLifeMax), spin = Random.Range(0f, 360f), scale = Random.Range(0.68f, 1.35f), tint = RoadSmoke,
+            };
+            cursor = (cursor + 1) % capacity;
+        }
+        float standBudget;
+
         // THE PUFF'S PICTURE FOR A STANDING BURNOUT. The slide's is 32 texels: carried off at speed nobody counts them, but a
         // cloud that stands three meters wide in front of the lens shows every one as a ring. This one is 128, runs out softly
         // and is torn by noise, so a hundred of them are wisps and not a ball. On the renderer's own block, for this car, until

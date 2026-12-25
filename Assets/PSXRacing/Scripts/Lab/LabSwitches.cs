@@ -1029,6 +1029,20 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "dragstage", group = LabGroup.World, name = "DRAG STRIP: STAGE THE CAR YOURSELF", when = LabWhen.Now, pcOnly = true, option = true,
+                def = () => false, requires = "DragRun.On",
+                look = "At the tree, ON: nobody stops the car for you. Roll in on a light throttle, watch the two top lamps, brake in the beam; past it, back up. OFF: the car creeps into the beam by itself.",
+                env = new[] { "PSX_DRAGSTAGE" }, members = new[] { "DragRun.ByHand" },
+            });
+            Register(new LabRow
+            {
+                id = "dragline", group = LabGroup.World, name = "DRAG STRIP: THE LINE", when = LabWhen.NextLoad, pcOnly = true, option = true,
+                def = () => false, requires = "DragRun.On",
+                look = "With the tree on: four pairs of cars go round, up the line, down the track, home by the return road. Line up behind them (never more than three pairs), or skip the line with one press.",
+                env = new[] { "PSX_DRAGLINE" }, members = new[] { "DragLine.On" },
+            });
+            Register(new LabRow
+            {
                 id = "lurevideo", group = LabGroup.World, name = "LAKE LURE: THE 2022 VIDEO", when = LabWhen.BuiltIn,
                 look = "Built into the Lake Lure scene: the pale sun-bleached road, the inn's open lawn, the shops at street level, the video's signs and lake views. =0 on a switch at the scene build = round 2's look. A scene build.",
                 env = new[] { "PSX_LURE_PALEROAD", "PSX_LURE_VIDEOLOOK", "PSX_LURE_VIDEOSIGNS", "PSX_LURE_VIDEOVIEWS" }, requires = "TunnelHeadlights.On",

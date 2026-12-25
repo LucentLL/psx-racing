@@ -159,9 +159,10 @@ namespace PSXRacing
                 "00010001100101010010111110001000010", "11111100001111000001000011000101110", "00110010001000011110100011000101110", "11111000010001000100010000100001000", "01110100011000101110100011000101110", "01110100011000101111000010001001100" };
             const string L_ = "10000100001000010000100001000011111", R_ = "11110100011000111110101001001010001", E_ = "11111100001000011110100001000011111", D_ = "11100100101000110001100011001011100", W_ = "10001100011000110101101011010101010",
                 I_ = "01110001000010000100001000010001110", N_ = "10001100011100110101100111000110001", F_ = "11111100001000011110100001000010000", U_ = "10001100011000110001100011000101110", O_ = "01110100011000110001100011000101110";
-            static string Of(char c)
+            internal static string Of(char c)
             {
                 if (c >= '0' && c <= '9') return Shape[c - '0'];
+                if (c == '<') return "00010001100111011111011100011000010"; if (c == '>') return "01000011000111011111011100110001000";
                 switch (c) { case 'L': return L_; case 'R': return R_; case 'E': return E_; case 'D': return D_; case 'W': return W_; case 'I': return I_; case 'N': return N_; case 'F': return F_; case 'U': return U_; case 'O': return O_; }
                 return null;
             }
@@ -181,13 +182,16 @@ namespace PSXRacing
             {
                 string all = a + "|" + b + "|" + c + "|" + d; if (all == was) return; was = all;
                 Array.Clear(on, 0, on.Length); Line(a, 0); Line(b, 1); Line(c, 2); Line(d, 3);
-                for (int y = 0; y < H * Dot; y++)
-                    for (int x = 0; x < W * Dot; x++)
+                Paint(px, on, W, H); tex.SetPixels32(px); tex.Apply(true, false);
+            }
+            internal static void Paint(Color32[] px, bool[] on, int w, int h)
+            {
+                for (int y = 0; y < h * Dot; y++)
+                    for (int x = 0; x < w * Dot; x++)
                     {
-                        float dx = x % Dot - 1.5f, dy = y % Dot - 1.5f; bool round = dx * dx + dy * dy < 3f; int row = H - 1 - y / Dot;
-                        px[y * W * Dot + x] = !round ? Sheet : on[row * W + x / Dot] ? Bulb : Out;
+                        float dx = x % Dot - 1.5f, dy = y % Dot - 1.5f; bool round = dx * dx + dy * dy < 3f; int row = h - 1 - y / Dot;
+                        px[y * w * Dot + x] = !round ? Sheet : on[row * w + x / Dot] ? Bulb : Out;
                     }
-                tex.SetPixels32(px); tex.Apply(true, false);
             }
             /// <summary>Right-aligned; a point takes two columns, a figure six.</summary>
             void Line(string s, int line)
@@ -202,6 +206,43 @@ namespace PSXRacing
                 }
             }
             void Set(int x, int y) { if (x >= 0 && x < W && y >= 0 && y < H) on[y * W + x] = true; }
+        }
+
+        /// <summary>The sign ahead of the line: an arrow and two lane numbers in bulbs, on two posts. Dark while nobody is called.</summary>
+        public sealed class Sign
+        {
+            const int W = 20, H = 9, Dot = 4; readonly Texture2D tex; readonly Color32[] px = new Color32[W * Dot * H * Dot]; string was;
+            public Sign(DragSite site, Transform under, Material lens, Material black, float s, float t)
+            {
+                var root = new GameObject("Drag line sign"); root.transform.SetParent(under, false); float foot = Foot(site, s, t); var o = site.World(s, t, foot); root.transform.position = o;
+                var n = (site.Down * 6.5f - site.Right * 16.5f).normalized; var right = Vector3.Cross(Vector3.up, -n); const float hw = 0.95f, y0 = 1.75f, h = 0.855f;
+                tex = new Texture2D(W * Dot, H * Dot, TextureFormat.RGBA32, true) { name = "DragStrip line sign", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
+                var m = new Solid(); m.v.Add(-right * hw + Vector3.up * y0); m.v.Add(-right * hw + Vector3.up * (y0 + h)); m.v.Add(right * hw + Vector3.up * (y0 + h)); m.v.Add(right * hw + Vector3.up * y0);
+                m.uv.Add(new Vector2(0f, 0f)); m.uv.Add(new Vector2(0f, 1f)); m.uv.Add(new Vector2(1f, 1f)); m.uv.Add(new Vector2(1f, 0f)); for (int i = 0; i < 4; i++) m.n.Add(n); m.t.AddRange(new[] { 0, 1, 2, 0, 2, 3 });
+                var mat = new Material(lens) { name = tex.name, hideFlags = HideFlags.DontSave, mainTexture = tex }; mat.SetColor("_Color", Color.white); mat.SetFloat("_Emission", 1f);
+                Stand(root.transform, "line sign", m.Mesh(tex.name), mat);
+                var b = new Solid(); Block(b, -n * 0.10f + Vector3.up * (y0 + 0.5f * h), right * (hw + 0.06f), Vector3.up * (0.5f * h + 0.06f), n * 0.085f);
+                for (int i = -1; i <= 1; i += 2) Block(b, -n * 0.13f + right * (i * 0.6f) + Vector3.up * (0.5f * y0 - 0.15f), right * 0.045f, Vector3.up * (0.5f * y0 + 0.15f), n * 0.045f);
+                Stand(root.transform, "line sign frame", b.Mesh("Drag line sign frame"), black);
+                var solid = new GameObject("solid"); solid.transform.SetParent(root.transform, false); solid.transform.rotation = Quaternion.LookRotation(n);
+                var box = solid.AddComponent<BoxCollider>(); box.center = new Vector3(0f, 1.3f, -0.12f); box.size = new Vector3(1.5f, 2.6f, 0.2f);
+                Post("");
+            }
+            static void Block(Solid m, Vector3 at, Vector3 x, Vector3 y, Vector3 z)
+            {
+                void Face(Vector3 n, Vector3 u, Vector3 v)
+                {
+                    int i = m.v.Count; m.v.Add(at + n - u - v); m.v.Add(at + n - u + v); m.v.Add(at + n + u + v); m.v.Add(at + n + u - v); for (int k = 0; k < 4; k++) { m.n.Add(n.normalized); m.uv.Add(new Vector2(0.5f, 0.5f)); }
+                    bool flip = Vector3.Dot(Vector3.Cross(v, u + v), n) < 0f; m.t.AddRange(flip ? new[] { i, i + 2, i + 1, i, i + 3, i + 2 } : new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+                }
+                Face(z, x, y); Face(-z, x, y); Face(x, z, y); Face(-x, z, y); Face(y, x, z); Face(-y, x, z);
+            }
+            public void Post(string s)
+            {
+                if (s == was) return; was = s; var on = new bool[W * H]; int x = 1;
+                foreach (char c in s) { var f = Board.Of(c); if (f != null) for (int i = 0; i < 35; i++) if (f[i] == '1') on[(1 + i / 5) * W + x + i % 5] = true; x += 6; if (x + 5 > W) break; }
+                Board.Paint(px, on, W, H); tex.SetPixels32(px); tex.Apply(true, false);
+            }
         }
     }
 }

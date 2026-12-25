@@ -135,6 +135,8 @@ namespace PSXRacing
         {
             lane = into; Take(WayIn(into)); goAt = double.NaN; MayStage = false; frontDrive = car.frontDriveShare > 0.999f; allDrive = !frontDrive && car.frontDriveShare > 0.001f;
             aimReaction = Mathf.Lerp(0.34f, 0.06f, skill) + Roll(-0.05f, 0.09f); revError = Roll(-1f, 1f) * Mathf.Lerp(0.16f, 0.03f, skill);
+            if (Roll(0f, 1f) < 0.04f) aimReaction = -Roll(0.02f, 0.12f);   // (now and then the other lane goes red)
+            if (!float.IsNaN(ToolReaction)) aimReaction = ToolReaction;
             Now(Job.ToBox);
         }
         /// <summary>The tree is running: green at this moment (Time.fixedTime's clock).</summary>
@@ -206,12 +208,17 @@ namespace PSXRacing
                     car.GridMarkStep();
                     if (!double.IsNaN(goAt) && Time.fixedTimeAsDouble >= goAt) { car.GridNoBurn = false; car.GridGo(); Pedals(1f, 0f, false); Take(WayHome(lane)); Now(Job.Race); return; }
                     float best = car.LaunchKnown ? car.LaunchBest : Mathf.Lerp(car.idleRPM, car.redlineRPM, 0.55f);
-                    float want = jobT < 1.2f ? car.idleRPM : Mathf.Clamp(best + revError * car.redlineRPM, 0.25f * car.redlineRPM, car.revLimitRPM - 80f);
+                    float want = jobT < 1.2f ? car.idleRPM : ToolRevs > 0f ? ToolRevs : Mathf.Clamp(best + revError * car.redlineRPM, 0.25f * car.redlineRPM, car.revLimitRPM - 80f);
                     Pedals(want <= car.idleRPM + 1f ? 0f : Mathf.Clamp(0.27f + (want - car.currentRPM) / 900f, 0.06f, 1f), 0.6f, false);
                     return;
                 }
                 case Job.Race:
                     Follow(q, v, 999f, 999f);
+                    if (v > 5f)   // (the tail steps out: he breathes the pedal, as anybody would)
+                    {
+                        var vel = car.Body.linearVelocity; float slide = Mathf.Abs(Mathf.Atan2(Vector3.Dot(vel, car.transform.right), Mathf.Max(1f, v))) * Mathf.Rad2Deg;
+                        if (slide > 5f) car.throttleInput = Mathf.Clamp(1f - (slide - 5f) / 10f, 0.15f, 1f);
+                    }
                     if (x > DragSite.QuarterMile + 6f) { top = 14f; Now(Job.Shutdown); }
                     Stuck(v, dt); return;
                 case Job.Shutdown:
@@ -252,8 +259,9 @@ namespace PSXRacing
                 }
                 want = Mathf.Min(want, Creep(left));
             }
-            Hold(want, v);
+            wanted = want; Hold(want, v);
         }
+        float wanted;
         void Hold(float want, float v)
         {
             if (want <= 0.02f) { Pedals(0f, 0.6f, false); return; }
@@ -267,9 +275,8 @@ namespace PSXRacing
         void Clear(Vector2 q, float v)
         {
             if (player == null) return; var o = player.transform.position; var d = site.Strip(o.x, o.z) - q; var f = car.transform.forward; var fs = new Vector2(Vector3.Dot(f, site.Down), Vector3.Dot(f, site.Right));
-            float ahead = Vector2.Dot(d, fs), aside = Mathf.Abs(fs.x * d.y - fs.y * d.x); if (ahead < 0f || aside > 2.1f) return;
-            float gap = ahead - 4.6f - 1.5f; if (gap > 2f + v * v / 6f) return;
-            Hold(Mathf.Max(0f, Creep(gap)), v);
+            float ahead = Vector2.Dot(d, fs), aside = Mathf.Abs(fs.x * d.y - fs.y * d.x); float gap = DragLine.InFront(q, fs, 2.3f) - 1.5f; if (ahead > 0f && aside < 2.1f) gap = Mathf.Min(gap, ahead - 4.6f - 1.5f); if (gap > 2f + v * v / 6f) return;
+            Hold(Mathf.Min(wanted, Creep(gap)), v);
         }
         /// <summary>Hung up somewhere: out of sight he is set back to the front of the line.</summary>
         void Stuck(float v, float dt)
@@ -277,6 +284,16 @@ namespace PSXRacing
             stuckT = v < 0.4f ? stuckT + dt : 0f; if (stuckT < 12f || player == null || (player.transform.position - car.transform.position).sqrMagnitude < 150f * 150f) return;
             Put(WaitAt.x, WaitAt.y, WaitYaw, -1);
         }
+        /// <summary>The player waits for him and looks elsewhere: the last piece of the way home at once.</summary>
+        public void Hurry(Vector3 eye, Vector3 looks)
+        {
+            const float To = 64f; if (job != Job.Home || cum == null) return; float len = cum[cum.Length - 1]; if (len - along < To + 150f) return;
+            var a = At(len - To); var b = At(len - To + 2f); var at = Ground(site, a.x, a.y); var dir = site.World(b.x, b.y, 0f) - site.World(a.x, a.y, 0f); var p = car.transform.position;
+            if ((p - eye).sqrMagnitude < 150f * 150f || Vector3.Dot(p - eye, looks) > 0f && (p - eye).sqrMagnitude < 700f * 700f || Vector3.Dot(at - eye, looks) > -4f || (at - eye).sqrMagnitude < 14f * 14f) return;
+            car.TeleportTo(at + Vector3.up * 0.12f, Quaternion.LookRotation(dir)); along = len - To;
+        }
+        /// <summary>A measuring run: his revs at the start, and his reaction (below 0 = a jump start).</summary>
+        [NonSerialized] public float ToolRevs, ToolReaction = float.NaN;
         /// <summary>He is not going to finish this one.</summary>
         public bool Stopped => job == Job.Race && stuckT > 5f;
 
