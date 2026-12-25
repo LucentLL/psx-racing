@@ -150,6 +150,41 @@ namespace PSXRacing
         /// passes in place of three). OLD, the default, until it is judged in the game. PSX_AOSMOOTH=1.
         /// </summary>
         public static bool AOSmooth = Env("PSX_AOSMOOTH", false);
+        /// <summary>
+        /// (12-25, LAB "aotrue") THE DOTS IN SHADE, their cause. PlatformProfile.ApplyAO turns the occlusion's source to DEPTH when the
+        /// game starts, but the build keeps only the shader variants of the renderer asset AS SAVED (Source: depth normals), so the
+        /// depth one was in no exe ("SSAO_Occlusion ... 96 -> 2"). Unity then draws the nearest one, which reads _CameraNormalsTexture;
+        /// nothing renders that texture, and unbound it is one flat gray. Every surface got the same wrong normal: flat paint, glass and
+        /// asphalt lose 30-60 % of their light, and since that normal is short (its square is under 0.8) the blur gives every
+        /// neighbour a weight of zero, so the raw noise stays as black dots one pixel wide. (The editor compiles what is asked for and never
+        /// showed it.) ON: the depth variant, which AOVariantKeep now leaves in the exe. OLD, the default until it is judged in the
+        /// game: the variant every exe has drawn so far. PSX_AOTRUE=1.
+        /// </summary>
+        public static bool AOTrue = Env("PSX_AOTRUE", false);
+        public const string AODepthKeyword = "_SOURCE_DEPTH_MEDIUM", AONormalsKeyword = "_SOURCE_DEPTH_NORMALS";
+        static System.Reflection.FieldInfo aoMaterialField;
+        static readonly List<Material> aoMaterials = new List<Material>();
+
+        /// <summary>The occlusion material's variant. The pass writes its keywords only when a setting changes, so a look per camera
+        /// holds it; its material is made on the first frame, and again after the renderer is rebuilt.</summary>
+        static void HoldAOVariant()
+        {
+            for (int i = 0; i < ao.Count; i++)
+            {
+                if (aoMaterials.Count <= i) aoMaterials.Add(null);
+                var m = aoMaterials[i];
+                if (m == null)
+                {
+                    if (aoMaterialField == null) aoMaterialField = ao[i].GetType().GetField("m_Material", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    m = aoMaterials[i] = aoMaterialField?.GetValue(ao[i]) as Material;
+                    if (m == null) continue;
+                }
+                if (m.IsKeywordEnabled(AODepthKeyword) == AOTrue && m.IsKeywordEnabled(AONormalsKeyword) != AOTrue) continue;
+                if (AOTrue) { m.DisableKeyword(AONormalsKeyword); m.EnableKeyword(AODepthKeyword); }
+                else { m.DisableKeyword(AODepthKeyword); m.EnableKeyword(AONormalsKeyword); }
+            }
+        }
+
         static System.Reflection.FieldInfo aoBlur;
         static int aoBlurWas = -1;
         static bool aoSmoothSet;
@@ -272,6 +307,7 @@ namespace PSXRacing
                     foreach (var st in aoSettings) aoBlur.SetValue(st, System.Enum.ToObject(aoBlur.FieldType, AOSmooth ? 1 : aoBlurWas));
                     aoSmoothSet = AOSmooth;
                 }
+                HoldAOVariant();
                 bool off = AOOff || level == 2;
                 bool rule = AODriverOnly || off || (LeanOutput && empty);
                 if (rule)

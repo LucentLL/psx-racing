@@ -73,6 +73,7 @@ namespace PSXRacing
             HighPitchBase + HighPitchRise * Mathf.Clamp01(Mathf.Abs(speedMps) / HighPitchFullMps);
 
         AudioSource low, high;
+        AudioLowPassFilter wLow, wHigh;
         float lowGain, highGain;
         float pitch = HighPitchBase;
 
@@ -112,7 +113,16 @@ namespace PSXRacing
             float v = car != null ? car.speedKmh / 3.6f : 0f;
 
             float mul = masterVolume * AudioPrefs.Effects;
-            if (ChaseCamera.Current == ChaseCamera.View.Cockpit) mul *= CockpitMul;
+            if (SoundTable.On)   // SOUND MIX 2: the glass in the seat, bare in the wind on the hood
+            {
+                mul *= SoundTable.Gain(SoundTable.Src.Wind);
+                SoundTable.Muffle(low, ref wLow, SoundTable.Src.Wind); SoundTable.Muffle(high, ref wHigh, SoundTable.Src.Wind);
+            }
+            else
+            {
+                if (ChaseCamera.Current == ChaseCamera.View.Cockpit) mul *= CockpitMul;
+                if (wLow != null) { SoundTable.Muffle(low, ref wLow, SoundTable.Src.Wind); SoundTable.Muffle(high, ref wHigh, SoundTable.Src.Wind); }
+            }
             // Muted on foot and in the menu. AudioListener.pause already holds
             // the menu case, but the gain is driven to zero as well so the bed
             // does not resume at full strength for the first frame after it.

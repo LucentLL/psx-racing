@@ -8,7 +8,7 @@ the event, makes them equally loud, builds loops without a seam and writes them 
     python tools/sound-packs.py <Dest project> [--cache <Asset Store-5.x folder>] [--check]
 
 --check measures what is already staged and writes nothing. The last line and the exit code, for a build to go by:
-    0  SOUNDS OK: 118 clips ...         1  SOUNDS FAILED ... (a bad clip)
+    0  SOUNDS OK: 122 clips ...         1  SOUNDS FAILED ... (a bad clip)
     3  SOUNDS NOT STAGED: reason        (no pack, or one missing, or clips missing)
 Files of a pack are data here: they are read as RIFF sample data and nothing else.
 """
@@ -102,6 +102,13 @@ LOOPS = {
     "roll_high": (["Car_Rolling_Fast_02", "Car_Rolling_Fast_01", "Car_Rolling_Fast_03"], -13, None),
     # off the road: earth and small stones, uneven on purpose
     "roll_dirt": (["Car_Rolling_Moderate_04", "Car_Rolling_Slow_04", "Car_Rolling_Moderate_06", "Car_Rolling_Slow_11"], -15, (5000, 5)),
+}
+# loops as recorded, only made equally loud: the tyres' screech (sound2-1225, Scripts/Screech.cs), one for each way a tyre slips
+WHOLE = {
+    "scr_scrub": ("Tyre_Screech_3", -10),   # nearing the limit in a corner: the steadiest and least of a tone
+    "scr_slide": ("Tyre_Screech_2", -10),   # sideways: the long howl
+    "scr_lock": ("Tyre_Screech_4", -10),    # standing still under the brake
+    "scr_spin": ("Tyre_Screech_1", -10),    # turning faster than the road: the highest (the game's old loop is this one)
 }
 
 EACH = 6.0
@@ -270,6 +277,7 @@ def main():
         want = {k: set() for k in PACKS}
         for pack, path, *_ in TAKE.values(): want[pack].add(path)
         for parts, *_ in LOOPS.values(): want["wheel"].update(parts)
+        for part, _ in WHOLE.values(): want["wheel"].add(part)
         raw = {}
         for k, name in PACKS.items():
             p = find(a.cache, name)
@@ -283,8 +291,11 @@ def main():
             if (pack, path) in raw: keep.add(n + ".wav"); wrote += write(os.path.join(out, n + ".wav"), oneshot(raw[pack, path], group, t0, t1))
         for n, (parts, lufs, cut) in LOOPS.items():
             if all(("wheel", p) in raw for p in parts): keep.add(n + ".wav"); wrote += write(os.path.join(out, n + ".wav"), loop([raw["wheel", p] for p in parts], lufs, cut))
+        for n, (part, lufs) in WHOLE.items():
+            if ("wheel", part) in raw:
+                x = raw["wheel", part]; keep.add(n + ".wav"); wrote += write(os.path.join(out, n + ".wav"), ceiling(x * 10 ** ((lufs - loud(x)) / 20)))
         for f in os.listdir(out):  # what an earlier choice left behind
-            if f.endswith(".wav") and f not in keep and f[:-4] not in TAKE and f[:-4] not in LOOPS:
+            if f.endswith(".wav") and f not in keep and f[:-4] not in TAKE and f[:-4] not in LOOPS and f[:-4] not in WHOLE:
                 for g in (f, f + ".meta"):
                     if os.path.exists(os.path.join(out, g)): os.remove(os.path.join(out, g))
     files = sorted(f for f in os.listdir(out) if f.endswith(".wav")) if os.path.isdir(out) else []
@@ -296,14 +307,15 @@ def main():
             step, jump, usual = seam(x); s += f"  seam: step {step:.2f} of an ordinary one, {jump:.1f} dB against {usual:.1f} dB inside"
             if step > 1.5 or jump > usual * 1.5 + 0.5: bad.append(f"{n}: the seam can be heard")
             if abs(loud(x) - LOOPS[n][1]) > 1: bad.append(f"{n}: {loud(x):.1f} LUFS, not {LOOPS[n][1]}")
+        elif n in WHOLE and abs(loud(x) - WHOLE[n][1]) > 1: bad.append(f"{n}: {loud(x):.1f} LUFS, not {WHOLE[n][1]}")
         elif n in TAKE and abs(hit(x) - HIT[TAKE[n][2]]) > 2: bad.append(f"{n}: hit {hit(x):.1f}, not {HIT[TAKE[n][2]]}")
         lines.append(s)
     rep = os.path.join(a.dest, "Screenshots"); os.makedirs(rep, exist_ok=True)
     with open(os.path.join(rep, "sound_packs.txt"), "w") as f: f.write("\n".join(lines + ["", *(bad or ["nothing to complain about"])]) + "\n")
     for b in bad: print("  " + b)
-    lack = sorted((set(TAKE) | set(LOOPS)) - {f[:-4] for f in files})
+    lack = sorted((set(TAKE) | set(LOOPS) | set(WHOLE)) - {f[:-4] for f in files})
     if lack and not bad:
-        print(f"SOUNDS NOT STAGED: {len(lack)} of {len(TAKE) + len(LOOPS)} clips are missing in {out}" + (", not on this machine: " + ", ".join(missing) if missing else " (" + ", ".join(lack[:3]) + " ...)")); return 3
+        print(f"SOUNDS NOT STAGED: {len(lack)} of {len(TAKE) + len(LOOPS) + len(WHOLE)} clips are missing in {out}" + (", not on this machine: " + ", ".join(missing) if missing else " (" + ", ".join(lack[:3]) + " ...)")); return 3
     print(f"SOUNDS {'FAILED' if bad else 'OK'}: {len(files)} clips ({size / 1048576:.1f} MB before compression), {wrote} written; Screenshots/sound_packs.txt has the measurements")
     return 1 if bad else 0
 
