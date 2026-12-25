@@ -39,8 +39,11 @@ namespace PSXRacing.EditorTools
                 HomeMenu.On = true;
                 LifeHomeScreen.PcOnline = true;
                 LifeHomeScreen.PcNight = false;
+                // (PSX_SWEEP_ONLY = main,car_inspect: these pages alone, for a second look after a correction)
+                string only = System.Environment.GetEnvironmentVariable("PSX_SWEEP_ONLY");
                 void P(string label, string tab, (string, object)[] f = null, string calView = null, SetupPage? setup = null)
                 {
+                    if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), label) < 0) return;
                     pages++;
                     try
                     {

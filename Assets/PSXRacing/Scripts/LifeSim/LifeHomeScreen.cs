@@ -1121,10 +1121,10 @@ namespace PSXRacing.LifeSim
                              (string.IsNullOrEmpty(spec.eType) ? "" : spec.eType + " ") +
                              (string.IsNullOrEmpty(spec.asp) ? "" : spec.asp)).Trim();
             // The cam type is what gives way: TURBO matters more, and the value column is narrow on 4:3.
-            if (engine.Length > 22) engine = engine.Replace(" (DOHC)", "").Replace(" (SOHC)", "");
+            if (engine.Length > (MenuKit.HalfWidth < 560f ? 19 : 22)) engine = engine.Replace(" (DOHC)", "").Replace(" (SOHC)", "");
             var rows = new System.Collections.Generic.List<(string k, string v)>
             {
-                ("YEAR", spec.modelYear + "  (" + age + " yr old)"),
+                ("YEAR", spec.modelYear + (lane.odoMiles < 200f ? "  (new)" : "  (" + age + " yr old)")),
                 ("ENGINE", engine.Length > 0 ? engine : "-"),
                 ("POWER", CarSpec.ToHp(spec.hp) + " hp"),
                 ("TORQUE", lbft > 0 ? lbft + " lb-ft" : "-"),
@@ -5002,8 +5002,9 @@ namespace PSXRacing.LifeSim
                         TextAnchor.MiddleLeft, Color.white, tw, 24f), tw);
                 var factT = MenuKit.Label(b.transform, DebugCarFacts(spec), 20, new Vector2(0.5f, 1f), new Vector2(tx, -46f),
                     TextAnchor.MiddleLeft, MenuKit.Dim, tw, 24f);
-                if (factT.preferredWidth > tw) factT.text = factT.text.Replace(" · ", "  ");   // (4:3, a car of six figures: ran over the card's edge)
-                LotFit(factT, tw);
+                // (4:3, a car of six figures ran over the card's edge; the letters come out up to 3 % wider than measured there)
+                if (factT.preferredWidth > tw * 0.96f) factT.text = factT.text.Replace(" · ", "  ");
+                LotFit(factT, tw * 0.96f);
             }
             for (int i = start; !cards && i < end; i++)
             {
