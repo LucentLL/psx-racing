@@ -170,13 +170,8 @@ namespace PSXRacing
                 es = Mathf.Clamp(es, 0f, map.edges[ei].length);
                 edgeAt[i] = ei; sAtW[i] = es; dirAtW[i] = (sbyte)(ei == ea ? rawD[segO] : rawD[segO + 1]);
             }
-            // the steps where the lane count changes, eased before the facts are read off the line (LineEase; off by default)
-            if (LineEase.On)
-            {
-                bool twoWay = false;
-                for (int i = 0; i < count && !twoWay; i++) twoWay = !map.edges[edgeAt[i]].oneway;
-                LineEase.Apply(wps, false, twoWay ? LineEase.TwoWayM : LineEase.OneWayM, 3, onArc);
-            }
+            // the steps where the lane count changes, eased before the facts are read off the line (off by default)
+            LineEase.Leg(map, wps, edgeAt, sAtW, onArc);
             // the facts under each waypoint, in the travel direction
             for (int i = 0; i < count; i++)
             {

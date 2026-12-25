@@ -1400,6 +1400,7 @@ namespace PSXRacing
             float dt = Time.fixedDeltaTime;
             nearestIdx = path.NearestIndex(transform.position, nearestIdx);
             if (driving) UpdateOpenLine(dt);
+            if (flashMask != 0 && (!driving || Retired || !StreetRace)) FlashOff();   // (AIDriver.Street.cs)
             // THE LINE GLIDES (PASS WINDOW, aipass): on a routed road the line is per waypoint - the grid's offset on a
             // one-way, its own lanes' middle on a two-way - and at the join it stepped up to 4.8 m in one tick, with the
             // give-way offset unchanged: a Skyline at 175 km/h swung 5 m/s sideways and over the centreline into a car

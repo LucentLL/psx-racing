@@ -267,7 +267,14 @@ namespace PSXRacing
                 flashMask = 3 & ~myLights.lampOut;                   // only the lamps that work
                 if (flashMask != 0) myLights.SetLampOut(myLights.lampOut | flashMask);
             }
-            else if (!dark) { myLights.SetLampOut(myLights.lampOut & ~flashMask); flashMask = 0; }
+            else if (!dark) FlashOff();
+        }
+
+        /// <summary>The lamps back on after a flash: also when the race ends, or the rules change, in the middle of one.</summary>
+        void FlashOff()
+        {
+            if (flashMask != 0 && myLights != null) myLights.SetLampOut(myLights.lampOut & ~flashMask);
+            flashMask = 0;
         }
 
         // ---------------------------------------------------------------- THE EDGE OF THE ROAD

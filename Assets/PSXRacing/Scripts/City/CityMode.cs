@@ -819,14 +819,7 @@ namespace PSXRacing.City
                 float y = Mathf.LerpUnclamped(ys[seg], ys[seg + 1], t);
                 wps[i] = new Vector3(p.x, y, p.y);
             }
-            if (LineEase.On)
-            {
-                // the steps where the lane count changes, eased (LineEase; off: nothing here runs)
-                bool twoWay = false;
-                for (int k = 0; k < route.edges.Length && !twoWay; k++) twoWay = !map.edges[route.edges[k]].oneway;
-                LineEase.Apply(wps, route.loop, twoWay ? LineEase.TwoWayM : LineEase.OneWayM, 12);
-                Debug.Log($"[LineEase] {route.id}: {LineEase.LastMoved} of {count} waypoints moved, up to {LineEase.LastMost:0.00} m");
-            }
+            LineEase.Route(map, route, wps);   // the sideways steps where the lane count changes, eased (Scripts/LineEase.cs; off by default: returns at once)
 
             // curvature, flattened and lightly smoothed — the builder's own
             // recipe, so the AI brakes for corners and not for hills
