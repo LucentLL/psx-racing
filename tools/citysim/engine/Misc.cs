@@ -204,6 +204,8 @@ namespace UnityEngine
     {
         // Unity's generator: xorshift128, seeded by the Mersenne initialiser
         static uint a = 1, b = 1812433254, c = 3713160357, d = 3109174145;
+        [System.Serializable] public struct State { internal uint a, b, c, d; }   // (PictureClock keeps the generator's place)
+        public static State state { get => new State { a = a, b = b, c = c, d = d }; set { a = value.a; b = value.b; c = value.c; d = value.d; } }
         public static void InitState(int s) { a = (uint)s; b = a * 1812433253u + 1; c = b * 1812433253u + 1; d = c * 1812433253u + 1; }
         static uint Next() { uint t = a ^ (a << 11); a = b; b = c; c = d; return d = d ^ (d >> 19) ^ t ^ (t >> 8); }
         public static float value => (Next() & 0x7FFFFF) / 8388607f;

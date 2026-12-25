@@ -235,6 +235,34 @@ namespace PSXRacing.EditorTools
                         }
                          foreach (var h in hit) log.AppendLine("  " + h.s); foreach (var w in atWho) log.AppendLine(string.Format(inv, "  laid y {0:0.000} by {1}", w.y, w.who)); atPts.Clear();
                     }
+                    // P7P_VIEWS=name:x,z,lx,lz[,h];... : from a place at eye height h (1.15 m) over what lies there toward another (LANES 12-24)
+                    // P7P_SEATS=name:edge,s,lane;... : from the driver's seat in a lane of a road, the way it is driven (+ lane: along a to b, - lane: the other way)
+                    foreach (var vs in ((Environment.GetEnvironmentVariable("P7P_VIEWS") ?? "") + ";" + (Environment.GetEnvironmentVariable("P7P_SEATS") ?? "")).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        int c0 = vs.IndexOf(':'); if (c0 < 0) continue; string vn = vs.Substring(0, c0).Trim(); var vq = vs.Substring(c0 + 1).Split(','); Vector3 eye, look; float T = CityMeshes.TileSize; var L = new List<Tr>();
+                        void Around(Vector2 np) { for (int tz = Mathf.FloorToInt((np.y - 110f) / T); tz <= Mathf.FloorToInt((np.y + 110f) / T); tz++) for (int tx = Mathf.FloorToInt((np.x - 110f) / T); tx <= Mathf.FloorToInt((np.x + 110f) / T); tx++) L.AddRange(Tile(tx, tz)); }
+                        float Ground(Vector2 p, float over)
+                        {
+                            float best = float.NaN; foreach (var t in L)
+                            {
+                                float den = (t.b.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (t.b.z - t.a.z); if (Mathf.Abs(den) < 1e-9f) continue; float wb = ((p.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (p.y - t.a.z)) / den, wc = ((t.b.x - t.a.x) * (p.y - t.a.z) - (p.x - t.a.x) * (t.b.z - t.a.z)) / den, wa = 1f - wb - wc;
+                                if (wa < 0f || wb < 0f || wc < 0f) continue; float y = wa * t.a.y + wb * t.b.y + wc * t.c.y; if (y <= over && (float.IsNaN(best) || y > best)) best = y;
+                            }
+                            return float.IsNaN(best) ? 0f : best;
+                        }
+                        if (vq.Length >= 4)
+                        {
+                            var a = new Vector2(float.Parse(vq[0], inv), float.Parse(vq[1], inv)); var b = new Vector2(float.Parse(vq[2], inv), float.Parse(vq[3], inv)); float h = vq.Length > 4 ? float.Parse(vq[4], inv) : 1.15f; Around(a);
+                            float ya = Ground(a, 1e6f), yb = Ground(b, ya + 4f); eye = new Vector3(a.x, ya + h, a.y); look = new Vector3(b.x, yb, b.y);
+                        }
+                        else
+                        {
+                            var e = map.edges[int.Parse(vq[0], inv)]; float s = float.Parse(vq[1], inv); int lane = int.Parse(vq[2], inv); if (s < 0f) s += e.length; bool fwd = lane > 0; var at = new List<LineModel.LineAt>(16); LineModel.LinesAt(e, s, at); var lay = LineModel.LayoutOf(e); var rs = new List<float>(); float mid = 0f; bool two = false;
+                            foreach (var l in at) { rs.Add(-l.lat); byte k = lay.kind[l.k]; if (k == LineModel.KYellow || k == LineModel.KYellowDash) { mid = -l.lat; two = true; } } if (!fwd) for (int q = 0; q < rs.Count; q++) rs[q] = -rs[q]; if (!fwd) mid = -mid; rs.Sort(); if (two) rs.RemoveAll(q => q < mid - 0.05f); int ln = Mathf.Abs(lane);
+                            float cen = rs.Count > ln ? 0.5f * (rs[ln - 1] + rs[ln]) : 0f; var d = e.TangentAt(s) * (fwd ? 1f : -1f); var r = new Vector2(d.y, -d.x); var c = e.PointAt(s) + r * cen; Around(c); eye = new Vector3(c.x, e.YAt(s) + 1.2f, c.y); float s2 = fwd ? Mathf.Min(e.length, s + 30f) : Mathf.Max(0f, s - 30f); look = new Vector3(c.x + d.x * 30f, e.YAt(s2) + 0.6f, c.y + d.y * 30f);
+                        }
+                        Eye(L, eye, look, 58f, 1600, 860, Path.Combine(dir, "view_" + vn + (on ? "_on" : "_off") + ".ppm"));
+                    }
                     foreach (var ns in (Environment.GetEnvironmentVariable("P7P_NODES") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                     {
                         var xz = ns.Trim().Split(':'); int n = xz.Length > 1 ? -1 : int.Parse(xz[0].TrimStart('n'), inv); var np = n < 0 ? new Vector2(float.Parse(xz[0], inv), float.Parse(xz[1], inv)) : map.nodes[n]; /* (a place: x:z) */ float T = CityMeshes.TileSize; var L = new List<Tr>();
