@@ -1233,7 +1233,12 @@ namespace PSXRacing.LifeSim
             if (HomeMenu.On)
                 tabIds = S.blInvited && !PcSites.On ? new[] { "main", "garage", "inventory", "computer", "phone", "rivals" }
                                      : new[] { "main", "garage", "inventory", "computer", "phone" };
+            // The phone is not a page any more (LAB "phoneover"): it is taken out over whatever page is up. Its key stands at the strip's end.
+            if (HomeMenu.On && OverOn) tabIds = System.Array.FindAll(tabIds, t => t != "phone");
             homeMenuBuilt = HomeMenu.On;
+            overBuilt = OverOn;
+            Transform cells = bar;
+            if (OverOn) cells = MenuKit.Stretch(bar, "TabCells", Vector2.zero, Vector2.one, 0f, PhoneStripW, 0f, 0f);
 
             string[] tabs = tabIds;
             tabButtons.Clear();
@@ -1246,7 +1251,7 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < tabs.Length; i++)
             {
                 string captured = tabs[i];
-                var btn = MenuKit.Button(bar, TabCaption(tabs[i]), new Vector2(0f, 0.5f),
+                var btn = MenuKit.Button(cells, TabCaption(tabs[i]), new Vector2(0f, 0.5f),
                     Vector2.zero, Vector2.zero,
                     () => { tab = captured; buyTarget = null; confirmNewGame = false; Rebuild(); },
                     // MinLabelSize, not Small. The strip is the one place in
@@ -1274,6 +1279,7 @@ namespace PSXRacing.LifeSim
                 new Vector2(180f, TabH - 14f), GoBack, MenuKit.MinLabelSize);
             MenuNav.Row(new System.Collections.Generic.List<Selectable> { tabBack });
             StripBuild(bar);   // MENUS-1222
+            PhoneStripBuild(bar);
         }
 
         /// <summary>
@@ -1394,7 +1400,9 @@ namespace PSXRacing.LifeSim
             KillNow(bodyViewport);
             bodyViewport = null;
             BuildChrome();
-            Rebuild();
+            overUnder = OverUp;   // (a call is over the page: both are laid out for the new window)
+            try { Rebuild(); } finally { overUnder = false; }
+            if (OverUp) { over.Place(); OverDraw(); }
             canvas.transform.Find("Toast")?.SetAsLastSibling();
         }
 
@@ -1418,6 +1426,12 @@ namespace PSXRacing.LifeSim
 
         void Rebuild()
         {
+            // A call is over the page: the page waits, the words are drawn again. An answer that went to another page ends the call.
+            if (OverUp && !overUnder)
+            {
+                if (tab == lineTab) { OverDraw(); return; }
+                PhoneLine.HangUp();
+            }
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
             PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
             RecordsGate();   // v35: a month's track times, once (LifeHomeScreen.Records.cs)
@@ -1551,6 +1565,7 @@ namespace PSXRacing.LifeSim
                 // The house menu (2026-12-13): LifeHomeScreen.HomePC.cs
                 case "inventory": BuildInventory(); break;
                 case "prints": BuildPrints(); break;   // round MENUS-1217: LifeHomeScreen.Sites.cs
+                case "mail": BuildMail(); break;   // desk144-1225: LifeHomeScreen.Mail.cs
                 case "print": BuildPrintSheet(); break;
                 case "computer": BuildComputer(); break;
                 case "phone": BuildPhone(); break;
@@ -1610,7 +1625,7 @@ namespace PSXRacing.LifeSim
             PcNavFresh();
             // The computer's START, which stands on the taskbar outside the body (slide 12, 2026-12-19): a pad
             // reaches it like an icon, at the bottom left where it is.
-            if (pcStartBtn != null && pcStartBtn.isActiveAndEnabled) rows.Add(pcStartBtn);
+            if (pcStartBtn != null && pcStartBtn.isActiveAndEnabled && !PcLeaned) rows.Add(pcStartBtn);
             // Creation order first, so the page is navigable on the frame it
             // appears; the watchdog swaps in a graph built from the resolved
             // rects one frame later, which is the only way a row of three
@@ -1623,6 +1638,7 @@ namespace PSXRacing.LifeSim
             var tabSel = idx >= 0 ? tabButtons.ConvertAll(b => (Selectable)b)
                                   : new System.Collections.Generic.List<Selectable> { tabBack };
             if (idx < 0 && tabOut != null && tabOut.gameObject.activeSelf) { tabSel.Add(tabOut); MenuNav.Row(tabSel); }   // MENUS-1222
+            if (phoneKeyBtn != null) { tabSel.Add(phoneKeyBtn); MenuNav.Row(tabSel); }
             // Detail pages ("buy", "service", "tune") are reached FROM a tab and
             // are not tabs themselves, so fall back to the tab that owns them.
             Selectable active = idx >= 0 && idx < tabSel.Count ? tabSel[idx] : tabBack;
@@ -1837,9 +1853,11 @@ namespace PSXRacing.LifeSim
             // The settings menu likewise: its own page over this one, with
             // its own use for the shoulders, B and Escape.
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
+            if (OverTick()) return;   // a call over the page has every key: LifeHomeScreen.PhoneOver.cs
             // The house menu: the LAB flip, the dial-up, the phone's number keys.
             if (TickHomePC()) return;
             if (TickPlate()) return;   // MENUS-1222: CHANGE PLATE types from the keyboard
+            if (PhoneKeyTick()) return;   // P, or the pad's VIEW: the phone comes out
 
             var pad = UnityEngine.InputSystem.Gamepad.current;
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -8409,7 +8427,7 @@ namespace PSXRacing.LifeSim
                 LifeRules.lastEngineJobDone = null;
             }
             if (statusText != null) Destroy(statusText.transform.parent.gameObject);
-            if (PcDeskOn && tab == "computer") { PcNotice(msg); return; }   // desktop-1224: a sign in the desk's task bar
+            if (PcDeskOn && tab == "computer" && !OverUp) { PcNotice(msg); return; }   // desktop-1224: a sign in the desk's task bar
             // THE HOUSE MENU's phone keeps HANG UP and BACK TO THE WEB PAGE at the
             // page's foot (round COMPUTER 2): the toast stands in the header there,
             // clear of every control. And a toast never takes a click, on any page.
@@ -8431,7 +8449,7 @@ namespace PSXRacing.LifeSim
                     else { boxW = MenuKit.HalfWidth * 2f; solid = 1f; }
                 }
             }
-            var box = MenuKit.Rect(canvas.transform, "Toast",
+            var box = MenuKit.Rect((OverUp ? over.Canvas : canvas).transform, "Toast",
                 new Vector2(0.5f, toastUp ? 1f : 0f), new Vector2(0.5f, toastUp ? 1f : 0f),
                 new Vector2(0f, toastUp ? -3f : 24f), new Vector2(boxW, toastUp ? 45f : 52f), new Color(0f, 0f, 0f, toastUp ? solid : 0.78f));   // (45: the header's second line stays whole under it)
             box.GetComponent<Image>().raycastTarget = false;

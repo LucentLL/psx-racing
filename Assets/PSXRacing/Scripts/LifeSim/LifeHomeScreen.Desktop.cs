@@ -171,7 +171,7 @@ namespace PSXRacing.LifeSim
             list.Add(new PcProgram
             {
                 id = "phonebook", label = "PHONE BOOK",
-                run = () => { pcStart = false; pcStartSub = ""; phonePlace = ""; phoneFrom = ""; phoneSaid = ""; phoneListPage = 0; tab = "phone"; Rebuild(); },
+                run = () => { pcStart = false; pcStartSub = ""; if (OverOn) { Rebuild(); PhoneTakeOut(); return; } phonePlace = ""; phoneFrom = ""; phoneSaid = ""; phoneListPage = 0; tab = "phone"; Rebuild(); },
             });
             list.Add(new PcProgram
             {

@@ -71,6 +71,9 @@ namespace PSXRacing.LifeSim
         public int day, road = -1, shelf = -1;
         /// <summary>A narrator's line that belongs to what was just said, until the talk moves on; the reason somebody gave.</summary>
         public string note, why = "";
+        /// <summary>An event's entry when it is not the listed one (0: it is), and that it has been talked about.</summary>
+        public int fee;
+        public bool dealt;
         public ShopCase c => ShopTalk.CaseOf(s, car);
         /// <summary>The case, when it is this place's.</summary>
         public ShopCase Case { get { var x = c; return x != null && place != null && x.place == place.id ? x : null; } }

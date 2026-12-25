@@ -550,3 +550,47 @@ machine.none = No messages. The tape is blank.
 ask.callback = Call them back.
 ask.next = Next message.
 ask.done = That's enough.
+
+# ---------------------------------------------------------------- SIGNING UP FOR AN EVENT (the organizer)
+# ev.  = a sanctioned event, somebody at a desk        ev.st. = a street event, somebody who does not say his name
+ev.hello = {event}, entries. The next one is {ev.day}. What are you bringing?
+ev.hello = Entries for {event}. It runs {ev.day}, and I've still got room. What do you drive?
+ev.nocar = {event}, entries. The next one is {ev.day}. From what you tell me, nothing in your garage fits our rules.
+ev.fee = All right, {ev.acar}. That's {ev.races}, starting {ev.day}, and it's {ev.fee}. Read me the number on your card.
+ev.break = Fine. {ev.fee}, and you don't tell the others. Read me the number on your card.
+ev.done = Got it. You're on the entry list, starting {ev.day}. Sign in at the table when you get there.
+ev.done = It went through. You're in, starting {ev.day}. Bring a helmet and a sense of humor.
+ev.no = I can't put you on the list today. Sorry.
+ev.in = You're already on my list. Starting {ev.day}, same as I told you last time.
+
+ev.st.hello = Who gave you this number? Never mind. It's {ev.day}, after dark. What are you driving?
+ev.st.hello = Yeah, {event}. {ev.day}, when the cops change shifts. What are you driving?
+ev.st.nocar = It's {ev.day}. And you've got nothing we'd let in, from what I hear.
+ev.st.fee = {ev.acar}. Okay. {ev.races}, starting {ev.day}, {ev.fee}. Pay now, or I give your spot to my cousin.
+ev.st.break = For you, {ev.fee}. My cousin's going to hate you.
+ev.st.done = You're in. {ev.day}. Lights off when you roll up, and you never called me.
+ev.st.done = Okay, it's yours. {ev.day}. If anybody asks, we're a book club.
+ev.st.no = Not this time. Try me again.
+ev.st.in = I've got you down already. {ev.day}. Quit calling here.
+ev.st.who = And you are? I don't put a name on this that I've never heard.
+ev.st.who.cash = For {ev.fee2} I've heard of you since we were kids. What are you driving?
+ev.st.who.track = You're the one with a number on the door? Okay. Let's see you do it with buses in the way. What are you driving?
+
+note.ev.rule = The cars they take: {eventrule}.
+note.ev.nocar = You don't own a car they take ({eventrule}). You can still sign up, but without one on race day you're a no-show.
+note.ev.fee = You pay now, there's no refund, and it leaves your card at once. You have {ev.left}.
+note.ev.done = It's on your calendar. The maps of the roads are printed and in your inventory.
+note.ev.done.plain = It's on your calendar.
+note.ev.who = They want to know your name first: street rep {ev.rep}.
+
+ask.ev.car = My {car}.
+ask.ev.anycar = I don't know yet. Something you take.
+ask.ev.findone = I'll have one by then.
+ask.ev.pay = Okay. Sign me up.
+ask.ev.break.regular = I've run this before. Do I still pay full price?
+ask.ev.break.street = Ask around about me. Do I still pay full price?
+ask.ev.break.track = I race all season. Is that the best you can do?
+ask.ev.later = Let me think about it.
+ask.ev.there = I'll be there.
+ask.ev.who.cash = What if I pay twice what the others pay?
+ask.ev.who.track = I race on weekends, with a number on the door.

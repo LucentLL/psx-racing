@@ -98,10 +98,11 @@ namespace PSXRacing.LifeSim
         bool DeviceBegin()
         {
             bool want = DeviceWanted();
+            if (want) DeskFresh();
             if (want && deviceUp && deviceStage != null && deviceStage.Device != null && deviceStage.Device.Stale) DeviceLeave();
             if (want && !deviceUp) want = DeviceEnter();
             else if (!want && deviceUp) DeviceLeave();
-            if (!want) deviceQuickBack = tab == "phone" && phoneFrom == "computer";
+            if (!want) { deviceQuickBack = tab == "phone" && phoneFrom == "computer" || tab == "mail"; if (tab == "main") pcLean = false; }
             deviceOverrideWas = MenuKit.ScreenSizeOverride;
             if (want)
             {
@@ -163,7 +164,9 @@ namespace PSXRacing.LifeSim
                 MenuKit.DesignHeightOverride = 0f;
                 MenuKit.ScreenSizeOverride = was;
                 // (the stage's own corner button is built for the window as it is: the override is back first)
-                deviceStage.Enter(canvas, column, !deviceQuickBack, "<  HOUSE", DeviceBackToHouse);
+                deviceStage.Caption = DeskCaption;
+                deviceStage.Picked = DeskPicked;
+                deviceStage.Enter(canvas, column, !deviceQuickBack, "<  HOUSE", DeviceBackToHouse, PcSetOn && (pcLean || PcBooting));
             }
             deviceUp = true;
             return true;
@@ -192,6 +195,7 @@ namespace PSXRacing.LifeSim
             if (tab == "popup") { ClosePopup(false); return; }
             pcStart = false;
             pcStartSub = "";
+            pcLean = false;
             buyTarget = null;
             confirmNewGame = false;
             tab = "main";
@@ -201,7 +205,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Every frame: the LAB row flipped under the page.</summary>
         void TickDevice()
         {
-            if (canvas == null || wizard || tabButtons.Count == 0) return;
+            if (canvas == null || wizard || tabButtons.Count == 0 || OverUp) return;
             if (DeviceWanted() != deviceUp) Rebuild();
         }
     }

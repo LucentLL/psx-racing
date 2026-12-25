@@ -49,6 +49,12 @@ namespace PSXRacing.LifeSim
     /// </summary>
     public static class PhoneLine
     {
+        /// <summary>
+        /// LAB "phoneover" (PSX_PHONEOVER=0 / 1): a call stands over the page it is made from, with the handset in the hand, and the
+        /// house has no PHONE page any more. OFF: the PHONE page, as in PC143.
+        /// </summary>
+        public static bool On = Environment.GetEnvironmentVariable("PSX_PHONEOVER") == "1";
+
         // ---- what a call is about ----
         /// <summary>id = the car's id. The shops, the truck.</summary>
         public const string AboutCar = "car";

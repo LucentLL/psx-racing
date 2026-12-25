@@ -603,7 +603,8 @@ namespace PSXRacing.LifeSim
 
             // ---- the one big round button ----
             float bx = px + pw - Wide, by = y + 4f;
-            bool open = entry == null && shut == null;
+            // (a street event that has never heard of him, when he has something to say about that: he can call and ask)
+            bool ask = OverOn && entry == null && shut != null && PhoneTalk.EventMayAsk(S, ev), open = entry == null && (shut == null || ask);
             EvRound(body, "EvGoRing", bx, by, Wide, Round, EvInk, Round * 0.5f);
             var go = EvButton("Btn_SIGNUP " + ev.id, bx + 5f, by - 5f, Wide - 10f, Round - 10f, (Round - 10f) * 0.5f,
                 open ? MenuKit.Active : entry != null ? new Color(0.10f, 0.30f, 0.16f, 1f) : new Color(0.24f, 0.24f, 0.26f, 1f),
@@ -615,7 +616,7 @@ namespace PSXRacing.LifeSim
             if (open)
             {
                 float t0 = -(gh - 58f) * 0.5f;
-                EvLine("SIGN UP", 24, -gw * 0.5f + 8f, t0, gw - 16f, 30f, EvInk, TextAnchor.MiddleCenter, true, gp);
+                EvLine(ask ? "CALL THEM" : "SIGN UP", 24, -gw * 0.5f + 8f, t0, gw - 16f, 30f, EvInk, TextAnchor.MiddleCenter, true, gp);
                 EvLine(MenuKit.Money(ev.fee), 28, -gw * 0.5f + 10f, t0 - 28f, gw - 20f, 34f, Color.white, TextAnchor.MiddleCenter, true, gp, 0.9f);
             }
             else if (entry != null)
