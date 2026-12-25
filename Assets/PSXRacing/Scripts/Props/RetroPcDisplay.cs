@@ -12,7 +12,9 @@ namespace PSXRacing.Props
         public Camera Viewer { get; private set; }
         public Camera FeedCamera { get; private set; }
         public RenderTexture Target { get; private set; }
-        public static readonly Vector2 Aperture = new Vector2(320f / 336f, 240f / 290f);
+        // desktop-1224: the lit part of the glass is the caller's choice (set before Connect); the delivery's own is the default.
+        public static readonly Vector2 DefaultAperture = new Vector2(320f / 336f, 240f / 290f);
+        public static Vector2 Aperture = DefaultAperture;
         Canvas ui;
         GraphicRaycaster original;
         public GraphicRaycaster MenuRaycaster => original;
@@ -48,7 +50,7 @@ namespace PSXRacing.Props
             glass.SetPropertyBlock(props);
         }
 
-        public void Connect(Canvas source, Camera viewer, int height = 960, float designHeight = 720f)
+        public void Connect(Canvas source, Camera viewer, int height = 960, float designHeight = 720f, int width = 0)
         {
             if (!source || !source.isRootCanvas || !viewer || !source.GetComponent<GraphicRaycaster>())
                 throw new System.ArgumentException("Use a root UI Canvas with GraphicRaycaster and a viewing camera.");
@@ -66,9 +68,13 @@ namespace PSXRacing.Props
             oldScaler = scaler && scaler.enabled;
             if (scaler) scaler.enabled = false;
 
-            height = Mathf.Clamp(height / 3, 80, 720) * 3;
-            Target = new RenderTexture(height / 3 * 4, height, 24, RenderTextureFormat.ARGB32);
-            Target.name = "Home PC 4x3";
+            if (width <= 0)
+            {
+                height = Mathf.Clamp(height / 3, 80, 720) * 3;
+                width = height / 3 * 4;
+            }
+            Target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            Target.name = "Home PC feed";
             Target.wrapMode = TextureWrapMode.Clamp;
             Target.filterMode = FilterMode.Bilinear;
             Target.Create();

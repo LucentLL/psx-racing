@@ -82,7 +82,7 @@ namespace PSXRacing.EditorTools
             var map = CityMap.Get();
             CityHeights.Stage = null;
             if (map == null || CityHeights.FromFile || before.Count == 0) { report = "the city did not load, or not by its solve"; return false; }
-            CityWorld.TrimsFor(map);
+            CityWorld.TrimsFor(map);   // the junctions, and the lane paint on them
             double solved = clock.Elapsed.TotalSeconds;
             var w = new CityStateHash(map);
             var after = new Dictionary<string, ulong>();

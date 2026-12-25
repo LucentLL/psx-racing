@@ -52,42 +52,54 @@ MonoBehaviour:
   - {fileID: 2100000, guid: c964a3bde76539f4180c71dc97ee8210, type: 2}
   skinNames:
   - fastback_96_white_512x256
-  wheelMaterial: {fileID: 0}
+  farMesh: {fileID: 0}
+  wheelMaterial: {fileID: 2100000, guid: 03087464c48fe6d48b8e2a21a6004508, type: 2}
   skinColors:
-  - {r: 0.4389439, g: 0.42460898, b: 0.41402408, a: 1}
+  - {r: 0.46755797, g: 0.45336822, b: 0.4390294, a: 1}
   bodyYaw: 180
-  bodyYOffset: -0.021914408
+  bodyYOffset: -0.021840803
   bodyZOffset: 0
-  wheelbase: 2.47155
-  trackWidth: 1.4629581
-  wheelRadius: 0.2911486
+  wheelbase: 2.463249
+  trackWidth: 1.458044
+  wheelRadius: 0.2901707
   wheelMeshScale: 0.93
-  trackRear: 1.457965
-  tyreRadiusRear: 0.313063
-  tyreWidthRear: 0.20371497
-  lowerBodyWidth: 1.706356
-  cowlZ: 0.849325
-  cowlY: 0.78881705
-  noseZ: 2.21945
-  roofY: 1.2093799
-  headLamp: {x: 0.5728011, y: 0.50727475, z: 2.0926983}
-  headLampNormal: {x: 0.24051471, y: 0.74783266, z: 0.61878836}
-  headLampSize: {x: 0.39917272, y: 0.13045825}
-  tailLamp: {x: 0.55626774, y: 0.6719909, z: -2.100099}
-  tailLampNormal: {x: 0.23998572, y: 0.06015938, z: -0.96891063}
-  tailLampSize: {x: 0.34906703, y: 0.15643433}
+  trackRear: 1.453068
+  tyreRadiusRear: 0.3120115
+  tyreWidthRear: 0.20402598
+  lowerBodyWidth: 1.703872
+  cowlZ: 0.80031496
+  cowlY: 0.78628075
+  noseZ: 2.22694
+  roofY: 1.2053187
+  headLamp: {x: 0.5581457, y: 0.5044916, z: 2.099038}
+  headLampNormal: {x: 0.16842774, y: 0.83205056, z: 0.52851105}
+  headLampSize: {x: 0.26012534, y: 0.12210518}
+  tailLamp: {x: 0.5486749, y: 0.6572975, z: -2.0878572}
+  tailLampNormal: {x: 0.27323186, y: 0.030198684, z: -0.96147406}
+  tailLampSize: {x: 0.36258814, y: 0.15115035}
   lampsUpMesh: {fileID: -2432090755550338912, guid: 9168ac1a8c421be4e921bd5a492bbb91, type: 3}
-  headLampUp: {x: 0.5445217, y: 0.6230885, z: 1.958063}
-  headLampUpNormal: {x: 0.00040095462, y: 0.15596771, z: 0.98776203}
-  headLampUpSize: {x: 0.18149158, y: 0.11938527}
+  headLampUp: {x: 0.5384312, y: 0.60939336, z: 2.0686378}
+  headLampUpNormal: {x: 0, y: -0.06562494, z: 0.9978444}
+  headLampUpSize: {x: 0.190713, y: 0.15175763}
   lensBodyMesh: {fileID: 0}
   lensHeadMesh: {fileID: 0}
   lensTailMesh: {fileID: 0}
   lensHeadMaterial: {fileID: 0}
   lensTailMaterial: {fileID: 0}
-  coverMesh: {fileID: -2432090755550338912, guid: 95e19db2e5734d6ca572e36d769b86ee, type: 3}
-  coverUpMesh: {fileID: -2432090755550338912, guid: 63c91765ba00485e9808c2e6a008f7c8, type: 3}
-  coverMaterial: {fileID: 2100000, guid: 6996295685da56445a1236d42587a5ee, type: 2}
-  colliderCenter: {x: 0, y: 0.6776841, z: -0.040549994}
-  colliderSize: {x: 1.6804122, y: 0.9930573, z: 4.3166}
-  blobSize: {x: 2.2405496, y: 4.8364}
+  coverMesh: {fileID: 0}
+  coverUpMesh: {fileID: 0}
+  coverMaterial: {fileID: 0}
+  bodyOpenMesh: {fileID: 0}
+  openingParts: []
+  coverOpenMesh: {fileID: 0}
+  hasEngineMount: 0
+  engineMountPos: {x: 0, y: 0, z: 0}
+  engineMountRot: {x: 0, y: 0, z: 0, w: 1}
+  engineLayout: 0
+  engineClearBox: []
+  engineDownpipe: {x: 0, y: 0, z: 0}
+  engineDownpipeSide: 0
+  kitMounts: []
+  colliderCenter: {x: 0, y: 0.67159015, z: -0.033060074}
+  colliderSize: {x: 1.6966498, y: 0.99671215, z: 4.3166}
+  blobSize: {x: 2.2621996, y: 4.8364}

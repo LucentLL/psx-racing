@@ -459,6 +459,8 @@ namespace PSXRacing.LifeSim
         /// <summary>Printed pages (round MENUS-1217, LAB pcsites): a ranking or a track map, newest last, the last
         /// <see cref="LifeHomeScreen.PrintsKept"/> kept. A LIST (JsonUtility).</summary>
         public List<Printout> prints = new List<Printout>();
+        /// <summary>desktop-1224: printed pages thrown away, until the computer's scrap bin is emptied (12 at most).</summary>
+        public List<Printout> binned = new List<Printout>();
 
         // === The house menu (v31, see Places) ===
         /// <summary>Places the player was TOLD about (a club seen at the lot, a

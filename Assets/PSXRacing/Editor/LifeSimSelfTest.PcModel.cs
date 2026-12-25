@@ -72,6 +72,8 @@ namespace PSXRacing.EditorTools
             var ambientWas = RenderSettings.ambientMode;
             var sunWas = RenderSettings.sun;
             var reflWas = RenderSettings.defaultReflectionMode;
+            bool deskWas = PcWindows.On;   // (the delivery's own 4:3 picture is what this measures; the desk's is DeskPlayCheck's)
+            PcWindows.On = false;
             try
             {
                 stage = DeviceStage.Build(host.transform, "pc");
@@ -116,6 +118,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 if (stage != null && stage.Up) stage.Leave();
+                PcWindows.On = deskWas;
                 if (stage != null && stage.Camera != null) stage.Camera.targetTexture = null;
                 if (rt != null) { rt.Release(); Object.DestroyImmediate(rt); }
                 Object.DestroyImmediate(host);

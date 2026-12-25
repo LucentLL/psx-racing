@@ -161,7 +161,7 @@ namespace PSXRacing.City
             public List<CityTrees.Tree> cards;
         }
         readonly List<Job> jobs = new List<Job>();
-        public int JobsPending => jobs.Count;
+        public int JobsPending => jobs.Count + floorJobs.Count;
         /// <summary>(race-flow 2, 12-13) Tiles fitted whose slot is still to fill (their cards still drawn).</summary>
         public int FillsPending => pending.Count;
 
@@ -200,6 +200,13 @@ namespace PSXRacing.City
         public static bool On =>
             Enabled && PlatformProfile.PC && !Application.isMobilePlatform && SystemInfo.supportsComputeShaders &&
             CityTreeKit.Get() != null;
+
+        /// <summary>(skyline 12-24) The kit asked for while the loading screen reads the map (<see cref="SceneGate"/>), where
+        /// this machine will draw it.</summary>
+        public static void RequestKit()
+        {
+            if (Enabled && PlatformProfile.PC && !Application.isMobilePlatform && SystemInfo.supportsComputeShaders) CityTreeKit.Request();
+        }
 
         /// <summary>For an edit-mode tool: hook up to this world now (play mode
         /// does it by itself on the first tree frame).</summary>
@@ -407,6 +414,7 @@ namespace PSXRacing.City
             // (12-23: the forest off at once, or it draws the gone city's trees once more in this very frame)
             if (Application.isPlaying && world == null) { MeshForest.Retire(forest); forest = null; Destroy(gameObject); return; }
             Work(SliceMs > 0f ? SliceMs : float.MaxValue);
+            FloorWork(SliceMs <= 0f ? float.MaxValue : RaceFlow.Covering ? 6f : FloorMs);   // (behind the loading screen no frame is seen)
             Flush(FillsPerFrame);
             if (frameFitMs > FitMsMaxFrame) FitMsMaxFrame = frameFitMs;
             if (FlipEvery > 0f && Application.isPlaying)
@@ -588,7 +596,7 @@ namespace PSXRacing.City
         /// <summary>Tiles given back, tiles stood up: the pool kept in step
         /// with the live city (every frame; an edit-mode tool calls it itself,
         /// which also finishes every fit still queued).</summary>
-        public void Flush() { Work(float.MaxValue); Flush(int.MaxValue); }
+        public void Flush() { Work(float.MaxValue); FloorMissing(int.MaxValue); FloorWork(float.MaxValue); Flush(int.MaxValue); }
 
         // ---- THE BACKDROP (trees-1214 round 2): the trees no road sees but through a wood's own edge ----
         // CityTrees gives them the part StemCard: the rows behind an edge's tall row, and the trees deep in a wood.
@@ -743,6 +751,7 @@ namespace PSXRacing.City
         readonly Dictionary<long, List<Extra>> extrasOf = new Dictionary<long, List<Extra>>();
         static readonly List<Vector3> bdV = new List<Vector3>(4096), bdN = new List<Vector3>(4096);
         static readonly List<Vector2> bdUv = new List<Vector2>(4096);
+        static readonly List<Color32> bdC = new List<Color32>(1024);   // (the wood floor's alone)
         static readonly List<int> bdT = new List<int>(6144);
         static readonly List<CityTrees.Tree> bdPines = new List<CityTrees.Tree>(256), bdRest = new List<CityTrees.Tree>(1024);
         /// <summary>Backdrop trees and brush bushes standing in the live tiles (tools).</summary>
@@ -752,6 +761,7 @@ namespace PSXRacing.City
 
         void DropExtras(long key)
         {
+            DropFloorJob(key); floorMissed.Remove(key);
             if (!extrasOf.TryGetValue(key, out var list)) return;
             foreach (var x in list)
             {
@@ -765,16 +775,18 @@ namespace PSXRacing.City
         Material ExtraMat(int kind, int dress)
         {
             if (kind == 1) return CityUnderstory.MaterialFor(dress);
-            if (kind == 3) return FloorMat();
+            if (kind == 3) return WoodFloor.On ? WoodFloor.MaterialFor(SeasonDress.AppliedGround >= 0 ? SeasonDress.AppliedGround : dress, SeasonDress.AppliedPatchy) : FloorMat();
             if (kind == 2) { var w = WallCardMat(dress); if (w != null) return w; }
             return CityTrees.MaterialFor(dress);
         }
 
-        void StandExtra(long key, Transform tile, int tx, int tz, string name, int kind, int count)
+        void StandExtra(long key, Transform tile, int tx, int tz, string name, int kind, int count) => StandExtra(key, tile, tx, tz, name, kind, count, bdV, bdN, bdUv, bdC, bdT);
+        void StandExtra(long key, Transform tile, int tx, int tz, string name, int kind, int count, List<Vector3> bdV, List<Vector3> bdN, List<Vector2> bdUv, List<Color32> bdC, List<int> bdT)
         {
             var m = new Mesh { name = name, hideFlags = HideFlags.DontSave };
             if (bdV.Count > CityTrees.MaxU16Vertices) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            m.SetVertices(bdV); m.SetNormals(bdN); m.SetUVs(0, bdUv); m.SetTriangles(bdT, 0, false);
+            m.SetVertices(bdV); m.SetNormals(bdN); m.SetUVs(0, bdUv); if (bdC.Count == bdV.Count && bdC.Count > 0) m.SetColors(bdC);
+            m.SetTriangles(bdT, 0, false);
             m.RecalculateBounds();
             var go = new GameObject(name) { layer = CityTrees.FoliageLayer, hideFlags = HideFlags.DontSave };
             go.transform.SetParent(tile, false);
@@ -791,6 +803,165 @@ namespace PSXRacing.City
             if (!extrasOf.TryGetValue(key, out var list)) extrasOf[key] = list = new List<Extra>(3);
             list.Add(new Extra { mr = mr, mesh = m, kind = kind, count = count });
             if (kind == 1) BrushBushes += count; else if (kind == 2) PineCardTrees += count; else if (kind == 3) FloorPatches += count; else BackdropTrees += count;
+        }
+
+        // THE FLOORS IN SLICES (ground-1224). A floor is one to three milliseconds of work: never in one frame. Queued like the trees' fits, made
+        // FloorMs a frame, stood up when it is whole (the tile is some hundred metres off then). One that reaches over a neighbour tile
+        // which does not stand yet is made again when it does: the ground there may be banked or paved.
+        /// <summary>What the floors may take of one frame (ms).</summary>
+        public static float FloorMs = 0.5f;
+        sealed class FloorJob { public long key; public int tx, tz; public List<CityTrees.Tree> models, cards; }
+        readonly List<FloorJob> floorJobs = new List<FloorJob>(); IEnumerator<int> floorRun; FloorJob floorNow; bool floorWhole;
+        readonly Dictionary<long, (FloorJob job, int missing)> floorMissed = new Dictionary<long, (FloorJob, int)>(); int floorAsk;
+        static readonly List<Vector3> flV = new List<Vector3>(4096), flN = new List<Vector3>(4096); static readonly List<Vector2> flUv = new List<Vector2>(4096);
+        static readonly List<Color32> flC = new List<Color32>(4096); static readonly List<int> flT = new List<int>(6144);
+
+        void DropFloorJob(long key)
+        {
+            if (floorNow != null && floorNow.key == key) { floorRun = null; floorNow = null; floorWhole = false; }
+            for (int i = floorJobs.Count - 1; i >= 0; i--) if (floorJobs[i].key == key) floorJobs.RemoveAt(i);
+        }
+
+        MeshRenderer GroundOf(int x, int z)
+        {
+            var tl = world.transform.Find("Tile_" + x + "_" + z); var g = tl != null ? tl.Find("Ground") : null;
+            return g != null ? g.GetComponent<MeshRenderer>() : null;
+        }
+
+        /// <summary>Floors made for up to <paramref name="budgetMs"/>: no step begins past half of it, and a whole floor's mesh (the longest step)
+        /// only in the first fifth, else in the next frame.</summary>
+        void FloorWork(float budgetMs)
+        {
+            if (world == null || world.Map == null) return;
+            if (floorJobs.Count == 0) { if (Application.isPlaying && Time.frameCount % 8 == 0) FloorMissing(1); return; }
+            var clock = System.Diagnostics.Stopwatch.StartNew(); double last = 0;
+            while (floorJobs.Count > 0 && clock.Elapsed.TotalMilliseconds < budgetMs * 0.5f)
+            {
+                var j = floorJobs[0];
+                if (floorNow != j)
+                {
+                    if (!TileAlive(j.key)) { floorJobs.RemoveAt(0); continue; }
+                    floorNow = j; floorWhole = false; floorRun = WoodFloor.Steps(world.Map, j.tx, j.tz, GroundOf, j.models, j.cards, flV, flN, flUv, flC, flT);
+                }
+                if (!floorWhole) floorWhole = !floorRun.MoveNext();
+                double now = clock.Elapsed.TotalMilliseconds; if (now - last > WoodFloor.StepMsMax) WoodFloor.StepMsMax = now - last; last = now;
+                if (!floorWhole) continue;
+                if (now > System.Math.Max(budgetMs * 0.2f, budgetMs - 0.4f)) break;
+                floorRun = null; floorNow = null; floorWhole = false; floorJobs.RemoveAt(0); WoodFloor.Built++;
+                DropFloor(j.key);
+                var tile = world.transform.Find("Tile_" + j.tx + "_" + j.tz);
+                if (tile != null && WoodFloor.Tris > 0) StandExtra(j.key, tile, j.tx, j.tz, FloorName, 3, WoodFloor.Tris / 2, flV, flN, flUv, flC, flT);
+                if (tile != null && WoodFloor.Missing != 0) floorMissed[j.key] = (j, WoodFloor.Missing);
+            }
+            double ms = clock.Elapsed.TotalMilliseconds; WoodFloor.BuildMs += ms; if (ms > WoodFloor.FrameMsMax) WoodFloor.FrameMsMax = ms;
+        }
+
+        /// <summary>(tools) Every live floor made again as a drive makes them, <see cref="FloorMs"/> a "frame": how many floors and frames, the
+        /// longest frame and step, the mean; and whether they are the same as in one go.</summary>
+        public string FloorSliceTest()
+        {
+            long Sum() { long s = 0; foreach (var kv in extrasOf) foreach (var x in kv.Value) if (x.kind == 3) { var c = x.mesh.colors32; var p = x.mesh.vertices; for (int i = 0; i < p.Length; i++) s = s * 31 + p[i].GetHashCode() + c[i].a; s += x.mesh.GetIndexCount(0); } return s; }
+            FloorsAgain(); FloorWork(float.MaxValue); long whole = Sum(); WoodFloor.StepMsMax = WoodFloor.FrameMsMax = 0; double ms0 = WoodFloor.BuildMs; int n0 = WoodFloor.Built, frames = 0;
+            FloorsAgain(); var times = new List<double>(); var clock = new System.Diagnostics.Stopwatch();
+            while (floorJobs.Count > 0 && frames < 100000) { clock.Restart(); FloorWork(FloorMs); times.Add(clock.Elapsed.TotalMilliseconds); frames++; }
+            times.Sort(); int n = WoodFloor.Built - n0; double all = WoodFloor.BuildMs - ms0;
+            return $"floors in slices: {n} floors, {all:0.0} ms in {frames} frames; a frame {all / System.Math.Max(1, frames):0.00} ms mean, {(times.Count > 0 ? times[(int)(times.Count * 0.99)] : 0):0.00} at 99 %, {WoodFloor.FrameMsMax:0.00} most; longest step {WoodFloor.StepMsMax:0.00} ms; a floor {all / System.Math.Max(1, n):0.00} ms; {(Sum() == whole ? "same meshes as in one go" : "NOT THE SAME MESHES")}; {floorMissed.Count} wait for a neighbour tile";
+        }
+
+        /// <summary>Floors that reached over a tile that was not there: queued again once it is (<paramref name="most"/> asked in turn).</summary>
+        void FloorMissing(int most)
+        {
+            if (floorMissed.Count == 0 || world == null) return;
+            floorKeys.Clear(); floorKeys.AddRange(floorMissed.Keys);
+            for (int k = 0; k < Mathf.Min(most, floorKeys.Count); k++)
+            {
+                long key = floorKeys[(floorAsk = (floorAsk + 1) % floorKeys.Count)]; var (job, missing) = floorMissed[key]; bool came = false;
+                for (int g = 0; g < 9 && !came; g++) if ((missing & (1 << g)) != 0 && GroundOf(job.tx + g % 3 - 1, job.tz + g / 3 - 1) != null) came = true;
+                if (came) { floorMissed.Remove(key); DropFloorJob(key); floorJobs.Add(job); }
+            }
+        }
+        static readonly List<long> floorKeys = new List<long>();
+
+        /// <summary>A tile's floor alone taken away.</summary>
+        void DropFloor(long key)
+        {
+            if (!extrasOf.TryGetValue(key, out var list)) return;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var x = list[i]; if (x.kind != 3) continue;
+                FloorPatches -= x.count;
+                if (Application.isPlaying) { Destroy(x.mesh); if (x.mr != null) Destroy(x.mr.gameObject); } else { DestroyImmediate(x.mesh); if (x.mr != null) DestroyImmediate(x.mr.gameObject); }
+                list.RemoveAt(i);
+            }
+        }
+
+        /// <summary>The floor under a tile's wood: one soft-edged sheet (WoodFloor), or OLD a square under every tree of an edge.</summary>
+        void StandFloor(long key, Transform tile, int tx, int tz, List<CityTrees.Tree> models, List<CityTrees.Tree> cards)
+        {
+            if (!CityTrees.WoodsR3 || !FloorOn || world.Map == null) return;
+            if (WoodFloor.On)
+            {
+                DropFloorJob(key); floorMissed.Remove(key);
+                floorJobs.Add(new FloorJob { key = key, tx = tx, tz = tz, models = models, cards = cards });   // (made in slices: FloorWork)
+                return;
+            }
+            if (FloorMat() == null) return;
+            bdV.Clear(); bdN.Clear(); bdUv.Clear(); bdT.Clear();
+            var fo = new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize);
+            var fmap = world.Map;
+            int patches = 0;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var list = pass == 0 ? models : cards;
+                if (list == null) continue;
+                foreach (var t in list)
+                {
+                    float half;
+                    if (t.stem == CityTrees.StemSkirt) half = 1.9f;
+                    else if (t.stem == CityTrees.StemWallRow || t.stem == CityTrees.StemPineRow || t.stem == CityTrees.StemBackRow) half = 4.2f;
+                    else continue;
+                    int v0 = bdV.Count;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        float px = t.foot.x + ((c & 1) == 0 ? -half : half), pz = t.foot.z + ((c & 2) == 0 ? -half : half);
+                        bdV.Add(new Vector3(px - fo.x, CityMeshes.LatticeAt(fmap, px, pz) + FloorLiftM, pz - fo.z));
+                        bdN.Add(Vector3.up);
+                        bdUv.Add(new Vector2(px / FloorRepeatM, pz / FloorRepeatM));
+                    }
+                    bdT.Add(v0); bdT.Add(v0 + 2); bdT.Add(v0 + 1); bdT.Add(v0 + 1); bdT.Add(v0 + 2); bdT.Add(v0 + 3);
+                    patches++;
+                }
+            }
+            if (patches > 0) StandExtra(key, tile, tx, tz, FloorName, 3, patches);
+        }
+
+        /// <summary>(LAB "woodfloor") Every live tile's floor made again.</summary>
+        public void FloorsAgain()
+        {
+            if (world == null) return;
+            floorJobs.Clear(); floorMissed.Clear(); floorRun = null; floorNow = null; floorWhole = false;
+            foreach (long key in new List<long>(extrasOf.Keys)) DropFloor(key);
+            foreach (var kv in frames)
+            {
+                if (!plantsOf.ContainsKey(kv.Key)) continue;   // (still being fitted: its floor comes with the fit)
+                int tx = (int)(kv.Key >> 24), tz = (int)((kv.Key << 40) >> 40);
+                var tile = world.transform.Find("Tile_" + tx + "_" + tz);
+                if (tile != null) StandFloor(kv.Key, tile, tx, tz, kv.Value.trees, null);
+            }
+        }
+
+        /// <summary>The floors round an eye (LawnBlades: no blade of grass where the litter lies).</summary>
+        public static void FloorsIn(Vector3 eye, float half, List<MeshRenderer> into)
+        {
+            into.Clear();
+            if (Instance == null || !WoodFloor.On) return;
+            foreach (var kv in Instance.extrasOf)
+                foreach (var x in kv.Value)
+                {
+                    if (x.kind != 3 || x.mr == null || !x.mr.enabled) continue;
+                    var b = x.mr.bounds;
+                    if (b.min.x < eye.x + half && b.max.x > eye.x - half && b.min.z < eye.z + half && b.max.z > eye.z - half) into.Add(x.mr);
+                }
         }
 
         void StandBackdrop(long key, int tx, int tz, List<CityTrees.Tree> cards, List<CityTrees.Tree> models)
@@ -821,36 +992,7 @@ namespace PSXRacing.City
                 }
             }
             // (round 3) THE FOREST FLOOR under the edge's own trees
-            if (CityTrees.WoodsR3 && FloorOn && world.Map != null && FloorMat() != null)
-            {
-                bdV.Clear(); bdN.Clear(); bdUv.Clear(); bdT.Clear();
-                var fo = new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize);
-                var fmap = world.Map;
-                int patches = 0;
-                for (int pass = 0; pass < 2; pass++)
-                {
-                    var list = pass == 0 ? models : cards;
-                    if (list == null) continue;
-                    foreach (var t in list)
-                    {
-                        float half;
-                        if (t.stem == CityTrees.StemSkirt) half = 1.9f;
-                        else if (t.stem == CityTrees.StemWallRow || t.stem == CityTrees.StemPineRow || t.stem == CityTrees.StemBackRow) half = 4.2f;
-                        else continue;
-                        int v0 = bdV.Count;
-                        for (int c = 0; c < 4; c++)
-                        {
-                            float px = t.foot.x + ((c & 1) == 0 ? -half : half), pz = t.foot.z + ((c & 2) == 0 ? -half : half);
-                            bdV.Add(new Vector3(px - fo.x, CityMeshes.LatticeAt(fmap, px, pz) + FloorLiftM, pz - fo.z));
-                            bdN.Add(Vector3.up);
-                            bdUv.Add(new Vector2(px / FloorRepeatM, pz / FloorRepeatM));
-                        }
-                        bdT.Add(v0); bdT.Add(v0 + 2); bdT.Add(v0 + 1); bdT.Add(v0 + 1); bdT.Add(v0 + 2); bdT.Add(v0 + 3);
-                        patches++;
-                    }
-                }
-                if (patches > 0) StandExtra(key, tile, tx, tz, FloorName, 3, patches);
-            }
+            StandFloor(key, tile, tx, tz, models, cards);
             if (!BrushOn || NewTrees) return;   // (NewTrees: the brush is shrub models, AddBrush)
             bdV.Clear(); bdN.Clear(); bdUv.Clear(); bdT.Clear();
             var origin = new Vector3(tx * CityMeshes.TileSize, 0f, tz * CityMeshes.TileSize);

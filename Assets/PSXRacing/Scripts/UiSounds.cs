@@ -23,7 +23,7 @@ namespace PSXRacing
         static UiSounds me;
         AudioSource src;
         AudioClip move, click, back, no, money;
-        GameObject wasSelected;
+        GameObject wasSelected, leaving;
         bool wasPaused;
         int purse = NoPurse;
         float quiet;
@@ -67,21 +67,47 @@ namespace PSXRacing
 
             var sel = es.currentSelectedGameObject;
             if (sel != null && !sel.activeInHierarchy) sel = null;
+            // (with the wheel in hand the arrows steer and pad B is the handbrake: a button that is still selected, on the
+            // screen or on a page switched off by its canvas, hears neither. A page those keys do close is still heard to close.)
+            bool drives = Drives;
             if (sel != wasSelected)
             {
-                if (sel != null) { Hang(sel.GetComponent<Selectable>()); if (wasSelected != null && MenuNav.NavigationRequested()) Want(Kind.Move); }
+                if (sel != null) { Hang(sel.GetComponent<Selectable>()); if (wasSelected != null && !drives && MenuNav.NavigationRequested()) Want(Kind.Move); }
             }
             if (sel != null || wasSelected != null)
             {
                 var kb = Keyboard.current; var pad = Gamepad.current;
-                if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) Want(Kind.Back);
+                if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame)
+                {
+                    if (!drives) Want(Kind.Back);
+                    else if (sel == null || Shown(sel)) leaving = sel != null ? sel : wasSelected;
+                }
             }
             wasSelected = sel;
         }
 
+        /// <summary>The player has the car (as PlayerCarInput's own keys ask it), and no page of the pause or the replay is up.</summary>
+        static bool Drives
+        {
+            get
+            {
+                var p = PlayerCarInput.Active;
+                return p != null && p.isActiveAndEnabled && p.inputEnabled && Time.timeScale > 0f && !DriveSession.ResultsUp && !RollAudio.Held;
+            }
+        }
+
+        static bool Shown(GameObject g)
+        {
+            if (g == null || !g.activeInHierarchy) return false;
+            var c = g.GetComponentInParent<Canvas>();
+            return c != null && c.isActiveAndEnabled && c.rootCanvas.isActiveAndEnabled;
+        }
+
         void LateUpdate()
         {
-            if (PauseMenu.IsOpen != wasPaused) { wasPaused = PauseMenu.IsOpen; if (On && next == Kind.None) Want(wasPaused ? Kind.Click : Kind.Back); }
+            // the back key at the wheel: only if the page went with it
+            if (leaving is object) { if (On && !Shown(leaving)) Want(Kind.Back); leaving = null; }
+            if (PauseMenu.IsOpen != wasPaused) { wasPaused = PauseMenu.IsOpen; if (On) Want(wasPaused ? Kind.Click : Kind.Back); }
             int had = purse; purse = Purse();
             var k = next; next = Kind.None;
             if (k == Kind.None || !On) return;

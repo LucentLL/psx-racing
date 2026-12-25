@@ -261,7 +261,7 @@ namespace PSXRacing.LifeSim
         public static readonly string[] LaneTitles =
         {
             "ENGINE + DRIVELINE   ·   power, fuel, shifting, cooling",
-            "TYRES, SUSPENSION, BRAKES   ·   grip, pull, stopping",
+            "TIRES, SUSPENSION, BRAKES   ·   grip, pull, stopping",
             "BODY + ELECTRICS   ·   gauges, and things that only cost money",
         };
 

@@ -149,7 +149,7 @@ namespace PSXRacing.LifeSim
         /// one and the wizard wants none, so a render texture allocated in Start
         /// would be one nobody looks at on the screen that matters most — the
         /// first one a new player sees.</summary>
-        CarViewer Viewer => viewer != null ? viewer : viewer = gameObject.AddComponent<CarViewer>();
+        CarViewer Viewer => viewer != null ? viewer : viewer = WithRooms(gameObject.AddComponent<CarViewer>());   // (LifeHomeScreen.Rooms.cs)
 
         // wizard state
         bool wizard;
@@ -1588,7 +1588,8 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void WireNavigation()
         {
-            var rows = MenuNav.Collect(body);
+            var rows = NavRows();   // (the body's controls; on the desk with windows, the front one's: LifeHomeScreen.Windows.cs)
+            PcNavFresh();
             // The computer's START, which stands on the taskbar outside the body (slide 12, 2026-12-19): a pad
             // reaches it like an icon, at the bottom left where it is.
             if (pcStartBtn != null && pcStartBtn.isActiveAndEnabled) rows.Add(pcStartBtn);
@@ -1655,9 +1656,10 @@ namespace PSXRacing.LifeSim
             navTab = null;
             if (body == null) return;
             var cur = MenuNav.Selected(body);
+            if (cur == null && pcDeskUp && pcTaskbar != null) cur = MenuNav.Selected(pcTaskbar);   // desktop-1224: the computer's task bar is a part of its page
             if (cur == null) return;      // on a tab, or on nothing
             navName = cur.gameObject.name;
-            navIndex = MenuNav.Collect(body).IndexOf(cur);
+            navIndex = NavRows().IndexOf(cur);
             navTab = tab;
         }
 
@@ -2186,6 +2188,10 @@ namespace PSXRacing.LifeSim
                 LifeSimManager.Save();
             }
             SeedCalendar();
+            // (cars bought and offered before 12-24 carry their maker twice)
+            foreach (var c in S.cars) c.displayName = CarCatalog.OneMaker(c.displayName);
+            foreach (var lot in new[] { S.newspaper, S.dealerLot })
+                if (lot != null) foreach (var l in lot) if (l != null) l.displayName = CarCatalog.OneMaker(l.displayName);
             float top = -14f;
 
             // PARKED IN TOWN, reading a page. The way back sits above the whole
@@ -2583,6 +2589,8 @@ namespace PSXRacing.LifeSim
                 // player is actually sitting in the car. See BuildPreRace.
                 raceLabel = "BOOK A RACE";
                 raceAct = () => { tab = "prerace"; Rebuild(); };
+                // desktop-1224 (LAB pcdesk): the road is chosen on the computer, in TRACK FILES
+                if (PcDeskOn) raceAct = () => PcOpenTracks(S.trackIndex);
                 raceBg = RaceBg;
             }
             EventRaceRow(clubDue, ref raceLabel, ref raceAct, ref raceBg);   // v29
@@ -2921,7 +2929,7 @@ namespace PSXRacing.LifeSim
             }
             if (day > S.day + LifeRules.BookingHorizonDays)
             {
-                Hint("Too far out — the diary reaches " + LifeRules.BookingHorizonDays + " days.",
+                Hint("Too far out — the calendar reaches " + LifeRules.BookingHorizonDays + " days.",
                      ref y, x, w);
                 return;
             }
@@ -5640,7 +5648,7 @@ namespace PSXRacing.LifeSim
             var clubWire = S.clubNews;
             if (clubWire != null && clubWire.Count > 0)
             {
-                MenuKit.Label(body, "MOTORING — the clubs:", 17, new Vector2(0.5f, 1f),
+                MenuKit.Label(body, "CARS — the clubs:", 17, new Vector2(0.5f, 1f),
                     new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, ColW);
                 y -= 26f;
                 for (int i = clubWire.Count - 1, shown = 0; i >= 0 && shown < 2; i--, shown++)
@@ -5652,7 +5660,7 @@ namespace PSXRacing.LifeSim
             }
             else
             {
-                MenuKit.Label(body, "MOTORING — nothing filed this week.", 17,
+                MenuKit.Label(body, "CARS — nothing filed this week.", 17,
                     new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     MenuKit.Dim, ColW);
                 y -= 26f;
@@ -6905,7 +6913,7 @@ namespace PSXRacing.LifeSim
             if (def == null || def.SkinCount == 0)
             {
                 MenuKit.Label(body, "This shell came with one finish and no book of " +
-                    "colours. Nothing to spray.", 16, new Vector2(0.5f, 1f),
+                    "colors. Nothing to spray.", 16, new Vector2(0.5f, 1f),
                     new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, 820f);
                 y -= 44f;
                 ExitRow(ref y, "BACK TO THE CAR", () => { tab = "carmenu"; Rebuild(); });
@@ -7629,7 +7637,7 @@ namespace PSXRacing.LifeSim
             {
                 // The venue and the hour are the diary's and are not asked
                 // again; the TRAFFIC can still be changed here, into the diary.
-                var diary = MenuKit.Label(body, "IN THE DIARY — " + LifeRules.DateLabel(S.day) + "  ·  " +
+                var diary = MenuKit.Label(body, "ON THE CALENDAR — " + LifeRules.DateLabel(S.day) + "  ·  " +
                         LifeRules.SlotNames[bookedNow.slot], MenuKit.Tiny, new Vector2(0.5f, 1f),
                     new Vector2(tx, y), TextAnchor.MiddleLeft, MenuKit.Good, tw, height: 26f, bold: true);
                 MenuKit.FitOneLine(diary, tw);
@@ -8360,6 +8368,7 @@ namespace PSXRacing.LifeSim
                 LifeRules.lastEngineJobDone = null;
             }
             if (statusText != null) Destroy(statusText.transform.parent.gameObject);
+            if (PcDeskOn && tab == "computer") { PcNotice(msg); return; }   // desktop-1224: a sign in the desk's task bar
             // THE HOUSE MENU's phone keeps HANG UP and BACK TO THE WEB PAGE at the
             // page's foot (round COMPUTER 2): the toast stands in the header there,
             // clear of every control. And a toast never takes a click, on any page.

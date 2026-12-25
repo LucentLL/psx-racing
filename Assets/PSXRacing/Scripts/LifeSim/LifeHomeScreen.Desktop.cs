@@ -79,6 +79,7 @@ namespace PSXRacing.LifeSim
 
         void PcGoDesktop()
         {
+            if (PcDeskOn) { PcClose(pcLive); return; }   // desktop-1224: X closes this window; the others stay
             pcStart = false;
             pcStartSub = "";
             pcView = "desktop";
@@ -177,7 +178,7 @@ namespace PSXRacing.LifeSim
                 run = () => { pcStart = false; pcStartSub = ""; calView = CalView.Week; calWeekDay = S.day; tab = "main"; Rebuild(); },
             });
             // LOL: the connect moment (once a session), then the map.
-            list.Add(new PcProgram { id = "lol", label = PcOnline ? "LOL  (ON LINE)" : "LOL  (CONNECT)", run = PcGoMap });
+            list.Add(new PcProgram { id = "lol", label = PcOnline ? "LOL  (ONLINE)" : "LOL  (CONNECT)", run = PcGoMap });
             return list;
         }
 
@@ -307,7 +308,7 @@ namespace PSXRacing.LifeSim
                     break;
                 case "settings":
                     title = "SETTINGS";
-                    items.Add(new PcMenuItem("Btn_start_light", (PcNight ? "( )" : "(X)") + "  LIGHT THEME - 1990s GREY", () => { PcNight = false; Rebuild(); }));
+                    items.Add(new PcMenuItem("Btn_start_light", (PcNight ? "( )" : "(X)") + "  LIGHT THEME - 1990s GRAY", () => { PcNight = false; Rebuild(); }));
                     items.Add(new PcMenuItem("Btn_start_dark", (PcNight ? "(X)" : "( )") + "  DARK THEME", () => { PcNight = true; Rebuild(); }));
                     break;
                 default:
@@ -416,12 +417,22 @@ namespace PSXRacing.LifeSim
                 PcButton("X", x0 + cw - 48f, y, 48f, BH, PcGoDesktop).gameObject.name = "Btn_X";
                 cw -= 54f;
             }
-            PcButton("< BACK", x, y, 112f, BH, back).gameObject.name = "Btn_< BACK";
-            x += 118f;
-            PcButton("HOME", x, y, 96f, BH, PcGoDesktop).gameObject.name = "Btn_HOME";
-            x += 102f;
-            PcButton("MAP", x, y, 84f, BH, onMap ? null : (UnityEngine.Events.UnityAction)PcGoMap).gameObject.name = "Btn_MAP";
-            x += 90f;
+            bool win = pcDrawing != null;   // desktop-1224: a window has its X, so no HOME; BACK only where there is a page to go back to
+            if (!win || back != null)
+            {
+                PcButton("< BACK", x, y, 112f, BH, back).gameObject.name = "Btn_< BACK";
+                x += 118f;
+            }
+            if (!win)
+            {
+                PcButton("HOME", x, y, 96f, BH, PcGoDesktop).gameObject.name = "Btn_HOME";
+                x += 102f;
+            }
+            if (!win || !onMap)
+            {
+                PcButton("MAP", x, y, 84f, BH, onMap ? null : (UnityEngine.Events.UnityAction)PcGoMap).gameObject.name = "Btn_MAP";
+                x += 90f;
+            }
             if (call != null)
             {
                 float cb = Mathf.Min(228f, cw * 0.28f);
@@ -454,11 +465,11 @@ namespace PSXRacing.LifeSim
         {
             PcDesktop("LOL Navigator");
             var known = Places.Listed(S);
-            float H = BodyH - PcTaskH;
-            float left = ColL, w = ColW, top = -4f, h = H - 8f;
+            PcBox(out float left, out float w, out float top, out float h);
             float y = PcBrowser("LOL Navigator - Charlotte City Map", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
-            PcToolbar(ref y, x0, cw, PcGoDesktop, true, null, "lol://maps/charlotte      " + known.Count + " places you know", 0f);
+            if (pcDrawing == null || pcCompact)   // (a window has its X and its title: the map takes the bar's room)
+            PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)PcGoDesktop, true, null, "lol://maps/charlotte      " + known.Count + " places you know", 0f);
 
             PcMapLegend(x0, ref y, cw);   // the standing's colours and marks (round RELATIONS)
             const float RowGap = 2f;
@@ -512,11 +523,13 @@ namespace PSXRacing.LifeSim
             }
             // A marker is at most 5.5% of the map across: the spots are set 6% apart or more.
             float Mark = Mathf.Clamp(side * 0.055f, 30f, 36f);
+            // The square is as large as the map's longer side: a spot near the shorter side's edge stands just inside it.
+            float inX = Mathf.Max(0f, (mapW - Mark) * 0.5f - 4f), inY = Mathf.Max(0f, (areaH - Mark) * 0.5f - 4f);
             for (int i = 0; i < known.Count; i++)
             {
                 var p = known[i];
                 var m = MenuKit.Rect(sq, "PcMarker_" + p.id, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2((p.at.x - 0.5f) * side, (p.at.y - 0.5f) * side), new Vector2(Mark, Mark), PcMarkerColor(p));
+                    new Vector2(Mathf.Clamp((p.at.x - 0.5f) * side, -inX, inX), Mathf.Clamp((p.at.y - 0.5f) * side, -inY, inY)), new Vector2(Mark, Mark), PcMarkerColor(p));
                 PcBevel(m, true);
                 // A finger's target, wider than the marker where its neighbours leave room.
                 float reach = Mathf.Max(0f, (Mathf.Min(48f, side * 0.06f) - Mark) * 0.5f);
@@ -570,8 +583,7 @@ namespace PSXRacing.LifeSim
         void BuildPcSite(Place p)
         {
             PcDesktop(p.name);
-            float H = BodyH - PcTaskH;
-            float left = ColL, w = ColW, top = -4f, h = H - 8f;
+            PcBox(out float left, out float w, out float top, out float h);
             // A posted event's page came off the board, and goes back to it.
             bool offBoard = p.onBoard && pcFromBoard;
             float y = PcBrowser(p.name + " - LOL Navigator", left, top, w, h);
@@ -580,7 +592,7 @@ namespace PSXRacing.LifeSim
             bool evLook = isEvent || p.kind == PlaceKind.EventBoard;
             const float PageBtn = 158f;
             float barY = y;
-            float freeRight = PcToolbar(ref y, x0, cw, PcSiteBack, false, !isEvent && p.HasPhone ? p : null,
+            float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null && !PcHasBack() ? null : (UnityEngine.Events.UnityAction)PcSiteBack, false, !isEvent && p.HasPhone ? p : null,
                 "lol://www." + p.site + ".lol/", p.kind == PlaceKind.EventBoard ? 0f : PageBtn * 2f + 12f);
 
             // THE EVENTS BOARD AND AN EVENT'S PAGE are dark graphic pages of their own
@@ -624,7 +636,7 @@ namespace PSXRacing.LifeSim
             var inner = MenuKit.ScrollBody(view);
             pcScroll = view.GetComponent<ScrollRect>();
             body = inner;
-            float px = x0 + 14f, pw = cw - 28f;
+            float pw = cw - 28f, px = -pw * 0.5f;   // (from the middle of its own box: a window need not stand in the desk's middle)
             float cy = -10f;
             PcRect(body, "PcBanner", px, cy, pw, 54f, bannerBg);
             MenuKit.FitOneLine(PcText(p.name, 32, px + 12f, cy, pw - 24f, 54f, bannerInk, bold: true), pw - 24f);
@@ -660,6 +672,13 @@ namespace PSXRacing.LifeSim
                 cy -= 30f;
             }
             body = outer;
+            // desktop-1224: a short page's window ends under its text (what is behind it shows)
+            if (pcDrawing != null && !pcDrawing.max && !pcCompact && -cy + 14f < boxH)
+            {
+                boxH = -cy + 14f;
+                box.sizeDelta = new Vector2(cw, boxH);
+                PcFrameEnd(boxTop - boxH - 10f);
+            }
             float viewH = boxH - 6f;
             MenuKit.FitScrollContent(inner, viewH, 8f);
             PcBevel(box, false);

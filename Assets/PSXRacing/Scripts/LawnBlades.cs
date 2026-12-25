@@ -158,6 +158,7 @@ namespace PSXRacing
         /// <summary>A city tile's two meshes that make its ground: "Ground" (lawn, kerbs, walks, beds, water) and "Roads".</summary>
         readonly Dictionary<Transform, (MeshRenderer ground, MeshRenderer roads)> tiles = new Dictionary<Transform, (MeshRenderer, MeshRenderer)>();
         readonly HashSet<Material> cityLawn = new HashSet<Material>();
+        static readonly List<MeshRenderer> floors = new List<MeshRenderer>();
         void City(CityWorld world, Vector3 eye)
         {
             if (cityLawn.Count == 0)
@@ -183,6 +184,8 @@ namespace PSXRacing
                 if (p.ground != null && InWindow(p.ground.bounds, eye)) AddParts(p.ground, cityLawn);
                 if (p.roads != null && InWindow(p.roads.bounds, eye)) AddParts(p.roads, cityLawn);
             }
+            CityMeshTrees.FloorsIn(eye, LawnBladesDraw.Half, floors);
+            foreach (var r in floors) draw.AddWood(r);
         }
 
         /// <summary>A stage's ground and paving, found once a scene.</summary>

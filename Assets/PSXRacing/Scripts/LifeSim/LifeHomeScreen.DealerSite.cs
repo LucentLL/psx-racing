@@ -204,7 +204,7 @@ namespace PSXRacing.LifeSim
             string blurb = p.blurb ?? "";
             float nameNeed = p.name.Length * 22f + 16f, besideW = pw - 24f - nameNeed;
             // (beside the name while its words fit that box at 16 units or larger; LotFit sets the size)
-            bool blurbUnder = blurb.Length > 0 && besideW < blurb.Length * 7.6f;
+            bool blurbUnder = blurb.Length > 0 && besideW < blurb.Length * (PcDeskOn ? 8.3f : 7.6f);   // (the desk's smallest type is 17 units)
             if (blurb.Length > 0 && !blurbUnder)
                 LotFit(PcText(blurb, 20, px + pw - 12f - besideW, y, besideW, 54f, bannerInk, TextAnchor.MiddleRight), besideW);
             y -= 62f;
@@ -326,6 +326,12 @@ namespace PSXRacing.LifeSim
 
             float tx = L + picW + 14f, tw = w - picW - 22f;
             LotNameLines(l.displayName, out string model, out string grade);
+            if (PcDeskOn && EvTextW(model, 17, true) > tw && model.LastIndexOf(" (") > 0)
+            {   // desktop-1224: the chassis code goes down to the second line before the name takes a type too small to read
+                int cut = model.LastIndexOf(" (");
+                grade = (model.Substring(cut + 1) + "  " + grade).Trim();
+                model = model.Substring(0, cut);
+            }
             // Three lines down the card, whatever its height.
             float lp = (h - 24f - 3f) * 0.5f;
             LotFit(LotText(model, 22, tx, -1f, tw, 24f, PcAccentInk, TextAnchor.MiddleLeft, true, b.transform), tw);
@@ -338,6 +344,7 @@ namespace PSXRacing.LifeSim
             float tagW = tw - priceT.preferredWidth - 12f;
             bool showNew = l.isNew && !lotIsPaper;   // (the paper prints every car's miles and condition, as its table did)
             string tag = showNew ? "NEW" : (lotIsPaper ? "" : "USED  ") + l.odoMiles.ToString("N0") + " mi  cond " + l.cond;
+            if (PcDeskOn && !showNew && EvTextW(tag, 17, false) > tagW) tag = l.odoMiles.ToString("N0") + " mi  cond " + l.cond;   // (its miles say that it is used)
             LotFit(LotText(tag, 20, tx, -1f - lp * 2f, tagW, 24f, showNew ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim, parent: b.transform), tagW);
         }
 
@@ -405,7 +412,14 @@ namespace PSXRacing.LifeSim
             // ---- the picture: the showroom's turntable in the page (drag to turn) ----
             var stage = PcRect(body, "PcStage", px, y, leftW, stageH, new Color(0.03f, 0.03f, 0.05f, 1f));
             CarModelDef def = null;
-            if (spec != null && CarModelLibrary.LoadFor(spec) != null)
+            if (spec != null && pcDrawing != null && !pcDrawFront)
+            {
+                // desktop-1224: there is one turntable, and the front window has it; a window behind shows the car's still picture
+                def = CarModelLibrary.LoadFor(spec);
+                float sw = Mathf.Min(leftW - 8f, (stageH - 8f) * 1.6f), sh = sw / 1.6f;
+                LotPicFill(LotPicture(stage, -sw * 0.5f, -(stageH - sh) * 0.5f, sw, sh), spec);
+            }
+            else if (spec != null && CarModelLibrary.LoadFor(spec) != null)
             {
                 Viewer.Show(spec);
                 Viewer.Dress(Viewings.Find(S, l)?.car);   // a car looked over: as the visit holds it
