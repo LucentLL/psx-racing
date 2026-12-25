@@ -175,7 +175,7 @@ namespace PSXRacing.EditorTools
                 string which = leg.Trim().TrimEnd('!'); bool cook = which == "new" || which == "cook", ends = which == "new" || which == "far";
                 SunShadows.GovernorCountsCovered = leg.Trim().EndsWith("!");
                 RaceStart.CookOnWorkers = cook; RaceStart.FinishFar = ends;
-                // (through their LAB rows too: a row writes its own choice at every load. 12-24: three starts called new ran as old ones)
+                // (through their LAB rows too: a row writes its own choice at every load. 12-24: two starts called new ran as old ones)
                 LabSwitches.Set(LabSwitches.Find("racestartcook"), cook, false); LabSwitches.Set(LabSwitches.Find("racestartfar"), ends, false);
                 RaceStartCheck.log.AppendLine($"== {++n} {leg} (colliders on the workers {(cook ? "on" : "off")}, far buildings in full {(ends ? "on" : "off")}, {slow} ms added to a frame)");
                 if (!CityFrontEnd.FillRace(track, car, 14, 0, out int s) || !TrackCatalog.TryLoadScene(s, "race start check")) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL the race did not open"); break; }

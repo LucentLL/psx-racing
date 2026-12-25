@@ -3,15 +3,18 @@ namespace PSXRacing
     /// <summary>
     /// THE RACE'S START BEHIND ITS LOADING SCREEN: the switches (12-24, his Uptown Loop stood 25.8 s there). They live here,
     /// outside Scripts/City, so that a default can change without a new city bake (the bake's fingerprint is that folder's);
-    /// the city's code only reads them. Off: everything as before 12-24.
+    /// the city's code only reads them. Both off: everything as before 12-24.
     /// The names may not begin with PSX_CITY_: the tile cache takes such a switch for one of the generator's and leaves
     /// the bake aside (CityTileCache.Settings).
     /// </summary>
     public static class RaceStart
     {
         /// <summary>What each is when nobody says otherwise, and the default of its LAB row (World, at the next load):
-        /// "racestartfar" and "racestartcook". On a phone both stay off: nothing was measured there.</summary>
-        public static readonly bool FinishFarStandard = false, CookStandard = false;
+        /// "racestartfar" and "racestartcook". On a phone both stay off: nothing was measured there.
+        /// The far buildings ON (PC142; RaceStartCheck, his Uptown Loop): the three hidden views 9 s -> 0.6 s, and the city at
+        /// the lift is the one the old start reached up to 3 s after it. The colliders OFF until measured on a quiet machine:
+        /// less work for the main thread each time, but one start whose preload took longer by the clock.</summary>
+        public static readonly bool FinishFarStandard = true, CookStandard = false;
 
         static bool Pick(string name, bool standard)
         {
