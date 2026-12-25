@@ -17,8 +17,8 @@ namespace PSXRacing
     /// </summary>
     public partial class AIDriver
     {
-        public static bool StreetOn = AIRoadGrip.Switch("PSX_AI_STREET", false);
-        public static bool EdgeOn = AIRoadGrip.Switch("PSX_AI_EDGE", false);
+        public static bool StreetOn = AIRoadGrip.Switch("PSX_AI_STREET", true);
+        public static bool EdgeOn = AIRoadGrip.Switch("PSX_AI_EDGE", true);
 
         // ---------------------------------------------------------------- WHO IS DRIVING
 

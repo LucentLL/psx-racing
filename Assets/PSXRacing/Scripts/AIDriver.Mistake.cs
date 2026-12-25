@@ -16,7 +16,7 @@ namespace PSXRacing
     /// </summary>
     public partial class AIDriver
     {
-        public static bool ErrorLookOn = AIRoadGrip.Switch("PSX_AI_ERRLOOK", false);
+        public static bool ErrorLookOn = AIRoadGrip.Switch("PSX_AI_ERRLOOK", true);
 
         enum ErrPhase { None, Late, Slide, Gather }
         ErrPhase errPhase;
