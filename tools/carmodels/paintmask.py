@@ -34,7 +34,8 @@ def one(k, ref, hd, lamps, rgb_from):
     f = os.path.join(hd, f'{k}__{liv}_hd.png')
     im = Image.open(f).convert('RGB'); w, h = im.size
     c = lin(np.asarray(im)); t = c @ W; pl = p @ W
-    m = np.asarray(rgb_from.resize((w, h), Image.BILINEAR)).astype(float) / 255   # glass, metal, trim, paint
+    # glass, metal, trim, paint: ONE CHANNEL AT A TIME - PIL resizes an RGBA picture multiplied by its alpha, which wiped glass and trim wherever the paint is 0
+    m = np.dstack([np.asarray(x.resize((w, h), Image.BILINEAR)) for x in rgb_from.split()]).astype(float) / 255
     shade = t / pl; nb = p / pl
     off = np.abs(c / np.maximum(t[..., None], 1e-5) - nb).max(2) / max(1, nb.max() / 1.5)
     sat = 1 - p.min() / max(p.max(), 1e-6)                    # how strong the sheet's own colour is
@@ -106,6 +107,9 @@ def main():
         small, was, more, far, sat, *_ = r = one(k, refs[k], a.hd, a.lamps, src)
         dst = os.path.join(d, k + '_paintmask.png')
         Image.fromarray(small, 'RGBA').save(dst, optimize=True)
+        want = np.dstack([np.asarray(x.resize(SIZE, Image.BILINEAR)) for x in src.split()[:3]]).astype(int)
+        gone = [100 * ((want[..., i] > 128) & (small[..., i] < 96)).sum() / max(1, (want[..., i] > 128).sum()) for i in range(3)]
+        assert max(gone) < 1, f'{k}: glass, metal or trim lost against the shipped mask: {gone}'
         if not os.path.exists(dst + '.meta'):   # a fixed id from the name: the file made again keeps it
             g = uuid.uuid5(uuid.NAMESPACE_URL, 'psx-racing/paintmask/' + k).hex
             open(dst + '.meta', 'w', encoding='utf-8', newline='\n').write(re.sub(r'guid: \w+', 'guid: ' + g, meta, count=1))

@@ -20,6 +20,7 @@ namespace PSXRacing.EditorTools
         {
             Line("paint mix:");
             bool was = PaintMix.On;
+            int visit = HomeCalls.TaxiVisitOrd; string place = HomeCalls.TaxiPlaceId;
             try
             {
                 Check(!PaintMix.Default, "the sliders are off by default (LAB)");
@@ -63,6 +64,10 @@ namespace PSXRacing.EditorTools
                 var def = Paint.DefFor(spec);
                 int factory = Paint.FactorySkin(spec, def);
                 s.money = 500000;
+                // a shop takes an order at its counter only: stand in the paint shop
+                HomeCalls.TaxiVisitOrd = Duty.NowOrd(s);
+                foreach (var pl in Places.Listed(s)) if (CarWhere.VenueOfKind(pl.kind) == CarWhere.VenuePaint) { HomeCalls.TaxiPlaceId = pl.id; break; }
+                Check(CarWhere.CounterRefusal(s, car, CarWhere.VenuePaint) == null, "at the paint shop's counter", CarWhere.CounterRefusal(s, car, CarWhere.VenuePaint));
                 PaintMix.On = false;
                 Check(Paint.Respray(s, car, mix) != null, "row off: a mix cannot be booked");
                 PaintMix.On = true;
@@ -85,7 +90,7 @@ namespace PSXRacing.EditorTools
                 foreach (var m in def.skinMaterials) if (m.GetVector("_PSXTint").w != 0f || m.IsKeywordEnabled(PaintMix.Keyword)) clean = false;
                 Check(clean && PaintMix.MaterialFor(def, 0) == def.skinMaterials[0], "the liveries themselves are untouched");
             }
-            finally { PaintMix.On = was; }
+            finally { PaintMix.On = was; HomeCalls.TaxiVisitOrd = visit; HomeCalls.TaxiPlaceId = place; }
         }
     }
 }

@@ -44,8 +44,8 @@ namespace PSXRacing.EditorTools
                     if (part == "test") { LifeSimSelfTest.RunPaintMix(out string text); Line(text); }
                     else if (part == "cost") Cost();
                     else if (part == "warm") Warm();
-                    else if (part == "road") Road(false, Env("PM_CARS", "coupe_97:red"));
-                    else if (part == "road2") Road(false, Env("PM_CARS2", "gtr_97:silver,coupe_88:green"));
+                    else if (part == "road") Road(false, Env("PM_CARS", "coupe_97:red"), TimeOfDay.Noon, TimeOfDay.Dusk, TimeOfDay.Night);
+                    else if (part == "road2") Road(false, Env("PM_CARS2", "midship_coupe:yellow,flatsix_coupe_87:yellow,rotary_coupe_87:bronze,longnose_71:brown"), TimeOfDay.Noon);
                     else if (part == "all") Road(true, null);
                     else if (part == "page") Page();
                     else if (part == "wreck") Wreck();
@@ -124,11 +124,12 @@ namespace PSXRacing.EditorTools
         {
             ("red", new Color32(176, 16, 24, 255)), ("blue", new Color32(24, 50, 124, 255)), ("black", new Color32(17, 18, 20, 255)),
             ("white", new Color32(226, 227, 223, 255)), ("silver", new Color32(163, 167, 173, 255)), ("yellow", new Color32(228, 176, 20, 255)),
+            ("green", new Color32(16, 62, 36, 255)),
         };
 
         static Camera cam; static PSXCameraOutput output; static Light sun; static PSXGlobals globals;
 
-        static void Road(bool every, string cars)
+        static void Road(bool every, string cars, params int[] hours)
         {
             EditorSceneManager.OpenScene(PSXRacingBuilder.TownScenePath, OpenSceneMode.Single);
             foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) c.enabled = false;
@@ -166,17 +167,17 @@ namespace PSXRacing.EditorTools
             foreach (var spec in cars.Split(','))
             {
                 var lights = player.GetComponent<CarLights>();
-                foreach (int hour in new[] { TimeOfDay.Noon, TimeOfDay.Night })
+                foreach (int hour in hours)
                 {
                     Hour(hour);
-                    string when = hour == TimeOfDay.Night ? "night" : "day";
+                    string when = hour == TimeOfDay.Night ? "night" : hour == TimeOfDay.Dusk ? "dusk" : "day";
                     string key = spec.Split(':')[0], from = spec.Split(':')[1];
                     var def = CarModelLibrary.Load(key);
                     PaintMix.ForceBase = from;     // the sheet the artist delivered, not the white one made from it
                     PaintMix.Forget();
                     int own = System.Array.FindIndex(def.skinNames, s => s.Contains(from));
                     body.Apply(def, own); PSXTexDecode.StampTree(player.gameObject);
-                    if (lights != null) lights.PreviewBuild(hour == TimeOfDay.Night, false);
+                    if (lights != null) lights.PreviewBuild(hour == TimeOfDay.Night || hour == TimeOfDay.Dusk, false);
                     Frame(player.transform, 1920, 1080);
                     var rend = body.bodyFilter.GetComponent<Renderer>();
                     Line($"{key} {when}: from {def.skinNames[own]}, mask on {rend.sharedMaterial.GetFloat(CarMatMask.OnId)}, HD sheet {rend.sharedMaterial.IsKeywordEnabled("PSX_CAR_HD")}, wheels on their own material {def.wheelMaterial != null}");
