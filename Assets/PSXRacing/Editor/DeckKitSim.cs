@@ -175,6 +175,7 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(dir); CityPropKit.BldgAssume = true;
             var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
             var decks = CityMeshes.DeckRows(map).Where(r => r.bld >= 0 && !r.drivable && map.footprints[r.bld].deck > 0).ToList();
+            if (Env("PSX_SIM_ROWS", "").Length > 0) { var only = new HashSet<string>(Env("PSX_SIM_ROWS", "").Split(',')); decks = decks.Where(r => only.Contains(r.row.ToString())).ToList(); }   // some rows only
             if (Env("PSX_SIM_ALL", "").Length > 0) decks = decks.Where(r => r.row.ToString() == Env("PSX_SIM_ALL", "")).ToList();
             var tiles = decks.Select(r => map.footprints[r.bld].centre).Select(c => (x: Mathf.FloorToInt(c.x / CityMeshes.TileSize), z: Mathf.FloorToInt(c.y / CityMeshes.TileSize))).Distinct().OrderBy(t => t.x).ThenBy(t => t.z).ToList();
             var fields = typeof(CityMeshes.TileMeshes).GetFields().Where(f => f.FieldType == typeof(Mesh)).ToArray();

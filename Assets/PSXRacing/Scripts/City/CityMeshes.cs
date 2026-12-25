@@ -3471,6 +3471,8 @@ namespace PSXRacing.City
                 bool ok = !inCut && smp.gap > GoreMinGapM && smp.hostArc > 0.5f && smp.hostArc < host.Length - 0.5f;
                 // (round 11, GOREFAN) no gore quad where the junction's fan paves: inside the fan it stood at the
                 // host's height over the fan's own surface (Christenbury Parkway's 0.24 m spike in node 4212's fan)
+                bool isle = ok && DeckIsleBetween(trims, smp.E, smp.sE, H, smp.sM);   // (PC143) a raised median lies there
+                if (isle) ok = false;
                 if (ok && R11GoreFanOn && trims.patch[node] && smp.hostArc < trims.TrimAt(M, node)) { ok = false; R11GoreFanSkips++; }
                 // The gore's long sides are chords between samples six metres
                 // apart, on each road's offset line; the roads draw their edges
@@ -6333,7 +6335,7 @@ namespace PSXRacing.City
                     {
                         // (MEDIANS-1224) two bridges side by side (CityMeshes.BridgeWall.cs): each has its parapet up to the joint, also at the gore
                         gap = !(f.elev && !f.wedge && BridgeOwnBeside(map, e, 0.5f * (A.s + B.s), side))
-                              && (SpanInGoreGap(e.index, side, A.s, B.s)
+                              && (SpanInGoreGap(e.index, side, A.s, B.s) && !(f.elev && !f.wedge && DeckIsleSpan(map, trims, e, side, A, B, tm.origin))   // (PC143) the bridge's island stands before a gore
                                   || (A.innerSide == side && (A.clippedIn || A.collapsed))
                                   || (B.innerSide == side && (B.clippedIn || B.collapsed))),
                     };
