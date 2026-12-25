@@ -1868,13 +1868,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "rivalsweep", group = LabGroup.Traffic, name = "RIVALS: NO GHOST BUMPS", when = LabWhen.Now, def = () => false,
+                id = "rivalsweep", group = LabGroup.Traffic, name = "RIVALS: NO GHOST BUMPS", when = LabWhen.Now, def = () => true,
                 look = "Rivals are no longer stopped, thrown up or turned over on open road by an edge or a car they never touched.",
                 env = new[] { "PSX_RIVAL_SWEEP" }, members = new[] { "CarController.RivalSweepOn" },
             });
             Register(new LabRow
             {
-                id = "trafficsweep", group = LabGroup.Traffic, name = "TRAFFIC: NO GHOST BUMPS", when = LabWhen.NextLoad, def = () => false,
+                id = "trafficsweep", group = LabGroup.Traffic, name = "TRAFFIC: NO GHOST BUMPS", when = LabWhen.NextLoad, def = () => true,
                 look = "Traffic no longer shoves a car that only passes close by. From the next race.",
                 env = new[] { "PSX_TRAFFIC_SWEEP" }, members = new[] { "CarController.TrafficSweepOn" },
             });
