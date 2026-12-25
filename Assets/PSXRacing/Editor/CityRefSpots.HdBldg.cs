@@ -31,7 +31,7 @@ namespace PSXRacing.EditorTools
     ///   PSX_HB_SWITCH=partfoot   OLD / NEW is CityMeshes.PartFootOn: the tiles are built live, once with each (no PSX_HB_IMPORT needed). With PSX_HB_TILES: OLD is
     ///                    the baked city, NEW the same but for the tiles the poses look at, which are built live
     ///   PSX_HB_SWITCH=newbld   (with PSX_CITY_NEWBLD=1 and PSX_HB_TILES) the same for the missing buildings: OLD the baked city, NEW with the tiles they stand on built live
-    ///                    (an id that starts with "pf_": partfoot, "ss_": CityMeshes.SideSeamOn alone, in the same run; ss_ also works with PSX_HB_SWITCH=partfoot)
+    ///                    (an id that starts with "pf_": partfoot, "ss_": the walls as they are, OLD alone, in the same run)
     ///   PSX_HB_CAM = "id|x,z|up|x,z|up;..."   a free camera in map metres: the eye and its height over the ground there ("road": the driver's eye on the nearest
     ///                    street), what it looks at and that point's height over its ground. The same id again = another pose there (c1, c2 ...)
     ///   PSX_HB_BRICK = "id|lat|lon|brickold, bricknew or paint[|radius];..."  the front wall of the nearest such house that faces southeast: w03 w10 w30
@@ -126,9 +126,9 @@ namespace PSXRacing.EditorTools
                         foreach (var ps in poses.ToArray()) if ((ps.name[0] == 'd' || ps.name[0] == 'h') && int.TryParse(ps.name.Substring(1), out int far) && far >= 60) poses.Add((ps.name + "s", ps.eye + ps.r * new Vector3(.03f, 0f, 0f), ps.r));
                     if (!partFoot) { PlaceOnce(id, at, poses, cost); return; }
                     // (the tiles themselves differ: built live, once with each, in this one process)
-                    foreach (var on in new[] { false, true })
+                    foreach (var on in id.StartsWith("ss_") ? new[] { false } : new[] { false, true })
                     {
-                        world.DropAll(); bool seam = id.StartsWith("ss_"); CityMeshes.PartFootOn = on && !seam && (!newBld || id.StartsWith("pf_")); CityMeshes.SideSeamOn = on && seam; CityMeshes.PartFeet = CityMeshes.PartFeetOwn = 0; sides = new[] { on };
+                        world.DropAll(); CityMeshes.PartFootOn = on && (!newBld || id.StartsWith("pf_")); CityMeshes.PartFeet = CityMeshes.PartFeetOwn = 0; sides = new[] { on };
                         if (on && !string.IsNullOrEmpty(bakedCity))
                         {
                             var done = new HashSet<long>(); CityTileCache.Enabled = false; var tl = System.Diagnostics.Stopwatch.StartNew();
@@ -144,7 +144,7 @@ namespace PSXRacing.EditorTools
                         if (on) CityMeshes.NewBldCut.Clear();
                         if (on) Say($"{id}: {CityMeshes.PartFeet} upright parts on their building's foot, {CityMeshes.PartFeetOwn} on their own");
                     }
-                    CityMeshes.PartFootOn = CityMeshes.SideSeamOn = false;
+                    CityMeshes.PartFootOn = false;
                 }
                 void PlaceOnce(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
                 {

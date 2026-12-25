@@ -104,11 +104,6 @@ namespace PSXRacing.City
         // =====================================================================
         //  SIDING
         // =====================================================================
-        /// <summary>(bldg144-1225) SIDE SEAM, a bake-time switch, OFF: rows of pixel holes, the sky through the house, along window heads and
-        /// sills, over shop fronts, at corners and in the reveals (seen from the lane at 10 m, old and new materials alike). Every piece
-        /// of a building's wall runs 3 mm into its neighbors (Bucket.Lap), the sashes too. PSX_CITY_SIDESEAM = 1 (part of the city's number).</summary>
-        public static bool SideSeamOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SIDESEAM") == "1";
-
         /// <summary>Lap siding on the wall a..c from ya to yb, u by the plan position (so the
         /// laps' grain runs on round a corner), v from <paramref name="yRef"/> (the floor), cut at
         /// every 1.6 m so no piece crosses the atlas's edge.</summary>
@@ -322,10 +317,8 @@ namespace PSXRacing.City
                 // (round 4: a sash runs on to the middle of the mullion that stands 3 cm in front of it - the open strip behind
                 // the mullion showed as a black line between a pair of windows seen at an angle)
                 if (Sb3Here) { if (s > 0) qa -= dir * (mul * 0.5f); if (s + 1 < k) qb += dir * (mul * 0.5f); }
-                if (Bucket.Lap) { qa -= dir * Bucket.LapM; qb += dir * Bucket.LapM; }   // (into the reveals and over the next sash)
-                float wl = Bucket.Lap ? ws - Bucket.LapM : ws, wh = Bucket.Lap ? we + Bucket.LapM : we;
                 Bucket.Tint = Sb2Sash;
-                Sb2Face(Sb2B, L(qa, wl, tm), L(qb, wl, tm), L(qb, wh, tm), L(qa, wh, tm), N,
+                Sb2Face(Sb2B, L(qa, ws, tm), L(qb, ws, tm), L(qb, we, tm), L(qa, we, tm), N,
                         new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));
                 Bucket.Tint = Sb2White;
                 if (s + 1 < k)
