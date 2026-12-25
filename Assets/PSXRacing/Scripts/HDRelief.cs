@@ -16,7 +16,7 @@ namespace PSXRacing
     {
         /// <summary>OFF until the pictures are seen (PSX_HDRELIEF=1 = on). Seven maps whose green points down are turned at import WITH this
         /// default (Editor/HDReliefMaps.cs), never without it: in the old frame they were right from top to bottom by accident.</summary>
-        public static bool Default => false;
+        public static bool Default => true;
         const string EnvName = "PSX_HDRELIEF";
         static readonly int Id = Shader.PropertyToID("_PSXHDFrame");
         static bool on = Start();
