@@ -64,7 +64,7 @@ namespace PSXRacing.City
         static byte[] svDriveState;                // 0 not yet, 1 built, 2 none
 
         /// <summary>The plan's path: <project>/CityPlan/charlotte_lotplan.bytes (editor and bake only).</summary>
-        public static string SurveyLotPlanPath() => System.Environment.GetEnvironmentVariable("PSX_CITY_LOTPLAN") is string pl0 && pl0.Length > 0 ? pl0 : Path.Combine(Path.GetDirectoryName(Application.dataPath), "CityPlan", SurveyLotPlanFile);
+        public static string SurveyLotPlanPath() => System.Environment.GetEnvironmentVariable("PSX_GM_LOTPLAN") is string pl0 && pl0.Length > 0 ? pl0 : Path.Combine(Path.GetDirectoryName(Application.dataPath), "CityPlan", SurveyLotPlanFile);
 
         /// <summary>The survey's paving and mouths join the map (CityMap.Parse, after the lot entrances). Off, or no plan:
         /// nothing changes.</summary>
@@ -246,6 +246,8 @@ namespace PSXRacing.City
         {
             var st = r.BaseStream; if (st.Position + 8 > st.Length || new string(r.ReadChars(4)) != "FILL") { Debug.LogWarning("[SurveyLots] the plan has no fillers (tools/city/soft_lots.py)"); return; }
             int n = r.ReadInt32(), got = 0;
+            try
+            {
             for (int i = 0; i < n; i++)
             {
                 byte kind = r.ReadByte(); int nr = r.ReadUInt16(); Vector2[] ring = null; var hs = new List<Vector2[]>();
@@ -253,6 +255,8 @@ namespace PSXRacing.City
                 if (ring == null || ring.Length < 3) continue; got++;
                 lots.Add(new CityMap.Lot { ring = ring, box = CityStations.BoxOf(ring), u = Vector2.right, runFoot = System.Array.Empty<Vector2>(), runU = System.Array.Empty<Vector2>(), runN = System.Array.Empty<byte>(), holes = hs.ToArray(), holeKind = new byte[hs.Count], aisleOnly = kind >= 2, survey = kind, filler = true });
             }
+            }
+            catch (System.Exception ex) { Debug.LogWarning($"[SurveyLots] the plan's fillers are cut off after {got} of {n}: {ex.Message}"); }   // (what was read stays; the surveyed lots do too)
             Debug.Log($"[SurveyLots] {got} fillers between lots and walls");
         }
 

@@ -869,7 +869,8 @@ namespace PSXRacing.City
                     if ((rolls && !hair) || Mathf.Max(hP, hQ) > (hair && skirtUnderFace ? 1.2f : RetainFaceM))
                     {
                         // a retaining face: concrete, like the walls and fascias round it
-                        var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete]; bool earth = rolls && !paved && SpEarthOn && SurveyPatchOn && ReferenceEquals(bk, buckets[(int)Slot.Ground]); if (earth) con = bankBucket;   // (ROADSALL, 12-23) a verge's own step in the grass showed as a pale hair (n1403): earth, drawn only, like the kerbs' faces
+                        var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete]; bool earth = rolls && !paved && SpEarthOn && SurveyPatchOn && ReferenceEquals(bk, buckets[(int)Slot.Ground]); if (earth && SoftEdgeOn && StripLotAt(map, new Vector2(0.5f * (P.x + Q.x) + o.x + nrm.x * 0.3f, 0.5f * (P.z + Q.z) + o.z + nrm.y * 0.3f)) != 0) earth = false;   // (GROUND-143) a ramp's side over a lot's asphalt: a curb of concrete, no brown wedge
+                        if (earth) con = bankBucket;   // (ROADSALL, 12-23) a verge's own step in the grass showed as a pale hair (n1403): earth, drawn only, like the kerbs' faces
                         float u0 = (P.x + P.z) * 0.5f, u1 = u0 + Vector2.Distance(new Vector2(P.x, P.z), new Vector2(Q.x, Q.z));
                         con.Face(new Vector3(P.x, yP, P.z), P, Q, new Vector3(Q.x, yQ, Q.z), facing,
                                  new Vector2(u0, 0f) * (earth ? 1f / BankTexM : 1f), new Vector2(u0, hP) * (earth ? 1f / BankTexM : 1f), new Vector2(u1, hQ) * (earth ? 1f / BankTexM : 1f), new Vector2(u1, 0f) * (earth ? 1f / BankTexM : 1f));

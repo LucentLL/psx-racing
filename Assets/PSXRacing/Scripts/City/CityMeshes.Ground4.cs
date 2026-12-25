@@ -35,6 +35,7 @@ namespace PSXRacing.City
         /// <summary>What a lot of this tile lays at a plan point: 0 nothing, 1 asphalt, 2 concrete (a driveway, a private walk).</summary>
         static int StripLotAt(CityMap map, Vector2 q)
         {
+            if (OnRoadStrip(q)) return 0;   // the grass along the walk stays, whichever lot runs up to it
             foreach (int li in tileLots) { var L = map.lots[li]; if (!L.filler && q.x >= L.box.x && q.x <= L.box.z && q.y >= L.box.y && q.y <= L.box.w && LotClass(map, li, q, true) == 1) return L.survey >= 2 ? 2 : 1; }
             return 0;
         }
@@ -44,6 +45,8 @@ namespace PSXRacing.City
         static bool StripBandOnLot(CityMap map, Vector3 o, Vector3[] prof, int q, bool noFins)
         {
             Vector3 a = profPrev[q], b = profPrev[q + 1], c = prof[q + 1], d = prof[q]; var m = (a + b + c + d) * 0.25f;
+            // (only that quad: a planted slope along the walk, as deep at both its ends, stays the lawn it is)
+            float r0 = new Vector2(profPrev[2].x - profPrev[0].x, profPrev[2].z - profPrev[0].z).magnitude, r1 = new Vector2(prof[2].x - prof[0].x, prof[2].z - prof[0].z).magnitude; if (Mathf.Abs(r0 - r1) < 1f) return false;
             int k = StripLotAt(map, new Vector2(m.x, m.z)); if (k == 0) return false;
             var bk = k == 1 ? buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)] : GroundBucket(true); int at = bk.v.Count;
             foreach (var p in new[] { a, b, c, d }) { bk.v.Add(p - o); bk.uv.Add(k == 1 ? new Vector2(p.x / 12f, p.z / 12f) : GroundUV(true, p.x, p.z)); }
