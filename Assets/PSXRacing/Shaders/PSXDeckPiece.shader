@@ -104,7 +104,7 @@ Shader "PSX/DeckPiece"
                 float3 V = toEye / max(eyeDist, 1e-4), N = normalize(i.wnrm);
                 if (_PSXIdOn > 0.5) return fixed4(_PSXIdCol.rgb, saturate(eyeDist / 2000.0));
                 float3 alb = tex2D(_MainTex, i.uv).rgb * _Color.rgb, L = normalize(_PSXLightDir.xyz), light;
-                if (i.block > 0.5) alb = float3(0.33, 0.325, 0.31) * lerp(1.0, saturate(dot(alb, float3(0.3, 0.59, 0.11)) * 7.5), 0.55);
+                if (i.block > 0.5) alb = float3(0.44, 0.43, 0.405) * lerp(1.0, saturate(dot(alb, float3(0.3, 0.59, 0.11)) * 7.5), 0.55);
                 [branch] if (i.own.z > 0.75)
                 {
                     // the open top: the sky, the sun, the poles' lamps
