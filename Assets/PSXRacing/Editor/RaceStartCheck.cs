@@ -170,7 +170,26 @@ namespace PSXRacing.EditorTools
                 for (int k = -10; k <= 10; k++) Cast(p + side * (k * 5f) + Vector3.up * 40f, Vector3.down, 90f);
                 Cast(p + Vector3.up * 0.6f, side, 80f); Cast(p + Vector3.up * 0.6f, -side, 80f);
             }
+            // (roofreadonce) where the towers' red lights stand: each one's place and its move onto the drawn roof, to the bit
+            // (what was read off the drawn roofs, not where the lights stand now: that also follows the camera)
+            ulong roof = 0; int lights = 0, moved = 0; var bc = w.GetComponentInChildren<CityBeacons>(true);
+            var delta = bc != null ? typeof(CityBeacons).GetField("towerDelta", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(bc) as Vector3[][] : null;
+            for (int t = 0; delta != null && t < delta.Length; t++) if (delta[t] != null) for (int i = 0; i < delta[t].Length; i++) { var d = delta[t][i]; lights++; if (d != Vector3.zero) moved++; roof += Mix(Mix(Mix(Mix(Mix(14695981039346656037UL, (ulong)t), (ulong)i), F(d.x)), F(d.y)), F(d.z)); }
+            RaceStartCheck.log.AppendLine($"  roof lights {roof:x16} ({lights} lights of standing towers read, {moved} moved onto their drawn roof, {(bc != null ? bc.SnapTowers : 0)} towers)");
             return $"solid {solid:x16} made {made:x16} ({n} mesh colliders, {rays} rays, {hits} hits on them, {misses} rays without one)";
+        }
+
+        // every frame after the lift: which part of the city has another mesh, place or switch than the frame before (null: begin)
+        static readonly Dictionary<MeshRenderer, (int v, bool on, Vector3 at)> seenLast = new Dictionary<MeshRenderer, (int, bool, Vector3)>(); static int told;
+        static void Watch(CityWorld w, float lift, string leg)
+        {
+            if (leg == null) { seenLast.Clear(); told = 0; }
+            foreach (var r in w.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var f = r.GetComponent<MeshFilter>(); var m = f != null ? f.sharedMesh : null; var now = (m != null ? m.vertexCount : 0, r.enabled && r.gameObject.activeInHierarchy, r.transform.position);
+                if (seenLast.TryGetValue(r, out var was) && was.Equals(now)) continue; bool had = seenLast.ContainsKey(r); seenLast[r] = now;
+                if (leg != null && told++ < 40) RaceStartCheck.log.AppendLine($"    changed {Time.realtimeSinceStartup - lift:0.00} s after the lift: {r.transform.parent?.name}/{r.name}: " + (had ? $"{was.v} corners, {(was.on ? "drawn" : "off")}" : "not there") + $" -> {now.Item1} corners, {(now.Item2 ? "drawn" : "off")}{(had && was.at != now.Item3 ? ", moved" : "")}");
+            }
         }
 
         // ---- WHERE A COVERED FRAME'S TIME GOES: computed by the main thread, or waited for (a disk, a lock, a busier program)
@@ -206,13 +225,13 @@ namespace PSXRacing.EditorTools
             int n = 0;
             foreach (string leg in legs.Split(','))
             {
-                string which = leg.Trim().TrimEnd('!'); bool once = !which.EndsWith("+twice"); if (!once) which = which.Substring(0, which.Length - 6); bool cook = which == "new" || which == "cook", ends = which == "new" || which == "far";
+                string which = leg.Trim().TrimEnd('!'); bool read = !which.EndsWith("+reread"); if (!read) which = which.Substring(0, which.Length - 7); bool once = !which.EndsWith("+twice"); if (!once) which = which.Substring(0, which.Length - 6); bool cook = which == "new" || which == "cook", ends = which == "new" || which == "far";
                 SunShadows.GovernorCountsCovered = leg.Trim().EndsWith("!");
                 RaceStart.CookOnWorkers = cook; RaceStart.FinishFar = ends;
                 // (through their LAB rows too: a row writes its own choice at every load. 12-24: two starts called new ran as old ones)
                 LabSwitches.Set(LabSwitches.Find("racestartcook"), cook, false); LabSwitches.Set(LabSwitches.Find("racestartfar"), ends, false);
-                CityStandUp.CookOnce = once; LabSwitches.Set(LabSwitches.Find("cookonce"), once, false);   // (perf3-1225: +twice, a tile's colliders cooked as before)
-                RaceStartCheck.log.AppendLine($"== {++n} {leg} (colliders on the workers {(cook ? "on" : "off")}, far buildings in full {(ends ? "on" : "off")}, colliders cooked once {(once ? "on" : "off")}, {slow} ms added to a frame)");
+                CityStandUp.CookOnce = once; LabSwitches.Set(LabSwitches.Find("cookonce"), once, false); CityStandUp.ReadOnce = read; LabSwitches.Set(LabSwitches.Find("roofreadonce"), read, false);   // (perf3-1225: +twice, a tile's colliders cooked as before)
+                RaceStartCheck.log.AppendLine($"== {++n} {leg} (colliders on the workers {(cook ? "on" : "off")}, far buildings in full {(ends ? "on" : "off")}, colliders cooked once {(once ? "on" : "off")}, roofs read once {(read ? "on" : "off")}, {slow} ms added to a frame)");
                 if (!CityFrontEnd.FillRace(track, car, 14, 0, out int s) || !TrackCatalog.TryLoadScene(s, "race start check")) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine("  FAIL the race did not open"); break; }
                 float t0 = Time.realtimeSinceStartup, up = -1f, lift = -1f, worst = 0f; int frames = 0; Now begun = default, before = default;
                 while (Time.realtimeSinceStartup - t0 < 420f)
@@ -228,19 +247,19 @@ namespace PSXRacing.EditorTools
                 }
                 if (lift < 0f) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine($"  FAIL no lift in 420 s (screen up: {(up >= 0f ? "yes" : "no")})"); break; }
                 var w = CityWorld.Active;
-                if (RaceStart.CookOnWorkers != cook || RaceStart.FinishFar != ends || CityStandUp.CookOnce != once) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine($"  FAIL this start did not run as {leg}: colliders on the workers {RaceStart.CookOnWorkers}, far buildings in full {RaceStart.FinishFar}"); }
+                if (RaceStart.CookOnWorkers != cook || RaceStart.FinishFar != ends || CityStandUp.CookOnce != once || CityStandUp.ReadOnce != read) { RaceStartCheck.failures++; RaceStartCheck.log.AppendLine($"  FAIL this start did not run as {leg}: colliders on the workers {RaceStart.CookOnWorkers}, far buildings in full {RaceStart.FinishFar}"); }
                 RaceStartCheck.log.AppendLine($"  {leg}: the race's screen stood {lift - up:0.0} s, {frames} frames, the longest {worst * 1000f:0} ms; {w.LiveColliders} colliders, {CityWorld.BakedStood} tiles from the bake so far, {CityWorld.BakedFailed} failed; " +
                                               $"{(w.Proxies != null ? w.Proxies.Summary : "no far buildings")}; fades on {CityTileFade.On}; sun shadows level {SunShadows.Level} at the lift, strength {SunShadows.Strength:0.00}");
                 var first = new Dictionary<MeshRenderer, string>(); var then = new Dictionary<MeshRenderer, string>();
                 RaceStartCheck.log.AppendLine("  at the lift: " + City(w, out string at, first) + " (" + at + ")");
                 // what arrives now arrives before his eyes: after 3 s, and until nothing has come for 5 s
-                for (float t = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t < 3f;) yield return null;
+                Watch(w, lift, null); for (float t = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t < 3f;) { yield return null; Watch(w, lift, leg); }
                 var mid = new Dictionary<MeshRenderer, string>(); RaceStartCheck.log.AppendLine("  3 s later:   " + City(w, out at, mid) + " (" + at + ")");
                 float from = lift, still = Time.realtimeSinceStartup; string last = "";
                 while (Time.realtimeSinceStartup - still < 5f && Time.realtimeSinceStartup - from < 60f)
                 {
                     string now3 = (w.Proxies != null ? w.Proxies.ShownVerts + " " + w.Proxies.BuiltChunks : "") + " " + RaceFlow.WorldLoad.Fading;
-                    if (now3 != last) { last = now3; still = Time.realtimeSinceStartup; }
+                    if (now3 != last) { last = now3; still = Time.realtimeSinceStartup; } Watch(w, lift, leg);
                     yield return null;
                 }
                 RaceStartCheck.log.AppendLine($"  at rest {still - from:0.0} s after the lift: " + City(w, out at, then) + " (" + at + ")");
