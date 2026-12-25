@@ -75,6 +75,8 @@ namespace PSXRacing
         /// second a little every step, so a far car's wheels do not hop when their turn to be read comes), and since when a
         /// tyre has found none (s).</summary>
         readonly float[] over = new float[4], aim = new float[4], missed = new float[4];
+        /// <summary>The tyre was last read on a road (not on a verge, not over nothing).</summary>
+        readonly bool[] tarmac = new bool[4];
         readonly Transform[] leans; readonly Vector3[] leanPos; readonly Quaternion[] leanRot;
         bool have, leaning, posed; int axle, count;
         // the axles past the second (TrafficModels.Dress: WheelX0.. in pairs)
@@ -167,11 +169,9 @@ namespace PSXRacing
             return Mathf.Abs(d) > CarryM ? d : 0f;
         }
 
-        /// <summary>A road stood over a tyre that has none of its own (this step).</summary>
-        bool under;
-
-        /// <summary>The road under a tyre, as its height over the plane; <paramref name="stood"/>: where it was.</summary>
-        bool Road(Vector3 from, float plane, float stood, out float v)
+        /// <summary>The road under a tyre, as its height over the plane; <paramref name="stood"/>: where it was,
+        /// <paramref name="beside"/>: where its neighbour stands on a road now (NaN: on none).</summary>
+        static bool Road(Vector3 from, float plane, float stood, float beside, out float v)
         {
             Rays++; v = 0f;
             if (!Physics.Raycast(from, Vector3.down, out RaycastHit h, 5f, RoadMask, QueryTriggerInteraction.Ignore)) return false;
@@ -185,10 +185,9 @@ namespace PSXRacing
                 if (Mathf.Abs(w - stood) < v - stood) v = w;
                 return true;
             }
-            // only one that passes over it: a car just stood here is on it, a wheel that has left its own road is not
-            if (!have) return true;
-            under = true;
-            return false;
+            // the only one there: its own, which climbs steeply or was stepped onto (the city has streets that rise 90 cm off the
+            // lane's line) - unless its neighbour stands on a road far below that one: no car is that crooked, it passes over
+            return !(v - beside >= OtherRoadM);
         }
 
         /// <summary>A tyre with nothing under it: level with the other one of its axle, else with the one before or behind it,
@@ -238,7 +237,6 @@ namespace PSXRacing
             bool anew = !have;
             bool both = every == 0 || !have, look = both || ++count >= every;
             if (look) { count = 0; axle ^= 1; }
-            under = false;
             float since = both ? dt : 2f * every * dt;   // since these tyres were last read
             for (int i = 0; i < 4 && look; i++)
             {
@@ -246,7 +244,8 @@ namespace PSXRacing
                 float x = rest[i].x, z = rest[i].z, plane = at.y + grade * z + bank * x;
                 var from = new Vector3(at.x + head.x * z + right.x * x, plane + 2f, at.z + head.z * z + right.z * x);
                 float stood = have ? over[i] : lift;
-                bool hit = Road(from, plane, stood, out float want);
+                bool hit = Road(from, plane, stood, have && tarmac[i ^ 1] ? aim[i ^ 1] : float.NaN, out float want);
+                tarmac[i] = hit;
                 if (!hit && (halfRoad > 1000f || Mathf.Abs(lat + x) > halfRoad - 0.6f))
                 {
                     // over the edge of the tarmac: the verge it is on (a stage's gravel shoulder, a city corner's grass: neither
@@ -263,9 +262,7 @@ namespace PSXRacing
                 aim[i] = want;
             }
             for (int i = 0; i < 4; i++) over[i] = have ? Mathf.MoveTowards(over[i], aim[i], ClimbMps * dt) : aim[i];
-            // (four wheels under a road and on none of their own: the car is on that one, it is stood there in the next step)
-            have = !(under && missed[0] >= HoldS && missed[1] >= HoldS && missed[2] >= HoldS && missed[3] >= HoldS);
-            posed = true;
+            have = posed = true;
 
             // The plane through the four: along the car between its axles, across it by both of them.
             float xF = rest[1].x - rest[0].x, xR = rest[3].x - rest[2].x;
@@ -291,7 +288,7 @@ namespace PSXRacing
                     {
                         var from = new Vector3(at.x + head.x * z + right.x * x, plane + 2f, at.z + head.z * z + right.z * x);
                         float car = y0 + a * z + b * x;
-                        if (!Road(from, plane, anew ? car : xOver[i], out float want)) want = car;
+                        if (!Road(from, plane, anew ? car : xOver[i], car, out float want)) want = car;
                         xOver[i] = anew ? want : Mathf.MoveTowards(xOver[i], want, ClimbMps * pairs * dt);
                     }
                     xWheels[i].localPosition = new Vector3(x, xRest[i].y + Mathf.Clamp(xOver[i] - (y0 + a * z + b * x), -ExtraTravelM, ExtraTravelM), z);

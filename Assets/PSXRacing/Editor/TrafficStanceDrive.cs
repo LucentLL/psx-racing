@@ -14,12 +14,12 @@ namespace PSXRacing.EditorTools
     public sealed class TrafficStanceDrive
     {
         public const float Step = 1f / 60f, Lat = 1.83f;
-        public enum Road { Crown, CrownLaneChange, Bank, GradeBreak, Slant, Joint, Gutter, RampOver, Crest, CornerCut }
+        public enum Road { Crown, CrownLaneChange, Bank, GradeBreak, Slant, Joint, Gutter, RampOver, Crest, CornerCut, Ledge }
         public static readonly string[] Names =
         {
             "crowned 2 %", "a lane change over the crown", "a bend banked 12 %", "a street's climb ends in a junction", "a junction met at a slant",
             "a bridge joint of 1.5 cm", "the right wheels in an 8 % gutter pan", "a ramp 1 m over the lane's edge", "a crest of 600 m radius",
-            "a corner cut: the right wheels over the pavement's edge",
+            "a corner cut: the right wheels over the pavement's edge", "a street that steps up 45 cm, the grass still under it",
         };
         public readonly Road road;
         public TrafficStanceDrive(Road r) { road = r; }
@@ -69,9 +69,14 @@ namespace PSXRacing.EditorTools
                 case Road.Gutter: return lat > 2f ? -0.08f * (lat - 2f) : 0f;
                 case Road.Crest: return -Mathf.Max(0f, Mathf.Abs(s - 130f) < 40f ? (s - 90f) * (s - 90f) / 1200f : s < 90f ? 0f : 80f * 80f / 1200f + (s - 170f) * 80f / 600f);
                 case Road.CornerCut: return OffRoad(s, lat) && s < CutGrassTo ? CutGrass : 0f;
+                case Road.Ledge: return LedgeUp * Mathf.Clamp01((s - LedgeS) * 2f);
                 default: return 0f;
             }
         }
+        /// <summary>A step no wheel can follow: where it is and for three quarters of a second past it nothing is measured. After that the
+        /// car is on the upper road, not on the ground it hides.</summary>
+        public const float LedgeS = 110f, LedgeUp = 0.45f, LedgeBlindM = 10f;
+        bool Blind(float s) => road == Road.Ledge && s > LedgeS - 8f && s < LedgeS + LedgeBlindM;
         /// <summary>Where the right wheels leave the pavement: over grass drawn 1.5 cm lower as far as <see cref="CutGrassTo"/>, then over
         /// nothing at all (a bridge's edge). The lane's line passes over it all 16 cm up, as it does over the city's corners.</summary>
         public const float CutS0 = 90f, CutS1 = 170f, CutGrassTo = 130f, CutLat = 2f, CutGrass = -0.015f, CutLine = 0.16f;
@@ -92,7 +97,7 @@ namespace PSXRacing.EditorTools
         /// <summary>The road as one mesh, a point every half metre, and the ramp over it where there is one.</summary>
         public Mesh Ground(bool ramp, bool grass = false)
         {
-            float s0 = ramp ? RampS0 : grass ? CutS0 : -20f, s1 = ramp ? RampS1 : grass ? CutGrassTo : Length + 20f, l0 = ramp ? RampLat : grass ? CutLat : -HalfW;
+            float s0 = ramp ? RampS0 : grass ? road == Road.Ledge ? LedgeS : CutS0 : -20f, s1 = ramp ? RampS1 : grass && road != Road.Ledge ? CutGrassTo : Length + 20f, l0 = ramp ? RampLat : grass && road != Road.Ledge ? CutLat : -HalfW;
             int ns = Mathf.RoundToInt((s1 - s0) * 2f), nl = ramp ? 1 : Mathf.RoundToInt((HalfW - l0) * 2f);
             var v = new Vector3[(ns + 1) * (nl + 1)]; var t = new int[ns * nl * 6]; int q = 0;
             for (int i = 0; i <= ns; i++)
@@ -100,7 +105,7 @@ namespace PSXRacing.EditorTools
                 {
                     float s = s0 + i * 0.5f, lat = Mathf.Lerp(l0, HalfW, (float)j / nl);
                     Centre(s, out float x, out float z, out float hx, out float hz);
-                    v[i * (nl + 1) + j] = new Vector3(x + hz * lat, up + (ramp ? RampUp : grass ? CutGrass : road == Road.CornerCut ? 0f : Height(s, lat)), z - hx * lat);
+                    v[i * (nl + 1) + j] = new Vector3(x + hz * lat, up + (ramp ? RampUp : grass ? road == Road.Ledge ? 0f : CutGrass : road == Road.CornerCut ? 0f : Height(s, lat)), z - hx * lat);
                     if (i == ns || j == nl || !grass && OffRoad(s + 0.25f, lat + 0.25f)) continue;
                     int k = i * (nl + 1) + j;
                     t[q++] = k; t[q++] = k + nl + 1; t[q++] = k + 1; t[q++] = k + 1; t[q++] = k + nl + 1; t[q++] = k + nl + 2;
@@ -117,6 +122,7 @@ namespace PSXRacing.EditorTools
         {
             Inverse(from.x, from.z, out float s, out float lat);
             y = 0f;
+            if (grass && road == Road.Ledge) { y = up; return s > LedgeS && y <= from.y && from.y - y <= reach; }
             if (OffRoad(s, lat) != grass || grass && s >= CutGrassTo) return false;
             if (s < -20f || s > Length + 20f || Mathf.Abs(lat) > HalfW) return false;
             if (road == Road.RampOver && s > RampS0 && s < RampS1 && lat > RampLat && up + RampUp <= from.y) { y = up + RampUp; return from.y - y <= reach; }
@@ -190,16 +196,16 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < 4; i++)
                 {
                     float g = Sole(at, rot, far ? rest[i] : w[i].localPosition, r);
-                    if (Mathf.Abs(g) > o.gap) { o.gap = Mathf.Abs(g); o.at = $"worst at {dist:0} m"; }
+                    if (Mathf.Abs(g) > o.gap && !Blind(s)) { o.gap = Mathf.Abs(g); o.at = $"worst at {dist:0} m"; }
                     if (have) worst = Mathf.Max(worst, Mathf.Abs(g - gapWas[i]));
                     gapWas[i] = g;
                 }
-                if (!far) foreach (var h in hind) o.hind = Mathf.Max(o.hind, Mathf.Abs(Sole(at, rot, h.localPosition, r)));
+                if (!far && !Blind(s)) foreach (var h in hind) o.hind = Mathf.Max(o.hind, Mathf.Abs(Sole(at, rot, h.localPosition, r)));
                 Vector3 f = rot * Vector3.forward, rt = rot * Vector3.right;
                 float pitch = Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg, roll = Mathf.Asin(Mathf.Clamp(rt.y, -1f, 1f)) * Mathf.Rad2Deg;
                 Vector3 side = body.localRotation * Vector3.right;
                 float drawn = roll + (far ? 0f : Mathf.Asin(Mathf.Clamp(side.y, -1f, 1f)) * Mathf.Rad2Deg);
-                if (have)
+                if (have && !Blind(s))
                 {
                     o.gapJump = Mathf.Max(o.gapJump, worst);
                     o.pitch = Mathf.Max(o.pitch, Mathf.Abs(pitch - pitchWas)); o.roll = Mathf.Max(o.roll, Mathf.Abs(roll - rollWas));
