@@ -163,6 +163,8 @@ namespace PSXRacing.EditorTools
                                 At(h); Stand(s);
                                 if (h.EndsWith("rain")) WeatherFx.Preview(Weather.Rain, cam, 2.5f);
                                 HmPcShot(cam, $"up_{s.id}_{h}_{state}_{tag}", s.eye, s.rot, log); Save();
+                                // (PSX_UP_COSTAT = ids: the price on this state's tiles, the city built once for both)
+                                if (Env("COSTAT", "").Split(',').Contains(s.id)) { log.Append(UpCost(cam, int.Parse(Env("ROUNDS", "60"), I), $"{s.id} {h} on {state} tiles")); UptownFacades.Look = state == "new"; UptownFacades.Sync(); Save(); }
                             }
                             log.Append(string.Format(I, "{0} {1}: eye ({2:0.0}, {3:0.0}, {4:0.0}) after {5:0} s\n", s.id, state, s.eye.x, s.eye.y, s.eye.z, clock.Elapsed.TotalSeconds)); Save();
                         }
