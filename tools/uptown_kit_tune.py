@@ -3,8 +3,9 @@ about a third of its light in punched windows and two thirds in curtain walls, e
 the head. Walls, bricks and stone frames stay as Codex drew them, except the charcoal brick (its gray) and the pale block (column 15). It
 rewrites the colour slices INSIDE THE KIT (made by tools/uptown-kit.ps1 -Make; run this after every -Make), never the art package.
 
-PSX/Lit mirrors the sky in a pane by 0.5 + 6 x the painted pane's luminance, held between 0.6 and 1.4: panes painted lighter than 0.15 all
-mirror alike, which is why the art as delivered looked flat in the game. The panes' values here lie inside that range.
+PSX/Lit mirrors the sky in a pane by 0.5 + 6 x the painted pane's luminance, held between 0.6 and 1.4 (0.017 and 0.15). As delivered the
+silver wall's panes all lie over that, so they mirror alike; the other glass walls' panes lie inside it but were painted alike (5 to 6 %
+between panes, 10 to 17 % here).
 
   python tools/uptown_kit_tune.py -art <art folder> -atlas <Core_cityatlas.png> [-kit <kit>] [-preview <folder>] [-only slice,..] [-write]
 
@@ -175,15 +176,13 @@ def depth(k, l, g, curtain, base=.36):   # day depth: glass at about a third of 
     if curtain:           # floor to floor: the rows of panes, found by each pane's middle
         yy = np.repeat(np.arange(g.shape[0])[:, None], g.shape[1], 1); top = np.array([np.median(yy[lab == i]) if i else 0 for i in range(n + 1)])
         f *= (.80 + .40 * np.random.RandomState(2000 + k).rand(64))[(top / g.shape[0] * 32).astype(int) % 64]
-    f *= base / max((f[1:]).mean(), 1e-3); low = np.ones(n + 1)
-    order = np.argsort(lab[g], kind="stable"); ids = lab[g][order]; ys = y[g][order]; cut = np.searchsorted(ids, np.arange(n + 2))
-    for i in range(1, n + 1):
-        q = ys[cut[i]:cut[i + 1]]; low[i] = np.quantile(q, .25) if len(q) else 1
-    sat = (l.max(-1) - l.min(-1)) / np.maximum(l.max(-1), 1e-4)
-    blind = g & (y > 1.75 * low[lab]) & (y > .09) & (sat < .55) if not curtain else np.zeros_like(g)
-    blind = g & (box(blind[..., None].astype(float), 2)[..., 0] > .5)
+    f *= base / max((f[1:]).mean(), 1e-3)
+    # blinds, curtains and bars are warm or neutral, Codex's glass is blue: told apart by color, never by brightness (his panes have a bright sky painted in them)
+    warm = np.zeros(g.shape) if curtain else box((g & (l[..., 0] > .93 * l[..., 2]) & (y > .035)).astype(float)[..., None], 1)[..., 0] * g
+    f1 = lambda m, r, t: box(m.astype(float)[..., None], r)[..., 0] > t
+    wide = f1(f1(warm > .5, 6, .985), 7, .01); blind = np.where(wide, warm, 0); bar = np.where(wide, 0, warm)
     grey = y[..., None] * np.array([.93, 1.0, 1.10]); own = .92 if curtain and k != 9 else .75 if curtain else .60; glass = l * own + grey * (1 - own)       # (less of the poster blue; a curtain wall keeps its tint)
-    r[g] = (glass * f[lab][..., None])[g]; r[blind] = (l * (.50 + .28 * val)[lab][..., None])[blind]
+    gain = f[lab] * (1 - blind - bar); r[g] = (glass * gain[..., None] + l * (blind * (.50 + .28 * val)[lab] + bar * .85)[..., None])[g]
     sh = np.ones(g.shape)
     for ax, wide, a in (((0, 5, .35),) if curtain else ((0, 15, .55), (1, 6, .30))):
         m = g.astype(float); run = np.zeros_like(m)
@@ -193,7 +192,7 @@ def depth(k, l, g, curtain, base=.36):   # day depth: glass at about a third of 
     if k == 9:            # the silver wall: neutral frames, and the white floor slabs the building always had
         fr = ~g; r[fr] = (y[fr] * 1.0)[:, None] * np.array([1.0, 1.0, .985]); rows = g.mean(1) < .04
         rows = np.repeat(rows[:, None], g.shape[1], 1); mid = y[rows].mean(); r[rows] = (.52 * np.clip(1 + .5 * (y[rows] / mid - 1), .35, 1.25))[:, None] * np.array([1.0, 1.0, .97])
-    print(f"  slice {k}: {n} panes, glass {g.mean():.0%}, its light {y[g].mean():.3f} -> {(r @ LUM)[g].mean():.3f}, blinds {blind.sum() / max(g.sum(), 1):.0%} of the glass, wall {y[~g].mean():.3f} -> {(r @ LUM)[~g].mean():.3f}")
+    print(f"  slice {k}: {n} panes, glass {g.mean():.0%}, its light {y[g].mean():.3f} -> {(r @ LUM)[g].mean():.3f}, blinds {blind.sum() / max(g.sum(), 1):.0%} and bars {bar.sum() / max(g.sum(), 1):.0%} of the glass, wall {y[~g].mean():.3f} -> {(r @ LUM)[~g].mean():.3f}")
     return np.clip(r, 0, 1)
 
 def undo(data, w, h):     # BC7 -> RGB through Pillow's DDS reader
