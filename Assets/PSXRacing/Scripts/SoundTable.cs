@@ -32,9 +32,9 @@ namespace PSXRacing
         static readonly float[] Db =
         {
             //               COCKPIT  HOOD  BUMPER  ROOF   CLOSE  CHASE   TOP   WORLD (a replay's lens, on foot: by distance)
-            /* Engine  */      1.0f,  -1.5f, -1.5f, -1.5f, -0.5f, -1.0f, -1.5f,  0.0f,
+            /* Engine  */      1.0f,  -3.0f, -3.0f, -2.5f, -0.5f, -1.0f, -1.5f,  0.0f,
             /* Exhaust */      0.0f, -12.0f,-12.0f, -3.0f,  4.0f,  2.5f,  0.0f,  2.0f,
-            /* Intake  */      0.0f,   4.0f,  2.0f, -8.0f,-14.0f,-17.0f,-14.0f,  0.0f,
+            /* Intake  */      0.0f,   5.0f,  3.0f, -8.0f,-14.0f,-17.0f,-14.0f,  0.0f,
             /* Turbo   */     -2.0f,   1.0f,  0.0f, -2.0f, -1.0f, -3.0f, -3.0f,  0.0f,
             /* Screech */     -3.0f,  -3.0f,  1.0f, -3.0f,  0.0f, -2.0f, -3.0f,  0.0f,
             /* Roll    */     -1.0f,  -2.0f,  2.0f, -2.0f,  0.0f, -3.0f, -4.0f,  0.0f,

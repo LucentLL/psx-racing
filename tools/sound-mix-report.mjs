@@ -174,11 +174,10 @@ for (const name of Object.keys(CASES)) {
     const c = (k) => `<td>${N1(a[k])} | <b>${N1(b[k])}</b>`;
     rows.push(`<tr><td>${cam}${c('lead')}${c('Engine')}${c('Exhaust')}${c('Intake')}${c('Screech')}${c('Roll')}${c('Dirt')}${c('Lever')}${c('Wind')}${c('total')}<td>${a.peak.toFixed(2)} | <b>${b.peak.toFixed(2)}</b>`);
     console.log(name.padEnd(24), cam.padEnd(8), ['lead', 'Engine', 'Exhaust', 'Intake', 'Screech', 'Roll', 'Dirt', 'Lever', 'Wind', 'total'].map((k) => `${k} ${N1(a[k])}|${N1(b[k])}`).join('  '), 'raw', a.raw.toFixed(2), b.raw.toFixed(2), 'flat%', a.flat.toFixed(2), b.flat.toFixed(2), 'est', b.est.toFixed(1));
-    delete a.wav; if (!['Cockpit', 'Hood', 'Close', 'Chase'].includes(cam)) delete b.wav;
+    if (!['Hood', 'Close'].includes(cam)) delete a.wav; if (!['Cockpit', 'Hood', 'Close', 'Chase'].includes(cam)) delete b.wav;
   }
   rows.push('</table>');
 }
-fs.writeFileSync(path.join(WORK, 'rows.html'), rows.join('\n'));
 const gut = [];
 for (const name of ['idle', '60 mph cruise', 'full throttle 50-85 mph', 'hard corner 55 mph']) for (const w of [0, 1, 3, 4]) {
   const b = mix(name, 'Cockpit', true, { w }); gut.push([name, w, b]);
@@ -195,6 +194,15 @@ console.log('FAMILY RULE'); for (const n of ['60 mph cruise', 'full throttle 50-
 const save = (n, parts) => { const L = parts.reduce((s, p) => s + p.length, 0), x = new Float32Array(L); let o = 0; for (const p of parts) { x.set(p, o); o += p.length; } writeWav(path.join(OUT, n + '.wav'), x); };
 const gap = new Float32Array(SR);
 for (const [cam, w] of [['Cockpit', 'cockpit'], ['Hood', 'hood'], ['Close', 'close_chase'], ['Chase', 'far_chase']]) save('new_mix_' + w, Object.keys(CASES).filter((n) => !/lifted|coast/.test(n)).flatMap((n) => [all[n + cam].b.wav, gap]));
+const three = ['hard corner 55 mph', 'full throttle 50-85 mph', 'grass 45 mph'];
+for (const [cam, w] of [['Close', 'close_chase'], ['Hood', 'hood']]) save('PC141_then_new_' + w, three.flatMap((n) => [all[n + cam].a.wav, gap, all[n + cam].b.wav, gap]));
+const gutRows = (ks) => gut.filter((x) => x[1] !== 3).map(([n, w, b]) => `<tr><td>${n}<td>${['stock', 'stage 1, stripped', '', 'stage 3', 'stage 4, panels'][w]}` + ks.map((k) => `<td>${N1(b[k])}`).join('') + `<td>${b.peak.toFixed(2)}`).join('\n');
+const ruleRows = eng.map(([f, cam, n, lead, road]) => `<tr><td>${f}<td>${cam}<td>${n}<td>${lead.toFixed(1)}<td>${road.toFixed(1)}<td>${(lead - road).toFixed(1)}`).join('\n');
+fs.writeFileSync(path.join(OUT, 'levels.html'), `<!doctype html><meta charset="utf-8"><title>Sound mix 2: levels</title><style>body{font:14px Segoe UI,sans-serif;max-width:1250px;margin:24px auto;padding:0 16px;color:#222;background:#fff}table{border-collapse:collapse;margin:6px 0 20px;width:100%}td,th{border:1px solid #ccc;padding:4px 7px;text-align:right;white-space:nowrap}td:first-child{text-align:left}th{background:#f0f0f0;white-space:normal}</style>
+<h1>Sound mix 2: how loud each sound is, by camera</h1><p>PC141 | <b>new</b>, in dB (loudness, LUFS; 6 dB less is about half as loud to the ear... 10 dB is). Car: ${C.name}, engine set ${C.engineFamily}. Each sound is measured alone, TOTAL as it leaves the game. Rendered from the game's recordings and rules without a speaker; not recorded from a running game. Without turbo, traffic and rain.</p>
+${rows.join('\n')}<h2>Cockpit, stock and gutted (new mix)</h2><table><tr><th>Case<th>Weight reduction<th>Engine + exhaust + intake<th>exhaust<th>Tires screech<th>Road roll<th>Wind<th>Cabin boom<th>TOTAL<th>peak
+${gutRows(['lead', 'Exhaust', 'Screech', 'Roll', 'Wind', 'Boom', 'total'])}</table>
+<h2>Every engine set against the road (new mix)</h2><table><tr><th>Engine set<th>Camera<th>Case<th>Engine + exhaust<th>Road or grass<th>Difference\n${ruleRows}</table>`.replace('6 dB less is about half as loud to the ear... 10 dB is', '10 dB more sounds about twice as loud'));
 const g = (w) => gut.filter((x) => x[1] === w && x[0] !== 'hard corner 55 mph').flatMap((x) => [x[2].wav, gap]);
 save('cockpit_stock_then_gutted', [...g(0), gap, ...g(1), gap, ...g(4)]);
 fs.writeFileSync(path.join(WORK, 'numbers.json'), JSON.stringify({ all, gut: gut.map(([n, w, b]) => [n, w, { ...b, wav: 0 }]), eng }, (k, v) => k === 'wav' ? undefined : v));
