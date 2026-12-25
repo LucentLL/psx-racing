@@ -47,7 +47,7 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        static Texture2D TailPic(CarController player, CarController rival, bool two, Vector3 eye, Vector3 look, float own = 1f, float wet = 0f)
+        static Texture2D TailPic(CarController player, CarController rival, bool two, Vector3 eye, Vector3 look, float own = 1f, float wet = 0f, bool lit = true)
         {
             StreetLights.TwoTailLamps = two;
             foreach (var c in new[] { player, rival })
@@ -55,7 +55,7 @@ namespace PSXRacing.EditorTools
                 PSXTexDecode.StampTree(c.gameObject);
                 PaintGloss.WriteAll(c.transform, c == player ? own : 1f);
                 var l = c.GetComponent<CarLights>();
-                if (l != null) l.PreviewBuild(true, c == rival);
+                if (l != null) l.PreviewBuild(lit, c == rival);
             }
             Shader.SetGlobalFloat(PaintGloss.CarWetId, wet);
             Shader.SetGlobalVector(PaintGloss.CarDropsId, new Vector4(wet, 0f, 0f, 0f));
@@ -80,10 +80,10 @@ namespace PSXRacing.EditorTools
             foreach (var ci in ahead.GetComponentsInChildren<CockpitInterior>(true)) Object.DestroyImmediate(ci.gameObject);
             var t = player.transform; var aBody = ahead.GetComponent<CarBody>(); var aLights = ahead.GetComponent<CarLights>();
             Vector3 eye = t.TransformPoint(new Vector3(0f, 1.32f, 0.15f)), look = t.TransformDirection(new Vector3(0f, -0.30f, 1f));
-            void Two(string name, float own = 1f, float wet = 0f)
+            void Two(string name, float own = 1f, float wet = 0f, bool lit = true)
             {
                 if (Late) { Line("tails " + name + " NOT DONE: PM_END"); return; }
-                var one = TailPic(player, ahead, false, eye, look, own, wet); var two = TailPic(player, ahead, true, eye, look, own, wet);
+                var one = TailPic(player, ahead, false, eye, look, own, wet, lit); var two = TailPic(player, ahead, true, eye, look, own, wet, lit);
                 // the row may change the hood and nothing else: what lies above it is road, car and street
                 int hood = 0, other = 0, most = 0; var p = one.GetPixels32(); var q = two.GetPixels32();
                 for (int i = 0; i < p.Length; i++)
@@ -101,6 +101,18 @@ namespace PSXRacing.EditorTools
             void Put(float gap, float yaw, float x = 0f) { ahead.transform.SetPositionAndRotation(t.TransformPoint(new Vector3(x, 0f, gap)), t.rotation * Quaternion.Euler(0f, yaw, 0f)); }
             try
             {
+                // braking by day (lights off) and at dusk (lights on); each hour's first picture has not settled: thrown away
+                string hours = Env("PM_TAIL_HOURS", "");
+                if (hours.Length > 0)
+                {
+                    aBody.Apply(CarModelLibrary.Load("euro_hatch"), 0); Put(8.5f, 0f);
+                    foreach (var h in hours.Split(','))
+                    {
+                        int hour = h == "dusk" ? TimeOfDay.Dusk : h == "night" ? TimeOfDay.Night : TimeOfDay.Noon; bool lit = TimeOfDay.At(hour).lightsOn;
+                        Hour(hour); Object.DestroyImmediate(TailPic(player, ahead, false, eye, look, 1f, 0f, lit)); Two(h + "_braking", 1f, 0f, lit);
+                    }
+                    return;
+                }
                 foreach (var key in Env("PM_TAIL_CARS", "euro_hatch,fullsize_police,rx7_fd,charger_70,flatsix_turbo_96,coupe_97").Split(','))
                 {
                     var def = CarModelLibrary.Load(key); if (def == null) { Line("tails: no shell " + key); continue; }
