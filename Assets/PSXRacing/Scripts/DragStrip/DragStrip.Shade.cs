@@ -7,18 +7,22 @@ namespace PSXRacing
 {
     // The shade of the cars parked at the strip. The city draws its parked cars with no object of their own, so neither the sun's map nor the shade
     // under a car knows them, and they hang in the air. Here: one soft dark sheet under each, laid on the paving (the material every car's own has),
-    // and for the sun a plain body of a dozen faces inside each car, which is never drawn, only casts. Both a mesh for every hundred meters of the pits.
+    // and for the sun a plain body of a dozen faces inside each car, which is never drawn, only casts. Both a mesh for every sixty meters of the pits, the sheets only
+    // as far as the city draws the cars.
     public sealed partial class DragStrip
     {
         static Material shadeMat;
+        static readonly List<(MeshRenderer r, Vector3 mid)> sheets = new List<(MeshRenderer, Vector3)>();
+        const float SheetFarM = 295f;   // (CityPropKit: a parked car is drawn to 320 m)
+        static void Sheets(Vector3 eye) { foreach (var (r, mid) in sheets) { if (r == null) continue; bool on = (mid - eye).sqrMagnitude < SheetFarM * SheetFarM; if (r.enabled != on) r.enabled = on; } }
 
         static void StandShade()
         {
-            var cars = DragCut.AllParked(site); if (cars.Count == 0) return;
+            sheets.Clear(); var cars = DragCut.AllParked(site); if (cars.Count == 0) return;
             Material like = null; foreach (var b in Object.FindObjectsByType<CarBody>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { var r = b.blobShadow != null ? b.blobShadow.GetComponent<MeshRenderer>() : null; if (r != null && r.sharedMaterial != null) { like = r.sharedMaterial; break; } }
             if (shadeMat == null && like != null) { shadeMat = new Material(like) { name = "DragStrip shade", hideFlags = HideFlags.DontSave }; shadeMat.SetFloat("_Ground", 1f); }
             var groups = new SortedDictionary<int, List<int>>(); var keys = CityPropKit.ParkedNow;
-            for (int i = 0; i < cars.Count; i++) { var q = site.Strip(cars[i].at.x, cars[i].at.z); int k = Mathf.FloorToInt((q.x + 100f) / 100f); if (!groups.TryGetValue(k, out var l)) groups[k] = l = new List<int>(); l.Add(i); }
+            for (int i = 0; i < cars.Count; i++) { var q = site.Strip(cars[i].at.x, cars[i].at.z); int k = Mathf.FloorToInt((q.x + 100f) / 60f) * 4 + (q.y > -147f ? 1 : 0); if (!groups.TryGetValue(k, out var l)) groups[k] = l = new List<int>(); l.Add(i); }
             foreach (var g in groups.Values)
             {
                 var at = cars[g[0]].at; var v = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color32>(); var idx = new List<int>(); var bv = new List<Vector3>(); var bi = new List<int>();
@@ -44,7 +48,7 @@ namespace PSXRacing
         {
             m.RecalculateBounds(); var go = new GameObject(name); go.transform.SetParent(root.transform, false); go.transform.position = at; go.AddComponent<MeshFilter>().sharedMesh = m;
             var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
-            if (cast) { r.enabled = false; SunShadows.ShadowStandIns.Add(r); } else SunShadows.Exclude(go);
+            if (cast) { r.enabled = false; SunShadows.ShadowStandIns.Add(r); } else { SunShadows.Exclude(go); sheets.Add((r, at + m.bounds.center)); }
             go.AddComponent<DragShade>().mesh = m;
             int n = stood.Length; System.Array.Resize(ref stood, n + 1); System.Array.Resize(ref under, n + 1); stood[n] = go; under[n] = TilesUnder(at, m.bounds);
         }

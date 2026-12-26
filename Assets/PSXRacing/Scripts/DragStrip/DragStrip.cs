@@ -220,7 +220,7 @@ namespace PSXRacing
         static void Show(CityWorld w)
         {
             if (DragCut.Failed) { Close(DragCut.FailWhy); return; }
-            Windows(); var eye = Camera.main; if (eye != null) Hue(eye.transform.position);
+            Windows(); var eye = Camera.main; if (eye != null) { Hue(eye.transform.position); Sheets(eye.transform.position); }
             float ts = CityMeshes.TileSize; int now = 0; var T = site.Tiles;
             for (int i = 0; i < T.Length; i++) if (w.TileLive(new Vector2((T[i].x + 0.5f) * ts, (T[i].y + 0.5f) * ts))) now |= 1 << i;
             if (worn != SeasonDress.Worn) { worn = SeasonDress.Worn; Dress(); for (int i = 0; i < site.Pieces.Length; i++) { var r = stood[i].GetComponent<MeshRenderer>(); if (r != null) r.sharedMaterials = MaterialsOf(site.Pieces[i]); } }
