@@ -15,22 +15,25 @@ namespace PSXRacing
     ///   - an edge under the floor carries it: the fall is stopped whole, and the body rises ThrowMps at most until it lies on
     ///     top. Its forward speed goes on over the other, scraping.
     ///   - a barrier, a rail or a parked car that is more than StopM deep in the floor stops it: the fall was faster than ThrowMps
-    ///     can carry, and it would go through.
+    ///     can carry, and it would go through. It stops only what goes ACROSS the thing, off the face he came to; what goes along it stays
+    ///     his (12-26: the push went against his whole way, and a scrape at 100 mph and 30 degrees along a barrier, whose foot reaches
+    ///     under the floor, stopped him dead: 12 of 100). Not a car on its four wheels, and not where the face is unknown or two
+    ///     of them disagree (a barrier's end, a joint, a corner): there the engine keeps the contact.
     /// Slower and softer touches stay as the solver made them: a car that rolls over another rolls. No contact is ever thrown
     /// away here: a car drives through nothing that the engine stopped it at.
     /// </summary>
     public static partial class GhostContactFilter
     {
         /// <summary>How many contacts the rule changed since the program began: an edge under the floor, a slanted face.</summary>
-        public static int FloorCount, SlantCount;
-        const float PushOutMps = 10f, DriveMps = 5f, StopM = 0.10f; const int ThingSteps = 30, ThingMax = 8;
+        public static int FloorCount, SlantCount, NoFaceCount;
+        const float PushOutMps = 10f, DriveMps = 5f, StopM = 0.10f; const int ThingSteps = 30, ThingMax = 8, AcrossSteps = 10;
         static float stepS = 1f / 60f, nowAt;
 
         /// <summary>MAIN THREAD, once a step before <see cref="Thing"/>: forget what stood beside the car half a second ago.</summary>
-        public static void Things(BoxCollider box)
+        public static void Things(BoxCollider box, bool onWheels)
         {
             int k = ReferenceEquals(box, null) ? -1 : IndexOf(box); if (k < 0) return;
-            ref Entry e = ref entries[k]; stepS = Time.fixedDeltaTime; nowAt = Time.fixedTime; e.solidNext = false;
+            ref Entry e = ref entries[k]; stepS = Time.fixedDeltaTime; nowAt = Time.fixedTime; e.solidNext = false; e.onWheels = onWheels;
             if (e.things == null) e.things = new EntityId[ThingMax];
             if (e.step - e.thingStep > ThingSteps) e.thingCount = 0;
         }
@@ -44,6 +47,23 @@ namespace PSXRacing
             for (int i = 0; i < e.thingCount; i++) if (e.things[i] == id) return;
             if (e.thingCount < ThingMax) { e.things[e.thingCount++] = id; return; }
             e.things[e.thingNext] = id; e.thingNext = (e.thingNext + 1) % ThingMax;
+        }
+
+        /// <summary>MAIN THREAD: the face of the thing beside him, met by a ray at height <paramref name="y"/>. Two that disagree in one step are none.</summary>
+        public static void Across(BoxCollider box, Vector3 face, float y)
+        {
+            int k = IndexOf(box); if (k < 0) return;
+            ref Entry e = ref entries[k]; face.y = 0f; if (face.sqrMagnitude < 0.25f) return; face.Normalize();
+            if (e.acrossStep == e.step && Vector3.Dot(e.across, face) < 0.9f) { e.across = Vector3.zero; return; }
+            e.across = face; e.acrossY = y; e.acrossStep = e.step;
+        }
+
+        /// <summary>MAIN THREAD: the face he had beside him a moment ago, and at which height, to look for it again while he scrapes along.</summary>
+        public static bool Beside(BoxCollider box, out Vector3 face, out float y)
+        {
+            face = Vector3.zero; y = 0f; int k = IndexOf(box); if (k < 0) return false;
+            ref Entry e = ref entries[k]; if (e.step - e.acrossStep > AcrossSteps || e.across == Vector3.zero) return false;
+            face = e.across; y = e.acrossY; return true;
         }
 
         /// <summary>
@@ -105,13 +125,18 @@ namespace PSXRacing
                         to = level * Mathf.Sqrt(1f - up * up) + Vector3.up * up; gap /= Mathf.Max(0.5f, Vector3.Dot(push, to)); Interlocked.Increment(ref SlantCount);
                         if (k >= 0) High(ref pair, i, reg[k].comY);
                     }
-                    else if (!(aMoves && bMoves) && deep > StopM && shoved.x * shoved.x + shoved.z * shoved.z > DriveMps * DriveMps)
+                    else if (!(aMoves && bMoves) && deep > StopM && k >= 0 && !reg[k].onWheels && shoved.x * shoved.x + shoved.z * shoved.z > DriveMps * DriveMps)
                     {
                         // he rides on a thing that stands (a barrier, a rail) and his floor is this deep in it: ThrowMps does not carry him over it,
                         // and upright the face would not brake him either. He went through (40 mph, 40 cm up, nose up: 14 of 64). So it stops him
-                        Vector3 level = -new Vector3(shoved.x, 0f, shoved.z).normalized; float up = Mathf.Min(push.y, may / Mathf.Max(ThrowMps, -Vector3.Dot(shoved, level)));
-                        to = level * Mathf.Sqrt(1f - up * up) + Vector3.up * up; gap = Mathf.Max(gap, -may * stepS); Interlocked.Increment(ref FloorCount);
-                        if (k >= 0) High(ref pair, i, reg[k].comY);
+                        Vector3 level = reg[k].step - reg[k].acrossStep <= AcrossSteps ? reg[k].across : Vector3.zero; float over = -Vector3.Dot(shoved, level);
+                        if (level == Vector3.zero) { Interlocked.Increment(ref NoFaceCount); continue; }
+                        if (over > DriveMps)
+                        {
+                            float up = Mathf.Min(push.y, may / Mathf.Max(ThrowMps, over)); to = level * Mathf.Sqrt(1f - up * up) + Vector3.up * up; High(ref pair, i, reg[k].comY);
+                        }
+                        else { if (lift <= may) continue; to = Vector3.up; }
+                        gap = Mathf.Max(gap, -may * stepS); Interlocked.Increment(ref FloorCount);
                     }
                     else
                     {
