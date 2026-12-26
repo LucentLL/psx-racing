@@ -926,10 +926,17 @@ namespace PSXRacing.EditorTools
             foreach (string what in new[] { "wreck", "barrier" }) foreach (float mph in new[] { 80f, 100f, 120f }) rows.Add((what, mph, 0f, 0f));
             rows.Add(("barrier", 40f, 0.4f, 10f)); rows.Add(("wreck", 60f, 0.8f, 0f)); rows.Add(("wreck", 80f, 0.8f, 0f));
             if (System.Environment.GetEnvironmentVariable("PSX_FAST_UP") == "1") rows.RemoveAll(r => r.up <= 0f);
+            // one case, step by step, for whoever works on the rule: "wreck80" and the folder its files go to
+            string one = System.Environment.GetEnvironmentVariable("PSX_FAST_ONE"); traceDir = System.Environment.GetEnvironmentVariable("PSX_FAST_TRACE");
+            if (!string.IsNullOrEmpty(one)) rows.RemoveAll(r => r.what + r.mph.ToString("0") + (r.up > 0f ? "up" : "") != one);
+            if (!string.IsNullOrEmpty(traceDir)) { System.IO.Directory.CreateDirectory(traceDir); System.IO.File.WriteAllLines(System.IO.Path.Combine(traceDir, "car.txt"), CarCard.Of(car.gameObject)); }
             foreach (var r in rows)
                 foreach (bool on in new[] { false, true }) { sw.SetValue(null, on); yield return FastRow(r.what, r.mph, r.up, r.nose, on); }
             sw.SetValue(null, was);
         }
+
+        string traceDir;
+        static float Lean(Transform t) => Mathf.Asin(Mathf.Clamp(t.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
 
         IEnumerator FastRow(string what, float mph, float up, float noseUp, bool on)
         {
@@ -957,12 +964,31 @@ namespace PSXRacing.EditorTools
                 if (up > 0f) car.TeleportTo(new Vector3(XLane, rest + up, rb.position.z), Quaternion.Euler(-noseUp, 0f, 0f));
                 car.SetRolling(v); rb.linearVelocity = Vector3.forward * v; rb.angularVelocity = Vector3.zero;
                 float top = 0f; bool wreckOver = false;
+                var steps = string.IsNullOrEmpty(traceDir) ? null : new List<string>();
+                if (steps != null)
+                {
+                    var c = thing.GetComponentInChildren<Collider>();
+                    steps.Add("car " + rb.mass.ToString("0") + " kg, box centre " + (box != null ? box.center.ToString("F3") + " size " + box.size.ToString("F3") : "-") + ", centre of mass " + rb.centerOfMass.ToString("F3") + ", inertia " + rb.inertiaTensor.ToString("F0") + ", gravity " + rb.useGravity +
+                              " | road at " + surfaceY.ToString("F3") + " | " + what + ": bounds " + c.bounds.min.ToString("F3") + " to " + c.bounds.max.ToString("F3") + (it != null ? ", " + it.mass.ToString("0") + " kg, gravity " + it.useGravity + ", " + it.collisionDetectionMode : ", fixed"));
+                    steps.Add("step;car y;up m/s;ahead m/s;nose deg (up +);spin about x rad/s;roof (1 = upright);lowest corner over the road;throttle;brake;thing y;thing up m/s;thing ahead m/s;thing nose deg;thing lowest corner over the road");
+                }
+                float Low(Transform b, Vector3 mid, Vector3 size)
+                {
+                    float lo = float.MaxValue;
+                    for (int c = 0; c < 8; c++) lo = Mathf.Min(lo, b.TransformPoint(mid + Vector3.Scale(size * 0.5f, new Vector3((c & 1) == 0 ? 1f : -1f, (c & 2) == 0 ? 1f : -1f, (c & 4) == 0 ? 1f : -1f))).y);
+                    return lo - surfaceY;
+                }
                 for (float t = 0f; t < 3.5f; t += Time.fixedDeltaTime)
                 {
                     yield return new WaitForFixedUpdate();
+                    if (steps != null && steps.Count < 170)
+                        steps.Add(string.Join(";", new[] { (steps.Count - 2).ToString(), rb.position.y.ToString("F3"), rb.linearVelocity.y.ToString("F2"), rb.linearVelocity.z.ToString("F2"), Lean(rb.transform).ToString("F1"), (rb.transform.InverseTransformDirection(rb.angularVelocity).x).ToString("F2"),
+                            rb.transform.up.y.ToString("F2"), box != null ? Low(box.transform, box.center, box.size).ToString("F3") : "-", car.throttleInput.ToString("F2"), car.brakeInput.ToString("F2"),
+                            it != null ? it.position.y.ToString("F3") : "-", it != null ? it.linearVelocity.y.ToString("F2") : "-", it != null ? it.linearVelocity.z.ToString("F2") : "-", it != null ? Lean(it.transform).ToString("F1") : "-", it != null ? Low(it.transform, Vector3.zero, Vector3.one).ToString("F3") : "-" }));
                     top = Mathf.Max(top, rb.position.y - rest - up);
                     if (it != null && it.transform.up.y < 0.3f) wreckOver = true;
                 }
+                if (steps != null) System.IO.File.WriteAllLines(System.IO.Path.Combine(traceDir, new string(name.Where(char.IsLetterOrDigit).ToArray()) + "_start" + k + ".csv"), steps);
                 if (rb.transform.up.y < 0.3f) roofs++;
                 if (wreckOver) over++;
                 if (what == "barrier" && rb.position.z > z + 1.5f) through++;
