@@ -208,7 +208,14 @@ namespace PSXRacing
                 if (lawn && local.y < y - 0.03f) hidden = 0.2f * (1f - Sm(18f, 24f, ds));   // (a footing under the lawn stays under the new shoulder)
                 return (g.Lawn(st.x, st.y) - o.y + HardUp - y) * (1f - keep);
             }
-            bool HardAt(Vector3 local, ref float y) { float by = Lift(local, out float hid) - hid; y += by; return by != 0f; }
+            bool HardAt(Vector3 local, ref float y)
+            {
+                float was0 = y; y += Lift(local, out float hid) - hid;
+                // (a curb that meets the site's paving comes down to it, as at any driveway: its end at the edge line was a 14 cm step under a wheel)
+                var st = At(local); float off = st.x - g.RoadEdge(st.y); if (off > 4f && g.Dist(st.x, st.y) is float ds && ds < DropM) { float low = g.Lawn(st.x, st.y) - o.y + HardUp; if (y > low) y = Mathf.Lerp(y, low + (y - low) * Sm(0.2f, DropM, ds), Sm(4f, 9f, off)); }
+                return y != was0;
+            }
+            const float DropM = 3.5f;
 
             /// <summary>The tile's surface as it was read: lawn and lots, by triangle.</summary>
             sealed class Was
