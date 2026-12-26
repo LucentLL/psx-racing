@@ -94,6 +94,9 @@ namespace PSXRacing.EditorTools
             ((ISpotHost)here).TestDrive(v);
             yield return Until(() => CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
             Vector3 at = car.transform.position; var way = car.transform.rotation;
+            // (one place for all of them: no traffic, a car waiting there threw the third one onto its roof)
+            CityTraffic.Suspended = true;
+            yield return new WaitForSeconds(2f);
             var under = typeof(CityVisit).GetMethod("Under", Any, null, new[] { typeof(OwnedCar) }, null);
             var probe = car.gameObject.AddComponent<PullProbe>();
             if (probe == null) { Check(false, "the probe is on the car"); Done(); yield break; }
@@ -111,6 +114,11 @@ namespace PSXRacing.EditorTools
                         CoolingModel.Seed(one, 45);
                         under.Invoke(here, new object[] { one });
                         yield return Put(car, at + Vector3.up * 0.2f, way, 1.5f);
+                        if (car.transform.up.y < 0.9f)
+                        {
+                            Check(false, "the car stands on its wheels", string.Join(", ", Physics.OverlapBox(at + Vector3.up * 0.9f, new Vector3(1.3f, 0.6f, 2.8f), way).Where(o => !o.transform.IsChildOf(car.transform)).Select(o => o.name + " of " + o.transform.root.name).Distinct()));
+                            continue;
+                        }
                         probe.car = null; probe.rows.Clear(); probe.touched.Clear(); probe.steps = probe.pushedBack = 0; probe.against = 0f; probe.car = car;
                         CarController.WeakEngineDragOn = !old;
                         Vector3 from = car.transform.position, nose = car.transform.forward;
@@ -128,10 +136,14 @@ namespace PSXRacing.EditorTools
                                      "; faults " + (faults.Count == 0 ? "none" : string.Join(", ", faults.Select(f => f.id)));
                         CarController.WeakEngineDragOn = true;
                         string what = sheet.name + ", " + set + " x" + Power(faults).ToString("0.00") + ", throttle " + pedal.ToString("0.0");
+                        // (0.6 of the pedal: more than the creep it was, 1.8 km/h, and still gaining; the whole pedal: away)
+                        bool said = Viewings.TowOnly(one) != null;
                         if (old) PhoneFootPlayCheck.log.AppendLine("  note as it was: " + what + ": " + sum);
-                        else Check(came > 5f, what + ": it moves off", sum);
+                        else if (said) PhoneFootPlayCheck.log.AppendLine("  ok   " + what + ": no test drive, he says \"" + Viewings.TowOnly(one) + "\"  [" + sum + "]");
+                        else Check(pedal > 0.9f ? came > 5f : came > 1f && kmh > 2.5f && probe.pushedBack == 0, what + ": it moves off", sum);
                     }
             }
+            CityTraffic.Suspended = false;
             Destroy(probe);
             Done();
         }

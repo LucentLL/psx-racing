@@ -187,6 +187,14 @@ namespace PSXRacing.EditorTools
             var v = Viewings.ByKey(S, Viewings.KeyOf(ad)); v.driveAsked = true; v.driveRefused = false; if (v.car.fuel < 20f) v.car.fuel = 40f;
             Call("Rebuild"); yield return Frames(4);
             yield return Measure("the talk");
+            // a car that cannot pull away: he says so, and there is no drive
+            var his = v.car.faults;
+            v.car.faults = new List<CarFault> { new CarFault { id = "trans_slip", label = "Trans Slipping", hidden = true }, new CarFault { id = FaultIds.UsedEngineWorn, label = "Engine Replacement", hidden = true } };
+            Call("Rebuild"); yield return Frames(4);
+            var none = Find("Btn_VIEW_DRIVE"); string words = none != null ? string.Join(" / ", none.GetComponentsInChildren<Text>().Select(t => t.text)) : "no button";
+            Check(none != null && !none.GetComponent<Button>().interactable && words.Contains("NO TEST DRIVE") && words.Contains("CLUTCH IS GONE") && !Viewings.AskTestDrive(S, v), "a car that cannot pull away: he says so, no test drive", words);
+            yield return Measure("the talk, the clutch is gone");
+            v.car.faults = his; Call("Rebuild"); yield return Frames(4);
             // a walk away, and the question before it
             var away = Find("Btn_WALK_AWAY");
             Check(away != null, "WALK AWAY");

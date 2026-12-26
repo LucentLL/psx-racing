@@ -358,12 +358,12 @@ namespace PSXRacing.LifeSim
         // ---- R0b: one drive a visit-day, and NAME WHAT YOU FELT ----
 
         /// <summary>Less of its engine's push than this left by its faults, and a car does not pull away from a kerb.</summary>
-        public const float PullsAwayFrom = 0.25f;
+        public const float PullsAwayFrom = 0.35f;
 
         /// <summary>
         /// A car for sale that cannot be driven off the spot, in its seller's words (null: it can). The two worst rows
-        /// together, a slipping gearbox and a worn-out engine, on a car that has more besides; about one tired car in a
-        /// hundred. It is not offered for a drive: he says so, and the tow home is in the price.
+        /// together, a slipping gearbox and a worn-out engine, or one of them on a car that has more besides; one to four
+        /// tired cars in a hundred. It is not offered for a drive: he says so, and the tow home is in the price.
         /// </summary>
         public static string TowOnly(OwnedCar car)
         {
