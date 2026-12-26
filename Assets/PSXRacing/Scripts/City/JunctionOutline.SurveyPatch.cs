@@ -154,9 +154,10 @@ namespace PSXRacing.City
                 if (j.approaches == null) continue;
                 foreach (var a in j.approaches)
                 {
-                    if (!js.nodes.Contains(a.node) || (!j.signal && a.ctl != 2) || !js.rowOf.TryGetValue(a.edge, out float row)) continue;
+                    if (!js.nodes.Contains(a.node) || (!j.signal && a.ctl != 2)) continue; bool inIt = LineToBarOn && js.inside.Contains(a.edge);   // (LANES-144) a piece that lies inside the patch altogether: CitySignals leaves its bar to the patch (SpPaintsBar), and nobody painted it
+                    if (!js.rowOf.TryGetValue(a.edge, out float row)) { if (!inIt) continue; }
                     var e = map.edges[a.edge]; float d = e.a == a.node ? a.sStop : e.length - a.sStop;
-                    if (d >= row) continue;   // on its ribbon: drawn there
+                    if (d >= row && !inIt) continue;   // on its ribbon: drawn there
                     RsPaintU(e, false, out int slot, out float uR, out float uL);
                     var r = a.Right; var at0 = a.at; Vector2 oa = default; bool hk9 = spAxis.TryGetValue(a.edge, out var ax) && d < ax.h; if (hk9) { at0 = SpAxisAt(ax, d, out oa); r = new Vector2(-oa.y, oa.x); }   // (ROADSALL: a hooked half's bar, square to its lines; travel is into the node)
                     var nl = new Vector2(-r.y, r.x).normalized;
