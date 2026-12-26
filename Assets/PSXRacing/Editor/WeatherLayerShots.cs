@@ -257,7 +257,7 @@ namespace PSXRacing.EditorTools
             SkyModePrefs.ToolSky = WeatherLayerShots.Env("PSX_WLSHOTS_SKY", "dynamic") == "photo" ? 0 : 1;
             // (while a city loads and stands for the first time, every compiler works at once: after a change to a shared include one
             // alone needs a quarter of an hour; Warm() waits for the last of them and turns it off before the first picture)
-            bool async0 = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = WeatherLayerShots.Ids[0].Trim() == "Charlotte";
+            bool async0 = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = WeatherLayerShots.Ids[0].Trim() == "Charlotte" || WeatherLayerShots.Env("PSX_WLSHOTS_WARM", "") == "1";
             var ids = WeatherLayerShots.Ids; WeatherLayerShots.HideCars();
             for (int k = 0; k < ids.Length; k++)
             {
@@ -326,6 +326,13 @@ namespace PSXRacing.EditorTools
                     }
                     else { i = path.Wrap(Mathf.RoundToInt(float.Parse(f, I) * path.Count)); face = path.GetTangent(i); }
                     yield return Stand(path.GetPoint(i), face, path.roadWidth * 0.25f);
+                    // (PSX_WLSHOTS_WARM=1: after a change to the big shader every compiler works at once here too, not one alone)
+                    if (WeatherLayerShots.Env("PSX_WLSHOTS_WARM", "") == "1")
+                    {
+                        RaceHandoff.Picks = WeatherLayerShots.States[Array.FindIndex(WeatherLayerShots.States, x => x.id == "winter")].picks; RaceHandoffApplier.RefreshWorld();
+                        foreach (bool on in new[] { false, true }) { WinterLook.On = on; ShaderUtil.allowAsyncCompilation = true; yield return null; yield return null; PSXTexDecode.StampAll(); yield return Warm(); }
+                        WinterLook.On = false;
+                    }
                     yield return States(id + "_" + f.Replace(".", ""));
                 }
                 yield break;
