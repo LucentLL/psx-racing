@@ -203,6 +203,8 @@ namespace PSXRacing.Town
             // the way fills the sheet, with a margin for its words, however long and thin it is
             Vector2 lo = Vector2.Min(shop, door), hi = Vector2.Max(shop, door);
             foreach (var p in way) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
+            // and a stretch of the door's own street: the first houses of it had no room for its name
+            foreach (var p in Stretch(plan, door, 90f)) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
             var mid = (lo + hi) * 0.5f;
             var span = hi - lo + Vector2.one * 8f;
             float s = Mathf.Min((iw - 110f) / span.x, (ih - 90f) / span.y);
@@ -307,6 +309,32 @@ namespace PSXRacing.Town
                 Word("N", c + new Vector2(0f, -13f), 0f, 18, true);
                 break;
             }
+        }
+
+        /// <summary>The street the door stands at, as far as so many meters from it.</summary>
+        static List<Vector2> Stretch(RoadPlan plan, Vector2 door, float reach)
+        {
+            var best = new List<Vector2>();
+            float near = float.MaxValue;
+            for (int run = 0, at = 0; run < plan.runs.Length; at += plan.runs[run], run++)
+            {
+                var some = new List<Vector2>();
+                float nearest = float.MaxValue;
+                for (int i = at + 1; i < Mathf.Min(at + plan.runs[run], plan.points.Length); i++)
+                {
+                    Vector2 a = plan.points[i - 1], b = plan.points[i];
+                    int steps = Mathf.Max(1, Mathf.CeilToInt((b - a).magnitude / 5f));
+                    for (int k = 0; k <= steps; k++)
+                    {
+                        var p = Vector2.Lerp(a, b, k / (float)steps);
+                        float d = (p - door).magnitude;
+                        nearest = Mathf.Min(nearest, d);
+                        if (d <= reach) some.Add(p);
+                    }
+                }
+                if (nearest < near) { near = nearest; best = some; }
+            }
+            return best;
         }
 
         Vector2 north;
