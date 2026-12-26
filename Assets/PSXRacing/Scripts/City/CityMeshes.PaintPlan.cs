@@ -20,7 +20,7 @@ namespace PSXRacing.City
         public static int PpZones, PpShapes, PpTrisBefore, PpTrisAfter, PpCutTris, PpPaintTris, PpErased, PpSignalTris;
 
         sealed class PpShape { public Vector2[] p; public bool yellow; public Vector2 at, dir; public float half, v0, x0, x1, z0, z1; }
-        static List<PpShape> ppZones, ppShapes; static List<Vector2[]> ppLines;   // ppLines: the lines between lanes, for the cars
+        static List<PpShape> ppZones, ppShapes; static List<Vector2[]> ppLines, ppLanes, ppBars;   // the lines between lanes; the middle of every traffic lane in driving direction; the stop bars
         static readonly List<PpShape> ppZ = new List<PpShape>(), ppS = new List<PpShape>();
         struct PpNew { public int a, b, c; public float wa, wb, wc; }
         static readonly Dictionary<int, (int n0, List<PpNew> add)> ppNew = new Dictionary<int, (int, List<PpNew>)>();
@@ -42,15 +42,20 @@ namespace PSXRacing.City
                             var s = new PpShape { p = new Vector2[r.ReadByte()], yellow = r.ReadByte() != 0 };
                             Vector2 V() => new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale;
                             for (int k = 0; k < s.p.Length; k++) s.p[k] = V();
-                            float a = 0f; for (int k = 0; k < s.p.Length; k++) { var u = s.p[k]; var w = s.p[(k + 1) % s.p.Length]; a += u.x * w.y - w.x * u.y; }
+                            float a = 0f; for (int k = 1; k + 1 < s.p.Length; k++) { var u = s.p[k] - s.p[0]; var w = s.p[k + 1] - s.p[0]; a += u.x * w.y - w.x * u.y; }   // from a corner: at 11 km the products of two places are off by more than a shape's area
                             if (a < 0f) System.Array.Reverse(s.p);   // anticlockwise: inside lies to the left
                             s.at = V(); s.dir = new Vector2(r.ReadSingle(), r.ReadSingle()); s.half = r.ReadSingle(); s.v0 = r.ReadSingle();
                             s.x0 = s.z0 = float.MaxValue; s.x1 = s.z1 = float.MinValue;
                             foreach (var q in s.p) { s.x0 = Mathf.Min(s.x0, q.x); s.x1 = Mathf.Max(s.x1, q.x); s.z0 = Mathf.Min(s.z0, q.y); s.z1 = Mathf.Max(s.z1, q.y); }
                             (pass == 0 ? ppZones : ppShapes).Add(s);
                         }
-                    ppLines = new List<Vector2[]>();
-                    if (r.BaseStream.Position < r.BaseStream.Length) for (int n = r.ReadInt32(); n > 0; n--) { var l = new Vector2[r.ReadInt32()]; for (int k = 0; k < l.Length; k++) l[k] = new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale; ppLines.Add(l); }
+                    List<Vector2[]> Curves()
+                    {
+                        var o = new List<Vector2[]>(); if (r.BaseStream.Position >= r.BaseStream.Length) return o;
+                        for (int n = r.ReadInt32(); n > 0; n--) { var l = new Vector2[r.ReadInt32()]; for (int k = 0; k < l.Length; k++) l[k] = new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale; o.Add(l); }
+                        return o;
+                    }
+                    ppLines = Curves(); ppLanes = Curves(); ppBars = Curves();
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[City] charlotte_paintplan.bytes not used: " + ex.Message); ppZones.Clear(); ppShapes.Clear(); return false; }
@@ -77,61 +82,101 @@ namespace PSXRacing.City
         /// <summary>Does this road run through a zone?</summary>
         public static bool PpRoad(CityMap.Edge e)
         {
-            if (!PaintPlanOn || !PpLoad() || ppLines.Count == 0) return false;
+            if (!PaintPlanOn || !PpLoad() || ppLanes.Count == 0) return false;
             int m = Mathf.Max(2, Mathf.CeilToInt(e.length / 6f) + 1); for (int q = 0; q < m; q++) if (PpZoneAt(e.PointAt(e.length * q / (m - 1)))) return true; return false;
         }
-        static readonly List<float> ppAt = new List<float>(16);
-        /// <summary>The photo's lines at a station of a road, their places beside its line (+ left of a->b), rising.</summary>
-        static void PpLinesAt(CityMap.Edge e, float s, float lo, float hi, List<float> into)
+        /// <summary>The middles of a road's n lanes of one direction (mid: m rows of n, places beside the road's line, lane 0 at the curb), moved
+        /// onto the traced lanes where the road runs through a zone. At each station the lanes take traced lanes in the same order; over the whole
+        /// road the choice with the least distance and the fewest changes wins. Beyond the zone the move fades out over 25 m. False: none.</summary>
+        public static bool PpLaneMiddles(CityMap.Edge e, float[] mid, float[] half, int m, int n, int dir)
         {
-            into.Clear(); Vector2 p = e.PointAt(s), t = e.TangentAt(s), l = new Vector2(-t.y, t.x);
-            foreach (var L in ppLines)
-                for (int k = 0; k + 1 < L.Length; k++)
-                {
-                    float a = Vector2.Dot(L[k] - p, t), b = Vector2.Dot(L[k + 1] - p, t); if ((a <= 0f) == (b <= 0f)) continue;
-                    float lat = Mathf.Lerp(Vector2.Dot(L[k] - p, l), Vector2.Dot(L[k + 1] - p, l), a / (a - b)); if (lat > lo && lat < hi) into.Add(lat);
-                }
-            into.Sort(); for (int k = into.Count - 1; k > 0; k--) if (into[k] - into[k - 1] < 0.5f) { into[k - 1] = 0.5f * (into[k] + into[k - 1]); into.RemoveAt(k); }
-        }
-        /// <summary>The lines a road's lanes lie between, moved onto the photo's lines where the road runs through a zone. T: m rows of
-        /// n values (first the lines of one direction from its curb in, n = its lanes + 1), at o; sg +1: they rise. Beyond the zone
-        /// the move fades out over 25 m. The outermost line stays (the curb).</summary>
-        public static void PpLaneLines(CityMap.Edge e, float[] T, int m, int row, int o, int n, float sg)
-        {
-            var mv = new float[m, n]; var has = new bool[m, n]; float step = e.length / (m - 1); var best = new float[n + 1, 24]; var from = new int[n + 1, 24];
+            const float None = 6f; float step = e.length / (m - 1), sg = dir > 0 ? 1f : -1f; var at = new List<(float lat, int id)>[m]; bool any = false;
             for (int q = 0; q < m; q++)
             {
-                float s = e.length * q / (m - 1); if (!PpZoneAt(e.PointAt(s))) continue;
-                PpLinesAt(e, s, -30f, 30f, ppAt); int c = Mathf.Min(ppAt.Count, 23); if (c == 0) continue; if (sg < 0f) ppAt.Reverse();
-                // the same order on both sides, the nearest pairs: a line without a partner costs 1.6 m
-                const float Alone = 1.6f; for (int i = 0; i <= c; i++) best[0, i] = 0f;
-                for (int j = 1; j < n; j++) for (int i = 0; i <= c; i++)
+                float s = e.length * q / (m - 1); Vector2 p = e.PointAt(s); if (!PpZoneAt(p)) continue; Vector2 t = e.TangentAt(s), l = new Vector2(-t.y, t.x); var L = at[q] = new List<(float, int)>(8);
+                for (int i = 0; i < ppLanes.Count; i++)
+                    for (int k = 0; k + 1 < ppLanes[i].Length; k++)
                     {
-                        float no = best[j - 1, i] + Alone; best[j, i] = no; from[j, i] = 0;
-                        if (i > 0) { float w = best[j - 1, i - 1] + Mathf.Abs(ppAt[i - 1] - T[q * row + o + j]); if (w < best[j, i]) { best[j, i] = w; from[j, i] = 1; } if (best[j, i - 1] < best[j, i]) { best[j, i] = best[j, i - 1]; from[j, i] = 2; } }
+                        Vector2 u = ppLanes[i][k], w = ppLanes[i][k + 1]; float a = Vector2.Dot(u - p, t), b = Vector2.Dot(w - p, t); if ((a <= 0f) == (b <= 0f) || (b - a) * sg < 0.5f * (w - u).magnitude) continue;
+                        float lat = Mathf.Lerp(Vector2.Dot(u - p, l), Vector2.Dot(w - p, l), a / (a - b)); if (Mathf.Abs(lat) < 25f) L.Add((lat, i));
                     }
-                for (int j = n - 1, i = c; j > 0;) { int f = from[j, i]; if (f == 2) { i--; continue; } if (f == 1) { mv[q, j] = ppAt[i - 1] - T[q * row + o + j]; has[q, j] = true; i--; } j--; }
+                L.Sort((x, y) => (x.lat * sg).CompareTo(y.lat * sg)); if (L.Count > 7) L.RemoveRange(7, L.Count - 7); any |= L.Count > 0;
             }
-            // a line without a partner at a station goes with its neighbors along the road, then with the line beside it
-            int reach = Mathf.CeilToInt(25f / step);
-            for (int j = 1; j < n; j++)
+            if (!any) return false;
+            if (n == 1 && e.link)   // a link of one lane keeps to one traced lane from end to end: the one that fits best over its whole length
             {
-                var w = new float[m];
+                var sum = new float[ppLanes.Count]; int here = 0; for (int q = 0; q < m; q++) if (at[q] != null && at[q].Count > 0) { here++; foreach (var c in at[q]) sum[c.id] += Mathf.Min(5f, Mathf.Abs(c.lat - mid[q])) - None; }
+                int one = -1; for (int i = 0; i < sum.Length; i++) if (sum[i] < 0f && (one < 0 || sum[i] < sum[one])) one = i;
+                for (int q = 0; q < m; q++) at[q]?.RemoveAll(c => c.id != one);
+            }
+            // every way n lanes can take traced lanes in order (-1: none)
+            var ways = new Dictionary<int, List<int[]>>();
+            List<int[]> Ways(int c)
+            {
+                if (ways.TryGetValue(c, out var o)) return o; o = new List<int[]>(); var w = new int[n];
+                void Go(int j, int from) { if (j == n) { o.Add((int[])w.Clone()); return; } w[j] = -1; Go(j + 1, from); for (int k = from; k < c; k++) { w[j] = k; Go(j + 1, k + 1); } }
+                Go(0, 0); return ways[c] = o;
+            }
+            var cost = new float[m][]; var back = new int[m][]; var pick = new float[m, n]; var got = new bool[m, n]; var idOf = new int[m, n];
+            for (int q = 0; q < m; q++)
+            {
+                if (at[q] == null) continue; var W = Ways(at[q].Count); cost[q] = new float[W.Count]; back[q] = new int[W.Count]; var P = q > 0 && cost[q - 1] != null ? Ways(at[q - 1].Count) : null;
+                for (int w = 0; w < W.Count; w++)
+                {
+                    float own = 0f; for (int j = 0; j < n; j++) own += W[w][j] < 0 ? None : Mathf.Min(5f, Mathf.Abs(at[q][W[w][j]].lat - mid[q * n + j])); back[q][w] = -1;
+                    if (P != null)
+                    {
+                        float best = float.MaxValue;
+                        for (int v = 0; v < P.Count; v++)
+                        {
+                            float c = cost[q - 1][v]; for (int j = 0; j < n && c < best; j++) { int x = P[v][j], y = W[w][j]; if ((x < 0) != (y < 0)) c += 2f; else if (x >= 0 && at[q - 1][x].id != at[q][y].id) c += 0.5f + 3f * Mathf.Abs(at[q - 1][x].lat - at[q][y].lat); }
+                            if (c < best) { best = c; back[q][w] = v; }
+                        }
+                        own += best;
+                    }
+                    cost[q][w] = own;
+                }
+            }
+            for (int q = m - 1, w = -1; q >= 0; q--)
+            {
+                if (at[q] == null) { w = -1; continue; } if (w < 0) { w = 0; for (int k = 1; k < cost[q].Length; k++) if (cost[q][k] < cost[q][w]) w = k; }
+                var W = Ways(at[q].Count)[w]; for (int j = 0; j < n; j++) if (W[j] >= 0) { pick[q, j] = at[q][W[j]].lat - mid[q * n + j]; got[q, j] = true; idOf[q, j] = at[q][W[j]].id; } w = back[q][w];
+            }
+            float reach = 25f / step; string none = "";
+            for (int j = 0; j < n; j++)
+            {
+                int seen = 0, zone = 0; for (int q = 0; q < m; q++) { if (at[q] != null && at[q].Count > 0) zone++; if (got[q, j]) seen++; } if (seen < zone) none += $" lane {j}: {seen} of {zone}"; if (seen == 0) continue; var w = new float[m];
                 for (int q = 0; q < m; q++)
                 {
-                    int a = q, b = q; while (a >= 0 && !has[a, j]) a--; while (b < m && !has[b, j]) b++;
-                    if (a < 0 && b >= m) { w[q] = 0f; continue; }
-                    if (a >= 0 && b < m) w[q] = a == b ? mv[q, j] : Mathf.Lerp(mv[a, j], mv[b, j], (float)(q - a) / (b - a));
-                    else { int d = a >= 0 ? q - a : b - q; w[q] = mv[a >= 0 ? a : b, j] * Mathf.Clamp01(1f - (float)d / Mathf.Max(1, reach)); }
+                    int a = q, b = q; while (a >= 0 && !got[a, j]) a--; while (b < m && !got[b, j]) b++;
+                    w[q] = a == b ? pick[q, j] : a >= 0 && b < m ? Mathf.Lerp(pick[a, j], pick[b, j], (float)(q - a) / (b - a)) : pick[a >= 0 ? a : b, j] * Mathf.Clamp01(1f - (a >= 0 ? q - a : b - q) / reach);
                 }
-                for (int q = 0; q < m; q++) { float x = 0f, y = 0f; for (int k = Mathf.Max(0, q - 2); k <= Mathf.Min(m - 1, q + 2); k++) { x += w[k]; y++; } mv[q, j] = x / y; }
+                // from one traced lane over to another: in a curve over eight stations
+                for (int q = 1; q < m; q++)
+                {
+                    if (!got[q, j] || !got[q - 1, j] || idOf[q, j] == idOf[q - 1, j]) continue; int a = Mathf.Max(0, q - 4), b = Mathf.Min(m - 1, q + 3);
+                    for (int turn = 0; turn < 12; turn++) { var v = (float[])w.Clone(); for (int k = a + 1; k < b; k++) v[k] = 0.25f * w[k - 1] + 0.5f * w[k] + 0.25f * w[k + 1]; w = v; }
+                }
+                for (int q = 0; q < m; q++) mid[q * n + j] += w[q];
             }
-            for (int q = 0; q < m; q++)
+            for (int q = 0; q < m; q++) for (int j = 0; j < n; j++)
+                { float h = 1.75f; if (j > 0) h = Mathf.Min(h, 0.5f * (mid[q * n + j] - mid[q * n + j - 1]) * sg); if (j < n - 1) h = Mathf.Min(h, 0.5f * (mid[q * n + j + 1] - mid[q * n + j]) * sg); half[q * n + j] = Mathf.Max(0.3f, h); }
+            if (none != "") Debug.Log($"[City] paint plan: road {e.index} {(dir > 0 ? "a-b" : "b-a")}, places without a traced lane:{none}");
+            return true;
+        }
+
+        /// <summary>Where the traffic of an approach stops: at the traced bar across its lanes, if there is one within 35 m of the model's place.</summary>
+        public static float PpStopS(CityMap.Edge e, bool atB, float s0)
+        {
+            if (!PaintPlanOn || !PpLoad() || ppBars.Count == 0) return s0; float best = 35f, at = s0;
+            foreach (var bar in ppBars)
             {
-                var R = new float[n]; bool ok = true; for (int j = 0; j < n; j++) R[j] = T[q * row + o + j] + (j > 0 ? mv[q, j] : 0f);
-                for (int j = 1; j < n && ok; j++) ok = (R[j] - R[j - 1]) * sg > Mathf.Min(2.3f, (T[q * row + o + j] - T[q * row + o + j - 1]) * sg - 0.01f);
-                if (ok) for (int j = 0; j < n; j++) T[q * row + o + j] = R[j];
+                Vector2 c = 0.5f * (bar[0] + bar[bar.Length - 1]), d = (bar[bar.Length - 1] - bar[0]).normalized; float near = 15f * 15f, s = -1f;
+                for (float x = Mathf.Max(1f, s0 - 35f); x <= Mathf.Min(e.length - 1f, s0 + 35f); x += 0.5f) { float r = (e.PointAt(x) - c).sqrMagnitude; if (r < near) { near = r; s = x; } }
+                if (s < 0f || Mathf.Abs(s - s0) >= best) continue; Vector2 t = e.TangentAt(s), g = c - e.PointAt(s); if (Mathf.Abs(Vector2.Dot(d, t)) > 0.5f || Mathf.Abs(Vector2.Dot(g, t)) > 1f) continue;
+                float left = -t.y * g.x + t.x * g.y; if (!e.oneway && (atB ? -left : left) < 0.5f) continue; best = Mathf.Abs(s - s0); at = s;
             }
+            return at;
         }
 
         /// <summary>The signals' own painted bars and guide lines in a zone, out of their mesh (called before it is made; world places).</summary>

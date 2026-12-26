@@ -24,7 +24,7 @@ namespace PSXRacing.City
     public partial class CityTraffic
     {
         const float ClStep = 3f, ClNear = 1.2f;
-        float[][] clTab; byte[] clState;   // 0 not asked yet, 1 even lanes, 2 between the lines
+        float[][] clTab; byte[] clState;   // 0 not asked yet, 1 even lanes, 2 between the lines, 3 on the photo's lanes
         static readonly List<LineModel.LineAt> clVis = new List<LineModel.LineAt>(12), clHid = new List<LineModel.LineAt>(8);
         static readonly List<int> clF = new List<int>(8), clB = new List<int>(8);
 
@@ -33,32 +33,44 @@ namespace PSXRacing.City
         {
             bl = br = 0f; int i = e.index; bool eased = e.lmEase != null && e.lmEase.Length > 0; if (!eased && !CityMeshes.PaintPlanOn) return false;
             if (clState == null || clState.Length != map.edges.Length) { clState = new byte[map.edges.Length]; clTab = new float[map.edges.Length][]; }
-            if (clState[i] == 0) { clTab[i] = eased ? LineTable(e) : null; if (CityMeshes.PaintPlanOn && CityMeshes.PpRoad(e)) clTab[i] = PhotoTable(e, clTab[i]); clState[i] = (byte)(clTab[i] == null ? 1 : 2); }
+            if (clState[i] == 0) { clTab[i] = eased ? LineTable(e) : null; var photo = CityMeshes.PaintPlanOn && CityMeshes.PpRoad(e) ? PhotoTable(e, clTab[i]) : null; if (photo != null) clTab[i] = photo; clState[i] = (byte)(photo != null ? 3 : clTab[i] == null ? 1 : 2); }
             if (clState[i] == 1) return false;
             int nF = lanesF[i], nB = e.oneway ? 0 : lanesB[i], n = dir > 0 ? nF : nB; if (n < 1) return false; lane = Mathf.Clamp(lane, 0, n - 1);
-            var T = clTab[i]; int row = nF + 1 + (nB > 0 ? nB + 1 : 0), m = T.Length / row; float x = Mathf.Clamp(s / e.length, 0f, 1f) * (m - 1); int q = Mathf.Min((int)x, m - 2); float f = x - q; int c = dir > 0 ? lane : nF + 1 + lane;
-            float a = Mathf.Lerp(T[q * row + c], T[(q + 1) * row + c], f), b = Mathf.Lerp(T[q * row + c + 1], T[(q + 1) * row + c + 1], f);
-            if (dir > 0) { br = a; bl = b; } else { bl = a; br = b; }
+            if (clState[i] == 3)
+            {
+                var R = clTab[i]; int w = 2 * (nF + nB), k = R.Length / w, o = (dir > 0 ? 0 : 2 * nF) + 2 * lane; float y = Mathf.Clamp(s / e.length, 0f, 1f) * (k - 1); int g = Mathf.Min((int)y, k - 2); y -= g;
+                bl = Mathf.Lerp(R[g * w + o], R[(g + 1) * w + o], y); br = Mathf.Lerp(R[g * w + o + 1], R[(g + 1) * w + o + 1], y); return true;
+            }
+            LineAcross(clTab[i], nF, nB, dir, lane, s / e.length, out bl, out br);
             return true;
         }
 
-        /// <summary>(PAINTPLAN) The same table with the lines where the photo has them (CityMeshes.PaintPlan.cs); base null: from the even lanes.</summary>
+        /// <summary>(PAINTPLAN) Per station the two sides of every lane, those of a->b first, both from the curb in, on the traced lanes of the
+        /// photo (CityMeshes.PaintPlan.cs). base: this road's table of lines, null for the even lanes. Null: no traced lane on this road.</summary>
         float[] PhotoTable(CityMap.Edge e, float[] T)
         {
-            int i = e.index, nF = lanesF[i], nB = e.oneway ? 0 : lanesB[i], row = nF + 1 + (nB > 0 ? nB + 1 : 0); if (e.length < 1f || nF + nB < 1) return T;
-            int m = T != null ? T.Length / row : Mathf.Max(2, Mathf.CeilToInt(e.length / ClStep) + 1);
-            if (T == null)
+            int i = e.index, nF = lanesF[i], nB = e.oneway ? 0 : lanesB[i]; if (e.length < 1f || nF + nB < 1) return null;
+            int m = Mathf.Max(2, Mathf.CeilToInt(e.length / ClStep) + 1), row = 2 * (nF + nB); var R = new float[m * row]; bool any = false;
+            for (int dir = 1; dir >= -1; dir -= 2)
             {
-                T = new float[m * row];
-                for (int q = 0; q < m; q++)
-                {
-                    float s = e.length * q / (m - 1);
-                    for (int j = 0; j < nF; j++) { LaneBoundsEven(e, 1, j, s, out float l, out float r); T[q * row + j] = r; T[q * row + j + 1] = l; }
-                    for (int j = 0; j < nB; j++) { LaneBoundsEven(e, -1, j, s, out float l, out float r); T[q * row + nF + 1 + j] = l; T[q * row + nF + 2 + j] = r; }
-                }
+                int n = dir > 0 ? nF : nB, o = dir > 0 ? 0 : 2 * nF; if (n < 1) continue; var mid = new float[m * n]; var half = new float[m * n];
+                for (int q = 0; q < m; q++) for (int j = 0; j < n; j++)
+                    {
+                        float s = e.length * q / (m - 1), l, r; if (T == null) LaneBoundsEven(e, dir, j, s, out l, out r); else LineAcross(T, nF, nB, dir, j, s / e.length, out l, out r);
+                        R[q * row + o + 2 * j] = l; R[q * row + o + 2 * j + 1] = r; mid[q * n + j] = 0.5f * (l + r);
+                    }
+                if (!CityMeshes.PpLaneMiddles(e, mid, half, m, n, dir)) continue; any = true;
+                for (int q = 0; q < m; q++) for (int j = 0; j < n; j++) { float c = 0.5f * (R[q * row + o + 2 * j] + R[q * row + o + 2 * j + 1]); if (Mathf.Abs(mid[q * n + j] - c) < 0.01f && !CityMeshes.PpZoneAt(e.PointAt(e.length * q / (m - 1)))) continue; R[q * row + o + 2 * j] = mid[q * n + j] + half[q * n + j]; R[q * row + o + 2 * j + 1] = mid[q * n + j] - half[q * n + j]; }
             }
-            if (nF > 0) CityMeshes.PpLaneLines(e, T, m, row, 0, nF + 1, 1f); if (nB > 0) CityMeshes.PpLaneLines(e, T, m, row, nF + 1, nB + 1, -1f);
-            return T;
+            return any ? R : null;
+        }
+
+        /// <summary>The two lines beside a lane out of a table of lines (LineTable), x 0..1 along the road.</summary>
+        static void LineAcross(float[] T, int nF, int nB, int dir, int lane, float x, out float bl, out float br)
+        {
+            int row = nF + 1 + (nB > 0 ? nB + 1 : 0), m = T.Length / row; x = Mathf.Clamp01(x) * (m - 1); int q = Mathf.Min((int)x, m - 2); float f = x - q; int c = dir > 0 ? lane : nF + 1 + lane;
+            float a = Mathf.Lerp(T[q * row + c], T[(q + 1) * row + c], f), b = Mathf.Lerp(T[q * row + c + 1], T[(q + 1) * row + c + 1], f);
+            if (dir > 0) { br = a; bl = b; } else { bl = a; br = b; }
         }
 
         /// <summary>Per station the lines that bound the lanes: those of a-&gt;b from the right-hand edge in, then those of b-&gt;a from the left-hand edge in.</summary>
