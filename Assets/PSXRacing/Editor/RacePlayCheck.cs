@@ -296,10 +296,28 @@ namespace PSXRacing.EditorTools
                 log.AppendLine("  SOLO (time trial)");
                 if (TrackCatalog.At(index).IsDeckRun) PSXRacing.City.DeckRun.ClearBest(TrackCatalog.At(index).deckWay, TrackCatalog.At(index).deckLeg);
             }
+            ShippedTiles();
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
             EditorApplication.EnterPlaymode();
+        }
+
+        /// <summary>PSX_TILECACHE_DIR: a city race on a finished set of tiles, taken as this tree's whatever its sources say (as RaceStartCheck
+        /// does): the course stands in seconds. Built live it took 25 minutes on a busy machine and the race never got its green (12-25).</summary>
+        static void ShippedTiles()
+        {
+            string dir = System.Environment.GetEnvironmentVariable("PSX_TILECACHE_DIR") ?? "";
+            if (dir.Length == 0 || City.CityTileCache.TileCount > 0) return;
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
+            if (System.Environment.GetEnvironmentVariable("PSX_CITY_WARMSHADERS") == "0") { City.CityShaderWarm.Enabled = false; System.Environment.SetEnvironmentVariable("PSX_CITY_WARMSHADERS", null); }
+            var m = City.CityTileCache.Manifest.Load(dir);
+            if (m == null) { Note("  NO TILES: no manifest in " + dir); return; }
+            var own = City.CityTileCache.EditorFingerprint;
+            City.CityTileCache.EditorFingerprint = () => m.fingerprint; City.CityTileCache.Reset();
+            bool on = City.CityTileCache.On;
+            Note((on ? "  tiles: " : "  NO TILES: ") + City.CityTileCache.Why);
+            City.CityTileCache.EditorFingerprint = own;
         }
 
         static void OnState(PlayModeStateChange st)
