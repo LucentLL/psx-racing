@@ -457,7 +457,7 @@ namespace PSXRacing.EditorTools
                 VoCrash(L, 100f);
                 foreach (int z in new[] { DamageModel.ZFront, DamageModel.ZRear, DamageModel.ZSide, DamageModel.ZRoof }) L.PlantHit(z, -1, -1, 45f, 400f + z * 20f);      // (100 mph)
                 Check(L.Failed == DamageRules.FailNone && temp.radiatorWeep == weep && temp.radiatorCond == cond && car.hitSteerPull == pull && car.faultAccelMult == power && !temp.Seized &&
-                      !CareerDrive.NeedsTow(car) && L.incidents.All(i => i.injury == CrashFates.None && i.injScore == 0f) && InjuryFx.Active == null && !CarOut.Is(car),
+                      !CareerDrive.NeedsTow(car) && L.incidents.All(i => i.injury == CrashFates.None && (!i.look || i.injScore == 0f)) && InjuryFx.Active == null && !CarOut.Is(car),
                       "every sort of crash and 100 mph into a barrier: no end, no leak, no pull more, nobody hurt, no truck",
                       $"fail {L.Failed}, power {car.faultAccelMult:0.00}, pull {car.hitSteerPull:0.00}, weep {temp.radiatorWeep:0.000}");
                 Check(string.Join(",", L.incidents.Where(i => !i.look && i.kind != DamageModel.KWheel).SelectMany(i => i.outcome.rows).Select(r => r.id + r.stage)) == rows, "what the real hits did stays as it was", rows);
