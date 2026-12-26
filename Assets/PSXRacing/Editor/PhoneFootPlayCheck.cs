@@ -59,8 +59,12 @@ namespace PSXRacing.EditorTools
             S.day = 40; S.slotIndex = 1; S.money = 9000; S.health = 100f; S.jobFrom = Duty.Ord(400, 0);
             // four cars of one name: three years of it, and the first of them once more in another paint
             var kin = CarCatalog.All.Where(c => !c.IsRaceCar && !c.IsRallyCar && c.origin == "jpn" && CarShell.DefFor(c) != null && c.price < 25000)
-                                    .GroupBy(c => PhoneTalk.CarWord(c.name)).First(k => k.Count() > 2).Take(3).ToList();
-            kin.Add(kin[0]);
+                                    .GroupBy(c => PhoneTalk.CarWord(c.name)).First(k => k.Count() > 2).ToList();
+            kin = new List<CarSpec> { kin[0], kin[kin.Count / 2], kin[kin.Count - 1] };
+            // (the first of them that comes in two paints with a name)
+            string[] Paints(CarSpec x) { var d = Paint.DefFor(x); return d == null || d.skinNames == null ? new string[0] : Enumerable.Range(0, d.skinNames.Length).Where(k => Showroom.PaintName(d, k) != null).GroupBy(k => Showroom.PaintName(d, k)).Select(k => d.skinNames[k.First()]).ToArray(); }
+            int twin = Mathf.Max(0, kin.FindIndex(x => Paints(x).Length > 1));
+            kin.Add(kin[twin]);
             S.cars.Clear();
             for (int i = 0; i < 4; i++)
             {
@@ -69,9 +73,9 @@ namespace PSXRacing.EditorTools
                 if (!S.cars.Contains(car)) S.cars.Add(car);
                 if (i == 3)
                 {
-                    var def = Paint.DefFor(spec);
-                    int other = Enumerable.Range(0, def.skinNames.Length).First(k => Showroom.PaintName(def, k) != null && Showroom.PaintName(def, k) != Showroom.PaintName(def, Paint.SkinFor(S.cars[0])));
-                    car.paintSkin = def.skinNames[other];
+                    var two = Paints(spec);
+                    if (two.Length > 1) { S.cars[twin].paintSkin = two[0]; car.paintSkin = two[1]; }
+                    else car.odoMiles = 84000f;
                 }
                 car.faults.Clear();
                 car.fuel = 95f; car.tires = car.engine = car.coolant = 90f;
