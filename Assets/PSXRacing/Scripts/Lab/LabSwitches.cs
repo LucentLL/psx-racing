@@ -1915,6 +1915,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "lowpush", group = LabGroup.Cars, name = "CRASHES: PUSHED AT BUMPER HEIGHT", when = LabWhen.Now, def = () => false,
+                look = "A car that hits a wall or another car with its brakes on stops there; it no longer rears up or climbs it. Only together with NO CATAPULT.",
+                env = new[] { "PSX_LOW_PUSH" }, members = new[] { "CarController.LowPushOn" },
+            });
+            Register(new LabRow
+            {
                 id = "carrub", group = LabGroup.Traffic, name = "DOOR TO DOOR IS NO CRASH", when = LabWhen.Now, def = () => true,
                 look = "Leaning on another car at the same speed costs what the two slide on each other, not what a wall would at that speed.",
                 env = new[] { "PSX_CAR_RUB" }, members = new[] { "CollisionResponder.RubOn" },
