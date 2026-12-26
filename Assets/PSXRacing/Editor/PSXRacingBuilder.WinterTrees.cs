@@ -44,6 +44,8 @@ namespace PSXRacing.EditorTools
             if (!AssetDatabase.IsValidFolder(Root + "/Resources")) AssetDatabase.CreateFolder(Root, "Resources");
             Directory.CreateDirectory(TMDir);
             var bare = NMLitMat("NM_beech_bare145", NMDir, WinterTwigStem, null, null, true, new Color(0.86f, 0.82f, 0.78f));
+            var twigTex = WinterTwigTexture();
+            if (twigTex != null) bare.mainTexture = twigTex;
             bare.SetVector("_LeafVivid", new Vector4(1f, 1f, 0f, 0f));
             KitSnowCopy(AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/NM_beech_twigs.mat"), bare);
             EditorUtility.SetDirty(bare);
@@ -124,6 +126,33 @@ namespace PSXRacing.EditorTools
             EditorUtility.SetDirty(a); AssetDatabase.SaveAssets();
             Log($"Winter trees: {list.Count} beeches ({string.Join(", ", list.ConvertAll(x => x.card + " " + x.leaf.name))})");
             return a;
+        }
+
+        /// <summary>The twig sheet with the smaller sizes tools/bare-twigs.py drew for it: whole twigs, fewer the smaller (the import's own
+        /// keep the knots and lose the lines: black specks in a crown 60 ft off). Null without them: the sheet as it is imported.</summary>
+        static Texture2D WinterTwigTexture()
+        {
+            string proj = Directory.GetParent(Application.dataPath).FullName, stem = NMDir + "/" + WinterTwigStem;
+            string big = Path.Combine(proj, stem + ".png"), small = Path.Combine(proj, stem + "_mips.png");
+            if (!File.Exists(big) || !File.Exists(small)) { Log("WARN: winter trees: no " + stem + "_mips.png: the sheet's own mips"); return null; }
+            var a = new Texture2D(2, 2, TextureFormat.RGBA32, false); var b = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            a.LoadImage(File.ReadAllBytes(big)); b.LoadImage(File.ReadAllBytes(small));
+            int S = a.width;
+            if (a.height != S || b.width != S || b.height != S / 2) { Log("WARN: winter trees: the twig sheet's sizes do not fit"); Object.DestroyImmediate(a); Object.DestroyImmediate(b); return null; }
+            var t = new Texture2D(S, S, TextureFormat.RGBA32, true, false) { name = Path.GetFileName(stem) + "145", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 1 };
+            t.SetPixels32(a.GetPixels32(), 0);
+            for (int k = 1, x = 0; k < t.mipmapCount; x += S >> k, k++) t.SetPixels(b.GetPixels(x, S / 2 - (S >> k), S >> k, S >> k), k);
+            t.Apply(false, false);
+            EditorUtility.CompressTexture(t, TextureFormat.DXT5, TextureCompressionQuality.Best);
+            Object.DestroyImmediate(a); Object.DestroyImmediate(b);
+            string path = stem + "145.asset";
+            var had = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (had != null) { EditorUtility.CopySerialized(t, had); Object.DestroyImmediate(t); t = had; }
+            else AssetDatabase.CreateAsset(t, path);
+            var so = new SerializedObject(t); var rd = so.FindProperty("m_IsReadable"); if (rd != null) { rd.boolValue = false; so.ApplyModifiedPropertiesWithoutUndo(); }
+            EditorUtility.SetDirty(t); AssetDatabase.SaveAssetIfDirty(t);
+            Log($"Winter trees: twigs {S} px with {t.mipmapCount} drawn sizes, {t.format}");
+            return t;
         }
 
         /// <summary>The snow load of one leaf material on another.</summary>

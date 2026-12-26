@@ -844,7 +844,9 @@ namespace PSXRacing
             }
             // (leaflight round 3) a dress whose broadleaves are bare (winter, snow): PSX/Lit's bark under its crown
             // takes no crown shade then (a leafless tree's trunk is in the open)
-            Shader.SetGlobalFloat("_PSXBareDress", bare > leafy ? 1f : 0f);
+            // (winter145: "bare" is said by a missing leaf material, and the beeches carry twigs: with them a winter wood's trunks stood in
+            // the shade of a summer crown, black)
+            Shader.SetGlobalFloat("_PSXBareDress", winter || bare > leafy ? 1f : 0f);
         }
 
         // ---- (winter145) THE WINTER LOOK (WinterLook.cs, LAB "winterlook") ----

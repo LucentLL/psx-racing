@@ -7,7 +7,8 @@ Here the leaves are gone. What is left are the winter sheet's own twigs, and in 
 grown off them (space colonisation: a twig's tip goes to the free room nearest to it, forking as it goes), thinner toward the
 tip. The same layout and size, so every tree and its far card fit as they are.
 
-    python tools/bare-twigs.py <Unity project>        writes Assets/StoreAssets/NMForest/Gen/T_beech_atlas_twigs.png
+    python tools/bare-twigs.py <Unity project>        writes Assets/StoreAssets/NMForest/Gen/T_beech_atlas_twigs.png and its smaller
+                                                      sizes side by side, T_beech_atlas_twigs_mips.png
     python tools/bare-twigs.py <Unity project> x.png  writes only x.png, for a look
 
 It reads the owner's store sheets, and what it writes is made from them: StoreAssets is not in the repo, nor may this file go
@@ -19,8 +20,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 S = 2048                      # the sheet's side
-STEP, KILL, REACH = 5.0, 7.5, 70.0   # px: a twig grows by, a room is taken at, and is seen from
-ROOM = 10                     # px between free rooms
+STEP, KILL, REACH = 5.0, 6.0, 70.0   # px: a twig grows by, a room is taken at, and is seen from
+ROOM = 8                      # px between free rooms
 TWIG = np.array([124.0, 110.0, 96.0])   # sRGB, a grey-brown winter twig in even light
 
 
@@ -92,6 +93,13 @@ def main(project):
     leaves |= grow(shrink(grow(col, 1), 3), 5) & (alpha > 0.02)
     leaves[:, : S * 34 // 1000] = False
     twig = np.where(leaves, 0.0, alpha)
+    # (pale scraps of a leaf's edge that no twig holds: cream specks in the crown)
+    bits = np.repeat(np.repeat(label(twig > 0.25), 2, 0), 2, 1)
+    size = np.bincount(bits.ravel())
+    light = np.bincount(bits.ravel(), rgb.mean(-1).ravel()) / np.maximum(size, 1)
+    scrap = (size < 1400) & (light > 105)
+    scrap[0] = False
+    twig = np.where(grow(scrap[bits], 2), 0.0, twig)
     bark = np.zeros((S, S), bool)
     bark[:, : S * 34 // 1000] = True
     # the room the leaves took: the old bare sheet's outlines, closed
@@ -219,6 +227,65 @@ def main(project):
     if len(sys.argv) > 2:                      # (a look first: python tools/bare-twigs.py <project> <other file>)
         dst = sys.argv[2]
     im.save(dst)
+    # THE SMALLER SIZES (12-26). Unity's own keep the cover by lifting the averaged alpha: the knots pass the cut and the thin lines
+    # between them do not, so a bare crown 60 ft off stood in black specks like small leaves, and a far one had no twigs at all. Here
+    # every size is drawn from the twigs themselves: fewer, picked by lot (a size's twigs are all in the finer one too, so none springs
+    # up between two), but each whole from its limb to its tip and a texel wide, as many as give the full size's cover.
+    kids[:] = 0
+    for i in range(first, n):
+        if not gone[i]:
+            kids[parent[i]] += 1
+    tips = np.array([i for i in range(first, n) if not gone[i] and kids[i] == 0])
+    tips = tips[rng.permutation(len(tips))]
+    rank = np.full(n, len(tips))
+    for q, i in enumerate(tips):               # (the first tip that needs a piece: it is drawn when so many tips are)
+        while i >= first and rank[i] > q:
+            rank[i] = q
+            i = parent[i]
+    want = (out_a[~bark] > 0.33).mean()
+    chain, x0, report = Image.new("RGBA", (S, S // 2)), 0, []
+    k = 1
+    while S >> k >= 1:
+        T, F = S >> k, 1 << k
+        stand = twig.reshape(T, F, T, F).mean((1, 3))
+        wood = bark.reshape(T, F, T, F).mean((1, 3)) > 0.5
+        lift = 1.0
+        if T >= 16:                            # the standing twigs: whole too, but never more than half of the cover
+            for lift in np.geomspace(3.2, 1.0, 12):
+                if ((stand * lift)[~wood] > 0.33).mean() <= want * 0.5:
+                    break
+        stand = np.minimum(stand * lift, 1.0)
+        got = stand
+        if T >= 32:
+            Q = 4
+            def draw(count):
+                b = Image.new("L", (T * Q, T * Q), 0)
+                d = ImageDraw.Draw(b)
+                for i in np.nonzero(rank < count)[0]:
+                    w = max(min(1.35 + 0.30 * np.sqrt(load[i]), 3.6) / F, 1.12)
+                    p, q = nodes[parent[i]], nodes[i]
+                    d.line([p[0] * Q / F, p[1] * Q / F, q[0] * Q / F, q[1] * Q / F], fill=255, width=max(1, int(round(w * Q))))
+                return np.maximum(stand, np.asarray(b.resize((T, T), Image.BOX)).astype(np.float32) / 255.0)
+            lo, hi = 0, len(tips)
+            while hi - lo > max(1, len(tips) // 400):
+                mid = (lo + hi) // 2
+                if (draw(mid)[~wood] > 0.33).mean() < want:
+                    lo = mid
+                else:
+                    hi = mid
+            got = draw(hi)
+            report.append(f"{T}: {hi} tips, cover {(got[~wood] > 0.33).mean():.3f}")
+        elif T >= 2:                           # too small for a line: the cover alone
+            f = np.sort(got[~wood])[::-1] if (~wood).any() else np.array([1.0])
+            got = np.minimum(got * 0.33 / max(f[min(len(f) - 1, int(len(f) * want))], 1e-3), 1.0)
+        ca = np.maximum(out_a, 0.004)[..., None]
+        col = (out * ca).reshape(T, F, T, F, 3).sum((1, 3)) / ca.reshape(T, F, T, F, 1).sum((1, 3))
+        got = np.where(wood, alpha.reshape(T, F, T, F).mean((1, 3)), got)
+        chain.paste(Image.fromarray(np.dstack([col.clip(0, 255), got * 255.0]).round().astype(np.uint8), "RGBA"), (x0, 0))
+        x0 += T
+        k += 1
+    chain.save(dst[:-4] + "_mips.png")
+    print("smaller sizes: " + "; ".join(report))
     sil = room & ~bark
     print(f"{dst}: {len(nodes) - first} twig pieces grown on {first} points; in the leaves' room {(out_a[sil] > 0.33).mean():.2f} is twig "
           f"(the old sheet {old[sil].mean():.2f}); the sheet's cover {(out_a > 0.33).mean():.3f}")
