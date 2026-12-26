@@ -268,8 +268,10 @@ namespace PSXRacing
             ShopTalk.Book(S).messages.Clear();
             ShopTalk.Book(S).messages.Add(m);
             ShopTalk.Ringing = m;
-            yield return DeskUntil(() => PhoneLine.Ringing && DeskStage.Room.PhoneRings, 15f, "it rings in its base, lit");
-            yield return DeskSecs(0.15f, 3);
+            // (its four rings are held until the picture is taken: the first frame with the phone in it can take longer than they last)
+            bool Rings() { deskMenu.TourBellHold(); return PhoneLine.Ringing && DeskStage.Room.PhoneRings; }
+            yield return DeskUntil(Rings, 60f, "it rings in its base, lit");
+            for (int i = 0; i < 3; i++) { Rings(); yield return null; }
             DeskCheck(DeskStage.Room.PhoneHome && PhoneLine.Ringing, "it rings in its base");
             DeskShot("ring_1_rings");
             PhoneLine.Answer();
@@ -576,6 +578,7 @@ namespace PSXRacing.LifeSim
         internal float TourBootSeconds => pcBootAt < 0f ? -1f : Time.unscaledTime - pcBootAt;
         /// <summary>A picture took this long: the boot screen waits for it.</summary>
         internal void TourBootHold(float s) { if (pcBootAt >= 0f) pcBootAt += s; }
+        internal void TourBellHold() { if (overStep == PhoneStep.Bell) overAt = Time.unscaledTime; }
         internal Talk TourTalk => talk;
         internal int TourDialed => overDialed;
         internal bool TourPhoneUp => OverUp;
