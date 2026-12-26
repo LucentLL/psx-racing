@@ -67,6 +67,14 @@ namespace PSXRacing
             self.pendingSide = side;
         }
 
+        /// <summary>(knock-1226) A sign or a mailbox struck: no contact of the engine's says so.</summary>
+        public static void Knock(CarController c, float hit01, float side)
+        {
+            var self = listening;
+            if (self == null || c == null || self.car != c || hit01 <= self.pendingHit) return;
+            self.pendingHit = Mathf.Clamp01(hit01); self.pendingSide = side;
+        }
+
         public FeelFrame Sample(float dt)
         {
             var f = new FeelFrame();

@@ -128,7 +128,7 @@ namespace PSXRacing
     /// (<see cref="BeginReplay"/>), posed from the recording
     /// (<see cref="ShowReplay"/>) and put back exactly on the way out.
     /// </summary>
-    public class TrafficSystem : MonoBehaviour
+    public partial class TrafficSystem : MonoBehaviour
     {
         public static TrafficSystem Instance { get; private set; }
 
