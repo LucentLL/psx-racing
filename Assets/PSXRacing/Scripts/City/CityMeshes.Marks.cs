@@ -1297,7 +1297,9 @@ namespace PSXRacing.City
                 float Out(CityMap.Edge x, bool atA) { float d = t.TrimAt(x, atA ? x.a : x.b) + 1f, pk = CentrePocketM(x, atA); return pk > 0f ? Mathf.Max(d, pk + 6f) : d; }   // (none where the lane is one direction's own turn lane)
                 float d0 = Out(A.e, A.fwd), end = len - Out(Z.e, !Z.fwd), run = 0f;
                 // (LANES-144) only where the strip is two-way: each such stretch between two left-turn lanes or hatched ones is a lane of its own (CityMeshes.MidStrip.cs)
-                var taken = new List<(float a, float b)>(); foreach (var c in chain) { var l = StripsOf(c.e); if (l != null) foreach (var p in l) if (p.kind != 20) taken.Add(c.fwd ? (run + p.s0, run + p.s1) : (run + c.e.length - p.s1, run + c.e.length - p.s0)); run += c.e.length; }
+                var taken = new List<(float a, float b)>(); foreach (var c in chain) { var l = StripsOf(c.e); if (l != null) foreach (var p in l) if (p.kind != 20) taken.Add(c.fwd ? (run + p.s0, run + p.s1) : (run + c.e.length - p.s1, run + c.e.length - p.s0));
+                    float pa = CentrePocketM(c.e, c.fwd), pb = CentrePocketM(c.e, !c.fwd); if (pa > 0f) taken.Add((run, run + pa + 6f)); if (pb > 0f) taken.Add((run + c.e.length - pb - 6f, run + c.e.length));   // (a left-turn lane at a plain joint in the middle of the chain: Eastway Drive e16876 had both arrows in it)
+                    run += c.e.length; }
                 taken.Sort((x, y) => x.a.CompareTo(y.a)); taken.Add((end, end + 1f));
                 foreach (var g in taken)
                 {
@@ -1316,12 +1318,21 @@ namespace PSXRacing.City
                 {
                     if (s > e.length) { s -= e.length; continue; }
                     float q = fwd ? s : e.length - s, lat = PlusOf(e) - (RoadProfiles.All[e.profile].shl + (e.lsNB + 0.5f) * RoadProfiles.LaneM); bool Lay() => Group(map, t, e, q - 0.5f * MidArrowGapM, true, lat, -1, 1f, "TWLTL arrow", false) && Group(map, t, e, q + 0.5f * MidArrowGapM, false, lat, -1, 1f, "TWLTL arrow", false);
+                    if (!TwoWayAt(e, q - 6f) || !TwoWayAt(e, q) || !TwoWayAt(e, q + 6f)) break;
                     bool was = groupDryRun, ok; groupDryRun = true; try { ok = Lay(); } finally { groupDryRun = was; }
                     if (!ok) break; if (Lay()) { MarkStats.twltlPairs++; MidPairs.Add((e.index, q)); } return;
                 }
             }
             MidMissed++;
         }
+        /// <summary>The middle strip is a two-way turn lane here: open over its whole width and in no direction's own turn lane.</summary>
+        static bool TwoWayAt(CityMap.Edge e, float s)
+        {
+            if (!MidStripOn) return true; s = Mathf.Clamp(s, 0f, e.length); if (StripKindAt(e, s) != 20 || s < CentrePocketM(e, true) || s > e.length - CentrePocketM(e, false)) return false;
+            var lay = LineModel.LayoutOf(e); stYs.Clear(); for (int k = 0; k < lay.m.Length; k++) if (lay.kind[k] == LineModel.KYellow || lay.kind[k] == LineModel.KYellowDash) stYs.Add(k);
+            if (stYs.Count != 4) return true; stYs.Sort((p, q) => lay.m[p].CompareTo(lay.m[q])); return StripWide(e, stYs, s) > Mathf.Abs(lay.m[stYs[3]] - lay.m[stYs[0]]) - 0.3f;
+        }
+        static readonly List<int> stYs = new List<int>(4);
         static readonly float[] midTry = { 0f, 4f, -4f, 8f, -8f, 12f, -12f }; public static int MidMissed; public static readonly List<(int edge, float s)> MidPairs = new List<(int edge, float s)>();
         static void TwltlArrows(CityMap map, Trims t)
         {
