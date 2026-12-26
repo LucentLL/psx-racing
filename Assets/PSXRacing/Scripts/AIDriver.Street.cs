@@ -817,6 +817,18 @@ namespace PSXRacing
             return Mathf.Max(Mathf.Abs(tightPick - itsLat) - halves, Mathf.Min((at - itsLat) * side, Mathf.Abs(pick - itsLat)) - halves);
         }
 
+        /// <summary>HELD BACK FROM ITS LINE (Independence, 12-25, 15 s after the green): the Skyline's line round a sedan lay where the
+        /// Supra was driving beside it, RIVALS LEAVE ROOM kept it in its lane, and it came at the sedan at 25 m/s as if it had a
+        /// lane's room. The final line half a metre and more short of the planned one for a tenth of a second: no wide pass, PC143's
+        /// caps for a close one.</summary>
+        bool PinnedIn(float pick, float itsLat, float dt)
+        {
+            float side = pick < itsLat ? -1f : 1f;
+            pinT = !float.IsNaN(DebugAimLine) && (pick - DebugAimLine) * side > 0.5f ? Mathf.Min(pinT + dt, 0.3f) : Mathf.Max(pinT - dt, 0f);
+            return pinT > 0.1f;
+        }
+        float pinT;
+
         Rigidbody hookRb; float hookT, hookGap, hookUntil;
         /// <summary>HANGING ON ITS TAIL (Independence, 12-25, 40 to 245 s): the bumpers touched before the move across was done, the
         /// touch held the car where it was, a third of its width behind the police car, and it pushed that car along at 69 km/h for

@@ -2946,9 +2946,10 @@ namespace PSXRacing
                         // 33 m/s with 0.6 m planned, drifted half a metre on the
                         // way, and hit it (Gillespie Gap, the first runs).
                         float sideRoom = Mathf.Abs(pick - bo.lat) - bo.half - myHalf;
-                        if (wide) sideRoom = RoomByThen(pick, tightPick, bo.lat, bo.half + myHalf, myLat, tHit);
+                        bool roomy = wide && !PinnedIn(pick, bo.lat, dt);
+                        if (wide) sideRoom = roomy ? RoomByThen(pick, tightPick, bo.lat, bo.half + myHalf, myLat, tHit) : Mathf.Abs(tightPick - bo.lat) - bo.half - myHalf;
                         float capClose = Mathf.Lerp(CloseTight, CloseEasy, Mathf.InverseLerp(PassRoomTightM, PassRoomEasyM, sideRoom));
-                        if (wide) capClose *= WideNerve(sideRoom);
+                        if (roomy) capClose *= WideNerve(sideRoom);
                         if (bo.closing > capClose)
                         {
                             float roomC = Mathf.Max(gap - 2f, 0.5f);
