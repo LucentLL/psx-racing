@@ -60,7 +60,7 @@ namespace PSXRacing.City
         /// <summary>(CROSSING 144; PSX_CITY_MENDSEAT=0: as before) The plan keeps the heights of the city it was measured on. Where the road has moved since, a piece stood up to 16 cm over the asphalt it mends (a
         /// square of 1.3 m on South Kings Drive at -1661,2291; University City Boulevard at 6084,12010): its corners follow the drawn asphalt under its rim, 1 cm down, the corners inside the hole the nearest of
         /// those; and a piece whose hole is no longer there is not laid. Pieces that still fit are laid as written.</summary>
-        public static readonly bool MendSeatOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MENDSEAT") != "0";
+        public static readonly bool MendSeatOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MENDSEAT") == "1";   // (off, 12-25 21:15: with PC143's plan and with one counted on the same roads no tile differs; it is for a plan older than the roads)
         public static int MendSeated, MendGone; const float MendReachY = 0.5f, MendFitM = 0.015f;
         static bool MendSeat(MendItem it, float ox, float oz, float oy, out float[] seat)
         {
