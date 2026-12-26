@@ -39,7 +39,9 @@ namespace PSXRacing.EditorTools
         internal static StringBuilder log;
         internal static int failures;
         internal static string Root => Path.GetDirectoryName(Application.dataPath);
-        internal static string Shots => Path.Combine(Root, "Screenshots", "phone1225");
+        /// <summary>PSX_VISIT_OUT: the visit's pictures and its report somewhere else (a lent box stays as it was).</summary>
+        static string Out => visit ? Environment.GetEnvironmentVariable("PSX_VISIT_OUT") : null;
+        internal static string Shots => !string.IsNullOrEmpty(Out) ? Out : Path.Combine(Root, "Screenshots", "phone1225");
 
         /// <summary>The run goes to work instead of home.</summary>
         internal static bool work;
@@ -113,6 +115,14 @@ namespace PSXRacing.EditorTools
             if (visit)
             {
                 CityVisit.On = true;
+                // the city out of a bake that is there already, as WeatherLayerShots takes it (building the tiles here takes minutes)
+                string bake = Environment.GetEnvironmentVariable("PSX_WLSHOTS_TILES");
+                if (!string.IsNullOrEmpty(bake) && City.CityTileCache.Manifest.Load(bake) is City.CityTileCache.Manifest m)
+                {
+                    Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", bake);
+                    City.CityTileCache.EditorFingerprint = () => m.fingerprint;
+                    log.AppendLine("  note the city's tiles from " + bake + ": " + m.tiles.Count + ", " + m.note);
+                }
                 S.money = 90000; S.slotIndex = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_VISIT_SLOT"), out int at) ? at : 2;
                 S.cars.RemoveAll(c => c.id != S.cars[0].id);
                 if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_VISIT_SPOT"), out int no) || (no = 3) > 0) { foreach (var l in S.newspaper) l.citySpot = 0; S.newspaper[0].citySpot = no; }
@@ -146,7 +156,7 @@ namespace PSXRacing.EditorTools
         internal static void Finish()
         {
             log.AppendLine(failures == 0 ? (visit ? "A CAR FOR SALE IN CHARLOTTE" : desk ? "TONY'S COMPUTER" : work ? "WORK" : "THE PHONE ON FOOT") + ": ALL PLAYED." : failures + " FAILURE(S).");
-            File.WriteAllText(Path.Combine(Root, visit ? "PSXRacing_visit_play_check.txt" : desk ? "PSXRacing_shop_play_check.txt" : work ? "PSXRacing_work_play_check.txt" : "PSXRacing_phonefoot_play_check.txt"), log.ToString());
+            File.WriteAllText(Path.Combine(visit && !string.IsNullOrEmpty(Out) ? Out : Root, visit ? "PSXRacing_visit_play_check.txt" : desk ? "PSXRacing_shop_play_check.txt" : work ? "PSXRacing_work_play_check.txt" : "PSXRacing_phonefoot_play_check.txt"), log.ToString());
             Debug.Log(log.ToString());
         }
     }
