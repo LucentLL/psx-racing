@@ -14,6 +14,12 @@ using PSXRacing.Town;
 
 namespace PSXRacing.EditorTools
 {
+    /// <summary>The columns of the read-out. (It bears the file's name: else Unity takes the component below for "an editor script" and refuses to add it.)</summary>
+    public static class VisitPull
+    {
+        public static string Head => "t,ahead_kmh,gear,clutch,rpm,throttle,brake,handbrake,parked,onmark,wheelspin,uphill_deg,push_sound_N,push_N,engine_drag_N,hill_N,rolling_N,left_N,load_fl,load_fr,load_rl,load_rr,grip_fl,grip_fr,grip_rl,grip_rr,locked,on_fl,on_fr,on_rl,on_rr,touch,touch_N";
+    }
+
     /// <summary>Everything that acts on the car, once a physics step (VisitPlayCheck, PSX_VISIT_PULL=1): the box, the pedals, what each
     /// wheel carries and stands on, what the body touches, the engine's push with and without the car's faults, the engine's drag, the hill.</summary>
     public class PullProbe : MonoBehaviour
@@ -32,7 +38,6 @@ namespace PSXRacing.EditorTools
             return (T)f.GetValue(car);
         }
 
-        public static string Head => "t,ahead_kmh,gear,clutch,rpm,throttle,brake,handbrake,parked,onmark,wheelspin,uphill_deg,push_sound_N,push_N,engine_drag_N,hill_N,rolling_N,left_N,load_fl,load_fr,load_rl,load_rr,grip_fl,grip_fr,grip_rl,grip_rr,locked,on_fl,on_fr,on_rl,on_rr,touch,touch_N";
 
         void FixedUpdate()
         {
@@ -43,7 +48,7 @@ namespace PSXRacing.EditorTools
             pushSound = car.GetTorqueAtRPM(car.currentRPM) * pedal * over;
             push = pushSound * car.faultAccelMult * car.heatAccelMult;
             float norm = Mathf.Clamp01((car.currentRPM - car.idleRPM) / Mathf.Max(car.redlineRPM - car.idleRPM, 1f));
-            drag = pedal < 0.99f && Mathf.Abs(car.forwardSpeed) > 0.5f ? CarController.EngineBrakeTorque(car.engineBrakePeakNm, norm, pedal, car.engineBrakeFracIdle, car.engineBrakeFracRedline) * over : 0f;
+            drag = pedal < 0.99f && Mathf.Abs(car.forwardSpeed) > 0.5f ? CarController.EngineBrakeTorque(car.engineBrakePeakNm, norm, pedal, car.engineBrakeFracIdle, car.engineBrakeFracRedline) * over * CarController.WeakEngineDrag(pedal, car.faultAccelMult * car.heatAccelMult) : 0f;
             hill = car.massKg * 9.81f * car.transform.forward.y;
             float left = push - drag - hill - car.rollingResistance * Mathf.Clamp01(Mathf.Abs(car.forwardSpeed));
             steps++; if (pedal > 0.3f && left < 0f) pushedBack++;
@@ -91,6 +96,7 @@ namespace PSXRacing.EditorTools
             Vector3 at = car.transform.position; var way = car.transform.rotation;
             var under = typeof(CityVisit).GetMethod("Under", Any, null, new[] { typeof(OwnedCar) }, null);
             var probe = car.gameObject.AddComponent<PullProbe>();
+            if (probe == null) { Check(false, "the probe is on the car"); Done(); yield break; }
             foreach (var (spec, miles) in new[] { ("toyota_mr2_1600_g__86", 199930f), ("mitsubishi_3000gt_sl__j___96", 46864f), ("dodge_charger_super_bee_426_hemi__71", 328925f) })
             {
                 var sheet = CarCatalog.Get(spec);
@@ -99,13 +105,14 @@ namespace PSXRacing.EditorTools
                 var rolls = Enumerable.Range(0, 400).Select(_ => FaultCatalog.RollUsedFaults(45, miles, origin)).OrderBy(Power).ToList();
                 PhoneFootPlayCheck.log.AppendLine("  note " + sheet.name + ": 400 sellers, power left: worst " + Power(rolls[0]).ToString("0.00") + ", every tenth under " + Power(rolls[40]).ToString("0.00") + ", half under " + Power(rolls[200]).ToString("0.00"));
                 foreach (var (set, faults) in new[] { ("no faults", new List<CarFault>()), ("half of all", rolls[200]), ("every tenth", rolls[40]), ("the worst", rolls[0]) })
-                    foreach (float pedal in new[] { 0.6f, 1f })
+                    foreach (var (pedal, old) in new[] { (0.6f, true), (0.6f, false), (1f, false) })
                     {
                         var one = new OwnedCar { id = v.car.id, specId = spec, displayName = sheet.name, odoMiles = miles, fuel = 60f, engine = 45, tires = 45, carHP = 45, paint = 45, faults = faults };
                         CoolingModel.Seed(one, 45);
                         under.Invoke(here, new object[] { one });
                         yield return Put(car, at + Vector3.up * 0.2f, way, 1.5f);
                         probe.car = null; probe.rows.Clear(); probe.touched.Clear(); probe.steps = probe.pushedBack = 0; probe.against = 0f; probe.car = car;
+                        CarController.WeakEngineDragOn = !old;
                         Vector3 from = car.transform.position, nose = car.transform.forward;
                         InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = pedal });
                         yield return new WaitForSeconds(3f);
@@ -114,12 +121,15 @@ namespace PSXRacing.EditorTools
                         InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1f });
                         yield return new WaitForSeconds(1.5f);
                         InputSystem.QueueStateEvent(pad, new GamepadState());
-                        string name = spec + "_" + set.Replace(' ', '_') + "_" + Mathf.RoundToInt(pedal * 100f);
-                        File.WriteAllText(Path.Combine(PhoneFootPlayCheck.Shots, name + ".csv"), PullProbe.Head + "\n" + probe.rows);
+                        string name = spec + "_" + set.Replace(' ', '_') + "_" + Mathf.RoundToInt(pedal * 100f) + (old ? "_before" : "");
+                        File.WriteAllText(Path.Combine(PhoneFootPlayCheck.Shots, name + ".csv"), VisitPull.Head + "\n" + probe.rows);
                         string sum = came.ToString("0.0") + " m, " + kmh.ToString("0.0") + " km/h after 3 s; push " + p.ToString("0") + " N (sound " + ps.ToString("0") + "), engine drag " + d.ToString("0") + ", hill " + hl.ToString("0") + "; " +
                                      probe.pushedBack + " of " + probe.steps + " steps with less push than drag; body touches " + (probe.touched.Count == 0 ? "nothing" : string.Join(", ", probe.touched.Select(k => k.Key + " x" + k.Value))) +
                                      "; faults " + (faults.Count == 0 ? "none" : string.Join(", ", faults.Select(f => f.id)));
-                        Check(came > 5f, sheet.name + ", " + set + " x" + Power(faults).ToString("0.00") + ", throttle " + pedal.ToString("0.0") + ": it moves off", sum);
+                        CarController.WeakEngineDragOn = true;
+                        string what = sheet.name + ", " + set + " x" + Power(faults).ToString("0.00") + ", throttle " + pedal.ToString("0.0");
+                        if (old) PhoneFootPlayCheck.log.AppendLine("  note as it was: " + what + ": " + sum);
+                        else Check(came > 5f, what + ": it moves off", sum);
                     }
             }
             Destroy(probe);
@@ -132,15 +142,18 @@ namespace PSXRacing.EditorTools
         {
             var trees = CityMeshTrees.Instance; var map = CityWorld.Active != null ? CityWorld.Active.Map : null;
             if (trees == null || map == null) { Check(false, "the wood's floor: a city with trees"); return; }
-            trees.FloorsAgain();
-            var jobs = (IList)typeof(CityMeshTrees).GetField("floorJobs", Any).GetValue(trees);
             var ground = typeof(CityMeshTrees).GetMethod("GroundOf", Any);
-            int floors = 0, cuts = 0, lost = 0, broke = 0; string first = null;
+            int floors = 0, cuts = 0, lost = 0, broke = 0, big = 0; string first = null;
             var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color32>(); var t = new List<int>();
-            for (int j = 0; j < jobs.Count && floors < 6; j++)
+            Vector3 he = CityMode.Instance.player.transform.position; int hx = Mathf.FloorToInt(he.x / CityMeshes.TileSize), hz = Mathf.FloorToInt(he.z / CityMeshes.TileSize);
+            for (int at = 0; at < 9 && floors < 3; at++)
             {
-                var job = jobs[j]; int tx = (int)Of(job, "tx"), tz = (int)Of(job, "tz");
-                var models = (List<CityTrees.Tree>)Of(job, "models"); var cards = (List<CityTrees.Tree>)Of(job, "cards");
+                // (no wood stands round the house, so one is put there: a tree every eight metres over the tile and its rim)
+                int tx = hx + at % 3 - 1, tz = hz + at / 3 - 1;
+                if (ground.Invoke(trees, new object[] { tx, tz }) as MeshRenderer == null) continue;
+                var models = new List<CityTrees.Tree>(); List<CityTrees.Tree> cards = null;
+                for (float x = -8f; x <= CityMeshes.TileSize + 8f; x += 8f) for (float z = -8f; z <= CityMeshes.TileSize + 8f; z += 8f)
+                    models.Add(new CityTrees.Tree { foot = new Vector3(tx * CityMeshes.TileSize + x, 0f, tz * CityMeshes.TileSize + z), stem = CityTrees.StemCard });
                 for (int cut = 0; cut < 400; cut++)
                 {
                     var stand = new List<GameObject>();
@@ -169,13 +182,13 @@ namespace PSXRacing.EditorTools
                     }
                     catch (Exception e) { broke++; first ??= tx + "_" + tz + ", slice " + slices + ": " + e.GetType().Name; }
                     foreach (var g in stand) { DestroyImmediate(g.GetComponent<MeshFilter>().sharedMesh); DestroyImmediate(g); }
-                    if (over) break;
+                    if (over) { big += WoodFloor.Tris; break; }
                     cuts++;
                 }
                 floors++;
             }
-            trees.FloorsAgain();
-            Check(floors > 0 && cuts > 0 && broke == 0, "the wood's floor: a neighbour's ground dropped between its slices", floors + " floors, " + cuts + " cuts, " + broke + " broke" + (first != null ? " (" + first + ")" : "") + ", " + lost + " not asked for again");
+            trees.FloorsAgain();   // (one floor at a time: the game's own, if one was under way, begins anew)
+            Check(floors > 0 && cuts > 0 && broke == 0, "the wood's floor: a neighbour's ground dropped between its slices", floors + " floors of " + big + " triangles, " + cuts + " cuts, " + broke + " broke" + (first != null ? " (" + first + ")" : "") + ", " + lost + " not asked for again");
         }
 
         static float Power(List<CarFault> faults) => faults.Aggregate(1f, (m, f) => m * FaultCatalog.Effect(f.id).accelMult);
