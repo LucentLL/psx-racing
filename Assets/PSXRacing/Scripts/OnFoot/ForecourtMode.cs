@@ -96,6 +96,20 @@ namespace PSXRacing.OnFoot
         /// Called after the defaults are written.</summary>
         public static System.Action<FootTarget> DecorateCarTarget;
 
+        /// <summary>What stopping HERE means, on a map where he cannot get out anywhere he likes (Charlotte): the errand he is on
+        /// (Town.CityVisit) offers the door at the seller's and nowhere else.</summary>
+        public struct OutOffer
+        {
+            /// <summary>The door opens here.</summary>
+            public bool offered;
+            /// <summary>What the press does, after the key's name; or, not offered, what he has to do first.</summary>
+            public string line;
+            /// <summary>Something else than getting out (the keys go back to the seller).</summary>
+            public System.Action instead;
+        }
+        /// <summary>Asked every frame the car stands. Cleared on every scene load.</summary>
+        public static System.Func<CarController, OutOffer> OfferHere;
+
         /// <summary>True when a stopped car could be got out of right here,
         /// right now. The HUD reads it to hand the touch ACTION button over
         /// when no pump, venue or order window is claiming it.</summary>
@@ -189,6 +203,8 @@ namespace PSXRacing.OnFoot
             OfferFuel = false;
             GetInRefusal = null;
             DecorateCarTarget = null;
+            OfferHere = null;
+            WalkerInTraffic.Gone();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -260,7 +276,8 @@ namespace PSXRacing.OnFoot
             }
 
             // ---- anywhere in town ----
-            if (!anywhereInTown || !stopped) return;
+            if (!stopped) return;
+            if (!anywhereInTown) { PlaceOffer(); return; }
 
             OfferGetOut = true;
             // The centre banner belongs to whichever venue is claiming the
@@ -269,6 +286,19 @@ namespace PSXRacing.OnFoot
             if (!Town.TownVenue.AtVenue && !DriveThru.AtBay)
                 Prompt = OutControlName() + " — GET OUT AND WALK";
             if (OutPressed()) StartCoroutine(GetOut());
+        }
+
+        /// <summary>The city's errand: the door, or what else that press does here.</summary>
+        void PlaceOffer()
+        {
+            if (OfferHere == null) return;
+            var o = OfferHere(playerCar);
+            if (!o.offered) { Prompt = o.line; return; }
+            OfferGetOut = true;
+            if (!DriveThru.AtBay) Prompt = OutControlName() + " — " + o.line;
+            if (!OutPressed()) return;
+            if (o.instead != null) o.instead();
+            else StartCoroutine(GetOut());
         }
 
         /// <summary>The SECOND verb, in the car: E, pad-west — the same pair
@@ -300,6 +330,7 @@ namespace PSXRacing.OnFoot
         void TickAfoot()
         {
             NamePlace();
+            WalkerInTraffic.Tick(walker);
             if ((store != null && store.IsOpen) ||
                 (counterStore != null && counterStore.IsOpen))
             { GasPump.WalkerAtNozzle = false; return; }
@@ -495,6 +526,7 @@ namespace PSXRacing.OnFoot
             GasPump.WalkerAtNozzle = false;
             Flap();
             OnFoot = false;
+            WalkerInTraffic.Gone();
 
             if (screen != null) screen.show = false;
             if (walker != null) walker.SetActive(false);
@@ -518,6 +550,36 @@ namespace PSXRacing.OnFoot
             playerCar.handbrakeInput = false;
             if (carInput != null) carInput.inputEnabled = true;
             phase = Phase.InCar;
+        }
+
+        /// <summary>In the driver's seat, now, with no walk to the door: behind a dark screen the car under him is about to be
+        /// another one (the seller's, for the test drive: Town.CityVisit).</summary>
+        public void SeatNow()
+        {
+            if (phase != Phase.Afoot) return;
+            if (playerCar != null) CarPartsFoot.Detach(playerCar.transform);
+            parts = null;
+            GasPump.WalkerAtNozzle = false;
+            Flap();
+            OnFoot = false;
+            WalkerInTraffic.Gone();
+            if (screen != null) screen.show = false;
+            if (walker != null) walker.SetActive(false);
+            ReleaseCamera();
+            SetDrivingPanel(drivingPanelWasVisible);
+            playerCar.Unattended = false;
+            playerCar.handbrakeInput = false;
+            if (engine != null) { engine.masterVolume = engineVolume; engine.PlayStartup(); }
+            if (carInput != null) carInput.inputEnabled = true;
+            phase = Phase.InCar;
+        }
+
+        /// <summary>The walker stands still while a page is up over him, or walks on.</summary>
+        public void Hold(bool still)
+        {
+            if (walk != null) walk.enabled = !still;
+            if (interactor != null) interactor.enabled = !still;
+            if (screen != null) { screen.show = !still && phase == Phase.Afoot; screen.Invalidate(); }
         }
 
         /// <summary>(sounds-1224) The filler flap: let go when the nozzle first runs, pushed shut on leaving the pump.</summary>

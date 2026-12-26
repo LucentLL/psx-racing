@@ -583,6 +583,31 @@ namespace PSXRacing
             WorstBottom = 0f; WorstBottomWheel = -1;
         }
 
+        /// <summary>What this drive has done to a car so far, kept while somebody else's car is under him (Town.CityVisit's test
+        /// drive): the knocks of that one are not on his own car's bill at the end.</summary>
+        public struct LegRecord
+        {
+            public float score, worst, worstBottom, wear, rub;
+            public int hard, bottoms, zone, side, bottomWheel;
+            public string what;
+            public Vector3 local, weighted;
+        }
+
+        public LegRecord TakeLeg() => new LegRecord
+        {
+            score = DamageScore, worst = WorstHit, worstBottom = WorstBottom, wear = bottomWear, rub = (car != null ? car.BumpRubMeters : 0f) - rubAtReset,
+            hard = HardHits, bottoms = BottomHits, zone = WorstHitZone, side = WorstHitSide, bottomWheel = WorstBottomWheel,
+            what = WorstHitWhat, local = WorstHitLocal, weighted = WorstHitWeighted,
+        };
+
+        public void PutLeg(LegRecord r)
+        {
+            DamageScore = r.score; WorstHit = r.worst; WorstBottom = r.worstBottom; bottomWear = r.wear;
+            rubAtReset = (car != null ? car.BumpRubMeters : 0f) - r.rub;
+            HardHits = r.hard; BottomHits = r.bottoms; WorstHitZone = r.zone; WorstHitSide = r.side; WorstBottomWheel = r.bottomWheel;
+            WorstHitWhat = r.what; WorstHitLocal = r.local; WorstHitWeighted = r.weighted;
+        }
+
         /// <summary>
         /// THE LEG'S RECORD RULE, in one place: a hard hit harder than every one
         /// before it this leg becomes the hardest hit - its speed, what it was

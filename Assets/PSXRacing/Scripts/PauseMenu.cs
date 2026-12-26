@@ -111,6 +111,7 @@ namespace PSXRacing
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
 
             if (!open && Town.ShopScreen.HasKeys) return;   // the computer at Tony's: ESC and B stand up from it
+            if (!open && Town.CityVisit.HasKeys) return;   // the seller's page, up over the street
 
             var kb = Keyboard.current;
             var pad = Gamepad.current;
@@ -227,6 +228,8 @@ namespace PSXRacing
 
         void RestartRace()
         {
+            // The seller's car has no start line to go back to: he gets his keys.
+            if (Town.CityVisit.Driving) { SetOpen(false); Town.CityVisit.KeysBack(); return; }
             Time.timeScale = 1f;
             AudioListener.pause = false;
             IsOpen = false;
@@ -274,6 +277,7 @@ namespace PSXRacing
         /// in a career (answer 8), otherwise QUIT / END DRIVE as before.</summary>
         void LeaveOrTow()
         {
+            if (Town.CityVisit.Driving) { SetOpen(false); Town.CityVisit.KeysBack(); return; }
             if (CareerDrive.NeedsTow(playerCar)) CallTowTruck();
             else ExitToMenu();
         }
@@ -397,6 +401,7 @@ namespace PSXRacing
         string ExitLabel()
         {
             if (PreviewCoverWords != null) return "TOW TRUCK: " + PreviewCoverWords;   // the preview tool's covered row
+            if (Town.CityVisit.Driving) return "GIVE THE KEYS BACK";
             if (CarOut.Preview) return CareerDrive.Strict ? "CALL TOW TRUCK — " + LifeSim.MenuKit.Money(CareerDrive.TowFeeHere()) : "TOW CAR HOME";
             // OWNER'S ANSWER 8: a career car that cannot get itself home goes
             // on a truck, and the truck costs.
@@ -543,6 +548,7 @@ namespace PSXRacing
             Time.timeScale = 1f;
             AudioListener.pause = false;
             IsOpen = false;
+            Town.CityVisit.Leaving();   // (out of the seller's seat first)
             // R1a: whatever this exit stamps, the drive's damage is banked
             // (once by hitId - the stamps below fold again and change nothing).
             CrashStopGap.FoldDamage(playerCar);
@@ -574,6 +580,7 @@ namespace PSXRacing
             // session banks its metres, fuel and damage on the way out, where a
             // race would bank nothing because abandoning one voids the result.
             City.CityMode.Instance?.StampExitResult();
+            Town.CityVisit.Stamped();   // without the miles in the seller's car
             // R0a: the located hardest hit and what was rolled at it.
             CrashStopGap.StampCityExit();
             SceneManager.LoadScene(0);

@@ -1418,7 +1418,8 @@ namespace PSXRacing.LifeSim
             if (!RaceHandoff.Delivery && !RaceHandoff.CommuteLeg && !RaceHandoff.MeetRace)
                 SpendActivitySlot(s, !RaceHandoff.FreeRoam ? ActRace
                                      : CarMeets.RacedTonight(s) ? ActMeet
-                                     : PizzaRun.ShiftOn ? ActWork : ActDrive);
+                                     : PizzaRun.ShiftOn ? ActWork
+                                     : Town.CityVisit.PaidByTheDrive ? ActViewing : ActDrive);
 
             if (car != null)
             {

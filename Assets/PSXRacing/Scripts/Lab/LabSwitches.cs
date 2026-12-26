@@ -2037,6 +2037,13 @@ namespace PSXRacing
                 look = "At Tony's the orders are on a computer: today's list, a map with the way, PRINT, then take it out. OFF: the counter hands it over.",
                 env = new[] { "PSX_SHOPPC" }, members = new[] { "Town.ShopScreen.On" },
             });
+            // GO AND SEE A CAR IN CHARLOTTE (owner, 2026-12-26; cltlife145-1226): OFF until he has seen it.
+            Register(new LabRow
+            {
+                id = "cityvisit", group = LabGroup.Tapes, name = "CARS FOR SALE IN CHARLOTTE", when = LabWhen.Now, option = true,
+                look = "An advert names an address in Charlotte: drive there, park, get out, look at the car, drive it, buy it. OFF: the seller's own lot.",
+                env = new[] { "PSX_CITYVISIT" }, members = new[] { "Town.CityVisit.On" }, def = () => false,
+            });
             // THE ENGINE HOIST (the coordinator, 2026-12-26; desk145-1226): ON since PC145, its pictures were looked at.
             Register(new LabRow
             {

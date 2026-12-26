@@ -799,7 +799,8 @@ namespace PSXRacing.LifeSim
                 Line("! SELLER DISCLOSES: " + listing.problem + " - priced 45% under book, and you will be fixing it.", MenuKit.Bad);
             if (S.cars.Count >= Room.GarageSlots(S))
                 Line("Garage is full (" + Room.GarageSlots(S) + "). Sell something first.", MenuKit.Bad);
-            Line("You buy it at the seller's, in person.", MenuKit.Accent);
+            string seenAt = AdvertAddress(listing, true);
+            Line(seenAt != null ? "SEE IT AT  " + seenAt : "You buy it at the seller's, in person.", MenuKit.Accent);
 
             // ---- the column's foot, fixed: the visit, and the way back ----
             float backTop = -(budget - 46f), goTop = backTop + 56f;

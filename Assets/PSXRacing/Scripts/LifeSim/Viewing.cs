@@ -243,6 +243,15 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>He stands at the car in Charlotte (Town.CityVisit): the visit is today's. The block of the day is not spent
+        /// here: the drive home is the end of that afternoon and pays for it (LifeRules.ApplyRaceResult).</summary>
+        public static void ArriveInPerson(LifeState s, Viewing v)
+        {
+            if (s == null || v == null || v.visitDay == s.day) return;
+            v.visitDay = s.day;
+            v.haggled = false;
+        }
+
         /// <summary>
         /// The walk-round: kick the tyres, look under the bonnet, run the
         /// engine on the drive.

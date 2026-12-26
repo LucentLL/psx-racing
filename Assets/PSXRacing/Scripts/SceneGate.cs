@@ -63,7 +63,7 @@ namespace PSXRacing
                 for (int i = 0; i < TrackCatalog.Count && def == null; i++) if (TrackCatalog.SceneIndex(i) == idx) def = TrackCatalog.All[i];
             }
             title = def != null && !string.IsNullOrEmpty(def.name) ? def.name.ToUpperInvariant() : "CHARLOTTE";
-            sub = RaceHandoff.TitleScreen ? "" : TapePlayback.Active ? (LifeSim.RaceFootage.Up ? "FOOTAGE" : "TAPE") : RaceHandoff.Delivery ? "DELIVERY" : RaceHandoff.FreeRoam ? "FREE ROAM" : "";
+            sub = RaceHandoff.TitleScreen ? "" : TapePlayback.Active ? (LifeSim.RaceFootage.Up ? "FOOTAGE" : "TAPE") : RaceHandoff.Delivery ? "DELIVERY" : RaceHandoff.FreeRoam ? (Town.CityVisit.Active ? Town.CityVisit.Title : null) ?? "FREE ROAM" : "";
         }
 
         sealed class Loader : MonoBehaviour

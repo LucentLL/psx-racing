@@ -48,6 +48,9 @@ namespace PSXRacing.EditorTools
         /// <summary>... and the shop has its computer (ShopPlayCheck.cs) -> PSXRacing_shop_play_check.txt, work_desk_*.png</summary>
         internal static bool desk;
         public static void RunDesk() { work = desk = true; Begin(); }
+        /// <summary>... or he goes to see a car in Charlotte (VisitPlayCheck.cs) -> PSXRacing_visit_play_check.txt</summary>
+        internal static bool visit;
+        public static void RunVisit() { visit = true; work = desk = false; Begin(); }
 
         static void Begin()
         {
@@ -107,7 +110,15 @@ namespace PSXRacing.EditorTools
                 Check(WorkSchedule.CanClockOn(S), "a shift is on", LifeRules.LogDate(S.day) + " " + LifeRules.SlotNames[S.slotIndex]);
                 LifeSimManager.Save();
             }
-            LifeHomeScreen.PendingTab = work ? "jobs" : "garagewalk";   // (MY CARS' own way into the house)
+            if (visit)
+            {
+                CityVisit.On = true;
+                S.money = 90000; S.slotIndex = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_VISIT_SLOT"), out int at) ? at : 2;
+                S.cars.RemoveAll(c => c.id != S.cars[0].id);
+                if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_VISIT_SPOT"), out int no) || (no = 3) > 0) { foreach (var l in S.newspaper) l.citySpot = 0; S.newspaper[0].citySpot = no; }
+                LifeSimManager.Save();
+            }
+            LifeHomeScreen.PendingTab = visit ? "market" : work ? "jobs" : "garagewalk";   // (MY CARS' own way into the house)
             EditorSceneManager.OpenScene(scenes[0].path);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -134,8 +145,8 @@ namespace PSXRacing.EditorTools
 
         internal static void Finish()
         {
-            log.AppendLine(failures == 0 ? (desk ? "TONY'S COMPUTER" : work ? "WORK" : "THE PHONE ON FOOT") + ": ALL PLAYED." : failures + " FAILURE(S).");
-            File.WriteAllText(Path.Combine(Root, desk ? "PSXRacing_shop_play_check.txt" : work ? "PSXRacing_work_play_check.txt" : "PSXRacing_phonefoot_play_check.txt"), log.ToString());
+            log.AppendLine(failures == 0 ? (visit ? "A CAR FOR SALE IN CHARLOTTE" : desk ? "TONY'S COMPUTER" : work ? "WORK" : "THE PHONE ON FOOT") + ": ALL PLAYED." : failures + " FAILURE(S).");
+            File.WriteAllText(Path.Combine(Root, visit ? "PSXRacing_visit_play_check.txt" : desk ? "PSXRacing_shop_play_check.txt" : work ? "PSXRacing_work_play_check.txt" : "PSXRacing_phonefoot_play_check.txt"), log.ToString());
             Debug.Log(log.ToString());
         }
     }
@@ -303,6 +314,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             stopAt = Time.realtimeSinceStartup + 2700f;   // (the street, loaded twice, in software; the pictures by the walls)
+            if (PhoneFootPlayCheck.visit) { yield return AtTheSellers(); yield break; }
             if (PhoneFootPlayCheck.desk) { yield return AtTheComputer(); yield break; }
             if (PhoneFootPlayCheck.work) { yield return Work(); yield break; }
             yield return Arrived("on foot at his own house, the phone on him");

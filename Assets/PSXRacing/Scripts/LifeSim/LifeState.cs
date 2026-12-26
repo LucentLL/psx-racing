@@ -1005,6 +1005,8 @@ namespace PSXRacing.LifeSim
         /// <summary>The seller said on the phone that he keeps it for the player until this day (0 = no). Not in expiresDay: the
         /// advert's day is part of its identity (Viewings.KeyOf).</summary>
         public int heldUntil;
+        /// <summary>Where in Charlotte it can be seen (Town.CitySpots, from 1); 0 = not chosen yet.</summary>
+        public int citySpot;
         /// <summary>The last day it is there to be bought.</summary>
         public int LastDay => Math.Max(expiresDay, heldUntil);
     }

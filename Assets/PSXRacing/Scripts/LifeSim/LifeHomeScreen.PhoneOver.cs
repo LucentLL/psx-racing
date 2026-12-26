@@ -390,7 +390,7 @@ namespace PSXRacing.LifeSim
         void PhoneStripBuild(Transform bar)
         {
             phoneKeyBtn = null; phoneKeyCount = null;
-            if (!OverOn) return;
+            if (!OverOn || spot != null) return;   // (at the seller's he talks to the seller)
             phoneKeyBtn = MenuKit.Button(bar, "", new Vector2(1f, 0.5f), new Vector2(-6f, 0f), new Vector2(PhoneStripW - 12f, TabH - 14f), PhoneTakeOut, MenuKit.MinLabelSize, CdPressBg);
             phoneKeyBtn.gameObject.name = "Btn_take_phone";
             var icon = new GameObject("PhoneIcon", typeof(RectTransform)).AddComponent<Image>();

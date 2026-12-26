@@ -256,6 +256,7 @@ namespace PSXRacing
                   ?? HotPrompt()
                   ?? DryTankPrompt()
                   ?? City.FirstDrive.Prompt
+                  ?? Town.CityVisit.Prompt
                   ?? "";
             var glass = centerText != null && centerText.canvas != null ? ((RectTransform)centerText.canvas.transform).rect.size : Vector2.zero;
             if (center != lastCenter || glass != centerGlass) { lastCenter = center; centerGlass = glass; Set(centerText, center); BesideMenu(centerText, glass); }
@@ -320,7 +321,9 @@ namespace PSXRacing
                 if (minimap != null) minimap.SetDestination(townDrop, true);
                 return "";
             }
-            if ((!DriveThru.Serves && !guided) || world == null || car == null)
+            string visitLabel = null; Vector2 visitAt = default;
+            bool visiting = !guided && Town.CityVisit.Cue(out visitLabel, out visitAt);   // a car for sale he is on his way to
+            if ((!DriveThru.Serves && !guided && !visiting) || world == null || car == null)
             {
                 if (minimap != null) minimap.SetDestination(default, false);
                 return "";
@@ -328,10 +331,10 @@ namespace PSXRacing
             if (Time.unscaledTime < foodNext) return foodLine;
             foodNext = Time.unscaledTime + 0.4f;
 
-            string label = City.FirstDrive.TargetLabel;
-            Vector2 at = City.FirstDrive.Target;
+            string label = visiting ? visitLabel : City.FirstDrive.TargetLabel;
+            Vector2 at = visiting ? visitAt : City.FirstDrive.Target;
             float dist = Vector2.Distance(at, new Vector2(car.transform.position.x, car.transform.position.z));
-            if (guided ? !City.FirstDrive.HasTarget
+            if (visiting ? false : guided ? !City.FirstDrive.HasTarget
                        : !world.NearestFood(car.transform.position, out label, out at, out dist))
             {
                 foodLine = "";
