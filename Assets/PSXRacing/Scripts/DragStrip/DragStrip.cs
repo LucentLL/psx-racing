@@ -41,6 +41,9 @@ namespace PSXRacing
             if (!Open || site == null || car == null) return null; var p = car.transform.position; var q = site.Strip(p.x, p.z);
             return q.x > -578f && q.x < 1260f && Mathf.Abs(q.y) < 260f && site.Dist(q.x, q.y) < 25f ? DragRun.Place : null;
         }
+        /// <summary>He holds it there with a brake: gas against it in the water box, a wait at the lanes, a stand in the pits. Gas alone that
+        /// moves nothing is still a car that is stuck.</summary>
+        public static bool Held(CarController car) => Open && car != null && (car.brakeInput > 0.15f || car.handbrakeInput) && NameAt(car) != null;
         /// <summary>Why the strip is not open (the log, the tools).</summary>
         public static string Why { get; private set; } = "the row is off";
 

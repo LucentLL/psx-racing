@@ -380,7 +380,7 @@ namespace PSXRacing
             //     car away from the road out of town.
             bool parkedOnPurpose = !rolled && !pinned;
             if (parkedOnPurpose && (GasPump.AtPump || Town.TownVenue.AtVenue ||
-                                    (car != null && car.OnMark) || DragRun.AtSlip || DragLine.InLine ||   // (staged at the drag strip, or in its line)
+                                    (car != null && car.OnMark) || DragRun.AtSlip || DragLine.InLine || DragStrip.Held(car) ||   // (staged at the drag strip, in its line, or held on the brake anywhere on its grounds)
                                     Town.TownEdge.AtEdge ||
                                     (tank != null && tank.Empty)))
                 live = false;

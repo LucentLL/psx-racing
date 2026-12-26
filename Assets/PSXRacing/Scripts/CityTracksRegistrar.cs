@@ -28,6 +28,7 @@ namespace PSXRacing
             // asks where he is, so that nothing of the way there is loaded. CityMode seats him on that street, DragRun behind black at his place.
             if (mode != null && string.IsNullOrEmpty(mode.routeId) && RaceHandoff.DragSeat != 0 && mode.player != null && DragVisit.InMenu)
             {
+                DragVisit.Again();   // (this load has its own seat to take, also after RESTART and the LAB's reload)
                 var b = DragVisit.Plan(-591f, -60f);
                 mode.player.transform.position = new Vector3(b.x, mode.player.transform.position.y, b.y);
             }
