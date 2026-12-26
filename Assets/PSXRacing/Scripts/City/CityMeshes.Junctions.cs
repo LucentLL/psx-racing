@@ -683,6 +683,21 @@ namespace PSXRacing.City
         /// through road: a dark piece lay in the middle of an old junction, or the other way round. Now the whole junction inside the stop lines is one: a surveyed patch's, or else
         /// what the widest through road among its nodes wears. PSX_CITY_ONEASPHALT=0: as PC143.</summary>
         public static readonly bool OneAsphaltOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEASPHALT") != "0";
+        /// <summary>(GROUND 145, Little Rock Road under I-85: black asphalt, 60 ft of gray, black again, with a jagged edge in the lanes) A road that keeps one name and one asphalt on both sides of a node keeps it across
+        /// the node, whatever its ramps wear; the higher road where two cross. PSX_CITY_THRUTONE=1, off otherwise.</summary>
+        public static readonly bool ThruToneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THRUTONE") == "1";
+        static float ThruTone(CityMap map, int n, out Surface s)
+        {
+            s = default; float best = -1f; var L = map.nodeEdges[n];
+            for (int i = 0; i < L.Count; i++) for (int j = i + 1; j < L.Count; j++)
+            {
+                var a = map.edges[L[i]]; var b = map.edges[L[j]]; if (a == b || a.a == a.b || b.a == b.b || a.link || b.link) continue; string ka = RoadKey(a.name); if (ka.Length == 0 || ka != RoadKey(b.name)) continue;
+                float r = 100f * Mathf.Min(ArmRank(a), ArmRank(b)) + Mathf.Min(a.width, b.width); if (r <= best || Vector2.Dot(OutDir(a, n), OutDir(b, n)) > -0.7f) continue;
+                if (a.ElevatedAt(a.a == n ? Mathf.Min(3f, a.length) : Mathf.Max(0f, a.length - 3f)) || b.ElevatedAt(b.a == n ? Mathf.Min(3f, b.length) : Mathf.Max(0f, b.length - 3f))) continue;
+                var sa = SurfaceOf(a, false); if (sa != SurfaceOf(b, false)) continue; best = r; s = sa;
+            }
+            return best;
+        }
         static Trims oaFor; static readonly Dictionary<int, Surface> oaOf = new Dictionary<int, Surface>(); public static int OaSignals, OaMixed;
         static bool OneAsphalt(CityMap map, Trims t, int n, out Surface s)
         {
@@ -699,7 +714,7 @@ namespace PSXRacing.City
                         var sp = SurveyPatchOn ? JunctionSurfaces.AtNode(m) : null; if (sp != null && sp.survey && sp.Solved && sp.rule && !patch) { patch = true; ps = q; }
                         float w = 0f; foreach (int ei in map.nodeEdges[m]) if (!map.edges[ei].link && !t.Internal(ei)) w = Mathf.Max(w, ArmRank(map.edges[ei]) * 100f + map.edges[ei].width); if (q == Surface.AsphaltNew) wn += w; else wo += w;
                     }
-                    if (other || mine.Count < 2) continue; var win = patch ? ps : wn > wo ? Surface.AsphaltNew : Surface.AsphaltOld; bool mixed = false; foreach (var (m, q) in mine) mixed |= q != win; if (!mixed) continue; OaMixed++; foreach (var (m, q) in mine) d.Add((m, win));
+                    if (other || mine.Count < 2) continue; var win = patch ? ps : wn > wo ? Surface.AsphaltNew : Surface.AsphaltOld; if (ThruToneOn) { float tr = -1f; foreach (int m in j.nodes) { float r = ThruTone(map, m, out var q); if (r > tr) { tr = r; win = q; } } } bool mixed = false; foreach (var (m, q) in mine) mixed |= q != win; if (!mixed) continue; OaMixed++; foreach (var (m, q) in mine) d.Add((m, win));
                 }
                 oaOf.Clear(); foreach (var (m, q) in d) oaOf[m] = q; oaFor = tc;
             }
@@ -707,6 +722,7 @@ namespace PSXRacing.City
         }
         static Surface FanSurfaceOwn(CityMap map, Trims t, int n)
         {
+            if (ThruToneOn && ThruTone(map, n, out var tt) > 0f) return tt;
             if (SurveyPatchOn) { var sp = JunctionSurfaces.AtNode(n); if (sp != null && sp.survey && sp.Solved && sp.rule) return JoFillSurface(map, sp); }   // (ROADSALL) what is laid beside a patch (a median's sheet, a nose) wears the patch's asphalt
             if (FanThruOn) return FanThroughSurface(map, t, n);   // (ROADS-2C) the through road's own surface (JunctionOutline.Rules.cs)
             int k = FanKey(t, n);
