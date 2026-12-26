@@ -27,8 +27,9 @@ namespace PSXRacing
         public static bool NoCatapultOn = System.Environment.GetEnvironmentVariable("PSX_NO_CATAPULT") == "1";
 
         /// <summary>MeetMps: slower than this along the face the nose gets 3 in deep at most, and nothing is done. SkimM: a lower
-        /// overlap in height than this is a scrape over the top, no crash. LevelY: more upright than this is a face.</summary>
-        const float MeetMps = 5f, SkimM = 0.10f, LevelY = 0.5f, MeetSkinM = 0.02f, TouchM = 0.01f, OthersMps = 60f;
+        /// overlap in height than this is a scrape over the top, no crash. LevelY: more upright than this is a face. SweptAlone: two
+        /// bodies that close more than this share of their least half sizes in a step are swept by the engine, at the first touch.</summary>
+        const float MeetMps = 5f, SkimM = 0.10f, LevelY = 0.5f, MeetSkinM = 0.02f, TouchM = 0.01f, OthersMps = 60f, SweptAlone = 0.75f;
         /// <summary>How many crashes began at the place of first touch since the program began (the checks read it).</summary>
         public static int MeetCount, NoRoomCount;
         static readonly RaycastHit[] meetHits = new RaycastHit[16];
@@ -57,6 +58,7 @@ namespace PSXRacing
                 first = at; act = false;
                 if (closing < MeetMps || Mathf.Abs(face.y) >= LevelY) continue;
                 float deep = closing * dt * (1f - at);
+                if (speed * dt > SweptAlone * (Least(half) + (thing is MeshCollider ? 0f : Least(thing.bounds.extents)))) continue;   // (the engine sweeps this one itself)
                 act = !Clears(thing, c, half, q, v, dt, SkimM) && Clears(thing, c, half, q, v, dt, deep + SkimM);
                 way = v * dt; cos = closing / speed; met = thing;
             }
@@ -80,6 +82,7 @@ namespace PSXRacing
                 if (!Meet(c2 - c, go, q, half, q2, half2, out float at, out Vector3 face, out float high, out float highThen) || at >= first) continue;
                 first = at; float closing = -Vector3.Dot(go, face) / dt; act = false;
                 if (closing < MeetMps || Mathf.Abs(face.y) >= LevelY) continue;
+                if (go.magnitude > SweptAlone * (Least(half) + Least(half2))) continue;
                 act = high >= SkimM && highThen >= 0f && highThen < closing * dt * (1f - at) + SkimM;
                 way = go; cos = closing * dt / go.magnitude; met = box;
             }
@@ -113,6 +116,7 @@ namespace PSXRacing
             for (int i = 0; i < n; i++) if (meetOver[i].collider == thing) return false;
             return true;
         }
+        static float Least(Vector3 v) => Mathf.Min(v.x, Mathf.Min(v.y, v.z));
         static readonly RaycastHit[] meetOver = new RaycastHit[16];
 
         /// <summary>The box as the physics has it (an interpolated body's transform is a drawn pose).</summary>
