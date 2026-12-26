@@ -3,14 +3,15 @@ using UnityEngine;
 namespace PSXRacing
 {
     /// <summary>
-    /// (winter145) THE WINTER CROWNS OF THREE BEECHES, near and far. The stages' beech_tree_03 and 07, half of a mountain wood,
-    /// wore a sheet of held brown leaves in winter and in snow, and their far cards are pictures of that. Here is what they wear
-    /// with the LAB row "winterlook": the bare twigs the other beeches wear, and far cards drawn from the same mesh in the same
-    /// twigs (PSXRacingBuilder.EnsureWinterTrees, the tree match's own bake), so near and far cover the same share of the sky.
-    /// The small beech (beech_tree_01, one tree in 150) keeps its brown leaves, dull, near and far.
+    /// (winter145) THE WINTER CROWNS OF THE BEECHES, near and far, stages and Charlotte. Two of the stages' kinds, half of a mountain
+    /// wood, wore a sheet of held brown leaves in winter; the others a "bare" sheet that still had every leaf's outline, half filled,
+    /// and read as dark brown leaves a few metres off. Here is what they wear with the LAB row "winterlook": twigs without a leaf
+    /// (tools/bare-twigs.py), and far cards drawn from the same mesh in the same twigs (PSXRacingBuilder.EnsureWinterTrees, the tree
+    /// match's own bake), so near and far cover the same share of the sky. The stages' small beech (beech_tree_01, one tree in 150)
+    /// keeps brown leaves, dull, near and far.
     ///
-    /// One small Resources asset, as <see cref="StageBeechLimbs"/>: no stage scene is built again. It points at store files and is
-    /// not in the repo; without it the beeches are bare near, and their old far cards are only dulled (the row says so).
+    /// One small Resources asset, as <see cref="StageBeechLimbs"/>: no stage scene, kit or city tile is built again. It points at store
+    /// files and is not in the repo; without it the beeches wear the old twigs, and the held leaves are only dulled (the row says so).
     /// </summary>
     public class WinterTrees : ScriptableObject
     {
@@ -25,12 +26,15 @@ namespace PSXRacing
             public Material leaf, far, farSnow;
         }
         public Tree[] trees = new Tree[0];
+        /// <summary>The bare twigs, for a beech without a far card (the saplings).</summary>
+        public Material twigs;
 
         static WinterTrees got; static bool looked;
         static WinterTrees Get() { if (!looked || (got == null && !Application.isPlaying)) { looked = true; got = Resources.Load<WinterTrees>(ResourcePath); } return got; }
         /// <summary>For the LAB row: null when the far cards are in this build.</summary>
-        public static string Built => Get() != null && got.trees != null && got.trees.Length > 0 ? null : "NO FAR TWIGS (BUILD)";
+        public static string Built => Get() != null && got.trees != null && got.trees.Length > 0 ? null : "NO BARE TWIGS (BUILD)";
 
+        public static Material Twigs => Get() != null ? got.twigs : null;
         /// <summary>The winter look of the species with this far card, or null.</summary>
         public static Tree For(Mesh card)
         {

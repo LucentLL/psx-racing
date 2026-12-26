@@ -1,0 +1,197 @@
+"""
+THE BEECHES' BARE TWIGS (winter145): the leaf sheet the stages' and the city's broadleaves wear in winter and in snow.
+
+What stood there (Gen/T_beech_atlas_bare.png, 11-08) is the autumn sheet with every leaf's outline kept and half of its texels
+thrown out: a few metres off, the mips make a dark brown leaf of each again, and a "bare" wood in February stood in leaf.
+Here the leaves are gone. What is left are the winter sheet's own twigs, and in the room each leaf spray took, finer twigs
+grown off them (space colonisation: a twig's tip goes to the free room nearest to it, forking as it goes), thinner toward the
+tip. The same layout and size, so every tree and its far card fit as they are.
+
+    python tools/bare-twigs.py <Unity project>        writes Assets/StoreAssets/NMForest/Gen/T_beech_atlas_twigs.png
+
+It reads the owner's store sheets, and what it writes is made from them: StoreAssets is not in the repo, nor may this file go
+there. PSXRacingBuilder.EnsureWinterTrees takes it up (without it the winter row has the old twigs). Needs Pillow and numpy.
+"""
+import os
+import sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+S = 2048                      # the sheet's side
+STEP, KILL, REACH = 5.0, 7.5, 70.0   # px: a twig grows by, a room is taken at, and is seen from
+ROOM = 10                     # px between free rooms
+TWIG = np.array([124.0, 110.0, 96.0])   # sRGB, a grey-brown winter twig in even light
+
+
+def boxes(p, r):
+    """points into square bins of r px"""
+    d = {}
+    for i, (x, y) in enumerate(p):
+        d.setdefault((int(x // r), int(y // r)), []).append(i)
+    return d
+
+
+def label(mask, step=2):
+    """connected pieces (8 ways) of a mask, on a grid 'step' times coarser"""
+    m = mask[::step, ::step]
+    h, w = m.shape
+    lab = np.zeros((h, w), np.int32)
+    n = 0
+    for y0, x0 in zip(*np.nonzero(m)):
+        if lab[y0, x0]:
+            continue
+        n += 1
+        st = [(y0, x0)]
+        lab[y0, x0] = n
+        while st:
+            y, x = st.pop()
+            for yy in range(max(0, y - 1), min(h, y + 2)):
+                for xx in range(max(0, x - 1), min(w, x + 2)):
+                    if m[yy, xx] and not lab[yy, xx]:
+                        lab[yy, xx] = n
+                        st.append((yy, xx))
+    return lab
+
+
+def grow(mask, r):
+    return np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(2 * r + 1))) > 127
+
+
+def shrink(mask, r):
+    return np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(2 * r + 1))) > 127
+
+
+def blur(a, r):
+    """a box blur of 2r+1 px, edges held"""
+    for ax in (0, 1):
+        c = np.cumsum(np.pad(a, [(r + 1, r) if k == ax else (0, 0) for k in (0, 1)], mode="edge"), ax, dtype=np.float64)
+        n = c.shape[ax]
+        a = (np.take(c, range(2 * r + 1, n), ax) - np.take(c, range(0, n - 2 * r - 1), ax)) / (2 * r + 1)
+    return a.astype(np.float32)
+
+
+def main(project):
+    base = os.path.join(project, "Assets", "StoreAssets", "NMForest")
+    rng = np.random.default_rng(145)
+    win = Image.open(os.path.join(base, "Trees", "T_beech_atlas_winter_BC_M.png")).convert("RGBA")
+    a = np.asarray(win).astype(np.float32)
+    al = a[..., 3:4] / 255.0
+    pre = np.concatenate([a[..., :3] * al, al * 255.0], -1)
+    pre = pre.reshape(S, a.shape[0] // S, S, a.shape[1] // S, 4).mean((1, 3))
+    alpha = pre[..., 3] / 255.0
+    rgb = pre[..., :3] / np.maximum(alpha[..., None], 1e-3)
+    # the held leaves: coloured, and wider than any twig
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sat = (mx - mn) / np.maximum(mx, 1)
+    col = (alpha > 0.3) & (sat > 0.36) & (mx > 70)
+    solid = shrink(alpha > 0.3, 4)            # (what is still there 4 px in is a leaf, or one of the few thick limbs: those are grey)
+    solid &= blur(np.where(alpha > 0.3, sat, 0).astype(np.float32), 4) > 0.34
+    solid[:, : S * 34 // 1000] = False        # (the strip of trunk bark down the left side)
+    leaves = grow(solid, 9) & (alpha > 0.02)
+    leaves |= grow(shrink(grow(col, 1), 3), 5) & (alpha > 0.02)
+    leaves[:, : S * 34 // 1000] = False
+    twig = np.where(leaves, 0.0, alpha)
+    bark = np.zeros((S, S), bool)
+    bark[:, : S * 34 // 1000] = True
+    # the room the leaves took: the old bare sheet's outlines, closed
+    old = np.asarray(Image.open(os.path.join(base, "Gen", "T_beech_atlas_bare.png")).convert("RGBA").resize((S, S)))[..., 3] > 60
+    room = shrink(grow(old, 3), 3) & ~bark
+    lab = label(grow(room | (twig > 0.3), 3) & ~bark)
+    at = lambda p: lab[np.minimum(p[:, 1].astype(int) // 2, S // 2 - 1), np.minimum(p[:, 0].astype(int) // 2, S // 2 - 1)]
+    # the twigs that stand, a point every few px, and the free rooms
+    ys, xs = np.nonzero((twig > 0.45) & ~bark)
+    keep = rng.permutation(len(xs))[: len(xs) // 6]
+    node = np.stack([xs[keep], ys[keep]], 1).astype(np.float32)
+    g = np.stack(np.meshgrid(np.arange(ROOM / 2, S, ROOM), np.arange(ROOM / 2, S, ROOM)), -1).reshape(-1, 2)
+    g = (g + rng.uniform(-0.45, 0.45, g.shape) * ROOM).clip(0, S - 1).astype(np.float32)
+    free = g[room[g[:, 1].astype(int), g[:, 0].astype(int)]]
+    nl, fl = at(node), at(free)
+    # (a spray with no twig of its own under it - a lone leaf on the sheet - starts from its lowest point)
+    for l in np.unique(fl):
+        if l and not (nl == l).any():
+            q = free[fl == l]
+            node = np.vstack([node, q[np.argmax(q[:, 1])][None]])
+            nl = np.append(nl, l)
+    parent = [-1] * len(node)
+    nodes, labs = [tuple(p) for p in node], list(nl)
+    first = len(nodes)
+    alive = np.ones(len(free), bool)
+    near_d, near_i = np.full(len(free), 1e9), np.full(len(free), -1)
+    fresh = list(range(len(nodes)))
+    fbin = boxes(free, REACH)
+    for turn in range(90):
+        for i in fresh:                      # only a new tip can be nearer than what a room knows
+            x, y = nodes[i]
+            bx, by = int(x // REACH), int(y // REACH)
+            for cx in (bx - 1, bx, bx + 1):
+                for cy in (by - 1, by, by + 1):
+                    for f in fbin.get((cx, cy), ()):
+                        if alive[f] and fl[f] == labs[i]:
+                            d = (free[f][0] - x) ** 2 + (free[f][1] - y) ** 2
+                            if d < near_d[f]:
+                                near_d[f], near_i[f] = d, i
+        alive &= near_d > KILL * KILL
+        pull = {}
+        for f in np.nonzero(alive & (near_d < REACH * REACH))[0]:
+            i = near_i[f]
+            v = free[f] - np.array(nodes[i])
+            pull.setdefault(i, []).append(v / (np.linalg.norm(v) + 1e-6))
+        if not pull:
+            break
+        fresh = []
+        for i, v in pull.items():
+            d = np.sum(v, 0) + rng.normal(0, 0.35, 2)
+            d /= np.linalg.norm(d) + 1e-6
+            if parent[i] >= 0:                # (a twig keeps some of its way)
+                w = np.array(nodes[i]) - np.array(nodes[parent[i]])
+                d = d + 0.8 * w / (np.linalg.norm(w) + 1e-6)
+                d /= np.linalg.norm(d) + 1e-6
+            q = np.array(nodes[i]) + d * STEP
+            if not (0 <= q[0] < S and 0 <= q[1] < S):
+                continue
+            nodes.append((float(q[0]), float(q[1])))
+            labs.append(labs[i])
+            parent.append(i)
+            fresh.append(len(nodes) - 1)
+        if not fresh:
+            break
+    # how much hangs on each piece: its thickness
+    load = np.ones(len(nodes))
+    for i in range(len(nodes) - 1, first - 1, -1):
+        load[parent[i]] += load[i]
+    K = 3
+    big = Image.new("L", (S * K, S * K), 0)
+    dr = ImageDraw.Draw(big)
+    for i in range(first, len(nodes)):
+        w = min(1.35 + 0.30 * np.sqrt(load[i]), 3.6)
+        p, q = nodes[parent[i]], nodes[i]
+        dr.line([p[0] * K, p[1] * K, q[0] * K, q[1] * K], fill=255, width=max(3, int(round(w * K))))
+    fine = np.asarray(big.resize((S, S), Image.BOX)).astype(np.float32) / 255.0
+    # the colours: the winter sheet's twigs lifted to a dry grey-brown, the new ones the same with a little of each
+    tone = np.asarray(Image.fromarray(rng.integers(0, 255, (S // 16, S // 16), dtype=np.uint8)).resize((S, S), Image.BICUBIC)).astype(np.float32) / 255.0 - 0.5
+    new = TWIG * (1.0 + 0.36 * tone[..., None])
+    lum = rgb.mean(-1, keepdims=True)
+    m = (twig > 0.4) & ~bark
+    own = lum / max(lum[m].mean(), 1.0) * TWIG * 0.94
+    own = 0.6 * own + 0.4 * rgb * (TWIG.mean() / max(lum[m].mean(), 1.0))
+    own = np.minimum(own, 165.0)               # (no white bud: a mip makes a spark of it)
+    out_a = np.maximum(twig, fine)
+    out = np.where((twig >= fine)[..., None], own, new)
+    out[bark], out_a[bark] = rgb[bark], alpha[bark]
+    # colour under the clear texels too (what a mip mixes in)
+    c, wgt = out * out_a[..., None], out_a.copy()
+    for r in (2, 6, 18):
+        bc, bw = np.stack([blur(c[..., k], r) for k in range(3)], -1), blur(wgt, r)
+        hole = out_a < 0.02
+        out = np.where((hole & (bw > 1e-3))[..., None], bc / np.maximum(bw, 1e-3)[..., None], out)
+    out = np.where(out_a[..., None] < 0.02, np.where(out.sum(-1, keepdims=True) < 30, TWIG, out), out)
+    im = Image.fromarray(np.dstack([out.clip(0, 255), out_a * 255.0]).round().astype(np.uint8), "RGBA")
+    dst = os.path.join(base, "Gen", "T_beech_atlas_twigs.png")
+    im.save(dst)
+    sil = room & ~bark
+    print(f"{dst}: {len(nodes) - first} twig pieces grown on {first} points; in the leaves' room {(out_a[sil] > 0.33).mean():.2f} is twig "
+          f"(the old sheet {old[sil].mean():.2f}); the sheet's cover {(out_a > 0.33).mean():.3f}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

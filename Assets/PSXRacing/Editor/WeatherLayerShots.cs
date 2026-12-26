@@ -580,7 +580,7 @@ namespace PSXRacing.EditorTools
             {
                 WinterLook.On = turn % 2 == 1;
                 for (int k = 0; k < 8; k++) yield return null;
-                yield return new WaitForEndOfFrame();
+                yield return null;
                 for (int k = 0; k < 14; k++)
                 {
                     var watch = System.Diagnostics.Stopwatch.StartNew();

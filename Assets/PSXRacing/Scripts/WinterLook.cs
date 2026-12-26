@@ -13,7 +13,8 @@ namespace PSXRacing
     /// sheets. Here, in winter and in snow, every leaf that has those gains is brought to the light and dark of its kind:
     ///   * evergreens (pines, spruce, laurel, rosebay, Christmas fern) to the green they have in fall;
     ///   * dead grass and fern to dull straw, held leaves to grey-brown, never brighter than they were;
-    ///   * the beeches bare, near and far (<see cref="WinterTrees"/>), brown leaves on the small beech only;
+    ///   * the beeches bare, near and far, in twigs without the old sheet's leaf outlines (<see cref="WinterTrees"/>), brown leaves on
+    ///     the small beech only;
     ///   * the pavement's fringe dull, and one tuft in four;
     ///   * no snow on the ground of a stage where the GROUND layer says there is none (<see cref="SeasonDress"/>), and where it says
     ///     patchy snow, thin snow with a soft edge (<see cref="PatchySnow"/>).
@@ -138,6 +139,7 @@ namespace PSXRacing
             {
                 var t = WinterTrees.For(v.matchLod);
                 if (t != null) { leaf = t.leaf; if (far != null) far = snow && t.farSnow != null ? t.farSnow : t.far; }
+                else if (v.matchLod == null && far == null && WinterTrees.Twigs != null) leaf = WinterTrees.Twigs;
                 else if (leaf.name.StartsWith("NM_beech_leaves_painted"))
                 {
                     if (kitDress != null && dress < kitDress.Length) leaf = kitDress[dress];
