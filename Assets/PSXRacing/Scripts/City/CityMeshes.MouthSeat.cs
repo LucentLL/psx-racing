@@ -10,11 +10,11 @@ namespace PSXRacing.City
     /// out along the street, an inch in 8 ft (S-curve, 20 ft at least, 66 ft at most). The street's edge line, its curb, walk, crossing paint and drain are all laid from these sections and corners: they follow.
     /// Nothing moves in plan: the stop line stays where it is.
     /// NOT where the difference is over 12 in, not at a bridge, a tunnel, a railroad or a ramp, not where the street would lean 8 % and more at its mouth (it takes what fits), not where a slip lane lies on the edge that would move, not on the piece between a divided road's halves, not at the junctions of ClNamed.
-    /// PSX_CITY_MOUTHSEAT=0: as before.
+    /// PSX_CITY_MOUTHSEAT=1 (OFF: as PC144).
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool MouthSeatOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHSEAT") != "0";
+        public static bool MouthSeatOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHSEAT") == "1";
         const float MtMostM = 0.3048f, MtLeastM = 0.0254f, MtLeastStoredM = 0.0508f, MtLeanMax = 0.08f, MtRunPerM = 100f, MtRunMinM = 6.1f, MtRunMaxM = 20.1f, MtRunGrade = 0.025f, MtAtM = 2f, MtReachM = 4f, MtRailM = 8f, MtInsideM = 3f, MtThrough = -0.85f, MtAcrossM = 40f;
 
         /// <summary>One end of a street: where its ribbon ends (m from the node), what its two corners there are moved by (minus: the L vertex, plus: the R one), and how far the difference runs out.</summary>

@@ -2612,6 +2612,7 @@ namespace PSXRacing.City
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             if (Outline145On) OlJoinLots(tm, min, max);   // (OUTLINE 145) a mouth that ends at a lot's asphalt runs on into it (CityMeshes.Outline145.cs)
             MendTile(tm, tx, tz);   // (ROADSALL, PSX_CITY_MEND) what the seat census still finds open is closed here (CityMeshes.Mend.cs)
+            if (LotStepOn) LotSteps(map, tm, min);   // (GROUND 145) a step in a driveway's asphalt becomes a slope (CityMeshes.LotStep.cs)
             if (SealOn) { yield return 0; SealGround(); yield return 0; }   // (GROUND-143) no hairline between a cut sheet and an uncut one (CityMeshes.GroundSeal.cs)
             CurbOpenAsphalt(tm);   // (LANES 145) no concrete apron where the photo shows asphalt up to the walk (CityMeshes.CurbOpen.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);

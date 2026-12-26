@@ -24,6 +24,53 @@ namespace PSXRacing.EditorTools
             }
             File.WriteAllLines(Path.Combine(dir, $"crossings_{tag}.tsv"), rows); File.WriteAllLines(Path.Combine(dir, $"mapctl_{tag}.txt"), CitySignals.MapCtlLog); Debug.Log($"[CROSSINGLIST] {tag}: {rows.Count - 1} rows");
         }
+        /// <summary>Every way a car takes near a few places, for the check of finished tiles: the traffic's turns and lanes on streets of both kinds, and the rivals' line (RoutedPath) over every pair of streets that a turn joins.
+        /// PSX_IW_DIR, PSX_IW_TAG, PSX_IW_GATE "x,z;x,z", PSX_IW_R (meters, 110) -> gate_TAG.tsv (kind, node, from, to, lane in, lane out) and gate_TAG.bin (x, z, y, way).</summary>
+        public static void RunGateWays()
+        {
+            string dir = Environment.GetEnvironmentVariable("PSX_IW_DIR"), tag = Environment.GetEnvironmentVariable("PSX_IW_TAG"); var c = CultureInfo.InvariantCulture; if (!float.TryParse(Environment.GetEnvironmentVariable("PSX_IW_R"), NumberStyles.Float, c, out float r)) r = 110f;
+            var at = new List<Vector2>(); foreach (var q in (Environment.GetEnvironmentVariable("PSX_IW_GATE") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) { var k = q.Split(','); at.Add(new Vector2(float.Parse(k[0], c), float.Parse(k[1], c))); }
+            bool Near(Vector2 p) { foreach (var q in at) if ((q - p).sqrMagnitude < r * r) return true; return false; }
+            var map = CityMap.Get(); var trims = CityWorld.TrimsFor(map); CityMeshes.SurfaceTrims(map, trims); CityMeshes.EnsureMarks(map, trims); var tr = CityTraffic.ForAudit(map, trims);
+            var ways = new List<string>(); var pts = new List<Vector4>(); var pairs = new HashSet<(int, int)>(); int race = 0, bad = 0;
+            void Put(Vector2 p, float y) { if (Near(p)) pts.Add(new Vector4(p.x, p.y, y, ways.Count - 1)); }
+            for (int n = 0; n < map.nodes.Length; n++)
+            {
+                bool close = false; foreach (var q in at) if ((q - map.nodes[n]).magnitude < r + 60f) close = true; if (!close) continue;
+                tr.WaysForAudit(n, (e1, d1, e2, d2, l1, l2, p) =>
+                {
+                    ways.Add($"turn\t{n}\t{e1}\t{e2}\t{l1}\t{l2}"); var f = map.edges[e1]; var g = map.edges[e2]; float y0 = f.YAt(d1 > 0 ? f.length : 0f), y1 = g.YAt(d2 > 0 ? 0f : g.length); pairs.Add((e1 * 2 + (d1 > 0 ? 0 : 1), e2 * 2 + (d2 > 0 ? 0 : 1)));
+                    for (int i = 0; i < p.Count; i++) Put(p[i], Mathf.Lerp(y0, y1, i / (float)Mathf.Max(1, p.Count - 1)));
+                });
+            }
+            foreach (var e in map.edges)
+            {
+                if (e.a == e.b) continue; bool close = false; for (float s = 0f; s <= e.length && !close; s += 20f) close = Near(e.PointAt(s)); if (!close && !Near(e.PointAt(e.length))) continue;
+                tr.LanesForAudit(e, 1f, (d, l, p) => { ways.Add($"lane\t{d}\t{e.index}\t{e.index}\t{l}\t{l}"); for (int i = 0; i < p.Count; i++) Put(p[i], e.YAt(d > 0 || e.oneway ? Mathf.Min(e.length, i) : Mathf.Max(0f, e.length - i))); });
+            }
+            var go = new GameObject("~gateways");
+            foreach (var q in pairs)
+            {
+                var tp = go.AddComponent<TrackPath>(); var pieces = new List<RoutedPath.Piece>(); foreach (int st in new[] { q.Item1, q.Item2 }) pieces.Add(new RoutedPath.Piece { st = st, t0 = 0f, t1 = map.edges[st >> 1].length });
+                if (!RoutedPath.Build(map, pieces, tp, 12f) || tp.waypoints == null) { bad++; continue; }
+                race++; ways.Add($"race\t-1\t{q.Item1 >> 1}\t{q.Item2 >> 1}\t{q.Item1 & 1}\t{q.Item2 & 1}"); foreach (var w in tp.waypoints) Put(new Vector2(w.x, w.z), w.y);
+            }
+            using (var w = new BinaryWriter(File.Create(Path.Combine(dir, $"gate_{tag}.bin")))) foreach (var q in pts) { w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w); }
+            File.WriteAllLines(Path.Combine(dir, $"gate_{tag}.tsv"), ways); Debug.Log($"[GATEWAYS] {tag}: {ways.Count} ways ({race} of the rivals, {bad} not built), {pts.Count} points");
+        }
+        /// <summary>Where the road textures carry paint, for the count of painted marks in finished tiles: PSX_IW_DIR -> paintcols.tsv, one row a line column (slot, 0 white 1 yellow, U from, U to, its kind, profile).</summary>
+        public static void RunPaintColumns()
+        {
+            var c = CultureInfo.InvariantCulture; var rows = new List<string>();
+            for (int s = 0; s < 4096; s++)
+            {
+                if (!CityMeshes.RoadSlot(s, out int prof, out _) || prof < 0 || prof == CityMeshes.JunctionProfile) continue;
+                var l = LineModel.LayoutOf(prof);
+                for (int k = 0; k < l.kind.Length; k++)
+                    rows.Add(string.Format(c, "c\t{0}\t{1}\t{2:0.000000}\t{3:0.000000}\t{4}\t{5}", s, l.kind[k] == LineModel.KYellow || l.kind[k] == LineModel.KYellowDash || l.kind[k] == LineModel.KEdgeP && !l.twoWay ? 1 : 0, l.x0[k] / (float)l.texW, (l.x1[k] + 1f) / l.texW, l.kind[k], prof));
+            }
+            File.WriteAllLines(Path.Combine(Environment.GetEnvironmentVariable("PSX_IW_DIR") ?? ".", "paintcols.tsv"), rows); Debug.Log($"[PAINTCOLUMNS] {rows.Count} columns");
+        }
         const float IwCar = 0.95f;
         public static void RunIslandWays()
         {

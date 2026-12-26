@@ -6,11 +6,11 @@ namespace PSXRacing.City
     /// <summary>
     /// YELLOW PAINT STAYS PAINT, AND A STRIP HAS NO GAP THE PHOTO DOES NOT SHOW (MEDIANS-145). The survey's median record sometimes runs on over the painted part of a median, or names a piece on a crossing's slab
     /// that is open road: a raised piece stood loose between the yellow lines, or in the path of a left turn. The other way round one metre without an answer cut a strip in two. Each stretch below was
-    /// looked at in the state's overhead photo; the raised curb ends where the photo's does. Streets by the numbers of the hand lists (CityMap.listHash). PSX_CITY_LOOSEEND=0: as before.
+    /// looked at in the state's overhead photo; the raised curb ends where the photo's does. Streets by the numbers of the hand lists (CityMap.listHash). PSX_CITY_LOOSEEND=1 (OFF: as PC144).
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool LooseEndOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOOSEEND") != "0";
+        public static bool LooseEndOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOOSEEND") == "1";
         // street, metres from, metres to: no raised median here
         static readonly (int e, float s0, float s1)[] leOpen =
         {
@@ -32,8 +32,8 @@ namespace PSXRacing.City
         }
         // ------------------------------------------------------------------ the notch where the map only splits a street in two
         // An opening of up to 10 ft between two stretches of a raised median: no car turns through that, and nothing crosses there. It stood at 112 places of the city, where one half's line changes its piece (the map
-        // splits it for a speed limit, a lane count or a side street on the OUTER side) and the node counts as a junction. The photo shows one strip. PSX_CITY_NOTCH=0: as before.
-        public static bool NotchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOTCH") != "0";
+        // splits it for a speed limit, a lane count or a side street on the OUTER side) and the node counts as a junction. The photo shows one strip. PSX_CITY_NOTCH=1 (OFF: as PC144).
+        public static bool NotchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOTCH") == "1";
         const int LeNotchM = 3, LeNotchBesideM = 4; public static int LeNotches;
         static readonly HashSet<int> lnSegs = new HashSet<int>();
         /// <summary>Does another street, on this height, lie in the strip between the halves beside station j (3 m along either way)?</summary>
