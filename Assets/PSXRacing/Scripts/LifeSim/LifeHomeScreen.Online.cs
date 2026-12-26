@@ -201,6 +201,8 @@ namespace PSXRacing.LifeSim
 
         // =================== the address bar ===================
 
+        static string PcShortAddr(string address) => (address ?? "").Replace(KolNet.Scheme + "www.", "").Replace(KolNet.Scheme, "");
+
         /// <summary>The bar of KOL: back, the address with its list, CALL where the place has a number. The page's own
         /// pager stands at its right end (<paramref name="keepRight"/>).</summary>
         float PcAddressBar(ref float y, float x0, float cw, Place call, string address, float keepRight)
@@ -221,7 +223,8 @@ namespace PSXRacing.LifeSim
             if (call != null)
             {
                 float cb = Mathf.Ceil(EvTextW("CALL  " + call.phone, 20, true)) + 22f;
-                if (lw - cb - 6f < 210f) cb = Mathf.Ceil(EvTextW("CALL", 20, true)) + 26f;
+                float need = Mathf.Ceil(EvTextW(PcShortAddr(address), 20, false)) + 58f;   // (the address' short form must be readable whole)
+                if (lw - cb - 6f < Mathf.Max(210f, need)) cb = Mathf.Ceil(EvTextW("CALL", 20, true)) + 26f;
                 string word = cb < 100f ? "CALL" : "CALL  " + call.phone;
                 PcButton(word, right - cb, y, cb, BH, () => PcCall(call), 20, new Color(1f, 0.93f, 0.45f, 1f), PcOnBright).gameObject.name = "Btn_CALL " + call.id;
                 lw -= cb + 6f;
@@ -254,7 +257,7 @@ namespace PSXRacing.LifeSim
             var t = PcText(address, 20, -lw * 0.5f + 9f, 0f, room, BH, PcInk, parent: field.transform);
             if (!FitNoCut(t, room))   // (a narrow bar: the address without its first part)
             {
-                t.text = address.Replace(KolNet.Scheme + "www.", "").Replace(KolNet.Scheme, "");
+                t.text = PcShortAddr(address);
                 t.fontSize = 20;
                 if (!FitNoCut(t, room)) t.gameObject.SetActive(false);
             }
@@ -418,7 +421,7 @@ namespace PSXRacing.LifeSim
             {
                 const int Blocks = 16;
                 float by;
-                if (WindoorsKit.Teal != null) { PcTealPicture(H, Color.white); by = -H * 0.70f; }   // (his picture; its name ends at 0.62 of it)
+                if (WindoorsKit.Teal != null) { PcTealPicture(H, Color.white); by = -H * 0.70f; if (back != null) back.color = new Color32(0, 134, 137, 255); }   // (his picture; its name ends at 0.62 of it)
                 else
                 {
                     float logo = PixSize(Mathf.Min(H * 0.42f, 250f)), top = -Mathf.Max(20f, (H - logo - 150f) * 0.5f);

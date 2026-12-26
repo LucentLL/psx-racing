@@ -124,6 +124,7 @@ namespace PSXRacing.EditorTools
             });
             if (DeskSet.On)   // desk144-1225: the one web program, its address list, the boot screen's two pictures
             {
+                P("desk_dark", s => Set(s, "pcView", "desktop"), night: true);
                 P("web", s => Set(s, "pcView", "web"));
                 P("web_dark", s => Set(s, "pcView", "web"), night: true);
                 Action<LifeHomeScreen> List(string id, int page = 0) => s => { Set(s, "pcView", "site"); Set(s, "pcPlace", id); Set(s, "pcAddrOpen", true); Set(s, "pcAddrPage", page); Set(s, "pcAddrKey", "site:" + id + "|" + id); };
@@ -552,6 +553,7 @@ namespace PSXRacing.EditorTools
                 foreach (var (r2, f2) in layers) if (r2.name.StartsWith("PcWin_") && frame.Overlaps(f2)) Fault(where + ": the notice covers " + r2.name);
                 foreach (var t in body.GetComponentsInChildren<Text>()) if (!t.transform.IsChildOf(root) && t.isActiveAndEnabled && Glyphs(body, t, out var g) && g.Overlaps(frame)) Fault(where + ": the notice covers \"" + t.text + "\"");
             }
+            foreach (var b in body.GetComponentsInChildren<Button>()) if (b.name == "Btn_address" && b.GetComponentsInChildren<Text>().Length == 0) Fault(where + ": the address bar shows no address");
             if (!house && GameObject.Find("Toast") != null) Fault(where + ": the house's message box stands on the desk");
             for (int k = 0; k < layers.Count; k++)
             {
