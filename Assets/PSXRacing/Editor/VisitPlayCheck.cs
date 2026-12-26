@@ -191,6 +191,7 @@ namespace PSXRacing.EditorTools
             Hands();
             yield return Frames(5);
             if (Env("PSX_VISIT_CASES", 0) == 1) { yield return SellersCases(); yield break; }
+            if (Env("PSX_VISIT_PULL", 0) == 1) { yield return SellersPull(); yield break; }
             // ---- at home: the paper ----
             menu = FindFirstObjectByType<LifeHomeScreen>();
             var ad = S.newspaper[0];
@@ -388,7 +389,7 @@ namespace PSXRacing.EditorTools
             if (own != null) From(tag + "9_own_car_left", own.position + own.forward * -6f + own.right * 4f + Vector3.up * 1.6f, own.position + Vector3.up * 0.7f);
             Vector3 from = car.transform.position; float meters = mode.MetersDriven;
             PhoneFootPlayCheck.log.AppendLine("  note the test drive starts " + Vector3.Distance(from, seller.position).ToString("0.0") + " m from its place, " + Vector3.Distance(from, own != null ? own.position : from).ToString("0.0") + " m from his own car");
-            var way0 = car.transform.rotation;
+            var startWay = car.transform.rotation;
             yield return Pull(car, v.car);
             float ahead = pulled;
             Check(ahead > 5f && mode.MetersDriven > meters, "it drives, straight on, past his own car", ahead.ToString("0.0") + " m in 3 s");
@@ -421,7 +422,7 @@ namespace PSXRacing.EditorTools
             yield return new WaitForSeconds(1.2f);
             Check(!ForecourtMode.OnFoot, "back in his own car", CityVisit.Prompt);
             // the same start in his own car: is it the place, or the seller's car?
-            yield return Put(car, from + Vector3.up * 0.2f, way0, 1.5f);
+            yield return Put(car, from + Vector3.up * 0.2f, startWay, 1.5f);
             yield return Pull(car, S.FindCar(ownId));
             PhoneFootPlayCheck.log.AppendLine("  note his own car from the same place: " + pulled.ToString("0.0") + " m in 3 s");
             float total = mode.MetersDriven, tail = testMeters;
