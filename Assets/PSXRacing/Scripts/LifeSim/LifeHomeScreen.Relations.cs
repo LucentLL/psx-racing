@@ -221,7 +221,7 @@ namespace PSXRacing.LifeSim
                      : (tab == "inspect" || tab == "inspectfocus") && InspectingAVisit ? Viewings.VisitOf(S, InspectTarget) : null;
             if (sale != null && sale.source != "lot") return "AT A PRIVATE SELLER'S";
             if (sale != null || tab == "dealer") return "AT " + CarWhere.DealerName;
-            if (tab == "videostore") return "AT THE VIDEO STORE";
+            if (tab == "videostore") return "VIDEO STORE";   // (short: a notice stands beside it on a 4:3 screen)
             if (Town.TownReturn.Pending)
             {
                 var p = CarWhere.PlaceOfName(Town.TownReturn.VenueName);
