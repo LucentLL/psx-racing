@@ -193,7 +193,7 @@ namespace PSXRacing.LifeSim
                 if (more.Length > 0) PcPara(more, 20, px, ref py, pw, PcInk);
                 low = Mathf.Min(low, py);
             }
-            Way(x, "cds16", "BURN TO CD", "The video store pays " + MenuKit.Money(Tapes.Price(f)) + " for it.", "The disc lies on your desk until you sell it there.");
+            Way(x, "cds16", "BURN TO CD", "The video store pays " + MenuKit.Money(Tapes.Price(f)) + " for it.", "The disc stays on your desk until you sell it at the store.");
             bool second = level > 0 && level < RaceFootage.Level(f);
             if (level > 0) Way(x + half + G, "site16", name, "They would give it " + RaceFootage.LevelWord(level) + "." + (second ? " This month's cover is yours already." : ""), RaceFootage.Promise(mag, level));
             else Way(x + half + G, "site16", name, "\"" + RaceFootage.NoThanks(f) + "\"", "");
