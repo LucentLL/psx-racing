@@ -53,7 +53,7 @@ namespace PSXRacing.OnFoot
         float toastUntil;
 
         static readonly Color Accent = new Color(1f, 0.80f, 0.25f);
-        static readonly Color Dim = new Color(0.74f, 0.76f, 0.86f);
+        static readonly Color Small = new Color(0.95f, 0.96f, 0.98f);
 
         LifeState S => LifeSimManager.State;
 
@@ -124,7 +124,8 @@ namespace PSXRacing.OnFoot
                               new Vector2(0f, 196f), TextAnchor.LowerCenter, Color.white, 980f, 44f);
             titleText.fontStyle = FontStyle.Bold;
             detailText = Label(canvasGO.transform, font, 19, new Vector2(0.5f, 0f),
-                               new Vector2(0f, 166f), TextAnchor.LowerCenter, Dim, 980f, 30f);
+                               new Vector2(0f, 166f), TextAnchor.LowerCenter, Small, 980f, 30f);
+            Edge(detailText);
             actionText = Label(canvasGO.transform, font, 23, new Vector2(0.5f, 0f),
                                new Vector2(0f, 128f), TextAnchor.LowerCenter, Accent, 980f, 34f);
             actionText.fontStyle = FontStyle.Bold;
@@ -147,7 +148,16 @@ namespace PSXRacing.OnFoot
             toastText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             hintText = Label(canvasGO.transform, font, 17, new Vector2(0f, 0f),
-                             new Vector2(28f, 24f), TextAnchor.LowerLeft, Dim, 900f, 52f);
+                             new Vector2(28f, 24f), TextAnchor.LowerLeft, Small, 900f, 52f);
+            Edge(hintText);
+        }
+
+        /// <summary>The two small lines stand over whatever he looks at, a light wall or a dark one: gray was lost on both (picture of 2026-12-26).</summary>
+        static void Edge(Text t)
+        {
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            o.effectDistance = new Vector2(1.2f, 1.2f);
         }
 
         static Text Label(Transform parent, Font font, int size, Vector2 anchor, Vector2 pos,

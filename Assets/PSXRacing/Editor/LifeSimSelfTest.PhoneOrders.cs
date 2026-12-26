@@ -56,7 +56,7 @@ namespace PSXRacing.EditorTools
                         string said = t.Said, note = t.Note ?? "";
                         if (l.Count == 0 || l.Count > PhoneTalk.MaxAnswers) bad.Add(t.node + " has " + l.Count + " answers");
                         if (t.node == "order.hello" && l[0].key != "order.ok") bad.Add("YOU GOT IT is not first");
-                        if ((said + note).Contains("{") || said.Contains("  ") || said.Contains("..") || string.IsNullOrWhiteSpace(said)) bad.Add(t.node + " says " + said + " / " + note);
+                        if ((said + note).Contains("{") || said.Contains("  ") || said.Contains("..") || said.Contains("Co. H") || string.IsNullOrWhiteSpace(said)) bad.Add(t.node + " says " + said + " / " + note);
                         if (said.Length > longest) { longest = said.Length; longSaid = said; }
                         foreach (var x in l) if (x.tag != null) tags.Add(x.tag + " " + x.key);
                         var a = l[Random.Range(0, l.Count)];
