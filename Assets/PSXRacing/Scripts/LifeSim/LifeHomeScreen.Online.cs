@@ -41,7 +41,7 @@ namespace PSXRacing.LifeSim
         static string PcBinName => DeskSet.On ? "Recycle Bin" : "Scrap Bin";
         static string PcWebName => DeskSet.On ? "LOL Online" : "LOL Navigator";
         /// <summary>A browser's PAGE UP and PAGE DOWN.</summary>
-        float PcPageBtn => PcSetOn ? 140f : 158f;
+        float PcPageBtn => PcSetOn ? 154f : 158f;
 
         // =================== what another round draws ===================
 
