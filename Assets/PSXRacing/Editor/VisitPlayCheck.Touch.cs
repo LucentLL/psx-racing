@@ -184,7 +184,7 @@ namespace PSXRacing.EditorTools
             menu = Of(here, "page") as LifeHomeScreen;
             Check(menu != null, "a finger on it: he talks to the seller");
             if (menu == null) { Done(); yield break; }
-            var v = Viewings.ByKey(S, Viewings.KeyOf(ad)); v.driveAsked = true; v.driveRefused = false; if (v.car.fuel < 20f) v.car.fuel = 40f;
+            var v = Viewings.ByKey(S, Viewings.KeyOf(ad)); v.driveAsked = true; v.driveRefused = false; if (v.car.fuel < 20f) v.car.fuel = 40f; Drivable(v);
             Call("Rebuild"); yield return Frames(4);
             yield return Measure("the talk");
             // a car that cannot pull away: he says so, and there is no drive

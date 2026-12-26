@@ -124,13 +124,22 @@ namespace PSXRacing.EditorTools
 
         float pulled;
         /// <summary>Three seconds of six tenths of the throttle: how far it comes, and what holds it back.</summary>
+        /// <summary>The dice may give a car that is not offered for a drive (Viewings.TowOnly: one to four tired cars in a hundred): then without
+        /// its worst fault, and the report says so.</summary>
+        static void Drivable(Viewing v)
+        {
+            if (Viewings.TowOnly(v.car) == null) return;
+            PhoneFootPlayCheck.log.AppendLine("  note " + v.car.displayName + " (" + string.Join(", ", v.car.faults.Select(f => f.id)) + "): no test drive, he says \"" + Viewings.TowOnly(v.car) + "\"; the check takes the worst fault out");
+            v.car.faults.RemoveAll(f => f.id == "trans_slip" || f.id == FaultIds.UsedEngineWorn);
+        }
+
         IEnumerator Pull(CarController car, OwnedCar who)
         {
             Vector3 from = car.transform.position, nose = car.transform.forward;
             var temp = car.GetComponent<EngineTemp>();
             PhoneFootPlayCheck.log.AppendLine("  note " + who.displayName + ", " + who.odoMiles.ToString("0") + " mi, faults " + (who.faults.Count == 0 ? "none" : string.Join(", ", who.faults.Select(f => f.id + " x" + FaultCatalog.Effect(f.id).accelMult.ToString("0.00")))) +
                 "; pull x" + car.faultAccelMult.ToString("0.00") + ", heat x" + car.heatAccelMult.ToString("0.00") + ", " + (temp != null ? temp.celsius.ToString("0") + " C, " : "") + car.massKg.ToString("0") + " kg, uphill " + (Mathf.Asin(nose.y) * Mathf.Rad2Deg).ToString("0.0"));
-            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 0.6f });
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1f });
             for (int i = 0; i < 6; i++)
             {
                 yield return new WaitForSeconds(0.5f);
@@ -172,7 +181,7 @@ namespace PSXRacing.EditorTools
         {
             int no = Mathf.Clamp(Env("PSX_VISIT_SPOT", 3), 1, CitySpots.All.Length), slot = Env("PSX_VISIT_SLOT", 2);
             tag = "visit" + no + "_" + (slot >= 4 ? "evening_" : "day_");
-            int pictures = Env("PSX_VISIT_PICTURES", 0);
+            int pictures = Mathf.Max(Env("PSX_VISIT_PICTURES", 0), Env("PSX_VISIT_STILLS", 0));
             blind = pictures == 0 || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
             worldPicture = City;
             if (!blind) UnityEditor.ShaderUtil.allowAsyncCompilation = false;
@@ -194,6 +203,7 @@ namespace PSXRacing.EditorTools
             if (Env("PSX_VISIT_PULL", 0) == 1) { yield return SellersPull(); yield break; }
             if (Env("PSX_VISIT_DRIVEN", 0) == 1) { yield return SellersDriven(); yield break; }
             if (Env("PSX_VISIT_TOUCH", 0) == 1) { yield return SellersTouch(); yield break; }
+            if (Env("PSX_VISIT_STILLS", 0) == 1) { yield return SellersStills(); yield break; }
             // ---- at home: the paper ----
             menu = FindFirstObjectByType<LifeHomeScreen>();
             var ad = S.newspaper[0];
@@ -376,6 +386,7 @@ namespace PSXRacing.EditorTools
             if (Of(here, "page") as LifeHomeScreen == null) { hand.Current?.onUse?.Invoke(); yield return Frames(6); }
             menu = Of(here, "page") as LifeHomeScreen;
             v.driveAsked = true; v.driveRefused = false; v.car.fuel = Mathf.Max(v.car.fuel, 40f);   // (one in five says no)
+            Drivable(v);
             float sellerFuel = v.car.fuel; string sellerId = v.car.id;
             Call("Rebuild");
             yield return Frames(4);

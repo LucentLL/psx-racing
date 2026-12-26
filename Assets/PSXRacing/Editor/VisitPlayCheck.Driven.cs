@@ -289,7 +289,7 @@ namespace PSXRacing.EditorTools
             if (menu == null) { Done(); yield break; }
 
             // ---- the test drive: out on the street and back ----
-            var v = Viewings.ByKey(S, Viewings.KeyOf(ad)); v.driveAsked = true; v.driveRefused = false; if (v.car.fuel < 20f) v.car.fuel = 40f;
+            var v = Viewings.ByKey(S, Viewings.KeyOf(ad)); v.driveAsked = true; v.driveRefused = false; if (v.car.fuel < 20f) v.car.fuel = 40f; Drivable(v);
             Call("Rebuild"); yield return Frames(4);
             Find("Btn_VIEW_DRIVE")?.GetComponent<Button>().onClick.Invoke();
             yield return Until(() => CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
