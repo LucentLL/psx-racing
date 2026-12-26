@@ -139,9 +139,10 @@ namespace PSXRacing
                 if (a.error != null || b.error != null) lost++; else { ulong x = DragSum(a), y = DragSum(b); whole = (whole ^ x) * 1099511628211UL; if (x == y) same++; else cut++; }
                 a.Release(); b.Release(); yield return null;
             }
-            int things = 0; string names = ""; foreach (var g in FindObjectsByType<Transform>(FindObjectsInactive.Include)) if (g.name.StartsWith("Drag") || g.name.StartsWith("drag_")) { things++; if (things <= 5) names += " " + g.name; }
+            // (the one object that is always there is the bare host that watches the row: only itself, no child, nothing drawn or solid)
+            int things = 0, hosts = 0; string names = ""; foreach (var g in FindObjectsByType<Transform>(FindObjectsInactive.Include)) if (g.name.StartsWith("Drag") || g.name.StartsWith("drag_")) { if (g.parent == null && g.childCount == 0 && g.GetComponent<DragStrip>() != null && g.GetComponents<Component>().Length == 2) { hosts++; continue; } things++; if (things <= 5) names += " " + g.name; }
             bool on = DragStrip.Open; DragSay($"tiles under the strip: {dragSite.Tiles.Length}, as the file has them {same}, changed {cut}, unreadable {lost}; their sum without anybody's hand {whole:x16}");
-            if (on) DragSay("OFF left out: the row is on"); else DragPass("off is the city without it", edit == null && cut == 0 && lost == 0 && things == 0 && DragStrip.Root == null && DragRun.Active == null && DragLine.Active == null && DragRun.Prompt == null, $"{things} things of it in the scene{names}; tiles edited by {(edit == null ? "nobody" : "SOMEBODY")}, {cut} changed");
+            if (on) DragSay("OFF left out: the row is on"); else DragPass("off is the city without it", edit == null && cut == 0 && lost == 0 && things == 0 && hosts == 1 && DragStrip.Root == null && DragRun.Active == null && DragLine.Active == null && DragRun.Prompt == null && StreetLights.FieldWhiteOverride == null && DragStrip.Aside == 0, $"{things} things of it in the scene{names}, {hosts} bare host that watches the row; strip {(DragStrip.Root == null ? "no" : "STANDS")}, run {(DragRun.Active == null ? "no" : "THERE")}, line {(DragLine.Active == null ? "no" : "THERE")}, HUD line {(DragRun.Prompt == null ? "no" : "THERE")}, lamp color {(StreetLights.FieldWhiteOverride == null ? "the city's" : "CHANGED")}, buildings of the map set aside {DragStrip.Aside}; tiles edited by {(edit == null ? "nobody" : "SOMEBODY")}, {cut} changed");
         }
         static ulong DragSum(CityTileCache.Decoded d)
         {

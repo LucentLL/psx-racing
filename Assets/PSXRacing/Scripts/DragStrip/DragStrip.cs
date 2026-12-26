@@ -108,6 +108,8 @@ namespace PSXRacing
                     if (DragCut.LotOnSite(site, kv.Value[i])) { took.Add((kv.Value, i, kv.Value[i])); kv.Value.RemoveAt(i); }
             Debug.Log($"[DragStrip] the site is cleared: {hid.Count} footprints and {took.Count} lots of the map stand aside");
         }
+        /// <summary>Buildings of the map that stand aside for the site (0 while the row is off).</summary>
+        public static int Aside => hid.Count + took.Count;
         static void PutBack()
         {
             foreach (var f in hid) f.hidden = false;
