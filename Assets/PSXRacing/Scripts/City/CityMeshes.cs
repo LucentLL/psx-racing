@@ -1026,6 +1026,9 @@ namespace PSXRacing.City
             /// drawn mesh (a landmark hero's crown or stands are drawn, not
             /// collided); null everywhere else - the drawn mesh collides.</summary>
             public Mesh buildingCollider;
+            /// <summary>(PAINTPLAN) What a car drives on where the drawn road has paint cut into it (CityMeshes.PaintPlan.cs): the road
+            /// before the cuts; null everywhere else - the drawn mesh collides.</summary>
+            public Mesh roadsCollider;
             /// <summary>Piers. Buildings collide as their own mesh.</summary>
             public List<SolidBox> solids = new List<SolidBox>();
             /// <summary>The street lamps this tile OWNS (<see cref="PlaceLamps"/>),
@@ -2620,12 +2623,14 @@ namespace PSXRacing.City
             stepItem = 1;
             if (OnePaveOn) OnePaveGrain();   // (ROADS-1220) the plain asphalt's texels square (CityMeshes.OnePave.cs)
             if (DeckKitOn) DkFinish(tm);   // (the road slab's own faces under a deck's floors: their place in the plan)
+            bool painted = PaintPlanOn && PaintPlanTile(tm, min, max);   // (LANES 145) the paint as the photo shows it, cut into the finished road (CityMeshes.PaintPlan.cs)
             tm.roads = MeshFrom("roads", RoadAndStructureSlots, out var roadSlots, false);
             tm.roadSlots = roadSlots;
             if (tm.tap != null) tm.tap.slotBase = tapSlotBase;
             yield return 0;
             stepPart = 1;   // city-build-hitches
             foreach (var _ in FinishMeshSteps(tm.roads)) yield return 0;
+            if (painted) PpNormals(tm, roadSlots);
             SlabNormals(tm, roadSlots);   // the road slab's faces and tongues shade as the road (RoadSlab.cs)
             stepPart = 0;
             yield return 0;
@@ -2656,7 +2661,7 @@ namespace PSXRacing.City
             // cooked now a step each (Physics.BakeMesh), so standing the tile up
             // assigns cooked meshes instead of cooking them all in its one frame
             if (BakeColliders)
-                foreach (var cm in new[] { tm.ground, tm.roads, tm.barriers, tm.guardrails, tm.buildings != null ? (tm.buildingCollider != null ? tm.buildingCollider : tm.buildings) : null, tm.noiseWalls })
+                foreach (var cm in new[] { tm.ground, tm.roadsCollider != null ? tm.roadsCollider : tm.roads, tm.barriers, tm.guardrails, tm.buildings != null ? (tm.buildingCollider != null ? tm.buildingCollider : tm.buildings) : null, tm.noiseWalls })
                 {
                     if (cm == null) continue;
                     yield return 0;

@@ -545,7 +545,7 @@ namespace PSXRacing.City
             j.Abandon();
             var r = j.Result;
             if (r != null)
-                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants, r.noiseWalls, r.rail })
+                foreach (var m in new[] { r.ground, r.roads, r.barriers, r.guardrails, r.kerbs, r.lampPosts, r.banks, r.water, r.buildings, r.buildingCollider, r.medianPlants, r.noiseWalls, r.rail, r.roadsCollider })
                     Kill(m);
             JobsAbandoned++;
         }
@@ -1781,8 +1781,9 @@ namespace PSXRacing.City
             {
                 var g = Child(root, "Roads", RoadLayer);
                 Render(g, tm.roads, tm.roadSlots, matFor);
-                CookCollider(g, tm.roads);
+                CookCollider(g, tm.roadsCollider != null ? tm.roadsCollider : tm.roads);
                 meshes.Add(tm.roads);
+                if (tm.roadsCollider != null) meshes.Add(tm.roadsCollider);
             }
             if (tm.barriers != null)
             {
