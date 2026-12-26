@@ -312,6 +312,8 @@ namespace PSXRacing.EditorTools
                 var go = Box("CarAhead", at + new Vector3(0f, 0.7f, 45f), new Vector3(1.8f, 1.2f, 4.5f), Quaternion.identity);
                 van = go.AddComponent<Rigidbody>(); van.mass = DamageModel.TrafficKg; van.isKinematic = true; vanV = 6f;
             }, 5f);
+            foreach (bool heard in new[] { false, true }) yield return OneRailRun(heard);
+            yield return KickRun();
             yield return PushedRun();
             yield return AgainRun();
             foreach (float mph in new[] { 30f, 40f, 50f }) yield return RockRun(mph);
@@ -463,6 +465,67 @@ namespace PSXRacing.EditorTools
                   "a scrape, then " + what + " at " + mph + " mph: the second hit is booked on its own", string.Join(" | ", inc.Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " s " + i.what)));
             Note("  the bill: " + Bill());
             for (int i = had - rails.Count; i < props.Count; i++) if (props[i] != null) Destroy(props[i]);
+        }
+
+        /// <summary>Along a rail and into its corner, both ONE collider, as a guard rail's mesh is: the touch began long before the blow
+        /// (DamageLedger.Late). <paramref name="heard"/> false: as it was until 12-26.</summary>
+        IEnumerator OneRailRun(bool heard)
+        {
+            bool was = DamageLedger.LateOn;
+            DamageLedger.LateOn = heard;
+            AsNew();
+            var L = Fresh();
+            float v = 30f * MphMs;
+            var at = NextStart();
+            var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
+            float half = bodyBox != null ? bodyBox.size.x * 0.5f * bodyBox.transform.lossyScale.x : 0.86f;
+            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var one = new Mesh { name = "OneRail" };
+            var m = cube.GetComponent<MeshFilter>().sharedMesh;
+            one.CombineMeshes(new[]
+            {
+                new CombineInstance { mesh = m, transform = Matrix4x4.TRS(new Vector3(half + 0.25f, 0.4f, 32f), Quaternion.identity, new Vector3(0.4f, 1.2f, 60f)) },
+                new CombineInstance { mesh = m, transform = Matrix4x4.TRS(new Vector3(0f, 0.4f, 60f), Quaternion.identity, new Vector3(8f, 1.2f, 0.4f)) },
+            });
+            Destroy(cube);
+            var rail = new GameObject("OneRail") { layer = TreeTrunks.SolidLayer };
+            rail.transform.position = at; rail.AddComponent<MeshCollider>().sharedMesh = one; props.Add(rail);
+            yield return Lean(at, v, 0f, 5f);
+            LetGo();
+            yield return Fixed(1f);
+            DamageLedger.LateOn = was;
+            if (L == null) { Check(false, "one rail: no ledger armed"); yield break; }
+            var inc = L.incidents.Where(i => i.kind == DamageModel.KHit).ToList();
+            bool front = inc.Any(i => (i.zone == DamageModel.ZFront || i.zone == DamageModel.ZCorner) && i.dv > 5f);
+            string got = string.Join(" | ", inc.Select(Show)) + "; stands " + (rb.position.z - at.z).ToString("0.0") + " m on";
+            if (heard) Check(front && inc.Count <= 3, "along a rail at 30 mph and into its corner, one mesh: the blow is in the book", got);
+            else Note("as it was: along a rail at 30 mph and into its corner, one mesh: " + got);
+            Destroy(rail);
+        }
+
+        /// <summary>The floor lies on an edge, and the edge throws the car up in one step (what the physics does on some curbs): nobody drove
+        /// into anything, nothing may come into the book.</summary>
+        IEnumerator KickRun()
+        {
+            AsNew();
+            var at = NextStart();
+            var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
+            if (bodyBox == null) { Check(false, "kick: the car has no box"); yield break; }
+            car.TeleportTo(at, Quaternion.identity);
+            yield return Fixed(0.7f);
+            float belly = bodyBox.transform.TransformPoint(bodyBox.center - Vector3.up * bodyBox.size.y * 0.5f).y;
+            var edge = Box("Edge", new Vector3(rb.position.x, belly - 0.245f, rb.position.z), new Vector3(1.2f, 0.5f, 0.5f), Quaternion.identity);
+            edge.layer = TreeTrunks.SolidLayer;
+            yield return Fixed(0.6f);
+            var L = Fresh();
+            yield return Fixed(0.1f);
+            edge.transform.position += Vector3.up * 0.35f; Physics.SyncTransforms();
+            float up = 0f;
+            for (float t = 0f; t < 1.0f; t += Time.fixedDeltaTime) { yield return new WaitForFixedUpdate(); up = Mathf.Max(up, rb.linearVelocity.y); }
+            var inc = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit && i.outcome.Any).ToList() : null;
+            // (what he falls on afterwards is a fall: only what came while he still rose counts here)
+            Check(L != null && inc.Count == 0 && up > 4f, "the floor on an edge, thrown up by the physics: nothing in the book", "up at " + up.ToString("0.0") + " m/s; " + (L == null ? "no ledger" : string.Join(" | ", L.incidents.Select(Show))));
+            Destroy(edge);
         }
 
         /// <summary>Along the rail, and a rival comes in from the left.</summary>
@@ -888,10 +951,18 @@ namespace PSXRacing.EditorTools
             var rows = new List<(string what, float mph, float up, float nose)>();
             foreach (string what in new[] { "wreck", "barrier" }) foreach (float mph in new[] { 80f, 100f, 120f }) rows.Add((what, mph, 0f, 0f));
             rows.Add(("barrier", 40f, 0.4f, 10f)); rows.Add(("wreck", 60f, 0.8f, 0f)); rows.Add(("wreck", 80f, 0.8f, 0f));
+            if (System.Environment.GetEnvironmentVariable("PSX_FAST_UP") == "1") rows.RemoveAll(r => r.up <= 0f);
+            // one case, step by step, for whoever works on the rule: "wreck80" and the folder its files go to
+            string one = System.Environment.GetEnvironmentVariable("PSX_FAST_ONE"); traceDir = System.Environment.GetEnvironmentVariable("PSX_FAST_TRACE");
+            if (!string.IsNullOrEmpty(one)) rows.RemoveAll(r => r.what + r.mph.ToString("0") + (r.up > 0f ? "up" : "") != one);
+            if (!string.IsNullOrEmpty(traceDir)) { System.IO.Directory.CreateDirectory(traceDir); System.IO.File.WriteAllLines(System.IO.Path.Combine(traceDir, "car.txt"), CarCard.Of(car.gameObject)); }
             foreach (var r in rows)
                 foreach (bool on in new[] { false, true }) { sw.SetValue(null, on); yield return FastRow(r.what, r.mph, r.up, r.nose, on); }
             sw.SetValue(null, was);
         }
+
+        string traceDir;
+        static float Lean(Transform t) => Mathf.Asin(Mathf.Clamp(t.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
 
         IEnumerator FastRow(string what, float mph, float up, float noseUp, bool on)
         {
@@ -919,16 +990,37 @@ namespace PSXRacing.EditorTools
                 if (up > 0f) car.TeleportTo(new Vector3(XLane, rest + up, rb.position.z), Quaternion.Euler(-noseUp, 0f, 0f));
                 car.SetRolling(v); rb.linearVelocity = Vector3.forward * v; rb.angularVelocity = Vector3.zero;
                 float top = 0f; bool wreckOver = false;
+                var steps = string.IsNullOrEmpty(traceDir) ? null : new List<string>();
+                if (steps != null)
+                {
+                    var c = thing.GetComponentInChildren<Collider>();
+                    steps.Add("car " + rb.mass.ToString("0") + " kg, box centre " + (box != null ? box.center.ToString("F3") + " size " + box.size.ToString("F3") : "-") + ", centre of mass " + rb.centerOfMass.ToString("F3") + ", inertia " + rb.inertiaTensor.ToString("F0") + ", gravity " + rb.useGravity +
+                              " | road at " + surfaceY.ToString("F3") + " | " + what + ": bounds " + c.bounds.min.ToString("F3") + " to " + c.bounds.max.ToString("F3") + (it != null ? ", " + it.mass.ToString("0") + " kg, gravity " + it.useGravity + ", " + it.collisionDetectionMode : ", fixed"));
+                    steps.Add("step;car y;up m/s;ahead m/s;nose deg (up +);spin about x rad/s;roof (1 = upright);lowest corner over the road;throttle;brake;thing y;thing up m/s;thing ahead m/s;thing nose deg;thing lowest corner over the road");
+                }
+                float Low(Transform b, Vector3 mid, Vector3 size)
+                {
+                    float lo = float.MaxValue;
+                    for (int c = 0; c < 8; c++) lo = Mathf.Min(lo, b.TransformPoint(mid + Vector3.Scale(size * 0.5f, new Vector3((c & 1) == 0 ? 1f : -1f, (c & 2) == 0 ? 1f : -1f, (c & 4) == 0 ? 1f : -1f))).y);
+                    return lo - surfaceY;
+                }
                 for (float t = 0f; t < 3.5f; t += Time.fixedDeltaTime)
                 {
                     yield return new WaitForFixedUpdate();
+                    if (steps != null && steps.Count < 170)
+                        steps.Add(string.Join(";", new[] { (steps.Count - 2).ToString(), rb.position.y.ToString("F3"), rb.linearVelocity.y.ToString("F2"), rb.linearVelocity.z.ToString("F2"), Lean(rb.transform).ToString("F1"), (rb.transform.InverseTransformDirection(rb.angularVelocity).x).ToString("F2"),
+                            rb.transform.up.y.ToString("F2"), box != null ? Low(box.transform, box.center, box.size).ToString("F3") : "-", car.throttleInput.ToString("F2"), car.brakeInput.ToString("F2"),
+                            it != null ? it.position.y.ToString("F3") : "-", it != null ? it.linearVelocity.y.ToString("F2") : "-", it != null ? it.linearVelocity.z.ToString("F2") : "-", it != null ? Lean(it.transform).ToString("F1") : "-", it != null ? Low(it.transform, Vector3.zero, Vector3.one).ToString("F3") : "-" }));
                     top = Mathf.Max(top, rb.position.y - rest - up);
                     if (it != null && it.transform.up.y < 0.3f) wreckOver = true;
                 }
+                if (steps != null) System.IO.File.WriteAllLines(System.IO.Path.Combine(traceDir, new string(name.Where(char.IsLetterOrDigit).ToArray()) + "_start" + k + ".csv"), steps);
                 if (rb.transform.up.y < 0.3f) roofs++;
                 if (wreckOver) over++;
                 if (what == "barrier" && rb.position.z > z + 1.5f) through++;
                 var hits = L.incidents.Where(i => i.outcome.Any).ToList();
+                foreach (var i in L.incidents) if (!i.outcome.Any) Note("    (nothing came of: " + Show(i) + ")");
+                if (up > 0f) foreach (var i in hits) foreach (var d in DamageBank.Record(i).dents) Note("    a dent " + (d.depth * 100f).ToString("0") + " cm deep at " + d.p.ToString("F2") + ", push " + d.d.ToString("F2") + " (nose " + reach.ToString("0.00") + ") " + DamageModel.ZoneName(i.zone));
                 var main = hits.OrderByDescending(i => i.dv).FirstOrDefault();
                 if (main == null) none++;
                 else

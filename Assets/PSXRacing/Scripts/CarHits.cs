@@ -72,6 +72,8 @@ namespace PSXRacing
         public float LostNow { get; private set; }
         /// <summary>The most of it at any moment of this drive.</summary>
         public float LostMost { get; private set; }
+        /// <summary>The car's speed before this physics step.</summary>
+        public Vector3 Before => vPrev;
 
         // the hit under way
         bool open; float openAt, topJ, closing, since, sinceM; Vector3 openPos, v0, sum, topN; Collider topCol; Rigidbody topBody; int failAt;

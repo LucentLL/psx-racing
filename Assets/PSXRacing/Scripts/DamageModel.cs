@@ -718,6 +718,39 @@ namespace PSXRacing
             return null;
         }
 
+        /// <summary>12-26: PSX_DAMAGE_LATE=0: a blow on something the car touched already is not heard, as before.</summary>
+        public static bool LateOn = System.Environment.GetEnvironmentVariable("PSX_DAMAGE_LATE") != "0";
+        /// <summary>This much speed taken in ONE step (7 mph, 18 g) is a blow, whatever the contact was until now.</summary>
+        const float LateMps = 3f;
+
+        /// <summary>
+        /// A BLOW THAT COMES LATE. A hit was read from the step in which two things begin to touch, so a crash into something the car
+        /// touched already was in no book: the floor lies on a barrier's edge and then the barrier stops the car (40 mph to nothing, no
+        /// damage), or a car runs along one long rail and into the corner of the same rail. It is a hit from that step on.
+        /// Not where the open one takes it in anyway: same direction, and under what it closed with. And on a thing that stands only
+        /// with the speed the car had TOWARD it before the step: a floor on a curb's edge that the physics throws up at 5 to 12 m/s
+        /// is no blow the car drove into (REVIEW 12-26).
+        /// </summary>
+        bool Late(Collision c, int cid, float now)
+        {
+            if (!LateOn) return false;
+            float step = c.impulse.magnitude / Mathf.Max(1f, rb.mass);
+            if (step < LateMps) return false;
+            if (c.rigidbody == null && (resp == null || resp.Hits == null || -Vector3.Dot(resp.Hits.Before, PushOf(c)) < LateMps)) return false;
+            var open = Find(cid);
+            if (open == null || now - open.t0 > DamageModel.PulseSeconds) return true;
+            if (open.roll) return false;
+            return Mathf.Min(Mathf.Abs(Vector3.Dot(c.impulse, open.normal)) / Mathf.Max(1f, rb.mass), open.closing * open.ratio * DamageModel.CapFactor) < 0.5f * step;
+        }
+
+        /// <summary>The way the thing pushed the car in this step (the touch itself may lie flat under the car).</summary>
+        static Vector3 PushOf(Collision c)
+        {
+            Vector3 n = Vector3.zero, d = c.impulse.normalized;
+            for (int i = 0; i < c.contactCount; i++) n += c.GetContact(i).normal;
+            return Vector3.Dot(d, n) < 0f ? -d : d;
+        }
+
         /// <summary>A contact step (Enter opens a pulse; Stay adds to it for
         /// <see cref="DamageModel.PulseSeconds"/>; after that it is a scrape).</summary>
         public void OnContact(Collision c, bool enter, float now)
@@ -728,7 +761,8 @@ namespace PSXRacing
             _ = LookOnly;      // (the switch may have been turned since the last contact: then none of the open ones goes on)
             int cid = c.collider != null ? c.collider.GetHashCode() : 0;
             if (CrashShape.On) press.Feel(c, now, this);   // DAMAGE-1224: dragged along something? crushed between two things?
-            if (!enter)
+            bool late = !enter && Late(c, cid, now);
+            if (!enter && !late)
             {
                 lastContact = now;
                 var open = Find(cid);
@@ -767,7 +801,13 @@ namespace PSXRacing
             if (sum.sqrMagnitude < 1e-4f) return;
             Vector3 nW = sum.normalized;
             Vector3 rel = c.relativeVelocity;
+            if (late)
+            {
+                nW = PushOf(c);
+                if (c.rigidbody == null) rel = resp.Hits.Before;      // (what he had before this step; Late asked for it)
+            }
             float closing = Mathf.Abs(Vector3.Dot(rel, nW));
+            if (late && c.rigidbody != null) closing = Mathf.Max(closing, c.impulse.magnitude / Mathf.Max(1f, rb.mass));
             if (closing * DamageModel.CapFactor < 1f) { Rubbing(c, now); return; }     // under every band
             float vMag = rel.magnitude;
             Hubs(frame, centre);
