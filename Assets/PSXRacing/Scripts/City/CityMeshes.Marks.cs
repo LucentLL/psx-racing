@@ -1318,6 +1318,7 @@ namespace PSXRacing.City
                 {
                     if (s > e.length) { s -= e.length; continue; }
                     float q = fwd ? s : e.length - s, lat = PlusOf(e) - (RoadProfiles.All[e.profile].shl + (e.lsNB + 0.5f) * RoadProfiles.LaneM); bool Lay() => Group(map, t, e, q - 0.5f * MidArrowGapM, true, lat, -1, 1f, "TWLTL arrow", false) && Group(map, t, e, q + 0.5f * MidArrowGapM, false, lat, -1, 1f, "TWLTL arrow", false);
+                    if (e.index == 2800 || e.index == 18850) break;   // Remount Road, McLean Road: one direction's turn lane in the photograph, a two-way strip in the data
                     if (!TwoWayAt(e, q - 6f) || !TwoWayAt(e, q) || !TwoWayAt(e, q + 6f)) break;
                     bool was = groupDryRun, ok; groupDryRun = true; try { ok = Lay(); } finally { groupDryRun = was; }
                     if (!ok) break; if (Lay()) { MarkStats.twltlPairs++; MidPairs.Add((e.index, q)); } return;
@@ -1423,7 +1424,7 @@ namespace PSXRacing.City
                                         hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) });
                 // every line stops at the stop bar (the patch side of it is the crosswalk's)
                 bool atA = e.a == cw.node;
-                float mouth = atA ? t.atA[e.index] : e.length - t.atB[e.index];
+                float mouth = atA ? t.atA[e.index] : e.length - t.atB[e.index]; if (LineToBarOn && (atA ? cw.sStop < mouth : cw.sStop > mouth)) mouth = atA ? 0f : e.length;   // (LANES 12-25) a stop bar inside the mouth: the lines are off from the bar toward the crossing, not from the bar back to the mouth (Queens Road at n10797 lost 45 ft of them)
                 float oLo = Mathf.Min(mouth, cw.sStop), oHi = Mathf.Max(mouth, cw.sStop);
                 var lay = LineModel.LayoutOf(e);
                 // (LANES-13) with a lane plan on the lines of the lanes that leave come up to the crosswalk itself: they have no stop bar
@@ -1453,7 +1454,7 @@ namespace PSXRacing.City
             foreach (var j in CitySignals.All(map, t))
             {
                 if (!j.signal || j.approaches == null) continue;
-                foreach (var a in j.approaches) { var e = map.edges[a.edge]; if (CitySignals.CpHasWalk(e, a.node)) continue; float back = CitySignals.CrosswalkStopBack(map, t, e, a.node); if (back <= 0f) continue; float m = t.TrimAt(e, a.node); Off(e, e.a == a.node ? m : e.length - m, a.sStop); }
+                foreach (var a in j.approaches) { var e = map.edges[a.edge]; if (CitySignals.CpHasWalk(e, a.node)) continue; float back = CitySignals.CrosswalkStopBack(map, t, e, a.node); if (back <= 0f) continue; float m = t.TrimAt(e, a.node); if (LineToBarOn && (e.a == a.node ? a.sStop < m : a.sStop > e.length - m)) m = 0f; Off(e, e.a == a.node ? m : e.length - m, a.sStop); }
             }
             foreach (var e in map.edges) if (CitySignals.CpStub(e.index)) Off(e, 0f, e.length);
             // the road between a divided road's halves is the junction: no yellow line, no lane line across it (the photos show at most the dotted guide lines)

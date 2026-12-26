@@ -131,8 +131,20 @@ namespace PSXRacing.City
                     }
                 }
             }
+            // (LANES 12-25) a crosswalk on a piece that lies inside the patch altogether: the piece has no row, so nobody painted it (York Road at n3050, NC 51 at n6806: the photograph's crosswalk stands there)
+            if (CitySignals.CwAtPhotoOn && SpWholeWalkOn) foreach (int ei in js.inside)
+            {
+                var ms = js.rowOf.ContainsKey(ei) ? null : MarksOf(ei); if (ms == null) continue; rsOnAxis = spAxis.ContainsKey(ei); bool any = false;
+                foreach (var mk in ms)
+                {
+                    if (mk.style != MkGlyph || mk.pieces == null || mk.what != "crosswalk") continue;
+                    foreach (var pc in mk.pieces) { if (pc == null || (pc.Length != 3 && pc.Length != 4)) continue; int gk0 = throughStrips.Count; RsPoly(origin, map.edges[ei], pc, mk.yellow); SpGlyphPieces++; for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = ei; any = true; }
+                }
+                if (any && spInnerSeen.Add(ei)) SpInnerBars++;
+            }
             rsOnAxis = false;
         }
+        public static int SpInnerBars; static readonly HashSet<int> spInnerSeen = new HashSet<int>();
         /// <summary>THE STOP BARS ON THE PATCH: CitySignals lays each signal / STOP approach's bar at the road's height 3 cm
         /// up; on the patch (whose height is the junction's own surface) a bar can lie under the pavement. Each bar of a
         /// patched node that stands inside the patch is drawn again on the patch itself, at its own place and size

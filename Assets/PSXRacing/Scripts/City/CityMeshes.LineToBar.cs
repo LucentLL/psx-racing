@@ -35,12 +35,12 @@ namespace PSXRacing.City
                 foreach (int k0 in own)
                 {
                     // from the stop line outward: the metres on which this line should be painted and is not, up to its first paint
-                    byte k = lay.kind[k0]; if (k == LineModel.KEdgeP || k == LineModel.KEdgeM) continue; bool On(float d) { if (ms != null) foreach (var m in ms) if (m.k == k0 && (m.style <= MkDW || m.style == MkYS) && S(d) >= m.s0 && S(d) <= m.s1) return m.style != MkOff; return true; }
+                    byte k = lay.kind[k0]; if (k == LineModel.KEdgeP || k == LineModel.KEdgeM) continue; bool own8 = false; bool On(float d) { own8 = false; if (ms != null) foreach (var m in ms) if (m.k == k0 && (m.style <= MkDW || m.style == MkYS) && S(d) >= m.s0 && S(d) <= m.s1) { own8 = js != null && js.survey && m.style != MkOff; return m.style != MkOff; } return true; }   // (own8: a solid or dotted stretch of the road lies on the junction by itself, SpMarkLines)
                     float miss = 0f, bare = 0f; bool found = false;
                     for (float d = bar + 0.3f; d < Mathf.Min(e.length - 0.3f, mouth + 8f); d += 0.5f)
                     {
                         float lat = float.NaN; LineModel.LinesAt(e, S(d), at); foreach (var l in at) if (l.k == k0) lat = l.lat; if (float.IsNaN(lat) || !On(d)) { bare += 0.5f; if (bare > 8f) break; continue; }
-                        if (d > mouth + 0.2f) { found = true; break; } foreach (var p in pts) if (Mathf.Abs(p.x - d) < 0.6f && Mathf.Abs(p.y - lat) < 0.4f) { found = true; break; } if (found) break; miss += 0.5f;
+                        if (d > mouth + 0.2f || own8) { found = true; break; } foreach (var p in pts) if (Mathf.Abs(p.x - d) < 0.6f && Mathf.Abs(p.y - lat) < 0.4f) { found = true; break; } if (found) break; miss += 0.5f;
                     }
                     if (!found && bare > 8f && miss < 0.6f) { off++; continue; } lines++; worst = Mathf.Max(worst, miss); if (k == LineModel.KYellow || k == LineModel.KYellowDash) yel = Mathf.Max(yel, miss);
                 }
