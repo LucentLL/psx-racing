@@ -382,8 +382,9 @@ namespace PSXRacing.EditorTools
             Ok(stage.Room != null && !stage.Room.PhoneHome, "its base stands empty");
             string page = Get<string>("tab");
             PhoneLine.HangUp();
-            yield return new WaitForSecondsRealtime(0.6f);   // (one phone: it goes down out of the hand first)
-            Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", Get<string>("tab"));
+            for (float hung = Time.realtimeSinceStartup; !stage.Room.PhoneHome && Time.realtimeSinceStartup - hung < 6f;) yield return null;   // (one phone: it goes down out of the hand first; a full PC draws few frames)
+            yield return Frames(2);
+            Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", Get<string>("tab") + ", busy " + PhoneLine.Busy + ", home " + stage.Room.PhoneHome + ", leaned " + stage.Leaned);
             string no = PhoneLine.RingHere("tow");
             yield return Frames(20);
             Ok(no == null && PhoneLine.Ringing && stage.Room.PhoneRings, "somebody rings: the phone on the desk is lit", no ?? PhoneLine.Now?.step.ToString());

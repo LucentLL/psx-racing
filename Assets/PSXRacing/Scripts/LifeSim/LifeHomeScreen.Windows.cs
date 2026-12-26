@@ -485,7 +485,8 @@ namespace PSXRacing.LifeSim
                 else if (pcNoteUp == 1 && pcNoteRoot != null && !PcNoteFree()) { pcNoteRoot.gameObject.SetActive(false); pcNoteUp = 0; pcNoteDirty = true; }   // a window is dragged into the corner
             }
             else pcNoteOn = false;
-            if (!pcNoteDirty || PointerHeld || pcStickWin != null || trkHeld) return false;
+            // (a press of this very frame is somebody else's: drawn anew a frame later, else a B or a shoulder would be lost; RECORDS, 12-25)
+            if (!pcNoteDirty || PointerHeld || pcStickWin != null || trkHeld || AnyPress() || ShoulderPressed()) return false;
             Rebuild();
             return true;
         }
