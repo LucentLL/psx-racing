@@ -58,7 +58,7 @@ namespace PSXRacing.Devices
         GameObject deskTop;
         /// <summary>LAB "pcroom": the desk around the computer (PcRoom), in place of the plain desk top in the dark.</summary>
         PcRoom room;
-        bool roomOn, roomTried;
+        bool roomOn, roomTried, shop;
         bool up;
         float moveStart = -1f, moveClock;
         Vector3 usePos, restPos;
@@ -84,7 +84,8 @@ namespace PSXRacing.Devices
         public float UseFov => useFov;
 
         /// <summary>Build the still life round a device. Null when the device is.</summary>
-        public static DeviceStage Build(Transform parent, string deviceId)
+        /// <param name="shop">The machine on Tony's counter: the same device, another room round it, over the town's own HUD.</param>
+        public static DeviceStage Build(Transform parent, string deviceId, bool shop = false)
         {
             var go = new GameObject("DeviceStage");
             go.transform.SetParent(parent, false);
@@ -98,6 +99,7 @@ namespace PSXRacing.Devices
             }
             var stage = go.AddComponent<DeviceStage>();
             stage.device = dev;
+            stage.shop = shop;
             stage.BuildSet();
             go.SetActive(false);
             return stage;
@@ -165,14 +167,14 @@ namespace PSXRacing.Devices
         void SetRoom()
         {
             bool want = PcRoom.On && device != null && device.Id == "pc";
-            if (room != null && room.Set != DeskSet.On)   // LAB "deskset" flipped: another desk
+            if (room != null && !shop && room.Set != DeskSet.On)   // LAB "deskset" flipped: another desk
             {
                 room.Dispose();
                 room = null;
                 roomTried = roomOn = false;
                 ClearSpots();
             }
-            if (want && room == null && !roomTried) { roomTried = true; room = PcRoom.Build(transform, device.PlainLit); }
+            if (want && room == null && !roomTried) { roomTried = true; room = PcRoom.Build(transform, device.PlainLit, shop); }
             want &= room != null;
             if (want != roomOn)
             {
@@ -183,6 +185,9 @@ namespace PSXRacing.Devices
             }
             if (roomOn) room.Write();
         }
+
+        /// <summary>What a page has changed (an order taken, a sheet printed) stands on the notes and in the printer too, while he sits there.</summary>
+        public void Rewrite() { if (up && roomOn && room != null) room.Write(); }
 
         Light Lamp(string name, Quaternion rot, Color c, float intensity, bool shadows)
         {
@@ -368,7 +373,7 @@ namespace PSXRacing.Devices
             if (chrome == null)
             {
                 // The house menu's own sorting order: whatever draws over the house menu draws over this too.
-                chrome = MenuKit.Canvas(transform, "DeviceChrome", 10);
+                chrome = MenuKit.Canvas(transform, "DeviceChrome", shop ? Town.ShopScreen.Order : 10);
                 backButton = MenuKit.Button(chrome.transform, backLabel, new Vector2(0f, 1f), new Vector2(14f, -10f),
                     new Vector2(150f, 44f), () => onBack?.Invoke(), MenuKit.MinLabelSize);
                 backButton.gameObject.name = "Btn_device_back";
@@ -481,7 +486,7 @@ namespace PSXRacing.Devices
         void Update()
         {
             if (!up || cam == null) return;
-            if (PcRoom.On != roomOn || room != null && room.Set != DeskSet.On) SetRoom();
+            if (PcRoom.On != roomOn || room != null && !shop && room.Set != DeskSet.On) SetRoom();
             if (roomOn) { room.Tick(); TickSpots(); }
             if (cam.pixelWidth != framedFor.x || cam.pixelHeight != framedFor.y) Frame();
             if (moveStart < 0f) return;

@@ -54,6 +54,7 @@ namespace PSXRacing.EditorTools
                 PmYardAndPaint();
                 PmBook();
                 PmEvents();
+                PmOrders();
                 PmEveryCall();
             }
             finally
@@ -684,11 +685,11 @@ namespace PSXRacing.EditorTools
                 }
             }
             Check(bad.Count == 0, calls + " calls at random to everybody: always a way on, six answers at most, every word filled", bad.Count == 0 ? "ok" : string.Join(" | ", bad.Take(6)));
-            var mine = PhoneTalk.Nodes.Select(x => x.id).Where(i => !i.StartsWith("shop.") && !i.StartsWith("ev.") && i != "boss.nojob" && i != "buyer.gone").ToList();   // (those two answer a number that is out of the list by then)
+            var mine = PhoneTalk.Nodes.Select(x => x.id).Where(i => !i.StartsWith("shop.") && !i.StartsWith("ev.") && !i.StartsWith("order.") && i != "boss.nojob" && i != "buyer.gone").ToList();   // (those two answer a number that is out of the list by then)
             var never = mine.Where(i => !nodes.Contains(i)).ToList();
             Check(never.Count == 0, "every moment of these calls was reached (" + mine.Count + ")", never.Count == 0 ? "all" : string.Join(" ", never));
             var keys = new HashSet<string>();
-            foreach (var n in PhoneTalk.Nodes) if (!n.id.StartsWith("shop.") && !n.id.StartsWith("ev.") && n.answers != null) foreach (var a in n.answers) keys.Add(a.key);
+            foreach (var n in PhoneTalk.Nodes) if (!n.id.StartsWith("shop.") && !n.id.StartsWith("ev.") && !n.id.StartsWith("order.") && n.answers != null) foreach (var a in n.answers) keys.Add(a.key);
             Line("    answers never picked in these calls: " + string.Join(", ", keys.Where(k => !asked.Contains(k))));
             Line("    the longest line (" + longest + "): " + longSaid);
             Line("    the longest note (" + longestNote + "): " + longNote);

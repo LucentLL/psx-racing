@@ -45,7 +45,7 @@ namespace PSXRacing.Devices
         /// <summary>He leans back: the whole desk is in the picture.</summary>
         public bool Leaned => desk && up;
         /// <summary>There is a desk to lean back to.</summary>
-        public bool CanLean => roomOn && room != null && room.Set;
+        public bool CanLean => roomOn && room != null && room.Set && !room.Shop;
         public PcRoom Room => room;
         /// <summary>The phone in its base can be seen in the view he has.</summary>
         public bool PhoneInSight => up && roomOn && room != null && room.Set && (desk || room.PhoneWhole);
@@ -168,7 +168,7 @@ namespace PSXRacing.Devices
         void PlaceSpots()
         {
             if (chrome == null) return;
-            if (!CanLean) { if (spots.Count > 0) ClearSpots(); return; }
+            if (!roomOn || room == null || !room.Set) { if (spots.Count > 0) ClearSpots(); return; }   // (at the shop: his phone is there to be picked, nobody leans back)
             MakeSpots();
             int w = Mathf.Max(1, cam.pixelWidth), h = Mathf.Max(1, cam.pixelHeight);
             float px = h / MenuKit.DesignHeight, W = w / px, H = h / px;
@@ -200,7 +200,7 @@ namespace PSXRacing.Devices
             bool small = !desk && !Moving && !room.PhoneWhole;
             if (phoneKey != null)
             {
-                phoneKey.gameObject.SetActive(small); mailKey.gameObject.SetActive(small);
+                phoneKey.gameObject.SetActive(small); mailKey.gameObject.SetActive(small && !room.Shop);
                 ((RectTransform)phoneKey.transform).anchoredPosition = new Vector2(-10f, 72f);
                 ((RectTransform)mailKey.transform).anchoredPosition = new Vector2(-10f, 14f);
             }
@@ -252,7 +252,7 @@ namespace PSXRacing.Devices
 
         void TickSpots()
         {
-            if (!CanLean || chrome == null) return;
+            if (!roomOn || room == null || !room.Set || chrome == null) return;
             if (Moving) { captionFrame = 0; return; }
             if (captionFrame-- <= 0) { captionFrame = 20; PlaceSpots(); }   // (a letter came, a disc was sold)
             bool ring = PhoneLine.Ringing;
@@ -261,7 +261,11 @@ namespace PSXRacing.Devices
                 var i = phoneKey.transform.Find("Glyph").GetComponent<Image>();
                 i.color = ring && Mathf.Repeat(Time.unscaledTime, 0.5f) < 0.25f ? Color.white : MenuKit.Accent;
             }
-            foreach (var s in spots) if (s.id == "phone") s.look.call = ring && s.look.on;
+            foreach (var s in spots)
+            {
+                if (s.id == "phone") s.look.call = ring && s.look.on;
+                s.look.hush = PhoneLine.Busy && !(s.id == "phone" && room.PhoneRings);   // (a call's window stands over half of the names: only the phone's own stays, while it rings here)
+            }
         }
     }
 
@@ -270,7 +274,7 @@ namespace PSXRacing.Devices
     {
         public Image plate;
         /// <summary>Its name is on show all the time (leaned back), or under the pointer only.</summary>
-        public bool named, on, call;
+        public bool named, on, call, hush;
         bool selected, over;
         readonly List<GameObject> lines = new List<GameObject>();
 
@@ -292,10 +296,10 @@ namespace PSXRacing.Devices
 
         public void Paint()
         {
-            bool lit = on && (over || selected && named);
+            bool lit = on && !hush && (over || selected && named);
             foreach (var l in lines) if (l.activeSelf != lit) l.SetActive(lit);
             if (plate == null) return;
-            bool show = on && (named || lit || call);
+            bool show = on && !hush && (named || lit || call);
             if (plate.gameObject.activeSelf != show) plate.gameObject.SetActive(show);
             plate.color = lit || call ? MenuKit.Accent : new Color(0.05f, 0.05f, 0.055f, 0.90f);
             var t = plate.GetComponentInChildren<Text>(true);

@@ -95,7 +95,7 @@ namespace PSXRacing
             // VIEW-1220: no MENU button over the driver's view (ESC / START open the menu); a touch screen keeps it.
             if (menuBtnRT != null)
             {
-                bool showBtn = !(RaceHUD.CockpitClean && !TouchControls.Showing);
+                bool showBtn = !(RaceHUD.CockpitClean && !TouchControls.Showing) && !LifeSim.PhoneLine.InHand;   // (on foot with the phone in his hand its window lies over half of this button)
                 if (menuBtnRT.gameObject.activeSelf != showBtn) menuBtnRT.gameObject.SetActive(showBtn);
             }
 
@@ -109,6 +109,8 @@ namespace PSXRacing
             // The settings menu likewise (it has CREDITS over it in turn, and
             // stands back for that page itself).
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
+
+            if (!open && Town.ShopScreen.HasKeys) return;   // the computer at Tony's: ESC and B stand up from it
 
             var kb = Keyboard.current;
             var pad = Gamepad.current;

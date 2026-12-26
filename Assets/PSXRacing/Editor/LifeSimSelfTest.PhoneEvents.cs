@@ -10,9 +10,11 @@ namespace PSXRacing.EditorTools
     {
         /// <summary>ONE PHONE (owner, 2026-12-25: "one phone, nokia that has a charging base"): the desk and the call together show one
         /// handset at every step, and the base is lit only with the phone in it.</summary>
-        static void TestOnePhone()
+        static void TestOnePhone() { OnePhoneAt(false); OnePhoneAt(true); }
+
+        static void OnePhoneAt(bool shop)
         {
-            Line("one phone: in its base or in the hand");
+            Line(shop ? "one phone at the restaurant: on its boxes or in the hand" : "one phone: in its base or in the hand");
             bool deskWas = DeskSet.On;
             var root = new GameObject("OnePhoneTest");
             var mat = new Material(Shader.Find("PSX/Lit") ?? Shader.Find("Universal Render Pipeline/Lit"));
@@ -20,7 +22,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 DeskSet.On = true;
-                room = PcRoom.Build(root.transform, mat);
+                room = PcRoom.Build(root.transform, mat, shop);
                 Check(room != null && room.Set, "the desk stands, with its phone");
                 if (room == null) return;
                 var o = PhoneOver.Make(root.transform);
@@ -28,7 +30,7 @@ namespace PSXRacing.EditorTools
                 {
                     room.Tick();
                     int n = root.GetComponentsInChildren<PhoneHandset>().Length;
-                    Check(n == 1 && room.PhoneHome == inBase && room.ChargeLit == inBase, when + ": one phone, " + (inBase ? "in its base, the light on" : "in the hand, the base empty and dark"), n + (room.PhoneHome ? ", home" : ", out") + (room.ChargeLit ? ", lit" : ", dark"));
+                    Check(n == 1 && room.PhoneHome == inBase && room.ChargeLit == (inBase && !shop), when + ": one phone, " + (inBase ? "in its base, the light on" : "in the hand, the base empty and dark"), n + (room.PhoneHome ? ", home" : ", out") + (room.ChargeLit ? ", lit" : ", dark"));
                 }
                 Now("nobody calls", true);
                 o.Show(); o.Ring(false);

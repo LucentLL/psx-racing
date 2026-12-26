@@ -491,7 +491,7 @@ namespace PSXRacing.EditorTools
 
         // =================== the measures ===================
 
-        static Rect In(RectTransform space, RectTransform rt)
+        internal static Rect In(RectTransform space, RectTransform rt)
         {
             var c = new Vector3[4];
             rt.GetWorldCorners(c);
@@ -499,7 +499,7 @@ namespace PSXRacing.EditorTools
             return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
         }
 
-        static bool Glyphs(RectTransform space, Text t, out Rect box)
+        internal static bool Glyphs(RectTransform space, Text t, out Rect box)
         {
             box = default;
             var gen = t.cachedTextGenerator;
@@ -518,8 +518,8 @@ namespace PSXRacing.EditorTools
             return true;
         }
 
-        static bool Inside(Rect a, Rect b, float slack) => a.xMin >= b.xMin - slack && a.xMax <= b.xMax + slack && a.yMin >= b.yMin - slack && a.yMax <= b.yMax + slack;
-        static string R(Rect r) => r.xMin.ToString("0") + "," + r.yMax.ToString("0") + " " + r.width.ToString("0") + "x" + r.height.ToString("0");
+        internal static bool Inside(Rect a, Rect b, float slack) => a.xMin >= b.xMin - slack && a.xMax <= b.xMax + slack && a.yMin >= b.yMin - slack && a.yMax <= b.yMax + slack;
+        internal static string R(Rect r) => r.xMin.ToString("0") + "," + r.yMax.ToString("0") + " " + r.width.ToString("0") + "x" + r.height.ToString("0");
 
         internal static void Check(LifeHomeScreen screen, string where)
         {
