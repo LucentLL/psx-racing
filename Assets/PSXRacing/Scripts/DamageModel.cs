@@ -797,6 +797,9 @@ namespace PSXRacing
         {
             if (inc == null) return;
             inc.tLast = now;
+            // A hit that is still being pushed is where the car is: the place was only written when a contact began, and at 80 km/h along a
+            // barrier of 4 m pieces the next piece began 4 m on, which is where MergeMetres ends - one scrape was booked 16 times (12-26).
+            if (inc.kind == DamageModel.KHit && car != null) inc.pos = car.transform.position;
             if (inc.kind == DamageModel.KDrop) return;     // the belly pulse of a DROP is the drop's (its landing speed)
             bool faster = closing > inc.closing;           // R1a part 2: the AI's retire line reads the closing speed
             if (faster) inc.closing = closing;
