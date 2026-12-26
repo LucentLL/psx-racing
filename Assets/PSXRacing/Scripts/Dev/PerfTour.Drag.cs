@@ -624,7 +624,15 @@ namespace PSXRacing
         {
             if (r == null || r.GetComponent<CarController>() != car) return;
             var q = dragSite.Strip(car.transform.position.x, car.transform.position.z); dragHitN++;
-            if (dragHitN <= 12) dragHits += $"\n      hit {(c.collider != null ? (c.collider.transform.parent != null ? c.collider.transform.parent.name + "/" : "") + c.collider.name : "?")} at {DN(mps)} m/s, s {DN(q.x)} t {DN(q.y)}, normal {n.ToString("0.00", DragCI)}";
+            if (dragHitN <= 12) dragHits += $"\n      hit {(c.collider != null ? (c.collider.transform.parent != null ? c.collider.transform.parent.name + "/" : "") + c.collider.name : "?")} at {DN(mps)} m/s, s {DN(q.x)} t {DN(q.y)}, normal {n.ToString("0.00", DragCI)}" + DragWho(q);
+        }
+
+        /// <summary>Who ran into whom: his speed, and the nearest car of the line, its speed and where it is as he sees it.</summary>
+        string DragWho(Vector2 q)
+        {
+            var line = DragLine.Active; if (line == null) return ""; var f = car.transform.forward; var h = new Vector2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)).normalized; float best = 8f; string who = "";
+            foreach (var d in line.Cars) foreach (var c in d.car) { if (c == null) continue; var x = c.Here - q; if (x.magnitude >= best) continue; best = x.magnitude; who = $"; he {DN(car.forwardSpeed)} m/s, {c.spec.id} {DN(c.v)} m/s, {DN(Vector2.Dot(x, h))} m ahead, {DN(h.x * x.y - h.y * x.x)} m right, {d.step}"; }
+            return who;
         }
 
         /// <summary>Chase points along the way (s, t). topMps 0: full throttle to a quarter mile, then the brakes.</summary>
@@ -634,7 +642,7 @@ namespace PSXRacing
             var d0 = way[1] - way[0]; yield return DragStand(world, way[0].x, way[0].y, Mathf.Atan2(d0.y, d0.x) * Mathf.Rad2Deg, 1.5f);
             var cum = new float[way.Count]; for (int i = 1; i < way.Count; i++) cum[i] = cum[i - 1] + (way[i] - way[i - 1]).magnitude; float len = cum[way.Count - 1];
             Vector2 At(float m) { int i = 1; while (i < way.Count - 1 && cum[i] < m) i++; return Vector2.LerpUnclamped(way[i - 1], way[i], Mathf.Clamp01((m - cum[i - 1]) / Mathf.Max(0.01f, cum[i] - cum[i - 1]))); }
-            dragHits = ""; dragHitN = 0; var stood = new Dictionary<string, int>(); int ticks = 0, air = 0, tick = 0; float vyWas = 0f, worst = 0f, worstS = 0f, worstT = 0f, off = 0f, offS = 0f, tilt = 0f; float m0 = 0f, tGo = -1f, tEt = -1f, vEt = 0f, t60 = -1f, stuck = 0f;
+            dragHits = ""; dragHitN = 0; var stood = new Dictionary<string, int>(); int ticks = 0, air = 0, tick = 0; float vyWas = 0f, worst = 0f, worstS = 0f, worstT = 0f, off = 0f, offS = 0f, tilt = 0f; float m0 = 0f, waited = 0f, tGo = -1f, tEt = -1f, vEt = 0f, t60 = -1f, stuck = 0f;
             var jolts = new List<float>(); var step = new WaitForFixedUpdate(); var body = car.Body; car.handbrakeInput = false;
             string end = "arrived";
             for (float t0 = Time.fixedTime; ;)
@@ -654,7 +662,9 @@ namespace PSXRacing
                 float want = topMps;
                 if (race) want = tEt < 0f ? 999f : q.x < 640f ? 38f : 12f;
                 else for (float a = 4f; a < 30f; a += 4f) { var u = At(m0 + a) - At(m0 + a - 3f); var u2 = At(m0 + a + 4f) - At(m0 + a + 1f); if (u.sqrMagnitude > 0.1f && u2.sqrMagnitude > 0.1f && Vector2.Angle(u, u2) > 14f) want = Mathf.Min(want, 5.5f); }
-                car.throttleInput = v < want ? race && tEt < 0f ? 1f : Mathf.Clamp01((want - v) * 0.25f + 0.1f) : 0f; car.brakeInput = v > want + 1f ? Mathf.Clamp01((v - want) * 0.12f) : 0f;
+                // (a car of the line in front of him: he brakes and waits, as anybody would. One that runs into HIM still counts)
+                float gap = race ? 1e9f : DragLine.InFront(q, fs.normalized, 2.2f); if (gap < 60f) want = Mathf.Min(want, gap < 2.5f ? 0f : Mathf.Sqrt(2f * 1.5f * (gap - 2.5f)));
+                car.throttleInput = v < want ? race && tEt < 0f ? 1f : Mathf.Clamp01((want - v) * 0.25f + 0.1f) : 0f; car.brakeInput = want < 0.05f ? 0.7f : v > want + (gap < 60f ? 0.2f : 1f) ? Mathf.Clamp01((v - want) * (gap < 60f ? 0.3f : 0.12f)) : 0f; if (gap < 4f) waited += Time.fixedDeltaTime;
                 ticks++; int g = 0; for (int i = 0; i < 4; i++) if (car.wheelContacts[i].grounded) g++; if (g < 3) air++;
                 float vy = body.linearVelocity.y, j = Mathf.Abs(vy - vyWas) / Time.fixedDeltaTime; vyWas = vy; if (ticks > 20) { jolts.Add(j); if (j > worst) { worst = j; worstS = q.x; worstT = q.y; } }
                 tilt = Mathf.Max(tilt, Vector3.Angle(car.transform.up, Vector3.up));
@@ -663,13 +673,13 @@ namespace PSXRacing
                         if (car.wheelContacts[i].grounded && Physics.Raycast(car.wheelContacts[i].point + Vector3.up * 0.3f, Vector3.down, out var hit, 0.6f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore))
                         { string n = hit.collider.name; int k = n.IndexOf(' '); k = k > 0 ? n.IndexOf(' ', k + 1) : -1; if (k > 0) n = n.Substring(0, k); if (hit.collider.transform.parent != null && !n.StartsWith("Drag")) n = "city " + hit.collider.name; stood.TryGetValue(n, out int c); stood[n] = c + 1; }
                 if (race) { if (tGo < 0f && q.x > 0.3f) tGo = Time.fixedTime; if (t60 < 0f && q.x > 18.288f) t60 = Time.fixedTime; if (tEt < 0f && q.x > DragSite.QuarterMile) { tEt = Time.fixedTime; vEt = v; } }
-                stuck = v < 0.5f ? stuck + Time.fixedDeltaTime : 0f; if (stuck > 8f) { end = "STUCK"; break; }
+                stuck = v < 0.5f && gap > 4f ? stuck + Time.fixedDeltaTime : 0f; if (stuck > 8f) { end = "STUCK"; break; }
             }
             var at = dragSite.Strip(car.transform.position.x, car.transform.position.z);
             car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f;
             dragDrove = new DragDrove { end = end, hits = dragHitN, air = air, ticks = ticks, jolt = worst, off = off, tilt = tilt }; jolts.Sort(); var where = new StringBuilder(); foreach (var kv in stood) where.Append(' ').Append(kv.Key).Append(' ').Append(kv.Value);
             DragSay($"DRIVE {name}: {end} at s {DN(at.x)} t {DN(at.y)}, {DN(m0, "0")} of {DN(len, "0")} m; {dragHitN} contacts; fewer than 3 wheels down {air} of {ticks} steps; up-and-down jolt p99 {DN(jolts.Count > 0 ? jolts[(int)(jolts.Count * 0.99f)] : 0f)}, worst {DN(worst)} m/s2 at s {DN(worstS)} t {DN(worstT)}; most tilt {DN(tilt)} deg; {DN(off)} m off its way at the most (s {DN(offS)})"
-                    + (race ? $"; 60 ft {DN(t60 - tGo, "0.00")} s, quarter mile {DN(tEt - tGo, "0.00")} s at {DN(vEt * 2.23694f)} mph" : "") + "; wheels on:" + where + dragHits);
+                    + (race ? $"; 60 ft {DN(t60 - tGo, "0.00")} s, quarter mile {DN(tEt - tGo, "0.00")} s at {DN(vEt * 2.23694f)} mph" : "") + (waited > 0.5f ? $"; waited {DN(waited, "0")} s behind a car of the line" : "") + "; wheels on:" + where + dragHits);
         }
     }
 }
