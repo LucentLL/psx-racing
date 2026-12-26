@@ -38,6 +38,7 @@ namespace PSXRacing
                 else if (id == "tape") yield return HomeTape(hour);   // (PerfTour.Look.cs)
                 else if (IsDeskPlace(id)) yield return HomeDesk(id, hour, weather);   // desk, ring, footphone, footage (PerfTour.Desk.cs)
                 else if (id == "pick" || id == "garage" || id.StartsWith("tab-")) yield return HomeViewer(id.StartsWith("tab-") ? id.Substring(4) : id);
+                else if (id == "quit" || id.StartsWith("quit:")) yield return HomeQuit(id, hour, weather);   // (PerfTour.Crash.cs)
                 else if (id.Length > 0) Say("SKIP home " + id + ": no such place");
             }
         }

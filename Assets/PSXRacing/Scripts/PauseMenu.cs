@@ -168,6 +168,8 @@ namespace PSXRacing
 
         /// <summary>The measuring run (PerfTour.Still.cs): opened and closed as the player does.</summary>
         public void ToolOpen(bool v) => SetOpen(v);
+        /// <summary>...and its leave row pressed (PerfTour.Crash.cs, home=quit).</summary>
+        public void ToolLeave() => LeaveOrTow();
 
         void SetOpen(bool v)
         {
