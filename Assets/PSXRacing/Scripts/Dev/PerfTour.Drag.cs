@@ -72,12 +72,12 @@ namespace PSXRacing
             }
             foreach (var one in what.Split(','))
             {
-                string part = one.Trim(); bool look = part == "pics" || part == "cost" || part == "first"; if (!dragGo) { DragSay("STOP: " + part + " not run"); continue; }
+                string part = one.Trim(); bool look = part == "pics" || part == "cost" || part == "first" || part == "set" || part == "pop"; if (!dragGo) { DragSay("STOP: " + part + " not run"); continue; }
                 if (blind && look) { DragSay(part + " left out: no graphics card"); continue; }
                 if (part != "check" && DragLate(part)) continue;
                 // (without a card, and in the check always, game time goes on one physics step a frame, as fast as frames come)
                 bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; Time.captureDeltaTime = blind || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain;
-                IEnumerator it = part == "queue" ? DragQueue(world) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "cost" ? DragCost(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : null;
+                IEnumerator it = part == "queue" ? DragQueue(world) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "cost" ? DragCost(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : part == "set" ? DragSet(world, off, rig) : part == "pop" ? DragPop(world, off, rig) : part == "wheels" ? DragWheels() : null;
                 CrashStopGap.StartClean(car);   // (a car that hit something in one part must not limp through the next)
                 if (it == null) DragSay("no such part: " + part); else yield return DragSafe(part, it);
                 Time.captureDeltaTime = 0f;
@@ -545,7 +545,7 @@ namespace PSXRacing
             for (int k = quick ? 1 : 0; k < (quick ? 2 : ten ? plan.Length : 6); k++)   // (quick: one plain run by day, the check's)
             {
                 if (!quick && DragLate("race from run " + (k + 1) + " on")) break;
-                bool night = first > 0 ? first < 3 : k == 1 && !quick; if (first > 0) ChaseCamera.PreviewView(first == 2 ? ChaseCamera.View.Cockpit : ChaseCamera.View.Chase); string shot = first > 0 ? "first_" + (night ? "night" : "noon") + "_3_tree_" + (first == 2 ? "seat" : "chase") : "drag_race" + k; bool warm = false, both = false; int into = k == 2 ? 2 : k == 3 ? 0 : k == 5 ? 3 : 1; bool pic = pics && k < 2; DebugWorldOps.SetHour(night ? 6 : 2);
+                bool night = first > 0 ? first < 3 : k == 1 && !quick; if (first > 0) ChaseCamera.PreviewView((first & 1) == 0 ? ChaseCamera.View.Cockpit : ChaseCamera.View.Chase); string shot = first > 0 ? "first_" + (night ? "night" : "noon") + "_3_tree_" + ((first & 1) == 0 ? "seat" : "chase") : "drag_race" + k; bool warm = false, both = false; int into = k == 2 ? 2 : k == 3 ? 0 : k == 5 ? 3 : 1; bool pic = pics && k < 2; DebugWorldOps.SetHour(night ? 6 : 2);
                 bool hand = ten ? plan[k].hand : k == 2, mt = ten && plan[k].mt; float react = ten ? plan[k].react : k == 3 ? -0.7f : 0.1f; float shiftAt = 0f; int shifts = 0; if (ten) { into = plan[k].lane; night = false; }
                 car.manualMode = mt; run.ToolSpec = ten ? field[(int)((0.05f + 0.09f * k) * (field.Count - 1))] : k == 4 && rear != null ? rear : field.Count > 0 ? field[(int)((k == 0 ? 0.04f : k == 1 ? 0.35f : k == 2 ? 0.65f : k == 3 ? 0.9f : 0.5f) * (field.Count - 1))] : null;
                 run.rival.ToolRevs = !ten && k == 4 ? 99999f : 0f; run.rival.ToolReaction = quick ? 0.15f : !ten && k == 5 ? -0.08f : float.NaN; DragRun.ByHand = car.allowReverse = hand; bool past = false, backed = false;
