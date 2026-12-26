@@ -24,6 +24,7 @@ namespace PSXRacing
         MeshFilter coverF;
         CrashSource src;
         Mesh bentFrom;             // the model mesh `bent` was made from (another one while a swap is under way)
+        Mesh coverNext, coverNextFrom;      // the covers' own copy, made a step before it is worn (Covers)
         Mesh next, nextFrom;       // the mesh the next shape goes into, out of sight: made while the worker still bends, later the one worn before
         int stage;                 // how far a finished shape has been handed over (Hand)
         int gone;                  // ...and how many of its points
@@ -429,6 +430,7 @@ namespace PSXRacing
                 if (gone >= work.verts.Length) stage = 2;
                 LastSteps[1] += sw.Elapsed.TotalMilliseconds;
             }
+            else if (stage == 2 && Covers()) LastSteps[1] += sw.Elapsed.TotalMilliseconds;
             else if (stage == 2)
             {
                 bool other = bentFrom != rest;
@@ -448,9 +450,8 @@ namespace PSXRacing
                 {
                     if (coverBent == null)
                     {
-                        coverBent = Instantiate(coverRest);
-                        coverBent.name = coverRest.name + "_bent";
-                        coverBent.hideFlags = HideFlags.DontSave;
+                        if (coverNext == null || coverNextFrom != coverRest) CoverCopy();
+                        coverBent = coverNext; coverNext = coverNextFrom = null;
                         restOf[coverBent] = coverRest;
                     }
                     coverBent.SetVertices(work.cover);
@@ -477,6 +478,25 @@ namespace PSXRacing
                 LastSteps[3] = sw.Elapsed.TotalMilliseconds;
             }
             LastSendMs += sw.Elapsed.TotalMilliseconds;
+        }
+
+        /// <summary>The first dent's copy of the clear covers over the lamps, in a step of its own: with the shape put on in the
+        /// same step it was the longest one of all (1.8 ms once, 12-25). False: there is nothing to make.</summary>
+        bool Covers()
+        {
+            if (work.cover == null || coverF == null || coverRest == null || coverRest != src.coverRest) return false;
+            if (coverNext != null && coverNextFrom == coverRest || coverBent != null && bentFrom == rest) return false;
+            CoverCopy();
+            return true;
+        }
+
+        void CoverCopy()
+        {
+            Kill(ref coverNext);
+            coverNext = Instantiate(coverRest);
+            coverNext.name = coverRest.name + "_bent";
+            coverNext.hideFlags = HideFlags.DontSave;
+            coverNextFrom = coverRest;
         }
 
         void Wear()
@@ -544,7 +564,7 @@ namespace PSXRacing
             showing = false; doneSig = 0; bentFrom = null; nextFrom = null;
             if (job != 1) { job = 0; stage = 0; }
             live.Remove(this);
-            Kill(ref bent); Kill(ref next); Kill(ref coverBent);
+            Kill(ref bent); Kill(ref next); Kill(ref coverBent); Kill(ref coverNext); coverNextFrom = null;
         }
 
         static void Kill(ref Mesh m)
@@ -592,12 +612,13 @@ namespace PSXRacing
             public Vector3 pos;
             public Quaternion rot;
             public CarEngineBay bay;       // the bay's radiator: goes along as the bay says, asked at its front face (null: a quad on the skin)
+            public int plate;              // 1: the number plate, 2: its frame and its lamp's light, that go with it
             public int piece = -1;         // -1: the radiator's stack; else that piece of the bay's kit
             public Vector3 Asked => bay == null ? pos : piece < 0 ? bay.FrontFace : piece < bay.KitCount ? bay.KitFace(piece) : bay.FrontFace;
             public void Back() { if (piece >= 0) { if (bay != null && piece < bay.KitCount) { bay.KitPressed(piece, Vector3.zero); bay.KitDone(); } return; } if (t != null) { t.localPosition = pos; t.localRotation = rot; if (bay != null) t.localScale = Vector3.one; } }
         }
         readonly List<Rider> riders = new List<Rider>();
-        static readonly List<Transform> found = new List<Transform>();
+        static readonly List<Transform> found = new List<Transform>(), foundPlate = new List<Transform>();
 
         /// <summary>Where this quad sits on the undented skin (untouched when it does not ride on this body).</summary>
         public static void RestOf(MeshFilter f, Transform t, ref Vector3 pos, ref Quaternion rot)
@@ -631,9 +652,10 @@ namespace PSXRacing
             foreach (var r in riders) if (r.bay is null) return;
             var lights = GetComponentInParent<CarLights>(true);
             if (lights == null) return;
-            found.Clear();
-            lights.OnTheSkin(found);
-            foreach (var t in found) if (t != null && t.GetComponentInParent<CarParts.Taken>(true) == null) riders.Add(new Rider { t = t, pos = t.localPosition, rot = t.localRotation });
+            found.Clear(); foundPlate.Clear();
+            lights.OnTheSkin(found); lights.PlateOnTheSkin(foundPlate);
+            var face = lights.PlateFace;
+            foreach (var t in found) if (t != null && t.GetComponentInParent<CarParts.Taken>(true) == null) riders.Add(new Rider { t = t, pos = t.localPosition, rot = t.localRotation, plate = t == face ? 1 : foundPlate.Contains(t) ? 2 : 0 });
             work.rideNear = System.Array.Empty<int>();      // (as many as before, in other places: the skin under each is looked up again)
             RidePoints();
         }
@@ -674,6 +696,15 @@ namespace PSXRacing
                 p[i] = ft.InverseTransformPoint(par != null ? par.TransformPoint(riders[i].Asked) : riders[i].Asked);
             }
             work.ridePoint = p; work.rideBody = new bool[p.Length]; for (int i = 0; i < p.Length; i++) work.rideBody[i] = !(riders[i].bay is null);
+            work.plate = riders.FindIndex(r => r.plate == 1); work.rideWith = new bool[p.Length];
+            for (int i = 0; i < p.Length; i++) work.rideWith[i] = riders[i].plate == 2;
+            if (work.plate >= 0)
+            {
+                var r = riders[work.plate]; var par = r.t.parent;
+                Vector3 back = r.rot * Vector3.back;
+                work.plateOut = ft.InverseTransformDirection(par != null ? par.TransformDirection(back) : back).normalized;
+                work.plateSize = new Vector2(r.t.localScale.x, r.t.localScale.y) * 0.5f;
+            }
         }
 
         void Ride()

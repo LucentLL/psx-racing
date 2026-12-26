@@ -33,6 +33,7 @@ namespace PSXRacing.EditorTools
             float vf = Vector3.Dot(rb.linearVelocity, car.transform.forward);
             car.throttleInput = hold ? Mathf.Clamp01(0.35f + (holdMps - vf) * 0.6f) : 0f;
             car.brakeInput = 0f; car.steerInput = 0f; car.handbrakeInput = false;
+            if (pushRight != 0f) rb.AddForce(car.transform.right * pushRight, ForceMode.Acceleration);
         }
 
         IEnumerator Start()
@@ -115,6 +116,9 @@ namespace PSXRacing.EditorTools
 
             // ---- a wall at 65 km/h, on the strip ----
             stuck.enabled = false;
+            // (the car is judged by these two, not the driver: hurt he is taken home after 5 s and the car under test goes with the scene)
+            bool hurtWas = CrashFates.InjuryOn;
+            CrashFates.InjuryOn = false;
             var strip = new GameObject("DamageStrip") { layer = car.roadLayer };
             strip.transform.position = new Vector3(0f, 4000f, 0f);
             strip.AddComponent<BoxCollider>().size = new Vector3(3000f, 2f, 30000f);
@@ -146,8 +150,53 @@ namespace PSXRacing.EditorTools
                                   say + "65 km/h into a wall: dented, the lamps' glass broken and lit, no pull; it drives on", has + $", then {v:0.0} m/s");
                 else Check(L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f && v < 1f, say + "the same wall ends the drive, as before", has + $", then {v:0.0} m/s");
             }
+            yield return SwitchInScrape();
+            CrashFates.InjuryOn = hurtWas;
             yield return SwitchInDrive(rm);
             yield return BentAgain();
+        }
+
+        float pushRight;
+
+        /// <summary>
+        /// THE SWITCH IN THE MIDDLE OF A SCRAPE: along a barrier of 4 m pieces at 50 mph for 2.5 s, the menu's row turned half way.
+        /// Two hits in the book, one real and one to look at, and the car's faults come from the first alone.
+        /// </summary>
+        IEnumerator SwitchInScrape()
+        {
+            Arm(false);
+            var L = resp.Damage;
+            var at = new Vector3(-600f, 4001.6f, zNext); zNext += 600f;
+            var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
+            float half = bodyBox != null ? bodyBox.size.x * 0.5f * bodyBox.transform.lossyScale.x : 0.86f, v = 50f * 0.44704f;
+            var rail = new System.Collections.Generic.List<GameObject>();
+            for (float z = 4f; z < 130f; z += 4f)
+            {
+                var piece = new GameObject("Rail" + rail.Count);
+                piece.transform.position = at + new Vector3(half + 0.25f, 0.4f, z + 2f);
+                piece.AddComponent<BoxCollider>().size = new Vector3(0.4f, 1.2f, 3.98f);
+                rail.Add(piece);
+            }
+            var row = SettingsCatalog.Items(new SettingsHost { debugInfo = () => false, toggleDebugInfo = () => { } }).First(o => o.name == "DAMAGE");
+            car.TeleportTo(at, Quaternion.identity);
+            yield return Fixed(0.2f);
+            car.SetRolling(v); hold = true; holdMps = v;
+            yield return Fixed(0.3f);
+            rb.linearVelocity += car.transform.right * 2.5f; pushRight = 4f;
+            yield return Fixed(1.1f);
+            string Rows(bool look) => string.Join(" ", L.incidents.Where(i => i.look == look && i.kind == DamageModel.KHit).SelectMany(i => i.outcome.rows).Select(r => r.id + " s" + r.stage.ToString("0.#")));
+            int before = L.incidents.Count(i => i.kind == DamageModel.KHit); string was = Rows(false); float pull = car.hitSteerPull, power = car.faultAccelMult;
+            row.apply();
+            yield return Fixed(1.4f);
+            pushRight = 0f; hold = false;
+            yield return Fixed(1f);
+            var hits = L.incidents.Where(i => i.kind == DamageModel.KHit).ToList();
+            Check(before == 1 && hits.Count == 2 && !hits[0].look && hits[1].look, "a scrape along a barrier, the row turned to VISUAL ONLY half way: two hits, the first real, the second to look at",
+                  before + " before, then " + string.Join(" | ", hits.Select(i => (i.look ? "look " : "real ") + DamageModel.ZoneName(i.zone) + " band " + i.band + " dv " + i.dv.ToString("0.0"))));
+            Check(Rows(false) == was && car.hitSteerPull == pull && car.faultAccelMult == power && hits.Where(i => i.look).All(i => i.outcome.rows.All(r => VisualOnly.Is(r.id) || WheelScuff.Is(r.id))),
+                  "the car's faults come from the first alone", "real: " + was + "; to look at: " + Rows(true));
+            foreach (var g in rail) Destroy(g);
+            row.apply();
         }
 
         /// <summary>
@@ -202,7 +251,10 @@ namespace PSXRacing.EditorTools
             float v = rb.linearVelocity.magnitude; hold = false;
             Check(v > 3f && !CareerDrive.NeedsTow(car), "and it drives on, no truck", $"{v:0.0} m/s after 3 s");
             row.apply();
+            bool hurtWas = CrashFates.InjuryOn;
+            CrashFates.InjuryOn = false;      // (as above)
             yield return Into(18f, 24f, 6f);
+            CrashFates.InjuryOn = hurtWas;
             Check(row.value() == "FULL" && L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f, "FULL again: 65 km/h into a wall ends the drive", Now());
         }
 

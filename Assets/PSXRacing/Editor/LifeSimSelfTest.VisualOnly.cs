@@ -480,6 +480,23 @@ namespace PSXRacing.EditorTools
                 Check(ten > 0f && Mathf.Abs(ten - mixed) < 0.001f, "the body pays for the 10 real ones alone", $"{ten:0.000} and {mixed:0.000}");
                 RaceHandoff.CarId = owned.id;
 
+                // one scrape along a barrier with the switch turned in it (the rub's own way in: DAMAGE's OneScrape, 12-26)
+                var join = typeof(DamageLedger).GetMethod("JoinOrOpen", BindingFlags.NonPublic | BindingFlags.Instance);
+                Incident Rub(int zone, int corner, float at)
+                {
+                    var i = (Incident)join.Invoke(L, new object[] { DamageModel.KHit, zone, 1, corner, at, false, true, "rail", true });
+                    i.tLast = at;
+                    if (i.dv < 2f) L.PlantHit(i.zone, i.side, i.corner, 2f, at, false, true);
+                    return i;
+                }
+                DebugCarOps.NextRule(s, DebugCarOps.RuleDamage); DebugCarOps.NextRule(s, DebugCarOps.RuleDamage);      // (ON)
+                var rub = Rub(DamageModel.ZSide, -1, 580f);
+                bool one = Rub(DamageModel.ZCorner, 1, 580.3f) == rub && !rub.look && rub.band <= 1;
+                DebugCarOps.NextRule(s, DebugCarOps.RuleDamage);                                                       // (VISUAL ONLY)
+                var rub2 = Rub(DamageModel.ZCorner, 1, 580.6f);
+                Check(one && rub2 != rub && rub2.look && Rub(DamageModel.ZSide, -1, 580.9f) == rub2 && !rub.look, "one scrape along a barrier, VISUAL ONLY in the middle of it: two hits, one real, one to look at",
+                      $"before the switch {(one ? "one" : "more than one")} of band {rub.band}, after it look {rub2.look}, a hit of its own {rub2 != rub}");
+
                 DebugCarOps.NextRule(s, DebugCarOps.RuleDamage);      // OFF
                 var none = L.PlantHit(DamageModel.ZFront, -1, -1, 14f, 600f);
                 Check(!none.look && !none.outcome.Any && L.Failed == DamageRules.FailNone, "OFF: the next one leaves nothing");
