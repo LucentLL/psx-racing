@@ -16,6 +16,8 @@ namespace PSXRacing
     ///
     ///  run:S            the game runs S seconds of its own time      wait:S   S real seconds pass
     ///  arm:new|old|-camera|-noise|-clouds|-eases   the cures on; all off with the headlight fix (as PC137); all but one
+    ///  reset:N:LEAD     N times: his car stood on the line LEAD seconds in front of a rival at speed, then his reset (ResetDrill.cs;
+    ///                   LEAD 0 or left out: 0.6 to 3.4 s in turn); pictures of the first three, waiting and down again
     ///  pause:1|0        the pause menu, opened and closed as the player does
     ///  range:NAME:S:N   N pictures over S seconds: what any two of them differ by, every pixel (map: NAME_moved.png)
     ///  shot:NAME        one picture kept and written                 cmp:A:B  two kept pictures compared
@@ -31,8 +33,6 @@ namespace PSXRacing
     ///  focus:0|1        the window loses / gets the focus
     ///  hit:ZONE:SIDE:MPS   the player's car is struck (DamageLedger.PlantHit: 1 front, 2 rear, 3 side, 5 roof), then what its glass shows
     ///  wall:MPH:YAW:OFF    the car driven into a concrete block, really (PerfTour.Crash.cs)
-    ///  reset:N:LEAD     N times: his car stood on the line LEAD seconds in front of a rival at speed, then his reset (ResetDrill.cs;
-    ///                   LEAD 0 or left out: 0.6 to 3.4 s in turn); pictures of the first three, waiting and down again
     /// </summary>
     public partial class PerfTour
     {
@@ -234,6 +234,9 @@ namespace PSXRacing
                 {
                     case "run": { float t0 = Time.time, r0 = Time.realtimeSinceStartup; while (Time.time - t0 < F(1, 1f) && Time.realtimeSinceStartup - r0 < 600f) yield return null; break; }
                     case "wait": { float r0 = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - r0 < F(1, 1f)) yield return null; break; }
+                    case "reset":
+                        yield return ResetDrill.Run(Mathf.Max(1, (int)F(1, 1f)), F(2, 0f), StillSay, n => StillPng(n, StillRead(off.rt), off.rt.width, off.rt.height, true));
+                        break;
                     case "arm": StillArm(A(1)); StillSay("ARM " + A(1)); break;
                     case "pause": { var pm = FindFirstObjectByType<PauseMenu>(FindObjectsInactive.Include); if (pm != null) pm.ToolOpen(A(1) != "0"); StillSay("PAUSE " + A(1) + ": " + (pm == null ? "no pause menu here; " : "") + StillState()); break; }
                     case "range": yield return StillRange(A(1), F(2, 5f), Mathf.Max(2, (int)F(3, 21f)), off); break;
@@ -249,9 +252,6 @@ namespace PSXRacing
                     case "cmp": StillCompare(A(1), A(2)); break;
                     case "stand": yield return StillStand(F(1, 0f), F(2, 0f), F(3, 0f)); break;
                     case "wall": yield return StillWall(F(1, 45f), F(2, 0f), F(3, 0f)); break;   // (PerfTour.Crash.cs)
-                    case "reset":
-                        yield return ResetDrill.Run(Mathf.Max(1, (int)F(1, 1f)), F(2, 0f), StillSay, n => StillPng(n, StillRead(off.rt), off.rt.width, off.rt.height, true));
-                        break;
                     case "hit":   // (REVIEW 12-25: the crack in the windshield from the seat, in a finished exe)
                     {
                         var cr = car != null ? car.GetComponent<CollisionResponder>() : null; var led = cr != null ? cr.Damage : null;
