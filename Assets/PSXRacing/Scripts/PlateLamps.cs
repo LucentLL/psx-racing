@@ -501,10 +501,21 @@ namespace PSXRacing
         /// picture there shows which of the two holds. PSX_PLATE_PULL=1: plate, holder and wash stand 8 mm further off the panel, as
         /// on a real bracket; 2: the plate's depth is drawn nearer, about 1.2 mm for every meter to the eye (less than SpeedBlur's
         /// own pull, or the plate would be blurred as road); 3: both.</summary>
-        public static readonly int Pull = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_PLATE_PULL"), out int pull) ? pull & 3 : 0;
+        public static int Pull { get; private set; } = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_PLATE_PULL"), out int pull) ? pull & 3 : 0;
         /// <summary>How far off the panel they stand, metres.</summary>
-        public static readonly float FaceOff = 0.006f + ((Pull & 1) != 0 ? 0.008f : 0f), HolderOff = 0.003f + ((Pull & 1) != 0 ? 0.008f : 0f), WashOff = 0.009f + ((Pull & 1) != 0 ? 0.008f : 0f);
-        static void PullNear(Material m, float units) { if ((Pull & 2) != 0 && m.HasProperty("_ZOffU")) m.SetFloat("_ZOffU", units); }
+        public static float FaceOff => 0.006f + Further;
+        public static float HolderOff => 0.003f + Further;
+        public static float WashOff => 0.009f + Further;
+        static float Further => (Pull & 1) != 0 ? 0.008f : 0f;
+        const float FaceUnits = -14000f, HolderUnits = -7000f;
+        static void PullNear(Material m, float units) { if (m != null && m.HasProperty("_ZOffU")) m.SetFloat("_ZOffU", (Pull & 2) != 0 ? units : 0f); }
+        /// <summary>Another value while the game runs (a test that takes all four pictures from one place): the plates that are up move at once.</summary>
+        public static void SetPull(int v)
+        {
+            float was = FaceOff; Pull = v & 3;
+            PullNear(faceMat, FaceUnits); PullNear(holderMat, HolderUnits);
+            foreach (var l in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Include, FindObjectsSortMode.None)) l.ShiftPlate(FaceOff - was);
+        }
 
         static Material faceMat, holderMat;
         /// <summary>ONE plate material for every car (PSX/Lit: the scene's sun, lamps and fog; its lit-sign path is
@@ -520,7 +531,7 @@ namespace PSXRacing
                 if (faceMat.HasProperty("_Color")) faceMat.SetColor("_Color", Color.white);
                 faceMat.SetFloat("_NightVtx", 1f);
                 faceMat.SetColor("_NightTint", Warm);
-                PullNear(faceMat, -14000f);
+                if (Pull != 0) PullNear(faceMat, FaceUnits);
                 return faceMat;
             }
         }
@@ -534,7 +545,7 @@ namespace PSXRacing
                 if (sh == null) return null;
                 holderMat = new Material(sh) { name = "PlateHolder", renderQueue = CarDots.PlateQueue };
                 if (holderMat.HasProperty("_Color")) holderMat.SetColor("_Color", new Color(0.055f, 0.055f, 0.06f));
-                PullNear(holderMat, -7000f);
+                if (Pull != 0) PullNear(holderMat, HolderUnits);
                 return holderMat;
             }
         }
