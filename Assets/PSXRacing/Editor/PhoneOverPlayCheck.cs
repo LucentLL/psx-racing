@@ -156,15 +156,33 @@ namespace PSXRacing.EditorTools
 
         IEnumerator PadTo(string name)
         {
-            foreach (var dir in new[] { GamepadButton.DpadDown, GamepadButton.DpadRight, GamepadButton.DpadUp, GamepadButton.DpadLeft, GamepadButton.DpadDown, GamepadButton.DpadRight })
-                for (int i = 0; i < 24; i++)
+            // the shortest way over the links the page gives its controls, then the real presses along it (feeling along all four
+            // ways took longer than a phone rings on a full PC, and a page with a way back at its end was walked in a ring)
+            int n = 0;
+            for (int tries = 0; tries < 3 && Sel() != name; tries++)
+            {
+                var go = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+                var from = go != null ? go.GetComponent<Selectable>() : null;
+                if (from == null) { yield return Press(GamepadButton.DpadDown); n++; continue; }
+                var came = new Dictionary<Selectable, (Selectable at, GamepadButton by)> { [from] = (null, default) };
+                var line = new Queue<Selectable>(); line.Enqueue(from);
+                Selectable goal = null;
+                while (line.Count > 0 && goal == null)
                 {
-                    if (Sel() == name) { Check(true, "the pad reaches " + name); yield break; }
-                    string was = Sel();
-                    yield return Press(dir);
-                    if (Sel() == was && i > 1) break;
+                    var s = line.Dequeue();
+                    foreach (var (to, by) in new[] { (s.FindSelectableOnUp(), GamepadButton.DpadUp), (s.FindSelectableOnDown(), GamepadButton.DpadDown), (s.FindSelectableOnLeft(), GamepadButton.DpadLeft), (s.FindSelectableOnRight(), GamepadButton.DpadRight) })
+                    {
+                        if (to == null || came.ContainsKey(to) || !to.IsActive() || !to.IsInteractable()) continue;
+                        came[to] = (s, by); line.Enqueue(to);
+                        if (to.name == name) { goal = to; break; }
+                    }
                 }
-            Check(Sel() == name, "the pad reaches " + name, Sel());
+                if (goal == null) break;
+                var way = new List<GamepadButton>();
+                for (var s = goal; came[s].at != null; s = came[s].at) way.Insert(0, came[s].by);
+                foreach (var by in way) { yield return Press(by); n++; }
+            }
+            Check(Sel() == name, "the pad reaches " + name, Sel() == name ? n + " presses" : "it stands on " + Sel());
         }
 
         IEnumerator Until(Func<bool> ok, float seconds)
@@ -211,7 +229,7 @@ namespace PSXRacing.EditorTools
                 if (root == null || root.name == "PhoneOverCanvas" || g.transform.root.name == "PhoneOver") continue;
                 bool skip = false;
                 for (var t = g.transform; t != null; t = t.parent) if (t.name == "Toast" || t.name == "PcCursor") skip = true;
-                if (skip) continue;
+                if (skip || g is Text fps && fps.text.Contains(" FPS ")) continue;   // (the frame counter's own figures)
                 var c = new Vector3[4];
                 g.rectTransform.GetWorldCorners(c);
                 l.Add(g.name + " " + c[0].x.ToString("0.0") + "," + c[0].y.ToString("0.0") + " " + (c[2].x - c[0].x).ToString("0.0") + "x" + (c[2].y - c[0].y).ToString("0.0") + (g is Text t2 ? " '" + t2.text.Replace('\n', ' ') + "'" : ""));
@@ -293,6 +311,8 @@ namespace PSXRacing.EditorTools
             // ---- 2. the computer: SIGN UP ----
             yield return Page("computer", ("pcView", "site"), ("pcPlace", "event:rookie"));
             yield return new WaitForSecondsRealtime(2.5f);   // (the move in to the screen)
+            for (int i = 0; i < 400 && Get<DeviceStage>("deviceStage") is DeviceStage desk0 && desk0 != null && desk0.Moving; i++) yield return null;
+            yield return Frames(4);
             var page = Shown();
             Check(Find("Btn_SIGNUP rookie") != null, "the event's page is on the screen");
             yield return PadTo("Btn_SIGNUP rookie");
