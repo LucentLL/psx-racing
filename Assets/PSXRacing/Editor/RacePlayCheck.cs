@@ -137,7 +137,7 @@ namespace PSXRacing.EditorTools
         {
             string a = current.arm;
             if (a == null) return;
-            // "...+J2", "...+J0" (last of all): AFTER A RESET: OTHER CARS PASS THROUGH YOU on or off in that race; J1: on, and a wait of
+            // "...+J2", "...+J0" (last of all): RESET: CARS PASS THROUGH YOU on or off in that race; J1: on, and a wait of
             // 2.5 s for a gap before it (as it was for a morning). "J2", "J0" or "J1" alone: nothing else is set
             int gap = a.EndsWith("J1") ? 1 : a.EndsWith("J2") ? 2 : a.EndsWith("J0") ? 0 : -1;
             if (gap >= 0)

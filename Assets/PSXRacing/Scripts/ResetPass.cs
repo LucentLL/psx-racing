@@ -16,7 +16,7 @@ namespace PSXRacing
     /// A car that still stands in him when the time is up stays out until the two are <see cref="ApartM"/> apart: contact given back
     /// inside an overlap throws both cars.
     ///
-    /// Only in a race, only the player's reset, and only with the row AFTER A RESET: OTHER CARS PASS THROUGH YOU on.
+    /// Only in a race, only the player's reset, and only with the row RESET: CARS PASS THROUGH YOU on.
     /// </summary>
     public class ResetPass : MonoBehaviour
     {
