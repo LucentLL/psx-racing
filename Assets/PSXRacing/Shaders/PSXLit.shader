@@ -1005,6 +1005,23 @@ Shader "PSX/Lit"
                 return tex2Dgrad(_RockTex, uv, dx, dy).rgb;
             }
             sampler2D _NightMask;
+            // (nightmask 12-25) THE LIT WINDOWS' MASK BETWEEN TWO OF ITS LEVELS. The mask is read point to point, so half way between two levels it
+            // changed at once: over a brick or stone tower ran a line, windows on one side, their gaps lit too on the other (tower 8 at 952 m in 4K,
+            // 440 m at 998 lines). The two levels are mixed over the middle half of the way; near a level it is the one read it was. PC picture only.
+            #if defined(PSX_FACADE) && defined(PSX_HD)
+            #define NIGHT_MASK_TEXELS float2(2048.0, 256.0)   // city_facade_atlas_night.png
+            float _PSXMaskHard;   // (for the pictures. 0: mixed; 1: the levels jump, as before)
+            float4 PSXNightMaskSoft(float2 u, float2 gx, float2 gy)
+            {
+                float2 tx = gx * NIGHT_MASK_TEXELS, ty = gy * NIGHT_MASK_TEXELS;
+                float l = max(0.5 * log2(max(max(dot(tx, tx), dot(ty, ty)), 1e-8)), 0.0);
+                float lo = floor(l), f = l - lo;
+                float k = _PSXMaskHard > 0.5 ? step(0.5, f) : smoothstep(0.25, 0.75, f);
+                float4 m = tex2Dlod(_NightMask, float4(u, 0.0, k < 1.0 ? lo : lo + 1.0));
+                [branch] if (k > 0.0 && k < 1.0) m = lerp(m, tex2Dlod(_NightMask, float4(u, 0.0, lo + 1.0)), k);
+                return m;
+            }
+            #endif
             // ==== NIGHT-LOOK PASS 5 (2026-10-28): globals only (PSXGlobals.Apply), never Properties ====
             sampler2D _PSXRoomTex;      // Resources/CityRooms.png: the rooms' surfaces as luminance (FacRoom)
             float _PSXRoomTexPx;        // its width (PSXGlobals.BindRooms): 256 Classic, 512 the Enhanced twin
@@ -3319,7 +3336,11 @@ Shader "PSX/Lit"
                 float aoCorner = 1.0 - FST_AO_CORNER * max(step(1.5, fstCA) * exp(-max(aM, 0.0) / FST_AO_CORNER_M),
                                                            step(1.5, fstCB) * exp(-max(eM, 0.0) / FST_AO_CORNER_M));
                 float facAO = lerp(1.0, aoFoot * aoCorner, fstOn);
+              #ifdef PSX_HD
+                #define PSX_NIGHT_MASK(u) PSXNightMaskSoft(u, fdx, fdy)
+              #else
                 #define PSX_NIGHT_MASK(u) tex2Dgrad(_NightMask, u, fdx, fdy)
+              #endif
             #else
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
                 // (bldgmtn 12-23) a mountain town's paint: eight colours of one clapboard in one draw, the colour in the corner (from 2 up;
