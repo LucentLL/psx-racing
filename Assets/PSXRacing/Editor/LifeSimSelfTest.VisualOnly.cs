@@ -33,10 +33,12 @@ namespace PSXRacing.EditorTools
             var randomWas = Random.state;
             var end = InjuryFx.EndDriveOverride;
             bool onWas = DamageModel.On, crashWas = CrashStopGap.On, view = DamageView.On, look = DamageLook.On, body = DamageLook.BodyOn, lamps = DamageLook.LampsOn;
+            string keyWas = LifeSimManager.SaveKey;   // (back at the end)
             try
             {
                 DamageModel.On = CrashStopGap.On = DamageView.On = DamageLook.On = DamageLook.BodyOn = DamageLook.LampsOn = true;
                 InjuryFx.EndDriveOverride = _ => { };
+                VoUse(null);
                 Guard(nameof(TestVisualCareer), TestVisualCareer);
                 Guard(nameof(TestVisualArcade), TestVisualArcade);
                 Guard(nameof(TestVisualDice), TestVisualDice);
@@ -50,10 +52,33 @@ namespace PSXRacing.EditorTools
                 InjuryFx.EndDriveOverride = end;
                 DamageModel.On = onWas; CrashStopGap.On = crashWas; DamageView.On = view; DamageLook.On = look; DamageLook.BodyOn = body; DamageLook.LampsOn = lamps;
                 Random.state = randomWas;
+                VoUse(null);                                   // (the scratch career goes...)
+                LifeSimManager.UseCareerSave();
+                VoField("saveKey").SetValue(null, keyWas);     // (...and the key is the one it was; what is under it loads when it is asked for, with the guard's own verdict)
             }
         }
 
         // ================= helpers =================
+        const string VoScratch = "selftest.visualonly";
+        static FieldInfo VoField(string name) => typeof(LifeSimManager).GetField(name, BindingFlags.NonPublic | BindingFlags.Static);
+
+        /// <summary>This career is the live one (null: none is loaded), on this group's own scratch key, emptied first. The tests below read and
+        /// write the save by hand, so they stop here if the manager is on any other key. They never go back to the player's in between.</summary>
+        static void VoUse(LifeState s)
+        {
+            LifeSimManager.UseScratchSave(VoScratch);
+            VoOnScratch();
+            VoField("state").SetValue(null, s);
+        }
+
+        /// <summary>The scratch career's key; no other is ever handed out.</summary>
+        static string VoOnScratch()
+        {
+            string k = LifeSimManager.SaveKey;
+            if (!k.EndsWith("." + VoScratch)) throw new System.InvalidOperationException("the VISUAL ONLY tests are not on their scratch career");
+            return k;
+        }
+
         /// <summary>One crash of every kind: nose twice (the second a wreck), corner, door, roof, belly, bump stop, drop, roll, water,
         /// and a rim on a curb.</summary>
         static void VoCrash(DamageLedger L, float at)
@@ -125,7 +150,7 @@ namespace PSXRacing.EditorTools
                 var car = DmgBench(spec, out var temp, out var resp);
                 try
                 {
-                    DmgUseState(s);
+                    VoUse(s);
                     foreach (var p in DamageBank.Files()) System.IO.File.Delete(p);
                     DmgCareerDrive(owned, spec);
                     temp.radiatorCond = 90f;
@@ -206,7 +231,7 @@ namespace PSXRacing.EditorTools
                     if (InjuryFx.Active != null) Object.DestroyImmediate(InjuryFx.Active.gameObject);
                     TuneDrop(car);
                     RaceHandoff.ClearAll();
-                    DmgUseState(null);
+                    VoUse(null);
                 }
             }
             Check(looks[0].Any && VoSameLook(looks[0], looks[1]), "both look the same, only the lamps are still lit behind their broken glass", VoSay(looks[0]) + " | " + VoSay(looks[1]));
@@ -315,7 +340,7 @@ namespace PSXRacing.EditorTools
             var car = DmgBench(spec, out var temp, out var resp);
             try
             {
-                DmgUseState(s);
+                VoUse(s);
                 foreach (var p in DamageBank.Files()) System.IO.File.Delete(p);
                 DmgCareerDrive(owned, spec);
                 CrashStopGap.Arm(car);
@@ -377,7 +402,7 @@ namespace PSXRacing.EditorTools
                 if (InjuryFx.Active != null) Object.DestroyImmediate(InjuryFx.Active.gameObject);
                 TuneDrop(car);
                 RaceHandoff.ClearAll();
-                DmgUseState(null);
+                VoUse(null);
             }
         }
 
@@ -394,7 +419,7 @@ namespace PSXRacing.EditorTools
             var car = DmgBench(spec, out var temp, out var resp);
             try
             {
-                DmgUseState(s);
+                VoUse(s);
                 foreach (var p in DamageBank.Files()) System.IO.File.Delete(p);
                 int day = s.day;
                 void Drive(bool vis, int zone, float dv, float at)
@@ -457,7 +482,7 @@ namespace PSXRacing.EditorTools
                 if (InjuryFx.Active != null) Object.DestroyImmediate(InjuryFx.Active.gameObject);
                 TuneDrop(car);
                 RaceHandoff.ClearAll();
-                DmgUseState(null);
+                VoUse(null);
             }
         }
 
@@ -478,7 +503,7 @@ namespace PSXRacing.EditorTools
             GameObject go = null;
             try
             {
-                DmgUseState(s);
+                VoUse(s);
                 foreach (var p in DamageBank.Files()) System.IO.File.Delete(p);
                 DmgCareerDrive(owned, spec);
                 CrashStopGap.Arm(car);
@@ -490,7 +515,7 @@ namespace PSXRacing.EditorTools
                 string rows = string.Join("\n", owned.faults.Select(f => JsonUtility.ToJson(f)));
                 var was = DamageLook.Read(owned.faults, null);
                 LifeSimManager.Save();
-                string saved = PlayerPrefs.GetString(LifeSimManager.SaveKey);
+                string saved = PlayerPrefs.GetString(VoOnScratch());
                 string vout = System.Environment.GetEnvironmentVariable("PSX_VO_OUT");
                 if (!string.IsNullOrEmpty(vout))
                 {
@@ -504,10 +529,10 @@ namespace PSXRacing.EditorTools
                       "saved and loaded: the choice, every row and the look are the same", saved.Length + " characters");
                 // a save from before the choice
                 Check(saved.Contains("\"damageVisualOnly\":true"), "the choice is in the save");
-                PlayerPrefs.SetString(LifeSimManager.SaveKey, saved.Replace("\"damageVisualOnly\":true,", "").Replace(",\"damageVisualOnly\":true", ""));
+                PlayerPrefs.SetString(VoOnScratch(), saved.Replace("\"damageVisualOnly\":true,", "").Replace(",\"damageVisualOnly\":true", ""));
                 var old = LifeSimManager.Reload();
                 Check(old != null && old.playerName == "VISUALSAVE" && !old.damageVisualOnly && old.cars.Count == re.cars.Count, "a save without it (every one so far) loads and reads FULL");
-                PlayerPrefs.SetString(LifeSimManager.SaveKey, saved);
+                PlayerPrefs.SetString(VoOnScratch(), saved);
                 s = LifeSimManager.Reload();
                 owned = s.FindCar(owned.id);
 
@@ -550,7 +575,7 @@ namespace PSXRacing.EditorTools
                 if (InjuryFx.Active != null) Object.DestroyImmediate(InjuryFx.Active.gameObject);
                 TuneDrop(car);
                 RaceHandoff.ClearAll();
-                DmgUseState(null);
+                VoUse(null);
             }
         }
 
@@ -565,16 +590,16 @@ namespace PSXRacing.EditorTools
             GameObject go = null;
             try
             {
-                DmgUseState(s);
+                VoUse(s);
                 var host = new SettingsHost { debugInfo = () => false, toggleDebugInfo = () => { }, openBench = () => { } };
                 foreach (var h in new[] { null, host })
                 {
                     var rows = SettingsCatalog.Items(h).Where(o => o.name == "DAMAGE").ToList();
                     Check(rows.Count == 1 && rows[0].tab == SettingsTab.Gameplay && rows[0].value() == "FULL" && rows[0].blurb == VisualOnly.Blurb, h == null ? "the front end has the row, on FULL" : "a drive's menu has it too");
                     rows[0].apply();
-                    Check(s.damageVisualOnly && rows[0].value() == "VISUAL ONLY" && PlayerPrefs.GetString(LifeSimManager.SaveKey).Contains("\"damageVisualOnly\":true"), "a press sets VISUAL ONLY, saved at once");
+                    Check(s.damageVisualOnly && rows[0].value() == "VISUAL ONLY" && PlayerPrefs.GetString(VoOnScratch()).Contains("\"damageVisualOnly\":true"), "a press sets VISUAL ONLY, saved at once");
                     rows[0].apply();
-                    Check(!s.damageVisualOnly && rows[0].value() == "FULL" && PlayerPrefs.GetString(LifeSimManager.SaveKey).Contains("\"damageVisualOnly\":false"), "another sets FULL again");
+                    Check(!s.damageVisualOnly && rows[0].value() == "FULL" && PlayerPrefs.GetString(VoOnScratch()).Contains("\"damageVisualOnly\":false"), "another sets FULL again");
                 }
                 Check(!VisualOnly.Blurb.Contains("\n") && VisualOnly.Blurb.Length <= 118, "its help is one short text", VisualOnly.Blurb.Length + " characters");
                 // no row jumps to a second page and no word is cut, on every screen
@@ -601,7 +626,7 @@ namespace PSXRacing.EditorTools
                 Edition.Simulate(EditionKind.City);
                 Check(!SettingsCatalog.Items(null).Any(o => o.name == "DAMAGE"), "the CITY edition has no career and no such row");
                 Edition.Simulate(ed);
-                DmgUseState(null);
+                VoUse(null);
                 Check(!VisualOnly.Offered && !SettingsCatalog.Items(null).Any(o => o.name == "DAMAGE"), "and none before a career is loaded");
             }
             finally
@@ -614,7 +639,7 @@ namespace PSXRacing.EditorTools
                 ArcadeMode.Simulate(false);
                 Edition.Simulate(ed);
                 RaceHandoff.ClearAll();
-                DmgUseState(null);
+                VoUse(null);
             }
         }
     }
