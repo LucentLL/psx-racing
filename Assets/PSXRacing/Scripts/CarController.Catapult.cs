@@ -74,7 +74,7 @@ namespace PSXRacing
                 if (rb == null) GhostContactFilter.Thing(ghostBox, box, false);
                 else
                 {
-                    v2 = rb.linearVelocity;
+                    v2 = rb.linearVelocity; GhostContactFilter.Shove(box, v); GhostContactFilter.Shove(ghostBox, v2);
                     if (v2.sqrMagnitude > v.sqrMagnitude && GhostContactFilter.Knows(box)) continue;   // the faster of two racers does it
                 }
                 PoseOf(box, rb, out Vector3 c2, out Quaternion q2, out Vector3 half2);
