@@ -30,7 +30,7 @@ namespace PSXRacing.EditorTools
                 {
                     ids.Add(p.id);
                     phones.Add(p.phone);
-                    if (!p.offMap && (p.at.x < 0.05f || p.at.x > 0.95f || p.at.y < 0.34f || p.at.y > 0.66f)) spotsOk = false;
+                    if (!p.offMap && p.kind != PlaceKind.Strip && (p.at.x < 0.05f || p.at.x > 0.95f || p.at.y < 0.34f || p.at.y > 0.66f)) spotsOk = false;
                     if (string.IsNullOrEmpty(p.name) || string.IsNullOrEmpty(p.site) || string.IsNullOrEmpty(p.phone) ||
                         !p.phone.StartsWith("555-01")) namesOk = false;
                 }
@@ -50,10 +50,14 @@ namespace PSXRacing.EditorTools
                         if (gap < worst) { worst = gap; worstPair = Places.All[i].id + " / " + Places.All[j].id; }
                     }
                 Check(worst >= 0.06f, "no two markers touch (spots 6% of the map apart or more)", worst.ToString("0.000") + ", " + worstPair);
+                // The drag strip stands where it is, north of the band a wide phone shows: there its mark is held at the edge, and it must not come to lie on another one on the way.
+                var strip = System.Array.Find(Places.All, p => p.kind == PlaceKind.Strip); string onIt = "";
+                if (strip != null) foreach (var p in Places.All) if (p != strip && !p.offMap && Mathf.Abs(p.at.x - strip.at.x) < 0.06f && p.at.y > 0.60f) onIt += " " + p.id;
+                Check(strip != null && strip.at.x > 0.05f && strip.at.x < 0.95f && onIt == "", "the drag strip's mark touches no other, wherever a wide map holds it", onIt);
                 int offMap = System.Array.FindAll(Places.All, p => p.offMap).Length, mags = RaceFootage.Up ? 2 : 0;   // LAB "footage"
                 Check(offMap == 2, "two addresses have no marker: the magazines (RaceFootage)", offMap);
-                Check(Places.All.Length == 9 + Clubs.All.Length + Events.All.Length + 1 + Relations.HiddenIds.Length + 2,
-                      "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, the insurer, every club, every event, one test place, the two hidden shops (round RELATIONS) and the two magazines",
+                Check(Places.All.Length == 10 + Clubs.All.Length + Events.All.Length + 1 + Relations.HiddenIds.Length + 2,
+                      "the paper, the dealer, the yard, the mechanic, the paint shop, the events board, the tow truck, the taxi, the insurer, the drag strip, every club, every event, one test place, the two hidden shops (round RELATIONS) and the two magazines",
                       Places.All.Length);
 
                 // ---- day one: what is public ----
