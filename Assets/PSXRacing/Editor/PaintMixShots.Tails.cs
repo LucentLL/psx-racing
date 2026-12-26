@@ -170,41 +170,51 @@ namespace PSXRacing.EditorTools
                 col[i] = tail ? new Vector4(0.3f, 0.003f, 0.001f, 1f) : new Vector4(0.8f, 0.5f, 0.2f, 0f);
                 if (tail) { Vector3 r = t.right * 0.66f; wide[i] = new Vector4(r.x, r.y, r.z, 0.8f); }
             }
-            const int W = 2560, H = 1440, Layers = 24;
+            const int W = 3840, H = 2160, Layers = 12;
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGBHalf); rt.Create();
             Vector3 eye = t.TransformPoint(new Vector3(0f, 1.5f, 1.2f));
             var view = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) * Matrix4x4.TRS(eye, Quaternion.LookRotation(t.TransformDirection(new Vector3(0f, -1f, 0.35f))), Vector3.one).inverse;
             var proj = Matrix4x4.Perspective(70f, W / (float)H, 0.02f, 100f);
-            double Time(Material m, int layers)
+            // 0: the shader without the code, 1: with it and the row OFF (no lens places sent), 2: with it and the row ON
+            var none = new Vector4[StreetLights.MaxLamps]; string[] called = { "without the code", "row OFF", "row ON" };
+            double Time(int v, int layers)
             {
                 var cmd = new CommandBuffer();
                 cmd.SetRenderTarget(rt); cmd.ClearRenderTarget(true, true, Color.clear);
                 cmd.SetViewProjectionMatrices(view, proj);
                 cmd.SetGlobalVector("_WorldSpaceCameraPos", eye);
                 cmd.SetGlobalFloat("_PSXLampCount", pos.Length); cmd.SetGlobalFloat("_PSXLampPoints", 4f);
-                cmd.SetGlobalVectorArray("_PSXLampPos", pos); cmd.SetGlobalVectorArray("_PSXLampColor", col); cmd.SetGlobalVectorArray("_PSXLampWide", wide);
-                for (int i = 0; i < layers; i++) cmd.DrawRenderer(rend, m, 0, 0);
+                cmd.SetGlobalVectorArray("_PSXLampPos", pos); cmd.SetGlobalVectorArray("_PSXLampColor", col); cmd.SetGlobalVectorArray("_PSXLampWide", v == 2 ? wide : none);
+                for (int i = 0; i < layers; i++) cmd.DrawRenderer(rend, mats[Mathf.Min(v, 1)], 0, 0);
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 Graphics.ExecuteCommandBuffer(cmd);
                 AsyncGPUReadback.Request(rt, 0, 0, 1, 0, 1, 0, 1).WaitForCompletion();
                 double ms = clock.Elapsed.TotalMilliseconds; cmd.Release(); return ms;
             }
             foreach (var m in mats) for (int p = 0; p < m.passCount; p++) ShaderUtil.CompilePass(m, p, true);
-            for (int i = 0; i < 3; i++) { Time(mats[0], 2); Time(mats[1], 2); }
-            int rounds = SystemInfo.graphicsDeviceName.Contains("Basic Render") ? 5 : 60;
-            var ms = new[] { new List<double>(), new List<double>() };
-            for (int i = 0; i < rounds; i++) for (int k = 0; k < 2; k++) { int kk = (i + k) % 2; ms[kk].Add((Time(mats[kk], Layers) - Time(mats[kk], 0)) / Layers); }
-            // how much of the picture is paint, and that the two do differ in it (the code really ran)
-            Texture2D Shot(Material m) { Time(m, 1); var keep = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGBAFloat, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); RenderTexture.active = keep; return tex; }
-            var a = Shot(mats[0]); var b = Shot(mats[1]); int paint = 0, diff = 0;
-            var pa = a.GetPixels(); var pb = b.GetPixels();
-            for (int i = 0; i < pa.Length; i++) { if (pa[i].a > 0f || pa[i].maxColorComponent > 0f) paint++; if (Mathf.Abs(pa[i].r - pb[i].r) > 0.01f) diff++; }
-            double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; }
-            double Q(List<double> l, double q) => l[(int)(q * (l.Count - 1))];
-            double one = Mid(ms[0]), two = Mid(ms[1]);
-            Line($"tailcost on {SystemInfo.graphicsDeviceName}: {W}x{H}, car paint on {100f * paint / pa.Length:0} % of it, {rounds} rounds of {Layers} layers: without {one:0.0000} ms a layer (quarter to three quarters {Q(ms[0], 0.25):0.0000} to {Q(ms[0], 0.75):0.0000}), " +
-                 $"with {two:0.0000} ({Q(ms[1], 0.25):0.0000} to {Q(ms[1], 0.75):0.0000}): {(two - one) * 1000:0.0} millionths of a second more; {diff} pixels differ");
-            foreach (var o in new Object[] { a, b, rt, mats[0], mats[1] }) Object.DestroyImmediate(o);
+            for (int i = 0; i < 4; i++) for (int v = 0; v < 3; v++) Time(v, Layers);
+            // how much of the picture is paint, and that the row does change it (the code really ran) while the shaders with the row OFF do not
+            Color[] Shot(int v) { Time(v, 1); var keep = RenderTexture.active; RenderTexture.active = rt; var tex = new Texture2D(W, H, TextureFormat.RGBAFloat, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); RenderTexture.active = keep; var px = tex.GetPixels(); Object.DestroyImmediate(tex); return px; }
+            int Differ(Color[] x, Color[] y) { int d = 0; for (int i = 0; i < x.Length; i++) if (Mathf.Abs(x[i].r - y[i].r) > 0.01f) d++; return d; }
+            var a = Shot(0); var b = Shot(1); int paint = a.Count(c => c.a > 0f || c.maxColorComponent > 0f), offDiff = Differ(a, b); a = Shot(2); int onDiff = Differ(a, b);
+            Line($"tailcost on {SystemInfo.graphicsDeviceName}: {W}x{H}, car paint on {100f * paint / a.Length:0} % of it, 16 street lamps and 4 tail lamps in the table; pixels changed: row OFF against no code {offDiff}, row ON {onDiff}");
+            int rounds = SystemInfo.graphicsDeviceName.Contains("Basic Render") ? 3 : 80;
+            for (int turn = 1; turn <= 2; turn++)
+            {
+                var ms = new[] { new List<double>(), new List<double>(), new List<double>() };
+                var more = new[] { new List<double>(), new List<double>() };   // round by round: OFF - none, ON - OFF
+                for (int i = 0; i < rounds; i++)
+                {
+                    var one = new double[3];
+                    for (int k = 0; k < 3; k++) { int v = (i + k) % 3; one[v] = (Time(v, Layers) - Time(v, 0)) / Layers; }
+                    for (int v = 0; v < 3; v++) ms[v].Add(one[v]);
+                    more[0].Add(one[1] - one[0]); more[1].Add(one[2] - one[1]);
+                }
+                string Say(List<double> l) { l.Sort(); return $"{l[l.Count / 2]:0.0000} ({l[l.Count / 4]:0.0000} to {l[l.Count * 3 / 4]:0.0000})"; }
+                Line($"tailcost turn {turn}, ms a whole picture, middle of {rounds} rounds (quarter to three quarters): " + string.Join(", ", Enumerable.Range(0, 3).Select(v => called[v] + " " + Say(ms[v]))) +
+                     $"; round by round: the code with the row OFF {Say(more[0])} more, the row ON {Say(more[1])} more");
+            }
+            foreach (var o in new Object[] { rt, mats[0], mats[1] }) Object.DestroyImmediate(o);
         }
     }
 }
