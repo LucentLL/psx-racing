@@ -9,7 +9,7 @@ namespace PSXRacing.City
     //  room for one island beside another nowhere (the owner, 12-26: "many of these NEW roads look nothing like the aerial images").
     //  THE RULE    where the island plan speaks, nothing is measured here any more. The land between the two carriageways is asphalt, and every
     //              island stands on it as ONE closed solid on the outline the plan gives: any number of them, each of its own kind.
-    //  THE PLAN    <project>/CityPlan/charlotte_islandplan.bytes ("IPLN" v2, tools/city/island_plan.py: the county survey's outlines of planted
+    //  THE PLAN    <project>/CityPlan/charlotte_islandplan.bytes ("IPLN" v3 = "photo shift: applied", tools/city/island_plan.py: the county survey's outlines of planted
     //              ground, and concrete islands read from photos). Baking only, like the patch plan: never committed, never in the player.
     //              An island comes cut along a fixed 32 m grid, so every piece belongs to one tile and is laid once.
     //  PSX_CITY_ISLANDPLAN=1 (OFF: the tiles as before), with PSX_CITY_MEDIANSOLID=1.
@@ -29,12 +29,13 @@ namespace PSXRacing.City
         static bool IpReady()
         {
             if (!IslandPlanOn || !MedianSolidOn) return false; if (ipTried) return ipAll != null; ipTried = true; var bytes = CityPlanBytes(IpFile); if (bytes == null) { Debug.LogWarning("[Islands] CityPlan/" + IpFile + " missing: the medians' own rule everywhere"); return false; }
+            if (bytes.Length > 8 && System.BitConverter.ToInt32(bytes, 4) < 3) throw new System.InvalidOperationException("[Islands] " + IpFile + ": photo shift: not applied. Its places from photos lie 2.3 ft west and 4.1 ft north of the survey: write it again with tools/city/island_plan.py");
             try
             {
                 using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(bytes)))
                 {
-                    if (new string(r.ReadChars(4)) != "IPLN") throw new System.Exception("not IPLN"); int ver = r.ReadInt32(); if (ver < 1 || ver > 2) throw new System.Exception("IPLN v" + ver); int nz = r.ReadInt32(), np = r.ReadInt32(), ns = r.ReadInt32(); var l = new List<IpPiece>(np); Vector2 V2() => new Vector2(r.ReadSingle(), r.ReadSingle());
-                    for (int i = 0; i < nz; i++) { var c = V2(); float zr = r.ReadSingle(); IpZone(c, zr, ver > 1 ? V2() : Vector2.zero); }
+                    if (new string(r.ReadChars(4)) != "IPLN") throw new System.Exception("not IPLN"); int ver = r.ReadInt32(); if (ver != 3) throw new System.Exception("IPLN v" + ver); int nz = r.ReadInt32(), np = r.ReadInt32(), ns = r.ReadInt32(); var l = new List<IpPiece>(np); Vector2 V2() => new Vector2(r.ReadSingle(), r.ReadSingle());
+                    for (int i = 0; i < nz; i++) { var c = V2(); float zr = r.ReadSingle(); IpZone(c, zr, V2()); }
                     for (int i = 0; i < np; i++)
                     {
                         var p = new IpPiece { id = r.ReadInt32(), tx = r.ReadInt16(), tz = r.ReadInt16(), kind = r.ReadByte(), src = r.ReadByte(), flat = r.ReadByte() != 0 }; int n = r.ReadUInt16(); p.v = new IpV[n]; p.lo = Vector2.one * 1e9f; p.hi = -p.lo;
