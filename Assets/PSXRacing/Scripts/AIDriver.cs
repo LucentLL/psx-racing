@@ -886,7 +886,7 @@ namespace PSXRacing
         /// </summary>
         const float SlowShiftS = 0.35f, ShyPass = 0.8f, BoldPass = 1.05f;
         float SkillShare => Mathf.InverseLerp(0.8f, 1.05f, skill);
-        float PassNerve => FlatOut ? Mathf.Lerp(ShyPass, BoldPass, SkillShare) : 1f;
+        float PassNerve => FlatOut && !PassWide ? Mathf.Lerp(ShyPass, BoldPass, SkillShare) : 1f;
         int leverGear; float leverT;
         float Lever(float dt)
         {
@@ -1028,7 +1028,7 @@ namespace PSXRacing
                 Vector3 r = Vector3.Cross(Vector3.up, path.GetTangent(oi)).normalized;
                 float lat = Vector3.Dot(rb.position - path.GetPoint(oi), r);
                 float half = i < ts.ObstacleHalfW.Count ? ts.ObstacleHalfW[i] : 1f;
-                float room = Mathf.Abs(lat - myLat) - half - myHalf;
+                float room = i < ts.ObstacleDir.Count && ts.ObstacleDir[i] < 0 ? Mathf.Abs(lat - myLat) - half - myHalf : RoomWhenThere(lat, half, myLat, myHalf, ahead, theirs);
                 if (room >= PassRoomEasyM) continue;
                 float margin = PassNerve * Mathf.Lerp(CapTight, CapWide, Mathf.InverseLerp(PassRoomTightM, PassRoomEasyM, room));
                 cap = Mathf.Min(cap, StreetRace ? StreetCap(theirs, margin, ahead, i < ts.ObstacleDir.Count && ts.ObstacleDir[i] < 0) : theirs + margin);
@@ -2912,6 +2912,7 @@ namespace PSXRacing
                         float aim = pick;
                         if (pick < bo.lat && myLat < pick) aim = Mathf.Max(myLat, pick - PassHoldOutM);
                         else if (pick > bo.lat && myLat > pick) aim = Mathf.Min(myLat, pick + PassHoldOutM, vergeEdge);
+                        if (wide) aim = Mathf.Clamp(aim, Mathf.Min(pick, WideEdgeM - tarmacEdge), Mathf.Max(pick, tarmacEdge - WideEdgeM));
                         wanted = aim - lineOffset;
                         slew = TrafficSlew;
                         float lateralLeft = Mathf.Max(0f, bo.half + myHalf + air - Mathf.Abs(bo.lat - myLat));

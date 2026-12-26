@@ -780,20 +780,22 @@ namespace PSXRacing
         public static int TailsLetGo;
         /// <summary>The rivals with the row on; the stand-in for the owner always: he goes by traffic like that.</summary>
         bool PassWide => AsHim || (WidePassOn && !OldRules);
-        const float WideAirM = 1.7f, WideFullM = 1.2f;
+        const float WideAirM = 1.7f, WideFullM = 1.2f, WideEdgeM = 0.6f;
 
         /// <summary>The line beside the car it passes, further out on the same side: on the tarmac, this side of the centre line of a
         /// two-way road (over it the pass window's own line stays), short of the oncoming guard, half way to the next car over.</summary>
         float WiderLine(float pick, float itsLat, float itsHalf, int block, float passEnd, float leftLimit, float tarmacEdge, bool twoWayHere, float myHalf)
         {
             float side = pick < itsLat ? -1f : 1f, touch = itsLat + side * (itsHalf + myHalf), want = touch + side * WideAirM;
+            // (12-25, the second race with it: at the tarmac's very edge the Skyline ran along the barrier, climbed it and lay on its side)
+            float edge = tarmacEdge - WideEdgeM;
             if (side < 0f)
             {
-                float lim = Mathf.Max(-tarmacEdge, leftLimit + lineOffset);
+                float lim = Mathf.Max(-edge, leftLimit + lineOffset);
                 if (twoWayHere) lim = Mathf.Max(lim, OverLineM + myHalf);
                 want = Mathf.Max(want, lim);
             }
-            else want = Mathf.Min(want, tarmacEdge);
+            else want = Mathf.Min(want, edge);
             for (int i = 0; i < obs.Count; i++)
             {
                 if (i == block) continue;
@@ -829,6 +831,17 @@ namespace PSXRacing
             if (Time.time > hookUntil || gap > hookGap + 2f || across <= 0f) return false;
             lift = 1f; brake = Mathf.Max(brake, 0.3f);
             return true;
+        }
+
+        /// <summary>The same for the traffic cap: the room to a car up the road where this one will be when it gets there, not where
+        /// it is now (it was held back for a car it had long begun to move out for).</summary>
+        float RoomWhenThere(float lat, float half, float myLat, float myHalf, float ahead, float theirs)
+        {
+            float now = Mathf.Abs(lat - myLat) - half - myHalf;
+            if (!PassWide || !StreetRace || ahead < 6f || float.IsNaN(DebugAimLine)) return now;
+            float t = Mathf.Clamp((ahead - 4.5f) / Mathf.Max(car.forwardSpeed - theirs, 1f), 0f, 10f);
+            float at = Mathf.MoveTowards(myLat, DebugAimLine, LateralRateMps * 0.8f * t);
+            return Mathf.Max(now, Mathf.Abs(lat - at) - half - myHalf);
         }
 
         /// <summary>With a lane's room between them a good driver goes by half as fast again, a weak one hardly faster.</summary>
