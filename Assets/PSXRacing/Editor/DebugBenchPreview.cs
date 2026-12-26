@@ -713,6 +713,40 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>The drag strip's time slip (DragSlip), with the longest car names there are, a red light and a run that never finished.</summary>
+        internal static void ShootSlip(string outDir, string label, bool visit, (string name, int w, int h)[] sizes)
+        {
+            string a = "", b = "";
+            foreach (var c in CarCatalog.All) if (c != null && c.name != null && c.name.Length > a.Length) { b = a; a = c.name; }
+            foreach (var size in sizes)
+            {
+                var cam = NewStage(size.w, size.h, out var rt);
+                MenuKit.ScreenSizeOverride = new Vector2(size.w, size.h);
+                var host = new GameObject("DragSlipHost");
+                var page = host.AddComponent<DragSlip>();
+                page.again = page.toLine = page.toPits = () => { };
+                page.leave = visit ? (System.Action)(() => { }) : null;
+                var s = new DragSlip.Sheet { mine = 1, won = visit };
+                s.car[0] = a.ToUpperInvariant(); s.car[1] = (b.Length > 0 ? b : a).ToUpperInvariant();
+                s.row[0] = new[] { visit ? "-0.312 RED" : "0.512", "2.104", "5.920", "9.187", "78.45", "12.310", "14.862", "93.27" };
+                s.row[1] = visit ? new[] { "0.487", "2.204", "6.120", "9.387", "76.45", "12.510", "15.162", "91.27" } : new[] { "1.204", "3.310", "8.914", "14.020", "61.12", "-", "-", "-" };
+                s.Verdict = visit ? "15.162 AT 91.3 MPH\nYOU WIN - RED LIGHT IN THE OTHER LANE" : "YOU LOSE - CROSSED THE CENTER LINE";
+                page.Open(s);
+                Repoint(cam, size.w, size.h);
+                string where = label + "/" + size.name;
+                var off = new List<string>();
+                foreach (var x in host.GetComponentsInChildren<Selectable>(false)) if (!Inside((RectTransform)x.transform)) off.Add(x.name);
+                foreach (var t in host.GetComponentsInChildren<Text>(false)) if (!string.IsNullOrEmpty(t.text) && !InsideY((RectTransform)t.transform)) off.Add("\"" + t.text + "\"");
+                if (off.Count > 0) Debug.LogError("[BenchPreview] " + where + " OFF THE CANVAS - " + string.Join(", ", off));
+                int n = 0; foreach (var x in host.GetComponentsInChildren<Button>(false)) n++;
+                if (n != 4) Debug.LogError("[BenchPreview] " + where + " " + n + " buttons on the slip, not 4");
+                CheckReach(host.transform, where);
+                CheckOverflow(host.transform, where);
+                LifeHomePreview.ReportClippedText(cam, where, size.w, size.h);
+                Snap(cam, rt, size.w, size.h, Path.Combine(outDir, label + "_" + size.name + ".png"));
+            }
+        }
+
         static bool Inside(RectTransform r)
         {
             var corners = new Vector3[4];

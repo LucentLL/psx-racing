@@ -150,6 +150,13 @@
         /// gate (City.CityRaceStarts) starts it. -1 = the scene's own spawn.
         /// </summary>
         public static int RoamAtVenue = -1;
+        /// <summary>THE DRAG STRIP (DragVisit): this free-roam drive begins there, 1 in the waiting line, 2 in a lane at the tree;
+        /// 0 = no visit. DragRoute: it begins as any other and the round map leads there.</summary>
+        public static int DragSeat;
+        public static bool DragRoute;
+        /// <summary>The best quarter mile of the visit, seconds and in words.</summary>
+        public static float DragBestEt;
+        public static string DragBest = "";
 
         /// <summary>This run is a paid delivery, not a race: the player picked
         /// an order up at the shop and the finish line is the customer's door.
@@ -584,6 +591,7 @@
         {
             FromLifeSim = false;
             RoamAtVenue = -1;
+            DragSeat = 0; DragRoute = false; DragBestEt = 0f; DragBest = "";
             CarId = null;
             CarSpecId = null;
             CarPaintSkin = null;

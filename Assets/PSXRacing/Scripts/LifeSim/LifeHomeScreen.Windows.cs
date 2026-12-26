@@ -1137,6 +1137,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Club: return "Club";
                 case PlaceKind.Event: return "Event";
                 case PlaceKind.EventBoard: return "Events";
+                case PlaceKind.Strip: return "Strip";
                 case PlaceKind.Tow: return "Tow";
                 case PlaceKind.Taxi: return "Taxi";
                 case PlaceKind.Insurer: return "Policy";

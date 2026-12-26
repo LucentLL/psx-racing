@@ -13,6 +13,8 @@ namespace PSXRacing
     ///           with and without the dull rubber
     ///   pop     drives down the way in, the track and the return road, keeps what the driver's eye saw, stands at the same places again and compares:
     ///           whatever is only there the second time came in late
+    ///   plate   the back of his car at eleven places, once for every way of keeping the license plate off its panel (PlateLamps.SetPull, where
+    ///           the code under test has it: PSX_PLATE_TELL=1 writes how far off it is)
     ///   wheels  no card needed: every parked car and every car of the line has four wheels, and they stand on the ground
     /// </summary>
     public partial class PerfTour
@@ -53,6 +55,20 @@ namespace PSXRacing
             DragSay("SET pit places dressed: " + DragStrip.PitPlaces + " of " + stalls.Count);
             for (int k = 1; k <= 4; k++) yield return DragRace(world, off, true, true, k, rig);
             ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
+        }
+
+        IEnumerator DragPlate(CityWorld world, OffscreenView off)
+        {
+            var pull = typeof(PerfTour).Assembly.GetType("PSXRacing.PlateLamps")?.GetMethod("SetPull", BindingFlags.Public | BindingFlags.Static); if (pull == null) { DragSay("PLATE this code has no such switch"); yield break; }
+            var was = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Chase); int n = 0;
+            foreach (var (name, s, t, yaw, night) in new[] { ("pits", 150f, -158f, 150f, false), ("aisle", 96f, -147f, 0f, false), ("drive", -500f, DragStrip.DriveMid(-500f) + 1.8f, 3.8f, false), ("boulevard", -586.5f, -84f, -84f, false), ("line", -53.25f, -97f, 90f, false),
+                ("box", -28f, -4.68f, 0f, false), ("track", 60f, -4.68f, 0f, false), ("half", 200f, -4.68f, 0f, false), ("finish", 385f, -4.68f, 0f, false), ("night_line", -53.25f, -97f, 90f, true), ("night_track", 60f, -4.68f, 0f, true) })
+            {
+                DebugWorldOps.SetHour(night ? 6 : 2); yield return DragStand(world, s, t, yaw, 2f); yield return DragCalm(1f);
+                for (int v = 0; v < 4; v++) { pull.Invoke(null, new object[] { v }); yield return DragCalm(2.4f); DragShot(off, "plate_" + name + "_" + v); n++; }
+                DragSay("PLATE " + name + " taken at " + System.DateTime.Now.ToString("HH:mm:ss")); pull.Invoke(null, new object[] { 0 });
+            }
+            ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2); DragSay("PLATE " + n + " pictures");
         }
 
         /// <summary>One parked car close by, with the wheels as they were (their clear coat mirrors the ground) and as they are.</summary>

@@ -1041,13 +1041,13 @@ namespace PSXRacing
             {
                 id = "dragstrip", group = LabGroup.World, name = "DRAG STRIP IN CONCORD", when = LabWhen.NextLoad, pcOnly = true, option = true,
                 def = () => false,
-                look = "Charlotte, northeast: a quarter-mile strip off the boulevard, with its pits, stands and return road. Changes with the next load of the city.",
+                look = "Charlotte, northeast: a quarter-mile strip off the boulevard, with its pits, stands, line and tree, and its entry in the track lists and on the city map. Changes with the next load of the city.",
                 env = new[] { "PSX_DRAGSTRIP" }, members = new[] { "DragStrip.On" },
             });
             Register(new LabRow
             {
                 id = "dragtree", group = LabGroup.World, name = "DRAG STRIP: THE TREE AND A RUN", when = LabWhen.NextLoad, pcOnly = true, option = true,
-                def = () => false, requires = "DragStrip.On",
+                def = () => true, requires = "DragStrip.On",
                 look = "With the drag strip on: drive into a lane, warm the tires, roll into the beams, hold the brake; the tree comes down and the car in the other lane goes. Time slip at the booth.",
                 env = new[] { "PSX_DRAGTREE" }, members = new[] { "DragRun.On" },
             });
@@ -1061,7 +1061,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "dragline", group = LabGroup.World, name = "DRAG STRIP: THE LINE", when = LabWhen.NextLoad, pcOnly = true, option = true,
-                def = () => false, requires = "DragRun.On",
+                def = () => true, requires = "DragRun.On",
                 look = "With the tree on: four pairs of cars go round, up the line, down the track, home by the return road. Line up behind them (never more than three pairs), or skip the line with one press.",
                 env = new[] { "PSX_DRAGLINE" }, members = new[] { "DragLine.On" },
             });

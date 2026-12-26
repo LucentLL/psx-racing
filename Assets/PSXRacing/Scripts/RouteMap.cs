@@ -141,6 +141,7 @@ namespace PSXRacing
         public static string KindOf(TrackCatalog.TrackDef def)
         {
             if (def.IsDeckRun) return "DECK RUN";
+            if (def.strip) return "DRAG STRIP";
             if (def.drag) return "DRAG";
             if (def.IsSprintVariant) return "SPRINT";
             if (def.loop) return "CIRCUIT RACE";

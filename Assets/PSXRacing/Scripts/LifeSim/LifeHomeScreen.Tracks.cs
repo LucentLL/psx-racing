@@ -53,6 +53,7 @@ namespace PSXRacing.LifeSim
         static List<int> TrkOfKind(int kind)
         {
             var list = new List<int>();
+            if (DragVisit.InMenu && TrkKindOf(TrackCatalog.Strip) == kind) list.Add(TrackCatalog.StripIndex);   // (first of its kind: LifeHomeScreen.DragPage.cs)
             for (int i = 0; i < TrackCatalog.Count; i++) if (TrkListed(i) && TrkKindOf(TrackCatalog.At(i)) == kind) list.Add(i);
             return list;
         }
@@ -94,6 +95,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Point the list at a course: its row, its way and its kind.</summary>
         void TrkSeek(int venue)
         {
+            if (venue == TrackCatalog.StripIndex && DragVisit.InMenu) { trkAt = venue; trkWay = 0; trkTab = TrkKindOf(TrackCatalog.Strip); return; }
             if (!TrackCatalog.Offered(venue)) venue = TrackCatalog.FirstOffered();
             trkAt = venue;
             trkWay = 0;
@@ -126,7 +128,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Its windows, those that were closed opened again; the one named in front.</summary>
         void TrkOpen(string front)
         {
-            if (trkAt < 0) TrkSeek(S.trackIndex);
+            if (trkAt < 0 || trkAt == TrackCatalog.StripIndex && !DragVisit.InMenu) TrkSeek(S.trackIndex);
             foreach (string key in TrkPanes)
                 if (pcWins.Find(k => k.key == key) == null)
                     pcWins.Add(new PcWin { key = key, group = "trk", icon = "tracks16", title = "Track Files", born = ++pcBorn });
@@ -184,7 +186,7 @@ namespace PSXRacing.LifeSim
 
         void BuildTrackPane(PcWin k)
         {
-            if (trkAt < 0) TrkSeek(S.trackIndex);
+            if (trkAt < 0 || trkAt == TrackCatalog.StripIndex && !DragVisit.InMenu) TrkSeek(S.trackIndex);
             int venue = TrkVenue;
             var t = TrackCatalog.At(venue);
             const float Bar = 28f;
@@ -259,7 +261,7 @@ namespace PSXRacing.LifeSim
             PcBevel(box, false);
         }
 
-        static string TrkLength(TrackCatalog.TrackDef t) => SpeedUnits.Distance(t.stage || t.IsCityRace || t.IsDragEvent ? t.RaceMeters : t.LengthM);
+        static string TrkLength(TrackCatalog.TrackDef t) => t.strip ? t.dragLabel : SpeedUnits.Distance(t.stage || t.IsCityRace || t.IsDragEvent ? t.RaceMeters : t.LengthM);
 
         /// <summary>The road's name as a row prints it: a deck's without the run it happens to be listed by.</summary>
         static string TrkRowName(TrackCatalog.TrackDef t)
@@ -349,7 +351,8 @@ namespace PSXRacing.LifeSim
             var list = new List<KeyValuePair<string, string>>();
             void Add(string k, string v) => list.Add(new KeyValuePair<string, string>(k, v));
             Add("KIND", RouteGeo.KindOf(t));
-            Add("LENGTH", SpeedUnits.Distance(t.stage || t.IsCityRace || t.IsDragEvent ? t.RaceMeters : t.LengthM));
+            Add("LENGTH", TrkLength(t));
+            if (t.strip) Add("LANES", "FOUR LANES");
             if (t.loop && !t.IsDeckRun) Add("LAPS", t.laps + (t.laps == 1 ? " LAP" : " LAPS"));
             float climb = TrkClimbM(t);
             if (climb >= 8f) Add("CLIMB", SpeedUnits.Mph ? Mathf.RoundToInt(climb * 3.28084f / 10f) * 10 + " FT UP" : Mathf.RoundToInt(climb) + " M UP");
@@ -459,6 +462,7 @@ namespace PSXRacing.LifeSim
 
         void TrkSlip(int venue, TrackCatalog.TrackDef t, float x, float y, float w, float foot)
         {
+            if (t.strip) { StripSlip(t, x, y, w, foot); return; }   // no booking and no purse: LifeHomeScreen.DragPage.cs
             float bh = pcCompact ? 40f : 42f, by = foot + bh;
             float room = y - by, name = EvTextW(t.name, 20, true) * 0.87f, line;   // (0.87: down to 17, the smallest letter)
             int cut = name > w - 8f ? t.name.IndexOf(" - ") : -1;   // a name too long for the slip stands on two lines

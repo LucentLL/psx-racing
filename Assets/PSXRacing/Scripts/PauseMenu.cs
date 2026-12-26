@@ -297,6 +297,9 @@ namespace PSXRacing
             ExitToMenu();
         }
 
+        /// <summary>LEAVE on the drag strip's time slip: the drive ends as QUIT ends it.</summary>
+        public static void EndDrive() { var pm = FindAnyObjectByType<PauseMenu>(); if (pm != null) pm.ExitToMenu(); }
+
         /// <summary>R1c-A: a crash that hurt the driver ends the drive the way the tow does (InjuryFx).</summary>
         public static void EndDriveForInjury(CarController car)
         {

@@ -1,0 +1,129 @@
+using System.Collections;
+using System.Collections.Generic;
+using PSXRacing.City;
+using PSXRacing.LifeSim;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// Part <c>menu</c> (<c>there</c>: only its last leg, DRIVE THERE; dragvisit-1226; the last of a run, it changes the scene; needs no card): the strip chosen as a player chooses it. The
+    /// career's TRACK FILES -> GET IN LINE: set down in the line, a run, the slip's four ways, LEAVE, and the best time in the career. The arcade's
+    /// course card -> TO THE TREE, and its result. The page behind the mark on the city map -> DRIVE THERE, with the way on the round map. Every
+    /// button is reached over the links that the arrow keys and the pad walk, then pressed by the event that keys, pad or a finger send.
+    /// </summary>
+    public partial class PerfTour
+    {
+        IEnumerator DragMenu(bool all = true)
+        {
+            deskBad.Clear(); deskGood.Clear(); float frame = Time.captureDeltaTime; string key = "psx.arcade.best." + TrackCatalog.StripId; bool had = PlayerPrefs.HasKey(key); float best = PlayerPrefs.GetFloat(key, 0f); string bestCar = ArcadeMode.BestCar(TrackCatalog.StripId);
+            bool model = PcModel.On; if (NoCard) PcModel.On = false;   // (the modelled PC cannot be put together without a card; its pages are the same)
+            yield return DeskGuard(DragMenuRun(all), 1500f); PcModel.On = model;
+            Time.captureDeltaTime = frame; Time.timeScale = 1f; ArcadeMode.Simulate(false);
+            if (had) { PlayerPrefs.SetFloat(key, best); PlayerPrefs.SetString("psx.arcade.bestcar." + TrackCatalog.StripId, bestCar); } else { PlayerPrefs.DeleteKey(key); PlayerPrefs.DeleteKey("psx.arcade.bestcar." + TrackCatalog.StripId); }
+            foreach (var g in deskGood) DragSay("  ok    " + g); foreach (var b in deskBad) DragSay("  FAULT " + b);
+            DragSay("MENU " + (deskBad.Count == 0 ? "PASS, " : "FAIL, ") + deskGood.Count + " right, " + deskBad.Count + " wrong");
+        }
+
+        /// <summary>The control reached from where the page's cursor stands, over the links alone: the presses it takes, or -1.</summary>
+        static int DragSteps(Button to)
+        {
+            var es = EventSystem.current; if (es == null || to == null) return -1; var g = es.currentSelectedGameObject; var from = g != null ? g.GetComponent<Selectable>() : null; if (from == null) return -1;
+            var n = new Dictionary<Selectable, int> { [from] = 0 }; var q = new Queue<Selectable>(); q.Enqueue(from);
+            while (q.Count > 0)
+            {
+                var s = q.Dequeue(); if (s == to) return n[s];
+                foreach (var t in new[] { s.FindSelectableOnUp(), s.FindSelectableOnDown(), s.FindSelectableOnLeft(), s.FindSelectableOnRight() }) if (t != null && t.isActiveAndEnabled && !n.ContainsKey(t)) { n[t] = n[s] + 1; q.Enqueue(t); }
+            }
+            return -1;
+        }
+
+        /// <summary>A control pressed: by keys and pad (finger false), or by a finger or the mouse on it.</summary>
+        IEnumerator DragPress(string name, bool finger)
+        {
+            yield return DeskUntil(() => DeskFind(name) != null, 30f, "the button " + name); yield return DeskFrames(4);
+            var b = DeskFind(name); if (b == null) throw new DeskStop("the button " + name + " went away"); if (!b.IsInteractable()) throw new DeskStop("the button " + name + " is off");
+            int n = DragSteps(b); DeskCheck(n >= 0, name + " can be walked to with keys and pad", n + " presses");
+            var d = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+            if (finger) ExecuteEvents.Execute(b.gameObject, d, ExecuteEvents.pointerClickHandler);
+            else { EventSystem.current.SetSelectedGameObject(b.gameObject); ExecuteEvents.Execute(b.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler); }
+        }
+
+        /// <summary>From the press to his own hands on the wheel at the strip.</summary>
+        IEnumerator DragArrive(string how, bool seated)
+        {
+            float t0 = Time.realtimeSinceStartup; car = null;
+            yield return DeskUntil(() => CityMode.Instance != null && CityMode.Instance.player != null && SceneManager.GetActiveScene().buildIndex != 0, 400f, how + ": the city");
+            car = CityMode.Instance.player; Vector3 first = car.transform.position;
+            yield return DeskUntil(() => DragStrip.Open && DragRun.Active != null && DragRun.Active.tree != null, 200f, how + ": the strip stands");
+            if (seated) { yield return DeskUntil(() => DragRun.Active.Cutting, 60f, how + ": it goes black"); yield return DeskUntil(() => !DragRun.Active.Cutting, 90f, how + ": he is set down"); }
+            yield return DeskUntil(() => CityMode.Instance.Live, 60f, how + ": the city lets him drive"); yield return DeskFrames(20);
+            var a = dragSite.Strip(first.x, first.z); deskGood.Add(how + ": " + DN(Time.realtimeSinceStartup - t0, "0") + " s after the press (no card), the city was read from s " + DN(a.x, "0") + " t " + DN(a.y, "0"));
+            if (seated) DeskCheck(a.x > -700f && a.x < -500f, how + ": the city was not read Uptown first");
+        }
+        Vector2 DragHere() => dragSite.Strip(car.transform.position.x, car.transform.position.z);
+        string DragSeatSaid(out Vector2 q, out float yaw)
+        {
+            q = DragHere(); var f = car.transform.forward; yaw = Mathf.Atan2(Vector3.Dot(f, dragSite.Right), Vector3.Dot(f, dragSite.Down)) * Mathf.Rad2Deg; var l = DragLine.Active;
+            return $"s {DN(q.x)} t {DN(q.y)}, {DN(yaw, "0")} deg, {DN(car.forwardSpeed)} m/s" + (l != null ? $", in line {DragLine.InLine}, ahead {l.Ahead}" : ", no line") + $", lane {DragRun.Active.lane}";
+        }
+        void DragHands(bool his)
+        {
+            var i = car.GetComponent<PlayerCarInput>(); if (i == null) return; if (his) { DeskCheck(i.enabled && i.inputEnabled, "he has the wheel"); return; } i.inputEnabled = false; i.enabled = false; car.allowReverse = false; car.throttleInput = 0f; car.brakeInput = 1f;
+        }
+        /// <summary>A quarter mile by the test's own foot, from wherever he stands.</summary>
+        IEnumerator DragQuarter()
+        {
+            DragHands(false); dragRan = default; yield return DragRace(CityMode.Instance.world, null, false, true); DeskCheck(dragRan.mine > 0f, "a run with a time", DN(dragRan.mine, "0.000"));
+        }
+        IEnumerator DragCutTo(string button, bool finger)
+        {
+            var run = DragRun.Active; run.OpenSlip(); yield return DeskFrames(6); var page = run.GetComponent<DragSlip>(); if (page == null || !page.IsOpen) throw new DeskStop("no slip before " + button);
+            yield return DragPress(button, finger); yield return DeskUntil(() => run.Cutting, 10f, button + ": it goes black"); yield return DeskUntil(() => !run.Cutting, 60f, button + ": he stands again"); yield return DeskFrames(10);
+        }
+
+        IEnumerator DragMenuRun(bool all)
+        {
+            Time.captureDeltaTime = 0f; DragMarks(false); var s = LifeSimManager.State; DeskSeed(); s = LifeSimManager.State; s.dragBestMs = 0; s.dragBestCar = "";
+            DeskCheck(DragVisit.InMenu, "the strip is on offer"); if (!DragVisit.InMenu) yield break;
+
+            Vector2 q; float yaw; string at; if (all)
+            {
+            // 1. the career: TRACK FILES, into the line
+            int day = s.day, slot = s.slotIndex; yield return DeskHome(); deskMenu.TourStrip(); yield return DeskFrames(10);
+            yield return DragPress("Btn_strip_line", false); yield return DragArrive("career, in line", true);
+            at = DragSeatSaid(out q, out yaw); DeskCheck(q.x < -48f && q.x > -58f && q.y < -66f && q.y > -90f && Mathf.Abs(yaw - 90f) < 6f && DragLine.InLine && DragLine.Active.Ahead >= 1 && DragLine.Active.Ahead <= 2, "in the line, one or two pairs before him", at); DragHands(true);
+            Time.captureDeltaTime = 0.02f;
+            yield return DragQuarter(); yield return DragCutTo("Btn_RUN AGAIN", false); at = DragSeatSaid(out q, out yaw); DeskCheck(q.x > -34f && q.x < -20f && Mathf.Abs(yaw) < 5f, "RUN AGAIN: before the water box", at);
+            yield return DragCutTo("Btn_BACK IN LINE", true); at = DragSeatSaid(out q, out yaw); DeskCheck(q.x < -48f && q.y < -62f && q.y > -85f && Mathf.Abs(yaw - 90f) < 6f, "BACK IN LINE: behind a pair", at);
+            yield return DragCutTo("Btn_PITS", false); at = DragSeatSaid(out q, out yaw); DeskCheck(Mathf.Abs(q.x - 150f) < 3f && Mathf.Abs(q.y + 158f) < 3f, "PITS: his own place", at);
+            Time.captureDeltaTime = 0f; DragRun.Active.OpenSlip(); yield return DeskFrames(6); yield return DragPress("Btn_LEAVE", false);
+            yield return DeskUntil(() => SceneManager.GetActiveScene().buildIndex == 0 && (deskMenu = FindFirstObjectByType<LifeHomeScreen>()) != null, 120f, "home again after LEAVE"); yield return DeskSecs(0.5f, 30);
+            s = LifeSimManager.State; DeskCheck(s.dragBestMs > 5000 && s.dragBestMs < 40000, "his best is in the career", DragVisit.Best(s)); DeskCheck(s.day * 10 + s.slotIndex > day * 10 + slot, "the visit took a block of the day", slot + " to " + s.slotIndex);
+            DeskCheck(JsonUtility.ToJson(s).Contains("test and tune"), "the diary tells of it");
+
+            // 2. the arcade: the course card, straight to the tree, and what it says afterwards
+            ArcadeMode.Simulate(true); ArcadeFrontEnd.PendingPage = "course:" + TrackCatalog.StripId + ":race"; RaceHandoff.ClearAll(); RaceHandoff.ClearResult(); SceneManager.LoadScene(0); yield return null; yield return null;
+            yield return DragPress("Btn_start_tree", true); yield return DragArrive("arcade, to the tree", true);
+            at = DragSeatSaid(out q, out yaw); DeskCheck(q.x > -34f && q.x < -20f && Mathf.Abs(yaw) < 5f && DragRun.Active.lane >= 0, "straight before the water box", at); DragHands(true);
+            Time.captureDeltaTime = 0.02f; yield return DragQuarter(); Time.captureDeltaTime = 0f; DragRun.Active.OpenSlip(); yield return DeskFrames(6); yield return DragPress("Btn_LEAVE", true);
+            yield return DeskUntil(() => SceneManager.GetActiveScene().buildIndex == 0 && FindFirstObjectByType<ArcadeFrontEnd>() != null, 120f, "the arcade again after LEAVE"); yield return DeskSecs(0.5f, 30);
+            float b = ArcadeMode.Best(TrackCatalog.StripId); bool told = false; foreach (var t in FindObjectsByType<Text>()) if (t.isActiveAndEnabled && t.text != null && t.text.Contains(DragRun.Place)) told = true; DeskCheck(b > 5f && told, "the result names the strip and the time", DN(b, "0.000"));
+            ArcadeMode.Simulate(false);
+            }
+
+            // 3. the city map's page: from home by himself, the way on the round map
+            yield return DeskHome(); deskMenu.TourGo("computer", "site", DragVisit.PlaceId); yield return DeskFrames(10);
+            yield return DragPress("Btn_strip_from_home", false); yield return DragArrive("from home", false);
+            var hud = FindAnyObjectByType<RaceHUD>(); yield return DeskUntil(() => CityMode.Instance.SessionSeconds > 9f, 60f, "the map's credit has gone from the line"); yield return DeskSecs(1f, 40); q = DragHere(); bool line = false; string said = ""; foreach (var t in FindObjectsByType<Text>()) if (t.isActiveAndEnabled && t.text != null && t.text.Contains(DragRun.Place)) { line = true; said = t.text.Replace("\n", " / "); }
+            DeskCheck(q.magnitude > 1500f && line, "from home the HUD points at the strip", said + ", he stands " + DN(q.magnitude, "0") + " m from it"); DragHands(true);
+            float road = 0f; bool way = hud != null && hud.Minimap != null && hud.Minimap.GpsRemaining(out road); DeskCheck(way && road > q.magnitude, "the round map has a way there over the streets", DN(road, "0") + " m");
+            yield return DragStand(CityMode.Instance.world, -560f, -150f, 0f, 0.5f); yield return DeskSecs(1.2f, 40); DeskCheck(!RaceHandoff.DragRoute, "on the grounds the pointing ends");
+        }
+        /// <summary>The check of the car's own marks belongs to the parts before: a new scene has a new car.</summary>
+        void DragMarks(bool on) { dragWatching = on; }
+    }
+}

@@ -513,6 +513,11 @@ namespace PSXRacing.LifeSim
         public int recResultsMonth;
         public bool recResultsSeen = true;
 
+        // === The drag strip (see DragVisit) ===
+        /// <summary>His best quarter mile there: thousandths of a second, tenths of a mile per hour, in which car, on which day. 0 = none yet.</summary>
+        public int dragBestMs, dragBestMph10, dragBestDay;
+        public string dragBestCar = "";
+
         // === The phone (v36, see ShopTalk) ===
         /// <summary>The cars at the shops and their bills, the jobs done and paid per place, and the answering machine.</summary>
         public PhoneBook phone = new PhoneBook();

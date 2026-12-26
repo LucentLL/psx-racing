@@ -86,6 +86,18 @@ namespace PSXRacing.EditorTools
             P("tracks_deck", s => { for (int i = 0; i < TrackCatalog.Count; i++) if (TrackCatalog.Offered(i) && TrackCatalog.At(i).IsDeckRun) { Track(TrackCatalog.At(i).id)(s); return; } });
             P("tracks_booked", Track("ChimneyRock"), before: s => LifeRules.Book(s, s.day, s.slotIndex, TrackCatalog.IndexOf("LakeLure"), false, -1, -1));
             P("tracks_dark", Track("LakeLure"), night: true);
+            if (DragVisit.InMenu)   // the drag strip (dragvisit-1226): its slip free, with a time, booked, at night; its page behind the mark on the map
+            {
+                Action<LifeHomeScreen> strip = s => { typeof(LifeHomeScreen).GetMethod("TrkSeek", Inst).Invoke(s, new object[] { TrackCatalog.StripIndex }); Set(s, "pcView", "win"); Set(s, "pcWinKey", "trk:list"); };
+                Action<LifeState> timed = s => { s.dragBestMs = 14862; s.dragBestMph10 = 933; s.dragBestDay = s.day; string l = ""; foreach (var c in CarCatalog.All) if (c != null && c.name != null && c.name.Length > l.Length) l = c.name; s.dragBestCar = l; };
+                P("strip_tracks", strip);
+                P("strip_tracks_best", strip, before: timed);
+                P("strip_tracks_dark", strip, night: true, before: timed);
+                P("strip_tracks_booked", strip, before: s => LifeRules.Book(s, s.day, s.slotIndex, TrackCatalog.IndexOf("LakeLure"), false, -1, -1));
+                P("strip_site", Site(DragVisit.PlaceId));
+                P("strip_site_best", Site(DragVisit.PlaceId), before: timed);
+                P("strip_site_booked", Site(DragVisit.PlaceId), night: true, before: s => LifeRules.Book(s, s.day, s.slotIndex, TrackCatalog.IndexOf("LakeLure"), false, -1, -1));
+            }
             P("mine", Own("mine"));
             P("mine_dark", Own("mine"), night: true);
             P("bin", Own("bin"));
@@ -205,7 +217,7 @@ namespace PSXRacing.EditorTools
             if (HomeMail.All(s).FindIndex(m => HomeMail.KindOf(m) == HomeMail.Kind.Bill) < 0) L(0, "BILL: RENT, January", "Rent for the house, January.\n\nAmount due: $450\nDue date: Sat Jan 1\n\nIt is taken from your money on that day with the other bills.");
         }
 
-        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "foot_folder", "foot_cds", "herald", "site_junkyard", "dealer", "map" };
+        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door", "strip_tracks", "strip_tracks_best", "strip_tracks_booked", "strip_site", "strip_site_best" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "foot_folder", "foot_cds", "herald", "site_junkyard", "dealer", "map" };
 
         /// <summary>The pictures looked at first are taken first (a run can be cut short).</summary>
         static List<Page> FirstThings(List<Page> all)

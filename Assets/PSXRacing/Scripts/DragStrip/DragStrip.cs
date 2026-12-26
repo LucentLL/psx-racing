@@ -49,6 +49,8 @@ namespace PSXRacing
         static CityMap clearedMap; static Dictionary<long, List<CityBuildings.B>> clearedLots;
 
         /// <summary>The row's choice, a pending one too: the city is prepared before the row's own switch is written.</summary>
+        /// <summary>The row as it is chosen now, before the city it takes effect in is loaded (menus).</summary>
+        public static bool Chosen => Wanted;
         static bool Wanted
         {
             get

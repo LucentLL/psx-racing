@@ -671,6 +671,7 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Tow: return new Color(0.86f, 0.80f, 0.58f, 1f);
                 case PlaceKind.Taxi: return new Color(0.45f, 0.95f, 0.95f, 1f);
                 case PlaceKind.EventBoard: return new Color(1f, 0.90f, 0.30f, 1f);
+                case PlaceKind.Strip: return new Color(1f, 0.72f, 0.20f, 1f);
                 case PlaceKind.Insurer: return new Color(0.70f, 0.82f, 1f, 1f);
                 default: return new Color(0.70f, 0.70f, 0.70f, 1f);
             }

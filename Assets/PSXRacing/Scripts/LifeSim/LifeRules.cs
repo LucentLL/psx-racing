@@ -1539,7 +1539,7 @@ namespace PSXRacing.LifeSim
                 // A commute leg is one stretch of a longer trip — to work, to
                 // a shop, across the line between your street and the town —
                 // so it is "on the road", not a drive that has ended.
-                summary = (RaceHandoff.CommuteLeg ? "on the road — " : "free roam — ") +
+                summary = DragVisit.Diary() ?? (RaceHandoff.CommuteLeg ? "on the road — " : "free roam — ") +
                           SpeedUnits.Distance(RaceHandoff.MetersDriven) +
                           " in " + (string.IsNullOrEmpty(RaceHandoff.FreeRoamPlace)
                               ? "Charlotte" : RaceHandoff.FreeRoamPlace.ToLowerInvariant());
