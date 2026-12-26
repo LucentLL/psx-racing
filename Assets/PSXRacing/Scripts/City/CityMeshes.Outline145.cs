@@ -95,26 +95,9 @@ namespace PSXRacing.City
                 SpTaken[SpK(b.surveyKind)]++; foreach (long k in x.open) SpOpenPairs.Add(k); SpInfo[b.ownerNode] = $"[OUTLINE 145] {b.nodes.Count} nodes, {b.res.arms.Count} arms, {b.res.holes.Count} islands";
                 got.Add(b); foreach (int n in b.nodes) { at[n] = b; olOf[n] = x; } OlTaken++;
             }
-            cpPatchedOf = null; OlTones(map);
+            cpPatchedOf = null;
             Debug.Log($"[Outline145] {OlTaken} junctions on their surveyed outline, {OlRefused} refused{(OlWhy.Count > 0 ? ": " + string.Join("; ", OlWhy) : "")}, {sw.Elapsed.TotalMilliseconds:0} ms");
             string f = System.Environment.GetEnvironmentVariable("PSX_OL_ROWS"); if (!string.IsNullOrEmpty(f)) System.IO.File.WriteAllText(f, "junction\tpiece\tend\ts\tleft_off_ft\tright_off_ft\twidth_ft\n" + string.Join("\n", OlRows) + "\n");
-        }
-
-        /// <summary>With PSX_CITY_THRUTONE: the few yards of a street left between an outline and the next node wear what lies on both sides of them (Little Rock Road at the I-85 ramps: 11 ft of gray across the black road).</summary>
-        static readonly Dictionary<int, bool> olTone = new Dictionary<int, bool>(); const float OlToneMostM = 60f;
-        static void OlTones(CityMap map)
-        {
-            olTone.Clear(); if (!ThruToneOn) return; var d = new Dictionary<int, bool>();
-            foreach (var kv in olOf)
-            {
-                var b = kv.Value.b; if (b.ownerNode != kv.Key) continue; var sheet = JoFillSurface(map, b); if (sheet != Surface.AsphaltNew && sheet != Surface.AsphaltOld) continue;
-                foreach (var a in b.res.arms)
-                {
-                    var e = map.edges[a.id]; if (e.link || SurfaceOf(e, false) == sheet || e.length - b.rowOf[a.id] > OlToneMostM) continue; string k = RoadKey(e.name); if (k.Length == 0) continue; int far = a.fromA ? e.b : e.a;
-                    foreach (int i in map.nodeEdges[far]) { var f = map.edges[i]; if (f != e && !f.link && RoadKey(f.name) == k && Vector2.Dot(OutDir(e, far), OutDir(f, far)) < -0.7f && SurfaceOf(f, false) == sheet) { d[e.index] = sheet == Surface.AsphaltNew; break; } }
-                }
-            }
-            foreach (var kv in d) olTone[kv.Key] = kv.Value;
         }
 
         /// <summary>The rows on the road's own corners (what is left between road and survey is taken out over a few feet), the heights from the road, the sheet filled.</summary>

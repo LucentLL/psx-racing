@@ -845,6 +845,10 @@ namespace PSXRacing.City
         static bool SpInsideSignal(CityMap map, Trims t, CityMap.Edge e) { if (e.length > 60f || e.link || !SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn) return false; SpSeamAt(map, t, e, out _); return spSeamIn.ContainsKey(e.index) && !spSeamFar.ContainsKey((long)e.index << 1) && !spSeamFar.ContainsKey(((long)e.index << 1) | 1L); }
         static bool SpSeamAt(CityMap map, Trims t, CityMap.Edge e, out SpSeam q)
         {
+            if (!ThruToneOn) return SpSeamAt0(map, t, e, out q); bool was = ttIn; ttIn = true; try { return SpSeamAt0(map, t, e, out q); } finally { ttIn = was; }   // (GROUND 145: ThruSeen reads these lines, they never read it)
+        }
+        static bool SpSeamAt0(CityMap map, Trims t, CityMap.Edge e, out SpSeam q)
+        {
             q = default; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null || e.link && !OneAsphaltOn) return false;
             if (!ReferenceEquals(spSeamFor, t))
             {

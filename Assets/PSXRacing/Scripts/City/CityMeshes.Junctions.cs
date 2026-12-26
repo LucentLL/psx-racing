@@ -678,7 +678,29 @@ namespace PSXRacing.City
         /// <summary>The surface a junction is paved in: its main arm's
         /// (concrete where that arm is on structure at its trim), or, with
         /// PSX_CITY_FANSURF=0 or no arm, the node's own age.</summary>
-        public static Surface FanSurface(CityMap map, Trims t, int n) => OneAsphaltOn && OneAsphalt(map, t, n, out var one) ? one : FanSurfaceOwn(map, t, n);
+        public static Surface FanSurface(CityMap map, Trims t, int n)
+        {
+            var s = OneAsphaltOn && OneAsphalt(map, t, n, out var one) ? one : FanSurfaceOwn(map, t, n); return ThruToneOn && !ttIn && ThruSeen(map, t, n, s, out var seen) ? seen : s;
+        }
+        /// <summary>(GROUND 145, with PSX_CITY_THRUTONE) The same by what is SEEN on both sides of the node: a road's own asphalt may end at a stop line further on, the junction's reaching back to here (Little Rock Road at the
+        /// I-85 ramps: a gray strip of 11 ft across the black road). Never asked while those lines themselves are laid out.</summary>
+        static bool ttIn;
+        static bool ThruSeen(CityMap map, Trims t, int n, Surface now, out Surface s)
+        {
+            s = default; if (t == null || t.atA == null || now != Surface.AsphaltNew && now != Surface.AsphaltOld) return false; float best = -1f; var L = map.nodeEdges[n]; ttIn = true;
+            try
+            {
+                Surface Near(CityMap.Edge e) { float d = Mathf.Min((e.a == n ? t.atA[e.index] : t.atB[e.index]) + 0.4f, 0.5f * e.length); return SpSurfaceAt(map, t, e, e.a == n ? d : e.length - d); }
+                for (int i = 0; i < L.Count; i++) for (int j = i + 1; j < L.Count; j++)
+                {
+                    var a = map.edges[L[i]]; var b = map.edges[L[j]]; if (a == b || a.a == a.b || b.a == b.b || a.link || b.link) continue; string ka = RoadKey(a.name); if (ka.Length == 0 || ka != RoadKey(b.name)) continue;
+                    float r = 100f * Mathf.Min(ArmRank(a), ArmRank(b)) + Mathf.Min(a.width, b.width); if (r <= best || Vector2.Dot(OutDir(a, n), OutDir(b, n)) > -0.7f || a.ElevatedAt(a.a == n ? 0f : a.length) || b.ElevatedAt(b.a == n ? 0f : b.length)) continue;
+                    var sa = Near(a); if (sa != Near(b)) continue; best = r; s = sa;
+                }
+            }
+            finally { ttIn = false; }
+            return best >= 0f && s != now && (s == Surface.AsphaltNew || s == Surface.AsphaltOld);
+        }
         /// <summary>(LANES-144, his slide 20: "the new dark asphalt ends in a zigzag in the middle of the junction") The nodes of one signal each took the asphalt of their own
         /// through road: a dark piece lay in the middle of an old junction, or the other way round. Now the whole junction inside the stop lines is one: a surveyed patch's, or else
         /// what the widest through road among its nodes wears. PSX_CITY_ONEASPHALT=0: as PC143.</summary>
