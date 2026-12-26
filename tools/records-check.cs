@@ -42,6 +42,7 @@ namespace PSXRacing.EditorTools
         }
         // what only the engine's half of the file calls
         static PSXRacing.CarSpec FirstSpec(Func<PSXRacing.CarSpec, bool> pick) => null;
+        static string FirstDifference(string a, string b) => "";
         static PSXRacing.LifeSim.LifeState EvCareer(PSXRacing.CarSpec spec, int money = 0) => null;
 
         internal static int Host(string json, string what)

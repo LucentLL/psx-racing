@@ -7,7 +7,7 @@ using PSXRacing.LifeSim;
 namespace PSXRacing.EditorTools
 {
     /// <summary>
-    /// RACE FOOTAGE (v39, owner 2026-12-25; <see cref="RaceFootage"/>): each recording goes one way, once. The files are
+    /// RACE FOOTAGE (v37, owner 2026-12-25; <see cref="RaceFootage"/>): each recording goes one way, once. The files are
     /// written by the test into a folder of its own, those of an older build byte for byte as that build wrote them; the
     /// player's own recordings and career are never touched. Runs without Unity too: tools/records-check.ps1 -What footage.
     /// </summary>
@@ -23,6 +23,8 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestFootageMonth), TestFootageMonth);
             Guard(nameof(TestFootageMigration), TestFootageMigration);
             Guard(nameof(TestFootageRealFiles), TestFootageRealFiles);
+            Guard(nameof(TestFootageRowOff), TestFootageRowOff);
+            Guard(nameof(TestFootageRealSave), TestFootageRealSave);
         }
 
         static LifeState FootCareer(string name = "Robin", string mark = "", float street = 10f) =>
@@ -123,7 +125,7 @@ namespace PSXRacing.EditorTools
             string said = RaceFootage.NoThanks(mess);
             Check(said.Length > 20 && said == RaceFootage.NoThanks(mess) && !said.ToLowerInvariant().Contains("you") , "a magazine that does not want it says why, the same each time, and not about the player", said);
             string Road(string n) => RaceFootage.RoadOf(new Tapes.Header { venueName = n });
-            Check(Road("BEECH GAP \u2014 NC 215") == "Beech Gap NC 215" && Road("UPTOWN LOOP \u2014 I-277") == "Uptown Loop I-277" && Road("INDEPENDENCE SPRINT - US 74") == "Independence Sprint US 74" && Road("Gillespie Gap") == "Gillespie Gap" && Road("SAM'S HILL") == "Sam's Hill",
+            Check(Road("BEECH GAP \u2014 NC 215") == "Beech Gap NC 215" && Road("UPTOWN LOOP \u2014 I-277") == "Uptown Loop I-277" && Road("LAKE LURE - US 64/74A") == "Lake Lure US 64/74A" && Road("INDEPENDENCE SPRINT - US 74") == "Independence Sprint US 74" && Road("Gillespie Gap") == "Gillespie Gap" && Road("SAM'S HILL") == "Sam's Hill",
                   "a road is written, not shouted", Road("BEECH GAP - NC 215"));
             Check(RaceFootage.TitleOf(good) == "Gillespie Gap, 2nd of 4" && RaceFootage.UnderOf(good).StartsWith("KURAI 240, ") && RaceFootage.TitleOf(solo) == "Gillespie Gap, solo run",
                   "a file is named by itself: road, place, car, date", RaceFootage.TitleOf(good) + " | " + RaceFootage.UnderOf(good));
@@ -257,16 +259,88 @@ namespace PSXRacing.EditorTools
             });
         }
 
+        /// <summary>The same folder with the LAB row OFF: his recordings are on the shelf as they were, and nothing is written.</summary>
+        static void TestFootageRowOff()
+        {
+            string from = System.Environment.GetEnvironmentVariable("PSX_FOOTAGE_REAL");
+            if (string.IsNullOrEmpty(from) || !Directory.Exists(from)) return;
+            Line("race footage - the LAB row off, real files of an older build:");
+            bool was = RaceFootage.On;
+            FootDir(() =>
+            {
+                try
+                {
+                    RaceFootage.On = false;
+                    var bytes = new Dictionary<string, byte[]>();
+                    foreach (string f in Directory.GetFiles(from, "*.tape"))
+                    {
+                        string to = Path.Combine(Tapes.Dir, Path.GetFileName(f));
+                        File.Copy(f, to);
+                        bytes[to] = File.ReadAllBytes(to);
+                    }
+                    var shelf = Tapes.Shelf();
+                    Check(!RaceFootage.Up && shelf.Count == bytes.Count && Tapes.Count() == bytes.Count, "every tape is on the shelf", shelf.Count);
+                    Check(shelf.TrueForAll(h => Tapes.Price(h) > 5 && Tapes.Load(h.path, out var t, out var f, out _) != null && t.Count > 0), "each has its price and plays", string.Join(", ", shelf.ConvertAll(h => "$" + Tapes.Price(h))));
+                    Check(Directory.GetFiles(Tapes.Dir, "*", SearchOption.AllDirectories).Length == bytes.Count && bytes.All(b => File.ReadAllBytes(b.Key).SequenceEqual(b.Value)), "not a byte of them is changed, nothing is added");
+                }
+                finally { RaceFootage.On = was; }
+            });
+        }
+
+        /// <summary>PSX_FOOTAGE_SAVE = a COPY of a real save of an older build: read by the game's own load, under a key of the
+        /// test's, with the LAB row on and off. What it became is written beside the copy (.on.json, .off.json).</summary>
+        static void TestFootageRealSave()
+        {
+            string from = System.Environment.GetEnvironmentVariable("PSX_FOOTAGE_SAVE");
+            if (string.IsNullOrEmpty(from) || !File.Exists(from)) return;
+            Line("race footage - a real save of an older build:");
+            string raw = File.ReadAllText(from);
+            bool was = RaceFootage.On;
+            try
+            {
+                foreach (bool on in new[] { true, false })
+                {
+                    RaceFootage.On = on;
+                    string row = on ? "[row on] " : "[row off] ";
+                    LifeSimManager.UseScratchSave("selftest.footage");
+                    PlayerPrefs.SetString(LifeSimManager.SaveKey, raw);
+                    var old = JsonUtility.FromJson<LifeState>(raw);
+                    var s = LifeSimManager.Reload();
+                    var kept = LifeSimManager.BackupKeys();
+                    Check(old.saveVersion < 37 && s.saveVersion == new LifeState().saveVersion && LifeSimManager.Trouble == LifeSimManager.SaveTrouble.None && !LifeSimManager.ReadOnly,
+                          row + "it loads and comes up to date", "v" + old.saveVersion + " -> v" + s.saveVersion);
+                    Check(kept.Count == 1 && kept[0].Contains(".bak.v" + old.saveVersion + ".") && LifeSimManager.ReadCopy(kept[0]) == raw, row + "the old save is kept whole", kept.Count > 0 ? kept[0] : "none");
+                    Check(s.careerId == RaceFootage.MarkOfOld(old.playerName) && s.footage.Count == 0 && s.discs.Count == 0, row + "it has its mark, no use and no disc", s.careerId);
+                    var x = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(s));
+                    x.saveVersion = old.saveVersion; x.careerId = old.careerId;
+                    string a = JsonUtility.ToJson(old), b = JsonUtility.ToJson(x);
+                    Check(a == b, row + "and nothing else is changed", a == b ? a.Length + " letters" : FirstDifference(a, b));
+                    LifeSimManager.Save();
+                    string now = PlayerPrefs.GetString(LifeSimManager.SaveKey);
+                    File.WriteAllText(from + (on ? ".on.json" : ".off.json"), now);
+                    s = LifeSimManager.Reload();
+                    Check(LifeSimManager.BackupKeys().Count == 1 && s.money == old.money && s.day == old.day && s.cars.Count == old.cars.Count, row + "saved and read again, no second copy", s.cars.Count + " cars, day " + s.day);
+                }
+            }
+            finally
+            {
+                RaceFootage.On = was;
+                LifeSimManager.UseScratchSave("selftest.footage");   // (empties it)
+                LifeSimManager.UseCareerSave();
+            }
+        }
+
         static void TestFootageCuts()
         {
             Line("race footage - what is cut from a race goes with it:");
-            bool was = RaceFootage.On, flex = Tapes.FlexOn, desk = DeskSet.On;
+            bool was = RaceFootage.On, flex = Tapes.FlexOn, desk = DeskSet.On, wins = PcWindows.On, sites = PcSites.On, menu = HomeMenu.On;
             FootDir(() =>
             {
                 try
                 {
                     RaceFootage.On = true; DeskSet.On = true;
-                    if (!RaceFootage.Up) { Line("    (the computer's windows are off here: not run)"); return; }
+                    PcWindows.On = true; PcSites.On = true; HomeMenu.On = true;   // (the suite runs with the house menu off)
+                    if (!RaceFootage.Up) { Check(false, "the folder is on for this group"); return; }
                     Tapes.Header Cut(string id, params string[] from)
                     {
                         var h = FootHead(id, 2, 4, 0.4f); h.montage = true; h.basePrice = 200;
@@ -285,7 +359,7 @@ namespace PSXRacing.EditorTools
                     Check(RaceFootage.Publish(s, FootRead("bc"), out gain, out why) != null, "that one is sent in", why);
                     Check(RaceFootage.Burn(s, FootRead("b"), out why) == null && RaceFootage.Burn(s, FootRead("c"), out why) == null && s.discs.Count == 1, "and with it both races it came from are used", why);
                 }
-                finally { RaceFootage.On = was; DeskSet.On = desk; Tapes.FlexOn = flex; }
+                finally { RaceFootage.On = was; DeskSet.On = desk; PcWindows.On = wins; PcSites.On = sites; HomeMenu.On = menu; Tapes.FlexOn = flex; }
             });
         }
 
@@ -302,7 +376,9 @@ namespace PSXRacing.EditorTools
                 string said = RaceFootage.Closed(robin, h);
                 Check(said != null && said.StartsWith("Dana") && said.Contains("watch"), "another career can watch it and is told whose it is", said);
                 Check(RaceFootage.Burn(robin, h, out _) == null && RaceFootage.Publish(robin, h, out _, out _) == null && FootRead("dana1").way == Tapes.Way.Open, "but can neither sell nor send it, and changes nothing by trying");
+                Check(RaceFootage.OldCounterTakes(robin, h), "with the LAB row off he sells it at the old counter, as every career could");
                 Check(RaceFootage.Burn(dana, FootRead("dana1"), out string why) != null, "Dana can", why);
+                Check(!RaceFootage.OldCounterTakes(robin, FootRead("dana1")) && !RaceFootage.OldCounterTakes(dana, FootRead("dana1")), "and then nobody sells it there again");
                 var free = FootGood("free"); free.kind = Tapes.RaceKind.Unknown;
                 free = FootWrite(free);
                 Check(RaceFootage.Publish(robin, free, out _, out why) != null, "one that says nothing goes to the first who uses it", why);
@@ -338,16 +414,16 @@ namespace PSXRacing.EditorTools
             Line("race footage - an older save:");
             var s = new LifeState { saveVersion = 36, playerName = "Robin", careerId = "", footage = null, discs = null, money = 777, streetRep = 33f, day = 40 };
             LifeSimManager.MigrateToFootage(s);
-            Check(s.saveVersion == 39 && s.careerId == RaceFootage.MarkOfOld("Robin") && s.footage != null && s.discs != null && s.money == 777 && s.streetRep == 33f,
+            Check(s.saveVersion == 37 && s.careerId == RaceFootage.MarkOfOld("Robin") && s.footage != null && s.discs != null && s.money == 777 && s.streetRep == 33f,
                   "a v36 save gets its mark and nothing else changes", s.careerId);
             var again = new LifeState { saveVersion = 36, playerName = "Robin", careerId = "" };
             LifeSimManager.MigrateToFootage(again);
             Check(again.careerId == s.careerId, "a backup of it is the same career");
-            foreach (int v in new[] { 36, 37, 38 })
+            foreach (int v in new[] { 24, 35, 36 })
             {
                 var x = new LifeState { saveVersion = v, playerName = "Dana", careerId = "" };
                 LifeSimManager.MigrateToFootage(x);
-                Check(x.saveVersion == 39 && x.careerId.Length > 0, "from v" + v + ": no other step is needed");
+                Check(x.saveVersion == 37 && x.careerId.Length > 0, "from v" + v + ": no other step is needed");
             }
             s.footage.Add(new FootageUse { roots = new List<string> { "kept" }, way = 1 });
             LifeSimManager.MigrateToFootage(s);

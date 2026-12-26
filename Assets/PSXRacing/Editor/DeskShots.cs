@@ -145,7 +145,7 @@ namespace PSXRacing.EditorTools
                 Mail("mail_none", null, s => { s.mail.Clear(); s.day = 3; });
                 foreach (int part in new[] { 0, 1 }) { int at = part; list.Add(new Page { label = part == 0 ? "boot_check" : "boot_door", set = s => Set(s, "pcBootPart", at), boots = true }); }
             }
-            if (RaceFootage.Up) foreach (var f in FootageShots.Pages()) P(f.label, f.set, f.night, before: f.before);   // footage144-1225
+            if (RaceFootage.Up) foreach (var f in FootageShots.Pages()) list.Add(new Page { label = f.label, set = f.set, night = f.night, before = f.before, house = f.label == "footstore" });   // footage144-1225
             P("map_full_size", s => { Window(s, "map", "map", "", 1, true); Set(s, "pcBorn", 1); Set(s, "pcView", "map"); });
             return list;
         }
@@ -258,7 +258,6 @@ namespace PSXRacing.EditorTools
                     {
                         if (sizes.Length > 0 && Array.IndexOf(sizes.Split(','), name) < 0) continue;
                         if (pg.house && crt || (pg.lean || pg.ring) && !crt || !crt && name == "tablet" && !pg.house) continue;   // (the mail is a page of the house; the desk is there on the modelled PC only)
-                        if (crt && pg.label == "footstore") continue;   // (a page of the house, not of the computer)
                         // (the modelled PC at the other two window sizes shows the same page: once a kind is enough)
                         if (crt && name != Env("PSX_DESKSHOTS_MOST", "crt4k") && Array.IndexOf(Everywhere, pg.label) < 0 && !(name == "crt2572" && Array.IndexOf(Often, pg.label) >= 0)) continue;
                         JsonUtility.FromJsonOverwrite(clean, LifeSimManager.State);
@@ -496,7 +495,7 @@ namespace PSXRacing.EditorTools
             var off = new Vector2(body.rect.center.x, body.rect.yMax);
             deskBox.position += off;
             var layers = new List<(RectTransform root, Rect frame)>();
-            bool house = (string)typeof(LifeHomeScreen).GetField("tab", Inst).GetValue(screen) == "mail";   // (a page of the house: one sheet, no windows)
+            bool house = (string)typeof(LifeHomeScreen).GetField("tab", Inst).GetValue(screen) is "mail" or "videostore";   // (a page of the house: one sheet, no windows)
             var whole = (RectTransform)body.GetComponentInParent<Canvas>().rootCanvas.transform;
             if (house) layers.Add((whole, In(body, whole)));
             else foreach (Transform t in body)
