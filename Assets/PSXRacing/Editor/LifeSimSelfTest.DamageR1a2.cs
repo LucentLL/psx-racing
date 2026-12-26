@@ -134,7 +134,9 @@ namespace PSXRacing.EditorTools
             var spread = DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 12f, 18f, 0.9f); spread.lost = 17.2f;
             Check(DamageRules.FailOf(brushed) == DamageRules.FailNone && DamageRules.FailOf(spread) == DamageRules.FailHit &&
                   DamageRules.FailOf(DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 41.2f, 41.2f, 0.9f)) == DamageRules.FailHit,
-                  "ONLY A REAL STOP: 79 mph of closing that took 25 mph (the owner's PC142 race) goes on; 38 mph lost over several steps ends it; the tree ends it");
+                  "ONLY SPEED REALLY LOST: 79 mph of closing that took 25 mph (the owner's PC142 race) goes on; 38 mph lost over several steps ends it; the tree ends it");
+            var slid = DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 12.2f, 12.5f, 0.9f); slid.lost = 18f;      // (the table's rock, 115 mph at 10 degrees: it drove on at 92)
+            Check(DamageRules.FailOf(slid) == DamageRules.FailNone, "  it only ever lets off: what PC143 let go on goes on, whatever was lost in all");
             var front = DmgFailInc(DamageModel.KHit, DamageModel.ZFront, 5, 12f, 16f, 0.3f); var wheel = DmgFailInc(DamageModel.KHit, DamageModel.ZCorner, 4, 9f, 14f, 0.1f);
             int FrontAt(float lost) { front.lost = lost; return DamageRules.FailOf(front); }
             int WheelAt(float lost) { wheel.lost = lost; return DamageRules.FailOf(wheel); }
