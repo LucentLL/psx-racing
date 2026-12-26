@@ -58,9 +58,9 @@ namespace PSXRacing.EditorTools
         {
             log = new StringBuilder();
             failures = 0;
-            var scenes = EditorBuildSettings.scenes;
-            if (scenes.Length == 0 || !File.Exists(scenes[0].path) || TownLayout.HomeSceneIndex <= 0) { Check(false, "the LifeHome and Town scenes are built"); Finish(); EditorApplication.Exit(1); return; }
             Directory.CreateDirectory(Shots);
+            var scenes = EditorBuildSettings.scenes;
+            if (scenes.Length == 0 || !File.Exists(scenes[0].path) || (!visit && TownLayout.HomeSceneIndex <= 0)) { Check(false, "the LifeHome and Town scenes are built"); Finish(); EditorApplication.Exit(1); return; }
             HomeMenu.On = true;
             ShopScreen.On = desk;
             ShopTalk.On = true;
