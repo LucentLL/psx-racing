@@ -263,16 +263,18 @@ namespace PSXRacing.Devices
             papers.Clear();
             if (s == null) return;
             var notes = Notes(s);
-            (float x, float y, float roll)[] spots = Set   // (clear of the phone on the right and of the mail on the left)
-                ? new[] { (0.1985f, 0.492f, -3.5f), (-0.1995f, 0.478f, 4f), (0.2005f, 0.425f, 2.5f), (-0.1980f, 0.408f, -2.5f) }
+            // (the desk with its things: three notes, clear of the phone and the calendar on the right, under the poster and over the mail on the left)
+            (float x, float y, float roll)[] spots = Set
+                ? new[] { (0.1985f, 0.486f, -3.5f), (0.2005f, 0.420f, 2.5f), (-0.1995f, 0.384f, 4f) }
                 : new[] { (0.1985f, 0.487f, -3.5f), (-0.1995f, leftNote, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
             var inks = new[] { new Color(0.96f, 0.86f, 0.36f), new Color(0.97f, 0.62f, 0.66f), new Color(0.64f, 0.86f, 0.58f), new Color(0.96f, 0.86f, 0.36f) };
             for (int i = 0; i < notes.Count && i < spots.Length; i++) Note(notes[i], spots[i].x, spots[i].y, spots[i].roll, inks[i]);
             // The calendar: beside the notes where there is wall enough, between them and smaller on 16:9, not at all on 4:3.
-            const float CalW = 0.16f, Beside = 0.542f;
+            const float CalW = 0.16f;
+            float Beside = Set ? 0.562f : 0.542f;
             float wall = seenWall - WallFrom;
             if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, 0.445f, 0.652f), 1f);
-            else if (wall > 0.12f) Calendar(s, new Vector3(WallFrom + wall * 0.5f, 0.304f, 0.652f), Mathf.Min(0.72f, (wall - 0.036f) / CalW));
+            else if (wall > 0.12f) Calendar(s, new Vector3(WallFrom + wall * 0.5f, Set ? 0.561f : 0.304f, 0.652f), Mathf.Min(0.72f, (wall - 0.036f) / CalW));
             foreach (var p in papers) Mark(p);
         }
         string written = "";
@@ -297,6 +299,13 @@ namespace PSXRacing.Devices
             int first = LifeRules.DaysInMonth(s.day) - LifeRules.DayOfMonth(s.day) + 1;
             list.Add("BILLS DUE\n" + LifeRules.MonthShort[LifeRules.MonthOf(s.day + first) - 1] + " 1\n" + (first == 1 ? "TOMORROW!" : first + " DAYS"));
             if (car != null && car.fuel < 20f) list.Add("GET GAS\nBEFORE\nWORK");
+            if (DeskSet.On)   // (the coordinator, 12-25: "Either they carry something true or take two away")
+            {
+                if (list.Count < 3 && WorkSchedule.NextShift(s, out int day, out int slot)) list.Add("WORK\n" + Day(day) + "\n" + LifeRules.SlotStarts[Mathf.Clamp(slot, 0, 5)]);
+                var tow = list.Count < 3 ? Places.ById("tow") : null;
+                if (tow != null) list.Add("TOW TRUCK\n" + tow.phone);
+                return list;
+            }
             if (list.Count < 3) list.Add("CALL MOM");
             if (list.Count < 3) list.Add("MILK\nEGGS\nMOTOR OIL");
             return list;
