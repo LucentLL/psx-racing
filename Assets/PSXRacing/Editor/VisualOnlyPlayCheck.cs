@@ -307,9 +307,13 @@ namespace PSXRacing.EditorTools
                 var f = body != null ? body.bodyFilter : null;
                 bool bent = f != null && CrashBody.Rest(f.sharedMesh) != f.sharedMesh;
                 var dl = body != null ? body.GetComponentInParent<DamageLook>() ?? body.GetComponentInChildren<DamageLook>() : null;
+                var resp2 = body != null ? body.GetComponentInParent<CollisionResponder>() : null;
                 var kept = LifeSimManager.State != null ? LifeSimManager.State.FindCar(RaceHandoff.CarId) : null;
+                var asked = new System.Collections.Generic.List<Dent>();
+                CrashShape.DentsOf(kept, null, 99999f, new Vector3(0.9f, 0.65f, 2.2f), asked);
                 Check(f != null && bent == go > 0, who + "the body is there" + (go > 0 ? ", bent" : ""), (f != null ? CrashBody.Tell(f) + ", body " + body.Def.key + ", readable " + f.sharedMesh.isReadable : "no car") +
-                      $"; front {(dl != null ? dl.Now.zones.x.ToString("0.00") : "no look")}, car {RaceHandoff.CarId} {(kept == null ? "NOT in the career" : kept.faults.Count + " fault(s)")}, crash shapes {(CrashShape.On ? "on" : "off")}, bodies {(DamageLook.BodyOn ? "on" : "off")}");
+                      $"; front {(dl != null ? dl.Now.zones.x.ToString("0.00") : "no look")}, car {RaceHandoff.CarId} {(kept == null ? "NOT in the career" : kept.faults.Count + " fault(s)" + (kept == owned ? "" : ", another object than the check's"))}, crash shapes {(CrashShape.On ? "on" : "off")}, bodies {(DamageLook.BodyOn ? "on" : "off")}, " +
+                      $"ledger of {(resp2 == null || resp2.Damage == null ? "nobody" : resp2.Damage.CarId)}, dents asked for {asked.Count}, fits {(body != null && CrashSource.Fits(body.Def.key))}, mesh {(f != null && f.sharedMesh != null ? f.sharedMesh.name : "none")}, career {LifeSimManager.SaveKey}");
                 if (f == null) yield break;
                 bool ok = true; string got = "";
                 for (int i = 0; i < names.Length; i++)
