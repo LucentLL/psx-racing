@@ -722,8 +722,8 @@ namespace PSXRacing.City
         /// what the widest through road among its nodes wears. PSX_CITY_ONEASPHALT=0: as PC143.</summary>
         public static readonly bool OneAsphaltOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEASPHALT") != "0";
         /// <summary>(GROUND 145, Little Rock Road under I-85: black asphalt, 60 ft of gray, black again, with a jagged edge in the lanes) A road that keeps one name and one asphalt on both sides of a node keeps it across
-        /// the node, whatever its ramps wear; the higher road where two cross. PSX_CITY_THRUTONE=1, off otherwise.</summary>
-        public static readonly bool ThruToneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THRUTONE") == "1";
+        /// the node, whatever its ramps wear; the higher road where two cross. ON (road build, 12-26); PSX_CITY_THRUTONE=0: off.</summary>
+        public static readonly bool ThruToneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THRUTONE") != "0";
         static float ThruTone(CityMap map, int n, out Surface s)
         {
             s = default; float best = -1f; var L = map.nodeEdges[n];

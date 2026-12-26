@@ -4,7 +4,7 @@ using UnityEngine;
 namespace PSXRacing.City
 {
     /// <summary>
-    /// (GROUND 12-26, PSX_CITY_LOTSTEP=1; off: nothing) A STEP IN THE ASPHALT OF A DRIVEWAY IS DRIVEN OVER AS A SLOPE. The way in from the street and the lot behind it are laid by
+    /// (GROUND 12-26, ON for the road build; PSX_CITY_LOTSTEP=0: nothing) A STEP IN THE ASPHALT OF A DRIVEWAY IS DRIVEN OVER AS A SLOPE. The way in from the street and the lot behind it are laid by
     /// different passes, and where the grade of the one ends beside the other the asphalt stood 3 to 8 in high in the way (a shop's lot on Little Rock Road, South Boulevard north of
     /// Magnolia). Round every mouth of a lot or a driveway the finished asphalt is read on a grid of 0.2 m; where two sheets meet at two heights the lower one gets a slope from the
     /// upper one's edge down, 1 in 12, on top of it. A lawn that lies in a pit behind a walk or beside a lot's asphalt, half a foot and more down, is filled the same way with grass, 1 in 3.
@@ -12,7 +12,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static readonly bool LotStepOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOTSTEP") == "1";
+        public static readonly bool LotStepOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOTSTEP") != "0";
         public static int LotStepCells, LotStepPlaces; public static float LotStepMostM;
         const float LsCell = 0.2f, LsLeastM = 0.022f, LsMostM = 0.36f, LsSlope = 0.08f, LsUnderM = 0.012f, LsPitM = 0.15f, LsPitMostM = 0.75f, LsBank = 0.33f;
 

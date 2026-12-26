@@ -1129,6 +1129,7 @@ namespace PSXRacing.City
                     }
             // (DRIVES-1221) the surveyed driveways' and lots' mouths: from the street's edge across the verge and walk
             CityMeshes.SurveyMouthsNear(map, trimsB, min, max, into);
+            CityMeshes.CurbShutDrives(into);   // (LANES 145) none where the photo shows a closed curb
         }
 
         /// <summary>The houses whose middle is in tile (tx, tz), blockers
