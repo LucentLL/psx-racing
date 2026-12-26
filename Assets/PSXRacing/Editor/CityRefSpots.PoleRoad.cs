@@ -111,6 +111,7 @@ namespace PSXRacing.EditorTools
         /// <summary>(MEDIANS-1225) Every signal pole of the city as the generator places it now, and the heads each signalised approach shows, without a bake: PSX_PR_DIR, PSX_PR_TAG -> signals_TAG.tsv, heads_TAG.tsv.
         /// PSX_PR_ONLY=file: only the tiles "x,z" it lists.
         /// PSX_PR_PLACES=x,z;x,z: what lies between the halves of the road at these places instead -> say_TAG.txt.</summary>
+        static CityMeshes.TileMeshes prTm; static int prTx, prTz;
         public static void RunPolePlan()
         {
             var inv = CultureInfo.InvariantCulture; int code = 0; string dir = FcEnv("PSX_PR_DIR") ?? "pr", tag = FcEnv("PSX_PR_TAG") ?? "x", places = FcEnv("PSX_PR_PLACES"); Directory.CreateDirectory(dir); var go = new GameObject("~poles"); var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -128,6 +129,12 @@ namespace PSXRacing.EditorTools
                     int all = 0, bad = 0; using (var w = new StreamWriter(Path.Combine(dir, $"furniture_{tag}.tsv"))) { w.NewLine = "\n"; w.WriteLine("x\tz\twhat\tedge\tname\twhy"); CityMeshes.FurnitureFeet(map, trims, (p, e, what, c) => { all++; if (c != 0) bad++; w.WriteLine(string.Format(inv, "{0:0.0}\t{1:0.0}\t{2}\t{3}\t{4}\t{5}", p.x, p.y, what == 1 ? "bench and bin" : "planter", e, map.edges[e].name, c == 0 ? "-" : c.ToString())); }); }
                     Debug.Log($"[PolePlan] {tag}: {all} pieces of street furniture, {bad} on asphalt or a curb between two halves; {clock.Elapsed.TotalSeconds:0} s");
                 }
+                else if (places != null && FcEnv("PSX_PR_HEIGHTS") == "1")
+                {
+                    // (how high the drawn road lies at these places, in the tile as it is built now: every face over or under the point)
+                    using (var w = new StreamWriter(Path.Combine(dir, $"say_{tag}.txt"))) foreach (var q in places.Split(';')) { var s = q.Split(','); float px = float.Parse(s[0], inv), pz = float.Parse(s[1], inv); int tx = Mathf.FloorToInt(px / CityMeshes.TileSize), tz = Mathf.FloorToInt(pz / CityMeshes.TileSize); if (prTm == null || prTx != tx || prTz != tz) { prTm = CityMeshes.Build(map, trims, world.Buildings, tx, tz); prTx = tx; prTz = tz; }
+                        var sb = new System.Text.StringBuilder(q + ":"); foreach (var (nm, m) in new[] { ("road", prTm.roads), ("ground", prTm.ground), ("curb", prTm.kerbs) }) { if (m == null) continue; var v = m.vertices; var t = m.triangles; float x = px - prTm.origin.x, z = pz - prTm.origin.z; for (int f = 0; f + 2 < t.Length; f += 3) { Vector3 a = v[t[f]], b = v[t[f + 1]], c = v[t[f + 2]]; float d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(d) < 1e-7f) continue; float u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / d, k = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / d; if (u < 0f || k < 0f || u + k > 1f) continue; sb.Append(string.Format(inv, " {0} {1:0.000}", nm, a.y + u * (b.y - a.y) + k * (c.y - a.y) + prTm.origin.y)); } } w.WriteLine(sb.ToString()); }
+                }
                 else if (places != null)
                 {
                     using (var w = new StreamWriter(Path.Combine(dir, $"say_{tag}.txt"))) foreach (var q in places.Split(';')) { var s = q.Split(','); var f = new Vector2(float.Parse(s[0], inv), float.Parse(s[1], inv)); w.WriteLine($"{q}: foot {(CityMeshes.FootOnRoad(map, trims, f, 0.16f) ? "refused" : "free")}; {CityMeshes.PfSay(map, trims, f, 0.16f)}"); }
@@ -135,7 +142,7 @@ namespace PSXRacing.EditorTools
                 else
                 {
                     int n = 0, poles = 0, bare = 0; var L = new List<(int x, int z)>(); var only = FcEnv("PSX_PR_ONLY") is string of && File.Exists(of) ? new HashSet<string>(File.ReadAllLines(of)) : null; foreach (var t in CitySignals.Tiles(map, trims)) if (only == null || only.Contains(t.x + "," + t.y)) L.Add((t.x, t.y)); L.Sort();
-                    var byId = new Dictionary<int, CitySignals.Junction>(); foreach (var j in CitySignals.All(map, trims)) byId[j.id] = j; CitySignals.OwnFails = new List<string>();
+                    var byId = new Dictionary<int, CitySignals.Junction>(); foreach (var j in CitySignals.All(map, trims)) byId[j.id] = j; CitySignals.OwnFails = new List<string>(); CitySignals.WireLog = new List<string>(); var weight = new List<string> { "tile\tjunctions\tpoles\theads\ttris_furniture\ttris_lamps\ttris_halos" };
                     using (var w = new StreamWriter(Path.Combine(dir, $"signals_{tag}.tsv"))) using (var h = new StreamWriter(Path.Combine(dir, $"heads_{tag}.tsv")))
                     {
                         w.NewLine = h.NewLine = "\n"; w.WriteLine("x\tz\tfoot_y\ttop\tkind\ttile"); h.WriteLine("junction\tapproach\theads\tin_view\thow\ttile\tx\tz\theading\tedge\tlanes\tcx\tcz\tname");
@@ -143,11 +150,11 @@ namespace PSXRacing.EditorTools
                         {
                             var st = CitySignals.Build(map, trims, world.Buildings, null, null, t.x, t.z); if (st == null) continue; for (int i = 0; i < st.poles.Count; i++) { var p = st.poles[i]; poles++; w.WriteLine(string.Format(inv, "{0:0.00}\t{1:0.00}\t{2:0.00}\t{3:0.00}\t{4}\t{5},{6}", p.foot.x, p.foot.z, p.foot.y, p.top, st.postPoles.Contains(i) ? "pedestal" : "pole", t.x, t.z)); }
                             foreach (var a in st.approachHeads) { if (a.view < 1) bare++; var ap = byId[a.junction].approaches[a.approach]; h.WriteLine(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5},{6}\t{7:0.0}\t{8:0.0}\t{9:0}\t{10}\t{11}\t{12:0}\t{13:0}\t{14}", a.junction, a.approach, a.heads, a.view, a.how, t.x, t.z, ap.at.x, ap.at.y, (Mathf.Atan2(ap.u.x, ap.u.y) * Mathf.Rad2Deg + 360f) % 360f, ap.edge, ap.lanesIn, byId[a.junction].centre.x, byId[a.junction].centre.y, map.edges[ap.edge].name)); }
-                            foreach (var m in new[] { st.mesh, st.lamps, st.halos }) if (m != null) UnityEngine.Object.DestroyImmediate(m); if (++n % 200 == 0) Debug.Log($"[PolePlan] {n} of {L.Count} tiles, {clock.Elapsed.TotalSeconds:0} s");
+                            weight.Add($"{t.x},{t.z}\t{st.signalJunctions}\t{st.poles.Count}\t{st.heads.Count}\t{(st.mesh != null ? st.mesh.triangles.Length / 3 : 0)}\t{(st.lamps != null ? st.lamps.triangles.Length / 3 : 0)}\t{(st.halos != null ? st.halos.triangles.Length / 3 : 0)}"); foreach (var m in new[] { st.mesh, st.lamps, st.halos }) if (m != null) UnityEngine.Object.DestroyImmediate(m); if (++n % 200 == 0) Debug.Log($"[PolePlan] {n} of {L.Count} tiles, {clock.Elapsed.TotalSeconds:0} s");
                         }
                     }
-                    File.WriteAllLines(Path.Combine(dir, $"fails_{tag}.txt"), CitySignals.OwnFails); CitySignals.OwnFails = null;
-                    Debug.Log($"[PolePlan] {tag}: {n} tiles, {poles} signal poles, {bare} approaches without a head in view; {CityMeshes.PfAsked} feet asked, {CityMeshes.PfRefused} refused, {CitySignals.OwnWires} wires, {CitySignals.OwnArms} arms and {CitySignals.OwnPosts} posts of an approach's own, {CitySignals.OwnTwos} of them for a second light, islands kept inside a signal on {CityMeshes.NwKept.Count} roads, noses read from the other half on {CityMeshes.NwTwins.Count}; {clock.Elapsed.TotalSeconds:0} s");
+                    File.WriteAllLines(Path.Combine(dir, $"fails_{tag}.txt"), CitySignals.OwnFails); CitySignals.OwnFails = null; CitySignals.WireLog.Insert(0, "junction\tkind\tax\taz\tbx\tbz\theads\tuptown"); File.WriteAllLines(Path.Combine(dir, $"wires_{tag}.tsv"), CitySignals.WireLog); CitySignals.WireLog = null; File.WriteAllLines(Path.Combine(dir, $"weight_{tag}.tsv"), weight);
+                    Debug.Log($"[PolePlan] {tag}: {n} tiles, {poles} signal poles, {bare} approaches without a head in view; {CityMeshes.PfAsked} feet asked, {CityMeshes.PfRefused} refused, {CitySignals.OwnWires} wires, {CitySignals.OwnArms} arms and {CitySignals.OwnPosts} posts of an approach's own, {CitySignals.OwnTwos} of them for a second light, {CitySignals.OwnShared} on an own wire already there, {CitySignals.OwnGone} corner wires and {CitySignals.OwnBare} of their poles gone, islands kept inside a signal on {CityMeshes.NwKept.Count} roads, noses read from the other half on {CityMeshes.NwTwins.Count}; {clock.Elapsed.TotalSeconds:0} s");
                 }
             }
             catch (Exception ex) { Debug.LogError("[PolePlan] " + ex); code = 1; }

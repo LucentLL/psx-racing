@@ -1249,7 +1249,7 @@ namespace PSXRacing.City
             furnishJ = j;
             if (furnishHeads.Length < n) { furnishHeads = new int[n]; furnishView = new int[n]; furnishHow = new byte[n]; furnishFar = new float[n]; furnishNear = new bool[n]; }
             for (int i = 0; i < n; i++) { furnishHeads[i] = 0; furnishView[i] = 0; furnishHow[i] = 0; furnishFar[i] = float.MaxValue; furnishNear[i] = false; }
-            jPoles.Clear(); poleUsed.Clear();
+            jPoles.Clear(); poleUsed.Clear(); cornerNow = null; jWires.Clear();
             var corner = new Vector2?[n];
             try
             {
@@ -1286,7 +1286,7 @@ namespace PSXRacing.City
                     {
                         heads = (int[])furnishHeads.Clone(), view = (int[])furnishView.Clone(), how = (byte[])furnishHow.Clone(),
                         far = (float[])furnishFar.Clone(), near = (bool[])furnishNear.Clone(),
-                        poles = new List<Vector2>(jPoles), used = new HashSet<int>(poleUsed), corner = corner
+                        poles = new List<Vector2>(jPoles), used = new HashSet<int>(poleUsed), corner = corner, wire = cornerNow
                     };
             }
             finally
@@ -1306,7 +1306,7 @@ namespace PSXRacing.City
             int n = j.approaches.Count;
             furnishJ = j;
             for (int i = 0; i < n; i++) { furnishHeads[i] = fs.heads[i]; furnishView[i] = fs.view[i]; furnishHow[i] = fs.how[i]; furnishFar[i] = fs.far[i]; furnishNear[i] = fs.near[i]; }
-            jPoles.Clear(); jPoles.AddRange(fs.poles); poleUsed.Clear(); poleUsed.UnionWith(fs.used);
+            jPoles.Clear(); jPoles.AddRange(fs.poles); poleUsed.Clear(); poleUsed.UnionWith(fs.used); cornerNow = fs.wire; jWires.Clear(); if (cornerNow != null) jWires.Add((cornerNow.A, cornerNow.B, 0));
             var corner = fs.corner;
             try
             {
@@ -1315,11 +1315,10 @@ namespace PSXRacing.City
                     // suburban and arterial (span wires): the set-back wire first;
                     // uptown (mast arms): the arms and posts first, the wire last
                     if (!j.uptown) BackSpan(j, st);
-                    if (CityMeshes.PoleFootOn && !j.uptown) for (int i = 0; i < n; i++) OwnTwo(j, i, st);   // (MEDIANS-1225) CitySignals.OwnWire.cs
                     for (int i = 0; i < n; i++)
                         if (furnishView[i] < 2) Supplement(j, i, corner[i], st);
                     if (j.uptown) BackSpan(j, st);
-                    if (CityMeshes.PoleFootOn && j.uptown) for (int i = 0; i < n; i++) OwnTwo(j, i, st);
+                    if (CityMeshes.PoleFootOn) for (int i = 0; i < n; i++) OwnTwo(j, i, st);   // (MEDIANS-1225) CitySignals.OwnWire.cs
                     // a DEEP junction (a divided road crossed, a wide box: the nearest
                     // far-side face 120 ft or more past the stop line - Carnegie
                     // Boulevard at Colony Road, 45 m) reads small from the approach:
@@ -1347,6 +1346,7 @@ namespace PSXRacing.City
             }
             finally
             {
+                CornerWireNow(j, st);
                 for (int i = 0; i < n; i++)
                     st.approachHeads.Add(new ApproachHeads { junction = j.id, approach = i, heads = furnishHeads[i], view = furnishView[i], how = furnishHow[i] });
                 if (DiagNoHead && HeadsEvery)
@@ -1364,7 +1364,7 @@ namespace PSXRacing.City
         sealed class FurnishState
         {
             public int[] heads, view; public byte[] how; public float[] far; public bool[] near;
-            public List<Vector2> poles; public HashSet<int> used; public Vector2?[] corner;
+            public List<Vector2> poles; public HashSet<int> used; public Vector2?[] corner; public CornerWire wire;
         }
         static readonly Dictionary<int, FurnishState> furnished = new Dictionary<int, FurnishState>();
         // (MEDIANS-1222, with the planned mouths) MUTCD 4D: a signal face stands 40 to 180 ft past the stop bar. With the bars and corners at the photo's
@@ -2073,6 +2073,12 @@ namespace PSXRacing.City
                     float sag = 0.025f * span;
                     float attach = j.roadY + HeadClearM + HeadH + 0.35f + sag + 0.2f;
                     float top = attach + 0.45f;
+                    if (want == null && HeadsEvery && CityMeshes.PoleFootOn && furnishJ != null)
+                    {
+                        // (MEDIANS-1225) counted now, drawn when the junction is through: an approach that gets a wire of its own takes its heads off this one (CitySignals.OwnWire.cs)
+                        cornerNow = new CornerWire { A = A, B = B, sag = sag, attach = attach, top = top, hangs = hangs }; foreach (var h in hangs) CountHead(h.p, j.approaches[h.app]);
+                        Claim(A, PoleW); Claim(B, PoleW); jPoles.Add(A); jPoles.Add(B); return true;
+                    }
                     foreach (var P in new[] { A, B })
                     {
                         float g = Ground(P);
@@ -2091,7 +2097,7 @@ namespace PSXRacing.City
                         Box(new Vector3(onWire.x, (hangTop + headTop) * 0.5f, onWire.z), Vector3.right * 0.02f, Vector3.up * ((hangTop - headTop) * 0.5f), Vector3.forward * 0.02f, CellBlack, true);
                         EmitHead(new Vector3(onWire.x, headTop - HeadH * 0.5f, onWire.z), a, st);
                     }
-                    if (furnishJ != null) { jPoles.Add(A); jPoles.Add(B); }
+                    if (furnishJ != null) { jPoles.Add(A); jPoles.Add(B); if (CityMeshes.PoleFootOn) { jWires.Add((A, B, 1)); LogWire(j, "back", A, B, hangs); } }
                     return true;
                 }
             return false;
@@ -2116,12 +2122,17 @@ namespace PSXRacing.City
         /// the three lenses on the lamp mesh, a halo in front of each.</summary>
         static void EmitHead(Vector3 c, Approach a, SignalTile st)
         {
+            if (!headCounted) CountHead(new Vector2(c.x, c.z), a);
+            HeadOut(c, a, st);
+        }
+        /// <summary>The head census: one more for its approach, and whether its driver sees it.</summary>
+        static void CountHead(Vector2 c2, Approach a)
+        {
             if (furnishJ != null)
                 for (int q = 0; q < furnishJ.approaches.Count; q++)
                     if (furnishJ.approaches[q].edge == a.edge && furnishJ.approaches[q].node == a.node)
                     {
                         furnishHeads[q]++; furnishHow[q] |= howNow;
-                        var c2 = new Vector2(c.x, c.z);
                         if (InCone(a, c2))
                         {
                             float along = Vector2.Dot(c2 - a.at, a.u); if (!PrimaryOn || along >= PrimaryM - 0.3f) furnishView[q]++;
@@ -2130,6 +2141,9 @@ namespace PSXRacing.City
                         }
                         break;
                     }
+        }
+        static void HeadOut(Vector3 c, Approach a, SignalTile st)
+        {
             var face = new Vector3(-a.u.x, 0f, -a.u.y);            // toward the drivers
             var across = new Vector3(-face.z, 0f, face.x);
             Box(c, across * (HeadW * 0.5f), Vector3.up * (HeadH * 0.5f), face * (HeadD * 0.5f), CellBlack, false);
