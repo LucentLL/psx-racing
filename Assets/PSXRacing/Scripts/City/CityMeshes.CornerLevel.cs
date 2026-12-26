@@ -15,6 +15,8 @@ namespace PSXRacing.City
     /// A RAMP'S STRIP IN A PAVED MEDIAN (University City Boulevard at W T Harris, (6446, 13027)): the median's opening is paved as one sheet, on the height of the two pavements beside it
     /// (CityMeshes.MedianSolid.cs), and the strip between a turn lane and its road, laid before, stayed on top of it with its tip 10 cm in the air. The sheet clears everything else that lies in it; now
     /// the strip too. PSX_CITY_GOREMEDIAN=0: as before.
+    /// ONLY BY NAME (12-25, 20:50): at West Trade Street (-5038, 7841) the median's mask reaches a foot further than the sheet that is laid afterwards, and the strip taken out there left a crack 4 in deep
+    /// across the turn lane. So the rule holds at the places of GmNamed; everywhere else the strip lies as before. PSX_CITY_GOREMEDIAN=all: everywhere.
     /// </summary>
     public static partial class CityMeshes
     {
@@ -155,6 +157,10 @@ namespace PSXRacing.City
         /// <summary>For the count over the city (PSX_GM_GOREMED=1): world x, z and square metres of every piece of a strip taken out of a median's sheet.</summary>
         public static readonly System.Collections.Concurrent.ConcurrentQueue<Vector3> GmTaken = new System.Collections.Concurrent.ConcurrentQueue<Vector3>();
         static readonly bool gmTell = System.Environment.GetEnvironmentVariable("PSX_GM_GOREMED") == "1";
+        static readonly bool gmAll = System.Environment.GetEnvironmentVariable("PSX_CITY_GOREMEDIAN") == "all";
+        /// <summary>The places the rule holds at: world x, z, reach (m).</summary>
+        static readonly Vector3[] GmNamed = { new Vector3(6446f, 13027f, 40f) };   // University City Boulevard at East W T Harris Boulevard
+        static bool GmHere(Vector3 p) { if (gmAll) return true; foreach (var g in GmNamed) if ((p.x - g.x) * (p.x - g.x) + (p.z - g.y) * (p.z - g.y) < g.z * g.z) return true; return false; }
         /// <summary>Every gore strip of this tile less what lies in the medians' own sheets (the mask MedianSolids has just made).</summary>
         static void GmClear()
         {
@@ -167,7 +173,7 @@ namespace PSXRacing.City
                 for (int i = 0; i + 2 < bk.t.Count; i += 3)
                 {
                     int a = bk.t[i], b = bk.t[i + 1], c = bk.t[i + 2];
-                    if (of.TryGetValue(a, out int p)) { if (!piece.TryGetValue(p, out var l)) piece[p] = l = new List<int>(6); l.Add(a); l.Add(b); l.Add(c); continue; }
+                    if (of.TryGetValue(a, out int p) && GmHere(bk.v[a] + tileOrigin)) { if (!piece.TryGetValue(p, out var l)) piece[p] = l = new List<int>(6); l.Add(a); l.Add(b); l.Add(c); continue; }
                     bk.t[w++] = a; bk.t[w++] = b; bk.t[w++] = c;
                 }
                 bk.t.RemoveRange(w, bk.t.Count - w);
