@@ -118,12 +118,16 @@ namespace PSXRacing
                 yield return 4;
                 if (!TakeLawn(tx + g % 3 - 1, tz + g / 3 - 1, groundOf, out bool stands)) { if (!stands) Missing |= 1 << g; continue; }
                 yield return 5;
-                for (int pass = 0; pass < 2; pass++) for (int s = 0; s < gM.Count; s++)
+                // (between two slices that tile may be dropped, and its mesh with it: a neighbour that does not stand yet, asked again when it does)
+                bool gone = false;
+                for (int pass = 0; pass < 2 && !gone; pass++) for (int s = 0; s < gM.Count && !gone; s++)
                 {
+                    if (gMesh == null) { gone = true; break; }
                     if (!IsLawn(gM[s]) || s >= gMesh.subMeshCount) continue;
                     gMesh.GetTriangles(gT, s);
-                    for (int k = 0; k + 2 < gT.Count; k += 3 * 1024) { tris += OnLawn(map, x0, z0, tx, tz, pass, k, Mathf.Min(k + 3 * 1024, gT.Count), v, n, uv, c, t); yield return 5; if (gMesh == null) yield break; }
+                    for (int k = 0; k + 2 < gT.Count; k += 3 * 1024) { tris += OnLawn(map, x0, z0, tx, tz, pass, k, Mathf.Min(k + 3 * 1024, gT.Count), v, n, uv, c, t); yield return 5; if (gMesh == null) { gone = true; break; } }
                 }
+                if (gone) { Missing |= 1 << g; continue; }
                 // (a cell the lawn does not reach is a lot, a slab or a pavement: no litter)
                 for (int r = ra; r < rb; r++) for (int q = ca; q < cb; q++) if (cell[r * L + q] == 1) cell[r * L + q] = 4;
             }
