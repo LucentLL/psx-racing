@@ -91,6 +91,37 @@ namespace PSXRacing.EditorTools
             yield return new WaitForSeconds(wait);
         }
 
+        static string Ahead(CarController car) => Physics.BoxCast(car.transform.position + Vector3.up * 0.6f, new Vector3(0.8f, 0.3f, 0.2f), car.transform.forward, out var hit, car.transform.rotation, 12f, ~0, QueryTriggerInteraction.Ignore) && hit.collider.transform.root != car.transform.root
+            ? hit.collider.name + " at " + hit.distance.ToString("0.0") + " m" : "nothing";
+
+        /// <summary>The ground round a place from above, a sign for every step: P paved, . lawn or bed, R roadway, # something stands there,
+        /// o the car's point, ? nothing; the top is north.</summary>
+        static string Plan(CityWorld world, Vector2 p, float half, float step)
+        {
+            CityVisit.FindPlace(world, new CitySpot { number = 1, car = p }, out _, out _, out _);   // (names the city's materials for Hard)
+            var hard = typeof(CityVisit).GetMethod("Hard", BindingFlags.NonPublic | BindingFlags.Static);
+            float y = (float)typeof(CityVisit).GetMethod("GuessY", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { world, p });
+            var sb = new System.Text.StringBuilder(); var names = new Dictionary<string, int>();
+            int n = Mathf.RoundToInt(half / step);
+            for (int j = n; j >= -n; j--)
+            {
+                sb.Append("        ");
+                for (int i = -n; i <= n; i++)
+                {
+                    var q = new Vector3(p.x + i * step, y + 40f, p.y + j * step); char c = '?';
+                    if (Physics.Raycast(q, Vector3.down, out var hit, 90f, (1 << 0) | (1 << CityWorld.RoadLayer), QueryTriggerInteraction.Ignore))
+                    {
+                        c = hit.collider.gameObject.layer == CityWorld.RoadLayer ? 'R' : (bool)hard.Invoke(null, new object[] { hit }) ? 'P' : '.';
+                        string who = c + " " + hit.collider.name; names[who] = names.TryGetValue(who, out int k) ? k + 1 : 1;
+                        if (Physics.CheckBox(hit.point + Vector3.up * 1f, new Vector3(0.3f, 0.6f, 0.3f), Quaternion.identity, (1 << 0) | (1 << CityWorld.SolidLayer), QueryTriggerInteraction.Ignore)) c = '#';
+                    }
+                    sb.Append(i == 0 && j == 0 ? 'o' : c);
+                }
+                sb.Append('\n');
+            }
+            return sb + "        " + string.Join(", ", names.OrderByDescending(k => k.Value).Take(8).Select(k => k.Key + " x" + k.Value)) + "\n";
+        }
+
         /// <summary>By the pad, as he would: along these points, to a stop at the last one.</summary>
         IEnumerator DriveTo(CarController car, List<Vector3> way, float limit, Action<bool, float> done)
         {
@@ -193,6 +224,7 @@ namespace PSXRacing.EditorTools
                     yield return new WaitForSeconds(1f);
                     var st = Of(here, "sellerSpot") as Transform;
                     Check(ok && st != null, i + "  " + sp.Address + ": it stands on the drive or the lot", how + ", " + ms.ToString("0.0") + " ms, tilt " + Vector3.Angle(wayTo * Vector3.up, Vector3.up).ToString("0.0"));
+                    PhoneFootPlayCheck.log.Append(Plan(world, sp.car, sp.IsLot ? 40f : 12f, sp.IsLot ? 1.6f : 0.6f));
                     if (st == null) continue;
                     Vector3 c = st.position + Vector3.up * 0.7f;
                     From("spot" + i + "_" + (slot >= 4 ? "evening" : "day") + "_street", car.transform.position + Vector3.up * 1.5f - car.transform.forward * 5.5f, c);
@@ -272,7 +304,7 @@ namespace PSXRacing.EditorTools
             if (menu == null) { hand.Current?.onUse?.Invoke(); yield return Frames(6); menu = Of(here, "page") as LifeHomeScreen; Check(false, "A opens the seller's page (opened by hand)"); }
             else Check(true, "A: he talks to the seller");
             if (menu == null) { Done(); yield break; }
-            Check(!Walk.enabled && Glass().Length == 1, "he stands still, nothing of the street over the page", string.Join(", ", Glass().Select(c => c.name)));
+            Check(!Walk.enabled && Glass().All(c => c.sortingOrder >= CityVisit.Order), "he stands still, nothing of the street over the page", string.Join(", ", Glass().Select(c => c.name + " " + c.sortingOrder)));
             foreach (var (w, h) in new[] { (1920, 1080), (1440, 1080), (2400, 1080) })
             {
                 MenuKit.ScreenSizeOverride = new Vector2(w, h); Call("Rebuild");
@@ -323,7 +355,12 @@ namespace PSXRacing.EditorTools
             if (own != null) From(tag + "9_own_car_left", own.position + own.forward * -6f + own.right * 4f + Vector3.up * 1.6f, own.position + Vector3.up * 0.7f);
             Vector3 from = car.transform.position; float meters = mode.MetersDriven;
             InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 0.6f });
-            yield return new WaitForSeconds(3f);
+            for (int i = 0; i < 6; i++)
+            {
+                yield return new WaitForSeconds(0.5f);
+                PhoneFootPlayCheck.log.AppendLine("  note   " + car.speedKmh.ToString("0.0") + " km/h, gear " + car.currentGear + ", " + car.currentRPM.ToString("0") + " rpm, throttle " + car.throttleInput.ToString("0.00") + ", brake " + car.brakeInput.ToString("0.00") +
+                                                  ", handbrake " + car.handbrakeInput + ", " + Vector3.Distance(from, car.transform.position).ToString("0.0") + " m, ahead of it " + Ahead(car));
+            }
             InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1f });
             yield return new WaitForSeconds(2.5f);
             InputSystem.QueueStateEvent(pad, new GamepadState());
@@ -362,8 +399,8 @@ namespace PSXRacing.EditorTools
             yield return Until(() => FindFirstObjectByType<LifeHomeScreen>() != null && CityMode.Instance == null, 200f);
             yield return Frames(30);
             Check(!CityVisit.Active && string.IsNullOrEmpty(S.activeViewing), "home: the visit is over");
-            Check(S.day * LifeRules.SlotCount + S.slotIndex == day * LifeRules.SlotCount + slotWas + 1, "one block of the day for all of it", LifeRules.SlotNames[slotWas] + " -> " + LifeRules.SlotNames[S.slotIndex]);
-            Check(S.FindCar(sellerId) != null && S.FindCar(ownId) != null, "both cars are his");
+            Check(Blocks == day * LifeRules.SlotCount + slotWas + 2, "two blocks of the day, as at the lot: the visit and the inspection", LifeRules.SlotNames[slotWas] + " -> " + LifeRules.SlotNames[S.slotIndex]);
+            Check(S.cars.Count == cars + 1 && S.cars.Any(c => c.specId == ad.specId) && S.FindCar(ownId) != null, "both cars are his", string.Join(", ", S.cars.Select(c => c.displayName)));
             PhoneFootPlayCheck.log.AppendLine("  note " + total.ToString("0") + " m in the city, " + tail.ToString("0") + " m of them in the seller's car");
             Done();
         }
