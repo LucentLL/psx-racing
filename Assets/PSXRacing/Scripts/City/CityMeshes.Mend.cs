@@ -106,6 +106,38 @@ namespace PSXRacing.City
             {
                 if (!float.IsNaN(seat[i])) continue; float ws = 0f, hs = 0f; foreach (var (x, z, h) in rim) { float dx = x - P[i].x, dz = z - P[i].z, w = 1f / (dx * dx + dz * dz + 1e-3f); w *= w; ws += w; hs += w * h; } seat[i] = hs / ws;
             }
+            // the grass under a piece: it lay under it before, and must again (the lawn's corner at South Kings Drive, -1648,2286, came up through its own patch)
+            var G = new List<Vector3>();
+            for (int s = 0; s < buckets.Length; s++)
+            {
+                var bk = buckets[s]; if (bk == null || bk.t.Count == 0 || RoadSlot(s, out _, out _)) continue;
+                for (int k = 0; k + 2 < bk.t.Count; k += 3)
+                {
+                    Vector3 a = bk.v[bk.t[k]], b = bk.v[bk.t[k + 1]], c = bk.v[bk.t[k + 2]];
+                    if (Mathf.Max(a.x, Mathf.Max(b.x, c.x)) < x0 || Mathf.Min(a.x, Mathf.Min(b.x, c.x)) > x1 || Mathf.Max(a.z, Mathf.Max(b.z, c.z)) < z0 || Mathf.Min(a.z, Mathf.Min(b.z, c.z)) > z1) continue; G.Add(a); G.Add(b); G.Add(c);
+                }
+            }
+            float Over(float x, float z, float y)
+            {
+                float most = 0f;
+                for (int k = 0; k < G.Count; k += 3)
+                {
+                    Vector3 a = G[k], b = G[k + 1], c = G[k + 2]; float d = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x); if (Mathf.Abs(d) < 1e-7f) continue;
+                    float w1 = ((x - a.x) * (c.z - a.z) - (z - a.z) * (c.x - a.x)) / d, w2 = ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / d; if (w1 < -1e-4f || w2 < -1e-4f || w1 + w2 > 1.0001f) continue;
+                    float h = a.y + (b.y - a.y) * w1 + (c.y - a.y) * w2 + 0.015f - y; if (h > most && h < 0.3f) most = h;
+                }
+                return most;
+            }
+            for (int pass = 0; pass < 3 && G.Count > 0; pass++)
+            {
+                var up = new Dictionary<Vector3, float>();
+                for (int k = 0; k + 2 < n; k += 3)
+                {
+                    float need = 0f; for (int i = 0; i <= 4; i++) for (int j = 0; i + j <= 4; j++) { float u = i / 4f, w = j / 4f, t = 1f - u - w; need = Mathf.Max(need, Over(P[k].x * t + P[k + 1].x * u + P[k + 2].x * w + ox, P[k].z * t + P[k + 1].z * u + P[k + 2].z * w + oz, (P[k].y + seat[k]) * t + (P[k + 1].y + seat[k + 1]) * u + (P[k + 2].y + seat[k + 2]) * w - oy)); }
+                    if (need > 0f) for (int i = 0; i < 3; i++) up[P[k + i]] = Mathf.Max(up.TryGetValue(P[k + i], out float was) ? was : 0f, need);
+                }
+                if (up.Count == 0) break; for (int i = 0; i < n; i++) if (up.TryGetValue(P[i], out float r)) seat[i] = Mathf.Min(seat[i] + r, Mathf.Max(seat[i], 0f));   // (never higher than it was)
+            }
             return true;
         }
 
