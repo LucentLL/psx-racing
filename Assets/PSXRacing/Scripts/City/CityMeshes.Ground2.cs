@@ -232,6 +232,7 @@ namespace PSXRacing.City
                         // inside a wide road's walk, or stood out as a pale slab beside a narrow one
                         var ab = e.pts[seg + 1] - e.pts[seg]; float lab = ab.magnitude; if (lab < 1e-3f) continue;
                         var lf = new Vector2(-ab.y, ab.x) / lab;
+                        if (Outline145On && !up) { OlBand(e, seg, lf); continue; }
                         float p0 = e.plan.P(e.s[seg]), m0 = e.plan.M(e.s[seg]), p1 = e.plan.P(e.s[seg + 1]), m1 = e.plan.M(e.s[seg + 1]);
                         w = 0.5f * Mathf.Max(p0 + m0, p1 + m1) + (KerbReturnOn && !up ? -0.3f : WalkW) + (up ? G2FrontageUptownM : G2FrontageM);
                         G2Add(e.pts[seg] + lf * (0.5f * (p0 - m0)), e.pts[seg + 1] + lf * (0.5f * (p1 - m1)), w, G2Mitre(e, seg, w), G2Mitre(e, seg + 1, w), 2);

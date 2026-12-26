@@ -147,6 +147,7 @@ namespace PSXRacing.City
             if (!MendOn || !MendLoaded() || !mendAt.TryGetValue(((long)tx << 32) ^ (uint)tz, out var l)) return; var o = tm.origin; float ox = (float)(tx * (double)TileSize - o.x), oz = (float)(tz * (double)TileSize - o.z);
             foreach (var it in l)
             {
+                if (Outline145On && OlStale(it, tx, tz)) { OlMendsLeft++; continue; }
                 if (it.kind == 2) { MendDrop(it, ox, oz); continue; }
                 bool road = it.kind == 0; float[] seat = null; if (road && (MendSeatOn || MtMendNear(it, tx, tz)) && !MendSeat(it, ox, oz, o.y, out seat)) { MendGone++; continue; }
                 var bk = road ? buckets[(int)SlotOf(JunctionProfile, (Surface)it.surf)] : GroundBucket(false); int v0 = bk.v.Count, vi = 0;

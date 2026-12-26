@@ -2155,7 +2155,7 @@ namespace PSXRacing.City
         {
             var land = m + outw * 0.8f;
             lotCurbSoft = false; bool sv = map.lots[li].survey == 1, soft = false; lotCurbWhy = 1;
-            if (ApronAt(map, land.x, land.y)) return false;
+            if (ApronAt(map, land.x, land.y) || (Outline145On && OlPaved(land))) return false;
             lotCurbWhy = 2;
             if (map.AnyFootprintNear(m, 1.5f)) return false;
             lotCurbWhy = 3;

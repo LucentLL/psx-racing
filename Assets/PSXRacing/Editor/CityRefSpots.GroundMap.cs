@@ -41,6 +41,21 @@ namespace PSXRacing.EditorTools
                 }
         }
 
+        /// <summary>PSX_GM_TREES=1 (GROUND 145): the foot of everything the game plants or stands up on the tile (trees, utility poles, sign posts, signal poles, lamps): kind, x, z, y, radius.</summary>
+        static void GmFeet(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, CityMeshes.TileMeshes tm, int tx, int tz, string path, StringBuilder log)
+        {
+            var inv = CultureInfo.InvariantCulture; var sb = new StringBuilder("kind\tx\tz\ty\tr\n"); var o = tm.origin; int n = 0;
+            void Row(string kind, Vector3 f, float r) { if (Mathf.Abs(f.x) + Mathf.Abs(f.z) < 1200f && o.sqrMagnitude > 1e6f) f += o; n++; sb.AppendFormat(inv, "{0}\t{1:0.00}\t{2:0.00}\t{3:0.00}\t{4:0.00}\n", kind, f.x, f.z, f.y, r); }
+            try
+            {
+                foreach (var l in tm.lamps) Row("lamp", l.foot, 0.13f); var tt = CityTrees.Build(map, trims, bld, tm, tx, tz);
+                foreach (var t in tt.trees) Row("tree", t.foot, t.r); if (tt.signals != null) foreach (var p in tt.signals.poles) Row("signal pole", p.foot, 0.18f);
+                if (tt.poles != null) foreach (var p in tt.poles.poles) Row("utility pole", p.foot, 0.16f); if (tt.signs != null) foreach (var p in tt.signs.posts) Row("sign post", p.centre, 0.1f);
+            }
+            catch (Exception ex) { log.AppendLine($"feet {tx},{tz} FAILED {ex.GetType().Name} {ex.Message} " + (ex.StackTrace ?? "").Split((char)10)[0]); }
+            File.WriteAllText(path, sb.ToString()); log.AppendLine($"feet {tx},{tz}: {n}");
+        }
+
         /// <summary>PSX_GM_WHO "x,z;x,z": who lays each triangle over the point, by the names of the methods (12-25).</summary>
         static void GmWho(string ask, int tx, int tz, StringBuilder log)
         {
@@ -98,8 +113,10 @@ namespace PSXRacing.EditorTools
                         var (tx, tz) = tiles[i]; CityMeshes.TileMeshes tm = null;
                         CityMeshes.MouthLog = RaEnv("PSX_GM_MOUTHS") != null ? log : null;
                         GmWho(RaEnv("PSX_GM_WHO"), tx, tz, log);
+                        CityMeshes.KrTrace = RaEnv("PSX_GM_KR") != "1" ? null : k => { if (CityMeshes.PvPatched(k.node)) log.AppendLine(string.Format(inv, "corner n{0} e{1}/{2} to e{3}/{4} kind {5} why {6}: {7} | {8}", k.node, k.e0, k.s0, k.e1, k.s1, k.kind, k.why, k.note, string.Join(" ", k.pts.Select(p => string.Format(inv, "{0:0.0},{1:0.0}", p.x, p.z))))); };
                         try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message} " + (ex.StackTrace ?? "").Split((char)10)[0]); }
                         if (tm == null) continue;
+                        if (bins != null && RaEnv("PSX_GM_TREES") == "1") GmFeet(map, trims, bld, tm, tx, tz, Path.Combine(bins, $"f{tx}_{tz}.tsv"), log);
                         if (bins != null) CityTileCache.Write(CityTileCache.PathOf(bins, tx, tz), tx, tz, CityTileCache.Encode(tm), CityMeshes.TakeLattice(), null);
                         if (bins != null && RaEnv("PSX_GM_SIGNALS") == "1") GmSignals(map, trims, bld, tm, tx, tz, Path.Combine(bins, $"s{tx}_{tz}.bin"), log);
                         string ask = RaEnv("PSX_GM_ASK");   // "x,z;x,z": why the cell there is what it is

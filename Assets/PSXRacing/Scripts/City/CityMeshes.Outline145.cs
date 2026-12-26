@@ -117,6 +117,95 @@ namespace PSXRacing.City
             b.min = b.max = r.outline[0]; foreach (var q in r.outline) { b.min = Vector2.Min(b.min, q); b.max = Vector2.Max(b.max, q); } return true;
         }
 
+        /// <summary>The band of concrete under a street's edge and walk, a segment of the map's line: never wider than the planned pavement anywhere along it, and none inside a junction on its surveyed outline.
+        /// (It was as wide as the segment's wider end all along, and ran on to the node: where the surveyed corner stands nearer, it lay behind the walk as a pale wedge.)</summary>
+        static void OlBand(CityMap.Edge e, int seg, Vector2 lf)
+        {
+            float s0 = e.s[seg], s1 = e.s[seg + 1], lo = 0f, hi = e.length; if (hi < 1f) return;
+            if (olOf.TryGetValue(e.a, out var x)) { if (x.b.inside.Contains(e.index)) return; if (x.b.rowOf.TryGetValue(e.index, out float r) && ArmAt(x, e.index, true)) lo = r; }
+            if (olOf.TryGetValue(e.b, out x)) { if (x.b.inside.Contains(e.index)) return; if (x.b.rowOf.TryGetValue(e.index, out float r) && ArmAt(x, e.index, false)) hi = e.length - r; }
+            float a = Mathf.Max(s0, lo), b = Mathf.Min(s1, hi); if (b - a < 0.2f) return; int n = Mathf.Max(1, Mathf.CeilToInt((b - a) / 8f));
+            for (int i = 0; i < n; i++)
+            {
+                float u = Mathf.Lerp(a, b, i / (float)n), v = Mathf.Lerp(a, b, (i + 1) / (float)n), l = float.MinValue, h = float.MaxValue;   // (the strip every station of the piece has paved)
+                for (int k = 0; k <= 4; k++) { float s = Mathf.Lerp(u, v, k / 4f); h = Mathf.Min(h, e.plan.P(s)); l = Mathf.Max(l, -e.plan.M(s)); }
+                if (h - l < 1.2f) continue; Vector2 A = Vector2.Lerp(e.pts[seg], e.pts[seg + 1], (u - s0) / Mathf.Max(1e-3f, s1 - s0)), B = Vector2.Lerp(e.pts[seg], e.pts[seg + 1], (v - s0) / Mathf.Max(1e-3f, s1 - s0)); var m = lf * (0.5f * (h + l)); G2Add(A + m, B + m, 0.5f * (h - l) - 0.3f, 0f, 0f, 2);
+            }
+        }
+        static bool ArmAt(OlRec x, int e, bool atA) { foreach (var a in x.b.res.arms) if (a.id == e && a.fromA == atA) return true; return false; }
+
+        /// <summary>A piece of the mending plan at a junction that has its surveyed outline now: it closed a gap of the old one (at North Church Street it lay as a strip of asphalt over the grass of the new corner).</summary>
+        public static int OlMendsLeft;
+        static bool OlStale(MendItem it, int tx, int tz)
+        {
+            if (olAll == null || it.p.Length == 0) return false; var c = Vector3.zero; foreach (var q in it.p) c += q; c /= it.p.Length; var p = new Vector2((float)(c.x + tx * (double)TileSize), (float)(c.z + tz * (double)TileSize));
+            foreach (var x in olAll)
+            {
+                if (!olOf.TryGetValue(x.b.ownerNode, out var y) || y != x) continue; var q = p - x.b.origin; if (q.x < x.b.min.x - 12f || q.y < x.b.min.y - 12f || q.x > x.b.max.x + 12f || q.y > x.b.max.y + 12f) continue; var o = x.b.res.outline; if (JunctionOutline.InPoly(o, q)) return true;
+                for (int i = 0; i < o.Count; i++) if (PvSeg(q, o[i], o[(i + 1) % o.Count]) < 12f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Is the point on the pavement of a junction of the outline plan (mouths included)?</summary>
+        static bool OlPaved(Vector2 p)
+        {
+            if (olAll == null) return false;
+            foreach (var x in olAll)
+            {
+                if (!olOf.TryGetValue(x.b.ownerNode, out var y) || y != x) continue; var q = p - x.b.origin; if (q.x < x.b.min.x || q.y < x.b.min.y || q.x > x.b.max.x || q.y > x.b.max.y) continue; if (JunctionOutline.InPoly(x.b.res.outline, q)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A mouth whose far end is the asphalt of a lot (Little Rock Road at -10926,6502: the rest of that side street is a strip of lot in the survey): the lot's edge dips to the land under the walk that is no
+        /// longer there, up to 14 cm. Ten feet of asphalt from the mouth's end up on to the lot, as wide as the mouth.</summary>
+        public static int OlJoined; const float OlJoinM = 3f;
+        static void OlJoinLots(TileMeshes tm, Vector2 min, Vector2 max)
+        {
+            if (olAll == null) return; var o = tm.origin; int slot = (int)SlotOf(JunctionProfile, Surface.AsphaltOld); var piece = new List<Vector3>(3);
+            float Top(Vector2 w, float y)
+            {
+                float best = float.NaN; float x = w.x - o.x, z = w.y - o.z;
+                for (int s = 0; s < buckets.Length; s++)
+                {
+                    var bk = buckets[s]; if (bk == null || bk.t.Count == 0 || !RoadSlot(s, out _, out _)) continue;
+                    for (int k = 0; k + 2 < bk.t.Count; k += 3)
+                    {
+                        Vector3 a = bk.v[bk.t[k]], b = bk.v[bk.t[k + 1]], c = bk.v[bk.t[k + 2]]; if ((a.x < x && b.x < x && c.x < x) || (a.x > x && b.x > x && c.x > x) || (a.z < z && b.z < z && c.z < z) || (a.z > z && b.z > z && c.z > z)) continue;
+                        float d = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x); if (Mathf.Abs(d) < 1e-7f) continue; float w1 = ((x - a.x) * (c.z - a.z) - (z - a.z) * (c.x - a.x)) / d, w2 = ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / d; if (w1 < -1e-4f || w2 < -1e-4f || w1 + w2 > 1.0001f) continue;
+                        float h = a.y + (b.y - a.y) * w1 + (c.y - a.y) * w2; if (!float.IsNaN(y) && Mathf.Abs(h - y) > 0.8f) continue; if (float.IsNaN(best) || h > best) best = h;
+                    }
+                }
+                return best;
+            }
+            foreach (var x in olAll)
+            {
+                if (!olOf.TryGetValue(x.b.ownerNode, out var y) || y != x) continue;
+                foreach (var (a, b) in x.mouths)
+                {
+                    var d = b - a; float l = d.magnitude; if (l < 1.5f) continue; d /= l; var m = 0.5f * (a + b); if (m.x < min.x || m.y < min.y || m.x >= max.x || m.y >= max.y) continue; var n = new Vector2(d.y, -d.x);   // (the outline runs counterclockwise: outward)
+                    int cols = Mathf.Max(2, Mathf.CeilToInt(l / 1.2f)), have = 0; var P = new Vector3[cols + 1, 4]; bool ok = true;
+                    for (int i = 0; i <= cols && ok; i++)
+                    {
+                        var p = a + d * Mathf.Clamp(l * i / cols, 0.05f, l - 0.05f); float y0 = Top(p - n * 0.12f, float.NaN); if (float.IsNaN(y0)) { ok = false; break; } float y3 = Top(p + n * OlJoinM, y0); if (!float.IsNaN(y3)) have++;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            float u = k / 3f; var q = a + d * (l * i / cols) + n * (k == 0 ? -0.02f : OlJoinM * u); float h = float.IsNaN(y3) ? y0 : Mathf.Lerp(y0, y3, u * u * (3f - 2f * u)); if (k > 0) { float t = Top(p + n * (OlJoinM * u), y0); if (!float.IsNaN(t)) h = Mathf.Max(h, t + (k < 3 ? 0.008f : 0.002f)); }
+                            P[i, k] = new Vector3(q.x - o.x, h, q.y - o.z);
+                        }
+                    }
+                    if (!ok || have < (cols + 1) * 0.7f) continue; OlJoined++;
+                    for (int i = 0; i < cols; i++) for (int k = 0; k < 3; k++)
+                        {
+                            piece.Clear(); piece.Add(P[i, k]); piece.Add(P[i, k + 1]); piece.Add(P[i + 1, k + 1]); OlFlat(slot, piece, o); piece.Clear(); piece.Add(P[i, k]); piece.Add(P[i + 1, k + 1]); piece.Add(P[i + 1, k]); OlFlat(slot, piece, o);
+                        }
+                }
+            }
+        }
+        // (EmitFlat wants its piece anticlockwise in plan)
+        static void OlFlat(int slot, List<Vector3> t, Vector3 o) { if (Vector3.Cross(t[1] - t[0], t[2] - t[0]).y > 0f) (t[1], t[2]) = (t[2], t[1]); EmitFlat(buckets[slot], t, o, false); }
+
         /// <summary>Is the point on a mouth of the junction's outline that no street of the map uses (no curb across it)?</summary>
         static bool OlMouth(int node, Vector2 p)
         {
