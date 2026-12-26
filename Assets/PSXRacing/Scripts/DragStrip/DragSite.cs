@@ -23,7 +23,7 @@ namespace PSXRacing
         public static readonly float[] Lanes = { -13.95f, -4.68f, 4.68f, 13.95f };
 
         public enum Kind : byte { Paving, Unused, Thing, Solid, Paint }
-        public enum Mat : byte { Asphalt, Launch, Grip, Cast, Sand, Metal, Seat, Siding, Roof, Glass, Black, White, Yellow, Lens, Orange, Apron, Rubber, COUNT }
+        public enum Mat : byte { Asphalt, Launch, Grip, Cast, Sand, Metal, Seat, Siding, Roof, Glass, Black, White, Yellow, Lens, Orange, Apron, Rubber, Fascia, Worn, Wall, Field, COUNT }
 
         public sealed class Piece
         {
@@ -45,6 +45,8 @@ namespace PSXRacing
         public PoleMove[] Poles { get; private set; }
         public Piece[] Pieces { get; private set; }
         public LampHead[] Lamps { get; private set; }
+        /// <summary>Where the floodlights are aimed: s, t, the light's height, and its strength in street lamps.</summary>
+        public Vector4[] Pools { get; private set; }
         public Box[] Boxes { get; private set; }
         public Path[] Paths { get; private set; }
 
@@ -104,7 +106,7 @@ namespace PSXRacing
             var d = new DragSite { raw = b };
             using (var r = new BinaryReader(new MemoryStream(b, false)))
             {
-                if (r.ReadUInt32() != 0x47415244u || r.ReadInt32() != 1) throw new IOException("not the drag strip's site");
+                if (r.ReadUInt32() != 0x47415244u || r.ReadInt32() != 2) throw new IOException("not the drag strip's site");
                 d.x0 = r.ReadDouble(); d.z0 = r.ReadDouble(); d.dx = (float)r.ReadDouble(); d.dz = (float)r.ReadDouble();
                 d.ns = r.ReadInt32(); d.nt = r.ReadInt32(); d.s0 = r.ReadSingle(); d.t0 = r.ReadSingle(); d.step = r.ReadSingle(); d.yMin = r.ReadSingle();
                 int n = d.ns * d.nt;
@@ -148,6 +150,8 @@ namespace PSXRacing
                 }
                 Lamps = new LampHead[r.ReadInt32()];
                 for (int i = 0; i < Lamps.Length; i++) Lamps[i] = new LampHead { s = r.ReadSingle(), t = r.ReadSingle(), y = r.ReadSingle(), aimS = r.ReadSingle(), aimT = r.ReadSingle() };
+                Pools = new Vector4[r.ReadInt32()];
+                for (int i = 0; i < Pools.Length; i++) Pools[i] = new Vector4(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                 Boxes = new Box[r.ReadInt32()];
                 for (int i = 0; i < Boxes.Length; i++) Boxes[i] = new Box { s = r.ReadSingle(), t = r.ReadSingle(), y = r.ReadSingle(), w = r.ReadSingle(), h = r.ReadSingle(), d = r.ReadSingle() };
                 Paths = new Path[r.ReadInt32()];

@@ -285,9 +285,9 @@ namespace PSXRacing
         bool OnTrack(int side, Vector3 p) { var q = site.Strip(p.x, p.z); return q.x > -12f && q.x < 830f && Mathf.Abs(q.y) < 19f && (q.y < 0f ? 0 : 1) == side; }
 
         /// <summary>His short way to the start: who is in the way there goes round again.</summary>
-        public static int MakeRoom(int lane)
+        public static int MakeRoom(int lane, bool here = false)
         {
-            var l = Active; if (l == null) return lane; int side = lane >> 1; if (l.Box(side) && !l.Box(1 - side) && !l.Track(1 - side, null)) return lane ^ 2;
+            var l = Active; if (l == null) return lane; int side = lane >> 1; if (!here && l.Box(side) && !l.Box(1 - side) && !l.Track(1 - side, null)) return lane ^ 2;
             foreach (var d in l.duos) if (d.side == side && d.step >= Step.ToBox && d.step <= Step.Race) l.Send(d, 500f);
             l.order.Remove(l.his); return lane;
         }

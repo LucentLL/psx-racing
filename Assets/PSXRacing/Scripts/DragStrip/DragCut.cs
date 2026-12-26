@@ -151,6 +151,7 @@ namespace PSXRacing
         public static bool Parked = System.Environment.GetEnvironmentVariable("PSX_DRAGPARK") != "0";
         /// <summary>Is this one of the pits' rows of parked cars?</summary>
         public static bool ParkRow(float s, float t) => Work.InRow(s, t);
+        internal static List<(byte car, byte paint, Vector3 at, float yaw)> AllParked(DragSite g) => Parked ? Work.AllParked(g) : new List<(byte, byte, Vector3, float)>();
         sealed class Work
         {
             readonly CityTileCache.Decoded d; readonly DragSite g; readonly Vector3 o;
@@ -558,12 +559,21 @@ namespace PSXRacing
             const float StallM = 3.15f;
             // (the city's twelve places hold nine models: a place twice in that list is the same car)
             static readonly int[] Model = { 0, 1, 2, 3, 4, 5, 6, 0, 4, 2, 7, 8 };
-            internal static bool InRow(float s, float t) { foreach (var r in Rows) if (s > r.a - 1f && s < r.b + 1f && Mathf.Abs(t - r.t) < 3.4f) return true; return false; }
+            internal static bool InRow(float s, float t) { foreach (var r in Rows) if (s > r.a - 1f && s < r.b + 1f && Mathf.Abs(t - r.t) < 3.4f) return true; return t > -87f && t < -61f && (Mathf.Abs(s + 57.9f) < 3.2f || Mathf.Abs(s + 47.05f) < 1.6f); }
             /// <summary>Parked cars like those of the city's lots (CityPropKit draws them and gives each a box; nothing of it is baked). The ways through
             /// the pits, the masts and the place he is set down on stay free.</summary>
             void Park(List<CityPropKit.Placement> l)
             {
-                if (!DragCut.Parked) return; int[] over = null; float ts = CityMeshes.TileSize; var right = new Vector2(g.Right.x, g.Right.z);
+                if (!DragCut.Parked) return; float ts = CityMeshes.TileSize;
+                foreach (var c in AllParked(g))
+                    if (Mathf.FloorToInt(c.at.x / ts) == d.tx && Mathf.FloorToInt(c.at.z / ts) == d.tz)
+                        // (as CityPropKit.ParkCar writes it, twelve cars in four paints, level; written here because that class starts up with calls no worker should make)
+                        l.Add(new CityPropKit.Placement { kind = (byte)(CityPropKit.ParkedFirst + c.car), pos = c.at - o, yaw = c.yaw, length = 0f, tint = new Color32(128, 128, c.paint, 255) });
+            }
+            /// <summary>Every parked car of the site, the same list each time it is asked for.</summary>
+            internal static List<(byte car, byte paint, Vector3 at, float yaw)> AllParked(DragSite g)
+            {
+                var l = new List<(byte, byte, Vector3, float)>(400); int[] over = null; var right = new Vector2(g.Right.x, g.Right.z);
                 for (int r = 0; r < Rows.Length; r++)
                 {
                     var q = Rows[r]; int n = (int)((q.b - q.a) / StallM); var row = new int[n]; for (int i = 0; i < n; i++) row[i] = -1; if (r % 2 == 0) over = null;   // (over: the row nose to nose with this one)
@@ -582,13 +592,24 @@ namespace PSXRacing
                         }
                         row[i] = car;
                         float along = s + ((h >> 10 & 63) / 63f - 0.5f) * 0.34f, across = q.t + ((h >> 16 & 63) / 63f - 0.5f) * 0.5f;
-                        var w = g.World(along, across, 0f); if (Mathf.FloorToInt(w.x / ts) != d.tx || Mathf.FloorToInt(w.z / ts) != d.tz) continue;
-                        w.y = DragTree.Foot(g, along, across); var dir = right * q.nose; float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + ((h >> 22 & 63) / 63f - 0.5f) * 3.4f;
-                        // (as CityPropKit.ParkCar writes it, twelve cars in four paints, level; written here because that class starts up with calls no worker should make)
-                        l.Add(new CityPropKit.Placement { kind = (byte)(CityPropKit.ParkedFirst + pick % 12u), pos = w - o, yaw = yaw, length = 0f, tint = new Color32(128, 128, (byte)(pick / 12u), 255) });
+                        var w = g.World(along, across, 0f); w.y = DragTree.Foot(g, along, across); var dir = right * q.nose; float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + ((h >> 22 & 63) / 63f - 0.5f) * 3.4f;
+                        l.Add(((byte)(pick % 12u), (byte)(pick / 12u), w, yaw));
                     }
                     over = row;
                 }
+                // the three painted rows the moving line leaves free: cars of the classes that are called later, nose to the track (behind them, at t -94, the
+                // cars coming home cross into their rows)
+                int[] last = { -1, -1 };
+                for (int i = 0; i < 12; i++)
+                {
+                    int lane = i % 3; uint h = Mix((uint)(i * 6151 + 409)), pick = Mix(h) % 48u; int car = 0; if (i == 11) break;
+                    for (uint k = 0; k < 24u; k++, pick = (pick + 5u) % 48u) { car = Model[pick % 12u]; if (car != last[0] && car != last[1] && car != 5) break; }   // (5: the off-roader stays in the pits)
+                    last[1] = last[0]; last[0] = car;
+                    float s = lane == 0 ? -59.45f : lane == 1 ? -56.35f : -47.05f, t = -65f - 6.2f * (i / 3) - (h & 63) / 63f * 0.7f;
+                    var w = g.World(s + ((h >> 6 & 63) / 63f - 0.5f) * 0.3f, t, 0f); w.y = DragTree.Foot(g, s, t);
+                    l.Add(((byte)(pick % 12u), (byte)(pick / 12u), w, Mathf.Atan2(right.x, right.y) * Mathf.Rad2Deg + ((h >> 12 & 63) / 63f - 0.5f) * 2f));
+                }
+                return l;
             }
             static uint Mix(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; return x ^ x >> 16; }
 

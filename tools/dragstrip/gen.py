@@ -5,8 +5,8 @@ from collections import defaultdict
 import numpy as np
 import layout as L, arr, ground as g
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(g.HERE, '../../Assets/PSXRacing/Resources/DragStrip/site.bytes')
-ASPH, CONC, GRIP, CAST, SAND, METAL, SEAT, SIDING, ROOF, GLASS, BLACK, WHITE, YELLOW, LENS, ORANGE, APRON, RUBBER = range(17)
-TILE = {ASPH: 12., CONC: 12., GRIP: 3., CAST: 2., SAND: 5., SEAT: 2., METAL: 2., SIDING: 3., ROOF: 4., GLASS: 3., BLACK: 2., WHITE: 1., YELLOW: 1., LENS: 1., ORANGE: 1., APRON: 12., RUBBER: 1.}
+ASPH, CONC, GRIP, CAST, SAND, METAL, SEAT, SIDING, ROOF, GLASS, BLACK, WHITE, YELLOW, LENS, ORANGE, APRON, RUBBER, FASCIA, WEAR, WALLW, FIELD = range(21)
+TILE = {ASPH: 12., CONC: 12., GRIP: 3., CAST: 2., SAND: 5., SEAT: 2., METAL: 2., SIDING: 3., ROOF: 4., GLASS: 3., BLACK: 2., WHITE: 1., YELLOW: 1., LENS: 1., ORANGE: 1., APRON: 12., RUBBER: 1., FASCIA: 2., WEAR: 1., WALLW: 2., FIELD: 1.}
 CS, CT = 200., 140.                                     # a piece of the site: metres along, across
 PAVE, PAVECOL, UP, UPCOL, LINE = 0, 1, 2, 3, 4            # what a piece is: drawn paving, (unused), drawn things, their collision, paint
 t00 = time.time()
@@ -237,10 +237,14 @@ for a, b in L.QUEUE:
 def drive(P, half):
     path(YELLOW, [(s, t - .1) for s, t in P], .1); path(YELLOW, [(s, t + .1) for s, t in P], .1)
     for k in (-half, half): path(WHITE, [(s, t + k) for s, t in P], .1)
-drive([(-566, -153), (-205, -129), (-194, -128.4)], 6.4); drive([(-566, -10), (-207, -10)], 10.2)
-drive([(-154, -11.5), (-117, -11.5)], 11.6)
-for d in ((-573.5, -156.6),): path(WHITE, [(d[0], -159), (d[0], -153.6)], .5)
-path(WHITE, [(-573.5, -20.4), (-573.5, -10.4)], .5)
+# (12 ft a lane: two on the drive in, four on the main drive)
+drive([(-566, -153), (-205, -129), (-194, -128.4)], 3.8); drive([(-566, -10), (-207, -10)], 7.5)
+drive([(-154, -11.5), (-117, -11.5)], 7.5)
+for t0, a, b in ((-10, -560, -209), (-11.5, -154, -118)):
+    for k in range(int((b - a) / 12.2)):
+        for o in (-3.8, 3.8): line(WHITE, (a + k * 12.2, t0 + o), (a + k * 12.2 + 3.05, t0 + o), .1)
+path(WHITE, [(-573.5, -157.4), (-573.5, -153.7)], .5)
+path(WHITE, [(-573.5, -17.6), (-573.5, -10.4)], .5)
 # the pits: rows of 12 x 40 ft places on both sides of the lamp rows
 for t0 in (-126., -190.):
     for sg in (-1, 1):
@@ -254,6 +258,62 @@ for i, c in enumerate(L.LANE): digit(WHITE, str(i + 1), -24.2, c, 2.6, (1, 0))
 for s, t, a, b in L.ARROWS:
     d = math.hypot(a, b); arrow(WHITE, s, t, (a / d, b / d))
 say(painted, 'pieces of paint')
+# what years of cars leave on it: the wheels' paths, seams sealed with tar, patches, oil. One picture for all (DragStrip.Look.cs, Worn): across it
+# a wheel path (0 to 1/4), a tar seam (1/4 to 5/16), a crack (5/16 to 3/8), a patch (3/8 to 1/2) and eight oil spots (the right half); up it 8 m
+from random import Random
+R = Random(1226)
+def strip(P, w, u0, u1):
+    """A band w wide along a way, its picture across u0 to u1 and 8 m long."""
+    run = R.random() * 8; S = []
+    for a, b in zip(P, P[1:]):
+        n = max(1, int(math.dist(a, b) // 8)); S += [(lerp2(a, b, k / n), lerp2(a, b, (k + 1) / n)) for k in range(n)]
+    for a, b in S:
+        d = math.dist(a, b)
+        if d < .01: continue
+        x = ((b[0] - a[0]) / d, (b[1] - a[1]) / d); n = (-x[1], x[0]); q = [(a[0] + n[0] * w / 2, a[1] + n[1] * w / 2), (b[0] + n[0] * w / 2, b[1] + n[1] * w / 2), (b[0] - n[0] * w / 2, b[1] - n[1] * w / 2), (a[0] - n[0] * w / 2, a[1] - n[1] * w / 2)]
+        paint(WEAR, q, lambda s, t, a=a, x=x, n=n, r=run: (u0 + (u1 - u0) * (((s - a[0]) * n[0] + (t - a[1]) * n[1]) / w + .5), ((s - a[0]) * x[0] + (t - a[1]) * x[1] + r) / 8)); run += d
+def lerp2(a, b, u): return (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u)
+def wheels(P, gauge=.75):
+    for k in (-gauge, gauge):
+        Q = []
+        for i, p in enumerate(P):
+            a, b = P[max(0, i - 1)], P[min(len(P) - 1, i + 1)]; d = math.dist(a, b); Q.append((p[0] - (b[1] - a[1]) / d * k, p[1] + (b[0] - a[0]) / d * k))
+        strip(Q, 1., 0., .25)
+def seam(P): strip(P, .3, .25, .3125)
+def crack(P): strip(P, .5, .3125, .375)
+def spot(s, t, w):
+    c = R.randrange(8); u0, v0 = .5 + .25 * (c % 2), .25 * (c // 2); a = R.random() * math.pi * 2; x, y = math.cos(a), math.sin(a); h = w / 2
+    q = [(s + x * i * h - y * j * h, t + y * i * h + x * j * h) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    paint(WEAR, q, lambda p, r: (u0 + .25 * min(max((((p - s) * x + (r - t) * y) / w + .5), .01), .99), v0 + .25 * min(max(((-(p - s) * y + (r - t) * x) / w + .5), .01), .99)))
+def patch(s0, s1, t0, t1): paint(WEAR, rect(s0, s1, t0, t1), lambda s, t: (.39 + .1 * (t - t0) / (t1 - t0), (s - s0) / 8))
+def wander(a, b, sw=.35, step=16.):
+    n = max(2, int(math.dist(a, b) // step)); d = math.dist(a, b); x = ((b[0] - a[0]) / d, (b[1] - a[1]) / d)
+    return [a] + [(lambda p, o: (p[0] - x[1] * o, p[1] + x[0] * o))(lerp2(a, b, k / n), R.uniform(-sw, sw)) for k in range(1, n)] + [b]
+# the waiting rows: two dark paths each, oil between them, more of it at the front; a seam between two rows and across every 15 m
+for i in range(5):
+    P = [(L.row(i, t), t) for t in range(-196, -57, 12)]; wheels(P)
+    t = -190.
+    while t < -61: spot(L.row(i, t) + R.uniform(-.25, .25), t, R.uniform(.35, 1.1)); t += R.uniform(1.6, 9.) * (1 if t < -100 else .45)
+for i in (0, 2, 4): seam([(L.row(i + .42, t), t) for t in range(-206, -57, 10)])
+for t in range(-200, -60, 15): crack(wander((-63., t + R.uniform(-2, 2)), (-44., t + R.uniform(-2, 2)), .3, 5.))
+# from the front of the line round onto the strip, and the way back from it
+for c in (-4.68, 4.68): wheels([(-50.2, -60), (-48.5, -48), (-45, -36), (-41, -24), (-37, -12), (-32, c * .5 - 3), (-26, c), (-19, c)])
+wheels(L.WAY['back'][1:-1]); wheels(L.WAY['again'][:-1])
+# the pits: the two ways of each aisle, seams along the paver's lanes, cracks across, a patch here and there, oil where engines stood
+for t in (-144.6, -149.4, -165., -168.8, -118.4, -108., -184.8, -186.9, -209.): wheels(wander((-42., t), (640. if t > -170 else 480., t)))
+for k in range(0, 24): 
+    t = -57.5 - k * 6.6
+    if t > -210: seam(wander((8. if t > -112 else -44., t), (705., t - (3 if t < -190 else 0)), .12, 40.))
+for s in range(-30, 700, 26): x = s + R.uniform(-8, 8); a = R.uniform(-205, -150); crack(wander((x, a), (x + R.uniform(-3, 3), a + R.uniform(18, 60)), .5, 7.))
+for k in range(26): s, t = R.uniform(-30, 640), R.uniform(-203, -120); patch(s, s + R.uniform(3, 14), t, t + R.uniform(1.8, 4.2))
+for t0, sg in ((-126., -1), (-126., 1), (-190., 1), (-190., -1)):
+    for k in range(0, 158):
+        if R.random() < .5 * (1 - k / 260): spot(9.8 + k * 3.66 + R.uniform(-.5, .5), t0 + sg * (2.4 + R.random() * 8.), R.uniform(.5, 1.5))
+# the drive in: a path for each wheel, and the seam under the yellow lines' edge
+for o in (-1.9, 1.9): wheels([(s, -153 + (s + 566) * 24 / 361 + o) for s in range(-560, -200, 24)])
+seam([(s, -153 + (s + 566) * 24 / 361 + .32) for s in range(-566, -200, 24)])
+for s in range(-545, -215, 31): c = -153 + (s + 566) * 24 / 361; crack(wander((s, c - 4.2), (s + R.uniform(-1, 1), c + R.uniform(-1, 4.2)), .25, 2.5))
+say(painted, 'pieces of paint and wear')
 
 # ==== walls and things ============================================================
 def surf(s, t): return g.top(s, t)
@@ -264,20 +324,32 @@ for name, t, spans in L.WALLS:
             h0 = h1 = 1.05
             y00, y01 = surf(s0, t), surf(s1, t)
             for kind in (UP, UPCOL):
-                at = ((s0 + s1) / 2, t)
+                at = ((s0 + s1) / 2, t); CAST = 19 if kind == UP else 3      # (what one sees of it is painted white)
                 quad(kind, CAST, [(s0, t - w, y00 - .3), (s1, t - w, y01 - .3), (s1, t - w * .8, y01 + h1), (s0, t - w * .8, y00 + h0)], at=at)
                 quad(kind, CAST, [(s1, t + w, y01 - .3), (s0, t + w, y00 - .3), (s0, t + w * .8, y00 + h0), (s1, t + w * .8, y01 + h1)], at=at)
                 quad(kind, CAST, [(s0, t - w * .8, y00 + h0), (s1, t - w * .8, y01 + h1), (s1, t + w * .8, y01 + h1), (s0, t + w * .8, y00 + h0)], at=at)
                 if i == 0: quad(kind, CAST, [(s0, t + w, y00 - .3), (s0, t - w, y00 - .3), (s0, t - w * .8, y00 + h0), (s0, t + w * .8, y00 + h0)], at=at)
                 if i == n - 1: quad(kind, CAST, [(s1, t - w, y01 - .3), (s1, t + w, y01 - .3), (s1, t + w * .8, y01 + h1), (s1, t - w * .8, y01 + h1)], at=at)
+CAST = 3
+# painted fields on the walls before the stands, no words: colors and shapes only (four of them in one picture, side by side)
+for t, sg in ((-L.WALL, 1), (L.WALL, -1), (0., 1), (0., -1)):
+    w = .3 if t == 0 else .2; k = 0
+    for s in range(18, 246, 13) if t else range(24, 246, 26):
+        c = (k * 3 + (0 if sg > 0 else 1) + (2 if t == 0 else 0)) % 4; k += 1; a, b = s, s + 4.8; ya, yb = surf(a, t), surf(b, t); o0, o1 = w * .98 + .02, w * .82 + .02
+        q = [(a, t + sg * o0, ya + .12), (b, t + sg * o0, yb + .12), (b, t + sg * o1, yb + .93), (a, t + sg * o1, ya + .93)]; uv = [(c / 4 + .004, .02), (c / 4 + .246, .02), (c / 4 + .246, .98), (c / 4 + .004, .98)]
+        if sg > 0: q = [q[1], q[0], q[3], q[2]]
+        quad(UP, FIELD, q, uv=uv, at=((a + b) / 2, t))
 def prism(poly, h, m, roof, bands=(), base=None):
     if arr.area2(poly) < 0: poly = poly[::-1]
     c = tuple(np.mean(poly, 0)); y0 = min(surf(*p) for p in poly); f = max(surf(*p) for p in poly)
     for kind in (UP, UPCOL): wall(kind, m, poly, y0 - .3, f + h, c); flat(kind, roof, poly, f + h, at=c)
     # a parapet's cap, and the glass a hand's breadth proud of the wall
-    cap = g.grow(poly, .15); wall(UP, METAL, cap, f + h - .35, f + h + .12, c); ring(cap, poly, f + h + .12, c); flat(UP, METAL, cap, f + h - .35, down=True, at=c)
+    cap = g.grow(poly, .15); dp = 1.2 if h > 20 else .85 if h > 12 else .5; wall(UP, FASCIA, cap, f + h - dp, f + h + .12, c); ring(cap, poly, f + h + .12, c); flat(UP, METAL, cap, f + h - dp, down=True, at=c)
     for a, b in bands:
-        q = g.grow(poly, .08); wall(UP, GLASS, q, f + a, f + b, c)
+        q = g.grow(poly, .08); row = bands.index((a, b)) + (3 if h < 20 else 0) + (2 if h < 15 else 0); far = 0.      # (a storey, a row of the picture: some rooms are lit at night, some are not)
+        for i in range(len(q)):
+            e, e2 = q[i], q[(i + 1) % len(q)]; l = math.dist(e, e2) / TILE[GLASS]; v0, v1 = row + .001, row + .999
+            quad(UP, GLASS, [(e[0], e[1], f + a), (e2[0], e2[1], f + a), (e2[0], e2[1], f + b), (e[0], e[1], f + b)], uv=[(far, v0), (far + l, v0), (far + l, v1), (far, v1)], at=c); far += l
         for y in (a, b): e = g.grow(poly, .14); wall(UP, METAL, e, f + y - .07, f + y + .07, c); ring(e, poly, f + y + .07, c)
 def ring(o, i, y, at):
     for k in range(len(o)):
@@ -359,7 +431,7 @@ def stand(S, F, K, rows, h, sg, open_):
                     beam(METAL, G(0, rows - .5, 1.1), C(1, rows - .5, TOP - 1.), .08, .08, at); beam(METAL, G(1, rows - .5, 1.1), C(0, rows - .5, TOP - 1.), .08, .08, at)
                 beam(METAL, C(0, rows - .5, TOP * .55), C(1, rows - .5, TOP * .55), .14, .2, at)
             else:
-                back(None, TOP + 1.1, CAST, (UP, UPCOL)); put((UP,), CAST, [C(0, rows, TOP), C(1, rows, TOP), C(1, rows, TOP + 1.1), C(0, rows, TOP + 1.1)])
+                back(None, TOP + 1.1, CAST, (UP, UPCOL)); put((UP,), FASCIA, [C(0, rows, TOP), C(1, rows, TOP), C(1, rows, TOP + 1.1), C(0, rows, TOP + 1.1)])
                 if a > 100:                                                                                      # (the suites stand before the rest of it)
                     out = lambda u, d, y: (lerp(a, b, u), lerp(ba, bb, u) + sg * d, y); g0 = min(G(0, rows)[2], G(1, rows)[2]); w = b - a
                     for u in (0,) + ((1,) if last else ()): s_, t_ = T(u, rows); wall(UP, CAST, rect(s_ - .45, s_ + .45, t_ - .35, t_ + .35), g0 - .3, ya + TOP + 1.1, at); flat(UP, CAST, rect(s_ - .45, s_ + .45, t_ - .35, t_ + .35), ya + TOP + 1.1, at=at)
@@ -404,29 +476,45 @@ for t in np.linspace(-16.5, 13.5, 7): y = surf(1229, t); box(UP, METAL, 1229.3, 
 for k in range(9):
     y = surf(1229, 0) + .3 + k * .45; P = rect(1229.05, 1229.13, -16.5, 13.5); wall(UP, BLACK, P, y, y + .06, (1225, 0))
 yy = surf(1229, 0); quad(UPCOL, BLACK, [(1229, 14, yy - 1), (1229, -17, yy - 1), (1229, -17, yy + 4), (1229, 14, yy + 4)][::1], at=(1225, 0)); quad(UPCOL, BLACK, [(1229, -17, yy - 1), (1229, 14, yy - 1), (1229, 14, yy + 4), (1229, -17, yy + 4)], at=(1225, 0))
-# lamp masts
-lamps = []; boxes = []
-for s, t in L.MAST:
-    y = surf(s, t) if in_paving(s, t) else lawn(s, t); at = (s, t); hh = 20.
-    pit = t < -100; aims = [(0, -1), (0, 1)] if pit else [(0, 1 if t < 0 else -1)]
+# lamp masts. lamps: where a head hangs (what one sees of it). pools: where its light is aimed (what it lights), s, t, height, x a street lamp:
+# the city's lamp field lights what lies at most 12 to 16 m under a lamp, and a floodlight hangs at 20 to 30 and looks to the side
+lamps = []; boxes = []; pools = []
+TRACK, RUNOFF, PITS, LANES, DRIVEIN, SEATS = 1.05, .7, .8, .85, .9, .34
+def mast(s, t, hh, aims, wide=True):
+    y = surf(s, t) if in_paving(s, t) else lawn(s, t); at = (s, t)
     N = 6; ring0 = [(s + .24 * math.cos(2 * math.pi * k / N), t + .24 * math.sin(2 * math.pi * k / N)) for k in range(N)]; ring1 = [(s + .11 * math.cos(2 * math.pi * k / N), t + .11 * math.sin(2 * math.pi * k / N)) for k in range(N)]
     for k in range(N):
         a, b, c, d = ring0[k], ring0[(k + 1) % N], ring1[(k + 1) % N], ring1[k]; quad(UP, METAL, [(a[0], a[1], y - .3), (b[0], b[1], y - .3), (c[0], c[1], y + hh), (d[0], d[1], y + hh)], at=at)
     box(UP, CAST, s, t, y - .4, y + .7, .75, .75)
-    box(UP, METAL, s, t, y + hh - .1, y + hh + .05, 3.4, .14)
+    along = aims[0][0] == 0                                             # (its bar lies across the way it looks)
+    if wide: box(UP, METAL, s, t, y + hh - .1, y + hh + .05, 3.4 if along else .14, .14 if along else 3.4)
     for ax, ay in aims:
-        for u in (-1.45, -.5, .5, 1.45):
-            c = (s + u, t + ay * .35); P = [(c[0] - .3, c[1] - .2), (c[0] + .3, c[1] - .2), (c[0] + .3, c[1] + .2), (c[0] - .3, c[1] + .2)]
+        for u in ((-1.45, -.5, .5, 1.45) if wide else (0.,)):
+            c = (s + u, t + ay * .35) if along else (s + ax * .35, t + u); P = [(c[0] - .3, c[1] - .2), (c[0] + .3, c[1] - .2), (c[0] + .3, c[1] + .2), (c[0] - .3, c[1] + .2)]
             wall(UP, METAL, P, y + hh - .45, y + hh + .15, at); flat(UP, METAL, P, y + hh + .15, at=at); flat(UP, LENS, P, y + hh - .45, down=True, at=at)
-        lamps.append((s, t + ay * .35, y + hh - .5, ax, ay))
+        for u in ((-.95, .95) if wide else (0.,)): lamps.append((s + (u if along else ax * .35), t + (ay * .35 if along else u), y + hh - .5, ax, ay))
     boxes.append((s, t, y + 1.2, .6, 3.2, .6))
+def pool(s, t, gain, up=10.5): pools.append((s, t, surf(s, t) + up, gain))
+for s, t in L.MAST: mast(s, t, 20., [(0, -1), (0, 1)] if t < -100 else [(0, 1 if t < 0 else -1)])
+for s, t, hh in L.TALL: mast(s, t, hh, [(0, 1 if t < 0 else -1)])
+for s, t in L.SIDE: mast(s, t, 20., [(1, 0)])
+for s, t in L.DRIVE: mast(s, t, 11., [(0, -1)], wide=False); pool(s, t - 5., DRIVEIN, 9.5)
+# (floodlights are aimed so that the ground is lit evenly, not a pool under each: a row of pools every 24 m)
+for s in range(-44, 1160, 24): pool(s, -11., TRACK if s < 420 else RUNOFF); pool(s, 11., TRACK if s < 420 else RUNOFF)
+for s in range(8, 660, 27):
+    for t in (-112., -140., -176., -204.): pool(s, t, PITS)
+for t in range(-186, -60, 24): pool(-53., float(t), LANES)
+for s in range(-22, 250, 12): pool(s, -56., SEATS / 3, 17.); pool(s, 52., SEATS / 3, 12.)        # what falls on the stands
 for t in (-9.3, 9.3): boxes.append((12.2, t, surf(12.2, t) + 1.3, .35, 2.8, .5))
-say(len(L.MAST), 'masts,', len(lamps), 'lamp heads')
+say(len(L.MAST) + len(L.TALL) + len(L.SIDE) + len(L.DRIVE), 'masts,', len(lamps), 'lamp heads,', len(pools), 'pools of light')
+for nm, t in (('lane 1', -13.95), ('lane 2', -4.68), ('lane 4', 13.95), ('aisle', -147.), ('lanes', None)):
+    q = [(s, t) for s in range(-40, 1150, 10)] if nm.startswith('lane ') else [(s, t) for s in range(10, 640, 10)] if t else [(-53., u) for u in range(-190, -60, 10)]
+    v = [sum(p[3] * max(0., 1 - ((p[0] - s) ** 2 + (p[1] - u) ** 2) / 784.) ** 2 for p in pools) for s, u in q]; print('   light on', nm, 'least %.2f mean %.2f most %.2f street lamps' % (min(v), sum(v) / len(v), max(v)), 'least at', q[int(np.argmin(v))])
 
 # ==== the file ====================================================================
 TILES = sorted({(int(x // 256), int(z // 256)) for j in range(nt) for i in range(ns) if DG[j, i] < 34 for x, z in [g.city(-700 + i * GS, -320 + j * GS)]})
 b = bytearray(); w = lambda f, *a: b.extend(struct.pack('<' + f, *a))
-w('4si', b'DRAG', 1); w('dddd', g.X0, g.Z0, *g.D)
+w('4si', b'DRAG', 2); w('dddd', g.X0, g.Z0, *g.D)
 w('iifff', ns, nt, -700., -320., GS); ymin = float(min(YG.min(), g.G.min())); w('f', ymin)
 b += np.clip(np.rint((YG - ymin) * 500), 0, 65535).astype('<u2').tobytes(); b += np.clip(np.rint((DG + 20) * 4), 0, 255).astype('u1').tobytes()
 GG = np.array([[g._pl(g.G, -700 + i * GS, -320 + j * GS) for i in range(ns)] for j in range(nt)]); b += np.clip(np.rint((GG - ymin) * 500), 0, 65535).astype('<u2').tobytes()
@@ -445,6 +533,8 @@ for k in LIST:
     b += I.tobytes(); c = tot[k[0]]; c[0] += 1; c[1] += len(V); c[2] += len(I) // 3
 w('i', len(lamps))
 for a in lamps: w('fffff', *a)
+w('i', len(pools))
+for a in pools: w('ffff', *a)
 w('i', len(boxes))
 for a in boxes: w('ffffff', *a)
 WAYS = {**L.WAY, **{'map ' + k: P for k, P in L.MAP.items()}}

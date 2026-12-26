@@ -219,7 +219,7 @@ namespace PSXRacing
             string food = FoodCue();
             Set(lastLapText, city.SessionSeconds < AttributionSeconds && world != null && world.Map != null
                 ? OsmAttribution
-                : clean ? "" : Town.TownWorld.Cue ?? food);
+                : clean ? "" : DragRun.Info ?? Town.TownWorld.Cue ?? food);   // (at the drag strip: his place in line, his lane, his time)
 
             UpdateFuel(ownsActionButton: false);
             UpdateTemp();
