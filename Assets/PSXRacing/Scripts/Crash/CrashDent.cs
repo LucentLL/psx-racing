@@ -262,6 +262,12 @@ namespace PSXRacing
         public void Tread(float behind, float top) { treadS = behind; treadY = top; }
         float treadS, treadY;
         const float MidM = 0.12f;
+        /// <summary>How much further than the crush a lamp may go in there: what is left before the tread (none asked for between the wheels).</summary>
+        public float Room(Vector3 x, float outer)
+        {
+            float s = Vector3.Dot(x - P, D) - s0; if (treadS <= 0f || tail || s >= treadS || x.y > treadY + 0.10f) return 1f;
+            return Mathf.Lerp(1f, 0.04f * (treadS - s), Smooth(0.45f, 0.62f, outer));
+        }
         /// <summary>...how far in the bar gave there, and how far down its loose corner hangs (parts of the whole).</summary>
         float BarIn(Vector3 x) => (1f - Mathf.Clamp01((Mathf.Abs(x.x - bX) - 0.17f) / 0.40f)) * Mathf.Lerp(1f, 0.30f, (x.y - bY - 0.02f) / 0.14f);
         float BarDown(Vector3 x) { float q = (x.x * Mathf.Sign(bX) + 0.12f) / 0.95f; return Mathf.Clamp01(q) * Mathf.Clamp01((bY - x.y) / 0.10f); }

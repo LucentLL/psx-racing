@@ -1431,7 +1431,7 @@ namespace PSXRacing
                         int s = (p.x > 0f ? NZ * NY : 0) + z + NZ * y; beside[s] = Mathf.Max(beside[s], Mathf.Abs(p.x));
                     }
             }
-            var inBay = new bool[wpos.Length]; for (int i = 0; i < weld.Length; i++) if (dark[i] >= 2) inBay[weld[i]] = true;
+            var near = new bool[wpos.Length]; var inBay = new bool[wpos.Length]; for (int i = 0; i < weld.Length; i++) if (dark[i] >= 2) inBay[weld[i]] = true;
             for (int i = 0; i < wpos.Length; i++)
             {
                 Vector3 p = wpos[i]; int z = Z(p.z); if (p.z > end || z < 0 || z >= NZ || parentOf[i] != -1 || wcomp[i] != body || (part[i] & 1) != 0) continue;
@@ -1439,9 +1439,24 @@ namespace PSXRacing
                 int x = X(p.x), y = Y(p.y);
                 // (all round it, or one looks at it through the grille's mouth or a lamp's)
                 float cover = float.MinValue; for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) cover = Mathf.Max(cover, ahead[Mathf.Clamp(x + a, 0, NX - 1) + NX * Mathf.Clamp(y + b, 0, NY - 1)]);
-                if (p.z < cover + Deep || p.y > above[x + NX * z] - Cover || Mathf.Abs(p.x) > beside[(p.x > 0f ? NZ * NY : 0) + z + NZ * y] - Cover) continue;
+                float over = above[x + NX * z] - p.y, out1 = beside[(p.x > 0f ? NZ * NY : 0) + z + NZ * y] - Mathf.Abs(p.x);
+                if (p.z < cover + Deep || over < Cover || out1 < Cover) { near[i] = p.z > cover + 0.07f && over > 0.10f && out1 > 0.10f; continue; }
                 if (well == null) well = new bool[wpos.Length];
                 well[i] = true;
+            }
+            // (what hangs on it and is well covered too belongs to it: a lamp's tub that reaches up to a hand behind the bumper went
+            // back with its rear half only, and stood in the '96 fastback's white corner in rags)
+            for (bool more = well != null; more;)
+            {
+                more = false;
+                for (int i = 0; i + 2 < tris.Length; i += 3)
+                {
+                    int a = weld[tris[i]], b = weld[tris[i + 1]], d = weld[tris[i + 2]];
+                    if (!near[a] && !near[b] && !near[d] || !well[a] && !well[b] && !well[d]) continue;
+                    if (near[a]) { well[a] = more = true; near[a] = false; }
+                    if (near[b]) { well[b] = more = true; near[b] = false; }
+                    if (near[d]) { well[d] = more = true; near[d] = false; }
+                }
             }
         }
         readonly HashSet<int> bayWall = new HashSet<int>();
@@ -2400,7 +2415,7 @@ namespace PSXRacing
             {
                 if (!s.lens[c]) continue;
                 Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]);
-                for (int k = 0; k < F.Length; k++) if (F[k].ends && at.z * F[k].D.z < 0f) lampIn[c] += F[k].D * (0.07f * Mathf.Clamp01((F[k].d - 0.28f) / 0.22f) * F[k].Across(at));
+                for (int k = 0; k < F.Length; k++) if (F[k].ends && at.z * F[k].D.z < 0f) lampIn[c] += F[k].D * Mathf.Min(0.07f * Mathf.Clamp01((F[k].d - 0.28f) / 0.22f) * F[k].Across(at), F[k].Room(at, Mathf.Max(Mathf.Abs(s.lampLo[c].x), Mathf.Abs(s.lampHi[c].x))));
             }
             // HOW BROKEN A HEADLAMP IS: at 30 mph into a wall the one that got more of it has lost pieces, at 45 both are in shards
             // (12-25: the bumper was crushed round two lamps like new; the light's own mask knows only the bulb in the middle)
