@@ -92,28 +92,35 @@ namespace PSXRacing
             return c.x > c.y * 1.15f ? Kind.Held : Kind.Dead;
         }
 
-        /// <summary>A leaf material as it is worn in winter: a copy at its kind's colour. <paramref name="kind"/> is the near leaf's; the
-        /// far card's sheet is a picture of the tree in the old gains, so it is brought to the same place from its own mean.</summary>
-        static Material Natural(Material m, Kind kind, bool farSnow, Dictionary<Material, Material> made)
+        static bool Town => FoliageLook.City && !FoliageLook.Stage;
+        static Vector4 To(Kind kind) =>
+            kind == Kind.Needle ? (Town ? FoliageLook.CityNeedle : FoliageLook.Needle) : kind == Kind.Green ? (Town ? CityGreen : Green) : Straw;
+
+        /// <summary>How much of a leaf's light is left in winter: its kind's over what its sheet, tint and gain gave; never more than 1.</summary>
+        static float Share(Material m, Kind kind)
+        {
+            var mean = Mean(m);
+            float have = Lum(mean) * m.GetVector(VividId).y * (1f - DayCut);
+            if (mean.w <= 0f || have <= 1e-4f) return 1f;
+            return Mathf.Min(1f, (kind == Kind.Held ? HeldLum : kind == Kind.Fringe ? FringeLum : To(kind).w) / have);
+        }
+
+        /// <summary>A leaf material as it is worn in winter: a copy in its kind's colour at <paramref name="share"/> of its light. A far
+        /// card takes the share of its own near leaves: the two were measured to the same light (TreeMatchGains.txt) and stay so.</summary>
+        static Material Natural(Material m, Kind kind, float share, bool farSnow, Dictionary<Material, Material> made)
         {
             if (m == null || kind == Kind.AsItIs || !m.HasProperty(VividId) || m.GetVector(VividId).z < 0.5f) return m;
             if (made.TryGetValue(m, out var c) && c != null) return c;
             var old = m.GetVector(VividId);
-            var mean = Mean(m);
-            float have = Lum(mean) * old.y * (1f - DayCut);
-            if (mean.w <= 0f || have <= 1e-4f) return m;
             c = new Material(m) { name = m.name + "_winter145", hideFlags = HideFlags.DontSave };
             if (farSnow)
                 // (a far card with the snow in its picture: its white stays, the green beside it is not neon)
                 c.SetVector(VividId, new Vector4(0.70f, old.y, old.z, 0f));
             else
             {
-                bool city = FoliageLook.City && !FoliageLook.Stage;
-                Vector4 to = kind == Kind.Needle ? (city ? FoliageLook.CityNeedle : FoliageLook.Needle) : kind == Kind.Green ? (city ? CityGreen : Green) : Straw;
-                float want = kind == Kind.Held ? HeldLum : kind == Kind.Fringe ? FringeLum : to.w;
-                float gain = Mathf.Min(want, have) / (Lum(mean) * (1f - DayCut));
                 float hue = kind == Kind.Held ? 0f : kind == Kind.Fringe ? 0.6f : 0.80f;
-                c.SetVector(VividId, new Vector4(kind == Kind.Held ? HeldSat : 0.90f, gain, old.z, hue));
+                c.SetVector(VividId, new Vector4(kind == Kind.Held ? HeldSat : 0.90f, old.y * share, old.z, hue));
+                var to = To(kind);
                 if (hue > 0f) c.SetColor(TargetId, new Color(to.x, to.y, to.z, 1f).gamma);
                 // (each plant a little warmer or cooler than the next, as the fall rule has it; no share in another colour)
                 if (c.HasProperty(TulipId)) c.SetColor(TulipId, new Color(1f, 1f, 1f, 0.0001f));
@@ -134,14 +141,15 @@ namespace PSXRacing
                 else if (leaf.name.StartsWith("NM_beech_leaves_painted"))
                 {
                     if (kitDress != null && dress < kitDress.Length) leaf = kitDress[dress];
-                    far = Natural(far, Kind.Held, snow, made);
+                    if (far != null) far = Natural(far, Kind.Held, Share(far, Kind.Held), snow, made);
                 }
                 return;
             }
             var kind = KindOf(leaf, v.leafDress != null && v.leafDress.Length > 2 ? v.leafDress[(int)Season.Summer] : null);
             if (kind == Kind.AsItIs) return;
-            leaf = Natural(leaf, kind, false, made);
-            far = Natural(far, kind, snow, made);
+            float share = Share(leaf, kind);
+            leaf = Natural(leaf, kind, share, false, made);
+            far = Natural(far, kind, share, snow, made);
         }
 
         /// <summary>The city's pine cards at a freeway's edge (CityMeshTrees): their light to PC144's, as their own trees'.</summary>
@@ -150,9 +158,7 @@ namespace PSXRacing
             if (!Worn(dress) || pine == null || pine.leafDress == null || dress >= pine.leafDress.Length) return 1f;
             var leaf = pine.leafDress[dress];
             var kind = KindOf(leaf, pine.leafDress[(int)Season.Summer]);
-            if (kind != Kind.Needle && kind != Kind.Green) return 1f;
-            float have = Lum(Mean(leaf)) * leaf.GetVector(VividId).y * (1f - DayCut);
-            return have > 1e-4f ? Mathf.Min(1f, (kind == Kind.Needle ? FoliageLook.CityNeedle.w : CityGreen.w) / have) : 1f;
+            return kind == Kind.Needle || kind == Kind.Green ? Share(leaf, kind) : 1f;
         }
 
         // ---- the pavement's fringe --------------------------------------------------------------------------------------------

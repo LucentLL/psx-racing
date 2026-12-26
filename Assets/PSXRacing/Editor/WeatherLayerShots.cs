@@ -558,7 +558,35 @@ namespace PSXRacing.EditorTools
                     }, 6);
                 }
             }
+            if (WeatherLayerShots.Env("PSX_WLSHOTS_COST", "") == "1") yield return WinterCost(place + "_" + id);
             WinterLook.On = was; rig.on = false;
+        }
+
+        /// <summary>What the row costs: the chase view drawn and read back (so the card has finished it), 12 pictures a turn, off and on
+        /// six turns about; the medians, processor and card together.</summary>
+        IEnumerator WinterCost(string tag)
+        {
+            rig.on = false; for (int k = 0; k < 10; k++) yield return null;
+            var ms = new[] { new List<double>(), new List<double>() };
+            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 1920; CarDotsShots.H = 1080;
+            for (int turn = 0; turn < 12; turn++)
+            {
+                WinterLook.On = turn % 2 == 1;
+                for (int k = 0; k < 8; k++) yield return null;
+                yield return new WaitForEndOfFrame();
+                for (int k = 0; k < 14; k++)
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    CarDotsShots.BeforeRender = LightLookShots.QueueForest;
+                    var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), false); CarDotsShots.BeforeRender = null;
+                    if (tex != null) Destroy(tex);
+                    if (k >= 2) ms[turn % 2].Add(watch.Elapsed.TotalMilliseconds / 2.0);   // (Render draws the view twice)
+                }
+            }
+            CarDotsShots.W = w0; CarDotsShots.H = h0;
+            foreach (var l in ms) l.Sort();
+            double M(List<double> l, double q) => l[(int)(q * (l.Count - 1))];
+            Say($"  COST {tag}: one view drawn and finished, row OFF {M(ms[0], 0.5):0.00} ms (quarter to three quarters {M(ms[0], 0.25):0.00} to {M(ms[0], 0.75):0.00}), ON {M(ms[1], 0.5):0.00} ms ({M(ms[1], 0.25):0.00} to {M(ms[1], 0.75):0.00}), {ms[0].Count} views each");
         }
 
         /// <summary>The same place in the same light rain with more or fewer drops: from the driver's eye, and as the game's own
