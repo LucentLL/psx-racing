@@ -198,7 +198,27 @@ namespace PSXRacing
                 }
                 if (DragStrip.Root != null) DragStrip.Root.SetActive(true);
             }
-            ChaseCamera.PreviewView(was); DebugWorldOps.SetHour(2);
+            DebugWorldOps.SetHour(2); yield return DragParkCost(world); ChaseCamera.PreviewView(was);
+        }
+
+        /// <summary>The parked cars of the pits: the view down the aisle between their rows with them and without them, twice. They come with a tile as
+        /// it is read, so the tiles are read again in between.</summary>
+        IEnumerator DragParkCost(CityWorld world)
+        {
+            ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+            for (int k = 0; k < 4; k++)
+            {
+                DragCut.Parked = k % 2 == 0; world.DropAll(); yield return DragStand(world, 24f, -147f, 0f, 8f);
+                var ms = new List<float>(); double call = 0, wait = 0; float t1 = Time.realtimeSinceStartup;
+                for (float t0 = t1; t1 - t0 < 6f;)
+                {
+                    PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu] = 0; PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu] = 0; yield return null;
+                    float n = Time.realtimeSinceStartup; ms.Add((n - t1) * 1000f); t1 = n; call += PerfClock.Slots[(int)PerfClock.Slot.OffscreenCpu]; wait += PerfClock.Slots[(int)PerfClock.Slot.OffscreenGpu];
+                }
+                ms.Sort(); int c = Mathf.Max(1, ms.Count);
+                DragSay($"COST noon down the aisle of the pits, parked cars {(DragCut.Parked ? "THERE" : "away")}: {CityPropKit.ParkedCars} drawn, {CityPropKit.ParkedDraws} draws, {CityPropKit.ParkedTris / 1000}k triangles; {c} frames, median {DN(ms[c / 2], "0.00")} ms, p95 {DN(ms[(int)(c * 0.95f)], "0.00")}, worst {DN(ms[c - 1], "0.0")}; render call {DN((float)(call / c), "0.00")}, card {DN((float)(wait / c), "0.00")}");
+            }
+            DragCut.Parked = true; world.DropAll(); yield return DragStand(world, 24f, -147f, 0f, 3f);
         }
 
         // ---- the drives ------------------------------------------------------------------------------------------------

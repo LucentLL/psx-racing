@@ -107,7 +107,8 @@ namespace PSXRacing
             string url = Request();
             if (url == null) return;
             Active = true;
-            if (NoCard && ShotLink.Query(url, "drag") != null) { UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= DragBlind; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += DragBlind; }   // (dragstrip-1225: the strip's check runs without a card)
+            if (NoCard && ShotLink.Query(url, "drag") != null) { foreach (LogType lt in System.Enum.GetValues(typeof(LogType))) if (lt != LogType.Exception) Application.SetStackTraceLogType(lt, StackTraceLogType.None); QualitySettings.vSyncCount = 0; Application.targetFrameRate = 30;   // (each frame of a run without a card logs its drawing errors: 2 GB a run with their stack traces)
+                UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= DragBlind; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += DragBlind; }   // (dragstrip-1225: the strip's check runs without a card)
             LifeSimManager.UseScratchSave("perftour");
             var go = new GameObject("PerfTour");
             DontDestroyOnLoad(go);

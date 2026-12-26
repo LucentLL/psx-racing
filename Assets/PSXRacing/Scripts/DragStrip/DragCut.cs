@@ -147,6 +147,8 @@ namespace PSXRacing
         const float Reach = 34f, HardUp = 0.045f;
         static float Sm(float a, float b, float x) { float u = Mathf.Clamp01((x - a) / (b - a)); return u * u * (3f - 2f * u); }
 
+        /// <summary>The cars parked in the pits, for the frame-cost probe: false = tiles read from now on have none.</summary>
+        public static bool Parked = System.Environment.GetEnvironmentVariable("PSX_DRAGPARK") != "0";
         /// <summary>Is this one of the pits' rows of parked cars?</summary>
         public static bool ParkRow(float s, float t) => Work.InRow(s, t);
         sealed class Work
@@ -554,15 +556,17 @@ namespace PSXRacing
                 (-173.2f, -1, 30f, 470f, 0.42f), (-178.7f, 1, 30f, 470f, 0.34f), (-76.2f, -1, 300f, 560f, 0.24f), (-81.7f, 1, 300f, 560f, 0.20f),
             };
             const float StallM = 3.15f;
+            // (the city's twelve places hold nine models: a place twice in that list is the same car)
+            static readonly int[] Model = { 0, 1, 2, 3, 4, 5, 6, 0, 4, 2, 7, 8 };
             internal static bool InRow(float s, float t) { foreach (var r in Rows) if (s > r.a - 1f && s < r.b + 1f && Mathf.Abs(t - r.t) < 3.4f) return true; return false; }
             /// <summary>Parked cars like those of the city's lots (CityPropKit draws them and gives each a box; nothing of it is baked). The ways through
             /// the pits, the masts and the place he is set down on stay free.</summary>
             void Park(List<CityPropKit.Placement> l)
             {
-                float ts = CityMeshes.TileSize; var right = new Vector2(g.Right.x, g.Right.z);
+                if (!DragCut.Parked) return; int[] over = null; float ts = CityMeshes.TileSize; var right = new Vector2(g.Right.x, g.Right.z);
                 for (int r = 0; r < Rows.Length; r++)
                 {
-                    var q = Rows[r]; int n = (int)((q.b - q.a) / StallM);
+                    var q = Rows[r]; int n = (int)((q.b - q.a) / StallM); var row = new int[n]; for (int i = 0; i < n; i++) row[i] = -1; if (r % 2 == 0) over = null;   // (over: the row nose to nose with this one)
                     for (int i = 0; i < n; i++)
                     {
                         float s = q.a + (i + 0.5f) * StallM; uint h = Mix((uint)(r * 7919 + i)), club = Mix((uint)(r * 104729 + i / 6 + 77));
@@ -570,12 +574,20 @@ namespace PSXRacing
                         if ((new Vector2(s, q.t) - new Vector2(150f, -158f)).sqrMagnitude < 121f) continue;   // his own place
                         float full = q.full * Mathf.Lerp(1f, 0.18f, Mathf.Clamp01((s - 180f) / 330f)) * (0.35f + 1.3f * (club & 255) / 255f);
                         if ((h & 1023) / 1023f > full) continue;
+                        // the car: none like the two before it in the row, nor like the three across. Worked out for the whole row in every tile, so that two tiles agree
+                        uint pick = Mix(h) % 48u; int car = 0;
+                        for (uint k = 0; k < 24u; k++, pick = (pick + 5u) % 48u)
+                        {
+                            car = Model[pick % 12u]; bool seen = i > 0 && row[i - 1] == car || i > 1 && row[i - 2] == car; for (int j = i - 1; over != null && j <= i + 1 && !seen; j++) seen = j >= 0 && j < over.Length && over[j] == car; if (!seen) break;
+                        }
+                        row[i] = car;
                         float along = s + ((h >> 10 & 63) / 63f - 0.5f) * 0.34f, across = q.t + ((h >> 16 & 63) / 63f - 0.5f) * 0.5f;
                         var w = g.World(along, across, 0f); if (Mathf.FloorToInt(w.x / ts) != d.tx || Mathf.FloorToInt(w.z / ts) != d.tz) continue;
                         w.y = DragTree.Foot(g, along, across); var dir = right * q.nose; float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + ((h >> 22 & 63) / 63f - 0.5f) * 3.4f;
-                        uint pick = Mix(h) % 48u;   // (as CityPropKit.ParkCar writes it, twelve cars in four paints, level; written here because that class starts up with calls no worker should make)
+                        // (as CityPropKit.ParkCar writes it, twelve cars in four paints, level; written here because that class starts up with calls no worker should make)
                         l.Add(new CityPropKit.Placement { kind = (byte)(CityPropKit.ParkedFirst + pick % 12u), pos = w - o, yaw = yaw, length = 0f, tint = new Color32(128, 128, (byte)(pick / 12u), 255) });
                     }
+                    over = row;
                 }
             }
             static uint Mix(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; return x ^ x >> 16; }
