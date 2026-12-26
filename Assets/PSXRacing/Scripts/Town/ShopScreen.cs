@@ -35,9 +35,6 @@ namespace PSXRacing.Town
         public TownWorld world;
         public System.Action onClosed;
 
-        /// <summary>His phone beside the machine was picked (PHONE's: take it out, or answer).</summary>
-        public static System.Action PhonePicked;
-
         Canvas canvas;
         RectTransform page;
         DeviceStage stage;
@@ -70,6 +67,7 @@ namespace PSXRacing.Town
                 foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
                     if (c.isRootCanvas && c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay && c.sortingOrder < Order) { c.enabled = false; hidden.Add(c); }
             canvas = MenuKit.Canvas(transform, "ShopCanvas", Order);
+            OnFoot.PhoneInHand.Desk(true);
             Sit();
             Draw();
         }
@@ -85,6 +83,7 @@ namespace PSXRacing.Town
             foreach (var c in hidden) if (c != null) c.enabled = true;
             hidden.Clear();
             PcSounds.AtDesk(false);
+            OnFoot.PhoneInHand.Desk(false);
             onClosed?.Invoke();
         }
 
@@ -111,7 +110,7 @@ namespace PSXRacing.Town
             MenuKit.DesignHeightOverride = 0f;
             MenuKit.ScreenSizeOverride = was;
             stage.Caption = id => id == "phone" ? "YOUR PHONE" : "";
-            stage.Picked = id => { if (id == "phone") PhonePicked?.Invoke(); };
+            stage.Picked = id => { if (id == "phone") OnFoot.PhoneInHand.Pick(); };
             stage.Enter(canvas, column, true, "<  COUNTER", Close);
             onDevice = true;
         }

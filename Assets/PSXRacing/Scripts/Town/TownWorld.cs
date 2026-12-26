@@ -249,6 +249,7 @@ namespace PSXRacing.Town
         void OnDestroy()
         {
             PizzaRun.AtWork = false;
+            PizzaRun.ShopComputer = false;
             Cue = null;
             mapTargetOn = false;
             HudMinimap.SetLocalRoads(null, null);
@@ -259,6 +260,7 @@ namespace PSXRacing.Town
         {
             // Every frame, before the cue's timer: the drop's clock counts in
             // frames, and the car stopping at the house is a moment.
+            if (PizzaRun.AtWork) { PizzaRun.AtWork = false; if (ShopScreen.On && LocalDropsHere) OpenOrderDesk(); }   // GO TO WORK: he starts at the computer
             TickHiddenDoors();   // round MENU-OPEN: before the drop, which lights the pins
             TickLocalDrop();
 
@@ -270,7 +272,7 @@ namespace PSXRacing.Town
             // and that can change mid-session (handing one back at the
             // counter). A label written once at load would tell the player the
             // order is in the car while they stand there holding nothing.
-            if (lastDoorCarrying != PizzaRun.Carrying) RefreshPizzaDoor();
+            if (lastDoorCarrying != PizzaRun.Carrying || PizzaRun.ShopComputer != (ShopScreen.On && LocalDropsHere)) RefreshPizzaDoor();
 
             // THE BOXES LAND WHEN THE DRIVER DOES. The order is now taken
             // INSIDE the shop, on foot, so there is no scene load to spawn the
@@ -688,6 +690,7 @@ namespace PSXRacing.Town
         {
             if (pizzaDoorTargets.Count == 0) return;
             lastDoorCarrying = PizzaRun.Carrying;
+            PizzaRun.ShopComputer = ShopScreen.On && LocalDropsHere;
             // THE SCHEDULE (v23): the counter hands over a run only inside a
             // scheduled shift, once, while on the roster.
             bool canClockOn = WorkSchedule.CanClockOn(S);
