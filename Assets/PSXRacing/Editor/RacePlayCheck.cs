@@ -315,7 +315,11 @@ namespace PSXRacing.EditorTools
             if (m == null) { Note("  NO TILES: no manifest in " + dir); return; }
             var own = City.CityTileCache.EditorFingerprint;
             City.CityTileCache.EditorFingerprint = () => m.fingerprint; City.CityTileCache.Reset();
+            // this check's own three switches (all of them on, as they are without it) are not the bake's: out of the way while it is opened
+            string[] mine = { "PSX_CITY_TREES", "PSX_CITY_SIGNS", "PSX_CITY_POLES" }; var were = new string[mine.Length];
+            for (int i = 0; i < mine.Length; i++) { were[i] = System.Environment.GetEnvironmentVariable(mine[i]); if (were[i] == "1") System.Environment.SetEnvironmentVariable(mine[i], null); }
             bool on = City.CityTileCache.On;
+            for (int i = 0; i < mine.Length; i++) System.Environment.SetEnvironmentVariable(mine[i], were[i]);
             Note((on ? "  tiles: " : "  NO TILES: ") + City.CityTileCache.Why);
             City.CityTileCache.EditorFingerprint = own;
         }
