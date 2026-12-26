@@ -179,6 +179,9 @@ namespace PSXRacing
             "rally_coupe_98", "rally_sedan_99", "liftback_95", "flatsix_coupe", "flatsix_coupe_87",
             "fixed_roof_99", "pony_fastback_69", "gt_hardtop_73",
             "lux_coupe_97", "pony_coupe_67", "coupe_99", "longnose_71", "hatch_76",
+            // (12-26, for PC145: seen in the engine at 30 and 45 mph, square and on the corner)
+            "coupe_97", "roadster_99", "gt_liftback_88", "coupe_03", "rotary_coupe_87", "gt_coupe_92", "hatch_83_popup",
+            "midship_coupe", "pony_coupe_96", "roadster_na_popup",
             "test5a_popup", "test5b_nose",      // (the converter's own test bodies, in no catalog)
         };
         static readonly bool allFit = Environment.GetEnvironmentVariable("PSX_CRASH_FITS") == "all";
