@@ -78,6 +78,7 @@ namespace PSXRacing
                 // (without a card, and in the check always, game time goes on one physics step a frame, as fast as frames come)
                 bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; Time.captureDeltaTime = blind || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain;
                 IEnumerator it = part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "cost" ? DragCost(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : null;
+                CrashStopGap.StartClean(car);   // (a car that hit something in one part must not limp through the next)
                 if (it == null) DragSay("no such part: " + part); else yield return DragSafe(part, it);
                 Time.captureDeltaTime = 0f;
             }
@@ -327,6 +328,8 @@ namespace PSXRacing
 
         // ---- the drives ------------------------------------------------------------------------------------------------
         static List<Vector2> DragWay(params float[] st) { var l = new List<Vector2>(); for (int i = 0; i + 1 < st.Length; i += 2) l.Add(new Vector2(st[i], st[i + 1])); return l; }
+        /// <summary>A way with a point every two meters: who steers by the nearest point never has it far behind him.</summary>
+        static List<Vector2> DragFine(IList<Vector2> w) { var l = new List<Vector2>(); for (int i = 0; i + 1 < w.Count; i++) { int n = Mathf.Max(1, Mathf.CeilToInt((w[i + 1] - w[i]).magnitude / 2f)); for (int k = 0; k < n; k++) l.Add(Vector2.Lerp(w[i], w[i + 1], k / (float)n)); } if (w.Count > 0) l.Add(w[w.Count - 1]); return l; }
         List<Vector2> DragPath(string name) { var l = new List<Vector2>(); foreach (var p in dragSite.Paths) if (p.name == name) foreach (var q in p.stY) l.Add(new Vector2(q.x, q.y)); return l; }
 
         IEnumerator DragDrives(CityWorld world)
@@ -367,7 +370,7 @@ namespace PSXRacing
                 if (off == null && hi != 2) break;
                 DebugWorldOps.SetHour(hi); ChaseCamera.PreviewView(ChaseCamera.View.Chase); gas = 0f; brk = 1f; wheel = 0f; lever = false; yield return DragStand(world, -586.5f, -90f, -90f, 3f); dragHits = ""; dragHitN = 0;
                 float t0 = Time.time, tm = Time.realtimeSinceStartup, worst = 0f, burn = 0f, stepT = Time.time; string worstAt = "", said = null; int shot = 0, slow = 0, frames = 0, into = -1; string step = "drive in"; bool warm = false; double go = double.NaN; var slips = run.Last;
-                var way = DragWay(-586.5f, -90f, -586.5f, -128f, -585.4f, -138f, -581f, -146f, -573f, -149.8f, -560f, -150.7f); foreach (var p in DragPath("enter")) if (p.x > -500f && p.x < -110f) way.Add(p + new Vector2(0f, 1.9f)); way.AddRange(new[] { new Vector2(-104f, -123f), new Vector2(-84f, -119f), new Vector2(-66f, -115f), new Vector2(-57f, -109f), new Vector2(-53.6f, -101f), new Vector2(-53.25f, -92f) }); near = 0;
+                var way = DragWay(-586.5f, -90f, -586.5f, -128f, -585.4f, -138f, -581f, -146f, -573f, -149.8f, -560f, -150.7f); foreach (var p in DragPath("enter")) if (p.x > -500f && p.x < -110f) way.Add(p + new Vector2(0f, 1.9f)); way.AddRange(new[] { new Vector2(-104f, -123f), new Vector2(-84f, -119f), new Vector2(-66f, -115f), new Vector2(-57f, -109f), new Vector2(-53.6f, -101f), new Vector2(-53.25f, -92f) }); way = DragFine(way); near = 0;
                 void Shot(string n) { if (off != null) { DragShot(off, $"whole_{hn}_{++shot:00}_{n}"); tm = Time.realtimeSinceStartup; } }
                 void Next(string n) { DragSay($"WHOLE {hn} {DN(Time.time - t0)} s: {step} done in {DN(Time.time - stepT)} s; {dragHitN} contacts so far"); step = n; stepT = Time.time; near = 0; }
                 float lastShot = Time.time; Vector2[] track = null; List<Vector2> home = null; string end = "TIME OUT";
@@ -383,7 +386,7 @@ namespace PSXRacing
                     else if (step == "in line")
                     {
                         float goal = -62f - 7f * Mathf.Max(0, line.Ahead); Go(new Vector2(-53.25f, q.y + 7f), Mathf.Min(4f, DragRival.Creep(goal - q.y))); string words = DragRun.Prompt ?? ""; if (off != null && Time.time - lastShot > 25f) { lastShot = Time.time; Shot("in_line"); }
-                        if (words.StartsWith("YOUR TURN") && goal - q.y < 1.5f) { into = words.Contains("LANE 1") ? 1 : 3; track = DragLine.WayIn(into); Shot("called"); Next("to the lane"); }
+                        if (words.StartsWith("YOUR TURN") && goal - q.y < 1.5f) { into = words.Contains("LANE 1") ? 1 : 3; track = DragFine(DragLine.WayIn(into)).ToArray(); Shot("called"); Next("to the lane"); }
                     }
                     else if (step == "to the lane")
                     {
@@ -402,11 +405,11 @@ namespace PSXRacing
                     else if (step == "the run")
                     {
                         float aim = Mathf.Clamp(0.55f * v, 6f, 40f); var f = car.transform.forward; wheel = Mathf.Clamp((Mathf.Atan2(DragSite.Lanes[into] - q.y, aim) - Mathf.Atan2(Vector3.Dot(f, dragSite.Right), Vector3.Dot(f, dragSite.Down))) * 1.6f, -1f, 1f); gas = 1f; brk = 0f;
-                        if (q.x > 405f) { Shot("finish"); Next("home"); home = new List<Vector2>(); foreach (var p in DragRival.WayHome(into)) if (p.x > 420f || home.Count > 0) home.Add(p); }
+                        if (q.x > 405f) { Shot("finish"); Next("home"); home = new List<Vector2>(); foreach (var p in DragRival.WayHome(into)) if (p.x > 420f || home.Count > 0) home.Add(p); home = DragFine(home); }
                     }
                     else if (step == "home")
                     {
-                        bool west = into < 2; if (west && q.y < -30f && q.x < 640f || !west && q.y > 40f && q.x < 600f) { gas = 0f; brk = 0.7f; if (Mathf.Abs(v) > 0.3f || !DragRun.AtSlip) continue; var s = run.Last; run.OpenSlip(); for (int i = 0; i < 12; i++) yield return null; Shot("slip"); var page = run.GetComponent<DragSlip>(); bool open = page != null && page.IsOpen; if (open) page.ToolClose(); for (int i = 0; i < 5; i++) yield return null; tm = Time.realtimeSinceStartup; car.handbrakeInput = false; DragSay($"      slip {(open ? "shown" : "NOT SHOWN")}: {(s != null ? s.OneLine : "-")}"); int at = home.Count - 1; float b = 1e9f; for (int i = 0; i < home.Count; i++) { float e = (home[i] - q).sqrMagnitude; if (e < b) { b = e; at = i; } } home.RemoveRange(0, at); if (west) { home.RemoveAll(p => p.x < 262f); home.AddRange(new[] { new Vector2(268.5f, -120f), new Vector2(266f, -136f), new Vector2(256f, -145f), new Vector2(240f, -147f), new Vector2(170f, -147.5f), new Vector2(156f, -151f) }); } else { home.RemoveAll(p => p.x > -100f && p.y < -100f); home.AddRange(new[] { new Vector2(-107f, -112f), new Vector2(-100f, -124f), new Vector2(-84f, -138f), new Vector2(-50f, -146f), new Vector2(0f, -147f), new Vector2(130f, -147f), new Vector2(146f, -151f) }); } Next("to the pits"); continue; }
+                        bool west = into < 2; if (west && q.y < -30f && q.x < 640f || !west && q.y > 40f && q.x < 600f) { gas = 0f; brk = 0.7f; if (Mathf.Abs(v) > 0.3f || !DragRun.AtSlip) continue; var s = run.Last; run.OpenSlip(); for (int i = 0; i < 12; i++) yield return null; Shot("slip"); var page = run.GetComponent<DragSlip>(); bool open = page != null && page.IsOpen; if (open) page.ToolClose(); for (int i = 0; i < 5; i++) yield return null; tm = Time.realtimeSinceStartup; car.handbrakeInput = false; DragSay($"      slip {(open ? "shown" : "NOT SHOWN")}: {(s != null ? s.OneLine : "-")}"); int at = home.Count - 1; float b = 1e9f; for (int i = 0; i < home.Count; i++) { float e = (home[i] - q).sqrMagnitude; if (e < b) { b = e; at = i; } } home.RemoveRange(0, at); if (west) { home.RemoveAll(p => p.x < 262f); home.AddRange(new[] { new Vector2(268.5f, -120f), new Vector2(266f, -136f), new Vector2(256f, -145f), new Vector2(240f, -147f), new Vector2(170f, -147.5f), new Vector2(156f, -151f) }); } else { home.RemoveAll(p => p.x > -100f && p.y < -100f); home.AddRange(new[] { new Vector2(-107f, -112f), new Vector2(-100f, -124f), new Vector2(-84f, -138f), new Vector2(-50f, -146f), new Vector2(0f, -147f), new Vector2(130f, -147f), new Vector2(146f, -151f) }); } home = DragFine(home); Next("to the pits"); continue; }
                         Along(home, q, 24f, false);
                     }
                     else if (step == "to the pits") { if (Along(home, q, 13f, true) && Mathf.Abs(v) < 1.2f) { gas = 0f; brk = 1f; for (float w0 = Time.time; Time.time - w0 < 1f;) yield return null; Shot("pits"); Next("done"); end = "BACK IN THE PITS"; break; } }
@@ -517,7 +520,7 @@ namespace PSXRacing
                 bool night = first > 0 ? first < 3 : k == 1 && !quick; if (first > 0) ChaseCamera.PreviewView(first == 2 ? ChaseCamera.View.Cockpit : ChaseCamera.View.Chase); string shot = first > 0 ? "first_" + (night ? "night" : "noon") + "_3_tree_" + (first == 2 ? "seat" : "chase") : "drag_race" + k; bool warm = false, both = false; int into = k == 2 ? 2 : k == 3 ? 0 : k == 5 ? 3 : 1; bool pic = pics && k < 2; DebugWorldOps.SetHour(night ? 6 : 2);
                 bool hand = ten ? plan[k].hand : k == 2, mt = ten && plan[k].mt; float react = ten ? plan[k].react : k == 3 ? -0.7f : 0.1f; float shiftAt = 0f; int shifts = 0; if (ten) { into = plan[k].lane; night = false; }
                 car.manualMode = mt; run.ToolSpec = ten ? field[(int)((0.05f + 0.09f * k) * (field.Count - 1))] : k == 4 && rear != null ? rear : field.Count > 0 ? field[(int)((k == 0 ? 0.04f : k == 1 ? 0.35f : k == 2 ? 0.65f : k == 3 ? 0.9f : 0.5f) * (field.Count - 1))] : null;
-                run.rival.ToolRevs = !ten && k == 4 ? 99999f : 0f; run.rival.ToolReaction = !ten && k == 5 ? -0.08f : float.NaN; DragRun.ByHand = car.allowReverse = hand; bool past = false, backed = false;
+                run.rival.ToolRevs = !ten && k == 4 ? 99999f : 0f; run.rival.ToolReaction = quick ? 0.15f : !ten && k == 5 ? -0.08f : float.NaN; DragRun.ByHand = car.allowReverse = hand; bool past = false, backed = false;
                 dragHits = ""; dragHitN = 0; run.ToolRun(into); yield return null; while (run.Cutting) yield return null; if (run.lane >= 0) into = run.lane;   // (a pair on that side: he was set down on the other one)
                 float t0 = Time.time, burn = 0f; double greenAt = double.NaN; bool ambers = false, lit = false, half = false, done = false; string end = "TIME OUT"; float hold = -1f; var last = run.Last;
                 float worstMs = 0f, tm = Time.realtimeSinceStartup; string worstAt = ""; string rolled = "never staged"; var found = new DragRan { end = "TIME OUT" };

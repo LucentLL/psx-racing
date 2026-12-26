@@ -597,15 +597,15 @@ namespace PSXRacing
                     }
                     over = row;
                 }
-                // the three painted rows the moving line leaves free: cars of the classes that are called later, nose to the track (behind them, at t -94, the
+                // the two painted rows nobody drives in (the line has -50.15 and -53.25, the other car of the player's run waits in -56.4): cars of the classes that are called later, nose to the track (behind them, at t -94, the
                 // cars coming home cross into their rows)
                 int[] last = { -1, -1 };
-                for (int i = 0; i < 12; i++)
+                for (int i = 0; i < 7; i++)
                 {
-                    int lane = i % 3; uint h = Mix((uint)(i * 6151 + 409)), pick = Mix(h) % 48u; int car = 0; if (i == 11) break;
+                    int lane = i % 2; uint h = Mix((uint)(i * 6151 + 409)), pick = Mix(h) % 48u; int car = 0;
                     for (uint k = 0; k < 24u; k++, pick = (pick + 5u) % 48u) { car = Model[pick % 12u]; if (car != last[0] && car != last[1] && car != 5) break; }   // (5: the off-roader stays in the pits)
                     last[1] = last[0]; last[0] = car;
-                    float s = lane == 0 ? -59.45f : lane == 1 ? -56.35f : -47.05f, t = -65f - 6.2f * (i / 3) - (h & 63) / 63f * 0.7f;
+                    float s = lane == 0 ? -59.45f : -47.05f, t = -65f - 6.2f * (i / 2) - (h & 63) / 63f * 0.7f;
                     var w = g.World(s + ((h >> 6 & 63) / 63f - 0.5f) * 0.3f, t, 0f); w.y = DragTree.Foot(g, s, t);
                     l.Add(((byte)(pick % 12u), (byte)(pick / 12u), w, Mathf.Atan2(right.x, right.y) * Mathf.Rad2Deg + ((h >> 12 & 63) / 63f - 0.5f) * 2f));
                 }
