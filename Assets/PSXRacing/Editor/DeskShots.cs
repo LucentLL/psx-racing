@@ -23,6 +23,7 @@ namespace PSXRacing.EditorTools
     /// control outside its window or over another, a window off the desk, type under 17 units, a control the pad's cursor
     /// cannot be on.
     ///   PSX_DESKSHOTS_OUT = folder   PSX_DESKSHOTS_ONLY = "tracks,desk" (parts of the labels; "=map" is that label alone)
+    ///   PSX_DESKSHOTS_MOST = the size that gets every page of the modelled PC (crt4k)
     ///   PSX_DESKSHOTS_PLAY = 1: then DeskPlayCheck, in the same run   PSX_DESKSHOTS_SPARES = 1: SparesPreview as well (PSX_SPARES_OUT = folder)
     ///   PSX_DESKSHOTS_PHONE = 1: HomePcPreview.CapturePhoneOver as well (PSX_PHONE_ONLY, PSX_PHONE_SIZES as there)
     ///   -executeMethod PSXRacing.EditorTools.DeskShots.Run   (no -quit)
@@ -258,7 +259,7 @@ namespace PSXRacing.EditorTools
                         if (sizes.Length > 0 && Array.IndexOf(sizes.Split(','), name) < 0) continue;
                         if (pg.house && crt || (pg.lean || pg.ring) && !crt || !crt && name == "tablet" && !pg.house) continue;   // (the mail is a page of the house; the desk is there on the modelled PC only)
                         // (the modelled PC at the other two window sizes shows the same page: once a kind is enough)
-                        if (crt && name != "crt4k" && Array.IndexOf(Everywhere, pg.label) < 0 && !(name == "crt2572" && Array.IndexOf(Often, pg.label) >= 0)) continue;
+                        if (crt && name != Env("PSX_DESKSHOTS_MOST", "crt4k") && Array.IndexOf(Everywhere, pg.label) < 0 && !(name == "crt2572" && Array.IndexOf(Often, pg.label) >= 0)) continue;
                         JsonUtility.FromJsonOverwrite(clean, LifeSimManager.State);
                         pg.before?.Invoke(LifeSimManager.State);
                         LifeHomeScreen.PcOnline = !pg.offline;
