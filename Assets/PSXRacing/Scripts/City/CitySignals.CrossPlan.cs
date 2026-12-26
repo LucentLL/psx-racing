@@ -347,6 +347,15 @@ namespace PSXRacing.City
             }
         }
         /// <summary>The bars of a crosswalk that stands on the junction's own fan, in front of the arm's mouth (the ribbon draws the rest), and the bars from the arm's edge on to the corner's kerb.</summary>
+        static Dictionary<long, int> walkTell;
+        /// <summary>(tools) the bars of every crosswalk that is laid on top of a junction, as the painters lay them (edge &lt;&lt; 1 | end -> bars).</summary>
+        public static Dictionary<long, int> WalkBarsOnTop(CityMap map, CityMeshes.Trims trims)
+        {
+            Ensure(map, trims); mapNow = map; trimsNow = trims; walkTell = new Dictionary<long, int>(); var r = walkTell;
+            try { foreach (var j in junctions) { if (!j.signal) continue; bool measured = false; if (CityMeshes.RoadSurfaceOn && j.nodes != null) foreach (int jn in j.nodes) measured |= JunctionSurfaces.MeasuredNode(jn); if (measured) continue; Begin(); DotCrosswalkPaint(map, j); CpFanPaint(map, trims, j); } }
+            finally { Begin(); walkTell = null; }
+            return r;
+        }
         static void CpFanPaint(CityMap map, CityMeshes.Trims trims, Junction j)
         {
             if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || crosswalks == null) return; const float bar = 0.6f, gap = 0.6f; List<(int e, Vector2 a, Vector2 b)> laid = CwAtPhotoOn ? new List<(int, Vector2, Vector2)>() : null;
@@ -388,12 +397,13 @@ namespace PSXRacing.City
                     }
                     return true;
                 }
-                if (ribbon && !CpOnFan(map, trims, cw)) continue; ribbon = false; Cp.fanWalks++;   // (one white for the whole crosswalk: the ribbon's own paint, a shade greyer, stands down: CityMeshes.CrosswalkMarks)
+                if (ribbon && !CpOnFan(map, trims, cw)) continue; ribbon = false; Cp.fanWalks++; int fb0 = Cp.fanBars;   // (one white for the whole crosswalk: the ribbon's own paint, a shade greyer, stands down: CityMeshes.CrosswalkMarks)
                 for (int i = 0; i < nB; i++) Bar(start + i * (bar + gap), false);   // (an unmarked street's ribbon has no paint of its own: whole bars, each corner on the drawn pavement)
                 // out to the kerb: a divided road's inner side is the gap's own paint
                 int inner = 0; if (cw.twin >= 0) { var f = map.edges[cw.twin >> 1]; var mid = f.PointAt((cw.twin & 1) == 0 ? Mathf.Min(8f, f.length) : Mathf.Max(0f, f.length - 8f)); var c = e.PointAt(sLo); var t = e.TangentAt(sLo); inner = Vector2.Dot(mid - c, new Vector2(-t.y, t.x)) > 0f ? 1 : -1; }
                 if (inner >= 0) for (int i = 1; i <= 10; i++) if (!Bar(start - i * (bar + gap), true)) break;
                 if (inner <= 0) for (int i = 0; i < 10; i++) if (!Bar(start + (nB + i) * (bar + gap), true)) break;
+                if (walkTell != null) walkTell[((long)cw.edge << 1) | (atA ? 0L : 1L)] = Cp.fanBars - fb0;
             }
         }
         /// <summary>A ramp that leaves the same node beside the road and parts from it only farther out: one road where the crosswalk is.</summary>

@@ -14,16 +14,16 @@ namespace PSXRacing.City
         public static string WalkPaintList(CityMap map, Trims world)
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture; var sb = new System.Text.StringBuilder("edge\tnode\tjunction\troad\tx\tz\tbars\tpainted\ton_road\tin_junction\ton_top\ttwin\tlength\n"); var t = SurfaceTrims(map, world); EnsureMarks(map, world);
-            var cut = new Dictionary<int, List<Vector2>>();
+            var cut = new Dictionary<int, List<Vector2>>(); var lies = CitySignals.WalkBarsOnTop(map, world); int thrown = 0, off = 0; string first = null;
             foreach (var js in JunctionSurfaces.All)
             {
-                if (!js.Solved || !js.survey) continue; ReleaseStrips(); spWalksOnly = true; try { SpGlyphs(map, t, js, Vector3.zero); } catch (System.Exception) { } finally { spWalksOnly = false; }
+                if (!js.Solved || !js.survey) continue; ReleaseStrips(); spWalksOnly = true; try { SpGlyphs(map, t, js, Vector3.zero); } catch (System.Exception x) { thrown++; first ??= x.ToString(); } finally { spWalksOnly = false; }
                 var fv = js.res.fillVerts; var tr = js.res.tris;
                 foreach (var st in throughStrips)
                 {
                     if (st.c.Count < 2) continue; var c = 0.5f * (st.c[0] + st.c[st.c.Count - 1]); var q = c - js.origin; bool on = false;
                     for (int i = 0; i + 2 < tr.Count && !on; i += 3) { Vector2 A = fv[tr[i]], B = fv[tr[i + 1]], C = fv[tr[i + 2]]; float X(Vector2 u, Vector2 v) => (v.x - u.x) * (q.y - u.y) - (v.y - u.y) * (q.x - u.x); float d0 = X(A, B), d1 = X(B, C), d2 = X(C, A); on = (d0 >= -1e-3f && d1 >= -1e-3f && d2 >= -1e-3f) || (d0 <= 1e-3f && d1 <= 1e-3f && d2 <= 1e-3f); }
-                    if (!on) continue; if (!cut.TryGetValue(st.armA, out var l)) cut[st.armA] = l = new List<Vector2>(); l.Add(c);
+                    if (!on) { off++; continue; } if (!cut.TryGetValue(st.armA, out var l)) cut[st.armA] = l = new List<Vector2>(); l.Add(c);
                 }
             }
             ReleaseStrips();
@@ -41,9 +41,9 @@ namespace PSXRacing.City
                     }
                 }
                 if (plan > 0) { mx /= plan; mz /= plan; } else { var p = e.PointAt(0.5f * (cw.sNear + cw.sFar)); mx = p.x; mz = p.y; LineModel.Extents(e, 0.5f * (cw.sNear + cw.sFar), out float eM, out float eP); lo = -eM; hi = eP; }
-                sb.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6}\t{7}\t{8}\t{9}\t{10}\t{11}\t{12:0.0}\n", cw.edge, cw.node, cw.junction, e.name, mx, mz, plan, top ? -1 : road + inJ, road, inJ, top ? 1 : 0, cw.twin, hi - lo));
+                sb.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6}\t{7}\t{8}\t{9}\t{10}\t{11}\t{12:0.0}\n", cw.edge, cw.node, cw.junction, e.name, mx, mz, plan, (lies.TryGetValue(((long)cw.edge << 1) | (e.a == cw.node ? 0L : 1L), out int ly) ? ly : 0) + road + inJ, road, inJ, top ? 1 : 0, cw.twin, hi - lo));
             }
-            return sb.ToString();
+            UnityEngine.Debug.Log($"[WalkPaint] junctions that threw {thrown}, bars outside the junction's triangles {off}, laid on top {lies.Count} {first}"); return sb.ToString();
         }
 
         /// <summary>(tools) For every approach with a stop line: how far before it the painted lines end. The worst of the lines between the road's edges, and the yellow one; -1: no line there.</summary>

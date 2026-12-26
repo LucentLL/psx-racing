@@ -387,7 +387,7 @@ namespace PSXRacing.City
                     else
                     { tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 1); tris.Add(i0); tris.Add(i0 + 3); tris.Add(i0 + 2); }
                 }
-                Dot.cwFurniture++;
+                Dot.cwFurniture++; if (walkTell != null) walkTell[((long)cw.edge << 1) | (e.a == cw.node ? 0L : 1L)] = nB;
             }
         }
 
