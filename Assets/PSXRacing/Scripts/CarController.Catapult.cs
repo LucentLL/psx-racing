@@ -30,7 +30,7 @@ namespace PSXRacing
         /// overlap in height than this is a scrape over the top, no crash. LevelY: more upright than this is a face.</summary>
         const float MeetMps = 5f, SkimM = 0.10f, LevelY = 0.5f, MeetSkinM = 0.02f, TouchM = 0.01f, OthersMps = 60f;
         /// <summary>How many crashes began at the place of first touch since the program began (the checks read it).</summary>
-        public static int MeetCount;
+        public static int MeetCount, NoRoomCount;
         static readonly RaycastHit[] meetHits = new RaycastHit[16];
         static readonly Collider[] meetCars = new Collider[24];
 
@@ -42,7 +42,7 @@ namespace PSXRacing
             GhostContactFilter.Things(ghostBox);
             if (speed < MeetMps) return;
             Quaternion q = Body.rotation; Vector3 half = ghostBox.size * 0.5f, c = Body.position + q * ghostBox.center, way = Vector3.zero, dir = v / speed;
-            float first = 1f, cos = 1f; bool act = false;
+            float first = 1f, cos = 1f; bool act = false; Collider met = null;
 
             // what stands: barriers, rails, walls, posts, trunks
             var skin = new Vector3(MeetSkinM, MeetSkinM, MeetSkinM);
@@ -58,7 +58,7 @@ namespace PSXRacing
                 if (closing < MeetMps || Mathf.Abs(face.y) >= LevelY) continue;
                 float deep = closing * dt * (1f - at);
                 act = !Clears(thing, c, half, q, v, dt, SkimM) && Clears(thing, c, half, q, v, dt, deep + SkimM);
-                way = v * dt; cos = closing / speed;
+                way = v * dt; cos = closing / speed; met = thing;
             }
 
             // cars: racers, traffic, wrecks, parked ones
@@ -81,12 +81,30 @@ namespace PSXRacing
                 first = at; float closing = -Vector3.Dot(go, face) / dt; act = false;
                 if (closing < MeetMps || Mathf.Abs(face.y) >= LevelY) continue;
                 act = high >= SkimM && highThen >= 0f && highThen < closing * dt * (1f - at) + SkimM;
-                way = go; cos = closing * dt / go.magnitude;
+                way = go; cos = closing * dt / go.magnitude; met = box;
             }
             if (!act) return;
-            Body.position += way * first + way.normalized * (TouchM / Mathf.Max(0.3f, cos));
+            Vector3 move = way * first + way.normalized * (TouchM / Mathf.Max(0.3f, cos));
+            if (!Room(c, move, half, q, met)) { NoRoomCount++; return; }
+            Body.position += move;
             MeetCount++;
         }
+
+        /// <summary>Is the place free of everything the car did not stand in already: a wall beside it, a third car, the ground.
+        /// If not, the engine keeps the step, and GhostContactFilter.Catapult.cs what comes of it.</summary>
+        bool Room(Vector3 c, Vector3 move, Vector3 half, Quaternion q, Collider met)
+        {
+            Vector3 h = half - Vector3.one * (TouchM * 3f); int mask = GroundAndSolids | 1 << 2 | 1 << gameObject.layer;
+            int n = Physics.OverlapBoxNonAlloc(c + move, h, meetCars, q, mask, QueryTriggerInteraction.Ignore), n0 = -1;
+            for (int i = 0; i < n; i++)
+            {
+                Collider o = meetCars[i]; if (o == met || o == ghostBox || o.attachedRigidbody == Body) continue;
+                if (n0 < 0) n0 = Physics.OverlapBoxNonAlloc(c, h, meetWas, q, mask, QueryTriggerInteraction.Ignore);
+                if (System.Array.IndexOf(meetWas, o, 0, n0) < 0) return false;
+            }
+            return true;
+        }
+        static readonly Collider[] meetWas = new Collider[24];
 
         /// <summary>Would the car pass over <paramref name="thing"/> on this step's way if it were <paramref name="up"/> higher?</summary>
         static bool Clears(Collider thing, Vector3 c, Vector3 half, Quaternion q, Vector3 v, float dt, float up)
