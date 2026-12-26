@@ -67,7 +67,7 @@ namespace PSXRacing.City
             var sw = System.Diagnostics.Stopwatch.StartNew();
             JoFallback.Clear(); JoLog.Clear(); JoTruthUsed = 0; JoTruthRefused.Clear(); JoTakenT = JoTakenX = JoShrunk = 0;
             var got = new List<JunctionSurfaces.Built>(); var at = new Dictionary<int, JunctionSurfaces.Built>();
-            SpBegin(); RaReset();
+            SpBegin(); RaReset(); if (Outline145On && SurveyPatchOn && !SpSolveFromSurvey) OlSolve(map, got, at);   // (GROUND 145) CityMeshes.Outline145.cs
             for (int n = 0; n < map.nodes.Length; n++)
             {
                 // (PATCH-1) PSX_CITY_SURVEYPATCH: a junction whose surveyed pavement is usable is that pavement (any kind)

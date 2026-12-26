@@ -59,7 +59,7 @@ namespace PSXRacing.City
             var w = new float[cnt + 1]; bool any = false, narrowed = false;
             for (int q = 0; q <= cnt; q++)
             {
-                var kq = ring[(g0 + q) % nR]; var o = GroupOut(ring, c2, (g0 + q) % nR); var p = new Vector2(kq.pos.x + origin.x, kq.pos.z + origin.z); float want = q == 0 ? want0 : q == cnt ? want1 : Mathf.Lerp(midA, midB, LineModel.Smooth(at[q] / at[cnt])); if (slip8 != null && q > 0 && q < cnt) want = SpInsideWalkW(map, slip8, p, want); if (want <= 0f) continue;
+                var kq = ring[(g0 + q) % nR]; var o = GroupOut(ring, c2, (g0 + q) % nR); var p = new Vector2(kq.pos.x + origin.x, kq.pos.z + origin.z); float want = q == 0 ? want0 : q == cnt ? want1 : Mathf.Lerp(midA, midB, LineModel.Smooth(at[q] / at[cnt])); if (slip8 != null && q > 0 && q < cnt) want = SpInsideWalkW(map, slip8, p, want); if (want <= 0f) continue; if (Outline145On && OlMouth(node, p)) { narrowed = true; if (dbg) krNote.Append($" {q}mouth"); continue; }
                 if (MsStripAt(p + o * 0.35f, kq.pos.y)) { narrowed = true; if (dbg) krNote.Append($" {q}med"); continue; }   // (the median pass paves it or stands there)
                 if (OnPavement(map, trims, p + o * 0.3f, kq.pos.y, k0.edge, k1.edge, fans: false)) { narrowed = true; if (dbg) krNote.Append($" {q}pav"); continue; }
                 float cl = WalkClear(map, trims, p, o, kq.pos.y + CurbH, want); if (cl < want - 0.05f) narrowed = true; w[q] = cl >= CurbOnlyMinM ? cl : 0f; if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0}:{1:0.00}/{2:0.00}", q, cl, want);
@@ -70,7 +70,7 @@ namespace PSXRacing.City
                 if (w[q] <= 0f && w[q + 1] <= 0f) continue; var ka = ring[(g0 + q) % nR]; var kb = ring[(g0 + q + 1) % nR]; var oa = GroupOut(ring, c2, (g0 + q) % nR); var ob = GroupOut(ring, c2, (g0 + q + 1) % nR); int n = Mathf.Clamp(Mathf.CeilToInt((at[q + 1] - at[q]) / 1.5f), 1, 24);
                 for (int m = 1; m < n; m++)
                 {
-                    float t = (float)m / n; var pq = Vector3.Lerp(ka.pos, kb.pos, t); var oq = Vector2.Lerp(oa, ob, t).normalized; var p = new Vector2(pq.x + origin.x, pq.z + origin.z);
+                    float t = (float)m / n; var pq = Vector3.Lerp(ka.pos, kb.pos, t); var oq = Vector2.Lerp(oa, ob, t).normalized; var p = new Vector2(pq.x + origin.x, pq.z + origin.z); if (Outline145On && OlMouth(node, p)) { w[q] = w[q + 1] = 0f; narrowed = true; break; }
                     if (OnPavement(map, trims, p + oq * 0.3f, pq.y, k0.edge, k1.edge, fans: false)) { w[q] = w[q + 1] = 0f; narrowed = true; if (dbg) krNote.Append($" {q}-pav"); break; }
                     float now = Mathf.Lerp(w[q], w[q + 1], t); if (now < CurbOnlyMinM) continue; float cl = WalkClear(map, trims, p, oq, pq.y + CurbH, now); if (cl >= now - 0.05f) continue; narrowed = true;
                     if (cl < CurbOnlyMinM) { w[q] = w[q + 1] = 0f; break; } w[q] = Mathf.Min(w[q], Mathf.Max(CurbOnlyW, cl)); w[q + 1] = Mathf.Min(w[q + 1], Mathf.Max(CurbOnlyW, cl));
