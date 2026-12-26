@@ -36,7 +36,7 @@ namespace PSXRacing.Devices
         Material paper;
         readonly GameObject poster, posterTall;
         /// <summary>Half the width the window shows at the monitor's front and at the wall (Fit).</summary>
-        float seenFront = 0.30f, seenWall = 0.70f;
+        float seenFront = 0.30f, seenWall = 0.70f, seenTop = 0.60f;
 
         /// <summary>Null when the pictures are not in this build.</summary>
         public static PcRoom Build(Transform parent, Material lit)
@@ -94,13 +94,17 @@ namespace PSXRacing.Devices
         /// <summary>What hangs beside the monitor hangs where this window shows it: no calendar, note or poster is cut by the
         /// window's edge or the monitor's. The wide poster where all of it is seen, else the tall one, smaller on a squarer
         /// window, else none.</summary>
-        public void Fit(Vector3 eye, Quaternion look, float tanH)
+        public void Fit(Vector3 eye, Quaternion look, float tanH, float tanV)
         {
             // (the pose is the world's, the room stands inside the stage)
             eye = root.transform.InverseTransformPoint(eye);
             var fwd = root.transform.InverseTransformDirection(look * Vector3.forward);
             seenFront = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.42f, BezelZ(0.42f)) - eye);
             seenWall = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.40f, 0.652f) - eye);
+            // (how high the wall is seen beside the monitor: the calendar hangs from there)
+            var up = root.transform.InverseTransformDirection(look * Vector3.up);
+            var beside = new Vector3(0.47f, eye.y, 0.652f) - eye;
+            seenTop = eye.y + (tanV * Vector3.Dot(fwd, beside) - Vector3.Dot(up, beside)) / Mathf.Max(0.2f, up.y - tanV * fwd.y);
             FitSet(eye, fwd, tanH);
             // The camera looks down as much as the monitor leans back: its side stands upright in the picture and hides the wall
             // up to one angle, while an upright line on the wall leans inward as it goes down. So a poster is held by its upper
@@ -256,7 +260,7 @@ namespace PSXRacing.Devices
         {
             var s = LifeSimManager.Loaded;
             WriteSet(s);
-            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Notes(s)) + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");
+            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Notes(s)) + "|" + seenTop.ToString("0.000") + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");
             if (now == written && papers.Count > 0) return;
             written = now;
             foreach (var p in papers) Kill(p);
@@ -265,7 +269,7 @@ namespace PSXRacing.Devices
             var notes = Notes(s);
             // (the desk with its things: three notes, clear of the phone and the calendar on the right, under the poster and over the mail on the left)
             (float x, float y, float roll)[] spots = Set
-                ? new[] { (0.1985f, 0.486f, -3.5f), (0.2005f, 0.420f, 2.5f), (-0.1995f, 0.384f, 4f) }
+                ? new[] { (0.1985f, 0.482f, -3.5f), (0.2005f, 0.416f, 2.5f), (-0.1995f, 0.384f, 4f) }
                 : new[] { (0.1985f, 0.487f, -3.5f), (-0.1995f, leftNote, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
             var inks = new[] { new Color(0.96f, 0.86f, 0.36f), new Color(0.97f, 0.62f, 0.66f), new Color(0.64f, 0.86f, 0.58f), new Color(0.96f, 0.86f, 0.36f) };
             for (int i = 0; i < notes.Count && i < spots.Length; i++) Note(notes[i], spots[i].x, spots[i].y, spots[i].roll, inks[i]);
@@ -274,7 +278,11 @@ namespace PSXRacing.Devices
             float Beside = Set ? 0.562f : 0.542f;
             float wall = seenWall - WallFrom;
             if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, 0.445f, 0.652f), 1f);
-            else if (wall > 0.12f) Calendar(s, new Vector3(WallFrom + wall * 0.5f, Set ? 0.561f : 0.304f, 0.652f), Mathf.Min(0.72f, (wall - 0.036f) / CalW));
+            else if (wall > 0.12f)
+            {
+                float small = Mathf.Min(Set ? 0.70f : 0.72f, (wall - 0.036f) / CalW);
+                Calendar(s, new Vector3(WallFrom + wall * 0.5f, Set ? seenTop - 0.009f - CalW * 392f / 320f * 0.5f * small : 0.304f, 0.652f), small);
+            }
             foreach (var p in papers) Mark(p);
         }
         string written = "";

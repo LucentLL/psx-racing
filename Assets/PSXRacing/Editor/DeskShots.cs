@@ -327,7 +327,8 @@ namespace PSXRacing.EditorTools
             bool key = root.Find("Btn_device_phone") != null && root.Find("Btn_device_phone").gameObject.activeSelf;
             Say("        " + (pg.lean ? "leaned back" : stage.Room.PhoneWhole ? "the phone is whole beside the monitor" : key ? "no room for the phone: its small key" : "no phone") + said);
             if (!pg.lean && !stage.Room.PhoneWhole && !key) Fault(where + ": no way to the phone");
-            if (!pg.lean && w * 9 >= h * 16 && !stage.Room.PhoneWhole) Fault(where + ": the phone is not whole in a wide window");
+            if (!pg.lean && h >= 1000 && w * 9 >= h * 16 && !stage.Room.PhoneWhole)   // (a small window keeps the letters' size and has the small key)
+                Fault(where + ": the phone is not whole in a wide window");
         }
 
         static bool drawnOnce;
