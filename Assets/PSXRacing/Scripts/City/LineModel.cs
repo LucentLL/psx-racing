@@ -506,7 +506,7 @@ namespace PSXRacing.City
             ClearSplitFrames();
             taggedEdges = new Dictionary<long, List<int>>();
             EasedJoins = 0; EasedDefault = 0; EaseSteps = 0; SplitTapers = 0; HeldJoins = 0; CrossedJoins = 0; JointTapersRaised = JointTapersShort = JointTapersBay = 0; JointTapersAddedM = 0f; JointTaperEdgeSet.Clear(); JointSplitHolds = 0; JointSplitHoldLog.Clear();
-            BranchDropHeld = 0; BranchDropFound = 0; BranchDropLog.Clear(); BranchDropHeldAt.Clear();
+            BranchDropHeld = 0; BranchDropFound = 0; BranchDropLog.Clear(); BranchDropHeldAt.Clear(); ForkHolds = 0; ForkHoldLog.Clear();
             TwoSidedJoins = 0; PocketsHeld = 0; OuterLaneEnds = 0; RelayJoins = 0; RelayShort = 0; ReShifts = 0; RelayNoseLive = 0; TaperFloorRaised = 0; TaperFloorShort = 0; TaperFloorShortLog.Clear(); RelayHandOvers = 0; RelayBayCross = 0;
             var splitAt = new Dictionary<int, Split>();
             if (map.splt != null) foreach (var sp in map.splt) splitAt[sp.node] = sp;
@@ -541,6 +541,7 @@ namespace PSXRacing.City
                 // it mitres with takes its half by the median taper below; the
                 // other half is the other carriageway's (no taper there)
                 if (splitAt.TryGetValue(n, out var spj) && (ei == spj.u || oi == spj.u)) continue;
+                if (ForkHoldAt(map, add, partner, E, O, n)) continue;   // (LANES-144) the road keeps its lanes to the fork: LineModel.ForkHold.cs
                 bool eIn = E.b == n, oOut = O.a == n;   // travel: along E into n, along O out of n
                 // BOTH EDGES STEP (a lane-count change the data centred on the
                 // node - a junction the builder mitres, a one-way carriageway
@@ -1048,6 +1049,8 @@ namespace PSXRacing.City
         public static readonly List<Refuge> RefugeNotDrawn = new List<Refuge>();
         public static long RefugePairKey(int a, int b) => ((long)Mathf.Min(a, b) << 32) | (uint)Mathf.Max(a, b);
 
+        /// <summary>PSX_CITY_REFUGEREAD=0: an island between two halves whose lanes were read from the photographs is dropped, as every listed pair whose data moved.</summary>
+        public static readonly bool RefugeReadOn = System.Environment.GetEnvironmentVariable("PSX_CITY_REFUGEREAD") != "0";
         static Dictionary<long, (byte mode, uint fp)> compiledList; static CityMap compiledFor; static int compiledScope;
         static Dictionary<long, (byte mode, uint fp)> CompiledRefugeList(CityMap map)
         {
@@ -1135,7 +1138,13 @@ namespace PSXRacing.City
                 else
                 {
                     if (!list.TryGetValue(pk, out var en)) { RefugeUnlisted++; continue; }
-                    if (en.fp != fp) { RefugeStaleFp++; continue; }
+                    if (en.fp != fp)
+                    {
+                        // (LANES-144) lanes read from the photographs give a street another width, and the island between its two halves was gone. The pair is the list's; the profile looks for the island's room itself
+                        bool read = CityMeshes.SlOtherLanes(sp.u) || CityMeshes.SlOtherLanes(s2.u); foreach (int i in A) read |= CityMeshes.SlOtherLanes(i); foreach (int i in B) read |= CityMeshes.SlOtherLanes(i);
+                        if (RefugeCandidates.Count > 0 && refugeLoggedFor != map) Debug.Log($"[city] refuge pair n{sp.node}-n{fa} {map.edges[A[0]].name} ({map.nodes[sp.node].x:0},{map.nodes[sp.node].y:0}): other lanes than on the list{(read ? RefugeReadOn ? ", its island stays" : ", by the photographs" : "")}");
+                        if (!read || !RefugeReadOn) { RefugeStaleFp++; continue; }
+                    }
                     mode = en.mode;
                 }
                 RefugeListedN++;
@@ -2274,7 +2283,7 @@ namespace PSXRacing.City
         {
             // (LANES-6) on a surveyed road the plan carries the lanes across this joint at their real place: a shift here would be a second bend
             if (depth == 0 && CityMeshes.SurveyLanesOn && CityMeshes.SurveyJoinShift(e, fromNode, shift)) { ReShiftsPlanned++; return; }
-            if (depth == 0) len = Mathf.Max(0.5f, Mathf.Min(len, ShiftRunOn ? RoomAlongShift(map, partner, e, fromNode) : RoomAlongFloor(map, partner, e, fromNode, 1, true, len)));
+            if (depth == 0) len = Mathf.Max(0.5f, Mathf.Min(len, ShiftRunOn || forkHoldRun ? RoomAlongShift(map, partner, e, fromNode) : RoomAlongFloor(map, partner, e, fromNode, 1, true, len)));
             (add[e.index] ??= new List<Ease>(2)).Add(new Ease { shift = true, fromA = e.a == fromNode, dw = shift, len = len, d0 = d0 });
             shiftLog?.Add(e.index);
             if (d0 + e.length >= len || depth >= 12) return;

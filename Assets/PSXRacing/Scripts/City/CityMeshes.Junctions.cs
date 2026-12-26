@@ -681,8 +681,8 @@ namespace PSXRacing.City
         public static Surface FanSurface(CityMap map, Trims t, int n) => OneAsphaltOn && OneAsphalt(map, t, n, out var one) ? one : FanSurfaceOwn(map, t, n);
         /// <summary>(LANES-144, his slide 20: "the new dark asphalt ends in a zigzag in the middle of the junction") The nodes of one signal each took the asphalt of their own
         /// through road: a dark piece lay in the middle of an old junction, or the other way round. Now the whole junction inside the stop lines is one: a surveyed patch's, or else
-        /// what the widest through road among its nodes wears. PSX_CITY_ONEASPHALT=1; off until counted.</summary>
-        public static readonly bool OneAsphaltOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEASPHALT") == "1";
+        /// what the widest through road among its nodes wears. PSX_CITY_ONEASPHALT=0: as PC143.</summary>
+        public static readonly bool OneAsphaltOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEASPHALT") != "0";
         static Trims oaFor; static readonly Dictionary<int, Surface> oaOf = new Dictionary<int, Surface>(); public static int OaSignals, OaMixed;
         static bool OneAsphalt(CityMap map, Trims t, int n, out Surface s)
         {

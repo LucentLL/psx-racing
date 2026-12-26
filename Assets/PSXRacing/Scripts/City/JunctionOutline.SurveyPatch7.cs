@@ -138,13 +138,14 @@ namespace PSXRacing.City
         /// point: the edge right of its line), moved so it starts on arm i's ribbon corner <paramref name="A"/> and ends on arm
         /// j's <paramref name="B"/>. tI / tJ: the two arms' directions out of the junction at their rows. The moved points
         /// between the two corners go into <paramref name="into"/>. False: over 5 m between survey and ribbon.</summary>
+        static float spShiftMaxM = 5f;
         static bool SpShiftRun(List<Vector2> S, Vector2 A, Vector2 B, Vector2 tI, Vector2 tJ, List<Vector2> into)
         {
             int m = S.Count; if (m < 2) return true;
             var vi = A - S[0]; var vj = B - S[m - 1];
             var nI = new Vector2(-tI.y, tI.x); var nJ = new Vector2(tJ.y, -tJ.x);   // off the pavement on that side of each arm
             float ai = Vector2.Dot(vi, nI), aj = Vector2.Dot(vj, nJ);
-            if (Mathf.Abs(ai) > 5f || Mathf.Abs(aj) > 5f || vi.magnitude > 5.5f || vj.magnitude > 5.5f) return false;
+            if (Mathf.Abs(ai) > spShiftMaxM || Mathf.Abs(aj) > spShiftMaxM || vi.magnitude > spShiftMaxM + 0.5f || vj.magnitude > spShiftMaxM + 0.5f) return false;
             // the one displacement that puts the edge on both ribbons (least squares; held small where the two roads run side by side)
             const float eps = 0.03f;
             float a = nI.x * nI.x + nJ.x * nJ.x + eps, b = nI.x * nI.y + nJ.x * nJ.y, d = nI.y * nI.y + nJ.y * nJ.y + eps;

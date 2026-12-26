@@ -11,7 +11,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class LineModel
     {
-        public static bool TightLanesOn = Part143("PSX_CITY_TIGHTLANES", false);
+        public static bool TightLanesOn = Part143("PSX_CITY_TIGHTLANES", true);
         const float TlLeast = 0.3f, TlOpen = 15f; const int TlRound = 6;
         sealed class TlSqz { public float[] p, m; }   // what comes off each side, a station a metre
         static Dictionary<int, TlSqz> tlSq;

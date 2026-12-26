@@ -4,14 +4,14 @@ using UnityEngine;
 namespace PSXRacing.City
 {
     // ======================================================================
-    //  THE ASPHALT CHANGES AT THE STOP LINE ALSO WHERE THE STOP LINE STANDS ON THE JUNCTION'S OWN PAVING (LANES-144, 12-25; off until counted)
+    //  THE ASPHALT CHANGES AT THE STOP LINE ALSO WHERE THE STOP LINE STANDS ON THE JUNCTION'S OWN PAVING (LANES-144, 12-25; PSX_CITY_BARSEAM=0: as PC143)
     //  South Boulevard at Woodlawn, n11821: with the crosswalk at the corner the stop line stands on the paving that belongs to the junction, and the
     //  junction's asphalt went on 35 ft behind it, to the far end of the corner's curve, across the turn arrows. SpSeamAt can only carry the junction's
     //  asphalt OUT over an arm's road. PSX_CITY_BARSEAM=1: the paving behind the stop line wears the arm's own asphalt: one straight cut across the approach.
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static readonly bool BarSeamOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BARSEAM") == "1";
+        public static readonly bool BarSeamOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BARSEAM") != "0";
         public static int BsArms, BsPieces;
         const float BsLeastM = 0.6f, BsSideM = 6f;
         struct BsCut { public Vector2 p, u, r; public float l, rr, far; public int slot; public Surface own; }
