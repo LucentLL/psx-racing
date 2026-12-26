@@ -565,8 +565,65 @@ namespace PSXRacing.EditorTools
                     }, 6);
                 }
             }
+            if (WeatherLayerShots.Env("PSX_WLSHOTS_TREE", "") == "1") yield return WinterTree(place + "_" + id);
+            if (int.TryParse(WeatherLayerShots.Env("PSX_WLSHOTS_DRIVE", ""), out int frames) && frames > 2) yield return WinterDrive(place + "_" + id, frames);
             if (WeatherLayerShots.Env("PSX_WLSHOTS_COST", "") == "1") yield return WinterCost(place + "_" + id);
             WinterLook.On = was; rig.on = false;
+        }
+
+        /// <summary>One beech of the wood from 15, 60 and 200 ft and from both sides of its change to the far card, row off and on: the
+        /// nearest whose trunk the road's own height sees free at 60 ft (the near wood hides most).</summary>
+        IEnumerator WinterTree(string tag)
+        {
+            Vector3 c = car.transform.position, best = Vector3.zero, from = Vector3.zero; float bestD = 1e9f, high = 0f; string what = null; MeshForest wood = null;
+            foreach (var f in FindObjectsByType<MeshForest>(FindObjectsSortMode.None))
+            {
+                if (f.inst == null || f.instScaleVar == null || f.variants == null) continue;
+                for (int i = 0; i < f.inst.Length; i++)
+                {
+                    var v = f.variants[(int)f.instScaleVar[i].y];
+                    if (v == null || v.matchLod == null || v.leafDress == null || v.leafDress.Length == 0 || v.leafDress[0] == null || !v.leafDress[0].name.StartsWith("NM_beech")) continue;
+                    var p = f.transform.TransformPoint(new Vector3(f.inst[i].x, f.inst[i].y, f.inst[i].z)); float d = (p - c).magnitude;
+                    if (d > bestD || d < 12f || d > 120f || v.height * f.instScaleVar[i].x < 9f) continue;
+                    var way = c - p; way.y = 0f; way.Normalize();
+                    if (Physics.Linecast(p + Vector3.up * 2f + way * 1.5f, p + Vector3.up * 1.7f + way * 18f, ~0, QueryTriggerInteraction.Ignore)) continue;
+                    best = p; bestD = d; high = v.height * f.instScaleVar[i].x; from = way; what = v.matchLod.name; wood = f;
+                }
+            }
+            if (what == null) { Say("  no beech to look at here"); yield break; }
+            float change = wood.meshRange;
+            Say($"  TREE {tag}: {what}, {high:0.0} m high, {bestD:0} m from the car; far card from {change:0} m on");
+            foreach (var (name, dist) in new[] { ("t015ft", 4.6f), ("t060ft", 18.3f), ("t200ft", 61f), ("tbefore", change - 12f), ("tafter", change + 12f) })
+                foreach (bool on in new[] { false, true })
+                {
+                    WinterLook.On = on; yield return null; yield return null; PSXTexDecode.StampAll();
+                    // (from 15 ft the crown's own twigs, over the eye's height; far off the lens is a long one, the levels follow the eye)
+                    bool close = dist < 10f; Vector3 at = best + Vector3.up * high * (close ? 0.62f : 0.55f), eye = best + from * (dist + (close ? high * 0.22f : 0f)); eye.y = close ? at.y - 0.6f : best.y + 2.2f;
+                    if (dist > 30f) eye.y = Mathf.Max(eye.y, at.y);
+                    float fov = close ? 50f : Mathf.Clamp(2f * Mathf.Atan(high * 0.62f / dist) * Mathf.Rad2Deg, 4f, 62f);
+                    yield return At(eye, Quaternion.LookRotation(at - eye), fov, true, () => Shot(tag + (on ? "_NEW_" : "_OLD_") + name), 8);
+                }
+        }
+
+        /// <summary>The road ahead driven at 60 mph, 60 frames a second, row off and on over the same metres: every frame a picture
+        /// (wldrive_*), for the flicker of the twigs and the change to the far cards.</summary>
+        IEnumerator WinterDrive(string tag, int frames)
+        {
+            Vector3 f = car.transform.forward; f.y = 0f; f.Normalize(); Vector3 at = car.transform.position + Vector3.up * 1.6f;
+            var hidden = new List<Renderer>(); foreach (var x in car.GetComponentsInChildren<Renderer>()) if (x.enabled) { x.enabled = false; hidden.Add(x); }
+            foreach (bool on in new[] { false, true })
+            {
+                WinterLook.On = on; yield return null; yield return null; PSXTexDecode.StampAll();
+                float y = at.y;
+                for (int k = 0; k < frames; k++)
+                {
+                    Vector3 p = at + f * (k * 26.82f / 60f);
+                    if (Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out var hit, 12f, ~0, QueryTriggerInteraction.Ignore)) y = k == 0 ? hit.point.y + 1.3f : Mathf.Lerp(y, hit.point.y + 1.3f, 0.2f);
+                    p.y = y;
+                    yield return At(p, Quaternion.LookRotation(f * 20f + Vector3.up * 0.6f), 62f, true, () => Shot("drive_" + tag + (on ? "_NEW_" : "_OLD_") + k.ToString("000")), k == 0 ? 8 : 1);
+                }
+            }
+            foreach (var x in hidden) if (x != null) x.enabled = true;
         }
 
         /// <summary>What the row costs: the chase view drawn and read back (so the card has finished it), 12 pictures a turn, off and on

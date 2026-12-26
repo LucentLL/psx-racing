@@ -4,8 +4,10 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\box-scenes-check.ps1 [-Box sbE,sbF] [-Scene Charlotte,Garage] [-All]
 # One line per scene: OK, or OLD with every value that differs from the reference (PSXLab, where the game is built). -All prints the OK
 # lines' values too. "other size" on an OK line = the same values, another build of the scene; more than a fifth away counts as OLD. Exit code 1 when anything is OLD.
+# After that tools\box-refs-check.py (needs python): does every scene and tree kit in the box find its far trees, materials and pictures?
+# LACKS = it does not: far trees stand as white blocks or are missing in every picture from that box (sbE, 12-26). -NoRefs leaves it out.
 # Only reads. No Unity, nothing is copied. The cure is the .unity file from the reference's Scenes folder (keep the .meta), box free. Pure ASCII.
-param([string[]]$Box = @(), [string[]]$Scene = @(), [string]$Boxes = 'D:\Claude Code\sandboxes', [string]$Ref = "$env:USERPROFILE\PSXLab", [switch]$All)
+param([string[]]$Box = @(), [string[]]$Scene = @(), [string]$Boxes = 'D:\Claude Code\sandboxes', [string]$Ref = "$env:USERPROFILE\PSXLab", [switch]$All, [switch]$NoRefs)
 $Box = @($Box | ForEach-Object { $_ -split ',' } | Where-Object { $_ }); $Scene = @($Scene | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch {}
 # (tireMu, wheelRadius, wheelbase, trackWidth are left out: they belong to the single car, not to the age of the scene)
@@ -58,5 +60,14 @@ foreach ($d in $dirs) {
     $old += $bad
 }
 "$seen scenes in $($dirs.Count) boxes: $old OLD, $([int]((Get-Date) - $t0).TotalSeconds) s"
-if ($old) { "Copy the OLD ones from $Ref\$sub (only the .unity, only into a box that is free)."; exit 1 }
+if ($old) { "Copy the OLD ones from $Ref\$sub (only the .unity, only into a box that is free)." }
+$lack = 0
+if (-not $NoRefs) {
+    $py = @((Get-Command python -ErrorAction SilentlyContinue).Source, "$env:LOCALAPPDATA\Programs\Python\Python314\python.exe") | Where-Object { $_ -and $_ -notmatch 'WindowsApps' -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    if ($py) {
+        & $py "$PSScriptRoot\box-refs-check.py" --boxes $Boxes --ref $Ref --box ($Box -join ',') --scene ($Scene -join ','); $lack = $LASTEXITCODE
+        if ($lack) { "LACKS: python tools\box-refs-check.py --box <box> --fix <box> puts the lab's files in (only in your own box, no editor open on it)." }
+    } else { "no python here: the far trees and pictures of the boxes are NOT checked"; $lack = 1 }
+}
+if ($old -or $lack) { exit 1 }
 exit 0
