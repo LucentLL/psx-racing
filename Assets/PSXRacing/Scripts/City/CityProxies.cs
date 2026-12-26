@@ -180,12 +180,12 @@ namespace PSXRacing.City
             cp.front = new Mesh { name = "CityProxies A", hideFlags = HideFlags.DontSave };
             cp.back = new Mesh { name = "CityProxies B", hideFlags = HideFlags.DontSave };
             CityFarMesh.Made(cp.front); CityFarMesh.Made(cp.back);   // (perf3-1225: every write to the two meshes goes through CityFarMesh, outside the bake)
-            // (perf3-1225) room for the largest view at once, here behind the loading screen, instead of each buffer
-            // made anew, twice as large, in a frame of the drive (CityStandUp.FarRoom; 0: as they need it)
-            if (CityStandUp.FarRoom && Application.isPlaying && CityStandUp.FarRoomVerts > 0)
+            // (perf3-1225, farroom144-1225) room for the fullest view of this race's road at once, here behind the loading
+            // screen, instead of each buffer made anew, twice as large, in a frame of the drive (CityStandUp.FarRoomNow)
+            if (CityStandUp.FarRoomNow(out int roomV, out int roomI))
             {
-                Room(cp.front, CityStandUp.FarRoomVerts, CityStandUp.FarRoomIndices, ref cp.frontCapV, ref cp.frontCapI);
-                Room(cp.back, CityStandUp.FarRoomVerts, CityStandUp.FarRoomIndices, ref cp.backCapV, ref cp.backCapI);
+                Room(cp.front, roomV, roomI, ref cp.frontCapV, ref cp.frontCapI, true);
+                Room(cp.back, roomV, roomI, ref cp.backCapV, ref cp.backCapI, true);
             }
             CityTileFade.Ensure();
             cp.fadeGen = CityTileFade.Generation;   // (FLICKER-1214) its world's stamp: CityWorld began the table before it made this
@@ -444,14 +444,14 @@ namespace PSXRacing.City
             return true;
         }
 
-        /// <summary>A mesh's buffers made large enough, to a power of two (they only grow). In play the log keeps how large
-        /// and how long: that is the number <see cref="CityStandUp.FarRoomVerts"/> is set from.</summary>
-        static void Room(Mesh m, int v, int i, ref int capV, ref int capI)
+        /// <summary>A mesh's buffers made large enough, to a power of two (they only grow), or to exactly what is asked for: the
+        /// room of a whole race (<see cref="CityStandUp.FarNeeds"/>). In play the log keeps how large and how long.</summary>
+        static void Room(Mesh m, int v, int i, ref int capV, ref int capI, bool exact = false)
         {
             if (v <= capV && i <= capI) return;
             var w = System.Diagnostics.Stopwatch.StartNew();
-            if (v > capV) { capV = Mathf.NextPowerOfTwo(v); m.SetVertexBufferParams(capV, CityMeshes.ProxyLayout); }
-            if (i > capI) { capI = Mathf.NextPowerOfTwo(i); m.SetIndexBufferParams(capI, IndexFormat.UInt32); }
+            if (v > capV) { capV = exact ? v : Mathf.NextPowerOfTwo(v); m.SetVertexBufferParams(capV, CityMeshes.ProxyLayout); }
+            if (i > capI) { capI = exact ? i : Mathf.NextPowerOfTwo(i); m.SetIndexBufferParams(capI, IndexFormat.UInt32); }
             CityFarMesh.Sized(m, capV, capI);
             if (Application.isPlaying)
                 Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "[CityProxies] {0}: room for {1} vertices and {2} indices (needed {3} and {4}), {5:0.0} ms", m.name, capV, capI, v, i, w.Elapsed.TotalMilliseconds);
