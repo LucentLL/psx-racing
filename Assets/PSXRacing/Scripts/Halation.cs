@@ -74,7 +74,7 @@ namespace PSXRacing
         /// a width that leaves the middle and the sum as they were (<see cref="Even"/>); half floats, for eight bits drew
         /// red and yellow edges. Up to 480 lines nothing is cut and nothing changes. PSX_GLOWROUND=0 / 1.
         /// </summary>
-        public const bool RoundDefault = false;   // until its pictures are seen
+        public const bool RoundDefault = true;   // 12-25: pictures of the moon and of lamps seen, "round, same light" chosen
         public static bool Round { get => round; set => round = value && !Application.isMobilePlatform; }
         static bool round = !Application.isMobilePlatform &&
             (System.Environment.GetEnvironmentVariable("PSX_GLOWROUND") is string v && v.Length > 0 ? v == "1" : RoundDefault);
