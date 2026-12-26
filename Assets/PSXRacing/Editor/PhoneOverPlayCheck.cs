@@ -44,7 +44,9 @@ namespace PSXRacing.EditorTools
             ShopTalk.On = true;
             ShopTalk.FullDayOverride = 0;
             ShopTalk.Ringing = null;
-            PhoneLine.On = true;
+            bool asStarted = PhoneLine.On, row = LabSwitches.Find("phoneover").Default;
+            Check(asStarted && row, "the phone over the screen is ON as the game starts", "LAB row: " + (row ? "ON" : "OFF") + ", code: " + (asStarted ? "ON" : "OFF"));
+            PhoneLine.On = true;   // (so that the rest still tells something when it was not)
             LifeHomeScreen.PcOnline = true;
             LifeSimManager.UseScratchSave("PhoneOverPlayCheck");   // (a new game is started and saved: under its own key)
             LifeSimManager.StartNewGame("Call Check", 24, LifeRules.DefaultJobIndex);
