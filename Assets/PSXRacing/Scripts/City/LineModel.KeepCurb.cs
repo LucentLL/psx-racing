@@ -12,7 +12,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class LineModel
     {
-        public static bool KeepCurbOn = Part143("PSX_CITY_KEEPCURB", false);
+        public static bool KeepCurbOn = Part143("PSX_CITY_KEEPCURB", true);
         /// <summary>The audit's list, a file name in PSX_KC_TELL; the tool's own node list in PSX_KC_NODES (numbers with commas) in place of the one below.</summary>
         static readonly string KcTellTo = System.Environment.GetEnvironmentVariable("PSX_KC_TELL");
         const float KcReach = 160f, KcHold = 100f, KcFree = 12f, KcEnd = 12f, KcBack = 20f, KcGap = 0.95f, KcOpen = 15f, KcLaneM = 3.05f, KcSwing = 8f, KcGutters = 0.74f, KcOff = 1f, KcWider = 1f; const int KcRound = 6;

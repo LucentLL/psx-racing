@@ -1131,7 +1131,7 @@ namespace PSXRacing.City
                 float row = js.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f, old = trims.control.TrimAt(e, n);
                 // a side road's lines end at its stop bar (MUTCD 3B.16), not at the fork
                 bool on8 = SpGen8On && SpSlipJoint(map, js, a.id, n); if (on8) old = 0f;   // (ROADSALL) a road runs straight on where a slip leaves it
-                float bar = SpStopBarAt(map, trims, e, n); if (bar > old) old = bar;
+                float bar = SpStopBarAt(map, trims, e, n); if (bar > old) old = bar; else old = LbEnd(old, bar);
                 float oldEdge = on8 ? 0f : SpOneLinesOn ? trims.control.TrimAt(e, n) : old;   // (PATCH-7) an edge line runs on past the bar, as on the ribbon
                 bool bend9 = spBendHost != null && (spBendHost.a == a.id || spBendHost.b == a.id); if (bend9 || (spl && spAxis.Count > 0 && (js.res.arms.Count == 3 || a.id == hostA || a.id == hostB))) old = oldEdge = 0f;   // (a hook made straight leaves no bend: the lines run to the node all the same, n9426)
                 int fork9 = -1; foreach (var fk in spBendSide) if (fk.a == a.id) fork9 = fk.edgeA; else if (fk.b == a.id) fork9 = fk.edgeB;
@@ -1256,7 +1256,7 @@ namespace PSXRacing.City
                     float s0 = Mathf.Max(lo7, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi7, Mathf.Max(mk.s0, mk.s1));
                     if (s1 - s0 < 0.2f || (!own8 && (mk.k < 0 || mk.k >= lay.kind.Length))) continue;
                     byte lk = mk.k >= 0 && mk.k < lay.kind.Length ? lay.kind[mk.k] : LineModel.KEdgeM; bool dot8 = mk.style == MkDW || mk.style == MkAuxDW;
-                    bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.what != "centre pocket");   // (LANES-8) a centre lane's pocket: white where the yellow pair was
+                    bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW && mk.what != StripOpens) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.what != "centre pocket" && mk.what != "middle strip");   // (LANES-8) a centre lane's pocket: white where the yellow pair was
                    
                     RsPaintU(e, yellow, out int slot, out float uR, out float uL);
                     float half = mk.style == MkCH || mk.style == MkGoreCH ? CHHalf : dot8 ? 0.10f : lay.half;

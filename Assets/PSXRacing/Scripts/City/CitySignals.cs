@@ -648,7 +648,7 @@ namespace PSXRacing.City
                         tier = Mathf.Min(tier, CityTier.Of(e));
                     }
                 bool walks = DotWalks(warrant, tier);   // DOT-1: every signal (PSX_CITY_DOTMARKS=1), else tier-1 OSM signals
-                cwPending.Clear(); if (CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn) CpDecide(map, trims, ns, inCluster, root, warrant, tier, walks);
+                scOld = ScNamed(map, ns, scOldAt); cwPending.Clear(); if (CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn) CpDecide(map, trims, ns, inCluster, root, warrant, tier, walks);
                 int skipped = 0;
                 foreach (int n in ns)
                     foreach (int ei in map.nodeEdges[n])
@@ -657,7 +657,7 @@ namespace PSXRacing.City
                         if (e.a == e.b) continue;
                         int o = e.a == n ? e.b : e.a;
                         long ck = ((long)ei << 1) | (e.a == n ? 0L : 1L); bool inner = cpIn.Count > 0 && cpIn.Contains(ck); if (inCluster[o] == root && !inner && !CpLoop(e)) continue;   // (inner: its crosswalk stands on the piece before a slip lane's joint)
-                        if (!inner) arms++; if (CpMerges(map, e, n)) continue;   // (MEDIANS-1222) a slip lane that runs into the street beside it has no stop bar and no signal
+                        if (!inner) arms++; if (CpMerges(map, e, n)) { if (!warrant && ScSignalSlip(map, trims, e, n, out float slipBack) && MakeApproach(map, trims, e, n, out var aps, slipBack)) { j.approaches.Add(aps); cpBar[((long)ei << 1) | 1L] = slipBack; Sc.slipSignals++; ScSay($"n{n} slip e{ei}: keeps its signal, stop line {slipBack:0.0} m back, behind its own crosswalk"); } continue; }   // (MEDIANS-1222) a slip lane that runs into the street beside it has no stop bar and no signal
                         // (INTEG-2) the arm's walk is asked at the crosswalk itself too (its near and far edge), and the tier-1
                         // rule does not lay one whose end the walk plan took the walk from (both only with SURVEYWALKS and DOTMARKS on)
                         float m0 = e.a == n ? trims.atA[e.index] : e.length - trims.atB[e.index], d0 = e.a == n ? 1f : -1f;
@@ -702,6 +702,7 @@ namespace PSXRacing.City
                         }
                         if (MakeApproach(map, trims, e, n, out var a, stopBack)) j.approaches.Add(a);
                     }
+                scOld = false;
                 // DOT-3 (PSX_CITY_MAPCTL=1): a mid-block signal has the road's own arms (two a node) and one approach a direction
                 bool mid = round2 && HasMid(ns);
                 if (mid && arms >= 2 && j.approaches.Count >= 1 && j.approaches.Count >= MidArriving(map, ns, inCluster, root)) { if (j.approaches.Count == 1) MC.midOneWay++; }

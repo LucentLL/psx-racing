@@ -4,7 +4,7 @@ using UnityEngine;
 namespace PSXRacing.City
 {
     // ======================================================================
-    //  THE TURN ARROWS FOLLOW THE STOP LINE ONTO THE JUNCTION'S OWN PAVING (LANES-144, 12-25; off until counted)
+    //  THE TURN ARROWS FOLLOW THE STOP LINE ONTO THE JUNCTION'S OWN PAVING (LANES-144, 12-25; PSX_CITY_FANARROWS=0: as PC143)
     //  An arrow is paint of its road's ribbon, and the ribbon ends at the far end of the corner's curve. With the crosswalk at the corner (ONEMOUTH) the
     //  stop line of 152 approaches stands 4 to 10 m in on the junction's paving, and the first arrow stayed that much farther behind it. The first arrow of
     //  every lane moves in by what the line moved, along its lane; where it then lies on the junction's paving CitySignals.FanArrowPaint lays it there.
@@ -12,7 +12,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static readonly bool FanArrowsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FANARROWS") == "1";
+        public static readonly bool FanArrowsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FANARROWS") != "0";
         /// <summary>By the arm's node: the arrows that lie on the junction's own paving, wholly or in part.</summary>
         internal static readonly Dictionary<int, List<PaintMark>> FanArrows = new Dictionary<int, List<PaintMark>>(64);
         public static int FaMoved, FaOnFan, FaStay;

@@ -5,17 +5,17 @@ namespace PSXRacing.City
 {
     public static partial class LineModel
     {
-        /// <summary>The lane lines over the pavement where a road parts round its median (CityMeshes.SfLines). OFF until it is counted.</summary>
-        public static bool SplitFanOn = Part143("PSX_CITY_SPLITFAN", false);
+        /// <summary>The lane lines over the pavement where a road parts round its median (CityMeshes.SfLines). "0": as PC143.</summary>
+        public static bool SplitFanOn = Part143("PSX_CITY_SPLITFAN", true);
         /// <summary>The concrete gutter goes on along a curb that has no sidewalk behind it (CityMeshes.Walks). The county has no walk on that side: the curb alone is laid, and only there
-        /// the 2 ft of gutter were missing, while each corner and each slab next to it has them: the curb line stepped by 2 ft at both ends (North Tryon n10922, West Sugar Creek n8087). OFF until it is looked at.</summary>
-        public static bool PanCurbOn = Part143("PSX_CITY_PANCURB", false);
-        /// <summary>The traffic drives between the painted lines where the road changes along the way (CityTraffic.CarLines). OFF until it is looked at.</summary>
-        public static bool CarLinesOn = Part143("PSX_CITY_CARLINES", false);
-        /// <summary>The short islands on Beatties Ford Road stand in the center turn lane, as in the photograph (CityMeshes.IslandLineAt). OFF until it is looked at.</summary>
-        public static bool IslandLinesOn = Part143("PSX_CITY_ISLANDLINES", false);
-        /// <summary>The yellow line along the median runs on past a turn bay that goes through the median, open only where the bay crosses it (West Sugar Creek n11733; ThroughLines dropped it over the whole slab, up to 35 m). OFF until it is counted.</summary>
-        public static bool CrossLineOn = Part143("PSX_CITY_CROSSLINE", false);
+        /// the 2 ft of gutter were missing, while each corner and each slab next to it has them: the curb line stepped by 2 ft at both ends (North Tryon n10922, West Sugar Creek n8087). "0": as PC143.</summary>
+        public static bool PanCurbOn = Part143("PSX_CITY_PANCURB", true);
+        /// <summary>The traffic drives between the painted lines where the road changes along the way (CityTraffic.CarLines). "0": as PC143.</summary>
+        public static bool CarLinesOn = Part143("PSX_CITY_CARLINES", true);
+        /// <summary>The short islands on Beatties Ford Road stand in the center turn lane, as in the photograph (CityMeshes.IslandLineAt). "0": as PC143.</summary>
+        public static bool IslandLinesOn = Part143("PSX_CITY_ISLANDLINES", true);
+        /// <summary>The yellow line along the median runs on past a turn bay that goes through the median, open only where the bay crosses it (West Sugar Creek n11733; ThroughLines dropped it over the whole slab, up to 35 m). "0": as PC143.</summary>
+        public static bool CrossLineOn = Part143("PSX_CITY_CROSSLINE", true);
     }
 
     // ======================================================================

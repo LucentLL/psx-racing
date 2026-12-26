@@ -9,10 +9,10 @@ namespace PSXRacing.City
         static bool Part143(string name, bool on) { string v = System.Environment.GetEnvironmentVariable(name); if (string.IsNullOrEmpty(v)) v = System.Environment.GetEnvironmentVariable("PSX_CITY_LANES143"); return string.IsNullOrEmpty(v) ? on : v != "0"; }
         /// <summary>(LANES, 12-25) THE NARROW ROADS BEFORE THE SPLITS. Providence Road and West Sugar Creek Road have five lanes in the photographs and were
         /// drawn with two: the map carries no lane count for them, and a count is never taken from the width alone. The lanes come from the photographs, the
-        /// kerbs follow the survey with them. A second plan file of the same format, read in the first one's place. OFF until it is counted.</summary>
-        public static bool ReadLanesOn = Part143("PSX_CITY_READLANES", false);
-        /// <summary>A short turn lane through a median has its road's asphalt (CityMeshes.LinkAges). OFF until it is counted.</summary>
-        public static bool LinkAgeOn = Part143("PSX_CITY_LINKAGE", false);
+        /// kerbs follow the survey with them. A second plan file of the same format, read in the first one's place. "0": as PC143.</summary>
+        public static bool ReadLanesOn = Part143("PSX_CITY_READLANES", true);
+        /// <summary>A short turn lane through a median has its road's asphalt (CityMeshes.LinkAges). "0": as PC143.</summary>
+        public static bool LinkAgeOn = Part143("PSX_CITY_LINKAGE", true);
         /// <summary>A broken line ends where a split's yellow curve runs over it (CityMeshes.YcDashUnder).</summary>
         public static bool DashUnderOn = Part143("PSX_CITY_DASHUNDER", true);
         /// <summary>The yellow line runs on into a lane that opens on the left, and back out of one that joins there (CityMeshes.YcTurnLanes).</summary>

@@ -13,14 +13,14 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class LineModel
     {
-        public static bool SplitStraightOn = Part143("PSX_CITY_SPLITSTRAIGHT", false);
+        public static bool SplitStraightOn = Part143("PSX_CITY_SPLITSTRAIGHT", true);
         /// <summary>The audit's list (node, half, the shift at the split, the most taken off it, where); null: not kept.</summary>
         public static List<string> SsTell = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SS_TELL")) ? null : new List<string>();
         public static int SsHalves; static readonly Dictionary<int, List<float[]>> ssOf = new Dictionary<int, List<float[]>>();
         const float SsMinM = 0.5f, SsSmoothM = 8f, SsOpenRun = 10f;   // (a metre more between the halves in 10 m)
         /// <summary>(tools) =1: at every split, not only at the halves in the list.</summary>
         public static bool SplitStraightAll = System.Environment.GetEnvironmentVariable("PSX_CITY_SPLITSTRAIGHTALL") == "1";
-        /// <summary>Node * 100000 + half: where the shift is cured: 428 halves at 313 splits. Only where the county's pavement edge confirms it (the outer edge comes nearer by 20 cm or more in the mean and does not end over a metre inside), and where the two halves do not run into each other because of it. Elsewhere the half is drawn too narrow, and the old shift hid that. A list of names and no survey data.</summary>
+        /// <summary>Node * 100000 + half: where the shift is cured: 424 halves at 311 splits. Only where the county's pavement edge confirms it (the outer edge comes nearer by 20 cm or more in the mean and does not end over a metre inside), and where the two halves do not run into each other because of it. Elsewhere the half is drawn too narrow, and the old shift hid that. Lawyers Road (n9416) and South Colonial Avenue (n19320) stay as they are: the stored surface of the junction does not close there with the halves moved. A list of names and no survey data.</summary>
         static readonly HashSet<long> ssGo = new HashSet<long>
         {
             75014804L, 76900424L, 79600440L, 79613135L, 81000447L, 88900497L, 88912605L, 89311394L, 95300533L, 95313924L, 96914273L, 101700573L, 112609110L, 113205363L,
@@ -40,7 +40,7 @@ namespace PSXRacing.City
             835206736L, 835506737L, 862407048L, 862419222L, 865507076L, 865507078L, 865607076L, 865607078L, 867007087L, 867012478L, 872707849L, 872707850L, 873412464L, 876208975L,
             876208977L, 880107203L, 880107204L, 880207203L, 880207204L, 880307206L, 880407206L, 882408331L, 887013284L, 887507295L, 887516583L, 887707292L, 887707295L, 890107311L,
             890110225L, 891707328L, 891712463L, 892811105L, 901607426L, 903315044L, 907907480L, 908207483L, 908707487L, 908707488L, 914307541L, 921813438L, 925415291L, 938207732L,
-            941407760L, 941407767L, 941607761L, 941607764L, 950307829L, 951707841L, 951707842L, 952607848L, 953107853L, 953107858L, 966018971L, 966709483L, 966709557L, 967108873L,
+            941407760L, 941407767L, 950307829L, 951707841L, 951707842L, 952607848L, 953107853L, 953107858L, 966018971L, 966709483L, 966709557L, 967108873L,
             967607983L, 967616332L, 970417625L, 981808137L, 981908137L, 995219746L, 995308287L, 995908289L, 995908291L, 999208317L, 999208318L, 1002510866L, 1013708454L, 1015708480L,
             1015708986L, 1015909518L, 1027620785L, 1027620792L, 1032908828L, 1033008835L, 1034108843L, 1034115003L, 1036108873L, 1037308905L, 1037308907L, 1037808891L, 1037908891L, 1038708906L,
             1038708907L, 1047811235L, 1048709027L, 1050009050L, 1050009051L, 1050809057L, 1051409074L, 1051409075L, 1053409093L, 1053409095L, 1053709095L, 1053720079L, 1057117026L, 1062309351L,
@@ -53,7 +53,7 @@ namespace PSXRacing.City
             1412915037L, 1413415042L, 1413420488L, 1413817229L, 1428517485L, 1428815350L, 1428817484L, 1448316352L, 1480716179L, 1507616688L, 1525620086L, 1525620087L, 1537420214L, 1543020530L,
             1550217392L, 1560117608L, 1561617625L, 1566019887L, 1566019888L, 1574620200L, 1574620201L, 1594018974L, 1606419896L, 1629018707L, 1638620598L, 1644618978L, 1645219072L, 1645219073L,
             1647220764L, 1652920227L, 1705519880L, 1705819896L, 1713220084L, 1713220087L, 1718720227L, 1723720347L, 1723720355L, 1724020348L, 1724020354L, 1730420518L, 1732520585L, 1733020584L,
-            1733020585L, 1734120629L, 1734220629L, 1734420627L, 1769621091L, 1929025057L, 1932025055L, 1932025056L
+            1733020585L, 1734120629L, 1734220629L, 1734420627L, 1769621091L, 1929025057L
         };
 
         static bool StraightShift(CityMap map, System.Func<CityMap.Edge, int, int> partner, int node, CityMap.Edge C, CityMap.Edge O, float offC, float offO, float out1, float shift0, float len)

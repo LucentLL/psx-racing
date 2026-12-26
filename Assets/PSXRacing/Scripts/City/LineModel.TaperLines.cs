@@ -5,8 +5,8 @@ namespace PSXRacing.City
     public static partial class LineModel
     {
         /// <summary>A ROAD THAT GAINS TWO LANES AT ONCE HAS ITS LINES (LANES, 12-25). A lane that opens had its line only from where the whole widening is done. For one lane that is right;
-        /// where two or three open together (Idlewild Road, Rocky River Road) up to 35 ft of road lay without a line. The line is there from where both lanes beside it are 10 ft wide. OFF until it is looked at.</summary>
-        public static bool TaperLinesOn = Part143("PSX_CITY_TAPERLINES", false);
+        /// where two or three open together (Idlewild Road, Rocky River Road) up to 35 ft of road lay without a line. The line is there from where both lanes beside it are 10 ft wide. "0": as PC143.</summary>
+        public static bool TaperLinesOn = Part143("PSX_CITY_TAPERLINES", true);
         const float TaperLineLaneM = 3.05f;
         [System.ThreadStatic] static List<LineAt> tlHid;
         static void TaperLinesIn(Layout lay, List<LineAt> into, List<LineAt> hid)
