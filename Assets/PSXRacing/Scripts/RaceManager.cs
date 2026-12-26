@@ -749,10 +749,11 @@ namespace PSXRacing
 
         const float RespawnRacerClearM = 9f;
 
-        /// <summary>THE PLAYER'S OWN RESET WAITS FOR THE SAME GAP (airace2): R while a rival comes at 100 mph set him down standing
-        /// still in front of it. Up to this long (s), then he goes back whatever comes: he pressed the key. What comes then passes
-        /// through him (<see cref="ResetPass"/>).</summary>
-        public static float PlayerRejoinHoldS = 2.5f;   // (0: no wait at all, only the passing through; the race check's arm J2)
+        /// <summary>THE PLAYER'S OWN RESET MAY WAIT FOR A GAP (airace2): up to this long (s), then he goes back whatever comes. 0, no
+        /// wait at all, since 12-26: what comes passes through him (<see cref="ResetPass"/>), which was as safe (40 resets in front of
+        /// the field, nobody hit him) and costs him no standing time. The wait was 2.5 s: put that here and it is back, with its
+        /// line on the screen (the race check's arm J1 drives with it).</summary>
+        public static float PlayerRejoinHoldS = 0f;
         CarController rejoinCar; float rejoinUntil;
         /// <summary>The race's line further from him than this (m) is not the road he goes back on (a checkpoint race: he drives where
         /// he likes, and goes back on the street under him): nothing to wait for there.</summary>

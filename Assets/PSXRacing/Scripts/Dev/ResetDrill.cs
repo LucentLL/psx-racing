@@ -44,7 +44,7 @@ namespace PSXRacing
 
         /// <param name="say">Where the lines go.</param>
         /// <param name="lead">Seconds to the rival behind; 0: a table of ten, 0.6 to 3.4 s.</param>
-        /// <param name="shot">A picture asked for (the first three times: while it waits, and down again).</param>
+        /// <param name="shot">A picture asked for (the first three times: while it waits, down again with the blink, and just after it).</param>
         public static IEnumerator Run(int times, float lead, System.Action<string> say, System.Action<string> shot = null)
         {
             var rm = RaceManager.Instance; var me = rm != null ? rm.playerCar : null; var path = rm != null ? rm.path : null;
@@ -54,10 +54,10 @@ namespace PSXRacing
             var ai = me.GetComponent<AIDriver>();
             var step = new WaitForFixedUpdate();
             var used = new Dictionary<CarController, int>();
-            string rule = !AIDriver.PlayerRejoinOn ? "OFF" : RaceManager.PlayerRejoinHoldS > 0f ? "ON" : "NOWAIT";
+            string rule = !AIDriver.PlayerRejoinOn ? "OFF" : RaceManager.PlayerRejoinHoldS > 0f ? "WAIT" : "ON";
             int done = 0, rear = 0, touched = 0, inWait = 0, lostAll = 0, waits = 0, passes = 0, still0 = ResetPass.StillIn, out0 = ResetPass.RanOut;
             float worst = 0f, longest = 0f, waitSum = 0f, passMost = 0f, upMost = 0f;
-            say($"RESETS: {times} asked for, YOUR RESET WAITS FOR A GAP {rule}");
+            say($"RESETS: {times} asked for, OTHER CARS PASS THROUGH YOU {rule}");
             while (rm.State == RaceManager.RaceState.Countdown) yield return null;
             for (float t0 = Time.time; Time.time - t0 < 12f && rm.State == RaceManager.RaceState.Racing;) yield return step;
             for (int k = 0; k < times; k++)
@@ -93,7 +93,7 @@ namespace PSXRacing
                 // ---- his key
                 ear.knocks.Clear();
                 int tele = me.TeleportCount, pass0 = ResetPass.Count; float key = Time.time, down = -1f, look = float.MaxValue, lookAt = 0f, lookV = 0f, up = 0f;
-                string lookWho = "-"; var through = new List<string>(); bool shotWait = false, shotDown = false, hand = false;
+                string lookWho = "-"; var through = new List<string>(); bool shotWait = false, shotDown = false, shotDark = false, hand = false;
                 DriveSession.Respawn(me, "the reset drill");
                 if (me.TeleportCount != tele) down = Time.time;
                 while (Time.time - (down >= 0f ? down : key) < (down >= 0f ? PlaceS : 6f))
@@ -104,7 +104,8 @@ namespace PSXRacing
                     if (me == null) yield break;
                     if (down < 0f && me.TeleportCount != tele) down = Time.time;
                     if (shot != null && k < 3 && !shotWait && down < 0f && Time.time - key > 0.4f) { shotWait = true; yield return null; shot("reset" + k + "_wait"); }
-                    if (shot != null && k < 3 && !shotDown && down >= 0f && Time.time - down > 0.25f) { shotDown = true; yield return null; shot("reset" + k + "_down"); }
+                    if (shot != null && k < 3 && !shotDown && down >= 0f && Time.time - down > 0.15f && !(me.TryGetComponent(out ResetPass lit) && lit.Dark)) { shotDown = true; shot("reset" + k + "_down"); }
+                    if (shot != null && k < 3 && !shotDark && down >= 0f && Time.time - down > 0.3f && me.TryGetComponent(out ResetPass pass) && pass.Dark) { shotDark = true; shot("reset" + k + "_blink"); }
                     if (down < 0f || Time.time - down > LookS) continue;
                     up = Mathf.Max(up, me.Body.linearVelocity.y);
                     int n = Physics.OverlapSphereNonAlloc(me.Body.position, 60f, near, 1 << 2, QueryTriggerInteraction.Ignore);

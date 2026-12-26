@@ -5,18 +5,18 @@ namespace PSXRacing
 {
     /// <summary>
     /// SET DOWN, AND NOBODY RUNS INTO HIM (2026-12-26). His Beech Gap race of today: his reset twice (wp 645 and 770), hit from
-    /// behind half a second later at 44 and 36 mph by a rival 13 m away that was already braking. No wait cures that alone: after
-    /// 2.5 s he goes back whatever comes (<see cref="RaceManager.HoldsReset"/>).
+    /// behind half a second later at 44 and 36 mph by a rival 13 m away that was already braking. A wait for a gap
+    /// (<see cref="RaceManager.PlayerRejoinHoldS"/>) does not cure that alone, and it cost him places: it is 0 now.
     ///
     /// So for a moment after the player's reset the other cars and he pass through each other, both ways: until none overlaps him
     /// and none comes at him that is closer than <see cref="GapS"/>, <see cref="MostS"/> at most. His car is drawn as always, with a short
     /// blink. Road, walls, trees and signs stay solid: only pairs of his colliders with another CAR's are taken out, one by one.
-    /// It holds from his key on: while he waits for the gap he may be standing on the road, right where they come.
+    /// Where a wait is set it holds from his key on: he may be standing on the road, right where they come.
     ///
     /// A car that still stands in him when the time is up stays out until the two are <see cref="ApartM"/> apart: contact given back
     /// inside an overlap throws both cars.
     ///
-    /// Only in a race, only the player's reset, and only with the row YOUR RESET WAITS FOR A GAP on.
+    /// Only in a race, only the player's reset, and only with the row AFTER A RESET: OTHER CARS PASS THROUGH YOU on.
     /// </summary>
     public class ResetPass : MonoBehaviour
     {
@@ -37,6 +37,8 @@ namespace PSXRacing
 
         /// <summary>The cars pass through him now.</summary>
         public bool On => since >= 0f;
+        /// <summary>His car is out of the picture in this frame: the blink.</summary>
+        public bool Dark => dark.Count > 0;
 
         /// <summary>For the harness: how often, how long the last and the longest took (s), how often the time ran out with a car
         /// still coming, and how often a car still stood in him then.</summary>
@@ -121,7 +123,13 @@ namespace PSXRacing
             if (others.Count == 0) enabled = false;
         }
 
-        bool IsCar(Collider c) => c != null && c.attachedRigidbody != null && c.attachedRigidbody != car.Body;
+        /// <summary>A CAR, nothing else that moves (a knocked-over sign, a box): a racer, or a traffic car, which has its lamps on the
+        /// same object. Road, rails, walls and bridges have no body at all, so they are never even looked at.</summary>
+        bool IsCar(Collider c)
+        {
+            var b = c != null ? c.attachedRigidbody : null;
+            return b != null && b != car.Body && (b.TryGetComponent(out CarController _) || b.TryGetComponent(out CarLights _));
+        }
 
         bool Touches(Collider c) { for (int i = 0; i < touchN; i++) if (touching[i] == c) return true; return false; }
 
@@ -165,7 +173,7 @@ namespace PSXRacing
 
         void Update()
         {
-            bool want = since >= 0f && (Time.time - since) % BlinkEveryS < BlinkS && ChaseCamera.Current != ChaseCamera.View.Cockpit &&
+            bool want = since >= 0f && Time.timeScale > 0f && (Time.time - since) % BlinkEveryS < BlinkS && ChaseCamera.Current != ChaseCamera.View.Cockpit &&
                         ChaseCamera.Current != ChaseCamera.View.Hood && ChaseCamera.Current != ChaseCamera.View.Bumper && !RaceReplay.Playing;
             if (want == dark.Count > 0) return;
             if (!want) { Light(); return; }

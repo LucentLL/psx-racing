@@ -18,9 +18,8 @@ namespace PSXRacing
     public partial class AIDriver
     {
         public static bool RejoinOn = AIRoadGrip.Switch("PSX_AI_REJOIN", true);
-        /// <summary>The player's own reset asks for the same gap, 2.5 s at most (RaceManager.HoldsReset), and where none came the
-        /// others pass through him for a moment (<see cref="ResetPass"/>). On since 12-26: he was hit twice at 44 and 36 mph, half
-        /// a second after his key.</summary>
+        /// <summary>After the player's own reset the other cars pass through him for a moment (<see cref="ResetPass"/>). On since 12-26:
+        /// he was hit twice at 44 and 36 mph, half a second after his key. (It can wait for a gap first: RaceManager.PlayerRejoinHoldS, 0.)</summary>
         public static bool PlayerRejoinOn = AIRoadGrip.Switch("PSX_PLAYER_REJOIN", true);
         /// <summary>How long a rival may wait beside or on the road for a gap (s), and how often it asks.</summary>
         const float RejoinHoldS = 6f, RejoinRacersS = 12f, RejoinAgainS = 0.25f;
