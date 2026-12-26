@@ -19,10 +19,10 @@ namespace PSXRacing
     ///           and the new (LAB "realstop"), whichever is on: they part where the car closes fast on what gives way (17 m/s closing, less lost)
     /// ask:1     the reset control (R): on a car that is out the pause menu opens on its tow row
     /// menu:NAME a picture with every overlay canvas in it, which a hidden run draws nowhere else, and the menu's rows as text
-    /// home=quit:COURSE:MPH[:clear]   a race of the career on COURSE (CltC7 = UNIVERSITY CITY CIRCUIT) with the career's own car, alone; into the
+    /// home=quit:COURSE:MPH[:clear]   a race of the career on COURSE (GillespieGap; CltC7 = UNIVERSITY CITY CIRCUIT) with the career's own car, alone; into the
     ///           concrete block at MPH; QUIT RACE pressed in the pause menu; then the career read again from the disk and the car's body, paint,
     ///           faults and hits written to the log and to quit_COURSE_MPH.txt, with one line OK or FAIL. clear = CLEAR ALL FAULTS on the bench
-    ///           before he quits. No picture, no offscreen needed. "home=quit:CltC7:30,quit:CltC7:30:clear"
+    ///           before he quits. No picture, no offscreen needed. "home=quit:GillespieGap:30,quit:GillespieGap:30:clear"
     /// &amp;visual=1  SETTINGS > DAMAGE on VISUAL ONLY before the drive begins (0 = FULL; without it the career's own), in the tour's own career
     ///
     ///   the tow:         "home=crash&amp;offscreen=1920x1080&amp;still=pause:1;menu:whole;pause:0;wall:60:0:0;shot:notice;ask:1;menu:tow;pause:0"
@@ -71,7 +71,7 @@ namespace PSXRacing
         IEnumerator HomeQuit(string what, int hour, int weather)
         {
             var q = what.Split(':');
-            string course = q.Length > 1 && q[1].Length > 0 ? q[1] : "CltC7";
+            string course = q.Length > 1 && q[1].Length > 0 ? q[1] : "GillespieGap";
             float mph = q.Length > 2 && float.TryParse(q[2], System.Globalization.NumberStyles.Float, SCI, out float m) ? m : 30f;
             bool clear = q.Length > 3 && q[3] == "clear";
             string name = "quit_" + course + "_" + mph.ToString("0", SCI) + (clear ? "_clear" : "");
@@ -97,7 +97,8 @@ namespace PSXRacing
             int scene = TrackCatalog.SceneIndex(venue);
             SceneGate.Load(scene);
             car = null;
-            for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 240f;)
+            // (seconds of the game's own frames, one a frame at the most: the editor compiles a shader in ONE frame of minutes)
+            for (float waited = 0f; waited < 240f; waited += Mathf.Min(Time.unscaledDeltaTime, 1f))
             {
                 yield return null;
                 if (SceneManager.GetActiveScene().buildIndex != scene) continue;
