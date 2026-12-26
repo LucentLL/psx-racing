@@ -28,6 +28,10 @@ namespace PSXRacing.EditorTools
                 EditorApplication.Exit(1);
                 return;
             }
+            // (12-25) after a swap of code a box can come up with scripts that have no class: every car and prefab is empty then, and a run tells nothing
+            int all = 0, live = 0; foreach (var id in AssetDatabase.FindAssets("t:MonoScript", new[] { "Assets/PSXRacing/Scripts" })) { all++; var s = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(id)); if (s != null && s.GetClass() != null) live++; }
+            Debug.Log($"[PerfTourEditor] scripts with a class: {live} of {all}");
+            if (live < all / 2) { Debug.LogError("[PerfTourEditor] FAIL the scripts have no classes: import Assets/PSXRacing/Scripts again and start a second time"); EditorApplication.Exit(3); return; }
             string boot = EditorBuildSettings.scenes.Length > 0 ? EditorBuildSettings.scenes[0].path : LifeHomeSceneBuilder.ScenePath;
             if (!File.Exists(boot)) { Debug.LogError("[PerfTourEditor] no boot scene " + boot); EditorApplication.Exit(1); return; }
             EditorSceneManager.OpenScene(boot);

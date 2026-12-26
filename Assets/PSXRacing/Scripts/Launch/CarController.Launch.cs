@@ -38,6 +38,8 @@ namespace PSXRacing
         public float GridBurnSeconds { get; private set; }
         /// <summary>What the last start was made of, for the checks: revs at the moment the clutch came in.</summary>
         public float LaunchedAtRPM { get; private set; } = -1f;
+        /// <summary>Staged at the drag strip (DragRun): the brake is his clutch foot here, so gas with it only revs the engine.</summary>
+        [System.NonSerialized] public bool GridNoBurn;
 
         LaunchModel.Car gridCar;
         LaunchModel.State gridState;
@@ -187,7 +189,7 @@ namespace PSXRacing
                 float hold = GridBurnHold();
                 float drive = gridCar.peakNm * gridCar.gear * gridCar.eff / gridCar.radius;
                 // the clutch is only dropped when the engine can keep them turning, and only from some revs
-                bool burn = pedal > 0.25f && braked && drive > (LaunchModel.BurnGrip * gridDriven + hold) * 1.04f &&
+                bool burn = pedal > 0.25f && braked && !GridNoBurn && drive > (LaunchModel.BurnGrip * gridDriven + hold) * 1.04f &&
                             (GridBurning || gridState.rpm > Mathf.Lerp(idleRPM, redlineRPM, 0.38f));
                 float nm = GridTorque(pedal, burn, dt);
                 if (burn)

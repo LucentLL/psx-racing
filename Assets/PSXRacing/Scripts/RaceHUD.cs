@@ -236,6 +236,7 @@ namespace PSXRacing
             string center = !city.Live ? city.VenueName
                 : (CarOut.On && !OnFoot.ForecourtMode.OnFoot ? CarOut.Notice(car) : null)   // it cannot go on (12-25)
                   ?? (stuck != null ? stuck.Prompt : null)
+                  ?? DragRun.Prompt   // (the drag strip: the staging, the result, the slip)
                   // No WrongWayPrompt here on purpose: UpdateCity only runs
                   // when there is no RaceManager, and the wrong-way test needs
                   // that manager's path, so it is always false on this branch.
@@ -279,6 +280,7 @@ namespace PSXRacing
                 if ((GasPump.AtPump && GasPump.Prompt != null) || OnFoot.ForecourtMode.OfferFuel)
                     cityTouch.SetAction(true, "FUEL");
                 else if (City.CityRaceStarts.AtStart) cityTouch.SetAction(true, "START");
+                else if (DragRun.AtSlip) cityTouch.SetAction(true, DragRun.Action);
                 else if (DriveThru.AtBay) cityTouch.SetAction(true, "ORDER");
                 else if (Town.TownVenue.AtVenue) cityTouch.SetAction(true, "OPEN");
                 // No edge branch: a zone line opens its menu on crossing and

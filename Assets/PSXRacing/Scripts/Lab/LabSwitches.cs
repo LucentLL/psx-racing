@@ -1020,6 +1020,35 @@ namespace PSXRacing
                 env = new[] { "PSX_ROADUV2" }, requires = "TunnelHeadlights.On",
             });
             // lure3c 12-03: Lake Lure round 3, matched to the owner's 2022 dash-cam video (all build-time, the Lake Lure stage only)
+            // dragstrip-1225 (owner 12-25: a sanctioned drag strip to drive to): DragStrip.cs
+            Register(new LabRow
+            {
+                id = "dragstrip", group = LabGroup.World, name = "DRAG STRIP IN CONCORD", when = LabWhen.NextLoad, pcOnly = true, option = true,
+                def = () => false,
+                look = "Charlotte, northeast: a quarter-mile strip off the boulevard, with its pits, stands and return road. Changes with the next load of the city.",
+                env = new[] { "PSX_DRAGSTRIP" }, members = new[] { "DragStrip.On" },
+            });
+            Register(new LabRow
+            {
+                id = "dragtree", group = LabGroup.World, name = "DRAG STRIP: THE TREE AND A RUN", when = LabWhen.NextLoad, pcOnly = true, option = true,
+                def = () => false, requires = "DragStrip.On",
+                look = "With the drag strip on: drive into a lane, warm the tires, roll into the beams, hold the brake; the tree comes down and the car in the other lane goes. Time slip at the booth.",
+                env = new[] { "PSX_DRAGTREE" }, members = new[] { "DragRun.On" },
+            });
+            Register(new LabRow
+            {
+                id = "dragstage", group = LabGroup.World, name = "DRAG STRIP: STAGE THE CAR YOURSELF", when = LabWhen.Now, pcOnly = true, option = true,
+                def = () => false, requires = "DragRun.On",
+                look = "At the tree, ON: nobody stops the car for you. Roll in on a light throttle, watch the two top lamps, brake in the beam; past it, back up. OFF: the car creeps into the beam by itself.",
+                env = new[] { "PSX_DRAGSTAGE" }, members = new[] { "DragRun.ByHand" },
+            });
+            Register(new LabRow
+            {
+                id = "dragline", group = LabGroup.World, name = "DRAG STRIP: THE LINE", when = LabWhen.NextLoad, pcOnly = true, option = true,
+                def = () => false, requires = "DragRun.On",
+                look = "With the tree on: four pairs of cars go round, up the line, down the track, home by the return road. Line up behind them (never more than three pairs), or skip the line with one press.",
+                env = new[] { "PSX_DRAGLINE" }, members = new[] { "DragLine.On" },
+            });
             Register(new LabRow
             {
                 id = "lurevideo", group = LabGroup.World, name = "LAKE LURE: THE 2022 VIDEO", when = LabWhen.BuiltIn,
