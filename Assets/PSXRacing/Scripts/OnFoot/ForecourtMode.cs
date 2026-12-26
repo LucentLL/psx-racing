@@ -114,6 +114,8 @@ namespace PSXRacing.OnFoot
         /// right now. The HUD reads it to hand the touch ACTION button over
         /// when no pump, venue or order window is claiming it.</summary>
         public static bool OfferGetOut { get; private set; }
+        /// <summary>What the phone's one button says for it.</summary>
+        public static string OfferWord { get; private set; } = "GET OUT";
 
         /// <summary>Stopped at a pump with a tank that wants fuel: the touch
         /// ACTION button is FUEL, and pressing it gets you out at the nozzle.
@@ -280,6 +282,7 @@ namespace PSXRacing.OnFoot
             if (!anywhereInTown) { PlaceOffer(); return; }
 
             OfferGetOut = true;
+            OfferWord = "GET OUT";
             // The centre banner belongs to whichever venue is claiming the
             // stopped car; this line only speaks when nothing else is, so the
             // player is never shown two prompts fighting over one slot.
@@ -295,6 +298,7 @@ namespace PSXRacing.OnFoot
             var o = OfferHere(playerCar);
             if (!o.offered) { Prompt = o.line; return; }
             OfferGetOut = true;
+            OfferWord = o.instead != null ? "KEYS BACK" : "GET OUT";
             if (!DriveThru.AtBay) Prompt = OutControlName() + " — " + o.line;
             if (!OutPressed()) return;
             if (o.instead != null) o.instead();

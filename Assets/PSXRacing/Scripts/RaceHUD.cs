@@ -286,7 +286,7 @@ namespace PSXRacing
                 // No edge branch: a zone line opens its menu on crossing and
                 // never asks to be pressed (TownEdge.AtEdge is always false).
                 else if (OnFoot.ForecourtMode.OfferGetOut)
-                    cityTouch.SetAction(true, "GET OUT");
+                    cityTouch.SetAction(true, OnFoot.ForecourtMode.OfferWord);
                 else cityTouch.SetAction(false);
             }
         }
