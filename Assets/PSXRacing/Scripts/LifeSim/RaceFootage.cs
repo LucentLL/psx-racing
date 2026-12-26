@@ -364,10 +364,10 @@ namespace PSXRacing.LifeSim
             return RoadOf(h) + (p.Length > 0 ? ", " + p : "");
         }
 
-        /// <summary>The second half: the car and the date. "KURAI 240, Jun 12 1999".</summary>
+        /// <summary>The second half: the car and the date. "KURAI 240, Jun 12 199X".</summary>
         public static string UnderOf(Tapes.Header h)
         {
-            string car = LifeHomeScreen.ShortCar(h.PlayerCarName), date = DayOf(h.day) + " " + LifeRules.DateOf(h.day).Year;
+            string car = LifeHomeScreen.ShortCar(h.PlayerCarName), date = DayOf(h.day) + " " + LifeRules.YearOnScreen(LifeRules.DateOf(h.day));
             return car.Length > 0 ? car + ", " + date : date;
         }
 
