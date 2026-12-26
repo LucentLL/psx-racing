@@ -435,7 +435,7 @@ namespace PSXRacing.LifeSim
             y -= 40f;
             float bw = (iw - 12f) * 0.5f;
             CdAction("Btn_popup_yes", PhoneTexts.Get(null, "ring.yes", 0), null, x, y, bw, bh, GoBg, PhoneLine.Answer, null, 22);
-            CdAction("Btn_popup_no", PhoneTexts.Get(null, "ring.no.cell", 0), null, x + bw + 12f, y, bw, bh, CdPressBg, PhoneLine.HangUp, null, 22);
+            CdAction("Btn_popup_no", PhoneTexts.Get(null, c.matter == PhoneTalk.AboutOrder ? "ring.no.order" : "ring.no.cell", 0), null, x + bw + 12f, y, bw, bh, CdPressBg, PhoneLine.HangUp, null, 22);
             phoneActs.Add(PhoneLine.Answer);
             phoneZero = PhoneLine.HangUp;
         }
@@ -550,7 +550,8 @@ namespace PSXRacing.LifeSim
 
             // ---- who ----
             float x = r.x + P, top = r.y + h - P, y = top;
-            string who = p != null ? p.name : ShopTalk.MachineName;
+            string caller = talkProof == null && talk != null ? talk.who : null;   // (a customer on Tony's line)
+            string who = caller ?? (p != null ? p.name : ShopTalk.MachineName);
             if (p != null && tape) who += " (THEIR MACHINE)";
             string pill = null; Color pillBg = StNoneBg;
             if (p != null && Relations.On && Relations.HasStanding(p))
@@ -565,7 +566,7 @@ namespace PSXRacing.LifeSim
             EvLine(who, low ? 24 : 28, x, y, pillUp ? nameW - pw - 14f : nameW, nameH, MenuKit.Accent);
             if (pillUp) CdPill(null, pill, x + Mathf.Min(wants, nameW - pw - 14f) + 14f + pw, y - (nameH - 28f) * 0.5f, pillBg);
             y -= nameH;
-            string sub = p != null ? PlaceKindWord(p) + "  ·  " + p.phone + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + LifeRules.ShortName(car) : "")
+            string sub = caller != null ? "ON TONY'S LINE" : p != null ? PlaceKindWord(p) + "  ·  " + p.phone + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + LifeRules.ShortName(car) : "")
                        : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
             EvLine(sub, 20, x, y, inner, subH, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             y = top - headH;

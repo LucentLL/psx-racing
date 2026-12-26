@@ -8246,7 +8246,12 @@ namespace PSXRacing.LifeSim
         /// with different reasons to be there — one is where the car lives, the
         /// other is where the errands are.
         /// </summary>
-        void StartShops()
+        void StartShops() => StartShops(false);
+
+        /// <summary>To the shift: his car at the curb, himself at the counter, and the first order on its way in (TownWorld.AtTheCounter).</summary>
+        void StartWork() => StartShops(true);
+
+        void StartShops(bool toWork)
         {
             int idx = TrackCatalog.TownSceneIndex;
             if (idx <= 0 || idx >= SceneManager.sceneCountInBuildSettings)
@@ -8257,6 +8262,7 @@ namespace PSXRacing.LifeSim
             if (!CarIsHere()) return;
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;
+            if (toWork) PizzaRun.GoingToWork = PizzaRun.SpawnAtShop = true;
             RaceHandoff.FreeRoam = true;
             RaceHandoff.CarId = S.activeCar;
             RaceHandoff.CarSpecId = S.ActiveCar != null ? S.ActiveCar.specId : "";

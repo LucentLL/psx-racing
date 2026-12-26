@@ -547,6 +547,7 @@ ring.text = Somebody has your number. Pick it up, or let the machine get it.
 ring.yes = PICK IT UP
 ring.no = LET THE MACHINE GET IT
 ring.no.cell = LET IT GO TO VOICE MAIL
+ring.no.order = LET TONY GET IT
 machine.none = No messages. The tape is blank.
 machine.none.cell = You have no new messages.
 ask.callback = Call them back.
@@ -596,3 +597,47 @@ ask.ev.later = Let me think about it.
 ask.ev.there = I'll be there.
 ask.ev.who.cash = What if I pay twice what the others pay?
 ask.ev.who.track = I race on weekends, with a number on the door.
+
+# ---------------------------------------------------------------- AN ORDER ON TONY'S LINE
+# order.house = somebody at home     .known = he has heard of a driver who is never late     order.biz = a business (.friend, .cold: how they like you)
+order.house = Hi, can I get {order.what}? It's {order.to}.
+order.house = Is this the pizza place? {order.what}, to {order.to}. My husband's waiting outside. I sent him there.
+order.house = Yeah, hi. {order.what}, {order.to}. The porch light's broken, so look for the van.
+order.house = There are nine kids here and no dinner. {order.what}, to {order.to}. Please hurry.
+order.house = {order.what} to {order.to}. And don't ring the bell. The dog takes it personally.
+order.house.known = Is this the driver who's never late? Good. {order.what} to {order.to}.
+order.house.known = My neighbor says you drive like the box is asleep. {order.what}, to {order.to}.
+order.biz = This is {order.who}. {order.what} for the crew, to {order.to}.
+order.biz = {order.who} here. Nobody packed a lunch. {order.what} to {order.to}, please.
+order.biz.friend = It's {order.who}. Tell me you're the one driving. {order.what}, to {order.to}.
+order.biz.cold = {order.who}. {order.what} to {order.to}. And this time I want them hot, and I want them round.
+order.special = {order.what}, to {order.to}. No name. Somebody will be at the door.
+order.special = You don't know me. People say you show up on time and don't ask questions. {order.what}, to {order.to}.
+order.club = {order.who} here, it's garage night. {order.what} to {order.to}, before somebody eats the car wax.
+
+order.time.ok = Tony always says {order.time}. I'm looking at the clock.
+order.pizza.house.ok = That's what she told me. I'll put the kids at the window.
+order.pizza.friend.ok = See, that's why I don't call the other place.
+order.street.ok = We've heard about yours. There's a spot by the door.
+order.sorry.ok = I've heard that one before. Okay. We'll see.
+order.mycar.look = Your {car}? Nobody's looked at it yet. Feed us, and that might change.
+order.mycar.list = Your {car}? There's a list. Call me about it when you're not holding my lunch.
+order.mycar.lift = Your {car}'s on the lift right now. We'll call you when it comes down.
+order.mycar.done = Your {car}'s done. You can have it back as soon as you want it.
+
+order.bye = Great. I'll have the money ready.
+order.bye = Thanks. We're starving.
+order.bye.biz = Good. Come in the front, somebody will wave.
+order.bye.special = Good. We'll know if you're late.
+
+note.order.computer = The ticket is up. The address, the way there and the print button are on the shop's computer.
+note.order.counter = The ticket is up at the counter.
+
+ask.order.ok = You got it. It's on the way.
+ask.order.time = How long do I have?
+ask.order.pizza.house = {run} in a row, on time. You won't wait.
+ask.order.pizza.friend = For you? I'm bringing it myself.
+ask.order.street = Keep the good spot open. I'm driving mine.
+ask.order.sorry = Last time was my fault. This one gets there hot.
+ask.order.mycar = How's my {car} coming along?
+ask.order.go = See you soon.

@@ -125,6 +125,11 @@ namespace PSXRacing.EditorTools
                     case "ev.acar": return "an " + car;
                     case "ev.rep": return "95";
                     case "ev.fee": case "ev.fee2": return "$1,250";
+                    // ---- the customers ----
+                    case "order.what": return "three pizzas and two 2 liters";
+                    case "order.to": return "214 Dogwood Ln";
+                    case "order.who": return Places.All.Where(Relations.HasStanding).Select(q => PhoneTalk.Title(q.name)).OrderByDescending(n => n.Length).First();
+                    case "order.time": return "seven minutes";
                     default: return "$11,850";
                 }
             });

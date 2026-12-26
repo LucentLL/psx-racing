@@ -153,6 +153,8 @@ namespace PSXRacing.Town
             if (PizzaRun.SpawnAtShop && player != null && pizzaKerb != null)
                 player.ResetTo(pizzaKerb.position + Vector3.up * 0.3f, pizzaKerb.rotation);
             PizzaRun.SpawnAtShop = false;
+            if (PizzaRun.GoingToWork && player != null) StartCoroutine(AtTheCounter());
+            PizzaRun.GoingToWork = false;
 
             if (TownReturn.SpawnAtVenue && player != null)
             {
@@ -226,8 +228,27 @@ namespace PSXRacing.Town
             PreviewBuild();
         }
 
+        /// <summary>
+        /// GO TO WORK (owner, 2026-12-25: "select their car from home, but start work at computer or answering phone"): the car
+        /// stands at the curb, he is inside. The way of HomeArrival: after the scene's own start-up has placed the car.
+        /// </summary>
+        System.Collections.IEnumerator AtTheCounter()
+        {
+            yield return null;
+            yield return new WaitForFixedUpdate();
+            var mode = ForecourtMode.Instance;
+            var spot = pizzaHooks != null && pizzaHooks.Length > 0 ? pizzaHooks[pizzaHooks.Length - 1] : null;
+            if (mode == null || spot == null || ForecourtMode.OnFoot) yield break;
+            Vector3 at = spot.position;
+            if (Physics.Raycast(at, Vector3.down, out var floor, 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)) at.y = floor.point.y + 0.05f;
+            else at.y -= 1.15f;
+            mode.BeginAfoot(at, Quaternion.LookRotation(-spot.forward, Vector3.up));
+            PizzaRun.AtWork = true;
+        }
+
         void OnDestroy()
         {
+            PizzaRun.AtWork = false;
             Cue = null;
             mapTargetOn = false;
             HudMinimap.SetLocalRoads(null, null);

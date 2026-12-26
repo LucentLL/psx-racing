@@ -32,6 +32,37 @@ namespace PSXRacing.OnFoot
         public static void Desk(bool up) => desk = up;
         void OnDestroy() => desk = false;
 
+        // =================== Tony's line ===================
+
+        const float FirstRing = 5f, NextRing = 7f;
+        /// <summary>After the first order of a shift this many of ten are called in; the rest stand on the counter without a call.</summary>
+        const int CalledIn = 6;
+        Town.TownWorld town;
+        PizzaRun.Order heard;
+        bool willRing;
+        float ringAt;
+
+        /// <summary>At the shop, on a shift, with nothing on the seat: the next order is called in, on the phone he has on him.</summary>
+        void Update()
+        {
+            if (!PhoneLine.On || PizzaRun.Carrying || PhoneLine.Busy || !desk && screen.place != Town.TownVenue.TitleOf(Town.TownVenue.Kind.Pizzeria)) { ringAt = 0f; return; }
+            if (ringAt <= 0f) { ringAt = Time.unscaledTime + (PizzaRun.Orders.Count <= 1 ? FirstRing : NextRing); return; }
+            if (Time.unscaledTime < ringAt || Refusal() != null) return;
+            ringAt = Time.unscaledTime + 2f;
+            if (town == null) town = FindFirstObjectByType<Town.TownWorld>();
+            var up = town != null && town.TakeRefusal() == null ? town.NextOrder() : null;
+            if (up == null || up.house < 0) return;
+            if (up != heard) { heard = up; willRing = up.number == 1 || Random.Range(0, 10) < CalledIn; }
+            if (!willRing || PhoneLine.RingHere(PhoneTalk.BossId, PhoneTalk.AboutOrder, up.number.ToString(), OrderCalled) != null) return;
+            willRing = false;
+        }
+
+        void OrderCalled(PhoneCall c)
+        {
+            if (this == null || c.result == "taken" || desk) return;   // (the shop's computer shows the ticket)
+            screen.Toast("TONY HAS IT. THE TICKET IS UP AT THE COUNTER.");
+        }
+
         public string Refusal()
         {
             if (desk) return PauseMenu.IsOpen ? "Not now." : null;
