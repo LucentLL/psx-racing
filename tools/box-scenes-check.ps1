@@ -8,23 +8,30 @@
 param([string[]]$Box = @(), [string[]]$Scene = @(), [string]$Boxes = 'D:\Claude Code\sandboxes', [string]$Ref = "$env:USERPROFILE\PSXLab", [switch]$All)
 $Box = @($Box | ForEach-Object { $_ -split ',' } | Where-Object { $_ }); $Scene = @($Scene | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch {}
-$keys = 'vertexSnap', 'fogScale', 'lateralDampGrip', 'downforceWeightFractionAtVmax', 'brakeFrontShare'
+# (tireMu, wheelRadius, wheelbase, trackWidth are left out: they belong to the single car, not to the age of the scene)
+$keys = 'vertexSnap', 'fogScale',   # the picture
+    'lateralDampGrip', 'lateralDampMaxG', 'downforceWeightFractionAtVmax', 'brakeFrontShare',   # CarController: grip, brakes
+    'maxSteerHighSpeedDeg', 'steerSpeedFalloff', 'steerRateDeg',   # CarController: steering
+    'maxScrapeDecel'   # CollisionResponder: scraping along a wall or curb
+$car = @($keys[2..8])   # these stand side by side in one car's block: searched only once the first of them has turned up (100 MB scenes)
 $sub = 'Assets\PSXRacing\Scenes'; $enc = [Text.Encoding]::GetEncoding(28591); $buf = New-Object byte[] (4MB); $t0 = Get-Date
 
 # the first value of every key in a scene file; stops reading when it has them all
 function Read-SceneValues([string]$file) {
-    $v = @{}; $left = [Collections.Generic.List[string]]::new([string[]]$keys); $tail = ''
+    $v = @{}; $left = [Collections.Generic.List[string]]::new([string[]]$keys); $tail = ''; $near = $false
     $s = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite')
     try {
         while ($left.Count -gt 0 -and ($n = $s.Read($buf, 0, $buf.Length)) -gt 0) {
             $txt = $tail + $enc.GetString($buf, 0, $n)
+            if (-not $near) { $near = $txt.IndexOf("`n  $($car[0]): ", [StringComparison]::Ordinal) -ge 0 }
             foreach ($k in @($left)) {
+                if (-not $near -and $car -contains $k) { continue }
                 $i = $txt.IndexOf("`n  ${k}: ", [StringComparison]::Ordinal); if ($i -lt 0) { continue }
                 $a = $i + $k.Length + 5; $e = $txt.IndexOf("`n", $a, [StringComparison]::Ordinal)
                 if ($e -lt 0) { if ($s.Position -lt $s.Length) { continue } $e = $txt.Length }   # (cut by the block's end: the next round has it whole)
                 $v[$k] = $txt.Substring($a, $e - $a).Trim(); [void]$left.Remove($k)
             }
-            $tail = $txt.Substring([Math]::Max(0, $txt.Length - 200))
+            $tail = $txt.Substring([Math]::Max(0, $txt.Length - 16000))   # (longer than a car's block, so a field above the first one is not lost at the seam)
         }
     } finally { $s.Dispose() }
     $v
@@ -44,7 +51,7 @@ foreach ($d in $dirs) {
         $w = $want[$f.Name]; $h = Read-SceneValues $f.FullName; $seen++
         $diff = @(foreach ($k in $keys) { if ("$($h[$k])" -ne "$($w.v[$k])") { "$k $(if ($h[$k]) { $h[$k] } else { 'none' }) (game $(if ($w.v[$k]) { $w.v[$k] } else { 'none' }))" } })
         $size = if ($f.Length -ne $w.size) { ", other size ($([math]::Round($f.Length / 1KB)) KB, game $([math]::Round($w.size / 1KB)) KB)" } else { '' }
-        if ([math]::Abs($f.Length - $w.size) -gt $w.size / 5) { $diff += 'another scene by its size' }   # (sbE's LakeLure: 5 MB against 101, all five values right)
+        if ([math]::Abs($f.Length - $w.size) -gt $w.size / 5) { $diff += 'another scene by its size' }   # (sbE's LakeLure: 5 MB against 101, its values right)
         if ($diff.Count) { $bad++; "  OLD  $($f.BaseName): $($diff -join ', ')$size" }
         else { "  OK   $($f.BaseName)$size$(if ($All) { ': ' + (($keys | ForEach-Object { "$_ $($h[$_])" }) -join ', ') })" }
     }
