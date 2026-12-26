@@ -114,7 +114,7 @@ namespace PSXRacing.City
             var at = new Dictionary<int, KcHalf[]>(); Vector2 Out(CityMap.Edge e, int n) => e.a == n ? e.TangentAt(0f) : -e.TangentAt(e.length);
             foreach (int n in go)
             {
-                if (n < 0 || n >= map.nodes.Length) continue; var es = map.nodeEdges[n]; if (es == null || es.Count != 3) continue; CityMap.Edge T = null; var h = new CityMap.Edge[2]; int nh = 0; bool ok = true;
+                if (n < 0 || n >= map.nodes.Length) continue; var es = map.nodeEdges[n]; if (es == null || es.Count != 3 || AllRuled(es)) continue; CityMap.Edge T = null; var h = new CityMap.Edge[2]; int nh = 0; bool ok = true;
                 foreach (int i in es) { var e = map.edges[i]; if (e.a == e.b || e.link || e.roundabout) ok = false; else if (!e.oneway) { if (T != null) ok = false; T = e; } else if (nh < 2) h[nh++] = e; else ok = false; }
                 if (!ok || T == null || nh != 2 || (h[0].a == n) == (h[1].a == n)) continue; var c = -Out(T, n); if (Vector2.Dot(c, Out(h[0], n)) < 0.5f || Vector2.Dot(c, Out(h[1], n)) < 0.5f) continue;
                 var two = new KcHalf[2];
