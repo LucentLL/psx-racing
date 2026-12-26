@@ -93,6 +93,7 @@ namespace PSXRacing.Town
             var go = new GameObject("CityVisit");
             Here = go.AddComponent<CityVisit>();
             Here.mode = mode; Here.world = mode.world; Here.player = mode.player; Here.spot = spot;
+            Here.mouth = MouthOf(mode.world, spot);
         }
 
         // ------------------------------------------------------------------ the scene
@@ -102,6 +103,8 @@ namespace PSXRacing.Town
         /// <summary>Looked up every time: the state may have been read again from the save.</summary>
         Viewing visit => Viewings.ByKey(S, errandKey);
         CitySpot spot;
+        /// <summary>Where the street lets him in: the map leads here.</summary>
+        Vector2 mouth;
         ForecourtMode forecourt;
 
         Transform sellerSpot;
@@ -167,7 +170,7 @@ namespace PSXRacing.Town
             var h = Here;
             if (h == null || h.spot == null || (done && !h.testing)) return false;
             label = h.testing ? "BACK TO " + h.spot.Address : h.spot.Address;
-            at = h.spot.mouth;
+            at = h.mouth;
             return !ForecourtMode.OnFoot;
         }
 
@@ -198,7 +201,7 @@ namespace PSXRacing.Town
             {
                 Vector3 p = t.position + t.right * ((i & 1) == 0 ? 0.8f : -0.8f) + t.forward * (i < 2 ? 1.7f : -1.7f) + Vector3.up * 1.5f;
                 if (Physics.Raycast(p, Vector3.down, out var hit, 4f, GroundMask, QueryTriggerInteraction.Ignore) &&
-                    hit.collider.gameObject.layer == CityWorld.RoadLayer) return true;
+                    hit.collider.gameObject.layer == CityWorld.RoadLayer && Street(world, new Vector2(p.x, p.z))) return true;
             }
             return false;
         }
@@ -255,9 +258,80 @@ namespace PSXRacing.Town
             Labels();
         }
 
+        /// <summary>A street's pavement, as the map has it. (The road layer alone does not say it: the car parks are laid on it too.)</summary>
+        static bool Street(CityWorld world, Vector2 p)
+        {
+            var map = world != null ? world.Map : null;
+            if (map == null || !map.NearestRoadPoint(p, 40f, false, out int ei, out float at, out float dist)) return false;
+            var e = map.edges[ei];
+            var t = e.TangentAt(at); var off = p - e.PointAt(at);
+            return dist < e.PaveEdgeM(at, off.x * t.y - off.y * t.x > 0f ? 1 : -1) + 0.3f;
+        }
+
+        /// <summary>The way in: a car park's own entrance, the nearest one the map knows; at a house the end of its drive.</summary>
+        public static Vector2 MouthOf(CityWorld world, CitySpot spot)
+        {
+            var map = world != null ? world.Map : null;
+            if (!spot.IsLot || map == null || map.lotEntrances == null) return spot.mouth;
+            var best = spot.mouth; float near = 110f * 110f;
+            foreach (var le in map.lotEntrances)
+            {
+                if (le.edge < 0 || le.edge >= map.edges.Length) continue;
+                var e = map.edges[le.edge];
+                var p = e.PointAt(le.s); float d = (p - spot.car).sqrMagnitude;
+                if (d >= near) continue;
+                near = d;
+                var t = e.TangentAt(le.s);
+                best = p + new Vector2(-t.y, t.x) * (le.side * (e.PaveEdgeM(le.s, -le.side) + 1.5f));
+            }
+            return best;
+        }
+
+        const float StallStep = 2.74f, StallDeep = 5.49f;
+
+        /// <summary>A painted stall of the car park, the nearest free one to the point, the nose to the aisle.</summary>
+        static bool Stall(CityWorld world, CitySpot spot, float y, out Vector3 at, out Quaternion way, out string how)
+        {
+            at = default; way = Quaternion.identity; how = null;
+            var map = world.Map;
+            if (map == null || map.lots == null) return false;
+            var tries = new List<(float d, Vector2 mid, Vector2 deep)>();
+            foreach (var lot in map.lots)
+            {
+                if (lot.runFoot == null || lot.runN == null || spot.car.x < lot.box.x - 40f || spot.car.x > lot.box.z + 40f || spot.car.y < lot.box.y - 40f || spot.car.y > lot.box.w + 40f) continue;
+                for (int r = 0; r < lot.runFoot.Length; r++)
+                {
+                    var u = lot.runU != null && r < lot.runU.Length ? lot.runU[r] : lot.u;
+                    var deep = new Vector2(-u.y, u.x);
+                    for (int k = 0; k < lot.runN[r]; k++)
+                    {
+                        var mid = lot.runFoot[r] + u * ((k + 0.5f) * StallStep) + deep * (StallDeep * 0.5f);
+                        float d = (mid - spot.car).magnitude;
+                        if (d < 45f) tries.Add((d, mid, deep));
+                    }
+                }
+            }
+            tries.Sort((a, b) => a.d.CompareTo(b.d));
+            foreach (var (d, mid, deep) in tries)
+                for (int k = 0; k < 2; k++)
+                {
+                    var nose = k == 0 ? -deep : deep;
+                    // four meters of free asphalt before it: that is the aisle's side
+                    if (!Paved(world, mid + nose * 7f, y) || !Stands(world, spot, mid, Mathf.Atan2(nose.x, nose.y) * Mathf.Rad2Deg, y, true, out at, out way)) continue;
+                    if (Physics.CheckBox(at + way * new Vector3(0f, 1f, 5.6f), new Vector3(1f, 0.6f, 2.4f), way, 1 << CityWorld.SolidLayer, QueryTriggerInteraction.Ignore)) continue;
+                    how = "a stall " + d.ToString("0.0") + " m from its point";
+                    return true;
+                }
+            return false;
+        }
+
+        static bool Paved(CityWorld world, Vector2 p, float y) =>
+            Down(new Vector3(p.x, y, p.y), y, out _, out var hit) && hit.collider != null && hit.collider.gameObject.layer == CityWorld.RoadLayer && !Street(world, p);
+
         /// <summary>
-        /// The place for the car: round its point, nearest first, where all four corners and the middle are on a drive, a walk or a
-        /// lot (never the roadway, never the lawn), nearly level, with nothing standing in it. When there is none, the point itself.
+        /// The place for the car: round its point, nearest first, where all four corners and the middle are on a drive (never the
+        /// roadway, never the lawn), nearly level, with nothing standing in it; on a car park a stall. When there is none, the point
+        /// itself.
         /// </summary>
         public static bool FindPlace(CityWorld world, CitySpot spot, out Vector3 at, out Quaternion way, out string how)
         {
@@ -271,14 +345,15 @@ namespace PSXRacing.Town
             if (groundMats == null) { var kit = CityKit.Get(); groundMats = kit != null ? kit.slots : null; }
             hardOf = null;
             float y = GuessY(world, spot.car);
+            if (spot.IsLot && Stall(world, spot, y, out at, out way, out how)) return true;
             foreach (var off in tries)
                 foreach (float turn in turns)
-                    if (Stands(spot.car + off, spot.yaw + turn, y, true, out at, out way))
+                    if (Stands(world, spot, spot.car + off, spot.yaw + turn, y, true, out at, out way))
                     {
                         how = off.magnitude.ToString("0.0") + " m from its point, turned " + turn.ToString("0");
                         return true;
                     }
-            Stands(spot.car, spot.yaw, y, false, out at, out way);
+            Stands(world, spot, spot.car, spot.yaw, y, false, out at, out way);
             how = "no free place on the drive; set down on its point";
             return false;
         }
@@ -291,11 +366,19 @@ namespace PSXRacing.Town
 
         const float HalfL = 2.35f, HalfW = 0.9f;
 
-        static bool Stands(Vector2 p, float yaw, float y, bool strict, out Vector3 at, out Quaternion way)
+        static bool Stands(CityWorld world, CitySpot spot, Vector2 p, float yaw, float y, bool strict, out Vector3 at, out Quaternion way)
         {
             var flat = Quaternion.Euler(0f, yaw, 0f);
             Vector3 f = flat * Vector3.forward, r = flat * Vector3.right, mid = new Vector3(p.x, y, p.y);
             at = mid; way = flat;
+            // on a car park its asphalt, at a house the drive's concrete
+            bool Down(Vector3 q, float from, bool fit, out Vector3 on)
+            {
+                if (!CityVisit.Down(q, from, out on, out var hit)) return false;
+                if (!fit) return true;
+                bool road = hit.collider.gameObject.layer == CityWorld.RoadLayer;
+                return road ? !Street(world, new Vector2(q.x, q.z)) : !spot.IsLot && Hard(hit);
+            }
             if (!Down(mid, y, strict, out Vector3 c)) return false;
             at = c;
             if (!Down(mid + f * HalfL - r * HalfW, y, strict, out Vector3 fl) | !Down(mid + f * HalfL + r * HalfW, y, strict, out Vector3 fr) |
@@ -310,12 +393,12 @@ namespace PSXRacing.Town
             return !Physics.CheckBox(at + up * 0.95f, new Vector3(1.05f, 0.7f, 2.6f), way, GroundMask & ~(1 << CityWorld.RoadLayer) | (1 << CityWorld.SolidLayer), QueryTriggerInteraction.Ignore);
         }
 
-        static bool Down(Vector3 p, float y, bool strict, out Vector3 at)
+        static bool Down(Vector3 p, float y, out Vector3 at, out RaycastHit hit)
         {
             at = p;
-            if (!Physics.Raycast(new Vector3(p.x, y + 40f, p.z), Vector3.down, out var hit, 90f, GroundMask, QueryTriggerInteraction.Ignore)) return false;
+            if (!Physics.Raycast(new Vector3(p.x, y + 40f, p.z), Vector3.down, out hit, 90f, GroundMask, QueryTriggerInteraction.Ignore)) return false;
             at = hit.point;
-            return !strict || (hit.collider.gameObject.layer != CityWorld.RoadLayer && Hard(hit));
+            return true;
         }
 
         static Renderer hardOf;
@@ -571,8 +654,8 @@ namespace PSXRacing.Town
         void SeatForTheDrive()
         {
             var map = world.Map;
-            if (!spot.IsLot && map != null && (map.NearestRoadPoint(spot.mouth, 90f, true, out int ei, out float at, out _) ||
-                                               map.NearestRoadPoint(spot.mouth, 300f, false, out ei, out at, out _)))
+            if (!spot.IsLot && map != null && (map.NearestRoadPoint(mouth, 90f, true, out int ei, out float at, out _) ||
+                                               map.NearestRoadPoint(mouth, 300f, false, out ei, out at, out _)))
             {
                 var e = map.edges[ei];
                 var t = e.TangentAt(at);

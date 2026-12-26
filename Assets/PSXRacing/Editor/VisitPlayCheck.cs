@@ -98,7 +98,7 @@ namespace PSXRacing.EditorTools
         /// o the car's point, ? nothing; the top is north.</summary>
         static string Plan(CityWorld world, Vector2 p, float half, float step)
         {
-            CityVisit.FindPlace(world, new CitySpot { number = 1, car = p }, out _, out _, out _);   // (names the city's materials for Hard)
+            CityVisit.FindPlace(world, new CitySpot { number = 1, car = p, mouth = p }, out _, out _, out _);   // (names the city's materials for Hard)
             var hard = typeof(CityVisit).GetMethod("Hard", BindingFlags.NonPublic | BindingFlags.Static);
             float y = (float)typeof(CityVisit).GetMethod("GuessY", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { world, p });
             var sb = new System.Text.StringBuilder(); var names = new Dictionary<string, int>();
@@ -214,7 +214,8 @@ namespace PSXRacing.EditorTools
                     var old = Of(here, "sellerSpot") as Transform;
                     if (old != null) Destroy(old.gameObject);
                     Put(here, "sellerSpot", null); Put(here, "spot", sp);
-                    bool lane = Lane(world, sp.mouth, sp.car, 16f, out var lp, out var lw);
+                    var way0 = CityVisit.MouthOf(world, sp); Put(here, "mouth", way0);
+                    bool lane = Lane(world, way0, sp.car, 16f, out var lp, out var lw);
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     world.EnsureRing(new Vector3(sp.car.x, 0f, sp.car.y), 1); Physics.SyncTransforms();
                     sw.Restart();
@@ -223,8 +224,8 @@ namespace PSXRacing.EditorTools
                     yield return Put(car, lane ? lp : at + Vector3.up, lane ? lw : wayTo, 3f);
                     yield return new WaitForSeconds(1f);
                     var st = Of(here, "sellerSpot") as Transform;
-                    Check(ok && st != null, i + "  " + sp.Address + ": it stands on the drive or the lot", how + ", " + ms.ToString("0.0") + " ms, tilt " + Vector3.Angle(wayTo * Vector3.up, Vector3.up).ToString("0.0"));
-                    PhoneFootPlayCheck.log.Append(Plan(world, sp.car, sp.IsLot ? 40f : 12f, sp.IsLot ? 1.6f : 0.6f));
+                    Check(ok && st != null, i + "  " + sp.Address + ": it stands on the drive or the lot", how + ", " + ms.ToString("0.0") + " ms, " + Vector2.Distance(way0, Flat(at)).ToString("0") + " m from the way in, tilt " + Vector3.Angle(wayTo * Vector3.up, Vector3.up).ToString("0.0"));
+                    if (sp.IsLot || !ok) PhoneFootPlayCheck.log.Append(Plan(world, sp.car, sp.IsLot ? 40f : 12f, sp.IsLot ? 1.6f : 0.6f));
                     if (st == null) continue;
                     Vector3 c = st.position + Vector3.up * 0.7f;
                     From("spot" + i + "_" + (slot >= 4 ? "evening" : "day") + "_street", car.transform.position + Vector3.up * 1.5f - car.transform.forward * 5.5f, c);
@@ -234,11 +235,12 @@ namespace PSXRacing.EditorTools
             {
                 var old = Of(here, "sellerSpot") as Transform;
                 if (old != null) Destroy(old.gameObject);
-                Put(here, "sellerSpot", null); Put(here, "spot", spot);
+                Put(here, "sellerSpot", null); Put(here, "spot", spot); Put(here, "mouth", CityVisit.MouthOf(world, spot));
             }
 
             // ---- he drives up ----
-            Check(Lane(world, spot.mouth, spot.car, 26f, out var start, out var facing), "the street before the house");
+            var mouthAt = CityVisit.MouthOf(world, spot);
+            Check(Lane(world, mouthAt, spot.car, 26f, out var start, out var facing), "the street before the house");
             yield return Put(car, start, facing, 2.5f);
             var seller = Of(here, "sellerSpot") as Transform;
             Check(seller != null, "the car stands there before he does");
@@ -247,7 +249,7 @@ namespace PSXRacing.EditorTools
             yield return Shot(tag + "4_arrival", PW, PH, Glass());
             // in front of its nose, off the street
             Vector3 stop = seller.position + seller.forward * 5.4f;
-            Vector3 mouth = new Vector3(spot.mouth.x, stop.y, spot.mouth.y);
+            Vector3 mouth = new Vector3(mouthAt.x, stop.y, mouthAt.y);
             var path = spot.IsLot ? null : new List<Vector3> { mouth + (mouth - stop).normalized * 0.5f, stop };
             bool drove = false; float missed = 0f;
             if (path != null) yield return DriveTo(car, path, 25f, (ok, m) => { drove = ok; missed = m; });
