@@ -16,7 +16,18 @@ namespace PSXRacing.City
         public static bool BarrierEndsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BARENDS") != "0";
         public static int BarrierEndsClosed;
         /// <summary>The middle of each open end, world plan (all on East Independence Expressway).</summary>
-        static readonly Vector2[] barEndAt = { new Vector2(5493.5f, 22.5f), new Vector2(2434.3f, 2051.2f), new Vector2(4012.9f, 1773.9f), new Vector2(4611.8f, 1204.7f) };
+        static readonly Vector2[] barEndAt = { new Vector2(5493.5f, 22.5f), new Vector2(2434.3f, 2051.2f), new Vector2(4012.9f, 1773.9f), new Vector2(4611.8f, 1204.7f), new Vector2(-696.3f, 3903.7f),
+            new Vector2(4758.2f, 1034.3f), new Vector2(5638.9f, -199.9f), new Vector2(-13875.9f, 7234.1f), new Vector2(-13847.3f, 7221.0f), new Vector2(-4110.4f, 4462.6f), new Vector2(-2959.0f, 6319.7f), new Vector2(-2957.1f, 6316.6f), new Vector2(-875.3f, 4001.4f),
+            new Vector2(7935.8f, -3377.1f), new Vector2(8198.3f, -3740f), new Vector2(8440.1f, -4083.3f), new Vector2(14132.3f, -11007.3f), new Vector2(14221.3f, -11108.8f), new Vector2(16849.4f, -13803.4f), new Vector2(14120.5f, 2911.1f), new Vector2(-5024.4f, 8244.9f),
+            new Vector2(6566.2f, -1449.4f), new Vector2(6828.1f, -1937.8f), new Vector2(6850.5f, -1984.8f), new Vector2(6977.9f, -2233.8f), new Vector2(7002.3f, -2275f), new Vector2(7563.7f, -2942.8f), new Vector2(7670.9f, -3064f), new Vector2(7882.2f, -3306.6f),
+            new Vector2(7906.4f, -3330f), new Vector2(8154.4f, -3679.1f), new Vector2(8187.2f, -3724.7f), new Vector2(8251.2f, -3813.3f), new Vector2(8433.3f, -4064.1f), new Vector2(8712.2f, -4454.1f), new Vector2(8837.3f, -4629.4f), new Vector2(9053.6f, -4929.4f),
+            new Vector2(9122.3f, -5024.8f), new Vector2(9374.8f, -5377.7f), new Vector2(10870f, -7263f), new Vector2(10914.1f, -7316.6f), new Vector2(11129.4f, -7564.3f), new Vector2(11165.5f, -7605.8f), new Vector2(11663.6f, -8176.9f), new Vector2(11684.5f, -8200.9f),
+            new Vector2(11801.9f, -8335.5f), new Vector2(11844.9f, -8384.9f), new Vector2(-1765.4f, 2350f), new Vector2(-13449.9f, -17472.3f), new Vector2(-6270.1f, -558.5f), new Vector2(-6262.1f, -589f), new Vector2(-4457.3f, 27147.8f), new Vector2(-2742.1f, 13801.8f),
+            new Vector2(-2699.8f, 18170.4f), new Vector2(-2651.8f, 9685.1f), new Vector2(-19515.9f, 8035.7f), new Vector2(-3407.2f, 9613f), new Vector2(-2589.9f, 9803.6f), new Vector2(-2533.9f, 9815.9f), new Vector2(6691.7f, 16422.7f), new Vector2(6710.5f, 16490.2f),
+            new Vector2(14208.1f, 27598.8f), new Vector2(12630f, -9278.6f), new Vector2(14058.1f, -10915.4f), new Vector2(14848.8f, -11831.3f), new Vector2(14864.8f, -11841f), new Vector2(14960.1f, -11954.6f), new Vector2(15094.6f, -12110.1f), new Vector2(15225.9f, -12260.9f),
+            new Vector2(15271.4f, -12312.6f), new Vector2(15625.7f, -12706.4f), new Vector2(15654.8f, -12734.7f), new Vector2(15897.3f, -12952.5f), new Vector2(16143.7f, -13176.8f), new Vector2(16158.5f, -13186.5f), new Vector2(16340.9f, -13349.9f), new Vector2(16378.6f, -13383f),
+            new Vector2(16406.1f, -13411.3f), new Vector2(16565.1f, -13549.2f), new Vector2(16683f, -13653.8f), new Vector2(16731.3f, -13697.7f), new Vector2(17210.5f, -14126.1f), new Vector2(17581.6f, -14458.2f), new Vector2(17779.5f, -14633.9f), new Vector2(17862.9f, -14710.3f),
+            new Vector2(19307.2f, -15999.7f), new Vector2(-2781.2f, 18209.5f), new Vector2(-17151.5f, 6738.1f) };
         const float BeNearM = 0.8f, BeSameM = 0.02f, BeOnM = 0.6f;
 
         /// <summary>One upright edge of the barrier: its place, foot and top, and the way its walls run from it.</summary>

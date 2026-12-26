@@ -35,6 +35,7 @@ namespace PSXRacing.City
             (-1796.0f, 5916.0f, NpPave, 0f, null, null),      // North Graham Street at NC Music Factory Boulevard
             (-3424.0f, 25215.0f, NpPave, 2.5f, null, null),   // Statesville Road
             (13608.0f, 25666.0f, NpPave, 0f, null, null),     // George W Liles Parkway
+            (-2060.4f, 2520.4f, NpPave, 9f, null, null),      // Kenilworth Avenue: a ragged strip in the center lane (the photo has paint there)
         };
         /// <summary>What the list says about the land these cells make (0: nothing).</summary>
         static byte NpFor(List<int> cells, int N, Vector2 lo)

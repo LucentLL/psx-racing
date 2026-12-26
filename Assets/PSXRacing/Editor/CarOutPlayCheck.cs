@@ -453,9 +453,9 @@ namespace PSXRacing.EditorTools
             var T = new List<Row>();
             float[] sp = { 30f, 40f, 60f, 115f };
             var free = new PhysicsMaterial("Free") { dynamicFriction = 0f, staticFriction = 0f, frictionCombine = PhysicsMaterialCombine.Minimum };
-            void Loose(Vector3 at, float ahead, float mps, float kg)
+            void Loose(Vector3 at, float ahead, float mps, float kg, float aside = 0f, float yaw = 0f)
             {
-                var go = Prop("LooseCar", at + new Vector3(0f, 0.1f, ahead), Quaternion.identity);
+                var go = Prop("LooseCar", at + new Vector3(aside, 0.1f, ahead), Quaternion.Euler(0f, yaw, 0f));
                 var b = go.AddComponent<BoxCollider>(); b.size = new Vector3(1.75f, 1.3f, 4.4f); if (mps > 0f) b.sharedMaterial = free;      // (a bare box rubbed off half its speed before they met)
                 var r = go.AddComponent<Rigidbody>(); r.mass = kg; r.collisionDetectionMode = CarController.TrafficSweep; r.interpolation = RigidbodyInterpolation.None; r.linearVelocity = new Vector3(0f, 0f, -mps);      // (looked for as the game's traffic is: without it 115 mph went into it unseen and the car flew 40 ft)
             }
@@ -464,6 +464,14 @@ namespace PSXRacing.EditorTools
             foreach (float m in sp) yield return One("tree at the corner of the nose", m, 0f, at => { var c = Prop("Trunks", at + new Vector3(half.x * 0.85f, 2f, half.z + 3f), Quaternion.identity).AddComponent<CapsuleCollider>(); c.radius = 0.3f; c.height = 6f; }, T);
             foreach (float m in sp) yield return One("square, parked car (1400 kg, loose)", m, 0f, at => Loose(at, half.z + 5.2f, 0f, 1400f), T);
             foreach (float m in new[] { 20f, 30f, 40f, 60f }) yield return One("head-on, another car, both at this speed", m, 0f, at => Loose(at, half.z + 8f + m * Mph * (0.5f + RunUp), m * Mph, rb.mass), T);
+            // clipped, not met square: a car that stands there, by the corner of the nose or at an angle (12-26: where the two rules part in the game)
+            foreach (float m in new[] { 45f, 60f, 80f })
+            {
+                foreach (float off in new[] { 0.9f, 1.3f, 1.6f })
+                    yield return One("clipping a parked car, " + off.ToString("0.0") + " m aside", m, 0f, at => Loose(at, half.z + 5.2f, 0f, 1400f, off, 0f), T);
+                foreach (float yaw in new[] { 30f, 45f })
+                    yield return One("a parked car standing at " + yaw.ToString("0") + " deg, 1.0 m aside", m, 0f, at => Loose(at, half.z + 5.2f, 0f, 1400f, 1f, yaw), T);
+            }
             foreach (float m in new[] { 60f, 115f })
                 foreach (string kind in new[] { "smooth rail", "rail with posts", "rock" })
                     foreach (float deg in new[] { 10f, 16f, 20f, 30f })
