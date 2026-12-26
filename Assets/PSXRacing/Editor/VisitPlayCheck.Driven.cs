@@ -358,6 +358,7 @@ namespace PSXRacing.EditorTools
                     push = car.speedKmh < 1f ? Mathf.Min(0.8f, push + Time.deltaTime * 0.1f) : 0.3f;
                     yield return null;
                 }
+                PhoneFootPlayCheck.log.AppendLine("  note up the drive: " + (ForecourtMode.OfferGetOut ? "told that he may get out" : Time.time >= until ? "not told in 12 s" : "close enough") + " at " + Vector3.Distance(car.transform.position, seller.position).ToString("0.00") + " m, gear " + car.currentGear + ", " + car.speedKmh.ToString("0.0") + " km/h, pedal " + push.ToString("0.00"));
                 // (off the brake as it stands: held on, the box takes reverse)
                 until = Time.time + 2f;
                 while (car.speedKmh > 0.8f && Time.time < until) { InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.7f }); yield return null; }
@@ -383,7 +384,7 @@ namespace PSXRacing.EditorTools
                 Check(laneEnd == "there", "through the entrance and the aisles by the pad", "at most " + laneOff.ToString("0.0") + " m off the way; " + laneEnd);
             }
             Check(resp == null || resp.DamageScore <= score, "and touched nothing there", resp != null ? (resp.DamageScore - score).ToString("0.0") : "");
-            Check(ForecourtMode.OfferGetOut, "parked off the street: he may get out", ForecourtMode.Prompt);
+            Check(ForecourtMode.OfferGetOut, "parked off the street: he may get out", ForecourtMode.Prompt + ", " + Vector3.Distance(car.transform.position, seller.position).ToString("0.00") + " m from the seller's car");
             if (!ForecourtMode.OfferGetOut) { Done(); yield break; }
             // ---- the whole visit without buying, by each device; then once more, and he buys ----
             foreach (var with in new[] { "keys", "finger", "pad" })

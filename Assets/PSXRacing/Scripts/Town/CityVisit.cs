@@ -182,24 +182,28 @@ namespace PSXRacing.Town
         ForecourtMode.OutOffer Offer(CarController car)
         {
             var no = new ForecourtMode.OutOffer();
+            bool was = offStreet; offStreet = false;
             if (busy || page != null || sellerSpot == null) return no;
             float d = Away;
             if (testing)
                 return d < KeysM ? new ForecourtMode.OutOffer { offered = true, line = "GIVE THE KEYS BACK", instead = () => EndDrive(null) } : no;
             if (d > NearM) return no;
             // his car is in nobody's way while he walks: the traffic would wait behind it
-            if (InTheRoad())
+            if (InTheRoad(was ? 1.3f : 1.7f))
                 return new ForecourtMode.OutOffer { line = spot.IsLot ? "NOT IN THE STREET: PULL ONTO THE LOT" : "NOT IN THE STREET: PULL ONTO THE DRIVE" };
+            offStreet = true;
             return new ForecourtMode.OutOffer { offered = true, line = "GET OUT AND WALK" };
         }
+        /// <summary>He has been told that he may get out: a hand's breadth back on the slope does not take it from him again.</summary>
+        bool offStreet;
 
         /// <summary>Is his car on the roadway? (Half a meter of its tail over the curb line is not.)</summary>
-        bool InTheRoad()
+        bool InTheRoad(float half)
         {
             var t = player.transform;
             for (int i = 0; i < 4; i++)
             {
-                Vector3 p = t.position + t.right * ((i & 1) == 0 ? 0.8f : -0.8f) + t.forward * (i < 2 ? 1.7f : -1.7f) + Vector3.up * 1.5f;
+                Vector3 p = t.position + t.right * ((i & 1) == 0 ? 0.8f : -0.8f) + t.forward * (i < 2 ? half : -half) + Vector3.up * 1.5f;
                 if (Physics.Raycast(p, Vector3.down, out var hit, 4f, GroundMask, QueryTriggerInteraction.Ignore) &&
                     hit.collider.gameObject.layer == CityWorld.RoadLayer && Street(world, new Vector2(p.x, p.z))) return true;
             }
