@@ -313,6 +313,7 @@ namespace PSXRacing.EditorTools
                 van = go.AddComponent<Rigidbody>(); van.mass = DamageModel.TrafficKg; van.isKinematic = true; vanV = 6f;
             }, 5f);
             foreach (bool heard in new[] { false, true }) yield return OneRailRun(heard);
+            yield return KickRun();
             yield return PushedRun();
             yield return AgainRun();
             foreach (float mph in new[] { 30f, 40f, 50f }) yield return RockRun(mph);
@@ -500,6 +501,31 @@ namespace PSXRacing.EditorTools
             if (heard) Check(front && inc.Count <= 3, "along a rail at 30 mph and into its corner, one mesh: the blow is in the book", got);
             else Note("as it was: along a rail at 30 mph and into its corner, one mesh: " + got);
             Destroy(rail);
+        }
+
+        /// <summary>The floor lies on an edge, and the edge throws the car up in one step (what the physics does on some curbs): nobody drove
+        /// into anything, nothing may come into the book.</summary>
+        IEnumerator KickRun()
+        {
+            AsNew();
+            var at = NextStart();
+            var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
+            if (bodyBox == null) { Check(false, "kick: the car has no box"); yield break; }
+            car.TeleportTo(at, Quaternion.identity);
+            yield return Fixed(0.7f);
+            float belly = bodyBox.transform.TransformPoint(bodyBox.center - Vector3.up * bodyBox.size.y * 0.5f).y;
+            var edge = Box("Edge", new Vector3(rb.position.x, belly - 0.245f, rb.position.z), new Vector3(1.2f, 0.5f, 0.5f), Quaternion.identity);
+            edge.layer = TreeTrunks.SolidLayer;
+            yield return Fixed(0.6f);
+            var L = Fresh();
+            yield return Fixed(0.1f);
+            edge.transform.position += Vector3.up * 0.35f; Physics.SyncTransforms();
+            float up = 0f;
+            for (float t = 0f; t < 1.0f; t += Time.fixedDeltaTime) { yield return new WaitForFixedUpdate(); up = Mathf.Max(up, rb.linearVelocity.y); }
+            var inc = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit && i.outcome.Any).ToList() : null;
+            // (what he falls on afterwards is a fall: only what came while he still rose counts here)
+            Check(L != null && inc.Count == 0 && up > 4f, "the floor on an edge, thrown up by the physics: nothing in the book", "up at " + up.ToString("0.0") + " m/s; " + (L == null ? "no ledger" : string.Join(" | ", L.incidents.Select(Show))));
+            Destroy(edge);
         }
 
         /// <summary>Along the rail, and a rival comes in from the left.</summary>
