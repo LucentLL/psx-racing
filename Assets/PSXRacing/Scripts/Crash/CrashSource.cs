@@ -179,6 +179,9 @@ namespace PSXRacing
             "rally_coupe_98", "rally_sedan_99", "liftback_95", "flatsix_coupe", "flatsix_coupe_87",
             "fixed_roof_99", "pony_fastback_69", "gt_hardtop_73",
             "lux_coupe_97", "pony_coupe_67", "coupe_99", "longnose_71", "hatch_76",
+            // (12-26, for PC145: seen in the engine at 30 and 45 mph, square and on the corner)
+            "coupe_97", "roadster_99", "gt_liftback_88", "coupe_03", "rotary_coupe_87", "gt_coupe_92", "hatch_83_popup",
+            "midship_coupe", "pony_coupe_96", "roadster_na_popup",
             "test5a_popup", "test5b_nose",      // (the converter's own test bodies, in no catalog)
         };
         static readonly bool allFit = Environment.GetEnvironmentVariable("PSX_CRASH_FITS") == "all";
@@ -1908,7 +1911,7 @@ namespace PSXRacing
             },
             ["midship_coupe"] = new HoodLine
             {
-                floor = 0.52f, foldY = 0.5f, foldK = 0.006f,
+                floor = 0.52f, foldY = 0.459f, foldK = 0f,      // (its foot falls into the mouth: over the mouth's edge it was a comb)
                 side = new[] { new Vector2(0.78f, 0.74f), new Vector2(0.86f, 0.75f), new Vector2(0.95f, 0.756f), new Vector2(1.35f, 0.756f), new Vector2(1.53f, 0.746f) },
                 front = new[] { new Vector2(0f, 1.92f), new Vector2(0.2f, 1.912f), new Vector2(0.3f, 1.9f), new Vector2(0.47f, 1.898f), new Vector2(0.482f, 1.537f), new Vector2(0.746f, 1.53f) },
             },
@@ -2594,22 +2597,69 @@ namespace PSXRacing
         /// <param name="whole">The closed body, when <paramref name="s"/> is only a piece of it: a blow starts at the car's
         /// skin, not at the panel's, so both sides of a cut bend alike.</param>
         // How far each shading group of the bumper and the nose turned (axis x the tangent of half the angle), and out of how many.
+        readonly List<int> along = new List<int>(); Vector3[] evenA = System.Array.Empty<Vector3>(), evenB = System.Array.Empty<Vector3>();
         Vector3[] turn = System.Array.Empty<Vector3>(), turnTo = System.Array.Empty<Vector3>(); int[] turnN = System.Array.Empty<int>(); bool[] dish = System.Array.Empty<bool>();
 
         /// <summary>
         /// PLASTIC BENDS ROUND. Where a bumper's top is squeezed to a quarter of its length the skin turns within one triangle, and
         /// what each corner made of its own few triangles was a row of teeth in the light, like the edge of a pie (12-25). There a
         /// corner shares how far it turned with its neighbors, twice over. Not the bonnet, and nothing along a fold: steel, hard lines.
+        /// (But its front strip, pressed to a third of its length between the edge and the first line: there the Mustang had dark
+        /// patches, 12-26.)
         /// </summary>
+        /// <summary>A NOSE PUSHED FLAT HAS ONE FACE (12-26, the mid-engined coupe at 25 mph: dark teeth over the grille). Its places turned by
+        /// very different amounts - the top edge by 40 degrees, the middle by 10 - and all stand upright now, where a mirror tips from
+        /// sky to road within a few degrees. Averaging how far they TURNED mixed the two. Averaged is how they STAND, only among faces that
+        /// nearly agree, so the rim of the grille and the lamps' edges stay sharp.</summary>
+        void Flat(CrashSource s, bool folds)
+        {
+            if (!FlatOn) return;
+            var T = s.tris; var W = s.weld; var S = s.smooth;
+            if (stand.Length != n1.Length) { stand = new Vector3[n1.Length]; standTo = new Vector3[n1.Length]; far = new Vector2[n1.Length]; flat = new bool[n1.Length]; kSum = new float[n1.Length]; }
+            Array.Clear(flat, 0, flat.Length);
+            bool any = false;
+            for (int i = 0; i < W.Length; i++)
+            {
+                int w = W[i], g = S[i];
+                if (flat[g] || !moved[w] || s.part[w] != 2 && s.part[w] != 4 || line[w] < -1.5f || folds && !float.IsNaN(foldAt[w]) || n1[g].sqrMagnitude < 1e-24f) continue;
+                flat[g] = any = true;
+            }
+            if (!any) return;
+            // (far: how much of it a place takes, by how far it turned, 8 to 25 degrees; averaged with its neighbours as well: no step between them)
+            for (int g = 0; g < n1.Length; g++) { stand[g] = n1[g].normalized; far[g] = new Vector2(flat[g] ? Mathf.Clamp01((1f - Vector3.Dot(s.n0[g], stand[g]) - 0.010f) / 0.08f) : 0f, 0f); }
+            for (int pass = 0; pass < 4; pass++)
+            {
+                for (int g = 0; g < n1.Length; g++) if (flat[g]) standTo[g] = stand[g] * 0.5f;
+                for (int i = 0; i + 2 < T.Length; i += 3)
+                {
+                    int a = S[T[i]], b = S[T[i + 1]], c = S[T[i + 2]];
+                    if (!flat[a] && !flat[b] && !flat[c]) continue;
+                    Vector3 na = stand[a], nb = stand[b], nc = stand[c];
+                    float ab = Mathf.Max(0f, Vector3.Dot(na, nb) - 0.93f), bc = Mathf.Max(0f, Vector3.Dot(nb, nc) - 0.93f), ca = Mathf.Max(0f, Vector3.Dot(nc, na) - 0.93f);
+                    if (flat[a]) standTo[a] += (nb * ab + nc * ca) * 14f;
+                    if (flat[b]) standTo[b] += (na * ab + nc * bc) * 14f;
+                    if (flat[c]) standTo[c] += (na * ca + nb * bc) * 14f;
+                    float ka = far[a].x, kb = far[b].x, kc = far[c].x; kSum[a] += kb + kc; kSum[b] += kc + ka; kSum[c] += ka + kb; far[a].y += 2f; far[b].y += 2f; far[c].y += 2f;
+                }
+                for (int g = 0; g < n1.Length; g++) if (flat[g]) { stand[g] = standTo[g].normalized; if (far[g].y > 0f) far[g].x = 0.4f * far[g].x + 0.6f * kSum[g] / far[g].y; }
+                for (int g = 0; g < n1.Length; g++) { kSum[g] = 0f; far[g].y = 0f; }
+            }
+        }
+        /// <summary>PSX_CRASH_FLAT=0: as it was.</summary>
+        public static bool FlatOn = System.Environment.GetEnvironmentVariable("PSX_CRASH_FLAT") != "0";
+        Vector3[] stand = System.Array.Empty<Vector3>(), standTo = System.Array.Empty<Vector3>(); Vector2[] far = System.Array.Empty<Vector2>(); float[] kSum = System.Array.Empty<float>(); bool[] flat = System.Array.Empty<bool>();
+
         void Even(CrashSource s, bool folds)
         {
             var T = s.tris; var W = s.weld; var S = s.smooth;
+            Flat(s, folds);
             if (turn.Length != n1.Length) { turn = new Vector3[n1.Length]; turnTo = new Vector3[n1.Length]; turnN = new int[n1.Length]; dish = new bool[n1.Length]; }
             Array.Clear(turnN, 0, turnN.Length); Array.Clear(dish, 0, dish.Length);
             // (and a tail that was struck: its panels stand upright and hold the horizon, a dent of half a degree drew it in rags)
+            float strip = 0f; if (fields != null) foreach (var f in fields) strip = Mathf.Max(strip, f.Strip);
             bool back = false; if (s.trunkCut && fields != null) foreach (var f in fields) back |= f.cutLid;
             // (and the shallow dish in a door or a wing, line -2: upright as well, and a dark door showed the horizon in steps, 12-25)
-            bool Round(int w) => (line[w] < -1.5f || s.part[w] == 2 || s.part[w] == 4 || back && s.wpos[w].z > s.trunkLine.bay + 0.20f) && (!folds || float.IsNaN(foldAt[w]));
+            bool Round(int w) => (line[w] < -1.5f || (s.part[w] == 2 || s.part[w] == 4) || (s.part[w] & 1) != 0 && sAt[w] < strip || back && s.wpos[w].z > s.trunkLine.bay + 0.20f) && (!folds || float.IsNaN(foldAt[w]));
             bool any = false, side = false;
             for (int i = 0; i < W.Length; i++)
             {
@@ -2619,7 +2669,7 @@ namespace PSXRacing
                 float cs = Vector3.Dot(s.n0[g], n1[g]) / l;
                 if (cs < -0.5f) continue;
                 turn[g] = Vector3.Cross(s.n0[g], n1[g]) / (l * (1f + cs)); turnN[g] = 1; any = true;
-                if (line[W[i]] < -1.5f) dish[g] = side = true;
+                if (line[W[i]] < -1.5f || (s.part[W[i]] & 1) != 0 && sAt[W[i]] < strip) dish[g] = side = true;
             }
             for (int pass = 0; pass < (back || side ? 5 : 2) && any; pass++)
             {
@@ -2659,7 +2709,7 @@ namespace PSXRacing
                     if (q.c.z * F[k].D.z < 0f)
                     {
                         float most = BoxIn * (Vector3.Dot(q.c - F[k].P, F[k].D) - 1.06f * q.r + 0.03f);
-                        if (most > 0.2f && F[k].d > most) { var less = dents[k]; less.depth *= most / F[k].d; F[k] = DentField.Of(less); }
+                        if (most > 0.2f && F[k].d > most) { var less = dents[k]; float more = F[k].d / most; less.depth /= more; F[k] = DentField.Of(less); F[k].more = more; }
                         break;
                     }
             }
@@ -2882,7 +2932,20 @@ namespace PSXRacing
                         if (float.IsNaN(at)) continue;
                         if (mid < at) sideA[S[v]] += f; else sideB[S[v]] += f;
                     }
+                    if (foldAt[wa] == foldAt[wb]) { along.Add(S[T[i]]); along.Add(S[T[i + 1]]); }
+                    if (foldAt[wb] == foldAt[wd]) { along.Add(S[T[i + 1]]); along.Add(S[T[i + 2]]); }
+                    if (foldAt[wd] == foldAt[wa]) { along.Add(S[T[i + 2]]); along.Add(S[T[i]]); }
                 }
+                // (each side of a line has one light from end to end: what every corner made of its own few triangles was a comb of
+                // teeth over the mid-engined coupe's grille and patches on the Mustang's lid, 12-26)
+                if (evenA.Length != sideA.Length) { evenA = new Vector3[sideA.Length]; evenB = new Vector3[sideB.Length]; }
+                for (int pass = 0; pass < 3; pass++)
+                {
+                    foreach (int g in along) evenA[g] = evenB[g] = Vector3.zero;
+                    for (int i = 0; i < along.Count; i += 2) { int a = along[i], b = along[i + 1]; evenA[a] += sideA[b]; evenA[b] += sideA[a]; evenB[a] += sideB[b]; evenB[b] += sideB[a]; }
+                    foreach (int g in along) { sideA[g] += evenA[g]; sideB[g] += evenB[g]; evenA[g] = evenB[g] = Vector3.zero; }
+                }
+                along.Clear();
             }
             Even(s, sides);
             var V = verts;
@@ -2930,6 +2993,8 @@ namespace PSXRacing
                         t3 = (t3 * cs + Vector3.Cross(ax, t3) + ax * (Vector3.Dot(ax, t3) * k)).normalized;
                         t = new Vector4(t3.x, t3.y, t3.z, t.w);
                     }
+                    // (the round the model's normals had over its few triangles went with the curve itself: a face that turned far is lit as it stands)
+                    if (FlatOn && !two && S[i] < flat.Length && flat[S[i]]) n = Vector3.Lerp(n, stand[S[i]], far[S[i]].x).normalized;
                 }
                 V[i].n = n; V[i].t = t; V[i].crease = gone[s.wcomp[w]] || s.cornerAt[w] >= 0 && gone[s.cornerAt[w]] ? 2.15f : torn[s.wcomp[w]] > 0.05f ? 3f + 0.95f * torn[s.wcomp[w]] : s.dark[i] == 0 ? crease : s.dark[i] == 1 ? 2.2f : 2f + (s.dark[i] - 2) * 0.01f;      // (from 2 on: no paint, no sky; how much light gets there)
             }

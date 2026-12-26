@@ -37,8 +37,9 @@ namespace PSXRacing
         /// <summary>A fender's bolts: how far its worse end goes before they tear (the same walls: 0.13, 0.25, 0.31, 0.35, 0.40 at
         /// its front end), and how much less it takes when it was hit hard before.</summary>
         public static float FenderOut = 0.375f, Again = 0.70f, HardOnce = 0.17f;
-        /// <summary>A lid's latch gives; its hinges go.</summary>
-        public static float LidPops = 0.06f, LidOff = 0.20f;
+        /// <summary>A lid's latch gives; its hinges go. The hood's holds up to 25 mph into a wall (coordinator, 12-26: "a fender
+        /// bender must not open the hood"): the nose with the latch in it goes back in one piece, only from there it is torn out.</summary>
+        public static float LidPops = 0.06f, LidOff = 0.20f, HoodPops = 0.33f, HoodStands = 0.44f;
         /// <summary>A door's latch gives; its hinges go.</summary>
         public static float DoorPops = 0.11f, DoorOff = 0.20f;
 
@@ -159,9 +160,9 @@ namespace PSXRacing
                     for (int s = -1; s <= 1; s++) hinge = Mathf.Max(hinge, Moved(f, toBox, line + ax * (half * s)));
                     bool door = IsDoorBit(bit);
                     if (hinge > (door ? DoorOff : LidOff)) fate.off |= bit;
-                    else if (Mathf.Max(latch, hinge) > (door ? DoorPops : LidPops)) fate.hang |= bit;
+                    else if (Mathf.Max(latch, hinge) > (door ? DoorPops : bit == Hood ? HoodPops : LidPops)) fate.hang |= bit;
                     // (a light one leaves the hood's edge a finger up, a hard one leaves it standing)
-                    if (bit == Hood) { fate.lid = Mathf.Lerp(LidLeast, LidMost, Mathf.InverseLerp(0.20f, 0.36f, latch)); Told?.Add($"Hood: its latch moved {latch:0.000}, its hinges {hinge:0.000} m"); }
+                    if (bit == Hood) { fate.lid = Mathf.Lerp(LidLeast, LidMost, Mathf.InverseLerp(HoodPops, HoodStands, latch)); Told?.Add($"Hood: its latch moved {latch:0.000}, its hinges {hinge:0.000} m"); }
                 }
             }
         }

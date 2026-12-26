@@ -170,6 +170,7 @@ namespace PSXRacing.EditorTools
             if (On("fail")) yield return FailRun();
             if (On("swipe")) { yield return SwipeRun(80f); yield return SwipeRun(160f); }
             if (want.Contains("scrape")) yield return ScrapeRuns();      // (asked for by name only: it empties the career car's list)
+            if (want.Contains("kick")) yield return KickRun();           // (a part of "scrape"; alone: under a minute)
             if (want.Contains("fast")) yield return FastRuns();          // (by name only: a table, the row off and on in one run)
             if (On("roll")) yield return RollRun();
             if (On("drop")) yield return DropRun();
@@ -506,8 +507,9 @@ namespace PSXRacing.EditorTools
             Destroy(rail);
         }
 
-        /// <summary>The floor lies on an edge, and the edge throws the car up in one step (what the physics does on some curbs): nobody drove
-        /// into anything, nothing may come into the book.</summary>
+        /// <summary>The floor lies on an edge, and in one step a push goes through it that nobody drove into (on some curbs the physics makes
+        /// one): the car's own speed toward the thing is nothing, so nothing may come into the book. (Lifting the edge into the car gives no
+        /// such push: the engine moves the car out without speed.)</summary>
         IEnumerator KickRun()
         {
             AsNew();
@@ -519,15 +521,17 @@ namespace PSXRacing.EditorTools
             float belly = bodyBox.transform.TransformPoint(bodyBox.center - Vector3.up * bodyBox.size.y * 0.5f).y;
             var edge = Box("Edge", new Vector3(rb.position.x, belly - 0.245f, rb.position.z), new Vector3(1.2f, 0.5f, 0.5f), Quaternion.identity);
             edge.layer = TreeTrunks.SolidLayer;
+            var felt = edge.AddComponent<PushFelt>();
             yield return Fixed(0.6f);
             var L = Fresh();
             yield return Fixed(0.1f);
-            edge.transform.position += Vector3.up * 0.35f; Physics.SyncTransforms();
-            float up = 0f;
-            for (float t = 0f; t < 1.0f; t += Time.fixedDeltaTime) { yield return new WaitForFixedUpdate(); up = Mathf.Max(up, rb.linearVelocity.y); }
-            var inc = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit && i.outcome.Any).ToList() : null;
-            // (what he falls on afterwards is a fall: only what came while he still rose counts here)
-            Check(L != null && inc.Count == 0 && up > 4f, "the floor on an edge, thrown up by the physics: nothing in the book", "up at " + up.ToString("0.0") + " m/s; " + (L == null ? "no ledger" : string.Join(" | ", L.incidents.Select(Show))));
+            felt.most = 0f;
+            float v = Mathf.Abs(rb.linearVelocity.y);
+            rb.AddForce(Vector3.down * (rb.mass * 9f), ForceMode.Impulse);     // (goes in after the car's speed of this step was read, as the physics' own pushes do)
+            yield return Fixed(1.0f);
+            var inc = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit).ToList() : null;
+            Check(L != null && inc.Count == 0 && felt.most > 6f && v < 0.5f, "the floor on an edge and a push nobody drove into: nothing in the book",
+                  "a push of " + felt.most.ToString("0.0") + " m/s on a car that moved " + v.ToString("0.0") + "; " + (L == null ? "no ledger" : string.Join(" | ", L.incidents.Select(Show))));
             Destroy(edge);
         }
 
@@ -973,7 +977,10 @@ namespace PSXRacing.EditorTools
 
         IEnumerator FastRow(string what, float mph, float up, float noseUp, bool on)
         {
-            const int Starts = 4;
+            // (PSX_FAST_STARTS: more of them, spread over one step of the way all the same)
+            int Starts = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_FAST_STARTS"), out int asked) ? Mathf.Clamp(asked, 1, 64) : 4;
+            // (PSX_FAST_SPAN 0.0625: only the first sixteenth of that step, where one start of sixteen goes up)
+            float span = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_FAST_SPAN"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float part) ? part : 1f;
             string name = what + " " + mph.ToString("0") + " mph" + (up > 0f ? ", " + (up * 100f).ToString("0") + " cm up" : "") + (noseUp > 0f ? ", nose " + noseUp.ToString("0") + " deg up" : "") + (on ? " | ON " : " | OFF");
             var box = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
             float reach = box != null ? (box.center.z + box.size.z * 0.5f) * box.transform.lossyScale.z : 2.1f, v = mph * MphMs;
@@ -986,7 +993,7 @@ namespace PSXRacing.EditorTools
                 var at = NextStart();
                 car.TeleportTo(at, Quaternion.identity);
                 yield return Fixed(0.5f);
-                float rest = rb.position.y, z = rb.position.z + reach + v * (up > 0f ? 0.05f : 0.15f) + k * 0.25f * v * Time.fixedDeltaTime;
+                float rest = rb.position.y, z = rb.position.z + reach + v * (up > 0f ? 0.05f : 0.15f) + k * span * v * Time.fixedDeltaTime / Starts;
                 GameObject thing; Rigidbody it = null;
                 if (what == "wreck")
                 {
@@ -1005,6 +1012,9 @@ namespace PSXRacing.EditorTools
                               " | road at " + surfaceY.ToString("F3") + " | " + what + ": bounds " + c.bounds.min.ToString("F3") + " to " + c.bounds.max.ToString("F3") + (it != null ? ", " + it.mass.ToString("0") + " kg, gravity " + it.useGravity + ", " + it.collisionDetectionMode : ", fixed"));
                     steps.Add("step;car y;up m/s;ahead m/s;nose deg (up +);spin about x rad/s;roof (1 = upright);lowest corner over the road;throttle;brake;thing y;thing up m/s;thing ahead m/s;thing nose deg;thing lowest corner over the road");
                 }
+                // (every contact point of the first steps: where the push of the step sat that threw the car up)
+                TouchLog touch = null;
+                if (steps != null) { touch = rb.gameObject.AddComponent<TouchLog>(); touch.step = () => steps.Count - 2; }
                 float Low(Transform b, Vector3 mid, Vector3 size)
                 {
                     float lo = float.MaxValue;
@@ -1021,7 +1031,11 @@ namespace PSXRacing.EditorTools
                     top = Mathf.Max(top, rb.position.y - rest - up);
                     if (it != null && it.transform.up.y < 0.3f) wreckOver = true;
                 }
-                if (steps != null) System.IO.File.WriteAllLines(System.IO.Path.Combine(traceDir, new string(name.Where(char.IsLetterOrDigit).ToArray()) + "_start" + k + ".csv"), steps);
+                if (steps != null)
+                {
+                    string file = System.IO.Path.Combine(traceDir, new string(name.Where(char.IsLetterOrDigit).ToArray()) + "_start" + k);
+                    System.IO.File.WriteAllLines(file + ".csv", steps); System.IO.File.WriteAllLines(file + "_contacts.csv", touch.lines); Destroy(touch);
+                }
                 if (rb.transform.up.y < 0.3f) roofs++;
                 if (wreckOver) over++;
                 if (what == "barrier" && rb.position.z > z + 1.5f) through++;
@@ -1179,6 +1193,37 @@ namespace PSXRacing.EditorTools
                   L.incidents.Count(i => i.kind == DamageModel.KBottom) + " corner strike(s))",
                   string.Join(" | ", L.incidents.Select(Show)));
         }
+    }
+
+    /// <summary>The car's contacts, point by point, for the step file (PSX_FAST_TRACE), 40 steps from the start.</summary>
+    public class TouchLog : MonoBehaviour
+    {
+        public System.Func<int> step;
+        public readonly List<string> lines = new List<string> { "step;kind;with;push of the whole contact N s (x y z);point x;point y;point z;point over the centre of mass m;point ahead of it m;normal (x y z);gap m;push here N s (x y z)" };
+        Rigidbody rb;
+        void Awake() { rb = GetComponent<Rigidbody>(); }
+        void Log(Collision c, string kind)
+        {
+            int n = step(); if (n > 40) return;
+            var com = rb.worldCenterOfMass;
+            for (int i = 0; i < c.contactCount; i++)
+            {
+                var p = c.GetContact(i);
+                lines.Add(string.Join(";", new[] { n.ToString(), kind, c.collider.name, c.impulse.ToString("F0"), p.point.x.ToString("F3"), p.point.y.ToString("F3"), p.point.z.ToString("F3"), (p.point.y - com.y).ToString("F3"), (p.point.z - com.z).ToString("F3"),
+                    p.normal.ToString("F3"), p.separation.ToString("F4"), p.impulse.ToString("F0") }));
+            }
+        }
+        void OnCollisionEnter(Collision c) => Log(c, "enter");
+        void OnCollisionStay(Collision c) => Log(c, "stay");
+    }
+
+    /// <summary>The hardest push the car got from this thing in one step, m/s.</summary>
+    public class PushFelt : MonoBehaviour
+    {
+        public float most;
+        void Felt(Collision c) { if (c.rigidbody != null) most = Mathf.Max(most, c.impulse.magnitude / Mathf.Max(1f, c.rigidbody.mass)); }
+        void OnCollisionEnter(Collision c) => Felt(c);
+        void OnCollisionStay(Collision c) => Felt(c);
     }
 
     /// <summary>R1a part 2: a barrier section that knows the car touched it.</summary>

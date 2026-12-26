@@ -10,7 +10,7 @@ namespace PSXRacing.EditorTools
     /// THE PLATE FAR FROM THE MAP'S MIDDLE (12-26). At the drag strip, 23 km out, every second picture showed gray patches on the
     /// rear plate of an undamaged car: the shell's own blank plate through ours. A float holds 2 mm there. This puts one car at
     /// several places of the Charlotte map, looks at it with the chase camera from poses a hand apart, and counts the pixels
-    /// of the plate that show something else than the plate (against the same picture with the body switched off).
+    /// of the plate that show something else than the plate (against the same picture with the plate's depth pulled 15 cm nearer).
     /// PSX_PLATEFAR_CARS (keys), PSX_PLATEFAR_OUT (folder), PSX_PLATEFAR_N (poses), PSX_PLATEFAR_MM (extra gaps to try, "0,4"; "u20000" = depth offset units in place of a gap).
     /// </summary>
     public static class PlateFar
@@ -68,7 +68,9 @@ namespace PSXRacing.EditorTools
                             {
                                 t.SetPositionAndRotation(at + new Vector3(R(-2f, 2f), R(-0.1f, 0.1f), R(-2f, 2f)), Quaternion.Euler(R(-1f, 1f), R(0f, 360f), R(-1f, 1f)));
                                 cam.fieldOfView = 60f; cam.transform.position = t.TransformPoint(new Vector3(R(-0.1f, 0.1f), 1.75f, -6.6f)); cam.transform.rotation = Quaternion.LookRotation(t.TransformPoint(new Vector3(0f, 0.9f, 1f)) - cam.transform.position);
-                                var whole = PCLook.Shot(cam, 1920, 1080); body.bodyRenderer.enabled = false; var bare = PCLook.Shot(cam, 1920, 1080); body.bodyRenderer.enabled = true;
+                                var whole = PCLook.Shot(cam, 1920, 1080); float atU = pf.sharedMaterial.GetFloat("_ZOffU");
+                                // (against the same picture with the plate's depth pulled 15 cm nearer: nothing behind it can win there, and the light is the same)
+                                pf.sharedMaterial.SetFloat("_ZOffU", -400000f); var bare = PCLook.Shot(cam, 1920, 1080); pf.sharedMaterial.SetFloat("_ZOffU", atU);
                                 float x0 = 1f, x1 = 0f, y0 = 1f, y1 = 0f;
                                 for (int c = 0; c < 4; c++) { var q = cam.WorldToViewportPoint(plate.TransformPoint(new Vector3((c & 1) - 0.5f, (c >> 1) - 0.5f, 0f) * 0.86f)); x0 = Mathf.Min(x0, q.x); x1 = Mathf.Max(x1, q.x); y0 = Mathf.Min(y0, q.y); y1 = Mathf.Max(y1, q.y); }
                                 Color32[] p = whole.GetPixels32(), o = bare.GetPixels32(); int bad = 0, all = 0;
