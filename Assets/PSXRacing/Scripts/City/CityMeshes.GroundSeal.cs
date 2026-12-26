@@ -160,7 +160,7 @@ namespace PSXRacing.City
             }
             void Faces(Bucket bk) { if (bk == null) return; for (int k = 0; k + 2 < bk.t.Count; k += 3) Face(bk.v[bk.t[k]], bk.v[bk.t[k + 1]], bk.v[bk.t[k + 2]]); }
             for (int s = 0; s < buckets.Length; s++) if (MouthGroundSlot(s) || RoadSlot(s, out _, out _)) Faces(buckets[s]);
-            int curbs0 = F.Count; Faces(kerbBucket); int curbs = F.Count; Faces(structBucket);
+            int curbs0 = F.Count; Faces(kerbBucket); Faces(structBucket); int curbs = F.Count;
             float Top(float x, float z, float yRef)
             {
                 float top = float.MinValue; var l = bin[Bin(z) * SlGrid + Bin(x)]; if (l == null) return top;
@@ -216,7 +216,7 @@ namespace PSXRacing.City
                 bool upw = Vector3.Cross(bk.v[r0 + 1] - bk.v[r0], bk.v[r0 + 2] - bk.v[r0]).y > 0f;
                 foreach (int k in upw ? new[] { 0, 1, 2, 0, 2, 3 } : new[] { 0, 2, 1, 0, 3, 2 }) bk.t.Add(r0 + k);
                 Face(bk.v[r0], bk.v[r0 + 1], bk.v[r0 + 2]); Face(bk.v[r0], bk.v[r0 + 2], bk.v[r0 + 3]);   // (the other bank's side finds it closed)
-                SeamLaps++; SeamLapM += (f1 - f0) * L; lapsHere++; lapM += (f1 - f0) * L; if (lapsHere <= 12) Debug.Log($"[SeamLap] ({A.x + dx * 0.5f * (f0 + f1) + org.x:0.00},{A.z + dz * 0.5f * (f0 + f1) + org.z:0.00}): {(f1 - f0) * L / 0.3048f:0.0} ft");
+                SeamLaps++; SeamLapM += (f1 - f0) * L; lapsHere++; lapM += (f1 - f0) * L; if (lapsHere <= 40) Debug.Log($"[SeamLap] ({A.x + dx * 0.5f * (f0 + f1) + org.x:0.00},{A.z + dz * 0.5f * (f0 + f1) + org.z:0.00}): {(f1 - f0) * L / 0.3048f:0.0} ft");
             }
             if (lapsHere > 0) Debug.Log($"[SeamLap] tile {Mathf.FloorToInt((org.x + 1f) / TileSize)}_{Mathf.FloorToInt((org.z + 1f) / TileSize)}: {lapsHere} laps, {lapM / 0.3048f:0} ft; walk joints evened {JointEven}, apart {JointApart}");
             sealId.Clear(); sealP.Clear(); sealNext.Clear(); sealEdge.Clear(); sealBk.Clear();

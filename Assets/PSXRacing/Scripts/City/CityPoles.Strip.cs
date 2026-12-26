@@ -27,6 +27,7 @@ namespace PSXRacing.City
                 float off = inStrip ? Mathf.Clamp(0.5f * a, StripFromRoadM, a - StripFromWalkM) : Mathf.Max(b + StripFromWalkM + 0.15f, clear + 0.5f);
                 var p = e.PointAt(s2); var t = e.TangentAt(s2); var outward = new Vector2(t.y, -t.x) * side; LineModel.Extents(e, s2, out float eM, out float eP); var f = p + outward * (Mathf.Max(e.PaveEdgeM(s2, side), side > 0 ? eM : eP) + off);
                 if (Uptown(map, f) || InMyersPark(f)) continue;
+                { float d0 = CityMeshes.JunctionPavementDistance(map, trimsNow, f, 8f); if (d0 < 8f && d0 < (inStrip ? a - StripFromWalkM : CityMeshes.CornerWalkReach(map, f, CornerWalkM))) continue; }   // (a corner's walk goes its own way)
                 // the mask's pavement and clear zone are cells of 2 m, half a cell wide of the mark: in the strip the roads themselves are asked
                 byte bits = (byte)(RoadsideOccupancy.StaticAt(map, trimsNow, buildingsNow, f) & ~(RoadsideOccupancy.Pavement | RoadsideOccupancy.Clear)); if (bits != 0) continue;
                 if (!StripRoadsClear(map, f, inStrip ? StripFromRoadM - 0.1f : Mathf.Min(clear, off - 0.05f)) || CityMeshes.WsCrossed(map, trimsNow, f, 0.9f) || CityMeshes.FootOnRoad(map, trimsNow, f, 0.3f)) continue;

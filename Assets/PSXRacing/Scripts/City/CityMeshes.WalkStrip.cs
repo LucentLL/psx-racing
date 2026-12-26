@@ -157,8 +157,9 @@ namespace PSXRacing.City
         /// with the two outer streets' widths. Beside such a street the survey's own strip and walk hold; the walk comes back to the curb at 1 in 4 at most. False: nothing of the kind here.</summary>
         static bool WsInside(CityMap map, Trims trims, int node, List<FanCorner> ring, CornerWalk c, Vector3 origin, float[] at, float st0, float wk0, float st1, float wk1, out float[] st, out float[] wk)
         {
-            st = wk = null; if (!WalkStripOn) return false; var cl = trims.ClusterOfNode(node); if (cl == null) return false; List<int> inner = null;
-            foreach (int m in cl.nodes) foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; if (!trims.Internal(ei) || e.length < 20f || e.link || e.tunnel || e.a == e.b) continue; if (inner == null) inner = new List<int>(4); if (!inner.Contains(ei)) inner.Add(ei); }
+            st = wk = null; if (!WalkStripOn) return false; var set = WsNodesOf(trims, node); if (set == null) return false; List<int> inner = null;
+            foreach (int m in set) foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; if (!set.Contains(e.a) || !set.Contains(e.b) || e.length < 20f || e.link || e.tunnel || e.a == e.b) continue; if (inner == null) inner = new List<int>(4); if (!inner.Contains(ei)) inner.Add(ei); }
+            bool tell = WsTellEdge >= 0 && (set.Contains(map.edges[WsTellEdge].a) || set.Contains(map.edges[WsTellEdge].b)); if (tell) Debug.Log($"[WsTell] n{node} cluster {string.Join(",", set)} inner {(inner == null ? "none" : string.Join(",", inner))}; {at.Length} points");
             if (inner == null) return false; int n = at.Length; st = new float[n]; wk = new float[n]; bool any = false; st[0] = st0; wk[0] = wk0; st[n - 1] = st1; wk[n - 1] = wk1;
             for (int q = 1; q + 1 < n; q++)
             {
@@ -167,6 +168,7 @@ namespace PSXRacing.City
                 {
                     var e = map.edges[ei]; float d2 = float.MaxValue, s = 0f, lat = 0f; Vector2 dir = default;
                     for (int k = 0; k + 1 < e.pts.Length; k++) { Vector2 a = e.pts[k], ab = e.pts[k + 1] - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-6f) continue; float f = Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2); float dd = (p - a - ab * f).sqrMagnitude; if (dd >= d2) continue; d2 = dd; float l = Mathf.Sqrt(l2); s = e.s[k] + f * l; dir = ab / l; lat = dir.x * (p.y - a.y) - dir.y * (p.x - a.x); }
+                    if (tell && q % 5 == 0) { LineModel.Extents(e, s, out float tM, out float tP); Debug.Log($"[WsTell]  {q} ({p.x:0.0},{p.y:0.0}) e{ei} s {s:0.0} lat {lat:0.0} edge {tM:0.0}/{tP:0.0} out {Vector2.Dot(ow, new Vector2(-dir.y, dir.x) * (lat > 0f ? 1 : -1)):0.00} at {(SurveyWalkScope(() => WsAt(map, e, lat > 0f ? 1 : -1, s, out float tx, out float ty) ? $"{tx:0.0}+{ty:0.0}" : "nothing"))}"); }
                     if (s < 2f || s > e.length - 2f || e.ElevatedAt(s)) continue; int side = lat > 0f ? 1 : -1; if (Vector2.Dot(ow, new Vector2(-dir.y, dir.x) * side) < 0.8f) continue;
                     LineModel.Extents(e, s, out float eM, out float eP); float off = Mathf.Abs(Mathf.Abs(lat) - (side > 0 ? eP : eM)); if (off >= best) continue;
                     var r = SurveyWalkScope(() => WalkSide(map, e, side) && WsAt(map, e, side, s, out float x, out float y) ? new Vector2(x, y) : Vector2.zero); if (r.y < WalkMinM) continue; best = off; st[q] = r.x; wk[q] = r.y; any |= r.x > 0f;
@@ -177,6 +179,11 @@ namespace PSXRacing.City
             WsInsides++; return true;
         }
         public static int WsInsides;
+        /// <summary>The nodes one junction outline covers with this one (a set of the surveyed outlines, else the cluster), or null.</summary>
+        static HashSet<int> WsNodesOf(Trims trims, int node)
+        {
+            if (spExtOf != null && spExtOf.TryGetValue(node, out var x) && x.nodes.Count > 1) return x.nodes; var cl = trims.ClusterOfNode(node); return cl == null ? null : new HashSet<int>(cl.nodes);
+        }
 
         /// <summary>How far from the pavement a corner's sidewalk may reach near a point: the widest strip and walk of the streets round it.</summary>
         public static float CornerWalkReach(CityMap map, Vector2 p, float least)
