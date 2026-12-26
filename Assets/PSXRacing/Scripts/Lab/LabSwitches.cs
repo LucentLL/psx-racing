@@ -2044,6 +2044,13 @@ namespace PSXRacing
                 look = "An advert names an address in Charlotte: drive there, park, get out, look at the car, drive it, buy it. OFF: the seller's own lot.",
                 env = new[] { "PSX_CITYVISIT" }, members = new[] { "Town.CityVisit.On" }, def = () => false,
             });
+            // A WEAK ENGINE'S DRAG (12-26, cltlife145-1226; for PHYSICS): every car whose faults or heat take power away, his own too. OFF.
+            Register(new LabRow
+            {
+                id = "weakdrag", group = LabGroup.Cars, name = "A TIRED CAR PULLS AWAY", when = LabWhen.Now, option = true,
+                look = "A car with a slipping clutch or a worn engine, half throttle from a stop: it gathers speed. OFF: its own engine holds it at a walking pace.",
+                env = new[] { "PSX_WEAKDRAG" }, members = new[] { "CarController.WeakEngineDragOn" }, def = () => false,
+            });
             // THE ENGINE HOIST (the coordinator, 2026-12-26; desk145-1226): ON since PC145, its pictures were looked at.
             Register(new LabRow
             {
