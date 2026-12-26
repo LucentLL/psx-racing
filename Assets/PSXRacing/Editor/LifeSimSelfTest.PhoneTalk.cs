@@ -83,7 +83,7 @@ namespace PSXRacing.EditorTools
         static int PtWait(System.Func<bool> until, bool home, int max = 40)
         {
             int n = 0;
-            while (!until() && n < max) { LifeRules.SpendActivitySlot(ptS, home ? LifeRules.ActSleep : LifeRules.ActErrand); n++; }
+            while (!until() && n < max) { LifeRules.SpendActivitySlot(ptS, home ? LifeRules.ActSleep : LifeRules.ActWork); n++; }   // (away: at work, where he does not hear it - with the phone on him an errand is no longer away)
             return n;
         }
 
@@ -356,7 +356,8 @@ namespace PSXRacing.EditorTools
             var t = PhoneTalk.Call(ptS, ptShop);
             Check(t.node == "shop.hello" && Say(t, "bring") && t.node == "shop.which", "I WANT TO BRING A CAR IN: which one", t.Said);
             Check(t.Answers().Count == 3, "both cars at home, and NEVER MIND", Offers(t));
-            t.Choose(t.Answers().First(a => PhoneTalk.Words(t, a) == ptCar.displayName));
+            Check(t.Answers().Select(a => PhoneTalk.Words(t, a)).Distinct().Count() == 3, "and the two read differently, though they are the same model", Offers(t));
+            t.Choose(t.Answers().First(a => a.key == "car" && PhoneTalk.Words(t, a).Contains(PhoneTalk.CarWord(ptCar))));
             t.car = ptCar;   // (both are the same model here)
             Check(t.node == "shop.what" && Say(t, "lookover") && t.node == "shop.how" && Say(t, "truck") && t.door == "tow", "look it over, the truck brings it", t.Said);
             Check(PtCase != null && PtCase.state == ShopTalk.Expected && ShopTalk.CardState(ptS, ptShop, out string card, out _) == 20, "they expect it");
