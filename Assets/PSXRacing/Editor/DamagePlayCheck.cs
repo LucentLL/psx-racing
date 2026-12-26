@@ -170,6 +170,7 @@ namespace PSXRacing.EditorTools
             if (On("fail")) yield return FailRun();
             if (On("swipe")) { yield return SwipeRun(80f); yield return SwipeRun(160f); }
             if (want.Contains("scrape")) yield return ScrapeRuns();      // (asked for by name only: it empties the career car's list)
+            if (want.Contains("fast")) yield return FastRuns();          // (by name only: a table, the row off and on in one run)
             if (On("roll")) yield return RollRun();
             if (On("drop")) yield return DropRun();
             if (On("rear")) yield return RearEndRun();
@@ -874,6 +875,114 @@ namespace PSXRacing.EditorTools
             yield return null; yield return null;
             got = OnDisk(ids, out known, out rows);
             Check(ids.Count > 0 && known == ids.Count && rows > 0, "hit, the window CLOSED a tenth of a second later: the next start books it", got);
+        }
+
+        // ---- 12-26: PHYSICS' row CRASHES: NO CATAPULT, the same crash with it off and on: what the book makes of it ----
+        /// <summary>Square into a wreck and a barrier at 80, 100 and 120 mph; down on a barrier at 40 mph with the nose up; into a
+        /// wreck 80 cm up. Four starts a row, a quarter of a physics step apart, each with the row off and on.</summary>
+        IEnumerator FastRuns()
+        {
+            var sw = typeof(CarController).GetField("NoCatapultOn", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (sw == null) { Note("fast: this source has no row CRASHES: NO CATAPULT"); yield break; }
+            bool was = (bool)sw.GetValue(null);
+            var rows = new List<(string what, float mph, float up, float nose)>();
+            foreach (string what in new[] { "wreck", "barrier" }) foreach (float mph in new[] { 80f, 100f, 120f }) rows.Add((what, mph, 0f, 0f));
+            rows.Add(("barrier", 40f, 0.4f, 10f)); rows.Add(("wreck", 60f, 0.8f, 0f)); rows.Add(("wreck", 80f, 0.8f, 0f));
+            foreach (var r in rows)
+                foreach (bool on in new[] { false, true }) { sw.SetValue(null, on); yield return FastRow(r.what, r.mph, r.up, r.nose, on); }
+            sw.SetValue(null, was);
+        }
+
+        IEnumerator FastRow(string what, float mph, float up, float noseUp, bool on)
+        {
+            const int Starts = 4;
+            string name = what + " " + mph.ToString("0") + " mph" + (up > 0f ? ", " + (up * 100f).ToString("0") + " cm up" : "") + (noseUp > 0f ? ", nose " + noseUp.ToString("0") + " deg up" : "") + (on ? " | ON " : " | OFF");
+            var box = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
+            float reach = box != null ? (box.center.z + box.size.z * 0.5f) * box.transform.lossyScale.z : 2.1f, v = mph * MphMs;
+            int none = 0, over = 0, roofs = 0, through = 0, fails = 0; float dv = 0f, bill = 0f, score = 0f, body = 0f, fly = 0f, n = 0f, back = 0f, high = 0f, deep = 0f;
+            var parts = new Dictionary<string, int>();
+            for (int k = 0; k < Starts; k++)
+            {
+                var L = Fresh();
+                if (L == null) { Check(false, "fast: no ledger armed"); yield break; }
+                var at = NextStart();
+                car.TeleportTo(at, Quaternion.identity);
+                yield return Fixed(0.5f);
+                float rest = rb.position.y, z = rb.position.z + reach + v * (up > 0f ? 0.05f : 0.15f) + k * 0.25f * v * Time.fixedDeltaTime;
+                GameObject thing; Rigidbody it = null;
+                if (what == "wreck")
+                {
+                    thing = Box("Wreck", new Vector3(XLane, surfaceY + 0.61f, z + 2.2f), new Vector3(1.8f, 1.2f, 4.4f), Quaternion.identity);
+                    thing.layer = 2; it = thing.AddComponent<Rigidbody>(); it.mass = DamageModel.TrafficKg; it.collisionDetectionMode = rb.collisionDetectionMode;
+                }
+                else thing = Barrier(new Vector3(XLane, surfaceY, z + 0.3f));
+                if (up > 0f) car.TeleportTo(new Vector3(XLane, rest + up, rb.position.z), Quaternion.Euler(-noseUp, 0f, 0f));
+                car.SetRolling(v); rb.linearVelocity = Vector3.forward * v; rb.angularVelocity = Vector3.zero;
+                float top = 0f; bool wreckOver = false;
+                for (float t = 0f; t < 3.5f; t += Time.fixedDeltaTime)
+                {
+                    yield return new WaitForFixedUpdate();
+                    top = Mathf.Max(top, rb.position.y - rest - up);
+                    if (it != null && it.transform.up.y < 0.3f) wreckOver = true;
+                }
+                if (rb.transform.up.y < 0.3f) roofs++;
+                if (wreckOver) over++;
+                if (what == "barrier" && rb.position.z > z + 1.5f) through++;
+                var hits = L.incidents.Where(i => i.outcome.Any).ToList();
+                var main = hits.OrderByDescending(i => i.dv).FirstOrDefault();
+                if (main == null) none++;
+                else
+                {
+                    dv += main.dv; if (main.fail != DamageRules.FailNone) fails++;
+                    foreach (var i in hits) foreach (var row in i.outcome.rows) { string key = row.id + " s" + row.stage; parts.TryGetValue(key, out int c); parts[key] = c + 1; }
+                    foreach (var i in hits) foreach (var d in DamageBank.Record(i).dents) { n++; back += reach - d.p.z; high += d.p.y; deep = Mathf.Max(deep, d.depth); }
+                    bill += Bill(L, out float b); body += b;
+                }
+                score += resp.DamageScore; fly = Mathf.Max(fly, top);
+                Note("  " + name + " start " + k + ": rose " + top.ToString("0.0") + " m | " + (hits.Count == 0 ? "NO HIT" : string.Join(" | ", hits.Select(i => Show(i) + (i.fail != DamageRules.FailNone ? " FAIL " + DamageRules.FailName(i.fail) : "")))));
+                props.Remove(thing); Destroy(thing);
+            }
+            float s = Starts, m = Mathf.Max(1f, n);
+            Note("FAST|" + name + "|hit " + (dv / s).ToString("0.0") + " m/s|body -" + (body / s).ToString("0.0") + "|score " + (score / s).ToString("0.0") + "|bill " + (bill / s).ToString("0") + "|race over " + fails + " of " + Starts +
+                 "|dents " + (n / s).ToString("0.0") + ", " + (back / m * 100f).ToString("0") + " cm behind the nose, " + (high / m * 100f).ToString("0") + " cm high, deepest " + (deep * 100f).ToString("0") + " cm" +
+                 "|rose " + fly.ToString("0.0") + " m|on its roof " + roofs + "|the wreck turned over " + over + "|past it " + through + "|" + string.Join(", ", parts.OrderBy(p => p.Key).Select(p => p.Key + " x" + p.Value)));
+            Check(none == 0, "fast: " + name + ": every crash is in the book", none + " without a hit");
+        }
+
+        /// <summary>A concrete barrier straight across, 0.81 m high, as one mesh.</summary>
+        GameObject Barrier(Vector3 at)
+        {
+            var side = new[] { new Vector2(-0.30f, 0f), new Vector2(-0.30f, 0.08f), new Vector2(-0.15f, 0.33f), new Vector2(-0.08f, 0.81f), new Vector2(0.08f, 0.81f), new Vector2(0.15f, 0.33f), new Vector2(0.30f, 0.08f), new Vector2(0.30f, 0f) };
+            var vs = new List<Vector3>(); var ts = new List<int>();
+            for (int i = 0; i < side.Length; i++)
+            {
+                Vector2 a = side[i], b = side[(i + 1) % side.Length]; int o = vs.Count;
+                vs.Add(new Vector3(-20f, a.y, a.x)); vs.Add(new Vector3(20f, a.y, a.x)); vs.Add(new Vector3(20f, b.y, b.x)); vs.Add(new Vector3(-20f, b.y, b.x));
+                ts.AddRange(new[] { o, o + 2, o + 1, o, o + 3, o + 2 });
+            }
+            var mesh = new Mesh { name = "BarrierAcross" }; mesh.SetVertices(vs); mesh.SetTriangles(ts, 0); mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            if (Vector3.Dot(mesh.normals[4], Vector3.back) < 0f) { ts.Reverse(); mesh.SetTriangles(ts, 0); mesh.RecalculateNormals(); }      // (its faces look out)
+            var go = new GameObject("BarrierAcross") { layer = TreeTrunks.SolidLayer };
+            go.transform.position = at; go.AddComponent<MeshCollider>().sharedMesh = mesh; props.Add(go);
+            return go;
+        }
+
+        /// <summary>What a sound career car of this kind pays at the mechanic's for that drive's rows.</summary>
+        int Bill(DamageLedger L, out float body)
+        {
+            var s = LifeSimManager.State;
+            var c = CarMarket.MakeOwnedCar(s, CarCatalog.Get(owned.specId), 90, 60000f, 3000);
+            c.id = "fast#"; c.faults.Clear(); c.carHP = c.paint = c.radiator = c.engine = c.tires = 90f;
+            foreach (var i in L.incidents) if (i.outcome.Any) DamageBank.ApplyIncident(s, c, DamageBank.Record(i));
+            int sum = 0;
+            foreach (var f in c.faults)
+            {
+                var q = FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Mechanic);
+                if (!q.available) q = FaultCatalog.GetQuote(s, c, f, FaultCatalog.Venue.Dealer);
+                sum += q.price;
+            }
+            body = 90f - c.carHP;
+            return sum;
         }
 
         IEnumerator DropRun()
