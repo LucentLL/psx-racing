@@ -240,6 +240,15 @@ namespace PSXRacing.EditorTools
             Check(off.Count == 0, where + ": every control is on screen", off.Count == 0 ? Screen.width + "x" + Screen.height : string.Join(" ", off));
         }
 
+        int doubled;
+        string sawTwo;
+        /// <summary>One phone: in its base or in the hand (the frame it changes hands in does not count).</summary>
+        void LateUpdate()
+        {
+            doubled = FindObjectsByType<PhoneHandset>(FindObjectsSortMode.None).Length > 1 ? doubled + 1 : 0;
+            if (doubled == 3 && sawTwo == null) sawTwo = PhoneLine.Now != null ? PhoneLine.Now.step.ToString() : "nobody on the phone";
+        }
+
         void Update()
         {
             if (stopAt > 0f && Time.realtimeSinceStartup > stopAt) { Check(false, "finished in time"); Done(); }
@@ -419,6 +428,7 @@ namespace PSXRacing.EditorTools
                 InputSystem.settings.backgroundBehavior = backgroundWas;
                 InputSystem.settings.editorInputBehaviorInPlayMode = behaviourWas;
             }
+            Check(sawTwo == null, "one phone all the way: never one in the hand and one in the base", sawTwo);
             ShopTalk.FullDayOverride = -1;
             PhoneOverPlayCheck.Finish();
             EditorApplication.Exit(PhoneOverPlayCheck.failures == 0 ? 0 : 1);

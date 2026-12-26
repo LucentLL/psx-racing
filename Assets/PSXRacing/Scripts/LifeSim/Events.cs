@@ -626,8 +626,22 @@ namespace PSXRacing.LifeSim
         {
             if (!On || s == null || ev == null) return false;
             if (!ev.street || ActiveEntry(s, ev) != null) return true;
-            if (ev.listed) return s.streetRep >= StreetListRep;
+            if (ev.listed) return s.streetRep >= StreetListRep || Heard(s, ev) || Vouch(s, ev) != null;
             return Heard(s, ev);
+        }
+
+        /// <summary>
+        /// WORD OF MOUTH for the first street event on the lists (coordinator, 2026-12-25): somebody without the name for it is told
+        /// where it runs by whoever likes him, a club he belongs to or a business he delivers to on time, and can say so when he
+        /// calls. With the calls over the screen only (LAB "phoneover"); null: nobody.
+        /// </summary>
+        public static Place Vouch(LifeState s, EventDef ev)
+        {
+            if (!PhoneLine.On || s == null || ev == null || !ev.street || !ev.listed || ev.repNeed > StreetListRep) return null;
+            var clubs = Clubs.Mine(s);
+            if (clubs.Count > 0) return Places.ById("club:" + clubs[0].id);
+            if (Relations.On) foreach (var p in Relations.Businesses(s)) if (Relations.Level(s, p.id) >= 3) return p;
+            return null;
         }
 
         public static bool Heard(LifeState s, EventDef ev) =>

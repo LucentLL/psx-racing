@@ -40,8 +40,11 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The run goes to work instead of home.</summary>
         internal static bool work;
-        public static void RunWork() { work = true; Begin(); }
-        public static void Run() { work = false; Begin(); }
+        public static void RunWork() { work = true; desk = false; Begin(); }
+        public static void Run() { work = desk = false; Begin(); }
+        /// <summary>... and the shop has its computer (ShopPlayCheck.cs) -> PSXRacing_shop_play_check.txt, work_desk_*.png</summary>
+        internal static bool desk;
+        public static void RunDesk() { work = desk = true; Begin(); }
 
         static void Begin()
         {
@@ -51,6 +54,7 @@ namespace PSXRacing.EditorTools
             if (scenes.Length == 0 || !File.Exists(scenes[0].path) || TownLayout.HomeSceneIndex <= 0) { Check(false, "the LifeHome and Town scenes are built"); Finish(); EditorApplication.Exit(1); return; }
             Directory.CreateDirectory(Shots);
             HomeMenu.On = true;
+            ShopScreen.On = desk;
             ShopTalk.On = true;
             ShopTalk.FullDayOverride = 0;
             ShopTalk.Ringing = null;
@@ -111,13 +115,13 @@ namespace PSXRacing.EditorTools
 
         internal static void Finish()
         {
-            log.AppendLine(failures == 0 ? (work ? "WORK" : "THE PHONE ON FOOT") + ": ALL PLAYED." : failures + " FAILURE(S).");
-            File.WriteAllText(Path.Combine(Root, work ? "PSXRacing_work_play_check.txt" : "PSXRacing_phonefoot_play_check.txt"), log.ToString());
+            log.AppendLine(failures == 0 ? (desk ? "TONY'S COMPUTER" : work ? "WORK" : "THE PHONE ON FOOT") + ": ALL PLAYED." : failures + " FAILURE(S).");
+            File.WriteAllText(Path.Combine(Root, desk ? "PSXRacing_shop_play_check.txt" : work ? "PSXRacing_work_play_check.txt" : "PSXRacing_phonefoot_play_check.txt"), log.ToString());
             Debug.Log(log.ToString());
         }
     }
 
-    public class PhoneFootCheckRunner : MonoBehaviour
+    public partial class PhoneFootCheckRunner : MonoBehaviour
     {
         static void Check(bool ok, string what, object got = null) => PhoneFootPlayCheck.Check(ok, what, got);
         static LifeState S => LifeSimManager.State;
@@ -259,7 +263,8 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
-            stopAt = Time.realtimeSinceStartup + 900f;
+            stopAt = Time.realtimeSinceStartup + 1500f;   // (the street, loaded twice, in software)
+            if (PhoneFootPlayCheck.desk) { yield return AtTheComputer(); yield break; }
             if (PhoneFootPlayCheck.work) { yield return Work(); yield break; }
             yield return Arrived("on foot at his own house, the phone on him");
             if (menu == null) { Done(); yield break; }

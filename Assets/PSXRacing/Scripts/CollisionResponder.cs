@@ -174,7 +174,13 @@ namespace PSXRacing
             audioVoices = GetComponent<CollisionAudio>();
             shell = GetComponent<CarBody>();
             if (car != null) car.Bottomed += OnBottomed;
+            if (Application.isPlaying && car != null && rb != null) Hits = new CarHits(car, rb, this);
         }
+
+        /// <summary>What hit this car, what it lost, and the log's lines about it (12-25).</summary>
+        public CarHits Hits { get; private set; }
+
+        void OnDisable() { if (Hits != null) CarHits.WriteAll(); }   // (the scene goes: what is not written yet)
 
         void OnDestroy()
         {
@@ -254,6 +260,7 @@ namespace PSXRacing
 
         void LateUpdate()
         {
+            CarHits.Late();   // the log's lines, when nothing is happening
             // Decay every frame; OnCollisionStay re-arms it while contact holds.
             if (audioVoices != null) audioVoices.SetScrape(scrapeIntensity, scrapeLoad);
             scrapeIntensity = Mathf.MoveTowards(scrapeIntensity, 0f, 6f * Time.deltaTime);
@@ -286,11 +293,13 @@ namespace PSXRacing
 
         void FixedUpdate()
         {
+            Hits?.Step();
             if (Damage != null) Damage.Tick(Time.fixedDeltaTime, Time.time);
         }
 
         void OnCollisionEnter(Collision c)
         {
+            Hits?.Touch(c);   // before the ledger: it reads what the car lost so far
             (Damage ?? RivalBook(c) ?? LedgerOrCensus())?.OnContact(c, true, Time.time);
             if (!Measure(c, out float normalSpeed, out float incidence, out Vector3 n)) return;
 
@@ -423,6 +432,7 @@ namespace PSXRacing
 
         void OnCollisionStay(Collision c)
         {
+            Hits?.Touch(c);
             Damage?.OnContact(c, false, Time.time);
             if (!Classify(c, out float normalSpeed, out float incidence, out Vector3 n)) return;
             // (traffic faults 11-30) the same rule for a contact that lasts: ground under the road is no scrape (a rival

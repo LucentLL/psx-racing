@@ -36,7 +36,7 @@ namespace PSXRacing.Devices
         Material paper;
         readonly GameObject poster, posterTall;
         /// <summary>Half the width the window shows at the monitor's front and at the wall (Fit).</summary>
-        float seenFront = 0.30f, seenWall = 0.70f;
+        float seenFront = 0.30f, seenWall = 0.70f, seenTop = 0.60f;
 
         /// <summary>Null when the pictures are not in this build.</summary>
         public static PcRoom Build(Transform parent, Material lit, bool shop = false)
@@ -98,13 +98,14 @@ namespace PSXRacing.Devices
         /// <summary>What hangs beside the monitor hangs where this window shows it: no calendar, note or poster is cut by the
         /// window's edge or the monitor's. The wide poster where all of it is seen, else the tall one, smaller on a squarer
         /// window, else none.</summary>
-        public void Fit(Vector3 eye, Quaternion look, float tanH)
+        public void Fit(Vector3 eye, Quaternion look, float tanH, float tanV)
         {
             // (the pose is the world's, the room stands inside the stage)
             eye = root.transform.InverseTransformPoint(eye);
             var fwd = root.transform.InverseTransformDirection(look * Vector3.forward);
             seenFront = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.42f, BezelZ(0.42f)) - eye);
             seenWall = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.40f, 0.652f) - eye);
+            seenTop = TopOf(eye, look, tanV);
             FitSet(eye, fwd, tanH);
             // The camera looks down as much as the monitor leans back: its side stands upright in the picture and hides the wall
             // up to one angle, while an upright line on the wall leans inward as it goes down. So a poster is held by its upper
@@ -141,8 +142,25 @@ namespace PSXRacing.Devices
                     leftNote = from.y - (from.y - at) * (BezelZ(LeftNote) - from.z) / (WallZ - from.z) - (under ? 0.029f : 0f);
                 }
             }
+        }
+
+        /// <summary>How high the wall is seen beside the monitor (the eye is the room's, the look the world's).</summary>
+        float TopOf(Vector3 eye, Quaternion look, float tanV)
+        {
+            Vector3 fwd = root.transform.InverseTransformDirection(look * Vector3.forward), up = root.transform.InverseTransformDirection(look * Vector3.up);
+            var beside = new Vector3(0.47f, eye.y, 0.652f) - eye;
+            return eye.y + (tanV * Vector3.Dot(fwd, beside) - Vector3.Dot(up, beside)) / Mathf.Max(0.2f, up.y - tanV * fwd.y);
+        }
+
+        /// <summary>After Fit, with the leaned-back view: the calendar hangs where both views show all of it.</summary>
+        public void Hang(Vector3 deskEye, Quaternion deskLook, float tanV)
+        {
+            if (Set) seenTop = Mathf.Min(seenTop, TopOf(root.transform.InverseTransformPoint(deskEye), deskLook, tanV));
             Write();
         }
+
+        /// <summary>The notes on the monitor: no name may lie over one.</summary>
+        internal readonly List<Transform> Stuck = new List<Transform>();
 
         public void Show(bool on) { if (root != null && root.activeSelf != on) root.SetActive(on); }
 
@@ -260,28 +278,39 @@ namespace PSXRacing.Devices
         {
             var s = LifeSimManager.Loaded;
             if (Shop) WriteShop(s); else WriteSet(s);
-            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Shop ? ShopNotes(s) : Notes(s)) + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");
+            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Shop ? ShopNotes(s) : Notes(s)) + "|" + seenTop.ToString("0.000") + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");
             if (now == written && papers.Count > 0) return;
             written = now;
             foreach (var p in papers) Kill(p);
             papers.Clear();
+            Stuck.Clear();
             if (s == null) return;
             var notes = Shop ? ShopNotes(s) : Notes(s);
-            (float x, float y, float roll)[] spots = Set   // (clear of the phone on the right and of the mail on the left)
-                ? new[] { (0.1985f, 0.492f, -3.5f), (-0.1995f, 0.478f, 4f), (0.2005f, 0.425f, 2.5f), (-0.1980f, 0.408f, -2.5f) }
+            // (the desk with its things: three notes, clear of the phone and the calendar on the right, under the poster and over the mail on the left)
+            (float x, float y, float roll)[] spots = Set
+                ? new[] { (0.1985f, 0.450f, -3.5f), (0.2005f, 0.392f, 2.5f), (-0.1995f, 0.384f, 4f) }
                 : new[] { (0.1985f, 0.487f, -3.5f), (-0.1995f, leftNote, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
             var inks = new[] { new Color(0.96f, 0.86f, 0.36f), new Color(0.97f, 0.62f, 0.66f), new Color(0.64f, 0.86f, 0.58f), new Color(0.96f, 0.86f, 0.36f) };
             for (int i = 0; i < notes.Count && i < spots.Length; i++) Note(notes[i], spots[i].x, spots[i].y, spots[i].roll, inks[i]);
             // The calendar: beside the notes where there is wall enough, between them and smaller on 16:9, not at all on 4:3.
-            const float CalW = 0.16f, Beside = 0.542f;
+            const float CalW = 0.16f;
+            float Beside = Set ? 0.562f : 0.542f;
             float wall = seenWall - WallFrom;
             if (Shop)
             {
                 if (seenWall >= Beside + CalW * 0.5f + 0.01f) DriversCard(new Vector3(Beside, 0.470f, 0.652f), 1f);
-                else if (wall > 0.09f) DriversCard(new Vector3(WallFrom + wall * 0.5f, 0.318f, 0.652f), Mathf.Min(0.90f, (wall - 0.012f) / 0.17f));
+                else if (wall > 0.09f)
+                {
+                    float small = Mathf.Min(0.90f, (wall - 0.012f) / 0.17f);
+                    DriversCard(new Vector3(WallFrom + wall * 0.5f, seenTop - 0.009f - 0.0478f * small, 0.652f), small);
+                }
             }
-            else if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, 0.445f, 0.652f), 1f);
-            else if (wall > 0.12f) Calendar(s, new Vector3(WallFrom + wall * 0.5f, 0.304f, 0.652f), Mathf.Min(0.72f, (wall - 0.036f) / CalW));
+            else if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, Set ? Mathf.Min(0.445f, seenTop - 0.009f - CalW * 392f / 320f * 0.5f) : 0.445f, 0.652f), 1f);
+            else if (wall > 0.12f)
+            {
+                float small = Mathf.Min(Set ? 0.70f : 0.72f, (wall - 0.036f) / CalW);
+                Calendar(s, new Vector3(WallFrom + wall * 0.5f, Set ? seenTop - 0.009f - CalW * 392f / 320f * 0.5f * small : 0.304f, 0.652f), small);
+            }
             foreach (var p in papers) Mark(p);
         }
         string written = "";
@@ -306,6 +335,13 @@ namespace PSXRacing.Devices
             int first = LifeRules.DaysInMonth(s.day) - LifeRules.DayOfMonth(s.day) + 1;
             list.Add("BILLS DUE\n" + LifeRules.MonthShort[LifeRules.MonthOf(s.day + first) - 1] + " 1\n" + (first == 1 ? "TOMORROW!" : first + " DAYS"));
             if (car != null && car.fuel < 20f) list.Add("GET GAS\nBEFORE\nWORK");
+            if (DeskSet.On)   // (the coordinator, 12-25: "Either they carry something true or take two away")
+            {
+                if (list.Count < 3 && WorkSchedule.NextShift(s, out int day, out int slot)) list.Add("WORK\n" + Day(day) + "\n" + LifeRules.SlotStarts[Mathf.Clamp(slot, 0, 5)]);
+                var tow = list.Count < 3 ? Places.ById("tow") : null;
+                if (tow != null) list.Add("TOW TRUCK\n" + tow.phone);
+                return list;
+            }
             if (list.Count < 3) list.Add("CALL MOM");
             if (list.Count < 3) list.Add("MILK\nEGGS\nMOTOR OIL");
             return list;
@@ -327,6 +363,7 @@ namespace PSXRacing.Devices
             go.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, -0.2f, 0.98f)) * Quaternion.Euler(Lift, 0f, roll);
             papers.Add(go);
             var card = Quad(go.transform, "Card", Vector3.zero, new Vector2(Side, Side), paper, new Rect(0f, 0f, 1f, 1f));
+            Stuck.Add(card.transform);
             var tint = new MaterialPropertyBlock();
             tint.SetColor("_BaseColor", ink); tint.SetColor("_Color", ink);
             card.GetComponent<Renderer>().SetPropertyBlock(tint);

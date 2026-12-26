@@ -233,6 +233,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestRelations), () => { HomeMenu.On = true; try { TestRelations(); } finally { HomeMenu.On = false; } });   // round RELATIONS: LifeSimSelfTest.Relations.cs
             Guard(nameof(TestMenuOpen), () => { HomeMenu.On = true; try { TestMenuOpen(); } finally { HomeMenu.On = false; } });   // round MENU-OPEN: LifeSimSelfTest.MenuOpen.cs
             Guard(nameof(TestPhoneTalk), () => { HomeMenu.On = true; try { TestPhoneTalk(); } finally { HomeMenu.On = false; } });   // the phone as conversations (v36): LifeSimSelfTest.PhoneTalk.cs
+            Guard(nameof(TestOnePhone), TestOnePhone);   // in its base or in the hand: LifeSimSelfTest.PhoneEvents.cs
             Guard(nameof(TestPhoneMore), () => { HomeMenu.On = true; try { TestPhoneMore(); } finally { HomeMenu.On = false; } });   // the other people on the phone (PC143): LifeSimSelfTest.PhoneMore.cs
             Guard(nameof(TestPcModel), TestPcModel);   // round PCMODEL-1215, the computer on the modelled PC: LifeSimSelfTest.PcModel.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs
@@ -3048,6 +3049,8 @@ namespace PSXRacing.EditorTools
             TestPizzaCounter();
             TestPaintShop();
             TestPaintMix();   // paint-1224: LifeSimSelfTest.PaintMix.cs
+            TestPaintPreview();
+            TestTailLampImage();
             TestYardWrecks();
             TestDisclosedProblems();
         }
@@ -5083,7 +5086,12 @@ namespace PSXRacing.EditorTools
             int want = (factory + 1) % def.SkinCount;
             s.money = 500000;
             car.paint = 40f;
+            car.dirt = 0.9f;
+            car.faults.Clear();
+            foreach (var id in new[] { "panel_rust", "paint_fade" }) car.faults.Add(new CarFault { id = id, label = id, hidden = false, diagnosed = true });
+            int had = s.money, price = Clubs.PaintPrice(s, car, Paint.Cost(car));
             string err = Paint.Respray(s, car, want);
+            int paid = had - s.money;
             Check(err == null, "a respray goes through when the money is there", err);
             // IT TAKES THE CAR. The colour is on the JOB, not on the car, until
             // the booth is done with it.
@@ -5100,6 +5108,8 @@ namespace PSXRacing.EditorTools
                   Paint.LabelOf(def, Paint.SkinFor(car, spec, def)));
             Check(car.paint >= 99.9f,
                   "a respray is a refinish — the panels come back at 100", car.paint);
+            Check(car.dirt == 0f && paid == price && price > 0, "it comes back washed, at the price on the button", $"dirt {car.dirt}, paid ${paid} of ${price}");
+            Check(car.faults.Exists(f => f.id == "panel_rust") && !car.faults.Exists(f => f.id == "paint_fade"), "rust stays under the new paint, a faded finish does not");
 
             // Through a save. A string field survives JsonUtility; an int with a
             // -1 sentinel would not, which is the trap this avoids.
@@ -14531,7 +14541,7 @@ namespace PSXRacing.EditorTools
             string[] globals =
             {
                 "_PSXWetness", "_PSXNight", "_PSXGradeNight", "_PSXMood",
-                "_PSXLampCount", "_PSXLampPos", "_PSXLampColor", "_PSXNightDark",
+                "_PSXLampCount", "_PSXLampPos", "_PSXLampColor", "_PSXLampWide", "_PSXNightDark",
             };
             string shadowed = "";
             foreach (var name in new[] { "PSX/Lit", "PSX/LitTransparent", "PSX/CarPaint", "PSX/Blit",

@@ -324,8 +324,10 @@ namespace PSXRacing
             var o = Instance;
             if (o == null) return "";
             bool file = LifeSim.RaceFootage.Up;   // 2026-12-25: a file on his computer, not a tape on a shelf
+            // No name and no date on the file's line: with them it is wider than a 4:3 picture, and he has just driven it.
             if (o.saved && o.tape != null)
-                return (file ? "\nIN RACE FOOTAGE ON YOUR COMPUTER: " : "\nON THE SHELF: ") + o.tape.venueName.ToUpperInvariant() + " " + Camcorder.DateStamp(o.tape.day);
+                return file ? "\nSAVED IN RACE FOOTAGE ON YOUR COMPUTER"
+                            : "\nON THE SHELF: " + o.tape.venueName.ToUpperInvariant() + " " + Camcorder.DateStamp(o.tape.day);
             if (!string.IsNullOrEmpty(o.why)) return (file ? "\nNOT SAVED: " : "\nNO TAPE: ") + o.why;
             if (!o.Offered()) return "";
             if (o.want) return file ? "\nSAVING THE FOOTAGE..." : "\nSAVING TO TAPE...";

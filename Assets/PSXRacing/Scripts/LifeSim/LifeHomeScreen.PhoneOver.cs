@@ -53,7 +53,7 @@ namespace PSXRacing.LifeSim
             OverForget();
             var on = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             overFocus = on != null && on.name.StartsWith("Btn_", System.StringComparison.Ordinal) ? on.name.Substring(4) : null;
-            if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; }
+            if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; over.OnDesk = at => deviceUp && deviceStage != null && deviceStage.PhoneInSight && deviceStage.PhoneAt(at); }
             if (ground != null) GroundOpen();
             over.Show();
             OverEnter(call.step);
@@ -109,7 +109,7 @@ namespace PSXRacing.LifeSim
         {
             overStep = step;
             overAt = Time.unscaledTime;
-            over.Ring(step == PhoneStep.Bell);
+            over.Ring(step == PhoneStep.Bell, deviceUp && deviceStage != null && deviceStage.PhoneInSight);   // (one phone: in its base while it rings there in sight)
             switch (step)
             {
                 case PhoneStep.Bell: PhoneSounds.Loop(PhoneSounds.Cue.Bell); break;
@@ -464,7 +464,7 @@ namespace PSXRacing.LifeSim
         {
             PhoneOver.Frame(out var r, out _);
             bool low = CdTight;
-            float P = low ? 10f : 16f, h = r.height - (low ? 0f : 26f), top = r.y + h, headH = low ? 44f : 44f, bw = 210f;
+            float P = low ? 10f : 16f, h = r.height - (low ? 0f : 38f), top = r.y + h, headH = 44f, bw = 210f;   // (its top edge stays under the corner button)
             OverPanel(r, h);
             float x = r.x + P, w = r.width - 2f * P;
             ContactsIn(top - P - headH - 8f, x, w, r.y + P);
@@ -501,7 +501,7 @@ namespace PSXRacing.LifeSim
             PhoneOver.Frame(out var r, out _);
             bool low = CdTight;
             float P = low ? 12f : 18f, inner = r.width - 2f * P, G = 16f, rowGap = low ? 6f : 7f;
-            float nameH = low ? 44f : 40f, subH = 24f, headH = nameH + subH + (low ? 4f : 8f), hangW = low ? 180f : 176f;
+            float nameH = 44f, subH = 24f, headH = nameH + subH + 4f, hangW = low ? 180f : 176f;
             if (talkProof != null) { said = talkProof; note = talkProofNote; }
             string quoted = talkProof == null && talk != null && talk.Told ? said : "\"" + said + "\"";
             bool hasNote = !string.IsNullOrEmpty(note);
@@ -566,7 +566,7 @@ namespace PSXRacing.LifeSim
             EvLine(who, low ? 24 : 28, x, y, pillUp ? nameW - pw - 14f : nameW, nameH, MenuKit.Accent);
             if (pillUp) CdPill(null, pill, x + Mathf.Min(wants, nameW - pw - 14f) + 14f + pw, y - (nameH - 28f) * 0.5f, pillBg);
             y -= nameH;
-            string sub = caller != null ? "ON TONY'S LINE" : p != null ? PlaceKindWord(p) + "  ·  " + p.phone + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + LifeRules.ShortName(car) : "")
+            string sub = caller != null ? "ON TONY'S LINE" : p != null ? PlaceKindLine(p) + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + LifeRules.ShortName(car) : "")
                        : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
             EvLine(sub, 20, x, y, inner, subH, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             y = top - headH;

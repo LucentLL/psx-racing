@@ -109,7 +109,7 @@ namespace PSXRacing.Devices
             papers.Add(q);
         }
 
-        /// <summary>What sticks to Tony's monitor: the order that waits, when the shift ends, how the day went, and Tony.</summary>
+        /// <summary>What sticks to Tony's monitor: the order that waits, when the shift ends, how the day went, a number.</summary>
         internal static List<string> ShopNotes(LifeState s)
         {
             var list = new List<string>();
@@ -120,8 +120,8 @@ namespace PSXRacing.Devices
             int done = 0;
             foreach (var o in PizzaRun.Orders) if (o.state == PizzaRun.OrderState.Done) done++;
             if (done > 0) list.Add(done + " OUT,\n" + (done == 1 ? "1 HAPPY" : done + " HAPPY") + "\nTODAY");
-            list.Add("NO SLICES\nON CREDIT\nTONY");
-            if (list.Count < 4) list.Add("OVEN IS\nHOT. YES,\nSTILL.");
+            var tow = list.Count < 3 ? Places.ById("tow") : null;
+            if (tow != null) list.Add("TOW TRUCK\n" + tow.phone);
             return list;
         }
 

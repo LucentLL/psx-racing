@@ -466,8 +466,9 @@ namespace PSXRacing.Devices
                 if (!word && side < bw) need = Mathf.Max(need, tanH * h / Mathf.Max(1f, w - 2f * bw));
             }
             useFov = Mathf.Clamp(2f * Mathf.Atan(need) * Mathf.Rad2Deg, 6f, 80f);
-            if (roomOn) room.Fit(usePos, useRot, need * aspect);
+            if (roomOn) room.Fit(usePos, useRot, need * aspect, need);
             FrameDesk(aspect);
+            if (roomOn) room.Hang(deskPos, deskRot, Mathf.Tan(deskFov * 0.5f * Mathf.Deg2Rad));
             if (!Moving) Snap();
         }
 
@@ -588,10 +589,11 @@ namespace PSXRacing.Devices
         {
             width = height = 0f;
             box = default;
-            if (!UvToScreen(new Vector2(0f, 0.5f), out var l) || !UvToScreen(new Vector2(1f, 0.5f), out var r) ||
-                !UvToScreen(new Vector2(0.5f, 0f), out var b) || !UvToScreen(new Vector2(0.5f, 1f), out var t)) return false;
-            width = Vector2.Distance(l, r);
-            height = Vector2.Distance(b, t);
+            const float E = 0.0015f;   // (a hair inside: at the very edge the glass's own curve can hide the point asked for)
+            if (!UvToScreen(new Vector2(E, 0.5f), out var l) || !UvToScreen(new Vector2(1f - E, 0.5f), out var r) ||
+                !UvToScreen(new Vector2(0.5f, E), out var b) || !UvToScreen(new Vector2(0.5f, 1f - E), out var t)) return false;
+            width = Vector2.Distance(l, r) / (1f - 2f * E);
+            height = Vector2.Distance(b, t) / (1f - 2f * E);
             float x0 = Mathf.Min(l.x, r.x), x1 = Mathf.Max(l.x, r.x), y0 = Mathf.Min(b.y, t.y), y1 = Mathf.Max(b.y, t.y);
             foreach (var uv in new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) })
                 if (UvToScreen(uv, out var p))

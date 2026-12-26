@@ -10,7 +10,7 @@ namespace PSXRacing.Devices
     public sealed class PhoneLcd
     {
         public const int W = 96, H = 72, Dot = 4;
-        static readonly Color32 On = new Color32(26, 34, 22, 255), Off = new Color32(142, 164, 104, 255), Seam = new Color32(137, 158, 100, 255), Dark = new Color32(62, 72, 46, 255);
+        static readonly Color32 On = new Color32(26, 34, 22, 255), Off = new Color32(142, 164, 104, 255), Seam = new Color32(137, 158, 100, 255), Dark = new Color32(116, 134, 86, 255);
 
         readonly bool[] dots = new bool[W * H];
         readonly Color32[] px = new Color32[W * Dot * H * Dot];
@@ -20,7 +20,8 @@ namespace PSXRacing.Devices
 
         public PhoneLcd()
         {
-            Picture = new Texture2D(W * Dot, H * Dot, TextureFormat.RGBA32, false) { name = "PhoneLcd", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            Picture = new Texture2D(W * Dot, H * Dot, TextureFormat.RGBA32, true) { name = "PhoneLcd", filterMode = FilterMode.Trilinear, anisoLevel = 4,   // (small on the desk: without its smaller pictures the letters lose dots)
+                wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
         }
 
         public void Free() { if (Application.isPlaying) Object.Destroy(Picture); else Object.DestroyImmediate(Picture); }
@@ -40,11 +41,13 @@ namespace PSXRacing.Devices
             Line(top, l, 2, w, 1);
             int n = 0;
             foreach (var m in middle) if (!string.IsNullOrEmpty(m)) n++;
-            int y = n <= 1 ? 26 : n == 2 ? 18 : 13;
+            bool large = n < 3;
+            foreach (var m in middle) if (!string.IsNullOrEmpty(m) && m.Length * 12 > w + 2) large = false;   // (a name in two lines: both of one size)
+            int y = n <= 1 ? 26 : n == 2 ? large ? 18 : 23 : 13;
             foreach (var m in middle)
             {
                 if (string.IsNullOrEmpty(m)) continue;
-                int size = m.Length * 12 <= w + 2 && n < 3 ? 2 : 1;
+                int size = large ? 2 : 1;
                 Line(m, l, y, w, size);
                 y += size == 2 ? 18 : 12;
             }
@@ -60,7 +63,7 @@ namespace PSXRacing.Devices
                             px[at + b * W * Dot + a] = on && a < Dot - 1 && b > 0 ? On : a == Dot - 1 || b == 0 ? seam : ground;
                 }
             Picture.SetPixels32(px);
-            Picture.Apply(false);
+            Picture.Apply(true);
             return true;
         }
 

@@ -1469,7 +1469,8 @@ namespace PSXRacing.LifeSim
                 float damage = DebugCarOps.DamageOff(s) ? 0f : RaceHandoff.DamageScore;
                 if (damage > 0f)
                 {
-                    car.carHP = Mathf.Max(0f, car.carHP - damage * BodyDamagePerHit);
+                    // (VISUAL ONLY: not the body - a low body lane throws hidden faults on later drives)
+                    if (!RaceHandoff.DamageLookOnly) car.carHP = Mathf.Max(0f, car.carHP - damage * BodyDamagePerHit);
                     car.paint = Mathf.Max(0f, car.paint - damage * PaintDamagePerHit);
                     // Today's roll, with today's pool: "jpn" as it always was,
                     // so PSX_FAULT_CRASH=0 alone puts the old crash back even
@@ -2215,12 +2216,7 @@ namespace PSXRacing.LifeSim
                         // faults gone, because it is a refinish as well as a
                         // colour change (see Paint.Respray).
                         car.paintSkin = p.paintSkin ?? "";
-                        car.paint = 100f;
-                        // R0b: the FINISH rows (the clear coat) - no row was
-                        // ever on the "paint" lane, so this cleared nothing.
-                        // Rust under fresh paint stays. PSX_FAULT_BYCLASS=0: the lane.
-                        if (FaultLeaks.ByClassOn) car.faults.RemoveAll(FaultClass.ClearedByRespray);
-                        else car.faults.RemoveAll(x => x.stat == "paint");
+                        Paint.Finish(car);   // paint-1225: fresh panels, washed, the finish's faults gone; rust stays
                         s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " finished");
                     }
                     else if (p.IsEngineJob)

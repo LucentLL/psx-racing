@@ -29,10 +29,10 @@ namespace PSXRacing.LifeSim
             bool can = S.money >= price && booth == null && elsewhere == null;
             string label = booth != null ? "IN THE BOOTH  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
                 : (show == worn ? "REFINISH IT IN " : "SPRAY IT ") + Paint.LabelOf(def, show) + "  ·  " + MenuKit.Money(price);
-            string under = booth != null ? "IT COMES BACK " + Paint.LabelOf(def, Paint.IndexOf(def, booth.paintSkin) >= 0 ? Paint.IndexOf(def, booth.paintSkin) : worn) + ", PANELS LIKE NEW"
+            string under = booth != null ? "IT COMES BACK " + Paint.LabelOf(def, Paint.IndexOf(def, booth.paintSkin) >= 0 ? Paint.IndexOf(def, booth.paintSkin) : worn) + ", WASHED, PANELS LIKE NEW"
                 : elsewhere != null ? (elsewhere.StartsWith("car is") ? "THE " : "") + elsewhere.ToUpperInvariant()
                 : S.money < price ? "YOU HAVE " + MenuKit.Money(S.money)
-                : "THEY KEEP THE CAR OVERNIGHT  ·  PANELS LIKE NEW";
+                : "THEY KEEP IT OVERNIGHT  ·  BACK WASHED, PANELS LIKE NEW";
             CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, ColW, bh, MenuKit.Accent, can ? () =>
             {
                 string err = Paint.Respray(S, car, show);

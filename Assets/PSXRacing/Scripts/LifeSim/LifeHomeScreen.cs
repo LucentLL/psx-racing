@@ -307,8 +307,8 @@ namespace PSXRacing.LifeSim
             // Coming back in from somewhere that asked for a particular screen.
             // Read once and cleared, so it is a hand-off and not a preference.
             if (!string.IsNullOrEmpty(PendingTab)) { tab = PendingTab; PendingTab = null; }
-            if (PendingClub != null) { if (tab == "club") clubView = PendingClub; PendingClub = null; }
             if (tab == "tapes") ToRecordings();   // footage144: a recording was watched; its folder is on the computer
+            if (PendingClub != null) { if (tab == "club") clubView = PendingClub; PendingClub = null; }
 
             // A TOWN ERRAND'S WAY BACK ONLY SURVIVES THE HOP THAT ARMED IT.
             // TownReturn is a static, so without this a shop visit three
@@ -3500,7 +3500,7 @@ namespace PSXRacing.LifeSim
 
             float w = SideW - 24f, left = -w * 0.5f, y = -10f, h = w / 1.6f;
             viewParent = carSide;
-            var view = CarViewPanel(spec, 0f, y, w, h, CarModelLibrary.Default, car, sideSkin);
+            var view = CarViewPanel(spec, 0f, y, w, h, CarModelLibrary.Default, Paint.Previewed(car, spec, sideSkin), sideSkin);   // paint-1225: another colour is shown as the shop hands it back
             viewParent = null;
             if (view != null)
             {
@@ -7042,8 +7042,8 @@ namespace PSXRacing.LifeSim
             MenuKit.Label(body, booth != null
                     ? "It comes back " + Paint.LabelOf(def, Paint.IndexOf(def, booth.paintSkin) >= 0
                           ? Paint.IndexOf(def, booth.paintSkin) : worn) +
-                      ", panels at 100%. It is on the calendar."
-                    : "They keep the car overnight: back tomorrow morning, panels at 100%.",
+                      ", washed, panels at 100%. It is on the calendar."
+                    : "They keep the car overnight: back tomorrow morning, washed, panels at 100%.",
                 MenuKit.Tiny, new Vector2(0.5f, 1f),
                 new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, ColW);
             y -= 32f;

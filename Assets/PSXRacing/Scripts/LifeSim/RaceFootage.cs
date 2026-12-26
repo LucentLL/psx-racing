@@ -48,16 +48,18 @@ namespace PSXRacing.LifeSim
     /// WHOSE: a recording belongs to the career that drove it; another one can watch it. An older file does not say whose it
     /// is: the first career that uses it has it.
     ///
-    /// Switch: PSX_FOOTAGE=1 (the LAB's row "footage"). Off = the shelf and the video counter as before.
+    /// Switch: PSX_FOOTAGE=1 / 0 (the LAB's row "footage"). Off = the shelf and the video counter as before.
     /// </summary>
     public static class RaceFootage
     {
+        /// <summary>The row as the game is delivered.</summary>
+        public const bool StartsOn = false;   // until the played checks are through
         static int on = -1;
         public static bool On
         {
             get
             {
-                if (on < 0) on = Environment.GetEnvironmentVariable("PSX_FOOTAGE") == "1" ? 1 : 0;
+                if (on < 0) on = (Environment.GetEnvironmentVariable("PSX_FOOTAGE") is string v && v.Length > 0 ? v == "1" : StartsOn) ? 1 : 0;
                 return on == 1;
             }
             set => on = value ? 1 : 0;
@@ -223,6 +225,9 @@ namespace PSXRacing.LifeSim
             return u != null ? (Tapes.Way)u.way : h != null ? h.way : Tapes.Way.Open;
         }
 
+        /// <summary>LAB off, the old counter: any career sells any tape on the shelf, as it always did, but not one that went a way already.</summary>
+        public static bool OldCounterTakes(LifeState s, Tapes.Header h) => WayOf(s, h) == Tapes.Way.Open;
+
         /// <summary>Why it can be neither burned nor uploaded, or null. Said on the page, in place of the choice.</summary>
         public static string Closed(LifeState s, Tapes.Header h)
         {
@@ -330,6 +335,8 @@ namespace PSXRacing.LifeSim
 
         static string Ordinal(int n) => n + (n % 100 / 10 == 1 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
 
+        static readonly char[] Digits = "0123456789".ToCharArray();
+
         /// <summary>A road's name as one writes it: "BEECH GAP - NC 215" is "Beech Gap NC 215".</summary>
         public static string RoadOf(Tapes.Header h)
         {
@@ -337,7 +344,7 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < words.Length; i++)
             {
                 string w = words[i];
-                if (w.Length < 2 || w == "US" || w == "NC" || w == "SC" || w == "II" || w == "III" || w != w.ToUpperInvariant()) continue;
+                if (w.Length < 2 || w.IndexOfAny(Digits) >= 0 || w == "US" || w == "NC" || w == "SC" || w == "II" || w == "III" || w != w.ToUpperInvariant()) continue;
                 var c = w.ToLowerInvariant().ToCharArray();
                 for (int k = 0; k < c.Length; k++) if (char.IsLetter(c[k]) && (k == 0 || !char.IsLetterOrDigit(c[k - 1]) && c[k - 1] != '\'')) c[k] = char.ToUpperInvariant(c[k]);
                 words[i] = new string(c);
@@ -359,10 +366,10 @@ namespace PSXRacing.LifeSim
             return RoadOf(h) + (p.Length > 0 ? ", " + p : "");
         }
 
-        /// <summary>The second half: the car and the date. "KURAI 240, Jun 12 1999".</summary>
+        /// <summary>The second half: the car and the date. "KURAI 240, Jun 12 199X".</summary>
         public static string UnderOf(Tapes.Header h)
         {
-            string car = LifeHomeScreen.ShortCar(h.PlayerCarName), date = DayOf(h.day) + " " + LifeRules.DateOf(h.day).Year;
+            string car = LifeHomeScreen.ShortCar(h.PlayerCarName), date = DayOf(h.day) + " " + LifeRules.YearOnScreen(LifeRules.DateOf(h.day));
             return car.Length > 0 ? car + ", " + date : date;
         }
 
@@ -392,7 +399,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The headline it runs under: the best thing in it.</summary>
         public static string Headline(Tapes.Header h)
         {
-            string at = h.venueName.ToUpperInvariant();
+            string at = RoadOf(h).ToUpperInvariant();
             if (h.fieldSize > 1 && h.margin < 0.5f)
                 return (h.won ? "WON BY " : "SETTLED BY ") + h.margin.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " SECONDS";
             if (Any(h, TapeClip.Pass)) return Pick(h, 2) == 0 ? "THE PASS AT " + at : "ONE MOVE, AND IT STUCK";
@@ -403,9 +410,12 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>What an upload does for the player, before he chooses: no number.</summary>
-        public static string Promise(string mag, int level)
+        public static string Promise(LifeState s, string mag, int level)
         {
             bool legal = mag == LegalMagId;
+            if ((legal ? s.racingRep : s.streetRep) >= 100f)   // (the choice is final: do not promise what cannot come)
+                return legal ? "Everybody at the track knows your name already. No more racing rep, no money."
+                             : "Everybody on the street knows your name already. No more street rep, no money.";
             switch (level)
             {
                 case Cover: return legal ? "Everybody at the track sees your car. Racing rep, no money." : "The whole street sees your car. Street rep, no money.";

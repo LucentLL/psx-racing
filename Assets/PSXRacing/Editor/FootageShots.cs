@@ -72,19 +72,20 @@ namespace PSXRacing.EditorTools
                 Write(Head(s, "more" + i, "Sprint", i % 2 == 0 ? "INDEPENDENCE SPRINT \u2014 US 74" : "Parkway Overlook Hill Climb, Reverse", 1 + i % 4, 1 + i, 5f, 10 + i, i == 0 ? Tapes.RaceKind.Solo : Tapes.RaceKind.Street), 95 + 40 * i, 7 + i);
         }
 
-        static void Use(LifeState s)
+        internal static void Use(LifeState s)
         {
             var saving = RaceFootage.Saving;
             RaceFootage.Saving = () => { };
             try
             {
                 s.careerId = RaceFootage.MarkOfOld(s.playerName);
+                int today = s.day = LifeRules.NewGameDay + 75;   // (the preview's career stands on its first day: no month before it)
                 Files(s);
                 var shelf = Tapes.Shelf();
                 RaceFootage.Burn(s, shelf.Find(x => x.id == "used"), out _);
-                s.day = Mathf.Max(1, s.day - 32);   // last month's cover: this month's is open
+                s.day = today - 32;   // last month's cover: this month's is open
                 RaceFootage.Publish(s, shelf.Find(x => x.id == "ran"), out _, out _);
-                s.day += 32;
+                s.day = today;
             }
             finally { RaceFootage.Saving = saving; }
         }
@@ -128,6 +129,13 @@ namespace PSXRacing.EditorTools
                 Use(s);
                 for (int i = 0; i < 9; i++) s.discs.Add(new FootageDisc { id = "d" + i, title = i % 2 == 0 ? "Gillespie Gap, 2nd of 4" : "Parkway Overlook Hill Climb, Reverse, 4th of 8", price = 48 + 31 * i, day = s.day - i });
             });
+        }
+
+        /// <summary>The same files and nine discs, for the desk's play check (DeskPlayCheck.OnTheGlass); Done() after it.</summary>
+        internal static void ForPlay(LifeState s)
+        {
+            Use(s);
+            for (int i = 0; i < 24; i++) s.discs.Add(new FootageDisc { id = "d" + i, title = "Gillespie Gap, 2nd of 4", price = 48 + i, day = s.day - 1 - i });
         }
 
         internal static void Done()

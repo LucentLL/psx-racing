@@ -205,7 +205,7 @@ namespace PSXRacing.Devices
             glowing.Add(rubber);
 
             // (z: 0 is the middle of the housing, the face is toward -Z)
-            Part("Body", transform, Pill(0.048f, 0.113f, 0.016f, -0.0110f, 0.0110f, 0.0042f, 0.10f), new Vector3(0f, 0.0565f, 0f), shell);
+            Part("Body", transform, Pill(0.048f, 0.113f, 0.016f, -0.0110f, 0.0110f, 0.0036f, 0.08f), new Vector3(0f, 0.0565f, 0f), shell);
             var body = transform.Find("Body");
             Part("Rim", body, Pill(0.0400f, 0.0480f, 0.012f, -0.0004f, 0.0004f, 0.0003f, 0f), new Vector3(0f, 0.0215f, -0.01115f), rim);
             Part("Glass", body, Pill(0.0372f, 0.0452f, 0.011f, -0.0004f, 0.0004f, 0.0003f, 0f), new Vector3(0f, 0.0215f, -0.01145f), black);
@@ -218,9 +218,9 @@ namespace PSXRacing.Devices
             pad.SetParent(transform, false);
             string[] names = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "Star", "0", "Pound" };
             for (int i = 0; i < names.Length; i++)
-                Part("Key_" + names[i], pad, Pill(0.0110f, 0.0064f, 0.0030f, -0.0013f, 0.0013f, 0.0009f, 0f, Cell(i)), new Vector3((i % 3 - 1) * 0.0134f, 0.0345f - i / 3 * 0.0086f, -0.0113f), rubber);
-            Part("Key_Talk", pad, Pill(0.0110f, 0.0056f, 0.0026f, -0.0013f, 0.0013f, 0.0009f, 0f), new Vector3(-0.0134f, 0.0432f, -0.0113f), M(new Color(0.06f, 0.24f, 0.09f), 0.45f));
-            Part("Key_End", pad, Pill(0.0110f, 0.0056f, 0.0026f, -0.0013f, 0.0013f, 0.0009f, 0f), new Vector3(0.0134f, 0.0432f, -0.0113f), M(new Color(0.33f, 0.05f, 0.04f), 0.45f));
+                Part("Key_" + names[i], pad, Pill(0.0104f, 0.0061f, 0.0029f, -0.0013f, 0.0013f, 0.0009f, 0f, Cell(i)), new Vector3((i % 3 - 1) * 0.0125f, 0.0352f - i / 3 * 0.0080f, -0.0113f), rubber);
+            Part("Key_Talk", pad, Pill(0.0110f, 0.0056f, 0.0026f, -0.0013f, 0.0013f, 0.0009f, 0f), new Vector3(-0.0128f, 0.0432f, -0.0113f), M(new Color(0.06f, 0.24f, 0.09f), 0.45f));
+            Part("Key_End", pad, Pill(0.0110f, 0.0056f, 0.0026f, -0.0013f, 0.0013f, 0.0009f, 0f), new Vector3(0.0128f, 0.0432f, -0.0113f), M(new Color(0.33f, 0.05f, 0.04f), 0.45f));
             Part("Key_Up", pad, Pill(0.0100f, 0.0024f, 0.0011f, -0.0013f, 0.0013f, 0.0009f, 0f), new Vector3(0f, 0.0449f, -0.0113f), rim);
             Part("Key_Down", pad, Pill(0.0100f, 0.0024f, 0.0011f, -0.0013f, 0.0013f, 0.0009f, 0f), new Vector3(0f, 0.0416f, -0.0113f), rim);
         }

@@ -44,6 +44,8 @@ namespace PSXRacing.Town
         int listPage;
         readonly HashSet<PizzaRun.Order> printed = new HashSet<PizzaRun.Order>();
         readonly List<Canvas> hidden = new List<Canvas>();
+        Camera street;
+        int streetSees;
 
         static LifeState S => LifeSimManager.State;
 
@@ -66,6 +68,9 @@ namespace PSXRacing.Town
             if (Application.isPlaying)
                 foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
                     if (c.isRootCanvas && c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay && c.sortingOrder < Order) { c.enabled = false; hidden.Add(c); }
+            // (the machine fills the window: the street behind it goes on, and is not drawn)
+            street = Application.isPlaying ? Camera.main : null;
+            if (street != null) { streetSees = street.cullingMask; street.cullingMask = 0; }
             canvas = MenuKit.Canvas(transform, "ShopCanvas", Order);
             OnFoot.PhoneInHand.Desk(true);
             Sit();
@@ -82,6 +87,8 @@ namespace PSXRacing.Town
             canvas = null;
             foreach (var c in hidden) if (c != null) c.enabled = true;
             hidden.Clear();
+            if (street != null) street.cullingMask = streetSees;
+            street = null;
             PcSounds.AtDesk(false);
             OnFoot.PhoneInHand.Desk(false);
             onClosed?.Invoke();

@@ -45,6 +45,14 @@ namespace PSXRacing.Devices
         /// <summary>There is a desk to lean back to.</summary>
         public bool CanLean => roomOn && room != null && room.Set && !room.Shop;
         public PcRoom Room => room;
+        /// <summary>The phone in its base can be seen in the view he has.</summary>
+        public bool PhoneInSight => up && roomOn && room != null && room.Set && (desk || room.PhoneWhole);
+        /// <summary>That place of the window is on the phone on the desk.</summary>
+        public bool PhoneAt(Vector2 pixel)
+        {
+            foreach (var s in spots) if (s.id == "phone" && s.look.on && RectTransformUtility.RectangleContainsScreenPoint(s.rt, pixel, null)) return true;
+            return false;
+        }
 
         /// <summary>Back in the chair, or bent to the screen again.</summary>
         public void Lean(bool back)
@@ -184,7 +192,7 @@ namespace PSXRacing.Devices
                 s.rt.anchoredPosition = new Vector2(x0, y0);
                 s.rt.sizeDelta = new Vector2(x1 - x0, y1 - y0);
                 var nav = s.button.navigation; nav.mode = desk ? Navigation.Mode.Explicit : Navigation.Mode.None; s.button.navigation = nav;
-                Name(s, W, H);
+                Name(s, W, H, sideL, sideR);
             }
             if (desk) Untangle(H);
             bool small = !desk && !Moving && !room.PhoneWhole;
@@ -197,7 +205,7 @@ namespace PSXRacing.Devices
         }
 
         /// <summary>A thing's name: over the mail and the phone, under the rest, inside the window.</summary>
-        void Name(Spot s, float W, float H)
+        void Name(Spot s, float W, float H, float sideL, float sideR)
         {
             string words = Caption != null ? Caption(s.id) : s.id.ToUpperInvariant();
             if (s.word.text != words) s.word.text = words;
@@ -206,7 +214,24 @@ namespace PSXRacing.Devices
             s.plate.sizeDelta = new Vector2(pw, ph);
             Vector2 at = s.rt.anchoredPosition, size = s.rt.sizeDelta;
             float x = at.x + size.x * 0.5f - pw * 0.5f, y = s.id == "mail" || s.id == "phone" ? at.y + size.y + 6f : at.y - ph - 6f;
-            s.plate.anchoredPosition = new Vector2(Mathf.Clamp(x, 6f, W - pw - 6f), Mathf.Clamp(y, 6f, H - ph - 6f));
+            x = Mathf.Clamp(x, 6f, W - pw - 6f); y = Mathf.Clamp(y, 6f, H - ph - 6f);
+            // (not over the monitor and not over a note on it: beside them, away from the glass)
+            if (s.id == "mail") x = Mathf.Max(6f, Mathf.Min(x, sideL - pw - 6f)); else if (s.id == "phone") x = Mathf.Min(W - pw - 6f, Mathf.Max(x, sideR + 6f));
+            float px = Mathf.Max(1, cam.pixelHeight) / MenuKit.DesignHeight;
+            foreach (var note in room.Stuck)
+            {
+                if (note == null) continue;
+                var r = note.GetComponent<Renderer>().bounds;
+                float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+                for (int i = 0; i < 8; i++)
+                {
+                    var p = WorldToPixel(r.center + Vector3.Scale(r.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f))) / px;
+                    x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); y0 = Mathf.Min(y0, p.y); y1 = Mathf.Max(y1, p.y);
+                }
+                if (x + pw <= x0 || x >= x1 || y + ph <= y0 || y >= y1) continue;
+                x = (x0 + x1) * 0.5f < W * 0.5f ? Mathf.Max(6f, x0 - pw - 6f) : Mathf.Min(W - pw - 6f, x1 + 6f);
+            }
+            s.plate.anchoredPosition = new Vector2(x, y);
         }
 
         /// <summary>Two names never lie over each other: the later one goes up until it is free.</summary>

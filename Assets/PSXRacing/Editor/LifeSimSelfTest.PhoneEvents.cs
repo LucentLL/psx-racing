@@ -1,12 +1,64 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using PSXRacing.Devices;
 using PSXRacing.LifeSim;
 
 namespace PSXRacing.EditorTools
 {
     public static partial class LifeSimSelfTest
     {
+        /// <summary>ONE PHONE (owner, 2026-12-25: "one phone, nokia that has a charging base"): the desk and the call together show one
+        /// handset at every step, and the base is lit only with the phone in it.</summary>
+        static void TestOnePhone() { OnePhoneAt(false); OnePhoneAt(true); }
+
+        static void OnePhoneAt(bool shop)
+        {
+            Line(shop ? "one phone at the restaurant: on its boxes or in the hand" : "one phone: in its base or in the hand");
+            bool deskWas = DeskSet.On;
+            var root = new GameObject("OnePhoneTest");
+            var mat = new Material(Shader.Find("PSX/Lit") ?? Shader.Find("Universal Render Pipeline/Lit"));
+            PcRoom room = null;
+            try
+            {
+                DeskSet.On = true;
+                room = PcRoom.Build(root.transform, mat, shop);
+                Check(room != null && room.Set, "the desk stands, with its phone");
+                if (room == null) return;
+                var o = PhoneOver.Make(root.transform);
+                void Now(string when, bool inBase)
+                {
+                    room.Tick();
+                    int n = root.GetComponentsInChildren<PhoneHandset>().Length;
+                    Check(n == 1 && room.PhoneHome == inBase && room.ChargeLit == (inBase && !shop), when + ": one phone, " + (inBase ? "in its base, the light on" : "in the hand, the base empty and dark"), n + (room.PhoneHome ? ", home" : ", out") + (room.ChargeLit ? ", lit" : ", dark"));
+                }
+                Now("nobody calls", true);
+                o.Show(); o.Ring(false);
+                Now("he takes it", false);
+                o.Hide();
+                Now("he hangs up", true);
+                o.Show(); o.Ring(true, true);
+                Now("it rings on the desk before him", true);
+                o.Ring(false, true);
+                Now("he picks it up", false);
+                o.Hide();
+                Now("and hangs up", true);
+                o.Show(); o.Ring(true, false);
+                Now("it rings and no desk is in sight", false);
+                o.Hide();
+                Now("he lets it ring", true);
+                o.Show(); o.Ring(true, true); o.Hide();
+                Now("it rang on the desk and nobody came", true);
+            }
+            finally
+            {
+                room?.Dispose();
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(mat);
+                DeskSet.On = deskWas;
+            }
+        }
+
         static Talk PvCall(EventDef ev) => PhoneTalk.Open(ptS, new PhoneCall { place = "event:" + ev.id, matter = PhoneLine.AboutEvent, id = ev.id });
 
         /// <summary>SIGNING UP IS A CALL (PC144): the organizer, the fee, the calendar; what lets the player ask for less; the street that does not know him.</summary>
@@ -67,13 +119,13 @@ namespace PSXRacing.EditorTools
             }
 
             // ---- a street event that has never heard of him ----
-            var street = Events.All.Where(x => x.street && x.repNeed > 0).OrderBy(x => x.repNeed).First();
+            // (one that asks for more than being on the lists does: the FRIDAY NIGHT RUN is only seen by somebody with all the name it asks for)
+            var street = Events.All.Where(x => x.street && x.listed && x.repNeed > Events.StreetListRep * 2).OrderBy(x => x.repNeed).First();
             PtCareer(3000);
             s = ptS;
-            Events.Hear(s, street, "test");
-            s.streetRep = 0f;
+            s.streetRep = Events.StreetListRep;
             t = PvCall(street);
-            Check(t.node == "ev.no" && !PhoneTalk.EventMayAsk(s, street), "a street event, no name at all: no", t.Said + " / " + t.Note);
+            Check(t.node == "ev.no" && !PhoneTalk.EventMayAsk(s, street), "a street event, on the lists and no more: no", t.Said + " / " + t.Note);
             s.streetRep = street.repNeed * 0.6f;
             t = PvCall(street);
             Check(t.node == "ev.who" && Offered(t, "ev.who.cash"), "half a name: twice the fee is an answer", Offers(t));
@@ -87,8 +139,7 @@ namespace PSXRacing.EditorTools
             Check(Events.ActiveEntry(s, street) != null && s.money == cash - street.fee * 2, "he is in for twice the fee", MenuKit.Money(cash - s.money));
             PtCareer(3000);
             s = ptS;
-            Events.Hear(s, street, "test");
-            s.streetRep = 0f; s.racingRep = 100f;
+            s.streetRep = Events.StreetListRep; s.racingRep = 100f;
             t = PvCall(street);
             Check(t.node == "ev.who" && Offered(t, "ev.who.track") && !Offered(t, "ev.who.cash"), "[TRACK] a name from the other side", Offers(t));
             Say(t, "ev.who.track");
@@ -96,6 +147,38 @@ namespace PSXRacing.EditorTools
             cash = s.money;
             Say(t, "ev.pay");
             Check(Events.ActiveEntry(s, street) != null && s.money == cash - street.fee, "in, for the fee");
+
+            // ---- word of mouth: the first event on the lists, for somebody who is not on them yet ----
+            bool overWas = PhoneLine.On;
+            PhoneLine.On = true;
+            try
+            {
+                var first = Events.ById("fridaynight");
+                PtCareer(3000);
+                s = ptS; s.streetRep = 0f; s.racingRep = 0f;
+                t = PvCall(first);
+                Check(!Events.Visible(s, first) && t.node == "ev.no" && !t.Note.Any(char.IsDigit) && t.Note.Contains("name"), "nobody knows him: no, and the reason in words", t.Said + " / " + t.Note);
+                Relations.Knock(s, "mechanic", 1000);
+                t = PvCall(first);
+                Check(Events.Visible(s, first) && t.node == "ev.who" && Offered(t, "ev.who.sent") && !Offered(t, "ev.who.cash") && !t.Note.Any(char.IsDigit), "[PIZZA] a business that likes him", Offers(t) + " / " + t.Note);
+                Check(!Events.All.Any(x => x.street && x != first && Events.Visible(s, x)), "the bigger ones stay where they were");
+                Say(t, "ev.who.sent");
+                t.Choose(t.Answers()[0]);
+                cash = s.money;
+                Say(t, "ev.pay");
+                Check(Events.ActiveEntry(s, first) != null && s.money == cash - first.fee, "in, for the fee", t.Said);
+                PtCareer(3000);
+                s = ptS; s.streetRep = s.racingRep = 95f;
+                var club = Clubs.All.First();
+                Clubs.Invite(s, club, "test");
+                string into = Clubs.Join(s, club);
+                s.streetRep = s.racingRep = 0f;
+                t = PvCall(first);
+                Check(t.node == "ev.who" && Offered(t, "ev.who.club") && !Offered(t, "ev.who.sent"), "[STREET] a club he runs with", into ?? Offers(t));
+                PhoneLine.On = false;
+                Check(!Events.Visible(s, first), "the row OFF: the lists as they were");
+            }
+            finally { PhoneLine.On = overWas; }
 
             // ---- the reasons it cannot be ----
             PtCareer(0);
@@ -145,6 +228,10 @@ namespace PSXRacing.EditorTools
                             if (s.money < 0) bad.Add("money below nothing");
                             if (!on) break;
                         }
+                        if (Events.ActiveEntry(s, ev) == null) continue;
+                        t = PvCall(ev);   // he calls again
+                        nodes.Add(t.node);
+                        if (t.node != "ev.in") bad.Add(ev.id + " does not know that he is on the list");
                     }
                     catch (System.Exception x) { bad.Add(ev.id + " threw " + x.GetType().Name + " " + x.Message + " " + (x.StackTrace ?? "").Split('\n')[0].Trim()); }
                 }

@@ -134,6 +134,38 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>The reset control on a car that is out (CarOut.Ask): the menu, with the cursor on the way home.</summary>
+        public void OpenForOut() { if (!open) SetOpen(true); }
+
+        // ---- a car that is out (CarOut, 12-25) ----
+        Text titleText;
+        Button exitBtn, resetBtn;
+        float titleW;
+        MenuNavWatch navWatch;
+        readonly System.Collections.Generic.List<RectTransform> underReset = new System.Collections.Generic.List<RectTransform>();
+        bool outShown;
+
+        /// <summary>The page for a car that cannot go on: the title says so, RESET CAR is not offered (what is under it moves
+        /// up a row), and the cursor's links leave it out. And back, when the debug bench has put the car right.</summary>
+        public void ShowOut(bool isOut)
+        {
+            if (titleText != null)
+            {
+                titleText.text = isOut ? CarOut.Words(playerCar) : "PAUSED";
+                titleText.fontSize = 34;
+                while (titleText.fontSize > LifeSim.MenuKit.MinLabelSize && titleText.preferredWidth > titleW) titleText.fontSize--;
+            }
+            if (isOut == outShown) return;
+            outShown = isOut;
+            if (resetBtn == null) return;
+            resetBtn.gameObject.SetActive(!isOut);
+            foreach (var rt in underReset) if (rt != null) rt.anchoredPosition += new Vector2(0f, isOut ? RowStep : -RowStep);
+            var walk = new System.Collections.Generic.List<Selectable>(menuItems);
+            if (isOut) walk.Remove(resetBtn);
+            MenuNav.Column(walk);
+            MenuNav.Defer(navWatch, null, walk, null);
+        }
+
         /// <summary>The measuring run (PerfTour.Still.cs): opened and closed as the player does.</summary>
         public void ToolOpen(bool v) => SetOpen(v);
 
@@ -149,6 +181,8 @@ namespace PSXRacing
             Time.timeScale = v ? 0f : 1f;
             AudioListener.pause = v;
 
+            bool isOut = v && CarOut.Is(playerCar);
+            if (v) ShowOut(isOut);
             // Re-read the fuel row on the way in: its price is a function of
             // how empty the tank is right now.
             if (v && fuelLabel != null) FitRow(fuelLabel, FuelLabel());
@@ -163,7 +197,8 @@ namespace PSXRacing
             // selected is a pad-proof trap: it opens on Start and there is no
             // way to move through it.
             if (EventSystem.current == null) return;
-            if (v) MenuNav.Select(menuItems.Count > 0 ? menuItems[0] : null);
+            // On a car that is out, on the way home: there is nothing to resume.
+            if (v) MenuNav.Select(isOut && exitBtn != null ? exitBtn : menuItems.Count > 0 ? menuItems[0] : null);
             else EventSystem.current.SetSelectedGameObject(null);
         }
 
@@ -230,7 +265,8 @@ namespace PSXRacing
         /// </summary>
         void ResetCar()
         {
-            if (playerCar != null && CareerDrive.ResetAllowed) DriveSession.Respawn(playerCar);
+            if (CarOut.Is(playerCar)) { MenuNav.Select(exitBtn); return; }
+            if (playerCar != null && CareerDrive.ResetAllowed) DriveSession.Respawn(playerCar, "his key, RESET CAR in the menu");
             SetOpen(false);
         }
 
@@ -353,6 +389,7 @@ namespace PSXRacing
         }
         Text fuelLabel;
         Text exitLabel;
+        const float RowStep = 52f;
 
         /// <summary>The leave row names where it goes. A playtester read EXIT
         /// TO MENU as quitting the game. With a dead engine it is the tow home,
@@ -360,6 +397,7 @@ namespace PSXRacing
         string ExitLabel()
         {
             if (PreviewCoverWords != null) return "TOW TRUCK: " + PreviewCoverWords;   // the preview tool's covered row
+            if (CarOut.Preview) return CareerDrive.Strict ? "CALL TOW TRUCK — " + LifeSim.MenuKit.Money(CareerDrive.TowFeeHere()) : "TOW CAR HOME";
             // OWNER'S ANSWER 8: a career car that cannot get itself home goes
             // on a truck, and the truck costs.
             if (CareerDrive.NeedsTow(playerCar))
@@ -655,11 +693,12 @@ namespace PSXRacing
             LifeSim.MenuKit.GridBackdrop(panel.transform);
 
             var top = new Vector2(0.5f, 1f);
-            const float RowW = 420f, RowH = 44f, RowStep = 52f, BlockH = 500f;
+            const float RowW = 420f, RowH = 44f, BlockH = 500f;
             float off = Mathf.Max(0f, (LifeSim.MenuKit.DesignHeight - BlockH) * 0.5f);
             var title = LifeSim.MenuKit.Label(panel.transform, "PAUSED", 34, top, new Vector2(0f, -14f - off),
                                               TextAnchor.MiddleCenter, LifeSim.MenuKit.Accent, 420f, 44f, bold: true);
             title.name = "Title";
+            titleText = title; titleW = Mathf.Min(760f, LifeSim.MenuKit.HalfWidth * 2f - 80f);
 
             float y = -72f - off;
             menuItems.Clear();
@@ -688,7 +727,9 @@ namespace PSXRacing
             }
             // Answer 8: no reset in a non-debug career - the leave row turns
             // into CALL TOW TRUCK when the car is stuck (LeaveOrTow).
-            if (CareerDrive.ResetAllowed) Row("RESET CAR (UNSTICK)", ResetCar);
+            underReset.Clear(); outShown = false;
+            resetBtn = CareerDrive.ResetAllowed ? Row("RESET CAR (UNSTICK)", ResetCar) : null;
+            int afterReset = panel.transform.childCount;
             // Where it applies: a car with a tank. Above RESTART, because a
             // player opening this menu with a dead engine is here for one of
             // these two rows, and the cheap one should be reached first.
@@ -702,7 +743,8 @@ namespace PSXRacing
             if (CareerDrive.RestartOffered) Row("RESTART RACE", RestartRace);
             // Where it goes, not "menu": a playtester read EXIT TO MENU as
             // quitting the game.
-            exitLabel = Row(ExitLabel(), LeaveOrTow).GetComponentInChildren<Text>();
+            exitBtn = Row(ExitLabel(), LeaveOrTow);
+            exitLabel = exitBtn.GetComponentInChildren<Text>();
             FitRow(exitLabel, ExitLabel());
 
             // One door to the settings menu. A strip of its page names opened
@@ -734,9 +776,10 @@ namespace PSXRacing
             labLabel.name = "LabLine";
             labVersion = -1;
             RefreshLabLine();
+            for (int i = afterReset; i < panel.transform.childCount; i++) underReset.Add(panel.transform.GetChild(i) as RectTransform);
 
             MenuNav.Column(menuItems);
-            var navWatch = MenuNav.Watch(gameObject, menuItems[0]);
+            navWatch = MenuNav.Watch(gameObject, menuItems[0]);
             MenuNav.Defer(navWatch, null, menuItems, null);
             // Debug readout lives outside the panel so it stays up while driving
             var dbgGO = new GameObject("DebugText");

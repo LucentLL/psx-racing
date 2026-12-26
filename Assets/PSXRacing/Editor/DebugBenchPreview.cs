@@ -135,6 +135,28 @@ namespace PSXRacing.EditorTools
             Debug.Log("[BenchPreview] done");
         }
 
+        /// <summary>(12-25) The pause menu of a car that is out (CarOut), in a debug career and in a real one (the truck),
+        /// at every size: nothing cut, nothing off the canvas. Writes Screenshots/carout/.</summary>
+        public static void CaptureOut()
+        {
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "carout");
+            Directory.CreateDirectory(outDir);
+            LifeSimManager.UseScratchSave("carout");
+            LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex);
+            CarOut.Preview = true;
+            try
+            {
+                LifeRules.EnableDebug(LifeSimManager.State);
+                ShootPause(outDir, "pause_out_debug");
+                LifeSimManager.State.debugMode = false;
+                ShootPause(outDir, "pause_out_career");
+            }
+            finally { CarOut.Preview = false; RaceHandoff.ClearAll(); MenuKit.ScreenSizeOverride = Vector2.zero; LifeSimManager.UseCareerSave(); }
+            ShootPause(outDir, "pause_today");
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            Debug.Log("[BenchPreview] done (out)");
+        }
+
         /// <summary>(music-1222) OPTIONS, AUDIO alone with the soundtrack's four rows, at the three sizes of the rules,
         /// from a drive's pause menu and from the front end. Writes Screenshots/music/.</summary>
         public static void CaptureAudio()
@@ -591,6 +613,7 @@ namespace PSXRacing.EditorTools
                 if (build == null) { Debug.LogError("[BenchPreview] no PauseMenu.BuildUI"); return; }
                 build.Invoke(menu, null);
                 menu.TellWeather();
+                if (CarOut.Preview) menu.ShowOut(true);
                 PauseMenu.PreviewFuelRow = false;
                 if (tab.HasValue) menu.OpenSettings(tab.Value);
                 }

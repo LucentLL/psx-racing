@@ -451,6 +451,8 @@ namespace PSXRacing
         /// power % (exhaust), the x1.3 (bar).</summary>
         public float mag;
         public int zone, side, corner;
+        /// <summary>VisualOnly: how far the bumper bar behind this cover went (1 crushed, 2 pushed back, 3 torn away), for its picture.</summary>
+        public int bar;
     }
 
     /// <summary>What one incident does to the car.</summary>
@@ -500,6 +502,10 @@ namespace PSXRacing
     {
         public int hitId, kind, zone, side, corner = -1, band;
         public float dv, closing, t0, tLast;
+        /// <summary>12-25 (DamageRules.RealStopOn): the most speed the car lost within 0.3 s while this hit was on, every push counted (CarHits); -1: not measured.</summary>
+        public float lost = -1f;
+        /// <summary>A bar crushed by an earlier hit stood behind it (its band was read with BarCrushMult).</summary>
+        public bool barGone;
         public Vector3 pos;
         public bool narrow, glancing, running, reported;
         public string what = "";
@@ -516,6 +522,8 @@ namespace PSXRacing
         /// <summary>Fix pass 1 (the race census): another car's nose struck this
         /// one, and this car's nose did not strike it - not this driver's doing.</summary>
         public bool struck;
+        /// <summary>VisualOnly: it was booked for its look alone.</summary>
+        public bool look;
         /// <summary>DAMAGE-1224 (CrashShape, LAB "crashbody"): the shape of its blows on the body; null while the row is off.</summary>
         public List<Dent> dents;
         /// <summary>DAMAGE-1224 (the same row): its metal was dragged along something, long and hard enough to have to be put right.</summary>
@@ -539,9 +547,12 @@ namespace PSXRacing
         /// car happens on this drive - the pull, the power, the radiator, the
         /// bags, the FAIL - without banking (no save, no injury).</summary>
         public bool LiveFx;
+        /// <summary>DAMAGE: VISUAL ONLY (VisualOnly; the career's row or the arcade's), as the drive was armed: a hit leaves
+        /// what can be seen and nothing else.</summary>
+        public bool LookOnly;
         /// <summary>The drive's damage acts on the car: a career car's, or the
         /// arcade's FULL.</summary>
-        public bool Acts => Banks || LiveFx;
+        public bool Acts => (Banks || LiveFx) && !LookOnly;
         public string CarId = "";
         public int Day;
         public float Odo;
@@ -613,14 +624,16 @@ namespace PSXRacing
             if (owned == null) return false;
             var L = new DamageLedger(car, resp, true, System.Guid.NewGuid().GetHashCode())
             {
-                CarId = id, Day = s.day, Odo = owned.odoMiles, bumper = CrashStopGap.LiveBumper(),
+                CarId = id, Day = s.day, Odo = owned.odoMiles, bumper = CrashStopGap.LiveBumper(), LookOnly = VisualOnly.In(s),
             };
+            if (L.LookOnly) Debug.Log("[Damage] this drive: VISUAL ONLY");
             if (owned.faults != null)
                 foreach (var f in owned.faults)
                 {
                     if (f == null) continue;
                     if (f.id == DamageModel.BarId && (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear))
                         L.barCrushed[f.zone1] = true;
+                    if (L.LookOnly && f.bar > 0 && (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear)) L.barCrushed[f.zone1] = true;      // (its dents go as deep as they would)
                     if (f.id == DamageModel.RadiatorId)
                         L.baseWeep = Mathf.Max(L.baseWeep, DamageModel.WeepFor(DamageModel.LeakFor(f.stage)));
                 }
@@ -677,6 +690,7 @@ namespace PSXRacing
                 var open = Find(cid);
                 if (open == null) return;
                 open.tSeen = now;
+                if (now - open.t0 <= CarHits.RealS) { Real(open.inc); Real(open.inc2); }
                 if (now - open.t0 > DamageModel.PulseSeconds)
                 {
                     // R1a part 2 (DamageRules.ScrapeOn): a held scrape adds no
@@ -752,8 +766,19 @@ namespace PSXRacing
                                         c.collider != null ? c.collider.name : "?");
             }
             lastContact = now;
+            Lost(p.inc); Lost(p.inc2);
             Grow(p, now);
+            Real(p.inc); Real(p.inc2);
         }
+
+        /// <summary>12-25: what the car really lost so far, onto the hit (the retire line's measure, DamageRules.Lost).</summary>
+        bool Lost(Incident inc)
+        {
+            if (inc == null || resp == null || resp.Hits == null || resp.Hits.LostNow <= inc.lost) return false;
+            inc.lost = resp.Hits.LostNow;
+            return true;
+        }
+        void Real(Incident inc) { if (Lost(inc) || (inc != null && inc.fail == DamageRules.FailNone && inc.lost >= DamageRules.FailMps)) { if (DamageRules.RealStopOn) CheckFail(inc); } }
 
         void Grow(Pulse p, float now)
         {
@@ -790,7 +815,8 @@ namespace PSXRacing
         /// <summary>R1a part 2: the structural FAIL (DamageRules), acted on once a drive.</summary>
         void CheckFail(Incident inc)
         {
-            if (inc == null || inc.fail != DamageRules.FailNone) return;
+            if (inc == null || inc.fail != DamageRules.FailNone || LookOnly) return;
+            if (Banks && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State)) return;   // the bench's VEHICLE DAMAGE off: no FAIL, whoever asks
             int f = DamageRules.FailOf(inc);
             if (f == DamageRules.FailNone) return;
             inc.fail = f;
@@ -854,8 +880,11 @@ namespace PSXRacing
             else if (inc.kind == DamageModel.KDrop) band = DamageModel.DropBand(inc.dv);
             else if (inc.kind == DamageModel.KRoll) band = DamageModel.RollBand(inc.dv, inc.quarters);
             else if (inc.kind == DamageModel.KWater) band = 1;
-            else band = DamageModel.Band(inc.zone, inc.dv, bumper, inc.narrow, inc.glancing,
-                                         inc.zone == DamageModel.ZFront || inc.zone == DamageModel.ZRear ? barCrushed[inc.zone] && !BarThisIncident(inc) : false);
+            else
+            {
+                inc.barGone = (inc.zone == DamageModel.ZFront || inc.zone == DamageModel.ZRear) && barCrushed[inc.zone] && !BarThisIncident(inc);
+                band = DamageModel.Band(inc.zone, inc.dv, bumper, inc.narrow, inc.glancing, inc.barGone);
+            }
             if (band < inc.band) band = inc.band;
             inc.band = band;
             if (Banks && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State))
@@ -863,14 +892,15 @@ namespace PSXRacing
                 // TEST RULE (owner 2026-12-13, the bench's RULES page: VEHICLE DAMAGE off, a debug career
                 // only): the car takes nothing from this - no rows, no bags, no structural FAIL. The
                 // driver is still read (DEATH and CONCUSSION are their own switches).
-                LifeSim.CrashFates.OnIncident(car, inc, Banks);
+                if (!LookOnly) LifeSim.CrashFates.OnIncident(car, inc, Banks);
                 dirty = true;
                 return;
             }
             DamageModel.Resolve(inc, bumper);
             SrsBag.AfterResolve(inc, Acts);   // R1a part 2a: crush order + bags (+ the arcade's FULL)
+            if (LookOnly) VisualOnly.Strip(inc);
             CheckFail(inc);
-            LifeSim.CrashFates.OnIncident(car, inc, Banks);   // R1c-A: the driver
+            if (!LookOnly) LifeSim.CrashFates.OnIncident(car, inc, Banks);   // R1c-A: the driver
             ApplyLive();
         }
 
@@ -1083,7 +1113,7 @@ namespace PSXRacing
                 leak = Mathf.Max(leak, o.leakPctMin);
                 foreach (var r in o.rows)
                 {
-                    if (r.id == DamageModel.BarId && (r.zone == DamageModel.ZFront || r.zone == DamageModel.ZRear) && !barCrushed[r.zone])
+                    if ((r.id == DamageModel.BarId || r.bar > 0) && (r.zone == DamageModel.ZFront || r.zone == DamageModel.ZRear) && !barCrushed[r.zone])
                     {
                         barCrushed[r.zone] = true;
                         barFrom[r.zone] = inc.hitId;
