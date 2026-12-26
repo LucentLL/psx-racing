@@ -387,12 +387,23 @@ namespace PSXRacing
         /// PC140 (12-24) crashed 36 to 335 ms after it, before Application.Quit was called ("Failed to process DXGI messages",
         /// 80070057: ID3D12GraphicsCommandList::Close refused the list), so they read as crashes on closing; the same run also ended
         /// clean once (it is a matter of time, not of a LAB row). The tours that wait a frame between the two never did it. Not
-        /// proven which command was refused.</summary>
-        IEnumerator EndView(RenderTexture rt, RenderTexture screen)
+        /// proven which command was refused.
+        /// (12-25) PC143 still lost the card once at the end of "nshots" (80004005), before the line VIEW CLOSED. The program ends a
+        /// second later and takes its textures with it, so in a player they are only let go of, never freed; <paramref name="more"/>:
+        /// the run goes on after this view.</summary>
+        IEnumerator EndView(RenderTexture rt, RenderTexture screen, bool more = false)
         {
             if (late != null) { late.tour = null; late.then = null; late.enabled = false; Destroy(late); late = null; }
             if (apCam != null) apCam.targetTexture = apWas;   // the game's own framebuffer again, as the other tours leave it
             apCam = null; apRT = null; apWas = null;
+            if (!more && !Application.isEditor)
+            {
+                LetGo(rt, screen);
+                yield return null;
+                LetGo(rt, screen);
+                Debug.Log("[PerfTour] VIEW CLOSED: its targets stay until the program ends");
+                yield break;
+            }
             yield return CloseTargets(rt, screen);
         }
 
