@@ -48,16 +48,18 @@ namespace PSXRacing.LifeSim
     /// WHOSE: a recording belongs to the career that drove it; another one can watch it. An older file does not say whose it
     /// is: the first career that uses it has it.
     ///
-    /// Switch: PSX_FOOTAGE=1 (the LAB's row "footage"). Off = the shelf and the video counter as before.
+    /// Switch: PSX_FOOTAGE=1 / 0 (the LAB's row "footage"). Off = the shelf and the video counter as before.
     /// </summary>
     public static class RaceFootage
     {
+        /// <summary>The row as the game is delivered.</summary>
+        public const bool StartsOn = false;   // until the played checks are through
         static int on = -1;
         public static bool On
         {
             get
             {
-                if (on < 0) on = Environment.GetEnvironmentVariable("PSX_FOOTAGE") == "1" ? 1 : 0;
+                if (on < 0) on = (Environment.GetEnvironmentVariable("PSX_FOOTAGE") is string v && v.Length > 0 ? v == "1" : StartsOn) ? 1 : 0;
                 return on == 1;
             }
             set => on = value ? 1 : 0;
