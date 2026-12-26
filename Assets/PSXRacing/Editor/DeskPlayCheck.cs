@@ -318,6 +318,92 @@ namespace PSXRacing.EditorTools
             Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
         }
 
+        /// <summary>desk144-1225: B leans back; each thing on the desk is reached with the pad, pressed with A, a click and a tap; the mail is read; the phone goes to the hand and back.</summary>
+        IEnumerator Desk(Devices.DeviceStage stage)
+        {
+            DeskShots.Say("-- the desk: he leans back and picks what stands on it");
+            string W(string id) => "Btn_desk_" + id;
+            IEnumerator Still() { yield return null; for (int i = 0; i < 400 && stage.Moving; i++) yield return null; yield return Frames(4); }
+            yield return Press(GamepadButton.East);
+            yield return Still();
+            Ok(Get<string>("tab") == "computer" && stage.Leaned && Sel() == W("pc"), "B on the bare desktop: he leans back, the cursor on the computer", Sel());
+            Picture(stage, "play_desk");
+            yield return Press(GamepadButton.North);
+            Ok(Find("PcStartMenu") == null, "leaned back, Y opens nothing on the screen");
+            foreach (string id in new[] { "printer", "mail", "phone", "cds", "pc" })
+            {
+                int n = -1;
+                yield return PadTo(W(id), v => n = v);
+                Ok(n >= 0, "the pad reaches " + id, n >= 0 ? n + " presses" : "it stands on " + Sel());
+            }
+            yield return Press(GamepadButton.South);
+            yield return Still();
+            Ok(!stage.Leaned && Find("Btn_icon_mine") != null && Sel().StartsWith("Btn_icon_"), "A on the computer: he bends to the screen, the cursor on an icon", Sel());
+            yield return Press(GamepadButton.East);
+            yield return Still();
+
+            int unread = HomeMail.Unread(S);
+            navFrom = Sel();
+            yield return PadPress(W("mail"));
+            Ok(Get<string>("tab") == "mail" && HomeMail.Unread(S) == unread - 1, "A on the mail: the newest letter is open and read", unread + " -> " + HomeMail.Unread(S));
+            var first = Get<MailItem>("mailOpen");
+            int seen = HomeMail.Unread(S);
+            yield return PadPress("Btn_mail_1");
+            Ok(Get<MailItem>("mailOpen") != first && HomeMail.All(S)[1].read, "the next letter", HomeMail.Unread(S) + " not read");
+            EveryButton("the mail");
+            yield return Press(GamepadButton.East);
+            yield return Still();
+            Ok(Get<string>("tab") == "computer" && stage.Leaned, "B: back at the desk, leaned back as he was", Get<string>("tab"));
+            yield return Click(Find(W("mail")));
+            Ok(Get<string>("tab") == "mail", "a click on the mail");
+            if (Find("Btn_mail_all") != null) { yield return Click(Find("Btn_mail_all")); Ok(HomeMail.Unread(S) == 0, "MARK ALL AS READ", HomeMail.Unread(S)); }
+            yield return Click(Find("Btn_mail_back"));
+            yield return Still();
+            Ok(stage.Leaned, "a click on DESK: the desk");
+
+            yield return Click(Find(W("printer")));
+            yield return Still();
+            Ok(!stage.Leaned && Up() == "mine", "a click on the printer: the printed pages on the screen", Up());
+            yield return Press(GamepadButton.East);
+            yield return Press(GamepadButton.East);
+            yield return Still();
+            Ok(stage.Leaned, "B closes them, B again leans back");
+            yield return Tap(At(Find(W("cds"))));
+            yield return Still();
+            Ok(!stage.Leaned && Up() == "cds" || stage.Leaned && Find("PcNote") != null || GameObject.Find("Toast") != null, "a tap on the discs: their window, or a word that there are none", Up());
+            while (Up() != "") { int was = Up().Length; yield return Press(GamepadButton.East); if (Up().Length == was) break; }
+            if (!stage.Leaned) { yield return Press(GamepadButton.East); yield return Still(); }
+
+            bool overWas = PhoneLine.On;
+            PhoneLine.On = true;
+            yield return Click(Find(W("phone")));
+            yield return new WaitForSecondsRealtime(0.8f);
+            Ok(PhoneLine.InHand, "a click on the phone: it is in his hand", PhoneLine.Now != null ? PhoneLine.Now.step.ToString() : "nothing");
+            Ok(stage.Room != null && !stage.Room.PhoneHome, "its base stands empty");
+            string page = Get<string>("tab");
+            PhoneLine.HangUp();
+            yield return Frames(8);
+            Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", Get<string>("tab"));
+            string no = PhoneLine.RingHere("tow");
+            yield return Frames(20);
+            Ok(no == null && PhoneLine.Ringing && stage.Room.PhoneRings, "somebody rings: the phone on the desk is lit", no ?? PhoneLine.Now?.step.ToString());
+            PhoneLine.HangUp();
+            yield return Frames(8);
+            Ok(!stage.Room.PhoneRings, "and dark again");
+            PhoneLine.On = overWas;
+
+            // from the page on the screen, beside the monitor
+            yield return PadPress(W("pc"));
+            yield return Still();
+            var key = Find(W("phone")) ?? Find("Btn_device_phone");
+            Ok(key != null, "the phone can be pressed from the page too", (stage.Room.PhoneWhole ? "it stands beside the monitor" : "its small key") + ", window " + Screen.width + "x" + Screen.height);
+            var hit = key != null ? Hit(At(key), out _) : null;
+            Ok(hit != null && (hit == key || hit.transform.IsChildOf(key.transform)), "a click there lands on it", hit != null ? hit.name : "nothing");
+            yield return Press(GamepadButton.East);
+            yield return Still();
+            Ok(stage.Leaned, "B: the desk; the next B is the house");
+        }
+
         static Vector2 At(GameObject go, float fx = 0.5f, float fy = 0.5f)
         {
             Canvas.ForceUpdateCanvases();
@@ -440,7 +526,7 @@ namespace PSXRacing.EditorTools
 
         void Update()
         {
-            if (hardStop > 0f && Time.realtimeSinceStartup > hardStop) { hardStop = 0f; Ok(false, "the check ends inside its four minutes"); End(); }
+            if (hardStop > 0f && Time.realtimeSinceStartup > hardStop) { hardStop = 0f; Ok(false, "the check ends inside its time"); End(); }
         }
 
         void End()
@@ -456,7 +542,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
-            hardStop = Time.realtimeSinceStartup + 240f;
+            hardStop = Time.realtimeSinceStartup + (DeskSet.On ? 480f : 240f);
             var body = Body();
             while (true)
             {
@@ -735,6 +821,7 @@ namespace PSXRacing.EditorTools
             Ok(Mathf.Abs(Mathf.DeltaAngle(yaw0, yaw1)) > 15f, "a finger turns the road's shape", yaw0.ToString("0") + " -> " + yaw1.ToString("0"));
             yield return Press(GamepadButton.East);
             Ok(Up() == "", "B closes the window there too", Up());
+            if (DeskSet.On) yield return Desk(stage);
             yield return Press(GamepadButton.East);
             Ok(Get<string>("tab") == "main", "B again: the house", Get<string>("tab"));
         }

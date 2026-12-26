@@ -304,7 +304,7 @@ namespace PSXRacing.LifeSim
             foreach (var t in Toolbox.All) if (Toolbox.Owned(S, t.id)) box.Add(t.name);
             if (box.Count == 0) box.Add("NO TOOLS YET");
             doors.Add(("toolbox", "rules", "TOOLBOX", tools + " OF " + Toolbox.All.Length, tools > 0 ? StGoodBg : StNoneBg, box, () => garageCarId = S.activeCar));
-            if (Tapes.Enabled)
+            if (Tapes.Enabled && !FootageUp)
             {
                 tapes = Tapes.Count();
                 doors.Add(("tapes", "tape", "TAPE SHELF", tapes.ToString(), tapes > 0 ? StWaitBg : StNoneBg, new List<string> { tapes > 0 ? "YOUR RACES ON VIDEO" : "NO TAPE YET" }, null));

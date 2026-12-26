@@ -18,13 +18,15 @@ namespace PSXRacing.Devices
     /// The camera steps back a little (<see cref="MarginFor"/>), more on a high window than on a low one, so the type on the
     /// screen stays as large as it can. Own drawings (tools/pc-room-art.py) and boxes; lit and shown only while the computer is.
     /// </summary>
-    public sealed class PcRoom
+    public sealed partial class PcRoom
     {
         /// <summary>LAB row "pcroom" (live).</summary>
         public static bool On = Environment.GetEnvironmentVariable("PSX_PCROOM") != "0";
 
         /// <summary>Metres of room kept round the glass: the note's width beside it on a window of 1080 lines and more, less on a lower one.</summary>
-        public static float MarginFor(int windowRows) => Mathf.Lerp(0.007f, 0.022f, Mathf.InverseLerp(700f, 1080f, windowRows));
+        public static float MarginFor(int windowRows) => DeskSet.On   // (the most room that leaves the type no smaller than it was)
+            ? Mathf.Lerp(0.0190f, 0.028f, Mathf.InverseLerp(700f, 1080f, windowRows))
+            : Mathf.Lerp(0.007f, 0.022f, Mathf.InverseLerp(700f, 1080f, windowRows));
 
         const string Art = "Devices/PcRoom/";
         readonly GameObject root;
@@ -46,6 +48,7 @@ namespace PSXRacing.Devices
         PcRoom(Transform parent, Material plain)
         {
             lit = plain;
+            Set = DeskSet.On;
             root = new GameObject("PcRoom");
             root.transform.SetParent(parent, false);
             var wood = Mat("desk", 0.30f); var wall = Mat("paneling", 0.22f); var things = Mat("things", 0.18f); var print = Mat("poster", 0.30f);
@@ -59,6 +62,9 @@ namespace PSXRacing.Devices
             posterTall = Quad(root.transform, "PosterTall", new Vector3(-PosterX, PosterTop, WallZ), new Vector2(TallW, TallH), Mat("poster_tall", 0.30f), new Rect(0f, 0f, 1f, 1f));
             poster.transform.localRotation = posterTall.transform.localRotation = Quaternion.Euler(0f, 0f, 0.7f);
 
+            if (Set) BuildSet(things);
+            else
+            {
             Rect beige = Px(3, 300, 7, 300), dark = Px(985, 880, 30, 130), pages = Px(514, 714, 500, 140), spine = Px(514, 522, 506, 176), front = Px(0, 0, 511, 1023);
             Box("Directory", new Vector3(-0.322f, 0.0275f, 0.205f), new Vector3(0.225f, 0.055f, 0.275f), 5f, things, spine, pages, Px(514, 526, 500, 14));
             Box("SpeakerL", new Vector3(-0.318f, 0.055f + 0.1025f, 0.175f), new Vector3(0.102f, 0.205f, 0.120f), 11f, things, front, beige, beige);
@@ -66,6 +72,7 @@ namespace PSXRacing.Devices
             Box("SpeakerR", new Vector3(0.318f, 0.0775f + 0.1025f, 0.175f), new Vector3(0.102f, 0.205f, 0.120f), -10f, things, front, beige, beige);
             float[] turn = { 1f, -3f, 4f, 0f, -6f, 3f, 8f, -2f, 5f, -9f };
             for (int i = 0; i < turn.Length; i++) Tape(i + 3, new Vector3(0.545f + 0.004f * (i % 3), 0.0125f + 0.0255f * i, 0.30f), turn[i], things, dark);
+            }
 
             // a lamp out of the picture on the left: a warm bulb
             var go = new GameObject("DeskLamp");
@@ -94,6 +101,7 @@ namespace PSXRacing.Devices
             var fwd = root.transform.InverseTransformDirection(look * Vector3.forward);
             seenFront = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.42f, BezelZ(0.42f)) - eye);
             seenWall = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.40f, 0.652f) - eye);
+            FitSet(eye, fwd, tanH);
             // The camera looks down as much as the monitor leans back: its side stands upright in the picture and hides the wall
             // up to one angle, while an upright line on the wall leans inward as it goes down. So a poster is held by its upper
             // left corner (the window's edge) and by its lower right one (the monitor's).
@@ -102,7 +110,7 @@ namespace PSXRacing.Devices
             float hidden = WallFrom / Deep(0.40f);
             float Hang(GameObject p, float w, float h, float least)
             {
-                for (float s = 1f; s >= least; s -= 0.01f)
+                for (float s = Set ? Mathf.Min(1f, (PosterTop - PaperTop - 0.04f) / (h - 0.04f)) : 1f; s >= least; s -= 0.01f)
                 {
                     // (a small one hangs lower: the corner button is over it)
                     float top = PosterTop - 0.04f * (1f - s), left = tanH * Deep(top) - 0.006f, right = hidden * Deep(top - h * s) + 0.005f;
@@ -116,7 +124,7 @@ namespace PSXRacing.Devices
                 return 0f;
             }
             leftNote = LeftNote;
-            if (Hang(poster, WideW, WideH, 0.95f) > 0f) posterTall.SetActive(false);
+            if (Hang(poster, WideW, WideH, Set ? 0.60f : 0.95f) > 0f) posterTall.SetActive(false);
             else
             {
                 float s = Hang(posterTall, TallW, TallH, 0.5f);
@@ -136,6 +144,7 @@ namespace PSXRacing.Devices
 
         public void Dispose()
         {
+            DisposeSet();
             foreach (var o in made) Kill(o);
             made.Clear();
             Kill(root);
@@ -208,7 +217,7 @@ namespace PSXRacing.Devices
             return go;
         }
 
-        void Box(string name, Vector3 at, Vector3 size, float turn, Material m, Rect front, Rect side, Rect top)
+        GameObject Box(string name, Vector3 at, Vector3 size, float turn, Material m, Rect front, Rect side, Rect top, Transform on = null)
         {
             var v = new List<Vector3>(); var n = new List<Vector3>(); var u = new List<Vector2>(); var t = new List<int>();
             Vector3 h = size * 0.5f;
@@ -230,9 +239,10 @@ namespace PSXRacing.Devices
             var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
             mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, u); mesh.SetTriangles(t, 0);
             mesh.RecalculateBounds();
-            var go = Part(root.transform, name, mesh, m);
+            var go = Part(on != null ? on : root.transform, name, mesh, m);
             go.transform.localPosition = at;
             go.transform.localRotation = Quaternion.Euler(0f, turn, 0f);
+            return go;
         }
 
         void Tape(int i, Vector3 at, float turn, Material m, Rect dark) =>
@@ -245,6 +255,7 @@ namespace PSXRacing.Devices
         public void Write()
         {
             var s = LifeSimManager.Loaded;
+            WriteSet(s);
             string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Notes(s)) + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");
             if (now == written && papers.Count > 0) return;
             written = now;
@@ -252,7 +263,9 @@ namespace PSXRacing.Devices
             papers.Clear();
             if (s == null) return;
             var notes = Notes(s);
-            (float x, float y, float roll)[] spots = { (0.1985f, 0.487f, -3.5f), (-0.1995f, leftNote, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
+            (float x, float y, float roll)[] spots = Set   // (clear of the phone on the right and of the mail on the left)
+                ? new[] { (0.1985f, 0.492f, -3.5f), (-0.1995f, 0.478f, 4f), (0.2005f, 0.425f, 2.5f), (-0.1980f, 0.408f, -2.5f) }
+                : new[] { (0.1985f, 0.487f, -3.5f), (-0.1995f, leftNote, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
             var inks = new[] { new Color(0.96f, 0.86f, 0.36f), new Color(0.97f, 0.62f, 0.66f), new Color(0.64f, 0.86f, 0.58f), new Color(0.96f, 0.86f, 0.36f) };
             for (int i = 0; i < notes.Count && i < spots.Length; i++) Note(notes[i], spots[i].x, spots[i].y, spots[i].roll, inks[i]);
             // The calendar: beside the notes where there is wall enough, between them and smaller on 16:9, not at all on 4:3.

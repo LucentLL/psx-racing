@@ -63,6 +63,7 @@ namespace PSXRacing.EditorTools
                 return;
             }
             HomeMenu.On = true;
+            PhoneLine.On = false;   // (this check walks the PHONE page; a call over the page has PhoneOverPlayCheck)
             ShopTalk.On = false;   // (the phone's old page is what this check walks; the conversations have PhonePlayCheck)
             PcWindows.On = false;   // (this check walks the computer of one page at a time; the desk with windows has DeskPlayCheck)
             // Round PCMODEL-1215: this check plays the computer filling the window (its pointer speaks the

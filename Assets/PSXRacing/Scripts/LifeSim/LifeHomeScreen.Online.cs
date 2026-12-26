@@ -50,6 +50,7 @@ namespace PSXRacing.LifeSim
         partial void CdsWaiting(ref int count);
         partial void BuildFootage();
         partial void BuildCds();
+        partial void FootageBack(ref bool taken);
         bool PcFootageUp { get { bool on = false; FootageOn(ref on); return on; } }
 
         // =================== the addresses ===================
@@ -450,6 +451,7 @@ namespace PSXRacing.LifeSim
                 Rebuild();
                 return true;
             }
+            if (PcLeaned && t >= BootLean) PcLean(false);   // (the desk first, then he bends to the screen)
             if (pcBootPart == 0 && t >= BootCheck) { pcBootPart = 1; Rebuild(); return true; }
             PcBootShow(t);
             return false;

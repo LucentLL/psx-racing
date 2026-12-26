@@ -126,6 +126,8 @@ namespace PSXRacing.LifeSim
             if (!HomeMenu.On) return null;
             if (!string.IsNullOrEmpty(phoneDoor) && t == phoneDoor) return !OverOn ? "phone" : string.IsNullOrEmpty(overDoorFrom) ? "main" : overDoorFrom;   // (the page the call was made from)
             if (!string.IsNullOrEmpty(invDoor) && t == invDoor) return "inventory";
+            if (t == "mail") return mailFrom;
+            if (mailDoor != "" && t == mailDoor) return "mail";
             // The paper's two pages: the paper is on the computer, its desks on the phone.
             if (t == "market" || t == "junkyard") return OverOn ? "computer" : "phone";
             if (t == "wheels" || t == "parts") return "inventory";
@@ -300,7 +302,7 @@ namespace PSXRacing.LifeSim
             Door("STORED WHEELS (" + S.wheelRack.Count + ")", "wheels",
                 () => { wheelTargetId = S.activeCar; wheelsFromInspect = false; });
             Door("TOOLBOX (" + tools + " OF " + Toolbox.All.Length + " TOOLS)", "toolbox", () => garageCarId = S.activeCar);
-            if (Tapes.Enabled) Door("TAPE SHELF", "tapes", null);
+            if (Tapes.Enabled && !FootageUp) Door("TAPE SHELF", "tapes", null);
             if (PcSites.On) Door("PRINTED PAGES (" + (S.prints != null ? S.prints.Count : 0) + ")", "prints", () => { printListPage = 0; printOpen = -1; });
 
             // What is there, at a glance: the first few of each, the rest behind the doors.

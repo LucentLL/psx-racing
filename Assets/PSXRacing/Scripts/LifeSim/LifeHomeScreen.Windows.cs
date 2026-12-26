@@ -252,11 +252,12 @@ namespace PSXRacing.LifeSim
         /// <summary>B / ESC on the desk. False = nothing is open: the way out to the house.</summary>
         bool PcDeskBack()
         {
-            if (PcBooting) return false;
+            if (PcBooting || PcLeaned) return false;
             if (pcAddrOpen) { pcAddrOpen = false; Rebuild(); return true; }
             if (pcStart) { pcStart = false; Rebuild(); return true; }
             if (PcDialling) { PcDialStop(); return true; }
-            if (pcLive == null) return false;
+            bool took = false; FootageBack(ref took); if (took) return true;
+            if (pcLive == null) return PcLeanBack();   // the bare desktop: he leans back in his chair, and the next B is the house
             if (PcHasBack()) { PcSiteBack(); return true; }
             if (pcView == "ranks" && pcRankPage != "ladder") { PcGoRanks("ladder"); return true; }
             if (PcSetOn && PcTrailBack()) return true;
@@ -732,6 +733,7 @@ namespace PSXRacing.LifeSim
             }
             if (!PcDeskOn || tab != "computer") { pcBootAt = -1f; pcBootPart = 0; PcNoteLeave(); return false; }
             if (PcBooting) return PcBootTick();
+            if (PcLeaned) return ShoulderPressed();
             if (PcDialling) return false;
             if (PcNoteTick()) return true;
             TrackTick();
@@ -796,6 +798,7 @@ namespace PSXRacing.LifeSim
         /// bar, the task bar. With no window in front, the icons.</summary>
         List<Selectable> NavRows()
         {
+            if (PcLeaned) return deviceStage.Keys();   // (what stands on the desk)
             if (!pcDeskUp) return MenuNav.Collect(body);
             if (PcBooting) return new List<Selectable>();
             if (pcAddrOpen && pcAddrRoot != null) return MenuNav.Collect(pcAddrRoot);
@@ -817,7 +820,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Another window came to the front: the cursor starts at its first control, not where it was in the last one.</summary>
         void PcNavFresh()
         {
-            string now = !pcDeskUp ? "" : pcAddrOpen ? "addr" + pcAddrPage : pcStart ? "start" : pcLive != null ? (pcLive.group != "" ? pcLive.group : pcLive.key) + "|" + pcLive.place : "desk";
+            string now = PcLeaned ? "lean" : !pcDeskUp ? "" : pcAddrOpen ? "addr" + pcAddrPage : pcStart ? "start" : pcLive != null ? (pcLive.group != "" ? pcLive.group : pcLive.key) + "|" + pcLive.place : "desk";
             if (pcDeskUp && now != pcNavKey) { navName = null; navIndex = -1; }
             pcNavKey = now;
         }
@@ -964,9 +967,39 @@ namespace PSXRacing.LifeSim
             string clock = PcClock(), money = deviceLayout || pcCompact ? MenuKit.Money(S.money) : "";
             if (tasks.Count > (pcCompact ? 6 : 4)) clock = TimeOfDay.ClockWords(TimeOfDay.ForSlot(S.slotIndex, S.day));
             float cw = Mathf.Ceil(EvTextW(clock, 20, false)) + 6f, mw = money.Length > 0 ? Mathf.Ceil(EvTextW(money, 20, false)) + 6f : 0f;
-            float trayW = 10f + (mw > 0f ? mw + 12f : 0f) + (PcOnline ? ic + 10f : 0f) + (pcNotes.Count > 0 ? ic + 20f : 0f) + cw + 6f;
+            // (the computer that fills the window has no desk round it: the phone and the mail are two signs in the tray)
+            bool noDesk = PcSetOn && !deviceLayout;
+            int unread = noDesk ? HomeMail.Unread(S) : 0;
+            float count = unread > 0 ? Mathf.Ceil(EvTextW(unread.ToString(), 20, true)) + 6f : 0f;
+            float trayW = 10f + (noDesk ? 2f * (ic + 18f) + count : 0f) + (mw > 0f ? mw + 12f : 0f) + (PcOnline ? ic + 10f : 0f) + (pcNotes.Count > 0 ? ic + 20f : 0f) + cw + 6f;
             var tray = Cell("PcTray", full - 4f - trayW, trayW, false, null, out _);
             float tx = 10f;
+            Button phoneSign = null, mailSign = null;
+            Button Sign(string name, string icon, float w, UnityEngine.Events.UnityAction act)
+            {
+                var rt = MenuKit.Rect(tray, name, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(tx - 4f, 0f), new Vector2(w, ch - 4f), PcFace);
+                var img = rt.GetComponent<Image>();
+                img.raycastTarget = true;
+                img.raycastPadding = new Vector4(-2f, -6f, -2f, -6f);
+                PcBevel(rt, true, 1.5f);
+                var b = rt.gameObject.AddComponent<Button>();
+                b.targetGraphic = img;
+                var c = b.colors;
+                c.normalColor = Color.white; c.highlightedColor = new Color(1.12f, 1.12f, 1.18f); c.selectedColor = new Color(1.60f, 1.30f, 0.60f);
+                b.colors = c;
+                b.onClick.AddListener(act);
+                var g = MenuKit.Rect(rt, "Glyph", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6f, 0f), new Vector2(ic, ic), PcInk);
+                var gi = g.GetComponent<Image>();
+                gi.sprite = MenuIcons.Get(icon); gi.raycastTarget = false;
+                tx += w + 6f;
+                return b;
+            }
+            if (noDesk)
+            {
+                phoneSign = Sign("Btn_tray_phone", "phone", ic + 12f, () => DeskPicked("phone"));
+                mailSign = Sign("Btn_tray_mail", "mail", ic + 12f + count, () => DeskPicked("mail"));
+                if (unread > 0) Word((RectTransform)mailSign.transform, unread.ToString(), 6f + ic + 2f, count, true).color = new Color(0.62f, 0.08f, 0.07f);
+            }
             if (mw > 0f) { Word(tray, money, tx, mw, false).gameObject.name = "PcMoney"; tx += mw + 12f; }
             if (PcOnline) { Pic(tray, "lol16", tx); tx += ic + 10f; }
             pcNoteSign = null;
@@ -1020,6 +1053,7 @@ namespace PSXRacing.LifeSim
                 if (hol != null) hol.enabled = false;
                 if (hint.preferredWidth > room - 8f) hint.gameObject.SetActive(false);
             }
+            if (phoneSign != null) { pcTaskKeys.Add(phoneSign); pcTaskKeys.Add(mailSign); }
             if (sign != null) pcTaskKeys.Add(sign);
         }
 

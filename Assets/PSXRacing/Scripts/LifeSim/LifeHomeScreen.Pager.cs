@@ -197,7 +197,7 @@ namespace PSXRacing.LifeSim
                     Toast("TANK FILLED - " + MenuKit.Money(truck));
                 }) : null, canFill ? (Color?)null : MenuKit.BtnBgDisabled, "Btn_FUEL TRUCK");
             Cell("ALL MY CARS (" + S.cars.Count + ")", () => { garageList = true; Rebuild(); }, new Color(0.42f, 0.34f, 0.10f, 1f), "Btn_ALL MY CARS");
-            if (Tapes.Enabled)
+            if (Tapes.Enabled && !FootageUp)
                 Cell("TAPE SHELF (" + Tapes.Count() + ")", () => { tab = "tapes"; Rebuild(); }, new Color(0.22f, 0.16f, 0.26f, 1f), "Btn_tapeshelf");
             y = top - ((k + per - 1) / per) * (RowH + Gap);
         }

@@ -31,7 +31,7 @@ namespace PSXRacing.EditorTools
     ///                          Android (GLES3, Vulkan), every pass, vertex and fragment.
     /// Report: PSXRacing_pcmodel_shots.txt beside the project's Assets.
     /// </summary>
-    public static class PcModelShots
+    public static partial class PcModelShots
     {
         static readonly (string name, int w, int h)[] Shapes =
         {
