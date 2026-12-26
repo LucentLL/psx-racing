@@ -2882,6 +2882,9 @@ namespace PSXRacing
                         if (pick > tarmacEdge) { usedVerge = true; DebugOnVerge = true; }
                     }
                     else { passRb = null; passSide = 0; }
+                    float tightPick = pick;
+                    bool wide = PassWide && StreetRace && !float.IsNaN(pick) && !bo.oncoming;
+                    if (wide) pick = WiderLine(pick, bo.lat, bo.half, block, passEnd, leftLimit, tarmacEdge, heldTwoWay, myHalf);   // PASS WITH ROOM (AIDriver.Street.cs)
                     standPick = pick;
                     DebugAimRb = bo.rb; DebugAimPick = pick;
                     if (TraceOn)
@@ -2942,7 +2945,9 @@ namespace PSXRacing
                         // 33 m/s with 0.6 m planned, drifted half a metre on the
                         // way, and hit it (Gillespie Gap, the first runs).
                         float sideRoom = Mathf.Abs(pick - bo.lat) - bo.half - myHalf;
+                        if (wide) sideRoom = RoomByThen(pick, tightPick, bo.lat, bo.half + myHalf, myLat, tHit);
                         float capClose = Mathf.Lerp(CloseTight, CloseEasy, Mathf.InverseLerp(PassRoomTightM, PassRoomEasyM, sideRoom));
+                        if (wide) capClose *= WideNerve(sideRoom);
                         if (bo.closing > capClose)
                         {
                             float roomC = Mathf.Max(gap - 2f, 0.5f);
@@ -2954,6 +2959,7 @@ namespace PSXRacing
                                 Why("pass-close", throttleLift, trafficBrake);
                             }
                         }
+                        if (wide && OffItsTail(bo.rb, gap, bo.half + myHalf + 0.1f - Mathf.Abs(bo.lat - myLat), bo.closing, dt, ref throttleLift, ref trafficBrake)) Why("off its tail", throttleLift, trafficBrake);
                     }
                     else if (bo.held)
                     {

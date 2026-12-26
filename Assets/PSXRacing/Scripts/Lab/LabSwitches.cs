@@ -1886,6 +1886,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "rivalwidepass", group = LabGroup.Traffic, name = "RIVALS PASS WITH ROOM", when = LabWhen.Now, def = () => false,
+                look = "Going by traffic, a rival uses the free lane beside it and goes by faster. OFF: it squeezes past and brakes.",
+                env = new[] { "PSX_AI_WIDEPASS" }, members = new[] { "AIDriver.WidePassOn" },
+            });
+            Register(new LabRow
+            {
                 id = "playerrejoin", group = LabGroup.Traffic, name = "YOUR RESET WAITS FOR A GAP", when = LabWhen.Now, def = () => false,
                 look = "Your own reset waits up to 2.5 s while a car is coming, so nobody runs into you. The screen says WAIT.",
                 env = new[] { "PSX_PLAYER_REJOIN" }, members = new[] { "AIDriver.PlayerRejoinOn" },
