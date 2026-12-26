@@ -75,7 +75,7 @@ namespace PSXRacing
             // (ten seconds each: the watch speaks after four. The brake does not turn into reverse here, so he really stands on it)
             IEnumerator Hold(string name, float g, float b, bool l, bool called, float secs = 10f, string shot = null)
             {
-                gas = g; brk = b; lever = l; car.allowReverse = false; string seen = null; float w0 = Time.time; var hands = car.GetComponent<PlayerCarInput>(); while (!Awake() && Time.time - w0 < 30f) { Feet(); yield return null; }
+                gas = g; brk = b; lever = l; car.allowReverse = false; string seen = null; float w0 = Time.time; var hands = car.GetComponent<PlayerCarInput>(); while (!Awake() && Time.time - w0 < 5f) { Feet(); yield return null; }
                 var from = car.Body.position; float t0 = Time.time, far = 0f, top = 0f; int frames = 0, awake = 0; bool Awake() => DriveSession.Live && (hands == null || hands.inputEnabled) && !PauseMenu.IsOpen;   // (the watch's own condition: while it sleeps its silence proves nothing)
                 while (Time.time - t0 < secs) { Feet(); yield return null; frames++; if (Awake()) awake++; far = Mathf.Max(far, (car.Body.position - from).magnitude); top = Mathf.Max(top, Mathf.Abs(car.speedKmh)); if (seen == null && watch.Prompt != null) seen = watch.Prompt.Replace("\n", " / ") + " after " + DN(Time.time - t0) + " s"; }
                 if (shot != null && off != null) DragShot(off, shot);
@@ -83,6 +83,7 @@ namespace PSXRacing
                 DragSay($"STILL {(ok ? "ok   " : "FAULT")} {name}, {DN(secs, "0")} s: {(seen ?? "nothing said")}; the watch awake in {awake} of {frames} frames; moved {DN(far, "0.00")} m, {DN(top)} km/h at most, line {DragLine.InLine}, phase {run.phase}, on the mark {car.OnMark}, the strip says \"{(DragRun.Prompt ?? "").Replace("\n", " / ")}\"");
                 gas = 0f; brk = 1f; lever = false; for (t0 = Time.time; Time.time - t0 < 0.5f;) { Feet(); yield return null; }
             }
+            { var h = car.GetComponent<PlayerCarInput>(); if (h != null) { h.enabled = false; h.inputEnabled = true; } }   // (the tour takes the wheel from him at the start, and the watch sleeps while he has none)
             ChaseCamera.PreviewView(ChaseCamera.View.Chase);
             yield return DragStand(world, -586.5f, -84f, -84f, 2f); yield return Hold("the boulevard, brake and gas (here it must speak)", 0.6f, 1f, false, true);
             yield return DragStand(world, -53.25f, -97f, 90f, 2f); yield return Hold("in the line, brake", 0f, 1f, false, false); yield return Hold("in the line, no pedal", 0f, 0f, false, false); yield return Hold("in the line, brake and gas", 0.6f, 1f, false, false);
