@@ -20,9 +20,9 @@ namespace PSXRacing
     /// </summary>
     public static class PaintMix
     {
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_PAINTMIX") == "1";
-        /// <summary>The row's default: off until the owner has judged it.</summary>
-        public static bool Default => false;
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_PAINTMIX") != "0";
+        /// <summary>The row's default: ON from PC144 (12-25).</summary>
+        public static bool Default => true;
         public static bool On { get => on; set => on = value; }
 
         const int Flag = 0x01000000;

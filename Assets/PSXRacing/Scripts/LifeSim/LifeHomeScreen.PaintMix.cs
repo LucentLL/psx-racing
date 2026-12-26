@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace PSXRacing.LifeSim
 {
     /// <summary>
-    /// PAINT SLIDERS (paint-1224, the owner's slide 4; LAB row "paintmix", off by default): COLOURWORKS' page with hue,
+    /// PAINT SLIDERS (paint-1224, the owner's slide 4; LAB row "paintmix"): COLOURWORKS' page with hue,
     /// saturation and brightness under the ready-made colours. The car beside the page is repainted while a slider moves:
     /// two numbers of one material (CarViewer.Repaint), no page built again. The bars show what each would give.
     /// </summary>
