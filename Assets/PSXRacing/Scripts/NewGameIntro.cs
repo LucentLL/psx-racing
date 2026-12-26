@@ -650,7 +650,7 @@ namespace PSXRacing
         void StepOutro()
         {
             // the car rolls on under the fade, gently, rather than stopping dead
-            if (cardT0 < 0f) { float no = 0f; Autopilot(ref car.steerInput, ref no, ref no); car.throttleInput = 0f; car.brakeInput = 0.15f; car.handbrakeInput = false; }   // (steered along his lane until the black: 88 m at 122 mph)
+            if (cardT0 < 0f) { car.steerInput = 0f; car.throttleInput = 0f; car.brakeInput = 0.15f; car.handbrakeInput = false; }
             float t = Time.time - outroT0;
             carrier.ShowBlack(Mathf.Max(carrier.BlackAlpha, Smooth01(t / outroFade)));
             carrier.FadeAmbience(outroFade);
