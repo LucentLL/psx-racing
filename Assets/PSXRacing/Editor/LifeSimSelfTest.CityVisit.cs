@@ -10,6 +10,21 @@ namespace PSXRacing.EditorTools
     /// The drive itself is played by VisitPlayCheck.</summary>
     public static partial class LifeSimSelfTest
     {
+        /// <summary>Only this one, for a shared sandbox: seconds, no scene build. Writes PSXRacing_selftest_cityvisit.txt (PSX_VISIT_OUT: there).</summary>
+        public static void RunCityVisit()
+        {
+            log = new System.Text.StringBuilder(); failures = 0;
+            var editionWas = Edition.Simulated;
+            Edition.Simulate(EditionKind.All);
+            try { Guard(nameof(TestCityVisit), TestCityVisit); }
+            finally { Edition.Simulate(editionWas); }
+            Line(failures == 0 ? "CITY VISIT SELF-TEST OK" : "CITY VISIT SELF-TEST FAILED (" + failures + ")");
+            var to = System.Environment.GetEnvironmentVariable("PSX_VISIT_OUT");
+            if (string.IsNullOrEmpty(to)) to = System.IO.Path.Combine(Application.dataPath, "..");
+            System.IO.Directory.CreateDirectory(to);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(to, "PSXRacing_selftest_cityvisit.txt"), log.ToString());
+        }
+
         static void TestCityVisit()
         {
             Line("cars for sale in Charlotte: the places, one afternoon, a game left there:");
