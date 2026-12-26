@@ -27,7 +27,7 @@ namespace PSXRacing
     public sealed class KnockWorld : MonoBehaviour
     {
         // ------------------------------------------------------------------ the row
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_KNOCKOVER") == "1";
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_KNOCKOVER") != "0";
         public static bool On
         {
             get => on;
@@ -59,7 +59,7 @@ namespace PSXRacing
         public static System.Func<double> Clock;
         public static double Now => Clock != null ? Clock() : System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         /// <summary>For the tests: the last hit's parts, ms: the loose piece, push and damage, sound, camera and pad.</summary>
-        public static readonly double[] HitParts = new double[4];
+        public static readonly double[] HitParts = new double[5];
         static double testMs;
         public static double WorstWallMs; public static string WorstWallWhat = "";
         public static void ResetCosts() { WorstWallMs = 0.0; WorstWallWhat = ""; WorstStepMs = WorstHitMs = 0.0; WorstStepWhat = WorstHitWhat = ""; System.Array.Clear(StepsOf, 0, StepsOf.Length); }
@@ -128,7 +128,11 @@ namespace PSXRacing
             m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; m.triangles = new[] { 0, 1, 2, 2, 1, 3 }; t.kept = null;
             var s = Shell(false); verts.Clear(); mats.Clear(); KnockCut.Copy(t, Vector3.zero, verts, mats, s.mesh); KnockCut.Hide(t); KnockCut.Show(t); signShells.Push(s);
             // ...and the entry in the book of damage, in a book of nobody's
-            DamageLedger.ForRehearsal(b, k.half).Knock(DamageModel.ZFront, 1, true, 0f, "SignPost", new Vector3(0.5f, -0.1f, 2.2f), Vector3.back, 0.02f);
+            for (int i = 0; i < 2; i++)
+            {
+                var nobody = DamageLedger.ForRehearsal(b, k.half); nobody.LookOnly = i == 1;
+                for (int j = 0; j < 2; j++) nobody.Knock(DamageModel.ZFront, 1 - 2 * j, true, 0f, "SignPost", new Vector3(0.5f - j, -0.1f, 2.2f), Vector3.back, 0.02f);
+            }
             Knocked = ears; Sound().Dumb(false); ResetCosts();
             Destroy(g); Destroy(m);
             KnockCut.WorstHideMs = KnockCut.WorstCopyMs = 0.0;
@@ -630,7 +634,7 @@ namespace PSXRacing
                     float pull = Mathf.Clamp(at.x / Mathf.Max(0.1f, k.half.x), -1f, 1f) * Mathf.Min(0.12f, lost * 0.055f);
                     k.rb.AddTorque(Vector3.up * pull, ForceMode.VelocityChange);
                 }
-                Book(k, t, at, V);
+                double book = Now; Book(k, t, at, V); HitParts[4] = Now - book;
             }
             b = Now - t0;
             Sound().Hit(spec.voice, V, t.foot + Vector3.up, k.player); double c = Now - t0;
