@@ -369,7 +369,7 @@ namespace PSXRacing
                     case Step.Line: want = Mathf.Min(3.6f, DragRival.Creep(c.Left - Gap * Slot(d))); break;
                     case Step.Home:
                     {
-                        var q = c.Here; bool track = Mathf.Abs(q.y) < 19.5f, tail = c.Left < 90f; c.top = track ? (q.x < 620f ? 40f : 13f) : tail ? 5f : 14f;
+                        var q = c.Here; bool track = Mathf.Abs(q.y) < 19.5f, tail = c.Left < 90f; c.top = track ? Coast(q.x) : tail ? 5f : 14f;
                         int slot = order.Contains(d) ? Slot(d) : order.Count; want = Mathf.Min(c.top, DragRival.Creep(c.Left - Gap * slot)); break;
                     }
                     case Step.ToBox: s0 = 13f + c.axle; want = Mathf.Min(6.5f, DragRival.Creep(c.Left - s0)); ready &= c.Left - s0 < 0.15f && c.v < 0.15f; break;
@@ -387,8 +387,8 @@ namespace PSXRacing
                 if (race) { c.v += pull * dt; c.foot = 1f; c.revs = Gear(c.v, c.spec, d.t); }
                 else if (d.step != Step.Staged)
                 {
-                    if (d.step == Step.Race) want = c.Here.x < 620f ? 40f : 13f;
-                    want = Mathf.Min(want, Bend(c)); want = Clear(d, i, want, player); if (d.step >= Step.Race) want = Behind(d, i, want); float from = c.v, up = d.step == Step.Home ? 1.8f : 1.4f; c.v = Mathf.MoveTowards(c.v, want, (want > c.v ? up : 3.4f) * dt); pull = (c.v - from) / dt; brake = pull < -0.4f || want < 0.05f && d.step != Step.Line;
+                    if (d.step == Step.Race) want = Coast(c.Here.x);
+                    want = Mathf.Min(want, Bend(c)); want = Clear(d, i, want, player); bool on = Mathf.Abs(c.Here.y) < 19.5f, drop = false; if (d.step >= Step.Race) { float b = Behind(d, i, want); drop = b < want; want = b; } float from = c.v, up = d.step == Step.Home ? 1.8f : 1.4f; c.v = Mathf.MoveTowards(c.v, want, (want > c.v ? up : drop ? 7.5f : d.step >= Step.Race && on ? 5f : 3.4f) * dt); pull = (c.v - from) / dt; brake = pull < -0.4f || want < 0.05f && d.step != Step.Line;
                     if (c.v > 1f) { c.revs = Mathf.Clamp(0.2f + 0.02f * c.v, 0.2f, 0.45f); c.foot = pull > 0.2f ? 0.35f : 0f; }
                 }
                 pullNow[k * 2 + i] = brake ? Mathf.Min(pull, 0f) - (pull < -0.4f ? 0f : 0.001f) : pull; c.Step(site, dt, near);
@@ -441,12 +441,14 @@ namespace PSXRacing
             }
             return want;
         }
+        /// <summary>After the finish: off the speed evenly, at the exit's pace 80 m before it.</summary>
+        static float Coast(float s) => s > 740f ? 13f : Mathf.Sqrt(169f + 8f * (740f - s));
         /// <summary>The two of a pair coast side by side and leave by one exit: who has less way to go turns off first, the other drops back behind him
         /// before the bend. Up to the line, where each has a row of his own.</summary>
         static float Behind(Duo d, int i, float want)
         {
             var c = d.car[i]; var o = d.car[1 - i]; float back = c.Left - o.Left; if (back < 0f || back == 0f && i == 0 || c.way != null && c.Here.x < DragSite.QuarterMile && Mathf.Abs(c.Here.y) < 19.5f || c.Left < 95f || o.loose) return want;
-            return Mathf.Min(want, Mathf.Max(0f, o.v + (back - c.halfL - o.halfL - 3.5f) * 0.4f));
+            return Mathf.Min(want, Mathf.Max(0f, o.v + (back - c.halfL - o.halfL - 7f) * 0.6f));
         }
         /// <summary>Somebody in front of him: he waits.</summary>
         float Clear(Duo d, int i, float want, Vector3 player)
