@@ -25,8 +25,8 @@ namespace PSXRacing
     public static partial class GhostContactFilter
     {
         /// <summary>How many contacts the rule changed since the program began: an edge under the floor, a slanted face.</summary>
-        public static int FloorCount, SlantCount, NoFaceCount, OwnSideCount;
-        const float PushOutMps = 10f, DriveMps = 5f, OwnSideMps = 1f, StopM = 0.10f; const int ThingSteps = 30, ThingMax = 8, AcrossSteps = 10;
+        public static int FloorCount, SlantCount, NoFaceCount, OwnSideCount, SlotCount;
+        const float PushOutMps = 10f, DriveMps = 5f, OwnSideMps = 1f, StopM = 0.10f; const int ThingSteps = 30, ThingMax = 8, AcrossSteps = 10, SlotSteps = 60;
         static float stepS = 1f / 60f, nowAt;
 
         /// <summary>MAIN THREAD, once a step before <see cref="Thing"/>: forget what stood beside the car half a second ago.</summary>
@@ -36,6 +36,15 @@ namespace PSXRacing
             ref Entry e = ref entries[k]; stepS = Time.fixedDeltaTime; nowAt = Time.fixedTime; e.solidNext = false; e.onWheels = onWheels;
             if (e.things == null) e.things = new EntityId[ThingMax];
             if (e.step - e.thingStep > ThingSteps) e.thingCount = 0;
+        }
+
+        /// <summary>MAIN THREAD: he is between two barriers that oppose each other, or was and is <paramref name="still"/> at one of them or hardly moves, or was
+        /// SlotSteps ago (he may be lifted out of their sight): nothing here touches what stands.</summary>
+        public static bool InSlot(BoxCollider box, bool now, bool still)
+        {
+            int k = IndexOf(box); if (k < 0) return false;
+            ref Entry e = ref entries[k]; if (now || still && e.step < e.slotTo) e.slotTo = e.step + SlotSteps;
+            if (e.step >= e.slotTo) return false; SlotCount++; return true;
         }
 
         /// <summary>MAIN THREAD: a thing without a body that the car could crash into in this step.</summary>
@@ -184,6 +193,7 @@ namespace PSXRacing
 
         static bool Stands(ref Entry e, EntityId id)
         {
+            if (e.step < e.slotTo) return false;
             for (int i = 0; i < e.thingCount; i++) if (e.things[i] == id) return true;
             return false;
         }
