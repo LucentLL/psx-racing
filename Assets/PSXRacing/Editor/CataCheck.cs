@@ -13,27 +13,69 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public partial class SweepSafeRunner
     {
-        /// <summary>IS THE MOVE TO THE FIRST TOUCH SEEN? Four pictures to every physics step: how far the drawn car goes from one picture to the next.</summary>
+        /// <summary>IS THE MOVE TO THE FIRST TOUCH SEEN? How far what is DRAWN (a child of the car, read after every script has placed it) goes from one picture to the next, at 60, 144 and 240 pictures a second; and whether child and car agree again in the next frame.</summary>
         IEnumerator Drawn()
         {
-            Say("DRAWN CAR, 240 pictures a second, 60 physics steps: he comes down on a wreck and on a barrier; far = the longest way between two pictures against the way his speed makes; back = the longest way backwards before he bounces; and the four pictures before and after the longest");
-            float was = Time.captureDeltaTime; Time.captureDeltaTime = 1f / 240f;
-            foreach (string kind in new[] { "wreck", "barrier", "nobody" }) foreach (float mph in new[] { 60f, 100f }) foreach (int phase in new[] { 0, 2, 5 }) foreach (var (on, skip) in new[] { (false, 0), (true, 0) }.Concat(Env("PSX_CATA_PARTS").Split(',').Where(q => q != "").Select(q => (true, int.Parse(q)))).ToArray())
+            Say("DRAWN CAR, 60 physics steps a second: he comes down on a wreck and on a barrier; far = the longest way what is drawn goes between two pictures against the way his speed makes; back = the longest way backwards while he still goes forward; aside = how long and how far it stood from the body; left = what was not back in its place in the next frame");
+            float was = Time.captureDeltaTime;
+            foreach (int hz in new[] { 60, 144, 240 }) foreach (string kind in new[] { "wreck", "barrier", "oncoming" }) foreach (float mph in new[] { 60f, 100f }) foreach (bool on in new[] { false, true })
                 {
-                    typeof(GhostContactFilter).GetField("Skip", Any)?.SetValue(null, skip); Rows(true, true); Switch("NoLaunchOn", true); Switch("NoCatapultOn", on); Flat(); int before = Acts(); float v = mph * Mph, T = 0.25f, g = 9.81f, up = kind == "barrier" ? 0.4f : 0.6f;
-                    if (kind == "barrier") Prism("Barrier", Jersey, 0.25f, 400f); if (kind == "wreck") { var go = new GameObject("Wreck") { layer = 2 }; go.transform.position = new Vector3(0f, 0f, 2.2f); var b = go.AddComponent<BoxCollider>(); b.center = new Vector3(0f, 0.715f, 0f); b.size = new Vector3(1.75f, 1.33f, 4.4f); var r = go.AddComponent<Rigidbody>(); r.mass = 1400f; r.interpolation = RigidbodyInterpolation.Interpolate; r.collisionDetectionMode = CarController.TrafficSweep; made.Add(go); }
-                    var a = Car(new Vector3(0f, 0.02f + up - 0.5f * g * T * T, -2.3f - v * (T + phase / 480f)), Quaternion.identity, Vector3.forward * v + Vector3.up * g * T, false, 0); a.throttle = 0f; a.rb.interpolation = RigidbodyInterpolation.Interpolate; Physics.SyncTransforms();
-                    var z = new List<(float z, float y, float body, float vz)>(); for (int i = 0; i < 160; i++) { yield return null; z.Add((a.transform.position.z, a.transform.position.y, a.rb.position.z, a.rb.linearVelocity.z)); }
-                    int far = 1; float back = 0f; for (int i = 8; i < z.Count; i++) { if (z[i].z - z[i - 1].z > z[far].z - z[far - 1].z || far == 1) far = i; if (z[i].vz > 0.5f) back = Mathf.Max(back, z[i - 1].z - z[i].z); }
-                    Say($"  {kind,-8} {mph,3:0} mph, place {phase} in the step, {(skip > 0 ? "ON with part " + skip : on ? "ON " : "OFF")}: far {F((z[far].z - z[far - 1].z) * 100f)} cm (his speed makes {F(v / 240f * 100f)}), back {F(back * 100f)} cm, the rules acted {Acts() - before,3} | {string.Join(" ", Enumerable.Range(Mathf.Max(1, far - 5), 11).Where(i => i < z.Count).Select(i => F((z[i].z - z[i - 1].z) * 100f)))}");
-                    yield return Clear();
+                  float ratio = 0f, backs = 0f, stood = 0f, lefts = 0f; int most = 0, moved = 0; string row = ""; for (int phase = 0; phase < 8; phase++) {
+                    Time.captureDeltaTime = 1f / hz; Rows(true, true); Switch("NoLaunchOn", true); Switch("NoCatapultOn", on); Flat(); int met0 = (int)(typeof(CarController).GetField("MeetCount", Any)?.GetValue(null) ?? 0); float v = mph * Mph, T = 0.25f, g = 9.81f, up = kind == "barrier" ? 0.4f : 0.6f, v2 = kind == "oncoming" ? 15f : 0f;
+                    if (kind == "barrier") Prism("Barrier", Jersey, 0.25f, 400f); else { var go = new GameObject("Wreck") { layer = 2 }; go.transform.position = new Vector3(0f, 0f, 2.2f + v2 * T); var b = go.AddComponent<BoxCollider>(); b.center = new Vector3(0f, 0.715f, 0f); b.size = new Vector3(1.75f, 1.33f, 4.4f); var r = go.AddComponent<Rigidbody>(); r.mass = 1400f; r.interpolation = RigidbodyInterpolation.Interpolate; r.collisionDetectionMode = CarController.TrafficSweep; r.linearVelocity = Vector3.back * v2; made.Add(go); }
+                    var a = Car(new Vector3(0f, 0.02f + up - 0.5f * g * T * T, -2.3f - v * (T + phase / 480f)), Quaternion.identity, Vector3.forward * v + Vector3.up * g * T, false, 0); a.throttle = 0f; a.rb.interpolation = RigidbodyInterpolation.Interpolate;
+                    var shell = new GameObject("Shell").transform; shell.SetParent(a.transform, false); shell.localPosition = new Vector3(0f, 0.3f, 0.1f); Vector3 seat = shell.localPosition; DrawnEye.Of = shell; DrawnEye.At.Clear(); if (DrawnEye.One == null) DrawnEye.One = new GameObject("Eye") { hideFlags = HideFlags.HideAndDontSave }.AddComponent<DrawnEye>(); Physics.SyncTransforms();
+                    var z = new List<(float z, float vz, float off)>(); float left = 0f; for (int i = 0; i < hz * 2 / 3; i++) { yield return null; left = Mathf.Max(left, (shell.localPosition - seat).magnitude); if (DrawnEye.At.Count > 0) { var q = DrawnEye.At[DrawnEye.At.Count - 1]; z.Add((q.z, a.rb.linearVelocity.z, q.w)); } }
+                    int far = 2, from = Mathf.Max(3, hz / 20); float back = 0f; for (int i = from; i < z.Count; i++) { if (far == 2 || z[i].z - z[i - 1].z > z[far].z - z[far - 1].z) far = i; if (z[i].vz > 0.5f) back = Mathf.Max(back, z[i - 1].z - z[i].z); }
+                    int asides = z.Count(q => q.off > 0.0005f); int c = asides > 0 ? z.FindIndex(q => q.off > 0.0005f) : far;
+                    int met = (int)(typeof(CarController).GetField("MeetCount", Any)?.GetValue(null) ?? 0) - met0; if (met > 0) { moved++; row += $" [{phase}: {string.Join(" ", Enumerable.Range(Mathf.Max(1, c - 2), 7).Where(i => i < z.Count).Select(i => F((z[i].z - z[i - 1].z) * 100f)))}]"; }
+                    ratio = Mathf.Max(ratio, (z[far].z - z[far - 1].z) / (v / hz)); backs = Mathf.Max(backs, back); stood = Mathf.Max(stood, z.Max(q => q.off)); most = Mathf.Max(most, asides); lefts = Mathf.Max(lefts, left);
+                    DrawnEye.Of = null; yield return Clear(); }
+                  Say($"  {hz,3} pictures, {kind,-8} {mph,3:0} mph, {(on ? "ON " : "OFF")}: put ahead in {moved} of 8; the longest way in a picture {F(ratio * 100f)} % of what his speed makes; back {F(backs * 100f)} cm; stands aside at most {F(stood * 100f)} cm in {most} pictures; not back in the next frame {F(lefts * 100f)} cm{(Env("PSX_CATA_SHOW") == "1" ? " |" + row : "")}");
                 }
             Time.captureDeltaTime = was;
+        }
+
+        /// <summary>HOW A CAR SLIDES AFTER A CRASH ON ITS WHEELS: square into a wreck, a hand's width and a yard beside its middle, and into a barrier; how far it goes, how far it turns, how long until it stands, and the speed it loses in the hit.</summary>
+        IEnumerator SlideAfter()
+        {
+            Say("AFTER A CRASH ON THE WHEELS: 32 starts a row (4 of the game's cars, 8 places in the step), each in both orders of the pair, nobody touches a pedal after it; OFF | ON; way = from the first touch to where he stands, middle and most; turn = degrees, middle and most; hit = mph lost in the four steps of the hit, middle and most; wreck = its way, middle and most");
+            float Mid(List<float> l) { var o = l.OrderBy(q => q).ToList(); return o[o.Count / 2]; }
+            foreach (string what in new[] { "wreck", "barrier" }) foreach (float beside in what == "wreck" ? new[] { 0f, 0.1f, 0.9f } : new[] { 0f }) foreach (float mph in new[] { 40f, 60f, 80f, 100f, 120f })
+                {
+                    var way = new Dictionary<bool, List<float>> { { false, new List<float>() }, { true, new List<float>() } }; Dictionary<bool, List<float>> New() => new Dictionary<bool, List<float>> { { false, new List<float>() }, { true, new List<float>() } }; var turn = New(); var hit = New(); var stood = New(); var it = New(); var high = New();
+                    foreach (bool on in new[] { false, true, true, false })
+                    {
+                        Rows(true, true); Switch("NoLaunchOn", true); Switch("NoCatapultOn", on); Flat(); float v = mph * Mph; var me = new List<(Ear e, Rigidbody w, Vector3 w0)>(); var own = new List<BoxCollider>(); var other = new List<BoxCollider>();
+                        for (int k = 0; k < 32; k++)
+                        {
+                            float X = (k - 16) * 26f; Rigidbody r = null; if (what == "wreck") { var go = new GameObject("Wreck") { layer = 2 }; go.transform.position = new Vector3(X, 0f, 2.2f); var b = go.AddComponent<BoxCollider>(); b.center = new Vector3(0f, 0.715f, 0f); b.size = new Vector3(1.75f, 1.33f, 4.4f); r = go.AddComponent<Rigidbody>(); r.mass = 1400f; r.interpolation = RigidbodyInterpolation.Interpolate; r.collisionDetectionMode = CarController.TrafficSweep; made.Add(go); }
+                            var a = Car(new Vector3(X + beside, 0.02f, -2.3f - v * (0.2f + (k / 4) / 480f)), Quaternion.identity, Vector3.forward * v, false, k); a.throttle = 0f; me.Add((a, r, r != null ? r.position : Vector3.zero));
+                        }
+                        if (what == "barrier") Prism("Barrier", Jersey, 0.25f, 900f);
+                        Physics.SyncTransforms(); int n = me.Count; var from = new Vector3[n]; var at = new int[n]; var lost = new float[n]; var rest = new float[n]; var yaw = new float[n]; var last = new float[n]; var top = new float[n]; var speeds = new List<float>[n]; for (int i = 0; i < n; i++) { at[i] = -1; speeds[i] = new List<float>(); last[i] = me[i].e.transform.eulerAngles.y; }
+                        for (int st = 0; st < 720; st++)
+                        {
+                            yield return new WaitForFixedUpdate();
+                            for (int i = 0; i < n; i++)
+                            {
+                                var e = me[i].e; speeds[i].Add(e.rb.linearVelocity.magnitude); if (at[i] < 0 && e.touched > 0) { at[i] = st; from[i] = e.rb.position; yaw[i] = 0f; }
+                                float y = e.rb.rotation.eulerAngles.y; yaw[i] += Mathf.DeltaAngle(last[i], y); last[i] = y; if (at[i] < 0) continue; if (st == at[i] + 3) lost[i] = speeds[i][Mathf.Max(0, at[i] - 2)] - speeds[i][st];
+                                if (speeds[i][st] > 0.3f) rest[i] = (st - at[i]) / 60f; top[i] = Mathf.Max(top[i], e.rb.position.y);
+                            }
+                        }
+                        for (int i = 0; i < n; i++) { if (at[i] < 0) continue; Vector3 d = me[i].e.rb.position - from[i]; d.y = 0f; way[on].Add(d.magnitude * Ft); turn[on].Add(Mathf.Abs(yaw[i])); hit[on].Add(lost[i] / Mph); stood[on].Add(rest[i]); high[on].Add(top[i] * Ft); if (me[i].w != null) { Vector3 q = me[i].w.position - me[i].w0; q.y = 0f; it[on].Add(q.magnitude * Ft); } }
+                        yield return Clear();
+                    }
+                    string P(Dictionary<bool, List<float>> d, string f0) => d[false].Count == 0 ? "-" : $"{F(Mid(d[false]), f0)}/{F(d[false].Max(), f0)} | {F(Mid(d[true]), f0)}/{F(d[true].Max(), f0)}";
+                    Say($"  {what,-8} {beside * 100f,3:0} cm beside {mph,4:0} mph: way {P(way, "0")} ft, turn {P(turn, "0")} deg, hit {P(hit, "0.0")} mph, stands after {P(stood, "0.0")} s, wreck {P(it, "0")} ft, highest {F(high[false].Max())} | {F(high[true].Max())} ft, touched {way[false].Count} | {way[true].Count}");
+                }
         }
 
         IEnumerator Cata()
         {
             if (Env("PSX_CATA_ONLY") == "drawn") { yield return Drawn(); yield break; }
+            if (Env("PSX_CATA_ONLY") == "slide") { yield return SlideAfter(); yield break; }
             var words = Env("PSX_CATA_ONLY").Split(',').Where(w => w != "").ToArray(); string field = Env("PSX_FORCE_SWITCH") == "" ? "NoCatapultOn" : Env("PSX_FORCE_SWITCH");
             Say("NO CATAPULT, THE REST: 32 starts a row in both orders of the pair, OFF | ON; high = the car's middle over where it started; in it = deeper than 6 in in the other at the end; same = every car ends at the same place to the last bit");
             var rows = new List<(string what, float mph, float up)>();
@@ -134,5 +176,13 @@ namespace PSXRacing.EditorTools
                 if (Env("PSX_CATA_SHOW") == "1") Say($"        highest OFF {a0.who}\n        highest ON  {b0.who}");
             }
         }
+    }
+
+    /// <summary>Reads what is drawn, after every script has placed it.</summary>
+    [DefaultExecutionOrder(20000)]
+    public class DrawnEye : MonoBehaviour
+    {
+        public static Transform Of; public static DrawnEye One; public static readonly List<Vector4> At = new List<Vector4>();
+        void LateUpdate() { if (Of != null) { Vector3 p = Of.position, body = Of.parent.TransformPoint(new Vector3(0f, 0.3f, 0.1f)); At.Add(new Vector4(p.x, p.y, p.z, (p - body).magnitude)); } }
     }
 }
