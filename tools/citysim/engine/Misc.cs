@@ -70,6 +70,8 @@ namespace CitySim
         }
         [Native("UnityEngine.Matrix4x4", "get_inverse")] public static UnityEngine.Matrix4x4 Inv(ref UnityEngine.Matrix4x4 m) => InverseMatrix(m);
         [Native("UnityEngine.Matrix4x4", "GetRotation")] public static UnityEngine.Quaternion GetRotation(ref UnityEngine.Matrix4x4 m) => LookRotation(new UnityEngine.Vector3(m.m02, m.m12, m.m22), new UnityEngine.Vector3(m.m01, m.m11, m.m21));
+        [Native("UnityEngine.Matrix4x4", "get_rotation")] public static UnityEngine.Quaternion Rotation(ref UnityEngine.Matrix4x4 m) => GetRotation(ref m);
+        [Native("UnityEngine.Matrix4x4", "get_lossyScale")] public static UnityEngine.Vector3 LossyScale(ref UnityEngine.Matrix4x4 m) => GetLossyScale(ref m);
         [Native("UnityEngine.Matrix4x4", "GetLossyScale")] public static UnityEngine.Vector3 GetLossyScale(ref UnityEngine.Matrix4x4 m) => new UnityEngine.Vector3(new UnityEngine.Vector3(m.m00, m.m10, m.m20).magnitude, new UnityEngine.Vector3(m.m01, m.m11, m.m21).magnitude, new UnityEngine.Vector3(m.m02, m.m12, m.m22).magnitude);
         [Native("UnityEngine.Matrix4x4", "Inverse")]
         public static UnityEngine.Matrix4x4 InverseMatrix(UnityEngine.Matrix4x4 m)

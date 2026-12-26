@@ -997,7 +997,7 @@ namespace PSXRacing.City
             bool atB = e.b == n;
             float trim = trims.TrimAt(e, n);
             float sMouth = atB ? e.length - trim : trim;
-            float sStop = atB ? sMouth - stopBack : sMouth + stopBack;
+            float sStop = atB ? sMouth - stopBack : sMouth + stopBack; if (CityMeshes.PaintPlanOn) sStop = CityMeshes.PpStopS(e, atB, sStop);   // (PAINTPLAN) at the bar the photo shows
             if (sStop < 1f || sStop > e.length - 1f) return false;
             if (e.ElevatedAt(sStop)) return false;
             var tan = e.TangentAt(sStop);

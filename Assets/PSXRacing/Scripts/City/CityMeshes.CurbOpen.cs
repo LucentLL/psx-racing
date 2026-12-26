@@ -14,11 +14,11 @@ namespace PSXRacing.City
         //  Each is an entrance's apron (curb down to the lip, the sidewalk carried across, paving to its depth). No file: nothing changes.
         // ==================================================================
         public static int CurbOpenings;   // patches laid
-        static Dictionary<long, List<int>> copnIn; static readonly List<Vector2[]> copnQuads = new List<Vector2[]>();
+        static Dictionary<long, List<int>> copnIn; static readonly List<Vector2[]> copnQuads = new List<Vector2[]>(), copnBlack = new List<Vector2[]>();
 
         static void CurbOpenInstall(CityMap map)
         {
-            EnsureLots(map); if (copnIn == apronsByTile) return; copnIn = apronsByTile; CurbOpenings = 0; copnQuads.Clear();
+            EnsureLots(map); if (copnIn == apronsByTile) return; copnIn = apronsByTile; CurbOpenings = 0; copnQuads.Clear(); copnBlack.Clear();
             var ta = Resources.Load<TextAsset>("charlotte_curbopen"); if (ta == null) return;
             var add = new List<Vector2[]>();
             try
@@ -31,6 +31,8 @@ namespace PSXRacing.City
                         var Q = new Vector2[4]; for (int k = 0; k < 4; k++) Q[k] = new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale;
                         add.Add(Q);
                     }
+                    // behind the patches one byte each: 1 = the photo shows asphalt up to the walk or curb, no concrete apron (a file without them: aprons)
+                    for (int k = 0; k < add.Count && r.BaseStream.Position < r.BaseStream.Length; k++) if (r.ReadByte() == 1) copnBlack.Add(add[k]);
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[City] charlotte_curbopen.bytes not used: " + ex.Message); return; }
@@ -79,6 +81,33 @@ namespace PSXRacing.City
                     tileStrips.Add(n);
                 }
             }
+        }
+        /// <summary>Behind an opening whose lot the map lacks the grass began at the walk: the opening's patch is paved to its depth (asphalt, as a shop's yard).
+        /// Walks, aprons and lots keep their places over it.</summary>
+        static void CurbOpenYards()
+        {
+            foreach (var Q in copnQuads) { Vector2 a = 0.5f * (Q[0] + Q[3]), b = 0.5f * (Q[1] + Q[2]); G2Add(a, b, 0.5f * Vector2.Distance(Q[0], Q[3]), 0f, 0f, 3); }
+        }
+        /// <summary>Where the photo shows asphalt up to the walk, the concrete the walk's builder laid behind its cut goes over to the lots' asphalt, same places.</summary>
+        static void CurbOpenAsphalt(TileMeshes tm)
+        {
+            if (copnBlack.Count == 0) return; var pv = buckets[(int)Slot.Pavement]; if (pv.t.Count == 0) return; Vector3 o = tm.origin; Bucket ab = null; int w = 0;
+            for (int k = 0; k + 2 < pv.t.Count; k += 3)
+            {
+                Vector3 a = pv.v[pv.t[k]], b = pv.v[pv.t[k + 1]], c = pv.v[pv.t[k + 2]]; var m = new Vector2((a.x + b.x + c.x) / 3f + o.x, (a.z + b.z + c.z) / 3f + o.z); bool black = false;
+                foreach (var Q in copnBlack)
+                {
+                    // 1.5 m past its sides too: the pad's last triangles reach out of the patch, and what stayed concrete there stood as teeth on the asphalt
+                    float turn = CoArea2(Q) >= 0f ? 1f : -1f; bool inside = true;
+                    for (int q = 0; q < 4 && inside; q++) { var u = Q[q]; var v = Q[(q + 1) & 3]; if (turn * ((v.x - u.x) * (m.y - u.y) - (v.y - u.y) * (m.x - u.x)) < -1.5f * (v - u).magnitude) inside = false; }
+                    if (inside) { black = true; break; }
+                }
+                if (!black) { pv.t[w] = pv.t[k]; pv.t[w + 1] = pv.t[k + 1]; pv.t[w + 2] = pv.t[k + 2]; w += 3; continue; }
+                if (ab == null) ab = buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)]; int at = ab.v.Count;
+                foreach (var p in new[] { a, b, c }) { ab.v.Add(p); ab.uv.Add(new Vector2((p.x + o.x) / 12f, (p.z + o.z) / 12f)); }
+                ab.t.Add(at); ab.t.Add(at + 1); ab.t.Add(at + 2);
+            }
+            if (w < pv.t.Count) pv.t.RemoveRange(w, pv.t.Count - w);
         }
         static float CoArea2(Vector2[] p) { float a = 0f; for (int k = 0; k < p.Length; k++) { var u = p[k]; var w = p[(k + 1) % p.Length]; a += u.x * w.y - w.x * u.y; } return a; }
         /// <summary>The part of a polygon on one side of the line a-b (side +1: left of it); null: nothing worth keeping.</summary>
