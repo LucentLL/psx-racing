@@ -231,7 +231,7 @@ namespace PSXRacing.City
             int iT = Mathf.Min(nB - 1, Mathf.RoundToInt(turnAt / ds));
             var want = new float[nB + 1];
             // the gap is between the pavements; the zone reads lane edges: both shoulders and the inset inside
-            float inset = BayInsetM + B.shl + B.shr + H.shl + H.shr;
+            float inset = BayInsetM + B.shl + B.shr + H.shl + H.shr + CityMeshes.SurveyBayMore(B.index);
             for (int i = 0; i <= iT; i++) want[i] = gaps[i] > 90f ? 0f : Mathf.Max(0f, gaps[i] + inset);
             // round the start (where the lanes leave the through lanes) over 4 m
             for (int i = 1; i <= iT; i++) want[i] = Mathf.Min(want[i], want[i - 1] + 2f * ds);

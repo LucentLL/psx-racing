@@ -5,6 +5,9 @@ namespace PSXRacing.City
 {
     public static partial class CityMeshes
     {
+        /// <summary>(tools, LANES 145) The cross-section's left normal at s as the road mesh is cut, the ends' joints included.</summary>
+        public static Vector2 SectionForTools(CityMap map, Trims t, CityMap.Edge e, float s) => RightAt(map, t, e, s, out _);
+
         /// <summary>Probe only (CityGroundEdges, PSX_GEDGE_FANS): a fan's ring
         /// as the tile builds lay it, corner by corner.</summary>
         public static List<string> DebugFanRing(CityMap map, Trims trims, int node)

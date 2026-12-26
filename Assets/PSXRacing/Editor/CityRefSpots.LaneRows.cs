@@ -32,17 +32,17 @@ namespace PSXRacing.EditorTools
                 CityMeshes.SurfaceTrims(map, t);
                 if (!string.IsNullOrEmpty(rows) && !string.IsNullOrEmpty(outf))
                 {
-                    var sb = new StringBuilder("edge\ts\tin\tminus\tplus\tauxL\tauxR\tlines\tpocket\n"); var at = new List<LineModel.LineAt>(16); int n = 0;
+                    var sb = new StringBuilder("edge\ts\tin\tminus\tplus\tauxL\tauxR\tlines\tpocket\tnx\tnz\n"); var at = new List<LineModel.LineAt>(16); int n = 0;
                     foreach (var l in File.ReadLines(rows))
                     {
                         var q = l.Split('\t'); if (q.Length < 2 || !int.TryParse(q[0], out int ei) || ei < 0 || ei >= map.edges.Length || !float.TryParse(q[1], NumberStyles.Float, inv, out float s)) continue;
-                        var e = map.edges[ei]; var lay = LineModel.LayoutOf(e); LineModel.LinesAt(e, s, at); LineModel.Extents(e, s, out float mM, out float mP);
+                        var e = map.edges[ei]; var lay = LineModel.LayoutOf(e); LineModel.LinesAt(e, s, at); LineModel.Extents(e, s, out float mM, out float mP); var nL = CityMeshes.SectionForTools(map, t, e, s < 0.15f ? 0f : s > e.length - 0.15f ? e.length : s);
                         bool inside = s < t.atA[ei] || s > e.length - t.atB[ei];
-                        sb.Append(string.Format(inv, "{0}\t{1:0.0}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.00}\t{7}\t{8}\n", ei, s, inside ? 1 : 0, mM, mP, LineModel.AuxWidth(e, s, 1), LineModel.AuxWidth(e, s, -1),
+                        sb.Append(string.Format(inv, "{0}\t{1:0.0}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.00}\t{7}\t{8}\t{9:0.00000}\t{10:0.00000}\n", ei, s, inside ? 1 : 0, mM, mP, LineModel.AuxWidth(e, s, 1), LineModel.AuxWidth(e, s, -1),
                                                 (e.lsFlags & 1) == 0 ? "-" : string.Join(" ", at.Select(a => string.Format(inv, "{0:0.00}:{1}", a.lat, Kind(e, s, a.k, lay.kind[a.k])))),
-                                                s < CityMeshes.CentrePocketM(e, true) ? "a" : s > e.length - CityMeshes.CentrePocketM(e, false) ? "b" : "-")); n++;
+                                                s < CityMeshes.CentrePocketM(e, true) ? "a" : s > e.length - CityMeshes.CentrePocketM(e, false) ? "b" : "-", nL.x, nL.y)); n++;
                     }
-                    File.WriteAllText(outf, sb.ToString()); log.AppendLine($"[LR] {n} stations read"); log.AppendLine($"[LR] roads that start with fewer lanes: {LineModel.NarrowLaid} laid, {LineModel.NarrowJoint} at a joint (not laid), {LineModel.NarrowNoRoom} with no row or no room");
+                    File.WriteAllText(outf, sb.ToString()); log.AppendLine($"[LR] {n} stations read"); log.AppendLine($"[LR] roads that start with fewer lanes: {LineModel.NarrowLaid} laid, {LineModel.NarrowJoint} at a joint (not laid), {LineModel.NarrowNoRoom} with no row or no room, {LineModel.NarrowOwn} own start at a joint of the same width");
                 }
                 // every taper on the pieces asked for (PSX_LR_EASES: edge,edge ...): what narrows or moves their lanes
                 if (easesOf.Length > 0) log.AppendLine("[LR] merge zones:\n" + CityMeshes.ZoneTrace);

@@ -135,6 +135,7 @@ namespace PSXRacing.City
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
             CentrePocketMarks(map, t);   // (LANES-8) CityMeshes.SurveyLanes.cs
+            ExpressMarks(map, t);   // (LANES 145)
             StripTaperMarks(map); StripMarks(map, t);   // (LANES-144) CityMeshes.MidStrip.cs
             PaintedMedians(map, t);   // (LANES-5) CityMeshes.SurveyLanes.cs
             PocketMarks(map, t);
@@ -1723,6 +1724,7 @@ namespace PSXRacing.City
             {
                 byte ov = SpanOverride(sl.k);
                 if (ov == MkOff || ov == MkCH) continue;
+                if (ov == MkLS && SpanExpress(sl.k)) { Add(sl.latA - ExpressHalf - PH, sl.latA - ExpressHalf + PH, sl.latB - ExpressHalf - PH, sl.latB - ExpressHalf + PH, 2, wHi, wLo, sl.k, false); Add(sl.latA + ExpressHalf - PH, sl.latA + ExpressHalf + PH, sl.latB + ExpressHalf - PH, sl.latB + ExpressHalf + PH, 2, wHi, wLo, sl.k, true); continue; }   // (LANES 145)
                 if (ov == MkLS) { Add(sl.latA - PH, sl.latA + PH, sl.latB - PH, sl.latB + PH, 2, wHi, wLo, sl.k, false); continue; }
                 if (ov == MkYS)
                 {

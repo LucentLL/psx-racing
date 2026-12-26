@@ -2066,6 +2066,7 @@ namespace PSXRacing.City
         static bool SurveyLaneSide(CityMap.Edge W, CityMap.Edge N, bool wForward, bool nForward, out int heldT)
         {
             heldT = 0;
+            if (W.oneway && N.oneway && wForward == nForward && CityMeshes.SurveyLanesOn && CityMeshes.SlStands.TryGetValue(W.index, out int stands)) { heldT = stands * (wForward ? 1 : -1); return true; }   // (LANES 145) seen in the photograph
             if (W.plan == null && N.plan == null || W.oneway != N.oneway || !W.hasLset || !N.hasLset || (W.lsFlags & 1) == 0 || (N.lsFlags & 1) == 0) return false;
             if (!W.oneway)
             {
@@ -2569,16 +2570,18 @@ namespace PSXRacing.City
             if (CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM))
                 LoTell?.Add(System.FormattableString.Invariant($"{node}\te{w.index}\t{(w.a == node ? "a" : "b")}\t{side}\t{dw:0.0}\t{rule:0.0}\t{seenM:0.0}\t{(CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? 1 : 0)}\t{w.name}"));
             if (CityMeshes.SurveyOpenM(w.index, w.a == node, out seenM))
-                return seenM > rule ? (CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? rule : seenM) : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(8f * dw, seenM)));
+                return seenM > rule ? (CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? rule : seenM) : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(CityMeshes.SurveyTaperM(w.index, w.a == node, out float seenT) ? seenT : 8f * dw, seenM)));
             if (CityMeshes.SurveyLanesOn && w.plan != null && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Min(rule, Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))));
             return rule;
         }
+        /// <summary>(LANES 145) The length a lane takes to open after this node: as photographed (kind 10 of the plan's trailer), else a bay's taper.</summary>
+        static float OpenTaperM(CityMap.Edge w, int node, float dw) => CityMeshes.SurveyTaperM(w.index, w.a == node, out float seen) ? seen : Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w)));
         /// <summary>(LANES-8) Where a photograph has the lanes complete only far down the road (a pocket at the other end of a long block), the narrow
         /// road goes on to there and the lane opens in a bay's taper, not in one slow widening over the whole block.</summary>
         static float OpeningHold(CityMap.Edge w, int node, float dw, float len)
         {
             if (!CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM) || CityMeshes.SurveyOpenAtMost(w.index, w.a == node)) return 0f;
-            float hold = Mathf.Min(seenM, len) - Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w)));
+            float hold = Mathf.Min(seenM, len) - OpenTaperM(w, node, dw);
             return hold > 3f ? hold : 0f;
         }
         /// <summary>(LANES-11, 12-23) A LANE THAT OPENS PART-WAY ALONG A BLOCK THAT STARTS AT A JUNCTION. There is no narrower road before it for
@@ -2587,7 +2590,7 @@ namespace PSXRacing.City
         /// against the same road with that many lanes less, held to a bay's taper before the place. Not where a joint already eases there.</summary>
         static void NarrowStarts(CityMap map, List<Ease>[] add, System.Func<CityMap.Edge, int, int> partner)
         {
-            NarrowLaid = NarrowJoint = NarrowNoRoom = 0; if (!CityMeshes.SurveyLanesOn) return;
+            NarrowLaid = NarrowJoint = NarrowNoRoom = NarrowOwn = 0; if (!CityMeshes.SurveyLanesOn) return;
             var had = new HashSet<int>();                                     // edge ends that ease already, by a joint (2 x edge + end)
             foreach (var q in CityMeshes.SlNarrow)
             {
@@ -2597,8 +2600,8 @@ namespace PSXRacing.City
             foreach (var (ei, atA, side, lanes, m) in CityMeshes.SlNarrow)
             {
                 if (ei >= map.edges.Length) continue; var e = map.edges[ei]; int n = atA ? e.a : e.b, pi = partner(e, n);
-                if (e.plan == null || had.Contains(ei * 2 + (atA ? 0 : 1))) { NarrowJoint++; continue; }
-                if (pi >= 0 && pi != ei) { NarrowJoint++; continue; }          // a joint the builder mitres, its neighbour as wide: a step
+                bool easy = had.Contains(ei * 2 + (atA ? 0 : 1)), joint = easy || pi >= 0 && pi != ei;
+                if (e.plan == null || joint && !(NarrowJointOn && easy && pi >= 0 && pi != ei)) { NarrowJoint++; continue; }          // a joint the builder mitres, its neighbour as wide: a step
                 var pr = RoadProfiles.All[e.profile]; int nF, nB, c;
                 if (e.hasLset) { nF = e.lsNF; nB = e.lsNB; c = e.lsCentre; } else RoadProfiles.DefaultSplit(pr, out nF, out nB, out c);
                 if (e.oneway) { if (lanes >= pr.lanes) { NarrowNoRoom++; continue; } nF = pr.lanes - lanes; nB = 0; c = 0; }
@@ -2607,9 +2610,16 @@ namespace PSXRacing.City
                 if (nF < 1 || (!e.oneway && nB < 1)) { NarrowNoRoom++; continue; }
                 bool hatch = e.lsHatch && side != 2; int count = nF + nB + (!e.oneway && (c == 2 || hatch) ? 1 : 0);
                 int np = RoadProfiles.RowOf(pr.kind, count); if (np < 0) { NarrowNoRoom++; continue; }
+                if (joint)
+                {
+                    // (LANES 145) the neighbour is exactly as wide as this road's narrow start, but uses its middle for another thing (Colony Road e3342: a left-turn lane before the side street, a painted median behind it).
+                    // The joint's own ease took the neighbour's lanes along (two lanes forward where the photograph has one and the median): the plan's start counts, the two meet at the same width.
+                    var x = map.edges[pi]; if (x.oneway || e.oneway || RoadProfiles.All[x.profile].lanes != count) { NarrowJoint++; continue; }
+                    add[ei].RemoveAll(z => z.fromA == atA && !z.shift && !z.relay && !z.aux && !z.widen && !z.centreOnly && z.dw > 0.5f); NarrowOwn++;
+                }
                 var lay = LayoutFor(np, nF, nB, c, hatch, CityMeshes.LfMarked(e, (e.lsFlags & 1) != 0));
                 float dw = (side == 2 ? 1 : lanes) * RoadProfiles.LaneM, len = Mathf.Min(m, e.length - 4f);
-                float taper = Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(e))), hold = Mathf.Max(0f, len - taper); if (len < 10f) { NarrowNoRoom++; continue; }
+                float taper = OpenTaperM(e, n, dw), hold = Mathf.Max(0f, len - taper); if (len < 10f) { NarrowNoRoom++; continue; }
                 void Lay(int sd, float d, float other, byte role)
                 {
                     var z = new Ease { hold = hold, side = (sbyte)sd, fromA = atA, dw = d, len = len, d0 = 0f, narrow = np, narrowLay = lay, dwOther = other, twoRole = role, tag = EaseTag(n, ei, sd) };
@@ -2620,7 +2630,9 @@ namespace PSXRacing.City
                 NarrowLaid++;
             }
         }
-        public static int NarrowLaid, NarrowJoint, NarrowNoRoom;
+        public static int NarrowLaid, NarrowJoint, NarrowNoRoom, NarrowOwn;
+        /// <summary>(LANES 145) a road that starts narrower than it goes on keeps its own start at a joint with a road of that same width. PSX_CITY_NARROWJOINT=0: the joint's ease, as before.</summary>
+        public static bool NarrowJointOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NARROWJOINT") != "0";
 
         static float LengthByRule(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
         {

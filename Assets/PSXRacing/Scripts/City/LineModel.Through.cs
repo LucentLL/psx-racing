@@ -506,6 +506,7 @@ namespace PSXRacing.City
                     {
                         var A = arms[i]; var B = arms[k];
                         if (Vector2.Dot(A.d, B.d) > -0.94f) continue;       // straight on, within 20 deg (the check's rule)
+                        if (CityMeshes.SlRule.Contains(A.e.index) && CityMeshes.SlRule.Contains(B.e.index)) continue;   // (LANES 145) both stand where the survey has them
                         if (A.e.oneway || B.e.oneway) { if (!(A.e.oneway && B.e.oneway)) ThruLeftOneWay++; continue; }
                         ThruPairs++;
                         if (A.pairs > 1 || B.pairs > 1) { ThruLeftShared++; continue; }
