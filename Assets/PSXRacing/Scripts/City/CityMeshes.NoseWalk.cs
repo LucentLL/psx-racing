@@ -28,6 +28,10 @@ namespace PSXRacing.City
             if (!NoseWalkOn || !MedianPlanLoaded(map)) return false; bool Up(int ei, float at) { byte k = MedianPlanAt(ei, at, out float a, out float b); return k != MpUnknown && k != MpPaint && k != MpPaved && b - a >= MpMinM; }
             if (!Up(e.index, s) && !Up(tw.index, sTw)) return false; NwKept.Add(e.index); return true;
         }
+        // Pieces that stood loose in the middle of a crossing, in a turning path, where the state's photo has open asphalt (GROUND's find of 12-26; each looked at in the photo): nothing is laid on the slab there.
+        static readonly Vector2[] nwOpenAt = { new Vector2(4922.2f, 14370.6f), new Vector2(4910.2f, 14378.4f) /* West W T Harris Boulevard at IBM Drive */, new Vector2(4536.4f, 11789.3f) /* University City Boulevard */ };
+        const float NwOpenM = 7f;
+        static bool NwLoose(Vector2 p) { foreach (var q in nwOpenAt) if ((q - p).sqrMagnitude < NwOpenM * NwOpenM) return true; return false; }
         public static readonly HashSet<int> NwKept = new HashSet<int>(), NwTwins = new HashSet<int>();
         /// <summary>The nose of this carriageway's island at a signalised junction, metres from the node; false: as before.</summary>
         static bool NwNose(CityMap map, Trims trims, CityMap.Edge e, int n, out float d)
