@@ -28,8 +28,9 @@ namespace PSXRacing
 
         /// <summary>MeetMps: slower than this along the face the nose gets 3 in deep at most, and nothing is done. SkimM: a lower
         /// overlap in height than this is a scrape over the top, no crash. LevelY: more upright than this is a face. SweptAlone: two
-        /// bodies that close more than this share of their least half sizes in a step are swept by the engine, at the first touch.</summary>
-        const float MeetMps = 5f, SkimM = 0.10f, LevelY = 0.5f, MeetSkinM = 0.02f, TouchM = 0.01f, OthersMps = 60f, SweptAlone = 0.75f;
+        /// bodies that close more than this share of their least half sizes in a step are swept by the engine, at the first touch.
+        /// RideShare: less of the height than this met, and he rides over another racer.</summary>
+        const float MeetMps = 5f, SkimM = 0.10f, LevelY = 0.5f, MeetSkinM = 0.02f, TouchM = 0.01f, OthersMps = 60f, SweptAlone = 0.75f, RideShare = 1f / 3f;
         /// <summary>How many crashes began at the place of first touch since the program began (the checks read it).</summary>
         public static int MeetCount, NoRoomCount;
         static readonly RaycastHit[] meetHits = new RaycastHit[16];
@@ -81,6 +82,10 @@ namespace PSXRacing
                 Vector3 go = (v - v2) * dt;
                 if (!Meet(c2 - c, go, q, half, q2, half2, out float at, out Vector3 face, out float high, out float highThen) || at >= first) continue;
                 first = at; float closing = -Vector3.Dot(go, face) / dt; act = false;
+                // met by less than a third of the height, a RACER is ridden over, as ever: stopped at that edge he gives it the whole hit
+                // 0.7 m over its middle, and on its springs it goes over its nose (90 mph faster, 80 cm up: 28 of 128 on the roof, else 0).
+                // Not so a wreck: it lies on the road, and riding over it is the catapult (80 cm up: 27 of 32 thrown, 90 ft)
+                if (GhostContactFilter.Knows(box) && high < RideShare * 2f * Mathf.Min(half.y, half2.y)) { GhostContactFilter.Leave(ghostBox, box); continue; }
                 if (closing < MeetMps || Mathf.Abs(face.y) >= LevelY) continue;
                 if (go.magnitude > SweptAlone * (Least(half) + Least(half2))) continue;
                 act = high >= SkimM && highThen >= 0f && highThen < closing * dt * (1f - at) + SkimM;

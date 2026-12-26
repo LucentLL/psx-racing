@@ -58,6 +58,13 @@ namespace PSXRacing
             e.shove = v; e.shoveAt = nowAt;
         }
 
+        /// <summary>MAIN THREAD: for a second this pair is the engine's own (a car that rides over a racer).</summary>
+        public static void Leave(BoxCollider box, BoxCollider other)
+        {
+            int k = IndexOf(box); if (k < 0) return;
+            ref Entry e = ref entries[k]; e.leave = other.GetEntityId(); e.leaveTo = Time.fixedTime + 1f;
+        }
+
         /// <summary>MAIN THREAD: is this the box of a racer.</summary>
         public static bool Knows(BoxCollider box) => IndexOf(box) >= 0;
 
@@ -73,6 +80,7 @@ namespace PSXRacing
                 ModifiableContactPair pair = pairs[p]; EntityId ia = pair.colliderEntityId, ib = pair.otherColliderEntityId; int ka = -1, kb = -1;
                 for (int k = 0; k < n; k++) { EntityId id = reg[k].id; if (id == ia) ka = k; else if (id == ib) kb = k; }
                 if (ka < 0 && kb < 0) continue;
+                if (ka >= 0 && nowAt < reg[ka].leaveTo && reg[ka].leave == ib || kb >= 0 && nowAt < reg[kb].leaveTo && reg[kb].leave == ia) continue;
                 bool aMoves = pair.bodyEntityId != EntityId.None, bMoves = pair.otherBodyEntityId != EntityId.None;
                 if (!(aMoves && bMoves) && !(ka >= 0 ? Stands(ref reg[ka], ib) : Stands(ref reg[kb], ia))) continue;   // a road, the ground, a curb
                 Vector3 va = aMoves ? pair.bodyVelocity : Vector3.zero, vb = bMoves ? pair.otherBodyVelocity : Vector3.zero;
@@ -98,7 +106,8 @@ namespace PSXRacing
                     else
                     {
                         if (lift <= may) continue;
-                        to = Vector3.up; gap = Mathf.Max(gap, -may * stepS); Interlocked.Increment(ref FloorCount);
+                        // (a slant that his level speed makes nothing of stays: upright it would lift a car that tumbles against a wreck)
+                        to = -(shoved.x * push.x + shoved.z * push.z) * push.y > may ? Vector3.up : push; gap = Mathf.Max(gap, -may * stepS); Interlocked.Increment(ref FloorCount);
                     }
                     pair.SetNormal(i, aUp != ccd ? to : -to); pair.SetSeparation(i, gap);
                 }

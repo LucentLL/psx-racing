@@ -189,7 +189,7 @@ namespace PSXRacing
             public int clearStep;            // the step whose sweep found the path clear
             public int lateralL, lateralR;   // written by the callbacks
             public bool carried, wallNext; public Vector3 standAt, standUp; public float hold, comY;   // GhostContactFilter.Curbs.cs
-            public EntityId[] things; public int thingCount, thingNext, thingStep; public bool solidNext; public Vector3 shove; public float shoveAt;   // GhostContactFilter.Catapult.cs
+            public EntityId[] things; public int thingCount, thingNext, thingStep; public bool solidNext; public Vector3 shove; public float shoveAt; public EntityId leave; public float leaveTo;   // GhostContactFilter.Catapult.cs
         }
 
         static Entry[] entries = new Entry[16];
