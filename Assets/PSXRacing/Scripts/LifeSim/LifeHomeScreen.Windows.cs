@@ -908,7 +908,7 @@ namespace PSXRacing.LifeSim
             pcWallPic = null;
             if (PcPaperPick == PcDeskArt.Teal && WindoorsKit.Teal != null)
             {
-                var root = PcTealPicture(H, PcNight ? new Color(0.50f, 0.50f, 0.56f) : Color.white);
+                var root = PcTealPicture(H, PcNight ? new Color(0.62f, 0.62f, 0.68f) : Color.white);
                 pcWallPic = root.childCount > 0 ? root.GetChild(root.childCount - 1) : null;
             }
             else if (!PcDrawWallpaper(pcHalfW * 2f, H) && (PcPaperPick == 0 || WindoorsKit.Teal == null))

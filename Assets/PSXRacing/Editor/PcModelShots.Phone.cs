@@ -65,6 +65,7 @@ namespace PSXRacing.EditorTools
                 File.WriteAllBytes(Path.Combine(outDir, "over_" + name + "_" + size.name + ".png"), tex.EncodeToPNG());
                 return tex;
             }
+            stage.Frame();   // (for this window before the first step: whether the base is in sight decides where the phone rings)
             try { steps(screen, Picture); }
             finally
             {
