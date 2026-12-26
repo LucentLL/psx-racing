@@ -765,5 +765,73 @@ namespace PSXRacing
             }
             return true;
         }
+
+        // ==================================================================
+        //  PASS WITH ROOM (airace round 4, 12-25; LAB row RIVALS PASS WITH ROOM, PSX_AI_WIDEPASS)
+        //  The Independence Sprint at MEDIUM (12-25, raced with PC143's rules and flat out): going by traffic, a rival took a line
+        //  half a metre from the other car's side with a whole free lane beyond it (689 of 745 looks), and then the brakes,
+        //  because half a metre is close: 16 to 20 m/s over the other car's speed at most. 22 and 34 s a rival, more than any
+        //  other rule. Now the line has 1.7 m between the sides where the road has it, the middle of the gap where another car
+        //  is beyond. And a car that hangs on the tail it wants to go round drops back first (OffItsTail).
+        // ==================================================================
+        public static bool WidePassOn = AIRoadGrip.Switch("PSX_AI_WIDEPASS", false);
+        /// <summary>For the harness: seconds on a wider line, tails let go of (the field's).</summary>
+        public static float WidePassS;
+        public static int TailsLetGo;
+        /// <summary>The rivals with the row on; the stand-in for the owner always: he goes by traffic like that.</summary>
+        bool PassWide => AsHim || (WidePassOn && !OldRules);
+        const float WideAirM = 1.7f, WideFullM = 1.2f;
+
+        /// <summary>The line beside the car it passes, further out on the same side: on the tarmac, this side of the centre line of a
+        /// two-way road (over it the pass window's own line stays), short of the oncoming guard, half way to the next car over.</summary>
+        float WiderLine(float pick, float itsLat, float itsHalf, int block, float passEnd, float leftLimit, float tarmacEdge, bool twoWayHere, float myHalf)
+        {
+            float side = pick < itsLat ? -1f : 1f, touch = itsLat + side * (itsHalf + myHalf), want = touch + side * WideAirM;
+            if (side < 0f)
+            {
+                float lim = Mathf.Max(-tarmacEdge, leftLimit + lineOffset);
+                if (twoWayHere) lim = Mathf.Max(lim, OverLineM + myHalf);
+                want = Mathf.Max(want, lim);
+            }
+            else want = Mathf.Min(want, tarmacEdge);
+            for (int i = 0; i < obs.Count; i++)
+            {
+                if (i == block) continue;
+                var o = obs[i];
+                if (o.z < -6f || o.z > passEnd + (o.oncoming ? 25f : 0f) || (o.lat - pick) * side <= 0f) continue;
+                float mid = (touch + o.lat - side * (o.half + myHalf)) * 0.5f;
+                if ((want - mid) * side > 0f) want = mid;
+            }
+            if ((want - pick) * side < 0.1f || !ShoulderClear(want, passEnd)) return pick;
+            WidePassS += Time.fixedDeltaTime;
+            return want;
+        }
+
+        /// <summary>The room it will really have when it gets there: the wide line only as far as it can move over by then; never less than
+        /// the narrow line's, which is what counted before.</summary>
+        float RoomByThen(float pick, float tightPick, float itsLat, float halves, float myLat, float tHit)
+        {
+            float side = pick < itsLat ? -1f : 1f, at = Mathf.MoveTowards(myLat, pick, LateralRateMps * 0.8f * Mathf.Clamp(tHit, 0f, 10f));
+            return Mathf.Max(Mathf.Abs(tightPick - itsLat) - halves, Mathf.Min((at - itsLat) * side, Mathf.Abs(pick - itsLat)) - halves);
+        }
+
+        Rigidbody hookRb; float hookT, hookGap, hookUntil;
+        /// <summary>HANGING ON ITS TAIL (Independence, 12-25, 40 to 245 s): the bumpers touched before the move across was done, the
+        /// touch held the car where it was, a third of its width behind the police car, and it pushed that car along at 69 km/h for
+        /// 204 s with a free lane beside it. No nearer and no further for a second while it wants by: off the throttle until there
+        /// are two metres more, then round.</summary>
+        bool OffItsTail(Rigidbody rb, float gap, float across, float closing, float dt, ref float lift, ref float brake)
+        {
+            if (rb != hookRb) { hookRb = rb; hookT = 0f; hookUntil = -1f; }
+            bool hangs = gap < 5f && across > 0f && Mathf.Abs(closing) < 1.5f && car.forwardSpeed > 5f;
+            hookT = hangs ? hookT + dt : 0f;
+            if (hookT > 1.2f && Time.time > hookUntil) { hookGap = gap; hookUntil = Time.time + 2f; hookT = 0f; TailsLetGo++; }
+            if (Time.time > hookUntil || gap > hookGap + 2f || across <= 0f) return false;
+            lift = 1f; brake = Mathf.Max(brake, 0.3f);
+            return true;
+        }
+
+        /// <summary>With a lane's room between them a good driver goes by half as fast again, a weak one hardly faster.</summary>
+        float WideNerve(float room) => 1f + Mathf.Lerp(0.1f, 0.5f, SkillShare) * Mathf.InverseLerp(WideFullM, PassRoomEasyM, room);
     }
 }
