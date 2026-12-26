@@ -329,10 +329,12 @@ namespace PSXRacing
             smokeRenderer.SetPropertyBlock(puffBlock);
         }
 
+        // (Half floats, not bytes: under bright lamps one step of a byte's alpha is five steps of a night sky, and every puff's
+        // outermost one drew its outline up there - 2026-12-26, a burnout under the drag strip's floodlights.)
         static Texture2D MakeFine()
         {
             const int S = 128;
-            var px = new Color32[S * S];
+            var px = new Color[S * S];
             for (int y = 0; y < S; y++)
                 for (int x = 0; x < S; x++)
                 {
@@ -342,10 +344,10 @@ namespace PSXRacing
                               0.2f * Mathf.PerlinNoise(u * 19f + 5.5f, v * 19f + 67.1f);
                     float r = Mathf.Clamp01((1f - d - 0.36f * (n - 0.5f)) / 0.95f);
                     float a = r * r * (3f - 2f * r) * Mathf.Clamp01(0.4f + 1.25f * (n - 0.2f)) * Mathf.Clamp01((0.98f - d) / 0.12f);
-                    px[y * S + x] = new Color32(255, 255, 255, (byte)(a * 255f + 0.5f));
+                    px[y * S + x] = new Color(1f, 1f, 1f, a);
                 }
-            var t = new Texture2D(S, S, TextureFormat.RGBA32, true) { name = "BurnoutSmoke", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave };
-            t.SetPixels32(px);
+            var t = new Texture2D(S, S, TextureFormat.RGBAHalf, true) { name = "BurnoutSmoke", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave };
+            t.SetPixels(px);
             t.Apply(true, true);
             return t;
         }
