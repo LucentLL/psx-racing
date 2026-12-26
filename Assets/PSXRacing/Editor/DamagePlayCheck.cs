@@ -144,26 +144,8 @@ namespace PSXRacing.EditorTools
         IEnumerator Body()
         {
             for (int i = 0; i < 25; i++) yield return null;
-            var rm = RaceManager.Instance;
-            car = rm != null ? rm.playerCar : null;
-            Check(car != null, "there is a player car");
-            if (car == null) yield break;
-            resp = car.GetComponent<CollisionResponder>();
-            rb = car.GetComponent<Rigidbody>();
+            if (!Bind()) yield break;
             Check(DamageModel.Live, "PSX_FAULT_LOCATED and PSX_FAULT_CRASH are on (the located model is live)");
-            var input = car.GetComponent<PlayerCarInput>();
-            if (input != null) input.enabled = false;
-            foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
-            var temp = car.GetComponent<EngineTemp>();
-            if (temp != null) temp.enabled = false;
-            car.manualMode = false;
-
-            var strip = new GameObject("DamageStrip");
-            strip.layer = car.roadLayer;
-            strip.transform.position = new Vector3(0f, 4000f, 0f);
-            strip.AddComponent<BoxCollider>().size = new Vector3(3000f, 2f, 30000f);
-            surfaceY = 4001f;
-            props.Add(strip);
 
             // the career car this drive banks onto (a scratch career)
             var s = LifeSimManager.State;
@@ -192,8 +174,12 @@ namespace PSXRacing.EditorTools
             if (On("drop")) yield return DropRun();
             if (On("rear")) yield return RearEndRun();
             if (On("radiator")) yield return RadiatorRun();
-            if (!On("bank")) yield break;
+            if (On("bank")) yield return BankRun(s);
+            if (On("leave")) yield return LeaveRuns();
+        }
 
+        IEnumerator BankRun(LifeState s)
+        {
             // F: the files, folded once
             var last = resp.Damage;
             if (last != null) all.AddRange(last.incidents);
@@ -209,6 +195,31 @@ namespace PSXRacing.EditorTools
                  ", radiator " + owned.radiator.ToString("0") + ", rows " + string.Join(",", owned.faults.Select(f => f.id + (f.hidden ? "(hidden)" : ""))));
             Check(owned.faults.All(f => f.hidden), "every row it wrote is hidden (no part named before a person finds it)");
             yield return RestartRun();
+        }
+
+        /// <summary>The scene's player car, its helpers off, and the flat strip high over the stage.</summary>
+        bool Bind()
+        {
+            var rm = RaceManager.Instance;
+            car = rm != null ? rm.playerCar : null;
+            Check(car != null, "there is a player car");
+            if (car == null) return false;
+            resp = car.GetComponent<CollisionResponder>();
+            rb = car.GetComponent<Rigidbody>();
+            var input = car.GetComponent<PlayerCarInput>();
+            if (input != null) input.enabled = false;
+            foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
+            var temp = car.GetComponent<EngineTemp>();
+            if (temp != null) temp.enabled = false;
+            car.manualMode = false;
+
+            var strip = new GameObject("DamageStrip");
+            strip.layer = car.roadLayer;
+            strip.transform.position = new Vector3(0f, 4000f, 0f);
+            strip.AddComponent<BoxCollider>().size = new Vector3(3000f, 2f, 30000f);
+            surfaceY = 4001f;
+            props.Add(strip);
+            return true;
         }
 
         IEnumerator WallRun(float kmh)
@@ -741,6 +752,121 @@ namespace PSXRacing.EditorTools
                   "the reloaded car is the damaged one: armed again, the holed core still weeps, the core's condition is the banked one",
                   "weep " + (temp2 != null ? temp2.radiatorWeep.ToString("0.000") : "-") + ", core " + (temp2 != null ? temp2.radiatorCond.ToString("0") : "-") +
                   " vs " + owned.radiator.ToString("0"));
+        }
+
+        // ---- 12-26: he quit a race after two big hits (delta-V 9.7 and 13.7 m/s) and the car's history knew neither ----
+
+        /// <summary>The race again from its loading, on the career car as it is now.</summary>
+        IEnumerator Enter()
+        {
+            var s = LifeSimManager.State;
+            owned = s.FindCar("r1a#play");
+            RaceHandoff.ClearAll();
+            RaceHandoff.FromLifeSim = true;
+            RaceHandoff.TrackIndex = TrackCatalog.CheckVenue;
+            RaceHandoff.CalendarDay = 0;
+            RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
+            RaceHandoff.Solo = true;
+            LifeHomeScreen.FillCarRequestFor(s, owned);
+            RaceHandoff.CarId = owned.id;
+            Time.timeScale = 1f;
+            UnityEngine.SceneManagement.SceneManager.LoadScene(TrackCatalog.SceneIndex(TrackCatalog.CheckVenue));
+            for (int i = 0; i < 60; i++) yield return null;
+            if (!Bind()) yield break;
+            if (resp.Damage != null) resp.Damage.DrawOverride = Low;
+            AsNew();
+            LifeSimManager.Save();
+        }
+
+        IEnumerator IntoWall(float kmh, float after)
+        {
+            var L = resp.Damage;
+            float v = kmh / 3.6f;
+            var at = NextStart();
+            Box("WallLeave" + kmh, at + new Vector3(0f, 0.6f, 14f), new Vector3(6f, 2.4f, 1f), Quaternion.identity);
+            car.TeleportTo(at, Quaternion.identity);
+            yield return Fixed(0.2f);
+            int was = L.incidents.Count;
+            car.SetRolling(v);
+            hold = true; holdMps = v;
+            float t = 0f;
+            while (t < 8f && L.incidents.Count == was) { t += Time.fixedDeltaTime; yield return new WaitForFixedUpdate(); }
+            hold = false;
+            if (after > 0f) yield return Fixed(after);
+        }
+
+        /// <summary>The pause menu opened, its leave row pressed, and the front end reached.</summary>
+        IEnumerator LeaveByMenu()
+        {
+            var pm = Object.FindFirstObjectByType<PauseMenu>();
+            var row = typeof(PauseMenu).GetMethod("LeaveOrTow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            Check(pm != null && row != null, "  the race has its pause menu and the leave row");
+            if (pm == null || row == null) yield break;
+            pm.ToolOpen(true);
+            for (int i = 0; i < 5; i++) yield return null;
+            row.Invoke(pm, null);
+            for (int i = 0; i < 600 && UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex != 0; i++) yield return null;
+            Time.timeScale = 1f;
+            for (int i = 0; i < 30; i++) yield return null;
+            Check(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex == 0, "  and the front end is up");
+        }
+
+        /// <summary>The career car as the disk has it (a fresh start of the game), and which of these hits it knows.</summary>
+        string OnDisk(List<int> ids, out int known, out int rows)
+        {
+            LifeSimManager.Reload();
+            owned = LifeSimManager.State.FindCar("r1a#play");
+            known = owned == null ? -1 : ids.Count(id => owned.history.Count(e => e.hitId == id) == 1);
+            rows = owned == null ? -1 : owned.faults.Count(f => ids.Contains(f.hitId));
+            return owned == null ? "the car is gone" : "of " + ids.Count + " hits " + known + " in the history, " + rows + " row(s) of them, body " + owned.carHP.ToString("0.0") + ", paint " +
+                                                       owned.paint.ToString("0.0") + ", " + DamageBank.Files().Length + " file(s) left";
+        }
+
+        static List<int> Ids(DamageLedger L) => L.incidents.Where(i => i.outcome.Any).Select(i => i.hitId).ToList();
+
+        IEnumerator LeaveRuns()
+        {
+            LifeSimManager.State.debugMode = true;
+            // 1: hit twice, quit from the pause menu
+            yield return Enter();
+            yield return IntoWall(35f, 1.5f); yield return IntoWall(50f, 1.5f);
+            var L = resp.Damage; var ids = Ids(L);
+            float score = resp.DamageScore, bodyRows = L.incidents.Sum(i => i.outcome.bodyLoss);
+            Note("hit twice: " + string.Join(" | ", L.incidents.Select(Show)) + "; damage score " + score.ToString("0.0"));
+            yield return LeaveByMenu();
+            string got = OnDisk(ids, out int known, out int rows);
+            Check(ids.Count >= 2 && known == ids.Count && rows > 0 && DamageBank.Files().Length == 0, "hit twice, QUIT from the pause menu: the car on the disk knows every hit once", got);
+            Note("  the body lost " + (100f - owned.carHP).ToString("0.0") + ": the hits' own rows ask " + bodyRows.ToString("0.0") + ", the leg's damage score " +
+                 (score * LifeRules.BodyDamagePerHit).ToString("0.0"));
+            // 2: the same, CLEAR ALL FAULTS on the bench before he quits - as it was until today, and as it is
+            foreach (bool now in new[] { false, true })
+            {
+                DamageLedger.ForgetsScore = now;
+                yield return Enter();
+                yield return IntoWall(35f, 1.5f); yield return IntoWall(50f, 1.5f);
+                L = resp.Damage; ids = Ids(L);
+                DebugCarOps.ClearFaults(owned);
+                DebugCarOps.Commit(LifeSimManager.State, owned);
+                yield return Fixed(0.5f);
+                yield return LeaveByMenu();
+                got = OnDisk(ids, out known, out rows);
+                if (now) Check(known == 0 && rows == 0 && owned.carHP > 98f && owned.paint > 95f, "hit twice, CLEAR ALL FAULTS, QUIT: no hit, no row, and the body and the paint as before the hits", got);
+                else Check(known == 0 && rows == 0, "the same until 12-26 (the score stayed): no hit and no row either", got);
+            }
+            // 3: the game is killed 2.5 s after the hit (nothing gets a last word)
+            yield return Enter();
+            yield return IntoWall(50f, 2.5f);
+            ids = Ids(resp.Damage);
+            got = OnDisk(ids, out known, out rows);
+            Check(ids.Count > 0 && known == ids.Count && rows > 0, "hit, the game KILLED 2.5 s later: the next start books it", got);
+            // 4: the window closed in the moment of the hit
+            yield return Enter();
+            yield return IntoWall(50f, 0.1f);
+            ids = Ids(resp.Damage);
+            Destroy(resp);
+            yield return null; yield return null;
+            got = OnDisk(ids, out known, out rows);
+            Check(ids.Count > 0 && known == ids.Count && rows > 0, "hit, the window CLOSED a tenth of a second later: the next start books it", got);
         }
 
         IEnumerator DropRun()

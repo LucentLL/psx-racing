@@ -1206,13 +1206,36 @@ namespace PSXRacing
         /// </summary>
         public void Forget()
         {
+            Forgotten += incidents.Count;
             incidents.Clear();
+            // (12-26: the drive's damage score went on to the end and still took body and paint off the cleared car, with no row to show for it)
+            if (ForgetsScore && resp != null) resp.ResetDamage();
             pulses.Clear();
             dropInc = null;
             Failed = FailHitId = 0;
             radiatorApplied = 0f;
             dirty = false;
             if (temp != null) temp.coolantPct = 100f;
+        }
+
+        /// <summary>Hits of this drive the bench's CLEAR ALL FAULTS took away.</summary>
+        public int Forgotten { get; private set; }
+        /// <summary>False = as before 12-26 (for the check that shows the difference).</summary>
+        public static bool ForgetsScore = true;
+
+        /// <summary>For the log, when he leaves or restarts from the pause menu: what this drive did to the car and what of it was booked
+        /// (12-26: a car came home whole after two big hits, and nothing in the log could say why).</summary>
+        public static string Story(CarController car, int booked)
+        {
+            var r = car != null ? car.GetComponent<CollisionResponder>() : null;
+            var L = r != null ? r.Damage : null;
+            if (L == null || !L.Banks) return "no damage is kept on this drive";
+            Incident worst = null; int any = 0;
+            foreach (var i in L.incidents) { if (i.outcome.Any) any++; if (worst == null || i.dv > worst.dv) worst = i; }
+            return L.incidents.Count + " hit(s) on " + L.CarId + ", " + any + " with damage" +
+                   (worst != null ? ", the hardest " + DamageModel.ZoneName(worst.zone) + " " + worst.dv.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m/s" : "") +
+                   "; " + booked + " booked now" + (L.Forgotten > 0 ? "; " + L.Forgotten + " cleared on the bench before" : "") +
+                   (L.LookOnly ? "; VISUAL ONLY" : "") + (LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State) ? "; VEHICLE DAMAGE is OFF" : "");
         }
 
         /// <summary>A bench switch turned a row off: it goes from this drive's
