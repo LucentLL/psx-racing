@@ -232,10 +232,10 @@ namespace PSXRacing.EditorTools
                 Vector3 to = p - w.transform.position; to.y = 0f;
                 if (to.magnitude < 0.35f) { there = true; break; }
                 float a = Vector3.SignedAngle(w.transform.forward, to, Vector3.up); var dir = to.normalized;
-                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Vector3.Dot(dir, w.transform.right), Vector3.Dot(dir, w.transform.forward)), rightStick = new Vector2(Mathf.Abs(a) > 4f ? Mathf.Clamp(a / 35f, -1f, 1f) : 0f, 0f) });
+                Go(new Vector2(Vector3.Dot(dir, w.transform.right), Vector3.Dot(dir, w.transform.forward)), new Vector2(Mathf.Abs(a) > 4f ? Mathf.Clamp(a / 35f, -1f, 1f) : 0f, 0f));
                 yield return null;
             }
-            InputSystem.QueueStateEvent(pad, new GamepadState());
+            Let();
             yield return null;
             done?.Invoke(there);
         }
@@ -262,7 +262,7 @@ namespace PSXRacing.EditorTools
                     string.Join(", ", Physics.OverlapSphere(Walk.transform.position + Vector3.up * 0.9f, 0.75f, ~0, QueryTriggerInteraction.Ignore).Where(o => !o.transform.IsChildOf(Walk.transform)).Select(o => o.name + " (" + LayerMask.LayerToName(o.gameObject.layer) + ")").Distinct()));
                 if (ok) came++; else stuck += " " + new[] { "left front", "left side", "left rear", "rear", "right rear", "right side", "right front", "front" }[c];
             }
-            Check(came >= 8, "all the way round the car on foot, by the stick", came + " of 9 points, " + walked.ToString("0") + " m walked" + (stuck.Length > 0 ? "; not reached:" + stuck : ""));
+            Check(came >= 8, "all the way round the car on foot (" + hands + ")", came + " of 9 points, " + walked.ToString("0") + " m walked" + (stuck.Length > 0 ? "; not reached:" + stuck : ""));
             foreach (var c in near <= 4 ? new[] { 2, 1 } : new[] { 7, 0, 1 }) yield return WalkTo(On(ring[c]), null, 9f);
         }
 
@@ -276,10 +276,10 @@ namespace PSXRacing.EditorTools
                 float a = Vector3.SignedAngle(w.transform.forward, flat, Vector3.up);
                 float up = Mathf.Asin(Mathf.Clamp(to.normalized.y, -1f, 1f)) * Mathf.Rad2Deg - Mathf.Asin(Mathf.Clamp(eye.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
                 if (Mathf.Abs(a) < 4f && Mathf.Abs(up) < 5f) break;
-                InputSystem.QueueStateEvent(pad, new GamepadState { rightStick = new Vector2(Mathf.Abs(a) > 3f ? Mathf.Sign(a) * Mathf.Clamp(Mathf.Abs(a) / 35f, 0.2f, 1f) : 0f, Mathf.Abs(up) > 4f ? Mathf.Sign(up) * LookPrefs.PitchSign * 0.35f : 0f) });
+                Go(Vector2.zero, new Vector2(Mathf.Abs(a) > 3f ? Mathf.Sign(a) * Mathf.Clamp(Mathf.Abs(a) / 35f, 0.2f, 1f) : 0f, Mathf.Abs(up) > 4f ? Mathf.Sign(up) * LookPrefs.PitchSign * 0.35f : 0f));
                 yield return null;
             }
-            InputSystem.QueueStateEvent(pad, new GamepadState());
+            Let();
             yield return new WaitForSeconds(0.3f);
         }
 
@@ -355,6 +355,13 @@ namespace PSXRacing.EditorTools
             Check(resp == null || resp.DamageScore <= score, "and touched nothing there", resp != null ? (resp.DamageScore - score).ToString("0.0") : "");
             Check(ForecourtMode.OfferGetOut, "parked off the street: he may get out", ForecourtMode.Prompt);
             if (!ForecourtMode.OfferGetOut) { Done(); yield break; }
+            // ---- the whole visit without buying, by each device; then once more, and he buys ----
+            foreach (var with in new[] { "keys", "finger", "pad" })
+            {
+                yield return VisitBy(with, here, car, seller);
+                if (ForecourtMode.OnFoot || Of(here, "page") as LifeHomeScreen != null) { Check(false, "the visit by the " + with + " did not come back to the seat"); Done(); yield break; }
+            }
+            yield return Take("pad");
             yield return Press(GamepadButton.West);
             yield return Until(() => ForecourtMode.OnFoot, 6f);
             Check(ForecourtMode.OnFoot, "out of the car, by the pad");
@@ -418,20 +425,18 @@ namespace PSXRacing.EditorTools
             if (menu == null) { Check(false, "the talk is open again"); Done(); yield break; }
 
             // ---- bought, and on foot to his own car ----
-            Find("Btn_PAY_CASH")?.GetComponent<Button>().onClick.Invoke();
+            yield return Take(spot.IsLot ? "finger" : "keys");
+            yield return Choose("Btn_PAY_CASH");
             yield return Frames(10);
             Check(S.cars.Count == cars + 1 && S.money < money, "bought", "$" + money + " -> $" + S.money);
-            Vector3 door = car.transform.position - car.transform.right * 1.75f + car.transform.forward * 0.2f; bool atDoor = false;
-            Vector3 local = seller.InverseTransformPoint(Walk.transform.position), goal = seller.InverseTransformPoint(door);
-            var ring = Ring(seller); Vector3 On(Vector2 c) => seller.TransformPoint(new Vector3(c.x, 0f, c.y));
-            foreach (var c in new[] { local.x < 0f ? 0 : 6, goal.x < 0f ? 0 : 6 }) if (Vector2.Distance(Flat(On(ring[c])), Flat(Walk.transform.position)) > 0.8f && goal.z > 0f) yield return WalkTo(On(ring[c]), null, 9f);
-            yield return WalkTo(door, o => atDoor = o, 14f);
-            yield return LookOver(car.transform.position + Vector3.up * 0.8f);
+            bool atDoor = false;
+            yield return ToOwnDoor(car, seller, o => atDoor = o);
             hand = FindFirstObjectByType<FootInteractor>();
             Check(atDoor && hand != null && hand.Current != null && (hand.Current.action ?? "").StartsWith("GET IN"), "on foot to his own car's door", hand != null && hand.Current != null ? hand.Current.title + " / " + hand.Current.action : "nothing");
-            yield return Press(GamepadButton.South);
+            yield return Do1();
             yield return Until(() => !ForecourtMode.OnFoot, 8f);
-            Check(!ForecourtMode.OnFoot, "in it, by the pad", CityVisit.Prompt);
+            Check(!ForecourtMode.OnFoot, "in it (" + hands + ")", CityVisit.Prompt);
+            yield return Take("pad");
             // (PSX_VISIT_PLACES=1: the places at the other houses and lots, without going there)
             if (Env("PSX_VISIT_PLACES", 0) == 1)
                 foreach (var sp in CitySpots.All)
@@ -445,7 +450,7 @@ namespace PSXRacing.EditorTools
                 }
             yield return Home("driven all the way");
             Check(S.cars.Count == cars + 1 && S.cars.Any(c => c.specId == ad.specId) && S.FindCar(ownId) != null, "both cars are his", string.Join(", ", S.cars.Select(c => c.displayName)));
-            Check(Blocks == blocks + 1, "one block of the day (no inspection this time)", Blocks - blocks);
+            Check(Blocks == blocks + 2, "two blocks of the day: the visit and the inspection, however often he looked", Blocks - blocks);
             Done();
         }
     }

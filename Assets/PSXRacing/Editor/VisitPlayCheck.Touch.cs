@@ -146,6 +146,27 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
         }
 
+        /// <summary>He stops with a finger on the brake and takes it off: the car has to stand by itself, on the slope of a drive too. (Set down
+        /// there and never braked it rolls back into the street, where no door opens: that was the finger that "did nothing", 12-26.)</summary>
+        IEnumerator BrakeByFinger(Touchscreen glass, TouchControls hud, CarController car)
+        {
+            var pedal = Of(hud, "brakePedal") as TouchPedal; var self = (RectTransform)pedal.transform;
+            var c = new Vector3[4]; self.GetWorldCorners(c); Vector2 at = (c[0] + c[2]) * 0.5f;
+            InputSystem.QueueStateEvent(glass, new TouchState { touchId = 6, phase = UnityEngine.InputSystem.TouchPhase.Began, position = at });   // (a pedal without a finger on the glass lets go)
+            yield return Frames(2);
+            var data = new PointerEventData(EventSystem.current) { pointerId = 6, position = at };
+            ExecuteEvents.Execute(pedal.gameObject, data, ExecuteEvents.pointerDownHandler);
+            data.position = at + Vector2.up * 2000f;
+            ExecuteEvents.Execute(pedal.gameObject, data, ExecuteEvents.dragHandler);
+            float t0 = Time.time, most = 0f;
+            while (Time.time - t0 < 2.5f && !(Time.time - t0 > 1f && car.speedKmh < 0.3f)) { most = Mathf.Max(most, pedal.Amount); yield return null; }
+            ExecuteEvents.Execute(pedal.gameObject, data, ExecuteEvents.pointerUpHandler);
+            InputSystem.QueueStateEvent(glass, new TouchState { touchId = 6, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = at });
+            Vector3 stood = car.transform.position;
+            yield return new WaitForSeconds(4f);
+            Check(most > 0.9f && Vector3.Distance(stood, car.transform.position) < 0.1f, "braked by a finger, then let go: the car stands", "pedal " + most.ToString("0.00") + ", " + (Vector3.Distance(stood, car.transform.position) * 100f).ToString("0") + " cm in 4 s, " + car.speedKmh.ToString("0.0") + " km/h");
+        }
+
         /// <summary>The finger failed and that is written down: the pad does it, so that the pages after it are measured too.</summary>
         IEnumerator ByPad(GamepadButton b)
         {
@@ -193,14 +214,13 @@ namespace PSXRacing.EditorTools
             var seller = Of(here, "sellerSpot") as Transform;
             if (seller == null) { Check(false, "the car stands there"); Done(); yield break; }
             yield return Put(car, seller.position + seller.forward * 6.2f + Vector3.up * 0.3f, seller.rotation * Quaternion.Euler(0f, 180f, 0f), 2.5f);
+            yield return BrakeByFinger(glass, hud, car);
             Check(ForecourtMode.OfferGetOut && hud.ActionRect != null && hud.ActionRect.gameObject.activeInHierarchy, "on the drive the finger has a button to get out", hud.ActionRect != null ? hud.ActionRect.GetComponentInChildren<Text>()?.text : "none");
             string Door() => "offered " + ForecourtMode.OfferGetOut + ", button " + (hud.ActionRect != null && hud.ActionRect.gameObject.activeInHierarchy) + ", " + car.speedKmh.ToString("0.0") + " km/h, " +
                 Vector3.Distance(car.transform.position, seller.position).ToString("0.00") + " m from the seller's car, \"" + ForecourtMode.Prompt + "\", paused " + PauseMenu.IsOpen + ", controls shown " + hud.Visible;
             string before = Door();
             yield return Measure("on the drive, GET OUT");
             PhoneFootPlayCheck.log.AppendLine("  note at the door: " + before + "  |  measured: " + Door());
-            // (measuring takes seconds in which nobody holds the brake: he stops there again)
-            if (!ForecourtMode.OfferGetOut) yield return Put(car, seller.position + seller.forward * 6.2f + Vector3.up * 0.3f, seller.rotation * Quaternion.Euler(0f, 180f, 0f), 2.5f);
             string at = Door();
             yield return Finger(glass, hud.ActionRect);
             yield return Until(() => ForecourtMode.OnFoot, 6f);
