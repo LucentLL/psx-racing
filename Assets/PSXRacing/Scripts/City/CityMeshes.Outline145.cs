@@ -17,11 +17,11 @@ namespace PSXRacing.City
     //  THE PLAN  <project>/CityPlan/charlotte_outlines.bytes ("JOUT" v2; junction outlines cut from the survey by GROUND's solve.py). Baking only,
     //  never committed, never in a player. A junction of it takes the place of every stored junction that shares a node with it; one that does not
     //  fit the roads leaves its nodes to the stored junction or the old builder, counted and named.
-    //  PSX_CITY_OUTLINE145=1 (anything else: OFF, nothing here runs, the tiles as before).
+    //  ON (road build, 12-26); PSX_CITY_OUTLINE145=0: nothing here runs, the tiles as before.
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool Outline145On = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINE145") == "1";
+        public static bool Outline145On = System.Environment.GetEnvironmentVariable("PSX_CITY_OUTLINE145") != "0";
         const string OlFile = "charlotte_outlines.bytes"; const float OlMostM = 6f;
         sealed class OlRec { public JunctionSurfaces.Built b; public Vector2[] R, L; public List<Vector2> ring; public List<List<Vector2>> holes; public List<int> kind; public long[] open; public List<Vector2> line; public List<(Vector2 a, Vector2 b)> mouths = new List<(Vector2, Vector2)>(); }
         static List<OlRec> olAll; static bool olTried; static readonly Dictionary<int, OlRec> olOf = new Dictionary<int, OlRec>(); static readonly List<JunctionSurfaces.Built> olGone = new List<JunctionSurfaces.Built>(); static readonly List<int> olPut = new List<int>();
@@ -31,7 +31,7 @@ namespace PSXRacing.City
         static List<OlRec> OlLoad(CityMap map)
         {
             if (olTried) return olAll; olTried = true; if (!Outline145On) return null;
-            var by = CityPlanBytes(OlFile); if (by == null) { Debug.LogWarning("[Outline145] CityPlan/" + OlFile + " missing: the stored junctions stay"); return null; }
+            var by = CityPlanBytes(OlFile); if (by == null) { if (!CityPlayerView) Debug.LogWarning("[Outline145] CityPlan/" + OlFile + " missing: the stored junctions stay"); return null; }
             try
             {
                 var l = new List<OlRec>();

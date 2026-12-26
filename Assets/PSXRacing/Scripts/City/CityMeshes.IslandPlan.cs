@@ -12,11 +12,11 @@ namespace PSXRacing.City
     //  THE PLAN    <project>/CityPlan/charlotte_islandplan.bytes ("IPLN" v3 = "photo shift: applied", tools/city/island_plan.py: the county survey's outlines of planted
     //              ground, and concrete islands read from photos). Baking only, like the patch plan: never committed, never in the player.
     //              An island comes cut along a fixed 32 m grid, so every piece belongs to one tile and is laid once.
-    //  PSX_CITY_ISLANDPLAN=1 (OFF: the tiles as before), with PSX_CITY_MEDIANSOLID=1.
+    //  ON (road build, 12-26); PSX_CITY_ISLANDPLAN=0: the medians' own rule everywhere. Acts with PSX_CITY_MEDIANSOLID only.
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool IslandPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ISLANDPLAN") == "1";
+        public static bool IslandPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ISLANDPLAN") != "0";
         const string IpFile = "charlotte_islandplan.bytes"; const float IpHoldM = 0.12f;
         public static int IpLaid, IpTris; public static float IpAreaM2;
         /// <summary>A corner of a piece: the kerb's foot, the way in (a mitre), how much of the full height (a concrete nose slopes down), metres along the outline. curb: the line on to the
@@ -28,7 +28,7 @@ namespace PSXRacing.City
 
         static bool IpReady()
         {
-            if (!IslandPlanOn || !MedianSolidOn) return false; if (ipTried) return ipAll != null; ipTried = true; var bytes = CityPlanBytes(IpFile); if (bytes == null) { Debug.LogWarning("[Islands] CityPlan/" + IpFile + " missing: the medians' own rule everywhere"); return false; }
+            if (!IslandPlanOn || !MedianSolidOn) return false; if (ipTried) return ipAll != null; ipTried = true; var bytes = CityPlanBytes(IpFile); if (bytes == null) { if (!CityPlayerView) Debug.LogWarning("[Islands] CityPlan/" + IpFile + " missing: the medians' own rule everywhere"); return false; }
             if (bytes.Length > 8 && System.BitConverter.ToInt32(bytes, 4) < 3) throw new System.InvalidOperationException("[Islands] " + IpFile + ": photo shift: not applied. Its places from photos lie 2.3 ft west and 4.1 ft north of the survey: write it again with tools/city/island_plan.py");
             try
             {

@@ -7,7 +7,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         // ==================================================================
-        //  THE ROAD'S PAINT AS THE OVERHEAD PHOTO SHOWS IT (2026-12-26, PSX_CITY_PAINTPLAN=1; off: the tiles as before)
+        //  THE ROAD'S PAINT AS THE OVERHEAD PHOTO SHOWS IT (2026-12-26; PSX_CITY_PAINTPLAN=0, or no charlotte_paintplan.bytes: the tiles and the traffic as before)
         //
         //  Resources/charlotte_paintplan.bytes ("PPLN" v1, tools/city/roadpaint; read off photos, staged like the lane plan):
         //  zones (convex polygons, map meters) and in them the paint, each shape a convex polygon with its color and direction.
@@ -16,7 +16,7 @@ namespace PSXRacing.City
         //  lies on top. A cut leaves corners on the edges of its neighbors; the old triangle stays 3 cm below, so no crack shows.
         //  What a car drives on is the road as it was before the cuts (TileMeshes.roadsCollider).
         // ==================================================================
-        public static bool PaintPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PAINTPLAN") == "1";
+        public static bool PaintPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PAINTPLAN") != "0";
         public static int PpZones, PpShapes, PpTrisBefore, PpTrisAfter, PpCutTris, PpPaintTris, PpErased, PpSignalTris;
 
         sealed class PpShape { public Vector2[] p; public bool yellow; public Vector2 at, dir; public float half, v0, x0, x1, z0, z1; }
