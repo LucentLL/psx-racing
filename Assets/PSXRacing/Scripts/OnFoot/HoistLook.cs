@@ -9,6 +9,9 @@ namespace PSXRacing.OnFoot
     /// crane where they stand: square tubes with rounded edges in worn paint, a boom in two lengths with its pin, a ram, a pump
     /// handle, a chain of links, a hook, casters, and its plates. Same place, same height, same reach: the engine hangs where it hung.
     /// Live: the boxes come back when the row is switched off. No scene is built again for it.
+    /// And THE BLACK SURFACE beside the shelf: it is the frame of the door into the house, in the pack's dark wood, one centimetre a
+    /// point; painted timber in its place, under a millimetre a point (tools/garage/frame_art.py). The black front door had 97 x 256
+    /// points: the same door drawn anew at 1024 x 2048 (door_art.py).
     /// </summary>
     public sealed class HoistLook : MonoBehaviour
     {
@@ -17,6 +20,7 @@ namespace PSXRacing.OnFoot
 
         readonly List<Renderer> boxes = new List<Renderer>();
         readonly List<Object> made = new List<Object>();
+        readonly List<(Renderer r, Material[] was, Material[] now)> doors = new List<(Renderer, Material[], Material[])>();
         GameObject crane;
         bool tried;
 
@@ -37,10 +41,49 @@ namespace PSXRacing.OnFoot
 
         void Dress()
         {
-            if (On && crane == null && !tried) { tried = true; Build(); }
+            if (On && crane == null && !tried) { tried = true; Doors(); Build(); }
             if (crane == null) return;
             crane.SetActive(On);
             foreach (var r in boxes) if (r != null) r.enabled = !On;
+            foreach (var d in doors) if (d.r != null) d.r.sharedMaterials = On ? d.now : d.was;
+        }
+
+        /// <summary>For the check: how many parts of the house wear the new door and the new frames.</summary>
+        public string Wears = "";
+        public readonly List<Renderer> NewDoors = new List<Renderer>(), NewFrames = new List<Renderer>();
+
+        /// <summary>Every part of this house that wears the old door's picture, or the frames' wood.</summary>
+        void Doors()
+        {
+            Texture2D door = Resources.Load<Texture2D>("Garage/house_door"), frame = Resources.Load<Texture2D>("Garage/house_frame");
+            Transform house = null;
+            for (var t = transform; t != null && house == null; t = t.parent) house = t.Find("House");
+            if (door == null || frame == null || house == null) { Wears = "no house here"; return; }
+            var copies = new Dictionary<Material, Material>();
+            foreach (var r in house.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var was = r.sharedMaterials;
+                Material[] now = null;
+                for (int i = 0; i < was.Length; i++)
+                {
+                    var m = was[i];
+                    if (m == null || !m.HasProperty("_MainTex") || m.mainTexture == null) continue;
+                    string old = m.mainTexture.name;
+                    if (old != "Door" && old != "Wood_06") continue;
+                    (old == "Door" ? NewDoors : NewFrames).Add(r);
+                    if (!copies.TryGetValue(m, out var c))
+                    {
+                        copies[m] = c = new Material(m) { name = old == "Door" ? "HouseDoor" : "HouseFrame", mainTexture = old == "Door" ? door : frame };
+                        if (old != "Door") c.mainTextureScale = m.mainTextureScale * 3f;   // (a tile of 2.5 m was one of a third of that in life)
+                        PSXTexDecode.Stamp(c);
+                        made.Add(c);
+                    }
+                    now ??= (Material[])was.Clone();
+                    now[i] = c;
+                }
+                if (now != null) doors.Add((r, was, now));
+            }
+            Wears = NewDoors.Count + " doors, " + NewFrames.Count + " frames";
         }
 
         // ---------------- the crane ----------------
@@ -52,7 +95,8 @@ namespace PSXRacing.OnFoot
             Transform mast = transform.Find("HoistMast"), chain = transform.Find("HoistChain");
             var paint = Resources.Load<Texture2D>("Garage/hoist_paint");
             var plates = Resources.Load<Texture2D>("Garage/hoist_plates");
-            if (mast == null || chain == null || paint == null || plates == null) return;
+            var steel = Resources.Load<Texture2D>("Garage/hoist_steel");
+            if (mast == null || chain == null || paint == null || plates == null || steel == null) return;
             foreach (var r in GetComponentsInChildren<Renderer>(true)) if (r.name.StartsWith("Hoist", System.StringComparison.Ordinal)) boxes.Add(r);
             Vector3 foot = mast.localPosition; foot.y = 0f;
             Vector3 tip = chain.localPosition + Vector3.up * chain.localScale.y * 0.5f;
@@ -78,10 +122,13 @@ namespace PSXRacing.OnFoot
                 made.Add(m);
                 return m;
             }
+            // (a garage's light has no direction: how a face stands to the open door is in the mesh)
+            Material Red(string name, float k) => M(name, paint, new Color(k, k, k));
             mr.sharedMaterials = new[]
             {
-                M("HoistPaint", paint, Color.white), M("HoistSteel", null, new Color(0.60f, 0.60f, 0.58f)),
-                M("HoistBlack", null, new Color(0.085f, 0.085f, 0.09f)), M("HoistPlates", plates, Color.white),
+                Red("HoistPaint", 0.98f), M("HoistSteel", steel, new Color(0.86f, 0.86f, 0.85f)),
+                M("HoistBlack", steel, new Color(0.17f, 0.17f, 0.18f)), M("HoistPlates", plates, Color.white),
+                Red("HoistPaintShade", 0.62f), Red("HoistPaintSide", 0.80f), Red("HoistPaintTop", 1.14f),
             };
         }
 
@@ -181,8 +228,22 @@ namespace PSXRacing.OnFoot
         {
             readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
             readonly List<Vector2> t = new List<Vector2>();
-            readonly List<int>[] tris = { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
+            readonly List<int>[] tris = { new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>() };
             float slide;
+
+            /// <summary>From the open door and the ceiling.</summary>
+            static readonly Vector3 Light = new Vector3(-0.35f, 0.80f, -0.48f).normalized;
+
+            /// <summary>The paint of a face that stands so: shade, side, plain, top.</summary>
+            static int Lit(int part, Vector3 o)
+            {
+                if (part != Paint) return part;
+                float k = Vector3.Dot(o.normalized, Light);
+                return k < -0.40f ? 4 : k < 0.20f ? 5 : k < 0.72f ? Paint : 6;
+            }
+
+            /// <summary>On bare metal: across, the light this way; along, the wear.</summary>
+            static Vector2 Metal(Vector3 p, Vector3 o) => new Vector2(0.5f + 0.47f * Vector3.Dot(o.normalized, Light), (p.y + p.z * 0.71f + p.x * 0.37f) * 5f);
 
             void Quad(int part, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector2 ta, Vector2 tb, Vector2 tc, Vector2 td)
             {
@@ -190,7 +251,9 @@ namespace PSXRacing.OnFoot
                 int i = v.Count;
                 v.Add(a); v.Add(b); v.Add(c); v.Add(d);
                 n.Add(na); n.Add(nb); n.Add(nb); n.Add(na);
-                t.Add(ta); t.Add(tb); t.Add(tc); t.Add(td);
+                if (part == Steel || part == Black) { t.Add(Metal(a, na)); t.Add(Metal(b, nb)); t.Add(Metal(c, nb)); t.Add(Metal(d, na)); }
+                else { t.Add(ta); t.Add(tb); t.Add(tc); t.Add(td); }
+                part = Lit(part, na + nb);
                 bool front = Vector3.Dot(Vector3.Cross(b - a, c - a), na + nb) > 0f;
                 if (front) tris[part].AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
                 else tris[part].AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
@@ -248,7 +311,8 @@ namespace PSXRacing.OnFoot
             void Cap(int part, Vector3 c, Vector3[] ring, Vector3 o, bool worn)
             {
                 int i = v.Count;
-                foreach (var p in ring) { v.Add(c + p); n.Add(o); t.Add(worn ? new Vector2(0.5f + Vector3.Dot(p, Vector3.right + Vector3.forward) * 4f, 0.3f + p.y * 2f) : Vector2.zero); }
+                foreach (var p in ring) { v.Add(c + p); n.Add(o); t.Add(worn ? new Vector2(0.5f + Vector3.Dot(p, Vector3.right + Vector3.forward) * 4f, 0.3f + p.y * 2f) : Metal(c + p, o)); }
+                part = Lit(part, o);
                 bool front = Vector3.Dot(Vector3.Cross(ring[1] - ring[0], ring[2] - ring[0]), o) > 0f;
                 for (int k = 1; k + 1 < ring.Length; k++) tris[part].AddRange(front ? new[] { i, i + k, i + k + 1 } : new[] { i, i + k + 1, i + k });
             }

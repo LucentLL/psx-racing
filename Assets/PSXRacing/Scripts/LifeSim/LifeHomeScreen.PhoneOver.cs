@@ -308,7 +308,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void OverWarm()
         {
-            const int Pieces = 11, Apart = 3;
+            const int Pieces = 14, Apart = 3;
             if (!overReady && !OverUp)
             {
                 // (the handset is this scene's: made, then drawn once)
@@ -332,10 +332,13 @@ namespace PSXRacing.LifeSim
                 case 4: MenuIcons.Get("cash"); break;
                 case 5: MenuIcons.Get("warning"); break;
                 case 6: MenuIcons.Get("star"); break;
-                case 7: OverTrial(26, true); break;
-                case 8: OverTrial(20, false); break;
-                case 9: OverTrial(22, true); break;
-                case 10: OverTrial(0, false); break;
+                case 7: OverTrial(28, true); break;   // (the letters a talk is drawn in)
+                case 8: OverTrial(26, false); break;
+                case 9: OverTrial(24, true); break;
+                case 10: OverTrial(22, true); break;
+                case 11: OverTrial(20, true); break;
+                case 12: OverTrial(20, false); break;
+                case 13: OverTrial(0, false); break;
                 default: if (overTrial != null) Destroy(overTrial.gameObject); overTrial = null; break;
             }
             OverWarmed += " " + (at / Apart) + ":" + ((Time.realtimeSinceStartup - t0) * 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
@@ -531,6 +534,30 @@ namespace PSXRacing.LifeSim
             p.GetComponent<Image>().raycastTarget = true;
         }
 
+        static Sprite overShade;
+        /// <summary>The panel's own shadow on the page: a line of words the panel's edge would cut sinks into the dark instead.</summary>
+        void OverShade(Rect r, float h)
+        {
+            const int N = 48; const float Wide = 38f;
+            if (overShade == null)
+            {
+                var t = new Texture2D(2 * N, 2 * N, TextureFormat.RGBA32, false) { name = "PanelShade", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                for (int y = 0; y < 2 * N; y++)
+                    for (int x = 0; x < 2 * N; x++)
+                    {
+                        float dx = Mathf.Max(0f, Mathf.Abs(x + 0.5f - N) - 0.5f), dy = Mathf.Max(0f, Mathf.Abs(y + 0.5f - N) - 0.5f);
+                        float d = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy) / (N - 1f));
+                        t.SetPixel(x, y, new Color(1f, 1f, 1f, 0.97f * Mathf.Pow(1f - d * d, 1.25f)));
+                    }
+                t.Apply();
+                overShade = Sprite.Create(t, new Rect(0f, 0f, 2 * N, 2 * N), new Vector2(0.5f, 0.5f), 100f * N / (Wide + 8f), 0, SpriteMeshType.FullRect, Vector4.one * (N - 1f));
+                overShade.hideFlags = HideFlags.HideAndDontSave;
+            }
+            // (it starts eight units inside the panel, under its round corners)
+            var s = EvRound(body, "PhonePanelShade", r.x - Wide, r.y + h + Wide, r.width + 2f * Wide, h + 2f * Wide, new Color(0.02f, 0.02f, 0.025f, 1f), 14f).GetComponent<Image>();
+            s.sprite = overShade; s.type = Image.Type.Sliced; s.pixelsPerUnitMultiplier = 1f; s.raycastTarget = false;
+        }
+
         /// <summary>It rings.</summary>
         void OverBell(PhoneCall c)
         {
@@ -538,6 +565,7 @@ namespace PSXRacing.LifeSim
             bool low = CdTight;
             float w = Mathf.Min(r.width, 760f), P = 18f, bh = low ? 48f : 50f, h = P + 36f + 28f + 12f + bh + P;
             var at = new Rect(r.xMax - w, r.y, w, h);
+            OverShade(at, h);
             OverPanel(at, h);
             float x = at.x + P, iw = w - 2f * P, y = at.y + h - P;
             EvLine(PhoneTexts.Get(null, "ring.title", 0), 28, x, y, iw, 36f, MenuKit.Accent);

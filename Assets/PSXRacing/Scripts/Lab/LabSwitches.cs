@@ -2040,8 +2040,8 @@ namespace PSXRacing
             // THE ENGINE HOIST (the coordinator, 2026-12-26; desk145-1226): OFF until its pictures were looked at.
             Register(new LabRow
             {
-                id = "hoistlook", group = LabGroup.Tapes, name = "GARAGE: ENGINE HOIST", when = LabWhen.Now, option = true,
-                look = "The red hoist in the garage at home as a shop crane: worn paint, a ram, a chain, a hook, plates. OFF: plain red boxes.",
+                id = "hoistlook", group = LabGroup.Tapes, name = "GARAGE: HOIST AND DOOR", when = LabWhen.Now, option = true,
+                look = "At home: the red hoist as a shop crane (worn paint, ram, chain, hook, plates), the black door sharp close up. OFF: plain red boxes.",
                 env = new[] { "PSX_HOISTLOOK" }, members = new[] { "OnFoot.HoistLook.On" }, def = () => false,
             });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
