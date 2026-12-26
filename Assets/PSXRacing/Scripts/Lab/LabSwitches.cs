@@ -837,6 +837,13 @@ namespace PSXRacing
                 builtValue = () => MeshForest.ConiferModelsBuilt == "CARDS" ? "CARDS (BUILD)" : null,
             });
             // trees 12-01: Forest 2's painted autumn / winter beech atlases (PSXRacingBuilder.MeshTrees PaintedBeech)
+            // knock-1226 (owner 12-26: "I'm not a fan of these wooden post fences in the mountains")
+            Register(new LabRow
+            {
+                id = "nofences", group = LabGroup.World, name = "NO WOOD FENCES IN THE MOUNTAINS", when = LabWhen.Now, option = true, def = () => false,
+                look = "The wooden post fences beside the mountain roads are gone. The guardrails stay where they are.",
+                env = new[] { "PSX_NOFENCES" }, members = new[] { "MeshForest.FencesGone" },
+            });
             Register(new LabRow
             {
                 // (winter 12-03: LIVE; default = MeshForest.BeechPaintedDefault)

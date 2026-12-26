@@ -447,7 +447,7 @@ namespace PSXRacing
             bool gpu = GpuDriven && InitGpu();
             if (!gpu && !pooled) EnsureLegacy();
             // (trees 12-01) the LAB row "conifers" / PSX_CONIFER_CARDS=1: a stage loaded while the cards are chosen
-            if (!pooled) { live.Remove(this); live.Add(this); if (ConiferCardsAB) ApplyConiferCards(true); }
+            if (!pooled) { live.Remove(this); live.Add(this); if (ConiferCardsAB) ApplyConiferCards(true); if (fencesGone) ApplyFences(); }
             Debug.Log($"[MeshForest] {inst.Length} plants in {chunks.Length} chunks, {variants.Length} variants; " +
                       $"LOD {lod0To}/{lod1To}/{meshRange} m (hand-over bands {band0:0}/{band1:0}/{band2:0} m), impostors to {farRange} m; F8 = A/B; " +
                       (gpu ? GpuDescribe() : "CPU lists (RenderMeshInstanced)") +
