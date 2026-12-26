@@ -359,7 +359,7 @@ namespace PSXRacing.EditorTools
             foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_CITY", "dilworth").Split(','))
             {
                 string n = raw.Trim();
-                Vector2 at = n == "dilworth" ? CityRefSpots.LL(35.205589, -80.858297) : n == "uptown" ? CityRefSpots.LL(35.2271, -80.8431) : n == "i77" ? CityRefSpots.LL(35.2790, -80.8482) : n == "i77b" ? CityRefSpots.LL(35.2470, -80.8500) : CityRefSpots.LL(35.244547, -80.800925);
+                Vector2 at = n == "myers" ? CityRefSpots.LL(35.19280, -80.83678) : n == "dilworth" ? CityRefSpots.LL(35.205589, -80.858297) : n == "uptown" ? CityRefSpots.LL(35.2271, -80.8431) : n == "i77" ? CityRefSpots.LL(35.2790, -80.8482) : n == "i77b" ? CityRefSpots.LL(35.2470, -80.8500) : CityRefSpots.LL(35.244547, -80.800925);
                 int ei; float s;
                 if (n.StartsWith("i77"))
                 {
@@ -441,7 +441,7 @@ namespace PSXRacing.EditorTools
             float t0 = Time.realtimeSinceStartup; int calm = 0;
             while (calm < 20 && Time.realtimeSinceStartup - t0 < 600f)
             {
-                CarDotsShots.BeforeRender = LightLookShots.QueueForest;
+                CarDotsShots.BeforeRender = QueueTrees;
                 var t = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), true); CarDotsShots.BeforeRender = null;
                 if (t != null) Destroy(t);
                 yield return null;
@@ -644,7 +644,7 @@ namespace PSXRacing.EditorTools
                 for (int k = 0; k < 14; k++)
                 {
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    CarDotsShots.BeforeRender = LightLookShots.QueueForest;
+                    CarDotsShots.BeforeRender = QueueTrees;
                     var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), false); CarDotsShots.BeforeRender = null;
                     if (tex != null) Destroy(tex);
                     if (k >= 2) ms[turn % 2].Add(watch.Elapsed.TotalMilliseconds / 2.0);   // (Render draws the view twice)
@@ -848,12 +848,21 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>(winter145) Every forest's trees for the next render: the city's streamed one too, a DontSave object that FindObjectsByType
+        /// never finds - the picture kept (the second request) had no tree in all of Charlotte.</summary>
+        static void QueueTrees(Camera c)
+        {
+            LightLookShots.QueueForest(c);
+            var ct = CityMeshTrees.Instance;
+            if (ct != null && ct.Forest != null) ct.Forest.DrawNow(c, true);
+        }
+
         /// <summary>As the PC player's window shows it: full size, eight bits, FXAA, the film grade and the halation.</summary>
         int tall = 1080;   // the picture's lines (the tune list's tall=; the glow is another at another size)
         internal void Shot(string name)
         {
             int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = Mathf.RoundToInt(tall * 16f / 9f); CarDotsShots.H = tall;
-            CarDotsShots.BeforeRender = LightLookShots.QueueForest;
+            CarDotsShots.BeforeRender = QueueTrees;
             var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), true);
             CarDotsShots.W = w0; CarDotsShots.H = h0; CarDotsShots.BeforeRender = null;
             if (tex == null) { Say("  no picture " + name); return; }
