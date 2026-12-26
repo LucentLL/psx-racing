@@ -993,6 +993,8 @@ namespace PSXRacing
                                 int near = 0; float best = float.MaxValue;
                                 foreach (int w in lids) { float m2 = (WP[w] - p).sqrMagnitude; if (m2 < best) { best = m2; near = w; } }
                                 if (r >= 8) p.y = WP[near].y - 0.022f;
+                                // (the deck falls away to its sides: the wall's upper corners came through it beside the rear window)
+                                if (r == 0 && !trunkLine.hatch) p.y = Mathf.Max(flat, Mathf.Min(p.y, WP[near].y - 0.022f));
                                 grid[r * (cols + 1) + q] = WP.Count; WP.Add(p); WC.Add(WC[near]);
                                 while (par.Count < WP.Count - 1) par.Add(-1);
                                 par.Add(r >= 8 ? near : -2 - near);
@@ -1005,6 +1007,24 @@ namespace PSXRacing
                                 if ((WP[g0] - WP[g1]).sqrMagnitude < 1e-6f && (WP[g2] - WP[g3]).sqrMagnitude < 1e-6f) continue;
                                 Quad(any, g0, any, g1, g2, g3, r == 8 ? Vector3.down : r >= 1 && r < 5 ? Vector3.up : Vector3.forward, 9, 9);
                             }
+                        // (over the lamps the floor ended a hand before the body's rim, and under the lifted lid one saw the road through the
+                        // slit, 12-26: a strip from there up to the rim; where the lid runs down between the lamps the wall behind is there)
+                        var sill = new int[cols + 1];
+                        for (int q = 0; q <= cols; q++)
+                        {
+                            float x = Mathf.Lerp(-half, half, q / (float)cols), rim = behind[q];
+                            // (at the car's corner the rim runs forward: the strip's ends stay well inside, or they stood out as black tips)
+                            bool tip = q == 0 || q == cols; if (tip) rim = Mathf.Min(rim, behind[q == 0 ? 1 : cols - 1]);
+                            var p = new Vector3(Mathf.Clamp(x, 0.06f - half, half - 0.06f), (trunkLine.hatch ? trunkLine.edge : trunkLine.step) - 0.015f, (rim < 9f ? rim : trunkLine.bay + 0.25f) - (tip ? 0.05f : 0.012f));
+                            int near = 0; float best = float.MaxValue;
+                            foreach (int w in lids) { float m2 = (WP[w] - p).sqrMagnitude; if (m2 < best) { best = m2; near = w; } }
+                            sill[q] = WP.Count; WP.Add(p); WC.Add(WC[near]);
+                            while (par.Count < WP.Count - 1) par.Add(-1);
+                            par.Add(-2 - near);
+                        }
+                        for (int q = 0; q < cols; q++)
+                            if (trunkLine.hatch || Mathf.Max(Mathf.Abs(WP[sill[q]].x), Mathf.Abs(WP[sill[q + 1]].x)) > lowHalf)
+                                Quad(any, grid[5 * (cols + 1) + q], any, grid[5 * (cols + 1) + q + 1], sill[q + 1], sill[q], Vector3.up, 9, 9);
                     }
                     // (a fold has two sides: no vertex in two triangles)
                     for (int i = 0; i + 2 < skin; i += 3)
