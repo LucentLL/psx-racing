@@ -14,14 +14,14 @@ namespace PSXRacing
     ///   - a slanted face (more than 50 degrees) pushes level, as a barrier's foot does (GhostContactFilter.Curbs.cs);
     ///   - an edge under the floor carries it: the fall is stopped whole, and the body rises ThrowMps at most until it lies on
     ///     top. Its forward speed goes on over the other, scraping.
-    /// Slower and softer touches stay as the solver made them: a car that rolls over another rolls.
+    /// Slower and softer touches stay as the solver made them: a car that rolls over another rolls. No contact is ever thrown
+    /// away here: a car drives through nothing that the engine stopped it at.
     /// </summary>
     public static partial class GhostContactFilter
     {
-        /// <summary>How many contacts the rule changed since the program began: an edge under the floor, a slanted face, an edge
-        /// under the floor that the sweep took for a wall.</summary>
-        public static int FloorCount, SlantCount, SweptCount;
-        const float DriveMps = 5f, PushOutMps = 10f, FloorM = 0.10f, BehindM = 0.5f; const int ThingSteps = 30, ThingMax = 8;
+        /// <summary>How many contacts the rule changed since the program began: an edge under the floor, a slanted face.</summary>
+        public static int FloorCount, SlantCount;
+        const float PushOutMps = 10f; const int ThingSteps = 30, ThingMax = 8;
         static float stepS = 1f / 60f, nowAt;
 
         /// <summary>MAIN THREAD, once a step before <see cref="Thing"/>: forget what stood beside the car half a second ago.</summary>
@@ -79,7 +79,6 @@ namespace PSXRacing
                 int cc = pair.contactCount;
                 for (int i = 0; i < cc; i++)
                 {
-                    if (ccd && UnderFloor(ref pair, reg, ka, kb, i, va, vb)) { pair.IgnoreContact(i); Interlocked.Increment(ref SweptCount); continue; }
                     // (the normal points at the first body, away from it in a contact the sweep found: GhostContactFilter.Curbs.cs)
                     Vector3 toA = ccd ? -pair.GetNormal(i) : pair.GetNormal(i);   // (no face is too upright to count: 5 % up at the nose and 7 % at the tail are 4 m/s when he is squeezed at 100 mph)
                     if (Mathf.Abs(toA.y) < SteepY) Rub(ref pair, i, toA, va, vb, aMoves, bMoves, reg, ka, kb);
@@ -104,25 +103,6 @@ namespace PSXRacing
                     pair.SetNormal(i, aUp != ccd ? to : -to); pair.SetSeparation(i, gap);
                 }
             }
-        }
-
-        /// <summary>
-        /// THE EDGE UNDER THE FLOOR IS NO WALL. The sweep looks at a car that slides over the top of a barrier, its nose 4 degrees
-        /// up, and finds the barrier's front face a foot and more behind his own front: level, square against him. It stopped 32
-        /// of 32 dead, from 110 mph to 2 in one step, with the nose 6 ft past it. So the sweep passes over a level face that
-        /// touches the floor away from the end the car goes with; the contact of the next step carries the floor.
-        /// </summary>
-        static bool UnderFloor(ref ModifiableContactPair pair, Entry[] reg, int ka, int kb, int i, Vector3 va, Vector3 vb)
-        {
-            for (int two = 0; two < 2; two++)
-            {
-                int k = two == 0 ? ka : kb; if (k < 0) continue; bool first = two == 0; Vector3 v = first ? va - vb : vb - va; v.y = 0f; if (v.sqrMagnitude < DriveMps * DriveMps || Mathf.Abs(pair.GetNormal(i).y) >= SteepY) continue;
-                Frame(ref pair, ref reg[k], first, true, out Vector3 centre, out Vector3 right); Vector3 q = pair.GetPoint(i) - centre, half = reg[k].half, dir = v.normalized;
-                Quaternion rot = first ? pair.rotation : pair.otherRotation; if (Volatile.Read(ref poseConvention) == ConvActor) rot = rot * reg[k].relRot;
-                Vector3 at = Quaternion.Inverse(rot) * q, go = Quaternion.Inverse(rot) * dir;
-                if (at.y < -half.y + FloorM && half.x * Mathf.Abs(go.x) + half.z * Mathf.Abs(go.z) - Vector3.Dot(at, go) > BehindM) return true;
-            }
-            return false;
         }
 
         /// <summary>
