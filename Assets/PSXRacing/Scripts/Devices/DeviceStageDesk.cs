@@ -261,7 +261,11 @@ namespace PSXRacing.Devices
                 var i = phoneKey.transform.Find("Glyph").GetComponent<Image>();
                 i.color = ring && Mathf.Repeat(Time.unscaledTime, 0.5f) < 0.25f ? Color.white : MenuKit.Accent;
             }
-            foreach (var s in spots) if (s.id == "phone") s.look.call = ring && s.look.on;
+            foreach (var s in spots)
+            {
+                if (s.id == "phone") s.look.call = ring && s.look.on;
+                s.look.hush = PhoneLine.Busy && !(s.id == "phone" && room.PhoneRings);   // (a call's window stands over half of the names: only the phone's own stays, while it rings here)
+            }
         }
     }
 
@@ -270,7 +274,7 @@ namespace PSXRacing.Devices
     {
         public Image plate;
         /// <summary>Its name is on show all the time (leaned back), or under the pointer only.</summary>
-        public bool named, on, call;
+        public bool named, on, call, hush;
         bool selected, over;
         readonly List<GameObject> lines = new List<GameObject>();
 
@@ -292,10 +296,10 @@ namespace PSXRacing.Devices
 
         public void Paint()
         {
-            bool lit = on && (over || selected && named);
+            bool lit = on && !hush && (over || selected && named);
             foreach (var l in lines) if (l.activeSelf != lit) l.SetActive(lit);
             if (plate == null) return;
-            bool show = on && (named || lit || call);
+            bool show = on && !hush && (named || lit || call);
             if (plate.gameObject.activeSelf != show) plate.gameObject.SetActive(show);
             plate.color = lit || call ? MenuKit.Accent : new Color(0.05f, 0.05f, 0.055f, 0.90f);
             var t = plate.GetComponentInChildren<Text>(true);
