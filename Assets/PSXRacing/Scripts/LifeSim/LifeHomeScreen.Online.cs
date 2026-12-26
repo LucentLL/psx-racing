@@ -215,7 +215,7 @@ namespace PSXRacing.LifeSim
             bool can = PcHasBack() || (pcView == "ranks" && pcRankPage != "ladder") || (pcDrawing != null && pcDrawing.trail.Count > 0);
             var back = PcGlyph("w_back", x, y, 52f, BH, can ? (UnityEngine.Events.UnityAction)PcWebBack : null);
             back.gameObject.name = "Btn_< BACK";
-            if (!can) { var g = back.GetComponentInChildren<RawImage>(); if (g != null) g.color = PcShade; }
+            if (!can) { var g = back.GetComponentInChildren<RawImage>(); if (g != null) g.color = PcDim; }   // (still to be read as an arrow)
             x += 58f;
             float lw = right - x;
             if (call != null)

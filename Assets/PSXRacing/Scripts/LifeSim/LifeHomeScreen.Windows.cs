@@ -1006,7 +1006,7 @@ namespace PSXRacing.LifeSim
             {
                 phoneSign = Sign("Btn_tray_phone", "phone", ic + 12f, () => DeskPicked("phone"));
                 mailSign = Sign("Btn_tray_mail", "mail", ic + 12f + count, () => DeskPicked("mail"));
-                if (unread > 0) Word((RectTransform)mailSign.transform, unread.ToString(), 6f + ic + 2f, count, true).color = new Color(0.62f, 0.08f, 0.07f);
+                if (unread > 0) Word((RectTransform)mailSign.transform, unread.ToString(), 6f + ic + 2f, count, true).color = PcNight ? new Color(1f, 0.55f, 0.48f) : new Color(0.62f, 0.08f, 0.07f);
             }
             if (mw > 0f) { Word(tray, money, tx, mw, false).gameObject.name = "PcMoney"; tx += mw + 12f; }
             if (PcOnline) { Pic(tray, "lol16", tx); tx += ic + 10f; }
