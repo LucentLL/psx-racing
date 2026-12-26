@@ -111,7 +111,7 @@ namespace PSXRacing.EditorTools
             yield return ("foot_cds", s => { Set(s, "pcView", "win"); Set(s, "pcWinKey", "cds"); }, false, s =>
             {
                 Use(s);
-                for (int i = 0; i < 24; i++) s.discs.Add(new FootageDisc { id = "d" + i, title = i % 2 == 0 ? "Gillespie Gap, 2nd of 4" : "Parkway Overlook Hill Climb, Reverse, 4th of 8", price = 48 + 31 * i, day = s.day - i });
+                for (int i = 0; i < 9; i++) s.discs.Add(new FootageDisc { id = "d" + i, title = i % 2 == 0 ? "Gillespie Gap, 2nd of 4" : "Parkway Overlook Hill Climb, Reverse, 4th of 8", price = 48 + 31 * i, day = s.day - i });
             });
             yield return ("foot_cds_none", s => { Set(s, "pcView", "win"); Set(s, "pcWinKey", "cds"); }, false, s => { Use(s); s.discs.Clear(); });
             yield return ("foot_mag", Mag(RaceFootage.StreetMagId), false, s =>
@@ -127,7 +127,7 @@ namespace PSXRacing.EditorTools
             yield return ("footstore", s => Set(s, "tab", "videostore"), false, s =>
             {
                 Use(s);
-                for (int i = 0; i < 24; i++) s.discs.Add(new FootageDisc { id = "d" + i, title = i % 2 == 0 ? "Gillespie Gap, 2nd of 4" : "Parkway Overlook Hill Climb, Reverse, 4th of 8", price = 48 + 31 * i, day = s.day - i });
+                for (int i = 0; i < 9; i++) s.discs.Add(new FootageDisc { id = "d" + i, title = i % 2 == 0 ? "Gillespie Gap, 2nd of 4" : "Parkway Overlook Hill Climb, Reverse, 4th of 8", price = 48 + 31 * i, day = s.day - i });
             });
         }
 
