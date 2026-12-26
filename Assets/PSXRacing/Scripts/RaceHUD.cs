@@ -202,7 +202,7 @@ namespace PSXRacing
             // VIEW-1220: from the driver's seat no road name, no mode label and no signpost line (the map
             // keeps the way); the OSM attribution keeps its seven seconds.
             bool clean = CockpitClean;
-            SetName(clean ? "" : string.IsNullOrEmpty(street) ? city.VenueName : street);
+            SetName(clean ? "" : DragStrip.NameAt(car) ?? (string.IsNullOrEmpty(street) ? city.VenueName : street));   // (on the drag strip's grounds: its name)
 
             int centis = Mathf.FloorToInt(city.SessionSeconds * 100f);
             if (centis != lastTimeCentis) { lastTimeCentis = centis; Set(timeText, FormatTime(city.SessionSeconds)); }

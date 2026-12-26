@@ -35,6 +35,12 @@ namespace PSXRacing
         public static GameObject Root => root;
         /// <summary>Its frame, heights and paths (null until it was first read).</summary>
         public static DragSite Site => site;
+        /// <summary>The strip's name while this car is on its grounds, else null (the boulevard before it is a street).</summary>
+        public static string NameAt(CarController car)
+        {
+            if (!Open || site == null || car == null) return null; var p = car.transform.position; var q = site.Strip(p.x, p.z);
+            return q.x > -578f && q.x < 1260f && Mathf.Abs(q.y) < 260f && site.Dist(q.x, q.y) < 25f ? DragRun.Place : null;
+        }
         /// <summary>Why the strip is not open (the log, the tools).</summary>
         public static string Why { get; private set; } = "the row is off";
 
@@ -162,7 +168,7 @@ namespace PSXRacing
             var P = site.Pieces; stood = new GameObject[P.Length]; under = new int[P.Length]; shown = 0;
             for (int i = 0; i < P.Length; i++) { stood[i] = StandPiece(P[i], meshes[i], i); under[i] = TilesUnder(P[i].at, meshes[i].bounds); }
             StandShade();
-            StandBoxes(); StandLamps(); StandGate();
+            StandBoxes(); StandLamps(); StandGate(); StandDrive(); StandPits();
             SunShadows.Register(root);   // (it takes what is switched on)
             foreach (var go in stood) go.SetActive(false); if (gate != null) gate.SetActive(false);
             Show(w);

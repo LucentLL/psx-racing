@@ -151,6 +151,8 @@ namespace PSXRacing
         public static bool Parked = System.Environment.GetEnvironmentVariable("PSX_DRAGPARK") != "0";
         /// <summary>Is this one of the pits' rows of parked cars?</summary>
         public static bool ParkRow(float s, float t) => Work.InRow(s, t);
+        /// <summary>The stalls along the main aisle, taken or not.</summary>
+        internal static List<(float s, float t, int nose)> AisleStalls() => Work.AisleStalls();
         internal static List<(byte car, byte paint, Vector3 at, float yaw)> AllParked(DragSite g) => Parked ? Work.AllParked(g) : new List<(byte, byte, Vector3, float)>();
         sealed class Work
         {
@@ -478,7 +480,7 @@ namespace PSXRacing
                     foreach (var t in tt.trees)
                     {
                         var p = t.foot - o; var st = At(p); float ds = g.Dist(st.x, st.y);
-                        if (st.x > g.RoadEdge(st.y) && (ds < 4.5f || Built(p))) { any = true; continue; }
+                        if (st.x > g.RoadEdge(st.y) && (ds < 4.5f || Built(p) || DragStrip.HidesSign(st) || DragStrip.OnFence(st))) { any = true; continue; }
                         var q = t;
                         if (ds < Reach && st.x > g.RoadEdge(st.y)) { q.foot.y += Lift(p, out _) - HardUp; any = true; }
                         trees.Add(q);
@@ -577,6 +579,12 @@ namespace PSXRacing
                         // (as CityPropKit.ParkCar writes it, twelve cars in four paints, level; written here because that class starts up with calls no worker should make)
                         l.Add(new CityPropKit.Placement { kind = (byte)(CityPropKit.ParkedFirst + c.car), pos = c.at - o, yaw = c.yaw, length = 0f, tint = new Color32(128, 128, c.paint, 255) });
             }
+            /// <summary>The way back to the line crosses here; and his own place.</summary>
+            static bool KeptFree(float s, float t) => s > 258f && s < 280f || (new Vector2(s, t) - new Vector2(150f, -158f)).sqrMagnitude < 121f;
+            internal static List<(float s, float t, int nose)> AisleStalls()
+            {
+                var l = new List<(float, float, int)>(); for (int r = 1; r <= 2; r++) { var q = Rows[r]; int n = (int)((q.b - q.a) / StallM); for (int i = 0; i < n; i++) { float s = q.a + (i + 0.5f) * StallM; if (!KeptFree(s, q.t)) l.Add((s, q.t, q.nose)); } } return l;
+            }
             /// <summary>Every parked car of the site, the same list each time it is asked for.</summary>
             internal static List<(byte car, byte paint, Vector3 at, float yaw)> AllParked(DragSite g)
             {
@@ -587,8 +595,7 @@ namespace PSXRacing
                     for (int i = 0; i < n; i++)
                     {
                         float s = q.a + (i + 0.5f) * StallM; uint h = Mix((uint)(r * 7919 + i)), club = Mix((uint)(r * 104729 + i / 6 + 77));
-                        if (s > 258f && s < 280f) continue;                                          // the way back to the line crosses here
-                        if ((new Vector2(s, q.t) - new Vector2(150f, -158f)).sqrMagnitude < 121f) continue;   // his own place
+                        if (KeptFree(s, q.t)) continue;
                         float full = q.full * Mathf.Lerp(1f, 0.18f, Mathf.Clamp01((s - 180f) / 330f)) * (0.35f + 1.3f * (club & 255) / 255f);
                         if ((h & 1023) / 1023f > full) continue;
                         // the car: none like the two before it in the row, nor like the three across. Worked out for the whole row in every tile, so that two tiles agree

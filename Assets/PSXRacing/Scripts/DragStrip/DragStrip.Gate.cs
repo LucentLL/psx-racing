@@ -14,6 +14,8 @@ namespace PSXRacing
         /// <summary>Beside the service drive's mouth, behind the pole line (its wires run at s -575): s, t of its middle, metres.</summary>
         const float SignS = -565.6f, SignT = -132.5f, SignWide = 8f, SignHigh = 4f, SignClear = 6.2f, SignDeep = 0.62f;
         static GameObject gate; static int gateUnder;
+        /// <summary>A tree that stands between the boulevard's lanes and the big sign's faces: nobody plants there, and nobody lets one grow.</summary>
+        internal static bool HidesSign(Vector2 st) => st.x < SignS + 5.5f && Mathf.Abs(st.y - SignT) < 42f;
 
         static void StandGate()
         {
@@ -57,7 +59,16 @@ namespace PSXRacing
                 float w = 2f * a.magnitude, h = 2f * b.magnitude; uv.Add(new Vector2(0f, 0f)); uv.Add(new Vector2(0f, h)); uv.Add(new Vector2(w, h)); uv.Add(new Vector2(w, 0f));   // (metres, like the site's own meshes)
                 bool flip = Vector3.Dot(Vector3.Cross(b, a + b), m) < 0f; t.AddRange(flip ? new[] { i, i + 2, i + 1, i, i + 3, i + 2 } : new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
             }
-            public Mesh Mesh(string name) { var m = new Mesh { name = name, hideFlags = HideFlags.DontSave }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateBounds(); m.UploadMeshData(true); return m; }
+            /// <summary>A round pole from a to b, six sides.</summary>
+            public void Pole(Vector3 a, Vector3 b, float r)
+            {
+                var d = b - a; float len = d.magnitude; d /= len; var x = Vector3.Cross(d, Mathf.Abs(d.y) > 0.9f ? Vector3.forward : Vector3.up).normalized; var y = Vector3.Cross(d, x); int i = v.Count; const int N = 6;
+                for (int k = 0; k <= N; k++) { float w = k * 2f * Mathf.PI / N; var o = x * Mathf.Cos(w) + y * Mathf.Sin(w); v.Add(a + o * r); v.Add(b + o * r); n.Add(o); n.Add(o); uv.Add(new Vector2(k * r, 0f)); uv.Add(new Vector2(k * r, len)); }
+                for (int k = 0; k < N; k++) { int q = i + 2 * k; t.AddRange(new[] { q, q + 2, q + 3, q, q + 3, q + 1 }); }
+                int c = v.Count; for (int k = 0; k < N; k++) { float w = k * 2f * Mathf.PI / N; v.Add(b + (x * Mathf.Cos(w) + y * Mathf.Sin(w)) * r); n.Add(d); uv.Add(Vector2.zero); }
+                for (int k = 1; k + 1 < N; k++) t.AddRange(new[] { c, c + k, c + k + 1 });
+            }
+            public Mesh Mesh(string name, bool white = false) { var m = new Mesh { name = name, hideFlags = HideFlags.DontSave }; m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); if (white) { var w = new Color32[v.Count]; for (int i = 0; i < w.Length; i++) w[i] = new Color32(255, 255, 255, 255); m.colors32 = w; } m.SetTriangles(t, 0); m.RecalculateBounds(); m.UploadMeshData(true); return m; }
         }
     }
 }

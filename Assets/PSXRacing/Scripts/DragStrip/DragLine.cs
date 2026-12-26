@@ -29,7 +29,7 @@ namespace PSXRacing
         public static DragLine Active { get; private set; }
 
         public const int Pairs = 4;
-        const float Front = -62f, Gap = 7f, Site = 420f;
+        const float Front = -62f, Gap = 7f, Site = 420f, Lens = 4.5f;   // (Lens: what the pair behind the player leaves besides, for the camera behind his car)
         /// <summary>The two rows they stand in, s: the right lane's car, then the left lane's (the inside of the turn onto the strip).</summary>
         static readonly float[] Rows = { -50.15f, -53.25f };
         static Vector2 P(float s, float t) => new Vector2(s, t);
@@ -218,7 +218,7 @@ namespace PSXRacing
         public sealed class Duo
         {
             public readonly Shown[] car = new Shown[2]; public Step step; public int side = -1; public float t; public readonly DragClock clock = new DragClock(); internal double[] go = new double[2]; internal bool posted, player; internal float asleep;
-            internal void Now(Step s) { step = s; t = 0f; }
+            internal void Now(Step s) { step = s; t = 0f; foreach (var c in car) if (c != null && c.lights != null) c.lights.HeadsOff = s == Step.Line; }   // (who waits stands on his parking lights)
         }
         readonly List<Duo> duos = new List<Duo>(), order = new List<Duo>(); readonly Duo his = new Duo { player = true };
         readonly Vector2[][] ways = new Vector2[4][], home = new Vector2[4][];
@@ -253,7 +253,7 @@ namespace PSXRacing
             duo.car[k % 2] = c; c.Put(site, home[k % 2], home[k % 2].Length - 1 - (k / 2) * Gap); EngineVoiceLibrary.Request(EngineVoiceLibrary.Canonical(spec.engineFamily), EngineVoiceLibrary.Set.Exterior); made++;
             if (made < Pairs * 2) return false;
             // (the last one is out on the return road when he comes: the first look already moves)
-            order.Clear(); for (int i = 0; i < Pairs - 1; i++) order.Add(duos[i]); var far = duos[Pairs - 1]; far.Now(Step.Home); far.side = 0; for (int i = 0; i < 2; i++) far.car[i].Put(site, home[i], 1000f + 14f * i);
+            order.Clear(); for (int i = 0; i < Pairs - 1; i++) { order.Add(duos[i]); duos[i].Now(Step.Line); } var far = duos[Pairs - 1]; far.Now(Step.Home); far.side = 0; for (int i = 0; i < 2; i++) far.car[i].Put(site, home[i], 1000f + 14f * i);
             Debug.Log($"[DragLine] {made} cars in the line: " + string.Join(", ", duos.ConvertAll(d => d.car[0].spec.id + " / " + d.car[1].spec.id)));
             return true;
         }
@@ -334,11 +334,12 @@ namespace PSXRacing
             if (!inside && inT > 0.4f && run.phase == DragRun.Phase.Open) order.Add(his);
             // (his place is where he stands: a pair with a longer way to the front than his comes after him, however the two were called)
             if (InRows()) for (int i = order.IndexOf(his); i > 0; i--) { var d = order[i - 1]; float mine = Front - q.y + 3f; if (d.player || d.car[0].Left <= mine && d.car[1].Left <= mine) break; order[i - 1] = his; order[i] = d; }
-            if (inside && (run.lane >= 0 || outT > 25f)) { order.Remove(his); if (run.lane >= 0) { lastSide = run.lane >> 1; sinceCall = 0f; } }
+            bool near = q.x > -76f && q.x < -8f && q.y > -126f && q.y < 22f; gone = near ? 0f : gone + dt;   // (the rows, and the way from them into the lanes)
+            if (inside && (run.lane >= 0 || outT > 25f || gone > 1.2f)) { order.Remove(his); if (run.lane >= 0) { lastSide = run.lane >> 1; sinceCall = 0f; } }
         }
         /// <summary>He is driving in from the boulevard, or on his way back from a run: the last two pairs wait, so that he finds a line. Only so long: who
         /// looks on from the pits sees them go again.</summary>
-        const float HoldS = 75f; float holdLeft = HoldS; bool homeward;
+        const float HoldS = 75f; float holdLeft = HoldS, gone; bool homeward;
         bool Hold(Vector2 q)
         {
             if (run.lane >= 0) { homeward = true; holdLeft = HoldS; return false; }
@@ -367,6 +368,11 @@ namespace PSXRacing
         {
             int n = 0; foreach (var o in order) { if (o == d) return n; if (!o.player || InRows()) n++; } return n;
         }
+        /// <summary>How far behind the front of the row this pair stands.</summary>
+        float Back(Duo d)
+        {
+            int n = Slot(d), his = order.IndexOf(this.his), me = order.IndexOf(d); return Gap * n + (his >= 0 && (me < 0 || me > his) && InRows() ? Lens : 0f);
+        }
         bool InRows() { var p = me.transform.position; var q = site.Strip(p.x, p.z); return q.x > -55.2f && q.x < -48.2f && q.y < Front + 4f && q.y > -108f; }
 
         float Roll(float a, float b) => a + (b - a) * (float)dice.NextDouble();
@@ -379,11 +385,11 @@ namespace PSXRacing
                 var c = d.car[i]; float want = 0f, pull = 0f; bool brake = false, race = false; c.burn = 0f; c.foot = 0f; c.revs = 0.14f; bool near = (player - c.go.transform.position).sqrMagnitude < 260f * 260f;
                 switch (d.step)
                 {
-                    case Step.Line: want = Mathf.Min(3.6f, DragRival.Creep(c.Left - Gap * Slot(d))); break;
+                    case Step.Line: want = Mathf.Min(3.6f, DragRival.Creep(c.Left - Back(d))); break;
                     case Step.Home:
                     {
                         var q = c.Here; bool track = Mathf.Abs(q.y) < 19.5f, tail = c.Left < 90f; c.top = track ? Coast(q.x) : tail ? 5f : 14f;
-                        int slot = order.Contains(d) ? Slot(d) : order.Count; want = Mathf.Min(c.top, DragRival.Creep(c.Left - Gap * slot)); break;
+                        want = Mathf.Min(c.top, DragRival.Creep(c.Left - Back(d))); break;
                     }
                     case Step.ToBox: s0 = 13f + c.axle; want = Mathf.Min(6.5f, DragRival.Creep(c.Left - s0)); ready &= c.Left - s0 < 0.15f && c.v < 0.15f; break;
                     case Step.Burn:
@@ -427,7 +433,7 @@ namespace PSXRacing
                     break;
                 case Step.Home:
                     if (!order.Contains(d) && d.car[0].Left < 80f && d.car[1].Left < 95f) order.Add(d);
-                    if (order.Contains(d) && d.car[0].Left < Gap * Slot(d) + 1f && d.car[1].Left < Gap * Slot(d) + 1f) { d.side = -1; d.Now(Step.Line); }
+                    if (order.Contains(d) && d.car[0].Left < Back(d) + 1f && d.car[1].Left < Back(d) + 1f) { d.side = -1; d.Now(Step.Line); }
                     break;
             }
         }

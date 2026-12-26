@@ -542,8 +542,12 @@ namespace PSXRacing
         /// gives no light, no beam and no lens sprite; on a lamp-map body its lens
         /// goes dark in PSX/CarPaint (_PSXLampOut). 0 on every car never hit.</summary>
         [System.NonSerialized] public int lampOut;
-        bool HeadOut(int i) => (lampOut & (1 << i)) != 0;
+        bool HeadOut(int i) => headsOff || (lampOut & (1 << i)) != 0;
         bool TailOut(int i) => (lampOut & (4 << i)) != 0;
+        /// <summary>Only his parking lights burn, when the hour has the lights on: a car that waits in the drag strip's line does not
+        /// shine into the one before it. Its headlamps give no light and no beam; the lenses, the tail and the plate stay as they are.</summary>
+        public bool HeadsOff { get => headsOff; set { if (value == headsOff) return; headsOff = value; Refresh(); } }
+        bool headsOff;
         public void SetLampOut(int mask)
         {
             if (mask == lampOut) return;
