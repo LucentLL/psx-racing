@@ -232,7 +232,11 @@ namespace PSXRacing.EditorTools
         /// <summary>Real seconds the whole check may take before it calls
         /// itself HUNG and exits: a hidden job is never killed by the tools,
         /// so a wait that never comes must end itself.</summary>
-        const float HangSeconds = 900f;
+        const float HangSeconds = 1500f;
+        /// <summary>A venue's load on a busy machine (12-25: a third load took over 90 s with six editors running).</summary>
+        const float LoadSeconds = 300f;
+        /// <summary>PSX_TAPE_PART=montage: the two races and the montage alone.</summary>
+        static bool Only(string part) => System.Environment.GetEnvironmentVariable("PSX_TAPE_PART") == part;
         float bornAt;
         bool exited;
         void Awake() { bornAt = Time.realtimeSinceStartup; }
@@ -262,8 +266,8 @@ namespace PSXRacing.EditorTools
                 yield return null;
                 yield return Race("night", h => second = h);
             }
-            if (first != null) yield return Vcr(first);
-            if (RaceFootage.Up && first != null) yield return Footage(first, second);
+            if (first != null && !Only("montage")) yield return Vcr(first);
+            if (RaceFootage.Up && first != null && !Only("montage")) yield return Footage(first, second);
             if (second != null) yield return MontagePlay(second);
             Done();
         }
@@ -417,7 +421,7 @@ namespace PSXRacing.EditorTools
 
             Check(TapePlayback.Play(h, out string why), "PLAY ON THE VCR loads the venue", why);
             float t0 = Time.realtimeSinceStartup;
-            while (!(TapePlayback.Active && RaceReplay.Playing) && Time.realtimeSinceStartup - t0 < 90f) yield return null;
+            while (!(TapePlayback.Active && RaceReplay.Playing) && Time.realtimeSinceStartup - t0 < LoadSeconds) yield return null;
             var rp = RaceReplay.Instance;
             var rm = RaceManager.Instance;
             Check(TapePlayback.Active && RaceReplay.Playing, "the tape is playing", (Time.realtimeSinceStartup - t0).ToString("0.0") + " s after PLAY");
@@ -601,9 +605,9 @@ namespace PSXRacing.EditorTools
             Check(File.Exists(src.path) == RaceFootage.Up, RaceFootage.Up ? "the night race is still in the folder" : "the night tape is taped over");
             Check(TapePlayback.Play(m, out why), "the montage goes in the VCR", why);
             float t0 = Time.realtimeSinceStartup;
-            while (!(TapePlayback.Active && RaceReplay.Playing) && Time.realtimeSinceStartup - t0 < 90f) yield return null;
+            while (!(TapePlayback.Active && RaceReplay.Playing) && Time.realtimeSinceStartup - t0 < LoadSeconds) yield return null;
             var rp = RaceReplay.Instance;
-            Check(RaceReplay.Playing && rp != null, "and plays");
+            Check(RaceReplay.Playing && rp != null, "and plays", (Time.realtimeSinceStartup - t0).ToString("0") + " s after PLAY");
             if (rp == null || !RaceReplay.Playing) yield break;
             var tape = Tapes.Load(m.path, out var tt, out var ff, out _);
             float cut = m.cuts[0];
