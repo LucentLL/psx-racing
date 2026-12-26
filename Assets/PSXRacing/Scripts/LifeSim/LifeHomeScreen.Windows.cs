@@ -70,7 +70,7 @@ namespace PSXRacing.LifeSim
         string pcNavKey = "";
         static int PcWinsMost => deviceLayout ? 6 : 8;   // (the CRT's bar has room for six buttons with their words)
 
-        bool PcDeskOn => PcWindows.On && PcSites.On && HomeMenu.On;
+        static bool PcDeskOn => PcWindows.On && PcSites.On && HomeMenu.On;
 
         // =================== a window's page and the page's fields ===================
 
@@ -292,6 +292,8 @@ namespace PSXRacing.LifeSim
             else { left = k.l; top = k.t; w = k.w; h = k.h; }
         }
 
+        static readonly Unity.Profiling.ProfilerMarker LapDesk = new Unity.Profiling.ProfilerMarker("Desk.Chrome"), LapFloor = new Unity.Profiling.ProfilerMarker("Desk.Floor"), LapWindow = new Unity.Profiling.ProfilerMarker("Desk.Window");
+
         void BuildPcDesk()
         {
             pcSetBuilt = PcSetOn;
@@ -313,11 +315,11 @@ namespace PSXRacing.LifeSim
             asked.key = pcWinKey;
 
             foreach (var k in pcWins) { k.root = null; if (k.w <= 0f) PcPlace(k); }   // (before the task bar: it prints their names)
-            PcDeskChrome();
+            using (LapDesk.Auto()) PcDeskChrome();
             var page = body;
             pcIconRoot = PcLayer("PcDesk");
             body = pcIconRoot;
-            try { PcDeskFloor(H); } finally { body = page; }
+            using (LapFloor.Auto()) try { PcDeskFloor(H); } finally { body = page; }
 
             for (int i = 0; i < pcWins.Count; i++)
             {
@@ -330,6 +332,7 @@ namespace PSXRacing.LifeSim
                 PcLoad(k);
                 PagerReset();
                 body = k.root;
+                using (LapWindow.Auto())
                 try { PcDrawWindow(k); }
                 finally { body = page; PcStore(k); pcDrawing = null; }
                 if (!pcDrawFront) PcCatch(k);

@@ -153,6 +153,9 @@ namespace PSXRacing.Town
             if (PizzaRun.SpawnAtShop && player != null && pizzaKerb != null)
                 player.ResetTo(pizzaKerb.position + Vector3.up * 0.3f, pizzaKerb.rotation);
             PizzaRun.SpawnAtShop = false;
+            if (PizzaRun.GoingToWork && player != null) StartCoroutine(AtTheCounter());
+            if (LocalDropsHere) gameObject.AddComponent<PageInCar>().car = player;   // (LAB "shoppc": the sheet printed at Tony's is with him)
+            PizzaRun.GoingToWork = false;
 
             if (TownReturn.SpawnAtVenue && player != null)
             {
@@ -226,17 +229,39 @@ namespace PSXRacing.Town
             PreviewBuild();
         }
 
+        /// <summary>
+        /// GO TO WORK (owner, 2026-12-25: "select their car from home, but start work at computer or answering phone"): the car
+        /// stands at the curb, he is inside. The way of HomeArrival: after the scene's own start-up has placed the car.
+        /// </summary>
+        System.Collections.IEnumerator AtTheCounter()
+        {
+            yield return null;
+            yield return new WaitForFixedUpdate();
+            var mode = ForecourtMode.Instance;
+            var spot = pizzaHooks != null && pizzaHooks.Length > 0 ? pizzaHooks[pizzaHooks.Length - 1] : null;
+            if (mode == null || spot == null || ForecourtMode.OnFoot) yield break;
+            Vector3 at = spot.position;
+            if (Physics.Raycast(at, Vector3.down, out var floor, 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)) at.y = floor.point.y + 0.05f;
+            else at.y -= 1.15f;
+            mode.BeginAfoot(at, Quaternion.LookRotation(-spot.forward, Vector3.up));
+            PizzaRun.AtWork = true;
+        }
+
         void OnDestroy()
         {
+            PizzaRun.AtWork = false;
+            PizzaRun.ShopComputer = false;
             Cue = null;
             mapTargetOn = false;
             HudMinimap.SetLocalRoads(null, null);
+            PizzaRun.LeftTown();
         }
 
         void Update()
         {
             // Every frame, before the cue's timer: the drop's clock counts in
             // frames, and the car stopping at the house is a moment.
+            if (PizzaRun.AtWork) { PizzaRun.AtWork = false; if (ShopScreen.On && LocalDropsHere) OpenOrderDesk(); }   // GO TO WORK: he starts at the computer
             TickHiddenDoors();   // round MENU-OPEN: before the drop, which lights the pins
             TickLocalDrop();
 
@@ -248,7 +273,7 @@ namespace PSXRacing.Town
             // and that can change mid-session (handing one back at the
             // counter). A label written once at load would tell the player the
             // order is in the car while they stand there holding nothing.
-            if (lastDoorCarrying != PizzaRun.Carrying) RefreshPizzaDoor();
+            if (lastDoorCarrying != PizzaRun.Carrying || PizzaRun.ShopComputer != (ShopScreen.On && LocalDropsHere)) RefreshPizzaDoor();
 
             // THE BOXES LAND WHEN THE DRIVER DOES. The order is now taken
             // INSIDE the shop, on foot, so there is no scene load to spawn the
@@ -666,6 +691,7 @@ namespace PSXRacing.Town
         {
             if (pizzaDoorTargets.Count == 0) return;
             lastDoorCarrying = PizzaRun.Carrying;
+            PizzaRun.ShopComputer = ShopScreen.On && LocalDropsHere;
             // THE SCHEDULE (v23): the counter hands over a run only inside a
             // scheduled shift, once, while on the roster.
             bool canClockOn = WorkSchedule.CanClockOn(S);
@@ -696,6 +722,13 @@ namespace PSXRacing.Town
                                        : "The counter is up. Take the run and drive it.";
                     if (nextRun) t.action = "NEXT RUN — TAKE THE ORDER";
                     t.onUse = CollectOrder;
+                    if (ShopScreen.On && LocalDropsHere)
+                    {
+                        t.detail = nextRun ? "You are on shift. The next order is on the computer." : "The orders are on the computer.";
+                        t.action = "TODAY'S ORDERS";
+                        t.verb = "LOOK";
+                        t.onUse = OpenOrderDesk;
+                    }
                     t.onUse2 = OpenPizzaCounter;
                 }
                 else
@@ -776,16 +809,74 @@ namespace PSXRacing.Town
         /// </summary>
         void CollectOrder()
         {
+            string no = TakeRefusal();
+            if (no == null) no = Take(NextOrder());
+            if (no != null && no.Length > 0) FindFirstObjectByType<FootScreen>()?.Toast(no);
+        }
+
+        // ------------------------------------------------------------------
+        //  the shop's computer (LAB "shoppc", 2026-12-25; ShopScreen)
+        // ------------------------------------------------------------------
+        /// <summary>Where the shop is, for a map: its car's place at the kerb.</summary>
+        public Vector2 ShopAt => pizzaKerb != null ? new Vector2(pizzaKerb.position.x, pizzaKerb.position.z)
+                               : player != null ? new Vector2(player.transform.position.x, player.transform.position.z) : Vector2.zero;
+
+        RoadPlan roads;
+        /// <summary>This map's roads and houses, for the delivery's sheet.</summary>
+        public RoadPlan Roads()
+        {
+            if (roads != null) return roads;
+            roads = new RoadPlan { points = roadPoints, runs = roadRuns, names = new string[roadRuns.Length] };
+            for (int i = 0; i < roadRuns.Length; i++) roads.names[i] = i == 0 ? "MAIN STREET" : TownLayout.StreetName;   // (PSXRacingBuilder.HomeEndRoads: the main street first, then his street)
+            var doors = new System.Collections.Generic.List<Vector2>();
+            foreach (var d in dropDoors) if (d != null) doors.Add(new Vector2(d.position.x, d.position.z));
+            roads.houses = doors.ToArray();
+            return roads;
+        }
+
+        ShopScreen desk;
+
+        /// <summary>Sit down at it: he stands still, the street goes on.</summary>
+        public void OpenOrderDesk()
+        {
+            if (ShopScreen.Up != null) return;
+            if (desk == null) desk = new GameObject("ShopComputer").AddComponent<ShopScreen>();
+            desk.world = this;
+            var walk = OnFoot.FirstPersonWalk.Current;
+            var foot = FindFirstObjectByType<FootScreen>();
+            bool shown = foot != null && foot.show;
+            if (walk != null) walk.enabled = false;
+            if (foot != null) foot.show = false;
+            desk.onClosed = () =>
+            {
+                if (walk != null) walk.enabled = true;
+                if (foot != null) { foot.show = shown; foot.Invalidate(); }
+                RefreshPizzaDoor();
+            };
+            desk.Open();
+        }
+
+        /// <summary>Why no order can go out now, or null.</summary>
+        public string TakeRefusal()
+        {
+            var car = S?.ActiveCar;
+            return S == null ? "" : car == null ? "NO CAR TO DELIVER IN" : car.fuel <= 5f ? "TANK IS DRY — FILL UP FIRST"
+                 : car.engineBlown ? LifeRules.BlownLine : car.noWheels ? LifeRules.NoWheelsLine : PizzaRun.Carrying ? "" : null;
+        }
+
+        /// <summary>An order can be on the counter now: a shift to clock on to, or one that runs.</summary>
+        public bool OrdersUp => WorkSchedule.CanClockOn(S) || PizzaRun.ShiftOn && LocalDropsHere;
+
+        /// <summary>
+        /// THE ORDER THAT WAITS at the counter: the same one for whoever asks (the counter, the shop's computer, the phone),
+        /// rolled when there is none. Null while no shift is on or to be had. Nothing is spent and nobody is clocked on by
+        /// it: that is <see cref="Take"/>.
+        /// </summary>
+        public PizzaRun.Order NextOrder()
+        {
             var s = S;
-            var screen = FindFirstObjectByType<FootScreen>();
-            if (s == null) return;
-
-            var car = s.ActiveCar;
-            if (car == null) { screen?.Toast("NO CAR TO DELIVER IN"); return; }
-            if (car.fuel <= 5f) { screen?.Toast("TANK IS DRY — FILL UP FIRST"); return; }
-            if (car.engineBlown) { screen?.Toast(LifeRules.BlownLine); return; }
-            if (car.noWheels) { screen?.Toast(LifeRules.NoWheelsLine); return; }
-
+            var up = PizzaRun.Waiting;
+            if (up != null || s == null || !OrdersUp) return up;
             var toppings = LifeRules.RollOrderToppings(LifeRules.MaxOrderBoxes);
             int bottles = LifeRules.RollOrderBottles(toppings.Length);
             int pay = LifeRules.RollDeliveryPay(s) * toppings.Length;
@@ -796,10 +887,6 @@ namespace PSXRacing.Town
             // at the junction would be a quote the run does not honour.
             float drop = LifeRules.RollDropFraction();
             float par = LifeRules.DeliveryParSeconds(trackIndex, drop);
-            // The hour the run leaves the counter, read BEFORE the slot spend
-            // rolls the clock: a night pickup must not arrive in tomorrow's
-            // morning light.
-            int tod = TimeOfDay.ForSlot(s.slotIndex, s.day);
             // A CAR-MEET ORDER (Clubs.MeetOrderFor), decided at the counter
             // and announced before the player sets off.
             // A SPECIAL DELIVERY, or an order the debug row armed (round RELATIONS,
@@ -808,6 +895,37 @@ namespace PSXRacing.Town
             bool special = false;
             string business = LocalDropsHere ? Relations.RollFirst(s, !PizzaRun.ShiftOn, out special) : null;
             var meetClub = business == null ? Clubs.MeetOrderFor(s) : null;
+            // AN ORDER FOR A BUSINESS (round RELATIONS): by chance, for an order
+            // that goes to a door on this map and is not a club's garage night.
+            if (LocalDropsHere && business == null && meetClub == null) business = Relations.RollBusiness(s);
+            var o = new PizzaRun.Order
+            {
+                number = PizzaRun.Orders.Count + 1, toppings = toppings, bottles = bottles, pay = pay, track = trackIndex, fraction = drop, par = par,
+                club = meetClub != null ? meetClub.id : "", place = business ?? "", special = special,
+            };
+            // "DELIVERING PIZZA IS NO LONGER A RACE TRACK, BUT TO A RANDOM HOUSE
+            // IN THE NEIGHBORHOOD" (owner, 2026-11-14) — where this town has one.
+            if (!(LocalDropsHere && FindDoor(o)))
+            {
+                o.place = ""; o.special = false;
+                o.name = trackIndex >= 0 && trackIndex < TrackCatalog.All.Length ? TrackCatalog.All[trackIndex].name : "the drop";
+            }
+            PizzaRun.Orders.Add(o);
+            return o;
+        }
+
+        /// <summary>TAKE IT OUT: clocked on (at the shift's first), the ticket banked, the boxes for the seat. Null when it is
+        /// done, else why not.</summary>
+        public string Take(PizzaRun.Order o, bool byPhone = false)
+        {
+            string no = o == null ? "" : TakeRefusal();
+            if (no != null) return no;
+            var s = S;
+            var screen = FindFirstObjectByType<FootScreen>();
+            // The hour the run leaves the counter, read BEFORE the slot spend
+            // rolls the clock: a night pickup must not arrive in tomorrow's
+            // morning light.
+            int tod = TimeOfDay.ForSlot(s.slotIndex, s.day);
 
             // The shift costs the evening whether or not the box arrives, and
             // clocking on must precede the spend — spending the last slot of
@@ -819,9 +937,6 @@ namespace PSXRacing.Town
             // DRIVE after one drop cost the whole shift AND a block on top,
             // which is how a night run ended on the next calendar day.
             bool townShift = LocalDropsHere;
-            // AN ORDER FOR A BUSINESS (round RELATIONS): by chance, for an order
-            // that goes to a door on this map and is not a club's garage night.
-            if (townShift && business == null && meetClub == null) business = Relations.RollBusiness(s);
             if (!townShift)
             {
                 LifeRules.ClockOnShift(s);
@@ -833,38 +948,35 @@ namespace PSXRacing.Town
                 LifeRules.ClockOnShift(s);
                 PizzaRun.BeginShift();
             }
-            PizzaRun.StartRun(toppings, bottles, pay, trackIndex, par, tod, drop);
-            PizzaRun.MeetClub = meetClub != null ? meetClub.id : "";
-            PizzaRun.DropPlace = business ?? "";
-            PizzaRun.Special = special;
+            PizzaRun.StartRun(o.toppings, o.bottles, o.pay, o.track, o.par, tod, o.fraction);
+            PizzaRun.MeetClub = o.club;
+            PizzaRun.DropPlace = o.place;
+            PizzaRun.Special = o.special;
+            o.state = PizzaRun.OrderState.Out;
+            o.byPhone |= byPhone;   // (the talk has marked it when he said yes on the phone)
             // Already standing at the shop. SpawnAtShop is for a scene load
             // that is no longer happening, and leaving it set would teleport
             // the car onto the kerb the next time the town loaded.
             PizzaRun.SpawnAtShop = false;
-            // "DELIVERING PIZZA IS NO LONGER A RACE TRACK, BUT TO A RANDOM HOUSE
-            // IN THE NEIGHBORHOOD" (owner, 2026-11-14) — where this town has one.
-            bool local = LocalDropsHere && MakeLocalDrop(-1f);
-            if (local) par = PizzaRun.ParSeconds;
-            else { PizzaRun.DropPlace = ""; PizzaRun.Special = false; }
+            bool local = o.house >= 0;
+            if (local) SendTo(o, -1f);
             LifeSimManager.Save();
 
-            string venue = local && PizzaRun.DropPlace.Length > 0 && !PizzaRun.Special && !DropIsOwnDoor &&
-                           dropNames != null && PizzaRun.DropHouse < dropNames.Length
-                         ? PizzaRun.DropName + " AT " + dropNames[PizzaRun.DropHouse]   // a business served at an address
-                         : local ? PizzaRun.DropName
-                         : trackIndex >= 0 && trackIndex < TrackCatalog.All.Length
-                         ? TrackCatalog.All[trackIndex].name : "the drop";
-            string drinks = bottles == 0 ? "" : bottles == 1 ? " AND A 2 LITRE" : " AND TWO 2 LITRES";
+            // (a business served at an address: both)
+            string venue = local && o.place.Length > 0 && !o.special && o.address.Length > 0 ? o.name + " AT " + o.address : o.name;
+            string drinks = o.bottles == 0 ? "" : o.bottles == 1 ? " AND A 2 LITER" : " AND TWO 2 LITERS";
+            var meetClub = Clubs.ById(o.club);
             screen?.Toast("ORDER UP — " + Relations.OrderLead(PizzaRun.DropPlace, PizzaRun.Special) +
-                          (toppings.Length == 1 ? "ONE BOX" : toppings.Length + " BOXES") + drinks +
-                          " TO " + venue.ToUpperInvariant() + ", $" + pay +
-                          ". BEAT " + LifeRules.DeliveryClock(par) +
+                          (o.Boxes == 1 ? "ONE BOX" : o.Boxes + " BOXES") + drinks +
+                          " TO " + venue.ToUpperInvariant() + ", $" + o.pay +
+                          ". BEAT " + LifeRules.DeliveryClock(o.par) +
                           " FOR MORE." + (meetClub != null ? " " + Clubs.MeetOrderLine(meetClub) + "." : "") +
                           Relations.OrderTail(PizzaRun.DropPlace, PizzaRun.Special) +
                           (!local ? " OUT TO THE CAR, THEN OUT OF TOWN."
                            : DropIsOwnDoor ? " OUT TO THE CAR - THEIR DOOR IS MARKED." : " OUT TO THE CAR - THE HOUSE IS MARKED."));
             RefreshPizzaDoor();
             screen?.Invalidate();
+            return null;
         }
 
         // ------------------------------------------------------------------
@@ -1036,12 +1148,21 @@ namespace PSXRacing.Town
         /// longer), or -1.</param>
         bool MakeLocalDrop(float keepPar)
         {
+            var o = new PizzaRun.Order { place = PizzaRun.DropPlace, special = PizzaRun.Special };
+            if (!FindDoor(o)) return false;
+            SendTo(o, keepPar);
+            return true;
+        }
+
+        /// <summary>The first half: which door, what the ticket calls it, and the quote for the drive there. Nothing is under way yet.</summary>
+        bool FindDoor(PizzaRun.Order o)
+        {
             if (dropDoors == null || dropDoors.Length == 0) return false;
             int pick = -1;
             // AN ORDER FOR A BUSINESS (round RELATIONS): to its own door where
             // this map has one, else to the address it is served at - a fixed
             // one of the neighbours' doors (Relations.AddressShare).
-            var place = Places.ById(PizzaRun.DropPlace);
+            var place = Places.ById(o.place);
             Transform own = place != null ? OwnDoor(place.id) : null;
             if (place != null && own == null)
             {
@@ -1062,17 +1183,29 @@ namespace PSXRacing.Town
             Vector3 from = pizzaKerb != null ? pizzaKerb.position
                          : player != null ? player.transform.position : Vector3.zero;
             float road = Mathf.Abs(door.position.x - from.x) + Mathf.Abs(door.position.z) + Mathf.Abs(from.z);
-            PizzaRun.DropHouse = own != null ? PizzaRun.OwnDoorBase : pick;
+            o.house = own != null ? PizzaRun.OwnDoorBase : pick;
             string address = own == null && dropNames != null && pick < dropNames.Length && !string.IsNullOrEmpty(dropNames[pick])
                 ? dropNames[pick] : "THE MARKED HOUSE";
             // A business is named on the order; a special delivery names nobody.
-            PizzaRun.DropName = place != null && !PizzaRun.Special ? place.name : address;
+            o.name = place != null && !o.special ? place.name : address;
+            o.address = own == null ? address : "";
+            o.at = new Vector2(door.position.x, door.position.z);
+            o.track = -1;
+            o.fraction = 1f;
+            o.par = LifeRules.LocalDropParSeconds(road);
+            return true;
+        }
+
+        /// <summary>The second half: the order on the seat goes to that door.</summary>
+        static void SendTo(PizzaRun.Order o, float keepPar)
+        {
+            PizzaRun.DropHouse = o.house;
+            PizzaRun.DropName = o.name;
             PizzaRun.TrackIndex = -1;
             PizzaRun.DropFraction = 1f;
-            PizzaRun.ParSeconds = Mathf.Max(LifeRules.LocalDropParSeconds(road), keepPar);
+            PizzaRun.ParSeconds = Mathf.Max(o.par, keepPar);
             PizzaRun.LocalSeconds = 0f;
             PizzaRun.LocalArrived = false;
-            return true;
         }
 
         FootTarget dropTarget;
@@ -1209,6 +1342,7 @@ namespace PSXRacing.Town
             string standing = Relations.JudgeDelivery(s, PizzaRun.DropPlace, PizzaRun.Special, o,
                                                       Mathf.Clamp01(PizzaRun.CarryConsumable));
             if (!string.IsNullOrEmpty(standing) && string.IsNullOrEmpty(meet)) meet = standing;
+            PizzaRun.Delivered(PizzaRun.LocalSeconds, o.tip);
             PizzaRun.ClearRun();
             LifeSimManager.Save();
 
@@ -1224,17 +1358,17 @@ namespace PSXRacing.Town
             ForecourtMode.Instance?.Relabel();
 
             string order = (boxes == 1 ? "ONE BOX" : boxes + " BOXES") +
-                           (bottles == 1 ? " AND A 2 LITRE" : bottles > 1 ? " AND TWO 2 LITRES" : "");
+                           (bottles == 1 ? " AND A 2 LITER" : bottles > 1 ? " AND TWO 2 LITERS" : "");
             bool onShift = PizzaRun.ShiftOn;
             DeliveryDoneScreen.Show(where, order, o, boxes, s.pendingSalary, meet,
-                                    onShift ? (System.Action)NextOrder : null,
+                                    onShift ? (System.Action)BackForNext : null,
                                     onShift ? (System.Action)EndShift : null);
         }
 
         /// <summary>NEXT ORDER: the shift goes on, and the next run is at the
         /// counter — the counter and the cue both say so (RefreshPizzaDoor,
         /// BuildCue).</summary>
-        void NextOrder()
+        void BackForNext()
         {
             flash = "NEXT ORDER — BACK TO TONY'S";
             flashUntil = Time.unscaledTime + 6f;

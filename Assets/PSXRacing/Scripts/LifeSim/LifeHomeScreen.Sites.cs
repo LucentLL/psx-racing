@@ -17,13 +17,19 @@ namespace PSXRacing.LifeSim
     [System.Serializable]
     public class Printout
     {
-        /// <summary>"rank" or "map".</summary>
+        /// <summary>"rank", "map" (a race's route) or "order" (a delivery's sheet, OrderSheet).</summary>
         public string kind = "";
         public string title = "";
         public int day;
         public List<string> lines = new List<string>();
         public string ev = "";
         public int edition, race;
+        // a delivery's sheet carries its own roads: the page is read where they are not
+        public List<string> words = new List<string>(), names = new List<string>();
+        public List<Vector2> way = new List<Vector2>(), roads = new List<Vector2>(), houses = new List<Vector2>();
+        public List<int> runs = new List<int>();
+        public Vector2 from, to;
+        public string mark = "";
     }
 
     /// <summary>
@@ -520,9 +526,10 @@ namespace PSXRacing.LifeSim
 
         /// <summary>No word is ever cut (owner's rule): a line too long for its room takes a smaller type,
         /// down to 17; it is never ended with an ellipsis. True when it fits.</summary>
-        static bool FitNoCut(Text t, float w)
+        internal static bool FitNoCut(Text t, float w)
         {
             if (t == null) return true;
+            using var _ = KitMeasure.Auto();
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             while (t.preferredWidth > w && t.fontSize > 17) t.fontSize--;
             return t.preferredWidth <= w;
@@ -553,12 +560,17 @@ namespace PSXRacing.LifeSim
 
         // =================== the printer ===================
 
-        void AddPrint(Printout p)
+        void AddPrint(Printout p) => KeepPrint(S, p);
+
+        /// <summary>A sheet out of a printer, at home or at the shop: with the printed pages, the oldest past the twelfth into the
+        /// recycle bin.</summary>
+        internal static void KeepPrint(LifeState s, Printout p)
         {
-            if (S.prints == null) S.prints = new List<Printout>();
-            S.prints.Add(p);
+            if (s == null || p == null) return;
+            if (s.prints == null) s.prints = new List<Printout>();
+            s.prints.Add(p);
             PcSounds.Play(PcSounds.Cue.Print);
-            while (S.prints.Count > PrintsKept) { var old = S.prints[0]; S.prints.RemoveAt(0); if (PcDeskOn) PcToBin(old); }   // desktop-1224: into the recycle bin
+            while (s.prints.Count > PrintsKept) { var old = s.prints[0]; s.prints.RemoveAt(0); if (PcDeskOn) PcToBin(s, old); }   // desktop-1224
         }
 
         void PrintRankPage()
@@ -604,7 +616,7 @@ namespace PSXRacing.LifeSim
                 if (i < 0) break;
                 var p = list[i];
                 int idx = i;
-                var b = MenuKit.Button(body, (p.kind == "map" ? "TRACK MAP:  " : "RANKING:  ") + p.title + "   (" + LifeRules.DateLabel(p.day) + ")",
+                var b = MenuKit.Button(body, (p.kind == "map" ? "TRACK MAP:  " : p.kind == "order" ? "DIRECTIONS:  " : "RANKING:  ") + p.title + "   (" + LifeRules.DateLabel(p.day) + ")",
                     new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(w, RowH), () => { printOpen = idx; invDoor = "print"; tab = "print"; Rebuild(); }, 18);
                 b.gameObject.name = "Btn_print_" + idx;
                 FitNoCut(b.GetComponentInChildren<Text>(), w - 20f);
@@ -644,6 +656,7 @@ namespace PSXRacing.LifeSim
         /// window on the computer: desktop-1224).</summary>
         void PrintSheetInto(RectTransform sheet, Printout p, float w, float h)
         {
+            if (p.kind == "order") { Town.OrderSheet.Into(sheet, p, w, h); return; }
             Color ink = new Color(0.08f, 0.08f, 0.10f, 1f), soft = new Color(0.35f, 0.35f, 0.38f, 1f);
             Text T(string s, int size, float lx, float ty, float tw, float th, Color c, TextAnchor a = TextAnchor.MiddleLeft, bool bold = false)
             {

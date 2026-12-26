@@ -122,8 +122,10 @@ namespace PSXRacing.LifeSim
             return State;
         }
 
+        static readonly Unity.Profiling.ProfilerMarker SaveCost = new Unity.Profiling.ProfilerMarker("Life.Save"), JsonCost = new Unity.Profiling.ProfilerMarker("Life.Json"), DiskCost = new Unity.Profiling.ProfilerMarker("Life.Disk");
         public static void Save()
         {
+            using var _ = SaveCost.Auto();
             if (!Persists) return;   // CITY: no career, nothing written (see State)
             if (state == null) return;
             DamageBank.Settle("the career is saved");      // (a hit's file is written beside the game, DAMAGE-1224)
@@ -154,9 +156,13 @@ namespace PSXRacing.LifeSim
             // writes back a version it does not know is then caught by the
             // next one that does - see LifeState.writerVersion).
             state.writerVersion = CodeVersion;
+            JsonCost.Begin();
             string json = JsonUtility.ToJson(state);
+            JsonCost.End();
+            DiskCost.Begin();
             PlayerPrefs.SetString(saveKey, json);
             PlayerPrefs.Save();
+            DiskCost.End();
             // R1a: damage files folded into this career are on disk now.
             DamageBank.AfterSave(state);
             // The first save after a daily rollover (and a new career's very

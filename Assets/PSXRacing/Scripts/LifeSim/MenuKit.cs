@@ -197,8 +197,60 @@ namespace PSXRacing.LifeSim
         }
 
         static Font font;
-        public static Font Font =>
-            font != null ? font : font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        public static Font Font
+        {
+            get
+            {
+                if (font != null) return font;
+                font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                if (Application.isPlaying) LettersRoom(font);
+                return font;
+            }
+        }
+
+        /// <summary>How often the letters' sheet was laid out anew since the game started. It should stay 0.</summary>
+        public static int LettersAnew { get; private set; }
+
+        /// <summary>The sheet is made here: before the first scene, once. No scene change makes it again.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void LettersAtStart()
+        {
+            UnityEngine.Font.textureRebuilt -= LettersMoved;
+            LettersAnew = 0;
+            _ = Font;
+            UnityEngine.Font.textureRebuilt += LettersMoved;
+        }
+
+        static void LettersMoved(Font f)
+        {
+            if (f != font || ++LettersAnew > 40) return;
+            var sheet = f.material.mainTexture;
+            Debug.Log("LETTERS laid out anew, no. " + LettersAnew + ": sheet " + sheet.width + "x" + sheet.height + ", scene " + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name +
+                      ", " + Time.realtimeSinceStartup.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s after the start");
+        }
+
+        /// <summary>
+        /// Every size of every letter on the screen lies on ONE sheet (512 x 512 at a window of 720 lines). When it is full the engine lays
+        /// it out anew, throws away what is not on the screen that moment and draws the rest again, letter by letter: with a website, a
+        /// call over it and the desk's notes that happened 5 times in two calls (12-26, 13 steps), and what it threw away was drawn
+        /// again on the pages between. A sheet of
+        /// 2048 (4 MB) holds them all. It only grows when the letters asked for in one frame need it, so large ones are asked for, once.
+        /// </summary>
+        static void LettersRoom(Font f)
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_LETTERS") == "0") return;   // (to measure what it brings)
+            float t0 = Time.realtimeSinceStartup;
+            const string Large = "ABCDEFGHIJKLMNOPQRSTUVWXYZ&@%0123456789abdeghkmnopquwy";
+            for (int size = 150; size <= 270; size += 30)
+            {
+                f.RequestCharactersInTexture(Large, size, FontStyle.Bold);
+                var sheet = f.material != null ? f.material.mainTexture : null;
+                if (sheet != null && (long)sheet.width * sheet.height < 2048L * 2048L) continue;
+                Debug.Log("LETTERS: one sheet " + (sheet != null ? sheet.width + "x" + sheet.height : "-") + ", made in " +
+                          ((Time.realtimeSinceStartup - t0) * 1000f).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " ms");
+                return;
+            }
+        }
 
         public static void EnsureEventSystem()
         {
@@ -469,10 +521,13 @@ namespace PSXRacing.LifeSim
             content.sizeDelta = new Vector2(0f, Mathf.Max(-lowest + padding, viewportHeight));
         }
 
+        static readonly Unity.Profiling.ProfilerMarker LabelMade = new Unity.Profiling.ProfilerMarker("Kit.Label");
+
         public static Text Label(Transform parent, string text, int size,
             Vector2 anchor, Vector2 pos, TextAnchor align = TextAnchor.MiddleLeft,
             Color? color = null, float width = 560f, float height = 40f, bool bold = false)
         {
+            using var _ = LabelMade.Auto();
             var go = new GameObject("Label");
             go.transform.SetParent(parent, false);
             var t = go.AddComponent<SafeText>();

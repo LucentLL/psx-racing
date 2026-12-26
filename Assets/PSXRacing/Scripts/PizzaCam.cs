@@ -43,6 +43,8 @@ namespace PSXRacing
         /// column, where a gap is what keeps a thumb on the throttle from
         /// covering the picture.</summary>
         const float AboveWheelGap = 14f;
+        /// <summary>On a driver's phone: from the right edge of the glass to this picture's left side.</summary>
+        public static float TouchInset => TouchControls.PedalsInset + AboveWheelGap + PanelW;
 
         PizzaCargo cargo;
         Camera cam;

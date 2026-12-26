@@ -30,6 +30,9 @@ namespace PSXRacing.EditorTools
     /// The row "phoneover" is as the game starts it: this check does not switch it on.
     ///   Unity.exe -batchmode -psx-mute -projectPath &lt;sandbox&gt; -executeMethod PSXRacing.EditorTools.PhoneFootPlayCheck.Run   (no -quit; it photographs)
     ///   -> PSXRacing_phonefoot_play_check.txt, Screenshots/phone1225/foot_*.png
+    /// WORK (PhoneFootPlayCheck.RunWork -> PSXRacing_work_play_check.txt, Screenshots/phone1225/work_*.png): GO TO WORK on THE JOB page,
+    /// he stands at Tony's counter with the car at the curb, the first order is called in, taken by phone and at the counter; the
+    /// next one he lets ring.
     /// </summary>
     public static class PhoneFootPlayCheck
     {
@@ -38,7 +41,15 @@ namespace PSXRacing.EditorTools
         internal static string Root => Path.GetDirectoryName(Application.dataPath);
         internal static string Shots => Path.Combine(Root, "Screenshots", "phone1225");
 
-        public static void Run()
+        /// <summary>The run goes to work instead of home.</summary>
+        internal static bool work;
+        public static void RunWork() { work = true; desk = false; Begin(); }
+        public static void Run() { work = desk = false; Begin(); }
+        /// <summary>... and the shop has its computer (ShopPlayCheck.cs) -> PSXRacing_shop_play_check.txt, work_desk_*.png</summary>
+        internal static bool desk;
+        public static void RunDesk() { work = desk = true; Begin(); }
+
+        static void Begin()
         {
             log = new StringBuilder();
             failures = 0;
@@ -46,6 +57,7 @@ namespace PSXRacing.EditorTools
             if (scenes.Length == 0 || !File.Exists(scenes[0].path) || TownLayout.HomeSceneIndex <= 0) { Check(false, "the LifeHome and Town scenes are built"); Finish(); EditorApplication.Exit(1); return; }
             Directory.CreateDirectory(Shots);
             HomeMenu.On = true;
+            ShopScreen.On = desk;
             ShopTalk.On = true;
             ShopTalk.FullDayOverride = 0;
             ShopTalk.Ringing = null;
@@ -88,7 +100,14 @@ namespace PSXRacing.EditorTools
             Places.lastHeard = null;
             LifeSimManager.Save();
             RaceHandoff.ClearAll();
-            LifeHomeScreen.PendingTab = "garagewalk";   // (MY CARS' own way into the house)
+            if (work)
+            {
+                S.jobFrom = 0;
+                for (int d = S.day; d < S.day + 9 && !WorkSchedule.CanClockOn(S); d++) { S.day = d; for (S.slotIndex = 0; S.slotIndex < LifeRules.SlotCount - 1 && !WorkSchedule.CanClockOn(S);) S.slotIndex++; }
+                Check(WorkSchedule.CanClockOn(S), "a shift is on", LifeRules.LogDate(S.day) + " " + LifeRules.SlotNames[S.slotIndex]);
+                LifeSimManager.Save();
+            }
+            LifeHomeScreen.PendingTab = work ? "jobs" : "garagewalk";   // (MY CARS' own way into the house)
             EditorSceneManager.OpenScene(scenes[0].path);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -115,13 +134,13 @@ namespace PSXRacing.EditorTools
 
         internal static void Finish()
         {
-            log.AppendLine(failures == 0 ? "THE PHONE ON FOOT: ALL PLAYED." : failures + " FAILURE(S).");
-            File.WriteAllText(Path.Combine(Root, "PSXRacing_phonefoot_play_check.txt"), log.ToString());
+            log.AppendLine(failures == 0 ? (desk ? "TONY'S COMPUTER" : work ? "WORK" : "THE PHONE ON FOOT") + ": ALL PLAYED." : failures + " FAILURE(S).");
+            File.WriteAllText(Path.Combine(Root, desk ? "PSXRacing_shop_play_check.txt" : work ? "PSXRacing_work_play_check.txt" : "PSXRacing_phonefoot_play_check.txt"), log.ToString());
             Debug.Log(log.ToString());
         }
     }
 
-    public class PhoneFootCheckRunner : MonoBehaviour
+    public partial class PhoneFootCheckRunner : MonoBehaviour
     {
         static void Check(bool ok, string what, object got = null) => PhoneFootPlayCheck.Check(ok, what, got);
         static LifeState S => LifeSimManager.State;
@@ -188,17 +207,107 @@ namespace PSXRacing.EditorTools
             menu = hand != null ? hand.GetComponentInChildren<LifeHomeScreen>() : null;
         }
 
-        IEnumerator Start()
+        void Hands()
         {
-            stopAt = Time.realtimeSinceStartup + 2700f;   // (the street, loaded twice, in software; the pictures by the walls)
-            yield return Arrived("on foot at his own house, the phone on him");
-            if (menu == null) { Done(); yield break; }
             backgroundWas = InputSystem.settings.backgroundBehavior;
             behaviourWas = InputSystem.settings.editorInputBehaviorInPlayMode;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             pad = InputSystem.AddDevice<Gamepad>();
             keys = InputSystem.AddDevice<Keyboard>();
+        }
+
+        static GameObject Find(string name)
+        {
+            foreach (var t in FindObjectsByType<RectTransform>()) if (t.gameObject.activeInHierarchy && t.gameObject.name == name) return t.gameObject;
+            return null;
+        }
+
+        // =================== to work ===================
+
+        /// <summary>A picture in software takes longer than Tony waits: the first order is called in when the pictures before it are taken.</summary>
+        void HoldRing(bool hold) => typeof(PhoneInHand).GetField("ringAt", Any).SetValue(FindFirstObjectByType<PhoneInHand>(), hold ? float.MaxValue : Time.unscaledTime);
+        bool holdBell;
+        /// <summary>... and longer than the phone rings, even one frame does when the phone is drawn for the first time: while this is on the
+        /// four rings stand still (their clock is set ahead).</summary>
+        IEnumerator HoldBell()
+        {
+            var at = typeof(LifeHomeScreen).GetField("overAt", Any);
+            holdBell = true;
+            while (holdBell)
+            {
+                if (At(PhoneStep.Bell)) at.SetValue(menu, Time.unscaledTime + 1000f);
+                yield return null;
+            }
+        }
+
+        IEnumerator Work()
+        {
+            yield return Frames(40);
+            Hands();
+            yield return Frames(5);
+            var go = Find("Btn_now_go_work");
+            Check(go != null && Find("Btn_now_drive_work") != null, "THE JOB page: straight to work, or the drive");
+            if (go == null) { Done(); yield break; }
+            go.GetComponent<Button>().onClick.Invoke();
+            yield return Arrived("on foot, the phone on him");
+            if (menu == null) { Done(); yield break; }
+            var town = FindFirstObjectByType<TownWorld>();
+            var w = Walk;
+            var counter = town.pizzaHooks[town.pizzaHooks.Length - 1].position;
+            Check(Vector2.Distance(new Vector2(w.transform.position.x, w.transform.position.z), new Vector2(counter.x, counter.z)) < 1.5f, "he stands inside Tony's", w.transform.position);
+            Check(town.player != null && Vector3.Distance(town.player.transform.position, town.pizzaKerb.position) < 3f, "his car at the curb", town.player != null ? town.player.transform.position : (object)"none");
+            HoldRing(true);
+            Check(!PizzaRun.ShiftOn && S.slotIndex >= 0 && ShopScreen.Up == null, "nothing is spent yet");
+            yield return Shot("work_counter", 1920, 1080);
+            StartCoroutine(HoldBell());
+            HoldRing(false);
+            yield return Until(() => At(PhoneStep.Bell), 15f);
+            Check(At(PhoneStep.Bell) && Over != null && PhoneLine.Now.matter == PhoneTalk.AboutOrder, "the first order is called in", PhoneLine.Now);
+            yield return Shot("work_rings", 1920, 1080);
+            holdBell = false;
+            var o = PizzaRun.Waiting;
+            int money = S.money, slot = S.slotIndex, pay = o != null ? o.pay : 0;
+            yield return Type(Key.P);
+            yield return Until(() => At(PhoneStep.Talk), 6f);
+            Check(At(PhoneStep.Talk) && Get<Talk>("talk") != null && Get<Talk>("talk").node == "order.hello", "somebody is hungry", Get<Talk>("talk")?.Said);
+            yield return Shot("work_order", 1920, 1080);
+            yield return Shot("work_order_43", 1440, 1080);
+            yield return Type(Key.Digit1);
+            Check(Get<Talk>("talk") != null && Get<Talk>("talk").node == "order.bye", "1: you got it", Get<Talk>("talk")?.Said);
+            yield return Shot("work_bye", 1920, 1080);
+            yield return Type(Key.Digit1);
+            Check(Over == null && w.enabled, "hung up, he walks on");
+            Check(o != null && o.byPhone && o.state == PizzaRun.OrderState.Up && PizzaRun.Waiting == o && o.pay == pay && S.money == money && S.slotIndex == slot, "the ticket stands at the counter, the same one", o != null ? o.name + " " + o.pay : "none");
+            yield return new WaitForSecondsRealtime(4f);
+            Check(PhoneLine.Now == null, "and nobody calls about it twice");
+            string no = town.Take(town.NextOrder());
+            Check(no == null && PizzaRun.Carrying && PizzaRun.Pay == pay && PizzaRun.Orders.Count == 1 && PizzaRun.ShiftOn, "taken out at the counter: clocked on, the same pay", no);
+            Check(o.byPhone, "it is still the one from the phone");
+            // ---- the next one: he lets it ring ----
+            PizzaRun.Delivered(60f, 4);
+            PizzaRun.ClearRun();
+            for (int i = 0; i < 6 && !At(PhoneStep.Bell); i++)
+            {
+                yield return Until(() => At(PhoneStep.Bell), 11f);
+                if (!At(PhoneStep.Bell) && PizzaRun.Waiting != null) PizzaRun.Orders.Remove(PizzaRun.Waiting);   // (six in ten are called in: the next)
+            }
+            Check(At(PhoneStep.Bell), "a later order is called in too", PhoneLine.Now);
+            var next = PizzaRun.Waiting;
+            yield return Until(() => PhoneLine.Now == null, 20f);
+            Check(PhoneLine.Now == null && Told(Line).Contains("TONY"), "nobody picks up: Tony has it", Told(Line));
+            Check(next != null && !next.byPhone && PizzaRun.Waiting == next, "and the ticket stands all the same");
+            Done();
+        }
+
+        IEnumerator Start()
+        {
+            stopAt = Time.realtimeSinceStartup + 2700f;   // (the street, loaded twice, in software; the pictures by the walls)
+            if (PhoneFootPlayCheck.desk) { yield return AtTheComputer(); yield break; }
+            if (PhoneFootPlayCheck.work) { yield return Work(); yield break; }
+            yield return Arrived("on foot at his own house, the phone on him");
+            if (menu == null) { Done(); yield break; }
+            Hands();
             yield return Frames(5);
 
             // ---- 1. out and away ----
@@ -558,6 +667,7 @@ namespace PSXRacing.EditorTools
         /// after it, over it, as the game draws an overlay: by a camera of their own far from everything, on black and on white, which
         /// gives how much of the world shows through. (A canvas hung before the world's own camera is cut by a wall nearer than it.)
         /// </summary>
+        float settle;
         IEnumerator Shot(string name, int w, int h, params Canvas[] ui)
         {
             var sizeWas = MenuKit.ScreenSizeOverride;
@@ -583,10 +693,20 @@ namespace PSXRacing.EditorTools
                 var mode = c.renderMode;
                 var modeS = scaler.uiScaleMode;
                 float f = scaler.scaleFactor;
+                var eye = c.worldCamera; float plane = c.planeDistance; bool lines480 = mode == RenderMode.ScreenSpaceCamera;   // (the driving lines: 480 units tall)
                 c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = own; c.planeDistance = 1f;
                 scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
-                scaler.scaleFactor = c.name == "PhoneOverCanvas" ? h / MenuKit.DesignHeight : Mathf.Sqrt(w / 1280f * (h / 720f));
-                undo.Add(() => { canvas.renderMode = mode; canvas.worldCamera = null; scaler.uiScaleMode = modeS; scaler.scaleFactor = f; });
+                scaler.scaleFactor = lines480 ? h / 480f : c.name == "PhoneOverCanvas" ? h / MenuKit.DesignHeight : Mathf.Sqrt(w / 1280f * (h / 720f));
+                undo.Add(() => { canvas.renderMode = mode; canvas.worldCamera = eye; canvas.planeDistance = plane; scaler.uiScaleMode = modeS; scaler.scaleFactor = f; });
+            }
+            if (settle > 0f)   // (the instruments lay themselves out for this window first)
+            {
+                var glass = new RenderTexture(w, h, 24);
+                own.targetTexture = glass;
+                yield return new WaitForSecondsRealtime(settle);
+                yield return Frames(4);
+                own.targetTexture = null;
+                glass.Release();
             }
             if (o != null) o.RenderNow();
             Color32[] Over2(Color back) { own.backgroundColor = back; own.targetTexture = null; return Draw(own, w, h); }

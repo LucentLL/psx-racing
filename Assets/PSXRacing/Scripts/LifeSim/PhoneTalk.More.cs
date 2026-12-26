@@ -314,6 +314,8 @@ namespace PSXRacing.LifeSim
         {
             string organizer = EventWord(t, w);
             if (organizer != null) return organizer;
+            string hungry = OrderWord(t, w);
+            if (hungry != null) return hungry;
             var s = t.s;
             var ch = s.blChallenge;
             var riv = TheRival(s);
@@ -396,6 +398,7 @@ namespace PSXRacing.LifeSim
             title = null;
             if (p == null) return false;
             void R(string a, string b) => rows.Add(new[] { a, b });
+            if (t != null && t.order != null) { title = "THE ORDER"; OrderFacts(t, rows); return true; }
             switch (p.kind)
             {
                 case PlaceKind.Event:

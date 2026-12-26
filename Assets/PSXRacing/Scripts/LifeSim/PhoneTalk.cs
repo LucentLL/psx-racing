@@ -74,6 +74,11 @@ namespace PSXRacing.LifeSim
         /// <summary>An event's entry when it is not the listed one (0: it is), and that it has been talked about.</summary>
         public int fee;
         public bool dealt;
+        /// <summary>The pizza order somebody calls about (PhoneTalk.Orders.cs), and what has been asked about it.</summary>
+        public PizzaRun.Order order;
+        public int asked;
+        /// <summary>Who is speaking, when it is not the place itself: an address, a club, nobody's name. Null: the place.</summary>
+        public string who;
         public ShopCase c => ShopTalk.CaseOf(s, car);
         /// <summary>The case, when it is this place's.</summary>
         public ShopCase Case { get { var x = c; return x != null && place != null && x.place == place.id ? x : null; } }
@@ -138,6 +143,8 @@ namespace PSXRacing.LifeSim
             if (nodes == null) Build();
             return id != null && nodes.TryGetValue(id, out var n) ? n : null;
         }
+        /// <summary>The answers made before anybody asks.</summary>
+        public static void Ready() { if (nodes == null) Build(); }
         public static IEnumerable<TalkNode> Nodes { get { if (nodes == null) Build(); return nodes.Values; } }
 
         // =================== opening a call ===================

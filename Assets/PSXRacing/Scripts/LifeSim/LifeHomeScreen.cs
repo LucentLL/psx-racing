@@ -1446,8 +1446,12 @@ namespace PSXRacing.LifeSim
             finally { DeviceEnd(onDevice); }
         }
 
+        static readonly Unity.Profiling.ProfilerMarker PageDrawn = new Unity.Profiling.ProfilerMarker("Home.Page"), LapKill = new Unity.Profiling.ProfilerMarker("Page.Kill"), LapHead = new Unity.Profiling.ProfilerMarker("Page.Head"),
+            LapBody = new Unity.Profiling.ProfilerMarker("Page.Body"), LapCut = new Unity.Profiling.ProfilerMarker("Page.Cut"), LapNav = new Unity.Profiling.ProfilerMarker("Page.Nav");
         void RebuildPage()
         {
+            using var _ = PageDrawn.Auto();
+            LapKill.Begin();
             // The world's date, for whichever scene loads next. Here rather
             // than at each launch site because there are five of those and
             // the season is not a property of a race.
@@ -1482,6 +1486,7 @@ namespace PSXRacing.LifeSim
             // taller than the phone column scrolls instead of being cut off.
             body = MenuKit.ScrollBody(bodyViewport);
 
+            LapKill.End(); LapHead.Begin();
             moneyText.text = MenuKit.Money(S.money);
             RefreshHeaderTitle();
             // The day's headline at home and the air right now (the climate,
@@ -1520,6 +1525,7 @@ namespace PSXRacing.LifeSim
             PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
             CardViewsForget();   // MENUS-1222
             DealerPicsStop();   // (part B) pictures a page was still waiting for stop with it
+            LapHead.End(); LapBody.Begin();
             switch (tab)
             {
                 case "main": BuildMain(); break;
@@ -1579,6 +1585,7 @@ namespace PSXRacing.LifeSim
             BuildCarSide();
             // The computer fills its room to the taskbar: no slack under it, so its pages never scroll by a sliver.
             // Round COMPUTER 3: a page with more than one screen of controls is cut into screens (LifeHomeScreen.Pager.cs).
+            LapBody.End(); LapCut.Begin();
             bool paged = PageByScreen();
             MenuKit.FitScrollContent(body, BodyH - bodyBottomInset, bodyBottomInset > 0f || paged ? 0f : MenuKit.ScrollPad);
             // Round MENUS-1214: a house page's view does not scroll at all - what did not fit one screen was cut
@@ -1587,7 +1594,9 @@ namespace PSXRacing.LifeSim
             DealerPicsStart();   // (part B) the page's car pictures still to come, one a frame
             MarkActiveTab();
             PhoneStripMark();   // v36: how many messages wait on the machine
+            LapCut.End(); LapNav.Begin();
             WireNavigation();
+            LapNav.End();
         }
 
         /// <summary>
@@ -8277,7 +8286,12 @@ namespace PSXRacing.LifeSim
         /// with different reasons to be there — one is where the car lives, the
         /// other is where the errands are.
         /// </summary>
-        void StartShops()
+        void StartShops() => StartShops(false);
+
+        /// <summary>To the shift: his car at the curb, himself at the counter, and the first order on its way in (TownWorld.AtTheCounter).</summary>
+        void StartWork() => StartShops(true);
+
+        void StartShops(bool toWork)
         {
             int idx = TrackCatalog.TownSceneIndex;
             if (idx <= 0 || idx >= SceneManager.sceneCountInBuildSettings)
@@ -8288,6 +8302,7 @@ namespace PSXRacing.LifeSim
             if (!CarIsHere()) return;
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;
+            if (toWork) PizzaRun.GoingToWork = PizzaRun.SpawnAtShop = true;
             RaceHandoff.FreeRoam = true;
             RaceHandoff.CarId = S.activeCar;
             RaceHandoff.CarSpecId = S.ActiveCar != null ? S.ActiveCar.specId : "";

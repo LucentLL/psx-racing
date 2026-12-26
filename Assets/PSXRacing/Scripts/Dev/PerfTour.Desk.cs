@@ -47,7 +47,7 @@ namespace PSXRacing
         readonly List<string> deskBad = new List<string>(), deskGood = new List<string>();
         const BindingFlags DeskAny = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
-        static bool IsDeskPlace(string id) => id == "desk" || id == "ring" || id == "footphone" || id == "footage";
+        static bool IsDeskPlace(string id) => id == "desk" || id == "ring" || id == "footphone" || id == "footage" || id == "callcost" || id == "letters";
 
         IEnumerator HomeDesk(string id, int hour, int weather)
         {
@@ -64,7 +64,7 @@ namespace PSXRacing
             try { Directory.CreateDirectory(tapes); } catch (Exception e) { deskBad.Add("no folder for the footage: " + e.Message); }
             Tapes.DirOverride = tapes;   // (never the player's own footage)
             float t0 = Time.realtimeSinceStartup;
-            yield return DeskGuard(id == "desk" ? DeskDay() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
+            yield return DeskGuard(id == "desk" ? DeskDay() : id == "callcost" ? DeskCost() : id == "letters" ? DeskLetters() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
             // whatever happened: nothing of this place stays
             DeskViewOff();
             if (PhoneLine.Now != null) PhoneLine.HangUp();
@@ -248,6 +248,117 @@ namespace PSXRacing
             DeskShot("desk_11_desk_after");
         }
 
+        // ---------------- callcost ----------------
+
+        /// <summary>
+        /// What a call's pages cost, no picture taken (a picture of this size is itself a long frame): the same call twice, each step
+        /// with the longest frame of the twelve after it, beside the usual frame before it; and what the known parts of it took.
+        /// </summary>
+        IEnumerator DeskCost()
+        {
+            DeskSeed();
+            DeskSet.Boots = false;
+            LifeHomeScreen.PcOnline = true;
+            yield return DeskHome();
+            yield return DeskSit();
+            yield return DeskSecs(1.5f, 120);
+            if (LifeHomeScreen.OverWarmed != "") { Say("callcost made ready at the desk, ms:" + LifeHomeScreen.OverWarmed); LifeHomeScreen.OverWarmed = ""; }
+            int letters = 0;   // (the atlas of the letters laid out anew: every letter on the screen is drawn again)
+            void Letters(Font f) { if (f == LifeSim.MenuKit.Font) letters++; }
+            Font.textureRebuilt += Letters;
+            var parts = new List<Unity.Profiling.ProfilerRecorder>();
+            var names = new List<string>();
+            var all = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
+            Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(all);
+            foreach (string want in new[] { "Phone.Page", "Home.Page", "Desk.Paper", "Kit.Label", "Kit.Measure", "Desk.Chrome", "Desk.Floor", "Desk.Window", "Page.Kill", "Page.Head", "Page.Body", "Page.Cut", "Page.Nav", "Phone.Make", "Phone.Open", "Life.Save", "Life.Json", "Life.Disk", "Canvas.SendWillRenderCanvases", "UGUI.Rendering.UpdateBatches", "Canvas.BuildBatch", "GC.Collect", "Font.CacheFontForText", "TextGenerator.Generate", "Camera.Render", "Inl_UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera", "GC Allocated In Frame" })
+                foreach (var h in all)
+                {
+                    if (Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(h).Name != want) continue;
+                    parts.Add(new Unity.Profiling.ProfilerRecorder(h, 1, Unity.Profiling.ProfilerRecorderOptions.StartImmediately | Unity.Profiling.ProfilerRecorderOptions.WrapAroundWhenCapacityReached | Unity.Profiling.ProfilerRecorderOptions.SumAllSamplesInFrame));
+                    names.Add(want);
+                    break;
+                }
+            Say("callcost measures: " + string.Join(", ", names));
+            var ev = Events.All.Where(e => !e.street && Events.Visible(S, e) && Events.HasEligibleCar(S, e) && Events.SignUpRefusal(S, e) == null).Take(2).ToList();
+            if (ev.Count == 0) throw new DeskStop("no event takes him");
+            float worst = 0f;
+            IEnumerator Step(string what, Action act, Func<bool> there)
+            {
+                if (!what.EndsWith("dialing")) yield return DeskSecs(what.EndsWith("first page") ? 0.1f : 0.7f, what.EndsWith("first page") ? 5 : 30);
+                var quiet = new List<float>();
+                for (int i = 0; i < (what.EndsWith("dialing") ? 1 : 20); i++) { yield return null; quiet.Add(Time.unscaledDeltaTime * 1000f); }
+                quiet.Sort();
+                var most = new double[parts.Count];
+                float longest = 0f; string frames = "";
+                int was = letters;
+                act();
+                float t0 = Time.realtimeSinceStartup;
+                for (int i = 0; i < 12 || !there(); i++)
+                {
+                    yield return null;
+                    float ms = Time.unscaledDeltaTime * 1000f;
+                    if (ms > longest) { longest = ms; for (int k = 0; k < parts.Count; k++) most[k] = parts[k].LastValue; }
+                    if (i < 12) frames += " " + ms.ToString("0", SCI);
+                    if (Time.realtimeSinceStartup - t0 > 30f) throw new DeskStop("never: " + what);
+                }
+                if (!what.EndsWith("event page")) worst = Mathf.Max(worst, longest);   // (that is a website, not a page of the call)
+                var sheet = LifeSim.MenuKit.Font.material.mainTexture;
+                string known = "";
+                for (int k = 0; k < parts.Count; k++)
+                    if (most[k] > 0) known += "  " + names[k] + " " + (names[k].EndsWith("Frame") ? (most[k] / 1024d).ToString("0", SCI) + " KB" : (most[k] / 1e6d).ToString("0.0", SCI));
+                Say("callcost " + what + ": longest frame " + longest.ToString("0.0", SCI) + " ms (usual " + quiet[quiet.Count / 2].ToString("0.0", SCI) + ")" + known + "  letters " + sheet.width + "x" + sheet.height + (letters > was ? ", laid out anew " + (letters - was) + " times" : "") + "  |" + frames);
+            }
+            for (int round = 0; round < ev.Count; round++)
+            {
+                var e = ev[round];
+                string n = (round + 1) + " ";
+                yield return Step(n + "event page", () => deskMenu.TourGo("computer", "site", "event:" + e.id), () => DeskFind("Btn_SIGNUP " + e.id) != null);
+                yield return Step(n + "phone up", () => DeskPress("Btn_SIGNUP " + e.id), () => PhoneLine.Now != null && PhoneLine.Now.step >= PhoneStep.Dial);
+                yield return Step(n + "dialing", () => { }, () => PhoneLine.Now != null && PhoneLine.Now.step >= PhoneStep.Tone);
+                if (LifeHomeScreen.OverWarmed != "") { Say("callcost made ready while it dials, ms:" + LifeHomeScreen.OverWarmed); LifeHomeScreen.OverWarmed = ""; }
+                yield return Step(n + "first page", () => PhoneLine.To(PhoneStep.Talk), () => DeskTalking && deskMenu.TourTalk != null);
+                for (int i = 0; i < 6 && DeskTalking && DeskFind("Btn_talk_1") != null; i++)
+                {
+                    string at = deskMenu.TourTalk.node;
+                    if (at == "ev.done") break;
+                    yield return Step(n + "after " + at, () => DeskPress("Btn_talk_1"), () => deskMenu.TourTalk == null || deskMenu.TourTalk.node != at);
+                }
+                yield return Step(n + "hung up", () => PhoneLine.HangUp(), () => PhoneLine.Now == null && DeskStage.Room.PhoneHome);
+            }
+            foreach (var p in parts) p.Dispose();
+            Font.textureRebuilt -= Letters;
+            DeskCheck(letters == 0, "the letters' sheet is never laid out anew", letters + " times");
+            DeskCheck(worst < 20f, "every page of the call under 20 ms", worst.ToString("0.0", SCI) + " ms");
+        }
+
+        // ---------------- letters ----------------
+
+        /// <summary>A website and a call over it, to hold beside the same two with the small sheet (PSX_LETTERS=0).</summary>
+        IEnumerator DeskLetters()
+        {
+            DeskSeed();
+            DeskSet.Boots = false;
+            LifeHomeScreen.PcOnline = true;
+            yield return DeskHome();
+            yield return DeskSit();
+            yield return DeskSecs(1.5f, 60);
+            var e = Events.All.First(x => !x.street && Events.Visible(S, x) && Events.HasEligibleCar(S, x) && Events.SignUpRefusal(S, x) == null);
+            deskMenu.TourGo("computer", "site", "event:" + e.id);
+            yield return DeskUntil(() => DeskFind("Btn_SIGNUP " + e.id) != null, 20f, "the event's page");
+            yield return DeskSecs(1f, 10);
+            DeskShot("letters_site");
+            DeskPress("Btn_SIGNUP " + e.id);
+            yield return DeskUntil(() => PhoneLine.Now != null && PhoneLine.Now.step >= PhoneStep.Dial, 20f, "he dials");
+            PhoneLine.To(PhoneStep.Talk);
+            yield return DeskUntil(() => DeskTalking && deskMenu.TourTalk != null, 20f, "they talk");
+            yield return DeskSecs(1f, 10);
+            DeskShot("letters_call");
+            PhoneLine.HangUp();
+            yield return DeskUntil(() => PhoneLine.Now == null, 20f, "he hangs up");
+            var sheet = LifeSim.MenuKit.Font.material.mainTexture;
+            Say("letters: sheet " + sheet.width + "x" + sheet.height + ", laid out anew " + LifeSim.MenuKit.LettersAnew + " times since the start");
+        }
+
         // ---------------- ring ----------------
 
         IEnumerator DeskRing()
@@ -331,6 +442,87 @@ namespace PSXRacing
             }
             deskGood.Add("put away, he walks on");
             DeskShot("footphone_3_away");
+            DeskNames("the right edge", 0.96f, 0.6f);
+            DeskNames("the red post", 0.085f, 0.3f);
+            DeskNames("the red plate", 0.085f, 0.62f);
+            // the engine hoist (LAB "hoistlook"), from the same place and from in front of it, as it is and as it was
+            var mast = GameObject.Find("HoistMast");
+            if (mast == null) { DeskCheck(false, "a hoist stands in the garage"); yield break; }
+            bool was = HoistLook.On;
+            Vector3 foot = mast.transform.position; foot.y = walk.transform.position.y;
+            Vector3 back = walk.transform.position, facing = walk.transform.forward;
+            var views = new[] { ("back", back, facing), ("front", foot + new Vector3(-1.15f, 0f, -1.75f), new Vector3(1.0f, 0f, 1.35f)), ("near", foot + new Vector3(-0.75f, 0f, -0.35f), new Vector3(0.75f, 0f, 0.12f)) };
+            foreach (var (name, from, look) in views)
+                for (int i = 1; i >= 0; i--)
+                {
+                    HoistLook.On = i == 1;
+                    walk.enabled = false;
+                    DeskStand(walk, from, look);
+                    yield return DeskSecs(0.4f, 12);
+                    DeskShot("hoist_" + name + (i == 1 ? "_on" : "_off"));
+                }
+            HoistLook.On = true;
+            yield return DeskSecs(0.2f, 6);
+            var crane = GameObject.Find("HoistCrane");
+            DeskCheck(crane != null && !mast.GetComponent<Renderer>().enabled, "the hoist is a crane", crane != null ? crane.GetComponent<MeshFilter>().sharedMesh.vertexCount + " points" : "none");
+            var look2 = mast.GetComponentInParent<HoistLook>();
+            DeskCheck(look2 != null && look2.NewFrames.Count > 0, "the house wears the new frames", look2 != null ? look2.Wears : "none");
+            if (look2 != null && look2.NewDoors.Count > 0)
+            {
+                // its front door from outside, the old and the new
+                var leaf = look2.NewDoors[0].bounds;
+                Vector3 off = leaf.size.x < leaf.size.z ? Vector3.right : Vector3.forward;
+                if (Vector3.Dot(off, leaf.center - mast.transform.position) < 0f) off = -off;
+                for (int side = 0; side < 2; side++, off = -off)
+                    for (int i = 2; i >= 0; i--)   // (on twice: what the leap to the door changes is not the row's)
+                    {
+                        HoistLook.On = i != 1;
+                        walk.enabled = false;
+                        DeskStand(walk, new Vector3(leaf.center.x, leaf.min.y, leaf.center.z) + off * 1.0f, -off);
+                        yield return DeskSecs(0.4f, 12);
+                        DeskShot("door_" + (side + 1) + (i == 1 ? "_off" : i == 2 ? "_on" : "_on_again"));
+                    }
+            }
+            HoistLook.On = false;
+            yield return DeskSecs(0.2f, 6);
+            DeskCheck(mast.GetComponent<Renderer>().enabled && !crane.activeSelf, "and the boxes again with the row off");
+            HoistLook.On = was;
+            walk.enabled = true;
+        }
+
+        /// <summary>What stands at a point of the picture: every drawn thing whose box the eye's ray meets, nearest first.</summary>
+        void DeskNames(string what, float u, float v)
+        {
+            var ray = Camera.main.ViewportPointToRay(new Vector3(u, v, 0f));
+            var hits = new List<(float d, string say)>();
+            foreach (var r in FindObjectsByType<Renderer>())
+            {
+                if (!r.enabled || !r.bounds.IntersectRay(ray, out float d) || d > 12f) continue;
+                var mf = r.GetComponent<MeshFilter>();
+                float at = d;
+                if (mf != null && mf.sharedMesh != null && mf.sharedMesh.isReadable && !r.isPartOfStaticBatch)
+                {
+                    at = float.MaxValue;
+                    var to = r.transform.worldToLocalMatrix;
+                    Vector3 o = to.MultiplyPoint3x4(ray.origin), dir = to.MultiplyVector(ray.direction);
+                    var vs = mf.sharedMesh.vertices; var ts = mf.sharedMesh.triangles;
+                    for (int i = 0; i < ts.Length; i += 3)
+                    {
+                        Vector3 a = vs[ts[i]], e1 = vs[ts[i + 1]] - a, e2 = vs[ts[i + 2]] - a, p = Vector3.Cross(dir, e2);
+                        float det = Vector3.Dot(e1, p);
+                        if (Mathf.Abs(det) < 1e-9f) continue;
+                        Vector3 s = o - a, q = Vector3.Cross(s, e1);
+                        float uu = Vector3.Dot(s, p) / det, vv = Vector3.Dot(dir, q) / det, t = Vector3.Dot(e2, q) / det;
+                        if (uu >= 0f && vv >= 0f && uu + vv <= 1f && t > 0f) at = Mathf.Min(at, t);
+                    }
+                    if (at == float.MaxValue) continue;
+                }
+                var m = r.sharedMaterial;
+                var tex = m != null ? m.mainTexture : null;
+                hits.Add((at, at.ToString("0.00") + " m " + (r.transform.parent != null ? r.transform.parent.name + "/" : "") + r.name + " [" + (m != null ? m.name : "-") + ", " + (tex != null ? tex.name + " " + tex.width + "x" + tex.height : "no picture") + "]"));
+            }
+            hits.Sort((a, b) => a.d.CompareTo(b.d));
+            Say("names at " + what + ": " + string.Join(" | ", hits.ConvertAll(h => h.say).GetRange(0, Mathf.Min(6, hits.Count))));
         }
 
         /// <summary>The nearest place in the garage where he can stand right against a wall, under its roof.</summary>
@@ -578,7 +770,7 @@ namespace PSXRacing.LifeSim
         internal float TourBootSeconds => pcBootAt < 0f ? -1f : Time.unscaledTime - pcBootAt;
         /// <summary>A picture took this long: the boot screen waits for it.</summary>
         internal void TourBootHold(float s) { if (pcBootAt >= 0f) pcBootAt += s; }
-        internal void TourBellHold() { if (overStep == PhoneStep.Bell) overAt = Time.unscaledTime; }
+        internal void TourBellHold() { if (overStep == PhoneStep.Bell) overAt = Time.unscaledTime + 1000f; }   // (ahead: one frame can last longer than the four rings)
         internal Talk TourTalk => talk;
         internal int TourDialed => overDialed;
         internal bool TourPhoneUp => OverUp;

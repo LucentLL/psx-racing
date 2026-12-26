@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -45,6 +46,14 @@ namespace PSXRacing.LifeSim
         /// player just walked out of the shop, and respawning them at home
         /// would teleport the commute they drove ten minutes ago.</summary>
         public static bool SpawnAtShop;
+
+        /// <summary>GO TO WORK was pressed at home: the town opens with his car at the curb and him inside, at the counter. TownWorld
+        /// reads it; <see cref="AtWork"/> is what is left for the room.</summary>
+        public static bool GoingToWork;
+        /// <summary>He has just been stood at the counter to work: the shop's computer opens by itself and clears it.</summary>
+        public static bool AtWork;
+        /// <summary>There is a computer in the shop that shows the orders, the way there and the print button.</summary>
+        public static bool ShopComputer;
 
         /// <summary>The ticket, rolled at the counter. Same fields PizzaShift
         /// used to pour straight into RaceHandoff; they wait here now because
@@ -127,10 +136,75 @@ namespace PSXRacing.LifeSim
         /// </summary>
         public static bool ShiftOn;
         public static void BeginShift() { ShiftOn = true; }
-        public static void EndShift() { ShiftOn = false; }
+        public static void EndShift() { ShiftOn = false; ClearOrders(); }
+        /// <summary>The town is left: a shift nobody clocked on to has no orders.</summary>
+        public static void LeftTown() { if (!ShiftOn && !Carrying) ClearOrders(); }
+
+        // ---- the shift's orders (owner, 2026-12-25: "a computer at the restaurant, so the player can view the directions,
+        // location of business, and print out"; TownWorld rolls and hands them out, the shop's computer and the phone show them) ----
+        public enum OrderState { Up, Out, Done, Lost }
+
+        /// <summary>One order of the shift. Rolled once (TownWorld.NextOrder), before anybody asks for it: the counter, the
+        /// shop's computer and the phone all speak of the same one.</summary>
+        public sealed class Order
+        {
+            /// <summary>1 for the shift's first.</summary>
+            public int number = 1;
+            public OrderState state = OrderState.Up;
+            /// <summary>It was taken on the phone.</summary>
+            public bool byPhone;
+            public int[] toppings = new int[0];
+            public int bottles, pay;
+            /// <summary>The quote, in seconds.</summary>
+            public float par;
+            /// <summary>A door in town (TownWorld.dropDoors, or OwnDoorBase); -1 = a run to a race track, as it was before the town had houses.</summary>
+            public int house = -1;
+            public int track = -1;
+            public float fraction = 1f;
+            /// <summary>What the ticket calls it, the street address (empty for a business at its own door), and where the door stands on the map.</summary>
+            public string name = "", address = "";
+            public Vector2 at;
+            /// <summary>The business (Places id) or empty; a special delivery; the club whose garage night it is, or empty.</summary>
+            public string place = "", club = "";
+            public bool special;
+            /// <summary>The hour it was rolled at, and once it is delivered: the run's seconds and the tip.</summary>
+            public float seconds;
+            public int tip;
+            public int Boxes => toppings != null ? toppings.Length : 0;
+        }
+
+        /// <summary>The shift's orders, the oldest first: delivered, on the seat, waiting.</summary>
+        public static readonly List<Order> Orders = new List<Order>();
+        /// <summary>The order that waits at the counter, or null.</summary>
+        public static Order Waiting { get { foreach (var o in Orders) if (o.state == OrderState.Up) return o; return null; } }
+        /// <summary>The order on the seat, or null.</summary>
+        public static Order Aboard { get { foreach (var o in Orders) if (o.state == OrderState.Out) return o; return null; } }
+
+        /// <summary>The order on the seat has reached its door.</summary>
+        public static void Delivered(float seconds, int tip)
+        {
+            var o = Aboard;
+            if (o == null) return;
+            o.state = OrderState.Done; o.seconds = seconds; o.tip = tip;
+        }
+
+        /// <summary>The shift is over. What a special delivery or a club's order used up when it was rolled is given back when
+        /// nobody took it: it comes with the next shift instead of never.</summary>
+        static void ClearOrders()
+        {
+            var w = Waiting;
+            var s = LifeSimManager.Loaded;
+            if (w != null && s != null)
+            {
+                if (w.special && s.relations != null) s.relations.forceSpecial = true;
+                else if (!string.IsNullOrEmpty(w.club) && string.IsNullOrEmpty(s.nextMeetOrderClub)) s.nextMeetOrderClub = w.club;
+            }
+            Orders.Clear();
+        }
 
         public static void ClearRun()
         {
+            foreach (var o in Orders) if (o.state == OrderState.Out) o.state = OrderState.Lost;   // (Delivered() came first when it was)
             MeetClub = "";
             DropPlace = "";
             Special = false;

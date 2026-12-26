@@ -53,10 +53,19 @@ namespace PSXRacing.LifeSim
             OverForget();
             var on = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             overFocus = on != null && on.name.StartsWith("Btn_", System.StringComparison.Ordinal) ? on.name.Substring(4) : null;
-            if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; over.OnDesk = at => deviceUp && deviceStage != null && deviceStage.PhoneInSight && deviceStage.PhoneAt(at); }
+            OverMake();
             if (ground != null) GroundOpen();
             over.Show();
             OverEnter(call.step);
+        }
+
+        void OverMake()
+        {
+            if (over != null) return;
+            using var _ = OverMade.Auto();
+            over = PhoneOver.Make(transform);
+            over.Tapped = OverTap;
+            over.OnDesk = at => OverDeskSeen && OverDesk.PhoneAt(at);
         }
 
         /// <summary>Nothing of the last talk stays.</summary>
@@ -87,8 +96,18 @@ namespace PSXRacing.LifeSim
             over.Hide();
             if (ground != null) { GroundClose(led, say); return; }
             if (led || lineGone) return;   // (the page it led to is being built by whoever led there)
+            if (Application.isPlaying && isActiveAndEnabled) { StartCoroutine(OverPageAgain(overFocus, say)); return; }
             focusAfterRebuild = overFocus;
             Rebuild();
+            if (say != null) Toast(say);
+        }
+
+        /// <summary>The page under the call drawn again in a frame of its own (12-26: with the phone's going it was one long one).</summary>
+        System.Collections.IEnumerator OverPageAgain(string focus, string say)
+        {
+            string at = tab;
+            yield return null;
+            if (tab == at && !OverUp) { focusAfterRebuild = focus; Rebuild(); }
             if (say != null) Toast(say);
         }
 
@@ -103,13 +122,18 @@ namespace PSXRacing.LifeSim
             ShopTalk.Ringing = null;
         }
 
+        /// <summary>The desk before him: his own, or the shop's. Null on foot and on a page that fills the window.</summary>
+        Devices.DeviceStage OverDesk => ground != null ? ground.Desk : deviceUp ? deviceStage : null;
+        /// <summary>His phone lies on it in sight: there it rings.</summary>
+        bool OverDeskSeen => OverDesk != null && OverDesk.PhoneInSight;
+
         // =================== step by step ===================
 
         void OverEnter(PhoneStep step)
         {
             overStep = step;
             overAt = Time.unscaledTime;
-            over.Ring(step == PhoneStep.Bell, deviceUp && deviceStage != null && deviceStage.PhoneInSight);   // (one phone: in its base while it rings there in sight)
+            over.Ring(step == PhoneStep.Bell, OverDeskSeen);   // (one phone: in its base while it rings there in sight)
             switch (step)
             {
                 case PhoneStep.Bell: PhoneSounds.Loop(PhoneSounds.Cue.Bell); break;
@@ -140,7 +164,11 @@ namespace PSXRacing.LifeSim
                 if (talk == null) { PhoneLine.HangUp(); return; }   // (settled since)
                 phonePlace = talk.place.id;
             }
-            else talk = PhoneTalk.Open(S, c);
+            else
+            {
+                using (OverOpens.Auto()) talk = PhoneTalk.Open(S, c);
+                if (talk != null) phonePlace = talk.place.id;   // (on Tony's line, but the towing company is hungry: it is their call, not his)
+            }
             if (c.matter == PhoneLine.AboutCar && towStep == 0 && S.FindCar(c.id) != null) { towCarId = c.id; towStep = 1; }
             LifeSimManager.Save();
         }
@@ -201,10 +229,17 @@ namespace PSXRacing.LifeSim
         /// <summary>Every frame from Update. True: the phone has the keys, the pad and the pointer (also in the frame it is put away in).</summary>
         bool OverTick()
         {
-            if (!OverUp) return OverOn && PhoneLine.Busy;
+            if (!OverUp)
+            {
+                if (OverOn && !PhoneLine.Busy) { if (++overRest > 20) OverWarm(); } else overRest = 0;
+                return OverOn && PhoneLine.Busy;
+            }
             var c = PhoneLine.Now;
             if (c == null) return true;
             if (c.step != overStep) { OverEnter(c.step); return true; }   // (picked up on the desk, or no waiting)
+            // (a frame that takes long, the phone drawn for the first time, a street loading, is not ringing time: the four rings are there to be heard)
+            if (overStep == PhoneStep.Bell && Time.unscaledDeltaTime > 0.25f) overAt += Time.unscaledDeltaTime - 0.25f;
+            if (overStep != PhoneStep.Talk) OverWarm();   // (a call that comes before the page had its rest)
             float t = Time.unscaledTime - overAt;
             var pad = Gamepad.current;
             var kb = Keyboard.current;
@@ -257,6 +292,83 @@ namespace PSXRacing.LifeSim
                 for (int d = 0; d <= 9; d++)
                     if (DigitPressed(kb, d)) { OverDigit(d); return true; }
             return true;
+        }
+
+        static int overWarm;
+        int overRest;
+        bool overReady;
+        /// <summary>For the measuring run: what each piece took, in ms.</summary>
+        internal static string OverWarmed = "";
+        RectTransform overTrial;
+
+        /// <summary>
+        /// The first talk of a session stood still for 60 to 70 ms while its words, its answers, its letters and its icons were made
+        /// (measured 12-26), and the phone itself for 30. They are made a third of a second after a page or a room is up, one piece every
+        /// third frame; the last piece is a page nobody sees.
+        /// </summary>
+        void OverWarm()
+        {
+            const int Pieces = 14, Apart = 3;
+            if (!overReady && !OverUp)
+            {
+                // (the handset is this scene's: made, then drawn once)
+                if (overRest % Apart != 0) return;
+                float t1 = Time.realtimeSinceStartup;
+                bool there = over != null;
+                if (!there) OverMake(); else { over.Warm(); overReady = true; }
+                OverWarmed += (there ? " drawn:" : " phone:") + ((Time.realtimeSinceStartup - t1) * 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                return;
+            }
+            if (overWarm > Pieces * Apart) return;
+            int at = overWarm++;
+            if (at % Apart != 0) return;
+            float t0 = Time.realtimeSinceStartup;
+            switch (at / Apart)
+            {
+                case 0: PhoneTexts.Ready(); break;
+                case 1: PhoneTalk.Ready(); break;
+                case 2: MenuIcons.Get("phone"); break;
+                case 3: MenuIcons.Get("calendar"); break;
+                case 4: MenuIcons.Get("cash"); break;
+                case 5: MenuIcons.Get("warning"); break;
+                case 6: MenuIcons.Get("star"); break;
+                case 7: OverTrial(28, true); break;   // (the letters a talk is drawn in)
+                case 8: OverTrial(26, false); break;
+                case 9: OverTrial(24, true); break;
+                case 10: OverTrial(22, true); break;
+                case 11: OverTrial(20, true); break;
+                case 12: OverTrial(20, false); break;
+                case 13: OverTrial(0, false); break;
+                default: if (overTrial != null) Destroy(overTrial.gameObject); overTrial = null; break;
+            }
+            OverWarmed += " " + (at / Apart) + ":" + ((Time.realtimeSinceStartup - t0) * 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Letters of one size, or (0) a whole page of a talk, where nobody sees or presses them.</summary>
+        void OverTrial(int letters, bool bold)
+        {
+            if (overTrial == null)
+            {
+                overTrial = (RectTransform)MenuKit.Canvas(transform, "PhoneTrial", -100).transform;
+                var g = overTrial.gameObject.AddComponent<CanvasGroup>();
+                g.alpha = 0f; g.interactable = g.blocksRaycasts = false;
+            }
+            const string All = "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;'\"!?-$%()[]";
+            var bodyWas = body; var zeroWas = phoneZero; var actsWas = phoneActs.ToArray(); bool drawingWas = overDrawing;
+            float insetWas = sideInset;
+            body = overTrial; sideInset = 0f; overDrawing = true;
+            try
+            {
+                if (letters > 0) { EvLine(All, letters, 0f, 0f, 2000f, 40f, Color.white, TextAnchor.MiddleLeft, bold); return; }
+                var rows = new List<TalkRow>();
+                for (int i = 0; i < 3; i++) rows.Add(new TalkRow { tag = i == 1 ? PhoneTalk.Street : null, text = "All right, bring it in then.", under = i == 0 ? "$0" : null, name = "trial_" + i, act = null });
+                OverTalk(PhoneLine.Now != null ? PhoneLine.Now.Place : null, "Yes, this is the shop. What can we do for you today?", "They write it down.", rows, null, null, false);
+            }
+            finally
+            {
+                body = bodyWas; sideInset = insetWas; overDrawing = drawingWas; phoneZero = zeroWas;
+                phoneActs.Clear(); phoneActs.AddRange(actsWas);
+            }
         }
 
         /// <summary>The key for the phone itself: P, or the pad's VIEW / SELECT.</summary>
@@ -332,9 +444,11 @@ namespace PSXRacing.LifeSim
 
         // =================== what it shows ===================
 
+        static readonly Unity.Profiling.ProfilerMarker OverDrawn = new Unity.Profiling.ProfilerMarker("Phone.Page"), OverMade = new Unity.Profiling.ProfilerMarker("Phone.Make"), OverOpens = new Unity.Profiling.ProfilerMarker("Phone.Open");
         void OverDraw()
         {
             if (!OverUp || PhoneLine.Now == null) return;
+            using var _ = OverDrawn.Auto();
             var c = PhoneLine.Now;
             var cur = MenuNav.Selected(over.Body);
             string was = cur != null ? cur.gameObject.name : null;
@@ -345,6 +459,7 @@ namespace PSXRacing.LifeSim
             sideInset = 0f;
             phoneActs.Clear();
             phoneZero = null;
+            BellTop = 0f;
             overDrawing = true;
             try
             {
@@ -420,6 +535,33 @@ namespace PSXRacing.LifeSim
             p.GetComponent<Image>().raycastTarget = true;
         }
 
+        /// <summary>While it rings: how high the panel stands, as a part of the window's height; else 0. A page under it can keep its lines clear of that edge.</summary>
+        public static float BellTop { get; private set; }
+
+        static Sprite overShade;
+        /// <summary>The panel's own shadow on the page: a line of words the panel's edge would cut sinks into the dark instead.</summary>
+        void OverShade(Rect r, float h)
+        {
+            const int N = 48; const float Wide = 38f;
+            if (overShade == null)
+            {
+                var t = new Texture2D(2 * N, 2 * N, TextureFormat.RGBA32, false) { name = "PanelShade", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                for (int y = 0; y < 2 * N; y++)
+                    for (int x = 0; x < 2 * N; x++)
+                    {
+                        float dx = Mathf.Max(0f, Mathf.Abs(x + 0.5f - N) - 0.5f), dy = Mathf.Max(0f, Mathf.Abs(y + 0.5f - N) - 0.5f);
+                        float d = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy) / (N - 1f));
+                        t.SetPixel(x, y, new Color(1f, 1f, 1f, 0.97f * Mathf.Pow(1f - d * d, 1.25f)));
+                    }
+                t.Apply();
+                overShade = Sprite.Create(t, new Rect(0f, 0f, 2 * N, 2 * N), new Vector2(0.5f, 0.5f), 100f * N / (Wide + 8f), 0, SpriteMeshType.FullRect, Vector4.one * (N - 1f));
+                overShade.hideFlags = HideFlags.HideAndDontSave;
+            }
+            // (it starts eight units inside the panel, under its round corners)
+            var s = EvRound(body, "PhonePanelShade", r.x - Wide, r.y + h + Wide, r.width + 2f * Wide, h + 2f * Wide, new Color(0.02f, 0.02f, 0.025f, 1f), 14f).GetComponent<Image>();
+            s.sprite = overShade; s.type = Image.Type.Sliced; s.pixelsPerUnitMultiplier = 1f; s.raycastTarget = false;
+        }
+
         /// <summary>It rings.</summary>
         void OverBell(PhoneCall c)
         {
@@ -427,7 +569,9 @@ namespace PSXRacing.LifeSim
             bool low = CdTight;
             float w = Mathf.Min(r.width, 760f), P = 18f, bh = low ? 48f : 50f, h = P + 36f + 28f + 12f + bh + P;
             var at = new Rect(r.xMax - w, r.y, w, h);
+            OverShade(at, h);
             OverPanel(at, h);
+            BellTop = 1f + (at.y + h + 2f) / MenuKit.DesignHeight;
             float x = at.x + P, iw = w - 2f * P, y = at.y + h - P;
             EvLine(PhoneTexts.Get(null, "ring.title", 0), 28, x, y, iw, 36f, MenuKit.Accent);
             y -= 36f;
@@ -435,7 +579,7 @@ namespace PSXRacing.LifeSim
             y -= 40f;
             float bw = (iw - 12f) * 0.5f;
             CdAction("Btn_popup_yes", PhoneTexts.Get(null, "ring.yes", 0), null, x, y, bw, bh, GoBg, PhoneLine.Answer, null, 22);
-            CdAction("Btn_popup_no", PhoneTexts.Get(null, "ring.no.cell", 0), null, x + bw + 12f, y, bw, bh, CdPressBg, PhoneLine.HangUp, null, 22);
+            CdAction("Btn_popup_no", PhoneTexts.Get(null, c.matter == PhoneTalk.AboutOrder ? "ring.no.order" : "ring.no.cell", 0), null, x + bw + 12f, y, bw, bh, CdPressBg, PhoneLine.HangUp, null, 22);
             phoneActs.Add(PhoneLine.Answer);
             phoneZero = PhoneLine.HangUp;
         }
@@ -550,7 +694,8 @@ namespace PSXRacing.LifeSim
 
             // ---- who ----
             float x = r.x + P, top = r.y + h - P, y = top;
-            string who = p != null ? p.name : ShopTalk.MachineName;
+            string caller = talkProof == null && talk != null ? talk.who : null;   // (a customer on Tony's line)
+            string who = caller ?? (p != null ? p.name : ShopTalk.MachineName);
             if (p != null && tape) who += " (THEIR MACHINE)";
             string pill = null; Color pillBg = StNoneBg;
             if (p != null && Relations.On && Relations.HasStanding(p))
@@ -565,7 +710,7 @@ namespace PSXRacing.LifeSim
             EvLine(who, low ? 24 : 28, x, y, pillUp ? nameW - pw - 14f : nameW, nameH, MenuKit.Accent);
             if (pillUp) CdPill(null, pill, x + Mathf.Min(wants, nameW - pw - 14f) + 14f + pw, y - (nameH - 28f) * 0.5f, pillBg);
             y -= nameH;
-            string sub = p != null ? PlaceKindLine(p) + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + LifeRules.ShortName(car) : "")
+            string sub = caller != null ? "ON TONY'S LINE" : p != null ? PlaceKindLine(p) + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + LifeRules.ShortName(car) : "")
                        : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
             EvLine(sub, 20, x, y, inner, subH, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             y = top - headH;

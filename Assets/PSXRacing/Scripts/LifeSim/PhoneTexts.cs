@@ -41,6 +41,8 @@ namespace PSXRacing.LifeSim
             return t;
         }
 
+        /// <summary>The table read before anybody speaks.</summary>
+        public static void Ready() { _ = Table; }
         public static IEnumerable<string> Keys => Table.Keys;
         public static List<string> All(string key) => Table.TryGetValue(key, out var l) ? l : null;
         public static bool Has(string key) => key != null && Table.ContainsKey(key);
