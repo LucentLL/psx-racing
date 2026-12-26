@@ -26,7 +26,7 @@ namespace PSXRacing.City
         public static readonly bool WalkStripOn = System.Environment.GetEnvironmentVariable("PSX_CITY_WALKSTRIP") == "1";
         /// <summary>The least strip worth its grass; the walk's jog from one strip to another, metres out per metre along; the flare of a
         /// driveway at the curb; two paved crossings nearer than this have no lawn between them; the lawn's height over the face it lies on.</summary>
-        const float WsMinM = 0.6f, WsTaper = 0.25f, WsFlareM = 0.9f, WsGapM = 3.2f, WsLiftM = 0.010f, WsCurbTopM = 0.17f, WsProbeM = 1.2f, WsLandM = 9f;
+        const float WsMinM = 0.6f, WsEaseM = 0.25f, WsTaper = 0.25f, WsFlareM = 0.9f, WsGapM = 3.2f, WsLiftM = 0.010f, WsCurbTopM = 0.17f, WsProbeM = 1.2f, WsLandM = 9f;
 
         static byte[] wsD, wsPave; static int wsFor = -1; static bool wsTried;
         public static float WsLawnM2; public static int WsNoRoom;
@@ -66,8 +66,9 @@ namespace PSXRacing.City
             int n = swN[e.index]; if (n == 0) return false; int off = swOff[e.index] * 4, c = side > 0 ? 0 : 1; float x = Mathf.Clamp((s - swS0[e.index]) / SwStep, 0f, n - 1); int k = Mathf.Min((int)x, n - 1), k1 = Mathf.Min(k + 1, n - 1); float f = x - k;
             float w0 = wsD[off + k * 4 + 2 + c] * 0.1f, w1 = wsD[off + k1 * 4 + 2 + c] * 0.1f; if (w0 <= 0f && w1 <= 0f) return false;
             float s0 = wsD[off + k * 4 + c] * 0.1f, s1 = wsD[off + k1 * 4 + c] * 0.1f; if (w0 <= 0f) { w0 = w1; s0 = s1; } if (w1 <= 0f) { w1 = w0; s1 = s0; }
-            // (from one width to the next in the middle third of the 10 m between two samples, not all the way: the joints stay short)
-            f = Mathf.Clamp01((f - 0.33f) * 3f); strip = Mathf.Lerp(s0, s1, f); walk = Mathf.Lerp(w0, w1, f); if (strip < WsMinM) strip = 0f; return true;
+            // (from one width to the next in the middle third of the 10 m between two samples, not all the way: the joints stay short. But a walk leaves the curb, and comes
+            // back to it, over the whole 10 m; one that turns away from it at a right angle, over 8 ft, does not)
+            bool eases = (s0 <= 0f) != (s1 <= 0f) && Mathf.Max(s0, s1) < 2.5f; if (!eases) f = Mathf.Clamp01((f - 0.33f) * 3f); strip = Mathf.Lerp(s0, s1, f); walk = Mathf.Lerp(w0, w1, f); if (strip < (eases ? WsEaseM : WsMinM)) strip = 0f; return true;
         }
 
         /// <summary>SurveyWalkW's answer with the strip: strip and walk where the old rule lays a walk at all (w &gt;= WalkMinM), else its own.</summary>
@@ -89,6 +90,14 @@ namespace PSXRacing.City
             if (w >= st + wk - 0.05f || w - wk >= WsMinM)
                 if (!WalkOnPavement(map, trims, p, outw, w, y, e.index) && !map.AnyFootprintNear(p + outw * (w - 0.4f), 0.3f)) return w;
             WsNoRoom++; return wk;
+        }
+
+        /// <summary>(tools) PSX_CITY_WALKSTRIP_TELL=street: what each of its sections was planned and what it got.</summary>
+        static readonly int WsTellEdge = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_CITY_WALKSTRIP_TELL"), out int wsTe) ? wsTe : -1;
+        static void WsTell(CityMap map, Trims trims, CityMap.Edge e, int side, float s, Vector2 p, Vector2 outw, float y, float w0, float w)
+        {
+            bool at = WsAt(map, e, side, s, out float st, out float wk);
+            Debug.Log($"[WsTell] e{e.index} side {(side > 0 ? "L" : "R")} s {s:0.0} ({p.x:0.0},{p.y:0.0}): planned {(at ? $"{st:0.00}+{wk:0.00}" : "nothing")}, clear {w0:0.00}, kept {w:0.00}; on pavement {WalkOnPavement(map, trims, p, outw, w0, y, e.index)}, building {map.AnyFootprintNear(p + outw * (w0 - 0.4f), 0.3f)}");
         }
 
         /// <summary>The strips of the edge's sections, from the widths kept: what is over the walk's own width is grass; the walk goes from one strip to
@@ -137,6 +146,49 @@ namespace PSXRacing.City
                 s[q] = w[q] >= st + wk ? st * w[q] / (st + wk) : Mathf.Max(0f, w[q] - wk);   // (a tight return's back gathers in a point, farther out: the strip in proportion)
             }
             return s;
+        }
+
+        static float[] WsCornerIn(float[] w, List<float> st, List<float> wk)
+        {
+            var s = new float[w.Length]; for (int q = 0; q < w.Length; q++) { if (w[q] < WalkMinM || wk[q] < WalkMinM * 0.8f) continue; s[q] = w[q] >= st[q] + wk[q] ? st[q] * w[q] / (st[q] + wk[q]) : Mathf.Max(0f, w[q] - wk[q]); }
+            return s;
+        }
+        /// <summary>A junction of several nodes has whole streets inside it (Mallard Creek Road between the two ends of its median at Medical Plaza: 236 ft), and its corner's walk ran along them
+        /// with the two outer streets' widths. Beside such a street the survey's own strip and walk hold; the walk comes back to the curb at 1 in 4 at most. False: nothing of the kind here.</summary>
+        static bool WsInside(CityMap map, Trims trims, int node, List<FanCorner> ring, CornerWalk c, Vector3 origin, float[] at, float st0, float wk0, float st1, float wk1, out float[] st, out float[] wk)
+        {
+            st = wk = null; if (!WalkStripOn) return false; var cl = trims.ClusterOfNode(node); if (cl == null) return false; List<int> inner = null;
+            foreach (int m in cl.nodes) foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; if (!trims.Internal(ei) || e.length < 20f || e.link || e.tunnel || e.a == e.b) continue; if (inner == null) inner = new List<int>(4); if (!inner.Contains(ei)) inner.Add(ei); }
+            if (inner == null) return false; int n = at.Length; st = new float[n]; wk = new float[n]; bool any = false; st[0] = st0; wk[0] = wk0; st[n - 1] = st1; wk[n - 1] = wk1;
+            for (int q = 1; q + 1 < n; q++)
+            {
+                float t = LineModel.Smooth(at[q] / at[n - 1]); st[q] = Mathf.Lerp(st0, st1, t); wk[q] = Mathf.Lerp(wk0, wk1, t); var p = new Vector2(ring[q].pos.x + origin.x, ring[q].pos.z + origin.z); var ow = GroupOut(ring, c, q); float best = 2.5f;
+                foreach (int ei in inner)
+                {
+                    var e = map.edges[ei]; float d2 = float.MaxValue, s = 0f, lat = 0f; Vector2 dir = default;
+                    for (int k = 0; k + 1 < e.pts.Length; k++) { Vector2 a = e.pts[k], ab = e.pts[k + 1] - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-6f) continue; float f = Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2); float dd = (p - a - ab * f).sqrMagnitude; if (dd >= d2) continue; d2 = dd; float l = Mathf.Sqrt(l2); s = e.s[k] + f * l; dir = ab / l; lat = dir.x * (p.y - a.y) - dir.y * (p.x - a.x); }
+                    if (s < 2f || s > e.length - 2f || e.ElevatedAt(s)) continue; int side = lat > 0f ? 1 : -1; if (Vector2.Dot(ow, new Vector2(-dir.y, dir.x) * side) < 0.8f) continue;
+                    LineModel.Extents(e, s, out float eM, out float eP); float off = Mathf.Abs(Mathf.Abs(lat) - (side > 0 ? eP : eM)); if (off >= best) continue;
+                    var r = SurveyWalkScope(() => WalkSide(map, e, side) && WsAt(map, e, side, s, out float x, out float y) ? new Vector2(x, y) : Vector2.zero); if (r.y < WalkMinM) continue; best = off; st[q] = r.x; wk[q] = r.y; any |= r.x > 0f;
+                }
+            }
+            if (!any) return false;
+            for (int pass = 0; pass < 2; pass++) for (int z = 1; z + 1 < n; z++) { int q = pass == 0 ? z : n - 1 - z, b = pass == 0 ? q - 1 : q + 1; st[q] = Mathf.Min(st[q], st[b] + WsTaper * Mathf.Max(0.05f, Mathf.Abs(at[q] - at[b]))); }
+            WsInsides++; return true;
+        }
+        public static int WsInsides;
+
+        /// <summary>How far from the pavement a corner's sidewalk may reach near a point: the widest strip and walk of the streets round it.</summary>
+        public static float CornerWalkReach(CityMap map, Vector2 p, float least)
+        {
+            float most = least; wsSegs.Clear(); map.EdgeSegsInRect(p - Vector2.one * 30f, p + Vector2.one * 30f, wsSegs);
+            foreach (int packed in wsSegs) { var e = map.edges[packed >> 12]; int si = packed & 0xFFF; if (e.tunnel || e.link) continue; for (int side = -1; side <= 1; side += 2) if (WalkBand(map, e, side, e.s[si], out _, out float b)) most = Mathf.Max(most, b + 0.4f); }
+            return most;
+        }
+        /// <summary>Is there a lawn of a strip (or of an island) at this place of a tile that is laid?</summary>
+        public static bool LawnAt(float x, float z)
+        {
+            if (!WalkStripOn) return false; lock (lawnTopsOf) return lawnTopsOf.TryGetValue(LotTileKey(Mathf.FloorToInt(x / TileSize), Mathf.FloorToInt(z / TileSize)), out var d) && d.ContainsKey(LotTileKey(Mathf.FloorToInt(x / LawnCellM), Mathf.FloorToInt(z / LawnCellM)));
         }
 
         // ------------------------------------------------------------------ what crosses the strip
@@ -203,7 +255,7 @@ namespace PSXRacing.City
                     if (PpZoneAt(WsBar(map.edges[cw.edge], 0.5f * (cw.sNear + cw.sFar), cw.k, 0f))) continue;   // (its bars are not laid: PpSignals)
                     var e = map.edges[cw.edge]; float m = 0.5f * (cw.sNear + cw.sFar); LineModel.Extents(e, Mathf.Clamp(m, 0f, e.length), out float eM, out float eP);
                     for (int side = -1; side <= 1; side += 2)
-                        for (int q = 0; q < 10; q++)
+                        for (int q = CurbRampOn ? -3 : 0; q < 10; q++)   // (a crosswalk's end may lie behind the curb: looked for from 6 m before it)
                         {
                             float from = (side > 0 ? eP : eM) - 1.5f + q * step; Vector2 a = WsBar(e, m, cw.k, side * from), d = WsBar(e, m, cw.k, side * (from + step)) - a; float l = d.magnitude; if (l < 0.05f) continue; int at = wsLandAll.Count;
                             wsLandAll.Add(new WsLandRec { a = a, d = d / l, len = l, half = 0.5f * Mathf.Abs(cw.sFar - cw.sNear) / Mathf.Sqrt(1f + cw.k * cw.k) }); long k = LotTileKey(Mathf.FloorToInt(a.x / 32f), Mathf.FloorToInt(a.y / 32f)); if (!wsLandIn.TryGetValue(k, out var l2)) wsLandIn[k] = l2 = new List<int>(16); l2.Add(at);
@@ -222,7 +274,7 @@ namespace PSXRacing.City
             if (crMidOn && Mathf.Abs(Vector2.Dot(p - crMidC, crMidT)) < CrHalfM + CrFlareM * 0.7f && Mathf.Abs(Vector2.Dot(p - crMidC, crMidN)) < WsLandM) return true;   // (a corner's own ramp, CityMeshes.CurbRamps.cs)
             foreach (var c in wsLand)
             {
-                var d = p - c.a; float along = Vector2.Dot(d, c.d); if (along < -0.05f || along > c.len + 0.05f || Mathf.Abs(d.x * c.d.y - d.y * c.d.x) > c.half + 0.15f) continue; if (outw == Vector2.zero || Vector2.Dot(outw, c.d) > 0.4f) return true;
+                var d = p - c.a; float along = Vector2.Dot(d, c.d); if (along < -0.05f || along > c.len + 0.05f || Mathf.Abs(d.x * c.d.y - d.y * c.d.x) > c.half + 0.15f) continue; if (outw == Vector2.zero || Vector2.Dot(outw, c.d) > (CurbRampOn ? CrGraze : 0.4f)) return true;
             }
             return false;
         }
@@ -245,11 +297,12 @@ namespace PSXRacing.City
                 if (end == 0) a = to; else b = to;
             }
         }
-        /// <summary>Round the corner itself (metres along its curb): all of it where both its streets have it paved (pave 3); else from the one that has (1: the first, 2: the last) up to the first crosswalk that lands there.</summary>
+        /// <summary>Round the corner itself (metres along its curb): from the street that has it paved (1: the first, 2: the last) up to the first crosswalk that lands there. Both have (3): from the first
+        /// crosswalk to the last, the lawn of a street with a strip runs up to them; all of it where only one lands, or none, unless one street has no strip: then up to that crosswalk.</summary>
         static void WsPavedSide(CityMap map, Trims trims, List<FanCorner> ring, in CornerWalk cw, Vector3 o, out float from, out float to)
         {
-            int nR = ring.Count; float all = 0f; for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR) all += Flat(ring[(j + 1) % nR].pos - ring[j].pos); from = float.NegativeInfinity; to = float.PositiveInfinity; if (all < 0.5f || cw.pave == 3) return;
-            var c = 0.5f * (ring[cw.g0].pos + ring[cw.g1].pos); if (!WsLandingsNear(map, trims, new Vector2(c.x + o.x, c.z + o.z), all + 4f)) { if (cw.pave == 1) to = 0.5f * all; else from = 0.5f * all; return; } float u = 0f, a0 = -1f, b0 = -1f, a1 = -1f, b1 = -1f; bool was = false;
+            int nR = ring.Count; float all = 0f; for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR) all += Flat(ring[(j + 1) % nR].pos - ring[j].pos); from = float.NegativeInfinity; to = float.PositiveInfinity; if (all < 0.5f || cw.bare == 3) return;
+            var c = 0.5f * (ring[cw.g0].pos + ring[cw.g1].pos); if (!WsLandingsNear(map, trims, new Vector2(c.x + o.x, c.z + o.z), all + 4f)) { if (cw.pave == 1) to = 0.5f * all; else if (cw.pave == 2) from = 0.5f * all; return; } float u = 0f, a0 = -1f, b0 = -1f, a1 = -1f, b1 = -1f; bool was = false;
             for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR)
             {
                 int jn = (j + 1) % nR; var a = ring[j].pos; var b = ring[jn].pos; float l = Flat(b - a); if (l < 1e-3f) continue; Vector2 oa = GroupOut(ring, cw, j), ob = GroupOut(ring, cw, jn); int k = Mathf.Max(1, Mathf.CeilToInt(l / 0.25f));
@@ -260,7 +313,10 @@ namespace PSXRacing.City
                 }
                 u += l;
             }
-            if (cw.pave == 1) to = a0 < 0f ? 0.5f * all : b0; else from = a0 < 0f ? 0.5f * all : a1;
+            if (cw.pave == 1) to = a0 < 0f ? 0.5f * all : b0; else if (cw.pave == 2) from = a0 < 0f ? 0.5f * all : a1;
+            else if (a0 >= 0f && (cw.bare != 0 || a1 > a0)) { if ((cw.bare & 1) == 0 && !Before(ring[cw.g0])) from = a0; if ((cw.bare & 2) == 0 && !Before(ring[cw.g1])) to = b1; }
+            // (its own street's crosswalk lands before the corner begins: that street's side is paved from there on)
+            bool Before(FanCorner k) { if (k.edge < 0) return false; var e = map.edges[k.edge]; WsPavedEnds(map, trims, e, k.side, out float a, out float b); float t = trims.TrimAt(e, k.node); return e.a == k.node ? a > t + 0.5f : b < e.length - t - 0.5f; }
         }
 
         // ------------------------------------------------------------------ the lawns' tops, for what grows and stands on them
@@ -282,9 +338,11 @@ namespace PSXRacing.City
             lock (lawnTopsOf)
             {
                 if (!lawnTopsOf.TryGetValue(LotTileKey(Mathf.FloorToInt(x / TileSize), Mathf.FloorToInt(z / TileSize)), out var d) || !d.TryGetValue(LotTileKey(Mathf.FloorToInt(x / LawnCellM), Mathf.FloorToInt(z / LawnCellM)), out float top) || top <= y || top > y + 1.2f) return y;
-                LawnPlants++; LawnPlantMostM = Mathf.Max(LawnPlantMostM, top - y); return top;
+                LawnPlants++; LawnPlantMostM = Mathf.Max(LawnPlantMostM, top - y); LawnTold?.Add(new Vector3(x, top, z)); return top;
             }
         }
+        /// <summary>(tools) every plant's and sign's place that was asked for and lifted, with the lawn's height there.</summary>
+        public static List<Vector3> LawnTold;
         public static void LawnPlantsSay(int tx, int tz) { if (LawnPlants > 0) Debug.Log($"[LawnIsle] tile {tx}_{tz}: {LawnPlants} plants and signs stand on a lifted lawn, up to {LawnPlantMostM / 0.0254f:0.0} in higher than before"); LawnPlants = 0; LawnPlantMostM = 0f; }
 
         // ------------------------------------------------------------------ for what stands beside the road
@@ -298,6 +356,27 @@ namespace PSXRacing.City
                 return WsAt(map, e, side, s, out float st, out float wk) ? new Vector2(st, st + wk) : new Vector2(0f, w);
             });
             a = r.x; b = r.y; return b > 0f;
+        }
+        /// <summary>The sidewalk beside a street from 6 m before s to 6 m past it (it is laid in chords, so it may lie a little nearer or farther than at s itself): the
+        /// strip where it is narrowest and widest, and the walk's back where it is farthest. False: no strip along here.</summary>
+        public static bool WalkBandNear(CityMap map, CityMap.Edge e, int side, float s, out float aMin, out float aMax, out float bMax)
+        {
+            aMin = float.MaxValue; aMax = bMax = 0f; if (!WalkStripOn || e.link || e.tunnel) return false;
+            for (int q = -2; q <= 2; q++) { float at = Mathf.Clamp(s + 3f * q, 0f, e.length); if (!WalkBand(map, e, side, at, out float a, out float b)) { aMin = 0f; continue; } aMin = Mathf.Min(aMin, a); aMax = Mathf.Max(aMax, a); bMax = Mathf.Max(bMax, b); }
+            return aMax > 0f;
+        }
+        static readonly HashSet<int> wsSegs = new HashSet<int>();
+        /// <summary>Does this point stand on a sidewalk that lies behind a strip (all: on any street's sidewalk), or closer than keep to it?</summary>
+        public static bool WsOnWalk(CityMap map, Vector2 p, float keep, bool all = false)
+        {
+            if (!WalkStripOn) return false; wsSegs.Clear(); map.EdgeSegsInRect(p - Vector2.one * 24f, p + Vector2.one * 24f, wsSegs);
+            foreach (int packed in wsSegs)
+            {
+                var e = map.edges[packed >> 12]; int si = packed & 0xFFF; if (e.tunnel || e.link) continue; Vector2 a = e.pts[si], ab = e.pts[si + 1] - a; float l2 = ab.sqrMagnitude, tq = l2 > 1e-8f ? Vector2.Dot(p - a, ab) / l2 : 0f; if (tq < 0f || tq > 1f) continue; float at = e.s[si] + Mathf.Sqrt(l2) * tq;
+                float lat = Cross2(ab, p - a) / Mathf.Max(1e-4f, Mathf.Sqrt(l2)); int side = lat > 0f ? 1 : -1; LineModel.Extents(e, at, out float eM, out float eP); float off = Mathf.Abs(lat) - (side > 0 ? eP : eM); if (off < (all ? 0f : 0.3f) || off > 9f) continue;
+                for (int q = -1; q <= 1; q++) if (WalkBand(map, e, side, Mathf.Clamp(at + 3f * q, 0f, e.length), out float wa, out float wb) && (wa > 0f || all) && off > wa - keep && off < wb + keep) return true;
+            }
+            return false;
         }
         /// <summary>RoadsideOccupancy: nothing stands on a sidewalk that lies behind its strip (its clear-zone bit).</summary>
         internal static void WsMark(RoadsideOccupancy o, CityMap map, CityMap.Edge e, float s0, float s1)

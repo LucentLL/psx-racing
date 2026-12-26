@@ -365,8 +365,11 @@ namespace PSXRacing.City
             return found;
         }
 
+        /// <summary>(12-26, PSX_CITY_WALKSTRIP) nothing grows on a sidewalk, nor on the lawn's last hand's breadth before one.</summary>
+        static bool OnWalk(CityMap map, Vector2 p) => CityMeshes.WalkStripOn && CityMeshes.WsOnWalk(map, p, 0.15f, true);
         static void StripCard(CityMap map, Vector3 origin, Vector2 pa, Vector2 pb, Vector2 facing, float hs)
         {
+            if (OnWalk(map, 0.5f * (pa + pb)) || OnWalk(map, pa) || OnWalk(map, pb)) return;
             var c = Cells[Strip];
             float ya = CityMeshes.OnLawn(pa.x, pa.y, CityMeshes.LatticeAt(map, pa.x, pa.y)) - SinkM, yb = CityMeshes.OnLawn(pb.x, pb.y, CityMeshes.LatticeAt(map, pb.x, pb.y)) - SinkM;
             float h = c.h * hs;
@@ -386,6 +389,7 @@ namespace PSXRacing.City
 
         static void Crossed(CityMap map, Vector3 origin, Vector2 p, int cell, float scale, float yawDeg)
         {
+            if (OnWalk(map, p)) return;
             var c = Cells[cell];
             float y = CityMeshes.OnLawn(p.x, p.y, CityMeshes.LatticeAt(map, p.x, p.y)) - SinkM;
             var foot = new Vector3(p.x, y, p.y) - origin;

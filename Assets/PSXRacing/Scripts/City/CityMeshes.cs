@@ -2510,6 +2510,7 @@ namespace PSXRacing.City
             CityHouses.Bind(map, trims, buildings);   // leftover item 6: the houses' lots and driveways
             if (KerbReturnOn) KrLotMouths(map);   // (MEDIANS-1222) CityMeshes.KerbReturns.cs
             CurbOpenInstall(map);   // (LANES 145) CityMeshes.CurbOpen.cs
+            jointC.Clear(); JointEven = JointApart = 0;   // (GROUND 145) CityMeshes.Walks.cs
             pavedCache.Clear();
             fanStructure.Clear();
             fanPolys.Clear(); outlines.Clear(); ClearSectionCaches(); pavementVersion = -1;
@@ -2612,7 +2613,7 @@ namespace PSXRacing.City
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             if (Outline145On) OlJoinLots(tm, min, max);   // (OUTLINE 145) a mouth that ends at a lot's asphalt runs on into it (CityMeshes.Outline145.cs)
             MendTile(tm, tx, tz);   // (ROADSALL, PSX_CITY_MEND) what the seat census still finds open is closed here (CityMeshes.Mend.cs)
-            if (LotStepOn) LotSteps(map, tm, min);   // (GROUND 145) a step in a driveway's asphalt becomes a slope (CityMeshes.LotStep.cs)
+            if (LotStepOn) { IwMark(); LotSteps(map, tm, min); IslePathsLawn(tm, min, min + Vector2.one * TileSize); }   // (GROUND 145) a step in a driveway's asphalt becomes a slope (CityMeshes.LotStep.cs)
             if (SealOn) { yield return 0; SealGround(); yield return 0; }   // (GROUND-143) no hairline between a cut sheet and an uncut one (CityMeshes.GroundSeal.cs)
             CurbOpenAsphalt(tm);   // (LANES 145) no concrete apron where the photo shows asphalt up to the walk (CityMeshes.CurbOpen.cs)
             CrSay(map, trims, tx, tz); if (SeamLapOn) { yield return 0; SeamLap(tm.origin); yield return 0; }   // (GROUND 145) no crack under 2 in between two sheets (CityMeshes.GroundSeal.cs)
@@ -5480,7 +5481,11 @@ namespace PSXRacing.City
                            float height, byte kind, float speed, float heldOut = 0f, float strip = 0f)
         {
             // (12-26) in the planting strip where the sidewalk lies behind one, as they stand along the real streets; else behind the walk (CityMeshes.WalkStrip.cs)
-            if (WalkStripOn && strip <= 0f && heldOut <= 0f && WalkBand(map, e, side, s, out float wsIn, out _) && wsIn >= 1.1f && TryLamp(map, trims, tm, e, s, side, height, kind, speed, 0f, Mathf.Clamp(0.5f * wsIn, 0.75f, wsIn - 0.35f)) == 0) return 0;
+            if (WalkStripOn && strip <= 0f && heldOut <= 0f && WalkBandNear(map, e, side, s, out float wsIn, out _, out float wsBack))
+            {
+                if (wsIn >= 1.1f && TryLamp(map, trims, tm, e, s, side, height, kind, speed, 0f, Mathf.Clamp(0.5f * wsIn, 0.75f, wsIn - 0.35f)) == 0) return 0;
+                if (TryLamp(map, trims, tm, e, s, side, height, kind, speed, 0f, wsBack + 0.4f) == 0) return 0;
+            }
             if (heldOut <= 0f && !LampSideClear(side, s - LampRunMarginM, s + LampRunMarginM)) return LampRejectSide;
             // (street dress) never where a street tree stands (its grate is 1.5 m long)
             if (StreetDressOn && StreetTreeGap(map, trims, e, s) < 2f) return LampRejectSide;
@@ -6029,10 +6034,20 @@ namespace PSXRacing.City
                     if (ArmElevatedAtTrim(map, trims, e, m)) { on = true; break; }
                 }
                 var np = map.nodes[m];
-                if (!on) on = map.nodeY[m] - CityElevation.GroundY(map, np.x, np.y) > 1f;
+                if (!on) on = map.nodeY[m] - CityElevation.GroundY(map, np.x, np.y) > 1f && !(FanGroundOn && FanGroundRound(map, m));
             }
             fanStructure[node] = on;
             return on;
+        }
+
+        /// <summary>PSX_CITY_FANGROUND=1 (GROUND, 12-26): a junction without a bridge among its streets stands on the ground when the land round it lies at its height. North
+        /// Davidson at East 12th counted as a bridge for a hollow in the height data under its middle: a slab's underside below it, and no walk round any of its corners.</summary>
+        public static readonly bool FanGroundOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FANGROUND") == "1";
+        public static readonly HashSet<int> FanGrounded = new HashSet<int>();
+        static bool FanGroundRound(CityMap map, int node)
+        {
+            var c = map.nodes[node]; int low = 0; for (int k = 0; k < 12; k++) { float w = k * Mathf.PI / 6f; if (map.nodeY[node] - CityElevation.GroundY(map, c.x + 18f * Mathf.Cos(w), c.y + 18f * Mathf.Sin(w)) > 1.2f) low++; }
+            if (low > 4) return false; lock (FanGrounded) if (FanGrounded.Add(node)) Debug.Log($"[FanGround] n{node} at ({c.x:0.0},{c.y:0.0}): on the ground, not a bridge ({low} of 12 places round it lie lower)"); return true;
         }
 
         static bool ArmElevatedAtTrim(CityMap map, Trims trims, CityMap.Edge e, int node)

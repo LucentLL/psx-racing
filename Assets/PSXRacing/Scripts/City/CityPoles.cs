@@ -85,9 +85,12 @@ namespace PSXRacing.City
         // ---- the line
         public const float PitchM = 45f, JitterM = 5f;
         /// <summary>How far past the clear zone a foot is tried, in order.</summary>
-        static readonly float[] BackM = { 1.0f, 1.8f, 2.6f, 3.4f };
+        static readonly float[] BackM = { 1.0f, 1.8f, 2.6f, 3.4f }, BackOffM = { 1.0f, 1.8f, 2.6f, 3.4f, 4.4f, 5.4f, 6.6f };
         /// <summary>Along the road from its station, in order.</summary>
         static readonly float[] Nudges = { 0f, 3f, -3f, 6f, -6f };
+        /// <summary>How far a corner's walk reaches from its curb.</summary>
+        const float CornerWalkM = 3.2f;
+        static bool NearCornerWalk(CityMap map, Vector2 f) { float d = CityMeshes.JunctionPavementDistance(map, trimsNow, f, 8f); return d < CornerWalkM || (d < 8f && d < CityMeshes.CornerWalkReach(map, f, CornerWalkM)); }
         public const float MaxSpanM = 70f, MinSpanM = 8f;
         /// <summary>The lowest wire over any road's pavement (plan: 5.5 m).</summary>
         public const float WireClearM = 5.5f;
@@ -520,8 +523,11 @@ namespace PSXRacing.City
             // back, so the pole that stood by the old taper stands at the new road edge
             float heldOut = LineModel.BranchDropHeldShift(e);
             if (CityMeshes.WalkStripOn && StripStand(chain, k, ei, s, side, clear, true, out var inStrip)) return inStrip;   // (12-26) in the planting strip, where they stand (CityPoles.Strip.cs)
+            for (int off = CityMeshes.WalkStripOn ? 1 : 0; off >= 0; off--)   // (12-26) first off every sidewalk and every corner's; then right behind the walk; where there is no such place, as before
+            {
+            if (off == 0 && CityMeshes.WalkStripOn && StripStand(chain, k, ei, s, side, clear, false, out var behind)) return behind;
             for (int pass = 0; pass < (heldOut > 0f ? 2 : 1); pass++)
-            foreach (float back0 in BackM)
+            foreach (float back0 in off == 1 ? BackOffM : BackM)
             {
                 float back = back0 + (pass == 1 ? heldOut : 0f);
                 foreach (float dS in Nudges)
@@ -539,6 +545,7 @@ namespace PSXRacing.City
                     explain?.AppendLine($"    e{ei} s {s2:0.0} side {side} edgeOff {edgeOff:0.00} back {back:0.0} foot ({f.x:0.00},{f.y:0.00}): bits {bits}{(bits == 0 && !CitySigns.RoadsClear(map, trimsNow, f) ? " road" : "")}");
                     if (bits != 0) { if (none.why < 0) none.why = bits; continue; }
                     if (!CitySigns.RoadsClear(map, trimsNow, f)) { if (none.why < 0) none.why = WhyRoad; continue; }
+                    if (off == 1 && (CityMeshes.WsOnWalk(map, f, 0.25f, true) || NearCornerWalk(map, f))) continue;
                     float roadY = e.YAt(s2);
                     // (city-tree-bake: the order-free ground - this decision is cached, made by whichever tile asks first)
                     float ground = Mathf.Min(CityMeshes.SharedGroundAt(map, trimsNow, buildingsNow, f.x, f.y), CityElevation.GroundY(map, f.x, f.y));
@@ -565,7 +572,7 @@ namespace PSXRacing.City
                     };
                 }
             }
-            if (CityMeshes.WalkStripOn && StripStand(chain, k, ei, s, side, clear, false, out var behind)) return behind;   // ... or right behind the walk
+            }
             return none;
         }
 

@@ -12,7 +12,7 @@ namespace PSXRacing.City
     {
         static readonly float[] StripNudges = { 0f, 2f, -2f, 4f, -4f, 6f, -6f, 9f, -9f, 12f, -12f };
         /// <summary>A foot's least distance from the pavement's edge (an arterial's curb: 2 ft and half a pole) and from the walk.</summary>
-        const float StripFromRoadM = 0.75f, StripFromWalkM = 0.35f;
+        const float StripFromRoadM = 0.75f, StripFromWalkM = 0.35f, StripFromCornerM = 3f;
         public static int StripStood, StripBehind;
 
         static bool StripStand(int chain, int k, int ei, float s, int side, float clear, bool inStrip, out Decision d)
@@ -21,14 +21,15 @@ namespace PSXRacing.City
             foreach (float dS in StripNudges)
             {
                 float s2 = s + dS; if (s2 < 0.5f || s2 > e.length - 0.5f || e.ElevatedAt(s2)) continue;
-                if (!CityMeshes.WalkBand(map, e, -side, s2, out float a, out float b) || a <= 0f) continue;   // (the walk builder's left is +1, here the right is)
+                if (!CityMeshes.WalkBandNear(map, e, -side, s2, out float a, out _, out float b)) continue;   // (the walk builder's left is +1, here the right is)
+                if (s2 < trimsNow.atA[e.index] + StripFromCornerM || s2 > e.length - trimsNow.atB[e.index] - StripFromCornerM) continue;   // (at a corner the walk turns across the strip)
                 if (inStrip && a < StripFromRoadM + StripFromWalkM) continue;
                 float off = inStrip ? Mathf.Clamp(0.5f * a, StripFromRoadM, a - StripFromWalkM) : Mathf.Max(b + StripFromWalkM + 0.15f, clear + 0.5f);
-                var p = e.PointAt(s2); var t = e.TangentAt(s2); var outward = new Vector2(t.y, -t.x) * side; var f = p + outward * (e.PaveEdgeM(s2, side) + off);
+                var p = e.PointAt(s2); var t = e.TangentAt(s2); var outward = new Vector2(t.y, -t.x) * side; LineModel.Extents(e, s2, out float eM, out float eP); var f = p + outward * (Mathf.Max(e.PaveEdgeM(s2, side), side > 0 ? eM : eP) + off);
                 if (Uptown(map, f) || InMyersPark(f)) continue;
                 // the mask's pavement and clear zone are cells of 2 m, half a cell wide of the mark: in the strip the roads themselves are asked
                 byte bits = (byte)(RoadsideOccupancy.StaticAt(map, trimsNow, buildingsNow, f) & ~(RoadsideOccupancy.Pavement | RoadsideOccupancy.Clear)); if (bits != 0) continue;
-                if (!StripRoadsClear(map, f, inStrip ? StripFromRoadM - 0.1f : Mathf.Min(clear, off - 0.05f)) || CityMeshes.WsCrossed(map, trimsNow, f, 0.9f)) continue;
+                if (!StripRoadsClear(map, f, inStrip ? StripFromRoadM - 0.1f : Mathf.Min(clear, off - 0.05f)) || CityMeshes.WsCrossed(map, trimsNow, f, 0.9f) || CityMeshes.FootOnRoad(map, trimsNow, f, 0.3f)) continue;
                 float roadY = e.YAt(s2), ground = Mathf.Min(CityMeshes.SharedGroundAt(map, trimsNow, buildingsNow, f.x, f.y), CityElevation.GroundY(map, f.x, f.y)); if (Mathf.Abs(ground - roadY) > MaxBankM) continue;
                 float h = Mathf.Lerp(MinHeightM, MaxHeightM, Hash01(chain, k, 7)), footY = ground - SinkM, top = footY + h, lensY = Mathf.Clamp(roadY + LensOverRoadM, footY + LensOverFootM, top - LensUnderTopM);
                 var lens = f - outward * Mathf.Clamp(off - ArmBackM, ArmMinM, ArmMaxM);

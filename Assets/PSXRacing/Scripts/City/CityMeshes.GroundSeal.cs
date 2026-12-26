@@ -145,7 +145,7 @@ namespace PSXRacing.City
         // ------------------------------------------------------------------
         public static readonly bool SeamLapOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SEAMLAP") == "1";
         public static int SeamLaps; public static float SeamLapM;
-        const float SlBin = 2f, SlDeepM = 0.04f, SlBankM = 0.20f; const int SlGrid = 144, SlPad = 8;
+        const float SlBin = 2f, SlDeepM = 0.04f, SlBankM = 0.20f, SlPanM = 0.20f; const int SlGrid = 144, SlPad = 8;
 
         static void SeamLap(Vector3 org)
         {
@@ -160,14 +160,14 @@ namespace PSXRacing.City
             }
             void Faces(Bucket bk) { if (bk == null) return; for (int k = 0; k + 2 < bk.t.Count; k += 3) Face(bk.v[bk.t[k]], bk.v[bk.t[k + 1]], bk.v[bk.t[k + 2]]); }
             for (int s = 0; s < buckets.Length; s++) if (MouthGroundSlot(s) || RoadSlot(s, out _, out _)) Faces(buckets[s]);
-            Faces(kerbBucket); Faces(structBucket);
-            float Top(float x, float z)
+            int curbs0 = F.Count; Faces(kerbBucket); int curbs = F.Count; Faces(structBucket);
+            float Top(float x, float z, float yRef)
             {
                 float top = float.MinValue; var l = bin[Bin(z) * SlGrid + Bin(x)]; if (l == null) return top;
                 foreach (int id in l)
                 {
                     var (a, b, c) = F[id]; float d = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x), w1 = ((x - a.x) * (c.z - a.z) - (z - a.z) * (c.x - a.x)) / d, w2 = ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / d;
-                    if (w1 < -1e-4f || w2 < -1e-4f || w1 + w2 > 1.0002f) continue; top = Mathf.Max(top, a.y + w1 * (b.y - a.y) + w2 * (c.y - a.y));
+                    if (w1 < -1e-4f || w2 < -1e-4f || w1 + w2 > 1.0002f) continue; float h = a.y + w1 * (b.y - a.y) + w2 * (c.y - a.y); if (h <= top || (id >= curbs0 && id < curbs && Mathf.Abs(h - yRef) < SlPanM)) continue; top = h;   // (gutters and dressed curbs are only drawn: they lie over a crack and do not fill it)
                 }
                 return top;
             }
@@ -200,10 +200,10 @@ namespace PSXRacing.City
                 int m = Mathf.Max(1, Mathf.CeilToInt(L / 0.12f)); float f0 = 2f, f1 = -1f, wide = 0f, low = 0f;
                 for (int i = 0; i < m; i++)
                 {
-                    float f = (i + 0.5f) / m, x = A.x + dx * f, z = A.z + dz * f, y = A.y + (C.y - A.y) * f; if (Top(x + nx * 0.004f, z + nz * 0.004f) > y - SlDeepM) continue;
+                    float f = (i + 0.5f) / m, x = A.x + dx * f, z = A.z + dz * f, y = A.y + (C.y - A.y) * f; if (Top(x + nx * 0.004f, z + nz * 0.004f, y) > y - SlDeepM) continue;
                     for (int w = 1; w <= 6; w++)
                     {
-                        float o = 0.004f + 0.008f * w, h = Top(x + nx * o, z + nz * o); if (h < y - SlDeepM) continue; if (h > y + SlBankM) break;
+                        float o = 0.004f + 0.008f * w, h = Top(x + nx * o, z + nz * o, y); if (h < y - SlDeepM) continue; if (h > y + SlBankM) break;
                         f0 = Mathf.Min(f0, (float)i / m); f1 = Mathf.Max(f1, (i + 1f) / m); wide = Mathf.Max(wide, o); low = Mathf.Max(low, y - h); break;
                     }
                 }
@@ -218,7 +218,7 @@ namespace PSXRacing.City
                 Face(bk.v[r0], bk.v[r0 + 1], bk.v[r0 + 2]); Face(bk.v[r0], bk.v[r0 + 2], bk.v[r0 + 3]);   // (the other bank's side finds it closed)
                 SeamLaps++; SeamLapM += (f1 - f0) * L; lapsHere++; lapM += (f1 - f0) * L; if (lapsHere <= 12) Debug.Log($"[SeamLap] ({A.x + dx * 0.5f * (f0 + f1) + org.x:0.00},{A.z + dz * 0.5f * (f0 + f1) + org.z:0.00}): {(f1 - f0) * L / 0.3048f:0.0} ft");
             }
-            if (lapsHere > 0) Debug.Log($"[SeamLap] tile {Mathf.FloorToInt((org.x + 1f) / TileSize)}_{Mathf.FloorToInt((org.z + 1f) / TileSize)}: {lapsHere} laps, {lapM / 0.3048f:0} ft");
+            if (lapsHere > 0) Debug.Log($"[SeamLap] tile {Mathf.FloorToInt((org.x + 1f) / TileSize)}_{Mathf.FloorToInt((org.z + 1f) / TileSize)}: {lapsHere} laps, {lapM / 0.3048f:0} ft; walk joints evened {JointEven}, apart {JointApart}");
             sealId.Clear(); sealP.Clear(); sealNext.Clear(); sealEdge.Clear(); sealBk.Clear();
         }
     }

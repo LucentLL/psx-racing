@@ -748,7 +748,7 @@ namespace PSXRacing.City
                         if (!WalkEndKeeps(map, trims, e, node, side, pw)) continue;
                     }
                     float w = WalkClear(map, trims, pw, outw, ed.y + CurbH, SurveyWalkW(map, e, side, S.s, Cs3WalkW(map, e)));   // (curbs 3) a roll curb alone is CurbOnlyW; (truth-1220) the survey's width here
-                    if (WalkStripOn) w = WsFit(map, trims, e, side, S.s, pw, outw, ed.y, w);
+                    if (WalkStripOn) { float w0 = w; w = WsFit(map, trims, e, side, S.s, pw, outw, ed.y, w); if (WsTellEdge == e.index) WsTell(map, trims, e, side, S.s, pw, outw, ed.y, w0, w); }
                     if (w < SurveyWalkMin(map, e, side, S.s, Cs3WalkMin(map, e)) || WalkOnPavement(map, trims, pw, outw, w, ed.y, e.index)) continue;
                     arr[k] = w;
                 }
@@ -929,6 +929,8 @@ namespace PSXRacing.City
             public float[] sj;
             /// <summary>... and which of its two streets has this corner paved from the curb back (1 the first, 2 the last).</summary>
             public int pave;
+            /// <summary>... and which of them has no strip at all (its walk lies at the curb).</summary>
+            public int bare;
         }
 
         /// <summary>The arm's outward unit at its fan corner k: the ribbon's
@@ -1407,6 +1409,17 @@ namespace PSXRacing.City
             return any;
         }
         const float CurbWingTol = 0.02f;
+
+        // (GROUND 145, with PSX_CITY_SEAMLAP) two lengths of walk that meet beside a driveway each find its cut along their own line, and where the curb bends the two
+        // lines part by an inch: the curb's height then differed by a sixteenth across the whole walk, and the ground under it showed through as a row of dots
+        // (South Boulevard north of Magnolia). The first length's height at the joint holds for the second.
+        static readonly Dictionary<(int, int, float), float> jointC = new Dictionary<(int, int, float), float>(1024);
+        public static int JointEven, JointApart;
+        static void JointShare(int edge, int side, float s, float w, int j)
+        {
+            if (w <= 0f) return; if (!jointC.TryGetValue((edge, side, s), out float c)) { jointC[(edge, side, s)] = cutC[j]; return; }
+            float d = Mathf.Abs(c - cutC[j]); if (d > 0.12f) { JointApart++; return; } if (d > 1e-5f) { JointEven++; cutC[j] = c; }
+        }
         static readonly List<int> wingKeep = new List<int>(64);
         /// <summary>Walk spans laid with a cut and its wings (tile builds, repeats counted).</summary>
         public static int CurbWingSpans;
@@ -1683,6 +1696,7 @@ namespace PSXRacing.City
             }
             cs3NoCutNow = false;
             if (!anyCut) { cutT.Clear(); cutC.Clear(); cutA.Clear(); cutT.Add(0f); cutC.Add(1f); cutA.Add(1f); cutT.Add(1f); cutC.Add(1f); cutA.Add(1f); }
+            if (SeamLapOn) { JointShare(e.index, side, sA, wA, 0); JointShare(e.index, side, sB, wB, cutC.Count - 1); }
             if (strip)
             {
                 WsPavedEnds(map, trims, e, side, out float pvA, out float pvB); float per = Mathf.Abs(sB - sA) > 1e-3f ? len / (sB - sA) : 0f; bool turned = per < 0f; if (turned) (pvA, pvB) = (pvB, pvA);

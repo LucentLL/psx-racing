@@ -245,8 +245,10 @@ namespace PSXRacing.City
 
         /// <summary>The mailboxes of a tile: one at the street end of a home's driveway, a step to the side of it, 0.5 m behind the
         /// edge, its door to the street (the old streets have theirs at the door: one in four there).</summary>
+        static readonly bool MailTell = System.Environment.GetEnvironmentVariable("PSX_GM_MAIL") == "1";   // (tools)
         static void Sb4Mailboxes(CityMap map, TileMeshes tm, Vector2 min, Vector2 max)
         {
+            if (MailTell) Debug.Log($"[MailTell] at ({min.x:0},{min.y:0}): kit {Sb4Has(CityPropKit.Mailbox)}, map {hwMap != null}, drives {tileDrives.Count}");
             sb4WinAt = new Vector2(float.NaN, 0f);   // (the tile's houses are done: the next build of any tile starts clean)
             if (!Sb4Has(CityPropKit.Mailbox) || hwMap == null) return;
             foreach (var d in tileDrives)
@@ -256,6 +258,7 @@ namespace PSXRacing.City
                 if (e.cls > 2) continue;                     // no box on an arterial's kerb
                 uint h = Sb4Hash(d.foot, 347u);
                 int era = HouseEraOf(d.target);
+                if (MailTell) Debug.Log($"[MailTell] drive ({d.foot.x:0.0},{d.foot.y:0.0}) e{d.edge} era {era} walk {WalkWidthForTools(map, e, 1):0.0}/{WalkWidthForTools(map, e, -1):0.0}");
                 if (era == EraPrewar && (h & 3u) != 0u) continue;
                 Vector2 to = (d.target - d.foot).normalized, nr = d.nrm.normalized;
                 if (Vector2.Dot(nr, to) < 0f) nr = -nr;       // away from the street
@@ -265,7 +268,7 @@ namespace PSXRacing.City
                 float back = 0.5f;
                 Vector2 t1 = e.PointAt(d.s + 1f) - e.PointAt(d.s - 1f);
                 float wk = WalkWidthForTools(map, e, t1.x * nr.y - t1.y * nr.x > 0f ? 1 : -1);
-                if (wk > 0.3f) { if (era != EraModern) continue; back = wk + 0.3f; }
+                if (wk > 0.3f) { if (era != EraModern) continue; back = wk + 0.3f; if (WalkBandNear(map, e, t1.x * nr.y - t1.y * nr.x > 0f ? 1 : -1, d.s, out float inS, out _, out float inB)) back = inS >= 0.9f ? Mathf.Min(0.5f, inS - 0.35f) : inB + 0.3f; }   // (12-26: at the curb, in the planting strip, where there is one)
                 for (int t = 0; t < 2; t++)
                 {
                     Vector2 p = d.foot + d.along.normalized * ((t == 0 ? s0 : -s0) * (CityHouses.DriveW * 0.5f + CityHouses.FlareM + 0.55f)) + nr * back;
