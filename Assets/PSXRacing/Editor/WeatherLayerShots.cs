@@ -534,15 +534,18 @@ namespace PSXRacing.EditorTools
             bool was = WinterLook.On; WinterLook.On = false; WeatherLayers.Separate = true;
             RaceHandoff.Picks = WeatherLayerShots.States[si].picks; RaceHandoff.ShowerSeed = 1224; RaceHandoffApplier.RefreshWorld();
             for (int k = 0; k < 130; k++) yield return null;
-            foreach (bool on in new[] { false, true, false })
+            // (OFF twice with nothing touched between: what moves by itself, water, wind and grain, is the measure for the third OFF)
+            int turn = -1; string[] names = { "_OLD", "_OLD_CONTROL", "_NEW", "_OLD_AGAIN" };
+            foreach (bool on in new[] { false, false, true, false })
             {
+                turn++;
                 float t0 = Time.realtimeSinceStartup;
                 WinterLook.On = on;
                 float flip = (Time.realtimeSinceStartup - t0) * 1000f;
                 yield return null; yield return null;
                 PSXTexDecode.StampAll();
                 for (int k = 0; k < 30; k++) yield return null;
-                var w = Seasons.Now; string tag = place + "_" + id + (on ? "_NEW" : "_OLD");
+                var w = Seasons.Now; string tag = place + "_" + id + names[turn];
                 var watch = System.Diagnostics.Stopwatch.StartNew(); int n = 0;
                 while (n < 60) { n++; yield return null; }
                 Say($"  {tag}: {WeatherLayerShots.States[si].words}; drawn {Seasons.FiveLine(w, Seasons.Current)}; dress {Seasons.DressNames[SeasonDress.AppliedDress]}, ground {Seasons.DressNames[SeasonDress.AppliedGround]}{(SeasonDress.AppliedPatchy ? " + PATCHES" : "")}; " +
@@ -550,7 +553,7 @@ namespace PSXRacing.EditorTools
                 foreach (var v in WeatherLayerShots.Env("PSX_WLSHOTS_VIEWS", "chase,driver").Split(','))
                 {
                     // (a third time OFF: the picture has to come back as it was)
-                    string file = tag + (on || !File.Exists(Path.Combine(shots, "wl_" + tag + "_" + v.Trim() + ".png")) ? "" : "_AGAIN") + "_" + v.Trim();
+                    string file = tag + "_" + v.Trim();
                     bool chase = v.Trim() == "chase";
                     Vector3 f = car.transform.forward; f.y = 0f; f.Normalize(); if (v.Trim() == "back") f = -f; Vector3 r = Vector3.Cross(Vector3.up, f);
                     Vector3 eye = car.transform.position + Vector3.up * 1.0f - r * 0.37f + f * 0.2f, look = f * 20f + r * 3f - Vector3.up * 1.0f;
