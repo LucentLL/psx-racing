@@ -53,7 +53,7 @@ namespace PSXRacing.LifeSim
             OverForget();
             var on = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             overFocus = on != null && on.name.StartsWith("Btn_", System.StringComparison.Ordinal) ? on.name.Substring(4) : null;
-            if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; over.OnDesk = at => OverDeskSeen && OverDesk.PhoneAt(at); }
+            if (over == null) { using var _ = OverMade.Auto(); over = PhoneOver.Make(transform); over.Tapped = OverTap; over.OnDesk = at => OverDeskSeen && OverDesk.PhoneAt(at); }
             if (ground != null) GroundOpen();
             over.Show();
             OverEnter(call.step);
@@ -147,7 +147,7 @@ namespace PSXRacing.LifeSim
             }
             else
             {
-                talk = PhoneTalk.Open(S, c);
+                using (OverOpens.Auto()) talk = PhoneTalk.Open(S, c);
                 if (talk != null) phonePlace = talk.place.id;   // (on Tony's line, but the towing company is hungry: it is their call, not his)
             }
             if (c.matter == PhoneLine.AboutCar && towStep == 0 && S.FindCar(c.id) != null) { towCarId = c.id; towStep = 1; }
@@ -216,6 +216,7 @@ namespace PSXRacing.LifeSim
             if (c.step != overStep) { OverEnter(c.step); return true; }   // (picked up on the desk, or no waiting)
             // (a frame that takes long, the phone drawn for the first time, a street loading, is not ringing time: the four rings are there to be heard)
             if (overStep == PhoneStep.Bell && Time.unscaledDeltaTime > 0.25f) overAt += Time.unscaledDeltaTime - 0.25f;
+            if (overStep != PhoneStep.Talk) OverWarm();
             float t = Time.unscaledTime - overAt;
             var pad = Gamepad.current;
             var kb = Keyboard.current;
@@ -268,6 +269,66 @@ namespace PSXRacing.LifeSim
                 for (int d = 0; d <= 9; d++)
                     if (DigitPressed(kb, d)) { OverDigit(d); return true; }
             return true;
+        }
+
+        static int overWarm;
+        /// <summary>For the measuring run: what each piece took, in ms.</summary>
+        internal static string OverWarmed = "";
+        RectTransform overTrial;
+
+        /// <summary>
+        /// The first talk of a session stood still for 60 to 70 ms while its words, its answers, its letters and its icons were made
+        /// (measured 12-26). They are made while it rings or is dialed, one piece every third frame; the last piece is a page nobody sees.
+        /// </summary>
+        void OverWarm()
+        {
+            const int Pieces = 8, Apart = 3;
+            if (overWarm > Pieces * Apart) return;
+            int at = overWarm++;
+            if (at % Apart != 0) return;
+            float t0 = Time.realtimeSinceStartup;
+            switch (at / Apart)
+            {
+                case 0: PhoneTexts.Ready(); break;
+                case 1: PhoneTalk.Ready(); break;
+                case 2: foreach (string s in new[] { "phone", "calendar", "cash", "warning", "star" }) MenuIcons.Get(s); break;
+                case 3: OverTrial(26, true); break;
+                case 4: OverTrial(20, false); break;
+                case 5: OverTrial(22, true); break;
+                case 6: OverTrial(0, false); break;
+                default: if (overTrial != null) Destroy(overTrial.gameObject); overTrial = null; break;
+            }
+            OverWarmed += " " + (at / Apart) + ":" + ((Time.realtimeSinceStartup - t0) * 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Letters of one size, or (0) a whole page of a talk, where nobody sees or presses them.</summary>
+        void OverTrial(int letters, bool bold)
+        {
+            if (overTrial == null)
+            {
+                overTrial = new GameObject("Trial", typeof(RectTransform)).GetComponent<RectTransform>();
+                overTrial.SetParent(over.Canvas.transform, false);
+                overTrial.anchorMin = Vector2.zero; overTrial.anchorMax = Vector2.one;
+                overTrial.offsetMin = overTrial.offsetMax = Vector2.zero;
+                var g = overTrial.gameObject.AddComponent<CanvasGroup>();
+                g.alpha = 0f; g.interactable = g.blocksRaycasts = false;
+            }
+            const string All = "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:;'\"!?-$%()[]";
+            var bodyWas = body; var zeroWas = phoneZero; var actsWas = phoneActs.ToArray(); bool drawingWas = overDrawing;
+            float insetWas = sideInset;
+            body = overTrial; sideInset = 0f; overDrawing = true;
+            try
+            {
+                if (letters > 0) { EvLine(All, letters, 0f, 0f, 2000f, 40f, Color.white, TextAnchor.MiddleLeft, bold); return; }
+                var rows = new List<TalkRow>();
+                for (int i = 0; i < 3; i++) rows.Add(new TalkRow { tag = i == 1 ? PhoneTalk.Street : null, text = "All right, bring it in then.", under = i == 0 ? "$0" : null, name = "trial_" + i, act = null });
+                OverTalk(PhoneLine.Now != null ? PhoneLine.Now.Place : null, "Yes, this is the shop. What can we do for you today?", "They write it down.", rows, null, null, false);
+            }
+            finally
+            {
+                body = bodyWas; sideInset = insetWas; overDrawing = drawingWas; phoneZero = zeroWas;
+                phoneActs.Clear(); phoneActs.AddRange(actsWas);
+            }
         }
 
         /// <summary>The key for the phone itself: P, or the pad's VIEW / SELECT.</summary>
@@ -343,7 +404,7 @@ namespace PSXRacing.LifeSim
 
         // =================== what it shows ===================
 
-        static readonly Unity.Profiling.ProfilerMarker OverDrawn = new Unity.Profiling.ProfilerMarker("Phone.Page");
+        static readonly Unity.Profiling.ProfilerMarker OverDrawn = new Unity.Profiling.ProfilerMarker("Phone.Page"), OverMade = new Unity.Profiling.ProfilerMarker("Phone.Make"), OverOpens = new Unity.Profiling.ProfilerMarker("Phone.Open");
         void OverDraw()
         {
             if (!OverUp || PhoneLine.Now == null) return;

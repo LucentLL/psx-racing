@@ -266,7 +266,7 @@ namespace PSXRacing
             var names = new List<string>();
             var all = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
             Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(all);
-            foreach (string want in new[] { "Phone.Page", "Home.Page", "Desk.Paper", "Life.Save", "Life.Json", "Life.Disk", "Canvas.SendWillRenderCanvases", "UGUI.Rendering.UpdateBatches", "Canvas.BuildBatch", "GC.Collect", "Font.CacheFontForText", "TextGenerator.Generate", "Camera.Render", "Inl_UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera", "GC Allocated In Frame" })
+            foreach (string want in new[] { "Phone.Page", "Home.Page", "Desk.Paper", "Page.Kill", "Page.Head", "Page.Body", "Page.Cut", "Page.Nav", "Phone.Make", "Phone.Open", "Life.Save", "Life.Json", "Life.Disk", "Canvas.SendWillRenderCanvases", "UGUI.Rendering.UpdateBatches", "Canvas.BuildBatch", "GC.Collect", "Font.CacheFontForText", "TextGenerator.Generate", "Camera.Render", "Inl_UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera", "GC Allocated In Frame" })
                 foreach (var h in all)
                 {
                     if (Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(h).Name != want) continue;
@@ -280,9 +280,9 @@ namespace PSXRacing
             float worst = 0f;
             IEnumerator Step(string what, Action act, Func<bool> there)
             {
-                yield return DeskSecs(0.7f, 30);
+                if (!what.EndsWith("dialing")) yield return DeskSecs(what.EndsWith("first page") ? 0.1f : 0.7f, what.EndsWith("first page") ? 5 : 30);
                 var quiet = new List<float>();
-                for (int i = 0; i < 20; i++) { yield return null; quiet.Add(Time.unscaledDeltaTime * 1000f); }
+                for (int i = 0; i < (what.EndsWith("dialing") ? 1 : 20); i++) { yield return null; quiet.Add(Time.unscaledDeltaTime * 1000f); }
                 quiet.Sort();
                 var most = new double[parts.Count];
                 float longest = 0f; string frames = "";
@@ -308,6 +308,8 @@ namespace PSXRacing
                 string n = (round + 1) + " ";
                 yield return Step(n + "event page", () => deskMenu.TourGo("computer", "site", "event:" + e.id), () => DeskFind("Btn_SIGNUP " + e.id) != null);
                 yield return Step(n + "phone up", () => DeskPress("Btn_SIGNUP " + e.id), () => PhoneLine.Now != null && PhoneLine.Now.step >= PhoneStep.Dial);
+                yield return Step(n + "dialing", () => { }, () => PhoneLine.Now != null && PhoneLine.Now.step >= PhoneStep.Tone);
+                if (LifeHomeScreen.OverWarmed != "") { Say("callcost made ready while it dials, ms:" + LifeHomeScreen.OverWarmed); LifeHomeScreen.OverWarmed = ""; }
                 yield return Step(n + "first page", () => PhoneLine.To(PhoneStep.Talk), () => DeskTalking && deskMenu.TourTalk != null);
                 for (int i = 0; i < 6 && DeskTalking && DeskFind("Btn_talk_1") != null; i++)
                 {

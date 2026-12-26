@@ -143,6 +143,8 @@ namespace PSXRacing.LifeSim
             if (nodes == null) Build();
             return id != null && nodes.TryGetValue(id, out var n) ? n : null;
         }
+        /// <summary>The answers made before anybody asks.</summary>
+        public static void Ready() { if (nodes == null) Build(); }
         public static IEnumerable<TalkNode> Nodes { get { if (nodes == null) Build(); return nodes.Values; } }
 
         // =================== opening a call ===================
