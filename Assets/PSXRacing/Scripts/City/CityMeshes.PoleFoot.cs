@@ -76,12 +76,19 @@ namespace PSXRacing.City
                 if (R.gores != null) foreach (var g in R.gores) if (InTri2(p, g[0], g[1], g[2]) || InTri2(p, g[0], g[2], g[3])) { y = PfY(p, g[0], g[1], g[2], g[3]); pfWhat = 'G'; return 2; }
                 for (int i = 0; i + 1 < R.n; i++)
                 {
+                    if (NotchOn && PfGap(R, i) && InTri2(p, R.V(i, 0f, 0f), R.V(i, R.D[i], 0f), R.V(i + 1, R.D[i + 1], 0f)) | InTri2(p, R.V(i, 0f, 0f), R.V(i + 1, R.D[i + 1], 0f), R.V(i + 1, 0f, 0f))) { y = float.NaN; pfWhat = 'O'; return 2; }
                     if (R.st[i] == MsNone || R.st[i + 1] == MsNone || (R.st[i] == MsShut && R.st[i + 1] == MsShut)) continue; Vector3 a = R.V(i, R.ra[i], 0f), b = R.V(i, R.rb[i], 0f), c = R.V(i + 1, R.rb[i + 1], 0f), d = R.V(i + 1, R.ra[i + 1], 0f); if (!InTri2(p, a, b, c) && !InTri2(p, a, c, d)) continue;
                     bool isle = R.st[i] == MsIsland && R.st[i + 1] == MsIsland && ((R.k[i] > 0.9f && R.k[i + 1] > 0.9f) || (R.k[i] <= 0f && R.k[i + 1] <= 0f)); if (isle) { a = R.V(i, R.eA[i], 0f); b = R.V(i, R.eB[i], 0f); c = R.V(i + 1, R.eB[i + 1], 0f); d = R.V(i + 1, R.eA[i + 1], 0f); isle = InTri2(p, a, b, c) || InTri2(p, a, c, d); }
                     if (!isle && !R.sub && !(R.track != null && R.track[i] != 0)) { y = PfY(p, R.V(i, R.ra[i], -MsDrop), R.V(i, R.rb[i], -MsDrop), R.V(i + 1, R.rb[i + 1], -MsDrop), R.V(i + 1, R.ra[i + 1], -MsDrop)); pfWhat = R.st[i] == MsIsland && R.st[i + 1] == MsIsland ? 'K' : R.st[i] == MsShut || R.st[i + 1] == MsShut ? 'S' : 'O'; return 2; } if (isle) best = 1;
                 }
             }
             return best;
+        }
+        /// <summary>(MEDIANS-145) A metre or two that counts as open land between two stretches of an opening is the middle of the crossing all the same: a pole with a mast arm stood there in the way of the left turns
+        /// (West Arrowood Road at the I-77 ramps, in PC143 and PC144).</summary>
+        static bool PfGap(MsRun R, int i)
+        {
+            if (R.st[i] != MsNone && R.st[i + 1] != MsNone || R.tw[i] < 0 || R.tw[i + 1] < 0) return false; int a = i, b = i + 1; while (a >= 0 && R.st[a] == MsNone && i - a < 5) a--; while (b < R.n && R.st[b] == MsNone && b - i < 6) b++; return a >= 0 && b < R.n && b - a <= 5 && R.st[a] == MsOpen && R.st[b] == MsOpen;
         }
         /// <summary>The height of a four-cornered piece at a point (its two triangles).</summary>
         static float PfY(Vector2 p, Vector3 a, Vector3 b, Vector3 c, Vector3 d)

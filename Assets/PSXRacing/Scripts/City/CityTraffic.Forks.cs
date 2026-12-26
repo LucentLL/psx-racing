@@ -681,6 +681,11 @@ namespace PSXRacing.City
                 foreach (var m in list) { pts.Clear(); int k = Mathf.Clamp(Mathf.CeilToInt(m.T.len), 2, 80); for (int i = 0; i <= k; i++) pts.Add(Bez(m.T, (float)i / k, out _)); way(ei, dir, m.e2, m.dir2, m.req, m.outLane, pts); }
             }
         }
+        /// <summary>(tools) Every lane of a street, the car's middle each so many metres: direction, lane, places.</summary>
+        public void LanesForAudit(CityMap.Edge e, float every, System.Action<int, int, List<Vector2>> lane)
+        {
+            if (!routable[e.index]) return; var p = new List<Vector2>(); for (int d = 1; d >= -1; d -= 2) for (int i = 0; i < Lanes(e.index, d); i++) { p.Clear(); for (float s = 0f; s <= e.length; s += every) p.Add(LanePos(e, d, i, s)); lane(d, i, p); }
+        }
         /// <summary>(tools) Where the traffic stops on every controlled approach.</summary>
         public IEnumerable<string> StopsForAudit() { var c = System.Globalization.CultureInfo.InvariantCulture; foreach (var kv in new SortedDictionary<int, int>(approachOf)) { var a = apps[kv.Value]; yield return string.Format(c, "S {0} {1:0.000} {2} {3} {4}", kv.Key, a.sStop, a.signal ? 1 : 0, a.group, a.channel); } }
 
