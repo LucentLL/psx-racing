@@ -79,12 +79,13 @@ namespace PSXRacing.EditorTools
             try
             {
                 s.careerId = RaceFootage.MarkOfOld(s.playerName);
+                int today = s.day = LifeRules.NewGameDay + 75;   // (the preview's career stands on its first day: no month before it)
                 Files(s);
                 var shelf = Tapes.Shelf();
                 RaceFootage.Burn(s, shelf.Find(x => x.id == "used"), out _);
-                s.day = Mathf.Max(1, s.day - 32);   // last month's cover: this month's is open
+                s.day = today - 32;   // last month's cover: this month's is open
                 RaceFootage.Publish(s, shelf.Find(x => x.id == "ran"), out _, out _);
-                s.day += 32;
+                s.day = today;
             }
             finally { RaceFootage.Saving = saving; }
         }

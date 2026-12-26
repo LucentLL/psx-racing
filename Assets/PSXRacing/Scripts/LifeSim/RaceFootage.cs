@@ -223,6 +223,9 @@ namespace PSXRacing.LifeSim
             return u != null ? (Tapes.Way)u.way : h != null ? h.way : Tapes.Way.Open;
         }
 
+        /// <summary>LAB off, the old counter: any career sells any tape on the shelf, as it always did, but not one that went a way already.</summary>
+        public static bool OldCounterTakes(LifeState s, Tapes.Header h) => WayOf(s, h) == Tapes.Way.Open;
+
         /// <summary>Why it can be neither burned nor uploaded, or null. Said on the page, in place of the choice.</summary>
         public static string Closed(LifeState s, Tapes.Header h)
         {
@@ -330,6 +333,8 @@ namespace PSXRacing.LifeSim
 
         static string Ordinal(int n) => n + (n % 100 / 10 == 1 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
 
+        static readonly char[] Digits = "0123456789".ToCharArray();
+
         /// <summary>A road's name as one writes it: "BEECH GAP - NC 215" is "Beech Gap NC 215".</summary>
         public static string RoadOf(Tapes.Header h)
         {
@@ -337,7 +342,7 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < words.Length; i++)
             {
                 string w = words[i];
-                if (w.Length < 2 || w == "US" || w == "NC" || w == "SC" || w == "II" || w == "III" || w != w.ToUpperInvariant()) continue;
+                if (w.Length < 2 || w.IndexOfAny(Digits) >= 0 || w == "US" || w == "NC" || w == "SC" || w == "II" || w == "III" || w != w.ToUpperInvariant()) continue;
                 var c = w.ToLowerInvariant().ToCharArray();
                 for (int k = 0; k < c.Length; k++) if (char.IsLetter(c[k]) && (k == 0 || !char.IsLetterOrDigit(c[k - 1]) && c[k - 1] != '\'')) c[k] = char.ToUpperInvariant(c[k]);
                 words[i] = new string(c);
