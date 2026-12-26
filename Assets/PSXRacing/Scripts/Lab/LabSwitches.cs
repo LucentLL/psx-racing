@@ -1873,36 +1873,6 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "rivalkeepright", group = LabGroup.Traffic, name = "RIVALS KEEP RIGHT FOR ONCOMING CARS", when = LabWhen.Now, def = () => false,
-                look = "A rival moves over for an oncoming car instead of stopping in the middle. Nose to nose it backs up 10 to 15 ft.",
-                env = new[] { "PSX_AI_KEEPRIGHT" }, members = new[] { "AIDriver.KeepRightOn" },
-            });
-            Register(new LabRow
-            {
-                id = "rivaldropin", group = LabGroup.Traffic, name = "RIVALS DROP IN WITHOUT STOPPING", when = LabWhen.Now, def = () => false,
-                look = "A rival giving up a pass slows a little below the car beside it and slips in behind. OFF: it brakes almost to a stop.",
-                env = new[] { "PSX_AI_DROPIN" }, members = new[] { "AIDriver.DropInOn" },
-            });
-            Register(new LabRow
-            {
-                id = "rivalmakeroom", group = LabGroup.Traffic, name = "RIVALS LET EACH OTHER BACK IN", when = LabWhen.Now, def = () => false,
-                look = "A rival beside one that must get back in moves right and eases off for a moment. You are never asked to.",
-                env = new[] { "PSX_AI_MAKEROOM" }, members = new[] { "AIDriver.MakeRoomOn" },
-            });
-            Register(new LabRow
-            {
-                id = "rivalsidelook", group = LabGroup.Traffic, name = "RIVALS LEAVE ROOM, BUT LOOK FIRST", when = LabWhen.Now, def = () => false,
-                look = "A rival does not move over for the one beside it into the back of a slower car. It eases off instead.",
-                env = new[] { "PSX_AI_SIDELOOK" }, members = new[] { "AIDriver.SideLookOn" },
-            });
-            Register(new LabRow
-            {
-                id = "rivallanelook", group = LabGroup.Traffic, name = "RIVALS LOOK BEFORE CHANGING LANES", when = LabWhen.Now, def = () => false,
-                look = "A rival no longer steers into a lane where a slower car is too close to brake for. It stays where it is clear.",
-                env = new[] { "PSX_AI_LANELOOK" }, members = new[] { "AIDriver.LaneLookOn" },
-            });
-            Register(new LabRow
-            {
                 id = "playerrejoin", group = LabGroup.Traffic, name = "YOUR RESET WAITS FOR A GAP", when = LabWhen.Now, def = () => false,
                 look = "Your own reset waits up to 2.5 s while a car is coming, so nobody runs into you. The screen says WAIT.",
                 env = new[] { "PSX_PLAYER_REJOIN" }, members = new[] { "AIDriver.PlayerRejoinOn" },
