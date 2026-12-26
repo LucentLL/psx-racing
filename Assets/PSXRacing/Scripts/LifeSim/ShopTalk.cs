@@ -920,7 +920,10 @@ namespace PSXRacing.LifeSim
 
         /// <summary>What the last block went on (LifeRules.RecordAct): at home means asleep or on the bench.</summary>
         public static string LastAct = "";
-        static bool WasHome => LastAct == LifeRules.ActSleep || LastAct == LifeRules.ActInspect || LastAct == "";
+        static bool WasHome => LastAct == LifeRules.ActSleep || LastAct == LifeRules.ActInspect || LastAct == ""
+                               || PhoneLine.On && LastAct != LifeRules.ActRace && LastAct != LifeRules.ActWork;   // (he has it on him; at work and in a race he does not hear it)
+        /// <summary>Where a call that nobody took is kept: the tape at home, or the phone's own number.</summary>
+        public static string MachineName => PhoneLine.On ? "VOICE MAIL" : "ANSWERING MACHINE";
 
         /// <summary>The phone is ringing now (the menu shows it once; what is not picked up is on the machine).</summary>
         public static PhoneMessage Ringing;
@@ -934,8 +937,9 @@ namespace PSXRacing.LifeSim
             b.messages.RemoveAll(m => m == null || (m.carId == c.carId && !m.heard) || (m.heard && b.messages.Count > 12));
             var msg = new PhoneMessage { place = c.place, carId = c.carId, kind = kind, ord = Duty.NowOrd(s) };
             b.messages.Add(msg);
+            string where = PhoneLine.On ? " ON YOUR VOICE MAIL" : " ON THE ANSWERING MACHINE";
             if (WasHome) Ringing = msg;
-            else lastNews = Unheard(s) == 1 ? "A NEW MESSAGE ON THE ANSWERING MACHINE" : Unheard(s) + " NEW MESSAGES ON THE ANSWERING MACHINE";
+            else lastNews = Unheard(s) == 1 ? "A NEW MESSAGE" + where : Unheard(s) + " NEW MESSAGES" + where;
         }
 
         public static List<PhoneMessage> UnheardOf(LifeState s)

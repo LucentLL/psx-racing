@@ -14,8 +14,9 @@ namespace PSXRacing.LifeSim
         bool lineBell;
 
         string IPhoneHost.PhoneRefusal() =>
+            ground != null ? ground.Refusal() :
             wizard || S == null || S.cars == null || S.cars.Count == 0 ? "There is no phone here yet."
-            : popup != null || tab == "popup" || tab == "fate" || Town.TownReturn.Pending ? "Not now." : null;
+            : popup != null || tab == "popup" || tab == "fate" ? "Not now." : null;
 
         void IPhoneHost.PhoneOpen(PhoneCall call)
         {

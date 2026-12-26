@@ -40,6 +40,7 @@ namespace PSXRacing.EditorTools
             ShopTalk.On = true;
             ShopTalk.FullDayOverride = 0;
             ShopTalk.Ringing = null;
+            LifeSimManager.UseScratchSave("PhonePlayCheck");   // (a new game is started and saved: under its own key)
             LifeSimManager.StartNewGame("Phone Check", 24, LifeRules.DefaultJobIndex);
             var S = LifeSimManager.State;
             S.day = 40; S.slotIndex = 1; S.money = 9000; S.health = 100f; S.jobFrom = Duty.Ord(400, 0);

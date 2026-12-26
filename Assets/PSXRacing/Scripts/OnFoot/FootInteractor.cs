@@ -106,6 +106,9 @@ namespace PSXRacing.OnFoot
             Current.onUse?.Invoke();
         }
 
+        /// <summary>Nothing is on offer while he does something else (the phone is at his ear).</summary>
+        void OnDisable() { Current = null; touchUse = touchUse2 = false; }
+
         FootTarget Pick() =>
             eye == null ? null : PickFrom(FootTarget.All, eye.position, eye.forward);
 

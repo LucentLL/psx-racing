@@ -165,6 +165,7 @@ namespace PSXRacing.LifeSim
 
         void Start()
         {
+            if (ground != null) return;   // the phone on foot: LifeHomeScreen.PhoneGround.cs
             // ARCADE (ArcadeMode, 2026-11-03): the title's third door - any
             // car, any course, nothing banked - is its own small front end in
             // this scene, as the CITY edition's is. FIRST, because a session
@@ -307,6 +308,7 @@ namespace PSXRacing.LifeSim
             // Read once and cleared, so it is a hand-off and not a preference.
             if (!string.IsNullOrEmpty(PendingTab)) { tab = PendingTab; PendingTab = null; }
             if (tab == "tapes") ToRecordings();   // footage144: a recording was watched; its folder is on the computer
+            if (PendingClub != null) { if (tab == "club") clubView = PendingClub; PendingClub = null; }
 
             // A TOWN ERRAND'S WAY BACK ONLY SURVIVES THE HOP THAT ARMED IT.
             // TownReturn is a static, so without this a shop visit three
@@ -608,6 +610,7 @@ namespace PSXRacing.LifeSim
                 else Toast("RACE RESULT: " + raceSummary + (note != null ? "  ·  " + note : ""));
             }
             else if (driveSummary != null) Toast(driveSummary);
+            if (groundCarry != null) { Toast(groundCarry); groundCarry = null; }   // said on the phone in the street he comes from
         }
 
         // =================== new-game wizard ===================
@@ -1426,6 +1429,7 @@ namespace PSXRacing.LifeSim
 
         void Rebuild()
         {
+            if (ground != null) { GroundRebuild(); return; }
             // A call is over the page: the page waits, the words are drawn again. An answer that went to another page ends the call.
             if (OverUp && !overUnder)
             {
@@ -1834,6 +1838,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void Update()
         {
+            if (ground != null) { GroundTick(); return; }
             TickToast();
             TickScreenWatch();
             TickDevice();   // round PCMODEL-1215: LAB "pcmodel" flipped under the computer's page
