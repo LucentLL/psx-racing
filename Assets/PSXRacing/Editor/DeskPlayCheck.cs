@@ -677,7 +677,22 @@ namespace PSXRacing.EditorTools
             mouse = InputSystem.AddDevice<Mouse>();
             touch = InputSystem.AddDevice<Touchscreen>();
             yield return Frames(5);
-            if (RaceFootage.Up && DeskShots.Env("PSX_DESKSHOTS_PLAYONLY", "") == "footage") { yield return Footage(); yield break; }   // DeskPlayCheck.Footage.cs
+            string only = DeskShots.Env("PSX_DESKSHOTS_PLAYONLY", "");   // "footage", "desk" or both with a comma: only these parts
+            if (RaceFootage.Up && only.Contains("footage")) yield return Footage();   // DeskPlayCheck.Footage.cs
+            if (DeskSet.On && only.Contains("desk"))
+            {
+                Call("PcShutDown");
+                yield return Frames(4);
+                Go("computer");
+                PcModel.On = true;
+                for (int i = 0; i < 240 && !Get<bool>("deviceUp"); i++) yield return null;
+                yield return new WaitForSecondsRealtime(2.5f);
+                Ok(Get<bool>("deviceUp") && Up() == "", "the computer is on the modelled PC, nothing open", Up());
+                yield return Desk(Get<Devices.DeviceStage>("deviceStage"));
+                yield return Press(GamepadButton.East);
+                Ok(Get<string>("tab") == "main", "B again: the house", Get<string>("tab"));
+            }
+            if (only != "") yield break;
             int index0 = S.trackIndex;
 
             DeskShots.Say("-- a pad: Track Files");
