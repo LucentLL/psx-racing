@@ -72,7 +72,9 @@ namespace PSXRacing
         public static float UptownGain => FieldLum(FieldWhite.linear) / FieldLum(FieldWarm.linear);
         /// <summary>A mercury-vapour head on the field: <see cref="Mercury"/>
         /// at the bulb's (FieldWarm's) linear luminance, linear.</summary>
-        static Color FieldMercury => Mercury.linear * (FieldLum(FieldWarm.linear) / FieldLum(Mercury.linear));
+        static Color FieldMercury { get { var m = (FieldWhiteOverride ?? Mercury).linear; return m * (FieldLum(FieldWarm.linear) / FieldLum(m)); } }
+        /// <summary>(dragstrip) another white than the mercury heads' for the field's second color, sRGB; null = none.</summary>
+        public static Color? FieldWhiteOverride;
         static float FieldLum(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
         /// <summary>The city's bounce on a tower face at night, linear: the
         /// lit streets' light coming back off the next tower. Ref faces read

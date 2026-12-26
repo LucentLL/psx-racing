@@ -206,6 +206,7 @@ namespace PSXRacing
         /// <summary>The gauges ask once a frame (the old ones here, the new ones are told).</summary>
         public static bool Mark(out float lo, out float hi)
         {
+            if (DragRun.Band(out lo, out hi)) return true;   // (staged at the drag strip)
             var me = race != null ? race.playerCar : null;
             bool on = live && !even && me != null && me.OnMark && me.LaunchKnown;
             lo = on ? me.LaunchLo : 0f; hi = on ? me.LaunchHi : 0f;

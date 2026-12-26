@@ -107,6 +107,8 @@ namespace PSXRacing
             string url = Request();
             if (url == null) return;
             Active = true;
+            if (NoCard && ShotLink.Query(url, "drag") != null) { foreach (LogType lt in System.Enum.GetValues(typeof(LogType))) if (lt != LogType.Exception) Application.SetStackTraceLogType(lt, StackTraceLogType.None); QualitySettings.vSyncCount = 0; Application.targetFrameRate = 30;   // (each frame of a run without a card logs its drawing errors: 2 GB a run with their stack traces)
+                UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= DragBlind; UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += DragBlind; }   // (dragstrip-1225: the strip's check runs without a card)
             LifeSimManager.UseScratchSave("perftour");
             var go = new GameObject("PerfTour");
             DontDestroyOnLoad(go);
@@ -333,9 +335,11 @@ namespace PSXRacing
             string clipArg = ShotLink.Query(Request() ?? "", "clip");
             string leakQ = ShotLink.Query(Request() ?? "", "leak");
             string skyQ = ShotLink.Query(Request() ?? "", "skypano");
+            string dragQ = ShotLink.Query(Request() ?? "", "drag");
+            if (!string.IsNullOrEmpty(dragQ)) yield return DragTour(mode, dragQ);   // (dragstrip-1225: PerfTour.Drag.cs)
             if (!string.IsNullOrEmpty(leakQ)) yield return LeakProbe(mode, leakQ);   // (NIGHT 4: PerfTour.Night4.cs)
             if (!string.IsNullOrEmpty(skyQ)) yield return SkyPano(mode, skyQ);
-            if (!string.IsNullOrEmpty(leakQ) || !string.IsNullOrEmpty(skyQ)) { }
+            if (!string.IsNullOrEmpty(leakQ) || !string.IsNullOrEmpty(skyQ) || !string.IsNullOrEmpty(dragQ)) { }
             else if (!string.IsNullOrEmpty(clipArg) || !string.IsNullOrEmpty(nshots))
             {
                 if (!string.IsNullOrEmpty(nshots)) yield return NightShots(mode, nshots);
