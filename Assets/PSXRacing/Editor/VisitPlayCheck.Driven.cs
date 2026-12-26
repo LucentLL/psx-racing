@@ -387,7 +387,7 @@ namespace PSXRacing.EditorTools
             Check(ForecourtMode.OfferGetOut, "parked off the street: he may get out", ForecourtMode.Prompt + ", " + Vector3.Distance(car.transform.position, seller.position).ToString("0.00") + " m from the seller's car");
             if (!ForecourtMode.OfferGetOut) { Done(); yield break; }
             // ---- the whole visit without buying, by each device; then once more, and he buys ----
-            foreach (var with in new[] { "keys", "finger", "pad" })
+            foreach (var with in (System.Environment.GetEnvironmentVariable("PSX_VISIT_HANDS") ?? "keys,finger,pad").Split(','))
             {
                 yield return VisitBy(with, here, car, seller);
                 if (ForecourtMode.OnFoot || Of(here, "page") as LifeHomeScreen != null) { Check(false, "the visit by the " + with + " did not come back to the seat"); Done(); yield break; }
