@@ -240,11 +240,13 @@ namespace PSXRacing.LifeSim
             if (PcSites.On) { BuildPcDesktopNew(); return; }
             PcDesktop(null);
             float H = BodyH - PcTaskH;
-            // The wallpaper: a door and the desktop's name, at the right.
-            float doorH = Mathf.Min(H - 96f, 250f), doorW = Mathf.Round(doorH * 0.64f);
-            float dx = ColR - doorW - 70f, dy = -Mathf.Max(14f, (H - doorH - 44f) * 0.5f);
-            PcDoor(body, dx, dy, doorH);
-            PcText("Windoors 98", 30, dx - 60f, dy - doorH - 6f, doorW + 120f, 38f, Color.white, TextAnchor.MiddleCenter, true);
+            if (!PcDrawWallpaper(MenuKit.HalfWidth * 2f, H))
+            {
+                float doorH = Mathf.Min(H - 96f, 250f), doorW = Mathf.Round(doorH * 0.64f);
+                float dx = ColR - doorW - 70f, dy = -Mathf.Max(14f, (H - doorH - 44f) * 0.5f);
+                PcDoor(body, dx, dy, doorH);
+                PcText("Windoors 98", 30, dx - 60f, dy - doorH - 6f, doorW + 120f, 38f, Color.white, TextAnchor.MiddleCenter, true);
+            }
 
             var progs = PcPrograms();
             const float CellW = 176f, Gap = 10f, Glyph = 56f;
@@ -309,6 +311,13 @@ namespace PSXRacing.LifeSim
                     break;
                 case "settings":
                     title = "SETTINGS";
+                    for (int i = 0; i < PcDeskArt.PaperCount; i++)
+                    {
+                        int pick = PcDeskArt.PaperAt(i);
+                        string label = pick == PcDeskArt.Hill ? "GRASSY HILL" : PcDeskArt.Papers[pick];
+                        items.Add(new PcMenuItem("Btn_paper_" + pick, (PcPaperPick == pick ? "(X)  " : "( )  ") + label + " WALLPAPER",
+                            () => { PcPaperPick = pick; Rebuild(); }));
+                    }
                     items.Add(new PcMenuItem("Btn_start_light", (PcNight ? "( )" : "(X)") + "  LIGHT THEME - 1990s GRAY", () => { PcNight = false; Rebuild(); }));
                     items.Add(new PcMenuItem("Btn_start_dark", (PcNight ? "(X)" : "( )") + "  DARK THEME", () => { PcNight = true; Rebuild(); }));
                     break;

@@ -480,8 +480,8 @@ namespace PSXRacing
             }
             catch (System.Exception e)
             {
-                Debug.LogWarning("[Tapes] save failed: " + e.Message);
-                why = (LifeSim.RaceFootage.Up ? "THE DISK IS FULL OR LOCKED (" : "THE TAPE JAMMED (") + e.GetType().Name + ")";
+                Debug.LogWarning("[Tapes] save failed: " + e.GetType().Name + ": " + e.Message);
+                why = LifeSim.RaceFootage.Up ? "THE DISK IS FULL OR LOCKED" : "THE TAPE JAMMED (" + e.GetType().Name + ")";
                 return null;
             }
             return h;
@@ -1054,7 +1054,8 @@ namespace PSXRacing
             }
             catch (System.Exception e)
             {
-                why = (LifeSim.RaceFootage.Up ? "THE DISK IS FULL OR LOCKED (" : "THE TAPE JAMMED (") + e.GetType().Name + ")";
+                Debug.LogWarning("[Tapes] montage failed: " + e.GetType().Name + ": " + e.Message);
+                why = LifeSim.RaceFootage.Up ? "THE DISK IS FULL OR LOCKED" : "THE TAPE JAMMED (" + e.GetType().Name + ")";
                 return null;
             }
             // Written: the originals are taped over (files on a computer stay where they are).

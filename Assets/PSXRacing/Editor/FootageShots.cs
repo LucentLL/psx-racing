@@ -135,7 +135,7 @@ namespace PSXRacing.EditorTools
         internal static void ForPlay(LifeState s)
         {
             Use(s);
-            for (int i = 0; i < 9; i++) s.discs.Add(new FootageDisc { id = "d" + i, title = "Gillespie Gap, 2nd of 4", price = 48 + i, day = s.day - 1 - i });
+            for (int i = 0; i < 24; i++) s.discs.Add(new FootageDisc { id = "d" + i, title = "Gillespie Gap, 2nd of 4", price = 48 + i, day = s.day - 1 - i });
         }
 
         internal static void Done()

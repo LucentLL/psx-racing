@@ -619,6 +619,10 @@ namespace PSXRacing.EditorTools
                 Destroy(rt);
             }
             // (no render here without a target of its own: a batch editor has no window to draw to and dies in the driver)
+            // The camera stood for a 16:9 picture: back to this window's own place before the next press is aimed (2026-12-25: three presses
+            // right after a picture missed, every other one landed).
+            foreach (string m in new[] { "Frame", "Snap" }) typeof(Devices.DeviceStage).GetMethod(m, Inst).Invoke(stage, null);
+            Physics.SyncTransforms();
             Canvas.ForceUpdateCanvases();
             DeskShots.Check(screen, name);
         }
@@ -641,7 +645,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
-            hardStop = Time.realtimeSinceStartup + (DeskSet.On ? 480f : 240f);
+            hardStop = Time.realtimeSinceStartup + (DeskSet.On ? 840f : 240f);
             var body = Body();
             while (true)
             {
