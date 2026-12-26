@@ -350,7 +350,7 @@ namespace PSXRacing
         IEnumerator DragWhole(CityWorld world, OffscreenView off)
         {
             var line = DragLine.Active; var run = DragRun.Active; if (line == null || run == null) { DragSay("WHOLE none: the row dragline or dragtree is off"); yield break; }
-            CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit; bool old = car.manualMode; car.manualMode = false;
+            CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit; bool old = car.manualMode; car.manualMode = false; { var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) hand.inputEnabled = true; }   // (the component itself is off: nothing is read, but the strip offers what it offers him)
             float gas = 0f, brk = 1f, wheel = 0f; bool lever = false; run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = lever; };
             void Go(Vector2 aim, float want)
             {
@@ -424,7 +424,7 @@ namespace PSXRacing
         IEnumerator DragQueue(CityWorld world)
         {
             var line = DragLine.Active; var run = DragRun.Active; if (line == null || run == null) { DragSay("QUEUE none: the row dragline or dragtree is off"); yield break; }
-            CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit; car.manualMode = false; DebugWorldOps.SetHour(2);
+            CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit; car.manualMode = false; DebugWorldOps.SetHour(2); { var hand = car.GetComponent<PlayerCarInput>(); if (hand != null) hand.inputEnabled = true; }
             float gas = 0f, brk = 1f, wheel = 0f; run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0;
             var plan = new (string name, float row, float left, float sleep, float start)[] { ("other car 900 m away, row 4", -53.25f, 900f, 0f, -98f), ("other car 900 m away, row 3", -50.15f, 900f, 0f, -98f), ("other car near, between the rows", -51.7f, 200f, 0f, -98f), ("he sleeps for 45 s", -53.25f, 200f, 45f, -98f), ("other car from the right side", -50.15f, 500f, 0f, -98f) };
             for (int k = 0; k < plan.Length; k++)
