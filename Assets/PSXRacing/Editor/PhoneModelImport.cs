@@ -47,7 +47,31 @@ namespace PSXRacing.EditorTools
                 }
             }
             string which = Finished ? "the finished handset" : PlaceholderStaged ? "PLACEHOLDER HANDSET IN THIS BUILD (license unknown: his own test builds only)" : "the plain handset of ours";
-            return "PHONE: " + which + (all > 0 ? ", " + all + " files, " + set + " set now" : "");
+            string at = Finished ? Root + "Phone/handset" : PlaceholderStaged ? Root + "PhoneKit/handset_placeholder" : null, odd = null;
+            if (at != null) odd = Astray(AssetDatabase.LoadAssetAtPath<GameObject>(at + ".prefab") ?? AssetDatabase.LoadAssetAtPath<GameObject>(at + ".fbx"));
+            return "PHONE: " + which + (all > 0 ? ", " + all + " files, " + set + " set now" : "") + (odd != null ? ". WARNING: " + odd : "");
+        }
+
+        /// <summary>
+        /// What the game would not find, or find beside the phone, or null. An exporter that turns the axes ("bake space
+        /// transform") turns a part inside a group twice: the keys then lie on the floor behind the housing.
+        /// </summary>
+        public static string Astray(GameObject model)
+        {
+            if (model == null) return "the handset cannot be read";
+            Transform P(string n) => System.Array.Find(model.GetComponentsInChildren<Transform>(true), t => t.name == n);
+            var body = P("Body") != null ? P("Body").GetComponent<Renderer>() : null;
+            if (body == null) return "no part Body";
+            var room = body.bounds;
+            room.Expand(0.006f);
+            string gone = "", out_ = "";
+            foreach (var n in new[] { "Screen", "Key_0", "Key_1", "Key_2", "Key_3", "Key_4", "Key_5", "Key_6", "Key_7", "Key_8", "Key_9", "Key_Star", "Key_Pound", "Key_Talk", "Key_End" })
+            {
+                var r = P(n) != null ? P(n).GetComponent<Renderer>() : null;
+                if (r == null) gone += " " + n;
+                else if (!room.Contains(r.bounds.center)) out_ += " " + n;
+            }
+            return gone + out_ == "" ? null : (gone != "" ? "no part" + gone + ". " : "") + (out_ != "" ? "Beside the housing:" + out_ : "");
         }
 
         static bool Map(string p)
