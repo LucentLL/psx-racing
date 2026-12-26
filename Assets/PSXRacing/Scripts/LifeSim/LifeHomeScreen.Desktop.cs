@@ -14,7 +14,7 @@ namespace PSXRacing.LifeSim
     /// So:
     ///  - THE DESKTOP: a wallpaper and large icons, each of which does
     ///    something (the map, the events board, the paper, the phone book, the
-    ///    calendar, LOL). A program is a window over it; X closes it back.
+    ///    calendar, KOL). A program is a window over it; X closes it back.
     ///  - START works: PROGRAMS, PLACES (every place the player knows, straight
     ///    to its page), SETTINGS (the theme), SHUT DOWN. A click or a tap; a
     ///    pad's Y / START; TAB.
@@ -70,7 +70,7 @@ namespace PSXRacing.LifeSim
 
         void PcToggleStart()
         {
-            if (tab != "computer" || PcBooting) return;
+            if (tab != "computer" || PcBooting || PcLeaned) return;   // (leaned back, the screen's own keys are out of reach)
             pcAddrOpen = false;
             pcStart = !pcStart;
             pcStartSub = "";
@@ -178,8 +178,8 @@ namespace PSXRacing.LifeSim
                 id = "calendar", label = "CALENDAR",
                 run = () => { pcStart = false; pcStartSub = ""; calView = CalView.Week; calWeekDay = S.day; tab = "main"; Rebuild(); },
             });
-            // LOL: the connect moment (once a session), then the map.
-            list.Add(new PcProgram { id = "lol", label = PcOnline ? "LOL  (ONLINE)" : "LOL  (CONNECT)", run = PcGoMap });
+            // KOL: the connect moment (once a session), then the map.
+            list.Add(new PcProgram { id = "lol", label = KolNet.Name + (PcOnline ? "  (ONLINE)" : "  (CONNECT)"), run = PcGoMap });
             return list;
         }
 
@@ -224,7 +224,7 @@ namespace PSXRacing.LifeSim
                     break;
                 default:
                     PcRect(p, "Ic", l, t, s, s, new Color(0f, 0f, 0.50f, 1f));
-                    PcText("LOL", 20, l, t - s * 0.25f, s, s * 0.5f, new Color(1f, 0.90f, 0.30f, 1f), TextAnchor.MiddleCenter, true, p);
+                    PcText(KolNet.Name, 20, l, t - s * 0.25f, s, s * 0.5f, new Color(1f, 0.90f, 0.30f, 1f), TextAnchor.MiddleCenter, true, p);
                     break;
             }
         }
@@ -240,11 +240,13 @@ namespace PSXRacing.LifeSim
             if (PcSites.On) { BuildPcDesktopNew(); return; }
             PcDesktop(null);
             float H = BodyH - PcTaskH;
-            // The wallpaper: a door and the desktop's name, at the right.
-            float doorH = Mathf.Min(H - 96f, 250f), doorW = Mathf.Round(doorH * 0.64f);
-            float dx = ColR - doorW - 70f, dy = -Mathf.Max(14f, (H - doorH - 44f) * 0.5f);
-            PcDoor(body, dx, dy, doorH);
-            PcText("Windoors 98", 30, dx - 60f, dy - doorH - 6f, doorW + 120f, 38f, Color.white, TextAnchor.MiddleCenter, true);
+            if (!PcDrawWallpaper(MenuKit.HalfWidth * 2f, H))
+            {
+                float doorH = Mathf.Min(H - 96f, 250f), doorW = Mathf.Round(doorH * 0.64f);
+                float dx = ColR - doorW - 70f, dy = -Mathf.Max(14f, (H - doorH - 44f) * 0.5f);
+                PcDoor(body, dx, dy, doorH);
+                PcText("Windoors 98", 30, dx - 60f, dy - doorH - 6f, doorW + 120f, 38f, Color.white, TextAnchor.MiddleCenter, true);
+            }
 
             var progs = PcPrograms();
             const float CellW = 176f, Gap = 10f, Glyph = 56f;
@@ -284,7 +286,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildPcStart()
         {
-            PcDesktop(pcView == "map" ? "LOL Navigator" : pcView == "site" && Places.ById(pcPlace) != null ? Places.ById(pcPlace).name : null);
+            PcDesktop(pcView == "map" ? PcWebName : pcView == "site" && Places.ById(pcPlace) != null ? Places.ById(pcPlace).name : null);
             float H = BodyH - PcTaskH;
             var items = new List<PcMenuItem>();
             string title = "";
@@ -309,6 +311,13 @@ namespace PSXRacing.LifeSim
                     break;
                 case "settings":
                     title = "SETTINGS";
+                    for (int i = 0; i < PcDeskArt.PaperCount; i++)
+                    {
+                        int pick = PcDeskArt.PaperAt(i);
+                        string label = pick == PcDeskArt.Hill ? "GRASSY HILL" : PcDeskArt.Papers[pick];
+                        items.Add(new PcMenuItem("Btn_paper_" + pick, (PcPaperPick == pick ? "(X)  " : "( )  ") + label + " WALLPAPER",
+                            () => { PcPaperPick = pick; Rebuild(); }));
+                    }
                     items.Add(new PcMenuItem("Btn_start_light", (PcNight ? "( )" : "(X)") + "  LIGHT THEME - 1990s GRAY", () => { PcNight = false; Rebuild(); }));
                     items.Add(new PcMenuItem("Btn_start_dark", (PcNight ? "(X)" : "( )") + "  DARK THEME", () => { PcNight = true; Rebuild(); }));
                     break;
@@ -471,7 +480,7 @@ namespace PSXRacing.LifeSim
             float y = PcBrowser(PcWebName + " - Charlotte City Map", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
             if (pcDrawing == null || pcCompact || PcSetOn)   // (a window has its X and its title: the map takes the bar's room; desk144-1225: but for the address)
-            PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)PcGoDesktop, true, null, PcSetOn ? PcAddrFor("map").url : "lol://maps/charlotte      " + known.Count + " places you know", 0f);
+            PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)PcGoDesktop, true, null, PcSetOn ? PcAddrFor("map").url : KolNet.Scheme + "maps/charlotte      " + known.Count + " places you know", 0f);
 
             PcMapLegend(x0, ref y, cw);   // the standing's colours and marks (round RELATIONS)
             const float RowGap = 2f;
@@ -601,7 +610,7 @@ namespace PSXRacing.LifeSim
             float PageBtn = PcPageBtn;
             float barY = y;
             float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null && !PcHasBack() ? null : (UnityEngine.Events.UnityAction)PcSiteBack, false, !isEvent && p.HasPhone ? p : null,
-                "lol://www." + p.site + ".lol/", p.kind == PlaceKind.EventBoard ? 0f : PageBtn * 2f + 12f);
+                KolNet.Url("www." + p.site), p.kind == PlaceKind.EventBoard ? 0f : PageBtn * 2f + 12f);
 
             // THE EVENTS BOARD AND AN EVENT'S PAGE are dark graphic pages of their own
             // (owner, 2026-12-13: "looks like a spreadsheet"): LifeHomeScreen.EventLook.cs.
@@ -824,8 +833,16 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Rival: return "ON THE LIST";
                 case PlaceKind.Seller: return "PRIVATE SELLER";
                 case PlaceKind.Buyer: return "ABOUT YOUR AD";
+                case PlaceKind.Event: return "ORGANIZER";
                 default: return "";
             }
+        }
+
+        /// <summary>What kind of place it is, and its number: "MECHANIC  ·  555-0142", or the number alone.</summary>
+        static string PlaceKindLine(Place p)
+        {
+            string kind = PlaceKindWord(p);
+            return kind == "" ? p.phone : string.IsNullOrEmpty(p.phone) ? kind : kind + "  ·  " + p.phone;
         }
 
         /// <summary>

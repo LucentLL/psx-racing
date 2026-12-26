@@ -1956,7 +1956,7 @@ namespace PSXRacing
                 id = "footage", group = LabGroup.Tapes, name = "RACE FOOTAGE ON THE COMPUTER", when = LabWhen.Now,
                 look = "Saved races are files in a folder on the home computer. Each goes one way, once: to CD for the video store, or to a magazine for rep. OLD: the tape shelf and the video counter.",
                 env = new[] { "PSX_FOOTAGE" }, members = new[] { "LifeSim.RaceFootage.On" },
-                def = () => false,
+                def = () => LifeSim.RaceFootage.StartsOn,
             });
             // THE HOUSE MENU (owner, 2026-12-13): on the TAPES tab for want of a menus tab.
             Register(new LabRow
@@ -2023,12 +2023,12 @@ namespace PSXRacing
                 look = "Around the monitor: paneling, a poster, speakers, a wall calendar, and notes on the monitor with your own bills, races and repairs. OFF: dark.",
                 env = new[] { "PSX_PCROOM" }, members = new[] { "Devices.PcRoom.On" },
             });
-            // MY COMPUTER, LOL ONLINE, THE BOOT SCREEN (owner, 2026-12-25; desk144-1225): OFF until its pictures were looked at.
+            // MY COMPUTER, KOL, THE BOOT SCREEN (owner, 2026-12-25; desk144-1225): ON since PC144.
             Register(new LabRow
             {
                 id = "deskset", group = LabGroup.Tapes, name = "COMPUTER: ONE WEB PROGRAM", when = LabWhen.Now, option = true,
-                look = "My Computer, Recycle Bin; every site in LOL Online's address bar, last used first; boot screen once a day; no skip on the dial-up. OFF: an icon a site.",
-                env = new[] { "PSX_DESKSET" }, members = new[] { "LifeSim.DeskSet.On" }, def = () => false,
+                look = "My Computer, Recycle Bin; every site in KOL's address bar, last used first; boot screen once a day; no skip on the dial-up. OFF: an icon a site.",
+                env = new[] { "PSX_DESKSET" }, members = new[] { "LifeSim.DeskSet.On" },
             });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow

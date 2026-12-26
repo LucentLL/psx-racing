@@ -4,11 +4,11 @@ using UnityEngine.UI;
 
 namespace PSXRacing.LifeSim
 {
-    /// <summary>LAB "deskset" (desk144-1225): MY COMPUTER and the RECYCLE BIN by those names, LOL ONLINE as the one web program
+    /// <summary>LAB "deskset" (desk144-1225): MY COMPUTER and the RECYCLE BIN by those names, KOL (Keyboard Online) as the one web program
     /// with every site in its address bar, no skip on the dial-up, a boot screen once a day. OFF = as PC143 had it.</summary>
     public static class DeskSet
     {
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_DESKSET") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_DESKSET") != "0";
 
         static int boots = -1;
         /// <summary>The computer boots the first time it is used each day. A batch run finds it on (the checks open a page
@@ -28,7 +28,7 @@ namespace PSXRacing.LifeSim
     /// THE NET ON THE HOME COMPUTER (owner, 2026-12-25: "I don't like that each "website" has an app icon. They should be
     /// selectable from the web address bar (like selecting from history)").
     ///
-    /// LOL ONLINE is one program. Its start page and the list under its address bar show the same thing: every address the
+    /// KOL is one program. Its start page and the list under its address bar show the same thing: every address the
     /// player knows, the last used first. An address picked in a window opens in that window, and its arrow goes back. A link
     /// on a page (a marker on the map) opens a window of its own, as before.
     ///
@@ -39,7 +39,7 @@ namespace PSXRacing.LifeSim
         bool PcSetOn => DeskSet.On && PcDeskOn;
         static string PcMineName => DeskSet.On ? "My Computer" : "My Machine";
         static string PcBinName => DeskSet.On ? "Recycle Bin" : "Scrap Bin";
-        static string PcWebName => DeskSet.On ? "LOL Online" : "LOL Navigator";
+        static string PcWebName => KolNet.Name;
         /// <summary>A browser's PAGE UP and PAGE DOWN.</summary>
         float PcPageBtn => PcSetOn ? 154f : 158f;
 
@@ -77,14 +77,14 @@ namespace PSXRacing.LifeSim
         {
             switch (id)
             {
-                case "web": return new PcAddr { id = id, name = "LOL ONLINE START PAGE", url = "lol://start.lol/", icon = "web16" };
-                case "map": return new PcAddr { id = id, name = "CHARLOTTE CITY MAP", url = "lol://maps.lol/charlotte/", icon = "map16" };
-                case "ranks": return new PcAddr { id = id, name = "QUEEN CITY STREET LIST", url = "lol://members.lol/~qcstreet/", icon = "ranks16" };
+                case "web": return new PcAddr { id = id, name = KolNet.Name + " START PAGE", url = KolNet.Url("start"), icon = "web16" };
+                case "map": return new PcAddr { id = id, name = "CHARLOTTE CITY MAP", url = KolNet.Url("maps", "charlotte/"), icon = "map16" };
+                case "ranks": return new PcAddr { id = id, name = "QUEEN CITY STREET LIST", url = KolNet.Url("members", "~qcstreet/"), icon = "ranks16" };
             }
             var p = Places.ById(id);
             return new PcAddr
             {
-                id = id, name = p != null ? p.name : "", url = p != null ? "lol://www." + p.site + ".lol/" : "",
+                id = id, name = p != null ? p.name : "", url = p != null ? KolNet.Url("www." + p.site) : "",
                 icon = p == null ? "site16" : p.kind == PlaceKind.Paper ? "herald16" : p.kind == PlaceKind.EventBoard || p.kind == PlaceKind.Event ? "events16" : "site16",
             };
         }
@@ -201,7 +201,9 @@ namespace PSXRacing.LifeSim
 
         // =================== the address bar ===================
 
-        /// <summary>The bar of LOL Online: back, the address with its list, CALL where the place has a number. The page's own
+        static string PcShortAddr(string address) => (address ?? "").Replace(KolNet.Scheme + "www.", "").Replace(KolNet.Scheme, "");
+
+        /// <summary>The bar of KOL: back, the address with its list, CALL where the place has a number. The page's own
         /// pager stands at its right end (<paramref name="keepRight"/>).</summary>
         float PcAddressBar(ref float y, float x0, float cw, Place call, string address, float keepRight)
         {
@@ -215,13 +217,14 @@ namespace PSXRacing.LifeSim
             bool can = PcHasBack() || (pcView == "ranks" && pcRankPage != "ladder") || (pcDrawing != null && pcDrawing.trail.Count > 0);
             var back = PcGlyph("w_back", x, y, 52f, BH, can ? (UnityEngine.Events.UnityAction)PcWebBack : null);
             back.gameObject.name = "Btn_< BACK";
-            if (!can) { var g = back.GetComponentInChildren<RawImage>(); if (g != null) g.color = PcShade; }
+            if (!can) { var g = back.GetComponentInChildren<RawImage>(); if (g != null) g.color = PcDim; }   // (still to be read as an arrow)
             x += 58f;
             float lw = right - x;
             if (call != null)
             {
                 float cb = Mathf.Ceil(EvTextW("CALL  " + call.phone, 20, true)) + 22f;
-                if (lw - cb - 6f < 210f) cb = Mathf.Ceil(EvTextW("CALL", 20, true)) + 26f;
+                float need = Mathf.Ceil(EvTextW(PcShortAddr(address), 20, false)) + 58f;   // (the address' short form must be readable whole)
+                if (lw - cb - 6f < Mathf.Max(210f, need)) cb = Mathf.Ceil(EvTextW("CALL", 20, true)) + 26f;
                 string word = cb < 100f ? "CALL" : "CALL  " + call.phone;
                 PcButton(word, right - cb, y, cb, BH, () => PcCall(call), 20, new Color(1f, 0.93f, 0.45f, 1f), PcOnBright).gameObject.name = "Btn_CALL " + call.id;
                 lw -= cb + 6f;
@@ -254,7 +257,7 @@ namespace PSXRacing.LifeSim
             var t = PcText(address, 20, -lw * 0.5f + 9f, 0f, room, BH, PcInk, parent: field.transform);
             if (!FitNoCut(t, room))   // (a narrow bar: the address without its first part)
             {
-                t.text = address.Replace("lol://www.", "").Replace("lol://", "");
+                t.text = PcShortAddr(address);
                 t.fontSize = 20;
                 if (!FitNoCut(t, room)) t.gameObject.SetActive(false);
             }
@@ -317,7 +320,7 @@ namespace PSXRacing.LifeSim
         {
             PcDesktop(PcWebName);
             PcBox(out float left, out float w, out float top, out float h);
-            float y = PcBrowser("LOL Online - Start Page", left, top, w, h);
+            float y = PcBrowser(KolNet.Name + " - Start Page", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f, foot = top - h + 10f;
             PcToolbar(ref y, x0, cw, null, false, null, PcAddrFor("web").url, 0f);
             float boxTop = y, boxH = boxTop - foot;
@@ -328,12 +331,12 @@ namespace PSXRacing.LifeSim
             PcRect(body, "PcBannerRule", px, y - 54f, pw, 4f, new Color(0.96f, 0.76f, 0.16f, 1f));
             float globe = 48f * Mathf.Max(1, Mathf.FloorToInt(50f / (48f * UnitsPerPixel()))) * UnitsPerPixel();
             if (globe <= 54f) PixImage(body, "web", px + 8f, y - (54f - globe) * 0.5f, globe);
-            PcText("LOL ONLINE", 32, px + 70f, y, 230f, 54f, new Color(1f, 0.90f, 0.35f, 1f), bold: true);
+            FitNoCut(PcText(KolNet.Long, 32, px + 70f, y, 350f, 54f, new Color(1f, 0.90f, 0.35f, 1f), bold: true), 350f);
             string day = PcClock();
             int gap = day.IndexOf("   ", System.StringComparison.Ordinal);
             if (gap > 0) day = day.Substring(0, gap);
-            float dayW = pw - 320f;
-            var hello = PcText("Welcome, " + (string.IsNullOrEmpty(S.playerName) ? "member" : S.playerName) + ".   " + day, 20, px + 310f, y, dayW, 54f, Color.white, TextAnchor.MiddleRight);
+            float dayW = pw - 440f;
+            var hello = PcText("Welcome, " + (string.IsNullOrEmpty(S.playerName) ? "member" : S.playerName) + ".   " + day, 20, px + 430f, y, dayW, 54f, Color.white, TextAnchor.MiddleRight);
             if (!FitNoCut(hello, dayW - 14f)) { hello.text = day; hello.fontSize = 20; }
             y -= 66f;
             PcText("YOUR ADDRESSES, THE LAST USED FIRST", 20, px, y, pw, 28f, PcInk, bold: true);
@@ -416,17 +419,45 @@ namespace PSXRacing.LifeSim
             }
             else
             {
-                float logo = PixSize(Mathf.Min(H * 0.42f, 250f)), top = -Mathf.Max(20f, (H - logo - 150f) * 0.5f);
-                PixImage(body, "logo", -logo * 0.5f, top, logo);
-                PcText("Windoors 98", 44, -240f, top - logo - 8f, 480f, 60f, Color.white, TextAnchor.MiddleCenter, true);
                 const int Blocks = 16;
-                float bw = Mathf.Min(420f, pcHalfW * 1.4f), by = top - logo - 92f, cell = (bw - 8f) / Blocks;
+                float by;
+                if (WindoorsKit.Teal != null) { PcTealPicture(H, Color.white); by = -H * 0.70f; if (back != null) back.color = new Color32(0, 134, 137, 255); }   // (his picture; its name ends at 0.62 of it)
+                else
+                {
+                    float logo = PixSize(Mathf.Min(H * 0.42f, 250f)), top = -Mathf.Max(20f, (H - logo - 150f) * 0.5f);
+                    PixImage(body, "logo", -logo * 0.5f, top, logo);
+                    PcText("Windoors 98", 44, -240f, top - logo - 8f, 480f, 60f, Color.white, TextAnchor.MiddleCenter, true);
+                    by = top - logo - 92f;
+                }
+                float bw = Mathf.Min(420f, pcHalfW * 1.4f), cell = (bw - 8f) / Blocks;
                 PcBevel(PcRect(body, "PcBootTrough", -bw * 0.5f, by, bw, 30f, new Color(0.01f, 0.07f, 0.09f, 1f)), false);
                 for (int i = 0; i < Blocks; i++)
                     pcBootBits.Add(PcRect(body, "PcBootBlock", -bw * 0.5f + 4f + i * cell + 1f, by - 4f, cell - 2f, 22f, new Color(0.96f, 0.76f, 0.16f, 1f)).gameObject);
             }
             body = page;
             PcBootShow(Application.isPlaying ? (pcBootAt < 0f ? 0f : Time.unscaledTime - pcBootAt) : check ? BootCheck : BootCheck + (BootAll - BootCheck) * 0.6f);
+        }
+
+        /// <summary>The teal picture whole and in its own shape, in the middle; what is left at the sides is its own teal.</summary>
+        RectTransform PcTealPicture(float H, Color tint)
+        {
+            var root = PcLayer("PcTeal");
+            var pic = WindoorsKit.Teal;
+            RawImage Put(string name, float w, Rect uv)
+            {
+                var ri = new GameObject(name, typeof(RectTransform)).AddComponent<RawImage>();
+                ri.transform.SetParent(root, false);
+                ri.texture = pic; ri.uvRect = uv; ri.color = tint; ri.raycastTarget = false;
+                var rt = ri.rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
+                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = new Vector2(w, H);
+                return ri;
+            }
+            float w0 = H * pic.width / pic.height;
+            if (w0 < pcHalfW * 2f) Put("PcTealSides", pcHalfW * 2f, new Rect(0.02f, 0.02f, 0.01f, 0.01f));
+            Put("PcTealPicture", w0, new Rect(0f, 0f, 1f, 1f));
+            return root;
         }
 
         /// <summary>As many lines, or as many blocks, as the time that has passed is worth.</summary>
@@ -455,6 +486,38 @@ namespace PSXRacing.LifeSim
             if (pcBootPart == 0 && t >= BootCheck) { pcBootPart = 1; Rebuild(); return true; }
             PcBootShow(t);
             return false;
+        }
+    }
+
+    /// <summary>The provider: KOL, Keyboard Online (owner, 2026-12-25). Its name and its addresses stand here only; a save keeps
+    /// which pages were read, never a name or an address.</summary>
+    public static class KolNet
+    {
+        public const string Name = "KOL", Long = "KEYBOARD ONLINE", Scheme = "kol://";
+        public static string Url(string host, string rest = "") => Scheme + host + ".kol/" + rest;
+    }
+
+    /// <summary>Private desktop art staged by tools/windoors-kit.ps1. Either file can be absent.</summary>
+    public static class WindoorsKit
+    {
+        static Texture2D teal, hill;
+        static bool askedTeal, askedHill;
+        // The wallpaper preference is independent of the optional KOL and boot sequence.
+        public static Texture2D Teal
+        {
+            get
+            {
+                if (!askedTeal) { askedTeal = true; teal = Resources.Load<Texture2D>("Devices/WindoorsKit/teal"); }
+                return teal;
+            }
+        }
+        public static Texture2D Hill
+        {
+            get
+            {
+                if (!askedHill) { askedHill = true; hill = Resources.Load<Texture2D>("Devices/WindoorsKit/hill"); }
+                return hill;
+            }
         }
     }
 

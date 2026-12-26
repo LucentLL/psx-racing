@@ -59,6 +59,9 @@ namespace PSXRacing.EditorTools
         /// <summary>A shop rings.</summary>
         static void OverBellNow(LifeHomeScreen screen, string where)
         {
+            if (PhoneLine.Now != null) Fail(where + " the last call is still up");
+            // (the call before it was hung up in this very frame here: the line counts as busy until the next one)
+            typeof(PhoneLine).GetField("overFrame", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, -1);
             OverDo(screen, "PhoneLineTick");
             if (!PhoneLine.Ringing || OverOf(screen) == null) Fail(where + " it does not ring over the page");
             else OverOf(screen).Blink(true);
@@ -257,6 +260,7 @@ namespace PSXRacing.EditorTools
                             OverDo(screen, "OverTick");
                             pic("21_street_who"); pics++;
                             TalkOverlaps(screen, size.Item1 + " the street");
+                            PhoneLine.HangUp();
                         });
                     }
 

@@ -104,7 +104,7 @@ namespace PSXRacing.LifeSim
             }
             if (closed == null)
             {
-                PcButton("CD OR MAGAZINE", rx, by, rw, bh, () => { footChoose = true; footBinArmed = false; focusAfterRebuild = "foot_burn"; Rebuild(); }).gameObject.name = "Btn_foot_way";
+                PcButton("CD OR MAGAZINE", rx, by, rw, bh, () => { footChoose = true; footBinArmed = false; focusAfterRebuild = "foot_back"; Rebuild(); }).gameObject.name = "Btn_foot_way";
                 by += bh + 6f;
             }
             PcButton("WATCH", rx, by, rw, bh, () =>
@@ -176,51 +176,56 @@ namespace PSXRacing.LifeSim
             int level = RaceFootage.LevelNow(S, f);
             PcPara(RaceFootage.TitleOf(f), 22, x, ref y, cw, PcInk, bold: true);
             PcPara(level > 0
-                ? "Burn it or send it in: one or the other. The way you do not take is closed for good, for this race and for anything cut from it. The file stays here for you to watch."
-                : "This one is for a CD. The file stays here for you to watch, and for anything you cut from it.",
+                ? "Burn it or send it in, not both. That goes for any clip cut from this race too. You can still watch it here."
+                : "This one is for a CD. You can still watch it here.",
                 20, x, ref y, cw, PcInk);
             y -= 4f;
             const float G = 14f;
-            float bh = pcCompact ? 42f : 46f, half = (cw - G) * 0.5f, boxFoot = foot + 46f, boxH = y - boxFoot, pw = half - 28f;
-            void Way(float bx, string box, string pic, string head, string line, string more, string label, string btn, UnityEngine.Events.UnityAction act)
+            float bh = pcCompact ? 42f : 46f, half = (cw - G) * 0.5f, pw = half - 28f, low = y;
+            int behind = body.childCount;   // the two boxes go behind their words: they are as tall as the longer one
+            void Way(float bx, string pic, string head, string line, string more)
             {
-                var r = PcRect(body, box, bx, y, half, boxH, PcField);
-                PcBevel(r, false);
                 float ic = Pix16(34f), px = bx + 14f, py = y - 10f, tx = px;
                 if (PcDeskArt.Has(pic)) { PixImage(body, pic, px, py, ic); tx += ic + 10f; }
                 FitNoCut(PcText(head, 22, tx, py, half - (tx - bx) - 10f, ic, PcInk, bold: true), half - (tx - bx) - 12f);
                 py -= ic + 8f;
                 PcPara(line, 20, px, ref py, pw, PcInk, bold: true);
                 if (more.Length > 0) PcPara(more, 20, px, ref py, pw, PcInk);
-                if (act != null) PcButton(label, px, boxFoot + bh + 12f, pw, bh, act).gameObject.name = btn;
+                low = Mathf.Min(low, py);
             }
-            Way(x, "FootCd", "cds16", "BURN TO CD", "The video store pays " + MenuKit.Money(Tapes.Price(f)) + " for it.",
-                "The disc lies on your desk until you sell it there.", "BURN TO CD", "Btn_foot_burn", () =>
-                {
-                    var d = RaceFootage.Burn(S, f, out string why);
-                    footChoose = false;
-                    shelfCache = null;
-                    focusAfterRebuild = "foot_" + f.id;
-                    Rebuild();
-                    Toast(d != null ? "BURNED TO CD. IT IS ON YOUR DESK." : why);
-                });
-            if (level > 0)
+            Way(x, "cds16", "BURN TO CD", "The video store pays " + MenuKit.Money(Tapes.Price(f)) + " for it.", "The disc stays on your desk until you sell it at the store.");
+            bool second = level > 0 && level < RaceFootage.Level(f);
+            if (level > 0) Way(x + half + G, "site16", name, "They would give it " + RaceFootage.LevelWord(level) + "." + (second ? " This month's cover is yours already." : ""), RaceFootage.Promise(S, mag, level));
+            else Way(x + half + G, "site16", name, "\"" + RaceFootage.NoThanks(f) + "\"", "");
+            low = Mathf.Max(low - 6f, foot + 46f + 12f + bh);
+            float boxFoot = low - bh - 12f;
+            foreach (float bx in new[] { x, x + half + G })
             {
-                bool second = level < RaceFootage.Level(f);
-                Way(x + half + G, "FootMag", "site16", name, "They would give it " + RaceFootage.LevelWord(level) + "." + (second ? " This month's cover is yours already." : ""),
-                    RaceFootage.Promise(mag, level), "SEND IT TO " + name, "Btn_foot_send", () =>
-                    {
-                        var u = RaceFootage.Publish(S, f, out int gain, out string why);
-                        footChoose = false;
-                        shelfCache = null;
-                        if (u == null) { Rebuild(); Toast(why); return; }
-                        OpenSite(Places.ById(mag));
-                        Toast(name + " RAN IT: " + RaceFootage.LevelWord(u.level).ToUpperInvariant() +
-                              (gain > 0 ? ".  " + (mag == RaceFootage.LegalMagId ? "RACING REP +" : "STREET REP +") + gain : "."));
-                    });
+                var r = PcRect(body, bx == x ? "FootCd" : "FootMag", bx, y, half, y - boxFoot, PcField);
+                PcBevel(r, false);
+                r.transform.SetSiblingIndex(behind);
             }
-            else Way(x + half + G, "FootMag", "site16", name, "\"" + RaceFootage.NoThanks(f) + "\"", "", "", "", null);
-            PcButton("BACK TO THE FOLDER", x, foot + 38f, Mathf.Min(cw, 260f), 38f, () => { footChoose = false; focusAfterRebuild = "foot_way"; Rebuild(); }).gameObject.name = "Btn_foot_back";
+            PcButton("BURN TO CD", x + 14f, low, pw, bh, () =>
+            {
+                var d = RaceFootage.Burn(S, f, out string why);
+                footChoose = false;
+                shelfCache = null;
+                focusAfterRebuild = "foot_" + f.id;
+                Rebuild();
+                Toast(d != null ? "BURNED TO CD. IT IS ON YOUR DESK." : why);
+            }).gameObject.name = "Btn_foot_burn";
+            if (level > 0) PcButton("SEND IT TO " + name, x + half + G + 14f, low, pw, bh, () =>
+            {
+                var u = RaceFootage.Publish(S, f, out int gain, out string why);
+                footChoose = false;
+                shelfCache = null;
+                if (u == null) { Rebuild(); Toast(why); return; }
+                OpenSite(Places.ById(mag));
+                Toast(name + " RAN IT: " + RaceFootage.LevelWord(u.level).ToUpperInvariant() +
+                      (gain > 0 ? ".  " + (mag == RaceFootage.LegalMagId ? "RACING REP +" : "STREET REP +") + gain : "."));
+            }).gameObject.name = "Btn_foot_send";
+            PcButton("BACK TO THE FOLDER", x, boxFoot - 8f, Mathf.Min(cw, 260f), 38f, () => { footChoose = false; focusAfterRebuild = "foot_way"; Rebuild(); }).gameObject.name = "Btn_foot_back";
+            if (pcDrawing != null && !pcDrawing.max && !pcCompact) PcFrameEnd(boxFoot - 8f - 38f - 12f);   // the window ends under the button, as a question's does
         }
 
         // =================== the discs on the desk ===================

@@ -240,6 +240,15 @@ namespace PSXRacing.EditorTools
             Check(off.Count == 0, where + ": every control is on screen", off.Count == 0 ? Screen.width + "x" + Screen.height : string.Join(" ", off));
         }
 
+        int doubled;
+        string sawTwo;
+        /// <summary>One phone: in its base or in the hand (the frame it changes hands in does not count).</summary>
+        void LateUpdate()
+        {
+            doubled = FindObjectsByType<PhoneHandset>(FindObjectsSortMode.None).Length > 1 ? doubled + 1 : 0;
+            if (doubled == 3 && sawTwo == null) sawTwo = PhoneLine.Now != null ? PhoneLine.Now.step.ToString() : "nobody on the phone";
+        }
+
         void Update()
         {
             if (stopAt > 0f && Time.realtimeSinceStartup > stopAt) { Check(false, "finished in time"); Done(); }
@@ -353,8 +362,18 @@ namespace PSXRacing.EditorTools
             Check(Over == null && bells.Count == 2 && !m.heard && ShopTalk.Unheard(S) == 1, "B: the machine has it", ShopTalk.Unheard(S) + " waiting");
             yield return Frames(10);
             Same(page, Shown(), "the yard's page is what it was");
+            // (in a window of his shape for this ring: the base is in sight beside the monitor, and the phone rings there)
+            var stage = Get<DeviceStage>("deviceStage");
+            RenderTexture wide = null;
+            if (Get<bool>("deviceUp") && stage != null && stage.Room != null && stage.Room.Set && stage.Camera.targetTexture == null) { stage.Camera.targetTexture = wide = new RenderTexture(1920, 1080, 24); yield return Frames(4); }
             ShopTalk.Ringing = m;
             yield return Frames(6);
+            if (wide == null) PhoneOverPlayCheck.log.AppendLine("  NOT CHECKED: where the phone rings (no desk on show in this run)");
+            else
+            {
+                Check(stage.PhoneInSight, "at 16:9 the phone's base is in sight from the page", stage.Camera.pixelWidth + "x" + stage.Camera.pixelHeight);
+                Check(At(PhoneStep.Bell) && !PhoneOver.Out && stage.Room != null && stage.Room.PhoneHome && stage.Room.PhoneRings && stage.Room.ChargeLit, "it rings in its base, nothing in the hand", PhoneOver.Out ? "in the hand" : "in the base");
+            }
             float rang = Time.realtimeSinceStartup;
             yield return Until(() => PhoneLine.Now == null, 16f);
             Check(PhoneLine.Now == null && !m.heard, "nobody picks up: it stops by itself", (Time.realtimeSinceStartup - rang).ToString("0.0") + " s");
@@ -362,6 +381,13 @@ namespace PSXRacing.EditorTools
             yield return Frames(6);
             yield return Type(Key.P);
             yield return Until(() => At(PhoneStep.Talk), 4f);
+            if (wide != null)
+            {
+                Check(PhoneOver.Out && !stage.Room.PhoneHome && !stage.Room.ChargeLit, "picked up: in the hand, the base empty and dark", PhoneOver.Out ? "in the hand" : "in the base");
+                stage.Camera.targetTexture = null;
+                UnityEngine.Object.Destroy(wide);
+                yield return Frames(4);
+            }
             Check(Now != null && Now.node == "shop.estimate" && m.heard, "P: picked up, the estimate", Now?.Said);
             OnScreen("the estimate");
             int at = Now != null ? Now.Answers().FindIndex(a => a.key == "all") + 1 : 0;
@@ -419,6 +445,7 @@ namespace PSXRacing.EditorTools
                 InputSystem.settings.backgroundBehavior = backgroundWas;
                 InputSystem.settings.editorInputBehaviorInPlayMode = behaviourWas;
             }
+            Check(sawTwo == null, "one phone all the way: never one in the hand and one in the base", sawTwo);
             ShopTalk.FullDayOverride = -1;
             PhoneOverPlayCheck.Finish();
             EditorApplication.Exit(PhoneOverPlayCheck.failures == 0 ? 0 : 1);

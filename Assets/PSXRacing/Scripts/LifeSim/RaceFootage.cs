@@ -48,16 +48,18 @@ namespace PSXRacing.LifeSim
     /// WHOSE: a recording belongs to the career that drove it; another one can watch it. An older file does not say whose it
     /// is: the first career that uses it has it.
     ///
-    /// Switch: PSX_FOOTAGE=1 (the LAB's row "footage"). Off = the shelf and the video counter as before.
+    /// Switch: PSX_FOOTAGE=1 / 0 (the LAB's row "footage"). Off = the shelf and the video counter as before.
     /// </summary>
     public static class RaceFootage
     {
+        /// <summary>The row as the game is delivered.</summary>
+        public const bool StartsOn = false;   // until the played checks are through
         static int on = -1;
         public static bool On
         {
             get
             {
-                if (on < 0) on = Environment.GetEnvironmentVariable("PSX_FOOTAGE") == "1" ? 1 : 0;
+                if (on < 0) on = (Environment.GetEnvironmentVariable("PSX_FOOTAGE") is string v && v.Length > 0 ? v == "1" : StartsOn) ? 1 : 0;
                 return on == 1;
             }
             set => on = value ? 1 : 0;
@@ -364,10 +366,10 @@ namespace PSXRacing.LifeSim
             return RoadOf(h) + (p.Length > 0 ? ", " + p : "");
         }
 
-        /// <summary>The second half: the car and the date. "KURAI 240, Jun 12 1999".</summary>
+        /// <summary>The second half: the car and the date. "KURAI 240, Jun 12 199X".</summary>
         public static string UnderOf(Tapes.Header h)
         {
-            string car = LifeHomeScreen.ShortCar(h.PlayerCarName), date = DayOf(h.day) + " " + LifeRules.DateOf(h.day).Year;
+            string car = LifeHomeScreen.ShortCar(h.PlayerCarName), date = DayOf(h.day) + " " + LifeRules.YearOnScreen(LifeRules.DateOf(h.day));
             return car.Length > 0 ? car + ", " + date : date;
         }
 
@@ -408,9 +410,12 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>What an upload does for the player, before he chooses: no number.</summary>
-        public static string Promise(string mag, int level)
+        public static string Promise(LifeState s, string mag, int level)
         {
             bool legal = mag == LegalMagId;
+            if ((legal ? s.racingRep : s.streetRep) >= 100f)   // (the choice is final: do not promise what cannot come)
+                return legal ? "Everybody at the track knows your name already. No more racing rep, no money."
+                             : "Everybody on the street knows your name already. No more street rep, no money.";
             switch (level)
             {
                 case Cover: return legal ? "Everybody at the track sees your car. Racing rep, no money." : "The whole street sees your car. Street rep, no money.";

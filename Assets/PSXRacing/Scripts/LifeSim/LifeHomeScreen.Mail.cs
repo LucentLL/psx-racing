@@ -29,6 +29,14 @@ namespace PSXRacing.LifeSim
             WireNavigation();
         }
 
+        /// <summary>Leaned back and at rest: only now do the things have their buttons, so the pad's cursor goes to the computer.</summary>
+        void DeskArrived()
+        {
+            if (tab != "computer" || !PcLeaned || PcBooting || OverUp) return;
+            focusAfterRebuild = "desk_pc";
+            WireNavigation();
+        }
+
         /// <summary>B on the bare desktop: back in the chair. False where there is no desk (a phone's full-window computer).</summary>
         bool PcLeanBack()
         {
@@ -103,14 +111,37 @@ namespace PSXRacing.LifeSim
         // =================== the mail ===================
 
         string mailFrom = "main", mailDoor = "";
-        MailItem mailOpen;
-        int mailPage;
+        MailItem mailOpen, mailSheetOf;
+        int mailPage, mailSheet;
 
         static readonly Color[] MailInk =
         {
             new Color(0.17f, 0.36f, 0.60f), new Color(0.56f, 0.30f, 0.16f), new Color(0.62f, 0.50f, 0.22f),
             new Color(0.30f, 0.30f, 0.33f), new Color(0.72f, 0.18f, 0.14f), new Color(0.80f, 0.40f, 0.12f),
         };
+
+        /// <summary>A text cut into sheets of a height, always between two words.</summary>
+        static List<string> Sheets(Text on, string all, float height)
+        {
+            var sheets = new List<string>();
+            string rest = (all ?? "").Trim();
+            while (rest.Length > 0 && sheets.Count < 20)
+            {
+                var ends = new List<int>();
+                for (int i = 1; i < rest.Length; i++) if (char.IsWhiteSpace(rest[i]) && !char.IsWhiteSpace(rest[i - 1])) ends.Add(i);
+                ends.Add(rest.Length);
+                int lo = 0, hi = ends.Count - 1;
+                while (lo < hi)
+                {
+                    int mid = (lo + hi + 1) / 2;
+                    on.text = rest.Substring(0, ends[mid]);
+                    if (on.preferredHeight + 2f <= height) lo = mid; else hi = mid - 1;
+                }
+                sheets.Add(rest.Substring(0, ends[lo]));
+                rest = rest.Substring(ends[lo]).TrimStart();
+            }
+            return sheets;
+        }
 
         void BuildMail()
         {
@@ -144,8 +175,8 @@ namespace PSXRacing.LifeSim
             const float G = 10f, RowH = 68f, RowGap = 6f;
             float room = y - (foot + G), lw = Mathf.Floor(ColW * 0.42f), rx = ColL + lw + 14f, rw = ColW - lw - 14f;
             int fit = Mathf.Max(1, Mathf.FloorToInt((room + RowGap) / (RowH + RowGap))), pages = Mathf.Max(1, Mathf.CeilToInt(list.Count / (float)fit));
-            if (mailOpen == null || !list.Contains(mailOpen)) { mailOpen = list.Find(m => !m.read) ?? list[0]; mailPage = list.IndexOf(mailOpen) / fit; }
-            mailPage = Mathf.Clamp(mailPage, 0, pages - 1);
+            if (mailOpen == null || !list.Contains(mailOpen)) { mailOpen = list.Find(m => !m.read) ?? list[0]; }
+            mailPage = Mathf.Clamp(list.IndexOf(mailOpen) / fit, 0, pages - 1);   // (the list stands where the open letter is, whatever the window)
             bool news = !mailOpen.read;
             mailOpen.read = true;
             if (news && Application.isPlaying) LifeSimManager.Save();
@@ -224,7 +255,19 @@ namespace PSXRacing.LifeSim
                 if (words != null) KillNow(words.rectTransform);
                 words = MenuKit.Para(sheet, mailOpen.body ?? "", size, new Vector2(0f, 1f), new Vector2(M, cy), out float used, TextAnchor.UpperLeft, ink, iw2);
                 var o = words.GetComponent<Outline>(); if (o != null) o.enabled = false;
-                if (used <= left) break;
+                if (used <= left) { left = -1f; break; }
+            }
+            if (left > 0f)
+            {
+                // A long letter in a low window: it has sheets of its own, turned one by one, the last one back to the first.
+                if (mailSheetOf != mailOpen) { mailSheetOf = mailOpen; mailSheet = 0; }
+                words.fontSize = 22;
+                var sheets = Sheets(words, mailOpen.body, left);
+                mailSheet = Mathf.Clamp(mailSheet, 0, sheets.Count - 1);
+                words.text = sheets[mailSheet];
+                words.rectTransform.sizeDelta = new Vector2(iw2, Mathf.Ceil(words.preferredHeight) + 2f);
+                int all = sheets.Count;
+                CdAction("Btn_mail_sheet", "PAGE  " + (mailSheet + 1) + " / " + all + "  >", null, rx, foot, Mathf.Min(240f, what != null ? rw - 330f : rw), footH, CdPressBg, () => { mailSheet = (mailSheet + 1) % all; Rebuild(); }, null, 22);
             }
             if (what != null) CdAction("Btn_mail_act", what, null, rx + rw - 320f, foot, 320f, footH, StSoonBg, act, null, 24);
         }

@@ -1,12 +1,62 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using PSXRacing.Devices;
 using PSXRacing.LifeSim;
 
 namespace PSXRacing.EditorTools
 {
     public static partial class LifeSimSelfTest
     {
+        /// <summary>ONE PHONE (owner, 2026-12-25: "one phone, nokia that has a charging base"): the desk and the call together show one
+        /// handset at every step, and the base is lit only with the phone in it.</summary>
+        static void TestOnePhone()
+        {
+            Line("one phone: in its base or in the hand");
+            bool deskWas = DeskSet.On;
+            var root = new GameObject("OnePhoneTest");
+            var mat = new Material(Shader.Find("PSX/Lit") ?? Shader.Find("Universal Render Pipeline/Lit"));
+            PcRoom room = null;
+            try
+            {
+                DeskSet.On = true;
+                room = PcRoom.Build(root.transform, mat);
+                Check(room != null && room.Set, "the desk stands, with its phone");
+                if (room == null) return;
+                var o = PhoneOver.Make(root.transform);
+                void Now(string when, bool inBase)
+                {
+                    room.Tick();
+                    int n = root.GetComponentsInChildren<PhoneHandset>().Length;
+                    Check(n == 1 && room.PhoneHome == inBase && room.ChargeLit == inBase, when + ": one phone, " + (inBase ? "in its base, the light on" : "in the hand, the base empty and dark"), n + (room.PhoneHome ? ", home" : ", out") + (room.ChargeLit ? ", lit" : ", dark"));
+                }
+                Now("nobody calls", true);
+                o.Show(); o.Ring(false);
+                Now("he takes it", false);
+                o.Hide();
+                Now("he hangs up", true);
+                o.Show(); o.Ring(true, true);
+                Now("it rings on the desk before him", true);
+                o.Ring(false, true);
+                Now("he picks it up", false);
+                o.Hide();
+                Now("and hangs up", true);
+                o.Show(); o.Ring(true, false);
+                Now("it rings and no desk is in sight", false);
+                o.Hide();
+                Now("he lets it ring", true);
+                o.Show(); o.Ring(true, true); o.Hide();
+                Now("it rang on the desk and nobody came", true);
+            }
+            finally
+            {
+                room?.Dispose();
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(mat);
+                DeskSet.On = deskWas;
+            }
+        }
+
         static Talk PvCall(EventDef ev) => PhoneTalk.Open(ptS, new PhoneCall { place = "event:" + ev.id, matter = PhoneLine.AboutEvent, id = ev.id });
 
         /// <summary>SIGNING UP IS A CALL (PC144): the organizer, the fee, the calendar; what lets the player ask for less; the street that does not know him.</summary>

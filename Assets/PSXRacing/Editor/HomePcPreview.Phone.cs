@@ -59,6 +59,28 @@ namespace PSXRacing.EditorTools
                 things.Add((t.name, In(t.rectTransform, new Rect(box.xMin, box.yMax - high, box.width, high))));
                 if (rows.Count > t.text.Split('\n').Length) Fail(where + " " + t.name + " wraps where nobody counted it: " + t.text.Replace('\n', '|'));
             }
+            // the one-line words against each other, each as wide as its letters are ("THE BILL SO FAR" once ran into the car's name)
+            var lines = new List<(string name, Rect r)>();
+            foreach (var t in body.GetComponentsInChildren<Text>())
+            {
+                if (!t.isActiveAndEnabled || string.IsNullOrWhiteSpace(t.text) || t.name == "TalkSaid" || t.name == "TalkNote" || t.text.Contains("\n")) continue;
+                var box = t.rectTransform.rect;
+                float wide = t.preferredWidth, high = t.fontSize * 0.7f;
+                if (wide > box.width + 1f && t.horizontalOverflow == HorizontalWrapMode.Wrap) continue;   // (a paragraph)
+                int col = (int)t.alignment % 3, row = (int)t.alignment / 3;
+                float x0 = col == 0 ? box.xMin : col == 1 ? box.center.x - wide * 0.5f : box.xMax - wide;
+                float y0 = row == 0 ? box.yMax - t.fontSize : row == 1 ? box.center.y - high * 0.5f : box.yMin;
+                lines.Add(("\"" + t.text + "\"", In(t.rectTransform, new Rect(x0, y0, wide, high))));
+            }
+            for (int i = 0; i < lines.Count; i++)
+                for (int k = i + 1; k < lines.Count; k++)
+                {
+                    float ox = Mathf.Min(lines[i].r.xMax, lines[k].r.xMax) - Mathf.Max(lines[i].r.xMin, lines[k].r.xMin);
+                    float oy = Mathf.Min(lines[i].r.yMax, lines[k].r.yMax) - Mathf.Max(lines[i].r.yMin, lines[k].r.yMin);
+                    if (ox <= 1f || oy <= 2f) continue;
+                    bad++;
+                    if (!quiet) Fail(where + " " + lines[i].name + " runs into " + lines[k].name + " by " + ox.ToString("0"));
+                }
             if (things.Count == 0) return bad;
             foreach (var t in body.GetComponentsInChildren<RectTransform>())
                 if (t.name.StartsWith("Btn_") || t.name == "WorkOrder" || t.name == "TalkCalm") things.Add((t.name, In(t, t.rect)));

@@ -41,9 +41,17 @@ namespace PSXRacing.Devices
         Transform hand;
         Camera cam;
         RenderTexture rt;
-        float slide, dimTo;
-        bool leaving, ringing;
+        float slide, lift, dimTo;
+        bool leaving, ringing, inBase;
         int fresh;
+
+        /// <summary>Whether that place of the window is on the phone in its base.</summary>
+        public Func<Vector2, bool> OnDesk;
+
+        // ONE PHONE (owner, 2026-12-25: "one phone, nokia that has a charging base"): it is in its base or here, never in both.
+        static PhoneOver last;
+        /// <summary>The handset is not in its base: it is held, or still on its way back. Whatever has a base asks this.</summary>
+        public static bool Out => PhoneLine.InHand || last != null && last.set != null && last.set.activeInHierarchy;
 
         public static PhoneOver Make(Transform parent)
         {
@@ -60,7 +68,7 @@ namespace PSXRacing.Devices
             var d = MenuKit.Stretch(Canvas.transform, "PhoneDim", Vector2.zero, Vector2.one, 0f, 0f, 0f, 0f, Color.clear);
             dim = d.GetComponent<Image>();
             dim.raycastTarget = true;   // the page under it hears nothing
-            d.gameObject.AddComponent<PhoneTap>().act = _ => Tapped?.Invoke(' ');
+            d.gameObject.AddComponent<PhoneTap>().act = e => Tapped?.Invoke(ringing && inBase && OnDesk != null && OnDesk(e.position) ? 'T' : ' ');   // (the phone that rings on the desk is picked up there)
             var pic = new GameObject("PhonePicture", typeof(RectTransform));
             pic.transform.SetParent(Canvas.transform, false);
             picture = pic.AddComponent<RawImage>();
@@ -146,15 +154,26 @@ namespace PSXRacing.Devices
         public void Show()
         {
             Up = true; leaving = false;
-            if (!Canvas.gameObject.activeSelf) slide = 0f;
+            if (!Canvas.gameObject.activeSelf) slide = lift = 0f;
             Canvas.gameObject.SetActive(true);
-            set.SetActive(true);
+            last = this;
+            Hold(true);
             Handset.Lamp(false);
             Handset.Backlight(true);
             ringing = false;
             dimTo = 0.46f;
             Place();
-            if (!Application.isPlaying) { slide = 1f; Pose(); }
+            if (!Application.isPlaying) { slide = lift = 1f; Pose(); }
+        }
+
+        /// <summary>The handset is here; or it is not, and rings in its base in sight on the desk.</summary>
+        void Hold(bool here)
+        {
+            inBase = !here;
+            if (set.activeSelf == here) return;
+            set.SetActive(here);
+            picture.enabled = here;
+            lift = here && !Application.isPlaying ? 1f : 0f;
         }
 
         /// <summary>The words go at once and the page has the player's hands again; the handset sinks out of the picture.</summary>
@@ -169,7 +188,7 @@ namespace PSXRacing.Devices
 
         void Gone()
         {
-            leaving = false; slide = 0f;
+            leaving = false; slide = lift = 0f;
             if (cam != null) cam.enabled = false;
             Canvas.gameObject.SetActive(false);
             set.SetActive(false);
@@ -190,6 +209,7 @@ namespace PSXRacing.Devices
         public void Place()
         {
             dim.raycastTarget = picture.raycastTarget = true;
+            picture.enabled = !inBase;
             Frame(out _, out var p);
             picture.rectTransform.sizeDelta = new Vector2(p.width, p.height);
             // Twice as fine as it is shown, and shown through its half-size copy: edges without steps.
@@ -210,18 +230,19 @@ namespace PSXRacing.Devices
         void Pose()
         {
             Frame(out _, out var p);
-            float k = 1f - (1f - slide) * (1f - slide) * (1f - slide);
+            float k = 1f - (1f - slide) * (1f - slide) * (1f - slide), up = 1f - (1f - lift) * (1f - lift) * (1f - lift);
             float shake = ringing && Time.unscaledTime % PhoneSounds.BellSeconds < 1.1f ? Mathf.Sin(Time.unscaledTime * 75f) * 2.2f : 0f;
-            picture.rectTransform.anchoredPosition = new Vector2(p.center.x + shake, p.y - (1f - k) * (p.height + 40f));
+            picture.rectTransform.anchoredPosition = new Vector2(p.center.x + shake, p.y - (1f - up) * (p.height + 40f));
             dim.color = new Color(0f, 0f, 0f, dimTo * k);
         }
 
         void Update()
         {
             if (!Up && !leaving) return;
-            float s = Mathf.MoveTowards(slide, leaving ? 0f : 1f, Mathf.Min(Time.unscaledDeltaTime, 0.05f) / SlideSeconds);
-            if (s != slide || ringing) { slide = s; Pose(); }
-            if (leaving && slide <= 0f) Gone();
+            float step = Mathf.Min(Time.unscaledDeltaTime, 0.05f) / SlideSeconds;
+            float s = Mathf.MoveTowards(slide, leaving ? 0f : 1f, step), l = Mathf.MoveTowards(lift, leaving || inBase ? 0f : 1f, step);
+            if (s != slide || l != lift || ringing) { slide = s; lift = l; Pose(); }
+            if (leaving && slide <= 0f && lift <= 0f) Gone();
         }
 
         void LateUpdate()
@@ -269,11 +290,12 @@ namespace PSXRacing.Devices
 
         public void Key(char c) { Handset.Press(c); Touch(); }
 
-        /// <summary>It rings: the lamp, the shaking.</summary>
-        public void Ring(bool on)
+        /// <summary>It rings: the lamp, the shaking. <paramref name="onDesk"/>: it does so in its base, which is in sight; picked up it comes from there.</summary>
+        public void Ring(bool on, bool onDesk = false)
         {
             ringing = on;
-            dimTo = on ? 0.30f : 0.46f;
+            Hold(!(on && onDesk));
+            dimTo = !on ? 0.46f : onDesk ? 0.12f : 0.30f;
             Handset.Lamp(on);
             Touch();
             Pose();
