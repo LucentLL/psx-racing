@@ -62,7 +62,7 @@ namespace PSXRacing.City
         }
         /// <summary>A road's own pavement (or a slab's) under a point: its height, NaN without.</summary>
         static float PfPaveY(CityMap map, Trims trims, Vector2 f) { var tr = SurfaceTrims(map, trims); PfSwap(); try { MsGather(map, tr, f - Vector2.one * 3f, f + Vector2.one * 3f); return CiRoadY(f); } finally { PfSwap(); } }
-        /// <summary>The strips read: 0 none here, 1 an island inside its curb line, 2 asphalt.</summary>
+        /// <summary>The strips read: 0 none here, 1 an island inside its curb line (or a wide median's level lawn, without a curb), 2 asphalt.</summary>
         static byte PfAt(Vector2 p, out float y)
         {
             byte best = 0; y = float.NaN; if (pfSpare == null) return 0;
@@ -77,7 +77,7 @@ namespace PSXRacing.City
                 for (int i = 0; i + 1 < R.n; i++)
                 {
                     if (R.st[i] == MsNone || R.st[i + 1] == MsNone || (R.st[i] == MsShut && R.st[i + 1] == MsShut)) continue; Vector3 a = R.V(i, R.ra[i], 0f), b = R.V(i, R.rb[i], 0f), c = R.V(i + 1, R.rb[i + 1], 0f), d = R.V(i + 1, R.ra[i + 1], 0f); if (!InTri2(p, a, b, c) && !InTri2(p, a, c, d)) continue;
-                    bool isle = R.st[i] == MsIsland && R.st[i + 1] == MsIsland && R.k[i] > 0.9f && R.k[i + 1] > 0.9f; if (isle) { a = R.V(i, R.eA[i], 0f); b = R.V(i, R.eB[i], 0f); c = R.V(i + 1, R.eB[i + 1], 0f); d = R.V(i + 1, R.eA[i + 1], 0f); isle = InTri2(p, a, b, c) || InTri2(p, a, c, d); }
+                    bool isle = R.st[i] == MsIsland && R.st[i + 1] == MsIsland && ((R.k[i] > 0.9f && R.k[i + 1] > 0.9f) || (R.k[i] <= 0f && R.k[i + 1] <= 0f)); if (isle) { a = R.V(i, R.eA[i], 0f); b = R.V(i, R.eB[i], 0f); c = R.V(i + 1, R.eB[i + 1], 0f); d = R.V(i + 1, R.eA[i + 1], 0f); isle = InTri2(p, a, b, c) || InTri2(p, a, c, d); }
                     if (!isle && !R.sub && !(R.track != null && R.track[i] != 0)) { y = PfY(p, R.V(i, R.ra[i], -MsDrop), R.V(i, R.rb[i], -MsDrop), R.V(i + 1, R.rb[i + 1], -MsDrop), R.V(i + 1, R.ra[i + 1], -MsDrop)); pfWhat = R.st[i] == MsIsland && R.st[i + 1] == MsIsland ? 'K' : R.st[i] == MsShut || R.st[i + 1] == MsShut ? 'S' : 'O'; return 2; } if (isle) best = 1;
                 }
             }
@@ -88,6 +88,20 @@ namespace PSXRacing.City
         {
             if (!InTri2(p, a, b, c)) b = d; float det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(det) < 1e-6f) return 0.5f * (a.y + c.y);
             float u = ((p.x - a.x) * (c.z - a.z) - (c.x - a.x) * (p.y - a.z)) / det, v = ((b.x - a.x) * (p.y - a.z) - (p.x - a.x) * (b.z - a.z)) / det; return a.y + u * (b.y - a.y) + v * (c.y - a.y);
+        }
+        /// <summary>Tools: the main streets' benches, bins and planters (EmitStreetFurniture's own walk), each with what the foot rule says of its place (0: free).</summary>
+        public static void FurnitureFeet(CityMap map, Trims trims, System.Action<Vector2, int, int, char> each)
+        {
+            foreach (var e in map.edges)
+            {
+                if (StreetDressOf(map, e) != DressMain || !StreetTreePlan(map, trims, e, out float lo, out float step, out int n) || n < 2) continue;
+                for (int k = 0; k < n; k++) for (int side = -1; side <= 1; side += 2)
+                {
+                    int what = (k + (side > 0 ? 2 : 0)) & 3; if (what != 1 && what != 3) continue; float s = lo + (k + 0.75f) * step; if (s > e.length - 2f) continue;
+                    RoadsideOccupancy.RoadEdgeAt(e, trims, s, out var c, out var right, out float hl, out float hr); var p = c + right * side * ((side > 0 ? hr : hl) + TreeOutM + 0.15f);
+                    if (FurnitureFits(map, trims, e, s, p, e.TangentAt(s), 1.3f)) each(p, e.index, what, PfWhyAt(map, trims, p, 0.35f));
+                }
+            }
         }
         /// <summary>Tools: a car park's own asphalt.</summary>
         public static bool LotAt(CityMap map, Vector2 q) => LotsOn && LotPavementAt(map, q) >= 0;

@@ -1315,9 +1315,11 @@ namespace PSXRacing.City
                     // suburban and arterial (span wires): the set-back wire first;
                     // uptown (mast arms): the arms and posts first, the wire last
                     if (!j.uptown) BackSpan(j, st);
+                    if (CityMeshes.PoleFootOn && !j.uptown) for (int i = 0; i < n; i++) OwnTwo(j, i, st);   // (MEDIANS-1225) CitySignals.OwnWire.cs
                     for (int i = 0; i < n; i++)
                         if (furnishView[i] < 2) Supplement(j, i, corner[i], st);
                     if (j.uptown) BackSpan(j, st);
+                    if (CityMeshes.PoleFootOn && j.uptown) for (int i = 0; i < n; i++) OwnTwo(j, i, st);
                     // a DEEP junction (a divided road crossed, a wide box: the nearest
                     // far-side face 120 ft or more past the stop line - Carnegie
                     // Boulevard at Colony Road, 45 m) reads small from the approach:
@@ -1765,7 +1767,7 @@ namespace PSXRacing.City
             // wire's pole stood out on the fan, in the travelled way)
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return false;
             // (MEDIANS-1225) ... and off the asphalt in front of a median's end, which neither of the two knows: CityMeshes.PoleFoot.cs
-            if (CityMeshes.PoleFootOn && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return false;
+            if (CityMeshes.PoleFootOn && !OldFeet(furnishJ) && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return false;
             // the ground not too far off the road's (no pole down a bank)
             return true;
         }
@@ -1815,7 +1817,7 @@ namespace PSXRacing.City
             float d = sm.RoadEdgeDistance(f, offM + r + 2f, out _, out _, out _);
             if (d < offM + r) return 3;
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return 4;
-            if (CityMeshes.PoleFootOn && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return 4;
+            if (CityMeshes.PoleFootOn && !OldFeet(furnishJ) && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return 4;
             return 7;
         }
 
