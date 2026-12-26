@@ -57,12 +57,22 @@ namespace PSXRacing.EditorTools
             LifeSimManager.StartNewGame("Foot Check", 24, LifeRules.DefaultJobIndex);
             var S = LifeSimManager.State;
             S.day = 40; S.slotIndex = 1; S.money = 9000; S.health = 100f; S.jobFrom = Duty.Ord(400, 0);
-            var spec = CarCatalog.All.First(c => !c.IsRaceCar && !c.IsRallyCar && c.origin == "jpn" && CarShell.DefFor(c) != null && c.price < 25000);
+            // four cars of one name: three years of it, and the first of them once more in another paint
+            var kin = CarCatalog.All.Where(c => !c.IsRaceCar && !c.IsRallyCar && c.origin == "jpn" && CarShell.DefFor(c) != null && c.price < 25000)
+                                    .GroupBy(c => PhoneTalk.CarWord(c.name)).First(k => k.Count() > 2).Take(3).ToList();
+            kin.Add(kin[0]);
             S.cars.Clear();
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 4; i++)
             {
+                var spec = kin[i];
                 var car = CarMarket.MakeOwnedCar(S, spec, 85, 60000f, spec.price);
                 if (!S.cars.Contains(car)) S.cars.Add(car);
+                if (i == 3)
+                {
+                    var def = Paint.DefFor(spec);
+                    int other = Enumerable.Range(0, def.skinNames.Length).First(k => Showroom.PaintName(def, k) != null && Showroom.PaintName(def, k) != Showroom.PaintName(def, Paint.SkinFor(S.cars[0])));
+                    car.paintSkin = def.skinNames[other];
+                }
                 car.faults.Clear();
                 car.fuel = 95f; car.tires = car.engine = car.coolant = 90f;
             }
@@ -201,7 +211,10 @@ namespace PSXRacing.EditorTools
             // ---- 2. the garage, the mechanic ----
             var g = FindFirstObjectByType<GarageWorld>();
             var bay = g.bays[0];
-            yield return Stand(bay.position + bay.right * 1.9f + bay.forward * 1.7f, bay.position - bay.forward * 0.6f);
+            // (under the roof, by a wall, looking at the car; 1.9 m beside the bay is the grass on the other side of the siding)
+            bool under = Close(bay.position, false, out var by, out var inward, out var whichWall);
+            Check(under, "a place in the garage, under its roof", whichWall);
+            yield return under ? Stand(by + inward * 0.25f, bay.position) : Stand(bay.position + bay.right * 1.9f + bay.forward * 1.7f, bay.position - bay.forward * 0.6f);
             var hold = GameObject.Find("GarageCanvas") != null ? GameObject.Find("GarageCanvas").GetComponent<Canvas>() : null;
             yield return Shot("foot_garage_hint", 1920, 1080, hold);
             yield return Press(GamepadButton.Select);
@@ -232,6 +245,14 @@ namespace PSXRacing.EditorTools
             yield return Until(() => At(PhoneStep.Bell), 3f);
             Check(At(PhoneStep.Bell) && Over != null, "a shop calls: it rings in the garage", PhoneLine.Now);
             yield return Shot("foot_garage_rings", 1920, 1080);
+            if (!At(PhoneStep.Bell))   // (the picture took longer than the four rings: it rings once more)
+            {
+                yield return Until(() => !PhoneLine.Busy, 4f);
+                m.heard = false;
+                if (!ShopTalk.Book(S).messages.Contains(m)) ShopTalk.Book(S).messages.Add(m);
+                ShopTalk.Ringing = m;
+                yield return Until(() => At(PhoneStep.Bell), 3f);
+            }
             yield return Type(Key.P);
             yield return Until(() => At(PhoneStep.Talk), 6f);
             Check(At(PhoneStep.Talk) && m.heard, "P: picked up, the estimate", Get<Talk>("talk")?.Said);
@@ -242,8 +263,9 @@ namespace PSXRacing.EditorTools
             Check(Over == null && Walk.enabled, "hung up, he walks on");
 
             // ---- 3b. close to things ----
-            yield return Beside("garage_wall", bay.position + bay.right * 1.9f + bay.forward * 1.7f, false, null);
-            yield return Beside("garage_car", bay.position, true, null);
+            yield return Beside("garage_wall", bay.position, false, null);
+            foreach (var b in g.bays.OrderBy(x => (x.position - bay.position).sqrMagnitude))   // (the nearest car there is)
+                if (b == g.bays[g.bays.Length - 1] || Close(b.position, true, out _, out _, out _)) { yield return Beside("garage_car", b.position, true, null); break; }
             if (g.beds.Length > 0) yield return Beside("house_wall", g.beds[0].position, false, null);
             else Check(false, "the house has a bed to stand by");
 
@@ -273,8 +295,10 @@ namespace PSXRacing.EditorTools
             var said = new List<string>();
             foreach (var b in Over.Body.GetComponentsInChildren<Button>())
                 if (b.name.StartsWith("Btn_talk_")) said.Add(string.Join(" ", b.GetComponentsInChildren<Text>().Select(t => t.text).Where(t => t.Length > 1)));
-            Check(said.Count > 2 && said.Distinct().Count() == said.Count, "with three cars of one model every answer reads differently", string.Join(" | ", said));
+            Check(said.Count > 2 && said.Distinct().Count() == said.Count, "with four cars of one name every answer reads differently", string.Join(" | ", said));
             yield return Shot("foot_pizza_talk", 1920, 1080);
+            yield return Shot("foot_pizza_talk_43", 1440, 1080);
+            yield return Shot("foot_pizza_talk_his", 2572, 1447);
             typeof(LifeHomeScreen).GetMethod("PhoneDoor", Any).Invoke(menu, new object[] { "market" });
             yield return Frames(4);
             Check(Over != null && At(PhoneStep.Talk) && Get<string>("tab") != "market", "what leads home has to wait, the talk goes on");
@@ -308,33 +332,50 @@ namespace PSXRacing.EditorTools
             return false;
         }
 
-        /// <summary>The nearest place where he can stand right against a wall (or a car): as close as his own body lets him, and free.</summary>
+        /// <summary>The nearest place where he can stand right against a wall (or a car): as close as his own body lets him, free, and under a roof.</summary>
         static bool Close(Vector3 from, bool car, out Vector3 at, out Vector3 normal, out string what)
         {
+            const int Solid = ~(1 << 2);
+            const QueryTriggerInteraction No = QueryTriggerInteraction.Ignore;
             var cc = Walk.GetComponent<CharacterController>();
             float gap = cc.radius + cc.skinWidth + 0.005f, best = float.MaxValue;
-            at = normal = Vector3.zero; what = "nothing found";
-            for (float r = 0f; r <= (car ? 0f : 1.5f); r += 0.75f)
-                for (int i = 0; i < 24; i++)
+            at = normal = Vector3.zero;
+            int rays = 0, flat = 0, tall = 0, free = 0, roofed = 0;
+            string of = "nothing";
+            // a wall: from there outward, at a few heights (the point may be on a bed); a car: from all around toward it
+            foreach (float up in car ? new[] { 0.45f, 0.8f } : new[] { 1.1f, 0.6f, 0.1f })
+                for (int i = 0; i < 72; i++)
                 {
+                    float r = car ? 0f : i / 24 * 0.75f;
                     var d = Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward;
-                    var o = from + Vector3.up * (car ? 0.65f : 1.1f) + (r > 0f ? Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * r : Vector3.zero);
-                    if (car) { o += d * 4f; d = -d; }   // (from outside, toward it)
-                    // (a wall: the first thing that way; a car: the first of a car that way, the garage's own walls are nearer)
-                    var hit = Physics.RaycastAll(o, d, car ? 4f : 9f, ~(1 << 2), QueryTriggerInteraction.Ignore).Where(x => x.collider != cc && (!car || OfACar(x.collider))).OrderBy(x => x.distance).FirstOrDefault();
-                    if (hit.collider == null || OfACar(hit.collider) != car) continue;
+                    var o = from + Vector3.up * up + Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * r;
+                    if (car) { o += d * 4f; d = -d; }
+                    var hit = Physics.RaycastAll(o, d, car ? 4f : 9f, Solid, No).Where(x => x.collider != cc && (!car || OfACar(x.collider))).OrderBy(x => x.distance).FirstOrDefault();
+                    if (hit.collider == null || OfACar(hit.collider) != car || hit.distance + r >= best) continue;
+                    rays++;
                     var n = hit.normal; n.y = 0f;
-                    if (n.sqrMagnitude < 0.5f) continue;
+                    if (n.sqrMagnitude < 0.3f) continue;
                     n.Normalize();
-                    // a wall goes on upward to over his eyes; a car does not have to
-                    if (!car && (!Physics.Raycast(hit.point + n * 0.3f + Vector3.up * 0.7f, -n, out var up, 0.45f, ~(1 << 2), QueryTriggerInteraction.Ignore) || Mathf.Abs(up.distance - 0.3f) > 0.06f)) continue;
-                    var p = hit.point + n * gap;
-                    if (!Physics.Raycast(new Vector3(p.x, hit.point.y + 0.2f, p.z), Vector3.down, out var floor, 3f, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
-                    p.y = floor.point.y;
-                    if (Physics.OverlapCapsule(p + Vector3.up * 0.42f, p + Vector3.up * 1.45f, cc.radius, ~(1 << 2), QueryTriggerInteraction.Ignore).Any(c => c != cc)) continue;
-                    if (hit.distance + r >= best) continue;
-                    best = hit.distance + r; at = p; normal = n; what = hit.collider.name;
+                    flat++;
+                    // (a car is wider below or above that height: a little further out until he fits)
+                    for (float more = 0f; more <= (car ? 0.5f : 0.01f); more += 0.04f)
+                    {
+                        var p = hit.point + n * (gap + more);
+                        var floor = Physics.RaycastAll(new Vector3(p.x, hit.point.y + 0.1f, p.z), Vector3.down, 3f, Solid, No).Where(x => x.collider != cc).OrderBy(x => x.distance).FirstOrDefault();
+                        if (floor.collider == null) break;
+                        p.y = floor.point.y;
+                        // a wall stands there from his knees to over his eyes
+                        if (!car && new[] { 0.5f, 1.1f, 1.7f }.Any(h => !Physics.Raycast(p + Vector3.up * h, -n, out var w, gap + 0.1f, Solid, No) || Mathf.Abs(w.distance - gap) > 0.06f)) break;
+                        tall++;
+                        if (Physics.OverlapCapsule(p + Vector3.up * 0.42f, p + Vector3.up * 1.45f, cc.radius, Solid, No).Any(c => c != cc)) continue;
+                        free++;
+                        if (!Physics.Raycast(p + Vector3.up * 1.7f, Vector3.up, 8f, Solid, No)) { if (!car) break; }
+                        else roofed++;
+                        best = hit.distance + r; at = p; normal = n; of = hit.collider.name;
+                        break;
+                    }
                 }
+            what = of + " (" + rays + " seen, " + flat + " upright, " + tall + " tall enough, " + free + " free, " + roofed + " under a roof)";
             return best < float.MaxValue;
         }
 
@@ -500,7 +541,7 @@ namespace PSXRacing.EditorTools
             tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
             RenderTexture.active = prev;
             var mine = tex.GetPixels32();
-            int rw = rt.width, rh = rt.height, solid = 0, edge = 0;
+            int rw = rt.width, rh = rt.height, solid = 0, edge = 0, l = rw, r = -1, lo = rh, hi = -1;
             Destroy(tex);
             for (int i = 0; i < mine.Length; i++)
             {
@@ -508,19 +549,26 @@ namespace PSXRacing.EditorTools
                 solid++;
                 int x = i % rw, y = i / rw;
                 if (x == 0 || y == 0 || x == rw - 1 || y == rh - 1) edge++;
+                l = Mathf.Min(l, x); r = Mathf.Max(r, x); lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y);
             }
             float scale = h / MenuKit.DesignHeight;
             float want = (float)solid / mine.Length * pic.rectTransform.rect.width * pic.rectTransform.rect.height * scale * scale;
-            int there = 0, seen = 0;
+            int there = 0, seen = 0, sl = w, sr = -1, slo = h, shi = -1;
             var spot = new List<int>();
             for (int i = 0; i < b.Length; i++)
             {
                 if (Mathf.Abs(b[i].r - wh[i].r) + Mathf.Abs(b[i].g - wh[i].g) + Mathf.Abs(b[i].b - wh[i].b) > 6) continue;
                 there++;
                 spot.Add(i);
-                if (Mathf.Abs(b[i].r - all[i].r) + Mathf.Abs(b[i].g - all[i].g) + Mathf.Abs(b[i].b - all[i].b) <= 8) seen++;
+                if (Mathf.Abs(b[i].r - all[i].r) + Mathf.Abs(b[i].g - all[i].g) + Mathf.Abs(b[i].b - all[i].b) > 8) continue;
+                seen++;
+                sl = Mathf.Min(sl, i % w); sr = Mathf.Max(sr, i % w); slo = Mathf.Min(slo, i / w); shi = Mathf.Max(shi, i / w);
             }
-            float part = want > 0f ? seen / want : 0f;
+            // (2 of 100 are its soft outline: there it is half handset, half what stands behind it)
+            float part = want > 0f ? seen / want : 0f, clear = there > 0 ? (float)seen / there : 0f;
+            // from edge to edge as tall and as wide as it was drawn
+            float px = pic.rectTransform.rect.width * scale / rw, py = pic.rectTransform.rect.height * scale / rh;
+            bool full = Mathf.Abs((r - l + 1) * px - (sr - sl + 1)) <= 3f && Mathf.Abs((hi - lo + 1) * py - (shi - slo + 1)) <= 3f;
             // the way of before
             var c = o.Canvas;
             float was = c.planeDistance;
@@ -528,7 +576,8 @@ namespace PSXRacing.EditorTools
             var before = Draw(cam, w, h);
             c.worldCamera = own; c.planeDistance = was;
             int lost = 0;
-            foreach (int i in spot) if (Mathf.Abs(before[i].r - world[i].r) + Mathf.Abs(before[i].g - world[i].g) + Mathf.Abs(before[i].b - world[i].b) <= 4) lost++;
+            int Far(Color32 p, Color32 q) => Mathf.Abs(p.r - q.r) + Mathf.Abs(p.g - q.g) + Mathf.Abs(p.b - q.b);
+            foreach (int i in spot) if (Far(before[i], world[i]) < Far(before[i], b[i])) lost++;
             // and whether the world's camera looks through the wall he stands at: what it sees nearest, at the edges of the picture
             float near = float.MaxValue;
             float aspectWas = cam.aspect;
@@ -539,7 +588,7 @@ namespace PSXRacing.EditorTools
                 if (Physics.Raycast(cam.transform.position, dir, out var hit, 5f, ~(1 << 2), QueryTriggerInteraction.Ignore) && !(hit.collider is CharacterController)) near = Mathf.Min(near, hit.distance * Vector3.Dot(dir, cam.transform.forward));
             }
             cam.aspect = aspectWas;
-            Check(part > 0.985f && part < 1.02f && edge == 0, name + ": the handset is whole", (part * 100f).ToString("0.0") + " % of it at " + w + "x" + h + ", " + edge + " pixels at its own picture's edge; the old way of taking the picture loses " + (100f * lost / Mathf.Max(1, there)).ToString("0") + " %; nearest thing " + (near < 100f ? near.ToString("0.00") : "over 5") + " m, the camera begins at " + cam.nearClipPlane.ToString("0.00") + " m");
+            Check(clear > 0.998f && part > 0.97f && part < 1.02f && full && edge == 0, name + ": the handset is whole", (clear * 100f).ToString("0.0") + " % of it to be seen at " + w + "x" + h + ", " + (sr - sl + 1) + " x " + (shi - slo + 1) + " pixels of " + ((r - l + 1) * px).ToString("0") + " x " + ((hi - lo + 1) * py).ToString("0") + ", area " + (part * 100f).ToString("0.0") + " %, " + edge + " pixels at its own picture's edge; the old way of taking the picture loses " + (100f * lost / Mathf.Max(1, there)).ToString("0") + " %; nearest thing " + (near < 100f ? near.ToString("0.00") : "over 5") + " m, the camera begins at " + cam.nearClipPlane.ToString("0.00") + " m");
         }
 
         void Done()
