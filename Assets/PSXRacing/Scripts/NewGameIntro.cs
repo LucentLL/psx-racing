@@ -635,16 +635,29 @@ namespace PSXRacing
         }
 
         float outroFade = OutroFadeS, cardHold = CardHoldS;
+        bool fadedOut;
+
+        /// <summary>From the black screen on the car stands still. It ran on under the card and the load of home with nobody at the
+        /// wheel (12-26: 122 mph, into the wall 1.7 s after the end, over on its roof and three more hits behind the black).</summary>
+        void HoldCar()
+        {
+            car.throttleInput = 0f; car.brakeInput = 1f;
+            var rb = car.Body;
+            if (rb != null && !rb.isKinematic) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true; }
+            car.enabled = false;
+        }
 
         void StepOutro()
         {
             // the car rolls on under the fade, gently, rather than stopping dead
-            car.steerInput = 0f; car.throttleInput = 0f; car.brakeInput = 0.15f; car.handbrakeInput = false;
+            if (cardT0 < 0f) { car.steerInput = 0f; car.throttleInput = 0f; car.brakeInput = 0.15f; car.handbrakeInput = false; }
             float t = Time.time - outroT0;
             carrier.ShowBlack(Mathf.Max(carrier.BlackAlpha, Smooth01(t / outroFade)));
             carrier.FadeAmbience(outroFade);
+            // silent by the time the picture is black, not a moment after it
+            if (!fadedOut && t >= outroFade - AudioFader.OutSeconds) { fadedOut = true; AudioFader.FadeOut(); }
             if (t < outroFade) return;
-            if (cardT0 < 0f) { cardT0 = Time.time; AudioFader.FadeOut(); }
+            if (cardT0 < 0f) { cardT0 = Time.time; HoldCar(); }
             float c = Time.time - cardT0;
             carrier.ShowCard(Mathf.Clamp01(c / CardInS));
             if (c >= CardInS + cardHold) Finish();

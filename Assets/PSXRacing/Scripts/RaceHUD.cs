@@ -997,7 +997,7 @@ namespace PSXRacing
                     // this is only a guard, but it is the guard that keeps a
                     // banner off a screen the player is already driving on.
                     center = rm.CountdownRemaining > 0f && !rm.RollingStart ? "GO!"
-                           : (rm.ResetWaits ? "WAIT" : null)   // R was pressed and somebody is coming (RaceManager.HoldsReset)
+                           : (rm.ResetWaits ? "WAITING FOR A GAP" : null)   // R was pressed and somebody is coming (RaceManager.HoldsReset)
                              ?? (CarOut.On && !OnFoot.ForecourtMode.OnFoot ? CarOut.Notice(car) : null)   // it cannot go on: nothing else on the road matters now (12-25)
                              ?? (stuck != null ? stuck.Prompt : null)
                              ?? WrongWayPrompt()

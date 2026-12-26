@@ -137,6 +137,19 @@ namespace PSXRacing.EditorTools
         {
             string a = current.arm;
             if (a == null) return;
+            // "...+J1", "...+J0" (last of all): YOUR RESET WAITS FOR A GAP on or off in that race. "J1" or "J0" alone: nothing else is set
+            int gap = a.EndsWith("J1") ? 1 : a.EndsWith("J0") ? 0 : -1;
+            if (gap >= 0)
+            {
+                AIDriver.PlayerRejoinOn = gap == 1;
+                System.Environment.SetEnvironmentVariable("PSX_PLAYER_REJOIN", gap == 1 ? "1" : "0");
+                var gr = LabSwitches.Find("playerrejoin");
+                var gc = typeof(LabRow).GetField("chosen", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                if (gr != null && gc != null) gc.SetValue(gr, gap == 1);
+                a = a.Substring(0, a.Length - 2);
+                if (a.EndsWith("+")) a = a.Substring(0, a.Length - 1);
+                if (a.Length == 0) return;
+            }
             // "street@0.84": that arm with a field of that skill (an easy, a middle, a hard race in one session)
             int skAt = a.IndexOf('@');
             if (skAt > 0) { System.Environment.SetEnvironmentVariable("PSX_RACE_SKILL", a.Substring(skAt + 1)); a = a.Substring(0, skAt); }
@@ -730,6 +743,9 @@ namespace PSXRacing.EditorTools
                 return false;
             }
             StartCoroutine(FlipOne());
+            // PSX_RACE_RESETS=20: his reset in front of the field, that many times (Scripts/Dev/ResetDrill.cs)
+            if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_RESETS") ?? "", out int resets) && resets > 0)
+                StartCoroutine(ResetDrill.Run(resets, 0f, RacePlayCheck.Note));
             if (!headless && int.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_FILM") ?? "", out int films) && films > 0) StartCoroutine(FilmErrors(films));
             while (Time.time - t0 < seconds &&
                    (rm.State == RaceManager.RaceState.Racing || (toFinish && RivalsRunning())))

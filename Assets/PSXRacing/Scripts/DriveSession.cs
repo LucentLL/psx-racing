@@ -66,12 +66,15 @@ namespace PSXRacing
             RespawnNow(car);
         }
 
-        internal static void RespawnNow(CarController car)
+        /// <param name="waited">How long it waited for a gap (s), for the log.</param>
+        internal static void RespawnNow(CarController car, float waited = 0f)
         {
             if (car == null) return;
+            if (waited > 0.05f) Why += $", waited {waited:0.0} s for a gap";
             var city = City.CityMode.Instance;
-            if (city != null) { Debug.Log("[City] " + car.name + " put back on the road (" + Why + ")"); city.Respawn(car); return; }
-            RaceManager.Instance?.RespawnCar(car);
+            if (city != null) { Debug.Log("[City] " + car.name + " put back on the road (" + Why + ")"); city.Respawn(car); }
+            else RaceManager.Instance?.RespawnCar(car, byKey: true);
+            ResetPass.After(car);   // whoever comes at him now passes through him for a moment
         }
 
         // ==================================================================

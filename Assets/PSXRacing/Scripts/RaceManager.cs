@@ -750,10 +750,17 @@ namespace PSXRacing
         const float RespawnRacerClearM = 9f;
 
         /// <summary>THE PLAYER'S OWN RESET WAITS FOR THE SAME GAP (airace2): R while a rival comes at 100 mph set him down standing
-        /// still in front of it. Up to this long (s), then he goes back whatever comes: he pressed the key.</summary>
+        /// still in front of it. Up to this long (s), then he goes back whatever comes: he pressed the key. What comes then passes
+        /// through him (<see cref="ResetPass"/>).</summary>
         const float PlayerRejoinHoldS = 2.5f;
         CarController rejoinCar; float rejoinUntil;
-        /// <summary>The reset was asked for and waits for a gap: the HUD says WAIT. With a free road it is done at once, as before.</summary>
+        /// <summary>The race's line further from him than this (m) is not the road he goes back on (a checkpoint race: he drives where
+        /// he likes, and goes back on the street under him): nothing to wait for there.</summary>
+        const float RejoinOffLineM = 40f;
+        /// <summary>For the harness: how often his reset waited, and the longest wait (s).</summary>
+        public static int ResetWaitCount { get; private set; }
+        public static float ResetWaitLongestS { get; private set; }
+        /// <summary>The reset was asked for and waits for a gap: the HUD says so. With a free road it is done at once, as before.</summary>
         public bool ResetWaits => rejoinCar != null;
 
         /// <summary>DriveSession.Respawn asks before it moves the player: true = not yet, it is done as soon as the road is free.</summary>
@@ -761,15 +768,17 @@ namespace PSXRacing
         {
             if (!AIDriver.PlayerRejoinOn || car == null || car != playerCar || path == null || path.Count == 0 || State != RaceState.Racing) return false;
             if (!SomebodyComing(car)) return false;
-            if (rejoinCar != car) { rejoinCar = car; rejoinUntil = Time.time + PlayerRejoinHoldS; }
+            if (rejoinCar != car) { rejoinCar = car; rejoinUntil = Time.time + PlayerRejoinHoldS; ResetWaitCount++; ResetPass.Waiting(car); }
             return true;
         }
 
         bool SomebodyComing(CarController car)
         {
             int idx = path.NearestIndex(car.transform.position, progressMap.TryGetValue(car, out var p) ? p.nearestIdx : -1);
+            Vector3 at = path.GetPoint(idx), off = at - car.transform.position; off.y = 0f;
+            if (off.sqrMagnitude > RejoinOffLineM * RejoinOffLineM) return false;
             AIDriver.RejoinLook(car, path);
-            return AIDriver.RejoinDanger(car, path, idx, path.GetPoint(idx)) > 0;
+            return AIDriver.RejoinDanger(car, path, idx, at) > 0;
         }
 
         void StepHeldReset()
@@ -777,7 +786,9 @@ namespace PSXRacing
             if (rejoinCar == null) return;
             if (State == RaceState.Racing && Time.time < rejoinUntil && SomebodyComing(rejoinCar)) return;
             var c = rejoinCar; rejoinCar = null;
-            if (State == RaceState.Racing && !CarOut.Is(c)) DriveSession.RespawnNow(c);   // (wrecked while it waited: it stays, CarOut)
+            float waited = PlayerRejoinHoldS - (rejoinUntil - Time.time);
+            if (waited > ResetWaitLongestS) ResetWaitLongestS = waited;
+            if (State == RaceState.Racing && !CarOut.Is(c)) DriveSession.RespawnNow(c, waited);   // (wrecked while it waited: it stays, CarOut)
         }
 
         bool RacerNear(CarController car, Vector3 at, float r)
@@ -806,7 +817,9 @@ namespace PSXRacing
         /// <summary>For CheckpointRace's own respawns: the harness hears of every one.</summary>
         internal void RaiseRespawned(CarController car, int step, float lat) => Respawned?.Invoke(car, step, lat);
 
-        public void RespawnCar(CarController car)
+        /// <param name="byKey">The player's own reset (DriveSession): the walk as he gets it, also where an autopilot sits in his car
+        /// (a test drive).</param>
+        public void RespawnCar(CarController car, bool byKey = false)
         {
             if (car == null || path == null || path.Count == 0) return;
             // A checkpoint race: the car's own road (an AI) or the graph under it (the player)
@@ -818,13 +831,13 @@ namespace PSXRacing
             }
             int start = path.NearestIndex(car.transform.position,
                 progressMap.TryGetValue(car, out var p0) ? p0.nearestIdx : -1);
-            RespawnOn(car, path, start);
+            RespawnOn(car, path, start, byKey);
         }
 
         /// <summary>The forward walk for a clear station (RespawnCar's), on any path: the race's, or in a checkpoint
         /// race an AI's own routed road.</summary>
         /// <returns>False: nothing was moved, the rival waits for a gap in what is coming (AIDriver.Rejoin).</returns>
-        internal bool RespawnOn(CarController car, TrackPath path, int start)
+        internal bool RespawnOn(CarController car, TrackPath path, int start, bool byKey = false)
         {
             if (car == null || path == null || path.Count == 0) return false;
             progressMap.TryGetValue(car, out var p);
@@ -837,7 +850,7 @@ namespace PSXRacing
             // further for room: put back on the centreline it sat half in the
             // oncoming lane, boxed in by traffic queued both ways, and crawled
             // there until the next recovery put it back in the same spot.
-            var ai = car.GetComponent<AIDriver>();
+            var ai = byKey ? null : car.GetComponent<AIDriver>();
             float lat = ai != null ? ai.RecoveryLateral : 0f;
             int Search = lat != 0f ? 25 : 15;
             int n = path.Count;

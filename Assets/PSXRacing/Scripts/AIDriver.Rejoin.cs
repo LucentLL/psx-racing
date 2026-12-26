@@ -12,13 +12,16 @@ namespace PSXRacing
     /// Behind PSX_AI_REJOIN: a station counts only when every racer coming towards it could still stop (the player's car too),
     /// and the traffic behind it as well. When no station is free of that, the rival stays where it is and asks again four times
     /// a second: up to <see cref="RejoinHoldS"/> with the traffic, up to <see cref="RejoinRacersS"/> for the racers alone (a field goes past in
-    /// that), then the old rule: no car stands there for good. The player's own reset is not touched.
+    /// that), then the old rule: no car stands there for good.
+    /// The player's own reset: <see cref="PlayerRejoinOn"/>.
     /// </summary>
     public partial class AIDriver
     {
         public static bool RejoinOn = AIRoadGrip.Switch("PSX_AI_REJOIN", true);
-        /// <summary>The player's own reset asks for the same gap. A row of its own, off: nobody has driven it yet.</summary>
-        public static bool PlayerRejoinOn = AIRoadGrip.Switch("PSX_PLAYER_REJOIN", false);
+        /// <summary>The player's own reset asks for the same gap, 2.5 s at most (RaceManager.HoldsReset), and where none came the
+        /// others pass through him for a moment (<see cref="ResetPass"/>). On since 12-26: he was hit twice at 44 and 36 mph, half
+        /// a second after his key.</summary>
+        public static bool PlayerRejoinOn = AIRoadGrip.Switch("PSX_PLAYER_REJOIN", true);
         /// <summary>How long a rival may wait beside or on the road for a gap (s), and how often it asks.</summary>
         const float RejoinHoldS = 6f, RejoinRacersS = 12f, RejoinAgainS = 0.25f;
         /// <summary>What the car behind needs: its reaction (s), its braking (m/s2, a traffic car less), and room left over (m).</summary>
