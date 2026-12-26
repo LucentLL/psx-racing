@@ -481,18 +481,21 @@ namespace PSXRacing.Town
             var head = new List<List<string>>();
             Rows(sheet, new List<string> { title }, 24, iw * 0.94f, head);   // (0.94: these letters are bold)
             foreach (string row in head[0]) { T(row, 26, m, y, iw, 34f, ink, bold: true); y -= 34f; }
-            // the facts, two to a line; on a small sheet the price and the promise have one of their own
-            bool slim = iw < 440f, across = w > h * 1.25f;
+            // the facts in one line; where they have no room side by side the price and the promise have one of their own
+            bool across = w > h * 1.25f;
             var facts = p.lines ?? new List<string>();
+            var wide3 = Widths(sheet, facts, 20);
+            float side = iw - wide3[0] - wide3[1] - wide3[2];
+            bool slim = side < 36f;
             for (int i = 0; i < facts.Count; i++)
             {
                 bool wide = i >= 3;
                 if (!wide && slim)
                 {
-                    T(facts[i], 20, m + (i == 2 ? iw * 0.5f : 0f), y, i == 0 ? iw : iw * 0.49f, 26f, i == 0 ? ink : soft);
+                    T(facts[i], 20, m + (i == 2 ? iw - wide3[2] - 1f : 0f), y, i == 0 ? iw : wide3[i] + 1f, 26f, i == 0 ? ink : soft);
                     if (i == 0 && facts.Count > 1) y -= 28f;
                 }
-                else if (!wide) T(facts[i], 20, m + iw * (i == 0 ? 0f : i == 1 ? 0.36f : 0.63f), y, iw * (i == 0 ? 0.35f : i == 1 ? 0.26f : 0.37f), 26f, i == 0 ? ink : soft);
+                else if (!wide) T(facts[i], 20, m + (i == 0 ? 0f : i == 1 ? wide3[0] + side * 0.5f : iw - wide3[2] - 1f), y, wide3[i] + 1f, 26f, i == 0 ? ink : soft);
                 if (i == 2 || i == facts.Count - 1 && i < 2) y -= 28f;
                 if (wide) { T(facts[i], 20, m, y, iw, 26f, ink, bold: true); y -= 28f; }
             }
@@ -532,6 +535,19 @@ namespace PSXRacing.Town
         const int Largest = 28, Least = 20;
         static float RowH(int letter) => letter * 1.4f;
         static float Hang(int letter) => letter * 1.5f;
+
+        /// <summary>How wide the first three lines are at this size of letter.</summary>
+        static float[] Widths(RectTransform sheet, List<string> lines, int letter)
+        {
+            var probe = MenuKit.Label(sheet, "", letter, new Vector2(0f, 1f), Vector2.zero, TextAnchor.MiddleLeft, Color.clear, 400f, 40f);
+            probe.horizontalOverflow = HorizontalWrapMode.Overflow;
+            probe.fontSize = letter;
+            var w = new float[3];
+            for (int i = 0; i < 3 && i < lines.Count; i++) { probe.text = lines[i]; w[i] = probe.preferredWidth; }
+            probe.gameObject.SetActive(false);
+            if (Application.isPlaying) Object.Destroy(probe.gameObject); else Object.DestroyImmediate(probe.gameObject);
+            return w;
+        }
 
         /// <summary>Each line on as many rows as it takes at this size of letter.</summary>
         static void Rows(RectTransform sheet, List<string> words, int letter, float w, List<List<string>> into)

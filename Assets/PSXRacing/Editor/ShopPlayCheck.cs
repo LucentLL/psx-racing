@@ -227,7 +227,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Window(string name, int w, int h)
         {
             var on = new System.Collections.Generic.List<Canvas>();
-            foreach (var c in FindObjectsByType<Canvas>()) if (c.isRootCanvas && c.enabled && c.gameObject.activeInHierarchy && c.renderMode == RenderMode.ScreenSpaceOverlay && c.GetComponent<CanvasScaler>() != null) on.Add(c);
+            foreach (var c in FindObjectsByType<Canvas>()) if (c.isRootCanvas && c.enabled && c.gameObject.activeInHierarchy && (c.renderMode == RenderMode.ScreenSpaceOverlay || c.GetComponentInChildren<RaceHUD>() != null) && c.GetComponent<CanvasScaler>() != null) on.Add(c);
             on.Sort((a, b) => a.sortingOrder.CompareTo(b.sortingOrder));
             // (the world is drawn at the window's size below: the small picture of it that this run shows gives way, its lines keep the window's shape)
             var small = FindObjectsByType<RawImage>().Where(r => r.name == "PSXDisplay").ToArray();

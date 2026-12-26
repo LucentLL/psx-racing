@@ -693,10 +693,11 @@ namespace PSXRacing.EditorTools
                 var mode = c.renderMode;
                 var modeS = scaler.uiScaleMode;
                 float f = scaler.scaleFactor;
+                var eye = c.worldCamera; float plane = c.planeDistance; bool lines480 = mode == RenderMode.ScreenSpaceCamera;   // (the driving lines: 480 units tall)
                 c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = own; c.planeDistance = 1f;
                 scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
-                scaler.scaleFactor = c.name == "PhoneOverCanvas" ? h / MenuKit.DesignHeight : Mathf.Sqrt(w / 1280f * (h / 720f));
-                undo.Add(() => { canvas.renderMode = mode; canvas.worldCamera = null; scaler.uiScaleMode = modeS; scaler.scaleFactor = f; });
+                scaler.scaleFactor = lines480 ? h / 480f : c.name == "PhoneOverCanvas" ? h / MenuKit.DesignHeight : Mathf.Sqrt(w / 1280f * (h / 720f));
+                undo.Add(() => { canvas.renderMode = mode; canvas.worldCamera = eye; canvas.planeDistance = plane; scaler.uiScaleMode = modeS; scaler.scaleFactor = f; });
             }
             if (settle > 0f)   // (the instruments lay themselves out for this window first)
             {
