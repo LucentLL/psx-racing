@@ -45,6 +45,33 @@ namespace PSXRacing.City
             return true;
         }
 
+        /// <summary>(PAINTPLAN) Does the car's middle run on a lane traced on the photo at this place?</summary>
+        bool PhotoHere(CityMap.Edge e, float s, float lat) => clState != null && e.index < clState.Length && clState[e.index] == 3 && CityMeshes.PpZoneAt(PlanPoint(e, s, lat, out _));
+
+        /// <summary>The car keeps to the pavement of its road; on a traced lane it runs where the photo's lane runs: a link's own pavement ends
+        /// where it lies on the wider road's, and the car was pressed off its lane there.</summary>
+        float Held(CityMap.Edge e, float s, float lat, float halfW)
+        {
+            LineModel.Extents(e, s, out float pM, out float pP); float lo = -pM + halfW + 0.05f, hi = pP - halfW - 0.05f;
+            return hi <= lo || (lat >= lo && lat <= hi) || PhotoHere(e, s, lat) ? lat : Mathf.Clamp(lat, lo, hi);
+        }
+
+        /// <summary>The way a car on this lane heads: the road's, and on a traced lane the lane's own (it leaves the map line at an angle).</summary>
+        Vector2 LaneTan(CityMap.Edge e, int dir, int lane, float s)
+        {
+            Vector2 t = TravelTan(e, dir, s); if (!PhotoHere(e, Mathf.Clamp(s, 0f, e.length), LaneLat(e, dir, lane, s))) return t;
+            Vector2 d = LanePos(e, dir, lane, Mathf.Min(e.length, s + 1f)) - LanePos(e, dir, lane, Mathf.Max(0f, s - 1f)); d *= dir;
+            return d.sqrMagnitude > 0.04f && Vector2.Dot(d.normalized, t) > 0.5f ? d.normalized : t;
+        }
+
+        /// <summary>A way that turns the car round in a place whose lanes are the photo's: straight back, onto the other half of
+        /// the same street, or out of a left-turn lane onto the other side of its own road. There is no room for it between the nose of a median and the far curb, and no car takes it while another way goes on.</summary>
+        static bool TurnsRound(CityMap.Edge e, int dir, CityMap.Edge o, Vector2 tIn, Vector2 tOut, Vector2 node)
+        {
+            if (!CityMeshes.PaintPlanOn || !CityMeshes.PpZoneAt(node)) return false; float a = Vector2.Angle(tIn, tOut);
+            return a > 150f || (a > 110f && !string.IsNullOrEmpty(e.name) && e.name == o.name) || (e.link && a > 90f && Vector2.Angle(TravelTan(e, dir, dir > 0 ? 0f : e.length), tOut) > 150f);
+        }
+
         /// <summary>(PAINTPLAN) Per station the two sides of every lane, those of a->b first, both from the curb in, on the traced lanes of the
         /// photo (CityMeshes.PaintPlan.cs). base: this road's table of lines, null for the even lanes. Null: no traced lane on this road.</summary>
         float[] PhotoTable(CityMap.Edge e, float[] T)

@@ -1044,6 +1044,7 @@ namespace PSXRacing.City
                 // the bar the only way on wants another lane, and the car was sent back across the oncoming lanes. (At nought it is still
                 // there for a road with no way on but back.)
                 if (reverse && c.keepLane && li == 0) w = 0f;
+                if (TurnsRound(e, dir, o, tIn, tOut, map.nodes[n])) w = 0f;   // (LANES 145) on the photo's lanes: no turning round at a median's nose
                 options.Add((ei, d2, w, ang));
                 total += w;
             }
@@ -1159,8 +1160,8 @@ namespace PSXRacing.City
         void ShapeTurn(ref Leg T)
         {
             var e = map.edges[T.edge]; var e2 = map.edges[T.edge2];
-            Vector2 p0 = LanePos(e, T.dir, T.laneIn, T.sA), t0 = TravelTan(e, T.dir, T.sA);
-            Vector2 p3 = LanePos(e2, T.dir2, T.laneOut, T.sB), t3 = TravelTan(e2, T.dir2, T.sB);
+            Vector2 p0 = LanePos(e, T.dir, T.laneIn, T.sA), t0 = LaneTan(e, T.dir, T.laneIn, T.sA);
+            Vector2 p3 = LanePos(e2, T.dir2, T.laneOut, T.sB), t3 = LaneTan(e2, T.dir2, T.laneOut, T.sB);
             Shape(ref T, p0, MergeStart(T, t0, t3), p3, t3);
             T.y0 = e.YAt(T.sA); T.y1 = e2.YAt(T.sB);
             float turnA = Mathf.Abs(Vector2.SignedAngle(t0, t3)) * Mathf.Deg2Rad;
@@ -1196,8 +1197,8 @@ namespace PSXRacing.City
         void StretchStraight(CityMap.Edge e, int dir, int laneIn, float runS0, ref float sA,
                              CityMap.Edge e2, int dir2, int laneOut, ref float sB, float backMax = float.MaxValue)
         {
-            Vector2 p0 = LanePos(e, dir, laneIn, sA), t0 = TravelTan(e, dir, sA);
-            Vector2 p3 = LanePos(e2, dir2, laneOut, sB), t3 = TravelTan(e2, dir2, sB);
+            Vector2 p0 = LanePos(e, dir, laneIn, sA), t0 = LaneTan(e, dir, laneIn, sA);
+            Vector2 p3 = LanePos(e2, dir2, laneOut, sB), t3 = LaneTan(e2, dir2, laneOut, sB);
             // only a near-straight node: a longer cubic across a bend would cut
             // its corner (4 deg over 45 m is 0.4 m)
             if (Vector2.Angle(t0, t3) > 4f) return;
@@ -3067,12 +3068,10 @@ namespace PSXRacing.City
                 // a lane a taper narrows under the car (a drop it has not yet
                 // left, a split's median taper): the car keeps to the
                 // pavement, squeezing over - never hangs off the edge
-                LineModel.Extents(e, s, out float pM, out float pP);
-                float lo = -pM + c.halfW + 0.05f, hi = pP - c.halfW - 0.05f;
-                if (hi > lo) lat = Mathf.Clamp(lat, lo, hi);
+                lat = Held(e, s, lat, c.halfW);
                 c.lat = lat;
                 p = PlanPoint(e, s, lat, out var tan);
-                travel = tan * L.dir;
+                travel = CityMeshes.PaintPlanOn && !c.lc ? LaneTan(e, L.dir, c.lane, s) : tan * L.dir;
                 // + lat is left of a->b: a lateral rate seen along the travel
                 Vector2 nrm = new Vector2(-tan.y, tan.x);
                 head = c.speed > 0.5f ? (travel * c.speed + nrm * latRate).normalized : travel;
