@@ -63,6 +63,8 @@ namespace PSXRacing.LifeSim
         bool pcDeskUp, pcDeskBuilt;
         bool pcSetBuilt;
         RectTransform pcIconRoot, pcStartRoot, pcDialRoot;
+        /// <summary>The name under the door on the wallpaper: gone while the dial window stands there, which would cut it in half.</summary>
+        Text pcWallWord;
         readonly List<Selectable> pcTaskKeys = new List<Selectable>();
         string pcNavKey = "";
         static int PcWinsMost => deviceLayout ? 6 : 8;   // (the CRT's bar has room for six buttons with their words)
@@ -338,6 +340,7 @@ namespace PSXRacing.LifeSim
             if (dial)
             {
                 PagerReset();
+                if (pcWallWord != null) pcWallWord.gameObject.SetActive(false);
                 pcDialRoot = PcLayer("PcDial");
                 body = pcDialRoot;
                 try { PcDialWindow(); } finally { body = page; }
@@ -872,7 +875,7 @@ namespace PSXRacing.LifeSim
             float logo = PixSize(Mathf.Min(H * 0.34f, 200f));
             float lx = Mathf.Max(-logo * 0.5f, pcDeskR.x + 300f), ly = -Mathf.Max(14f, (H - logo - 50f) * 0.5f);
             PixImage(body, "logo", lx, ly, logo);
-            PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
+            pcWallWord = PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
 
             var progs = PcDeskPrograms();
             float icon = PixSize(pcCompact ? 56f : 60f);

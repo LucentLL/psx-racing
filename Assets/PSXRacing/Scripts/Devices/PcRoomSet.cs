@@ -281,6 +281,16 @@ namespace PSXRacing.Devices
         }
 
         /// <summary>The stack of mail, the page in the printer, the discs: drawn anew when one of them has changed.</summary>
+        /// <summary>What can be read on the desk and the wall: no sign may lie over any of it (the picture tool measures).</summary>
+        public List<Transform> Readable()
+        {
+            var list = new List<Transform>(Stuck);
+            foreach (var t in root.GetComponentsInChildren<Transform>())
+                if (t.name == "Directory" || t.name == "Atlas" || t.name == "Poster" || t.name == "PosterTall" || t.name.StartsWith("Case") || t.parent != null && (t.parent.name == "MailTag" || t.parent.name == "WallCalendar") && t.name != "Sheet") list.Add(t);
+            list.RemoveAll(t => t == null || !t.gameObject.activeInHierarchy || t.GetComponent<MeshFilter>() == null);
+            return list;
+        }
+
         void WriteSet(LifeState s)
         {
             if (!Set) return;
