@@ -777,7 +777,7 @@ namespace PSXRacing
             {
                 id = "cloudedge", group = LabGroup.World, name = "CLOUDS: REAL EDGES", when = LabWhen.Now, pcOnly = true,
                 def = () => false,
-                look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim.",
+                look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim. Changes nothing while CLOUDS: SLOW DRIFT and CLOUDS: WHITE, THIN EDGES are both on: they bring the edge themselves.",
                 env = new[] { "PSX_CLOUDEDGE" }, members = new[] { "VolumetricClouds.FineEdges" },
             });
             // clouds-1224: his PC140 slide 8 (VolumetricClouds.Calm, PSXVolClouds.cginc VOL_CALM)
@@ -800,7 +800,7 @@ namespace PSXRacing
             {
                 id = "glowround", group = LabGroup.Lights, name = "GLOW: NO SQUARE EDGES", when = LabWhen.Now, pcOnly = true,
                 def = () => Halation.RoundDefault,
-                look = "Night, looking at the moon or at a lamp: the smeared light around it is round and fades out. OLD: from 720 lines up it ends in a faint square box, up to 48 pixels out.",
+                look = "Night, looking at the moon or at a lamp: the smeared light around it is round and fades out. OLD: in a large picture it ends in a faint square box - plain at 4K, hardly there at 1080 lines.",
                 env = new[] { "PSX_GLOWROUND" }, members = new[] { "Halation.Round" },
             });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
