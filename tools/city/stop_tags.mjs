@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 const RES = path.join(ROOT, 'Assets', 'PSXRacing', 'Resources');
-const CACHE = path.join(HERE, 'cache', 'nodes_all.json');
+const CACHE = path.join(process.argv[2] || path.join(HERE, 'cache'), 'nodes_all.json');   // (as signal_tags.mjs)
 
 // the TAGN section of the graph the game ships
 const city = fs.readFileSync(path.join(RES, 'charlotte_city.bytes'));

@@ -678,7 +678,34 @@ namespace PSXRacing.City
         /// <summary>The surface a junction is paved in: its main arm's
         /// (concrete where that arm is on structure at its trim), or, with
         /// PSX_CITY_FANSURF=0 or no arm, the node's own age.</summary>
-        public static Surface FanSurface(CityMap map, Trims t, int n)
+        public static Surface FanSurface(CityMap map, Trims t, int n) => OneAsphaltOn && OneAsphalt(map, t, n, out var one) ? one : FanSurfaceOwn(map, t, n);
+        /// <summary>(LANES-144, his slide 20: "the new dark asphalt ends in a zigzag in the middle of the junction") The nodes of one signal each took the asphalt of their own
+        /// through road: a dark piece lay in the middle of an old junction, or the other way round. Now the whole junction inside the stop lines is one: a surveyed patch's, or else
+        /// what the widest through road among its nodes wears. PSX_CITY_ONEASPHALT=0: as PC143.</summary>
+        public static readonly bool OneAsphaltOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEASPHALT") != "0";
+        static Trims oaFor; static readonly Dictionary<int, Surface> oaOf = new Dictionary<int, Surface>(); public static int OaSignals, OaMixed;
+        static bool OneAsphalt(CityMap map, Trims t, int n, out Surface s)
+        {
+            s = default; if (t == null) return false; var tc = t.control ?? t;
+            if (!ReferenceEquals(oaFor, tc))
+            {
+                var d = new List<(int n, Surface s)>(); OaSignals = OaMixed = 0;
+                foreach (var j in CitySignals.All(map, tc))
+                {
+                    if (!j.signal || j.nodes == null || j.nodes.Length < 2) continue; OaSignals++; bool patch = false; float wn = 0f, wo = 0f; Surface ps = default; bool other = false; var mine = new List<(int n, Surface s)>();
+                    foreach (int m in j.nodes)
+                    {
+                        if (map.nodeEdges[m].Count < 3) continue; var q = FanSurfaceOwn(map, t, m); if (q != Surface.AsphaltNew && q != Surface.AsphaltOld) { other = true; continue; } mine.Add((m, q));
+                        var sp = SurveyPatchOn ? JunctionSurfaces.AtNode(m) : null; if (sp != null && sp.survey && sp.Solved && sp.rule && !patch) { patch = true; ps = q; }
+                        float w = 0f; foreach (int ei in map.nodeEdges[m]) if (!map.edges[ei].link && !t.Internal(ei)) w = Mathf.Max(w, ArmRank(map.edges[ei]) * 100f + map.edges[ei].width); if (q == Surface.AsphaltNew) wn += w; else wo += w;
+                    }
+                    if (other || mine.Count < 2) continue; var win = patch ? ps : wn > wo ? Surface.AsphaltNew : Surface.AsphaltOld; bool mixed = false; foreach (var (m, q) in mine) mixed |= q != win; if (!mixed) continue; OaMixed++; foreach (var (m, q) in mine) d.Add((m, win));
+                }
+                oaOf.Clear(); foreach (var (m, q) in d) oaOf[m] = q; oaFor = tc;
+            }
+            return oaOf.TryGetValue(n, out s);
+        }
+        static Surface FanSurfaceOwn(CityMap map, Trims t, int n)
         {
             if (SurveyPatchOn) { var sp = JunctionSurfaces.AtNode(n); if (sp != null && sp.survey && sp.Solved && sp.rule) return JoFillSurface(map, sp); }   // (ROADSALL) what is laid beside a patch (a median's sheet, a nose) wears the patch's asphalt
             if (FanThruOn) return FanThroughSurface(map, t, n);   // (ROADS-2C) the through road's own surface (JunctionOutline.Rules.cs)
@@ -1313,7 +1340,7 @@ namespace PSXRacing.City
         {
             if (!NoseFillOn) return false;
             if (NoseAllOn) return true;   // the nose test is NoseFill's own
-            if (map.graphHash != NoseFillGraph) return false;
+            if (map.listHash != NoseFillGraph) return false;
             foreach (int k in NoseFillNodes) if (k == n) return true;
             return false;
         }
@@ -1357,10 +1384,10 @@ namespace PSXRacing.City
         static void NoseFill(CityMap map, Trims trims, TileMeshes tm, int n, List<FanCorner> corners)
         {
             // the carriageway in (A, ending here) and out (B, starting here)
-            bool all = NoseAllOn && !(map.graphHash == NoseFillGraph && n == 1230);
+            bool all = NoseAllOn && !(map.listHash == NoseFillGraph && n == 1230);
             if (!all)
             {
-                if (map.graphHash == NoseFillGraph && System.Array.IndexOf(NoseFillNodes, n) >= 0) NoseFillOne(map, trims, tm, n, corners, null, null, NoseFillUpM);
+                if (map.listHash == NoseFillGraph && System.Array.IndexOf(NoseFillNodes, n) >= 0) NoseFillOne(map, trims, tm, n, corners, null, null, NoseFillUpM);
                 return;
             }
             // Five Points keeps its flush nose (NoseFlushAt)
@@ -1370,7 +1397,7 @@ namespace PSXRacing.City
             foreach (var k in corners) if (k.node >= 0 && !noseMembers.Contains(k.node)) noseMembers.Add(k.node);
             foreach (int m in noseMembers)
             {
-                if (map.graphHash == NoseFillGraph && m == 1230) continue;   // NoseFill, as shipped
+                if (map.listHash == NoseFillGraph && m == 1230) continue;   // NoseFill, as shipped
                 foreach (int i in map.nodeEdges[m])
                     foreach (int j in map.nodeEdges[m])
                     {
@@ -1435,7 +1462,7 @@ namespace PSXRacing.City
         static void NoseSheet(CityMap map, Trims trims, TileMeshes tm, int n, CityMap.Edge A, CityMap.Edge B, List<FanCorner> corners)
         {
             // spots kept as live on this export (NoseSheetSkip)
-            if (map.graphHash == NoseFillGraph && System.Array.IndexOf(NoseSheetSkip, n) >= 0) return;
+            if (map.listHash == NoseFillGraph && System.Array.IndexOf(NoseSheetSkip, n) >= 0) return;
             float tA = trims.TrimAt(A, n), tB = trims.TrimAt(B, n);
             // A arrives (s falls toward n), B leaves (s grows from n); both median sides are +1 (the left)
             float SA(float d) => Mathf.Max(0f, A.length - tA - d);
@@ -1812,7 +1839,7 @@ namespace PSXRacing.City
 
         static void GoreFillAt(CityMap map, Trims trims, TileMeshes tm, int n, List<FanCorner> corners)
         {
-            if (!GoreFillOn || map.graphHash != NoseFillGraph) return;
+            if (!GoreFillOn || map.listHash != NoseFillGraph) return;
             for (int g = 0; g + 2 < GoreFillSpots.Length; g += 3)
             {
                 if (GoreFillSpots[g] != n) continue;

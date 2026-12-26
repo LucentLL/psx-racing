@@ -71,6 +71,8 @@ namespace PSXRacing
             public float roof, biasF, biasR;
             /// <summary>Bits: 1 head L, 2 head R, 4 tail L, 8 tail R.</summary>
             public int lampOut;
+            /// <summary>The same bits: its glass is broken and it still lights (VisualOnly). Never a bit of lampOut.</summary>
+            public int lampGlass;
             public int bags, radStage;
             /// <summary>Damage round 2 (DamageGlass): the panes - windscreen (1/3 a
             /// chip, 2/3 a crack, 1 a web), rear, left, right (tempered: 0.5
@@ -89,7 +91,7 @@ namespace PSXRacing
             /// (-1 left, 1 right, 0 both or square from above; the roof dent leans to it).</summary>
             public float roofSide;
             public bool roofAny;
-            public bool Any => zones != Vector4.zero || roof > 0f || lampOut != 0 || panes != Vector4.zero;
+            public bool Any => zones != Vector4.zero || roof > 0f || (lampOut | lampGlass) != 0 || panes != Vector4.zero;
         }
         public Look Now;
         Look pushed;
@@ -102,7 +104,7 @@ namespace PSXRacing
         public static void Attach(CarController car, DamageLedger L) => Attach(car, L, false);
 
         /// <summary><paramref name="bodyOnly"/>: the arcade's VISUAL ONLY
-        /// (ArcadeDamage) - the dented panels and the cracked glass, never a
+        /// (ArcadeDamage) - the dented panels and the broken glass, never a
         /// lamp out, steam or a bag.</summary>
         public static void Attach(CarController car, DamageLedger L, bool bodyOnly)
         {
@@ -148,7 +150,7 @@ namespace PSXRacing
             if (look == null || look.car == null) return;
             look.Bind(look.car, look.ledger);
             look.Now = Read(look.carried, look.ledger);
-            if (!LampsOn) look.Now.lampOut = 0;
+            if (!LampsOn) look.Now.lampOut = look.Now.lampGlass = 0;
             if (!BodyOn) { look.Now.zones = Vector4.zero; look.Now.roof = 0f; look.Now.panes = Vector4.zero; }
             if (!SrsOn) look.Now.bags = 0;
             if (look.Now.bags == 0 && look.bagsPlaced > 0) look.TakeBagsBack();
@@ -186,7 +188,7 @@ namespace PSXRacing
         }
 
         // ================= the rows -> the look =================
-        static void Fold(ref Look k, string id, int stage, int zone, int side, int corner, float mag)
+        static void Fold(ref Look k, string id, int stage, int zone, int side, int corner, float mag, bool look)
         {
             float a = Mathf.Clamp01(stage / 3f);
             if (id == DamageModel.PanelId)
@@ -202,7 +204,8 @@ namespace PSXRacing
             else if (id == DamageModel.LampId)
             {
                 int bit = (zone == DamageModel.ZRear ? 4 : 1) << (side > 0 ? 1 : 0);
-                if (zone == DamageModel.ZFront || zone == DamageModel.ZRear) k.lampOut |= bit;
+                if (zone != DamageModel.ZFront && zone != DamageModel.ZRear) return;
+                if (look) k.lampGlass |= bit; else k.lampOut |= bit;
             }
             else if (id == DamageModel.RadiatorId) k.radStage = Mathf.Max(k.radStage, stage);
             else if (id == SrsBag.Id) k.bags = Mathf.Max(k.bags, Mathf.Max(1, Mathf.RoundToInt(mag)));
@@ -238,10 +241,12 @@ namespace PSXRacing
                         barF2 |= f.zone1 == DamageModel.ZFront && f.stage >= 2f; barR2 |= f.zone1 == DamageModel.ZRear && f.stage >= 2f;
                         continue;
                     }
-                    Fold(ref k, f.id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.mag);
+                    string id = VisualOnly.BaseOf(f.id);
+                    if (f.bar > 0) Behind(f.zone1, f.bar, ref barF, ref barR, ref barF2, ref barR2);
+                    Fold(ref k, id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.mag, VisualOnly.Is(f.id));
                     if (f.glassWas != null && DamageGlass.ByTouch)
-                        foreach (var g in f.glassWas) if (g != null) DamageGlass.Fold(ref k, f.id, g.stage, f.zone1, g.side, -1, g.dv, g.hitId);
-                    DamageGlass.Fold(ref k, f.id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.hitMps, f.hitId);
+                        foreach (var g in f.glassWas) if (g != null) DamageGlass.Fold(ref k, id, g.stage, f.zone1, g.side, -1, g.dv, g.hitId);
+                    DamageGlass.Fold(ref k, id, Mathf.RoundToInt(f.stage), f.zone1, f.hitSide, f.corner1 - 1, f.hitMps, f.hitId);
                 }
             if (incidents != null)
                 foreach (var inc in incidents)
@@ -255,15 +260,25 @@ namespace PSXRacing
                             barF2 |= r.zone == DamageModel.ZFront && r.stage >= 2; barR2 |= r.zone == DamageModel.ZRear && r.stage >= 2;
                             continue;
                         }
-                        Fold(ref k, r.id, r.stage, r.zone, r.side, r.corner, r.mag);
-                        DamageGlass.Fold(ref k, r.id, r.stage, r.zone, r.side, r.corner, inc.dv, inc.hitId);
+                        string id = VisualOnly.BaseOf(r.id);
+                        if (r.bar > 0) Behind(r.zone, r.bar, ref barF, ref barR, ref barF2, ref barR2);
+                        Fold(ref k, id, r.stage, r.zone, r.side, r.corner, r.mag, VisualOnly.Is(r.id));
+                        DamageGlass.Fold(ref k, id, r.stage, r.zone, r.side, r.corner, inc.dv, inc.hitId);
                     }
                 }
             DamageGlass.Bars(ref k, barF2, barR2);   // round 2: a bar pushed back took the glass further
             // a crushed bar is hidden: it only lets a cover that already shows sit deeper
             if (barF && k.zones.x > 0f) k.zones.x = Mathf.Min(1f, k.zones.x + 0.12f);
             if (barR && k.zones.y > 0f) k.zones.y = Mathf.Min(1f, k.zones.y + 0.12f);
+            k.lampGlass &= ~k.lampOut;      // (dark is dark)
             return k;
+        }
+
+        /// <summary>VisualOnly: the bar behind a cover that was struck for its look alone, read as its own row would be.</summary>
+        static void Behind(int zone, int bar, ref bool barF, ref bool barR, ref bool barF2, ref bool barR2)
+        {
+            barF |= zone == DamageModel.ZFront; barR |= zone == DamageModel.ZRear;
+            barF2 |= zone == DamageModel.ZFront && bar >= 2; barR2 |= zone == DamageModel.ZRear && bar >= 2;
         }
 
         void Update()
@@ -285,10 +300,10 @@ namespace PSXRacing
                 nextRead = now + 0.2f;
                 Vector4 had = Now.panes;
                 Now = Read(carried, ledger, upTo);
-                if (!LampsOn) Now.lampOut = 0;
+                if (!LampsOn) Now.lampOut = Now.lampGlass = 0;
                 if (!BodyOn) { Now.zones = Vector4.zero; Now.roof = 0f; Now.panes = Vector4.zero; }
                 if (!SrsOn) Now.bags = 0;
-                if (bodyOnly) { Now.lampOut = 0; Now.bags = 0; Now.radStage = 0; }
+                if (bodyOnly) { Now.lampGlass |= Now.lampOut; Now.lampOut = 0; Now.bags = 0; Now.radStage = 0; }
                 bool changed = !pushedOnce || !Same(Now, pushed);
                 if (Bend(upTo)) changed = true;
                 if (DamageGlass.ByTouch && pushedOnce && !inReplay && Now.panes != had) CrashGlass.Gone(car.transform, car.GetComponent<CarBody>()?.Def, had, Now.panes);
@@ -331,7 +346,7 @@ namespace PSXRacing
         static bool SameOld(Look a, Look b) => a.old0 == b.old0 && a.old1 == b.old1 && a.old2 == b.old2;
 
         static bool Same(Look a, Look b) =>
-            a.zones == b.zones && a.roof == b.roof && a.biasF == b.biasF && a.biasR == b.biasR && a.lampOut == b.lampOut &&
+            a.zones == b.zones && a.roof == b.roof && a.biasF == b.biasF && a.biasR == b.biasR && a.lampOut == b.lampOut && a.lampGlass == b.lampGlass &&
             a.panes == b.panes && a.hitW == b.hitW && a.hitX == b.hitX && a.hitL == b.hitL && a.hitT == b.hitT && SameOld(a, b) &&
             a.rash == b.rash && a.rashSeed == b.rashSeed && a.roofSide == b.roofSide;
 
@@ -389,7 +404,7 @@ namespace PSXRacing
             if ((CrashShape.On || dents.Count > 0 || bentShown) && body != null && body.bodyFilter != null && bx != null)
             {
                 Matrix4x4 bl = body.bodyFilter.transform.localToWorldMatrix;
-                CrashBody.Apply(body.bodyFilter, CrashShape.ToBox(bt, bx.center, root != null ? restM * bl : bl), dents, ledger != null && (ledger.Acts || bodyOnly && car.GetComponent<AIDriver>() == null), false, body.Def);
+                CrashBody.Apply(body.bodyFilter, CrashShape.ToBox(bt, bx.center, root != null ? restM * bl : bl), dents, ledger != null && (ledger.Acts || ledger.Banks || bodyOnly && car.GetComponent<AIDriver>() == null), false, body.Def);
                 bentShown = dents.Count > 0;
             }
             // round 3: the cockpit model through a shattered pane (DamageCabin)
@@ -428,11 +443,15 @@ namespace PSXRacing
             block.SetVector(RId, new Vector4(rt.x, rt.y, rt.z, 1f / half.x));
             block.SetVector(UId, new Vector4(up.x, up.y, up.z, 1f / half.y));
             block.SetVector(CId, new Vector4(cB.x, cB.y, cB.z, now.roofSide));   // w: DAMAGE-1219 the roof's struck side
-            int lo = now.lampOut;
-            block.SetVector(LampOutId, new Vector4(lo & 1, (lo >> 1) & 1, (lo >> 2) & 1, (lo >> 3) & 1));
+            block.SetVector(LampOutId, new Vector4(LampState(now, 1), LampState(now, 2), LampState(now, 4), LampState(now, 8)));
             DamageGlass.Write(block, now, on, half, cabin == default ? DamageGlass.Cabin(null, 1f, half) : cabin);   // round 2: the panes
             r.SetPropertyBlock(block);
         }
+
+        /// <summary>One lamp as the shader reads it: 1 broken and dark, <see cref="LampLit"/> broken glass over a lamp that still
+        /// lights (PSXCarDamage.cginc: the glass is broken above 0, the light goes out above a half), 0 whole.</summary>
+        static float LampState(in Look k, int bit) => (k.lampOut & bit) != 0 ? 1f : (k.lampGlass & bit) != 0 ? LampLit : 0f;
+        public const float LampLit = 0.5f;
 
         /// <summary>Counts every block written (DamageCabin copies a holed
         /// body's block onto its hole companions when this moves).</summary>

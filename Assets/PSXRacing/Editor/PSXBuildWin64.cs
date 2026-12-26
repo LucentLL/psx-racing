@@ -126,6 +126,16 @@ namespace PSXRacing.EditorTools
                     Debug.Log("[PSXBuildWin64] " + heightsNote);
                 }
 
+                // THE PLAYER'S PHONE: which handset this player has, said in the log; his placeholder never in a public one
+                Debug.Log("[PSXBuildWin64] " + PhoneModelImport.Apply());
+                Debug.Log("[PSXBuildWin64] " + WindoorsKitCheck.Line);   // (and which pictures the computer's desktop has)
+                string notPublic = PhoneModelImport.PublicRefusal ?? WindoorsKitCheck.PublicRefusal;
+                if (Environment.GetEnvironmentVariable("PSX_PUBLIC_BUILD") == "1" && notPublic != null)
+                {
+                    Debug.LogError("[PSXBuildWin64] NOT FOR THE PUBLIC: " + notPublic);
+                    return false;
+                }
+
                 Directory.CreateDirectory(outDir);
                 var options = new BuildPlayerOptions
                 {

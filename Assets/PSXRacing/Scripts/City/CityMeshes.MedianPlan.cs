@@ -72,7 +72,7 @@ namespace PSXRacing.City
             if (R.sub || !MedianPlanLoaded(map)) return; int n = R.n; R.pk = new byte[n]; R.pd = new byte[n]; R.pa = new float[n]; R.pb = new float[n];
             for (int i = 0; i < n; i++)
             {
-                if (R.st[i] != MsIsland || (R.track != null && R.track[i] != 0)) continue; if (R.seam != null && R.seam[i]) { R.pk[i] = MpConcrete; R.pa[i] = R.ra[i]; R.pb[i] = R.rb[i]; continue; } byte kind = MedianPlanAt(R.e[i], R.s[i], out float a, out float b); byte dress = 0; if (kind == MpGrass || kind == MpBed) { dress = kind; kind = MpPlanted; } if (kind == MpLawn) { R.pd[i] = MpLawn; continue; } if (kind == MpPaint) { if (R.rb[i] - R.ra[i] < MsWideM) R.st[i] = MsOpen; continue; }   // (ROADSALL, 12-23: no painted median is eight metres wide; a green that wide stays land)
+                if (R.st[i] != MsIsland || (R.track != null && R.track[i] != 0)) continue; if (R.seam != null && R.seam[i]) { R.pk[i] = MpConcrete; R.pa[i] = R.ra[i]; R.pb[i] = R.rb[i]; continue; } byte kind = MedianPlanAt(R.e[i], R.s[i], out float a, out float b); byte dress = 0; if (kind == MpGrass || kind == MpBed) { dress = kind; kind = MpPlanted; } if (kind == MpLawn) { R.pd[i] = MpLawn; continue; } if (kind == MpPaint && DjPaintSlip(map, R, i, out a, out b)) { R.pk[i] = MpConcrete; R.pa[i] = a; R.pb[i] = b; continue; } if (kind == MpPaint) { if (R.rb[i] - R.ra[i] < MsWideM) R.st[i] = MsOpen; continue; }   // (ROADSALL, 12-23: no painted median is eight metres wide; a green that wide stays land)
                 if (kind == MpUnknown || (part && kind != MpConcrete)) continue;
                 float ra = R.ra[i], rb = R.rb[i];
                 if (kind == MpPlanted) { float w = Mathf.Min(b - a, rb - ra); if (w < MpMinM) continue; a = Mathf.Clamp(a, ra, rb - w); b = a + w; }   // (it keeps its width: where the lanes stand off their place it slides with the strip, it is not cut)
@@ -93,6 +93,7 @@ namespace PSXRacing.City
                 byte pk = R.pk[i]; if (pk != MpConcrete && pk != MpPlanted) continue; int r = 0; while (r < 4 && i - r - 1 >= 0 && i + r + 1 < n && R.pk[i - r - 1] == pk && R.pk[i + r + 1] == pk) r++;
                 float sa = 0f, sb = 0f; for (int j = i - r; j <= i + r; j++) { sa += ua[j]; sb += ub[j]; } R.pa[i] = Mathf.Max(R.ra[i], sa / (2 * r + 1)); R.pb[i] = Mathf.Min(R.rb[i], sb / (2 * r + 1));
             }
+            DjWiden(R);
             // (where the halves part and the strip goes on as wide land, the island opens out to it: a 2 m island stood in front of a 14 m block of grass with a square end)
             if (MouthPlanOn) for (int i = 0; i < n; i++)
             {
@@ -127,6 +128,7 @@ namespace PSXRacing.City
         static float MsNoseBack(CityMap map, Trims trims, CityMap.Edge e, int n)
         {
             if (!MedianPlanLoaded(map)) return DotIslandBack(map, trims, e, n); if (!DotNoseOn || e.a == e.b || map.nodeEdges[n].Count < 3) return 0f;
+            if (NwNose(map, trims, e, n, out float nw)) return Mathf.Clamp(nw - SpMedianTrim(trims, e, e.a == n), 0f, 24f);
             float best = CrossPlanOn ? Mathf.Max(0f, CitySignals.CpFar(e, n) - SpMedianTrim(trims, e, e.a == n)) : CitySignals.DotCrosswalkReach(e, n); if (string.IsNullOrEmpty(e.name)) return best; var c = map.nodes[n]; dotNear.Clear(); map.EdgeSegsInRect(c - new Vector2(30f, 30f), c + new Vector2(30f, 30f), dotNear); var P = e.PointAt(e.a == n ? 0f : e.length); var T = e.TangentAt(e.a == n ? 0f : e.length); if (e.b == n) T = -T;
             foreach (int pk in dotNear)
             {

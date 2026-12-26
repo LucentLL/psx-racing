@@ -484,7 +484,7 @@ namespace PSXRacing.City
         public static CityMap.Edge MergeThroughLeg(CityMap map, int n)
         {
             if (!MergeFix.On || !MergeNode(map, n, out var trunk, out var legL, out var legR, out _)) return null;
-            if (!MergeHeldOff && map.graphHash == MergeHeldGraph && MergeHeldNodes.Contains(n) && !MergeSetNodes.Contains(n)) return null;
+            if (!MergeHeldOff && map.listHash == MergeHeldGraph && MergeHeldNodes.Contains(n) && !MergeSetNodes.Contains(n)) return null;
             if (legL.link != legR.link) return null;
             if (MaLanes(legL) + MaLanes(legR) != MaLanes(trunk)) return null;
             int end = trunk.a == n ? 0 : 1;
@@ -593,8 +593,8 @@ namespace PSXRacing.City
         /// <summary>After every zones build: the ramps that take their host's age.</summary>
         static void MergeAgesNow(CityMap map)
         {
-            mergeAgeHost.Clear(); MergeAgeLog.Clear();
-            if (!MergeFix.On || map.graphHash != MergeHeldGraph || MergeAgeNodes.Count == 0) return;
+            PlainBridges(map); mergeAgeHost.Clear(); MergeAgeLog.Clear(); if (LineModel.LinkAgeOn) LinkAges(map);
+            if (!MergeFix.On || map.listHash != MergeHeldGraph || MergeAgeNodes.Count == 0) return;
             foreach (var z in Zones)
             {
                 if (!MergeAgeNodes.Contains(z.node)) continue;
@@ -654,7 +654,7 @@ namespace PSXRacing.City
         }
         static bool MergeMirrorAt(CityMap map, MergeZone z)
         {
-            if (!MergeFix.On || z == null || z.style != 'T' || z.bay || z.backToBack || z.lt <= 1f || z.xf > 0.5f || map.graphHash != MergeHeldGraph) return false;
+            if (!MergeFix.On || z == null || z.style != 'T' || z.bay || z.backToBack || z.lt <= 1f || z.xf > 0.5f || map.listHash != MergeHeldGraph) return false;
             return MergeMirrorMode == "all" || (MergeMirrorMode == "nodes" && MergeMirrorNodes.Contains(z.node));
         }
         // A ZONE ON A TWIN DECK (12-13/14): the zones pass rejects a merge whose host is one carriageway of a twin-deck union
@@ -681,7 +681,7 @@ namespace PSXRacing.City
         // (LANES-12, 12-23) with a lane plan on, the elevation solve puts two I-277 pieces beside these noses (e2325, e2155) on a twin deck they are
         // not on without one, though no road there is planned, and the ramps e273 and e372 lost their merge lanes. They keep them by name.
         static readonly int[] PlanDeckZoneNodes = { 493, 677 };
-        static bool MergeDeckZoneAt(CityMap map, int n) => map.graphHash == MergeHeldGraph && (MergeFix.On && MergeDeckZoneNodes.Contains(n) || SurveyLanesOn && System.Array.IndexOf(PlanDeckZoneNodes, n) >= 0);
+        static bool MergeDeckZoneAt(CityMap map, int n) => map.listHash == MergeHeldGraph && (MergeFix.On && MergeDeckZoneNodes.Contains(n) || SurveyLanesOn && System.Array.IndexOf(PlanDeckZoneNodes, n) >= 0);
 
         // THE SECOND LANE OPENS ON A TAPER (12-13/14): a split whose ramp brings more lanes than OSM drops at the node (n2861:
         // one lane dropped, a two-lane ramp). The pavement already widens to the ramp's width between the node and the nose;
@@ -711,7 +711,7 @@ namespace PSXRacing.City
         }
         static bool MergeOpenAt(CityMap map, MergeZone z)
         {
-            if (!MergeFix.On || z == null || z.merge || z.bay || z.backToBack || map.graphHash != MergeHeldGraph || !MergeOpenNodes.Contains(z.node)) return false;
+            if (!MergeFix.On || z == null || z.merge || z.bay || z.backToBack || map.listHash != MergeHeldGraph || !MergeOpenNodes.Contains(z.node)) return false;
             float dw = z.brLaneW - z.target;
             if (dw < 0.3f || z.ls < LineModel.AuxOpenRatio * dw) { MergeOpenLog.Add($"n{z.node}: the ramp's lanes are {dw:0.00} m wider than the aux lane over {z.ls:0.0} m (10 : 1 or flatter wanted; left)"); return false; }
             int lanes = Mathf.Max(z.k, Mathf.RoundToInt(z.brLaneW / RoadProfiles.LaneM));
@@ -721,7 +721,7 @@ namespace PSXRacing.City
         }
         static bool MergeNoseAt(CityMap map, MergeZone z)
         {
-            if (!MergeFix.On || z == null || z.style != 'T' || z.k != 1 || z.bay || z.backToBack || z.lt <= 1f || map.graphHash != MergeHeldGraph) return false;
+            if (!MergeFix.On || z == null || z.style != 'T' || z.k != 1 || z.bay || z.backToBack || z.lt <= 1f || map.listHash != MergeHeldGraph) return false;
             if (MergeNoseMode == "0" || (MergeNoseMode == "nodes" && !MergeNoseNodes.Contains(z.node))) return false;
             // only a zone that is a taper from its nose already (a full-width run, the owner's DOT length, stays as it is;
             // a two-lane ramp's lanes do not taper away together), and only where the ramp's angle lets ONE curve of the
@@ -738,7 +738,7 @@ namespace PSXRacing.City
         static void MergeCutHostsNow(CityMap map)
         {
             mergeCutHosts.Clear(); mergeWallOther.Clear(); MergeWallPiecesCut = 0;
-            if (!MergeFix.On || map.graphHash != MergeHeldGraph) return;
+            if (!MergeFix.On || map.listHash != MergeHeldGraph) return;
             foreach (var z in Zones) if (MergeCutNodes.Contains(z.node)) mergeCutHosts.Add(z.endHost);
             foreach (int n in MergeCutNodes)
                 if (n < map.nodes.Length && MergeNode(map, n, out _, out var lL, out var lR, out _)) { mergeWallOther[lL.index] = lR.index; mergeWallOther[lR.index] = lL.index; }
@@ -908,9 +908,9 @@ namespace PSXRacing.City
                 // walks, slip-lane islands and frontages hang on its line too (laid by the same rules, not yet pictured)
                 if (!MergeAlignStreets && !(FreewayLike(trunk) && FreewayLike(thru))) { MaStreets++; continue; }
                 // (12-13/14) THE TRUNK'S OWN WOBBLE: a node of MergeSmoothNodes has its trunk laid on one cubic over a reach
-                if (map.graphHash == MergeHeldGraph && MergeSmoothNodes.TryGetValue(n, out float smReach)) smoothTodo.Add((n, trunk, smReach));
+                if (map.listHash == MergeHeldGraph && MergeSmoothNodes.TryGetValue(n, out float smReach)) smoothTodo.Add((n, trunk, smReach));
                 if (MergeAlignMode == "lanes0" && !byLanes) { MaNotLanes++; continue; }
-                if (MergeAlignMode == "set" && !(map.graphHash == MergeHeldGraph && MergeSetNodes.Contains(n))) { MaNotLanes++; continue; }
+                if (MergeAlignMode == "set" && !(map.listHash == MergeHeldGraph && MergeSetNodes.Contains(n))) { MaNotLanes++; continue; }
                 var tch = MaWalk(map, trunk, n, MaTrunkM + 10f, readOnly: true);
                 var tau = (tch.At(Mathf.Min(30f, tch.length), out _) - map.nodes[n]).normalized;
                 todo.Add((n, trunk, thru, branch, tau));

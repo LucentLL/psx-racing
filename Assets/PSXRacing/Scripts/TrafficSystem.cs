@@ -421,6 +421,13 @@ namespace PSXRacing
             public Vector3 laneVel; public float bornAt; public float standAt = -1f; public bool standLogged;   // (traffic faults 11-30) dev: the velocity its lane gives it; when born
         }
 
+        /// <summary>The traffic's own dice (12-25). It drew from Unity's one stream, which the tyre smoke, the spray and the sounds
+        /// draw from as well, by the clock of the machine: the same race run twice was the same to the centimetre for 17 s and then
+        /// another one, and a rule could not be compared with its twin.</summary>
+        static System.Random dice = new System.Random(1999);
+        static float Die => (float)dice.NextDouble();
+        static float DieIn(float lo, float hi) => lo + (hi - lo) * Die;
+
         /// <summary>Called by RaceManager.Start once the path is final (a
         /// reverse twin has been turned round by then).</summary>
         public static void Begin(RaceManager race)
@@ -435,6 +442,7 @@ namespace PSXRacing
             if (!TrafficLevels.VenueHasTraffic(TrackCatalog.At(RaceHandoff.TrackIndex)) &&
                 TrackCatalog.At(RaceHandoff.TrackIndex).IsDeckRun) return;
             if (Instance != null) return;
+            dice = new System.Random(Random.Range(1, int.MaxValue));
             var go = new GameObject("Traffic");
             Instance = go.AddComponent<TrafficSystem>();
             Instance.Init(race);
@@ -1084,13 +1092,13 @@ namespace PSXRacing
             // Per lane (TrafficLevels.PerKm): the lane's own mean spacing.
             float mean = 1000f / Mathf.Max(0.05f, perKm);
             float p = TrafficLevels.PlatoonShare[Level];
-            if (p > 0f && Random.value < p)
-                return PlatoonGapMin + -Mathf.Log(1f - Random.value * 0.999f) * PlatoonGapMean;
+            if (p > 0f && Die < p)
+                return PlatoonGapMin + -Mathf.Log(1f - Die * 0.999f) * PlatoonGapMean;
             // The loose share: what is left of the mean once the platoon gaps
             // have taken theirs.
             float loose = p > 0f ? (mean - p * (PlatoonGapMin + PlatoonGapMean)) / (1f - p) : mean;
             loose = Mathf.Max(loose - MinGap, 10f);
-            return MinGap + -Mathf.Log(1f - Random.value * 0.999f) * loose;
+            return MinGap + -Mathf.Log(1f - Die * 0.999f) * loose;
         }
 
         /// <summary>No car is born nearer than this to another in its lane.</summary>
@@ -1169,14 +1177,14 @@ namespace PSXRacing
             free.haveYaw = false; free.steer = 0f; free.edgeLat = float.NaN;
             free.temper = RollTemper();
             TempersSeen[(int)free.temper]++;
-            free.wanderPhase = Random.Range(0f, 6.2832f);
+            free.wanderPhase = DieIn(0f, 6.2832f);
             free.tailed = 0f;
             free.haveTarget = false; free.bornAt = Time.time; free.standAt = -1f; free.standLogged = false;
             var def = TrackCatalog.At(RaceHandoff.TrackIndex);
             float limit = (def != null ? def.speedLimitKmh : 80f) / 3.6f;
             // The level's flow: RUSH HOUR crawls at half to three-quarters of
             // the limit, the rest drive it.
-            free.cruise = limit * Random.Range(TrafficLevels.CruiseMin[Level], TrafficLevels.CruiseMax[Level]);
+            free.cruise = limit * DieIn(TrafficLevels.CruiseMin[Level], TrafficLevels.CruiseMax[Level]);
             free.speed = free.cruise;
             free.rb.useGravity = false;
             Place(free, true);
@@ -1730,7 +1738,7 @@ namespace PSXRacing
 
         static Temper RollTemper()
         {
-            float r = Random.value;
+            float r = Die;
             for (int i = 0; i < TemperOdds.Length; i++)
             {
                 if (r < TemperOdds[i]) return (Temper)i;

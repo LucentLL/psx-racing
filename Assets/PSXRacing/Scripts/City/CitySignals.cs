@@ -502,7 +502,7 @@ namespace PSXRacing.City
             junctions = new List<Junction>();
             byTile = new Dictionary<long, List<Junction>>();
             crosswalks = new List<Crosswalk>();
-            crosswalkAt = new Dictionary<long, int>(); cpBar.Clear(); cpInside.Clear(); cpSig.Clear();
+            crosswalkAt = new Dictionary<long, int>(); cpBar.Clear(); cpInside.Clear(); cpSig.Clear(); ScClear(); crosswalkSlip.Clear();
             CrosswalkJunctions = 0; CrosswalkArmsSkipped = 0; Cp = default; CpLog.Clear();
             Counts = default;
             MitreReset();
@@ -634,6 +634,7 @@ namespace PSXRacing.City
                         return false;
                     }
                 }
+                if (warrant && CpPhotoWalks(map, ns, inCluster, root)) { warrant = false; Sc.guessed++; }   // (LANES-144) the photo has a crosswalk at this signal of the rule's: it is a real one, its records count
                 var j = new Junction { signal = true, nodes = ns.ToArray(), warrant = warrant };
                 int arms = 0;
                 // roads pass L7 (Q5 a): a tier-1 signalised junction (its best
@@ -647,7 +648,7 @@ namespace PSXRacing.City
                         tier = Mathf.Min(tier, CityTier.Of(e));
                     }
                 bool walks = DotWalks(warrant, tier);   // DOT-1: every signal (PSX_CITY_DOTMARKS=1), else tier-1 OSM signals
-                cwPending.Clear(); if (CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn) CpDecide(map, trims, ns, inCluster, root, warrant, tier, walks);
+                scOld = ScNamed(map, ns, scOldAt); cwPending.Clear(); if (CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn) CpDecide(map, trims, ns, inCluster, root, warrant, tier, walks);
                 int skipped = 0;
                 foreach (int n in ns)
                     foreach (int ei in map.nodeEdges[n])
@@ -656,7 +657,7 @@ namespace PSXRacing.City
                         if (e.a == e.b) continue;
                         int o = e.a == n ? e.b : e.a;
                         long ck = ((long)ei << 1) | (e.a == n ? 0L : 1L); bool inner = cpIn.Count > 0 && cpIn.Contains(ck); if (inCluster[o] == root && !inner && !CpLoop(e)) continue;   // (inner: its crosswalk stands on the piece before a slip lane's joint)
-                        if (!inner) arms++; if (CpMerges(map, e, n)) continue;   // (MEDIANS-1222) a slip lane that runs into the street beside it has no stop bar and no signal
+                        if (!inner) arms++; if (CpMerges(map, e, n)) { if (!warrant && ScSignalSlip(map, trims, e, n, out float slipBack) && MakeApproach(map, trims, e, n, out var aps, slipBack)) { j.approaches.Add(aps); cpBar[((long)ei << 1) | 1L] = slipBack; Sc.slipSignals++; ScSay($"n{n} slip e{ei}: keeps its signal, stop line {slipBack:0.0} m back, behind its own crosswalk"); } continue; }   // (MEDIANS-1222) a slip lane that runs into the street beside it has no stop bar and no signal
                         // (INTEG-2) the arm's walk is asked at the crosswalk itself too (its near and far edge), and the tier-1
                         // rule does not lay one whose end the walk plan took the walk from (both only with SURVEYWALKS and DOTMARKS on)
                         float m0 = e.a == n ? trims.atA[e.index] : e.length - trims.atB[e.index], d0 = e.a == n ? 1f : -1f;
@@ -684,7 +685,8 @@ namespace PSXRacing.City
                                                          sFar = mouth + dir * (CrossInsetM + cwWide), sStop = mouth + dir * cwBack });
                         }
                         if (cpOut.Count > 0 && cpOut.Contains(ck)) continue;
-                        float stopBack = cw ? cwBack : StopBackM;
+                        float stopBack = cw ? cwBack : StopBackM; if (!cw && !warrant && OneMouthOn && CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn && !CityMeshes.CpPatched(map, n) && !CityMeshes.MpArmMeet(e, n, out _) && ScClearAt(map, trims, e, n, out float clearM)) { float mth = trims.TrimAt(e, n); stopBack = ScBarOutM(mth, clearM) + clearM - mth; if (ScBlind) ScBarAt(map, e, n, trims.TrimAt(e, n), stopBack); }
+                        if (!cw && !warrant && !ScLinkBar(map, trims, e, n, ref stopBack)) continue;   // (LANES-144) no stop line between the crosswalks
                         if (!cw && !warrant && CpPhotoBar(map, trims, e, n, out float photoBack) && MakeApproach(map, trims, e, n, out var apb, photoBack)) { j.approaches.Add(apb); cpBar[((long)ei << 1) | (e.b == n ? 1L : 0L)] = photoBack; continue; }   // (MEDIANS-1222)
                         if (round2 && !cw)
                         {
@@ -700,6 +702,7 @@ namespace PSXRacing.City
                         }
                         if (MakeApproach(map, trims, e, n, out var a, stopBack)) j.approaches.Add(a);
                     }
+                scOld = false;
                 // DOT-3 (PSX_CITY_MAPCTL=1): a mid-block signal has the road's own arms (two a node) and one approach a direction
                 bool mid = round2 && HasMid(ns);
                 if (mid && arms >= 2 && j.approaches.Count >= 1 && j.approaches.Count >= MidArriving(map, ns, inCluster, root)) { if (j.approaches.Count == 1) MC.midOneWay++; }
@@ -760,6 +763,7 @@ namespace PSXRacing.City
                 }
                 if (!seen.Add(((long)e.index << 1) | (e.b == at ? 1L : 0L))) return;
                 if (!MakeApproach(map, trims, e, at, out var a, stopBack)) return;
+                if (OneMouthOn && CityMeshes.CrossPlanOn && stopBack > StopBackM + 0.5f) cpBar[((long)e.index << 1) | (e.b == at ? 1L : 0L)] = stopBack;   // (LANES-144) the turn arrows stay behind a stop sign's line too (Idlewild Road)
                 a.ctl = ctl;
                 if (!stopAt.TryGetValue(n, out var j)) stopAt[n] = j = new Junction { signal = false, nodes = new[] { n }, warrant = warrant };
                 if (at != n && System.Array.IndexOf(j.nodes, at) < 0)
@@ -1228,7 +1232,7 @@ namespace PSXRacing.City
             // DOT-1 (PSX_CITY_DOTMARKS=1): a STOP approach's bar only where its sign stands (below)
             bool dot = CityMeshes.DotMarksOn;
             foreach (var a in j.approaches) { if (measured || (!j.signal && a.ctl != 2) || (dot && !j.signal)) continue; StopBar(a); st.stopBars++; }
-            if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) { DotCrosswalkPaint(mapNow, j); CpGapPaint(mapNow, j); CpFanPaint(mapNow, trimsNow, j); } }
+            if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) { DotCrosswalkPaint(mapNow, j); CpGapPaint(mapNow, j); CpFanPaint(mapNow, trimsNow, j); } FanArrowPaint(mapNow, trimsNow, j); }
             if (TurnGuideOn && !measured) DotTurnGuides(mapNow, trimsNow, j, true);
             if (CityMeshes.TurnLanesOn && !measured) DotSignalLanes(mapNow, trimsNow, j);   // DOT-3 round 3: an unmarked multi-lane signal approach's lines and arrows   // DOT-3 item 4 (PSX_CITY_TURNGUIDE=1): dual lefts only
             if (!j.signal)
@@ -1246,7 +1250,7 @@ namespace PSXRacing.City
             furnishJ = j;
             if (furnishHeads.Length < n) { furnishHeads = new int[n]; furnishView = new int[n]; furnishHow = new byte[n]; furnishFar = new float[n]; furnishNear = new bool[n]; }
             for (int i = 0; i < n; i++) { furnishHeads[i] = 0; furnishView[i] = 0; furnishHow[i] = 0; furnishFar[i] = float.MaxValue; furnishNear[i] = false; }
-            jPoles.Clear(); poleUsed.Clear();
+            jPoles.Clear(); poleUsed.Clear(); cornerNow = null; jWires.Clear();
             var corner = new Vector2?[n];
             try
             {
@@ -1283,7 +1287,7 @@ namespace PSXRacing.City
                     {
                         heads = (int[])furnishHeads.Clone(), view = (int[])furnishView.Clone(), how = (byte[])furnishHow.Clone(),
                         far = (float[])furnishFar.Clone(), near = (bool[])furnishNear.Clone(),
-                        poles = new List<Vector2>(jPoles), used = new HashSet<int>(poleUsed), corner = corner
+                        poles = new List<Vector2>(jPoles), used = new HashSet<int>(poleUsed), corner = corner, wire = cornerNow
                     };
             }
             finally
@@ -1303,7 +1307,7 @@ namespace PSXRacing.City
             int n = j.approaches.Count;
             furnishJ = j;
             for (int i = 0; i < n; i++) { furnishHeads[i] = fs.heads[i]; furnishView[i] = fs.view[i]; furnishHow[i] = fs.how[i]; furnishFar[i] = fs.far[i]; furnishNear[i] = fs.near[i]; }
-            jPoles.Clear(); jPoles.AddRange(fs.poles); poleUsed.Clear(); poleUsed.UnionWith(fs.used);
+            jPoles.Clear(); jPoles.AddRange(fs.poles); poleUsed.Clear(); poleUsed.UnionWith(fs.used); cornerNow = fs.wire; jWires.Clear(); if (cornerNow != null) jWires.Add((cornerNow.A, cornerNow.B, 0));
             var corner = fs.corner;
             try
             {
@@ -1313,7 +1317,12 @@ namespace PSXRacing.City
                     // uptown (mast arms): the arms and posts first, the wire last
                     if (!j.uptown) BackSpan(j, st);
                     for (int i = 0; i < n; i++)
-                        if (furnishView[i] < 2) Supplement(j, i, corner[i], st);
+                        if (furnishView[i] < 2)
+                        {
+                            var was = CityMeshes.PoleFootOn && j.approaches[i].lanesIn >= 2 ? Mark.Take(i, st) : null; Supplement(j, i, corner[i], st);
+                            // (MEDIANS-1225) two lanes or more and still short of two: the supplements off again, a wire or an arm of its own instead (CitySignals.OwnWire.cs)
+                            if (was != null && furnishView[i] < 2) { was.Back(i, st); if (!OwnTwo(j, i, st)) Supplement(j, i, corner[i], st); }
+                        }
                     if (j.uptown) BackSpan(j, st);
                     // a DEEP junction (a divided road crossed, a wide box: the nearest
                     // far-side face 120 ft or more past the stop line - Carnegie
@@ -1337,10 +1346,12 @@ namespace PSXRacing.City
                     // round 3c: still none in view - set back past what fills its corners
                     for (int i = 0; i < n; i++)
                         if (furnishView[i] == 0) SetBack(j, i, st);
+                    if (CityMeshes.PoleFootOn) for (int i = 0; i < n; i++) if (furnishView[i] == 0) OwnWire(j, i, st);   // (MEDIANS-1225) CitySignals.OwnWire.cs
                 }
             }
             finally
             {
+                CornerWireNow(j, st);
                 for (int i = 0; i < n; i++)
                     st.approachHeads.Add(new ApproachHeads { junction = j.id, approach = i, heads = furnishHeads[i], view = furnishView[i], how = furnishHow[i] });
                 if (DiagNoHead && HeadsEvery)
@@ -1358,7 +1369,7 @@ namespace PSXRacing.City
         sealed class FurnishState
         {
             public int[] heads, view; public byte[] how; public float[] far; public bool[] near;
-            public List<Vector2> poles; public HashSet<int> used; public Vector2?[] corner;
+            public List<Vector2> poles; public HashSet<int> used; public Vector2?[] corner; public CornerWire wire;
         }
         static readonly Dictionary<int, FurnishState> furnished = new Dictionary<int, FurnishState>();
         // (MEDIANS-1222, with the planned mouths) MUTCD 4D: a signal face stands 40 to 180 ft past the stop bar. With the bars and corners at the photo's
@@ -1760,6 +1771,8 @@ namespace PSXRacing.City
             // returns, a cluster's ring (2026-10-04, West Trade Street: a span
             // wire's pole stood out on the fan, in the travelled way)
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return false;
+            // (MEDIANS-1225) ... and off the asphalt in front of a median's end, which neither of the two knows: CityMeshes.PoleFoot.cs
+            if (CityMeshes.PoleFootOn && !OldFeet(furnishJ) && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return false;
             // the ground not too far off the road's (no pole down a bank)
             return true;
         }
@@ -1809,6 +1822,7 @@ namespace PSXRacing.City
             float d = sm.RoadEdgeDistance(f, offM + r + 2f, out _, out _, out _);
             if (d < offM + r) return 3;
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return 4;
+            if (CityMeshes.PoleFootOn && !OldFeet(furnishJ) && CityMeshes.FootOnRoad(map, trimsNow, f, r)) return 4;
             return 7;
         }
 
@@ -2064,6 +2078,12 @@ namespace PSXRacing.City
                     float sag = 0.025f * span;
                     float attach = j.roadY + HeadClearM + HeadH + 0.35f + sag + 0.2f;
                     float top = attach + 0.45f;
+                    if (want == null && HeadsEvery && CityMeshes.PoleFootOn && furnishJ != null)
+                    {
+                        // (MEDIANS-1225) counted now, drawn when the junction is through: an approach that gets a wire of its own takes its heads off this one (CitySignals.OwnWire.cs)
+                        cornerNow = new CornerWire { A = A, B = B, sag = sag, attach = attach, top = top, hangs = hangs }; foreach (var h in hangs) CountHead(h.p, j.approaches[h.app]);
+                        Claim(A, PoleW); Claim(B, PoleW); jPoles.Add(A); jPoles.Add(B); return true;
+                    }
                     foreach (var P in new[] { A, B })
                     {
                         float g = Ground(P);
@@ -2082,7 +2102,9 @@ namespace PSXRacing.City
                         Box(new Vector3(onWire.x, (hangTop + headTop) * 0.5f, onWire.z), Vector3.right * 0.02f, Vector3.up * ((hangTop - headTop) * 0.5f), Vector3.forward * 0.02f, CellBlack, true);
                         EmitHead(new Vector3(onWire.x, headTop - HeadH * 0.5f, onWire.z), a, st);
                     }
-                    if (furnishJ != null) { jPoles.Add(A); jPoles.Add(B); }
+                    if (furnishJ != null) { jPoles.Add(A); jPoles.Add(B); if (CityMeshes.PoleFootOn) jWires.Add((A, B, 1)); LogWire(j, want == null ? "corner" : "back", A, B, hangs);
+                        // (MEDIANS-1225) the corner wire showed these approaches nothing 40 ft past the line; its faces for them would hang in front of the new ones
+                        if (CityMeshes.PoleFootOn && want != null) for (int q = 0; q < n; q++) if (want[q] && hangs.Exists(h => h.app == q)) OffCorner(j, q, false); }
                     return true;
                 }
             return false;
@@ -2107,12 +2129,17 @@ namespace PSXRacing.City
         /// the three lenses on the lamp mesh, a halo in front of each.</summary>
         static void EmitHead(Vector3 c, Approach a, SignalTile st)
         {
+            if (!headCounted) CountHead(new Vector2(c.x, c.z), a);
+            HeadOut(c, a, st);
+        }
+        /// <summary>The head census: one more for its approach, and whether its driver sees it.</summary>
+        static void CountHead(Vector2 c2, Approach a)
+        {
             if (furnishJ != null)
                 for (int q = 0; q < furnishJ.approaches.Count; q++)
                     if (furnishJ.approaches[q].edge == a.edge && furnishJ.approaches[q].node == a.node)
                     {
                         furnishHeads[q]++; furnishHow[q] |= howNow;
-                        var c2 = new Vector2(c.x, c.z);
                         if (InCone(a, c2))
                         {
                             float along = Vector2.Dot(c2 - a.at, a.u); if (!PrimaryOn || along >= PrimaryM - 0.3f) furnishView[q]++;
@@ -2121,6 +2148,9 @@ namespace PSXRacing.City
                         }
                         break;
                     }
+        }
+        static void HeadOut(Vector3 c, Approach a, SignalTile st)
+        {
             var face = new Vector3(-a.u.x, 0f, -a.u.y);            // toward the drivers
             var across = new Vector3(-face.z, 0f, face.x);
             Box(c, across * (HeadW * 0.5f), Vector3.up * (HeadH * 0.5f), face * (HeadD * 0.5f), CellBlack, false);

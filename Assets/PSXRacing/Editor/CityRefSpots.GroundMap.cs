@@ -23,6 +23,45 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class CityRefSpots
     {
+        /// <summary>The junction furniture the game stands up itself (signals, stop lines, crosswalks), as triangles beside the tile file: the pictures
+        /// drawn without Unity need them. PSX_GM_SIGNALS=1 (12-25).</summary>
+        static void GmSignals(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, CityMeshes.TileMeshes tm, int tx, int tz, string path, StringBuilder log)
+        {
+            var occ = RoadsideOccupancy.Build(map, trims, bld, tm, tx, tz); var st = CitySignals.Build(map, trims, bld, tm, occ, tx, tz); var o = tm.origin;
+            log.AppendLine($"signals {tx},{tz}: {st.junctions} junctions, {st.signalJunctions} with signals, {st.stopBars} stop lines, {st.heads.Count} heads, {st.poles.Count} poles, {st.stops.Count} stop signs");
+            foreach (var j in CitySignals.All(map, trims)) if (Mathf.FloorToInt(j.centre.x / CityMeshes.TileSize) == tx && Mathf.FloorToInt(j.centre.y / CityMeshes.TileSize) == tz && j.approaches.Count > 0)
+                log.AppendLine($"  junction n{string.Join("/", j.nodes)} at ({j.centre.x:0.0},{j.centre.y:0.0}) signal {j.signal}: " + string.Join("; ", j.approaches.Select(a => $"e{a.edge} {map.edges[a.edge].name} stop at ({a.at.x:0.0},{a.at.y:0.0})")));
+            using (var w = new BinaryWriter(File.Create(path)))
+                foreach (var m in new[] { st.mesh, st.lamps })
+                {
+                    if (m == null) { w.Write(0); w.Write(0); continue; }
+                    var v = m.vertices; var uv = m.uv; var t = m.triangles; w.Write(v.Length); w.Write(t.Length);
+                    foreach (var q in v) { var r = Mathf.Abs(q.x) + Mathf.Abs(q.z) < 1200f && o.sqrMagnitude > 1e6f ? q + o : q; w.Write(r.x); w.Write(r.y); w.Write(r.z); }
+                    for (int i = 0; i < v.Length; i++) { var q = i < uv.Length ? uv[i] : Vector2.zero; w.Write(q.x); w.Write(q.y); } foreach (int q in t) w.Write(q);
+                }
+        }
+
+        /// <summary>PSX_GM_WHO "x,z;x,z": who lays each triangle over the point, by the names of the methods (12-25).</summary>
+        static void GmWho(string ask, int tx, int tz, StringBuilder log)
+        {
+            CityMeshes.ProvHook = null; if (ask == null) return; var inv = CultureInfo.InvariantCulture; float T = CityMeshes.TileSize;
+            var pts = ask.Split(';').Select(l => l.Split(',')).Select(q => new Vector2(float.Parse(q[0], inv) - tx * T, float.Parse(q[1], inv) - tz * T)).ToArray(); System.Reflection.FieldInfo vf = null;
+            CityMeshes.ProvHook = (bk, t, from) =>
+            {
+                vf ??= bk.GetType().GetField("v"); var v = (List<Vector3>)vf.GetValue(bk);
+                for (int i = from; i + 2 < t.Count; i += 3)
+                {
+                    Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]]; float d = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(d) < 1e-7f) continue;
+                    foreach (var p in pts)
+                    {
+                        float x = ((p.x - a.x) * (c.z - a.z) - (c.x - a.x) * (p.y - a.z)) / d, y = ((b.x - a.x) * (p.y - a.z) - (p.x - a.x) * (b.z - a.z)) / d; if (x < -1e-4f || y < -1e-4f || x + y > 1.0001f) continue;
+                        var by = new System.Diagnostics.StackTrace(false).GetFrames().Select(f => f.GetMethod()?.Name).Where(m => m != null && m != "Quad" && m != "Tri" && m != "Up" && !m.Contains("GmWho")).Take(5);
+                        log.AppendLine($"who {p.x + tx * T:0.0},{p.y + tz * T:0.0} tile {tx},{tz}: y {a.y + x * (b.y - a.y) + y * (c.y - a.y):0.000} by {string.Join(" < ", by)} | ({a.x + tx * T:0.0},{a.z + tz * T:0.0}) ({b.x + tx * T:0.0},{b.z + tz * T:0.0}) ({c.x + tx * T:0.0},{c.z + tz * T:0.0})");
+                    }
+                }
+            };
+        }
+
         public static void RunGroundMap()
         {
             int code = 0; var log = new StringBuilder("GROUND MAP " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n"); var inv = CultureInfo.InvariantCulture;
@@ -35,6 +74,7 @@ namespace PSXRacing.EditorTools
                 var trims = CityWorld.TrimsFor(map); var bld = CityBuildings.Precompute(map);   // (as CityWorld.EnsureInit; no world, no scene)
                 string bins = RaEnv("PSX_GM_BINS"); if (bins != null) Directory.CreateDirectory(bins);   // also as tile files, to look at (no trees in them: the game plants them)
                 var noBld = bins != null ? bld : new Dictionary<long, List<CityBuildings.B>>();
+                CityMeshes.DeadEndLog = new List<string>();
                 float T = CityMeshes.TileSize; const int N = 512, Out = 96, W = N + 2 * Out; float c = T / N;   // (a road belongs to one tile and runs on into the next: 48 m past the edge too)
                 var tiles = new List<(int x, int z)>();
                 string list = RaEnv("PSX_GM_TILES"), near = RaEnv("PSX_GM_NEAR");
@@ -56,9 +96,11 @@ namespace PSXRacing.EditorTools
                     {
                         var (tx, tz) = tiles[i]; CityMeshes.TileMeshes tm = null;
                         CityMeshes.MouthLog = RaEnv("PSX_GM_MOUTHS") != null ? log : null;
-                        try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message}"); }
+                        GmWho(RaEnv("PSX_GM_WHO"), tx, tz, log);
+                        try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message} " + (ex.StackTrace ?? "").Split((char)10)[0]); }
                         if (tm == null) continue;
                         if (bins != null) CityTileCache.Write(CityTileCache.PathOf(bins, tx, tz), tx, tz, CityTileCache.Encode(tm), CityMeshes.TakeLattice(), null);
+                        if (bins != null && RaEnv("PSX_GM_SIGNALS") == "1") GmSignals(map, trims, bld, tm, tx, tz, Path.Combine(bins, $"s{tx}_{tz}.bin"), log);
                         string ask = RaEnv("PSX_GM_ASK");   // "x,z;x,z": why the cell there is what it is
                         if (ask != null) foreach (var l in ask.Split(';')) { var q = l.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); if (Mathf.FloorToInt(p.x / T) == tx && Mathf.FloorToInt(p.y / T) == tz) log.AppendLine("ask " + CityMeshes.G3Ask(map, p) + CityMeshes.G4Why(map, p)); }
                         Array.Clear(cls, 0, cls.Length); for (int q = 0; q < top.Length; q++) top[q] = float.NegativeInfinity;
@@ -76,6 +118,12 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 log.AppendLine(CityMeshes.G3Stats.Line()); log.AppendLine(CityMeshes.G4Stats.Line()); log.AppendLine($"seal {(CityMeshes.SealOn ? "ON" : "off")}: {CityMeshes.sealCorners} corners on {CityMeshes.sealSides} sides; lawn off walks {(CityMeshes.LawnWalkOn ? "ON" : "off")}: {CityMeshes.lawnWalkCut} lawn faces cut, {CityMeshes.lawnWalkM2:0} m2"); { double tk = 1.0 / System.Diagnostics.Stopwatch.Frequency; log.AppendLine($"time: scraps {CityMeshes.G4Stats.ticks * tk:0.0} s, lawn off walks {CityMeshes.lawnWalkTicks * tk:0.0} s, seal {CityMeshes.sealTicks * tk:0.0} s"); }
+                log.AppendLine($"street ends run out on to a car park: {CityMeshes.DeadEndsPaved}; last feet before the next street: {CityMeshes.StreetMouthsLaid}"); File.WriteAllLines(Path.Combine(dir, $"ends_{tag}_{k}.tsv"), CityMeshes.DeadEndLog);
+                log.AppendLine($"third road of a split: {LineModel.BeTurned} ends turned, {LineModel.BeShort} too short, {LineModel.BeWidened} widened, {LineModel.BeNoRoom} no room"); if (LineModel.BeTell != null && k == 0) File.WriteAllLines(Path.Combine(dir, $"splits_{tag}.tsv"), LineModel.BeTell);
+                if (CityMeshes.ClLifted.Count > 0) { var cl = new List<int>(CityMeshes.ClLifted.Keys); cl.Sort((p, q) => Mathf.Abs(CityMeshes.ClLifted[q]).CompareTo(Mathf.Abs(CityMeshes.ClLifted[p]))); var sb = new StringBuilder($"corners on another road's edge: {cl.Count} junctions;"); foreach (int cn in cl) sb.Append($" n{cn} {CityMeshes.ClLifted[cn]:0.000}"); log.AppendLine(sb.ToString()); }
+                if (CityMeshes.GmTaken.Count > 0) { var gl = new List<string>(); foreach (var gv in CityMeshes.GmTaken) gl.Add(FormattableString.Invariant($"{gv.x:0.0}\t{gv.z:0.0}\t{gv.y:0.00}")); File.WriteAllLines(Path.Combine(dir, "goremed_" + tag + "_" + k + ".tsv"), gl); log.AppendLine($"ramp strips in a paved median: {gl.Count} pieces taken out"); }
+                { var sl = new List<int>(CityMeshes.ClSided.Keys); sl.Sort((p, q) => CityMeshes.ClSided[q].CompareTo(CityMeshes.ClSided[p])); var sb = new StringBuilder($"stored surfaces beside another road: {sl.Count}, {CityMeshes.ClSideRefused} refused, {CityMeshes.ClSideMs:0} ms;"); foreach (int cn in sl) sb.Append($" n{cn} {CityMeshes.ClSided[cn]:0.000}"); log.AppendLine(sb.ToString()); }
+                log.AppendLine($"repair pieces: {CityMeshes.MendPlugs} asphalt laid, {CityMeshes.MendSeated} of them seated on the road as it is now, {CityMeshes.MendGone} not laid (their hole is gone), {CityMeshes.MendSlopes} slopes; sides of taken strips out: {CityMeshes.GmSidesGone}");
                 log.AppendLine($"DONE {done} tiles after {clock.Elapsed.TotalSeconds:0} s");
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }

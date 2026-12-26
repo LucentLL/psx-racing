@@ -39,6 +39,9 @@ namespace PSXRacing.OnFoot
         /// asking the scene graph for it every frame to decide what a hint line
         /// says is a search per frame for an answer that cannot change.</summary>
         public FootTouchPanel panel;
+        /// <summary>He has the phone on him and can take it out here (PhoneInHand).</summary>
+        [System.NonSerialized] public System.Func<bool> phone;
+        bool lastPhone;
 
         Text titleText, detailText, actionText, action2Text, headerText, hintText, toastText;
         const float HeaderX = 28f, HeaderY = -26f;
@@ -50,7 +53,7 @@ namespace PSXRacing.OnFoot
         float toastUntil;
 
         static readonly Color Accent = new Color(1f, 0.80f, 0.25f);
-        static readonly Color Dim = new Color(0.74f, 0.76f, 0.86f);
+        static readonly Color Small = new Color(0.95f, 0.96f, 0.98f);
 
         LifeState S => LifeSimManager.State;
 
@@ -121,7 +124,8 @@ namespace PSXRacing.OnFoot
                               new Vector2(0f, 196f), TextAnchor.LowerCenter, Color.white, 980f, 44f);
             titleText.fontStyle = FontStyle.Bold;
             detailText = Label(canvasGO.transform, font, 19, new Vector2(0.5f, 0f),
-                               new Vector2(0f, 166f), TextAnchor.LowerCenter, Dim, 980f, 30f);
+                               new Vector2(0f, 166f), TextAnchor.LowerCenter, Small, 980f, 30f);
+            Edge(detailText);
             actionText = Label(canvasGO.transform, font, 23, new Vector2(0.5f, 0f),
                                new Vector2(0f, 128f), TextAnchor.LowerCenter, Accent, 980f, 34f);
             actionText.fontStyle = FontStyle.Bold;
@@ -144,7 +148,16 @@ namespace PSXRacing.OnFoot
             toastText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             hintText = Label(canvasGO.transform, font, 17, new Vector2(0f, 0f),
-                             new Vector2(28f, 24f), TextAnchor.LowerLeft, Dim, 900f, 52f);
+                             new Vector2(28f, 24f), TextAnchor.LowerLeft, Small, 900f, 52f);
+            Edge(hintText);
+        }
+
+        /// <summary>The two small lines stand over whatever he looks at, a light wall or a dark one: gray was lost on both (picture of 2026-12-26).</summary>
+        static void Edge(Text t)
+        {
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            o.effectDistance = new Vector2(1.2f, 1.2f);
         }
 
         static Text Label(Transform parent, Font font, int size, Vector2 anchor, Vector2 pos,
@@ -258,7 +271,8 @@ namespace PSXRacing.OnFoot
             // The invert state is IN the hint, so it has to be in the gate too:
             // a line that names the setting and then does not change when the
             // player presses the key reads as the key having done nothing.
-            bool inv = LookPrefs.InvertY;
+            bool inv = LookPrefs.InvertY, ph = phone != null && phone();
+            if (ph != lastPhone) { lastPhone = ph; lastHint = null; }
             if (captured != lastCaptured || pad != lastPad || inv != lastInvert || lastHint == null)
             {
                 lastCaptured = captured;
@@ -284,13 +298,14 @@ namespace PSXRacing.OnFoot
             // on screen is a hint about a control the player cannot find.
             if (Thumbs) return "LEFT THUMB WALKS  ·  RIGHT THUMB LOOKS  ·  THE BUTTON ACTS";
 
+            string call = lastPhone ? (Gamepad.current != null ? "VIEW / SELECT TAKES OUT THE PHONE\n" : "P TAKES OUT THE PHONE\n") : "";
             if (Gamepad.current != null)
-                return "LEFT STICK MOVES   ·   RIGHT STICK LOOKS   ·   A / CROSS USES" + invert;
+                return call + "LEFT STICK MOVES   ·   RIGHT STICK LOOKS   ·   A / CROSS USES" + invert;
 
             string line = "WASD / ARROWS MOVE   ·   MOUSE LOOKS   ·   F OR ENTER USES" + invert;
             if (walker != null && !walker.MouseCaptured)
                 line = "CLICK TO LOOK AROUND\n" + line + "   ·   ESC FREES THE MOUSE";
-            return line;
+            return call + line;
         }
 
         /// <summary>

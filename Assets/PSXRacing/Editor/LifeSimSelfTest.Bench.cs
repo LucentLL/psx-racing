@@ -764,7 +764,7 @@ namespace PSXRacing.EditorTools
                     foreach (var tab in new[] { "viewing", "inspect", "dealer" }) Says(tab, car.id, "AT " + CarWhere.DealerName, "a car on the lot, " + tab);
                     Says("inspect", BenchCar, "AT HOME", "his own car under his own roof");
                     Says("main", car.id, "AT HOME", "the hub");
-                    Says("videostore", "", "AT THE VIDEO STORE", "the tape counter");
+                    Says("videostore", "", "VIDEO STORE", "the tape counter");   // (short since 331eea44: a notice stands beside it on a 4:3 screen)
                     s.fate.page = "hospital";
                     Says("fate", "", "AT THE HOSPITAL", "waking up after the crash");
                     s.fate.page = "";

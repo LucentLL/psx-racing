@@ -74,11 +74,14 @@ namespace PSXRacing.EditorTools
             RaceHandoff.Solo = true;
             var cars = CarCatalog.All;
             if (cars.Count > 0) RaceHandoff.CarSpecId = cars[0].id;
+            // A career with the bench, as the owner's: its pause menu is built with the RESET CAR row (CarOutPlayCheck).
+            if (System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK") == "1") LifeSimManager.State.debugMode = true;
             // An arcade session: no career, the DAMAGE option arms (ArcadeDamagePlayCheck).
             if (System.Environment.GetEnvironmentVariable("PSX_ARCADE_DAMAGE_CHECK") == "1") ArcadeMode.Simulate(true);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += Blind;
             EditorApplication.EnterPlaymode();
         }
 
@@ -89,15 +92,28 @@ namespace PSXRacing.EditorTools
             // R1a: the located model's check while it is live; R0a's table
             // check with PSX_FAULT_LOCATED=0.
             if (System.Environment.GetEnvironmentVariable("PSX_DMG_SIDES_CHECK") == "1")   // DAMAGE-1219: eight directions, three cars
-                new GameObject("DamageSidesRunner").AddComponent<DamageSidesRunner>();
+                Add<DamageSidesRunner>();
+            else if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK")))   // 12-25: a car that is out; the race ends only after a real stop
+                Add<CarOutPlayCheckRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_ARCADE_DAMAGE_CHECK") == "1")   // the arcade's DAMAGE option
-                new GameObject("ArcadeDamagePlayCheckRunner").AddComponent<ArcadeDamagePlayCheckRunner>();
+                Add<ArcadeDamagePlayCheckRunner>();
+            else if (System.Environment.GetEnvironmentVariable("PSX_VISUAL_ONLY_CHECK") == "1")   // the career's DAMAGE option
+                Add<VisualOnlyPlayCheckRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_FIX1_FRAMES") == "1")   // fix pass 1: D + C
-                new GameObject("Fix1FramesRunner").AddComponent<Fix1FramesRunner>();
+                Add<Fix1FramesRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_INJURY_CHECK") == "1")   // R1c-A
-                new GameObject("InjuryPlayCheckRunner").AddComponent<InjuryPlayCheckRunner>();
-            else if (DamageModel.Live) new GameObject("DamagePlayCheckRunner").AddComponent<DamagePlayCheckRunner>();
-            else new GameObject("CrashPlayCheckRunner").AddComponent<CrashPlayCheckRunner>();
+                Add<InjuryPlayCheckRunner>();
+            else if (DamageModel.Live) Add<DamagePlayCheckRunner>();
+            else Add<CrashPlayCheckRunner>();
+        }
+
+        /// <summary>A runner Unity does not take (12-25: "it is an editor script") is a failure at once, not a race without a check.</summary>
+        static void Add<T>() where T : MonoBehaviour
+        {
+            if (new GameObject(typeof(T).Name).AddComponent<T>() != null) return;
+            Check(false, "Unity adds the check " + typeof(T).Name);
+            Finish();
+            EditorApplication.Exit(1);
         }
 
         internal static void Check(bool ok, string what, object got = null)
@@ -108,8 +124,41 @@ namespace PSXRacing.EditorTools
 
         internal static void Note(string what) => log.AppendLine("  note " + what);
 
+        /// <summary>
+        /// A check that shows no picture (no graphics device): every frame is a thirtieth of a second of the race whatever it takes to
+        /// make, one camera is left, and the render errors of a device that draws nothing come without their stacks. Before (12-25) four
+        /// minutes and 62 MB of such errors were over before the first hit. The physics steps are the game's own. Call it once a frame.
+        /// </summary>
+        internal static void Unseen()
+        {
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            if (Time.captureDeltaTime <= 0f)
+            {
+                Application.SetStackTraceLogType(LogType.Error, StackTraceLogType.None);
+                Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None);
+                Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
+            }
+            Time.captureDeltaTime = 1f / 30f;
+            Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
+            var main = Camera.main;
+            if (main != null) foreach (var c in Camera.allCameras) if (c != main) c.enabled = false;
+        }
+
+        /// <summary>No camera sees anything, from the first frame on (on 12-25 that one frame compiled the car paint for over ten minutes).</summary>
+        static void Blind(UnityEngine.Rendering.ScriptableRenderContext ctx, List<Camera> cams) { foreach (var c in cams) if (c != null) c.cullingMask = 0; }
+
+        /// <summary>The editor's own ways again, before it closes.</summary>
+        internal static void Seen()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= Blind;
+            if (Time.captureDeltaTime <= 0f) return;
+            Time.captureDeltaTime = 0f;
+            foreach (var t in new[] { LogType.Error, LogType.Warning, LogType.Log }) Application.SetStackTraceLogType(t, StackTraceLogType.ScriptOnly);
+        }
+
         internal static void Finish()
         {
+            Seen();
             log.AppendLine(failures == 0 ? "CRASH CHECK: ALL HOLD." : failures + " FAILURE(S).");
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath),
                                            "PSXRacing_crash_play_check.txt"), log.ToString());

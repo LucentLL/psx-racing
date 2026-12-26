@@ -36,9 +36,11 @@ namespace PSXRacing.EditorTools
             var scenes = EditorBuildSettings.scenes;
             if (scenes.Length == 0 || !File.Exists(scenes[0].path)) { Check(false, "the LifeHome scene is built"); Finish(); EditorApplication.Exit(1); return; }
             HomeMenu.On = true;
+            PhoneLine.On = false;   // (this check walks the PHONE page; a call over the page has PhoneOverPlayCheck)
             ShopTalk.On = true;
             ShopTalk.FullDayOverride = 0;
             ShopTalk.Ringing = null;
+            LifeSimManager.UseScratchSave("PhonePlayCheck");   // (a new game is started and saved: under its own key)
             LifeSimManager.StartNewGame("Phone Check", 24, LifeRules.DefaultJobIndex);
             var S = LifeSimManager.State;
             S.day = 40; S.slotIndex = 1; S.money = 9000; S.health = 100f; S.jobFrom = Duty.Ord(400, 0);

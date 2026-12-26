@@ -50,6 +50,7 @@ namespace PSXRacing.EditorTools
                 return;
             }
             HomeMenu.On = true;
+            PhoneLine.On = false;   // (this check walks the PHONE page; a call over the page has PhoneOverPlayCheck)
             PcModel.On = false;
             LifeSimManager.UseScratchSave("partscheck");   // never the career of an editor open on this PC
             LifeSimManager.StartNewGame("Parts Check", 24, LifeRules.DefaultJobIndex);

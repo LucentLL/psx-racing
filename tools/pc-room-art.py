@@ -39,10 +39,27 @@ for w in wide:   # the groove stands on the board's left edge: 5 px dark, a brig
 a *= shade[None, :, None]
 save(a, "paneling.png")
 
-# ---- the desk top: 1.0 x 0.5 m, laid oak veneer, grain left to right ----
-g = grain(512, 1024, 44, 5, 7); f = grain(512, 1024, 200, 16, 8); c = grain(512, 1024, 4, 3, 9)
-v = 1 + 0.10 * g + 0.05 * f + 0.05 * c - 0.22 * np.clip(grain(512, 1024, 230, 9, 10) - 1.75, 0, 1)
-save(np.array([121, 80, 48.0]) * v[..., None], "desk.png")
+# ---- the desk top: 1.0 x 0.5 m, half a millimeter to a pixel, grain left to right: five oak boards glued edge to edge.
+# Year rings are thin lines that bend a little and close up; the pores are short dark strokes, most of them along the rings. ----
+H, W = 1024, 2048
+def line(n, sharp, seed):
+    """A closed curve of n rough waves over the board's sheet: what a cut through the year rings shows."""
+    r = np.random.default_rng(seed); f = np.fft.rfft(r.standard_normal(H)); k = np.arange(len(f))
+    f *= np.exp(-((k - n) / (n * .55)) ** 2); f[0] = 0; q = np.fft.irfft(f, H); q /= q.std(); return np.tanh(q * sharp) if sharp else q
+yy, xx = np.mgrid[0:H, 0:W].astype(float)
+edges = [0, 212, 398, 624, 818, H]; v = np.zeros((H, W)); warm = np.zeros((H, W))
+for i in range(5):
+    y0, y1 = edges[i], edges[i + 1]; r = np.random.default_rng(700 + i)
+    bend = grain(H, W, 3, 2, 710 + i) * 15 + grain(H, W, 10, 4, 720 + i) * 3.0 + grain(H, W, 40, 14, 730 + i) * .8
+    at = np.mod(yy + bend, H); lo = at.astype(int) % H; k = at - np.floor(at)
+    def cut(c): return c[lo] * (1 - k) + c[(lo + 1) % H] * k
+    ring = cut(line(62, 1.3, 740 + i)); thin = cut(line(210, 0, 750 + i))
+    pore = np.clip(grain(H, W, 420, 26, 760 + i) + .55 * ring - 1.35, 0, 1.3); ray = np.clip(grain(H, W, 300, 60, 770 + i) - 2.0, 0, 1)
+    b = 1 + .030 * grain(H, W, 5, 3, 780 + i) - .070 * ring - .026 * thin - .30 * pore + .10 * ray + .018 * grain(H, W, 420, 120, 790 + i)
+    v[y0:y1] = b[y0:y1] * (1 + .055 * (r.random() * 2 - 1)); warm[y0:y1] = .05 * (r.random() * 2 - 1)
+for e in edges[:-1]:   # the glued joint: a hair line, a little dirt in it
+    for d, m in ((-2, .97), (-1, .86), (0, .66), (1, .90), (2, .98)): v[(e + d) % H] *= m
+save(np.stack([124 * v * (1 + .4 * warm), 82 * v, 49 * v ** 1.06 * (1 - warm)], -1), "desk.png")
 
 # ---- the poster: a mountain road at night, own drawing. Twice: 640 wide for a window with wall enough, and 400 wide, all of
 # it inside the strip a 16:9 window shows beside the monitor (PcRoom.Fit takes the one that hangs whole) ----

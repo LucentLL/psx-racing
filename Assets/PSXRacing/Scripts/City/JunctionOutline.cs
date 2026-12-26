@@ -139,7 +139,30 @@ namespace PSXRacing.City
             /// <summary>The height at a point: the junction's quadratic (fitted to every row's heights and grades), plus each
             /// arm's remainder as a plane (its row's heights less the quadratic there; its grade less the quadratic's)
             /// blended by inverse squared distance to the rows. At a row: the arm's own heights and its own grade.</summary>
-            public float HeightAt(Vector2 p)
+            public float HeightAt(Vector2 p) => sides == null ? HeightRows(p) : HeightRows(p) + SideLift(p);
+
+            /// <summary>(CROSSING 144, CityMeshes.CornerLevel.cs) Roads that are no arm of this junction and whose pavement's edge lies on its outline: points of that edge and how much higher than the rows' surface
+            /// the road is there. Null: none.</summary>
+            public List<(Vector2[] q, float[] dy)> sides;
+            public const float SideEdgeM = 0.3f, SideReachM = 5f, SideRowM = 3f;
+            float SideLift(Vector2 p)
+            {
+                float most = 0f, us = 0f, hs = 0f;
+                foreach (var (q, dy) in sides)
+                {
+                    float bd = float.MaxValue, by = 0f;
+                    for (int i = 0; i + 1 < q.Length; i++)
+                    {
+                        var ab = q[i + 1] - q[i]; float l2 = ab.sqrMagnitude, t = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - q[i], ab) / l2) : 0f, d = (q[i] + ab * t - p).sqrMagnitude;
+                        if (d < bd) { bd = d; by = dy[i] + (dy[i + 1] - dy[i]) * t; }
+                    }
+                    bd = Mathf.Sqrt(bd); if (bd >= SideReachM) continue; float w = bd <= SideEdgeM ? 1f : 1f - (bd - SideEdgeM) / (SideReachM - SideEdgeM), u = w / (1.001f - w); us += u; hs += u * by; most = Mathf.Max(most, w);
+                }
+                if (us <= 0f) return 0f; float dr = float.MaxValue;   // (at an arm's own row: that arm's height)
+                for (int i = 0; i < rowR.Length; i++) { var ab = rowL[i] - rowR[i]; float l2 = ab.sqrMagnitude, t = l2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - rowR[i], ab) / l2) : 0f; dr = Mathf.Min(dr, (rowR[i] + ab * t - p).sqrMagnitude); }
+                return hs / us * most * Mathf.Clamp01(Mathf.Sqrt(dr) / SideRowM);
+            }
+            public float HeightRows(Vector2 p)
             {
                 if (rowR == null || arms == null) return 0f;
                 double ws = 0, hs = 0;
@@ -968,17 +991,26 @@ namespace PSXRacing.City
             var ring = Lean ? ThinRing(res.outline) : Densify(res.outline, EdgeM);
             if (ring.Count < 3) return;
             if (Area(ring) < 0f) ring.Reverse();                                   // the outer ring anticlockwise
+            if (Lean && EdgeCutOn) ring = CutEdges(res, ring);
             var holes = new List<List<Vector2>>();
             foreach (var h in res.holes) { var hh = Densify(h, EdgeM); if (Area(hh) > 0f) hh.Reverse(); holes.Add(hh); }   // holes clockwise
             res.ringOuter = new List<Vector2>(ring); res.ringHoles = new List<List<Vector2>>(); foreach (var h in holes) res.ringHoles.Add(new List<Vector2>(h));
             holes.Sort((p, q) => MaxX(q).CompareTo(MaxX(p)));                     // rightmost first
-            foreach (var h in holes)
+            var ear = new List<int>(); var ring0 = ring; float area0 = Area(ring); foreach (var h in holes) area0 += Area(h);   // (holes run clockwise: less)
+            for (bool cutB = BridgeCutOn && holes.Count > 0; ; cutB = false)
             {
-                if (!Bridge(ring, h, out var merged)) { res.refused = "a hole the outer ring does not enclose"; return; }
-                ring = merged;
+                ring = ring0; int before = BridgePoints;
+                foreach (var h in holes)
+                {
+                    if (!Bridge(ring, h, out var merged, cutB ? res : null)) { res.refused = "a hole the outer ring does not enclose"; return; }
+                    ring = merged;
+                }
+                ear.Clear(); EarClip(ring, ear); if (!cutB || BridgePoints == before) break;
+                // (CROSSING 144) the cut bridges must fill the same pavement, no more and no less; else the plain line
+                float got = 0f; for (int t = 0; t + 2 < ear.Count; t += 3) got += 0.5f * Cross2(ring[ear[t]], ring[ear[t + 1]], ring[ear[t + 2]]);
+                if (Mathf.Abs(got - area0) <= 0.05f + 1e-4f * area0) break; BridgeCutRefused++;
             }
             res.ringCount = ring.Count;
-            var ear = new List<int>(); EarClip(ring, ear);
             // interior points every SteinerM; closer (x 0.75 a round, to 1 m) while an interior point stands more than
             // 9 mm off its neighbours' plane (the surface bends there: a crest, a sag, a grade meeting a cross grade)
             float sp = Lean ? 1e5f : SteinerM;
@@ -1094,7 +1126,7 @@ namespace PSXRacing.City
         /// <summary>The standard bridge (Eberly): from the hole's rightmost vertex M a ray to +x; the nearest ring edge it
         /// hits at I; P that edge's endpoint with the larger x; a reflex ring vertex inside M-I-P replaces P (the one at
         /// the smallest angle to +x, nearest on ties). The ring becomes ... P, M, the hole round to M, P, ...</summary>
-        static bool Bridge(List<Vector2> ring, List<Vector2> h, out List<Vector2> merged)
+        static bool Bridge(List<Vector2> ring, List<Vector2> h, out List<Vector2> merged, Result res = null)
         {
             merged = null;
             int mi = 0; for (int i = 1; i < h.Count; i++) if (h[i].x > h[mi].x || (h[i].x == h[mi].x && h[i].y > h[mi].y)) mi = i;
@@ -1141,9 +1173,51 @@ namespace PSXRacing.City
             }
             merged = new List<Vector2>(n + h.Count + 2);
             for (int i = 0; i <= P; i++) merged.Add(ring[i]);
+            var cuts = BridgeCuts(res, ring[P], M); if (cuts != null) merged.AddRange(cuts);
             for (int k = 0; k <= h.Count; k++) merged.Add(h[(mi + k) % h.Count]);   // M, the hole (clockwise), M again
+            if (cuts != null) for (int i = cuts.Count - 1; i >= 0; i--) merged.Add(cuts[i]);   // the same points on the way back
             merged.Add(ring[P]);
             for (int i = P + 1; i < n; i++) merged.Add(ring[i]);
+            return true;
+        }
+
+        /// <summary>THE BRIDGE FOLLOWS THE SURFACE (CROSSING 144, 12-25; South Caldwell Street n7500, on the Uptown street circuit: PHYSICS' cars rolled there). An island is tied to the outer edge by one straight
+        /// line through the pavement, up to 98 m long, that stands in the ring twice. No interior point can lie on it and no flip crosses it, so it kept a straight height between its two ends while the
+        /// road sagged beside it: a ridge of 25 cm, 40 cm wide at the foot, along the lane (Idlewild Road n6969: 48 cm). 23 junctions had more than 3 cm. The line now gets a point every 2.5 m, the same
+        /// ones both ways, wherever it would stand more than 5 mm off the surface. The stored plan (charlotte_patchplan.bytes) has to be written again for it. PSX_CITY_BRIDGECUT=0: one line.</summary>
+        public static bool BridgeCutOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BRIDGECUT") != "0";
+        static List<Vector2> BridgeCuts(Result res, Vector2 a, Vector2 b, float least = 0.005f)
+        {
+            if (res == null) return null; int n = Mathf.CeilToInt((b - a).magnitude / SteinerM); if (n < 2) return null;
+            float ya = res.HeightAt(a), yb = res.HeightAt(b), off = 0f; var l = new List<Vector2>(n - 1);
+            for (int i = 1; i < n; i++) { var p = Vector2.Lerp(a, b, i / (float)n); l.Add(p); off = Mathf.Max(off, Mathf.Abs(res.HeightAt(p) - Mathf.Lerp(ya, yb, i / (float)n))); }
+            if (off <= least) return null; BridgePoints += l.Count; return l;
+        }
+        /// <summary>THE EDGE FOLLOWS THE SURFACE TOO (CROSSING 144, 12-25; the same place): a straight outer edge of a surveyed junction had a point at each end only. South Caldwell's is 64 m long over a sag: the pavement
+        /// climbed 32 cm to it in the lane's last 1.5 m, and the curb stood up there with it (174 junctions over 3 cm, 27 over 10 cm). Points every 2.5 m where the straight line would be more than 15 mm off (some 640 junctions). PSX_CITY_EDGECUT=0: as before.</summary>
+        public static bool EdgeCutOn = System.Environment.GetEnvironmentVariable("PSX_CITY_EDGECUT") != "0";
+        public static int EdgePoints; const float EdgeOffM = 0.015f;
+        static List<Vector2> CutEdges(Result res, List<Vector2> ring)
+        {
+            List<Vector2> o = null; int was = BridgePoints;
+            for (int i = 0; i < ring.Count; i++) { var c = BridgeCuts(res, ring[i], ring[(i + 1) % ring.Count], EdgeOffM); if (c != null && o == null) o = ring.GetRange(0, i); if (o == null) continue; o.Add(ring[i]); if (c != null) o.AddRange(c); }
+            EdgePoints += BridgePoints - was; BridgePoints = was; return o ?? ring;
+        }
+        public static int BridgePoints, BridgeCutRefused;   // points set on bridges so far; fills that went back to the plain line
+
+        /// <summary>A surface out of the stored plan whose bridges were never cut: filled again on its own outline and islands. True: done.</summary>
+        public static bool CutStoredBridges(Result res)
+        {
+            bool cb = BridgeCutOn && res.holes.Count > 0; if (!cb && !EdgeCutOn) return false; var v = res.fillVerts; int n = res.ringCount; bool need = false; int had = BridgePoints;
+            HashSet<(Vector2, Vector2)> way = null;   // the ring's edges, once a long one is met: a line to an island stands in it both ways
+            for (int i = 0; i < n && !need; i++) { var a = v[i]; var b = v[(i + 1) % n]; if ((b - a).sqrMagnitude <= SteinerM * SteinerM) continue;
+                if (way == null) { way = new HashSet<(Vector2, Vector2)>(); for (int k = 0; k < n; k++) way.Add((v[k], v[(k + 1) % n])); }
+                bool line = way.Contains((b, a)); need = (line ? cb : EdgeCutOn) && BridgeCuts(res, a, b, line ? 0.005f : EdgeOffM) != null; }
+            BridgePoints = had;
+            if (!need) return false;
+            var kind = res.holeKind; var kerb = res.holeKerb; int nh = res.holes.Count; float floor = LeanFloorM; bool lean = Lean; Lean = true; LeanFloorM = 2.5f;   // (as the plan was filled: CityMeshes.SpSolve)
+            try { if (!Refill(res, res.outline, res.holes)) return false; } finally { Lean = lean; LeanFloorM = floor; }
+            if (res.holes.Count == nh) { res.holeKind = kind; res.holeKerb = kerb; }
             return true;
         }
 

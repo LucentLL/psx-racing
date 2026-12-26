@@ -107,6 +107,11 @@ namespace PSXRacing.LifeSim
                 foreach (var wid in WheelScuff.Ids)
                     hitRows.Add(new PoolEntry { origin = fam, id = wid, name = "Wheel Curb Rash", stat = "hp", type = "mechanic", minTier = "new", sources = "impact", cost = 110, days = 1, add = 0 });
                 hitRows.Add(new PoolEntry { origin = fam, id = "roof_glass", name = "Roof / Glass Damage", stat = "hp", type = "mechanic", minTier = "new", sources = "impact", cost = 480, days = 2, add = 15 });
+                // DAMAGE: VISUAL ONLY (VisualOnly): the same bodywork at the same prices, nothing on the road; no body points
+                // were lost, so a repair gives none back
+                hitRows.Add(new PoolEntry { origin = fam, id = VisualOnly.PanelId, name = "Body Dents (looks only)", stat = "hp", type = "mechanic", minTier = "new", sources = "impact", cost = 230, days = 2, add = 0 });
+                hitRows.Add(new PoolEntry { origin = fam, id = VisualOnly.LampId, name = "Lamp Glass (looks only)", stat = "hp", type = "mechanic", minTier = "new", sources = "impact", cost = 90, days = 1, add = 0 });
+                hitRows.Add(new PoolEntry { origin = fam, id = VisualOnly.GlassId, name = "Roof / Glass (looks only)", stat = "hp", type = "mechanic", minTier = "new", sources = "impact", cost = 480, days = 2, add = 0 });
                 // R1a part 2a: the bags a frontal hit fired (SrsBag) - bag, module and clock spring, Delmar's set price (design §8)
                 hitRows.Add(new PoolEntry { origin = fam, id = "srs_deployed", name = "Airbag Deployed", stat = "hp", type = "mechanic", minTier = "new", sources = "impact", cost = 1320, days = 2, add = 0 });
                 // R1c-A: what a structural FAIL leaves (CrashFates.FailRowFor); the car does not move until it is repaired
@@ -124,6 +129,9 @@ namespace PSXRacing.LifeSim
             foreach (var hid in DamageModel.RowIds)
                 if (!effectById.ContainsKey(hid))
                     effectById[hid] = new EffectEntry { id = hid, desc = DamageHomes.EffectText(hid) ?? "" };
+            foreach (var vid in VisualOnly.RowIds)
+                if (!effectById.ContainsKey(vid))
+                    effectById[vid] = new EffectEntry { id = vid, desc = DamageHomes.EffectText(vid) ?? "" };
             foreach (var wid in WheelScuff.Ids)   // damage round 2
                 if (!effectById.ContainsKey(wid))
                     effectById[wid] = new EffectEntry { id = wid, desc = DamageHomes.EffectText(wid) ?? "" };
@@ -304,7 +312,7 @@ namespace PSXRacing.LifeSim
             int existing = 0;
             var existingIds = new HashSet<string>();
             foreach (var f in car.faults)
-                if (f.stat == stat) { existing++; existingIds.Add(f.id); }
+                if (f.stat == stat && !VisualOnly.Is(f.id)) { existing++; existingIds.Add(f.id); }      // (a look changes nothing about the wear)
             if (!severe && existing > 0) return null;
             if (severe && existing >= 2) return null;
 

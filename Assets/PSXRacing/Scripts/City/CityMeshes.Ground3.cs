@@ -446,11 +446,12 @@ namespace PSXRacing.City
             for (int side = -1; side <= 1; side += 2)
             {
                 float ext = e.plan == null ? e.width * 0.5f : side > 0 ? 0.5f * (e.plan.P(e.s[seg]) + e.plan.P(e.s[seg + 1])) : 0.5f * (e.plan.M(e.s[seg]) + e.plan.M(e.s[seg + 1]));
-                float off = ext + WalkW, reach = G2FrontageUptownM + PastM; var nn = left * side;
+                float off = ext + WalkW, reach = G2FrontageUptownM + PastM; var nn = left * side; var gv = GvSide(map, e.index, side)?[seg];
                 for (int i = 0; i < n; i++)
                 {
                     var o = a + u * ((i + 0.5f) * st) + nn * off; int tx = Mathf.FloorToInt(o.x / TileSize), tz = Mathf.FloorToInt(o.y / TileSize);
                     dist[i] = G2RayToFootprint(map, -1, tx, tz, o, nn, reach); hit[i] = dist[i] < reach || G3Footprint(map, o, 0f) || G3SettledBlock(map, o); laid[i] = false;
+                    if (hit[i] && gv != null && gv[i]) { hit[i] = false; dist[i] = reach; }   // (GROUND-144) planted before the wall, says the photo
                 }
                 for (int i = 0; i < n; i++)
                 {
@@ -497,7 +498,7 @@ namespace PSXRacing.City
             if (g3GrassFor != map) { g3GrassFor = map; g3Grass.Clear(); }
             int key = ei * 2 + (side > 0 ? 1 : 0); if (g3Grass.TryGetValue(key, out var R)) return R;
             var e = map.edges[ei]; int m = e.pts.Length - 1; R = new bool[m][]; bool ja = map.nodeEdges[e.a].Count >= 3, jb = map.nodeEdges[e.b].Count >= 3;
-            var at = new List<(int seg, int i, float st, float w)>();   // the open stations in order; w: how deep the grass is
+            var gv = GvSide(map, ei, side); var at = new List<(int seg, int i, float st, float w)>();   // the open stations in order; w: how deep the grass is
             void Close()
             {
                 float run = 0f, area = 0f; foreach (var q in at) { run += q.st; area += q.st * q.w; }
@@ -513,10 +514,11 @@ namespace PSXRacing.City
                 {
                     float s = e.s[seg] + (i + 0.5f) * st; var o = a + u * ((i + 0.5f) * st) + nn * (ext + WalkW);
                     float w = 0f; bool open = KeepStripsOn && !(ja && s < G3GrassCornerM) && !(jb && e.length - s < G3GrassCornerM) && !e.tunnel && !e.ElevatedAt(s) && G3GrassAt(map, ei, o, nn, out w) && w >= G3GrassMinW;
+                    if (!open && gv != null && gv[seg][i] && !e.tunnel && !e.ElevatedAt(s)) { open = true; w = G2FrontageUptownM; }   // (GROUND-144) the photo: a park, a churchyard, a cemetery
                     if (open) at.Add((seg, i, st, w)); else Close();
                 }
             }
-            Close(); return g3Grass[key] = R;
+            Close(); if (gv != null) GvThin(map, e, side, R); return g3Grass[key] = R;
         }
 
         /// <summary>Does a planted strip lie here between the walk and a surveyed car park? How deep.</summary>
@@ -550,11 +552,14 @@ namespace PSXRacing.City
         static bool G3FrontageKept(CityMap map, CityMap.Edge e, int ei, int seg)
         {
             G3Frontage(map, e, seg, false);     // (the forecourts between the towers, as deep as the wall)
-            bool any = false; for (int side = -1; side <= 1; side += 2) foreach (bool g in G3GrassOf(map, ei, side)[seg]) any |= g; if (!any) return true;
-            Vector2 a = e.pts[seg], b = e.pts[seg + 1], d = b - a; float len = d.magnitude; var u = d / len; var left = new Vector2(-u.y, u.x);
+            bool any = false; for (int side = -1; side <= 1; side += 2) foreach (bool g in G3GrassOf(map, ei, side)[seg]) any |= g;
+            Vector2 a = e.pts[seg], b = e.pts[seg + 1], d = b - a; float len = d.magnitude; bool bit = GroundVotesOn && len < 0.5f;
+            // (GROUND-144) a piece of a hand's breadth in a bend has no station of its own: it is what the pieces before and behind it are (else a thread of concrete across the lawn)
+            bool Bit(int side) { var G = G3GrassOf(map, ei, side); bool was = false; for (int k = seg - 1; k >= 0; k--) if (G[k].Length > 0) { if (!G[k][G[k].Length - 1]) return false; was = true; break; } for (int k = seg + 1; k < G.Length; k++) if (G[k].Length > 0) return G[k][0]; return was; }
+            if (bit) any = Bit(-1) || Bit(1); if (!any || len < 1e-4f) return true; var u = d / len; var left = new Vector2(-u.y, u.x);
             for (int side = -1; side <= 1; side += 2)
             {
-                var R = G3GrassOf(map, ei, side)[seg]; int n = R.Length; float st = len / n;
+                var R = bit ? new[] { Bit(side) } : G3GrassOf(map, ei, side)[seg]; int n = R.Length; float st = len / n;
                 float ext = e.plan == null ? e.width * 0.5f : side > 0 ? 0.5f * (e.plan.P(e.s[seg]) + e.plan.P(e.s[seg + 1])) : 0.5f * (e.plan.M(e.s[seg]) + e.plan.M(e.s[seg + 1]));
                 float off = ext + WalkW, w = off + G2FrontageUptownM, half = 0.5f * (G2FrontageUptownM + 0.4f); var mid = left * (side * (off - 0.4f + half));
                 for (int i = 0; i < n; i++)

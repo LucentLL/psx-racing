@@ -158,7 +158,7 @@ namespace PSXRacing.LifeSim
                     case "trk:pic": Put(li, dt - 2f, split - li + 5f, picH); break;
                     case "trk:list": Put(li + 6f, dt - picH - 1f, split - li - 6f, Mathf.Min(436f, dh - picH - 1f)); break;   // (edge to edge: nothing of the desk in a hair's gap)
                     case "trk:map": Put(split, dt - 30f, r - split - 2f, dh * 0.5f - 24f); break;
-                    default: Put(split + 4f, dt - dh * 0.5f - 24f, r - split - 8f, 234f); break;   // (the Scrap Bin stays in view under it)
+                    default: Put(split + 4f, dt - dh * 0.5f - 10f, r - split - 8f, 248f); break;   // (the Scrap Bin stays in view under it)
                 }
                 return;
             }
@@ -460,7 +460,9 @@ namespace PSXRacing.LifeSim
         void TrkSlip(int venue, TrackCatalog.TrackDef t, float x, float y, float w, float foot)
         {
             float bh = pcCompact ? 40f : 42f, by = foot + bh;
-            float room = y - by, line = Mathf.Min(26f, (room - 48f - 10f) / 3f);
+            float room = y - by, name = EvTextW(t.name, 20, true) * 0.87f, line;   // (0.87: down to 17, the smallest letter)
+            int cut = name > w - 8f ? t.name.IndexOf(" - ") : -1;   // a name too long for the slip stands on two lines
+            line = Mathf.Min(26f, (room - 48f - 10f) / (cut > 0 ? 4f : 3f));
             var bookedNow = LifeRules.BookingAt(S, S.day, S.slotIndex);
             int hour = PreRaceHour(), traffic = PreRaceTraffic();
             int carry = TrafficLevels.VenueHasTraffic(t) ? traffic : -1;
@@ -471,8 +473,11 @@ namespace PSXRacing.LifeSim
                 FitNoCut(PcText(v, 20, x + kw + 8f, y, w - kw - 12f, line, ink, TextAnchor.MiddleRight, true), w - kw - 12f);
                 y -= line;
             }
-            FitNoCut(PcText(t.name, 20, x + 2f, y, w - 4f, line, PcAccentInk, bold: true), w - 4f);
-            y -= line;
+            foreach (var part in cut > 0 ? new[] { t.name.Substring(0, cut), t.name.Substring(cut + 3) } : new[] { t.name })
+            {
+                FitNoCut(PcText(part, 20, x + 2f, y, w - 8f, line, PcAccentInk, bold: true), w - 8f);
+                y -= line;
+            }
             var tier = LifeRules.StreetTier(S.streetRep);
             Line("A WIN PAYS", MenuKit.Money(LifeRules.WinPrize[tier.idx]) + "  " + tier.name.ToUpperInvariant() + " TIER", PcInk);
             var beat = TrackRecords.On && TrackRecords.HasBoard(t.id) ? TrackRecords.ToBeat(S, t.id, TrackRecords.ClassOf(S.ActiveCar), out _) : null;

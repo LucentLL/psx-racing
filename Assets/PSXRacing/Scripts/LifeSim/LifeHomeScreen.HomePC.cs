@@ -12,7 +12,7 @@ namespace PSXRacing.LifeSim
     /// "I would like the player to be able to navigate locations on the city
     /// map. clicking on the location will open a website. My target for the
     /// computer is 90s aesthetic (Windoors 98, with a door shape instead of a
-    /// window). Logging into LOL (instead of AOL) dial-up internet. The
+    /// window). Logging into KOL (Keyboard Online), dial-up internet. The
     /// services available in town can list their available inventory, pricing,
     /// (dealerships, junkyard) but scheduling is done by calling on phone (text
     /// menu options, no voice). Car Clubs and Events have their own websites.
@@ -86,7 +86,7 @@ namespace PSXRacing.LifeSim
         static Color PcRowAlt => PcNight ? new Color(0.15f, 0.16f, 0.19f, 1f) : new Color(0.90f, 0.92f, 0.96f, 1f);
         /// <summary>Type on a colour that stays bright in both themes (a marker, CALL, a lit box).</summary>
         static readonly Color PcOnBright = new Color(0.04f, 0.04f, 0.04f, 1f);
-        /// <summary>A coloured word on a face (LOL).</summary>
+        /// <summary>A coloured word on a face (KOL).</summary>
         static Color PcAccentInk => PcNight ? new Color(0.62f, 0.76f, 1f, 1f) : new Color(0f, 0f, 0.50f, 1f);
         static Color PcHi => PcNight ? new Color(0.36f, 0.37f, 0.42f, 1f) : Color.white;
         static Color PcLo => PcNight ? new Color(0.02f, 0.02f, 0.03f, 1f) : PcDark;
@@ -102,10 +102,11 @@ namespace PSXRacing.LifeSim
         {
             if (pcTaskbar != null) KillNow(pcTaskbar);
             pcTaskbar = null; pcFrame = null; pcPaper = null; pcScroll = null; pcStartBtn = null;
-            pcDeskUp = false; pcIconRoot = pcStartRoot = pcDialRoot = null; pcTaskKeys.Clear(); trkModel = null; trkHeld = false;   // desktop-1224: LifeHomeScreen.Windows.cs
+            pcDeskUp = false; pcIconRoot = pcStartRoot = pcDialRoot = pcAddrRoot = null; pcTaskKeys.Clear(); trkModel = null; trkHeld = false;   // desktop-1224: LifeHomeScreen.Windows.cs
             bodyBottomInset = 0f;
             phoneActs.Clear();
             phoneZero = null;
+            PhoneLine.SetHost(this);   // this is where the phone is
             // A door only holds while the player is behind it.
             if (System.Array.IndexOf(tabIds, tab) >= 0)
             {
@@ -123,10 +124,12 @@ namespace PSXRacing.LifeSim
         string HomeParentOf(string t)
         {
             if (!HomeMenu.On) return null;
-            if (!string.IsNullOrEmpty(phoneDoor) && t == phoneDoor) return "phone";
+            if (!string.IsNullOrEmpty(phoneDoor) && t == phoneDoor) return !OverOn ? "phone" : string.IsNullOrEmpty(overDoorFrom) ? "main" : overDoorFrom;   // (the page the call was made from)
             if (!string.IsNullOrEmpty(invDoor) && t == invDoor) return "inventory";
+            if (t == "mail") return mailFrom;
+            if (mailDoor != "" && t == mailDoor) return "mail";
             // The paper's two pages: the paper is on the computer, its desks on the phone.
-            if (t == "market" || t == "junkyard") return "phone";
+            if (t == "market" || t == "junkyard") return OverOn ? "computer" : "phone";
             if (t == "wheels" || t == "parts") return "inventory";
             return null;
         }
@@ -149,6 +152,7 @@ namespace PSXRacing.LifeSim
             // A window closes to the desktop; from the desktop, B is the house menu's own way out.
             if (tab == "computer" && pcView == "map") { pcView = "desktop"; Rebuild(); return true; }
             if (tab == "computer" && pcView == "ranks") { if (pcRankPage != "ladder") PcGoRanks("ladder"); else { pcView = "desktop"; Rebuild(); } return true; }
+            if (tab == "phone" && PhoneLine.Now != null && string.IsNullOrEmpty(phonePlace)) { PhoneLine.HangUp(); return true; }
             if (tab == "phone" && !string.IsNullOrEmpty(phonePlace))
             {
                 if (TowStepBack()) return true;   // round MENUS-1217: a tow call goes back one step
@@ -172,6 +176,12 @@ namespace PSXRacing.LifeSim
                 Relayout();
                 return true;
             }
+            if (overBuilt != OverOn)   // LAB "phoneover" or "phonetalk" flipped under the page
+            {
+                if (tab == "phone") tab = "main";
+                Relayout();
+                return true;
+            }
             if (pcSitesBuilt != PcSites.On)   // LAB "pcsites" flipped under the page (round MENUS-1217)
             {
                 if (!PcSites.On && (pcView == "ranks" || tab == "prints" || tab == "print")) { pcView = "desktop"; if (tab != "computer") tab = "inventory"; }
@@ -189,12 +199,13 @@ namespace PSXRacing.LifeSim
             // LAB "relations" flipped under the page (round RELATIONS): the map, a page, the phone list.
             if (RelationsFlipped()) { Rebuild(); return true; }
             if (!HomeMenu.On) return false;
+            PhoneLineTick();
 
             if (PcDialling)
             {
                 if (pcDialStart < 0f) { pcDialStart = Time.unscaledTime; PcSounds.Play(PcSounds.Cue.Modem); }
                 float t = Time.unscaledTime - pcDialStart;
-                bool skip = t > 0.35f && AnyPress();
+                bool skip = !PcSetOn && t > 0.35f && AnyPress();   // (owner, 2026-12-25: no skip)
                 int step = (int)(t / PcDialStepSeconds);
                 if (skip || step >= 3) { PcFinishDial(); return skip; }
                 if (step != pcDialStep) { pcDialStep = step; Rebuild(); }
@@ -291,7 +302,7 @@ namespace PSXRacing.LifeSim
             Door("STORED WHEELS (" + S.wheelRack.Count + ")", "wheels",
                 () => { wheelTargetId = S.activeCar; wheelsFromInspect = false; });
             Door("TOOLBOX (" + tools + " OF " + Toolbox.All.Length + " TOOLS)", "toolbox", () => garageCarId = S.activeCar);
-            if (Tapes.Enabled) Door("TAPE SHELF", "tapes", null);
+            if (Tapes.Enabled && !FootageUp) Door("TAPE SHELF", "tapes", null);
             if (PcSites.On) Door("PRINTED PAGES (" + (S.prints != null ? S.prints.Count : 0) + ")", "prints", () => { printListPage = 0; printOpen = -1; });
 
             // What is there, at a glance: the first few of each, the rest behind the doors.
@@ -491,7 +502,7 @@ namespace PSXRacing.LifeSim
             pcStartBtn.onClick.AddListener(PcToggleStart);
             PcDoor(start, -112f * 0.5f + 8f, -3f, 22f);
             Word(start, "Start", PcSites.On ? 38f : 30f, true);   // r3: a gap after the logo
-            string tray = (PcOnline ? "LOL  " : "") + LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)];
+            string tray = (PcOnline ? KolNet.Name + "  " : "") + LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)];
             float full = MenuKit.HalfWidth * 2f, trayW = 190f;
             // Round PCMODEL-1215: on the modelled PC the house's header is not on the CRT, so the tray
             // carries the one figure of it a page can need (an event's entry is paid on line): the money.
@@ -538,7 +549,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>The page asked for needs the net, and this session has not dialled yet.</summary>
-        bool PcDialling => tab == "computer" && !PcOnline && !pcStart && (pcView == "map" || pcView == "site" || pcView == "ranks");
+        bool PcDialling => tab == "computer" && !PcOnline && !pcStart && (pcView == "map" || pcView == "site" || pcView == "ranks" || (pcView == "web" && PcSetOn));
 
         void PcFinishDial()
         {
@@ -551,12 +562,12 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>
-        /// LOL, the dial-up: three steps in about four seconds, once a play
-        /// session, and any button skips it. No password: the box remembers.
+        /// KOL, the dial-up: three steps in about four seconds, once a play
+        /// session. No password: the box remembers. (LAB "deskset" off: any button skips it.)
         /// </summary>
         void BuildPcDial()
         {
-            PcDesktop("Connect To LOL");
+            PcDesktop("Connect To " + KolNet.Name);
             // The desktop's own name, where the desktop shows: the door, and Windoors 98.
             PcDoor(body, ColL + 8f, -8f, 30f);
             PcText("Windoors 98", 22, ColL + 34f, -8f, 220f, 30f, Color.white, bold: true);
@@ -567,18 +578,19 @@ namespace PSXRacing.LifeSim
         void PcDialWindow()
         {
             float H = BodyH - PcTaskH;
-            float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, 296f);
+            bool skip = !PcSetOn;
+            float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, skip ? 296f : 252f);
             float left = -w * 0.5f, top = -Mathf.Max(8f, (H - h) * 0.5f);
-            float y = PcWindow("Connect To LOL", left, top, w, h, null);
+            float y = PcWindow("Connect To " + KolNet.Name, left, top, w, h, null);
             float x0 = left + 20f, cw = w - 40f;
 
-            PcText("LOL", 44, x0, y, 110f, 52f, PcAccentInk, bold: true);
+            PcText(KolNet.Name, 44, x0, y, 110f, 52f, PcAccentInk, bold: true);
             PcText("dial-up internet", 22, x0 + 116f, y + 2f, cw - 116f, 28f, PcInk, bold: true);
             MenuKit.FitOneLine(PcText("Charlotte, N.C.  ·  28,800 bps", 20, x0 + 116f, y - 26f, cw - 116f, 24f, PcDim), cw - 116f);
             y -= 62f;
 
             string[] steps = { "1  DIALING", "2  HANDSHAKE", "3  ONLINE" };
-            float gap = 10f, bw = (cw - gap * 2f) / 3f, bh = Mathf.Clamp(h - 250f, 40f, 70f);
+            float gap = 10f, bw = (cw - gap * 2f) / 3f, bh = Mathf.Clamp(h - (skip ? 250f : 196f), 40f, 70f);
             for (int i = 0; i < 3; i++)
             {
                 bool lit = pcDialStep >= i;
@@ -593,10 +605,13 @@ namespace PSXRacing.LifeSim
                 : "Password saved. Signing on";
             MenuKit.FitOneLine(PcText(status, 20, x0, y, cw, 26f, PcInk), cw);
             y -= 36f;
-            float sw = Mathf.Min(cw, 360f);
-            PcButton("SKIP  (ANY BUTTON)", left + (w - sw) * 0.5f, y, sw, 44f, PcFinishDial);
-            y -= 44f;
-            PcWindowEnd(y - 16f);
+            if (skip)
+            {
+                float sw = Mathf.Min(cw, 360f);
+                PcButton("SKIP  (ANY BUTTON)", left + (w - sw) * 0.5f, y, sw, 44f, PcFinishDial);
+                y -= 44f;
+            }
+            PcWindowEnd(y - (skip ? 16f : 8f));
         }
 
         void OpenSite(Place p)
@@ -680,6 +695,7 @@ namespace PSXRacing.LifeSim
 
         void PcCall(Place p)
         {
+            if (OverOn) { PhoneRing(p.id); return; }
             phonePlace = p.id;
             towStep = 0;
             phoneFrom = "computer";
@@ -873,7 +889,7 @@ namespace PSXRacing.LifeSim
         sealed class HomePopup
         {
             public string title, text, yes, no;
-            public UnityEngine.Events.UnityAction onYes;
+            public UnityEngine.Events.UnityAction onYes, onNo;
         }
         HomePopup popup;
         /// <summary>PREVIEW ONLY: the event whose sign-up pop-up the page opens on.</summary>
@@ -894,6 +910,7 @@ namespace PSXRacing.LifeSim
             popup = null;
             tab = popupReturn;
             if (yes && p != null && p.onYes != null) p.onYes();
+            else if (!yes && p != null && p.onNo != null) p.onNo();
             else Rebuild();
         }
 
@@ -971,6 +988,7 @@ namespace PSXRacing.LifeSim
         void EventSignUp(EventDef ev)
         {
             if (ev == null) return;
+            if (OverOn) { PhoneRing("event:" + ev.id, PhoneLine.AboutEvent, ev.id); return; }   // its organizer signs him up (PhoneTalk.Events.cs)
             UnityEngine.Events.UnityAction go = () =>
             {
                 bool ok = Events.SignUp(S, ev, out string line);
@@ -988,6 +1006,8 @@ namespace PSXRacing.LifeSim
 
         void PhoneHangUp()
         {
+            if (OverUp) { OverHang(); return; }
+            if (PhoneLine.Now != null) { PhoneLine.HangUp(); return; }   // (the page he called from again: LifeHomeScreen.PhoneLine.cs)
             towStep = 0;
             towDest = null;
             phoneHoldShelf = HoldNotPicking;
@@ -1001,6 +1021,7 @@ namespace PSXRacing.LifeSim
         /// <summary>From a call that a web page's CALL made: that page again.</summary>
         void PhoneBackToPage()
         {
+            if (PhoneLine.Now != null) { PhoneLine.HangUp(); return; }
             string id = phonePlace;
             phonePlace = "";
             phoneFrom = "";
@@ -1022,6 +1043,7 @@ namespace PSXRacing.LifeSim
         /// BACK from it is the phone again, the number still dialled.</summary>
         void PhoneDoor(string page)
         {
+            if (OverOutSays()) return;
             phoneDoor = page;
             tab = page;
             Rebuild();
@@ -1131,7 +1153,7 @@ namespace PSXRacing.LifeSim
                             if (o.Count >= 7) break;
                             var captured = l;
                             o.Add(new PhoneOption("ARRANGE TO SEE A CAR - " + MenuKit.Money(l.price),
-                                () => { buyTarget = captured; phoneDoor = "market"; tab = "buy"; Rebuild(); }, l.displayName));
+                                () => { if (OverOutSays()) return; buyTarget = captured; phoneDoor = "market"; tab = "buy"; Rebuild(); }, l.displayName));
                         }
                     break;
                 }
@@ -1211,7 +1233,7 @@ namespace PSXRacing.LifeSim
         bool TowStepBack()
         {
             var p = Places.ById(phonePlace);
-            if (tab != "phone" || p == null || (p.kind != PlaceKind.Tow && p.kind != PlaceKind.Insurer) || towStep <= 0) return false;
+            if (tab != "phone" && !OverUp || p == null || (p.kind != PlaceKind.Tow && p.kind != PlaceKind.Insurer) || towStep <= 0) return false;
             towStep--;
             phoneSaid = "";
             phoneOptPage = 0;
@@ -1228,20 +1250,8 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
-        /// <summary>A car's name on the tow call: with its year when another car of the player's has the same name.</summary>
-        string TowName(OwnedCar car)
-        {
-            string n = ShortCarName(car);
-            foreach (var c in S.cars)
-                if (c != car && ShortCarName(c) == n)
-                {
-                    var spec = CarCatalog.Get(car.specId);
-                    int tick = spec != null && spec.name != null ? spec.name.LastIndexOf('`') : -1;
-                    if (tick >= 0 && tick + 3 <= spec.name.Length) return n + " '" + spec.name.Substring(tick + 1, 2);
-                    break;
-                }
-            return n;
-        }
+        /// <summary>A car's name on the tow call: with what tells it from another car of the player's that has the same name.</summary>
+        string TowName(OwnedCar car) => PhoneTalk.CarTold(S.cars, car);
 
         void TowOptions(List<PhoneOption> o, bool insured)
         {
@@ -1377,6 +1387,7 @@ namespace PSXRacing.LifeSim
                                       (no == null ? ", ONE BLOCK" : " (SHORT)"),
                     no == null ? (UnityEngine.Events.UnityAction)(() =>
                     {
+                        if (OverOutSays()) return;
                         string err = HomeCalls.TaxiTo(S, page, name);
                         if (err != null) { Toast(err); return; }
                         LifeSimManager.Save();

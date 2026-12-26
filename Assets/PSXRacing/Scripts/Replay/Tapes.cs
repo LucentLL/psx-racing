@@ -108,9 +108,29 @@ namespace PSXRacing
             public bool player;
         }
 
+        /// <summary>What sort of race it was, as the game tells them apart when it pays (footage144-1225). Unknown = recorded
+        /// before that was written down.</summary>
+        public enum RaceKind : byte { Unknown, Street, Sanctioned, Practice, Solo }
+        /// <summary>What a recording was used for. One of the two, for good (LifeSim.RaceFootage).</summary>
+        public enum Way : byte { Open, Disc, Magazine }
+
         public class Header
         {
             public ushort version = Version;
+            /// <summary>THE FOOTAGE BLOCK (EXT5): the career that drove it, the sort of race, the recordings a cut one came
+            /// from (<see cref="roots"/>, empty = none but itself) and what it was used for. All empty on an older tape.</summary>
+            public string ownerId = "", ownerName = "";
+            public RaceKind kind;
+            /// <summary>A montage has no clips of its own to judge: the best story among its sources, taken when it was cut.</summary>
+            public int story;
+            public List<string> roots = new List<string>();
+            public Way way;
+            public int usedDay, usedLevel;
+            public string usedBy = "";
+            /// <summary>Where the block stands in the file it was read from, -1 without one (not stored).</summary>
+            public long blockAt = -1, blockEnd = -1;
+            /// <summary>The recordings this one is made of: itself, or its sources.</summary>
+            public List<string> Roots => roots != null && roots.Count > 0 ? roots : new List<string> { id ?? "" };
             public string id = "";
             public string venueId = "", venueName = "";
             public int day;
@@ -361,7 +381,7 @@ namespace PSXRacing
             if (!rp.RecordingDone) { why = "STILL RECORDING"; return null; }
             var times = rp.SampleTimes;
             float dur = times.Count > 1 ? times[times.Count - 1] - times[0] : 0f;
-            if (dur < MinSeconds) { why = "TOO SHORT FOR A TAPE"; return null; }
+            if (dur < MinSeconds) { why = LifeSim.RaceFootage.Up ? "TOO SHORT TO KEEP" : "TOO SHORT FOR A TAPE"; return null; }
 
             var h = new Header();
             int track = RaceHandoff.TrackIndex;
@@ -450,6 +470,7 @@ namespace PSXRacing
             h.duration = ts[ts.Count - 1];
             h.samples = ts.Count;
             h.id = System.DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "_" + Random.Range(0, 0xFFFF).ToString("x4");
+            LifeSim.RaceFootage.Sign(h);
             try
             {
                 Directory.CreateDirectory(Dir);
@@ -459,8 +480,8 @@ namespace PSXRacing
             }
             catch (System.Exception e)
             {
-                Debug.LogWarning("[Tapes] save failed: " + e.Message);
-                why = "THE TAPE JAMMED (" + e.GetType().Name + ")";
+                Debug.LogWarning("[Tapes] save failed: " + e.GetType().Name + ": " + e.Message);
+                why = LifeSim.RaceFootage.Up ? "THE DISK IS FULL OR LOCKED" : "THE TAPE JAMMED (" + e.GetType().Name + ")";
                 return null;
             }
             return h;
@@ -672,7 +693,107 @@ namespace PSXRacing
                 w.Write((ushort)h.showers.Length);
                 foreach (float x in h.showers) w.Write(x);
             }
+            if (h.ownerId.Length > 0 || h.kind != RaceKind.Unknown || h.roots.Count > 0 || h.way != Way.Open) WriteFootage(w, h);
             w.Flush();
+        }
+
+        /// <summary>The footage block, always the last, with its length in front: a build that knows less of it passes over it.</summary>
+        static void WriteFootage(BinaryWriter w, Header h)
+        {
+            byte[] b;
+            using (var ms = new MemoryStream())
+            {
+                using (var x = new BinaryWriter(ms, System.Text.Encoding.UTF8, true))
+                {
+                    x.Write((byte)1);
+                    x.Write(h.ownerId ?? ""); x.Write(h.ownerName ?? "");
+                    x.Write((byte)h.kind);
+                    x.Write((short)h.story);
+                    x.Write((ushort)h.roots.Count);
+                    foreach (string r in h.roots) x.Write(r ?? "");
+                    x.Write((byte)h.way);
+                    x.Write(h.usedDay); x.Write((byte)h.usedLevel); x.Write(h.usedBy ?? "");
+                }
+                b = ms.ToArray();
+            }
+            w.Write(System.Text.Encoding.ASCII.GetBytes(Ext5Magic));
+            w.Write(b.Length);
+            w.Write(b);
+        }
+
+        static void ReadFootage(BinaryReader file, Header h)
+        {
+            int len = file.ReadInt32();
+            if (len < 1 || len > 1 << 20) return;
+            var b = file.ReadBytes(len);
+            if (b.Length != len) return;
+            using (var ms = new MemoryStream(b))
+            using (var x = new BinaryReader(ms, System.Text.Encoding.UTF8))
+            {
+                x.ReadByte();
+                h.ownerId = x.ReadString(); h.ownerName = x.ReadString();
+                h.kind = (RaceKind)x.ReadByte();
+                h.story = x.ReadInt16();
+                int n = x.ReadUInt16();
+                for (int i = 0; i < n; i++) h.roots.Add(x.ReadString());
+                h.way = (Way)x.ReadByte();
+                h.usedDay = x.ReadInt32(); h.usedLevel = x.ReadByte(); h.usedBy = x.ReadString();
+            }
+        }
+
+        /// <summary>
+        /// Write what <paramref name="h"/> says about its owner and its use into its file: the block alone is new, every
+        /// other byte stays, and so does the file's date (the order in the folder). The new file is whole before it takes
+        /// the old one's place.
+        /// </summary>
+        public static bool Stamp(Header h)
+        {
+            if (h == null || string.IsNullOrEmpty(h.path)) return false;
+            try
+            {
+                var date = File.GetLastWriteTimeUtc(h.path);
+                byte[] all = File.ReadAllBytes(h.path);
+                Header now;
+                using (var ms = new MemoryStream(all)) now = ReadHeader(ms, out _);
+                if (now == null || now.id != h.id) return false;
+                int cut = now.blockAt >= 0 ? (int)now.blockAt : all.Length, rest = now.blockAt >= 0 ? (int)now.blockEnd : all.Length;
+                string part = h.path + ".new";
+                using (var fs = File.Create(part))
+                {
+                    fs.Write(all, 0, cut);
+                    fs.Write(all, rest, all.Length - rest);
+                    using (var w = new BinaryWriter(fs, System.Text.Encoding.UTF8, true)) WriteFootage(w, h);
+                }
+                try { File.Replace(part, h.path, null); }
+                catch (System.Exception) { File.Copy(part, h.path, true); File.Delete(part); }   // (a disk that knows no replace)
+                File.SetLastWriteTimeUtc(h.path, date);
+                return true;
+            }
+            catch (System.Exception e) { Debug.LogWarning("[Tapes] stamp: " + e.Message); return false; }
+        }
+
+        /// <summary>Where the recordings from before the footage folder lie a second time, as they were (not listed).</summary>
+        public static string OriginalsDir => Path.Combine(Dir, "Originals");
+
+        /// <summary>A copy of every recording that has no footage block yet, made before anything can write into it. How many
+        /// were copied now.</summary>
+        public static int KeepOriginals(List<Header> list)
+        {
+            int n = 0;
+            foreach (var h in list)
+            {
+                if (h.blockAt >= 0 || string.IsNullOrEmpty(h.path)) continue;
+                try
+                {
+                    string to = Path.Combine(OriginalsDir, Path.GetFileName(h.path));
+                    if (File.Exists(to)) continue;
+                    Directory.CreateDirectory(OriginalsDir);
+                    File.Copy(h.path, to);
+                    n++;
+                }
+                catch (System.Exception e) { Debug.LogWarning("[Tapes] original: " + e.Message); }
+            }
+            return n;
         }
 
         /// <summary>The header only (the shelf). Null with a reason for a
@@ -695,7 +816,7 @@ namespace PSXRacing
             catch (System.Exception e) { why = "UNREADABLE (" + e.GetType().Name + ")"; return null; }
         }
 
-        const string ExtMagic = "EXT1", Ext2Magic = "EXT2", Ext3Magic = "EXT3", Ext4Magic = "EXT4";
+        const string ExtMagic = "EXT1", Ext2Magic = "EXT2", Ext3Magic = "EXT3", Ext4Magic = "EXT4", Ext5Magic = "EXT5";
 
         static void WriteCourse(BinaryWriter w, Header h)
         {
@@ -805,6 +926,12 @@ namespace PSXRacing
                         h.showers = new float[n];
                         for (int i = 0; i < n; i++) h.showers[i] = r.ReadSingle();
                     }
+                    else if (m == Ext5Magic)
+                    {
+                        h.blockAt = s.Position - 4;
+                        ReadFootage(r, h);
+                        h.blockEnd = s.Position;
+                    }
                     else break;
                 }
             }
@@ -838,7 +965,8 @@ namespace PSXRacing
         /// Cut the clips out of their tapes and join them, in order, onto a new
         /// tape. The tapes the clips came from are taped over (they leave the
         /// shelf) once the montage is safely written: an edit is made from the
-        /// originals, and one race cannot be sold twice. The montage sells for
+        /// originals, and one race cannot be sold twice. (With RACE FOOTAGE they
+        /// stay: the montage carries their ids, and one use closes them all.) The montage sells for
         /// what its tapes would have, and a little more for the editing.
         /// </summary>
         public static Header Montage(List<Clip> clips, out string why)
@@ -891,7 +1019,7 @@ namespace PSXRacing
                     topKmh = Mathf.Max(topKmh, src.f[first.playerIndex][k].speedKmh);
                 }
             }
-            if (times.Count < 2 || times[times.Count - 1] < MinSeconds) { why = "TOO SHORT FOR A TAPE"; return null; }
+            if (times.Count < 2 || times[times.Count - 1] < MinSeconds) { why = LifeSim.RaceFootage.Up ? "TOO SHORT TO KEEP" : "TOO SHORT FOR A TAPE"; return null; }
 
             var h = new Header
             {
@@ -914,6 +1042,7 @@ namespace PSXRacing
                 h.crashes += sh.crashes;
             }
             h.basePrice = Mathf.Max(5, Mathf.RoundToInt(worth * MontageBonus));
+            LifeSim.RaceFootage.SignCut(h, sources);
             h.result = "MONTAGE · " + clips.Count + (clips.Count == 1 ? " CLIP" : " CLIPS");
             h.id = System.DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "_m" + Random.Range(0, 0xFFF).ToString("x3");
             try
@@ -925,11 +1054,12 @@ namespace PSXRacing
             }
             catch (System.Exception e)
             {
-                why = "THE TAPE JAMMED (" + e.GetType().Name + ")";
+                Debug.LogWarning("[Tapes] montage failed: " + e.GetType().Name + ": " + e.Message);
+                why = LifeSim.RaceFootage.Up ? "THE DISK IS FULL OR LOCKED" : "THE TAPE JAMMED (" + e.GetType().Name + ")";
                 return null;
             }
-            // Written: the originals are taped over.
-            foreach (var sh in sources) Remove(sh);
+            // Written: the originals are taped over (files on a computer stay where they are).
+            if (!LifeSim.RaceFootage.Up) foreach (var sh in sources) Remove(sh);
             return h;
         }
 

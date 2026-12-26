@@ -19,7 +19,8 @@ namespace PSXRacing.EditorTools
     /// DamageModel.Classify / Band / Resolve -> the incident's dent -> DamageBank -> DamageView.Dress), from four sides
     /// at the player's picture size, OLD (row off) beside NEW for three of them. Then: does the save keep the shape, does a
     /// repair make the car straight, what did it cost (read, prepare, work, send, draw).
-    /// PSX_CB_OUT = where the pictures go; PSX_CB_CASES, PSX_CB_CARS, PSX_CB_VIEWS narrow it. Report PSXRacing_crashbench.txt.
+    /// PSX_CB_OUT = where the pictures go; PSX_CB_CASES, PSX_CB_CARS (key:up = pop-up lamps raised), PSX_CB_VIEWS narrow it,
+    /// PSX_CB_COST=0 leaves the frame times out (a renderer without a card). Report PSXRacing_crashbench.txt.
     ///
     /// <see cref="Run"/> (play mode, -nographics): the same by REAL contacts - rams into the player's R33 and into a
     /// traffic car, a pole, and a truck that presses each against a wall. Report PSXRacing_crashbench_play.txt.
@@ -49,6 +50,9 @@ namespace PSXRacing.EditorTools
                 new Case { id = "roof",   word = "roof, 8 m/s", p = new Vector3(0f, h.y, -0.05f * h.z), d = Vector3.down, a = 0.7f, b = 0.8f, dv = 8f },
                 new Case { id = "crush",  word = "crushed side to side, wall and truck", p = new Vector3(-h.x, -0.1f * h.y, 0f), d = Vector3.right, a = 1.1f, b = 0.5f, dv = 7f, crush = 1 },
                 new Case { id = "crushend", word = "crushed end to end, wall and truck", p = new Vector3(0f, -0.1f * h.y, h.z), d = Vector3.back, a = 0.85f, b = 0.5f, dv = 9f, crush = 1 },
+                // (only when PSX_CB_CASES names them: 45 mph, a wall and one corner)
+                new Case { id = "n45",    word = "nose, full width, 20 m/s", p = new Vector3(0f, low, h.z), d = Vector3.back, a = 0.95f, b = 0.46f, dv = 20.1f },
+                new Case { id = "r45",    word = "nose, front left corner, 20 m/s", p = new Vector3(-0.7f * h.x, low, h.z), d = new Vector3(0.05f, 0f, -1f), a = 0.36f, b = 0.5f, dv = 20.1f },
             };
         }
 
@@ -130,25 +134,27 @@ namespace PSXRacing.EditorTools
                 cam.nearClipPlane = 0.05f;
                 var only = Env("PSX_CB_CASES", "").Split(',').Where(x => x.Length > 0).ToArray();
                 var views = Env("PSX_CB_VIEWS", "FR,FL,RL,RR").Split(',');
-                foreach (var key in Env("PSX_CB_CARS", "gtr_97,sedan_98").Split(','))
+                foreach (var named in Env("PSX_CB_CARS", "gtr_97,sedan_98").Split(','))
                 {
+                    bool up = named.EndsWith(":up");      // (its lights are on: the pop-up lamps are raised)
+                    string key = up ? named.Substring(0, named.Length - 3) : named, shot = up ? key + "_up" : key;
                     var def = CarModelLibrary.Load(key);
                     if (def == null || def.key != key) { L("FAIL no shell " + key); continue; }
                     var spec = CarCatalog.All.FirstOrDefault(x => CarModelLibrary.KeyFor(x) == key) ?? CarCatalog.All[0];
                     var owned = CarMarket.MakeOwnedCar(st, spec, 92, 60000f, spec.price);
-                    owned.id = "cb_" + key;
+                    owned.id = "cb_" + shot;
                     st.cars.Add(owned);
                     CrashBody.Apply(body.bodyFilter, Matrix4x4.identity, null);
                     body.Apply(def, Mathf.Min(1, Mathf.Max(0, def.SkinCount - 1)));
                     Physics.SyncTransforms();
                     var lights = player.GetComponent<CarLights>();
-                    if (lights != null) { lights.shellDef = def; lights.PreviewBuild(false); }
+                    if (lights != null) { lights.shellDef = def; lights.PreviewBuild(up); }
                     var wheels = body.wheelRenderers;
                     var radii = new float[4];
                     for (int i = 0; i < 4; i++) radii[i] = car.WheelRadiusOf(i);
                     var sh = DamageModel.Shell.FromDef(def);
                     sh.half = box.size * 0.5f;
-                    L($"== {key}, box {box.size}, mesh readable {def.bodyMesh.isReadable}, {def.bodyMesh.vertexCount} vertices");
+                    L($"== {shot}, box {box.size}, mesh readable {def.bodyMesh.isReadable}, {def.bodyMesh.vertexCount} vertices");
                     void Dress() => DamageView.Dress(t, body.bodyRenderer, box.center, box.size, owned, def, body.LengthScale, wheels, radii);
                     void Picture(string name, string view)
                     {
@@ -157,6 +163,7 @@ namespace PSXRacing.EditorTools
                         Vector3 eye = new Vector3(x * 3.1f, 1.45f, z * 4.6f), at = new Vector3(0f, 0.55f, z * 0.35f);
                         float fov = 34f;
                         if (view == "top") { eye = new Vector3(-1.2f, 4.6f, 3.4f); at = new Vector3(0f, 0.5f, 0.4f); fov = 40f; }
+                        if (view == "low") { eye = new Vector3(-1.45f, 0.75f, 4.3f); at = new Vector3(-0.35f, 0.55f, 1.8f); fov = 28f; }
                         if (view == "nose") { eye = new Vector3(-1.5f, 1.35f, 4.3f); at = new Vector3(-0.1f, 0.6f, 1.6f); fov = 34f; }
                         Vector3 g = new Vector3(0f, box.center.y - def.colliderCenter.y, 0f);
                         cam.fieldOfView = fov;
@@ -169,11 +176,11 @@ namespace PSXRacing.EditorTools
                     // ---- undamaged first, row on: nothing may change on a car nobody hit
                     CrashShape.On = true;
                     Dress();
-                    L("  undamaged: bent body " + (body.bodyFilter.sharedMesh != def.bodyMesh ? "YES - FAIL" : "none, the shared mesh"));
-                    if (only.Length == 0 || only.Contains("mint")) foreach (var v in views) Picture(key + "_mint", v);
+                    L("  undamaged: bent body " + (body.bodyFilter.sharedMesh != def.BodyMeshFor(up) ? "YES - FAIL" : "none, the shared mesh"));
+                    if (only.Length == 0 || only.Contains("mint")) foreach (var v in views) Picture(shot + "_mint", v);
                     foreach (var c in Cases(sh))
                     {
-                        if (only.Length > 0 && !only.Contains(c.id)) continue;
+                        if (only.Length > 0 ? !only.Contains(c.id) : c.id.EndsWith("45")) continue;
                         bool old = c.id == "medium" || c.id == "heavy" || c.id == "side" || c.id == "crush";
                         foreach (bool on in old ? new[] { false, true } : new[] { true })
                         {
@@ -188,8 +195,8 @@ namespace PSXRacing.EditorTools
                             if (on && (cb == null || !cb.Showing)) L("FAIL " + key + " " + c.id + ": the body is not bent");
                             if (on && cb != null && cb.Showing)
                                 L($"    shape: {cb.Work.movedPlaces} of {cb.Source.wpos.Length} places moved, deepest {cb.Work.deepest:0.00} m; whole call {ms:0.0} ms = work {CrashBody.LastJobMs:0.0} + send {CrashBody.LastSendMs:0.00} + the rest; once per model: read {CrashBody.LastReadMs:0.0}, prepare {CrashBody.LastPrepMs:0}; sends {CrashBody.Sends - s0}");
-                            foreach (var v in on ? views : new[] { c.id == "side" || c.id == "crush" ? "FL" : views[0] }) Picture(key + "_" + c.id + "_" + (on ? "new" : "old"), v);
-                            if (on && (c.id == "heavy" || c.id == "crush")) Picture(key + "_" + c.id + "_new", "top");
+                            foreach (var v in on ? views : new[] { c.id == "side" || c.id == "crush" ? "FL" : views[0] }) Picture(shot + "_" + c.id + "_" + (on ? "new" : "old"), v);
+                            if (on && (c.id == "heavy" || c.id == "crush")) Picture(shot + "_" + c.id + "_new", "top");
                         }
                     }
                     // ---- the save keeps it; a repair makes it straight
@@ -208,8 +215,8 @@ namespace PSXRacing.EditorTools
                     L($"  {(b.Count == 1 && b[0].p.x < 0f ? "ok  " : "FAIL")} the nose repaired, the door not: {b.Count} dent left");
                     owned.faults.Clear();
                     Dress();
-                    L($"  {(body.bodyFilter.sharedMesh == def.bodyMesh ? "ok  " : "FAIL")} repaired: the shared mesh again");
-                    Cost(cam, t, box, def, () => { Wipe(owned); Dress(); }, () => { Wipe(owned); StrikeCase(st, owned, sh, all[2]); Dress(); });
+                    L($"  {(body.bodyFilter.sharedMesh == def.BodyMeshFor(up) ? "ok  " : "FAIL")} repaired: the shared mesh again");
+                    if (Env("PSX_CB_COST", "1") != "0") Cost(cam, t, box, def, () => { Wipe(owned); Dress(); }, () => { Wipe(owned); StrikeCase(st, owned, sh, all[2]); Dress(); });
                     Wipe(owned); Dress();
                 }
                 cam.nearClipPlane = near0;
@@ -493,9 +500,15 @@ namespace PSXRacing.EditorTools
             var cb = bodyF.GetComponent<CrashBody>();
             bool shown = cb != null && cb.Showing;
             Say(word + ": " + string.Join("; ", L.incidents.Select(Show)));
-            Check(want == 0 ? n == 0 && !shown : n >= want && deep >= lo && deep <= hi && shown,
-                  $"{n} dents, deepest {deep:0.00} m (expected {lo:0.00}..{hi:0.00}), body bent {shown}" +
+            // (nothing but a blow into the side: the old dents draw it, the body stays as it is, CrashBody.SidesBend)
+            bool old = !CrashBody.SidesBend && Mathf.Abs(from.x) > 0.7f;
+            var mb = new MaterialPropertyBlock(); bodyF.GetComponent<Renderer>().GetPropertyBlock(mb);
+            Vector4 zones = mb.GetVector(DamageLook.AId); float zone = from.x < 0f ? zones.z : zones.w, dentOn = mb.GetFloat("_PSXDentOn"), dmgOn = mb.GetFloat(DamageLook.OnId);
+            Check(want == 0 ? n == 0 && !shown : n >= want && deep >= lo && deep <= hi && shown != old,
+                  $"{n} dents, deepest {deep:0.00} m (expected {lo:0.00}..{hi:0.00}), body bent {shown}" + (old && want > 0 ? " (a side: the old dents)" : "") +
                   (shown ? $" by {cb.Work.deepest:0.00} m; send {CrashBody.LastSendMs:0.00} ms, work {CrashBody.LastJobMs:0.0} ms" : "") + $"; crushes {L.Crushes}");
+            // (REVIEW, 12-25: "body not bent" alone would pass a door hit that shows nothing at all)
+            if (old && want > 0) Check(dmgOn > 0.5f && dentOn < 0.5f && zone > 0.05f, $"  and the paint draws the old dents on that side: damage {dmgOn:0}, bent body {dentOn:0}, that side {zone:0.00}");
         }
 
         IEnumerator Crush(string word, Vector3 from, float v, MeshFilter bodyF)

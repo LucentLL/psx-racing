@@ -70,11 +70,51 @@ namespace PSXRacing.EditorTools
             log.AppendLine("venue " + TrackCatalog.At(venue).id + " scene " + s + " " + scenes[s].path);
 
             EditorSceneManager.OpenScene(scenes[s].path);
+            string held = Inside("opened");
+            Line(held);
+            if (held.EndsWith(" none"))   // a box whose library lost its scripts (12-26, carsbox): read them in again
+            {
+                const string file = "Assets/PSXRacing/Scripts/RaceManager.cs";
+                Line(Known(file));
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+                AssetDatabase.ImportAsset("Assets/PSXRacing/Scripts", ImportAssetOptions.ForceUpdate | ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceSynchronousImport);
+                Line(Known(file));
+                EditorSceneManager.OpenScene(scenes[s].path);
+                held = Inside("opened again");
+                Line(held);
+                if (held.EndsWith(" none")) { Check(false, "the scene has no race manager in this project"); Finish(); EditorApplication.Exit(1); return; }
+            }
             Prime(TimeOfDay.Sunset);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
             EditorApplication.EnterPlaymode();
+        }
+
+        static string Known(string file)
+        {
+            var ms = AssetDatabase.LoadAssetAtPath<MonoScript>(file);
+            return "  " + file + ": id " + AssetDatabase.AssetPathToGUID(file) + ", script " + (ms != null) + ", class " + (ms != null && ms.GetClass() != null ? ms.GetClass().FullName + " of " + ms.GetClass().Assembly.GetName().Name : "none");
+        }
+
+        /// <summary>What the open scene holds: its objects, its components, those whose script is missing.</summary>
+        internal static string Inside(string when)
+        {
+            int objects = 0, good = 0, lost = 0;
+            string first = "", managers = "";
+            var sc = SceneManager.GetActiveScene();
+            foreach (var root in sc.GetRootGameObjects())
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                {
+                    objects++;
+                    foreach (var c in t.GetComponents<MonoBehaviour>())
+                    {
+                        if (c != null) { good++; if (c is RaceManager) managers += " " + t.name; continue; }
+                        lost++;
+                        if (lost <= 6) first += " " + t.name;
+                    }
+                }
+            return "  " + when + ": " + sc.path + ", " + objects + " objects, " + good + " components, " + lost + " with no script" + first + "; race manager:" + (managers == "" ? " none" : managers);
         }
 
         /// <summary>A career race at the check's venue: four cars, the AI driving.</summary>
@@ -99,6 +139,7 @@ namespace PSXRacing.EditorTools
         {
             if (st != PlayModeStateChange.EnteredPlayMode) return;
             EditorApplication.playModeStateChanged -= OnState;
+            Line(Inside("in play"));
             new GameObject("TapeCheckRunner").AddComponent<TapeCheckRunner>();
         }
 
@@ -232,7 +273,12 @@ namespace PSXRacing.EditorTools
         /// <summary>Real seconds the whole check may take before it calls
         /// itself HUNG and exits: a hidden job is never killed by the tools,
         /// so a wait that never comes must end itself.</summary>
-        const float HangSeconds = 900f;
+        const float HangSeconds = 3000f;
+        /// <summary>A venue's load on a busy machine (12-25: a third load took over 90 s with six editors running).</summary>
+        const float LoadSeconds = 300f;
+        /// <summary>PSX_TAPE_PART=montage: the two races and the montage alone. =short: one race, driven with the cameras off
+        /// (a software renderer needs its time for the pictures), the deck and a montage of it.</summary>
+        static bool Only(string part) => System.Environment.GetEnvironmentVariable("PSX_TAPE_PART") == part;
         float bornAt;
         bool exited;
         void Awake() { bornAt = Time.realtimeSinceStartup; }
@@ -254,6 +300,13 @@ namespace PSXRacing.EditorTools
             DontDestroyOnLoad(gameObject);
             Tapes.Header first = null, second = null;
             yield return Race("evening", h => first = h);
+            if (first != null && Only("short"))
+            {
+                yield return Vcr(first);
+                yield return MontagePlay(first);
+                Done();
+                yield break;
+            }
             if (first != null)
             {
                 // A second tape, at night: the scene again under the night.
@@ -262,7 +315,8 @@ namespace PSXRacing.EditorTools
                 yield return null;
                 yield return Race("night", h => second = h);
             }
-            if (first != null) yield return Vcr(first);
+            if (first != null && !Only("montage")) yield return Vcr(first);
+            if (RaceFootage.Up && first != null && !Only("montage")) yield return Footage(first, second);
             if (second != null) yield return MontagePlay(second);
             Done();
         }
@@ -272,8 +326,22 @@ namespace PSXRacing.EditorTools
         {
             TapeCheck.Line(label + " race:");
             float t0 = Time.realtimeSinceStartup;
-            while ((RaceManager.Instance == null || RaceReplay.Instance == null) && Time.realtimeSinceStartup - t0 < 60f)
+            float said = Time.realtimeSinceStartup + 10f;
+            int frames = 0;
+            while ((RaceManager.Instance == null || RaceReplay.Instance == null) && Time.realtimeSinceStartup - t0 < LoadSeconds)
+            {
+                if (Time.realtimeSinceStartup > said)   // what is there, while it waits
+                {
+                    said = Time.realtimeSinceStartup + 30f;
+                    var all = Object.FindObjectsByType<RaceManager>(FindObjectsInactive.Include);
+                    string where = "";
+                    foreach (var r in all) where += " " + r.name + (r.isActiveAndEnabled ? "" : " (off)") + " in " + r.gameObject.scene.name;
+                    TapeCheck.Line("  waiting, frame " + frames + ": scene " + SceneManager.GetActiveScene().name + ", time scale " + Time.timeScale + ", manager " +
+                                   (RaceManager.Instance != null) + ", recorder " + (RaceReplay.Instance != null) + ", in the scene:" + (where == "" ? " none" : where));
+                }
+                frames++;
                 yield return null;
+            }
             var rm = RaceManager.Instance;
             var rp = RaceReplay.Instance;
             Check(rm != null && rp != null, "the race and its recorder are up");
@@ -298,7 +366,10 @@ namespace PSXRacing.EditorTools
             }
 
             t0 = Time.time;
+            var dark = new List<Camera>();
+            if (Only("short")) foreach (var c in Camera.allCameras) if (c.enabled) { c.enabled = false; dark.Add(c); }
             while (Time.time - t0 < RecordSeconds) yield return null;
+            foreach (var c in dark) if (c != null) c.enabled = true;
             // The flag, for the check: the recorder stops here (ReplayCheck's way).
             typeof(RaceReplay).GetField("recording", Priv).SetValue(rp, false);
             Check(rp.RecordingDone, "the recording is done", rp.FrameCount + " samples");
@@ -314,7 +385,7 @@ namespace PSXRacing.EditorTools
                 yield return null;
                 PutButtonInFrame(offer);
                 yield return Shot("results_staged");
-                Check(TapeOffer.OfferLine(false).Contains("SAVE TO TAPE"), "the results offer SAVE TO TAPE", TapeOffer.OfferLine(false).Trim());
+                Check(TapeOffer.OfferLine(false).Contains(RaceFootage.Up ? "SAVE THE FOOTAGE" : "SAVE TO TAPE"), "the results offer SAVE TO TAPE", TapeOffer.OfferLine(false).Trim());
             }
             offer.PressForTest();
             yield return null;
@@ -324,7 +395,8 @@ namespace PSXRacing.EditorTools
                 yield return null;
                 PutButtonInFrame(offer);
                 yield return Shot("results_saved_staged");
-                Check(TapeOffer.OfferLine(false).Contains("ON THE SHELF"), "and then say where it went", TapeOffer.OfferLine(false).Trim());
+                Check(TapeOffer.OfferLine(false).Contains(RaceFootage.Up ? "RACE FOOTAGE ON YOUR COMPUTER" : "ON THE SHELF"), "and then say where it went", TapeOffer.OfferLine(false).Trim());
+                Check(!RaceFootage.Up || TapeOffer.OfferLine(false).Trim().Length <= 42, "on a line that a 4:3 picture holds", TapeOffer.OfferLine(false).Trim().Length + " letters");
                 TapeOffer.ShowButtonForTools = false;
             }
             var h = offer.SavedTape;
@@ -359,10 +431,39 @@ namespace PSXRacing.EditorTools
             got(h);
         }
 
+        static bool Pics => System.Environment.GetEnvironmentVariable("PSX_TAPE_PICS") == "1";
+
+        /// <summary>PSX_TAPE_PICS=1: the game draws 1920 x 1080 for the frames of a picture (a batch run has a 640 x 480
+        /// window, its framebuffer follows that, and a software renderer needs seconds for a large frame): what
+        /// PSXCameraOutput.Rebuild does for a screen of that size. False = back to the small one.</summary>
+        static void Large(bool on)
+        {
+            var cam = Camera.main;
+            var o = cam != null ? cam.GetComponent<PSXCameraOutput>() : null;
+            if (o == null) return;
+            const BindingFlags F = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+            var t = typeof(PSXCameraOutput);
+            var old = t.GetField("rt", F).GetValue(o) as RenderTexture;
+            var big = new RenderTexture(on ? 1920 : 640, on ? 1080 : 480, 32, RenderTextureFormat.Default) { filterMode = FilterMode.Bilinear, name = "PSXFramebuffer" };
+            big.Create();
+            t.GetField("rt", F).SetValue(o, big);
+            t.GetField("builtWidth", F).SetValue(o, big.width);
+            t.GetField("builtHeight", F).SetValue(o, big.height);
+            cam.targetTexture = big;
+            if (old != null) t.GetMethod("Retarget", F).Invoke(o, new object[] { old, big });
+            if (o.display != null) o.display.texture = big;
+            t.GetMethod("ScaleHud", F).Invoke(o, null);
+            if (old != null) { old.Release(); Object.Destroy(old); }
+        }
+
         IEnumerator Shot(string name)
         {
             // Frames, never WaitForEndOfFrame: batch mode has no game view, so
             // it never comes (it hung the first run of this check for good).
+            bool large = name == "start" || name == "middle" || name == "pause";
+            if (Pics && !large && !name.StartsWith("results")) yield break;
+            large &= Pics && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+            if (large) { Large(true); yield return null; yield return null; }
             yield return null;
             yield return null;
             yield return null;
@@ -372,14 +473,24 @@ namespace PSXRacing.EditorTools
             var fb = cam.targetTexture;
             if (fb == null) { TapeCheck.Line("  shot " + name + " not taken (no framebuffer)"); yield break; }
             var prev = RenderTexture.active;
-            RenderTexture.active = fb;
+            // the finished picture: through the material the screen shows the frame with (grade, glow, edges)
+            var shown = Pics ? cam.GetComponent<PSXCameraOutput>() : null;
+            RenderTexture done = null;
+            if (shown != null && shown.display != null && shown.display.material != null)
+            {
+                done = new RenderTexture(fb.width, fb.height, 0, RenderTextureFormat.ARGB32);
+                Graphics.Blit(fb, done, shown.display.material);
+            }
+            RenderTexture.active = done != null ? done : fb;
             var tex = new Texture2D(fb.width, fb.height, TextureFormat.RGB24, false);
             tex.ReadPixels(new Rect(0, 0, fb.width, fb.height), 0, 0);
             tex.Apply();
             RenderTexture.active = prev;
+            if (done != null) { done.Release(); Object.Destroy(done); }
             File.WriteAllBytes(Path.Combine(TapeCheck.ShotDir, "vcr_" + name + ".png"), tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
             TapeCheck.Line("  shot vcr_" + name + " (" + fb.width + "x" + fb.height + ")");
+            if (large) Large(false);
         }
 
         /// <summary>The SAVE TO TAPE button lives on an overlay canvas, which a
@@ -405,7 +516,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Real(float seconds)
         {
             float t = Time.time, r = Time.realtimeSinceStartup;
-            while (Time.time - t < seconds && Time.realtimeSinceStartup - r < 60f) yield return null;
+            while (Time.time - t < seconds && Time.realtimeSinceStartup - r < 180f) yield return null;
         }
 
         IEnumerator Vcr(Tapes.Header h)
@@ -416,7 +527,7 @@ namespace PSXRacing.EditorTools
 
             Check(TapePlayback.Play(h, out string why), "PLAY ON THE VCR loads the venue", why);
             float t0 = Time.realtimeSinceStartup;
-            while (!(TapePlayback.Active && RaceReplay.Playing) && Time.realtimeSinceStartup - t0 < 90f) yield return null;
+            while (!(TapePlayback.Active && RaceReplay.Playing) && Time.realtimeSinceStartup - t0 < LoadSeconds) yield return null;
             var rp = RaceReplay.Instance;
             var rm = RaceManager.Instance;
             Check(TapePlayback.Active && RaceReplay.Playing, "the tape is playing", (Time.realtimeSinceStartup - t0).ToString("0.0") + " s after PLAY");
@@ -426,6 +537,7 @@ namespace PSXRacing.EditorTools
             Check(rp.TrackCount == h.cars.Count, "the whole field is on the screen", rp.TrackCount + " of " + h.cars.Count);
             Check(Camcorder.StampDay == h.day, "the burned-in date is the tape's", Camcorder.DateStamp(Camcorder.StampDay));
             yield return Real(0.5f);
+            if (Pics) yield return Shot("start");
             Check(rm.State == RaceManager.RaceState.Countdown && rm.CountdownRemaining >= 3.99f,
                   "the race never started under it", rm.State + " " + rm.CountdownRemaining.ToString("0.00"));
             // The deck follows the player's own car (it drove on autopilot).
@@ -476,6 +588,14 @@ namespace PSXRacing.EditorTools
             yield return Real(0.4f);
             Check(Mathf.Approximately(MasterOut.Level, vol) && Camcorder.Transport == 0, "PLAY brings the sound back", MasterOut.Level);
 
+            if (Pics)
+            {
+                rp.Seek(rp.Duration * 0.5f, hard: true);
+                yield return Real(0.3f);
+                yield return Shot("middle");
+                yield return Real(1f);
+            }
+
             // PAUSE holds the frame.
             paused.SetValue(rp, true);
             yield return Real(0.2f);
@@ -495,7 +615,7 @@ namespace PSXRacing.EditorTools
             Check(took, "EJECT takes the exit press");
             t0 = Time.realtimeSinceStartup;
             LifeHomeScreen home = null;
-            while (home == null && Time.realtimeSinceStartup - t0 < 30f)
+            while (home == null && Time.realtimeSinceStartup - t0 < 180f)
             {
                 yield return null;
                 if (SceneManager.GetActiveScene().buildIndex == 0) home = Object.FindFirstObjectByType<LifeHomeScreen>();
@@ -506,12 +626,81 @@ namespace PSXRacing.EditorTools
             if (home != null)
             {
                 var tab = typeof(LifeHomeScreen).GetField("tab", Priv)?.GetValue(home) as string;
-                Check(tab == "tapes", "on the tape shelf", tab);
+                if (RaceFootage.Up)
+                    Check(tab == "computer" && (string)typeof(LifeHomeScreen).GetField("pcWinKey", Priv).GetValue(home) == "footage" && Named(home, "Btn_foot_watch") != null, "in the folder on the computer", tab);
+                else Check(tab == "tapes", "on the tape shelf", tab);
             }
             S = LifeSimManager.State;
             Check(!RaceHandoff.ResultReady && !Camcorder.Vcr && !TapePlayback.Active, "no result, no deck left running");
             Check(S.money == money0 && S.day == day0 && S.slotIndex == slot0, "no money, no block of the day spent",
                   "money " + money0 + "->" + S.money + ", day " + day0 + "->" + S.day + ", block " + slot0 + "->" + S.slotIndex);
+        }
+
+        static UnityEngine.UI.Button Named(LifeHomeScreen home, string name)
+        {
+            foreach (var b in Object.FindObjectsByType<UnityEngine.UI.Button>())
+                if (b != null && b.name == name && b.isActiveAndEnabled && b.interactable) return b;
+            return null;
+        }
+
+        /// <summary>Press a button of the page as a click does, and let the page be built anew.</summary>
+        IEnumerator Click(LifeHomeScreen home, string name)
+        {
+            var b = Named(home, name);
+            Check(b != null, "there is " + name + " to press");
+            if (b != null) b.onClick.Invoke();
+            yield return null;
+            yield return null;
+        }
+
+        /// <summary>RACE FOOTAGE (2026-12-25), through its own buttons: the first race to CD and to the video store, the second
+        /// to a magazine (or, when none wants it, the page says so and has no button for it).</summary>
+        IEnumerator Footage(Tapes.Header first, Tapes.Header second)
+        {
+            TapeCheck.Line("race footage:");
+            var home = Object.FindFirstObjectByType<LifeHomeScreen>();
+            var S = LifeSimManager.State;
+            if (home == null) yield break;
+            string Tab() => typeof(LifeHomeScreen).GetField("tab", Priv).GetValue(home) as string;
+            string Win() => typeof(LifeHomeScreen).GetField("pcWinKey", Priv).GetValue(home) as string;
+            string Title() => typeof(LifeHomeScreen).GetField("pcView", Priv).GetValue(home) as string;
+            Check(Tapes.Shelf().TrueForAll(h => h.ownerId == S.careerId && h.kind != Tapes.RaceKind.Unknown), "each recording names the career and the sort of race", first.kind);
+            int money = S.money, price = Tapes.Price(first);
+            yield return Click(home, "Btn_foot_" + first.id);
+            yield return Click(home, "Btn_foot_way");
+            Check(Named(home, "Btn_foot_burn") != null && Named(home, "Btn_foot_back") != null, "the choice is up");
+            yield return Click(home, "Btn_foot_back");
+            Check(Named(home, "Btn_foot_way") != null && S.discs.Count == 0, "and can be left without choosing");
+            yield return Click(home, "Btn_foot_way");
+            yield return Click(home, "Btn_foot_burn");
+            Check(S.discs.Count == 1 && S.discs[0].price == price && S.money == money, "a disc on the desk, no money yet", "$" + price);
+            Check(Named(home, "Btn_foot_way") == null && Named(home, "Btn_foot_watch") != null, "the file is still there to watch, its other way closed");
+            typeof(LifeHomeScreen).GetMethod("PcOpenOwn", Priv).Invoke(home, new object[] { "cds" });
+            yield return null;
+            yield return null;
+            Check(Win() == "cds", "the discs are a window of their own", Win());
+            yield return Click(home, "Btn_cds_store");
+            Check(Tab() == "videostore", "at the video store", Tab());
+            yield return Click(home, "Btn_disc_0");
+            Check(S.discs.Count == 0 && S.money == money + price, "the clerk pays the price it was burned at", "$" + (S.money - money));
+            if (second == null) yield break;
+            typeof(LifeHomeScreen).GetMethod("PcOpenOwn", Priv).Invoke(home, new object[] { "footage" });
+            yield return null;
+            yield return null;
+            yield return Click(home, "Btn_foot_" + second.id);
+            yield return Click(home, "Btn_foot_way");
+            int level = RaceFootage.LevelNow(S, second);
+            float rep = S.streetRep + S.racingRep;
+            Check((Named(home, "Btn_foot_send") != null) == (level > 0), "a magazine that wants it has a button, one that does not says why", RaceFootage.LevelWord(level));
+            if (level > 0)
+            {
+                yield return Click(home, "Btn_foot_send");
+                Check(S.streetRep + S.racingRep > rep && S.money == money + price, "it brings rep and no money", "+" + (S.streetRep + S.racingRep - rep));
+                Check(Title() == "site", "its page is up", Title());
+            }
+            else yield return Click(home, "Btn_foot_back");
+            var again = LifeSimManager.Reload();
+            Check(again.footage.Count == (level > 0 ? 2 : 1) && again.discs.Count == 0 && again.money == money + price, "all of it is in the save read back", again.footage.Count + " uses");
         }
 
         /// <summary>THE MONTAGE: two clips of the night tape joined, played on
@@ -528,12 +717,12 @@ namespace PSXRacing.EditorTools
             var m = Tapes.Montage(clips, out string why);
             Check(m != null && m.montage && m.cuts.Count == 1, "two clips of the night tape join onto a montage", m != null ? m.Spine + " cut at " + m.cuts[0].ToString("0.00") : why);
             if (m == null) yield break;
-            Check(!File.Exists(src.path), "the night tape is taped over");
+            Check(File.Exists(src.path) == RaceFootage.Up, RaceFootage.Up ? "the night race is still in the folder" : "the night tape is taped over");
             Check(TapePlayback.Play(m, out why), "the montage goes in the VCR", why);
             float t0 = Time.realtimeSinceStartup;
-            while (!(TapePlayback.Active && RaceReplay.Playing) && Time.realtimeSinceStartup - t0 < 90f) yield return null;
+            while (!(TapePlayback.Active && RaceReplay.Playing) && Time.realtimeSinceStartup - t0 < LoadSeconds) yield return null;
             var rp = RaceReplay.Instance;
-            Check(RaceReplay.Playing && rp != null, "and plays");
+            Check(RaceReplay.Playing && rp != null, "and plays", (Time.realtimeSinceStartup - t0).ToString("0") + " s after PLAY");
             if (rp == null || !RaceReplay.Playing) yield break;
             var tape = Tapes.Load(m.path, out var tt, out var ff, out _);
             float cut = m.cuts[0];
@@ -541,7 +730,7 @@ namespace PSXRacing.EditorTools
             yield return Real(0.25f);
             yield return Shot("montage_before_cut");
             // Across the cut at play speed, then look at where the cars stand.
-            float waitUntil = Time.realtimeSinceStartup + 60f;
+            float waitUntil = Time.realtimeSinceStartup + 180f;
             while (rp.ReplayTime < cut + 0.25f && Time.realtimeSinceStartup < waitUntil) yield return null;
             yield return null;
             if (tape != null)
@@ -562,7 +751,7 @@ namespace PSXRacing.EditorTools
             bool took = RaceReplay.ExitHook != null && RaceReplay.ExitHook();
             Check(took, "EJECT");
             t0 = Time.realtimeSinceStartup;
-            while (SceneManager.GetActiveScene().buildIndex != 0 && Time.realtimeSinceStartup - t0 < 30f) yield return null;
+            while (SceneManager.GetActiveScene().buildIndex != 0 && Time.realtimeSinceStartup - t0 < 180f) yield return null;
             yield return null;
             Check(SceneManager.GetActiveScene().buildIndex == 0 && !TapePlayback.Active, "home again");
         }

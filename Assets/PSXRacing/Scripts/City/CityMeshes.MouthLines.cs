@@ -56,13 +56,15 @@ namespace PSXRacing.City
         static bool NoseOnSlab(CityMap map, Trims trims, CityMap.Edge e, int n, out float d)
         {
             d = 0f; if (!MouthLinesOn || !MouthPlanOn || !CrossPlanOn || e.a == e.b || map.nodeEdges[n].Count < 3 || CpPatched(map, n) || !trims.patch[n] || !MedianPlanLoaded(map)) return false; float mouth = SpMedianTrim(trims, e, e.a == n);
+            if (NwNose(map, trims, e, n, out d)) return d < mouth + 0.6f - MlLeastM;
             if (!CitySignals.CpNoseEnd(map, trims, e, n, out d)) return false; if (MpArmMeet(e, n, out var meet)) d = Mathf.Max(d, Mathf.Max(meet.x, meet.y) + 1f); return d < mouth + 0.6f - MlLeastM;
         }
         /// <summary>A station of the strip on a junction's slab: the two halves' own edges stand for the pavement's, where the plan has an island there.</summary>
         static bool MsOnSlab(CityMap map, Trims trims, CityMap.Edge e, float s, float D, float tp, float ep, float yP, float yQ, out float ra, out float rb, out float ya, out float yb)
         {
-            ra = ep; rb = D - tp; ya = yP; yb = yQ; if (!MouthLinesOn || !MouthPlanOn || !CrossPlanOn || rb - ra < MpMinM + 0.1f || rb - ra > MsWideM || !MedianPlanLoaded(map)) return false; if (s > trims.atA[e.index] + 0.6f && s < e.length - trims.atB[e.index] - 0.6f) return false;
+            ra = ep; rb = D - tp; ya = yP; yb = yQ; if (!MouthLinesOn || !MouthPlanOn || !CrossPlanOn || rb - ra < MpMinM + 0.1f || (rb - ra > MsWideM && !NoseWalkOn) || !MedianPlanLoaded(map)) return false; if (s > trims.atA[e.index] + 0.6f && s < e.length - trims.atB[e.index] - 0.6f) return false;
             byte k = MedianPlanAt(e.index, s, out float a, out float b); if (k == MpUnknown || k == MpPaint || k == MpPaved || k == MpLawn || b - a < MpMinM) return false;
+            if (NoseWalkOn && a > ra - 1f && b < rb + 1f) { ra = Mathf.Max(ra, a); rb = Mathf.Min(rb, b); if (rb - ra < MpMinM) return false; }   // (the photo's own island: the gap between the halves is wider than it on a slab)
             float mid = 0.5f * (ra + rb); bool slab = false; foreach (var v in msIv) if (v.own < 0 && v.d0 <= mid && v.d1 >= mid) slab = true; if (!slab) return false;
             float At(float d, float or) { foreach (var v in msIv) if (v.d0 <= d + 0.02f && v.d1 >= d - 0.02f) return Mathf.Lerp(v.y0, v.y1, v.d1 - v.d0 > 1e-4f ? Mathf.Clamp01((d - v.d0) / (v.d1 - v.d0)) : 0f); return or; }
             ya = At(ra, yP); yb = At(rb, yQ); float ym = At(mid, 0.5f * (ya + yb)), lift = Mathf.Max(0f, ym - 0.5f * (ya + yb)); ya += lift; yb += lift; return true;   // (a crowned slab does not show through the island's top)

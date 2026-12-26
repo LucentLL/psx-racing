@@ -590,6 +590,8 @@ namespace PSXRacing.OnFoot
             screen.showWallet = footWallet;
             screen.show = false;
 
+            if (anywhereInTown && Edition.HasCareer) PhoneInHand.Give(ui, walk, interactor, screen, touchPanel, playerCar);
+
             store = ui.AddComponent<StoreScreen>();
             store.onClosed = () => { if (walk != null) walk.enabled = true; };
 

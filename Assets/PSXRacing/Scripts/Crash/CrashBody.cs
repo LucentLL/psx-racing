@@ -60,6 +60,7 @@ namespace PSXRacing
         public bool Showing => showing;
 
         static readonly List<CrashBody> live = new List<CrashBody>();
+        static readonly List<CrashBody> known = new List<CrashBody>();      // (every body ever asked to bend; `live` has it only once its first shape is on)
         static readonly Dictionary<Mesh, Mesh> restOf = new Dictionary<Mesh, Mesh>();
         static readonly int DentOnId = Shader.PropertyToID("_PSXDentOn");
         static MaterialPropertyBlock block;
@@ -154,7 +155,7 @@ namespace PSXRacing
             }
             var body = Wears(f);
             if (body == null || !body.isReadable || def != null && !CrashSource.Fits(def.key)) { if (c != null) c.Straighten(); return false; }
-            if (c == null) { c = f.gameObject.AddComponent<CrashBody>(); c.filter = f; c.rend = f.GetComponent<Renderer>(); }
+            if (c == null) { c = f.gameObject.AddComponent<CrashBody>(); c.filter = f; c.rend = f.GetComponent<Renderer>(); known.Add(c); }
             c.mine = mine;
             c.toBox = meshToBox;
             c.def = def; c.part = part;
@@ -577,6 +578,7 @@ namespace PSXRacing
         void OnDestroy()
         {
             // (a worker still at it is not waited for: it has arrays only, and nobody reads them any more)
+            known.Remove(this);
             Drop();
         }
 
@@ -652,6 +654,7 @@ namespace PSXRacing
             found.Clear();
             lights.OnTheSkin(found);
             foreach (var t in found) if (t != null && t.GetComponentInParent<CarParts.Taken>(true) == null) riders.Add(new Rider { t = t, pos = t.localPosition, rot = t.localRotation });
+            work.rideNear = System.Array.Empty<int>();      // (as many as before, in other places: the skin under each is looked up again)
             RidePoints();
         }
 
@@ -717,12 +720,16 @@ namespace PSXRacing
         /// <summary>CarLights has just placed its lamps and plate on the authored skin again: that is their rest.</summary>
         public static void LampsPlaced(CarLights lights)
         {
-            if (live.Count == 0 || lights == null) return;
-            foreach (var c in live)
-                if (c != null && c.filter != null && c.GetComponentInParent<CarLights>(true) == lights)
+            // (12-25, REVIEW, the second drive of a bent car: its number plate was gone. The first shape is begun in the scene's first
+            // Update, on the lamps of the car the scene was saved with; his car's own are placed in the LateUpdate after it. That was
+            // asked of `live` only, where a body stands once its first shape is ON: the shape put plate and tail lamps back where the
+            // other car had them, at the nose of every body that is drawn turned round.)
+            if (known.Count == 0 || lights == null) return;
+            foreach (var c in known)
+                if (c != null && !c.part && c.filter != null && c.GetComponentInParent<CarLights>(true) == lights)
                 {
                     c.riders.Clear();
-                    if (c.job == 1)
+                    if (c.job != 0)
                     {
                         // (the shape under way knows the old riders: once more after it, or lamps and plate stay on the unbent skin)
                         if (c.wantAny) { c.doneSig = 0; c.enabled = true; }

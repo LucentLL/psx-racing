@@ -50,9 +50,9 @@ namespace PSXRacing.LifeSim
             // Asked on every page: it also puts today's name on the number of whoever stands next on the list. Somebody whose
             // number goes with the deal, like the buyer of a car just sold, still says his last words.
             bool known = p != null && Places.IsKnown(S, p);
-            if (p == null || !known && (talk == null || talk.place != p) || !p.HasPhone) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
+            if (p == null || !known && (talk == null || talk.place != p) || !p.HasPhone && talk == null) { phonePlace = ""; phoneFrom = ""; TalkDrop(); ContactsPage(); return; }
             var rows = new List<TalkRow>();
-            if (PhoneTalk.Has(p))
+            if (PhoneTalk.Has(p) || talk != null && talk.call != null && talk.place == p)
             {
                 if (talk == null || talk.place != p || talk.s != S) { talk = PhoneTalk.Call(S, p); LifeSimManager.Save(); }
                 foreach (var a in talk.Answers())
@@ -108,6 +108,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The truck's own number, with the car and the place already said: one press sends it.</summary>
         void TalkTruck(OwnedCar car, string dest)
         {
+            if (OverUp) OverDial("tow", PhoneLine.AboutCar, car.id);
             towCarId = car.id;
             towDest = dest;
             towStep = 2;
@@ -121,6 +122,7 @@ namespace PSXRacing.LifeSim
 
         void DialOther(string id)
         {
+            if (OverUp) { towStep = 0; towDest = null; towDoneCar = ""; OverDial(id); return; }
             TalkDrop();
             phonePlace = id; phoneFrom = ""; towStep = 0; towDoneCar = ""; phoneSaid = ""; phoneOptPage = 0;
             Rebuild();
@@ -136,9 +138,12 @@ namespace PSXRacing.LifeSim
             string door = t.door;
             t.door = null;
             if (phonePlace != t.place.id) { phonePlace = t.place.id; phoneFrom = ""; }   // the paper gave him the seller's number; the insurer put him through
+            if (door == "maps") { PrintEventMaps(t.ev); LifeSimManager.Save(); }   // signed up: the roads' maps come off the printer
+            if (ground != null && door == "seller" && !OverOut) { buyTarget = t.ad; tab = "buy"; Rebuild(); return; }   // (from the street: the ad's own page has the way there)
+            if ((door == "market" || door == "club" || door == "seller" || door == "cab") && OverOutSays()) { Rebuild(); return; }
             if (door == "market") { buyTarget = null; PhoneDoor("market"); return; }
             if (door == "club") { clubView = t.place.club.id; confirmLeaveClub = false; PhoneDoor("club"); return; }
-            if (door == "seller") { var ad = t.ad; TalkDrop(); phonePlace = ""; DriveToSeller(ad); return; }
+            if (door == "seller") { var ad = t.ad; TalkDrop(); phonePlace = ""; DriveToSeller(ad); if (OverUp && tab == lineTab) PhoneLine.HangUp(); return; }
             if (door == "cab") { TalkCab(t.place, t.place.kind == PlaceKind.Junkyard ? "junkyard" : CarWhere.PageOf(t.place)); return; }
             if (door != null && door.StartsWith("tow", System.StringComparison.Ordinal))
             {
@@ -172,6 +177,7 @@ namespace PSXRacing.LifeSim
         void TalkThrough(Place shop, OwnedCar car)
         {
             towDoneCar = "";
+            if (OverUp) { towStep = 0; towDest = null; OverDial(shop.id, PhoneLine.AboutCar, car.id); return; }
             phonePlace = shop.id;
             phoneFrom = "";
             phoneSaid = "";
@@ -187,6 +193,7 @@ namespace PSXRacing.LifeSim
         bool RingGate()
         {
             var m = ShopTalk.Ringing;
+            if (OverOn) return false;   // (OverRing, from Update: the page is not taken away for it)
             if (!PhoneTalkOn || m == null || m.heard || popup != null || tab == "popup" || tab == "fate" || Town.TownReturn.Pending || CarWhere.HerePlace(S) != null) return false;
             ShopTalk.Ringing = null;
             popup = new HomePopup
@@ -218,6 +225,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The house menu's PHONE says how many messages wait.</summary>
         void PhoneStripMark()
         {
+            PhoneStripCount();
             int i = tabIds == null ? -1 : System.Array.IndexOf(tabIds, "phone");
             if (i < 0 || i >= tabButtons.Count || tabButtons[i] == null) return;
             var t = tabButtons[i].GetComponentInChildren<Text>(true);
@@ -241,7 +249,7 @@ namespace PSXRacing.LifeSim
             if (machineList.Count == 0)
             {
                 rows.Add(new TalkRow { text = PhoneTexts.Get(null, "ask.done", 0), act = PhoneHangUp, name = "talk_1" });
-                TalkPage(null, PhoneTexts.Get(null, "machine.none", 0), null, rows, null, null, true);
+                TalkPage(null, PhoneTexts.Get(null, OverOn ? "machine.none.cell" : "machine.none", 0), null, rows, null, null, true);
                 return;
             }
             machineAt = Mathf.Clamp(machineAt, 0, machineList.Count - 1);
@@ -305,6 +313,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void TalkPage(Place p, string said, string note, List<TalkRow> rows, OwnedCar car, ShopCase sheet, bool tape)
         {
+            if (overDrawing) { OverTalk(p, said, note, rows, car, sheet, tape); return; }   // over the page he is on
             const float G = 14f;
             bool low = CdTight;
             float top = CdTop, H = top - CdFloor;
@@ -389,7 +398,7 @@ namespace PSXRacing.LifeSim
             EvLine(who, low ? 24 : 30, talkX, y, talkW - pw - (pw > 0f ? 10f : 0f), nameH, MenuKit.Accent);
             if (pw > 0f) CdPill(null, pill, talkX + talkW, y - (nameH - 28f) * 0.5f, pillBg);
             y -= nameH;
-            string sub = p != null ? PlaceKindWord(p) + "  ·  " + p.phone + (low && pill != null ? "  ·  " + pill : "") : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
+            string sub = p != null ? PlaceKindLine(p) + (low && pill != null ? "  ·  " + pill : "") : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
             EvLine(sub, 20, talkX, y, talkW, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             y -= 24f + (low ? 6f : 12f);
 
@@ -520,8 +529,11 @@ namespace PSXRacing.LifeSim
             CdPanel("WorkOrder", x, y, w, h);
             float px = x + 14f, pw = w - 28f, ry = y - 8f, foot = y - h + 8f;
             bool bill = c.state >= ShopTalk.Working && c.bill.Count > 0;
-            CdName(bill ? (c.state == ShopTalk.Ready ? "THE BILL" : "THE BILL SO FAR") : "WORK ORDER", px, ry, pw);
-            if (car != null) EvLine(LifeRules.ShortName(car), 20, px + pw * 0.42f, ry, pw * 0.58f, 24f, MenuKit.Dim, TextAnchor.MiddleRight, false);
+            string head = bill ? (c.state == ShopTalk.Ready ? "THE BILL" : "THE BILL SO FAR") : "WORK ORDER";
+            CdName(head, px, ry, pw);
+            // (the car beside it where both have room; it stands under the shop's name too)
+            float left = pw - EvTextW(head, 20, true) * 0.9f - 14f;
+            if (car != null && EvTextW(LifeRules.ShortName(car), 20, false) * 0.72f <= left) EvLine(LifeRules.ShortName(car), 20, px + pw - left, ry, left, 24f, MenuKit.Dim, TextAnchor.MiddleRight, false);
             ry -= 28f;
             PcRect(body, "Rule", px, ry, pw, 1f, new Color(1f, 1f, 1f, 0.22f));
             ry -= 4f;
@@ -695,9 +707,10 @@ namespace PSXRacing.LifeSim
             return k;
         }
 
-        void ContactsPage()
+        void ContactsPage() { if (overDrawing) OverContacts(); else ContactsIn(CdTop, ColL, ColW, CdFloor); }
+
+        void ContactsIn(float top, float L, float W, float floor)
         {
-            float top = CdTop, W = ColW, L = ColL;
             var cards = new List<PhoneCard>();
             foreach (var k in Places.OnPhone(S)) cards.Add(CardOf(k));
             // what is waiting for an answer first; the rest as the phone book has them
@@ -711,14 +724,14 @@ namespace PSXRacing.LifeSim
             var tape = CdButton("Btn_phone_machine", L, top, W, mh, news > 0 ? CdAmberBg : new Color(0.12f, 0.12f, 0.13f, 1f),
                 news > 0 ? (UnityEngine.Events.UnityAction)(() => { TalkDrop(); phonePlace = MachineId; phoneFrom = ""; Rebuild(); }) : null);
             CdGlyph(tape.transform, "tape", -W * 0.5f + 14f, -(mh - 36f) * 0.5f, 36f, news > 0 ? MenuKit.Accent : MenuKit.Dim);
-            EvLine("ANSWERING MACHINE", 24, -W * 0.5f + 64f, 0f, W * 0.4f, mh, news > 0 ? Color.white : MenuKit.Dim, TextAnchor.MiddleLeft, true, tape.transform);
+            EvLine(ShopTalk.MachineName, 24, -W * 0.5f + 64f, 0f, W * 0.4f, mh, news > 0 ? Color.white : MenuKit.Dim, TextAnchor.MiddleLeft, true, tape.transform);
             EvLine(news == 0 ? "NO MESSAGES" : news == 1 ? "1 NEW MESSAGE  ·  " + (Places.ById(first.place)?.name ?? "") : news + " NEW MESSAGES", 22, -W * 0.5f + W * 0.45f, 0f, W * 0.55f - 44f, mh,
                 news > 0 ? MenuKit.Accent : MenuKit.Dim, TextAnchor.MiddleRight, true, tape.transform);
             if (news > 0) CdChevron(tape.transform, W * 0.5f - 14f, 0f, mh);
 
             // ---- everybody ----
             bool debugRow = S.debugMode && !Places.IsKnown(S, Places.TestPlaceId);
-            float gTop = top - mh - 10f, foot = CdFloor + (debugRow ? 46f : 0f), Gap = CdTight ? 7f : 10f;
+            float gTop = top - mh - 10f, foot = floor + (debugRow ? 46f : 0f), Gap = CdTight ? 7f : 10f;
             float TileH = CdTight ? 66f : 80f;
             var g = PcFit(order.Count, W, gTop - foot, 330f, TileH, Gap, 4, ref phoneListPage);
             if (g.paged)
@@ -749,7 +762,7 @@ namespace PSXRacing.LifeSim
             if (debugRow)
             {
                 float w = Mathf.Min(W, 520f);
-                var dbg = CdButton("Btn_phone_debug", L, CdFloor + 40f, w, 40f, new Color(0.26f, 0.14f, 0.34f, 1f), () => { Places.Learn(S, Places.TestPlaceId, "debug"); LifeSimManager.Save(); Rebuild(); });
+                var dbg = CdButton("Btn_phone_debug", L, floor + 40f, w, 40f, new Color(0.26f, 0.14f, 0.34f, 1f), () => { Places.Learn(S, Places.TestPlaceId, "debug"); LifeSimManager.Save(); Rebuild(); });
                 EvLine("DEBUG - HEAR ABOUT A HIDDEN PLACE", 20, -w * 0.5f + 12f, 0f, w - 24f, 40f, Color.white, TextAnchor.MiddleCenter, true, dbg.transform);
             }
         }

@@ -31,7 +31,7 @@ namespace PSXRacing.LifeSim
     ///  - 6: "Not a fan of icons or logo. Usage is very clunky and most 'apps' overlap features in other
     ///    menus (worse, it just goes to them instead of being accessible on PC)". The desktop keeps the
     ///    programs that DO their job on the CRT (CITY MAP, EVENTS BOARD, THE HERALD, and the new RANKINGS);
-    ///    PHONE BOOK (= the PHONE tab), CALENDAR (= MAIN) and LOL (= CITY MAP again) go, and START keeps
+    ///    PHONE BOOK (= the PHONE tab), CALENDAR (= MAIN) and KOL (= CITY MAP again) go, and START keeps
     ///    SETTINGS and SHUT DOWN (its PROGRAMS repeated the icons, its PLACES the map's own list). The icons
     ///    and the logo are 48 x 48 pixel art drawn here, shown at a whole multiple of a screen pixel.
     ///  - 4: "Rivals 'Blacklist' should be website on computer ... List for each car club. List for each
@@ -60,6 +60,7 @@ namespace PSXRacing.LifeSim
         /// Own art: no picture file, nobody's icon.</summary>
         static Texture2D PixArt(string id)
         {
+            if (id == "logo16" && WindoorsKit.Teal != null) id = "door16";   // the small door of the same system
             if (PcDeskArt.Has(id)) return PcDeskArt.Tex(id);   // desktop-1224: the desk's newer pictures
             if (pixCache.TryGetValue(id, out var have) && have != null) return have;
             int N = id == "logo16" ? 16 : 48;
@@ -237,10 +238,13 @@ namespace PSXRacing.LifeSim
         {
             PcDesktop(null);
             float H = BodyH - PcTaskH;
-            float logo = PixSize(Mathf.Min(H * 0.42f, 230f));
-            float lx = ColR - logo - 90f, ly = -Mathf.Max(14f, (H - logo - 50f) * 0.5f);
-            PixImage(body, "logo", lx, ly, logo);
-            PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
+            if (!PcDrawWallpaper(MenuKit.HalfWidth * 2f, H))
+            {
+                float logo = PixSize(Mathf.Min(H * 0.42f, 230f));
+                float lx = ColR - logo - 90f, ly = -Mathf.Max(14f, (H - logo - 50f) * 0.5f);
+                PixImage(body, "logo", lx, ly, logo);
+                PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
+            }
 
             var progs = PcProgramsNew();
             float icon = PixSize(64f);
@@ -270,7 +274,7 @@ namespace PSXRacing.LifeSim
                 var edge = b.transform.Find("Edge");
                 if (edge != null) edge.gameObject.SetActive(false);
                 PixImage(b.transform, pr.id, -icon * 0.5f, 0f, icon);
-                FitNoCut(PcText(pr.label, 20, -CellW * 0.5f + 2f, -icon - 4f, CellW - 4f, 30f, Color.white,
+                PcIconCaption(PcText(pr.label, 20, -CellW * 0.5f + 2f, -icon - 4f, CellW - 4f, 30f, Color.white,
                     TextAnchor.MiddleCenter, false, b.transform), CellW - 4f);
             }
         }
@@ -397,12 +401,12 @@ namespace PSXRacing.LifeSim
             const string Site = "QUEEN CITY STREET LIST";
             PcDesktop("Street List");
             PcBox(out float left, out float w, out float top, out float h);
-            float y = PcBrowser(Site + " - LOL Navigator", left, top, w, h);
+            float y = PcBrowser(Site + " - " + PcWebName, left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
-            const float PageBtn = 158f;
+            float PageBtn = PcPageBtn;
             float barY = y;
             float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)(() => { if (pcRankPage != "ladder") PcGoRanks("ladder"); else PcGoDesktop(); }), false, null,
-                "lol://members.lol/~qcstreet/" + pcRankPage.Replace(':', '_') + ".html", PageBtn * 2f + 12f);
+                KolNet.Url("members", "~qcstreet/") + pcRankPage.Replace(':', '_') + ".html", PageBtn * 2f + 12f);
 
             // The site's own menu: two rows, every page one press away, PRINT at the end.
             float bh = 36f, gap = 4f;
@@ -554,7 +558,7 @@ namespace PSXRacing.LifeSim
             if (S.prints == null) S.prints = new List<Printout>();
             S.prints.Add(p);
             PcSounds.Play(PcSounds.Cue.Print);
-            while (S.prints.Count > PrintsKept) { var old = S.prints[0]; S.prints.RemoveAt(0); if (PcDeskOn) PcToBin(old); }   // desktop-1224: into the scrap bin
+            while (S.prints.Count > PrintsKept) { var old = S.prints[0]; S.prints.RemoveAt(0); if (PcDeskOn) PcToBin(old); }   // desktop-1224: into the recycle bin
         }
 
         void PrintRankPage()

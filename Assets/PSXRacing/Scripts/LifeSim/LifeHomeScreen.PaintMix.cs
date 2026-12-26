@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace PSXRacing.LifeSim
 {
     /// <summary>
-    /// PAINT SLIDERS (paint-1224, the owner's slide 4; LAB row "paintmix", off by default): COLOURWORKS' page with hue,
+    /// PAINT SLIDERS (paint-1224, the owner's slide 4; LAB row "paintmix"): COLOURWORKS' page with hue,
     /// saturation and brightness under the ready-made colours. The car beside the page is repainted while a slider moves:
     /// two numbers of one material (CarViewer.Repaint), no page built again. The bars show what each would give.
     /// </summary>
@@ -14,6 +14,8 @@ namespace PSXRacing.LifeSim
         /// <summary>What the sliders stand at, and the car they were set from.</summary>
         float mixH, mixS, mixB;
         string mixCar;
+        /// <summary>The turntable shows the car as the shop hands it back (another colour than today's is in the gun).</summary>
+        bool mixDone;
         Text mixWord;
         Image mixSwatch, mixTile;
         readonly Text[] mixValue = new Text[3];
@@ -32,14 +34,15 @@ namespace PSXRacing.LifeSim
             float y = CdTop, bh = CdTight ? 60f : 72f;
             CounterPanel(ref y, car, CarWhere.VenuePaint);
             if (mixCar != car.id || paintPick < 0) { PaintMix.ToSliders(PaintMix.PaintOf(def, show), out mixH, out mixS, out mixB); mixCar = car.id; }
+            mixDone = show != worn;
 
             // the one button, at the foot
             bool can = S.money >= price && booth == null && elsewhere == null;
             string label = booth != null ? "IN THE BOOTH  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant() : "SPRAY IT  ·  " + MenuKit.Money(price);
-            string under = booth != null ? "IT COMES BACK " + Paint.LabelOf(def, Paint.IndexOf(def, booth.paintSkin) >= 0 ? Paint.IndexOf(def, booth.paintSkin) : worn) + ", PANELS LIKE NEW"
+            string under = booth != null ? "IT COMES BACK " + Paint.LabelOf(def, Paint.IndexOf(def, booth.paintSkin) >= 0 ? Paint.IndexOf(def, booth.paintSkin) : worn) + ", WASHED, PANELS LIKE NEW"
                 : elsewhere != null ? (elsewhere.StartsWith("car is") ? "THE " : "") + elsewhere.ToUpperInvariant()
                 : S.money < price ? "YOU HAVE " + MenuKit.Money(S.money)
-                : "THEY KEEP IT OVERNIGHT. BACK TOMORROW, PANELS LIKE NEW";
+                : "THEY KEEP IT OVERNIGHT  ·  BACK WASHED, PANELS LIKE NEW";
             CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, ColW, bh, MenuKit.Accent, can ? () =>
             {
                 int pick = paintPick >= 0 ? paintPick : worn;
@@ -58,19 +61,20 @@ namespace PSXRacing.LifeSim
             MixFit(mixWord, half - 64f);
             y -= 30f + G;
 
-            // the colours that came with the car, in one row; left out where a phone at home has no height for them
+            // the colours that came with the car, in one row, and before them the mixed one it wears today (the way back to it);
+            // left out where a phone at home has no height for them
             float foot = CdFloor + bh + G, room = y - foot;
             float tileH = room > 3f * 44f + 3f * G + 40f ? Mathf.Clamp(room - 3f * 62f - 3f * G, 40f, 56f) : 0f;
             mixTile = null;
             if (tileH > 0f)
             {
-                int n = def.SkinCount;
+                int own = PaintMix.IsMix(worn) ? 1 : 0, n = def.SkinCount + own;
                 float w = Mathf.Min((ColW - (n - 1) * G) / n, 260f), sh = tileH - 16f;
                 for (int i = 0; i < n; i++)
                 {
-                    int idx = i;
-                    bool picked = i == show, words = w >= 128f;
-                    var b = CdButton("Btn_COLOUR_" + i, ColL + i * (w + G), y, w, tileH, picked ? CdAmberBg : CdPressBg, () =>
+                    int idx = i < own ? worn : i - own;
+                    bool picked = idx == show, words = w >= 128f;
+                    var b = CdButton(i < own ? "Btn_COLOUR_WORN" : "Btn_COLOUR_" + idx, ColL + i * (w + G), y, w, tileH, picked ? CdAmberBg : CdPressBg, () =>
                     {
                         paintPick = idx;
                         PaintMix.ToSliders(PaintMix.PaintOf(def, idx), out mixH, out mixS, out mixB);
@@ -78,15 +82,15 @@ namespace PSXRacing.LifeSim
                     });
                     if (picked) mixTile = b.GetComponent<Image>();
                     float l = -w * 0.5f, sw2 = words ? sh * 1.3f : w - 20f;
-                    EvRound(b.transform, "Swatch", l + 10f, -8f, sw2, sh, Paint.SwatchOf(def, i), 6f);
-                    if (words) EvLine(Paint.LabelOf(def, i), 22, l + 18f + sw2, 0f, w - 26f - sw2, tileH, Color.white, TextAnchor.MiddleLeft, true, b.transform);
+                    EvRound(b.transform, "Swatch", l + 10f, -8f, sw2, sh, Paint.SwatchOf(def, idx), 6f);
+                    if (words) EvLine(Paint.LabelOf(def, idx), 22, l + 18f + sw2, 0f, w - 26f - sw2, tileH, Color.white, TextAnchor.MiddleLeft, true, b.transform);
                 }
                 y -= tileH + G;
             }
 
             // the three sliders
             float rh = Mathf.Clamp((y - foot - 2f * G) / 3f, 34f, 74f);
-            for (int i = 0; i < 3; i++) { MixRow(i, y, rh, car, spec, def); y -= rh + G; }
+            for (int i = 0; i < 3; i++) { MixRow(i, y, rh, car, spec, worn); y -= rh + G; }
             MixPaintBars();
         }
 
@@ -98,7 +102,7 @@ namespace PSXRacing.LifeSim
             t.rectTransform.localScale = new Vector3(k, 1f, 1f);
         }
 
-        void MixRow(int i, float y, float h, OwnedCar car, CarSpec spec, CarModelDef def)
+        void MixRow(int i, float y, float h, OwnedCar car, CarSpec spec, int worn)
         {
             float nameW = CdTight ? 150f : 170f, valW = 62f, barH = Mathf.Min(h - 14f, 38f);
             var row = EvRound(body, "Slider_" + MixNames[i], ColL, y, ColW, h, CdPressBg, 12f);
@@ -146,11 +150,17 @@ namespace PSXRacing.LifeSim
             c.pressedColor = c.selectedColor = new Color(1.60f, 1.30f, 0.60f);
             s.colors = c;
             s.SetValueWithoutNotify(i == 0 ? mixH : i == 1 ? mixS : mixB);
+            float stood = s.value;
             s.onValueChanged.AddListener(v =>
             {
+                if (v == stood) return;   // (the editor's Slider also sends its first layout as a change: the page would open on a mixed twin of today's paint)
+                stood = v;
                 if (i == 0) mixH = v; else if (i == 1) mixS = v; else mixB = v;
                 paintPick = PaintMix.FromSliders(mixH, mixS, mixB);
-                if (!Viewer.Repaint(paintPick)) Viewer.ShowOwned(car, spec, paintPick);   // the first step off a ready-made colour dresses the car once
+                // the first step off today's colour dresses the car once: from then on it is shown as it will come back
+                bool done = paintPick != worn;
+                if (done != mixDone || !Viewer.Repaint(paintPick)) Viewer.ShowOwned(done ? Paint.AsDelivered(car) : car, spec, paintPick);
+                mixDone = done;
                 if (mixTile != null) { mixTile.color = CdPressBg; mixTile = null; }
                 if (mixSwatch != null) mixSwatch.color = PaintMix.ColorOf(paintPick);
                 if (mixWord != null) { mixWord.text = "IN THE GUN: " + PaintMix.NameOf(paintPick); MixFit(mixWord, ColW * 0.5f - 64f); }

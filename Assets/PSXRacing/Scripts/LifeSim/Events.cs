@@ -626,8 +626,22 @@ namespace PSXRacing.LifeSim
         {
             if (!On || s == null || ev == null) return false;
             if (!ev.street || ActiveEntry(s, ev) != null) return true;
-            if (ev.listed) return s.streetRep >= StreetListRep;
+            if (ev.listed) return s.streetRep >= StreetListRep || Heard(s, ev) || Vouch(s, ev) != null;
             return Heard(s, ev);
+        }
+
+        /// <summary>
+        /// WORD OF MOUTH for the first street event on the lists (coordinator, 2026-12-25): somebody without the name for it is told
+        /// where it runs by whoever likes him, a club he belongs to or a business he delivers to on time, and can say so when he
+        /// calls. With the calls over the screen only (LAB "phoneover"); null: nobody.
+        /// </summary>
+        public static Place Vouch(LifeState s, EventDef ev)
+        {
+            if (!PhoneLine.On || s == null || ev == null || !ev.street || !ev.listed || ev.repNeed > StreetListRep) return null;
+            var clubs = Clubs.Mine(s);
+            if (clubs.Count > 0) return Places.ById("club:" + clubs[0].id);
+            if (Relations.On) foreach (var p in Relations.Businesses(s)) if (Relations.Level(s, p.id) >= 3) return p;
+            return null;
         }
 
         public static bool Heard(LifeState s, EventDef ev) =>
@@ -658,14 +672,17 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>Why SIGN UP is shut, or null.</summary>
-        public static string SignUpRefusal(LifeState s, EventDef ev)
+        /// <param name="fee">What he would pay, when it is not the event's own fee (-1).</param>
+        /// <param name="vouched">The organizer has said his name is good enough (PhoneTalk.Events.cs).</param>
+        public static string SignUpRefusal(LifeState s, EventDef ev, int fee = -1, bool vouched = false)
         {
+            if (ev != null && fee < 0) fee = ev.fee;
             if (!On) return "events are off";
             if (s == null || ev == null) return "no event";
             if (ActiveEntry(s, ev) != null) return "you are signed up";
             if (!Visible(s, ev)) return "nobody has told you where it runs";
             float rep = RepFor(s, ev);
-            if (rep < ev.repNeed)
+            if (rep < ev.repNeed && !vouched)
                 return "needs " + (ev.street ? "street" : "racing") + " rep " + ev.repNeed +
                        " - you have " + Mathf.FloorToInt(rep);
             // The owner, 2026-12-13: "You don't have to have the car that meets the
@@ -675,7 +692,7 @@ namespace PSXRacing.LifeSim
             if (SignUpNeedsCar && !OwnsQualifying(s, ev)) return "you own no car it takes (" + PhoneTalk.Sentence(RuleWords(ev)) + ")";
             int n = OpenEdition(ev, Duty.NowOrd(s));
             if (EntryFor(s, ev, n) != null) return "you withdrew from this running - the next one opens after it";
-            if (s.money < ev.fee) return "the entry is " + MenuKit.Money(ev.fee);
+            if (s.money < fee) return "the entry is " + MenuKit.Money(fee);
             return ClashWith(s, ev, n);
         }
 
@@ -742,18 +759,19 @@ namespace PSXRacing.LifeSim
 
         /// <summary>Pay the fee and write the running's races into the
         /// calendar. Returns the headline, or the refusal (ok false).</summary>
-        public static bool SignUp(LifeState s, EventDef ev, out string line)
+        public static bool SignUp(LifeState s, EventDef ev, out string line, int fee = -1, bool vouched = false)
         {
-            line = SignUpRefusal(s, ev);
+            if (ev != null && fee < 0) fee = ev.fee;
+            line = SignUpRefusal(s, ev, fee, vouched);
             if (line != null) return false;
             int n = OpenEdition(ev, Duty.NowOrd(s));
-            var e = new EventEntry { id = ev.id, edition = n, signedDay = s.day, fee = ev.fee, hadCar = HasEligibleCar(s, ev) };
+            var e = new EventEntry { id = ev.id, edition = n, signedDay = s.day, fee = fee, hadCar = HasEligibleCar(s, ev) };
             Ensure(e, ev);
             if (s.evEntries == null) s.evEntries = new List<EventEntry>();
             s.evEntries.Add(e);
-            s.money -= ev.fee;
+            s.money -= fee;
             Notice(s, "SIGNED UP: " + ev.name,
-                   ScheduleWords(ev, n) + ". Entry " + MenuKit.Money(ev.fee) + " paid. Drive out in a car it takes (" +
+                   ScheduleWords(ev, n) + ". Entry " + MenuKit.Money(fee) + " paid. Drive out in a car it takes (" +
                    PhoneTalk.Sentence(RuleWords(ev)) + ") on each race's day.");
             line = "SIGNED UP - " + ev.name + " IS IN THE CALENDAR";
             return true;

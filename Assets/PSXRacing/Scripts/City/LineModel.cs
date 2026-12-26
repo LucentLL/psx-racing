@@ -291,13 +291,17 @@ namespace PSXRacing.City
         public static void Extents(CityMap.Edge e, float s, out float eMinus, out float ePlus)
         {
             Ext(e, s, true, out eMinus, out ePlus);
-            if (stW != null) { ePlus += SplitTaperAt(e, s, 1); eMinus += SplitTaperAt(e, s, -1); }   // (LANES 143) a split's outer edge as one taper
+            if (stW != null || beOf != null) { ePlus += SplitTaperAt(e, s, 1) + BeExtra(e, s, 1); eMinus += SplitTaperAt(e, s, -1) + BeExtra(e, s, -1); }   // (LANES 143) a split's outer edge as one taper
         }
 
         /// <summary>pave: the PAVEMENT (aux lanes in, centre-only eases out);
         /// otherwise the LANES' frame the centre is read from (aux lanes out,
         /// centre-only eases in: traffic drives the through lanes as before).</summary>
         static void Ext(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus, bool nose = true, bool survey = true)
+        {
+            Ext0(e, s, pave, out eMinus, out ePlus, nose, survey); if (kcSq != null) KcExt(e, s, ref eMinus, ref ePlus); if (tlSq != null) TlExt(e, s, ref eMinus, ref ePlus);   // (LANES 144) what a half gives to the median beside it
+        }
+        static void Ext0(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus, bool nose, bool survey)
         {
             ePlus = e.lmPlus; eMinus = e.lmMinus;
             if (ePlus == 0f && eMinus == 0f) { ePlus = eMinus = e.width * 0.5f; return; }
@@ -493,7 +497,7 @@ namespace PSXRacing.City
         /// through. Clears and rebuilds every edge's eases.</summary>
         public static void BuildEases(CityMap map, List<(int node, int e, int o)> joins, System.Func<CityMap.Edge, int, int> partner)
         {
-            var add = new List<Ease>[map.edges.Length]; stW = null;
+            var add = new List<Ease>[map.edges.Length]; stW = null; kcSq = null; tlSq = null; BranchEndsClear();
             foreach (var e in map.edges) e.lmEase = null;
             var lap = System.Diagnostics.Stopwatch.StartNew(); float lapAt = 0f;
             float Lap() { float now = (float)lap.Elapsed.TotalMilliseconds, d = now - lapAt; lapAt = now; return d; }
@@ -502,7 +506,7 @@ namespace PSXRacing.City
             ClearSplitFrames();
             taggedEdges = new Dictionary<long, List<int>>();
             EasedJoins = 0; EasedDefault = 0; EaseSteps = 0; SplitTapers = 0; HeldJoins = 0; CrossedJoins = 0; JointTapersRaised = JointTapersShort = JointTapersBay = 0; JointTapersAddedM = 0f; JointTaperEdgeSet.Clear(); JointSplitHolds = 0; JointSplitHoldLog.Clear();
-            BranchDropHeld = 0; BranchDropFound = 0; BranchDropLog.Clear(); BranchDropHeldAt.Clear();
+            BranchDropHeld = 0; BranchDropFound = 0; BranchDropLog.Clear(); BranchDropHeldAt.Clear(); ForkHolds = 0; ForkHoldLog.Clear();
             TwoSidedJoins = 0; PocketsHeld = 0; OuterLaneEnds = 0; RelayJoins = 0; RelayShort = 0; ReShifts = 0; RelayNoseLive = 0; TaperFloorRaised = 0; TaperFloorShort = 0; TaperFloorShortLog.Clear(); RelayHandOvers = 0; RelayBayCross = 0;
             var splitAt = new Dictionary<int, Split>();
             if (map.splt != null) foreach (var sp in map.splt) splitAt[sp.node] = sp;
@@ -537,6 +541,7 @@ namespace PSXRacing.City
                 // it mitres with takes its half by the median taper below; the
                 // other half is the other carriageway's (no taper there)
                 if (splitAt.TryGetValue(n, out var spj) && (ei == spj.u || oi == spj.u)) continue;
+                if (ForkHoldAt(map, add, partner, E, O, n)) continue;   // (LANES-144) the road keeps its lanes to the fork: LineModel.ForkHold.cs
                 bool eIn = E.b == n, oOut = O.a == n;   // travel: along E into n, along O out of n
                 // BOTH EDGES STEP (a lane-count change the data centred on the
                 // node - a junction the builder mitres, a one-way carriageway
@@ -701,7 +706,7 @@ namespace PSXRacing.City
             // any split's profile reads their lines
             if (SplitsOn && (CityPhaseC || TwinsEverywhere) && PhaseCTightOn) BuildTightTwins(map, add, partner, splitAt, splitNodeSet, refugeEndSet);
             PartTwinsMs = Lap();
-            ssOf.Clear(); SsHalves = 0;
+            ssOf.Clear(); SsHalves = 0; SsTell?.Clear();
             foreach (var sp in splitAt.Values)
             {
                 if (sp.u < 0 || sp.u >= map.edges.Length) continue;
@@ -735,8 +740,8 @@ namespace PSXRacing.City
                     // round 2: the island's own profile drew this carriageway end
                     // to end. Round 5: only accepted pairs are refuges at all (no
                     // round-1 cap); any other split tapers exactly as live
-                    if (refuge != null && refuge.ContainsKey(RefugeKey(sp.node, ci))) { RefugeTapers++; continue; }
-                    if (framed != null && framed.Contains(ci)) continue;   // the splits round: drawn by its axis-frame profile
+                    if (refuge != null && refuge.ContainsKey(RefugeKey(sp.node, ci))) { RefugeTapers++; SsTell?.Add($"{sp.node}\te{ci}\trefuge"); continue; }
+                    if (framed != null && framed.Contains(ci)) { SsTell?.Add($"{sp.node}\te{ci}\tframed"); continue; }   // the splits round: drawn by its axis-frame profile
                     if (!(SplitStraightOn && StraightShift(map, partner, sp.node, C, OtherHalf(map, sp, c), offC, c == 0 ? sp.offB : sp.offA, out1, shift0, len)))   // (LANES 143) only what the half's own line has not moved yet
                     PropagateShift(map, add, partner, C, sp.node, shift0, len, 0f, 0);
                     SplitTapers++;
@@ -777,6 +782,7 @@ namespace PSXRacing.City
             // round J2 (12-07, PSX_CITY_JTHRU): a fan's straight-through pairs lined up at the box (LineModel.Through.cs)
             if (JunctionFix.ThruOn) BuildThroughShifts(map, partner);
             else { ThruPairs = ThruAligned = 0; ThruLog.Clear(); ThruTurnAdd.Clear(); }
+            BuildHalvesApart(map, partner);   // (MEDIANS-144, off) the two halves side by side to the stop bar (LineModel.HalvesApart.cs)
         }
         public static int SplitTapers, HeldJoins, CrossedJoins, ReShiftsPlanned;
 
@@ -1043,6 +1049,8 @@ namespace PSXRacing.City
         public static readonly List<Refuge> RefugeNotDrawn = new List<Refuge>();
         public static long RefugePairKey(int a, int b) => ((long)Mathf.Min(a, b) << 32) | (uint)Mathf.Max(a, b);
 
+        /// <summary>PSX_CITY_REFUGEREAD=0: an island between two halves whose lanes were read from the photographs is dropped, as every listed pair whose data moved.</summary>
+        public static readonly bool RefugeReadOn = System.Environment.GetEnvironmentVariable("PSX_CITY_REFUGEREAD") != "0";
         static Dictionary<long, (byte mode, uint fp)> compiledList; static CityMap compiledFor; static int compiledScope;
         static Dictionary<long, (byte mode, uint fp)> CompiledRefugeList(CityMap map)
         {
@@ -1051,7 +1059,7 @@ namespace PSXRacing.City
             int bit = SplitScopeBit;
             if (compiledFor == map && compiledList != null && compiledScope == bit) return compiledList;
             compiledFor = map; compiledScope = bit; compiledList = new Dictionary<long, (byte, uint)>();
-            RefugeListStale = map.edges.Length != RefugeListEdges || map.nodes.Length != RefugeListNodes;
+            RefugeListStale = map.listEdges != RefugeListEdges || map.listNodes != RefugeListNodes;
             if (RefugeListStale) return compiledList;
             for (int i = 0; i + 2 < RefugeListData.Length; i += 3)
             {
@@ -1130,7 +1138,13 @@ namespace PSXRacing.City
                 else
                 {
                     if (!list.TryGetValue(pk, out var en)) { RefugeUnlisted++; continue; }
-                    if (en.fp != fp) { RefugeStaleFp++; continue; }
+                    if (en.fp != fp)
+                    {
+                        // (LANES-144) lanes read from the photographs give a street another width, and the island between its two halves was gone. The pair is the list's; the profile looks for the island's room itself
+                        bool read = CityMeshes.SlOtherLanes(sp.u) || CityMeshes.SlOtherLanes(s2.u); foreach (int i in A) read |= CityMeshes.SlOtherLanes(i); foreach (int i in B) read |= CityMeshes.SlOtherLanes(i);
+                        if (RefugeCandidates.Count > 0 && refugeLoggedFor != map) Debug.Log($"[city] refuge pair n{sp.node}-n{fa} {map.edges[A[0]].name} ({map.nodes[sp.node].x:0},{map.nodes[sp.node].y:0}): other lanes than on the list{(read ? RefugeReadOn ? ", its island stays" : ", by the photographs" : "")}");
+                        if (!read || !RefugeReadOn) { RefugeStaleFp++; continue; }
+                    }
                     mode = en.mode;
                 }
                 RefugeListedN++;
@@ -1263,6 +1277,7 @@ namespace PSXRacing.City
         public static bool SectionNormal(CityMap.Edge e, float s, out Vector2 left)
         {
             if (RefugeNormal(e, s, out left)) return true;
+            if (BranchEndNormal(e, s, out left)) return true;   // (CROSSING 144) the third road of a split ends on the other two's line
             if (refugeNodeDir.Count == 0 && splitNodeDir.Count == 0) return false;
             Vector2 d;
             bool Dir(int n, out Vector2 v) => refugeNodeDir.TryGetValue(n, out v) || splitNodeDir.TryGetValue(n, out v);
@@ -2268,7 +2283,7 @@ namespace PSXRacing.City
         {
             // (LANES-6) on a surveyed road the plan carries the lanes across this joint at their real place: a shift here would be a second bend
             if (depth == 0 && CityMeshes.SurveyLanesOn && CityMeshes.SurveyJoinShift(e, fromNode, shift)) { ReShiftsPlanned++; return; }
-            if (depth == 0) len = Mathf.Max(0.5f, Mathf.Min(len, ShiftRunOn ? RoomAlongShift(map, partner, e, fromNode) : RoomAlongFloor(map, partner, e, fromNode, 1, true, len)));
+            if (depth == 0) len = Mathf.Max(0.5f, Mathf.Min(len, ShiftRunOn || forkHoldRun ? RoomAlongShift(map, partner, e, fromNode) : RoomAlongFloor(map, partner, e, fromNode, 1, true, len)));
             (add[e.index] ??= new List<Ease>(2)).Add(new Ease { shift = true, fromA = e.a == fromNode, dw = shift, len = len, d0 = d0 });
             shiftLog?.Add(e.index);
             if (d0 + e.length >= len || depth >= 12) return;
@@ -2485,10 +2500,10 @@ namespace PSXRacing.City
             // the branch's frame is travel's too (a->b out of n): flush its outer edge with W's
             float wOut = wSide > 0 ? W.lmPlus : W.lmMinus, bOut = wSide > 0 ? br.lmPlus : br.lmMinus;
             float shift = wSide * (wOut - bOut);
-            bool inScope = BranchDropAll || (map.graphHash == BranchDropGraph && BranchDropNodes.Contains(n));
+            bool inScope = BranchDropAll || (map.listHash == BranchDropGraph && BranchDropNodes.Contains(n));
             BranchDropFound++;
             string why = inScope ? " HELD"
-                : map.graphHash != BranchDropGraph ? " excluded: not the export it was checked on"
+                : map.listHash != BranchDropGraph ? " excluded: not the export it was checked on"
                 : BranchDropExcluded.TryGetValue(n, out var cause) ? " excluded: " + cause
                 : BranchDropNodesFromEnv() != null ? " excluded: not in PSX_CITY_BRANCHDROP"
                 : " excluded: " + BranchDropPavedCause;
@@ -2686,6 +2701,8 @@ namespace PSXRacing.City
         {
             if (yaMove != null) YaSamples(e, sMin, sMax, into);
             if (stW != null) StSamples(e, sMin, sMax, into);
+            if (beOf != null) BeSamples(e, sMin, sMax, into);
+            if (kcSq != null) KcSamples(e, sMin, sMax, into); if (tlSq != null) TlSamples(e, sMin, sMax, into);
             var ez = e.lmEase;
             if (ez == null) return;
             foreach (var z in ez)
@@ -2968,7 +2985,13 @@ namespace PSXRacing.City
         /// draws.</summary>
         public static void LinesAt(CityMap.Edge e, float s, List<LineAt> into)
         {
-            into.Clear();
+            if (!TaperLinesOn || e.lmEase == null) { LinesAt(e, s, into, null); return; }
+            var hid = tlHid ?? (tlHid = new List<LineAt>(8)); LinesAt(e, s, into, hid); if (hid.Count > 0) TaperLinesIn(LayoutOf(e), into, hid);
+        }
+        /// <summary>(LANES 12-25) ... and in <paramref name="hid"/> the lines that are not painted here (their lane is still opening, or closed already), at their own place.</summary>
+        public static void LinesAt(CityMap.Edge e, float s, List<LineAt> into, List<LineAt> hid)
+        {
+            into.Clear(); hid?.Clear();
             var lay = LayoutOf(e);
             int n = lay.m.Length;
             // the active taper each side: the largest reduction there
@@ -2987,7 +3010,7 @@ namespace PSXRacing.City
             float auxP = AuxLineShift(e, s, 1), auxM = AuxLineShift(e, s, -1);
             // (forks2) a ramp's edge line rides its nose fillet
             if (NoseFilletOn && ez != null) { auxP += NoseFilletAt(e, s, 1); auxM += NoseFilletAt(e, s, -1); }
-            if (stW != null) { auxP += SplitTaperAt(e, s, 1); auxM += SplitTaperAt(e, s, -1); }   // (LANES 143) the edge line goes with a split's taper
+            if (stW != null || beOf != null) { auxP += SplitTaperAt(e, s, 1) + BeExtra(e, s, 1); auxM += SplitTaperAt(e, s, -1) + BeExtra(e, s, -1); }   // (LANES 143) the edge line goes with a split's taper
             for (int k = n - 1; k >= 0; k--)   // m descending = lateral ascending
             {
                 float full = plus0 - lay.m[k];
@@ -3011,8 +3034,9 @@ namespace PSXRacing.City
                 // roads pass L5: the edge line on an aux lane's side rides it
                 if (auxP > 0f && lay.kind[k] == KEdgeP) lat += auxP;
                 if (auxM > 0f && lay.kind[k] == KEdgeM) lat -= auxM;
-                if (ok) into.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
+                if (ok) into.Add(new LineAt { k = k, lat = lat + sh }); else hid?.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
             }
+            if (kcSq != null) KcLines(e, s, into, hid); if (tlSq != null) TlLines(e, s, into, hid);   // (LANES 144) the lines of a half that gives width to the median
             if (yaMove != null) YaApply(e, lay, s, into);   // (LANES-23) the left edge line off the other carriageway's
             if (CityMeshes.SurveyLanesOn && e.plan != null && into.Count < n) TurnLineIn(e, lay, into);   // (LANES-6) the line of a turn lane that opens here
             // (road-surface round 2) a measured edge's lanes are FITTED into its clear pavement

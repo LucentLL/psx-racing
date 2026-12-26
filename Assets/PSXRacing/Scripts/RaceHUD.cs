@@ -234,7 +234,8 @@ namespace PSXRacing
             if (cam != lastCam) { lastCam = cam; Set(camText, cam); }
 
             string center = !city.Live ? city.VenueName
-                : (stuck != null ? stuck.Prompt : null)
+                : (CarOut.On && !OnFoot.ForecourtMode.OnFoot ? CarOut.Notice(car) : null)   // it cannot go on (12-25)
+                  ?? (stuck != null ? stuck.Prompt : null)
                   // No WrongWayPrompt here on purpose: UpdateCity only runs
                   // when there is no RaceManager, and the wrong-way test needs
                   // that manager's path, so it is always false on this branch.
@@ -997,6 +998,7 @@ namespace PSXRacing
                     // banner off a screen the player is already driving on.
                     center = rm.CountdownRemaining > 0f && !rm.RollingStart ? "GO!"
                            : (rm.ResetWaits ? "WAIT" : null)   // R was pressed and somebody is coming (RaceManager.HoldsReset)
+                             ?? (CarOut.On && !OnFoot.ForecourtMode.OnFoot ? CarOut.Notice(car) : null)   // it cannot go on: nothing else on the road matters now (12-25)
                              ?? (stuck != null ? stuck.Prompt : null)
                              ?? WrongWayPrompt()
                              ?? GasPump.Prompt
@@ -1376,6 +1378,7 @@ namespace PSXRacing
             // R1a part 2: the structural FAIL takes the same line (DamageRules)
             bool wreck = t != null && DamageRules.Wrecked(t.car);
             if (t == null || (!t.Seized && !wreck)) return null;
+            if (CarOut.On) return CarOut.Notice(t.car);
             string how = TouchControls.Instance != null && TouchControls.Instance.Visible
                 ? "TAP MENU (TOP LEFT)"
                 : UnityEngine.InputSystem.Gamepad.current != null ? "PRESS START" : "PRESS ESC";

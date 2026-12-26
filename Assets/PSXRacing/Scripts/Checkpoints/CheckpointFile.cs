@@ -187,7 +187,7 @@ namespace PSXRacing
         {
             why = null;
             if (d == null || map == null) { why = "no file or no map"; return false; }
-            if (d.graphHash != map.graphHash)
+            if (d.graphHash != map.graphHash && d.graphHash != map.listHash)
             {
                 why = $"routed on graph {d.graphHash:x8}, this city is {map.graphHash:x8}";
                 return false;

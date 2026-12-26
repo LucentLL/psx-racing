@@ -450,5 +450,320 @@ namespace PSXRacing
             // only in a bend: on the straight the traction pedal and the tyres decide, as before
             return Mathf.Lerp(1f, Mathf.Clamp(cap, 0.15f, 1f), Mathf.InverseLerp(0.35f, 0.65f, use));
         }
+
+        // ---- KEEP RIGHT FOR ONCOMING CARS (airace2, 2026-12-25) ----
+        /// <summary>
+        /// Little Switzerland at MEDIUM: a rival on the centre line and an oncoming car stood nose to nose in a hairpin, each waiting
+        /// for the other, and the field behind them for up to 43 s. The line to the RIGHT of an oncoming car is the smallest step
+        /// that clears it; where that lay left of "keep to your own lane" (leftLimit) the line was refused, and with no line left
+        /// the racer stopped where it was. Most often so where the oncoming driver had pulled over to his own side. Now the line
+        /// is that limit: further right, further from him. It is still asked everything else (tarmac, verge, other cars).
+        /// And where they do stand nose to nose (the back-up that was there asks for 7 m of clear road, so never with a queue behind):
+        /// after <see cref="NoseStandS"/> the racer, never the traffic car, backs up 3 to 4.6 m, nearly straight, and goes by on
+        /// its right. Not with the player's car behind it: then it waits.
+        /// </summary>
+        public static bool KeepRightOn = AIRoadGrip.Switch("PSX_AI_KEEPRIGHT", false);
+        /// <summary>For the harness: oncoming cars whose right-hand line lay left of the lane's limit (counted with the row off too: each
+        /// was a refusal), those of them this car then had a line for, and back-ups nose to nose.</summary>
+        public static int LimitMet, KeptRight, NoseBackUps;
+        /// <summary>Both under this (m/s, 3 mph) for this long (s), this near (m, centre to centre).</summary>
+        const float NoseStandMps = 1.34f, NoseStandS = 2f, NoseNearM = 11f;
+        /// <summary>It backs up this far (m, 15 ft), stops this short of a car behind, and starts with a metre and a half less than
+        /// the whole way clear (10 ft); the player's car this near behind (m): it waits.</summary>
+        const float NoseBackM = 4.6f, NoseBehindStopM = 1f, NoseBackSpareM = 1.6f, NosePlayerBehindM = 12f;
+        float noseStand; bool backNose, keptThis; Rigidbody keptRightOf;
+
+        /// <summary>The line right of an oncoming car: the step that clears it, or the lane's own limit where that is further right;
+        /// and clear of the cars queued behind it (in the hairpin two stood there, nearer the middle than the first: Clear()
+        /// asks about them too, and the limit alone would have been refused for the second). On the tarmac.</summary>
+        float KeepRightLine(float right, float leftLimit, int block, float passEnd, float air, float tarmacEdge)
+        {
+            if (!KeepRightOn || OldRules) return right;
+            float line = right;
+            if (line - lineOffset < leftLimit) line = leftLimit + lineOffset + 0.01f;
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (i == block || !o.oncoming || o.z < -3f || o.z > passEnd + 25f || o.lat > line) continue;
+                line = Mathf.Max(line, Mathf.Min(o.lat + o.half + MyHalfW + air + 0.01f, tarmacEdge));
+            }
+            return line;
+        }
+
+        void CountKeepRight(Rigidbody rb, bool ok)
+        {
+            if (rb != keptRightOf) { keptRightOf = rb; keptThis = false; LimitMet++; }
+            if (ok && !keptThis) { keptThis = true; KeptRight++; }
+        }
+
+        /// <summary>Nose to nose with an oncoming car that stands, long enough.</summary>
+        bool NoseToNose(float dt, float speed)
+        {
+            bool nose = KeepRightOn && !OldRules && standBlockOncoming && standBlockZ < NoseNearM && speed < NoseStandMps;
+            noseStand = nose ? noseStand + dt : Mathf.Max(0f, noseStand - 2f * dt);   // (the block flickers off for a tick now and then)
+            return nose && noseStand > NoseStandS;
+        }
+
+        /// <summary>Backing off an oncoming car: the nose to 12 degrees right of the road and no further, so that the tail stays in the lane
+        /// (on the full lock of the other back-ups it swung 6 m across).</summary>
+        float NoseBackSteer()
+        {
+            Vector3 t = Vector3.ProjectOnPlane(path.GetTangent(nearestIdx), Vector3.up), f = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            return -Mathf.Clamp((12f - Vector3.SignedAngle(t, f, Vector3.up)) / 20f, -1f, 1f) * BackUpSteer;
+        }
+
+        bool PlayerBehind()
+        {
+            var rm = RaceManager.Instance; var p = rm != null ? rm.playerCar : null;
+            if (p == null || p == car) return false;
+            Vector3 lo = transform.InverseTransformPoint(p.transform.position);
+            return lo.z < -0.5f && lo.z > -(NosePlayerBehindM + 2f * CarHalfLenM) && Mathf.Abs(lo.x) < 3f;
+        }
+
+        // ---- DROPPING IN WITHOUT STOPPING (airace2, 2026-12-25; "drivers slow") ----
+        /// <summary>
+        /// Out near or over the centre line with somebody oncoming within 130 m, a rival gives its place up and drops in behind the car
+        /// on its right. Three rules did that, all with the brake alone and no word on how slow is slow enough: they braked down to
+        /// the 14 km/h under which they are off, let go, and braked again for the next car coming by. Little Switzerland at MEDIUM:
+        /// 129 s of it in one race, 27 times from over 40 to under 25 km/h, once from 100 to 14 with the road ahead empty; and
+        /// whoever came behind stood too. To get in behind a car it takes to be a little slower than THAT car: 4 m/s, or 10 when the
+        /// oncoming one is there within <see cref="DropInSoonS"/>. With nobody on its right it only steers back in, and half past
+        /// that car and no slower it goes on, in front of it. In the last <see cref="DropInLastS"/> all the brake there is, as before.
+        /// </summary>
+        public static bool DropInOn = AIRoadGrip.Switch("PSX_AI_DROPIN", false);
+        /// <summary>For the harness: seconds these rules held back the brake, and of those, on past a car that was braking.</summary>
+        public static float DropInSpared, DropInFront;
+        const float DropInSlowerMps = 4f, DropInSoonMps = 10f, DropInSoonS = 3.5f, DropInLastS = 1.5f, DropInPerMps = 0.2f, DropInFrontM = 2.4f;
+
+        void DropIn(float ask, ref float lift, ref float brake)
+        {
+            float l = 1f, b = ask;
+            wantsInAt = Time.time;
+            var ts = TrafficSystem.Instance;
+            if (DropInOn && !OldRules && ts != null && !MeetsOncomingIn(ts, DropInLastS))
+            {
+                float v = Mathf.Max(car.forwardSpeed, 0f);
+                if (!BesideOnRight(v, out float z, out float lat, out float theirs, out bool braking) || (z < -DropInFrontM && v > theirs - 1f)) l = b = 0f;
+                // not in behind a car that is itself braking: it falls back by itself, so on and in front of it where its lane is free
+                else if (braking && v > theirs - 1f && LaneFreeAhead(lat, v)) { l = b = 0f; DropInFront += Time.fixedDeltaTime; }
+                else
+                {
+                    // ...and where it brakes for something ahead: well below it, on all of the rule's brake
+                    float over = v - Mathf.Max(theirs - (braking || MeetsOncomingIn(ts, DropInSoonS) ? DropInSoonMps : DropInSlowerMps), 0f);
+                    if (over <= 0f) l = b = 0f; else if (!braking) b = Mathf.Min(b, over * DropInPerMps);
+                }
+                if (b < ask) DropInSpared += Time.fixedDeltaTime;
+            }
+            lift = Mathf.Max(lift, l);
+            brake = Mathf.Max(brake, b);
+        }
+
+        /// <summary>The car level with this one on its right, the nearest to level: a racer, or traffic going our way (last tick's list
+        /// where the rule stands above it).</summary>
+        bool BesideOnRight(float v, out float z, out float lat, out float theirs, out bool braking)
+        {
+            z = lat = theirs = 0f; braking = false; float best = float.PositiveInfinity; Rigidbody who = null;
+            float at = Vector3.Dot(transform.position - path.GetPoint(nearestIdx), RightAt(nearestIdx));
+            var rm = RaceManager.Instance;
+            if (rm != null)
+                foreach (var o in rm.allCars)
+                {
+                    if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
+                    Vector3 lo = transform.InverseTransformPoint(o.transform.position);
+                    if (lo.x < 0.5f || lo.x > 4f || lo.z < -5f || lo.z > 6f || Mathf.Abs(lo.y) > 3f || Mathf.Abs(lo.z) >= best) continue;
+                    best = Mathf.Abs(lo.z); z = lo.z; lat = at + lo.x; theirs = o.forwardSpeed; braking = o.brakeInput > 0.15f && theirs > 2f; who = null;
+                }
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (o.oncoming || o.lat - at < 0.5f || o.lat - at > 4f || o.z < -5f || o.z > 6f || Mathf.Abs(o.z) >= best) continue;
+                best = Mathf.Abs(o.z); z = o.z; lat = o.lat; theirs = Mathf.Max(v - o.closing, 0f); braking = false; who = o.rb;
+            }
+            // (a traffic car has no pedal to look at: its speed over the last quarter of a second)
+            if (who != null)
+            {
+                if (who != dropSeen || Time.time - dropSeenAt > 0.5f) { dropSeen = who; dropSeenAt = Time.time; dropSeenV = theirs; dropBrakes = false; }
+                else if (Time.time - dropSeenAt > 0.25f) { dropBrakes = dropSeenV - theirs > 2f * (Time.time - dropSeenAt); dropSeenAt = Time.time; dropSeenV = theirs; }
+                braking = dropBrakes;
+            }
+            return best < 99f;
+        }
+        Rigidbody dropSeen; float dropSeenAt, dropSeenV; bool dropBrakes;
+
+        /// <summary>Room to go in ahead of the car on the right: nothing slower in its lane that this car would have to brake for, and a gap to go into.</summary>
+        bool LaneFreeAhead(float lat, float v)
+        {
+            float Need(float u) => 2f * CarHalfLenM + 8f + Mathf.Max(0f, v * v - u * u) / 12f;
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (o.oncoming || o.z < 2f || Mathf.Abs(o.lat - lat) > o.half + MyHalfW + 0.2f) continue;
+                if (o.z < Need(Mathf.Max(v - o.closing, 0f))) return false;
+            }
+            var rm = RaceManager.Instance;
+            if (rm != null)
+                foreach (var o in rm.allCars)
+                {
+                    if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
+                    Vector3 lo = transform.InverseTransformPoint(o.transform.position);
+                    if (lo.z < 2f || lo.z > 80f || Mathf.Abs(lo.y) > 6f) continue;
+                    int oi = path.NearestIndex(o.transform.position, nearestIdx);
+                    if (Mathf.Abs(Vector3.Dot(o.transform.position - path.GetPoint(oi), RightAt(oi)) - lat) > 2f * MyHalfW + 0.2f) continue;
+                    if (lo.z < Need(Mathf.Max(o.forwardSpeed, 0f))) return false;
+                }
+            return true;
+        }
+
+        /// <summary>An oncoming car, moving or standing, met within this many seconds.</summary>
+        bool MeetsOncomingIn(TrafficSystem ts, float seconds)
+        {
+            var bodies = ts.Obstacles;
+            if (path == null || ts.ObstacleS.Count != bodies.Count) return true;   // not known: as before
+            float mine = Mathf.Max(car.forwardSpeed, 0f), total = path.TotalLength;
+            float myS = nearestIdx * path.spacing + Vector3.Dot(transform.position - path.GetPoint(nearestIdx), path.GetTangent(nearestIdx));
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                var rb = bodies[i];
+                if (rb == null || i >= ts.ObstacleDir.Count || ts.ObstacleDir[i] >= 0) continue;
+                float ahead = AheadOnRoad(ts, i, myS);
+                if (!path.HasEnds) { if (ahead > total * 0.5f) ahead -= total; else if (ahead < -total * 0.5f) ahead += total; }
+                if (ahead > -3f && ahead < (mine + new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude) * seconds + 4.6f) return true;
+            }
+            return false;
+        }
+
+        // ---- MAKING ROOM (airace2, 2026-12-25) ----
+        /// <summary>
+        /// The other half of dropping in: the car on the RIGHT of one that has to get back in. It took no notice (the mark was set and
+        /// nobody read it): out on the left counts as having room, for the road's whole width was asked, the oncoming lane with it.
+        /// Now it moves to its right edge, and where it is level or up to a length and a half behind, with nobody close behind it, it
+        /// eases off the gas for <see cref="RoomEaseS"/> at the most. It never brakes for it. Ahead, it keeps its foot down: that
+        /// opens the gap sooner. Only between rivals: the player's car asks for nothing and is asked for nothing.
+        /// </summary>
+        public static bool MakeRoomOn = AIRoadGrip.Switch("PSX_AI_MAKEROOM", false);
+        /// <summary>For the harness: cars let in, and seconds of gas given up for it.</summary>
+        public static int RoomsMade; public static float RoomEased;
+        const float RoomEaseS = 1.5f, RoomLift = 0.7f, RoomBackS = 4f, RoomBehindM = 4f, RoomOncomingS = 5f;
+        float wantsInAt = -99f, roomT, roomLastAt = -99f; Rigidbody roomFor;
+        /// <summary>This car is giving up a pass and wants back into its lane.</summary>
+        public bool WantsIn => Time.time - wantsInAt < 0.2f && !Retired;
+
+        bool MakeRoom(RaceManager rm, float roadHalf, ref float wanted, ref float slew, ref float lift)
+        {
+            if (Time.time - roomLastAt > RoomBackS) { roomT = 0f; roomFor = null; }
+            if (car.forwardSpeed < DropBehindMinMps || WantsIn) return false;
+            AIDriver who = null; float z = 0f; bool rightTaken = false;
+            foreach (var o in rm.allCars)
+            {
+                if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
+                Vector3 lo = transform.InverseTransformPoint(o.transform.position);
+                if (Mathf.Abs(lo.y) > 3f || Mathf.Abs(lo.z) > 8f) continue;
+                if (lo.x > 0.5f && lo.x < 4f && Mathf.Abs(lo.z) < 6f) rightTaken = true;
+                if (o == rm.playerCar || lo.x > -0.5f || lo.x < -4f || lo.z < -4.6f || lo.z > 6.9f) continue;
+                var oa = o.GetComponent<AIDriver>();
+                if (oa != null && oa.enabled && oa.WantsIn && (who == null || Mathf.Abs(lo.z) < Mathf.Abs(z))) { who = oa; z = lo.z; }
+            }
+            if (who == null) return false;
+            roomLastAt = Time.time;
+            for (int i = 0; i < obs.Count && !rightTaken; i++) rightTaken = obs[i].lat > DebugRoadLat + 0.5f && Mathf.Abs(obs[i].z) < 6f;
+            if (!rightTaken)
+            {
+                float edge = Mathf.Max(roadHalf - TarmacKeepM, 0.3f) - lineOffset;
+                if (wanted < edge) { wanted = edge; slew = Mathf.Max(slew, AvoidSlew); }
+            }
+            if (who.car.Body != roomFor) { roomFor = who.car.Body; RoomsMade++; }
+            if (z > -1f && roomT < RoomEaseS && BehindClear(RoomBehindM))
+            {
+                roomT += Time.fixedDeltaTime; RoomEased += Time.fixedDeltaTime;
+                lift = Mathf.Max(lift, RoomLift);
+            }
+            return true;
+        }
+
+        // ---- LOOK BEFORE CHANGING LANES (airace2, 2026-12-25) ----
+        /// <summary>
+        /// University City at MEDIUM: the Skyline, at 120 km/h beside a slower car's lane and clear of it, moved 1.3 m over to the right in
+        /// the last second and hit that car at 12 m/s; two rivals ran into it. Each rule that moves a car across asks about the car it
+        /// is made for, and none about the one standing where it goes. So this is asked last, of the line all of them came to: a
+        /// slower car in it that this car is clear of now, and could no longer brake for once there, keeps it out: it goes as far
+        /// over as it stays clear (not asked with an oncoming car within the guard: back into its lane comes first, and the brakes
+        /// of dropping in are for that). The dodge round a rival dead ahead asks both sides and takes the free one.
+        /// </summary>
+        public static bool LaneLookOn = AIRoadGrip.Switch("PSX_AI_LANELOOK", false);
+        /// <summary>For the harness: lines held back (times, for the player's car, seconds, of those for a car beside, the longest), and
+        /// dodges sent to the other side.</summary>
+        public static float LanesHeld, LanesHeldBeside, LaneHoldMax; public static int LaneHolds, LaneHoldsHim, DodgesTurned;
+        /// <summary>For the trace: the line all the rules came to (m right of the middle), the car the pass rule deals with, and its line round it.</summary>
+        public float DebugAimLine { get; private set; }
+        public float DebugAimPick { get; private set; } = float.NaN;
+        public Rigidbody DebugAimRb { get; private set; }
+
+        float LatNow => Vector3.Dot(transform.position - path.GetPoint(nearestIdx), RightAt(nearestIdx));
+
+        /// <summary>Every car counts, the player's and the traffic's too: beside (from a car's length ahead to half a length clear behind,
+        /// unless that one is falling back) this car comes no nearer to it than <see cref="LaneClearM"/> between the doors, and with an
+        /// oncoming car about as well: "leave room" marks only a car it had to push, and the pull back into the lane went into the door
+        /// of one that stood out far enough by itself. Not in the last <see cref="DropInLastS"/>: then a door is the smaller harm.</summary>
+        void LaneLook(ref float wanted, bool oncoming)
+        {
+            float me = LatNow, v = Mathf.Max(car.forwardSpeed, 0f), line = lineOffset + wanted, to = line;
+            var rm = RaceManager.Instance; var ts = TrafficSystem.Instance;
+            bool right = line > me, him = false, beside = false;
+            if (Mathf.Abs(line - me) < 0.1f || (oncoming && ts != null && MeetsOncomingIn(ts, DropInLastS))) { holdNow = 0f; return; }
+            void Ask(float z, float lat, float half, float theirs, bool his)
+            {
+                float need = half + MyHalfW + LaneClearM, off = lat - me;
+                if (off > 0f != right) return;
+                bool level = z > -3f * CarHalfLenM && z < 2f * CarHalfLenM;
+                if (level)
+                {
+                    if (Mathf.Abs(z) > CarHalfLenM * 1.6f && Mathf.Abs(off) < need * 0.6f) return;   // in line behind or ahead: following
+                    if (z < -2f * CarHalfLenM && theirs < v - 2f) return;                            // falling back
+                }
+                else
+                {
+                    if (oncoming || z < 0f || v - theirs < 1f || Mathf.Abs(off) < need) return;      // in its path already: the pass and the brakes deal with it
+                    if (z - 2f * CarHalfLenM > (v * v - theirs * theirs) / (2f * SideLookBrakeMps2) + v * 0.5f) return;   // time to brake once there
+                }
+                float was = to;
+                to = right ? Mathf.Max(me, Mathf.Min(to, lat - need)) : Mathf.Min(me, Mathf.Max(to, lat + need));
+                if (to != was) { him |= his; beside |= level; }
+            }
+            for (int i = 0; i < obs.Count; i++)
+                if (obs[i].traffic && !obs[i].oncoming) Ask(obs[i].z, obs[i].lat, obs[i].half, Mathf.Max(v - obs[i].closing, 0f), false);
+            if (rm != null)
+                foreach (var o in rm.allCars)
+                {
+                    if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
+                    Vector3 l = transform.InverseTransformPoint(o.transform.position);
+                    if (l.z < -3f * CarHalfLenM || l.z > 90f || OtherFloor(l) || (l.z > 2f * CarHalfLenM && v - o.forwardSpeed < 1f)) continue;
+                    int oi = path.NearestIndex(o.transform.position, nearestIdx);
+                    Ask(l.z, Vector3.Dot(o.transform.position - path.GetPoint(oi), RightAt(oi)), HalfAcrossOf(o), Mathf.Max(o.forwardSpeed, 0f), o == rm.playerCar);
+                }
+            if (Mathf.Abs(to - line) < 0.05f) { if (Time.time - holdSeen > 0.5f) holdNow = 0f; return; }
+            wanted = to - lineOffset;
+            float dt = Time.fixedDeltaTime;
+            if (holdNow <= 0f) { LaneHolds++; if (him) LaneHoldsHim++; }
+            holdNow += dt; holdSeen = Time.time; LanesHeld += dt; if (beside) LanesHeldBeside += dt;
+            if (holdNow > LaneHoldMax) LaneHoldMax = holdNow;
+        }
+        float holdNow, holdSeen;
+        /// <summary>Between the doors at the least (m).</summary>
+        const float LaneClearM = 0.2f;
+
+        /// <summary>The dodge's line to this side: no slower car in it, nobody level (the last tick's list: the rule stands above it).</summary>
+        bool DodgeSideFree(float dir, float closeness, CarController round)
+        {
+            float me = LatNow, to = lineOffset + dir * AvoidMaxM * closeness, v = Mathf.Max(car.forwardSpeed, 0f);
+            for (int i = 0; i < obs.Count; i++)
+            {
+                var o = obs[i];
+                if (o.rb == round.Body || o.z < -5f || Mathf.Abs(o.lat - to) >= o.half + MyHalfW + 0.2f || Mathf.Abs(o.lat - me) < o.half + MyHalfW + 0.2f) continue;
+                if (o.z < 5f || o.oncoming) return false;
+                float theirs = Mathf.Max(v - o.closing, 0f);
+                if (o.closing > 1f && o.z - 2f * CarHalfLenM < (v * v - theirs * theirs) / (2f * SideLookBrakeMps2) + v * 0.5f) return false;
+            }
+            return true;
+        }
     }
 }

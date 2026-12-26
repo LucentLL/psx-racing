@@ -484,7 +484,7 @@ namespace PSXRacing.City
             SpSplitMarks = YcNodes = 0; if (!SurveyPatchOn || !SpOwnSideOn || !SpSplitMarkOn || t.mitre == null) return; var ls = new List<LineModel.LineAt>(12);
             for (int n = 0; n < map.nodes.Length; n++)
             {
-                var at = map.nodeEdges[n]; if (at == null || at.Count != 3 || !t.mitre[n] || CpPatched(map, n)) continue; CityMap.Edge T = null, O = null, I = null;
+                var at = map.nodeEdges[n]; if (at == null || at.Count != 3 || !t.mitre[n] || CpPatched(map, n) || IslandLineAt(map, n)) continue; CityMap.Edge T = null, O = null, I = null;
                 foreach (int ei in at) { var x = map.edges[ei]; if (x.a == x.b || x.link || x.roundabout) break; if (!x.oneway) T = x; else if (x.a == n) O = x; else I = x; }
                 if (T == null || O == null || I == null) continue; var L = t.BranchAt(O, n) >= 0 ? O : t.BranchAt(I, n) >= 0 ? I : null; if (L == null) continue; var H = L == O ? I : O; bool eA = L == O, tA = T.a == n; if (YcHalfOpen(map, n, T, L, H)) { SpSplitMarks++; continue; }
                 int k = LineOfKind(LineModel.LayoutOf(L), LineModel.KEdgeP); if (k < 0 || !SpYellowEdge(L, k)) continue;

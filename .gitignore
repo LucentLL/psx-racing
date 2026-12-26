@@ -130,6 +130,8 @@ Assets/PSXRacing/Resources/CityLawnSet.asset
 Assets/PSXRacing/Resources/CityLawnSet.asset.meta
 /Assets/PSXRacing/Resources/charlotte_laneplan.bytes
 /Assets/PSXRacing/Resources/charlotte_laneplan.bytes.meta
+/Assets/PSXRacing/Resources/charlotte_laneplan_read.bytes
+/Assets/PSXRacing/Resources/charlotte_laneplan_read.bytes.meta
 /Assets/PSXRacing/Resources/charlotte_patchplan.bytes
 /Assets/PSXRacing/Resources/charlotte_patchplan.bytes.meta
 /Assets/PSXRacing/Resources/charlotte_mend.bytes
@@ -193,3 +195,11 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 # uptown-1224: the Uptown walls' texture arrays (heavy; staged by tools/uptown-kit.ps1)
 /Assets/PSXRacing/Resources/UptownR2/
 /Assets/PSXRacing/Resources/UptownR2.meta
+
+# phone144-1225: the placeholder handset (tools/phone-kit.ps1), license unknown: never in the repo, never in a public build
+/Assets/PSXRacing/Resources/Devices/PhoneKit/
+/Assets/PSXRacing/Resources/Devices/PhoneKit.meta
+
+# desk144-1225: the owner's Windoors picture (tools/windoors-kit.ps1, from his art folder): staged, never in the repo
+/Assets/PSXRacing/Resources/Devices/WindoorsKit/
+/Assets/PSXRacing/Resources/Devices/WindoorsKit.meta

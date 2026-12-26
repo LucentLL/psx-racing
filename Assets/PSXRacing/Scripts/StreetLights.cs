@@ -216,6 +216,7 @@ namespace PSXRacing
             public float ground;     // the ground under the head (the lamp cone's foot), once known
             public bool groundKnown;
             public float aim01;      // (CARS-1219) a point lamp's heading / 360, or -1: lights every way
+            public Vector4 wide;     // (taillamps-1225) a car's two lenses, for the paint's mirror image (SetWide)
             public bool used;
             public int gen;
         }
@@ -271,6 +272,7 @@ namespace PSXRacing
             e.field = false; e.mercury = false; e.allDay = false;
             e.groundKnown = false;
             e.aim01 = -1f;
+            e.wide = Vector4.zero;
             Registered++;
             // (city-build-hitches: a lamp is not on the field until MarkField says so)
             if (!FieldCull) fieldVersion++;
@@ -304,6 +306,19 @@ namespace PSXRacing
             entries[slot].aim01 = dirWorld.sqrMagnitude < 1e-6f ? -1f
                 : Mathf.Repeat(Mathf.Atan2(dirWorld.x, dirWorld.z) * Mathf.Rad2Deg / 360f, 1f);
         }
+
+        /// <summary>taillamps-1225: where the two lenses of a car's tail lamp entry are, for its MIRROR IMAGE in a car's
+        /// paint and nothing else (PSXLamps.cginc _PSXLampWide says how): the entry is one light between them, and the paint
+        /// mirrored one red spot in the middle of the car ahead. Zero = as before.</summary>
+        public static void SetWide(int handle, Vector4 wide)
+        {
+            if (Valid(handle, out int slot)) entries[slot].wide = wide;
+        }
+
+        /// <summary>LAB "twotaillamps", default OFF until the owner has seen it (PSX_TAILLAMPS_TWO=1 = on).</summary>
+        public static bool TwoTailLamps = System.Environment.GetEnvironmentVariable("PSX_TAILLAMPS_TWO") == "1";
+        static readonly Vector4[] gWide = new Vector4[MaxLamps];
+        static readonly int WideId = Shader.PropertyToID("_PSXLampWide");
 
         /// <summary>LAB "taillampaim", default OFF until it is seen to cure slide 2 in the game (PSX_TAILLAMP_AIM=1 = on).</summary>
         public static bool AimedTailLamps = System.Environment.GetEnvironmentVariable("PSX_TAILLAMP_AIM") == "1";
@@ -831,12 +846,13 @@ namespace PSXRacing
             gPos[n] = new Vector4(e.pos.x, e.pos.y, e.pos.z, e.radius);
             gColor[n] = new Vector4(e.linear.x * k, e.linear.y * k, e.linear.z * k,
                 e.kind == Kind.Point && AimedTailLamps && e.aim01 >= 0f ? 2f + Mathf.Min(e.aim01, 0.999f) : (float)e.kind);
+            gWide[n] = TwoTailLamps && e.kind == Kind.Point ? e.wide : Vector4.zero;
             n++;
         }
 
         static void Finish(int n)
         {
-            for (int i = n; i < MaxLamps; i++) gPos[i] = gColor[i] = Vector4.zero;
+            for (int i = n; i < MaxLamps; i++) gPos[i] = gColor[i] = gWide[i] = Vector4.zero;
             Send(n);
         }
 
@@ -855,6 +871,7 @@ namespace PSXRacing
             Shader.SetGlobalFloat(PointsId, pts);
             Shader.SetGlobalVectorArray(PosId, gPos);
             Shader.SetGlobalVectorArray(ColorId, gColor);
+            Shader.SetGlobalVectorArray(WideId, gWide);
             // (night-r1, lampglints) the dry night's street lamps for the facades' glints (Emit), every push
             for (int i = glintN; i < GlintMax; i++) gGlintPos[i] = gGlintColor[i] = Vector4.zero;
             GlintPushed = glintN;

@@ -1695,17 +1695,24 @@ namespace PSXRacing.City
                     LayWalk(WalkBucket, walkProfA, walkProfB, w0, w1, Mathf.Lerp(sA, sB, t0) / WalkTexM, Mathf.Lerp(sA, sB, t1) / WalkTexM);
                     backA = WalkBack(pA, oA, w0, cutC[j - 1], rl0); backB = WalkBack(pB, oB, w1, cutC[j], rl1);
                 }
-                if (Curbs2On && w0 >= wMin && w1 >= wMin)
+                bool panOnly = LineModel.PanCurbOn && Curbs2On && !(w0 >= wMin && w1 >= wMin) && w0 >= CurbOnlyMinM && w1 >= CurbOnlyMinM && !(e.oneway && side > 0);   // (LANES 12-25) a curb without a sidewalk has its gutter too, as at every corner it meets
+                if (panOnly || (Curbs2On && w0 >= wMin && w1 >= wMin))
                 {
                     // (not where a ramp end narrows the walk: it turns across the junction mouth)
                     // (curbs2) the gutter pan on the road under the vertical curb, and the tallies
                     // (Uptown inside the loop: granite curb straight off the asphalt, no concrete pan - S Tryon at road level)
                     // (and not in the last metres before a junction, where the arm's drawn edge runs on
                     //  past the corner's curb return into the mouth: Lexington Ave's crosswalk)
-                    if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t0), side) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t1), side))
+                    bool panA = Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t0), side), panB = Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t1), side); float u0 = t0, u1 = t1;
+                    if (LineModel.PanCurbOn && PanChainNow && panA != panB)
+                    {   // (LANES 12-25) the last piece before a junction is cut where the junction's own gutter takes over; dropped whole, it left up to 2.5 m of curb without one, and the gutter ran out on both sides of it
+                        float tin = panA ? t0 : t1, tout = panA ? t1 : t0; for (int z = 0; z < 8; z++) { float tq = 0.5f * (tin + tout); if (Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, tq), side)) tin = tq; else tout = tq; }
+                        if (panA) u1 = tin; else u0 = tin; panA = panB = Mathf.Abs(u1 - u0) * Mathf.Abs(sB - sA) > 0.05f;
+                    }
+                    if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && panA && panB)
                     {
-                        if (PanChainNow) { bool nearA = map.nodeEdges[e.a].Count >= 3, nearB = map.nodeEdges[e.b].Count >= 3; bool Mouth(float s) => (nearA && s - sections[0].s < PanJunctionClearM + 0.6f) || (nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f); panCa = j == 1 && (PanOn(e, i, true) || Mouth(sA)); panCb = j == cutT.Count - 1 && (PanOn(e, i, false) || Mouth(sB)); }
-                        Cs2Gutter(i, pA, pB, oA, oB, Mathf.Lerp(sA, sB, t0) / 8f, Mathf.Lerp(sA, sB, t1) / 8f, rl0, rl1);
+                        if (PanChainNow) { bool nearA = map.nodeEdges[e.a].Count >= 3, nearB = map.nodeEdges[e.b].Count >= 3; bool Mouth(float s) => (nearA && s - sections[0].s < PanJunctionClearM + 0.6f) || (nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f); panCa = j == 1 && (PanOn(e, i, true) || Mouth(Mathf.Lerp(sA, sB, u0)) || (i == 1 && PanOverJoint(map, e, e.a, side))); panCb = j == cutT.Count - 1 && (PanOn(e, i, false) || Mouth(Mathf.Lerp(sA, sB, u1)) || (i == sections.Count - 1 && PanOverJoint(map, e, e.b, side))); }
+                        float f0 = u0 == t0 ? 0f : (u0 - t0) / (t1 - t0), f1 = u1 == t1 ? 1f : (u1 - t0) / (t1 - t0); Cs2Gutter(i, Vector3.Lerp(pA, pB, f0), Vector3.Lerp(pA, pB, f1), f0 == 0f ? oA : Vector2.Lerp(oA, oB, f0).normalized, f1 == 1f ? oB : Vector2.Lerp(oA, oB, f1).normalized, Mathf.Lerp(sA, sB, u0) / 8f, Mathf.Lerp(sA, sB, u1) / 8f, rl0, rl1); if (panOnly) PanCurbM += Vector2.Distance(new Vector2(pA.x, pA.z), new Vector2(pB.x, pB.z));
                     }
                     float lm = Vector2.Distance(new Vector2(pA.x, pA.z), new Vector2(pB.x, pB.z));
                     if (rl0 + rl1 > 1f && k0 + k1 <= 1f) Curbs2Stats.rolledM += lm; else Curbs2Stats.verticalM += lm;

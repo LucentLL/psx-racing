@@ -63,6 +63,7 @@ namespace PSXRacing.EditorTools
                 return;
             }
             HomeMenu.On = true;
+            PhoneLine.On = false;   // (this check walks the PHONE page; a call over the page has PhoneOverPlayCheck)
             ShopTalk.On = false;   // (the phone's old page is what this check walks; the conversations have PhonePlayCheck)
             PcWindows.On = false;   // (this check walks the computer of one page at a time; the desk with windows has DeskPlayCheck)
             // Round PCMODEL-1215: this check plays the computer filling the window (its pointer speaks the
@@ -417,7 +418,7 @@ namespace PSXRacing.EditorTools
             Check(n >= 0, "the pad reaches the CITY MAP icon", n + " presses, on " + Sel());
             yield return Press(GamepadButton.South);
             yield return Frames(5);
-            Check(!LifeHomeScreen.PcOnline && TextOnScreen(t => t == "Connect To LOL"), "A on CITY MAP: the dial-up, once a session: Connect To LOL");
+            Check(!LifeHomeScreen.PcOnline && TextOnScreen(t => t == "Connect To " + KolNet.Name), "A on CITY MAP: the dial-up, once a session: Connect To " + KolNet.Name);
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Press(GamepadButton.South);
             yield return Frames(5);

@@ -73,7 +73,7 @@ namespace PSXRacing.EditorTools
         }
     }
 
-    public class DeskPlayRunner : MonoBehaviour
+    public partial class DeskPlayRunner : MonoBehaviour
     {
         const BindingFlags Inst = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
         static LifeState S => LifeSimManager.State;
@@ -245,6 +245,171 @@ namespace PSXRacing.EditorTools
             Call("PcNoteRead"); yield return Frames(6);
         }
 
+        /// <summary>desk144-1225: KOL, its address list, the way back, the dial-up nobody can skip, the boot screen once a day.</summary>
+        IEnumerator Online()
+        {
+            DeskShots.Say("-- KOL");
+            Call("PcShutDown"); yield return Frames(4);
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
+            foreach (string gone in new[] { "Btn_icon_map", "Btn_icon_events", "Btn_icon_ranks", "Btn_icon_herald" }) Ok(Find(gone) == null, "no icon for a site: " + gone);
+            navFrom = Sel();
+            yield return PadPress("Btn_icon_web");
+            Ok(Up() == "web", "the web program opens its start page", Up());
+            yield return PadPress("Btn_address");
+            Ok(Find("PcAddrPanel") != null && Sel().StartsWith("Btn_addr_"), "A on the address: the list, the cursor in it", Sel());
+            yield return Press(GamepadButton.East);
+            Ok(Find("PcAddrPanel") == null && Up() == "web", "B puts the list away, the page stays", Up());
+            yield return PadPress("Btn_address");
+            yield return PadPress("Btn_addr_junkyard");
+            Ok(Up() == "site:junkyard", "an address opens in the same window", Up());
+            yield return PadPress("Btn_address");
+            yield return PadPress("Btn_addr_ranks");
+            Ok(Up() == "ranks", "and another", Up());
+            yield return PadPress("Btn_< BACK");
+            Ok(Up() == "site:junkyard", "the arrow: the page before", Up());
+            yield return Press(GamepadButton.East);
+            Ok(Up() == "web", "B: the one before that", Up());
+            Ok(S.pcVisited.Count >= 3 && S.pcVisited[0] == "web" && S.pcVisited[1] == "junkyard" && S.pcVisited[2] == "ranks", "the list keeps the last used first", string.Join(" ", S.pcVisited.ToArray()));
+            yield return Click(Find("Btn_address"));
+            yield return Click(Find("Btn_addr_dealer"));
+            Ok(Up() == "site:dealer", "the same with a pointer", Up());
+            yield return Click(Find("Btn_address"));
+            yield return Click(Find("PcAddrAway"), 0.02f, 0.02f);
+            Ok(Find("PcAddrPanel") == null && Up() == "site:dealer", "a press beside the list puts it away", Up());
+
+            DeskShots.Say("-- the dial-up: nothing skips it");
+            Call("PcShutDown"); yield return Frames(4);
+            LifeHomeScreen.PcOnline = false;
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
+            Call("PcGoWeb"); yield return Frames(3);
+            float t0 = Time.realtimeSinceStartup;
+            Ok(TextUp(t => t == "Connect To " + KolNet.Name) && !TextUp(t => t.StartsWith("SKIP")), "it dials, no SKIP on it");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Press(GamepadButton.South);
+            yield return Press(GamepadButton.Start);
+            Ok(!LifeHomeScreen.PcOnline && TextUp(t => t == "Connect To " + KolNet.Name), "A and START while it dials: it goes on dialing");
+            while (!LifeHomeScreen.PcOnline && Time.realtimeSinceStartup - t0 < 8f) yield return null;
+            float took = Time.realtimeSinceStartup - t0;
+            yield return Frames(4);
+            Ok(LifeHomeScreen.PcOnline && took > 3.4f && took < 4.6f && Up() == "web", "on line by itself", took.ToString("0.0") + " s, " + Up());
+
+            DeskShots.Say("-- the boot screen");
+            Call("PcShutDown"); yield return Frames(4);
+            DeskSet.Boots = true;
+            S.pcBootDay = 0;
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(3);
+            t0 = Time.realtimeSinceStartup;
+            Ok(Find("PcBoot") != null && Find("PcTaskbar") == null && FindObjectsByType<Button>().Count(b => b.transform.IsChildOf(Get<RectTransform>("body"))) == 0, "the first time today it boots, with nothing to press");
+            yield return Press(GamepadButton.North);
+            Ok(Find("PcStartMenu") == null && Find("PcBoot") != null, "Y opens no menu while it boots");
+            while (Find("PcBoot") != null && Time.realtimeSinceStartup - t0 < 8f) yield return null;
+            took = Time.realtimeSinceStartup - t0;
+            yield return Frames(3);
+            Ok(took > 3f && took < 6.5f && Find("Btn_icon_mine") != null && S.pcBootDay == S.day, "then the desk", took.ToString("0.0") + " s");   // (3.9 by the clock; a full PC draws few frames)
+            Go("main"); yield return Frames(3);
+            Go("computer"); yield return Frames(3);
+            Ok(Find("PcBoot") == null && Find("Btn_icon_mine") != null, "the same day again: the desk at once");
+            S.pcBootDay = S.day - 1;
+            Call("Rebuild"); yield return Frames(3);
+            Ok(Find("PcBoot") != null, "the next day it boots again");
+            yield return Press(GamepadButton.East);
+            Ok(Get<string>("tab") == "main", "B while it boots: the house", Get<string>("tab"));
+            DeskSet.Boots = false;
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
+        }
+
+        /// <summary>desk144-1225: B leans back; each thing on the desk is reached with the pad, pressed with A, a click and a tap; the mail is read; the phone goes to the hand and back.</summary>
+        IEnumerator Desk(Devices.DeviceStage stage)
+        {
+            DeskShots.Say("-- the desk: he leans back and picks what stands on it");
+            string W(string id) => "Btn_desk_" + id;
+            IEnumerator Still() { yield return null; for (int i = 0; i < 400 && stage.Moving; i++) yield return null; yield return Frames(4); }
+            yield return Press(GamepadButton.East);
+            yield return Still();
+            Ok(Get<string>("tab") == "computer" && stage.Leaned && Sel() == W("pc"), "B on the bare desktop: he leans back, the cursor on the computer", Sel());
+            Picture(stage, "play_desk");
+            yield return Press(GamepadButton.North);
+            Ok(Find("PcStartMenu") == null, "leaned back, Y opens nothing on the screen");
+            foreach (string id in new[] { "printer", "mail", "phone", "cds", "pc" })
+            {
+                int n = -1;
+                yield return PadTo(W(id), v => n = v);
+                Ok(n >= 0, "the pad reaches " + id, n >= 0 ? n + " presses" : "it stands on " + Sel());
+            }
+            yield return Press(GamepadButton.South);
+            yield return Still();
+            Ok(!stage.Leaned && Find("Btn_icon_mine") != null && Sel().StartsWith("Btn_icon_"), "A on the computer: he bends to the screen, the cursor on an icon", Sel());
+            yield return Press(GamepadButton.East);
+            yield return Still();
+
+            int unread = HomeMail.Unread(S);
+            navFrom = Sel();
+            yield return PadPress(W("mail"));
+            Ok(Get<string>("tab") == "mail" && HomeMail.Unread(S) == unread - 1, "A on the mail: the newest letter is open and read", unread + " -> " + HomeMail.Unread(S));
+            var first = Get<MailItem>("mailOpen");
+            int seen = HomeMail.Unread(S);
+            yield return PadPress("Btn_mail_1");
+            Ok(Get<MailItem>("mailOpen") != first && HomeMail.All(S)[1].read, "the next letter", HomeMail.Unread(S) + " not read");
+            EveryButton("the mail");
+            yield return Press(GamepadButton.East);
+            yield return Still();
+            Ok(Get<string>("tab") == "computer" && stage.Leaned, "B: back at the desk, leaned back as he was", Get<string>("tab"));
+            yield return Click(Find(W("mail")));
+            Ok(Get<string>("tab") == "mail", "a click on the mail");
+            if (Find("Btn_mail_all") != null) { yield return Click(Find("Btn_mail_all")); Ok(HomeMail.Unread(S) == 0, "MARK ALL AS READ", HomeMail.Unread(S)); }
+            yield return Click(Find("Btn_mail_back"));
+            yield return Still();
+            Ok(stage.Leaned, "a click on DESK: the desk");
+
+            yield return Click(Find(W("printer")));
+            yield return Still();
+            Ok(!stage.Leaned && Up() == "mine", "a click on the printer: the printed pages on the screen", Up());
+            yield return Press(GamepadButton.East);
+            yield return Press(GamepadButton.East);
+            yield return Still();
+            Ok(stage.Leaned, "B closes them, B again leans back");
+            yield return Tap(At(Find(W("cds"))));
+            yield return Still();
+            Ok(!stage.Leaned && Up() == "cds" || stage.Leaned && Find("PcNote") != null || GameObject.Find("Toast") != null, "a tap on the discs: their window, or a word that there are none", Up());
+            while (Up() != "") { int was = Up().Length; yield return Press(GamepadButton.East); if (Up().Length == was) break; }
+            if (!stage.Leaned) { yield return Press(GamepadButton.East); yield return Still(); }
+
+            bool overWas = PhoneLine.On;
+            PhoneLine.On = true;
+            yield return Click(Find(W("phone")));
+            yield return new WaitForSecondsRealtime(0.8f);
+            Ok(PhoneLine.InHand, "a click on the phone: it is in his hand", PhoneLine.Now != null ? PhoneLine.Now.step.ToString() : "nothing");
+            Ok(stage.Room != null && !stage.Room.PhoneHome, "its base stands empty");
+            string page = Get<string>("tab");
+            PhoneLine.HangUp();
+            // (one phone: it goes down out of the hand first, in 6 capped steps; counted in frames, a full PC draws one or two a second)
+            int hungAt = Time.frameCount;
+            float hung = Time.realtimeSinceStartup;
+            while (!stage.Room.PhoneHome && Time.frameCount - hungAt < 40 && Time.realtimeSinceStartup - hung < 120f) yield return null;
+            string took = (Time.frameCount - hungAt) + " frames, " + (Time.realtimeSinceStartup - hung).ToString("0.0") + " s";
+            yield return Frames(2);
+            Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", took + ", " + Get<string>("tab") + ", busy " + PhoneLine.Busy + ", home " + stage.Room.PhoneHome + ", leaned " + stage.Leaned);
+            string no = PhoneLine.RingHere("tow");
+            int rang = Time.frameCount;
+            while (!stage.Room.PhoneRings && Time.frameCount - rang < 20) yield return null;   // (not a fixed number of frames: four rings end by the clock)
+            Ok(no == null && PhoneLine.Ringing && stage.Room.PhoneRings, "somebody rings: the phone on the desk is lit", (no ?? PhoneLine.Now?.step.ToString()) + ", " + (Time.frameCount - rang) + " frames");
+            PhoneLine.HangUp();
+            yield return Frames(8);
+            Ok(!stage.Room.PhoneRings, "and dark again");
+            PhoneLine.On = overWas;
+
+            // from the page on the screen, beside the monitor
+            yield return PadPress(W("pc"));
+            yield return Still();
+            var key = Find(W("phone")) ?? Find("Btn_device_phone");
+            Ok(key != null, "the phone can be pressed from the page too", (stage.Room.PhoneWhole ? "it stands beside the monitor" : "its small key") + ", window " + Screen.width + "x" + Screen.height);
+            var hit = key != null ? Hit(At(key), out _) : null;
+            Ok(hit != null && (hit == key || hit.transform.IsChildOf(key.transform)), "a click there lands on it", hit != null ? hit.name : "nothing");
+            yield return Press(GamepadButton.East);
+            yield return Still();
+            Ok(stage.Leaned, "B: the desk; the next B is the house");
+        }
+
         static Vector2 At(GameObject go, float fx = 0.5f, float fy = 0.5f)
         {
             Canvas.ForceUpdateCanvases();
@@ -320,6 +485,105 @@ namespace PSXRacing.EditorTools
             return px;
         }
 
+        /// <summary>The corner of a control that lies farthest out on the glass, a little inside it: there the curve is strongest. Said how far out (1 = the picture's corner).</summary>
+        Vector2 OnRim(string win, string name)
+        {
+            var go = win != null ? FindIn("PcWin_" + win, name) : Find(name);
+            var stage = Get<Devices.DeviceStage>("deviceStage");
+            if (go == null || stage == null) { Ok(false, name + " is there"); return default; }
+            Canvas.ForceUpdateCanvases(); Physics.SyncTransforms();
+            var c = new Vector3[4];
+            ((RectTransform)go.transform).GetWorldCorners(c);
+            var f = stage.Device.FeedPixels;
+            Vector2 best = default; float far = -1f;
+            foreach (float fx in new[] { 0.06f, 0.94f }) foreach (float fy in new[] { 0.12f, 0.88f })
+            {
+                Vector3 fp = stage.Device.FeedCamera.WorldToScreenPoint(new Vector3(Mathf.Lerp(c[0].x, c[2].x, fx), Mathf.Lerp(c[0].y, c[2].y, fy), c[0].z));
+                var uv = new Vector2(fp.x / f.x, fp.y / f.y);
+                float d = Mathf.Max(Mathf.Abs(uv.x - 0.5f), Mathf.Abs(uv.y - 0.5f)) * 2f + 0.001f * (Mathf.Abs(uv.x - 0.5f) + Mathf.Abs(uv.y - 0.5f));
+                if (d > far) { far = d; best = uv; }
+            }
+            Ok(stage.UvToScreen(best, out var px), "the outer corner of " + name + " is on the glass", "at " + (best * 100f).ToString("0") + " percent of the picture");
+            return px;
+        }
+
+        IEnumerator Point(bool finger, Vector2 px)
+        {
+            if (finger) { yield return Tap(px); yield break; }
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = px }); yield return Frames(2);
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = px }.WithButton(MouseButton.Left, true)); yield return Frames(2);
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = px }); yield return Frames(5);
+        }
+
+        /// <summary>RACE FOOTAGE and the CDs on the modelled monitor, once by finger and once by mouse, every button at its outermost corner, the window as large as the
+        /// screen: does the press land on what is drawn there, through the curved glass? Nothing is burned or sent.</summary>
+        IEnumerator OnTheGlass(Devices.DeviceStage stage)
+        {
+            string clean = JsonUtility.ToJson(S);
+            bool footWas = RaceFootage.On;
+            RaceFootage.On = true;
+            FootageShots.ForPlay(S);
+            Set("shelfCache", null); Call("DeskFresh");
+            Call("Rebuild"); yield return Frames(5);
+            int discs = S.discs.Count, money = S.money;
+            foreach (bool finger in new[] { true, false })
+            {
+                string by = finger ? "a tap" : "a click";
+                DeskShots.Say("-- the footage pages through the curved glass: " + by + " at each button's outermost corner");
+                yield return Point(finger, OnRim(null, "Btn_icon_footage"));
+                Ok(Up() == "footage", by + " on Race Footage opens the folder", Up());
+                float w0 = Frame("footage").width;
+                yield return Point(finger, OnRim("footage", "Btn_max"));
+                Ok(Frame("footage").width >= Get<Rect>("pcDeskR").width - 2f, by + " makes it as large as the screen", Frame("footage").width);
+                yield return Point(finger, OnRim("footage", "Btn_foot_mess"));
+                Ok(Get<string>("tapeSel") == "mess", by + " on the third file", Get<string>("tapeSel"));
+                yield return Point(finger, OnRim("footage", "Btn_foot_good"));
+                Ok(Get<string>("tapeSel") == "good", by + " on the first file", Get<string>("tapeSel"));
+                Picture(stage, finger ? "play_foot_finger" : "play_foot_mouse");
+                yield return Point(finger, OnRim("footage", "Btn_foot_older"));
+                Ok(Get<int>("footPage") == 1, by + " on OLDER: the second page", Get<int>("footPage"));
+                yield return Point(finger, OnRim("footage", "Btn_foot_newer"));
+                Ok(Get<int>("footPage") == 0, by + " on NEWER: the first again", Get<int>("footPage"));
+                yield return Point(finger, OnRim("footage", "Btn_foot_way"));
+                Ok(Get<bool>("footChoose") && Find("Btn_foot_burn") != null, by + " on CD OR MAGAZINE: the choice");
+                Picture(stage, finger ? "play_choice_finger" : "play_choice_mouse");
+                yield return Point(finger, OnRim("footage", "Btn_foot_back"));
+                Ok(!Get<bool>("footChoose") && Find("Btn_foot_way") != null && Up() == "footage", by + " on BACK TO THE FOLDER", Up());
+                yield return Point(finger, OnRim("footage", "Btn_max"));
+                Ok(Mathf.Abs(Frame("footage").width - w0) < 2f, by + " makes it as large as before", Frame("footage").width);
+                yield return Point(finger, OnRim("footage", "Btn_X"));
+                Ok(Up() == "", by + " on its X", Up());
+
+                // the discs: from their stack on the desk
+                yield return Press(GamepadButton.East);
+                yield return null; for (int i = 0; i < 400 && stage.Moving; i++) yield return null;
+                yield return Frames(4);
+                yield return Point(finger, At(Find("Btn_desk_cds")));
+                yield return null; for (int i = 0; i < 400 && stage.Moving; i++) yield return null;
+                yield return Frames(4);
+                Ok(!stage.Leaned && Up() == "cds", by + " on the stack of discs: the CDs' window", Up());
+                yield return Point(finger, OnRim("cds", "Btn_max"));
+                yield return Point(finger, OnRim("cds", "Btn_foot_older"));
+                Ok(Get<int>("discPage") == 1, by + " turns its page", Get<int>("discPage"));
+                yield return Point(finger, OnRim("cds", "Btn_foot_newer"));
+                Ok(Get<int>("discPage") == 0, by + " turns it back", Get<int>("discPage"));
+                yield return Point(finger, OnRim("cds", "Btn_X"));
+                Ok(Up() == "", by + " on its X", Up());
+                // the corners of the screen itself
+                var start = OnRim(null, "PcStart");
+                yield return Point(finger, start);
+                Ok(Find("PcStartMenu") != null, by + " on START, the screen's lower left corner");
+                yield return Point(finger, start);
+                Ok(Find("PcStartMenu") == null, by + " closes it");
+            }
+            Ok(S.discs.Count == discs && S.money == money, "nothing was burned, sent or sold", S.discs.Count + " discs");
+            RaceFootage.On = footWas;
+            JsonUtility.FromJsonOverwrite(clean, S);
+            FootageShots.Done();
+            Set("shelfCache", null); Set("tapeSel", ""); Set("footPage", 0); Set("discPage", 0); Call("DeskFresh");
+            Call("Rebuild"); yield return Frames(5);
+        }
+
         IEnumerator Tap(Vector2 px)
         {
             InputSystem.QueueStateEvent(touch, new TouchState { touchId = 7, phase = UnityEngine.InputSystem.TouchPhase.Began, position = px });
@@ -361,13 +625,17 @@ namespace PSXRacing.EditorTools
                 Destroy(rt);
             }
             // (no render here without a target of its own: a batch editor has no window to draw to and dies in the driver)
+            // The camera stood for a 16:9 picture: back to this window's own place before the next press is aimed (2026-12-25: three presses
+            // right after a picture missed, every other one landed).
+            foreach (string m in new[] { "Frame", "Snap" }) typeof(Devices.DeviceStage).GetMethod(m, Inst).Invoke(stage, null);
+            Physics.SyncTransforms();
             Canvas.ForceUpdateCanvases();
             DeskShots.Check(screen, name);
         }
 
         void Update()
         {
-            if (hardStop > 0f && Time.realtimeSinceStartup > hardStop) { hardStop = 0f; Ok(false, "the check ends inside its four minutes"); End(); }
+            if (hardStop > 0f && Time.realtimeSinceStartup > hardStop) { hardStop = 0f; Ok(false, "the check ends inside its time"); End(); }
         }
 
         void End()
@@ -383,7 +651,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
-            hardStop = Time.realtimeSinceStartup + 240f;
+            hardStop = Time.realtimeSinceStartup + (DeskSet.On ? 840f : 240f);
             var body = Body();
             while (true)
             {
@@ -415,6 +683,22 @@ namespace PSXRacing.EditorTools
             mouse = InputSystem.AddDevice<Mouse>();
             touch = InputSystem.AddDevice<Touchscreen>();
             yield return Frames(5);
+            string only = DeskShots.Env("PSX_DESKSHOTS_PLAYONLY", "");   // "footage", "desk" or both with a comma: only these parts
+            if (RaceFootage.Up && only.Contains("footage")) yield return Footage();   // DeskPlayCheck.Footage.cs
+            if (DeskSet.On && only.Contains("desk"))
+            {
+                Call("PcShutDown");
+                yield return Frames(4);
+                Go("computer");
+                PcModel.On = true;
+                for (int i = 0; i < 240 && !Get<bool>("deviceUp"); i++) yield return null;
+                yield return new WaitForSecondsRealtime(2.5f);
+                Ok(Get<bool>("deviceUp") && Up() == "", "the computer is on the modelled PC, nothing open", Up());
+                yield return Desk(Get<Devices.DeviceStage>("deviceStage"));
+                yield return Press(GamepadButton.East);
+                Ok(Get<string>("tab") == "main", "B again: the house", Get<string>("tab"));
+            }
+            if (only != "") yield break;
             int index0 = S.trackIndex;
 
             DeskShots.Say("-- a pad: Track Files");
@@ -524,7 +808,13 @@ namespace PSXRacing.EditorTools
             DeskShots.Say("-- a pointer");
             yield return Click(Find("Btn_X"));
             Ok(Up() == "", "X on the list closes the program", Up());
-            yield return Click(Find("Btn_icon_map"));
+            if (DeskSet.On)
+            {
+                yield return Click(Find("Btn_icon_web"));
+                Ok(Up() == "web", "a click on KOL", Up());
+                yield return Click(Find("Btn_web_map"));
+            }
+            else yield return Click(Find("Btn_icon_map"));
             Ok(Up() == "map", "a click on City Map", Up());
             yield return Click(Find("PcStart"));
             yield return Click(Find("Btn_start_bin"));
@@ -549,6 +839,8 @@ namespace PSXRacing.EditorTools
             yield return Click(Find("Btn_task_map"));
             Ok(Up().EndsWith("map"), "back from the task bar", Up());
 
+            if (DeskSet.On) yield return Online();
+
             DeskShots.Say("-- every button of every page: the pad's links lead to it, a click or a tap at its middle lands on it");
             foreach (var place in Places.All)
             {
@@ -559,7 +851,7 @@ namespace PSXRacing.EditorTools
                 yield return Frames(6);
                 EveryButton(place.id);
             }
-            foreach (string own in new[] { "mine", "bin", "tracks", "map", "ranks", "events", "herald" })
+            foreach (string own in new[] { "mine", "bin", "tracks", "web", "map", "ranks", "events", "herald" })
             {
                 Call("PcShutDown"); Set("tab", "computer"); Call("Rebuild");
                 yield return Frames(3);
@@ -654,6 +946,8 @@ namespace PSXRacing.EditorTools
             Ok(Mathf.Abs(Mathf.DeltaAngle(yaw0, yaw1)) > 15f, "a finger turns the road's shape", yaw0.ToString("0") + " -> " + yaw1.ToString("0"));
             yield return Press(GamepadButton.East);
             Ok(Up() == "", "B closes the window there too", Up());
+            if (DeskSet.On) yield return OnTheGlass(stage);
+            if (DeskSet.On) yield return Desk(stage);
             yield return Press(GamepadButton.East);
             Ok(Get<string>("tab") == "main", "B again: the house", Get<string>("tab"));
         }

@@ -9,7 +9,7 @@
 //   _PSXDmgB     x roof and glass, y / z where on the nose / tail it was struck (-1 left .. 1 right), w seed
 //   _PSXDmgF R U xyz the car's forward / right / up in the body's frame, w 1 / the box's half extent
 //   _PSXDmgC     xyz the collider box's centre in the body's frame (m)
-//   _PSXLampOut  x head L, y head R, z tail L, w tail R (1 = broken)
+//   _PSXLampOut  x head L, y head R, z tail L, w tail R (1 = broken and dark, 0.5 = broken glass, the lamp still lights)
 #ifndef PSX_CAR_DAMAGE_INCLUDED
 #define PSX_CAR_DAMAGE_INCLUDED
 
@@ -181,7 +181,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     {
         float dead = c.z > 0.0 ? (c.x < 0.0 ? _PSXLampOut.x : _PSXLampOut.y)
                                : (c.x < 0.0 ? _PSXLampOut.z : _PSXLampOut.w);
-        alive = 1.0 - dead;
+        alive = saturate(2.0 - 2.0 * dead);      // 0 -> 1, 0.5 -> 1, 1 -> 0 (VisualOnly.cs)
         if (dead > 0.0 && _PSXGlsEdge * _PSXGlsOn < 0.5)      // (else its shards keep their own color, PSXCarGlass2)
         {
             float4 m = tex2D(_LightMask, uv);

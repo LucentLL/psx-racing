@@ -134,6 +134,11 @@ namespace PSXRacing.EditorTools
         /// short slot, cut off, still tells what it was made for). Every group runs once either way; PSX_SELFTEST_REST=0
         /// leaves the rest out, and the log says so.</summary>
         static HashSet<string> firstOnly, ran;
+        /// <summary>PSX_SELFTEST_FROM=TestHomeLot, PSX_SELFTEST_TO=TestDayLook: only the groups from the one to the other, both
+        /// with them, in the suite's own order (the whole suite in parts, each inside its own time). PSX_SELFTEST_TRACKS=0:12
+        /// lets the grid test open only these tracks of the catalog, both with them.</summary>
+        static string from, to;
+        static bool past;
         static int guardDepth;
         /// <summary>Set by a tool that runs groups on a save key of its own: every group starts on it, whatever the last one left.</summary>
         internal static string scratchEvery;
@@ -143,6 +148,10 @@ namespace PSXRacing.EditorTools
         {
             ran = new HashSet<string>();
             slow.Clear();
+            from = System.Environment.GetEnvironmentVariable("PSX_SELFTEST_FROM"); if (from == "") from = null;
+            to = System.Environment.GetEnvironmentVariable("PSX_SELFTEST_TO"); if (to == "") to = null;
+            string part = from == null && to == null ? null : "only the groups from " + (from ?? "the first") + " to " + (to ?? "the last") + ", the others were NOT run";
+            past = false;
             string first = System.Environment.GetEnvironmentVariable("PSX_SELFTEST_FIRST");
             if (!string.IsNullOrEmpty(first))
             {
@@ -154,7 +163,10 @@ namespace PSXRacing.EditorTools
             }
             if (System.Environment.GetEnvironmentVariable("PSX_SELFTEST_REST") != "0") RunGroups();
             else Line("    (PSX_SELFTEST_REST=0: the rest of the suite was NOT run)");
-            ran = null;
+            if (from != null) { failures++; Line("  FAIL PSX_SELFTEST_FROM names no group of the suite: " + from); from = null; }
+            if (to != null && !past) { failures++; Line("  FAIL PSX_SELFTEST_TO names no group behind the first one: " + to); }
+            if (part != null) Line("    (" + part + "; run: " + string.Join(", ", ran) + ")");
+            ran = null; to = null; past = false;
 
             Line("    (the slowest groups: " + string.Join(", ", slow) + ")");
             Line(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (" + failures + ")");
@@ -227,11 +239,14 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestPackSounds), TestPackSounds);   // doors, tyres, menus: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
+            RunFootageRules();   // 12-25 one way, once: LifeSimSelfTest.Footage.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
             Guard(nameof(TestShops), () => { HomeMenu.On = true; try { TestShops(); } finally { HomeMenu.On = false; } });   // the shops (v32): LifeSimSelfTest.Shops.cs
             Guard(nameof(TestRelations), () => { HomeMenu.On = true; try { TestRelations(); } finally { HomeMenu.On = false; } });   // round RELATIONS: LifeSimSelfTest.Relations.cs
             Guard(nameof(TestMenuOpen), () => { HomeMenu.On = true; try { TestMenuOpen(); } finally { HomeMenu.On = false; } });   // round MENU-OPEN: LifeSimSelfTest.MenuOpen.cs
             Guard(nameof(TestPhoneTalk), () => { HomeMenu.On = true; try { TestPhoneTalk(); } finally { HomeMenu.On = false; } });   // the phone as conversations (v36): LifeSimSelfTest.PhoneTalk.cs
+            Guard(nameof(TestOnePhone), TestOnePhone);   // in its base or in the hand: LifeSimSelfTest.PhoneEvents.cs
+            Guard(nameof(TestCarsTold), TestCarsTold);   // two cars of one name, told apart on the phone
             Guard(nameof(TestPhoneMore), () => { HomeMenu.On = true; try { TestPhoneMore(); } finally { HomeMenu.On = false; } });   // the other people on the phone (PC143): LifeSimSelfTest.PhoneMore.cs
             Guard(nameof(TestPcModel), TestPcModel);   // round PCMODEL-1215, the computer on the modelled PC: LifeSimSelfTest.PcModel.cs
             Guard(nameof(TestCamcorder), TestCamcorder);   // the camcorder: LifeSimSelfTest.Camcorder.cs
@@ -288,7 +303,7 @@ namespace PSXRacing.EditorTools
             // them should inherit what that leaves behind.
             HomeMenu.On = homeMenuWas;
             RunLeaksR0bTests();
-            if (firstOnly == null) RunBenchTests();   // it ends on the career save: last, once (PSX_BENCH_ONLY picks among its parts). HIDDEN-1222: the bench never tells whether a check passed: LifeSimSelfTest.Bench.cs
+            if (firstOnly == null && (from == null && to == null || System.Environment.GetEnvironmentVariable("PSX_SELFTEST_BENCH") == "1")) RunBenchTests();   // it ends on the career save: last, once (PSX_BENCH_ONLY picks among its parts). HIDDEN-1222: the bench never tells whether a check passed: LifeSimSelfTest.Bench.cs
         }
 
         /// <summary>Run one test; turn anything it throws into a named failure
@@ -296,6 +311,12 @@ namespace PSXRacing.EditorTools
         static void Guard(string name, System.Action test)
         {
             bool top = guardDepth == 0 && ran != null;   // a group inside a group goes with it
+            if (top && firstOnly == null && (from != null || to != null))
+            {
+                if (past || from != null && name != from) return;
+                from = null;
+                past = name == to;
+            }
             if (top && (firstOnly != null && !firstOnly.Contains(name) || !ran.Add(name))) return;
             if (top && scratchEvery != null) LifeSim.LifeSimManager.UseScratchSave(scratchEvery);   // (some groups go back to the career's key at their end)
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -310,11 +331,16 @@ namespace PSXRacing.EditorTools
             }
             finally { guardDepth--; }
             if (top && clock.Elapsed.TotalSeconds >= 20) slow.Add(name + " " + clock.Elapsed.TotalSeconds.ToString("0") + " s");
-            // A run that is cut off (the machine is wanted) keeps what it had.
+            SoFar(name, clock.Elapsed.TotalSeconds);
+        }
+
+        /// <summary>A run that is cut off (the machine is wanted) keeps what it had.</summary>
+        static void SoFar(string name, double seconds)
+        {
             try
             {
                 System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_sofar.txt"),
-                    log + "  (so far: " + failures + " failures; the last part was " + name + ", " + clock.Elapsed.TotalSeconds.ToString("0") + " s)\n");
+                    log + "  (so far: " + failures + " failures; the last part was " + name + ", " + seconds.ToString("0") + " s)\n");
             }
             catch (System.IO.IOException) { }
         }
@@ -2205,10 +2231,21 @@ namespace PSXRacing.EditorTools
         {
             Line("grid staging (built scenes):");
             var scenes = EditorBuildSettings.scenes;
-            for (int t = 0; t < TrackCatalog.Count; t++)
+            int t0 = 0, t1 = TrackCatalog.Count - 1;
+            string some = System.Environment.GetEnvironmentVariable("PSX_SELFTEST_TRACKS");
+            if (!string.IsNullOrEmpty(some))
+            {
+                var ab = some.Split(':');
+                t0 = System.Math.Max(t0, int.Parse(ab[0]));
+                t1 = System.Math.Min(t1, int.Parse(ab[1]));
+                Line("    (only the tracks " + t0 + " to " + t1 + " of 0 to " + (TrackCatalog.Count - 1) + ": the others were NOT opened)");
+            }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int t = t0; t <= t1; t++)
             {
                 var def = TrackCatalog.At(t);
                 if (def.city) continue;
+                SoFar("grid staging, before " + def.id + " (track " + t + ")", clock.Elapsed.TotalSeconds);
                 int sceneIdx = TrackCatalog.SceneIndex(t);
                 if (sceneIdx < 0 || sceneIdx >= scenes.Length || !System.IO.File.Exists(scenes[sceneIdx].path))
                 {
@@ -3047,6 +3084,8 @@ namespace PSXRacing.EditorTools
             TestPizzaCounter();
             TestPaintShop();
             TestPaintMix();   // paint-1224: LifeSimSelfTest.PaintMix.cs
+            TestPaintPreview();
+            TestTailLampImage();
             TestYardWrecks();
             TestDisclosedProblems();
         }
@@ -5082,7 +5121,12 @@ namespace PSXRacing.EditorTools
             int want = (factory + 1) % def.SkinCount;
             s.money = 500000;
             car.paint = 40f;
+            car.dirt = 0.9f;
+            car.faults.Clear();
+            foreach (var id in new[] { "panel_rust", "paint_fade" }) car.faults.Add(new CarFault { id = id, label = id, hidden = false, diagnosed = true });
+            int had = s.money, price = Clubs.PaintPrice(s, car, Paint.Cost(car));
             string err = Paint.Respray(s, car, want);
+            int paid = had - s.money;
             Check(err == null, "a respray goes through when the money is there", err);
             // IT TAKES THE CAR. The colour is on the JOB, not on the car, until
             // the booth is done with it.
@@ -5099,6 +5143,8 @@ namespace PSXRacing.EditorTools
                   Paint.LabelOf(def, Paint.SkinFor(car, spec, def)));
             Check(car.paint >= 99.9f,
                   "a respray is a refinish — the panels come back at 100", car.paint);
+            Check(car.dirt == 0f && paid == price && price > 0, "it comes back washed, at the price on the button", $"dirt {car.dirt}, paid ${paid} of ${price}");
+            Check(car.faults.Exists(f => f.id == "panel_rust") && !car.faults.Exists(f => f.id == "paint_fade"), "rust stays under the new paint, a faded finish does not");
 
             // Through a save. A string field survives JsonUtility; an int with a
             // -1 sentinel would not, which is the trap this avoids.
@@ -14530,7 +14576,7 @@ namespace PSXRacing.EditorTools
             string[] globals =
             {
                 "_PSXWetness", "_PSXNight", "_PSXGradeNight", "_PSXMood",
-                "_PSXLampCount", "_PSXLampPos", "_PSXLampColor", "_PSXNightDark",
+                "_PSXLampCount", "_PSXLampPos", "_PSXLampColor", "_PSXLampWide", "_PSXNightDark",
             };
             string shadowed = "";
             foreach (var name in new[] { "PSX/Lit", "PSX/LitTransparent", "PSX/CarPaint", "PSX/Blit",
