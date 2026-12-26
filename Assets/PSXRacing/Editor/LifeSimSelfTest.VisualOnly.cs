@@ -490,7 +490,6 @@ namespace PSXRacing.EditorTools
                 string rows = string.Join("\n", owned.faults.Select(f => JsonUtility.ToJson(f)));
                 var was = DamageLook.Read(owned.faults, null);
                 LifeSimManager.Save();
-                // (the key below is the scratch career's: DmgUseState calls LifeSimManager.UseScratchSave("r1a") before it sets the state)
                 string saved = PlayerPrefs.GetString(LifeSimManager.SaveKey);
                 string vout = System.Environment.GetEnvironmentVariable("PSX_VO_OUT");
                 if (!string.IsNullOrEmpty(vout))
