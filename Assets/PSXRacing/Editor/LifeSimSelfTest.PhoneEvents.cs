@@ -117,7 +117,7 @@ namespace PSXRacing.EditorTools
                 Check(Events.ActiveEntry(s, first) != null && s.money == cash - first.fee, "in, for the fee", t.Said);
                 PtCareer(3000);
                 s = ptS; s.streetRep = s.racingRep = 95f;
-                var club = Clubs.All.First();
+                var club = Clubs.All.First(c => Clubs.OwnsQualifying(s, c));   // (REVIEW 12-25: the first of all is the American one, and this career owns Japanese cars only)
                 Clubs.Invite(s, club, "test");
                 string into = Clubs.Join(s, club);
                 s.streetRep = s.racingRep = 0f;
