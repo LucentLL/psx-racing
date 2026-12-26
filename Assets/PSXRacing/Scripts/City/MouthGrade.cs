@@ -102,6 +102,7 @@ namespace PSXRacing.City
         public float maxCut, maxFill;   // the largest move of the top surface, down and up
         public string note = "";
         /// <summary>(tools) Say per mouth what the grade ran to: the land, the surface drawn there, the heights down the middle.</summary>
+        public bool lap;   // (GROUND 145) the gutter's plate stays where it reaches under the lip
         public bool trace; public string traced = "";
 
         struct V { public double v, a, y, s, t; }
@@ -255,6 +256,8 @@ namespace PSXRacing.City
                                 // a drawn curb, a steep face: faded into the grade; where the grade is whole there is none
                                 Middle(P, out double cv, out double ca);
                                 double w = Clamp01(w0 + wv * cv + wa * ca);
+                                // (GROUND 145) the gutter's plate reaches a few inches under the lip and the curb's first feet: that much of it stays as it lies, or the asphalt shows between the two
+                                if (lap && P.kind == 2 && P.flat && w > 0 && cv - (E[j] + (E[j + 1] - E[j]) * Clamp01((ca - A[j]) / Math.Max(1e-6, A[j + 1] - A[j]))) < 0.1 && Math.Abs(P.y0 + P.gv * cv + P.ga * ca - (h0 + hv * cv + ha * ca)) < 0.03) { Emit(P, into); continue; }
                                 if (w > (P.kind == 2 ? 0.55 : 0.97)) { trimsDropped++; continue; }
                                 Move(P, h0, hv, ha, w0, wv, wa, P.kind == 2 ? 0.02 : 0.0, false); Emit(P, into); continue;
                             }

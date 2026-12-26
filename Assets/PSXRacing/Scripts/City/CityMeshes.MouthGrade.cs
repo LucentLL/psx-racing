@@ -170,7 +170,7 @@ namespace PSXRacing.City
                     int nIn = mgIn.Count; float rw = w + 4f;
                     foreach (var T in mgRoad) if (MouthNear(T, m.F, rw)) mgIn.Add(T);
                     int n0 = mgNext.Count;
-                    mouthGrader.trace = MouthLog != null; mouthGrader.traced = "";
+                    mouthGrader.lap = SeamLapOn; mouthGrader.trace = MouthLog != null; mouthGrader.traced = "";
                     bool done = mouthGrader.Grade(m, mgIn, mgNext);
                     if (MouthLog != null) MouthLog.AppendLine($"mouth at {r.F.x:0.0},{r.F.y:0.0} out {r.n.x:0.00},{r.n.y:0.00} half {r.hw:0.0} e{r.edge} s {r.s:0.0} {(r.lot ? "lot" : "drive")}: graded {done}, depth {mouthGrader.depth:0.0} of {md:0.0}, walk back {m.walkBack:0.0}, over a tile's edge {m.crossTile}, {mouthGrader.note}{mouthGrader.traced}");
                     if (!done) { MouthStats.notGraded++; continue; }

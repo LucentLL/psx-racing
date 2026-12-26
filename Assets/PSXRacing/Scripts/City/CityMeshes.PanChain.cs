@@ -142,15 +142,17 @@ namespace PSXRacing.City
             if (PanTell != null) for (int i = 0; i < n; i++) if (!ok2[i]) { float hi = roadGrid.Between(st[i].p.x, st[i].p.z, -1e4f, 1e4f), hin = roadGrid.Between(st[i].p.x + st[i].n.x * 0.4f, st[i].p.z + st[i].n.y * 0.4f, -1e4f, 1e4f); PanTell($"pan off at {st[i].p.x + tileOrigin.x:0.0},{st[i].p.z + tileOrigin.z:0.0}: kerb foot {st[i].p.y:0.000}, road there {hi:0.000}, 0.4 m in {hin:0.000}; {st[i].s:0.0} m of {len:0.0}"); }
             // (a flat plate between two seated stations may still be cut by a crease of the road between them)
             for (int i = 0; i + 1 < n; i++) if (ok2[i] && ok2[i + 1]) { var p = Vector3.Lerp(st[i].p, st[i + 1].p, 0.5f); if (!PanSeat(p, 0.5f * (st[i].n * Wide(st[i].s) + st[i + 1].n * Wide(st[i + 1].s)), out float a, out float b)) continue; float da = a - 0.5f * (ya[i] + ya[i + 1]), db = b - 0.5f * (yi[i] + yi[i + 1]); if (da > 0.001f) { da = Mathf.Min(da, 0.02f); ya[i] += da; ya[i + 1] += da; } if (db > 0.001f) { db = Mathf.Min(db, 0.02f); yi[i] += db; yi[i + 1] += db; } }
-            var pb = PanBand; float um = CurbGutterM / pb.height; Vector3 I(int i) { var w = st[i].n * Wide(st[i].s); return new Vector3(st[i].p.x + w.x, yi[i], st[i].p.z + w.y); } Vector3 A(int i) => new Vector3(st[i].p.x, ya[i], st[i].p.z); bool own = rsOwn; rsOwn = true; PanChains++;
+            var pb = PanBand; float um = CurbGutterM / pb.height; Vector3 I(int i) { var w = st[i].n * Wide(st[i].s); return new Vector3(st[i].p.x + w.x, yi[i], st[i].p.z + w.y); } Vector3 A(int i) => new Vector3(st[i].p.x, ya[i], st[i].p.z); Vector3 B(int i) => SeamLapOn ? new Vector3(st[i].p.x - st[i].n.x * PanUnderM, ya[i], st[i].p.z - st[i].n.y * PanUnderM) : A(i); bool own = rsOwn; rsOwn = true; PanChains++;
             for (int i = 0; i + 1 < n;)
             {
                 if (!ok2[i] || !ok2[i + 1]) { PanBreaks++; if (PanFault != null) PanFault("Pb", F(st[i].p) + new Vector2(tileOrigin.x, tileOrigin.z), st[i + 1].s - st[i].s); i++; continue; } int j = i + 1;
                 while (j + 1 < n && !st[j].hard && ok2[j + 1]) { bool flat = true; for (int q = i + 1; q <= j && flat; q++) { float t = (st[q].s - st[i].s) / (st[j + 1].s - st[i].s); flat = Mathf.Abs(Mathf.Lerp(ya[i], ya[j + 1], t) - ya[q]) < 0.0025f && Mathf.Abs(Mathf.Lerp(yi[i], yi[j + 1], t) - yi[q]) < 0.0025f && Mathf.Abs(Mathf.Lerp(Wide(st[i].s), Wide(st[j + 1].s), t) - Wide(st[q].s)) < 0.004f; } if (!flat) break; j++; }
-                float wi = pb.height * Wide(st[i].s) / CurbGutterM, wj = pb.height * Wide(st[j].s) / CurbGutterM, ui = st[i].s / um, uj = st[j].s / um; structBucket.Up(A(i), I(i), I(j), A(j), new Vector2(ui, pb.y), new Vector2(ui, pb.y + wi), new Vector2(uj, pb.y + wj), new Vector2(uj, pb.y)); panQuads.Add((A(i), I(i), I(j), A(j))); PanChainM += st[j].s - st[i].s; i = j;
+                float wi = pb.height * Wide(st[i].s) / CurbGutterM, wj = pb.height * Wide(st[j].s) / CurbGutterM, ui = st[i].s / um, uj = st[j].s / um; structBucket.Up(B(i), I(i), I(j), B(j), new Vector2(ui, pb.y), new Vector2(ui, pb.y + wi), new Vector2(uj, pb.y + wj), new Vector2(uj, pb.y)); panQuads.Add((A(i), I(i), I(j), A(j))); PanChainM += st[j].s - st[i].s; i = j;
             }
             rsOwn = own;
         }
+        /// <summary>(GROUND 145) So far the plate runs on under the curb and a driveway's lip: it ended an inch short of them, and the asphalt showed as a black line along every driveway.</summary>
+        const float PanUnderM = 0.08f;
         /// <summary>The plate's two edges over the drawn road at a kerb foot: over it everywhere across. False: no road there.</summary>
         static bool PanSeat(Vector3 p, Vector2 w, out float ya, out float yi)
         {

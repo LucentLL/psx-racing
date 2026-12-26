@@ -368,7 +368,7 @@ namespace PSXRacing.City
         static void StripCard(CityMap map, Vector3 origin, Vector2 pa, Vector2 pb, Vector2 facing, float hs)
         {
             var c = Cells[Strip];
-            float ya = CityMeshes.LatticeAt(map, pa.x, pa.y) - SinkM, yb = CityMeshes.LatticeAt(map, pb.x, pb.y) - SinkM;
+            float ya = CityMeshes.OnLawn(pa.x, pa.y, CityMeshes.LatticeAt(map, pa.x, pa.y)) - SinkM, yb = CityMeshes.OnLawn(pb.x, pb.y, CityMeshes.LatticeAt(map, pb.x, pb.y)) - SinkM;
             float h = c.h * hs;
             var a = new Vector3(pa.x, ya, pa.y) - origin; var b = new Vector3(pb.x, yb, pb.y) - origin;
             Quad(a, b, h, LitNormal(new Vector3(facing.x, 0f, facing.y), Strip), c);
@@ -387,7 +387,7 @@ namespace PSXRacing.City
         static void Crossed(CityMap map, Vector3 origin, Vector2 p, int cell, float scale, float yawDeg)
         {
             var c = Cells[cell];
-            float y = CityMeshes.LatticeAt(map, p.x, p.y) - SinkM;
+            float y = CityMeshes.OnLawn(p.x, p.y, CityMeshes.LatticeAt(map, p.x, p.y)) - SinkM;
             var foot = new Vector3(p.x, y, p.y) - origin;
             float w = c.w * scale, h = c.h * scale;
             for (int q = 0; q < 2; q++)

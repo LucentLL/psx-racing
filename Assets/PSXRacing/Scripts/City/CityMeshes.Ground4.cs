@@ -29,7 +29,7 @@ namespace PSXRacing.City
         static bool G4YardLine(int k) => G4YardLineOn || SoftEdgeOn && k < 2;
         static float SoftStripW(CityMap map, CityMap.Edge e, int side, float s, bool ja, bool jb)
         {
-            float w = Mathf.Max(StripMinM, PlannedWalkW(map, e, side, s) + StripPastWalkM), d = Mathf.Min(ja ? s : 999f, jb ? e.length - s : 999f);
+            float w = Mathf.Max(StripMinM, PlannedWalkW(map, e, side, s) + StripPast(map, e, side, s)), d = Mathf.Min(ja ? s : 999f, jb ? e.length - s : 999f);
             return Mathf.Lerp(w, Mathf.Max(w, StripCornerM), Mathf.Clamp01((24f - d) / 12f));
         }
         /// <summary>What a lot of this tile lays at a plan point: 0 nothing, 1 asphalt, 2 concrete (a driveway, a private walk).</summary>
@@ -131,7 +131,7 @@ namespace PSXRacing.City
         {
             if (!map.NearestRoadPoint(q, 30f, false, out int ei, out float s, out float d) || ei < 0) return false; var e = map.edges[ei]; if (e.ElevatedAt(s)) return false;
             LineModel.Extents(e, s, out float eM, out float eP); int side = Vector2.Dot(q - e.PointAt(s), LineModel.SectionLeft(e, s)) > 0f ? 1 : -1;
-            return d <= (side > 0 ? eP : eM) + Mathf.Max(StripMinM, PlannedWalkW(map, e, side, s) + StripPastWalkM);
+            return d <= (side > 0 ? eP : eM) + Mathf.Max(StripMinM, PlannedWalkW(map, e, side, s) + StripPast(map, e, side, s));
         }
 
         /// <summary>(tools) Why a plan point of the tile just built is no lot, or which lot it is.</summary>
@@ -275,7 +275,7 @@ namespace PSXRacing.City
                     if (L.survey == 1)
                     {
                         float corner = (ja && sm < StripCornerRunM) || (jb && e.length - sm < StripCornerRunM) ? StripCornerM : 0f;
-                        wP = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, 1, sm) + StripPastWalkM)); wM = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, -1, sm) + StripPastWalkM)); if (SoftEdgeOn) { wP = SoftStripW(map, e, 1, sm, ja, jb); wM = SoftStripW(map, e, -1, sm, ja, jb); }
+                        wP = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, 1, sm) + StripPast(map, e, 1, sm))); wM = Mathf.Max(corner, Mathf.Max(StripMinM, PlannedWalkW(map, e, -1, sm) + StripPast(map, e, -1, sm))); if (SoftEdgeOn) { wP = SoftStripW(map, e, 1, sm, ja, jb); wM = SoftStripW(map, e, -1, sm, ja, jb); }
                     }
                     Vector2 p0 = e.PointAt(s0), p1 = e.PointAt(s1), l0 = LineModel.SectionLeft(e, s0), l1 = LineModel.SectionLeft(e, s1);
                     LineModel.Extents(e, s0, out float m0, out float q0); LineModel.Extents(e, s1, out float m1, out float q1);
@@ -356,7 +356,7 @@ namespace PSXRacing.City
             foreach (var hl in B.holes) if (InRing(hl, q)) return false;
             if (B.survey != 1 || !map.NearestRoadPoint(q, 30f, false, out int ei, out float s, out float d) || ei < 0) return true;
             var e = map.edges[ei]; if (e.ElevatedAt(s)) return true; LineModel.Extents(e, s, out float eM, out float eP); int side = Vector2.Dot(q - e.PointAt(s), LineModel.SectionLeft(e, s)) > 0f ? 1 : -1;
-            return d > (side > 0 ? eP : eM) + Mathf.Max(StripMinM, PlannedWalkW(map, e, side, s) + StripPastWalkM);
+            return d > (side > 0 ? eP : eM) + Mathf.Max(StripMinM, PlannedWalkW(map, e, side, s) + StripPast(map, e, side, s));
         }
 
         /// <summary>The cells whose middle is in the ring := <paramref name="v"/> (the outermost row and column stay clear).</summary>

@@ -2491,7 +2491,7 @@ namespace PSXRacing.City
             RsTileBegin(tm, min, max); SpMouthMarks(map, trims);
 
             foreach (var b in buckets) b.Clear();
-            barrierBucket.Clear();
+            barrierBucket.Clear(); LawnTopsBegin(tx, tz);
             ConcreteTileBegin(map, trims, tm, tx, tz);   // the concrete gate (CityMeshes.Concrete.cs)
             unionJerseyTally = 0f;
             guardBucket.Clear();
@@ -2615,6 +2615,7 @@ namespace PSXRacing.City
             if (LotStepOn) LotSteps(map, tm, min);   // (GROUND 145) a step in a driveway's asphalt becomes a slope (CityMeshes.LotStep.cs)
             if (SealOn) { yield return 0; SealGround(); yield return 0; }   // (GROUND-143) no hairline between a cut sheet and an uncut one (CityMeshes.GroundSeal.cs)
             CurbOpenAsphalt(tm);   // (LANES 145) no concrete apron where the photo shows asphalt up to the walk (CityMeshes.CurbOpen.cs)
+            CrSay(map, trims, tx, tz); if (SeamLapOn) { yield return 0; SeamLap(tm.origin); yield return 0; }   // (GROUND 145) no crack under 2 in between two sheets (CityMeshes.GroundSeal.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
             yield return 0;
@@ -5476,8 +5477,10 @@ namespace PSXRacing.City
         /// <summary>Tools: lamps the noise walls moved (12-03): onto a shoulder wall's barrier, in front of a set-back wall.</summary>
         public static int NoiseWallLampsOnBarrier, NoiseWallLampsInFront;
         static int TryLamp(CityMap map, Trims trims, TileMeshes tm, CityMap.Edge e, float s, int side,
-                           float height, byte kind, float speed, float heldOut = 0f)
+                           float height, byte kind, float speed, float heldOut = 0f, float strip = 0f)
         {
+            // (12-26) in the planting strip where the sidewalk lies behind one, as they stand along the real streets; else behind the walk (CityMeshes.WalkStrip.cs)
+            if (WalkStripOn && strip <= 0f && heldOut <= 0f && WalkBand(map, e, side, s, out float wsIn, out _) && wsIn >= 1.1f && TryLamp(map, trims, tm, e, s, side, height, kind, speed, 0f, Mathf.Clamp(0.5f * wsIn, 0.75f, wsIn - 0.35f)) == 0) return 0;
             if (heldOut <= 0f && !LampSideClear(side, s - LampRunMarginM, s + LampRunMarginM)) return LampRejectSide;
             // (street dress) never where a street tree stands (its grate is 1.5 m long)
             if (StreetDressOn && StreetTreeGap(map, trims, e, s) < 2f) return LampRejectSide;
@@ -5500,10 +5503,10 @@ namespace PSXRacing.City
             float off = speed > LampUrbanSpeedKmh
                 ? shoulder + RoadsideRules.ClearZoneM + LampClearZonePadM
                 : shoulder + LampUrbanOffsetM;
-            off += heldOut;
+            off += heldOut; if (strip > 0f) off = strip;
             float arm = IsAcornKind(kind) ? 0f : Mathf.Clamp(off - LampArmBackM, LampArmMinM, LampArmMaxM);
             var footP = edgeW + outw * off;
-            var headP = footP - outw * arm;
+            var headP = footP - outw * arm; if (strip > 0f && WsCrossed(map, trims, footP, 0.9f)) return LampRejectBuilding;
 
             // NOISE WALLS (12-03; owner's photos 9 and 10): a lamp never stands behind a wall. Across a
             // SHOULDER wall it stands on the wall's safety barrier (the middle of the panel, in front of
@@ -5552,8 +5555,8 @@ namespace PSXRacing.City
             // verge's own face where that is the higher of the two.
             GatherNear(map, edgeW, edgeW, VergeMaxRunM + RoadsideRules.ToeTuckRunM);
             var sh = new StripShape { shoulder = shoulder, maxRun = VergeMaxRunM };
-            if (!SolveStrip(map, trims, edgeW, ed.y, outw, sh, lampProf, out bool graded, out _) || !graded) return LampRejectVerge;
-            float ground = LampGroundAt(map, lampProf, edgeW, off, footP);
+            bool graded = false; if (strip <= 0f && (!SolveStrip(map, trims, edgeW, ed.y, outw, sh, lampProf, out graded, out _) || !graded)) return LampRejectVerge;
+            float ground = strip > 0f ? ed.y + CurbH : LampGroundAt(map, lampProf, edgeW, off, footP);
             if (Mathf.Abs(ground - ed.y) > LampMaxBankM) return LampRejectVerge;
 
             var foot = new Vector3(footP.x, ground - LampSinkM, footP.y) - tm.origin;

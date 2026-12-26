@@ -74,7 +74,7 @@ namespace PSXRacing.City
     /// way; the sign audit measures every wire and pole part against every
     /// sign box in 3D.
     /// </summary>
-    public static class CityPoles
+    public static partial class CityPoles
     {
         /// <summary>Tools switch the poles off for an A/B (the lamps come back).</summary>
         public static bool Enabled = true;
@@ -519,6 +519,7 @@ namespace PSXRacing.City
             // out: a station refused at every usual offset tries again that far further
             // back, so the pole that stood by the old taper stands at the new road edge
             float heldOut = LineModel.BranchDropHeldShift(e);
+            if (CityMeshes.WalkStripOn && StripStand(chain, k, ei, s, side, clear, true, out var inStrip)) return inStrip;   // (12-26) in the planting strip, where they stand (CityPoles.Strip.cs)
             for (int pass = 0; pass < (heldOut > 0f ? 2 : 1); pass++)
             foreach (float back0 in BackM)
             {
@@ -564,6 +565,7 @@ namespace PSXRacing.City
                     };
                 }
             }
+            if (CityMeshes.WalkStripOn && StripStand(chain, k, ei, s, side, clear, false, out var behind)) return behind;   // ... or right behind the walk
             return none;
         }
 
