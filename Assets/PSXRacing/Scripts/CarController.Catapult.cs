@@ -89,8 +89,7 @@ namespace PSXRacing
             if (!act) return;
             Vector3 move = way * first + way.normalized * (TouchM / Mathf.Max(0.3f, cos));
             if (!Room(c, move, half, q, met)) { NoRoomCount++; return; }
-            Body.position += move;
-            MeetCount++;
+            Body.position += move; EaseMove(move, Mathf.Max(0f, Vector3.Dot(v, move.normalized))); MeetCount++;
         }
 
         /// <summary>Is the place free of everything the car did not stand in already: a wall beside it, a third car, the ground.

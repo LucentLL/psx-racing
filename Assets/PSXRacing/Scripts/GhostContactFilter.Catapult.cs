@@ -13,17 +13,15 @@ namespace PSXRacing
     /// and the speed that counts is the one it can get in this step (Shove):
     ///   - a slanted face (more than 50 degrees) pushes level, as a barrier's foot does (GhostContactFilter.Curbs.cs);
     ///   - an edge under the floor carries it: the fall is stopped whole, and the body rises ThrowMps at most until it lies on
-    ///     top. Its forward speed goes on over the other, scraping;
-    ///   - a first contact from below that is deeper than the car can have fallen in a step is a front it has driven into (the
-    ///     first half missed it: the car spun into it, or the other one was put there): it pushes level, against the way.
+    ///     top. Its forward speed goes on over the other, scraping.
     /// Slower and softer touches stay as the solver made them: a car that rolls over another rolls.
     /// </summary>
     public static partial class GhostContactFilter
     {
-        /// <summary>How many contacts the rule changed since the program began: an edge under the floor, a slanted face, a front
-        /// met too deep, an edge under the floor that the sweep took for a wall.</summary>
-        public static int FloorCount, SlantCount, FrontCount, SweptCount;
-        const float DriveMps = 5f, DeepM = 0.10f, PushOutMps = 10f, OutM = 0.05f, FloorM = 0.10f, BehindM = 0.5f; const int ThingSteps = 30, ThingMax = 8;
+        /// <summary>How many contacts the rule changed since the program began: an edge under the floor, a slanted face, an edge
+        /// under the floor that the sweep took for a wall.</summary>
+        public static int FloorCount, SlantCount, SweptCount;
+        const float DriveMps = 5f, PushOutMps = 10f, FloorM = 0.10f, BehindM = 0.5f; const int ThingSteps = 30, ThingMax = 8;
         static float stepS = 1f / 60f, nowAt;
 
         /// <summary>MAIN THREAD, once a step before <see cref="Thing"/>: forget what stood beside the car half a second ago.</summary>
@@ -78,14 +76,7 @@ namespace PSXRacing
                 bool aMoves = pair.bodyEntityId != EntityId.None, bMoves = pair.otherBodyEntityId != EntityId.None;
                 if (!(aMoves && bMoves) && !(ka >= 0 ? Stands(ref reg[ka], ib) : Stands(ref reg[kb], ia))) continue;   // a road, the ground, a curb
                 Vector3 va = aMoves ? pair.bodyVelocity : Vector3.zero, vb = bMoves ? pair.otherBodyVelocity : Vector3.zero;
-                int cc = pair.contactCount, frontOf = -1;   // whose front it is, asked once for the whole pair: by its deepest contact
-                for (int i = 0; i < cc; i++)
-                {
-                    Vector3 toA = ccd ? -pair.GetNormal(i) : pair.GetNormal(i); int k = toA.y > 0f ? ka : kb; if (k < 0 || Mathf.Abs(toA.y) < SteepY) continue;
-                    Vector3 v = va - vb; float deep = -pair.GetSeparation(i); int step = reg[k].step;
-                    if (deep <= DeepM + Mathf.Max(0f, -Vector3.Dot(v, toA)) * stepS || step - Volatile.Read(ref reg[k].onStep) <= SlideMemorySteps) continue;
-                    if (v.x * v.x + v.z * v.z > DriveMps * DriveMps || step - Volatile.Read(ref reg[k].frontStep) <= SlideMemorySteps) frontOf = k;
-                }
+                int cc = pair.contactCount;
                 for (int i = 0; i < cc; i++)
                 {
                     if (ccd && UnderFloor(ref pair, reg, ka, kb, i, va, vb)) { pair.IgnoreContact(i); Interlocked.Increment(ref SweptCount); continue; }
@@ -93,7 +84,7 @@ namespace PSXRacing
                     Vector3 toA = ccd ? -pair.GetNormal(i) : pair.GetNormal(i);   // (no face is too upright to count: 5 % up at the nose and 7 % at the tail are 4 m/s when he is squeezed at 100 mph)
                     if (Mathf.Abs(toA.y) < SteepY) Rub(ref pair, i, toA, va, vb, aMoves, bMoves, reg, ka, kb);
                     bool aUp = toA.y > 0f; if (!(aUp ? aMoves : bMoves)) continue;
-                    Vector3 push = aUp ? toA : -toA, v = aUp ? va - vb : vb - va, flat = new Vector3(v.x, 0f, v.z); int k = aUp ? ka : kb;
+                    Vector3 push = aUp ? toA : -toA, v = aUp ? va - vb : vb - va; int k = aUp ? ka : kb;
                     float fall = Mathf.Max(0f, -v.y), deep = Mathf.Max(0f, -pair.GetSeparation(i)), may = Mathf.Max(0f, ThrowMps - Mathf.Max(0f, (aUp ? va : vb).y));
                     Vector3 shoved = k >= 0 && reg[k].shoveAt == nowAt ? reg[k].shove - (aUp ? vb : va) : v; shoved.y = v.y;
                     float lift = Mathf.Max(0f, -Mathf.Min(Vector3.Dot(v, push), Vector3.Dot(shoved, push)) * push.y - fall) + Mathf.Min(PushOutMps, deep / stepS) * push.y;
@@ -105,15 +96,8 @@ namespace PSXRacing
                         to = level * Mathf.Sqrt(1f - up * up) + Vector3.up * up; gap /= Mathf.Max(0.5f, Vector3.Dot(push, to)); Interlocked.Increment(ref SlantCount);
                         if (k >= 0) High(ref pair, i, reg[k].comY);
                     }
-                    else if (k >= 0 && k == frontOf)
-                    {
-                        // (still in it after the crash: out the way it came in, also when it rolls back by now)
-                        to = reg[k].step - Volatile.Read(ref reg[k].frontStep) <= SlideMemorySteps ? reg[k].frontWay : -flat.normalized; if (to == Vector3.zero) continue;
-                        reg[k].frontWay = to; Volatile.Write(ref reg[k].frontStep, reg[k].step); gap = Mathf.Max(gap, -OutM); High(ref pair, i, reg[k].comY); Interlocked.Increment(ref FrontCount);
-                    }
                     else
                     {
-                        if (k >= 0) Volatile.Write(ref reg[k].onStep, reg[k].step);
                         if (lift <= may) continue;
                         to = Vector3.up; gap = Mathf.Max(gap, -may * stepS); Interlocked.Increment(ref FloorCount);
                     }

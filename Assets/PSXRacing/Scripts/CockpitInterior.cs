@@ -1614,7 +1614,7 @@ namespace PSXRacing
         public RenderTexture MirrorTexture => mirrorRT;
 
         /// <summary>World to the car's rest frame riding the body: the cut.</summary>
-        Matrix4x4 RideW2L => (car.transform.localToWorldMatrix * Matrix4x4.TRS(ridePos, rideRot, Vector3.one)).inverse;
+        Matrix4x4 RideW2L => (Matrix4x4.Translate(CrashEase.Of(car.transform)) * car.transform.localToWorldMatrix * Matrix4x4.TRS(ridePos, rideRot, Vector3.one)).inverse;
 
         /// <summary>The cabin onto the body as it stands now.</summary>
         void RideCabin()

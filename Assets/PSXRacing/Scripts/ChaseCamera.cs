@@ -426,11 +426,14 @@ namespace PSXRacing
         /// can tighten it and every other view can put it back.</summary>
         float baseNear = 0.25f;
 
+        /// <summary>Where the car is drawn (CrashEase: for a step after a crash that is not where its body is).</summary>
+        Vector3 TargetAt => target.position + CrashEase.Of(target);
+
         void Start()
         {
             cam = GetComponent<Camera>();
             if (cam != null) baseNear = cam.nearClipPlane;
-            if (target != null) smoothPos = target.position;
+            if (target != null) smoothPos = TargetAt;
             followRot = transform.rotation;
             Active = this;
             shakeSeed = Random.value * 100f;
@@ -731,7 +734,7 @@ namespace PSXRacing
         void CoverClamp()
         {
             if (!PSXRacing.City.CityDecks.AnyBuilt || target == null) return;
-            Vector3 pivot = target.position + Vector3.up * 1.1f;
+            Vector3 pivot = TargetAt + Vector3.up * 1.1f;
             if (!Physics.Raycast(pivot, Vector3.up, 8f, CoverMask, QueryTriggerInteraction.Ignore)) return;
             Vector3 to = transform.position - pivot;
             float dist = to.magnitude;
@@ -919,7 +922,7 @@ namespace PSXRacing
             if (Current == View.TopDown || !WheelInput.Active || !WheelInput.LookBack) return;
             var turn = Quaternion.AngleAxis(180f, target.up);
             if (Current == View.Chase || Current == View.Close)
-                transform.position = target.position + turn * (transform.position - target.position);
+                transform.position = TargetAt + turn * (transform.position - TargetAt);
             transform.rotation = turn * transform.rotation;
         }
 
@@ -966,7 +969,7 @@ namespace PSXRacing
         void UpdateGrade()
         {
             float dt = Time.deltaTime;
-            Vector3 p = target.position;
+            Vector3 p = TargetAt;
             if (!haveGradePrev || gradePrevTarget != target || dt <= 0f)
             {
                 gradePrevPos = p; gradePrevTarget = target; haveGradePrev = true;
@@ -1080,7 +1083,7 @@ namespace PSXRacing
             GradeFrame(rigFwd, gradeDeg, out fwdG, out upG);
             Vector3 sideG = Vector3.Cross(upG, fwdG);
 
-            Vector3 wanted = target.position - fwdG * dist + upG * h;
+            Vector3 wanted = TargetAt - fwdG * dist + upG * h;
 
             // ---- LEAD OUT THE STEADY TRAIL. A first-order lag chasing a
             // point that moves at v settles v / positionLag behind it, and the
@@ -1142,7 +1145,7 @@ namespace PSXRacing
             // the follow to its drift rate.
             float rotRate = Mathf.Lerp(rotationLag, RotationLagDriftOf(this), aimSlipT);
 
-            Vector3 lookAt = target.position + upG * shape.lookY + fwdG * LookAheadM;
+            Vector3 lookAt = TargetAt + upG * shape.lookY + fwdG * LookAheadM;
             Quaternion wantedRot = Quaternion.LookRotation(lookAt - smoothPos, Vector3.up);
             // The PITCH keeps its follow (a bump, a crest); the YAW is the
             // look line's own - the rig's filter above is its only lag.
@@ -1151,7 +1154,7 @@ namespace PSXRacing
             // ...and whatever the follow's lag left, the car is never more
             // than CarCentreHoldDeg off the middle (see TravelFromMps). Kept
             // in followRot, so the lag does not wind up against the hold.
-            followRot = HoldCentre(followRot, smoothPos, target.position, CarCentreHoldDeg);
+            followRot = HoldCentre(followRot, smoothPos, TargetAt, CarCentreHoldDeg);
             transform.rotation = followRot;
         }
 
@@ -1235,7 +1238,7 @@ namespace PSXRacing
         /// about the car's up, then the pitch about the turned head's right.</param>
         void Mount(Vector3 localOffset, float pitchDeg, float yawDeg = 0f)
         {
-            transform.position = target.TransformPoint(localOffset);
+            transform.position = target.TransformPoint(localOffset) + CrashEase.Of(target);
             transform.rotation = target.rotation * Quaternion.Euler(pitchDeg, yawDeg, 0f);
             smoothPos = transform.position;
             // So a switch back to a chase view slerps from where the lens IS,
@@ -2325,7 +2328,7 @@ namespace PSXRacing
             fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.forward;
 
             float h = (14f + Mathf.Clamp01(speed / 60f) * 10f) * fit;
-            Vector3 wanted = target.position + Vector3.up * h + fwd * (h * 0.16f);
+            Vector3 wanted = TargetAt + Vector3.up * h + fwd * (h * 0.16f);
             smoothPos = snapNow ? wanted : Vector3.Lerp(smoothPos, wanted, 1f - Mathf.Exp(-9f * Time.deltaTime));
             transform.position = smoothPos;
             CoverClamp();

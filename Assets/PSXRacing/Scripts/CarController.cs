@@ -4767,7 +4767,7 @@ namespace PSXRacing
         /// </summary>
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
-            TeleportCount++;
+            TeleportCount++; DropEase();
             ForgetGround(rotation);
 #if UNITY_EDITOR
             Teleported?.Invoke(this, transform.position, position);
