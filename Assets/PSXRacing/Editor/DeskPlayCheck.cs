@@ -305,7 +305,7 @@ namespace PSXRacing.EditorTools
             while (Find("PcBoot") != null && Time.realtimeSinceStartup - t0 < 8f) yield return null;
             took = Time.realtimeSinceStartup - t0;
             yield return Frames(3);
-            Ok(took > 3f && took < 4.5f && Find("Btn_icon_mine") != null && S.pcBootDay == S.day, "then the desk", took.ToString("0.0") + " s");
+            Ok(took > 3f && took < 6.5f && Find("Btn_icon_mine") != null && S.pcBootDay == S.day, "then the desk", took.ToString("0.0") + " s");   // (3.9 by the clock; a full PC draws few frames)
             Go("main"); yield return Frames(3);
             Go("computer"); yield return Frames(3);
             Ok(Find("PcBoot") == null && Find("Btn_icon_mine") != null, "the same day again: the desk at once");
