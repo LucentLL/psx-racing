@@ -356,17 +356,25 @@ namespace PSXRacing.Town
             hardOf = null;
             float y = GuessY(world, spot.car);
             if (spot.IsLot && Stall(world, spot, y, out at, out way, out how)) return true;
-            // the first where he can walk all the way round it; where a wall or a hedge is in the way everywhere, the first at all
-            bool any = false; float first = 0f, turnedBy = 0f; Vector3 stand = default; Quaternion turned = Quaternion.identity; how = null;
+            // it has to leave him room for his own car between it and the street, and a way all round it on foot. In that order: the first
+            // place that has both, else the one with the room, else the first at all
+            bool any = false; int rank = -1; float first = 0f, turnedBy = 0f; Vector3 stand = default; Quaternion turned = Quaternion.identity; how = null;
             foreach (var off in tries)
             {
                 if (any && off.magnitude > first + 2.5f) break;
                 foreach (float turn in turns)
                 {
                     if (any && turn != turnedBy || !Stands(world, spot, spot.car + off, spot.yaw + turn, y, true, out at, out way)) continue;
-                    bool round = WalkRound(at, way);
-                    if (round || !any) { any = true; first = off.magnitude; turnedBy = turn; stand = at; turned = way; how = off.magnitude.ToString("0.0") + " m from its point, turned " + turn.ToString("0") + (round ? "" : ", no way all round it"); }
-                    if (round) return true;
+                    if (!any) { any = true; first = off.magnitude; turnedBy = turn; }
+                    bool room = RoomBefore(world, at, way);
+                    string wall = room || rank < 1 ? NoWayRound(at, way) : "";
+                    int worth = (room ? 2 : 0) + (wall == null ? 1 : 0);
+                    if (worth > rank)
+                    {
+                        rank = worth; stand = at; turned = way;
+                        how = off.magnitude.ToString("0.0") + " m from its point, turned " + turn.ToString("0") + (room ? "" : ", no room before it for his own car") + (wall == null ? "" : ", no way all round it (" + wall + ")");
+                    }
+                    if (rank == 3) { at = stand; way = turned; return true; }
                     break;
                 }
             }
@@ -411,8 +419,19 @@ namespace PSXRacing.Town
             return !Physics.CheckBox(at + up * 0.95f, new Vector3(1.05f, 0.7f, 2.6f), way, GroundMask & ~(1 << CityWorld.RoadLayer) | (1 << CityWorld.SolidLayer), QueryTriggerInteraction.Ignore);
         }
 
-        /// <summary>Is there a way all round it on foot: a grown man's breadth with nothing in it and no step he cannot take?</summary>
-        static bool WalkRound(Vector3 at, Quaternion way)
+        /// <summary>Is there room for his own car between it and the street, nose to nose, a door's breadth apart?</summary>
+        static bool RoomBefore(CityWorld world, Vector3 at, Quaternion way)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 p = at + way * new Vector3((i & 1) == 0 ? 0.8f : -0.8f, 0f, 5.7f + (i < 2 ? 1.7f : -1.7f));
+                if (Street(world, new Vector2(p.x, p.z))) return false;
+            }
+            return true;
+        }
+
+        /// <summary>What is in the way of a man who walks all round it (a grown man's breadth, and no step he cannot take); null: nothing.</summary>
+        static string NoWayRound(Vector3 at, Quaternion way)
         {
             const float R = 0.32f, W = HalfW + 0.75f, L = HalfL + 0.75f;
             int solids = GroundMask & ~(1 << CityWorld.RoadLayer) | (1 << CityWorld.SolidLayer);
@@ -420,15 +439,16 @@ namespace PSXRacing.Town
             {
                 float x = i < 2 ? (i == 0 ? -W : W) : 0f, z = i < 2 ? 0f : (i == 2 ? -L : L);
                 var half = i < 2 ? new Vector3(R, 0.45f, L + R) : new Vector3(W + R, 0.45f, R);
-                if (Physics.CheckBox(at + way * new Vector3(x, 1f, z), half, way, solids, QueryTriggerInteraction.Ignore)) return false;
+                if (Physics.CheckBox(at + way * new Vector3(x, 1f, z), half, way, solids, QueryTriggerInteraction.Ignore)) return Sides[i];
             }
             for (int i = 0; i < 8; i++)
             {
                 var p = at + way * new Vector3(i < 3 ? -W : i < 6 ? W : 0f, 0f, i == 6 ? -L : i == 7 ? L : (i % 3 - 1) * L);
-                if (!Down(p, at.y, out Vector3 on, out _) || Mathf.Abs(on.y - p.y) > 0.3f) return false;
+                if (!Down(p, at.y, out Vector3 on, out _) || Mathf.Abs(on.y - p.y) > 0.3f) return "a step, " + Sides[i < 3 ? 0 : i < 6 ? 1 : i - 4];
             }
-            return true;
+            return null;
         }
+        static readonly string[] Sides = { "left", "right", "behind", "before" };
 
         static bool Down(Vector3 p, float y, out Vector3 at, out RaycastHit hit)
         {

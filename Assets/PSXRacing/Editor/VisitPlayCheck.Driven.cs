@@ -283,6 +283,27 @@ namespace PSXRacing.EditorTools
             yield return new WaitForSeconds(0.3f);
         }
 
+        /// <summary>PSX_VISIT_PLACES=1: the places at all the houses and lots, without going there; 2: that alone, with a plan of each house's
+        /// ground and what stands round the car.</summary>
+        IEnumerator AllPlaces(CityWorld world)
+        {
+            foreach (var sp in CitySpots.All)
+            {
+                world.EnsureRing(new Vector3(sp.car.x, 0f, sp.car.y), 1); Physics.SyncTransforms();
+                yield return null;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                bool ok = CityVisit.FindPlace(world, sp, out var at, out var way, out string how); float ms = (float)sw.Elapsed.TotalMilliseconds;
+                Check(ok && (sp.IsLot || !how.Contains("no ")), sp.Address + ": a place for the car, room for his own, a way round it", how + ", " + ms.ToString("0.0") + " ms");
+                if (Env("PSX_VISIT_PLACES", 0) == 2 && !sp.IsLot)
+                {
+                    var near = Physics.OverlapBox(at + way * new Vector3(0f, 1f, 0f), new Vector3(2.1f, 0.45f, 3.6f), way, ~0, QueryTriggerInteraction.Ignore);
+                    PhoneFootPlayCheck.log.AppendLine("  note nose " + (way.eulerAngles.y).ToString("0") + ", round it: " + string.Join(", ", near.Select(o => o.name + " (" + LayerMask.LayerToName(o.gameObject.layer) + ", " + (Quaternion.Inverse(way) * (o.ClosestPointOnBounds(at) - at)).ToString("0.0") + ")").Take(8)));
+                    PhoneFootPlayCheck.log.Append(Plan(world, Flat(at), 13f, 0.65f));
+                }
+                yield return null;
+            }
+        }
+
         IEnumerator SellersDriven()
         {
             var ad = S.newspaper[0]; var spot = CitySpots.Of(S, ad);
@@ -292,6 +313,7 @@ namespace PSXRacing.EditorTools
             var here = CityVisit.Here; var mode = CityMode.Instance; var car = mode.player; var world = mode.world; var map = world.Map;
             var resp = car.GetComponent<CollisionResponder>();
             yield return new WaitForSeconds(4f);
+            if (Env("PSX_VISIT_PLACES", 0) == 2) { yield return AllPlaces(world); Done(); yield break; }
             // ---- the last 300 m of the map's route ----
             var mini = FindFirstObjectByType<HudMinimap>(); var gps = Of(mini, "gps") as MinimapGps;
             Check(gps != null && gps.Valid && gps.Total > 400f, "the map has the way there", gps != null ? (gps.Total / 1000f).ToString("0.0") + " km" : "none");
@@ -321,11 +343,12 @@ namespace PSXRacing.EditorTools
                 float missed = 0f; bool ok = false;
                 yield return DriveTo(car, inn.Skip(1).ToList(), 25f, (o, m) => { ok = o; missed = m; });
                 // (the hint is still up: a driver goes on until it is gone)
-                float before = Vector3.Distance(car.transform.position, seller.position), until = Time.time + 12f;
+                float before = Vector3.Distance(car.transform.position, seller.position), until = Time.time + 12f, push = 0.3f;
                 while (!ForecourtMode.OfferGetOut && Time.time < until && Vector3.Distance(car.transform.position, seller.position) > 5.1f)
                 {
                     float a = Vector3.SignedAngle(Vector3.ProjectOnPlane(car.transform.forward, Vector3.up), Vector3.ProjectOnPlane(seller.position - car.transform.position, Vector3.up), Vector3.up);
-                    InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(a / 28f, -1f, 1f), 0f), rightTrigger = car.speedKmh < 3.5f ? 0.3f : 0f });
+                    InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(a / 28f, -1f, 1f), 0f), rightTrigger = car.speedKmh < 3.5f ? push : 0f });
+                    push = car.speedKmh < 1f ? Mathf.Min(0.8f, push + Time.deltaTime * 0.1f) : 0.3f;
                     yield return null;
                 }
                 // (off the brake as it stands: held on, the box takes reverse)
@@ -437,17 +460,7 @@ namespace PSXRacing.EditorTools
             yield return Until(() => !ForecourtMode.OnFoot, 8f);
             Check(!ForecourtMode.OnFoot, "in it (" + hands + ")", CityVisit.Prompt);
             yield return Take("pad");
-            // (PSX_VISIT_PLACES=1: the places at the other houses and lots, without going there)
-            if (Env("PSX_VISIT_PLACES", 0) == 1)
-                foreach (var sp in CitySpots.All)
-                {
-                    world.EnsureRing(new Vector3(sp.car.x, 0f, sp.car.y), 1); Physics.SyncTransforms();
-                    yield return null;
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
-                    bool ok = CityVisit.FindPlace(world, sp, out var at, out _, out string how); float ms = (float)sw.Elapsed.TotalMilliseconds;
-                    Check(ok, sp.Address + ": a place for the car", how + ", " + ms.ToString("0.0") + " ms");
-                    yield return null;
-                }
+            if (Env("PSX_VISIT_PLACES", 0) == 1) yield return AllPlaces(world);
             yield return Home("driven all the way");
             Check(S.cars.Count == cars + 1 && S.cars.Any(c => c.specId == ad.specId) && S.FindCar(ownId) != null, "both cars are his", string.Join(", ", S.cars.Select(c => c.displayName)));
             Check(Blocks == blocks + 2, "two blocks of the day: the visit and the inspection, however often he looked", Blocks - blocks);
