@@ -79,6 +79,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The key, the pad's button or the button on the glass.</summary>
         public void GroundTakeOut()
         {
+            if (PhoneLine.Ringing) { PhoneLine.Answer(); return; }   // (it rings beside him: he takes it)
             if (ground == null || !OverOn || PhoneLine.Busy || ground.Refusal() != null) return;
             PhoneLine.TakeOut();
         }
