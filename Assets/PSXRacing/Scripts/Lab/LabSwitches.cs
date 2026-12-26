@@ -840,7 +840,7 @@ namespace PSXRacing
             // knock-1226 (owner 12-26: "I'm not a fan of these wooden post fences in the mountains")
             Register(new LabRow
             {
-                id = "nofences", group = LabGroup.World, name = "NO WOOD FENCES IN THE MOUNTAINS", when = LabWhen.Now, option = true, def = () => false,
+                id = "nofences", group = LabGroup.World, name = "NO WOOD FENCES IN THE MOUNTAINS", when = LabWhen.Now, option = true, def = () => true,
                 look = "The wooden post fences beside the mountain roads are gone. The guardrails stay where they are.",
                 env = new[] { "PSX_NOFENCES" }, members = new[] { "MeshForest.FencesGone" },
             });
