@@ -119,7 +119,10 @@ namespace PSXRacing.EditorTools
         internal static void Check(bool ok, string what, object got = null)
         {
             if (!ok) failures++;
-            log.AppendLine("  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : ""));
+            string line = "  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : "");
+            log.AppendLine(line);
+            // (into the editor's log at once: the report is written at the very end, and two runs that were stopped before it said nothing, 12-26)
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", "[CrashPlay]" + line);
         }
 
         internal static void Note(string what) => log.AppendLine("  note " + what);
@@ -140,6 +143,7 @@ namespace PSXRacing.EditorTools
             }
             Time.captureDeltaTime = 1f / 30f;
             Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
+            UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 1000;      // (every frame drawn on no device is an error in the log: 424 MB of them on 12-26)
             var main = Camera.main;
             if (main != null) foreach (var c in Camera.allCameras) if (c != main) c.enabled = false;
         }
@@ -153,6 +157,7 @@ namespace PSXRacing.EditorTools
             UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= Blind;
             if (Time.captureDeltaTime <= 0f) return;
             Time.captureDeltaTime = 0f;
+            UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 1;
             foreach (var t in new[] { LogType.Error, LogType.Warning, LogType.Log }) Application.SetStackTraceLogType(t, StackTraceLogType.ScriptOnly);
         }
 
