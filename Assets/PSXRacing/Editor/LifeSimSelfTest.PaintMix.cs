@@ -101,6 +101,17 @@ namespace PSXRacing.EditorTools
                     if (d != null && d.key == key && PaintMix.Can(d)) can++; else Line("    the sliders do not work on " + key);
                 }
                 Check(can == n, "the sliders work on every player shell", can + " of " + n);
+                var odd = new System.Collections.Generic.List<string>(); var named = new System.Collections.Generic.List<string>();
+                foreach (var key in System.Linq.Enumerable.Concat(CarModelLibrary.RacerKeys, CarModelLibrary.KeptKeys))
+                {
+                    var d = CarModelLibrary.Load(key);
+                    for (int i = 0; d != null && i < d.SkinCount; i++)
+                    {
+                        string l = Paint.LabelOf(d, i);
+                        if (System.Linq.Enumerable.Any(l, char.IsDigit)) odd.Add(key + " " + l); else if (Showroom.PaintName(d, i) == null) named.Add(key + " " + l);
+                    }
+                }
+                Check(odd.Count == 0, "no paint is called by its file's name", odd.Count > 0 ? string.Join(", ", odd) : "by their color: " + string.Join(", ", named));
 
                 int rows = 0, rowsCan = 0;
                 var without = new System.Collections.Generic.SortedSet<string>();
