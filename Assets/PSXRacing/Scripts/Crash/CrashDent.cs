@@ -113,8 +113,9 @@ namespace PSXRacing
         /// <summary>
         /// STEEL BUCKLES, IT DOES NOT CRUMPLE LIKE CLOTH (coordinator, 12-25: 30 mph looked almost as bad as 45, both in soft waves).
         /// A bonnet is a flat sheet held at its far edge: pushed on its near edge it stays flat until it gives along ONE line
-        /// straight across, and only a much harder hit makes a second. By depth: up to 0.24 m (20 mph into a wall) the edge alone
-        /// goes back and up; at 0.4 m (30) one fold stands across the lid; at 0.54 m (45) two with a valley between them.
+        /// straight across, and only a much harder hit makes a second. By depth: up to 0.37 m (25 mph into a wall) it stays shut and
+        /// goes back with the nose, a shallow buckle across it (coordinator, 12-26: "a fender bender must not open the hood"); from there to 0.45 m (31) one
+        /// fold comes up across the lid; at 0.54 m (45) there are two with a valley between them.
         /// <paramref name="lid"/>: from the first metal to the window's foot, measured on this car; <paramref name="top"/> and
         /// <paramref name="belt"/>: the roof's and the belt line's height (box frame).
         /// </summary>
@@ -124,7 +125,7 @@ namespace PSXRacing
             sH = Mathf.Clamp(lid, 0.25f, 1.5f);
             // (a trunk's lid is thin and has nothing behind it: it buckles in a hit from behind at half the depth, 12-25: a car
             // struck at 40 mph stood there with a straight tail)
-            float q = sH / 1.2f, one = Smooth(0.25f, 0.37f, d); two = Smooth(0.42f, 0.52f, d);
+            float q = sH / 1.2f, one = Smooth(0.37f, 0.45f, d); two = Smooth(0.44f, 0.53f, d);
             float raw = d;
             if (tail && cutLid && !hatch) d = Mathf.Min(d, 0.62f * sH);      // (a short trunk: past that its lid would lie on itself)
             // (no lid to spring open: past 30 mph the frame horns take the rest, the glass behind stays where it was)
@@ -136,8 +137,8 @@ namespace PSXRacing
             // (never past its own end: on a car with a short tail the push broke off to nothing there and tore the hatch open, 12-25)
             sL = Mathf.Max(sH, 2.2f * d); sK = Mathf.Min(Mathf.Lerp(s2, sV, two) * sL / sH, 0.70f * sL);
             dE = d - Mathf.Min(0.75f * sE, 0.55f * d); dK = 0.36f * dE;
-            hE = 0.050f * q * Mathf.Clamp01((d - 0.05f) / 0.15f);
-            h2 = Mathf.Lerp(0.155f, 0.175f, two) * q * one;
+            hE = (0.010f * Mathf.Clamp01((d - 0.05f) / 0.15f) + 0.040f * Smooth(0.35f, 0.45f, d)) * q;
+            h2 = Mathf.Lerp(0.026f * Smooth(0.14f, 0.28f, d), Mathf.Lerp(0.155f, 0.175f, two), one) * q;
             sag = bow = roll = 0f;
             if (tail)
             {
@@ -240,8 +241,8 @@ namespace PSXRacing
         {
             nose = true; bY = y; liftK = lift;
             bX = Mathf.Abs(P.x) > 0.2f ? Mathf.Clamp(P.x, -0.40f, 0.40f) : Noise(seed * 6.7f, 0.5f, 11f) > 0.5f ? 0.17f : -0.17f;
-            bD = 0.034f * Smooth(0.24f, 0.41f, d) + 0.062f * Smooth(0.41f, 0.54f, d);
-            bS = 0.028f * Smooth(0.26f, 0.41f, d) + 0.042f * Smooth(0.41f, 0.54f, d);
+            bD = 0.052f * Smooth(0.13f, 0.28f, d) + 0.044f * Smooth(0.41f, 0.54f, d);
+            bS = 0.030f * Smooth(0.16f, 0.32f, d) + 0.040f * Smooth(0.41f, 0.54f, d);
             if (stiffBar) bD = 0f;
         }
         /// <summary>...and of a tail (coordinator, 12-25: struck at 30 mph the Silvia, the FD looked as good as new, only shorter):
@@ -303,6 +304,8 @@ namespace PSXRacing
         }
         /// <summary>Where the bonnet's own front edge lies at the place being pushed, across the fold lines (set before each <see cref="Push"/>; -10: not the bonnet).</summary>
         public float tip;
+        /// <summary>Ahead of this (along the blow) the bonnet's front edge is pressed back as one hand-wide strip; 0: a tail.</summary>
+        public float Strip => ends && !tail ? sE : 0f;
         /// <summary>How far above that line, and below it, the skin still stands where it was: straight lines as well.</summary>
         public const float BrowM = 0.042f, ChinM = 0.125f;
 
@@ -385,6 +388,9 @@ namespace PSXRacing
                 float flat = Smooth(s1 - 0.12f, s1 + 0.02f, tip) * two;
                 if (flat > 0f) high = Mathf.Lerp(high, hV - 0.25f * (h1 - hV) * (sV - on) / (sV - s1), 0.9f * flat);
             }
+            // (and out there it is a tongue held at one end only: it stays down by the fender and bends up toward the middle; as high
+            // as the rest it stood out over the fender like a plank, coordinator 12-26)
+            if ((part & 1) != 0 && !tail && tip > 0.25f) high *= 1f - 0.72f * Smooth(0.25f, 0.33f, tip) * Smooth(0.47f, 0.70f, ax);
             if (sag > 0f && !inner)
             {
                 // one end of the bumper knocked off its clips: its lines slant (the lid stands up over the end that stayed)

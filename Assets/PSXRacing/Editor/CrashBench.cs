@@ -52,6 +52,10 @@ namespace PSXRacing.EditorTools
                 new Case { id = "crush",  word = "crushed side to side, wall and truck", p = new Vector3(-h.x, -0.1f * h.y, 0f), d = Vector3.right, a = 1.1f, b = 0.5f, dv = 7f, crush = 1 },
                 new Case { id = "crushend", word = "crushed end to end, wall and truck", p = new Vector3(0f, -0.1f * h.y, h.z), d = Vector3.back, a = 0.85f, b = 0.5f, dv = 9f, crush = 1 },
                 // (only when PSX_CB_CASES names them: 45 and 30 mph, a wall and one corner, and the tail)
+                // (20 and 25: the hood has to stay shut)
+                new Case { id = "n20",    word = "nose, full width, 9 m/s", p = new Vector3(0f, low, h.z), d = Vector3.back, a = 0.95f, b = 0.46f, dv = 9.2f },
+                new Case { id = "n25",    word = "nose, full width, 11 m/s", p = new Vector3(0f, low, h.z), d = Vector3.back, a = 0.95f, b = 0.46f, dv = 11.5f },
+                new Case { id = "r25",    word = "nose, front left corner, 11 m/s", p = new Vector3(-0.7f * h.x, low, h.z), d = new Vector3(0.05f, 0f, -1f), a = 0.36f, b = 0.5f, dv = 11.5f },
                 new Case { id = "n30",    word = "nose, full width, 13 m/s", p = new Vector3(0f, low, h.z), d = Vector3.back, a = 0.95f, b = 0.46f, dv = 13.4f },
                 new Case { id = "r30",    word = "nose, front left corner, 13 m/s", p = new Vector3(-0.7f * h.x, low, h.z), d = new Vector3(0.05f, 0f, -1f), a = 0.36f, b = 0.5f, dv = 13.4f },
                 new Case { id = "t30",    word = "tail, full width, 13 m/s", p = new Vector3(0f, low, -h.z), d = Vector3.forward, a = 0.95f, b = 0.46f, dv = 13.4f },
