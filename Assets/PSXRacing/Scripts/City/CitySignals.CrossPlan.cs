@@ -17,6 +17,7 @@ namespace PSXRacing.City
         public static bool CrossPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CROSSPLAN") != "0";
         internal static float CpDistTo(CityMap.Edge H, Vector2 p) => DistTo(H, p);
         static HashSet<int> cpPatched; static object cpPatchedOf;
+        internal const float ScFanM = 3f;   // (LANES 12-25) how far inside the mouth of an unsurveyed junction a stop bar may stand by the photo
         /// <summary>Is this node's junction drawn as one surveyed patch? There the paint of an arm lies wherever its marks are, also nearer than its mouth.</summary>
         internal static bool CpPatched(CityMap map, int n)
         {
@@ -253,7 +254,7 @@ namespace PSXRacing.City
         static bool CpPhotoBar(CityMap map, CityMeshes.Trims trims, CityMap.Edge e, int n, out float back)
         {
             back = 0f; if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || cpPlan == null || !cpPlan.TryGetValue(e.index << 1 | (e.b == n ? 1 : 0), out var q) || q.state != 1 || q.d0 <= 0f) return false;
-            float m = trims.TrimAt(e, n), lo = 0.6f; if (CityMeshes.CpPatched(map, n)) lo = -4f; else if (CityMeshes.MpArmMeet(e, n, out var meet)) lo = Mathf.Min(0.6f, Mathf.Max(meet.x, meet.y) + 0.8f - m); else if (CwAtPhotoOn && ScClearAt(map, trims, e, n, out float clr)) lo = Mathf.Min(0.6f, clr + 0.8f - m);
+            float m = trims.TrimAt(e, n), lo = 0.6f; if (CityMeshes.CpPatched(map, n)) lo = -4f; else if (CityMeshes.MpArmMeet(e, n, out var meet)) lo = Mathf.Min(0.6f, Mathf.Max(meet.x, meet.y) + 0.8f - m); else if (CwAtPhotoOn && ScClearAt(map, trims, e, n, out float clr)) lo = Mathf.Min(0.6f, Mathf.Max(-CityMeshes.ScFanM, clr + 0.8f - m));   // (12-25: a junction without a survey carries no lines inside its mouth: a bar farther in stood up to 100 ft before the first line, at 134 approaches)
             back = Mathf.Max(lo, q.d0 - m); if (back > CpMaxOutM) return false; Cp.photoBars++; ScBarAt(map, e, n, m, back); return true;
         }
         /// <summary>Does this ramp or slip lane run into a street that comes through the node beside it, with no bar and no crosswalk of its own in the photo? Such a merge is no approach of the signal.</summary>
@@ -283,7 +284,7 @@ namespace PSXRacing.City
                     need = Mathf.Max(was, Mathf.Max(l1, r1));
                 }
                 else if (CityMeshes.MouthPlanOn && CityMeshes.MpArmMeet(h.e, h.node, out var meet)) { At(CpAt(h, Mathf.Max(0.5f, meet.x)) - h.r * h.el, 0.3f); At(CpAt(h, Mathf.Max(0.5f, meet.y)) + h.r * h.er, 0.3f); }
-                else if (CwAtPhotoOn && ScMeet(map, h, out float mL, out float mR, ScOverM)) { float mM = scMid; At(CpAt(h, mL) - h.r * h.el, 0.3f); At(CpAt(h, mR) + h.r * h.er, 0.3f); At(CpAt(h, mM), 0.3f); }   // (LANES-144) an arm the mouth plan does not know: where our own roads leave each side of it clear
+                else if (CwAtPhotoOn && ScMeet(map, h, out float mL, out float mR, ScOverM)) { float mM = scMid, fan = h.mouth - CityMeshes.ScFanM - 4.5f; mL = Mathf.Max(mL, fan); mR = Mathf.Max(mR, fan); mM = Mathf.Max(mM, fan); At(CpAt(h, mL) - h.r * h.el, 0.3f); At(CpAt(h, mR) + h.r * h.er, 0.3f); At(CpAt(h, mM), 0.3f); }   // (LANES-144) an arm the mouth plan does not know: where our own roads leave each side of it clear
                 else { At(h.P - h.r * h.el, CrossInsetM); At(h.P + h.r * h.er, CrossInsetM); }
             }
             return need;

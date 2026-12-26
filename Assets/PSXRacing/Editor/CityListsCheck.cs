@@ -53,7 +53,7 @@ namespace PSXRacing.EditorTools
                 {
                     var e = map.edges[int.Parse(q)]; r.Add($"# e{e.index} '{e.name}' n{e.a}>n{e.b} {F(e.length)} m link {e.link} oneway {e.oneway} inside {t.Internal(e.index)} trims {F(t.TrimAt(e, e.a))} {F(t.TrimAt(e, e.b))} lanes {e.lanes}");
                 }
-                File.WriteAllLines(Environment.GetEnvironmentVariable("PSX_LC_ARMS"), r); string ends = Environment.GetEnvironmentVariable("PSX_LC_ENDS"); if (!string.IsNullOrEmpty(ends)) { File.WriteAllText(ends, CityMeshes.LineEndList(map, t)); Debug.Log($"[ListsCheck] lines carried on to the stop line at {CityMeshes.LbArms} arms, {CityMeshes.LbMetres:0} m"); } UnityEngine.Object.DestroyImmediate(go); Debug.Log($"[ListsCheck] {r.Count} rows");
+                File.WriteAllLines(Environment.GetEnvironmentVariable("PSX_LC_ARMS"), r); string ends = Environment.GetEnvironmentVariable("PSX_LC_ENDS"); if (!string.IsNullOrEmpty(ends)) { string walks = Environment.GetEnvironmentVariable("PSX_LC_WALKS"); if (!string.IsNullOrEmpty(walks)) File.WriteAllText(walks, CityMeshes.WalkPaintList(map, t)); File.WriteAllText(ends, CityMeshes.LineEndList(map, t)); Debug.Log($"[ListsCheck] lines carried on to the stop line at {CityMeshes.LbArms} arms, {CityMeshes.LbMetres:0} m"); } UnityEngine.Object.DestroyImmediate(go); Debug.Log($"[ListsCheck] {r.Count} rows");
             }
             catch (Exception ex) { Debug.LogError("[ListsCheck] " + ex); code = 1; }
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);

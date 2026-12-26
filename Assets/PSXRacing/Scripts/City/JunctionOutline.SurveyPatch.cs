@@ -107,12 +107,12 @@ namespace PSXRacing.City
             foreach (var kv in js.rowOf)
             {
                 var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a); rsOnAxis = spAxis.ContainsKey(e.index);
-                float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length;
-                if (SpOneLinesOn && trims.control != null) { float old7 = trims.control.TrimAt(e, atA ? e.a : e.b); if (old7 >= kv.Value) continue; if (atA) lo = old7; else hi = e.length - old7; }   // (PATCH-7) as far as the old ribbon showed them
+                float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length; bool only = false;   // (LANES 12-25: only the crosswalks. Where the row lies nearer than the old mouth a crosswalk inside it was painted by nobody)
+                if (SpOneLinesOn && trims.control != null) { float old7 = trims.control.TrimAt(e, atA ? e.a : e.b); if (old7 >= kv.Value) { if (!CitySignals.CwAtPhotoOn || !SpWholeWalkOn) continue; only = true; } else if (atA) lo = old7; else hi = e.length - old7; }   // (PATCH-7) as far as the old ribbon showed them
                 var ms = MarksOf(e.index); if (ms == null) continue;
                 foreach (var mk in ms)
                 {
-                    if (mk.style != MkGlyph || mk.pieces == null) continue;
+                    if (mk.style != MkGlyph || mk.pieces == null || ((only || spWalksOnly) && mk.what != "crosswalk")) continue;
                     // (ROADSALL, 12-23) a crosswalk lies where the photograph has it, also within the old mouth: it was cut off along the old mouth's line, its bars shorter and shorter towards one kerb (n914)
                     float lo0 = lo, hi0 = hi; if (SpWholeWalkOn && mk.what == "crosswalk") { if (atA) lo0 = 0f; else hi0 = e.length; }
                     if (Mathf.Max(mk.s0, mk.s1) <= lo0 + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi0 - 0.01f) continue;
@@ -144,6 +144,7 @@ namespace PSXRacing.City
             }
             rsOnAxis = false;
         }
+        static bool spWalksOnly;   // (tools: WalkPaintList)
         public static int SpInnerBars; static readonly HashSet<int> spInnerSeen = new HashSet<int>();
         /// <summary>THE STOP BARS ON THE PATCH: CitySignals lays each signal / STOP approach's bar at the road's height 3 cm
         /// up; on the patch (whose height is the junction's own surface) a bar can lie under the pavement. Each bar of a
@@ -1255,7 +1256,7 @@ namespace PSXRacing.City
                 var e = map.edges[kv.e]; bool in8 = kv.row < 0f, atA = js.nodes.Contains(e.a);
                 float lo = in8 || atA ? 0f : e.length - kv.row, hi = in8 ? e.length : atA ? kv.row : e.length;
                 var ms = MarksOf(e.index); if (ms == null) continue;
-                var lay = LineModel.LayoutOf(e);
+                var lay = LineModel.LayoutOf(e); float bar7 = LineToBarOn && !in8 ? SpStopBarAt(map, trims, e, atA ? e.a : e.b) : -1f;
                 foreach (var mk in ms)
                 {
                     bool own8 = SpOwnLat(mk);
@@ -1264,7 +1265,8 @@ namespace PSXRacing.City
                     if (mk.style == MkDW && hostM >= 0 && e.index != hostM && e.index != hostN && mk.what != null && (mk.what.EndsWith("mouth of e" + hostM) || mk.what.EndsWith("mouth of e" + hostN))) continue;
                     // (PATCH-7) a mark's span often runs to the node; the old ribbon showed it only to its own trim (n1238, n774: lane
                     // lines drawn on through the crosswalk into the middle of the junction)
-                    float old7 = SpOneLinesOn && trims.control != null ? trims.control.TrimAt(e, atA ? e.a : e.b) : 0f; float lo7 = atA ? Mathf.Max(lo, old7) : lo, hi7 = atA ? hi : Mathf.Min(hi, e.length - old7);
+                    float old7 = SpOneLinesOn && trims.control != null ? trims.control.TrimAt(e, atA ? e.a : e.b) : 0f; if (bar7 > 0f && bar7 < old7 && !own8 && mk.style != MkDW) old7 = bar7;   // (LANES 12-25) and as far as a stop bar that stands nearer (Queens Road at n10797)
+                    float lo7 = atA ? Mathf.Max(lo, old7) : lo, hi7 = atA ? hi : Mathf.Min(hi, e.length - old7);
                     if (in8 && trims.control != null) { lo7 = map.nodeEdges[e.a].Count >= 3 ? trims.control.TrimAt(e, e.a) : 0f; hi7 = e.length - (map.nodeEdges[e.b].Count >= 3 ? trims.control.TrimAt(e, e.b) : 0f); }
                     float s0 = Mathf.Max(lo7, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi7, Mathf.Max(mk.s0, mk.s1));
                     if (s1 - s0 < 0.2f || (!own8 && (mk.k < 0 || mk.k >= lay.kind.Length))) continue;

@@ -161,7 +161,7 @@ namespace PSXRacing.City
         /// <summary>The slip lane's own crosswalk to the island, square across it, in the middle of the part that lies clear of the roads beside it.</summary>
         static void ScSlipWalks(CityMap map, List<CpArm> L)
         {
-            scSlip.Clear();
+            scSlip.Clear(); if (cpPlan == null) return;   // (a player or a tool without the crosswalk plan, or with another road file's)
             for (int i = 0; i < L.Count; i++)
             {
                 var z = L[i]; if (!z.arrives || !cpOv.TryGetValue(z.key, out var w0) || !w0.has || !cpPlan.TryGetValue((int)z.key, out var q) || q.state != 2) continue;
