@@ -189,7 +189,7 @@ namespace PSXRacing
             foreach (var (hn, hi) in new[] { ("noon", 2), ("night", 6) })
             {
                 DebugWorldOps.SetHour(hi); for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 4f;) yield return null;
-                foreach (var (name, s, t, yaw) in new[] { ("1_gate_from_boulevard", -586.5f, -84f, -84f), ("1_gate", -562f, -148.5f, 0f), ("1_gate_inside", -330f, -137f, 4f), ("2_line", -53.25f, -96f, 90f), ("4_pits", 150f, -158f, 150f), ("4_pits_aisle", 28f, -147f, 0f) })
+                foreach (var (name, s, t, yaw) in new[] { ("2_line", -53.25f, -97f, 90f), ("1_gate_from_boulevard", -586.5f, -84f, -84f), ("1_gate", -562f, -148.5f, 0f), ("1_gate_inside", -330f, -137f, 4f), ("4_pits", 150f, -158f, 150f), ("4_pits_aisle", 28f, -147f, 0f) })
                 {
                     ChaseCamera.PreviewView(ChaseCamera.View.Chase); yield return DragStand(world, s, t, yaw, 2.5f);
                     if (name == "2_line" && line != null) for (float w0 = Time.time; Time.time - w0 < 60f && (line.Cars.Count < DragLine.Pairs || line.Ahead < 1);) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
