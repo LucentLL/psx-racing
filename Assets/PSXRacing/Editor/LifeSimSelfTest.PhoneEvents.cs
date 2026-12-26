@@ -59,6 +59,37 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>WHICH CAR (2026-12-26, "My Honda Civic." three times): where he chooses, no two answers read the same, and none says more than it takes.</summary>
+        static void TestCarsTold()
+        {
+            Line("which car: the names he chooses from on the phone");
+            OwnedCar Of(CarSpec x, float miles, string skin = "") => new OwnedCar { id = "told" + miles, specId = x.id, displayName = x.name, odoMiles = miles, paintSkin = skin };
+            int groups = 0, cars = 0;
+            string same = "", raw = "", longest = "";
+            foreach (var g in CarCatalog.All.GroupBy(x => PhoneTalk.CarWord(x.name)))
+            {
+                var l = g.Select(x => Of(x, 60000f)).ToList();
+                if (l.Count == 1) { if (PhoneTalk.CarTold(l, l[0]) != g.Key) raw += g.Key + "; "; continue; }
+                groups++; cars += l.Count;
+                var said = l.Select(c => PhoneTalk.CarTold(l, c)).ToList();
+                foreach (var two in said.GroupBy(w => w).Where(w => w.Count() > 1)) same += two.Key + "; ";
+                foreach (var w in said) { if (w.IndexOfAny(new[] { '`', '(', ')', '{' }) >= 0 || !w.Contains(g.Key)) raw += w + "; "; if (w.Length > longest.Length) longest = w; }
+            }
+            Check(same == "", groups + " names that several cars have, " + cars + " cars: every one reads differently", same);
+            Check(raw == "", "the name is in it, a car alone has just the name, nothing of the catalog's writing", raw);
+            Line("       the longest: " + longest);
+            var spec = CarCatalog.All.First(x => { var d = Paint.DefFor(x); return d != null && d.skinNames != null && d.skinNames.Select((n, i) => Showroom.PaintName(d, i)).Where(n => n != null).Distinct().Count() > 1; });
+            var def = Paint.DefFor(spec);
+            var skins = Enumerable.Range(0, def.skinNames.Length).Where(i => Showroom.PaintName(def, i) != null).GroupBy(i => Showroom.PaintName(def, i)).Take(2).Select(i => def.skinNames[i.First()]).ToList();
+            var painted = new List<OwnedCar> { Of(spec, 60000f, skins[0]), Of(spec, 60000f, skins[1]) };
+            string a = PhoneTalk.CarTold(painted, painted[0]), b = PhoneTalk.CarTold(painted, painted[1]), word = PhoneTalk.CarWord(spec.name);
+            Check(a != b && a.EndsWith(" " + word) && b.EndsWith(" " + word), "two alike but for the paint: the color and no more", a + " / " + b);
+            var driven = new List<OwnedCar> { Of(spec, 60000f), Of(spec, 84000f) };
+            Check(PhoneTalk.CarTold(driven, driven[1]) == word + " with 84,000 miles", "alike in the paint too: the miles", PhoneTalk.CarTold(driven, driven[1]));
+            var twins = new List<OwnedCar> { Of(spec, 60000f), Of(spec, 60000f), Of(spec, 60000f) };
+            Check(twins.Select(c => PhoneTalk.CarTold(twins, c)).Distinct().Count() == 3, "alike in everything: the first, the second, the third", string.Join(" / ", twins.Select(c => PhoneTalk.CarTold(twins, c))));
+        }
+
         static Talk PvCall(EventDef ev) => PhoneTalk.Open(ptS, new PhoneCall { place = "event:" + ev.id, matter = PhoneLine.AboutEvent, id = ev.id });
 
         /// <summary>SIGNING UP IS A CALL (PC144): the organizer, the fee, the calendar; what lets the player ask for less; the street that does not know him.</summary>
@@ -169,7 +200,7 @@ namespace PSXRacing.EditorTools
                 Check(Events.ActiveEntry(s, first) != null && s.money == cash - first.fee, "in, for the fee", t.Said);
                 PtCareer(3000);
                 s = ptS; s.streetRep = s.racingRep = 95f;
-                var club = Clubs.All.First();
+                var club = Clubs.All.First(k => !k.elite && Clubs.OwnsQualifying(ptS, k));   // (one that takes the car he owns)
                 Clubs.Invite(s, club, "test");
                 string into = Clubs.Join(s, club);
                 s.streetRep = s.racingRep = 0f;

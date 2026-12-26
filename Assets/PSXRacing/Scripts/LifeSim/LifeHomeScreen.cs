@@ -2522,15 +2522,46 @@ namespace PSXRacing.LifeSim
             // Held to tw, which already leaves the NOW tag its room: a label
             // ignores its width, and on a 4:3 half-column "SHIFT · FOOD
             // DELIVERY" ran under the tag.
-            MenuKit.FitOneLine(MenuKit.Label(rt, Clip(l1, 24), MenuKit.Tiny, new Vector2(0f, 0.5f),
-                new Vector2(tx, 11f), TextAnchor.MiddleLeft, c1, tw, height: 24f, bold: true), tw);
-            if (l2.Length > 0)
-                MenuKit.FitOneLine(MenuKit.Label(rt, Clip(l2, 26), MenuKit.Tiny, new Vector2(0f, 0.5f),
-                    new Vector2(tx, -12f), TextAnchor.MiddleLeft, c2, tw, height: 22f), tw);
+            BlockLine(rt, l1, new Vector2(tx, 11f), tw, 24f, c1, true);
+            if (l2.Length > 0) BlockLine(rt, l2, new Vector2(tx, -12f), tw, 22f, c2, false);
             if (now)
                 MenuKit.Label(rt, "NOW", MenuKit.Tiny, new Vector2(1f, 0.5f),
                     new Vector2(-14f, 0f), TextAnchor.MiddleRight, MenuKit.Active, 60f,
                     height: 24f, bold: true);
+        }
+
+        /// <summary>One line of a block's row, never cut (it was: "CAR READY · HONDA…" on a 4:3 screen, 2026-12-25): the full words
+        /// drawn a little narrower where they need it, else shorter words that say the same.</summary>
+        static void BlockLine(RectTransform row, string line, Vector2 at, float w, float h, Color ink, bool bold)
+        {
+            var words = BlockWords(line);
+            var t = MenuKit.Label(row, line, MenuKit.Tiny, new Vector2(0f, 0.5f), at, TextAnchor.MiddleLeft, ink, w, height: h, bold: bold);
+            float need = 0f;
+            foreach (float least in new[] { 0.80f, 0.62f })
+                foreach (string s in words)
+                {
+                    t.text = s;
+                    need = t.preferredWidth;
+                    if (need * least <= w) goto found;
+                }
+            found:
+            if (need <= w) return;
+            float k = w / need * 0.99f;
+            t.rectTransform.sizeDelta = new Vector2(w / k, h);
+            t.rectTransform.localScale = new Vector3(k, 1f, 1f);
+        }
+
+        /// <summary>A block's line and the shorter ways to say it, the longest first.</summary>
+        static System.Collections.Generic.List<string> BlockWords(string line)
+        {
+            var l = new System.Collections.Generic.List<string> { line };
+            const string Ready = "CAR READY · ", Race = "RACE · ", Clash = "CONFLICTS WITH ";
+            int dash = line.IndexOf(" — ", System.StringComparison.Ordinal);   // (LITTLE SWITZERLAND — GILLESPIE GAP)
+            if (dash > 0) l.Add(line.Substring(0, dash));
+            if (line.StartsWith(Ready)) { l.Add(line.Substring(Ready.Length) + " READY"); l.Add("CAR READY"); }
+            else if (line.StartsWith(Race)) l.Add(l[l.Count - 1].Substring(Race.Length));
+            else if (line.StartsWith(Clash)) l.Add("CLASH: " + line.Substring(Clash.Length));
+            return l;
         }
 
         /// <summary>The orange rule down the left edge of the block the clock is

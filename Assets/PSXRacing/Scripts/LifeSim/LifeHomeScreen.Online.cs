@@ -8,7 +8,7 @@ namespace PSXRacing.LifeSim
     /// with every site in its address bar, no skip on the dial-up, a boot screen once a day. OFF = as PC143 had it.</summary>
     public static class DeskSet
     {
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_DESKSET") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_DESKSET") != "0";
 
         static int boots = -1;
         /// <summary>The computer boots the first time it is used each day. A batch run finds it on (the checks open a page

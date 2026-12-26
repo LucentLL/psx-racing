@@ -422,6 +422,97 @@ namespace PSXRacing.LifeSim
             return w;
         }
 
+        // ---- WHICH CAR (owner's pictures, 2026-12-26: "My Honda Civic." three times): what tells one from another of the same name ----
+
+        /// <summary>
+        /// The car as he says it where he has to choose between <paramref name="among"/>: "Honda Civic"; beside another Civic
+        /// "'91 Honda Civic", or with its trim ("Honda Civic SiR-II"), or its color ("red Honda Civic") - no more than it takes.
+        /// Two that are alike in all of it have their miles, and after that their place in the row.
+        /// </summary>
+        public static string CarTold(IList<OwnedCar> among, OwnedCar car)
+        {
+            string word = CarWord(car);
+            if (car == null || among == null) return word;
+            var alike = new List<OwnedCar>();
+            foreach (var c in among) if (c != null && c != car && CarWord(c) == word) alike.Add(c);
+            if (alike.Count == 0) return word;
+            string year = CarYear(car), trim = CarTrim(car), color, front = "", behind = "";
+            if (year != "" && alike.RemoveAll(c => CarYear(c) != year) > 0) front = "'" + year + " ";
+            var others = alike.FindAll(c => CarTrim(c) != trim);
+            if (others.Count > 0 && trim != "") behind = " " + TrimSaid(trim, others);   // (a plain NSX beside a Type S is just the NSX: the other one has its trim)
+            alike.RemoveAll(others.Contains);
+            if (alike.Count > 0 && (color = CarColor(car)) != "" && alike.RemoveAll(c => CarColor(c) != color) > 0) front = color + " " + front;
+            if (alike.Count > 0)
+            {
+                string miles = Miles(car);
+                if (alike.RemoveAll(c => Miles(c) != miles) > 0) behind += " with " + miles + " miles";
+            }
+            if (alike.Count > 0)
+            {
+                int at = 0;
+                foreach (var c in among) { if (c == car) break; if (alike.Contains(c)) at++; }
+                string[] nth = { "first", "second", "third", "fourth", "fifth", "sixth" };
+                behind += ", the " + (at < nth.Length ? nth[at] : (at + 1) + "th") + " one";
+            }
+            return front + word + behind;
+        }
+
+        /// <summary>The same at the beginning of a line.</summary>
+        public static string CarToldFirst(IList<OwnedCar> among, OwnedCar car)
+        {
+            string w = CarTold(among, car);
+            return w.Length > 0 && char.IsLower(w[0]) ? char.ToUpperInvariant(w[0]) + w.Substring(1) : w;
+        }
+
+        static string Miles(OwnedCar c) => c.odoMiles.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>"91" of "Honda CIVIC SiR-II (EG) `91", or nothing.</summary>
+        static string CarYear(OwnedCar c)
+        {
+            string n = c.displayName ?? "";
+            int at = Mathf.Max(n.LastIndexOf('`'), n.LastIndexOf('\''));
+            return at >= 0 && at + 3 <= n.Length && char.IsDigit(n[at + 1]) && char.IsDigit(n[at + 2]) ? n.Substring(at + 1, 2) : "";
+        }
+
+        static string CarColor(OwnedCar c)
+        {
+            var def = Paint.DefFor(CarCatalog.Get(c.specId));
+            string w = def != null ? Showroom.PaintName(def, Paint.SkinFor(c)) : null;
+            return string.IsNullOrEmpty(w) ? "" : w.ToLowerInvariant();
+        }
+
+        /// <summary>What stands in its name after the part that is said, without the maker's code in brackets and the year.</summary>
+        static string CarTrim(OwnedCar c)
+        {
+            string n = c.displayName ?? "";
+            for (int a = n.IndexOf('('), b; a >= 0 && (b = n.IndexOf(')', a)) > a; a = n.IndexOf('(')) n = n.Remove(a, b - a + 1);
+            var said = new List<string>(CarWord(c).Split(' '));
+            var l = new List<string>();
+            foreach (var p in n.Split(' '))
+            {
+                if (p.Length == 0 || p == "-" || p[0] == '`' || p[0] == '\'') continue;
+                int at = said.FindIndex(x => string.Equals(x, p, StringComparison.OrdinalIgnoreCase));
+                if (at >= 0) { said.RemoveAt(at); continue; }
+                l.Add(p);
+            }
+            return string.Join(" ", l);
+        }
+
+        /// <summary>As much of a trim as tells it from the others': all of a short one ("Type S"), one word of a long one ("CX" of "1500 3door CX").</summary>
+        static string TrimSaid(string trim, List<OwnedCar> others)
+        {
+            if (trim.Length <= 10) return trim;
+            string best = null;
+            int most = -1;
+            foreach (var w in trim.Split(' '))
+            {
+                if (others.Exists(o => (" " + CarTrim(o) + " ").IndexOf(" " + w + " ", StringComparison.Ordinal) >= 0)) continue;
+                int n = (w.Length > 1 && w != "Type" && w != "Car" ? 200 : 0) + (Array.Exists(w.ToCharArray(), char.IsDigit) ? 0 : 100) + w.Length;
+                if (n > most) { most = n; best = w; }
+            }
+            return best ?? trim;
+        }
+
         /// <summary>Second words that are no name yet: "Alfa Romeo 156", "BMW M Coupe".</summary>
         static readonly string[] HalfNames = { "Romeo", "Martin", "Cars", "Super", "Mercedes", "M", "A" };
 
@@ -682,7 +773,7 @@ namespace PSXRacing.LifeSim
                         var car = x;
                         l.Add(new TalkAnswer
                         {
-                            key = "car", words = _ => car.displayName, go = tt => { tt.car = car; return "shop.what"; },
+                            key = "car", words = tt => CarToldFirst(AtHome(tt.s), car), go = tt => { tt.car = car; return "shop.what"; },
                             under = _ => CrashFates.Undrivable(car) || car.engineBlown ? "WON'T DRIVE" : Trouble(car) > 0 ? "SOMETHING IS WRONG WITH IT" : "NOTHING WRONG THAT YOU KNOW OF",
                         });
                     }

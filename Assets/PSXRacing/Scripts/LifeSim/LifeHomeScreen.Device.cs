@@ -166,6 +166,7 @@ namespace PSXRacing.LifeSim
                 // (the stage's own corner button is built for the window as it is: the override is back first)
                 deviceStage.Caption = DeskCaption;
                 deviceStage.Picked = DeskPicked;
+                deviceStage.Arrived = DeskArrived;
                 deviceStage.Enter(canvas, column, !deviceQuickBack, "<  HOUSE", DeviceBackToHouse, PcSetOn && (pcLean || PcBooting));
             }
             deviceUp = true;

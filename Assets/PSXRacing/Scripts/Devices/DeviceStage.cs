@@ -490,7 +490,7 @@ namespace PSXRacing.Devices
             if (moveStart == 0f) moveStart = Time.unscaledTime;
             else moveClock += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             float t = moveClock / MoveSeconds;
-            if (t >= 1f || Time.unscaledTime - moveStart >= MoveLimit || (moveClock > 0.04f && AnyInput())) { Snap(); return; }
+            if (t >= 1f || Time.unscaledTime - moveStart >= MoveLimit || (moveClock > 0.04f && AnyInput())) { Snap(); Arrived?.Invoke(); return; }
             float e = t * t * (3f - 2f * t);
             cam.transform.SetPositionAndRotation(Vector3.Lerp(fromPos, desk ? deskPos : usePos, e), Quaternion.Slerp(fromRot, desk ? deskRot : useRot, e));
             cam.fieldOfView = Mathf.Lerp(fromFov, desk ? deskFov : useFov, e);

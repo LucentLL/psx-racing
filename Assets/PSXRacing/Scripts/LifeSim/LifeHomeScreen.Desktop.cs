@@ -70,7 +70,7 @@ namespace PSXRacing.LifeSim
 
         void PcToggleStart()
         {
-            if (tab != "computer" || PcBooting) return;
+            if (tab != "computer" || PcBooting || PcLeaned) return;   // (leaned back, the screen's own keys are out of reach)
             pcAddrOpen = false;
             pcStart = !pcStart;
             pcStartSub = "";

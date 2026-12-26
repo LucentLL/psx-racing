@@ -2023,12 +2023,12 @@ namespace PSXRacing
                 look = "Around the monitor: paneling, a poster, speakers, a wall calendar, and notes on the monitor with your own bills, races and repairs. OFF: dark.",
                 env = new[] { "PSX_PCROOM" }, members = new[] { "Devices.PcRoom.On" },
             });
-            // MY COMPUTER, KOL, THE BOOT SCREEN (owner, 2026-12-25; desk144-1225): OFF until its pictures were looked at.
+            // MY COMPUTER, KOL, THE BOOT SCREEN (owner, 2026-12-25; desk144-1225): ON since PC144.
             Register(new LabRow
             {
                 id = "deskset", group = LabGroup.Tapes, name = "COMPUTER: ONE WEB PROGRAM", when = LabWhen.Now, option = true,
                 look = "My Computer, Recycle Bin; every site in KOL's address bar, last used first; boot screen once a day; no skip on the dial-up. OFF: an icon a site.",
-                env = new[] { "PSX_DESKSET" }, members = new[] { "LifeSim.DeskSet.On" }, def = () => false,
+                env = new[] { "PSX_DESKSET" }, members = new[] { "LifeSim.DeskSet.On" },
             });
             // THE COMPUTER AT TONY'S (owner, 2026-12-25; shop145-1225): OFF until its pictures were looked at.
             Register(new LabRow
@@ -2054,7 +2054,7 @@ namespace PSXRacing
             {
                 id = "phoneover", group = LabGroup.Tapes, name = "PHONE: OVER THE SCREEN", when = LabWhen.Now,
                 look = "Calls stand over the page you are on, phone in hand. P or the pad's VIEW takes it out. OLD: the PHONE page.",
-                env = new[] { "PSX_PHONEOVER" }, members = new[] { "LifeSim.PhoneLine.On" }, def = () => false,
+                env = new[] { "PSX_PHONEOVER" }, members = new[] { "LifeSim.PhoneLine.On" },
             });
             Register(new LabRow
             {

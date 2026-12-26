@@ -29,6 +29,14 @@ namespace PSXRacing.LifeSim
             WireNavigation();
         }
 
+        /// <summary>Leaned back and at rest: only now do the things have their buttons, so the pad's cursor goes to the computer.</summary>
+        void DeskArrived()
+        {
+            if (tab != "computer" || !PcLeaned || PcBooting || OverUp) return;
+            focusAfterRebuild = "desk_pc";
+            WireNavigation();
+        }
+
         /// <summary>B on the bare desktop: back in the chair. False where there is no desk (a phone's full-window computer).</summary>
         bool PcLeanBack()
         {

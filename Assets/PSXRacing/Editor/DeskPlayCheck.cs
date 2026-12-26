@@ -305,7 +305,7 @@ namespace PSXRacing.EditorTools
             while (Find("PcBoot") != null && Time.realtimeSinceStartup - t0 < 8f) yield return null;
             took = Time.realtimeSinceStartup - t0;
             yield return Frames(3);
-            Ok(took > 3f && took < 4.5f && Find("Btn_icon_mine") != null && S.pcBootDay == S.day, "then the desk", took.ToString("0.0") + " s");
+            Ok(took > 3f && took < 6.5f && Find("Btn_icon_mine") != null && S.pcBootDay == S.day, "then the desk", took.ToString("0.0") + " s");   // (3.9 by the clock; a full PC draws few frames)
             Go("main"); yield return Frames(3);
             Go("computer"); yield return Frames(3);
             Ok(Find("PcBoot") == null && Find("Btn_icon_mine") != null, "the same day again: the desk at once");
@@ -382,8 +382,9 @@ namespace PSXRacing.EditorTools
             Ok(stage.Room != null && !stage.Room.PhoneHome, "its base stands empty");
             string page = Get<string>("tab");
             PhoneLine.HangUp();
-            yield return new WaitForSecondsRealtime(0.6f);   // (one phone: it goes down out of the hand first)
-            Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", Get<string>("tab"));
+            for (float hung = Time.realtimeSinceStartup; !stage.Room.PhoneHome && Time.realtimeSinceStartup - hung < 6f;) yield return null;   // (one phone: it goes down out of the hand first; a full PC draws few frames)
+            yield return Frames(2);
+            Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", Get<string>("tab") + ", busy " + PhoneLine.Busy + ", home " + stage.Room.PhoneHome + ", leaned " + stage.Leaned);
             string no = PhoneLine.RingHere("tow");
             yield return Frames(20);
             Ok(no == null && PhoneLine.Ringing && stage.Room.PhoneRings, "somebody rings: the phone on the desk is lit", no ?? PhoneLine.Now?.step.ToString());
@@ -677,7 +678,22 @@ namespace PSXRacing.EditorTools
             mouse = InputSystem.AddDevice<Mouse>();
             touch = InputSystem.AddDevice<Touchscreen>();
             yield return Frames(5);
-            if (RaceFootage.Up && DeskShots.Env("PSX_DESKSHOTS_PLAYONLY", "") == "footage") { yield return Footage(); yield break; }   // DeskPlayCheck.Footage.cs
+            string only = DeskShots.Env("PSX_DESKSHOTS_PLAYONLY", "");   // "footage", "desk" or both with a comma: only these parts
+            if (RaceFootage.Up && only.Contains("footage")) yield return Footage();   // DeskPlayCheck.Footage.cs
+            if (DeskSet.On && only.Contains("desk"))
+            {
+                Call("PcShutDown");
+                yield return Frames(4);
+                Go("computer");
+                PcModel.On = true;
+                for (int i = 0; i < 240 && !Get<bool>("deviceUp"); i++) yield return null;
+                yield return new WaitForSecondsRealtime(2.5f);
+                Ok(Get<bool>("deviceUp") && Up() == "", "the computer is on the modelled PC, nothing open", Up());
+                yield return Desk(Get<Devices.DeviceStage>("deviceStage"));
+                yield return Press(GamepadButton.East);
+                Ok(Get<string>("tab") == "main", "B again: the house", Get<string>("tab"));
+            }
+            if (only != "") yield break;
             int index0 = S.trackIndex;
 
             DeskShots.Say("-- a pad: Track Files");

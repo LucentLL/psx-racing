@@ -48,8 +48,8 @@ namespace PSXRacing.Devices
 
         void Build()
         {
-            var finished = Force == 0 ? Resources.Load<GameObject>(Finished) : null;
-            var kit = finished == null && Force != 2 ? Resources.Load<GameObject>(Kit) : null;
+            var finished = Force == 0 ? PSXTexDecode.LoadPrefab(Finished) : null;
+            var kit = finished == null && Force != 2 ? PSXTexDecode.LoadPrefab(Kit) : null;
             var mat = Resources.Load<Material>(Plain);
             if (finished != null || kit != null) Wear(finished != null ? finished : kit, finished != null ? Finished : Kit, mat);
             else MakePlain(mat);
