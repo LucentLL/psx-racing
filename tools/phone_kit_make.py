@@ -139,7 +139,7 @@ g=px('glow').copy(); g[...,3]=1; save('glow',g,False)
 # ---- the parts ----
 for o in hi: bpy.data.objects.remove(o)
 root=bpy.data.objects.new('handset_placeholder',None); sc.collection.objects.link(root)
-keys=bpy.data.objects.new('Keys',None); sc.collection.objects.link(keys); keys.parent=root
+# (every part hangs directly on the root: with bake_space_transform the exporter turns grandchildren twice)
 groups={}
 for o in lo: groups.setdefault(info[o.data.materials[0].name][0],[]).append(o)
 one=bpy.data.materials.new('Handset')
@@ -156,7 +156,7 @@ for part,os_ in groups.items():
         for l in o.data.loops:
             v=o.data.vertices[l.vertex_index].co; uv[l.index].uv=((b[0]-v[0])/(b[0]-a[0]),(v[2]-a[2])/(b[2]-a[2]))
         print("LOG screen mm",(b-a)*1000)
-    o.parent=keys if part.startswith('Key_') else root
+    o.parent=root
     if part!='Body':
         bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o
         bpy.ops.object.origin_set(type='ORIGIN_GEOMETRY',center='BOUNDS')
