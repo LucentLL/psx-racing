@@ -64,7 +64,7 @@ namespace PSXRacing.EditorTools
             // (a hidden editor's window is small, and so are its letters: the glass stands on a camera of his window's size from here on)
             Glass();
             yield return null; yield return null;
-            Part("the glass at " + W + "x" + H);
+            Part("the glass at " + W + "x" + H + " (the window is " + Screen.width + "x" + Screen.height + ")");
             float until = Time.realtimeSinceStartup + 90f;
             while (rm.State == RaceManager.RaceState.Countdown && Time.realtimeSinceStartup < until) { Glass(); yield return null; }
             Part("the countdown");
@@ -125,7 +125,14 @@ namespace PSXRacing.EditorTools
             }
             foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
                 if (c.isRootCanvas && c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay)
-                { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = glass; c.planeDistance = 1f; }
+                {
+                    // (its scaler goes by the editor's window, not by this picture: the letters would be the small window's, blown up)
+                    float k = c.scaleFactor * H / Mathf.Max(1, Screen.height);
+                    var scaler = c.GetComponent<UnityEngine.UI.CanvasScaler>();
+                    if (scaler != null) scaler.enabled = false;
+                    c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = glass; c.planeDistance = 1f;
+                    c.scaleFactor = k;
+                }
         }
 
         void Shot(string what)
