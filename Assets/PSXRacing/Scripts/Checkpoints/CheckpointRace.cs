@@ -86,7 +86,7 @@ namespace PSXRacing
             // wrong way: remaining rising against the reference direction
             public float wrongRise, wrongTimer, wrongHold, lastRemGate = -1f; public int lastEdge = -1;
             public bool wrongWay;
-            public float lastRemGateSample; public float lastAdvanceTime;
+            public float lastRemGateSample; public float lastAdvanceTime, steppedAt;
             public int missedCount, slot;
             public int prevSt = -1; public float prevT;
             public bool onPath;
@@ -654,6 +654,9 @@ namespace PSXRacing
             }
             // THE LOST-AI WATCHDOG (DESIGN_v2 2.6): a rival whose remaining distance has not fallen 50 m in 20 s
             // (its own stuck detection has not fired) goes back on its road
+            // the race slept while its replay ran, the clock did not: the first frame after it set all seven rivals down on their road (12-25)
+            if (Time.time - c.steppedAt > 1f) c.lastAdvanceTime = Time.time;
+            c.steppedAt = Time.time;
             if (!c.isPlayer && Time.time - c.lastAdvanceTime > 20f && CheckpointFile.On("PSX_CP_RESPAWN"))
             {
                 c.lastAdvanceTime = Time.time; c.lastRemGateSample = float.PositiveInfinity;
