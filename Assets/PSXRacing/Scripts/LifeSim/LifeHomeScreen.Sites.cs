@@ -238,10 +238,13 @@ namespace PSXRacing.LifeSim
         {
             PcDesktop(null);
             float H = BodyH - PcTaskH;
-            float logo = PixSize(Mathf.Min(H * 0.42f, 230f));
-            float lx = ColR - logo - 90f, ly = -Mathf.Max(14f, (H - logo - 50f) * 0.5f);
-            PixImage(body, "logo", lx, ly, logo);
-            PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
+            if (!PcDrawWallpaper(MenuKit.HalfWidth * 2f, H))
+            {
+                float logo = PixSize(Mathf.Min(H * 0.42f, 230f));
+                float lx = ColR - logo - 90f, ly = -Mathf.Max(14f, (H - logo - 50f) * 0.5f);
+                PixImage(body, "logo", lx, ly, logo);
+                PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
+            }
 
             var progs = PcProgramsNew();
             float icon = PixSize(64f);
@@ -271,7 +274,7 @@ namespace PSXRacing.LifeSim
                 var edge = b.transform.Find("Edge");
                 if (edge != null) edge.gameObject.SetActive(false);
                 PixImage(b.transform, pr.id, -icon * 0.5f, 0f, icon);
-                FitNoCut(PcText(pr.label, 20, -CellW * 0.5f + 2f, -icon - 4f, CellW - 4f, 30f, Color.white,
+                PcIconCaption(PcText(pr.label, 20, -CellW * 0.5f + 2f, -icon - 4f, CellW - 4f, 30f, Color.white,
                     TextAnchor.MiddleCenter, false, b.transform), CellW - 4f);
             }
         }

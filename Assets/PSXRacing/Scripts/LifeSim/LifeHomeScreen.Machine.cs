@@ -119,35 +119,42 @@ namespace PSXRacing.LifeSim
             Look("LIGHT", !PcNight, dx, "Btn_look_light", () => { PcNight = false; Rebuild(); });
             Look("DARK", PcNight, dx + bw + 6f, "Btn_look_dark", () => { PcNight = true; Rebuild(); });
             dy -= bh + 6f;
-            PcText("WALLPAPER", 20, dx, dy, half, 24f, PcInk, bold: true);
+            FitNoCut(PcText("WALLPAPER   -   " + PcDeskArt.Papers[PcPaperPick], 20, dx, dy, half, 24f, PcInk, bold: true), half);
             dy -= 25f;
-            int n = PcDeskArt.Papers.Length;
-            float sw = (half - 6f * (n - 1)) / n, sh = y - topH - dy;
-            sh = -sh;
+            int n = PcDeskArt.PaperCount;
+            float sw = (half - 6f * (n - 1)) / n, sh = topH + dy - y;
             for (int i = 0; i < n; i++)
             {
-                int pick = i;
-                bool on = PcPaperPick == i;
+                // Show the two pictures first, without renumbering saved tiles.
+                int pick = PcDeskArt.PaperAt(i);
+                bool on = PcPaperPick == pick;
                 var b = PcButton("", dx + i * (sw + 6f), dy, sw, sh, () => { PcPaperPick = pick; Rebuild(); });
-                b.gameObject.name = "Btn_paper_" + i;
+                b.gameObject.name = "Btn_paper_" + pick;
                 var swatch = PcRect(b.transform, "PcPaperTile", -sw * 0.5f + 5f, -5f, sw - 10f, sh - 10f, PcDesk);
-                var tex = PcDeskArt.Paper(i);
+                var tex = PcDeskArt.Paper(pick);
                 if (tex != null)
                 {
-                    var go = new GameObject("PcPaperPic", typeof(RectTransform));
+                    var go = new GameObject("PcPaperPic", typeof(RectTransform), typeof(RawImage));
                     go.transform.SetParent(swatch, false);
-                    var ri = go.AddComponent<RawImage>();
+                    var ri = go.GetComponent<RawImage>();
                     ri.texture = tex;
-                    ri.color = PcDesk;
                     ri.raycastTarget = false;
                     ri.rectTransform.anchorMin = Vector2.zero; ri.rectTransform.anchorMax = Vector2.one;
                     ri.rectTransform.offsetMin = ri.rectTransform.offsetMax = Vector2.zero;
-                    float tile = 16f * Mathf.Max(1f, Mathf.Round(2f / UnitsPerPixel())) * UnitsPerPixel();
-                    ri.uvRect = new Rect(0f, 0f, (sw - 10f) / tile, (sh - 10f) / tile);
+                    if (PcDeskArt.IsPicture(pick))
+                        ri.uvRect = PcDeskArt.PictureUV(tex, sw - 10f, sh - 10f);
+                    else
+                    {
+                        ri.color = PcDesk;
+                        float tile = 16f * Mathf.Max(1f, Mathf.Round(2f / UnitsPerPixel())) * UnitsPerPixel();
+                        ri.uvRect = new Rect(0f, 0f, (sw - 10f) / tile, (sh - 10f) / tile);
+                    }
                 }
-                FitNoCut(PcText(PcDeskArt.Papers[i], 20, -sw * 0.5f + 4f, -(sh - 24f) * 0.5f, sw - 8f, 24f, on ? new Color(1f, 0.90f, 0.35f, 1f) : Color.white,
-                    TextAnchor.MiddleCenter, true, b.transform), sw - 10f);
-                if (on) PcBevel((RectTransform)b.transform, false, 4f);
+                if (on)
+                {
+                    PcBevel((RectTransform)b.transform, false, 4f);
+                    PcRect(b.transform, "PcPaperChosen", -sw * 0.5f + 4f, 4f - sh, sw - 8f, 4f, new Color(1f, 0.86f, 0.30f));
+                }
             }
             y -= topH + 8f;
 

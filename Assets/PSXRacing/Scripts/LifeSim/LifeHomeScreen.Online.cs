@@ -497,18 +497,26 @@ namespace PSXRacing.LifeSim
         public static string Url(string host, string rest = "") => Scheme + host + ".kol/" + rest;
     }
 
-    /// <summary>The owner's own picture for the desktop, staged by tools/windoors-kit.ps1 and never in the repository. Without it
-    /// (null) the desk has its pattern, its pixel door and its name.</summary>
+    /// <summary>Private desktop art staged by tools/windoors-kit.ps1. Either file can be absent.</summary>
     public static class WindoorsKit
     {
-        static Texture2D teal;
-        static bool asked;
+        static Texture2D teal, hill;
+        static bool askedTeal, askedHill;
+        // The wallpaper preference is independent of the optional KOL and boot sequence.
         public static Texture2D Teal
         {
             get
             {
-                if (!asked) { asked = true; teal = Resources.Load<Texture2D>("Devices/WindoorsKit/teal"); }
-                return DeskSet.On ? teal : null;
+                if (!askedTeal) { askedTeal = true; teal = Resources.Load<Texture2D>("Devices/WindoorsKit/teal"); }
+                return teal;
+            }
+        }
+        public static Texture2D Hill
+        {
+            get
+            {
+                if (!askedHill) { askedHill = true; hill = Resources.Load<Texture2D>("Devices/WindoorsKit/hill"); }
+                return hill;
             }
         }
     }
