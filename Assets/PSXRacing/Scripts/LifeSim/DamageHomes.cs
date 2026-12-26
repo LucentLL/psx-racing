@@ -66,7 +66,12 @@ namespace PSXRacing.LifeSim
         {
             if (!d.TryGetValue(key, out var have)) return;
             var l = new List<string>(have);
-            foreach (var id in ids) if (!l.Contains(id)) l.Add(id);
+            foreach (var id in ids)
+            {
+                if (!l.Contains(id)) l.Add(id);
+                string look = VisualOnly.LookOf(id);      // the same part covers the same place struck for its look alone
+                if (look != null && !l.Contains(look)) l.Add(look);
+            }
             d[key] = l.ToArray();
         }
 
@@ -136,6 +141,7 @@ namespace PSXRacing.LifeSim
             float pct = 0f;
             foreach (var f in car.faults)
                 if (f != null && (f.id == DamageModel.PanelId || f.id == DamageModel.GlassId)) pct += Mathf.Max(0f, f.mag);
+                else if (f != null && VisualOnly.Is(f.id)) pct += Mathf.Max(0f, f.mag - VisualOnly.RealMag(car, f));
                 else if (f != null && SrsOn && f.id == SrsBag.Id && f.mag > 0f) pct += SrsValuePct * (1f + 0.5f * (Mathf.Min(f.mag, 2f) - 1f));   // R1c-A
                 else if (f != null && WheelScuff.On && WheelScuff.Is(f.id)) pct += Mathf.Max(0f, f.mag);   // damage round 2: a scraped rim
             return 1f - Mathf.Min(ValueCap, pct / 100f);
@@ -155,6 +161,9 @@ namespace PSXRacing.LifeSim
                 case DamageModel.PanelId: return "value -1..-8% by stage";
                 case DamageModel.LampId: return "that lamp dark";
                 case DamageModel.GlassId: return "value -3/-15/-40% by stage";
+                case VisualOnly.PanelId: return "looks only: value -1..-8% by stage";
+                case VisualOnly.LampId: return "looks only: broken glass, still lit";
+                case VisualOnly.GlassId: return "looks only: value -3/-15/-40% by stage";
                 case SrsBag.Id: return SrsOn ? "value -12% (both bags -18%); dealer parts only" : null;   // R1c-A
             }
             if (WheelScuff.Is(id)) return "that rim scraped: value -0.4/-1/-2% by stage";   // damage round 2

@@ -508,7 +508,7 @@ namespace PSXRacing
 
         // ================= what a car's dents are =================
         /// <summary>The panel rows: while one stands for a place, that place is bent.</summary>
-        static bool Bodywork(string id) => id == DamageModel.PanelId || id == DamageModel.BarId || id == DamageModel.GlassId;
+        static bool Bodywork(string id) { id = VisualOnly.BaseOf(id); return id == DamageModel.PanelId || id == DamageModel.BarId || id == DamageModel.GlassId; }
 
         static bool Stands(OwnedCar car, CarEvent e)
         {
@@ -546,7 +546,7 @@ namespace PSXRacing
                         if (e != null && e.dents != null && e.dents.Count > 0 && Stands(car, e)) into.AddRange(e.dents);
                 if (car.faults != null)
                     foreach (var f in car.faults)
-                        if (f != null && f.id == DamageModel.PanelId && !Drawn(car, f)) into.Add(FromRow(f, half));
+                        if (f != null && VisualOnly.BaseOf(f.id) == DamageModel.PanelId && !Drawn(car, f)) into.Add(FromRow(f, half));
             }
             if (drive != null)
                 foreach (var inc in drive)

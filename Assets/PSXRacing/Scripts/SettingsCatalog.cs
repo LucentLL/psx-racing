@@ -290,12 +290,14 @@ namespace PSXRacing
             Step(SettingsTab.Gameplay, "CLUSTER BULB", () => ClusterBulbs.Name,
                  "The color behind the dials after dark.",
                  () => ClusterBulbs.Cycle(1));
-            // The arcade's crash damage (ArcadeDamage): a career always takes
-            // its damage, so the row is the arcade's alone.
+            // Crash damage: the arcade's (ArcadeDamage, a preference) and the
+            // career's (VisualOnly, in its save).
             if (ArcadeDamage.On && ArcadeMode.Active)
                 Step(SettingsTab.Gameplay, "DAMAGE", () => ArcadeDamage.Label,
-                     "FULL: crashes dent, break lamps and bend the car, and a wreck is a DNF. VISUAL ONLY: the dents alone. Next race.",
+                     "FULL: crashes break the car, and a wreck is a DNF. VISUAL ONLY: it looks damaged but drives as before. Next race.",
                      () => ArcadeDamage.Cycle());
+            else if (VisualOnly.Offered)
+                Step(SettingsTab.Gameplay, "DAMAGE", () => VisualOnly.Label, VisualOnly.Blurb, VisualOnly.Toggle);
             // On foot only - and the CITY edition has no feet: nobody gets out
             // of a car there, so the row would be a switch for nothing.
             if (Edition.HasCareer)
