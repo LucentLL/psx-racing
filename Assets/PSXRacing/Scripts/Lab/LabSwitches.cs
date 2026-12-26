@@ -1880,6 +1880,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "wallpush", group = LabGroup.Cars, name = "MY CAR: NO LAUNCH OUT OF WALLS", when = LabWhen.Now, def = () => false,
+                look = "A car that has got into a barrier or a wall is put out of it gently; it is no longer shot into the air.",
+                env = new[] { "PSX_WALL_PUSH" }, members = new[] { "CarController.WallPushOn" },
+            });
+            Register(new LabRow
+            {
                 id = "carrub", group = LabGroup.Traffic, name = "DOOR TO DOOR IS NO CRASH", when = LabWhen.Now, def = () => true,
                 look = "Leaning on another car at the same speed costs what the two slide on each other, not what a wall would at that speed.",
                 env = new[] { "PSX_CAR_RUB" }, members = new[] { "CollisionResponder.RubOn" },
