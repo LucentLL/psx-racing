@@ -42,6 +42,11 @@ namespace PSXRacing.EditorTools
             ("after", "SPRING, CLEAR, CLEAR AIR, ROAD WET, GROUND WET", new WeatherPicks(1, 0, 0, 2, 1)),
             ("octsnow", "FALL, CLEAR, LIGHT SNOW, ROAD WET, GROUND SNOW", new WeatherPicks(3, 0, 5, 2, 3)),
             ("dry", "FALL, CLEAR, CLEAR AIR, ROAD DRY, GROUND DRY", new WeatherPicks(3, 0, 0, 0, 0)),
+            // (winter145: the career's February; and July, where the winter row may change nothing)
+            ("winter", "WINTER, CLEAR, CLEAR AIR, ROAD DRY, GROUND DRY", new WeatherPicks(0, 0, 0, 0, 0)),
+            ("winterpatchy", "WINTER, CLEAR, CLEAR AIR, ROAD WET, GROUND PATCHY SNOW", new WeatherPicks(0, 0, 0, 2, 2)),
+            ("wintersnow", "WINTER, CLEAR, CLEAR AIR, ROAD WET, GROUND SNOW", new WeatherPicks(0, 0, 0, 2, 3)),
+            ("july", "SUMMER, CLEAR, CLEAR AIR, ROAD DRY, GROUND DRY", new WeatherPicks(2, 0, 0, 0, 0)),
         };
 
         internal static bool done;
@@ -310,7 +315,8 @@ namespace PSXRacing.EditorTools
                 WetRoads(id);
                 foreach (var f in WeatherLayerShots.Env("PSX_WLSHOTS_AT_" + id, WeatherLayerShots.Env("PSX_WLSHOTS_AT", "0.5")).Split(','))
                 {
-                    int i = path.Wrap(Mathf.RoundToInt(float.Parse(f, I) * path.Count));
+                    // ("m32" = 32 m from the start, "0.5" = half way)
+                    int i = path.Wrap(Mathf.RoundToInt(f.StartsWith("m") ? float.Parse(f.Substring(1), I) / path.spacing : float.Parse(f, I) * path.Count));
                     yield return Stand(path.GetPoint(i), path.GetTangent(i), path.roadWidth * 0.25f);
                     yield return States(id + "_" + f.Replace(".", ""));
                 }
@@ -441,6 +447,9 @@ namespace PSXRacing.EditorTools
             foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_STATES_" + venue, every0).Split(','))
             {
                 string id = raw.Trim(); bool old = id.EndsWith("+old"); if (old) id = id.Substring(0, id.Length - 4);
+                // (winter145: "+rows" = the state with the LAB row winterlook off, then turned on live, as he will; the four numbers are
+                // the forests' share of the main thread, ms a frame, and what is drawn)
+                if (id.EndsWith("+rows")) { id = id.Substring(0, id.Length - 5); yield return WinterRows(place, id); continue; }
                 if (id == "strip") { yield return Strip(place); continue; }
                 if (id == "far") { yield return Far(place); continue; }
                 if (id == "clouds") { yield return Clouds(place); continue; }
@@ -493,6 +502,46 @@ namespace PSXRacing.EditorTools
             }
             WeatherLayers.Separate = true;
             rig.on = false;
+        }
+
+        IEnumerator WinterRows(string place, string id)
+        {
+            int si = Array.FindIndex(WeatherLayerShots.States, x => x.id == id); if (si < 0) { Say("no state " + id); yield break; }
+            bool was = WinterLook.On; WinterLook.On = false; WeatherLayers.Separate = true;
+            RaceHandoff.Picks = WeatherLayerShots.States[si].picks; RaceHandoff.ShowerSeed = 1224; RaceHandoffApplier.RefreshWorld();
+            for (int k = 0; k < 130; k++) yield return null;
+            foreach (bool on in new[] { false, true, false })
+            {
+                float t0 = Time.realtimeSinceStartup;
+                WinterLook.On = on;
+                float flip = (Time.realtimeSinceStartup - t0) * 1000f;
+                yield return null; yield return null;
+                PSXTexDecode.StampAll();
+                for (int k = 0; k < 30; k++) yield return null;
+                var w = Seasons.Now; string tag = place + "_" + id + (on ? "_NEW" : "_OLD");
+                var watch = System.Diagnostics.Stopwatch.StartNew(); int n = 0;
+                while (n < 60) { n++; yield return null; }
+                Say($"  {tag}: {WeatherLayerShots.States[si].words}; drawn {Seasons.FiveLine(w, Seasons.Current)}; dress {Seasons.DressNames[SeasonDress.AppliedDress]}, ground {Seasons.DressNames[SeasonDress.AppliedGround]}{(SeasonDress.AppliedPatchy ? " + PATCHES" : "")}; " +
+                    $"the flip itself {flip:0.00} ms, {WinterLook.Built ?? "far twigs in"}; 60 frames {watch.Elapsed.TotalMilliseconds / 60.0:0.00} ms each (editor)");
+                foreach (var v in WeatherLayerShots.Env("PSX_WLSHOTS_VIEWS", "chase,driver").Split(','))
+                {
+                    // (a third time OFF: the picture has to come back as it was)
+                    string file = tag + (on || !File.Exists(Path.Combine(shots, "wl_" + tag + "_" + v.Trim() + ".png")) ? "" : "_AGAIN") + "_" + v.Trim();
+                    bool chase = v.Trim() == "chase";
+                    Vector3 f = car.transform.forward; f.y = 0f; f.Normalize(); if (v.Trim() == "back") f = -f; Vector3 r = Vector3.Cross(Vector3.up, f);
+                    Vector3 eye = car.transform.position + Vector3.up * 1.0f - r * 0.37f + f * 0.2f, look = f * 20f + r * 3f - Vector3.up * 1.0f;
+                    if (v.Trim() == "verge") { eye = car.transform.position + Vector3.up * 1.0f + r * 1.0f; look = f * 8f + r * 7f - Vector3.up * 1.6f; }
+                    if (v.Trim() == "wood") { eye = car.transform.position + Vector3.up * 1.6f; look = f * 10f + r * 14f + Vector3.up * 3f; }
+                    var hidden = new List<Renderer>();
+                    yield return At(eye, Quaternion.LookRotation(look), chase ? 0f : 62f, !chase, () =>
+                    {
+                        if (!chase) foreach (var x in car.GetComponentsInChildren<Renderer>()) if (x.enabled) { x.enabled = false; hidden.Add(x); }
+                        Shot(file);
+                        foreach (var x in hidden) if (x != null) x.enabled = true;
+                    }, 6);
+                }
+            }
+            WinterLook.On = was; rig.on = false;
         }
 
         /// <summary>The same place in the same light rain with more or fewer drops: from the driver's eye, and as the game's own
