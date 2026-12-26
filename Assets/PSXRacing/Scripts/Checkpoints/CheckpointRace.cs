@@ -625,6 +625,10 @@ namespace PSXRacing
             c.prevSt = curSt; c.prevT = curT;
             if (p.finished) return;
 
+            // the race slept while its replay ran, the clock did not: the first frame after it set all seven rivals down on their road (12-25). Here, over
+            // the ruler's early way out: a car without an answer for a second has not slept
+            if (Time.time - c.steppedAt > 1f) c.lastAdvanceTime = Time.time;
+            c.steppedAt = Time.time;
             // ---- the ruler (a frame with no finite answer - a car between graph states - keeps the last one)
             if (float.IsInfinity(rg) || float.IsNaN(rg))
             {
@@ -654,9 +658,6 @@ namespace PSXRacing
             }
             // THE LOST-AI WATCHDOG (DESIGN_v2 2.6): a rival whose remaining distance has not fallen 50 m in 20 s
             // (its own stuck detection has not fired) goes back on its road
-            // the race slept while its replay ran, the clock did not: the first frame after it set all seven rivals down on their road (12-25)
-            if (Time.time - c.steppedAt > 1f) c.lastAdvanceTime = Time.time;
-            c.steppedAt = Time.time;
             if (!c.isPlayer && Time.time - c.lastAdvanceTime > 20f && CheckpointFile.On("PSX_CP_RESPAWN"))
             {
                 c.lastAdvanceTime = Time.time; c.lastRemGateSample = float.PositiveInfinity;
