@@ -33,7 +33,7 @@ files = {"a": (program(a, "a"), a), "b": (program(b, "b"), b)}
 
 def fxc(side, keys, stage, api, out, compiled):
     src, folder = files[side]
-    d = [f"SHADER_API_{api}=1", "SHADER_TARGET=45", "UNITY_VERSION=60000505", "SHADER_AVAILABLE_COMPUTE=1", "UNITY_ENABLE_REFLECTION_BUFFERS=1",
+    d = [f"SHADER_API_{x}=1" for x in api.split("+")] + ["SHADER_TARGET=45", "UNITY_VERSION=60000505", "SHADER_AVAILABLE_COMPUTE=1", "UNITY_ENABLE_REFLECTION_BUFFERS=1",
          "UNITY_USE_DITHER_MASK_FOR_ALPHABLENDED_SHADOWS=1", "UNITY_PBS_USE_BRDF1=1", "UNITY_SPECCUBE_BOX_PROJECTION=1", "UNITY_SPECCUBE_BLENDING=1",
          "SHADER_STAGE_" + ("VERTEX" if stage == "vert" else "FRAGMENT") + "=1"] + [k + "=1" for k in keys]
     if "PROCEDURAL_INSTANCING_ON" in keys: d.append("UNITY_INSTANCING_PROCEDURAL_FUNC=PSXForestSetup")   # (Unity: #pragma instancing_options)
@@ -66,14 +66,14 @@ def one(job):
 kinds = ("", "PSX_ATLAS_RECT", "PSX_FURNITURE", "PSX_FACADE") if ALL else ("PSX_FACADE",)
 sets = [tuple(x for x in s if x) for s in itertools.product(kinds, ("", "PSX_SKYVIS"), ("", "INSTANCING_ON", "PROCEDURAL_INSTANCING_ON"),
         ("", "PSX_LODFADE"), ("", "PSX_GROUNDBLEND"), ("", "PSX_ROCKFACE"), ("", "PSX_HD"))]
-jobs = [(k, st, api, False) for k in sets for st in ("vert", "frag") for api in ("D3D11", "D3D12")]
+jobs = [(k, st, api, False) for k in sets for st in ("vert", "frag") for api in ("D3D11", "D3D12", "D3D11+D3D12")]
 # (keywords of the fragment alone never reach a vertex shader)
 jobs = [j for j in jobs if j[1] == "frag" or not {"PSX_HD", "PSX_GROUNDBLEND", "PSX_ROCKFACE"} & set(j[0])]
 if COMPILE:
-    jobs += [(k, st, "D3D12", True) for k in (("PSX_FACADE",), ("PSX_FACADE", "PSX_HD"), ("PSX_FACADE", "PSX_SKYVIS", "PSX_HD")) for st in ("vert", "frag") if st == "frag" or "PSX_HD" not in k]
+    jobs += [(k, st, "D3D11", True) for k in (("PSX_FACADE",), ("PSX_FACADE", "PSX_HD"), ("PSX_FACADE", "PSX_SKYVIS", "PSX_HD")) for st in ("vert", "frag") if st == "frag" or "PSX_HD" not in k]
 jobs = [(i,) + j for i, j in enumerate(jobs)]
 same = bad = failed = 0
-with cf.ThreadPoolExecutor(4) as pool:
+with cf.ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as pool:
     for job, ok, more in pool.map(one, jobs):
         name = f"{'compiled' if job[4] else 'source'} {job[3]} {job[2]} {' '.join(job[1]) or '(none)'}"
         if ok is None: failed += 1; print("FAILED", name, "|", str(more).strip()[-500:]) if failed < 6 else None
