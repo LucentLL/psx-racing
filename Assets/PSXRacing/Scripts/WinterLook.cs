@@ -11,10 +11,11 @@ namespace PSXRacing
     /// The cause of the first and third is one: the colour rule for leaves (<see cref="FoliageLook"/>) stops at the end of fall, and
     /// the leaf sheets are then drawn with the old gains (saturation x1.3, brightness x1.6) that were made for the pack's dull summer
     /// sheets. Here, in winter and in snow, every leaf that has those gains is brought to the light and dark of its kind:
-    ///   * evergreens (pines, spruce, laurel, rosebay, Christmas fern) to the green they have in fall;
+    ///   * evergreens (pines, spruce, Christmas fern) to the green they have in fall, rosebay and laurel darker and duller;
     ///   * dead grass and fern to dull straw, held leaves to grey-brown, never brighter than they were;
     ///   * the beeches bare, near and far, in twigs without the old sheet's leaf outlines (<see cref="WinterTrees"/>), brown leaves on
     ///     the small beech only;
+    ///   * the bare wood lighter (<see cref="WoodLift"/>), and the soft herbs gone to the ground;
     ///   * the pavement's fringe dull, and one tuft in four;
     ///   * no snow on the ground of a stage where the GROUND layer says there is none (<see cref="SeasonDress"/>), and where it says
     ///     patchy snow, thin snow with a soft edge (<see cref="PatchySnow"/>).
@@ -56,10 +57,14 @@ namespace PSXRacing
         /// <summary>rgb a hue (linear), w the luminance a leaf of the kind has by day (linear albedo).</summary>
         static readonly Vector4 Green = new Vector4(0.74f, 1.00f, 0.22f, 0.059f),      // FoliageLook's fall evergreen: Greens[3] x 0.80
                                 CityGreen = new Vector4(0.66f, 1.00f, 0.24f, 0.056f),
+                                Leather = new Vector4(0.72f, 1.00f, 0.40f, 0.034f),    // rosebay and mountain laurel: thick, dark, dull
+                                Fern = new Vector4(0.74f, 1.00f, 0.32f, 0.045f),       // Christmas fern, flat on the litter
                                 Straw = new Vector4(1.00f, 0.72f, 0.37f, 0.080f);
         const float HeldLum = 0.055f, HeldSat = 0.70f, FringeLum = 0.080f;
         /// <summary>By day PSX/Lit takes this off a leaf's colour (LEAF_ALBEDO_CUT, TREE_CALM_K: 0.30 both).</summary>
         const float DayCut = 0.30f;
+        /// <summary>What a stage's far evergreen card needs over its near needles to be as light (measured).</summary>
+        public static float FarNeedle = EnvF("PSX_WINTERFARNEEDLE", 1.5f);
         /// <summary>The leaf gains of the builder start here (LeafBrightness 1.6); a sheet drawn at its own light is left alone.</summary>
         const float Lifted = 1.3f;
 
@@ -94,8 +99,12 @@ namespace PSXRacing
         }
 
         static bool Town => FoliageLook.City && !FoliageLook.Stage;
-        static Vector4 To(Kind kind) =>
-            kind == Kind.Needle ? (Town ? FoliageLook.CityNeedle : FoliageLook.Needle) : kind == Kind.Green ? (Town ? CityGreen : Green) : Straw;
+        static Vector4 To(Kind kind, string leaf) =>
+            kind == Kind.Needle ? (Town ? FoliageLook.CityNeedle : FoliageLook.Needle)
+            : kind != Kind.Green ? Straw
+            : leaf.StartsWith("RP_Rosebay") || leaf.StartsWith("RP_MountainLaurel") ? Leather
+            : leaf.StartsWith("RP_ChristmasFern") ? Fern
+            : Town ? CityGreen : Green;
 
         /// <summary>How much of a leaf's light is left in winter: its kind's over what its sheet, tint and gain gave; never more than 1.</summary>
         static float Share(Material m, Kind kind)
@@ -103,7 +112,7 @@ namespace PSXRacing
             var mean = Mean(m);
             float have = Lum(mean) * m.GetVector(VividId).y * (1f - DayCut);
             if (mean.w <= 0f || have <= 1e-4f) return 1f;
-            return Mathf.Min(1f, (kind == Kind.Held ? HeldLum : kind == Kind.Fringe ? FringeLum : To(kind).w) / have);
+            return Mathf.Min(1f, (kind == Kind.Held ? HeldLum : kind == Kind.Fringe ? FringeLum : To(kind, m.name).w) / have);
         }
 
         /// <summary>A leaf material as it is worn in winter: a copy in its kind's colour at <paramref name="share"/> of its light. A far
@@ -121,7 +130,7 @@ namespace PSXRacing
             {
                 float hue = kind == Kind.Held ? 0f : kind == Kind.Fringe ? 0.6f : 0.80f;
                 c.SetVector(VividId, new Vector4(kind == Kind.Held ? HeldSat : 0.90f, old.y * share, old.z, hue));
-                var to = To(kind);
+                var to = To(kind, m.name);
                 if (hue > 0f) c.SetColor(TargetId, new Color(to.x, to.y, to.z, 1f).gamma);
                 // (each plant a little warmer or cooler than the next, as the fall rule has it; no share in another colour)
                 if (c.HasProperty(TulipId)) c.SetColor(TulipId, new Color(1f, 1f, 1f, 0.0001f));
@@ -151,7 +160,39 @@ namespace PSXRacing
             if (kind == Kind.AsItIs) return;
             float share = Share(leaf, kind);
             leaf = Natural(leaf, kind, share, false, made);
-            far = Natural(far, kind, share, snow, made);
+            // (a stage's far evergreen was a third darker than the tree it stands for: TreeMatchAudit at Gillespie Gap, winter, 16 species)
+            far = Natural(far, kind, kind == Kind.Needle && !Town ? share * FarNeedle : share, snow, made);
+        }
+
+        // ---- the bare wood ----------------------------------------------------------------------------------------------------
+        /// <summary>BARK STANDS IN THE LIGHT IN WINTER. A trunk's shaded side has a tenth of its sunny side's light here; in a bare wood
+        /// under an open sky with leaf litter below it is about a fifth, and in photos of these very places (Gillespie Gap, the Little
+        /// Switzerland tunnel, Linn Cove: ART/Reference_Photos/Ridge_Coast_2026-12-25) bare woods have a middle value of 60, the light
+        /// trunks 100 to 150; the row had 39 and 60 to 90. The light is the shader's and stays: bark, twigs and far card together are
+        /// this much lighter (linear), so that near and far stay one tree.</summary>
+        public static float WoodLift = EnvF("PSX_WINTERWOOD", 1.7f), TownWoodLift = EnvF("PSX_WINTERWOOD_CITY", 1.4f);
+        static float EnvF(string k, float d) => float.TryParse(System.Environment.GetEnvironmentVariable(k), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : d;
+
+        /// <summary>A tree that stands without its leaves in this dress (or with the few a small beech keeps): trunk and limbs of its own, and
+        /// for leaves nothing, twigs or held leaves.</summary>
+        public static bool BareTree(MeshForest.Variant v, Material leaf)
+        {
+            if (v == null || v.leafSub == null || v.height < 2.5f) return false;
+            bool leaves = false, wood = false;
+            foreach (bool s in v.leafSub) { leaves |= s; wood |= !s; }
+            return leaves && wood && (leaf == null || leaf.name.StartsWith("NM_beech"));
+        }
+        /// <summary>Its bark, twigs or far card as they are worn in winter: the same material, lighter.</summary>
+        public static Material Wood(Material m, Dictionary<Material, Material> made)
+        {
+            float k = Town ? TownWoodLift : WoodLift;
+            if (m == null || k <= 0f || Mathf.Approximately(k, 1f)) return m;
+            if (made.TryGetValue(m, out var c) && c != null) return c;
+            var t = m.color.linear;
+            c = new Material(m) { name = m.name + "_winter145", hideFlags = HideFlags.DontSave };
+            c.color = new Color(t.r * k, t.g * k, t.b * k, m.color.a).gamma;
+            made[m] = c;
+            return c;
         }
 
         /// <summary>The city's pine cards at a freeway's edge (CityMeshTrees): their light to PC144's, as their own trees'.</summary>
@@ -162,6 +203,12 @@ namespace PSXRacing
             var kind = KindOf(leaf, pine.leafDress[(int)Season.Summer]);
             return kind == Kind.Needle || kind == Kind.Green ? Share(leaf, kind) : 1f;
         }
+
+        /// <summary>The wood's soft herbs (the pack's plant_beech_forest and shaggy_soldier): gone to the ground in winter. Pale green leaves on
+        /// bare stalks in February were theirs.</summary>
+        public static bool IsHerb(MeshForest.Variant v) =>
+            v != null && v.lods != null && v.lods.Length > 0 && v.lods[0] != null &&
+            (v.lods[0].name.StartsWith("plant_beech_forest", System.StringComparison.OrdinalIgnoreCase) || v.lods[0].name.StartsWith("shaggy_soldier", System.StringComparison.OrdinalIgnoreCase));
 
         // ---- the pavement's fringe --------------------------------------------------------------------------------------------
         const string FringeName = "RP_PavementFringe";

@@ -63,6 +63,7 @@ namespace PSXRacing.EditorTools
             string prefix = WorldKit.MeshPrefix; WorldKit.MeshPrefix = "";
             var camGo = new GameObject("WinterTreesBakeCam") { hideFlags = HideFlags.HideAndDontSave };
             var list = new List<WinterTrees.Tree>();
+            var shares = new List<float>();
             var todo = new List<(WinterTrees.Tree t, Material leaf, string key, string gain, string win, string snow, Vector3 at)>();
             try
             {
@@ -79,7 +80,8 @@ namespace PSXRacing.EditorTools
                     for (int s = 0; s < 2; s++)
                     {
                         Shader.SetGlobalFloat("_PSXSnowCover", s == 1 ? 2f : 0f);
-                        paths[s] = TMBakeSheet(cam, shown, leaf, halfW, yLo, yHi, reach, cw, ch, key + (s == 1 ? "_snow" : ""), out float cover);
+                        paths[s] = TMBakeSheet(cam, shown, leaf, halfW, yLo, yHi, reach, cw, ch, key + (s == 1 ? "_snow" : ""), out float cover, shares);
+                        if (paths[s] != null) paths[s] = WinterFarTexture(paths[s], shares);
                         Shader.SetGlobalFloat("_PSXSnowCover", 0f);
                         Log($"Winter trees: {key}{(s == 1 ? "_snow" : "")}: {2f * halfW:0.0} x {yHi - yLo:0.0} m, {cw * TMViews} x {ch} px, cover {cover * 100f:0.0} %");
                     }
@@ -139,20 +141,76 @@ namespace PSXRacing.EditorTools
             a.LoadImage(File.ReadAllBytes(big)); b.LoadImage(File.ReadAllBytes(small));
             int S = a.width;
             if (a.height != S || b.width != S || b.height != S / 2) { Log("WARN: winter trees: the twig sheet's sizes do not fit"); Object.DestroyImmediate(a); Object.DestroyImmediate(b); return null; }
-            var t = new Texture2D(S, S, TextureFormat.RGBA32, true, false) { name = Path.GetFileName(stem) + "145", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 1 };
+            var t = new Texture2D(S, S, TextureFormat.RGBA32, true, false) { name = Path.GetFileName(stem) + "145", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
             t.SetPixels32(a.GetPixels32(), 0);
             for (int k = 1, x = 0; k < t.mipmapCount; x += S >> k, k++) t.SetPixels(b.GetPixels(x, S / 2 - (S >> k), S >> k, S >> k), k);
             t.Apply(false, false);
-            EditorUtility.CompressTexture(t, TextureFormat.DXT5, TextureCompressionQuality.Best);
             Object.DestroyImmediate(a); Object.DestroyImmediate(b);
-            string path = stem + "145.asset";
+            t = AssetDatabase.LoadAssetAtPath<Texture2D>(WinterTextureAsset(t, stem + "145.asset"));
+            Log($"Winter trees: twigs {S} px with {t.mipmapCount} drawn sizes, {t.format}");
+            return t;
+        }
+
+        /// <summary>THE FAR CARD OF A BARE CROWN KEEPS ITS TWIGS. The bake draws a twig thinner than a texel as single dots, as many as it
+        /// covers; drawn a little smaller the import's mips lose them (a quarter of a dot is under the cut) and give their area to the trunk:
+        /// at the hand-over the near crown spanned 2.7 m and its card 1.2 (TreeMatchAudit), and a wood across the lake stood in poles. Here
+        /// every size is dotted anew from the covered share, and a dot alone is strong enough to be one pixel wherever it falls.</summary>
+        static string WinterFarTexture(string png, List<float> shares)
+        {
+            var src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            src.LoadImage(File.ReadAllBytes(Path.Combine(Directory.GetParent(Application.dataPath).FullName, png)));
+            int W = src.width, H = src.height;
+            if (shares.Count != W * H) { Log("WARN: winter trees: " + png + ": no shares, the import's own mips"); Object.DestroyImmediate(src); return png; }
+            var px = src.GetPixels32();
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, true, false) { name = Path.GetFileNameWithoutExtension(png), wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, anisoLevel = 1 };
+            for (int k = 0; k < t.mipmapCount; k++)
+            {
+                int w = Mathf.Max(1, W >> k), h = Mathf.Max(1, H >> k);
+                var o = new Color32[w * h]; var keep = new bool[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int x0 = x * W / w, x1 = Mathf.Max(x0 + 1, (x + 1) * W / w), y0 = y * H / h, y1 = Mathf.Max(y0 + 1, (y + 1) * H / h);
+                        float r = 0f, g = 0f, b = 0f, n = 0f, s = 0f;
+                        for (int yy = y0; yy < y1; yy++)
+                            for (int xx = x0; xx < x1; xx++)
+                            {
+                                int i = yy * W + xx; float q = shares[i] + 0.002f;
+                                r += px[i].r * q; g += px[i].g * q; b += px[i].b * q; n += q; s += shares[i];
+                            }
+                        s /= (x1 - x0) * (y1 - y0);
+                        o[y * w + x] = new Color32((byte)(r / n), (byte)(g / n), (byte)(b / n), 1);
+                        keep[y * w + x] = k == 0 ? px[y * W + x].a > 40 : s > TMNoise(x, y) * 0.96f + 0.02f;
+                    }
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        if (!keep[y * w + x]) continue;
+                        int near = 0;
+                        for (int dy = -1; dy <= 1; dy++)
+                            for (int dx = -1; dx <= 1; dx++)
+                                if ((dx != 0 || dy != 0) && x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h && keep[(y + dy) * w + x + dx]) near++;
+                        // (sampled between texels, a lone dot of alpha A covers 4 (1 - c + c ln c) pixels, c = cut / A: one pixel at 0.86, 0.6 at
+                        // the bake's 0.66, which is right inside a limb)
+                        o[y * w + x].a = near == 0 ? (byte)219 : near == 1 ? (byte)194 : TMKeptAlpha;
+                    }
+                t.SetPixels32(o, k);
+            }
+            t.Apply(false, false);
+            Object.DestroyImmediate(src);
+            return WinterTextureAsset(t, Path.ChangeExtension(png, ".asset"));
+        }
+
+        /// <summary>A texture made here, compressed and put (or put again) at <paramref name="path"/>.</summary>
+        static string WinterTextureAsset(Texture2D t, string path)
+        {
+            EditorUtility.CompressTexture(t, TextureFormat.DXT5, TextureCompressionQuality.Best);
             var had = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             if (had != null) { EditorUtility.CopySerialized(t, had); Object.DestroyImmediate(t); t = had; }
             else AssetDatabase.CreateAsset(t, path);
             var so = new SerializedObject(t); var rd = so.FindProperty("m_IsReadable"); if (rd != null) { rd.boolValue = false; so.ApplyModifiedPropertiesWithoutUndo(); }
             EditorUtility.SetDirty(t); AssetDatabase.SaveAssetIfDirty(t);
-            Log($"Winter trees: twigs {S} px with {t.mipmapCount} drawn sizes, {t.format}");
-            return t;
+            return path;
         }
 
         /// <summary>The snow load of one leaf material on another.</summary>

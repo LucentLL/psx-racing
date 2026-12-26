@@ -334,7 +334,7 @@ namespace PSXRacing.EditorTools
         /// <summary>One look of one species into its sheet: the LOW mesh with its bark and this dress's leaves,
         /// from TMViews bearings over the half turn, each into a cell of <paramref name="cw"/> x <paramref name="ch"/>
         /// texels. Returns the sheet's asset path (null when nothing drew).</summary>
-        static string TMBakeSheet(Camera cam, MeshForest.Variant v, Material leaf, float halfW, float yLo, float yHi, float reach, int cw, int ch, string sheetKey, out float cover)
+        static string TMBakeSheet(Camera cam, MeshForest.Variant v, Material leaf, float halfW, float yLo, float yHi, float reach, int cw, int ch, string sheetKey, out float cover, List<float> shares = null)
         {
             cover = 0f;
             int SW = cw * TMViews;
@@ -351,6 +351,7 @@ namespace PSXRacing.EditorTools
             var rt = RenderTexture.GetTemporary(cw, ch, 24, RenderTextureFormat.ARGB32);
             var read = new Texture2D(cw, ch, TextureFormat.RGBA32, false);
             var sheet = new Color32[SW * ch];
+            var part = shares != null ? new float[SW * ch] : null;   // (winter145: how much of each texel the tree covers, for the caller's own smaller sizes)
             var sr = new int[cw * ch]; var sg = new int[cw * ch]; var sbl = new int[cw * ch]; var sn = new int[cw * ch];
             float dist = reach + 3f;
             int subs = Mathf.Min(mesh.subMeshCount, v.mats.Length);
@@ -405,6 +406,7 @@ namespace PSXRacing.EditorTools
                             if (n == 0) continue;
                             float share = n / (float)(TMJitter * TMJitter);
                             sum += share; nz++;
+                            if (part != null) part[y * SW + q * cw + x] = share;
                             bool keep = share > TMNoise(q * cw + x, y) * 0.96f + 0.02f;
                             // (kept texels at twice the cutoff: between a kept texel and a dropped one the bilinear tap
                             // crosses the cutoff half way, so a magnified card neither swells nor thins)
@@ -420,6 +422,7 @@ namespace PSXRacing.EditorTools
             }
             if (nz == 0) return null;
             cover = (float)(sum / sheet.Length);
+            if (part != null) { shares.Clear(); shares.AddRange(part); }
             TMDilate(sheet, SW, ch, cw);
             var outTex = new Texture2D(SW, ch, TextureFormat.RGBA32, false);
             outTex.SetPixels32(sheet); outTex.Apply();

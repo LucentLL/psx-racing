@@ -835,9 +835,11 @@ namespace PSXRacing
                     leaf = leafByDress[di];
                 var far = vr.impostorDress != null && vr.impostorDress.Length == 5 ? vr.impostorDress[laden ? Seasons.DressSnow : di] : null;
                 if (winter) WinterLook.Dress(vr, laden ? Seasons.DressSnow : di, leafByDress, winterMade, ref leaf, ref far);   // (winter145)
+                bool wood = winter && WinterLook.BareTree(vr, leaf);
+                if (wood) { leaf = WinterLook.Wood(leaf, winterMade); far = WinterLook.Wood(far, winterMade); }
                 var m = new Material[vr.mats.Length];
                 for (int s = 0; s < m.Length; s++)
-                    m[s] = vr.leafSub[s] ? leaf : vr.mats[s];
+                    m[s] = vr.leafSub[s] ? leaf : wood ? WinterLook.Wood(vr.mats[s], winterMade) : vr.mats[s];
                 matsNow[v] = m;
                 impNow[v] = far;
                 if (leaf == null) bare++; else leafy++;
@@ -853,7 +855,7 @@ namespace PSXRacing
         /// <summary>This forest's leaf materials as they are worn in winter: gone with it.</summary>
         readonly System.Collections.Generic.Dictionary<Material, Material> winterMade = new System.Collections.Generic.Dictionary<Material, Material>();
         float[] fringeD2;
-        /// <summary>The pavement's fringe: in winter only the first of its four forms is drawn, one tuft in about five metres.</summary>
+        /// <summary>The pavement's fringe: in winter only the first of its four forms is drawn, one tuft in about five metres; and no soft herb.</summary>
         void WinterReach(int dress)
         {
             if (pooled || maxD2 == null || variants == null) return;
@@ -863,8 +865,9 @@ namespace PSXRacing
             int k = 0; bool changed = false;
             for (int v = 0; v < variants.Length; v++)
             {
-                if (!WinterLook.IsFringe(variants[v])) continue;
-                float to = thin && k++ > 0 ? 0f : fringeD2[v];
+                bool fringe = WinterLook.IsFringe(variants[v]);
+                if (!fringe && !WinterLook.IsHerb(variants[v])) continue;
+                float to = thin && (!fringe || k++ > 0) ? 0f : fringeD2[v];
                 if (maxD2[v] != to) { maxD2[v] = to; changed = true; }
             }
             if (changed) GpuConiferReach();

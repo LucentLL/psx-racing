@@ -20,8 +20,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 S = 2048                      # the sheet's side
-STEP, KILL, REACH = 5.0, 6.0, 70.0   # px: a twig grows by, a room is taken at, and is seen from
-ROOM = 8                      # px between free rooms
+STEP, KILL, REACH = 5.0, 4.6, 70.0   # px: a twig grows by, a room is taken at, and is seen from
+ROOM = 6                      # px between free rooms
 TWIG = np.array([124.0, 110.0, 96.0])   # sRGB, a grey-brown winter twig in even light
 
 
@@ -200,7 +200,7 @@ def main(project):
     for i in range(first, len(nodes)):
         if gone[i]:
             continue
-        w = min(1.35 + 0.30 * np.sqrt(load[i]), 3.6)
+        w = min(1.7 + 0.30 * np.sqrt(load[i]), 3.8)
         p, q = nodes[parent[i]], nodes[i]
         dr.line([p[0] * K, p[1] * K, q[0] * K, q[1] * K], fill=255, width=max(3, int(round(w * K))))
     fine = np.asarray(big.resize((S, S), Image.BOX)).astype(np.float32) / 255.0
@@ -262,7 +262,7 @@ def main(project):
                 b = Image.new("L", (T * Q, T * Q), 0)
                 d = ImageDraw.Draw(b)
                 for i in np.nonzero(rank < count)[0]:
-                    w = max(min(1.35 + 0.30 * np.sqrt(load[i]), 3.6) / F, 1.12)
+                    w = max(min(1.7 + 0.30 * np.sqrt(load[i]), 3.8) / F, 1.12)
                     p, q = nodes[parent[i]], nodes[i]
                     d.line([p[0] * Q / F, p[1] * Q / F, q[0] * Q / F, q[1] * Q / F], fill=255, width=max(1, int(round(w * Q))))
                 return np.maximum(stand, np.asarray(b.resize((T, T), Image.BOX)).astype(np.float32) / 255.0)
