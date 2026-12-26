@@ -231,7 +231,7 @@ namespace PSXRacing.LifeSim
                 18, new Vector2(0.5f, 1f), new Vector2(ColL, y - 8f), out float ph, TextAnchor.UpperLeft, Color.white, ColW);
             y -= ph + 14f;
             var captured = pick;
-            ArmedButton("selltape:" + pick.id, "SELL IT FOR " + MenuKit.Money(offer), RaceFootage.Closed(S, pick) != null ? "IT HAS BEEN USED ALREADY" : null,
+            ArmedButton("selltape:" + pick.id, "SELL IT FOR " + MenuKit.Money(offer), !RaceFootage.OldCounterTakes(S, pick) ? "IT HAS BEEN USED ALREADY" : null,
                 () => SellTape(captured), Mathf.Min(420f, ColW), ref y);
             y -= 6f;
             ClipBlock(pick, true, ref y);
@@ -248,7 +248,7 @@ namespace PSXRacing.LifeSim
         void SellTape(Tapes.Header h)
         {
             int offer = Tapes.Price(h);
-            if (RaceFootage.Closed(S, h) != null) { Toast("IT HAS BEEN USED ALREADY"); Rebuild(); return; }
+            if (!RaceFootage.OldCounterTakes(S, h)) { Toast("IT HAS BEEN USED ALREADY"); Rebuild(); return; }
             if (!Tapes.Remove(h)) { Toast("THE CLERK CANNOT FIND THAT TAPE"); Rebuild(); return; }
             var use = RaceFootage.NoteOldSale(S, h);
             S.money += offer;

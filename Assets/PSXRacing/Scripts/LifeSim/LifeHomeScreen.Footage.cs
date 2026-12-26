@@ -104,7 +104,7 @@ namespace PSXRacing.LifeSim
             }
             if (closed == null)
             {
-                PcButton("CD OR MAGAZINE...", rx, by, rw, bh, () => { footChoose = true; footBinArmed = false; focusAfterRebuild = "foot_burn"; Rebuild(); }).gameObject.name = "Btn_foot_way";
+                PcButton("CD OR MAGAZINE", rx, by, rw, bh, () => { footChoose = true; footBinArmed = false; focusAfterRebuild = "foot_burn"; Rebuild(); }).gameObject.name = "Btn_foot_way";
                 by += bh + 6f;
             }
             PcButton("WATCH", rx, by, rw, bh, () =>
@@ -175,7 +175,9 @@ namespace PSXRacing.LifeSim
             string mag = RaceFootage.MagOf(f), name = RaceFootage.MagName(mag);
             int level = RaceFootage.LevelNow(S, f);
             PcPara(RaceFootage.TitleOf(f), 22, x, ref y, cw, PcInk, bold: true);
-            PcPara("Burn it or send it in: one or the other. The way you do not take is closed for good, for this race and for anything cut from it. The file stays here for you to watch.",
+            PcPara(level > 0
+                ? "Burn it or send it in: one or the other. The way you do not take is closed for good, for this race and for anything cut from it. The file stays here for you to watch."
+                : "This one is for a CD. The file stays here for you to watch, and for anything you cut from it.",
                 20, x, ref y, cw, PcInk);
             y -= 4f;
             const float G = 14f;

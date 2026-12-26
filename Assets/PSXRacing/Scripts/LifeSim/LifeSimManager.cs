@@ -1482,7 +1482,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 34) MigrateToYardHold(s);
             if (s.saveVersion < 35) MigrateToTrackRecords(s);
             if (s.saveVersion < 36) MigrateToPhone(s);
-            if (s.saveVersion < 39) MigrateToFootage(s);   // (37 and 38 are other branches' steps; this one needs neither)
+            if (s.saveVersion < 37) MigrateToFootage(s);
             RepairPreCareerMisses(s);
         }
 
@@ -1531,17 +1531,17 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>
-        /// v39, RACE FOOTAGE (2026-12-25): the recordings are files beside the save and stay as they are; the career gets the
+        /// v37, RACE FOOTAGE (2026-12-25): the recordings are files beside the save and stay as they are; the career gets the
         /// mark they are told apart by (RaceFootage). It comes from the player's name, so the same save read twice, or a
         /// backup of it, is the same career. Depends on no other step; idempotent; throws nothing on a null.
         /// </summary>
         public static void MigrateToFootage(LifeState s)
         {
-            if (s == null || CodeVersion < 39) return;
+            if (s == null || CodeVersion < 37) return;
             if (string.IsNullOrEmpty(s.careerId)) s.careerId = RaceFootage.MarkOfOld(s.playerName);
             if (s.footage == null) s.footage = new System.Collections.Generic.List<FootageUse>();
             if (s.discs == null) s.discs = new System.Collections.Generic.List<FootageDisc>();
-            s.saveVersion = 39;
+            s.saveVersion = 37;
         }
 
         /// <summary>
