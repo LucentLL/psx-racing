@@ -70,7 +70,7 @@ namespace PSXRacing
             for (int i = 0; i < n; i++)
             {
                 if (!(meetCars[i] is BoxCollider box) || box == ghostBox) continue;
-                Rigidbody rb = box.attachedRigidbody; if (rb == Body) continue;
+                Rigidbody rb = box.attachedRigidbody; if (rb == Body || Physics.GetIgnoreCollision(ghostBox, box)) continue;   // (a car he may pass through, just after a reset)
                 Vector3 v2 = Vector3.zero;
                 if (rb == null) GhostContactFilter.Thing(ghostBox, box, false);
                 else

@@ -14,6 +14,8 @@ namespace PSXRacing
     ///   - a slanted face (more than 50 degrees) pushes level, as a barrier's foot does (GhostContactFilter.Curbs.cs);
     ///   - an edge under the floor carries it: the fall is stopped whole, and the body rises ThrowMps at most until it lies on
     ///     top. Its forward speed goes on over the other, scraping.
+    ///   - a barrier, a rail or a parked car that is more than StopM deep in the floor stops it: the fall was faster than ThrowMps
+    ///     can carry, and it would go through.
     /// Slower and softer touches stay as the solver made them: a car that rolls over another rolls. No contact is ever thrown
     /// away here: a car drives through nothing that the engine stopped it at.
     /// </summary>
@@ -21,7 +23,7 @@ namespace PSXRacing
     {
         /// <summary>How many contacts the rule changed since the program began: an edge under the floor, a slanted face.</summary>
         public static int FloorCount, SlantCount;
-        const float PushOutMps = 10f; const int ThingSteps = 30, ThingMax = 8;
+        const float PushOutMps = 10f, DriveMps = 5f, StopM = 0.10f; const int ThingSteps = 30, ThingMax = 8;
         static float stepS = 1f / 60f, nowAt;
 
         /// <summary>MAIN THREAD, once a step before <see cref="Thing"/>: forget what stood beside the car half a second ago.</summary>
@@ -101,6 +103,14 @@ namespace PSXRacing
                         if (lift <= may) continue;
                         Vector3 level = new Vector3(push.x, 0f, push.z).normalized; float up = Mathf.Min(push.y, may / Mathf.Max(ThrowMps, -Mathf.Min(Vector3.Dot(v, level), Vector3.Dot(shoved, level))));
                         to = level * Mathf.Sqrt(1f - up * up) + Vector3.up * up; gap /= Mathf.Max(0.5f, Vector3.Dot(push, to)); Interlocked.Increment(ref SlantCount);
+                        if (k >= 0) High(ref pair, i, reg[k].comY);
+                    }
+                    else if (!(aMoves && bMoves) && deep > StopM && shoved.x * shoved.x + shoved.z * shoved.z > DriveMps * DriveMps)
+                    {
+                        // he rides on a thing that stands (a barrier, a rail) and his floor is this deep in it: ThrowMps does not carry him over it,
+                        // and upright the face would not brake him either. He went through (40 mph, 40 cm up, nose up: 14 of 64). So it stops him
+                        Vector3 level = -new Vector3(shoved.x, 0f, shoved.z).normalized; float up = Mathf.Min(push.y, may / Mathf.Max(ThrowMps, -Vector3.Dot(shoved, level)));
+                        to = level * Mathf.Sqrt(1f - up * up) + Vector3.up * up; gap = Mathf.Max(gap, -may * stepS); Interlocked.Increment(ref FloorCount);
                         if (k >= 0) High(ref pair, i, reg[k].comY);
                     }
                     else
