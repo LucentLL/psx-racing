@@ -18,14 +18,14 @@ namespace PSXRacing.EditorTools
         {
             Say("DRAWN CAR, 240 pictures a second, 60 physics steps: he comes down on a wreck and on a barrier; far = the longest way between two pictures against the way his speed makes; back = the longest way backwards before he bounces; and the four pictures before and after the longest");
             float was = Time.captureDeltaTime; Time.captureDeltaTime = 1f / 240f;
-            foreach (string kind in new[] { "wreck", "barrier", "nobody" }) foreach (float mph in new[] { 60f, 100f }) foreach (int phase in new[] { 0, 2, 5 }) foreach (bool on in new[] { false, true })
+            foreach (string kind in new[] { "wreck", "barrier", "nobody" }) foreach (float mph in new[] { 60f, 100f }) foreach (int phase in new[] { 0, 2, 5 }) foreach (var (on, skip) in new[] { (false, 0), (true, 0) }.Concat(Env("PSX_CATA_PARTS").Split(',').Where(q => q != "").Select(q => (true, int.Parse(q)))).ToArray())
                 {
-                    Rows(true, true); Switch("NoLaunchOn", true); Switch("NoCatapultOn", on); Flat(); int before = Acts(); float v = mph * Mph, T = 0.25f, g = 9.81f, up = kind == "barrier" ? 0.4f : 0.6f;
+                    typeof(GhostContactFilter).GetField("Skip", Any)?.SetValue(null, skip); Rows(true, true); Switch("NoLaunchOn", true); Switch("NoCatapultOn", on); Flat(); int before = Acts(); float v = mph * Mph, T = 0.25f, g = 9.81f, up = kind == "barrier" ? 0.4f : 0.6f;
                     if (kind == "barrier") Prism("Barrier", Jersey, 0.25f, 400f); if (kind == "wreck") { var go = new GameObject("Wreck") { layer = 2 }; go.transform.position = new Vector3(0f, 0f, 2.2f); var b = go.AddComponent<BoxCollider>(); b.center = new Vector3(0f, 0.715f, 0f); b.size = new Vector3(1.75f, 1.33f, 4.4f); var r = go.AddComponent<Rigidbody>(); r.mass = 1400f; r.interpolation = RigidbodyInterpolation.Interpolate; r.collisionDetectionMode = CarController.TrafficSweep; made.Add(go); }
                     var a = Car(new Vector3(0f, 0.02f + up - 0.5f * g * T * T, -2.3f - v * (T + phase / 480f)), Quaternion.identity, Vector3.forward * v + Vector3.up * g * T, false, 0); a.throttle = 0f; a.rb.interpolation = RigidbodyInterpolation.Interpolate; Physics.SyncTransforms();
                     var z = new List<(float z, float y, float body, float vz)>(); for (int i = 0; i < 160; i++) { yield return null; z.Add((a.transform.position.z, a.transform.position.y, a.rb.position.z, a.rb.linearVelocity.z)); }
                     int far = 1; float back = 0f; for (int i = 8; i < z.Count; i++) { if (z[i].z - z[i - 1].z > z[far].z - z[far - 1].z || far == 1) far = i; if (z[i].vz > 0.5f) back = Mathf.Max(back, z[i - 1].z - z[i].z); }
-                    Say($"  {kind,-8} {mph,3:0} mph, place {phase} in the step, {(on ? "ON " : "OFF")}: far {F((z[far].z - z[far - 1].z) * 100f)} cm (his speed makes {F(v / 240f * 100f)}), back {F(back * 100f)} cm, the rules acted {Acts() - before,3} | {string.Join(" ", Enumerable.Range(Mathf.Max(1, far - 5), 11).Where(i => i < z.Count).Select(i => F((z[i].z - z[i - 1].z) * 100f)))}");
+                    Say($"  {kind,-8} {mph,3:0} mph, place {phase} in the step, {(skip > 0 ? "ON with part " + skip : on ? "ON " : "OFF")}: far {F((z[far].z - z[far - 1].z) * 100f)} cm (his speed makes {F(v / 240f * 100f)}), back {F(back * 100f)} cm, the rules acted {Acts() - before,3} | {string.Join(" ", Enumerable.Range(Mathf.Max(1, far - 5), 11).Where(i => i < z.Count).Select(i => F((z[i].z - z[i - 1].z) * 100f)))}");
                     yield return Clear();
                 }
             Time.captureDeltaTime = was;
@@ -35,7 +35,7 @@ namespace PSXRacing.EditorTools
         {
             if (Env("PSX_CATA_ONLY") == "drawn") { yield return Drawn(); yield break; }
             var words = Env("PSX_CATA_ONLY").Split(',').Where(w => w != "").ToArray(); string field = Env("PSX_FORCE_SWITCH") == "" ? "NoCatapultOn" : Env("PSX_FORCE_SWITCH");
-            Say("NO CATAPULT, THE REST: 32 starts a row, OFF | ON; high = the car's middle over where it started; in it = deeper than 6 in in the other at the end; same = every car ends at the same place to the last bit");
+            Say("NO CATAPULT, THE REST: 32 starts a row in both orders of the pair, OFF | ON; high = the car's middle over where it started; in it = deeper than 6 in in the other at the end; same = every car ends at the same place to the last bit");
             var rows = new List<(string what, float mph, float up)>();
             foreach (float h in new[] { 1.5f, 2.5f, 4f }) foreach (float m in new[] { 0f, 10f, 30f, 60f, 100f }) rows.Add(("falls on it from above", m, h));
             foreach (float h in new[] { 0f, 0.4f, 0.6f, 0.8f }) foreach (float m in new[] { 30f, 60f, 90f }) rows.Add(("onto a racer that drives 50 mph", m, h));
@@ -56,9 +56,19 @@ namespace PSXRacing.EditorTools
                 string told = "";
                 if (words.Length > 0 && !words.Any(w => what.Contains(w))) continue; var res = new List<(int thrown, int over3, int roof, int inIt, int through, float top, float left, int acts, Vector3[] end, string who, int beaten)>();
                 int noRoom0 = (int)(typeof(CarController).GetField("NoRoomCount", Any)?.GetValue(null) ?? 0);
-                foreach (bool on in new[] { false, true })
+                // (PSX_CATA_PARTS=1,2,4: ON again with that part of the rule left out; PSX_CATA_DRAWS=3: three draws of starts)
+                var skipF = typeof(GhostContactFilter).GetField("Skip", Any); var skips = Env("PSX_CATA_PARTS").Split(',').Where(q => q != "").Select(int.Parse).ToArray(); int draws = Env("PSX_CATA_DRAWS") == "" ? 1 : int.Parse(Env("PSX_CATA_DRAWS"));
+                var arms = new List<(bool on, int skip, int draw)> { (false, 0, 0), (true, 0, 0) }; if (skips.Length == 0) { arms.Add((true, 0, 0)); arms.Add((false, 0, 0)); }
+                if (skipF != null && skips.Length > 0) { for (int d = 1; d < draws; d++) { arms.Add((false, 0, d)); arms.Add((true, 0, d)); } foreach (int s in skips) for (int d = 0; d < draws; d++) arms.Add((true, s, d)); }
+                // THE ENGINE GIVES FREED NUMBERS OUT BACKWARDS: in every second arm the wreck comes before the car in the pair, and a slow roll over it ends
+                // differently, rule or no rule (12-26: ON with every part left out 18 of 96 cars over 1 ft, OFF 1 of 96). So every arm runs in an even and in an odd place.
+                if (skips.Length > 0) { var kinds = arms.ToList(); arms.Clear(); for (int i = 0; i < kinds.Count; i += 2) { var x = kinds[i]; if (i + 1 < kinds.Count) { var y = kinds[i + 1]; arms.AddRange(new[] { x, y, y, x }); } else arms.AddRange(new[] { x, x }); } }
+                var tops = new Dictionary<(bool, int, int), List<float>>(); var lefts = new Dictionary<(bool, int, int), List<float>>(); int place = -1;
+                foreach (var (on, skip, draw) in arms)
                 {
-                    Rows(true, true); Switch("NoLaunchOn", true); Switch(field, on); rnd = new System.Random(57); int before = Acts(); float v = mph * Mph, T = 0.1f; bool ramp = what.StartsWith("ramp"), crest = what.StartsWith("crest"), waves = what.EndsWith("rolling road"), pile = what.StartsWith("pile"), door = what.StartsWith("door");
+                    place++;
+                    skipF?.SetValue(null, skip);
+                    Rows(true, true); Switch("NoLaunchOn", true); Switch(field, on); rnd = new System.Random(57 + draw * 1000); int before = Acts(); float v = mph * Mph, T = 0.1f; bool ramp = what.StartsWith("ramp"), crest = what.StartsWith("crest"), waves = what.EndsWith("rolling road"), pile = what.StartsWith("pile"), door = what.StartsWith("door");
                     float H(float z) => ramp ? (z < 0f ? 0f : z < 9f ? z * 0.21f : 0f) : crest ? 2.5f * Mathf.Exp(-z * z / 900f) : waves ? 0.35f * Mathf.Sin(z * 0.11f) + 0.12f * Mathf.Sin(z * 0.31f) : 0f;
                     if (ramp || crest || waves) Sheet("Roads", Enumerable.Range(0, 40).Select(i => i * 12f - 40f).ToArray(), (x, z) => H(z), -300f, 420f, ramp ? 1.5f : 3f, 8); else Flat();
                     var me = new List<(Ear e, int no)>(); var pairs = new List<(Ear a, BoxCollider b)>(); var own = new List<(BoxCollider c, int no)>();
@@ -93,16 +103,33 @@ namespace PSXRacing.EditorTools
                     var raw = new Dictionary<(int, int), List<Raw.C>>(); var idOf = new Dictionary<EntityId, int>(); if (book) { Raw.Second(); Raw.Drain(); for (int i = 0; i < me.Count; i++) idOf[me[i].e.box.GetEntityId()] = i; }
                     for (int s = 0; s < 150; s++) { yield return new WaitForFixedUpdate(); if (book) foreach (var q in Raw.Drain()) foreach (var id in new[] { q.a, q.b }) if (idOf.TryGetValue(id, out int c)) { var key = (c, books[me[c].e].pages.Count - 1); if (!raw.TryGetValue(key, out var l)) raw[key] = l = new List<Raw.C>(); l.Add(q); } for (int i = 0; i < me.Count; i++) { var r = me[i].e.rb; top[i] = Mathf.Max(top[i], r.worldCenterOfMass.y - com0[i]); if (s > 2) most[i] = Mathf.Max(most[i], r.linearVelocity.y); } }
                     int w0 = System.Array.IndexOf(top, top.Max()); int inIt = pairs.Count(p => p.b != null && Deep(p.a, new Collider[] { p.b }) > 0.15f);
+                    { var key = (on, skip, place & 1); if (!tops.ContainsKey(key)) { tops[key] = new List<float>(); lefts[key] = new List<float>(); } tops[key].AddRange(top.Select(q => q * Ft)); lefts[key].AddRange(me.Select(q => q.e.rb.linearVelocity.magnitude / Mph)); }
                     res.Add((most.Count(q => q > 6f), top.Count(q => q * Ft > 3f), me.Count(q => q.e.tilt > 90f), inIt, pairs.Count(p => p.a.went), top.Max() * Ft, Med(pairs.Select(p => p.a.rb.linearVelocity.magnitude)) / Mph, Acts() - before, me.Select(q => q.e.rb.position).ToArray(), $"{me[w0].e.name}: first {me[w0].e.first}", pairs.Count(p => p.a.touched == 0)));
                     if (book && (on || top.Max() * Ft < 3f)) foreach (int c in Enumerable.Range(0, me.Count).OrderByDescending(i => top[i]).Take(2))
                         {
                             var p = books[me[c].e].pages; var ks = Enumerable.Range(3, p.Count - 5).OrderByDescending(i => p[i].dvy).Take(3).OrderBy(i => i).ToArray(); told += $"\n        {(on ? "ON " : "OFF")} {me[c].e.name} start {me[c].no}, {F(top[c] * Ft)} ft, its three hardest kicks up:";
+                            // the whole rise: every step from the touch to the top; b = the bodies' pushes, w = the wheels, r = the rest (rubbing); * = the rule changed a contact
+                            {
+                                int s1 = 3; while (s1 < p.Count - 2 && !raw.ContainsKey((c, s1))) s1++; int sT = s1; for (int i = s1; i < p.Count - 1; i++) if (p[i].comY > p[sT].comY) sT = i;
+                                var me1 = me[c].e.box.GetEntityId(); told += "\n          the rise:"; for (int i = Mathf.Max(3, s1 - 1); i <= Mathf.Min(sT, s1 + 70); i++)
+                                {
+                                    float w = p[i].up[0] + p[i].up[1] + p[i].up[2] + p[i].up[3]; raw.TryGetValue((c, i), out var l1); bool hit = l1 != null && l1.Any(q => q.max >= 0f && ((q.n - q.n2).magnitude > 0.005f || Mathf.Abs(q.gap - q.gap2) > 0.001f));
+                                    if (Mathf.Abs(p[i].dvy + 0.1635f) < 0.05f && !hit) continue;   // (free fall)
+                                    string with = l1 == null ? "" : string.Join("+", l1.GroupBy(q => q.a == me1 ? q.b : q.a).Select(g => { var q = g.OrderBy(z => z.gap2).First(); bool mine = q.a == me1; float ny = (mine != q.ccd ? 1f : -1f) * q.n2.y; return (idOf.TryGetValue(g.Key, out int o) ? me[o].e.name.Split('_').Last().Substring(0, 3) + me[o].no : q.at.y < 0.02f ? "road" : "wreck") + (q.ccd ? "~" : "") + F(ny, "0.00"); }));
+                                    told += $" {i}{(hit ? "*" : "")}:{F(p[i].vy)}>{F(p[i].vy + p[i].dvy)}(b{F(p[i].up[4])} w{F(w)} r{F(p[i].up[5])} n{F(-p[i].pitch, "0")} {with})";
+                                }
+                            }
                             foreach (int s in ks) { told += $"\n          step {s}: middle {F(p[s].comY, "0.00")} m, speed {F(p[s].speed)}, up {F(p[s].vy)} -> {F(p[s].vy + p[s].dvy)}, body gave {F(p[s].up[4])}, wheels {F(p[s].up[0] + p[s].up[1] + p[s].up[2] + p[s].up[3])}, nose {F(-p[s].pitch, "0")} roll {F(p[s].roll, "0")} deg | {p[s].body}"; if (raw.TryGetValue((c, s), out var l)) foreach (var q in l.OrderBy(q => q.gap).Take(6)) { var id = me[c].e.box.GetEntityId(); told += $"\n              with {(idOf.TryGetValue(q.a == id ? q.b : q.a, out int o) ? me[o].e.name + " " + F(me[o].e.rb.mass, "0") + " kg" : "something else")}: {Raw.Tell(q, id, me[c].e.rb.mass)}"; } }
                         }
                     yield return Clear();
                 }
-                int noRoom = (int)(typeof(CarController).GetField("NoRoomCount", Any)?.GetValue(null) ?? 0) - noRoom0; var a0 = res[0]; var b0 = res[1]; int same = a0.end.Zip(b0.end, (p, q) => p.x == q.x && p.y == q.y && p.z == q.z ? 1 : 0).Sum(); string P(System.Func<int, string> s) => s(0) + "|" + s(1);
+                int noRoom = (int)(typeof(CarController).GetField("NoRoomCount", Any)?.GetValue(null) ?? 0) - noRoom0; 
+                // OFF in the first and the last place, ON between them: each once in an even and once in an odd place; "same" compares like with like
+                { var x = res[0]; var y = res[3]; var u = res[2]; var w = res[1]; res = new[] { (x: x, y: y), (x: u, y: w) }.Select(q => (q.x.thrown + q.y.thrown, q.x.over3 + q.y.over3, q.x.roof + q.y.roof, q.x.inIt + q.y.inIt, q.x.through + q.y.through, Mathf.Max(q.x.top, q.y.top), (q.x.left + q.y.left) * 0.5f, q.x.acts + q.y.acts, q.x.end.Concat(q.y.end).ToArray(), q.x.top >= q.y.top ? q.x.who : q.y.who, q.x.beaten + q.y.beaten)).ToList(); }
+                var a0 = res[0]; var b0 = res[1]; int same = a0.end.Zip(b0.end, (p, q) => p.x == q.x && p.y == q.y && p.z == q.z ? 1 : 0).Sum(); string P(System.Func<int, string> s) => s(0) + "|" + s(1);
                 Say($"  {what,-34} {mph,3:0} mph {up * 100f,3:0} cm up  thrown {P(i => $"{res[i].thrown,2}")}  over 3 ft {P(i => $"{res[i].over3,2}")}  highest {P(i => $"{F(res[i].top),5}")} ft  roof {P(i => $"{res[i].roof,2}")}  in it {P(i => $"{res[i].inIt,2}")}  through {P(i => $"{res[i].through,2}")}  never touched {P(i => $"{res[i].beaten,2}")}  mph after {P(i => F(res[i].left, "0"))}  the rules acted {P(i => res[i].acts.ToString())}  no room {noRoom}  under the road {P(i => $"{res[i].end.Count(q => q.y < -0.6f)}")}  same {same} of {a0.end.Length}");
+                skipF?.SetValue(null, 0);
+                if (skips.Length > 0) foreach (var q in tops.OrderBy(q => q.Key.Item1).ThenBy(q => q.Key.Item2).ThenBy(q => q.Key.Item3)) { var l = q.Value.OrderBy(z => z).ToList(); Say($"        {(q.Key.Item1 ? q.Key.Item2 == 0 ? "ON, whole     " : "ON without " + q.Key.Item2.ToString().PadRight(3) : "OFF           ")} {(q.Key.Item3 == 0 ? "even" : "odd ")} place, {l.Count} cars: half under {F(l[l.Count / 2], "0.0")} ft, over 1 ft {l.Count(z => z > 1f),2}, 2 ft {l.Count(z => z > 2f),2}, 3 ft {l.Count(z => z > 3f),2}, the highest {string.Join(" ", l.AsEnumerable().Reverse().Take(6).Select(z => F(z)))}, mph after {F(Med(lefts[q.Key]))}"); }
                 if (told != "") Say(told.TrimStart('\n'));
                 if (Env("PSX_CATA_SHOW") == "1") Say($"        highest OFF {a0.who}\n        highest ON  {b0.who}");
             }

@@ -56,9 +56,9 @@ namespace PSXRacing.EditorTools
             Say($"ONTO A CAR THAT STANDS{(field == "" ? "" : ", row " + field + " OFF and ON")}: 32 starts a row (4 of the game's cars, 8 places in the step); up = how far over its ride height he is when he meets it; thrown = more than 6 m/s upwards after the touch; height over where he met it");
             var sorts = new Dictionary<string, int>(); var all = new Dictionary<string, (int n, int thrown, int over3, int over15, int roof, int stood, float top)>();
             foreach (string kind in S("PSX_ONTO_KINDS", "light,wreck,parked")) foreach (string way in S("PSX_ONTO_WAYS", "level,nose up,nose down")) foreach (float side in sides) foreach (float up in ups) foreach (float mph in mphs)
-                foreach (bool on in field == "" ? new[] { true } : new[] { false, true })
+                foreach (var (on, skip) in field == "" ? new[] { (true, 0) } : new[] { (false, 0), (true, 0), (true, 0), (false, 0) }.Concat(Env("PSX_CATA_PARTS").Split(',').Where(q => q != "").Select(int.Parse).SelectMany(q => new[] { (true, q), (true, q) })).ToArray())   // (each in an even and an odd place: the engine turns the pair round in every second one, CataCheck.cs)
                 {
-                    Rows(true, true); Switch(field == "" ? "NoLaunchOn" : field, on); Flat(); float v = mph * Mph, T = 0.1f, sink = way == "level" ? 0f : 2.5f, pitch = way == "nose up" ? -4f : way == "nose down" ? 4f : 0f, h = up * 0.01f; int before = Acts();
+                    typeof(GhostContactFilter).GetField("Skip", Any)?.SetValue(null, skip); Rows(true, true); Switch(field == "" ? "NoLaunchOn" : field, on); Flat(); float v = mph * Mph, T = 0.1f, sink = way == "level" ? 0f : 2.5f, pitch = way == "nose up" ? -4f : way == "nose down" ? 4f : 0f, h = up * 0.01f; int before = Acts();
                     var me = new List<(Ear e, Book b)>(); var other = new List<Collider>(); Collider fence = kind == "barrier" ? Prism("Barrier", Jersey, 0.25f, 400f).GetComponent<Collider>() : null;
                     for (int k = 0; k < 32; k++)
                     {
@@ -85,7 +85,7 @@ namespace PSXRacing.EditorTools
                             thrown++; var p = me[c].b.pages; int ks = Mathf.Max(1, firstS[c]); for (int s = ks; s + 1 < p.Count && s < firstS[c] + 14; s++) if (p[s].dvy > p[ks].dvy) ks = s; string sort = "no contact seen in the step of the kick";
                             if (raw.TryGetValue((c, ks), out var l) && l.Count > 0) { var me1 = me[c].e.box.GetEntityId(); float U(Raw.C q) => ((q.a == me1) != q.ccd ? q.n.y : -q.n.y); var d = l.Where(q => U(q) > 0.3f).OrderBy(q => q.gap).ToList(); if (d.Count == 0) sort = "only level contacts"; else { var q = d[0]; nameOf.TryGetValue(q.a == me1 ? q.b : q.a, out string who); sort = $"{who ?? "?"}, {(q.ccd ? "sweep" : "contact")} from below, {(q.gap < -0.3f ? "over 30" : q.gap < -0.15f ? "15 to 30" : q.gap < -0.05f ? "5 to 15" : "under 5")} cm deep, {(q.max < 0f ? "?" : q.max < 1e6f || (q.n2 - q.n).magnitude > 0.01f || Mathf.Abs(q.gap2 - q.gap) > 0.001f ? "the filter changed it" : "the filter did nothing")}"; } }
                             sort = (on ? "ON " : "OFF") + " " + sort; sorts.TryGetValue(sort, out int had); sorts[sort] = had + 1;
-                        } int never = seen.Count(q => !q), stood = me.Count(q => q.e.rb.linearVelocity.magnitude < 3f), roof = me.Count(q => q.e.tilt > 90f); int over3 = peak.Count(q => q * Ft > 3f), over15 = peak.Count(q => q * Ft > 15f); string tag = on ? "ON " : "OFF";
+                        } int never = seen.Count(q => !q), stood = me.Count(q => q.e.rb.linearVelocity.magnitude < 3f), roof = me.Count(q => q.e.tilt > 90f); int over3 = peak.Count(q => q * Ft > 3f), over15 = peak.Count(q => q * Ft > 15f); string tag = skip > 0 ? "-" + skip.ToString().PadRight(3) : on ? "ON  " : "OFF ";
                     Say($"  {kind,-7}{way,-10} {side,3} cm beside  {up,4} cm up  {mph,4} mph  {tag}  thrown {thrown,2}  over 3 ft {over3,2}, 15 ft {over15,2}, highest {F(peak.Max() * Ft),5} ft  fastest up {F(most.Max()),5} m/s  roof {roof,2}  stood still {stood,2}  never touched {never,2}  the rule acted {Acts() - before,4}  nose in it at the first contact {F(Med(Enumerable.Range(0, 32).Where(c => seen[c]).Select(c => inBy[c])) * 100f, "0"),3} (most {F(Enumerable.Range(0, 32).Where(c => seen[c]).Select(c => inBy[c]).DefaultIfEmpty(0f).Max() * 100f, "0"),3}) cm, first contact swept {Enumerable.Range(0, 32).Count(c => seen[c] && firstSwept[c]),2}  speed after {F(Med(me.Select(q => q.e.rb.linearVelocity.magnitude)) / Mph, "0"),4} mph");
                     foreach (string key in new[] { tag + " all", tag + " " + kind }) { all.TryGetValue(key, out var w); all[key] = (w.n + 32, w.thrown + thrown, w.over3 + over3, w.over15 + over15, w.roof + roof, w.stood + stood, Mathf.Max(w.top, peak.Max() * Ft)); }
                     if (thrown > 0) foreach (int c in Enumerable.Range(0, 32).OrderByDescending(c => most[c]).Where(c => most[c] > 6f).Take(show))
@@ -96,7 +96,7 @@ namespace PSXRacing.EditorTools
                         }
                     yield return Clear();
                 }
-            foreach (var q in all.OrderBy(q => q.Key.Substring(4)).ThenBy(q => q.Key)) Say($"  SUM {q.Key,-11} {q.Value.n,5} starts: thrown {q.Value.thrown,4}, over 3 ft {q.Value.over3,4}, over 15 ft {q.Value.over15,4}, on its roof {q.Value.roof,4}, stood still {q.Value.stood,4}, highest {F(q.Value.top)} ft");
+            foreach (var q in all.OrderBy(q => q.Key.Substring(5)).ThenBy(q => q.Key)) Say($"  SUM {q.Key,-12} {q.Value.n,5} starts: thrown {q.Value.thrown,4}, over 3 ft {q.Value.over3,4}, over 15 ft {q.Value.over15,4}, on its roof {q.Value.roof,4}, stood still {q.Value.stood,4}, highest {F(q.Value.top)} ft");
             foreach (var q in sorts.OrderByDescending(q => q.Value)) Say($"  PUSH {q.Value,4} thrown cars, {q.Key}");
         }
     }
