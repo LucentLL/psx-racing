@@ -312,6 +312,7 @@ namespace PSXRacing.EditorTools
                 var go = Box("CarAhead", at + new Vector3(0f, 0.7f, 45f), new Vector3(1.8f, 1.2f, 4.5f), Quaternion.identity);
                 van = go.AddComponent<Rigidbody>(); van.mass = DamageModel.TrafficKg; van.isKinematic = true; vanV = 6f;
             }, 5f);
+            foreach (bool heard in new[] { false, true }) yield return OneRailRun(heard);
             yield return PushedRun();
             yield return AgainRun();
             foreach (float mph in new[] { 30f, 40f, 50f }) yield return RockRun(mph);
@@ -463,6 +464,42 @@ namespace PSXRacing.EditorTools
                   "a scrape, then " + what + " at " + mph + " mph: the second hit is booked on its own", string.Join(" | ", inc.Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " s " + i.what)));
             Note("  the bill: " + Bill());
             for (int i = had - rails.Count; i < props.Count; i++) if (props[i] != null) Destroy(props[i]);
+        }
+
+        /// <summary>Along a rail and into its corner, both ONE collider, as a guard rail's mesh is: the touch began long before the blow
+        /// (DamageLedger.Late). <paramref name="heard"/> false: as it was until 12-26.</summary>
+        IEnumerator OneRailRun(bool heard)
+        {
+            bool was = DamageLedger.LateOn;
+            DamageLedger.LateOn = heard;
+            AsNew();
+            var L = Fresh();
+            float v = 30f * MphMs;
+            var at = NextStart();
+            var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
+            float half = bodyBox != null ? bodyBox.size.x * 0.5f * bodyBox.transform.lossyScale.x : 0.86f;
+            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var one = new Mesh { name = "OneRail" };
+            var m = cube.GetComponent<MeshFilter>().sharedMesh;
+            one.CombineMeshes(new[]
+            {
+                new CombineInstance { mesh = m, transform = Matrix4x4.TRS(new Vector3(half + 0.25f, 0.4f, 32f), Quaternion.identity, new Vector3(0.4f, 1.2f, 60f)) },
+                new CombineInstance { mesh = m, transform = Matrix4x4.TRS(new Vector3(0f, 0.4f, 60f), Quaternion.identity, new Vector3(8f, 1.2f, 0.4f)) },
+            });
+            Destroy(cube);
+            var rail = new GameObject("OneRail") { layer = TreeTrunks.SolidLayer };
+            rail.transform.position = at; rail.AddComponent<MeshCollider>().sharedMesh = one; props.Add(rail);
+            yield return Lean(at, v, 0f, 5f);
+            LetGo();
+            yield return Fixed(1f);
+            DamageLedger.LateOn = was;
+            if (L == null) { Check(false, "one rail: no ledger armed"); yield break; }
+            var inc = L.incidents.Where(i => i.kind == DamageModel.KHit).ToList();
+            bool front = inc.Any(i => (i.zone == DamageModel.ZFront || i.zone == DamageModel.ZCorner) && i.dv > 5f);
+            string got = string.Join(" | ", inc.Select(Show)) + "; stands " + (rb.position.z - at.z).ToString("0.0") + " m on";
+            if (heard) Check(front && inc.Count <= 3, "along a rail at 30 mph and into its corner, one mesh: the blow is in the book", got);
+            else Note("as it was: along a rail at 30 mph and into its corner, one mesh: " + got);
+            Destroy(rail);
         }
 
         /// <summary>Along the rail, and a rival comes in from the left.</summary>
@@ -888,6 +925,7 @@ namespace PSXRacing.EditorTools
             var rows = new List<(string what, float mph, float up, float nose)>();
             foreach (string what in new[] { "wreck", "barrier" }) foreach (float mph in new[] { 80f, 100f, 120f }) rows.Add((what, mph, 0f, 0f));
             rows.Add(("barrier", 40f, 0.4f, 10f)); rows.Add(("wreck", 60f, 0.8f, 0f)); rows.Add(("wreck", 80f, 0.8f, 0f));
+            if (System.Environment.GetEnvironmentVariable("PSX_FAST_UP") == "1") rows.RemoveAll(r => r.up <= 0f);
             foreach (var r in rows)
                 foreach (bool on in new[] { false, true }) { sw.SetValue(null, on); yield return FastRow(r.what, r.mph, r.up, r.nose, on); }
             sw.SetValue(null, was);
@@ -929,6 +967,8 @@ namespace PSXRacing.EditorTools
                 if (wreckOver) over++;
                 if (what == "barrier" && rb.position.z > z + 1.5f) through++;
                 var hits = L.incidents.Where(i => i.outcome.Any).ToList();
+                foreach (var i in L.incidents) if (!i.outcome.Any) Note("    (nothing came of: " + Show(i) + ")");
+                if (up > 0f) foreach (var i in hits) foreach (var d in DamageBank.Record(i).dents) Note("    a dent " + (d.depth * 100f).ToString("0") + " cm deep at " + d.p.ToString("F2") + ", push " + d.d.ToString("F2") + " (nose " + reach.ToString("0.00") + ") " + DamageModel.ZoneName(i.zone));
                 var main = hits.OrderByDescending(i => i.dv).FirstOrDefault();
                 if (main == null) none++;
                 else
