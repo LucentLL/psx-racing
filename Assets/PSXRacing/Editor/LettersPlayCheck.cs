@@ -42,6 +42,7 @@ namespace PSXRacing.EditorTools
     public class LettersPlayCheckRunner : MonoBehaviour
     {
         static string Tag => System.Environment.GetEnvironmentVariable("PSX_LETTERS") == "0" ? "small" : "large";
+        static bool Big => System.Environment.GetEnvironmentVariable("PSX_LETTERS_BIG") == "1";
         static void Say(string s) => Debug.Log("[letters] " + Tag + ": " + s);
         int from;
         void Part(string what)
@@ -123,6 +124,15 @@ namespace PSXRacing.EditorTools
                 glass.targetTexture = rt;
                 glass.enabled = false;
             }
+            // the driver's glass is drawn into the game's own picture, 480 lines in a hidden editor and his window's in the game: its
+            // letters as large as there (the layout does not fit then, the letters asked for are his). Only without pictures.
+            if (Big)
+                foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Include))
+                    if (c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceCamera && c.worldCamera != glass)
+                    {
+                        var sc = c.GetComponent<UnityEngine.UI.CanvasScaler>();
+                        if (sc != null && sc.uiScaleMode == UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize && sc.scaleFactor < H / 480f - 0.01f) sc.scaleFactor = H / 480f;
+                    }
             foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
                 if (c.isRootCanvas && c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay)
                 {
