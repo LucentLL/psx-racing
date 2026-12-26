@@ -128,6 +128,8 @@ namespace PSXRacing
         }
         /// <summary>A small lamp on the SIDE of a bumper (a marker): the skin's triangle it sits on (three places) and where on it.</summary>
         public int[][] flank; public Vector3[] flankAt;
+        /// <summary>...and the same for its end at the wheel: the metal between is pressed narrower than the marker is long.</summary>
+        public int[][] flankEnd; public Vector3[] flankEndAt;
         /// <summary>A chrome bumper of its own across the tail (it goes in as a whole).</summary>
         public bool tailBar;
         public Vector3[] anchor;
@@ -1171,7 +1173,7 @@ namespace PSXRacing
                 }
                 return true;
             }
-            ride = new int[stiff.Length][]; rideFace = new float[stiff.Length][]; flank = new int[stiff.Length][]; flankAt = new Vector3[stiff.Length];
+            ride = new int[stiff.Length][]; rideFace = new float[stiff.Length][]; flank = new int[stiff.Length][]; flankAt = new Vector3[stiff.Length]; flankEnd = new int[stiff.Length][]; flankEndAt = new Vector3[stiff.Length];
             {
                 var near = new List<KeyValuePair<float, int>>();
                 for (int c = 0; c < ride.Length; c++)
@@ -1226,7 +1228,7 @@ namespace PSXRacing
                     if (!stiff[c] || onTrunk[c] || lens[c] || corner[c] || inner != null && inner[c] || up01 < 0.14f || up01 > 0.75f) return false;
                     if (e.x > 0.6f * e.z || e.x > 0.10f || e.y > 0.12f || e.z > 0.25f || Mathf.Abs(m.x - bounds.center.x) < 0.7f * bounds.extents.x) return false;
                     if (lo[c].z > bounds.min.z + 0.75f && hi[c].z < bounds.max.z - 0.75f) return false;
-                    float best = 0.05f * 0.05f;
+                    float best = 0.05f * 0.05f, bestEnd = best; Vector3 end = m; end.z = m.z < bounds.center.z ? hi[c].z : lo[c].z;
                     for (int i = 0; i < tris.Length; i += 3)
                     {
                         int wa = weld[tris[i]], wb = weld[tris[i + 1]], wd = weld[tris[i + 2]];
@@ -1238,6 +1240,8 @@ namespace PSXRacing
                         if (Vector3.Cross(pb - pa, pd - pa).normalized.x * o < 0.3f) continue;
                         Vector3 w = OnTriangle(m, pa, pb, pd); float d = (pa * w.x + pb * w.y + pd * w.z - m).sqrMagnitude;
                         if (d < best) { best = d; flank[c] = new[] { wa, wb, wd }; flankAt[c] = w; }
+                        w = OnTriangle(end, pa, pb, pd); d = (pa * w.x + pb * w.y + pd * w.z - end).sqrMagnitude;
+                        if (d < bestEnd) { bestEnd = d; flankEnd[c] = new[] { wa, wb, wd }; flankEndAt[c] = w; }
                     }
                     if (flank[c] == null) return false;
                     return true;
@@ -2162,6 +2166,16 @@ namespace PSXRacing
                 if (n1 == Vector3.zero) n1 = n0;
                 if (Vector3.Dot(n0, n1) < 0.64f) n1 = (n0 + n1).normalized;      // (crumpled metal: half the way)
                 Vector3 k = Vector3.Cross(n0, n1); rideQ[c] = new Vector4(k.x, k.y, k.z, 1f / Mathf.Max(1f + Vector3.Dot(n0, n1), 0.2f));
+                // (and not over the edge of the arch: its end goes no nearer to the wheel than the metal under that end did; it slides back along itself)
+                l = s.flankEnd[c];
+                if (l != null)
+                {
+                    w = s.flankEndAt[c]; float to = s.lampLo[c].z + s.lampHi[c].z < 2f * s.bounds.center.z ? 1f : -1f, half = (s.lampHi[c].z - s.lampLo[c].z) * 0.5f;
+                    Vector3 v = new Vector3(0f, 0f, to * half), kv = Vector3.Cross(k, v), now = v + kv + Vector3.Cross(k, kv) * rideQ[c].w;
+                    float metal = (wnew[l[0]].z - s.wpos[l[0]].z) * w.x + (wnew[l[1]].z - s.wpos[l[1]].z) * w.y + (wnew[l[2]].z - s.wpos[l[2]].z) * w.z;
+                    float over = to * (rideA[c].z + now.z - v.z - metal);
+                    if (over > 0f) rideA[c] -= now / half * Mathf.Min(over / Mathf.Max(Mathf.Abs(now.z) / half, 0.5f), 0.10f);
+                }
                 rides[c] = true; any = true;
                 stiffMove[c] = stiffEnd[c] = toBox.MultiplyVector(rideA[c]);
             }
