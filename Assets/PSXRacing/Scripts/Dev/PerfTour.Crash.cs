@@ -19,6 +19,10 @@ namespace PSXRacing
     ///           and the new (LAB "realstop"), whichever is on: they part where the car closes fast on what gives way (17 m/s closing, less lost)
     /// ask:1     the reset control (R): on a car that is out the pause menu opens on its tow row
     /// menu:NAME a picture with every overlay canvas in it, which a hidden run draws nowhere else, and the menu's rows as text
+    /// home=quit:COURSE:MPH[:clear]   a race of the career on COURSE (CltC7 = UNIVERSITY CITY CIRCUIT) with the career's own car, alone; into the
+    ///           concrete block at MPH; QUIT RACE pressed in the pause menu; then the career read again from the disk and the car's body, paint,
+    ///           faults and hits written to the log and to quit_COURSE_MPH.txt, with one line OK or FAIL. clear = CLEAR ALL FAULTS on the bench
+    ///           before he quits. No picture, no offscreen needed. "home=quit:CltC7:30,quit:CltC7:30:clear"
     /// &amp;visual=1  SETTINGS > DAMAGE on VISUAL ONLY before the drive begins (0 = FULL; without it the career's own), in the tour's own career
     ///
     ///   the tow:         "home=crash&amp;offscreen=1920x1080&amp;still=pause:1;menu:whole;pause:0;wall:60:0:0;shot:notice;ask:1;menu:tow;pause:0"
@@ -60,6 +64,85 @@ namespace PSXRacing
             rt.Release();
             var mine = S.FindCar(owned);
             Say("CRASH home again: scene " + SceneManager.GetActiveScene().name + ", money " + fee + " to " + S.money + ", faults on the car " + (mine == null ? "NO SUCH CAR" : mine.faults.Count.ToString()));
+        }
+
+        /// <summary>home=quit:COURSE:MPH[:clear] - what a race he quits leaves on his car, read back from the disk (12-26: two big hits at
+        /// UNIVERSITY CITY CIRCUIT, and the car's history knew neither).</summary>
+        IEnumerator HomeQuit(string what, int hour, int weather)
+        {
+            var q = what.Split(':');
+            string course = q.Length > 1 && q[1].Length > 0 ? q[1] : "CltC7";
+            float mph = q.Length > 2 && float.TryParse(q[2], System.Globalization.NumberStyles.Float, SCI, out float m) ? m : 30f;
+            bool clear = q.Length > 3 && q[3] == "clear";
+            string name = "quit_" + course + "_" + mph.ToString("0", SCI) + (clear ? "_clear" : "");
+            stillLog = new System.Text.StringBuilder();
+            if (!TrackCatalog.TryIndexOfShipped(course, out int venue) || S.ActiveCar == null)
+            { Say("FAIL " + name + ": no such course in this build, or no car"); Post(name + ".txt", "FAIL no such course, or no car"); yield break; }
+            ArcadeMode.Simulate(false);
+            var mine = S.ActiveCar; string owned = mine.id;
+            S.debugMode = true;
+            mine.faults.Clear(); mine.history.Clear(); mine.carHP = mine.paint = mine.radiator = 100f; mine.wreckHit = 0;
+            RaceHandoff.ClearAll();
+            RaceHandoff.FromLifeSim = true;
+            RaceHandoff.TrackIndex = venue;
+            RaceHandoff.TimeOfDayIndex = hour >= 0 ? hour : TimeOfDay.Noon;
+            if (weather >= 0) RaceHandoff.WeatherOverride = weather;
+            RaceHandoff.StartFuelPct = 100f;
+            RaceHandoff.TrafficLevel = TrafficLevels.None;
+            RaceHandoff.Solo = true;
+            LifeHomeScreen.FillCarRequestFor(S, mine);
+            RaceHandoff.CarId = owned;
+            LifeSimManager.Save();
+            Time.timeScale = 1f;
+            int scene = TrackCatalog.SceneIndex(venue);
+            SceneGate.Load(scene);
+            car = null;
+            for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 240f;)
+            {
+                yield return null;
+                if (SceneManager.GetActiveScene().buildIndex != scene) continue;
+                var rm = RaceManager.Instance; var pin = FindFirstObjectByType<PlayerCarInput>();
+                if (rm == null || pin == null || rm.State != RaceManager.RaceState.Racing) continue;
+                car = pin.GetComponent<CarController>();
+                if (car != null) break;
+            }
+            if (car == null) { Say("FAIL " + name + ": the race never began"); Post(name + ".txt", "FAIL the race never began"); yield break; }
+            var input = car.GetComponent<PlayerCarInput>(); input.inputEnabled = false; input.enabled = false;
+            car.allowReverse = false;
+            var was = InjuryFx.EndDriveOverride;
+            InjuryFx.EndDriveOverride = o => StillSay("the driver is hurt (" + o + "): the drive would end here");
+            wallHome = false;
+            StillSay("QUIT RACE CHECK " + name + ", " + Application.version + ", course " + course + ", car " + owned + ", damage in the settings " + VisualOnly.Label);
+            yield return StillWall(mph, 0f, 0f);
+            InjuryFx.EndDriveOverride = was;
+            var resp = car.GetComponent<CollisionResponder>(); var led = resp != null ? resp.Damage : null;
+            var ids = new System.Collections.Generic.List<int>(); float rowsBody = 0f;
+            if (led != null) foreach (var i in led.incidents) if (i.outcome.Any) { ids.Add(i.hitId); rowsBody += i.outcome.bodyLoss; }
+            StillSay("before he quits: " + (led == null ? "NO DAMAGE BOOK ON THIS CAR" : led.incidents.Count + " hit(s), " + ids.Count + " with damage, their rows take " + rowsBody.ToString("0.0", SCI) + " off the body") +
+                     "; the drive's damage score " + (resp != null ? resp.DamageScore.ToString("0.0", SCI) : "?") + "; the car is out: " + CarOut.Is(car));
+            if (clear) { int n = DebugCarOps.ClearFaults(S.FindCar(owned)); DebugCarOps.Commit(S, S.FindCar(owned)); yield return null; StillSay("CLEAR ALL FAULTS: " + n); }
+            var pm = FindFirstObjectByType<PauseMenu>(FindObjectsInactive.Include);
+            if (pm == null) { StillSay("FAIL no pause menu"); Post(name + ".txt", stillLog.ToString()); yield break; }
+            pm.ToolOpen(true);
+            for (int i = 0; i < 10; i++) yield return null;
+            pm.ToolLeave();
+            for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 60f && SceneManager.GetActiveScene().buildIndex != 0;) yield return null;
+            Time.timeScale = 1f; AudioListener.pause = false;
+            for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 3f;) yield return null;
+            if (wallBlock != null) Destroy(wallBlock);
+            // the career as a fresh start of the game reads it
+            LifeSimManager.Reload();
+            mine = S.FindCar(owned);
+            if (mine == null) { StillSay("FAIL the car is gone from the career"); Post(name + ".txt", stillLog.ToString()); yield break; }
+            StillSay("from the save: body " + mine.carHP.ToString("0.0", SCI) + ", paint " + mine.paint.ToString("0.0", SCI) + ", radiator " + mine.radiator.ToString("0.0", SCI) + ", " + mine.faults.Count + " fault(s), " + mine.history.Count + " hit(s) in the history");
+            int known = 0;
+            foreach (var f in mine.faults) StillSay("  fault " + f.id + " stage " + f.stage.ToString("0.#", SCI) + ", zone " + f.zone1 + " side " + f.hitSide + ", " + f.hitMps.ToString("0.0", SCI) + " m/s, hit " + f.hitId);
+            foreach (var h in mine.history) { if (ids.Contains(h.hitId)) known++; StillSay("  hit " + h.hitId + " zone " + h.zone1 + ", delta-V " + h.dv.ToString("0.0", SCI) + " m/s, " + (h.dents == null ? 0 : h.dents.Count) + " dent(s)"); }
+            string lastLine = S.calendarLog.Count > 0 ? S.calendarLog[S.calendarLog.Count - 1] : "";
+            StillSay("the calendar's last line: " + lastLine);
+            bool ok = clear ? known == 0 && mine.carHP > 97f : ids.Count > 0 && known == ids.Count;
+            StillSay("QUIT RACE CHECK " + (ok ? "OK" : "FAIL") + ": " + known + " of " + ids.Count + " hit(s) known to the save" + (clear ? ", and none should be; the body should be whole" : ""));
+            Post(name + ".txt", stillLog.ToString());
         }
 
         /// <summary>menu:NAME - the view as it is with the overlay canvases over it (DeskShot), and what the pause menu says.</summary>
