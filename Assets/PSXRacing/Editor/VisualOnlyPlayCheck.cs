@@ -92,6 +92,7 @@ namespace PSXRacing.EditorTools
             var spec = CarCatalog.Get(RaceHandoff.CarSpecId) ?? CarCatalog.All[0];
             var owned = CarMarket.MakeOwnedCar(s, spec, 80, 40000f, spec.price);
             owned.id = "vo#play"; owned.faults.Clear();
+            if (string.IsNullOrEmpty(s.playerName)) s.playerName = "VISUAL";      // (the menu's row belongs to a career that has begun)
             s.activeCar = owned.id; RaceHandoff.CarId = owned.id;
             Check(rm.State == RaceManager.RaceState.Racing && CareerDrive.Strict && stuck != null && stuck.enabled, "a career race under way, its watchdog on");
             Vector3 at = car.transform.position; Quaternion rot = car.transform.rotation;
@@ -209,7 +210,6 @@ namespace PSXRacing.EditorTools
         /// </summary>
         IEnumerator SwitchInDrive(RaceManager rm)
         {
-            if (string.IsNullOrEmpty(LifeSimManager.State.playerName)) LifeSimManager.State.playerName = "VISUAL";
             Arm(false);
             var L = resp.Damage;
             IEnumerator Into(float mps, float ahead, float size)
@@ -306,7 +306,10 @@ namespace PSXRacing.EditorTools
                 string who = go == 0 ? "whole: " : "drive " + go + " with a bent nose: ";
                 var f = body != null ? body.bodyFilter : null;
                 bool bent = f != null && CrashBody.Rest(f.sharedMesh) != f.sharedMesh;
-                Check(f != null && bent == go > 0, who + "the body is there" + (go > 0 ? ", bent" : ""), f != null ? CrashBody.Tell(f) : "no car");
+                var dl = body != null ? body.GetComponentInParent<DamageLook>() ?? body.GetComponentInChildren<DamageLook>() : null;
+                var kept = LifeSimManager.State != null ? LifeSimManager.State.FindCar(RaceHandoff.CarId) : null;
+                Check(f != null && bent == go > 0, who + "the body is there" + (go > 0 ? ", bent" : ""), (f != null ? CrashBody.Tell(f) + ", body " + body.Def.key + ", readable " + f.sharedMesh.isReadable : "no car") +
+                      $"; front {(dl != null ? dl.Now.zones.x.ToString("0.00") : "no look")}, car {RaceHandoff.CarId} {(kept == null ? "NOT in the career" : kept.faults.Count + " fault(s)")}, crash shapes {(CrashShape.On ? "on" : "off")}, bodies {(DamageLook.BodyOn ? "on" : "off")}");
                 if (f == null) yield break;
                 bool ok = true; string got = "";
                 for (int i = 0; i < names.Length; i++)
