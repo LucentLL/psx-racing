@@ -86,7 +86,7 @@ namespace PSXRacing
             // wrong way: remaining rising against the reference direction
             public float wrongRise, wrongTimer, wrongHold, lastRemGate = -1f; public int lastEdge = -1;
             public bool wrongWay;
-            public float lastRemGateSample; public float lastAdvanceTime;
+            public float lastRemGateSample; public float lastAdvanceTime, steppedAt;
             public int missedCount, slot;
             public int prevSt = -1; public float prevT;
             public bool onPath;
@@ -625,6 +625,10 @@ namespace PSXRacing
             c.prevSt = curSt; c.prevT = curT;
             if (p.finished) return;
 
+            // the race slept while its replay ran, the clock did not: the first frame after it set all seven rivals down on their road (12-25). Here, over
+            // the ruler's early way out: a car without an answer for a second has not slept
+            if (Time.time - c.steppedAt > 1f) c.lastAdvanceTime = Time.time;
+            c.steppedAt = Time.time;
             // ---- the ruler (a frame with no finite answer - a car between graph states - keeps the last one)
             if (float.IsInfinity(rg) || float.IsNaN(rg))
             {

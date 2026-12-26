@@ -1224,6 +1224,10 @@ namespace PSXRacing.LifeSim
         /// backstop. 15% leaves room for a genuinely quicker rival to exist.
         /// </summary>
         public const float OpponentVmaxCeiling = 1.15f;
+        /// <summary>With RIVALS DRIVE FLAT OUT the field is drawn to fit instead of held back: nobody in it is faster than the
+        /// 5 % the driver may go over the player's car (with 1.15 half the rivals of a 200 km/h car were held, 11 km/h under what
+        /// theirs do, all at the same speed). 7 of 321 cars draw fewer than seven rivals then, 3 today.</summary>
+        public static float VmaxCeilingNow => AIDriver.FlatOutOn ? AIDriver.PlayerVmaxMargin : OpponentVmaxCeiling;
 
         /// <summary>
         /// The cars a player with a car worth <paramref name="referencePrice"/>
@@ -1245,7 +1249,7 @@ namespace PSXRacing.LifeSim
         {
             float lo = 0.65f + tier * 0.08f;
             float hi = 1.20f + tier * 0.15f;
-            float cap = playerVmaxMps > 1f ? playerVmaxMps * OpponentVmaxCeiling : float.MaxValue;
+            float cap = playerVmaxMps > 1f ? playerVmaxMps * VmaxCeilingNow : float.MaxValue;
 
             var pool = CarCatalog.InPriceBand(Mathf.RoundToInt(referencePrice * lo),
                                               Mathf.RoundToInt(referencePrice * hi));

@@ -27,9 +27,9 @@ function Show-Table([string]$file) {
         foreach ($m in [regex]::Matches($_, "(\w+)=(\S+)")) { $h[$m.Groups[1].Value] = $m.Groups[2].Value }
         $h })
     if ($rows.Count -eq 0) { "no STREET line in $file"; return }
-    $cols = @("heldS", "giveS", "followS", "freeLifts", "offRoad", "unplanned", "meanM", "leadM", "trafficHits", "hardTrafficHits", "headOns", "carHits", "playerHits", "playerRammed", "damage", "airborne", "gatheredS", "flashes", "farLines", "step8Ms")
-    $fmt = "{0,-20}{1,-8}{2,4} {3,-7}" + (-join (4..23 | ForEach-Object { "{$_,11}" }))
-    $fmt -f (@("race", "traffic", "seed", "rules") + @("held s", "give s", "follow s", "free lifts", "off road", "unplanned", "metres", "best m", "traf hits", "...hard", "head-ons", "car hits", "hits him", "..rammed", "damage", "airborne", "gathered", "flashes", "far lines", "ms/step 8"))
+    $cols = @("heldS", "standS", "standMaxS", "standHimS", "home", "giveS", "followS", "freeLifts", "offRoad", "unplanned", "meanM", "leadM", "trafficHits", "hardTrafficHits", "headOns", "carHits", "playerHits", "playerRammed", "damage", "airborne", "gatheredS", "flashes", "farLines", "step8Ms")
+    $fmt = "{0,-20}{1,-8}{2,4} {3,-7}" + (-join (4..27 | ForEach-Object { "{$_,11}" }))
+    $fmt -f (@("race", "traffic", "seed", "rules") + @("held s", "STAND s", "longest", "he stands", "home", "give s", "follow s", "free lifts", "off road", "unplanned", "metres", "best m", "traf hits", "...hard", "head-ons", "car hits", "hits him", "..rammed", "damage", "airborne", "gathered", "flashes", "far lines", "ms/step 8"))
     foreach ($r in $rows) { $fmt -f (@($r.venue, $r.traffic, $r.seed, $r.arm) + @($cols | ForEach-Object { $r[$_] })) }
     ""
     # a sum over the races every arm finished: a race one arm lost would count for nothing
@@ -55,7 +55,7 @@ $env:PSX_RACE_FIELD = "8"
 if (-not $env:PSX_PROFILE) { $env:PSX_PROFILE = "PC" }
 if (-not $env:PSX_RACE_HOLD) { $env:PSX_RACE_HOLD = "900" }   # the editor builds the course tile by tile: some minutes before the green
 $env:PSX_RACE_SKILL = $Skill   # an easy, a middle, a hard field: 0.84, 0.92, 1.00 (empty: the grid's own mix, 0.82 to 1.00)
-foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK", "PSX_AI_REJOIN", "PSX_AI_CARRY", "PSX_AI_CITY", "PSX_CAR_RUB") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
+foreach ($v in "PSX_AI_STREET", "PSX_AI_EDGE", "PSX_AI_SIDE", "PSX_LINE_EASE", "PSX_AI_ERRLOOK", "PSX_AI_REJOIN", "PSX_AI_CARRY", "PSX_AI_CITY", "PSX_CAR_RUB", "PSX_AI_KEEPRIGHT", "PSX_AI_DROPIN", "PSX_AI_SIDELOOK", "PSX_AI_MAKEROOM", "PSX_AI_LANELOOK", "PSX_AI_FLATOUT") { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # the arm decides
 . "$PSScriptRoot\sandbox-lock.ps1"
 $stamp = Enter-SandboxLock -Project $proj -Me "airace2"
 try {

@@ -15,7 +15,9 @@ namespace PSXRacing.EditorTools
     ///   free lifts - times a rival came off the throttle or braked for a third of a second with nothing to do it for: the
     ///                speed its plan allowed over its own by 2 m/s, nothing in its line for 60 m, no slide, no recovery;
     ///   off        - times a rival had every wheel that touched the ground off the pavement, at speed;
-    ///   unplanned  - retirements that were not the race's planned mistake (PSX_RACE_NOPLAN=1 leaves only those).
+    ///   unplanned  - retirements that were not the race's planned mistake (PSX_RACE_NOPLAN=1 leaves only those);
+    ///   stand      - seconds under 15 km/h, more than 3 s at a time, with something within 30 m ahead (StreetRaceStats.Stand.cs part
+    ///                below). "held" never counted it: Little Switzerland at MEDIUM read held 0 with six cars standing in a hairpin.
     /// With them what they must not be bought with: metres driven, contacts, damage, head-ons.
     /// A plain class the runner ticks, as AIRaceStats.
     /// </summary>
@@ -37,7 +39,26 @@ namespace PSXRacing.EditorTools
 
         // ---- the pace, traced: every car four times a second (street_trace\<race>.csv in the project's folder; pace.py in the scratch
         // folder, or a spreadsheet: speed on a free road, time to the same place, the gap to the player's car) ----
-        readonly StringBuilder trace = new StringBuilder("t,car,player,skill,style,s,kmh,free\n");
+        /// <summary>Who drove what, and where the gates of a checkpoint race lie along it: for the time lost against the same car
+        /// alone (the scratch folder's losses.py).</summary>
+        string CarsAndGates()
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder("car,player,spec,skill,vmax_kmh,ceiling_kmh\n");
+            float his = player != null ? player.BuildTopSpeedMps : 0f;
+            foreach (var c in rm.allCars)
+            {
+                var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai == null) continue;
+                float top = ai.AsHim || (AIDriver.FlatOutOn && !ai.OldRules) ? AIDriver.FlatOutCap(ai.skill, his, c.BuildTopSpeedMps) : AIDriver.TargetSpeedCap(ai.skill, his);
+                sb.Append(c.name).Append(',').Append(c == player ? 1 : 0).Append(',').Append(c.activeSpec != null ? c.activeSpec.id : "").Append(',').Append(ai.skill.ToString("0.000", inv)).Append(',')
+                  .Append((c.BuildTopSpeedMps * 3.6f).ToString("0", inv)).Append(',').Append((Mathf.Min(top, c.BuildTopSpeedMps) * 3.6f).ToString("0", inv)).Append('\n');
+            }
+            var cp = CheckpointRace.Active;
+            var legs = cp != null ? typeof(CheckpointRace).GetField("legM", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(cp) as float[] : null;
+            if (legs != null) { float at = 0f; for (int k = 1; k < legs.Length; k++) { at += legs[k]; sb.Append("GATE,").Append(k).Append(',').Append(cp.gates[k].name).Append(',').Append(at.ToString("0.0", inv)).Append('\n'); } }
+            return sb.ToString();
+        }
+        readonly StringBuilder trace = new StringBuilder("t,car,player,skill,style,s,kmh,free,at,lat,gas,brake,rule,aim,round,pick\n");
         float traceAt;
         const float TraceEveryS = 0.25f;
         /// <summary>Contacts of a rival with the player's car (one a second for the same rival), the ones from behind him, and the
@@ -62,7 +83,7 @@ namespace PSXRacing.EditorTools
         const float LiftMinS = 0.33f, OffMinS = 0.1f, OffFromMps = 6f, AirMinS = 0.45f, ClearAheadM = 60f;
 
         /// <summary>(step8Ms in the report: what eight drivers cost a physics step, in the editor - compare rules, not games)</summary>
-        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; System.Array.Clear(AIDriver.DriveHist, 0, AIDriver.DriveHist.Length); }
+        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; AIDriver.LimitMet = 0; AIDriver.KeptRight = 0; AIDriver.NoseBackUps = 0; AIDriver.SidePushesHeld = 0f; AIDriver.DropInSpared = 0f; AIDriver.DropInFront = 0f; AIDriver.RoomsMade = 0; AIDriver.RoomEased = 0f; AIDriver.LanesHeld = AIDriver.LanesHeldBeside = AIDriver.LaneHoldMax = 0f; AIDriver.LaneHolds = AIDriver.LaneHoldsHim = AIDriver.DodgesTurned = 0; System.Array.Clear(AIDriver.DriveHist, 0, AIDriver.DriveHist.Length); }
 
         public void Tick()
         {
@@ -72,15 +93,24 @@ namespace PSXRacing.EditorTools
             {
                 traceAt = Time.time + TraceEveryS;
                 var inv = CultureInfo.InvariantCulture;
+                Pace();
+                LookRound();
                 foreach (var c in rm.allCars)
                 {
                     if (c == null || c.Body == null) continue;
                     var ai = c.GetComponent<AIDriver>(); var p = rm.GetProgress(c);
-                    if (ai == null || p == null || p.finished || p.retired) continue;
+                    if (ai == null || p == null || p.finished || p.retired) { CloseStand(c); continue; }
+                    Stand(c, ai);
+                    if (c != player) Door(c, ai);
+                    where.TryGetValue(c, out var at);
                     bool free = ai.DebugLift <= 0.05f && ai.DebugTrafficBrake <= 0f && !AnythingAhead(c);
                     trace.Append((Time.time - t0).ToString("0.00", inv)).Append(',').Append(c.name.Replace(',', ' ')).Append(',').Append(c == player ? 1 : 0).Append(',')
                          .Append(ai.skill.ToString("0.00", inv)).Append(',').Append(ai.StreetName).Append(',').Append(p.progress.ToString("0.0", inv)).Append(',')
-                         .Append((c.forwardSpeed * 3.6f).ToString("0.0", inv)).Append(',').Append(free ? 1 : 0).Append('\n');
+                         .Append((c.forwardSpeed * 3.6f).ToString("0.0", inv)).Append(',').Append(free ? 1 : 0).Append(',')
+                         .Append(at.s.ToString("0.0", inv)).Append(',').Append(at.lat.ToString("0.00", inv)).Append(',').Append(c.throttleInput.ToString("0.00", inv)).Append(',')
+                         .Append(c.brakeInput.ToString("0.00", inv)).Append(',').Append(ai.DebugGiveWhy ?? "").Append(',')
+                         .Append(ai.DebugAimLine.ToString("0.00", inv)).Append(',').Append(ai.DebugAimRb != null ? ai.DebugAimRb.name.Replace(',', ' ') : "").Append(',')
+                         .Append(float.IsNaN(ai.DebugAimPick) ? "" : ai.DebugAimPick.ToString("0.00", inv)).Append('\n');
                 }
             }
             foreach (var c in rm.allCars)
@@ -142,6 +172,182 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        // ---- STANDING, and what the first one saw (12-25) ----
+        const float StandMps = 15f / 3.6f, StandMinS = 3f, StandAheadM = 30f, StandFromS = 5f, SeenM = 90f, SeenAcrossM = 2.9f, TrafficNearM = 60f;
+        const int LooksKept = 64;   // 16 s at four a second
+        struct Place { public float s, lat; }
+        struct Look { public float t, s, v, gas, brake, gap, dist, across, theirs; public bool any, oncoming; public string what, theirWhy, rule, left, right; }
+        class St { public readonly List<Look> last = new List<Look>(); public float since = -1f, atS; public int n, ahead; }
+        class Ev { public string car; public bool him; public float t, dur, s; public Look saw; public bool hasSaw; }
+        readonly Dictionary<CarController, Place> where = new Dictionary<CarController, Place>();
+        readonly Dictionary<CarController, St> stand = new Dictionary<CarController, St>();
+        readonly List<Ev> stands = new List<Ev>();
+        readonly List<TrafficSystem.DebugCar> cars = new List<TrafficSystem.DebugCar>();
+        /// <summary>The traffic within 60 m of a racer, four times a second (the file with _traffic behind its name): the racers alone could not say what stood first.</summary>
+        readonly StringBuilder traffic = new StringBuilder("t,car,id,way,at,lat,kmh,gap,ahead_kmh,rule,temper\n");
+
+        // WAS THE RACE STARVED (12-25: ten programs on the same processors): race seconds a real second, and in the worst 10 s of it;
+        // and pictures a race second, for the rules that run once a picture. Under 1 the race is thrown away.
+        float realFrom = -1f, gameFrom, winReal, winGame, paceWorst = 99f; int framesFrom;
+        void Pace()
+        {
+            float real = Time.realtimeSinceStartup;
+            if (realFrom < 0f) { realFrom = winReal = real; gameFrom = winGame = Time.time; framesFrom = Time.frameCount; return; }
+            if (real - winReal < 10f) return;
+            paceWorst = Mathf.Min(paceWorst, (Time.time - winGame) / (real - winReal)); winReal = real; winGame = Time.time;
+        }
+        string PaceReport()
+        {
+            var inv = CultureInfo.InvariantCulture; float real = Mathf.Max(Time.realtimeSinceStartup - realFrom, 0.01f), game = Mathf.Max(Time.time - gameFrom, 0.01f);
+            return $"pace={(game / real).ToString("0.00", inv)} paceWorst={Mathf.Min(paceWorst, game / real).ToString("0.00", inv)} pics={((Time.frameCount - framesFrom) / game).ToString("0", inv)}";
+        }
+
+        /// <summary>INTO A DOOR (12-25): four times a second, does the line this rival steers for come nearer than touching to a racer beside it
+        /// that it does not touch now. Asked of the line itself, so it does not matter which rule should have answered.</summary>
+        int doors, doorsHim; readonly List<string> doorAt = new List<string>();
+        void Door(CarController c, AIDriver ai)
+        {
+            if (!where.TryGetValue(c, out var me) || c.forwardSpeed < 5f) return;
+            foreach (var kv in where)
+            {
+                var o = kv.Key; if (o == c) continue;
+                float dz = Up(me.s, kv.Value.s), off = kv.Value.lat - me.lat, w = 1.75f;
+                if (Mathf.Abs(dz) > 4.6f || Mathf.Abs(off) < w || Mathf.Abs(off) > 6f || Mathf.Abs(c.transform.position.y - o.transform.position.y) > 3f) continue;
+                float aim = ai.DebugAimLine - me.lat;
+                if (aim > 0f != off > 0f || Mathf.Abs(aim) < Mathf.Abs(off) - w + 0.1f) continue;
+                doors++; if (o == player) doorsHim++;
+                if (doorAt.Count < 16 && (o == player || doorAt.Count < 8)) doorAt.Add($"{c.name} at {Time.time - t0:0.0} s toward {o.name}: {Mathf.Abs(off) - w:0.0} m between them, aims {Mathf.Abs(aim):0.0} m over, rule {ai.DebugGiveWhy ?? "none"}");
+            }
+        }
+
+        Place PlaceOf(Vector3 pos)
+        {
+            int i = rm.path.NearestIndex(pos); Vector3 t = rm.path.GetTangent(i), d = pos - rm.path.GetPoint(i);
+            return new Place { s = i * rm.path.spacing + Vector3.Dot(d, t), lat = Vector3.Dot(d, Vector3.Cross(Vector3.up, t).normalized) };
+        }
+
+        float Up(float from, float to)
+        {
+            float d = to - from, total = rm.path.TotalLength;
+            if (!rm.path.HasEnds) { if (d > total * 0.5f) d -= total; else if (d < -total * 0.5f) d += total; }
+            return d;
+        }
+
+        void LookRound()
+        {
+            var inv = CultureInfo.InvariantCulture;
+            where.Clear();
+            foreach (var c in rm.allCars) if (c != null && c.gameObject.activeInHierarchy) where[c] = PlaceOf(c.transform.position);
+            cars.Clear();
+            var ts = TrafficSystem.Instance; if (ts == null) return;
+            ts.DebugCars(cars);
+            for (int i = 0; i < cars.Count; i++)
+            {
+                var o = cars[i]; if (o.rb == null) continue;
+                if (o.wrecked) { var w = PlaceOf(o.rb.position); o.s = w.s; o.latNow = w.lat; o.speed = o.rb.linearVelocity.magnitude; cars[i] = o; }
+                bool near = false;
+                foreach (var c in where.Keys) if ((c.transform.position - o.rb.position).sqrMagnitude < TrafficNearM * TrafficNearM) { near = true; break; }
+                if (!near) continue;
+                traffic.Append((Time.time - t0).ToString("0.00", inv)).Append(',').Append(o.rb.name).Append(',').Append(o.rb.GetHashCode()).Append(',').Append(o.dir).Append(',')
+                       .Append(o.s.ToString("0.0", inv)).Append(',').Append(o.latNow.ToString("0.00", inv)).Append(',').Append((o.speed * 3.6f).ToString("0.0", inv)).Append(',')
+                       .Append((o.gap < 999f ? o.gap : 999f).ToString("0.0", inv)).Append(',').Append((o.leaderV * 3.6f).ToString("0.0", inv)).Append(',').Append(o.why).Append(',').Append(o.temper).Append('\n');
+            }
+        }
+
+        /// <summary>The nearest thing up the road in this car's way: traffic of either stream, a wreck, a racer.</summary>
+        Look Ahead(CarController c, AIDriver ai)
+        {
+            var me = where[c];
+            var l = new Look { t = Time.time - t0, s = me.s, v = c.forwardSpeed, gas = c.throttleInput, brake = c.brakeInput, gap = SeenM, rule = ai.DebugGiveWhy ?? "none" };
+            if (Time.time - ai.DebugShutAt < 0.3f) { l.left = ai.DebugShutL; l.right = ai.DebugShutR; }
+            foreach (var o in cars)
+            {
+                if (o.rb == null) continue;
+                float d = Up(me.s, o.s); if (d < 0.5f || d >= l.gap || Mathf.Abs(o.latNow - me.lat) > SeenAcrossM) continue;
+                l.any = true; l.gap = d; l.across = o.latNow - me.lat; l.theirs = o.speed; l.oncoming = o.dir < 0; l.what = o.rb.name; l.theirWhy = o.why;
+                l.dist = Vector3.Distance(c.transform.position, o.rb.position);
+            }
+            foreach (var kv in where)
+            {
+                if (kv.Key == c) continue;
+                float d = Up(me.s, kv.Value.s); if (d < 0.5f || d >= l.gap || Mathf.Abs(kv.Value.lat - me.lat) > SeenAcrossM) continue;
+                l.any = true; l.gap = d; l.across = kv.Value.lat - me.lat; l.theirs = kv.Key.forwardSpeed; l.oncoming = false; l.what = kv.Key.name; l.theirWhy = "";
+                l.dist = Vector3.Distance(c.transform.position, kv.Key.transform.position);
+            }
+            return l;
+        }
+
+        void Stand(CarController c, AIDriver ai)
+        {
+            if (!where.ContainsKey(c)) return;
+            if (!stand.TryGetValue(c, out var st)) stand[c] = st = new St();
+            var l = Ahead(c, ai);
+            st.last.Add(l); if (st.last.Count > LooksKept) st.last.RemoveAt(0);
+            if (Time.time - t0 > StandFromS && Mathf.Abs(l.v) < StandMps)
+            {
+                if (st.since < 0f) { st.since = l.t; st.atS = l.s; st.n = st.ahead = 0; }
+                st.n++; if (l.any && l.dist <= StandAheadM) st.ahead++;
+                if (l.t - st.since > StandMinS && !Open(c, st)) Begin(c, st);
+            }
+            else CloseStand(c);
+        }
+
+        bool Open(CarController c, St st) { foreach (var e in stands) if (e.car == c.name && e.t == st.since) return true; return false; }
+
+        /// <summary>It has stood 3 s: when it began to brake for this, and what was ahead of it then.</summary>
+        void Begin(CarController c, St st)
+        {
+            var e = new Ev { car = c.name, him = c == player, t = st.since, s = st.atS };
+            int i = st.last.FindIndex(x => x.t >= st.since);
+            while (i > 0 && (st.last[i - 1].brake > 0.05f || st.last[i - 1].gas < 0.3f)) i--;
+            if (i >= 0) { e.saw = st.last[i]; e.hasSaw = true; }
+            stands.Add(e);
+        }
+
+        void CloseStand(CarController c)
+        {
+            if (c == null || !stand.TryGetValue(c, out var st) || st.since < 0f) return;
+            float end = Time.time - t0;
+            for (int i = stands.Count - 1; i >= 0; i--)
+                if (stands[i].car == c.name && stands[i].t == st.since)
+                {
+                    if (st.ahead * 2 < st.n) stands.RemoveAt(i); else stands[i].dur = end - st.since;   // (nothing ahead of it for most of it: that is another fault)
+                    break;
+                }
+            st.since = -1f;
+        }
+
+        /// <summary>The report's part: seconds standing (rivals, him), and for each jam the first car of it and what it saw.</summary>
+        string StandReport()
+        {
+            foreach (var c in rm.allCars) CloseStand(c);
+            stands.Sort((a, b) => a.t.CompareTo(b.t));
+            float sum = 0f, him = 0f, longest = 0f; int n = 0; string who = "";
+            foreach (var e in stands) { if (e.him) { him += e.dur; continue; } sum += e.dur; n++; if (e.dur > longest) { longest = e.dur; who = $"{e.car} at {e.t:0} s, {e.s:0} m"; } }
+            RacePlayCheck.Note($"STANDING (under 15 km/h for more than 3 s, something within 30 m ahead): rivals {sum:0} s in {n} times, the longest {longest:0.0} s{(who.Length > 0 ? " (" + who + ")" : "")}; the player's car {him:0} s");
+            for (int i = 0; i < stands.Count; i++)
+            {
+                var e = stands[i]; bool first = true;
+                // (a jam: whoever stood within 15 s and 150 m of an earlier one stands behind that one)
+                for (int k = 0; k < i && first; k++) if (e.t < stands[k].t + Mathf.Max(stands[k].dur, 15f) && Mathf.Abs(Up(stands[k].s, e.s)) < 150f) first = false;
+                if (!first) { RacePlayCheck.Note($"    behind it: {e.car} {e.t:0.0} s, {e.s:0} m, {e.dur:0.0} s"); continue; }
+                var l = e.saw;
+                RacePlayCheck.Note($"  FIRST TO STAND: {e.car} from {e.t:0.0} s at {e.s:0} m for {e.dur:0.0} s; it came off the gas at {l.t:0.0} s, {l.v * 3.6f:0} km/h, rule {l.rule}" +
+                    (l.any ? $": {l.what} {l.gap:0} m ahead (centre to centre), {Mathf.Abs(l.across):0.0} m to its {(l.across < 0f ? "left" : "right")}, {(l.oncoming ? "ONCOMING" : "going its way")} at {l.theirs * 3.6f:0} km/h" +
+                             (string.IsNullOrEmpty(l.theirWhy) ? "" : $" (its rule: {l.theirWhy})") : ": nothing within 90 m in its way") +
+                    (l.left != null || l.right != null ? $"; a line round it: left {l.left ?? "?"}, right {l.right ?? "?"}" : ""));
+            }
+            RacePlayCheck.Note($"  STEERED FOR A LINE INTO THE CAR BESIDE: {doors * TraceEveryS:0.0} s in all, {doorsHim * TraceEveryS:0.0} s into the player's car{(doorAt.Count > 0 ? ": " + string.Join(" | ", doorAt) : "")}");
+            int home = 0; foreach (var c in rm.allCars) { var p = c != null && c != player ? rm.GetProgress(c) : null; if (p != null && p.finished) home++; }
+            RacePlayCheck.Note($"  KEEP RIGHT FOR ONCOMING CARS {(AIDriver.KeepRightOn ? "ON" : "off")}: the line right of {AIDriver.LimitMet} oncoming cars lay left of the lane's limit, {AIDriver.KeptRight} of them became a line; {AIDriver.NoseBackUps} back-ups nose to nose");
+            if (AIDriver.DropInOn) RacePlayCheck.Note($"  DROP IN WITHOUT STOPPING: the brake held back for {AIDriver.DropInSpared:0} s, {AIDriver.DropInFront:0.0} s of it on past a car that was braking");
+            if (AIDriver.LaneLookOn) RacePlayCheck.Note($"  LOOK BEFORE CHANGING LANES: a line held back {AIDriver.LaneHolds} times ({AIDriver.LaneHoldsHim} for the player's car), {AIDriver.LanesHeld:0.0} s in all, {AIDriver.LanesHeldBeside:0.0} s of it for a car beside, the longest {AIDriver.LaneHoldMax:0.0} s; {AIDriver.DodgesTurned} dodge steps sent to the other side");
+            if (AIDriver.MakeRoomOn) RacePlayCheck.Note($"  LET EACH OTHER BACK IN: {AIDriver.RoomsMade} times, {AIDriver.RoomEased:0.0} s off the gas for it");
+            if (AIDriver.SideLookOn) RacePlayCheck.Note($"  LEAVE ROOM did not push behind a slower car for {AIDriver.SidePushesHeld:0.0} s");
+            var inv = CultureInfo.InvariantCulture;
+            return $"standS={sum.ToString("0", inv)} standN={n} standMaxS={longest.ToString("0.0", inv)} standHimS={him.ToString("0", inv)} home={home} doorS={(doors * TraceEveryS).ToString("0.0", inv)} doorHimS={(doorsHim * TraceEveryS).ToString("0.0", inv)} holdS={AIDriver.LanesHeld.ToString("0.0", inv)} {PaceReport()}";
+        }
+
         /// <summary>A car of either stream or a rival in this car's line within 60 m up the road.</summary>
         bool AnythingAhead(CarController c)
         {
@@ -181,7 +387,10 @@ namespace PSXRacing.EditorTools
                 string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "street_trace");
                 System.IO.Directory.CreateDirectory(dir);
                 string sk = System.Environment.GetEnvironmentVariable("PSX_RACE_SKILL");
-                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, $"{TrackCatalog.At(RaceHandoff.TrackIndex).id}_{RacePlayCheck.current.traffic}_{RacePlayCheck.current.seed}{(string.IsNullOrEmpty(sk) ? "" : "_k" + sk)}_{(RacePlayCheck.current.arm ?? "-").Split('@')[0]}.csv"), trace.ToString());
+                string file = $"{TrackCatalog.At(RaceHandoff.TrackIndex).id}_{RacePlayCheck.current.traffic}_{RacePlayCheck.current.seed}{(string.IsNullOrEmpty(sk) ? "" : "_k" + sk)}_{(RacePlayCheck.current.arm ?? "-").Split('@')[0]}";
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + ".csv"), trace.ToString());
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + "_traffic.csv"), traffic.ToString());
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + "_cars.csv"), CarsAndGates());
             }
             catch (System.Exception e) { RacePlayCheck.Note("  no trace written: " + e.Message); }
             if (offAt.Count > 0) RacePlayCheck.Note("  off the pavement: " + string.Join(" | ", offAt));
@@ -192,10 +401,11 @@ namespace PSXRacing.EditorTools
             var sh2 = new List<string>(); float follow = 0f;
             for (int i = 0; i < shut.Count; i++) { follow += shut[i].Value; if (i < 14) sh2.Add($"{shut[i].Key} {shut[i].Value:0.0}s"); }
             if (sh2.Count > 0) RacePlayCheck.Note("  no line round the car ahead, by what shut each side: " + string.Join(" | ", sh2));
+            string standing = StandReport();
             string F(float x, string f = "0") => x.ToString(f, CultureInfo.InvariantCulture);
             // a fixed row (tools/race-street-check.ps1 adds it up): name=value, no spaces in a value
             return $"STREET venue={TrackCatalog.At(RaceHandoff.TrackIndex).id} traffic={(string.IsNullOrEmpty(RacePlayCheck.current.traffic) ? "HOUR" : RacePlayCheck.current.traffic)} " +
-                   $"seed={RacePlayCheck.current.seed} arm={RacePlayCheck.current.arm ?? "-"} raced={F(raced)} rivals={rivals} heldS={F(heldS)} giveS={F(giveS)} followS={F(follow)} freeLifts={F(lifts)} freeLiftSecs={F(liftS, "0.0")} " +
+                   $"seed={RacePlayCheck.current.seed} arm={RacePlayCheck.current.arm ?? "-"} raced={F(raced)} rivals={rivals} heldS={F(heldS)} {standing} giveS={F(giveS)} followS={F(follow)} freeLifts={F(lifts)} freeLiftSecs={F(liftS, "0.0")} " +
                    $"offRoad={F(offs)} offRoadSecs={F(offS, "0.0")} unplanned={unplanned} retired={retired} meanM={F(fieldMeanM)} leadM={F(leadM)} trafficHits={trafficHits} hardTrafficHits={hardTrafficHits} " +
                    $"headOns={headOns} carHits={carHits} playerHits={playerContacts} playerRammed={playerRammed} damage={F(damage)} airborne={F(airs)} gatheredS={F(wide, "0.0")} flashes={flashes} farLines={far} step8Cut={(AIDriver.DriveTrimmedMs() * 8).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)} step8Ms={F(AIDriver.DriveSteps > 0 ? (float)(AIDriver.DriveMs / AIDriver.DriveSteps * 8.0) : 0f, "0.000")}";
         }
