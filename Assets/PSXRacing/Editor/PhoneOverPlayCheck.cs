@@ -215,6 +215,14 @@ namespace PSXRacing.EditorTools
             Check(FindObjectsByType<Text>().Any(t => t.text == "SIGNED UP"), "the page has the stamp");
         }
 
+        /// <summary>The handset is all the way up: it rises by steps that are capped, so a full PC takes longer over it than the clock says.</summary>
+        IEnumerator Risen()
+        {
+            var lift = typeof(PhoneOver).GetField("lift", BindingFlags.NonPublic | BindingFlags.Instance);
+            yield return Until(() => Over != null && (float)lift.GetValue(Over) >= 1f, 8f);
+            yield return Frames(4);
+        }
+
         IEnumerator PadTo(string name)
         {
             // the shortest way over the links the page gives its controls, then the real presses along it (feeling along all four
@@ -498,11 +506,11 @@ namespace PSXRacing.EditorTools
             Check(ShopTalk.CaseOf(S, car).state == ShopTalk.Working && S.money == cash, at + ": do all of it, nothing paid yet", Now?.Said);
 
             // ---- 5. the pointer on the handset's own keys ----
-            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Risen();
             yield return ClickAt(KeyPx('0'), "PhonePicture", "the pointer hits the handset");
             Check(Over == null, "its 0: hung up");
             PhoneLine.TakeOut();
-            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Risen();
             Check(Over != null, "the phone is out");
             if (Over != null)
             {
