@@ -45,7 +45,7 @@ namespace PSXRacing.EditorTools
         IEnumerator DriveAlong(CarController car, List<Vector3> way, float kmh, float limit, float stopIn = 1.2f)
         {
             laneOff = laneSpeed = 0f; laneEnd = "ran out of time";
-            float t0 = Time.time, held = 0f, foot = 0.55f, told = Time.time; int k = 0;
+            float t0 = Time.time, held = 0f, foot = 0.55f, told = Time.time, dead = 0f; int k = 0;
             while (Time.time - t0 < limit)
             {
                 Vector3 at = car.transform.position; float v = car.speedKmh / 3.6f;
@@ -79,6 +79,13 @@ namespace PSXRacing.EditorTools
                 if (who != null) { want = 0f; held += Time.deltaTime; if (held > 90f) { laneEnd = "held up by " + who; break; } }
                 float now = v * 3.6f;
                 // (a man whose car does not gather speed presses further)
+                dead = now < 0.5f && foot > 0.85f && who == null ? dead + Time.deltaTime : 0f;
+                if (dead > 4f)
+                {
+                    var met = Physics.OverlapBox(at + car.transform.up * 0.75f, new Vector3(1.15f, 0.7f, 2.7f), car.transform.rotation, ~0, QueryTriggerInteraction.Ignore).Where(o => !o.transform.IsChildOf(car.transform));
+                    laneEnd = "stands against " + string.Join(", ", met.Select(o => (o.transform.parent != null ? o.transform.parent.name + "/" : "") + o.name + " (" + o.gameObject.layer + ") at " + car.transform.InverseTransformPoint(o.ClosestPoint(at)).ToString("0.0")).Take(5)) + ", " + left.ToString("0") + " m before the end";
+                    break;
+                }
                 foot = now < want - 1f ? Mathf.Min(1f, foot + Time.deltaTime * 0.15f) : 0.55f;
                 if (Time.time - told > 20f) { told = Time.time; Debug.Log("[drive] " + (Time.time - t0).ToString("0") + " s, " + left.ToString("0") + " m to go, " + now.ToString("0.0") + " km/h of " + want.ToString("0") + ", pedal " + foot.ToString("0.00") + ", gear " + car.currentGear + ", " + best.ToString("0.0") + " m off" + (who != null ? ", behind " + who : "")); }
                 InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(turn / 26f, -1f, 1f), 0f), rightTrigger = now < want - 1f ? foot : now < want ? 0.3f : 0f, leftTrigger = now > want + 3f || want <= 0f ? Mathf.Clamp((now - want) / 18f, 0.25f, 0.8f) : 0f });
@@ -426,9 +433,12 @@ namespace PSXRacing.EditorTools
                     {
                         // from the aisle to the entrance: on from its nose, not through its own tail
                         var nose = new Vector2(car.transform.forward.x, car.transform.forward.z).normalized;
-                        var leave = AisleWay(world, mouth, Flat(from), nose) ?? AisleWay(world, mouth, Flat(from));
+                        // (it stands in its stall, a neighbour at each side: straight out into the aisle first, then round)
+                        Vector3 aisle = from;
+                        List<Vector3> leave = null;
+                        foreach (float m in new[] { 6f, 5f, 7f, 4f, 3f }) { aisle = from + car.transform.forward * m; leave = AisleWay(world, mouth, Flat(aisle), nose) ?? AisleWay(world, mouth, Flat(aisle)); if (leave != null) break; }
                         if (leave == null) { round = "no way out of the lot"; loop = null; trip = null; }
-                        else { leave.Reverse(); trip.AddRange(leave.Skip(2)); trip.AddRange(loop); trip.AddRange(inn.Skip(1)); }
+                        else { leave.Reverse(); trip.Add((from + aisle) * 0.5f); trip.Add(aisle); trip.AddRange(leave.Skip(2)); trip.AddRange(loop); trip.AddRange(inn.Skip(1)); }
                     }
                     else trip.AddRange(loop.Skip(1));
                 }
