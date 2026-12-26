@@ -241,9 +241,10 @@ namespace PSXRacing.EditorTools
 
                 // Resources ship whole, so the other edition's are moved out
                 // of Resources for exactly this one call — see EditionParking.
-                if (PhoneModelImport.PublicRefusal != null)   // (a web build is a public one)
+                string notPublic = PhoneModelImport.PublicRefusal ?? WindoorsKitCheck.PublicRefusal;
+                if (notPublic != null)   // (a web build is a public one)
                 {
-                    Debug.LogError("[PSXBuildWebGL] NOT FOR THE PUBLIC: " + PhoneModelImport.PublicRefusal);
+                    Debug.LogError("[PSXBuildWebGL] NOT FOR THE PUBLIC: " + notPublic);
                     return false;
                 }
                 Debug.Log("[PSXBuildWebGL] Building " + ed + " to " + outDir);
