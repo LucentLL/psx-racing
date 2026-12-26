@@ -68,7 +68,8 @@ namespace PSXRacing.Town
         /// when the menu comes up on that very page: the one car that cannot be changed back under him is driven from there.)</summary>
         public static void AtHome(LifeState s, string page)
         {
-            if (Active && s != null && page != "viewing") s.activeViewing = "";
+            var v = s != null ? Viewings.ByKey(s, s.activeViewing) : null;
+            if (v != null && (Active || v.inCity) && page != "viewing") s.activeViewing = "";
             Over();
         }
 
@@ -91,14 +92,15 @@ namespace PSXRacing.Town
             mode.player.TeleportTo(new Vector3(CitySpots.Entry.x, p.y, CitySpots.Entry.y), Quaternion.Euler(0f, CitySpots.EntryYaw, 0f));
             var go = new GameObject("CityVisit");
             Here = go.AddComponent<CityVisit>();
-            Here.mode = mode; Here.world = mode.world; Here.player = mode.player; Here.visit = v; Here.spot = spot;
+            Here.mode = mode; Here.world = mode.world; Here.player = mode.player; Here.spot = spot;
         }
 
         // ------------------------------------------------------------------ the scene
         CityMode mode;
         CityWorld world;
         CarController player;
-        Viewing visit;
+        /// <summary>Looked up every time: the state may have been read again from the save.</summary>
+        Viewing visit => Viewings.ByKey(S, errandKey);
         CitySpot spot;
         ForecourtMode forecourt;
 
@@ -249,6 +251,7 @@ namespace PSXRacing.Town
             sellerHook.range = 4.8f;
             sellerHook.focus = focus;
             sellerHook.ignoreRoot = sellerSpot;
+            sellerHook.title = visit.car.displayName.ToUpperInvariant();
             Labels();
         }
 
@@ -358,8 +361,9 @@ namespace PSXRacing.Town
         {
             if (sellerHook == null) return;
             var h = sellerHook;
-            var listing = Viewings.ListingFor(S, visit);
-            h.title = visit.car.displayName.ToUpperInvariant();
+            var listing = visit != null && visit.car != null ? Viewings.ListingFor(S, visit) : null;
+            if (listing != null) { h.title = visit.car.displayName.ToUpperInvariant(); seller = CitySpots.Seller(listing); }
+            // (bought, the visit is off the books: the car keeps its name)
             if (bought)
             {
                 h.detail = "Yours. " + Name(false) + " brings it over: it stands in your garage.";
@@ -386,11 +390,11 @@ namespace PSXRacing.Town
             forecourt?.Screen?.Invalidate();
         }
 
+        string seller = "THE SELLER";
         /// <summary>"MRS. PRUITT", or in a sentence "Mrs. Pruitt".</summary>
         string Name(bool capitals)
         {
-            var l = Viewings.ListingFor(S, visit);
-            string n = l != null ? CitySpots.Seller(l) : "THE SELLER";
+            string n = seller;
             if (capitals) return n;
             var words = n.ToLowerInvariant().Split(' ');
             for (int i = 0; i < words.Length; i++) if (words[i].Length > 0 && (i == 0 || n != "THE SELLER")) words[i] = char.ToUpperInvariant(words[i][0]) + words[i].Substring(1);
@@ -421,7 +425,7 @@ namespace PSXRacing.Town
 
         void Open(string tab, string say = null)
         {
-            if (page != null) return;
+            if (page != null || visit == null) return;
             forecourt?.Hold(true);
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;

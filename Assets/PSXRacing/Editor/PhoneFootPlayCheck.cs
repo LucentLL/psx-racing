@@ -680,8 +680,12 @@ namespace PSXRacing.EditorTools
         /// gives how much of the world shows through. (A canvas hung before the world's own camera is cut by a wall nearer than it.)
         /// </summary>
         float settle;
+        /// <summary>No pictures (a run without the card); and the world as another tool draws it.</summary>
+        static bool blind;
+        static Func<Camera, int, int, Color32[]> worldPicture;
         IEnumerator Shot(string name, int w, int h, params Canvas[] ui)
         {
+            if (blind) { yield return Frames(2); yield break; }
             var sizeWas = MenuKit.ScreenSizeOverride;
             MenuKit.ScreenSizeOverride = new Vector2(w, h);
             var o = Over;
@@ -689,7 +693,7 @@ namespace PSXRacing.EditorTools
             if (phone) { o.Place(); Call("OverDraw"); ui = new[] { o.Canvas }; }
             yield return new WaitForSecondsRealtime(0.5f);
             var cam = Camera.main;
-            var world = Draw(cam, w, h);
+            var world = worldPicture != null ? worldPicture(cam, w, h) : Draw(cam, w, h);
             var go = new GameObject("PictureUiCamera");
             go.transform.position = new Vector3(0f, -3000f, 0f);
             var own = go.AddComponent<Camera>();

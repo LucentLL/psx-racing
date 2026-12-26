@@ -78,6 +78,9 @@ namespace PSXRacing.LifeSim
         /// actually turn up. Re-entering the same day is free, exactly like
         /// <see cref="Inspection"/>'s own day latch.</summary>
         public int visitDay = -1;
+        /// <summary>He went to see it in Charlotte (Town.CityVisit): what is said, is said there. A game left at the seller's and loaded
+        /// again starts at home, and the seller is not.</summary>
+        public bool inCity;
         /// <summary>
         /// The car itself, carrying its faults — NOT in <c>LifeState.cars</c>.
         ///
@@ -230,6 +233,7 @@ namespace PSXRacing.LifeSim
         public static string Arrive(LifeState s, Viewing v)
         {
             if (s == null || v == null) return "no car to see";
+            v.inCity = false;
             if (v.visitDay == s.day) return null;          // already here today
             // Spend BEFORE stamping the day, for the reason Inspection.Enter
             // spells out: spending the last slot rolls the calendar, and a
@@ -247,7 +251,9 @@ namespace PSXRacing.LifeSim
         /// here: the drive home is the end of that afternoon and pays for it (LifeRules.ApplyRaceResult).</summary>
         public static void ArriveInPerson(LifeState s, Viewing v)
         {
-            if (s == null || v == null || v.visitDay == s.day) return;
+            if (s == null || v == null) return;
+            v.inCity = true;
+            if (v.visitDay == s.day) return;
             v.visitDay = s.day;
             v.haggled = false;
         }
