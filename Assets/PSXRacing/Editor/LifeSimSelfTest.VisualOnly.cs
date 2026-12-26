@@ -542,7 +542,9 @@ namespace PSXRacing.EditorTools
                 viewer.ShowOwned(owned, spec);
                 var r = viewer.BodyRenderer;
                 var lo = DvVec(r, DamageLook.LampOutId);
-                Check(DvOn(r) == 1f && lo.x == DamageLook.LampLit && lo.y == DamageLook.LampLit && lo.w == DamageLook.LampLit && lo.z == 0f, "the garage shows the car dented, the glass of the three lamps that were hit broken, all lit", "lamps " + lo);
+                // (12-25, LAB "crashbody": struck on one side the far front lamp stays whole - DamageLook.CrushOrder; without it all three are broken)
+                Check(DvOn(r) == 1f && lo.x == DamageLook.LampLit && lo.y == (CrashShape.On ? 0f : DamageLook.LampLit) && lo.w == DamageLook.LampLit && lo.z == 0f,
+                      "the garage shows the car dented, the glass of the lamps that were hit broken, all lit", "lamps " + lo);
                 DvCrash(s, second, 92001, DamageModel.ZFront, -1, 6f, (DamageModel.LampId, 1, DamageModel.ZFront, -1), (DamageModel.PanelId, 2, DamageModel.ZFront, -1));
                 viewer.ShowOwned(second, spec);
                 lo = DvVec(viewer.BodyRenderer, DamageLook.LampOutId);
