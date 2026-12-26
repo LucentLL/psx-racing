@@ -231,7 +231,8 @@ namespace PSXRacing.EditorTools
                     if (t == null) { KnockPlayCheck.Check(false, "the levellest place stands again"); continue; }
                     KnockPlayCheck.Line($"  the levellest: its ground bends {bestBump * 100f:0} cm at most in 2 m, 26 m before it to 40 m behind it");
                     any = true; if (KnockPlayCheck.part != "pics") KnockPlayCheck.Line("  at (" + t.foot.ToString("0.0") + "), going " + dir.ToString("0.00"));
-                    if (KnockPlayCheck.part == "pics") { yield return Pictures(k, t, dir); continue; }
+                    if (KnockPlayCheck.part == "pics") { yield return Pictures(k, t, dir); if (KnockPlayCheck.Env("KNOCK_OVER", "") == "1") { Time.captureFramerate = 0; yield return OverIt(k, t.foot, dir); } continue; }
+                    if (KnockPlayCheck.part == "over") { yield return OverIt(k, t.foot, dir); if (world != null) yield return TrafficOver(k, t.foot, dir); else yield return Rival(k, t.foot, dir); continue; }
                     foreach (float mph in new[] { 4f, 20f, 40f, 70f, 110f })
                         foreach (float off in new[] { 0f, 0.62f })
                             if (mph > 5f || off == 0f) yield return Twice(k, t.foot, dir, mph, off);
@@ -241,7 +242,7 @@ namespace PSXRacing.EditorTools
                 }
                 KnockPlayCheck.Check(any, "a " + k + " with an open way to it was driven at");
             }
-            if (KnockPlayCheck.part != "pics") yield return Promises(kw, city, world);
+            if (KnockPlayCheck.part == "table") yield return Promises(kw, city, world);
             if (disturbed > 0) KnockPlayCheck.Line(disturbed + " drives done again because a car of the traffic got into them");
             var cs = new List<double>(costs); cs.Sort(); if (cs.Count > 0) KnockPlayCheck.Line($"cost of a hit on the main thread, {cs.Count} hits: the first {costs[0]:0.00} ms, the middle one {cs[cs.Count / 2]:0.00}, the worst after the first {(cs.Count > 1 ? costs.GetRange(1, costs.Count - 1).Max() : 0):0.00}");
             var book = car.GetComponent<CollisionResponder>().Damage; if (book != null) { int n = 0; foreach (var i in book.incidents) if (i.dents != null) n += i.dents.Count; KnockPlayCheck.Line($"in the car's book (VISUAL ONLY): {book.incidents.Count} hits, {n} creases, paint -{Paint(book):0.0}"); }
@@ -429,31 +430,38 @@ namespace PSXRacing.EditorTools
         /// <summary>It lies in the road and a car drives over it: the same line with it and without it.</summary>
         IEnumerator OverIt(KnockKind k, Vector3 foot, Vector3 dir)
         {
-            KnockWorld.On = false; yield return null; KnockWorld.On = true;
-            for (int i = 0; i < 60 && KnockWorld.Instance.Nearest(k, foot, 0.4f) == null; i++) yield return null;
+            KnockWorld.On = false; yield return null; KnockWorld.On = true; var kwNow = KnockWorld.Instance;
+            for (int i = 0; i < 60 && kwNow.Nearest(k, foot, 0.4f) == null; i++) yield return null;
             yield return Drive(foot, dir, 30f, 0f, true);
             if (hitPiece == null) { KnockPlayCheck.Check(false, "a " + k + " lay on the ground to be driven over"); yield break; }
-            var piece = hitPiece; Vector3 at = piece.p; float[] rise = new float[2]; float moved = 0f; int hits = 0;
-            for (int without = 0; without < 2; without++)
+            var piece = hitPiece; Vector3 at = piece.p; var lay = piece.q; float lies = piece.High(); var asIs = (Vector3[])piece.pts.Clone(); var skin = piece.mesh != null && !piece.shell.kit ? piece.mesh.vertices : null;
+            // (as it was before 12-26, and as it is; then the same road without it)
+            var rise = new Dictionary<float, float>();
+            foreach (var (mph, how) in new[] { (40f, 0), (40f, 1), (70f, 0), (70f, 1), (40f, 2), (70f, 2) })
             {
-                if (without == 1) { KnockWorld.On = false; yield return null; }
+                float up = 0f; int hits = 0;
+                KnockPiece.GoesUnder = how != 0;
+                if (how == 2) { KnockWorld.On = false; yield return null; }
+                else { kwNow.PutForTest(piece, at); piece.q = piece.q0 = lay; piece.under = null; piece.tall = piece.tallUnder = 0f; piece.pts = (Vector3[])asIs.Clone(); if (skin != null) piece.mesh.vertices = skin; piece.Show(1f); }
                 Vector3 st = at - dir * 14f; if (Physics.Raycast(st + Vector3.up * 4f, Vector3.down, out var g, 9f, Ground)) st = g.point;
                 rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; aim = null; coast = false; car.brakeInput = 1f; car.throttleInput = 0f;
                 car.TeleportTo(st + Vector3.up * 0.55f, Quaternion.LookRotation(dir, Vector3.up));
                 for (int i = 0; i < 45; i++) yield return new WaitForFixedUpdate();
-                float rest = Over(); others = 0; hold = 40f / 2.23694f; drive = 0.2f; rb.linearVelocity = car.transform.forward * hold;
+                float rest = Over(); others = 0; hold = mph / 2.23694f; drive = mph * 0.005f; rb.linearVelocity = car.transform.forward * hold;
                 Vector3 to = at + dir * 30f; aim = () => to;
-                for (int i = 0; i < 75; i++) { yield return new WaitForFixedUpdate(); rise[without] = Mathf.Max(rise[without], Over() - rest); }
-                if (without == 0)
+                for (int i = 0; i < 3000f / mph; i++) { yield return new WaitForFixedUpdate(); up = Mathf.Max(up, Over() - rest); }
+                hits = others; aim = null; car.brakeInput = 1f; car.throttleInput = 0f;
+                if (how == 2)
                 {
-                    hits = others; aim = null; car.brakeInput = 1f; car.throttleInput = 0f;
-                    for (int i = 0; i < 400 && piece.moving; i++) yield return new WaitForFixedUpdate();
-                    moved = (piece.p - at).magnitude;
+                    KnockPlayCheck.Line($"  the same road without it, {mph:0} mph: body rose {up * 100f:0.0} cm");
+                    KnockPlayCheck.Check(rise[mph] < up + 0.03f, "nothing jumps when a car drives over it", $"{mph:0} mph"); continue;
                 }
+                for (int i = 0; i < 700 && piece.moving; i++) yield return new WaitForFixedUpdate();
+                KnockPlayCheck.Line($"  driven over where it lies, {mph:0} mph, {(how == 0 ? "as before" : "going under")}: its highest corner {lies:0.00} m over the road as it lies, {piece.tallUnder:0.00} under the car, {piece.tall:0.00} behind it, body rose {up * 100f:0.0} cm, contacts {hits}; kicked {(piece.p - at).magnitude:0.0} m further, {(piece.moving ? "STILL MOVING" : "at rest")}");
+                if (how == 1) { rise[mph] = up; KnockPlayCheck.Check(Mathf.Max(piece.tall, piece.tallUnder) < 0.55f && !piece.moving, "run over it stays below the bumper line (0.55 m) and comes to rest", $"{mph:0} mph"); }
             }
+            KnockPiece.GoesUnder = true;
             aim = null; car.brakeInput = 1f; car.throttleInput = 0f;
-            KnockPlayCheck.Line($"  driven over where it lies, 40 mph: body rose {rise[0] * 100f:0.0} cm (without it {rise[1] * 100f:0.0}), contacts {hits}; the thing was kicked {moved:0.0} m further");
-            KnockPlayCheck.Check(rise[0] < rise[1] + 0.03f, "nothing jumps when a car drives over it");
         }
 
         /// <summary>He comes back later: on purpose it still lies where it slid to, and nothing stands where it stood.</summary>
@@ -562,7 +570,9 @@ namespace PSXRacing.EditorTools
                 hold = mph / 2.23694f; drive = 0.2f; rb.linearVelocity = car.transform.forward * hold; aim = () => lay + dir * 30f;
                 for (int i = 0; i < 100 && Vector3.Dot(lay - rb.position, dir) > 0.4f; i++) yield return new WaitForFixedUpdate();
                 yield return Take(name + "_9_over");
-                for (int i = 0; i < 18; i++) yield return new WaitForFixedUpdate();
+                for (int i = 0; i < 10; i++) yield return new WaitForFixedUpdate();
+                yield return Take(name + "_9b_out");
+                for (int i = 0; i < 8; i++) yield return new WaitForFixedUpdate();
                 yield return Take(name + "_10_behind"); aim = null; car.brakeInput = 1f; car.throttleInput = 0f;
             }
             for (int i = 0; i < 60; i++) yield return new WaitForFixedUpdate();
