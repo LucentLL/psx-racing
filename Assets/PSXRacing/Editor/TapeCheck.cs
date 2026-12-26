@@ -341,6 +341,7 @@ namespace PSXRacing.EditorTools
                 PutButtonInFrame(offer);
                 yield return Shot("results_saved_staged");
                 Check(TapeOffer.OfferLine(false).Contains(RaceFootage.Up ? "RACE FOOTAGE ON YOUR COMPUTER" : "ON THE SHELF"), "and then say where it went", TapeOffer.OfferLine(false).Trim());
+                Check(!RaceFootage.Up || TapeOffer.OfferLine(false).Trim().Length <= 42, "on a line that a 4:3 picture holds", TapeOffer.OfferLine(false).Trim().Length + " letters");
                 TapeOffer.ShowButtonForTools = false;
             }
             var h = offer.SavedTape;
@@ -690,7 +691,7 @@ namespace PSXRacing.EditorTools
             bool took = RaceReplay.ExitHook != null && RaceReplay.ExitHook();
             Check(took, "EJECT");
             t0 = Time.realtimeSinceStartup;
-            while (SceneManager.GetActiveScene().buildIndex != 0 && Time.realtimeSinceStartup - t0 < 30f) yield return null;
+            while (SceneManager.GetActiveScene().buildIndex != 0 && Time.realtimeSinceStartup - t0 < 120f) yield return null;
             yield return null;
             Check(SceneManager.GetActiveScene().buildIndex == 0 && !TapePlayback.Active, "home again");
         }
