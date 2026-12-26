@@ -83,12 +83,13 @@ namespace PSXRacing.EditorTools
             if (CityVisit.Here == null) { Done(); yield break; }
             var here = CityVisit.Here; var car = CityMode.Instance.player;
             yield return Out();
+            FloorsLoseTheirNeighbour();
             var v = Viewings.ByKey(S, Viewings.KeyOf(S.newspaper[0]));
             v.driveAsked = true; v.driveRefused = false; v.testDrove = false; v.car.fuel = 60f;
             ((ISpotHost)here).TestDrive(v);
             yield return Until(() => CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
             Vector3 at = car.transform.position; var way = car.transform.rotation;
-            var under = typeof(CityVisit).GetMethod("Under", Any);
+            var under = typeof(CityVisit).GetMethod("Under", Any, null, new[] { typeof(OwnedCar) }, null);
             var probe = car.gameObject.AddComponent<PullProbe>();
             foreach (var (spec, miles) in new[] { ("toyota_mr2_1600_g__86", 199930f), ("mitsubishi_3000gt_sl__j___96", 46864f), ("dodge_charger_super_bee_426_hemi__71", 328925f) })
             {
@@ -123,6 +124,58 @@ namespace PSXRacing.EditorTools
             }
             Destroy(probe);
             Done();
+        }
+
+        /// <summary>WoodFloor.Steps when the neighbours' ground is dropped between two of its slices: at every slice in turn. No fault, and the
+        /// floor is asked for again.</summary>
+        void FloorsLoseTheirNeighbour()
+        {
+            var trees = CityMeshTrees.Instance; var map = CityWorld.Active != null ? CityWorld.Active.Map : null;
+            if (trees == null || map == null) { Check(false, "the wood's floor: a city with trees"); return; }
+            trees.FloorsAgain();
+            var jobs = (IList)typeof(CityMeshTrees).GetField("floorJobs", Any).GetValue(trees);
+            var ground = typeof(CityMeshTrees).GetMethod("GroundOf", Any);
+            int floors = 0, cuts = 0, lost = 0, broke = 0; string first = null;
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color32>(); var t = new List<int>();
+            for (int j = 0; j < jobs.Count && floors < 6; j++)
+            {
+                var job = jobs[j]; int tx = (int)Of(job, "tx"), tz = (int)Of(job, "tz");
+                var models = (List<CityTrees.Tree>)Of(job, "models"); var cards = (List<CityTrees.Tree>)Of(job, "cards");
+                for (int cut = 0; cut < 400; cut++)
+                {
+                    var stand = new List<GameObject>();
+                    MeshRenderer Copy(int x, int z)
+                    {
+                        var mr = ground.Invoke(trees, new object[] { x, z }) as MeshRenderer;
+                        if (mr == null) return null;
+                        var go = new GameObject("GroundCopy"); go.transform.position = mr.transform.position;
+                        go.AddComponent<MeshFilter>().sharedMesh = Instantiate(mr.GetComponent<MeshFilter>().sharedMesh);
+                        var r = go.AddComponent<MeshRenderer>(); r.sharedMaterials = mr.sharedMaterials; stand.Add(go);
+                        return r;
+                    }
+                    int slices = 0, fives = 0; bool dropped = false, over = false;
+                    try
+                    {
+                        var run = WoodFloor.Steps(map, tx, tz, Copy, models, cards, v, n, uv, c, t);
+                        while (run.MoveNext())
+                        {
+                            slices++;
+                            if (run.Current != 5 || fives++ != cut) continue;
+                            dropped = true;
+                            var last = stand[stand.Count - 1]; DestroyImmediate(last.GetComponent<MeshFilter>().sharedMesh); DestroyImmediate(last); stand.RemoveAt(stand.Count - 1);
+                        }
+                        over = !dropped;
+                        if (dropped && WoodFloor.Missing == 0) lost++;
+                    }
+                    catch (Exception e) { broke++; first ??= tx + "_" + tz + ", slice " + slices + ": " + e.GetType().Name; }
+                    foreach (var g in stand) { DestroyImmediate(g.GetComponent<MeshFilter>().sharedMesh); DestroyImmediate(g); }
+                    if (over) break;
+                    cuts++;
+                }
+                floors++;
+            }
+            trees.FloorsAgain();
+            Check(floors > 0 && cuts > 0 && broke == 0, "the wood's floor: a neighbour's ground dropped between its slices", floors + " floors, " + cuts + " cuts, " + broke + " broke" + (first != null ? " (" + first + ")" : "") + ", " + lost + " not asked for again");
         }
 
         static float Power(List<CarFault> faults) => faults.Aggregate(1f, (m, f) => m * FaultCatalog.Effect(f.id).accelMult);

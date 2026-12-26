@@ -192,6 +192,7 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
             if (Env("PSX_VISIT_CASES", 0) == 1) { yield return SellersCases(); yield break; }
             if (Env("PSX_VISIT_PULL", 0) == 1) { yield return SellersPull(); yield break; }
+            if (Env("PSX_VISIT_DRIVEN", 0) == 1) { yield return SellersDriven(); yield break; }
             // ---- at home: the paper ----
             menu = FindFirstObjectByType<LifeHomeScreen>();
             var ad = S.newspaper[0];

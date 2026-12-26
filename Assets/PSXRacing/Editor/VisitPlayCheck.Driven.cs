@@ -1,0 +1,339 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.UI;
+using PSXRacing.City;
+using PSXRacing.LifeSim;
+using PSXRacing.OnFoot;
+using PSXRacing.Town;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// PSX_VISIT_DRIVEN=1: the same errand with nothing put down after the start: the last 300 m of the map's own route in the lane, among
+    /// the traffic; a stop at the curb (the hint), onto the drive or through the car park's entrance and its aisles; out, on foot by the
+    /// stick all the way round the car; the talk; the test drive down the street and back; bought; back to his own car on foot.
+    /// </summary>
+    public partial class PhoneFootCheckRunner
+    {
+        float laneOff, laneSpeed; string laneEnd;
+
+        /// <summary>The lanes under a stretch of the map's route.</summary>
+        static List<Vector3> LanesOf(CityMap map, List<Vector2> pts, List<float> arc, float from, float to, float step = 5f)
+        {
+            var way = new List<Vector3>();
+            for (float m = from; m <= to; m += step)
+            {
+                int i = 0; while (i < arc.Count - 2 && arc[i + 1] < m) i++;
+                Vector2 a = pts[i], b = pts[i + 1], p = Vector2.Lerp(a, b, Mathf.InverseLerp(arc[i], arc[i + 1], m)), dir = (b - a).normalized;
+                if (!map.NearestRoadPoint(p, 12f, false, out int ei, out float s, out _)) continue;
+                var e = map.edges[ei]; float dot = Vector2.Dot(e.TangentAt(s), dir);
+                if (Mathf.Abs(dot) < 0.8f) continue;   // (the street that crosses)
+                var q = RoadSide.LanePoint(e, s, dot > 0f);
+                if (way.Count > 0 && Vector2.Distance(q, Flat(way[way.Count - 1])) < 2.5f) continue;
+                way.Add(new Vector3(q.x, e.YAt(s), q.y));
+            }
+            return way;
+        }
+
+        /// <summary>By the pad along these points: slower for a bend, behind whoever stands in the lane, to a stop at the last one.</summary>
+        IEnumerator DriveAlong(CarController car, List<Vector3> way, float kmh, float limit, float stopIn = 1.2f)
+        {
+            laneOff = laneSpeed = 0f; laneEnd = "ran out of time";
+            float t0 = Time.time, held = 0f; int k = 0;
+            while (Time.time - t0 < limit)
+            {
+                Vector3 at = car.transform.position; float v = car.speedKmh / 3.6f;
+                // the nearest stretch from where he was, and how far off its line he is
+                float best = float.MaxValue, along = 0f; int bk = k;
+                for (int i = k; i < Mathf.Min(way.Count - 1, k + 8); i++)
+                {
+                    Vector2 a = Flat(way[i]), d = Flat(way[i + 1]) - a; float t = Mathf.Clamp01(Vector2.Dot(Flat(at) - a, d) / Mathf.Max(d.sqrMagnitude, 1e-4f)), off = Vector2.Distance(Flat(at), a + d * t);
+                    if (off < best - 0.01f) { best = off; bk = i; along = t * d.magnitude; }
+                }
+                k = bk; laneOff = Mathf.Max(laneOff, best); laneSpeed = Mathf.Max(laneSpeed, v * 3.6f);
+                float left = -along; for (int i = k; i < way.Count - 1; i++) left += Vector2.Distance(Flat(way[i]), Flat(way[i + 1]));
+                if (left < stopIn) { laneEnd = "there"; break; }
+                Vector3 Ahead(float m)
+                {
+                    float go = m + along; int i = k;
+                    while (i < way.Count - 2 && go > Vector2.Distance(Flat(way[i]), Flat(way[i + 1]))) { go -= Vector2.Distance(Flat(way[i]), Flat(way[i + 1])); i++; }
+                    return Vector3.LerpUnclamped(way[i], way[i + 1], Mathf.Min(1f, go / Mathf.Max(0.1f, Vector2.Distance(Flat(way[i]), Flat(way[i + 1])))));
+                }
+                Vector3 nose = Vector3.ProjectOnPlane(car.transform.forward, Vector3.up), to = Ahead(Mathf.Clamp(v * 0.9f, 3.5f, 14f)) - at; to.y = 0f;
+                float turn = Vector3.SignedAngle(nose, to, Vector3.up), want = kmh;
+                Vector3 far = Ahead(Mathf.Max(8f, v * 2.2f)) - Ahead(2f); far.y = 0f;
+                float bend = far.sqrMagnitude > 1f ? Mathf.Abs(Vector3.SignedAngle(nose, far, Vector3.up)) : 0f;
+                if (bend > 14f) want = Mathf.Min(want, 22f);
+                if (bend > 40f) want = Mathf.Min(want, 11f);
+                want = Mathf.Min(want, Mathf.Sqrt(2f * 1.8f * Mathf.Max(0f, left - stopIn * 0.5f)) * 3.6f + 2.5f);
+                // somebody in the lane before him
+                float look = 5f + v * 0.6f + v * v / 6f; string who = null;
+                foreach (var hit in Physics.BoxCastAll(at + Vector3.up * 0.9f, new Vector3(0.9f, 0.35f, 0.2f), car.transform.forward, car.transform.rotation, look, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                    if (hit.collider.transform.root != car.transform.root && !hit.collider.name.StartsWith("Ground") && hit.collider.gameObject.layer != CityWorld.RoadLayer) { who = hit.collider.name; break; }
+                if (who != null) { want = 0f; held += Time.deltaTime; if (held > 45f) { laneEnd = "held up by " + who; break; } }
+                float now = v * 3.6f;
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(turn / 26f, -1f, 1f), 0f), rightTrigger = now < want - 1f ? 0.55f : now < want ? 0.3f : 0f, leftTrigger = now > want + 3f || want <= 0f ? Mathf.Clamp((now - want) / 18f, 0.25f, 0.8f) : 0f });
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.8f });
+            float t1 = Time.time;
+            while (Mathf.Abs(car.speedKmh) > 0.6f && Time.time - t1 < 5f) yield return null;
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            yield return new WaitForSeconds(0.6f);
+        }
+
+        /// <summary>From the street through the entrance and the aisles: only over what is paved, round what stands there, over no island.</summary>
+        static List<Vector3> AisleWay(CityWorld world, Vector2 from, Vector2 to)
+        {
+            CityVisit.FindPlace(world, new CitySpot { number = 1, car = to, mouth = from }, out _, out _, out _);   // (names the city's materials for Hard)
+            var hard = typeof(CityVisit).GetMethod("Hard", BindingFlags.NonPublic | BindingFlags.Static);
+            var street = typeof(CityVisit).GetMethod("Street", BindingFlags.NonPublic | BindingFlags.Static);
+            var lo = Vector2.Min(from, to) - Vector2.one * 32f; var size = Vector2.Max(from, to) + Vector2.one * 32f - lo;
+            int W = Mathf.CeilToInt(size.x), H = Mathf.CeilToInt(size.y);
+            var kind = new sbyte[W * H]; var high = new float[W * H];   // 0 not asked, 1 free, 2 tight, -1 no
+            sbyte Ask(int c)
+            {
+                if (kind[c] != 0) return kind[c];
+                var p = lo + new Vector2(c % W + 0.5f, c / W + 0.5f);
+                sbyte k = -1;
+                if (Physics.Raycast(new Vector3(p.x, 600f, p.y), Vector3.down, out var hit, 900f, (1 << 0) | (1 << CityWorld.RoadLayer), QueryTriggerInteraction.Ignore))
+                {
+                    high[c] = hit.point.y;
+                    bool paved = hit.collider.gameObject.layer == CityWorld.RoadLayer || (bool)hard.Invoke(null, new object[] { hit });
+                    if (paved && ((p - from).magnitude < 9f || !(bool)street.Invoke(null, new object[] { world, p })) &&
+                        !Physics.CheckSphere(hit.point + Vector3.up * 1.4f, 1.15f, (1 << 0) | (1 << CityWorld.SolidLayer), QueryTriggerInteraction.Ignore))
+                        k = (sbyte)(Physics.CheckSphere(hit.point + Vector3.up * 2.3f, 2.1f, (1 << 0) | (1 << CityWorld.SolidLayer), QueryTriggerInteraction.Ignore) ? 2 : 1);
+                }
+                return kind[c] = k;
+            }
+            int Cell(Vector2 p) => Mathf.Clamp((int)(p.y - lo.y), 0, H - 1) * W + Mathf.Clamp((int)(p.x - lo.x), 0, W - 1);
+            int a = Cell(from), b = Cell(to);
+            if (Ask(b) < 0) return null;
+            var cost = new Dictionary<int, float> { { a, 0f } }; var back = new Dictionary<int, int>(); Ask(a);
+            var open = new SortedSet<(float f, int c)> { (0f, a) };
+            while (open.Count > 0)
+            {
+                var (_, c) = open.Min; open.Remove(open.Min);
+                if (c == b) break;
+                int x = c % W, z = c / W;
+                for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dz == 0 || x + dx < 0 || x + dx >= W || z + dz < 0 || z + dz >= H) continue;
+                    int o = (z + dz) * W + x + dx; float d = dx != 0 && dz != 0 ? 1.414f : 1f;
+                    sbyte k = Ask(o); if (k < 0 || Mathf.Abs(high[o] - high[c]) > 0.3f * d) continue;
+                    float g = cost[c] + d * (k == 2 ? 3f : 1f);
+                    if (cost.TryGetValue(o, out float was) && was <= g) continue;
+                    cost[o] = g; back[o] = c; open.Add((g + Vector2.Distance(new Vector2(x + dx, z + dz), new Vector2(b % W, b / W)), o));
+                }
+            }
+            if (!back.ContainsKey(b)) return null;
+            var cells = new List<int> { b }; while (cells[cells.Count - 1] != a) cells.Add(back[cells[cells.Count - 1]]);
+            cells.Reverse();
+            var raw = cells.Select(c => new Vector3(lo.x + c % W + 0.5f, high[c], lo.y + c / W + 0.5f)).ToList();
+            // the stairs of the cells out of it
+            var way = new List<Vector3>();
+            for (int i = 0; i < raw.Count; i += 2)
+            {
+                var sum = Vector3.zero; int n = 0;
+                for (int j = Mathf.Max(0, i - 3); j <= Mathf.Min(raw.Count - 1, i + 3); j++) { sum += raw[j]; n++; }
+                way.Add(sum / n);
+            }
+            way.Add(raw[raw.Count - 1]);
+            return way;
+        }
+
+        float walked;
+        /// <summary>On foot by the sticks to a point, looking where he goes.</summary>
+        IEnumerator WalkTo(Vector3 p, Action<bool> done, float limit = 14f)
+        {
+            float t0 = Time.time; var w = Walk; Vector3 last = w.transform.position; bool there = false;
+            while (Time.time - t0 < limit)
+            {
+                walked += Vector2.Distance(Flat(last), Flat(w.transform.position)); last = w.transform.position;
+                Vector3 to = p - w.transform.position; to.y = 0f;
+                if (to.magnitude < 0.35f) { there = true; break; }
+                float a = Vector3.SignedAngle(w.transform.forward, to, Vector3.up); var dir = to.normalized;
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Vector3.Dot(dir, w.transform.right), Vector3.Dot(dir, w.transform.forward)), rightStick = new Vector2(Mathf.Abs(a) > 4f ? Mathf.Clamp(a / 35f, -1f, 1f) : 0f, 0f) });
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            yield return null;
+            done?.Invoke(there);
+        }
+
+        /// <summary>He looks at it, by the right stick.</summary>
+        IEnumerator LookOver(Vector3 p)
+        {
+            var w = Walk; var eye = FindFirstObjectByType<FootInteractor>().eye; float t0 = Time.time;
+            while (Time.time - t0 < 6f)
+            {
+                Vector3 to = p - eye.position; var flat = to; flat.y = 0f;
+                float a = Vector3.SignedAngle(w.transform.forward, flat, Vector3.up);
+                float up = Mathf.Asin(Mathf.Clamp(to.normalized.y, -1f, 1f)) * Mathf.Rad2Deg - Mathf.Asin(Mathf.Clamp(eye.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+                if (Mathf.Abs(a) < 4f && Mathf.Abs(up) < 5f) break;
+                InputSystem.QueueStateEvent(pad, new GamepadState { rightStick = new Vector2(Mathf.Abs(a) > 3f ? Mathf.Sign(a) * Mathf.Clamp(Mathf.Abs(a) / 35f, 0.2f, 1f) : 0f, Mathf.Abs(up) > 4f ? Mathf.Sign(up) * LookPrefs.PitchSign * 0.35f : 0f) });
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            yield return new WaitForSeconds(0.3f);
+        }
+
+        IEnumerator SellersDriven()
+        {
+            var ad = S.newspaper[0]; var spot = CitySpots.Of(S, ad);
+            string ownId = S.activeCar; int blocks = Blocks, cars = S.cars.Count, money = S.money;
+            yield return There(ad);
+            if (CityVisit.Here == null) { Done(); yield break; }
+            var here = CityVisit.Here; var mode = CityMode.Instance; var car = mode.player; var world = mode.world; var map = world.Map;
+            var resp = car.GetComponent<CollisionResponder>();
+            yield return new WaitForSeconds(4f);
+            // ---- the last 300 m of the map's route ----
+            var mini = FindFirstObjectByType<HudMinimap>(); var gps = Of(mini, "gps") as MinimapGps;
+            Check(gps != null && gps.Valid && gps.Total > 400f, "the map has the way there", gps != null ? (gps.Total / 1000f).ToString("0.0") + " km" : "none");
+            if (gps == null || !gps.Valid) { Done(); yield break; }
+            var way = LanesOf(map, gps.pts, gps.arc, gps.Total - 300f, gps.Total);
+            var mouth = CityVisit.MouthOf(world, spot);
+            // up to the curb a few meters before the way in
+            while (way.Count > 3 && Vector2.Distance(Flat(way[way.Count - 1]), mouth) < 13f) way.RemoveAt(way.Count - 1);
+            CityWorld.Active.EnsureRing(way[0], 1);
+            Vector3 first = way[1] - way[0]; first.y = 0f;
+            yield return Put(car, way[0] + Vector3.up * 0.4f, Quaternion.LookRotation(first, Vector3.up), 2.5f);
+            float score = resp != null ? resp.DamageScore : 0f, drove = mode.MetersDriven, t0 = Time.time;
+            yield return DriveAlong(car, way, 38f, 170f, 2f);
+            Check(laneEnd == "there" && laneOff < 2.2f, "the last 300 m, in the lane, by the pad", (mode.MetersDriven - drove).ToString("0") + " m in " + (Time.time - t0).ToString("0") + " s, up to " + laneSpeed.ToString("0") + " km/h, at most " + laneOff.ToString("0.0") + " m off the lane's middle; " + laneEnd);
+            Check(resp == null || resp.DamageScore <= score, "and touched nothing", resp != null ? (resp.DamageScore - score).ToString("0.0") : "");
+            var seller = Of(here, "sellerSpot") as Transform;
+            Check(seller != null, "the car stands there before he does");
+            if (seller == null || laneEnd != "there") { Done(); yield break; }
+            Check(!ForecourtMode.OfferGetOut && (ForecourtMode.Prompt ?? "").StartsWith("NOT IN THE STREET"), "at the curb: he is told where", ForecourtMode.Prompt);
+            // ---- off the street ----
+            score = resp != null ? resp.DamageScore : 0f;
+            List<Vector3> inn = null;
+            if (!spot.IsLot)
+            {
+                Vector3 stop = seller.position + seller.forward * 6.2f, m3 = new Vector3(mouth.x, stop.y, mouth.y);
+                inn = new List<Vector3> { car.transform.position, m3 + (m3 - stop).normalized * 0.5f, stop };
+                float missed = 0f; bool ok = false;
+                yield return DriveTo(car, inn.Skip(1).ToList(), 25f, (o, m) => { ok = o; missed = m; });
+                Check(ok, "onto the drive by the pad", missed.ToString("0.0") + " m from the middle of the place");
+            }
+            else
+            {
+                foreach (float deep in new[] { 6.5f, 8f, 5.5f })
+                {
+                    foreach (float by in new[] { 8f, -8f, 10f, -10f, 13f, -13f })
+                    {
+                        inn = AisleWay(world, mouth, Flat(seller.position + seller.forward * deep + seller.right * by));
+                        if (inn != null) break;
+                    }
+                    if (inn != null) break;
+                }
+                Check(inn != null, "there is a way over the asphalt from the entrance to the car", inn != null ? inn.Count * 2 + " m" : "none");
+                if (inn == null) { PhoneFootPlayCheck.log.Append(Plan(world, mouth, 30f, 1.2f)); Done(); yield break; }
+                inn.Insert(0, car.transform.position);
+                yield return DriveAlong(car, inn, 16f, 90f, 1.5f);
+                Check(laneEnd == "there", "through the entrance and the aisles by the pad", "at most " + laneOff.ToString("0.0") + " m off the way; " + laneEnd);
+            }
+            Check(resp == null || resp.DamageScore <= score, "and touched nothing there", resp != null ? (resp.DamageScore - score).ToString("0.0") : "");
+            Check(ForecourtMode.OfferGetOut, "parked off the street: he may get out", ForecourtMode.Prompt);
+            if (!ForecourtMode.OfferGetOut) { Done(); yield break; }
+            yield return Press(GamepadButton.West);
+            yield return Until(() => ForecourtMode.OnFoot, 6f);
+            Check(ForecourtMode.OnFoot, "out of the car, by the pad");
+            if (!ForecourtMode.OnFoot) { Done(); yield break; }
+            yield return Frames(20);
+
+            // ---- all the way round it on foot ----
+            var size = seller.GetComponentsInChildren<BoxCollider>().FirstOrDefault(c => c.name == "Solid");
+            float hw = (size != null ? size.size.x * 0.5f : 0.9f) + 0.75f, hl = (size != null ? size.size.z * 0.5f : 2.3f) + 0.75f;
+            var ring = new[] { new Vector2(-hw, hl), new Vector2(-hw, 0f), new Vector2(-hw, -hl), new Vector2(0f, -hl), new Vector2(hw, -hl), new Vector2(hw, 0f), new Vector2(hw, hl), new Vector2(0f, hl) };
+            Vector3 On(Vector2 c) => seller.TransformPoint(new Vector3(c.x, 0f, c.y));
+            int near = Enumerable.Range(0, 8).OrderBy(i => Vector2.Distance(Flat(On(ring[i])), Flat(Walk.transform.position))).First();
+            walked = 0f; int came = 0; string stuck = "";
+            for (int i = 0; i <= 8; i++)
+            {
+                int c = (near + i) % 8; bool ok = false;
+                yield return WalkTo(On(ring[c]), o => ok = o, 9f);
+                if (ok) came++; else stuck += " " + new[] { "left front", "left side", "left rear", "rear", "right rear", "right side", "right front", "front" }[c];
+            }
+            Check(came >= 8, "all the way round the car on foot, by the stick", came + " of 9 points, " + walked.ToString("0") + " m walked" + (stuck.Length > 0 ? "; not reached:" + stuck : ""));
+            // to its driver's side, and he looks at it
+            foreach (var c in near <= 4 ? new[] { 2, 1 } : new[] { 7, 0, 1 }) yield return WalkTo(On(ring[c]), null, 9f);
+            yield return LookOver(seller.position + Vector3.up * 0.9f);
+            var hand = FindFirstObjectByType<FootInteractor>();
+            Check(hand != null && hand.Current != null && hand.Current.name == "SellerCar", "he is offered the seller", hand != null && hand.Current != null ? hand.Current.title + " / " + hand.Current.action + " / " + hand.Current.action2 : "nothing");
+            if (hand == null || hand.Current == null) { Done(); yield break; }
+            yield return Press(GamepadButton.South);
+            yield return Frames(8);
+            menu = Of(here, "page") as LifeHomeScreen;
+            Check(menu != null, "A: he talks to the seller");
+            if (menu == null) { Done(); yield break; }
+
+            // ---- the test drive: out on the street and back ----
+            var v = Viewings.ByKey(S, Viewings.KeyOf(ad)); v.driveAsked = true; v.driveRefused = false; if (v.car.fuel < 20f) v.car.fuel = 40f;
+            Call("Rebuild"); yield return Frames(4);
+            Find("Btn_VIEW_DRIVE")?.GetComponent<Button>().onClick.Invoke();
+            yield return Until(() => CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
+            Check(CityVisit.Driving, "the seller's keys", RaceHandoff.CarSpecId + ", " + (v.car.faults.Count == 0 ? "no faults" : string.Join(", ", v.car.faults.Select(f => f.id))) + ", pull x" + car.faultAccelMult.ToString("0.00"));
+            if (!CityVisit.Driving) { Done(); yield break; }
+            Vector3 from = car.transform.position; var turned = car.transform.rotation; float m0 = mode.MetersDriven; score = resp != null ? resp.DamageScore : 0f;
+            List<Vector3> down = new List<Vector3> { from };
+            if (map.NearestRoadPoint(Flat(from), 6f, false, out int ei, out float es, out _) && !spot.IsLot)
+            {
+                var e = map.edges[ei]; bool along = Vector2.Dot(e.TangentAt(es), new Vector2(car.transform.forward.x, car.transform.forward.z)) > 0f;
+                for (float d = 5f; d <= 45f; d += 5f) { float s = es + (along ? d : -d); if (s < 4f || s > e.length - 4f) break; var q = RoadSide.LanePoint(e, s, along); down.Add(new Vector3(q.x, e.YAt(s), q.y)); }
+            }
+            if (down.Count < 3) { down.Add(from + car.transform.forward * 3f); down.Add(from + car.transform.forward * 7f); }
+            t0 = Time.time;
+            yield return DriveAlong(car, down, 26f, 40f, 1.5f);
+            Check(laneEnd == "there", "down the street in the seller's car", (mode.MetersDriven - m0).ToString("0") + " m in " + (Time.time - t0).ToString("0") + " s, up to " + laneSpeed.ToString("0") + " km/h; " + laneEnd);
+            // and back in reverse, eyes on the mirrors
+            t0 = Time.time;
+            while (Time.time - t0 < 30f)
+            {
+                Vector3 off = car.transform.position - from; off.y = 0f;
+                float to = Vector3.Dot(off, turned * Vector3.forward), side = Vector3.Dot(off, turned * Vector3.right);
+                if (to < 2f) break;
+                float err = Mathf.DeltaAngle(car.transform.eulerAngles.y, turned.eulerAngles.y + Mathf.Clamp(side * 5f, -10f, 10f));
+                bool fast = car.speedKmh < -11f || car.speedKmh > 1f && car.currentGear > 0 && false;
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(-err / 20f, -1f, 1f), 0f), leftTrigger = fast ? 0f : 0.6f });
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = Mathf.Abs(car.speedKmh) > 2f ? 0.4f : 0f });
+            yield return Until(() => Mathf.Abs(car.speedKmh) < 1.5f, 3f);
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            yield return new WaitForSeconds(0.8f);
+            Check(ForecourtMode.OfferGetOut && (ForecourtMode.Prompt ?? "").Contains("KEYS"), "back at the seller's: the keys", ForecourtMode.Prompt + "  " + Vector3.Distance(car.transform.position, seller.position).ToString("0") + " m from its place");
+            yield return Press(GamepadButton.West);
+            yield return Until(() => !CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
+            Check(!CityVisit.Driving && RaceHandoff.CarId == ownId && ForecourtMode.OnFoot, "his own car is under him again, he stands at the seller's");
+            menu = Of(here, "page") as LifeHomeScreen;
+            if (menu == null) { Check(false, "the talk is open again"); Done(); yield break; }
+
+            // ---- bought, and on foot to his own car ----
+            Find("Btn_PAY_CASH")?.GetComponent<Button>().onClick.Invoke();
+            yield return Frames(10);
+            Check(S.cars.Count == cars + 1 && S.money < money, "bought", "$" + money + " -> $" + S.money);
+            Vector3 door = car.transform.position - car.transform.right * 1.75f + car.transform.forward * 0.2f; bool atDoor = false;
+            Vector3 local = seller.InverseTransformPoint(Walk.transform.position), goal = seller.InverseTransformPoint(door);
+            foreach (var c in new[] { local.x < 0f ? 0 : 6, goal.x < 0f ? 0 : 6 }) if (Vector2.Distance(Flat(On(ring[c])), Flat(Walk.transform.position)) > 0.8f && goal.z > 0f) yield return WalkTo(On(ring[c]), null, 9f);
+            yield return WalkTo(door, o => atDoor = o, 14f);
+            yield return LookOver(car.transform.position + Vector3.up * 0.8f);
+            hand = FindFirstObjectByType<FootInteractor>();
+            Check(atDoor && hand != null && hand.Current != null && (hand.Current.action ?? "").StartsWith("GET IN"), "on foot to his own car's door", hand != null && hand.Current != null ? hand.Current.title + " / " + hand.Current.action : "nothing");
+            yield return Press(GamepadButton.South);
+            yield return Until(() => !ForecourtMode.OnFoot, 8f);
+            Check(!ForecourtMode.OnFoot, "in it, by the pad", CityVisit.Prompt);
+            yield return Home("driven all the way");
+            Check(S.cars.Count == cars + 1 && S.cars.Any(c => c.specId == ad.specId) && S.FindCar(ownId) != null, "both cars are his", string.Join(", ", S.cars.Select(c => c.displayName)));
+            Check(Blocks == blocks + 1, "one block of the day (no inspection this time)", Blocks - blocks);
+            Done();
+        }
+    }
+}
