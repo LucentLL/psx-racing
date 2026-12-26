@@ -8,6 +8,7 @@ grown off them (space colonisation: a twig's tip goes to the free room nearest t
 tip. The same layout and size, so every tree and its far card fit as they are.
 
     python tools/bare-twigs.py <Unity project>        writes Assets/StoreAssets/NMForest/Gen/T_beech_atlas_twigs.png
+    python tools/bare-twigs.py <Unity project> x.png  writes only x.png, for a look
 
 It reads the owner's store sheets, and what it writes is made from them: StoreAssets is not in the repo, nor may this file go
 there. PSXRacingBuilder.EnsureWinterTrees takes it up (without it the winter row has the old twigs). Needs Pillow and numpy.
@@ -155,14 +156,42 @@ def main(project):
             fresh.append(len(nodes) - 1)
         if not fresh:
             break
+    # NO COMB (12-26): twigs grown at an even spacing into the same room stand parallel. Every side twig (what leaves a standing twig,
+    # and what leaves a grown one) has its own length and its own slow bend, one in twelve is not there
+    n = len(nodes)
+    pos = np.array(nodes, np.float32)
+    kids = np.zeros(n, int)
+    for i in range(first, n):
+        kids[parent[i]] += 1
+    gone, age, turn_, bend, end = np.zeros(n, bool), np.zeros(n), np.zeros(n), np.zeros(n), np.full(n, 1e9)
+    out_at = pos.copy()
+    seen = np.zeros(n, int)
+    for i in range(first, n):
+        k = parent[i]
+        side = k < first or (kids[k] > 1 and seen[k] > 0)
+        seen[k] += 1
+        if gone[k] or age[k] >= end[k] or (side and rng.random() < 0.08):
+            gone[i] = True
+            continue
+        if side:
+            age[i], turn_[i], bend[i], end[i] = 1, rng.normal(0, 0.24), rng.normal(0, 0.022), rng.uniform(7, 40)
+        else:
+            age[i], turn_[i], bend[i], end[i] = age[k] + 1, turn_[k] + bend[k] + rng.normal(0, 0.06), bend[k], end[k]
+        v = pos[i] - pos[k]
+        c, q = np.cos(turn_[i]), np.sin(turn_[i])
+        out_at[i] = out_at[k] + np.array([c * v[0] - q * v[1], q * v[0] + c * v[1]]) * (1.0 if not side else rng.uniform(0.8, 1.3))
+    nodes = [tuple(p) for p in out_at]
     # how much hangs on each piece: its thickness
     load = np.ones(len(nodes))
     for i in range(len(nodes) - 1, first - 1, -1):
-        load[parent[i]] += load[i]
+        if not gone[i]:
+            load[parent[i]] += load[i]
     K = 3
     big = Image.new("L", (S * K, S * K), 0)
     dr = ImageDraw.Draw(big)
     for i in range(first, len(nodes)):
+        if gone[i]:
+            continue
         w = min(1.35 + 0.30 * np.sqrt(load[i]), 3.6)
         p, q = nodes[parent[i]], nodes[i]
         dr.line([p[0] * K, p[1] * K, q[0] * K, q[1] * K], fill=255, width=max(3, int(round(w * K))))
@@ -187,6 +216,8 @@ def main(project):
     out = np.where(out_a[..., None] < 0.02, np.where(out.sum(-1, keepdims=True) < 30, TWIG, out), out)
     im = Image.fromarray(np.dstack([out.clip(0, 255), out_a * 255.0]).round().astype(np.uint8), "RGBA")
     dst = os.path.join(base, "Gen", "T_beech_atlas_twigs.png")
+    if len(sys.argv) > 2:                      # (a look first: python tools/bare-twigs.py <project> <other file>)
+        dst = sys.argv[2]
     im.save(dst)
     sil = room & ~bark
     print(f"{dst}: {len(nodes) - first} twig pieces grown on {first} points; in the leaves' room {(out_a[sil] > 0.33).mean():.2f} is twig "
