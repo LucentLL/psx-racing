@@ -62,6 +62,8 @@ namespace PSXRacing
         public bool[] frame;
         /// <summary>...it is a second hull inside the first (the late Mustang's: nose to tail, 3 to 12 cm behind the skin): it stays behind it (null: none).</summary>
         public bool[] hull;
+        /// <summary>...it is a bumper of its own in front of the nose, a thin bar from side to side (null: none; <see cref="CrashWork"/>, Bars).</summary>
+        public bool[] bar;
         /// <summary>The places on the walls of a pop-up lamp's well, under its lid (null: no such well). They belong to the body's own shell; the
         /// skin in front of them goes in further than they do, and after 45 mph into the corner the FD's side wall stood in its nose
         /// as a grey plate beside the bumper's lamp (12-25). They go back until the skin covers them (<see cref="WellOf"/>).</summary>
@@ -1246,6 +1248,13 @@ namespace PSXRacing
                 if (hull == null) hull = new bool[lens.Length];
                 hull[c] = true;
             }
+            for (int c = 0; c < lens.Length; c++)
+            {
+                Vector3 e = hi[c] - lo[c];
+                if (c == most || stiff[c] || lens[c] || inner != null && inner[c] || e.x < 0.75f * bounds.size.x || e.y > 0.17f || e.y < 0.03f || lo[c].z > bounds.min.z + 0.12f || e.z > 0.8f || lo[c].y < 0.22f * bounds.max.y) continue;
+                if (bar == null) bar = new bool[lens.Length];
+                bar[c] = true;
+            }
             if (role == 0) { WellOf(most); InsideOf(most); }
             cornerAt = new int[wpos.Length];
             for (int i = 0; i < cornerAt.Length; i++)
@@ -2073,6 +2082,79 @@ namespace PSXRacing
         Vector3[] rideA; Vector2[] rideS; bool[] rides;
 
         /// <summary>
+        /// A CHROME BUMPER STAYS IN FRONT OF THE NOSE (12-26, the long-nosed coupe of '71: bar and nose were both pressed flat before
+        /// the tyre, a centimetre apart, and the paint came through the chrome in patches). It does not get thinner: where the skin
+        /// behind it would come through, the bar's whole section there stands out as far as it takes, evened along the bar.
+        /// </summary>
+        void Bars(CrashSource s)
+        {
+            const float G = 0.025f, Clear = 0.03f, Most = 0.14f; const int NX = 84, NY = 52, Even = 5;
+            if (skinWas == null) { skinWas = new float[NX * NY]; skinNow = new float[NX * NY]; }
+            for (int i = 0; i < skinWas.Length; i++) skinWas[i] = skinNow[i] = float.MaxValue;
+            float zEnd = s.bounds.min.z + 0.80f; var T = s.tris; var W = s.weld;
+            int At(float x, float y) { int a = Mathf.FloorToInt(x / G + NX * 0.5f), b = Mathf.FloorToInt(y / G); return a < 1 || b < 1 || a >= NX - 1 || b >= NY - 1 ? -1 : a + NX * b; }
+            for (int i = 0; i + 2 < T.Length; i += 3)
+            {
+                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], o = s.wcomp[a];
+                if (s.bar[o] || s.lens[o] || s.stiff[o] || s.inner != null && s.inner[o] || s.well != null && s.well[a]) continue;
+                Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c];
+                if (Mathf.Min(pa.z, Mathf.Min(pb.z, pc.z)) > zEnd) continue;
+                Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c];
+                int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((pa - pb).sqrMagnitude, Mathf.Max((pb - pc).sqrMagnitude, (pc - pa).sqrMagnitude))) / (0.8f * G)), 1, 16);
+                for (int u = 0; u <= n; u++)
+                    for (int v = 0; v <= n - u; v++)
+                    {
+                        float fu = (float)u / n, fv = (float)v / n;
+                        Vector3 p = pa + (pb - pa) * fu + (pc - pa) * fv, q = qa + (qb - qa) * fu + (qc - qa) * fv;
+                        int k = At(p.x, p.y); if (k >= 0 && p.z < skinWas[k]) skinWas[k] = p.z;
+                        k = At(q.x, q.y); if (k >= 0 && q.z < skinNow[k]) skinNow[k] = q.z;
+                    }
+            }
+            var face = new float[NX * NY]; for (int k = 0; k < face.Length; k++) face[k] = float.MaxValue;
+            for (int i = 0; i < s.wpos.Length; i++) if (s.bar[s.wcomp[i]]) { int k = At(s.wpos[i].x, s.wpos[i].y); if (k >= 0) face[k] = Mathf.Min(face[k], s.wpos[i].z); }
+            var ask = new float[NX]; bool any = false; int under = 0;
+            // (a bar that the body's skin laps over between its ends is set INTO the nose, the '73 hardtop's with its turn signals: no bar of ours)
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                if (!s.bar[s.wcomp[i]]) continue;
+                int k = At(s.wpos[i].x, s.wpos[i].y); if (k < 0 || s.wpos[i].z > face[k] + 0.004f || Mathf.Abs(s.wpos[i].x) > 0.40f * (s.lampHi[s.wcomp[i]].x - s.lampLo[s.wcomp[i]].x)) continue;
+                if (skinWas[k] < s.wpos[i].z - 0.002f) under++;
+            }
+            if (under > 3) { s.bar = null; return; }
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                if (!s.bar[s.wcomp[i]] || !moved[i]) continue;
+                Vector3 p = s.wpos[i], q = wnew[i]; int k = At(p.x, p.y), m = At(q.x, q.y); if (k < 0 || m < 0) continue;
+                float was = float.MaxValue, now = float.MaxValue;
+                for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { was = Mathf.Min(was, skinWas[k + x + NX * y]); now = Mathf.Min(now, skinNow[m + x + NX * y]); }
+                if (was > 1e6f || now > 1e6f) continue;
+                if (p.z > was + 0.02f) continue;
+                float by = q.z + Mathf.Min(was - p.z, Clear) - now; int at = m % NX;
+                if (by > ask[at]) { ask[at] = Mathf.Min(by, Most); any = true; }
+            }
+            if (!any) return;
+            float Out(float at)
+            {
+                float x = at / G + NX * 0.5f - 0.5f, by = 0f; int m = Mathf.RoundToInt(x);
+                for (int k = Mathf.Max(0, m - Even); k <= Mathf.Min(NX - 1, m + Even); k++) by = Mathf.Max(by, ask[k] * Mathf.Clamp01(1.2f - Mathf.Abs(k - x) / Even));
+                return by;
+            }
+            // (and what is mounted on it goes with it, each piece as one: its lamps, its rubber horns)
+            var goes = new float[s.stiff.Length]; var x0 = new float[goes.Length]; var many = new int[goes.Length];
+            for (int c = 0; c < goes.Length; c++)
+                for (int b = 0; b < goes.Length && !s.bar[c] && s.lampHi[c].x - s.lampLo[c].x < 0.5f; b++)
+                    if (s.bar[b] && s.lampLo[c].x > s.lampLo[b].x - 0.02f && s.lampHi[c].x < s.lampHi[b].x + 0.02f && s.lampLo[c].y > s.lampLo[b].y - 0.04f && s.lampHi[c].y < s.lampHi[b].y + 0.04f
+                        && s.lampLo[c].z > s.lampLo[b].z - 0.08f && s.lampHi[c].z < s.lampHi[b].z + 0.02f) { goes[c] = 1f; break; }
+            for (int i = 0; i < s.wpos.Length; i++) { int c = s.wcomp[i]; if (goes[c] > 0f) { x0[c] += wnew[i].x; many[c]++; } }
+            for (int c = 0; c < goes.Length; c++) if (many[c] > 0) goes[c] = Out(x0[c] / many[c]);
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                int c = s.wcomp[i]; float by = !s.bar[c] ? goes[c] : moved[i] ? Out(wnew[i].x) : 0f;
+                if (by > 0f) { wnew[i].z -= by; moved[i] = true; }
+            }
+        }
+
+        /// <summary>
         /// WHAT ONLY THE OPEN CAR HAS STAYS BEHIND ITS NOSE (12-25, the Sileighty: the side plates of the bumper's box and the lamp
         /// buckets went back by their own middle, the skin in front of them further, and they stood in the white nose as black
         /// blades). Two maps of the nose's skin seen from ahead, before and after; a shell that stood behind it goes back until it does.
@@ -2513,6 +2595,7 @@ namespace PSXRacing
                     if (!moved[a] && !moved[b] && !moved[c] && !moved[i]) continue;
                     wnew[i] = s.wpos[i] + (wnew[a] - s.wpos[a]) * (1f - t.x - t.y) + (wnew[b] - s.wpos[b]) * t.x + (wnew[c] - s.wpos[c]) * t.y; moved[i] = true;
                 }
+            if (s.bar != null && places > 0) Bars(s);
             if (s.ride != null) Ride(s, stiffMove, stiffEnd, toBox);
             if (s.inner != null && places > 0) { if (s.role == 1) Under(s); else Behind(s, s.hid ?? s.inner); }
             else
