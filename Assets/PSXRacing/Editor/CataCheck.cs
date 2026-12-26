@@ -1,0 +1,97 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// CRASHES: NO CATAPULT beyond the arrivals of OntoCar.cs: everything else in which a racer's body meets another car. Real
+    /// landings from above, racers door to door, moving targets, corners, head on, pile-ups, a slow roll over another car, and
+    /// ramps and crests, where nothing may change to the last bit. The SweepSafe check's group "cata"; each row OFF | ON, 32 starts.
+    ///   PSX_CATA_ONLY: rows whose name holds one of these words; PSX_CATA_SHOW=1: tell the highest car's first touch
+    /// </summary>
+    public partial class SweepSafeRunner
+    {
+        /// <summary>IS THE MOVE TO THE FIRST TOUCH SEEN? Four pictures to every physics step: how far the drawn car goes from one picture to the next.</summary>
+        IEnumerator Drawn()
+        {
+            Say("DRAWN CAR, 240 pictures a second, 60 physics steps: he comes down on a wreck and on a barrier; far = the longest way between two pictures against the way his speed makes; back = the longest way backwards before he bounces; and the four pictures before and after the longest");
+            float was = Time.captureDeltaTime; Time.captureDeltaTime = 1f / 240f;
+            foreach (string kind in new[] { "wreck", "barrier", "nobody" }) foreach (float mph in new[] { 60f, 100f }) foreach (int phase in new[] { 0, 2, 5 }) foreach (bool on in new[] { false, true })
+                {
+                    Rows(true, true); Switch("NoLaunchOn", true); Switch("NoCatapultOn", on); Flat(); int before = Acts(); float v = mph * Mph, T = 0.25f, g = 9.81f, up = kind == "barrier" ? 0.4f : 0.6f;
+                    if (kind == "barrier") Prism("Barrier", Jersey, 0.25f, 400f); if (kind == "wreck") { var go = new GameObject("Wreck") { layer = 2 }; go.transform.position = new Vector3(0f, 0f, 2.2f); var b = go.AddComponent<BoxCollider>(); b.center = new Vector3(0f, 0.715f, 0f); b.size = new Vector3(1.75f, 1.33f, 4.4f); var r = go.AddComponent<Rigidbody>(); r.mass = 1400f; r.interpolation = RigidbodyInterpolation.Interpolate; r.collisionDetectionMode = CarController.TrafficSweep; made.Add(go); }
+                    var a = Car(new Vector3(0f, 0.02f + up - 0.5f * g * T * T, -2.3f - v * (T + phase / 480f)), Quaternion.identity, Vector3.forward * v + Vector3.up * g * T, false, 0); a.throttle = 0f; a.rb.interpolation = RigidbodyInterpolation.Interpolate; Physics.SyncTransforms();
+                    var z = new List<(float z, float y, float body, float vz)>(); for (int i = 0; i < 160; i++) { yield return null; z.Add((a.transform.position.z, a.transform.position.y, a.rb.position.z, a.rb.linearVelocity.z)); }
+                    int far = 1; float back = 0f; for (int i = 8; i < z.Count; i++) { if (z[i].z - z[i - 1].z > z[far].z - z[far - 1].z || far == 1) far = i; if (z[i].vz > 0.5f) back = Mathf.Max(back, z[i - 1].z - z[i].z); }
+                    Say($"  {kind,-8} {mph,3:0} mph, place {phase} in the step, {(on ? "ON " : "OFF")}: far {F((z[far].z - z[far - 1].z) * 100f)} cm (his speed makes {F(v / 240f * 100f)}), back {F(back * 100f)} cm, the rules acted {Acts() - before,3} | {string.Join(" ", Enumerable.Range(Mathf.Max(1, far - 5), 11).Where(i => i < z.Count).Select(i => F((z[i].z - z[i - 1].z) * 100f)))}");
+                    yield return Clear();
+                }
+            Time.captureDeltaTime = was;
+        }
+
+        IEnumerator Cata()
+        {
+            if (Env("PSX_CATA_ONLY") == "drawn") { yield return Drawn(); yield break; }
+            var words = Env("PSX_CATA_ONLY").Split(',').Where(w => w != "").ToArray(); string field = Env("PSX_FORCE_SWITCH") == "" ? "NoCatapultOn" : Env("PSX_FORCE_SWITCH");
+            Say("NO CATAPULT, THE REST: 32 starts a row, OFF | ON; high = the car's middle over where it started; in it = deeper than 6 in in the other at the end; same = every car ends at the same place to the last bit");
+            var rows = new List<(string what, float mph, float up)>();
+            foreach (float h in new[] { 1.5f, 2.5f, 4f }) foreach (float m in new[] { 0f, 10f, 30f, 60f, 100f }) rows.Add(("falls on it from above", m, h));
+            foreach (float h in new[] { 0f, 0.4f, 0.6f, 0.8f }) foreach (float m in new[] { 30f, 60f, 90f }) rows.Add(("onto a racer that drives 50 mph", m, h));
+            foreach (float h in new[] { 0.4f, 0.6f, 0.8f }) foreach (float m in new[] { 100f, 160f }) rows.Add(("head on, one of them up", m, h));
+            foreach (float d in new[] { 15f, 30f, 45f, 60f, 90f }) foreach (float m in new[] { 60f, 100f }) rows.Add(("it stands turned " + F(d, "0") + " degrees", m, 0.6f));
+            foreach (float m in new[] { 60f, 100f }) { rows.Add(("spinning, into a wreck", m, 0f)); rows.Add(("spinning, into a wreck", m, 0.6f)); }
+            foreach (float m in new[] { 60f, 100f, 130f }) { rows.Add(("door to door", m, 0f)); rows.Add(("door to door, rolling road", m, 0f)); }
+            foreach (float m in new[] { 60f, 100f }) { rows.Add(("pile-up of six", m, 0f)); rows.Add(("pile-up of six, the first up", m, 0.6f)); }
+            foreach (float m in new[] { 60f, 100f }) { rows.Add(("a car close behind him", m, 0.6f)); rows.Add(("a wall beside him", m, 0.6f)); }
+            foreach (float m in new[] { 3f, 8f, 15f }) rows.Add(("creeps over a hood", m, 0.6f));
+            foreach (float m in new[] { 10f, 40f }) rows.Add(("rolls sideways onto it", m, 0.8f));
+            foreach (float m in new[] { 40f, 80f, 120f }) { rows.Add(("ramp and jump, nobody there", m, 0f)); rows.Add(("crest, nobody there", m, 0f)); }
+            foreach (var (what, mph, up) in rows)
+            {
+                if (words.Length > 0 && !words.Any(w => what.Contains(w))) continue; var res = new List<(int thrown, int over3, int roof, int inIt, int through, float top, float left, int acts, Vector3[] end, string who, int beaten)>();
+                int noRoom0 = (int)(typeof(CarController).GetField("NoRoomCount", Any)?.GetValue(null) ?? 0);
+                foreach (bool on in new[] { false, true })
+                {
+                    Rows(true, true); Switch("NoLaunchOn", true); Switch(field, on); rnd = new System.Random(57); int before = Acts(); float v = mph * Mph, T = 0.1f; bool ramp = what.StartsWith("ramp"), crest = what.StartsWith("crest"), waves = what.EndsWith("rolling road"), pile = what.StartsWith("pile"), door = what.StartsWith("door");
+                    float H(float z) => ramp ? (z < 0f ? 0f : z < 9f ? z * 0.21f : 0f) : crest ? 2.5f * Mathf.Exp(-z * z / 900f) : waves ? 0.35f * Mathf.Sin(z * 0.11f) + 0.12f * Mathf.Sin(z * 0.31f) : 0f;
+                    if (ramp || crest || waves) Sheet("Roads", Enumerable.Range(0, 40).Select(i => i * 12f - 40f).ToArray(), (x, z) => H(z), -300f, 420f, ramp ? 1.5f : 3f, 8); else Flat();
+                    var me = new List<(Ear e, int no)>(); var pairs = new List<(Ear a, BoxCollider b)>(); var own = new List<(BoxCollider c, int no)>();
+                    Ear Racer(Vector3 at, Quaternion q, Vector3 vel, bool rival, int no, int k) { var e = Car(at, q, vel, rival, no); e.throttle = door ? 0.6f : 0f; me.Add((e, k)); own.Add((e.box, k)); return e; }
+                    BoxCollider Still(Vector3 at, float yaw, int k) { var go = new GameObject("Wreck") { layer = 2 }; go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f)); var b = go.AddComponent<BoxCollider>(); b.center = new Vector3(0f, 0.715f, 0f); b.size = new Vector3(1.75f, 1.33f, 4.4f); var r = go.AddComponent<Rigidbody>(); r.mass = 1400f; r.interpolation = RigidbodyInterpolation.Interpolate; r.collisionDetectionMode = CarController.TrafficSweep; made.Add(go); own.Add((b, k)); return b; }
+                    for (int k = 0; k < 32; k++)
+                    {
+                        float X = k * 12f, g = 9.81f, late = (k / 4) / 480f, run = v * (T + late); Vector3 f = Vector3.forward, u = Vector3.up; var flat = Quaternion.identity;
+                        Vector3 Before(float height, float extra) => new Vector3(X, 0.02f + height - (height > 0.05f ? 0.5f * g * T * T : 0f), -2.3f - extra); Vector3 lift = up > 0.05f ? u * (g * T) : Vector3.zero;
+                        if (what.StartsWith("falls")) { float t = Mathf.Sqrt(2f * (up - 1.38f + 0.02f + (up < 1.6f ? 0.4f : 0f)) / g); var b = Still(new Vector3(X, 0f, 0f), 0f, k); pairs.Add((Racer(new Vector3(X + R(-0.6f, 0.6f), up + 0.4f, R(-1.5f, 1.5f) - v * t), Quaternion.Euler(R(-6f, 6f), R(-10f, 10f), R(-6f, 6f)), f * v, false, k, k), b)); }
+                        else if (what.StartsWith("onto a racer")) { float w = 50f * Mph; var b = Racer(new Vector3(X, 0.02f, 2.3f + w * T - w * (T + late)), flat, f * w, true, k + 1, k); pairs.Add((Racer(Before(up, (v + w) * (T + late) - w * T), flat, f * (v + w) + lift, false, k, k), b.box)); }
+                        else if (what.StartsWith("head on")) { var b = Racer(new Vector3(X + 0.3f, 0.02f, 2.3f + 0.5f * run), Quaternion.Euler(0f, 180f, 0f), -f * v * 0.5f, true, k + 1, k); pairs.Add((Racer(Before(up, 0.5f * run), flat, f * v * 0.5f + lift, false, k, k), b.box)); }
+                        else if (what.StartsWith("it stands")) { float yaw = float.Parse(what.Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture); var b = Still(new Vector3(X + R(-1f, 1f), 0f, 3.4f), yaw, k); pairs.Add((Racer(Before(up, run), flat, f * v + lift, false, k, k), b)); }
+                        else if (what.StartsWith("spinning")) { var b = Still(new Vector3(X, 0f, 3.2f), 0f, k); var a = Racer(Before(up, run + 1f), Quaternion.Euler(0f, R(-90f, 90f), 0f), f * v + lift, false, k, k); a.rb.angularVelocity = u * R(-4f, 4f); pairs.Add((a, b)); }
+                        else if (door) { float w = 1.80f + R(0.02f, 0.3f), z = -200f; var b = Racer(new Vector3(X + w, H(z) + 0.05f, z + R(-2f, 2f)), flat, f * v - Vector3.right * R(0f, 2f), true, k + 1, k); pairs.Add((Racer(new Vector3(X, H(z) + 0.05f, z), flat, f * v + Vector3.right * R(0f, 2f), false, k, k), b.box)); }
+                        else if (pile) { if (k >= 16) break; var b = Still(new Vector3(X * 2f, 0f, 2.2f), R(-60f, 60f), k); for (int i = 0; i < 6; i++) { var e = Racer(new Vector3(X * 2f + R(-0.5f, 0.5f), i == 0 ? 0.02f + up - (up > 0f ? 0.05f : 0f) : 0.02f, -2.3f - run - i * R(5.5f, 9f)), Quaternion.Euler(0f, R(-6f, 6f), 0f), f * v + (i == 0 ? lift : Vector3.zero), i > 0, k + i, k); e.car.brakeInput = i == 0 ? 0f : 0.7f; if (i == 0) pairs.Add((e, b)); } }
+                        else if (what.StartsWith("a car close") || what.StartsWith("a wall beside"))
+                        {
+                            var b = Still(new Vector3(X, 0f, 2.2f), 0f, k); var a = Racer(Before(up, run), flat, f * v + lift, false, k, k); pairs.Add((a, b));
+                            if (what.StartsWith("a car")) { var c = Racer(Before(0f, run + 4.6f + R(0f, 0.5f)), flat, f * v, true, k + 1, k); c.car.brakeInput = 1f; } else { a.rb.linearVelocity += Vector3.right * 1.5f; if (k % 2 == 0) Block("Wall", new Vector3(X + 1.35f, 1f, 0f), new Vector3(0.6f, 2f, 40f)); }
+                        }
+                        else if (what.StartsWith("creeps")) { var b = Still(new Vector3(X, 0f, 2.2f), 0f, k); var a = Racer(new Vector3(X, 1.38f - 0.2f + 0.02f, -1.2f + (k / 4) * 0.2f), Quaternion.Euler(R(-3f, 3f), 0f, 0f), f * v, false, k, k); a.throttle = 0.2f; pairs.Add((a, b)); }
+                        else if (what.StartsWith("rolls")) { var b = Still(new Vector3(X + 2.6f, 0f, 0f), 0f, k); var a = Racer(new Vector3(X - 0.4f, up, R(-1f, 1f)), Quaternion.Euler(0f, 0f, -40f - R(0f, 40f)), f * v * 0.3f + Vector3.right * v, false, k, k); a.rb.angularVelocity = f * -R(3f, 7f); pairs.Add((a, b)); }
+                        else { float z = -v * 0.5f - 6f; pairs.Add((Racer(new Vector3(X, H(z) + 0.02f, z), flat, f * v, (k & 1) == 1, k, k), null)); }
+                    }
+                    for (int x = 0; x < own.Count; x++) for (int y = x + 1; y < own.Count; y++) if (own[x].no != own[y].no) Physics.IgnoreCollision(own[x].c, own[y].c, true);
+                    foreach (var (a, b) in pairs) if (b != null) { var o = b; a.through = q => { var d = o.transform.InverseTransformPoint(q.rb.worldCenterOfMass) - o.center; return Mathf.Abs(d.x) < 0.45f && Mathf.Abs(d.z) < 1.2f && Mathf.Abs(d.y) < 0.4f; }; }
+                    var com0 = me.Select(q => q.e.rb.worldCenterOfMass.y).ToArray(); var top = new float[me.Count]; var most = new float[me.Count]; Physics.SyncTransforms();
+                    for (int s = 0; s < 150; s++) { yield return new WaitForFixedUpdate(); for (int i = 0; i < me.Count; i++) { var r = me[i].e.rb; top[i] = Mathf.Max(top[i], r.worldCenterOfMass.y - com0[i]); if (s > 2) most[i] = Mathf.Max(most[i], r.linearVelocity.y); } }
+                    int w0 = System.Array.IndexOf(top, top.Max()); int inIt = pairs.Count(p => p.b != null && Deep(p.a, new Collider[] { p.b }) > 0.15f);
+                    res.Add((most.Count(q => q > 6f), top.Count(q => q * Ft > 3f), me.Count(q => q.e.tilt > 90f), inIt, pairs.Count(p => p.a.went), top.Max() * Ft, Med(pairs.Select(p => p.a.rb.linearVelocity.magnitude)) / Mph, Acts() - before, me.Select(q => q.e.rb.position).ToArray(), $"{me[w0].e.name}: first {me[w0].e.first}", pairs.Count(p => p.a.touched == 0)));
+                    yield return Clear();
+                }
+                int noRoom = (int)(typeof(CarController).GetField("NoRoomCount", Any)?.GetValue(null) ?? 0) - noRoom0; var a0 = res[0]; var b0 = res[1]; int same = a0.end.Zip(b0.end, (p, q) => p.x == q.x && p.y == q.y && p.z == q.z ? 1 : 0).Sum(); string P(System.Func<int, string> s) => s(0) + "|" + s(1);
+                Say($"  {what,-34} {mph,3:0} mph {up * 100f,3:0} cm up  thrown {P(i => $"{res[i].thrown,2}")}  over 3 ft {P(i => $"{res[i].over3,2}")}  highest {P(i => $"{F(res[i].top),5}")} ft  roof {P(i => $"{res[i].roof,2}")}  in it {P(i => $"{res[i].inIt,2}")}  through {P(i => $"{res[i].through,2}")}  never touched {P(i => $"{res[i].beaten,2}")}  mph after {P(i => F(res[i].left, "0"))}  the rules acted {P(i => res[i].acts.ToString())}  no room {noRoom}  under the road {P(i => $"{res[i].end.Count(q => q.y < -0.6f)}")}  same {same} of {a0.end.Length}");
+                if (Env("PSX_CATA_SHOW") == "1") Say($"        highest OFF {a0.who}\n        highest ON  {b0.who}");
+            }
+        }
+    }
+}
