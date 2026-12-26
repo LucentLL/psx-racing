@@ -587,6 +587,18 @@ namespace PSXRacing.City
                     var l = map.nodeEdges[n]; for (int i = 0; i < l.Count; i++) for (int j = i + 1; j < l.Count; j++) { var p = map.edges[l[i]]; var q = map.edges[l[j]]; if (p.link || q.link || !p.hasAgeSeed || !q.hasAgeSeed || string.IsNullOrEmpty(p.name) || RoadKey(p.name) != RoadKey(q.name)) continue; Join(p.index, q.index); }
                 }
                 if (map.deckPairs != null) foreach (var pr in map.deckPairs) if (pr.union) Join(pr.a, pr.b);
+                // (CROSSING 144, PSX_CITY_SPLITAGE; US 74 n3583) where one road becomes two and no junction is drawn, both begin in the middle of its lanes: a half with another name (Albemarle Road) began as a dark
+                // slab square across them. The three roads of a split have one asphalt; ramps keep their own
+                if (LineModel.SplitAgeOn)
+                {
+                    LineModel.SplitAges = 0;
+                    for (int n = 0; n < map.nodeEdges.Length; n++)
+                    {
+                        var l = map.nodeEdges[n]; if (l == null || l.Count != 3 || !LineModel.BeDone(n)) continue; bool ok = true; foreach (int i in l) ok &= !map.edges[i].link && map.edges[i].hasAgeSeed; if (!ok) continue;
+                        if (Find(l[0]) != Find(l[1]) || Find(l[0]) != Find(l[2])) LineModel.SplitAges++; Join(l[0], l[1]); Join(l[0], l[2]);
+                    }
+                    if (LineModel.SplitAges > 0) Debug.Log($"[City] CROSSING 144, one asphalt at a split: {LineModel.SplitAges} splits whose roads had two names");
+                }
                 // (a divided road's halves that never meet at a node: the older pass paired them by distance)
                 var pairs = new Dictionary<(Vector2, string), int>(); for (int i = 0; i < ne; i++) { var e = map.edges[i]; if (!e.hasAgeSeed || e.link || string.IsNullOrEmpty(e.name)) continue; var key = (e.ageSeed, RoadKey(e.name)); if (pairs.TryGetValue(key, out int f)) Join(f, i); else pairs[key] = i; }
             }

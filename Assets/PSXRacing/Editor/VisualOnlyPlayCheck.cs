@@ -25,6 +25,8 @@ namespace PSXRacing.EditorTools
         static void Check(bool ok, string what, object got = null) => CrashPlayCheck.Check(ok, what, got);
         static float[] Low() { var d = new float[DamageModel.Dice]; for (int i = 0; i < d.Length; i++) d[i] = 0.1f; return d; }
 
+        void Update() => CrashPlayCheck.Unseen();
+
         void FixedUpdate()
         {
             if (car == null || rb == null) return;

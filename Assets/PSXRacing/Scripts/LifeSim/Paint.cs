@@ -109,6 +109,7 @@ namespace PSXRacing.LifeSim
                 for (int i = 0; i < def.skinNames.Length; i++) if (i != skin && Showroom.PaintName(def, i) == word) only = false;
                 if (only) return word;
             }
+            else if (PaintMix.BakedName(def, skin) is string byPaint) return byPaint;   // (a file's name is no color: "GTR 99 512X256")
             return raw.Replace('_', ' ').Replace('-', ' ').ToUpperInvariant();
         }
 

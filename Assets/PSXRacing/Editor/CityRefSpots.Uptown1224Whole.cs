@@ -99,6 +99,8 @@ namespace PSXRacing.EditorTools
         ///                                    what jumps in the drive. farold = the far copy before its cure. STATE on = the look, off = without it
         ///     up_arrN_HOUR_STATEfK_TAG       (STATEoldfK: with the far copies before their cure) ten frames a tenth of a second apart at 60 mph over that line; "late" = the tile stands up in frame 3
         ///                                    and fades in over half a second (night only)
+        ///   mask@views@hours@metres@WxH@step  the lit windows' mask (nightmask-1225): a tower or block that far ahead, ten places step metres apart,
+        ///     up_mskN_WxH_HOUR_STATE_hardK / _softK    the levels of the mask jump as before | mixed
         /// The log says where in the picture the tower stands (BOX). arrive.py reads both.</summary>
         public static void RunUptownWhole()
         {
@@ -234,11 +236,13 @@ namespace PSXRacing.EditorTools
                         }
                         UptownFacades.Look = true; UpLook();
                     }
-                    else if (job[0] == "arrive")
+                    else if (job[0] == "arrive" || job[0] == "mask")
                     {
                         // the line where a tile's walls give way to the far copy, as PSX/Lit has it
                         At(TimeOfDay.Night); cam.transform.position = new Vector3(from.x, 250f, from.y); world.RefreshSkyline(cam); float line = Mathf.Min(Shader.GetGlobalFloat("_PSXFogNear"), cam.farClipPlane * 0.997f - 30f);
                         Say($"a tile hands its walls over {line:0} m from the eye");
+                        bool mask = job[0] == "mask"; float ahead = mask ? float.Parse(job[3], I) : line + 10f; string size = mask ? job[4] : "";
+                        if (mask) { var wh = size.Split('x'); System.Environment.SetEnvironmentVariable("PSX_HM_W", wh[0]); System.Environment.SetEnvironmentVariable("PSX_HM_H", wh[1]); cam.aspect = float.Parse(wh[0], I) / float.Parse(wh[1], I); }
                         if (Env("BOX", "") != "")   // PSX_UP_BOX=x0,z0,x1,z1: these tiles of the bake stand once and for all places
                         {
                             var q = Env("BOX", "").Split(',').Select(k => int.Parse(k, I)).ToArray(); few = new HashSet<Vector2Int>();
@@ -255,12 +259,12 @@ namespace PSXRacing.EditorTools
                                 if (string.IsNullOrEmpty(e.name) || e.link || e.tunnel) continue;
                                 for (float a = 5f; a < e.length; a += 8f)
                                 {
-                                    var p = e.PointAt(a); float d = (f.centre - p).magnitude; if (d < line + 10f || d > line + 20f) continue;
+                                    var p = e.PointAt(a); float d = (f.centre - p).magnitude; if (d < ahead || d > ahead + 10f) continue;
                                     var t = e.TangentAt(a).normalized; var dirTo = (f.centre - p) / d; if (Vector2.Dot(t, dirTo) < 0f) t = -t; float cos = Vector2.Dot(t, dirTo); if (cos > (block >= 0 ? 0.72f : 0.80f) && There(p) && There(f.centre)) tried.Add((cos, f, n, p, t, e.name));
                                 }
                             }
                         }
-                        Say($"{tried.Count} places on a road with a tower {line + 10f:0} to {line + 20f:0} m ahead"); int views = int.Parse(job[1], I), v = 0, looked = 0; var had = new HashSet<string>(); var hadTower = new HashSet<int>(); int blocksIn = 0; var per = new Dictionary<int, int>(); var asked = new HashSet<string>();
+                        Say($"{tried.Count} places on a road with a tower {ahead:0} to {ahead + 10f:0} m ahead"); int views = int.Parse(job[1], I), v = 0, looked = 0; var had = new HashSet<string>(); var hadTower = new HashSet<int>(); int blocksIn = 0; var per = new Dictionary<int, int>(); var asked = new HashSet<string>();
                         // how much of the tower is in sight from there: rays to seven heights and five places across it
                         float Seen(Vector3 eye, CityMap.Footprint f, float foot)
                         {
@@ -290,6 +294,20 @@ namespace PSXRacing.EditorTools
                             var tile = new Vector2Int(Mathf.FloorToInt(x.f.centre.x / CityMeshes.TileSize), Mathf.FloorToInt(x.f.centre.y / CityMeshes.TileSize)); var walls = world.transform.Find($"Tile_{tile.x}_{tile.y}/Buildings").GetComponent<Renderer>();
                             Say($"VIEW arr{v}: tower {x.tower} (tile {tile.x},{tile.y}) from {x.road}, {(x.f.centre - q).magnitude:0} m ahead at the first of the ten frames, {x.f.h:0} m high, {x.seen * 100f:0} % of it in sight, {Mathf.Acos(x.cos) * Mathf.Rad2Deg:0} degrees beside the road");
                             void Share(float s, bool own) { CityTileFade.Set(tile.x, tile.y, CityTileFade.R, s); CityTileFade.Set(tile.x, tile.y, CityTileFade.G, own ? s : 1f); CityTileFade.Tick(); world.Skyline.LiveVersion++; }
+                            if (mask)
+                            {
+                                float step = float.Parse(job[5], I);
+                                foreach (var h in hours) foreach (var state in new[] { "off", "on" })
+                                    {
+                                        int hour = HourOf(h); UptownFacades.Look = state == "on"; At(hour);
+                                        for (int n = 0; n < 10; n++)
+                                        {
+                                            var at = eye + go3 * (step * n); if (Ground(new Vector2(at.x, at.z), out float ya) && Mathf.Abs(ya - at.y) < 8f) at.y = ya + 1.6f; Eye(at, rot, hour, n == 0);
+                                            foreach (bool hard in new[] { true, false }) { Shader.SetGlobalFloat("_PSXMaskHard", hard ? 1f : 0f); Shot($"msk{v}_{size}_{h}_{state}_{(hard ? "hard" : "soft")}{n}", at, rot); }
+                                        }
+                                    }
+                                Shader.SetGlobalFloat("_PSXMaskHard", 0f); continue;
+                            }
                             foreach (var h in hours)
                             {
                                 int hour = HourOf(h); bool night = TimeOfDay.At(hour).lightsOn;

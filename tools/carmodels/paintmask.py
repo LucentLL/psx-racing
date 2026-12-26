@@ -16,7 +16,7 @@ channel finer. Only a car in a MIXED colour loads it (PaintMix.cs): every other 
 Run it after paintref.py. --exact starts from the delivered 2048x1024 mask instead of the shipped 512x256 one (fastback_96, the
 Type X: tools/carmodels/converted/fastback_96_v20, its HD files as they stand in PSXHDStage/carhd or the CARS folder).
 """
-import argparse, glob, os, re, uuid
+import argparse, glob, os, re, sys, uuid
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -37,6 +37,10 @@ CUT = {'coupe_88': [(150, 250, 274, 260), (538, 250, 710, 260)]}
 # A coloured line as thin as a few texels lies against the paint (hatch_76: the red stripe round the grille): the mask is as large as the
 # sheet and the line's own texels are held out of it.
 STRIPE = ('hatch_76',)
+# A black panel the shipped mask calls paint: it took a dark shade of every mixed colour (pony_fastback_69: the flat black hood was brown on a
+# yellow car, 12-25). The sheet itself says what it is, alpha one half = flat: there the mask is the shipped one with those texels moved from
+# paint to trim, nothing grown. `--black` writes these and needs no HD sheets.
+BLACK = 'pony_fastback_69',
 STEPS = 9, 40      # HD texels the paint may grow at an edge: a white, grey or black sheet; a strong colour (its border is clear)
 SIZE = (1024, 512)
 
@@ -144,9 +148,26 @@ def one(k, ref, hd, lamps, rgb_from, more=()):
     return small, on.mean(), (new & ~on).mean(), far.mean(), sat, c, a, out, p, power, left
 
 
+def black_panel(k, d):
+    liv = next(q[1] for q in (l.split() for l in open(os.path.join(P, 'Resources', 'CarPaintRef.txt'))) if len(q) == 6 and q[0] == k)
+    sheet = Image.open(os.path.join(P, 'Art', 'Car', 'Models', k, 'textures', liv + '.png')).convert('RGBA'); m = np.asarray(Image.open(os.path.join(d, k + '_matmask.png')).convert('RGBA')).copy()
+    assert sheet.size == m.shape[1::-1]
+    flat = (np.abs(np.asarray(sheet.split()[3]).astype(int) - 128) < 26) & (m[..., 3] > 0); lab, n = nd.label(flat)
+    flat = np.isin(lab, 1 + np.flatnonzero(nd.sum_labels(np.ones_like(lab), lab, np.arange(1, n + 1)) > 60)) if n else flat   # panels, not single texels
+    m[flat] = np.where(np.arange(4) == 2, 255, 0); m[..., 3][nd.binary_dilation(flat) & (np.asarray(sheet.convert('L')) < 60)] = 0
+    dst = os.path.join(d, k + '_paintmask.png'); Image.fromarray(m, 'RGBA').save(dst, optimize=True)
+    if not os.path.exists(dst + '.meta'):
+        meta = open(os.path.join(d, 'coupe_88_paintmask.png.meta'), encoding='utf-8').read(); g = uuid.uuid5(uuid.NAMESPACE_URL, 'psx-racing/paintmask/' + k).hex
+        open(dst + '.meta', 'w', encoding='utf-8', newline='\n').write(re.sub(r'guid: \w+', 'guid: ' + g, meta, count=1))
+    print(f'{k}: {n} flat patches in the paint, {100 * flat.mean():.1f} % of the sheet moved to trim')
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--hd', required=True); ap.add_argument('--lamps', required=True); ap.add_argument('--exact'); ap.add_argument('--only'); ap.add_argument('--sheet')
+    ap = argparse.ArgumentParser(); ap.add_argument('--black', action='store_true'); ap.add_argument('--hd', required='--black' not in sys.argv); ap.add_argument('--lamps', required='--black' not in sys.argv); ap.add_argument('--exact'); ap.add_argument('--only'); ap.add_argument('--sheet')
     a = ap.parse_args(); d = os.path.join(P, 'Resources', 'CarMatMask')
+    if a.black:
+        for k in BLACK: black_panel(k, d)
+        return
     refs = {}
     for l in open(os.path.join(P, 'Resources', 'CarPaintRef.txt')):
         q = l.split()

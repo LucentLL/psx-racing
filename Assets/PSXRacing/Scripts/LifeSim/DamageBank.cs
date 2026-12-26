@@ -123,7 +123,7 @@ namespace PSXRacing.LifeSim
             {
                 waiting[p] = json;
                 failed.Remove(p);
-                if (!running) { running = true; System.Threading.Tasks.Task.Run(Writer); }
+                if (!running) { running = true; Step("no thread for it yet"); System.Threading.Tasks.Task.Run(Writer); }
             }
             if (beside) return true;
             if (!Settle("a write that is waited for")) return false;
@@ -135,6 +135,12 @@ namespace PSXRacing.LifeSim
         static readonly Dictionary<string, string> waiting = new Dictionary<string, string>();      // file -> its newest text
         static readonly HashSet<string> failed = new HashSet<string>();
         static bool running, quits;
+        /// <summary>Where the writer stands and since when, for the log line of a wait that ran out (12-25: on a PC at 100 % four
+        /// waits of 3 s did, and the log could not say whether it was the disk or the processor).</summary>
+        static volatile string step = "";
+        static long stepAt;
+        static void Step(string s) { System.Threading.Interlocked.Exchange(ref stepAt, System.Diagnostics.Stopwatch.GetTimestamp()); step = s; }
+        static string Stands() => step + " since " + (System.Diagnostics.Stopwatch.GetTimestamp() - System.Threading.Interlocked.Read(ref stepAt)) * 1000L / System.Diagnostics.Stopwatch.Frequency + " ms";
         /// <summary>Nobody waits for the disk longer than this (ms).</summary>
         public const int LimitMs = 3000;
         /// <summary>For the self-tests: called on the writer's thread with the finished .tmp, before it becomes the file.</summary>
@@ -168,12 +174,15 @@ namespace PSXRacing.LifeSim
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(p));
                 var bytes = new System.Text.UTF8Encoding(false).GetBytes(json);
+                Step("writing to the disk");
                 using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
                     fs.Write(bytes, 0, bytes.Length);
                     fs.Flush(true);
                 }
+                Step("a test's slow disk");
                 BeforeReplace?.Invoke(tmp);
+                Step("putting it in the old one's place");
                 for (int again = 0; ; again++)
                     try
                     {
@@ -209,7 +218,7 @@ namespace PSXRacing.LifeSim
                     if (left <= 0 || !System.Threading.Monitor.Wait(gate, left))
                     {
                         if (!running) break;
-                        Debug.LogWarning($"[DamageBank] the damage file is still being written after {limit} ms ({why ?? "its reader"}): not waited for any longer");
+                        Debug.LogWarning($"[DamageBank] the damage file is still being written after {limit} ms ({why ?? "its reader"}): not waited for any longer; {Stands()}");
                         return false;
                     }
                 }

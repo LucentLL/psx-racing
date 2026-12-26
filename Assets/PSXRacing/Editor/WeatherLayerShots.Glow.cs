@@ -10,7 +10,7 @@ namespace PSXRacing.EditorTools
     /// (clouds-1224) More keys for a line of PSX_WLCLOUD_TUNE:
     ///   head=DEG   the sky that way from north (0 N, 90 E ...), as a race that starts here finds it (no wind yet), pitched up
     ///   day=N      the clouds of that calendar day       edge=0/1   CLOUDS: REAL EDGES      round=0/1   GLOW: NO SQUARE EDGES (wide=0..1)
-    ///   aim=1 the moon, 2 the nearest street lamp near the picture's right edge, 3 a car's headlights coming (the player's own car)
+    ///   aim=1 the moon, 2 the nearest street lamp near the picture's right edge, 3 a car's headlights coming (the player's own car), 4 the sun
     ///   date=N     the calendar day (the moon's)
     ///   tall=LINES the picture's height (his 3D view has 998, a full 4K window 2054)       glowcost=LINES the two blurs' own ms
     /// </summary>
@@ -54,6 +54,7 @@ namespace PSXRacing.EditorTools
             foreach (var c in car.GetComponentsInChildren<Renderer>(true)) c.forceRenderingOff = aim != 3;
             if (aim == 0) { float a = head * Mathf.Deg2Rad; to = new Vector3(Mathf.Sin(a), 0.36f, Mathf.Cos(a)); what = $"to {head:0} degrees"; }
             else if (aim == 1) { to = Shader.GetGlobalVector("_PSXMoonDir"); u = 0.37f; v = 0.21f; what = $"the moon {to}"; if (to.y < 0.02f) Say("     THE MOON IS NOT UP"); }
+            else if (aim == 4) { to = Shader.GetGlobalVector("_PSXSunTrue"); u = 0.4f; v = 0.36f; what = $"the sun {to}"; }
             else if (aim == 2)
             {
                 if (!NearLamp(ref eye, out Vector3 lamp)) { Say("     NO STREET LAMP near the road"); yield break; }
@@ -105,10 +106,8 @@ namespace PSXRacing.EditorTools
                 for (int h = 0; h < 2; h++)
                 {
                     int look = (n & 1) == 0 ? h : 1 - h; Halation.Round = look == 1;
-                    int f = Halation.Factor(lines), aw = (w + f - 1) / f, ah = (lines + f - 1) / f, bw = (aw + 1) / 2, bh = (ah + 1) / 2;
-                    float s = 0.055f * Mathf.Sqrt(12f / 13f) * lines / Mathf.Sqrt(2f), taps = Mathf.Sqrt(Mathf.Max(s * s - f * f, 0.25f * f * f)) / (2f * f), gain = 0f; int reach = 6;
-                    if (Halation.Round) Halation.RoundBlur(ref taps, out reach, out gain);
-                    var fmt = Halation.Round ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
+                    var d = Halation.DirtOf(w, lines); int f = d.f, aw = d.aw, ah = d.ah, bw = d.bw, bh = d.bh, reach = d.reach; float taps = d.taps;
+                    var fmt = d.half ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
                     RenderTexture e = RenderTexture.GetTemporary(aw, ah, 0, fmt, RenderTextureReadWrite.Linear), a = RenderTexture.GetTemporary(bw, bh, 0, fmt, RenderTextureReadWrite.Linear), b = RenderTexture.GetTemporary(bw, bh, 0, fmt, RenderTextureReadWrite.Linear), glow = null;
                     var cmd = new CommandBuffer();
                     void Pass(RenderTexture from, RenderTexture to, int pass, Vector4 sv, Vector4 bv)
@@ -120,7 +119,7 @@ namespace PSXRacing.EditorTools
                     {
                         Pass(src, e, 2, new Vector4(1f / w, 1f / lines, w, lines), new Vector4(0, 0, 0, f));
                         Pass(e, a, 3, Vector4.zero, new Vector4(1f / bw, 0, taps, reach));
-                        Pass(a, b, 3, new Vector4(Halation.Round ? Halation.RoundToe : 0f, gain, 0, 0), new Vector4(0, 1f / bh, taps, reach));
+                        Pass(a, b, 3, d.toe, new Vector4(0, 1f / bh, taps, reach));
                     }
                     Graphics.ExecuteCommandBuffer(cmd); Drain(b); var sw = System.Diagnostics.Stopwatch.StartNew(); Graphics.ExecuteCommandBuffer(cmd); Drain(b); ms[look][n] = (float)sw.Elapsed.TotalMilliseconds / M;
                     cmd.Clear(); Halation.Ensure(ref glow, w, lines); for (int k = 0; k < M; k++) Halation.Record(cmd, src, w, lines, glow);

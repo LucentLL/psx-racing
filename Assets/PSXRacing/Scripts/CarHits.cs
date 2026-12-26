@@ -306,7 +306,13 @@ namespace PSXRacing
 
         StringBuilder N(float v, string f = "0") => sb.Append(v.ToString(f, System.Globalization.CultureInfo.InvariantCulture));
 
-        void Who() => sb.Append(rival ? "rival " : "player ").Append(car.name.Replace(" Player", "").Replace(" AI", ""));
+        /// <summary>The object's name is the one the scene was built with; the body it wears says which car it really is.</summary>
+        void Who()
+        {
+            sb.Append(rival ? "rival " : "player ").Append(car.name.Replace(" Player", "").Replace(" AI", ""));
+            var b = car.GetComponent<CarBody>();
+            if (b != null && b.Def != null) sb.Append(" (body ").Append(b.Def.key).Append(')');
+        }
 
         /// <summary>'Trunks' of 'Forest_12'; a car by its own name.</summary>
         void What(Collider c, Rigidbody body)

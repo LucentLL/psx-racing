@@ -338,6 +338,55 @@ function trimHead(w, m) {
 const connFile = join(CACHE, 'layers', 'connectors.json');
 const rawConn = process.env.PSX_CITY_CONNECTORS !== '0' && existsSync(connFile)
   ? loadJson(connFile).elements.filter(e => e.type === 'way' && e.tags && e.geometry) : [];
+// REOPENED PIECES (2026-12-25, tools/city/reopened_ways.json): the fetch asks for
+// open streets, so a piece the public map marks closed for the moment is not in
+// the snapshot at all. North Poplar Street x West 6th Street, 0.4 km from the
+// Square, was four street ends round a lawn. Each entry names the snapshot's own
+// nodes; their places are read from the raw data here. Appended LAST (below), so
+// every other node and edge keeps its number. PSX_CITY_REOPEN=0 leaves them out.
+// A piece ends only where the graph has a node already: one in the middle of a
+// street would cut that street and break every list that names streets by number.
+// bend: the way that goes on at the far end; the piece leaves in the direction
+// of its neighbour and arrives in the direction of that way, not in a straight
+// line with a corner at each end.
+// via: the points in between, [x, z] in city metres, read from the middle line of
+// that carriageway in the State photo (a missing half of a divided street).
+const reopenFile = join(HERE, 'reopened_ways.json');
+const rawOpen = [];
+if (process.env.PSX_CITY_REOPEN !== '0' && existsSync(reopenFile)) {
+  const list = loadJson(reopenFile).ways, want = new Set(list.flatMap(w => w.nodes)), at = new Map(), byId = new Map();
+  for (const n of rawNodes) if (want.has(n.id)) at.set(n.id, { lat: n.lat, lon: n.lon });
+  for (const w of [...rawWays, ...rawMinor, ...rawConn]) {
+    if (!byId.has(w.id)) byId.set(w.id, w);
+    if (w.nodes) w.nodes.forEach((id, k) => { if (want.has(id) && w.geometry[k]) at.set(id, w.geometry[k]); });
+  }
+  for (const w of list) {
+    const like = byId.get(w.like), miss = w.nodes.filter(id => !at.has(id));
+    if (!like || miss.length) throw new Error(`reopened_ways.json: ${w.id} (${w.why}): the snapshot has no ${like ? 'node ' + miss.join(', ') : 'way ' + w.like}`);
+    if (byId.has(w.id)) throw new Error(`reopened_ways.json: the snapshot has a way ${w.id} of its own`);
+    const o = { type: 'way', id: w.id, tags: w.add ? { ...like.tags, ...w.add } : like.tags, nodes: [...w.nodes], geometry: w.nodes.map(id => at.get(id)) };
+    if (w.bend) {
+      const on = byId.get(w.bend), a = w.nodes[0], b = w.nodes[w.nodes.length - 1];
+      if (!on || w.nodes.length !== 2) throw new Error(`reopened_ways.json: ${w.id} (${w.why}): bend wants two nodes and a way that goes on`);
+      const c = Math.cos(at.get(a).lat * Math.PI / 180), away = (way, id) => {   // unit direction from the node into its own way
+        const k = way.nodes.indexOf(id), P = way.geometry[k], Q = way.geometry[k === 0 ? 1 : k - 1];
+        if (k !== 0 && k !== way.nodes.length - 1) throw new Error(`reopened_ways.json: ${w.id}: node ${id} is no end of way ${way.id}`);
+        const x = (Q.lon - P.lon) * c, y = Q.lat - P.lat, l = Math.hypot(x, y); return [x / l, y / l];
+      };
+      const A = at.get(a), B = at.get(b), u = away(like, a), v = away(on, b), h = Math.hypot((B.lon - A.lon) * c, B.lat - A.lat) / 3;
+      const N = Math.max(2, Math.round(h * 3 * 111132 / 6)), P = [[A.lon * c, A.lat], [A.lon * c - u[0] * h, A.lat - u[1] * h], [B.lon * c - v[0] * h, B.lat - v[1] * h], [B.lon * c, B.lat]];
+      for (let k = 1; k < N; k++) {
+        const t = k / N, m = 1 - t, f = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t], q = i => f.reduce((r, g, j) => r + g * P[j][i], 0);
+        o.nodes.splice(k, 0, `${w.id}:b${k}`); o.geometry.splice(k, 0, { lon: q(0) / c, lat: q(1) });
+      }
+    }
+    if (w.via) {
+      if (w.bend || w.nodes.length !== 2) throw new Error(`reopened_ways.json: ${w.id} (${w.why}): via wants two nodes and no bend`);
+      o.nodes.splice(1, 0, ...w.via.map((_, k) => `${w.id}:v${k + 1}`)); o.geometry.splice(1, 0, ...w.via.map(([x, z]) => ({ lon: toLon(x), lat: toLat(z) })));
+    }
+    rawOpen.push(o);
+  }
+}
 const bldFile = join(CACHE, 'buildings_core.json');
 const rawBld = existsSync(bldFile) ? loadJson(bldFile).elements : [];
 // Coverage (2026-10-06, fetch/fetch_coverage.mjs): the non-residential
@@ -477,6 +526,11 @@ for (const w of rawAccess) keepWay(w, false);   // named by id: kept without a n
   for (const w of rawConn) if (w.tags.access !== 'private' && w.tags.access !== 'no') keepWay(w, false);
   for (let i = before; i < ways.length; i++) ways[i].connector = true;
   if (rawConn.length) console.log(`connectors: ${ways.length - before} of ${rawConn.length} fetched ways kept (the rest already in, or private / not a road)`);
+  // the reopened pieces attach the way the connectors do: the network's lines are not re-fitted round them
+  const open = ways.length;
+  for (const w of rawOpen) keepWay(w, false);
+  for (let i = open; i < ways.length; i++) ways[i].connector = ways[i].reopened = true;
+  if (rawOpen.length) console.log(`reopened: ${ways.length - open} of ${rawOpen.length} street pieces put back (reopened_ways.json)`);
 }
 console.log(KEEP_TOLL ? `kept ${ways.length} ways (${tollKept} of them toll: the express lanes and the Monroe Expressway, kept - owner Q3)`
                       : `kept ${ways.length} ways (dropped ${tollDropped} toll ways: held back, see KEEP_TOLL)`);
@@ -680,6 +734,12 @@ function nearestOnEdge(e, x, z) {
     }
   }
   console.log(`dead ends ${deadEnds}, welded ${welded} onto host edges (${splitsByEdge.size} hosts split)`);
+  // the welds appended the second halves of the streets they cut: the reopened
+  // pieces go behind those too, so that every other street keeps its number
+  if (rawOpen.length) {
+    const order = [...edges.filter(e => !e.way.reopened), ...edges.filter(e => e.way.reopened)];
+    order.forEach((e, i) => { edges[i] = e; e.id = i; });
+  }
   hashSegs();
 }
 
@@ -2310,6 +2370,7 @@ function inputFiles() {
   add('tools/city/cache/bridges_mm.json', OUTLINES_FILE, 'overpass');
   add('tools/city/cache/layers/culverts.json', CULVERTS_FILE, 'overpass');
   if (rawConn.length) add('tools/city/cache/layers/connectors.json', connFile, 'overpass');   // the frontier's connectors
+  if (rawOpen.length) files.push({ label: 'tools/city/reopened_ways.json#ways', content: Buffer.from(JSON.stringify(loadJson(reopenFile).ways.map(w => [w.id, w.nodes, w.like, w.add || null, ...(w.bend ? [w.bend] : []), ...(w.via ? [w.via] : [])])), 'utf8'), kind: 'registry' });
   // by its pairs only (the note is prose; a checkout's line endings are not data)
   files.push({ label: 'tools/city/deckpairs_overrides.json#pairs', content: Buffer.from(JSON.stringify(BRST.overrides), 'utf8'), kind: 'registry' });
   // SOURCES.md by its Credits only: the rest of the registry is prose that

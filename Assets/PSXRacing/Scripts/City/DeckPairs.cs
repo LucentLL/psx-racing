@@ -422,7 +422,7 @@ namespace PSXRacing.City
                 pr.sideA = P.sideSumA != 0 ? (P.sideSumA > 0 ? 1 : -1) : SideAcross(B, A);
                 pr.sideB = P.sideSumB != 0 ? (P.sideSumB > 0 ? 1 : -1) : SideAcross(A, B);
                 Decide(map, pr, A, B);
-                pr.median = MedianOf(pr, A, B);
+                pr.median = MedianOf(pr, A, B); if (pr.kind == Kind.Dual && (!pr.union || (pr.median == Median.Barrier && pr.cls < 4) || CityMeshes.DeckOneByPhoto(A, B))) CityMeshes.DjTwoDecks(A, B, pr.gap, pr.union ? "one deck, " + pr.median : pr.why);
                 pairs.Add(pr);
             }
             pairs.Sort((p, q) => p.a != q.a ? p.a.CompareTo(q.a) : p.b.CompareTo(q.b));
@@ -440,6 +440,7 @@ namespace PSXRacing.City
         {
             pr.union = false; pr.G = 0f;
             if (pr.gap <= SqueezeM) { pr.why = "squeeze/clip (<= 0.3 m: one rail or one surface already)"; return; }
+            if (pr.kind == Kind.Dual && CityMeshes.DeckOneByPhoto(A, B)) { pr.union = true; pr.G = GOutline; pr.why = "one deck by the photo"; return; }   // (MEDIANS-144, PSX_CITY_DECKJOINT)
             if (A.layer != B.layer) { pr.why = "another OSM layer"; return; }
             if (map.deckOverrides != null && map.deckOverrides.TryGetValue(WayKey(A.wayId, B.wayId), out bool force))
             {
@@ -478,6 +479,8 @@ namespace PSXRacing.City
         static Median MedianOf(Pair pr, CityMap.Edge A, CityMap.Edge B)
         {
             if (!pr.union) return Median.None;
+            if (pr.kind == Kind.Dual && CityMeshes.DeckKerbByPhoto(A)) return Median.Raised;   // (MEDIANS-144)
+            if (pr.kind == Kind.Dual) { var one = CityMeshes.DeckOneMedian(A, B); if (one != Median.None) return one; }
             if (pr.gap < 1.2f) return Median.Flush;
             bool fwy = pr.cls >= 4 || pr.kind == Kind.RampMainline || pr.kind == Kind.RampRamp;
             if (fwy || Mathf.Max(A.speedKmh, B.speedKmh) > 80) return Median.Barrier;

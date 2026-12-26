@@ -552,9 +552,10 @@ Shader "PSX/Lit"
             // every build but the Windows player's.
             #pragma multi_compile_local_fragment __ PSX_HD
             // THE UPTOWN LOOK (UptownWear.cs): set at runtime on Uptown's own copy of the facade material and on nothing else, so no other
-            // wall carries its code or its arrays (12-25: with the look off in the one shader it still cost near 3 ms at 4K).
+            // wall carries its code or its arrays (12-25: with the look off in the one shader it still cost near 3 ms at 4K). Vertex half too, for the
+            // ribs. WITHOUT THE KEYWORD NOTHING OF THE LOOK MAY STAND IN THE CODE (tools/uptown-plain-check.py compares the text).
             // HDVariantStripper keeps it off everything but PSX_FACADE and out of every build but the Windows player's.
-            #pragma multi_compile_local_fragment __ PSX_UPTOWN_LOOK
+            #pragma multi_compile_local __ PSX_UPTOWN_LOOK
             // GPU instancing, for MeshForest's Graphics.RenderMeshInstanced (the
             // mountain forest's ~250k plants a stage): UnityCG's instancing
             // macros make unity_ObjectToWorld the instance's own matrix after
@@ -595,14 +596,11 @@ Shader "PSX/Lit"
             // re-laid at 8 floors x 8 bays; 7 the structure's parts (drawn as
             // a surface by the cornices and roof gear: 8 m a repeat up it).
             #define FACADE_COLS 16.0
-            #if defined(PSX_FACADE) && (defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+            #if defined(PSX_UPTOWN_LOOK) && defined(PSX_FACADE) && (defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
                 // THE UPTOWN WALLS (uptown-1224, look and art by Codex): City/UptownFacades.cs, UptownDistrict.cginc. A PC's facades
                 // only; _UptownOn 0 off, 1 the Enhanced slices, 2 the HD ones. In HD no sampler of its own.
-                #define UPTOWN_RIBS   // (the vertex half: a baked rib stands or lies flat. The keyword is the fragment's alone)
-                float _UptownOn;
-            #endif
-            #if defined(PSX_UPTOWN_LOOK) && defined(UPTOWN_RIBS)
                 #define UPTOWN_WALL
+                float _UptownOn;
                 Texture2DArray _UptownColour;
                 #ifdef PSX_HD
                     Texture2DArray _UptownNormal, _UptownSurface;
@@ -1012,6 +1010,23 @@ Shader "PSX/Lit"
                 return tex2Dgrad(_RockTex, uv, dx, dy).rgb;
             }
             sampler2D _NightMask;
+            // (nightmask 12-25) THE LIT WINDOWS' MASK BETWEEN TWO OF ITS LEVELS. The mask is read point to point, so half way between two levels it
+            // changed at once: over a brick or stone tower ran a line, windows on one side, their gaps lit too on the other (tower 8 at 952 m in 4K,
+            // 440 m at 998 lines). The two levels are mixed over the middle half of the way; near a level it is the one read it was. PC picture only.
+            #if defined(PSX_FACADE) && defined(PSX_HD)
+            #define NIGHT_MASK_TEXELS float2(2048.0, 256.0)   // city_facade_atlas_night.png
+            float _PSXMaskHard;   // (for the pictures. 0: mixed; 1: the levels jump, as before)
+            float4 PSXNightMaskSoft(float2 u, float2 gx, float2 gy)
+            {
+                float2 tx = gx * NIGHT_MASK_TEXELS, ty = gy * NIGHT_MASK_TEXELS;
+                float l = max(0.5 * log2(max(max(dot(tx, tx), dot(ty, ty)), 1e-8)), 0.0);
+                float lo = floor(l), f = l - lo;
+                float k = _PSXMaskHard > 0.5 ? step(0.5, f) : smoothstep(0.25, 0.75, f);
+                float4 m = tex2Dlod(_NightMask, float4(u, 0.0, k < 1.0 ? lo : lo + 1.0));
+                [branch] if (k > 0.0 && k < 1.0) m = lerp(m, tex2Dlod(_NightMask, float4(u, 0.0, lo + 1.0)), k);
+                return m;
+            }
+            #endif
             // ==== NIGHT-LOOK PASS 5 (2026-10-28): globals only (PSXGlobals.Apply), never Properties ====
             sampler2D _PSXRoomTex;      // Resources/CityRooms.png: the rooms' surfaces as luminance (FacRoom)
             float _PSXRoomTexPx;        // its width (PSXGlobals.BindRooms): 256 Classic, 512 the Enhanced twin
@@ -2562,7 +2577,7 @@ Shader "PSX/Lit"
                 if (v.fac.z < -8000.0)
                 {
                     float barK = 0.0;
-                  #ifdef UPTOWN_RIBS
+                  #ifdef UPTOWN_WALL
                     float barD = max(length(_WorldSpaceCameraPos - mul(unity_ObjectToWorld, v.vertex).xyz), 1e-3);
                     barK = step(0.5, _UptownOn) * saturate((abs(v.fac.x) * abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y / barD - 0.5) * 1.2);
                     // (the far copies have none: gone before the tile hands its walls over to them at _PSXFogNear, 951 m on the PC. By its
@@ -3329,7 +3344,11 @@ Shader "PSX/Lit"
                 float aoCorner = 1.0 - FST_AO_CORNER * max(step(1.5, fstCA) * exp(-max(aM, 0.0) / FST_AO_CORNER_M),
                                                            step(1.5, fstCB) * exp(-max(eM, 0.0) / FST_AO_CORNER_M));
                 float facAO = lerp(1.0, aoFoot * aoCorner, fstOn);
+              #ifdef PSX_HD
+                #define PSX_NIGHT_MASK(u) PSXNightMaskSoft(u, fdx, fdy)
+              #else
                 #define PSX_NIGHT_MASK(u) tex2Dgrad(_NightMask, u, fdx, fdy)
+              #endif
             #else
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
                 // (bldgmtn 12-23) a mountain town's paint: eight colours of one clapboard in one draw, the colour in the corner (from 2 up;
@@ -4169,12 +4188,17 @@ Shader "PSX/Lit"
                     if (_PSXHDFrame > 0.5 && dot(dWx, p1) < 0.0) hdInv = -hdInv;
                     hdT *= hdInv; hdB *= hdInv;
                 }
+              #ifdef UPTOWN_WALL
                 float4 hdN4 = float4(0.5, 0.5, 1.0, 1.0); float hdAOs = 1.0, hdRs = 1.0;
-                [branch] if (facArr < 0.5)   // (a wall out of the arrays reads its own three below: these were read and thrown away. facArr is 0 for good outside PSX_FACADE)
+                [branch] if (facArr < 0.5)   // (a wall out of the arrays reads its own three below: these were read and thrown away)
                 {
                     hdN4 = PSX_RB_GRAD(_HDNormal, hdUV, hdDx, hdDy);
                     hdAOs = PSX_RB_GRAD(_HDAO, hdUV, hdDx, hdDy).r; hdRs = PSX_RB_GRAD(_HDRough, hdUV, hdDx, hdDy).r;
                 }
+              #else
+                float4 hdN4 = PSX_RB_GRAD(_HDNormal, hdUV, hdDx, hdDy);
+                float hdAOs = PSX_RB_GRAD(_HDAO, hdUV, hdDx, hdDy).r, hdRs = PSX_RB_GRAD(_HDRough, hdUV, hdDx, hdDy).r;
+              #endif
               #if defined(PSX_FACADE) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
                 [branch] if (facArr > 0.5)
                 {

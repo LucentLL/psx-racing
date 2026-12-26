@@ -20,9 +20,9 @@ namespace PSXRacing
     /// </summary>
     public static class PaintMix
     {
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_PAINTMIX") == "1";
-        /// <summary>The row's default: off until the owner has judged it.</summary>
-        public static bool Default => false;
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_PAINTMIX") != "0";
+        /// <summary>The row's default: ON from PC144 (12-25).</summary>
+        public static bool Default => true;
         public static bool On { get => on; set => on = value; }
 
         const int Flag = 0x01000000;
@@ -64,10 +64,18 @@ namespace PSXRacing
         {
             Color.RGBToHSV(ColorOf(skin), out float h, out float s, out float v);
             h *= 360f;
-            if (s < 0.13f || v < 0.13f) return v < 0.18f ? "BLACK" : v < 0.40f ? "DARK GRAY" : v < 0.60f ? "GRAY" : v < 0.80f ? "SILVER" : "WHITE";
+            if (s < 0.13f || v < 0.145f) return v < 0.18f ? "BLACK" : v < 0.40f ? "DARK GRAY" : v < 0.60f ? "GRAY" : v < 0.80f ? "SILVER" : "WHITE";
             string n = h < 14f || h >= 345f ? "RED" : h < 42f ? (v < 0.62f ? "BROWN" : "ORANGE") : h < 66f ? "YELLOW" : h < 88f ? "LIME" : h < 160f ? "GREEN"
                      : h < 188f ? "TEAL" : h < 258f ? "BLUE" : h < 292f ? "PURPLE" : "PINK";
             return v < 0.55f && n != "BROWN" ? "DARK " + n : s < 0.45f && v > 0.6f ? "LIGHT " + n : n;
+        }
+
+        /// <summary>A ready-made paint whose sheet has no colour in its name ("gtr_99_512x256"), by its measured colour; null: not measured.</summary>
+        public static string BakedName(CarModelDef def, int skin)
+        {
+            if (!RefFor(def, out _, out _) || def.skinNames == null || skin < 0 || skin >= def.skinNames.Length) return null;
+            foreach (var r in refs[def.key]) if (r.livery == def.skinNames[skin]) return NameOf(Code(new Color(r.rgb.x, r.rgb.y, r.rgb.z).gamma));
+            return null;
         }
 
         // ---- the sheet a mix starts from ----

@@ -37,6 +37,14 @@ namespace PSXRacing
         /// slide over the centre line.</summary>
         const float ErrSideZ = 11f, ErrBehindZ = 25f, ErrSideX = 5f, ErrOncomingM = 260f;
 
+        /// <summary>The error's own dice, by the bend and the driver (12-25: Unity's one stream is drawn on by the smoke and the sounds
+        /// too). It is asked every tick until the error fits: a new number each time, as before.</summary>
+        System.Random errDice;
+        float ErrDie(float lo, float hi)
+        {
+            errDice ??= new System.Random(unchecked((int)(mistakeAt * 1e6f) * 31 + Mathf.RoundToInt(skill * 1000f)));
+            return lo + (hi - lo) * (float)errDice.NextDouble();
+        }
         /// <summary>One tick of the error: true while it is being made (the pedals and the wheel are its own then).</summary>
         bool DriverError(float dt, float speed, float freeSpeed, float bendSpeed, float bendAtM, float trafficBrake, float throttleLift,
                          ref float steer, ref float throttle, ref float brake)
@@ -54,14 +62,14 @@ namespace PSXRacing
                 if (path.Routed && path.junction[bend]) return false;
                 // only from just before its braking point: a car already slowing for the bend has missed nothing, and one far
                 // from it would take the lesser bends on the way flat out too
-                float arrive = bendSpeed * Random.Range(ErrArriveMin, ErrArriveMax);
+                float arrive = bendSpeed * ErrDie(ErrArriveMin, ErrArriveMax);
                 float room = bendAtM - ErrNeed(speed, arrive);
                 if (arrive > speed - 2f || room < 0.3f * speed || room > 1.6f * speed) return false;
                 if (!ErrorIsFair(rm, bend)) return false;
                 errPhase = ErrPhase.Late; errPhaseT0 = errT0 = Time.time;
                 errBend = bend; errGood = bendSpeed; errFrom = speed;
                 errArrive = arrive;
-                errOwe = Random.Range(ErrOweMin, ErrOweMax); errLost = 0f; errWide = 0f;
+                errOwe = ErrDie(ErrOweMin, ErrOweMax); errLost = 0f; errWide = 0f;
                 errDamage0 = responder.DamageScore; errHits0 = responder.HardHits;
                 mistakeAt = -1f; Errors++;
             }

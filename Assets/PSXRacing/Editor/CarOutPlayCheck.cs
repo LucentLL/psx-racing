@@ -15,9 +15,10 @@ namespace PSXRacing.EditorTools
     /// 12-25, after the owner's first race of PC143 (run through CrashPlayCheck.Run):
     ///   PSX_CAR_OUT_CHECK=1    THE CAR IS OUT (CarOut): a wrecked car is not set back by the key nor by the timer; the notice
     ///                          and the pause menu say so and lead to the tow; the log's [Hit] line; what a step of the book costs.
-    ///   PSX_CAR_OUT_CHECK=stop THE RACE ENDS ONLY AFTER A REAL STOP (DamageRules.RealStopOn): square into a wall, a tree, a
+    ///   PSX_CAR_OUT_CHECK=stop ONLY SPEED REALLY LOST ENDS A RACE (DamageRules.RealStopOn): square into a wall, a tree, a
     ///                          loose car, another car head-on; at an angle along a smooth rail, a rail with posts and rock.
     ///                          One line per hit: ends the race before | after. (coordinator, 12-25 15:4x)
+    ///   PSX_CAR_OUT_CHECK=fly  Is he thrown up by a car that stands still? (Fly)
     /// With a graphics device it also takes pictures of the screen as he sees it (Screenshots/carout).
     /// </summary>
     public class CarOutPlayCheckRunner : MonoBehaviour
@@ -34,6 +35,8 @@ namespace PSXRacing.EditorTools
         static void Note(string what) => CrashPlayCheck.Note(what);
         /// <summary>The FAILs that hang on a die (the subframe, the knuckle) stay out: only the line itself is judged.</summary>
         static float[] High() { var d = new float[DamageModel.Dice]; for (int i = 0; i < d.Length; i++) d[i] = 0.95f; return d; }
+
+        void Update() => CrashPlayCheck.Unseen();
 
         void FixedUpdate()
         {
@@ -82,7 +85,8 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < n; i++) yield return new WaitForFixedUpdate();
         }
 
-        Vector3 NextStart() { var at = new Vector3(-600f, surfaceY + 0.6f, zNext); zNext += 400f; return at; }
+        float spaceZ = 400f;
+        Vector3 NextStart() { if (zNext > 13500f) zNext = -14000f; var at = new Vector3(-600f, surfaceY + 0.6f, zNext); zNext += spaceZ; return at; }      // (the strip is 30 km long)
 
         GameObject Prop(string name, Vector3 at, Quaternion rot) { var go = new GameObject(name); go.transform.SetPositionAndRotation(at, rot); props.Add(go); return go; }
 
@@ -122,7 +126,8 @@ namespace PSXRacing.EditorTools
             float w = 0f; while (rm.State != RaceManager.RaceState.Racing && w < 15f) { w += Time.deltaTime; yield return null; }
             Note("car " + spec.name + ", " + rb.mass.ToString("0") + " kg, " + (half.x * 2f).ToString("0.00") + " x " + (half.z * 2f).ToString("0.00") + " m; race " + rm.State + "; step " + Time.fixedDeltaTime.ToString("0.0000") + " s");
             Check(resp.Hits != null, "the car keeps its book of hits");
-            if (System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK") == "stop") { yield return StopTable(); yield break; }
+            if (System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK") == "stop") { yield return Sit(); yield return StopTable(); yield break; }
+            if (System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK") == "fly") { yield return Sit(); yield return Fly(); yield break; }
             yield return Out();
         }
 
@@ -147,6 +152,8 @@ namespace PSXRacing.EditorTools
             var rm = RaceManager.Instance;
             var pm = Object.FindAnyObjectByType<PauseMenu>();
             Check(pm != null, "the race has its pause menu");
+            Rows(pm, out var built, out _, true);
+            Check(built.Any(r => r.text.Contains("RESET CAR")), "a sound car's menu has the RESET CAR row", string.Join(" | ", built.Select(r => r.text)));
             DamageRules.RealStopOn = true;
             foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = true;
             Fresh();
@@ -241,11 +248,11 @@ namespace PSXRacing.EditorTools
             Check(ns < 5000 && late < 1000 && notice < 5000, "no cost in normal driving (under 5 microseconds)");
         }
 
-        static void Rows(PauseMenu pm, out List<Text> on, out string title)
+        static void Rows(PauseMenu pm, out List<Text> on, out string title, bool hidden = false)
         {
             on = new List<Text>(); title = null;
-            foreach (var t in pm.GetComponentsInChildren<Text>(false)) if (t.name == "Title") title = t.text;
-            foreach (var b in pm.GetComponentsInChildren<Button>(false)) if (b.transform.parent.name == "Panel") { var t = b.GetComponentInChildren<Text>(); if (t != null) on.Add(t); }
+            foreach (var t in pm.GetComponentsInChildren<Text>(hidden)) if (t.name == "Title") title = t.text;
+            foreach (var b in pm.GetComponentsInChildren<Button>(hidden)) if (b.transform.parent.name == "Panel") { var t = b.GetComponentInChildren<Text>(hidden); if (t != null) on.Add(t); }
         }
 
         /// <summary>DOWN from every row reaches every row and nothing else (a pad's way round).</summary>
@@ -288,9 +295,34 @@ namespace PSXRacing.EditorTools
         }
 
         // ================= the real stop =================
-        struct Row { public string what, before, after; public float mph, deg, lost, dv, closing, v1, sub0, sub1, knu0, knu1; }
+        struct Row { public string what, before, after; public float mph, deg, lost, dv, closing, v1, sub0, sub1, knu0, knu1, air; }
 
-        IEnumerator One(string what, float mph, float deg, System.Action<Vector3> build, List<Row> table, bool rowOn = false)
+        // 12-25, 22:20: every run before this one put the car down 0.6 m over the road and it met the thing still falling: at 115 mph half
+        // a metre up, over a parked car's bonnet and near the top of a rail. It is stood on its springs once, and starts from there.
+        float ride;
+        IEnumerator Sit()
+        {
+            Fresh();
+            car.TeleportTo(NextStart(), Quaternion.identity);
+            brake = 1f; yield return Fixed(3f); brake = 0f;
+            ride = car.transform.position.y;
+            Check(car.wheelContacts.All(w => w.grounded) && Mathf.Abs(rb.linearVelocity.y) < 0.05f, "the car stands on its springs before the first hit", "origin " + (ride - surfaceY).ToString("0.00") + " m over the road");
+        }
+
+        /// <summary>On its springs and rolling, a quarter of a second short of `at`.</summary>
+        IEnumerator Roll(Vector3 at, float deg, float v)
+        {
+            var rot = Quaternion.Euler(0f, deg, 0f);
+            var from = at - rot * Vector3.forward * (v * RunUp); from.y = ride;
+            car.TeleportTo(from, rot);
+            yield return Fixed(0.1f);
+            from.y = car.transform.position.y;
+            car.TeleportTo(from, rot);
+            car.SetRolling(v);
+        }
+        const float RunUp = 0.25f;
+
+        IEnumerator One(string what, float mph, float deg, System.Action<Vector3> build, List<Row> table, bool rowOn = false, float shift = 0f)
         {
             float v = mph * Mph;
             var at = NextStart();
@@ -299,18 +331,21 @@ namespace PSXRacing.EditorTools
             Physics.SyncTransforms();
             DamageRules.RealStopOn = rowOn;
             var L = Fresh();
-            car.TeleportTo(at, Quaternion.Euler(0f, deg, 0f));
-            yield return Fixed(0.1f);
-            car.TeleportTo(at, Quaternion.Euler(0f, deg, 0f));
-            car.SetRolling(v);
-            float most0 = 0f; var r = new Row { what = what, mph = mph, deg = deg };
-            for (float t = 0f; t < 1.6f; t += Time.fixedDeltaTime) { yield return new WaitForFixedUpdate(); most0 = Mathf.Max(most0, resp.Hits.LostNow); }
+            var ahead = Quaternion.Euler(0f, deg, 0f) * Vector3.forward;
+            yield return Roll(at - ahead * (shift * v * Time.fixedDeltaTime), deg, v);
+            float most0 = 0f; bool met = false; var r = new Row { what = what, mph = mph, deg = deg };
+            for (float t = 0f; t < 1.6f + RunUp; t += Time.fixedDeltaTime)
+            {
+                if (!met) { r.air = car.transform.position.y - ride; rb.linearVelocity = ahead * v + Vector3.up * rb.linearVelocity.y; }      // (how high it hung when it met the thing; its full speed until then: rolling free 40 mph had become 38)
+                yield return new WaitForFixedUpdate(); most0 = Mathf.Max(most0, resp.Hits.LostNow); met |= most0 > 0.2f;
+            }
             r.lost = most0; r.v1 = rb.linearVelocity.magnitude;
             var hits = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit).ToList() : new List<Incident>();
             foreach (var i in hits) { r.dv = Mathf.Max(r.dv, i.dv); r.closing = Mathf.Max(r.closing, i.closing); }
             DamageRules.RealStopOn = false; r.before = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on"; Odds(hits, out r.sub0, out r.knu0);
             DamageRules.RealStopOn = true; r.after = hits.Any(i => DamageRules.FailOf(i) == DamageRules.FailHit) ? "ENDS" : "goes on"; Odds(hits, out r.sub1, out r.knu1);
             table.Add(r);
+            Debug.Log("[StopTable] " + Line(r));      // (at once: a run that is cut short still leaves its rows)
             for (int i = n0; i < props.Count; i++) if (props[i] != null) Destroy(props[i]);
             yield return null;
         }
@@ -326,6 +361,67 @@ namespace PSXRacing.EditorTools
                 if (f == DamageRules.FailSubframe) s *= 1f - DamageRules.SubframeP; else if (f == DamageRules.FailKnuckle) k *= 1f - DamageRules.KnuckleP;
             }
             sub = 100f * (1f - s); knu = 100f * (1f - k);
+        }
+
+        /// <summary>The coordinator, 12-25 22:06: a car thrown 40 ft up by going into another car - only the test's car, or the game's too, when that car
+        /// stands still? As the game builds them: traffic at a light (TrafficSystem / CityTraffic: the box 22 cm off the road, no weight, swept), the
+        /// same car once it is a wreck (box to the road, weight), a car parked for good (a solid without a body). Each at four speeds, straight, off to
+        /// one side and by the corner, at four places within one step. "by the old test" is the control: the box and the hanging start of 22:04.</summary>
+        IEnumerator Fly()
+        {
+            foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
+            var temp = car.GetComponent<EngineTemp>(); if (temp != null) temp.enabled = false;
+            spaceZ = 170f;
+            var bad = new List<string>(); var badAir = new List<string>();
+            string[] kinds = { "standing at a light", "a wreck", "parked for good" };
+            foreach (string kind in kinds)
+                foreach (float mph in new[] { 60f, 90f, 115f, 150f })
+                    foreach (float side in new[] { 0f, 0.6f, 1.3f }) yield return FlyRow(kind, mph, side, 0f, bad);
+            Check(bad.Count == 0, "no car that stands as the game's do throws him up (6 m/s, about 6 ft): 36 rows of four hits", string.Join("; ", bad));
+            // and when he comes through the air, over a curb or a crest (the control above did: 24 ft)
+            foreach (string kind in kinds)
+                foreach (float air in new[] { 0.2f, 0.4f, 0.6f, 0.8f })
+                    foreach (float mph in new[] { 40f, 60f, 115f }) yield return FlyRow(kind, mph, 0f, air, badAir);
+            Check(badAir.Count == 0, "nor when he comes through the air, 0.2 to 0.8 m up: 36 rows of four hits", string.Join("; ", badAir));
+            var ctl = new List<string>(); yield return FlyRow("by the old test", 115f, 0f, 0.6f, ctl);
+            Check(ctl.Count > 0, "the control: hanging and the other car not swept, the old test's flight comes back", string.Join("; ", ctl));
+        }
+
+        /// <summary>Four hits a quarter of a step apart; more than 6 m/s upwards goes into `bad`. air: how far over its ride height it meets the car.</summary>
+        IEnumerator FlyRow(string kind, float mph, float side, float air, List<string> bad)
+        {
+            float v = mph * Mph, up = 0f, high = 0f, spin = 0f, low = kind == "standing at a light" ? 0.22f : 0.05f, top = 1.38f; int n = 0, thrown = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                var at = NextStart(); int n0 = props.Count;
+                var go = Prop("StandingCar", new Vector3(at.x + side, surfaceY, at.z + half.z + 5.2f + v * Time.fixedDeltaTime * k * 0.25f), Quaternion.identity); go.layer = 2;
+                var b = go.AddComponent<BoxCollider>(); b.center = new Vector3(0f, (low + top) * 0.5f, 0f); b.size = new Vector3(1.75f, top - low, 4.4f);
+                if (kind != "parked for good")
+                {
+                    var r = go.AddComponent<Rigidbody>(); r.mass = 1400f; r.useGravity = kind != "standing at a light"; r.interpolation = RigidbodyInterpolation.Interpolate;
+                    if (kind != "by the old test") r.collisionDetectionMode = CarController.TrafficSweep;
+                }
+                Physics.SyncTransforms();
+                Fresh();
+                yield return Roll(at, 0f, v);
+                if (air > 0f) { car.TeleportTo(new Vector3(at.x, ride + air, at.z), Quaternion.identity); car.SetRolling(v); }
+                float most = 0f, h = 0f; bool met = false;
+                for (float t = 0f; t < 1.1f; t += Time.fixedDeltaTime)
+                {
+                    if (!met) rb.linearVelocity = new Vector3(0f, air > 0f ? 0f : rb.linearVelocity.y, v);
+                    yield return new WaitForFixedUpdate();
+                    met |= resp.Hits.LostNow > 0.2f;
+                    if (!met) continue;
+                    most = Mathf.Max(most, rb.linearVelocity.y); h = Mathf.Max(h, car.transform.position.y - ride - air); spin = Mathf.Max(spin, rb.angularVelocity.magnitude * Mathf.Rad2Deg);
+                }
+                n++; up = Mathf.Max(up, most); high = Mathf.Max(high, Mathf.Max(h, most * most / 19.62f));
+                if (most > 6f) thrown++;
+                for (int i = n0; i < props.Count; i++) if (props[i] != null) Destroy(props[i]);
+                yield return null;
+            }
+            string line = $"{kind,-19} | {mph,3:0} mph | {side:0.0} m to the side | he comes {air:0.0} m up | thrown {thrown} of {n} | fastest up {up,4:0.0} m/s | highest about {high * 3.28f,3:0} ft | spin {spin,4:0} deg/s";
+            Note(line); Debug.Log("[FlyTable] " + line);
+            if (thrown > 0) bad.Add(kind + " " + mph + " mph, " + side + " m to the side, " + air + " m up: " + thrown + " of " + n + ", " + (high * 3.28f).ToString("0") + " ft");
         }
 
         /// <summary>A wall along the road (its face at x = 0 of the object, towards -x): smooth, or rough like the rock faces.</summary>
@@ -347,6 +443,8 @@ namespace PSXRacing.EditorTools
             return m;
         }
 
+        static string Line(Row r) => $"{r.what,-41} | {r.mph,3:0} | {r.deg,3:0} | {r.lost,4:0.0} ({r.lost / Mph,3:0}) | {r.dv,7:0.0} | {r.closing,7:0.0} | {r.v1 / Mph,11:0} | {r.before,-12} | {r.after,-7} | {r.sub0,24:0} | {r.sub1,5:0} | {r.knu0,23:0} | {r.knu1,5:0}";
+
         IEnumerator StopTable()
         {
             foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
@@ -354,38 +452,50 @@ namespace PSXRacing.EditorTools
             var slick = new PhysicsMaterial("WallPhys") { dynamicFriction = 0.05f, staticFriction = 0.05f, frictionCombine = PhysicsMaterialCombine.Minimum };   // (the builder's, for walls and rails)
             var T = new List<Row>();
             float[] sp = { 30f, 40f, 60f, 115f };
+            var free = new PhysicsMaterial("Free") { dynamicFriction = 0f, staticFriction = 0f, frictionCombine = PhysicsMaterialCombine.Minimum };
             void Loose(Vector3 at, float ahead, float mps, float kg)
             {
                 var go = Prop("LooseCar", at + new Vector3(0f, 0.1f, ahead), Quaternion.identity);
-                var b = go.AddComponent<BoxCollider>(); b.size = new Vector3(1.75f, 1.3f, 4.4f);
-                var r = go.AddComponent<Rigidbody>(); r.mass = kg; r.linearVelocity = new Vector3(0f, 0f, -mps);
+                var b = go.AddComponent<BoxCollider>(); b.size = new Vector3(1.75f, 1.3f, 4.4f); if (mps > 0f) b.sharedMaterial = free;      // (a bare box rubbed off half its speed before they met)
+                var r = go.AddComponent<Rigidbody>(); r.mass = kg; r.collisionDetectionMode = CarController.TrafficSweep; r.interpolation = RigidbodyInterpolation.None; r.linearVelocity = new Vector3(0f, 0f, -mps);      // (looked for as the game's traffic is: without it 115 mph went into it unseen and the car flew 40 ft)
             }
             foreach (float m in sp) yield return One("square, wall", m, 0f, at => Prop("Wall", at + new Vector3(0f, 0.6f, half.z + 3f), Quaternion.identity).AddComponent<BoxCollider>().size = new Vector3(8f, 2.4f, 1f), T);
             foreach (float m in sp) yield return One("square, tree", m, 0f, at => { var c = Prop("Trunks", at + new Vector3(0f, 2f, half.z + 3f), Quaternion.identity).AddComponent<CapsuleCollider>(); c.radius = 0.3f; c.height = 6f; }, T);
             foreach (float m in sp) yield return One("tree at the corner of the nose", m, 0f, at => { var c = Prop("Trunks", at + new Vector3(half.x * 0.85f, 2f, half.z + 3f), Quaternion.identity).AddComponent<CapsuleCollider>(); c.radius = 0.3f; c.height = 6f; }, T);
             foreach (float m in sp) yield return One("square, parked car (1400 kg, loose)", m, 0f, at => Loose(at, half.z + 5.2f, 0f, 1400f), T);
-            foreach (float m in new[] { 20f, 30f, 40f, 60f }) yield return One("head-on, another car, both at this speed", m, 0f, at => Loose(at, half.z + 8f + m * Mph * 0.4f, m * Mph, rb.mass), T);
+            foreach (float m in new[] { 20f, 30f, 40f, 60f }) yield return One("head-on, another car, both at this speed", m, 0f, at => Loose(at, half.z + 8f + m * Mph * (0.5f + RunUp), m * Mph, rb.mass), T);
             foreach (float m in new[] { 60f, 115f })
                 foreach (string kind in new[] { "smooth rail", "rail with posts", "rock" })
                     foreach (float deg in new[] { 10f, 16f, 20f, 30f })
+                      for (int k5 = 0; k5 < 5; k5++)
                         yield return One(kind, m, deg, at =>
                         {
                             float a = deg * Mathf.Deg2Rad, reach = half.x * Mathf.Cos(a) + half.z * Mathf.Sin(a) + 1.2f;      // (its near front corner 1.2 m off the face)
-                            var go = Prop(kind == "rock" ? "Rock" : "Rail", new Vector3(at.x + reach, surfaceY, at.z - 10f), Quaternion.identity);
+                            var go = Prop(kind == "rock" ? "Rock" : "Rail", new Vector3(at.x + reach, surfaceY, at.z - 10f - k5 * 0.9f), Quaternion.identity);
                             var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = Face(140f, kind == "rock" ? 0.22f : 0f); mc.sharedMaterial = slick;
                             if (kind == "rail with posts")
                                 for (int k = 0; k < 36; k++)
                                 {
-                                    var post = Prop("RailPost", new Vector3(at.x + reach + 0.02f, surfaceY + 0.4f, at.z - 10f + k * 3.81f), Quaternion.identity).AddComponent<BoxCollider>();
+                                    var post = Prop("RailPost", new Vector3(at.x + reach + 0.02f, surfaceY + 0.4f, at.z - 10f - k5 * 0.9f + k * 3.81f), Quaternion.identity).AddComponent<BoxCollider>();
                                     post.size = new Vector3(0.16f, 0.8f, 0.15f); post.sharedMaterial = slick;      // (6 cm proud of the rail)
                                 }
-                        }, T);
+                        }, T, false, k5 * 0.2f);      // (another place within the step, and another stone or post)
             Note("hit                                       | mph | deg | lost (mph) | delta-V | closing | after (mph) | stop: before | after   | subframe per 100: before | after | knuckle per 100: before | after");
-            foreach (var r in T)
-                Note($"{r.what,-41} | {r.mph,3:0} | {r.deg,3:0} | {r.lost,4:0.0} ({r.lost / Mph,3:0}) | {r.dv,7:0.0} | {r.closing,7:0.0} | {r.v1 / Mph,11:0} | {r.before,-12} | {r.after,-7} | {r.sub0,24:0} | {r.sub1,5:0} | {r.knu0,23:0} | {r.knu1,5:0}");
-            Check(T.Where(r => (r.what == "square, wall" || r.what == "square, tree") && r.mph >= 40f).All(r => r.after == "ENDS"), "no square hit into a wall or a tree at 40 mph or more slips through");
+            foreach (var r in T.Where(r => r.deg == 0f)) Note(Line(r));
+            Note("glancing, five starts each                | mph | deg | lost (mph): least | most | after (mph): least | most | ends the race: before | after | only after | only before");
+            foreach (var g in T.Where(r => r.deg > 0f).GroupBy(r => (r.what, r.mph, r.deg)))
+                Note($"{g.Key.what,-41} | {g.Key.mph,3:0} | {g.Key.deg,3:0} | {g.Min(r => r.lost) / Mph,17:0} | {g.Max(r => r.lost) / Mph,4:0} | {g.Min(r => r.v1) / Mph,18:0} | {g.Max(r => r.v1) / Mph,4:0} | " +
+                     $"{g.Count(r => r.before == "ENDS"),15} of {g.Count()} | {g.Count(r => r.after == "ENDS")} of {g.Count()} | {g.Count(r => r.after == "ENDS" && r.before != "ENDS"),10} | {g.Count(r => r.after != "ENDS" && r.before == "ENDS"),11}" +
+                     $" | subframe {g.Average(r => r.sub0):0} | {g.Average(r => r.sub1):0} | knuckle {g.Average(r => r.knu0):0} | {g.Average(r => r.knu1):0}");
+            foreach (var r in T.Where(r => r.after == "ENDS" && r.before != "ENDS")) Note("ends only by the new rule: " + Line(r));
+            Check(T.All(r => Mathf.Abs(r.air) < 0.08f), "every hit is met on the ground", "at most " + T.Max(r => Mathf.Abs(r.air)).ToString("0.00") + " m off it");
+            Check(T.Where(r => (r.what == "square, wall" || r.what.Contains("tree")) && r.mph >= 40f).All(r => r.after == "ENDS"), "no square hit into a wall or a tree at 40 mph or more slips through");
             Check(T.Where(r => r.what.StartsWith("head-on") && r.mph >= 40f).All(r => r.after == "ENDS"), "nor another car coming at us, both at 40 mph or more");
-            Check(T.All(r => r.after == "goes on" || r.before == "ENDS"), "the new rule ends no race that the old one did not");
+            Check(T.All(r => r.after == "goes on" || r.before == "ENDS"), "the new rule ends no race that the old one did not", T.Count(r => r.after == "ENDS" && r.before != "ENDS") + " of " + T.Count + " do");
+            float End(string line, float sub, float knu) => line == "ENDS" ? 100f : 100f - (100f - sub) * (100f - knu) / 100f;
+            var worse = T.Where(r => End(r.after, r.sub1, r.knu1) > End(r.before, r.sub0, r.knu0) + 0.1f).ToList();
+            foreach (var r in worse) Note("likelier over than before: " + Line(r));
+            Check(worse.Count == 0, "with the subframe and the knuckle counted in, no hit is likelier to end the race than before", worse.Count + " of " + T.Count + " are; let off by the new rule: " + T.Count(r => r.before == "ENDS" && r.after != "ENDS"));
 
             // the dents: the same hit with the row OFF and ON
             var D = new List<Row>(); var show = new List<string>();
@@ -397,4 +507,8 @@ namespace PSXRacing.EditorTools
             Check(show[0] == show[1], "the same hit with the row OFF and ON: the same dents and the same parts", show[0] + (show[0] == show[1] ? "" : "   <>   " + show[1]));
         }
     }
+
+    // Named as the file, so the file's MonoScript binds this class and the runner above has none (as VisualOnlyPlayCheck: without it
+    // Unity takes the runner for an editor script and never adds it; the first three runs of 12-25 raced on without a single hit).
+    public static class CarOutPlayCheck { }
 }

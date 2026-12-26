@@ -80,17 +80,17 @@ namespace PSXRacing
         static string Env(string k) => System.Environment.GetEnvironmentVariable(k);
 
         public const float FailMps = AIDriver.RetireHitMps;
-        /// <summary>LAB "realstop" (12-25; PSX_REALSTOP=1 / 0): a hit is the retire line's when the car really LOST that much speed -
+        /// <summary>LAB "realstop" (12-25; PSX_REALSTOP=1 / 0): a hit is the retire line's only when, beside PC143's rule, the car also really LOST that much speed -
         /// every push on it within 0.3 s, as directions (CarHits.LostNow) - and no longer when it only closed that fast on something
         /// that gave way or slid off: the owner's race of PC142 at 08:53 on 12-25 ended at 79 mph "closing" on a hit that took 25 mph.
         /// Only this verdict reads it; the dents, the parts and the injury read the pulse's delta-V as before.</summary>
-        public static bool RealStopOn = Env("PSX_REALSTOP") == "1";
+        public static bool RealStopOn = Env("PSX_REALSTOP") != "0";
         /// <summary>What the retire line is held against (a planted hit has no pushes: its delta-V).</summary>
         public static float Lost(Incident inc) => inc.lost >= 0f ? inc.lost : inc.dv;
-        static bool AtTheLine(Incident inc) => RealStopOn ? Lost(inc) >= FailMps : inc.dv >= FailMps || inc.closing >= FailMps;
+        static bool AtTheLine(Incident inc) => (inc.dv >= FailMps || inc.closing >= FailMps) && (!RealStopOn || Lost(inc) >= FailMps);      // (both: it only ever lets off. Alone, the speed lost ended 5 of 140 table hits that PC143 let go on)
         /// <summary>The band the knuckle and the subframe are held against: with the row on, that of the speed really lost, by the same
         /// table (coordinator, 12-25: a broken front end is a real reason to stop, but by the same measure; thresholds and odds as they were).</summary>
-        static int DieBand(Incident inc) => RealStopOn && inc.lost >= 0f ? DamageModel.Band(inc.zone, inc.lost, default, inc.narrow, inc.glancing, inc.barGone) : inc.band;
+        static int DieBand(Incident inc) => RealStopOn && inc.lost >= 0f ? Mathf.Min(inc.band, DamageModel.Band(inc.zone, inc.lost, default, inc.narrow, inc.glancing, inc.barGone)) : inc.band;      // (the milder of the two)
         public const float KnuckleP = 0.20f, SubframeP = 0.50f;
         /// <summary>The FAIL rolls on the water die: hits never read it.</summary>
         public const int FailDie = 11;

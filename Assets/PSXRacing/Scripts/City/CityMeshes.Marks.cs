@@ -135,11 +135,13 @@ namespace PSXRacing.City
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
             CentrePocketMarks(map, t);   // (LANES-8) CityMeshes.SurveyLanes.cs
-            TwltlArrows(map, t);
+            StripTaperMarks(map); StripMarks(map, t);   // (LANES-144) CityMeshes.MidStrip.cs
             PaintedMedians(map, t);   // (LANES-5) CityMeshes.SurveyLanes.cs
             PocketMarks(map, t);
             MeasureMarks(map, t);   // (road-surface round 2) a measured edge's fitted and picked paint
-            NoseMarks(map, t);
+            NoseReadMiddle = 0; NoseReadList.Clear(); NoseMarks(map, t);
+            if (NoseReadMiddle > 0) Debug.Log($"[city] middle lanes read from photographs that keep clear of an island nose's hatching: {NoseReadMiddle}:{NoseReadList}");
+            TwltlArrows(map, t);
             ForkGoreMarks(map, t);   // (JUNCTION-1219 round 2) the painted gore at a split of two roads that are not ramps
             float t2 = (float)sw.Elapsed.TotalMilliseconds;
             YieldMarks(map, t);
@@ -152,6 +154,7 @@ namespace PSXRacing.City
                         if (DotMarksOn) { int k0 = sl.Count; sl.RemoveAll(m => m.what != "crosswalk"); StripMarksDropped += k0 - sl.Count; DotStripCrosswalksKept += sl.Count > 0 ? 1 : 0; if (sl.Count == 0) Marks.Remove(i); }
                         else { StripMarksDropped += sl.Count; Marks.Remove(i); }
                     }
+            FanArrowMarks(map, t);   // (LANES-144) CityMeshes.FanArrows.cs
             if (AppStripOn) AsCentreMarks(map, true);   // (MEDIANS-143) CityMeshes.ApproachStrip.cs
             MarkStats.buildMs = (float)sw.Elapsed.TotalMilliseconds;
             MarkStats.partsMs = $"zones {t0:0} / mouths {t1 - t0:0} / turn-only {t2 - t1:0} / yields {MarkStats.buildMs - t2:0} ms";
@@ -1004,6 +1007,7 @@ namespace PSXRacing.City
                 if (sp.u < 0 || sp.u >= map.edges.Length) continue;
                 var U = map.edges[sp.u];
                 if (U.a == U.b || U.oneway || U.link || Barriered(U) || CityTier.Of(U) > 2 || U.lsHatch) continue;
+                if (IslandLineAt(map, sp.node)) continue;   // (LANES 12-25) the photograph has the center turn lane right up to the island
                 bool meeting = !noseNodes.Contains(sp.node);
                 if (meeting ? !SameNameArms(map, sp.node, U) : !PlainSplitNose(map, sp.node, U)) continue;
                 if (meeting) MarkStats.noseMeeting++;
@@ -1018,6 +1022,7 @@ namespace PSXRacing.City
                 // a bay leaving the nose toward a real junction (LaSalle St's at
                 // n10238) opens at the island's end: no hatch across its entry
                 if (LineModel.BayOpensAt(sp.node)) { MarkStats.noseBayOpen++; continue; }
+                if (SlOtherLanes(U.index) && MidLane(U)) { NoseReadMiddle++; NoseReadList.Append($" n{sp.node}"); continue; }   // the middle lane was read from the photograph: no hatching laid over it and its arrows (Clanton Road, North Sharon Amity Road); where the photograph has it hatched, MidStrip paints it
                 bool forward = U.b == sp.node;                         // U runs INTO the nose a->b
                 float trimNear = t.TrimAt(U, sp.node);
                 int other = forward ? U.a : U.b;
@@ -1036,6 +1041,7 @@ namespace PSXRacing.City
                     if (l.lat > 0f && l.lat < hi) { hi = l.lat; kHi = l.k; }
                 }
                 if (kLo < 0 || kHi < 0 || hi - lo < HatchMinW || hi - lo > HatchMaxW) { MarkStats.noseNoRoom++; MarkStats.noseNoCentre++; continue; }
+                if (LineModel.ReadLanesOn && (lay.kind[kLo] == LineModel.KWhiteDash || lay.kind[kHi] == LineModel.KWhiteDash)) { NoseReadMiddle++; NoseReadList.Append($" n{sp.node}(lane)"); MarkStats.noseNoRoom++; MarkStats.noseNoCentre++; continue; }   // what lies between the two lines is a travel lane (Providence Road West, n14038)
                 float W = hi - lo;
                 // Round 3 (review r2 #7, #8). The hatch covers only where the
                 // centre lane is STEADY: both bounding lines drawn, each within
@@ -1213,6 +1219,7 @@ namespace PSXRacing.City
                 // Read as today's roads are (the pavement's tapers without the survey's part), not in the traffic's frame, where a
                 // centre-only ease counts as a narrowing: 47 planned roads lost arrows that way
                 if (e.plan != null) { LineModel.ExtentsNoAux(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
+                LineModel.SqueezeAt(e, sc, out float sqM, out float sqP); eM += sqM; eP += sqP;   // (LANES-144) lanes drawn closer together before a split are full lanes: Oakdale Road lost its first arrow to the narrow median
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > (e.plan != null ? 0.12f : 1e-3f) || Mathf.Abs(eP - pkW - e.lmPlus) > (e.plan != null ? 0.12f : 1e-3f)))   // (LANES-7) a planned lane 12 cm short of full is full: the last metre of an opening cost its arrows
                 { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "width", eM - e.lmMinus, eP - pkW - e.lmPlus); return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || !auxBeside && (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, LineModel.Relayed(e, sc) ? "relayed" : Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f ? "shift" : "aux lane", LineModel.ShiftAt(e, sc) - shMid, plSh - plMid); return false; }
@@ -1241,6 +1248,7 @@ namespace PSXRacing.City
                     float s = forward ? sRef - back : sRef + back;
                     float lat = forward ? laneLat - p[i].x : laneLat + p[i].x;
                     if (SurveyLanesOn) lat += LineModel.PlanShift(e, s) - plMid;   // (ROADSALL) the glyph lies in its lane along the plan's slow shift
+                    lat = LineModel.SqueezeLat(e, s, lat);
                     q[i] = new Vector2(lat, s);
                     bps.Add(s);
                 }
@@ -1268,8 +1276,68 @@ namespace PSXRacing.City
         // centre is a TWLTL: a pair at the middle of a drawn piece of 24 m or more, every TwltlArrowStepM on
         // a long one, where the centre lane runs at full width (Group's own rule: no taper, relay or shift).
         public const float TwltlArrowStepM = 80f, TwltlArrowMinM = 24f, TwltlArrowGapM = 2.4f;
+        /// <summary>(LANES 144, 12-25) The rule above hung on ROADLINES, which is off: no middle turn lane in the city had an arrow. PSX_CITY_MIDARROWS lays them by the overhead photographs of ten roads.</summary>
+        public static bool MidArrowsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MIDARROWS") != "0";
+        // 83 pairs read in the photographs: the two arrows 5.5 m apart from middle to middle, tips toward each other, a driver meets his own first; a pair about every 97 m where the road is open (39 of 44 gaps 96 to 98), the
+        // first 25 to 30 m behind the start of the lane, none nearer than 20 m to its end, and one pair of its own between two side streets, however short the block (65 m)
+        const float MidArrowGapM = 5.5f - ArrowH, MidArrowEvery = 97f, MidArrowFirst = 27f, MidArrowLast = 20f;
+        public static int NoseReadMiddle; public static readonly System.Text.StringBuilder NoseReadList = new System.Text.StringBuilder();
+        static bool MidLane(CityMap.Edge e) => e.a != e.b && !e.oneway && !e.link && e.hasLset && (e.lsFlags & 1) != 0 && e.lsCentre == 2 && !e.lsHatch && CityTier.Of(e) <= 2;
+        static void MidArrows(CityMap map, Trims t)
+        {
+            var seen = new HashSet<int>(); var chain = new List<(CityMap.Edge e, bool fwd)>(); MidMissed = 0; MidPairs.Clear();
+            CityMap.Edge Next(CityMap.Edge e, int n) { var es = map.nodeEdges[n]; if (es == null || es.Count != 2) return null; var o = map.edges[es[0] == e.index ? es[1] : es[0]]; return o != e && MidLane(o) ? o : null; }
+            foreach (var first in map.edges)
+            {
+                if (!MidLane(first) || seen.Contains(first.index)) continue;
+                // the lane from side street to side street: over the plain joints of the map
+                var e = first; bool fwd = true; for (int guard = 0; guard < 200; guard++) { int n = fwd ? e.a : e.b; var o = Next(e, n); if (o == null || o == first) break; fwd = o.b == n; e = o; }
+                chain.Clear(); for (int guard = 0; guard < 400 && e != null && seen.Add(e.index); guard++) { chain.Add((e, fwd)); int n = fwd ? e.b : e.a; var o = Next(e, n); if (o == null) break; fwd = o.a == n; e = o; }
+                float len = 0f; foreach (var c in chain) len += c.e.length; var A = chain[0]; var Z = chain[chain.Count - 1];
+                float Out(CityMap.Edge x, bool atA) { float d = t.TrimAt(x, atA ? x.a : x.b) + 1f, pk = CentrePocketM(x, atA); return pk > 0f ? Mathf.Max(d, pk + 6f) : d; }   // (none where the lane is one direction's own turn lane)
+                float d0 = Out(A.e, A.fwd), end = len - Out(Z.e, !Z.fwd), run = 0f;
+                // (LANES-144) only where the strip is two-way: each such stretch between two left-turn lanes or hatched ones is a lane of its own (CityMeshes.MidStrip.cs)
+                var taken = new List<(float a, float b)>(); foreach (var c in chain) { var l = StripsOf(c.e); if (l != null) foreach (var p in l) if (p.kind != 20) taken.Add(c.fwd ? (run + p.s0, run + p.s1) : (run + c.e.length - p.s1, run + c.e.length - p.s0));
+                    float pa = CentrePocketM(c.e, c.fwd), pb = CentrePocketM(c.e, !c.fwd); if (pa > 0f) taken.Add((run, run + pa + 6f)); if (pb > 0f) taken.Add((run + c.e.length - pb - 6f, run + c.e.length));   // (a left-turn lane at a plain joint in the middle of the chain: Eastway Drive e16876 had both arrows in it)
+                    run += c.e.length; }
+                taken.Sort((x, y) => x.a.CompareTo(y.a)); taken.Add((end, end + 1f));
+                foreach (var g in taken)
+                {
+                    float d1 = Mathf.Min(g.a, end), room = d1 - d0; float from = d0; d0 = Mathf.Max(d0, g.b); if (room < TwltlArrowMinM) continue;
+                    if (room < 100f) { MidPair(map, t, chain, 0.5f * (from + d1), from, d1); continue; }
+                    for (float s = from + MidArrowFirst; s <= d1 - MidArrowLast; s += MidArrowEvery) MidPair(map, t, chain, s, from, d1);
+                }
+            }
+        }
+        /// <summary>One pair at this place of the lane, or up to 12 m beside it where the lanes change there.</summary>
+        static void MidPair(CityMap map, Trims t, List<(CityMap.Edge e, bool fwd)> chain, float at, float d0, float d1)
+        {
+            foreach (float off in midTry)
+            {
+                float s = at + off; if (s < d0 + 6f || s > d1 - 6f) continue; foreach (var (e, fwd) in chain)
+                {
+                    if (s > e.length) { s -= e.length; continue; }
+                    float q = fwd ? s : e.length - s, lat = PlusOf(e) - (RoadProfiles.All[e.profile].shl + (e.lsNB + 0.5f) * RoadProfiles.LaneM); bool Lay() => Group(map, t, e, q - 0.5f * MidArrowGapM, true, lat, -1, 1f, "TWLTL arrow", false) && Group(map, t, e, q + 0.5f * MidArrowGapM, false, lat, -1, 1f, "TWLTL arrow", false);
+                    if (e.index == 2800 || e.index == 18850) break;   // Remount Road, McLean Road: one direction's turn lane in the photograph, a two-way strip in the data
+                    if (!TwoWayAt(e, q - 6f) || !TwoWayAt(e, q) || !TwoWayAt(e, q + 6f)) break;
+                    bool was = groupDryRun, ok; groupDryRun = true; try { ok = Lay(); } finally { groupDryRun = was; }
+                    if (!ok) break; if (Lay()) { MarkStats.twltlPairs++; MidPairs.Add((e.index, q)); } return;
+                }
+            }
+            MidMissed++;
+        }
+        /// <summary>The middle strip is a two-way turn lane here: open over its whole width and in no direction's own turn lane.</summary>
+        static bool TwoWayAt(CityMap.Edge e, float s)
+        {
+            if (!MidStripOn) return true; s = Mathf.Clamp(s, 0f, e.length); if (StripKindAt(e, s) != 20 || s < CentrePocketM(e, true) || s > e.length - CentrePocketM(e, false)) return false;
+            var lay = LineModel.LayoutOf(e); stYs.Clear(); for (int k = 0; k < lay.m.Length; k++) if (lay.kind[k] == LineModel.KYellow || lay.kind[k] == LineModel.KYellowDash) stYs.Add(k);
+            if (stYs.Count != 4) return true; stYs.Sort((p, q) => lay.m[p].CompareTo(lay.m[q])); return StripWide(e, stYs, s) > Mathf.Abs(lay.m[stYs[3]] - lay.m[stYs[0]]) - 0.3f;
+        }
+        static readonly List<int> stYs = new List<int>(4);
+        static readonly float[] midTry = { 0f, 4f, -4f, 8f, -8f, 12f, -12f }; public static int MidMissed; public static readonly List<(int edge, float s)> MidPairs = new List<(int edge, float s)>();
         static void TwltlArrows(CityMap map, Trims t)
         {
+            if (MidArrowsOn) { MidArrows(map, t); return; }
             if (!LineModel.RoadLinesOn) return;
             foreach (var e in map.edges)
             {
@@ -1348,6 +1416,7 @@ namespace PSXRacing.City
                     if (cw.k != 0f) { float k0 = cw.k * x0, k1 = cw.k * (x0 + bar); pieces.Add(new[] { new Vector2(x0, sLo + k0), new Vector2(x0 + bar, sLo + k1), new Vector2(x0 + bar, sHi + k1), new Vector2(x0, sHi + k0) }); continue; }
                     pieces.Add(new[] { new Vector2(x0, sLo), new Vector2(x0 + bar, sLo), new Vector2(x0 + bar, sHi), new Vector2(x0, sHi) });
                 }
+                if (!onTop && pieces.Count == 0) { MarkStats.crosswalksSkipped++; continue; }   // (LANES-144) the other half's bars lie on every one of these
                 // (MEDIANS-1222) a slanted crosswalk: its rows break at every bar's corners, its stretch reaches from the first to the last
                 float[] kb = null; if (cw.k != 0f && !onTop && !DotTwoLines(e)) { var q = new List<float>(); foreach (var pc in pieces) foreach (var v in pc) q.Add(v.y); q.Sort(); sLo = q[0]; sHi = q[q.Count - 1]; var o = new List<float>(); foreach (float v in q) if (o.Count == 0 || v - o[o.Count - 1] > 0.02f) o.Add(v); if (sHi - o[o.Count - 1] > 1e-4f) o.Add(sHi); kb = o.ToArray(); }
                 var tg = e.TangentAt(0.5f * (sLo + sHi));
@@ -1355,7 +1424,7 @@ namespace PSXRacing.City
                                         hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) });
                 // every line stops at the stop bar (the patch side of it is the crosswalk's)
                 bool atA = e.a == cw.node;
-                float mouth = atA ? t.atA[e.index] : e.length - t.atB[e.index];
+                float mouth = atA ? t.atA[e.index] : e.length - t.atB[e.index]; if (LineToBarOn && (atA ? cw.sStop < mouth : cw.sStop > mouth)) mouth = atA ? 0f : e.length;   // (LANES 12-25) a stop bar inside the mouth: the lines are off from the bar toward the crossing, not from the bar back to the mouth (Queens Road at n10797 lost 45 ft of them)
                 float oLo = Mathf.Min(mouth, cw.sStop), oHi = Mathf.Max(mouth, cw.sStop);
                 var lay = LineModel.LayoutOf(e);
                 // (LANES-13) with a lane plan on the lines of the lanes that leave come up to the crosswalk itself: they have no stop bar
@@ -1385,7 +1454,7 @@ namespace PSXRacing.City
             foreach (var j in CitySignals.All(map, t))
             {
                 if (!j.signal || j.approaches == null) continue;
-                foreach (var a in j.approaches) { var e = map.edges[a.edge]; if (CitySignals.CpHasWalk(e, a.node)) continue; float back = CitySignals.CrosswalkStopBack(map, t, e, a.node); if (back <= 0f) continue; float m = t.TrimAt(e, a.node); Off(e, e.a == a.node ? m : e.length - m, a.sStop); }
+                foreach (var a in j.approaches) { var e = map.edges[a.edge]; if (CitySignals.CpHasWalk(e, a.node)) continue; float back = CitySignals.CrosswalkStopBack(map, t, e, a.node); if (back <= 0f) continue; float m = t.TrimAt(e, a.node); if (LineToBarOn && (e.a == a.node ? a.sStop < m : a.sStop > e.length - m)) m = 0f; Off(e, e.a == a.node ? m : e.length - m, a.sStop); }
             }
             foreach (var e in map.edges) if (CitySignals.CpStub(e.index)) Off(e, 0f, e.length);
             // the road between a divided road's halves is the junction: no yellow line, no lane line across it (the photos show at most the dotted guide lines)
@@ -1668,7 +1737,8 @@ namespace PSXRacing.City
                     // (a one-way texture's yellow left edge is its KEdgeP column)
                     float dHi = wHi, dLo = wLo;
                     byte lk = lay.kind[sl.k];
-                    if (lk == LineModel.KYellow || lk == LineModel.KYellowDash)
+                    bool white = false; foreach (var m in spanMarks) if (m.k == sl.k && m.style == MkDW) { white = m.what == StripOpens; break; }   // (LANES 12-25: a turn lane that opens out of the yellow line)
+                    if (!white && (lk == LineModel.KYellow || lk == LineModel.KYellowDash))
                     {
                         int jj = jy >= 0 ? jy : (!tex.twoWay ? LineOfKind(tex, LineModel.KEdgeP) : -1);
                         if (jj >= 0) { dHi = (tex.x1[jj] + 0.5f) / tw; dLo = (tex.x0[jj] + 0.5f) / tw; }

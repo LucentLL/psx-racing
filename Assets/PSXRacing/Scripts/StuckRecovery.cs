@@ -449,6 +449,7 @@ namespace PSXRacing
             if (untilReset <= 0f)
             {
                 DriveSession.Respawn(car, rolled ? "the timer, on its roof" : "the timer, stuck");
+                strandedBy = StrandNone;      // (back on the road: no truck is due, whatever was said before)
                 stuckTimer = 0f;
                 Prompt = null;
                 return;

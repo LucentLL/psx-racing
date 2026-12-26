@@ -109,6 +109,44 @@ namespace PSXRacing.EditorTools
             catch (Exception ex) { Debug.LogError("[PS] FAILED " + ex); code = 1; }
             UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
+        /// <summary>The yellow lines beside every row and 40 m past both ends by the line model, no tile built: where they stand with the strips and without -> seamlines_TAG.tsv
+        /// (medians\\med_cs\\bend2.py reads the bends and the gaps).</summary>
+        public static void SeamLines()
+        {
+            var inv = CultureInfo.InvariantCulture; int code = 0; string dir = FcEnv("PSX_BW_DIR"), tag = FcEnv("PSX_BW_TAG") ?? "x"; var go = new GameObject("sl");
+            try
+            {
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var trims = world.NodeTrims; CityMeshes.EnsureMarks(map, trims); CityMeshes.AppStripOn = true; var ls = new List<LineModel.LineAt>(16); foreach (var job in (FcEnv("PSX_SL_RUNS") ?? tag + ":" + (CityMeshes.AppEaseOn ? "1" : "0") + ":").Split(';')) { var jq = job.Split(new[] { ':' }, 3); tag = jq[0]; CityMeshes.AppEaseOn = jq[1] == "1"; if (jq[2].Length > 0) Environment.SetEnvironmentVariable("PSX_APPSEAM_FILE", jq[2]); CityMeshes.AsForget(map, trims);   // tag:ease:table;tag:ease:table: one load of the city
+                var o = new StringBuilder("row\te\ts\ttw\tts\tw\tgap\tD\tye\tne\tye0\tyt\tnt\tyt0\tx\tz\tnx\tnz\ttx\ttz\ttnx\ttnz\tname\n"); int n = 0;
+                void Two(CityMap.Edge q, float s, bool on, out float y, out float nx) { y = nx = float.NaN; if (s < trims.TrimAt(q, q.a) || s > q.length - trims.TrimAt(q, q.b)) return; CityMeshes.AppStripOn = on; ls.Clear(); LineModel.LinesAt(q, s, ls); CityMeshes.AppStripOn = true; y = nx = float.NaN; var ly = LineModel.LayoutOf(q); float a = float.MinValue, b = float.MinValue; foreach (var z in ls) { byte kd = ly.kind[z.k]; if (kd == LineModel.KYellow || kd == LineModel.KYellowDash || (q.oneway && kd == LineModel.KEdgeP)) a = Mathf.Max(a, z.lat); } foreach (var z in ls) if (z.lat < a - 1f) b = Mathf.Max(b, z.lat); if (a > float.MinValue) y = a; if (a > float.MinValue && b > float.MinValue) nx = b; }
+                string F(float v) => float.IsNaN(v) ? "" : v.ToString("0.000", inv);
+                CityMeshes.SeamStations(map, (r, ei, s, p, pn, d, w, gap, twi, ts) =>
+                {
+                    var e = map.edges[ei]; var tw = map.edges[twi]; Two(e, s, true, out float ye, out float ne); Two(e, s, false, out float ye0, out _); Two(tw, ts, true, out float yt, out float nt); Two(tw, ts, false, out float yt0, out _); var tp = tw.PointAt(ts); var tt = tw.TangentAt(ts); n++;
+                    o.Append(string.Format(inv, "{0}\t{1}\t{2:0.00}\t{3}\t{4:0.00}\t{5:0.00}\t{6:0.00}\t{7:0.00}\t", r, ei, s, twi, ts, w, gap, d)).Append(string.Join("\t", new[] { ye, ne, ye0, yt, nt, yt0, p.x, p.y, pn.x, pn.y, tp.x, tp.y, -tt.y, tt.x }.Select(F))).Append('\t').Append(e.name).Append('\n');
+                }, 0.5f, 40f);
+                File.WriteAllText(Path.Combine(dir, "seamlines_" + tag + ".tsv"), o.ToString()); Console.WriteLine($"[SL] {tag} {n} stations"); foreach (var q in (FcEnv("PSX_SL_TELL") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) Console.WriteLine("[AE] " + CityMeshes.AeTell(int.Parse(q))); }
+            }
+            catch (Exception ex) { Debug.LogError("[SL] FAILED " + ex); code = 1; }
+            UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+        /// <summary>Every metre where two halves stand too near for a strip -> tight_TAG.tsv (the moves of PSX_CITY_HALVESAPART -> halves_TAG.tsv). No tiles.</summary>
+        public static void TightScan()
+        {
+            var inv = CultureInfo.InvariantCulture; int code = 0; string dir = FcEnv("PSX_BW_DIR"), tag = FcEnv("PSX_BW_TAG") ?? "x"; var go = new GameObject("ts");
+            try
+            {
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var trims = world.NodeTrims; var o = new StringBuilder("e\ts\ttw\tts\tgap\tD\tx\tz\tlen\ta\tb\tarmsa\tarmsb\tpatcha\tpatchb\ttrima\ttrimb\tplus\tminus\ttplus\ttminus\tname\n"); int n = 0;
+                CityMeshes.AsTightScan(map, float.TryParse(FcEnv("PSX_TS_UNDER"), NumberStyles.Float, inv, out float un) ? un : 0.6f, (e, s, tw, ts, gap, D) =>
+                {
+                    n++; var p = e.PointAt(s); LineModel.Extents(e, s, out float em, out float ep); LineModel.Extents(tw, ts, out float tm, out float tp);
+                    o.Append(string.Format(inv, "{0}\t{1:0.00}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.0}\t{7:0.0}\t{8:0.0}\t{9}\t{10}\t{11}\t{12}\t{13}\t{14}\t{15:0.0}\t{16:0.0}\t{17:0.00}\t{18:0.00}\t{19:0.00}\t{20:0.00}\t{21}\n", e.index, s, tw.index, ts, gap, D, p.x, p.y, e.length, e.a, e.b, map.nodeEdges[e.a].Count, map.nodeEdges[e.b].Count, CityMeshes.AsHasPatch(map, e.a) ? 1 : 0, CityMeshes.AsHasPatch(map, e.b) ? 1 : 0, trims.TrimAt(e, e.a), trims.TrimAt(e, e.b), ep, em, tp, tm, e.name));
+                });
+                File.WriteAllText(Path.Combine(dir, "tight_" + tag + ".tsv"), o.ToString()); if (LineModel.HaTell != null) File.WriteAllLines(Path.Combine(dir, "halves_" + tag + ".tsv"), LineModel.HaTell); Console.WriteLine($"[TS] {n} metres too near, {LineModel.HaPlaces} places moved apart");
+            }
+            catch (Exception ex) { Debug.LogError("[TS] FAILED " + ex); code = 1; }
+            UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
         /// <summary>The coordinator's check of 12-25, every half metre of every row, on the finished tile with the switch on: where the island lies across the pair, the lines
         /// left and right of it, the lane beside it, the stop bar and the crosswalk. One line a station -> seamcheck_TAG.tsv; the verdict a row is medians\\med_cs\\rowcheck.py's.</summary>
         public static void SeamCheck()

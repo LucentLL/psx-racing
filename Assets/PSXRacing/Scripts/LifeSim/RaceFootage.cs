@@ -53,7 +53,7 @@ namespace PSXRacing.LifeSim
     public static class RaceFootage
     {
         /// <summary>The row as the game is delivered.</summary>
-        public const bool StartsOn = false;   // until the played checks are through
+        public const bool StartsOn = true;   // 12-26: the pages by pad, finger and keys, a real race watched back, and the self-test with the row off are through
         static int on = -1;
         public static bool On
         {

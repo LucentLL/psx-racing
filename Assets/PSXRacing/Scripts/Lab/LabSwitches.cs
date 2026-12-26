@@ -777,7 +777,7 @@ namespace PSXRacing
             {
                 id = "cloudedge", group = LabGroup.World, name = "CLOUDS: REAL EDGES", when = LabWhen.Now, pcOnly = true,
                 def = () => false,
-                look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim.",
+                look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim. Changes nothing while CLOUDS: SLOW DRIFT and CLOUDS: WHITE, THIN EDGES are both on: they bring the edge themselves.",
                 env = new[] { "PSX_CLOUDEDGE" }, members = new[] { "VolumetricClouds.FineEdges" },
             });
             // clouds-1224: his PC140 slide 8 (VolumetricClouds.Calm, PSXVolClouds.cginc VOL_CALM)
@@ -800,7 +800,7 @@ namespace PSXRacing
             {
                 id = "glowround", group = LabGroup.Lights, name = "GLOW: NO SQUARE EDGES", when = LabWhen.Now, pcOnly = true,
                 def = () => Halation.RoundDefault,
-                look = "Night, looking at the moon or at a lamp: the smeared light around it is round and fades out. OLD: from 720 lines up it ends in a faint square box, up to 48 pixels out.",
+                look = "Night, looking at the moon or at a lamp: the smeared light around it is round and fades out. OLD: in a large picture (from about 1400 lines up, plain at 4K) it ends in a faint square box. In a smaller picture this row changes nothing.",
                 env = new[] { "PSX_GLOWROUND" }, members = new[] { "Halation.Round" },
             });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
@@ -1499,8 +1499,8 @@ namespace PSXRacing
             // 12-25: the race ends on the speed the car really lost, not on the speed it closed at
             Register(new LabRow
             {
-                id = "realstop", group = LabGroup.Cars, name = "ONLY A REAL STOP ENDS A RACE", when = LabWhen.Now, def = () => false,
-                look = "Your car is wrecked when a hit takes 38 mph off it at once. OLD: also when it only brushed something at 38 mph or more.",
+                id = "realstop", group = LabGroup.Cars, name = "ONLY SPEED REALLY LOST ENDS A RACE", when = LabWhen.Now, def = () => true,
+                look = "Your car is wrecked only when a hit really takes 38 mph off it. OLD: also when it closed in at 38 mph and lost less.",
                 env = new[] { "PSX_REALSTOP" }, members = new[] { "DamageRules.RealStopOn" },
             });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
