@@ -629,31 +629,48 @@ namespace PSXRacing.EditorTools
             foreach (var x in hidden) if (x != null) x.enabled = true;
         }
 
-        /// <summary>What the row costs: the chase view drawn and read back (so the card has finished it), 12 pictures a turn, off and on
-        /// six turns about; the medians, processor and card together.</summary>
+        /// <summary>What the row costs. The chase view twelve times over, then one texel read back, so that the card has finished all
+        /// twelve and the reading hardly counts; off and on by turns, 40 pairs, and the middle of the pairs' differences (other
+        /// programs on the machine slow both of a pair). At 1080 and at 2160 lines: what the pixels cost shows in the second. And the
+        /// card's own clock over the game's frames, where the editor gives it.</summary>
         IEnumerator WinterCost(string tag)
         {
+            const int Views = 12, Pairs = 40;
             rig.on = false; for (int k = 0; k < 10; k++) yield return null;
-            var ms = new[] { new List<double>(), new List<double>() };
-            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 1920; CarDotsShots.H = 1080;
-            for (int turn = 0; turn < 12; turn++)
+            var cam = Camera.main; var ft = new FrameTiming[1];
+            double Q(List<double> l, double q) { var a = new List<double>(l); a.Sort(); return a.Count == 0 ? 0 : a[(int)(q * (a.Count - 1))]; }
+            foreach (int lines in new[] { 1080, 2160 })
             {
-                WinterLook.On = turn % 2 == 1;
-                for (int k = 0; k < 8; k++) yield return null;
-                yield return null;
-                for (int k = 0; k < 14; k++)
+                var rt = new RenderTexture(lines * 16 / 9, lines, 32, RenderTextureFormat.ARGB32); rt.Create();
+                var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+                var ms = new[] { new List<double>(), new List<double>() }; var gpu = new[] { new List<double>(), new List<double>() }; var diff = new List<double>(); var gdiff = new List<double>();
+                double Sample(int views)
                 {
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    CarDotsShots.BeforeRender = QueueTrees;
-                    var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), false); CarDotsShots.BeforeRender = null;
-                    if (tex != null) Destroy(tex);
-                    if (k >= 2) ms[turn % 2].Add(watch.Elapsed.TotalMilliseconds / 2.0);   // (Render draws the view twice)
+                    for (int v = 0; v < views; v++) { QueueTrees(cam); UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req); }
+                    UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, 0, 1, 0, 1, 0, 1).WaitForCompletion();
+                    return watch.Elapsed.TotalMilliseconds / views;
                 }
+                for (int pair = -2; pair < Pairs; pair++)
+                {
+                    var one = new double[2]; var g = new double[2];
+                    for (int h = 0; h < 2; h++)
+                    {
+                        int on = (h + Mathf.Abs(pair)) % 2;   // (which of the two goes first changes from pair to pair)
+                        WinterLook.On = on == 1;
+                        for (int k = 0; k < 4; k++) yield return null;
+                        double sum = 0; int n = 0;
+                        for (int k = 0; k < 8; k++) { yield return null; FrameTimingManager.CaptureFrameTimings(); if (k >= 4 && FrameTimingManager.GetLatestTimings(1, ft) > 0 && ft[0].gpuFrameTime > 0) { sum += ft[0].gpuFrameTime; n++; } }
+                        g[on] = n > 0 ? sum / n : 0; Sample(2); one[on] = Sample(Views);
+                    }
+                    if (pair < 0) continue;
+                    ms[0].Add(one[0]); ms[1].Add(one[1]); diff.Add(one[1] - one[0]);
+                    if (g[0] > 0 && g[1] > 0) { gpu[0].Add(g[0]); gpu[1].Add(g[1]); gdiff.Add(g[1] - g[0]); }
+                }
+                rt.Release(); Destroy(rt);
+                Say($"  COST {tag} {lines} lines: one view OFF {Q(ms[0], 0.5):0.00} ms (quickest tenth {Q(ms[0], 0.1):0.00}), ON {Q(ms[1], 0.5):0.00} ms ({Q(ms[1], 0.1):0.00}); ON less OFF, middle of {diff.Count} pairs {Q(diff, 0.5):+0.00;-0.00} ms, half of them between {Q(diff, 0.25):+0.00;-0.00} and {Q(diff, 0.75):+0.00;-0.00}"
+                    + (gdiff.Count > 0 ? $"; the card's own clock, game frames: OFF {Q(gpu[0], 0.5):0.00}, ON {Q(gpu[1], 0.5):0.00}, difference {Q(gdiff, 0.5):+0.00;-0.00} ({Q(gdiff, 0.25):+0.00;-0.00} to {Q(gdiff, 0.75):+0.00;-0.00})" : "; no clock of the card here"));
             }
-            CarDotsShots.W = w0; CarDotsShots.H = h0;
-            foreach (var l in ms) l.Sort();
-            double M(List<double> l, double q) => l[(int)(q * (l.Count - 1))];
-            Say($"  COST {tag}: one view drawn and finished, row OFF {M(ms[0], 0.5):0.00} ms (quarter to three quarters {M(ms[0], 0.25):0.00} to {M(ms[0], 0.75):0.00}), ON {M(ms[1], 0.5):0.00} ms ({M(ms[1], 0.25):0.00} to {M(ms[1], 0.75):0.00}), {ms[0].Count} views each");
         }
 
         /// <summary>The same place in the same light rain with more or fewer drops: from the driver's eye, and as the game's own
