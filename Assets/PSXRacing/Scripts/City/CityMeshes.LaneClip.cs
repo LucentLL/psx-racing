@@ -49,6 +49,7 @@ namespace PSXRacing.City
             map.EdgeSegsInRect(min - Vector2.one * 12f, max + Vector2.one * 12f, lSegs);
             foreach (int pk in lSegs) lEdges.Add(pk >> 12);
             foreach (int ei in lEdges) LaneBands(map, trims, map.edges[ei], min, max);
+            StreetMouthBands(map, trims, min, max);   // (12-25) nor in the last feet of a street before the next one (CityMeshes.StreetMouth.cs)
             if (lBands.Count > 0)
             {
                 foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver, Slot.Concrete })

@@ -483,6 +483,16 @@ namespace PSXRacing.City
         /// against <see cref="GraphHashOf"/> at parse; see
         /// <see cref="GraphHashMatches"/>.</summary>
         public uint graphHash;
+        /// <summary>THE LISTS' NUMBERS (12-25). The hand lists of junctions and streets, the height order, the refuges and the track files name nodes
+        /// and edges by the numbers of ONE export. An export that only puts streets BEHIND those (tools/city/reopened_ways.json) keeps every number, and
+        /// the file proves it: the hash of its first <see cref="ListsEdges"/> edges is still that export's. Then these three are that export's; for any
+        /// other map they are the map's own.</summary>
+        public uint listHash; public int listEdges, listNodes;
+        const uint ListsHash = 0xb2aa3453u; const int ListsEdges = 25560, ListsNodes = 20567;
+        /// <summary>The same first 25,560 streets in the file with 25,574 (12-25): each has its own number and its own two nodes, but eight dead ends that go on now
+        /// (25121, 25204, 25279, 25402, 25411, 25421, 25422, 25454) end up to 0.85 m elsewhere, and the hash counts their lengths. One list names one of them (the strip on 25421, 24 m along it, which checks its own place).
+        /// Without this second number every list was dead on that file: refuges, medians, street mouths, forks, race tracks.</summary>
+        const uint ListsHashOn = 0xaa75d3b5u;
         /// <summary>False when the recomputed hash disagreed with GHSH (logged
         /// as an error at parse; CityAudit fails on it).</summary>
         public bool GraphHashMatches { get; private set; }
@@ -1001,6 +1011,7 @@ namespace PSXRacing.City
                 Open("GHSH");
                 map.graphHash = r.ReadUInt32();
                 Close("GHSH");
+                ListsOf(map);   // (LANES-144) here and not at the end: the line model (LineModel.Init below) already asks its lists. At the end, Beatties Ford Road's 18 pieces had been drawn without theirs
 
                 // TAPR (WP-10; read by the line model, WP-11b): every lane-count
                 // change, then every edge's ribbon offset off its OSM line.
@@ -1134,6 +1145,7 @@ namespace PSXRacing.City
                 // the road-lines round (PSX_CITY_ROADLINES): the ways whose tags carry seven lanes take the
                 // seven-lane profile and their own line set (LineModel.LaneFit.cs) before the line model starts
                 yield return null;
+                LineModel.AddNamedSplits(map);   // (CROSSING 144) a road whose two halves carry another name splits too
                 LineModel.ApplyLaneFit(map);
                 // round D (12-08, PSX_CITY_JOINTFIX): a one-way chain's short lane-count dips and bumps taken out
                 // (LineModel.Joints.cs) before the line model reads the offsets
@@ -1284,7 +1296,16 @@ namespace PSXRacing.City
             map.GraphHashMatches = computed == map.graphHash;
             if (!map.GraphHashMatches)
                 Debug.LogError($"[City] charlotte_city.bytes: GHSH says {map.graphHash:x8}, the graph hashes to {computed:x8} - the file is damaged or was written by a different exporter");
+            { uint h0 = map.listHash; ListsOf(map); if (h0 != map.listHash) Debug.LogError($"[City] the lists' hash was {h0:x8} while the line model was built and is {map.listHash:x8} now"); }
             done(map);
+        }
+
+        static void ListsOf(CityMap map)
+        {
+            map.listHash = map.graphHash; map.listEdges = map.edges.Length; map.listNodes = map.nodes.Length;
+            if (map.edges.Length <= ListsEdges || map.nodes.Length < ListsNodes) return; uint h = GraphHashOf(map.edges, ListsEdges);
+            if (h != ListsHash && h != ListsHashOn) Debug.LogError($"[City] the first {ListsEdges} streets of this file hash to {h:x8}: NO list with street or node numbers holds for it (refuges, medians, mouths, forks, race tracks)");
+            else { map.listHash = ListsHash; map.listEdges = ListsEdges; map.listNodes = ListsNodes; }
         }
 
         /// <summary>The whole load of a map from its bytes, in parts: a frame of a loading screen may go between any two.</summary>
@@ -1366,7 +1387,7 @@ namespace PSXRacing.City
         /// keyed by (edge, s) is stamped with it, so a graph whose edges,
         /// ends or lengths moved refuses data made for the old one.
         /// </summary>
-        public static uint GraphHashOf(Edge[] edges)
+        public static uint GraphHashOf(Edge[] edges, int first = -1)
         {
             if (crcTable == null)
             {
@@ -1380,9 +1401,10 @@ namespace PSXRacing.City
                 crcTable = t;
             }
             uint h = 0xFFFFFFFFu;
-            h = Crc(h, (uint)edges.Length);
-            foreach (var e in edges)
+            int count = first < 0 ? edges.Length : first; h = Crc(h, (uint)count);
+            for (int ei = 0; ei < count; ei++)
             {
+                var e = edges[ei];
                 double len = 0.0;
                 var P = e.pts;
                 for (int k = 1; k < P.Length; k++)

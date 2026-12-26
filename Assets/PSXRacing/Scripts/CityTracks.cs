@@ -168,7 +168,7 @@ namespace PSXRacing
             {
                 var r = t.route;
                 if (map.RouteById(r.id) != null) continue;
-                if (t.graphHash != map.graphHash)
+                if (t.graphHash != map.graphHash && t.graphHash != map.listHash)
                 {
                     Debug.LogError($"[CityTracks] {Folder}/{t.file}.json was routed on graph {t.graphHash:x8}, this city is " +
                                    $"{map.graphHash:x8}: left out (re-run tools/city/tracks/emit_track.mjs on this graph)");

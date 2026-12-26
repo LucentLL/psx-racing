@@ -26,7 +26,9 @@ namespace PSXRacing.EditorTools
             {
                 string easesOf = Environment.GetEnvironmentVariable("PSX_LR_EASES") ?? "";
                 if (easesOf.Length > 0) CityMeshes.ZoneTraceEdges = new HashSet<int>(easesOf.Split(',').Select(w => int.TryParse(w, out int v) ? v : -1));
-                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var t = world.NodeTrims;
+                bool painted = Environment.GetEnvironmentVariable("PSX_LR_PAINTED") == "1"; if (painted) { CityMeshes.SurveyPatchOn = true; CityMeshes.OnePaveReset(); }
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var t = world.NodeTrims; if (painted) CityMeshes.EnsureMarks(map, t);
+                string Kind(CityMap.Edge e, float s, int k, int kind) { var ms = painted ? CityMeshes.MarksOf(e.index) : null; if (ms != null) foreach (var m in ms) if (m.k == k && s >= m.s0 && s <= m.s1) { if (m.style == CityMeshes.MkOff) return "x"; if (m.style == CityMeshes.MkLS) return "5"; if (m.style == CityMeshes.MkDW && m.what == CityMeshes.StripOpens) return "4"; if (m.style == CityMeshes.MkYS) return "2"; } return kind.ToString(); }   // x not painted, 5 solid white
                 CityMeshes.SurfaceTrims(map, t);
                 if (!string.IsNullOrEmpty(rows) && !string.IsNullOrEmpty(outf))
                 {
@@ -37,7 +39,7 @@ namespace PSXRacing.EditorTools
                         var e = map.edges[ei]; var lay = LineModel.LayoutOf(e); LineModel.LinesAt(e, s, at); LineModel.Extents(e, s, out float mM, out float mP);
                         bool inside = s < t.atA[ei] || s > e.length - t.atB[ei];
                         sb.Append(string.Format(inv, "{0}\t{1:0.0}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.00}\t{7}\t{8}\n", ei, s, inside ? 1 : 0, mM, mP, LineModel.AuxWidth(e, s, 1), LineModel.AuxWidth(e, s, -1),
-                                                (e.lsFlags & 1) == 0 ? "-" : string.Join(" ", at.Select(a => string.Format(inv, "{0:0.00}:{1}", a.lat, lay.kind[a.k]))),
+                                                (e.lsFlags & 1) == 0 ? "-" : string.Join(" ", at.Select(a => string.Format(inv, "{0:0.00}:{1}", a.lat, Kind(e, s, a.k, lay.kind[a.k])))),
                                                 s < CityMeshes.CentrePocketM(e, true) ? "a" : s > e.length - CityMeshes.CentrePocketM(e, false) ? "b" : "-")); n++;
                     }
                     File.WriteAllText(outf, sb.ToString()); log.AppendLine($"[LR] {n} stations read"); log.AppendLine($"[LR] roads that start with fewer lanes: {LineModel.NarrowLaid} laid, {LineModel.NarrowJoint} at a joint (not laid), {LineModel.NarrowNoRoom} with no row or no room");
@@ -65,6 +67,10 @@ namespace PSXRacing.EditorTools
                     File.WriteAllText(bays, sb.ToString()); log.AppendLine($"[LR] one-way pieces with a lane of the game beside their own: {nb}");
                 }
                 if (!string.IsNullOrEmpty(halves)) log.AppendLine(LrHalves(map, t, over, halves));
+                string strips = Environment.GetEnvironmentVariable("PSX_LR_STRIPS"); if (!string.IsNullOrEmpty(strips)) File.WriteAllText(strips, CityMeshes.SpStripList(map, t));   // (LANES 12-25) the lines on every surveyed patch
+                string parts = Environment.GetEnvironmentVariable("PSX_LR_PARTS"); if (!string.IsNullOrEmpty(parts)) File.WriteAllText(parts, CityMeshes.SfList(map, t));   // (LANES 12-25) every place where a road parts
+                string cars = Environment.GetEnvironmentVariable("PSX_LR_TRAFFIC");   // (LANES 12-25) list;out: the traffic's lanes beside the painted ones, for the pieces of the list
+                if (!string.IsNullOrEmpty(cars)) { var q9 = cars.Split('|'); var es = new HashSet<int>(); foreach (var l9 in File.ReadLines(q9[0])) if (int.TryParse(l9.Split('\t', ' ')[0], out int e9)) es.Add(e9); var tr9 = CityTraffic.ForAudit(map, t); File.WriteAllLines(q9[1], tr9.LanesForAudit(es)); UnityEngine.Object.DestroyImmediate(tr9.gameObject); }
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); code = 1; }
             finally { UnityEngine.Object.DestroyImmediate(go); }

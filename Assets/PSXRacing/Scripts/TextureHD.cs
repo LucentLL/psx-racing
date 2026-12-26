@@ -378,6 +378,51 @@ namespace PSXRacing
             }
         }
 
+        // ---- THE OLD CONCRETE OF CHARLOTTE'S BRIDGE DECKS (ground 12-25, LAB "deckgray") ----
+        /// <summary>
+        /// "concrete_old" is a brown from the HTML game (0x988772, PSXRacingBuilder.SurfaceBase), and Codex's 4 m set was matched to it: by
+        /// day the deck of I-485 lay like sand between gray asphalt and gray parapets, and only the lamps' light took the brown away
+        /// (PSX/Lit CITY_ROAD_KEEP). The bare surface is toned by the material's colour (<see cref="TextureHDMap.Road.tint"/>'s way: the
+        /// paint keeps its own), so everything the night works out - the lamps' gray, NIGHT 4's cap, the unlit light's level - reads the
+        /// toned concrete and takes nothing away twice. Linear, per channel, measured on overhead photographs of the real decks against
+        /// the white lines in the same photograph. The city's rows only: a stage's bridge (city_road_track_*) keeps its own, and
+        /// barriers, parapets, curbs and walls are other materials (none of them reads this set).
+        /// </summary>
+        public static bool DeckGray
+        {
+            get => deckGray;
+            set
+            {
+                if (deckGray == value) return;
+                deckGray = value;
+                if (map == null || map.roads == null) return;   // (nothing stamped yet: the next Stamp reads the switch)
+                foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+                {
+                    if (m == null || !m.HasProperty(RoadOnId) || !m.IsKeywordEnabled(Keyword) || m.GetFloat(RoadOnId) < 0.5f) continue;
+                    var orig = TextureTier.OriginalOf(m.GetTexture(MainTexId));
+                    if (orig == null || !roadByOriginal.TryGetValue(orig, out int ri) || !IsDeckRow(map.roads[ri])) continue;
+                    Off(m); Apply(m);
+                }
+            }
+        }
+        public static readonly bool DeckGrayDefault = System.Environment.GetEnvironmentVariable("PSX_DECKGRAY") != "0";
+        static bool deckGray = DeckGrayDefault;
+        /// <summary>The factor (linear); PSX_DECKTONE="r,g,b" for a measuring run.</summary>
+        static readonly Vector3 DeckTone = ToneOf(System.Environment.GetEnvironmentVariable("PSX_DECKTONE"), new Vector3(1f, 1f, 1f));
+        static bool IsDeckRow(TextureHDMap.Road r) => !r.track && r.baseKey != null && r.baseKey.EndsWith("concrete_old", System.StringComparison.Ordinal);
+        static Vector3 ToneOf(string s, Vector3 d)
+        {
+            var p = string.IsNullOrEmpty(s) ? null : s.Split(',');
+            if (p == null || p.Length != 3) return d;
+            var o = d;
+            for (int k = 0; k < 3; k++)
+            {
+                if (!float.TryParse(p[k], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v) || v <= 0f) return d;
+                o[k] = v;
+            }
+            return o;
+        }
+
         // ---- THE STREETS OF THE HOME TOWN (homeasphalt 12-23) ----
         /// <summary>
         /// The road material of the life sim's town (PSXRacingBuilder.TownMaterials): the player's own street and its turning head,
@@ -535,14 +580,16 @@ namespace PSXRacing
             if (gut) { Set(m, GutterTexId, gs.col); Set(m, GutterNrmId, gs.nrm); }
             SetV(m, RoadGutterId, new Vector4(gut ? 1f : 0f, r.widthM, 0f, 0f));
             Vector4 pw = map.paintWhite, py = map.paintYellow;
-            if (r.tint.x > 0f && m.HasProperty(ColorId))
+            var tint = r.tint;
+            if (deckGray && IsDeckRow(r)) tint = tint.x > 0f ? Vector3.Scale(tint, DeckTone) : DeckTone;
+            if (tint.x > 0f && m.HasProperty(ColorId))
             {
                 // the bare surface toned by the material's colour, the paint's own colour divided by it: the lines stay as painted
                 if (!tintWas.ContainsKey(m)) tintWas[m] = m.GetColor(ColorId);
                 var was = tintWas[m]; var lin = was.linear;
-                var want = new Color(lin.r * r.tint.x, lin.g * r.tint.y, lin.b * r.tint.z).gamma; want.a = was.a;
+                var want = new Color(lin.r * tint.x, lin.g * tint.y, lin.b * tint.z).gamma; want.a = was.a;
                 SetC(m, ColorId, want);
-                for (int k = 0; k < 3; k++) { pw[k] /= r.tint[k]; py[k] /= r.tint[k]; }
+                for (int k = 0; k < 3; k++) { pw[k] /= tint[k]; py[k] /= tint[k]; }
             }
             SetV(m, PaintWId, pw);
             SetV(m, PaintYId, py);

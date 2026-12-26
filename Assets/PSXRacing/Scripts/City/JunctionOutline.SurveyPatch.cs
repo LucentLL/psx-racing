@@ -107,12 +107,12 @@ namespace PSXRacing.City
             foreach (var kv in js.rowOf)
             {
                 var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a); rsOnAxis = spAxis.ContainsKey(e.index);
-                float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length;
-                if (SpOneLinesOn && trims.control != null) { float old7 = trims.control.TrimAt(e, atA ? e.a : e.b); if (old7 >= kv.Value) continue; if (atA) lo = old7; else hi = e.length - old7; }   // (PATCH-7) as far as the old ribbon showed them
+                float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length; bool only = false;   // (LANES 12-25: only the crosswalks. Where the row lies nearer than the old mouth a crosswalk inside it was painted by nobody)
+                if (SpOneLinesOn && trims.control != null) { float old7 = trims.control.TrimAt(e, atA ? e.a : e.b); if (old7 >= kv.Value) { if (!CitySignals.CwAtPhotoOn || !SpWholeWalkOn) continue; only = true; } else if (atA) lo = old7; else hi = e.length - old7; }   // (PATCH-7) as far as the old ribbon showed them
                 var ms = MarksOf(e.index); if (ms == null) continue;
                 foreach (var mk in ms)
                 {
-                    if (mk.style != MkGlyph || mk.pieces == null) continue;
+                    if (mk.style != MkGlyph || mk.pieces == null || ((only || spWalksOnly) && mk.what != "crosswalk")) continue;
                     // (ROADSALL, 12-23) a crosswalk lies where the photograph has it, also within the old mouth: it was cut off along the old mouth's line, its bars shorter and shorter towards one kerb (n914)
                     float lo0 = lo, hi0 = hi; if (SpWholeWalkOn && mk.what == "crosswalk") { if (atA) lo0 = 0f; else hi0 = e.length; }
                     if (Mathf.Max(mk.s0, mk.s1) <= lo0 + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi0 - 0.01f) continue;
@@ -131,8 +131,21 @@ namespace PSXRacing.City
                     }
                 }
             }
+            // (LANES 12-25) a crosswalk on a piece that lies inside the patch altogether: the piece has no row, so nobody painted it (York Road at n3050, NC 51 at n6806: the photograph's crosswalk stands there)
+            if (CitySignals.CwAtPhotoOn && SpWholeWalkOn) foreach (int ei in js.inside)
+            {
+                var ms = js.rowOf.ContainsKey(ei) ? null : MarksOf(ei); if (ms == null) continue; rsOnAxis = spAxis.ContainsKey(ei); bool any = false;
+                foreach (var mk in ms)
+                {
+                    if (mk.style != MkGlyph || mk.pieces == null || mk.what != "crosswalk") continue;
+                    foreach (var pc in mk.pieces) { if (pc == null || (pc.Length != 3 && pc.Length != 4)) continue; int gk0 = throughStrips.Count; RsPoly(origin, map.edges[ei], pc, mk.yellow); SpGlyphPieces++; for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = ei; any = true; }
+                }
+                if (any && spInnerSeen.Add(ei)) SpInnerBars++;
+            }
             rsOnAxis = false;
         }
+        static bool spWalksOnly;   // (tools: WalkPaintList)
+        public static int SpInnerBars; static readonly HashSet<int> spInnerSeen = new HashSet<int>();
         /// <summary>THE STOP BARS ON THE PATCH: CitySignals lays each signal / STOP approach's bar at the road's height 3 cm
         /// up; on the patch (whose height is the junction's own surface) a bar can lie under the pavement. Each bar of a
         /// patched node that stands inside the patch is drawn again on the patch itself, at its own place and size
@@ -154,9 +167,10 @@ namespace PSXRacing.City
                 if (j.approaches == null) continue;
                 foreach (var a in j.approaches)
                 {
-                    if (!js.nodes.Contains(a.node) || (!j.signal && a.ctl != 2) || !js.rowOf.TryGetValue(a.edge, out float row)) continue;
+                    if (!js.nodes.Contains(a.node) || (!j.signal && a.ctl != 2)) continue; bool inIt = LineToBarOn && js.inside.Contains(a.edge);   // (LANES-144) a piece that lies inside the patch altogether: CitySignals leaves its bar to the patch (SpPaintsBar), and nobody painted it
+                    if (!js.rowOf.TryGetValue(a.edge, out float row)) { if (!inIt) continue; }
                     var e = map.edges[a.edge]; float d = e.a == a.node ? a.sStop : e.length - a.sStop;
-                    if (d >= row) continue;   // on its ribbon: drawn there
+                    if (d >= row && !inIt) continue;   // on its ribbon: drawn there
                     RsPaintU(e, false, out int slot, out float uR, out float uL);
                     var r = a.Right; var at0 = a.at; Vector2 oa = default; bool hk9 = spAxis.TryGetValue(a.edge, out var ax) && d < ax.h; if (hk9) { at0 = SpAxisAt(ax, d, out oa); r = new Vector2(-oa.y, oa.x); }   // (ROADSALL: a hooked half's bar, square to its lines; travel is into the node)
                     var nl = new Vector2(-r.y, r.x).normalized;
@@ -1131,7 +1145,7 @@ namespace PSXRacing.City
                 float row = js.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f, old = trims.control.TrimAt(e, n);
                 // a side road's lines end at its stop bar (MUTCD 3B.16), not at the fork
                 bool on8 = SpGen8On && SpSlipJoint(map, js, a.id, n); if (on8) old = 0f;   // (ROADSALL) a road runs straight on where a slip leaves it
-                float bar = SpStopBarAt(map, trims, e, n); if (bar > old) old = bar;
+                float bar = SpStopBarAt(map, trims, e, n); if (bar > old) old = bar; else old = LbEnd(old, bar);
                 float oldEdge = on8 ? 0f : SpOneLinesOn ? trims.control.TrimAt(e, n) : old;   // (PATCH-7) an edge line runs on past the bar, as on the ribbon
                 bool bend9 = spBendHost != null && (spBendHost.a == a.id || spBendHost.b == a.id); if (bend9 || (spl && spAxis.Count > 0 && (js.res.arms.Count == 3 || a.id == hostA || a.id == hostB))) old = oldEdge = 0f;   // (a hook made straight leaves no bend: the lines run to the node all the same, n9426)
                 int fork9 = -1; foreach (var fk in spBendSide) if (fk.a == a.id) fork9 = fk.edgeA; else if (fk.b == a.id) fork9 = fk.edgeB;
@@ -1242,7 +1256,7 @@ namespace PSXRacing.City
                 var e = map.edges[kv.e]; bool in8 = kv.row < 0f, atA = js.nodes.Contains(e.a);
                 float lo = in8 || atA ? 0f : e.length - kv.row, hi = in8 ? e.length : atA ? kv.row : e.length;
                 var ms = MarksOf(e.index); if (ms == null) continue;
-                var lay = LineModel.LayoutOf(e);
+                var lay = LineModel.LayoutOf(e); float bar7 = LineToBarOn && !in8 ? SpStopBarAt(map, trims, e, atA ? e.a : e.b) : -1f;
                 foreach (var mk in ms)
                 {
                     bool own8 = SpOwnLat(mk);
@@ -1251,12 +1265,13 @@ namespace PSXRacing.City
                     if (mk.style == MkDW && hostM >= 0 && e.index != hostM && e.index != hostN && mk.what != null && (mk.what.EndsWith("mouth of e" + hostM) || mk.what.EndsWith("mouth of e" + hostN))) continue;
                     // (PATCH-7) a mark's span often runs to the node; the old ribbon showed it only to its own trim (n1238, n774: lane
                     // lines drawn on through the crosswalk into the middle of the junction)
-                    float old7 = SpOneLinesOn && trims.control != null ? trims.control.TrimAt(e, atA ? e.a : e.b) : 0f; float lo7 = atA ? Mathf.Max(lo, old7) : lo, hi7 = atA ? hi : Mathf.Min(hi, e.length - old7);
+                    float old7 = SpOneLinesOn && trims.control != null ? trims.control.TrimAt(e, atA ? e.a : e.b) : 0f; if (bar7 > 0f && bar7 < old7 && !own8 && mk.style != MkDW) old7 = bar7;   // (LANES 12-25) and as far as a stop bar that stands nearer (Queens Road at n10797)
+                    float lo7 = atA ? Mathf.Max(lo, old7) : lo, hi7 = atA ? hi : Mathf.Min(hi, e.length - old7);
                     if (in8 && trims.control != null) { lo7 = map.nodeEdges[e.a].Count >= 3 ? trims.control.TrimAt(e, e.a) : 0f; hi7 = e.length - (map.nodeEdges[e.b].Count >= 3 ? trims.control.TrimAt(e, e.b) : 0f); }
                     float s0 = Mathf.Max(lo7, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi7, Mathf.Max(mk.s0, mk.s1));
                     if (s1 - s0 < 0.2f || (!own8 && (mk.k < 0 || mk.k >= lay.kind.Length))) continue;
                     byte lk = mk.k >= 0 && mk.k < lay.kind.Length ? lay.kind[mk.k] : LineModel.KEdgeM; bool dot8 = mk.style == MkDW || mk.style == MkAuxDW;
-                    bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.what != "centre pocket");   // (LANES-8) a centre lane's pocket: white where the yellow pair was
+                    bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW && mk.what != StripOpens) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.what != "centre pocket" && mk.what != "middle strip");   // (LANES-8) a centre lane's pocket: white where the yellow pair was
                    
                     RsPaintU(e, yellow, out int slot, out float uR, out float uL);
                     float half = mk.style == MkCH || mk.style == MkGoreCH ? CHHalf : dot8 ? 0.10f : lay.half;
@@ -1850,6 +1865,7 @@ namespace PSXRacing.City
             if (spPlan == null || !spPlan.TryGetValue(n, out var b)) return null;
             // (ROADSALL) its rows on the road's own edges and heights as they are now, or the node stays on the old builder (in the place of PATCH-7's SpPlanFits, which refuses every moved row)
             if (!RaRefit(map, b, spPlanOpen.TryGetValue(n, out var ro) ? ro : null, out string rwhy)) { SpPlanOff++; SpWhy[n] = rwhy; SpFall(b.surveyKind, rwhy); return null; }
+            if (CornerLevelOn) ClSides(map, b);   // (CROSSING 144) level with the roads beside it that are no arms of it (CityMeshes.CornerLevel.cs)
             SpTaken[SpK(b.surveyKind)]++;
             if (spPlanOpen.TryGetValue(n, out var op)) foreach (long k in op) SpOpenPairs.Add(k);
             if (spPlanInfo.TryGetValue(n, out var inf)) SpInfo[n] = inf;
@@ -1890,8 +1906,10 @@ namespace PSXRacing.City
             }
             w.Flush(); return ms.ToArray();
         }
+        public static int SpBridgesCut; public static double SpBridgeMs;
         static Dictionary<int, JunctionSurfaces.Built> SpPlanRead(byte[] data, CityMap map)
         {
+            SpBridgesCut = 0; SpBridgeMs = 0;
             var d = new Dictionary<int, JunctionSurfaces.Built>();
             using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(data)))
             {
@@ -1926,10 +1944,12 @@ namespace PSXRacing.City
                     res.fillVerts = RL(r); int ny = r.ReadInt32(); res.fillY = new List<float>(ny); for (int q = 0; q < ny; q++) res.fillY.Add(r.ReadSingle());
                     int nt = r.ReadInt32(); res.tris = new List<int>(nt); for (int q = 0; q < nt; q++) res.tris.Add(r.ReadInt32()); res.ringCount = r.ReadInt32();
                     spPlanInfo[node] = r.ReadString();
+                    { var cw = System.Diagnostics.Stopwatch.StartNew(); if (JunctionOutline.CutStoredBridges(res)) SpBridgesCut++; SpBridgeMs += cw.Elapsed.TotalMilliseconds; }   // (CROSSING 144) no ridge along the line from an island to the edge
                     b.min = b.max = res.outline[0]; foreach (var q in res.outline) { b.min = Vector2.Min(b.min, q); b.max = Vector2.Max(b.max, q); }
                     d[node] = b;
                 }
             }
+            if (SpBridgesCut > 0) Debug.Log($"[City] CROSSING 144, no ridge from an island to the edge, no straight edge over a sag: {SpBridgesCut} junction surfaces filled again ({JunctionOutline.BridgePoints} points on the lines to islands, {JunctionOutline.EdgePoints} on outer edges, {JunctionOutline.BridgeCutRefused} refused), {SpBridgeMs:0} ms");
             return d;
         }
     }

@@ -72,6 +72,28 @@ namespace PSXRacing.City
         /// <summary>The fan's surface under a point (the junction this node draws into); false outside it.</summary>
         internal static bool MpFanY(CityMap map, Trims trims, int node, Vector2 q, out float y) { if (!InsideFanY(map, trims, FanKey(trims, node), q, out y)) return false; y += FanProudM; return true; }
 
+        /// <summary>(LANES-144) The pavement under a point inside a signal: any of its nodes' fans (a hand's breadth past the rim counts: two fans meet in a hairline), or a road drawn between them.</summary>
+        internal static bool CpPavedAt(CityMap map, Trims trims, int[] nodes, int own, Vector2 q, out float y)
+        {
+            y = 0f; if (nodes == null) return false; int last = -1;
+            foreach (int n in nodes)
+            {
+                int k = FanKey(trims, n); if (k == last) continue; last = k; var (ring, tris) = FanRing(map, trims, k); if (ring.Count < 3 || tris.Count < 3) continue; bool inside = false; float dMin = float.MaxValue;
+                for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+                {
+                    Vector2 a = new Vector2(ring[j].pos.x, ring[j].pos.z), b = new Vector2(ring[i].pos.x, ring[i].pos.z); if ((b.y > q.y) != (a.y > q.y) && q.x < (a.x - b.x) * (q.y - b.y) / (a.y - b.y) + b.x) inside = !inside;
+                    var ab = a - b; float l2 = ab.sqrMagnitude, t = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(q - b, ab) / l2) : 0f; dMin = Mathf.Min(dMin, Vector2.Distance(q, b + ab * t));
+                }
+                if ((inside || dMin < 0.15f) && FanY(map, trims, k, ring, tris, q, out y)) return true;
+            }
+            foreach (int n in nodes) foreach (int oi in map.nodeEdges[n])
+            {
+                var o = map.edges[oi]; if (oi == own || o.a == o.b || !CitySignals.ScOn(o, q)) continue; CityElevation.ProjectOn(o, q, out float s); if (!trims.Internal(oi) && (s < trims.atA[oi] || s > o.length - trims.atB[oi])) continue; y = o.YAt(s); return true;
+            }
+            if (own < 0 && PfOpenY(map, trims, q, out y)) return true;   // (MEDIANS-144) the asphalt in front of the median's nose: CityMeshes.PoleFoot.cs
+            return false;
+        }
+
         /// <summary>The curb returns' trims by the rule's own radii (none of an earlier pass), then the planned mouths.</summary>
         static bool[] MpTrims(CityMap map, Trims t) { mpR.Clear(); mpMeet.Clear(); mpNodes.Clear(); var medianX = JunctionTrims(map, t); MpPull(map, t, medianX); return medianX; }
         struct MpEnd { public CityMap.Edge e; public int node; public bool row; public MpArm m; public float old, s, need, meetL, meetR; public Vector2 p, u, l, r; public float ang; }

@@ -25,14 +25,16 @@ namespace PSXRacing.City
         // ---- 1. the rows on the road as it is
         public static int RaRows, RaRowsMoved, RaPatchesRefilled, RaPatchesDropped; public static float RaRowMax, RaRowYMax; public static double RaRefitMs;
         const float RaMoveTol = 0.02f, RaHeightTol = 0.003f, RaGradeTol = 0.003f;
-        static void RaReset() { RaRows = RaRowsMoved = RaPatchesRefilled = RaPatchesDropped = 0; RaRowMax = RaRowYMax = 0f; RaRefitMs = 0; }
+        static readonly System.Text.StringBuilder raDropped = new System.Text.StringBuilder();
+        static void RaDropNote(CityMap map, JunctionSurfaces.Built b, string why, float mv, string far) { var q = map.nodes[b.ownerNode]; if (raDropped.Length < 6000) raDropped.Append($" n{b.ownerNode} ({q.x:0},{q.y:0}) corner {mv:0.0} m (arms{far}): {why.Replace("(ROADSALL) ", "")};"); }
+        static void RaReset() { raDropped.Clear(); RaRows = RaRowsMoved = RaPatchesRefilled = RaPatchesDropped = 0; RaRowMax = RaRowYMax = 0f; RaRefitMs = 0; }
 
         static bool RaRefit(CityMap map, JunctionSurfaces.Built b, long[] open, out string why)
         {
             why = null; var r = b.res; int na = r.arms.Count;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var nR = new Vector2[na]; var nL = new Vector2[na]; var ny = new float[na]; var ng = new float[na]; var tO = new Vector2[na];
-            float mv = 0f, my = 0f, mg = 0f;
+            float mv = 0f, my = 0f, mg = 0f; string far = "";
             for (int i = 0; i < na; i++)
             {
                 var a = r.arms[i]; var e = map.edges[a.id]; float row = b.rowOf[a.id], s = Mathf.Clamp(a.fromA ? row : e.length - row, 0f, e.length);
@@ -42,7 +44,7 @@ namespace PSXRacing.City
                 nL[i] = p + left * (a.fromA ? eP : eM); nR[i] = p - left * (a.fromA ? eM : eP);
                 float s2 = Mathf.Clamp(a.fromA ? s + 2f : s - 2f, 0f, e.length), run = Mathf.Abs(s2 - s);
                 ny[i] = e.YAt(s); ng[i] = run > 0.5f ? (e.YAt(s2) - ny[i]) / run : r.grade[i];
-                float d = Mathf.Max((nL[i] - r.rowL[i]).magnitude, (nR[i] - r.rowR[i]).magnitude), dy = Mathf.Abs(ny[i] - r.yR[i]);
+                float d = Mathf.Max((nL[i] - r.rowL[i]).magnitude, (nR[i] - r.rowR[i]).magnitude), dy = Mathf.Abs(ny[i] - r.yR[i]); if (d > 1f) far += $" e{a.id} {d:0.0}";
                 RaRows++; if (d > RaMoveTol || dy > RaHeightTol) RaRowsMoved++;
                 mv = Mathf.Max(mv, d); my = Mathf.Max(my, dy); mg = Mathf.Max(mg, Mathf.Abs(ng[i] - r.grade[i]));
             }
@@ -63,12 +65,18 @@ namespace PSXRacing.City
                 for (int q = 0; q <= cnt; q++) { int k = (iL[i] + q) % mo; if (q > 0 && q < cnt && corner.Contains(k)) bad = "the arms are not in the outline's order"; S.Add(r.outline[k]); }
                 if (bad != null || cnt <= 1) continue;   // (one step: straight across to the next arm's row)
                 bool shared = open != null && System.Array.IndexOf(open, ((long)r.arms[i].id << 32) | (uint)r.arms[j].id) >= 0;
-                if (SpShiftOn && !shared) { if (!SpShiftRun(S, nL[i], nR[j], tO[i], tO[j], o)) bad = "the patch's edge lies over 5 m off the road's at its row"; continue; }
+                if (SpShiftOn && !shared)
+                {
+                    // (LANES 144) the stored surface was laid to the road the game had: where the photograph gives a road two or three lanes more, or a half starts beside its road and no longer 5 m out, the row moves by more than 5 m, back to where the survey has the curb
+                    spShiftMaxM = LineModel.ReadLanesOn || LineModel.SplitStraightOn ? 9f : 5f;
+                    try { if (!SpShiftRun(S, nL[i], nR[j], tO[i], tO[j], o)) bad = "the patch's edge lies too far off the road's at its row"; } finally { spShiftMaxM = 5f; }
+                    continue;
+                }
                 float L = 0f; for (int q = 1; q <= cnt; q++) L += (S[q] - S[q - 1]).magnitude;
                 Vector2 di = nL[i] - r.rowL[i], dj = nR[j] - r.rowR[j]; float arc = 0f;
                 for (int q = 1; q < cnt; q++) { arc += (S[q] - S[q - 1]).magnitude; o.Add(S[q] + Vector2.Lerp(di, dj, L > 1e-4f ? arc / L : 0f)); }
             }
-            if (bad != null) { why = "(ROADSALL) " + bad; RaPatchesDropped++; RaRefitMs += sw.Elapsed.TotalMilliseconds; return false; }
+            if (bad != null) { why = "(ROADSALL) " + bad; RaPatchesDropped++; RaDropNote(map, b, why, mv, far); RaRefitMs += sw.Elapsed.TotalMilliseconds; return false; }
             var keep = (r.rowR, r.rowL, r.yR, r.yL, r.grade, r.quad, r.qc, r.warp, r.rise, r.cut);
             r.rowR = nR; r.rowL = nL; r.yR = (float[])ny.Clone(); r.yL = (float[])ny.Clone(); r.grade = ng;
             string fit = JunctionOutline.FitRows(r); bool ok = fit == null;
@@ -82,13 +90,13 @@ namespace PSXRacing.City
             if (!ok)
             {
                 (r.rowR, r.rowL, r.yR, r.yL, r.grade, r.quad, r.qc, r.warp, r.rise, r.cut) = keep;
-                why = "(ROADSALL) " + fit; RaPatchesDropped++; RaRefitMs += sw.Elapsed.TotalMilliseconds; return false;
+                why = "(ROADSALL) " + fit; RaPatchesDropped++; RaDropNote(map, b, why, mv, far); RaRefitMs += sw.Elapsed.TotalMilliseconds; return false;
             }
             b.min = b.max = r.outline[0]; foreach (var q in r.outline) { b.min = Vector2.Min(b.min, q); b.max = Vector2.Max(b.max, q); }
             b.floor = null; RaPatchesRefilled++; RaRefitMs += sw.Elapsed.TotalMilliseconds;
             return true;
         }
-        public static string RaRefitReport() => $"[RoadsAll] patch rows on the road as it is: {RaRows} rows read, {RaRowsMoved} off the plan's (corner by up to {RaRowMax:0.00} m, height by up to {RaRowYMax * 1000f:0} mm); {RaPatchesRefilled} patches filled again, {RaPatchesDropped} left on the old builder, in {RaRefitMs:0} ms";
+        public static string RaRefitReport() => $"[RoadsAll] patch rows on the road as it is: {RaRows} rows read, {RaRowsMoved} off the plan's (corner by up to {RaRowMax:0.00} m, height by up to {RaRowYMax * 1000f:0} mm); {RaPatchesRefilled} patches filled again, {RaPatchesDropped} left on the old builder, in {RaRefitMs:0} ms{(raDropped.Length > 0 ? ":" + raDropped : "")}";
 
         // ---- 2. the ribbon's own answer about its lines
         /// <summary>Does the ribbon of e paint line k of its layout (a curbed side's edge line is not painted)?</summary>

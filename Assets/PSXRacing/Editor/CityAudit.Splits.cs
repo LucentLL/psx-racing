@@ -90,7 +90,7 @@ namespace PSXRacing.EditorTools
             // the three same-name fan meetings on Beatties Ford (no SPLT record): measured alike
             foreach (int n in new[] { 634, 7868, 9152 })
             {
-                if (map.graphHash != LineModel.SplitsGraph || n >= map.nodes.Length) continue;
+                if (map.listHash != LineModel.SplitsGraph || n >= map.nodes.Length) continue;
                 int u = -1; var cs = new List<int>();
                 foreach (int ei in map.nodeEdges[n])
                 {
@@ -108,7 +108,7 @@ namespace PSXRacing.EditorTools
                 int nm = 0;
                 foreach (var mt in LineModel.MeetingNodesAll(map))
                 {
-                    if (map.graphHash == LineModel.SplitsGraph && (mt.node == 634 || mt.node == 7868 || mt.node == 9152)) continue;
+                    if (map.listHash == LineModel.SplitsGraph && (mt.node == 634 || mt.node == 7868 || mt.node == 9152)) continue;
                     foreach (int ci in new[] { mt.a, mt.b })
                     {
                         var m = MeasureSplitEnd(map, t, partner, splitNodes, mt.node, mt.u, ci);

@@ -208,7 +208,7 @@ namespace PSXRacing.City
         {
             if (!CityMeshes.DotMarksOn || j.approaches.Count < 2) return;
             // (LANES 12-24) seen on the overhead photo: no dotted line for the traffic going straight on in the box (North Tryon at Sugar Creek)
-            if (LineModel.NoDotsSeenOn) foreach (int n0 in j.nodes) if (extSeenNone.Contains(n0) && map.graphHash == 0xb2aa3453u) { Dot.extSkippedNarrow++; return; }
+            if (LineModel.NoDotsSeenOn) foreach (int n0 in j.nodes) if (extSeenNone.Contains(n0) && map.listHash == 0xb2aa3453u) { Dot.extSkippedNarrow++; return; }
             DotArmsOut(map, trims, j);
             CityMeshes.DotFans(map, trims, j.nodes, dotFans);
             bool OnPave(Vector2 q, float yy) => DotOnPave(map, q, yy) || CityMeshes.DotInFans(dotFans, q);
@@ -387,7 +387,7 @@ namespace PSXRacing.City
                     else
                     { tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 1); tris.Add(i0); tris.Add(i0 + 3); tris.Add(i0 + 2); }
                 }
-                Dot.cwFurniture++;
+                Dot.cwFurniture++; if (walkTell != null) walkTell[((long)cw.edge << 1) | (e.a == cw.node ? 0L : 1L)] = nB;
             }
         }
 

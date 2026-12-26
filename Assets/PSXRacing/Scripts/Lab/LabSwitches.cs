@@ -755,6 +755,14 @@ namespace PSXRacing
                 env = new[] { "PSX_BLDGMAT" }, members = new[] { "TextureHD.BuildingsHD" },
                 builtValue = () => TextureHD.BuildingsBuilt,
             });
+            // ground 12-25: the old concrete of Charlotte's bridge decks, brown since the HTML game (TextureHD.DeckGray)
+            Register(new LabRow
+            {
+                id = "deckgray", group = LabGroup.World, name = "BRIDGES: GRAY CONCRETE", when = LabWhen.Now, pcOnly = true,
+                def = () => TextureHD.DeckGrayDefault,
+                look = "Charlotte, best by day on I-485 or I-277: the road across an older bridge is light gray concrete, as in the photos. OLD: the color of sand.",
+                env = new[] { "PSX_DECKGRAY" }, members = new[] { "TextureHD.DeckGray" },
+            });
             // relief 12-25 (HDRelief.cs): the HD normal maps' frame, mirrored since the HD tier was made
             Register(new LabRow
             {
