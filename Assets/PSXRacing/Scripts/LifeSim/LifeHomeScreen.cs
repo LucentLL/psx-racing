@@ -165,6 +165,7 @@ namespace PSXRacing.LifeSim
 
         void Start()
         {
+            if (ground != null) return;   // the phone on foot: LifeHomeScreen.PhoneGround.cs
             // ARCADE (ArcadeMode, 2026-11-03): the title's third door - any
             // car, any course, nothing banked - is its own small front end in
             // this scene, as the CITY edition's is. FIRST, because a session
@@ -306,6 +307,7 @@ namespace PSXRacing.LifeSim
             // Coming back in from somewhere that asked for a particular screen.
             // Read once and cleared, so it is a hand-off and not a preference.
             if (!string.IsNullOrEmpty(PendingTab)) { tab = PendingTab; PendingTab = null; }
+            if (PendingClub != null) { if (tab == "club") clubView = PendingClub; PendingClub = null; }
             if (tab == "tapes") ToRecordings();   // footage144: a recording was watched; its folder is on the computer
 
             // A TOWN ERRAND'S WAY BACK ONLY SURVIVES THE HOP THAT ARMED IT.
@@ -608,6 +610,7 @@ namespace PSXRacing.LifeSim
                 else Toast("RACE RESULT: " + raceSummary + (note != null ? "  ·  " + note : ""));
             }
             else if (driveSummary != null) Toast(driveSummary);
+            if (groundCarry != null) { Toast(groundCarry); groundCarry = null; }   // said on the phone in the street he comes from
         }
 
         // =================== new-game wizard ===================
@@ -1426,6 +1429,7 @@ namespace PSXRacing.LifeSim
 
         void Rebuild()
         {
+            if (ground != null) { GroundRebuild(); return; }
             // A call is over the page: the page waits, the words are drawn again. An answer that went to another page ends the call.
             if (OverUp && !overUnder)
             {
@@ -1834,6 +1838,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void Update()
         {
+            if (ground != null) { GroundTick(); return; }
             TickToast();
             TickScreenWatch();
             TickDevice();   // round PCMODEL-1215: LAB "pcmodel" flipped under the computer's page
@@ -8241,7 +8246,12 @@ namespace PSXRacing.LifeSim
         /// with different reasons to be there — one is where the car lives, the
         /// other is where the errands are.
         /// </summary>
-        void StartShops()
+        void StartShops() => StartShops(false);
+
+        /// <summary>To the shift: his car at the curb, himself at the counter, and the first order on its way in (TownWorld.AtTheCounter).</summary>
+        void StartWork() => StartShops(true);
+
+        void StartShops(bool toWork)
         {
             int idx = TrackCatalog.TownSceneIndex;
             if (idx <= 0 || idx >= SceneManager.sceneCountInBuildSettings)
@@ -8252,6 +8262,7 @@ namespace PSXRacing.LifeSim
             if (!CarIsHere()) return;
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;
+            if (toWork) PizzaRun.GoingToWork = PizzaRun.SpawnAtShop = true;
             RaceHandoff.FreeRoam = true;
             RaceHandoff.CarId = S.activeCar;
             RaceHandoff.CarSpecId = S.ActiveCar != null ? S.ActiveCar.specId : "";

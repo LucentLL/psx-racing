@@ -149,6 +149,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 PhoneLine.On = true;
+                Debug.Log("[phone1225] " + PhoneModelImport.Apply());
                 if (only != "calls") CaptureOverDesk();
                 if (only == "desk") return;
                 if (surveySizes == null && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_PHONE_SIZES")))

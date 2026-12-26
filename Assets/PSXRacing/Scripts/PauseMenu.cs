@@ -114,7 +114,8 @@ namespace PSXRacing
 
             var kb = Keyboard.current;
             var pad = Gamepad.current;
-            bool toggle = (kb != null && kb.escapeKey.wasPressedThisFrame) ||
+            // (on foot with the phone at his ear ESC is the talk's: one step back, or hang up. START still pauses.)
+            bool toggle = (kb != null && kb.escapeKey.wasPressedThisFrame && (open || !LifeSim.PhoneLine.Busy)) ||
                           (pad != null && pad.startButton.wasPressedThisFrame) ||
                           // a wheel's PAUSE button (WHEEL SETUP > BUTTONS)
                           (WheelInput.Active && WheelInput.PausePressed);

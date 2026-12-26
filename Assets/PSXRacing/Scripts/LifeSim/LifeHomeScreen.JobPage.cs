@@ -99,6 +99,7 @@ namespace PSXRacing.LifeSim
             if (onNow && anyCar)
             {
                 int st = WorkSchedule.StartAt(S, S.day, S.slotIndex);
+                bool atCounter = PhoneLine.On && TrackCatalog.TownSceneIndex > 0;
                 string until = WorkSchedule.HoursLine(Mathf.Max(0, st));
                 until = until.Substring(until.LastIndexOf(" - ", System.StringComparison.Ordinal) + 3);
                 NowCard(new NowThing
@@ -108,7 +109,9 @@ namespace PSXRacing.LifeSim
                     title = S.playerJob + "  ·  TONY'S",
                     line = "UNTIL " + until + "  ·  CLOCK ON AT THE COUNTER",
                     refusal = c => CarStays(c), fits = "READY",
-                    driveLabel = "GO TO WORK", driveUnder = "THE ARROW POINTS TO TONY'S",
+                    // straight to the counter (owner, 2026-12-25), or down the street as before
+                    goLabel = "GO TO WORK", goUnder = "YOU START AT THE COUNTER", go = atCounter ? StartWork : (System.Action)null,
+                    driveLabel = atCounter ? "DRIVE THERE" : "GO TO WORK", driveUnder = "THE ARROW POINTS TO TONY'S",
                     drive = StartTown,
                 }, x, ref y, w);
             }

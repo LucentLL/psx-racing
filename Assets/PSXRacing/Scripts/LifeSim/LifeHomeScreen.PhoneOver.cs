@@ -54,6 +54,7 @@ namespace PSXRacing.LifeSim
             var on = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             overFocus = on != null && on.name.StartsWith("Btn_", System.StringComparison.Ordinal) ? on.name.Substring(4) : null;
             if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; }
+            if (ground != null) GroundOpen();
             over.Show();
             OverEnter(call.step);
         }
@@ -77,10 +78,14 @@ namespace PSXRacing.LifeSim
             lineTab = null;
             OverForget();
             if (over == null) return;
+            // the car he came in has gone on the truck: no way back out to it
+            var gone = Town.TownReturn.Pending ? CarWhere.StandPlace(S, S.FindCar(Town.TownReturn.CarId)) : null;
+            if (gone != null && gone.name != Town.TownReturn.VenueName) Town.TownReturn.Clear();
             // what was being said at the top goes on over the page
             string say = statusText != null && statusText.transform.IsChildOf(over.Canvas.transform) ? statusText.text : null;
             if (say != null) { Destroy(statusText.transform.parent.gameObject); statusText = null; }
             over.Hide();
+            if (ground != null) { GroundClose(led, say); return; }
             if (led || lineGone) return;   // (the page it led to is being built by whoever led there)
             focusAfterRebuild = overFocus;
             Rebuild();
@@ -430,7 +435,7 @@ namespace PSXRacing.LifeSim
             y -= 40f;
             float bw = (iw - 12f) * 0.5f;
             CdAction("Btn_popup_yes", PhoneTexts.Get(null, "ring.yes", 0), null, x, y, bw, bh, GoBg, PhoneLine.Answer, null, 22);
-            CdAction("Btn_popup_no", PhoneTexts.Get(null, "ring.no", 0), null, x + bw + 12f, y, bw, bh, CdPressBg, PhoneLine.HangUp, null, 22);
+            CdAction("Btn_popup_no", PhoneTexts.Get(null, c.matter == PhoneTalk.AboutOrder ? "ring.no.order" : "ring.no.cell", 0), null, x + bw + 12f, y, bw, bh, CdPressBg, PhoneLine.HangUp, null, 22);
             phoneActs.Add(PhoneLine.Answer);
             phoneZero = PhoneLine.HangUp;
         }
@@ -545,7 +550,8 @@ namespace PSXRacing.LifeSim
 
             // ---- who ----
             float x = r.x + P, top = r.y + h - P, y = top;
-            string who = p != null ? p.name : "ANSWERING MACHINE";
+            string caller = talkProof == null && talk != null ? talk.who : null;   // (a customer on Tony's line)
+            string who = caller ?? (p != null ? p.name : ShopTalk.MachineName);
             if (p != null && tape) who += " (THEIR MACHINE)";
             string pill = null; Color pillBg = StNoneBg;
             if (p != null && Relations.On && Relations.HasStanding(p))
@@ -560,7 +566,7 @@ namespace PSXRacing.LifeSim
             EvLine(who, low ? 24 : 28, x, y, pillUp ? nameW - pw - 14f : nameW, nameH, MenuKit.Accent);
             if (pillUp) CdPill(null, pill, x + Mathf.Min(wants, nameW - pw - 14f) + 14f + pw, y - (nameH - 28f) * 0.5f, pillBg);
             y -= nameH;
-            string sub = p != null ? PlaceKindWord(p) + "  ·  " + p.phone + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + LifeRules.ShortName(car) : "")
+            string sub = caller != null ? "ON TONY'S LINE" : p != null ? PlaceKindWord(p) + "  ·  " + p.phone + (pill != null && !pillUp ? "  ·  " + pill : "") + (car != null ? "  ·  " + LifeRules.ShortName(car) : "")
                        : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
             EvLine(sub, 20, x, y, inner, subH, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             y = top - headH;

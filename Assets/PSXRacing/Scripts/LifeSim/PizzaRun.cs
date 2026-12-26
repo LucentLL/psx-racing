@@ -47,6 +47,14 @@ namespace PSXRacing.LifeSim
         /// would teleport the commute they drove ten minutes ago.</summary>
         public static bool SpawnAtShop;
 
+        /// <summary>GO TO WORK was pressed at home: the town opens with his car at the curb and him inside, at the counter. TownWorld
+        /// reads it; <see cref="AtWork"/> is what is left for the room.</summary>
+        public static bool GoingToWork;
+        /// <summary>He has just been stood at the counter to work: the shop's computer opens by itself and clears it.</summary>
+        public static bool AtWork;
+        /// <summary>There is a computer in the shop that shows the orders, the way there and the print button.</summary>
+        public static bool ShopComputer;
+
         /// <summary>The ticket, rolled at the counter. Same fields PizzaShift
         /// used to pour straight into RaceHandoff; they wait here now because
         /// the race no longer starts at the shop door.</summary>
