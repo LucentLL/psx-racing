@@ -393,9 +393,11 @@ namespace PSXRacing.EditorTools
                 if (ForecourtMode.OnFoot || Of(here, "page") as LifeHomeScreen != null) { Check(false, "the visit by the " + with + " did not come back to the seat"); Done(); yield break; }
             }
             yield return Take("pad");
+            yield return Until(() => ForecourtMode.OfferGetOut, 6f);   // (he has only just sat down)
+            string door = ForecourtMode.Prompt;
             yield return Press(GamepadButton.West);
             yield return Until(() => ForecourtMode.OnFoot, 6f);
-            Check(ForecourtMode.OnFoot, "out of the car, by the pad");
+            Check(ForecourtMode.OnFoot, "out of the car, by the pad", door);
             if (!ForecourtMode.OnFoot) { Done(); yield break; }
             yield return Frames(20);
 
