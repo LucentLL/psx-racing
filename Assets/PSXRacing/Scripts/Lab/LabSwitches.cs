@@ -849,7 +849,7 @@ namespace PSXRacing
             // winter145 (12-26): PC144 on the career's February 9 (WinterLook.cs)
             Register(new LabRow
             {
-                id = "winterlook", group = LabGroup.World, name = "WINTER: BARE TREES, NATURAL GREEN", when = LabWhen.Now, pcOnly = true,
+                id = "winterlook", group = LabGroup.World, name = "WINTER: BARE TREES, TRUE GREEN", when = LabWhen.Now, pcOnly = true,
                 def = () => WinterLook.Default,
                 look = "December to February, mountain stages and Charlotte. Pines, laurel and ferns in the green they have in fall, not neon. Beeches, maples and dogwoods bare in light grey twigs, near and far, pale leaves on small beeches only. The yellow tufts along the pavement dull and few. No snow on the ground unless the GROUND row says snow. OLD: neon plants, orange crowns, white torn patches.",
                 env = new[] { "PSX_WINTERLOOK" }, members = new[] { "WinterLook.On" },
