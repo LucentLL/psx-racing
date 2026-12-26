@@ -210,6 +210,8 @@ namespace PSXRacing.LifeSim
             var c = PhoneLine.Now;
             if (c == null) return true;
             if (c.step != overStep) { OverEnter(c.step); return true; }   // (picked up on the desk, or no waiting)
+            // (a frame that takes long, the phone drawn for the first time, a street loading, is not ringing time: the four rings are there to be heard)
+            if (overStep == PhoneStep.Bell && Time.unscaledDeltaTime > 0.25f) overAt += Time.unscaledDeltaTime - 0.25f;
             float t = Time.unscaledTime - overAt;
             var pad = Gamepad.current;
             var kb = Keyboard.current;

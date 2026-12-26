@@ -200,14 +200,8 @@ namespace PSXRacing.Town
             var ground = MenuKit.Stretch(frame, "Ground", Vector2.zero, Vector2.one, 2f, 2f, 2f, -2f, Color.white);
             ground.gameObject.AddComponent<RectMask2D>();
             float iw = w - 4f, ih = h - 4f;
-            // the way fills the sheet, with a margin for its words, however long and thin it is
-            Vector2 lo = Vector2.Min(shop, door), hi = Vector2.Max(shop, door);
-            foreach (var p in way) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
-            // and a stretch of the door's own street: the first houses of it had no room for its name
-            foreach (var p in Stretch(plan, door, 90f)) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
-            var mid = (lo + hi) * 0.5f;
-            var span = hi - lo + Vector2.one * 8f;
-            float s = Mathf.Min((iw - 110f) / span.x, (ih - 90f) / span.y);
+            var span = Span(plan, way, shop, door, out var mid);
+            float s = Mathf.Min((iw - SideRoom) / span.x, (ih - TopRoom) / span.y);
             Vector2 L(Vector2 p) => (p - mid) * s;
 
             var go = new GameObject("Roads", typeof(RectTransform), typeof(CanvasRenderer));
@@ -309,6 +303,26 @@ namespace PSXRacing.Town
                 Word("N", c + new Vector2(0f, -13f), 0f, 18, true);
                 break;
             }
+        }
+
+        const float SideRoom = 110f, TopRoom = 90f;
+
+        /// <summary>The way fills the sheet, with a margin for its words, however long and thin it is; and a stretch of the door's
+        /// own street is on it (the first houses of it had no room for its name).</summary>
+        static Vector2 Span(RoadPlan plan, List<Vector2> way, Vector2 shop, Vector2 door, out Vector2 mid)
+        {
+            Vector2 lo = Vector2.Min(shop, door), hi = Vector2.Max(shop, door);
+            foreach (var p in way) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
+            foreach (var p in Stretch(plan, door, 90f)) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
+            mid = (lo + hi) * 0.5f;
+            return hi - lo + Vector2.one * 8f;
+        }
+
+        /// <summary>How tall a map of this width has use for: a way along one straight street needs no tall one.</summary>
+        public static float Tall(RoadPlan plan, List<Vector2> way, Vector2 shop, Vector2 door, float w)
+        {
+            var span = Span(plan, way, shop, door, out _);
+            return Mathf.Max(190f, span.y * (w - 4f - SideRoom) / span.x + TopRoom + 60f);
         }
 
         /// <summary>The street the door stands at, as far as so many meters from it.</summary>
@@ -470,16 +484,62 @@ namespace PSXRacing.Town
                 if (i == 2 || i == facts.Count - 1 && i < 2) y -= 28f;
                 if (wide) { T(facts[i], 20, m, y, iw, 26f, ink, bold: true); y -= 28f; }
             }
+            // The way in words, in the largest letters the map leaves room for (a line may take two rows for it), then the map in the rest.
             var words = p.words ?? new List<string>();
-            float rowH = 28f, below = words.Count * rowH + 12f, mapH = h + y - below - 8f;
-            y -= 4f;
-            if (p.way != null && p.way.Count > 1 && mapH > 90f)
+            var plan = p.way != null && p.way.Count > 1 ? new RoadPlan { points = p.roads.ToArray(), runs = p.runs.ToArray(), names = p.names.ToArray(), houses = p.houses.ToArray() } : null;
+            float left = h + y - 20f, map = plan != null ? RoadMap.Tall(plan, p.way, p.from, p.to, iw) : 0f, below = 0f;
+            var rows = new List<List<string>>();
+            int letter = Largest;
+            for (; ; letter -= 2)
             {
-                RoadMap.Build(sheet, new RoadPlan { points = p.roads.ToArray(), runs = p.runs.ToArray(), names = p.names.ToArray(), houses = p.houses.ToArray() }, p.way, p.from, p.to, p.mark, m, y, iw, mapH);
+                Rows(sheet, words, letter, iw - Hang(letter), rows);
+                int n = 0;
+                foreach (var r in rows) n += r.Count;
+                below = n * RowH(letter) + Mathf.Max(0, rows.Count - 1) * (letter - Least) * 0.75f;
+                if (letter <= Least || below + map <= left) break;
+            }
+            float mapH = left - below;
+            y -= 4f;
+            if (plan != null && mapH > 90f)
+            {
+                RoadMap.Build(sheet, plan, p.way, p.from, p.to, p.mark, m, y, iw, mapH);
                 y -= mapH + 8f;
             }
-            for (int i = 0; i < words.Count; i++) { T((i + 1) + ".  " + words[i], 20, m, y, iw, rowH, ink); y -= rowH; }
+            for (int i = 0; i < rows.Count; i++)
+            {
+                T((i + 1) + ".", letter, m, y, Hang(letter), RowH(letter), ink);
+                foreach (string row in rows[i]) { T(row, letter, m + Hang(letter), y, iw - Hang(letter), RowH(letter), ink); y -= RowH(letter); }
+                y -= (letter - Least) * 0.75f;
+            }
             return fits && -y <= h + 1f;
+        }
+
+        const int Largest = 28, Least = 20;
+        static float RowH(int letter) => letter * 1.4f;
+        static float Hang(int letter) => letter * 1.5f;
+
+        /// <summary>Each line on as many rows as it takes at this size of letter.</summary>
+        static void Rows(RectTransform sheet, List<string> words, int letter, float w, List<List<string>> into)
+        {
+            into.Clear();
+            var probe = MenuKit.Label(sheet, "", letter, new Vector2(0f, 1f), Vector2.zero, TextAnchor.MiddleLeft, Color.clear, w, 40f);
+            probe.horizontalOverflow = HorizontalWrapMode.Overflow;
+            probe.fontSize = letter;
+            float Wide(string s) { probe.text = s; return probe.preferredWidth; }
+            foreach (string line in words)
+            {
+                var rows = new List<string>();
+                string row = "";
+                foreach (string word in line.Split(' '))
+                {
+                    string more = row.Length > 0 ? row + " " + word : word;
+                    if (row.Length > 0 && Wide(more) > w) { rows.Add(row); row = word; } else row = more;
+                }
+                rows.Add(row);
+                into.Add(rows);
+            }
+            probe.gameObject.SetActive(false);
+            if (Application.isPlaying) Object.Destroy(probe.gameObject); else Object.DestroyImmediate(probe.gameObject);
         }
     }
 }
