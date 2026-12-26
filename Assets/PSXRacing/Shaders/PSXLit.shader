@@ -591,7 +591,7 @@ Shader "PSX/Lit"
             // re-laid at 8 floors x 8 bays; 7 the structure's parts (drawn as
             // a surface by the cornices and roof gear: 8 m a repeat up it).
             #define FACADE_COLS 16.0
-            #if defined(PSX_FACADE) && (defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+            #if defined(PSX_UPTOWN_LOOK) && defined(PSX_FACADE) && (defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)   // PC143: left out for its cost, PSX_UPTOWN_LOOK is defined nowhere
                 // THE UPTOWN WALLS (uptown-1224, look and art by Codex): City/UptownFacades.cs, UptownDistrict.cginc. A PC's facades
                 // only; _UptownOn 0 off, 1 the Enhanced slices, 2 the HD ones. No keyword; in HD no sampler of its own.
                 #define UPTOWN_WALL

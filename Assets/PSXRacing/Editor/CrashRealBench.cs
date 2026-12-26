@@ -460,7 +460,9 @@ namespace PSXRacing.EditorTools
             Say("  bent after the blow: " + string.Join("; ", CrashCost.Shown) + $"; the workers were late {CrashCost.Late} times");
             if (cb == null || !cb.Showing) Say("  NOT BENT, the player's: " + CrashBody.Tell(body.bodyFilter));
             if (needOther && (ob == null || !ob.Showing)) Say("  NOT BENT, the saloon: " + (ct != null ? CrashBody.Tell(ct.Body) : "no book"));
-            Check(cb != null && cb.Showing && (!needOther || ob != null && ob.Showing), id + ": the crash bent " + (needOther ? "both bodies" : "the player's body"));
+            // (CrashBody.SidesBend off: a car struck in its doors alone keeps the old dents)
+            bool oldDoor = !CrashBody.SidesBend && L != null && L.incidents.Any(i => i.dents != null && i.dents.Count > 0) && L.incidents.All(i => i.dents == null || i.dents.All(d => d.kind == 0 && Mathf.Abs(d.d.x) > 0.7f));
+            Check((oldDoor || cb != null && cb.Showing) && (!needOther || ob != null && ob.Showing), id + ": the crash bent " + (needOther ? "both bodies" : "the player's body") + (oldDoor ? " (the player's keeps the old dents)" : ""));
             return cb != null && cb.Showing ? cb.Work.deepest : 0f;
         }
 
