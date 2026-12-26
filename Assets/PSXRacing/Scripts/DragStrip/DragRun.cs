@@ -361,6 +361,8 @@ namespace PSXRacing
             rival.gameObject.SetActive(true); rival.Wear(ToolSpec ?? DragRival.Pick(car, ++seed));
             float s = toRun ? -28f : -52f, across = toRun ? DragSite.Lanes[into] : -100f, yaw = toRun ? 0f : 90f;
             car.TeleportTo(DragRival.Ground(site, s, across) + Vector3.up * 0.12f, Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * site.Down));
+            // (a manual box keeps the gear he crossed the line in: he would leave the tree in third)
+            car.currentGear = 1; car.currentRPM = car.idleRPM; if (car.Body != null) { car.Body.linearVelocity = Vector3.zero; car.Body.angularVelocity = Vector3.zero; }
             rival.Put(DragRival.WaitAt.x, DragRival.WaitAt.y, DragRival.WaitYaw, -1);
             if (toRun)
             {
