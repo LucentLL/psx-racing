@@ -578,7 +578,7 @@ namespace PSXRacing.LifeSim
         internal float TourBootSeconds => pcBootAt < 0f ? -1f : Time.unscaledTime - pcBootAt;
         /// <summary>A picture took this long: the boot screen waits for it.</summary>
         internal void TourBootHold(float s) { if (pcBootAt >= 0f) pcBootAt += s; }
-        internal void TourBellHold() { if (overStep == PhoneStep.Bell) overAt = Time.unscaledTime; }
+        internal void TourBellHold() { if (overStep == PhoneStep.Bell) overAt = Time.unscaledTime + 1000f; }   // (ahead: one frame can last longer than the four rings)
         internal Talk TourTalk => talk;
         internal int TourDialed => overDialed;
         internal bool TourPhoneUp => OverUp;
