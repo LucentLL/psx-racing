@@ -529,8 +529,11 @@ namespace PSXRacing.LifeSim
             CdPanel("WorkOrder", x, y, w, h);
             float px = x + 14f, pw = w - 28f, ry = y - 8f, foot = y - h + 8f;
             bool bill = c.state >= ShopTalk.Working && c.bill.Count > 0;
-            CdName(bill ? (c.state == ShopTalk.Ready ? "THE BILL" : "THE BILL SO FAR") : "WORK ORDER", px, ry, pw);
-            if (car != null) EvLine(LifeRules.ShortName(car), 20, px + pw * 0.42f, ry, pw * 0.58f, 24f, MenuKit.Dim, TextAnchor.MiddleRight, false);
+            string head = bill ? (c.state == ShopTalk.Ready ? "THE BILL" : "THE BILL SO FAR") : "WORK ORDER";
+            CdName(head, px, ry, pw);
+            // (the car beside it where both have room; it stands under the shop's name too)
+            float left = pw - EvTextW(head, 20, true) * 0.9f - 14f;
+            if (car != null && EvTextW(LifeRules.ShortName(car), 20, false) * 0.72f <= left) EvLine(LifeRules.ShortName(car), 20, px + pw - left, ry, left, 24f, MenuKit.Dim, TextAnchor.MiddleRight, false);
             ry -= 28f;
             PcRect(body, "Rule", px, ry, pw, 1f, new Color(1f, 1f, 1f, 0.22f));
             ry -= 4f;
