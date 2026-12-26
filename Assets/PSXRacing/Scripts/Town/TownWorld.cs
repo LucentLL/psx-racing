@@ -963,7 +963,7 @@ namespace PSXRacing.Town
 
             // (a business served at an address: both)
             string venue = local && o.place.Length > 0 && !o.special && o.address.Length > 0 ? o.name + " AT " + o.address : o.name;
-            string drinks = o.bottles == 0 ? "" : o.bottles == 1 ? " AND A 2 LITRE" : " AND TWO 2 LITRES";
+            string drinks = o.bottles == 0 ? "" : o.bottles == 1 ? " AND A 2 LITER" : " AND TWO 2 LITERS";
             var meetClub = Clubs.ById(o.club);
             screen?.Toast("ORDER UP — " + Relations.OrderLead(PizzaRun.DropPlace, PizzaRun.Special) +
                           (o.Boxes == 1 ? "ONE BOX" : o.Boxes + " BOXES") + drinks +
@@ -1357,7 +1357,7 @@ namespace PSXRacing.Town
             ForecourtMode.Instance?.Relabel();
 
             string order = (boxes == 1 ? "ONE BOX" : boxes + " BOXES") +
-                           (bottles == 1 ? " AND A 2 LITRE" : bottles > 1 ? " AND TWO 2 LITRES" : "");
+                           (bottles == 1 ? " AND A 2 LITER" : bottles > 1 ? " AND TWO 2 LITERS" : "");
             bool onShift = PizzaRun.ShiftOn;
             DeliveryDoneScreen.Show(where, order, o, boxes, s.pendingSalary, meet,
                                     onShift ? (System.Action)BackForNext : null,
