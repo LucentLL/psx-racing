@@ -454,12 +454,13 @@ namespace PSXRacing.EditorTools
                 var seen = L.PlantHit(DamageModel.ZCorner, 1, 1, 4f, 30.2f);
                 Check(seen != real && seen.look && !real.look && resp.Damage == L, "VISUAL ONLY: the next touch of the same place, 0.2 s later, is a hit of its own", L.incidents.Count + " hits");
                 score.Invoke(resp, new object[] { 30f });
+                var before = new HashSet<Incident>(L.incidents.Where(i => !i.look));      // (the real ones, from before the switch, keep their bump on his head)
                 VoCrash(L, 100f);
                 foreach (int z in new[] { DamageModel.ZFront, DamageModel.ZRear, DamageModel.ZSide, DamageModel.ZRoof }) L.PlantHit(z, -1, -1, 45f, 400f + z * 20f);      // (100 mph)
                 Check(L.Failed == DamageRules.FailNone && temp.radiatorWeep == weep && temp.radiatorCond == cond && car.hitSteerPull == pull && car.faultAccelMult == power && !temp.Seized &&
-                      !CareerDrive.NeedsTow(car) && L.incidents.All(i => i.injury == CrashFates.None && (!i.look || i.injScore == 0f)) && InjuryFx.Active == null && !CarOut.Is(car),
+                      !CareerDrive.NeedsTow(car) && L.incidents.All(i => i.injury == CrashFates.None && (before.Contains(i) || i.injScore == 0f)) && InjuryFx.Active == null && !CarOut.Is(car),
                       "every sort of crash and 100 mph into a barrier: no end, no leak, no pull more, nobody hurt, no truck",
-                      $"fail {L.Failed}, power {car.faultAccelMult:0.00}, pull {car.hitSteerPull:0.00}, weep {temp.radiatorWeep:0.000}");
+                      $"fail {L.Failed}, power {car.faultAccelMult:0.00}, pull {car.hitSteerPull:0.00}, weep {temp.radiatorWeep:0.000}, radiator {cond:0.00} {temp.radiatorCond:0.00}, seized {temp.Seized}, truck {CareerDrive.NeedsTow(car)}, out {CarOut.Is(car)}, hurt by {L.incidents.Count(i => i.injury != CrashFates.None)}, new ones he felt {L.incidents.Count(i => !before.Contains(i) && i.injScore != 0f)}");
                 Check(string.Join(",", L.incidents.Where(i => !i.look && i.kind != DamageModel.KWheel).SelectMany(i => i.outcome.rows).Select(r => r.id + r.stage)) == rows, "what the real hits did stays as it was", rows);
                 Check(DamageLook.Read((List<CarFault>)null, L).Any && L.incidents.Where(i => i.look).All(i => VoLookOnly(i.outcome.rows) && VoNothing(i.outcome)), "and the new ones are there to be seen");
                 Check(L.barCrushed[DamageModel.ZRear], "(the rear bumper looks gone)");
@@ -654,9 +655,11 @@ namespace PSXRacing.EditorTools
                 viewer.ShowOwned(owned, spec);
                 var r = viewer.BodyRenderer;
                 var lo = DvVec(r, DamageLook.LampOutId);
-                // (12-25, LAB "crashbody": struck on one side the far front lamp stays whole - DamageLook.CrushOrder; without it all three are broken)
-                Check(DvOn(r) == 1f && lo.x == DamageLook.LampLit && lo.y == (CrashShape.On ? 0f : DamageLook.LampLit) && lo.w == DamageLook.LampLit && lo.z == 0f,
-                      "the garage shows the car dented, the glass of the lamps that were hit broken, all lit", "lamps " + lo);
+                // (which lamps a hit on one side takes with it is the crash model's affair: DAMAGE-1224 leaves the far one whole)
+                var glass = DamageLook.Read(owned.faults, null);
+                bool lamps = glass.lampOut == 0 && glass.lampGlass != 0;
+                for (int i = 0; i < 4; i++) lamps &= lo[i] == ((glass.lampGlass & 1 << i) != 0 ? DamageLook.LampLit : 0f);
+                Check(DvOn(r) == 1f && lamps, "the garage shows the car dented, the glass of every lamp that was hit broken, all lit", "lamps " + lo + ", hit " + glass.lampGlass);
                 DvCrash(s, second, 92001, DamageModel.ZFront, -1, 6f, (DamageModel.LampId, 1, DamageModel.ZFront, -1), (DamageModel.PanelId, 2, DamageModel.ZFront, -1));
                 viewer.ShowOwned(second, spec);
                 lo = DvVec(viewer.BodyRenderer, DamageLook.LampOutId);

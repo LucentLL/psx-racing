@@ -39,18 +39,23 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
-            IEnumerator body = Body();
+            yield return Guarded(Body());
+            RaceHandoff.ClearAll();
+            CrashPlayCheck.Finish();
+            EditorApplication.Exit(CrashPlayCheck.failures == 0 ? 0 : 1);
+        }
+
+        /// <summary>Also what a part of the check throws ends it with a word (left to Unity it would stand still until the time was up).</summary>
+        IEnumerator Guarded(IEnumerator body)
+        {
             while (true)
             {
                 object cur = null; bool more;
                 try { more = body.MoveNext(); if (more) cur = body.Current; }
-                catch (System.Exception e) { more = false; Check(false, "THREW: " + e.Message); Debug.LogException(e); }
-                if (!more) break;
-                yield return cur;
+                catch (System.Exception e) { more = false; Check(false, "THREW: " + e.GetType().Name + " - " + e.Message); Debug.LogException(e); }
+                if (!more) yield break;
+                if (cur is IEnumerator nested) yield return Guarded(nested); else yield return cur;
             }
-            RaceHandoff.ClearAll();
-            CrashPlayCheck.Finish();
-            EditorApplication.Exit(CrashPlayCheck.failures == 0 ? 0 : 1);
         }
 
         IEnumerator Fixed(float seconds)
@@ -122,10 +127,9 @@ namespace PSXRacing.EditorTools
             var strip = new GameObject("DamageStrip") { layer = car.roadLayer };
             strip.transform.position = new Vector3(0f, 4000f, 0f);
             strip.AddComponent<BoxCollider>().size = new Vector3(3000f, 2f, 30000f);
-            foreach (bool visual in new[] { true, false })
             {
-                string say = visual ? "VISUAL ONLY: " : "FULL: ";
-                Arm(visual);
+                const string say = "VISUAL ONLY: ";      // (FULL's wall is the last thing SwitchInDrive does: a car that is out stops the clock with its menu)
+                Arm(true);
                 var L = resp.Damage;
                 var p = new Vector3(-600f, 4001.6f, zNext); zNext += 400f;
                 var wall = new GameObject("Wall"); wall.transform.position = p + new Vector3(0f, 0.6f, 24f);
@@ -146,9 +150,8 @@ namespace PSXRacing.EditorTools
                 hold = true; holdMps = 40f;
                 yield return Fixed(3f);
                 float v = rb.linearVelocity.magnitude; hold = false;
-                if (visual) Check(L.Failed == DamageRules.FailNone && !rm.PlayerOut && look != null && look.Now.zones.x > 0.3f && look.Now.lampOut == 0 && look.Now.lampGlass != 0 && car.hitSteerPull == 0f && car.faultAccelMult == 1f && v > 3f,
+                Check(L.Failed == DamageRules.FailNone && !rm.PlayerOut && look != null && look.Now.zones.x > 0.3f && look.Now.lampOut == 0 && look.Now.lampGlass != 0 && car.hitSteerPull == 0f && car.faultAccelMult == 1f && v > 3f,
                                   say + "65 km/h into a wall: dented, the lamps' glass broken and lit, no pull; it drives on", has + $", then {v:0.0} m/s");
-                else Check(L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f && v < 1f, say + "the same wall ends the drive, as before", has + $", then {v:0.0} m/s");
             }
             yield return SwitchInScrape();
             CrashFates.InjuryOn = hurtWas;
@@ -254,8 +257,10 @@ namespace PSXRacing.EditorTools
             bool hurtWas = CrashFates.InjuryOn;
             CrashFates.InjuryOn = false;      // (as above)
             yield return Into(18f, 24f, 6f);
+            hold = true; holdMps = 40f; yield return Fixed(1.5f);
+            v = rb.linearVelocity.magnitude; hold = false;
             CrashFates.InjuryOn = hurtWas;
-            Check(row.value() == "FULL" && L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f, "FULL again: 65 km/h into a wall ends the drive", Now());
+            Check(row.value() == "FULL" && L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f && v < 1f, "FULL again: 65 km/h into a wall ends the drive", Now() + $", then {v:0.0} m/s");
         }
 
         /// <summary>
