@@ -408,21 +408,21 @@ namespace PSXRacing
             {
                 var fm = PlateLamps.FaceMat;
                 if (fm != null) plateFace.sharedMaterial = fm;
-                Place(plateFace.transform, p + n * 0.006f, Quaternion.LookRotation(-n, Vector3.up),
+                Place(plateFace.transform, p + n * PlateLamps.FaceOff, Quaternion.LookRotation(-n, Vector3.up),
                       new Vector3(size.x, size.y, 1f));
                 ApplyPlate(true);
             }
             if (plateHolder != null)
             {
                 bool has = holder.x > size.x + 0.01f || holder.y > size.y + 0.01f;
-                Place(plateHolder.transform, p + n * 0.003f, Quaternion.LookRotation(-n, Vector3.up),
+                Place(plateHolder.transform, p + n * PlateLamps.HolderOff, Quaternion.LookRotation(-n, Vector3.up),
                       has ? new Vector3(Mathf.Max(holder.x, size.x + 0.02f), Mathf.Max(holder.y, size.y + 0.02f), 1f) : Vector3.zero);
                 plateHolder.enabled = has && faceShown;
             }
             Vector3 down = Vector3.Cross(n, Vector3.Cross(Vector3.up, n)).normalized;   // along the panel, downward
             if (down.y > 0f) down = -down;
             float k = size.x / PlateLamps.PlateSize.x;
-            Place(plateLens.transform, p + n * 0.009f + down * PlateLamps.WashDrop * k, Quaternion.LookRotation(-n, Vector3.up),
+            Place(plateLens.transform, p + n * PlateLamps.WashOff + down * PlateLamps.WashDrop * k, Quaternion.LookRotation(-n, Vector3.up),
                   new Vector3(PlateLamps.WashSize.x * k, PlateLamps.WashSize.y * size.y / PlateLamps.PlateSize.y, 1f));
         }
         Transform lampRoot;
