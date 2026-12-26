@@ -104,7 +104,7 @@ namespace PSXRacing.LifeSim
             }
             if (closed == null)
             {
-                PcButton("CD OR MAGAZINE", rx, by, rw, bh, () => { footChoose = true; footBinArmed = false; focusAfterRebuild = "foot_burn"; Rebuild(); }).gameObject.name = "Btn_foot_way";
+                PcButton("CD OR MAGAZINE", rx, by, rw, bh, () => { footChoose = true; footBinArmed = false; focusAfterRebuild = "foot_back"; Rebuild(); }).gameObject.name = "Btn_foot_way";
                 by += bh + 6f;
             }
             PcButton("WATCH", rx, by, rw, bh, () =>

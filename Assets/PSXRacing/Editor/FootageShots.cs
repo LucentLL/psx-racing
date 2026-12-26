@@ -72,7 +72,7 @@ namespace PSXRacing.EditorTools
                 Write(Head(s, "more" + i, "Sprint", i % 2 == 0 ? "INDEPENDENCE SPRINT \u2014 US 74" : "Parkway Overlook Hill Climb, Reverse", 1 + i % 4, 1 + i, 5f, 10 + i, i == 0 ? Tapes.RaceKind.Solo : Tapes.RaceKind.Street), 95 + 40 * i, 7 + i);
         }
 
-        static void Use(LifeState s)
+        internal static void Use(LifeState s)
         {
             var saving = RaceFootage.Saving;
             RaceFootage.Saving = () => { };
