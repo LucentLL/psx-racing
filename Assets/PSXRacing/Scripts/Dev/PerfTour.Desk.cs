@@ -445,13 +445,13 @@ namespace PSXRacing
                 Vector3 off = leaf.size.x < leaf.size.z ? Vector3.right : Vector3.forward;
                 if (Vector3.Dot(off, leaf.center - mast.transform.position) < 0f) off = -off;
                 for (int side = 0; side < 2; side++, off = -off)
-                    for (int i = 1; i >= 0; i--)
+                    for (int i = 2; i >= 0; i--)   // (on twice: what the leap to the door changes is not the row's)
                     {
-                        HoistLook.On = i == 1;
+                        HoistLook.On = i != 1;
                         walk.enabled = false;
                         DeskStand(walk, new Vector3(leaf.center.x, leaf.min.y, leaf.center.z) + off * 1.0f, -off);
                         yield return DeskSecs(0.4f, 12);
-                        DeskShot("door_" + (side + 1) + (i == 1 ? "_on" : "_off"));
+                        DeskShot("door_" + (side + 1) + (i == 1 ? "_off" : i == 2 ? "_on" : "_on_again"));
                     }
             }
             HoistLook.On = false;
