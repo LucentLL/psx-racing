@@ -196,6 +196,8 @@ namespace PSXRacing.City
         static bool FurnitureFits(CityMap map, Trims trims, CityMap.Edge e, float s, Vector2 p, Vector2 along, float half)
         {
             if (OffOwnRoad(e, trims, s, p) < 0.7f) return false;
+            // (MEDIANS-1225) a one-way half has no walk on its left: there the furniture stood on the median, or on the asphalt beside it (a bench and a bin on West Trade Street)
+            if (PoleFootOn && FootOnRoad(map, trims, p, 0.35f)) return false;
             if (UnderSkybridge(map, p, 1.5f) || NearDeck(map, trims, p, 1.5f) || InFanDisc(map, trims, p, 1.0f)) return false;
             float y = e.YAt(s) + CurbH;
             for (int q = -1; q <= 1; q++)

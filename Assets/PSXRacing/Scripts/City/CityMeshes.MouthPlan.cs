@@ -90,6 +90,7 @@ namespace PSXRacing.City
             {
                 var o = map.edges[oi]; if (oi == own || o.a == o.b || !CitySignals.ScOn(o, q)) continue; CityElevation.ProjectOn(o, q, out float s); if (!trims.Internal(oi) && (s < trims.atA[oi] || s > o.length - trims.atB[oi])) continue; y = o.YAt(s); return true;
             }
+            if (own < 0 && PfOpenY(map, trims, q, out y)) return true;   // (MEDIANS-144) the asphalt in front of the median's nose: CityMeshes.PoleFoot.cs
             return false;
         }
 

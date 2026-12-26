@@ -4430,6 +4430,7 @@ namespace PSXRacing.City
         /// columns (0: one plain quad).</summary>
         static int EmitRibbon(Bucket bk, TileMeshes tm, CityMap.Edge e, in Section A, in Section B, float v0, float v1)
         {
+            if (AppStripOn && AeCuts(e, A.s, B.s)) return AeRibbon(bk, tm, e, A, B, v0, v1);   // (MEDIANS-144) the yellow line beside a strip bends within the span
             float latLA = LatOf(A, A.L), latRA = LatOf(A, A.R), latLB = LatOf(B, B.L), latRB = LatOf(B, B.R);
             LineModel.Extents(e, A.s, out float eMA, out float ePA);
             LineModel.Extents(e, B.s, out float eMB, out float ePB);
@@ -6495,6 +6496,8 @@ namespace PSXRacing.City
                         // (bridges round 2) ...and no deck rail stands inside another road's pavement at a junction on structure (CityMeshes.Bridges2)
                         if (wanted && f.elev && DeckRailOnOtherPavement(map, e, A, B, side, tm.origin)) wanted = false;
                         if (wanted && approach && !f.elev && RailInPaintedMedian(map, e, A, B, side, tm.origin)) wanted = false;   // (MEDIANS-1222)
+                        if (wanted && (approach || f.elev) && DeckJointOn && DjNoRail(map, trims, e, 0.5f * (A.s + B.s), side, f.elev ? DjStubM : ApproachRailM + 6f)) wanted = false;   // (MEDIANS-144) nor beside the median that runs on over the bridge's joint
+                        if (DeckJointOn && wanted && (approach || f.elev)) DjWallLeft(map, trims, e, A.s, B.s, side, f.elev);
                         sf.rail = wanted;
                         // on a retaining face only where the verge cannot grade
                         // the land (DropFrom); an approach rail over land a verge

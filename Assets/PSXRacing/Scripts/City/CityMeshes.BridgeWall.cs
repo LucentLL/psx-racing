@@ -42,6 +42,7 @@ namespace PSXRacing.City
             if (!DeckMedianOn || r.median != DeckPairs.Median.Raised) return false;
             var p = e.PointAt(0.5f * (r.s0 + r.s1));
             foreach (var c in list) if ((p - new Vector2(c.x, c.y)).sqrMagnitude < c.z * c.z) return true;
+            if (DeckJointOn && r.approach && ReferenceEquals(list, deckBare)) foreach (var c in list) if ((p - new Vector2(c.x, c.y)).sqrMagnitude < 50f * 50f) return true;   // (the last metre or two of the same bridge, on the street's next piece: a loose block of concrete stood there, West 5th Street)
             return false;
         }
         /// <summary>The deck itself lies on under the island, a flush strip as a median of paint has: whatever a later pass cuts from
