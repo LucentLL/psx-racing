@@ -139,6 +139,7 @@ namespace PSXRacing
         public DamageModel.Shell BookShell => shell;
         public Transform BookFrame(out Vector3 c) { c = centre; return transform; }
         public float BookMass => rb != null ? Mathf.Max(1f, rb.mass) : DamageModel.TrafficKg;
+        public Vector3 BookPlace => transform.position;
         public bool BookUpright => transform.up.y > 0.25f;
         public void BookShape() { dirty = true; enabled = true; }
 
@@ -164,7 +165,7 @@ namespace PSXRacing
         public void BookHit(Incident inc, float dv, float now)
         {
             if (inc == null) return;
-            inc.tLast = now;
+            inc.tLast = now; inc.pos = transform.position;
             if (dv <= inc.dv) return;
             inc.dv = dv;
             inc.band = Mathf.Max(inc.band, DamageModel.Band(inc.zone, dv, CrashStopGap.Bumper.Plastic, inc.narrow, inc.glancing, false));

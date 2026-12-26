@@ -32,6 +32,7 @@ namespace PSXRacing
             return f;
         }
         public float BookMass => rb != null ? Mathf.Max(1f, rb.mass) : DamageModel.TrafficKg;
+        public Vector3 BookPlace => car != null ? car.transform.position : Vector3.zero;
         public bool BookUpright => car == null || Vector3.Dot(car.transform.up, Vector3.up) > 0.25f;
         public Incident BookOpen(int zone, int side, int corner, float now, bool narrow, bool glancing, string what, bool rub = false) =>
             car == null && !stands ? null : JoinOrOpen(DamageModel.KHit, zone, side, corner, now, narrow, glancing, what, rub);

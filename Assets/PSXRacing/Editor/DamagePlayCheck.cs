@@ -494,9 +494,8 @@ namespace PSXRacing.EditorTools
             yield return Fixed(1.5f);
             if (L == null) { Check(false, "again: no ledger armed"); yield break; }
             var inc = L.incidents.Where(i => i.kind == DamageModel.KHit && i.side > 0).ToList();
-            // (the tail may touch as well when the car comes back at an angle: that is another place of the car)
-            var most = inc.GroupBy(i => i.zone * 10 + i.corner + 1).Select(g => g.Count()).DefaultIfEmpty(0).Max();
-            Check(away > 0.7f && most == 2, "a scrape, " + away.ToString("0.00") + " s off the rail, and into it again on the same side: two hits",
+            // (which end of the flank meets the rail first is the drive's business)
+            Check(away > 0.7f && inc.Count == 2 && Mathf.Abs(inc[1].t0 - inc[0].t0) > 1f, "a scrape, " + away.ToString("0.00") + " s off the rail, and into it again on the same side: two hits",
                   string.Join(" | ", inc.Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " s " + i.what)));
             foreach (var r in rails) if (r != null) Destroy(r.gameObject);
         }

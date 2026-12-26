@@ -18,6 +18,8 @@ namespace PSXRacing
         DamageModel.Shell BookShell { get; }
         Transform BookFrame(out Vector3 centre);
         float BookMass { get; }
+        /// <summary>Where it stands, as its incidents write it (<see cref="Incident.pos"/>).</summary>
+        Vector3 BookPlace { get; }
         bool BookUpright { get; }
     }
 
@@ -401,7 +403,9 @@ namespace PSXRacing
                 if (slip >= DentRules.GrazeSlip && Mathf.Abs(t.nL.y) < 0.5f) t.path = Mathf.Max(t.path, DentRules.GrazePath(slip, now - t.born));
                 float dv = Mathf.Max(DentRules.RubDv(t.rub), DentRules.GrazeDv(t.path));
                 if (dv < DentRules.RubFrom) return;
-                if (t.inc == null || now - t.inc.tLast > DamageModel.MergeSeconds)
+                // (let go and touched again farther on: another hit, by the ledger's own two limits. By the time alone the old one went on
+                // growing while the ledger had opened the next: 50 mph along a bank, 0.55 s and 11 m in between, 12-26)
+                if (t.inc == null || now - t.inc.tLast > DamageModel.MergeSeconds || (t.inc.pos - book.BookPlace).sqrMagnitude > DamageModel.MergeMetres * DamageModel.MergeMetres)
                 {
                     if (!DamageModel.Classify(book.BookShell, t.first.p, t.nL, book.BookUpright, out int zone, out int side, out int corner, t.first.p.y - t.first.b, t.n.y) ||
                         zone == DamageModel.ZUnder || zone == DamageModel.ZRoof) { t.over = true; return; }
