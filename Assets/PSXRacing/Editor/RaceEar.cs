@@ -54,7 +54,6 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < c.contactCount; i++) { var ct = c.GetContact(i); if (ct.separation < d) { d = ct.separation; at = ct.point; n = ct.normal; } }
             float m = c.impulse.magnitude / Mathf.Max(1f, rb.mass);
             if (d <= 0.02f) secs[k] += Time.fixedDeltaTime;
-            if (d <= 0.02f && (k == 1 || k == 2) && rb.linearVelocity.magnitude > 5.5f && Vector3.Dot(n, transform.forward) < -0.6f) Shoving(c.rigidbody);
             if (-d > deep[k]) { deep[k] = -d; deepAt[k] = $"{c.collider.name} at x {at.x:0.0} y {at.y:0.0} z {at.z:0.0}, {rb.linearVelocity.magnitude * 3.6f:0} km/h, n ({n.x:0.00}, {n.y:0.00}, {n.z:0.00})"; }
             push[k] = Mathf.Max(push[k], m);
             if (d > 0.02f && m > 0.5f)
@@ -62,18 +61,6 @@ namespace PSXRacing.EditorTools
                 ghosts++; if (m > 3f) ghostHard++;
                 if (m > ghostWorst) { ghostWorst = m; ghostGap = d; ghostAt = $"{c.collider.name} at x {at.x:0.0} y {at.y:0.0} z {at.z:0.0}"; }
             }
-        }
-        // PUSHING ANOTHER CAR ALONG (12-25: 204 s behind a police car): its nose on the other's tail, over 20 km/h, over 2 s at a stretch, touches up to 0.4 s apart counted as one
-        Rigidbody shoved; float shoveFrom, shoveLast = -9f; readonly List<(string who, bool him, float secs, float at)> shoves = new List<(string, bool, float, float)>();
-        void Shoving(Rigidbody o)
-        {
-            if (o != shoved || Time.time - shoveLast > 0.4f) { EndShove(); shoved = o; shoveFrom = Time.time; }
-            shoveLast = Time.time;
-        }
-        void EndShove()
-        {
-            if (shoved != null && shoveLast - shoveFrom > 2f) shoves.Add((shoved.name, RaceManager.Instance != null && RaceManager.Instance.playerCar != null && shoved == RaceManager.Instance.playerCar.Body, shoveLast - shoveFrom, shoveFrom));
-            shoved = null;
         }
         void FixedUpdate()
         {
@@ -99,14 +86,6 @@ namespace PSXRacing.EditorTools
                 RacePlayCheck.Note($"  EAR {c.name}{(him ? " (player)" : "")}: pushes across a gap {e.ghosts} (over 3 m/s {e.ghostHard}, worst {e.ghostWorst:0.0} m/s with {e.ghostGap * 100f:0} cm of air, {e.ghostAt}); deepest in a wall {e.deep[0] * 100f:0} cm, a car {e.deep[1] * 100f:0} cm, traffic {e.deep[2] * 100f:0} cm, the road {e.deep[3] * 100f:0} cm; went through {e.through.Count}");
             }
             RacePlayCheck.Note($"EARS pushes across a gap, all rivals: {g} (over 3 m/s: {gh}; worst {worst:0.0} m/s, {gap * 100f:0} cm of air, {at}) | WENT THROUGH a wall: {t}{thr}");
-            int sn = 0, sh = 0, sb = 0; float ss = 0f, sm = 0f, hs = 0f; var sl = new StringBuilder();
-            foreach (var c in cars)
-            {
-                var e = c != null ? c.GetComponent<RaceEarOnCar>() : null; if (e == null) continue;
-                e.EndShove(); bool him = RaceManager.Instance != null && c == RaceManager.Instance.playerCar;
-                foreach (var v in e.shoves) { sn++; ss += v.secs; sm = Mathf.Max(sm, v.secs); if (v.him) { sh++; hs += v.secs; } if (him) sb++; sl.Append($" | {c.name} pushes {v.who} {v.secs:0.0} s from {v.at:0} s"); }
-            }
-            RacePlayCheck.Note($"EARS PUSHING pushN={sn} pushS={ss:0.0} pushMaxS={sm:0.0} pushHimN={sh} pushHimS={hs:0.0} byHimN={sb}{sl}");
             for (int k = 0; k < 4; k++) RacePlayCheck.Note($"EARS {Kinds[k]}: touched {secs[k]:0.0} s, deepest {deep[k] * 100f:0.0} cm{(where[k] != null ? ", " + where[k] : "")}");
         }
     }
