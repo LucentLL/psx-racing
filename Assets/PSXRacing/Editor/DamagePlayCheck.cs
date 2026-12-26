@@ -966,7 +966,8 @@ namespace PSXRacing.EditorTools
 
         IEnumerator FastRow(string what, float mph, float up, float noseUp, bool on)
         {
-            const int Starts = 4;
+            // (PSX_FAST_STARTS: more of them, spread over one step of the way all the same)
+            int Starts = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_FAST_STARTS"), out int asked) ? Mathf.Clamp(asked, 1, 64) : 4;
             string name = what + " " + mph.ToString("0") + " mph" + (up > 0f ? ", " + (up * 100f).ToString("0") + " cm up" : "") + (noseUp > 0f ? ", nose " + noseUp.ToString("0") + " deg up" : "") + (on ? " | ON " : " | OFF");
             var box = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
             float reach = box != null ? (box.center.z + box.size.z * 0.5f) * box.transform.lossyScale.z : 2.1f, v = mph * MphMs;
@@ -979,7 +980,7 @@ namespace PSXRacing.EditorTools
                 var at = NextStart();
                 car.TeleportTo(at, Quaternion.identity);
                 yield return Fixed(0.5f);
-                float rest = rb.position.y, z = rb.position.z + reach + v * (up > 0f ? 0.05f : 0.15f) + k * 0.25f * v * Time.fixedDeltaTime;
+                float rest = rb.position.y, z = rb.position.z + reach + v * (up > 0f ? 0.05f : 0.15f) + k * v * Time.fixedDeltaTime / Starts;
                 GameObject thing; Rigidbody it = null;
                 if (what == "wreck")
                 {
