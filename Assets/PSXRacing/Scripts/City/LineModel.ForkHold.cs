@@ -18,8 +18,8 @@ namespace PSXRacing.City
         /// <summary>The places the count found thinner than their lanes and no worse with the hold, each looked at from above (n315 was worse and is not here; on the export <see cref="BranchDropGraph"/>).</summary>
         static readonly int[] ForkHoldNodes =
         {
-            237, 266, 298, 351, 392, 450, 582, 583, 643, 708, 1898, 1938, 1988, 2065, 2112, 2456, 2653, 2667, 2727, 2958,
-            3583, 3696, 4819, 4921, 5380, 5382, 5387, 5455, 5564, 5644, 5647, 7195, 7278, 7503, 9130, 9696, 9766, 9886, 10062, 10271
+            237, 298, 351, 392, 450, 582, 583, 643, 708, 1938, 1988, 2065, 2112, 2456, 2653, 2667, 2727,
+            3583, 3696, 4819, 4921, 5380, 5382, 5387, 5455, 5564, 5644, 5647, 7195, 7278, 7503, 9130, 9696, 9766, 10062, 10271
         };
         static HashSet<int> forkHoldSet;
         /// <summary>A held fork's arm keeps its move over a joint where its width changes (as SHIFTRUN does).</summary>
