@@ -221,7 +221,19 @@ namespace PSXRacing.EditorTools
                 inn = new List<Vector3> { car.transform.position, m3 + (m3 - stop).normalized * 0.5f, stop };
                 float missed = 0f; bool ok = false;
                 yield return DriveTo(car, inn.Skip(1).ToList(), 25f, (o, m) => { ok = o; missed = m; });
-                Check(ok, "onto the drive by the pad", missed.ToString("0.0") + " m from the middle of the place");
+                // (the hint is still up: a driver goes on until it is gone)
+                float before = Vector3.Distance(car.transform.position, seller.position), until = Time.time + 12f;
+                while (!ForecourtMode.OfferGetOut && Time.time < until && Vector3.Distance(car.transform.position, seller.position) > 5.1f)
+                {
+                    float a = Vector3.SignedAngle(Vector3.ProjectOnPlane(car.transform.forward, Vector3.up), Vector3.ProjectOnPlane(seller.position - car.transform.position, Vector3.up), Vector3.up);
+                    InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(a / 28f, -1f, 1f), 0f), rightTrigger = car.speedKmh < 3.5f ? 0.3f : 0f });
+                    yield return null;
+                }
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1f });
+                yield return new WaitForSeconds(0.8f);
+                InputSystem.QueueStateEvent(pad, new GamepadState());
+                yield return new WaitForSeconds(0.4f);
+                Check(ok, "onto the drive by the pad", missed.ToString("0.0") + " m from the middle of the place; stood " + before.ToString("0.0") + " m from the seller's car, now " + Vector3.Distance(car.transform.position, seller.position).ToString("0.0") + " m");
             }
             else
             {
