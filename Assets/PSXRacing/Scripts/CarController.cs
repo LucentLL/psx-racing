@@ -2515,6 +2515,7 @@ namespace PSXRacing
             AeroForces();
             WaterBodies.Apply(this, Body, dt);   // (water-1221) the same water physics in every lake, river, creek and sea
             UpdateWheelVisuals(dt);
+            MeetFirst();   // last: CarController.Catapult.cs
         }
 
         /// <summary>

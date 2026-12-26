@@ -61,7 +61,7 @@ namespace PSXRacing
                         if (ccd) pair.IgnoreContact(i); else pair.SetMaxImpulse(i, e.hold / cc);
                         Interlocked.Increment(ref CurbCount);
                     }
-                    else if (push.y < SteepY)
+                    else if (push.y < SteepY || EdgeOfWall(ref e, push))
                     {
                         var level = new Vector3(push.x, 0f, push.z); level /= level.magnitude;
                         float up = Mathf.Min(push.y, ThrowMps / Mathf.Max(ThrowMps, -Vector3.Dot(v, level)));

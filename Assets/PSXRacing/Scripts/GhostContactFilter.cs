@@ -189,6 +189,7 @@ namespace PSXRacing
             public int clearStep;            // the step whose sweep found the path clear
             public int lateralL, lateralR;   // written by the callbacks
             public bool carried, wallNext; public Vector3 standAt, standUp; public float hold, comY;   // GhostContactFilter.Curbs.cs
+            public EntityId[] things; public int thingCount, thingNext, thingStep, onStep, frontStep; public bool solidNext; public Vector3 frontWay;   // GhostContactFilter.Catapult.cs
         }
 
         static Entry[] entries = new Entry[16];
@@ -240,7 +241,7 @@ namespace PSXRacing
                     layer = -1,
                     lateralL = Never,
                     lateralR = Never,
-                    clearStep = Never,
+                    clearStep = Never, onStep = Never, frontStep = Never,
                 };
                 count = k + 1;
             }
@@ -451,6 +452,7 @@ namespace PSXRacing
             if (n > reg.Length) n = reg.Length;
             int len = pairs.Length;
             if (CarController.NoLaunchOn) SlopedFaces(pairs, reg, n, ccd);
+            if (CarController.NoCatapultOn) NoCatapult(pairs, reg, n, ccd);
 
             // PASS 1 — sliding evidence. A normal within 37 degrees of the
             // car's right axis, met within 30 cm of that side face, is the

@@ -1,0 +1,115 @@
+using System.Threading;
+using Unity.Collections;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// A FLOOR IS NO RAMP (physics-1226, the second half of CarController.Catapult.cs; LAB row CRASHES: NO CATAPULT). A car's
+    /// body is a plain box that never folds. Its floor on the front edge of a hood, or on the top of a barrier, turns forward
+    /// speed into height, and a body that stands deep in another is lifted out of it with 10 m/s a step. So where a car, or a
+    /// thing that stands (never a road, the ground or a curb), would lift a body by more than ThrowMps beyond stopping its
+    /// fall, it lifts it by that much:
+    ///   - a slanted face (more than 50 degrees) pushes level, as a barrier's foot does (GhostContactFilter.Curbs.cs);
+    ///   - an edge under the floor carries it: the fall is stopped whole, and the body rises ThrowMps at most until it lies on
+    ///     top. Its forward speed goes on over the other, scraping;
+    ///   - a first contact from below that is deeper than the car can have fallen in a step is a front it has driven into (the
+    ///     first half missed it: the car spun into it, or the other one was put there): it pushes level, against the way.
+    /// Slower and softer touches stay as the solver made them: a car that rolls over another rolls.
+    /// </summary>
+    public static partial class GhostContactFilter
+    {
+        /// <summary>How many contacts the rule changed since the program began: an edge under the floor, a slanted face, a front
+        /// met too deep.</summary>
+        public static int FloorCount, SlantCount, FrontCount;
+        const float DriveMps = 5f, DeepM = 0.10f, PushOutMps = 10f, OutM = 0.05f; const int ThingSteps = 30, ThingMax = 8;
+        static float stepS = 1f / 60f;
+
+        /// <summary>MAIN THREAD, once a step before <see cref="Thing"/>: forget what stood beside the car half a second ago.</summary>
+        public static void Things(BoxCollider box)
+        {
+            int k = ReferenceEquals(box, null) ? -1 : IndexOf(box); if (k < 0) return;
+            ref Entry e = ref entries[k]; stepS = Time.fixedDeltaTime; e.solidNext = false;
+            if (e.things == null) e.things = new EntityId[ThingMax];
+            if (e.step - e.thingStep > ThingSteps) e.thingCount = 0;
+        }
+
+        /// <summary>MAIN THREAD: a thing without a body that the car could crash into in this step.</summary>
+        public static void Thing(BoxCollider box, Collider thing, bool ahead)
+        {
+            int k = ReferenceEquals(box, null) ? -1 : IndexOf(box); if (k < 0) return;
+            ref Entry e = ref entries[k]; if (e.things == null) return;
+            e.solidNext |= ahead; EntityId id = thing.GetEntityId(); e.thingStep = e.step;
+            for (int i = 0; i < e.thingCount; i++) if (e.things[i] == id) return;
+            if (e.thingCount < ThingMax) { e.things[e.thingCount++] = id; return; }
+            e.things[e.thingNext] = id; e.thingNext = (e.thingNext + 1) % ThingMax;
+        }
+
+        /// <summary>MAIN THREAD: is this the box of a racer.</summary>
+        public static bool Knows(BoxCollider box) => IndexOf(box) >= 0;
+
+        /// <summary>A curb's or a pavement's edge with a wall right behind it is that wall, however flat its face
+        /// (the paved strip's end on I-85: 0.70 of the push went up, one hundredth over SteepY's reach, 37 ft).</summary>
+        static bool EdgeOfWall(ref Entry e, Vector3 push) => CarController.NoCatapultOn && e.solidNext && push.y < FlatDot && Vector3.Dot(push, e.standUp) < FlatDot;
+
+        /// <summary>Worker thread, after <see cref="SlopedFaces"/>, before the ghosts.</summary>
+        static void NoCatapult(NativeArray<ModifiableContactPair> pairs, Entry[] reg, int n, bool ccd)
+        {
+            for (int p = 0, len = pairs.Length; p < len; p++)
+            {
+                ModifiableContactPair pair = pairs[p]; EntityId ia = pair.colliderEntityId, ib = pair.otherColliderEntityId; int ka = -1, kb = -1;
+                for (int k = 0; k < n; k++) { EntityId id = reg[k].id; if (id == ia) ka = k; else if (id == ib) kb = k; }
+                if (ka < 0 && kb < 0) continue;
+                bool aMoves = pair.bodyEntityId != EntityId.None, bMoves = pair.otherBodyEntityId != EntityId.None;
+                if (!(aMoves && bMoves) && !(ka >= 0 ? Stands(ref reg[ka], ib) : Stands(ref reg[kb], ia))) continue;   // a road, the ground, a curb
+                Vector3 va = aMoves ? pair.bodyVelocity : Vector3.zero, vb = bMoves ? pair.otherBodyVelocity : Vector3.zero;
+                int cc = pair.contactCount, frontOf = -1;   // whose front it is, asked once for the whole pair: by its deepest contact
+                for (int i = 0; i < cc; i++)
+                {
+                    Vector3 toA = ccd ? -pair.GetNormal(i) : pair.GetNormal(i); int k = toA.y > 0f ? ka : kb; if (k < 0 || Mathf.Abs(toA.y) < SteepY) continue;
+                    Vector3 v = va - vb; float deep = -pair.GetSeparation(i); int step = reg[k].step;
+                    if (deep <= DeepM + Mathf.Max(0f, -Vector3.Dot(v, toA)) * stepS || step - Volatile.Read(ref reg[k].onStep) <= SlideMemorySteps) continue;
+                    if (v.x * v.x + v.z * v.z > DriveMps * DriveMps || step - Volatile.Read(ref reg[k].frontStep) <= SlideMemorySteps) frontOf = k;
+                }
+                for (int i = 0; i < cc; i++)
+                {
+                    // (the normal points at the first body, away from it in a contact the sweep found: GhostContactFilter.Curbs.cs)
+                    Vector3 toA = ccd ? -pair.GetNormal(i) : pair.GetNormal(i); if (Mathf.Abs(toA.y) <= UprightY) continue;
+                    bool aUp = toA.y > 0f; if (!(aUp ? aMoves : bMoves)) continue;
+                    Vector3 push = aUp ? toA : -toA, v = aUp ? va - vb : vb - va, flat = new Vector3(v.x, 0f, v.z); int k = aUp ? ka : kb;
+                    float fall = Mathf.Max(0f, -v.y), deep = Mathf.Max(0f, -pair.GetSeparation(i));
+                    float lift = Mathf.Max(0f, -Vector3.Dot(v, push) * push.y - fall) + Mathf.Min(PushOutMps, deep / stepS) * push.y;
+                    Vector3 to; float gap = pair.GetSeparation(i);
+                    if (push.y < SteepY)
+                    {
+                        if (lift <= ThrowMps) continue;
+                        Vector3 level = new Vector3(push.x, 0f, push.z).normalized; float up = Mathf.Min(push.y, ThrowMps / Mathf.Max(ThrowMps, -Vector3.Dot(v, level)));
+                        to = level * Mathf.Sqrt(1f - up * up) + Vector3.up * up; gap /= Mathf.Max(0.5f, Vector3.Dot(push, to)); Interlocked.Increment(ref SlantCount);
+                        if (k >= 0) High(ref pair, i, reg[k].comY);
+                    }
+                    else if (k >= 0 && k == frontOf)
+                    {
+                        // (still in it after the crash: out the way it came in, also when it rolls back by now)
+                        to = reg[k].step - Volatile.Read(ref reg[k].frontStep) <= SlideMemorySteps ? reg[k].frontWay : -flat.normalized; if (to == Vector3.zero) continue;
+                        reg[k].frontWay = to; Volatile.Write(ref reg[k].frontStep, reg[k].step); gap = Mathf.Max(gap, -OutM); High(ref pair, i, reg[k].comY); Interlocked.Increment(ref FrontCount);
+                    }
+                    else
+                    {
+                        if (k >= 0) Volatile.Write(ref reg[k].onStep, reg[k].step);
+                        if (lift <= ThrowMps) continue;
+                        to = Vector3.up; gap = Mathf.Max(gap, -ThrowMps * stepS); Interlocked.Increment(ref FloorCount);
+                    }
+                    pair.SetNormal(i, aUp != ccd ? to : -to); pair.SetSeparation(i, gap);
+                }
+            }
+        }
+
+        static void High(ref ModifiableContactPair pair, int i, float comY) { Vector3 at = pair.GetPoint(i); at.y = Mathf.Max(at.y, comY); pair.SetPoint(i, at); }
+
+        static bool Stands(ref Entry e, EntityId id)
+        {
+            for (int i = 0; i < e.thingCount; i++) if (e.things[i] == id) return true;
+            return false;
+        }
+    }
+}
