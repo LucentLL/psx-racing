@@ -2332,6 +2332,10 @@ namespace PSXRacing.City
             float bp = best;
             if (Mathf.Abs(playerPos3.y - c.y) < LevelM) Obstacle(c, playerPos, 2.3f, playerVel, ref best, ref vL);
             if (best < bp) { c.leadKind = 3; c.leadId = -2; }
+            // ... and the player on foot (cltlife145-1226): a man in the lane, with a step of room on each side
+            float bw = best;
+            if (OnFoot.WalkerInTraffic.There && Mathf.Abs(OnFoot.WalkerInTraffic.At.y - c.y) < LevelM) Obstacle(c, new Vector2(OnFoot.WalkerInTraffic.At.x, OnFoot.WalkerInTraffic.At.z), 1f, new Vector2(OnFoot.WalkerInTraffic.Velocity.x, OnFoot.WalkerInTraffic.Velocity.z), ref best, ref vL, 0.8f);
+            if (best < bw) { c.leadKind = 3; c.leadId = -3; }
             return best;
         }
 
