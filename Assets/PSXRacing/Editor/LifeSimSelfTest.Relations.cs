@@ -195,11 +195,13 @@ namespace PSXRacing.EditorTools
                       "DEBUG: the next order is a special delivery, once");
 
                 // ---- made: the place is heard of, on the map and the phone, above neutral ----
-                int listed = Places.Listed(o).Count;
+                int listed = Places.Listed(o).FindAll(p => p.kind != PlaceKind.Event).Count;   // (without the events: a shop that likes him also tells him of the first street one, Events.Vouch)
                 string m1 = Relations.JudgeDelivery(o, sid, true, good, 1f);
                 Check(m1 == "MADE IT - YOU HEARD ABOUT " + Relations.NightShiftName && m1.Length <= 48, "made on time and intact: the line says who", m1);
-                Check(Places.IsKnown(o, sid) && Places.Learned(o, sid) && Places.Listed(o).Count == listed + 1 && Places.ById(sid).HasPhone,
+                Check(Places.IsKnown(o, sid) && Places.Learned(o, sid) && Places.Listed(o).FindAll(p => p.kind != PlaceKind.Event).Count == listed + 1 && Places.ById(sid).HasPhone,
                       "the hidden shop is known: a marker on the map and a number in the phone list");
+                Check(Places.Listed(o).TrueForAll(p => p.kind != PlaceKind.Event || PhoneLine.On && Events.Vouch(o, p.ev)?.id == sid),
+                      "and a street event on the map only by its word, with the calls over the screen", Places.Listed(o).FindAll(p => p.kind == PlaceKind.Event).Count);
                 Check(Places.lastHeard == "YOU HEARD ABOUT " + Relations.NightShiftName, "the toast is waiting", Places.lastHeard);
                 Check(Relations.LevelName(o, sid) == "GOOD" && Relations.Points(o, sid) == Relations.SpecialStartPoints,
                       "and the standing with it starts above neutral", Relations.LevelName(o, sid));
