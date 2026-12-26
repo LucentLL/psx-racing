@@ -391,6 +391,12 @@ namespace PSXRacing
                 return plateMat;
             }
         }
+        /// <summary>Plate, holder and wash further off the panel by this much (<see cref="PlateLamps.SetPull"/>).</summary>
+        public void ShiftPlate(float by)
+        {
+            if (by == 0f) return;
+            foreach (var r in new Renderer[] { plateFace, plateHolder, plateLens }) if (r != null) r.transform.localPosition -= r.transform.localRotation * Vector3.forward * by;
+        }
         /// <summary>The plate on the measured plate (PlateLamps' table), else a hand under the tail lamps' line on
         /// the centre of the tail.</summary>
         void PlacePlate(CarModelDef def, Bounds b)
