@@ -246,7 +246,13 @@ namespace PSXRacing.EditorTools
 
         /// <summary>PSX_FORCE_SWITCH=WallPushOn: row OFF = today (NO LAUNCH OFF CURBS on), row ON = NO LAUNCH OUT OF WALLS as well.</summary>
         static void Deep(bool v) { var f = typeof(GhostContactFilter).GetField("WallPushOn", Any); if (f == null) { if (v) throw new System.InvalidOperationException("these scripts have no WallPushOn"); return; } f.SetValue(null, v); }
-        static void Switch(string name, bool v) { if (name == "LowPushOn") { typeof(CarController).GetField(name, Any).SetValue(null, v); name = "NoCatapultOn"; v = true; }   // (step two is judged on top of step one)
+        /// <summary>PSX_ALL_THREE=2: the row NO CATAPULT stands for both crash rows (with PUSHED AT BUMPER HEIGHT); 1: for these two and the lower centre of mass of traffic cars (LowBody, tried on 12-26 and left out: no hit car turned over without it either).</summary>
+        static bool AllThree => Env("PSX_ALL_THREE") != "";
+        static System.Type LowT => typeof(CarController).Assembly.GetType("PSXRacing.LowBody");
+        static void Weigh(GameObject car) { if (LowT != null) LowT.GetMethod("Put").Invoke(null, new object[] { car }); }   // (as TrafficModels.Dress does for the game's traffic)
+        static void Switch(string name, bool v) { if (name == "LowBody") { LowT.GetProperty("On").SetValue(null, v); return; }
+            if (AllThree && name == "NoCatapultOn") { typeof(CarController).GetField("LowPushOn", Any).SetValue(null, v); if (Env("PSX_ALL_THREE") == "1") LowT.GetProperty("On").SetValue(null, v); }
+            if (name == "LowPushOn") { typeof(CarController).GetField(name, Any).SetValue(null, v); name = "NoCatapultOn"; v = true; }   // (step two is judged on top of step one)
             if (name.StartsWith("Depen")) { Depen = v ? float.Parse(name.Substring(5), System.Globalization.CultureInfo.InvariantCulture) : 0f; name = "NoLaunchOn"; v = true; } if (name == "WallPushOn") { Deep(v); name = "NoLaunchOn"; v = true; } if (name == "NoCatapultOn") { var c = typeof(CarController).GetField(name, Any); if (c == null) { if (v) throw new System.InvalidOperationException("these scripts have no " + name); } else c.SetValue(null, v); name = "NoLaunchOn"; v = true; } var x = typeof(CarController).GetField(name, Any); if (x == null) { if (v) throw new System.InvalidOperationException("these scripts have no " + name); return; } x.SetValue(null, v); }
 
         IEnumerator Force()
