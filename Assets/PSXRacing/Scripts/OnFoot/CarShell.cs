@@ -142,6 +142,10 @@ namespace PSXRacing.OnFoot
                     w.transform.localScale = Vector3.Scale(w.transform.localScale, donorRatio);
                 }
                 else if (wheelMat != null) wr.sharedMaterial = wheelMat;
+                // Rubber has no clear coat: what the driven cars (CarBody) and the traffic
+                // (TrafficModels) do to theirs. Without it a parked car's tires mirrored the
+                // ground, pale and as if seen through (2026-12-26).
+                CarPaint.DullWheels(wr);
             }
 
             if (solid)
