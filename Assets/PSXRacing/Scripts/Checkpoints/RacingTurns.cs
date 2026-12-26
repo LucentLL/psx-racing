@@ -123,7 +123,7 @@ namespace PSXRacing
             {
                 if (!kerbCache.TryGetValue(nd, out var arr))
                 {
-                    CityMeshes.FanKerbs(map, tr, nd, oneFan);
+                    if (!CityMeshes.PpCurbsNear(map.nodes[nd], 45f, oneFan)) CityMeshes.FanKerbs(map, tr, nd, oneFan);   // a painted place: the traced curbs and islands
                     arr = oneFan.ToArray();
                     kerbCache[nd] = arr;
                 }
@@ -291,6 +291,7 @@ namespace PSXRacing
                     continue;
                 }
                 if (tr == null) tr = CityWorld.TrimsFor(map);
+                bool painted = CityMeshes.PpZoneAt(map.nodes[J.node]);
                 var ein = map.edges[J.ein]; var eout = map.edges[J.eout];
                 kerbSegs.Clear();
                 if (tr != null) NearKerbs(map, tr, J.node, kerbSegs);
@@ -339,7 +340,8 @@ namespace PSXRacing
                         var tan = left ? new Vector2(-Mathf.Sin(ang), Mathf.Cos(ang)) : new Vector2(Mathf.Sin(ang), -Mathf.Cos(ang));
                         var rightV = new Vector2(tan.y, -tan.x);
                         float own = Mathf.Lerp(oIn.x, oIn.y, u);
-                        if (!OnPavement(map, tr, J.node, ein, eout, pt, clear, ks, out _)) return false;
+                        // on a two-way road in a painted place nobody drives on the line itself: an island may lie under it
+                        if (!(painted && own > 0.9f) && !OnPavement(map, tr, J.node, ein, eout, pt, clear, ks, out _)) return false;
                         if (Mathf.Abs(own) > 0.2f && !OnPavement(map, tr, J.node, ein, eout, pt + rightV * own, clear, ks, out _)) return false;
                     }
                     return true;

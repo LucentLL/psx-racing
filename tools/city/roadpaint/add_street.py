@@ -1,5 +1,5 @@
 # BAKEDATA=folder of the bake's files, PAINT_ZONES=folder; add_street.py root_in root_out stubs.json [lines.json] : a street the photo shows and the map lacks, put BEHIND all others (numbers stay), and every plan file made for the longer list
-# stubs.json: [{"frame":"SB","node":12882,"pts":[[u,v]..],"name_of":21029,"lanes":3,"set":[1,2,17,0,0],"sides":[[s,left,right]..]}]
+# stubs.json: [{"frame":"SB","node":12882,"pts":[[u,v]..],"name_of":21029,"lanes":3,"set":[1,2,17,0,0],"sides":[[s,left,right]..]}]   ("to": number of the node where it ends, else it ends in a new node; one-way like the street "name_of")
 import sys,struct,json,os,shutil; A=sys.argv[1:]; sys.argv=['x']; sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np, plan_extend as PE, lanes_census as LC, paintzones as Z
 src,dst=A[0],A[1]; ST=json.load(open(A[2])); BD=os.environ.get('BAKEDATA','.')+'/'
@@ -11,14 +11,16 @@ node,edge,pnts,lset=S[b'NODE'][4:],S[b'EDGE'][4:],S[b'PNTS'][4:],S[b'LSET'][4:];
 for q in ST:
     O,d,n=Z.frame(q['frame']); P=[tuple(np.float32(O+d*u+n*v)) for u,v in q['pts']]; P[0]=struct.unpack_from('<ff',node,9*q['node'])
     a,bb,nm=struct.unpack_from('<iii',edge,35*q['name_of']); r=list(struct.unpack_from('<iiiBBBbfffBIH',edge,35*q['name_of']))
-    r[0],r[1],r[5],r[11],r[12]=q['node'],nn,q['lanes'],4200000100+ne-e0,len(P); edge+=struct.pack('<iiiBBBbfffBIH',*r)
-    node+=struct.pack('<ffB',*map(float,P[-1]),4); pnts+=b''.join(struct.pack('<ff',*map(float,p)) for p in P); npt+=len(P)
+    to=q.get('to'); new=to is None
+    if not new: P[-1]=struct.unpack_from('<ff',node,9*to)
+    r[0],r[1],r[5],r[11],r[12]=q['node'],nn if new else to,q['lanes'],4200000100+ne-e0,len(P); edge+=struct.pack('<iiiBBBbfffBIH',*r)
+    node+=struct.pack('<ffB',*map(float,P[-1]),4) if new else b''; pnts+=b''.join(struct.pack('<ff',*map(float,p)) for p in P); npt+=len(P)
     lset+=struct.pack('<BBBBHBB',q['set'][0],q['set'][1],q['set'][2]&15,0,0,1,0)
-    L=sum(float(np.hypot(p[0]-w[0],p[1]-w[1])) for p,w in zip(P,P[1:])); prof=LC.index_for(r[3],False,False,q['lanes'],False)
+    L=sum(float(np.hypot(p[0]-w[0],p[1]-w[1])) for p,w in zip(P,P[1:])); prof=LC.index_for(r[3],False,bool(r[4]&2),q['lanes'],False)
     k=max(1,int(L//4)); s0=(L-(k-1)*4)/2 if k>1 else L/2; 
     at=[0.]+[(L-(max(1,int(L//10))-1)*10)/2+10*j for j in range(max(1,int(L//10)))]+[L]; Q=np.array(q['sides'],float); lr=[(np.interp(s,Q[:,0],Q[:,1]),np.interp(s,Q[:,0],Q[:,2])) for s in at]
     recs.append(struct.pack('<BBB',prof,255,1|8|16)+bytes(q['set'])+struct.pack('<Hf',len(at)-2,at[1])+b''.join(struct.pack('<hhh',round(x*100),round(y*100),0) for x,y in lr))
-    print('street %d from node %d to new node %d, %.1f m, profile %d, name %d, sides at'%(ne,q['node'],nn,L,prof,nm),[round(s,1) for s in at]); nn+=1; ne+=1
+    print('street %d from node %d to %s node %d, %.1f m, profile %d, name %d, sides at'%(ne,q['node'],'new' if new else 'old',r[1],L,prof,nm),[round(s,1) for s in at]); nn+=new; ne+=1
 # "lines": a street's points anew between its two ends (frame u,v), as many points as it had
 import paintplan as pp
 MV=json.load(open(A[3])) if len(A)>3 else {}

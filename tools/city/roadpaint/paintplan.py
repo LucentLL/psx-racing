@@ -115,6 +115,9 @@ def polys(it):
         S=ring(-.45,-.5,.33)+ring(-.45,.5,.33)
         for a,b in (((-.45,-.5),(.2,-.25)),((.2,-.25),(.2,.3)),((.2,.3),(-.45,.5)),((-.45,0),(.2,-.25)),((-.45,0),(.2,.3)),((.2,.3),(.45,.35))): a=np.array(a);b=np.array(b); t=(b-a)/np.hypot(*(b-a)); m=np.array([-t[1],t[0]])*.04; S.append([tuple(a+m),tuple(b+m),tuple(b-m),tuple(a-m)])
         return [('W',pl(p)) for p in S]
+    if k=='YT':   # a row of yield triangles from the first to the last, the tips toward the waiting car (dir = the way it drives)
+        n=int(it.get('n',6)); return [('W',np.array([p-v*.26+u*.38,p-u*.38,p+v*.26+u*.38])) for p in (X[0]+(X[1]-X[0])*(i/(n-1)) for i in range(n))]
+    if k=='GR': return []   # green surface of a bicycle lane: kept in the trace, the road material has no green yet
     if k=='WO':
         S=[]; tx=it.get('text','ONLY'); H=2.44; W=.42; gap=.14; tot=len(tx)*W+(len(tx)-1)*gap; x=tot/2
         for ch in tx:

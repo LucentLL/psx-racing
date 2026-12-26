@@ -17,6 +17,8 @@ namespace PSXRacing.EditorTools
     {
         static string dir;
         static int written;
+        /// <summary>PSX_PATH_DUMP_OWN=1: three more columns, the own side's distance right of the line, one-way or not, junction zone.</summary>
+        static readonly bool Own = System.Environment.GetEnvironmentVariable("PSX_PATH_DUMP_OWN") == "1";
 
         public static void Run()
         {
@@ -59,7 +61,9 @@ namespace PSXRacing.EditorTools
                 var w = tp.waypoints[i];
                 float r = tp.halfR != null && i < tp.halfR.Length ? tp.halfR[i] : tp.roadWidth * 0.5f, l = tp.halfL != null && i < tp.halfL.Length ? tp.halfL[i] : tp.roadWidth * 0.5f;
                 sb.Append(w.x.ToString("R", ci)).Append(',').Append(w.y.ToString("R", ci)).Append(',').Append(w.z.ToString("R", ci)).Append(',')
-                  .Append(tp.curvatures[i].ToString("R", ci)).Append(',').Append(r.ToString("0.00", ci)).Append(',').Append(l.ToString("0.00", ci)).Append('\n');
+                  .Append(tp.curvatures[i].ToString("R", ci)).Append(',').Append(r.ToString("0.00", ci)).Append(',').Append(l.ToString("0.00", ci));
+                if (Own) sb.Append(',').Append(tp.Routed ? tp.ownLaneOff[i].ToString("0.00", ci) : "").Append(',').Append(tp.Routed ? (tp.oneWayAt[i] ? "1" : "0") : "").Append(',').Append(tp.Routed && tp.junction[i] ? "1" : "0");
+                sb.Append('\n');
             }
             File.WriteAllText(Path.Combine(dir, name + ".csv"), sb.ToString());
             written++;
