@@ -9,7 +9,7 @@ namespace PSXRacing.City
     //  room for one island beside another nowhere (the owner, 12-26: "many of these NEW roads look nothing like the aerial images").
     //  THE RULE    where the island plan speaks, nothing is measured here any more. The land between the two carriageways is asphalt, and every
     //              island stands on it as ONE closed solid on the outline the plan gives: any number of them, each of its own kind.
-    //  THE PLAN    <project>/CityPlan/charlotte_islandplan.bytes ("IPLN" v1, tools/city/island_plan.py: the county survey's outlines of planted
+    //  THE PLAN    <project>/CityPlan/charlotte_islandplan.bytes ("IPLN" v2, tools/city/island_plan.py: the county survey's outlines of planted
     //              ground, and concrete islands read from photos). Baking only, like the patch plan: never committed, never in the player.
     //              An island comes cut along a fixed 32 m grid, so every piece belongs to one tile and is laid once.
     //  PSX_CITY_ISLANDPLAN=1 (OFF: the tiles as before), with PSX_CITY_MEDIANSOLID=1.
@@ -23,7 +23,7 @@ namespace PSXRacing.City
         /// next corner is the island's own edge (else a cut of the grid). A corner inside the island has its height from two places of the outline.</summary>
         struct IpV { public Vector2 p, w, a, b; public float k, s, t; public bool curb, inner; }
         sealed class IpPiece { public int id, tx, tz; public byte kind, src; public bool flat; public IpV[] v; public Vector2 lo, hi; public int[] tri; public Vector3[] foot; }
-        static List<IpPiece> ipAll; static readonly Dictionary<long, List<IpPiece>> ipOf = new Dictionary<long, List<IpPiece>>(); static readonly List<(Vector2 c, float r)> ipZones = new List<(Vector2, float)>(); static readonly List<(Vector2 marker, Vector2 sign, Vector2 look, int edge)> ipSigns = new List<(Vector2, Vector2, Vector2, int)>(); static bool ipTried; static List<IpPiece> ipNow = new List<IpPiece>();
+        static List<IpPiece> ipAll; static readonly Dictionary<long, List<IpPiece>> ipOf = new Dictionary<long, List<IpPiece>>(); static readonly List<(Vector2 c, float r, Vector2 along)> ipZones = new List<(Vector2, float, Vector2)>(); static readonly Dictionary<long, List<int>> ipZoneAt = new Dictionary<long, List<int>>(); static bool ipEverywhere; static readonly List<(Vector2 marker, Vector2 sign, Vector2 look, int edge)> ipSigns = new List<(Vector2, Vector2, Vector2, int)>(); static bool ipTried; static List<IpPiece> ipNow = new List<IpPiece>();
         const byte IpGrass = 0, IpConcrete = 1, IpMulch = 2, IpPaint = 3;
 
         static bool IpReady()
@@ -33,8 +33,8 @@ namespace PSXRacing.City
             {
                 using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(bytes)))
                 {
-                    if (new string(r.ReadChars(4)) != "IPLN" || r.ReadInt32() != 1) throw new System.Exception("not IPLN v1"); int nz = r.ReadInt32(), np = r.ReadInt32(), ns = r.ReadInt32(); var l = new List<IpPiece>(np); Vector2 V2() => new Vector2(r.ReadSingle(), r.ReadSingle());
-                    for (int i = 0; i < nz; i++) { var c = V2(); ipZones.Add((c, r.ReadSingle())); }
+                    if (new string(r.ReadChars(4)) != "IPLN") throw new System.Exception("not IPLN"); int ver = r.ReadInt32(); if (ver < 1 || ver > 2) throw new System.Exception("IPLN v" + ver); int nz = r.ReadInt32(), np = r.ReadInt32(), ns = r.ReadInt32(); var l = new List<IpPiece>(np); Vector2 V2() => new Vector2(r.ReadSingle(), r.ReadSingle());
+                    for (int i = 0; i < nz; i++) { var c = V2(); float zr = r.ReadSingle(); IpZone(c, zr, ver > 1 ? V2() : Vector2.zero); }
                     for (int i = 0; i < np; i++)
                     {
                         var p = new IpPiece { id = r.ReadInt32(), tx = r.ReadInt16(), tz = r.ReadInt16(), kind = r.ReadByte(), src = r.ReadByte(), flat = r.ReadByte() != 0 }; int n = r.ReadUInt16(); p.v = new IpV[n]; p.lo = Vector2.one * 1e9f; p.hi = -p.lo;
@@ -51,17 +51,30 @@ namespace PSXRacing.City
                 }
                 Debug.Log($"[Islands] island plan loaded: {ipAll.Count} pieces, {ipZones.Count} places, {ipSigns.Count} ends with a sign");
             }
-            catch (System.Exception ex) { ipAll = null; ipOf.Clear(); ipZones.Clear(); ipSigns.Clear(); Debug.LogWarning("[Islands] " + IpFile + " unreadable (" + ex.Message + ")"); }
+            catch (System.Exception ex) { ipAll = null; ipOf.Clear(); ipZones.Clear(); ipZoneAt.Clear(); ipSigns.Clear(); Debug.LogWarning("[Islands] " + IpFile + " unreadable (" + ex.Message + ")"); }
             return ipAll != null;
         }
         /// <summary>Does the plan speak for the land between the carriageways here?</summary>
-        static bool IpRules(Vector2 p) { foreach (var (c, r) in ipZones) if (r <= 0f || (p - c).sqrMagnitude < r * r) return true; return false; }
+        /// <remarks>along: the plan speaks only for a median that runs this way (the crossing street's stays with its own rule); zero = whatever runs there.</remarks>
+        static bool IpRules(Vector2 p, Vector2 along)
+        {
+            if (ipEverywhere) return true; if (!ipZoneAt.TryGetValue(LKey(Mathf.FloorToInt(p.x / IpCell), Mathf.FloorToInt(p.y / IpCell)), out var l)) return false;
+            foreach (int i in l) { var (c, r, u) = ipZones[i]; if ((p - c).sqrMagnitude < r * r && (u == Vector2.zero || along == Vector2.zero || Mathf.Abs(Vector2.Dot(u, along)) > 0.82f)) return true; }
+            return false;
+        }
+        const float IpCell = 64f;
+        static void IpZone(Vector2 c, float r, Vector2 u)
+        {
+            if (r <= 0f) { ipEverywhere = true; return; } int id = ipZones.Count; ipZones.Add((c, r, u));
+            for (int x = Mathf.FloorToInt((c.x - r) / IpCell); x <= Mathf.FloorToInt((c.x + r) / IpCell); x++) for (int z = Mathf.FloorToInt((c.y - r) / IpCell); z <= Mathf.FloorToInt((c.y + r) / IpCell); z++)
+                { long k = LKey(x, z); if (!ipZoneAt.TryGetValue(k, out var l)) ipZoneAt[k] = l = new List<int>(4); l.Add(id); }
+        }
 
         /// <summary>A turn lane through the median the plan speaks for, from one half of a street to its other half: its land is the road's own asphalt, and no give-way teeth, stop bar or STOP sign
         /// end it (University City Boulevard, main 12-26: a gray lane cut off square, with teeth, in the middle of the black road; the photo has a dotted line there, or nothing).</summary>
         public static bool IpTurnBay(CityMap map, CityMap.Edge e)
         {
-            if (!IslandPlanOn || !e.link || !e.oneway || e.a == e.b || e.length > IpBayM || !IpReady() || !IpRules(e.PointAt(0.5f * e.length))) return false; if (ipBay.TryGetValue(e.index, out bool is_)) return is_;
+            if (!IslandPlanOn || !e.link || !e.oneway || e.a == e.b || e.length > IpBayM || !IpReady() || !IpRules(e.PointAt(0.5f * e.length), Vector2.zero)) return false; if (ipBay.TryGetValue(e.index, out bool is_)) return is_;
             foreach (int i in map.nodeEdges[e.a])
             {
                 var h = map.edges[i]; if (h.link || !h.oneway || string.IsNullOrEmpty(h.name)) continue; var u = h.TangentAt(h.a == e.a ? 0f : h.length);
@@ -101,7 +114,8 @@ namespace PSXRacing.City
             if (!IpReady()) return; bool left = false;
             for (int i = 0; i < R.n; i++)
             {
-                bool mine = R.tw[i] >= 0 && (rail == null || rail[i] == 0) && (R.ra[i] != 0f || R.rb[i] != 0f) && IpRules(R.P[i] + R.N[i] * (0.5f * R.D[i]));
+                bool mine = R.tw[i] >= 0 && (rail == null || rail[i] == 0) && (R.ra[i] != 0f || R.rb[i] != 0f) && IpRules(R.P[i] + R.N[i] * (0.5f * R.D[i]), new Vector2(R.N[i].y, -R.N[i].x));
+                if (mine && MsRail(R.P[i] + R.N[i] * R.ra[i], R.P[i] + R.N[i] * R.rb[i], new Vector2(R.N[i].y, -R.N[i].x)) == 2) mine = false;   // (a track on the ground along it: its own bed)
                 if (!mine) { left |= gp != null && gp[i] != null; continue; }
                 if (R.rb[i] - R.ra[i] >= 0.02f) R.st[i] = MsOpen; else R.st[i] = MsShut; R.wide[i] = false; if (R.meet != null) R.meet[i] = false; if (R.seam != null) R.seam[i] = false; if (gp != null) gp[i] = null; if (why != null) why[i] += " island plan";
             }
@@ -201,6 +215,27 @@ namespace PSXRacing.City
             return false;
         }
 
+        /// <summary>The planting of a mulch bed, as on the medians' strips: grasses and low shrubs in stretches, clear of the kerb. By place, so that a tile bakes the same whatever is baked beside it.</summary>
+        static void IpPlants(IpPiece p, Vector3[] top, Vector3 o)
+        {
+            const float inMin = CurbNoseOut + MedianPlantInM; float density = CityUnderstory.Density; var kerb = new List<(Vector2 a, Vector2 b)>();
+            foreach (var q in ipNow) if (q.id == p.id) for (int k = 0; k < q.v.Length; k++) if (q.v[k].curb) kerb.Add((q.v[k].p, q.v[(k + 1) % q.v.Length].p));
+            for (int gx = Mathf.FloorToInt(p.lo.x / MedianPlantStepM); gx * MedianPlantStepM < p.hi.x; gx++) for (int gz = Mathf.FloorToInt(p.lo.y / MedianPlantStepM); gz * MedianPlantStepM < p.hi.y; gz++)
+            {
+                float H(int salt) => CityTrees.Hash01(gx, gz, salt); var f = new Vector2((gx + 0.15f + 0.7f * H(711)) * MedianPlantStepM, (gz + 0.15f + 0.7f * H(712)) * MedianPlantStepM);
+                float bt = CityTrees.Hash01(Mathf.FloorToInt(f.x / MedianBlockM), Mathf.FloorToInt(f.y / MedianBlockM), 700); int kind = bt < 0.55f ? 0 : bt < 0.80f ? 1 : 2; if (kind == 2 || (kind == 1 && ((gx + gz) & 1) != 0) || H(710) >= (kind == 0 ? 0.92f : 0.8f) * density) continue;
+                float y = float.NaN;
+                for (int q = 0; q + 2 < p.tri.Length && float.IsNaN(y); q += 3)
+                {
+                    int i = p.tri[q], j = p.tri[q + 1], k = p.tri[q + 2]; Vector2 A = new Vector2(top[i].x, top[i].z), B = new Vector2(top[j].x, top[j].z), C = new Vector2(top[k].x, top[k].z); float d = Cross2(B - A, C - A); if (Mathf.Abs(d) < 1e-5f) continue;
+                    float u = Cross2(f - A, C - A) / d, v = Cross2(B - A, f - A) / d; if (u < 0f || v < 0f || u + v > 1f) continue; if ((1f - u - v) * p.v[i].k + u * p.v[j].k + v * p.v[k].k < 0.98f) break; y = (1f - u - v) * top[i].y + u * top[j].y + v * top[k].y;
+                }
+                if (float.IsNaN(y)) continue; bool near = false; foreach (var (a, b) in kerb) { var ab = b - a; float t = Mathf.Clamp01(Vector2.Dot(f - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude)); if ((a + ab * t - f).sqrMagnitude < inMin * inMin) { near = true; break; } } if (near) continue;
+                float h2 = H(713), h3 = H(714); int cell; float scale; if (kind == 0) { cell = h2 < 0.7f ? CityUnderstory.CellSwitchgrass : CityUnderstory.CellFescue; scale = 0.95f + 0.4f * h3; } else { cell = h2 < 0.6f ? CityUnderstory.CellInkberry : CityUnderstory.CellAzalea; scale = 0.5f + 0.2f * h3; }
+                CityUnderstory.Card(mpV, mpN, mpUV, mpT, new Vector3(f.x, y, f.y) - o, cell, scale, H(715) * 180f); MedianPlantCount++;
+            }
+        }
+
         /// <summary>Each island's piece of this tile: its kerb, its top.</summary>
         static void IpLay(Vector3 o, Vector2 min)
         {
@@ -220,6 +255,7 @@ namespace PSXRacing.City
                     Vector3 a = p2[p.tri[q]], b = p2[p.tri[q + 1]], c = p2[p.tri[q + 2]]; float ar = MsArea(a, b, c); if (ar < 1e-4f) continue; IpAreaM2 += ar; tb.Tri(a - o, b - o, c - o, MedianTopUV(top, a.x, a.z), MedianTopUV(top, b.x, b.z), MedianTopUV(top, c.x, c.z)); IpTris++;
                     if (groundLog != null) groundLog.Add((groundTag + " island plan", a, b, c));
                 }
+                if (p.kind == IpMulch && !p.flat && MedianPlantsOn) IpPlants(p, p2, o);
             }
         }
     }
