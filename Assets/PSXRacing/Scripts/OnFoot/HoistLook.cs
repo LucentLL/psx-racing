@@ -16,7 +16,7 @@ namespace PSXRacing.OnFoot
     public sealed class HoistLook : MonoBehaviour
     {
         /// <summary>LAB row "hoistlook" (live).</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_HOISTLOOK") == "1";
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_HOISTLOOK") != "0";
 
         readonly List<Renderer> boxes = new List<Renderer>();
         readonly List<Object> made = new List<Object>();
