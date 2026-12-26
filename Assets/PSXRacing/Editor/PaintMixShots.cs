@@ -336,8 +336,9 @@ namespace PSXRacing.EditorTools
                 bool pale = float.Parse(row[3], System.Globalization.CultureInfo.InvariantCulture) > 0.3f;   // a white or pale sheet: yellow is its light mix
                 if (Late) { Line($"masks: {key} NOT DRAWN: PM_END"); continue; }
                 foreach (bool rear in new[] { false, true })
-                    foreach (var (name, skin) in new[] { ("own", own), ("light", PaintMix.Code(pale ? new Color32(228, 176, 20, 255) : new Color32(226, 227, 223, 255))), ("black", PaintMix.Code(new Color32(17, 18, 20, 255))) })
+                    foreach (var (name, skin) in new[] { ("own", own), ("light", PaintMix.Code(pale ? new Color32(228, 176, 20, 255) : new Color32(226, 227, 223, 255))), ("black", PaintMix.Code(new Color32(17, 18, 20, 255))), ("yellow", PaintMix.Code(new Color32(228, 176, 20, 255))), ("red", PaintMix.Code(new Color32(176, 16, 14, 255))) })
                     {
+                        if ((name == "yellow" || name == "red") && !Env("PM_STRONG", "").Split(',').Contains(key)) continue;   // a black panel shows a strong colour best
                         body.Apply(def, skin); PSXTexDecode.StampTree(player.gameObject);
                         Frame(player.transform, 1280, 720, rear);
                         CarReflections.CaptureNow(player.transform, cam);

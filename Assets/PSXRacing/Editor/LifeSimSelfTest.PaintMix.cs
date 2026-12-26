@@ -81,7 +81,7 @@ namespace PSXRacing.EditorTools
             int visit = HomeCalls.TaxiVisitOrd; string place = HomeCalls.TaxiPlaceId;
             try
             {
-                Check(!PaintMix.Default, "the sliders are off by default (LAB)");
+                Check(PaintMix.Default && (was || System.Environment.GetEnvironmentVariable("PSX_PAINTMIX") == "0"), "the sliders are on by default, and on from the start (LAB)", PaintMix.Default + " / " + was);
                 int mix = PaintMix.FromSliders(268f, 62f, 38f);
                 Check(PaintMix.IsMix(mix) && !PaintMix.IsMix(0) && !PaintMix.IsMix(6) && !PaintMix.IsMix(-1), "a mixed colour is told from a livery's index", mix.ToString("X"));
                 Check(PaintMix.TryParse(PaintMix.SaveName(mix), out int back) && back == mix, "and back from the save's text", PaintMix.SaveName(mix));
