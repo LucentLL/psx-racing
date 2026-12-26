@@ -821,12 +821,6 @@ namespace PSXRacing
             // PSX/Lens's passes.
             const int LensShaderPass = 0, CopyShaderPass = 1, DirtPrefilterPass = 2, DirtBlurPass = 3;
 
-            /// <summary>The old dirt ring's radius, picture heights (PSX/Lens
-            /// DIRT_RING), and its share of the weight (twelve taps of
-            /// thirteen; the last was the pixel itself): the Gaussian that
-            /// replaced it (2026-10-16) is as wide, RMS.</summary>
-            const float DirtRing = 0.055f, DirtRingShare = 12f / 13f;
-
             class FullFrameData
             {
                 public TextureHandle source;
@@ -863,25 +857,17 @@ namespace PSXRacing
                 if (dirt)
                 {
                     int w = Mathf.Max(desc.width, 1), h = Mathf.Max(desc.height, 1);
-                    int f = Halation.Factor(h);
-                    int aw = (w + f - 1) / f, ah = (h + f - 1) / f;
-                    int bw = Mathf.Max(1, (aw + 1) / 2), bh = Mathf.Max(1, (ah + 1) / 2);
-                    float sigma = DirtRing * Mathf.Sqrt(DirtRingShare) * h / Mathf.Sqrt(2f);
-                    float taps = Mathf.Sqrt(Mathf.Max(sigma * sigma - f * f, 0.25f * f * f)) / (2f * f);
-                    // (clouds-1224) round to its end, as bright in the middle and in all as it was: Halation.Round says what was square
-                    int n = 6;
-                    var toe = Vector4.zero;
-                    if (Halation.Round) { Halation.RoundBlur(ref taps, out n, out float gain); toe = new Vector4(Halation.RoundToe, gain, 0f, 0f); }
-                    var e = renderGraph.CreateTexture(SmallDesc(aw, ah, "_PSXLensDirtE"));
-                    var across = renderGraph.CreateTexture(SmallDesc(bw, bh, "_PSXLensDirtT"));
-                    bright = renderGraph.CreateTexture(SmallDesc(bw, bh, "_PSXLensBright"));
+                    var d = Halation.DirtOf(w, h);
+                    var e = renderGraph.CreateTexture(SmallDesc(d.aw, d.ah, d.half, "_PSXLensDirtE"));
+                    var across = renderGraph.CreateTexture(SmallDesc(d.bw, d.bh, d.half, "_PSXLensDirtT"));
+                    bright = renderGraph.CreateTexture(SmallDesc(d.bw, d.bh, d.half, "_PSXLensBright"));
                     var src = new Vector4(1f / w, 1f / h, w, h);
                     FullFrame(renderGraph, "PSX Lens (dirt prefilter)", copy, e, DirtPrefilterPass, AccessFlags.Write,
-                              src, new Vector4(0f, 0f, 0f, f), TextureHandle.nullHandle);
+                              src, new Vector4(0f, 0f, 0f, d.f), TextureHandle.nullHandle);
                     FullFrame(renderGraph, "PSX Lens (dirt blur across)", e, across, DirtBlurPass, AccessFlags.Write,
-                              Vector4.zero, new Vector4(1f / bw, 0f, taps, n), TextureHandle.nullHandle);
+                              Vector4.zero, new Vector4(1f / d.bw, 0f, d.taps, d.reach), TextureHandle.nullHandle);
                     FullFrame(renderGraph, "PSX Lens (dirt blur down)", across, bright, DirtBlurPass, AccessFlags.Write,
-                              toe, new Vector4(0f, 1f / bh, taps, n), TextureHandle.nullHandle);
+                              d.toe, new Vector4(0f, 1f / d.bh, d.taps, d.reach), TextureHandle.nullHandle);
                 }
 
                 // 2 — back in through the lens. ReadWrite: the shader writes
@@ -890,10 +876,10 @@ namespace PSXRacing
                           Vector4.zero, Vector4.zero, bright);
             }
 
-            static TextureDesc SmallDesc(int w, int h, string name) => new TextureDesc(w, h)
+            static TextureDesc SmallDesc(int w, int h, bool half, string name) => new TextureDesc(w, h)
             {
                 name = name,
-                format = Halation.Round && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormatUsage.Render)
+                format = half && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_SFloat, GraphicsFormatUsage.Render)
                     ? GraphicsFormat.R16G16B16A16_SFloat : GraphicsFormat.R8G8B8A8_UNorm,
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp,

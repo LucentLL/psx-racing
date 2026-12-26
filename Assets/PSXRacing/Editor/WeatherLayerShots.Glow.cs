@@ -106,10 +106,8 @@ namespace PSXRacing.EditorTools
                 for (int h = 0; h < 2; h++)
                 {
                     int look = (n & 1) == 0 ? h : 1 - h; Halation.Round = look == 1;
-                    int f = Halation.Factor(lines), aw = (w + f - 1) / f, ah = (lines + f - 1) / f, bw = (aw + 1) / 2, bh = (ah + 1) / 2;
-                    float s = 0.055f * Mathf.Sqrt(12f / 13f) * lines / Mathf.Sqrt(2f), taps = Mathf.Sqrt(Mathf.Max(s * s - f * f, 0.25f * f * f)) / (2f * f), gain = 0f; int reach = 6;
-                    if (Halation.Round) Halation.RoundBlur(ref taps, out reach, out gain);
-                    var fmt = Halation.Round ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
+                    var d = Halation.DirtOf(w, lines); int f = d.f, aw = d.aw, ah = d.ah, bw = d.bw, bh = d.bh, reach = d.reach; float taps = d.taps;
+                    var fmt = d.half ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
                     RenderTexture e = RenderTexture.GetTemporary(aw, ah, 0, fmt, RenderTextureReadWrite.Linear), a = RenderTexture.GetTemporary(bw, bh, 0, fmt, RenderTextureReadWrite.Linear), b = RenderTexture.GetTemporary(bw, bh, 0, fmt, RenderTextureReadWrite.Linear), glow = null;
                     var cmd = new CommandBuffer();
                     void Pass(RenderTexture from, RenderTexture to, int pass, Vector4 sv, Vector4 bv)
@@ -121,7 +119,7 @@ namespace PSXRacing.EditorTools
                     {
                         Pass(src, e, 2, new Vector4(1f / w, 1f / lines, w, lines), new Vector4(0, 0, 0, f));
                         Pass(e, a, 3, Vector4.zero, new Vector4(1f / bw, 0, taps, reach));
-                        Pass(a, b, 3, new Vector4(Halation.Round ? Halation.RoundToe : 0f, gain, 0, 0), new Vector4(0, 1f / bh, taps, reach));
+                        Pass(a, b, 3, d.toe, new Vector4(0, 1f / bh, taps, reach));
                     }
                     Graphics.ExecuteCommandBuffer(cmd); Drain(b); var sw = System.Diagnostics.Stopwatch.StartNew(); Graphics.ExecuteCommandBuffer(cmd); Drain(b); ms[look][n] = (float)sw.Elapsed.TotalMilliseconds / M;
                     cmd.Clear(); Halation.Ensure(ref glow, w, lines); for (int k = 0; k < M; k++) Halation.Record(cmd, src, w, lines, glow);
