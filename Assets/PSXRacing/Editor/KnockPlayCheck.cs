@@ -101,7 +101,7 @@ namespace PSXRacing.EditorTools
         {
             Line(fails == 0 ? "ALL HOLD" : fails + " FAIL");
             File.WriteAllText(Path.Combine(dir, "knock_" + place + "_" + part + ".csv"), csv.ToString());
-            File.WriteAllText(Path.Combine(dir, "knock_hits_" + place + ".csv"), "kind,mph,ms,loose_piece,push_and_damage,sound,camera_and_pad\n" + hits);
+            File.WriteAllText(Path.Combine(dir, "knock_hits_" + place + ".csv"), "kind,mph,ms,loose_piece,push_and_damage,sound,camera_and_pad,of_the_damage_the_book\n" + hits);
             File.WriteAllText(Path.Combine(dir, "knock_path_" + place + ".csv"), "kind,drive,t,along,side,height,v_along,v_up,spin,ground,road,walls,car_along\n" + trail);
             EditorApplication.Exit(fails == 0 ? 0 : 1);
         }
@@ -187,6 +187,11 @@ namespace PSXRacing.EditorTools
             KnockPlayCheck.Line(KnockPlayCheck.place + ": " + car.name + ", " + rb.mass.ToString("0") + " kg");
 
             if (city) for (float w = Time.time; Time.time - w < 6f;) yield return null;   // the first tiles
+            // the row as the exe has it, on before the place loads (nothing here has touched it yet): the same things must stand
+            for (int i = 0; i < 400; i++) yield return null;
+            KnockPlayCheck.Check(KnockWorld.On && KnockWorld.Instance != null, "the row is on by itself");
+            int own = KnockWorld.Instance != null ? KnockWorld.Instance.Standing : 0;
+            if (own > 0) KnockPlayCheck.Line("ON from the start: " + Counts(KnockWorld.Instance) + ", not to be read " + KnockWorld.Instance.Unreadable);
             // the row put on in the middle of a drive: what stands is found then and there
             KnockWorld.On = false; yield return null;
             KnockWorld.On = true;
@@ -194,6 +199,7 @@ namespace PSXRacing.EditorTools
             var kw = KnockWorld.Instance;
             KnockPlayCheck.Line("ON in the middle of the drive: " + Counts(kw) + ", not to be read " + kw.Unreadable);
             KnockPlayCheck.Check(kw.Standing > 0, "the place has things that give way");
+            KnockPlayCheck.Check(own == kw.Standing, "on from the start finds the same as put on later", own + " | " + kw.Standing);
 
             Book(); KnockClock.Start(); KnockWorld.ResetCosts(); KnockPiece.Watch = true;
             var kinds = new List<KnockKind>();
@@ -214,7 +220,13 @@ namespace PSXRacing.EditorTools
                 if (bestBump < 0.5f)
                 {
                     yield return Go(world, bestFoot); Vector3 dir = bestDir;
-                    for (int i = 0; i < 900 && kw.Nearest(k, bestFoot, 0.5f) == null; i++) yield return null;
+                    if (kw.Nearest(k, bestFoot, 0.5f) == null)
+                    {   // (its tile is still on its way, or the car came down on it: beside it, and up to a minute of waiting)
+                        rb.isKinematic = true; car.TeleportTo(bestFoot + Vector3.up * 0.8f - dir * 14f, Quaternion.LookRotation(dir, Vector3.up)); if (world != null) world.EnsureRing(bestFoot, 1);
+                        KnockWorld.On = false; yield return null; KnockWorld.On = true;
+                        for (float w = Time.realtimeSinceStartup; kw.Nearest(k, bestFoot, 0.5f) == null && Time.realtimeSinceStartup - w < 60f;) yield return null;
+                        rb.isKinematic = false;
+                    }
                     var t = kw.Nearest(k, bestFoot, 0.5f);
                     if (t == null) { KnockPlayCheck.Check(false, "the levellest place stands again"); continue; }
                     KnockPlayCheck.Line($"  the levellest: its ground bends {bestBump * 100f:0} cm at most in 2 m, 26 m before it to 40 m behind it");
@@ -242,7 +254,7 @@ namespace PSXRacing.EditorTools
         void OnKnocked(KnockCar k, KnockThing t, KnockPiece p, float v, float lost)
         {
             if (k.car != car || hitThing != null) return;
-            hitThing = t; hitPiece = p; hitV = v; hitLost = lost; hitAt = Time.fixedTime; costs.Add(KnockWorld.LastHitMs); KnockPlayCheck.hits.AppendLine($"{t.kind},{v * 2.23694f:0},{KnockWorld.LastHitMs:0.000},{KnockWorld.HitParts[0]:0.000},{KnockWorld.HitParts[1]:0.000},{KnockWorld.HitParts[2]:0.000},{KnockWorld.HitParts[3]:0.000}");
+            hitThing = t; hitPiece = p; hitV = v; hitLost = lost; hitAt = Time.fixedTime; costs.Add(KnockWorld.LastHitMs); KnockPlayCheck.hits.AppendLine($"{t.kind},{v * 2.23694f:0},{KnockWorld.LastHitMs:0.000},{KnockWorld.HitParts[0]:0.000},{KnockWorld.HitParts[1]:0.000},{KnockWorld.HitParts[2]:0.000},{KnockWorld.HitParts[3]:0.000},{KnockWorld.HitParts[4]:0.000}");
         }
         void OnHit(CollisionResponder who, float speed, bool hard, string what) { if (who != null && who.gameObject == car.gameObject && speed > 0.5f) { others++; othersWhat = what + " " + speed.ToString("0.0"); } }
 
@@ -572,13 +584,18 @@ namespace PSXRacing.EditorTools
         IEnumerator Take(string name, Vector3? look = null, Vector3 dir = default)
         {
             if (late == null) late = new GameObject("KnockLate").AddComponent<Late>();
-            bool done = false; late.todo = () => { Shot(name, look, dir); done = true; };
+            bool done = false; late.todo = () => { try { Shot(name, look, dir); } finally { done = true; } };
             while (!done) yield return null;
         }
 
         void Shot(string name, Vector3? look, Vector3 dir)
         {
             var cam = Camera.main; string to = KnockPlayCheck.Env("PSX_SHOT_DIR", "");
+            if (noCard)
+            {   // a rehearsal: where everything would be
+                string w = "none"; if (hitPiece != null) { var d = hitPiece.p - rb.position; w = $"{Vector3.Dot(d, car.transform.forward):0.0} m ahead, {Vector3.Dot(d, car.transform.right):+0.0;-0.0} aside, {d.y:+0.0;-0.0} up, {hitPiece.v.magnitude:0.0} m/s"; }
+                KnockPlayCheck.Line($"    {name}: the car {rb.linearVelocity.magnitude * 2.237f:0} mph, the thing {w}"); return;
+            }
             if (cam == null || to.Length == 0) return;
             const int W = 1600, H = 900;
             Vector3 p0 = cam.transform.position; var q0 = cam.transform.rotation; var t0 = cam.targetTexture;
