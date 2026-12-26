@@ -315,9 +315,17 @@ namespace PSXRacing.EditorTools
                 WetRoads(id);
                 foreach (var f in WeatherLayerShots.Env("PSX_WLSHOTS_AT_" + id, WeatherLayerShots.Env("PSX_WLSHOTS_AT", "0.5")).Split(','))
                 {
-                    // ("m32" = 32 m from the start, "0.5" = half way)
-                    int i = path.Wrap(Mathf.RoundToInt(f.StartsWith("m") ? float.Parse(f.Substring(1), I) / path.spacing : float.Parse(f, I) * path.Count));
-                    yield return Stand(path.GetPoint(i), path.GetTangent(i), path.roadWidth * 0.25f);
+                    // ("0.5" = half way; "x246.4z-2980.2h344" = where a frame of a drive was taken, world metres and the car's heading)
+                    int i = 0; Vector3 face;
+                    if (Place(f, out var px, out float head))
+                    {
+                        float best = float.MaxValue;
+                        for (int k = 0; k < path.Count; k++) { var q = path.GetPoint(k); float d = (new Vector2(q.x, q.z) - px).sqrMagnitude; if (d < best) { best = d; i = k; } }
+                        face = path.GetTangent(i); if (Vector3.Dot(face, Quaternion.Euler(0f, head, 0f) * Vector3.forward) < 0f) face = -face;
+                        Say($"  {f}: waypoint {i} of {path.Count}, {Mathf.Sqrt(best):0.0} m from the point asked for");
+                    }
+                    else { i = path.Wrap(Mathf.RoundToInt(float.Parse(f, I) * path.Count)); face = path.GetTangent(i); }
+                    yield return Stand(path.GetPoint(i), face, path.roadWidth * 0.25f);
                     yield return States(id + "_" + f.Replace(".", ""));
                 }
                 yield break;
@@ -363,8 +371,9 @@ namespace PSXRacing.EditorTools
                     Vector2 w = map.edges[ei].TangentAt(s).normalized;
                     Say($"  {n}: I-77, {best:0} m from the point asked for, heading {(Mathf.Atan2(w.x, w.y) * Mathf.Rad2Deg + 360f) % 360f:0} degrees");
                 }
-                else if (!map.NearestRoadPoint(at, 120f, true, out ei, out s, out _)) { Say("  " + n + ": no road"); continue; }
+                else if (!map.NearestRoadPoint(Place(n, out var px, out float head) ? px : at, 120f, true, out ei, out s, out _)) { Say("  " + n + ": no road"); continue; }
                 var e = map.edges[ei]; Vector2 q = e.PointAt(s), t = e.TangentAt(s).normalized;
+                if (Place(n, out _, out float h1) && Vector2.Dot(t, new Vector2(Mathf.Sin(h1 * Mathf.Deg2Rad), Mathf.Cos(h1 * Mathf.Deg2Rad))) < 0f) t = -t;
                 var fwd = new Vector3(t.x, 0f, t.y); var pos = new Vector3(q.x, e.YAt(s), q.y) + Vector3.Cross(Vector3.up, fwd) * (e.oneway ? 0f : e.width * 0.25f);
                 float t0 = Time.realtimeSinceStartup;
                 car.TeleportTo(pos + Vector3.up * 0.6f, Quaternion.LookRotation(fwd));
@@ -379,6 +388,14 @@ namespace PSXRacing.EditorTools
                 Say($"  {n}: {e.name}, ready after {Time.realtimeSinceStartup - t0:0} s");
                 yield return States("Charlotte_" + n);
             }
+        }
+
+        static bool Place(string f, out Vector2 at, out float heading)
+        {
+            at = default; heading = 0f;
+            var m = System.Text.RegularExpressions.Regex.Match(f, @"^x(-?[\d.]+)z(-?[\d.]+)h([\d.]+)$"); if (!m.Success) return false;
+            at = new Vector2(float.Parse(m.Groups[1].Value, I), float.Parse(m.Groups[2].Value, I)); heading = float.Parse(m.Groups[3].Value, I);
+            return true;
         }
 
         /// <summary>A sandbox may carry a stage's road materials as they lie in the repository, written before the builder gave
