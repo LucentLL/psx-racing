@@ -56,7 +56,7 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>Tools only: TRACK FILES, open at the strip.</summary>
-        internal void TourStrip() => PcOpenTracks(TrackCatalog.StripIndex);
+        internal void TourStrip() => PcOpenTracks(DragVisit.InMenu ? TrackCatalog.StripIndex : 0);
 
         /// <summary>The strip's name beside its number on the city map, to the left: the city's edge is on its right.</summary>
         void StripMark(RectTransform sq, Vector2 at, float mark, Place p)

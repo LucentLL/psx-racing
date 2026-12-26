@@ -47,7 +47,7 @@ namespace PSXRacing
         readonly List<string> deskBad = new List<string>(), deskGood = new List<string>();
         const BindingFlags DeskAny = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
-        static bool IsDeskPlace(string id) => id == "desk" || id == "ring" || id == "footphone" || id == "footage" || id == "callcost" || id == "letters";
+        static bool IsDeskPlace(string id) => id == "desk" || id == "ring" || id == "footphone" || id == "footage" || id == "callcost" || id == "letters" || id == "striprow";
 
         IEnumerator HomeDesk(string id, int hour, int weather)
         {
@@ -64,7 +64,7 @@ namespace PSXRacing
             try { Directory.CreateDirectory(tapes); } catch (Exception e) { deskBad.Add("no folder for the footage: " + e.Message); }
             Tapes.DirOverride = tapes;   // (never the player's own footage)
             float t0 = Time.realtimeSinceStartup;
-            yield return DeskGuard(id == "desk" ? DeskDay() : id == "callcost" ? DeskCost() : id == "letters" ? DeskLetters() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
+            yield return DeskGuard(id == "desk" ? DeskDay() : id == "callcost" ? DeskCost() : id == "letters" ? DeskLetters() : id == "striprow" ? DeskStripRow() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
             // whatever happened: nothing of this place stays
             DeskViewOff();
             if (PhoneLine.Now != null) PhoneLine.HangUp();
@@ -247,6 +247,32 @@ namespace PSXRacing
             yield return DeskLean(true);
             DeskShot("desk_11_desk_after");
         }
+
+        // ---------------- striprow ----------------
+
+        /// <summary>The drag strip switched on by its row on the LAB page, as the player does it: SETTINGS, LAB, the row pressed. Then the track list and the city
+        /// map, before and after. The strip itself is not chosen (that loads the city); the row is put back.</summary>
+        IEnumerator DeskStripRow()
+        {
+            DeskSeed(); DeskSet.Boots = false; LifeHomeScreen.PcOnline = true;
+            var row = LabSwitches.Find("dragstrip"); if (row == null) throw new DeskStop("no row dragstrip"); bool was = row.chosen;
+            IEnumerator Pages(string when)
+            {
+                yield return DeskHome(); yield return DeskSit(); deskMenu.TourStrip(); yield return DeskSecs(0.8f); DeskShot("striprow_" + when + "_tracks"); int t = StripSaid();
+                deskMenu.TourGo("computer", "map", ""); yield return DeskSecs(0.8f); DeskShot("striprow_" + when + "_map"); Say("STRIPROW " + when + ": strip on offer " + DragVisit.InMenu + ", named " + t + " times in the track list, " + StripSaid() + " on the city map");
+            }
+            yield return Pages("off");
+            yield return DeskHome(); deskMenu.TourGo("options", "", ""); yield return DeskSecs(0.5f);
+            var set = deskMenu.gameObject.AddComponent<SettingsPanel>(); set.Open(SettingsTab.System); yield return DeskSecs(0.3f);
+            LabCatalog.OpenFromSettings(); yield return DeskSecs(0.3f); var lab = set.Sub; if (lab == null) throw new DeskStop("SETTINGS does not open the LAB page");
+            string name = "Btn_" + row.name; lab.ShowPage((int)row.group, false); yield return DeskFrames(4); for (int i = 0; i < 30 && DeskFind(name) == null && lab.TurnPage(1, SettingsPanel.PageCursor.First); i++) yield return DeskFrames(3);
+            var b = DeskFind(name); if (b == null) throw new DeskStop("the row is on no page of the LAB"); lab.ShowRowHelp(LabCatalog.Help(row)); yield return DeskFrames(3); DeskShot("striprow_lab_1_before");
+            DeskPress(name); yield return DeskSecs(0.4f); DeskCheck(row.chosen != was, "pressing the row switches it", LabCatalog.Value(row)); lab.ShowRowHelp(LabCatalog.Help(row)); yield return DeskFrames(3); DeskShot("striprow_lab_2_after");
+            lab.Close(); yield return DeskFrames(3); set.Close(); yield return DeskFrames(3); Destroy(set);
+            yield return Pages("on"); DeskCheck(DragVisit.InMenu, "the strip is on offer after the row, without a restart of the game");
+            if (row.chosen != was) LabSwitches.Set(row, was, false); yield return DeskHome();
+        }
+        static int StripSaid() { int n = 0; foreach (var t in FindObjectsByType<Text>()) if (t.isActiveAndEnabled && t.text != null && t.text.IndexOf(DragRun.Place, StringComparison.OrdinalIgnoreCase) >= 0) n++; return n; }
 
         // ---------------- callcost ----------------
 
