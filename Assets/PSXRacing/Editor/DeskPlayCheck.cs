@@ -382,12 +382,17 @@ namespace PSXRacing.EditorTools
             Ok(stage.Room != null && !stage.Room.PhoneHome, "its base stands empty");
             string page = Get<string>("tab");
             PhoneLine.HangUp();
-            for (float hung = Time.realtimeSinceStartup; !stage.Room.PhoneHome && Time.realtimeSinceStartup - hung < 6f;) yield return null;   // (one phone: it goes down out of the hand first; a full PC draws few frames)
+            // (one phone: it goes down out of the hand first, in 6 capped steps; counted in frames, a full PC draws one or two a second)
+            int hungAt = Time.frameCount;
+            float hung = Time.realtimeSinceStartup;
+            while (!stage.Room.PhoneHome && Time.frameCount - hungAt < 40 && Time.realtimeSinceStartup - hung < 120f) yield return null;
+            string took = (Time.frameCount - hungAt) + " frames, " + (Time.realtimeSinceStartup - hung).ToString("0.0") + " s";
             yield return Frames(2);
-            Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", Get<string>("tab") + ", busy " + PhoneLine.Busy + ", home " + stage.Room.PhoneHome + ", leaned " + stage.Leaned);
+            Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", took + ", " + Get<string>("tab") + ", busy " + PhoneLine.Busy + ", home " + stage.Room.PhoneHome + ", leaned " + stage.Leaned);
             string no = PhoneLine.RingHere("tow");
-            yield return Frames(20);
-            Ok(no == null && PhoneLine.Ringing && stage.Room.PhoneRings, "somebody rings: the phone on the desk is lit", no ?? PhoneLine.Now?.step.ToString());
+            int rang = Time.frameCount;
+            while (!stage.Room.PhoneRings && Time.frameCount - rang < 20) yield return null;   // (not a fixed number of frames: four rings end by the clock)
+            Ok(no == null && PhoneLine.Ringing && stage.Room.PhoneRings, "somebody rings: the phone on the desk is lit", (no ?? PhoneLine.Now?.step.ToString()) + ", " + (Time.frameCount - rang) + " frames");
             PhoneLine.HangUp();
             yield return Frames(8);
             Ok(!stage.Room.PhoneRings, "and dark again");
