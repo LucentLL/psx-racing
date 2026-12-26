@@ -16,7 +16,8 @@ namespace PSXRacing.City
         public static bool BarrierEndsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BARENDS") != "0";
         public static int BarrierEndsClosed;
         /// <summary>The middle of each open end, world plan (all on East Independence Expressway).</summary>
-        static readonly Vector2[] barEndAt = { new Vector2(5493.5f, 22.5f), new Vector2(2434.3f, 2051.2f), new Vector2(4012.9f, 1773.9f), new Vector2(4611.8f, 1204.7f), new Vector2(-696.3f, 3903.7f) };
+        static readonly Vector2[] barEndAt = { new Vector2(5493.5f, 22.5f), new Vector2(2434.3f, 2051.2f), new Vector2(4012.9f, 1773.9f), new Vector2(4611.8f, 1204.7f), new Vector2(-696.3f, 3903.7f),
+            new Vector2(4758.2f, 1034.3f), new Vector2(5638.9f, -199.9f), new Vector2(-13875.9f, 7234.1f), new Vector2(-13847.3f, 7221.0f), new Vector2(-4110.4f, 4462.6f), new Vector2(-2959.0f, 6319.7f), new Vector2(-2957.1f, 6316.6f), new Vector2(-875.3f, 4001.4f) };
         const float BeNearM = 0.8f, BeSameM = 0.02f, BeOnM = 0.6f;
 
         /// <summary>One upright edge of the barrier: its place, foot and top, and the way its walls run from it.</summary>
