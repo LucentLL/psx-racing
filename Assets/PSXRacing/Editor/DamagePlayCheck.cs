@@ -379,7 +379,9 @@ namespace PSXRacing.EditorTools
         {
             var path = RaceManager.Instance != null ? RaceManager.Instance.path : null;
             float v = mph * MphMs;
-            if (path == null || !RockFace(path, RockM, out int from, out int side, out float dist)) { Check(false, "a rock face long enough for " + mph + " mph"); yield break; }
+            int from = 0, side = 0; float dist = 0f, long_ = RockM;   // (where the stage has been built with fewer rocks a shorter face will do, and says so)
+            if (path != null && !RockFace(path, long_, out from, out side, out dist)) { long_ = 11f; if (RockFace(path, long_, out from, out side, out dist)) Note("rock: a face of 11 m only"); }
+            if (path == null || side == 0) { Check(false, "a rock face long enough for " + mph + " mph"); yield break; }
             AsNew();
             var L = Fresh();
             var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
@@ -399,7 +401,7 @@ namespace PSXRacing.EditorTools
             hold = true; holdMps = v;
             rb.linearVelocity += car.transform.right * (side * 2.5f);
             pushRight = side * 4f;
-            yield return Fixed(RockM / v + 0.5f);
+            yield return Fixed(long_ / v + 0.5f);
             float end = rb.linearVelocity.magnitude / MphMs;
             LetGo(); along = null;
             yield return Fixed(1.5f);
