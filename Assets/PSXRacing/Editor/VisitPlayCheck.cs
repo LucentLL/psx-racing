@@ -355,7 +355,8 @@ namespace PSXRacing.EditorTools
             Check(Mathf.Abs(car.GetComponent<FuelTank>().percent - sellerFuel) < 1f, "with the seller's fuel", car.GetComponent<FuelTank>().percent);
             yield return Shot(tag + "9_test_drive", PW, PH, Glass());
             if (own != null) From(tag + "9_own_car_left", own.position + own.forward * -6f + own.right * 4f + Vector3.up * 1.6f, own.position + Vector3.up * 0.7f);
-            Vector3 from = car.transform.position; float meters = mode.MetersDriven;
+            Vector3 from = car.transform.position, nose = car.transform.forward; float meters = mode.MetersDriven;
+            PhoneFootPlayCheck.log.AppendLine("  note the test drive starts " + Vector3.Distance(from, seller.position).ToString("0.0") + " m from its place, " + Vector3.Distance(from, own != null ? own.position : from).ToString("0.0") + " m from his own car");
             InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 0.6f });
             for (int i = 0; i < 6; i++)
             {
@@ -363,10 +364,11 @@ namespace PSXRacing.EditorTools
                 PhoneFootPlayCheck.log.AppendLine("  note   " + car.speedKmh.ToString("0.0") + " km/h, gear " + car.currentGear + ", " + car.currentRPM.ToString("0") + " rpm, throttle " + car.throttleInput.ToString("0.00") + ", brake " + car.brakeInput.ToString("0.00") +
                                                   ", handbrake " + car.handbrakeInput + ", " + Vector3.Distance(from, car.transform.position).ToString("0.0") + " m, ahead of it " + Ahead(car));
             }
+            float ahead = Vector3.Dot(car.transform.position - from, nose);
             InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1f });
             yield return new WaitForSeconds(2.5f);
             InputSystem.QueueStateEvent(pad, new GamepadState());
-            Check(Vector3.Distance(from, car.transform.position) > 5f && mode.MetersDriven > meters, "it drives", Vector3.Distance(from, car.transform.position).ToString("0") + " m");
+            Check(ahead > 5f && mode.MetersDriven > meters, "it drives, straight on, past his own car", ahead.ToString("0.0") + " m in 3 s");
             float testMeters = mode.MetersDriven - meters;
             yield return Put(car, from + Vector3.up * 0.2f, car.transform.rotation, 1.5f);
             Check(ForecourtMode.OfferGetOut && (ForecourtMode.Prompt ?? "").Contains("KEYS"), "back at the house: the keys", ForecourtMode.Prompt);

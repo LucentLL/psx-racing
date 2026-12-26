@@ -223,11 +223,21 @@ namespace PSXRacing.Town
             bool tile = world.TileLive(spot.car);
             if (sellerSpot == null)
             {
-                if (tile) SetDown();
+                if (tile && Round()) SetDown();
                 return;
             }
             bool show = tile && !testing;
             if (sellerSpot.gameObject.activeSelf != show) sellerSpot.gameObject.SetActive(show);
+        }
+
+        /// <summary>A stall is chosen when all of the car park stands, with the cars parked on it: its tiles do not all come in one
+        /// frame. (Near by, with what there is.)</summary>
+        bool Round()
+        {
+            if (!spot.IsLot || Away < 180f) return true;
+            for (int k = 0; k < 4; k++)
+                if (!world.TileLive(spot.car + new Vector2((k & 1) == 0 ? -46f : 46f, k < 2 ? -46f : 46f))) return false;
+            return true;
         }
 
         void SetDown()
@@ -650,7 +660,8 @@ namespace PSXRacing.Town
             Applier().SwapCar();
         }
 
-        /// <summary>From a lot it leaves from its own place. From a drive his own car stands in its way: the seller has it out on the street.</summary>
+        /// <summary>From a lot it leaves from its own place, or from the aisle beside his own car when that stands before it. From a
+        /// drive his own car stands in its way: the seller has it out on the street.</summary>
         void SeatForTheDrive()
         {
             var map = world.Map;
@@ -673,6 +684,23 @@ namespace PSXRacing.Town
                     player.TeleportTo(pos, way);
                     return;
                 }
+            }
+            var mine = sellerSpot.InverseTransformPoint(ownAt);
+            if (spot.IsLot && mine.z > 0f && mine.z < 13f && Mathf.Abs(mine.x) < 4f)
+            {
+                Physics.SyncTransforms();
+                Vector3 ahead = sellerSpot.forward, right = sellerSpot.right;
+                foreach (float deep in new[] { 6.5f, 8.5f, 5.5f })
+                    foreach (float by in new[] { 7f, -7f, 9f, -9f, 12f, -12f, 15f, -15f })
+                    {
+                        // away from his own car, along the aisle
+                        var p = sellerSpot.position + ahead * deep + right * (mine.x + by);
+                        var nose = by > 0f ? right : -right;
+                        if (!Stands(world, spot, new Vector2(p.x, p.z), Mathf.Atan2(nose.x, nose.z) * Mathf.Rad2Deg, p.y, true, out var on, out var turned)) continue;
+                        if (Physics.CheckBox(on + turned * new Vector3(0f, 1f, 6f), new Vector3(1.1f, 0.6f, 3.4f), turned, (1 << 0) | (1 << CityWorld.SolidLayer), QueryTriggerInteraction.Ignore)) continue;
+                        player.TeleportTo(on + Vector3.up * 0.2f, turned);
+                        return;
+                    }
             }
             player.TeleportTo(sellerSpot.position + Vector3.up * 0.2f, sellerSpot.rotation);
         }
