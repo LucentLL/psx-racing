@@ -79,6 +79,7 @@ namespace PSXRacing
                 if (!DriveSession.TryPlace(me, path.GetPoint(at), path.GetRotation(at)))
                     me.TeleportTo(path.GetPoint(at) + Vector3.up * CarController.ResetLift, path.GetRotation(at));
                 var prog = rm.GetProgress(me); if (prog != null) prog.nearestIdx = at;
+                if (!CareerDrive.ResetAllowed) { say("RESETS: this drive has no reset (a career)"); break; }   // (his key would not put him back either)
                 Still(me);
                 yield return step;
                 float sp = Mathf.Max(path.spacing, 0.5f), gap = Mathf.Max(0f, (at - from) * sp), v0 = who.Body.linearVelocity.magnitude;

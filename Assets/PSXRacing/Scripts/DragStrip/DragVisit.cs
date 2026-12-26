@@ -53,6 +53,8 @@ namespace PSXRacing
             RaceHandoff.DragSeat = routeOnly ? 0 : seat; RaceHandoff.DragRoute = routeOnly; RaceHandoff.DragBest = ""; done = false;
         }
         static bool done;
+        /// <summary>The city is loaded for the visit, the first time or once more: the seat is there to be taken.</summary>
+        internal static void Again() { done = false; }
         /// <summary>He is here because he chose the strip in a menu: LEAVE ends the drive.</summary>
         public static bool Visiting => RaceHandoff.DragSeat != 0 && CityMode.Instance != null;
         /// <summary>The seat still to be taken, once the strip stands; asked once a load.</summary>
