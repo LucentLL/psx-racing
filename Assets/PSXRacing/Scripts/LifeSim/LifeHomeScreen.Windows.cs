@@ -563,7 +563,7 @@ namespace PSXRacing.LifeSim
             if (k.group == "trk") { TrackPanePlace(k); return; }
             if (k.key == "map") { k.title = "City Map"; k.icon = "map16"; Put(crt ? 900f : 1090f, crt ? (PcSetOn ? 658f : 612f) : dh, 0f, 0f); }
             else if (k.key == "web") { k.title = "LOL Online"; k.icon = "web16"; Put(crt ? 890f : 1040f, dh - 16f, 8f, 8f); }
-            else if (k.key == "footage") { k.title = "Race Footage"; k.icon = "footage16"; Put(900f, 560f, crt ? 12f : 90f, crt ? 40f : 24f); }
+            else if (k.key == "footage") { k.title = "Race Footage"; k.icon = "footage16"; Put(900f, 560f, crt ? 12f : 146f, crt ? 12f : 24f); }   // (clear of the Recycle Bin)
             else if (k.key == "cds") { k.title = "CDs"; k.icon = "cds16"; Put(700f, 420f, crt ? 60f : 160f, crt ? 110f : 60f); }
             else if (k.key == "ranks") { k.title = "Rankings"; k.icon = "ranks16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
             else if (k.key == "mine") { k.title = PcMineName; k.icon = "mine16"; Put(crt ? 760f : 900f, crt ? 470f : 440f, crt ? 30f : 120f, crt ? 74f : 30f); }
