@@ -16,11 +16,12 @@ namespace PSXRacing.City
         public static int CurbOpenings;   // patches laid
         static Dictionary<long, List<int>> copnIn; static readonly List<Vector2[]> copnQuads = new List<Vector2[]>(), copnBlack = new List<Vector2[]>();
 
-        static void CurbOpenInstall(CityMap map)
+        // an entry of kind 2: the photo shows a closed curb here, the entrances and driveways the map's data put in this patch are left out
+        static List<Vector2[]> copnShut; static List<Vector2[]> copnFile; static List<bool> copnFileBlack;
+        static void CurbOpenLoad()
         {
-            EnsureLots(map); if (copnIn == apronsByTile) return; copnIn = apronsByTile; CurbOpenings = 0; copnQuads.Clear(); copnBlack.Clear();
-            var ta = Resources.Load<TextAsset>("charlotte_curbopen"); if (ta == null) return;
-            var add = new List<Vector2[]>();
+            if (copnShut != null) return; copnShut = new List<Vector2[]>(); copnFile = new List<Vector2[]>(); copnFileBlack = new List<bool>();
+            var ta = Resources.Load<TextAsset>("charlotte_curbopen"); if (ta == null) return; var all = new List<Vector2[]>(); var kind = new List<byte>();
             try
             {
                 using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(ta.bytes)))
@@ -29,13 +30,39 @@ namespace PSXRacing.City
                     for (int n = r.ReadInt32(); n > 0; n--)
                     {
                         var Q = new Vector2[4]; for (int k = 0; k < 4; k++) Q[k] = new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale;
-                        add.Add(Q);
+                        all.Add(Q);
                     }
                     // behind the patches one byte each: 1 = the photo shows asphalt up to the walk or curb, no concrete apron (a file without them: aprons)
-                    for (int k = 0; k < add.Count && r.BaseStream.Position < r.BaseStream.Length; k++) if (r.ReadByte() == 1) copnBlack.Add(add[k]);
+                    while (kind.Count < all.Count && r.BaseStream.Position < r.BaseStream.Length) kind.Add(r.ReadByte());
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[City] charlotte_curbopen.bytes not used: " + ex.Message); return; }
+            for (int k = 0; k < all.Count; k++) { int q = k < kind.Count ? kind[k] : 0; if (q == 2) copnShut.Add(all[k]); else { copnFile.Add(all[k]); copnFileBlack.Add(q == 1); } }
+        }
+        static bool CoIn(Vector2[] Q, Vector2 p)
+        {
+            float s0 = 0f; for (int k = 0; k < 4; k++) { var a = Q[k]; var b = Q[(k + 1) & 3]; float s = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); if (k == 0) s0 = s; else if (s * s0 < 0f) return false; }
+            return s0 != 0f;
+        }
+        /// <summary>Does the photo show a closed curb at this place?</summary>
+        static bool CurbShutAt(Vector2 p) { CurbOpenLoad(); foreach (var Q in copnShut) if (CoIn(Q, p)) return true; return false; }
+        /// <summary>The driveways whose mouth stands at a curb the photo shows closed, out of the list.</summary>
+        internal static void CurbShutDrives(List<CityHouses.Driveway> into) { CurbOpenLoad(); if (copnShut.Count > 0) into.RemoveAll(d => CurbShutAt(d.foot)); }
+        /// <summary>The same for an entrance of a parking lot (where it meets the street's curb).</summary>
+        static bool CurbShutEntrance(CityMap map, int i)
+        {
+            CurbOpenLoad(); if (copnShut.Count == 0 || map.lotEntrances == null || i >= map.lotEntrances.Length) return false;
+            var en = map.lotEntrances[i]; var e = map.edges[en.edge]; float s = Mathf.Clamp(en.s, 0f, e.length); var c = e.PointAt(s); if (!CurbShutNear(c)) return false;
+            LineModel.Extents(e, s, out float eM, out float eP); return CurbShutAt(c + LineModel.SectionLeft(e, s) * (en.side * (en.side > 0 ? eP : eM)));
+        }
+        static bool CurbShutNear(Vector2 c) { foreach (var Q in copnShut) if ((Q[0] - c).sqrMagnitude < 2500f) return true; return false; }
+
+        static void CurbOpenInstall(CityMap map)
+        {
+            EnsureLots(map); if (copnIn == apronsByTile) return; copnIn = apronsByTile; CurbOpenings = 0; copnQuads.Clear(); copnBlack.Clear();
+            CurbOpenLoad(); var add = copnFile; for (int k = 0; k < add.Count; k++) if (copnFileBlack[k]) copnBlack.Add(add[k]);
+            if (copnShut.Count > 0)   // a lot's own mouth in a closed patch (KrLotMouths)
+                for (int i = 0; i < apronQuads.Length; i++) { var Q = apronQuads[i]; if (Q != null && Q[0] != Q[1] && CurbShutNear(Q[0]) && (CurbShutAt(0.5f * (Q[0] + Q[1])) || CurbShutAt(0.25f * (Q[0] + Q[1] + Q[2] + Q[3])))) apronQuads[i] = new[] { Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero }; }
             CurbOpenings = add.Count; if (add.Count == 0) return; copnQuads.AddRange(add);
             int at = apronQuads.Length; System.Array.Resize(ref apronQuads, at + add.Count);
             for (int i = 0; i < add.Count; i++)
@@ -45,7 +72,7 @@ namespace PSXRacing.City
                     for (int tz = Mathf.FloorToInt(lo.y / TileSize); tz <= Mathf.FloorToInt(hi.y / TileSize); tz++)
                     { long k = LotTileKey(tx, tz); if (!apronsByTile.TryGetValue(k, out var l)) apronsByTile[k] = l = new List<int>(4); l.Add(at + i); }
             }
-            Debug.Log($"[City] curb openings from the photos: {CurbOpenings} patches");
+            Debug.Log($"[City] curb openings from the photos: {CurbOpenings} patches, {copnShut.Count} places where the curb is closed");
         }
         /// <summary>A surveyed car park keeps off a street by its walk and a strip of grass (SurveyRoadStrips). Not in an opening: there it runs up to the walk.
         /// Cut out of each strip: the openings' patches (convex, so what is left is convex pieces).</summary>

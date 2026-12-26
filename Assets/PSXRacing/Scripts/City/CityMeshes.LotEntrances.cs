@@ -1400,7 +1400,7 @@ namespace PSXRacing.City
 
         /// <summary>A lot or an entrance this pass added, with the pass switched off (LotEntSet).</summary>
         static bool LotEntHiddenLot(CityMap map, int li) => !LotEntOn && lotEntMapFor == map && LotEntLotsFrom >= 0 && li >= LotEntLotsFrom;
-        static bool LotEntHiddenEntrance(CityMap map, int i) => !LotEntOn && lotEntMapFor == map && LotEntEntrancesFrom >= 0 && i >= LotEntEntrancesFrom;
+        static bool LotEntHiddenEntrance(CityMap map, int i) => (!LotEntOn && lotEntMapFor == map && LotEntEntrancesFrom >= 0 && i >= LotEntEntrancesFrom) || CurbShutEntrance(map, i);
 
         /// <summary>
         /// THE PASS (once per map, the end of CityMap.Parse; the lots'

@@ -6,7 +6,7 @@ D=sys.argv[1]; T=[]; tiles=set()
 for f in glob.glob(D+'/rd*.f32'):
     k=os.path.basename(f)[2:-4].rsplit('_',1); tiles.add((int(k[0]),int(k[1]))); T.append(np.fromfile(f,'<f4').reshape(-1,3,3)[:,:,[0,2]].astype(float))
 T=np.concatenate(T); lo=T.min(1); hi=T.max(1); mid=T.mean(1); e1=T[:,1]-T[:,0]; e2=T[:,2]-T[:,0]; ar=abs(e1[:,0]*e2[:,1]-e1[:,1]*e2[:,0])/2
-N=dict(WB='broken lane line',WD='dotted line',W1='white line',W2='double white',WW='wide white',Y1='yellow line',Y2='double yellow',YB='broken yellow',SB='stop bar',CW='crosswalk')
+N=dict(WB='broken lane line',WD='dotted line',W1='white line',W2='double white',WW='wide white',Y1='yellow line',Y2='double yellow',YB='broken yellow',SB='stop bar',CW='crosswalk',YT='yield teeth')
 tot=collections.OrderedDict(); miss=[]; out=0; SH=[]
 def inside(q,P,tol):   # P (...,2) inside the convex polygon q
     e=np.roll(q,-1,0)-q; l=np.hypot(*e.T); l[l<1e-6]=1e9
