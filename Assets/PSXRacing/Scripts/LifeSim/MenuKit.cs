@@ -232,7 +232,8 @@ namespace PSXRacing.LifeSim
         /// <summary>
         /// Every size of every letter on the screen lies on ONE sheet (512 x 512 at a window of 720 lines). When it is full the engine lays
         /// it out anew, throws away what is not on the screen that moment and draws the rest again, letter by letter: with a website, a
-        /// call over it and the desk's notes that was on nearly EVERY page (12-26: 5 of the first 6 steps of a call). A sheet of
+        /// call over it and the desk's notes that happened 5 times in two calls (12-26, 13 steps), and what it threw away was drawn
+        /// again on the pages between. A sheet of
         /// 2048 (4 MB) holds them all. It only grows when the letters asked for in one frame need it, so large ones are asked for, once.
         /// </summary>
         static void LettersRoom(Font f)
