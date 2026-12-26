@@ -22,7 +22,7 @@ namespace PSXRacing.City
         static readonly (float x, float z, byte what, float r, float[] hole, float[] y)[] npAt =
         {
             (-13995.4f, 717.5f, NpPave, 11f, new[] { -0.45f, -10.5f, -0.15f, -10.5f, 2.18f, 5.03f, -1.79f, 5.69f }, null),   // West Boulevard's west end: a wedge 50 ft long, 3 ft deep (the photo is older than the road: by the map)
-            (11711.0f, 268.1f, NpPave, 3.5f, new[] { -2.66f, 0.12f, 0.39f, -2.78f, 2.07f, -0.92f, -0.79f, 2.2f }, null),   // Lawyers Road at Lebanon Road: a concrete square 11 in too low
+            (11711.0f, 268.1f, NpPave, 3.5f, LineModel.ReadLanesOn ? new[] { -2.66f, 0.12f, 0.39f, -2.78f, 2.07f, -0.92f, -0.79f, 2.2f } : new[] { -2.66f, 0.12f, 0.39f, -2.78f, 2.66f, -0.42f, -0.42f, 2.68f }, null),   // Lawyers Road at Lebanon Road: a concrete square 11 in too low
             (14301.3f, -11205.9f, NpIsland, 5f, null, null),  // Independence Boulevard at Indian Trail: the tip in front of the center wall
             (7126.6f, -2447.3f, NpPave, 6f, null, null),      // East Independence Boulevard at Village Lake Drive: the same, but the crosswalk runs over it
             (15468.2f, 4037.5f, NpIsland, 0f, null, null),    // Albemarle Road: the median behind the stop line
