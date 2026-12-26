@@ -170,6 +170,7 @@ namespace PSXRacing.EditorTools
             if (On("fail")) yield return FailRun();
             if (On("swipe")) { yield return SwipeRun(80f); yield return SwipeRun(160f); }
             if (want.Contains("scrape")) yield return ScrapeRuns();      // (asked for by name only: it empties the career car's list)
+            if (want.Contains("kick")) yield return KickRun();           // (a part of "scrape"; alone: under a minute)
             if (want.Contains("fast")) yield return FastRuns();          // (by name only: a table, the row off and on in one run)
             if (On("roll")) yield return RollRun();
             if (On("drop")) yield return DropRun();
@@ -520,8 +521,14 @@ namespace PSXRacing.EditorTools
             var L = Fresh();
             yield return Fixed(0.1f);
             edge.transform.position += Vector3.up * 0.35f; Physics.SyncTransforms();
-            float up = 0f;
-            for (float t = 0f; t < 1.0f; t += Time.fixedDeltaTime) { yield return new WaitForFixedUpdate(); up = Mathf.Max(up, rb.linearVelocity.y); }
+            float up = 0f; int k = 0;
+            var ec = edge.GetComponent<BoxCollider>(); string how = "";
+            for (float t = 0f; t < 1.0f; t += Time.fixedDeltaTime, k++)
+            {
+                if (k < 6 || k == 30) how += " | " + k + ": y " + rb.position.y.ToString("F3") + " up " + rb.linearVelocity.y.ToString("0.00") + (Physics.ComputePenetration(bodyBox, bodyBox.transform.position, bodyBox.transform.rotation, ec, edge.transform.position, edge.transform.rotation, out Vector3 way, out float deep) ? " in it " + deep.ToString("F3") + " out by " + way.ToString("F2") : " clear");
+                yield return new WaitForFixedUpdate(); up = Mathf.Max(up, rb.linearVelocity.y);
+            }
+            Note("kick: belly " + belly.ToString("F3") + ", edge " + ec.bounds.min.ToString("F3") + " to " + ec.bounds.max.ToString("F3") + how);
             var inc = L != null ? L.incidents.Where(i => i.kind == DamageModel.KHit && i.outcome.Any).ToList() : null;
             // (what he falls on afterwards is a fall: only what came while he still rose counts here)
             Check(L != null && inc.Count == 0 && up > 4f, "the floor on an edge, thrown up by the physics: nothing in the book", "up at " + up.ToString("0.0") + " m/s; " + (L == null ? "no ledger" : string.Join(" | ", L.incidents.Select(Show))));
@@ -968,6 +975,8 @@ namespace PSXRacing.EditorTools
         {
             // (PSX_FAST_STARTS: more of them, spread over one step of the way all the same)
             int Starts = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_FAST_STARTS"), out int asked) ? Mathf.Clamp(asked, 1, 64) : 4;
+            // (PSX_FAST_SPAN 0.0625: only the first sixteenth of that step, where one start of sixteen goes up)
+            float span = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_FAST_SPAN"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float part) ? part : 1f;
             string name = what + " " + mph.ToString("0") + " mph" + (up > 0f ? ", " + (up * 100f).ToString("0") + " cm up" : "") + (noseUp > 0f ? ", nose " + noseUp.ToString("0") + " deg up" : "") + (on ? " | ON " : " | OFF");
             var box = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
             float reach = box != null ? (box.center.z + box.size.z * 0.5f) * box.transform.lossyScale.z : 2.1f, v = mph * MphMs;
@@ -980,7 +989,7 @@ namespace PSXRacing.EditorTools
                 var at = NextStart();
                 car.TeleportTo(at, Quaternion.identity);
                 yield return Fixed(0.5f);
-                float rest = rb.position.y, z = rb.position.z + reach + v * (up > 0f ? 0.05f : 0.15f) + k * v * Time.fixedDeltaTime / Starts;
+                float rest = rb.position.y, z = rb.position.z + reach + v * (up > 0f ? 0.05f : 0.15f) + k * span * v * Time.fixedDeltaTime / Starts;
                 GameObject thing; Rigidbody it = null;
                 if (what == "wreck")
                 {
