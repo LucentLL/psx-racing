@@ -77,7 +77,7 @@ namespace PSXRacing
                 if (part != "check" && DragLate(part)) continue;
                 // (without a card, and in the check always, game time goes on one physics step a frame, as fast as frames come)
                 bool plain = part == "check" || part == "drive" || part == "off"; float frame = Time.fixedDeltaTime; while (frame < 0.0125f) frame *= 2f; Time.captureDeltaTime = blind || part == "check" ? frame : 0f; if (!plain) View(); if (off != null) off.enabled = !plain;
-                IEnumerator it = part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "cost" ? DragCost(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : null;
+                IEnumerator it = part == "queue" ? DragQueue(world) : part == "check" ? DragCheck(world) : part == "pics" ? DragPics(world, off, rig) : part == "first" ? DragFirst(world, off, rig) : part == "cost" ? DragCost(world, off) : part == "race" ? DragRace(world, off, off != null) : part == "whole" ? DragWhole(world, off) : part == "shade" ? DragShade(world, off) : part == "ten" ? DragRace(world, off, false, ten: true) : part == "line" ? DragLines(world, off, rig) : part == "drive" ? DragDrives(world) : part == "off" ? DragOff() : null;
                 CrashStopGap.StartClean(car);   // (a car that hit something in one part must not limp through the next)
                 if (it == null) DragSay("no such part: " + part); else yield return DragSafe(part, it);
                 Time.captureDeltaTime = 0f;
@@ -417,6 +417,34 @@ namespace PSXRacing
                 DragSay($"WHOLE {hn}: {end} after {DN(Time.time - t0, "0")} s; {dragHitN} contacts{dragHits}; {frames} frames, {slow} over 33 ms, longest {DN(worst)} ms ({worstAt}) -> {(end == "BACK IN THE PITS" && dragHitN == 0 && run.Last != slips ? "PASS" : "FAIL")}");
             }
             CollisionResponder.HitDetail -= DragHit; run.Tool = null; car.manualMode = old; DebugWorldOps.SetHour(2);
+        }
+
+        /// <summary>The line must always come to his turn: both rows, his other car far away, a pair already called home that comes after him, and
+        /// a driver who does not go when it is his turn. Each from the tail of the rows to YOUR TURN, with the second and what the HUD said.</summary>
+        IEnumerator DragQueue(CityWorld world)
+        {
+            var line = DragLine.Active; var run = DragRun.Active; if (line == null || run == null) { DragSay("QUEUE none: the row dragline or dragtree is off"); yield break; }
+            CollisionResponder.HitDetail -= DragHit; CollisionResponder.HitDetail += DragHit; car.manualMode = false; DebugWorldOps.SetHour(2);
+            float gas = 0f, brk = 1f, wheel = 0f; run.Tool = () => { car.throttleInput = gas; car.brakeInput = brk; car.steerInput = wheel; car.handbrakeInput = false; }; int good = 0;
+            var plan = new (string name, float row, float left, float sleep, float start)[] { ("other car 900 m away, row 4", -53.25f, 900f, 0f, -98f), ("other car 900 m away, row 3", -50.15f, 900f, 0f, -98f), ("other car near, between the rows", -51.7f, 200f, 0f, -98f), ("he sleeps for 45 s", -53.25f, 200f, 45f, -98f), ("other car from the right side", -50.15f, 500f, 0f, -98f) };
+            for (int k = 0; k < plan.Length; k++)
+            {
+                var p = plan[k]; if (DragLate("queue " + p.name)) break; gas = 0f; brk = 1f; wheel = 0f; run.rival.ToolHome(k == 4 ? 2 : 0, p.left); yield return DragStand(world, p.row, p.start, 90f, 0.5f); dragHits = ""; dragHitN = 0;
+                float t0 = Time.time, turn = -1f, slept = 0f; string said = null, end = "NEVER HIS TURN"; int runs0 = line.Runs; var log = new StringBuilder();
+                while (Time.time - t0 < 260f)
+                {
+                    yield return null; var q = dragSite.Strip(car.Body.position.x, car.Body.position.z); string words = DragRun.Prompt ?? ""; int cut = words.IndexOf('\n'); if (cut >= 0) words = words.Substring(0, cut);
+                    if (words != said) { said = words; log.Append($"\n      {DN(Time.time - t0)} s, t {DN(q.y, "0")}, {line.Ahead} ahead, other car {run.rival.job}: \"{words}\""); }
+                    float goal = -62f - 7f * Mathf.Max(0, line.Ahead), v = car.forwardSpeed, want = Mathf.Min(4f, DragRival.Creep(goal - q.y)); var f = car.transform.forward; float dev = Mathf.Atan2(p.row - q.x, 7f) - Mathf.Atan2(Vector3.Dot(f, dragSite.Down), Vector3.Dot(f, dragSite.Right)); wheel = Mathf.Clamp(-dev * 1.6f, -1f, 1f);
+                    if (want < 0.05f) { gas = 0f; brk = 0.7f; } else if (v > want + 0.2f) { gas = 0f; brk = Mathf.Clamp01((v - want) * 0.25f); } else { brk = 0f; gas = Mathf.Clamp01((want - v) * 0.3f + 0.06f); }
+                    if (!words.StartsWith("YOUR TURN")) continue; if (turn < 0f) turn = Time.time - t0; slept += Time.deltaTime; if (slept < Mathf.Max(1f, p.sleep)) continue; end = "HIS TURN"; break;
+                }
+                bool ok = end == "HIS TURN" && turn < 200f && dragHitN == 0; if (ok) good++;
+                DragSay($"QUEUE {k + 1}, {p.name}: {end} after {DN(turn)} s, {line.Runs - runs0} pairs ran meanwhile, {dragHitN} contacts{dragHits} -> {(ok ? "PASS" : "FAIL")}{log}");
+                // out of the rows again, the line gets going without him
+                yield return DragStand(world, 150f, -158f, 150f, 0.2f); for (float w = Time.time; Time.time - w < 45f;) yield return null;
+            }
+            DragSay($"QUEUE: {good} of {plan.Length} -> {(good == plan.Length ? "PASS" : "FAIL")}"); CollisionResponder.HitDetail -= DragHit; run.Tool = null;
         }
 
         // ---- the waiting line (dragline) -----------------------------------------------------------------------------------

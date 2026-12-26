@@ -50,7 +50,7 @@ namespace PSXRacing
         public static Vector2[] WayHome(int lane)
         {
             var all = DragRival.WayHome(lane); float row = Rows[lane & 1]; var w = new List<Vector2>();
-            for (int i = 0; i < all.Length - 5; i++) w.Add(all[i]);   // (the last five lead into the other car's row)
+            for (int i = 0; i < all.Length - (lane < 2 ? 7 : 6); i++) w.Add(all[i]);   // (the last ones lead into the other car's row)
             if (lane < 2) { w.Add(P(-20f, -102.5f)); w.Add(P(row + 12f, -102.5f)); w.Add(P(row + 4.5f, -99.5f)); w.Add(P(row + 0.6f, -94f)); }
             else { w.Add(P(-92f, -116f)); w.Add(P(-76f, -114f)); w.Add(P(row - 10f, -107f)); w.Add(P(row - 2.5f, -99f)); w.Add(P(row - 0.3f, -93f)); }
             w.Add(P(row, -88f)); w.Add(P(row, -75f)); w.Add(P(row, Front)); return Smooth(w.ToArray());
@@ -332,6 +332,8 @@ namespace PSXRacing
             var f = me.transform.forward; bool stands = q.x > -64f && q.x < -44f && q.y > -108f && q.y < -54f && Vector3.Dot(f, site.Right) > 0.6f; bool inside = order.Contains(his);
             inT = stands ? inT + dt : 0f; outT = stands ? 0f : outT + dt;
             if (!inside && inT > 0.4f && run.phase == DragRun.Phase.Open) order.Add(his);
+            // (his place is where he stands: a pair with a longer way to the front than his comes after him, however the two were called)
+            if (InRows()) for (int i = order.IndexOf(his); i > 0; i--) { var d = order[i - 1]; float mine = Front - q.y + 3f; if (d.player || d.car[0].Left <= mine && d.car[1].Left <= mine) break; order[i - 1] = his; order[i] = d; }
             if (inside && (run.lane >= 0 || outT > 25f)) { order.Remove(his); if (run.lane >= 0) { lastSide = run.lane >> 1; sinceCall = 0f; } }
         }
         /// <summary>The front of the line drives in.</summary>
@@ -342,7 +344,7 @@ namespace PSXRacing
             if (d.player)
             {
                 if (side >= 0) { sign.Post(side == 0 ? "<12" : "34>"); signT = 1f; his.t += Time.fixedDeltaTime; } else his.t = 0f;
-                if ((his.t > 25f || !run.rival.Waiting && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps, or his other car is not back yet: the next pair goes round him)
+                if (!InRows() && (his.t > 25f || !run.rival.Waiting && side >= 0) && order.Count > 1 && !order[1].player && order[1].step == Step.Line) { order[0] = order[1]; order[1] = his; his.t = 0f; }   // (he sleeps beside the rows, or his other car is not back yet: the next pair goes first. In the rows nobody gets past him)
                 return;
             }
             his.t = 0f; if (side < 0) return; foreach (var c in d.car) if (c.Left > 1.2f || c.loose) return;

@@ -87,17 +87,18 @@ namespace PSXRacing
         }
 
         // ---- his ways through the place (s, t) -------------------------------------------------------------------------
-        public static readonly Vector2 WaitAt = new Vector2(-56.4f, -62f); public const float WaitYaw = 90f;
+        /// <summary>The front of the outermost row, by the tower: the two rows of the line, and who comes to it, never cross his place.</summary>
+        public static readonly Vector2 WaitAt = new Vector2(-59.45f, -62f); public const float WaitYaw = 90f;
         static Vector2 P(float s, float t) => new Vector2(s, t);
         /// <summary>From the front of the line into a lane.</summary>
         public static Vector2[] WayIn(int lane)
         {
             switch (lane)
             {
-                case 0: return new[] { WaitAt, P(-54f, -54f), P(-46f, -44f), P(-41f, -34f), P(-37f, -24f), P(-31f, -16.5f), P(-24f, -13.95f), P(0f, -13.95f) };
-                case 1: return new[] { WaitAt, P(-54f, -54f), P(-46f, -44f), P(-41f, -34f), P(-38f, -22f), P(-34f, -10f), P(-26f, -4.68f), P(0f, -4.68f) };
-                case 2: return new[] { WaitAt, P(-54f, -54f), P(-46f, -44f), P(-41f, -34f), P(-39f, -20f), P(-37f, -7f), P(-32f, 2.2f), P(-24f, 4.68f), P(0f, 4.68f) };
-                default: return new[] { WaitAt, P(-54f, -54f), P(-46f, -44f), P(-41f, -34f), P(-39.5f, -18f), P(-39f, -3f), P(-36f, 7f), P(-29f, 13f), P(-21f, 13.95f), P(0f, 13.95f) };
+                case 0: return new[] { WaitAt, P(-57.6f, -54.5f), P(-48.6f, -44f), P(-41.8f, -34f), P(-37f, -24f), P(-31f, -16.5f), P(-24f, -13.95f), P(0f, -13.95f) };
+                case 1: return new[] { WaitAt, P(-57.6f, -54.5f), P(-48.6f, -44f), P(-41.8f, -34f), P(-38f, -22f), P(-34f, -10f), P(-26f, -4.68f), P(0f, -4.68f) };
+                case 2: return new[] { WaitAt, P(-57.6f, -54.5f), P(-48.6f, -44f), P(-41.8f, -34f), P(-39f, -20f), P(-37f, -7f), P(-32f, 2.2f), P(-24f, 4.68f), P(0f, 4.68f) };
+                default: return new[] { WaitAt, P(-57.6f, -54.5f), P(-48.6f, -44f), P(-41.8f, -34f), P(-39.5f, -18f), P(-39f, -3f), P(-36f, 7f), P(-29f, 13f), P(-21f, 13.95f), P(0f, 13.95f) };
             }
         }
         /// <summary>Down the track, off at the second exit, home by the return road of his side to the front of the line.</summary>
@@ -108,13 +109,14 @@ namespace PSXRacing
             {
                 float t = DragSite.Lanes[lane];
                 way.AddRange(new[] { P(-2f, t), P(700f, t), P(785f, lane == 1 ? -5f : -12.5f), P(806f, lane == 1 ? -8f : -11.8f), P(816f, lane == 1 ? -12f : -13f), P(821.5f, -16.5f), P(823.6f, -21f), P(823.2f, -27f), P(820f, -33f), P(813f, -37.5f), P(700f, -38f), P(438f, -38f), P(300f, -38f),
-                    P(284f, -40.5f), P(273f, -49f), P(268.5f, -61f), P(268f, -75f), P(268f, -108f), P(259f, -119.5f), P(50f, -120.5f), P(14f, -109f), P(-20f, -102f), P(-46f, -98f), P(-55f, -90f), P(-56.4f, -78f), WaitAt });
+                    P(284f, -40.5f), P(273f, -49f), P(268.5f, -61f), P(268f, -75f), P(268f, -108f), P(259f, -119.5f), P(50f, -120.5f), P(14f, -110f),
+                    P(-20f, -104f), P(-44f, -103.2f), P(-52f, -102.6f), P(-56.6f, -100.2f), P(-59f, -95.6f), P(-59.45f, -88f), WaitAt });   // (behind the fifth place of the line, t -90)
             }
             else
             {
                 float t = DragSite.Lanes[lane];
                 way.AddRange(new[] { P(-2f, t), P(700f, t), P(785f, lane == 2 ? 5f : 12.5f), P(806f, lane == 2 ? 8f : 11.8f), P(816f, lane == 2 ? 12f : 13f), P(821.5f, 16.5f), P(823.6f, 21f), P(823.2f, 27f), P(820f, 33f), P(813f, 37f), P(720f, 38f), P(680f, 41.3f), P(620f, 52f), P(582f, 57.5f), P(540f, 65f), P(500f, 72f), P(300f, 86f),
-                    P(-90f, 92f), P(-105f, 85f), P(-108.5f, 70f), P(-108.5f, -95f), P(-104f, -110f), P(-92f, -116f), P(-76f, -114f), P(-62f, -104f), P(-56.4f, -90f), WaitAt });
+                    P(-90f, 92f), P(-105f, 85f), P(-108.5f, 70f), P(-108.5f, -95f), P(-104f, -110f), P(-92f, -116f), P(-78f, -114f), P(-66.5f, -107f), P(-60.8f, -98f), P(-59.45f, -88f), WaitAt });
             }
             return way.ToArray();
         }
@@ -291,6 +293,12 @@ namespace PSXRacing
             var a = At(len - To); var b = At(len - To + 2f); var at = Ground(site, a.x, a.y); var dir = site.World(b.x, b.y, 0f) - site.World(a.x, a.y, 0f); var p = car.transform.position;
             if ((p - eye).sqrMagnitude < 150f * 150f || Vector3.Dot(p - eye, looks) > 0f && (p - eye).sqrMagnitude < 700f * 700f || Vector3.Dot(at - eye, looks) > -4f || (at - eye).sqrMagnitude < 14f * 14f) return;
             car.TeleportTo(at + Vector3.up * 0.12f, Quaternion.LookRotation(dir)); along = len - To;
+        }
+        /// <summary>For the tools: on his way home from this lane, so many metres before its end.</summary>
+        public void ToolHome(int from, float left)
+        {
+            car.GridRelease(); car.GridNoBurn = false; lane = from; Take(WayHome(from)); along = Mathf.Max(0f, cum[cum.Length - 1] - left); var a = At(along); var b = At(along + 2f);
+            car.TeleportTo(Ground(site, a.x, a.y) + Vector3.up * 0.12f, Quaternion.LookRotation(site.World(b.x, b.y, 0f) - site.World(a.x, a.y, 0f))); top = 12f; Now(Job.Home);
         }
         /// <summary>A measuring run: his revs at the start, and his reaction (below 0 = a jump start).</summary>
         [NonSerialized] public float ToolRevs, ToolReaction = float.NaN;

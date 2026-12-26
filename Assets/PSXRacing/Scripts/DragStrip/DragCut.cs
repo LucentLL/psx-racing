@@ -559,7 +559,7 @@ namespace PSXRacing
             const float StallM = 3.15f;
             // (the city's twelve places hold nine models: a place twice in that list is the same car)
             static readonly int[] Model = { 0, 1, 2, 3, 4, 5, 6, 0, 4, 2, 7, 8 };
-            internal static bool InRow(float s, float t) { foreach (var r in Rows) if (s > r.a - 1f && s < r.b + 1f && Mathf.Abs(t - r.t) < 3.4f) return true; return t > -87f && t < -61f && (Mathf.Abs(s + 57.9f) < 3.2f || Mathf.Abs(s + 47.05f) < 1.6f); }
+            internal static bool InRow(float s, float t) { foreach (var r in Rows) if (s > r.a - 1f && s < r.b + 1f && Mathf.Abs(t - r.t) < 3.4f) return true; return t > -87f && t < -61f && (Mathf.Abs(s + 56.35f) < 1.6f || Mathf.Abs(s + 47.05f) < 1.6f); }
             /// <summary>Parked cars like those of the city's lots (CityPropKit draws them and gives each a box; nothing of it is baked). The ways through
             /// the pits, the masts and the place he is set down on stay free.</summary>
             void Park(List<CityPropKit.Placement> l)
@@ -597,7 +597,7 @@ namespace PSXRacing
                     }
                     over = row;
                 }
-                // the two painted rows nobody drives in (the line has -50.15 and -53.25, the other car of the player's run waits in -56.4): cars of the classes that are called later, nose to the track (behind them, at t -94, the
+                // the two painted rows nobody drives in (the line has -50.15 and -53.25, the other car of the player's run waits in -59.45; so the two open rows are the line's): cars of the classes that are called later, nose to the track (behind them, at t -94, the
                 // cars coming home cross into their rows)
                 int[] last = { -1, -1 };
                 for (int i = 0; i < 7; i++)
@@ -605,7 +605,7 @@ namespace PSXRacing
                     int lane = i % 2; uint h = Mix((uint)(i * 6151 + 409)), pick = Mix(h) % 48u; int car = 0;
                     for (uint k = 0; k < 24u; k++, pick = (pick + 5u) % 48u) { car = Model[pick % 12u]; if (car != last[0] && car != last[1] && car != 5) break; }   // (5: the off-roader stays in the pits)
                     last[1] = last[0]; last[0] = car;
-                    float s = lane == 0 ? -59.45f : -47.05f, t = -65f - 6.2f * (i / 2) - (h & 63) / 63f * 0.7f;
+                    float s = lane == 0 ? -56.35f : -47.05f, t = -65f - 6.2f * (i / 2) - (h & 63) / 63f * 0.7f;
                     var w = g.World(s + ((h >> 6 & 63) / 63f - 0.5f) * 0.3f, t, 0f); w.y = DragTree.Foot(g, s, t);
                     l.Add(((byte)(pick % 12u), (byte)(pick / 12u), w, Mathf.Atan2(right.x, right.y) * Mathf.Rad2Deg + ((h >> 12 & 63) / 63f - 0.5f) * 2f));
                 }
