@@ -2097,7 +2097,7 @@ namespace PSXRacing.City
                         Box(new Vector3(onWire.x, (hangTop + headTop) * 0.5f, onWire.z), Vector3.right * 0.02f, Vector3.up * ((hangTop - headTop) * 0.5f), Vector3.forward * 0.02f, CellBlack, true);
                         EmitHead(new Vector3(onWire.x, headTop - HeadH * 0.5f, onWire.z), a, st);
                     }
-                    if (furnishJ != null) { jPoles.Add(A); jPoles.Add(B); if (CityMeshes.PoleFootOn) { jWires.Add((A, B, 1)); LogWire(j, "back", A, B, hangs); } }
+                    if (furnishJ != null) { jPoles.Add(A); jPoles.Add(B); if (CityMeshes.PoleFootOn) jWires.Add((A, B, 1)); LogWire(j, want == null ? "corner" : "back", A, B, hangs); }
                     return true;
                 }
             return false;
