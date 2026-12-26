@@ -25,8 +25,8 @@ namespace PSXRacing
     public static partial class GhostContactFilter
     {
         /// <summary>How many contacts the rule changed since the program began: an edge under the floor, a slanted face.</summary>
-        public static int FloorCount, SlantCount, NoFaceCount;
-        const float PushOutMps = 10f, DriveMps = 5f, StopM = 0.10f; const int ThingSteps = 30, ThingMax = 8, AcrossSteps = 10;
+        public static int FloorCount, SlantCount, NoFaceCount, OwnSideCount;
+        const float PushOutMps = 10f, DriveMps = 5f, OwnSideMps = 1f, StopM = 0.10f; const int ThingSteps = 30, ThingMax = 8, AcrossSteps = 10;
         static float stepS = 1f / 60f, nowAt;
 
         /// <summary>MAIN THREAD, once a step before <see cref="Thing"/>: forget what stood beside the car half a second ago.</summary>
@@ -50,12 +50,12 @@ namespace PSXRacing
         }
 
         /// <summary>MAIN THREAD: the face of the thing beside him, met by a ray at height <paramref name="y"/>. Two that disagree in one step are none.</summary>
-        public static void Across(BoxCollider box, Vector3 face, float y)
+        public static void Across(BoxCollider box, Collider thing, Vector3 face, float y)
         {
             int k = IndexOf(box); if (k < 0) return;
             ref Entry e = ref entries[k]; face.y = 0f; if (face.sqrMagnitude < 0.25f) return; face.Normalize();
             if (e.acrossStep == e.step && Vector3.Dot(e.across, face) < 0.9f) { e.across = Vector3.zero; return; }
-            e.across = face; e.acrossY = y; e.acrossStep = e.step;
+            e.across = face; e.acrossOf = thing.GetEntityId(); e.acrossY = y; e.acrossStep = e.step;
         }
 
         /// <summary>MAIN THREAD: the face he had beside him a moment ago, and at which height, to look for it again while he scrapes along.</summary>
@@ -107,6 +107,7 @@ namespace PSXRacing
                 if (!(aMoves && bMoves) && !(ka >= 0 ? Stands(ref reg[ka], ib) : Stands(ref reg[kb], ia))) continue;   // a road, the ground, a curb
                 Vector3 va = aMoves ? pair.bodyVelocity : Vector3.zero, vb = bMoves ? pair.otherBodyVelocity : Vector3.zero;
                 int cc = pair.contactCount;
+                if (!(aMoves && bMoves)) { if (ka >= 0) OwnSide(ref pair, ref reg[ka], ib, va, !ccd, cc); else OwnSide(ref pair, ref reg[kb], ia, vb, ccd, cc); }
                 for (int i = 0; i < cc; i++)
                 {
                     // (the normal points at the first body, away from it in a contact the sweep found: GhostContactFilter.Curbs.cs)
@@ -161,6 +162,22 @@ namespace PSXRacing
             if (kb >= 0 && reg[kb].shoveAt == nowAt) press = Mathf.Max(press, -Vector3.Dot(va - reg[kb].shove, toA));
             float still = pair.GetStaticFriction(i), moving = pair.GetDynamicFriction(i); if (press * Mathf.Max(still, moving) <= may) return;
             float most = may / press; if (still > most) pair.SetStaticFriction(i, most); if (moving > most) pair.SetDynamicFriction(i, most);
+        }
+
+        /// <summary>
+        /// HIS OWN SIDE IS NO WALL. When his front corner is in a rail, the engine's short way out is often square to his own side, and that way he does
+        /// not move at all: the contact takes nothing, and he drives on through the beam (100 mph, 30 degrees: 56 of 100). So where he goes for the
+        /// thing's face with more than OwnSideMps and none of its contacts takes half of that, they push off that face instead.
+        /// </summary>
+        static void OwnSide(ref ModifiableContactPair pair, ref Entry e, EntityId thing, Vector3 v, bool toCar, int cc)
+        {
+            if (e.step - e.acrossStep > AcrossSteps || e.across == Vector3.zero || e.acrossOf != thing) return; float over = -Vector3.Dot(v, e.across); if (over <= OwnSideMps) return;
+            for (int i = 0; i < cc; i++) { Vector3 to = toCar ? pair.GetNormal(i) : -pair.GetNormal(i); if (Mathf.Abs(to.y) < SteepY && -Vector3.Dot(v, to) > 0.5f * over) return; }
+            for (int i = 0; i < cc; i++)
+            {
+                Vector3 to = toCar ? pair.GetNormal(i) : -pair.GetNormal(i); if (Mathf.Abs(to.y) >= SteepY || Vector3.Dot(to, e.across) <= 0.1f) continue;
+                pair.SetNormal(i, toCar ? e.across : -e.across); Interlocked.Increment(ref OwnSideCount);
+            }
         }
 
         static void High(ref ModifiableContactPair pair, int i, float comY) { Vector3 at = pair.GetPoint(i); at.y = Mathf.Max(at.y, comY); pair.SetPoint(i, at); }
