@@ -333,6 +333,7 @@ namespace PSXRacing
 
         void LateUpdateNow()
         {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;      // (DAMAGE 12-25: as in CockpitInterior.Prewarm)
             var ch = ReflectionPrefs.On ? FindChase() : null;
             // (wet-look-1217) say in the player log when the paint's world panorama stops or starts, and why: the
             // owner's slide 13 bonnet is exactly the paint with no panorama, and his log could not say so

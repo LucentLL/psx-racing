@@ -90,7 +90,7 @@ namespace PSXRacing.EditorTools
             if (spec == null) { Check(false, "a Japanese road car to crash"); return; }
             var s = LifeRules.SeedNewGame("VISUALCAREER", 25, LifeRules.DefaultJobIndex);
             Check(!s.damageVisualOnly && !VisualOnly.In(s), "a new career starts with FULL");
-            var looks = new DamageLook.Look[2];
+            var looks = new DamageLook.Look[2]; int priceFull = 0;
             for (int m = 0; m < 2; m++)
             {
                 bool vis = m == 1;
@@ -136,8 +136,12 @@ namespace PSXRacing.EditorTools
                     L.Flush(400f);
                     var files = DamageBank.Files();
                     int folded = DamageBank.FoldFiles(s);
-                    Check(files.Length == 1 && folded == L.incidents.Count, say + "banked, every hit once", folded + " of " + L.incidents.Count);
+                    // (a scraped belly, a hard landing, water: in VISUAL ONLY they leave nothing to see, and nothing is written of them)
+                    int marks = L.incidents.Count(i => i.outcome.Any);
+                    Check(files.Length == 1 && folded == marks && (vis ? marks < L.incidents.Count : marks == L.incidents.Count) && L.incidents.All(i => i.outcome.Any || i.dents == null || i.dents.Count == 0),
+                          say + "banked, every hit that left something once; the others have no dent either", folded + " of " + marks + ", hits " + L.incidents.Count);
                     int v1 = CarMarket.CarValue(owned);
+                    if (!vis) priceFull = v1;
                     if (vis)
                     {
                         Check(owned.faults.Count > 0 && owned.faults.All(f => VisualOnly.Is(f.id) || WheelScuff.Is(f.id)) && owned.faults.Where(f => VisualOnly.Is(f.id)).All(f => !f.hidden && f.diagnosed),
@@ -145,7 +149,11 @@ namespace PSXRacing.EditorTools
                         Check(owned.carHP == 80f && owned.radiator == 80f && owned.engine == eng0 && owned.wreckHit == 0 && owned.title == 0 && !owned.engineBlown,
                               say + "body points, radiator, engine and title as they were", $"body {owned.carHP:0} radiator {owned.radiator:0} title {owned.title} wreck {owned.wreckHit}");
                         Check(!s.fate.dead && JsonUtility.ToJson(s.fate) == JsonUtility.ToJson(new CrashFate()), say + "no hospital, no write-off, no death");
-                        Check(v1 < v0 && CrashFates.RepairEstimate(s, owned) == 0, say + "the dents lower the price and never total the car", v0 + " -> " + v1);
+                        int est = CrashFates.RepairEstimate(s, owned);
+                        var all = owned.faults; owned.faults = all.Where(f => !VisualOnly.Is(f.id)).ToList();
+                        int scuffs = CrashFates.RepairEstimate(s, owned); owned.faults = all;
+                        Check(v1 < v0 && v1 >= priceFull && est == scuffs && !CrashFates.IsWriteOff(est, v0), say + "the dents lower the price, no further than FULL does, and never total the car (its estimate knows the scuffed rims alone, as ever)",
+                              v0 + " -> " + v1 + ", FULL " + priceFull + ", estimate " + est);
                         var e = VisualOnly.RowIds.Select(FaultCatalog.Effect).ToList();
                         Check(e.All(x => x.accelMult == 1f && x.gripMult == 1f && x.brakeMult == 1f && x.steerPull == 0f && x.engineWearMult == 1f && x.shiftMult == 1f), say + "its rows do nothing on the road");
                         // the scuffs of the leg: paint, not the body (which would throw hidden faults on later drives)
@@ -318,7 +326,10 @@ namespace PSXRacing.EditorTools
                 float hp1 = owned.carHP;
                 var lookRow = owned.faults.Find(f => f.id == VisualOnly.PanelId && f.zone1 == DamageModel.ZFront);
                 int looks = owned.faults.Count(f => VisualOnly.Is(f.id)), money = s.money;
-                string refused = LifeRules.OrderRepair(s, owned, lookRow, FaultCatalog.Venue.Mechanic);
+                bool menuWas = HomeMenu.On; string refused;
+                HomeMenu.On = false;      // (booked from the house, as the other tests do; with the menu on he has to stand at the shop's counter)
+                try { refused = LifeRules.OrderRepair(s, owned, lookRow, FaultCatalog.Venue.Mechanic); }
+                finally { HomeMenu.On = menuWas; }
                 bool booked = refused == null && s.pendingParts.Count == 1 && s.money < money;
                 s.day += 9;
                 typeof(LifeRules).GetMethod("TickPendingParts", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { s });
@@ -480,7 +491,7 @@ namespace PSXRacing.EditorTools
                 viewer.ShowOwned(owned, spec);
                 var r = viewer.BodyRenderer;
                 var lo = DvVec(r, DamageLook.LampOutId);
-                Check(DvOn(r) == 1f && lo.x == DamageLook.LampLit && lo.w == DamageLook.LampLit && lo.y == 0f && lo.z == 0f, "the garage shows the car dented, its lamps' glass broken and the lamps lit", "lamps " + lo);
+                Check(DvOn(r) == 1f && lo.x == DamageLook.LampLit && lo.y == DamageLook.LampLit && lo.w == DamageLook.LampLit && lo.z == 0f, "the garage shows the car dented, the glass of the three lamps that were hit broken, all lit", "lamps " + lo);
                 DvCrash(s, second, 92001, DamageModel.ZFront, -1, 6f, (DamageModel.LampId, 1, DamageModel.ZFront, -1), (DamageModel.PanelId, 2, DamageModel.ZFront, -1));
                 viewer.ShowOwned(second, spec);
                 lo = DvVec(viewer.BodyRenderer, DamageLook.LampOutId);

@@ -1170,6 +1170,8 @@ namespace PSXRacing
         /// </summary>
         public void Prewarm()
         {
+            // (DAMAGE 12-25: a play check without a graphics device has nothing to draw, but it waited ten minutes here for the paint's shaders)
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             bool was = gameObject.activeSelf;
             if (!was) gameObject.SetActive(true);
             var rs = GetComponentsInChildren<Renderer>(false);
