@@ -122,6 +122,27 @@ namespace PSXRacing.EditorTools
             return sb + "        " + string.Join(", ", names.OrderByDescending(k => k.Value).Take(8).Select(k => k.Key + " x" + k.Value)) + "\n";
         }
 
+        float pulled;
+        /// <summary>Three seconds of six tenths of the throttle: how far it comes, and what holds it back.</summary>
+        IEnumerator Pull(CarController car, OwnedCar who)
+        {
+            Vector3 from = car.transform.position, nose = car.transform.forward;
+            var temp = car.GetComponent<EngineTemp>();
+            PhoneFootPlayCheck.log.AppendLine("  note " + who.displayName + ", " + who.odoMiles.ToString("0") + " mi, faults " + (who.faults.Count == 0 ? "none" : string.Join(", ", who.faults.Select(f => f.id + " x" + FaultCatalog.Effect(f.id).accelMult.ToString("0.00")))) +
+                "; pull x" + car.faultAccelMult.ToString("0.00") + ", heat x" + car.heatAccelMult.ToString("0.00") + ", " + (temp != null ? temp.celsius.ToString("0") + " C, " : "") + car.massKg.ToString("0") + " kg, uphill " + (Mathf.Asin(nose.y) * Mathf.Rad2Deg).ToString("0.0"));
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 0.6f });
+            for (int i = 0; i < 6; i++)
+            {
+                yield return new WaitForSeconds(0.5f);
+                PhoneFootPlayCheck.log.AppendLine("  note   " + car.speedKmh.ToString("0.0") + " km/h, gear " + car.currentGear + ", " + car.currentRPM.ToString("0") + " rpm, throttle " + car.throttleInput.ToString("0.00") + ", brake " + car.brakeInput.ToString("0.00") +
+                                                  ", handbrake " + car.handbrakeInput + ", " + Vector3.Distance(from, car.transform.position).ToString("0.0") + " m, ahead of it " + Ahead(car));
+            }
+            pulled = Vector3.Dot(car.transform.position - from, nose);
+            InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1f });
+            yield return new WaitForSeconds(2.5f);
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+        }
+
         /// <summary>By the pad, as he would: along these points, to a stop at the last one.</summary>
         IEnumerator DriveTo(CarController car, List<Vector3> way, float limit, Action<bool, float> done)
         {
@@ -365,19 +386,11 @@ namespace PSXRacing.EditorTools
             Check(Mathf.Abs(car.GetComponent<FuelTank>().percent - sellerFuel) < 1f, "with the seller's fuel", car.GetComponent<FuelTank>().percent);
             yield return Shot(tag + "9_test_drive", PW, PH, Glass());
             if (own != null) From(tag + "9_own_car_left", own.position + own.forward * -6f + own.right * 4f + Vector3.up * 1.6f, own.position + Vector3.up * 0.7f);
-            Vector3 from = car.transform.position, nose = car.transform.forward; float meters = mode.MetersDriven;
+            Vector3 from = car.transform.position; float meters = mode.MetersDriven;
             PhoneFootPlayCheck.log.AppendLine("  note the test drive starts " + Vector3.Distance(from, seller.position).ToString("0.0") + " m from its place, " + Vector3.Distance(from, own != null ? own.position : from).ToString("0.0") + " m from his own car");
-            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 0.6f });
-            for (int i = 0; i < 6; i++)
-            {
-                yield return new WaitForSeconds(0.5f);
-                PhoneFootPlayCheck.log.AppendLine("  note   " + car.speedKmh.ToString("0.0") + " km/h, gear " + car.currentGear + ", " + car.currentRPM.ToString("0") + " rpm, throttle " + car.throttleInput.ToString("0.00") + ", brake " + car.brakeInput.ToString("0.00") +
-                                                  ", handbrake " + car.handbrakeInput + ", " + Vector3.Distance(from, car.transform.position).ToString("0.0") + " m, ahead of it " + Ahead(car));
-            }
-            float ahead = Vector3.Dot(car.transform.position - from, nose);
-            InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1f });
-            yield return new WaitForSeconds(2.5f);
-            InputSystem.QueueStateEvent(pad, new GamepadState());
+            var way0 = car.transform.rotation;
+            yield return Pull(car, v.car);
+            float ahead = pulled;
             Check(ahead > 5f && mode.MetersDriven > meters, "it drives, straight on, past his own car", ahead.ToString("0.0") + " m in 3 s");
             float testMeters = mode.MetersDriven - meters;
             yield return Put(car, from + Vector3.up * 0.2f, car.transform.rotation, 1.5f);
@@ -407,6 +420,10 @@ namespace PSXRacing.EditorTools
             yield return Until(() => !ForecourtMode.OnFoot, 8f);
             yield return new WaitForSeconds(1.2f);
             Check(!ForecourtMode.OnFoot, "back in his own car", CityVisit.Prompt);
+            // the same start in his own car: is it the place, or the seller's car?
+            yield return Put(car, from + Vector3.up * 0.2f, way0, 1.5f);
+            yield return Pull(car, S.FindCar(ownId));
+            PhoneFootPlayCheck.log.AppendLine("  note his own car from the same place: " + pulled.ToString("0.0") + " m in 3 s");
             float total = mode.MetersDriven, tail = testMeters;
             var pause = FindFirstObjectByType<PauseMenu>();
             typeof(PauseMenu).GetMethod("ExitToMenu", Any).Invoke(pause, null);
