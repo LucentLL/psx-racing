@@ -562,7 +562,8 @@ namespace PSXRacing
             RaceHandoff.WorstHitZone = r != null ? r.WorstHitZone : ZoneNone;
             RaceHandoff.WorstHitSide = r != null ? r.WorstHitSide : 0;
             RaceHandoff.BottomWorstWheel = r != null ? r.WorstBottomWheel + 1 : 0;
-            RaceHandoff.DamageLookOnly = VisualOnly.Drives(r);
+            RaceHandoff.DamageLookOnly = r != null && r.LookAllAlong;
+            RaceHandoff.DamageLookScore = r != null ? r.LookScore : 0f;
             var ledger = r != null ? r.Ledger : null;
             StampOutcome(ledger != null, ledger != null ? ledger.Total : new Outcome());
             // R1a: every exit stamp (the finish line, QUIT / the tow, the city

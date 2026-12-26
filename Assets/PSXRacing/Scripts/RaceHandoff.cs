@@ -462,6 +462,8 @@
         public static float DamageScore;
         /// <summary>The leg was driven with DAMAGE: VISUAL ONLY (VisualOnly): its contacts scuff the paint and take nothing off the body.</summary>
         public static bool DamageLookOnly;
+        /// <summary>...and where the switch was turned on the way: this much of <see cref="DamageScore"/> was driven so.</summary>
+        public static float DamageLookScore;
         /// <summary>Discrete heavy impacts. Feeds the driving record (at-fault
         /// incidents) rather than the repair bill, which DamageScore covers.</summary>
         public static int HardHits;
@@ -550,6 +552,7 @@
             EngineSeized = false;
             DamageScore = 0f;
             DamageLookOnly = false;
+            DamageLookScore = 0f;
             HardHits = 0;
             BottomScore = 0f;
             BottomWorst = 0f;

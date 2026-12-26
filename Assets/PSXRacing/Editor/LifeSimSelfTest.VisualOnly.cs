@@ -44,6 +44,7 @@ namespace PSXRacing.EditorTools
                 Guard(nameof(TestVisualDice), TestVisualDice);
                 Guard(nameof(TestVisualCarried), TestVisualCarried);
                 Guard(nameof(TestVisualOneDay), TestVisualOneDay);
+                Guard(nameof(TestVisualSwitch), TestVisualSwitch);
                 Guard(nameof(TestVisualSaves), TestVisualSaves);
                 Guard(nameof(TestVisualRow), TestVisualRow);
             }
@@ -406,6 +407,100 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        // ================= the switch in the middle of a drive =================
+        /// <summary>
+        /// The owner, 2026-12-26 (PC144): "I still can't enable "visual only" car damage so I can test out crashing damage visuals
+        /// without actually impacting how the car drives or ending a race." In a debug career, as his: a real hit, then VEHICLE
+        /// DAMAGE on the bench turned in the middle of the drive, the worst crashes, OFF, and ON again.
+        /// </summary>
+        static void TestVisualSwitch()
+        {
+            Line("VEHICLE DAMAGE turned in the middle of a drive (a debug career):");
+            var spec = CrashSpec("jpn", 1990);
+            if (spec == null) { Check(false, "a Japanese road car to crash"); return; }
+            var s = LifeRules.SeedNewGame("VISUALSWITCH", 25, LifeRules.DefaultJobIndex);
+            s.debugMode = true;
+            var owned = DmgCar(s, spec, spec.id + "#voswitch");
+            if (!s.cars.Contains(owned)) s.cars.Add(owned);
+            s.activeCar = owned.id;
+            var car = DmgBench(spec, out var temp, out var resp);
+            try
+            {
+                VoUse(s);
+                foreach (var p in DamageBank.Files()) System.IO.File.Delete(p);
+                var row = SettingsCatalog.Items(null).First(o => o.name == "DAMAGE");
+                string Words() => DebugCarOps.RuleWord(s, DebugCarOps.RuleDamage) + "/" + row.value();
+                string said = Words();
+                for (int i = 0; i < 3; i++) { DebugCarOps.NextRule(s, DebugCarOps.RuleDamage); said += " " + Words(); }
+                Check(said == "ON/FULL VISUAL ONLY/VISUAL ONLY OFF/OFF ON/FULL", "the bench's button goes ON, VISUAL ONLY, OFF, and SETTINGS > GAMEPLAY > DAMAGE says the same", said);
+                said = Words();
+                for (int i = 0; i < 3; i++) { row.apply(); said += " " + Words(); }
+                Check(said == "ON/FULL VISUAL ONLY/VISUAL ONLY OFF/OFF ON/FULL", "and so the other way round", said);
+                Check(DebugCarOps.DamageLookText.StartsWith("VISUAL ONLY") && DebugCarOps.RuleText(s, DebugCarOps.RuleDamage) == DebugCarOps.RuleOnText[DebugCarOps.RuleDamage] && DebugCarOps.RulesLine(s) == null, "with its own line for each");
+
+                DmgCareerDrive(owned, spec);
+                CrashStopGap.Arm(car);
+                var L = resp.Damage;
+                L.DrawOverride = () => DmgDice(0.05f);
+                var score = typeof(CollisionResponder).GetMethod("Score", BindingFlags.NonPublic | BindingFlags.Instance);
+                score.Invoke(resp, new object[] { 10f });
+                L.PlantHit(DamageModel.ZFront, -1, -1, 4f, 10f);
+                var real = L.PlantHit(DamageModel.ZCorner, 1, 1, 4f, 30f);
+                float weep = temp.radiatorWeep, cond = temp.radiatorCond, pull = car.hitSteerPull, power = car.faultAccelMult;
+                Check(weep > 0f && pull != 0f && !real.look, "ON: the nose leaks and it pulls", $"weep {weep:0.000}, pull {pull:0.00}, power {power:0.00}");
+                string rows = string.Join(",", L.incidents.SelectMany(i => i.outcome.rows).Select(r => r.id + r.stage));
+
+                DebugCarOps.NextRule(s, DebugCarOps.RuleDamage);      // the bench, in the middle of the drive: nothing is armed again
+                var seen = L.PlantHit(DamageModel.ZCorner, 1, 1, 4f, 30.2f);
+                Check(seen != real && seen.look && !real.look && resp.Damage == L, "VISUAL ONLY: the next touch of the same place, 0.2 s later, is a hit of its own", L.incidents.Count + " hits");
+                score.Invoke(resp, new object[] { 30f });
+                VoCrash(L, 100f);
+                foreach (int z in new[] { DamageModel.ZFront, DamageModel.ZRear, DamageModel.ZSide, DamageModel.ZRoof }) L.PlantHit(z, -1, -1, 45f, 400f + z * 20f);      // (100 mph)
+                Check(L.Failed == DamageRules.FailNone && temp.radiatorWeep == weep && temp.radiatorCond == cond && car.hitSteerPull == pull && car.faultAccelMult == power && !temp.Seized &&
+                      !CareerDrive.NeedsTow(car) && L.incidents.All(i => i.injury == CrashFates.None && i.injScore == 0f) && InjuryFx.Active == null && !CarOut.Is(car),
+                      "every sort of crash and 100 mph into a barrier: no end, no leak, no pull more, nobody hurt, no truck",
+                      $"fail {L.Failed}, power {car.faultAccelMult:0.00}, pull {car.hitSteerPull:0.00}, weep {temp.radiatorWeep:0.000}");
+                Check(string.Join(",", L.incidents.Where(i => !i.look && i.kind != DamageModel.KWheel).SelectMany(i => i.outcome.rows).Select(r => r.id + r.stage)) == rows, "what the real hits did stays as it was", rows);
+                Check(DamageLook.Read((List<CarFault>)null, L).Any && L.incidents.Where(i => i.look).All(i => VoLookOnly(i.outcome.rows) && VoNothing(i.outcome)), "and the new ones are there to be seen");
+                Check(L.barCrushed[DamageModel.ZRear], "(the rear bumper looks gone)");
+
+                CrashStopGap.StampHandoff(resp);
+                Check(!RaceHandoff.DamageLookOnly && RaceHandoff.DamageScore == 40f && RaceHandoff.DamageLookScore == 30f, "the leg's scrapes: 40, of them 30 only to look at", RaceHandoff.DamageScore + " " + RaceHandoff.DamageLookScore);
+                float Loss(float all, float look)
+                {
+                    var o = DmgCar(s, spec, spec.id + "#voloss" + all); o.carHP = o.paint = 100f; if (!s.cars.Contains(o)) s.cars.Add(o);
+                    string was = s.activeCar; s.activeCar = o.id;
+                    DmgCareerDrive(o, spec);
+                    RaceHandoff.ResultReady = true; RaceHandoff.FreeRoam = true; RaceHandoff.CommuteLeg = true; RaceHandoff.MetersDriven = 10f; RaceHandoff.DamageScore = all; RaceHandoff.DamageLookScore = look;
+                    LifeRules.ApplyRaceResult(s);
+                    s.activeCar = was;
+                    return 100f - o.carHP;
+                }
+                float ten = Loss(10f, 0f), mixed = Loss(40f, 30f);
+                Check(ten > 0f && Mathf.Abs(ten - mixed) < 0.001f, "the body pays for the 10 real ones alone", $"{ten:0.000} and {mixed:0.000}");
+                RaceHandoff.CarId = owned.id;
+
+                DebugCarOps.NextRule(s, DebugCarOps.RuleDamage);      // OFF
+                var none = L.PlantHit(DamageModel.ZFront, -1, -1, 14f, 600f);
+                Check(!none.look && !none.outcome.Any && L.Failed == DamageRules.FailNone, "OFF: the next one leaves nothing");
+                DebugCarOps.NextRule(s, DebugCarOps.RuleDamage);      // ON
+                Check(!L.LookOnly && L.barCrushed[DamageModel.ZFront] && !L.barCrushed[DamageModel.ZRear], "ON again: the bumper that only looked gone stands in the way again, the broken one does not");
+                L.PlantHit(DamageModel.ZFront, -1, -1, 14f, 700f);
+                Check(L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f, "and a hard crash ends the drive, as ever", "fail " + L.Failed);
+                DebugCarOps.NextRule(s, DebugCarOps.RuleDamage);
+                L.PlantHit(DamageModel.ZRear, -1, -1, 5f, 800f);
+                Check(L.LookOnly && L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f, "VISUAL ONLY then does not mend it");
+            }
+            finally
+            {
+                foreach (var p in DamageBank.Files()) try { System.IO.File.Delete(p); } catch { }
+                if (InjuryFx.Active != null) Object.DestroyImmediate(InjuryFx.Active.gameObject);
+                TuneDrop(car);
+                RaceHandoff.ClearAll();
+                VoUse(null);
+            }
+        }
+
         // ================= FULL, VISUAL ONLY, FULL in one day =================
         static void TestVisualOneDay()
         {
@@ -430,11 +525,11 @@ namespace PSXRacing.EditorTools
                     CrashStopGap.Arm(car);
                     resp.Damage.DrawOverride = () => DmgDice(0.05f);
                     resp.Damage.PlantHit(zone, 0, -1, dv, at);
-                    // (changed in the pause menu of this very drive: it stays what it was armed as)
+                    // (changed in the pause menu of this very drive: at once, both ways. 12-26)
                     VisualOnly.Toggle();
-                    bool kept = resp.Damage.LookOnly == vis;
+                    bool turned = resp.Damage.LookOnly == !vis && VisualOnly.Drives(resp) == !vis;
                     VisualOnly.Toggle();
-                    Check(kept && resp.Damage.LookOnly == vis, (vis ? "VISUAL ONLY" : "FULL") + ": a change in the menu waits for the next drive");
+                    Check(turned && resp.Damage.LookOnly == vis, (vis ? "VISUAL ONLY" : "FULL") + ": a change in the menu counts at once");
                     resp.Damage.Flush(at + 5f);
                     DamageBank.FoldFiles(s);
                 }

@@ -209,6 +209,29 @@ namespace PSXRacing.EditorTools
             ("tablet_4x3", 1024, 768),
         };
 
+        /// <summary>The RULES page with VEHICLE DAMAGE on ON, VISUAL ONLY and OFF (owner, 2026-12-26), in a drive, at the four
+        /// sizes. A career of its own: no player's save is opened. Writes Screenshots/damagerule/.</summary>
+        public static void CaptureDamageRule()
+        {
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "damagerule");
+            Directory.CreateDirectory(outDir);
+            LifeSimManager.UseScratchSave("benchpreview");
+            try
+            {
+                LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex, LifeRules.NewGameDay);
+                var st = LifeSimManager.State;
+                LifeRules.EnableDebug(st);
+                LifeRules.SeedFallbackCar(st);
+                foreach (var name in new[] { "on", "visual", "off" })
+                {
+                    Debug.Log("[BenchPreview] VEHICLE DAMAGE: " + DebugCarOps.RuleWord(st, DebugCarOps.RuleDamage) + " | " + DebugCarOps.RuleText(st, DebugCarOps.RuleDamage));
+                    Shoot(outDir, "rules_" + name, st.ActiveCar, DebugCarPanel.Page.Rules, sizes: OwnerSizes);
+                    DebugCarOps.NextRule(st, DebugCarOps.RuleDamage);
+                }
+            }
+            finally { RaceHandoff.ClearAll(); MenuKit.ScreenSizeOverride = Vector2.zero; LifeSimManager.UseCareerSave(); }
+        }
+
         /// <summary>
         /// race-flow (2026-12-13): the bench's RULES page (DEATH, CONCUSSION,
         /// VEHICLE DAMAGE) in a drive (six tabs) and in the garage (three),
@@ -223,6 +246,7 @@ namespace PSXRacing.EditorTools
             string outDir = Path.Combine(
                 Directory.GetParent(Application.dataPath).FullName, "Screenshots", "raceflow");
             Directory.CreateDirectory(outDir);
+            LifeSimManager.UseScratchSave("benchpreview");   // (12-26: it emptied whatever save was the current one)
             LifeSimManager.DeleteSave();
             // the wizard's own start: 1 June
             LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex, LifeRules.NewGameDay);
@@ -265,6 +289,7 @@ namespace PSXRacing.EditorTools
 
             RaceHandoff.ClearAll();
             MenuKit.ScreenSizeOverride = Vector2.zero;
+            LifeSimManager.UseCareerSave();
             Debug.Log("[BenchPreview] rules done");
         }
 

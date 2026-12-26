@@ -296,8 +296,12 @@ namespace PSXRacing
             bool watching = (live || DriveSession.ResultsUp) && car != null;
             underFor = watching && WaterBodies.PhysicsOn && UnderWater(SeaDepthM) ? underFor + Time.deltaTime : 0f;
             bool gone = watching && LeftTheRoad();
-            bool strict = CareerDrive.Strict && transform.position.y >= floorY;
-            if (watching && CareerDrive.Strict)
+            // (with DAMAGE: VISUAL ONLY nothing that happens to the car ends the drive: out of the water, up from below the
+            // road, off its roof and out of a corner it is wedged in it is put back on the road, in a career too. 12-26)
+            bool stays = CareerDrive.Strict && !VisualOnly.Drives(responder);
+            if (!stays) strandedBy = StrandNone;      // (the switch was turned while it lay there: no truck is due)
+            bool strict = stays && transform.position.y >= floorY;
+            if (watching && stays)
             {
                 if (gone && strict)
                     strandedBy = UnderWater(SeaDepthM) ? StrandWater : StrandFell;
@@ -428,10 +432,10 @@ namespace PSXRacing
             float limit = rolled ? rolledSeconds : pinned ? pinnedSeconds : beachedSeconds;
             if (stuckTimer < limit) { Prompt = null; return; }
 
-            // Answer 8: in a career it stays put, and the menu sends for a truck. Not off its roof with DAMAGE: VISUAL ONLY
-            // (VisualOnly): no crash ends that drive, so it is set back on its wheels.
-            bool turn = rolled && CareerDrive.Strict && VisualOnly.Drives(responder);
-            if (CareerDrive.Strict && !turn)
+            // Answer 8: in a career it stays put, and the menu sends for a truck. Not with DAMAGE: VISUAL ONLY (VisualOnly):
+            // no crash ends that drive, so it is set back on its wheels, and on the road where it is wedged.
+            bool turn = CareerDrive.Strict && VisualOnly.Drives(responder);
+            if (stays)
             {
                 strandedBy = StrandStuck;
                 Prompt = (rolled ? "ON ITS ROOF" : "STUCK") + "\n" + TowControlName();
@@ -455,7 +459,8 @@ namespace PSXRacing
                 return;
             }
 
-            Prompt = (turn ? "ON ITS ROOF" : "STUCK — " + ResetControlName()) + (turn ? "\nBACK ON ITS WHEELS IN " : "\nAUTO-RESET IN ") +
+            Prompt = (!turn ? "STUCK — " + ResetControlName() : rolled ? "ON ITS ROOF" : "STUCK") +
+                     (!turn ? "\nAUTO-RESET IN " : rolled ? "\nBACK ON ITS WHEELS IN " : "\nBACK ON THE ROAD IN ") +
                      Mathf.CeilToInt(untilReset);
         }
 

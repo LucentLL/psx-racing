@@ -284,7 +284,7 @@ namespace PSXRacing.LifeSim
             int first = g.page * g.perPage, shown = Mathf.Min(g.perPage, list.Count - first), cells = shown + (g.paged ? 1 : 0);
             var panel = PcRect(body, "PcAddrPanel", left, top, w, cells * row + Pad * 2f, PcField);
             panel.GetComponent<Image>().raycastTarget = true;
-            float ic = Pix16(row - 6f), rw = w - Pad * 2f;
+            float rw = w - Pad * 2f;
             for (int k = 0; k < cells; k++)
             {
                 bool more = g.paged && k == cells - 1;
@@ -302,11 +302,10 @@ namespace PSXRacing.LifeSim
                 var ink = b.gameObject.AddComponent<PcRowInk>();
                 if (more)
                 {
-                    ink.Add(PcText("MORE ADDRESSES   (" + (g.page + 1) + " OF " + g.pages + ")", 20, l + ic + 16f, 0f, rw - ic - 24f, row, PcInk, bold: true, parent: b.transform));
+                    ink.Add(PcText("MORE ADDRESSES   (" + (g.page + 1) + " OF " + g.pages + ")", 20, l + 10f, 0f, rw - 20f, row, PcInk, bold: true, parent: b.transform));
                     continue;
                 }
-                PixImage(b.transform, a.icon, l + 6f, -(row - ic) * 0.5f, ic);
-                float at = l + ic + 16f, urlW = Mathf.Ceil(EvTextW(a.url, 20, false)) + 4f, nameW = rw - ic - 22f - urlW - 18f;
+                float at = l + 10f, urlW = Mathf.Ceil(EvTextW(a.url, 20, false)) + 4f, nameW = rw - 18f - urlW - 18f;
                 ink.Add(PcText(a.url, 20, at, 0f, urlW, row, PcInk, parent: b.transform));
                 var nm = PcText(a.name, 20, at + urlW + 18f, 0f, nameW, row, PcDim, TextAnchor.MiddleRight, parent: b.transform);
                 if (!FitNoCut(nm, nameW)) nm.gameObject.SetActive(false); else ink.Add(nm);
@@ -351,7 +350,6 @@ namespace PSXRacing.LifeSim
             g.cols = cols; g.cellW = (pw - Gap * (cols - 1)) / cols;   // (the cells keep their width when there are few)
             g.perPage = Mathf.Max(1, g.cols * g.rows - (list.Count > g.cols * g.rows ? 1 : 0));
             int first = g.page * g.perPage, shown = Mathf.Min(g.perPage, list.Count - first), cells = shown + (g.paged ? 1 : 0);
-            float ic = Pix16(cell - 14f);
             for (int k = 0; k < cells; k++)
             {
                 float x = px + (k % g.cols) * (g.cellW + Gap), yy = y - (k / g.cols) * (cell + Gap);   // (read along the row: the last used are at the top)
@@ -364,10 +362,10 @@ namespace PSXRacing.LifeSim
                 string id = a.id;
                 var b = PcButton("", x, yy, g.cellW, cell, () => PcGo(id));
                 b.gameObject.name = "Btn_web_" + id;
-                float l = -g.cellW * 0.5f, tw = g.cellW - ic - 28f;
-                PixImage(b.transform, a.icon, l + 9f, -(cell - ic) * 0.5f, ic);
-                FitNoCut(PcText(a.name, 20, l + ic + 19f, -2f, tw, cell * 0.5f, PcInk, bold: true, parent: b.transform), tw);
-                FitNoCut(PcText(a.url, 20, l + ic + 19f, -cell * 0.5f + 1f, tw, cell * 0.5f - 2f, PcAccentInk, parent: b.transform), tw);
+                float l = -g.cellW * 0.5f, tw = g.cellW - 22f;
+                // (words alone: the owner, 12-25 and again 12-26, wants no picture beside an address)
+                FitNoCut(PcText(a.name, 20, l + 12f, -2f, tw, cell * 0.5f, PcInk, bold: true, parent: b.transform), tw);
+                FitNoCut(PcText(a.url, 20, l + 12f, -cell * 0.5f + 1f, tw, cell * 0.5f - 2f, PcAccentInk, parent: b.transform), tw);
             }
             PcBevel(box, false);
         }

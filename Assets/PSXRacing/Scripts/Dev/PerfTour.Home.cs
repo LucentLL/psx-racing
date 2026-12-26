@@ -20,6 +20,7 @@ namespace PSXRacing
     /// driveway  the street scene as DRIVE opens it, the car where it is parked, through the frame probe with the clock stopped
     ///           (tag_driveway_probe_base.png and one picture and the cost per variant)
     /// crash     the street again, but the car is driven into a wall there, towed home: PerfTour.Crash.cs
+    /// tape      a saved recording (a copy, tape=FILE) on its own road: PerfTour.Look.cs
     /// pv takes the frame probe's switches (PerfTour.Probe.cs); the menus take only those that need no view (set:, g:, fs:).
     /// The career is the tour's own (UseScratchSave).
     /// </summary>
@@ -34,6 +35,7 @@ namespace PSXRacing
                 string id = raw.Trim();
                 if (id == "driveway") yield return HomeDrive(hour, weather);
                 else if (id == "crash") yield return HomeCrash(hour, weather);   // (PerfTour.Crash.cs)
+                else if (id == "tape") yield return HomeTape(hour);   // (PerfTour.Look.cs)
                 else if (IsDeskPlace(id)) yield return HomeDesk(id, hour, weather);   // desk, ring, footphone, footage (PerfTour.Desk.cs)
                 else if (id == "pick" || id == "garage" || id.StartsWith("tab-")) yield return HomeViewer(id.StartsWith("tab-") ? id.Substring(4) : id);
                 else if (id.Length > 0) Say("SKIP home " + id + ": no such place");

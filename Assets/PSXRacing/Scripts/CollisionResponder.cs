@@ -45,6 +45,16 @@ namespace PSXRacing
         /// <summary>Accumulated hit energy for the LifeSim's damage apply-back.
         /// Written here, consumed by RaceManager when it stamps RaceHandoff.</summary>
         public float DamageScore { get; private set; }
+        /// <summary>The share of <see cref="DamageScore"/> that came with DAMAGE: VISUAL ONLY (the switch can turn in the middle of a
+        /// drive): it wears the paint and takes nothing off the body.</summary>
+        public float LookScore { get; private set; }
+        /// <summary>Every contact of the leg so far was one of those.</summary>
+        public bool LookAllAlong => VisualOnly.Drives(this) && DamageScore - LookScore < 0.001f;
+        void Score(float add)
+        {
+            DamageScore += add;
+            if (VisualOnly.Drives(this)) LookScore += add;
+        }
         /// <summary>Scraping along another car is billed by the speed between the two (airace2, 12-25; OFF = the car's own speed).</summary>
         public static bool RubOn = AIRoadGrip.Switch("PSX_CAR_RUB", true);
         /// <summary>Every counted hit (car, closing speed, hard?, what it hit):
@@ -335,7 +345,7 @@ namespace PSXRacing
             {
             HitReportedOn?.Invoke(this, normalSpeed, hard, c.collider);
             HitReported?.Invoke(this, normalSpeed, hard, c.collider != null ? c.collider.name : "?");
-            DamageScore += normalSpeed * (hard ? 1.6f : 0.4f);
+            Score(normalSpeed * (hard ? 1.6f : 0.4f));
             }
             if (hard && normalSpeed > WorstHit && !underRoad)
             {
@@ -492,7 +502,7 @@ namespace PSXRacing
             float decel = Mathf.Min(scrapeFriction * normalForce / rb.mass, maxScrapeDecel) * bite;
             rb.AddForce(-tangential.normalized * (decel * rb.mass), ForceMode.Force);
 
-            if (!underRoad) DamageScore += 0.06f * rubSpeed * Time.fixedDeltaTime;   // the player: no damage for it (the drag is unchanged)
+            if (!underRoad) Score(0.06f * rubSpeed * Time.fixedDeltaTime);   // the player: no damage for it (the drag is unchanged)
 
             scrapeIntensity = Mathf.Max(scrapeIntensity, Mathf.Clamp01(tanSpeed / 28f));
             scrapeLoad = Mathf.Max(scrapeLoad, Mathf.Clamp01(normalForce / (rb.mass * 9.81f * 1.5f)));
@@ -560,7 +570,7 @@ namespace PSXRacing
 
         public void ResetDamage()
         {
-            DamageScore = 0f; HardHits = 0; WorstHit = 0f;
+            DamageScore = LookScore = 0f; HardHits = 0; WorstHit = 0f;
             BottomHits = 0; WorstBottom = 0f; bottomWear = 0f;
             WorstHitZone = CrashStopGap.ZoneNone; WorstHitSide = 0; WorstBottomWheel = -1;
             WorstHitLocal = WorstHitWeighted = Vector3.zero;

@@ -146,7 +146,64 @@ namespace PSXRacing.EditorTools
                                   say + "65 km/h into a wall: dented, the lamps' glass broken and lit, no pull; it drives on", has + $", then {v:0.0} m/s");
                 else Check(L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f && v < 1f, say + "the same wall ends the drive, as before", has + $", then {v:0.0} m/s");
             }
+            yield return SwitchInDrive(rm);
             yield return BentAgain();
+        }
+
+        /// <summary>
+        /// THE SWITCH IN THE MIDDLE OF THE DRIVE (owner, 2026-12-26). One drive, armed once: a real bump at 25 km/h; the pause
+        /// menu's row turned to VISUAL ONLY; a barrier at 160 km/h, a roll, the water; the car is what the bump made of it and
+        /// drives on, the race goes on; back to FULL, and a wall at 65 km/h ends it.
+        /// </summary>
+        IEnumerator SwitchInDrive(RaceManager rm)
+        {
+            if (string.IsNullOrEmpty(LifeSimManager.State.playerName)) LifeSimManager.State.playerName = "VISUAL";
+            Arm(false);
+            var L = resp.Damage;
+            IEnumerator Into(float mps, float ahead, float size)
+            {
+                var p = new Vector3(-600f, 4001.6f, zNext); zNext += 400f;
+                var wall = new GameObject("Wall"); wall.transform.position = p + new Vector3(0f, 0.6f, ahead);
+                wall.AddComponent<BoxCollider>().size = new Vector3(size, 2.4f, 1f);
+                car.TeleportTo(p, Quaternion.identity);
+                yield return Fixed(0.2f);
+                int had = L.incidents.Count;
+                car.SetRolling(mps); hold = true; holdMps = mps;
+                float t = 0f;
+                while (t < 4f && L.incidents.Count == had) { t += Time.fixedDeltaTime; yield return new WaitForFixedUpdate(); }
+                hold = false;
+                yield return Fixed(1.5f);
+                Object.Destroy(wall);
+                Check(L.incidents.Count > had, "(it met the wall)", L.incidents.Count + " hits");
+            }
+            string Now() { var look = car.GetComponent<DamageLook>(); return $"fail {L.Failed}, power {car.faultAccelMult:0.00}, pull {car.hitSteerPull:0.00}, hits {L.incidents.Count}, to look at {L.incidents.Count(i => i.look)}, front {(look != null ? look.Now.zones.x : 0f):0.00}, scrapes {resp.DamageScore:0} / {resp.LookScore:0}"; }
+            yield return Into(7f, 14f, 6f);
+            float power = car.faultAccelMult, pull = car.hitSteerPull;
+            int real = L.incidents.Count(i => !i.look);
+            Check(real > 0 && L.Failed == DamageRules.FailNone, "FULL: a bump", Now());
+            var row = SettingsCatalog.Items(new SettingsHost { debugInfo = () => false, toggleDebugInfo = () => { } }).First(o => o.name == "DAMAGE");
+            row.apply();
+            Check(row.value() == "VISUAL ONLY" && resp.Damage == L && VisualOnly.Drives(resp), "the pause menu's row turned: VISUAL ONLY, the same drive", row.value());
+            yield return Into(44.7f, 60f, 12f);
+            for (int i = 0; i < 20; i++) yield return null;
+            Check(L.Failed == DamageRules.FailNone && !rm.PlayerOut && rm.State == RaceManager.RaceState.Racing && car.faultAccelMult == power && car.hitSteerPull == pull && L.incidents.Count(i => !i.look) == real &&
+                  L.incidents.All(i => i.injury == CrashFates.None) && InjuryFx.Active == null && !CarOut.Is(car), "a barrier at 160 km/h (100 mph): it shows and that is all; the race goes on", Now());
+            // over twice, through the air
+            car.TeleportTo(new Vector3(-600f, 4004f, zNext), Quaternion.identity); zNext += 400f;
+            rb.linearVelocity = new Vector3(0f, 1f, 15f); rb.angularVelocity = new Vector3(0f, 0f, 7f);
+            yield return Fixed(6f);
+            Check(L.Failed == DamageRules.FailNone && !rm.PlayerOut && car.hitSteerPull == pull && car.faultAccelMult == power && InjuryFx.Active == null, "a roll", Now() + $", up {car.transform.up.y:0.00}");
+            L.BankWater(true, Time.time);
+            var temp = car.GetComponent<EngineTemp>();
+            Check(temp == null || !temp.Seized, "water: the engine runs");
+            car.TeleportTo(new Vector3(-600f, 4001.6f, zNext), Quaternion.identity); zNext += 400f;
+            yield return Fixed(0.3f);
+            hold = true; holdMps = 40f; yield return Fixed(3f);
+            float v = rb.linearVelocity.magnitude; hold = false;
+            Check(v > 3f && !CareerDrive.NeedsTow(car), "and it drives on, no truck", $"{v:0.0} m/s after 3 s");
+            row.apply();
+            yield return Into(18f, 24f, 6f);
+            Check(row.value() == "FULL" && L.Failed != DamageRules.FailNone && car.faultAccelMult == 0f, "FULL again: 65 km/h into a wall ends the drive", Now());
         }
 
         /// <summary>

@@ -75,7 +75,8 @@ namespace PSXRacing
         {
             public Vector3 pos;
             public Quaternion rot;
-            /// <summary>The body shell's lean, as CarBodyLean left it.</summary>
+            /// <summary>The body shell's lean, as CarBodyLean left it: the lean and, under it, the turn that points THAT shell's
+            /// model forward (CarModelDef.bodyYaw, 0 or 180). Whose turn it is stands with the track (CarTrack.turn).</summary>
             public Quaternion lean;
             /// <summary>Where the shell stood and each drawn hub's height, as
             /// CarBodyLean seated them on the tyres (2026-10-20: a replay that
@@ -107,6 +108,8 @@ namespace PSXRacing
             public CarBody body;
             public Transform bodyRoot;
             public List<Frame> frames = new List<Frame>(4096);
+            /// <summary>The model's turn inside its car that is in the frames' lean (TurnOf).</summary>
+            public float turn;
             // Restored on End.
             public Vector3 savedPos; public Quaternion savedRot;
             public bool savedKinematic;
@@ -275,6 +278,7 @@ namespace PSXRacing
                 {
                     car = c, body = body,
                     bodyRoot = body != null ? body.bodyRoot : null,
+                    turn = TurnOf(body),
                     name = NameOf(c),
                 });
             }
@@ -441,7 +445,7 @@ namespace PSXRacing
             {
                 pos = c.transform.position,
                 rot = c.transform.rotation,
-                lean = tr.bodyRoot != null ? tr.bodyRoot.localRotation : Quaternion.identity,
+                lean = tr.bodyRoot != null ? Turned(tr.bodyRoot.localRotation, TurnOf(tr.body), tr.turn) : Quaternion.identity,
                 rpm = c.currentRPM,
                 speedKmh = c.speedKmh,
                 forwardSpeed = c.forwardSpeed,
@@ -524,6 +528,105 @@ namespace PSXRacing
             float road = mps * seconds / 0.32f * Mathf.Rad2Deg * (left ? -1f : 1f);
             if (Mathf.Abs(d) > 0.02f) d += 360f * Mathf.Round((road - d) / 360f);
             return d;
+        }
+
+        // ------------------------------------------------------------------
+        //  A RECORDING OUTLIVES THE CARS IT WAS MADE WITH (owner, 2026-12-26, PC144: "I just tried to watch a saved replay
+        //  and some of the cars are driving backwards. This issue has happened before when view saved replays."). The lean of
+        //  a frame is the shell's whole rotation in the car, and the turn that points its model forward is part of it: 0 for
+        //  one export, 180 for another. A shell replaced since by a model that faces the other way was drawn the way the OLD
+        //  one needed: nose to the rear, on a path that was right. So the turn found in a recording comes out of its lean and
+        //  the present shell's goes in, when it is drawn. The file keeps its format; every recording, old or new, is read so.
+        // ------------------------------------------------------------------
+        /// <summary>PSX_REPLAYFACE=0: the recorded rotation as it is, as PC144.</summary>
+        public static bool FaceShell = System.Environment.GetEnvironmentVariable("PSX_REPLAYFACE") != "0";
+
+        /// <summary>The turn of the model this car wears (CarBodyLean.PoseShell's).</summary>
+        static float TurnOf(CarBody body) => body != null && body.Def != null ? body.Def.bodyYaw : 0f;
+
+        /// <summary>A shell's rotation with one model's turn in it, for a model that is turned another way: lean * from, to
+        /// lean * to. The turn stands under the lean, so the lean stays about the car's own axes.</summary>
+        public static Quaternion Turned(Quaternion lean, float from, float to)
+        {
+            float d = Mathf.DeltaAngle(from, to);
+            return Mathf.Abs(d) < 0.5f ? lean : lean * Quaternion.Euler(0f, d, 0f);
+        }
+
+        /// <summary>The model's turn in these frames, from..to: the quarter turn most of them are nearest to (a shell leans a
+        /// few degrees, never a quarter turn). Not frame by frame.</summary>
+        public static float RecordedTurn(List<Frame> f, int from, int to)
+        {
+            int a = 0, b = 0, c = 0, d = 0;
+            for (int k = Mathf.Max(0, from); k < Mathf.Min(to, f.Count); k++)
+            {
+                var q = f[k].lean;
+                float yaw = Mathf.Atan2(2f * (q.x * q.z + q.w * q.y), 1f - 2f * (q.x * q.x + q.y * q.y)) * Mathf.Rad2Deg;
+                switch (Mathf.RoundToInt(yaw / 90f) & 3) { case 0: a++; break; case 1: b++; break; case 2: c++; break; default: d++; break; }
+            }
+            int most = Mathf.Max(Mathf.Max(a, b), Mathf.Max(c, d));
+            return most == a ? 0f : most == c ? 180f : most == b ? 90f : 270f;
+        }
+
+        /// <summary>One turn for a whole recording. A montage is cut from several, and the shell may have been replaced between
+        /// them: each part is read by itself and written over to the first one's turn. Returns that turn.</summary>
+        public static float OneTurn(List<Frame> f, List<float> t, List<float> cuts)
+        {
+            if (f == null || f.Count == 0) return 0f;
+            float first = 0f; bool have = false;
+            int from = 0, cut = 0;
+            while (from < f.Count)
+            {
+                int to = f.Count;
+                // (the sample that stands on the cut's own time ends the clip before it; the next one opens the new clip)
+                while (cuts != null && cut < cuts.Count)
+                {
+                    float at = cuts[cut++];
+                    int k = from;
+                    while (k < f.Count && k < t.Count && t[k] <= at + 1e-4f) k++;
+                    if (k > from + 1) { to = Mathf.Max(from + 1, k - 1); break; }
+                }
+                float turn = RecordedTurn(f, from, to);
+                if (!have) { first = turn; have = true; }
+                else if (Mathf.Abs(Mathf.DeltaAngle(turn, first)) > 0.5f)
+                    for (int k = from; k < to; k++) { var x = f[k]; x.lean = Turned(x.lean, turn, first); f[k] = x; }
+                from = to;
+            }
+            return first;
+        }
+
+        /// <summary>
+        /// THE WHEELS OF A RECORDING FROM BEFORE 12-22 (RollOf): the angle was read off an euler that folds at 90 degrees, so the
+        /// file holds a wheel that rocks to and fro. A folded angle r stands for r or for 180 - r: the one the road rolls to from
+        /// the sample before is taken; one that did not change is a locked wheel and stays. False: nothing here is folded.
+        /// </summary>
+        public static bool UnfoldWheels(List<Frame> f, List<float> t, float radius)
+        {
+            if (f == null || t == null || f.Count < 3) return false;
+            float way = 0f; int n = Mathf.Min(f.Count, t.Count);
+            for (int k = 0; k < n; k++)
+            {
+                var x = f[k];
+                if (Mathf.Max(Mathf.Max(Mathf.Abs(x.roll0), Mathf.Abs(x.roll1)), Mathf.Max(Mathf.Abs(x.roll2), Mathf.Abs(x.roll3))) > 90.1f) return false;
+                if (k > 0) way += Mathf.Abs(x.forwardSpeed) * (t[k] - t[k - 1]);
+            }
+            if (way < 20f) return false;      // (it hardly rolled: nothing to tell by)
+            if (radius < 0.1f) radius = 0.32f;
+            Frame before = f[0], raw = f[0];
+            for (int k = 1; k < n; k++)
+            {
+                Frame x = f[k], was = x;
+                float road = (raw.forwardSpeed + x.forwardSpeed) * 0.5f * (t[k] - t[k - 1]) / radius * Mathf.Rad2Deg;
+                x.roll0 = Unfold(before.roll0, raw.roll0, x.roll0, -road); x.roll1 = Unfold(before.roll1, raw.roll1, x.roll1, road);
+                x.roll2 = Unfold(before.roll2, raw.roll2, x.roll2, -road); x.roll3 = Unfold(before.roll3, raw.roll3, x.roll3, road);
+                f[k] = x; before = x; raw = was;
+            }
+            return true;
+        }
+        static float Unfold(float before, float rawBefore, float r, float road)
+        {
+            if (Mathf.Abs(r - rawBefore) < 0.02f) return before;
+            float other = Mathf.DeltaAngle(0f, 180f - r), want = before + road;
+            return Mathf.Abs(Mathf.DeltaAngle(want, r)) <= Mathf.Abs(Mathf.DeltaAngle(want, other)) ? r : other;
         }
 
         // ------------------------------------------------------------------
@@ -992,7 +1095,7 @@ namespace PSXRacing
                 c.frontSlipAngle = f.slipF;
                 c.anyWheelGrounded = (f.flags & FlagGrounded) != 0;
                 c.onRoad = (f.flags & FlagOnRoad) != 0;
-                if (tr.bodyRoot != null) tr.bodyRoot.localRotation = f.lean;
+                if (tr.bodyRoot != null) tr.bodyRoot.localRotation = FaceShell ? Turned(f.lean, tr.turn, TurnOf(tr.body)) : f.lean;
                 if ((f.flags & FlagSeat) != 0 && c.wheelHubs != null && c.wheelHubs.Length >= 4)
                 {
                     if (tr.bodyRoot != null) tr.bodyRoot.localPosition = f.bodyPos;
@@ -1291,9 +1394,10 @@ namespace PSXRacing
         /// Load a TAPE in place of the race just run: these cars, these
         /// samples (one list of frames per car, each as long as
         /// <paramref name="t"/>). The recorder stops; nothing of a load or of
-        /// the traffic rides on a tape. Call before <see cref="Begin"/>.
+        /// the traffic rides on a tape. Call before <see cref="Begin"/>. The frames are put right in place for the shells
+        /// and the wheels of today (OneTurn, UnfoldWheels). <paramref name="cuts"/>: a montage's joins.
         /// </summary>
-        public bool LoadTape(List<CarController> cars, List<float> t, List<List<Frame>> frames, List<string> names)
+        public bool LoadTape(List<CarController> cars, List<float> t, List<List<Frame>> frames, List<string> names, List<float> cuts = null)
         {
             if (playing || cars == null || t == null || frames == null || t.Count < 2) return false;
             tracks.Clear(); times.Clear();
@@ -1303,11 +1407,20 @@ namespace PSXRacing
                 var c = cars[i];
                 if (c == null || frames[i] == null || frames[i].Count != t.Count) continue;
                 var body = c.GetComponent<CarBody>();
+                float turn = 0f;
+                if (FaceShell)
+                {
+                    turn = OneTurn(frames[i], times, cuts);
+                    bool wheels = UnfoldWheels(frames[i], times, c.wheelRadius);
+                    if (Mathf.Abs(Mathf.DeltaAngle(turn, TurnOf(body))) > 0.5f || wheels)
+                        Debug.Log($"[Replay] car {i} ({NameOf(c)}): recorded with its shell turned {turn:0}, this shell needs {TurnOf(body):0}{(wheels ? "; its wheels' angles unfolded" : "")}");
+                }
                 tracks.Add(new CarTrack
                 {
                     car = c, body = body,
                     bodyRoot = body != null ? body.bodyRoot : null,
                     frames = frames[i],
+                    turn = turn,
                     name = names != null && i < names.Count && !string.IsNullOrEmpty(names[i]) ? names[i] : NameOf(c),
                 });
             }
