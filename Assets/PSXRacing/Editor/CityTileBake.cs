@@ -475,7 +475,7 @@ namespace PSXRacing.EditorTools
                     c.Restart();
                     foreach (var mesh in new[] { tm.ground, tm.roads, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.water, tm.buildings, tm.buildingCollider, tm.structure, tm.medianPlants })
                         if (mesh != null) verts += mesh.vertexCount;
-                    var body = CityTileCache.Encode(tm);   // the generator's result as it returned it
+                    var body = CityTileCache.Encode(tm); var extra = CityTileCache.EncodeExtra(tm);   // the generator's result as it returned it
                     writeMs += c.Elapsed.TotalMilliseconds;
                     c.Restart();
                     standUp.Invoke(world, new object[] { key, t.x, t.y, tm, b, 0, 0f });
@@ -490,7 +490,7 @@ namespace PSXRacing.EditorTools
                     standMs += c.Elapsed.TotalMilliseconds;
                     c.Restart();
                     if (treeBody != null) { treeFrames++; treeBytes += treeBody.Length; }
-                    long n = CityTileCache.Write(CityTileCache.PathOf(dir, t.x, t.y), t.x, t.y, body, lattice, treeBody);
+                    long n = CityTileCache.Write(CityTileCache.PathOf(dir, t.x, t.y), t.x, t.y, body, lattice, treeBody, extra);
                     writeMs += c.Elapsed.TotalMilliseconds;
                     dropTile.Invoke(world, new object[] { key });   // its objects and meshes
                     bytes += n;

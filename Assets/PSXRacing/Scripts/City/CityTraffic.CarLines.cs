@@ -31,15 +31,34 @@ namespace PSXRacing.City
         /// <summary>The two lines a lane lies between. False: this piece keeps the even lanes.</summary>
         bool LineLane(CityMap.Edge e, int dir, int lane, float s, out float bl, out float br)
         {
-            bl = br = 0f; int i = e.index; if (e.lmEase == null || e.lmEase.Length == 0) return false;
+            bl = br = 0f; int i = e.index; bool eased = e.lmEase != null && e.lmEase.Length > 0; if (!eased && !CityMeshes.PaintPlanOn) return false;
             if (clState == null || clState.Length != map.edges.Length) { clState = new byte[map.edges.Length]; clTab = new float[map.edges.Length][]; }
-            if (clState[i] == 0) { clTab[i] = LineTable(e); clState[i] = (byte)(clTab[i] == null ? 1 : 2); }
+            if (clState[i] == 0) { clTab[i] = eased ? LineTable(e) : null; if (CityMeshes.PaintPlanOn && CityMeshes.PpRoad(e)) clTab[i] = PhotoTable(e, clTab[i]); clState[i] = (byte)(clTab[i] == null ? 1 : 2); }
             if (clState[i] == 1) return false;
             int nF = lanesF[i], nB = e.oneway ? 0 : lanesB[i], n = dir > 0 ? nF : nB; if (n < 1) return false; lane = Mathf.Clamp(lane, 0, n - 1);
             var T = clTab[i]; int row = nF + 1 + (nB > 0 ? nB + 1 : 0), m = T.Length / row; float x = Mathf.Clamp(s / e.length, 0f, 1f) * (m - 1); int q = Mathf.Min((int)x, m - 2); float f = x - q; int c = dir > 0 ? lane : nF + 1 + lane;
             float a = Mathf.Lerp(T[q * row + c], T[(q + 1) * row + c], f), b = Mathf.Lerp(T[q * row + c + 1], T[(q + 1) * row + c + 1], f);
             if (dir > 0) { br = a; bl = b; } else { bl = a; br = b; }
             return true;
+        }
+
+        /// <summary>(PAINTPLAN) The same table with the lines where the photo has them (CityMeshes.PaintPlan.cs); base null: from the even lanes.</summary>
+        float[] PhotoTable(CityMap.Edge e, float[] T)
+        {
+            int i = e.index, nF = lanesF[i], nB = e.oneway ? 0 : lanesB[i], row = nF + 1 + (nB > 0 ? nB + 1 : 0); if (e.length < 1f || nF + nB < 1) return T;
+            int m = T != null ? T.Length / row : Mathf.Max(2, Mathf.CeilToInt(e.length / ClStep) + 1);
+            if (T == null)
+            {
+                T = new float[m * row];
+                for (int q = 0; q < m; q++)
+                {
+                    float s = e.length * q / (m - 1);
+                    for (int j = 0; j < nF; j++) { LaneBoundsEven(e, 1, j, s, out float l, out float r); T[q * row + j] = r; T[q * row + j + 1] = l; }
+                    for (int j = 0; j < nB; j++) { LaneBoundsEven(e, -1, j, s, out float l, out float r); T[q * row + nF + 1 + j] = l; T[q * row + nF + 2 + j] = r; }
+                }
+            }
+            if (nF > 0) CityMeshes.PpLaneLines(e, T, m, row, 0, nF + 1, 1f); if (nB > 0) CityMeshes.PpLaneLines(e, T, m, row, nF + 1, nB + 1, -1f);
+            return T;
         }
 
         /// <summary>Per station the lines that bound the lanes: those of a-&gt;b from the right-hand edge in, then those of b-&gt;a from the left-hand edge in.</summary>
