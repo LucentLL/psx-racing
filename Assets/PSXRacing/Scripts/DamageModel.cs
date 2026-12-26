@@ -689,7 +689,7 @@ namespace PSXRacing
             {
                 lastContact = now;
                 var open = Find(cid);
-                if (open == null) return;
+                if (open == null) { Rubbing(c, now); return; }
                 open.tSeen = now;
                 if (open.rub && now - open.t0 <= DamageModel.PulseSeconds) Unrub(open, now, Mathf.Abs(Vector3.Dot(c.impulse, open.normal)), c.collider);
                 if (now - open.t0 <= CarHits.RealS) { Real(open.inc); Real(open.inc2); }
@@ -722,7 +722,7 @@ namespace PSXRacing
             Vector3 nW = sum.normalized;
             Vector3 rel = c.relativeVelocity;
             float closing = Mathf.Abs(Vector3.Dot(rel, nW));
-            if (closing * DamageModel.CapFactor < 1f) return;     // under every band
+            if (closing * DamageModel.CapFactor < 1f) { Rubbing(c, now); return; }     // under every band
             float vMag = rel.magnitude;
             Hubs(frame, centre);
             Vector3 local = CrashStopGap.PatchCentre(pts, n);
@@ -833,6 +833,24 @@ namespace PSXRacing
             if (inc == null || inc.kind != DamageModel.KHit || car == null) return;
             inc.tLast = now;
             inc.pos = car.transform.position;
+        }
+
+        /// <summary>12-26: a touch too light for a hit of its own still belongs to the scuff that runs on that flank. The next pieces of a barrier
+        /// are met with next to no closing speed; nobody kept the scrape alive, 4 m on it was forgotten and the next bump opened another hit.</summary>
+        void Rubbing(Collision c, float now)
+        {
+            if (!DamageRules.ScrapeOn || c.rigidbody != null || car == null || c.contactCount == 0) return;
+            Vector3 at = car.transform.position;
+            for (int i = incidents.Count - 1; i >= Mathf.Max(0, incidents.Count - 8); i--)
+            {
+                var o = incidents[i];
+                if (now - o.tLast > DamageModel.MergeSeconds || o.kind != DamageModel.KHit || o.band > 1 || o.side == 0 || !Flank(o.zone) || (o.pos - at).magnitude > DamageModel.MergeMetres) continue;
+                var cp = c.GetContact(0);
+                if (Mathf.Abs(cp.normal.y) > DamageModel.VerticalDot) return;      // (the road)
+                Transform frame = Frame(out Vector3 centre);
+                if ((frame.InverseTransformPoint(cp.point) - centre).x * o.side > 0f) Hold(o, now);
+                return;
+            }
         }
 
         /// <summary>R1a part 2: the structural FAIL (DamageRules), acted on once a drive.</summary>
