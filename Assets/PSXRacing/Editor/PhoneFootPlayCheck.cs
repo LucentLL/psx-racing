@@ -309,8 +309,98 @@ namespace PSXRacing.EditorTools
             yield return Type(Key.Digit0);
             yield return Type(Key.Digit0);
             Check(Over == null && Walk.enabled, "hung up and put away in the shop, he walks on");
+            yield return LongNames();
             yield return Beside("pizza_wall", hook.position - hook.forward * 0.7f, false, hook);
             Done();
+        }
+
+        // ------------------------------------------------------------------
+        //  the longest car names
+        // ------------------------------------------------------------------
+
+        static OwnedCar Told(CarSpec x) => new OwnedCar { id = "long" + x.id, specId = x.id, displayName = x.name, odoMiles = 60000f, engine = 100f, paint = 100f, fuel = 95f, tires = 90f, coolant = 90f };
+
+        /// <summary>He owns the four cars that take the most words to tell apart: the organizer's answers, the shop's, the truck's rows.</summary>
+        IEnumerator LongNames()
+        {
+            var kin = CarCatalog.All.Where(c => !c.IsRaceCar && !c.IsRallyCar).GroupBy(c => PhoneTalk.CarWord(c.name)).Where(k => k.Count() > 1).ToList();
+            EventDef ev = null;
+            List<OwnedCar> cars = null;
+            int most = 0;
+            foreach (var e in Events.All)
+            {
+                if (e.street || Events.SignUpRefusal(S, e) != null) continue;
+                var pairs = new List<(int long2, OwnedCar a, OwnedCar b)>();
+                foreach (var k in kin)
+                {
+                    var l = k.Select(Told).Where(c => Events.CarRefusal(e, c) == null).ToList();
+                    (int long2, OwnedCar a, OwnedCar b) best = (0, null, null);
+                    for (int i = 0; i < l.Count; i++) for (int j = i + 1; j < l.Count; j++)
+                    {
+                        var two = new[] { l[i], l[j] };
+                        int n = PhoneTalk.CarTold(two, l[i]).Length + PhoneTalk.CarTold(two, l[j]).Length;
+                        if (n > best.long2) best = (n, l[i], l[j]);
+                    }
+                    if (best.a != null) pairs.Add(best);
+                }
+                pairs = pairs.OrderByDescending(x => x.long2).Take(2).ToList();
+                if (pairs.Count < 2 || pairs.Sum(x => x.long2) <= most) continue;
+                most = pairs.Sum(x => x.long2); ev = e;
+                cars = pairs.SelectMany(x => new[] { x.a, x.b }).ToList();
+            }
+            Check(cars != null, "four cars with long names one event takes", ev?.name);
+            if (cars == null) yield break;
+            var was = new List<OwnedCar>(S.cars);
+            string active = S.activeCar;
+            S.cars.Clear(); S.cars.AddRange(cars); S.activeCar = cars[0].id;
+            foreach (var (what, place, about, id) in new[] { ("organizer", "event:" + ev.id, PhoneLine.AboutEvent, ev.id), ("shop", "mechanic", "", ""), ("truck", "tow", "", "") })
+            {
+                yield return Type(Key.P);
+                yield return Until(() => Over != null, 2f);
+                typeof(LifeHomeScreen).GetMethod("OverDial", Any).Invoke(menu, new object[] { place, about, id });
+                yield return Until(() => At(PhoneStep.Talk), 20f);
+                Check(At(PhoneStep.Talk), "long names, the " + what + " answers", what == "organizer" ? string.Join(" | ", cars.Select(c => PhoneTalk.CarTold(cars, c))) : null);
+                if (Over != null)
+                {
+                    atSize = size => { string cut = Cut(); Check(cut == "", "long names, the " + what + ": nothing is cut", cut == "" ? size : size + ": " + cut); };
+                    yield return Shot("foot_long_" + what, 1920, 1080);
+                    yield return Shot("foot_long_" + what + "_43", 1440, 1080);
+                    yield return Shot("foot_long_" + what + "_640", 640, 480);
+                    atSize = null;
+                }
+                for (int i = 0; i < 3 && Over != null; i++) yield return Type(Key.Digit0);
+                if (PhoneLine.Now != null) PhoneLine.HangUp();
+                yield return Until(() => Over == null, 2f);
+            }
+            S.cars.Clear(); S.cars.AddRange(was); S.activeCar = active;
+        }
+
+        Action<string> atSize;
+
+        /// <summary>The words on the call's buttons that do not fit: fewer letters drawn than written, or wider or taller than their button.</summary>
+        string Cut()
+        {
+            var bad = new List<string>();
+            var c = new Vector3[4];
+            foreach (var b in Over.Body.GetComponentsInChildren<Button>())
+            {
+                ((RectTransform)b.transform).GetWorldCorners(c);
+                float l = c.Min(p => p.x), r = c.Max(p => p.x), lo = c.Min(p => p.y), hi = c.Max(p => p.y), one = (r - l) / Mathf.Max(1f, ((RectTransform)b.transform).rect.width);
+                foreach (var t in b.GetComponentsInChildren<Text>())
+                {
+                    if (!t.isActiveAndEnabled || string.IsNullOrEmpty(t.text)) continue;
+                    var g = t.cachedTextGenerator;
+                    g.Populate(t.text, t.GetGenerationSettings(t.rectTransform.rect.size));
+                    var at = t.rectTransform;
+                    float k = 1f / t.pixelsPerUnit;
+                    var p0 = at.TransformPoint(new Vector3(g.verts.Count > 0 ? g.verts.Min(v => v.position.x) * k : 0f, g.verts.Count > 0 ? g.verts.Min(v => v.position.y) * k : 0f, 0f));
+                    var p1 = at.TransformPoint(new Vector3(g.verts.Count > 0 ? g.verts.Max(v => v.position.x) * k : 0f, g.verts.Count > 0 ? g.verts.Max(v => v.position.y) * k : 0f, 0f));
+                    if (g.characterCountVisible < g.characterCount - 1) bad.Add(t.text + " (" + g.characterCountVisible + " of " + (g.characterCount - 1) + " letters)");
+                    else if (t.text.Contains("\u2026")) bad.Add(t.text + " (shortened)");
+                    else if (p0.x < l - one || p1.x > r + one || p0.y < lo - one || p1.y > hi + one) bad.Add(t.text + " (over the edge of its button)");
+                }
+            }
+            return string.Join("; ", bad);
         }
 
         // ------------------------------------------------------------------
@@ -507,7 +597,8 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < all.Length; i++)
                 all[i] = black[i].r == white[i].r && black[i].g == white[i].g && black[i].b == white[i].b ? black[i]
                        : new Color32(Mix(black[i].r, white[i].r, world[i].r), Mix(black[i].g, white[i].g, world[i].g), Mix(black[i].b, white[i].b, world[i].b), 255);
-            if (phone) Whole(name, o, own, cam, all, world, w, h, Over2);
+            if (phone && w > 640) Whole(name, o, own, cam, all, world, w, h, Over2);
+            if (phone) atSize?.Invoke(w + "x" + h);
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
             for (int i = 0; i < all.Length; i++) all[i].a = 255;
             tex.SetPixels32(all);

@@ -220,6 +220,7 @@ namespace PSXRacing.EditorTools
             // the shortest way over the links the page gives its controls, then the real presses along it (feeling along all four
             // ways took longer than a phone rings on a full PC, and a page with a way back at its end was walked in a ring)
             int n = 0;
+            var went = new List<string> { Sel() };   // (for a wrong line: every press, where it stood after it, and how long the frames were)
             for (int tries = 0; tries < 3 && Sel() != name; tries++)
             {
                 var go = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
@@ -241,9 +242,16 @@ namespace PSXRacing.EditorTools
                 if (goal == null) break;
                 var way = new List<GamepadButton>();
                 for (var s = goal; came[s].at != null; s = came[s].at) way.Insert(0, came[s].by);
-                foreach (var by in way) { yield return Press(by); n++; }
+                foreach (var by in way)
+                {
+                    int f = Time.frameCount;
+                    float t = Time.unscaledTime;
+                    yield return Press(by);
+                    n++;
+                    went.Add(by + " (" + ((Time.unscaledTime - t) * 1000f / Mathf.Max(1, Time.frameCount - f)).ToString("0") + " ms a frame) " + Sel());
+                }
             }
-            Check(Sel() == name, "the pad reaches " + name, Sel() == name ? n + " presses" : "it stands on " + Sel());
+            Check(Sel() == name, "the pad reaches " + name, Sel() == name ? n + " presses" : "it stands on " + Sel() + "; " + string.Join(" > ", went));
         }
 
         IEnumerator Until(Func<bool> ok, float seconds)
