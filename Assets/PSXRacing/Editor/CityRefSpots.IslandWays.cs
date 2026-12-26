@@ -12,6 +12,18 @@ namespace PSXRacing.EditorTools
     /// With PSX_MS_TRACE=file the same run writes why each station is an island (key: c and S).</summary>
     public static partial class CityRefSpots
     {
+        /// <summary>Every place where three or more street ends meet, with the junction the signals' code makes of it: PSX_IW_DIR, PSX_IW_TAG -> crossings_TAG.tsv. Held against the map's pedestrian signals and the photo.</summary>
+        public static void RunCrossingList()
+        {
+            string dir = Environment.GetEnvironmentVariable("PSX_IW_DIR"), tag = Environment.GetEnvironmentVariable("PSX_IW_TAG"); if (string.IsNullOrEmpty(dir)) dir = "."; var c = CultureInfo.InvariantCulture; var map = CityMap.Get(); var trims = CityWorld.TrimsFor(map); CityMeshes.SurfaceTrims(map, trims); CityMeshes.EnsureMarks(map, trims);
+            var of = new Dictionary<int, CitySignals.Junction>(); foreach (var j in CitySignals.All(map, trims)) foreach (int n in j.nodes) of[n] = j; var rows = new List<string> { "node\tx\tz\tends\tjunction\tsignal\twarrant\tallway\twalks\tapproaches\tstreets" };
+            for (int n = 0; n < map.nodes.Length; n++)
+            {
+                if (map.nodeEdges[n].Count < 3 && !of.ContainsKey(n)) continue; of.TryGetValue(n, out var j); var names = new SortedSet<string>(); foreach (int e in map.nodeEdges[n]) names.Add(string.IsNullOrEmpty(map.edges[e].name) ? "-" : map.edges[e].name);
+                rows.Add(string.Format(c, "{0}\t{1:0.0}\t{2:0.0}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\t{9}\t{10}", n, map.nodes[n].x, map.nodes[n].y, map.nodeEdges[n].Count, j == null ? -1 : j.id, j != null && j.signal ? 1 : 0, j != null && j.warrant ? 1 : 0, j != null && j.allWay ? 1 : 0, j != null && j.walks ? 1 : 0, j == null ? 0 : j.approaches.Count, string.Join(" / ", names)));
+            }
+            File.WriteAllLines(Path.Combine(dir, $"crossings_{tag}.tsv"), rows); File.WriteAllLines(Path.Combine(dir, $"mapctl_{tag}.txt"), CitySignals.MapCtlLog); Debug.Log($"[CROSSINGLIST] {tag}: {rows.Count - 1} rows");
+        }
         const float IwCar = 0.95f;
         public static void RunIslandWays()
         {
