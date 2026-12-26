@@ -459,6 +459,7 @@ namespace PSXRacing.LifeSim
             sideInset = 0f;
             phoneActs.Clear();
             phoneZero = null;
+            BellTop = 0f;
             overDrawing = true;
             try
             {
@@ -534,6 +535,9 @@ namespace PSXRacing.LifeSim
             p.GetComponent<Image>().raycastTarget = true;
         }
 
+        /// <summary>While it rings: how high the panel stands, as a part of the window's height; else 0. A page under it can keep its lines clear of that edge.</summary>
+        public static float BellTop { get; private set; }
+
         static Sprite overShade;
         /// <summary>The panel's own shadow on the page: a line of words the panel's edge would cut sinks into the dark instead.</summary>
         void OverShade(Rect r, float h)
@@ -567,6 +571,7 @@ namespace PSXRacing.LifeSim
             var at = new Rect(r.xMax - w, r.y, w, h);
             OverShade(at, h);
             OverPanel(at, h);
+            BellTop = 1f + (at.y + h + 2f) / MenuKit.DesignHeight;
             float x = at.x + P, iw = w - 2f * P, y = at.y + h - P;
             EvLine(PhoneTexts.Get(null, "ring.title", 0), 28, x, y, iw, 36f, MenuKit.Accent);
             y -= 36f;

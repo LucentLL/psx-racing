@@ -145,11 +145,41 @@ namespace PSXRacing.Town
             PcSounds.AtDesk(true);
             if (Time.frameCount - openedAt < 20) HideStreet();
             if (onDevice != (PcModel.On && stage != null) || onDevice && stage.Device.Stale) { Stand(); Sit(); drawnFor = ""; }
-            if (drawnFor != State()) Draw();
+            bool anew = drawnFor != State();
+            if (anew) Draw();
+            float bell = PhoneLine.Busy ? LifeHomeScreen.BellTop : 0f;
+            if (bell != clearOf || anew && bell > 0f) ClearOf(bell);
             if (PauseMenu.IsOpen || PhoneLine.Busy) return;
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.buttonEast.wasPressedThisFrame) Close();
+        }
+
+        float clearOf;
+        /// <summary>The sheet's lines the ringing panel stands on are gone while it does: its edge cuts no word in two.</summary>
+        void ClearOf(float bell)
+        {
+            clearOf = bell;
+            var sheet = page != null ? page.Find("OrderSheet") as RectTransform : null;
+            if (sheet == null) return;
+            var all = page.rect;
+            var c = new Vector3[4];
+            foreach (Transform t in sheet)
+            {
+                var word = t.GetComponent<Text>();
+                if (word == null) continue;
+                bool clear = true;
+                if (bell > 0f)
+                {
+                    word.rectTransform.GetWorldCorners(c);
+                    Vector2 low = page.InverseTransformPoint(c[0]);
+                    var uv = new Vector2((low.x - all.x) / all.width, (low.y - all.y) / all.height);
+                    if (onDevice) clear = stage.UvToScreen(uv, out var px) && px.y >= bell * stage.Camera.pixelRect.height;
+                    else clear = uv.y >= bell;
+                }
+                word.enabled = clear;
+            }
+            if (onDevice) { stage.Device.Activity(); stage.Rewrite(); }
         }
 
         /// <summary>What the page shows, in one line: drawn again when it changes (an order taken on the phone, a new block of the day).</summary>

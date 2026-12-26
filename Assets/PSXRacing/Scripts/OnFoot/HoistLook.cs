@@ -56,12 +56,20 @@ namespace PSXRacing.OnFoot
         void Doors()
         {
             Texture2D door = Resources.Load<Texture2D>("Garage/house_door"), frame = Resources.Load<Texture2D>("Garage/house_frame");
-            Transform house = null;
-            for (var t = transform; t != null && house == null; t = t.parent) house = t.Find("House");
-            if (door == null || frame == null || house == null) { Wears = "no house here"; return; }
+            if (door == null || frame == null) { Wears = "the pictures are missing"; return; }
+            // (the garage stands in a scene of its own and in the town, where the street's other houses hang beside it: this one's walls are round the hoist)
+            for (var t = transform.parent; t != null && NewDoors.Count + NewFrames.Count == 0; t = t.parent) Doors(t, door, frame);
+            Wears = NewDoors.Count + " doors, " + NewFrames.Count + " frames";
+        }
+
+        void Doors(Transform under, Texture2D door, Texture2D frame)
+        {
+            const float Far = 16f;
             var copies = new Dictionary<Material, Material>();
-            foreach (var r in house.GetComponentsInChildren<MeshRenderer>(true))
+            foreach (var r in under.GetComponentsInChildren<MeshRenderer>(true))
             {
+                Vector3 off = r.bounds.center - transform.position;
+                if (off.x * off.x + off.z * off.z > Far * Far) continue;
                 var was = r.sharedMaterials;
                 Material[] now = null;
                 for (int i = 0; i < was.Length; i++)
@@ -83,7 +91,6 @@ namespace PSXRacing.OnFoot
                 }
                 if (now != null) doors.Add((r, was, now));
             }
-            Wears = NewDoors.Count + " doors, " + NewFrames.Count + " frames";
         }
 
         // ---------------- the crane ----------------

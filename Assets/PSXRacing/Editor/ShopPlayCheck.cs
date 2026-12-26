@@ -78,6 +78,12 @@ namespace PSXRacing.EditorTools
             Check(At(PhoneStep.Bell) && PhoneLine.Now.matter == PhoneTalk.AboutOrder, "the first order is called in, while he sits there", PhoneLine.Now);
             Check(up.Stage.PhoneInSight && up.Stage.Room.PhoneRings, "it rings on its boxes, beside the machine");
             yield return DeskShot("work_desk_rings", 1920, 1080);
+            {
+                int on = 0, off = 0;
+                foreach (var t in ShopScreen.Up.Page.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+                    if (t.transform.parent.name == "OrderSheet" && t.gameObject.activeInHierarchy) { if (t.enabled) on++; else off++; }
+                Check(LifeHomeScreen.BellTop > 0f && on > 0 && off > 0, "the ringing panel cuts no line of the sheet", on + " lines stand, " + off + " under it are gone");
+            }
             holdBell = false;
             yield return Type(Key.P);
             yield return Until(() => At(PhoneStep.Talk), 6f);
