@@ -126,7 +126,7 @@ namespace PSXRacing.EditorTools
             cards = Directory.GetFiles(Env("PSX_CURBFLIP_CARDS"), "game_*.txt").OrderBy(f => f).Select(f => (Path.GetFileNameWithoutExtension(f).Substring(5), CarCard.Load(f).Where(s => !s.StartsWith("count.AIDriver")).Prepend("count.AIDriver=1").ToList())).ToArray();
             Say("IS IT SAFE TO SWEEP THE RIVALS? scripts: " + Env("PSX_SWEEPSAFE_WHAT")); Say(CarCard.Head(Env("PSX_CURBFLIP_CARDS"))); string only = Env("PSX_SWEEPSAFE_ONLY"); bool Want(string g) => only == "" || only.Split(',').Contains(g);
             var arms = new (string tag, bool rivals, bool traffic)[] { ("today", false, false), ("rivals", true, false), ("both", true, true) }; string which = Env("PSX_SWEEPSAFE_ARMS"); if (which != "") arms = arms.Append(("launch", true, true)).Append(("cata", true, true)).Append(("deep", true, true)).Append(("push3", true, true)).Append(("push2", true, true)).Append(("push1", true, true)).Where(a => which.Split(',').Contains(a.Item1)).ToArray(); armsNow = arms.Select(a => a.Item1).ToArray();
-            if (Want("onto") && only != "") yield return Onto(); if (Want("cata") && only != "") yield return Cata(); if (Want("force")) yield return Force(); if (Want("travel")) yield return Travel(); if (Want("slow")) yield return Slow(); if (Want("slide")) yield return Slide(); if (Want("same")) yield return Same(); if (Want("shapes")) yield return Shapes(); if (Want("rail")) yield return Rail(); if (Want("walls")) yield return Walls(arms); if (Want("curb")) yield return Curb(arms); if (Want("landing")) yield return Landing(arms); if (Want("late")) yield return Late(arms); if (Want("cost")) yield return Cost(arms); if (Want("corner")) yield return Corner(arms); if (Want("pairs")) yield return Pairs(arms); if (Want("passing")) yield return Passing(arms);
+            if (Want("onto") && only != "") yield return Onto(); if (Want("cata") && only != "") yield return Cata(); if (Want("force")) yield return Force(); if (Want("travel")) yield return Travel(); if (Want("slow")) yield return Slow(); if (Want("slide")) yield return Slide(); if (Want("same")) yield return Same(); if (Want("shapes")) yield return Shapes(); if (Want("rail")) yield return Rail(); if (Want("walls")) yield return Walls(arms); if (Want("curb")) yield return Curb(arms); if (Want("landing")) yield return Landing(arms); if (Want("late")) yield return Late(arms); if (Want("cost")) yield return Cost(arms); if (Want("railcost")) yield return RailCost(arms); if (Want("corner")) yield return Corner(arms); if (Want("pairs")) yield return Pairs(arms); if (Want("passing")) yield return Passing(arms);
             Say($"in the whole run: pushes turned to a face {(int)(typeof(GhostContactFilter).GetField("OwnSideCount", Any)?.GetValue(null) ?? 0)}, steps stood down between two barriers {(int)(typeof(GhostContactFilter).GetField("SlotCount", Any)?.GetValue(null) ?? 0)}");
             Say("done"); EditorApplication.Exit(0);
         }
@@ -342,6 +342,40 @@ namespace PSXRacing.EditorTools
                 Say($"  {arm.tag,-6}  when it comes the cars are {F(low.Min() * -100f, "0")} to {F(low.Max() * -100f, "0")} cm down  |  fell through {l.Count(e => e.rb.position.y < -0.6f),3}  on its roof {l.Count(e => e.tilt > 90f),3}  over 3 ft {l.Count(e => e.peak * Ft > 3f),3}, highest {F(l.Max(e => e.peak) * Ft)} ft  retired {l.Count(e => e.resp.WorstHit >= 17f),3}"); yield return Clear();
             }
             Physics.IgnoreLayerCollision(2, 2, false);
+        }
+
+        /// <summary>
+        /// What the crash rules cost on the main thread with eight racers close to a rail or a barrier: all FixedUpdates of the cars (they hold the look ahead) and
+        /// the engine's own step (it calls the contact rules), each arm in turn, at 100 mph and 5 degrees, set back every 40 steps.
+        /// </summary>
+        IEnumerator RailCost((string tag, bool rivals, bool traffic)[] arms)
+        {
+            Say("COST NEAR A RAIL, 8 racers, 100 mph, 5 degrees, ms a step: the cars' own FixedUpdate and the engine's step; 6 rounds of 240 steps, each arm in turn");
+            var was = UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop(); var now = was; now.subSystemList = (UnityEngine.LowLevel.PlayerLoopSystem[])was.subSystemList.Clone(); var clock = new System.Diagnostics.Stopwatch(); int told = 0;
+            int f = System.Array.FindIndex(now.subSystemList, x => x.type == typeof(UnityEngine.PlayerLoop.FixedUpdate)); var parts = now.subSystemList[f].subSystemList.ToList(); int at0 = parts.FindIndex(x => x.type == typeof(UnityEngine.PlayerLoop.FixedUpdate.ScriptRunBehaviourFixedUpdate));
+            parts.Insert(at0 + 1, new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(Ear), updateDelegate = () => { clock.Stop(); told++; } }); parts.Insert(at0, new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(Mover), updateDelegate = () => clock.Restart() });
+            now.subSystemList[f].subSystemList = parts.ToArray(); UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(now); Physics.simulationMode = SimulationMode.Script; var watch = new System.Diagnostics.Stopwatch();
+            foreach (string what in new[] { "open road", "guardrail", "concrete barrier" })
+            {
+                var cars = arms.ToDictionary(a => a.tag, a => new List<double>()); var step = arms.ToDictionary(a => a.tag, a => new List<double>()); var did = arms.ToDictionary(a => a.tag, a => new int[5]); int touched = 0;
+                for (int round = 0; round < 6; round++)
+                    foreach (var arm in arms)
+                    {
+                        Rows(arm); rnd = new System.Random(5); const float w = 700f; Sheet("Roads", Enumerable.Range(0, 29).Select(i => -w * 1.05f + i * w * 2.1f / 28f).ToArray(), (x, z) => 0f, -160f, 160f, 8f, 8); if (what == "guardrail") Prism("Rail", WBeam, 0f, w); if (what == "concrete barrier") Prism("Barrier", Jersey, 0f, w);
+                        var rot = Quaternion.Euler(0f, 85f, 0f); Vector3 v = rot * Vector3.forward * (100f * Mph); var run = new List<(Ear e, Vector3 p)>(); for (int k = 0; k < 8; k++) { Vector3 p = new Vector3(k * 7f - 60f, 0.02f, -1.6f - 0.12f * (k % 4)); run.Add((Car(p, rot, v, k > 0, k), p)); }
+                        Physics.SyncTransforms(); var before = Did();
+                        for (int s = 0; s < 240; s++)
+                        {
+                            yield return new WaitForFixedUpdate(); if (s % 40 > 2) cars[arm.tag].Add(clock.Elapsed.TotalMilliseconds);
+                            if (s % 40 == 0) { foreach (var (e, p) in run) { e.rb.position = p; e.rb.rotation = rot; e.transform.SetPositionAndRotation(p, rot); e.rb.linearVelocity = v; e.rb.angularVelocity = Vector3.zero; } Physics.SyncTransforms(); }
+                            watch.Restart(); Physics.Simulate(1f / 60f); watch.Stop(); if (s % 40 > 2) step[arm.tag].Add(watch.Elapsed.TotalMilliseconds);
+                        }
+                        touched += run.Count(x => x.e.touched > 0); did[arm.tag] = did[arm.tag].Zip(Did().Zip(before, (x, y) => x - y), (x, y) => x + y).ToArray(); yield return Clear();
+                    }
+                foreach (var a in arms) { string M(List<double> l) { l.Sort(); return $"median {l[l.Count / 2]:0.000}  95 of 100 under {l[(int)(l.Count * 0.95)]:0.000}"; } Say($"  {what,-17} {a.tag,-6}  cars {M(cars[a.tag])}  |  engine {M(step[a.tag])}  |  level, floor, face, first touch, stood down: {string.Join(" ", did[a.tag])}"); }
+                Say($"    cars that touched it, all rounds: {touched} of {48 * arms.Length}; clock read {told} times");
+            }
+            UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(was); Physics.simulationMode = SimulationMode.FixedUpdate;
         }
 
         IEnumerator Cost((string tag, bool rivals, bool traffic)[] arms)

@@ -113,12 +113,12 @@ namespace PSXRacing.EditorTools
                 {
                     // the start in the step at which the rule has the most to do, found without pictures
                     float best = -1f, phase = 0f; taking = false;
-                    CarController.NoCatapultOn = true; for (int p = 0; p < 8; p++) { most = 0f; yield return Hit(what, mph, up, p / 480f, hz); if (most > best) { best = most; phase = p / 480f; } }
+                    RowOn(true); for (int p = 0; p < 8; p++) { most = 0f; yield return Hit(what, mph, up, p / 480f, hz); if (most > best) { best = most; phase = p / 480f; } }
                     Say($"{what} {mph} mph, {hz} pictures: start {phase * 480f:0} of 8, what is drawn stands aside {best * 100f:0.0} cm at most");
                     foreach (var view in new[] { ChaseCamera.View.Hood, ChaseCamera.View.Cockpit, ChaseCamera.View.Chase })
                         foreach (bool on in new[] { false, true })
                         {
-                            CarController.NoCatapultOn = on; ChaseCamera.SetView(view); taking = true; shot = $"{what}{mph:0}_{hz}_{view}_{(on ? "ON" : "OFF")}"; rows.Clear(); most = 0f; yield return Hit(what, mph, up, phase, hz); taking = false;
+                            RowOn(on); ChaseCamera.SetView(view); taking = true; shot = $"{what}{mph:0}_{hz}_{view}_{(on ? "ON" : "OFF")}"; rows.Clear(); most = 0f; yield return Hit(what, mph, up, phase, hz); taking = false;
                             Say("  " + shot + ", hit in picture " + hit); foreach (var r in rows) Say("    " + r);
                         }
                 }
@@ -126,6 +126,10 @@ namespace PSXRacing.EditorTools
         }
 
         float most; Transform thing;
+
+        /// <summary>By name, so that this tool also compiles beside scripts without the crash row.</summary>
+        static readonly System.Reflection.PropertyInfo aside = typeof(CarController).GetProperty("DrawnOffset");
+        static void RowOn(bool on) => (typeof(CarController).GetField("NoCatapultOn") ?? throw new System.InvalidOperationException("these scripts have no crash row")).SetValue(null, on);
 
         IEnumerator Hit(string what, float mph, float up, float phase, int hz)
         {
@@ -159,7 +163,7 @@ namespace PSXRacing.EditorTools
         void LateUpdate()
         {
             if (!following || car == null || shell == null) return;
-            frame++; Vector3 at = car.transform.position; float vz = car.Body.linearVelocity.z; Vector3 off = car.DrawnOffset; most = Mathf.Max(most, off.magnitude);
+            frame++; Vector3 at = car.transform.position; float vz = car.Body.linearVelocity.z; Vector3 off = aside == null ? Vector3.zero : (Vector3)aside.GetValue(car); most = Mathf.Max(most, off.magnitude);
             if (hit < 0 && frame > 1 && vWas - vz > 2f) hit = frame; vWas = vz; if (!taking) return;
             var b = car.GetComponent<BoxCollider>(); float gap = -(at.z + b.center.z + b.size.z * 0.5f), way = hold * Time.captureDeltaTime; if (gap > way * 6f || hit > 0 && frame > hit + 6) return;
             var hub = car.wheelHubs[0]; float drawn = shell.position.z; rows.Add($"picture {frame,3}: body {at.z * 100f,8:0.0}, drawn this far since the last {(float.IsNaN(lastZ) ? "   -" : ((drawn - lastZ) * 100f).ToString("0.0")),5}, shell {(drawn - at.z) * 100f,6:0.0}, hub {(hub.position.z - at.z) * 100f,6:0.0}, cabin {(cabin != null ? ((cabin.transform.position.z - at.z) * 100f).ToString("0.0") : "-"),6}, camera {drawn - cam.transform.position.z,6:0.00}, aside {off.z * 100f,6:0.0}, speed {vz / Mph,5:0} mph, up {(at.y - StripY) * 100f,4:0} cm"); lastZ = drawn;
