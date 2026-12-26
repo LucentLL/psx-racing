@@ -379,7 +379,8 @@ namespace PSXRacing
             float high = High(on);
             // (a corner of the lid that ends just past the valley, behind a pop-up lamp, is too short to be bent up again: it
             // lies level there; bent up with the rest it hung in the air as a lip)
-            if (part == 1 && tip > -5f && two > 0.01f && on < sV)
+            // (its own front edge too, or the last strip alone stood on end and showed its black underside, 12-26)
+            if ((part & 1) != 0 && !tail && tip > -5f && two > 0.01f && on < sV)
             {
                 float flat = Smooth(s1 - 0.12f, s1 + 0.02f, tip) * two;
                 if (flat > 0f) high = Mathf.Lerp(high, hV - 0.25f * (h1 - hV) * (sV - on) / (sV - s1), 0.9f * flat);

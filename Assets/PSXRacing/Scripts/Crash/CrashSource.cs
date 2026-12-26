@@ -2295,20 +2295,26 @@ namespace PSXRacing
         /// blades). Two maps of the nose's skin seen from ahead, before and after; a shell that stood behind it goes back until it does.
         /// </summary>
         /// <param name="hid">The shells that must not show: the open body's insides, or a second hull inside the first.</param>
-        void Behind(CrashSource s, bool[] hid)
+        void Behind(CrashSource s, bool[] hid, float S = 1f)
         {
             const float G = 0.025f, Air = 0.012f; const int NX = 84, NY = 52;
+            if (S < 0f)     // (a tail that nothing touched costs no map)
+            {
+                bool touched = false; float zTail = s.bounds.max.z - 0.80f;
+                for (int i = 0; i < s.wpos.Length && !touched; i++) touched = moved[i] && s.wpos[i].z > zTail;
+                if (!touched) return;
+            }
             if (skinWas == null) { skinWas = new float[NX * NY]; skinNow = new float[NX * NY]; }
             for (int i = 0; i < skinWas.Length; i++) skinWas[i] = skinNow[i] = float.MaxValue;
-            float zEnd = s.bounds.min.z + 0.80f; var T = s.tris; var W = s.weld; bool any = false;
+            float zEnd = (S > 0f ? s.bounds.min.z : -s.bounds.max.z) + 0.80f; var T = s.tris; var W = s.weld; bool any = false;
             bool Hid(int w) => hid != null && hid[s.wcomp[w]] || s.well != null && s.well[w];
             int At(float x, float y) { int a = Mathf.FloorToInt(x / G + NX * 0.5f), b = Mathf.FloorToInt(y / G); return a < 0 || b < 0 || a >= NX || b >= NY ? -1 : a + NX * b; }
             for (int i = 0; i + 2 < T.Length; i += 3)
             {
                 int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], o = s.wcomp[a];
-                if (Hid(a) || Hid(b) || Hid(c) || s.lens[o] || s.stiff[o]) continue;
+                if (Hid(a) || Hid(b) || Hid(c) || s.lens[o] || s.stiff[o] || S < 0f && s.inner != null && s.inner[o]) continue;
                 Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c];
-                if (Mathf.Min(pa.z, Mathf.Min(pb.z, pc.z)) > zEnd) continue;
+                if (Mathf.Min(S * pa.z, Mathf.Min(S * pb.z, S * pc.z)) > zEnd) continue;
                 Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c]; any |= moved[a];
                 int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((pa - pb).sqrMagnitude, Mathf.Max((pb - pc).sqrMagnitude, (pc - pa).sqrMagnitude))) / (0.8f * G)), 1, 16);
                 for (int u = 0; u <= n; u++)
@@ -2316,8 +2322,8 @@ namespace PSXRacing
                     {
                         float fu = (float)u / n, fv = (float)v / n;
                         Vector3 p = pa + (pb - pa) * fu + (pc - pa) * fv, q = qa + (qb - qa) * fu + (qc - qa) * fv;
-                        int k = At(p.x, p.y); if (k >= 0 && p.z < skinWas[k]) skinWas[k] = p.z;
-                        k = At(q.x, q.y); if (k >= 0 && q.z < skinNow[k]) skinNow[k] = q.z;
+                        int k = At(p.x, p.y); if (k >= 0 && S * p.z < skinWas[k]) skinWas[k] = S * p.z;
+                        k = At(q.x, q.y); if (k >= 0 && S * q.z < skinNow[k]) skinNow[k] = S * q.z;
                     }
             }
             if (!any) return;
@@ -2327,6 +2333,27 @@ namespace PSXRacing
             int shells = s.stiff.Length;
             if (needs.Length < shells) { needs = new float[shells]; shellLo = new Vector3[shells]; shellHi = new Vector3[shells]; }
             for (int c = 0; c < shells; c++) { needs[c] = 0f; shellLo[c] = Vector3.one * 1e6f; shellHi[c] = -Vector3.one * 1e6f; }
+            if (S < 0f)
+            {
+                // (the tail, 12-26, the Miata: the body's own wall behind the bumper stood in the red skin as a black block, the bumper had
+                // bowed in further than the wall. Whatever looks to the rear and was covered all round is covered again)
+                for (int i = 0; i < s.wpos.Length; i++)
+                {
+                    int c = s.wcomp[i]; Vector3 p = s.wpos[i];
+                    if (-p.z > zEnd || s.wnrm[i].z < 0.5f || s.stiff[c] || s.lens[c] || s.trunk[i] != 0 || s.parentOf[i] != -1 || s.inner != null && s.inner[c]) continue;
+                    float ask = 0f; bool all = true;
+                    for (int y = -1; y <= 1 && all; y++)
+                        for (int x = -1; x <= 1 && all; x++)
+                        {
+                            int k = At(p.x + x * G, p.y + y * G);
+                            all = k >= 0 && skinWas[k] < 1e6f && -p.z > skinWas[k] + 0.025f;
+                            if (all) ask = Mathf.Max(ask, Needs(k, -p.z));
+                        }
+                    float by = Mathf.Min(ask, 0.75f) - (p.z - wnew[i].z);
+                    if (all && by > 0f) { wnew[i].z -= by; moved[i] = true; }
+                }
+                return;
+            }
             for (int i = 0; i < s.wpos.Length; i++)
             {
                 int c = s.wcomp[i]; if (!Hid(i)) continue;
@@ -2821,6 +2848,7 @@ namespace PSXRacing
             {
                 if ((s.hull != null || s.well != null) && places > 0) Behind(s, s.hull);
             }
+            if (places > 0) Behind(s, null, -1f);
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
             // ---- the faces round the moved places: how far has each shading group turned
