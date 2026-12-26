@@ -62,6 +62,13 @@ namespace PSXRacing
         public bool[] frame;
         /// <summary>...it is a second hull inside the first (the late Mustang's: nose to tail, 3 to 12 cm behind the skin): it stays behind it (null: none).</summary>
         public bool[] hull;
+        /// <summary>The places on the walls of a pop-up lamp's well, under its lid (null: no such well). They belong to the body's own shell; the
+        /// skin in front of them goes in further than they do, and after 45 mph into the corner the FD's side wall stood in its nose
+        /// as a grey plate beside the bumper's lamp (12-25). They go back until the skin covers them (<see cref="WellOf"/>).</summary>
+        public bool[] well;
+        /// <summary>The well's dark edge under the wing's skin: these places go where the skin straight above them goes (the first index of its
+        /// triangle in <see cref="tris"/>, and where in it). On its own way the edge came up through the paint as a black hook.</summary>
+        public int[] tucked, tuckTri; public Vector2[] tuckAt;
         /// <summary>An opened body: its insides and the whole car's <see cref="hull"/> shells (<see cref="SkinOf"/>). What stays behind the skin.</summary>
         public bool[] hid;
         /// <summary>A pop-up lamp in ONE box with its lid, in a bucket of the body's own a finger behind the bumper's skin (the mid-engined
@@ -1203,6 +1210,7 @@ namespace PSXRacing
                 if (hull == null) hull = new bool[lens.Length];
                 hull[c] = true;
             }
+            if (role == 0) WellOf(most);
             cornerAt = new int[wpos.Length];
             for (int i = 0; i < cornerAt.Length; i++)
             {
@@ -1355,6 +1363,81 @@ namespace PSXRacing
                 }
             }
             s.wskin = o;
+        }
+
+        /// <summary>Finds a pop-up lamp's <see cref="well"/>: the lamp is drawn in two boxes, the bowl straight under the one with the lid on
+        /// it, and round them the walls are the faces of the body that look AT the bowl (its skin looks away from it).</summary>
+        void WellOf(int body)
+        {
+            const float Same = 0.05f, Round = 0.14f;
+            bool Box(int c)
+            {
+                Vector3 e = lampHi[c] - lampLo[c];
+                return c != body && !stiff[c] && !lens[c] && lampHi[c].z < bounds.min.z + 0.80f && e.x > 0.15f && e.x < 0.45f && e.y > 0.06f && e.y < 0.32f && e.z > 0.12f && e.z < 0.45f
+                       && lampLo[c].x * lampHi[c].x > 0f && lampLo[c].y > 0.30f * bounds.max.y;
+            }
+            for (int c = 0; c < stiff.Length; c++)
+                for (int l = 0; l < stiff.Length && Box(c); l++)
+                {
+                    if (l == c || !Box(l) || lampHi[l].y < lampHi[c].y + 0.01f || lampLo[l].y < lampLo[c].y + 0.03f || Mathf.Abs(lampLo[l].x - lampLo[c].x) > Same || Mathf.Abs(lampHi[l].x - lampHi[c].x) > Same
+                        || lampLo[l].z > lampLo[c].z + 0.01f || lampHi[l].z < lampHi[c].z - Same) continue;
+                    if (well == null) well = new bool[wpos.Length];
+                    Vector3 mid = (lampLo[c] + lampHi[c]) * 0.5f, lo = new Vector3(lampLo[c].x - Round, 0.27f * bounds.max.y, lampLo[c].z - Round), hi = new Vector3(lampHi[c].x + Round, lampHi[l].y, lampHi[c].z + Round);
+                    var away = new bool[wpos.Length];
+                    for (int i = 0; i + 2 < tris.Length; i += 3)
+                    {
+                        int a = weld[tris[i]], b = weld[tris[i + 1]], d = weld[tris[i + 2]]; if (wcomp[a] != body) continue;
+                        if (Vector3.Dot(Vector3.Cross(wpos[b] - wpos[a], wpos[d] - wpos[a]), mid - wpos[a]) <= 0f) away[a] = away[b] = away[d] = true;
+                    }
+                    for (int i = 0; i < wpos.Length; i++)
+                    {
+                        Vector3 p = wpos[i];
+                        if (wcomp[i] == body && (part[i] & 1) == 0 && !away[i] && p.x > lo.x && p.y > lo.y && p.z > lo.z && p.x < hi.x && p.y < hi.y && p.z < hi.z) well[i] = true;
+                    }
+                }
+            if (well == null) return;
+            const float Deep = 0.04f, Hung = 0.12f;      // (straight under the skin; and what hangs on that)
+            var roof = new List<int>(); var who = new List<int>(); var tri = new List<int>(); var at = new List<Vector2>();
+            Vector3 a0 = Vector3.one * 1e6f, a1 = -a0;
+            for (int i = 0; i < wpos.Length; i++) if (well[i]) { a0 = Vector3.Min(a0, wpos[i]); a1 = Vector3.Max(a1, wpos[i]); }
+            a0 -= new Vector3(0.05f, 0f, 0.05f); a1 += new Vector3(0.05f, 0.05f, 0.05f);
+            bool In(Vector3 p) => p.x > a0.x && p.y > a0.y && p.z > a0.z && p.x < a1.x && p.y < a1.y && p.z < a1.z;
+            for (int i = 0; i + 2 < tris.Length; i += 3)
+            {
+                int a = weld[tris[i]], b = weld[tris[i + 1]], d = weld[tris[i + 2]]; if (wcomp[a] != body || (part[a] & 1) != 0) continue;
+                if (!In(wpos[a]) && !In(wpos[b]) && !In(wpos[d])) continue;
+                Vector3 f = Vector3.Cross(wpos[b] - wpos[a], wpos[d] - wpos[a]);
+                if (f.y > 0.3f * f.magnitude) roof.Add(i);
+            }
+            var on = new byte[wpos.Length];
+            void Tuck(int i, float best)
+            {
+                Vector3 p = wpos[i]; if (on[i] != 0 || wcomp[i] != body || (part[i] & 1) != 0 || !In(p)) return;
+                int which = -1; Vector2 uv0 = default;
+                foreach (int r in roof)
+                {
+                    int a = weld[tris[r]], b = weld[tris[r + 1]], d = weld[tris[r + 2]]; if (a == i || b == i || d == i) continue;
+                    Vector3 A = wpos[a], u = wpos[b] - A, v = wpos[d] - A; float x = p.x - A.x, z = p.z - A.z, det = u.x * v.z - u.z * v.x;
+                    if (Mathf.Abs(det) < 1e-9f) continue;
+                    float fu = (x * v.z - z * v.x) / det, fv = (u.x * z - u.z * x) / det;
+                    if (fu < 0f || fv < 0f || fu + fv > 1f) continue;
+                    float up = A.y + u.y * fu + v.y * fv - p.y;
+                    if (up > 0.002f && up < best) { best = up; which = r; uv0 = new Vector2(fu, fv); }
+                }
+                if (which >= 0) { who.Add(i); tri.Add(which); at.Add(uv0); on[i] = 1; }
+            }
+            for (int i = 0; i < wpos.Length; i++) Tuck(i, Deep);
+            for (int step = 0; step < 2; step++)
+            {
+                var near = new HashSet<int>();
+                for (int i = 0; i + 2 < tris.Length; i += 3)
+                {
+                    int a = weld[tris[i]], b = weld[tris[i + 1]], d = weld[tris[i + 2]];
+                    if (on[a] + on[b] + on[d] > 0) { near.Add(a); near.Add(b); near.Add(d); }
+                }
+                foreach (int i in near) Tuck(i, Hung);
+            }
+            tucked = who.ToArray(); tuckTri = tri.ToArray(); tuckAt = at.ToArray();
         }
 
         /// <summary>The body place nearest a point (rest shape, mesh frame).</summary>
@@ -1903,11 +1986,12 @@ namespace PSXRacing
             if (skinWas == null) { skinWas = new float[NX * NY]; skinNow = new float[NX * NY]; }
             for (int i = 0; i < skinWas.Length; i++) skinWas[i] = skinNow[i] = float.MaxValue;
             float zEnd = s.bounds.min.z + 0.80f; var T = s.tris; var W = s.weld; bool any = false;
+            bool Hid(int w) => hid != null && hid[s.wcomp[w]] || s.well != null && s.well[w];
             int At(float x, float y) { int a = Mathf.FloorToInt(x / G + NX * 0.5f), b = Mathf.FloorToInt(y / G); return a < 0 || b < 0 || a >= NX || b >= NY ? -1 : a + NX * b; }
             for (int i = 0; i + 2 < T.Length; i += 3)
             {
                 int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], o = s.wcomp[a];
-                if (hid[o] || s.lens[o] || s.stiff[o]) continue;
+                if (Hid(a) || Hid(b) || Hid(c) || s.lens[o] || s.stiff[o]) continue;
                 Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c];
                 if (Mathf.Min(pa.z, Mathf.Min(pb.z, pc.z)) > zEnd) continue;
                 Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c]; any |= moved[a];
@@ -1930,7 +2014,7 @@ namespace PSXRacing
             for (int c = 0; c < shells; c++) { needs[c] = 0f; shellLo[c] = Vector3.one * 1e6f; shellHi[c] = -Vector3.one * 1e6f; }
             for (int i = 0; i < s.wpos.Length; i++)
             {
-                int c = s.wcomp[i]; if (!hid[c]) continue;
+                int c = s.wcomp[i]; if (!Hid(i)) continue;
                 Vector3 p = s.wpos[i]; shellLo[c] = Vector3.Min(shellLo[c], p); shellHi[c] = Vector3.Max(shellHi[c], p);
                 if (s.stiff[c] || p.z > zEnd || skinDeep <= 0f) continue;
                 // (a hand round it: its triangles are long, and their middles cut the skin when only the corners were clear of it)
@@ -1941,14 +2025,14 @@ namespace PSXRacing
             }
             for (int c = 0; c < shells; c++)
             {
-                if (!hid[c] || !s.stiff[c] || shellLo[c].z > zEnd) continue;
+                if (hid == null || !hid[c] || !s.stiff[c] || shellLo[c].z > zEnd) continue;
                 int x0 = Mathf.FloorToInt(shellLo[c].x / G) - 1, x1 = Mathf.FloorToInt(shellHi[c].x / G) + 1, y0 = Mathf.FloorToInt(shellLo[c].y / G) - 1, y1 = Mathf.FloorToInt(shellHi[c].y / G) + 1;
                 for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) needs[c] = Mathf.Max(needs[c], Needs(At((x + 0.5f) * G, (y + 0.5f) * G), shellLo[c].z));
                 needs[c] = Mathf.Min(needs[c], 0.75f);
             }
             for (int i = 0; i < s.wpos.Length; i++)
             {
-                int c = s.wcomp[i]; if (!hid[c] || !s.stiff[c] || needs[c] <= 0f) continue;
+                int c = s.wcomp[i]; if (hid == null || !hid[c] || !s.stiff[c] || needs[c] <= 0f) continue;
                 float by = needs[c] - (wnew[i].z - s.wpos[i].z);
                 if (by > 0f) { wnew[i].z += by; moved[i] = true; }
             }
@@ -2324,11 +2408,18 @@ namespace PSXRacing
                 }
                 else wnew[i] = s.wpos[i];
             }
+            if (s.tucked != null && places > 0)
+                for (int k = 0; k < s.tucked.Length; k++)
+                {
+                    int i = s.tucked[k], a = s.weld[s.tris[s.tuckTri[k]]], b = s.weld[s.tris[s.tuckTri[k] + 1]], c = s.weld[s.tris[s.tuckTri[k] + 2]]; Vector2 t = s.tuckAt[k];
+                    if (!moved[a] && !moved[b] && !moved[c] && !moved[i]) continue;
+                    wnew[i] = s.wpos[i] + (wnew[a] - s.wpos[a]) * (1f - t.x - t.y) + (wnew[b] - s.wpos[b]) * t.x + (wnew[c] - s.wpos[c]) * t.y; moved[i] = true;
+                }
             if (s.ride != null) Ride(s, stiffMove, stiffEnd, toBox);
             if (s.inner != null && places > 0) { if (s.role == 1) Under(s); else Behind(s, s.hid ?? s.inner); }
             else
             {
-                if (s.hull != null && places > 0) Behind(s, s.hull);
+                if ((s.hull != null || s.well != null) && places > 0) Behind(s, s.hull);
             }
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
