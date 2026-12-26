@@ -1446,8 +1446,10 @@ namespace PSXRacing.LifeSim
             finally { DeviceEnd(onDevice); }
         }
 
+        static readonly Unity.Profiling.ProfilerMarker PageDrawn = new Unity.Profiling.ProfilerMarker("Home.Page");
         void RebuildPage()
         {
+            using var _ = PageDrawn.Auto();
             // The world's date, for whichever scene loads next. Here rather
             // than at each launch site because there are five of those and
             // the season is not a property of a race.

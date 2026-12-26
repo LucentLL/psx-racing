@@ -427,7 +427,7 @@ namespace PSXRacing.Town
         /// <summary>What is printed: the order as it is now, with its roads (the page has to be readable at home, where the town's roads are not).</summary>
         public static Printout Page(PizzaRun.Order o, RoadPlan plan, Vector2 shop, LifeState s)
         {
-            var p = new Printout { kind = "order", title = "ORDER " + o.number + "  -  " + Address(o), day = s != null ? s.day : 1 };
+            var p = new Printout { kind = "order", title = Title(o), day = s != null ? s.day : 1 };
             p.lines.Add(Contents(o));
             p.lines.Add("ON THE BILL $" + o.pay);
             p.lines.Add("PROMISED IN " + LifeRules.DeliveryClock(o.par));
@@ -445,6 +445,8 @@ namespace PSXRacing.Town
             }
             return p;
         }
+
+        public static string Title(PizzaRun.Order o) => "ORDER " + o.number + "  -  " + Address(o);
 
         public static string Address(PizzaRun.Order o) =>
             (!string.IsNullOrEmpty(o.place) && !o.special && o.address.Length > 0 ? o.name + ", " + o.address : o.name).ToUpperInvariant();

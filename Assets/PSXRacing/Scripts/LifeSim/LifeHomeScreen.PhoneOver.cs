@@ -339,9 +339,11 @@ namespace PSXRacing.LifeSim
 
         // =================== what it shows ===================
 
+        static readonly Unity.Profiling.ProfilerMarker OverDrawn = new Unity.Profiling.ProfilerMarker("Phone.Page");
         void OverDraw()
         {
             if (!OverUp || PhoneLine.Now == null) return;
+            using var _ = OverDrawn.Auto();
             var c = PhoneLine.Now;
             var cur = MenuNav.Selected(over.Body);
             string was = cur != null ? cur.gameObject.name : null;

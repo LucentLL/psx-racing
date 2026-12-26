@@ -274,8 +274,10 @@ namespace PSXRacing.Devices
 
         /// <summary>The notes and the calendar, written anew: the stage asks each time the player sits down, and once a page is
         /// drawn with another day, sum or fault on it.</summary>
+        static readonly Unity.Profiling.ProfilerMarker Written = new Unity.Profiling.ProfilerMarker("Desk.Paper");
         public void Write()
         {
+            using var _ = Written.Auto();
             var s = LifeSimManager.Loaded;
             if (Shop) WriteShop(s); else WriteSet(s);
             string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Shop ? ShopNotes(s) : Notes(s)) + "|" + seenTop.ToString("0.000") + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");

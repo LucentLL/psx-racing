@@ -29,6 +29,7 @@ namespace PSXRacing.EditorTools
             var go = Find("Btn_now_go_work");
             Check(go != null, "THE JOB page: straight to work");
             if (go == null) { Done(); yield break; }
+            StartCoroutine(Quiet());   // (nobody calls until the pictures before it are taken)
             go.GetComponent<Button>().onClick.Invoke();
             yield return Until(() => ForecourtMode.OnFoot && ShopScreen.Up != null, 150f);
             var hand = FindFirstObjectByType<PhoneInHand>();
@@ -44,7 +45,6 @@ namespace PSXRacing.EditorTools
             // (the machine at the size of a real window for the whole time: its room and where the phone rings go by it)
             var window = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
             up.Stage.Camera.targetTexture = window;
-            HoldRing(true);
             yield return Frames(30);
             var o = PizzaRun.Waiting;
             Check(o != null && up.Shown == o && up.SheetFits && o.house >= 0, "the first order is on the screen, its sheet whole", Row(o));
@@ -54,6 +54,7 @@ namespace PSXRacing.EditorTools
 
             // ---- the call, over the machine ----
             StartCoroutine(HoldBell());
+            quiet = false;
             HoldRing(false);
             yield return Until(() => At(PhoneStep.Bell), 15f);
             yield return Frames(4);
@@ -93,9 +94,64 @@ namespace PSXRacing.EditorTools
             yield return Press(GamepadButton.East);
             Check(ShopScreen.Up == null && walk.enabled && !PauseMenu.IsOpen, "B: he stands up and walks on, nothing is paused");
             Check(Camera.main != null && Camera.main.cullingMask != 0 && Line != null && Line.show, "the street is back on the window");
-            yield return Shot("work_desk_after", 1920, 1080);
+            var sheet = PageInCar.Instance;
+            Check(sheet != null && sheet.Has && !sheet.Held, "the printed sheet is with him, put away");
+            if (sheet == null || !sheet.Has) { Done(); yield break; }
+            yield return Window("work_desk_after", 1920, 1080);
+            yield return Type(Key.T);
+            yield return Frames(3);
+            Check(sheet.Held && sheet.Fits && walk.enabled, "T on foot: it is before his eyes, every word on it");
+            yield return Window("work_page_foot", 1920, 1080);
+            yield return Type(Key.T);
+            Check(!sheet.Held, "T again: put away");
+
+            // ---- into the car, off with the sheet ----
+            var mode = ForecourtMode.Instance;
+            mode.StartCoroutine((IEnumerator)typeof(ForecourtMode).GetMethod("GetIn", Any).Invoke(mode, null));   // (what the car's own door does)
+            var wheel = mode.playerCar.GetComponent<PlayerCarInput>();
+            yield return Until(() => !ForecourtMode.OnFoot && wheel.inputEnabled, 30f);
+            yield return Frames(20);
+            Check(!ForecourtMode.OnFoot && wheel.inputEnabled && sheet.Has, "in the car, the sheet with him");
+            yield return Window("work_car", 1920, 1080);
+            yield return Press(GamepadButton.DpadLeft);
+            yield return Frames(3);
+            Check(sheet.Held && sheet.Fits, "D-PAD LEFT in the car: the sheet is up, every word on it");
+            yield return Window("work_page_car", 1920, 1080);
+            yield return Window("work_page_car_43", 1440, 1080);
+            Vector3 from = mode.playerCar.transform.position;
+            float until = Time.time + 6f;
+            while (Time.time < until && Vector3.Distance(from, mode.playerCar.transform.position) < 12f)
+            {
+                InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 0.7f });
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            float drove = Vector3.Distance(from, mode.playerCar.transform.position);
+            Check(drove > 5f && sheet.Held, "he drives off with the sheet up", drove.ToString("0.0") + " m");
+            yield return Window("work_page_drives", 1920, 1080);
+            // the finger, on the button of the sheet; a driver's phone, with its wheel and pedals
+            var glass = InputSystem.AddDevice<Touchscreen>();
+            yield return Frames(3);
+            var hud = TouchControls.Instance;
+            if (hud != null)
+            {
+                hud.SetVisible(true);
+                yield return Frames(10);
+                Check(TouchControls.Showing && sheet.Held && sheet.Fits, "a driver's phone: the sheet stands between the wheel and the pedals, every word on it");
+                yield return Window("work_page_touch", 2400, 1080);
+            }
+            yield return Tap(glass, sheet.Key);
+            Check(!sheet.Held, "a finger on PUT IT AWAY");
+            yield return Tap(glass, sheet.Key);
+            Check(sheet.Held, "and on DIRECTIONS: up again");
+            hud?.SetVisible(false);
+            InputSystem.RemoveDevice(glass);
+            yield return Frames(3);
+            Check(ForecourtMode.RequestGetOut(), "out of the car again");
+            yield return Until(() => ForecourtMode.OnFoot && walk.isActiveAndEnabled, 30f);
 
             // ---- the drop, and back at the counter ----
+            StartCoroutine(Quiet());   // (the next order may be called in too: that is PhoneFootPlayCheck.Work's)
             PizzaRun.Delivered(60f, 4);
             PizzaRun.ClearRun();
             yield return new WaitForSecondsRealtime(1f);   // (the counter looks at the order every 0.4 s)
@@ -117,6 +173,33 @@ namespace PSXRacing.EditorTools
             yield return Type(Key.Escape);
             Check(PauseMenu.IsOpen, "and ESC on his feet pauses, as ever");
             Done();
+        }
+
+        bool quiet;
+        IEnumerator Quiet()
+        {
+            quiet = true;
+            while (quiet) { if (FindFirstObjectByType<PhoneInHand>() != null) HoldRing(true); yield return null; }
+        }
+
+        /// <summary>The window as the player has it: the world and everything on the glass.</summary>
+        IEnumerator Window(string name, int w, int h)
+        {
+            var on = new System.Collections.Generic.List<Canvas>();
+            foreach (var c in FindObjectsByType<Canvas>()) if (c.isRootCanvas && c.enabled && c.gameObject.activeInHierarchy && c.renderMode == RenderMode.ScreenSpaceOverlay && c.GetComponent<CanvasScaler>() != null) on.Add(c);
+            on.Sort((a, b) => a.sortingOrder.CompareTo(b.sortingOrder));
+            yield return Shot(name, w, h, on.ToArray());
+        }
+
+        IEnumerator Tap(Touchscreen glass, RectTransform on)
+        {
+            var c = new Vector3[4];
+            on.GetWorldCorners(c);
+            Vector2 at = (c[0] + c[2]) * 0.5f;
+            InputSystem.QueueStateEvent(glass, new TouchState { touchId = 5, phase = UnityEngine.InputSystem.TouchPhase.Began, position = at });
+            yield return Frames(3);
+            InputSystem.QueueStateEvent(glass, new TouchState { touchId = 5, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = at });
+            yield return Frames(5);
         }
 
         /// <summary>The machine as it stands, with a call over it when there is one.</summary>

@@ -47,7 +47,7 @@ namespace PSXRacing
         readonly List<string> deskBad = new List<string>(), deskGood = new List<string>();
         const BindingFlags DeskAny = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
-        static bool IsDeskPlace(string id) => id == "desk" || id == "ring" || id == "footphone" || id == "footage";
+        static bool IsDeskPlace(string id) => id == "desk" || id == "ring" || id == "footphone" || id == "footage" || id == "callcost";
 
         IEnumerator HomeDesk(string id, int hour, int weather)
         {
@@ -64,7 +64,7 @@ namespace PSXRacing
             try { Directory.CreateDirectory(tapes); } catch (Exception e) { deskBad.Add("no folder for the footage: " + e.Message); }
             Tapes.DirOverride = tapes;   // (never the player's own footage)
             float t0 = Time.realtimeSinceStartup;
-            yield return DeskGuard(id == "desk" ? DeskDay() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
+            yield return DeskGuard(id == "desk" ? DeskDay() : id == "callcost" ? DeskCost() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
             // whatever happened: nothing of this place stays
             DeskViewOff();
             if (PhoneLine.Now != null) PhoneLine.HangUp();
@@ -246,6 +246,79 @@ namespace PSXRacing
             DeskCheck(S.money == cash - ev.fee, "the fee paid", cash + " to " + S.money);
             yield return DeskLean(true);
             DeskShot("desk_11_desk_after");
+        }
+
+        // ---------------- callcost ----------------
+
+        /// <summary>
+        /// What a call's pages cost, no picture taken (a picture of this size is itself a long frame): the same call twice, each step
+        /// with the longest frame of the twelve after it, beside the usual frame before it; and what the known parts of it took.
+        /// </summary>
+        IEnumerator DeskCost()
+        {
+            DeskSeed();
+            DeskSet.Boots = false;
+            LifeHomeScreen.PcOnline = true;
+            yield return DeskHome();
+            yield return DeskSit();
+            yield return DeskSecs(1.5f, 60);
+            var parts = new List<Unity.Profiling.ProfilerRecorder>();
+            var names = new List<string>();
+            var all = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
+            Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(all);
+            foreach (string want in new[] { "Phone.Page", "Home.Page", "Desk.Paper", "Canvas.SendWillRenderCanvases", "UGUI.Rendering.UpdateBatches", "Canvas.BuildBatch", "GC.Collect", "Font.CacheFontForText", "TextGenerator.Generate", "Camera.Render", "Inl_UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera", "GC Allocated In Frame" })
+                foreach (var h in all)
+                {
+                    if (Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(h).Name != want) continue;
+                    parts.Add(new Unity.Profiling.ProfilerRecorder(h, 1, Unity.Profiling.ProfilerRecorderOptions.StartImmediately | Unity.Profiling.ProfilerRecorderOptions.SumAllSamplesInFrame));
+                    names.Add(want);
+                    break;
+                }
+            Say("callcost measures: " + string.Join(", ", names));
+            var ev = Events.All.Where(e => !e.street && Events.Visible(S, e) && Events.HasEligibleCar(S, e) && Events.SignUpRefusal(S, e) == null).Take(2).ToList();
+            if (ev.Count == 0) throw new DeskStop("no event takes him");
+            float worst = 0f;
+            IEnumerator Step(string what, Action act, Func<bool> there)
+            {
+                yield return DeskSecs(0.7f, 30);
+                var quiet = new List<float>();
+                for (int i = 0; i < 20; i++) { yield return null; quiet.Add(Time.unscaledDeltaTime * 1000f); }
+                quiet.Sort();
+                var most = new double[parts.Count];
+                float longest = 0f; string frames = "";
+                act();
+                float t0 = Time.realtimeSinceStartup;
+                for (int i = 0; i < 12 || !there(); i++)
+                {
+                    yield return null;
+                    float ms = Time.unscaledDeltaTime * 1000f;
+                    if (ms > longest) { longest = ms; for (int k = 0; k < parts.Count; k++) most[k] = parts[k].LastValue; }
+                    if (i < 12) frames += " " + ms.ToString("0", SCI);
+                    if (Time.realtimeSinceStartup - t0 > 30f) throw new DeskStop("never: " + what);
+                }
+                worst = Mathf.Max(worst, longest);
+                string known = "";
+                for (int k = 0; k < parts.Count; k++)
+                    if (most[k] > 0) known += "  " + names[k] + " " + (names[k].EndsWith("Frame") ? (most[k] / 1024d).ToString("0", SCI) + " KB" : (most[k] / 1e6d).ToString("0.0", SCI));
+                Say("callcost " + what + ": longest frame " + longest.ToString("0.0", SCI) + " ms (usual " + quiet[quiet.Count / 2].ToString("0.0", SCI) + ")" + known + "  |" + frames);
+            }
+            for (int round = 0; round < ev.Count; round++)
+            {
+                var e = ev[round];
+                string n = (round + 1) + " ";
+                yield return Step(n + "event page", () => deskMenu.TourGo("computer", "site", "event:" + e.id), () => DeskFind("Btn_SIGNUP " + e.id) != null);
+                yield return Step(n + "phone up", () => DeskPress("Btn_SIGNUP " + e.id), () => PhoneLine.Now != null && PhoneLine.Now.step == PhoneStep.Dial);
+                yield return Step(n + "first page", () => PhoneLine.To(PhoneStep.Talk), () => DeskTalking && deskMenu.TourTalk != null);
+                for (int i = 0; i < 6 && DeskTalking && DeskFind("Btn_talk_1") != null; i++)
+                {
+                    string at = deskMenu.TourTalk.node;
+                    if (at == "ev.done") break;
+                    yield return Step(n + "after " + at, () => DeskPress("Btn_talk_1"), () => deskMenu.TourTalk == null || deskMenu.TourTalk.node != at);
+                }
+                yield return Step(n + "hung up", () => PhoneLine.HangUp(), () => PhoneLine.Now == null && DeskStage.Room.PhoneHome);
+            }
+            foreach (var p in parts) p.Dispose();
+            DeskCheck(worst < 20f, "every page of the call under 20 ms", worst.ToString("0.0", SCI) + " ms");
         }
 
         // ---------------- ring ----------------
