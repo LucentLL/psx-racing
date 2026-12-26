@@ -167,10 +167,10 @@ namespace PSXRacing
         /// <summary>The lanes, every way and the pits from above: the site's own paving where the map of heights has it, and nothing of the city on it.</summary>
         bool DragGround(CityWorld world, out string said)
         {
-            int n = 0, up = 0, holes = 0, steps = 0, over = 0, parked = 0; float worst = 0f; string first = ""; var root = DragStrip.Root.transform;
+            int n = 0, up = 0, holes = 0, steps = 0, over = 0, parked = 0, away = 0; float worst = 0f; string first = ""; var root = DragStrip.Root.transform;
             void Look(float s, float t)
             {
-                if (dragSite.Dist(s, t) > -0.6f) return; float want = DragTree.Foot(dragSite, s, t); var at = dragSite.World(s, t, want + 14f); n++; if (world.TileLive(new Vector2(at.x, at.z))) up++;
+                if (dragSite.Dist(s, t) > -0.6f) return; float want = DragTree.Foot(dragSite, s, t); var at = dragSite.World(s, t, want + 14f); n++; bool live = world.TileLive(new Vector2(at.x, at.z)); if (live) up++;
                 int hits = Physics.RaycastNonAlloc(at, Vector3.down, dragRay, 15f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore); float near = float.NaN; string city = null;
                 for (int i = 0; i < hits; i++)
                 {
@@ -178,14 +178,15 @@ namespace PSXRacing
                     if (own) { float e = h.point.y - want; if (Mathf.Abs(e) < 0.5f && (float.IsNaN(near) || Mathf.Abs(e) < Mathf.Abs(near))) near = e; } else if (h.point.y > want - 0.01f) { if (h.collider.name == "car" && DragCut.ParkRow(s, t)) parked++; else city = h.collider.name; }
                 }
                 string where = $" at s {DN(s, "0")} t {DN(t, "0")}";
-                if (float.IsNaN(near)) { holes++; if (holes == 1) first += "; first hole" + where; }
+                if (float.IsNaN(near) && !live) away++;   // (a mile off, where the city itself does not stand yet: the strip's piece comes with its tile)
+                else if (float.IsNaN(near)) { holes++; if (holes == 1) first += "; first hole" + where; }
                 else { if (Mathf.Abs(near) > Mathf.Abs(worst)) worst = near; if (Mathf.Abs(near) > 0.06f && ++steps == 1) first += $"; first off by {DN(near * 100f)} cm" + where; }
                 if (city != null && ++over == 1) first += $"; the city's {city}" + where;
             }
             foreach (float t in DragSite.Lanes) for (float s = -40f; s < 815f; s += 8f) Look(s, t);
             foreach (var p in dragSite.Paths) for (int i = 0; i + 1 < p.stY.Length; i++) { Vector2 a = new Vector2(p.stY[i].x, p.stY[i].y), b = new Vector2(p.stY[i + 1].x, p.stY[i + 1].y); int k = Mathf.Max(1, (int)((b - a).magnitude / 6f)); for (int j = 0; j < k; j++) { var q = Vector2.Lerp(a, b, j / (float)k); Look(q.x, q.y); } }
             for (float s = 20f; s < 580f; s += 28f) for (float t = -205f; t < -110f; t += 15f) Look(s, t);
-            said = $"{n} places on the paving, {up} of them with the city standing round: {holes} without ground, {steps} more than 6 cm off (worst {DN(worst * 100f)} cm), {over} with something of the city on them, {parked} under a car parked in the pits{first}";
+            said = $"{n} places on the paving, {up} of them with the city standing round: {holes} without ground ({away} more where the city is not up either), {steps} more than 6 cm off (worst {DN(worst * 100f)} cm), {over} with something of the city on them, {parked} under a car parked in the pits{first}";
             return n > 400 && holes == 0 && steps == 0 && over == 0;
         }
     }
