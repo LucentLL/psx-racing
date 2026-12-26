@@ -146,6 +146,14 @@ namespace PSXRacing.EditorTools
             yield return Frames(5);
         }
 
+        /// <summary>The finger failed and that is written down: the pad does it, so that the pages after it are measured too.</summary>
+        IEnumerator ByPad(GamepadButton b)
+        {
+            pad = InputSystem.AddDevice<Gamepad>(); yield return Frames(3);
+            yield return Press(b);
+            InputSystem.RemoveDevice(pad); pad = null; yield return Frames(3);
+        }
+
         IEnumerator SellersTouch()
         {
             var ad = S.newspaper[0];
@@ -186,10 +194,18 @@ namespace PSXRacing.EditorTools
             if (seller == null) { Check(false, "the car stands there"); Done(); yield break; }
             yield return Put(car, seller.position + seller.forward * 6.2f + Vector3.up * 0.3f, seller.rotation * Quaternion.Euler(0f, 180f, 0f), 2.5f);
             Check(ForecourtMode.OfferGetOut && hud.ActionRect != null && hud.ActionRect.gameObject.activeInHierarchy, "on the drive the finger has a button to get out", hud.ActionRect != null ? hud.ActionRect.GetComponentInChildren<Text>()?.text : "none");
+            string Door() => "offered " + ForecourtMode.OfferGetOut + ", button " + (hud.ActionRect != null && hud.ActionRect.gameObject.activeInHierarchy) + ", " + car.speedKmh.ToString("0.0") + " km/h, " +
+                Vector3.Distance(car.transform.position, seller.position).ToString("0.00") + " m from the seller's car, \"" + ForecourtMode.Prompt + "\", paused " + PauseMenu.IsOpen + ", controls shown " + hud.Visible;
+            string before = Door();
             yield return Measure("on the drive, GET OUT");
+            PhoneFootPlayCheck.log.AppendLine("  note at the door: " + before + "  |  measured: " + Door());
+            // (measuring takes seconds in which nobody holds the brake: he stops there again)
+            if (!ForecourtMode.OfferGetOut) yield return Put(car, seller.position + seller.forward * 6.2f + Vector3.up * 0.3f, seller.rotation * Quaternion.Euler(0f, 180f, 0f), 2.5f);
+            string at = Door();
             yield return Finger(glass, hud.ActionRect);
             yield return Until(() => ForecourtMode.OnFoot, 6f);
-            Check(ForecourtMode.OnFoot, "a finger on it: he is out");
+            Check(ForecourtMode.OnFoot, "a finger on it: he is out", at + "  |  then: " + Door());
+            if (!ForecourtMode.OnFoot) { yield return ByPad(GamepadButton.West); yield return Until(() => ForecourtMode.OnFoot, 6f); }
             if (!ForecourtMode.OnFoot) { Done(); yield break; }
             yield return Frames(10);
             // a thumb on the left of the glass walks
@@ -208,6 +224,7 @@ namespace PSXRacing.EditorTools
             yield return Frames(6);
             menu = Of(here, "page") as LifeHomeScreen;
             Check(menu != null, "a finger on it: he talks to the seller");
+            if (menu == null) { yield return ByPad(GamepadButton.South); yield return Frames(8); menu = Of(here, "page") as LifeHomeScreen; }
             if (menu == null) { Done(); yield break; }
             var v = Viewings.ByKey(S, Viewings.KeyOf(ad)); v.driveAsked = true; v.driveRefused = false; if (v.car.fuel < 20f) v.car.fuel = 40f; Drivable(v);
             Call("Rebuild"); yield return Frames(4);
@@ -247,7 +264,8 @@ namespace PSXRacing.EditorTools
             yield return Finger(glass, hud.ActionRect);
             yield return Until(() => !CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
             menu = Of(here, "page") as LifeHomeScreen;
-            Check(!CityVisit.Driving && menu != null, "a finger on it: the keys are back");
+            Check(!CityVisit.Driving && menu != null, "a finger on it: the keys are back", ForecourtMode.Prompt);
+            if (CityVisit.Driving) { yield return ByPad(GamepadButton.West); yield return Until(() => !CityVisit.Driving && !(bool)Of(here, "busy"), 20f); menu = Of(here, "page") as LifeHomeScreen; }
             if (menu == null) { Done(); yield break; }
             yield return Measure("the talk after the drive");
             var felt = Find("Btn_VIEW_FELT");
