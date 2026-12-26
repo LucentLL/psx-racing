@@ -58,6 +58,19 @@ namespace PSXRacing.EditorTools
             using (var w = new BinaryWriter(File.Create(Path.Combine(dir, $"gate_{tag}.bin")))) foreach (var q in pts) { w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w); }
             File.WriteAllLines(Path.Combine(dir, $"gate_{tag}.tsv"), ways); Debug.Log($"[GATEWAYS] {tag}: {ways.Count} ways ({race} of the rivals, {bad} not built), {pts.Count} points");
         }
+        /// <summary>Where the road textures carry paint, for the count of painted marks in finished tiles: PSX_IW_DIR -> paintcols.tsv, one row a line column (slot, 0 white 1 yellow, U from, U to, its kind, profile).</summary>
+        public static void RunPaintColumns()
+        {
+            var c = CultureInfo.InvariantCulture; var rows = new List<string>();
+            for (int s = 0; s < 4096; s++)
+            {
+                if (!CityMeshes.RoadSlot(s, out int prof, out _) || prof < 0 || prof == CityMeshes.JunctionProfile) continue;
+                var l = LineModel.LayoutOf(prof);
+                for (int k = 0; k < l.kind.Length; k++)
+                    rows.Add(string.Format(c, "c\t{0}\t{1}\t{2:0.000000}\t{3:0.000000}\t{4}\t{5}", s, l.kind[k] == LineModel.KYellow || l.kind[k] == LineModel.KYellowDash || l.kind[k] == LineModel.KEdgeP && !l.twoWay ? 1 : 0, l.x0[k] / (float)l.texW, (l.x1[k] + 1f) / l.texW, l.kind[k], prof));
+            }
+            File.WriteAllLines(Path.Combine(Environment.GetEnvironmentVariable("PSX_IW_DIR") ?? ".", "paintcols.tsv"), rows); Debug.Log($"[PAINTCOLUMNS] {rows.Count} columns");
+        }
         const float IwCar = 0.95f;
         public static void RunIslandWays()
         {
