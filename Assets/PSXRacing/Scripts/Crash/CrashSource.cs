@@ -1944,7 +1944,9 @@ namespace PSXRacing
         /// <summary>The blows as last worked out, each with the place where it met the skin (CarParts asks how far a mount moved).</summary>
         public DentField[] fields = Array.Empty<DentField>();
 
-        public const float BoxIn = 0.64f;
+        // (0.64 until 12-26: that was read off pictures whose wheels stood up to 19 cm too far back, the RX-7 gave only 29 cm at 45 mph.
+        // At 0.80 the first specks come through on the mid-engined coupe's wing.)
+        public const float BoxIn = 0.72f;
         /// <summary>A wheel where the model has it, box frame: hub, tyre radius, half its width.</summary>
         public struct Wheel { public Vector3 c; public float r, half; }
         public Wheel[] wheels = Array.Empty<Wheel>();
