@@ -108,8 +108,8 @@ namespace PSXRacing.EditorTools
 
         void Update()
         {
-            if (finished || Time.realtimeSinceStartup - bornAt < 900f) return;
-            Check(false, "HUNG: 900 s");
+            if (finished || Time.realtimeSinceStartup - bornAt < 1500f) return;
+            Check(false, "HUNG: 1500 s");
             Done();
         }
 
@@ -247,7 +247,7 @@ namespace PSXRacing.EditorTools
         {
             float t0 = Time.realtimeSinceStartup;
             NewGameIntro intro = null;
-            while (Time.realtimeSinceStartup - t0 < 120f)
+            while (Time.realtimeSinceStartup - t0 < 400f)   // (a busy machine: 120 s was too short once)
             {
                 intro = NewGameIntro.Instance;
                 if (intro != null) break;
@@ -280,6 +280,7 @@ namespace PSXRacing.EditorTools
             float minSpeed = float.MaxValue, botMin = float.MaxValue, driveSeenAt = -1f;
             bool earOut = false, earBack = false;
             float eyeInBore = 0f, eyeOut = 9f;
+            bool sped = false; float blackAt = -1f, blackMoved = 0f, blackSound = 0f; Vector3 blackPos = Vector3.zero; int blackHits = 0, blackHitsNow = 0, fadeHits = -1;
 
             while (intro != null && NewGameIntro.Instance == intro)
             {
@@ -329,6 +330,28 @@ namespace PSXRacing.EditorTools
                     yield return Shot("09_caption", intro);
                 }
                 if (!drv && intro.PastExitM >= 900f) { drv = true; yield return Shot("10_drive", intro); }
+                // PSX_INTRO_CHECK_MPH=122: at the end the car goes that fast (12-26: he did, and it drove on behind the black
+                // into the wall and over on its roof). From the black on it must stand, and make no sound.
+                if (intro.Now == NewGameIntro.Phase.Outro && car != null && car.Body != null)
+                {
+                    if (!sped)
+                    {
+                        sped = true;
+                        if (float.TryParse(Environment.GetEnvironmentVariable("PSX_INTRO_CHECK_MPH") ?? "", out float mph) && mph > 0f)
+                            car.Body.linearVelocity = car.transform.forward * mph * 0.44704f;
+                    }
+                    if (fadeHits < 0) fadeHits = CarHits.Hits;
+                    if (intro.BlackAlpha >= 1f)
+                    {
+                        if (blackAt < 0f)
+                        {
+                            blackAt = Time.time; blackPos = car.Body.position; blackHits = CarHits.Hits;
+                            Note($"  black: the car at {car.speedKmh:0} km/h, sound {MasterOut.Level:0.00}; {OffLine(car):0.0} m from the road's middle, {CarHits.Hits - fadeHits} hits in the fade before it");
+                        }
+                        blackMoved = Mathf.Max(blackMoved, (car.Body.position - blackPos).magnitude);
+                        blackHitsNow = CarHits.Hits; if (Time.time - blackAt > 0.1f) blackSound = Mathf.Max(blackSound, MasterOut.Level);
+                    }
+                }
                 if (!fade && intro.Now == NewGameIntro.Phase.Outro && intro.BlackAlpha >= 0.5f) { fade = true; recording = true; yield return Shot("11_fade", intro); }
                 if (!card && intro.CardUp) { card = true; yield return Shot("12_charlotte", intro); }
 
@@ -342,6 +365,9 @@ namespace PSXRacing.EditorTools
                 yield return null;
             }
             Note($"intro ran {Time.time - start:0.0} s; ended: {endReason}");
+            Check(blackAt >= 0f && blackMoved < 0.5f && blackHitsNow == blackHits, "from the black screen on the car stands still and hits nothing",
+                  $"moved {blackMoved:0.00} m, {blackHitsNow - blackHits} hits");
+            Check(blackSound < 0.02f, "and makes no sound", blackSound.ToString("0.00"));
             if (skipRun)
             {
                 if (pad != null) { InputSystem.QueueStateEvent(pad, new GamepadState()); InputSystem.RemoveDevice(pad); }
@@ -371,6 +397,14 @@ namespace PSXRacing.EditorTools
             var car = intro.Car;
             Note($"  shot {name}: phase {intro.Now}, along {intro.Along:0.0} m, blend {intro.Blend:0.00}, black {intro.BlackAlpha:0.00}, " +
                  $"{(car != null ? car.speedKmh : 0f):0} km/h, eye {ExposureAdapt.Current:0.00}, past exit {intro.PastExitM:0} m");
+        }
+
+        /// <summary>How far beside the road's middle it is (m).</summary>
+        static float OffLine(CarController c)
+        {
+            var p = RaceManager.Instance != null ? RaceManager.Instance.path : null; if (p == null || p.Count == 0) return -1f;
+            int i = p.NearestIndex(c.transform.position); Vector3 d = c.transform.position - p.GetPoint(i), f = p.GetTangent(i); d.y = f.y = 0f;
+            return Vector3.Cross(f.normalized, d).magnitude;
         }
 
         void VideoFrame(NewGameIntro intro)

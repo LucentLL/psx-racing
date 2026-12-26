@@ -1918,8 +1918,8 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "playerrejoin", group = LabGroup.Traffic, name = "YOUR RESET WAITS FOR A GAP", when = LabWhen.Now, def = () => false,
-                look = "Your own reset waits up to 2.5 s while a car is coming, so nobody runs into you. The screen says WAIT.",
+                id = "playerrejoin", group = LabGroup.Traffic, name = "AFTER A RESET: OTHER CARS PASS THROUGH YOU", when = LabWhen.Now, def = () => true,
+                look = "ON: for up to 5 seconds after a reset in a race no other car can hit you. OFF: as before.",
                 env = new[] { "PSX_PLAYER_REJOIN" }, members = new[] { "AIDriver.PlayerRejoinOn" },
             });
             Register(new LabRow

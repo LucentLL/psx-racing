@@ -4791,8 +4791,8 @@ namespace PSXRacing
             body.interpolation = RigidbodyInterpolation.None;
             body.position = position;
             body.rotation = rotation;
-            body.linearVelocity = Vector3.zero;
-            body.angularVelocity = Vector3.zero;
+            // (a frozen body has no speed to take away, and Unity logs an error for the try: a replay's cars, on every jump)
+            if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
             body.interpolation = interp;
         }
 

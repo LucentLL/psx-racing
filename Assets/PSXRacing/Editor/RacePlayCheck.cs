@@ -137,6 +137,20 @@ namespace PSXRacing.EditorTools
         {
             string a = current.arm;
             if (a == null) return;
+            // "...+J2", "...+J0" (last of all): AFTER A RESET: OTHER CARS PASS THROUGH YOU on or off in that race; J1: on, and a wait of
+            // 2.5 s for a gap before it (as it was for a morning). "J2", "J0" or "J1" alone: nothing else is set
+            int gap = a.EndsWith("J1") ? 1 : a.EndsWith("J2") ? 2 : a.EndsWith("J0") ? 0 : -1;
+            if (gap >= 0)
+            {
+                AIDriver.PlayerRejoinOn = gap > 0; RaceManager.PlayerRejoinHoldS = gap == 2 ? 0f : 2.5f;
+                System.Environment.SetEnvironmentVariable("PSX_PLAYER_REJOIN", gap > 0 ? "1" : "0");
+                var gr = LabSwitches.Find("playerrejoin");
+                var gc = typeof(LabRow).GetField("chosen", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                if (gr != null && gc != null) gc.SetValue(gr, gap > 0);
+                a = a.Substring(0, a.Length - 2);
+                if (a.EndsWith("+")) a = a.Substring(0, a.Length - 1);
+                if (a.Length == 0) return;
+            }
             // "street@0.84": that arm with a field of that skill (an easy, a middle, a hard race in one session)
             int skAt = a.IndexOf('@');
             if (skAt > 0) { System.Environment.SetEnvironmentVariable("PSX_RACE_SKILL", a.Substring(skAt + 1)); a = a.Substring(0, skAt); }
@@ -445,6 +459,19 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>PSX_RACE_RESETSHOTS=1, and a machine to draw with: the first three resets as his camera sees them (Screenshots/reset).</summary>
+        System.Action<string> ResetShot()
+        {
+            if (headless || System.Environment.GetEnvironmentVariable("PSX_RACE_RESETSHOTS") != "1") return null;
+            System.IO.Directory.CreateDirectory("Screenshots/reset");
+            return n =>
+            {
+                var cam = Camera.main; if (cam == null) return;
+                PSXScreenshotTool.ShotAs(cam, "reset/" + RacePlayCheck.current.venue + "_" + n, cam.transform.position, cam.transform.rotation);
+                RacePlayCheck.Note($"  SHOT {n}, view {ChaseCamera.Current}, line on screen: {(rm.ResetWaits ? "WAITING FOR A GAP" : "none")}");
+            };
+        }
+
         IEnumerator FlipOne()
         {
             // PSX_RACE_FLIPONE=40: 40 s after the green the rival with the most racers close behind lies on its roof on the road, the field behind
@@ -730,6 +757,9 @@ namespace PSXRacing.EditorTools
                 return false;
             }
             StartCoroutine(FlipOne());
+            // PSX_RACE_RESETS=20: his reset in front of the field, that many times (Scripts/Dev/ResetDrill.cs)
+            if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_RESETS") ?? "", out int resets) && resets > 0)
+                StartCoroutine(ResetDrill.Run(resets, 0f, RacePlayCheck.Note, ResetShot()));
             if (!headless && int.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_FILM") ?? "", out int films) && films > 0) StartCoroutine(FilmErrors(films));
             while (Time.time - t0 < seconds &&
                    (rm.State == RaceManager.RaceState.Racing || (toFinish && RivalsRunning())))

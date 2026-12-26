@@ -63,7 +63,8 @@ if ($MaxMinutes -le 0) { $MaxMinutes = [Math]::Max(20, [int]($races * ($Seconds 
 # Watched by default: a visible editor plays the test in front of you.
 # -NoWatch (or $env:PSX_WATCH='0') runs it hidden; -MaxMinutes raises the
 # budget (a cold sandbox imports for an hour). See tools\unity-wait.ps1.
-[string[]]$gfxArgs = if ($env:PSX_HIDDEN_GFX -eq '1') { @("-batchmode") } else { @("-batchmode","-nographics") }
+# PSX_HIDDEN_GFX=soft: hidden, pictures drawn by the processor (slow), the graphics card stays free
+[string[]]$gfxArgs = if ($env:PSX_HIDDEN_GFX -eq 'soft') { @("-batchmode","-force-d3d11","-force-driver-type-warp") } elseif ($env:PSX_HIDDEN_GFX -eq '1') { @("-batchmode") } else { @("-batchmode","-nographics") }
 Invoke-UnityJob -Watch:(Test-PSXWatch -NoWatch:$NoWatch) -Log "$proj\raceplay.log" -MaxMinutes $MaxMinutes -UnityArgs ($gfxArgs + @(
     "-projectPath",$proj,
     "-executeMethod","PSXRacing.EditorTools.RacePlayCheck.Run",
