@@ -32,7 +32,7 @@ namespace PSXRacing
             (LabGroup.World, "SNOW", "flakes snowsun snowroad snowbank snowsteep snowhd snownear snowfloor snowcover snowall snowtrees snowtown"),
             (LabGroup.World, "WATER, COAST", "waterphys watermirror seahd cityflow riverwhite farcut beachshore beachdunes"),
             (LabGroup.World, "SKY, WEATHER", "weatherlayers showers cloudedge cloudcalm cloudwhite moon2 farhaze2"),
-            (LabGroup.World, "PLACES, RACES", "lurevideo stagetown2 stagetown3 maparrow gatefade raceflow dragstrip"),
+            (LabGroup.World, "PLACES, RACES", "lurevideo stagetown2 stagetown3 nofences maparrow gatefade raceflow dragstrip"),
             (LabGroup.World, "SPEED, PICTURE", "fasterdraw propview hudsteady aotrue aosmooth"),
 
             (LabGroup.Cars, "BODY, DAMAGE", "carsown carparts carpartspreview dmgsides carcontact contactground"),
