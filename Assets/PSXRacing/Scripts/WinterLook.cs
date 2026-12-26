@@ -65,6 +65,9 @@ namespace PSXRacing
         const float DayCut = 0.30f;
         /// <summary>What a stage's far evergreen card needs over its near needles to be as light (measured).</summary>
         public static float FarNeedle = EnvF("PSX_WINTERFARNEEDLE", 1.9f);
+        /// <summary>A FAR EVERGREEN HAS ITS TRUNK ON THE SAME CARD: drawn to the needles' colour, the grey bark went green (audit pictures,
+        /// Gillespie Gap and the city, 12-26). So the card keeps its own hues, which are the needles' already, and only gives colour away.</summary>
+        public static float FarSat = EnvF("PSX_WINTERFARSAT", 0.60f), TownFarSat = EnvF("PSX_WINTERFARSAT_CITY", 0.60f);
         /// <summary>The leaf gains of the builder start here (LeafBrightness 1.6); a sheet drawn at its own light is left alone.</summary>
         const float Lifted = 1.3f;
 
@@ -117,7 +120,7 @@ namespace PSXRacing
 
         /// <summary>A leaf material as it is worn in winter: a copy in its kind's colour at <paramref name="share"/> of its light. A far
         /// card takes the share of its own near leaves: the two were measured to the same light (TreeMatchGains.txt) and stay so.</summary>
-        static Material Natural(Material m, Kind kind, float share, bool farSnow, Dictionary<Material, Material> made)
+        static Material Natural(Material m, Kind kind, float share, bool farSnow, Dictionary<Material, Material> made, bool card = false)
         {
             if (m == null || kind == Kind.AsItIs || !m.HasProperty(VividId) || m.GetVector(VividId).z < 0.5f) return m;
             if (made.TryGetValue(m, out var c) && c != null) return c;
@@ -126,6 +129,8 @@ namespace PSXRacing
             if (farSnow)
                 // (a far card with the snow in its picture: its white stays, the green beside it is not neon)
                 c.SetVector(VividId, new Vector4(0.70f, old.y, old.z, 0f));
+            else if (card && (kind == Kind.Needle || kind == Kind.Green))
+                c.SetVector(VividId, new Vector4(Town ? TownFarSat : FarSat, old.y * share, old.z, 0f));
             else
             {
                 float hue = kind == Kind.Held ? 0f : kind == Kind.Fringe ? 0.6f : 0.80f;
@@ -164,7 +169,7 @@ namespace PSXRacing
             float share = Share(leaf, kind);
             leaf = Natural(leaf, kind, share, false, made);
             // (a stage's far evergreen was a third darker than the tree it stands for: TreeMatchAudit at Gillespie Gap, winter, 16 species)
-            far = Natural(far, kind, kind == Kind.Needle && !Town ? share * FarNeedle : share, snow, made);
+            far = Natural(far, kind, kind == Kind.Needle && !Town ? share * FarNeedle : share, snow, made, true);
         }
 
         // ---- the bare wood ----------------------------------------------------------------------------------------------------
