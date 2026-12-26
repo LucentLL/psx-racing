@@ -532,6 +532,7 @@ namespace PSXRacing.City
                 fresh = IsFresh(AgeSeedOf(mh));
                 if (rf != null && rf.TryGetValue(mh.index, out bool hf)) fresh = hf;
             }
+            if (olTone.Count > 0 && olTone.TryGetValue(e.index, out bool ot)) fresh = ot;   // (GROUND 145) between an outline and the next node
             if (elevated && DecksOn) fresh = DeckStructureFresh(e, fresh);   // (road decks 12-05, rule 5) one structure, one surface
             return elevated ? (fresh ? Surface.ConcreteNew : Surface.ConcreteOld)
                             : (fresh ? Surface.AsphaltNew : Surface.AsphaltOld);
