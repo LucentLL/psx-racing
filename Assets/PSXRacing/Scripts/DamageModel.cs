@@ -547,9 +547,60 @@ namespace PSXRacing
         /// car happens on this drive - the pull, the power, the radiator, the
         /// bags, the FAIL - without banking (no save, no injury).</summary>
         public bool LiveFx;
-        /// <summary>DAMAGE: VISUAL ONLY (VisualOnly; the career's row or the arcade's), as the drive was armed: a hit leaves
-        /// what can be seen and nothing else.</summary>
-        public bool LookOnly;
+        /// <summary>DAMAGE: VISUAL ONLY (VisualOnly): a hit leaves what can be seen and nothing else. The arcade's: as the race
+        /// was armed. The career's: the switch as it stands NOW (owner, 2026-12-26: "I still can't enable "visual only" car
+        /// damage so I can test out crashing damage visuals"): turned in the middle of a drive it holds from the next contact
+        /// on; what a hit did before stays as it is. Every hit remembers which of the two it was (<see cref="Incident.look"/>).</summary>
+        public bool LookOnly
+        {
+            get
+            {
+                if (Banks)
+                {
+                    bool now = VisualOnly.In(LifeSim.LifeSimManager.State);
+                    if (now != lookOnly) { lookOnly = now; Switched(); }
+                }
+                return lookOnly;
+            }
+            set => lookOnly = value;
+        }
+        bool lookOnly;
+
+        /// <summary>The switch was turned in the middle of a drive: no hit goes on across it. A contact that is on ends here for
+        /// the book, the next one opens a hit of the new kind; a bar that only LOOKS crushed does not make a real hit worse.</summary>
+        void Switched()
+        {
+            Debug.Log("[Damage] from now on: " + (lookOnly ? "VISUAL ONLY" : "FULL"));
+            pulses.Clear();
+            dropInc = null;
+            for (int z = 0; z < barCrushed.Length; z++) { barCrushed[z] = false; barFrom[z] = 0; }
+            var s = LifeSim.LifeSimManager.State;
+            CarriedBars(s != null ? s.FindCar(CarId) : null);
+            foreach (var inc in incidents) BarsOf(inc);
+        }
+
+        /// <summary>The crushed bars and the leaking core the car came out with.</summary>
+        void CarriedBars(LifeSim.OwnedCar owned)
+        {
+            if (owned == null || owned.faults == null) return;
+            foreach (var f in owned.faults)
+            {
+                if (f == null) continue;
+                bool end = f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear;
+                if (end && (f.id == DamageModel.BarId || lookOnly && f.bar > 0)) barCrushed[f.zone1] = true;      // (VISUAL ONLY: its dents go as deep as they would)
+                if (f.id == DamageModel.RadiatorId) baseWeep = Mathf.Max(baseWeep, DamageModel.WeepFor(DamageModel.LeakFor(f.stage)));
+            }
+        }
+
+        void BarsOf(Incident inc)
+        {
+            foreach (var r in inc.outcome.rows)
+                if ((r.id == DamageModel.BarId || lookOnly && r.bar > 0) && (r.zone == DamageModel.ZFront || r.zone == DamageModel.ZRear) && !barCrushed[r.zone])
+                {
+                    barCrushed[r.zone] = true;
+                    barFrom[r.zone] = inc.hitId;
+                }
+        }
         /// <summary>The drive's damage acts on the car: a career car's, or the
         /// arcade's FULL.</summary>
         public bool Acts => (Banks || LiveFx) && !LookOnly;
@@ -628,16 +679,7 @@ namespace PSXRacing
                 CarId = id, Day = s.day, Odo = owned.odoMiles, bumper = CrashStopGap.LiveBumper(), LookOnly = VisualOnly.In(s),
             };
             if (L.LookOnly) Debug.Log("[Damage] this drive: VISUAL ONLY");
-            if (owned.faults != null)
-                foreach (var f in owned.faults)
-                {
-                    if (f == null) continue;
-                    if (f.id == DamageModel.BarId && (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear))
-                        L.barCrushed[f.zone1] = true;
-                    if (L.LookOnly && f.bar > 0 && (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear)) L.barCrushed[f.zone1] = true;      // (its dents go as deep as they would)
-                    if (f.id == DamageModel.RadiatorId)
-                        L.baseWeep = Mathf.Max(L.baseWeep, DamageModel.WeepFor(DamageModel.LeakFor(f.stage)));
-                }
+            L.CarriedBars(owned);
             resp.Damage = L;
             Current = L;   // fix pass 1: the bench's handle on the drive under way
             DamageLook.Attach(car, L);   // R1a part 2a: the car shows its rows
@@ -683,6 +725,7 @@ namespace PSXRacing
             if (car == null && !stands || rb == null || c == null) return;
             int n = c.contactCount;
             if (n == 0) return;
+            _ = LookOnly;      // (the switch may have been turned since the last contact: then none of the open ones goes on)
             int cid = c.collider != null ? c.collider.GetHashCode() : 0;
             if (CrashShape.On) press.Feel(c, now, this);   // DAMAGE-1224: dragged along something? crushed between two things?
             if (!enter)
@@ -846,7 +889,7 @@ namespace PSXRacing
             for (int i = incidents.Count - 1; i >= Mathf.Max(0, incidents.Count - 8); i--)
             {
                 var o = incidents[i];
-                if (now - o.tLast > DamageModel.MergeSeconds || o.kind != DamageModel.KHit || o.band > 1 || o.side == 0 || !Flank(o.zone)) continue;
+                if (now - o.tLast > DamageModel.MergeSeconds || o.kind != DamageModel.KHit || o.look != LookOnly || o.band > 1 || o.side == 0 || !Flank(o.zone)) continue;
                 Transform frame = Frame(out Vector3 centre);
                 for (int k = 0; k < c.contactCount; k++)
                 {
@@ -861,7 +904,7 @@ namespace PSXRacing
         /// <summary>R1a part 2: the structural FAIL (DamageRules), acted on once a drive.</summary>
         void CheckFail(Incident inc)
         {
-            if (inc == null || inc.fail != DamageRules.FailNone || LookOnly) return;
+            if (inc == null || inc.fail != DamageRules.FailNone || LookOnly || inc.look) return;
             if (Banks && LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State)) return;   // the bench's VEHICLE DAMAGE off: no FAIL, whoever asks
             int f = DamageRules.FailOf(inc);
             if (f == DamageRules.FailNone) return;
@@ -895,6 +938,7 @@ namespace PSXRacing
             {
                 var o = incidents[i];
                 if (o.kind != kind) continue;
+                if (kind != DamageModel.KWheel && o.look != LookOnly) continue;      // (a real hit and a look never are one hit, nor one scrape)
                 bool here = o.zone == zone && o.corner == corner;
                 if (!here && !(rub && scrape == null && OneScrape(o, zone, side))) continue;
                 if (DamageSides.On && o.side * side < 0) continue;   // DAMAGE-1219: the other flank is its own hit
@@ -910,7 +954,7 @@ namespace PSXRacing
             var inc = new Incident
             {
                 hitId = NewHitId(), kind = kind, zone = zone, side = side, corner = corner, t0 = now, tLast = now,
-                pos = at, narrow = narrow, glancing = glancing, what = what ?? "",
+                pos = at, narrow = narrow, glancing = glancing, what = what ?? "", look = LookOnly && kind != DamageModel.KWheel,
                 draws = DrawOverride != null ? DrawOverride() : DamageModel.Draw(rng),
             };
             incidents.Add(inc);
@@ -951,15 +995,15 @@ namespace PSXRacing
                 // TEST RULE (owner 2026-12-13, the bench's RULES page: VEHICLE DAMAGE off, a debug career
                 // only): the car takes nothing from this - no rows, no bags, no structural FAIL. The
                 // driver is still read (DEATH and CONCUSSION are their own switches).
-                if (!LookOnly) LifeSim.CrashFates.OnIncident(car, inc, Banks);
+                if (!inc.look && !LookOnly) LifeSim.CrashFates.OnIncident(car, inc, Banks);
                 dirty = true;
                 return;
             }
             DamageModel.Resolve(inc, bumper);
-            SrsBag.AfterResolve(inc, Acts);   // R1a part 2a: crush order + bags (+ the arcade's FULL)
-            if (LookOnly) VisualOnly.Strip(inc);
+            SrsBag.AfterResolve(inc, Acts && !inc.look);   // R1a part 2a: crush order + bags (+ the arcade's FULL)
+            if (inc.look) VisualOnly.Strip(inc);
             CheckFail(inc);
-            if (!LookOnly) LifeSim.CrashFates.OnIncident(car, inc, Banks);   // R1c-A: the driver
+            if (!inc.look && !LookOnly) LifeSim.CrashFates.OnIncident(car, inc, Banks);   // R1c-A: the driver
             ApplyLive();
         }
 
@@ -1117,7 +1161,7 @@ namespace PSXRacing
             inc.tLast = now;
             inc.dv = Mathf.Max(inc.dv, 0.01f);
             Reresolve(inc);
-            if (Acts && inc.outcome.hydrolock && temp != null && !temp.Seized)
+            if (Acts && !inc.look && inc.outcome.hydrolock && temp != null && !temp.Seized)
                 temp.Seize("went into the water running and stopped dead");
             return inc;
         }
@@ -1170,17 +1214,11 @@ namespace PSXRacing
                 if (o.alignSeverity > 0 && CrashStopGap.NewAlignWins(aBand, o.alignSeverity)) { aBand = o.alignSeverity; aSide = o.alignSide; }
                 rad += o.radiatorLoss;
                 leak = Mathf.Max(leak, o.leakPctMin);
-                foreach (var r in o.rows)
-                {
-                    if ((r.id == DamageModel.BarId || r.bar > 0) && (r.zone == DamageModel.ZFront || r.zone == DamageModel.ZRear) && !barCrushed[r.zone])
-                    {
-                        barCrushed[r.zone] = true;
-                        barFrom[r.zone] = inc.hitId;
-                    }
-                    if (r.id == DamageModel.ExhaustId) exhaust = true;
-                }
+                BarsOf(inc);
+                foreach (var r in o.rows) if (r.id == DamageModel.ExhaustId) exhaust = true;
             }
-            if (!Acts || car == null) return;
+            // (a look has none of this in it. What a real hit of this drive did stays on the car, whatever the switch says now)
+            if (!Banks && !Acts || car == null) return;
             car.hitSteerPull = aBand > 0 ? aSide * CrashStopGap.PullDeg(aBand) : 0f;
             if (exhaust && !exhaustApplied) { exhaustApplied = true; car.faultAccelMult *= DamageModel.ExhaustPower; }
             if (temp == null) return;
@@ -1206,13 +1244,36 @@ namespace PSXRacing
         /// </summary>
         public void Forget()
         {
+            Forgotten += incidents.Count;
             incidents.Clear();
+            // (12-26: the drive's damage score went on to the end and still took body and paint off the cleared car, with no row to show for it)
+            if (ForgetsScore && resp != null) resp.ResetDamage();
             pulses.Clear();
             dropInc = null;
             Failed = FailHitId = 0;
             radiatorApplied = 0f;
             dirty = false;
             if (temp != null) temp.coolantPct = 100f;
+        }
+
+        /// <summary>Hits of this drive the bench's CLEAR ALL FAULTS took away.</summary>
+        public int Forgotten { get; private set; }
+        /// <summary>False = as before 12-26 (for the check that shows the difference).</summary>
+        public static bool ForgetsScore = true;
+
+        /// <summary>For the log, when he leaves or restarts from the pause menu: what this drive did to the car and what of it was booked
+        /// (12-26: a car came home whole after two big hits, and nothing in the log could say why).</summary>
+        public static string Story(CarController car, int booked)
+        {
+            var r = car != null ? car.GetComponent<CollisionResponder>() : null;
+            var L = r != null ? r.Damage : null;
+            if (L == null || !L.Banks) return "no damage is kept on this drive";
+            Incident worst = null; int any = 0;
+            foreach (var i in L.incidents) { if (i.outcome.Any) any++; if (worst == null || i.dv > worst.dv) worst = i; }
+            return L.incidents.Count + " hit(s) on " + L.CarId + ", " + any + " with damage" +
+                   (worst != null ? ", the hardest " + DamageModel.ZoneName(worst.zone) + " " + worst.dv.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m/s" : "") +
+                   "; " + booked + " booked now" + (L.Forgotten > 0 ? "; " + L.Forgotten + " cleared on the bench before" : "") +
+                   (L.LookOnly ? "; VISUAL ONLY" : "") + (LifeSim.DebugCarOps.DamageOff(LifeSim.LifeSimManager.State) ? "; VEHICLE DAMAGE is OFF" : "");
         }
 
         /// <summary>A bench switch turned a row off: it goes from this drive's

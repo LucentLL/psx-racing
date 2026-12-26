@@ -75,7 +75,7 @@ namespace PSXRacing.EditorTools
             var cars = CarCatalog.All;
             if (cars.Count > 0) RaceHandoff.CarSpecId = cars[0].id;
             // A career with the bench, as the owner's: its pause menu is built with the RESET CAR row (CarOutPlayCheck).
-            if (System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK") == "1") LifeSimManager.State.debugMode = true;
+            if (System.Environment.GetEnvironmentVariable("PSX_CAR_OUT_CHECK") == "1" || System.Environment.GetEnvironmentVariable("PSX_VISUAL_ONLY_CHECK") == "menu") LifeSimManager.State.debugMode = true;
             // An arcade session: no career, the DAMAGE option arms (ArcadeDamagePlayCheck).
             if (System.Environment.GetEnvironmentVariable("PSX_ARCADE_DAMAGE_CHECK") == "1") ArcadeMode.Simulate(true);
             EditorSettings.enterPlayModeOptionsEnabled = true;
@@ -97,6 +97,8 @@ namespace PSXRacing.EditorTools
                 Add<CarOutPlayCheckRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_ARCADE_DAMAGE_CHECK") == "1")   // the arcade's DAMAGE option
                 Add<ArcadeDamagePlayCheckRunner>();
+            else if (System.Environment.GetEnvironmentVariable("PSX_VISUAL_ONLY_CHECK") == "menu")   // ...found and turned in the pause menu
+                Add<VisualOnlyMenuPlayCheckRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_VISUAL_ONLY_CHECK") == "1")   // the career's DAMAGE option
                 Add<VisualOnlyPlayCheckRunner>();
             else if (System.Environment.GetEnvironmentVariable("PSX_FIX1_FRAMES") == "1")   // fix pass 1: D + C

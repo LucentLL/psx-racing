@@ -31,6 +31,7 @@ namespace PSXRacing
     ///  focus:0|1        the window loses / gets the focus
     ///  hit:ZONE:SIDE:MPS   the player's car is struck (DamageLedger.PlantHit: 1 front, 2 rear, 3 side, 5 roof), then what its glass shows
     ///  wall:MPH:YAW:OFF    the car driven into a concrete block, really (PerfTour.Crash.cs)
+    ///  damage:visual|full  car:NAME  go:S  noses:N[:old]  field:NAME:K[:old]   (PerfTour.Look.cs)
     ///  loose:MPH:YAW:OFF:KG   the same into a loose block of a car's size, KG heavy (1400), which gives way (PerfTour.Crash.cs)
     ///  ask:1               the reset control pressed: on a car that is out the pause menu comes, as on R (PerfTour.Crash.cs)
     ///  menu:NAME           a picture with every overlay canvas in it (the pause menu, the notice), and its rows as text
@@ -318,6 +319,11 @@ namespace PSXRacing
                         break;
                     }
                     case "focus": { var fg = FindFirstObjectByType<FocusGuard>(); if (fg != null) fg.ToolFocus(A(1) != "0"); yield return null; yield return null; StillSay("FOCUS " + A(1) + ": " + (fg == null ? "no guard here; " : "") + StillState()); break; }
+                    case "noses": yield return StillNoses(Mathf.Clamp((int)F(1, 40f), 1, 400), A(2) == "old"); break;   // (PerfTour.Look.cs)
+                    case "field": yield return StillField(A(1), A(2), A(3) == "old", off); break;
+                    case "damage": StillDamage(A(1)); break;
+                    case "car": StillCarSay(A(1)); break;
+                    case "go": yield return StillGo(F(1, 3f)); break;
                     default: StillSay("unknown step " + raw); break;
                 }
                 Post(id + "_still.txt", stillLog.ToString());

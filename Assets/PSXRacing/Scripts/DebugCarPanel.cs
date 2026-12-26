@@ -532,6 +532,7 @@ namespace PSXRacing
                         {
                             bool now = !(DebugCarOps.HasFault(car, row.id) || liveIds.Contains(row.id));
                             DebugCarOps.SetFault(car, spec, row.id, now);
+                            Debug.Log($"[Bench] fault {row.id} -> {(now ? "ON" : "off")} on {car.id}");
                             note = row.name + (now ? " — ON" : " — off") +
                                    (now && !row.felt ? "  (nothing to feel: see its line)" : "");
                             Apply(s, car);
@@ -1025,19 +1026,18 @@ namespace PSXRacing
             for (int i = 0; i < DebugCarOps.RuleCount; i++)
             {
                 int k = i;
-                bool on = DebugCarOps.RuleOn(s, k);
-                var b = Named(MenuKit.Button(content, DebugCarOps.RuleNames[k] + ":  " + (on ? "ON" : "OFF"),
+                bool on = DebugCarOps.RuleNormal(s, k);
+                var b = Named(MenuKit.Button(content, DebugCarOps.RuleNames[k] + ":  " + DebugCarOps.RuleWord(s, k),
                     new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), y), new Vector2(bw, CellH), () =>
                     {
-                        bool to = !DebugCarOps.RuleOn(s, k);
-                        DebugCarOps.SetRule(s, k, to);
+                        DebugCarOps.NextRule(s, k);
                         dirty = true;   // the career's save, written once when the bench closes
-                        note = DebugCarOps.RuleNames[k] + " is " + (to ? "ON" : "OFF") + " from now on";
+                        note = DebugCarOps.RuleNames[k] + " is " + DebugCarOps.RuleWord(s, k) + " from now on";
                         Rebuild();
                     }, 20), "rule_" + k);
                 if (!on) MenuKit.MarkTab(b, true);   // lit = off the normal game
                 y -= CellH + 6f;
-                MenuKit.Label(content, Clip(on ? DebugCarOps.RuleOnText[k] : DebugCarOps.RuleOffText[k], LowerFit(ColW)),
+                MenuKit.Label(content, Clip(DebugCarOps.RuleText(s, k), LowerFit(ColW)),
                     MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     on ? MenuKit.Dim : MenuKit.Accent, ColW, height: 26f);
                 y -= 40f;

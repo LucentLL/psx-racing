@@ -6,7 +6,8 @@ namespace PSXRacing
     /// <summary>
     /// DAMAGE: VISUAL ONLY, IN THE CAREER TOO (owner, 2026-12-25: "A setting I've been meaning to add is an option for damage
     /// to be visual only"; before, only the arcade had the choice). SETTINGS > GAMEPLAY > DAMAGE, kept in the career's save
-    /// (LifeState.damageVisualOnly; an older save reads FULL), read when a drive arms its ledger: valid from the next drive.
+    /// (LifeState.damageVisualOnly; an older save reads FULL). At once, in the middle of a drive too (owner, 2026-12-26), and
+    /// the same value as VEHICLE DAMAGE on the debug bench's RULES page, which has a third: OFF (DebugCarOps.DamageRule).
     ///
     /// The ledger books a hit as ever and then <see cref="Strip"/> leaves of it what can be SEEN: the dents and their panel,
     /// the glass, the lamps' glass, the scuffed paint. No bar, radiator, exhaust, alignment, bag, flood, no body points (a worn
@@ -26,7 +27,7 @@ namespace PSXRacing
 
         /// <summary>The row in the menu: FULL, VISUAL ONLY.</summary>
         public static readonly string[] Names = { "FULL", "VISUAL ONLY" };
-        public const string Blurb = "VISUAL ONLY: dents and broken glass show, but a crash never slows the car, ends the drive or hurts you. Next drive.";
+        public const string Blurb = "VISUAL ONLY: dents and broken glass show, but a crash never slows the car, ends the drive or hurts you. At once.";
 
         public static bool Is(string id) => id == PanelId || id == LampId || id == GlassId;
 
@@ -42,17 +43,18 @@ namespace PSXRacing
         /// <summary>Is there a career to set it for?</summary>
         public static bool Offered => Edition.HasCareer && LifeSimManager.Loaded != null && !string.IsNullOrEmpty(LifeSimManager.Loaded.playerName);
         public static bool In(LifeState s) => s != null && s.damageVisualOnly;
-        public static string Label => Names[In(LifeSimManager.Loaded) ? 1 : 0];
+        public static string Label => DebugCarOps.DamageOff(LifeSimManager.Loaded) ? "OFF" : Names[In(LifeSimManager.Loaded) ? 1 : 0];
 
+        /// <summary>FULL, VISUAL ONLY; in a debug career also OFF, as the bench has it.</summary>
         public static void Toggle()
         {
             var s = LifeSimManager.Loaded;
             if (s == null) return;
-            s.damageVisualOnly = !s.damageVisualOnly;
+            DebugCarOps.NextDamageRule(s);
             LifeSimManager.Save();
         }
 
-        /// <summary>Was the drive under way armed VISUAL ONLY (whatever the row says by now)?</summary>
+        /// <summary>Do the hits of the drive under way leave their look alone, as the switch stands now?</summary>
         public static bool Drives(CollisionResponder r) => r != null && r.Damage != null && r.Damage.LookOnly;
 
         // ================= the hit =================

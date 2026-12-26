@@ -104,6 +104,10 @@ namespace PSXRacing.LifeSim
         //                      paint loss by contact is skipped. NOT switched
         //                      off: wear by distance, heat (a cooked engine
         //                      still seizes), fuel, and faults the bench plants.
+        //  VEHICLE DAMAGE HAS THREE (owner, 2026-12-26: he turned it eight times
+        //  looking for VISUAL ONLY): ON, VISUAL ONLY (LifeState.damageVisualOnly,
+        //  the row SETTINGS > GAMEPLAY > DAMAGE sets: one value, two places) and
+        //  OFF. All of them at once, in the middle of a drive.
         //  A set PSX_INJURY=0 / PSX_FAULT_FAIL=0 still wins, as before.
         // ------------------------------------------------------------------
         public const int RuleDeath = 0, RuleConcussion = 1, RuleDamage = 2, RuleCount = 3;
@@ -137,6 +141,37 @@ namespace PSXRacing.LifeSim
             else if (rule == RuleConcussion) s.dbgNoConcussion = !on;
             else if (rule == RuleDamage) s.dbgNoDamage = !on;
             Debug.Log("[Bench] rule " + RuleNames[Mathf.Clamp(rule, 0, RuleCount - 1)] + " -> " + (on ? "ON" : "OFF"));
+        }
+
+        public const int DamageIsOn = 0, DamageIsLook = 1, DamageIsOff = 2;
+        public const string DamageLookText = "VISUAL ONLY: dents and broken glass show; no crash slows the car, ends the drive or hurts.";
+
+        /// <summary>VEHICLE DAMAGE as it stands: ON, VISUAL ONLY or OFF.</summary>
+        public static int DamageRule(LifeState s) => DamageOff(s) ? DamageIsOff : VisualOnly.In(s) ? DamageIsLook : DamageIsOn;
+
+        /// <summary>The next of them (ON, VISUAL ONLY, and in a debug career OFF). The caller saves.</summary>
+        public static void NextDamageRule(LifeState s)
+        {
+            if (s == null) return;
+            int to = (DamageRule(s) + 1) % (s.debugMode ? 3 : 2);
+            s.damageVisualOnly = to == DamageIsLook;
+            s.dbgNoDamage = to == DamageIsOff;
+            Debug.Log("[Bench] rule " + RuleNames[RuleDamage] + " -> " + DamageWord(to));
+        }
+        static string DamageWord(int v) => v == DamageIsOff ? "OFF" : v == DamageIsLook ? "VISUAL ONLY" : "ON";
+
+        /// <summary>A rule as its button says it, and the line under it.</summary>
+        public static string RuleWord(LifeState s, int rule) => rule == RuleDamage ? DamageWord(DamageRule(s)) : RuleOn(s, rule) ? "ON" : "OFF";
+        public static string RuleText(LifeState s, int rule) =>
+            rule == RuleDamage && DamageRule(s) == DamageIsLook ? DamageLookText : RuleOn(s, rule) ? RuleOnText[rule] : RuleOffText[rule];
+        /// <summary>Is it as in the normal game?</summary>
+        public static bool RuleNormal(LifeState s, int rule) => RuleOn(s, rule) && (rule != RuleDamage || !VisualOnly.In(s));
+
+        /// <summary>A press on it.</summary>
+        public static void NextRule(LifeState s, int rule)
+        {
+            if (rule == RuleDamage) NextDamageRule(s);
+            else SetRule(s, rule, !RuleOn(s, rule));
         }
 
         public static bool DeathOff(LifeState s) => !RuleOn(s, RuleDeath);
@@ -577,15 +612,16 @@ namespace PSXRacing.LifeSim
         public static int ClearFaults(OwnedCar car)
         {
             if (car == null) return 0;
-            int n = car.faults.Count;
+            int n = car.faults.Count, rows = n;
             car.faults.Clear();
-            if (!LiveOn) return n;
+            if (!LiveOn) { Debug.Log($"[Bench] CLEAR ALL FAULTS on {car.id}: {n} row(s) gone"); return n; }
             // fix pass 1: a full repair - the FAIL's mark, this drive's damage
             // not banked yet (the driver's injury stays: it is not the car's),
             // and the pending file, so nothing folds back at the drive's end.
             // Commit then puts it onto the car (LiveSync).
             car.wreckHit = 0;
             var L = LiveLedger(car, out _);
+            int hits = L != null ? L.incidents.Count : 0;
             if (L != null)
             {
                 var s = LifeSimManager.State;
@@ -594,7 +630,9 @@ namespace PSXRacing.LifeSim
                     if (inc != null && inc.injury > CrashFates.None) CrashFates.KeepInjury(s, car, DamageBank.Record(inc));
                 L.Forget();
             }
-            DamageBank.DropFiles(car.id);
+            int files = DamageBank.DropFiles(car.id);
+            // (his log has to tell a car he cleared from damage that was lost. DAMAGE, 12-26)
+            Debug.Log($"[Bench] CLEAR ALL FAULTS on {car.id}: {rows} row(s) gone; {(L != null ? $"in the drive, {hits} hit(s) of it forgotten before they were booked" : "not in a drive")}; {files} damage file(s) dropped");
             return n;
         }
 

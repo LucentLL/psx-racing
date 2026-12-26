@@ -172,7 +172,7 @@ namespace PSXRacing
                 int cut = RaceReplay.TrimLead(times, frames);
                 if (cut > 0) Debug.Log($"[TapePlayback] the tape's wait before the countdown is not played: {cut} samples ({cut / (float)Mathf.Max(1, header.hz):0.0} s)");
             }
-            if (!rp.LoadTape(cars, times, frames, names)) { Debug.LogWarning("[TapePlayback] the tape would not load"); Eject(); return; }
+            if (!rp.LoadTape(cars, times, frames, names, header.cuts)) { Debug.LogWarning("[TapePlayback] the tape would not load"); Eject(); return; }
             rp.VcrControls = true;
             RaceReplay.ExitHook = OnExit;
             Camcorder.Vcr = true;
