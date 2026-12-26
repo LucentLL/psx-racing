@@ -22,6 +22,8 @@ namespace PSXRacing.City
         /// <summary>A corner of a piece: the kerb's foot, the way in (a mitre), how much of the full height (a concrete nose slopes down), metres along the outline. curb: the line on to the
         /// next corner is the island's own edge (else a cut of the grid). A corner inside the island has its height from two places of the outline.</summary>
         struct IpV { public Vector2 p, w, a, b; public float k, s, t; public bool curb, inner; }
+        /// <summary>A walk through an island (a flat piece) lies this much above the road, its edge going down below the pavement: laid flush it was hidden wherever the junction's own asphalt goes on beneath it (Mallard Creek, 12-26).</summary>
+        const float IpFlatUp = 0.01f;
         sealed class IpPiece { public int id, tx, tz; public byte kind, src; public bool flat; public IpV[] v; public Vector2 lo, hi; public int[] tri; public Vector3[] foot; }
         static List<IpPiece> ipAll; static readonly Dictionary<long, List<IpPiece>> ipOf = new Dictionary<long, List<IpPiece>>(); static readonly List<(Vector2 c, float r, Vector2 along)> ipZones = new List<(Vector2, float, Vector2)>(); static readonly Dictionary<long, List<int>> ipZoneAt = new Dictionary<long, List<int>>(); static bool ipEverywhere; static readonly List<(Vector2 marker, Vector2 sign, Vector2 look, int edge)> ipSigns = new List<(Vector2, Vector2, Vector2, int)>(); static bool ipTried; static List<IpPiece> ipNow = new List<IpPiece>();
         const byte IpGrass = 0, IpConcrete = 1, IpMulch = 2, IpPaint = 3;
@@ -191,7 +193,7 @@ namespace PSXRacing.City
             foreach (var p in ipNow)
             {
                 if (w.x < p.lo.x || w.x > p.hi.x || w.y < p.lo.y || w.y > p.hi.y) continue;
-                for (int j = 0; j + 2 < p.tri.Length; j += 3) { Vector3 a = p.foot[p.tri[j]], b = p.foot[p.tri[j + 1]], c = p.foot[p.tri[j + 2]]; if (InTri2(w, a, b, c)) return PfY(w, a, b, c, c) + (p.flat ? -RoadsideRules.EdgeDropM : CurbH); }
+                for (int j = 0; j + 2 < p.tri.Length; j += 3) { Vector3 a = p.foot[p.tri[j]], b = p.foot[p.tri[j + 1]], c = p.foot[p.tri[j + 2]]; if (InTri2(w, a, b, c)) return PfY(w, a, b, c, c) + (p.flat ? IpFlatUp : CurbH); }
             }
             return float.NaN;
         }
@@ -211,7 +213,7 @@ namespace PSXRacing.City
             foreach (var p in ipNow)
             {
                 if (p.kind == IpConcrete || w.x < p.lo.x || w.x > p.hi.x || w.y < p.lo.y || w.y > p.hi.y) continue;
-                for (int j = 0; j + 2 < p.tri.Length; j += 3) { Vector3 a = p.foot[p.tri[j]], b = p.foot[p.tri[j + 1]], c = p.foot[p.tri[j + 2]]; if (!InTri2(w, a, b, c)) continue; if (IpAt(w, ipNow, 0.8f) != 1) return false; t.foot = new Vector3(t.foot.x, PfY(w, a, b, c, c) + (p.flat ? -RoadsideRules.EdgeDropM : CurbH) - o.y, t.foot.z); return true; }
+                for (int j = 0; j + 2 < p.tri.Length; j += 3) { Vector3 a = p.foot[p.tri[j]], b = p.foot[p.tri[j + 1]], c = p.foot[p.tri[j + 2]]; if (!InTri2(w, a, b, c)) continue; if (IpAt(w, ipNow, 0.8f) != 1) return false; t.foot = new Vector3(t.foot.x, PfY(w, a, b, c, c) + (p.flat ? IpFlatUp : CurbH) - o.y, t.foot.z); return true; }
             }
             return false;
         }
@@ -248,9 +250,10 @@ namespace PSXRacing.City
                 for (int k = 0; k < n; k++)
                 {
                     var v = p.v[k]; float h = p.flat ? 0f : v.k; Vector3 b = p.foot[k]; float U(float full) => Mathf.Lerp(-RoadsideRules.EdgeDropM, full, h);
-                    p0[k] = b + Vector3.down * 0.06f; p1[k] = b + new Vector3(v.w.x * CurbFaceOut, U(CurbFaceH), v.w.y * CurbFaceOut); p2[k] = p.flat ? b + Vector3.down * RoadsideRules.EdgeDropM : b + new Vector3(v.w.x * CurbNoseOut, U(CurbH), v.w.y * CurbNoseOut);
+                    p0[k] = b + Vector3.down * 0.06f; p1[k] = b + new Vector3(v.w.x * CurbFaceOut, U(CurbFaceH), v.w.y * CurbFaceOut); p2[k] = p.flat ? b + Vector3.up * IpFlatUp : b + new Vector3(v.w.x * CurbNoseOut, U(CurbH), v.w.y * CurbNoseOut);
                 }
                 if (!p.flat) for (int k = 0; k < n; k++) { if (!p.v[k].curb) continue; int m = (k + 1) % n; float s0 = p.v[k].s, s1 = s0 + Vector2.Distance(p.v[k].p, p.v[m].p); MsKerb(p0[k], p1[k], p2[k], p0[m], p1[m], p2[m], s0 / WalkTexM, s1 / WalkTexM, o); IpTris += 4; }
+                else for (int k = 0; k < n; k++) { if (!p.v[k].curb) continue; int m = (k + 1) % n; Vector3 a = p2[k], b = p2[m], c = b + Vector3.down * 0.10f, d = a + Vector3.down * 0.10f; CurbFaceQuad(WalkBucket, d - o, a - o, b - o, c - o, p.v[k].s / WalkTexM, (p.v[k].s + Vector2.Distance(p.v[k].p, p.v[m].p)) / WalkTexM); IpTris += 2; }
                 for (int q = 0; q + 2 < p.tri.Length; q += 3)
                 {
                     Vector3 a = p2[p.tri[q]], b = p2[p.tri[q + 1]], c = p2[p.tri[q + 2]]; float ar = MsArea(a, b, c); if (ar < 1e-4f) continue; IpAreaM2 += ar; tb.Tri(a - o, b - o, c - o, MedianTopUV(top, a.x, a.z), MedianTopUV(top, b.x, b.z), MedianTopUV(top, c.x, c.z)); IpTris++;

@@ -71,6 +71,16 @@ namespace PSXRacing.EditorTools
                 string parts = Environment.GetEnvironmentVariable("PSX_LR_PARTS"); if (!string.IsNullOrEmpty(parts)) File.WriteAllText(parts, CityMeshes.SfList(map, t));   // (LANES 12-25) every place where a road parts
                 string cars = Environment.GetEnvironmentVariable("PSX_LR_TRAFFIC");   // (LANES 12-25) list;out: the traffic's lanes beside the painted ones, for the pieces of the list
                 if (!string.IsNullOrEmpty(cars)) { var q9 = cars.Split('|'); var es = new HashSet<int>(); foreach (var l9 in File.ReadLines(q9[0])) if (int.TryParse(l9.Split('\t', ' ')[0], out int e9)) es.Add(e9); var tr9 = CityTraffic.ForAudit(map, t); File.WriteAllLines(q9[1], tr9.LanesForAudit(es)); UnityEngine.Object.DestroyImmediate(tr9.gameObject); }
+                string ways = Environment.GetEnvironmentVariable("PSX_LR_WAYS");   // (LANES 145) list|out: for the pieces of the list every lane the traffic drives, its ways through the junctions at their ends and where it stops, as lines of places
+                if (!string.IsNullOrEmpty(ways))
+                {
+                    var q9 = ways.Split('|'); var es = new HashSet<int>(); foreach (var l9 in File.ReadLines(q9[0])) if (int.TryParse(l9.Split('\t', ' ')[0], out int e9)) es.Add(e9); var tr9 = CityTraffic.ForAudit(map, t); var wl = new List<string>(); var ns = new HashSet<int>();
+                    string Pts(List<Vector2> p) { var b9 = new System.Text.StringBuilder(); foreach (var v in p) b9.Append(' ').Append(v.x.ToString("0.00", CultureInfo.InvariantCulture)).Append(',').Append(v.y.ToString("0.00", CultureInfo.InvariantCulture)); return b9.ToString(); }
+                    foreach (int ei in es) { ns.Add(map.edges[ei].a); ns.Add(map.edges[ei].b); tr9.LanesForAudit(map.edges[ei], 1f, (d, i, p) => wl.Add($"L {ei} {d} {i}" + Pts(p))); }
+                    foreach (int n in ns) tr9.WaysForAudit(n, (e1, d1, e2, d2, l1, l2, p) => { if (es.Contains(e1) || es.Contains(e2)) wl.Add($"W {n} {e1} {e2} {l1} {l2}" + Pts(p)); });
+                    foreach (var s9 in tr9.StopsForAudit()) { var f9 = s9.Split(' '); int k9 = int.Parse(f9[1]); if (!es.Contains(k9 >> 1)) continue; var e9 = map.edges[k9 >> 1]; float at = float.Parse(f9[2], CultureInfo.InvariantCulture); wl.Add($"S {k9 >> 1} {((k9 & 1) == 1 ? 1 : -1)} {f9[3]}" + Pts(new List<Vector2> { e9.PointAt(at), e9.PointAt(at) + e9.TangentAt(at) })); }
+                    File.WriteAllLines(q9[1], wl); UnityEngine.Object.DestroyImmediate(tr9.gameObject);
+                }
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); code = 1; }
             finally { UnityEngine.Object.DestroyImmediate(go); }

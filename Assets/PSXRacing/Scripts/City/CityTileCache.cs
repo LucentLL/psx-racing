@@ -304,13 +304,16 @@ namespace PSXRacing.City
 
         /// <summary>The meshes of a tile, in file order.</summary>
         public const int MeshCount = 14;
+        /// <summary>(PAINTPLAN) and one more a file MAY carry behind its end mark (<see cref="EncodeExtra"/>): the road's collider where
+        /// it is not the drawn road. A file without it is, byte for byte, the file as before; a reader without it stops at the mark.</summary>
+        const int AllMeshes = MeshCount + 1; const uint ExtraMagic = 0x43585350;   // "PSXC"
         static Mesh GetMesh(CityMeshes.TileMeshes tm, int i)
         {
             switch (i)
             {
                 case 0: return tm.ground; case 1: return tm.roads; case 2: return tm.barriers; case 3: return tm.kerbs;
                 case 4: return tm.water; case 5: return tm.banks; case 6: return tm.buildings; case 7: return tm.buildingCollider;
-                case 8: return tm.lampPosts; case 9: return tm.guardrails; case 10: return tm.structure; case 11: return tm.medianPlants; case 12: return tm.noiseWalls; default: return tm.rail;
+                case 8: return tm.lampPosts; case 9: return tm.guardrails; case 10: return tm.structure; case 11: return tm.medianPlants; case 12: return tm.noiseWalls; case 13: return tm.rail; default: return tm.roadsCollider;
             }
         }
         static void SetMesh(CityMeshes.TileMeshes tm, int i, Mesh m)
@@ -319,7 +322,7 @@ namespace PSXRacing.City
             {
                 case 0: tm.ground = m; break; case 1: tm.roads = m; break; case 2: tm.barriers = m; break; case 3: tm.kerbs = m; break;
                 case 4: tm.water = m; break; case 5: tm.banks = m; break; case 6: tm.buildings = m; break; case 7: tm.buildingCollider = m; break;
-                case 8: tm.lampPosts = m; break; case 9: tm.guardrails = m; break; case 10: tm.structure = m; break; case 11: tm.medianPlants = m; break; case 12: tm.noiseWalls = m; break; default: tm.rail = m; break;
+                case 8: tm.lampPosts = m; break; case 9: tm.guardrails = m; break; case 10: tm.structure = m; break; case 11: tm.medianPlants = m; break; case 12: tm.noiseWalls = m; break; case 13: tm.rail = m; break; default: tm.roadsCollider = m; break;
             }
         }
 
@@ -338,7 +341,7 @@ namespace PSXRacing.City
             "footprintsLeftOut", "vergeSpans", "goreNoses", "vergeMetres", "railMetres", "wbeams", "wbeamPosts",
             "guardrails", "structure", "mastHeads", "mastFeet", "railEndsWBeam", "railEndsSloped", "railEndsInside",
             "railEndsConnected", "railEndsKept", "railEndsShort", "tap", "houseBoxes", "houseSeats", "mastTips",
-            "culvertEnds", "medianJerseyM", "unionJerseyM", "cablePieces", "medianPlants", "streetTrees", "noiseWalls", "rail", "props",
+            "culvertEnds", "medianJerseyM", "unionJerseyM", "cablePieces", "medianPlants", "streetTrees", "noiseWalls", "rail", "props", "roadsCollider",
         };
 
         // ---- write (the bake tool, main thread) -----------------------------
@@ -359,11 +362,18 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>(PAINTPLAN) What stands behind a file's end mark (null: nothing): the road's collider.</summary>
+        public static byte[] EncodeExtra(CityMeshes.TileMeshes tm)
+        {
+            if (tm.roadsCollider == null) return null;
+            using (var ms = new MemoryStream(1 << 18)) { using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, true)) WriteMesh(w, tm.roadsCollider); return ms.ToArray(); }
+        }
+
         /// <summary>Write a tile: its encoded TileMeshes (<see cref="Encode"/>),
         /// the lattice its build cached and its stand-up and planting read, and
         /// its encoded tree frame (<see cref="EncodeTrees"/>; null: none).
         /// Returns the file's size.</summary>
-        public static long Write(string path, int tx, int tz, byte[] body, Dictionary<long, float> lattice, byte[] trees)
+        public static long Write(string path, int tx, int tz, byte[] body, Dictionary<long, float> lattice, byte[] trees, byte[] extra = null)
         {
             string tmp = path + ".tmp";
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
@@ -381,6 +391,7 @@ namespace PSXRacing.City
                     w.Write(trees != null ? trees.Length : -1);
                     if (trees != null) w.Write(trees);
                     w.Write(Magic);   // the end, read back as a check
+                    if (extra != null) { w.Write(ExtraMagic); w.Write(extra); }
                 }
             }
             if (File.Exists(path)) File.Delete(path);
@@ -554,7 +565,7 @@ namespace PSXRacing.City
             public int tx, tz;
             public CityMeshes.TileMeshes tm;
             public Dictionary<long, float> lattice;
-            internal readonly MeshArrays[] meshes = new MeshArrays[MeshCount];
+            internal readonly MeshArrays[] meshes = new MeshArrays[AllMeshes];
             /// <summary>(perf3-1225) How many of them ApplyPart has been through; 0: none made yet.</summary>
             internal int made;
             /// <summary>Format 2: the tile's tree frame (null: none baked, or
@@ -805,6 +816,7 @@ namespace PSXRacing.City
                             finally { System.Buffers.ArrayPool<byte>.Shared.Return(buf); }
                         }
                         if (r.ReadUInt32() != Magic) throw new IOException("the tile file ends wrong");
+                        if (HasExtra(r)) d.meshes[MeshCount] = ReadMesh(r);
                         d.tm = tm;
                         d.lattice = lat;
                         MoveGates(d);   // (MEDIANS-1222) crossing gates off the road: CityTileCache.GateMoves.cs
@@ -890,6 +902,12 @@ namespace PSXRacing.City
             return m;
         }
 
+        static bool HasExtra(BinaryReader r)
+        {
+            uint m = 0; for (int i = 0; i < 4; i++) { int b = r.BaseStream.ReadByte(); if (b < 0) return false; m |= (uint)b << (8 * i); }
+            return m == ExtraMagic;
+        }
+
         // ---- apply (the main thread) ----------------------------------------
         /// <summary>The decoded tile's meshes made (main thread), its arrays
         /// handed back. The TileMeshes is then the one a build returns.</summary>
@@ -897,7 +915,7 @@ namespace PSXRacing.City
         {
             if (d == null || d.tm == null) return null;
             var tm = d.tm;
-            for (int i = 0; i < MeshCount; i++)
+            for (int i = 0; i < AllMeshes; i++)
             {
                 var ma = d.meshes[i];
                 if (ma == null) continue;
@@ -914,7 +932,7 @@ namespace PSXRacing.City
         public static bool ApplyPart(Decoded d, double ms, bool upload)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (d.made < MeshCount)
+            while (d.made < AllMeshes)
             {
                 int i = d.made++;
                 var ma = d.meshes[i];
@@ -923,10 +941,10 @@ namespace PSXRacing.City
                 SetMesh(d.tm, i, m);
                 ma.Release();
                 d.meshes[i] = null;
-                if (upload && i != 7) m.UploadMeshData(false);
+                if (upload && i != 7 && i != MeshCount) m.UploadMeshData(false);
                 if (clock.Elapsed.TotalMilliseconds < ms) continue;
-                for (int k = d.made; k < MeshCount; k++) if (d.meshes[k] != null) return false;
-                d.made = MeshCount;
+                for (int k = d.made; k < AllMeshes; k++) if (d.meshes[k] != null) return false;
+                d.made = AllMeshes;
             }
             return true;
         }
@@ -961,7 +979,7 @@ namespace PSXRacing.City
         /// list, the colliders CityWorld.Attach gives a MeshCollider).</summary>
         public static Mesh[] ColliderMeshes(CityMeshes.TileMeshes tm) => new[]
         {
-            tm.ground, tm.roads, tm.barriers, tm.guardrails,
+            tm.ground, tm.roadsCollider != null ? tm.roadsCollider : tm.roads, tm.barriers, tm.guardrails,
             tm.buildings != null ? (tm.buildingCollider != null ? tm.buildingCollider : tm.buildings) : null,
             tm.noiseWalls,
         };

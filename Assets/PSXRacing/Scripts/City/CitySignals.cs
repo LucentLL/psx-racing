@@ -2211,6 +2211,7 @@ namespace PSXRacing.City
         static Mesh End(Vector3 origin, string name)
         {
             if (vs.Count == 0) return null;
+            CityMeshes.PpSignals(vs, cols, tris);   // (PAINTPLAN) where the paint is the photo's, none of ours
             for (int i = 0; i < vs.Count; i++) vs[i] -= origin;
             var m = new Mesh { name = name };
             if (vs.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;

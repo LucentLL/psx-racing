@@ -433,7 +433,7 @@ namespace PSXRacing.City
         static void KillMeshes(CityMeshes.TileMeshes tm)
         {
             if (tm == null) return;
-            foreach (var m in new[] { tm.ground, tm.roads, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.water, tm.buildings, tm.buildingCollider, tm.structure, tm.medianPlants, tm.noiseWalls, tm.rail })
+            foreach (var m in new[] { tm.ground, tm.roads, tm.barriers, tm.guardrails, tm.kerbs, tm.lampPosts, tm.banks, tm.water, tm.buildings, tm.buildingCollider, tm.structure, tm.medianPlants, tm.noiseWalls, tm.rail, tm.roadsCollider })
                 Kill(m);
         }
     }

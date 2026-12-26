@@ -373,7 +373,7 @@ namespace PSXRacing.City
                 rl.Add(new Vector2(e.s[si], e.s[si + 1]));
             }
             var L = new List<Vector2>(BandChunk + 1); var R = new List<Vector2>(BandChunk + 1);
-            if (SurveyLotsOn) SurveyRoadStrips(map);   // (DRIVES-1221) the roadside a surveyed lot keeps off
+            if (SurveyLotsOn) { SurveyRoadStrips(map); CurbOpenStrips(); }   // (DRIVES-1221) the roadside a surveyed lot keeps off
             foreach (var kv in bandRanges)
             {
                 var e = map.edges[kv.Key];
