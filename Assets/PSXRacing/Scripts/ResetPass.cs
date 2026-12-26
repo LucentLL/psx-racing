@@ -158,7 +158,7 @@ namespace PSXRacing
             foreach (var o in others) if (o != null && Touches(o)) still++;
             if (busy) RanOut++;
             if (still > 0) StillIn++;
-            if (++lines <= 60) Debug.Log($"[Race] {car.name}: the others passed through for {t:0.0} s after the reset ({passed} near){(busy ? ", time up" : "")}{(still > 0 ? $", {still} still in him: no contact until apart" : "")}");
+            if ((t > 0.05f || still > 0) && ++lines <= 60) Debug.Log($"[Race] {car.name}: the others passed through for {t:0.0} s after the reset ({passed} near){(busy ? ", time up" : "")}{(still > 0 ? $", {still} still in him: no contact until apart" : "")}");
         }
 
         // ------------------------------------------------------------------ the blink

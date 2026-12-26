@@ -54,7 +54,7 @@ namespace PSXRacing
             var ai = me.GetComponent<AIDriver>();
             var step = new WaitForFixedUpdate();
             var used = new Dictionary<CarController, int>();
-            string rule = AIDriver.PlayerRejoinOn ? "ON" : "OFF";
+            string rule = !AIDriver.PlayerRejoinOn ? "OFF" : RaceManager.PlayerRejoinHoldS > 0f ? "ON" : "NOWAIT";
             int done = 0, rear = 0, touched = 0, inWait = 0, lostAll = 0, waits = 0, passes = 0, still0 = ResetPass.StillIn, out0 = ResetPass.RanOut;
             float worst = 0f, longest = 0f, waitSum = 0f, passMost = 0f, upMost = 0f;
             say($"RESETS: {times} asked for, YOUR RESET WAITS FOR A GAP {rule}");

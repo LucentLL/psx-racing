@@ -752,7 +752,7 @@ namespace PSXRacing
         /// <summary>THE PLAYER'S OWN RESET WAITS FOR THE SAME GAP (airace2): R while a rival comes at 100 mph set him down standing
         /// still in front of it. Up to this long (s), then he goes back whatever comes: he pressed the key. What comes then passes
         /// through him (<see cref="ResetPass"/>).</summary>
-        const float PlayerRejoinHoldS = 2.5f;
+        public static float PlayerRejoinHoldS = 2.5f;   // (0: no wait at all, only the passing through; the race check's arm J2)
         CarController rejoinCar; float rejoinUntil;
         /// <summary>The race's line further from him than this (m) is not the road he goes back on (a checkpoint race: he drives where
         /// he likes, and goes back on the street under him): nothing to wait for there.</summary>
@@ -766,7 +766,7 @@ namespace PSXRacing
         /// <summary>DriveSession.Respawn asks before it moves the player: true = not yet, it is done as soon as the road is free.</summary>
         internal bool HoldsReset(CarController car)
         {
-            if (!AIDriver.PlayerRejoinOn || car == null || car != playerCar || path == null || path.Count == 0 || State != RaceState.Racing) return false;
+            if (!AIDriver.PlayerRejoinOn || PlayerRejoinHoldS <= 0f || car == null || car != playerCar || path == null || path.Count == 0 || State != RaceState.Racing) return false;
             if (!SomebodyComing(car)) return false;
             if (rejoinCar != car) { rejoinCar = car; rejoinUntil = Time.time + PlayerRejoinHoldS; ResetWaitCount++; ResetPass.Waiting(car); }
             return true;

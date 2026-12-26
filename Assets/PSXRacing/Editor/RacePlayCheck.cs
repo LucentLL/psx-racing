@@ -137,15 +137,16 @@ namespace PSXRacing.EditorTools
         {
             string a = current.arm;
             if (a == null) return;
-            // "...+J1", "...+J0" (last of all): YOUR RESET WAITS FOR A GAP on or off in that race. "J1" or "J0" alone: nothing else is set
-            int gap = a.EndsWith("J1") ? 1 : a.EndsWith("J0") ? 0 : -1;
+            // "...+J1", "...+J0" (last of all): YOUR RESET WAITS FOR A GAP on or off in that race; J2: on, but without the wait, only the
+            // passing through. "J1", "J0" or "J2" alone: nothing else is set
+            int gap = a.EndsWith("J1") ? 1 : a.EndsWith("J2") ? 2 : a.EndsWith("J0") ? 0 : -1;
             if (gap >= 0)
             {
-                AIDriver.PlayerRejoinOn = gap == 1;
-                System.Environment.SetEnvironmentVariable("PSX_PLAYER_REJOIN", gap == 1 ? "1" : "0");
+                AIDriver.PlayerRejoinOn = gap > 0; RaceManager.PlayerRejoinHoldS = gap == 2 ? 0f : 2.5f;
+                System.Environment.SetEnvironmentVariable("PSX_PLAYER_REJOIN", gap > 0 ? "1" : "0");
                 var gr = LabSwitches.Find("playerrejoin");
                 var gc = typeof(LabRow).GetField("chosen", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
-                if (gr != null && gc != null) gc.SetValue(gr, gap == 1);
+                if (gr != null && gc != null) gc.SetValue(gr, gap > 0);
                 a = a.Substring(0, a.Length - 2);
                 if (a.EndsWith("+")) a = a.Substring(0, a.Length - 1);
                 if (a.Length == 0) return;
