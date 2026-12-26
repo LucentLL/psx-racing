@@ -1882,7 +1882,7 @@ namespace PSXRacing
             {
                 id = "wallpush", group = LabGroup.Cars, name = "MY CAR: NO LAUNCH OUT OF WALLS", when = LabWhen.Now, def = () => false,
                 look = "A car that has got into a barrier or a wall is put out of it gently; it is no longer shot into the air.",
-                env = new[] { "PSX_WALL_PUSH" }, members = new[] { "CarController.WallPushOn" },
+                env = new[] { "PSX_WALL_PUSH" }, members = new[] { "GhostContactFilter.WallPushOn" },
             });
             Register(new LabRow
             {

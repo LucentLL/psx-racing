@@ -2450,7 +2450,6 @@ namespace PSXRacing
             GhostContactFilter.Publish(ghostBox);
             TellStand();
             KeepSwept();
-            KeepPush();
             float dt = Time.fixedDeltaTime;
             Vector3 vel = Body.linearVelocity;
             forwardSpeed = Vector3.Dot(vel, transform.forward);
