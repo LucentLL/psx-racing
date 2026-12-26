@@ -2037,6 +2037,13 @@ namespace PSXRacing
                 look = "At Tony's the orders are on a computer: today's list, a map with the way, PRINT, then take it out. OFF: the counter hands it over.",
                 env = new[] { "PSX_SHOPPC" }, members = new[] { "Town.ShopScreen.On" }, def = () => false,
             });
+            // THE ENGINE HOIST (the coordinator, 2026-12-26; desk145-1226): OFF until its pictures were looked at.
+            Register(new LabRow
+            {
+                id = "hoistlook", group = LabGroup.Tapes, name = "GARAGE: ENGINE HOIST", when = LabWhen.Now, option = true,
+                look = "The red hoist in the garage at home as a shop crane: worn paint, a ram, a chain, a hook, plates. OFF: plain red boxes.",
+                env = new[] { "PSX_HOISTLOOK" }, members = new[] { "OnFoot.HoistLook.On" }, def = () => false,
+            });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow
             {

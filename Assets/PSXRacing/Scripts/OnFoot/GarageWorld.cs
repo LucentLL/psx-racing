@@ -180,6 +180,7 @@ namespace PSXRacing.OnFoot
             BuildParts();
             BuildTools();
             BuildFixtures();
+            if (Application.isPlaying && bays.Length > 0) HoistLook.Find(bays[0], rigMaterial);   // (LAB "hoistlook")
             RefreshLabels();
         }
 

@@ -406,6 +406,44 @@ namespace PSXRacing
             }
             deskGood.Add("put away, he walks on");
             DeskShot("footphone_3_away");
+            DeskNames("the right edge", 0.96f, 0.6f);
+            DeskNames("the red post", 0.085f, 0.3f);
+            DeskNames("the red plate", 0.085f, 0.62f);
+        }
+
+        /// <summary>What stands at a point of the picture: every drawn thing whose box the eye's ray meets, nearest first.</summary>
+        void DeskNames(string what, float u, float v)
+        {
+            var ray = Camera.main.ViewportPointToRay(new Vector3(u, v, 0f));
+            var hits = new List<(float d, string say)>();
+            foreach (var r in FindObjectsByType<Renderer>())
+            {
+                if (!r.enabled || !r.bounds.IntersectRay(ray, out float d) || d > 12f) continue;
+                var mf = r.GetComponent<MeshFilter>();
+                float at = d;
+                if (mf != null && mf.sharedMesh != null && mf.sharedMesh.isReadable && !r.isPartOfStaticBatch)
+                {
+                    at = float.MaxValue;
+                    var to = r.transform.worldToLocalMatrix;
+                    Vector3 o = to.MultiplyPoint3x4(ray.origin), dir = to.MultiplyVector(ray.direction);
+                    var vs = mf.sharedMesh.vertices; var ts = mf.sharedMesh.triangles;
+                    for (int i = 0; i < ts.Length; i += 3)
+                    {
+                        Vector3 a = vs[ts[i]], e1 = vs[ts[i + 1]] - a, e2 = vs[ts[i + 2]] - a, p = Vector3.Cross(dir, e2);
+                        float det = Vector3.Dot(e1, p);
+                        if (Mathf.Abs(det) < 1e-9f) continue;
+                        Vector3 s = o - a, q = Vector3.Cross(s, e1);
+                        float uu = Vector3.Dot(s, p) / det, vv = Vector3.Dot(dir, q) / det, t = Vector3.Dot(e2, q) / det;
+                        if (uu >= 0f && vv >= 0f && uu + vv <= 1f && t > 0f) at = Mathf.Min(at, t);
+                    }
+                    if (at == float.MaxValue) continue;
+                }
+                var m = r.sharedMaterial;
+                var tex = m != null ? m.mainTexture : null;
+                hits.Add((at, at.ToString("0.00") + " m " + (r.transform.parent != null ? r.transform.parent.name + "/" : "") + r.name + " [" + (m != null ? m.name : "-") + ", " + (tex != null ? tex.name + " " + tex.width + "x" + tex.height : "no picture") + "]"));
+            }
+            hits.Sort((a, b) => a.d.CompareTo(b.d));
+            Say("names at " + what + ": " + string.Join(" | ", hits.ConvertAll(h => h.say).GetRange(0, Mathf.Min(6, hits.Count))));
         }
 
         /// <summary>The nearest place in the garage where he can stand right against a wall, under its roof.</summary>
