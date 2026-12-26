@@ -2055,6 +2055,11 @@ namespace PSXRacing
         public Quaternion[] rideTurn = Array.Empty<Quaternion>();
         /// <summary>Not a quad on the skin but a body behind it (the bay's radiator): it goes with one place, it is not laid on a flat.</summary>
         public bool[] rideBody = Array.Empty<bool>();
+        /// <summary>Which of them is the number plate (-1: none), how it looks out and how big it is; <see cref="rideWith"/>: its frame and
+        /// its lamp's light on the panel, that go with it as one piece.</summary>
+        public int plate = -1;
+        public Vector3 plateOut; public Vector2 plateSize;
+        public bool[] rideWith = Array.Empty<bool>();
         public double ms;
         public int movedPlaces;
         public float deepest;
@@ -2384,6 +2389,89 @@ namespace PSXRacing
         }
         float[] lidWas, lidNow;
         float[] skinWas, skinNow, needs = Array.Empty<float>(); Vector3[] shellLo = Array.Empty<Vector3>(), shellHi = Array.Empty<Vector3>();
+
+        // ---- the number plate
+        const int PX = 9, PY = 5; const float Fore = 0.12f;
+        readonly List<int> plateTris = new List<int>();
+        readonly float[] plateGap = new float[PX * PY];      // how far behind it the metal lay (9: none)
+        readonly int[] plateTri = new int[PX * PY];
+        readonly Vector2[] plateW = new Vector2[PX * PY];
+        /// <summary>
+        /// THE NUMBER PLATE GOES WITH THE METAL RIGHT BEHIND IT (12-26, the first engine pictures of a hit from behind: the R32's plate
+        /// hung 6 cm in the air beside its recess). It was laid on the flat through all skin within 21 cm and held clear of all of that:
+        /// the rim of the recess took it along and held it out. Now the metal behind the plate itself says where it lies, and it stands
+        /// off no less than it did when the car was whole, and no more.
+        /// </summary>
+        bool Plate(CrashSource s, int i, bool first)
+        {
+            Vector3 c = ridePoint[i], n = plateOut, r = Vector3.Cross(Vector3.up, n).normalized, u = Vector3.Cross(n, r);
+            if (first)
+            {
+                plateTris.Clear();
+                for (int t = 0; t + 2 < s.tris.Length; t += 3)
+                {
+                    int a = s.weld[s.tris[t]], b = s.weld[s.tris[t + 1]], d = s.weld[s.tris[t + 2]];
+                    if (a == b || b == d || a == d || s.inner != null && s.inner[s.wcomp[a]]) continue;
+                    Vector3 A = s.wpos[a] - c, B = s.wpos[b] - c, D = s.wpos[d] - c;
+                    float x0 = Mathf.Min(Vector3.Dot(A, r), Mathf.Min(Vector3.Dot(B, r), Vector3.Dot(D, r))), x1 = Mathf.Max(Vector3.Dot(A, r), Mathf.Max(Vector3.Dot(B, r), Vector3.Dot(D, r)));
+                    float y0 = Mathf.Min(Vector3.Dot(A, u), Mathf.Min(Vector3.Dot(B, u), Vector3.Dot(D, u))), y1 = Mathf.Max(Vector3.Dot(A, u), Mathf.Max(Vector3.Dot(B, u), Vector3.Dot(D, u)));
+                    float z0 = Mathf.Min(Vector3.Dot(A, n), Mathf.Min(Vector3.Dot(B, n), Vector3.Dot(D, n))), z1 = Mathf.Max(Vector3.Dot(A, n), Mathf.Max(Vector3.Dot(B, n), Vector3.Dot(D, n)));
+                    if (x0 > plateSize.x + 0.12f || x1 < -plateSize.x - 0.12f || y0 > plateSize.y + 0.12f || y1 < -plateSize.y - 0.12f || z0 > Fore || z1 < -0.15f) continue;
+                    plateTris.Add(t);
+                }
+                for (int k = 0; k < plateGap.Length; k++) Behind(s, s.wpos, c + At(k, r, u), n, r, u, out plateGap[k], out plateTri[k], out plateW[k]);
+            }
+            // the flat through the moves of the metal behind it
+            int on = 0; Vector3 m = Vector3.zero; double xx = 0, xy = 0, yy = 0, xg = 0, yg = 0, mx = 0, my = 0;
+            for (int k = 0; k < plateGap.Length; k++)
+            {
+                if (plateGap[k] > 0.15f || plateGap[k] < -0.04f) continue;      // (a wing or a lip over it is not what it is screwed to)
+                int t = plateTri[k]; int a = s.weld[s.tris[t]], b = s.weld[s.tris[t + 1]], d = s.weld[s.tris[t + 2]]; float w1 = plateW[k].x, w2 = plateW[k].y;
+                Vector3 g = (wnew[a] - s.wpos[a]) * (1f - w1 - w2) + (wnew[b] - s.wpos[b]) * w1 + (wnew[d] - s.wpos[d]) * w2, e = At(k, r, u);
+                float x = Vector3.Dot(e, r), y = Vector3.Dot(e, u), z = Vector3.Dot(g, n);
+                on++; m += g; mx += x; my += y; xx += x * x; xy += x * y; yy += y * y; xg += x * z; yg += y * z;
+            }
+            if (on < 20) return false;
+            m /= on; mx /= on; my /= on; float mn = Vector3.Dot(m, n);
+            xx = xx / on - mx * mx + 1e-4; yy = yy / on - my * my + 1e-4; xy = xy / on - mx * my; xg = xg / on - mx * mn; yg = yg / on - my * mn;
+            double det = xx * yy - xy * xy; float bx = 0f, by = 0f;
+            if (det > 1e-10) { bx = Mathf.Clamp((float)((xg * yy - yg * xy) / det), -0.6f, 0.6f); by = Mathf.Clamp((float)((yg * xx - xg * xy) / det), -0.6f, 0.6f); }
+            m -= n * (float)(bx * mx + by * my);
+            Vector3 n1 = (n - r * bx - u * by).normalized; Quaternion turn = Turn(n, n1); Vector3 r1 = turn * r, u1 = turn * u;
+            // as near to the metal as it was, nowhere nearer
+            float to = -9f, near = 9f;
+            foreach (float g in plateGap) near = Mathf.Min(near, g);
+            near = Mathf.Max(near, 0.004f);
+            for (int k = 0; k < plateGap.Length; k++)
+            {
+                Behind(s, wnew, c + m + At(k, r1, u1), n1, r1, u1, out float g, out _, out _);
+                if (g < 1f) to = Mathf.Max(to, Mathf.Min(plateGap[k], near) - g);
+            }
+            if (to > -1f) m += n1 * to;
+            rideMove[i] = m; rideTurn[i] = turn;
+            for (int k = 0; k < rideWith.Length && k < rideMove.Length; k++)
+                if (rideWith[k]) { rideMove[k] = c + m + turn * (ridePoint[k] - c) - ridePoint[k]; rideTurn[k] = turn; }
+            return true;
+        }
+
+        Vector3 At(int k, Vector3 r, Vector3 u) => r * ((k % PX - (PX - 1) * 0.5f) / ((PX - 1) * 0.5f) * 0.97f * plateSize.x) + u * ((k / PX - (PY - 1) * 0.5f) / ((PY - 1) * 0.5f) * 0.97f * plateSize.y);
+
+        /// <summary>The outermost metal on the line through o along n, up to a hand in front of it: how far behind o it lies.</summary>
+        void Behind(CrashSource s, Vector3[] P, Vector3 o, Vector3 n, Vector3 r, Vector3 u, out float gap, out int tri, out Vector2 at)
+        {
+            gap = 9f; tri = 0; at = Vector2.zero;
+            foreach (int t in plateTris)
+            {
+                Vector3 A = P[s.weld[s.tris[t]]] - o, B = P[s.weld[s.tris[t + 1]]] - o, D = P[s.weld[s.tris[t + 2]]] - o;
+                float ax = Vector3.Dot(A, r), ay = Vector3.Dot(A, u), bx = Vector3.Dot(B, r), by = Vector3.Dot(B, u), dx = Vector3.Dot(D, r), dy = Vector3.Dot(D, u);
+                float ar = (bx - ax) * (dy - ay) - (dx - ax) * (by - ay);
+                if (Mathf.Abs(ar) < 1e-9f) continue;
+                float w1 = (-ax * (dy - ay) + (dx - ax) * ay) / ar, w2 = (-(bx - ax) * ay + ax * (by - ay)) / ar;
+                if (w1 < 0f || w2 < 0f || w1 + w2 > 1f) continue;
+                float h = -((1f - w1 - w2) * Vector3.Dot(A, n) + w1 * Vector3.Dot(B, n) + w2 * Vector3.Dot(D, n));
+                if (h > -Fore && h < gap) { gap = h; tri = t; at = new Vector2(w1, w2); }
+            }
+        }
 
         /// <summary>A quad on the skin: the flat its stiff panel went to, or the best one through the skin under it, clear of all of it.</summary>
         bool Flat(CrashSource s, int i, int w, int c)
@@ -2828,7 +2916,8 @@ namespace PSXRacing
                     coverN[i] = s.coverNrm != null && i < s.coverNrm.Length ? s.coverNrm[i] : Vector3.up;
                 }
             // ---- what rides on it
-            if (rideNear.Length != ridePoint.Length)
+            bool fresh = rideNear.Length != ridePoint.Length;
+            if (fresh)
             {
                 rideNear = new int[ridePoint.Length]; rideMove = new Vector3[ridePoint.Length]; rideTurn = new Quaternion[ridePoint.Length];
                 for (int i = 0; i < rideNear.Length; i++) rideNear[i] = s.Near(ridePoint[i]);
@@ -2861,6 +2950,7 @@ namespace PSXRacing
                     if (((Vector3)V[k].rest - ridePoint[i]).sqrMagnitude < 0.02f && Vector3.Dot(s.nrm[k], s.wnrm[w]) > 0.5f) { a += s.nrm[k]; b += V[k].n; }
                 if (a.sqrMagnitude > 1e-6f && b.sqrMagnitude > 1e-6f) rideTurn[i] = Turn(a.normalized, b.normalized);
             }
+            if (plate >= 0 && plate < rideNear.Length) Plate(s, plate, fresh);
             ms = sw.Elapsed.TotalMilliseconds;
         }
     }

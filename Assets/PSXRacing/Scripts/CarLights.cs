@@ -1137,6 +1137,8 @@ namespace PSXRacing
             if (plateLens != null) into.Add(plateLens.transform);
         }
 
+        internal Transform PlateFace => plateFace != null ? plateFace.transform : null;
+
         /// <summary>DAMAGE-1224: the plate, its frame and its lamp: they go with the panel they are screwed to (CarParts).</summary>
         internal void PlateOnTheSkin(List<Transform> into)
         {
