@@ -248,16 +248,39 @@ namespace PSXRacing.Town
             void End(string t, Vector2 mark)
             {
                 float tw = WordW(t, 18);
+                bool At(Vector2 c, float wide, float high)
+                {
+                    var r = Around(c, wide, high);
+                    if (!Free(r, true)) return false;
+                    taken.Add(r);
+                    return true;
+                }
                 foreach (float reach in new[] { 1f, 1.7f, 2.6f })
                     foreach (var d in new[] { new Vector2(0f, 1f), new Vector2(0f, -1f), new Vector2(1f, 0f), new Vector2(-1f, 0f), new Vector2(1f, 1f), new Vector2(-1f, 1f), new Vector2(1f, -1f), new Vector2(-1f, -1f) })
                     {
                         var c = mark + new Vector2(d.x * (18f + tw * 0.5f), d.y * 28f * reach);
-                        var r = Around(c, tw, 24f);
-                        if (!Free(r, true)) continue;
-                        taken.Add(r);
+                        if (!At(c, tw, 24f)) continue;
                         Word(t, c, 0f, 18, true);
                         return;
                     }
+                // a long name near the map's edge: pushed in from it, and where even that is too wide, on two rows
+                int half = -1;
+                for (int i = 0; i < t.Length; i++) if (t[i] == ' ' && (half < 0 || Mathf.Abs(i - t.Length / 2) < Mathf.Abs(half - t.Length / 2))) half = i;
+                for (int rows = 1; rows <= (half > 0 ? 2 : 1); rows++)
+                {
+                    string a = rows == 1 ? t : t.Substring(0, half), b = rows == 1 ? "" : t.Substring(half + 1);
+                    float wide = Mathf.Max(WordW(a, 18), WordW(b, 18)), high = rows * 22f + 2f;
+                    if (wide > shown.width - 10f) continue;
+                    foreach (float reach in new[] { 1f, 1.7f, 2.6f, 3.4f })
+                        foreach (float up in new[] { 1f, -1f })
+                        {
+                            var c = new Vector2(Mathf.Clamp(mark.x, shown.xMin + 5f + wide * 0.5f, shown.xMax - 5f - wide * 0.5f), mark.y + up * (28f * reach + (rows - 1) * 11f));
+                            if (!At(c, wide, high)) continue;
+                            Word(a, c + new Vector2(0f, rows == 1 ? 0f : 11f), 0f, 18, true);
+                            if (rows == 2) Word(b, c - new Vector2(0f, 11f), 0f, 18, true);
+                            return;
+                        }
+                }
             }
             End("TONY'S", g.shop);
             if (!string.IsNullOrEmpty(doorWord)) End(doorWord, g.door);

@@ -34,6 +34,8 @@ namespace PSXRacing.Town
         public RectTransform Key => key;
         /// <summary>For the check: every word had room.</summary>
         public bool Fits { get; private set; } = true;
+        /// <summary>For the check: the windows in which a word had no room.</summary>
+        public string Tight = "";
 
         void Awake() => Instance = this;
         void OnDestroy() { if (Instance == this) Instance = null; OnFoot.FootScreen.Reading = false; }
@@ -167,6 +169,13 @@ namespace PSXRacing.Town
                 x = from + Mathf.Max(0f, (to - from - w) * 0.5f);
                 top = 92f;
                 h = size.y - top - GaugeCluster.RightCornerTop - Gap;
+                if (to - from < 440f)
+                {
+                    // (a tablet, 4:3: no room between them; there is over the buttons, from the left edge to the picture)
+                    x = Edge;
+                    w = Mathf.Min(760f, to - Edge);
+                    h = size.y - top - (at.y + kh + Gap);
+                }
             }
             else if (OnFoot.ForecourtMode.OnFoot)
             {
@@ -187,6 +196,7 @@ namespace PSXRacing.Town
             var sheet = MenuKit.Rect(shade, "PageSheet", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(-4f, 4f), new Vector2(w, h), new Color(0.97f, 0.96f, 0.92f, 1f));
             sheet.GetComponent<Image>().raycastTarget = false;
             Fits = OrderSheet.Into(sheet, page, w, h);
+            if (!Fits) Tight += " " + Mathf.RoundToInt(size.x) + "x" + Mathf.RoundToInt(size.y) + (wheel ? " touch" : "") + ": " + Mathf.RoundToInt(w) + "x" + Mathf.RoundToInt(h);
         }
 
         static void Drop(GameObject g)

@@ -87,8 +87,18 @@ namespace PSXRacing.LifeSim
             over.Hide();
             if (ground != null) { GroundClose(led, say); return; }
             if (led || lineGone) return;   // (the page it led to is being built by whoever led there)
+            if (Application.isPlaying && isActiveAndEnabled) { StartCoroutine(OverPageAgain(overFocus, say)); return; }
             focusAfterRebuild = overFocus;
             Rebuild();
+            if (say != null) Toast(say);
+        }
+
+        /// <summary>The page under the call drawn again in a frame of its own (12-26: with the phone's going it was one long one).</summary>
+        System.Collections.IEnumerator OverPageAgain(string focus, string say)
+        {
+            string at = tab;
+            yield return null;
+            if (tab == at && !OverUp) { focusAfterRebuild = focus; Rebuild(); }
             if (say != null) Toast(say);
         }
 
@@ -282,7 +292,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void OverWarm()
         {
-            const int Pieces = 8, Apart = 3;
+            const int Pieces = 11, Apart = 3;
             if (overWarm > Pieces * Apart) return;
             int at = overWarm++;
             if (at % Apart != 0) return;
@@ -291,11 +301,15 @@ namespace PSXRacing.LifeSim
             {
                 case 0: PhoneTexts.Ready(); break;
                 case 1: PhoneTalk.Ready(); break;
-                case 2: foreach (string s in new[] { "phone", "calendar", "cash", "warning", "star" }) MenuIcons.Get(s); break;
-                case 3: OverTrial(26, true); break;
-                case 4: OverTrial(20, false); break;
-                case 5: OverTrial(22, true); break;
-                case 6: OverTrial(0, false); break;
+                case 2: MenuIcons.Get("phone"); break;
+                case 3: MenuIcons.Get("calendar"); break;
+                case 4: MenuIcons.Get("cash"); break;
+                case 5: MenuIcons.Get("warning"); break;
+                case 6: MenuIcons.Get("star"); break;
+                case 7: OverTrial(26, true); break;
+                case 8: OverTrial(20, false); break;
+                case 9: OverTrial(22, true); break;
+                case 10: OverTrial(0, false); break;
                 default: if (overTrial != null) Destroy(overTrial.gameObject); overTrial = null; break;
             }
             OverWarmed += " " + (at / Apart) + ":" + ((Time.realtimeSinceStartup - t0) * 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);

@@ -157,6 +157,8 @@ namespace PSXRacing.EditorTools
                 yield return Frames(10);
                 Check(TouchControls.Showing && sheet.Held && sheet.Fits, "a driver's phone: the sheet stands between the wheel and the pedals, every word on it");
                 yield return Window("work_page_touch", 2400, 1080);
+                yield return Window("work_page_touch_43", 1440, 1080);
+                Check(sheet.Tight == "", "every word had room in every window", sheet.Tight);
             }
             yield return Tap(glass, sheet.Key);
             Check(!sheet.Held, "a finger on PUT IT AWAY");

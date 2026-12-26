@@ -266,7 +266,7 @@ namespace PSXRacing
             var names = new List<string>();
             var all = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
             Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(all);
-            foreach (string want in new[] { "Phone.Page", "Home.Page", "Desk.Paper", "Page.Kill", "Page.Head", "Page.Body", "Page.Cut", "Page.Nav", "Phone.Make", "Phone.Open", "Life.Save", "Life.Json", "Life.Disk", "Canvas.SendWillRenderCanvases", "UGUI.Rendering.UpdateBatches", "Canvas.BuildBatch", "GC.Collect", "Font.CacheFontForText", "TextGenerator.Generate", "Camera.Render", "Inl_UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera", "GC Allocated In Frame" })
+            foreach (string want in new[] { "Phone.Page", "Home.Page", "Desk.Paper", "Desk.Chrome", "Desk.Floor", "Desk.Window", "Page.Kill", "Page.Head", "Page.Body", "Page.Cut", "Page.Nav", "Phone.Make", "Phone.Open", "Life.Save", "Life.Json", "Life.Disk", "Canvas.SendWillRenderCanvases", "UGUI.Rendering.UpdateBatches", "Canvas.BuildBatch", "GC.Collect", "Font.CacheFontForText", "TextGenerator.Generate", "Camera.Render", "Inl_UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera", "GC Allocated In Frame" })
                 foreach (var h in all)
                 {
                     if (Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(h).Name != want) continue;
