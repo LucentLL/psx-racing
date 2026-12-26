@@ -64,8 +64,8 @@ namespace PSXRacing.EditorTools
             Material held = null;
             if (FindTex(NMTreeDir, "T_beech_atlas_winter_BC_M") != null)
             {
-                held = NMLitMat("NM_beech_leaves_held", NMTreeDir, "T_beech_atlas_winter_BC_M", "T_beech_atlas_N", null, true, PaintedWinterTint);
-                held.SetVector("_LeafVivid", new Vector4(0.80f, 1.10f, 1f, 0f));
+                held = NMLitMat("NM_beech_leaves_held", NMTreeDir, "T_beech_atlas_winter_BC_M", "T_beech_atlas_N", null, true, PaintedWinterTint * new Color(0.74f, 0.77f, 0.80f, 1f));   // (the row lifts the whole tree with its wood: not its leaves; and by February they are tan, not orange)
+                held.SetVector("_LeafVivid", new Vector4(0.55f, 1.10f, 1f, 0f));
                 held.SetColor("_LeafTulip", GreenSpread);
                 held.SetVector("_LeafSnow", new Vector4(-KitSnowHeld, 0.30f, 0.75f, ConiferSnow.w));
                 EditorUtility.SetDirty(held);
