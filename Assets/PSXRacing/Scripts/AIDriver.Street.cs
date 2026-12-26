@@ -809,6 +809,15 @@ namespace PSXRacing
             return want;
         }
 
+        /// <summary>OUT ON THE WIDE LINE AND BACK ACROSS ITS NOSE (Independence, 12-25: three of four hard hits). 3 to 4 m beside the
+        /// slower car it was in neither this car's corridor nor its home lane, so the pass was forgotten and the racer steered home
+        /// with that car 20 to 40 m ahead BETWEEN the two, saw it again and braked too late. A car between here and the home line
+        /// stays the one to deal with until this one is by.</summary>
+        bool AcrossItsNose(float itsLat, float itsZ, float closing, bool oncoming, float myLat)
+        {
+            return PassWide && StreetRace && !oncoming && closing > 0.3f && itsZ < closing * 4f + 10f && (itsLat - myLat) * (itsLat - lineOffset) < 0f;
+        }
+
         /// <summary>The room it will really have when it gets there: the wide line only as far as it can move over by then; never less than
         /// the narrow line's, which is what counted before.</summary>
         float RoomByThen(float pick, float tightPick, float itsLat, float halves, float myLat, float tHit)

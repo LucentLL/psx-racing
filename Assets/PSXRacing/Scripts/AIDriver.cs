@@ -2686,7 +2686,7 @@ namespace PSXRacing
                     // the one to deal with: stay out and take it too, or follow.
                     if (o.z < 1.5f) continue;
                     float reach = o.half + myHalf + CorridorAirM;
-                    if (Mathf.Abs(o.lat - myLat) >= reach && Mathf.Abs(o.lat - lineOffset) >= reach) continue;
+                    if (Mathf.Abs(o.lat - myLat) >= reach && Mathf.Abs(o.lat - lineOffset) >= reach && !AcrossItsNose(o.lat, o.z, o.closing, o.oncoming, myLat)) continue;
                     // Not closing on it: not in the way - unless both stand.
                     // Stopped behind a stopped car, nothing was closing, so
                     // nothing was the block: no line round it was looked for,
@@ -2950,6 +2950,13 @@ namespace PSXRacing
                         if (wide) sideRoom = roomy ? RoomByThen(pick, tightPick, bo.lat, bo.half + myHalf, myLat, tHit) : Mathf.Abs(tightPick - bo.lat) - bo.half - myHalf;
                         float capClose = Mathf.Lerp(CloseTight, CloseEasy, Mathf.InverseLerp(PassRoomTightM, PassRoomEasyM, sideRoom));
                         if (roomy) capClose *= WideNerve(sideRoom);
+                        else if (wide && !bo.held)
+                        {
+                            // a car beside it keeps it in its lane: until that one is by it FOLLOWS the car ahead
+                            trafficBrake = Mathf.Max(trafficBrake, StreetStopBrake(stopBrake, gap, need, bo.closing));
+                            throttleLift = Mathf.Max(throttleLift, StreetFollowLift(gap, need, bo.closing));
+                            Why("pinned", throttleLift, trafficBrake);
+                        }
                         if (bo.closing > capClose)
                         {
                             float roomC = Mathf.Max(gap - 2f, 0.5f);
