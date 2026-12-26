@@ -1500,7 +1500,7 @@ namespace PSXRacing.City
                 if (e.a == e.b || !e.link || !e.oneway || CityTier.Of(e) > 2) continue;   // tiers 1 and 2 (L8: A13 for T2)
                 int n = e.b;
                 if (map.nodeEdges[n].Count < 3) continue;
-                if (ZoneAt(e.index, n) != null) continue;
+                if (ZoneAt(e.index, n) != null || IpTurnBay(map, e)) continue;
                 bool tagged = yieldTag.Contains(((long)e.index << 1) | 1L) || (map.nodeControl != null && n < map.nodeControl.Length && (map.nodeControl[n] & 1) != 0);
                 if (near[n]) continue;
                 // it enters a street (not a freeway, not only other links)

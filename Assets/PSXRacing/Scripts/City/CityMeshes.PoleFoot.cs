@@ -22,14 +22,14 @@ namespace PSXRacing.City
         {
             public List<MsPiece> pieces = new List<MsPiece>(512); public Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>(), stripGrid = new Dictionary<long, List<int>>(); public HashSet<int> haveE = new HashSet<int>(), haveN = new HashSet<int>();
             public List<MsRun> runs = new List<MsRun>(); public Dictionary<int, List<Vector2>> mine = new Dictionary<int, List<Vector2>>(), left = new Dictionary<int, List<Vector2>>(); public List<(Vector2 a, Vector2 b)> tracks = new List<(Vector2, Vector2)>(), rails = new List<(Vector2, Vector2)>();
-            public List<Vector3[]> strips = new List<Vector3[]>(64); public List<CiIsland> ci = new List<CiIsland>(); public bool solved; public System.Action<string> trace;
+            public List<Vector3[]> strips = new List<Vector3[]>(64); public List<CiIsland> ci = new List<CiIsland>(); public List<IpPiece> ip = new List<IpPiece>(); public bool solved; public System.Action<string> trace;
         }
         static PfState pfSpare; static readonly Dictionary<long, bool> pfDone = new Dictionary<long, bool>(); static object pfFor; static readonly HashSet<int> pfSegs = new HashSet<int>();
         /// <summary>The tile's own reading of its medians aside, the spare one in its place (and back).</summary>
         static void PfSwap()
         {
             var q = pfSpare ??= new PfState(); (msPieces, q.pieces) = (q.pieces, msPieces); (msGrid, q.grid) = (q.grid, msGrid); (msStripGrid, q.stripGrid) = (q.stripGrid, msStripGrid); (msHaveE, q.haveE) = (q.haveE, msHaveE); (msHaveN, q.haveN) = (q.haveN, msHaveN);
-            (msRuns, q.runs) = (q.runs, msRuns); (msMine, q.mine) = (q.mine, msMine); (msLeft, q.left) = (q.left, msLeft); (msTracks, q.tracks) = (q.tracks, msTracks); (msRails, q.rails) = (q.rails, msRails); (msStrips, q.strips) = (q.strips, msStrips); (ciNow, q.ci) = (q.ci, ciNow); (msSolved, q.solved) = (q.solved, msSolved); (MsTrace, q.trace) = (q.trace, MsTrace);
+            (msRuns, q.runs) = (q.runs, msRuns); (msMine, q.mine) = (q.mine, msMine); (msLeft, q.left) = (q.left, msLeft); (msTracks, q.tracks) = (q.tracks, msTracks); (msRails, q.rails) = (q.rails, msRails); (msStrips, q.strips) = (q.strips, msStrips); (ciNow, q.ci) = (q.ci, ciNow); (ipNow, q.ip) = (q.ip, ipNow); (msSolved, q.solved) = (q.solved, msSolved); (MsTrace, q.trace) = (q.trace, MsTrace);
         }
 
         /// <summary>Would a pole of radius r at f stand on asphalt between the two halves of a divided road, or less than 2 ft inside the island's curb?</summary>
@@ -65,7 +65,7 @@ namespace PSXRacing.City
         /// <summary>The strips read: 0 none here, 1 an island inside its curb line (or a wide median's level lawn, without a curb), 2 asphalt.</summary>
         static byte PfAt(Vector2 p, out float y)
         {
-            byte best = 0; y = float.NaN; if (pfSpare == null) return 0;
+            byte best = 0; y = float.NaN; if (pfSpare == null) return 0; if (pfSpare.ip.Count > 0) { byte on = IpAt(p, pfSpare.ip); if (on == 1) return 1; if (on == 2) { pfWhat = 'K'; return 2; } }
             foreach (var R in pfSpare.runs)
             {
                 if (R.caps != null) foreach (var q in R.caps)
