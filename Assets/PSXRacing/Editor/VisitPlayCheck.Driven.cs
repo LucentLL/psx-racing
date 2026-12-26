@@ -229,10 +229,11 @@ namespace PSXRacing.EditorTools
                     InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(a / 28f, -1f, 1f), 0f), rightTrigger = car.speedKmh < 3.5f ? 0.3f : 0f });
                     yield return null;
                 }
-                InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1f });
-                yield return new WaitForSeconds(0.8f);
+                // (off the brake as it stands: held on, the box takes reverse)
+                until = Time.time + 2f;
+                while (car.speedKmh > 0.8f && Time.time < until) { InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.7f }); yield return null; }
                 InputSystem.QueueStateEvent(pad, new GamepadState());
-                yield return new WaitForSeconds(0.4f);
+                yield return new WaitForSeconds(0.8f);
                 Check(ok, "onto the drive by the pad", missed.ToString("0.0") + " m from the middle of the place; stood " + before.ToString("0.0") + " m from the seller's car, now " + Vector3.Distance(car.transform.position, seller.position).ToString("0.0") + " m");
             }
             else
