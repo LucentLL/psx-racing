@@ -52,9 +52,9 @@ namespace PSXRacing.EditorTools
             var saplings = new List<Material>();
             foreach (var group in new[] { "RedMaple", "Sourwood", "FloweringDogwood" })
             {
-                var sprigs = WinterTwigTexture("T_" + group + "_twigs");
+                var sprigs = WinterTwigTexture("Gen/T_" + group + "_twigs");
                 if (sprigs == null) continue;
-                string bc = "T_" + group + "_twigs";
+                string bc = "Gen/T_" + group + "_twigs";
                 var m = NMLitMat("RP_" + group + WinterTrees.Bare, NMDir, bc, null, null, true, new Color(0.86f, 0.82f, 0.78f));
                 m.mainTexture = sprigs;
                 m.SetVector("_LeafVivid", new Vector4(1f, 1f, 0f, 0f));
