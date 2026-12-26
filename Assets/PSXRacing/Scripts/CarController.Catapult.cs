@@ -30,7 +30,7 @@ namespace PSXRacing
         /// overlap in height than this is a scrape over the top, no crash. LevelY: more upright than this is a face. SweptAlone: two
         /// bodies that close more than this share of their least half sizes in a step are swept by the engine, at the first touch.
         /// RideShare: less of the height than this met, and he rides over another racer.</summary>
-        const float MeetMps = 5f, SkimM = 0.10f, LevelY = 0.5f, MeetSkinM = 0.02f, TouchM = 0.01f, OthersMps = 60f, SweptAlone = 0.75f, RideShare = 1f / 3f;
+        const float MeetMps = 5f, SkimM = 0.10f, LevelY = 0.5f, MeetSkinM = 0.02f, TouchM = 0.01f, OthersMps = 60f, SweptAlone = 0.75f, RideShare = 1f / 3f, UnderEdgeM = 0.05f, FaceReachM = 4f, RunHalfM = 0.5f;
         /// <summary>How many crashes began at the place of first touch since the program began (the checks read it).</summary>
         public static int MeetCount, NoRoomCount;
         static readonly RaycastHit[] meetHits = new RaycastHit[16];
@@ -41,7 +41,7 @@ namespace PSXRacing
         {
             if (!NoCatapultOn || ghostBox == null || Body.isKinematic) return;
             Vector3 v = Body.linearVelocity; float speed = v.magnitude, dt = Time.fixedDeltaTime;
-            GhostContactFilter.Things(ghostBox);
+            GhostContactFilter.Things(ghostBox, AllWheelsGrounded);
             if (speed < MeetMps) return;
             Quaternion q = Body.rotation; Vector3 half = ghostBox.size * 0.5f, c = Body.position + q * ghostBox.center, way = Vector3.zero, dir = v / speed;
             float first = 1f, cos = 1f; bool act = false; Collider met = null;
@@ -49,17 +49,20 @@ namespace PSXRacing
             // what stands: barriers, rails, walls, posts, trunks
             var skin = new Vector3(MeetSkinM, MeetSkinM, MeetSkinM);
             int n = Physics.BoxCastNonAlloc(c, half + skin, dir, meetHits, q, speed * dt * 1.5f + 0.05f, 1 << TreeTrunks.SolidLayer, QueryTriggerInteraction.Ignore);
+            Vector3 side = Vector3.zero; float sideY = 0f; bool beside = n > 0 && GhostContactFilter.Beside(ghostBox, out side, out sideY);
             for (int i = 0; i < n; i++)
             {
                 Vector3 face = meetHits[i].normal; float closing = -Vector3.Dot(v, face), far = meetHits[i].distance; Collider thing = meetHits[i].collider;
                 GhostContactFilter.Thing(ghostBox, thing, closing > WallMps && Mathf.Abs(face.y) < LevelY);
+                if (beside) Across(thing, new Vector3(c.x, sideY, c.z), -side, 0f);
                 if (far <= 0f || closing <= 0.1f) continue;                // (in touch already: the engine has it)
+                if (!Across(thing, meetHits[i].point - Vector3.up * UnderEdgeM, v, 1f)) Across(thing, meetHits[i].point + Vector3.up * UnderEdgeM, v, 1f);
                 float at = (far * closing / speed + MeetSkinM) / (closing * dt);
                 if (at >= first) continue;
                 first = at; act = false;
                 if (closing < MeetMps || Mathf.Abs(face.y) >= LevelY) continue;
                 float deep = closing * dt * (1f - at);
-                if (speed * dt > SweptAlone * (Least(half) + (thing is MeshCollider ? 0f : Least(thing.bounds.extents)))) continue;   // (the engine sweeps this one itself)
+                if (closing * dt > SweptAlone * (Least(half) + (thing is MeshCollider ? 0f : Least(thing.bounds.extents)))) continue;   // (the engine sweeps this one itself: what counts is the way TOWARDS the face)
                 act = !Clears(thing, c, half, q, v, dt, SkimM) && Clears(thing, c, half, q, v, dt, deep + SkimM);
                 way = v * dt; cos = closing / speed; met = thing;
             }
@@ -72,7 +75,7 @@ namespace PSXRacing
                 if (!(meetCars[i] is BoxCollider box) || box == ghostBox) continue;
                 Rigidbody rb = box.attachedRigidbody; if (rb == Body || Physics.GetIgnoreCollision(ghostBox, box)) continue;   // (a car he may pass through, just after a reset)
                 Vector3 v2 = Vector3.zero;
-                if (rb == null) GhostContactFilter.Thing(ghostBox, box, false);
+                if (rb == null) { GhostContactFilter.Thing(ghostBox, box, false); Vector3 mid = box.transform.TransformPoint(box.center); Across(box, new Vector3(c.x, mid.y, c.z), mid - c, 0f); }
                 else
                 {
                     v2 = rb.linearVelocity; GhostContactFilter.Shove(box, v); GhostContactFilter.Shove(ghostBox, v2);
@@ -97,6 +100,25 @@ namespace PSXRacing
             Body.position += move; EaseMove(move, Mathf.Max(0f, Vector3.Dot(v, move.normalized))); MeetCount++;
         }
 
+        /// <summary>Which way is across the thing: the face a level ray meets, <paramref name="back"/> m before <paramref name="at"/>. Just under (or over) the
+        /// place he touches, for his floor meets the edge itself, and an edge faces nowhere. A ray that meets no face tells nothing (a barrier's end beside him).</summary>
+        bool Across(Collider thing, Vector3 at, Vector3 way, float back)
+        {
+            way.y = 0f; if (way.sqrMagnitude < 0.01f) return false; way.Normalize();
+            if (!thing.Raycast(new Ray(at - way * back, way), out RaycastHit hit, FaceReachM) || !Runs(thing, hit)) return false;
+            GhostContactFilter.Across(ghostBox, thing, hit.normal, at.y); return true;
+        }
+
+        /// <summary>Does the face go on for half a meter to both sides? A barrier, a rail, a wall, a parked car: not a sign's, a lamp's or a railing's post, and
+        /// not the last of a barrier: there the engine decides.</summary>
+        static bool Runs(Collider thing, RaycastHit wall)
+        {
+            Vector3 f = wall.normal; f.y = 0f; if (f.sqrMagnitude < 0.25f) return false; f.Normalize();
+            Vector3 along = Vector3.Cross(Vector3.up, f) * RunHalfM, from = wall.point + f * RunHalfM;
+            return thing.Raycast(new Ray(from + along, -f), out RaycastHit l, 2f * RunHalfM) && Vector3.Dot(l.normal, f) > 0.7f
+                && thing.Raycast(new Ray(from - along, -f), out RaycastHit r, 2f * RunHalfM) && Vector3.Dot(r.normal, f) > 0.7f;
+        }
+
         /// <summary>Is the place free of everything the car did not stand in already: a wall beside it, a third car, the ground.
         /// If not, the engine keeps the step, and GhostContactFilter.Catapult.cs what comes of it.</summary>
         bool Room(Vector3 c, Vector3 move, Vector3 half, Quaternion q, Collider met)
@@ -105,7 +127,7 @@ namespace PSXRacing
             int n = Physics.OverlapBoxNonAlloc(c + move, h, meetCars, q, mask, QueryTriggerInteraction.Ignore), n0 = -1;
             for (int i = 0; i < n; i++)
             {
-                Collider o = meetCars[i]; if (o == met || o == ghostBox || o.attachedRigidbody == Body) continue;
+                Collider o = meetCars[i]; if (o == met || o == ghostBox || o.attachedRigidbody == Body || Physics.GetIgnoreLayerCollision(gameObject.layer, o.gameObject.layer) || Physics.GetIgnoreCollision(ghostBox, o)) continue;
                 if (n0 < 0) n0 = Physics.OverlapBoxNonAlloc(c, h, meetWas, q, mask, QueryTriggerInteraction.Ignore);
                 if (System.Array.IndexOf(meetWas, o, 0, n0) < 0) return false;
             }
