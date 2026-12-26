@@ -171,7 +171,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
-            stopAt = Time.realtimeSinceStartup + 900f;
+            stopAt = Time.realtimeSinceStartup + 1500f;   // (the street, loaded twice, in software)
             yield return Arrived("on foot at his own house, the phone on him");
             if (menu == null) { Done(); yield break; }
             backgroundWas = InputSystem.settings.backgroundBehavior;
