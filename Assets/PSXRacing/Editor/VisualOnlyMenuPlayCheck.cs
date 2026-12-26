@@ -180,10 +180,50 @@ namespace PSXRacing.EditorTools
             yield return Point(true, Mid(Find("Btn_DAMAGE"))); yield return Point(true, Mid(Find("Btn_DAMAGE")));
             Check(All("VISUAL ONLY"), "two more taps: VISUAL ONLY", Got());
 
-            // ---- back on the road ----
-            yield return Press(GamepadButton.East); yield return Frames(4);
-            yield return Press(GamepadButton.East); yield return Frames(4);
-            Check(!PauseMenu.IsOpen && Time.timeScale == 1f && VisualOnly.Drives(resp) && resp.Damage.Failed == DamageRules.FailNone, "B, B: the race goes on, VISUAL ONLY");
+            // ---- the bench's own button, his way to it: OPTIONS > SETTINGS > DEBUG BENCH > RULES ----
+            yield return Point(true, Mid(Find("Btn_DAMAGE")));
+            yield return Point(true, Mid(Find("Btn_DAMAGE")));
+            Check(All("FULL"), "(two taps: FULL again)", Got());
+            yield return Point(false, Mid(Find("Tab_SETTINGS")));
+            var openBench = Find("Btn_DEBUG BENCH");
+            Check(openBench != null, "OPTIONS > SETTINGS has DEBUG BENCH");
+            if (openBench == null) yield break;
+            yield return Point(false, Mid(openBench));
+            yield return Frames(4);
+            var rules = FindObjectsByType<Text>().FirstOrDefault(t => t.gameObject.activeInHierarchy && t.text.StartsWith("RULES") && t.GetComponentInParent<Button>() != null);
+            Check(rules != null, "the bench has RULES");
+            if (rules == null) yield break;
+            yield return Point(false, Mid(rules.GetComponentInParent<Button>().gameObject));
+            string button = "dbg_rule_" + DebugCarOps.RuleDamage;
+            string Word() { var go = Find(button); return go != null ? go.GetComponentInChildren<Text>().text : "no button"; }
+            string said = Word() + (VisualOnly.Drives(resp) ? " (look)" : " (real)");
+            for (int i = 0; i < 4; i++)
+            {
+                if (i == 3) yield return Point(true, Mid(Find(button))); else yield return Point(false, Mid(Find(button)));
+                said += ", " + Word() + (VisualOnly.Drives(resp) ? " (look)" : " (real)");
+            }
+            Check(said == "VEHICLE DAMAGE:  ON (real), VEHICLE DAMAGE:  VISUAL ONLY (look), VEHICLE DAMAGE:  OFF (real), VEHICLE DAMAGE:  ON (real), VEHICLE DAMAGE:  VISUAL ONLY (look)",
+                  "RULES > VEHICLE DAMAGE, pressed four times in the running drive, the last by a finger: the drive under way follows each press", said);
+            yield return Shoot("bench_visual");
+
+            // ---- back on the road, and into a barrier at 100 mph ----
+            for (int i = 0; i < 5 && PauseMenu.IsOpen; i++) { yield return Press(GamepadButton.East); yield return Frames(4); }
+            Check(!PauseMenu.IsOpen && Time.timeScale == 1f && VisualOnly.Drives(resp) && resp.Damage.Failed == DamageRules.FailNone, "B back to the road: the race goes on, VISUAL ONLY");
+            var stuck = car.GetComponentInChildren<StuckRecovery>(true); if (stuck != null) stuck.enabled = false;
+            var strip = new GameObject("DamageStrip") { layer = car.roadLayer };
+            strip.transform.position = new Vector3(0f, 4000f, 0f);
+            strip.AddComponent<BoxCollider>().size = new Vector3(3000f, 2f, 3000f);
+            var wall = new GameObject("Wall"); wall.transform.position = new Vector3(-600f, 4002.2f, 24f);
+            wall.AddComponent<BoxCollider>().size = new Vector3(12f, 2.4f, 1f);
+            float power = car.faultAccelMult, pull = car.hitSteerPull;
+            car.TeleportTo(new Vector3(-600f, 4001.6f, 0f), Quaternion.identity);
+            for (int i = 0; i < 10; i++) yield return new WaitForFixedUpdate();
+            car.SetRolling(44.7f);
+            for (int i = 0; i < 150; i++) yield return new WaitForFixedUpdate();
+            var L = resp.Damage;
+            Check(L.incidents.Count > 0 && L.incidents.All(i => i.look && i.injury == CrashFates.None) && L.Failed == DamageRules.FailNone && !rm.PlayerOut && rm.State == RaceManager.RaceState.Racing && InjuryFx.Active == null &&
+                  car.faultAccelMult == power && car.hitSteerPull == pull, "a barrier at 100 mph after the bench's button: hits to look at, the race goes on",
+                  L.incidents.Count + " hits, hardest " + L.incidents.Select(i => i.dv).DefaultIfEmpty().Max().ToString("0.0") + " m/s, fail " + L.Failed + ", power " + car.faultAccelMult.ToString("0.00"));
             foreach (var d in new InputDevice[] { pad, keys, mouse, touch }) InputSystem.RemoveDevice(d);
         }
 
