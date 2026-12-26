@@ -69,6 +69,8 @@ namespace CitySim
             m.m00 = (1f - (yy + zz)) * s.x; m.m10 = (xy + wz) * s.x; m.m20 = (xz - wy) * s.x; m.m01 = (xy - wz) * s.y; m.m11 = (1f - (xx + zz)) * s.y; m.m21 = (yz + wx) * s.y; m.m02 = (xz + wy) * s.z; m.m12 = (yz - wx) * s.z; m.m22 = (1f - (xx + yy)) * s.z; m.m03 = p.x; m.m13 = p.y; m.m23 = p.z; m.m33 = 1f; return m;
         }
         [Native("UnityEngine.Matrix4x4", "get_inverse")] public static UnityEngine.Matrix4x4 Inv(ref UnityEngine.Matrix4x4 m) => InverseMatrix(m);
+        [Native("UnityEngine.Matrix4x4", "GetRotation")] public static UnityEngine.Quaternion GetRotation(ref UnityEngine.Matrix4x4 m) => LookRotation(new UnityEngine.Vector3(m.m02, m.m12, m.m22), new UnityEngine.Vector3(m.m01, m.m11, m.m21));
+        [Native("UnityEngine.Matrix4x4", "GetLossyScale")] public static UnityEngine.Vector3 GetLossyScale(ref UnityEngine.Matrix4x4 m) => new UnityEngine.Vector3(new UnityEngine.Vector3(m.m00, m.m10, m.m20).magnitude, new UnityEngine.Vector3(m.m01, m.m11, m.m21).magnitude, new UnityEngine.Vector3(m.m02, m.m12, m.m22).magnitude);
         [Native("UnityEngine.Matrix4x4", "Inverse")]
         public static UnityEngine.Matrix4x4 InverseMatrix(UnityEngine.Matrix4x4 m)
         {

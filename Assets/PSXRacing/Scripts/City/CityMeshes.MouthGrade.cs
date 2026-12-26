@@ -233,7 +233,7 @@ namespace PSXRacing.City
         static void MouthTake(CityMap map, Bucket bk, int slot, bool road, bool[] hit, int N, int Mg, float cell, Vector3 o)
         {
             if (bk == null || bk.t.Count == 0) return;
-            var tl = bk.t; bool taken = false; mgKeepT.Clear(); bool lotSlot = road && slot < (int)Slot.Sidewalk;
+            var tl = bk.t; bool taken = false; mgKeepT.Clear(); bool lotSlot = road && slot < (int)Slot.Sidewalk && !(MouthLaneOn && RoadSlot(slot, out int pfM, out _) && pfM != JunctionProfile);
             for (int k = 0; k + 2 < tl.Count; k += 3)
             {
                 int i0 = tl[k], i1 = tl[k + 1], i2 = tl[k + 2]; Vector3 a = bk.v[i0], b = bk.v[i1], c = bk.v[i2];
@@ -268,6 +268,11 @@ namespace PSXRacing.City
             foreach (var rec in fanFloors) if (rec.ring != null && q.x >= rec.x0 && q.x <= rec.x1 && q.y >= rec.z0 && q.y <= rec.z1 && InRing(rec.ring, q)) return false;   // a junction's own
             return true;
         }
+
+        /// <summary>(LANES 12-26) A lot's asphalt and a throat lie in the junctions' slots, a street's own strips never do. Where a street runs wider than the lots'
+        /// plan knows, its outer strip lay "in a lot" and was taken for a throat: the drawn edge was read at its inner side and the gutter plate on it cut away in
+        /// wedges (Little Rock Road, east curb). PSX_CITY_MOUTHLANE=0: as before.</summary>
+        static readonly bool MouthLaneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHLANE") != "0";
 
         static bool MouthOnLand(CityMap map, Vector3 w) => Mathf.Abs(w.y - LatticeY(map, w.x, w.z)) < 0.004f;
         static MouthGrade.Tri MouthTri(Bucket bk, int i0, int i1, int i2, int slot, byte kind) =>
