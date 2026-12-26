@@ -689,6 +689,8 @@ namespace PSXRacing
             {
                 lastContact = now;
                 var open = Find(cid);
+                // (let go of and touched again too lightly for a hit of its own: this is not the contact that hit is about)
+                if (open != null && now - open.tSeen > DamageModel.MergeSeconds) { pulses.Remove(open); open = null; }
                 if (open == null) { Rubbing(c, now); return; }
                 open.tSeen = now;
                 if (open.rub && now - open.t0 <= DamageModel.PulseSeconds) Unrub(open, now, Mathf.Abs(Vector3.Dot(c.impulse, open.normal)), c.collider);
@@ -841,11 +843,10 @@ namespace PSXRacing
         void Rubbing(Collision c, float now)
         {
             if (!DamageRules.ScrapeOn || c.rigidbody != null || car == null || c.contactCount == 0) return;
-            Vector3 at = car.transform.position;
             for (int i = incidents.Count - 1; i >= Mathf.Max(0, incidents.Count - 8); i--)
             {
                 var o = incidents[i];
-                if (now - o.tLast > DamageModel.MergeSeconds || o.kind != DamageModel.KHit || o.band > 1 || o.side == 0 || !Flank(o.zone) || (o.pos - at).magnitude > DamageModel.MergeMetres) continue;
+                if (now - o.tLast > DamageModel.MergeSeconds || o.kind != DamageModel.KHit || o.band > 1 || o.side == 0 || !Flank(o.zone)) continue;
                 Transform frame = Frame(out Vector3 centre);
                 for (int k = 0; k < c.contactCount; k++)
                 {
@@ -897,7 +898,8 @@ namespace PSXRacing
                 bool here = o.zone == zone && o.corner == corner;
                 if (!here && !(rub && scrape == null && OneScrape(o, zone, side))) continue;
                 if (DamageSides.On && o.side * side < 0) continue;   // DAMAGE-1219: the other flank is its own hit
-                if (now - o.tLast > DamageModel.MergeSeconds || (o.pos - at).magnitude > DamageModel.MergeMetres) continue;
+                // (a car that scrapes along a bank at 50 mph leaves it for half a second at a time and is 11 m on: a rub goes by the time alone)
+                if (now - o.tLast > DamageModel.MergeSeconds || !(rub && o.band <= 1) && (o.pos - at).magnitude > DamageModel.MergeMetres) continue;
                 if (!here) { scrape = o; continue; }
                 o.pos = at;
                 o.narrow |= narrow;

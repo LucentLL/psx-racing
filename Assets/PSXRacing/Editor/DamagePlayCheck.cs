@@ -390,9 +390,8 @@ namespace PSXRacing.EditorTools
             yield return Fixed(1.5f);
             if (L == null) { Check(false, "rock: no ledger armed"); yield break; }
             var inc = L.incidents.Where(i => i.kind == DamageModel.KHit && i.zone != DamageModel.ZUnder).OrderBy(i => i.t0).ToList();
-            // a scuff that opened while the same flank was still rubbing, or less than MergeMetres after it let go (0.55 s off the bank at
-            // 50 mph is 11 m in the open: that is two hits, as at the rail)
-            var needless = inc.Skip(1).Where(i => i.band <= 1 && i.side * side > 0 && inc.Any(o => o != i && o.t0 < i.t0 && o.side * side > 0 && o.band <= 1 && i.t0 - o.tLast < DamageModel.MergeSeconds && (i.t0 - o.tLast) * v < DamageModel.MergeMetres)).ToList();
+            // a scuff that opened while the same flank was still rubbing, or had let go for less than MergeSeconds
+            var needless = inc.Skip(1).Where(i => i.band <= 1 && i.side * side > 0 && inc.Any(o => o != i && o.t0 < i.t0 && o.side * side > 0 && o.band <= 1 && i.t0 - o.tLast < DamageModel.MergeSeconds)).ToList();
             int touched = put.Count(r => r != null && r.touched);
             Check(RailTouch.Steps > 10 && needless.Count == 0 && inc.Count > 0, "along a real rock face at " + mph + " mph (point " + from + ", " + (side > 0 ? "right" : "left") + "): " + touched +
                   " stones or banks touched in " + RailTouch.Steps + " steps, longest pause " + RailTouch.Pause.ToString("0.00") + " s, " + inc.Count + " hit(s), " + needless.Count + " of them inside a running scrape; let go at " + end.ToString("0") + " mph",
