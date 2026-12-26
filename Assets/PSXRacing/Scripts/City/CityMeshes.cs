@@ -2628,6 +2628,7 @@ namespace PSXRacing.City
             stepPart = 0;
             yield return 0;
             ConcreteTileEnd();
+            CloseBarrierEnds(tm);   // (12-25) no hollow end in front of a race's coming cars (CityMeshes.BarrierEnds.cs)
             tm.barriers = MeshFromBucket("barriers", barrierBucket);
             tm.unionJerseyM = unionJerseyTally;
             if (BarFixOn && BarBeamsOn) BarWeldBeams(tm);   // (round B, city roads 12-08) the W-beams' joints, before they are drawn (CityMeshes.BarFix.cs); its own sub-switch, default OFF
