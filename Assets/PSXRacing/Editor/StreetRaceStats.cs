@@ -83,7 +83,7 @@ namespace PSXRacing.EditorTools
         const float LiftMinS = 0.33f, OffMinS = 0.1f, OffFromMps = 6f, AirMinS = 0.45f, ClearAheadM = 60f;
 
         /// <summary>(step8Ms in the report: what eight drivers cost a physics step, in the editor - compare rules, not games)</summary>
-        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; AIDriver.LimitMet = 0; AIDriver.KeptRight = 0; AIDriver.NoseBackUps = 0; AIDriver.SidePushesHeld = 0f; AIDriver.DropInSpared = 0f; AIDriver.DropInFront = 0f; AIDriver.RoomsMade = 0; AIDriver.RoomEased = 0f; AIDriver.LanesHeld = AIDriver.LanesHeldBeside = AIDriver.LaneHoldMax = 0f; AIDriver.LaneHolds = AIDriver.LaneHoldsHim = AIDriver.DodgesTurned = 0; System.Array.Clear(AIDriver.DriveHist, 0, AIDriver.DriveHist.Length); }
+        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.WidePassS = 0f; AIDriver.TailsLetGo = 0; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; AIDriver.LimitMet = 0; AIDriver.KeptRight = 0; AIDriver.NoseBackUps = 0; AIDriver.SidePushesHeld = 0f; AIDriver.DropInSpared = 0f; AIDriver.DropInFront = 0f; AIDriver.RoomsMade = 0; AIDriver.RoomEased = 0f; AIDriver.LanesHeld = AIDriver.LanesHeldBeside = AIDriver.LaneHoldMax = 0f; AIDriver.LaneHolds = AIDriver.LaneHoldsHim = AIDriver.DodgesTurned = 0; System.Array.Clear(AIDriver.DriveHist, 0, AIDriver.DriveHist.Length); }
 
         public void Tick()
         {
@@ -343,6 +343,7 @@ namespace PSXRacing.EditorTools
             if (AIDriver.DropInOn) RacePlayCheck.Note($"  DROP IN WITHOUT STOPPING: the brake held back for {AIDriver.DropInSpared:0} s, {AIDriver.DropInFront:0.0} s of it on past a car that was braking");
             if (AIDriver.LaneLookOn) RacePlayCheck.Note($"  LOOK BEFORE CHANGING LANES: a line held back {AIDriver.LaneHolds} times ({AIDriver.LaneHoldsHim} for the player's car), {AIDriver.LanesHeld:0.0} s in all, {AIDriver.LanesHeldBeside:0.0} s of it for a car beside, the longest {AIDriver.LaneHoldMax:0.0} s; {AIDriver.DodgesTurned} dodge steps sent to the other side");
             if (AIDriver.MakeRoomOn) RacePlayCheck.Note($"  LET EACH OTHER BACK IN: {AIDriver.RoomsMade} times, {AIDriver.RoomEased:0.0} s off the gas for it");
+            RacePlayCheck.Note($"  PASS WITH ROOM {(AIDriver.WidePassOn ? "on" : "off")}: {AIDriver.WidePassS:0.0} s on a wider line, {AIDriver.TailsLetGo} tails let go of (the stand-in for him counted in)");
             if (AIDriver.SideLookOn) RacePlayCheck.Note($"  LEAVE ROOM did not push behind a slower car for {AIDriver.SidePushesHeld:0.0} s");
             var inv = CultureInfo.InvariantCulture;
             return $"standS={sum.ToString("0", inv)} standN={n} standMaxS={longest.ToString("0.0", inv)} standHimS={him.ToString("0", inv)} home={home} doorS={(doors * TraceEveryS).ToString("0.0", inv)} doorHimS={(doorsHim * TraceEveryS).ToString("0.0", inv)} holdS={AIDriver.LanesHeld.ToString("0.0", inv)} {PaceReport()}";
