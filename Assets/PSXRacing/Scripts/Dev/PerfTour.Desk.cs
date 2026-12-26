@@ -366,7 +366,7 @@ namespace PSXRacing
             DeskSeed();
             var car = S.FindCar(deskCar);
             if (car == null) throw new DeskStop("the second car is gone");
-            foreach (var f in new[] { "ball_joint", "alternator" }) { var x = FaultCatalog.MakeById(f, "jpn"); x.hidden = false; x.diagnosed = true; car.faults.Add(x); }
+            foreach (var f in new[] { "ball_joint", "alternator" }) { var x = FaultCatalog.MakeById(f, "jpn"); x.cause = FaultCause.Planted; x.hidden = false; x.diagnosed = true; car.faults.Add(x); }
             string no = HomeCalls.Tow(S, car, "mechanic");
             if (no != null) throw new DeskStop("the car will not go to the shop: " + no);
             ShopTalk.Look(S, ShopTalk.StartLook(S, car, Places.ById("mechanic"), false));
