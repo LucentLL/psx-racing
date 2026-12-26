@@ -11,11 +11,11 @@ namespace PSXRacing.City
     //  THE RULE    between the two halves a foot stands on the ISLAND, 2 ft inside its curb on every side, or not there. The walk that looks for
     //              the corner then goes on to the first clear spot, which is the median behind its nose or the curb.
     //  HOW         the strip is read as the bake reads it (MsSolve) in a small window round the foot, with the tile's own reading put aside.
-    //  PSX_CITY_POLEFOOT=1 on (OFF by default; OFF: nothing is read, the tiles as before). Baked tiles only, like the signals.
+    //  PSX_CITY_POLEFOOT: on, 0 = off (nothing is read, the tiles as before). Baked tiles only, like the signals.
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static readonly bool PoleFootOn = System.Environment.GetEnvironmentVariable("PSX_CITY_POLEFOOT") == "1";
+        public static readonly bool PoleFootOn = System.Environment.GetEnvironmentVariable("PSX_CITY_POLEFOOT") != "0";
         public static int PfAsked, PfRefused; const float PfKeepM = 0.61f;
 
         sealed class PfState

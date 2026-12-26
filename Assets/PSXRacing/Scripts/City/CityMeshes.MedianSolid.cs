@@ -906,8 +906,8 @@ namespace PSXRacing.City
 
         /// <summary>A median's end slopes down (PHYSICS, 12-25: a car that met the blunt end of the median on Old Statesville Road flew 35 ft up; the end stood as a steep face
         /// of the full 15 cm across the whole width): over the last SlopeNoseM the island comes down from its full height to a lip of about 2 cm at the tip, on its own
-        /// rounded outline. Only a true end of an island; a street's crossing, a joint with a bridge or with other land keeps its height. PSX_CITY_SLOPENOSE=1; OFF: the tiles as before.</summary>
-        static readonly bool SlopeNoseOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SLOPENOSE") == "1";
+        /// rounded outline. Only a true end of an island; a street's crossing, a joint with a bridge or with other land keeps its height. PSX_CITY_SLOPENOSE: on, 0 = off; OFF: the tiles as before.</summary>
+        static readonly bool SlopeNoseOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SLOPENOSE") != "0";
         const float SlopeNoseM = 1.8f, SlopeTipK = 0.25f, SlopeMaxW = 3.05f, SlopeLookM = 10f; static float snA, snB, snT;
         /// <summary>Which ends slope, by the street photos of 2018 and 2019: a narrow island of bare concrete comes down to the pavement (East Woodlawn Road, Stonewall Street at Davidson);
         /// a planted median keeps its full kerb round the end (Stonewall Street at Caldwell). Ten feet wide at the most, concrete over its last 33 ft.</summary>

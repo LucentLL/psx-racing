@@ -6,11 +6,11 @@ namespace PSXRacing.City
     /// <summary>
     /// THE MEDIAN ENDS BEHIND THE CROSSWALK AT ITS OWN PLACE (MEDIANS-144, his slide 20): a slanted crosswalk's far line was taken where it reaches farthest out,
     /// at the arm's outer curb, and the island ended behind that: 55 ft short of the photo's at Old Statesville Road. Here the line is read where the island lies,
-    /// for both halves, and the island runs that far over the junction's own slab. PSX_CITY_NOSEWALK=1 turns it on; without it nothing changes.
+    /// for both halves, and the island runs that far over the junction's own slab. PSX_CITY_NOSEWALK=0 turns it off.
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool NoseWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOSEWALK") == "1";
+        public static bool NoseWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOSEWALK") != "0";
         /// <summary>The photo's island nearest to this end of a carriageway: its two sides, metres left of the line, and how far from the node it is read.</summary>
         internal static bool NwIsland(CityMap map, CityMap.Edge e, int n, out float a, out float b, out float from)
         {

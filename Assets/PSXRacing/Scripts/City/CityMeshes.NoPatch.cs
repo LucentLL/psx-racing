@@ -10,11 +10,11 @@ namespace PSXRacing.City
     //  signalised junction, all there since PC142 or longer. They are too different for one rule of width or area (a gore of 74 sq m beside
     //  one is right, 1 sq m in a turn is not), so each was read off the state's photo of 2023 and stands here with what lies there: asphalt, or a
     //  concrete island. A piece that is not there any more (another pass closed it) makes no difference.
-    //  PSX_CITY_NOPATCH=1 on (OFF by default; OFF: the tiles as before).
+    //  PSX_CITY_NOPATCH: on, 0 = off (the tiles as before).
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static readonly bool NoPatchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOPATCH") == "1"; public static int NpPaved, NpIslands;
+        public static readonly bool NoPatchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_NOPATCH") != "0"; public static int NpPaved, NpIslands;
         const byte NpPave = 1, NpIsland = 2;
         // (r: the piece is taken by itself, the land joined to the point no farther off than r meters - it hangs on to other land, or has no room for
         // an island's core, so the islands' pass never came to it; 0: the islands' pass finds it. hole: exactly this outline,

@@ -256,8 +256,8 @@ namespace PSXRacing.City
         //  deck changed from new concrete to old across the gore. Every edge of one structure
         //  (edges on structure at a node they share) wears the age of the structure's first edge.
         // ------------------------------------------------------------------
-        /// <summary>PSX_CITY_DECKONE=1: every edge of a structure wears one concrete, its first edge too (OFF until seen).</summary>
-        public static bool DeckOneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKONE") == "1";
+        /// <summary>PSX_CITY_DECKONE (on; 0 = off): every edge of a structure wears one concrete, its first edge too.</summary>
+        public static bool DeckOneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKONE") != "0";
         static CityMap deckAgeMap; static sbyte[] deckAge;   // 0: its own age, 1: new, 2: old
         static readonly object deckAgeLock = new object();
 

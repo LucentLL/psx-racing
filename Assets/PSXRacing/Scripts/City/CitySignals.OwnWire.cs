@@ -9,7 +9,7 @@ namespace PSXRacing.City
         /// (MEDIANS-1225) NO APPROACH WITHOUT ITS LIGHT. With the poles off the asphalt in front of the medians (CityMeshes.PoleFoot.cs) a few approaches had no foot left
         /// where a pole used to stand between the halves. The last resort is what real junctions do there: a span wire of the approach's own, from the nearest clear
         /// corner on its right across the lanes to the nearest on its left (or to a pole the junction already has), 40 ft or more past the stop line and in the driver's view.
-        /// Only with the foot rule on (PSX_CITY_POLEFOOT=1).
+        /// Only with the foot rule on (PSX_CITY_POLEFOOT).
         /// </summary>
         static void OwnWire(Junction j, int i, SignalTile st)
         {

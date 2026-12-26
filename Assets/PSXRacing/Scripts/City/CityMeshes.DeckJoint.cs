@@ -15,11 +15,11 @@ namespace PSXRacing.City
     //             the deck's strip begins and ends there square, without a nose; painted or bare decks get pavement there instead, never grass.
     //  TOP        concrete within DjConcM of the joint, and on the whole island where it is no longer than DjSplitM (between a split and a deck).
     //  SKEW       the deck's strip runs on beside the longer of two decks that do not end square, up to DjSkewM.
-    //  PSX_CITY_DECKJOINT=1 on (OFF by default until seen at the places).
+    //  PSX_CITY_DECKJOINT: on, 0 = off.
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool DeckJointOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKJOINT") == "1";
+        public static bool DeckJointOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DECKJOINT") != "0";
         const float DjConcM = 6f, DjSplitM = 60f, DjSkewM = 25f, DjStubM = 9f, DjLapM = 1.5f, DjNodeM = 1f, DjNarrowM = 40f, DjGapMaxM = 15f, DjGapMinM = 0.05f; const int DjFillN = 14, DjGapSt = 4;
         public static int DjJoints, DjPaved; public static float DjIslandM, DjPavedM;
 
