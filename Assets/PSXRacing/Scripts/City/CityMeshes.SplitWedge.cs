@@ -18,11 +18,11 @@ namespace PSXRacing.City
     //                 strip (Kenilworth Avenue), up to SwLongM.
     //              3. the wedge lies on the heights of the pavement round it, not on the two mapped lines' own (a crossing's slab is up to 3 in above or below those).
     //  Land stays land: a wide green, a corner's own land, a deck and a track are left alone.
-    //  PSX_CITY_SPLITWEDGE: on, 0 = off.
+    //  PSX_CITY_SPLITWEDGE=1 (OFF: as PC144).
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool SplitWedgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SPLITWEDGE") != "0";
+        public static bool SplitWedgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SPLITWEDGE") == "1";
         const float SwGapM = 8f, SwLongM = 25f, SwOverM = 1.2f, SwInM = 0.6f, SwPastM = 2.5f, SwHoleM = 4f, SwBackM = 6f;
         public static int SwWedges, SwGaps; public static float SwGapsM;
 
