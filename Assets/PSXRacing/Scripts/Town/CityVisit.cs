@@ -356,13 +356,21 @@ namespace PSXRacing.Town
             hardOf = null;
             float y = GuessY(world, spot.car);
             if (spot.IsLot && Stall(world, spot, y, out at, out way, out how)) return true;
+            // the first where he can walk all the way round it; where a wall or a hedge is in the way everywhere, the first at all
+            bool any = false; float first = 0f, turnedBy = 0f; Vector3 stand = default; Quaternion turned = Quaternion.identity; how = null;
             foreach (var off in tries)
+            {
+                if (any && off.magnitude > first + 2.5f) break;
                 foreach (float turn in turns)
-                    if (Stands(world, spot, spot.car + off, spot.yaw + turn, y, true, out at, out way))
-                    {
-                        how = off.magnitude.ToString("0.0") + " m from its point, turned " + turn.ToString("0");
-                        return true;
-                    }
+                {
+                    if (any && turn != turnedBy || !Stands(world, spot, spot.car + off, spot.yaw + turn, y, true, out at, out way)) continue;
+                    bool round = WalkRound(at, way);
+                    if (round || !any) { any = true; first = off.magnitude; turnedBy = turn; stand = at; turned = way; how = off.magnitude.ToString("0.0") + " m from its point, turned " + turn.ToString("0") + (round ? "" : ", no way all round it"); }
+                    if (round) return true;
+                    break;
+                }
+            }
+            if (any) { at = stand; way = turned; return true; }
             Stands(world, spot, spot.car, spot.yaw, y, false, out at, out way);
             how = "no free place on the drive; set down on its point";
             return false;
@@ -401,6 +409,25 @@ namespace PSXRacing.Town
             // on one plane: not half over a step, not on a bank
             if (up.y < 0.985f || Mathf.Abs(c.y - at.y) > 0.12f || Mathf.Abs((fl.y + br.y) - (fr.y + bl.y)) > 0.24f) return false;
             return !Physics.CheckBox(at + up * 0.95f, new Vector3(1.05f, 0.7f, 2.6f), way, GroundMask & ~(1 << CityWorld.RoadLayer) | (1 << CityWorld.SolidLayer), QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>Is there a way all round it on foot: a grown man's breadth with nothing in it and no step he cannot take?</summary>
+        static bool WalkRound(Vector3 at, Quaternion way)
+        {
+            const float R = 0.32f, W = HalfW + 0.75f, L = HalfL + 0.75f;
+            int solids = GroundMask & ~(1 << CityWorld.RoadLayer) | (1 << CityWorld.SolidLayer);
+            for (int i = 0; i < 4; i++)
+            {
+                float x = i < 2 ? (i == 0 ? -W : W) : 0f, z = i < 2 ? 0f : (i == 2 ? -L : L);
+                var half = i < 2 ? new Vector3(R, 0.45f, L + R) : new Vector3(W + R, 0.45f, R);
+                if (Physics.CheckBox(at + way * new Vector3(x, 1f, z), half, way, solids, QueryTriggerInteraction.Ignore)) return false;
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                var p = at + way * new Vector3(i < 3 ? -W : i < 6 ? W : 0f, 0f, i == 6 ? -L : i == 7 ? L : (i % 3 - 1) * L);
+                if (!Down(p, at.y, out Vector3 on, out _) || Mathf.Abs(on.y - p.y) > 0.3f) return false;
+            }
+            return true;
         }
 
         static bool Down(Vector3 p, float y, out Vector3 at, out RaycastHit hit)

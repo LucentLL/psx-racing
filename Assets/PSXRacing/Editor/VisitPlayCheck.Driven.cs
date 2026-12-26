@@ -237,6 +237,32 @@ namespace PSXRacing.EditorTools
             done?.Invoke(there);
         }
 
+        /// <summary>The eight points round a car at which a man walks past it, in its own measure (x to its right, y to its nose).</summary>
+        static Vector2[] Ring(Transform seller)
+        {
+            var size = seller.GetComponentsInChildren<BoxCollider>().FirstOrDefault(c => c.name == "Solid");
+            float hw = (size != null ? size.size.x * 0.5f : 0.9f) + 0.75f, hl = (size != null ? size.size.z * 0.5f : 2.3f) + 0.75f;
+            return new[] { new Vector2(-hw, hl), new Vector2(-hw, 0f), new Vector2(-hw, -hl), new Vector2(0f, -hl), new Vector2(hw, -hl), new Vector2(hw, 0f), new Vector2(hw, hl), new Vector2(0f, hl) };
+        }
+
+        /// <summary>All the way round this car on foot by the stick, and to its driver's side.</summary>
+        IEnumerator RoundIt(Transform seller)
+        {
+            var ring = Ring(seller); Vector3 On(Vector2 c) => seller.TransformPoint(new Vector3(c.x, 0f, c.y));
+            int near = Enumerable.Range(0, 8).OrderBy(i => Vector2.Distance(Flat(On(ring[i])), Flat(Walk.transform.position))).First();
+            walked = 0f; int came = 0; string stuck = "";
+            for (int i = 0; i <= 8; i++)
+            {
+                int c = (near + i) % 8; bool ok = false;
+                yield return WalkTo(On(ring[c]), o => ok = o, 9f);
+                if (!ok) PhoneFootPlayCheck.log.AppendLine("  note stuck at " + seller.InverseTransformPoint(Walk.transform.position).ToString("0.00") + " on the way to " + ring[c].ToString("0.00") + ": " +
+                    string.Join(", ", Physics.OverlapSphere(Walk.transform.position + Vector3.up * 0.9f, 0.75f, ~0, QueryTriggerInteraction.Ignore).Where(o => !o.transform.IsChildOf(Walk.transform)).Select(o => o.name + " (" + LayerMask.LayerToName(o.gameObject.layer) + ")").Distinct()));
+                if (ok) came++; else stuck += " " + new[] { "left front", "left side", "left rear", "rear", "right rear", "right side", "right front", "front" }[c];
+            }
+            Check(came >= 8, "all the way round the car on foot, by the stick", came + " of 9 points, " + walked.ToString("0") + " m walked" + (stuck.Length > 0 ? "; not reached:" + stuck : ""));
+            foreach (var c in near <= 4 ? new[] { 2, 1 } : new[] { 7, 0, 1 }) yield return WalkTo(On(ring[c]), null, 9f);
+        }
+
         /// <summary>He looks at it, by the right stick.</summary>
         IEnumerator LookOver(Vector3 p)
         {
@@ -333,21 +359,8 @@ namespace PSXRacing.EditorTools
             yield return Frames(20);
 
             // ---- all the way round it on foot ----
-            var size = seller.GetComponentsInChildren<BoxCollider>().FirstOrDefault(c => c.name == "Solid");
-            float hw = (size != null ? size.size.x * 0.5f : 0.9f) + 0.75f, hl = (size != null ? size.size.z * 0.5f : 2.3f) + 0.75f;
-            var ring = new[] { new Vector2(-hw, hl), new Vector2(-hw, 0f), new Vector2(-hw, -hl), new Vector2(0f, -hl), new Vector2(hw, -hl), new Vector2(hw, 0f), new Vector2(hw, hl), new Vector2(0f, hl) };
-            Vector3 On(Vector2 c) => seller.TransformPoint(new Vector3(c.x, 0f, c.y));
-            int near = Enumerable.Range(0, 8).OrderBy(i => Vector2.Distance(Flat(On(ring[i])), Flat(Walk.transform.position))).First();
-            walked = 0f; int came = 0; string stuck = "";
-            for (int i = 0; i <= 8; i++)
-            {
-                int c = (near + i) % 8; bool ok = false;
-                yield return WalkTo(On(ring[c]), o => ok = o, 9f);
-                if (ok) came++; else stuck += " " + new[] { "left front", "left side", "left rear", "rear", "right rear", "right side", "right front", "front" }[c];
-            }
-            Check(came >= 8, "all the way round the car on foot, by the stick", came + " of 9 points, " + walked.ToString("0") + " m walked" + (stuck.Length > 0 ? "; not reached:" + stuck : ""));
+            yield return RoundIt(seller);
             // to its driver's side, and he looks at it
-            foreach (var c in near <= 4 ? new[] { 2, 1 } : new[] { 7, 0, 1 }) yield return WalkTo(On(ring[c]), null, 9f);
             yield return LookOver(seller.position + Vector3.up * 0.9f);
             var hand = FindFirstObjectByType<FootInteractor>();
             Check(hand != null && hand.Current != null && hand.Current.name == "SellerCar", "he is offered the seller", hand != null && hand.Current != null ? hand.Current.title + " / " + hand.Current.action + " / " + hand.Current.action2 : "nothing");
@@ -407,6 +420,7 @@ namespace PSXRacing.EditorTools
             Check(S.cars.Count == cars + 1 && S.money < money, "bought", "$" + money + " -> $" + S.money);
             Vector3 door = car.transform.position - car.transform.right * 1.75f + car.transform.forward * 0.2f; bool atDoor = false;
             Vector3 local = seller.InverseTransformPoint(Walk.transform.position), goal = seller.InverseTransformPoint(door);
+            var ring = Ring(seller); Vector3 On(Vector2 c) => seller.TransformPoint(new Vector3(c.x, 0f, c.y));
             foreach (var c in new[] { local.x < 0f ? 0 : 6, goal.x < 0f ? 0 : 6 }) if (Vector2.Distance(Flat(On(ring[c])), Flat(Walk.transform.position)) > 0.8f && goal.z > 0f) yield return WalkTo(On(ring[c]), null, 9f);
             yield return WalkTo(door, o => atDoor = o, 14f);
             yield return LookOver(car.transform.position + Vector3.up * 0.8f);

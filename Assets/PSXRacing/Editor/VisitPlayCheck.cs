@@ -312,6 +312,7 @@ namespace PSXRacing.EditorTools
             var v = Viewings.ByKey(S, Viewings.KeyOf(ad));
             Check(CityVisit.PaidByTheDrive && v != null && v.visitDay == S.day && S.slotIndex == slotWas, "the visit is today's, the block not spent yet");
 
+            if (Env("PSX_VISIT_ROUND", 0) == 1) yield return RoundIt(seller);
             // ---- round it ----
             foreach (var (name, side) in new[] { ("front", seller.forward * 4.6f + seller.right * 1.6f), ("side", seller.right * 3.6f), ("back", -seller.forward * 4.4f - seller.right * 1.4f), ("door", -seller.right * 2.4f + seller.forward * 0.4f) })
             {
