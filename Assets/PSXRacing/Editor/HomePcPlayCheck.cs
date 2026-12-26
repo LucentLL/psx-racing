@@ -418,7 +418,7 @@ namespace PSXRacing.EditorTools
             Check(n >= 0, "the pad reaches the CITY MAP icon", n + " presses, on " + Sel());
             yield return Press(GamepadButton.South);
             yield return Frames(5);
-            Check(!LifeHomeScreen.PcOnline && TextOnScreen(t => t == "Connect To LOL"), "A on CITY MAP: the dial-up, once a session: Connect To LOL");
+            Check(!LifeHomeScreen.PcOnline && TextOnScreen(t => t == "Connect To " + KolNet.Name), "A on CITY MAP: the dial-up, once a session: Connect To " + KolNet.Name);
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Press(GamepadButton.South);
             yield return Frames(5);

@@ -263,7 +263,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
-            stopAt = Time.realtimeSinceStartup + 900f;
+            stopAt = Time.realtimeSinceStartup + 1500f;   // (the street, loaded twice, in software)
             if (PhoneFootPlayCheck.desk) { yield return AtTheComputer(); yield break; }
             if (PhoneFootPlayCheck.work) { yield return Work(); yield break; }
             yield return Arrived("on foot at his own house, the phone on him");

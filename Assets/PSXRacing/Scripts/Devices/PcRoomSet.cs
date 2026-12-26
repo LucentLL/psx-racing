@@ -397,10 +397,12 @@ namespace PSXRacing.Devices
         }
 
         /// <summary>Every frame the desk is on show: the phone is in its base or in the hand; while it rings it is lit and shakes.</summary>
-        public void Tick() => Look(!PhoneLine.InHand, PhoneLine.Ringing);
+        public void Tick() => Look(!PhoneOver.Out, PhoneLine.Ringing);
 
         public bool PhoneHome => handset != null && handset.gameObject.activeSelf;
         public bool PhoneRings => rangAt >= 0f;
+        /// <summary>The base's light: it charges what stands in it.</summary>
+        public bool ChargeLit => chargeLamp != null && chargeLamp.enabled;
 
         /// <summary>The phone as it is now: in its base or not, ringing or not (the picture tool asks for each).</summary>
         public void Look(bool home, bool ringing)

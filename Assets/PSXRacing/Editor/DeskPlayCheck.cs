@@ -245,10 +245,10 @@ namespace PSXRacing.EditorTools
             Call("PcNoteRead"); yield return Frames(6);
         }
 
-        /// <summary>desk144-1225: LOL Online, its address list, the way back, the dial-up nobody can skip, the boot screen once a day.</summary>
+        /// <summary>desk144-1225: KOL, its address list, the way back, the dial-up nobody can skip, the boot screen once a day.</summary>
         IEnumerator Online()
         {
-            DeskShots.Say("-- LOL Online");
+            DeskShots.Say("-- KOL");
             Call("PcShutDown"); yield return Frames(4);
             Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
             foreach (string gone in new[] { "Btn_icon_map", "Btn_icon_events", "Btn_icon_ranks", "Btn_icon_herald" }) Ok(Find(gone) == null, "no icon for a site: " + gone);
@@ -283,11 +283,11 @@ namespace PSXRacing.EditorTools
             Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
             Call("PcGoWeb"); yield return Frames(3);
             float t0 = Time.realtimeSinceStartup;
-            Ok(TextUp(t => t == "Connect To LOL") && !TextUp(t => t.StartsWith("SKIP")), "it dials, no SKIP on it");
+            Ok(TextUp(t => t == "Connect To " + KolNet.Name) && !TextUp(t => t.StartsWith("SKIP")), "it dials, no SKIP on it");
             yield return new WaitForSecondsRealtime(0.8f);
             yield return Press(GamepadButton.South);
             yield return Press(GamepadButton.Start);
-            Ok(!LifeHomeScreen.PcOnline && TextUp(t => t == "Connect To LOL"), "A and START while it dials: it goes on dialing");
+            Ok(!LifeHomeScreen.PcOnline && TextUp(t => t == "Connect To " + KolNet.Name), "A and START while it dials: it goes on dialing");
             while (!LifeHomeScreen.PcOnline && Time.realtimeSinceStartup - t0 < 8f) yield return null;
             float took = Time.realtimeSinceStartup - t0;
             yield return Frames(4);
@@ -382,7 +382,7 @@ namespace PSXRacing.EditorTools
             Ok(stage.Room != null && !stage.Room.PhoneHome, "its base stands empty");
             string page = Get<string>("tab");
             PhoneLine.HangUp();
-            yield return Frames(8);
+            yield return new WaitForSecondsRealtime(0.6f);   // (one phone: it goes down out of the hand first)
             Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", Get<string>("tab"));
             string no = PhoneLine.RingHere("tow");
             yield return Frames(20);
@@ -619,6 +619,10 @@ namespace PSXRacing.EditorTools
                 Destroy(rt);
             }
             // (no render here without a target of its own: a batch editor has no window to draw to and dies in the driver)
+            // The camera stood for a 16:9 picture: back to this window's own place before the next press is aimed (2026-12-25: three presses
+            // right after a picture missed, every other one landed).
+            foreach (string m in new[] { "Frame", "Snap" }) typeof(Devices.DeviceStage).GetMethod(m, Inst).Invoke(stage, null);
+            Physics.SyncTransforms();
             Canvas.ForceUpdateCanvases();
             DeskShots.Check(screen, name);
         }
@@ -641,7 +645,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
-            hardStop = Time.realtimeSinceStartup + (DeskSet.On ? 480f : 240f);
+            hardStop = Time.realtimeSinceStartup + (DeskSet.On ? 840f : 240f);
             var body = Body();
             while (true)
             {
@@ -786,7 +790,7 @@ namespace PSXRacing.EditorTools
             if (DeskSet.On)
             {
                 yield return Click(Find("Btn_icon_web"));
-                Ok(Up() == "web", "a click on LOL Online", Up());
+                Ok(Up() == "web", "a click on KOL", Up());
                 yield return Click(Find("Btn_web_map"));
             }
             else yield return Click(Find("Btn_icon_map"));

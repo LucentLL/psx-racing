@@ -124,6 +124,7 @@ namespace PSXRacing.EditorTools
             });
             if (DeskSet.On)   // desk144-1225: the one web program, its address list, the boot screen's two pictures
             {
+                P("desk_dark", s => Set(s, "pcView", "desktop"), night: true);
                 P("web", s => Set(s, "pcView", "web"));
                 P("web_dark", s => Set(s, "pcView", "web"), night: true);
                 Action<LifeHomeScreen> List(string id, int page = 0) => s => { Set(s, "pcView", "site"); Set(s, "pcPlace", id); Set(s, "pcAddrOpen", true); Set(s, "pcAddrPage", page); Set(s, "pcAddrKey", "site:" + id + "|" + id); };
@@ -204,7 +205,7 @@ namespace PSXRacing.EditorTools
             if (HomeMail.All(s).FindIndex(m => HomeMail.KindOf(m) == HomeMail.Kind.Bill) < 0) L(0, "BILL: RENT, January", "Rent for the house, January.\n\nAmount due: $450\nDue date: Sat Jan 1\n\nIt is taken from your money on that day with the other bills.");
         }
 
-        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "herald", "site_junkyard", "dealer", "map" };
+        static readonly string[] Everywhere = { "desk", "lean", "close_ring", "two", "many", "tracks_mountain", "addr", "boot_door" }, Often = { "lean_ring", "lean_away", "web", "boot_check", "foot_folder", "foot_cds", "herald", "site_junkyard", "dealer", "map" };
 
         /// <summary>The pictures looked at first are taken first (a run can be cut short).</summary>
         static List<Page> FirstThings(List<Page> all)
@@ -552,6 +553,7 @@ namespace PSXRacing.EditorTools
                 foreach (var (r2, f2) in layers) if (r2.name.StartsWith("PcWin_") && frame.Overlaps(f2)) Fault(where + ": the notice covers " + r2.name);
                 foreach (var t in body.GetComponentsInChildren<Text>()) if (!t.transform.IsChildOf(root) && t.isActiveAndEnabled && Glyphs(body, t, out var g) && g.Overlaps(frame)) Fault(where + ": the notice covers \"" + t.text + "\"");
             }
+            foreach (var b in body.GetComponentsInChildren<Button>()) if (b.name == "Btn_address" && b.GetComponentsInChildren<Text>().Length == 0) Fault(where + ": the address bar shows no address");
             if (!house && GameObject.Find("Toast") != null) Fault(where + ": the house's message box stands on the desk");
             for (int k = 0; k < layers.Count; k++)
             {

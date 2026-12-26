@@ -48,6 +48,9 @@ namespace PSXRacing.EditorTools
             On(back);
             Texture2D Picture(string name)
             {
+                stage.Room?.Tick();   // (its own Update: the base is empty during a call)
+                int phones = Object.FindObjectsByType<PhoneHandset>(FindObjectsSortMode.None).Length;
+                if (phones != 1) Debug.LogError("[PhoneOver] FAIL " + name + "_" + size.name + ": " + phones + " handsets in the picture");
                 foreach (var o in Object.FindObjectsByType<PhoneOver>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { On(o.Canvas); o.RenderNow(); }
                 Canvas.ForceUpdateCanvases();
                 foreach (var v in Object.FindObjectsByType<CarViewer>(FindObjectsSortMode.None)) if (v != null && v.Studio) v.RenderNow();

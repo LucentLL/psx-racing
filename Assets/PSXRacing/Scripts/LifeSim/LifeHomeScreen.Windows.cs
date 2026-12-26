@@ -65,6 +65,7 @@ namespace PSXRacing.LifeSim
         RectTransform pcIconRoot, pcStartRoot, pcDialRoot;
         /// <summary>The name under the door on the wallpaper: gone while the dial window stands there, which would cut it in half.</summary>
         Text pcWallWord;
+        Transform pcWallPic;   // the owner's teal picture (WindoorsKit), where it is staged
         readonly List<Selectable> pcTaskKeys = new List<Selectable>();
         string pcNavKey = "";
         static int PcWinsMost => deviceLayout ? 6 : 8;   // (the CRT's bar has room for six buttons with their words)
@@ -341,6 +342,7 @@ namespace PSXRacing.LifeSim
             {
                 PagerReset();
                 if (pcWallWord != null) pcWallWord.gameObject.SetActive(false);
+                if (pcWallPic != null) pcWallPic.gameObject.SetActive(false);
                 pcDialRoot = PcLayer("PcDial");
                 body = pcDialRoot;
                 try { PcDialWindow(); } finally { body = page; }
@@ -565,7 +567,7 @@ namespace PSXRacing.LifeSim
             }
             if (k.group == "trk") { TrackPanePlace(k); return; }
             if (k.key == "map") { k.title = "City Map"; k.icon = "map16"; Put(crt ? 900f : 1090f, crt ? (PcSetOn ? 658f : 612f) : dh, 0f, 0f); }
-            else if (k.key == "web") { k.title = "LOL Online"; k.icon = "web16"; Put(crt ? 890f : 1040f, dh - 16f, 8f, 8f); }
+            else if (k.key == "web") { k.title = KolNet.Name; k.icon = "web16"; Put(crt ? 890f : 1040f, dh - 16f, 8f, 8f); }
             else if (k.key == "footage") { k.title = "Race Footage"; k.icon = "footage16"; Put(900f, 560f, crt ? 12f : 146f, crt ? 40f : 24f); }   // (wide: clear of the Recycle Bin at the right)
             else if (k.key == "cds") { k.title = "CDs"; k.icon = "cds16"; Put(700f, 420f, crt ? 60f : 160f, crt ? 110f : 60f); }
             else if (k.key == "ranks") { k.title = "Rankings"; k.icon = "ranks16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
@@ -834,10 +836,19 @@ namespace PSXRacing.LifeSim
         static int pcPaperPick = -1;
         static int PcPaperPick
         {
-            get { if (pcPaperPick < 0) pcPaperPick = Application.isBatchMode ? 0 : Mathf.Clamp(PlayerPrefs.GetInt(PcPaperKey, 0), 0, PcDeskArt.Papers.Length - 1); return pcPaperPick; }
+            get
+            {
+                if (pcPaperPick < 0)
+                {
+                    int fallback = PcDeskArt.DefaultPaper;
+                    int saved = Application.isBatchMode ? fallback : PlayerPrefs.GetInt(PcPaperKey, fallback);
+                    pcPaperPick = saved >= 0 && saved < PcDeskArt.PaperCount ? saved : fallback;
+                }
+                return pcPaperPick;
+            }
             set
             {
-                pcPaperPick = Mathf.Clamp(value, 0, PcDeskArt.Papers.Length - 1);
+                pcPaperPick = Mathf.Clamp(value, 0, PcDeskArt.PaperCount - 1);
                 if (Application.isPlaying && !Application.isBatchMode) { PlayerPrefs.SetInt(PcPaperKey, pcPaperPick); PlayerPrefs.Save(); }
             }
         }
@@ -848,34 +859,65 @@ namespace PSXRacing.LifeSim
             var list = new List<PcProgram> { new PcProgram { id = "mine", label = PcMineName, run = () => PcOpenOwn("mine") } };
             if (PcSetOn && PcFootageUp) list.Add(new PcProgram { id = "footage", label = "Race Footage", run = () => PcOpenOwn("footage") });
             list.Add(new PcProgram { id = "tracks", label = "Track Files", run = () => PcOpenTracks(-1) });
-            if (PcSetOn) list.Add(new PcProgram { id = "web", label = "LOL Online", run = PcGoWeb });   // every site is an address in it
+            if (PcSetOn) list.Add(new PcProgram { id = "web", label = KolNet.Name, run = PcGoWeb });   // every site is an address in it
             else list.AddRange(PcProgramsNew());   // the map, the board, the rankings, the paper
             return list;
         }
 
+        // Used by the windowed desktop and both single-page layouts.
+        bool PcDrawWallpaper(float width, float height)
+        {
+            int pick = PcPaperPick;
+            var paper = PcDeskArt.Paper(pick);
+            if (paper == null) return false;
+            var go = new GameObject("PcWallpaper", typeof(RectTransform), typeof(RawImage));
+            var image = go.GetComponent<RawImage>();
+            var rt = image.rectTransform;
+            rt.SetParent(body, false);
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(width, height);
+            image.texture = paper;
+            image.raycastTarget = false;
+            if (PcDeskArt.IsPicture(pick))
+            {
+                image.color = Color.white;
+                image.uvRect = PcDeskArt.PictureUV(paper, width, height);
+                return true;
+            }
+            image.color = PcDesk;
+            float tile = 16f * Mathf.Max(1f, Mathf.Round(2.5f / UnitsPerPixel())) * UnitsPerPixel();
+            image.uvRect = new Rect(0f, 0f, width / tile, height / tile);
+            return false;
+        }
+
+        void PcIconCaption(Text label, float width)
+        {
+            FitNoCut(label, width);
+            if (PcPaperPick != PcDeskArt.Hill) return;
+            var edge = label.GetComponent<Outline>();
+            if (edge == null) edge = label.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(0f, 0f, 0f, 0.80f);
+            edge.effectDistance = new Vector2(1.2f, -1.2f);
+            edge.enabled = true;
+        }
+
         void PcDeskFloor(float H)
         {
-            var paper = PcDeskArt.Paper(PcPaperPick);
-            if (paper != null)
+            pcWallWord = null;
+            pcWallPic = null;
+            if (PcPaperPick == PcDeskArt.Teal && WindoorsKit.Teal != null)
             {
-                var go = new GameObject("PcWallpaper", typeof(RectTransform));
-                go.transform.SetParent(body, false);
-                var ri = go.AddComponent<RawImage>();
-                ri.texture = paper;
-                ri.color = PcDesk;
-                ri.raycastTarget = false;
-                var rt = ri.rectTransform;
-                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-                rt.pivot = new Vector2(0.5f, 1f);
-                rt.anchoredPosition = Vector2.zero;
-                rt.sizeDelta = new Vector2(pcHalfW * 2f, H);
-                float tile = 16f * Mathf.Max(1f, Mathf.Round(2.5f / UnitsPerPixel())) * UnitsPerPixel();
-                ri.uvRect = new Rect(0f, 0f, pcHalfW * 2f / tile, H / tile);
+                var root = PcTealPicture(H, PcNight ? new Color(0.50f, 0.50f, 0.56f) : Color.white);
+                pcWallPic = root.childCount > 0 ? root.GetChild(root.childCount - 1) : null;
             }
-            float logo = PixSize(Mathf.Min(H * 0.34f, 200f));
-            float lx = Mathf.Max(-logo * 0.5f, pcDeskR.x + 300f), ly = -Mathf.Max(14f, (H - logo - 50f) * 0.5f);
-            PixImage(body, "logo", lx, ly, logo);
-            pcWallWord = PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
+            else if (!PcDrawWallpaper(pcHalfW * 2f, H) && (PcPaperPick == 0 || WindoorsKit.Teal == null))
+            {
+                float logo = PixSize(Mathf.Min(H * 0.34f, 200f));
+                float lx = Mathf.Max(-logo * 0.5f, pcDeskR.x + 300f), ly = -Mathf.Max(14f, (H - logo - 50f) * 0.5f);
+                PixImage(body, "logo", lx, ly, logo);
+                pcWallWord = PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
+            }
 
             var progs = PcDeskPrograms();
             float icon = PixSize(pcCompact ? 56f : 60f);
@@ -909,7 +951,7 @@ namespace PSXRacing.LifeSim
             var edge = b.transform.Find("Edge");
             if (edge != null) edge.gameObject.SetActive(false);
             PixImage(b.transform, pic ?? pr.id, -icon * 0.5f, -1f, icon);
-            FitNoCut(PcText(pr.label, 20, -cellW * 0.5f + 2f, -icon - 3f, cellW - 4f, 26f, Color.white, TextAnchor.MiddleCenter, false, b.transform), cellW - 4f);
+            PcIconCaption(PcText(pr.label, 20, -cellW * 0.5f + 2f, -icon - 3f, cellW - 4f, 26f, Color.white, TextAnchor.MiddleCenter, false, b.transform), cellW - 4f);
         }
 
         // =================== the task bar ===================
@@ -1006,7 +1048,7 @@ namespace PSXRacing.LifeSim
             {
                 phoneSign = Sign("Btn_tray_phone", "phone", ic + 12f, () => DeskPicked("phone"));
                 mailSign = Sign("Btn_tray_mail", "mail", ic + 12f + count, () => DeskPicked("mail"));
-                if (unread > 0) Word((RectTransform)mailSign.transform, unread.ToString(), 6f + ic + 2f, count, true).color = new Color(0.62f, 0.08f, 0.07f);
+                if (unread > 0) Word((RectTransform)mailSign.transform, unread.ToString(), 6f + ic + 2f, count, true).color = PcNight ? new Color(1f, 0.55f, 0.48f) : new Color(0.62f, 0.08f, 0.07f);
             }
             if (mw > 0f) { Word(tray, money, tx, mw, false).gameObject.name = "PcMoney"; tx += mw + 12f; }
             if (PcOnline) { Pic(tray, "lol16", tx); tx += ic + 10f; }
@@ -1126,6 +1168,7 @@ namespace PSXRacing.LifeSim
             foreach (var pr in PcDeskPrograms()) { var run = pr.run; items.Add(("Btn_start_" + pr.id, pr.id + "16", pr.label, () => run())); }
             items.Add(("Btn_start_bin", "bin16", PcBinName, () => PcOpenOwn("bin")));
             int programs = items.Count;
+            items.Add(("Btn_start_settings", "", "Desktop Settings", () => PcOpenOwn("mine")));
             items.Add(("Btn_start_theme", "", PcNight ? "Light Colors" : "Dark Colors", () => { PcNight = !PcNight; Rebuild(); }));
             items.Add(("Btn_start_desk", "", "Show the Desktop", PcShowDesk));
             items.Add(("Btn_start_shutdown", "", "Shut Down", PcShutDown));
