@@ -82,8 +82,8 @@ namespace PSXRacing.LifeSim
             }
             var inv = Quaternion.Inverse(yaw);
             plateRot = inv * Quaternion.LookRotation(-n, Vector3.up);
-            plateAt = inv * (p + n * 0.006f - off);
-            plateHolderAt = inv * (p + n * 0.003f - off);
+            plateAt = inv * (p + n * PlateLamps.FaceOff - off);
+            plateHolderAt = inv * (p + n * PlateLamps.HolderOff - off);
             plateFace.transform.localScale = new Vector3(size.x, size.y, 1f);
             bool has = holder.x > size.x + 0.01f || holder.y > size.y + 0.01f;
             plateHolder.transform.localScale = has

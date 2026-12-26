@@ -497,6 +497,15 @@ namespace PSXRacing
                 }
         }
 
+        /// <summary>12-26: patches of a shell's own blank plate came through ours in pictures 23 km from the map's middle. Off until a
+        /// picture there shows which of the two holds. PSX_PLATE_PULL=1: plate, holder and wash stand 8 mm further off the panel, as
+        /// on a real bracket; 2: the plate's depth is drawn nearer, about 1.2 mm for every meter to the eye (less than SpeedBlur's
+        /// own pull, or the plate would be blurred as road); 3: both.</summary>
+        public static readonly int Pull = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_PLATE_PULL"), out int pull) ? pull & 3 : 0;
+        /// <summary>How far off the panel they stand, metres.</summary>
+        public static readonly float FaceOff = 0.006f + ((Pull & 1) != 0 ? 0.008f : 0f), HolderOff = 0.003f + ((Pull & 1) != 0 ? 0.008f : 0f), WashOff = 0.009f + ((Pull & 1) != 0 ? 0.008f : 0f);
+        static void PullNear(Material m, float units) { if ((Pull & 2) != 0 && m.HasProperty("_ZOffU")) m.SetFloat("_ZOffU", units); }
+
         static Material faceMat, holderMat;
         /// <summary>ONE plate material for every car (PSX/Lit: the scene's sun, lamps and fog; its lit-sign path is
         /// the plate lamp). Each car's face texture and its lamp on/off ride in a property block (<see cref="Apply"/>).</summary>
@@ -511,6 +520,7 @@ namespace PSXRacing
                 if (faceMat.HasProperty("_Color")) faceMat.SetColor("_Color", Color.white);
                 faceMat.SetFloat("_NightVtx", 1f);
                 faceMat.SetColor("_NightTint", Warm);
+                PullNear(faceMat, -14000f);
                 return faceMat;
             }
         }
@@ -524,6 +534,7 @@ namespace PSXRacing
                 if (sh == null) return null;
                 holderMat = new Material(sh) { name = "PlateHolder", renderQueue = CarDots.PlateQueue };
                 if (holderMat.HasProperty("_Color")) holderMat.SetColor("_Color", new Color(0.055f, 0.055f, 0.06f));
+                PullNear(holderMat, -7000f);
                 return holderMat;
             }
         }
