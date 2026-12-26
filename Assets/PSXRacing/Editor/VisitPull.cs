@@ -17,6 +17,12 @@ namespace PSXRacing.EditorTools
     /// <summary>The columns of the read-out. (It bears the file's name: else Unity takes the component below for "an editor script" and refuses to add it.)</summary>
     public static class VisitPull
     {
+        // (the weak engine's drag is a commit of its own in CarController: with it or without it, this compiles)
+        static readonly FieldInfo on = typeof(CarController).GetField("WeakEngineDragOn"); static readonly MethodInfo drag = typeof(CarController).GetMethod("WeakEngineDrag");
+        public static readonly bool WasCured = Cured;
+        public static bool HasCure => on != null;
+        public static bool Cured { get => on != null && (bool)on.GetValue(null); set { if (on != null) on.SetValue(null, value); } }
+        public static float Drag(float pedal, float power) => drag != null ? (float)drag.Invoke(null, new object[] { pedal, power }) : 1f;
         public static string Head => "t,ahead_kmh,gear,clutch,rpm,throttle,brake,handbrake,parked,onmark,wheelspin,uphill_deg,push_sound_N,push_N,engine_drag_N,hill_N,rolling_N,left_N,load_fl,load_fr,load_rl,load_rr,grip_fl,grip_fr,grip_rl,grip_rr,locked,on_fl,on_fr,on_rl,on_rr,touch,touch_N";
     }
 
@@ -48,7 +54,7 @@ namespace PSXRacing.EditorTools
             pushSound = car.GetTorqueAtRPM(car.currentRPM) * pedal * over;
             push = pushSound * car.faultAccelMult * car.heatAccelMult;
             float norm = Mathf.Clamp01((car.currentRPM - car.idleRPM) / Mathf.Max(car.redlineRPM - car.idleRPM, 1f));
-            drag = pedal < 0.99f && Mathf.Abs(car.forwardSpeed) > 0.5f ? CarController.EngineBrakeTorque(car.engineBrakePeakNm, norm, pedal, car.engineBrakeFracIdle, car.engineBrakeFracRedline) * over * CarController.WeakEngineDrag(pedal, car.faultAccelMult * car.heatAccelMult) : 0f;
+            drag = pedal < 0.99f && Mathf.Abs(car.forwardSpeed) > 0.5f ? CarController.EngineBrakeTorque(car.engineBrakePeakNm, norm, pedal, car.engineBrakeFracIdle, car.engineBrakeFracRedline) * over * VisitPull.Drag(pedal, car.faultAccelMult * car.heatAccelMult) : 0f;
             hill = car.massKg * 9.81f * car.transform.forward.y;
             float left = push - drag - hill - car.rollingResistance * Mathf.Clamp01(Mathf.Abs(car.forwardSpeed));
             steps++; if (pedal > 0.3f && left < 0f) pushedBack++;
@@ -120,7 +126,7 @@ namespace PSXRacing.EditorTools
                             continue;
                         }
                         probe.car = null; probe.rows.Clear(); probe.touched.Clear(); probe.steps = probe.pushedBack = 0; probe.against = 0f; probe.car = car;
-                        CarController.WeakEngineDragOn = !old;
+                        VisitPull.Cured = !old;
                         Vector3 from = car.transform.position, nose = car.transform.forward;
                         InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = pedal });
                         yield return new WaitForSeconds(3f);
@@ -134,12 +140,12 @@ namespace PSXRacing.EditorTools
                         string sum = came.ToString("0.0") + " m, " + kmh.ToString("0.0") + " km/h after 3 s; push " + p.ToString("0") + " N (sound " + ps.ToString("0") + "), engine drag " + d.ToString("0") + ", hill " + hl.ToString("0") + "; " +
                                      probe.pushedBack + " of " + probe.steps + " steps with less push than drag; body touches " + (probe.touched.Count == 0 ? "nothing" : string.Join(", ", probe.touched.Select(k => k.Key + " x" + k.Value))) +
                                      "; faults " + (faults.Count == 0 ? "none" : string.Join(", ", faults.Select(f => f.id)));
-                        CarController.WeakEngineDragOn = true;
+                        VisitPull.Cured = VisitPull.WasCured;
                         string what = sheet.name + ", " + set + " x" + Power(faults).ToString("0.00") + ", throttle " + pedal.ToString("0.0");
                         // (0.6 of the pedal: more than the creep it was, 1.8 km/h, and still gaining; the whole pedal: away)
-                        bool said = Viewings.TowOnly(one) != null;
+                        bool said = Viewings.WontPullAway(one);
                         if (old) PhoneFootPlayCheck.log.AppendLine("  note as it was: " + what + ": " + sum);
-                        else if (said) PhoneFootPlayCheck.log.AppendLine("  ok   " + what + ": no test drive, he says \"" + Viewings.TowOnly(one) + "\"  [" + sum + "]");
+                        else if (said) PhoneFootPlayCheck.log.AppendLine("  ok   " + what + ": no test drive with that one  [" + sum + "]");
                         else Check(pedal > 0.9f ? came > 5f : came > 1f && kmh > 2.5f && probe.pushedBack == 0, what + ": it moves off", sum);
                     }
             }

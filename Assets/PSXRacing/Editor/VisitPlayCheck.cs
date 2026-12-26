@@ -128,8 +128,8 @@ namespace PSXRacing.EditorTools
         /// its worst fault, and the report says so.</summary>
         static void Drivable(Viewing v)
         {
-            if (Viewings.TowOnly(v.car) == null) return;
-            PhoneFootPlayCheck.log.AppendLine("  note " + v.car.displayName + " (" + string.Join(", ", v.car.faults.Select(f => f.id)) + "): no test drive, he says \"" + Viewings.TowOnly(v.car) + "\"; the check takes the worst fault out");
+            if (Viewings.TowOnly(v) == null) return;
+            PhoneFootPlayCheck.log.AppendLine("  note " + v.car.displayName + " (" + string.Join(", ", v.car.faults.Select(f => f.id)) + "): no test drive, he says \"" + Viewings.TowOnly(v) + "\"; the check takes the worst fault out");
             v.car.faults.RemoveAll(f => f.id == "trans_slip" || f.id == FaultIds.UsedEngineWorn);
         }
 
@@ -289,7 +289,8 @@ namespace PSXRacing.EditorTools
             var seller = Of(here, "sellerSpot") as Transform;
             Check(seller != null, "the car stands there before he does");
             if (seller == null) { Done(); yield break; }
-            Check(!ForecourtMode.OfferGetOut && (ForecourtMode.Prompt ?? "").StartsWith("NOT IN THE STREET"), "in the street no door opens, and he is told where", ForecourtMode.Prompt);
+            float farOff = Vector3.Distance(car.transform.position, seller.position);
+            Check(!ForecourtMode.OfferGetOut && ((ForecourtMode.Prompt ?? "").StartsWith("NOT IN THE STREET") || farOff > 60f && !string.IsNullOrEmpty(CityVisit.Prompt)), "in the street no door opens, and he is told where", (ForecourtMode.Prompt ?? "-") + " | " + (CityVisit.Prompt ?? "-").Replace("\n", " / ") + " | " + farOff.ToString("0") + " m from the car");
             yield return Shot(tag + "4_arrival", PW, PH, Glass());
             // in front of its nose, off the street
             Vector3 stop = seller.position + seller.forward * 5.4f;

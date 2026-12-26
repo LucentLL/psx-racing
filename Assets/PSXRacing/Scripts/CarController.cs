@@ -3742,20 +3742,6 @@ namespace PSXRacing
             if (hardestWheel >= 0) Bottomed?.Invoke(hardest, hardestWheel);
         }
 
-        /// <summary>On (default): a car down on power has its engine's drag weighed as its push is while the throttle is open.</summary>
-        public static bool WeakEngineDragOn = true;
-
-        /// <summary>
-        /// How much of the engine's drag is left with the throttle open on a car whose faults or heat take power away
-        /// (<paramref name="power"/> 1: nothing, the drag is what it was, to the bit). The push is multiplied by the faults and
-        /// the drag was not: at 0.6 of the pedal a tired car with a slipping clutch pushed barely harder than its own engine
-        /// held it back, and stood at 1.8 km/h, the speed at which the drag sets in (12-26, a seller's car on its test drive).
-        /// What a slipping clutch does not pass on it does not pass on either way. All of it with the throttle shut; faded in
-        /// over the first quarter of the pedal, so that nothing jerks.
-        /// </summary>
-        public static float WeakEngineDrag(float accelPedal, float power) =>
-            power >= 1f || !WeakEngineDragOn ? 1f : Mathf.Lerp(1f, Mathf.Max(0f, power), accelPedal / 0.25f);
-
         /// <summary>Crank drag with the throttle at <paramref name="accelPedal"/>,
         /// Nm: the idle-to-redline fraction of peak torque, faded out as the
         /// pedal goes down. Static so the self-test can pin the FD's 138 Nm at
@@ -3799,7 +3785,6 @@ namespace PSXRacing
                 float tBrake = EngineBrakeTorque(engineBrakePeakNm, rpmNorm, accelPedal,
                                                  engineBrakeFracIdle, engineBrakeFracRedline);
                 float fBrake = tBrake * ratio * finalDrive * drivetrainEfficiency / wheelRadius;
-                fBrake *= WeakEngineDrag(accelPedal, faultAccelMult * heatAccelMult);
                 // THE FENCE. rearCircleTotal is rebuilt further down this
                 // function, so here it still holds last tick's circle (zero on
                 // the very first tick, which is one tick of coasting). It

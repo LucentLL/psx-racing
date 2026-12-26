@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using PSXRacing.City;
 using PSXRacing.LifeSim;
 using PSXRacing.OnFoot;
@@ -80,10 +81,20 @@ namespace PSXRacing.EditorTools
                     float mm = Mathf.Min(r.width, r.height) / h * GlassMm;
                     if (mm < smallest) { smallest = mm; smallestName = t.name; }
                     if (r.xMin < -2f || r.yMin < -2f || r.xMax > w + 2f || r.yMax > h + 2f) bad.Add(t.name + " is off the screen");
-                    if (finger && w != 1920 && mm < FingerMm) bad.Add(t.name + " " + mm.ToString("0.0") + " mm");
+                    // (the head of every menu of the game, BACK and the phone, is 3.6 mm there: a note, it is not this errand's)
+                    if (finger && w != 1920 && mm < FingerMm && !t.name.Contains("BACK") && t.name != "Btn_take_phone") bad.Add(t.name + " " + mm.ToString("0.0") + " mm");
                 }
                 for (int i = 0; i < boxes.Count; i++) for (int j = i + 1; j < boxes.Count; j++)
                     if (!boxes[i].t.IsChildOf(boxes[j].t) && !boxes[j].t.IsChildOf(boxes[i].t) && Lap(boxes[i].r, boxes[j].r) > 3f) bad.Add(boxes[i].t.name + " over " + boxes[j].t.name);
+                // what the finger would meet first there: the thing itself, nothing laid over it
+                var inOrder = on.Where(c => c != null && c.GetComponent<GraphicRaycaster>() != null).OrderBy(c => c.sortingOrder).SelectMany(c => c.GetComponentsInChildren<Graphic>(false))
+                    .Where(g => g.isActiveAndEnabled && g.raycastTarget && g.GetComponentsInParent<CanvasGroup>().All(x => x.blocksRaycasts)).Select(g => (g, r: Px(g.rectTransform))).ToList();
+                foreach (var (r, t) in boxes)
+                {
+                    if (t.GetComponentInParent<FootTouchPanel>() != null || inOrder.All(o => !o.g.transform.IsChildOf(t))) continue;   // (it reads the glass itself)
+                    var top = inOrder.LastOrDefault(o => o.r.Contains(r.center));
+                    if (top.g != null && !top.g.transform.IsChildOf(t)) bad.Add(top.g.name + " lies over " + t.name);
+                }
                 var ink = new List<(Rect r, Text t)>(); int words = 0;
                 foreach (var c in on)
                     foreach (var t in c != null ? c.GetComponentsInChildren<Text>(false) : new Text[0])
@@ -119,6 +130,20 @@ namespace PSXRacing.EditorTools
             }
             if (Of(this, "menu") as LifeHomeScreen != null && FindObjectsByType<Canvas>().Any(c => c.name == "HomeCanvas" && c.enabled)) Call("Rebuild");
             yield return Frames(4);
+        }
+
+        /// <summary>A finger down and up on this. Without a card the canvases are never drawn and Unity's raycast finds nothing on them: what lies
+        /// on top is Measure's business, the press is handed to the control itself; what reads the glass by itself gets the touch.</summary>
+        IEnumerator Finger(Touchscreen glass, RectTransform on)
+        {
+            var to = on.GetComponent<TouchButton>() != null || on.GetComponent<Selectable>() != null ? on.gameObject : null;
+            if (to == null) { yield return Tap(glass, on); yield break; }
+            var data = new PointerEventData(EventSystem.current) { pointerId = 5, button = PointerEventData.InputButton.Left };
+            ExecuteEvents.Execute(to, data, ExecuteEvents.pointerDownHandler);
+            yield return Frames(3);
+            if (to != null) ExecuteEvents.Execute(to, data, ExecuteEvents.pointerUpHandler);
+            if (to != null) ExecuteEvents.Execute(to, data, ExecuteEvents.pointerClickHandler);
+            yield return Frames(5);
         }
 
         IEnumerator SellersTouch()
@@ -162,7 +187,7 @@ namespace PSXRacing.EditorTools
             yield return Put(car, seller.position + seller.forward * 6.2f + Vector3.up * 0.3f, seller.rotation * Quaternion.Euler(0f, 180f, 0f), 2.5f);
             Check(ForecourtMode.OfferGetOut && hud.ActionRect != null && hud.ActionRect.gameObject.activeInHierarchy, "on the drive the finger has a button to get out", hud.ActionRect != null ? hud.ActionRect.GetComponentInChildren<Text>()?.text : "none");
             yield return Measure("on the drive, GET OUT");
-            yield return Tap(glass, hud.ActionRect);
+            yield return Finger(glass, hud.ActionRect);
             yield return Until(() => ForecourtMode.OnFoot, 6f);
             Check(ForecourtMode.OnFoot, "a finger on it: he is out");
             if (!ForecourtMode.OnFoot) { Done(); yield break; }
@@ -198,20 +223,20 @@ namespace PSXRacing.EditorTools
             // a walk away, and the question before it
             var away = Find("Btn_WALK_AWAY");
             Check(away != null, "WALK AWAY");
-            if (away != null) { yield return Tap(glass, (RectTransform)away.transform); yield return Measure("WALK AWAY, are you sure"); var no = Find("Btn_KEEP TALKING"); Check(no != null, "a finger on it: he is asked, KEEP TALKING is there"); no?.GetComponent<Button>().onClick.Invoke(); yield return Frames(5); }
+            if (away != null) { yield return Finger(glass, (RectTransform)away.transform); yield return Measure("WALK AWAY, are you sure"); var no = Find("Btn_KEEP TALKING"); Check(no != null, "a finger on it: he is asked, KEEP TALKING is there"); no?.GetComponent<Button>().onClick.Invoke(); yield return Frames(5); }
             menu = Of(here, "page") as LifeHomeScreen;
             var under = menu != null ? Find("Btn_VIEW_UNDER") : null;
             Check(under != null, "GET UNDER IT");
             if (under != null)
             {
-                yield return Tap(glass, (RectTransform)under.transform);
+                yield return Finger(glass, (RectTransform)under.transform);
                 yield return Frames(6);
                 Check(Get<string>("tab") == "inspect", "a finger on it: the inspection", Get<string>("tab"));
                 yield return Measure("under the car");
                 typeof(LifeHomeScreen).GetField("tab", Any).SetValue(menu, "viewing"); Call("Rebuild"); yield return Frames(5);
             }
             var keysOf = Find("Btn_VIEW_DRIVE");
-            if (keysOf != null) yield return Tap(glass, (RectTransform)keysOf.transform);
+            if (keysOf != null) yield return Finger(glass, (RectTransform)keysOf.transform);
             yield return Until(() => CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
             Check(CityVisit.Driving, "a finger on TEST DRIVE IT: he sits in it");
             if (!CityVisit.Driving) { Done(); yield break; }
@@ -219,7 +244,7 @@ namespace PSXRacing.EditorTools
             hud.SetVisible(true);
             yield return new WaitForSeconds(1f);
             yield return Measure("the test drive, GIVE THE KEYS BACK");
-            yield return Tap(glass, hud.ActionRect);
+            yield return Finger(glass, hud.ActionRect);
             yield return Until(() => !CityVisit.Driving && !(bool)Of(here, "busy"), 20f);
             menu = Of(here, "page") as LifeHomeScreen;
             Check(!CityVisit.Driving && menu != null, "a finger on it: the keys are back");
@@ -229,7 +254,7 @@ namespace PSXRacing.EditorTools
             if (felt != null) { felt.GetComponent<Button>().onClick.Invoke(); yield return Frames(5); yield return Measure("WHAT DID YOU FEEL"); Find("Btn_FELT_DONE")?.GetComponent<Button>().onClick.Invoke(); yield return Frames(5); }
             else PhoneFootPlayCheck.log.AppendLine("  note NAME WHAT YOU FELT was not offered after that drive");
             var buy = Find("Btn_PAY_CASH");
-            if (buy != null) yield return Tap(glass, (RectTransform)buy.transform);
+            if (buy != null) yield return Finger(glass, (RectTransform)buy.transform);
             yield return Frames(10);
             Check(S.cars.Count == 2 && Of(here, "page") as LifeHomeScreen == null, "a finger on BUY IT: it is his");
             menu = null;

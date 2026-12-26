@@ -6233,7 +6233,7 @@ namespace PSXRacing.LifeSim
             y -= 30f;
             if (listing.problem.Length > 0)
             {
-                MenuKit.Label(body, "! SELLER DISCLOSES: " + listing.problem +
+                MenuKit.Label(body, "! SELLER DISCLOSES: " + Viewings.AdSays(listing) +
                         " — priced 45% under book, and you will be fixing it.",
                     15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     MenuKit.Bad, 820f);
@@ -6516,7 +6516,7 @@ namespace PSXRacing.LifeSim
             // because a car you were not allowed to drive is a car priced on
             // trust — 21 of the 36 used-car faults only show up at speed.
             bool canDrive = v.car.fuel > 5f;
-            string tow = Viewings.TowOnly(v.car);
+            string tow = Viewings.TowOnly(v);
             if (tow != null)
             {
                 MenuKit.Button(body, "NO TEST DRIVE",

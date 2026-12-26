@@ -75,8 +75,8 @@ namespace PSXRacing.EditorTools
                 // somebody in the lane before him
                 float look = 5f + v * 0.6f + v * v / 6f; string who = null;
                 foreach (var hit in Physics.BoxCastAll(at + Vector3.up * 0.9f, new Vector3(0.9f, 0.35f, 0.2f), car.transform.forward, car.transform.rotation, look, ~(1 << 2), QueryTriggerInteraction.Ignore))
-                    if (hit.collider.transform.root != car.transform.root && !hit.collider.name.StartsWith("Ground") && hit.collider.gameObject.layer != CityWorld.RoadLayer) { who = hit.collider.name; break; }
-                if (who != null) { want = 0f; held += Time.deltaTime; if (held > 45f) { laneEnd = "held up by " + who; break; } }
+                    if (hit.collider.transform.root != car.transform.root && !hit.collider.name.StartsWith("Ground") && hit.collider.gameObject.layer != CityWorld.RoadLayer && (bend < 14f || hit.rigidbody != null || hit.distance < 1.5f)) { who = hit.collider.name; break; }
+                if (who != null) { want = 0f; held += Time.deltaTime; if (held > 90f) { laneEnd = "held up by " + who; break; } }
                 float now = v * 3.6f;
                 InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(turn / 26f, -1f, 1f), 0f), rightTrigger = now < want - 1f ? 0.55f : now < want ? 0.3f : 0f, leftTrigger = now > want + 3f || want <= 0f ? Mathf.Clamp((now - want) / 18f, 0.25f, 0.8f) : 0f });
                 yield return null;
@@ -88,8 +88,77 @@ namespace PSXRacing.EditorTools
             yield return new WaitForSeconds(0.6f);
         }
 
+        /// <summary>Round the block from this lane and back to it: the shortest way over the street net with no turn on the spot, right turns
+        /// rather than left ones, no freeway and no ramp.</summary>
+        static List<Vector3> Block(CityMap map, int ei, float s, bool along, float clear, out string how)
+        {
+            how = "no block within 2.5 km";
+            int Key(int i, bool f) => i * 2 + (f ? 1 : 0);
+            Vector2 Out(CityMap.Edge e, bool f) => f ? e.TangentAt(e.length - 1f) : -e.TangentAt(1f);
+            Vector2 In(CityMap.Edge e, bool f) => f ? e.TangentAt(1f) : -e.TangentAt(e.length - 1f);
+            int home = Key(ei, along); var cost = new Dictionary<int, float> { { home, 0f } }; var back = new Dictionary<int, int>();
+            var open = new SortedSet<(float g, int k)> { (0f, home) }; int last = -1;
+            while (open.Count > 0 && last < 0)
+            {
+                var (g, k) = open.Min; open.Remove(open.Min);
+                if (g > 2500f) break;
+                var e = map.edges[k >> 1]; bool f = (k & 1) == 1; int node = f ? e.b : e.a; var dir = Out(e, f);
+                foreach (int j in map.nodeEdges[node])
+                {
+                    var o = map.edges[j];
+                    if (j == k >> 1 || o.cls > 3 || o.link || o.bridge || o.tunnel || o.layer != 0 || o.roundabout || o.length < 1f) continue;
+                    bool of = o.a == node; if (o.oneway && !of) continue;
+                    var into = In(o, of); float right = into.x * dir.y - into.y * dir.x;
+                    float h = g + o.length + (right < -0.5f ? 120f : 0f); int ok = Key(j, of);
+                    if (ok == home) { if (g + e.length > 150f) { last = k; break; } continue; }
+                    if (cost.TryGetValue(ok, out float was) && was <= h) continue;
+                    if (cost.TryGetValue(ok, out was)) open.Remove((was, ok));
+                    cost[ok] = h; back[ok] = k; open.Add((h, ok));
+                }
+            }
+            if (last < 0) return null;
+            var keys = new List<int> { last }; while (back.TryGetValue(keys[keys.Count - 1], out int b)) keys.Add(b);
+            keys.Reverse();
+            if (keys[0] != home) return null;
+            // the lanes, and a round corner where the street changes
+            var way = new List<Vector3>(); float all = 0f;
+            void Lane(int k, float from, float to)
+            {
+                var e = map.edges[k >> 1]; bool f = (k & 1) == 1;
+                for (float d = from; ; d = Mathf.Min(d + 5f, to))
+                {
+                    float at = Mathf.Clamp(f ? d : e.length - d, 0f, e.length); var q = RoadSide.LanePoint(e, at, f);
+                    way.Add(new Vector3(q.x, e.YAt(at), q.y));
+                    if (d >= to) break;
+                }
+            }
+            float Trim(int k, bool end)
+            {
+                var e = map.edges[k >> 1]; bool f = (k & 1) == 1; int node = f == end ? e.b : e.a;
+                return map.nodeEdges[node].Count <= 2 ? 0f : Mathf.Min(10f, e.length * 0.4f);
+            }
+            var h0 = map.edges[ei]; float start = along ? s : h0.length - s;
+            for (int n = 0; n <= keys.Count; n++)
+            {
+                int k = n < keys.Count ? keys[n] : home; var e = map.edges[k >> 1];
+                float a = n == 0 ? Mathf.Min(start + clear, e.length - 0.5f) : Trim(k, false), z = n == keys.Count ? Mathf.Max(a + 1f, start - clear) : e.length - Trim(k, true);
+                int c = way.Count;
+                Lane(k, a, Mathf.Max(a + 0.5f, z));
+                all += Mathf.Max(0f, z - a);
+                if (c < 2 || way.Count - c < 2) continue;
+                Vector3 p0 = way[c - 1], d0 = (p0 - way[c - 2]).normalized, p1 = way[c], d1 = (way[c + 1] - p1).normalized;
+                float cross = d0.x * d1.z - d0.z * d1.x;
+                if (Mathf.Abs(cross) < 0.25f) continue;
+                Vector3 to = p1 - p0; float u = Mathf.Clamp((to.x * d1.z - to.z * d1.x) / cross, 0f, 20f); var mid = p0 + d0 * u;
+                var arc = new List<Vector3>(); for (float t = 0.2f; t < 0.95f; t += 0.2f) arc.Add(Vector3.Lerp(Vector3.Lerp(p0, mid, t), Vector3.Lerp(mid, p1, t), t));
+                way.InsertRange(c, arc);
+            }
+            how = keys.Count + " streets, " + all.ToString("0") + " m: " + string.Join(", ", keys.Select(k => map.edges[k >> 1].name).Where(n => !string.IsNullOrEmpty(n)).Distinct());
+            return way;
+        }
+
         /// <summary>From the street through the entrance and the aisles: only over what is paved, round what stands there, over no island.</summary>
-        static List<Vector3> AisleWay(CityWorld world, Vector2 from, Vector2 to)
+        static List<Vector3> AisleWay(CityWorld world, Vector2 from, Vector2 to, Vector2 nose = default)
         {
             CityVisit.FindPlace(world, new CitySpot { number = 1, car = to, mouth = from }, out _, out _, out _);   // (names the city's materials for Hard)
             var hard = typeof(CityVisit).GetMethod("Hard", BindingFlags.NonPublic | BindingFlags.Static);
@@ -102,6 +171,7 @@ namespace PSXRacing.EditorTools
                 if (kind[c] != 0) return kind[c];
                 var p = lo + new Vector2(c % W + 0.5f, c / W + 0.5f);
                 sbyte k = -1;
+                if (nose != default && (p - to).magnitude < 7f && Vector2.Dot(p - to, nose) < -0.8f) return kind[c] = k;   // (behind it: it goes on forwards)
                 if (Physics.Raycast(new Vector3(p.x, 600f, p.y), Vector3.down, out var hit, 900f, (1 << 0) | (1 << CityWorld.RoadLayer), QueryTriggerInteraction.Ignore))
                 {
                     high[c] = hit.point.y;
@@ -296,31 +366,33 @@ namespace PSXRacing.EditorTools
             Check(CityVisit.Driving, "the seller's keys", RaceHandoff.CarSpecId + ", " + (v.car.faults.Count == 0 ? "no faults" : string.Join(", ", v.car.faults.Select(f => f.id))) + ", pull x" + car.faultAccelMult.ToString("0.00"));
             if (!CityVisit.Driving) { Done(); yield break; }
             Vector3 from = car.transform.position; var turned = car.transform.rotation; float m0 = mode.MetersDriven; score = resp != null ? resp.DamageScore : 0f;
-            List<Vector3> down = new List<Vector3> { from };
-            if (map.NearestRoadPoint(Flat(from), 6f, false, out int ei, out float es, out _) && !spot.IsLot)
+            // out onto the street, once round the block, and back to the seller's
+            Vector2 gate = spot.IsLot ? mouth : Flat(from); List<Vector3> trip = null; string round = "no street";
+            if (map.NearestRoadPoint(gate, 40f, true, out int ei, out float es, out _))
             {
-                var e = map.edges[ei]; bool along = Vector2.Dot(e.TangentAt(es), new Vector2(car.transform.forward.x, car.transform.forward.z)) > 0f;
-                for (float d = 5f; d <= 45f; d += 5f) { float s = es + (along ? d : -d); if (s < 4f || s > e.length - 4f) break; var q = RoadSide.LanePoint(e, s, along); down.Add(new Vector3(q.x, e.YAt(s), q.y)); }
+                var e = map.edges[ei]; var tan = e.TangentAt(es); var off = Flat(seller.position) - e.PointAt(es);
+                bool along = e.oneway || tan.x * off.y - tan.y * off.x < 0f;   // (the lane on the seller's side)
+                var loop = Block(map, ei, es, along, spot.IsLot ? 7f : 0f, out round);
+                if (loop != null)
+                {
+                    trip = new List<Vector3> { from };
+                    if (spot.IsLot)
+                    {
+                        // from the aisle to the entrance: on from its nose, not through its own tail
+                        var nose = new Vector2(car.transform.forward.x, car.transform.forward.z).normalized;
+                        var leave = AisleWay(world, mouth, Flat(from), nose) ?? AisleWay(world, mouth, Flat(from));
+                        if (leave == null) { round = "no way out of the lot"; loop = null; trip = null; }
+                        else { leave.Reverse(); trip.AddRange(leave.Skip(2)); trip.AddRange(loop); trip.AddRange(inn.Skip(1)); }
+                    }
+                    else trip.AddRange(loop.Skip(1));
+                }
             }
-            if (down.Count < 3) { down.Add(from + car.transform.forward * 3f); down.Add(from + car.transform.forward * 7f); }
+            Check(trip != null, "a way round the block", round);
+            if (trip == null) { Done(); yield break; }
             t0 = Time.time;
-            yield return DriveAlong(car, down, 26f, 40f, 1.5f);
-            Check(laneEnd == "there", "down the street in the seller's car", (mode.MetersDriven - m0).ToString("0") + " m in " + (Time.time - t0).ToString("0") + " s, up to " + laneSpeed.ToString("0") + " km/h; " + laneEnd);
-            // and back in reverse, eyes on the mirrors
-            t0 = Time.time;
-            while (Time.time - t0 < 30f)
-            {
-                Vector3 off = car.transform.position - from; off.y = 0f;
-                float to = Vector3.Dot(off, turned * Vector3.forward), side = Vector3.Dot(off, turned * Vector3.right);
-                if (to < 2f) break;
-                float err = Mathf.DeltaAngle(car.transform.eulerAngles.y, turned.eulerAngles.y + Mathf.Clamp(side * 5f, -10f, 10f));
-                bool fast = car.speedKmh < -11f || car.speedKmh > 1f && car.currentGear > 0 && false;
-                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(-err / 20f, -1f, 1f), 0f), leftTrigger = fast ? 0f : 0.6f });
-                yield return null;
-            }
-            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = Mathf.Abs(car.speedKmh) > 2f ? 0.4f : 0f });
-            yield return Until(() => Mathf.Abs(car.speedKmh) < 1.5f, 3f);
-            InputSystem.QueueStateEvent(pad, new GamepadState());
+            yield return DriveAlong(car, trip, 32f, 420f, 1.5f);
+            Check(laneEnd == "there", "once round the block in the seller's car", (mode.MetersDriven - m0).ToString("0") + " m in " + (Time.time - t0).ToString("0") + " s, up to " + laneSpeed.ToString("0") + " km/h, at most " + laneOff.ToString("0.0") + " m off the way; " + laneEnd + "; " + round);
+            Check(resp == null || resp.DamageScore <= score, "and touched nothing on the way", resp != null ? (resp.DamageScore - score).ToString("0.0") : "");
             yield return new WaitForSeconds(0.8f);
             Check(ForecourtMode.OfferGetOut && (ForecourtMode.Prompt ?? "").Contains("KEYS"), "back at the seller's: the keys", ForecourtMode.Prompt + "  " + Vector3.Distance(car.transform.position, seller.position).ToString("0") + " m from its place");
             yield return Press(GamepadButton.West);

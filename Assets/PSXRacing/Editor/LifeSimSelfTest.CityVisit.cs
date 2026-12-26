@@ -58,6 +58,36 @@ namespace PSXRacing.EditorTools
             Check(dear == 0 || dearHouse >= dear * 0.6f, "the dear cars stand at the good houses", dearHouse + " of " + dear);
             Check(troubleDear <= trouble * 0.1f, "the ones with a problem do not", troubleDear + " of " + trouble);
 
+            // the car that needs a tow: the advert says so, it stands at a house, it does not pull away; on a car park every car does
+            CityVisit.On = true;
+            try
+            {
+                int bad = 0, tow = 0, towLot = 0, towDrives = 0, keys = 0, lots = 0, lotTow = 0, said = 0;
+                for (int i = 0; i < 160; i++)
+                {
+                    s.newspaper.Clear(); s.viewings.Clear();
+                    CarMarket.RefreshListings(s);
+                    foreach (var l in s.newspaper) if (!l.isNew && l.problem.Length > 0 && i % 2 == 0) l.problem = "Bad transmission";
+                    foreach (var l in s.newspaper)
+                    {
+                        var at = CitySpots.Of(s, l); var see = Viewings.Open(s, l, "paper");
+                        if (l.problem == "Bad transmission") bad++;
+                        if (Viewings.NeedsTow(l))
+                        {
+                            tow++; if (at.IsLot) towLot++; if (!Viewings.WontPullAway(see.car)) towDrives++;
+                            if (Viewings.AskTestDrive(s, see)) keys++;
+                            if (Viewings.AdSays(l) != l.problem && Viewings.TowOnly(see) != null) said++;
+                        }
+                        else if (at.IsLot) { lots++; if (Viewings.WontPullAway(see.car)) lotTow++; }
+                    }
+                }
+                Check(tow > bad / 5 && tow < bad * 3 / 5, "some of the bad gearboxes need a tow", tow + " of " + bad);
+                Check(said == tow && towDrives == 0 && keys == 0, "the advert and the seller say so, and nobody gets the keys", said + " said, " + towDrives + " drive, " + keys + " keys");
+                Check(towLot == 0 && lots > 0 && lotTow == 0, "on a car park stands no car that cannot have come there", towLot + " + " + lotTow + " of " + lots);
+                s.viewings.Clear();
+            }
+            finally { CityVisit.On = false; }
+
             // one afternoon: stamped at the car, paid by the drive home
             s.newspaper.Clear(); CarMarket.RefreshListings(s);
             var ad = s.newspaper[0];

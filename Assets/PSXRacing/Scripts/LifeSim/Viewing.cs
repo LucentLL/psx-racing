@@ -196,6 +196,8 @@ namespace PSXRacing.LifeSim
             bool mapped = FaultLeaks.UsedIdsOn && !string.IsNullOrEmpty(l.problem);
             if (mapped) FaultIds.Disclose(car, l.problem, origin, today);
 
+            KeepsToTheAdvert(s, l, car, origin, today);
+
             // The cooling system, AFTER the faults — the seed reads them, so a
             // car whose used-fault roll turned up "Radiator & Hoses" gets the
             // core and the rubber that fault describes rather than a fresh set
@@ -365,13 +367,48 @@ namespace PSXRacing.LifeSim
         /// together, a slipping gearbox and a worn-out engine, or one of them on a car that has more besides; one to four
         /// tired cars in a hundred. It is not offered for a drive: he says so, and the tow home is in the price.
         /// </summary>
-        public static string TowOnly(OwnedCar car)
+        public static string TowOnly(Viewing v) =>
+            v == null || !Town.CityVisit.On || v.source == "lot" || !WontPullAway(v.car) ? null :
+            (HasClutchRow(v.car) ? "CLUTCH" : "ENGINE") + " IS GONE: IT LEAVES ON A TOW TRUCK";
+
+        public static bool WontPullAway(OwnedCar car) =>
+            car != null && (car.engineBlown || CrashFates.Undrivable(car) || FaultCatalog.Aggregate_(car).accelMult < PullsAwayFrom);
+
+        static bool HasClutchRow(OwnedCar car) => car.faults.Exists(f => f != null && f.id == "trans_slip");
+
+        /// <summary>What the advert says is wrong. Two in five of the bad gearboxes do not move at all, and the advert says so.</summary>
+        public static string AdSays(CarListing l) => NeedsTow(l) ? "Needs clutch, tow it home" : l.problem;
+
+        /// <summary>An advert for a car that does not move under its own power (it stands at a house, never on a lot: CitySpots.Of).</summary>
+        public static bool NeedsTow(CarListing l) =>
+            Town.CityVisit.On && l != null && !l.isNew && l.problem == "Bad transmission" && Town.CitySpots.Hash(KeyOf(l)) % 5 < 2;
+
+        /// <summary>The car keeps to what the advert and the place say: one that needs a tow does not pull away, one that its seller drove
+        /// to a car park does (its worst row that he has not told goes).</summary>
+        static void KeepsToTheAdvert(LifeState s, CarListing l, OwnedCar car, string origin, int today)
         {
-            if (car == null) return null;
-            bool stands = car.engineBlown || CrashFates.Undrivable(car);
-            if (!stands && FaultCatalog.Aggregate_(car).accelMult >= PullsAwayFrom) return null;
-            bool clutch = !stands && car.faults.Exists(f => f != null && f.id == "trans_slip");
-            return (clutch ? "CLUTCH" : "ENGINE") + " IS GONE: IT LEAVES ON A TOW TRUCK";
+            if (!Town.CityVisit.On || l == null) return;
+            if (NeedsTow(l))
+            {
+                for (int i = 0; i < 200 && !WontPullAway(car); i++)
+                    foreach (var f in FaultCatalog.RollUsedFaults(20, 200000f, origin))
+                    {
+                        if (f.id != FaultIds.UsedEngineWorn || car.faults.Exists(o => o.id == f.id)) continue;
+                        FaultCause.Stamp(f, FaultCause.PreviousOwner, today, l.odoMiles);
+                        car.faults.Add(f);
+                    }
+                return;
+            }
+            var at = Town.CitySpots.Of(s, l);
+            if (at == null || !at.IsLot) return;
+            while (WontPullAway(car))
+            {
+                CarFault worst = null;
+                foreach (var f in car.faults)
+                    if (f != null && f.cause != FaultCause.Seller && (worst == null || FaultCatalog.Effect(f.id).accelMult < FaultCatalog.Effect(worst.id).accelMult)) worst = f;
+                if (worst == null) return;
+                car.faults.Remove(worst);
+            }
         }
 
         /// <summary>Why the keys cannot go out again today, or null. One test
@@ -482,7 +519,7 @@ namespace PSXRacing.LifeSim
         public static bool AskTestDrive(LifeState s, Viewing v)
         {
             if (v == null) return false;
-            if (TowOnly(v.car) != null) return false;   // (no favour refused: no leverage)
+            if (TowOnly(v) != null) return false;   // (no favour refused: no leverage)
             if (v.source == "lot") { v.driveAsked = true; return true; }
             if (v.driveAsked) return !v.driveRefused;
             v.driveAsked = true;

@@ -111,7 +111,7 @@ namespace PSXRacing.LifeSim
                 float hh = 58f;
                 ny += hh + 4f;
                 CdPanel("Problem", rx, ny, rw, hh, new Color(0.30f, 0.10f, 0.09f, 1f));
-                EvLine("THE SELLER SAYS: " + listing.problem.ToUpperInvariant(), 20, rx + 14f, ny - 4f, rw - 28f, 26f, Color.white);
+                EvLine("THE SELLER SAYS: " + Viewings.AdSays(listing).ToUpperInvariant(), 20, rx + 14f, ny - 4f, rw - 28f, 26f, Color.white);
                 EvLine("PRICED 45% UNDER BOOK, YOU FIX IT", 20, rx + 14f, ny - 29f, rw - 28f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
             }
 

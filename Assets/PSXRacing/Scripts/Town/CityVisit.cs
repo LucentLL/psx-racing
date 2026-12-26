@@ -449,17 +449,20 @@ namespace PSXRacing.Town
             return false;
         }
 
+        /// <summary>It does not pull away: a truck brings it (Viewings.TowOnly).</summary>
+        bool towed;
+
         /// <summary>What he reads when he stands at it: as on the seller's lot, and whose it is.</summary>
         void Labels()
         {
             if (sellerHook == null) return;
             var h = sellerHook;
             var listing = visit != null && visit.car != null ? Viewings.ListingFor(S, visit) : null;
-            if (listing != null) { h.title = visit.car.displayName.ToUpperInvariant(); seller = CitySpots.Seller(listing); }
+            if (listing != null) { h.title = visit.car.displayName.ToUpperInvariant(); seller = CitySpots.Seller(listing); towed = Viewings.TowOnly(visit) != null; }
             // (bought, the visit is off the books: the car keeps its name)
             if (bought)
             {
-                h.detail = "Yours. " + Name(false) + " brings it over: it stands in your garage.";
+                h.detail = "Yours. " + (towed ? "The tow truck" : Name(false)) + " brings it over: it stands in your garage.";
                 h.action = h.action2 = ""; h.onUse = h.onUse2 = null;
             }
             else if (listing == null)

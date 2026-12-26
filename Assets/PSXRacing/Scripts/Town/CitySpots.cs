@@ -86,6 +86,7 @@ namespace PSXRacing.Town
             var taken = new HashSet<int>();
             if (s != null && s.newspaper != null) foreach (var o in s.newspaper) if (o != l && o.citySpot > 0) taken.Add(o.citySpot);
             var order = For(l);
+            if (Viewings.NeedsTow(l)) order = System.Array.FindAll(order, no => !All[no - 1].IsLot);   // (nobody drove it to a car park)
             // of the first two that are free, the advert itself says which: not every dear car at the same house
             int first = 0, second = 0;
             foreach (int no in order)
@@ -106,7 +107,7 @@ namespace PSXRacing.Town
         }
 
         /// <summary>Not string.GetHashCode: that one may differ from one run of the game to the next.</summary>
-        static int Hash(string t)
+        public static int Hash(string t)
         {
             uint h = 2166136261;
             foreach (char c in t) h = (h ^ c) * 16777619;
