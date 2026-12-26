@@ -228,11 +228,17 @@ namespace PSXRacing.EditorTools
         /// <summary>A picture in software takes longer than Tony waits: the first order is called in when the pictures before it are taken.</summary>
         void HoldRing(bool hold) => typeof(PhoneInHand).GetField("ringAt", Any).SetValue(FindFirstObjectByType<PhoneInHand>(), hold ? float.MaxValue : Time.unscaledTime);
         bool holdBell;
-        /// <summary>... and longer than the phone rings: its four rings begin when the picture is taken.</summary>
+        /// <summary>... and longer than the phone rings, even one frame does when the phone is drawn for the first time: while this is on the
+        /// four rings stand still (their clock is set ahead).</summary>
         IEnumerator HoldBell()
         {
             var at = typeof(LifeHomeScreen).GetField("overAt", Any);
-            for (holdBell = true; holdBell && At(PhoneStep.Bell); ) { at.SetValue(menu, Time.unscaledTime); yield return null; }
+            holdBell = true;
+            while (holdBell)
+            {
+                if (At(PhoneStep.Bell)) at.SetValue(menu, Time.unscaledTime + 1000f);
+                yield return null;
+            }
         }
 
         IEnumerator Work()
@@ -254,9 +260,9 @@ namespace PSXRacing.EditorTools
             HoldRing(true);
             Check(!PizzaRun.ShiftOn && S.slotIndex >= 0 && ShopScreen.Up == null, "nothing is spent yet");
             yield return Shot("work_counter", 1920, 1080);
+            StartCoroutine(HoldBell());
             HoldRing(false);
             yield return Until(() => At(PhoneStep.Bell), 15f);
-            StartCoroutine(HoldBell());
             Check(At(PhoneStep.Bell) && Over != null && PhoneLine.Now.matter == PhoneTalk.AboutOrder, "the first order is called in", PhoneLine.Now);
             yield return Shot("work_rings", 1920, 1080);
             holdBell = false;

@@ -53,9 +53,9 @@ namespace PSXRacing.EditorTools
             yield return DeskShot("work_desk_first", 1920, 1080);
 
             // ---- the call, over the machine ----
+            StartCoroutine(HoldBell());
             HoldRing(false);
             yield return Until(() => At(PhoneStep.Bell), 15f);
-            StartCoroutine(HoldBell());
             yield return Frames(4);
             Check(At(PhoneStep.Bell) && PhoneLine.Now.matter == PhoneTalk.AboutOrder, "the first order is called in, while he sits there", PhoneLine.Now);
             Check(up.Stage.PhoneInSight && up.Stage.Room.PhoneRings, "it rings on its boxes, beside the machine");
