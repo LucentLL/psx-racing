@@ -76,6 +76,18 @@ namespace PSXRacing
         public Quaternion q, q0;
         public float size, highest;
         public Vector3 start;
+        /// <summary>
+        /// UNDER A CAR (coordinator, 12-26: driving over the lying sign threw it above the roof line). What lies in the road when a car
+        /// comes goes under it: while that car stands over it the body does not lift it, it is held low and dragged a little, and behind
+        /// the tail it skids and spins on, close to the ground. <see cref="by"/>: the car that broke it off or ran over it last (the
+        /// first had it on its hood and roof: it meets it as before).
+        /// </summary>
+        public Rigidbody under, by;
+        float underT, down, low; bool held, ridden, slim;
+        /// <summary>For the tests (<see cref="Watch"/>): its highest corner over the ground since it was last set going.</summary>
+        public float tall, tallUnder;
+        /// <summary>For the tests: off = as before 12-26, the body lifts it.</summary>
+        public static bool GoesUnder = true;
         Vector3 markP; Quaternion markQ = Quaternion.identity; float markT;
         /// <summary>The scrape: how fast it slides on the ground now; the bounce this step (m/s), for the sound.</summary>
         public float slide, bounce;
@@ -107,7 +119,7 @@ namespace PSXRacing
         /// <summary>One step. False when it has left the world (no ground under it for a long fall).</summary>
         public bool Step(float dt, List<KnockCar> cars)
         {
-            p0 = p; q0 = q; slide = 0f; bounce = 0f; onGround = false;
+            p0 = p; q0 = q; slide = 0f; bounce = 0f; onGround = false; held = false;
             v += Vector3.down * (G * dt);
             float sp = v.magnitude;
             if (sp > 0.5f) v *= 1f / (1f + drag * sp * dt);
@@ -180,7 +192,8 @@ namespace PSXRacing
                 if (v.sqrMagnitude < 0.8f * 0.8f && w.sqrMagnitude < 2f * 2f) { float s = 1f / (1f + 6f * dt); v *= s; w *= s; }
             }
             Limit();
-            highest = Mathf.Max(highest, p.y - gp.y);
+            low = p.y - gp.y; highest = Mathf.Max(highest, low); down = onGround ? down + dt : 0f;
+            if (Watch) for (int i = 0; i < np; i++) { float h = p.y + r[i].y - gy[i]; if (held) tallUnder = Mathf.Max(tallUnder, h); else tall = Mathf.Max(tall, h); }
             bool quiet = onGround && v.sqrMagnitude < 0.3f * 0.3f && w.sqrMagnitude < 0.6f * 0.6f;
             still = quiet ? still + dt : 0f;
             // or it gets nowhere: half a second on the ground and hardly a hand's breadth on (a long post on uneven ground trembles between
@@ -202,6 +215,12 @@ namespace PSXRacing
             for (int c = 0; c < cars.Count; c++)
             {
                 var k = cars[c];
+                if (under != null && k.rb == under)
+                {
+                    underT += dt;
+                    if (underT < 0.1f || Over(k, np, dt)) { held = true; continue; }
+                    under = null; Out(); continue;
+                }
                 float reach = size + k.half.z + 0.5f;
                 if ((p - k.pos).sqrMagnitude > reach * reach) continue;
                 var inv = Quaternion.Inverse(k.rot);
@@ -212,15 +231,17 @@ namespace PSXRacing
                 {
                     Vector3 l = inv * (p + r[i] - at);
                     if (Mathf.Abs(l.x) > k.half.x || Mathf.Abs(l.z) > k.half.z || l.y < -k.half.y - 0.1f) continue;
-                    float top = k.Top(l.z, out float slope), under = top - l.y;
-                    if (under <= 0f) continue;
+                    float top = k.Top(l.z, out float slope), depth = top - l.y;
+                    if (depth <= 0f) continue;
+                    // it slides along the road by now and another car catches it up: under that one too
+                    if (GoesUnder && down > 0.3f && low < 0.5f && k.rb != by && (k.vel - v).sqrMagnitude > 9f) { Go(k); held = true; deep = 0f; for (int j = 0; j < np; j++) r[j] = q * pts[j]; break; }
                     Vector3 n; float pen;
                     float front = k.half.z - l.z, back = k.half.z + l.z, edge = k.half.x - Mathf.Abs(l.x);
                     // low on the nose: ahead; else up the slope it lies on; right at a flank: aside
                     if (l.y < top - 0.18f && front < 0.55f && front < edge) { n = Vector3.forward; pen = front; }
                     else if (l.y < top - 0.18f && back < 0.35f && back < edge) { n = Vector3.back; pen = back; }
                     else if (l.y < top - 0.25f && edge < 0.30f) { n = new Vector3(Mathf.Sign(l.x), 0f, 0f); pen = edge; }
-                    else { n = new Vector3(0f, 1f, -slope).normalized; pen = under * n.y; }
+                    else { n = new Vector3(0f, 1f, -slope).normalized; pen = depth * n.y; }
                     n = k.rot * n;
                     Vector3 u = v + Vector3.Cross(w, r[i]) - k.vel;
                     float vn = Vector3.Dot(u, n);
@@ -235,6 +256,61 @@ namespace PSXRacing
                 }
                 if (deep > 0f) p += dn * Mathf.Min(deep, 0.6f);
             }
+        }
+
+        /// <summary>A car comes over it as it lies: a drag along the road and a turn about the upright, nothing upward.</summary>
+        public void Go(KnockCar k)
+        {
+            under = k.rb; by = k.rb; underT = 0f; ridden = true; slim = false; if (Watch) tall = tallUnder = 0f;
+            Flatten(0.35f);
+            float h = Mathf.Repeat(p.x * 0.37f + p.z * 0.61f, 1f);
+            v += new Vector3(k.vel.x, 0f, k.vel.z) * (0.18f + 0.15f * h);
+            w += Vector3.up * ((h - 0.5f) * 5f);
+        }
+
+        static readonly List<Vector3> flat = new List<Vector3>();
+        /// <summary>
+        /// The wheels press it flat: a street name set across a stop sign lies on three of its corners, the fourth at 0.88 m, and came
+        /// through the hood of the car above it. Its own copy of the triangles is squeezed toward the road, once; it lies flat from then on.
+        /// </summary>
+        void Flatten(float most)
+        {
+            if (mesh == null || shell == null || shell.kit || !Under(p, 1.6f + size, 40f, out var g)) return;
+            Vector3 n = Quaternion.Inverse(q) * g.normal; float mid = Vector3.Dot(p - g.point, g.normal), top = 0f;
+            foreach (var a in pts) top = Mathf.Max(top, mid + Vector3.Dot(a, n));
+            if (top <= most) return;
+            float less = 1f - most / top;
+            mesh.GetVertices(flat); for (int i = 0; i < flat.Count; i++) flat[i] -= n * (Vector3.Dot(flat[i], n) * less);
+            mesh.SetVertices(flat); mesh.RecalculateBounds();
+            for (int i = 0; i < pts.Length; i++) pts[i] -= n * (Vector3.Dot(pts[i], n) * less);
+            p -= g.normal * (mid * less); p0 = p;
+        }
+
+        bool Over(KnockCar k, int np, float dt)
+        {
+            var inv = Quaternion.Inverse(k.rot); Vector3 at = k.pos + k.vel * dt;
+            for (int i = 0; i < np; i++) { Vector3 l = inv * (p + r[i] - at); if (Mathf.Abs(l.x) < k.half.x && Mathf.Abs(l.z) < k.half.z) return true; }
+            return false;
+        }
+
+        /// <summary>
+        /// Out behind the tail: a slim one (a mailbox, a bare post) rolls about its own post, a wide face only rocks and spins flat: on
+        /// its edge it would stand higher than a bumper.
+        /// </summary>
+        void Out()
+        {
+            float s = new Vector2(v.x, v.z).magnitude; Vector3 post = q * Vector3.up; if (s < 1f || Mathf.Abs(post.y) > 0.7f) return;
+            float wide = 0f; for (int i = 0; i < pts.Length; i++) wide = Mathf.Max(wide, pts[i].x * pts[i].x + pts[i].z * pts[i].z);
+            slim = wide < 0.27f * 0.27f; if (Vector3.Dot(post, Vector3.Cross(Vector3.up, v)) < 0f) post = -post;
+            w += post * (slim ? Mathf.Min(5f, 1.5f + 0.4f * s) : 0.5f); v.y = Mathf.Max(v.y, slim ? 0.7f : 0.35f);
+        }
+
+        /// <summary>For the tests: how high its highest corner stands over the road as it is now.</summary>
+        public float High()
+        {
+            if (!Under(p, 1.6f + size, 40f, out var g)) return 0f; float h = 0f;
+            foreach (var a in pts) { Vector3 b = p + q * a; h = Mathf.Max(h, b.y - g.point.y + (g.normal.x * (b.x - g.point.x) + g.normal.z * (b.z - g.point.z)) / g.normal.y); }
+            return h;
         }
 
         /// <summary>The mass a push along n at r finds (kg).</summary>
@@ -264,6 +340,12 @@ namespace PSXRacing
         {
             float s = w.magnitude; if (s > 16f) w *= 16f / s;
             if (v.y > 5.5f) v.y = 5.5f;
+            if (!ridden) return;
+            // under the car no end of it comes up into the floor; and what was run over stays low till it rests: at 70 mph the flat sign caught
+            // an edge as it slid out and stood up 1.2 m behind the tail (a slim one may still roll about its own post)
+            v.y = Mathf.Min(v.y, held ? 0.2f : 0.7f);
+            Vector3 tip = new Vector3(w.x, 0f, w.z); if (slim) { Vector3 post = q * Vector3.up; tip -= post * Vector3.Dot(tip, post); }
+            float t = tip.magnitude; if (t > 0.5f) w -= tip * (1f - 0.5f / t);
         }
 
         void Turn(Vector3 a)

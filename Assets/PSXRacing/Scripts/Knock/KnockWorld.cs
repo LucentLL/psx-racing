@@ -551,12 +551,12 @@ namespace PSXRacing
                     if (p.moving || p.go == null) { nearLie.RemoveAt(i); continue; }   // (on its way again, or put away)
                     if (Flat(p.p - k.pos) > reach * reach || Time.time - p.born < 0.8f) continue;
                     Vector3 q = inv * (p.p - k.pos);
-                    if (Mathf.Abs(q.x) > k.half.x + 0.1f || Mathf.Abs(q.z) > k.half.z + 0.1f || Mathf.Abs(q.y) > k.half.y + 1f || moving.Count >= MostMoving) continue;
+                    if (Mathf.Abs(q.x) > k.half.x + 0.1f || Mathf.Abs(q.z) > k.half.z + (KnockPiece.GoesUnder ? 0.5f : 0.1f) || Mathf.Abs(q.y) > k.half.y + 1f || moving.Count >= MostMoving) continue;
                     nearLie.RemoveAt(i); lying.Remove(p); moving.Add(p); p.moving = true; p.still = 0f; p.born = Time.time;
                     if (p.go != null && !p.go.activeSelf) p.go.SetActive(true);
                     float h = Hash(p.p, 7);
-                    p.v += new Vector3(k.vel.x, 0f, k.vel.z) * (0.18f + 0.15f * h) + Vector3.up * 0.5f;
-                    p.w += Vector3.up * ((h - 0.5f) * 5f);
+                    if (KnockPiece.GoesUnder) p.Go(k);
+                    else { p.tall = 0f; p.v += new Vector3(k.vel.x, 0f, k.vel.z) * (0.18f + 0.15f * h) + Vector3.up * 0.5f; p.w += Vector3.up * ((h - 0.5f) * 5f); }
                     Sound().Land(p.voice, Mathf.Min(6f, k.vel.magnitude * 0.3f), p.p);
                     if (k.player && !RaceReplay.Playing)
                     {   // under his own wheels it is felt: a short clank, a small shake, no force on the car
@@ -618,7 +618,7 @@ namespace PSXRacing
                     p.v += Vector3.up * Mathf.Min(1.5f, 0.35f + 0.03f * V) * (0.7f + 0.6f * h2);
                     p.w += Vector3.up * ((at.x > 0f ? 1f : -1f) * (0.8f + 0.05f * V) * (0.5f + h2)) + fwd * (h * 2f);
                 }
-                p.start = p.p;
+                p.start = p.p; p.by = k.rb;
                 if (moving.Count >= MostMoving) Rest();
                 moving.Add(p);
             }
