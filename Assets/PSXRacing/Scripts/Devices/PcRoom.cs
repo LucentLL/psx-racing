@@ -101,10 +101,7 @@ namespace PSXRacing.Devices
             var fwd = root.transform.InverseTransformDirection(look * Vector3.forward);
             seenFront = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.42f, BezelZ(0.42f)) - eye);
             seenWall = tanH * Vector3.Dot(fwd, new Vector3(0f, 0.40f, 0.652f) - eye);
-            // (how high the wall is seen beside the monitor: the calendar hangs from there)
-            var up = root.transform.InverseTransformDirection(look * Vector3.up);
-            var beside = new Vector3(0.47f, eye.y, 0.652f) - eye;
-            seenTop = eye.y + (tanV * Vector3.Dot(fwd, beside) - Vector3.Dot(up, beside)) / Mathf.Max(0.2f, up.y - tanV * fwd.y);
+            seenTop = TopOf(eye, look, tanV);
             FitSet(eye, fwd, tanH);
             // The camera looks down as much as the monitor leans back: its side stands upright in the picture and hides the wall
             // up to one angle, while an upright line on the wall leans inward as it goes down. So a poster is held by its upper
@@ -141,8 +138,25 @@ namespace PSXRacing.Devices
                     leftNote = from.y - (from.y - at) * (BezelZ(LeftNote) - from.z) / (WallZ - from.z) - (under ? 0.029f : 0f);
                 }
             }
+        }
+
+        /// <summary>How high the wall is seen beside the monitor (the eye is the room's, the look the world's).</summary>
+        float TopOf(Vector3 eye, Quaternion look, float tanV)
+        {
+            Vector3 fwd = root.transform.InverseTransformDirection(look * Vector3.forward), up = root.transform.InverseTransformDirection(look * Vector3.up);
+            var beside = new Vector3(0.47f, eye.y, 0.652f) - eye;
+            return eye.y + (tanV * Vector3.Dot(fwd, beside) - Vector3.Dot(up, beside)) / Mathf.Max(0.2f, up.y - tanV * fwd.y);
+        }
+
+        /// <summary>After Fit, with the leaned-back view: the calendar hangs where both views show all of it.</summary>
+        public void Hang(Vector3 deskEye, Quaternion deskLook, float tanV)
+        {
+            if (Set) seenTop = Mathf.Min(seenTop, TopOf(root.transform.InverseTransformPoint(deskEye), deskLook, tanV));
             Write();
         }
+
+        /// <summary>The notes on the monitor: no name may lie over one.</summary>
+        internal readonly List<Transform> Stuck = new List<Transform>();
 
         public void Show(bool on) { if (root != null && root.activeSelf != on) root.SetActive(on); }
 
@@ -265,11 +279,12 @@ namespace PSXRacing.Devices
             written = now;
             foreach (var p in papers) Kill(p);
             papers.Clear();
+            Stuck.Clear();
             if (s == null) return;
             var notes = Notes(s);
             // (the desk with its things: three notes, clear of the phone and the calendar on the right, under the poster and over the mail on the left)
             (float x, float y, float roll)[] spots = Set
-                ? new[] { (0.1985f, 0.482f, -3.5f), (0.2005f, 0.416f, 2.5f), (-0.1995f, 0.384f, 4f) }
+                ? new[] { (0.1985f, 0.450f, -3.5f), (0.2005f, 0.392f, 2.5f), (-0.1995f, 0.384f, 4f) }
                 : new[] { (0.1985f, 0.487f, -3.5f), (-0.1995f, leftNote, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
             var inks = new[] { new Color(0.96f, 0.86f, 0.36f), new Color(0.97f, 0.62f, 0.66f), new Color(0.64f, 0.86f, 0.58f), new Color(0.96f, 0.86f, 0.36f) };
             for (int i = 0; i < notes.Count && i < spots.Length; i++) Note(notes[i], spots[i].x, spots[i].y, spots[i].roll, inks[i]);
@@ -277,7 +292,7 @@ namespace PSXRacing.Devices
             const float CalW = 0.16f;
             float Beside = Set ? 0.562f : 0.542f;
             float wall = seenWall - WallFrom;
-            if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, 0.445f, 0.652f), 1f);
+            if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, Set ? Mathf.Min(0.445f, seenTop - 0.009f - CalW * 392f / 320f * 0.5f) : 0.445f, 0.652f), 1f);
             else if (wall > 0.12f)
             {
                 float small = Mathf.Min(Set ? 0.70f : 0.72f, (wall - 0.036f) / CalW);
@@ -335,6 +350,7 @@ namespace PSXRacing.Devices
             go.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, -0.2f, 0.98f)) * Quaternion.Euler(Lift, 0f, roll);
             papers.Add(go);
             var card = Quad(go.transform, "Card", Vector3.zero, new Vector2(Side, Side), paper, new Rect(0f, 0f, 1f, 1f));
+            Stuck.Add(card.transform);
             var tint = new MaterialPropertyBlock();
             tint.SetColor("_BaseColor", ink); tint.SetColor("_Color", ink);
             card.GetComponent<Renderer>().SetPropertyBlock(tint);

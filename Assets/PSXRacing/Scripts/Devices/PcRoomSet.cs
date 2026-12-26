@@ -117,7 +117,7 @@ namespace PSXRacing.Devices
             handset.SetScreen(lcd.Picture);
             Things.Add(new Thing { id = "phone", at = foot, box = Between(-0.034f, 0f, -0.045f, 0.034f, 0.150f, 0.060f) });
 
-            cdRoot = Spot("Discs", new Vector3(0.600f, 0f, 0.225f), 0f);
+            cdRoot = Spot("Discs", new Vector3(0.575f, 0f, 0.225f), 0f);
             cdThing = new Thing { id = "cds", at = cdRoot, box = Between(-0.08f, 0f, -0.07f, 0.08f, 0.03f, 0.07f) };
             Things.Add(cdThing);
             var disc = Disc(0.060f, 0.0075f, Px2(1540, 520, 300, 300));
@@ -314,13 +314,14 @@ namespace PSXRacing.Devices
             Clear(cdBits);
             {
                 float y = 0f;
-                float[] turn = { 2f, -4f, 6f, -1f, -7f, 3f, 9f, -3f, 5f, -8f, 1f, 4f };
-                int n = Mathf.Clamp(2 + wait, 2, turn.Length);
+                const int Always = 5;
+                float[] turn = { 2f, -4f, 3f, -2f, 7f, -7f, 3f, 9f, -3f, 5f, -8f, 1f, 4f, -5f };
+                int n = Mathf.Clamp(Always + wait, Always, turn.Length);
                 for (int i = 0; i < n; i++)
                 {
-                    // (his own music and the blanks at the bottom, what waits for a buyer on them)
-                    int spine = i == 0 ? 4 : i == 1 ? 5 : (i - 2) % 4;
-                    Rect cover = i <= 1 ? Px2(1041, 257, 282, 248) : Px2(1041 + (i - 2) % 3 * 290, 1, 282, 248);
+                    // (his own music at the bottom, four blank ones on it, always; what he burned and waits for a buyer on them)
+                    int spine = i == 0 ? 4 : i < Always ? 5 : (i - Always) % 4;
+                    Rect cover = i == 0 ? Px2(1041, 257, 282, 248) : i < Always ? Px2(1561, 257, 282, 248) : Px2(1041 + (i - Always) % 3 * 290, 1, 282, 248);
                     var go = Box("Case" + i, new Vector3((i % 3 - 1) * 0.003f, y + 0.0052f, (i % 2) * 0.003f), new Vector3(0.142f, 0.0104f, 0.125f), turn[i], glossy,
                         Px2(1041, 521 + spine * 40, 478, 34), Px2(1044, 521 + 5 * 40, 20, 34), cover, cdRoot);
                     cdBits.Add(go);
@@ -403,7 +404,7 @@ namespace PSXRacing.Devices
                 if (rangAt >= 0f) { rangAt = -1f; handset.SetLit(false); lcd?.Show(restTop, new[] { restWord }, "", true, false); handset.transform.localRotation = Quaternion.identity; }
                 return;
             }
-            if (rangAt < 0f) { rangAt = Time.unscaledTime; handset.SetLit(true); lcd?.Show("", new[] { "SOMEBODY", "IS CALLING" }, "", true, true); }
+            if (rangAt < 0f) { rangAt = Time.unscaledTime; handset.SetLit(true); lcd?.Show("", new[] { "PHONE", "CALL" }, "", true, true); }
             float t = Mathf.Repeat(Time.unscaledTime - rangAt, 2.0f);
             float shake = t < 1.1f ? Mathf.Sin(Time.unscaledTime * 95f) : 0f;
             handset.transform.localRotation = Quaternion.Euler(0f, shake * 1.4f, shake * 1.1f);

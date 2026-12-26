@@ -466,6 +466,7 @@ namespace PSXRacing.Devices
             useFov = Mathf.Clamp(2f * Mathf.Atan(need) * Mathf.Rad2Deg, 6f, 80f);
             if (roomOn) room.Fit(usePos, useRot, need * aspect, need);
             FrameDesk(aspect);
+            if (roomOn) room.Hang(deskPos, deskRot, Mathf.Tan(deskFov * 0.5f * Mathf.Deg2Rad));
             if (!Moving) Snap();
         }
 
