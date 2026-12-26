@@ -107,6 +107,8 @@ namespace PSXRacing.EditorTools
         const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Instance;
         Gamepad pad;
         Keyboard keys;
+        Mouse mouse;
+        Touchscreen touch;
         LifeHomeScreen screen;
         float stopAt;
         InputSettings.BackgroundBehavior backgroundWas;
@@ -153,6 +155,63 @@ namespace PSXRacing.EditorTools
             yield return Frames(4);
         }
         IEnumerator Digit(int d) => Type(new[] { Key.Digit0, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 }[d]);
+
+        /// <summary>The middle of a control, on the window: through the computer's glass where it is drawn there.</summary>
+        Vector2 Mid(string name, bool onGlass)
+        {
+            var go = Find(name);
+            Check(go != null, "there is " + name);
+            if (go == null) return default;
+            Canvas.ForceUpdateCanvases();
+            var c = new Vector3[4];
+            ((RectTransform)go.transform).GetWorldCorners(c);
+            var mid = (c[0] + c[2]) * 0.5f;
+            if (!onGlass) return mid;
+            var stage = Get<DeviceStage>("deviceStage");
+            if (stage == null || !Get<bool>("deviceUp")) { Check(false, "the computer is on the modelled PC"); return mid; }
+            Physics.SyncTransforms();
+            Vector3 f = stage.Device.FeedCamera.WorldToScreenPoint(mid);
+            var px = stage.Device.FeedPixels;
+            stage.UvToScreen(new Vector2(f.x / px.x, f.y / px.y), out var on);
+            return on;
+        }
+
+        /// <summary>The device's own events: down and up at one place of the window.</summary>
+        IEnumerator Point(bool finger, Vector2 px)
+        {
+            if (finger) InputSystem.QueueStateEvent(touch, new TouchState { touchId = 5, phase = UnityEngine.InputSystem.TouchPhase.Began, position = px });
+            else
+            {
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = px });
+                yield return Frames(2);
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = px }.WithButton(MouseButton.Left, true));
+            }
+            yield return Frames(3);
+            if (finger) InputSystem.QueueStateEvent(touch, new TouchState { touchId = 5, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = px });
+            else InputSystem.QueueStateEvent(mouse, new MouseState { position = px });
+            yield return Frames(6);
+        }
+
+        IEnumerator SignUpBy(bool finger, EventDef ev)
+        {
+            string by = finger ? "a tap" : "a click";
+            yield return Page("computer", ("pcView", "site"), ("pcPlace", "event:" + ev.id));
+            Check(Events.ActiveEntry(S, ev) == null && Find("Btn_SIGNUP " + ev.id) != null, "not signed up, the page again");
+            int cash = S.money, prints = S.prints != null ? S.prints.Count : 0;
+            yield return Point(finger, Mid("Btn_SIGNUP " + ev.id, true));
+            Check(Over != null && PhoneLine.Now != null && PhoneLine.Now.place == "event:" + ev.id, by + " on SIGN UP: he calls them, over the page", PhoneLine.Now);
+            yield return Until(() => At(PhoneStep.Talk), 20f);
+            Check(Now != null && Now.node == "ev.hello", "the organizer answers", Now?.node);
+            yield return Point(finger, Mid("Btn_talk_1", false));
+            Check(Now != null && Now.node == "ev.fee", by + " on his car: he says the fee", Now?.Said);
+            yield return Point(finger, Mid("Btn_talk_1", false));
+            Check(Events.ActiveEntry(S, ev) != null && S.money == cash - ev.fee && Now != null && Now.node == "ev.done", by + " on SIGN ME UP: signed up, the fee is paid", MenuKit.Money(cash - S.money));
+            if (PcSites.On) Check(S.prints != null && S.prints.Count == prints + ev.races.Length, "the maps are printed", S.prints != null ? S.prints.Count - prints : 0);
+            yield return Point(finger, Mid("Btn_HANG_UP", false));
+            yield return Frames(10);
+            Check(Over == null && PhoneLine.Now == null && Get<string>("tab") == "computer" && Get<string>("pcPlace") == "event:" + ev.id, by + " on HANG UP: the same page", Get<string>("pcPlace"));
+            Check(FindObjectsByType<Text>().Any(t => t.text == "SIGNED UP"), "the page has the stamp");
+        }
 
         IEnumerator PadTo(string name)
         {
@@ -274,7 +333,7 @@ namespace PSXRacing.EditorTools
 
         IEnumerator Start()
         {
-            stopAt = Time.realtimeSinceStartup + 420f;
+            stopAt = Time.realtimeSinceStartup + 900f;
             yield return Frames(30);
             screen = FindFirstObjectByType<LifeHomeScreen>();
             Check(screen != null, "the home screen is up");
@@ -337,6 +396,7 @@ namespace PSXRacing.EditorTools
             Check(Sel() == selWas, "and the cursor stands where it stood", Sel());
 
             // ---- 3. again, no waiting, all the way ----
+            string before = JsonUtility.ToJson(S);
             steps.Clear();
             yield return Press(GamepadButton.South);
             yield return new WaitForSecondsRealtime(0.7f);
@@ -358,6 +418,18 @@ namespace PSXRacing.EditorTools
             Check(FindObjectsByType<Text>().Any(t => t.text == "SIGNED UP"), "the page has the stamp");
             var saved = LifeSimManager.Loaded;
             Check(saved != null && Events.ActiveEntry(saved, ev) != null && saved.money == S.money, "and it is in the save");
+
+            // the same from start to finish with a pointer alone: SIGN UP through the curved glass, the answers on the window
+            mouse = InputSystem.AddDevice<Mouse>();
+            touch = InputSystem.AddDevice<Touchscreen>();
+            foreach (bool finger in new[] { false, true })
+            {
+                JsonUtility.FromJsonOverwrite(before, S);
+                yield return SignUpBy(finger, ev);
+            }
+            InputSystem.RemoveDevice(mouse); mouse = null;
+            InputSystem.RemoveDevice(touch); touch = null;
+            yield return Frames(4);
 
             // ---- 4. a shop rings over the page ----
             var car = S.cars[1];
@@ -458,6 +530,7 @@ namespace PSXRacing.EditorTools
         void Done()
         {
             stopAt = 0f;
+            foreach (var d in new InputDevice[] { mouse, touch }) if (d != null) try { InputSystem.RemoveDevice(d); } catch { }
             if (pad != null) { try { InputSystem.RemoveDevice(pad); } catch { } }
             if (keys != null)
             {
