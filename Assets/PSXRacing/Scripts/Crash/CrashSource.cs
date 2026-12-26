@@ -58,10 +58,28 @@ namespace PSXRacing
         public bool[] onTrunk;
         /// <summary>...it is part of a pop-up lamp: its lid or its box.</summary>
         public bool[] pop;
+        /// <summary>...it is the frame round a lamp's glass (the white rings of the AE86's indicators): the glass breaks, the frame does not.</summary>
+        public bool[] frame;
+        /// <summary>...it is a second hull inside the first (the late Mustang's: nose to tail, 3 to 12 cm behind the skin): it stays behind it (null: none).</summary>
+        public bool[] hull;
+        /// <summary>...it is a bumper of its own in front of the nose, a thin bar from side to side (null: none; <see cref="CrashWork"/>, Bars).</summary>
+        public bool[] bar;
         /// <summary>The places on the walls of a pop-up lamp's well, under its lid (null: no such well). They belong to the body's own shell; the
         /// skin in front of them goes in further than they do, and after 45 mph into the corner the FD's side wall stood in its nose
         /// as a grey plate beside the bumper's lamp (12-25). They go back until the skin covers them (<see cref="WellOf"/>).</summary>
         public bool[] well;
+        /// <summary>The well's dark edge under the wing's skin: these places go where the skin straight above them goes (the first index of its
+        /// triangle in <see cref="tris"/>, and where in it). On its own way the edge came up through the paint as a black hook.</summary>
+        public int[] tucked, tuckTri; public Vector2[] tuckAt;
+        /// <summary>A lamp's glass laid on a panel that goes on behind it: it has no housing to be driven into (the panel came out through
+        /// it in strips), so it goes with the panel, as a fog lamp does.</summary>
+        public bool[] laid;
+        /// <summary>An opened body: its insides and the whole car's <see cref="hull"/> shells (<see cref="SkinOf"/>). What stays behind the skin.</summary>
+        public bool[] hid;
+        /// <summary>A pop-up lamp in ONE box with its lid, in a bucket of the body's own a finger behind the bumper's skin (the mid-engined
+        /// coupe). Between the bumper and the wheel there is that much more tin: its nose goes in no further than <see cref="CrashWork.BoxIn"/> of
+        /// the way to the tyre (12-25: at 45 mph lamp and bucket came out through the skin).</summary>
+        public bool lampBox;
         /// <summary>The car's own opening bonnet (its points and triangles): what of the body is bonnet.</summary>
         public Vector3[] hoodPos; public int[] hoodTris;
         /// <summary>This whole mesh is 1 the bonnet, 2 none of it; 0: ask the two above.</summary>
@@ -89,6 +107,8 @@ namespace PSXRacing
         /// a bite out of it, 12-25). null: by its own middle.
         /// </summary>
         public int[][] ride;
+        /// <summary>...and how far back the piece's own outer face is over each of those places (its middle, where it does not cover the place).</summary>
+        public float[][] rideFace;
         /// <summary>The point of a triangle nearest to p, as the weights of its corners.</summary>
         internal static Vector3 OnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
         {
@@ -108,11 +128,15 @@ namespace PSXRacing
         }
         /// <summary>A small lamp on the SIDE of a bumper (a marker): the skin's triangle it sits on (three places) and where on it.</summary>
         public int[][] flank; public Vector3[] flankAt;
+        /// <summary>...and the same for its end at the wheel: the metal between is pressed narrower than the marker is long.</summary>
+        public int[][] flankEnd; public Vector3[] flankEndAt;
         /// <summary>A chrome bumper of its own across the tail (it goes in as a whole).</summary>
         public bool tailBar;
         public Vector3[] anchor;
         /// <summary>...a lamp's own unit.</summary>
         public bool[] lens, corner;
+        /// <summary>...the exhaust's tip that sits in this muffler and stands out behind it: the two move as one (-1: none).</summary>
+        public int[] sits;
         /// <summary>...and how far back a wide one runs per metre across.</summary>
         public float[] slope;
         /// <summary>...a lamp under a lid (it folds away): it must not come out through it.</summary>
@@ -257,6 +281,39 @@ namespace PSXRacing
             foreach (var q in new List<long>(up.Keys)) if (Root(q) != best) tags[(int)(q >> 32)][(int)(q & 0xffffffff) / 3] = 0;
         }
 
+        /// <summary>What the bonnet's sheet closes in on every side goes with it: the steep walls of a vent or a scoop.</summary>
+        static void Islands(List<int>[] subs, List<byte>[] tags, List<int> W, List<int> WC, List<Vector3> WP, int body, HoodLine line)
+        {
+            int places = WP.Count;
+            var up = new int[places]; for (int i = 0; i < places; i++) up[i] = i;
+            int Root(int q) { while (up[q] != q) { up[q] = up[up[q]]; q = up[q]; } return q; }
+            var lid = new bool[places];
+            for (int si = 0; si < subs.Length; si++)
+                for (int i = 0; i < subs[si].Count; i++) if (tags[si][i / 3] == 1) lid[W[subs[si][i]]] = true;
+            // (joined through places that are not the bonnet's: two walls that only meet at its rim are two)
+            for (int si = 0; si < subs.Length; si++)
+                for (int i = 0; i + 2 < subs[si].Count; i += 3)
+                {
+                    if (tags[si][i / 3] == 1) continue;
+                    int a = -1;
+                    for (int e = 0; e < 3; e++) { int w = W[subs[si][i + e]]; if (lid[w]) continue; if (a < 0) a = Root(w); else up[Root(w)] = a; }
+                }
+            var many = new Dictionary<int, int>(); int best = -1, most = 0;
+            for (int w = 0; w < places; w++) if (!lid[w] && WC[w] == body) { int r = Root(w); many.TryGetValue(r, out int n); many[r] = ++n; if (n > most) { most = n; best = r; } }
+            // (a patch counts only if all of it lies inside the bonnet's lines)
+            var not = new HashSet<int> { best }; var take = new List<long>(); var of = new List<int>();
+            for (int si = 0; si < subs.Length; si++)
+                for (int i = 0; i + 2 < subs[si].Count; i += 3)
+                {
+                    if (tags[si][i / 3] == 1 || WC[W[subs[si][i]]] != body) continue;
+                    int w0 = W[subs[si][i]], w1 = W[subs[si][i + 1]], w2 = W[subs[si][i + 2]], r = !lid[w0] ? Root(w0) : !lid[w1] ? Root(w1) : !lid[w2] ? Root(w2) : -1 - take.Count;
+                    Vector3 m = (WP[w0] + WP[w1] + WP[w2]) / 3f;
+                    if (line.Out(m, 0) > -0.004f || line.Out(m, 1) > -0.004f || !line.Ahead(m)) not.Add(r);
+                    take.Add(((long)si << 32) | (uint)i); of.Add(r);
+                }
+            for (int i = 0; i < take.Count; i++) if (!not.Contains(of[i])) tags[(int)(take[i] >> 32)][(int)(take[i] & 0xffffffff) / 3] = 1;
+        }
+
         static long Key(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
 
         void Make(int[][] sub)
@@ -311,6 +368,16 @@ namespace PSXRacing
             lens = new bool[lo.Count]; slope = new float[lo.Count]; corner = new bool[lo.Count];
             stiff = new bool[lo.Count]; anchor = new Vector3[lo.Count]; wide = new float[lo.Count];
             Vector3 whole = bounds.size;
+            // (how far a shell stands off the best flat through it)
+            float Thick(int c)
+            {
+                double xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, a = float.MaxValue, b = float.MinValue; Vector3 m = mid[c] / Mathf.Max(1, cnt[c]);
+                for (int i = 0; i < WP.Count; i++) if (WC[i] == c) { Vector3 p = WP[i] - m; xx += p.x * p.x; xy += p.x * p.y; yy += p.y * p.y; xz += p.x * p.z; yz += p.y * p.z; }
+                double det = xx * yy - xy * xy; if (det < 1e-12) return float.MaxValue;
+                double kx = (xz * yy - yz * xy) / det, ky = (yz * xx - xz * xy) / det;
+                for (int i = 0; i < WP.Count; i++) if (WC[i] == c) { Vector3 p = WP[i] - m; double t = p.z - kx * p.x - ky * p.y; a = System.Math.Min(a, t); b = System.Math.Max(b, t); }
+                return (float)(b - a);
+            }
             for (int c = 0; c < lo.Count; c++)
             {
                 Vector3 e = hi[c] - lo[c];
@@ -325,15 +392,20 @@ namespace PSXRacing
                 // a bumper's bar and the radiator's frame reach across the nose: they bow where they were struck, without a fold
                 if (stiff[c] && e.x > 0.5f && high < 0.5f) { stiff[c] = false; beam[c] = true; }
                 // a lamp unit as deep as this is shortened with the nose it sits in (in one piece it stood out in front of its own lid)
-                if (stiff[c] && e.x > 0.2f && e.z > 0.12f && high < 0.6f) { stiff[c] = false; beam[c] = lamp[c] = true; }
+                // (a flat glass swept back round the corner is no deep unit: the '87 RX-7's driving lamps bent like sheet metal. They
+                // have no housing to break into either: they go with the bumper's skin, as a fog lamp does)
+                bool swept = false;
+                if (stiff[c] && e.x > 0.2f && e.z > 0.12f && high < 0.6f && !(swept = Thick(c) < 0.035f)) { stiff[c] = false; beam[c] = lamp[c] = true; }
                 // (a lamp in the nose or the tail: a hard hit drives it some inches into its housing)
-                lens[c] = stiff[c] && high > 0.38f && high < 0.62f && Mathf.Max(e.x, e.y) < 0.35f && e.z < 0.15f && Mathf.Abs(anchor[c].x) > 0.25f
+                lens[c] = stiff[c] && !swept && high > 0.38f && high < 0.62f && Mathf.Max(e.x, e.y) < 0.35f && e.z < 0.15f && Mathf.Abs(anchor[c].x) > 0.25f
                           && Mathf.Min(anchor[c].z - bounds.min.z, bounds.max.z - anchor[c].z) < 0.50f;
                 // (the lamp at the corner, round into the wing: it breaks out where its housing was drawn for that. On the FD the
                 // empty place was two dark splinters across the wing, 12-25)
-                corner[c] = cornerGoes && stiff[c] && !lens[c] && high > 0.38f && high < 0.62f && Mathf.Abs(anchor[c].x) > 0.55f && e.z > 0.12f && e.z < 0.40f && e.y < 0.22f
+                corner[c] = cornerGoes && stiff[c] && !swept && !lens[c] && high > 0.38f && high < 0.62f && Mathf.Abs(anchor[c].x) > 0.55f && e.z > 0.12f && e.z < 0.40f && e.y < 0.22f
                             && Mathf.Min(anchor[c].z - bounds.min.z, bounds.max.z - anchor[c].z) < 0.60f;
-                if (stiff[c] && (e.x > 0.45f || e.x > 0.14f && high > 0.16f && high < 0.62f && Mathf.Min(anchor[c].z - bounds.min.z, bounds.max.z - anchor[c].z) < 0.60f)) 
+                // (a muffler is no lamp that runs round the corner: moved by its two ends it was drawn out into a saucer, 12-26)
+                bool pipe = high < 0.32f && anchor[c].z > bounds.center.z && e.z > 0.9f * e.x && e.y > 0.5f * e.x;
+                if (stiff[c] && !pipe && (e.x > 0.45f || e.x > 0.14f && high > 0.16f && high < 0.62f && Mathf.Min(anchor[c].z - bounds.min.z, bounds.max.z - anchor[c].z) < 0.60f)) 
                 {
                     wide[c] = e.x * 0.5f; anchor[c].x = (lo[c].x + hi[c].x) * 0.5f;
                     // (a corner lamp runs back round the corner: its inner end is the front one)
@@ -430,7 +502,47 @@ namespace PSXRacing
             bool cut = hoodLine != null || hoodPos != null;
             int most = 0;
             for (int c = 1; c < cnt.Count; c++) if (cnt[c] > cnt[most]) most = c;
-            if (hoodLine != null)
+            // (the line bends, a long edge does not: both its ends before the bonnet's front edge and its middle behind it, and it was
+            // not cut at all - a step of 3 cm in the S2000's front edge)
+            // (and again after the cut: between two points on the line the new edge itself runs beside it)
+            bool Bends()
+            {
+                bool any = false;
+                for (int pass = 0; pass < 4; pass++)
+                {
+                    cutAt.Clear();
+                    for (int si = 0; si < subs.Length; si++)
+                        for (int i = 0; i + 2 < subs[si].Count; i += 3)
+                        {
+                            var l = subs[si];
+                            Vector3 f = Face(l, i);
+                            if (WC[W[l[i]]] != most || f.y < 0.25f * f.magnitude) continue;
+                            for (int e = 0; e < 3; e++)
+                            {
+                                int wa = W[l[i + e]], wb = W[l[i + (e + 1) % 3]];
+                                if ((WP[wa] - WP[wb]).sqrMagnitude < 0.05f * 0.05f || cutAt.ContainsKey(Key(wa, wb))) continue;
+                                for (int g = 0; g < 2; g++)
+                                {
+                                    if (!hoodLine.Near(WP[wa], g) && !hoodLine.Near(WP[wb], g)) continue;
+                                    float ga = hoodLine.Out(WP[wa], g), gb = hoodLine.Out(WP[wb], g), worst = 0.003f;
+                                    for (int q = 1; q < 4; q++)
+                                    {
+                                        float t = 0.25f * q, gm = hoodLine.Out(Vector3.Lerp(WP[wa], WP[wb], t), g);
+                                        if (Mathf.Abs(gm) <= worst || ga * gm > 0f && Mathf.Abs(ga) >= 0.002f || gb * gm > 0f && Mathf.Abs(gb) >= 0.002f) continue;
+                                        worst = Mathf.Abs(gm); cutAt[Key(wa, wb)] = wa < wb ? t : 1f - t;
+                                    }
+                                }
+                            }
+                        }
+                    if (cutAt.Count == 0) break;
+                    any = true;
+                    Halve((a, b) => cutAt.ContainsKey(Key(W[a], W[b])));
+                }
+                return any;
+            }
+            for (int round = 0; hoodLine != null && round < 3; round++)
+            {
+                if (!Bends() && round > 0) break;
                 for (int g = 0; g < 3; g++)      // (its sides, its front edge; at the cowl it stays sewn on, but along a straight line)
                 {
                     cutAt.Clear();
@@ -462,6 +574,7 @@ namespace PSXRacing
                         }
                     Halve((a, b) => cutAt.ContainsKey(Key(W[a], W[b])));
                 }
+            }
             // the bumper's own lines are known before any hit: the mesh gets its edges there (moved onto them afterwards, corners
             // 7 cm apart ran up and down between two lines 5 cm apart, and the light on them in teeth)
             if (hoodLine != null && hoodLine.foldY > 0f)
@@ -484,6 +597,27 @@ namespace PSXRacing
                         }
                     Halve((a, b) => cutAt.ContainsKey(Key(W[a], W[b])));
                 }
+            // (a second hull inside the first has a lid of its own under the bonnet: a grey plate with a torn edge over the engine bay)
+            void NoLid()
+            {
+                var lo2 = new Vector3[cnt.Count]; var hi2 = new Vector3[cnt.Count]; Vector3 all0 = Vector3.one * 1e6f, all1 = -all0;
+                for (int c = 0; c < cnt.Count; c++) { lo2[c] = Vector3.one * 1e6f; hi2[c] = -lo2[c]; }
+                for (int w = 0; w < WP.Count; w++) { int c = WC[w]; lo2[c] = Vector3.Min(lo2[c], WP[w]); hi2[c] = Vector3.Max(hi2[c], WP[w]); }
+                for (int c = 0; c < cnt.Count; c++) if (c == most) { all0 = lo2[c]; all1 = hi2[c]; }
+                for (int si = 0; si < subs.Length; si++)
+                {
+                    int n1 = 0; var l = subs[si];
+                    for (int i = 0; i + 2 < l.Count; i += 3)
+                    {
+                        int c = WC[W[l[i]]]; Vector3 e = hi2[c] - lo2[c], f = Face(l, i), m = (WP[W[l[i]]] + WP[W[l[i + 1]]] + WP[W[l[i + 2]]]) / 3f;
+                        if (c != most && e.z > 0.7f * (all1.z - all0.z) && e.x > 0.7f * (all1.x - all0.x) && Mathf.Abs(f.y) > 0.25f * f.magnitude && m.y > all0.y + 0.35f * (all1.y - all0.y)
+                            && hoodLine.Out(m, 0) < 0f && hoodLine.Out(m, 1) < 0f && hoodLine.Ahead(m)) continue;
+                        for (int q = 0; q < 3; q++) l[3 * n1 + q] = l[i + q];
+                        tags[si][n1++] = tags[si][i / 3];
+                    }
+                    l.RemoveRange(3 * n1, l.Count - 3 * n1); tags[si].RemoveRange(n1, tags[si].Count - n1);
+                }
+            }
             cutAt.Clear();
             var twin = new Dictionary<int, int>();      // the bonnet's place at a cut -> the one that stays with the body
             if (cut)
@@ -503,7 +637,7 @@ namespace PSXRacing
                         if (is1) tags[si][i / 3] = 1;
                     }
                 // (one sheet only: the roof of a lamp's housing looks up under the same line, and hung on the lid as a strip over the lamp)
-                if (hoodLine != null) OneSheet(subs, tags, W);
+                if (hoodLine != null) { NoLid(); OneSheet(subs, tags, W); Islands(subs, tags, W, WC, WP, most, hoodLine); }
                 for (int si = 0; si < subs.Length; si++)
                     for (int i = 0; i < subs[si].Count; i++) if (tags[si][i / 3] != 1) rest[W[subs[si][i]]] = true;
                 // both sides of a cut have places of their own, at rest one on the other
@@ -513,7 +647,9 @@ namespace PSXRacing
                     {
                         if (tags[si][i / 3] != 1) continue;
                         int v = subs[si][i], w = W[v];
-                        if (!rest[w] || hoodLine != null && !(Mathf.Abs(hoodLine.Out(WP[w], 0)) < 0.004f || Mathf.Abs(hoodLine.Out(WP[w], 1)) < 0.004f)) continue;
+                        // (it hangs on the car at its rear edge and nowhere else: a corner that lay 5 to 30 mm beside the line stayed sewn
+                        // to the nose, and the lid drew the skin up after it as a web or a spike, on six cars)
+                        if (!rest[w] || hoodLine != null && !(Mathf.Abs(hoodLine.Out(WP[w], 0)) < 0.004f || Mathf.Abs(hoodLine.Out(WP[w], 1)) < 0.004f || hoodLine.Out(WP[w], 2) < -0.10f)) continue;
                         if (!mine.TryGetValue(w, out int w2)) { w2 = WP.Count; mine[w] = w2; twin[w2] = w; WP.Add(WP[w]); WC.Add(WC[w]); }
                         if (!vert.TryGetValue(v, out int v2)) { v2 = P.Count; vert[v] = v2; P.Add(P[v]); N.Add(N[v]); T.Add(T[v]); U.Add(U[v]); W.Add(w2); }
                         subs[si][i] = v2;
@@ -676,6 +812,7 @@ namespace PSXRacing
                                         Vector3 way = WP[W[vb]] - WP[W[va]], to = Vector3.Cross(way, Vector3.up).normalized;
                                         if (Vector3.Dot(to, WP[W[l[i + (e + 2) % 3]]] - WP[W[va]]) < 0f) to = -to;      // (to the front of it, where the lamps are)
                                         Quad(va, low[W[va]], vb, low[W[vb]], db, da, to, 30, 12);
+                                        bayWall.Add(low[W[va]]); bayWall.Add(low[W[vb]]); bayWall.Add(da); bayWall.Add(db);
                                         // (it runs in steps along the mesh: of a step along the car one sees either side, and saw the sky through it)
                                         if (Mathf.Abs(way.z) > 0.6f * Mathf.Abs(way.x)) Quad(va, low[W[va]], vb, low[W[vb]], db, da, -to, 30, 12);
                                     }
@@ -714,8 +851,18 @@ namespace PSXRacing
                     {
                         int B(int v) => Add(P[v], -N[v], v, W[v], 1);
                         bool In(int v) { Vector3 p = WP[W[v]]; return p.z < 0f && p.y > 0.50f && Mathf.Abs(p.x) > 0.25f && (hoodLine == null || -p.z > hoodLine.front[hoodLine.front.Length - 1].y - 0.80f); }
+                        // (not where the model has both sides of its own, the AE86's wings: the back of the inner side lay on the paint
+                        // as a second skin in the same place, and the two showed through each other in dots)
+                        long Tri(int a, int c, int d)
+                        {
+                            a = W[a]; c = W[c]; d = W[d];
+                            while (a > c || a > d) { int q = a; a = c; c = d; d = q; }
+                            return ((long)a << 42) | ((long)c << 21) | (uint)d;
+                        }
+                        var has = new HashSet<long>();
+                        for (int i = 0; i + 2 < skin; i += 3) if (In(l[i])) has.Add(Tri(l[i], l[i + 1], l[i + 2]));
                         for (int i = 0; i + 2 < skin; i += 3)
-                            if (tags[si][i / 3] != 1 && In(l[i]) && In(l[i + 1]) && In(l[i + 2])) { l.Add(B(l[i])); l.Add(B(l[i + 2])); l.Add(B(l[i + 1])); }
+                            if (tags[si][i / 3] != 1 && In(l[i]) && In(l[i + 1]) && In(l[i + 2]) && !has.Contains(Tri(l[i], l[i + 2], l[i + 1]))) { l.Add(B(l[i])); l.Add(B(l[i + 2])); l.Add(B(l[i + 1])); }
                     }
                     // the bonnet's own skin: no vertex in two triangles, so that a fold has two sides
                     for (int i = 0; i + 2 < skin; i += 3)
@@ -727,6 +874,34 @@ namespace PSXRacing
                                 l[i + e] = P.Count - 1;
                             }
                 }
+            // A LAMP LOW IN THE BUMPER STANDS IN A HOLE of its own size, and many models have nothing behind it: the bumper bends, the
+            // lamp does not, and beside it one saw the road (the '88 liftback's fog lamps, 12-25). It gets a dark back, a finger behind it and
+            // two wider, that goes where it goes.
+            for (int c = 0; c < lens.Length; c++)
+            {
+                Vector3 e = hi[c] - lo[c], m = (lo[c] + hi[c]) * 0.5f;
+                if (!stiff[c] || lens[c] || corner[c] || lo[c].z > bounds.min.z + 0.45f || m.y > 0.40f * bounds.max.y || Mathf.Abs(m.x - bounds.center.x) < 0.25f
+                    || e.x < 0.09f || e.x > 0.36f || e.y < 0.06f || e.y > 0.22f || e.z > 0.16f || e.x * e.y < 0.008f) continue;
+                for (int si = 0; si < subs.Length; si++)
+                {
+                    var l = subs[si]; int from = -1;
+                    for (int i = 0; i < tags[si].Count * 3 && from < 0; i++) if (WC[W[l[i]]] == c) from = l[i];
+                    if (from < 0) continue;
+                    var q = new int[4]; const float Wider = 0.032f; float back = 0f;
+                    for (int i = 0; i < WP.Count; i++) if (WC[i] == c) back = Mathf.Max(back, WP[i].z - anchor[c].z - (WP[i].x - anchor[c].x) * slope[c]);      // (bowed, or leaning back)
+                    back += 0.012f;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float x = (k == 1 || k == 2 ? hi[c].x + Wider : lo[c].x - Wider), y = k > 1 ? hi[c].y + Wider : lo[c].y - Wider;
+                        int place = WP.Count; WP.Add(new Vector3(x, y, anchor[c].z + (x - anchor[c].x) * slope[c] + back)); WC.Add(c);
+                        P.Add(WP[place]); N.Add(Vector3.back); T.Add(T[from]); U.Add(U[from]); W.Add(place); dk.Add(1); own3.Add(-1); q[k] = P.Count - 1;
+                    }
+                    bool turn = Vector3.Cross(WP[W[q[1]]] - WP[W[q[0]]], WP[W[q[2]]] - WP[W[q[0]]]).z > 0f;
+                    if (turn) { l.Add(q[0]); l.Add(q[2]); l.Add(q[1]); l.Add(q[0]); l.Add(q[3]); l.Add(q[2]); }
+                    else { l.Add(q[0]); l.Add(q[1]); l.Add(q[2]); l.Add(q[0]); l.Add(q[2]); l.Add(q[3]); }
+                    break;
+                }
+            }
             trunk = new byte[WP.Count];
             if (trunkCut)
                 for (int si = 0; si < subs.Length; si++)
@@ -790,7 +965,7 @@ namespace PSXRacing
                         if (tags[si][i / 3] == 2)
                         {
                             Vector3 p = WP[W[l[i]]]; any = l[i];
-                            if (!lids.Add(W[l[i]])) continue;
+                            if (trunkLine.Wing(p) || !lids.Add(W[l[i]])) continue;      // (the box is as wide and as high as the lid, not as the wing on it)
                             half = Mathf.Max(half, Mathf.Abs(p.x));
                             if (p.z > trunkLine.bay && p.z < trunkLine.bay + 0.25f) { flat = Mathf.Min(flat, p.y); roof = Mathf.Max(roof, p.y); }
                         }
@@ -818,6 +993,8 @@ namespace PSXRacing
                                 int near = 0; float best = float.MaxValue;
                                 foreach (int w in lids) { float m2 = (WP[w] - p).sqrMagnitude; if (m2 < best) { best = m2; near = w; } }
                                 if (r >= 8) p.y = WP[near].y - 0.022f;
+                                // (the deck falls away to its sides: the wall's upper corners came through it beside the rear window)
+                                if (r == 0 && !trunkLine.hatch) p.y = Mathf.Max(flat, Mathf.Min(p.y, WP[near].y - 0.022f));
                                 grid[r * (cols + 1) + q] = WP.Count; WP.Add(p); WC.Add(WC[near]);
                                 while (par.Count < WP.Count - 1) par.Add(-1);
                                 par.Add(r >= 8 ? near : -2 - near);
@@ -830,6 +1007,24 @@ namespace PSXRacing
                                 if ((WP[g0] - WP[g1]).sqrMagnitude < 1e-6f && (WP[g2] - WP[g3]).sqrMagnitude < 1e-6f) continue;
                                 Quad(any, g0, any, g1, g2, g3, r == 8 ? Vector3.down : r >= 1 && r < 5 ? Vector3.up : Vector3.forward, 9, 9);
                             }
+                        // (over the lamps the floor ended a hand before the body's rim, and under the lifted lid one saw the road through the
+                        // slit, 12-26: a strip from there up to the rim; where the lid runs down between the lamps the wall behind is there)
+                        var sill = new int[cols + 1];
+                        for (int q = 0; q <= cols; q++)
+                        {
+                            float x = Mathf.Lerp(-half, half, q / (float)cols), rim = behind[q];
+                            // (at the car's corner the rim runs forward: the strip's ends stay well inside, or they stood out as black tips)
+                            bool tip = q == 0 || q == cols; if (tip) rim = Mathf.Min(rim, behind[q == 0 ? 1 : cols - 1]);
+                            var p = new Vector3(Mathf.Clamp(x, 0.06f - half, half - 0.06f), (trunkLine.hatch ? trunkLine.edge : trunkLine.step) - 0.015f, (rim < 9f ? rim : trunkLine.bay + 0.25f) - (tip ? 0.05f : 0.012f));
+                            int near = 0; float best = float.MaxValue;
+                            foreach (int w in lids) { float m2 = (WP[w] - p).sqrMagnitude; if (m2 < best) { best = m2; near = w; } }
+                            sill[q] = WP.Count; WP.Add(p); WC.Add(WC[near]);
+                            while (par.Count < WP.Count - 1) par.Add(-1);
+                            par.Add(-2 - near);
+                        }
+                        for (int q = 0; q < cols; q++)
+                            if (trunkLine.hatch || Mathf.Max(Mathf.Abs(WP[sill[q]].x), Mathf.Abs(WP[sill[q + 1]].x)) > lowHalf)
+                                Quad(any, grid[5 * (cols + 1) + q], any, grid[5 * (cols + 1) + q + 1], sill[q + 1], sill[q], Vector3.up, 9, 9);
                     }
                     // (a fold has two sides: no vertex in two triangles)
                     for (int i = 0; i + 2 < skin; i += 3)
@@ -972,27 +1167,52 @@ namespace PSXRacing
                     if (c == most || !trunkLine.Over(m)) continue;
                     float d = float.MaxValue, y = 0f;
                     for (int i = 0; i < trunk.Length; i++) if (trunk[i] == 1) { float q = (wpos[i].x - m.x) * (wpos[i].x - m.x) + (wpos[i].z - m.z) * (wpos[i].z - m.z); if (q < d) { d = q; y = wpos[i].y; } }
-                    onTrunk[c] = lo[c].y > y - 0.05f;
+                    onTrunk[c] = lo[c].y > y - 0.05f || trunkLine.Wing(m);      // (the end plates hang from the blade)
                 }
                 for (int i = 0; i < trunk.Length; i++) if (trunk[i] == 0 && parentOf[i] == -1 && onTrunk[wcomp[i]]) trunk[i] = 2;
             }
             // (a chrome bar of its own across the tail: seen from its shape, the old Mustang, the Camaro and the Golf have one as well)
             for (int c = 0; c < lo.Count; c++)
                 if (c != most && !stiff[c] && !lens[c] && hi[c].x - lo[c].x > 1.2f && hi[c].y - lo[c].y < 0.20f && hi[c].z - lo[c].z < 0.36f && hi[c].z > bounds.max.z - 0.15f && (lo[c].y + hi[c].y) * 0.5f < bounds.min.y + 0.50f * bounds.size.y) tailBar = true;
-            ride = new int[stiff.Length][]; flank = new int[stiff.Length][]; flankAt = new Vector3[stiff.Length];
+            laid = new bool[stiff.Length];
+            for (int c = 0; c < laid.Length; c++) if (lens[c] && stiff[c] && lo[c].z < bounds.min.z + 0.45f && Laid(c)) { laid[c] = true; lens[c] = false; }
+            bool Laid(int c)
+            {
+                for (int q = 0; q < 5; q++)
+                {
+                    float x = (lo[c].x + hi[c].x) * 0.5f + (q == 1 || q == 2 ? -0.3f : q == 0 ? 0f : 0.3f) * (hi[c].x - lo[c].x), y = (lo[c].y + hi[c].y) * 0.5f + (q == 1 || q == 3 ? -0.3f : q == 0 ? 0f : 0.3f) * (hi[c].y - lo[c].y);
+                    float glass = float.MaxValue, skin = float.MaxValue;
+                    for (int i = 0; i + 2 < tris.Length; i += 3)
+                    {
+                        int a = weld[tris[i]], b = weld[tris[i + 1]], d = weld[tris[i + 2]], o = wcomp[a]; if (o != c && (stiff[o] || lens[o] || parentOf[a] != -1)) continue;
+                        Vector3 A = wpos[a], u = wpos[b] - A, v = wpos[d] - A; float px = x - A.x, py = y - A.y, det = u.x * v.y - u.y * v.x; if (Mathf.Abs(det) < 1e-9f) continue;
+                        float fu = (px * v.y - py * v.x) / det, fv = (u.x * py - u.y * px) / det; if (fu < 0f || fv < 0f || fu + fv > 1f) continue;
+                        float z = A.z + u.z * fu + v.z * fv; if (o == c) glass = Mathf.Min(glass, z); else skin = Mathf.Min(skin, z);
+                    }
+                    if (glass > 1e6f || skin < glass - 0.005f || skin > glass + 0.04f) return false;
+                }
+                return true;
+            }
+            ride = new int[stiff.Length][]; rideFace = new float[stiff.Length][]; flank = new int[stiff.Length][]; flankAt = new Vector3[stiff.Length]; flankEnd = new int[stiff.Length][]; flankEndAt = new Vector3[stiff.Length];
             {
                 var near = new List<KeyValuePair<float, int>>();
                 for (int c = 0; c < ride.Length; c++)
                 {
                     float up01 = ((lo[c].y + hi[c].y) * 0.5f - bounds.min.y) / bounds.size.y;
                     // (the nose as well: a fog lamp, a marker, a badge; not a headlamp, which has a place of its own to go to)
-                    bool rear = hi[c].z > bounds.max.z - 0.45f, fore = lo[c].z < bounds.min.z + 0.45f && !lens[c] && !corner[c] && (inner == null || !inner[c]);
+                    // (but a thin glass laid on a panel of its own, the AE86's indicators on the plate in its bumper, goes where that goes)
+                    int plate = -1;
+                    if (stiff[c] && hi[c].z - lo[c].z < 0.03f && lo[c].z < bounds.min.z + 0.20f)
+                        for (int l = 0; l < ride.Length && plate < 0; l++)
+                            if (l != c && l != most && !stiff[l] && !lens[l] && hi[l].x - lo[l].x > 0.6f && hi[l].z - lo[l].z < 0.12f && lo[l].x < lo[c].x + 0.01f && hi[l].x > hi[c].x - 0.01f && lo[l].y < lo[c].y + 0.01f && hi[l].y > hi[c].y - 0.01f
+                                && lo[l].z < hi[c].z + 0.02f && hi[l].z > lo[c].z) plate = l;
+                    bool rear = hi[c].z > bounds.max.z - 0.45f, fore = plate >= 0 || lo[c].z < bounds.min.z + 0.45f && !lens[c] && !corner[c] && (inner == null || !inner[c]);
                     if (Flank(c, up01)) continue;
                     if (!stiff[c] || onTrunk[c] || !rear && !fore || up01 < 0.14f || up01 > 0.75f) continue;
                     near.Clear();
                     for (int i = 0; i < wpos.Length; i++)
                     {
-                        if (stiff[wcomp[i]] || parentOf[i] != -1 || (rear ? wnrm[i].z : -wnrm[i].z) < 0.25f) continue;
+                        if (stiff[wcomp[i]] || plate >= 0 && wcomp[i] != plate || parentOf[i] != -1 || (rear ? wnrm[i].z : -wnrm[i].z) < 0.25f) continue;
                         Vector3 p = wpos[i];
                         float dx = Mathf.Max(0f, Mathf.Max(lo[c].x - p.x, p.x - hi[c].x)), dy = Mathf.Max(0f, Mathf.Max(lo[c].y - p.y, p.y - hi[c].y));
                         if (dx > 0.16f || dy > 0.16f || p.z < lo[c].z - 0.12f || p.z > hi[c].z + 0.12f) continue;
@@ -1000,8 +1220,27 @@ namespace PSXRacing
                     }
                     if (near.Count < 6) continue;
                     near.Sort((p, q) => p.Key != q.Key ? p.Key.CompareTo(q.Key) : p.Value.CompareTo(q.Value));
-                    ride[c] = new int[Mathf.Min(near.Count, 48)];
+                    ride[c] = new int[Mathf.Min(near.Count, plate >= 0 ? 160 : 48)];
                     for (int i = 0; i < ride[c].Length; i++) ride[c][i] = near[i].Value;
+                    rideFace[c] = Faces(c, ride[c], rear ? 1f : -1f);
+                }
+                // (a tail lamp that runs round the corner has its flat half a hand behind its middle: measured from the middle, the metal
+                // behind that half was no metal, and it came out through the '87 RX-7's lamps, 12-26)
+                float[] Faces(int c, int[] at, float o)
+                {
+                    var f = new float[at.Length]; for (int k = 0; k < f.Length; k++) f[k] = float.MinValue;
+                    for (int i = 0; i + 2 < tris.Length; i += 3)
+                    {
+                        int a = weld[tris[i]]; if (wcomp[a] != c) continue;
+                        Vector3 A = wpos[a], u = wpos[weld[tris[i + 1]]] - A, v = wpos[weld[tris[i + 2]]] - A; float det = u.x * v.y - u.y * v.x; if (Mathf.Abs(det) < 1e-9f) continue;
+                        for (int k = 0; k < f.Length; k++)
+                        {
+                            float px = wpos[at[k]].x - A.x, py = wpos[at[k]].y - A.y, fu = (px * v.y - py * v.x) / det, fv = (u.x * py - u.y * px) / det;
+                            if (fu >= -0.001f && fv >= -0.001f && fu + fv <= 1.002f) f[k] = Mathf.Max(f[k], o * (A.z + u.z * fu + v.z * fv));
+                        }
+                    }
+                    for (int k = 0; k < f.Length; k++) f[k] = f[k] == float.MinValue ? (lo[c].z + hi[c].z) * 0.5f : o * f[k];
+                    return f;
                 }
                 bool Flank(int c, float up01)
                 {
@@ -1009,7 +1248,7 @@ namespace PSXRacing
                     if (!stiff[c] || onTrunk[c] || lens[c] || corner[c] || inner != null && inner[c] || up01 < 0.14f || up01 > 0.75f) return false;
                     if (e.x > 0.6f * e.z || e.x > 0.10f || e.y > 0.12f || e.z > 0.25f || Mathf.Abs(m.x - bounds.center.x) < 0.7f * bounds.extents.x) return false;
                     if (lo[c].z > bounds.min.z + 0.75f && hi[c].z < bounds.max.z - 0.75f) return false;
-                    float best = 0.05f * 0.05f;
+                    float best = 0.05f * 0.05f, bestEnd = best; Vector3 end = m; end.z = m.z < bounds.center.z ? hi[c].z : lo[c].z;
                     for (int i = 0; i < tris.Length; i += 3)
                     {
                         int wa = weld[tris[i]], wb = weld[tris[i + 1]], wd = weld[tris[i + 2]];
@@ -1021,21 +1260,60 @@ namespace PSXRacing
                         if (Vector3.Cross(pb - pa, pd - pa).normalized.x * o < 0.3f) continue;
                         Vector3 w = OnTriangle(m, pa, pb, pd); float d = (pa * w.x + pb * w.y + pd * w.z - m).sqrMagnitude;
                         if (d < best) { best = d; flank[c] = new[] { wa, wb, wd }; flankAt[c] = w; }
+                        w = OnTriangle(end, pa, pb, pd); d = (pa * w.x + pb * w.y + pd * w.z - end).sqrMagnitude;
+                        if (d < bestEnd) { bestEnd = d; flankEnd[c] = new[] { wa, wb, wd }; flankEndAt[c] = w; }
                     }
                     if (flank[c] == null) return false;
                     return true;
                 }
             }
             housing = new int[wpos.Length]; housed = new float[wpos.Length];
+            sits = new int[stiff.Length];
+            for (int c = 0; c < sits.Length; c++)
+            {
+                sits[c] = -1;
+                if (!stiff[c] || lens[c] || onTrunk[c] || hi[c].z < bounds.max.z - 0.60f || (lo[c].y + hi[c].y) * 0.5f > bounds.min.y + 0.32f * bounds.size.y) continue;
+                for (int l = 0; l < sits.Length; l++)
+                    if (l != c && stiff[l] && !lens[l] && !onTrunk[l] && hi[l].z > hi[c].z + 0.01f && lo[l].z < hi[c].z + 0.01f && lo[l].x < hi[c].x && hi[l].x > lo[c].x && lo[l].y < hi[c].y && hi[l].y > lo[c].y
+                        && hi[l].x - lo[l].x < 0.25f && (sits[c] < 0 || hi[l].z > hi[sits[c]].z)) sits[c] = l;
+            }
             lampLo = lo.ToArray(); lampHi = hi.ToArray(); under = new bool[lens.Length];
             for (int c = 0; c < lens.Length; c++)
                 for (int l = 0; l < lens.Length && lens[c] && !under[c]; l++)
-                    under[c] = l != c && l != most && !stiff[l] && lo[l].x < lo[c].x && hi[l].x > hi[c].x && lo[l].z < lo[c].z && hi[l].z > hi[c].z && hi[l].y > hi[c].y;
+                    under[c] = l != c && l != most && !stiff[l] && hi[l].x - lo[l].x < 0.60f && lo[l].x < lo[c].x && hi[l].x > hi[c].x && lo[l].z < lo[c].z && hi[l].z > hi[c].z && hi[l].y > hi[c].y;
+            frame = new bool[lens.Length];
+            for (int c = 0; c < lens.Length; c++)
+                for (int l = 0; l < lens.Length && (lens[c] || laid[c]) && !frame[c]; l++)
+                    frame[c] = l != c && (lens[l] || laid[l]) && lo[c].z < bounds.center.z && lo[l].z < lo[c].z + 0.004f && lo[l].z > lo[c].z - 0.03f && hi[l].z - lo[l].z < 0.01f
+                               && lo[l].x > lo[c].x - 0.002f && hi[l].x < hi[c].x + 0.002f && lo[l].y > lo[c].y - 0.002f && hi[l].y < hi[c].y + 0.002f
+                               && (hi[l].x - lo[l].x) * (hi[l].y - lo[l].y) < 0.9f * (hi[c].x - lo[c].x) * (hi[c].y - lo[c].y);
             pop = new bool[lens.Length];
             for (int l = 0; l < lens.Length; l++)
                 for (int c = 0; under[l] && c < lens.Length; c++)
                     if (c != most && !stiff[c] && hi[c].x - lo[c].x < 0.45f && lo[c].x < anchor[l].x && hi[c].x > anchor[l].x && lo[c].z < anchor[l].z && hi[c].z > anchor[l].z) pop[c] = true;
-            if (role == 0) WellOf(most);
+            for (int c = 0; c < lens.Length && !lampBox; c++)
+            {
+                Vector3 e = hi[c] - lo[c];
+                if (c == most || pop[c] || stiff[c] || lens[c] || e.x < 0.18f || e.x > 0.45f || e.y < 0.10f || e.y > 0.35f || e.z < 0.20f || e.z > 0.60f || lo[c].z > bounds.min.z + 0.60f
+                    || hi[c].y < bounds.min.y + 0.38f * bounds.size.y || lo[c].x * hi[c].x <= 0f) continue;
+                for (int l = 0; l < lens.Length && !lampBox; l++)
+                    lampBox = l != c && l != most && Mathf.Abs(lo[l].x + hi[c].x) < 0.03f && Mathf.Abs(hi[l].x + lo[c].x) < 0.03f && Mathf.Abs(lo[l].z - lo[c].z) < 0.02f && Mathf.Abs(hi[l].y - hi[c].y) < 0.02f;
+            }
+            for (int c = 0; c < lens.Length; c++)
+            {
+                Vector3 e = hi[c] - lo[c];
+                if (c == most || stiff[c] || lens[c] || e.z < 0.7f * bounds.size.z || e.x < 0.7f * bounds.size.x) continue;
+                if (hull == null) hull = new bool[lens.Length];
+                hull[c] = true;
+            }
+            for (int c = 0; c < lens.Length; c++)
+            {
+                Vector3 e = hi[c] - lo[c];
+                if (c == most || stiff[c] || lens[c] || inner != null && inner[c] || e.x < 0.75f * bounds.size.x || e.y > 0.17f || e.y < 0.03f || lo[c].z > bounds.min.z + 0.12f || e.z > 0.8f || lo[c].y < 0.22f * bounds.max.y) continue;
+                if (bar == null) bar = new bool[lens.Length];
+                bar[c] = true;
+            }
+            if (role == 0) { WellOf(most); CoversOf(most); InsideOf(most); }
             cornerAt = new int[wpos.Length];
             for (int i = 0; i < cornerAt.Length; i++)
             {
@@ -1178,9 +1456,77 @@ namespace PSXRacing
                 for (int c = 0; c < ins.Length; c++) ins[c] = true;
                 for (int i = 0; i < o.Length; i++) if (ins[s.wcomp[i]] && here.Contains(At(s.wpos[i]))) ins[s.wcomp[i]] = false;
                 s.inner = ins;
+                s.hid = ins;
+                if (hull != null)
+                {
+                    var shut = new HashSet<Vector3Int>();
+                    for (int i = 0; i < wpos.Length; i++) if (hull[wcomp[i]]) shut.Add(At(wpos[i]));
+                    s.hid = (bool[])ins.Clone();
+                    for (int i = 0; i < o.Length; i++) if (shut.Contains(At(s.wpos[i]))) s.hid[s.wcomp[i]] = true;
+                }
             }
             s.wskin = o;
         }
+
+        /// <summary>What stands inside the nose has to stay behind it too: the front wall of the bay we drew under the hood, a foot behind it,
+        /// and the model's own arch lining. At 45 mph the bumper went further back than they did, and a black plate stood in the paint
+        /// (the rally sedan, 12-26). Inside = covered from ahead, from above and from the side, by three coarse maps
+        /// (from ahead by a good hand's breadth: the back of a grille is part of the face).</summary>
+        void InsideOf(int body)
+        {
+            const float G = 0.03f, Cover = 0.05f, Deep = 0.18f; const int NX = 72, NY = 48, NZ = 34; float z0 = bounds.min.z - 0.02f, end = bounds.min.z + 0.80f;
+            var ahead = new float[NX * NY]; var above = new float[NX * NZ]; var beside = new float[2 * NZ * NY];
+            for (int i = 0; i < ahead.Length; i++) ahead[i] = float.MaxValue;
+            for (int i = 0; i < above.Length; i++) above[i] = float.MinValue;
+            int X(float x) => Mathf.Clamp(Mathf.FloorToInt(x / G + NX * 0.5f), 0, NX - 1);
+            int Y(float y) => Mathf.Clamp(Mathf.FloorToInt(y / G), 0, NY - 1);
+            int Z(float z) => Mathf.FloorToInt((z - z0) / G);
+            for (int i = 0; i + 2 < tris.Length; i += 3)
+            {
+                if (dark[tris[i]] != 0) continue;
+                bool own = wcomp[weld[tris[i]]] == body;
+                Vector3 a = wpos[weld[tris[i]]], u = wpos[weld[tris[i + 1]]] - a, v = wpos[weld[tris[i + 2]]] - a;
+                if (a.z > end && a.z + u.z > end && a.z + v.z > end) continue;
+                int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((u - v).sqrMagnitude, Mathf.Max(u.sqrMagnitude, v.sqrMagnitude))) / (0.8f * G)), 1, 24);
+                for (int q = 0; q <= n; q++)
+                    for (int r = 0; r <= n - q; r++)
+                    {
+                        Vector3 p = a + u * ((float)q / n) + v * ((float)r / n); int x = X(p.x), y = Y(p.y), z = Z(p.z);
+                        if (own) ahead[x + NX * y] = Mathf.Min(ahead[x + NX * y], p.z);      // (a bumper's bar is no cover: the skin behind it is skin)
+                        if (z < 0 || z >= NZ) continue;
+                        above[x + NX * z] = Mathf.Max(above[x + NX * z], p.y);
+                        int s = (p.x > 0f ? NZ * NY : 0) + z + NZ * y; beside[s] = Mathf.Max(beside[s], Mathf.Abs(p.x));
+                    }
+            }
+            var near = new bool[wpos.Length]; var inBay = new bool[wpos.Length]; for (int i = 0; i < weld.Length; i++) if (dark[i] >= 2) inBay[weld[i]] = true;
+            for (int i = 0; i < wpos.Length; i++)
+            {
+                Vector3 p = wpos[i]; int z = Z(p.z); if (p.z > end || z < 0 || z >= NZ || parentOf[i] != -1 || wcomp[i] != body || (part[i] & 1) != 0) continue;
+                if (inBay[i] && !bayWall.Contains(i)) continue;
+                int x = X(p.x), y = Y(p.y);
+                // (all round it, or one looks at it through the grille's mouth or a lamp's)
+                float cover = float.MinValue; for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) cover = Mathf.Max(cover, ahead[Mathf.Clamp(x + a, 0, NX - 1) + NX * Mathf.Clamp(y + b, 0, NY - 1)]);
+                float over = above[x + NX * z] - p.y, out1 = beside[(p.x > 0f ? NZ * NY : 0) + z + NZ * y] - Mathf.Abs(p.x);
+                if (p.z < cover + Deep || over < Cover || out1 < Cover) { near[i] = p.z > cover + 0.07f && over > 0.10f && out1 > 0.10f; continue; }
+                if (well == null) well = new bool[wpos.Length];
+                well[i] = true;
+            }
+            // (what hangs on it and is well covered too belongs to it: a lamp's tub that reaches up to a hand behind the bumper went
+            // back with its rear half only, and stood in the '96 fastback's white corner in rags)
+            for (bool more = well != null; more;)
+            {
+                more = false;
+                for (int i = 0; i + 2 < tris.Length; i += 3)
+                {
+                    int a = weld[tris[i]], b = weld[tris[i + 1]], d = weld[tris[i + 2]];
+                    if (!near[a] && !near[b] && !near[d] || !well[a] && !well[b] && !well[d]) continue;
+                    if (near[a]) { well[a] = more = true; near[a] = false; }
+                    if (near[b]) { well[b] = more = true; near[b] = false; }
+                    if (near[d]) { well[d] = more = true; near[d] = false; }
+                }
+            }
+        }
+        readonly HashSet<int> bayWall = new HashSet<int>();
 
         /// <summary>Finds a pop-up lamp's <see cref="well"/>: the lamp is drawn in two boxes, the bowl straight under the one with the lid on
         /// it, and round them the walls are the faces of the body that look AT the bowl (its skin looks away from it).</summary>
@@ -1212,7 +1558,107 @@ namespace PSXRacing
                         if (wcomp[i] == body && (part[i] & 1) == 0 && !away[i] && p.x > lo.x && p.y > lo.y && p.z > lo.z && p.x < hi.x && p.y < hi.y && p.z < hi.z) well[i] = true;
                     }
                 }
+            if (well == null) return;
+            const float Deep = 0.04f, Hung = 0.12f;      // (straight under the skin; and what hangs on that)
+            var roof = new List<int>(); var who = new List<int>(); var tri = new List<int>(); var at = new List<Vector2>();
+            Vector3 a0 = Vector3.one * 1e6f, a1 = -a0;
+            for (int i = 0; i < wpos.Length; i++) if (well[i]) { a0 = Vector3.Min(a0, wpos[i]); a1 = Vector3.Max(a1, wpos[i]); }
+            a0 -= new Vector3(0.05f, 0f, 0.05f); a1 += new Vector3(0.05f, 0.05f, 0.05f);
+            bool In(Vector3 p) => p.x > a0.x && p.y > a0.y && p.z > a0.z && p.x < a1.x && p.y < a1.y && p.z < a1.z;
+            for (int i = 0; i + 2 < tris.Length; i += 3)
+            {
+                int a = weld[tris[i]], b = weld[tris[i + 1]], d = weld[tris[i + 2]]; if (wcomp[a] != body || (part[a] & 1) != 0) continue;
+                if (!In(wpos[a]) && !In(wpos[b]) && !In(wpos[d])) continue;
+                Vector3 f = Vector3.Cross(wpos[b] - wpos[a], wpos[d] - wpos[a]);
+                if (f.y > 0.3f * f.magnitude) roof.Add(i);
+            }
+            var on = new byte[wpos.Length];
+            void Tuck(int i, float best)
+            {
+                Vector3 p = wpos[i]; if (on[i] != 0 || wcomp[i] != body || (part[i] & 1) != 0 || !In(p)) return;
+                int which = -1; Vector2 uv0 = default;
+                foreach (int r in roof)
+                {
+                    int a = weld[tris[r]], b = weld[tris[r + 1]], d = weld[tris[r + 2]]; if (a == i || b == i || d == i) continue;
+                    Vector3 A = wpos[a], u = wpos[b] - A, v = wpos[d] - A; float x = p.x - A.x, z = p.z - A.z, det = u.x * v.z - u.z * v.x;
+                    if (Mathf.Abs(det) < 1e-9f) continue;
+                    float fu = (x * v.z - z * v.x) / det, fv = (u.x * z - u.z * x) / det;
+                    if (fu < 0f || fv < 0f || fu + fv > 1f) continue;
+                    float up = A.y + u.y * fu + v.y * fv - p.y;
+                    if (up > 0.002f && up < best) { best = up; which = r; uv0 = new Vector2(fu, fv); }
+                }
+                if (which >= 0) { who.Add(i); tri.Add(which); at.Add(uv0); on[i] = 1; }
+            }
+            for (int i = 0; i < wpos.Length; i++) Tuck(i, Deep);
+            for (int step = 0; step < 2; step++)
+            {
+                var near = new HashSet<int>();
+                for (int i = 0; i + 2 < tris.Length; i += 3)
+                {
+                    int a = weld[tris[i]], b = weld[tris[i + 1]], d = weld[tris[i + 2]];
+                    if (on[a] + on[b] + on[d] > 0) { near.Add(a); near.Add(b); near.Add(d); }
+                }
+                foreach (int i in near) Tuck(i, Hung);
+            }
+            tucked = who.ToArray(); tuckTri = tri.ToArray(); tuckAt = at.ToArray();
         }
+
+        /// <summary>
+        /// A TAIL LAMP LAID ON THE BODY (12-26): a glass too wide to be one stiff piece, with the body's own metal a finger behind it. Pressed
+        /// flat each by itself, both ended in one plane and the paint came through the '87 RX-7's lamps in rags. Its places go where the metal
+        /// behind them goes (the list of <see cref="tucked"/>), and so stay as far in front of it as they were.
+        /// </summary>
+        void CoversOf(int body)
+        {
+            const float Behind = 0.045f;
+            List<int> who = null, tri = null, skin = null; List<Vector2> at = null;
+            for (int c = 0; c < stiff.Length; c++)
+            {
+                Vector3 e = lampHi[c] - lampLo[c];
+                if (c == body || stiff[c] || lens[c] || laid[c] || pop[c] || onTrunk[c] || inner != null && inner[c] || hull != null && hull[c] || bar != null && bar[c]) continue;
+                if (lampHi[c].z < bounds.max.z - 0.45f || e.x < 0.10f || e.x > 0.80f || e.y < 0.06f || e.y > 0.40f || e.z > 0.45f) continue;
+                if (skin == null)
+                {
+                    skin = new List<int>();
+                    for (int i = 0; i + 2 < tris.Length; i += 3)
+                    {
+                        int a = weld[tris[i]]; if (wcomp[a] != body || parentOf[a] != -1 || wpos[a].z < bounds.max.z - 0.60f) continue;
+                        Vector3 n = Vector3.Cross(wpos[weld[tris[i + 1]]] - wpos[a], wpos[weld[tris[i + 2]]] - wpos[a]);
+                        if (n.z > 0.15f * n.magnitude) skin.Add(i);
+                    }
+                }
+                var all = new List<int>(); var mine = new List<int>(); var t0 = new List<int>(); var b0 = new List<Vector2>();
+                for (int i = 0; i < wpos.Length; i++)
+                {
+                    if (wcomp[i] != c) continue;
+                    all.Add(i);
+                    Vector3 p = wpos[i]; float best = Behind; int which = -1; Vector2 uv0 = default;
+                    foreach (int r in skin)
+                    {
+                        Vector3 A = wpos[weld[tris[r]]], u = wpos[weld[tris[r + 1]]] - A, v = wpos[weld[tris[r + 2]]] - A; float x = p.x - A.x, y = p.y - A.y, det = u.x * v.y - u.y * v.x;
+                        if (Mathf.Abs(det) < 1e-9f) continue;
+                        float fu = (x * v.y - y * v.x) / det, fv = (u.x * y - u.y * x) / det;
+                        if (fu < 0f || fv < 0f || fu + fv > 1f) continue;
+                        float gap = p.z - (A.z + u.z * fu + v.z * fv);
+                        if (gap > -0.012f && gap < best) { best = gap; which = r; uv0 = new Vector2(fu, fv); }
+                    }
+                    if (which >= 0) { mine.Add(i); t0.Add(which); b0.Add(uv0); }
+                }
+                if (all.Count < 8 || mine.Count < 0.7f * all.Count) continue;
+                if (who == null) { who = new List<int>(tucked ?? new int[0]); tri = new List<int>(tuckTri ?? new int[0]); at = new List<Vector2>(tuckAt ?? new Vector2[0]); }
+                // (round the corner there is no metal straight behind: those go with the nearest that has some)
+                foreach (int i in all)
+                {
+                    int k = mine.IndexOf(i);
+                    if (k < 0) { float d = float.MaxValue; for (int q = 0; q < mine.Count; q++) { float l = (wpos[mine[q]] - wpos[i]).sqrMagnitude; if (l < d) { d = l; k = q; } } }
+                    who.Add(i); tri.Add(t0[k]); at.Add(b0[k]);
+                }
+                Covers++;
+            }
+            if (who != null) { tucked = who.ToArray(); tuckTri = tri.ToArray(); tuckAt = at.ToArray(); }
+        }
+        /// <summary>How many such lamps this car has (tests).</summary>
+        public int Covers;
 
         /// <summary>The body place nearest a point (rest shape, mesh frame).</summary>
         public int Near(Vector3 p)
@@ -1454,6 +1900,24 @@ namespace PSXRacing
                 side = new[] { new Vector2(0.92f, 0.63f), new Vector2(1.2f, 0.63f), new Vector2(1.5f, 0.628f), new Vector2(1.7f, 0.622f) },
                 front = new[] { new Vector2(0f, 1.838f), new Vector2(0.3f, 1.836f), new Vector2(0.6f, 1.828f), new Vector2(0.68f, 1.82f) },
             },
+            ["roadster_na_popup"] = new HoodLine
+            {
+                floor = 0.6f, foldY = 0.47f, foldK = 0.006f,
+                side = new[] { new Vector2(0.48f, 0.66f), new Vector2(0.7f, 0.675f), new Vector2(1f, 0.667f), new Vector2(1.2f, 0.655f), new Vector2(1.42f, 0.645f) },
+                front = new[] { new Vector2(0f, 1.77f), new Vector2(0.2f, 1.76f), new Vector2(0.3f, 1.745f), new Vector2(0.378f, 1.725f), new Vector2(0.386f, 1.49f), new Vector2(0.42f, 1.472f), new Vector2(0.645f, 1.42f) },
+            },
+            ["midship_coupe"] = new HoodLine
+            {
+                floor = 0.52f, foldY = 0.5f, foldK = 0.006f,
+                side = new[] { new Vector2(0.78f, 0.74f), new Vector2(0.86f, 0.75f), new Vector2(0.95f, 0.756f), new Vector2(1.35f, 0.756f), new Vector2(1.53f, 0.746f) },
+                front = new[] { new Vector2(0f, 1.92f), new Vector2(0.2f, 1.912f), new Vector2(0.3f, 1.9f), new Vector2(0.47f, 1.898f), new Vector2(0.482f, 1.537f), new Vector2(0.746f, 1.53f) },
+            },
+            ["gt_coupe_92"] = new HoodLine
+            {
+                floor = 0.6f, foldY = 0.455f, foldK = 0.006f,
+                side = new[] { new Vector2(0.72f, 0.735f), new Vector2(1f, 0.75f), new Vector2(1.66f, 0.752f), new Vector2(1.745f, 0.75f) },
+                front = new[] { new Vector2(0f, 2.07f), new Vector2(0.2f, 2.06f), new Vector2(0.35f, 2.04f), new Vector2(0.465f, 2.02f), new Vector2(0.476f, 1.8f), new Vector2(0.52f, 1.768f), new Vector2(0.75f, 1.745f) },
+            },
         };
         public static HoodLine For(string key) => key != null && known.TryGetValue(key, out var h) ? h : null;
 
@@ -1482,6 +1946,11 @@ namespace PSXRacing
         /// <summary>x: how far back, y: half its width there. low: x: how high, y: half its width there.</summary>
         public Vector2[] side, low;
         public float step, edge, hinge, bay;
+        /// <summary>From here up it is the wing on the lid, a part of the body's own shell and wider than the lid: all of it goes with the lid
+        /// (the '99 GT-R's was cut through at the lid's two sides, and its ends stayed behind, 12-26).</summary>
+        public float wing = 9f;
+        /// <summary>...behind the rear window (at that height there is also the metal beside the glass).</summary>
+        public bool Wing(Vector3 p) => p.y > wing && p.z > bay + 0.18f;
         /// <summary>bar: a chrome bumper of its own, on its horns.</summary>
         public bool hatch, bar;
 
@@ -1521,7 +1990,7 @@ namespace PSXRacing
             },
             ["gtr_99"] = new TrunkLine
             {
-                step = 0.9f, edge = 0.712f, hinge = 1.63f, bay = 1.65f,
+                step = 0.9f, edge = 0.712f, hinge = 1.63f, bay = 1.65f, wing = 1.04f,
                 side = new[] { new Vector2(1.6f, 0.505f), new Vector2(1.75f, 0.52f), new Vector2(1.9f, 0.538f), new Vector2(2.1f, 0.55f), new Vector2(2.25f, 0.55f) },
                 low = new[] { new Vector2(0.712f, 0.362f), new Vector2(0.8f, 0.372f), new Vector2(0.86f, 0.395f), new Vector2(0.9f, 0.44f) },
             },
@@ -1552,18 +2021,18 @@ namespace PSXRacing
         public bool Near(Vector3 p, int g)
         {
             bool back = p.z > bay + 0.12f;
-            if (g == 0) return p.y > step - 0.01f && p.z > hinge - 0.02f;
+            if (g == 0) return p.y > step - 0.01f && !Wing(p) && p.z > hinge - 0.02f;
             if (g == 1) return low != null && back && p.y > edge - 0.02f && p.y < step + 0.02f;
             if (g == 2) return low != null && back && Mathf.Abs(p.x) > Low(new Vector3(0f, step, p.z)) - 0.02f && Mathf.Abs(p.x) < At(side, p.z) + 0.02f;
             return back && Mathf.Abs(p.x) < Low(new Vector3(0f, edge, p.z)) + 0.02f;
         }
-        public bool In(Vector3 p) => p.z > hinge && p.y > edge && Mathf.Abs(p.x) < (p.y >= step ? At(side, p.z) : Low(p));
+        public bool In(Vector3 p) => p.z > hinge && p.y > edge && (Wing(p) || Mathf.Abs(p.x) < (p.y >= step ? At(side, p.z) : Low(p)));
         public bool On(Vector3 p) { if (p.z < hinge + 0.005f) return false; for (int g = 0; g < 4; g++) if (Near(p, g) && Mathf.Abs(Out(p, g)) < 0.004f) return true; return false; }
         /// <summary>Into the trunk from here: all of it toward one line across the car, so that what is set in keeps its order (each
         /// face's own way sent the recess of the brake light up through the deck).</summary>
         public Vector3 Inward(Vector3 p) { float core = bay + 0.18f; return new Vector3(-0.12f * p.x, Mathf.Min(-0.01f, edge + 0.02f - p.y), p.z > core ? core - p.z : 0f).normalized; }
         /// <summary>Over it, seen from above.</summary>
-        public bool Over(Vector3 p) => p.z > hinge && p.y > edge && Mathf.Abs(p.x) < At(side, p.z) + 0.06f;
+        public bool Over(Vector3 p) => p.z > hinge && p.y > edge && (Wing(p) || Mathf.Abs(p.x) < At(side, p.z) + 0.06f);
     }
 
     /// <summary>One car's arithmetic: every blow on the rest shape, into a vertex buffer ready to send. Off the main
@@ -1586,6 +2055,11 @@ namespace PSXRacing
         public Quaternion[] rideTurn = Array.Empty<Quaternion>();
         /// <summary>Not a quad on the skin but a body behind it (the bay's radiator): it goes with one place, it is not laid on a flat.</summary>
         public bool[] rideBody = Array.Empty<bool>();
+        /// <summary>Which of them is the number plate (-1: none), how it looks out and how big it is; <see cref="rideWith"/>: its frame and
+        /// its lamp's light on the panel, that go with it as one piece.</summary>
+        public int plate = -1;
+        public Vector3 plateOut; public Vector2 plateSize;
+        public bool[] rideWith = Array.Empty<bool>();
         public double ms;
         public int movedPlaces;
         public float deepest;
@@ -1619,6 +2093,9 @@ namespace PSXRacing
         /// <summary>The blows as last worked out, each with the place where it met the skin (CarParts asks how far a mount moved).</summary>
         public DentField[] fields = Array.Empty<DentField>();
 
+        // (0.64 until 12-26: that was read off pictures whose wheels stood up to 19 cm too far back, the RX-7 gave only 29 cm at 45 mph.
+        // At 0.80 the first specks come through on the mid-engined coupe's wing.)
+        public const float BoxIn = 0.72f;
         /// <summary>A wheel where the model has it, box frame: hub, tyre radius, half its width.</summary>
         public struct Wheel { public Vector3 c; public float r, half; }
         public Wheel[] wheels = Array.Empty<Wheel>();
@@ -1691,13 +2168,16 @@ namespace PSXRacing
                 sum.z += -bx * (float)mx - by * (float)my;
                 // (where the panel under it is folded it stands off as far as the fold does, or the metal comes through the plate)
                 float o = at.z > s.bounds.center.z ? 1f : -1f, off = 0f;
-                foreach (int i in l)
+                for (int k = 0; k < l.Length; k++)
                 {
-                    float px = s.wpos[i].x, py = s.wpos[i].y;
+                    int i = l[k]; float px = s.wpos[i].x, py = s.wpos[i].y;
                     if (px < s.lampLo[c].x - 0.05f || px > s.lampHi[c].x + 0.05f || py < s.lampLo[c].y - 0.05f || py > s.lampHi[c].y + 0.05f) continue;
-                    off = Mathf.Max(off, o * (wnew[i].z - s.wpos[i].z - sum.z - bx * (px - at.x) - by * (py - at.y)));
+                    // (only as far as that metal would come through it: the floor of the bumper's mouth, a hand behind the S14's
+                    // vanes, went in less than the lips did, and they stood 6 cm out of it)
+                    float free = o * (s.rideFace[c][k] - s.wpos[i].z); if (free < -0.005f) continue;
+                    off = Mathf.Max(off, o * (wnew[i].z - s.wpos[i].z - sum.z - bx * (px - at.x) - by * (py - at.y)) - Mathf.Max(0f, free));
                 }
-                sum.z += o * (0.005f + Mathf.Min(off, 0.06f));
+                sum.z += o * (0.005f + Mathf.Min(off, s.lens[c] ? 0.12f : 0.06f));
                 rideA[c] = sum; rideS[c] = new Vector2(bx, by); rides[c] = true; any = true;
                 stiffMove[c] = stiffEnd[c] = toBox.MultiplyVector(sum);
             }
@@ -1711,6 +2191,16 @@ namespace PSXRacing
                 if (n1 == Vector3.zero) n1 = n0;
                 if (Vector3.Dot(n0, n1) < 0.64f) n1 = (n0 + n1).normalized;      // (crumpled metal: half the way)
                 Vector3 k = Vector3.Cross(n0, n1); rideQ[c] = new Vector4(k.x, k.y, k.z, 1f / Mathf.Max(1f + Vector3.Dot(n0, n1), 0.2f));
+                // (and not over the edge of the arch: its end goes no nearer to the wheel than the metal under that end did; it slides back along itself)
+                l = s.flankEnd[c];
+                if (l != null)
+                {
+                    w = s.flankEndAt[c]; float to = s.lampLo[c].z + s.lampHi[c].z < 2f * s.bounds.center.z ? 1f : -1f, half = (s.lampHi[c].z - s.lampLo[c].z) * 0.5f;
+                    Vector3 v = new Vector3(0f, 0f, to * half), kv = Vector3.Cross(k, v), now = v + kv + Vector3.Cross(k, kv) * rideQ[c].w;
+                    float metal = (wnew[l[0]].z - s.wpos[l[0]].z) * w.x + (wnew[l[1]].z - s.wpos[l[1]].z) * w.y + (wnew[l[2]].z - s.wpos[l[2]].z) * w.z;
+                    float over = to * (rideA[c].z + now.z - v.z - metal);
+                    if (over > 0f) rideA[c] -= now / half * Mathf.Min(over / Mathf.Max(Mathf.Abs(now.z) / half, 0.5f), 0.10f);
+                }
                 rides[c] = true; any = true;
                 stiffMove[c] = stiffEnd[c] = toBox.MultiplyVector(rideA[c]);
             }
@@ -1727,25 +2217,24 @@ namespace PSXRacing
         Vector3[] rideA; Vector2[] rideS; bool[] rides;
 
         /// <summary>
-        /// WHAT ONLY THE OPEN CAR HAS STAYS BEHIND ITS NOSE (12-25, the Sileighty: the side plates of the bumper's box and the lamp
-        /// buckets went back by their own middle, the skin in front of them further, and they stood in the white nose as black
-        /// blades). Two maps of the nose's skin seen from ahead, before and after; a shell that stood behind it goes back until it does.
+        /// A CHROME BUMPER STAYS IN FRONT OF THE NOSE (12-26, the long-nosed coupe of '71: bar and nose were both pressed flat before
+        /// the tyre, a centimetre apart, and the paint came through the chrome in patches). It does not get thinner: where the skin
+        /// behind it would come through, the bar's whole section there stands out as far as it takes, evened along the bar.
         /// </summary>
-        void Behind(CrashSource s)
+        void Bars(CrashSource s)
         {
-            const float G = 0.025f, Air = 0.012f; const int NX = 84, NY = 52;
+            const float G = 0.025f, Clear = 0.03f, Most = 0.14f; const int NX = 84, NY = 52, Even = 5;
             if (skinWas == null) { skinWas = new float[NX * NY]; skinNow = new float[NX * NY]; }
             for (int i = 0; i < skinWas.Length; i++) skinWas[i] = skinNow[i] = float.MaxValue;
-            float zEnd = s.bounds.min.z + 0.80f; var T = s.tris; var W = s.weld; var hid = s.inner; bool any = false;
-            bool Hid(int w) => hid != null && hid[s.wcomp[w]] || s.well != null && s.well[w];
-            int At(float x, float y) { int a = Mathf.FloorToInt(x / G + NX * 0.5f), b = Mathf.FloorToInt(y / G); return a < 0 || b < 0 || a >= NX || b >= NY ? -1 : a + NX * b; }
+            float zEnd = s.bounds.min.z + 0.80f; var T = s.tris; var W = s.weld;
+            int At(float x, float y) { int a = Mathf.FloorToInt(x / G + NX * 0.5f), b = Mathf.FloorToInt(y / G); return a < 1 || b < 1 || a >= NX - 1 || b >= NY - 1 ? -1 : a + NX * b; }
             for (int i = 0; i + 2 < T.Length; i += 3)
             {
                 int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], o = s.wcomp[a];
-                if (Hid(a) || Hid(b) || Hid(c) || s.lens[o] || s.stiff[o]) continue;
+                if (s.bar[o] || s.lens[o] || s.stiff[o] || s.inner != null && s.inner[o] || s.well != null && s.well[a]) continue;
                 Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c];
                 if (Mathf.Min(pa.z, Mathf.Min(pb.z, pc.z)) > zEnd) continue;
-                Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c]; any |= moved[a];
+                Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c];
                 int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((pa - pb).sqrMagnitude, Mathf.Max((pb - pc).sqrMagnitude, (pc - pa).sqrMagnitude))) / (0.8f * G)), 1, 16);
                 for (int u = 0; u <= n; u++)
                     for (int v = 0; v <= n - u; v++)
@@ -1756,6 +2245,87 @@ namespace PSXRacing
                         k = At(q.x, q.y); if (k >= 0 && q.z < skinNow[k]) skinNow[k] = q.z;
                     }
             }
+            var face = new float[NX * NY]; for (int k = 0; k < face.Length; k++) face[k] = float.MaxValue;
+            for (int i = 0; i < s.wpos.Length; i++) if (s.bar[s.wcomp[i]]) { int k = At(s.wpos[i].x, s.wpos[i].y); if (k >= 0) face[k] = Mathf.Min(face[k], s.wpos[i].z); }
+            var ask = new float[NX]; bool any = false; int under = 0;
+            // (a bar that the body's skin laps over between its ends is set INTO the nose, the '73 hardtop's with its turn signals: no bar of ours)
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                if (!s.bar[s.wcomp[i]]) continue;
+                int k = At(s.wpos[i].x, s.wpos[i].y); if (k < 0 || s.wpos[i].z > face[k] + 0.004f || Mathf.Abs(s.wpos[i].x) > 0.40f * (s.lampHi[s.wcomp[i]].x - s.lampLo[s.wcomp[i]].x)) continue;
+                if (skinWas[k] < s.wpos[i].z - 0.002f) under++;
+            }
+            if (under > 3) { s.bar = null; return; }
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                if (!s.bar[s.wcomp[i]] || !moved[i]) continue;
+                Vector3 p = s.wpos[i], q = wnew[i]; int k = At(p.x, p.y), m = At(q.x, q.y); if (k < 0 || m < 0) continue;
+                float was = float.MaxValue, now = float.MaxValue;
+                for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { was = Mathf.Min(was, skinWas[k + x + NX * y]); now = Mathf.Min(now, skinNow[m + x + NX * y]); }
+                if (was > 1e6f || now > 1e6f) continue;
+                if (p.z > was + 0.02f) continue;
+                float by = q.z + Mathf.Min(was - p.z, Clear) - now; int at = m % NX;
+                if (by > ask[at]) { ask[at] = Mathf.Min(by, Most); any = true; }
+            }
+            if (!any) return;
+            float Out(float at)
+            {
+                float x = at / G + NX * 0.5f - 0.5f, by = 0f; int m = Mathf.RoundToInt(x);
+                for (int k = Mathf.Max(0, m - Even); k <= Mathf.Min(NX - 1, m + Even); k++) by = Mathf.Max(by, ask[k] * Mathf.Clamp01(1.2f - Mathf.Abs(k - x) / Even));
+                return by;
+            }
+            // (and what is mounted on it goes with it, each piece as one: its lamps, its rubber horns)
+            var goes = new float[s.stiff.Length]; var x0 = new float[goes.Length]; var many = new int[goes.Length];
+            for (int c = 0; c < goes.Length; c++)
+                for (int b = 0; b < goes.Length && !s.bar[c] && s.lampHi[c].x - s.lampLo[c].x < 0.5f; b++)
+                    if (s.bar[b] && s.lampLo[c].x > s.lampLo[b].x - 0.02f && s.lampHi[c].x < s.lampHi[b].x + 0.02f && s.lampLo[c].y > s.lampLo[b].y - 0.04f && s.lampHi[c].y < s.lampHi[b].y + 0.04f
+                        && s.lampLo[c].z > s.lampLo[b].z - 0.08f && s.lampHi[c].z < s.lampHi[b].z + 0.02f) { goes[c] = 1f; break; }
+            for (int i = 0; i < s.wpos.Length; i++) { int c = s.wcomp[i]; if (goes[c] > 0f) { x0[c] += wnew[i].x; many[c]++; } }
+            for (int c = 0; c < goes.Length; c++) if (many[c] > 0) goes[c] = Out(x0[c] / many[c]);
+            for (int i = 0; i < s.wpos.Length; i++)
+            {
+                int c = s.wcomp[i]; float by = !s.bar[c] ? goes[c] : moved[i] ? Out(wnew[i].x) : 0f;
+                if (by > 0f) { wnew[i].z -= by; moved[i] = true; }
+            }
+        }
+
+        /// <summary>
+        /// WHAT ONLY THE OPEN CAR HAS STAYS BEHIND ITS NOSE (12-25, the Sileighty: the side plates of the bumper's box and the lamp
+        /// buckets went back by their own middle, the skin in front of them further, and they stood in the white nose as black
+        /// blades). Two maps of the nose's skin seen from ahead, before and after; a shell that stood behind it goes back until it does.
+        /// </summary>
+        /// <param name="hid">The shells that must not show: the open body's insides, or a second hull inside the first.</param>
+        void Behind(CrashSource s, bool[] hid, float S = 1f)
+        {
+            const float G = 0.025f, Air = 0.012f; const int NX = 84, NY = 52;
+            if (S < 0f)     // (a tail that nothing touched costs no map)
+            {
+                bool touched = false; float zTail = s.bounds.max.z - 0.80f;
+                for (int i = 0; i < s.wpos.Length && !touched; i++) touched = moved[i] && s.wpos[i].z > zTail;
+                if (!touched) return;
+            }
+            if (skinWas == null) { skinWas = new float[NX * NY]; skinNow = new float[NX * NY]; }
+            for (int i = 0; i < skinWas.Length; i++) skinWas[i] = skinNow[i] = float.MaxValue;
+            float zEnd = (S > 0f ? s.bounds.min.z : -s.bounds.max.z) + 0.80f; var T = s.tris; var W = s.weld; bool any = false;
+            bool Hid(int w) => hid != null && hid[s.wcomp[w]] || s.well != null && s.well[w];
+            int At(float x, float y) { int a = Mathf.FloorToInt(x / G + NX * 0.5f), b = Mathf.FloorToInt(y / G); return a < 0 || b < 0 || a >= NX || b >= NY ? -1 : a + NX * b; }
+            for (int i = 0; i + 2 < T.Length; i += 3)
+            {
+                int a = W[T[i]], b = W[T[i + 1]], c = W[T[i + 2]], o = s.wcomp[a];
+                if (Hid(a) || Hid(b) || Hid(c) || s.lens[o] || s.stiff[o] || S < 0f && s.inner != null && s.inner[o]) continue;
+                Vector3 pa = s.wpos[a], pb = s.wpos[b], pc = s.wpos[c];
+                if (Mathf.Min(S * pa.z, Mathf.Min(S * pb.z, S * pc.z)) > zEnd) continue;
+                Vector3 qa = wnew[a], qb = wnew[b], qc = wnew[c]; any |= moved[a];
+                int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Mathf.Max((pa - pb).sqrMagnitude, Mathf.Max((pb - pc).sqrMagnitude, (pc - pa).sqrMagnitude))) / (0.8f * G)), 1, 16);
+                for (int u = 0; u <= n; u++)
+                    for (int v = 0; v <= n - u; v++)
+                    {
+                        float fu = (float)u / n, fv = (float)v / n;
+                        Vector3 p = pa + (pb - pa) * fu + (pc - pa) * fv, q = qa + (qb - qa) * fu + (qc - qa) * fv;
+                        int k = At(p.x, p.y); if (k >= 0 && S * p.z < skinWas[k]) skinWas[k] = S * p.z;
+                        k = At(q.x, q.y); if (k >= 0 && S * q.z < skinNow[k]) skinNow[k] = S * q.z;
+                    }
+            }
             if (!any) return;
             float skinDeep = 0f; for (int k = 0; k < skinWas.Length; k++) if (skinWas[k] < 1e6f && skinNow[k] < 1e6f) skinDeep = Mathf.Max(skinDeep, skinNow[k] - skinWas[k]);
             // (how far back a point at this depth has to go so that it is covered as it was; under 0: nothing asks)
@@ -1763,6 +2333,27 @@ namespace PSXRacing
             int shells = s.stiff.Length;
             if (needs.Length < shells) { needs = new float[shells]; shellLo = new Vector3[shells]; shellHi = new Vector3[shells]; }
             for (int c = 0; c < shells; c++) { needs[c] = 0f; shellLo[c] = Vector3.one * 1e6f; shellHi[c] = -Vector3.one * 1e6f; }
+            if (S < 0f)
+            {
+                // (the tail, 12-26, the Miata: the body's own wall behind the bumper stood in the red skin as a black block, the bumper had
+                // bowed in further than the wall. Whatever looks to the rear and was covered all round is covered again)
+                for (int i = 0; i < s.wpos.Length; i++)
+                {
+                    int c = s.wcomp[i]; Vector3 p = s.wpos[i];
+                    if (-p.z > zEnd || s.wnrm[i].z < 0.5f || s.stiff[c] || s.lens[c] || s.trunk[i] != 0 || s.parentOf[i] != -1 || s.inner != null && s.inner[c]) continue;
+                    float ask = 0f; bool all = true;
+                    for (int y = -1; y <= 1 && all; y++)
+                        for (int x = -1; x <= 1 && all; x++)
+                        {
+                            int k = At(p.x + x * G, p.y + y * G);
+                            all = k >= 0 && skinWas[k] < 1e6f && -p.z > skinWas[k] + 0.025f;
+                            if (all) ask = Mathf.Max(ask, Needs(k, -p.z));
+                        }
+                    float by = Mathf.Min(ask, 0.75f) - (p.z - wnew[i].z);
+                    if (all && by > 0f) { wnew[i].z -= by; moved[i] = true; }
+                }
+                return;
+            }
             for (int i = 0; i < s.wpos.Length; i++)
             {
                 int c = s.wcomp[i]; if (!Hid(i)) continue;
@@ -1788,6 +2379,7 @@ namespace PSXRacing
                 if (by > 0f) { wnew[i].z += by; moved[i] = true; }
             }
         }
+
         /// <summary>The same of a hood that is a part of its own: its ribs and its underside stay under its skin (they cut through at the
         /// folds, dark dashed lines on white paint).</summary>
         void Under(CrashSource s)
@@ -1824,6 +2416,89 @@ namespace PSXRacing
         }
         float[] lidWas, lidNow;
         float[] skinWas, skinNow, needs = Array.Empty<float>(); Vector3[] shellLo = Array.Empty<Vector3>(), shellHi = Array.Empty<Vector3>();
+
+        // ---- the number plate
+        const int PX = 9, PY = 5; const float Fore = 0.12f;
+        readonly List<int> plateTris = new List<int>();
+        readonly float[] plateGap = new float[PX * PY];      // how far behind it the metal lay (9: none)
+        readonly int[] plateTri = new int[PX * PY];
+        readonly Vector2[] plateW = new Vector2[PX * PY];
+        /// <summary>
+        /// THE NUMBER PLATE GOES WITH THE METAL RIGHT BEHIND IT (12-26, the first engine pictures of a hit from behind: the R32's plate
+        /// hung 6 cm in the air beside its recess). It was laid on the flat through all skin within 21 cm and held clear of all of that:
+        /// the rim of the recess took it along and held it out. Now the metal behind the plate itself says where it lies, and it stands
+        /// off no less than it did when the car was whole, and no more.
+        /// </summary>
+        bool Plate(CrashSource s, int i, bool first)
+        {
+            Vector3 c = ridePoint[i], n = plateOut, r = Vector3.Cross(Vector3.up, n).normalized, u = Vector3.Cross(n, r);
+            if (first)
+            {
+                plateTris.Clear();
+                for (int t = 0; t + 2 < s.tris.Length; t += 3)
+                {
+                    int a = s.weld[s.tris[t]], b = s.weld[s.tris[t + 1]], d = s.weld[s.tris[t + 2]];
+                    if (a == b || b == d || a == d || s.inner != null && s.inner[s.wcomp[a]]) continue;
+                    Vector3 A = s.wpos[a] - c, B = s.wpos[b] - c, D = s.wpos[d] - c;
+                    float x0 = Mathf.Min(Vector3.Dot(A, r), Mathf.Min(Vector3.Dot(B, r), Vector3.Dot(D, r))), x1 = Mathf.Max(Vector3.Dot(A, r), Mathf.Max(Vector3.Dot(B, r), Vector3.Dot(D, r)));
+                    float y0 = Mathf.Min(Vector3.Dot(A, u), Mathf.Min(Vector3.Dot(B, u), Vector3.Dot(D, u))), y1 = Mathf.Max(Vector3.Dot(A, u), Mathf.Max(Vector3.Dot(B, u), Vector3.Dot(D, u)));
+                    float z0 = Mathf.Min(Vector3.Dot(A, n), Mathf.Min(Vector3.Dot(B, n), Vector3.Dot(D, n))), z1 = Mathf.Max(Vector3.Dot(A, n), Mathf.Max(Vector3.Dot(B, n), Vector3.Dot(D, n)));
+                    if (x0 > plateSize.x + 0.12f || x1 < -plateSize.x - 0.12f || y0 > plateSize.y + 0.12f || y1 < -plateSize.y - 0.12f || z0 > Fore || z1 < -0.15f) continue;
+                    plateTris.Add(t);
+                }
+                for (int k = 0; k < plateGap.Length; k++) Behind(s, s.wpos, c + At(k, r, u), n, r, u, out plateGap[k], out plateTri[k], out plateW[k]);
+            }
+            // the flat through the moves of the metal behind it
+            int on = 0; Vector3 m = Vector3.zero; double xx = 0, xy = 0, yy = 0, xg = 0, yg = 0, mx = 0, my = 0;
+            for (int k = 0; k < plateGap.Length; k++)
+            {
+                if (plateGap[k] > 0.15f || plateGap[k] < -0.04f) continue;      // (a wing or a lip over it is not what it is screwed to)
+                int t = plateTri[k]; int a = s.weld[s.tris[t]], b = s.weld[s.tris[t + 1]], d = s.weld[s.tris[t + 2]]; float w1 = plateW[k].x, w2 = plateW[k].y;
+                Vector3 g = (wnew[a] - s.wpos[a]) * (1f - w1 - w2) + (wnew[b] - s.wpos[b]) * w1 + (wnew[d] - s.wpos[d]) * w2, e = At(k, r, u);
+                float x = Vector3.Dot(e, r), y = Vector3.Dot(e, u), z = Vector3.Dot(g, n);
+                on++; m += g; mx += x; my += y; xx += x * x; xy += x * y; yy += y * y; xg += x * z; yg += y * z;
+            }
+            if (on < 20) return false;
+            m /= on; mx /= on; my /= on; float mn = Vector3.Dot(m, n);
+            xx = xx / on - mx * mx + 1e-4; yy = yy / on - my * my + 1e-4; xy = xy / on - mx * my; xg = xg / on - mx * mn; yg = yg / on - my * mn;
+            double det = xx * yy - xy * xy; float bx = 0f, by = 0f;
+            if (det > 1e-10) { bx = Mathf.Clamp((float)((xg * yy - yg * xy) / det), -0.6f, 0.6f); by = Mathf.Clamp((float)((yg * xx - xg * xy) / det), -0.6f, 0.6f); }
+            m -= n * (float)(bx * mx + by * my);
+            Vector3 n1 = (n - r * bx - u * by).normalized; Quaternion turn = Turn(n, n1); Vector3 r1 = turn * r, u1 = turn * u;
+            // as near to the metal as it was, nowhere nearer
+            float to = -9f, near = 9f;
+            foreach (float g in plateGap) near = Mathf.Min(near, g);
+            near = Mathf.Max(near, 0.004f);
+            for (int k = 0; k < plateGap.Length; k++)
+            {
+                Behind(s, wnew, c + m + At(k, r1, u1), n1, r1, u1, out float g, out _, out _);
+                if (g < 1f) to = Mathf.Max(to, Mathf.Min(plateGap[k], near) - g);
+            }
+            if (to > -1f) m += n1 * to;
+            rideMove[i] = m; rideTurn[i] = turn;
+            for (int k = 0; k < rideWith.Length && k < rideMove.Length; k++)
+                if (rideWith[k]) { rideMove[k] = c + m + turn * (ridePoint[k] - c) - ridePoint[k]; rideTurn[k] = turn; }
+            return true;
+        }
+
+        Vector3 At(int k, Vector3 r, Vector3 u) => r * ((k % PX - (PX - 1) * 0.5f) / ((PX - 1) * 0.5f) * 0.97f * plateSize.x) + u * ((k / PX - (PY - 1) * 0.5f) / ((PY - 1) * 0.5f) * 0.97f * plateSize.y);
+
+        /// <summary>The outermost metal on the line through o along n, up to a hand in front of it: how far behind o it lies.</summary>
+        void Behind(CrashSource s, Vector3[] P, Vector3 o, Vector3 n, Vector3 r, Vector3 u, out float gap, out int tri, out Vector2 at)
+        {
+            gap = 9f; tri = 0; at = Vector2.zero;
+            foreach (int t in plateTris)
+            {
+                Vector3 A = P[s.weld[s.tris[t]]] - o, B = P[s.weld[s.tris[t + 1]]] - o, D = P[s.weld[s.tris[t + 2]]] - o;
+                float ax = Vector3.Dot(A, r), ay = Vector3.Dot(A, u), bx = Vector3.Dot(B, r), by = Vector3.Dot(B, u), dx = Vector3.Dot(D, r), dy = Vector3.Dot(D, u);
+                float ar = (bx - ax) * (dy - ay) - (dx - ax) * (by - ay);
+                if (Mathf.Abs(ar) < 1e-9f) continue;
+                float w1 = (-ax * (dy - ay) + (dx - ax) * ay) / ar, w2 = (-(bx - ax) * ay + ax * (by - ay)) / ar;
+                if (w1 < 0f || w2 < 0f || w1 + w2 > 1f) continue;
+                float h = -((1f - w1 - w2) * Vector3.Dot(A, n) + w1 * Vector3.Dot(B, n) + w2 * Vector3.Dot(D, n));
+                if (h > -Fore && h < gap) { gap = h; tri = t; at = new Vector2(w1, w2); }
+            }
+        }
 
         /// <summary>A quad on the skin: the flat its stiff panel went to, or the best one through the skin under it, clear of all of it.</summary>
         bool Flat(CrashSource s, int i, int w, int c)
@@ -1919,7 +2594,7 @@ namespace PSXRacing
         /// <param name="whole">The closed body, when <paramref name="s"/> is only a piece of it: a blow starts at the car's
         /// skin, not at the panel's, so both sides of a cut bend alike.</param>
         // How far each shading group of the bumper and the nose turned (axis x the tangent of half the angle), and out of how many.
-        Vector3[] turn = System.Array.Empty<Vector3>(), turnTo = System.Array.Empty<Vector3>(); int[] turnN = System.Array.Empty<int>();
+        Vector3[] turn = System.Array.Empty<Vector3>(), turnTo = System.Array.Empty<Vector3>(); int[] turnN = System.Array.Empty<int>(); bool[] dish = System.Array.Empty<bool>();
 
         /// <summary>
         /// PLASTIC BENDS ROUND. Where a bumper's top is squeezed to a quarter of its length the skin turns within one triangle, and
@@ -1929,12 +2604,13 @@ namespace PSXRacing
         void Even(CrashSource s, bool folds)
         {
             var T = s.tris; var W = s.weld; var S = s.smooth;
-            if (turn.Length != n1.Length) { turn = new Vector3[n1.Length]; turnTo = new Vector3[n1.Length]; turnN = new int[n1.Length]; }
-            Array.Clear(turnN, 0, turnN.Length);
+            if (turn.Length != n1.Length) { turn = new Vector3[n1.Length]; turnTo = new Vector3[n1.Length]; turnN = new int[n1.Length]; dish = new bool[n1.Length]; }
+            Array.Clear(turnN, 0, turnN.Length); Array.Clear(dish, 0, dish.Length);
             // (and a tail that was struck: its panels stand upright and hold the horizon, a dent of half a degree drew it in rags)
             bool back = false; if (s.trunkCut && fields != null) foreach (var f in fields) back |= f.cutLid;
-            bool Round(int w) => (s.part[w] == 2 || s.part[w] == 4 || back && s.wpos[w].z > s.trunkLine.bay + 0.20f) && (!folds || float.IsNaN(foldAt[w]));
-            bool any = false;
+            // (and the shallow dish in a door or a wing, line -2: upright as well, and a dark door showed the horizon in steps, 12-25)
+            bool Round(int w) => (line[w] < -1.5f || s.part[w] == 2 || s.part[w] == 4 || back && s.wpos[w].z > s.trunkLine.bay + 0.20f) && (!folds || float.IsNaN(foldAt[w]));
+            bool any = false, side = false;
             for (int i = 0; i < W.Length; i++)
             {
                 int g = S[i];
@@ -1943,8 +2619,9 @@ namespace PSXRacing
                 float cs = Vector3.Dot(s.n0[g], n1[g]) / l;
                 if (cs < -0.5f) continue;
                 turn[g] = Vector3.Cross(s.n0[g], n1[g]) / (l * (1f + cs)); turnN[g] = 1; any = true;
+                if (line[W[i]] < -1.5f) dish[g] = side = true;
             }
-            for (int pass = 0; pass < (back ? 5 : 2) && any; pass++)
+            for (int pass = 0; pass < (back || side ? 5 : 2) && any; pass++)
             {
                 for (int g = 0; g < turn.Length; g++) if (turnN[g] != 0) { turnN[g] = 1; turnTo[g] = Vector3.zero; }
                 for (int i = 0; i + 2 < T.Length; i += 3)
@@ -1955,7 +2632,7 @@ namespace PSXRacing
                     turnTo[a] += sum - turn[a]; turnTo[b] += sum - turn[b]; turnTo[c] += sum - turn[c];
                     turnN[a] += 2; turnN[b] += 2; turnN[c] += 2;
                 }
-                for (int g = 0; g < turn.Length; g++) if (turnN[g] > 1) turn[g] = 0.4f * turn[g] + turnTo[g] * (0.6f / (turnN[g] - 1));
+                for (int g = 0; g < turn.Length; g++) if (turnN[g] > 1 && (pass < 2 || back || dish[g])) turn[g] = 0.4f * turn[g] + turnTo[g] * (0.6f / (turnN[g] - 1));
             }
         }
 
@@ -1974,7 +2651,18 @@ namespace PSXRacing
             }
             Matrix4x4 back = Back(toBox);
             var F = new DentField[dents.Length];
-            for (int k = 0; k < F.Length; k++) F[k] = DentField.Of(dents[k]);
+            for (int k = 0; k < F.Length; k++)
+            {
+                F[k] = DentField.Of(dents[k]);
+                if (!(whole ?? s).lampBox || !F[k].ends || F[k].tail) continue;
+                foreach (var q in wheels)
+                    if (q.c.z * F[k].D.z < 0f)
+                    {
+                        float most = BoxIn * (Vector3.Dot(q.c - F[k].P, F[k].D) - 1.06f * q.r + 0.03f);
+                        if (most > 0.2f && F[k].d > most) { var less = dents[k]; less.depth *= most / F[k].d; F[k] = DentField.Of(less); }
+                        break;
+                    }
+            }
             if (s.hoodLine != null)
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && s.hoodLine.nose * toBox.m22 * F[k].D.z < 0f) F[k].Nose(toBox.MultiplyPoint3x4(new Vector3(0f, s.hoodLine.BarY, 0f)).y, s.hoodLine.lift, s.hoodLine.bar);
             for (int k = 0; k < F.Length; k++) if (F[k].tail) F[k].Rear(toBox.MultiplyPoint3x4(new Vector3(0f, s.bounds.min.y + 0.40f * s.bounds.size.y, 0f)).y, s.tailBar || s.trunkLine != null && s.trunkLine.bar);
@@ -2054,14 +2742,14 @@ namespace PSXRacing
             {
                 if (!s.lens[c]) continue;
                 Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]);
-                for (int k = 0; k < F.Length; k++) if (F[k].ends && at.z * F[k].D.z < 0f) lampIn[c] += F[k].D * (0.07f * Mathf.Clamp01((F[k].d - 0.28f) / 0.22f) * F[k].Across(at));
+                for (int k = 0; k < F.Length; k++) if (F[k].ends && at.z * F[k].D.z < 0f) lampIn[c] += F[k].D * Mathf.Min(0.07f * Mathf.Clamp01((F[k].d - 0.28f) / 0.22f) * F[k].Across(at), F[k].Room(at, Mathf.Max(Mathf.Abs(s.lampLo[c].x), Mathf.Abs(s.lampHi[c].x))));
             }
             // HOW BROKEN A HEADLAMP IS: at 30 mph into a wall the one that got more of it has lost pieces, at 45 both are in shards
             // (12-25: the bumper was crushed round two lamps like new; the light's own mask knows only the bulb in the middle)
             var torn = new float[s.stiff.Length];
             for (int c = 0; c < torn.Length; c++)
             {
-                if (!s.lens[c] && !s.corner[c] || s.under[c]) continue;
+                if (!s.lens[c] && !s.corner[c] && !s.laid[c] || s.under[c] || s.frame[c]) continue;
                 Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]);
                 for (int k = 0; k < F.Length; k++) if (F[k].ends && !F[k].tail && at.z * F[k].D.z < 0f) torn[c] = Mathf.Max(torn[c], F[k].Shatter(at));
             }
@@ -2090,6 +2778,7 @@ namespace PSXRacing
                     stiffMove[c] = Goes(-s.wide[c]);
                     stiffEnd[c] = s.wide[c] > 0f ? Goes(s.wide[c]) : stiffMove[c];
                 }
+            for (int c = 0; c < stiffMove.Length; c++) if (s.sits[c] >= 0 && s.wide[c] == 0f) stiffMove[c] = stiffEnd[c] = stiffMove[s.sits[c]];
             for (int i = 0; i < wc; i++)
             {
                 Vector3 m = Vector3.zero; float w = 0f;
@@ -2145,9 +2834,21 @@ namespace PSXRacing
                 }
                 else wnew[i] = s.wpos[i];
             }
+            if (s.tucked != null && places > 0)
+                for (int k = 0; k < s.tucked.Length; k++)
+                {
+                    int i = s.tucked[k], a = s.weld[s.tris[s.tuckTri[k]]], b = s.weld[s.tris[s.tuckTri[k] + 1]], c = s.weld[s.tris[s.tuckTri[k] + 2]]; Vector2 t = s.tuckAt[k];
+                    if (!moved[a] && !moved[b] && !moved[c] && !moved[i]) continue;
+                    wnew[i] = s.wpos[i] + (wnew[a] - s.wpos[a]) * (1f - t.x - t.y) + (wnew[b] - s.wpos[b]) * t.x + (wnew[c] - s.wpos[c]) * t.y; moved[i] = true;
+                }
+            if (s.bar != null && places > 0) Bars(s);
             if (s.ride != null) Ride(s, stiffMove, stiffEnd, toBox);
-            if (s.inner != null && places > 0) { if (s.role == 1) Under(s); else Behind(s); }
-            else if (s.well != null && places > 0) Behind(s);
+            if (s.inner != null && places > 0) { if (s.role == 1) Under(s); else Behind(s, s.hid ?? s.inner); }
+            else
+            {
+                if ((s.hull != null || s.well != null) && places > 0) Behind(s, s.hull);
+            }
+            if (places > 0) Behind(s, null, -1f);
             movedPlaces = places;
             deepest = Mathf.Sqrt(deep);
             // ---- the faces round the moved places: how far has each shading group turned
@@ -2243,7 +2944,8 @@ namespace PSXRacing
                     coverN[i] = s.coverNrm != null && i < s.coverNrm.Length ? s.coverNrm[i] : Vector3.up;
                 }
             // ---- what rides on it
-            if (rideNear.Length != ridePoint.Length)
+            bool fresh = rideNear.Length != ridePoint.Length;
+            if (fresh)
             {
                 rideNear = new int[ridePoint.Length]; rideMove = new Vector3[ridePoint.Length]; rideTurn = new Quaternion[ridePoint.Length];
                 for (int i = 0; i < rideNear.Length; i++) rideNear[i] = s.Near(ridePoint[i]);
@@ -2276,6 +2978,7 @@ namespace PSXRacing
                     if (((Vector3)V[k].rest - ridePoint[i]).sqrMagnitude < 0.02f && Vector3.Dot(s.nrm[k], s.wnrm[w]) > 0.5f) { a += s.nrm[k]; b += V[k].n; }
                 if (a.sqrMagnitude > 1e-6f && b.sqrMagnitude > 1e-6f) rideTurn[i] = Turn(a.normalized, b.normalized);
             }
+            if (plate >= 0 && plate < rideNear.Length) Plate(s, plate, fresh);
             ms = sw.Elapsed.TotalMilliseconds;
         }
     }

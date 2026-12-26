@@ -142,7 +142,7 @@ namespace PSXRacing
         public bool BookUpright => transform.up.y > 0.25f;
         public void BookShape() { dirty = true; enabled = true; }
 
-        public Incident BookOpen(int zone, int side, int corner, float now, bool narrow, bool glancing, string what)
+        public Incident BookOpen(int zone, int side, int corner, float now, bool narrow, bool glancing, string what, bool rub = false)      // (rub: nobody pays for a traffic car)
         {
             for (int i = incidents.Count - 1; i >= 0; i--)
             {

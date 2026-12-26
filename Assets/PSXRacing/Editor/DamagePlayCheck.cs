@@ -50,13 +50,15 @@ namespace PSXRacing.EditorTools
         static void Note(string what) => CrashPlayCheck.Note(what);
         static float[] Low() { var d = new float[DamageModel.Dice]; for (int i = 0; i < d.Length; i++) d[i] = 0.1f; return d; }
 
+        void Update() => CrashPlayCheck.Unseen();      // (it was left out here: seven cameras drawn on no device wrote 700 MB of errors, 12-26)
+
         void FixedUpdate()
         {
             if (car == null || rb == null) return;
             float vf = Vector3.Dot(rb.linearVelocity, car.transform.forward);
             car.throttleInput = hold ? Mathf.Clamp01(0.35f + (holdMps - vf) * 0.6f) : 0f;
             car.brakeInput = 0f;
-            car.steerInput = 0f;
+            car.steerInput = along != null ? AlongRoad() : steer;
             car.handbrakeInput = false;
             if (pushRight != 0f) rb.AddForce(car.transform.right * pushRight, ForceMode.Acceleration);
             if (van != null) van.MovePosition(van.position + Vector3.forward * (vanV * Time.fixedDeltaTime));
@@ -67,7 +69,12 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
+            // The car is judged here, not the driver: hurt at 40 mph he is taken home after 5 s, and the car under test goes with the
+            // scene - every check after the 65 km/h wall threw (12-26). The driver has a check of his own (InjuryPlayCheck).
+            bool hurtWas = CrashFates.InjuryOn;
+            CrashFates.InjuryOn = false;
             yield return Guarded(Body());
+            CrashFates.InjuryOn = hurtWas;
             foreach (var p in props) if (p != null) Destroy(p);
             RaceHandoff.ClearAll();
             CrashPlayCheck.Finish();
@@ -170,15 +177,22 @@ namespace PSXRacing.EditorTools
             foreach (var p in DamageBank.Files()) File.Delete(p);
             Note("car " + spec.name + ", " + rb.mass.ToString("0") + " kg; every die forced to 0.1");
 
-            // PSX_CRASH_ONLY=roll: that run alone (REVIEW 12-25), a minute instead of half an hour
-            if (System.Environment.GetEnvironmentVariable("PSX_CRASH_ONLY") == "roll") { yield return RollRun(); yield return RollRun(); yield break; }
-            foreach (float kmh in new[] { 15f, 30f, 50f }) yield return WallRun(kmh);
-            yield return FailRun();
-            yield return SwipeRun();
-            yield return RollRun();
-            yield return DropRun();
-            yield return RearEndRun();
-            yield return RadiatorRun();
+            // PSX_CRASH_ONLY=roll: that run alone (REVIEW 12-25), a minute instead of half an hour; several with commas:
+            // walls, fail, swipe, roll, drop, rear, radiator (the long one), bank (the banking and RESTART)
+            string only = System.Environment.GetEnvironmentVariable("PSX_CRASH_ONLY") ?? "";
+            if (only == "roll") { yield return RollRun(); yield return RollRun(); yield break; }
+            var want = only.Split(',');
+            bool On(string part) => only == "" || want.Contains(part);
+            if (only != "") Note("only: " + only);
+            if (On("walls")) foreach (float kmh in new[] { 15f, 30f, 50f }) yield return WallRun(kmh);
+            if (On("fail")) yield return FailRun();
+            if (On("swipe")) { yield return SwipeRun(80f); yield return SwipeRun(160f); }
+            if (want.Contains("scrape")) yield return ScrapeRuns();      // (asked for by name only: it empties the career car's list)
+            if (On("roll")) yield return RollRun();
+            if (On("drop")) yield return DropRun();
+            if (On("rear")) yield return RearEndRun();
+            if (On("radiator")) yield return RadiatorRun();
+            if (!On("bank")) yield break;
 
             // F: the files, folded once
             var last = resp.Damage;
@@ -223,10 +237,275 @@ namespace PSXRacing.EditorTools
             Check(front.band == want, "  it reads band " + want + " of the FRONT table", Show(front));
         }
 
-        IEnumerator SwipeRun()
+        // ---- 12-26: one scrape is one hit, whatever the rail is made of; a second real hit still counts ----
+        float steer;
+        const float MphMs = 0.44704f;
+
+        /// <summary>A rail of pieces of <paramref name="piece"/> m on the right, a joint 40 m on, up to <paramref name="to"/>; the car at its start.</summary>
+        List<RailTouch> Rail(Vector3 at, float piece, float to)
+        {
+            var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
+            float half = bodyBox != null ? bodyBox.size.x * 0.5f * bodyBox.transform.lossyScale.x : 0.86f;
+            var rails = new List<RailTouch>();
+            for (float z = 40f - Mathf.Ceil(38f / piece) * piece; z < to; z += piece)
+                rails.Add(Box("Rail" + rails.Count, at + new Vector3(half + 0.05f + 0.2f, 0.4f, z + piece * 0.5f), new Vector3(0.4f, 1.2f, piece - 0.02f),
+                              Quaternion.identity).AddComponent<RailTouch>());
+            return rails;
+        }
+
+        IEnumerator Lean(Vector3 at, float v, float lean, float seconds)
+        {
+            car.TeleportTo(at, Quaternion.identity);
+            yield return Fixed(0.2f);
+            car.SetRolling(v);
+            hold = true; holdMps = v;
+            yield return Fixed(0.3f);
+            rb.linearVelocity += car.transform.right * 2.5f;
+            pushRight = 4f; steer = lean;
+            yield return Fixed(seconds);
+        }
+
+        void LetGo() { pushRight = 0f; steer = 0f; hold = false; }
+
+        /// <summary>What the drive cost the career car, from as new: the shop's price of every row, and what the car is worth less.</summary>
+        string Bill()
+        {
+            var s = LifeSimManager.State;
+            CrashStopGap.FoldDamage(car);
+            int shop = CrashFates.RepairEstimate(s, owned);
+            return "repair $" + shop + ", worth $" + asNew + " before and $" + CarMarket.CarValue(owned) + " after, paint " + owned.paint.ToString("0.0") + ", body " + owned.carHP.ToString("0.0") +
+                   ", " + owned.faults.Count + " row(s) " + string.Join(",", owned.faults.Select(f => f.id + " s" + f.stage.ToString("0.#")));
+        }
+        int asNew;
+        void AsNew() { owned.faults.Clear(); owned.history.Clear(); owned.carHP = owned.paint = owned.radiator = 100f; asNew = CarMarket.CarValue(owned); }
+
+        IEnumerator ScrapeRuns()
+        {
+            // what the rails of this stage are made of
+            foreach (var g in FindObjectsByType<Collider>(FindObjectsSortMode.None).Where(c => c.name.StartsWith("WallColl") || c.name.StartsWith("BankRock"))
+                                                                                   .GroupBy(c => c.name.StartsWith("WallColl") ? "WallColl (guard rail)" : "BankRock (rock face)"))
+            {
+                var len = g.Select(c => Mathf.Max(c.bounds.size.x, c.bounds.size.z)).OrderBy(x => x).ToList();
+                Note(g.Key + ": " + len.Count + " colliders, longer side " + len[0].ToString("0.0") + " / " + len[len.Count / 2].ToString("0.0") + " / " + len[len.Count - 1].ToString("0.0") + " m (least, middle, most)");
+            }
+            foreach (float lean in new[] { 0f, 0.12f })
+            {
+                foreach (float mph in new[] { 30f, 50f, 80f }) yield return ScrapeRun(mph, 4f, lean);
+                foreach (float piece in new[] { 2f, 8f, 11.7f, 256f }) yield return ScrapeRun(50f, piece, lean);
+            }
+            yield return SecondHit("its end: a wall straight across", 30f, (at, r) => Box("Across", at + new Vector3(0f, 0.6f, 60f), new Vector3(8f, 2.4f, 1f), Quaternion.identity), 5f);
+            yield return SecondHit("a corner: a second wall at 45 degrees", 30f, (at, r) => Box("Slant", at + new Vector3(0f, 0.6f, 60f), new Vector3(12f, 2.4f, 1f), Quaternion.Euler(0f, -45f, 0f)), 5f);
+            yield return SecondHit("a slower car ahead", 40f, (at, r) =>
+            {
+                var go = Box("CarAhead", at + new Vector3(0f, 0.7f, 45f), new Vector3(1.8f, 1.2f, 4.5f), Quaternion.identity);
+                van = go.AddComponent<Rigidbody>(); van.mass = DamageModel.TrafficKg; van.isKinematic = true; vanV = 6f;
+            }, 5f);
+            yield return PushedRun();
+            yield return AgainRun();
+            foreach (float mph in new[] { 30f, 40f, 50f }) yield return RockRun(mph);
+        }
+
+        TrackPath along;
+        int alongAt;
+        /// <summary>The steering that keeps the car's nose along the road (it is pushed sideways into the rock by pushRight).</summary>
+        float AlongRoad()
+        {
+            alongAt = along.NearestIndex(rb.position, alongAt);
+            Vector3 d = along.GetPoint(alongAt + 2) - along.GetPoint(alongAt); d.y = 0f;
+            Vector3 f = car.transform.forward; f.y = 0f;
+            return Mathf.Clamp(Vector3.SignedAngle(f, d, Vector3.up) / 20f, -1f, 1f);
+        }
+
+        /// <summary>The straightest <paramref name="need"/> m of the stage beside a real rock face (nothing between the road and the rock), away from the other cars.</summary>
+        bool RockFace(TrackPath path, float need, out int from, out int side, out float dist)
+        {
+            from = side = 0; dist = 0f; float best = float.MaxValue;
+            var others = FindObjectsByType<CarController>(FindObjectsSortMode.None).Where(c => c != car).Select(c => c.transform.position).ToList();
+            var gap = new float[2][];
+            for (int k = 0; k < 2; k++)
+            {
+                gap[k] = new float[path.Count];
+                for (int i = 0; i + 1 < path.Count; i++)
+                {
+                    Vector3 p = path.GetPoint(i), d = path.GetPoint(i + 1) - p; d.y = 0f;
+                    Vector3 right = Vector3.Cross(Vector3.up, d.normalized) * (k == 0 ? -1f : 1f);
+                    // (the stones stand at any height and with chinks between them: one ray a point found no face long enough, 12-26)
+                    float rock = 99f, other = 99f;
+                    for (int r = 0; r < 9; r++)
+                        if (Physics.Raycast(p + d * (r % 3 / 3f) + Vector3.up * (0.4f + 0.4f * (r / 3)), right, out var h, 12f, ~0, QueryTriggerInteraction.Ignore))
+                        {
+                            if (h.collider.name.StartsWith("BankRock")) rock = Mathf.Min(rock, h.distance);
+                            else if (h.normal.y < 0.6f) other = Mathf.Min(other, h.distance);
+                        }
+                    gap[k][i] = rock < 99f && rock < other + 0.5f ? rock : -1f;
+                }
+            }
+            float longest = 0f; int seen = gap.Sum(g => g.Count(x => x > 0f));
+            for (int k = 0; k < 2; k++)
+                for (int i = 0; i + 1 < path.Count; i++)
+                {
+                    float m = 0f, turn = 0f, wide = 0f; int j = i;
+                    while (m < need && j + 2 < path.Count && gap[k][j] > 0f)
+                    {
+                        Vector3 a = path.GetPoint(j + 1) - path.GetPoint(j), b = path.GetPoint(j + 2) - path.GetPoint(j + 1); a.y = b.y = 0f;
+                        turn += Vector3.Angle(a, b); wide = Mathf.Max(wide, Mathf.Abs(gap[k][j] - gap[k][i])); m += a.magnitude; j++;
+                    }
+                    longest = Mathf.Max(longest, m);
+                    if (m < need || turn + wide * 5f >= best || others.Any(o => (o - path.GetPoint(i)).magnitude < need + 60f)) continue;
+                    best = turn + wide * 5f; from = i; side = k == 0 ? -1 : 1; dist = gap[k][i];
+                }
+            if (side == 0) Note("rock beside " + seen + " of " + 2 * path.Count + " points of the road (both sides), the longest face without a gap " + longest.ToString("0") + " m, wanted " + need.ToString("0"));
+            return side != 0;
+        }
+
+        /// <summary>A scrape along a real rock face of the stage, made of many small stones: hits come only after a pause or from a real blow.</summary>
+        const float RockM = 16f;      // (the longest face without a gap beside this road is 20 m)
+        IEnumerator RockRun(float mph)
+        {
+            var path = RaceManager.Instance != null ? RaceManager.Instance.path : null;
+            float v = mph * MphMs;
+            if (path == null || !RockFace(path, RockM, out int from, out int side, out float dist)) { Check(false, "a rock face long enough for " + mph + " mph"); yield break; }
+            AsNew();
+            var L = Fresh();
+            var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
+            float half = bodyBox != null ? bodyBox.size.x * 0.5f * bodyBox.transform.lossyScale.x : 0.86f;
+            Vector3 p = path.GetPoint(from), d = path.GetPoint(from + 1) - p; d.y = 0f; d.Normalize();
+            Vector3 at = p + Vector3.Cross(Vector3.up, d) * (side * Mathf.Max(0f, dist - half - 0.3f));
+            if (Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var g, 8f, ~0, QueryTriggerInteraction.Ignore)) at = g.point;
+            var put = new List<RailTouch>();
+            foreach (var c in FindObjectsByType<Collider>(FindObjectsSortMode.None))
+                if ((c.name.StartsWith("BankRock") || c.name == "BankColl") && (c.bounds.center - p).magnitude < v * 5f + 60f) put.Add(c.gameObject.AddComponent<RailTouch>());
+            RailTouch.Pause = 0f; RailTouch.Last = -1f; RailTouch.Steps = RailTouch.Again = 0;
+            float t0 = Time.time;
+            car.TeleportTo(at + Vector3.up * 0.6f, Quaternion.LookRotation(d, Vector3.up));
+            yield return Fixed(0.3f);
+            along = path; alongAt = from;
+            car.SetRolling(v);
+            hold = true; holdMps = v;
+            rb.linearVelocity += car.transform.right * (side * 2.5f);
+            pushRight = side * 4f;
+            yield return Fixed(RockM / v + 0.5f);
+            float end = rb.linearVelocity.magnitude / MphMs;
+            LetGo(); along = null;
+            yield return Fixed(1.5f);
+            if (L == null) { Check(false, "rock: no ledger armed"); yield break; }
+            var inc = L.incidents.Where(i => i.kind == DamageModel.KHit && i.zone != DamageModel.ZUnder).OrderBy(i => i.t0).ToList();
+            // a scuff that opened while the same flank was still rubbing, or had let go for less than MergeSeconds
+            var needless = inc.Skip(1).Where(i => i.band <= 1 && i.side * side > 0 && inc.Any(o => o != i && o.t0 < i.t0 && o.side * side > 0 && o.band <= 1 && i.t0 - o.tLast < DamageModel.MergeSeconds)).ToList();
+            int touched = put.Count(r => r != null && r.touched);
+            // (a run shows the fault only where the car lets go and touches again while the hit is still open. "More than 10 steps" stood here:
+            // at 50 mph the face is over in 0.7 s and 10 steps, and in those 10 the older rule had shown its extra hit, 12-26)
+            if (RailTouch.Again == 0) Note("rock at " + mph + " mph: never let go of and touched again within " + DamageModel.MergeSeconds + " s, this run proves nothing about the second touch");
+            Check(RailTouch.Steps > 0 && needless.Count == 0 && inc.Count > 0, "along a real rock face at " + mph + " mph (point " + from + ", " + (side > 0 ? "right" : "left") + "): " + touched +
+                  " stones or banks touched in " + RailTouch.Steps + " steps, let go and touched again " + RailTouch.Again + " time(s), longest pause " + RailTouch.Pause.ToString("0.00") + " s, " + inc.Count + " hit(s), " + needless.Count + " of them inside a running scrape; let go at " + end.ToString("0") + " mph",
+                  string.Join(" | ", inc.Take(8).Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " to " + (i.tLast - t0).ToString("0.0") + " s " + i.what)));
+            Note("  the bill: " + Bill());
+            foreach (var r in put) if (r != null) Destroy(r);
+        }
+
+        IEnumerator ScrapeRun(float mph, float piece, float lean)
+        {
+            AsNew();
+            var L = Fresh();
+            float v = mph * MphMs;
+            var at = NextStart();
+            var rails = Rail(at, piece, v * 3f + 30f);
+            RailTouch.Pause = 0f; RailTouch.Last = -1f;
+            float t0 = Time.time;
+            yield return Lean(at, v, lean, 2.5f);
+            float pause = RailTouch.Pause, mphEnd = rb.linearVelocity.magnitude / MphMs, turned = Vector3.Angle(Vector3.forward, car.transform.forward);
+            LetGo();
+            yield return Fixed(1.5f);
+            if (L == null) { Check(false, "scrape: no ledger armed"); yield break; }
+            int touched = rails.Count(r => r != null && r.touched);
+            var inc = L.incidents.Where(i => i.kind == DamageModel.KHit).ToList();
+            string bill = Bill();
+            Check(inc.Count == 1 && (touched > 1 || piece > 30f),
+                  "ONE scrape, one hit: " + mph + " mph, pieces of " + piece + " m, " + (lean > 0f ? "steered into the rail" : "along it") + ": " + touched + " pieces, longest pause " +
+                  pause.ToString("0.00") + " s, " + inc.Count + " hit(s)", string.Join(" | ", inc.Take(4).Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " s " + i.what)) + (inc.Count > 4 ? " | ..." : "") +
+                  "; let go at " + mphEnd.ToString("0") + " mph, turned " + turned.ToString("0") + " degrees");
+            Note("  the bill: " + bill);
+            foreach (var r in rails) if (r != null) Destroy(r.gameObject);
+        }
+
+        /// <summary>Along the rail and, still touching it, into something else: both are booked.</summary>
+        IEnumerator SecondHit(string what, float mph, System.Action<Vector3, List<RailTouch>> put, float seconds)
+        {
+            AsNew();
+            var L = Fresh();
+            float v = mph * MphMs;
+            var at = NextStart();
+            var rails = Rail(at, 4f, 58f);
+            int had = props.Count;
+            put(at, rails);
+            float t0 = Time.time;
+            yield return Lean(at, v, 0f, seconds);
+            LetGo();
+            yield return Fixed(1f);
+            van = null; vanV = 0f;
+            if (L == null) { Check(false, "second hit: no ledger armed"); yield break; }
+            var inc = L.incidents.Where(i => i.kind == DamageModel.KHit).ToList();
+            var first = inc.FirstOrDefault(i => i.what.StartsWith("Rail"));
+            var second = inc.Where(i => !i.what.StartsWith("Rail")).OrderByDescending(i => i.dv).FirstOrDefault();
+            Check(first != null && second != null && second.t0 > first.t0 && second.dv > 3f,
+                  "a scrape, then " + what + " at " + mph + " mph: the second hit is booked on its own", string.Join(" | ", inc.Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " s " + i.what)));
+            Note("  the bill: " + Bill());
+            for (int i = had - rails.Count; i < props.Count; i++) if (props[i] != null) Destroy(props[i]);
+        }
+
+        /// <summary>Along the rail, and a rival comes in from the left.</summary>
+        IEnumerator PushedRun()
+        {
+            AsNew();
+            var L = Fresh();
+            float v = 50f * MphMs, t0 = Time.time;
+            var at = NextStart();
+            var rails = Rail(at, 4f, 130f);
+            yield return Lean(at, v, 0f, 1.2f);
+            var go = Box("Rival", rb.position + car.transform.right * -2.6f + Vector3.up * 0.35f, new Vector3(1.8f, 1.0f, 4.4f), car.transform.rotation);
+            var orb = go.AddComponent<Rigidbody>(); orb.mass = DamageModel.TrafficKg; orb.useGravity = false; orb.constraints = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY;
+            orb.linearVelocity = rb.linearVelocity + car.transform.right * 6f;
+            yield return Fixed(1.3f);
+            LetGo();
+            yield return Fixed(1.5f);
+            if (L == null) { Check(false, "pushed: no ledger armed"); yield break; }
+            var inc = L.incidents.Where(i => i.kind == DamageModel.KHit).ToList();
+            Check(inc.Any(i => i.side > 0 && i.what.StartsWith("Rail")) && inc.Any(i => i.side < 0 && i.what == "Rival"),
+                  "a scrape on the right, and a rival pushes in from the left at 13 mph: the rival's hit is booked too", string.Join(" | ", inc.Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " s " + i.what)));
+            Destroy(go);
+            foreach (var r in rails) if (r != null) Destroy(r.gameObject);
+        }
+
+        /// <summary>Along the rail, a second away from it, and into it again: two hits, on the same side.</summary>
+        IEnumerator AgainRun()
+        {
+            AsNew();
+            var L = Fresh();
+            float v = 50f * MphMs, t0 = Time.time;
+            var at = NextStart();
+            var rails = Rail(at, 4f, 180f);
+            yield return Lean(at, v, 0f, 1.2f);
+            pushRight = 0f;
+            rb.linearVelocity -= car.transform.right * (Vector3.Dot(rb.linearVelocity, car.transform.right) + 1.5f);
+            yield return Fixed(1.2f);
+            float away = Time.time - RailTouch.Last;
+            rb.linearVelocity += car.transform.right * 4f;
+            pushRight = 4f;
+            yield return Fixed(1.2f);
+            LetGo();
+            yield return Fixed(1.5f);
+            if (L == null) { Check(false, "again: no ledger armed"); yield break; }
+            var inc = L.incidents.Where(i => i.kind == DamageModel.KHit && i.side > 0).ToList();
+            // (which end of the flank meets the rail first is the drive's business)
+            Check(away > 0.7f && inc.Count == 2 && Mathf.Abs(inc[1].t0 - inc[0].t0) > 1f, "a scrape, " + away.ToString("0.00") + " s off the rail, and into it again on the same side: two hits",
+                  string.Join(" | ", inc.Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " s " + i.what)));
+            foreach (var r in rails) if (r != null) Destroy(r.gameObject);
+        }
+
+        IEnumerator SwipeRun(float kmh)
         {
             var L = Fresh();
-            float v = 80f / 3.6f;
+            float v = kmh / 3.6f;
             var at = NextStart();
             // R1a part 2: a barrier of 4 m sections on the right, the car parallel
             // to it 0.3 m off, drifting in at 2.2 m/s and then leaned on it (a
@@ -254,7 +533,7 @@ namespace PSXRacing.EditorTools
             var inc = L.incidents.Where(i => i.kind == DamageModel.KHit).ToList();
             bool onePerZone = inc.GroupBy(i => i.zone * 10 + i.corner + 1).All(g => g.Count() == 1);
             Check(touched >= 3 && inc.Count >= 1 && inc.Count <= 3 && onePerZone && inc.All(i => i.side > 0),
-                  "a side swipe at 80 km/h held along a barrier of 4 m sections: " + touched + " sections touched, " + inc.Count +
+                  "a side swipe at " + kmh + " km/h held along a barrier of 4 m sections: " + touched + " sections touched, " + inc.Count +
                   " incident(s), ONE per zone (the sections merged), all on the struck (right) side",
                   string.Join(" | ", inc.Select(Show)));
             Check(inc.All(i => !i.outcome.HasRow(DamageModel.RadiatorId)), "  a swipe cracks no radiator");
@@ -490,8 +769,13 @@ namespace PSXRacing.EditorTools
     public class RailTouch : MonoBehaviour
     {
         public bool touched;
-        void OnCollisionEnter(Collision c) { touched = true; }
-        void OnCollisionStay(Collision c) { touched = true; }
+        /// <summary>When any piece was touched last, and the longest time none was in between.</summary>
+        public static float Last = -1f, Pause;
+        /// <summary>...how many steps it was touched in, and how often it was let go of and touched again within the time one hit stays open.</summary>
+        public static int Steps, Again;
+        void Touch() { touched = true; if (Time.time > Last) Steps++; if (Last >= 0f && Time.time - Last > 0.1f && Time.time - Last < DamageModel.MergeSeconds) Again++; if (Last >= 0f) Pause = Mathf.Max(Pause, Time.time - Last); Last = Time.time; }
+        void OnCollisionEnter(Collision c) => Touch();
+        void OnCollisionStay(Collision c) => Touch();
     }
 
     /// <summary>

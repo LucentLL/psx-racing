@@ -42,6 +42,7 @@ static float psxDentScrape = 0.0;   // the pixel's w, set by the paint's frag
 // wider (12-25: the hard edge between road and sky ran along the mesh's triangles and read as torn paper).
 #define DENT_MIRROR_LOD 2.6
 #define DENT_HORIZON 0.30
+#define DISH_GLASS_LOD 5.5            // ...and in a hollow of dark paint the sheet rule takes for glass (its mirror has no horizon to widen)
 float4 _PSXDentRub;                 // the colour that rubbed off on it, w 1 = known
 
 // SCUFFS ARE LINES (coordinator, 12-25: they read as pale smears). Each runs the way the two slid - along the car on its
