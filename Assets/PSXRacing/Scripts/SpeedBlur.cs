@@ -526,6 +526,8 @@ namespace PSXRacing
         public static bool Active;
 
         static bool wasActive;
+        /// <summary>The way the lens looked a frame ago.</summary>
+        static Vector3 looked;
 
         /// <summary>For the preview tools: publish the glare for
         /// <paramref name="cam"/> at <paramref name="strength"/>, the frame
@@ -567,6 +569,16 @@ namespace PSXRacing
             Vector3 vp = cam.WorldToViewportPoint(t.position + dir * 100f);
             float front = Vector3.Dot(t.forward, dir) > 0.05f && vp.z > 0f ? 1f : 0f;
             float radius = MeterDeg / Mathf.Max(cam.fieldOfView, 1f);
+            // THE SUN BEHIND THE LENS (12-26: a white ball on the road after a
+            // look back). A point behind the camera comes out mirrored INSIDE
+            // the picture, and the seen sun takes some tenths of a second to
+            // fade: that long the glare was drawn on the ground. Behind the
+            // lens it stands far off the picture; and a view that jumps (look
+            // back, a replay's cut: more than 25 degrees in one frame) starts
+            // the eye on what it sees now, not on the last camera's sun.
+            if (front < 0.5f) vp = new Vector3(-9f, -9f, 0f);
+            if (Vector3.Dot(t.forward, looked) < 0.9f) Reset = true;
+            looked = t.forward;
             Sun = new Vector4(vp.x, vp.y, front, radius);
 
             Color c = Shader.GetGlobalColor("_PSXLightColor");

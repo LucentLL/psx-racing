@@ -160,7 +160,8 @@ namespace PSXRacing
                 skyHorizon = new Color(0.95f, 0.62f, 0.55f),
                 skyBottom = new Color(0.20f, 0.18f, 0.24f),
                 skySharpness = 4.5f, lightsOn = true,
-                skyTex = "sky_dawn", skyTexAzimuth = 270f, skyTexElevation = 13.2f,
+                // (12-26: 13.2 was the bright gap UNDER the cloud; the disc itself stands at 20.3, and the glare hung as a second sun below it)
+                skyTex = "sky_dawn", skyTexAzimuth = 270f, skyTexElevation = 20.3f,
                 skyTint = 0.30f, skyExposure = 1.00f, skyStars = 0.15f,
             },
             new Preset
