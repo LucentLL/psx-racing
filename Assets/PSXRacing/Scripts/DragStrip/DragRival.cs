@@ -66,7 +66,7 @@ namespace PSXRacing
             root.AddComponent<AIDriver>().enabled = false;   // (what tells the game's other parts that this is not the player's car; it never drives here)
             // the player's own grip and no more: he races a car, not a helped one
             car.brakeStabDrift = 0f; car.countersteerAssist = 0.5f; car.allowReverse = false;
-            var me = root.AddComponent<DragRival>(); me.car = car; me.site = site; me.player = player; me.shell = shell; me.box = box; me.spec = spec;
+            var me = root.AddComponent<DragRival>(); me.car = car; me.site = site; me.player = player; me.shell = shell; me.box = box; me.spec = spec; me.lamps = lights;
             root.SetActive(true);
             car.ApplySpec(spec); engine.SetVoice(spec); engine.SetFamily(spec);
             return me;
@@ -130,7 +130,8 @@ namespace PSXRacing
 
         float Roll(float a, float b) => a + (b - a) * (float)dice.NextDouble();
         void Take(Vector2[] w) { way = w; along = 0f; cum = new float[w.Length]; for (int i = 1; i < w.Length; i++) cum[i] = cum[i - 1] + (w[i] - w[i - 1]).magnitude; }
-        void Now(Job j) { job = j; jobT = 0f; stuckT = 0f; }
+        void Now(Job j) { job = j; jobT = 0f; stuckT = 0f; if (lamps != null) lamps.HeadsOff = j == Job.Wait; }   // (who waits, waits on his parking lights)
+        CarLights lamps;
 
         /// <summary>His turn: into this lane.</summary>
         public void Call(int into)
