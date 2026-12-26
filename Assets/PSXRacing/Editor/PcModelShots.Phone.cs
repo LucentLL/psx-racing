@@ -48,6 +48,7 @@ namespace PSXRacing.EditorTools
             On(back);
             Texture2D Picture(string name)
             {
+                stage.Room?.Look(!PhoneLine.InHand, PhoneLine.Ringing);   // (what its own Update does: the base is empty during a call)
                 foreach (var o in Object.FindObjectsByType<PhoneOver>(FindObjectsInactive.Include, FindObjectsSortMode.None)) { On(o.Canvas); o.RenderNow(); }
                 Canvas.ForceUpdateCanvases();
                 foreach (var v in Object.FindObjectsByType<CarViewer>(FindObjectsSortMode.None)) if (v != null && v.Studio) v.RenderNow();

@@ -398,7 +398,7 @@ namespace PSXRacing.LifeSim
             EvLine(who, low ? 24 : 30, talkX, y, talkW - pw - (pw > 0f ? 10f : 0f), nameH, MenuKit.Accent);
             if (pw > 0f) CdPill(null, pill, talkX + talkW, y - (nameH - 28f) * 0.5f, pillBg);
             y -= nameH;
-            string sub = p != null ? PlaceKindWord(p) + "  ·  " + p.phone + (low && pill != null ? "  ·  " + pill : "") : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
+            string sub = p != null ? PlaceKindLine(p) + (low && pill != null ? "  ·  " + pill : "") : machineList.Count > 0 ? "MESSAGE " + (machineAt + 1) + " OF " + machineList.Count : "";
             EvLine(sub, 20, talkX, y, talkW, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false);
             y -= 24f + (low ? 6f : 12f);
 

@@ -824,8 +824,16 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Rival: return "ON THE LIST";
                 case PlaceKind.Seller: return "PRIVATE SELLER";
                 case PlaceKind.Buyer: return "ABOUT YOUR AD";
+                case PlaceKind.Event: return "ORGANIZER";
                 default: return "";
             }
+        }
+
+        /// <summary>What kind of place it is, and its number: "MECHANIC  ·  555-0142", or the number alone.</summary>
+        static string PlaceKindLine(Place p)
+        {
+            string kind = PlaceKindWord(p);
+            return kind == "" ? p.phone : string.IsNullOrEmpty(p.phone) ? kind : kind + "  ·  " + p.phone;
         }
 
         /// <summary>
