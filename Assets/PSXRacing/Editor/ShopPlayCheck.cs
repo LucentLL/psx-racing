@@ -41,6 +41,11 @@ namespace PSXRacing.EditorTools
             Check(town.player != null && Vector3.Distance(town.player.transform.position, town.pizzaKerb.position) < 3f, "his car at the curb");
             Check(!walk.enabled && !PizzaRun.ShiftOn && !PizzaRun.AtWork, "he sits; nothing is spent yet");
             Check(up.Stage != null && up.Stage.Room != null && up.Stage.Room.Shop, "the machine, in Tony's room");
+            // (the machine at the size of a real window for the whole time: its room and where the phone rings go by it)
+            var window = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
+            up.Stage.Camera.targetTexture = window;
+            HoldRing(true);
+            yield return Frames(30);
             var o = PizzaRun.Waiting;
             Check(o != null && up.Shown == o && up.SheetFits && o.house >= 0, "the first order is on the screen, its sheet whole", Row(o));
             foreach (var c in FindObjectsByType<Canvas>()) if (c.isRootCanvas && c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay && c.sortingOrder < ShopScreen.Order) Check(false, "nothing of the street's stands over it", c.name);
@@ -48,9 +53,14 @@ namespace PSXRacing.EditorTools
             yield return DeskShot("work_desk_first", 1920, 1080);
 
             // ---- the call, over the machine ----
+            HoldRing(false);
             yield return Until(() => At(PhoneStep.Bell), 15f);
+            StartCoroutine(HoldBell());
+            yield return Frames(4);
             Check(At(PhoneStep.Bell) && PhoneLine.Now.matter == PhoneTalk.AboutOrder, "the first order is called in, while he sits there", PhoneLine.Now);
+            Check(up.Stage.PhoneInSight && up.Stage.Room.PhoneRings, "it rings on its boxes, beside the machine");
             yield return DeskShot("work_desk_rings", 1920, 1080);
+            holdBell = false;
             yield return Type(Key.P);
             yield return Until(() => At(PhoneStep.Talk), 6f);
             Check(At(PhoneStep.Talk) && ShopScreen.Up == up, "P: he answers, the machine stays up", Get<Talk>("talk")?.Said);
@@ -88,6 +98,7 @@ namespace PSXRacing.EditorTools
             // ---- the drop, and back at the counter ----
             PizzaRun.Delivered(60f, 4);
             PizzaRun.ClearRun();
+            yield return new WaitForSecondsRealtime(1f);   // (the counter looks at the order every 0.4 s)
             yield return Frames(6);
             var hook = town.pizzaHooks[town.pizzaHooks.Length - 1];
             FootTarget offer = null;
@@ -96,6 +107,8 @@ namespace PSXRacing.EditorTools
             offer?.onUse();
             yield return Frames(6);
             up = ShopScreen.Up;
+            if (up != null && up.Stage != null) up.Stage.Camera.targetTexture = window;
+            yield return Frames(4);
             Check(up != null && PizzaRun.Orders.Count == 2 && PizzaRun.Orders[0].state == PizzaRun.OrderState.Done && up.Shown == PizzaRun.Waiting, "the drop is in the list, the next order on the screen", PizzaRun.Orders.Count);
             yield return DeskShot("work_desk_second", 1920, 1080);
             yield return Until(() => PhoneLine.Now == null, 25f);

@@ -64,10 +64,8 @@ namespace PSXRacing.Town
             MenuKit.EnsureEventSystem();
             world.NextOrder();
             shown = PizzaRun.Aboard ?? PizzaRun.Waiting ?? (PizzaRun.Orders.Count > 0 ? PizzaRun.Orders[PizzaRun.Orders.Count - 1] : null);
-            // what the town draws on the window would stand over the machine
-            if (Application.isPlaying)
-                foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
-                    if (c.isRootCanvas && c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay && c.sortingOrder < Order) { c.enabled = false; hidden.Add(c); }
+            openedAt = Time.frameCount;
+            HideStreet();
             // (the machine fills the window: the street behind it goes on, and is not drawn)
             street = Application.isPlaying ? Camera.main : null;
             if (street != null) { streetSees = street.cullingMask; street.cullingMask = 0; }
@@ -76,6 +74,16 @@ namespace PSXRacing.Town
             Sit();
             Draw();
         }
+
+        /// <summary>What the town draws on the window would stand over the machine. Who starts at the computer sits down in the frame the
+        /// street's own page is still being made in: the first frames look again.</summary>
+        void HideStreet()
+        {
+            if (!Application.isPlaying || PauseMenu.IsOpen) return;
+            foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+                if (c.isRootCanvas && c.enabled && c.renderMode == RenderMode.ScreenSpaceOverlay && c.sortingOrder < Order) { c.enabled = false; hidden.Add(c); }
+        }
+        int openedAt;
 
         public void Close()
         {
@@ -134,6 +142,7 @@ namespace PSXRacing.Town
         {
             if (Up != this || canvas == null) return;
             PcSounds.AtDesk(true);
+            if (Time.frameCount - openedAt < 20) HideStreet();
             if (onDevice != (PcModel.On && stage != null) || onDevice && stage.Device.Stale) { Stand(); Sit(); drawnFor = ""; }
             if (drawnFor != State()) Draw();
             if (PauseMenu.IsOpen || PhoneLine.Busy) return;

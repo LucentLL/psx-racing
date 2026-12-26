@@ -225,6 +225,16 @@ namespace PSXRacing.EditorTools
 
         // =================== to work ===================
 
+        /// <summary>A picture in software takes longer than Tony waits: the first order is called in when the pictures before it are taken.</summary>
+        void HoldRing(bool hold) => typeof(PhoneInHand).GetField("ringAt", Any).SetValue(FindFirstObjectByType<PhoneInHand>(), hold ? float.MaxValue : Time.unscaledTime);
+        bool holdBell;
+        /// <summary>... and longer than the phone rings: its four rings begin when the picture is taken.</summary>
+        IEnumerator HoldBell()
+        {
+            var at = typeof(LifeHomeScreen).GetField("overAt", Any);
+            for (holdBell = true; holdBell && At(PhoneStep.Bell); ) { at.SetValue(menu, Time.unscaledTime); yield return null; }
+        }
+
         IEnumerator Work()
         {
             yield return Frames(40);
@@ -241,11 +251,15 @@ namespace PSXRacing.EditorTools
             var counter = town.pizzaHooks[town.pizzaHooks.Length - 1].position;
             Check(Vector2.Distance(new Vector2(w.transform.position.x, w.transform.position.z), new Vector2(counter.x, counter.z)) < 1.5f, "he stands inside Tony's", w.transform.position);
             Check(town.player != null && Vector3.Distance(town.player.transform.position, town.pizzaKerb.position) < 3f, "his car at the curb", town.player != null ? town.player.transform.position : (object)"none");
-            Check(PizzaRun.AtWork && !PizzaRun.ShiftOn && S.slotIndex >= 0, "nothing is spent yet");
+            HoldRing(true);
+            Check(!PizzaRun.ShiftOn && S.slotIndex >= 0 && ShopScreen.Up == null, "nothing is spent yet");
             yield return Shot("work_counter", 1920, 1080);
+            HoldRing(false);
             yield return Until(() => At(PhoneStep.Bell), 15f);
+            StartCoroutine(HoldBell());
             Check(At(PhoneStep.Bell) && Over != null && PhoneLine.Now.matter == PhoneTalk.AboutOrder, "the first order is called in", PhoneLine.Now);
             yield return Shot("work_rings", 1920, 1080);
+            holdBell = false;
             var o = PizzaRun.Waiting;
             int money = S.money, slot = S.slotIndex, pay = o != null ? o.pay : 0;
             yield return Type(Key.P);
