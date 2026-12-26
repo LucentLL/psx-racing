@@ -408,9 +408,12 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>What an upload does for the player, before he chooses: no number.</summary>
-        public static string Promise(string mag, int level)
+        public static string Promise(LifeState s, string mag, int level)
         {
             bool legal = mag == LegalMagId;
+            if ((legal ? s.racingRep : s.streetRep) >= 100f)   // (the choice is final: do not promise what cannot come)
+                return legal ? "Everybody at the track knows your name already. No more racing rep, no money."
+                             : "Everybody on the street knows your name already. No more street rep, no money.";
             switch (level)
             {
                 case Cover: return legal ? "Everybody at the track sees your car. Racing rep, no money." : "The whole street sees your car. Street rep, no money.";

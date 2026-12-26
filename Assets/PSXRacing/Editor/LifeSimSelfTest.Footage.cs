@@ -125,6 +125,9 @@ namespace PSXRacing.EditorTools
             string said = RaceFootage.NoThanks(mess);
             Check(said.Length > 20 && said == RaceFootage.NoThanks(mess) && !said.ToLowerInvariant().Contains("you") , "a magazine that does not want it says why, the same each time, and not about the player", said);
             Check(RaceFootage.UnderOf(good).EndsWith(" 199X"), "its year is the game's: 199X", RaceFootage.UnderOf(good));
+            string Say(float street, float racing, string mag) => RaceFootage.Promise(new LifeState { streetRep = street, racingRep = racing }, mag, RaceFootage.Cover);
+            Check(Say(100f, 0f, RaceFootage.StreetMagId).Contains("already") && !Say(100f, 0f, RaceFootage.LegalMagId).Contains("already") && Say(0f, 100f, RaceFootage.LegalMagId).Contains("already") && !Say(99f, 0f, RaceFootage.StreetMagId).Contains("already"),
+                "with all the rep there is, the page promises no more", Say(100f, 0f, RaceFootage.StreetMagId));
             string Road(string n) => RaceFootage.RoadOf(new Tapes.Header { venueName = n });
             Check(Road("BEECH GAP \u2014 NC 215") == "Beech Gap NC 215" && Road("UPTOWN LOOP \u2014 I-277") == "Uptown Loop I-277" && Road("LAKE LURE - US 64/74A") == "Lake Lure US 64/74A" && Road("INDEPENDENCE SPRINT - US 74") == "Independence Sprint US 74" && Road("Gillespie Gap") == "Gillespie Gap" && Road("SAM'S HILL") == "Sam's Hill",
                   "a road is written, not shouted", Road("BEECH GAP - NC 215"));

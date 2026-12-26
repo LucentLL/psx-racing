@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
             yield return TapOn("Btn_foot_back");
             Ok(Find("Btn_foot_way") != null && S.footage.Count == uses + 1, "a tap on BACK: nothing chosen");
             yield return TapOn("Btn_foot_way");
-            float rep = S.racingRep;
+            float rep = S.racingRep = 20f;   // (the preview's career has all of it)
             yield return TapOn("Btn_foot_send");
             Ok(S.racingRep > rep && S.money == money && S.footage.Count == uses + 2, "a tap on SEND IT: racing rep, no money", rep.ToString("0.0") + " -> " + S.racingRep.ToString("0.0"));
             Ok(Up().EndsWith("site:" + RaceFootage.LegalMagId), "the magazine's page is up", Up());

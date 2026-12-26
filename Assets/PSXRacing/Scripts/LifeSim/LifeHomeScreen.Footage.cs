@@ -195,7 +195,7 @@ namespace PSXRacing.LifeSim
             }
             Way(x, "cds16", "BURN TO CD", "The video store pays " + MenuKit.Money(Tapes.Price(f)) + " for it.", "The disc stays on your desk until you sell it at the store.");
             bool second = level > 0 && level < RaceFootage.Level(f);
-            if (level > 0) Way(x + half + G, "site16", name, "They would give it " + RaceFootage.LevelWord(level) + "." + (second ? " This month's cover is yours already." : ""), RaceFootage.Promise(mag, level));
+            if (level > 0) Way(x + half + G, "site16", name, "They would give it " + RaceFootage.LevelWord(level) + "." + (second ? " This month's cover is yours already." : ""), RaceFootage.Promise(S, mag, level));
             else Way(x + half + G, "site16", name, "\"" + RaceFootage.NoThanks(f) + "\"", "");
             low = Mathf.Max(low - 6f, foot + 46f + 12f + bh);
             float boxFoot = low - bh - 12f;
