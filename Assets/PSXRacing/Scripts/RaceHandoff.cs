@@ -460,6 +460,8 @@
         /// body/paint damage and the impact-cause fault roll in the apply-back.
         /// Roughly: closing speed in m/s summed over hits, scrapes weighted down.</summary>
         public static float DamageScore;
+        /// <summary>The leg was driven with DAMAGE: VISUAL ONLY (VisualOnly): its contacts scuff the paint and take nothing off the body.</summary>
+        public static bool DamageLookOnly;
         /// <summary>Discrete heavy impacts. Feeds the driving record (at-fault
         /// incidents) rather than the repair bill, which DamageScore covers.</summary>
         public static int HardHits;
@@ -547,6 +549,7 @@
             EndCoolantPct = 100f;
             EngineSeized = false;
             DamageScore = 0f;
+            DamageLookOnly = false;
             HardHits = 0;
             BottomScore = 0f;
             BottomWorst = 0f;

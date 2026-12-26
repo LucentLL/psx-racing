@@ -263,6 +263,7 @@ namespace PSXRacing.EditorTools
                 yield return Race("night", h => second = h);
             }
             if (first != null) yield return Vcr(first);
+            if (RaceFootage.Up && first != null) yield return Footage(first, second);
             if (second != null) yield return MontagePlay(second);
             Done();
         }
@@ -314,7 +315,7 @@ namespace PSXRacing.EditorTools
                 yield return null;
                 PutButtonInFrame(offer);
                 yield return Shot("results_staged");
-                Check(TapeOffer.OfferLine(false).Contains("SAVE TO TAPE"), "the results offer SAVE TO TAPE", TapeOffer.OfferLine(false).Trim());
+                Check(TapeOffer.OfferLine(false).Contains(RaceFootage.Up ? "SAVE THE FOOTAGE" : "SAVE TO TAPE"), "the results offer SAVE TO TAPE", TapeOffer.OfferLine(false).Trim());
             }
             offer.PressForTest();
             yield return null;
@@ -324,7 +325,7 @@ namespace PSXRacing.EditorTools
                 yield return null;
                 PutButtonInFrame(offer);
                 yield return Shot("results_saved_staged");
-                Check(TapeOffer.OfferLine(false).Contains("ON THE SHELF"), "and then say where it went", TapeOffer.OfferLine(false).Trim());
+                Check(TapeOffer.OfferLine(false).Contains(RaceFootage.Up ? "RACE FOOTAGE ON YOUR COMPUTER" : "ON THE SHELF"), "and then say where it went", TapeOffer.OfferLine(false).Trim());
                 TapeOffer.ShowButtonForTools = false;
             }
             var h = offer.SavedTape;
@@ -506,12 +507,81 @@ namespace PSXRacing.EditorTools
             if (home != null)
             {
                 var tab = typeof(LifeHomeScreen).GetField("tab", Priv)?.GetValue(home) as string;
-                Check(tab == "tapes", "on the tape shelf", tab);
+                if (RaceFootage.Up)
+                    Check(tab == "computer" && (string)typeof(LifeHomeScreen).GetField("pcWinKey", Priv).GetValue(home) == "footage" && Named(home, "Btn_foot_watch") != null, "in the folder on the computer", tab);
+                else Check(tab == "tapes", "on the tape shelf", tab);
             }
             S = LifeSimManager.State;
             Check(!RaceHandoff.ResultReady && !Camcorder.Vcr && !TapePlayback.Active, "no result, no deck left running");
             Check(S.money == money0 && S.day == day0 && S.slotIndex == slot0, "no money, no block of the day spent",
                   "money " + money0 + "->" + S.money + ", day " + day0 + "->" + S.day + ", block " + slot0 + "->" + S.slotIndex);
+        }
+
+        static UnityEngine.UI.Button Named(LifeHomeScreen home, string name)
+        {
+            foreach (var b in Object.FindObjectsByType<UnityEngine.UI.Button>())
+                if (b != null && b.name == name && b.isActiveAndEnabled && b.interactable) return b;
+            return null;
+        }
+
+        /// <summary>Press a button of the page as a click does, and let the page be built anew.</summary>
+        IEnumerator Click(LifeHomeScreen home, string name)
+        {
+            var b = Named(home, name);
+            Check(b != null, "there is " + name + " to press");
+            if (b != null) b.onClick.Invoke();
+            yield return null;
+            yield return null;
+        }
+
+        /// <summary>RACE FOOTAGE (2026-12-25), through its own buttons: the first race to CD and to the video store, the second
+        /// to a magazine (or, when none wants it, the page says so and has no button for it).</summary>
+        IEnumerator Footage(Tapes.Header first, Tapes.Header second)
+        {
+            TapeCheck.Line("race footage:");
+            var home = Object.FindFirstObjectByType<LifeHomeScreen>();
+            var S = LifeSimManager.State;
+            if (home == null) yield break;
+            string Tab() => typeof(LifeHomeScreen).GetField("tab", Priv).GetValue(home) as string;
+            string Win() => typeof(LifeHomeScreen).GetField("pcWinKey", Priv).GetValue(home) as string;
+            string Title() => typeof(LifeHomeScreen).GetField("pcView", Priv).GetValue(home) as string;
+            Check(Tapes.Shelf().TrueForAll(h => h.ownerId == S.careerId && h.kind != Tapes.RaceKind.Unknown), "each recording names the career and the sort of race", first.kind);
+            int money = S.money, price = Tapes.Price(first);
+            yield return Click(home, "Btn_foot_" + first.id);
+            yield return Click(home, "Btn_foot_way");
+            Check(Named(home, "Btn_foot_burn") != null && Named(home, "Btn_foot_back") != null, "the choice is up");
+            yield return Click(home, "Btn_foot_back");
+            Check(Named(home, "Btn_foot_way") != null && S.discs.Count == 0, "and can be left without choosing");
+            yield return Click(home, "Btn_foot_way");
+            yield return Click(home, "Btn_foot_burn");
+            Check(S.discs.Count == 1 && S.discs[0].price == price && S.money == money, "a disc on the desk, no money yet", "$" + price);
+            Check(Named(home, "Btn_foot_way") == null && Named(home, "Btn_foot_watch") != null, "the file is still there to watch, its other way closed");
+            typeof(LifeHomeScreen).GetMethod("PcOpenOwn", Priv).Invoke(home, new object[] { "cds" });
+            yield return null;
+            yield return null;
+            Check(Win() == "cds", "the discs are a window of their own", Win());
+            yield return Click(home, "Btn_cds_store");
+            Check(Tab() == "videostore", "at the video store", Tab());
+            yield return Click(home, "Btn_disc_0");
+            Check(S.discs.Count == 0 && S.money == money + price, "the clerk pays the price it was burned at", "$" + (S.money - money));
+            if (second == null) yield break;
+            typeof(LifeHomeScreen).GetMethod("PcOpenOwn", Priv).Invoke(home, new object[] { "footage" });
+            yield return null;
+            yield return null;
+            yield return Click(home, "Btn_foot_" + second.id);
+            yield return Click(home, "Btn_foot_way");
+            int level = RaceFootage.LevelNow(S, second);
+            float rep = S.streetRep + S.racingRep;
+            Check((Named(home, "Btn_foot_send") != null) == (level > 0), "a magazine that wants it has a button, one that does not says why", RaceFootage.LevelWord(level));
+            if (level > 0)
+            {
+                yield return Click(home, "Btn_foot_send");
+                Check(S.streetRep + S.racingRep > rep && S.money == money + price, "it brings rep and no money", "+" + (S.streetRep + S.racingRep - rep));
+                Check(Title() == "site", "its page is up", Title());
+            }
+            else yield return Click(home, "Btn_foot_back");
+            var again = LifeSimManager.Reload();
+            Check(again.footage.Count == (level > 0 ? 2 : 1) && again.discs.Count == 0 && again.money == money + price, "all of it is in the save read back", again.footage.Count + " uses");
         }
 
         /// <summary>THE MONTAGE: two clips of the night tape joined, played on
@@ -528,7 +598,7 @@ namespace PSXRacing.EditorTools
             var m = Tapes.Montage(clips, out string why);
             Check(m != null && m.montage && m.cuts.Count == 1, "two clips of the night tape join onto a montage", m != null ? m.Spine + " cut at " + m.cuts[0].ToString("0.00") : why);
             if (m == null) yield break;
-            Check(!File.Exists(src.path), "the night tape is taped over");
+            Check(File.Exists(src.path) == RaceFootage.Up, RaceFootage.Up ? "the night race is still in the folder" : "the night tape is taped over");
             Check(TapePlayback.Play(m, out why), "the montage goes in the VCR", why);
             float t0 = Time.realtimeSinceStartup;
             while (!(TapePlayback.Active && RaceReplay.Playing) && Time.realtimeSinceStartup - t0 < 90f) yield return null;

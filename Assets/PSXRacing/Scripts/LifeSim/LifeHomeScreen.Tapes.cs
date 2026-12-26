@@ -204,6 +204,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildVideoStore()
         {
+            if (FootageUp) { BuildDiscStore(); return; }   // 2026-12-25: LifeHomeScreen.Footage.cs
             float y = -14f;
             PageHeader(ref y, "VIDEO STORE");
             MenuKit.Para(body, "RENTALS  ·  NEW RELEASES  ·  WE BUY TAPES OF LOCAL RACING. The clerk keeps a shelf " +
@@ -230,7 +231,7 @@ namespace PSXRacing.LifeSim
                 18, new Vector2(0.5f, 1f), new Vector2(ColL, y - 8f), out float ph, TextAnchor.UpperLeft, Color.white, ColW);
             y -= ph + 14f;
             var captured = pick;
-            ArmedButton("selltape:" + pick.id, "SELL IT FOR " + MenuKit.Money(offer), null,
+            ArmedButton("selltape:" + pick.id, "SELL IT FOR " + MenuKit.Money(offer), !RaceFootage.OldCounterTakes(S, pick) ? "IT HAS BEEN USED ALREADY" : null,
                 () => SellTape(captured), Mathf.Min(420f, ColW), ref y);
             y -= 6f;
             ClipBlock(pick, true, ref y);
@@ -247,11 +248,14 @@ namespace PSXRacing.LifeSim
         void SellTape(Tapes.Header h)
         {
             int offer = Tapes.Price(h);
+            if (!RaceFootage.OldCounterTakes(S, h)) { Toast("IT HAS BEEN USED ALREADY"); Rebuild(); return; }
             if (!Tapes.Remove(h)) { Toast("THE CLERK CANNOT FIND THAT TAPE"); Rebuild(); return; }
+            var use = RaceFootage.NoteOldSale(S, h);
             S.money += offer;
             S.calendarLog.Add(LifeRules.LogDate(S.day) + ": sold a race tape (" + h.venueName + ") at the video store, " +
                               MenuKit.Money(offer));
             LifeSimManager.Save();
+            RaceFootage.CloseAfter(S, use);
             tapeSel = "";
             shelfCache = null;
             Toast("SOLD: " + h.venueName.ToUpperInvariant() + " " + Camcorder.DateStamp(h.day) + " FOR " + MenuKit.Money(offer));
@@ -327,7 +331,9 @@ namespace PSXRacing.LifeSim
             montClips.RemoveAll(c => shelf.Find(t => t.id == c.id) == null);
             Tapes.Header first = montClips.Count > 0 ? shelf.Find(t => t.id == montClips[0].id) : null;
 
-            MenuKit.Para(body, "Mark IN and OUT on a tape and ADD CLIP. Clips of the same race join, in order, onto a " +
+            MenuKit.Para(body, FootageUp ? "Mark IN and OUT and ADD CLIP. Clips of the same race join, in order, into a new file when you SAVE. " +
+                "One use for all of it: sell or send in the montage and the races it came from are used too, and the other way round." :
+                "Mark IN and OUT on a tape and ADD CLIP. Clips of the same race join, in order, onto a " +
                 "new tape when you SAVE; the tapes you cut from are taped over (the montage sells for a little more " +
                 "than they would have).", MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float ih,
                 TextAnchor.UpperLeft, MenuKit.Dim, ColW);
@@ -402,8 +408,8 @@ namespace PSXRacing.LifeSim
             S.calendarLog.Add(LifeRules.LogDate(S.day) + ": cut a montage (" + h.venueName + ", " + clips.Count +
                               (clips.Count == 1 ? " clip" : " clips") + ")");
             LifeSimManager.Save();
-            Toast("MONTAGE ON THE SHELF: " + h.venueName.ToUpperInvariant() + " · " + h.Length + " · WORTH " + MenuKit.Money(Tapes.Price(h)));
-            tab = "tapes";
+            Toast((FootageUp ? "MONTAGE SAVED: " : "MONTAGE ON THE SHELF: ") + h.venueName.ToUpperInvariant() + " · " + h.Length + " · WORTH " + MenuKit.Money(Tapes.Price(h)));
+            ToRecordings();
             Rebuild();
         }
     }

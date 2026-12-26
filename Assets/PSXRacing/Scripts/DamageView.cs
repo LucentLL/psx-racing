@@ -82,7 +82,7 @@ namespace PSXRacing
                 r.GetPropertyBlock(block);
                 block.SetFloat(PaintGloss.GlossId, gloss);
                 // a broken lamp: its lens is found in the model's lamp map, as the drive's CarLights binds it
-                if (look.lampOut != 0 && def != null)
+                if ((look.lampOut | look.lampGlass) != 0 && def != null)
                 {
                     var map = CarLights.LampMapFor(def.key);
                     if (map != null) block.SetTexture(LightMaskId, map);
@@ -129,7 +129,7 @@ namespace PSXRacing
             var k = new DamageLook.Look();
             if (car == null || !DamageLook.On) return k;
             k = DamageLook.Read(car.faults, LiveLedger(car));
-            if (!DamageLook.LampsOn) k.lampOut = 0;
+            if (!DamageLook.LampsOn) k.lampOut = k.lampGlass = 0;
             if (!DamageLook.BodyOn) { k.zones = Vector4.zero; k.roof = 0f; k.panes = Vector4.zero; }
             k.bags = 0;
             k.radStage = 0;

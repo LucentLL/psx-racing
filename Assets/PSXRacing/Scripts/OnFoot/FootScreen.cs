@@ -39,6 +39,9 @@ namespace PSXRacing.OnFoot
         /// asking the scene graph for it every frame to decide what a hint line
         /// says is a search per frame for an answer that cannot change.</summary>
         public FootTouchPanel panel;
+        /// <summary>He has the phone on him and can take it out here (PhoneInHand).</summary>
+        [System.NonSerialized] public System.Func<bool> phone;
+        bool lastPhone;
 
         Text titleText, detailText, actionText, action2Text, headerText, hintText, toastText;
         const float HeaderX = 28f, HeaderY = -26f;
@@ -258,7 +261,8 @@ namespace PSXRacing.OnFoot
             // The invert state is IN the hint, so it has to be in the gate too:
             // a line that names the setting and then does not change when the
             // player presses the key reads as the key having done nothing.
-            bool inv = LookPrefs.InvertY;
+            bool inv = LookPrefs.InvertY, ph = phone != null && phone();
+            if (ph != lastPhone) { lastPhone = ph; lastHint = null; }
             if (captured != lastCaptured || pad != lastPad || inv != lastInvert || lastHint == null)
             {
                 lastCaptured = captured;
@@ -284,13 +288,14 @@ namespace PSXRacing.OnFoot
             // on screen is a hint about a control the player cannot find.
             if (Thumbs) return "LEFT THUMB WALKS  ·  RIGHT THUMB LOOKS  ·  THE BUTTON ACTS";
 
+            string call = lastPhone ? (Gamepad.current != null ? "VIEW / SELECT TAKES OUT THE PHONE\n" : "P TAKES OUT THE PHONE\n") : "";
             if (Gamepad.current != null)
-                return "LEFT STICK MOVES   ·   RIGHT STICK LOOKS   ·   A / CROSS USES" + invert;
+                return call + "LEFT STICK MOVES   ·   RIGHT STICK LOOKS   ·   A / CROSS USES" + invert;
 
             string line = "WASD / ARROWS MOVE   ·   MOUSE LOOKS   ·   F OR ENTER USES" + invert;
             if (walker != null && !walker.MouseCaptured)
                 line = "CLICK TO LOOK AROUND\n" + line + "   ·   ESC FREES THE MOUSE";
-            return line;
+            return call + line;
         }
 
         /// <summary>

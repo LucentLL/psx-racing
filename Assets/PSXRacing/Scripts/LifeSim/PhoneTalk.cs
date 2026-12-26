@@ -40,6 +40,8 @@ namespace PSXRacing.LifeSim
     public sealed class Talk
     {
         public LifeState s;
+        /// <summary>The call this is said on (what it is about, and what comes of it), or null for a talk without a phone line.</summary>
+        public PhoneCall call;
         public Place place;
         public OwnedCar car;
         /// <summary>The block the call is made in: a call does not outlive it.</summary>
@@ -69,6 +71,9 @@ namespace PSXRacing.LifeSim
         public int day, road = -1, shelf = -1;
         /// <summary>A narrator's line that belongs to what was just said, until the talk moves on; the reason somebody gave.</summary>
         public string note, why = "";
+        /// <summary>An event's entry when it is not the listed one (0: it is), and that it has been talked about.</summary>
+        public int fee;
+        public bool dealt;
         public ShopCase c => ShopTalk.CaseOf(s, car);
         /// <summary>The case, when it is this place's.</summary>
         public ShopCase Case { get { var x = c; return x != null && place != null && x.place == place.id ? x : null; } }
@@ -605,6 +610,7 @@ namespace PSXRacing.LifeSim
             nodes = new Dictionary<string, TalkNode>();
             void N(TalkNode n) => nodes[n.id] = n;
             BuildMore(N);
+            BuildMatters(N);
 
             var never = new TalkAnswer { key = "never", go = t => null, spare = 1 };
             var other = new TalkAnswer { key = "other", spare = 4, when = t => Other(t) != null, go = t => { t.car = Other(t); return StartNode(t); } };

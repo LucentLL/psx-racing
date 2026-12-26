@@ -16,7 +16,7 @@ namespace PSXRacing
 
             (LabGroup.Lights, "NIGHT", "lightlook nopop night3 night4 lightwalls roadeven citylamps3 signalheads jhalos"),
             (LabGroup.Lights, "HEADLIGHTS", "beamedges retroreflect leafbeam groundbeam"),
-            (LabGroup.Lights, "WET AND GLASS", "wetspecocc wetssr2 lampglints"),
+            (LabGroup.Lights, "WET AND GLASS", "wetspecocc wetssr2 lampglints glowround"),
 
             (LabGroup.World, "ROAD SURFACE", "asphalt asphalt_ages asphalt_vary trackroadhd roaduv2 roadsurface stepfix jlevel"),
             (LabGroup.World, "ROAD LINES", "jpaint jthru linefix jointfix fanthru forkgore forklines forks2 baymarks"),
@@ -39,7 +39,7 @@ namespace PSXRacing
             (LabGroup.Cars, "PAINT", "paintcoat paintedge paintrefl cardots platedots carseen"),
             (LabGroup.Cars, "REFLECTIONS", "reflbudget facesfast facepose lampstreak glasssky glasssun"),
             (LabGroup.Cars, "COCKPIT, ROOMS", "carrooms mirrorsfast mirrorsharp gauges dashlamps cockpitblur cockpithud cabindots cabprint pizzacamfoot"),
-            (LabGroup.Cars, "LAMPS", "brakelamphold lampmapmip0 taillampaim platelamps"),
+            (LabGroup.Cars, "LAMPS", "brakelamphold lampmapmip0 taillampaim twotaillamps platelamps"),
             (LabGroup.Cars, "RAIN, SNOW", "cardrops2 carbeads carsnow carsnowlamp"),
             (LabGroup.Cars, "DRIVING, SOUND", "nolaunch freeroamkeeps tyresqueal tyresmoke bodyweight launchrevs soundnative packsounds menusounds"),
 
@@ -49,7 +49,7 @@ namespace PSXRacing
             (LabGroup.Traffic, "RACE, FINISH", "rulerhold finishrunout finishdriveon"),
 
             (LabGroup.Tapes, "CAMCORDER", "camcorder steadyhands cammic camgain camclearview replaydamage tapes tapeflex montage"),
-            (LabGroup.Tapes, "HOUSE, PC", "homemenu deskmenus inspectbench dealerpics pcmodel pcsites pcdesk pcsounds pcroom relations"),
+            (LabGroup.Tapes, "HOUSE, PC", "homemenu deskmenus inspectbench dealerpics pcmodel pcsites pcdesk pcsounds pcroom deskset footage relations"),
         };
 
         static Dictionary<string, int> byId;

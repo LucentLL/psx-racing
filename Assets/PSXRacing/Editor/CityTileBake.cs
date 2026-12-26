@@ -91,6 +91,27 @@ namespace PSXRacing.EditorTools
             return ok;
         }
 
+        // ---- ONE CITY FROM SEVERAL EDITORS (review144, 2026-12-25) -----------
+        // PSX_BAKE_ROWS = "z0:z1": only the tile rows z0 to z1 (both included, "" = open), in the city's own order, into a folder of
+        // its own; tools/tile-parts.py joins the parts to one city. A few things in a tile hang on what was built BEFORE it (24 of 582
+        // tiles baked alone on 12-25 had other bytes than in the one long bake: house fronts, corners of a road mesh). So wherever this
+        // process has not built the tile before the next one (the start of a part, a bake that goes on after a stop), the
+        // PSX_BAKE_WARM rows before it (0 = none, as always) are built first, in order, and thrown away.
+        static int WarmRows => int.TryParse(Environment.GetEnvironmentVariable("PSX_BAKE_WARM"), out int w) && w > 0 ? w : 0;
+
+        /// <summary>The rows of PSX_BAKE_ROWS, or null when it is not set. False: set and not understood.</summary>
+        static bool RowsOrdered(CityMap map, out List<Vector2Int> rows)
+        {
+            rows = null;
+            string s = Environment.GetEnvironmentVariable("PSX_BAKE_ROWS");
+            if (string.IsNullOrEmpty(s)) return true;
+            var p = s.Split(':');
+            int z0 = int.MinValue, z1 = int.MaxValue;
+            if (p.Length != 2 || (p[0].Length > 0 && !int.TryParse(p[0], out z0)) || (p[1].Length > 0 && !int.TryParse(p[1], out z1)) || z1 < z0) return false;
+            rows = AllTiles(map).FindAll(t => t.y >= z0 && t.y <= z1);
+            return rows.Count > 0;
+        }
+
         /// <summary>The generator's sources: every .cs under these (recursively).</summary>
         public static readonly string[] CodeDirs = { "Assets/PSXRacing/Scripts/City" };
         /// <summary>...and these files outside them that shape a tile.</summary>
@@ -299,6 +320,8 @@ namespace PSXRacing.EditorTools
                 }
                 ok = Bake(dir, tiles, out report);
             }
+            else if (!RowsOrdered(CityMap.Get(), out var rows)) { ok = false; report = "PSX_BAKE_ROWS is not z0:z1 or holds no tile: " + Environment.GetEnvironmentVariable("PSX_BAKE_ROWS"); }
+            else if (rows != null) ok = Bake(dir, rows, out report);
             else ok = EnsureFresh(dir, force, out _, out report);
             File.WriteAllText(Path.Combine(ProjectDir, "PSXRacing_citytiles.txt"), (ok ? "CITY TILES OK\n" : "CITY TILES FAILED\n") + report + "\n");
             Debug.Log("[CityTileBake] " + report);
@@ -313,6 +336,22 @@ namespace PSXRacing.EditorTools
             var world = go.AddComponent<CityWorld>();
             typeof(CityWorld).GetMethod("EnsureInit", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(world, null);
             return world;
+        }
+
+        /// <summary>One tile built, stood up and planted as <see cref="Bake"/> does it, and nothing written (see PSX_BAKE_WARM).</summary>
+        static void WarmTile(CityWorld world, CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> blds, Vector2Int t, MethodInfo standUp, MethodInfo dropTile, FieldInfo pendField)
+        {
+            long key = ((long)t.x << 24) ^ (t.y & 0xFFFFFF);
+            var tm = CityMeshes.Build(map, trims, blds, t.x, t.y);
+            CityTileCache.Encode(tm);
+            standUp.Invoke(world, new object[] { key, t.x, t.y, tm, 0.0, 0, 0f });
+            if (pendField.GetValue(world) is System.Collections.IDictionary pend && pend.Contains(key))
+            {
+                for (int g = 0; g < 400 && world.PrepareSigns(key) != 0; g++) { }
+                world.PlantTrees(key);
+            }
+            else CityMeshes.TakeLattice();
+            dropTile.Invoke(world, new object[] { key });
         }
 
         /// <summary>Build and write <paramref name="only"/> (null: every tile
@@ -388,6 +427,12 @@ namespace PSXRacing.EditorTools
                 var pendField = typeof(CityWorld).GetField("treesPending", BindingFlags.NonPublic | BindingFlags.Instance);
                 bool resume = Resuming(fp, out DateTime since);
                 int kept = 0;
+                // the tiles before each one in the city's order, for the warm-up (review144)
+                int warmRows = WarmRows, warmed = 0, builtLast = int.MinValue;
+                double warmMs = 0;
+                var order = warmRows > 0 ? AllTiles(map) : null;
+                var place = new Dictionary<Vector2Int, int>();
+                if (order != null) for (int k = 0; k < order.Count; k++) place[order[k]] = k;
                 bool wasOn = CityTileCache.Enabled;
                 CityTileCache.Enabled = false;
                 CityWorld.TreeFrameReady += grab;
@@ -405,6 +450,20 @@ namespace PSXRacing.EditorTools
                         keep.Add(CityTileCache.FileName(t.x, t.y));
                         if (++kept % 1000 == 0) Debug.Log($"[CityTileBake] resume: {kept} tiles kept, {clock.Elapsed.TotalSeconds:0} s");
                         continue;
+                    }
+                    if (order != null && place.TryGetValue(t, out int at))
+                    {
+                        if (builtLast != at - 1)
+                        {
+                            var cw = System.Diagnostics.Stopwatch.StartNew();
+                            int from = at;
+                            while (from > 0 && from - 1 > builtLast && order[from - 1].y >= t.y - warmRows) from--;
+                            keyNow = long.MinValue;
+                            for (int k = from; k < at; k++) { WarmTile(world, map, trims, blds, order[k], standUp, dropTile, pendField); warmed++; }
+                            warmMs += cw.Elapsed.TotalMilliseconds;
+                            Debug.Log($"[CityTileBake] warm: {at - from} tiles before {t.x},{t.y} built and thrown away, {cw.Elapsed.TotalSeconds:0} s");
+                        }
+                        builtLast = at;
                     }
                     long key = ((long)t.x << 24) ^ (t.y & 0xFFFFFF);
                     keyNow = key; treeBody = null;
@@ -476,6 +535,7 @@ namespace PSXRacing.EditorTools
                 sb.AppendLine($"baked {tiles.Count} tiles into {dir} in {clock.Elapsed.TotalSeconds:0} s: {bytes / 1048576.0:0.0} MB ({bytes / Math.Max(1, tiles.Count) / 1024.0:0} KB a tile, largest {maxBytes / 1024.0:0} KB), {verts / 1e6:0.0} M vertices");
                 sb.AppendLine($"  build {buildMs / 1000.0:0} s (avg {buildMs / Math.Max(1, tiles.Count):0} ms, worst {maxBuild:0} ms at {maxTile}), stand-up + planting {standMs / 1000.0:0} s, write {writeMs / 1000.0:0} s; {removed} stale files removed");
                 if (kept > 0) sb.AppendLine($"  RESUMED: {kept} tiles kept from the bake that began after {since:s}, {tiles.Count - kept} built now (the vertex, tree and time counts are these)");
+                if (warmed > 0) sb.AppendLine($"  WARMED: {warmed} tiles of the {warmRows} rows before built and thrown away, {warmMs / 1000.0:0} s");
                 sb.AppendLine("  " + lotsLine);
                 sb.AppendLine($"  tree frames {treeFrames} ({treeCount} trees, {treeBytes / 1048576.0:0.0} MB before deflate) planted at {m.trees}");
                 sb.AppendLine($"  fingerprint {fp}  (code {Short(code)}, data {Short(data)}, kit {Short(KitHash())}, settings {m.settings})");

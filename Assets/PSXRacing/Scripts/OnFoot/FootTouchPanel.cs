@@ -43,7 +43,10 @@ namespace PSXRacing.OnFoot
         /// travel far.</summary>
         const float StickRadiusFrac = 0.13f;
 
-        RectTransform stickBase, stickKnob, useRect, use2Rect;
+        RectTransform stickBase, stickKnob, useRect, use2Rect, phoneRect;
+        /// <summary>He has the phone on him and can take it out here; what the button does (PhoneInHand).</summary>
+        [System.NonSerialized] public System.Func<bool> phone;
+        [System.NonSerialized] public System.Action takePhone;
         Text useLabel, use2Label;
         Image useImage, use2Image;
         Vector2 stickHome;
@@ -108,7 +111,7 @@ namespace PSXRacing.OnFoot
         /// player on their feet.</summary>
         void Apply()
         {
-            bool want = Visible && Afoot;
+            bool want = Visible && Afoot && !LifeSim.PhoneLine.Busy;   // (at the phone he does not walk)
             if (canvas != null && canvas.enabled != want) canvas.enabled = want;
         }
 
@@ -164,6 +167,19 @@ namespace PSXRacing.OnFoot
             use2Rect.anchoredPosition = new Vector2(-38f, 170f);
             use2Rect.sizeDelta = new Vector2(240f, 74f);
             use2Label = ButtonLabel(use2GO.transform, font, 22, "INSPECT");
+
+            // the phone, over both: small, for it is not what the thumb is there for
+            var phoneGO = new GameObject("Phone");
+            phoneGO.transform.SetParent(canvasGO.transform, false);
+            var phoneImage = phoneGO.AddComponent<Image>();
+            phoneImage.color = new Color(0.10f, 0.10f, 0.12f, 0.80f);
+            phoneRect = phoneImage.rectTransform;
+            phoneRect.anchorMin = phoneRect.anchorMax = new Vector2(1f, 0f);
+            phoneRect.pivot = new Vector2(1f, 0f);
+            phoneRect.anchoredPosition = new Vector2(-38f, 256f);
+            phoneRect.sizeDelta = new Vector2(132f, 64f);
+            ButtonLabel(phoneGO.transform, font, 22, "PHONE");
+            phoneGO.SetActive(false);
         }
 
         static Text ButtonLabel(Transform parent, Font font, int size, string text)
@@ -233,6 +249,14 @@ namespace PSXRacing.OnFoot
                 SetVisible(true);
 
             if (!Visible) return;
+            if (LifeSim.PhoneLine.Busy)
+            {
+                stickTouch = lookTouch = -1;
+                if (walker != null) walker.externalMove = walker.externalLook = Vector2.zero;
+                return;
+            }
+            bool call = phone != null && phone();
+            if (phoneRect.gameObject.activeSelf != call) phoneRect.gameObject.SetActive(call);
 
             var target = interactor != null ? interactor.Current : null;
             bool offer = target != null && !string.IsNullOrEmpty(target.action);
@@ -296,6 +320,7 @@ namespace PSXRacing.OnFoot
                             if (interactor != null) interactor.touchUse2 = true;
                             continue;
                         }
+                        if (call && Contains(phoneRect, pos)) { takePhone?.Invoke(); return; }
                         if (pos.x < Screen.width * StickZoneX && stickTouch < 0)
                         {
                             stickTouch = id;

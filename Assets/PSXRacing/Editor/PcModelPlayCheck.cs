@@ -56,6 +56,7 @@ namespace PSXRacing.EditorTools
                 return;
             }
             HomeMenu.On = true;
+            PhoneLine.On = false;   // (this check walks the PHONE page; a call over the page has PhoneOverPlayCheck)
             PcWindows.On = false;   // (this check walks the computer of one page at a time; the desk with windows has DeskPlayCheck)
             PcModel.On = true;
             PcModel.LayoutOnly = false;

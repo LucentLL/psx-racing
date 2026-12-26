@@ -39,7 +39,7 @@ namespace PSXRacing.EditorTools
                 else
                 {
                     var pass = ShaderUtil.GetShaderData(sh).GetSubshader(0).GetPass(0);
-                    var kinds = set == "rock" ? new[] { "" } : new[] { "", "PSX_FACADE", "PSX_ATLAS_RECT", "PSX_FURNITURE" };
+                    var kinds = set == "rock" ? new[] { "" } : new[] { "", "PSX_FACADE", "PSX_FACADE+PSX_UPTOWN_LOOK", "PSX_ATLAS_RECT", "PSX_FURNITURE" };
                     var grounds = new[] { "", "PSX_GROUNDBLEND", "PSX_ROCKFACE", "PSX_GROUNDBLEND+PSX_ROCKFACE" };
                     foreach (var kind in kinds)
                     foreach (var ground in grounds)

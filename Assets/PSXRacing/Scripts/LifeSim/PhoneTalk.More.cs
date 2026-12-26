@@ -312,6 +312,8 @@ namespace PSXRacing.LifeSim
 
         static string MoreWord(Talk t, string w)
         {
+            string organizer = EventWord(t, w);
+            if (organizer != null) return organizer;
             var s = t.s;
             var ch = s.blChallenge;
             var riv = TheRival(s);
@@ -396,6 +398,11 @@ namespace PSXRacing.LifeSim
             void R(string a, string b) => rows.Add(new[] { a, b });
             switch (p.kind)
             {
+                case PlaceKind.Event:
+                    if (t == null || t.ev == null) return false;
+                    title = "THE EVENT";
+                    EventFacts(t, rows);
+                    return true;
                 case PlaceKind.Boss:
                     title = "YOU AND THE SHOP";
                     R("ON TIME, IN A ROW", GoodRun(s).ToString());
@@ -809,7 +816,7 @@ namespace PSXRacing.LifeSim
             N(new TalkNode
             {
                 id = "club.event", line = t => "club.event",
-                note = t => Events.SignUpRefusal(t.s, t.ev) != null ? "note.event.no" : Events.NoEligibleCarLine(t.s, t.ev) != null ? "note.event.nocar" : "note.event",
+                note = t => Events.SignUpRefusal(t.s, t.ev) != null ? EventNoNote(t) : Events.NoEligibleCarLine(t.s, t.ev) != null ? "note.event.nocar" : "note.event",
                 answers = new[]
                 {
                     new TalkAnswer

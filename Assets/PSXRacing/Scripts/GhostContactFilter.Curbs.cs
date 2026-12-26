@@ -20,8 +20,10 @@ namespace PSXRacing
     /// </summary>
     public static partial class GhostContactFilter
     {
-        /// <summary>A curb is 6 in, the tallest 9 in.</summary>
-        const float LowM = 0.25f;
+        /// <summary>How high over the plane the tyres stand on a low face may meet the body: a curb is 6 in, the tallest 9 in. Where the box's
+        /// lower edge lies on the upper edge of an upright step the push comes at a slant (StepDot), and the step may be 13 in: the end
+        /// of a road's sheet stood 9.5 to 11 in high in the notch on US 74.</summary>
+        const float LowM = 0.25f, StepM = 0.33f, StepDot = 0.9f;
         const float ThrowMps = 2f, HoldG = 1.5f, FlatDot = 0.97f, SteepY = 0.64f, UprightY = 0.1f, LowMinY = 0.2f;
         /// <summary>How many contacts the rule changed since the program began (the checks read it).</summary>
         public static int CurbCount, SteepCount;
@@ -50,9 +52,13 @@ namespace PSXRacing
                     Vector3 push = toCar ? pair.GetNormal(i) : -pair.GetNormal(i);
                     if (push.y <= UprightY || -Vector3.Dot(v, push) * push.y - fall <= ThrowMps) continue;
                     Vector3 at = pair.GetPoint(i);
-                    if (e.carried && !e.wallNext && push.y >= LowMinY && Vector3.Dot(push, e.standUp) < FlatDot && Vector3.Dot(at - e.standAt, e.standUp) <= LowM)
+                    if (e.carried && !e.wallNext && push.y >= LowMinY && Vector3.Dot(push, e.standUp) < FlatDot && Vector3.Dot(at - e.standAt, e.standUp) <= (Vector3.Dot(push, e.standUp) < StepDot ? StepM : LowM))
                     {
-                        pair.SetMaxImpulse(i, e.hold / cc);
+                        // The sweep moves a body only as far as its first contact, whatever that contact may push. A weak one held the car at
+                        // the edge for 3 to 5 steps with 85 mph in it; its front wheels climbed, the plane it stands on tilted, the contact came
+                        // out higher than LowM and then threw it at full strength (24 m/s up, 90 ft). So the sweep passes over a low edge,
+                        // and the contact of the step after it carries the car.
+                        if (ccd) pair.IgnoreContact(i); else pair.SetMaxImpulse(i, e.hold / cc);
                         Interlocked.Increment(ref CurbCount);
                     }
                     else if (push.y < SteepY)

@@ -27,13 +27,15 @@ namespace PSXRacing.EditorTools
         /// <summary>What they say, the narrator's line, the answers, HANG UP, the picture and the work order: none touches another, as DRAWN at this size.</summary>
         static int TalkOverlaps(LifeHomeScreen screen, string where, bool quiet = false)
         {
-            var body = typeof(LifeHomeScreen).GetField("body", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(screen) as RectTransform;
+            var over = OverOf(screen);
+            var body = over != null ? over.Body : typeof(LifeHomeScreen).GetField("body", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(screen) as RectTransform;
             if (body == null) return 0;
             Canvas.ForceUpdateCanvases();
+            int bad = over != null ? OverWindow(over, body, where, quiet) : 0;
             // the two lines of the header, each from its own edge
             Text Head(string field) => typeof(LifeHomeScreen).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(screen) as Text;
             var date = Head("dateText"); var health = Head("healthText");
-            if (!quiet && date != null && health != null)
+            if (!quiet && over == null && date != null && health != null)
             {
                 float room = ((RectTransform)date.transform.parent).rect.width - 60f;
                 if (!health.text.Contains("(") && date.preferredWidth + health.preferredWidth + 260f < room) Fail(where + " the header left its words out with room to spare: " + health.text);
@@ -57,10 +59,9 @@ namespace PSXRacing.EditorTools
                 things.Add((t.name, In(t.rectTransform, new Rect(box.xMin, box.yMax - high, box.width, high))));
                 if (rows.Count > t.text.Split('\n').Length) Fail(where + " " + t.name + " wraps where nobody counted it: " + t.text.Replace('\n', '|'));
             }
-            if (things.Count == 0) return 0;
+            if (things.Count == 0) return bad;
             foreach (var t in body.GetComponentsInChildren<RectTransform>())
                 if (t.name.StartsWith("Btn_") || t.name == "WorkOrder" || t.name == "TalkCalm") things.Add((t.name, In(t, t.rect)));
-            int bad = 0;
             for (int i = 0; i < things.Count; i++)
                 for (int k = i + 1; k < things.Count; k++)
                 {
@@ -84,7 +85,7 @@ namespace PSXRacing.EditorTools
             string find = string.Join(" ", Longest("say.", 2).Concat(Longest("find.", 1)));
             var nouns = Longest("noun.", 2);
             string prices = char.ToUpperInvariant(nouns[0][0]) + nouns[0].Substring(1) + " is $1,850, " + nouns[1] + " is $1,419. " + PhoneTexts.All("find.more")[0];
-            string Worst(string line) => System.Text.RegularExpressions.Regex.Replace(line, "\\{([a-z]+)\\}", m =>
+            string Worst(string line) => System.Text.RegularExpressions.Regex.Replace(line, "\\{([a-z0-9.]+)\\}", m =>
             {
                 switch (m.Groups[1].Value)
                 {
@@ -118,11 +119,18 @@ namespace PSXRacing.EditorTools
                     case "leg": return "three";
                     case "why": return "can't sell your only car";
                     case "days": return "a couple of days";
+                    // ---- the organizers ----
+                    case "ev.day": return "next Wednesday";
+                    case "ev.races": return "three races";
+                    case "ev.acar": return "an " + car;
+                    case "ev.friend": return Places.All.Where(q => q.kind == PlaceKind.Club || Relations.HasStanding(q)).Select(q => PhoneTalk.Title(q.name)).OrderByDescending(n => n.Length).First();
+                    case "ev.fee": case "ev.fee2": return "$1,250";
                     default: return "$11,850";
                 }
             });
             var all = PhoneTexts.Keys.Where(k => !k.Contains("ask.") && !k.StartsWith("note.") && !k.StartsWith("find.") && !k.StartsWith("say.") && !k.StartsWith("noun.")).SelectMany(k => PhoneTexts.All(k)).Select(Worst).ToList();
             string note = PhoneTexts.Keys.Where(k => k.StartsWith("note.")).SelectMany(k => PhoneTexts.All(k)).Select(Worst).OrderByDescending(l => l.Length).First();
+            if (OverOf(screen) != null) { OverWorstWords(screen, where, all, note, log); return; }
             var body = typeof(LifeHomeScreen).GetField("body", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(screen) as RectTransform;
             var build = typeof(LifeHomeScreen).GetMethod("BuildPhoneTalk", BindingFlags.NonPublic | BindingFlags.Instance);
             FieldInfo F(string n) => typeof(LifeHomeScreen).GetField(n, BindingFlags.NonPublic | BindingFlags.Instance);
@@ -160,9 +168,12 @@ namespace PSXRacing.EditorTools
             log.AppendLine("  " + where + ": " + laid + " pages of the longest words laid out, " + bad + " overlaps; the longest has " + all.Max(l => l.Length) + " letters (" + car + ", " + shop + ")");
         }
 
-        public static void CapturePhone()
+        public static void CapturePhone() => CapturePhone("phone1224", null);
+
+        /// <param name="more">After the calls themselves, on the same career helpers (HomePcPreview.PhoneOver.cs).</param>
+        static void CapturePhone(string folder, System.Action more)
         {
-            string root = Directory.GetParent(Application.dataPath).FullName, outDir = Path.Combine(ShotsRoot, "phone1224");
+            string root = Directory.GetParent(Application.dataPath).FullName, outDir = Path.Combine(ShotsRoot, folder);
             Directory.CreateDirectory(outDir);
             string only = System.Environment.GetEnvironmentVariable("PSX_PHONE_SHOTS") ?? "", sz = System.Environment.GetEnvironmentVariable("PSX_PHONE_SIZES") ?? "";
             var sizes = surveySizes ?? PhoneSizes.Where(x => sz == "" || sz.Split(',').Contains(x.name)).ToArray();
@@ -235,10 +246,12 @@ namespace PSXRacing.EditorTools
                         // a message plays once: every size hears it for the first time
                         if (label.Contains("machine")) foreach (var old in ShopTalk.Book(s).messages) old.heard = false;
                         if (label.Contains("ringing")) { var ring = ShopTalk.Book(s).messages.Last(); ring.heard = false; ShopTalk.Ringing = ring; }
-                        LifeHomePreview.Shoot(outDir, label, tab, sizes: new[] { one }, fields: f, probe: (screen, where) =>
+                        bool over = PhoneLine.On && tab == "phone";
+                        LifeHomePreview.afterStart = !PhoneLine.On ? null : over ? (scr, w) => OverPut(scr, w, f) : label.Contains("ringing") ? (scr, w) => OverBellNow(scr, w) : (System.Action<LifeHomeScreen, string>)null;
+                        LifeHomePreview.Shoot(outDir, label, over ? "main" : tab, sizes: new[] { one }, fields: over ? null : f, probe: (screen, where) =>
                         {
                             Overlaps(screen, where);
-                            if (tab == "phone") TalkOverlaps(screen, where);
+                            if (tab == "phone" || OverOf(screen) != null) TalkOverlaps(screen, where);
                             if (label.Contains("words")) TalkWorstWords(screen, where, log);
                         });
                         shots++;
@@ -252,11 +265,14 @@ namespace PSXRacing.EditorTools
             try
             {
                 HomeMenu.On = true;
-                ShopTalk.On = false;
-                Career(3200, "ball_joint", "alternator", "minor_rust");
-                Towed();
-                Shot("00_old_contacts", "phone");
-                Number("00_old_mechanic_after_tow", "mechanic");
+                if (!PhoneLine.On)
+                {
+                    ShopTalk.On = false;
+                    Career(3200, "ball_joint", "alternator", "minor_rust");
+                    Towed();
+                    Shot("00_old_contacts", "phone");
+                    Number("00_old_mechanic_after_tow", "mechanic");
+                }
                 ShopTalk.On = true;
 
                 // ---- who to call ----
@@ -569,18 +585,66 @@ namespace PSXRacing.EditorTools
                 s.carAds[0].offerAmount = s.carAds[0].askPrice / 2; s.carAds[0].offerDay = s.day;
                 Call("93_words_buyer", PhoneTalk.Call(s, P(PhoneTalk.BuyerId)));
                 Call("94_words_boss", Boss());
+
+                // ---- signing up for an event (only over a page) ----
+                if (PhoneLine.On)
+                {
+                    Talk Organizer(EventDef ev) => PhoneTalk.Open(s, new PhoneCall { place = "event:" + ev.id, matter = PhoneLine.AboutEvent, id = ev.id });
+                    var rookie = Events.ById("rookie");
+                    var street = Events.All.Where(e => e.street && e.repNeed > 0).OrderBy(e => e.repNeed).ThenByDescending(e => e.name.Length).First();
+                    Hired();
+                    t1 = Organizer(rookie);
+                    Call("95_event_hello", t1);
+                    t1.Choose(t1.Answers()[0]);
+                    Call("95_event_fee", t1);
+                    Pick(t1, "ev.pay");
+                    Call("95_event_done", t1);
+                    Call("95_event_again", Organizer(rookie));
+                    Hired();
+                    s.racingRep = 100f;
+                    var none = Events.All.First(e => !Events.HasEligibleCar(s, e) && Events.SignUpRefusal(s, e) == null);
+                    t1 = Organizer(none);
+                    Call("96_event_no_car", t1);
+                    Pick(t1, "ev.findone");
+                    Call("96_event_no_car_fee_tag", t1);
+                    Hired();
+                    s.streetRep = street.repNeed * 0.7f; s.racingRep = 60f;
+                    Events.Hear(s, street, "preview");
+                    Duty.lastNotice = null;
+                    t1 = Organizer(street);
+                    Call("97_street_who", t1);
+                    Pick(t1, "ev.who.cash");
+                    Call("97_street_known_now", t1);
+                    t1.Choose(t1.Answers()[0]);
+                    Call("97_street_fee_twice", t1);
+                    Hired();
+                    s.streetRep = 100f;
+                    Events.Hear(s, street, "preview");
+                    Duty.lastNotice = null;
+                    t1 = Organizer(street);
+                    t1.Choose(t1.Answers()[0]);
+                    Call("98_street_fee_tag", t1);
+                    if (t1.Answers().Any(a => a.key == "ev.break.street")) { Pick(t1, "ev.break.street"); Call("98_street_break", t1); }
+                    Pick(t1, "ev.pay");
+                    Call("98_street_done", t1);
+                    Hired();
+                    s.racingRep = 100f;
+                    Call("99_words_event", Organizer(rookie));
+                    more?.Invoke();
+                }
             }
             finally
             {
                 Application.logMessageReceived -= Hear;
                 HomeMenu.On = menuWas; ShopTalk.On = onWas;
+                LifeHomePreview.afterStart = null;
                 ShopTalk.FullDayOverride = -1; ShopTalk.Ringing = null; ShopTalk.lastNews = null;
                 HomeCalls.TaxiVisitOrd = -1;
                 MenuKit.ScreenSizeOverride = Vector2.zero;
                 RaceHandoff.ClearAll();
                 log.Insert(0, "THE PHONE'S PICTURES: " + shots + " drawn, " + heard + " complaints, " + fails + " failures\n");
                 log.AppendLine("DONE");
-                File.WriteAllText(Path.Combine(shotsRoot ?? root, "PSXRacing_phone1224.txt"), log.ToString());
+                File.WriteAllText(Path.Combine(shotsRoot ?? root, "PSXRacing_" + folder + ".txt"), log.ToString());
                 Debug.Log(log.ToString());
             }
         }

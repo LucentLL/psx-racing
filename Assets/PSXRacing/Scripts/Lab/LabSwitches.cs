@@ -777,7 +777,7 @@ namespace PSXRacing
             {
                 id = "cloudedge", group = LabGroup.World, name = "CLOUDS: REAL EDGES", when = LabWhen.Now, pcOnly = true,
                 def = () => false,
-                look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim.",
+                look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim. Changes nothing while CLOUDS: SLOW DRIFT and CLOUDS: WHITE, THIN EDGES are both on: they bring the edge themselves.",
                 env = new[] { "PSX_CLOUDEDGE" }, members = new[] { "VolumetricClouds.FineEdges" },
             });
             // clouds-1224: his PC140 slide 8 (VolumetricClouds.Calm, PSXVolClouds.cginc VOL_CALM)
@@ -794,6 +794,14 @@ namespace PSXRacing
                 def = () => VolumetricClouds.WhiteDefault,
                 look = "Partly cloudy, by day (CLOUDS: SLOW DRIFT must be on): the clouds are white nearly all over, an even gray at the base only, and thin out into the blue at their edges. OLD: gray clouds with dark patches inside and a cut outline.",
                 env = new[] { "PSX_CLOUDWHITE" }, members = new[] { "VolumetricClouds.White" },
+            });
+            // clouds-1224: the square round the moon in PC143 (Halation.Round: the lens' grime and the lamps' glow)
+            Register(new LabRow
+            {
+                id = "glowround", group = LabGroup.Lights, name = "GLOW: NO SQUARE EDGES", when = LabWhen.Now, pcOnly = true,
+                def = () => Halation.RoundDefault,
+                look = "Night, looking at the moon or at a lamp: the smeared light around it is round and fades out. OLD: in a large picture (from about 1400 lines up, plain at 4K) it ends in a faint square box. In a smaller picture this row changes nothing.",
+                env = new[] { "PSX_GLOWROUND" }, members = new[] { "Halation.Round" },
             });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
             Register(new LabRow
@@ -1488,6 +1496,13 @@ namespace PSXRacing
                 look = "Hit or scrape a wall, a pole, a car: the metal gives way there. Repair straightens it. 25 of the 35 car bodies you can own, and one sedan in traffic. A hit into the door alone still shows the old dents. These ten keep the old dents for now: S14, S2000, A70, FC, first roadster, NSX, Z16A, SN95, Hatch 83, Coupe 99.",
                 env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
             });
+            // 12-25: the race ends on the speed the car really lost, not on the speed it closed at
+            Register(new LabRow
+            {
+                id = "realstop", group = LabGroup.Cars, name = "ONLY A REAL STOP ENDS A RACE", when = LabWhen.Now, def = () => false,
+                look = "Your car is wrecked when a hit takes 38 mph off it at once. OLD: also when it only brushed something at 38 mph or more.",
+                env = new[] { "PSX_REALSTOP" }, members = new[] { "DamageRules.RealStopOn" },
+            });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
             Register(new LabRow
             {
@@ -1563,6 +1578,14 @@ namespace PSXRacing
                 look = "Hood view, lights on, braking: the raised pop-up lamps and the hood no longer glow red from the car's own tail lamps.",
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
                 def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
+            });
+            // taillamps-1225: read at every table push, so live
+            Register(new LabRow
+            {
+                id = "twotaillamps", group = LabGroup.Cars, name = "TWO TAIL LAMPS IN THE PAINT", when = LabWhen.Now,
+                look = "Night, hood view, close behind another car: your hood mirrors its two tail lamps where they are, not one red spot between them.",
+                env = new[] { "PSX_TAILLAMPS_TWO" }, members = new[] { "StreetLights.TwoTailLamps" },
+                def = () => false,   // OFF until the owner has seen it
             });
             // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
             Register(new LabRow
@@ -1958,6 +1981,13 @@ namespace PSXRacing
                 look = "SAVE TAPE after a race, the tape shelf at home and the VIDEO counter. OFF hides them; saved tapes stay.",
                 env = new[] { "PSX_TAPES" }, members = new[] { "Tapes.Enabled" },
             });
+            Register(new LabRow
+            {
+                id = "footage", group = LabGroup.Tapes, name = "RACE FOOTAGE ON THE COMPUTER", when = LabWhen.Now,
+                look = "Saved races are files in a folder on the home computer. Each goes one way, once: to CD for the video store, or to a magazine for rep. OLD: the tape shelf and the video counter.",
+                env = new[] { "PSX_FOOTAGE" }, members = new[] { "LifeSim.RaceFootage.On" },
+                def = () => false,
+            });
             // THE HOUSE MENU (owner, 2026-12-13): on the TAPES tab for want of a menus tab.
             Register(new LabRow
             {
@@ -2023,6 +2053,13 @@ namespace PSXRacing
                 look = "Around the monitor: paneling, a poster, speakers, a wall calendar, and notes on the monitor with your own bills, races and repairs. OFF: dark.",
                 env = new[] { "PSX_PCROOM" }, members = new[] { "Devices.PcRoom.On" },
             });
+            // MY COMPUTER, LOL ONLINE, THE BOOT SCREEN (owner, 2026-12-25; desk144-1225): OFF until its pictures were looked at.
+            Register(new LabRow
+            {
+                id = "deskset", group = LabGroup.Tapes, name = "COMPUTER: ONE WEB PROGRAM", when = LabWhen.Now, option = true,
+                look = "My Computer, Recycle Bin; every site in LOL Online's address bar, last used first; boot screen once a day; no skip on the dial-up. OFF: an icon a site.",
+                env = new[] { "PSX_DESKSET" }, members = new[] { "LifeSim.DeskSet.On" }, def = () => false,
+            });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow
             {
@@ -2035,6 +2072,12 @@ namespace PSXRacing
                 id = "phonetalk", group = LabGroup.Tapes, name = "PHONE: CONVERSATIONS", when = LabWhen.Now,
                 look = "The shop knows your car is there, looks at it, calls back, takes orders by phone. OLD: the option list.",
                 env = new[] { "PSX_PHONETALK" }, members = new[] { "LifeSim.ShopTalk.On" },
+            });
+            Register(new LabRow
+            {
+                id = "phoneover", group = LabGroup.Tapes, name = "PHONE: OVER THE SCREEN", when = LabWhen.Now,
+                look = "Calls stand over the page you are on, phone in hand. P or the pad's VIEW takes it out. OLD: the PHONE page.",
+                env = new[] { "PSX_PHONEOVER" }, members = new[] { "LifeSim.PhoneLine.On" }, def = () => false,
             });
             Register(new LabRow
             {

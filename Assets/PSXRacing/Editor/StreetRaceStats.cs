@@ -39,25 +39,6 @@ namespace PSXRacing.EditorTools
 
         // ---- the pace, traced: every car four times a second (street_trace\<race>.csv in the project's folder; pace.py in the scratch
         // folder, or a spreadsheet: speed on a free road, time to the same place, the gap to the player's car) ----
-        /// <summary>Who drove what, and where the gates of a checkpoint race lie along it: for the time lost against the same car
-        /// alone (the scratch folder's losses.py).</summary>
-        string CarsAndGates()
-        {
-            var inv = CultureInfo.InvariantCulture;
-            var sb = new StringBuilder("car,player,spec,skill,vmax_kmh,ceiling_kmh\n");
-            float his = player != null ? player.BuildTopSpeedMps : 0f;
-            foreach (var c in rm.allCars)
-            {
-                var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai == null) continue;
-                float top = ai.AsHim || (AIDriver.FlatOutOn && !ai.OldRules) ? AIDriver.FlatOutCap(ai.skill, his, c.BuildTopSpeedMps) : AIDriver.TargetSpeedCap(ai.skill, his);
-                sb.Append(c.name).Append(',').Append(c == player ? 1 : 0).Append(',').Append(c.activeSpec != null ? c.activeSpec.id : "").Append(',').Append(ai.skill.ToString("0.000", inv)).Append(',')
-                  .Append((c.BuildTopSpeedMps * 3.6f).ToString("0", inv)).Append(',').Append((Mathf.Min(top, c.BuildTopSpeedMps) * 3.6f).ToString("0", inv)).Append('\n');
-            }
-            var cp = CheckpointRace.Active;
-            var legs = cp != null ? typeof(CheckpointRace).GetField("legM", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(cp) as float[] : null;
-            if (legs != null) { float at = 0f; for (int k = 1; k < legs.Length; k++) { at += legs[k]; sb.Append("GATE,").Append(k).Append(',').Append(cp.gates[k].name).Append(',').Append(at.ToString("0.0", inv)).Append('\n'); } }
-            return sb.ToString();
-        }
         readonly StringBuilder trace = new StringBuilder("t,car,player,skill,style,s,kmh,free,at,lat,gas,brake,rule,aim,round,pick\n");
         float traceAt;
         const float TraceEveryS = 0.25f;
@@ -83,7 +64,7 @@ namespace PSXRacing.EditorTools
         const float LiftMinS = 0.33f, OffMinS = 0.1f, OffFromMps = 6f, AirMinS = 0.45f, ClearAheadM = 60f;
 
         /// <summary>(step8Ms in the report: what eight drivers cost a physics step, in the editor - compare rules, not games)</summary>
-        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.WidePassS = 0f; AIDriver.TailsLetGo = 0; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; AIDriver.LimitMet = 0; AIDriver.KeptRight = 0; AIDriver.NoseBackUps = 0; AIDriver.SidePushesHeld = 0f; AIDriver.DropInSpared = 0f; AIDriver.DropInFront = 0f; AIDriver.RoomsMade = 0; AIDriver.RoomEased = 0f; AIDriver.LanesHeld = AIDriver.LanesHeldBeside = AIDriver.LaneHoldMax = 0f; AIDriver.LaneHolds = AIDriver.LaneHoldsHim = AIDriver.DodgesTurned = 0; System.Array.Clear(AIDriver.DriveHist, 0, AIDriver.DriveHist.Length); }
+        public void Begin(RaceManager r, CarController p) { rm = r; player = p; t0 = Time.time; AIDriver.CostOn = true; AIDriver.DriveMs = 0; AIDriver.DriveSteps = 0; AIDriver.LimitMet = 0; AIDriver.KeptRight = 0; AIDriver.NoseBackUps = 0; AIDriver.SidePushesHeld = 0f; AIDriver.DropInSpared = 0f; AIDriver.DropInFront = 0f; AIDriver.RoomsMade = 0; AIDriver.RoomEased = 0f; AIDriver.LanesHeld = AIDriver.LanesHeldBeside = AIDriver.LaneHoldMax = 0f; AIDriver.LaneHolds = AIDriver.LaneHoldsHim = AIDriver.DodgesTurned = 0; System.Array.Clear(AIDriver.DriveHist, 0, AIDriver.DriveHist.Length); }
 
         public void Tick()
         {
@@ -343,7 +324,6 @@ namespace PSXRacing.EditorTools
             if (AIDriver.DropInOn) RacePlayCheck.Note($"  DROP IN WITHOUT STOPPING: the brake held back for {AIDriver.DropInSpared:0} s, {AIDriver.DropInFront:0.0} s of it on past a car that was braking");
             if (AIDriver.LaneLookOn) RacePlayCheck.Note($"  LOOK BEFORE CHANGING LANES: a line held back {AIDriver.LaneHolds} times ({AIDriver.LaneHoldsHim} for the player's car), {AIDriver.LanesHeld:0.0} s in all, {AIDriver.LanesHeldBeside:0.0} s of it for a car beside, the longest {AIDriver.LaneHoldMax:0.0} s; {AIDriver.DodgesTurned} dodge steps sent to the other side");
             if (AIDriver.MakeRoomOn) RacePlayCheck.Note($"  LET EACH OTHER BACK IN: {AIDriver.RoomsMade} times, {AIDriver.RoomEased:0.0} s off the gas for it");
-            RacePlayCheck.Note($"  PASS WITH ROOM {(AIDriver.WidePassOn ? "on" : "off")}: {AIDriver.WidePassS:0.0} s on a wider line, {AIDriver.TailsLetGo} tails let go of (the stand-in for him counted in)");
             if (AIDriver.SideLookOn) RacePlayCheck.Note($"  LEAVE ROOM did not push behind a slower car for {AIDriver.SidePushesHeld:0.0} s");
             var inv = CultureInfo.InvariantCulture;
             return $"standS={sum.ToString("0", inv)} standN={n} standMaxS={longest.ToString("0.0", inv)} standHimS={him.ToString("0", inv)} home={home} doorS={(doors * TraceEveryS).ToString("0.0", inv)} doorHimS={(doorsHim * TraceEveryS).ToString("0.0", inv)} holdS={AIDriver.LanesHeld.ToString("0.0", inv)} {PaceReport()}";
@@ -391,7 +371,6 @@ namespace PSXRacing.EditorTools
                 string file = $"{TrackCatalog.At(RaceHandoff.TrackIndex).id}_{RacePlayCheck.current.traffic}_{RacePlayCheck.current.seed}{(string.IsNullOrEmpty(sk) ? "" : "_k" + sk)}_{(RacePlayCheck.current.arm ?? "-").Split('@')[0]}";
                 System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + ".csv"), trace.ToString());
                 System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + "_traffic.csv"), traffic.ToString());
-                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, file + "_cars.csv"), CarsAndGates());
             }
             catch (System.Exception e) { RacePlayCheck.Note("  no trace written: " + e.Message); }
             if (offAt.Count > 0) RacePlayCheck.Note("  off the pavement: " + string.Join(" | ", offAt));

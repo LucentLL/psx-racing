@@ -1224,10 +1224,6 @@ namespace PSXRacing.LifeSim
         /// backstop. 15% leaves room for a genuinely quicker rival to exist.
         /// </summary>
         public const float OpponentVmaxCeiling = 1.15f;
-        /// <summary>With RIVALS DRIVE FLAT OUT the field is drawn to fit instead of held back: nobody in it is faster than the
-        /// 5 % the driver may go over the player's car (with 1.15 half the rivals of a 200 km/h car were held, 11 km/h under what
-        /// theirs do, all at the same speed). 7 of 321 cars draw fewer than seven rivals then, 3 today.</summary>
-        public static float VmaxCeilingNow => AIDriver.FlatOutOn ? AIDriver.PlayerVmaxMargin : OpponentVmaxCeiling;
 
         /// <summary>
         /// The cars a player with a car worth <paramref name="referencePrice"/>
@@ -1249,7 +1245,7 @@ namespace PSXRacing.LifeSim
         {
             float lo = 0.65f + tier * 0.08f;
             float hi = 1.20f + tier * 0.15f;
-            float cap = playerVmaxMps > 1f ? playerVmaxMps * VmaxCeilingNow : float.MaxValue;
+            float cap = playerVmaxMps > 1f ? playerVmaxMps * OpponentVmaxCeiling : float.MaxValue;
 
             var pool = CarCatalog.InPriceBand(Mathf.RoundToInt(referencePrice * lo),
                                               Mathf.RoundToInt(referencePrice * hi));
@@ -1473,7 +1469,8 @@ namespace PSXRacing.LifeSim
                 float damage = DebugCarOps.DamageOff(s) ? 0f : RaceHandoff.DamageScore;
                 if (damage > 0f)
                 {
-                    car.carHP = Mathf.Max(0f, car.carHP - damage * BodyDamagePerHit);
+                    // (VISUAL ONLY: not the body - a low body lane throws hidden faults on later drives)
+                    if (!RaceHandoff.DamageLookOnly) car.carHP = Mathf.Max(0f, car.carHP - damage * BodyDamagePerHit);
                     car.paint = Mathf.Max(0f, car.paint - damage * PaintDamagePerHit);
                     // Today's roll, with today's pool: "jpn" as it always was,
                     // so PSX_FAULT_CRASH=0 alone puts the old crash back even
@@ -2219,12 +2216,7 @@ namespace PSXRacing.LifeSim
                         // faults gone, because it is a refinish as well as a
                         // colour change (see Paint.Respray).
                         car.paintSkin = p.paintSkin ?? "";
-                        car.paint = 100f;
-                        // R0b: the FINISH rows (the clear coat) - no row was
-                        // ever on the "paint" lane, so this cleared nothing.
-                        // Rust under fresh paint stays. PSX_FAULT_BYCLASS=0: the lane.
-                        if (FaultLeaks.ByClassOn) car.faults.RemoveAll(FaultClass.ClearedByRespray);
-                        else car.faults.RemoveAll(x => x.stat == "paint");
+                        Paint.Finish(car);   // paint-1225: fresh panels, washed, the finish's faults gone; rust stays
                         s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + p.label + " finished");
                     }
                     else if (p.IsEngineJob)
@@ -3214,6 +3206,7 @@ namespace PSXRacing.LifeSim
             {
                 day = Mathf.Max(1, startDay),
                 playerName = string.IsNullOrEmpty(name) ? "DRIVER" : name,
+                careerId = RaceFootage.NewMark(),
                 age = Mathf.Clamp(age, 21, 60),
                 money = debug ? DebugMoney : Random.Range(job.saveMin, job.saveMax + 1),
                 debugMode = debug,

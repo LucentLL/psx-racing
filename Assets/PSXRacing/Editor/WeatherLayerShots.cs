@@ -688,9 +688,10 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>As the PC player's window shows it: full size, eight bits, FXAA, the film grade and the halation.</summary>
+        int tall = 1080;   // the picture's lines (the tune list's tall=; the glow is another at another size)
         internal void Shot(string name)
         {
-            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 1920; CarDotsShots.H = 1080;
+            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = Mathf.RoundToInt(tall * 16f / 9f); CarDotsShots.H = tall;
             CarDotsShots.BeforeRender = LightLookShots.QueueForest;
             var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), true);
             CarDotsShots.W = w0; CarDotsShots.H = h0; CarDotsShots.BeforeRender = null;

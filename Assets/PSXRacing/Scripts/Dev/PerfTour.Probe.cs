@@ -42,6 +42,7 @@ namespace PSXRacing
     ///   fs:Feature:Field:v   a field of a renderer feature's settings (fs:ScreenSpaceAmbientOcclusion:Downsample:1)
     ///   rd:Member:v          a field or property of the renderer data (rd:renderingMode:0 = Forward)
     ///   comp:Type            every enabled behaviour of that type off
+    ///   farsky:old|walls     the city's far skyline as before farcopies-1225 | with the towers' cure alone
     ///   go:Name              that GameObject inactive
     ///   rend:token           renderers whose shader name contains token not drawn
     ///   kw:NAME | nkw:NAME   a global shader keyword on | off
@@ -452,6 +453,30 @@ namespace PSXRacing
                         },
                         off = () => { foreach (var b in hit) if (b != null) b.enabled = true; },
                     };
+                }
+                // (farskyprobe 12-25) farsky:old | farsky:walls = the city's far skyline as before farcopies-1225 (old), or with the towers' cure
+                // alone (walls), built beside the live one and put in its place: what the cures cost, in one run. The variant is the OLD one: a
+                // minus says the new one costs that much more
+                case "farsky":
+                {
+                    var world = City.CityWorld.Active;
+                    var live = world != null ? world.Skyline : null;
+                    var matFor = typeof(City.CityWorld).GetMethod("MatFor", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                    var slotOf = typeof(City.CityWorld).GetProperty("Skyline");
+                    if (live == null || matFor == null || slotOf == null) { Say("probe: no far skyline here"); return null; }
+                    bool walls = City.CitySkyline.SameWalls, flats = City.CitySkyline.SameFlats;
+                    City.CitySkyline other = null;
+                    try
+                    {
+                        City.CitySkyline.SameWalls = A(1) == "walls"; City.CitySkyline.SameFlats = false;
+                        other = City.CitySkyline.Create(world.transform, world.Map, City.CityWorld.SharedTrims, slot => (Material)matFor.Invoke(world, new object[] { slot }));
+                    }
+                    finally { City.CitySkyline.SameWalls = walls; City.CitySkyline.SameFlats = flats; }
+                    if (other == null) { Say("probe: the old far skyline was not made"); return null; }
+                    other.gameObject.SetActive(false);
+                    void Stand(City.CitySkyline up, City.CitySkyline down) { slotOf.SetValue(world, up); up.gameObject.SetActive(true); down.gameObject.SetActive(false); up.LiveVersion++; }
+                    Say("probe: far skyline now " + live.Triangles + " triangles, " + A(1) + " " + other.Triangles);
+                    return new ProbeOp { what = "far skyline " + A(1) + " (" + other.Triangles + " triangles, now " + live.Triangles + ")", on = () => Stand(other, live), off = () => Stand(live, other) };
                 }
                 case "go":
                 {

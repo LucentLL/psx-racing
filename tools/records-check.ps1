@@ -4,6 +4,7 @@
 #   tools\records-check.ps1 -OutDir <the same dir>
 param(
     [Parameter(Mandatory = $true)][string]$OutDir,
+    [string]$What = "",   # "footage" = the rules of LifeSimSelfTest.Footage.cs instead
     [string]$Editor = "C:\Program Files\Unity\Hub\Editor\6000.5.5f1\Editor"
 )
 $ErrorActionPreference = "Stop"
@@ -24,10 +25,11 @@ $l += Get-ChildItem $fw.FullName -Filter *.dll | Where-Object { $_.Name -match '
 $l += $refs | ForEach-Object { "/r:`"$_`"" }
 $l += "`"$(Join-Path $PSScriptRoot 'records-check.cs')`""
 $l += "`"$(Join-Path $root 'Assets\PSXRacing\Editor\LifeSimSelfTest.TrackRecords.cs')`""
+$l += "`"$(Join-Path $root 'Assets\PSXRacing\Editor\LifeSimSelfTest.Footage.cs')`""
 Set-Content $rsp $l -Encoding UTF8
 & $dotnet $csc.FullName "@$rsp"
 if ($LASTEXITCODE -ne 0) { Write-Host "RECORDS CHECK does not compile"; exit 1 }
 Set-Content (Join-Path $OutDir "records-check.runtimeconfig.json") ('{"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"' + $fw.Name + '"}}}') -Encoding ASCII
 $json = (Get-ChildItem (Join-Path $root "Assets") -Recurse -Filter "rg2_cars.json" | Select-Object -First 1).FullName
-& $dotnet $exe $json ($dirs -join ';')
+& $dotnet $exe $json ($dirs -join ';') $What
 exit $LASTEXITCODE

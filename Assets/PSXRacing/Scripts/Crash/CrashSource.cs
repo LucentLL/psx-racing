@@ -85,6 +85,25 @@ namespace PSXRacing
         /// a bite out of it, 12-25). null: by its own middle.
         /// </summary>
         public int[][] ride;
+        /// <summary>The point of a triangle nearest to p, as the weights of its corners.</summary>
+        internal static Vector3 OnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 ab = b - a, ac = c - a, ap = p - a; float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);
+            if (d1 <= 0f && d2 <= 0f) return new Vector3(1f, 0f, 0f);
+            Vector3 bp = p - b; float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp);
+            if (d3 >= 0f && d4 <= d3) return new Vector3(0f, 1f, 0f);
+            float vc = d1 * d4 - d3 * d2;
+            if (vc <= 0f && d1 >= 0f && d3 <= 0f) { float v = d1 / Mathf.Max(d1 - d3, 1e-12f); return new Vector3(1f - v, v, 0f); }
+            Vector3 cp = p - c; float d5 = Vector3.Dot(ab, cp), d6 = Vector3.Dot(ac, cp);
+            if (d6 >= 0f && d5 <= d6) return new Vector3(0f, 0f, 1f);
+            float vb = d5 * d2 - d1 * d6;
+            if (vb <= 0f && d2 >= 0f && d6 <= 0f) { float v = d2 / Mathf.Max(d2 - d6, 1e-12f); return new Vector3(1f - v, 0f, v); }
+            float va = d3 * d6 - d5 * d4;
+            if (va <= 0f && d4 - d3 >= 0f && d5 - d6 >= 0f) { float v = (d4 - d3) / Mathf.Max(d4 - d3 + d5 - d6, 1e-12f); return new Vector3(0f, 1f - v, v); }
+            float q = 1f / Mathf.Max(va + vb + vc, 1e-18f); return new Vector3(1f - (vb + vc) * q, vb * q, vc * q);
+        }
+        /// <summary>A small lamp on the SIDE of a bumper (a marker): the skin's triangle it sits on (three places) and where on it.</summary>
+        public int[][] flank; public Vector3[] flankAt;
         /// <summary>A chrome bumper of its own across the tail (it goes in as a whole).</summary>
         public bool tailBar;
         public Vector3[] anchor;
@@ -956,7 +975,7 @@ namespace PSXRacing
             // (a chrome bar of its own across the tail: seen from its shape, the old Mustang, the Camaro and the Golf have one as well)
             for (int c = 0; c < lo.Count; c++)
                 if (c != most && !stiff[c] && !lens[c] && hi[c].x - lo[c].x > 1.2f && hi[c].y - lo[c].y < 0.20f && hi[c].z - lo[c].z < 0.36f && hi[c].z > bounds.max.z - 0.15f && (lo[c].y + hi[c].y) * 0.5f < bounds.min.y + 0.50f * bounds.size.y) tailBar = true;
-            ride = new int[stiff.Length][];
+            ride = new int[stiff.Length][]; flank = new int[stiff.Length][]; flankAt = new Vector3[stiff.Length];
             {
                 var near = new List<KeyValuePair<float, int>>();
                 for (int c = 0; c < ride.Length; c++)
@@ -964,6 +983,7 @@ namespace PSXRacing
                     float up01 = ((lo[c].y + hi[c].y) * 0.5f - bounds.min.y) / bounds.size.y;
                     // (the nose as well: a fog lamp, a marker, a badge; not a headlamp, which has a place of its own to go to)
                     bool rear = hi[c].z > bounds.max.z - 0.45f, fore = lo[c].z < bounds.min.z + 0.45f && !lens[c] && !corner[c] && (inner == null || !inner[c]);
+                    if (Flank(c, up01)) continue;
                     if (!stiff[c] || onTrunk[c] || !rear && !fore || up01 < 0.14f || up01 > 0.75f) continue;
                     near.Clear();
                     for (int i = 0; i < wpos.Length; i++)
@@ -978,6 +998,28 @@ namespace PSXRacing
                     near.Sort((p, q) => p.Key != q.Key ? p.Key.CompareTo(q.Key) : p.Value.CompareTo(q.Value));
                     ride[c] = new int[Mathf.Min(near.Count, 48)];
                     for (int i = 0; i < ride[c].Length; i++) ride[c][i] = near[i].Value;
+                }
+                bool Flank(int c, float up01)
+                {
+                    Vector3 e = hi[c] - lo[c], m = (hi[c] + lo[c]) * 0.5f; float o = m.x < bounds.center.x ? -1f : 1f;
+                    if (!stiff[c] || onTrunk[c] || lens[c] || corner[c] || inner != null && inner[c] || up01 < 0.14f || up01 > 0.75f) return false;
+                    if (e.x > 0.6f * e.z || e.x > 0.10f || e.y > 0.12f || e.z > 0.25f || Mathf.Abs(m.x - bounds.center.x) < 0.7f * bounds.extents.x) return false;
+                    if (lo[c].z > bounds.min.z + 0.75f && hi[c].z < bounds.max.z - 0.75f) return false;
+                    float best = 0.05f * 0.05f;
+                    for (int i = 0; i < tris.Length; i += 3)
+                    {
+                        int wa = weld[tris[i]], wb = weld[tris[i + 1]], wd = weld[tris[i + 2]];
+                        if (stiff[wcomp[wa]] || parentOf[wa] != -1 || parentOf[wb] != -1 || parentOf[wd] != -1) continue;
+                        Vector3 pa = wpos[wa], pb = wpos[wb], pd = wpos[wd];
+                        if (Mathf.Min(pa.x * o, Mathf.Min(pb.x * o, pd.x * o)) > m.x * o + 0.05f || Mathf.Max(pa.x * o, Mathf.Max(pb.x * o, pd.x * o)) < m.x * o - 0.10f
+                            || Mathf.Min(pa.z, Mathf.Min(pb.z, pd.z)) > hi[c].z || Mathf.Max(pa.z, Mathf.Max(pb.z, pd.z)) < lo[c].z
+                            || Mathf.Min(pa.y, Mathf.Min(pb.y, pd.y)) > hi[c].y || Mathf.Max(pa.y, Mathf.Max(pb.y, pd.y)) < lo[c].y) continue;
+                        if (Vector3.Cross(pb - pa, pd - pa).normalized.x * o < 0.3f) continue;
+                        Vector3 w = OnTriangle(m, pa, pb, pd); float d = (pa * w.x + pb * w.y + pd * w.z - m).sqrMagnitude;
+                        if (d < best) { best = d; flank[c] = new[] { wa, wb, wd }; flankAt[c] = w; }
+                    }
+                    if (flank[c] == null) return false;
+                    return true;
                 }
             }
             housing = new int[wpos.Length]; housed = new float[wpos.Length];
@@ -1587,9 +1629,10 @@ namespace PSXRacing
 
         /// <summary>The stiff pieces of the tail go where the skin round them went (<see cref="CrashSource.ride"/>): the flat that lies
         /// best through it, a hair in front.</summary>
+        Vector4[] rideQ;      // (a turn from one direction to another: their cross product, 1 / (1 + their dot product))
         void Ride(CrashSource s, Vector3[] stiffMove, Vector3[] stiffEnd, Matrix4x4 toBox)
         {
-            if (rideA == null || rideA.Length < s.ride.Length) { rideA = new Vector3[s.ride.Length]; rideS = new Vector2[s.ride.Length]; rides = new bool[s.ride.Length]; }
+            if (rideA == null || rideA.Length < s.ride.Length) { rideA = new Vector3[s.ride.Length]; rideS = new Vector2[s.ride.Length]; rideQ = new Vector4[s.ride.Length]; rides = new bool[s.ride.Length]; }
             bool any = false;
             for (int c = 0; c < s.ride.Length; c++)
             {
@@ -1621,11 +1664,25 @@ namespace PSXRacing
                 rideA[c] = sum; rideS[c] = new Vector2(bx, by); rides[c] = true; any = true;
                 stiffMove[c] = stiffEnd[c] = toBox.MultiplyVector(sum);
             }
+            // (a marker on the bumper's side: where its spot on the skin went, turned as the metal there turned, in one stiff piece)
+            for (int c = 0; c < s.flank.Length; c++)
+            {
+                var l = s.flank[c]; if (l == null || !moved[l[0]] && !moved[l[1]] && !moved[l[2]]) continue;
+                Vector3 a = wnew[l[0]], b = wnew[l[1]], d = wnew[l[2]], w = s.flankAt[c], a0 = s.wpos[l[0]], b0 = s.wpos[l[1]], d0 = s.wpos[l[2]];
+                Vector3 n0 = Vector3.Cross(b0 - a0, d0 - a0).normalized, n1 = Vector3.Cross(b - a, d - a).normalized;
+                rideA[c] = a * w.x + b * w.y + d * w.z - (a0 * w.x + b0 * w.y + d0 * w.z);
+                if (n1 == Vector3.zero) n1 = n0;
+                if (Vector3.Dot(n0, n1) < 0.64f) n1 = (n0 + n1).normalized;      // (crumpled metal: half the way)
+                Vector3 k = Vector3.Cross(n0, n1); rideQ[c] = new Vector4(k.x, k.y, k.z, 1f / Mathf.Max(1f + Vector3.Dot(n0, n1), 0.2f));
+                rides[c] = true; any = true;
+                stiffMove[c] = stiffEnd[c] = toBox.MultiplyVector(rideA[c]);
+            }
             if (!any) return;
             for (int i = 0; i < s.wpos.Length; i++)
             {
                 int c = s.wcomp[i]; if (!rides[c]) continue;
                 Vector3 at = (s.lampLo[c] + s.lampHi[c]) * 0.5f, m = rideA[c];
+                if (s.flank[c] != null) { Vector3 v = s.wpos[i] - at, k = rideQ[c], kv = Vector3.Cross(k, v); wnew[i] = at + m + v + kv + Vector3.Cross(k, kv) * rideQ[c].w; moved[i] = true; continue; }
                 m.z += rideS[c].x * (s.wpos[i].x - at.x) + rideS[c].y * (s.wpos[i].y - at.y);
                 wnew[i] = s.wpos[i] + m; moved[i] = true;
             }

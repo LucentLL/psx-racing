@@ -174,6 +174,9 @@ namespace PSXRacing.OnFoot
                 MouseCaptured = false;
         }
 
+        /// <summary>The pointer is the look again, as before the page that took it.</summary>
+        public void TakePointer() => SetCapture(true);
+
         void SetCapture(bool on)
         {
             MouseCaptured = on;

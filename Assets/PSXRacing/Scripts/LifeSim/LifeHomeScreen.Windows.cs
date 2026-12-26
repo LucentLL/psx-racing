@@ -44,6 +44,8 @@ namespace PSXRacing.LifeSim
             public float scroll;
             public int carShow = -1, lotFocus = -1, listPage;
             public Printout sheet;
+            /// <summary>desk144-1225: the addresses this window showed before, oldest first (the bar's arrow).</summary>
+            public readonly List<string> trail = new List<string>();
             public RectTransform root;
         }
 
@@ -59,6 +61,7 @@ namespace PSXRacing.LifeSim
         Rect pcDeskR;
         float pcHalfW = 640f, pcColumn = 720f;
         bool pcDeskUp, pcDeskBuilt;
+        bool pcSetBuilt;
         RectTransform pcIconRoot, pcStartRoot, pcDialRoot;
         readonly List<Selectable> pcTaskKeys = new List<Selectable>();
         string pcNavKey = "";
@@ -88,6 +91,7 @@ namespace PSXRacing.LifeSim
             {
                 case "map": return "map";
                 case "ranks": return "ranks";
+                case "web": return PcSetOn ? "web" : "";
                 case "win": return pcWinKey;
                 case "site":
                     var p = Places.ById(pcPlace);
@@ -105,7 +109,8 @@ namespace PSXRacing.LifeSim
             if (pcLive != null && pcLive.key == key) { PcStore(pcLive); pcLive.min = false; return; }
             if (key.StartsWith("trk:")) TrkOpen("trk:list");   // LifeHomeScreen.Tracks.cs: its four windows together
             var w = pcWins.Find(k => k.key == key);
-            if (w == null)
+            bool fresh = w == null;
+            if (fresh)
             {
                 w = new PcWin { key = key, born = ++pcBorn };
                 pcWins.Add(w);
@@ -115,6 +120,7 @@ namespace PSXRacing.LifeSim
             PcRaise(w);
             pcLive = w;
             PcStore(w);
+            if (fresh) PcTakeOver(w);   // desk144-1225: an address picked in a window opens in it
         }
 
         /// <summary>The task bar holds so many programs (PcWinsMost): one more closes the one furthest back.</summary>
@@ -246,11 +252,15 @@ namespace PSXRacing.LifeSim
         /// <summary>B / ESC on the desk. False = nothing is open: the way out to the house.</summary>
         bool PcDeskBack()
         {
+            if (PcBooting || PcLeaned) return false;
+            if (pcAddrOpen) { pcAddrOpen = false; Rebuild(); return true; }
             if (pcStart) { pcStart = false; Rebuild(); return true; }
             if (PcDialling) { PcDialStop(); return true; }
-            if (pcLive == null) return false;
+            bool took = false; FootageBack(ref took); if (took) return true;
+            if (pcLive == null) return PcLeanBack();   // the bare desktop: he leans back in his chair, and the next B is the house
             if (PcHasBack()) { PcSiteBack(); return true; }
             if (pcView == "ranks" && pcRankPage != "ladder") { PcGoRanks("ladder"); return true; }
+            if (PcSetOn && PcTrailBack()) return true;
             PcClose(pcLive.group != "" ? pcWins.Find(k => k.key == pcLive.group + ":list") ?? pcLive : pcLive);
             return true;
         }
@@ -281,6 +291,8 @@ namespace PSXRacing.LifeSim
 
         void BuildPcDesk()
         {
+            pcSetBuilt = PcSetOn;
+            if (PcBooting) { pcDeskUp = pcDeskBuilt = true; BuildPcBoot(); return; }
             bool dial = PcDialling;
             float H = BodyH - PcTaskH;
             pcHalfW = MenuKit.HalfWidth;
@@ -291,6 +303,8 @@ namespace PSXRacing.LifeSim
             pcDeskR = desk;
             pcDeskUp = pcDeskBuilt = true;
             if (!dial) PcSync();
+            if (!dial && pcLive != null) PcVisit(PcAddrOf(pcView, pcPlace));
+            if (pcAddrOpen && (dial || pcStart || pcLive == null || pcAddrKey != pcLive.key + "|" + pcLive.place)) pcAddrOpen = false;
             var asked = new PcWin();
             PcStore(asked);
             asked.key = pcWinKey;
@@ -327,6 +341,12 @@ namespace PSXRacing.LifeSim
                 pcDialRoot = PcLayer("PcDial");
                 body = pcDialRoot;
                 try { PcDialWindow(); } finally { body = page; }
+            }
+            if (pcAddrOpen)
+            {
+                pcAddrRoot = PcLayer("PcAddr");
+                body = pcAddrRoot;
+                try { PcAddrList(H); } finally { body = page; }
             }
             if (pcStart)
             {
@@ -383,7 +403,7 @@ namespace PSXRacing.LifeSim
         /// <summary>No window, menu or dialogue stands in the notice's corner of the desk.</summary>
         bool PcNoteFree()
         {
-            if (PcDialling || pcStart) return false;
+            if (PcDialling || pcStart || pcAddrOpen) return false;
             foreach (var k in pcWins)
             {
                 if (k.min) continue;
@@ -511,6 +531,7 @@ namespace PSXRacing.LifeSim
             {
                 case "map": BuildPcMap(); break;
                 case "ranks": BuildPcRanks(); break;
+                case "web": BuildPcWeb(); break;
                 case "site":
                     var p = Places.ById(pcPlace);
                     if (p != null) BuildPcSite(p);
@@ -518,6 +539,8 @@ namespace PSXRacing.LifeSim
                 default:
                     if (k.key == "mine") BuildMyMachine();
                     else if (k.key == "bin") BuildScrapBin();
+                    else if (k.key == "footage") BuildFootage();   // LifeHomeScreen.Footage.cs
+                    else if (k.key == "cds") BuildCds();
                     else if (k.key.StartsWith("sheet:")) BuildSheetWindow(k);
                     break;
             }
@@ -538,10 +561,13 @@ namespace PSXRacing.LifeSim
                 k.t = Mathf.Clamp(dt - down, dt - dh + k.h, dt);
             }
             if (k.group == "trk") { TrackPanePlace(k); return; }
-            if (k.key == "map") { k.title = "City Map"; k.icon = "map16"; Put(crt ? 900f : 1090f, crt ? 612f : dh, 0f, 0f); }
+            if (k.key == "map") { k.title = "City Map"; k.icon = "map16"; Put(crt ? 900f : 1090f, crt ? (PcSetOn ? 658f : 612f) : dh, 0f, 0f); }
+            else if (k.key == "web") { k.title = "LOL Online"; k.icon = "web16"; Put(crt ? 890f : 1040f, dh - 16f, 8f, 8f); }
+            else if (k.key == "footage") { k.title = "Race Footage"; k.icon = "footage16"; Put(900f, 560f, crt ? 12f : 90f, crt ? 40f : 24f); }
+            else if (k.key == "cds") { k.title = "CDs"; k.icon = "cds16"; Put(700f, 420f, crt ? 60f : 160f, crt ? 110f : 60f); }
             else if (k.key == "ranks") { k.title = "Rankings"; k.icon = "ranks16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
-            else if (k.key == "mine") { k.title = "My Machine"; k.icon = "mine16"; Put(crt ? 760f : 900f, crt ? 470f : 440f, crt ? 30f : 120f, crt ? 74f : 30f); }
-            else if (k.key == "bin") { k.title = "Scrap Bin"; k.icon = "bin16"; Put(620f, 400f, 60f, crt ? 200f : 70f); }
+            else if (k.key == "mine") { k.title = PcMineName; k.icon = "mine16"; Put(crt ? 760f : 900f, crt ? 470f : 440f, crt ? 30f : 120f, crt ? 74f : 30f); }
+            else if (k.key == "bin") { k.title = PcBinName; k.icon = "bin16"; Put(620f, 400f, 60f, crt ? 200f : 70f); }
             else if (k.key.StartsWith("sheet:")) { k.title = "Printed Page"; k.icon = "sheet16"; Put(crt ? 800f : 900f, crt ? 560f : dh - 20f, 18f * n, 10f + 18f * n); }
             else
             {
@@ -696,7 +722,18 @@ namespace PSXRacing.LifeSim
                 Relayout();
                 return true;
             }
-            if (!PcDeskOn || tab != "computer") { PcNoteLeave(); return false; }
+            if (pcDeskBuilt && PcDeskOn && tab == "computer" && pcSetBuilt != PcSetOn)   // LAB "deskset" flipped on the page
+            {
+                pcWins.Clear();
+                pcLive = null;
+                pcView = "desktop";
+                pcAddrOpen = false;
+                Relayout();
+                return true;
+            }
+            if (!PcDeskOn || tab != "computer") { pcBootAt = -1f; pcBootPart = 0; PcNoteLeave(); return false; }
+            if (PcBooting) return PcBootTick();
+            if (PcLeaned) return ShoulderPressed();
             if (PcDialling) return false;
             if (PcNoteTick()) return true;
             TrackTick();
@@ -761,7 +798,10 @@ namespace PSXRacing.LifeSim
         /// bar, the task bar. With no window in front, the icons.</summary>
         List<Selectable> NavRows()
         {
+            if (PcLeaned) return deviceStage.Keys();   // (what stands on the desk)
             if (!pcDeskUp) return MenuNav.Collect(body);
+            if (PcBooting) return new List<Selectable>();
+            if (pcAddrOpen && pcAddrRoot != null) return MenuNav.Collect(pcAddrRoot);
             if (pcStart && pcStartRoot != null) return MenuNav.Collect(pcStartRoot);
             if (pcDialRoot != null) return MenuNav.Collect(pcDialRoot);
             var rows = new List<Selectable>();
@@ -780,7 +820,7 @@ namespace PSXRacing.LifeSim
         /// <summary>Another window came to the front: the cursor starts at its first control, not where it was in the last one.</summary>
         void PcNavFresh()
         {
-            string now = !pcDeskUp ? "" : pcStart ? "start" : pcLive != null ? (pcLive.group != "" ? pcLive.group : pcLive.key) + "|" + pcLive.place : "desk";
+            string now = PcLeaned ? "lean" : !pcDeskUp ? "" : pcAddrOpen ? "addr" + pcAddrPage : pcStart ? "start" : pcLive != null ? (pcLive.group != "" ? pcLive.group : pcLive.key) + "|" + pcLive.place : "desk";
             if (pcDeskUp && now != pcNavKey) { navName = null; navIndex = -1; }
             pcNavKey = now;
         }
@@ -802,9 +842,11 @@ namespace PSXRacing.LifeSim
         /// <summary>The desk's programs, in the order the icons and START show them. Each does its job on the CRT.</summary>
         List<PcProgram> PcDeskPrograms()
         {
-            var list = new List<PcProgram> { new PcProgram { id = "mine", label = "My Machine", run = () => PcOpenOwn("mine") } };
+            var list = new List<PcProgram> { new PcProgram { id = "mine", label = PcMineName, run = () => PcOpenOwn("mine") } };
+            if (PcSetOn && PcFootageUp) list.Add(new PcProgram { id = "footage", label = "Race Footage", run = () => PcOpenOwn("footage") });
             list.Add(new PcProgram { id = "tracks", label = "Track Files", run = () => PcOpenTracks(-1) });
-            list.AddRange(PcProgramsNew());   // the map, the board, the rankings, the paper
+            if (PcSetOn) list.Add(new PcProgram { id = "web", label = "LOL Online", run = PcGoWeb });   // every site is an address in it
+            else list.AddRange(PcProgramsNew());   // the map, the board, the rankings, the paper
             return list;
         }
 
@@ -841,8 +883,13 @@ namespace PSXRacing.LifeSim
             int thrown = S.binned != null ? S.binned.Count : 0;
             pcIconsRight = pcDeskR.x + 2f + ((progs.Count - 1) / rows) * (cellW + 6f) + cellW;
             pcBinLeft = pcDeskR.x + pcDeskR.width - cellW - 2f;
-            PcDeskIcon(new PcProgram { id = "bin", label = "Scrap Bin", run = () => PcOpenOwn("bin") },
-                pcDeskR.x + pcDeskR.width - cellW - 2f, -(H - cellH - 8f), cellW, cellH, icon, thrown > 0 ? "bin" : "bin0");
+            float binLeft = pcDeskR.x + pcDeskR.width - cellW - 2f, binTop = -(H - cellH - 8f);
+            if (PcSetOn && progs.Count < rows)   // under the others, where no window lies over it (its corner is the windows' own)
+            {
+                binLeft = pcDeskR.x + 2f; binTop = -8f - progs.Count * (cellH + 8f);
+                pcBinLeft = pcDeskR.x + pcDeskR.width;
+            }
+            PcDeskIcon(new PcProgram { id = "bin", label = PcBinName, run = () => PcOpenOwn("bin") }, binLeft, binTop, cellW, cellH, icon, thrown > 0 ? "bin" : "bin0");
         }
 
         void PcDeskIcon(PcProgram pr, float left, float top, float cellW, float cellH, float icon, string pic = null)
@@ -925,9 +972,39 @@ namespace PSXRacing.LifeSim
             string clock = PcClock(), money = deviceLayout || pcCompact ? MenuKit.Money(S.money) : "";
             if (tasks.Count > (pcCompact ? 6 : 4)) clock = TimeOfDay.ClockWords(TimeOfDay.ForSlot(S.slotIndex, S.day));
             float cw = Mathf.Ceil(EvTextW(clock, 20, false)) + 6f, mw = money.Length > 0 ? Mathf.Ceil(EvTextW(money, 20, false)) + 6f : 0f;
-            float trayW = 10f + (mw > 0f ? mw + 12f : 0f) + (PcOnline ? ic + 10f : 0f) + (pcNotes.Count > 0 ? ic + 20f : 0f) + cw + 6f;
+            // (the computer that fills the window has no desk round it: the phone and the mail are two signs in the tray)
+            bool noDesk = PcSetOn && !deviceLayout;
+            int unread = noDesk ? HomeMail.Unread(S) : 0;
+            float count = unread > 0 ? Mathf.Ceil(EvTextW(unread.ToString(), 20, true)) + 6f : 0f;
+            float trayW = 10f + (noDesk ? 2f * (ic + 18f) + count : 0f) + (mw > 0f ? mw + 12f : 0f) + (PcOnline ? ic + 10f : 0f) + (pcNotes.Count > 0 ? ic + 20f : 0f) + cw + 6f;
             var tray = Cell("PcTray", full - 4f - trayW, trayW, false, null, out _);
             float tx = 10f;
+            Button phoneSign = null, mailSign = null;
+            Button Sign(string name, string icon, float w, UnityEngine.Events.UnityAction act)
+            {
+                var rt = MenuKit.Rect(tray, name, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(tx - 4f, 0f), new Vector2(w, ch - 4f), PcFace);
+                var img = rt.GetComponent<Image>();
+                img.raycastTarget = true;
+                img.raycastPadding = new Vector4(-2f, -6f, -2f, -6f);
+                PcBevel(rt, true, 1.5f);
+                var b = rt.gameObject.AddComponent<Button>();
+                b.targetGraphic = img;
+                var c = b.colors;
+                c.normalColor = Color.white; c.highlightedColor = new Color(1.12f, 1.12f, 1.18f); c.selectedColor = new Color(1.60f, 1.30f, 0.60f);
+                b.colors = c;
+                b.onClick.AddListener(act);
+                var g = MenuKit.Rect(rt, "Glyph", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6f, 0f), new Vector2(ic, ic), PcInk);
+                var gi = g.GetComponent<Image>();
+                gi.sprite = MenuIcons.Get(icon); gi.raycastTarget = false;
+                tx += w + 6f;
+                return b;
+            }
+            if (noDesk)
+            {
+                phoneSign = Sign("Btn_tray_phone", "phone", ic + 12f, () => DeskPicked("phone"));
+                mailSign = Sign("Btn_tray_mail", "mail", ic + 12f + count, () => DeskPicked("mail"));
+                if (unread > 0) Word((RectTransform)mailSign.transform, unread.ToString(), 6f + ic + 2f, count, true).color = new Color(0.62f, 0.08f, 0.07f);
+            }
             if (mw > 0f) { Word(tray, money, tx, mw, false).gameObject.name = "PcMoney"; tx += mw + 12f; }
             if (PcOnline) { Pic(tray, "lol16", tx); tx += ic + 10f; }
             pcNoteSign = null;
@@ -981,6 +1058,7 @@ namespace PSXRacing.LifeSim
                 if (hol != null) hol.enabled = false;
                 if (hint.preferredWidth > room - 8f) hint.gameObject.SetActive(false);
             }
+            if (phoneSign != null) { pcTaskKeys.Add(phoneSign); pcTaskKeys.Add(mailSign); }
             if (sign != null) pcTaskKeys.Add(sign);
         }
 
@@ -990,8 +1068,11 @@ namespace PSXRacing.LifeSim
             switch (w.key)
             {
                 case "map": return "Map";
+                case "web": return "Online";
+                case "footage": return "Footage";
+                case "cds": return "CDs";
                 case "ranks": return "Ranks";
-                case "mine": return "Machine";
+                case "mine": return DeskSet.On ? "Computer" : "Machine";
                 case "bin": return "Bin";
                 case "trk:list": return "Tracks";
             }
@@ -1040,7 +1121,7 @@ namespace PSXRacing.LifeSim
 
             var items = new List<(string name, string icon, string label, UnityEngine.Events.UnityAction act)>();
             foreach (var pr in PcDeskPrograms()) { var run = pr.run; items.Add(("Btn_start_" + pr.id, pr.id + "16", pr.label, () => run())); }
-            items.Add(("Btn_start_bin", "bin16", "Scrap Bin", () => PcOpenOwn("bin")));
+            items.Add(("Btn_start_bin", "bin16", PcBinName, () => PcOpenOwn("bin")));
             int programs = items.Count;
             items.Add(("Btn_start_theme", "", PcNight ? "Light Colors" : "Dark Colors", () => { PcNight = !PcNight; Rebuild(); }));
             items.Add(("Btn_start_desk", "", "Show the Desktop", PcShowDesk));
