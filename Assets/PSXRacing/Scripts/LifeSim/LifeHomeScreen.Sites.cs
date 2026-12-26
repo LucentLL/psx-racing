@@ -31,7 +31,7 @@ namespace PSXRacing.LifeSim
     ///  - 6: "Not a fan of icons or logo. Usage is very clunky and most 'apps' overlap features in other
     ///    menus (worse, it just goes to them instead of being accessible on PC)". The desktop keeps the
     ///    programs that DO their job on the CRT (CITY MAP, EVENTS BOARD, THE HERALD, and the new RANKINGS);
-    ///    PHONE BOOK (= the PHONE tab), CALENDAR (= MAIN) and LOL (= CITY MAP again) go, and START keeps
+    ///    PHONE BOOK (= the PHONE tab), CALENDAR (= MAIN) and KOL (= CITY MAP again) go, and START keeps
     ///    SETTINGS and SHUT DOWN (its PROGRAMS repeated the icons, its PLACES the map's own list). The icons
     ///    and the logo are 48 x 48 pixel art drawn here, shown at a whole multiple of a screen pixel.
     ///  - 4: "Rivals 'Blacklist' should be website on computer ... List for each car club. List for each
@@ -60,6 +60,7 @@ namespace PSXRacing.LifeSim
         /// Own art: no picture file, nobody's icon.</summary>
         static Texture2D PixArt(string id)
         {
+            if (id == "logo16" && WindoorsKit.Teal != null) id = "door16";   // the small door of the same system
             if (PcDeskArt.Has(id)) return PcDeskArt.Tex(id);   // desktop-1224: the desk's newer pictures
             if (pixCache.TryGetValue(id, out var have) && have != null) return have;
             int N = id == "logo16" ? 16 : 48;
@@ -402,7 +403,7 @@ namespace PSXRacing.LifeSim
             float PageBtn = PcPageBtn;
             float barY = y;
             float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)(() => { if (pcRankPage != "ladder") PcGoRanks("ladder"); else PcGoDesktop(); }), false, null,
-                "lol://members.lol/~qcstreet/" + pcRankPage.Replace(':', '_') + ".html", PageBtn * 2f + 12f);
+                KolNet.Url("members", "~qcstreet/") + pcRankPage.Replace(':', '_') + ".html", PageBtn * 2f + 12f);
 
             // The site's own menu: two rows, every page one press away, PRINT at the end.
             float bh = 36f, gap = 4f;

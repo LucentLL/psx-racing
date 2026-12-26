@@ -65,6 +65,7 @@ namespace PSXRacing.LifeSim
         RectTransform pcIconRoot, pcStartRoot, pcDialRoot;
         /// <summary>The name under the door on the wallpaper: gone while the dial window stands there, which would cut it in half.</summary>
         Text pcWallWord;
+        Transform pcWallPic;   // the owner's teal picture (WindoorsKit), where it is staged
         readonly List<Selectable> pcTaskKeys = new List<Selectable>();
         string pcNavKey = "";
         static int PcWinsMost => deviceLayout ? 6 : 8;   // (the CRT's bar has room for six buttons with their words)
@@ -341,6 +342,7 @@ namespace PSXRacing.LifeSim
             {
                 PagerReset();
                 if (pcWallWord != null) pcWallWord.gameObject.SetActive(false);
+                if (pcWallPic != null) pcWallPic.gameObject.SetActive(false);
                 pcDialRoot = PcLayer("PcDial");
                 body = pcDialRoot;
                 try { PcDialWindow(); } finally { body = page; }
@@ -565,7 +567,7 @@ namespace PSXRacing.LifeSim
             }
             if (k.group == "trk") { TrackPanePlace(k); return; }
             if (k.key == "map") { k.title = "City Map"; k.icon = "map16"; Put(crt ? 900f : 1090f, crt ? (PcSetOn ? 658f : 612f) : dh, 0f, 0f); }
-            else if (k.key == "web") { k.title = "LOL Online"; k.icon = "web16"; Put(crt ? 890f : 1040f, dh - 16f, 8f, 8f); }
+            else if (k.key == "web") { k.title = KolNet.Name; k.icon = "web16"; Put(crt ? 890f : 1040f, dh - 16f, 8f, 8f); }
             else if (k.key == "footage") { k.title = "Race Footage"; k.icon = "footage16"; Put(900f, 560f, crt ? 12f : 146f, crt ? 40f : 24f); }   // (wide: clear of the Recycle Bin at the right)
             else if (k.key == "cds") { k.title = "CDs"; k.icon = "cds16"; Put(700f, 420f, crt ? 60f : 160f, crt ? 110f : 60f); }
             else if (k.key == "ranks") { k.title = "Rankings"; k.icon = "ranks16"; Put(crt ? 906f : 1010f, dh - 12f, 14f, 6f); }
@@ -848,15 +850,22 @@ namespace PSXRacing.LifeSim
             var list = new List<PcProgram> { new PcProgram { id = "mine", label = PcMineName, run = () => PcOpenOwn("mine") } };
             if (PcSetOn && PcFootageUp) list.Add(new PcProgram { id = "footage", label = "Race Footage", run = () => PcOpenOwn("footage") });
             list.Add(new PcProgram { id = "tracks", label = "Track Files", run = () => PcOpenTracks(-1) });
-            if (PcSetOn) list.Add(new PcProgram { id = "web", label = "LOL Online", run = PcGoWeb });   // every site is an address in it
+            if (PcSetOn) list.Add(new PcProgram { id = "web", label = KolNet.Name, run = PcGoWeb });   // every site is an address in it
             else list.AddRange(PcProgramsNew());   // the map, the board, the rankings, the paper
             return list;
         }
 
         void PcDeskFloor(float H)
         {
+            bool kit = WindoorsKit.Teal != null;   // his picture is the PLAIN desk; over a pattern stands nothing
+            pcWallPic = null;
+            if (kit && PcPaperPick == 0)
+            {
+                var root = PcTealPicture(H, PcNight ? new Color(0.50f, 0.50f, 0.56f) : Color.white);
+                pcWallPic = root.childCount > 0 ? root.GetChild(root.childCount - 1) : null;
+            }
             var paper = PcDeskArt.Paper(PcPaperPick);
-            if (paper != null)
+            if (paper != null && !(kit && PcPaperPick == 0))
             {
                 var go = new GameObject("PcWallpaper", typeof(RectTransform));
                 go.transform.SetParent(body, false);
@@ -872,10 +881,14 @@ namespace PSXRacing.LifeSim
                 float tile = 16f * Mathf.Max(1f, Mathf.Round(2.5f / UnitsPerPixel())) * UnitsPerPixel();
                 ri.uvRect = new Rect(0f, 0f, pcHalfW * 2f / tile, H / tile);
             }
-            float logo = PixSize(Mathf.Min(H * 0.34f, 200f));
-            float lx = Mathf.Max(-logo * 0.5f, pcDeskR.x + 300f), ly = -Mathf.Max(14f, (H - logo - 50f) * 0.5f);
-            PixImage(body, "logo", lx, ly, logo);
-            pcWallWord = PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
+            pcWallWord = null;
+            if (!kit)
+            {
+                float logo = PixSize(Mathf.Min(H * 0.34f, 200f));
+                float lx = Mathf.Max(-logo * 0.5f, pcDeskR.x + 300f), ly = -Mathf.Max(14f, (H - logo - 50f) * 0.5f);
+                PixImage(body, "logo", lx, ly, logo);
+                pcWallWord = PcText("Windoors 98", 30, lx - 70f, ly - logo - 6f, logo + 140f, 40f, Color.white, TextAnchor.MiddleCenter, true);
+            }
 
             var progs = PcDeskPrograms();
             float icon = PixSize(pcCompact ? 56f : 60f);

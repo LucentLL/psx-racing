@@ -103,7 +103,7 @@ namespace PSXRacing.LifeSim
             Row("Registered to " + (string.IsNullOrEmpty(S.playerName) ? "the owner" : S.playerName), false, PcInk);
             Row("300 MHz, 64 MB memory", false, PcInk);
             Row("Modem 28,800 bps", false, PcInk);
-            Row(PcOnline ? "LOL: online" : "LOL: not connected", false, PcOnline ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim);
+            Row(KolNet.Name + (PcOnline ? ": online" : ": not connected"), false, PcOnline ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim);
 
             // ---- the look ----
             float dx = x + half + G, dy = y;

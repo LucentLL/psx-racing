@@ -245,10 +245,10 @@ namespace PSXRacing.EditorTools
             Call("PcNoteRead"); yield return Frames(6);
         }
 
-        /// <summary>desk144-1225: LOL Online, its address list, the way back, the dial-up nobody can skip, the boot screen once a day.</summary>
+        /// <summary>desk144-1225: KOL, its address list, the way back, the dial-up nobody can skip, the boot screen once a day.</summary>
         IEnumerator Online()
         {
-            DeskShots.Say("-- LOL Online");
+            DeskShots.Say("-- KOL");
             Call("PcShutDown"); yield return Frames(4);
             Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
             foreach (string gone in new[] { "Btn_icon_map", "Btn_icon_events", "Btn_icon_ranks", "Btn_icon_herald" }) Ok(Find(gone) == null, "no icon for a site: " + gone);
@@ -283,11 +283,11 @@ namespace PSXRacing.EditorTools
             Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
             Call("PcGoWeb"); yield return Frames(3);
             float t0 = Time.realtimeSinceStartup;
-            Ok(TextUp(t => t == "Connect To LOL") && !TextUp(t => t.StartsWith("SKIP")), "it dials, no SKIP on it");
+            Ok(TextUp(t => t == "Connect To " + KolNet.Name) && !TextUp(t => t.StartsWith("SKIP")), "it dials, no SKIP on it");
             yield return new WaitForSecondsRealtime(0.8f);
             yield return Press(GamepadButton.South);
             yield return Press(GamepadButton.Start);
-            Ok(!LifeHomeScreen.PcOnline && TextUp(t => t == "Connect To LOL"), "A and START while it dials: it goes on dialing");
+            Ok(!LifeHomeScreen.PcOnline && TextUp(t => t == "Connect To " + KolNet.Name), "A and START while it dials: it goes on dialing");
             while (!LifeHomeScreen.PcOnline && Time.realtimeSinceStartup - t0 < 8f) yield return null;
             float took = Time.realtimeSinceStartup - t0;
             yield return Frames(4);
@@ -786,7 +786,7 @@ namespace PSXRacing.EditorTools
             if (DeskSet.On)
             {
                 yield return Click(Find("Btn_icon_web"));
-                Ok(Up() == "web", "a click on LOL Online", Up());
+                Ok(Up() == "web", "a click on KOL", Up());
                 yield return Click(Find("Btn_web_map"));
             }
             else yield return Click(Find("Btn_icon_map"));

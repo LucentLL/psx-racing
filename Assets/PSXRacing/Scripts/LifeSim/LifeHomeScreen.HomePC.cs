@@ -12,7 +12,7 @@ namespace PSXRacing.LifeSim
     /// "I would like the player to be able to navigate locations on the city
     /// map. clicking on the location will open a website. My target for the
     /// computer is 90s aesthetic (Windoors 98, with a door shape instead of a
-    /// window). Logging into LOL (instead of AOL) dial-up internet. The
+    /// window). Logging into KOL (Keyboard Online), dial-up internet. The
     /// services available in town can list their available inventory, pricing,
     /// (dealerships, junkyard) but scheduling is done by calling on phone (text
     /// menu options, no voice). Car Clubs and Events have their own websites.
@@ -86,7 +86,7 @@ namespace PSXRacing.LifeSim
         static Color PcRowAlt => PcNight ? new Color(0.15f, 0.16f, 0.19f, 1f) : new Color(0.90f, 0.92f, 0.96f, 1f);
         /// <summary>Type on a colour that stays bright in both themes (a marker, CALL, a lit box).</summary>
         static readonly Color PcOnBright = new Color(0.04f, 0.04f, 0.04f, 1f);
-        /// <summary>A coloured word on a face (LOL).</summary>
+        /// <summary>A coloured word on a face (KOL).</summary>
         static Color PcAccentInk => PcNight ? new Color(0.62f, 0.76f, 1f, 1f) : new Color(0f, 0f, 0.50f, 1f);
         static Color PcHi => PcNight ? new Color(0.36f, 0.37f, 0.42f, 1f) : Color.white;
         static Color PcLo => PcNight ? new Color(0.02f, 0.02f, 0.03f, 1f) : PcDark;
@@ -502,7 +502,7 @@ namespace PSXRacing.LifeSim
             pcStartBtn.onClick.AddListener(PcToggleStart);
             PcDoor(start, -112f * 0.5f + 8f, -3f, 22f);
             Word(start, "Start", PcSites.On ? 38f : 30f, true);   // r3: a gap after the logo
-            string tray = (PcOnline ? "LOL  " : "") + LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)];
+            string tray = (PcOnline ? KolNet.Name + "  " : "") + LifeRules.SlotNames[Mathf.Clamp(S.slotIndex, 0, LifeRules.SlotCount - 1)];
             float full = MenuKit.HalfWidth * 2f, trayW = 190f;
             // Round PCMODEL-1215: on the modelled PC the house's header is not on the CRT, so the tray
             // carries the one figure of it a page can need (an event's entry is paid on line): the money.
@@ -562,12 +562,12 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>
-        /// LOL, the dial-up: three steps in about four seconds, once a play
+        /// KOL, the dial-up: three steps in about four seconds, once a play
         /// session. No password: the box remembers. (LAB "deskset" off: any button skips it.)
         /// </summary>
         void BuildPcDial()
         {
-            PcDesktop("Connect To LOL");
+            PcDesktop("Connect To " + KolNet.Name);
             // The desktop's own name, where the desktop shows: the door, and Windoors 98.
             PcDoor(body, ColL + 8f, -8f, 30f);
             PcText("Windoors 98", 22, ColL + 34f, -8f, 220f, 30f, Color.white, bold: true);
@@ -581,10 +581,10 @@ namespace PSXRacing.LifeSim
             bool skip = !PcSetOn;
             float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, skip ? 296f : 252f);
             float left = -w * 0.5f, top = -Mathf.Max(8f, (H - h) * 0.5f);
-            float y = PcWindow("Connect To LOL", left, top, w, h, null);
+            float y = PcWindow("Connect To " + KolNet.Name, left, top, w, h, null);
             float x0 = left + 20f, cw = w - 40f;
 
-            PcText("LOL", 44, x0, y, 110f, 52f, PcAccentInk, bold: true);
+            PcText(KolNet.Name, 44, x0, y, 110f, 52f, PcAccentInk, bold: true);
             PcText("dial-up internet", 22, x0 + 116f, y + 2f, cw - 116f, 28f, PcInk, bold: true);
             MenuKit.FitOneLine(PcText("Charlotte, N.C.  ·  28,800 bps", 20, x0 + 116f, y - 26f, cw - 116f, 24f, PcDim), cw - 116f);
             y -= 62f;
