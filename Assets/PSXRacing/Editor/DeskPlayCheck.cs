@@ -382,7 +382,7 @@ namespace PSXRacing.EditorTools
             Ok(stage.Room != null && !stage.Room.PhoneHome, "its base stands empty");
             string page = Get<string>("tab");
             PhoneLine.HangUp();
-            yield return Frames(8);
+            yield return new WaitForSecondsRealtime(0.6f);   // (one phone: it goes down out of the hand first)
             Ok(!PhoneLine.Busy && stage.Room.PhoneHome && Get<string>("tab") == page && stage.Leaned, "hung up: it is in its base again, the desk as it was", Get<string>("tab"));
             string no = PhoneLine.RingHere("tow");
             yield return Frames(20);
