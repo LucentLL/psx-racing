@@ -374,8 +374,8 @@ namespace PSXRacing.EditorTools
             if (Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var g, 8f, ~0, QueryTriggerInteraction.Ignore)) at = g.point;
             var put = new List<RailTouch>();
             foreach (var c in FindObjectsByType<Collider>(FindObjectsSortMode.None))
-                if (c.name.StartsWith("BankRock") && (c.bounds.center - p).magnitude < v * 5f + 60f) put.Add(c.gameObject.AddComponent<RailTouch>());
-            RailTouch.Pause = 0f; RailTouch.Last = -1f;
+                if ((c.name.StartsWith("BankRock") || c.name == "BankColl") && (c.bounds.center - p).magnitude < v * 5f + 60f) put.Add(c.gameObject.AddComponent<RailTouch>());
+            RailTouch.Pause = 0f; RailTouch.Last = -1f; RailTouch.Steps = 0;
             float t0 = Time.time;
             car.TeleportTo(at + Vector3.up * 0.6f, Quaternion.LookRotation(d, Vector3.up));
             yield return Fixed(0.3f);
@@ -390,11 +390,12 @@ namespace PSXRacing.EditorTools
             yield return Fixed(1.5f);
             if (L == null) { Check(false, "rock: no ledger armed"); yield break; }
             var inc = L.incidents.Where(i => i.kind == DamageModel.KHit && i.zone != DamageModel.ZUnder).OrderBy(i => i.t0).ToList();
-            // a scuff that opened while the same flank was still rubbing
-            var needless = inc.Skip(1).Where(i => i.band <= 1 && i.side * side > 0 && inc.Any(o => o != i && o.t0 < i.t0 && o.side * side > 0 && o.band <= 1 && i.t0 - o.tLast < DamageModel.MergeSeconds)).ToList();
+            // a scuff that opened while the same flank was still rubbing, or less than MergeMetres after it let go (0.55 s off the bank at
+            // 50 mph is 11 m in the open: that is two hits, as at the rail)
+            var needless = inc.Skip(1).Where(i => i.band <= 1 && i.side * side > 0 && inc.Any(o => o != i && o.t0 < i.t0 && o.side * side > 0 && o.band <= 1 && i.t0 - o.tLast < DamageModel.MergeSeconds && (i.t0 - o.tLast) * end * MphMs < DamageModel.MergeMetres)).ToList();
             int touched = put.Count(r => r != null && r.touched);
-            Check(touched > 2 && needless.Count == 0 && inc.Count > 0, "along a real rock face at " + mph + " mph (point " + from + ", " + (side > 0 ? "right" : "left") + "): " + touched +
-                  " stones touched, longest pause " + RailTouch.Pause.ToString("0.00") + " s, " + inc.Count + " hit(s), " + needless.Count + " of them inside a running scrape; let go at " + end.ToString("0") + " mph",
+            Check(RailTouch.Steps > 10 && needless.Count == 0 && inc.Count > 0, "along a real rock face at " + mph + " mph (point " + from + ", " + (side > 0 ? "right" : "left") + "): " + touched +
+                  " stones or banks touched in " + RailTouch.Steps + " steps, longest pause " + RailTouch.Pause.ToString("0.00") + " s, " + inc.Count + " hit(s), " + needless.Count + " of them inside a running scrape; let go at " + end.ToString("0") + " mph",
                   string.Join(" | ", inc.Take(8).Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " to " + (i.tLast - t0).ToString("0.0") + " s " + i.what)));
             Note("  the bill: " + Bill());
             foreach (var r in put) if (r != null) Destroy(r);
@@ -769,7 +770,8 @@ namespace PSXRacing.EditorTools
         public bool touched;
         /// <summary>When any piece was touched last, and the longest time none was in between.</summary>
         public static float Last = -1f, Pause;
-        void Touch() { touched = true; if (Last >= 0f) Pause = Mathf.Max(Pause, Time.time - Last); Last = Time.time; }
+        public static int Steps;
+        void Touch() { touched = true; if (Time.time > Last) Steps++; if (Last >= 0f) Pause = Mathf.Max(Pause, Time.time - Last); Last = Time.time; }
         void OnCollisionEnter(Collision c) => Touch();
         void OnCollisionStay(Collision c) => Touch();
     }

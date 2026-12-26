@@ -698,6 +698,7 @@ namespace PSXRacing
                     // R1a part 2 (DamageRules.ScrapeOn): a held scrape adds no
                     // delta-V but keeps its incident open from the last contact
                     if (DamageRules.ScrapeOn) { Hold(open.inc, now); Hold(open.inc2, now); }
+                    if (open.inc == null || open.inc.band > 1 || !Flank(open.inc.zone)) Rubbing(c, now);      // (one long wall: the hit it began with is not the scuff that runs along it)
                     return;
                 }
                 open.jn += Mathf.Abs(Vector3.Dot(c.impulse, open.normal));
@@ -845,11 +846,14 @@ namespace PSXRacing
             {
                 var o = incidents[i];
                 if (now - o.tLast > DamageModel.MergeSeconds || o.kind != DamageModel.KHit || o.band > 1 || o.side == 0 || !Flank(o.zone) || (o.pos - at).magnitude > DamageModel.MergeMetres) continue;
-                var cp = c.GetContact(0);
-                if (Mathf.Abs(cp.normal.y) > DamageModel.VerticalDot) return;      // (the road)
                 Transform frame = Frame(out Vector3 centre);
-                if ((frame.InverseTransformPoint(cp.point) - centre).x * o.side > 0f) Hold(o, now);
-                return;
+                for (int k = 0; k < c.contactCount; k++)
+                {
+                    var cp = c.GetContact(k);
+                    if (Mathf.Abs(cp.normal.y) > DamageModel.VerticalDot || (frame.InverseTransformPoint(cp.point) - centre).x * o.side <= 0f) continue;      // (the road; the other flank)
+                    Hold(o, now);
+                    return;
+                }
             }
         }
 

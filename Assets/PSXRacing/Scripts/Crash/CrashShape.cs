@@ -8,8 +8,9 @@ namespace PSXRacing
     /// the shape is written into its incidents and nowhere else.</summary>
     public interface ICrashBook
     {
-        /// <summary>The open incident of this place, or a new one.</summary>
-        Incident BookOpen(int zone, int side, int corner, float now, bool narrow, bool glancing, string what);
+        /// <summary>The open incident of this place, or a new one. <paramref name="rub"/>: a scuff along something that stands, which belongs to
+        /// the scrape that already runs on that flank (12-26: side, corner and tail of one scrape were billed as three hits).</summary>
+        Incident BookOpen(int zone, int side, int corner, float now, bool narrow, bool glancing, string what, bool rub = false);
         /// <summary>It was at least this hard (m/s): the bands, the rows and their prices follow.</summary>
         void BookHit(Incident inc, float dv, float now);
         /// <summary>Its shape changed.</summary>
@@ -240,7 +241,7 @@ namespace PSXRacing
             }
             if (inc.dents == null) inc.dents = new List<Dent>(2);
             var l = inc.dents;
-            int at = l.FindIndex(e => e.kind == Groove);
+            int at = l.FindIndex(e => e.kind == Groove && Vector3.Dot(e.d, D) > 0.5f);
             if (at < 0)
             {
                 float u0 = Vector3.Dot(k.p, U);
@@ -406,7 +407,7 @@ namespace PSXRacing
                         zone == DamageModel.ZUnder || zone == DamageModel.ZRoof) { t.over = true; return; }
                     // (rubbed along its side: that side's row, whichever corner touched first)
                     if (zone == DamageModel.ZCorner && Mathf.Abs(t.nL.x) > 0.7f) { zone = DamageModel.ZSide; corner = -1; side = t.nL.x > 0f ? -1 : 1; }
-                    t.inc = book.BookOpen(zone, side, corner, now, false, true, t.what);
+                    t.inc = book.BookOpen(zone, side, corner, now, false, true, t.what, c.rigidbody == null);
                     CrashCost.Mark("incident opened");
                     if (t.inc == null) { t.over = true; return; }
                 }
@@ -444,7 +445,7 @@ namespace PSXRacing
                 float end = Mathf.Abs(U.x) * half.x + Mathf.Abs(U.z) * half.z - 0.08f, from = Mathf.Clamp(Vector3.Dot(t.first.p, U), -end, end);
                 float to = Mathf.Clamp(from + Mathf.Sign(way) * t.path, -end, end);
                 float a0 = Mathf.Min(from, to) - 0.05f, a1 = Mathf.Max(from, to) + 0.05f;
-                int at = l.FindIndex(e => e.kind == Groove);
+                int at = l.FindIndex(e => e.kind == Groove && Vector3.Dot(e.d, D) > 0.5f);      // (this face's own groove: one scrape may run on two)
                 if (at >= 0)
                 {
                     float m0 = Vector3.Dot(l[at].p, U);
@@ -465,7 +466,7 @@ namespace PSXRacing
             static bool Deeper(Touch t)
             {
                 if (t.inc.dents == null) return false;
-                int at = t.inc.dents.FindIndex(e => e.kind == Groove);
+                int at = t.inc.dents.FindIndex(e => e.kind == Groove && Vector3.Dot(e.d, t.nL) > 0.3f);
                 if (at < 0) return false;
                 var g = t.inc.dents[at]; float hard = DentRules.RubHard(t.rub), depth = Mathf.Lerp(DentRules.GrazeDepth, 0.021f, hard);
                 if (depth < g.depth + 0.003f) return false;       // (a step at a time: each bends the body once more)
