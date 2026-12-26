@@ -7,20 +7,17 @@ for f in glob.glob(D+'/rd*.f32'):
     k=os.path.basename(f)[2:-4].rsplit('_',1); tiles.add((int(k[0]),int(k[1]))); T.append(np.fromfile(f,'<f4').reshape(-1,3,3)[:,:,[0,2]].astype(float))
 T=np.concatenate(T); lo=T.min(1); hi=T.max(1); mid=T.mean(1); e1=T[:,1]-T[:,0]; e2=T[:,2]-T[:,0]; ar=abs(e1[:,0]*e2[:,1]-e1[:,1]*e2[:,0])/2
 N=dict(WB='broken lane line',WD='dotted line',W1='white line',W2='double white',WW='wide white',Y1='yellow line',Y2='double yellow',YB='broken yellow',SB='stop bar',CW='crosswalk',YT='yield teeth')
-tot=collections.OrderedDict(); miss=[]; out=0; SH=[]
+tot=collections.OrderedDict(); miss=[]; out=0; far=0; rim=[]; SH=[]
 def inside(q,P,tol):   # P (...,2) inside the convex polygon q
     e=np.roll(q,-1,0)-q; l=np.hypot(*e.T); l[l<1e-6]=1e9
     return np.all([(e[j,0]*(P[...,1]-q[j,1])-e[j,1]*(P[...,0]-q[j,0]))/l[j]>-tol for j in range(len(q))],0)
 for fn in sys.argv[2:]:
-    z=os.path.basename(fn)[:-4]; zp=[]
-    for fr,S in B.ZONES[z]:
-        O,d,n=Z.frame(fr)
-        for a,b in zip(S,S[1:]):
-            if b[0]-a[0]>=.1: zp.append(B.ccw([O+d*a[0]+n*a[1],O+d*b[0]+n*b[1],O+d*b[0]+n*b[2],O+d*a[0]+n*a[2]])[0])
+    z=os.path.basename(fn)[:-4]; zp,_=B.areas(z)
     for it in pp.load(fn):
         for c,q,at,dr,h,v0 in B.items(it):
-            q,A=B.ccw(q); got=sum(B.ccw(m)[1] for m in (B.clip(q,w) for w in zp) if m is not None)
-            if got<=.02*A: continue
+            q,A=B.ccw(q); got=B.union_part(q,zp)
+            if got<=.02*A: far+=1; continue
+            if got<.995*A: rim.append((z,it['kind'],q.mean(0).round(1).tolist(),round(got/A,2)))
             m=q.mean(0)
             if (int(m[0]//256),int(m[1]//256)) not in tiles: out+=1; continue
             g=np.flatnonzero((lo[:,0]>q[:,0].min()-.02)&(hi[:,0]<q[:,0].max()+.02)&(lo[:,1]>q[:,1].min()-.02)&(hi[:,1]<q[:,1].max()+.02))
@@ -35,5 +32,6 @@ for z,k,q,m,part,g in SH:
     if s>.85: t[1]+=1
     else: miss.append((z,k,m.round(1).tolist(),round(float(s),2)))
 for (z,k),(a,b) in tot.items(): print('%-3s %-4s %-17s traced %4d built %4d%s'%(z,k,N.get(k,''),a,b,'' if a==b else '   MISSING %d'%(a-b)))
+print('traced marks outside the areas %d, cut at their rim %d'%(far,len(rim))); [print('  cut at the rim',*m) for m in rim[:20]]
 print('ALL traced %d built %d, outside the tiles drawn %d'%(sum(a for a,b in tot.values()),sum(b for a,b in tot.values()),out))
 for m in miss[:40]: print('  not whole',*m)

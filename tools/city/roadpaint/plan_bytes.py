@@ -1,6 +1,6 @@
 # plan_bytes.py out.bytes traces/MC.txt traces/LR.txt ... : traces -> charlotte_paintplan.bytes (PPLN v1: zones, shapes, lines, lane middles, stop bars).
 # PAINT_ZONES=folder with zones.json (paintzones.py); tracks.txt beside the first trace = the middle of every traffic lane, in driving direction
-import sys,struct,math,numpy as np, paintplan as pp, paintzones as Z
+import sys,os,struct,math,numpy as np, paintplan as pp, paintzones as Z
 H=.06      # half a line's width as the game draws it (0.12 m)
 ZONES={p:[(k,S) for k,v in Z.ZONES.items() if v['file']==p for S in v['road']] for p in {v['file'] for v in Z.ZONES.values()}}
 def simplify(P,e=.006):
@@ -48,27 +48,51 @@ def clip(q,z):
         if len(q)<3: return None
     return np.array(q)
 def ccw(q): q=np.asarray(q); a=sum(q[i][0]*q[(i+1)%len(q)][1]-q[(i+1)%len(q)][0]*q[i][1] for i in range(len(q))); return (q if a>0 else q[::-1]),abs(a)/2
+def union_part(q,zp):
+    import shapely; from shapely.geometry import Polygon
+    if not hasattr(union_part,'U') or union_part.k is not zp: union_part.k=zp; union_part.U=shapely.union_all([Polygon(w) for w in zp]).buffer(.002); shapely.prepare(union_part.U)
+    p=Polygon(q).buffer(0); return p.area if union_part.U.covers(p) else p.intersection(union_part.U).area
+def areas(z):
+    """The areas of a place (convex, anticlockwise): the pieces along its roads, then the wedges between them. Two legs that meet at an angle leave a wedge
+    where the game's own paint stayed and the traced marks were cut (Camden Road, 12-26): what closing the union by 8 m adds, in triangles, 5 cm over the rim."""
+    import shapely; from shapely.geometry import Polygon
+    zp=[]
+    for fr,S in ZONES[z]:
+        O,d,n=Z.frame(fr)
+        for a,b in zip(S,S[1:]):
+            if b[0]-a[0]>=.1: zp.append(ccw([O+d*a[0]+n*a[1],O+d*b[0]+n*b[1],O+d*b[0]+n*b[2],O+d*a[0]+n*a[2]])[0])
+    U=shapely.union_all([Polygon(q) for q in zp]); C=U.buffer(8,join_style=2).buffer(-8,join_style=2); G=lambda g:[p for p in (g.geoms if hasattr(g,'geoms') else [g]) if p.geom_type=='Polygon' and p.area>1e-3]
+    C=shapely.union_all([U]+[Polygon(p.exterior) for p in G(C)]); w=[]
+    for p in G(C.difference(U)):
+        for t in shapely.constrained_delaunay_triangles(p).geoms:
+            if t.area<1e-3: continue
+            t=t.buffer(.05,join_style=2); w.append(ccw(np.array((t if len(t.exterior.coords)<9 else t.convex_hull).exterior.coords)[:-1])[0])
+    # a crosswalk bar, arrow, word or stop bar that sticks out over the rim takes its own ground with it (East Boulevard's east corner); a line is cut at the end of the range
+    F=os.environ.get('PAINT_ZONES'); fn=[p for p in sys.argv[1:] if p.replace('\\','/').endswith('/'+z+'.txt')]; fn=fn[0] if fn else F+'/'+z+'.txt'; al=zp+w; m=[]
+    for it in pp.load(fn):
+        if it['kind'] in pp.LINES: continue
+        for c,q,*_ in items(it):
+            q,A=ccw(q); g=union_part(q,al)
+            if .02*A<g<.995*A: m.append(ccw(np.array(Polygon(q).buffer(.15,join_style=2).convex_hull.exterior.coords)[:-1])[0])
+    return zp+w+m,len(w)+len(m)
 if __name__=='__main__':
     ZP=[]; SP=[]; rep=[]
     for fn in sys.argv[2:]:
-        z=fn.replace('\\','/').split('/')[-1].split('.')[0]; zp=[]
-        for fr,S in ZONES[z]:
-            O,d,n=Z.frame(fr)
-            for a,b in zip(S,S[1:]):
-                if b[0]-a[0]<.1: continue
-                zp.append(ccw([O+d*a[0]+n*a[1],O+d*b[0]+n*b[1],O+d*b[0]+n*b[2],O+d*a[0]+n*a[2]])[0])
-        n0=len(SP); lost=0
+        z=fn.replace('\\','/').split('/')[-1].split('.')[0]
+        n0=len(SP); lost=0; part=[]; zp,wedges=areas(z)
         for it in pp.load(fn):
             for c,q,at,dr,h,v0 in items(it):
                 got=0.; q,A=ccw(q); P=[]
                 # whole inside one zone piece or in the union: kept whole; else clipped at the zone's end
-                mids=[clip(q,w) for w in zp]; ar=[(ccw(m)[1] if m is not None else 0.) for m in mids]; got=sum(ar)
+                mids=[clip(q,w) for w in zp]; ar=[(ccw(m)[1] if m is not None else 0.) for m in mids]; got=union_part(q,zp)
                 if got>.995*A: P=[q]
                 elif got>.02*A: P=[ccw(m)[0] for m,a in zip(mids,ar) if a>1e-4]
-                else: lost+=1
+                else: lost+=1; part.append((it['kind'],0,q.mean(0).round(1).tolist()))
                 if got<.995*A and got>.02*A and sum(a>1e-4 for a in ar)>1 and got>.9*A: P=[q]
+                if .02*A<got<.995*A: part.append((it['kind'],round(got/A,2),q.mean(0).round(1).tolist()))
                 for p in P: SP.append((c,p,at,dr,h,v0/12.192))
-        ZP+=zp; rep.append('%s: %d zone pieces, %d shapes, %d outside'%(z,len(zp),len(SP)-n0,lost))
+        ZP+=zp; rep.append('%s: %d areas (%d of them wedges), %d shapes, %d outside, %d over the rim'%(z,len(zp),wedges,len(SP)-n0,lost,len(part)-lost))
+        for k,g,m in part: rep.append('   %s %s at %.1f,%.1f'%(k,'outside' if g==0 else '%d %% inside'%(100*g),*m))
     b=struct.pack('<Ii',0x4E4C5050,1)
     for L in ([(0,p,p[0],np.array([1.,0.]),1.,0.) for p in ZP],SP):
         b+=struct.pack('<i',len(L))
@@ -81,7 +105,7 @@ if __name__=='__main__':
                 if np.hypot(*np.diff(X,axis=0).T).sum()>2.4: LN.append(X)
     b+=struct.pack('<i',len(LN))+b''.join(struct.pack('<i',len(X))+X.astype('<f4').tobytes() for X in LN); rep.append('lines %d'%len(LN))
     # the middle of every traffic lane in driving direction (final/tracks.txt), then the stop bars (two ends each)
-    import os; TR=[]; tf=os.path.dirname(sys.argv[2])+'/tracks.txt'
+    TR=[]; tf=os.path.dirname(sys.argv[2])+'/tracks.txt'
     if os.path.exists(tf):
         for l in open(tf):
             if l[0]=='#' or not l.strip(): continue
