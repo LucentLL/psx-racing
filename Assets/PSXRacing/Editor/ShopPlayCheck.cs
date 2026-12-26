@@ -221,6 +221,8 @@ namespace PSXRacing.EditorTools
             Check(ShopScreen.Up == null && walk.enabled && !PauseMenu.IsOpen, "ESC: up again, nothing is paused");
             yield return Type(Key.Escape);
             Check(PauseMenu.IsOpen, "and ESC on his feet pauses, as ever");
+            var letters = MenuKit.Font.material.mainTexture;
+            Check(MenuKit.LettersAnew == 0, "from the desk at home to here the letters' sheet was made once and never laid out anew", letters.width + "x" + letters.height + ", " + MenuKit.LettersAnew + " times");
             Done();
         }
 

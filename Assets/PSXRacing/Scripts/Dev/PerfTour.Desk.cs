@@ -47,7 +47,7 @@ namespace PSXRacing
         readonly List<string> deskBad = new List<string>(), deskGood = new List<string>();
         const BindingFlags DeskAny = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
-        static bool IsDeskPlace(string id) => id == "desk" || id == "ring" || id == "footphone" || id == "footage" || id == "callcost";
+        static bool IsDeskPlace(string id) => id == "desk" || id == "ring" || id == "footphone" || id == "footage" || id == "callcost" || id == "letters";
 
         IEnumerator HomeDesk(string id, int hour, int weather)
         {
@@ -64,7 +64,7 @@ namespace PSXRacing
             try { Directory.CreateDirectory(tapes); } catch (Exception e) { deskBad.Add("no folder for the footage: " + e.Message); }
             Tapes.DirOverride = tapes;   // (never the player's own footage)
             float t0 = Time.realtimeSinceStartup;
-            yield return DeskGuard(id == "desk" ? DeskDay() : id == "callcost" ? DeskCost() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
+            yield return DeskGuard(id == "desk" ? DeskDay() : id == "callcost" ? DeskCost() : id == "letters" ? DeskLetters() : id == "ring" ? DeskRing() : id == "footphone" ? DeskFoot(hour, weather) : DeskFootage(hour, weather), id == "footage" ? 1500f : 900f);
             // whatever happened: nothing of this place stays
             DeskViewOff();
             if (PhoneLine.Now != null) PhoneLine.HangUp();
@@ -329,6 +329,34 @@ namespace PSXRacing
             Font.textureRebuilt -= Letters;
             DeskCheck(letters == 0, "the letters' sheet is never laid out anew", letters + " times");
             DeskCheck(worst < 20f, "every page of the call under 20 ms", worst.ToString("0.0", SCI) + " ms");
+        }
+
+        // ---------------- letters ----------------
+
+        /// <summary>A website and a call over it, to hold beside the same two with the small sheet (PSX_LETTERS=0).</summary>
+        IEnumerator DeskLetters()
+        {
+            DeskSeed();
+            DeskSet.Boots = false;
+            LifeHomeScreen.PcOnline = true;
+            yield return DeskHome();
+            yield return DeskSit();
+            yield return DeskSecs(1.5f, 60);
+            var e = Events.All.First(x => !x.street && Events.Visible(S, x) && Events.HasEligibleCar(S, x) && Events.SignUpRefusal(S, x) == null);
+            deskMenu.TourGo("computer", "site", "event:" + e.id);
+            yield return DeskUntil(() => DeskFind("Btn_SIGNUP " + e.id) != null, 20f, "the event's page");
+            yield return DeskSecs(1f, 10);
+            DeskShot("letters_site");
+            DeskPress("Btn_SIGNUP " + e.id);
+            yield return DeskUntil(() => PhoneLine.Now != null && PhoneLine.Now.step >= PhoneStep.Dial, 20f, "he dials");
+            PhoneLine.To(PhoneStep.Talk);
+            yield return DeskUntil(() => DeskTalking && deskMenu.TourTalk != null, 20f, "they talk");
+            yield return DeskSecs(1f, 10);
+            DeskShot("letters_call");
+            PhoneLine.HangUp();
+            yield return DeskUntil(() => PhoneLine.Now == null, 20f, "he hangs up");
+            var sheet = LifeSim.MenuKit.Font.material.mainTexture;
+            Say("letters: sheet " + sheet.width + "x" + sheet.height + ", laid out anew " + LifeSim.MenuKit.LettersAnew + " times since the start");
         }
 
         // ---------------- ring ----------------
