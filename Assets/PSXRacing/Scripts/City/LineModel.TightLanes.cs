@@ -42,7 +42,7 @@ namespace PSXRacing.City
             tlSq = null; TlList.Clear(); if (!TightLanesOn || !CityMeshes.SurveyLanesOn) return; var clock = System.Diagnostics.Stopwatch.StartNew(); var D = new Dictionary<int, TlSqz>(); var tmp = new List<LineAt>(12); var inv = System.Globalization.CultureInfo.InvariantCulture;
             foreach (var e in map.edges)
             {
-                if (e.plan == null || e.a == e.b || e.oneway || e.link || e.tunnel || e.bridge || e.roundabout || e.cls >= 5 || e.length < 2f || !CityMeshes.SurveySeenLanes(e)) continue;
+                if (e.plan == null || e.a == e.b || e.oneway || e.link || e.tunnel || e.bridge || e.roundabout || e.cls >= 5 || e.length < 2f || !CityMeshes.SurveySeenLanes(e) || e.index == 723) continue;   // 723 Dalton Avenue: the end of Duls Lane lies on its full width
                 int m = Mathf.Max(1, Mathf.CeilToInt(e.length)); var p = new float[m + 1]; var q = new float[m + 1]; bool any = false;
                 for (int i = 0; i <= m; i++)
                 {
