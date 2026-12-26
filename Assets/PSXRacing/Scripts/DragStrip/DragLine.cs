@@ -319,9 +319,9 @@ namespace PSXRacing
             if (!Made()) return;
             float dt = Time.fixedDeltaTime; double now = Time.fixedTimeAsDouble, then = before > 0 && now - before < 0.2 ? before : now - dt; before = now;
             var pp = me.transform.position; var q = site.Strip(pp.x, pp.z); bool away = q.x < -600f - Site || q.x > 1165f + Site || Mathf.Abs(q.y) > 240f + Site;
-            if (away != asleep) { asleep = away; foreach (var d in duos) foreach (var c in d.car) { if (away) c.Mute(); c.go.SetActive(!away); } if (away) { order.Remove(his); greeted = false; } }
+            if (away != asleep) { asleep = away; foreach (var d in duos) foreach (var c in d.car) { if (away) c.Mute(); c.go.SetActive(!away); } if (away) { order.Remove(his); greeted = false; homeward = false; holdLeft = HoldS; } }
             if (asleep) return;
-            sinceCall += dt; Player(q, dt); Call();
+            sinceCall += dt; Player(q, dt); if (!Hold(q)) Call();
             for (int k = 0; k < duos.Count; k++) Drive(duos[k], k, then, now, dt, pp);
         }
 
@@ -335,6 +335,17 @@ namespace PSXRacing
             // (his place is where he stands: a pair with a longer way to the front than his comes after him, however the two were called)
             if (InRows()) for (int i = order.IndexOf(his); i > 0; i--) { var d = order[i - 1]; float mine = Front - q.y + 3f; if (d.player || d.car[0].Left <= mine && d.car[1].Left <= mine) break; order[i - 1] = his; order[i] = d; }
             if (inside && (run.lane >= 0 || outT > 25f)) { order.Remove(his); if (run.lane >= 0) { lastSide = run.lane >> 1; sinceCall = 0f; } }
+        }
+        /// <summary>He is driving in from the boulevard, or on his way back from a run: the last two pairs wait, so that he finds a line. Only so long: who
+        /// looks on from the pits sees them go again.</summary>
+        const float HoldS = 75f; float holdLeft = HoldS; bool homeward;
+        bool Hold(Vector2 q)
+        {
+            if (run.lane >= 0) { homeward = true; holdLeft = HoldS; return false; }
+            if (order.Contains(his)) { homeward = false; holdLeft = HoldS; return false; }
+            if (holdLeft <= 0f || !homeward && !(q.x > -625f && q.x < -64f && Mathf.Abs(q.y) < 170f)) return false;
+            int wait = 0; foreach (var d in order) if (!d.player && d.step == Step.Line) wait++; if (wait > 2) return false;
+            holdLeft -= Time.fixedDeltaTime; return true;
         }
         /// <summary>The front of the line drives in.</summary>
         void Call()
