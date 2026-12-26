@@ -20,10 +20,25 @@ namespace PSXRacing.City
         /// <summary>Two lanes or more and, after the corner wire, the arms and the supplements, still only one light in view (or none): two faces on a wire or an arm of the approach's own. The next
         /// build's stop lines and lanes come from photographs; the corner wire was hung for the old ones and passed the new lanes by (49 such approaches fell from two lights to one).
         /// The approach's heads on the corner wire go, so none hangs in front of another; a wire left without a head goes too.</summary>
-        static void OwnTwo(Junction j, int i, SignalTile st)
+        /// <summary>PSX_CITY_OWNTWO=0: no wire or arm for the second light (the last light of an approach is kept all the same).</summary>
+        static readonly bool OwnTwoOn = System.Environment.GetEnvironmentVariable("PSX_CITY_OWNTWO") != "0";
+        static bool OwnTwo(Junction j, int i, SignalTile st)
         {
-            if (furnishView[i] >= 2 || j.approaches[i].lanesIn < 2) return; ownMin = 2;
-            try { if (j.uptown ? OwnArm(j, i, st) || OwnWire(j, i, st, false) || OwnWire(j, i, st, true) : OwnWire(j, i, st, false) || OwnArm(j, i, st) || OwnWire(j, i, st, true)) OwnTwos++; } finally { ownMin = 1; }
+            if (!OwnTwoOn) return false; ownMin = 2; try { if (j.uptown ? OwnArm(j, i, st) || OwnWire(j, i, st, false) || OwnWire(j, i, st, true) : OwnWire(j, i, st, false) || OwnArm(j, i, st) || OwnWire(j, i, st, true)) { OwnTwos++; return true; } return false; } finally { ownMin = 1; }
+        }
+        /// <summary>Where the tile's signals stood before an approach's supplements, to take them off again.</summary>
+        sealed class Mark
+        {
+            int nv, nt, nl, nlt, nh, heads, poles, boxes, jp, arms, left, pole, post, h, v; byte how; float far; bool near; int[] used; byte[] occ;
+            public static Mark Take(int i, SignalTile st) => new Mark { nv = vs.Count, nt = tris.Count, nl = lv.Count, nlt = lt.Count, nh = haloCentres.Count, heads = st.heads.Count, poles = st.poles.Count, boxes = st.postBoxes.Count, jp = jPoles.Count,
+                arms = st.mastArms, left = st.leftArms, pole = st.poleHeads, post = st.postHeads, h = furnishHeads[i], v = furnishView[i], how = furnishHow[i], far = furnishFar[i], near = furnishNear[i], used = new List<int>(poleUsed).ToArray(), occ = occNow != null ? (byte[])occNow.bits.Clone() : null };
+            static void Cut<T>(List<T> l, int n) { if (l.Count > n) l.RemoveRange(n, l.Count - n); }
+            public void Back(int i, SignalTile st)
+            {
+                Cut(vs, nv); Cut(ns, nv); Cut(uvs, nv); Cut(wire, nv); Cut(cols, nv); Cut(tris, nt); Cut(lv, nl); Cut(ln, nl); Cut(luv, nl); Cut(lt, nlt); Cut(haloCentres, nh); Cut(haloLens, nh); Cut(haloYaw, nh);
+                Cut(st.heads, heads); Cut(st.poles, poles); Cut(st.postBoxes, boxes); st.postPoles.RemoveWhere(k => k >= poles); Cut(jPoles, jp); poleUsed.Clear(); poleUsed.UnionWith(used); st.mastArms = arms; st.leftArms = left; st.poleHeads = pole; st.postHeads = post;
+                furnishHeads[i] = h; furnishView[i] = v; furnishHow[i] = how; furnishFar[i] = far; furnishNear[i] = near; if (occ != null) System.Array.Copy(occ, occNow.bits, occ.Length); OwnBack++;
+            }
         }
         /// <summary>The junction's wire between its far corners, held back until all its approaches have their lights.</summary>
         sealed class CornerWire { public Vector2 A, B; public float sag, attach, top; public List<(Vector2 p, float t, int app)> hangs; }
@@ -49,6 +64,11 @@ namespace PSXRacing.City
                 for (int k = 0; k < j.approaches.Count; k++) { if (k == i) continue; int has = 0, seen = 0; foreach (var h in cornerNow.hangs) if (h.app == k) { has++; if (Seen(j.approaches[k], h.p)) seen++; } if (has > 0 && WireHangs(j.approaches[k], p, q, null, k, true) < Mathf.Max(1, seen)) return 0; } res = 3;
             }
             float span = (q - p).magnitude; for (float s = 2f; s < span - 2f; s += 3f) if (!mapNow.FootprintClear(Vector2.Lerp(p, q, s / span), 0.3f)) return 0; return res;
+        }
+        /// <summary>A face for this approach, in its view, already hangs within 2 ft of the same line of sight: another behind or before it is no second light.</summary>
+        static bool HeadBefore(Approach a, Vector2 p, SignalTile st)
+        {
+            float x = Vector2.Dot(p - a.at, a.Right); foreach (var h in st.heads) { var q = new Vector2(h.pos.x, h.pos.z); if (Vector2.Dot(h.face, a.u) < -0.94f && Seen(a, q) && h.pos.y > a.roadY + 4.4f && Mathf.Abs(Vector2.Dot(q - a.at, a.Right) - x) < 0.6f) return true; } return false;
         }
         static bool Seen(Approach a, Vector2 p) => InCone(a, p) && (!PrimaryOn || AlongOf(a, p) >= PrimaryM - 0.3f);
         /// <summary>Takes an approach's heads (all: every approach's) off the corner wire.</summary>
@@ -78,7 +98,7 @@ namespace PSXRacing.City
             }
         }
         /// <summary>Tools: every wire as it hangs in the end (CityRefSpots.RunPolePlan sets the list).</summary>
-        public static List<string> WireLog; public static int OwnGone, OwnBare;
+        public static List<string> WireLog; public static int OwnGone, OwnBare, OwnBack;
         static void LogWire(Junction j, string kind, Vector2 a, Vector2 b, List<(Vector2 p, float t, int app)> hangs)
         {
             if (WireLog == null) return; var n = new SortedDictionary<int, int>(); foreach (var h in hangs) { n.TryGetValue(h.app, out int c); n[h.app] = c + 1; } var sb = new System.Text.StringBuilder(); foreach (var q in n) sb.Append(q.Key).Append(':').Append(q.Value).Append(' ');
@@ -123,6 +143,7 @@ namespace PSXRacing.City
             float best = 200f; int how = 0; Vector2 fa = default, fb = default; var hangs = new List<(Vector2 p, float t, int app)>();
             foreach (var p in A) foreach (var q in B) { float span = Vector2.Distance(p, q); if (span < 10f || span >= 70f) continue; float cost = span + (jPoles.Contains(p) ? 0f : 12f) + (jPoles.Contains(q) ? 0f : 12f); if (cost >= best || WireHangs(a, p, q, null, i, true) < ownMin) continue; int may = OwnMay(j, i, p, q); if (may == 0 || may == 3 && (cost += 6f) >= best) continue; how = may; best = cost; fa = p; fb = q; }
             if (best >= 200f) return false; best = Vector2.Distance(fa, fb); WireHangs(a, fa, fb, hangs, i, true); howNow = HowSpan; if (how == 3) for (int k = 0; k < j.approaches.Count; k++) if (k != i && cornerNow.hangs.Exists(h => h.app == k)) WireHangs(j.approaches[k], fa, fb, hangs, k, true); OffCorner(j, i, how == 3);
+            hangs.RemoveAll(h => h.app == i && HeadBefore(a, h.p, st));
             float sag = 0.025f * best, attach = j.roadY + HeadClearM + HeadH + 0.35f + sag + 0.2f, top = attach + 0.45f;
             foreach (var P in new[] { fa, fb })
             {

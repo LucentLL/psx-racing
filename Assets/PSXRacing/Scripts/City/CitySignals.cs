@@ -1316,9 +1316,13 @@ namespace PSXRacing.City
                     // uptown (mast arms): the arms and posts first, the wire last
                     if (!j.uptown) BackSpan(j, st);
                     for (int i = 0; i < n; i++)
-                        if (furnishView[i] < 2) Supplement(j, i, corner[i], st);
+                        if (furnishView[i] < 2)
+                        {
+                            var was = CityMeshes.PoleFootOn && j.approaches[i].lanesIn >= 2 ? Mark.Take(i, st) : null; Supplement(j, i, corner[i], st);
+                            // (MEDIANS-1225) two lanes or more and still short of two: the supplements off again, a wire or an arm of its own instead (CitySignals.OwnWire.cs)
+                            if (was != null && furnishView[i] < 2) { was.Back(i, st); if (!OwnTwo(j, i, st)) Supplement(j, i, corner[i], st); }
+                        }
                     if (j.uptown) BackSpan(j, st);
-                    if (CityMeshes.PoleFootOn) for (int i = 0; i < n; i++) OwnTwo(j, i, st);   // (MEDIANS-1225) CitySignals.OwnWire.cs
                     // a DEEP junction (a divided road crossed, a wide box: the nearest
                     // far-side face 120 ft or more past the stop line - Carnegie
                     // Boulevard at Colony Road, 45 m) reads small from the approach:
@@ -1341,7 +1345,7 @@ namespace PSXRacing.City
                     // round 3c: still none in view - set back past what fills its corners
                     for (int i = 0; i < n; i++)
                         if (furnishView[i] == 0) SetBack(j, i, st);
-                    if (CityMeshes.PoleFootOn) for (int i = 0; i < n; i++) if (furnishView[i] == 0 && furnishHeads[i] < 2) OwnWire(j, i, st);   // (MEDIANS-1225) CitySignals.OwnWire.cs
+                    if (CityMeshes.PoleFootOn) for (int i = 0; i < n; i++) if (furnishView[i] == 0) OwnWire(j, i, st);   // (MEDIANS-1225) CitySignals.OwnWire.cs
                 }
             }
             finally
@@ -2097,7 +2101,9 @@ namespace PSXRacing.City
                         Box(new Vector3(onWire.x, (hangTop + headTop) * 0.5f, onWire.z), Vector3.right * 0.02f, Vector3.up * ((hangTop - headTop) * 0.5f), Vector3.forward * 0.02f, CellBlack, true);
                         EmitHead(new Vector3(onWire.x, headTop - HeadH * 0.5f, onWire.z), a, st);
                     }
-                    if (furnishJ != null) { jPoles.Add(A); jPoles.Add(B); if (CityMeshes.PoleFootOn) jWires.Add((A, B, 1)); LogWire(j, want == null ? "corner" : "back", A, B, hangs); }
+                    if (furnishJ != null) { jPoles.Add(A); jPoles.Add(B); if (CityMeshes.PoleFootOn) jWires.Add((A, B, 1)); LogWire(j, want == null ? "corner" : "back", A, B, hangs);
+                        // (MEDIANS-1225) the corner wire showed these approaches nothing 40 ft past the line; its faces for them would hang in front of the new ones
+                        if (CityMeshes.PoleFootOn && want != null) for (int q = 0; q < n; q++) if (want[q] && hangs.Exists(h => h.app == q)) OffCorner(j, q, false); }
                     return true;
                 }
             return false;
