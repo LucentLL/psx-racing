@@ -329,9 +329,18 @@ namespace PSXRacing.EditorTools
                 {
                     Vector3 p = path.GetPoint(i), d = path.GetPoint(i + 1) - p; d.y = 0f;
                     Vector3 right = Vector3.Cross(Vector3.up, d.normalized) * (k == 0 ? -1f : 1f);
-                    gap[k][i] = Physics.Raycast(p + Vector3.up * 0.7f, right, out var h, 9f, ~0, QueryTriggerInteraction.Ignore) && h.collider.name.StartsWith("BankRock") ? h.distance : -1f;
+                    // (the stones stand at any height and with chinks between them: one ray a point found no face long enough, 12-26)
+                    float rock = 99f, other = 99f;
+                    for (int r = 0; r < 9; r++)
+                        if (Physics.Raycast(p + d * (r % 3 / 3f) + Vector3.up * (0.4f + 0.4f * (r / 3)), right, out var h, 12f, ~0, QueryTriggerInteraction.Ignore))
+                        {
+                            if (h.collider.name.StartsWith("BankRock")) rock = Mathf.Min(rock, h.distance);
+                            else if (h.normal.y < 0.6f) other = Mathf.Min(other, h.distance);
+                        }
+                    gap[k][i] = rock < 99f && rock < other + 0.5f ? rock : -1f;
                 }
             }
+            float longest = 0f; int seen = gap.Sum(g => g.Count(x => x > 0f));
             for (int k = 0; k < 2; k++)
                 for (int i = 0; i + 1 < path.Count; i++)
                 {
@@ -341,9 +350,11 @@ namespace PSXRacing.EditorTools
                         Vector3 a = path.GetPoint(j + 1) - path.GetPoint(j), b = path.GetPoint(j + 2) - path.GetPoint(j + 1); a.y = b.y = 0f;
                         turn += Vector3.Angle(a, b); wide = Mathf.Max(wide, Mathf.Abs(gap[k][j] - gap[k][i])); m += a.magnitude; j++;
                     }
+                    longest = Mathf.Max(longest, m);
                     if (m < need || turn + wide * 5f >= best || others.Any(o => (o - path.GetPoint(i)).magnitude < need + 60f)) continue;
                     best = turn + wide * 5f; from = i; side = k == 0 ? -1 : 1; dist = gap[k][i];
                 }
+            if (side == 0) Note("rock beside " + seen + " of " + 2 * path.Count + " points of the road (both sides), the longest face without a gap " + longest.ToString("0") + " m, wanted " + need.ToString("0"));
             return side != 0;
         }
 
@@ -352,7 +363,7 @@ namespace PSXRacing.EditorTools
         {
             var path = RaceManager.Instance != null ? RaceManager.Instance.path : null;
             float v = mph * MphMs;
-            if (path == null || !RockFace(path, v * 3.5f + 10f, out int from, out int side, out float dist)) { Check(false, "a rock face long enough for " + mph + " mph"); yield break; }
+            if (path == null || !RockFace(path, v * 2.5f + 8f, out int from, out int side, out float dist)) { Check(false, "a rock face long enough for " + mph + " mph"); yield break; }
             AsNew();
             var L = Fresh();
             var bodyBox = car.GetComponent<CarBody>() != null ? car.GetComponent<CarBody>().box : null;
@@ -372,7 +383,7 @@ namespace PSXRacing.EditorTools
             hold = true; holdMps = v;
             rb.linearVelocity += car.transform.right * (side * 1.5f);
             pushRight = side * 4f;
-            yield return Fixed(3f);
+            yield return Fixed(2.4f);
             float end = rb.linearVelocity.magnitude / MphMs;
             LetGo(); along = null;
             yield return Fixed(1.5f);

@@ -582,6 +582,7 @@ namespace PSXRacing
             public bool roll;
             public CrashShape.Blow blow;         // DAMAGE-1224: this pulse's dent (off: none)
             public bool narrow, glancing;
+            public bool rub; public int zone, side, corner; public float frontCos;      // 12-26: joined a running scrape on another part of the same flank; what it would be by itself
         }
         readonly List<Pulse> pulses = new List<Pulse>();
         readonly DamageModel.Shell shell = new DamageModel.Shell();
@@ -690,6 +691,7 @@ namespace PSXRacing
                 var open = Find(cid);
                 if (open == null) return;
                 open.tSeen = now;
+                if (open.rub && now - open.t0 <= DamageModel.PulseSeconds) Unrub(open, now, Mathf.Abs(Vector3.Dot(c.impulse, open.normal)), c.collider);
                 if (now - open.t0 <= CarHits.RealS) { Real(open.inc); Real(open.inc2); }
                 if (now - open.t0 > DamageModel.PulseSeconds)
                 {
@@ -751,13 +753,14 @@ namespace PSXRacing
                 bool narrow = orb == null && DamageModel.IsNarrow(c.collider);
                 if (zone == DamageModel.ZUnder && (airborne || now <= dropUntil))
                     p.inc = Land(now);                                // the landing of a DROP takes its belly pulse
-                // a rub along something that stands: whatever is still pushed, it cannot become more than a scuff
-                bool rub = orb == null && !narrow && (zone == DamageModel.ZSide || zone == DamageModel.ZCorner || glancing) &&
-                           DamageModel.Band(zone, closing * ratio * DamageModel.CapFactor, bumper, false, false, false) <= 1;
+                // a rub along something that stands: by what it PUSHES, not by how fast it closes - the end face of the next piece of a
+                // barrier closes at the car's full speed and pushes nothing (80 mph: 4 hits). It is a rub until it pushes harder (Unrub)
+                bool rub = orb == null && !narrow && (zone == DamageModel.ZSide || zone == DamageModel.ZCorner || glancing) && !Hard(p, zone);
                 if (p.inc == null)
                     p.inc = JoinOrOpen(DamageModel.KHit, zone, side, corner, now, narrow, glancing,
                                        c.collider != null ? c.collider.name : "?", rub);
-                p.narrow = narrow; p.glancing = glancing;
+                p.narrow = narrow; p.glancing = glancing; p.zone = zone; p.side = side; p.corner = corner; p.frontCos = SrsBag.FrontCos(nL);
+                p.rub = rub && p.inc != null && (p.inc.zone != zone || p.inc.corner != corner);
                 if (CrashShape.On && zone != DamageModel.ZUnder) p.blow = CrashShape.Read(c, frame, centre, nL, narrow);   // DAMAGE-1224: where, which way, how wide
                 if (p.inc != null) p.inc.frontCos = Mathf.Max(p.inc.frontCos, SrsBag.FrontCos(nL));   // R1a part 2a
                 if (p.inc != null && p.inc.t0 == now && orb != null) p.inc.struck = StruckBy(orb, c, zone, corner);
@@ -791,9 +794,23 @@ namespace PSXRacing
                 if (dv > rollRoofDv) { rollRoofDv = dv; if (p.blow.on) rollBlow = p.blow; }
                 return;
             }
-            GrowInc(p.inc, dv, p.closing, now);
+            GrowInc(p.inc, dv, p.rub ? Mathf.Min(p.closing, dv) : p.closing, now);      // (a rub's closing speed is a promise nothing came of)
             GrowInc(p.inc2, dv, p.closing, now);
             if (p.blow.on && CrashShape.Grow(p.inc, ref p.blow, dv, p.narrow, p.glancing)) ShapeVersion++;   // DAMAGE-1224: ...and how deep
+        }
+
+        /// <summary>Does this contact push harder than a scuff does (band 2 and up), by what it has pushed so far?</summary>
+        bool Hard(Pulse p, int zone, float more = 0f) =>
+            DamageModel.Band(zone, Mathf.Min((p.jn + more) / Mathf.Max(1f, rb.mass), p.closing * p.ratio * DamageModel.CapFactor), bumper, false, false, false) > 1;
+
+        /// <summary>A contact that joined a running scrape on another part of the same flank (OneScrape) and now pushes like a hit: it is one,
+        /// and gets its own.</summary>
+        void Unrub(Pulse p, float now, float more, Collider c)
+        {
+            if (!Hard(p, p.zone, more)) return;
+            p.rub = false;
+            p.inc = JoinOrOpen(DamageModel.KHit, p.zone, p.side, p.corner, now, p.narrow, p.glancing, c != null ? c.name : "?");
+            p.inc.frontCos = Mathf.Max(p.inc.frontCos, p.frontCos);
         }
 
         void GrowInc(Incident inc, float dv, float closing, float now)
