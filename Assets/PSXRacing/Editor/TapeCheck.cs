@@ -232,7 +232,7 @@ namespace PSXRacing.EditorTools
         /// <summary>Real seconds the whole check may take before it calls
         /// itself HUNG and exits: a hidden job is never killed by the tools,
         /// so a wait that never comes must end itself.</summary>
-        const float HangSeconds = 1500f;
+        const float HangSeconds = 3000f;
         /// <summary>A venue's load on a busy machine (12-25: a third load took over 90 s with six editors running).</summary>
         const float LoadSeconds = 300f;
         /// <summary>PSX_TAPE_PART=montage: the two races and the montage alone. =short: one race, driven with the cameras off
@@ -285,7 +285,7 @@ namespace PSXRacing.EditorTools
         {
             TapeCheck.Line(label + " race:");
             float t0 = Time.realtimeSinceStartup;
-            while ((RaceManager.Instance == null || RaceReplay.Instance == null) && Time.realtimeSinceStartup - t0 < 60f)
+            while ((RaceManager.Instance == null || RaceReplay.Instance == null) && Time.realtimeSinceStartup - t0 < LoadSeconds)
                 yield return null;
             var rm = RaceManager.Instance;
             var rp = RaceReplay.Instance;
@@ -378,17 +378,18 @@ namespace PSXRacing.EditorTools
 
         static bool Pics => System.Environment.GetEnvironmentVariable("PSX_TAPE_PICS") == "1";
 
-        /// <summary>PSX_TAPE_PICS=1: the game draws 1920 x 1080 from here on (a batch run has a 640 x 480 window, and its
-        /// framebuffer follows that): what PSXCameraOutput.Rebuild does for a screen of that size.</summary>
-        static void Large()
+        /// <summary>PSX_TAPE_PICS=1: the game draws 1920 x 1080 for the frames of a picture (a batch run has a 640 x 480
+        /// window, its framebuffer follows that, and a software renderer needs seconds for a large frame): what
+        /// PSXCameraOutput.Rebuild does for a screen of that size. False = back to the small one.</summary>
+        static void Large(bool on)
         {
             var cam = Camera.main;
             var o = cam != null ? cam.GetComponent<PSXCameraOutput>() : null;
-            if (!Pics || o == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            if (o == null) return;
             const BindingFlags F = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
             var t = typeof(PSXCameraOutput);
             var old = t.GetField("rt", F).GetValue(o) as RenderTexture;
-            var big = new RenderTexture(1920, 1080, 32, RenderTextureFormat.Default) { filterMode = FilterMode.Bilinear, name = "PSXFramebuffer" };
+            var big = new RenderTexture(on ? 1920 : 640, on ? 1080 : 480, 32, RenderTextureFormat.Default) { filterMode = FilterMode.Bilinear, name = "PSXFramebuffer" };
             big.Create();
             t.GetField("rt", F).SetValue(o, big);
             t.GetField("builtWidth", F).SetValue(o, big.width);
@@ -397,13 +398,17 @@ namespace PSXRacing.EditorTools
             if (old != null) t.GetMethod("Retarget", F).Invoke(o, new object[] { old, big });
             if (o.display != null) o.display.texture = big;
             t.GetMethod("ScaleHud", F).Invoke(o, null);
-            TapeCheck.Line("  the game draws " + big.width + "x" + big.height);
+            if (old != null) { old.Release(); Object.Destroy(old); }
         }
 
         IEnumerator Shot(string name)
         {
             // Frames, never WaitForEndOfFrame: batch mode has no game view, so
             // it never comes (it hung the first run of this check for good).
+            bool large = name == "start" || name == "middle" || name == "pause";
+            if (Pics && !large && !name.StartsWith("results")) yield break;
+            large &= Pics && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+            if (large) { Large(true); yield return null; yield return null; }
             yield return null;
             yield return null;
             yield return null;
@@ -430,6 +435,7 @@ namespace PSXRacing.EditorTools
             File.WriteAllBytes(Path.Combine(TapeCheck.ShotDir, "vcr_" + name + ".png"), tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
             TapeCheck.Line("  shot vcr_" + name + " (" + fb.width + "x" + fb.height + ")");
+            if (large) Large(false);
         }
 
         /// <summary>The SAVE TO TAPE button lives on an overlay canvas, which a
@@ -455,7 +461,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Real(float seconds)
         {
             float t = Time.time, r = Time.realtimeSinceStartup;
-            while (Time.time - t < seconds && Time.realtimeSinceStartup - r < 60f) yield return null;
+            while (Time.time - t < seconds && Time.realtimeSinceStartup - r < 180f) yield return null;
         }
 
         IEnumerator Vcr(Tapes.Header h)
@@ -475,7 +481,6 @@ namespace PSXRacing.EditorTools
             Check(TapeOffer.Instance == null, "a tape offers no SAVE TO TAPE of itself");
             Check(rp.TrackCount == h.cars.Count, "the whole field is on the screen", rp.TrackCount + " of " + h.cars.Count);
             Check(Camcorder.StampDay == h.day, "the burned-in date is the tape's", Camcorder.DateStamp(Camcorder.StampDay));
-            Large();
             yield return Real(0.5f);
             if (Pics) yield return Shot("start");
             Check(rm.State == RaceManager.RaceState.Countdown && rm.CountdownRemaining >= 3.99f,
@@ -555,7 +560,7 @@ namespace PSXRacing.EditorTools
             Check(took, "EJECT takes the exit press");
             t0 = Time.realtimeSinceStartup;
             LifeHomeScreen home = null;
-            while (home == null && Time.realtimeSinceStartup - t0 < 30f)
+            while (home == null && Time.realtimeSinceStartup - t0 < 180f)
             {
                 yield return null;
                 if (SceneManager.GetActiveScene().buildIndex == 0) home = Object.FindFirstObjectByType<LifeHomeScreen>();
@@ -670,7 +675,7 @@ namespace PSXRacing.EditorTools
             yield return Real(0.25f);
             yield return Shot("montage_before_cut");
             // Across the cut at play speed, then look at where the cars stand.
-            float waitUntil = Time.realtimeSinceStartup + 60f;
+            float waitUntil = Time.realtimeSinceStartup + 180f;
             while (rp.ReplayTime < cut + 0.25f && Time.realtimeSinceStartup < waitUntil) yield return null;
             yield return null;
             if (tape != null)
@@ -691,7 +696,7 @@ namespace PSXRacing.EditorTools
             bool took = RaceReplay.ExitHook != null && RaceReplay.ExitHook();
             Check(took, "EJECT");
             t0 = Time.realtimeSinceStartup;
-            while (SceneManager.GetActiveScene().buildIndex != 0 && Time.realtimeSinceStartup - t0 < 120f) yield return null;
+            while (SceneManager.GetActiveScene().buildIndex != 0 && Time.realtimeSinceStartup - t0 < 180f) yield return null;
             yield return null;
             Check(SceneManager.GetActiveScene().buildIndex == 0 && !TapePlayback.Active, "home again");
         }
