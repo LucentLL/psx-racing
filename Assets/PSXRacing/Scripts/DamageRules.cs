@@ -84,7 +84,7 @@ namespace PSXRacing
         /// every push on it within 0.3 s, as directions (CarHits.LostNow) - and no longer when it only closed that fast on something
         /// that gave way or slid off: the owner's race of PC142 at 08:53 on 12-25 ended at 79 mph "closing" on a hit that took 25 mph.
         /// Only this verdict reads it; the dents, the parts and the injury read the pulse's delta-V as before.</summary>
-        public static bool RealStopOn = Env("PSX_REALSTOP") == "1";
+        public static bool RealStopOn = Env("PSX_REALSTOP") != "0";
         /// <summary>What the retire line is held against (a planted hit has no pushes: its delta-V).</summary>
         public static float Lost(Incident inc) => inc.lost >= 0f ? inc.lost : inc.dv;
         static bool AtTheLine(Incident inc) => RealStopOn ? Lost(inc) >= FailMps : inc.dv >= FailMps || inc.closing >= FailMps;
