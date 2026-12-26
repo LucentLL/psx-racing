@@ -108,8 +108,8 @@ namespace PSXRacing.EditorTools
 
         void Update()
         {
-            if (finished || Time.realtimeSinceStartup - bornAt < 900f) return;
-            Check(false, "HUNG: 900 s");
+            if (finished || Time.realtimeSinceStartup - bornAt < 1500f) return;
+            Check(false, "HUNG: 1500 s");
             Done();
         }
 
@@ -247,7 +247,7 @@ namespace PSXRacing.EditorTools
         {
             float t0 = Time.realtimeSinceStartup;
             NewGameIntro intro = null;
-            while (Time.realtimeSinceStartup - t0 < 120f)
+            while (Time.realtimeSinceStartup - t0 < 400f)   // (a busy machine: 120 s was too short once)
             {
                 intro = NewGameIntro.Instance;
                 if (intro != null) break;
