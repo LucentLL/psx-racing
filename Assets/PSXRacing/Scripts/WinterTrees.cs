@@ -28,6 +28,9 @@ namespace PSXRacing
         public Tree[] trees = new Tree[0];
         /// <summary>The bare twigs, for a beech without a far card (the saplings).</summary>
         public Material twigs;
+        /// <summary>The young red maples, sourwoods and dogwoods without a leaf ("RP_RedMaple_bare145" ..): their own winter sheet holds
+        /// five or six brown leaves on every sprig. They are drawn near only, so there is no far card to them.</summary>
+        public Material[] saplings = new Material[0];
 
         static WinterTrees got; static bool looked;
         static WinterTrees Get() { if (!looked || (got == null && !Application.isPlaying)) { looked = true; got = Resources.Load<WinterTrees>(ResourcePath); } return got; }
@@ -35,6 +38,17 @@ namespace PSXRacing
         public static string Built => Get() != null && got.trees != null && got.trees.Length > 0 ? null : "NO BARE TWIGS (BUILD)";
 
         public static Material Twigs => Get() != null ? got.twigs : null;
+        /// <summary>The bare sprigs for a sapling that wears this winter leaf ("RP_RedMaple_Winter_Matched"), or null.</summary>
+        public static Material Sapling(string leaf)
+        {
+            if (leaf == null || !leaf.StartsWith("RP_") || Get() == null || got.saplings == null) return null;
+            foreach (var m in got.saplings)
+                if (m != null && leaf.StartsWith(m.name.Substring(0, m.name.Length - Bare.Length) + "_Winter")) return m;
+            return null;
+        }
+        /// <summary>The end of a bare sapling material's name.</summary>
+        public const string Bare = "_bare145";
+        public static bool IsSapling(Material m) => m != null && m.name.StartsWith("RP_") && m.name.EndsWith(Bare);
         /// <summary>The winter look of the species with this far card, or null.</summary>
         public static Tree For(Mesh card)
         {

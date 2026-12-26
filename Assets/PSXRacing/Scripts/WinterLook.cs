@@ -14,7 +14,7 @@ namespace PSXRacing
     ///   * evergreens (pines, spruce, Christmas fern) to the green they have in fall, rosebay and laurel darker and duller;
     ///   * dead grass and fern to dull straw, held leaves to grey-brown, never brighter than they were;
     ///   * the beeches bare, near and far, in twigs without the old sheet's leaf outlines (<see cref="WinterTrees"/>), brown leaves on
-    ///     the small beech only;
+    ///     the small beech only; the young maples, sourwoods and dogwoods without a leaf;
     ///   * the bare wood lighter (<see cref="WoodLift"/>), and the soft herbs gone to the ground;
     ///   * the pavement's fringe dull, and one tuft in four;
     ///   * no snow on the ground of a stage where the GROUND layer says there is none (<see cref="SeasonDress"/>), and where it says
@@ -156,6 +156,9 @@ namespace PSXRacing
                 }
                 return;
             }
+            // (maple, sourwood and dogwood drop every leaf: a young beech or oak holds some)
+            var sprig = far == null ? WinterTrees.Sapling(leaf.name) : null;
+            if (sprig != null) { leaf = sprig; return; }
             var kind = KindOf(leaf, v.leafDress != null && v.leafDress.Length > 2 ? v.leafDress[(int)Season.Summer] : null);
             if (kind == Kind.AsItIs) return;
             float share = Share(leaf, kind);
@@ -177,10 +180,10 @@ namespace PSXRacing
         /// for leaves nothing, twigs or held leaves.</summary>
         public static bool BareTree(MeshForest.Variant v, Material leaf)
         {
-            if (v == null || v.leafSub == null || v.height < 2.5f) return false;
+            if (v == null || v.leafSub == null || (v.height < 2.5f && !WinterTrees.IsSapling(leaf))) return false;
             bool leaves = false, wood = false;
             foreach (bool s in v.leafSub) { leaves |= s; wood |= !s; }
-            return leaves && wood && (leaf == null || leaf.name.StartsWith("NM_beech"));
+            return leaves && wood && (leaf == null || leaf.name.StartsWith("NM_beech") || WinterTrees.IsSapling(leaf));
         }
         /// <summary>Its bark, twigs or far card as they are worn in winter: the same material, lighter.</summary>
         public static Material Wood(Material m, Dictionary<Material, Material> made)

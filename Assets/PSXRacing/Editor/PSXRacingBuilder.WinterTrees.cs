@@ -37,18 +37,30 @@ namespace PSXRacing.EditorTools
                 if (have != null) { AssetDatabase.DeleteAsset(WinterTreesPath); Log("Winter trees: removed (not a PC content pass, no store files, or no twig sheet: tools/bare-twigs.py)"); }
                 return null;
             }
-            if (!force && have != null && have.twigs != null && have.trees.Length >= NMTrees.Length && System.Array.TrueForAll(have.trees, t => t.leaf != null && t.far != null && t.farSnow != null)) return have;
+            if (!force && have != null && have.twigs != null && have.saplings.Length > 0 && have.trees.Length >= NMTrees.Length && System.Array.TrueForAll(have.trees, t => t.leaf != null && t.far != null && t.farSnow != null)) return have;
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) { Log("WARN: winter trees: no graphics device, the far cards cannot be drawn (run PSXRacingBuilder.BuildWinterTrees)"); return have; }
             if (psxLit == null) psxLit = Shader.Find("PSX/Lit");
             EnsureFolders();
             if (!AssetDatabase.IsValidFolder(Root + "/Resources")) AssetDatabase.CreateFolder(Root, "Resources");
             Directory.CreateDirectory(TMDir);
             var bare = NMLitMat("NM_beech_bare145", NMDir, WinterTwigStem, null, null, true, new Color(0.86f, 0.82f, 0.78f));
-            var twigTex = WinterTwigTexture();
+            var twigTex = WinterTwigTexture(WinterTwigStem);
             if (twigTex != null) bare.mainTexture = twigTex;
             bare.SetVector("_LeafVivid", new Vector4(1f, 1f, 0f, 0f));
             KitSnowCopy(AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/NM_beech_twigs.mat"), bare);
             EditorUtility.SetDirty(bare);
+            var saplings = new List<Material>();
+            foreach (var group in new[] { "RedMaple", "Sourwood", "FloweringDogwood" })
+            {
+                var sprigs = WinterTwigTexture("T_" + group + "_twigs");
+                if (sprigs == null) continue;
+                string bc = "T_" + group + "_twigs";
+                var m = NMLitMat("RP_" + group + WinterTrees.Bare, NMDir, bc, null, null, true, new Color(0.86f, 0.82f, 0.78f));
+                m.mainTexture = sprigs;
+                m.SetVector("_LeafVivid", new Vector4(1f, 1f, 0f, 0f));
+                KitSnowCopy(AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/NM_beech_twigs.mat"), m);
+                EditorUtility.SetDirty(m); saplings.Add(m);
+            }
             Material held = null;
             if (FindTex(NMTreeDir, "T_beech_atlas_winter_BC_M") != null)
             {
@@ -123,18 +135,18 @@ namespace PSXRacing.EditorTools
                 if (q.leaf == bare && TMGains().TryGetValue(q.gain, out float g)) { q.t.far.color = q.t.farSnow.color = new Color(g, g, g); EditorUtility.SetDirty(q.t.far); EditorUtility.SetDirty(q.t.farSnow); }
             }
             var a = have != null ? have : ScriptableObject.CreateInstance<WinterTrees>();
-            a.trees = list.ToArray(); a.twigs = bare;
+            a.trees = list.ToArray(); a.twigs = bare; a.saplings = saplings.ToArray();
             if (have == null) AssetDatabase.CreateAsset(a, WinterTreesPath);
             EditorUtility.SetDirty(a); AssetDatabase.SaveAssets();
-            Log($"Winter trees: {list.Count} beeches ({string.Join(", ", list.ConvertAll(x => x.card + " " + x.leaf.name))})");
+            Log($"Winter trees: {list.Count} beeches, {saplings.Count} kinds of sapling ({string.Join(", ", list.ConvertAll(x => x.card + " " + x.leaf.name))})");
             return a;
         }
 
         /// <summary>The twig sheet with the smaller sizes tools/bare-twigs.py drew for it: whole twigs, fewer the smaller (the import's own
         /// keep the knots and lose the lines: black specks in a crown 60 ft off). Null without them: the sheet as it is imported.</summary>
-        static Texture2D WinterTwigTexture()
+        static Texture2D WinterTwigTexture(string name)
         {
-            string proj = Directory.GetParent(Application.dataPath).FullName, stem = NMDir + "/" + WinterTwigStem;
+            string proj = Directory.GetParent(Application.dataPath).FullName, stem = NMDir + "/" + name;
             string big = Path.Combine(proj, stem + ".png"), small = Path.Combine(proj, stem + "_mips.png");
             if (!File.Exists(big) || !File.Exists(small)) { Log("WARN: winter trees: no " + stem + "_mips.png: the sheet's own mips"); return null; }
             var a = new Texture2D(2, 2, TextureFormat.RGBA32, false); var b = new Texture2D(2, 2, TextureFormat.RGBA32, false);
@@ -147,7 +159,7 @@ namespace PSXRacing.EditorTools
             t.Apply(false, false);
             Object.DestroyImmediate(a); Object.DestroyImmediate(b);
             t = AssetDatabase.LoadAssetAtPath<Texture2D>(WinterTextureAsset(t, stem + "145.asset"));
-            Log($"Winter trees: twigs {S} px with {t.mipmapCount} drawn sizes, {t.format}");
+            Log($"Winter trees: {name} {S} px with {t.mipmapCount} drawn sizes, {t.format}");
             return t;
         }
 
