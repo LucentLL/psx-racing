@@ -800,7 +800,7 @@ namespace PSXRacing
             {
                 id = "glowround", group = LabGroup.Lights, name = "GLOW: NO SQUARE EDGES", when = LabWhen.Now, pcOnly = true,
                 def = () => Halation.RoundDefault,
-                look = "Night, looking at the moon or at a lamp: the smeared light around it is round and fades out. OLD: from 720 lines up it ends in a faint square box, up to 48 pixels out.",
+                look = "Night, looking at the moon or at a lamp: the smeared light around it is round and fades out. OLD: in a large picture it ends in a faint square box - plain at 4K, hardly there at 1080 lines.",
                 env = new[] { "PSX_GLOWROUND" }, members = new[] { "Halation.Round" },
             });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)

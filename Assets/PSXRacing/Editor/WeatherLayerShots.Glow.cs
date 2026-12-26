@@ -10,7 +10,7 @@ namespace PSXRacing.EditorTools
     /// (clouds-1224) More keys for a line of PSX_WLCLOUD_TUNE:
     ///   head=DEG   the sky that way from north (0 N, 90 E ...), as a race that starts here finds it (no wind yet), pitched up
     ///   day=N      the clouds of that calendar day       edge=0/1   CLOUDS: REAL EDGES      round=0/1   GLOW: NO SQUARE EDGES (wide=0..1)
-    ///   aim=1 the moon, 2 the nearest street lamp near the picture's right edge, 3 a car's headlights coming (the player's own car)
+    ///   aim=1 the moon, 2 the nearest street lamp near the picture's right edge, 3 a car's headlights coming (the player's own car), 4 the sun
     ///   date=N     the calendar day (the moon's)
     ///   tall=LINES the picture's height (his 3D view has 998, a full 4K window 2054)       glowcost=LINES the two blurs' own ms
     /// </summary>
@@ -54,6 +54,7 @@ namespace PSXRacing.EditorTools
             foreach (var c in car.GetComponentsInChildren<Renderer>(true)) c.forceRenderingOff = aim != 3;
             if (aim == 0) { float a = head * Mathf.Deg2Rad; to = new Vector3(Mathf.Sin(a), 0.36f, Mathf.Cos(a)); what = $"to {head:0} degrees"; }
             else if (aim == 1) { to = Shader.GetGlobalVector("_PSXMoonDir"); u = 0.37f; v = 0.21f; what = $"the moon {to}"; if (to.y < 0.02f) Say("     THE MOON IS NOT UP"); }
+            else if (aim == 4) { to = Shader.GetGlobalVector("_PSXSunTrue"); u = 0.4f; v = 0.36f; what = $"the sun {to}"; }
             else if (aim == 2)
             {
                 if (!NearLamp(ref eye, out Vector3 lamp)) { Say("     NO STREET LAMP near the road"); yield break; }
