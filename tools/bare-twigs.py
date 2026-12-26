@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw, ImageFilter
 S = 2048                      # the sheet's side
 STEP, KILL, REACH = 5.0, 4.6, 70.0   # px: a twig grows by, a room is taken at, and is seen from
 ROOM = 6                      # px between free rooms
-TWIG = np.array([124.0, 110.0, 96.0])   # sRGB, a grey-brown winter twig in even light
+TWIG = np.array([116.0, 109.0, 102.0])   # sRGB, a grey winter twig, hardly warm, in even light
 
 
 def boxes(p, r):
@@ -77,7 +77,7 @@ def sizes(dst, out, out_a, twig, bark, alpha, nodes, parent, load, gone, first, 
     # THE SMALLER SIZES (12-26). Unity's own keep the cover by lifting the averaged alpha: the knots pass the cut and the thin lines
     # between them do not, so a bare crown 60 ft off stood in black specks like small leaves, and a far one had no twigs at all. Here
     # every size is drawn from the twigs themselves: fewer, picked by lot (a size's twigs are all in the finer one too, so none springs
-    # up between two), but each whole from its limb to its tip and a texel wide, as many as give the full size's cover.
+    # up between two), but each whole from its limb to its tip and 1.6 texels wide (a line of one breaks where a pixel falls between two), as many as give the full size's cover.
     n = len(nodes)
     kids = np.zeros(n, int)
     for i in range(first, n):
@@ -110,7 +110,7 @@ def sizes(dst, out, out_a, twig, bark, alpha, nodes, parent, load, gone, first, 
                 b = Image.new("L", (T * Q, T * Q), 0)
                 d = ImageDraw.Draw(b)
                 for i in np.nonzero(rank < count)[0]:
-                    w = max(min(1.7 + 0.30 * np.sqrt(load[i]), cap) / F, 1.12)
+                    w = max(min(1.7 + 0.30 * np.sqrt(load[i]), cap) / F, 1.6)
                     p, q = nodes[parent[i]], nodes[i]
                     d.line([p[0] * Q / F, p[1] * Q / F, q[0] * Q / F, q[1] * Q / F], fill=255, width=max(1, int(round(w * Q))))
                 return np.maximum(stand, np.asarray(b.resize((T, T), Image.BOX)).astype(np.float32) / 255.0)

@@ -43,7 +43,7 @@ namespace PSXRacing.EditorTools
             EnsureFolders();
             if (!AssetDatabase.IsValidFolder(Root + "/Resources")) AssetDatabase.CreateFolder(Root, "Resources");
             Directory.CreateDirectory(TMDir);
-            var bare = NMLitMat("NM_beech_bare145", NMDir, WinterTwigStem, null, null, true, new Color(0.86f, 0.82f, 0.78f));
+            var bare = NMLitMat("NM_beech_bare145", NMDir, WinterTwigStem, null, null, true, new Color(0.82f, 0.82f, 0.82f));
             var twigTex = WinterTwigTexture(WinterTwigStem);
             if (twigTex != null) bare.mainTexture = twigTex;
             bare.SetVector("_LeafVivid", new Vector4(1f, 1f, 0f, 0f));
@@ -55,7 +55,7 @@ namespace PSXRacing.EditorTools
                 var sprigs = WinterTwigTexture("Gen/T_" + group + "_twigs");
                 if (sprigs == null) continue;
                 string bc = "Gen/T_" + group + "_twigs";
-                var m = NMLitMat("RP_" + group + WinterTrees.Bare, NMDir, bc, null, null, true, new Color(0.86f, 0.82f, 0.78f));
+                var m = NMLitMat("RP_" + group + WinterTrees.Bare, NMDir, bc, null, null, true, new Color(0.82f, 0.82f, 0.82f));
                 m.mainTexture = sprigs;
                 m.SetVector("_LeafVivid", new Vector4(1f, 1f, 0f, 0f));
                 KitSnowCopy(AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/NM_beech_twigs.mat"), m);
