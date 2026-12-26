@@ -43,7 +43,7 @@ namespace PSXRacing.EditorTools
 
         internal static void Finish()
         {
-            CarController.WeakEngineDragOn = false; Time.timeScale = 1f;
+            CarController.WeakEngineDragOn = true; Time.timeScale = 1f;
             RaceHandoff.ClearAll();
             Line(fails == 0 ? "THE SOUND CAR IS THE SAME TO THE BIT" : fails + " FAIL");
             string to = Environment.GetEnvironmentVariable("PSX_VISIT_OUT"); if (string.IsNullOrEmpty(to)) to = Path.GetDirectoryName(Application.dataPath);

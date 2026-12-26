@@ -3742,9 +3742,9 @@ namespace PSXRacing
             if (hardestWheel >= 0) Bottomed?.Invoke(hardest, hardestWheel);
         }
 
-        /// <summary>A car down on power has its engine's drag weighed as its push is while the throttle is open. OFF until PHYSICS has looked
-        /// at it (12-26): it changes every weak car in the game, his own damaged one too. PSX_WEAKDRAG=1: on.</summary>
-        public static bool WeakEngineDragOn = System.Environment.GetEnvironmentVariable("PSX_WEAKDRAG") == "1";
+        /// <summary>A car down on power has its engine's drag weighed as its push is while the throttle is open. ON since 12-26
+        /// (the coordinator): it changes every weak car in the game, his own damaged one too, and no sound one. PSX_WEAKDRAG=0: off.</summary>
+        public static bool WeakEngineDragOn = System.Environment.GetEnvironmentVariable("PSX_WEAKDRAG") != "0";
 
         /// <summary>
         /// How much of the engine's drag is left with the throttle open on a car whose faults or heat take power away
