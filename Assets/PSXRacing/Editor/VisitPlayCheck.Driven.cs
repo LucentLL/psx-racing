@@ -45,7 +45,7 @@ namespace PSXRacing.EditorTools
         IEnumerator DriveAlong(CarController car, List<Vector3> way, float kmh, float limit, float stopIn = 1.2f)
         {
             laneOff = laneSpeed = 0f; laneEnd = "ran out of time";
-            float t0 = Time.time, held = 0f; int k = 0;
+            float t0 = Time.time, held = 0f, foot = 0.55f, told = Time.time; int k = 0;
             while (Time.time - t0 < limit)
             {
                 Vector3 at = car.transform.position; float v = car.speedKmh / 3.6f;
@@ -78,7 +78,10 @@ namespace PSXRacing.EditorTools
                     if (hit.collider.transform.root != car.transform.root && !hit.collider.name.StartsWith("Ground") && hit.collider.gameObject.layer != CityWorld.RoadLayer && (bend < 14f || hit.rigidbody != null || hit.distance < 1.5f)) { who = hit.collider.name; break; }
                 if (who != null) { want = 0f; held += Time.deltaTime; if (held > 90f) { laneEnd = "held up by " + who; break; } }
                 float now = v * 3.6f;
-                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(turn / 26f, -1f, 1f), 0f), rightTrigger = now < want - 1f ? 0.55f : now < want ? 0.3f : 0f, leftTrigger = now > want + 3f || want <= 0f ? Mathf.Clamp((now - want) / 18f, 0.25f, 0.8f) : 0f });
+                // (a man whose car does not gather speed presses further)
+                foot = now < want - 1f ? Mathf.Min(1f, foot + Time.deltaTime * 0.15f) : 0.55f;
+                if (Time.time - told > 20f) { told = Time.time; Debug.Log("[drive] " + (Time.time - t0).ToString("0") + " s, " + left.ToString("0") + " m to go, " + now.ToString("0.0") + " km/h of " + want.ToString("0") + ", pedal " + foot.ToString("0.00") + ", gear " + car.currentGear + ", " + best.ToString("0.0") + " m off" + (who != null ? ", behind " + who : "")); }
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = new Vector2(Mathf.Clamp(turn / 26f, -1f, 1f), 0f), rightTrigger = now < want - 1f ? foot : now < want ? 0.3f : 0f, leftTrigger = now > want + 3f || want <= 0f ? Mathf.Clamp((now - want) / 18f, 0.25f, 0.8f) : 0f });
                 yield return null;
             }
             InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 0.8f });
