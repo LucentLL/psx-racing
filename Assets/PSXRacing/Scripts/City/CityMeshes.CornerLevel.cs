@@ -37,7 +37,7 @@ namespace PSXRacing.City
         }
         const float ClEdgeM = 0.3f, ClReachM = 5f, ClMostM = 0.45f, ClLeastM = 0.02f;
         /// <summary>Node -> the largest lift of one of its corners (m), for the log.</summary>
-        public static readonly System.Collections.Concurrent.ConcurrentDictionary<int, float> ClLifted = new System.Collections.Concurrent.ConcurrentDictionary<int, float>();
+        public static readonly Dictionary<int, float> ClLifted = new Dictionary<int, float>();   // (plain types: the heights file carries every static field, CityStateFormat.cs; written under a lock)
         static readonly HashSet<int> clShow = ClShowList();
         static HashSet<int> ClShowList()
         {
@@ -78,12 +78,12 @@ namespace PSXRacing.City
                 if (by < 0 || Mathf.Abs(lift) < ClLeastM || !here) continue;
                 c.pos.y += lift; c.yArm += lift; ring[i] = c; most = Mathf.Abs(lift) > Mathf.Abs(most) ? lift : most;
             }
-            if (most != 0f) ClLifted[n] = most; if (show) Debug.Log("[City] " + sb);
+            if (most != 0f) lock (ClLifted) ClLifted[n] = most; if (show) Debug.Log("[City] " + sb);
         }
 
         // ---- the same for a surface out of the stored plan
         /// <summary>Surfaces with a side road on their outline, and for the log the largest difference of each: Parkwood Avenue at (77, 5515), n6756: the other carriageway 16 cm above the junction's edge.</summary>
-        public static readonly System.Collections.Concurrent.ConcurrentDictionary<int, float> ClSided = new System.Collections.Concurrent.ConcurrentDictionary<int, float>(); public static double ClSideMs; public static int ClSideRefused;
+        public static readonly Dictionary<int, float> ClSided = new Dictionary<int, float>(); public static double ClSideMs; public static int ClSideRefused;
         const float ClPastM = 2f; const float ClTouchM = 1.2f;   // (the other road is often drawn up to a yard under the surface and cut along its edge)
         static void ClSides(CityMap map, JunctionSurfaces.Built b)
         {
@@ -126,7 +126,7 @@ namespace PSXRacing.City
             {
                 var holes = new List<List<Vector2>>(r.holes); int nh = holes.Count; var hk = r.holeKind; var kerb = r.holeKerb; bool lean = JunctionOutline.Lean, ok; float floor = JunctionOutline.LeanFloorM; JunctionOutline.Lean = true; JunctionOutline.LeanFloorM = 2.5f;
                 try { ok = JunctionOutline.Refill(r, new List<Vector2>(r.outline), holes); } finally { JunctionOutline.Lean = lean; JunctionOutline.LeanFloorM = floor; }
-                if (!ok) { r.sides = null; ClSideRefused++; } else { if (r.holes.Count == nh) { r.holeKind = hk; r.holeKerb = kerb; } ClSided[b.ownerNode] = most; b.floor = null; }
+                if (!ok) { r.sides = null; ClSideRefused++; } else { if (r.holes.Count == nh) { r.holeKind = hk; r.holeKerb = kerb; } lock (ClSided) ClSided[b.ownerNode] = most; b.floor = null; }
             }
             ClSideMs += sw.Elapsed.TotalMilliseconds;
         }
@@ -155,7 +155,7 @@ namespace PSXRacing.City
         // ---- the ramp's strip in a paved median
         static readonly List<(Bucket b, int v0, int v1)> gmLaid = new List<(Bucket, int, int)>(256);
         /// <summary>For the count over the city (PSX_GM_GOREMED=1): world x, z and square metres of every piece of a strip taken out of a median's sheet.</summary>
-        public static readonly System.Collections.Concurrent.ConcurrentQueue<Vector3> GmTaken = new System.Collections.Concurrent.ConcurrentQueue<Vector3>();
+        public static readonly List<Vector3> GmTaken = new List<Vector3>();
         static readonly bool gmTell = System.Environment.GetEnvironmentVariable("PSX_GM_GOREMED") == "1";
         static readonly bool gmAll = System.Environment.GetEnvironmentVariable("PSX_CITY_GOREMEDIAN") == "all";
         /// <summary>The places the rule holds at: world x, z, reach (m).</summary>
@@ -181,7 +181,7 @@ namespace PSXRacing.City
                 {
                     float had = GmArea(bk, kv.Value); var at = bk.v[kv.Value[0]] + tileOrigin; int was = gmWas.Count; GmKeep(bk, kv.Value, gmWas); SpClearList(bk, kv.Value); float left = GmArea(bk, kv.Value); bk.t.AddRange(kv.Value);
                     if (had - left < 0.005f) gmWas.RemoveRange(was, gmWas.Count - was); else { GmKeep(bk, kv.Value, gmRest); for (int q = was; q < gmWas.Count; q++) foreach (var v in new[] { gmWas[q].a, gmWas[q].b, gmWas[q].c }) gmBox = new Vector4(Mathf.Min(gmBox.x, v.x), Mathf.Min(gmBox.y, v.z), Mathf.Max(gmBox.z, v.x), Mathf.Max(gmBox.w, v.z)); }
-                    if (gmTell && had - left > 0.02f) GmTaken.Enqueue(new Vector3(at.x, had - left, at.z));
+                    if (gmTell && had - left > 0.02f) lock (GmTaken) GmTaken.Add(new Vector3(at.x, had - left, at.z));
                 }
             }
             if (gmWas.Count > 0) GmSides();
