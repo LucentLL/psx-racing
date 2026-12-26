@@ -327,6 +327,7 @@ namespace PSXRacing
             }
             foreach (var p in parts) p.Dispose();
             Font.textureRebuilt -= Letters;
+            DeskCheck(letters == 0, "the letters' sheet is never laid out anew", letters + " times");
             DeskCheck(worst < 20f, "every page of the call under 20 ms", worst.ToString("0.0", SCI) + " ms");
         }
 

@@ -197,8 +197,34 @@ namespace PSXRacing.LifeSim
         }
 
         static Font font;
-        public static Font Font =>
-            font != null ? font : font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        public static Font Font
+        {
+            get
+            {
+                if (font != null) return font;
+                font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                if (Application.isPlaying) LettersRoom(font);
+                return font;
+            }
+        }
+
+        /// <summary>
+        /// Every size of every letter on the screen lies on ONE sheet (512 x 512 at a window of 720 lines). When it is full the engine lays
+        /// it out anew, throws away what is not on the screen that moment and draws the rest again, letter by letter: with a website, a
+        /// call over it and the desk's notes that was on nearly EVERY page (12-26: 5 of the first 6 steps of a call). A sheet of
+        /// 2048 (4 MB) holds them all. It only grows when the letters asked for in one frame need it, so large ones are asked for, once.
+        /// </summary>
+        static void LettersRoom(Font f)
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_LETTERS") == "0") return;   // (to measure what it brings)
+            const string Large = "ABCDEFGHIJKLMNOPQRSTUVWXYZ&@%0123456789abdeghkmnopquwy";
+            for (int size = 150; size <= 270; size += 30)
+            {
+                f.RequestCharactersInTexture(Large, size, FontStyle.Bold);
+                var sheet = f.material != null ? f.material.mainTexture : null;
+                if (sheet == null || (long)sheet.width * sheet.height >= 2048L * 2048L) return;
+            }
+        }
 
         public static void EnsureEventSystem()
         {
