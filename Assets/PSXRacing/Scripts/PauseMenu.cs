@@ -110,6 +110,8 @@ namespace PSXRacing
             // stands back for that page itself).
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
 
+            if (!open && Town.ShopScreen.HasKeys) return;   // the computer at Tony's: ESC and B stand up from it
+
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             // (on foot with the phone at his ear ESC is the talk's: one step back, or hang up. START still pauses.)

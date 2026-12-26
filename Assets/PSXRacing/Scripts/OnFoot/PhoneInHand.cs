@@ -22,6 +22,7 @@ namespace PSXRacing.OnFoot
             var p = on.AddComponent<PhoneInHand>();
             p.walk = walk; p.interactor = interactor; p.screen = screen; p.car = car;
             p.menu = LifeHomeScreen.OnGround(p, on.transform);
+            his = p;
             screen.phone = panel.phone = () => PhoneLine.On && !p.talking && p.Refusal() == null;
             panel.takePhone = p.menu.GroundTakeOut;
             return p;
@@ -30,6 +31,9 @@ namespace PSXRacing.OnFoot
         /// <summary>A page of the scene's own is up that a call may stand over (the pizza shop's computer): he sits, nobody walks.</summary>
         static bool desk;
         public static void Desk(bool up) => desk = up;
+        static PhoneInHand his;
+        /// <summary>The phone that lies beside the shop's machine was picked: out with it, or answered.</summary>
+        public static void Pick() { if (his != null) his.menu.GroundTakeOut(); }
         void OnDestroy() => desk = false;
 
         // =================== Tony's line ===================

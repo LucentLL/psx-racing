@@ -137,6 +137,8 @@ namespace PSXRacing.LifeSim
         public static bool ShiftOn;
         public static void BeginShift() { ShiftOn = true; }
         public static void EndShift() { ShiftOn = false; ClearOrders(); }
+        /// <summary>The town is left: a shift nobody clocked on to has no orders.</summary>
+        public static void LeftTown() { if (!ShiftOn && !Carrying) ClearOrders(); }
 
         // ---- the shift's orders (owner, 2026-12-25: "a computer at the restaurant, so the player can view the directions,
         // location of business, and print out"; TownWorld rolls and hands them out, the shop's computer and the phone show them) ----

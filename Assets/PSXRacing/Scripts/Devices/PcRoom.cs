@@ -39,30 +39,34 @@ namespace PSXRacing.Devices
         float seenFront = 0.30f, seenWall = 0.70f;
 
         /// <summary>Null when the pictures are not in this build.</summary>
-        public static PcRoom Build(Transform parent, Material lit)
+        public static PcRoom Build(Transform parent, Material lit, bool shop = false)
         {
-            if (lit == null || Resources.Load<Texture2D>(Art + "paneling") == null) return null;
-            return new PcRoom(parent, lit);
+            if (lit == null || Resources.Load<Texture2D>(Art + (shop ? "shop" : "paneling")) == null) return null;
+            return new PcRoom(parent, lit, shop);
         }
 
-        PcRoom(Transform parent, Material plain)
+        PcRoom(Transform parent, Material plain, bool shop)
         {
             lit = plain;
-            Set = DeskSet.On;
+            Shop = shop;
+            Set = DeskSet.On || shop;
             root = new GameObject("PcRoom");
             root.transform.SetParent(parent, false);
-            var wood = Mat("desk", 0.30f); var wall = Mat("paneling", 0.22f); var things = Mat("things", 0.18f); var print = Mat("poster", 0.30f);
+            var wood = Mat(shop ? "shopcounter" : "desk", shop ? 0.44f : 0.30f); var wall = Mat(shop ? "shopwall" : "paneling", shop ? 0.58f : 0.22f); var things = shop ? null : Mat("things", 0.18f);
+            if (shop) shopArt = Mat("shop", 0.20f);
+            var print = shop ? shopArt : Mat("poster", 0.30f);
             paper = Mat(null, 0.05f);
 
             // the wall and the desk top run past the widest window on both sides
             Quad(root.transform, "Wall", new Vector3(0f, 0.72f, 0.66f), new Vector2(5.4f, 1.8f), wall, new Rect(0f, 0f, 4.5f, 1.5f));
             var top = Quad(root.transform, "Desk", new Vector3(0f, 0f, -0.10f), new Vector2(5.4f, 1.52f), wood, new Rect(0f, 0f, 5.4f, 3f));
             top.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            poster = Quad(root.transform, "Poster", new Vector3(-PosterX, PosterTop, WallZ), new Vector2(WideW, WideH), print, new Rect(0f, 0f, 1f, 1f));
-            posterTall = Quad(root.transform, "PosterTall", new Vector3(-PosterX, PosterTop, WallZ), new Vector2(TallW, TallH), Mat("poster_tall", 0.30f), new Rect(0f, 0f, 1f, 1f));
+            poster = Quad(root.transform, "Poster", new Vector3(-PosterX, PosterTop, WallZ), new Vector2(WideW, WideH), print, shop ? Px(1, 1, 510, 734) : new Rect(0f, 0f, 1f, 1f));
+            posterTall = Quad(root.transform, "PosterTall", new Vector3(-PosterX, PosterTop, WallZ), new Vector2(TallW, TallH), shop ? shopArt : Mat("poster_tall", 0.30f), shop ? Px(257, 737, 126, 286) : new Rect(0f, 0f, 1f, 1f));
             poster.transform.localRotation = posterTall.transform.localRotation = Quaternion.Euler(0f, 0f, 0.7f);
 
-            if (Set) BuildSet(things);
+            if (shop) BuildShop();
+            else if (Set) BuildSet(things);
             else
             {
             Rect beige = Px(3, 300, 7, 300), dark = Px(985, 880, 30, 130), pages = Px(514, 714, 500, 140), spine = Px(514, 522, 506, 176), front = Px(0, 0, 511, 1023);
@@ -110,7 +114,7 @@ namespace PSXRacing.Devices
             float hidden = WallFrom / Deep(0.40f);
             float Hang(GameObject p, float w, float h, float least)
             {
-                for (float s = Set ? Mathf.Min(1f, (PosterTop - PaperTop - 0.04f) / (h - 0.04f)) : 1f; s >= least; s -= 0.01f)
+                for (float s = Set && !Shop ? Mathf.Min(1f, (PosterTop - PaperTop - 0.04f) / (h - 0.04f)) : 1f; s >= least; s -= 0.01f)
                 {
                     // (a small one hangs lower: the corner button is over it)
                     float top = PosterTop - 0.04f * (1f - s), left = tanH * Deep(top) - 0.006f, right = hidden * Deep(top - h * s) + 0.005f;
@@ -255,14 +259,14 @@ namespace PSXRacing.Devices
         public void Write()
         {
             var s = LifeSimManager.Loaded;
-            WriteSet(s);
-            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Notes(s)) + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");
+            if (Shop) WriteShop(s); else WriteSet(s);
+            string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Shop ? ShopNotes(s) : Notes(s)) + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");
             if (now == written && papers.Count > 0) return;
             written = now;
             foreach (var p in papers) Kill(p);
             papers.Clear();
             if (s == null) return;
-            var notes = Notes(s);
+            var notes = Shop ? ShopNotes(s) : Notes(s);
             (float x, float y, float roll)[] spots = Set   // (clear of the phone on the right and of the mail on the left)
                 ? new[] { (0.1985f, 0.492f, -3.5f), (-0.1995f, 0.478f, 4f), (0.2005f, 0.425f, 2.5f), (-0.1980f, 0.408f, -2.5f) }
                 : new[] { (0.1985f, 0.487f, -3.5f), (-0.1995f, leftNote, 4f), (0.2005f, 0.352f, 2.5f), (-0.1980f, 0.326f, -2.5f) };
@@ -271,7 +275,12 @@ namespace PSXRacing.Devices
             // The calendar: beside the notes where there is wall enough, between them and smaller on 16:9, not at all on 4:3.
             const float CalW = 0.16f, Beside = 0.542f;
             float wall = seenWall - WallFrom;
-            if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, 0.445f, 0.652f), 1f);
+            if (Shop)
+            {
+                if (seenWall >= Beside + CalW * 0.5f + 0.01f) DriversCard(new Vector3(Beside, 0.470f, 0.652f), 1f);
+                else if (wall > 0.09f) DriversCard(new Vector3(WallFrom + wall * 0.5f, 0.318f, 0.652f), Mathf.Min(0.90f, (wall - 0.012f) / 0.17f));
+            }
+            else if (seenWall >= Beside + CalW * 0.5f + 0.01f) Calendar(s, new Vector3(Beside, 0.445f, 0.652f), 1f);
             else if (wall > 0.12f) Calendar(s, new Vector3(WallFrom + wall * 0.5f, 0.304f, 0.652f), Mathf.Min(0.72f, (wall - 0.036f) / CalW));
             foreach (var p in papers) Mark(p);
         }

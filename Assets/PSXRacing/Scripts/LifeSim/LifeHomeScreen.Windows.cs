@@ -67,7 +67,7 @@ namespace PSXRacing.LifeSim
         string pcNavKey = "";
         static int PcWinsMost => deviceLayout ? 6 : 8;   // (the CRT's bar has room for six buttons with their words)
 
-        bool PcDeskOn => PcWindows.On && PcSites.On && HomeMenu.On;
+        static bool PcDeskOn => PcWindows.On && PcSites.On && HomeMenu.On;
 
         // =================== a window's page and the page's fields ===================
 
