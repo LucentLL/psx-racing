@@ -281,7 +281,7 @@ namespace PSXRacing.Devices
             string now = s == null ? "" : s.day + "|" + s.slotIndex + "|" + (s.bookings != null ? s.bookings.Count : 0) + "|" + s.activeCar + "|" + string.Join("/", Shop ? ShopNotes(s) : Notes(s)) + "|" + seenTop.ToString("0.000") + "|" + seenFront.ToString("0.000") + "|" + seenWall.ToString("0.000") + "|" + leftNote.ToString("0.000");
             if (now == written && papers.Count > 0) return;
             written = now;
-            foreach (var p in papers) Kill(p);
+            foreach (var p in papers) { if (p != null) p.SetActive(false); Kill(p); }   // (gone at once: the new ones hang in the same places)
             papers.Clear();
             Stuck.Clear();
             if (s == null) return;

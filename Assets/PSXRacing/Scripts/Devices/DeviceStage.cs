@@ -186,6 +186,9 @@ namespace PSXRacing.Devices
             if (roomOn) room.Write();
         }
 
+        /// <summary>What a page has changed (an order taken, a sheet printed) stands on the notes and in the printer too, while he sits there.</summary>
+        public void Rewrite() { if (up && roomOn && room != null) room.Write(); }
+
         Light Lamp(string name, Quaternion rot, Color c, float intensity, bool shadows)
         {
             var go = new GameObject(name);

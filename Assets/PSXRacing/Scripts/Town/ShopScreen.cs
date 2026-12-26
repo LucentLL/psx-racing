@@ -177,7 +177,7 @@ namespace PSXRacing.Town
             }
             try { Build(MenuKit.HalfWidth * 2f, MenuKit.DesignHeight); }
             finally { MenuKit.DesignHeightOverride = 0f; MenuKit.ScreenSizeOverride = was; }
-            if (onDevice) stage.Device.Activity();
+            if (onDevice) { stage.Device.Activity(); stage.Rewrite(); }
 
             var keys = MenuNav.Collect(page);
             MenuNav.Grid(keys);
