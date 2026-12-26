@@ -96,7 +96,7 @@ namespace PSXRacing.EditorTools
             foreach (var (what, mph, up) in rows)
             {
                 string told = "";
-                if (words.Length > 0 && !words.Any(w => what.Contains(w))) continue; var res = new List<(int thrown, int over3, int roof, int inIt, int through, float top, float left, int acts, Vector3[] end, string who, int beaten)>();
+                if (words.Length > 0 && !words.Any(w => what.Contains(w))) continue; if (Env("PSX_CATA_ROW") != "" && Env("PSX_CATA_ROW") != F(mph, "0") + "@" + F(up * 100f, "0")) continue; var res = new List<(int thrown, int over3, int roof, int inIt, int through, float top, float left, int acts, Vector3[] end, string who, int beaten)>();
                 int noRoom0 = (int)(typeof(CarController).GetField("NoRoomCount", Any)?.GetValue(null) ?? 0);
                 // (PSX_CATA_PARTS=1,2,4: ON again with that part of the rule left out; PSX_CATA_DRAWS=3: three draws of starts)
                 var skipF = typeof(GhostContactFilter).GetField("Skip", Any); var skips = Env("PSX_CATA_PARTS").Split(',').Where(q => q != "").Select(int.Parse).ToArray(); int draws = Env("PSX_CATA_DRAWS") == "" ? 1 : int.Parse(Env("PSX_CATA_DRAWS"));
@@ -105,7 +105,7 @@ namespace PSXRacing.EditorTools
                 // THE ENGINE GIVES FREED NUMBERS OUT BACKWARDS: in every second arm the wreck comes before the car in the pair, and a slow roll over it ends
                 // differently, rule or no rule (12-26: ON with every part left out 18 of 96 cars over 1 ft, OFF 1 of 96). So every arm runs in an even and in an odd place.
                 if (skips.Length > 0) { var kinds = arms.ToList(); arms.Clear(); for (int i = 0; i < kinds.Count; i += 2) { var x = kinds[i]; if (i + 1 < kinds.Count) { var y = kinds[i + 1]; arms.AddRange(new[] { x, y, y, x }); } else arms.AddRange(new[] { x, x }); } }
-                var tops = new Dictionary<(bool, int, int), List<float>>(); var lefts = new Dictionary<(bool, int, int), List<float>>(); int place = -1;
+                var tops = new Dictionary<(bool, int, int), List<float>>(); var wents = new Dictionary<(bool, int, int), int>(); var lefts = new Dictionary<(bool, int, int), List<float>>(); int place = -1;
                 foreach (var (on, skip, draw) in arms)
                 {
                     place++;
@@ -145,7 +145,7 @@ namespace PSXRacing.EditorTools
                     var raw = new Dictionary<(int, int), List<Raw.C>>(); var idOf = new Dictionary<EntityId, int>(); if (book) { Raw.Second(); Raw.Drain(); for (int i = 0; i < me.Count; i++) idOf[me[i].e.box.GetEntityId()] = i; }
                     for (int s = 0; s < 150; s++) { yield return new WaitForFixedUpdate(); if (book) foreach (var q in Raw.Drain()) foreach (var id in new[] { q.a, q.b }) if (idOf.TryGetValue(id, out int c)) { var key = (c, books[me[c].e].pages.Count - 1); if (!raw.TryGetValue(key, out var l)) raw[key] = l = new List<Raw.C>(); l.Add(q); } for (int i = 0; i < me.Count; i++) { var r = me[i].e.rb; top[i] = Mathf.Max(top[i], r.worldCenterOfMass.y - com0[i]); if (s > 2) most[i] = Mathf.Max(most[i], r.linearVelocity.y); } }
                     int w0 = System.Array.IndexOf(top, top.Max()); int inIt = pairs.Count(p => p.b != null && Deep(p.a, new Collider[] { p.b }) > 0.15f);
-                    { var key = (on, skip, place & 1); if (!tops.ContainsKey(key)) { tops[key] = new List<float>(); lefts[key] = new List<float>(); } tops[key].AddRange(top.Select(q => q * Ft)); lefts[key].AddRange(me.Select(q => q.e.rb.linearVelocity.magnitude / Mph)); }
+                    { var key = (on, skip, place & 1); if (!tops.ContainsKey(key)) { tops[key] = new List<float>(); lefts[key] = new List<float>(); wents[key] = 0; } wents[key] += pairs.Count(p => p.a.went); tops[key].AddRange(top.Select(q => q * Ft)); lefts[key].AddRange(me.Select(q => q.e.rb.linearVelocity.magnitude / Mph)); }
                     res.Add((most.Count(q => q > 6f), top.Count(q => q * Ft > 3f), me.Count(q => q.e.tilt > 90f), inIt, pairs.Count(p => p.a.went), top.Max() * Ft, Med(pairs.Select(p => p.a.rb.linearVelocity.magnitude)) / Mph, Acts() - before, me.Select(q => q.e.rb.position).ToArray(), $"{me[w0].e.name}: first {me[w0].e.first}", pairs.Count(p => p.a.touched == 0)));
                     if (book && (on || top.Max() * Ft < 3f)) foreach (int c in Enumerable.Range(0, me.Count).OrderByDescending(i => top[i]).Take(2))
                         {
@@ -171,7 +171,7 @@ namespace PSXRacing.EditorTools
                 var a0 = res[0]; var b0 = res[1]; int same = a0.end.Zip(b0.end, (p, q) => p.x == q.x && p.y == q.y && p.z == q.z ? 1 : 0).Sum(); string P(System.Func<int, string> s) => s(0) + "|" + s(1);
                 Say($"  {what,-34} {mph,3:0} mph {up * 100f,3:0} cm up  thrown {P(i => $"{res[i].thrown,2}")}  over 3 ft {P(i => $"{res[i].over3,2}")}  highest {P(i => $"{F(res[i].top),5}")} ft  roof {P(i => $"{res[i].roof,2}")}  in it {P(i => $"{res[i].inIt,2}")}  through {P(i => $"{res[i].through,2}")}  never touched {P(i => $"{res[i].beaten,2}")}  mph after {P(i => F(res[i].left, "0"))}  the rules acted {P(i => res[i].acts.ToString())}  no room {noRoom}  under the road {P(i => $"{res[i].end.Count(q => q.y < -0.6f)}")}  same {same} of {a0.end.Length}");
                 skipF?.SetValue(null, 0);
-                if (skips.Length > 0) foreach (var q in tops.OrderBy(q => q.Key.Item1).ThenBy(q => q.Key.Item2).ThenBy(q => q.Key.Item3)) { var l = q.Value.OrderBy(z => z).ToList(); Say($"        {(q.Key.Item1 ? q.Key.Item2 == 0 ? "ON, whole     " : "ON without " + q.Key.Item2.ToString().PadRight(3) : "OFF           ")} {(q.Key.Item3 == 0 ? "even" : "odd ")} place, {l.Count} cars: half under {F(l[l.Count / 2], "0.0")} ft, over 1 ft {l.Count(z => z > 1f),2}, 2 ft {l.Count(z => z > 2f),2}, 3 ft {l.Count(z => z > 3f),2}, the highest {string.Join(" ", l.AsEnumerable().Reverse().Take(6).Select(z => F(z)))}, mph after {F(Med(lefts[q.Key]))}"); }
+                if (skips.Length > 0) foreach (var q in tops.OrderBy(q => q.Key.Item1).ThenBy(q => q.Key.Item2).ThenBy(q => q.Key.Item3)) { var l = q.Value.OrderBy(z => z).ToList(); Say($"        {(q.Key.Item1 ? q.Key.Item2 == 0 ? "ON, whole     " : "ON without " + q.Key.Item2.ToString().PadRight(3) : "OFF           ")} {(q.Key.Item3 == 0 ? "even" : "odd ")} place, {l.Count} cars, driven through {wents[q.Key]}: half under {F(l[l.Count / 2], "0.0")} ft, over 1 ft {l.Count(z => z > 1f),2}, 2 ft {l.Count(z => z > 2f),2}, 3 ft {l.Count(z => z > 3f),2}, the highest {string.Join(" ", l.AsEnumerable().Reverse().Take(6).Select(z => F(z)))}, mph after {F(Med(lefts[q.Key]))}"); }
                 if (told != "") Say(told.TrimStart('\n'));
                 if (Env("PSX_CATA_SHOW") == "1") Say($"        highest OFF {a0.who}\n        highest ON  {b0.who}");
             }
