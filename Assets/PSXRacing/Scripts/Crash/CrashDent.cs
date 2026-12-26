@@ -68,6 +68,9 @@ namespace PSXRacing
         // how far the car is shortened at the first, the middle and the last of it
         float sE, s1, sV, s2, sK, sH, hE, h1, hV, h2, dE, dK, sL, slantF, slantR, sB, hB, hL;
         float topY, beltY;
+        /// <summary>How much harder the blow was than this nose lets in (<see cref="CrashWork.BoxIn"/>): its bonnet folds by the blow, or it
+        /// would stay shut at any speed (the car with lamp boxes just ahead of its wheels, 12-26).</summary>
+        public float more;
         // a struck tail: how far one end of its bumper hangs, how much further the middle goes in than the ends
         float sag, bow, aside;
 
@@ -88,7 +91,7 @@ namespace PSXRacing
 
         public static DentField Of(Dent k)
         {
-            var f = new DentField { P = k.p, D = k.d.normalized, d = k.depth, a = k.a, b = k.b, seed = k.seed };
+            var f = new DentField { P = k.p, D = k.d.normalized, d = k.depth, a = k.a, b = k.b, seed = k.seed, more = 1f };
             // across = level where the push is level; a push from above has the car's own sides
             Vector3 up = Mathf.Abs(f.D.y) < 0.8f ? Vector3.up : Vector3.forward;
             f.U = Vector3.Cross(up, f.D).normalized;
@@ -125,7 +128,7 @@ namespace PSXRacing
             sH = Mathf.Clamp(lid, 0.25f, 1.5f);
             // (a trunk's lid is thin and has nothing behind it: it buckles in a hit from behind at half the depth, 12-25: a car
             // struck at 40 mph stood there with a straight tail)
-            float q = sH / 1.2f, one = Smooth(0.37f, 0.45f, d); two = Smooth(0.44f, 0.53f, d);
+            float q = sH / 1.2f, blow = d * more, one = Smooth(0.37f, 0.45f, blow); two = Smooth(0.44f, 0.53f, blow);
             float raw = d;
             if (tail && cutLid && !hatch) d = Mathf.Min(d, 0.62f * sH);      // (a short trunk: past that its lid would lie on itself)
             // (no lid to spring open: past 30 mph the frame horns take the rest, the glass behind stays where it was)
@@ -137,7 +140,7 @@ namespace PSXRacing
             // (never past its own end: on a car with a short tail the push broke off to nothing there and tore the hatch open, 12-25)
             sL = Mathf.Max(sH, 2.2f * d); sK = Mathf.Min(Mathf.Lerp(s2, sV, two) * sL / sH, 0.70f * sL);
             dE = d - Mathf.Min(0.75f * sE, 0.55f * d); dK = 0.36f * dE;
-            hE = (0.010f * Mathf.Clamp01((d - 0.05f) / 0.15f) + 0.040f * Smooth(0.35f, 0.45f, d)) * q;
+            hE = (0.010f * Mathf.Clamp01((d - 0.05f) / 0.15f) + 0.040f * Smooth(0.35f, 0.45f, blow)) * q;
             h2 = Mathf.Lerp(0.026f * Smooth(0.14f, 0.28f, d), Mathf.Lerp(0.155f, 0.175f, two), one) * q;
             sag = bow = roll = 0f;
             if (tail)

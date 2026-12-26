@@ -2709,7 +2709,7 @@ namespace PSXRacing
                     if (q.c.z * F[k].D.z < 0f)
                     {
                         float most = BoxIn * (Vector3.Dot(q.c - F[k].P, F[k].D) - 1.06f * q.r + 0.03f);
-                        if (most > 0.2f && F[k].d > most) { var less = dents[k]; less.depth *= most / F[k].d; F[k] = DentField.Of(less); }
+                        if (most > 0.2f && F[k].d > most) { var less = dents[k]; float more = F[k].d / most; less.depth /= more; F[k] = DentField.Of(less); F[k].more = more; }
                         break;
                     }
             }
