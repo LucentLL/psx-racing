@@ -123,7 +123,12 @@ namespace PSXRacing.LifeSim
             {
                 waiting[p] = json;
                 failed.Remove(p);
-                if (!running) { running = true; Step("no thread for it yet"); System.Threading.Tasks.Task.Run(Writer); }
+                if (!running)
+                {
+                    running = true; Step("its thread has not begun");
+                    if (hand == null || !hand.IsAlive) { hand = new System.Threading.Thread(Hand) { IsBackground = true, Name = "DamageFile" }; hand.Start(); }
+                    else System.Threading.Monitor.PulseAll(gate);
+                }
             }
             if (beside) return true;
             if (!Settle("a write that is waited for")) return false;
@@ -146,6 +151,18 @@ namespace PSXRacing.LifeSim
         /// <summary>For the self-tests: called on the writer's thread with the finished .tmp, before it becomes the file.</summary>
         public static Action<string> BeforeReplace;
         public static int LimitForTest;
+
+        /// <summary>The writer's own thread, asleep between hits. (Until 12-26 it was borrowed from the shared pool: with the pool busy a
+        /// hit waited more than 3.5 s for it, the wait at the game's end ran out, and the file was not there for the next start.)</summary>
+        static System.Threading.Thread hand;
+        static void Hand()
+        {
+            while (true)
+            {
+                lock (gate) while (!running) System.Threading.Monitor.Wait(gate);
+                Writer();
+            }
+        }
 
         static void Writer()
         {
@@ -302,7 +319,7 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || !LifeSimManager.Persists || !maybeFiles) return 0;
             var paths = Files();
-            if (paths.Length == 0) { maybeFiles = false; return 0; }
+            if (paths.Length == 0) { NoFiles(); return 0; }
             int merged = 0;
             foreach (var p in paths)
             {
@@ -332,12 +349,15 @@ namespace PSXRacing.LifeSim
             return merged;
         }
 
+        /// <summary>A scan found nothing: none is looked for again until the next write - unless one is still on its way.</summary>
+        static void NoFiles() { lock (gate) if (!running) maybeFiles = false; }
+
         /// <summary>A car that has just come into being has no crash behind it: a damage file that waits under its id is an
         /// earlier car's (another career's, a test run's) and goes, or the new car would stand there with that one's dents.</summary>
         public static void NewCar(LifeState s, string id)
         {
             if (!maybeFiles || !LifeSimManager.Persists || string.IsNullOrEmpty(id) || s != null && s.FindCar(id) != null) return;
-            if (Files().Length == 0) { maybeFiles = false; return; }
+            if (Files().Length == 0) { NoFiles(); return; }
             int n = DropFiles(id);
             if (n > 0) Dropped("new/" + id + "/" + n, $"{n} file(s) of an earlier car waited for the new {id}");
         }

@@ -20,6 +20,7 @@ namespace PSXRacing.EditorTools
     /// at the player's picture size, OLD (row off) beside NEW for three of them. Then: does the save keep the shape, does a
     /// repair make the car straight, what did it cost (read, prepare, work, send, draw).
     /// PSX_CB_OUT = where the pictures go; PSX_CB_CASES, PSX_CB_CARS (key:up = pop-up lamps raised), PSX_CB_VIEWS narrow it,
+    /// PSX_CB_SIDES=1 bends the doors the new way too (CrashBody.SidesBend), for d20 and d30, view "door" or RL;
     /// PSX_CB_COST=0 leaves the frame times out (a renderer without a card). Report PSXRacing_crashbench.txt.
     ///
     /// <see cref="Run"/> (play mode, -nographics): the same by REAL contacts - rams into the player's R33 and into a
@@ -56,6 +57,8 @@ namespace PSXRacing.EditorTools
                 new Case { id = "t30",    word = "tail, full width, 13 m/s", p = new Vector3(0f, low, -h.z), d = Vector3.forward, a = 0.95f, b = 0.46f, dv = 13.4f },
                 new Case { id = "n45",    word = "nose, full width, 20 m/s", p = new Vector3(0f, low, h.z), d = Vector3.back, a = 0.95f, b = 0.46f, dv = 20.1f },
                 new Case { id = "r45",    word = "nose, front left corner, 20 m/s", p = new Vector3(-0.7f * h.x, low, h.z), d = new Vector3(0.05f, 0f, -1f), a = 0.36f, b = 0.5f, dv = 20.1f },
+                new Case { id = "d20",    word = "a car in the left door, 9 m/s", p = new Vector3(-h.x, -0.3f * h.y, 0.05f * h.z), d = new Vector3(1f, 0f, -0.1f), a = 0.8f, b = 0.3f, dv = 9f },
+                new Case { id = "d30",    word = "a car in the left door, 13 m/s", p = new Vector3(-h.x, -0.3f * h.y, 0.05f * h.z), d = new Vector3(1f, 0f, -0.1f), a = 0.8f, b = 0.3f, dv = 13.4f },
             };
         }
 
@@ -106,7 +109,8 @@ namespace PSXRacing.EditorTools
             string outDir = Env("PSX_CB_OUT", Path.Combine(root, "Screenshots", "crashbench"));
             Directory.CreateDirectory(outDir);
             string report = Path.Combine(outDir, "PSXRacing_crashbench.txt");
-            bool keep = CrashShape.On;
+            bool keep = CrashShape.On, sides = CrashBody.SidesBend;
+            if (Env("PSX_CB_SIDES", "0") == "1") CrashBody.SidesBend = true;
             try
             {
                 Random.InitState(1999);
@@ -167,6 +171,7 @@ namespace PSXRacing.EditorTools
                         float fov = 34f;
                         if (view == "top") { eye = new Vector3(-1.2f, 4.6f, 3.4f); at = new Vector3(0f, 0.5f, 0.4f); fov = 40f; }
                         if (view == "low") { eye = new Vector3(-1.45f, 0.75f, 4.3f); at = new Vector3(-0.35f, 0.55f, 1.8f); fov = 28f; }
+                        if (view == "door") { eye = new Vector3(-4.6f, 1.35f, 1.9f); at = new Vector3(-0.6f, 0.6f, 0.05f); fov = 34f; }
                         if (view == "nose") { eye = new Vector3(-1.5f, 1.35f, 4.3f); at = new Vector3(-0.1f, 0.6f, 1.6f); fov = 34f; }
                         Vector3 g = new Vector3(0f, box.center.y - def.colliderCenter.y, 0f);
                         cam.fieldOfView = fov;
@@ -227,7 +232,7 @@ namespace PSXRacing.EditorTools
             catch (System.Exception e) { L("FAIL " + e); }
             finally
             {
-                CrashShape.On = keep;
+                CrashShape.On = keep; CrashBody.SidesBend = sides;
                 L("CRASH BENCH DONE");
                 File.WriteAllText(report, log.ToString());
                 File.WriteAllText(Path.Combine(root, "PSXRacing_crashbench.txt"), log.ToString());
