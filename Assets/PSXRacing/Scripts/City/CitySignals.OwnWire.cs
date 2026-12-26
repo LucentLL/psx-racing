@@ -13,9 +13,17 @@ namespace PSXRacing.City
         /// </summary>
         static void OwnWire(Junction j, int i, SignalTile st)
         {
-            if (OwnWire(j, i, st, false) || OwnArm(j, i, st) || OwnWire(j, i, st, true)) return; ownAny = true; try { if (OwnWire(j, i, st, true)) return; } finally { ownAny = false; }
+            if (KeptArm(j, i, st) || OwnWire(j, i, st, false) || OwnArm(j, i, st) || OwnWire(j, i, st, true)) return; ownAny = true; try { if (OwnWire(j, i, st, true)) return; } finally { ownAny = false; }
             if (OwnPost(j, i, st)) return;
             if (OwnFails != null) OwnFails.Add($"junction {j.id} approach {i} edge {j.approaches[i].edge} '{mapNow.edges[j.approaches[i].edge].name}': {WhyNoFoot(j, i)}");
+        }
+        /// <summary>By name: the arm's pole stands where PC143 has it and the arm reaches as far as the lane has moved (plan t38: South Tryon Street at Bland Street, 4 ft; no other foot is free there). at: the stop line.</summary>
+        static readonly (Vector2 at, Vector2 foot)[] keptArms = { (new Vector2(-3378.5f, 3652.0f), new Vector2(-3356.34f, 3649.88f)) };
+        static bool KeptArm(Junction j, int i, SignalTile st)
+        {
+            var a = j.approaches[i];
+            foreach (var q in keptArms) if ((a.at - q.at).sqrMagnitude < 9f && FootOk(q.foot, 1.0f, PoleW * 0.5f)) { howNow = HowMast; if (!MastArm(j, a, q.foot, st, 1)) continue; st.mastArms++; OwnArms++; return true; }
+            return false;
         }
         /// <summary>Two lanes or more and, after the corner wire, the arms and the supplements, still only one light in view (or none): two faces on a wire or an arm of the approach's own. The next
         /// build's stop lines and lanes come from photographs; the corner wire was hung for the old ones and passed the new lanes by (49 such approaches fell from two lights to one).
