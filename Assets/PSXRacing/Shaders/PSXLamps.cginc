@@ -330,7 +330,28 @@ float  _PSXLampCount;
 // a fraction of the loop, which pays for the PC's sixteen street slots.
 float  _PSXLampPoints;
 float4 _PSXLampPos[PSX_MAX_LAMPS];    // xyz lamp head (world), w = pool radius (m)
+// (taillamps-1225, LAB row "twotaillamps"; StreetLights.SetWide) A car's tail lamp is ONE light on the road, between its
+// two lenses, and the paint mirrored that one point: a single red spot in the middle of the car ahead. Its lenses, for
+// the mirror image alone (specOn 2): xyz from the light to the outer end of a lens strip (m, world), w = the inner end's
+// share of that (0: one strip across the car); + 2: only the lens on xyz's side burns; < 0: neither. All zero: the point.
+// Only PSX/CarPaint defines PSX_LAMP_WIDE: no other shader carries a line of it.
+#ifdef PSX_LAMP_WIDE
+float4 _PSXLampWide[PSX_MAX_LAMPS];
+#endif
 float4 _PSXLampColor[PSX_MAX_LAMPS];  // rgb = LINEAR colour x intensity x edge fade, w = kind (0 street: aimed down, 1 point/omni)
+
+#ifdef PSX_LAMP_WIDE
+/// The place on a car's two lens strips (_PSXLampWide) that the mirror ray `R` passes closest to, from the surface; `L` is
+/// the way to the light between them. One lens is found, not two images drawn: the strips are each other's mirror image.
+float3 PSXLampWide(float3 R, float3 L, float4 W)
+{
+    float rh = dot(R, W.xyz);
+    float u = (rh * dot(R, L) - dot(L, W.xyz)) / max(dot(W.xyz, W.xyz) - rh * rh, 1e-4);
+    float one = step(1.5, W.w);
+    float side = (one > 0.5 || u >= 0.0) ? 1.0 : -1.0;
+    return L + W.xyz * (side * clamp(u * side, W.w - 2.0 * one, 1.0));
+}
+#endif
 
 /// THE ONE LOOP. Diffuse and specular from every lamp in the table, sharing
 /// each lamp's L / distance / falloff, so a shader that wants both (the wet
@@ -388,7 +409,18 @@ void PSXLampsCore(float3 wpos, float3 N, float3 V, float power, float specOn, fl
         {
             float nh;
             if (specOn > 1.5)
-                nh = PSXLampImage(V, l, d, lerp(LAMP_LENS_POINT, LAMP_LENS_STREET, street), power);   // (V IS the mirror ray here)
+            {
+                float3 li = l;
+                float di = d;
+                #ifdef PSX_LAMP_WIDE
+                float4 W = _PSXLampWide[j];
+                if (dot(W.xyz, W.xyz) > 1e-4) { li = PSXLampWide(V, L, W); di = max(length(li), 0.05); li /= di; }
+                #endif
+                nh = PSXLampImage(V, li, di, lerp(LAMP_LENS_POINT, LAMP_LENS_STREET, street), power);   // (V IS the mirror ray here)
+                #ifdef PSX_LAMP_WIDE
+                nh *= step(-0.5, W.w);
+                #endif
+            }
             else
             {
                 float3 hv = l + V;

@@ -1579,6 +1579,14 @@ namespace PSXRacing
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
                 def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
             });
+            // taillamps-1225: read at every table push, so live
+            Register(new LabRow
+            {
+                id = "twotaillamps", group = LabGroup.Cars, name = "TWO TAIL LAMPS IN THE PAINT", when = LabWhen.Now,
+                look = "Night, hood view, close behind another car: your hood mirrors its two tail lamps where they are, not one red spot between them.",
+                env = new[] { "PSX_TAILLAMPS_TWO" }, members = new[] { "StreetLights.TwoTailLamps" },
+                def = () => false,   // OFF until the owner has seen it
+            });
             // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
             Register(new LabRow
             {

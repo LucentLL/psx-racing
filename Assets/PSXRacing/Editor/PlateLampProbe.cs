@@ -20,7 +20,7 @@ namespace PSXRacing.EditorTools
     {
         const string MapDir = "Assets/PSXRacing/Resources/CarLights/";
 
-        static Color32[] LoadMap(string key, out int w, out int h)
+        internal static Color32[] LoadMap(string key, out int w, out int h)
         {
             w = h = 0;
             string p = MapDir + key + "_lightmask.png";
@@ -264,7 +264,7 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        static bool RayUV(List<CarLampFinder.Tri> tris, Vector3 o, Vector3 dir, out Vector3 hit, out Vector3 n, out Vector2 uv)
+        internal static bool RayUV(List<CarLampFinder.Tri> tris, Vector3 o, Vector3 dir, out Vector3 hit, out Vector3 n, out Vector2 uv)
         {
             hit = n = Vector3.zero; uv = Vector2.zero;
             float best = float.MaxValue;
