@@ -13,6 +13,8 @@ namespace PSXRacing.LifeSim
         bool AtHome { get; }
         /// <summary>He stands and talks (true), or walks on (false).</summary>
         void Hands(bool onPhone);
+        /// <summary>The desk he sits at with his phone on it, or null: on foot it is in his pocket.</summary>
+        Devices.DeviceStage Desk { get; }
         /// <summary>A line of the scene's own.</summary>
         void Say(string line);
         /// <summary>Out of the scene, to a page of the house. What the drive cost is banked on the way.</summary>

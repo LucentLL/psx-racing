@@ -78,6 +78,8 @@ namespace PSXRacing.OnFoot
 
         public bool Paused => PauseMenu.IsOpen;
 
+        Devices.DeviceStage IPhoneGround.Desk => desk && Town.ShopScreen.Up != null ? Town.ShopScreen.Up.Stage : null;
+
         public bool AtHome => screen != null && screen.place == Town.TownLayout.StreetName;
 
         public void Hands(bool onPhone)

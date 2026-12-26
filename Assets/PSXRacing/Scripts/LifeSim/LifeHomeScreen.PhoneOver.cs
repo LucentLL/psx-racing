@@ -53,7 +53,7 @@ namespace PSXRacing.LifeSim
             OverForget();
             var on = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             overFocus = on != null && on.name.StartsWith("Btn_", System.StringComparison.Ordinal) ? on.name.Substring(4) : null;
-            if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; over.OnDesk = at => deviceUp && deviceStage != null && deviceStage.PhoneInSight && deviceStage.PhoneAt(at); }
+            if (over == null) { over = PhoneOver.Make(transform); over.Tapped = OverTap; over.OnDesk = at => OverDeskSeen && OverDesk.PhoneAt(at); }
             if (ground != null) GroundOpen();
             over.Show();
             OverEnter(call.step);
@@ -103,13 +103,18 @@ namespace PSXRacing.LifeSim
             ShopTalk.Ringing = null;
         }
 
+        /// <summary>The desk before him: his own, or the shop's. Null on foot and on a page that fills the window.</summary>
+        Devices.DeviceStage OverDesk => ground != null ? ground.Desk : deviceUp ? deviceStage : null;
+        /// <summary>His phone lies on it in sight: there it rings.</summary>
+        bool OverDeskSeen => OverDesk != null && OverDesk.PhoneInSight;
+
         // =================== step by step ===================
 
         void OverEnter(PhoneStep step)
         {
             overStep = step;
             overAt = Time.unscaledTime;
-            over.Ring(step == PhoneStep.Bell, deviceUp && deviceStage != null && deviceStage.PhoneInSight);   // (one phone: in its base while it rings there in sight)
+            over.Ring(step == PhoneStep.Bell, OverDeskSeen);   // (one phone: in its base while it rings there in sight)
             switch (step)
             {
                 case PhoneStep.Bell: PhoneSounds.Loop(PhoneSounds.Cue.Bell); break;
