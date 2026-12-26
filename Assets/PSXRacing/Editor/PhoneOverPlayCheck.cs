@@ -44,7 +44,9 @@ namespace PSXRacing.EditorTools
             ShopTalk.On = true;
             ShopTalk.FullDayOverride = 0;
             ShopTalk.Ringing = null;
-            PhoneLine.On = true;
+            bool asStarted = PhoneLine.On, row = LabSwitches.Find("phoneover").Default;
+            Check(asStarted && row, "the phone over the screen is ON as the game starts", "LAB row: " + (row ? "ON" : "OFF") + ", code: " + (asStarted ? "ON" : "OFF"));
+            PhoneLine.On = true;   // (so that the rest still tells something when it was not)
             LifeHomeScreen.PcOnline = true;
             LifeSimManager.UseScratchSave("PhoneOverPlayCheck");   // (a new game is started and saved: under its own key)
             LifeSimManager.StartNewGame("Call Check", 24, LifeRules.DefaultJobIndex);
@@ -213,11 +215,20 @@ namespace PSXRacing.EditorTools
             Check(FindObjectsByType<Text>().Any(t => t.text == "SIGNED UP"), "the page has the stamp");
         }
 
+        /// <summary>The handset is all the way up: it rises by steps that are capped, so a full PC takes longer over it than the clock says.</summary>
+        IEnumerator Risen()
+        {
+            var lift = typeof(PhoneOver).GetField("lift", BindingFlags.NonPublic | BindingFlags.Instance);
+            yield return Until(() => Over != null && (float)lift.GetValue(Over) >= 1f, 8f);
+            yield return Frames(4);
+        }
+
         IEnumerator PadTo(string name)
         {
             // the shortest way over the links the page gives its controls, then the real presses along it (feeling along all four
             // ways took longer than a phone rings on a full PC, and a page with a way back at its end was walked in a ring)
             int n = 0;
+            var went = new List<string> { Sel() };   // (for a wrong line: every press, where it stood after it, and how long the frames were)
             for (int tries = 0; tries < 3 && Sel() != name; tries++)
             {
                 var go = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
@@ -239,9 +250,21 @@ namespace PSXRacing.EditorTools
                 if (goal == null) break;
                 var way = new List<GamepadButton>();
                 for (var s = goal; came[s].at != null; s = came[s].at) way.Insert(0, came[s].by);
-                foreach (var by in way) { yield return Press(by); n++; }
+                foreach (var by in way)
+                {
+                    int f = Time.frameCount;
+                    float t = Time.unscaledTime;
+                    // (let go as soon as it moved: held longer than the menu's repeat delay, which three frames can be on a full PC, it moves twice)
+                    string stood = Sel();
+                    InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(by));
+                    for (int held = 0; held < 3 && (held == 0 || Sel() == stood); held++) yield return null;
+                    InputSystem.QueueStateEvent(pad, new GamepadState());
+                    yield return Frames(4);
+                    n++;
+                    went.Add(by + " (" + ((Time.unscaledTime - t) * 1000f / Mathf.Max(1, Time.frameCount - f)).ToString("0") + " ms a frame) " + Sel());
+                }
             }
-            Check(Sel() == name, "the pad reaches " + name, Sel() == name ? n + " presses" : "it stands on " + Sel());
+            Check(Sel() == name, "the pad reaches " + name, Sel() == name ? n + " presses" : "it stands on " + Sel() + "; " + string.Join(" > ", went));
         }
 
         IEnumerator Until(Func<bool> ok, float seconds)
@@ -488,11 +511,11 @@ namespace PSXRacing.EditorTools
             Check(ShopTalk.CaseOf(S, car).state == ShopTalk.Working && S.money == cash, at + ": do all of it, nothing paid yet", Now?.Said);
 
             // ---- 5. the pointer on the handset's own keys ----
-            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Risen();
             yield return ClickAt(KeyPx('0'), "PhonePicture", "the pointer hits the handset");
             Check(Over == null, "its 0: hung up");
             PhoneLine.TakeOut();
-            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Risen();
             Check(Over != null, "the phone is out");
             if (Over != null)
             {
