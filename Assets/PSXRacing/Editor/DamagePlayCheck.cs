@@ -302,7 +302,7 @@ namespace PSXRacing.EditorTools
             }, 5f);
             yield return PushedRun();
             yield return AgainRun();
-            foreach (float mph in new[] { 30f, 50f }) yield return RockRun(mph);
+            foreach (float mph in new[] { 30f, 40f, 50f }) yield return RockRun(mph);
         }
 
         TrackPath along;
@@ -375,7 +375,7 @@ namespace PSXRacing.EditorTools
             var put = new List<RailTouch>();
             foreach (var c in FindObjectsByType<Collider>(FindObjectsSortMode.None))
                 if ((c.name.StartsWith("BankRock") || c.name == "BankColl") && (c.bounds.center - p).magnitude < v * 5f + 60f) put.Add(c.gameObject.AddComponent<RailTouch>());
-            RailTouch.Pause = 0f; RailTouch.Last = -1f; RailTouch.Steps = 0;
+            RailTouch.Pause = 0f; RailTouch.Last = -1f; RailTouch.Steps = RailTouch.Again = 0;
             float t0 = Time.time;
             car.TeleportTo(at + Vector3.up * 0.6f, Quaternion.LookRotation(d, Vector3.up));
             yield return Fixed(0.3f);
@@ -393,8 +393,11 @@ namespace PSXRacing.EditorTools
             // a scuff that opened while the same flank was still rubbing, or had let go for less than MergeSeconds
             var needless = inc.Skip(1).Where(i => i.band <= 1 && i.side * side > 0 && inc.Any(o => o != i && o.t0 < i.t0 && o.side * side > 0 && o.band <= 1 && i.t0 - o.tLast < DamageModel.MergeSeconds)).ToList();
             int touched = put.Count(r => r != null && r.touched);
-            Check(RailTouch.Steps > 10 && needless.Count == 0 && inc.Count > 0, "along a real rock face at " + mph + " mph (point " + from + ", " + (side > 0 ? "right" : "left") + "): " + touched +
-                  " stones or banks touched in " + RailTouch.Steps + " steps, longest pause " + RailTouch.Pause.ToString("0.00") + " s, " + inc.Count + " hit(s), " + needless.Count + " of them inside a running scrape; let go at " + end.ToString("0") + " mph",
+            // (a run shows the fault only where the car lets go and touches again while the hit is still open. "More than 10 steps" stood here:
+            // at 50 mph the face is over in 0.7 s and 10 steps, and in those 10 the older rule had shown its extra hit, 12-26)
+            if (RailTouch.Again == 0) Note("rock at " + mph + " mph: never let go of and touched again within " + DamageModel.MergeSeconds + " s, this run proves nothing about the second touch");
+            Check(RailTouch.Steps > 0 && needless.Count == 0 && inc.Count > 0, "along a real rock face at " + mph + " mph (point " + from + ", " + (side > 0 ? "right" : "left") + "): " + touched +
+                  " stones or banks touched in " + RailTouch.Steps + " steps, let go and touched again " + RailTouch.Again + " time(s), longest pause " + RailTouch.Pause.ToString("0.00") + " s, " + inc.Count + " hit(s), " + needless.Count + " of them inside a running scrape; let go at " + end.ToString("0") + " mph",
                   string.Join(" | ", inc.Take(8).Select(i => Show(i) + " @" + (i.t0 - t0).ToString("0.0") + " to " + (i.tLast - t0).ToString("0.0") + " s " + i.what)));
             Note("  the bill: " + Bill());
             foreach (var r in put) if (r != null) Destroy(r);
@@ -768,8 +771,9 @@ namespace PSXRacing.EditorTools
         public bool touched;
         /// <summary>When any piece was touched last, and the longest time none was in between.</summary>
         public static float Last = -1f, Pause;
-        public static int Steps;
-        void Touch() { touched = true; if (Time.time > Last) Steps++; if (Last >= 0f) Pause = Mathf.Max(Pause, Time.time - Last); Last = Time.time; }
+        /// <summary>...how many steps it was touched in, and how often it was let go of and touched again within the time one hit stays open.</summary>
+        public static int Steps, Again;
+        void Touch() { touched = true; if (Time.time > Last) Steps++; if (Last >= 0f && Time.time - Last > 0.1f && Time.time - Last < DamageModel.MergeSeconds) Again++; if (Last >= 0f) Pause = Mathf.Max(Pause, Time.time - Last); Last = Time.time; }
         void OnCollisionEnter(Collision c) => Touch();
         void OnCollisionStay(Collision c) => Touch();
     }
