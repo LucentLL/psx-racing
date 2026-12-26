@@ -78,6 +78,33 @@ namespace PSXRacing
         public static bool Round { get => round; set => round = value && !Application.isMobilePlatform; }
         static bool round = !Application.isMobilePlatform &&
             (System.Environment.GetEnvironmentVariable("PSX_GLOWROUND") is string v && v.Length > 0 ? v == "1" : RoundDefault);
+        /// <summary>...from this many lines up. Where the square breaks off, a moon's stands 3 of 255 high in the dirt's own buffer at 998
+        /// lines, 5 at 1400, 7 at 1600, 9 at 2054. At 998 the old picture is round and smooth (seen 12-25), and the round one drew the
+        /// edges of the lens' dust there. So: below this the row changes nothing at all (byte for byte, tested).</summary>
+        public const int RoundLines = 1400;
+        static int roundFrom = RoundLines;   // (the tools set it)
+        /// <summary>Is the glow of a picture of <paramref name="lines"/> lines the round one? The picture as it is rendered, not the window.</summary>
+        public static bool RoundAt(int lines) => Round && lines >= roundFrom;
+
+        /// <summary>What is bright near each pixel, for the lens' grime (SpeedBlurFeature's LensPass, passes 2 and 3 of PSX/Lens), of a picture
+        /// this large: the block f, the level's size, the Gaussian's sigma and reach in its texels, toe and gain, half floats or bytes.</summary>
+        public struct Dirt { public int f, aw, ah, bw, bh, reach; public float taps; public Vector4 toe; public bool half; }
+
+        /// <summary>The old dirt ring's radius, picture heights (PSX/Lens DIRT_RING), and its share of the weight (twelve taps of thirteen;
+        /// the last was the pixel itself): the Gaussian that replaced it (2026-10-16) is as wide, RMS.</summary>
+        const float DirtRing = 0.055f, DirtRingShare = 12f / 13f;
+
+        public static Dirt DirtOf(int w, int h)
+        {
+            var d = new Dirt { f = Factor(h), reach = 6 }; int f = d.f;
+            d.aw = (w + f - 1) / f; d.ah = (h + f - 1) / f; d.bw = Mathf.Max(1, (d.aw + 1) / 2); d.bh = Mathf.Max(1, (d.ah + 1) / 2);
+            float sigma = DirtRing * Mathf.Sqrt(DirtRingShare) * h / Mathf.Sqrt(2f);
+            d.taps = Mathf.Sqrt(Mathf.Max(sigma * sigma - f * f, 0.25f * f * f)) / (2f * f);
+            // (clouds-1224) round to its end, as bright in the middle and in all as it was
+            if (RoundAt(h)) { RoundBlur(ref d.taps, out d.reach, out float gain); d.toe = new Vector4(RoundToe, gain, 0f, 0f); d.half = true; }
+            return d;
+        }
+
         /// <summary>What the rounding to eight bits took from the faintest light, taken softly instead (many far lamps would add up to a haze).</summary>
         public const float RoundToe = 0.0005f;
 
@@ -85,7 +112,7 @@ namespace PSXRacing
         /// height is a fifth weaker. 1: the old glow where the square was, and it runs out beyond (more light in all).</summary>
         public static float RoundWide = 0f;
         /// <summary>For the grime's blur: sigma (taps), taps each way, and the gain that keeps the middle.</summary>
-        public static void RoundBlur(ref float taps, out int reach, out float gain)
+        static void RoundBlur(ref float taps, out int reach, out float gain)
         {
             float even = Even(taps, 6);
             taps = Mathf.Lerp(even, taps, RoundWide);
@@ -101,8 +128,8 @@ namespace PSXRacing
             return sum / Mathf.Sqrt(2f * Mathf.PI);
         }
 
-        static RenderTextureFormat Format =>
-            Round && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
+        static RenderTextureFormat Format(int lines) =>
+            RoundAt(lines) && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
 
         static Shader shader;
         static Material material;
@@ -129,9 +156,9 @@ namespace PSXRacing
         {
             int f = Factor(sourceHeight);
             int w = Mathf.Max(1, (sourceWidth + f - 1) / f), h = Mathf.Max(1, (sourceHeight + f - 1) / f);
-            if (glow != null && glow.width == w && glow.height == h && glow.format == Format && glow.IsCreated()) return false;
+            if (glow != null && glow.width == w && glow.height == h && glow.format == Format(sourceHeight) && glow.IsCreated()) return false;
             Release(ref glow);
-            glow = new RenderTexture(w, h, 0, Format, RenderTextureReadWrite.Linear)
+            glow = new RenderTexture(w, h, 0, Format(sourceHeight), RenderTextureReadWrite.Linear)
             {
                 name = "PSXHalation",
                 filterMode = FilterMode.Bilinear,
@@ -194,8 +221,9 @@ namespace PSXRacing
             float sa = Mathf.Sqrt(Mathf.Max(s1 * s1 - f * f / 4f, 0.09f * f * f)) / f;
             float sb = Mathf.Sqrt(Mathf.Max(s2 * s2 - 7f * f * f / 6f, 0.36f * f * f)) / (2f * f);
             int n = 4;
-            if (Round) { sa = Even(sa, n); sb = Even(sb, n); n = 6; }
-            var fmt = Format;
+            bool round = RoundAt(sourceHeight);
+            if (round) { sa = Even(sa, n); sb = Even(sb, n); n = 6; }
+            var fmt = Format(sourceHeight);
 
             cmd.BeginSample(Profile);
             cmd.GetTemporaryRT(EId, aw, ah, 0, FilterMode.Bilinear, fmt, RenderTextureReadWrite.Linear);
@@ -218,7 +246,7 @@ namespace PSXRacing
             cmd.SetGlobalVector(StepId, new Vector4(1f / aw, 0f, sa, n));
             cmd.Blit(EId, TaId, material, BlurPass);
             cmd.SetGlobalTexture(AuxId, GbId);
-            cmd.SetGlobalVector(MixId, new Vector4(InnerShare, 1f - InnerShare, Round ? RoundToe : 0f, 0f));
+            cmd.SetGlobalVector(MixId, new Vector4(InnerShare, 1f - InnerShare, round ? RoundToe : 0f, 0f));
             cmd.SetGlobalVector(StepId, new Vector4(0f, 1f / ah, sa, n));
             cmd.Blit(TaId, glow, material, BlurPass);
 
