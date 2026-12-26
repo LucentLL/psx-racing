@@ -616,8 +616,8 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// THE WHOLE HANDSET: every pixel of it as its own camera drew it must be there again in the finished picture. Its outline comes
         /// from the handset alone (no words, no dark), its size from the handset's own picture, so that an edge of the window, a panel or
-        /// anything else over it is missed pixels. For comparison: how much of it the way of before (the canvas 5 cm behind the near
-        /// plane of the world's camera) loses to a near wall.
+        /// anything else over it is missed pixels. For comparison: whether a canvas hung 5 cm behind the near plane of the world's
+        /// camera, as this check took its pictures first, would stand behind the nearest thing here.
         /// </summary>
         void Whole(string name, PhoneOver o, Camera own, Camera cam, Color32[] all, Color32[] world, int w, int h, Func<Color, Color32[]> draw)
         {
@@ -649,12 +649,10 @@ namespace PSXRacing.EditorTools
             float scale = h / MenuKit.DesignHeight;
             float want = (float)solid / mine.Length * pic.rectTransform.rect.width * pic.rectTransform.rect.height * scale * scale;
             int there = 0, seen = 0, sl = w, sr = -1, slo = h, shi = -1;
-            var spot = new List<int>();
             for (int i = 0; i < b.Length; i++)
             {
                 if (Mathf.Abs(b[i].r - wh[i].r) + Mathf.Abs(b[i].g - wh[i].g) + Mathf.Abs(b[i].b - wh[i].b) > 6) continue;
                 there++;
-                spot.Add(i);
                 if (Mathf.Abs(b[i].r - all[i].r) + Mathf.Abs(b[i].g - all[i].g) + Mathf.Abs(b[i].b - all[i].b) > 8) continue;
                 seen++;
                 sl = Mathf.Min(sl, i % w); sr = Mathf.Max(sr, i % w); slo = Mathf.Min(slo, i / w); shi = Mathf.Max(shi, i / w);
@@ -664,15 +662,6 @@ namespace PSXRacing.EditorTools
             // from edge to edge as tall and as wide as it was drawn
             float px = pic.rectTransform.rect.width * scale / rw, py = pic.rectTransform.rect.height * scale / rh;
             bool full = Mathf.Abs((r - l + 1) * px - (sr - sl + 1)) <= 3f && Mathf.Abs((hi - lo + 1) * py - (shi - slo + 1)) <= 3f;
-            // the way of before
-            var c = o.Canvas;
-            float was = c.planeDistance;
-            c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f;
-            var before = Draw(cam, w, h);
-            c.worldCamera = own; c.planeDistance = was;
-            int lost = 0;
-            int Far(Color32 p, Color32 q) => Mathf.Abs(p.r - q.r) + Mathf.Abs(p.g - q.g) + Mathf.Abs(p.b - q.b);
-            foreach (int i in spot) if (Far(before[i], world[i]) < Far(before[i], b[i])) lost++;
             // and whether the world's camera looks through the wall he stands at: what it sees nearest, at the edges of the picture
             float near = float.MaxValue;
             float aspectWas = cam.aspect;
@@ -683,7 +672,7 @@ namespace PSXRacing.EditorTools
                 if (Physics.Raycast(cam.transform.position, dir, out var hit, 5f, ~(1 << 2), QueryTriggerInteraction.Ignore) && !(hit.collider is CharacterController)) near = Mathf.Min(near, hit.distance * Vector3.Dot(dir, cam.transform.forward));
             }
             cam.aspect = aspectWas;
-            Check(clear > 0.998f && part > 0.97f && part < 1.02f && full && edge == 0, name + ": the handset is whole", (clear * 100f).ToString("0.0") + " % of it to be seen at " + w + "x" + h + ", " + (sr - sl + 1) + " x " + (shi - slo + 1) + " pixels of " + ((r - l + 1) * px).ToString("0") + " x " + ((hi - lo + 1) * py).ToString("0") + ", area " + (part * 100f).ToString("0.0") + " %, " + edge + " pixels at its own picture's edge; the old way of taking the picture loses " + (100f * lost / Mathf.Max(1, there)).ToString("0") + " %; nearest thing " + (near < 100f ? near.ToString("0.00") : "over 5") + " m, the camera begins at " + cam.nearClipPlane.ToString("0.00") + " m");
+            Check(clear > 0.998f && part > 0.97f && part < 1.02f && full && edge == 0, name + ": the handset is whole", (clear * 100f).ToString("0.0") + " % of it to be seen at " + w + "x" + h + ", " + (sr - sl + 1) + " x " + (shi - slo + 1) + " pixels of " + ((r - l + 1) * px).ToString("0") + " x " + ((hi - lo + 1) * py).ToString("0") + ", area " + (part * 100f).ToString("0.0") + " %, " + edge + " pixels at its own picture's edge; nearest thing " + (near < 100f ? near.ToString("0.00") : "over 5") + " m, the camera begins at " + cam.nearClipPlane.ToString("0.00") + " m" + (near < cam.nearClipPlane + 0.05f ? " (a canvas hung before it at " + (cam.nearClipPlane + 0.05f).ToString("0.00") + " m would be cut here)" : "") + (near < cam.nearClipPlane ? " HE SEES THROUGH IT" : ""));
         }
 
         void Done()
