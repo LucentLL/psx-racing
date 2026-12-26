@@ -12,7 +12,7 @@ namespace PSXRacing.City
     //
     //  THE RULE    A cell of road pavement whose middle is inside keeps what lies outside the crossing's own triangles, cut at their edge, where that edge is the row the road
     //  joins at; past a curb line nothing is laid (there it would stick out into the walk). Pieces narrower than MeNarrowM are left out.
-    //  Curbs, walks, medians and grass keep the rule of the middle. PSX_CITY_MASKEDGE: on, 0 = off.
+    //  Curbs, walks, medians and grass keep the rule of the middle. ON (road build, 12-26); PSX_CITY_MASKEDGE=0: as PC144.
     // ======================================================================
     public static partial class CityMeshes
     {

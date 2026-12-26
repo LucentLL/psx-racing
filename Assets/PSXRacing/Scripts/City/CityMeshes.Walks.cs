@@ -2210,13 +2210,15 @@ namespace PSXRacing.City
             lotCurbWhy = 6;
             if (GroundLotGapsOn && !lotEntPassRunning && LotAcrossNarrowGap(map, m, outw)) return false;
             lotCurbWhy = 7;
-            if (soft) { lotCurbSoft = true; return false; }
+            if (soft) { if (LotCurbNearOn && !lotEntPassRunning) return true; lotCurbSoft = true; return false; }
             return true;
         }
 
         /// <summary>(ROADSALL-18) the last refusal of a surveyed lot's kerb was the street's nearness alone, 1 to 3 m past its
         /// walk: nothing stands or passes there.</summary>
         static bool lotCurbSoft;
+        /// <summary>(GROUND 145) PSX_CITY_LOTCURBNEAR=1: a surveyed lot keeps its curb along the strip of grass behind a walk, 3 ft wide and more (off: from 10 ft on). A shop on Little Rock Road lost the curb of its islands when the walk moved to its surveyed place.</summary>
+        static readonly bool LotCurbNearOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LOTCURBNEAR") == "1";
         /// <summary>(tools) which test refused last: 1 a mouth's apron, 2 a building, 3 the ground's own paving, 4 the street,
         /// 5 another lot, 6 a narrow strip to another lot's asphalt, 7 the street's nearness alone; and every surveyed lot's pieces
         /// of the tiles built while the log is not null (lot, edge * 1000 + piece, middle, length, 0 laid or why not).</summary>

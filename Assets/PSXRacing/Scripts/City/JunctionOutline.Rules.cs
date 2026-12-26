@@ -248,6 +248,7 @@ namespace PSXRacing.City
         static Surface JoFillSurface(CityMap map, JunctionSurfaces.Built b)
         {
             int n = b.ownerNode; var arms = b.res.arms;
+            if (ThruToneOn) { float tr = 0f; Surface ts = default; foreach (int m in b.nodes) { float r = ThruTone(map, m, out var q); if (r > tr) { tr = r; ts = q; } } if (tr > 0f) return ts; }
             int ia = -1, ib = -1; float best = float.MaxValue;
             for (int i = 0; i < arms.Count; i++)
                 for (int j = i + 1; j < arms.Count; j++)

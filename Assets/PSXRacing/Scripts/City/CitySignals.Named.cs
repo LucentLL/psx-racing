@@ -5,7 +5,7 @@ namespace PSXRacing.City
     /// <summary>
     /// (MEDIANS-145) Crossings that carry a full signal in the overhead photo (heads over the road, a stop line on every approach, crosswalks) and in the map only as signalled footways, so that no signal node ever marked them. Counted over
     /// the whole city: the game's 1,163 signals against every signal node and every signalled footway of the map, the differences looked at in the photo. Crossings with a pedestrian signal beside them, where the side street keeps its STOP, are not in here.
-    /// Read by everything that asks CitySignals.All: the poles, the stop lines, the traffic, the race cars. PSX_CITY_SIGNAMED=0: as PC144.
+    /// Read by everything that asks CitySignals.All: the poles, the stop lines, the traffic, the race cars. ON (road build, 12-26); PSX_CITY_SIGNAMED=0: as PC144.
     /// </summary>
     public static partial class CitySignals
     {

@@ -111,6 +111,23 @@ namespace PSXRacing
                 prevE = e.index; prevFwd = fwd; prevHi = hi; prevLo = lo;
             }
             if (pts.Count < 2 || acc < 1f) return false;
+            // in a place whose paint is traced from the photo: onto the traced lanes (off: not reached)
+            List<float> laneOwn = null;
+            if (CityMeshes.PaintPlanOn)
+            {
+                var ow = new List<bool>(rawE.Count); foreach (int re in rawE) ow.Add(map.edges[re].oneway);
+                laneOwn = new List<float>(pts.Count);
+                if (!CityMeshes.PpRaceLine(pts, ow, null, laneOwn)) laneOwn = null;
+                else
+                {
+                    arcs.Clear(); acc = 0f; for (int i = 0; i < pts.Count; i++) { if (i > 0) acc += Vector2.Distance(pts[i - 1], pts[i]); arcs.Add(acc); }
+                    for (int j = 0; j < joins.Count; j++)
+                    {
+                        if (joins[j].node < 0) continue; int a = joins[j].idx, b = Mathf.Min(a + 1, pts.Count - 1); var jo = joinOwn[j];
+                        if (!ow[a] && !float.IsNaN(laneOwn[a])) jo.x = laneOwn[a]; if (!ow[b] && !float.IsNaN(laneOwn[b])) jo.y = laneOwn[b]; joinOwn[j] = jo;
+                    }
+                }
+            }
             // RACING TURNS: the corners laid on arcs; each point keeps its arc on the cornered line (orig), which maps
             // it to its edge and arc below
             origArcs.Clear(); origArcs.AddRange(arcs);
@@ -193,6 +210,16 @@ namespace PSXRacing
                 oneWay[i] = e.oneway;
                 // own direction's lanes on a two-way road: the middle of the band from the centre line to the kerb
                 own[i] = e.oneway ? 0f : Mathf.Max(0.5f, (halfR[i] - 0.3f) * 0.5f + (e.turnLane ? LaneM * 0.25f : 0f));
+            }
+            if (laneOwn != null)
+            {
+                CityMeshes.PpRaceRoom(wps, halfL, halfR);
+                for (int i = 0, q = 0; i < count; i++)
+                {
+                    while (q < origArcs.Count - 2 && origArcs[q + 1] < oAt[i]) q++;
+                    float a = laneOwn[q], b = laneOwn[q + 1], L = origArcs[q + 1] - origArcs[q]; if (float.IsNaN(a)) a = b; if (float.IsNaN(b)) b = a;
+                    if (!oneWay[i] && !float.IsNaN(a)) own[i] = Mathf.Max(0.5f, L > 1e-5f ? Mathf.Lerp(a, b, (oAt[i] - origArcs[q]) / L) : a);
+                }
             }
             // junction zones
             for (int j = 0; j < joinIdx.Count; j++)

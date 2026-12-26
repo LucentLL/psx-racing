@@ -59,11 +59,25 @@ namespace PSXRacing.City
                         bool split = na == 3 && b.nodes.Count == 1; if (split) { int ow = 0; string nm = null; bool one = true; foreach (var a in res.arms) { if (a.oneway) ow++; if (nm == null) nm = a.name; else one &= nm == a.name; } split = ow == 2 && one && nm.Length > 0; }
                         b.surveyKind = split ? 4 : na == 3 ? 0 : 2; b.slip = b.nodes.Count > 1; rec.R = res.rowR; rec.L = res.rowL; rec.ring = res.outline; rec.holes = res.holes; rec.kind = res.holeKind; l.Add(rec);
                     }
+                    // the curb beside every row, 16 m out, as surveyed: per street piece knots of s, left, right, weight left, weight right
+                    olCurb.Clear();
+                    if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "CURB")
+                        for (int k = r.ReadInt32(); k > 0; k--) { int e = r.ReadInt32(); var v = new float[5 * r.ReadInt32()]; for (int q = 0; q < v.Length; q++) v[q] = r.ReadSingle(); if (v.Length > 0) olCurb[e] = v; }
                 }
                 olAll = l; Debug.Log($"[Outline145] {l.Count} junction outlines from the survey loaded (CityPlan/{OlFile})");
             }
             catch (System.Exception ex) { olAll = null; Debug.LogWarning("[Outline145] " + OlFile + " unreadable (" + ex.Message + "): the stored junctions stay"); }
             return olAll;
+        }
+
+        static readonly Dictionary<int, float[]> olCurb = new Dictionary<int, float[]>();
+        /// <summary>Near an outline's row the road's curb is the surveyed one (the lane plan's own measure may hold a corner's curve in its widths, or stop short of it: the road met the corner with a step). False: this side has none here.</summary>
+        static bool OlCurbAt(CityMap map, int ei, float s, bool plus, ref float t)
+        {
+            if (!Outline145On || OlLoad(map) == null || !olCurb.TryGetValue(ei, out var v)) return false;
+            int n = v.Length / 5, k = 0, o = plus ? 1 : 2; while (k < n && v[5 * k] < s) k++;
+            int a = Mathf.Clamp(k - 1, 0, n - 1), b = Mathf.Min(k, n - 1); float d = v[5 * b] - v[5 * a], u = d > 1e-4f ? Mathf.Clamp01((s - v[5 * a]) / d) : 0f, w = Mathf.Lerp(v[5 * a + o + 2], v[5 * b + o + 2], u) * Mathf.Clamp01(1f - (Mathf.Max(v[0] - s, s - v[5 * (n - 1)]) - 1.1f) / 4f); if (w < 0.01f) return false;   // (behind the row the plan's own value comes back: what stands at the node is the joint with the next piece, and a difference there is eased back along the road)
+            float x = v[5 * a + o + 2] <= 0f ? v[5 * b + o] : v[5 * b + o + 2] <= 0f ? v[5 * a + o] : Mathf.Lerp(v[5 * a + o], v[5 * b + o], u); t = float.IsNaN(t) ? x : Mathf.Lerp(t, x, w); return true;
         }
 
         /// <summary>Before the stored junctions: every outline of the plan that fits the roads is that junction.</summary>

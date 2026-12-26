@@ -20,7 +20,7 @@ namespace PSXRacing.City
         public static int PpZones, PpShapes, PpTrisBefore, PpTrisAfter, PpCutTris, PpPaintTris, PpErased, PpSignalTris;
 
         sealed class PpShape { public Vector2[] p; public bool yellow; public Vector2 at, dir; public float half, v0, x0, x1, z0, z1; }
-        static List<PpShape> ppZones, ppShapes; static List<Vector2[]> ppLines, ppLanes, ppBars;   // the lines between lanes; the middle of every traffic lane in driving direction; the stop bars
+        static List<PpShape> ppZones, ppShapes; static List<Vector2[]> ppLines, ppLanes, ppBars, ppCurbs = new List<Vector2[]>();   // the lines between lanes; the middle of every traffic lane in driving direction; the stop bars
         static readonly List<PpShape> ppZ = new List<PpShape>(), ppS = new List<PpShape>();
         struct PpNew { public int a, b, c; public float wa, wb, wc; }
         static readonly Dictionary<int, (int n0, List<PpNew> add)> ppNew = new Dictionary<int, (int, List<PpNew>)>();
@@ -55,7 +55,7 @@ namespace PSXRacing.City
                         for (int n = r.ReadInt32(); n > 0; n--) { var l = new Vector2[r.ReadInt32()]; for (int k = 0; k < l.Length; k++) l[k] = new Vector2(r.ReadSingle(), r.ReadSingle()) * CityMap.LayoutScale; o.Add(l); }
                         return o;
                     }
-                    ppLines = Curves(); ppLanes = Curves(); ppBars = Curves();
+                    ppLines = Curves(); ppLanes = Curves(); ppBars = Curves(); ppCurbs = Curves();
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[City] charlotte_paintplan.bytes not used: " + ex.Message); ppZones.Clear(); ppShapes.Clear(); return false; }

@@ -10,7 +10,7 @@ namespace PSXRacing.City
     /// out along the street, an inch in 8 ft (S-curve, 20 ft at least, 66 ft at most). The street's edge line, its curb, walk, crossing paint and drain are all laid from these sections and corners: they follow.
     /// Nothing moves in plan: the stop line stays where it is.
     /// NOT where the difference is over 12 in, not at a bridge, a tunnel, a railroad or a ramp, not where the street would lean 8 % and more at its mouth (it takes what fits), not where a slip lane lies on the edge that would move, not on the piece between a divided road's halves, not at the junctions of ClNamed.
-    /// PSX_CITY_MOUTHSEAT=0: as before.
+    /// ON (road build, 12-26); PSX_CITY_MOUTHSEAT=0: as PC144.
     /// </summary>
     public static partial class CityMeshes
     {

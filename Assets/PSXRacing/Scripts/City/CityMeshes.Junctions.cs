@@ -678,11 +678,64 @@ namespace PSXRacing.City
         /// <summary>The surface a junction is paved in: its main arm's
         /// (concrete where that arm is on structure at its trim), or, with
         /// PSX_CITY_FANSURF=0 or no arm, the node's own age.</summary>
-        public static Surface FanSurface(CityMap map, Trims t, int n) => OneAsphaltOn && OneAsphalt(map, t, n, out var one) ? one : FanSurfaceOwn(map, t, n);
+        public static Surface FanSurface(CityMap map, Trims t, int n)
+        {
+            var s = OneAsphaltOn && OneAsphalt(map, t, n, out var one) ? one : FanSurfaceOwn(map, t, n); return ThruToneOn && !ttIn && ThruSeen(map, t, n, s, out var seen) ? seen : s;
+        }
+        /// <summary>(GROUND 145, with PSX_CITY_THRUTONE) The same by what is SEEN on both sides of the node: a road's own asphalt may end at a stop line further on, the junction's reaching back to here (Little Rock Road at the
+        /// I-85 ramps: a gray strip of 11 ft across the black road). Never asked while those lines themselves are laid out.</summary>
+        static bool ttIn; const float TtShortM = 15f;
+        /// <summary>(GROUND 145, with PSX_CITY_THRUTONE) A street that ends within 110 ft of the road it leaves (the way into a shopping center, a mapped stub) was paved with that road and wears its asphalt.</summary>
+        static void StubAges(CityMap map)
+        {
+            for (int k = 0; k < map.nodes.Length; k++)
+            {
+                if (map.nodeEdges[k].Count != 1) continue; var e = map.edges[map.nodeEdges[k][0]]; if (e.link || e.a == e.b || e.length > 33f) continue; int o = e.a == k ? e.b : e.a; if (map.nodeEdges[o].Count < 3) continue; CityMap.Edge host = null; float best = ArmRank(e);
+                foreach (int i in map.nodeEdges[o]) { var h = map.edges[i]; if (h == e || h.link) continue; float r = ArmRank(h); if (r > best) { best = r; host = h; } }
+                if (host != null) mergeAgeHost[e.index] = host;
+            }
+        }
+        static bool ThruSeen(CityMap map, Trims t, int n, Surface now, out Surface s)
+        {
+            s = default; if (t == null || t.atA == null || now != Surface.AsphaltNew && now != Surface.AsphaltOld) return false; float best = -1f; var L = map.nodeEdges[n]; ttIn = true;
+            try
+            {
+                Surface Near(CityMap.Edge e)
+                {
+                    float d = Mathf.Min((e.a == n ? t.atA[e.index] : t.atB[e.index]) + 0.4f, 0.5f * e.length); var v = SpSurfaceAt(map, t, e, e.a == n ? d : e.length - d); if (v != SurfaceOf(e, false)) return v;
+                    // its own asphalt for a few steps only, up to the next junction's stop line: that junction's counts (SpSeamAt then lays the short piece in it too)
+                    float end = Mathf.Min(d + TtShortM, e.length - (e.a == n ? t.atB[e.index] : t.atA[e.index])); for (float x = d + 1f; x <= end; x += 1f) { var w = SpSurfaceAt(map, t, e, e.a == n ? x : e.length - x); if (w != v) return w; }
+                    return v;
+                }
+                for (int i = 0; i < L.Count; i++) for (int j = i + 1; j < L.Count; j++)
+                {
+                    var a = map.edges[L[i]]; var b = map.edges[L[j]]; if (a == b || a.a == a.b || b.a == b.b || a.link || b.link) continue; string ka = RoadKey(a.name); if (ka.Length == 0 || ka != RoadKey(b.name)) continue;
+                    float r = 100f * Mathf.Min(ArmRank(a), ArmRank(b)) + Mathf.Min(a.width, b.width); if (r <= best || Vector2.Dot(OutDir(a, n), OutDir(b, n)) > -0.7f || a.ElevatedAt(a.a == n ? 0f : a.length) || b.ElevatedAt(b.a == n ? 0f : b.length)) continue;
+                    var sa = Near(a); if (sa != Near(b)) continue; best = r; s = sa;
+                }
+            }
+            finally { ttIn = false; }
+            return best >= 0f && s != now && (s == Surface.AsphaltNew || s == Surface.AsphaltOld);
+        }
         /// <summary>(LANES-144, his slide 20: "the new dark asphalt ends in a zigzag in the middle of the junction") The nodes of one signal each took the asphalt of their own
         /// through road: a dark piece lay in the middle of an old junction, or the other way round. Now the whole junction inside the stop lines is one: a surveyed patch's, or else
         /// what the widest through road among its nodes wears. PSX_CITY_ONEASPHALT=0: as PC143.</summary>
         public static readonly bool OneAsphaltOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEASPHALT") != "0";
+        /// <summary>(GROUND 145, Little Rock Road under I-85: black asphalt, 60 ft of gray, black again, with a jagged edge in the lanes) A road that keeps one name and one asphalt on both sides of a node keeps it across
+        /// the node, whatever its ramps wear; the higher road where two cross. PSX_CITY_THRUTONE=1, off otherwise.</summary>
+        public static readonly bool ThruToneOn = System.Environment.GetEnvironmentVariable("PSX_CITY_THRUTONE") == "1";
+        static float ThruTone(CityMap map, int n, out Surface s)
+        {
+            s = default; float best = -1f; var L = map.nodeEdges[n];
+            for (int i = 0; i < L.Count; i++) for (int j = i + 1; j < L.Count; j++)
+            {
+                var a = map.edges[L[i]]; var b = map.edges[L[j]]; if (a == b || a.a == a.b || b.a == b.b || a.link || b.link) continue; string ka = RoadKey(a.name); if (ka.Length == 0 || ka != RoadKey(b.name)) continue;
+                float r = 100f * Mathf.Min(ArmRank(a), ArmRank(b)) + Mathf.Min(a.width, b.width); if (r <= best || Vector2.Dot(OutDir(a, n), OutDir(b, n)) > -0.7f) continue;
+                if (a.ElevatedAt(a.a == n ? Mathf.Min(3f, a.length) : Mathf.Max(0f, a.length - 3f)) || b.ElevatedAt(b.a == n ? Mathf.Min(3f, b.length) : Mathf.Max(0f, b.length - 3f))) continue;
+                var sa = SurfaceOf(a, false); if (sa != SurfaceOf(b, false)) continue; best = r; s = sa;
+            }
+            return best;
+        }
         static Trims oaFor; static readonly Dictionary<int, Surface> oaOf = new Dictionary<int, Surface>(); public static int OaSignals, OaMixed;
         static bool OneAsphalt(CityMap map, Trims t, int n, out Surface s)
         {
@@ -699,7 +752,7 @@ namespace PSXRacing.City
                         var sp = SurveyPatchOn ? JunctionSurfaces.AtNode(m) : null; if (sp != null && sp.survey && sp.Solved && sp.rule && !patch) { patch = true; ps = q; }
                         float w = 0f; foreach (int ei in map.nodeEdges[m]) if (!map.edges[ei].link && !t.Internal(ei)) w = Mathf.Max(w, ArmRank(map.edges[ei]) * 100f + map.edges[ei].width); if (q == Surface.AsphaltNew) wn += w; else wo += w;
                     }
-                    if (other || mine.Count < 2) continue; var win = patch ? ps : wn > wo ? Surface.AsphaltNew : Surface.AsphaltOld; bool mixed = false; foreach (var (m, q) in mine) mixed |= q != win; if (!mixed) continue; OaMixed++; foreach (var (m, q) in mine) d.Add((m, win));
+                    if (other || mine.Count < 2) continue; var win = patch ? ps : wn > wo ? Surface.AsphaltNew : Surface.AsphaltOld; if (ThruToneOn) { float tr = -1f; foreach (int m in j.nodes) { float r = ThruTone(map, m, out var q); if (r > tr) { tr = r; win = q; } } } bool mixed = false; foreach (var (m, q) in mine) mixed |= q != win; if (!mixed) continue; OaMixed++; foreach (var (m, q) in mine) d.Add((m, win));
                 }
                 oaOf.Clear(); foreach (var (m, q) in d) oaOf[m] = q; oaFor = tc;
             }
@@ -707,6 +760,7 @@ namespace PSXRacing.City
         }
         static Surface FanSurfaceOwn(CityMap map, Trims t, int n)
         {
+            if (ThruToneOn && ThruTone(map, n, out var tt) > 0f) return tt;
             if (SurveyPatchOn) { var sp = JunctionSurfaces.AtNode(n); if (sp != null && sp.survey && sp.Solved && sp.rule) return JoFillSurface(map, sp); }   // (ROADSALL) what is laid beside a patch (a median's sheet, a nose) wears the patch's asphalt
             if (FanThruOn) return FanThroughSurface(map, t, n);   // (ROADS-2C) the through road's own surface (JunctionOutline.Rules.cs)
             int k = FanKey(t, n);

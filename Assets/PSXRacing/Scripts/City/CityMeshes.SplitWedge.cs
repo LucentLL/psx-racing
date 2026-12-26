@@ -18,7 +18,7 @@ namespace PSXRacing.City
     //                 strip (Kenilworth Avenue), up to SwLongM.
     //              3. the wedge lies on the heights of the pavement round it, not on the two mapped lines' own (a crossing's slab is up to 3 in above or below those).
     //  Land stays land: a wide green, a corner's own land, a deck and a track are left alone.
-    //  PSX_CITY_SPLITWEDGE: on, 0 = off.
+    //  ON (road build, 12-26); PSX_CITY_SPLITWEDGE=0: as PC144.
     // ======================================================================
     public static partial class CityMeshes
     {

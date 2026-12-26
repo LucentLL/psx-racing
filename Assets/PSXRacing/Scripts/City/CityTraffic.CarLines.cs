@@ -72,6 +72,15 @@ namespace PSXRacing.City
             return a > 150f || (a > 110f && !string.IsNullOrEmpty(e.name) && e.name == o.name) || (e.link && a > 90f && Vector2.Angle(TravelTan(e, dir, dir > 0 ? 0f : e.length), tOut) > 150f);
         }
 
+        /// <summary>A wide right turn (over 12 m radius) in a place whose lanes are the photo's holds out toward the corner of its two lanes: the plain
+        /// arc begins and ends where the lanes leave the junction and ran 0.35 m from the curb out of Medical Plaza Drive.</summary>
+        void WideRight(ref Leg T, Vector2 t0, Vector2 t3)
+        {
+            float g = Vector2.SignedAngle(t0, t3); if (T.kind == 2 || g > -35f || !CityMeshes.PpZoneAt(map.nodes[T.node])) return;
+            if (Vector2.Distance(T.p0, T.p3) < 24f * Mathf.Sin(-g * 0.5f * Mathf.Deg2Rad)) return;
+            T.p1 = T.p0 + (T.p1 - T.p0) * 1.3f; T.p2 = T.p3 + (T.p2 - T.p3) * 1.3f; T.len = BezLen(T);
+        }
+
         /// <summary>(PAINTPLAN) Per station the two sides of every lane, those of a->b first, both from the curb in, on the traced lanes of the
         /// photo (CityMeshes.PaintPlan.cs). base: this road's table of lines, null for the even lanes. Null: no traced lane on this road.</summary>
         float[] PhotoTable(CityMap.Edge e, float[] T)
