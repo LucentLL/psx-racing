@@ -156,10 +156,20 @@ namespace PSXRacing.EditorTools
             worldPicture = City;
             if (!blind) UnityEditor.ShaderUtil.allowAsyncCompilation = false;
             PhoneFootPlayCheck.log.AppendLine("  note block " + slot + " (" + LifeRules.SlotNames[slot] + "), " + (blind ? "no pictures" : "pictures") + ", " + SystemInfo.graphicsDeviceType + ", texture tier " + Environment.GetEnvironmentVariable("PSX_PROFILE"));
-            if (Env("PSX_VISIT_CASES", 0) == 1) { yield return SellersCases(); yield break; }
+            // (without a card every frame complains of it: no stack under each line, or an hour's log is a gigabyte)
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                foreach (var kind in new[] { LogType.Log, LogType.Warning, LogType.Error, LogType.Assert }) Application.SetStackTraceLogType(kind, StackTraceLogType.None);
+            // a fault in the check itself ends it, not the clock
+            Application.logMessageReceived += (text, stack, kind) =>
+            {
+                if (kind != LogType.Exception || stopAt < 0f || stack == null || !stack.Contains(nameof(PhoneFootCheckRunner))) return;
+                Check(false, "the check itself broke", text + " " + stack.Split('\n').FirstOrDefault(l => l.Contains(nameof(PhoneFootCheckRunner))));
+                Done();
+            };
             yield return Frames(40);
             Hands();
             yield return Frames(5);
+            if (Env("PSX_VISIT_CASES", 0) == 1) { yield return SellersCases(); yield break; }
             // ---- at home: the paper ----
             menu = FindFirstObjectByType<LifeHomeScreen>();
             var ad = S.newspaper[0];
