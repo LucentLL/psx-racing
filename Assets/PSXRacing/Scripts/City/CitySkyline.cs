@@ -46,7 +46,14 @@ namespace PSXRacing.City
         const float MinHeightM = 60f;
         /// <summary>A part lower than this is left to its tile: a podium or
         /// a stadium ring kilometres out is under the world's own edge.</summary>
-        const float MinPartM = 45f;
+        static float MinPartM => SameWalls ? MidMinM : 45f;
+        /// <summary>(uptown-1224) A tower's far copy as its tile draws it, so nothing jumps where the one takes over from the other (951 m): the
+        /// parts of 20 m and more too (nobody drew them out there), the plan's own corners (a corner left out moved every window of its wall) and
+        /// an apartment tower's own wall (it stood in glass far away and in stone near). PSX_SKYLINE_SAME=0: as before.</summary>
+        public static bool SameWalls = System.Environment.GetEnvironmentVariable("PSX_SKYLINE_SAME") != "0";
+        /// <summary>...and a long block of flats in the parts its tile breaks it into (CityMeshes.SmallBldg9.cs): each part its own brick or render and its
+        /// own parapet; it was one wall of another kind far away. PSX_SKYLINE_SAMEFLATS=0: as before.</summary>
+        public static bool SameFlats = System.Environment.GetEnvironmentVariable("PSX_SKYLINE_SAMEFLATS") != "0";
         /// <summary>The haze's e-folding distance by clear weather, and in
         /// rain or snow (metres): 1 - exp(-d / this) of the horizon colour -
         /// and the shader's skyline switch, so never 0. OFF in every weather

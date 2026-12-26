@@ -1201,6 +1201,14 @@ namespace PSXRacing.EditorTools
                 return false;
             }
             var globals = Object.FindFirstObjectByType<PSXGlobals>();
+            // (bldg144-1225) A box fed from the repository opens the scene as committed in August: its corners snap to whole pixels (sky
+            // through every joint of a wall, black dashes along every trim: no player has seen that since) and its fog is 1.4 times nearer.
+            // The scenes in the shipped programs say 0 and, in the city, 1.4 (read from PC142's level files).
+            if (globals != null && globals.vertexSnap)
+            {
+                Debug.LogWarning("[PSXShot] " + def.id + ": the OLD scene of the repository, not a built one; corner snapping off" + (def.stage ? "" : ", fog as in the game"));
+                globals.vertexSnap = false; if (!def.stage) globals.fogScale = PSXRacingBuilder.CircuitFogScale;
+            }
             if (globals != null) globals.SendMessage("Apply", SendMessageOptions.DontRequireReceiver);
             // The instrument cluster builds itself in Start, and Start does not
             // run outside play mode — so without this every reference shot of

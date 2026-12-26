@@ -20,9 +20,9 @@ namespace PSXRacing.City
         static readonly bool cwAtPhotoSet = System.Environment.GetEnvironmentVariable("PSX_CITY_CWATPHOTO") != "0"; public static bool CwAtPhotoOn => cwAtPhotoSet && !scOld;
         static readonly bool slipCrossSet = System.Environment.GetEnvironmentVariable("PSX_CITY_SLIPCROSS") != "0"; public static bool SlipCrossOn => slipCrossSet && !scOld;
         const float ScMaxM = 110f, ScRuleRoomM = 14f;
-        /// <summary>PSX_CITY_ONEMOUTH=1: an arm the photo has no record of stands its crosswalk and its stop line by the same place too: where our own roads leave each side of it clear, not at the far end of the corner's curve.
+        /// <summary>PSX_CITY_ONEMOUTH=1 (OFF since 12-25, 21:40: it carried the crosswalk of University City Boulevard at n5447 into the open junction, where the photo has none, and took Sharon Road's at n12142; to be looked at place by place): an arm the photo has no record of stands its crosswalk and its stop line by the same place too: where our own roads leave each side of it clear, not at the far end of the corner's curve.
         /// PSX_CITY_CWBLIND=1 (tools only): the photo's records are not used, only compared: how good the rule is where nobody read a photo.</summary>
-        static readonly bool oneMouthSet = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEMOUTH") != "0"; public static bool OneMouthOn => oneMouthSet && !scOld;
+        static readonly bool oneMouthSet = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEMOUTH") == "1"; public static bool OneMouthOn => oneMouthSet && !scOld;
         /// <summary>Junctions that keep the crosswalks and stop lines they had before these three rules, by their place (while such a junction is decided the rules are off): Statesville Road at n14105, a building site in the photo, where
         /// the arm between two nodes is 16 m long, the new stop line had no room on it and the whole junction lost its signal.</summary>
         static readonly Vector2[] scOldAt = { new Vector2(-3437.2f, 25210.8f) };

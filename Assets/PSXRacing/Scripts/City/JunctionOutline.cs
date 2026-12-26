@@ -139,7 +139,30 @@ namespace PSXRacing.City
             /// <summary>The height at a point: the junction's quadratic (fitted to every row's heights and grades), plus each
             /// arm's remainder as a plane (its row's heights less the quadratic there; its grade less the quadratic's)
             /// blended by inverse squared distance to the rows. At a row: the arm's own heights and its own grade.</summary>
-            public float HeightAt(Vector2 p)
+            public float HeightAt(Vector2 p) => sides == null ? HeightRows(p) : HeightRows(p) + SideLift(p);
+
+            /// <summary>(CROSSING 144, CityMeshes.CornerLevel.cs) Roads that are no arm of this junction and whose pavement's edge lies on its outline: points of that edge and how much higher than the rows' surface
+            /// the road is there. Null: none.</summary>
+            public List<(Vector2[] q, float[] dy)> sides;
+            public const float SideEdgeM = 0.3f, SideReachM = 5f, SideRowM = 3f;
+            float SideLift(Vector2 p)
+            {
+                float most = 0f, us = 0f, hs = 0f;
+                foreach (var (q, dy) in sides)
+                {
+                    float bd = float.MaxValue, by = 0f;
+                    for (int i = 0; i + 1 < q.Length; i++)
+                    {
+                        var ab = q[i + 1] - q[i]; float l2 = ab.sqrMagnitude, t = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - q[i], ab) / l2) : 0f, d = (q[i] + ab * t - p).sqrMagnitude;
+                        if (d < bd) { bd = d; by = dy[i] + (dy[i + 1] - dy[i]) * t; }
+                    }
+                    bd = Mathf.Sqrt(bd); if (bd >= SideReachM) continue; float w = bd <= SideEdgeM ? 1f : 1f - (bd - SideEdgeM) / (SideReachM - SideEdgeM), u = w / (1.001f - w); us += u; hs += u * by; most = Mathf.Max(most, w);
+                }
+                if (us <= 0f) return 0f; float dr = float.MaxValue;   // (at an arm's own row: that arm's height)
+                for (int i = 0; i < rowR.Length; i++) { var ab = rowL[i] - rowR[i]; float l2 = ab.sqrMagnitude, t = l2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - rowR[i], ab) / l2) : 0f; dr = Mathf.Min(dr, (rowR[i] + ab * t - p).sqrMagnitude); }
+                return hs / us * most * Mathf.Clamp01(Mathf.Sqrt(dr) / SideRowM);
+            }
+            public float HeightRows(Vector2 p)
             {
                 if (rowR == null || arms == null) return 0f;
                 double ws = 0, hs = 0;

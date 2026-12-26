@@ -286,7 +286,7 @@ namespace PSXRacing.City
         /// stone (what its far proxy wears: the tile draws its own walls).</summary>
         static void LowRiseLook(CityMap map, int fi, CityMap.Footprint f, Vector2 centre, float floor, float height, byte mat)
         {
-            if (!LowRiseLookOn || skylineBuild && !proxyBuild) return;
+            if (!LowRiseLookOn || skylineBuild && !proxyBuild && !CitySkyline.SameWalls) return;
             bool has = LrInfoOf(fi, out var info);
             if (!has && f.use != 2) return;
             if (!has && CityPoles.Uptown(map, f.centre)) return;
