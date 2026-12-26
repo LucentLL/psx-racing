@@ -629,48 +629,73 @@ namespace PSXRacing.EditorTools
             foreach (var x in hidden) if (x != null) x.enabled = true;
         }
 
-        /// <summary>What the row costs. The chase view twelve times over, then one texel read back, so that the card has finished all
-        /// twelve and the reading hardly counts; off and on by turns, 40 pairs, and the middle of the pairs' differences (other
-        /// programs on the machine slow both of a pair). At 1080 and at 2160 lines: what the pixels cost shows in the second. And the
-        /// card's own clock over the game's frames, where the editor gives it.</summary>
+        /// <summary>What the row costs. Two measures of the chase view, off and on by turns, 40 pairs each, at 1080 and at 2160 lines:
+        /// THE CARD'S OWN CLOCK round the view (its time stamps: other programs' processors do not count), one view a frame; and the
+        /// whole time of twelve views until the card has finished the last. The middle of the pairs' differences, and the same between
+        /// two halves of OFF (what the measure itself scatters by).</summary>
         IEnumerator WinterCost(string tag)
         {
-            const int Views = 12, Pairs = 40;
+            const int Views = 12, Pairs = 40, Settle = 6, Clocked = 8;
             rig.on = false; for (int k = 0; k < 10; k++) yield return null;
-            var cam = Camera.main; var ft = new FrameTiming[1];
-            double Q(List<double> l, double q) { var a = new List<double>(l); a.Sort(); return a.Count == 0 ? 0 : a[(int)(q * (a.Count - 1))]; }
+            var cam = Camera.main;
+            double Q(List<double> l, double q) { var a = new List<double>(l); a.Sort(); return a.Count == 0 ? double.NaN : a[(int)(q * (a.Count - 1))]; }
+            string Three(List<double> l) => l.Count == 0 ? "none" : $"{Q(l, 0.5):+0.000;-0.000} ms (half of them {Q(l, 0.25):+0.000;-0.000} to {Q(l, 0.75):+0.000;-0.000}, {l.Count} pairs)";
+            var clock = UnityEngine.Profiling.CustomSampler.Create("WinterCostView", true); var rec = clock.GetRecorder(); rec.enabled = true;
+            bool timed = false;
+            Action<UnityEngine.Rendering.ScriptableRenderContext, Camera> open = (c, x) =>
+            {
+                if (!timed || x != cam) return;
+                var cb = new UnityEngine.Rendering.CommandBuffer { name = "WinterCostOpen" }; cb.BeginSample(clock); c.ExecuteCommandBuffer(cb); cb.Release();
+            }, shut = (c, x) =>
+            {
+                if (!timed || x != cam) return;
+                var cb = new UnityEngine.Rendering.CommandBuffer { name = "WinterCostShut" }; cb.EndSample(clock); c.ExecuteCommandBuffer(cb); cb.Release(); c.Submit();
+            };
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += open; UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += shut;
+            Say($"  COST {tag}: {SystemInfo.graphicsDeviceType}, card's clock {(SystemInfo.supportsGpuRecorder ? "there" : "NOT there")}, begun {DateTime.Now:HH:mm:ss}");
             foreach (int lines in new[] { 1080, 2160 })
             {
                 var rt = new RenderTexture(lines * 16 / 9, lines, 32, RenderTextureFormat.ARGB32); rt.Create();
                 var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
-                var ms = new[] { new List<double>(), new List<double>() }; var gpu = new[] { new List<double>(), new List<double>() }; var diff = new List<double>(); var gdiff = new List<double>();
-                double Sample(int views)
+                void View() { QueueTrees(cam); UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req); }
+                double Whole(int views)
                 {
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    for (int v = 0; v < views; v++) { QueueTrees(cam); UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req); }
+                    for (int v = 0; v < views; v++) View();
                     UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, 0, 1, 0, 1, 0, 1).WaitForCompletion();
                     return watch.Elapsed.TotalMilliseconds / views;
                 }
+                var ms = new[] { new List<double>(), new List<double>() }; var gpu = new[] { new List<double>(), new List<double>() };
+                var diff = new List<double>(); var gdiff = new List<double>(); var gself = new List<double>(); int seen = 0;
                 for (int pair = -2; pair < Pairs; pair++)
                 {
-                    var one = new double[2]; var g = new double[2];
+                    var one = new double[2]; var g = new[] { new List<double>(), new List<double>() };
                     for (int h = 0; h < 2; h++)
                     {
                         int on = (h + Mathf.Abs(pair)) % 2;   // (which of the two goes first changes from pair to pair)
-                        WinterLook.On = on == 1;
-                        for (int k = 0; k < 4; k++) yield return null;
-                        double sum = 0; int n = 0;
-                        for (int k = 0; k < 8; k++) { yield return null; FrameTimingManager.CaptureFrameTimings(); if (k >= 4 && FrameTimingManager.GetLatestTimings(1, ft) > 0 && ft[0].gpuFrameTime > 0) { sum += ft[0].gpuFrameTime; n++; } }
-                        g[on] = n > 0 ? sum / n : 0; Sample(2); one[on] = Sample(Views);
+                        WinterLook.On = on == 1; for (int k = 0; k < 3; k++) yield return null;
+                        // (the recorder tells of a frame some frames back: the first ones after the flip are not counted)
+                        timed = true;
+                        for (int k = 0; k < Settle + Clocked; k++)
+                        {
+                            View(); yield return null;
+                            if (k >= Settle && rec.gpuSampleBlockCount > 0) { g[on].Add(rec.gpuElapsedNanoseconds / 1e6 / rec.gpuSampleBlockCount); seen++; }
+                        }
+                        timed = false;
+                        Whole(2); one[on] = Whole(Views);
                     }
                     if (pair < 0) continue;
                     ms[0].Add(one[0]); ms[1].Add(one[1]); diff.Add(one[1] - one[0]);
-                    if (g[0] > 0 && g[1] > 0) { gpu[0].Add(g[0]); gpu[1].Add(g[1]); gdiff.Add(g[1] - g[0]); }
+                    if (g[0].Count < 4 || g[1].Count < 4) continue;
+                    gpu[0].Add(Q(g[0], 0.5)); gpu[1].Add(Q(g[1], 0.5)); gdiff.Add(Q(g[1], 0.5) - Q(g[0], 0.5));
+                    int half = g[0].Count / 2; gself.Add(Q(g[0].GetRange(half, half), 0.5) - Q(g[0].GetRange(0, half), 0.5));
                 }
                 rt.Release(); Destroy(rt);
-                Say($"  COST {tag} {lines} lines: one view OFF {Q(ms[0], 0.5):0.00} ms (quickest tenth {Q(ms[0], 0.1):0.00}), ON {Q(ms[1], 0.5):0.00} ms ({Q(ms[1], 0.1):0.00}); ON less OFF, middle of {diff.Count} pairs {Q(diff, 0.5):+0.00;-0.00} ms, half of them between {Q(diff, 0.25):+0.00;-0.00} and {Q(diff, 0.75):+0.00;-0.00}"
-                    + (gdiff.Count > 0 ? $"; the card's own clock, game frames: OFF {Q(gpu[0], 0.5):0.00}, ON {Q(gpu[1], 0.5):0.00}, difference {Q(gdiff, 0.5):+0.00;-0.00} ({Q(gdiff, 0.25):+0.00;-0.00} to {Q(gdiff, 0.75):+0.00;-0.00})" : "; no clock of the card here"));
+                Say($"  COST {tag} {lines} lines, THE CARD'S CLOCK: OFF {Q(gpu[0], 0.5):0.000} ms, ON {Q(gpu[1], 0.5):0.000} ms; ON less OFF {Three(gdiff)}; OFF against itself {Three(gself)}; {seen} readings");
+                Say($"  COST {tag} {lines} lines, WHOLE TIME of a view: OFF {Q(ms[0], 0.5):0.00} ms (quickest tenth {Q(ms[0], 0.1):0.00}), ON {Q(ms[1], 0.5):0.00} ms ({Q(ms[1], 0.1):0.00}); ON less OFF {Three(diff)}");
             }
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= open; UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= shut;
+            Say($"  COST {tag}: done {DateTime.Now:HH:mm:ss}");
         }
 
         /// <summary>The same place in the same light rain with more or fewer drops: from the driver's eye, and as the game's own
