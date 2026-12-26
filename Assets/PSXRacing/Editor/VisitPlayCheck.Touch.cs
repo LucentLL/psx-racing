@@ -22,8 +22,7 @@ namespace PSXRacing.EditorTools
     public partial class PhoneFootCheckRunner
     {
         /// <summary>The short side of a 6.5 inch phone's glass.</summary>
-        const float GlassMm = 68f, FingerMm = 5f;
-        float smallest; string smallestName;
+        internal const float GlassMm = 68f, FingerMm = 5f;
 
         static List<(Rect r, Transform t)> Pressed(IEnumerable<Canvas> on, Func<RectTransform, Rect> px)
         {
@@ -42,6 +41,74 @@ namespace PSXRacing.EditorTools
 
         static float Lap(Rect a, Rect b) => Mathf.Min(Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin), Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin));
 
+        /// <summary>The scale the game gives this canvas on a screen of this size (a menu is laid out by the height, the driving screen by both).</summary>
+        internal static float ScaleOf(CanvasScaler s, int w, int h) => s.matchWidthOrHeight >= 1f ? h / MenuKit.DesignHeight
+            : Mathf.Pow(w / s.referenceResolution.x, 1f - s.matchWidthOrHeight) * Mathf.Pow(h / s.referenceResolution.y, s.matchWidthOrHeight);
+
+        /// <summary>What is wrong with these canvases as they lie before this camera (60 degrees, 1 m off).</summary>
+        internal static List<string> Judge(List<Canvas> on, Camera own, int w, int h, bool finger, out string say)
+        {
+            float half = Mathf.Tan(30f * Mathf.Deg2Rad);
+            Vector2 At(Vector3 world) { var l = own.transform.InverseTransformPoint(world); return new Vector2((l.x / (half * w / h) * 0.5f + 0.5f) * w, (l.y / half * 0.5f + 0.5f) * h); }
+            var corner = new Vector3[4];
+            Rect Px(RectTransform r) { r.GetWorldCorners(corner); Vector2 a = At(corner[0]), b = At(corner[2]); return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y)); }
+            var bad = new List<string>();
+            var whole = on.Where(c => c != null).Select(c => Px((RectTransform)c.transform)).Where(r => Mathf.Abs(r.width - w) > 3f || Mathf.Abs(r.height - h) > 3f).ToList();
+            if (whole.Count > 0) bad.Add("(a canvas is " + whole[0].width.ToString("0") + "x" + whole[0].height.ToString("0") + ")");
+            bool Shown(Transform t) => t.GetComponentsInParent<CanvasGroup>().All(g => g.alpha > 0.05f) && t.GetComponentInParent<Canvas>().enabled;
+            var boxes = Pressed(on.Where(c => c != null), Px).Where(b => b.r.width > 1f && Shown(b.t)).ToList();
+            float smallest = float.MaxValue; string smallestName = "";
+            foreach (var (r, t) in boxes)
+            {
+                float mm = Mathf.Min(r.width, r.height) / h * GlassMm;
+                if (mm < smallest) { smallest = mm; smallestName = t.name; }
+                if (r.xMin < -2f || r.yMin < -2f || r.xMax > w + 2f || r.yMax > h + 2f) bad.Add(t.name + " is off the screen");
+                // (the head of every menu of the game, BACK and the phone, is 3.6 mm there: a note, it is not this errand's)
+                if (finger && w != 1920 && mm < FingerMm && !t.name.Contains("BACK") && t.name != "Btn_take_phone") bad.Add(t.name + " " + mm.ToString("0.0") + " mm");
+            }
+            for (int i = 0; i < boxes.Count; i++) for (int j = i + 1; j < boxes.Count; j++)
+                if (!boxes[i].t.IsChildOf(boxes[j].t) && !boxes[j].t.IsChildOf(boxes[i].t) && Lap(boxes[i].r, boxes[j].r) > 3f) bad.Add(boxes[i].t.name + " over " + boxes[j].t.name);
+            // what the finger would meet first there: the thing itself, nothing laid over it
+            var inOrder = on.Where(c => c != null && c.GetComponent<GraphicRaycaster>() != null).OrderBy(c => c.sortingOrder).SelectMany(c => c.GetComponentsInChildren<Graphic>(false))
+                .Where(g => g.isActiveAndEnabled && g.raycastTarget && g.GetComponentsInParent<CanvasGroup>().All(x => x.blocksRaycasts)).Select(g => (g, r: Px(g.rectTransform))).ToList();
+            foreach (var (r, t) in boxes)
+            {
+                if (t.GetComponentInParent<FootTouchPanel>() != null || inOrder.All(o => !o.g.transform.IsChildOf(t))) continue;   // (it reads the glass itself)
+                var top = inOrder.LastOrDefault(o => o.r.Contains(r.center));
+                if (top.g != null && !top.g.transform.IsChildOf(t)) bad.Add(top.g.name + " lies over " + t.name);
+            }
+            var ink = new List<(Rect r, Text t)>(); int words = 0;
+            foreach (var c in on)
+                foreach (var t in c != null ? c.GetComponentsInChildren<Text>(false) : new Text[0])
+                {
+                    if (!t.isActiveAndEnabled || string.IsNullOrWhiteSpace(t.text) || t.color.a < 0.05f || !Shown(t.transform)) continue;
+                    var gen = t.cachedTextGenerator; if (gen == null || gen.vertexCount == 0) continue;
+                    words++;
+                    string s = t.text.Replace("\n", " "); if (s.Length > 30) s = s.Substring(0, 30) + "..";
+                    if (t.text.IndexOf('<') < 0 && gen.characterCountVisible < t.text.TrimEnd().Length) bad.Add("\"" + s + "\" is cut");
+                    if (t.text.TrimEnd().EndsWith("…")) bad.Add("\"" + s + "\" is shortened");
+                    Vector2 lo = Vector2.one * float.MaxValue, hi = Vector2.one * float.MinValue; float upp = 1f / Mathf.Max(0.0001f, t.pixelsPerUnit); var v = gen.verts;
+                    for (int k = 0; k + 3 < v.Count; k += 4)
+                    {
+                        if (Mathf.Abs(v[k].position.x - v[k + 2].position.x) < 0.01f) continue;
+                        Vector2 a = At(t.rectTransform.TransformPoint(v[k].position * upp)), b = At(t.rectTransform.TransformPoint(v[k + 2].position * upp));
+                        lo = Vector2.Min(lo, Vector2.Min(a, b)); hi = Vector2.Max(hi, Vector2.Max(a, b));
+                    }
+                    if (lo.x > hi.x) continue;
+                    var r = Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y);
+                    if (r.xMin < -2f || r.yMin < -2f || r.xMax > w + 2f || r.yMax > h + 2f) bad.Add("\"" + s + "\" runs off the screen");
+                    foreach (var (b, bt) in boxes) if (!t.transform.IsChildOf(bt) && Lap(r, b) > 3f) bad.Add("\"" + s + "\" over " + bt.name);
+                    foreach (var (o, ot) in ink) if (Lap(r, o) > 4f && Mathf.Min(r.width, o.width) > 0f) bad.Add("\"" + s + "\" over \"" + ot.text.Replace("\n", " ").Substring(0, Mathf.Min(20, ot.text.Length)) + "\"");
+                    ink.Add((r, t));
+                }
+            int scroll = on.Where(c => c != null).SelectMany(c => c.GetComponentsInChildren<ScrollRect>(false)).Count(s => s.isActiveAndEnabled && s.content != null && s.viewport != null && (s.vertical && s.content.rect.height > s.viewport.rect.height + 2f || s.horizontal && s.content.rect.width > s.viewport.rect.width + 2f));
+            int pagers = on.Where(c => c != null).SelectMany(c => c.GetComponentsInChildren<Button>(false)).Count(b => b.name.IndexOf("pager_next", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (scroll > 0) bad.Add(scroll + " scroll"); if (pagers > 1) bad.Add(pagers + " pagers");
+            if (words == 0) bad.Add("no text at all");
+            say = boxes.Count + " to press, the smallest " + (boxes.Count > 0 ? smallest.ToString("0.0") + " mm (" + smallestName + ")" : "none") + ", " + words + " texts, " + pagers + " pager" + (bad.Count > 0 ? "; " + string.Join("; ", bad.Distinct().Take(7)) + (bad.Count > 7 ? " and " + (bad.Count - 7) + " more" : "") : "");
+            return bad;
+        }
+
         /// <summary>What is on the glass now, laid out for this window.</summary>
         IEnumerator Measure(string name, bool finger = true)
         {
@@ -59,74 +126,19 @@ namespace PSXRacing.EditorTools
                     bool lines480 = mode == RenderMode.ScreenSpaceCamera;
                     c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = own; c.planeDistance = 1f;
                     scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
-                    scaler.scaleFactor = lines480 ? h / 480f : c.name == "PhoneOverCanvas" ? h / MenuKit.DesignHeight : Mathf.Sqrt(w / 1280f * (h / 720f));
+                    scaler.scaleFactor = lines480 ? h / 480f : ScaleOf(scaler, w, h);
                     undo.Add(() => { if (canvas == null) return; canvas.renderMode = mode; canvas.worldCamera = eye; canvas.planeDistance = plane; scaler.uiScaleMode = modeS; scaler.scaleFactor = f; });
                 }
                 if (Of(this, "menu") as LifeHomeScreen != null && on.Any(c => c.name == "HomeCanvas")) Call("Rebuild");
                 yield return new WaitForSecondsRealtime(0.5f);
                 yield return Frames(4);
                 Canvas.ForceUpdateCanvases();
-                float half = Mathf.Tan(30f * Mathf.Deg2Rad);
-                Vector2 At(Vector3 world) { var l = own.transform.InverseTransformPoint(world); return new Vector2((l.x / (half * w / h) * 0.5f + 0.5f) * w, (l.y / half * 0.5f + 0.5f) * h); }
-                var corner = new Vector3[4];
-                Rect Px(RectTransform r) { r.GetWorldCorners(corner); Vector2 a = At(corner[0]), b = At(corner[2]); return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y)); }
-                var bad = new List<string>();
-                var whole = on.Where(c => c != null).Select(c => Px((RectTransform)c.transform)).Where(r => Mathf.Abs(r.width - w) > 3f || Mathf.Abs(r.height - h) > 3f).ToList();
-                if (whole.Count > 0) bad.Add("(a canvas is " + whole[0].width.ToString("0") + "x" + whole[0].height.ToString("0") + ")");
-                bool Shown(Transform t) => t.GetComponentsInParent<CanvasGroup>().All(g => g.alpha > 0.05f) && t.GetComponentInParent<Canvas>().enabled;
-                var boxes = Pressed(on.Where(c => c != null), Px).Where(b => b.r.width > 1f && Shown(b.t)).ToList();
-                smallest = float.MaxValue; smallestName = "";
-                foreach (var (r, t) in boxes)
-                {
-                    float mm = Mathf.Min(r.width, r.height) / h * GlassMm;
-                    if (mm < smallest) { smallest = mm; smallestName = t.name; }
-                    if (r.xMin < -2f || r.yMin < -2f || r.xMax > w + 2f || r.yMax > h + 2f) bad.Add(t.name + " is off the screen");
-                    // (the head of every menu of the game, BACK and the phone, is 3.6 mm there: a note, it is not this errand's)
-                    if (finger && w != 1920 && mm < FingerMm && !t.name.Contains("BACK") && t.name != "Btn_take_phone") bad.Add(t.name + " " + mm.ToString("0.0") + " mm");
-                }
-                for (int i = 0; i < boxes.Count; i++) for (int j = i + 1; j < boxes.Count; j++)
-                    if (!boxes[i].t.IsChildOf(boxes[j].t) && !boxes[j].t.IsChildOf(boxes[i].t) && Lap(boxes[i].r, boxes[j].r) > 3f) bad.Add(boxes[i].t.name + " over " + boxes[j].t.name);
-                // what the finger would meet first there: the thing itself, nothing laid over it
-                var inOrder = on.Where(c => c != null && c.GetComponent<GraphicRaycaster>() != null).OrderBy(c => c.sortingOrder).SelectMany(c => c.GetComponentsInChildren<Graphic>(false))
-                    .Where(g => g.isActiveAndEnabled && g.raycastTarget && g.GetComponentsInParent<CanvasGroup>().All(x => x.blocksRaycasts)).Select(g => (g, r: Px(g.rectTransform))).ToList();
-                foreach (var (r, t) in boxes)
-                {
-                    if (t.GetComponentInParent<FootTouchPanel>() != null || inOrder.All(o => !o.g.transform.IsChildOf(t))) continue;   // (it reads the glass itself)
-                    var top = inOrder.LastOrDefault(o => o.r.Contains(r.center));
-                    if (top.g != null && !top.g.transform.IsChildOf(t)) bad.Add(top.g.name + " lies over " + t.name);
-                }
-                var ink = new List<(Rect r, Text t)>(); int words = 0;
-                foreach (var c in on)
-                    foreach (var t in c != null ? c.GetComponentsInChildren<Text>(false) : new Text[0])
-                    {
-                        if (!t.isActiveAndEnabled || string.IsNullOrWhiteSpace(t.text) || t.color.a < 0.05f || !Shown(t.transform)) continue;
-                        var gen = t.cachedTextGenerator; if (gen == null || gen.vertexCount == 0) continue;
-                        words++;
-                        string s = t.text.Replace("\n", " "); if (s.Length > 30) s = s.Substring(0, 30) + "..";
-                        if (t.text.IndexOf('<') < 0 && gen.characterCountVisible < t.text.TrimEnd().Length) bad.Add("\"" + s + "\" is cut");
-                        if (t.text.TrimEnd().EndsWith("…")) bad.Add("\"" + s + "\" is shortened");
-                        Vector2 lo = Vector2.one * float.MaxValue, hi = Vector2.one * float.MinValue; float upp = 1f / Mathf.Max(0.0001f, t.pixelsPerUnit); var v = gen.verts;
-                        for (int k = 0; k + 3 < v.Count; k += 4)
-                        {
-                            if (Mathf.Abs(v[k].position.x - v[k + 2].position.x) < 0.01f) continue;
-                            Vector2 a = At(t.rectTransform.TransformPoint(v[k].position * upp)), b = At(t.rectTransform.TransformPoint(v[k + 2].position * upp));
-                            lo = Vector2.Min(lo, Vector2.Min(a, b)); hi = Vector2.Max(hi, Vector2.Max(a, b));
-                        }
-                        if (lo.x > hi.x) continue;
-                        var r = Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y);
-                        if (r.xMin < -2f || r.yMin < -2f || r.xMax > w + 2f || r.yMax > h + 2f) bad.Add("\"" + s + "\" runs off the screen");
-                        foreach (var (b, bt) in boxes) if (!t.transform.IsChildOf(bt) && Lap(r, b) > 3f) bad.Add("\"" + s + "\" over " + bt.name);
-                        foreach (var (o, ot) in ink) if (Lap(r, o) > 4f && Mathf.Min(r.width, o.width) > 0f) bad.Add("\"" + s + "\" over \"" + ot.text.Replace("\n", " ").Substring(0, Mathf.Min(20, ot.text.Length)) + "\"");
-                        ink.Add((r, t));
-                    }
-                int scroll = on.Where(c => c != null).SelectMany(c => c.GetComponentsInChildren<ScrollRect>(false)).Count(s => s.isActiveAndEnabled && s.content != null && s.viewport != null && (s.vertical && s.content.rect.height > s.viewport.rect.height + 2f || s.horizontal && s.content.rect.width > s.viewport.rect.width + 2f));
-                int pagers = on.Where(c => c != null).SelectMany(c => c.GetComponentsInChildren<Button>(false)).Count(b => b.name.IndexOf("pager_next", StringComparison.OrdinalIgnoreCase) >= 0);
-                if (scroll > 0) bad.Add(scroll + " scroll"); if (pagers > 1) bad.Add(pagers + " pagers");
+                var bad = Judge(on, own, w, h, finger, out string say);
                 foreach (var u in undo) u();
                 Destroy(go); glass.Release(); Destroy(glass);
                 MenuKit.ScreenSizeOverride = sizeWas;
                 yield return Frames(3);
-                Check(bad.Count == 0 && words > 0, name + " at " + w + "x" + h, boxes.Count + " to press, the smallest " + (boxes.Count > 0 ? smallest.ToString("0.0") + " mm (" + smallestName + ")" : "none") + ", " + words + " texts, " + pagers + " pager" + (bad.Count > 0 ? "; " + string.Join("; ", bad.Distinct().Take(7)) + (bad.Count > 7 ? " and " + (bad.Count - 7) + " more" : "") : ""));
+                Check(bad.Count == 0, name + " at " + w + "x" + h, say);
             }
             if (Of(this, "menu") as LifeHomeScreen != null && FindObjectsByType<Canvas>().Any(c => c.name == "HomeCanvas" && c.enabled)) Call("Rebuild");
             yield return Frames(4);
@@ -186,7 +198,7 @@ namespace PSXRacing.EditorTools
             // (the longest name and the longest street of them all)
             foreach (var p in CitySpots.All.OrderByDescending(p => p.Address.Length).Take(2))
             {
-                int was = ad.citySpot; ad.citySpot = p.number; Call("Rebuild"); yield return Frames(3);
+                int was = ad.citySpot; ad.citySpot = Array.IndexOf(CitySpots.All, p) + 1; Call("Rebuild"); yield return Frames(3);
                 yield return Measure("the advert, " + p.Address);
                 ad.citySpot = was;
             }
